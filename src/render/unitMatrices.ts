@@ -35,7 +35,8 @@ export function setYZ(m: THREE.Matrix4, x: number, y: number, z: number, a: numb
 export function groundNormal(h: (x: number, z: number) => number, x: number, z: number, e: number, out: Float32Array): Float32Array {
   const dx = h(x - e, z) - h(x + e, z);
   const dz = h(x, z - e) - h(x, z + e);
-  const l = Math.hypot(dx, 2 * e, dz);
+  // sqrt, not Math.hypot (no boxed result per call; units stage 12).
+  const l = Math.sqrt(dx * dx + 4 * e * e + dz * dz);
   out[0] = dx / l;
   out[1] = (2 * e) / l;
   out[2] = dz / l;

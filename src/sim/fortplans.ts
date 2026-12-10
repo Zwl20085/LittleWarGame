@@ -3,6 +3,7 @@ import { HOME } from './homeguard';
 import { assignJob, canAfford, enemyNear, isStructure, jobOf, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
+import { onRepairDuty } from './bridgeRepair';
 import { startLine, WORKS } from './works';
 import type { Faction, Fort, Unit, Zone } from './types';
 import { planWorksTiers, tierSitesWaiting } from './worksTiers';
@@ -464,7 +465,7 @@ export function freeHand(f: Faction, u: Unit, world: World): boolean {
   if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.spearhead || u.fortId !== null || u.mounted) return false;
   if (u.behavior !== 'advance' && u.behavior !== 'rally') return false;
   if (u.opRole !== 'line' && !(u.opRole === 'garrison' && u.opObjective === `hq:${f.id}`)) return false;
-  if (u.def.id === 'engineer' && onTransportJob(world, u)) return false;
+  if (u.def.id === 'engineer' && (onTransportJob(world, u) || onRepairDuty(world, u))) return false;
   // Engineers at (or near) their front's river crossing stay on the bridge.
   const s = f.fronts.find((x) => x.id === u.frontId);
   return !(u.def.id === 'engineer' && s?.bridgeSite && dist(u.pos, s.bridgeSite.mid) < PLANS.bridgeKeepM);

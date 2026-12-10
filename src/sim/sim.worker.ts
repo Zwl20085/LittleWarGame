@@ -3,6 +3,7 @@ import { loadGameData } from '../data';
 import { CommandBus, type Command } from './commands';
 import { createMatch, step, type Match } from './sim';
 import { makeSnapshot, newCursor } from './snapshot';
+import { runToTick } from './fastForward';
 import type { MatchConfig } from './types';
 
 /**
@@ -13,7 +14,9 @@ export type ToWorker =
   | { t: 'init'; config: MatchConfig }
   | { t: 'cmd'; actor: number; cmd: Command }
   | { t: 'advance'; ticks: number; speed?: number }
-  | { t: 'ff'; seconds: number; budgetMs: number };
+  | { t: 'ff'; seconds: number; budgetMs: number }
+  /** Debug: run to an absolute tick (no-op if already past); replies like 'ff'. */
+  | { t: 'ffTo'; tick: number; budgetMs: number };
 
 let match: Match | null = null;
 const bus = new CommandBus();
@@ -63,17 +66,12 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
       case 'ff': {
         if (!match) return;
         const w = match.world;
-        const target = w.tick + Math.round(msg.seconds * w.tickHz);
-        const t0 = performance.now();
-        let n = 0;
-        while (w.tick < target && !w.result && performance.now() - t0 < msg.budgetMs) {
-          bus.flush(match);
-          step(match);
-          if (w.fx.length > 3000) w.fx.length = 0;
-          n++;
-        }
-        w.fx.length = 0;
-        send(n, true);
+        send(runToTick(match, bus, w.tick + Math.round(msg.seconds * w.tickHz), msg.budgetMs), true);
+        break;
+      }
+      case 'ffTo': {
+        if (!match) return;
+        send(runToTick(match, bus, msg.tick, msg.budgetMs), true);
         break;
       }
     }

@@ -1,0 +1,58 @@
+{
+ "kind": "tank",
+ "id": "mortar",
+ "units": [
+  "mortar"
+ ],
+ "glb": "mortar.glb",
+ "albedo": "mortar.webp",
+ "normal": "mortar_n.webp",
+ "orm": "mortar_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  10.0,
+  3.5
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   0.0
+  ],
+  "gunPivot": [
+   -0.2,
+   0.15
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.2,
+  "recoil": 0.0
+ },
+ "wreck": {
+  "glb": "mortar_wreck.glb",
+  "albedo": "mortar_wreck.webp",
+  "normal": "mortar_wreck_n.webp",
+  "orm": "mortar_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "mortar": [
+   520,
+   156,
+   51
+  ],
+  "mortar_wreck": [
+   520,
+   156,
+   51
+  ]
+ }
+}

@@ -16,6 +16,9 @@
  *   FIELD_INF in both forms, exactly as before, so every value, and every path, is unchanged.
  */
 
+/** Cells forgotten by a rewind (shared scratch, grown to the largest grid). */
+let rewindScratch = new Int32Array(0);
+
 /** Distance value of an unreached / not-yet-settled cell. */
 export const FIELD_INF = 0x7fffffff;
 
@@ -32,36 +35,60 @@ export class EdgeTable {
   /** Bucket ring size: strictly larger than any edge weight. */
   readonly ring: number;
 
-  constructor(cost: Float32Array, nx: number, nz: number, cell: number) {
+  constructor(cost: Float32Array, private readonly nx: number, private readonly nz: number, cell: number) {
     const n = nx * nz;
     this.w = new Int16Array(n * 8);
     this.off = Int32Array.from(DIRS, ([di, dj]) => dj * nx + di);
-    const straight = cell * 10 * 0.5;
-    const diag = straight * 1.4142;
+    this.straight = cell * 10 * 0.5;
+    this.diag = this.straight * 1.4142;
     this.ring = Math.ceil(1.4142 * cell * 10 * 6) + 3;
+    const maxW = this.fill(cost, 0, nx - 1, 0, nz - 1);
+    // The bucket ring must exceed the largest edge, or entries would wrap into the current bucket.
+    if (maxW >= this.ring) this.ring = maxW + 1;
+  }
+
+  private readonly straight: number;
+  private readonly diag: number;
+
+  /** (Re)compute the edges of every cell in [i0,i1]×[j0,j1]; returns the largest weight written. */
+  private fill(cost: Float32Array, i0: number, i1: number, j0: number, j1: number): number {
+    const nx = this.nx;
+    const nz = this.nz;
     let maxW = 0;
-    for (let cj = 0; cj < nz; cj++) {
-      for (let ci = 0; ci < nx; ci++) {
+    for (let cj = j0; cj <= j1; cj++) {
+      for (let ci = i0; ci <= i1; ci++) {
         const cur = cj * nx + ci;
         const cc = cost[cur];
         for (let d = 0; d < 8; d++) {
           const [di, dj] = DIRS[d];
           const ni = ci + di;
           const nj = cj + dj;
-          if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
-          const c = cost[nj * nx + ni];
-          if (c <= 0) continue;
-          const isDiag = di !== 0 && dj !== 0;
-          if (isDiag && (cost[cj * nx + ni] <= 0 || cost[nj * nx + ci] <= 0)) continue;
-          const wt = Math.round((isDiag ? diag : straight) * (c + cc));
-          if (wt > 0x7fff) throw new Error(`nav edge weight ${wt} exceeds Int16 range`);
+          let wt = 0;
+          if (ni >= 0 && nj >= 0 && ni < nx && nj < nz) {
+            const c = cost[nj * nx + ni];
+            const isDiag = di !== 0 && dj !== 0;
+            if (c > 0 && !(isDiag && (cost[cj * nx + ni] <= 0 || cost[nj * nx + ci] <= 0))) {
+              wt = Math.round((isDiag ? this.diag : this.straight) * (c + cc));
+              if (wt > 0x7fff) throw new Error(`nav edge weight ${wt} exceeds Int16 range`);
+            }
+          }
           this.w[cur * 8 + d] = wt;
           if (wt > maxW) maxW = wt;
         }
       }
     }
-    // The bucket ring must exceed the largest edge, or entries would wrap into the current bucket.
-    if (maxW >= this.ring) this.ring = maxW + 1;
+    return maxW;
+  }
+
+  /**
+   * After the costs of cells in [i0,i1]×[j0,j1] changed: recompute the edges those costs enter
+   * (the cells themselves and their 8 neighbours, whose edges read them as target or corner).
+   * The table is then identical to a fresh build. False when a new edge does not fit the bucket
+   * ring: the caller must build a new table (and drop every field built on this one).
+   */
+  update(cost: Float32Array, i0: number, i1: number, j0: number, j1: number): boolean {
+    const maxW = this.fill(cost, Math.max(0, i0 - 1), Math.min(this.nx - 1, i1 + 1), Math.max(0, j0 - 1), Math.min(this.nz - 1, j1 + 1));
+    return maxW < this.ring;
   }
 }
 
@@ -98,7 +125,7 @@ export class FlowField {
    * Starts hot. `dense` (length n) and `chunkOf` are recycled buffers of other fields (optional);
    * `host` hands out dense buffers when a cold field has to expand again.
    */
-  constructor(private readonly edges: EdgeTable, readonly n: number, goal: number, opts: { dense?: Int32Array; chunkOf?: Uint16Array; host?: FieldHost } = {}) {
+  constructor(private readonly edges: EdgeTable, readonly n: number, private readonly goal: number, opts: { dense?: Int32Array; chunkOf?: Uint16Array; host?: FieldHost } = {}) {
     const chunks = (n + CHUNK_MASK) >> CHUNK_SHIFT;
     if (chunks >= NO_CHUNK) throw new Error(`flow field: ${n} cells exceed the chunk table`);
     this.chunkOf = opts.chunkOf && opts.chunkOf.length === chunks ? opts.chunkOf : new Uint16Array(chunks);
@@ -111,6 +138,126 @@ export class FlowField {
   }
 
   private readonly host: FieldHost | null;
+
+  /**
+   * 5.0: distances from this value up are stale (the nav grid changed edges this search had
+   * reached; NavGrid.refreshArea). `rewind()` must run before the field is read again.
+   */
+  rewindTo = FIELD_INF;
+
+  /**
+   * 5.0 route-recompute cap: a terrain change reached this field and it has not yet been searched
+   * to the end again. Unit route requests on it are queued and served a bounded amount of search
+   * per tick (routeQueue.ts) instead of all at once.
+   */
+  stale = false;
+  /** How far the search had got when it went stale (the largest frontier over successive marks). */
+  private staleUntil = 0;
+
+  /** A terrain change reached this search (nav.ts refreshArea): stale until searched this far again. */
+  markStale(): void {
+    this.stale = true;
+    if (this.frontier > this.staleUntil) this.staleUntil = this.frontier;
+  }
+
+  /**
+   * Clear `stale` once the search, rewound, has got back as far as it had been searched when it
+   * went stale (or has reached everything): from then on the field is an ordinary lazily searched
+   * field again and requests beyond its frontier are searched on the spot, as always.
+   */
+  refreshStale(): void {
+    if (!this.stale || this.rewindTo !== FIELD_INF) return;
+    if (this.pending === 0 || this.frontier >= this.staleUntil) {
+      this.stale = false;
+      this.staleUntil = 0;
+    }
+  }
+
+  /**
+   * Forget every distance >= `rewindTo` and resume the search from the cells below it. Those
+   * cells are final in the new graph too (no changed edge is reachable below `rewindTo`) and their
+   * edges are unchanged, so relaxing them again with the new edge table rebuilds the exact state
+   * a new field has once it has processed every bucket below `rewindTo`: the same final cells,
+   * the same tentative distances and frontier (bucket order within a distance differs, which no
+   * value or path depends on, as every bucket is processed whole).
+   */
+  rewind(): void {
+    const d0 = this.rewindTo;
+    this.rewindTo = FIELD_INF;
+    if (d0 === FIELD_INF) return;
+    if (!this.dense) {
+      if (this.host) this.host.heat(this);
+      else this.warm(new Int32Array(this.n));
+    }
+    const dist = this.dense!;
+    const n = this.n;
+    const B = this.edges.ring;
+    const buckets = new Array<number[] | undefined>(B);
+    let pending = 0;
+    if (d0 <= 0) {
+      dist.fill(FIELD_INF);
+      dist[this.goal] = 0;
+      buckets[0] = [this.goal];
+      pending = 1;
+    } else {
+      // Forget the cells at or beyond d0, then give each forgotten cell the best distance its kept
+      // (final) neighbours offer over the new edges: exactly what relaxing every kept cell does.
+      // The pass runs over whichever of the two sets is smaller.
+      if (rewindScratch.length < 2 * n) rewindScratch = new Int32Array(2 * n);
+      const list = rewindScratch;
+      let reset = 0;
+      let kept = 0;
+      for (let k = 0; k < n; k++) {
+        const dk = dist[k];
+        if (dk === FIELD_INF) continue;
+        if (dk < d0) list[n + kept++] = k;
+        else {
+          dist[k] = FIELD_INF;
+          list[reset++] = k;
+        }
+      }
+      const W = this.edges.w;
+      const OFF = this.edges.off;
+      const push = (c: number, v: number): void => {
+        dist[c] = v;
+        const slot = v % B;
+        const q = buckets[slot];
+        if (q === undefined) buckets[slot] = [c];
+        else q.push(c);
+        pending++;
+      };
+      if (kept < reset) {
+        for (let r = 0; r < kept; r++) {
+          const k = list[n + r];
+          const dk = dist[k];
+          for (let e = 0; e < 8; e++) {
+            const wt = W[k * 8 + e];
+            if (wt === 0) continue;
+            const nb = k + OFF[e];
+            if (dk + wt < dist[nb]) push(nb, dk + wt);
+          }
+        }
+      } else {
+        for (let r = 0; r < reset; r++) {
+          const c = list[r];
+          let best = FIELD_INF;
+          for (let e = 0; e < 8; e++) {
+            // The neighbour in direction e, and its edge back toward c (the opposite direction).
+            const k = c + OFF[e];
+            if (k < 0 || k >= n) continue;
+            const dk = dist[k];
+            if (dk >= d0) continue;
+            const wt = W[k * 8 + 7 - e];
+            if (wt !== 0 && dk + wt < best) best = dk + wt;
+          }
+          if (best !== FIELD_INF) push(c, best);
+        }
+      }
+    }
+    this.buckets = pending > 0 ? buckets : null;
+    this.pending = pending;
+    this.frontier = pending > 0 ? Math.max(0, d0) : FIELD_INF;
+  }
 
   /** Bytes held by this field's typed arrays. */
   get bytes(): number {
@@ -187,6 +334,25 @@ export class FlowField {
 
   /** Expand the search until cell `k` is final (or the whole reachable area is). Returns cells popped. */
   settle(k: number): number {
+    return this.settleUpTo(k, Infinity);
+  }
+
+  /** Cell `k` is final (its value can be read). */
+  isFinal(k: number): boolean {
+    return this.at(k) < this.frontier || this.pending === 0;
+  }
+
+  /** The search has reached every cell it can (nothing left to expand). */
+  get complete(): boolean {
+    return this.pending === 0;
+  }
+
+  /**
+   * `settle`, but stops at the end of the first distance bucket after `maxPops` cells were popped
+   * (5.0 route-recompute cap: the search resumes there later, exactly as if it had not stopped).
+   * Returns cells popped.
+   */
+  settleUpTo(k: number, maxPops: number): number {
     if (this.at(k) < this.frontier || this.pending === 0) return 0;
     if (!this.dense) {
       if (this.host) this.host.heat(this);
@@ -200,7 +366,7 @@ export class FlowField {
     let d = this.frontier;
     let pending = this.pending;
     let popped = 0;
-    while (pending > 0 && d <= dist[k]) {
+    while (pending > 0 && d <= dist[k] && popped < maxPops) {
       const bucket = buckets[d % B];
       while (bucket !== undefined && bucket.length > 0) {
         const cur = bucket.pop()!;

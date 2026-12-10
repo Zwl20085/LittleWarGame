@@ -1,0 +1,141 @@
+{
+ "id": "shrubs",
+ "kind": "species",
+ "glb": "shrubs.glb",
+ "albedo": "veg_albedo.webp",
+ "normal": "veg_normal.webp",
+ "species": {
+  "hedge_a": {
+   "family": "bush",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "hedge_a_0",
+     "triangles": 194
+    },
+    {
+     "mesh": "hedge_a_1",
+     "triangles": 50
+    }
+   ],
+   "height": 1.19,
+   "radius": 0.85,
+   "crownY": 0.57,
+   "crownR": 0.85
+  },
+  "hedge_b": {
+   "family": "bush",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "hedge_b_0",
+     "triangles": 194
+    },
+    {
+     "mesh": "hedge_b_1",
+     "triangles": 50
+    }
+   ],
+   "height": 1.61,
+   "radius": 0.77,
+   "crownY": 0.76,
+   "crownR": 0.8
+  },
+  "fern": {
+   "family": "fern",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "fern_0",
+     "triangles": 54
+    }
+   ],
+   "height": 0.8,
+   "radius": 1.0,
+   "crownY": 0.4,
+   "crownR": 1.0
+  },
+  "log": {
+   "family": "debris",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "log_0",
+     "triangles": 72
+    }
+   ],
+   "height": 0.6,
+   "radius": 2.5,
+   "crownY": 0.3,
+   "crownR": 2.5
+  },
+  "stump": {
+   "family": "debris",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "stump_0",
+     "triangles": 40
+    }
+   ],
+   "height": 0.85,
+   "radius": 0.46,
+   "crownY": 0.3,
+   "crownR": 0.46
+  },
+  "rock_a": {
+   "family": "rock",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "rock_a_0",
+     "triangles": 320
+    },
+    {
+     "mesh": "rock_a_1",
+     "triangles": 80
+    }
+   ],
+   "height": 1.09,
+   "radius": 1.43,
+   "crownY": 0.3,
+   "crownR": 1.43
+  },
+  "rock_b": {
+   "family": "rock",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "rock_b_0",
+     "triangles": 320
+    },
+    {
+     "mesh": "rock_b_1",
+     "triangles": 80
+    }
+   ],
+   "height": 1.79,
+   "radius": 1.12,
+   "crownY": 0.3,
+   "crownR": 1.12
+  },
+  "rock_c": {
+   "family": "rock",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "rock_c_0",
+     "triangles": 320
+    },
+    {
+     "mesh": "rock_c_1",
+     "triangles": 80
+    }
+   ],
+   "height": 1.19,
+   "radius": 1.64,
+   "crownY": 0.3,
+   "crownR": 1.64
+  }
+ }
+}

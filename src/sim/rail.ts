@@ -9,6 +9,7 @@ import type { Place, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { isMotorized } from './upgradestats';
+import { railLineBroken } from './bridgeLedger';
 
 /**
  * 3.0 railways (V30_SPEC §10). Lines link stations at settlements (railgen.ts). A line runs trains
@@ -100,10 +101,11 @@ export function railSecond(world: World, front: FrontlineField | null): void {
         world.note(line.heldBy, 'log.railCut', {}, 'warn');
       }
       if (held >= 0) line.heldBy = held;
-      line.owner = held >= 0 && !line.cut && clearOfEnemyGround(world, front, line, held, r.frontline_sample_m) ? held : -1;
+      line.owner = held >= 0 && !line.cut && !railLineBroken(world, line.id) && clearOfEnemyGround(world, front, line, held, r.frontline_sample_m) ? held : -1;
     }
     for (const t of st.trains) {
-      if (t.state === 'running' && t.lines.some((id) => st.lines[id].owner !== t.owner)) beginUnload(world, t, 0);
+      // A train halted short of a fallen bridge runs on to its stop (haltTrainsAt) instead.
+      if (t.state === 'running' && t.stopAt === undefined && t.lines.some((id) => st.lines[id].owner !== t.owner)) beginUnload(world, t, 0);
     }
     for (let i = st.riders.length - 1; i >= 0; i--) {
       const u = world.unitAlive(st.riders[i]);
@@ -314,12 +316,13 @@ export function railTick(world: World): void {
       continue;
     }
     if (t.state === 'running') {
-      t.s = Math.min(t.len, t.s + speed * world.dt);
+      const end = t.stopAt ?? t.len;
+      t.s = Math.min(end, t.s + speed * world.dt);
       const p = pointAlong(t.path, t.cum, t.s);
       const ahead = pointAlong(t.path, t.cum, Math.min(t.len, t.s + 4));
       if (ahead.x !== p.x || ahead.z !== p.z) t.heading = Math.atan2(ahead.z - p.z, ahead.x - p.x);
       t.pos = p;
-      if (t.s >= t.len) beginUnload(world, t, r.unload_s);
+      if (t.s >= end) beginUnload(world, t, r.unload_s);
     }
     if (t.state === 'unloading' && world.time >= t.timer) {
       unloadAll(world, t);
@@ -352,6 +355,56 @@ function boardingTrain(world: World, r: TransportRules['rail'], f: number, from:
   };
   st.trains.push(t);
   return t;
+}
+
+/** Arc length along `path` of the point nearest `p`. */
+function pathS(path: readonly V2[], cum: readonly number[], p: V2): number {
+  let best = Infinity;
+  let bs = 0;
+  for (let k = 1; k < path.length; k++) {
+    const a = path[k - 1];
+    const vx = path[k].x - a.x;
+    const vz = path[k].z - a.z;
+    const l2 = vx * vx + vz * vz;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2)) : 0;
+    const d = Math.hypot(a.x + vx * u - p.x, a.z + vz * u - p.z);
+    if (d < best) { best = d; bs = cum[k - 1] + (cum[k] - cum[k - 1]) * u; }
+  }
+  return bs;
+}
+
+/** Trains stop this far short of a fallen bridge when no station lies before it (m). */
+export const RAIL_HALT_MARGIN_M = 20;
+
+/**
+ * 5.0: a bridge (centre `at`, half span `half`) on line `lineId` fell. The line stops running
+ * trains at once; every train whose route still has to cross it runs only to the last station
+ * before it (a line end on its route), or stops short of the bridge when it is already past that
+ * station, and unloads there; its riders walk on (railSecond abandons the rail trips that have
+ * no route left). A train on the span unloads where it is.
+ */
+export function haltTrainsAt(world: World, lineId: number, at: V2, half: number): void {
+  const st = world.transport;
+  if (!st || !st.lines[lineId]) return;
+  st.lines[lineId].owner = -1;
+  for (const t of st.trains) {
+    if (t.state === 'unloading' || !t.lines.includes(lineId)) continue;
+    const sb = pathS(t.path, t.cum, at);
+    if (t.s > sb + half) continue;
+    const limit = sb - half - RAIL_HALT_MARGIN_M;
+    if (limit <= t.s) {
+      t.stopAt = t.s;
+      continue;
+    }
+    // The last line end (station) of the route between the train and the bridge, if any.
+    let station = -1;
+    let b = 0;
+    for (const id of t.lines) {
+      if (b >= t.s && b <= limit) station = b;
+      b += st.lines[id].len;
+    }
+    t.stopAt = station >= 0 ? station : limit;
+  }
 }
 
 function beginUnload(world: World, t: Train, seconds: number): void {

@@ -48,6 +48,14 @@ function start(cfg: MatchConfig): void {
         menu,
       });
       (window as unknown as { __game: Game }).__game = game;
+      // 5.0 effects lab: `?lab=fx` (see render/fx/fxLab.ts).
+      if (new URLSearchParams(location.search).get('lab') === 'fx') {
+        void import('./render/fx/fxLab').then((m) => { if (game) m.attachFxLab(game, location.search); });
+      }
+      // 5.0 units lab: `?lab=units` (see render/units/unitLab.ts).
+      if (new URLSearchParams(location.search).get('lab') === 'units') {
+        void import('./render/units/unitLab').then((m) => { if (game) m.attachUnitLab(game, location.search); });
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
       root.append(h('div', { class: 'fatal panel' }, h('h2', {}, t('err.start')), h('pre', {}, msg),
@@ -63,7 +71,7 @@ function start(cfg: MatchConfig): void {
 // It stays all-seeing unless `&fog` is given (the media/perf scripts rely on that); the menu's
 // Quick Battle itself is fought under fog of war.
 const params = new URLSearchParams(location.search);
-if (params.has('quick')) {
+if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === 'units') {
   const m = params.get('map');
   const mapId: MatchConfig['mapId'] = m === '1v1' ? 'greystone_pinecreek' : m === 'gen' ? 'generated' : 'four_cities';
   start({

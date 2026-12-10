@@ -1,0 +1,57 @@
+{
+ "kind": "tank",
+ "id": "staff_post",
+ "units": [
+  "commander"
+ ],
+ "glb": "staff_post.glb",
+ "albedo": "staff_post.webp",
+ "normal": "staff_post_n.webp",
+ "orm": "staff_post_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  14.0,
+  4.5
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   0.0
+  ],
+  "gunPivot": [
+   0.0,
+   0.0
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.4
+ },
+ "wreck": {
+  "glb": "staff_post_wreck.glb",
+  "albedo": "staff_post_wreck.webp",
+  "normal": "staff_post_wreck_n.webp",
+  "orm": "staff_post_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "staff_post": [
+   812,
+   284,
+   97
+  ],
+  "staff_post_wreck": [
+   812,
+   284,
+   97
+  ]
+ }
+}

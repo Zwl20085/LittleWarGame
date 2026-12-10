@@ -64,6 +64,12 @@ export class Terrain {
    * bridges (the sim keeps the causeway at deck height so units cross on the bridge).
    */
   visualHeights: Float32Array = new Float32Array(0);
+  /**
+   * Bumped by every runtime write to `heights`, `ground` or `waterSurface` after construction
+   * (addBridge, bridgeCut cut / restore, transportjobs.paintRoad), on whichever thread's terrain
+   * was written. Read-only counter for caches (render/terrainView.ts surfaceRev); not serialised.
+   */
+  surfaceRev = 0;
   maxHeight = 0;
   /**
    * Building occupancy raster (user request: buildings have collision and stop shells).
@@ -671,10 +677,14 @@ export class Terrain {
       });
     }
     if (this.visualHeights === this.heights) this.visualHeights = this.heights.slice();
+    let surface = false;
     for (const [idx, y] of deck) {
       this.heights[idx] = y;
       this.ground[idx] = Ground.Road;
+      // A deck over water is what the rendered surface reads (render/terrainView.ts surfaceInto).
+      if (!Number.isNaN(this.waterSurface[idx])) surface = true;
     }
+    if (surface) this.surfaceRev++;
     this.bridges.push({ kind: 'pontoon', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, angle: Math.atan2(b.z - a.z, b.x - a.x), length: len + 6, deckY: this.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2) });
   }
 

@@ -4,7 +4,7 @@ import { crossings, defensivePosition, firstCrossing, lineSlot, nearestFeature, 
 import { frontAnchor, safeRear } from './frontai';
 import { ADAPT, adaptive, EAGER, eagerOn } from './strategyai';
 import { deadCapital, maneuvering, planPincer, resetOperation, runOperation, siegeRing } from './doctrine';
-import { bridgeSiteFor } from './engineering';
+import { bridgeSiteFor, repairSiteFor } from './engineering';
 import { frontSegments, OPS, planOperations } from './operations';
 import { defendingHome, homeOn, isRecalled, releaseRecall, restoreOrders, ROUND7_AB, saveOrders } from './homeguard';
 import { capitalSiege, stormRing } from './storm';
@@ -696,10 +696,10 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
       }
     }
   }
-  // Engineering: does the route to the objective need a bridge? (checked every 20 s)
+  // Engineering: does the route need a bridge (checked every 20 s)? 5.0: holding groups still take own bridge repairs.
   if (world.time >= s.bridgeCheckAt) {
     s.bridgeCheckAt = world.time + 20;
-    s.bridgeSite = s.posture === 'withdraw' || holding ? null : bridgeSiteFor(world, s, centroid);
+    s.bridgeSite = s.posture === 'withdraw' ? null : holding ? repairSiteFor(world, f.id, centroid, null, Infinity) : bridgeSiteFor(world, s, centroid, f.id);
   }
   // Hysteresis: small drifts of the line keep the old anchor so units don't constantly re-path.
   const moved = dist(front, s.front) > 40 || Math.abs(angleDiff(facing, s.facing)) > 20 * DEG;

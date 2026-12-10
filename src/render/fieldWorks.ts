@@ -1,8 +1,9 @@
+import { DiffBatch } from './diffBatch';
 import * as THREE from 'three';
 import type { Terrain } from '../sim/terrain';
 import type { Fort } from '../sim/types';
 import { vhash } from './formations';
-import { InstanceBatch, tintedMaterial, trs } from './instancing';
+import { tintedMaterial, trs } from './instancing';
 import { fieldWorkParts } from './fieldWorkParts';
 import { CREST, FIRE_STEP, sweepTrench, TRENCH_X, type SweepArrays } from './trenchSweep';
 
@@ -33,6 +34,7 @@ const STEPS = 48;
 const RUIN_SECONDS = 60;
 
 const WHITE = new THREE.Color(1, 1, 1);
+const EMPTY_SWEEP: SweepArrays = { pos: new Float32Array(0), nor: new Float32Array(0), col: new Float32Array(0) };
 const _m = new THREE.Matrix4();
 const _c = new THREE.Color();
 const _fc = new THREE.Color();
@@ -42,6 +44,20 @@ interface Known {
   seen: number;
   /** Sim time when the ruin expires (NaN = standing). */
   ruinUntil: number;
+  /** The work's instances as last laid, replayed while it is unchanged (null until laid). */
+  cache: WorkCache | null;
+  /** Its lay key this rebuild (set when it is to be laid again). */
+  key: number;
+}
+
+/** One work's instances per batch (16 matrix floats + 3 colour floats each) and its dust site. */
+interface WorkCache {
+  key: number;
+  readonly mats: number[][];
+  readonly cols: number[][];
+  /** Where its instances were last written, per batch (DiffBatch.keepRun). */
+  readonly at: number[];
+  site: number[];
 }
 
 /** Placement frame for one straight piece: origin, along (ux,uz), toward-enemy (fx,fz). */
@@ -62,22 +78,34 @@ const _fr: Frame = { x: 0, z: 0, ux: 1, uz: 0, fx: 0, fz: 1, yaw: 0, flip: false
 export class FieldWorks {
   readonly group = new THREE.Group();
   private readonly earth: THREE.Mesh;
-  private readonly sweeps = new Map<number, { key: number; arrays: SweepArrays; frame: number }>();
-  private readonly earthParts: SweepArrays[] = [];
+  /** Per trench: its sweep, the build it was last used in, and its slot in the merged buffers. */
+  private readonly sweeps = new Map<number, { key: number; arrays: SweepArrays; frame: number; off: number; cap: number; fresh: boolean }>();
+  private earthPos = new Float32Array(0);
+  private earthNor = new Float32Array(0);
+  private earthCol = new Float32Array(0);
+  private patches = 0;
   private buildNo = 0;
   private readonly path: number[] = [];
-  private readonly bags: InstanceBatch;
-  private readonly posts: InstanceBatch;
-  private readonly wire: InstanceBatch;
-  private readonly crates: InstanceBatch;
-  private readonly flags: InstanceBatch;
+  private readonly bags: DiffBatch;
+  private readonly posts: DiffBatch;
+  private readonly wire: DiffBatch;
+  private readonly crates: DiffBatch;
+  private readonly flags: DiffBatch;
   private readonly known = new Map<number, Known>();
+  /** Works to lay again this rebuild (reused). */
+  private readonly changed: Known[] = [];
   private frame = 0;
   private sig = NaN;
   /** Construction sites (tip of a growing work) for work dust; first `siteCount` are live. */
   readonly sites: THREE.Vector3[] = [];
   siteCount = 0;
   private readonly pts: number[] = [];
+  /** Rebuilds (frames whose picture changed), works laid anew in them, and merges of the trench earth (tests, profile). */
+  readonly stats = { rebuilds: 0, laid: 0, earthFlushes: 0, earthPatches: 0 };
+  /** The batches in a fixed order (put / replay index): bags, posts, wire, crates, flags. */
+  private batchList: DiffBatch[] = [];
+  /** The work being laid: its instances are recorded here. */
+  private rec: WorkCache | null = null;
 
   constructor(private readonly terrain: Terrain, private readonly colorOf: (owner: number) => string) {
     const parts = fieldWorkParts();
@@ -86,17 +114,30 @@ export class FieldWorks {
     this.earth.castShadow = true;
     this.earth.receiveShadow = true;
     this.earth.frustumCulled = false;
+    this.group.name = 'fieldWorks';
+    this.earth.name = 'fieldWorks:earth';
     this.group.add(this.earth);
-    this.bags = new InstanceBatch(this.group, parts.bag, mat, 512);
-    this.posts = new InstanceBatch(this.group, parts.post, mat, 128);
-    this.wire = new InstanceBatch(this.group, parts.wire, mat, 32);
-    this.crates = new InstanceBatch(this.group, parts.crate, mat, 16);
-    this.flags = new InstanceBatch(this.group, parts.pennant, tintedMaterial(0.85, 0.02), 16);
+    this.bags = new DiffBatch(this.group, parts.bag, mat, 512).named('fieldWorks:bags');
+    this.posts = new DiffBatch(this.group, parts.post, mat, 128).named('fieldWorks:posts');
+    this.wire = new DiffBatch(this.group, parts.wire, mat, 32).named('fieldWorks:wire');
+    this.crates = new DiffBatch(this.group, parts.crate, mat, 16).named('fieldWorks:crates');
+    this.flags = new DiffBatch(this.group, parts.pennant, tintedMaterial(0.85, 0.02), 16).named('fieldWorks:flags');
     for (const b of this.batches()) b.mesh.receiveShadow = true;
+    this.batchList = this.batches();
   }
 
-  private batches(): InstanceBatch[] {
+  private batches(): DiffBatch[] {
     return [this.bags, this.posts, this.wire, this.crates, this.flags];
+  }
+
+  /** Instance bytes the batches uploaded since the last call (only instances that changed; tests, profile). */
+  takeUploadBytes(): number {
+    let b = 0;
+    for (const x of this.batchList) {
+      b += x.uploadBytes;
+      x.uploadBytes = 0;
+    }
+    return b;
   }
 
   /** Per frame: cheap change check; rebuilds the instance batches only when something changed. */
@@ -107,7 +148,7 @@ export class FieldWorks {
       if (!isLineWork(fort.kind)) continue;
       let k = this.known.get(fort.id);
       if (!k) {
-        k = { fort, seen: f, ruinUntil: NaN };
+        k = { fort, seen: f, ruinUntil: NaN, cache: null, key: NaN };
         this.known.set(fort.id, k);
       }
       k.fort = fort;
@@ -137,7 +178,34 @@ export class FieldWorks {
     h = mix(h, this.known.size);
     if (h === this.sig) return;
     this.sig = h;
+    this.stats.rebuilds++;
     this.rebuild();
+  }
+
+  /** Push an instance into batch `bi` (bags, posts, wire, crates, flags) and record it for the work being laid. */
+  private put(bi: number, m: THREE.Matrix4, c: THREE.Color): void {
+    this.batchList[bi].push(m, c);
+    const rec = this.rec;
+    if (!rec) return;
+    const ms = rec.mats[bi];
+    const o = ms.length;
+    ms.length = o + 16;
+    // float32-exact, as the instance buffers hold them (DiffBatch.pushRaw compares without rounding).
+    for (let i = 0; i < 16; i++) ms[o + i] = Math.fround(m.elements[i]);
+    rec.cols[bi].push(Math.fround(c.r), Math.fround(c.g), Math.fround(c.b));
+  }
+
+  /** Replay a work's recorded instances (no terrain reads, no matrices built; unchanged slots are not written). */
+  private replay(c: WorkCache): void {
+    for (let bi = 0; bi < c.mats.length; bi++) {
+      const ms = c.mats[bi];
+      const cs = c.cols[bi];
+      const b = this.batchList[bi];
+      if (b.keepRun(c.at[bi], ms.length / 16)) continue;
+      c.at[bi] = b.count;
+      for (let i = 0, j = 0; i < ms.length; i += 16, j += 3) b.pushRaw(ms, i, cs[j], cs[j + 1], cs[j + 2]);
+    }
+    if (c.site.length) this.site(c.site[0], c.site[1], c.site[2]);
   }
 
   private rebuild(): void {
@@ -145,13 +213,46 @@ export class FieldWorks {
     for (const b of all) b.begin();
     this.siteCount = 0;
     this.buildNo++;
+    // Unchanged works first, in the order they were last laid, then the changed ones (moved to the
+    // end of `known`): the unchanged keep their instance slots, so only the changed tail uploads
+    // (DiffBatch), and a work under construction stays at the end while it grows.
+    const changed = this.changed;
+    changed.length = 0;
     for (const k of this.known.values()) {
       const fort = k.fort;
       const wrecked = fort.hp <= 0 || !Number.isNaN(k.ruinUntil);
+      // Laid again only when what it is drawn for changed (progress step, wrecked, owner, place).
+      const key = mix(mix(mix(mix(mix(mix(2166136261, stepOf(fort.progress)), wrecked ? 1 : 0), fort.owner), Math.round(fort.pos.x * 10)), Math.round(fort.pos.z * 10)), Math.round(fort.facing * 1000));
+      const c = k.cache;
+      if (c && c.key === key) {
+        this.replay(c);
+        if (fort.kind === 'trench') this.keepEarth(fort.id);
+        continue;
+      }
+      k.key = key;
+      changed.push(k);
+    }
+    for (const k of changed) {
+      const fort = k.fort;
+      const wrecked = fort.hp <= 0 || !Number.isNaN(k.ruinUntil);
+      this.known.delete(fort.id);
+      this.known.set(fort.id, k);
+      this.stats.laid++;
+      const c = k.cache;
+      const nc = c ?? { key: k.key, mats: this.batchList.map(() => []), cols: this.batchList.map(() => []), at: this.batchList.map(() => 0), site: [] };
+      nc.key = k.key;
+      for (const a of nc.mats) a.length = 0;
+      for (const a of nc.cols) a.length = 0;
+      nc.site = [];
+      for (let bi = 0; bi < this.batchList.length; bi++) nc.at[bi] = this.batchList[bi].count;
+      k.cache = nc;
+      this.rec = nc;
       _fc.set(this.colorOf(fort.owner));
       if (fort.kind === 'trench') this.trench(fort, wrecked);
       else this.wall(fort, wrecked);
+      this.rec = null;
     }
+    changed.length = 0;
     for (const b of all) b.end();
     this.flushEarth();
   }
@@ -175,10 +276,11 @@ export class FieldWorks {
   private site(x: number, y: number, z: number): void {
     if (this.siteCount >= this.sites.length) this.sites.push(new THREE.Vector3());
     this.sites[this.siteCount++].set(x, y, z);
+    if (this.rec) this.rec.site = [x, y, z];
   }
 
   private pushPennant(x: number, z: number, yaw: number): void {
-    this.flags.push(trs(x, this.terrain.heightAt(x, z), z, 0, yaw, 0, 1, 1, 1, _m), _fc);
+    this.put(4, trs(x, this.terrain.heightAt(x, z), z, 0, yaw, 0, 1, 1, 1, _m), _fc);
   }
 
   /** Zig-zag trench axis (flat x,z pairs) from start to end; both ends on the axis. */
@@ -254,9 +356,9 @@ export class FieldWorks {
           roll = (vhash(seed, bagK, 45) - 0.5) * 0.8;
         }
         _c.setScalar(0.86 + r * 0.2);
-        this.bags.push(trs(x, y, z, roll, yaw + yawJ, 0, BAG.l, BAG.h, BAG.d, _m), _c);
+        this.put(0, trs(x, y, z, roll, yaw + yawJ, 0, BAG.l, BAG.h, BAG.d, _m), _c);
         if (!wrecked && r > 0.5 && d + BAG.l < len - 1.2) {
-          this.bags.push(trs(x + ux * BAG.l * 0.5 + fx * 0.15, y + BAG.h * 0.9, z + uz * BAG.l * 0.5 + fz * 0.15, 0, yaw - yawJ, 0, BAG.l, BAG.h, BAG.d * 0.9, _m), _c);
+          this.put(0, trs(x + ux * BAG.l * 0.5 + fx * 0.15, y + BAG.h * 0.9, z + uz * BAG.l * 0.5 + fz * 0.15, 0, yaw - yawJ, 0, BAG.l, BAG.h, BAG.d * 0.9, _m), _c);
         }
       }
       const pl = FIRE_STEP * TRENCH_X - 0.05;
@@ -264,7 +366,7 @@ export class FieldWorks {
         const x = ax + ux * d + fx * pl;
         const z = az + uz * d + fz * pl;
         const lean = wrecked ? (vhash(seed, i * 31 + Math.round(d), 46) - 0.5) * 1.6 : 0;
-        this.posts.push(trs(x, t.heightAt(x, z), z, lean, yaw, 0, 1, wrecked ? 0.5 : 1, 1, _m), WHITE);
+        this.put(1, trs(x, t.heightAt(x, z), z, lean, yaw, 0, 1, wrecked ? 0.5 : 1, 1, _m), WHITE);
       }
     }
     this.earthOf(fort, wrecked, side, flatten);
@@ -284,37 +386,108 @@ export class FieldWorks {
   private earthOf(fort: Fort, wrecked: boolean, side: number, flatten: number): void {
     const key = stepOf(fort.progress) * 2 + (wrecked ? 1 : 0);
     let c = this.sweeps.get(fort.id);
-    if (!c || c.key !== key) {
-      c = { key, arrays: sweepTrench(this.path, side, (x, z) => this.terrain.heightAt(x, z), flatten), frame: 0 };
+    if (!c) {
+      c = { key: NaN, arrays: EMPTY_SWEEP, frame: 0, off: -1, cap: 0, fresh: false };
       this.sweeps.set(fort.id, c);
     }
+    if (c.key !== key) {
+      c.key = key;
+      c.arrays = sweepTrench(this.path, side, (x, z) => this.terrain.heightAt(x, z), flatten);
+      c.fresh = true;
+    }
     c.frame = this.buildNo;
-    this.earthParts.push(c.arrays);
   }
 
-  /** Merge every trench's cached sweep into the single earthworks mesh. */
+  /** An unchanged trench keeps its cached sweep (and its place) in the merged earthworks. */
+  private keepEarth(id: number): void {
+    const c = this.sweeps.get(id);
+    if (c) c.frame = this.buildNo;
+  }
+
+  /**
+   * The merged earthworks: every trench sweep has a slot (its size plus headroom) in one set of
+   * buffers. A trench that changed is written into its own slot (the rest of the slot zeroed into
+   * degenerate triangles) and only that range is uploaded; a gone trench's slot is zeroed. The
+   * buffers are laid out again only when a sweep outgrows its slot or a new trench appears.
+   */
   private flushEarth(): void {
-    for (const [id, c] of this.sweeps) if (c.frame !== this.buildNo) this.sweeps.delete(id);
-    let n = 0;
-    for (const a of this.earthParts) n += a.pos.length;
-    const pos = new Float32Array(n);
-    const nor = new Float32Array(n);
-    const col = new Float32Array(n);
-    let o = 0;
-    for (const a of this.earthParts) {
-      pos.set(a.pos, o);
-      nor.set(a.nor, o);
-      col.set(a.col, o);
-      o += a.pos.length;
+    let relayout = false;
+    for (const [id, c] of this.sweeps) {
+      if (c.frame === this.buildNo) {
+        if (c.fresh && (c.off < 0 || c.arrays.pos.length > c.cap)) relayout = true;
+        continue;
+      }
+      if (c.off >= 0) this.zeroSlot(c.off, c.cap);
+      this.sweeps.delete(id);
     }
-    this.earthParts.length = 0;
+    if (relayout) {
+      this.layoutEarth();
+      return;
+    }
+    for (const c of this.sweeps.values()) {
+      if (!c.fresh) continue;
+      c.fresh = false;
+      this.writeSlot(c);
+    }
+    if (this.patches > 0) {
+      this.patches = 0;
+      this.stats.earthPatches++;
+      for (const n of ['position', 'normal', 'color']) this.earth.geometry.getAttribute(n).needsUpdate = true;
+    }
+  }
+
+  private layoutEarth(): void {
+    this.stats.earthFlushes++;
+    let n = 0;
+    for (const c of this.sweeps.values()) {
+      // Headroom for growth: half its size again, whole triangles (9 floats).
+      c.cap = Math.ceil((c.arrays.pos.length * 1.5) / 9) * 9 + 9;
+      c.off = n;
+      n += c.cap;
+    }
+    this.earthPos = new Float32Array(n);
+    this.earthNor = new Float32Array(n);
+    this.earthCol = new Float32Array(n);
+    for (const c of this.sweeps.values()) {
+      c.fresh = false;
+      this.writeSlot(c);
+    }
+    this.patches = 0;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(this.earthPos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.earthNor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.earthCol, 3));
     g.computeBoundingSphere();
     this.earth.geometry.dispose();
+    g.name = 'fieldWorks:earth';
     this.earth.geometry = g;
+  }
+
+  private writeSlot(c: { arrays: SweepArrays; off: number; cap: number }): void {
+    const a = c.arrays;
+    this.earthPos.set(a.pos, c.off);
+    this.earthNor.set(a.nor, c.off);
+    this.earthCol.set(a.col, c.off);
+    const rest = c.cap - a.pos.length;
+    if (rest > 0) {
+      this.earthPos.fill(0, c.off + a.pos.length, c.off + c.cap);
+      this.earthNor.fill(0, c.off + a.pos.length, c.off + c.cap);
+      this.earthCol.fill(0, c.off + a.pos.length, c.off + c.cap);
+    }
+    this.patchRange(c.off, c.cap);
+  }
+
+  private zeroSlot(off: number, cap: number): void {
+    this.earthPos.fill(0, off, off + cap);
+    this.patchRange(off, cap);
+  }
+
+  private patchRange(off: number, count: number): void {
+    this.patches++;
+    for (const n of ['position', 'normal', 'color']) {
+      const at = this.earth.geometry.getAttribute(n) as THREE.BufferAttribute | undefined;
+      at?.addUpdateRange(off, count);
+    }
   }
 
   private wall(fort: Fort, wrecked: boolean): void {
@@ -345,7 +518,7 @@ export class FieldWorks {
           const z = s.z + fr.uz * d + fr.fz * dz;
           const y = t.heightAt(x, z) + BAG.h * (r + 0.45);
           _c.setScalar(0.84 + rr * 0.22);
-          this.bags.push(trs(x, y, z, 0, fr.yaw + (rr - 0.5) * 0.18, 0, bl * 1.02, BAG.h, BAG.d, _m), _c);
+          this.put(0, trs(x, y, z, 0, fr.yaw + (rr - 0.5) * 0.18, 0, bl * 1.02, BAG.h, BAG.d, _m), _c);
         }
       }
     }
@@ -357,7 +530,7 @@ export class FieldWorks {
         const x = s.x + fr.ux * d + fr.fx * side;
         const z = s.z + fr.uz * d + fr.fz * side;
         _c.setScalar(0.8 + vhash(seed, i, 50) * 0.2);
-        this.bags.push(trs(x, t.heightAt(x, z) + BAG.h * 0.4, z, (vhash(seed, i, 51) - 0.5) * 0.6, vhash(seed, i, 52) * 6.3, 0, BAG.l, BAG.h, BAG.d, _m), _c);
+        this.put(0, trs(x, t.heightAt(x, z) + BAG.h * 0.4, z, (vhash(seed, i, 51) - 0.5) * 0.6, vhash(seed, i, 52) * 6.3, 0, BAG.l, BAG.h, BAG.d, _m), _c);
       }
       return;
     }
@@ -375,14 +548,14 @@ export class FieldWorks {
       const wob = (vhash(seed, i, 53) - 0.5) * 1.2;
       const x = s.x + fr.ux * d + fr.fx * (5.5 + wob);
       const z = s.z + fr.uz * d + fr.fz * (5.5 + wob);
-      this.wire.push(trs(x, t.heightAt(x, z), z, 0, fr.yaw + (vhash(seed, i, 54) - 0.5) * 0.2, 0, cl / 5.2, 1, 1, _m), WHITE);
+      this.put(2, trs(x, t.heightAt(x, z), z, 0, fr.yaw + (vhash(seed, i, 54) - 0.5) * 0.2, 0, cl / 5.2, 1, 1, _m), WHITE);
     }
     const crates = 1 + Math.floor(vhash(seed, 0, 55) * 3);
     for (let i = 0; i < crates; i++) {
       const d = (0.15 + 0.7 * vhash(seed, i, 56)) * len;
       const x = s.x + fr.ux * d - fr.fx * (2.2 + vhash(seed, i, 57) * 1.5);
       const z = s.z + fr.uz * d - fr.fz * (2.2 + vhash(seed, i, 57) * 1.5);
-      this.crates.push(trs(x, t.heightAt(x, z), z, 0, fr.yaw + vhash(seed, i, 58) * 1.2, 0, 1, 1, 1, _m), WHITE);
+      this.put(3, trs(x, t.heightAt(x, z), z, 0, fr.yaw + vhash(seed, i, 58) * 1.2, 0, 1, 1, 1, _m), WHITE);
     }
     this.pushPennant(s.x - fr.fx * 2.4 + fr.ux * 0.6, s.z - fr.fz * 2.4 + fr.uz * 0.6, fr.yaw);
   }

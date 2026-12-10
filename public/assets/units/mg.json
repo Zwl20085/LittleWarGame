@@ -1,0 +1,63 @@
+{
+ "kind": "tank",
+ "id": "mg",
+ "units": [
+  "mg"
+ ],
+ "glb": "mg.glb",
+ "albedo": "mg.webp",
+ "normal": "mg_n.webp",
+ "orm": "mg_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  10.0,
+  3.5
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   0.0
+  ],
+  "gunPivot": [
+   0.0,
+   0.6
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.4,
+  "recoil": 0.05,
+  "trail": [
+   0.0,
+   0.0,
+   0.5
+  ]
+ },
+ "wreck": {
+  "glb": "mg_wreck.glb",
+  "albedo": "mg_wreck.webp",
+  "normal": "mg_wreck_n.webp",
+  "orm": "mg_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "mg": [
+   444,
+   133,
+   44
+  ],
+  "mg_wreck": [
+   444,
+   133,
+   44
+  ]
+ }
+}

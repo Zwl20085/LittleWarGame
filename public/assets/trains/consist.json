@@ -1,0 +1,104 @@
+{
+ "kind": "train",
+ "id": "consist",
+ "glb": "consist.glb",
+ "albedo": "consist.webp",
+ "normal": "consist_n.webp",
+ "orm": "consist_orm.webp",
+ "lodPpm": [
+  6.0,
+  2.2
+ ],
+ "cars": {
+  "loco": {
+   "length": 11.5,
+   "lods": [
+    "loco0",
+    "loco1",
+    "loco2"
+   ]
+  },
+  "tender": {
+   "length": 7.0,
+   "lods": [
+    "tender0",
+    "tender1",
+    "tender2"
+   ]
+  },
+  "van": {
+   "length": 8.9,
+   "lods": [
+    "van0",
+    "van1",
+    "van2"
+   ]
+  },
+  "flat": {
+   "length": 8.9,
+   "lods": [
+    "flat0",
+    "flat1",
+    "flat2"
+   ]
+  }
+ },
+ "wrecks": {
+  "loco": [
+   "locow0",
+   "locow1"
+  ],
+  "van": [
+   "vanw0",
+   "vanw1"
+  ],
+  "flat": [
+   "flatw0",
+   "flatw1"
+  ]
+ },
+ "rig": {
+  "driverR": 0.75,
+  "axleY": 0.75,
+  "crankR": 0.3,
+  "rodL": 2.35,
+  "chimney": [
+   4.25,
+   4.05
+  ]
+ },
+ "triangles": {
+  "loco": [
+   4962,
+   1687,
+   495
+  ],
+  "tender": [
+   1454,
+   494,
+   145
+  ],
+  "van": [
+   1326,
+   450,
+   131
+  ],
+  "flat": [
+   1284,
+   435,
+   128
+  ],
+  "locow": [
+   3208,
+   640
+  ],
+  "vanw": [
+   629,
+   104
+  ],
+  "flatw": [
+   482,
+   40
+  ]
+ }
+}

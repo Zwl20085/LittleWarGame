@@ -2,7 +2,7 @@ import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef } from './mapd
 import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { Rng } from './rng';
-import { generateRails } from './railgen';
+import { generateRails, roadRiverCrossings, type RailApproachNote } from './railgen';
 import { clamp, dist, type V2 } from './vec';
 
 export type MapSize = 'medium' | 'large';
@@ -11,6 +11,10 @@ export interface GenOptions {
   readonly seed: number;
   readonly factions: number;
   readonly size: MapSize;
+  /** Straight rail approaches to bridges (railgen RAIL_APPROACH); default on. Tests and probes switch it off. */
+  readonly railApproach?: boolean;
+  /** Tests and probes: railgen's note for every crossing that needed a straight approach. */
+  readonly onRailApproach?: (n: RailApproachNote) => void;
 }
 
 const CELL = 4;
@@ -469,6 +473,7 @@ export function generateMap(opt: GenOptions): MapDef {
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
   const railNet = generateRails({
     width: W, depth: D, capitals, towns, slopeAt, nearRiver, gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
+    roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: opt.railApproach, onApproach: opt.onRailApproach,
   });
   const roadMask = new Uint8Array(qnx * qnz);
   // Forests keep off roads and the rail bed.

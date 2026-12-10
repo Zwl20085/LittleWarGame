@@ -1,0 +1,85 @@
+{
+ "kind": "structures",
+ "id": "posts",
+ "glb": "posts.glb",
+ "albedo": "posts.webp",
+ "normal": "posts_n.webp",
+ "orm": "posts_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "field_cover": {
+   "lods": [
+    "field_cover0",
+    "field_cover1",
+    "field_cover2"
+   ],
+   "ruin": [
+    "field_cover_ruin0",
+    "field_cover_ruin1"
+   ],
+   "slab": 0.03,
+   "wall": 0.35,
+   "top": 0.6
+  },
+  "mg_bunker": {
+   "lods": [
+    "mg_bunker0",
+    "mg_bunker1",
+    "mg_bunker2"
+   ],
+   "ruin": [
+    "mg_bunker_ruin0",
+    "mg_bunker_ruin1"
+   ],
+   "slab": 0.04,
+   "wall": 0.5,
+   "top": 1.65
+  },
+  "pennant": {
+   "lods": [
+    "pennant0",
+    "pennant1",
+    "pennant2"
+   ],
+   "ruin": [
+    "pennant_ruin0",
+    "pennant_ruin1"
+   ],
+   "slab": 0.0,
+   "wall": 3.3,
+   "top": 3.5
+  }
+ },
+ "triangles": {
+  "field_cover": [
+   1344,
+   470,
+   134
+  ],
+  "field_cover_ruin": [
+   424,
+   106
+  ],
+  "mg_bunker": [
+   2934,
+   1026,
+   293
+  ],
+  "mg_bunker_ruin": [
+   585,
+   146
+  ],
+  "pennant": [
+   72,
+   25,
+   10
+  ],
+  "pennant_ruin": [
+   7,
+   1
+  ]
+ }
+}

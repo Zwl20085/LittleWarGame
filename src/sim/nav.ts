@@ -4,6 +4,7 @@ import {
   FieldPool, fieldPool, NAV_CELL, navBase, sampleBase, searchScratch, setFieldBudgetBytes,
   type NavBase, type SearchScratch,
 } from './navPool';
+import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
 
@@ -13,6 +14,28 @@ export { setFieldBudgetBytes };
 const GOAL_LATTICE_M = 128;
 /** Passable regions of at most this many cells are closed (pathing traps, see pruneIslands). */
 const ISLAND_MAX_CELLS = 6;
+/**
+ * refreshArea recomputes this many cells around the changed box: an island the change opens or
+ * closes touches the box and spans at most ISLAND_MAX_CELLS cells, and every island that reaches
+ * that far is then wholly inside the margin.
+ */
+const REFRESH_MARGIN = 2 * (ISLAND_MAX_CELLS + 1);
+/**
+ * Cells an incremental relabel may visit (navRegions.ts). A fallen bridge usually leaves its two
+ * banks joined far away, round another crossing; proving that costs more than labelling the
+ * grid again (a few ms), so the search gives up early and the labels are rebuilt at next use.
+ */
+const REGION_SEARCH_CELLS = 4096;
+
+/** Smallest distance the field's search has settled in [i0,i1]×[j0,j1] (FIELD_INF: none). */
+function settledMin(f: FlowField, nx: number, i0: number, i1: number, j0: number, j1: number): number {
+  let m = FIELD_INF;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const v = f.value(j * nx + i);
+    if (v < m) m = v;
+  }
+  return m;
+}
 
 export interface NavClass {
   readonly vehicle: boolean;
@@ -37,7 +60,7 @@ export function groundSpeedMul(g: Ground, vehicle: boolean): number {
  * `partial`: the path stops at the horizon short of the goal (the mover must ask for the rest).
  * `bestEffort`: the goal is cut off on this grid; the path only gets as close as possible.
  */
-export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' };
+export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' | 'STALE' };
 
 /** Coarse navigation grid (8 m) per movement class; derived from the same Terrain as LOS. */
 export class NavGrid {
@@ -125,9 +148,25 @@ export class NavGrid {
   }
 
   /**
-   * Recompute cell costs inside the box [x0,x1]×[z0,z1] (metres) after a runtime terrain change
-   * (e.g. a pontoon bridge), then drop the edge table and every cached flow field so later
-   * searches see the new costs. Deterministic: depends only on terrain state.
+   * Recompute the grid after a runtime terrain change inside the box [x0,x1]×[z0,z1] (metres): a
+   * pontoon or engineer road, a bridge falling or repaired. The result equals a grid built from
+   * scratch on the new terrain (costs, walkability, island closing; region labels up to renaming),
+   * but the work is local so the event does not stall the tick (5.0 bridges):
+   * - costs are recomputed, and tiny islands closed again, only within `REFRESH_MARGIN` cells of the
+   *   box: an island is at most ISLAND_MAX_CELLS cells, so any island the change can open or close
+   *   lies inside that margin (navRegions.ts pruneIslandsIn);
+   * - region labels are updated in place where that is quick (added cells, small splits), else
+   *   rebuilt at their next use (navRegions.ts updateRegions);
+   * - the edge table is patched in place around the cells whose cost changed;
+   * - a cached flow field is kept when its search has not settled any cell within one cell of a
+   *   changed cell. An edge whose weight changed has a changed cell as an end or a corner, so both
+   *   its ends lie within that ring: every relaxation the search made (always from a settled
+   *   cell) used an unchanged edge, and a new field on the new costs would have done exactly the
+   *   same work up to the same frontier. Its values and its resumable state (tentative distances,
+   *   buckets) are therefore those of a new field (flowfield.ts). A field that settled such a cell
+   *   is rewound at its next use to the smallest distance it settled there (FlowField.rewind),
+   *   below which nothing can have changed.
+   * Deterministic: depends only on terrain state.
    */
   refreshArea(terrain: Terrain, x0: number, z0: number, x1: number, z1: number): void {
     const i0 = clamp(Math.floor(Math.min(x0, x1) / this.cell), 0, this.nx - 1);
@@ -137,12 +176,68 @@ export class NavGrid {
     // Resample the shared terrain base first (idempotent: every grid refreshes the same box).
     const base = navBase(terrain);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) sampleBase(base, terrain, i, j);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) this.cost[j * this.nx + i] = this.cellCost(base, i, j);
-    this.edges = null;
-    for (const f of this.fields.values()) this.pool.dropped(f);
-    this.fields.clear();
-    this.pruneIslands();
+    const m = REFRESH_MARGIN;
+    const e = { i0: Math.max(0, i0 - m), i1: Math.min(this.nx - 1, i1 + m), j0: Math.max(0, j0 - m), j1: Math.min(this.nz - 1, j1 + m) };
+    const w = e.i1 - e.i0 + 1;
+    const before = new Float32Array(w * (e.j1 - e.j0 + 1));
+    for (let j = e.j0; j <= e.j1; j++) for (let i = e.i0; i <= e.i1; i++) before[(j - e.j0) * w + i - e.i0] = this.cost[j * this.nx + i];
+    for (let j = e.j0; j <= e.j1; j++) for (let i = e.i0; i <= e.i1; i++) this.cost[j * this.nx + i] = this.cellCost(base, i, j);
+    pruneIslandsIn({ cost: this.cost, walk: this.walk, built: this.built, nx: this.nx, nz: this.nz }, e, ISLAND_MAX_CELLS);
+    this.updateRegionsLocal(e, before, w);
+    // Cells whose cost actually changed (their bounding box) decide the edges and fields affected.
+    let ci0 = Infinity, ci1 = -1, cj0 = Infinity, cj1 = -1;
+    for (let j = e.j0; j <= e.j1; j++) {
+      for (let i = e.i0; i <= e.i1; i++) {
+        if (this.cost[j * this.nx + i] === before[(j - e.j0) * w + i - e.i0]) continue;
+        if (i < ci0) ci0 = i;
+        if (i > ci1) ci1 = i;
+        if (j < cj0) cj0 = j;
+        if (j > cj1) cj1 = j;
+      }
+    }
+    if (ci1 < 0) return;
+    if (!this.edges || !this.edges.update(this.cost, ci0, ci1, cj0, cj1)) {
+      this.edges = null;
+      for (const f of this.fields.values()) this.pool.dropped(f);
+      this.fields.clear();
+      return;
+    }
+    const ti0 = Math.max(0, ci0 - 1), ti1 = Math.min(this.nx - 1, ci1 + 1), tj0 = Math.max(0, cj0 - 1), tj1 = Math.min(this.nz - 1, cj1 + 1);
+    for (const f of this.fields.values()) {
+      const d0 = settledMin(f, this.nx, ti0, ti1, tj0, tj1);
+      if (d0 === FIELD_INF) continue;
+      if (d0 < f.rewindTo) f.rewindTo = d0;
+      f.markStale();
+      this.pool.staleMarked = true;
+    }
   }
+
+  /** Region labels after refreshArea changed box `e` (`before`: old costs, row width `w`); navRegions.ts. */
+  private updateRegionsLocal(e: { i0: number; i1: number; j0: number; j1: number }, before: Float32Array, w: number): void {
+    if (!this.regions) return;
+    const removed: number[] = [];
+    const added: number[] = [];
+    for (let j = e.j0; j <= e.j1; j++) {
+      for (let i = e.i0; i <= e.i1; i++) {
+        const k = j * this.nx + i;
+        const was = before[(j - e.j0) * w + i - e.i0] > 0;
+        const now = this.cost[k] > 0;
+        if (was && !now) removed.push(k);
+        else if (!was && now) added.push(k);
+      }
+    }
+    if (removed.length === 0 && added.length === 0) return;
+    // Removed cells may split a region, and proving they do not usually means searching round to
+    // another crossing: labelling the grid again at the next use is cheaper (labelRegions).
+    if (removed.length > 0) {
+      this.regions = null;
+      return;
+    }
+    const r = { lab: this.regions, size: this.regionSize, cost: this.cost, nx: this.nx, nz: this.nz };
+    if (!updateRegions(r, removed, added, REGION_SEARCH_CELLS)) this.regions = null;
+  }
+
+
 
   /** Connected-component label per cell (0 = blocked), built lazily; see `regionAt`. */
   private regions: Int32Array | null = null;
@@ -150,48 +245,15 @@ export class NavGrid {
   private regionSize: number[] = [0];
 
   /**
-   * Label the connected regions of passable cells, with the same moves as `findPath` (8-way, no
-   * diagonal squeeze between two blocked cells). Static terrain: built once per grid (≈ 0.2 M
-   * cells, a few ms) and again only after `refreshArea`.
+   * Label the connected regions of passable cells, with the moves of `findPath` (8-way, no diagonal
+   * squeeze). A diagonal step needs both corner cells open, which also join the two cells, so the
+   * regions are the 4-connected components: a two-pass union-find (5.0; faster than the flood fill
+   * it replaces), labels numbered in raster order of each region's first cell, as before.
    */
   private buildRegions(): Int32Array {
-    const nx = this.nx;
-    const nz = this.nz;
-    const n = nx * nz;
-    const lab = new Int32Array(n);
-    const queue = new Int32Array(n);
-    const cost = this.cost;
-    let next = 0;
-    const size: number[] = [0];
-    for (let s = 0; s < n; s++) {
-      if (lab[s] !== 0 || cost[s] <= 0) continue;
-      const id = ++next;
-      lab[s] = id;
-      let head = 0;
-      let tail = 0;
-      queue[tail++] = s;
-      while (head < tail) {
-        const cur = queue[head++];
-        const ci = cur % nx;
-        const cj = (cur / nx) | 0;
-        for (let dj = -1; dj <= 1; dj++) {
-          const nj = cj + dj;
-          if (nj < 0 || nj >= nz) continue;
-          for (let di = -1; di <= 1; di++) {
-            const ni = ci + di;
-            if ((di === 0 && dj === 0) || ni < 0 || ni >= nx) continue;
-            const k = nj * nx + ni;
-            if (lab[k] !== 0 || cost[k] <= 0) continue;
-            if (di !== 0 && dj !== 0 && (cost[cj * nx + ni] <= 0 || cost[nj * nx + ci] <= 0)) continue;
-            lab[k] = id;
-            queue[tail++] = k;
-          }
-        }
-      }
-      size.push(tail);
-    }
-    this.regionSize = size;
-    return lab;
+    const r = labelRegions(this.cost, this.nx, this.nz);
+    this.regionSize = r.size;
+    return r.lab;
   }
 
   /** Region label of the cell under `p` (0 = blocked cell). Equal labels = mutually reachable. */
@@ -273,6 +335,11 @@ export class NavGrid {
     }
     if (best < 0 || Math.sqrt(bestD) * this.cell > maxDist) return null;
     return { x: (best % this.nx) * this.cell, z: ((best / this.nx) | 0) * this.cell };
+  }
+
+  /** Cell a search from `p` starts at (`p`'s cell, or the nearest passable one within 24 m). */
+  startCell(p: V2): number {
+    return this.idx(this.nearestPassable(p, 24) ?? p);
   }
 
   private idx(p: V2): number {
@@ -427,7 +494,7 @@ export class NavGrid {
    * Thousands of units can then path in O(path length) instead of one A* each. The field is
    * expanded lazily (see flowfield.ts); call `settle(start)` before reading it.
    */
-  flowField(goal: V2): FlowField | null {
+  flowField(goal: V2, rewindNow = true): FlowField | null {
     // Snap goals to a coarse lattice so whole formations (and successive horizon stretches)
     // share one field; the exact last stretch is a short local search (pathByField).
     const q = GOAL_LATTICE_M;
@@ -438,6 +505,9 @@ export class NavGrid {
     const pool = this.pool;
     const hit = this.fields.get(gi);
     if (hit) {
+      // A terrain change reached this field's search: rewind it to what is still exact.
+      // (A queued request leaves that to the route queue, routeQueue.ts.)
+      if (rewindNow && hit.rewindTo !== FIELD_INF) hit.rewind();
       hit.used = ++pool.clock;
       NavGrid.fieldHits++;
       return hit;
@@ -480,12 +550,15 @@ export class NavGrid {
    * asks for the next stretch when it gets there, so the per-call cost is bounded no matter how
    * far the goal is (the field itself is shared and cached).
    */
-  pathByField(start: V2, dest: V2, horizonCells = 4000): PathResult {
-    const field = this.flowField(dest);
+  pathByField(start: V2, dest: V2, horizonCells = 4000, queued = false): PathResult {
+    const field = this.flowField(dest, !queued);
     if (!field) return { ok: false, reason: 'UNREACHABLE' };
-    const s0 = this.nearestPassable(start, 24) ?? start;
-    let cur = this.idx(s0);
+    let cur = this.startCell(start);
+    // 5.0 route-recompute cap: a stale field not yet searched as far as this start is not
+    // searched here; the caller queues the request (routeQueue.ts) and keeps its old route.
+    if (queued && field.stale && (field.rewindTo !== FIELD_INF || !field.isFinal(cur))) return { ok: false, reason: 'STALE' };
     NavGrid.expanded += field.settle(cur);
+    field.refreshStale();
     // Start and goal in different pockets: get as close as the local search allows.
     if (field.value(cur) === FIELD_INF) {
       const local = this.findPath(start, dest, 4000);

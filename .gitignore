@@ -20,3 +20,9 @@ trailer/public/sfx/
 
 # Vite dependency cache
 .vite/
+
+# Local measurement coordination and probe scratch (visual overhaul)
+.perf.lock.d/
+.perf.queue/
+.probe/
+.stills.d/

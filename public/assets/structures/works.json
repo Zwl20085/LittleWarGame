@@ -1,0 +1,66 @@
+{
+ "kind": "structures",
+ "id": "works",
+ "glb": "works.glb",
+ "albedo": "works.webp",
+ "normal": "works_n.webp",
+ "orm": "works_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "at_emplacement": {
+   "lods": [
+    "at_emplacement0",
+    "at_emplacement1",
+    "at_emplacement2"
+   ],
+   "ruin": [
+    "at_emplacement_ruin0",
+    "at_emplacement_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 1.2,
+   "top": 2.0
+  },
+  "minefield": {
+   "lods": [
+    "minefield0",
+    "minefield1",
+    "minefield2"
+   ],
+   "ruin": [
+    "minefield_ruin0",
+    "minefield_ruin1"
+   ],
+   "slab": 0.1,
+   "wall": 1.1,
+   "top": 1.6,
+   "footprint": [
+    18.0,
+    48.0
+   ]
+  }
+ },
+ "triangles": {
+  "at_emplacement": [
+   2256,
+   789,
+   225
+  ],
+  "at_emplacement_ruin": [
+   272,
+   68
+  ],
+  "minefield": [
+   3520,
+   2095,
+   1547
+  ],
+  "minefield_ruin": [
+   568,
+   142
+  ]
+ }
+}

@@ -1,0 +1,105 @@
+{
+ "size": 1024,
+ "set": "photo",
+ "layers": [
+  {
+   "name": "grass",
+   "tile": 3.0,
+   "amp": 0.03,
+   "mean": [
+    0.3195,
+    0.2356,
+    0.106
+   ],
+   "source": "polyhaven:leafy_grass"
+  },
+  {
+   "name": "stubble",
+   "tile": 6.0,
+   "amp": 0.05,
+   "mean": [
+    0.2455,
+    0.1835,
+    0.0831
+   ],
+   "source": "procedural (assets-src/ground/make_ground_textures.py)"
+  },
+  {
+   "name": "plough",
+   "tile": 8.0,
+   "amp": 0.12,
+   "mean": [
+    0.1234,
+    0.0739,
+    0.0366
+   ],
+   "source": "procedural (assets-src/ground/make_ground_textures.py)"
+  },
+  {
+   "name": "road",
+   "tile": 3.25,
+   "amp": 0.04,
+   "mean": [
+    0.0793,
+    0.048,
+    0.0268
+   ],
+   "source": "polyhaven:stony_dirt_path"
+  },
+  {
+   "name": "forest",
+   "tile": 3.0,
+   "amp": 0.04,
+   "mean": [
+    0.3809,
+    0.2361,
+    0.1107
+   ],
+   "source": "polyhaven:forest_floor"
+  },
+  {
+   "name": "gravel",
+   "tile": 3.0,
+   "amp": 0.03,
+   "mean": [
+    0.2977,
+    0.2358,
+    0.1505
+   ],
+   "source": "polyhaven:gravel_ground_01"
+  },
+  {
+   "name": "mud",
+   "tile": 2.0,
+   "amp": 0.04,
+   "mean": [
+    0.0923,
+    0.0724,
+    0.0475
+   ],
+   "source": "polyhaven:brown_mud_03"
+  },
+  {
+   "name": "rock",
+   "tile": 2.7,
+   "amp": 0.12,
+   "mean": [
+    0.2315,
+    0.1448,
+    0.0834
+   ],
+   "source": "polyhaven:rock_face_03"
+  },
+  {
+   "name": "churn",
+   "tile": 2.0,
+   "amp": 0.06,
+   "mean": [
+    0.1937,
+    0.1203,
+    0.0575
+   ],
+   "source": "polyhaven:brown_mud_dry"
+  }
+ ]
+}

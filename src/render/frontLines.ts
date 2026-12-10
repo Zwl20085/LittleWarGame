@@ -1,39 +1,14 @@
 import * as THREE from 'three';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
+import { InkBuffer, inkMesh, inkUniforms, setInkTowns, type InkView } from './overlay/inkStroke';
+import { inkHex, rimHex } from './overlay/inkPalette';
+import { FieldDiff } from './overlay/fieldDiff';
 
-const VERT = /* glsl */ `
-attribute vec2 aNrm;
-attribute float aSide;
-attribute vec3 aCol;
-uniform float uWidth;
-uniform float uTime;
-varying vec3 vCol;
-varying float vEdge;
-varying float vInk;
-void main() {
-  vCol = aCol;
-  vEdge = aSide;
-  vec3 p = position + vec3(aNrm.x, 0.0, aNrm.y) * (aSide * uWidth);
-  // Ink that is never quite even: a slow travelling density wave along the line.
-  vInk = 0.86 + 0.14 * sin((position.x + position.z) * 0.045 - uTime * 1.3);
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-  // Small depth bias so trees and low rises do not chop the line into dashes.
-  gl_Position.z -= 0.004 * gl_Position.w;
-}`;
-
-const FRAG = /* glsl */ `
-uniform float uAlpha;
-varying vec3 vCol;
-varying float vEdge;
-varying float vInk;
-void main() {
-  // Darkened faction colour reads as ink on the paper-toned table; the outer edge feathers.
-  vec3 ink = vCol * 0.62 * vInk;
-  float a = uAlpha * (1.0 - smoothstep(0.75, 1.0, vEdge));
-  gl_FragColor = vec4(ink, a);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
+/** Core half-width (px at 1440p) of each side's stroke; the two sides meet on the contour. */
+const HALF_PX = 0.85;
+/** Depth pull toward the camera (NDC units, depthBias.ts) so trees and low rises do not chop the line. */
+const BIAS = 0.004;
+const LIFT = 1.2;
 
 // Marching-squares edge pairs per case (corner bits: 1=bl, 2=br, 4=tr, 8=tl; edges 0=b,1=r,2=t,3=l).
 const CASES: number[][] = [
@@ -44,38 +19,52 @@ const CASES: number[][] = [
 /**
  * Crisp front-line ink: for every faction, the 0.5 contour of its (lightly blurred) territory is
  * traced with marching squares and kept only where it borders another faction's ground. Each
- * side draws its own colour, offset into its own territory, so a contact line reads as a
- * two-colour ink stroke. Width is in screen pixels (set per frame); rebuilt on field changes.
+ * side draws its own ink, offset into its own territory, so a contact line reads as a
+ * two-colour ink stroke. 5.0: screen-pixel strokes with anti-aliased edges and a faint dark rim
+ * (render/overlay/inkStroke.ts); rebuilt on field changes only.
  */
 export class FrontLines {
   readonly mesh: THREE.Mesh;
-  private readonly uniforms = { uWidth: { value: 3 }, uTime: { value: 0 }, uAlpha: { value: 0.95 } };
+  private readonly uniforms = inkUniforms(0.95, BIAS);
+  private readonly view: InkView = { ppm: 1, rimK: 0.55 };
+  private townsSet = false;
+  /** Reused across rebuilds (render/overlay/inkBuffer.ts). */
+  private buf: InkBuffer | null = null;
+  private readonly changes = new FieldDiff();
+  /** Geometry rebuilds so far. */
+  get rebuilds(): number {
+    return this.buf?.commits ?? 0;
+  }
   private vals = new Float32Array(0);
   private active = new Uint8Array(0);
 
   constructor() {
-    const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2;
+    this.mesh = inkMesh(this.uniforms, this.view, 2);
   }
 
-  /** Per-frame: line width in pixels → metres, slow ink animation, softer when zoomed in. */
-  update(realDt: number, ppm: number): void {
-    const px = ppm < 1 ? 3.2 : ppm < 4 ? 2.6 : 2.2;
-    this.uniforms.uWidth.value = px / Math.max(0.05, ppm);
-    this.uniforms.uTime.value += realDt;
-    this.uniforms.uAlpha.value = ppm > 4 ? 0.55 : ppm > 1.5 ? 0.8 : 0.95;
+  /** Per-frame: zoom (pixel scale). `realDt` is unused since 5.0. */
+  update(_realDt: number, ppm: number): void {
+    this.view.ppm = ppm;
+    // Same strength at every zoom (no line gets weaker as the camera comes closer).
+    this.uniforms.uAlpha.value = 0.9;
   }
 
-  rebuild(field: FrontlineField, colors: readonly THREE.Color[], heightAt: (x: number, z: number) => number): void {
+  /**
+   * Re-trace the contact lines. `towns` (x, z, r; static, taken on the first call that has them)
+   * fade the ink over built-up ground like the operation washes.
+   */
+  rebuild(field: FrontlineField, colors: readonly THREE.Color[], heightAt: (x: number, z: number) => number, towns?: readonly { x: number; z: number; r: number }[]): void {
+    if (towns && !this.townsSet) {
+      this.townsSet = true;
+      setInkTowns(this.uniforms, towns);
+    }
     const { nx, nz, cell, owner } = field;
+    // A new field version often changes no cell: nothing to re-trace then.
+    if (!this.changes.diff(owner, nx, nz)) return;
     if (this.vals.length !== nx * nz) this.vals = new Float32Array(nx * nz);
-    const pos: number[] = [];
-    const nrm: number[] = [];
-    const side: number[] = [];
-    const col: number[] = [];
-    const idx: number[] = [];
+    this.buf ??= new InkBuffer(heightAt, LIFT);
+    const buf = this.buf;
+    buf.reset();
     const v = this.vals;
     if (this.active.length !== nx * nz) this.active = new Uint8Array(nx * nz);
     const act = this.active;
@@ -140,7 +129,8 @@ export class FrontLines {
           v[j * nx + i] = s / 16;
         }
       }
-      const c = colors[f];
+      const hex = `#${colors[f].getHexString()}`;
+      buf.style({ ink: inkHex(hex), rim: rimHex(hex), alpha: 1 });
       for (const k of list) {
         const i = k % nx;
         const j = (k - i) / nx;
@@ -177,38 +167,35 @@ export class FrontLines {
             const o = ownerAt(mx - px * cell, mz - pz * cell);
             if (o === f || o === NEUTRAL) continue;
             if (o !== CONTESTED && o < 0) continue;
-            const base = pos.length / 3;
-            for (let e = 0; e < 2; e++) {
-              const y = heightAt(ex[e], ez[e]) + 1.2;
-              for (let sd = 0; sd < 2; sd++) {
-                pos.push(ex[e], y, ez[e]);
-                nrm.push(px, pz);
-                side.push(sd);
-                col.push(c.r, c.g, c.b);
-              }
-            }
-            idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+            contactStroke(buf, ex, ez, px, pz);
           }
         }
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aNrm', new THREE.Float32BufferAttribute(nrm, 2));
-    g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
-    g.setAttribute('aCol', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx);
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = g;
+    buf.commit(this.mesh);
   }
 
   clear(): void {
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = new THREE.BufferGeometry();
+    this.changes.reset();
+    if (!this.buf) return;
+    this.buf.reset();
+    this.buf.commit(this.mesh);
   }
 }
 
 function lerpT(a: number, b: number): number {
   const d = b - a;
   return Math.abs(d) < 1e-6 ? 0.5 : Math.min(1, Math.max(0, (0.5 - a) / d));
+}
+
+/** One contour segment (ex/ez ends) drawn on the side of its own territory (normal px, pz). */
+function contactStroke(b: InkBuffer, ex: readonly number[], ez: readonly number[], px: number, pz: number): void {
+  const len = Math.hypot(ex[1] - ex[0], ez[1] - ez[0]);
+  const dx = (ex[1] - ex[0]) / len;
+  const dz = (ez[1] - ez[0]) / len;
+  // Shift is to the world-left of the direction, (-dz, dx): flip it toward the own side.
+  const shift = (-dz * px + dx * pz >= 0 ? 1 : -1) * HALF_PX;
+  b.begin();
+  b.section(ex[0], ez[0], dx, dz, -0.4, shift, HALF_PX, 0, len);
+  b.section(ex[1], ez[1], dx, dz, 0.4, shift, HALF_PX, len, len);
 }

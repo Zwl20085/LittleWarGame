@@ -136,7 +136,7 @@ transformed.x += swing * instanceStride * max(0.0, ${SOLDIER_HIP.toFixed(2)} - t
 /** A growable InstancedMesh filled from scratch each frame (begin → push… → end). */
 export class InstanceBatch {
   mesh: THREE.InstancedMesh;
-  private n = 0;
+  protected n = 0;
   private cap: number;
   private strideArr: Float32Array | null = null;
   /** Instances uploaded by the last end() (skip re-uploading an empty batch). */

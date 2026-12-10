@@ -8,6 +8,7 @@ import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './v
 import type { World } from './world';
 import { updateWorksCover } from './works';
 import { isStructure, updateStructureGarrison } from './structures';
+import { queueRoute } from './routeQueue';
 import { pocketExit } from './pocket';
 import { zocMul } from './zoc';
 import { mineSpeedMul } from './minefields';
@@ -49,11 +50,22 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   // tank is legal for every vehicle) so all vehicle classes reuse the same cached flow fields.
   // 3.0: wheeled vehicles (trucks) keep their own road-hugging grid (transport.ts wheeledNav).
   const longNav = u.def.kind === 'vehicle' && !wheeledNav(world.data.rules, u.def) ? world.nav(true, 15) : nav;
-  let res = dist(u.pos, dest) > 120 ? longNav.pathByField(u.pos, dest, PATH_HORIZON_CELLS) : nav.findPath(u.pos, dest, 4000);
+  let res = dist(u.pos, dest) > 120 ? longNav.pathByField(u.pos, dest, PATH_HORIZON_CELLS, true) : nav.findPath(u.pos, dest, 4000);
+  // 5.0: the shared field went stale (terrain changed) and is not searched this far yet: keep the
+  // current route and wait for the route queue (routeQueue.ts), which plans this again.
+  if (!res.ok && res.reason === 'STALE') {
+    queueRoute(world, u, longNav);
+    return;
+  }
   // The shared conservative grid can call a slope-side start or goal unreachable that this
   // unit's own class can climb (a light tank on an 18° bank): fall back to its own grid.
   if (longNav !== nav && (!res.ok || res.bestEffort) && dist(u.pos, dest) > 120) {
-    const own = nav.pathByField(u.pos, dest, PATH_HORIZON_CELLS);
+    const own = nav.pathByField(u.pos, dest, PATH_HORIZON_CELLS, true);
+    // Its own grid's field is stale: wait for the queue to search it (keep the current route).
+    if (!own.ok && own.reason === 'STALE') {
+      queueRoute(world, u, nav);
+      return;
+    }
     if (own.ok && (!own.bestEffort || !res.ok)) res = own;
   }
   // A short hop whose small search ran out although both ends are on the same connected ground

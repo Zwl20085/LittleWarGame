@@ -1,0 +1,113 @@
+{
+ "version": 3,
+ "glb": "bridges.glb",
+ "albedo": "bridges.webp",
+ "normal": "bridges_n.webp",
+ "mask": "bridges_m.webp",
+ "modules": {
+  "arch.bay": {
+   "len": 12.0,
+   "tris": 260
+  },
+  "arch.pier": {
+   "len": 0.0,
+   "tris": 184
+  },
+  "arch.end": {
+   "len": 4.0,
+   "tris": 152
+  },
+  "truss.panel": {
+   "len": 6.0,
+   "tris": 218
+  },
+  "truss.portal": {
+   "len": 6.0,
+   "tris": 174
+  },
+  "truss.pier": {
+   "len": 0.0,
+   "tris": 78
+  },
+  "truss.end": {
+   "len": 3.0,
+   "tris": 106
+  },
+  "timber.bay": {
+   "len": 5.0,
+   "tris": 148
+  },
+  "timber.bent": {
+   "len": 0.0,
+   "tris": 124
+  },
+  "timber.end": {
+   "len": 2.5,
+   "tris": 292
+  },
+  "rail.span": {
+   "len": 15.0,
+   "tris": 1164
+  },
+  "rail.pier": {
+   "len": 0.0,
+   "tris": 170
+  },
+  "rail.end": {
+   "len": 3.0,
+   "tris": 310
+  },
+  "arch.bay_d": {
+   "len": 12.0,
+   "tris": 518
+  },
+  "arch.bay_x": {
+   "len": 12.0,
+   "tris": 112
+  },
+  "arch.end_d": {
+   "len": 4.0,
+   "tris": 312
+  },
+  "truss.panel_d": {
+   "len": 6.0,
+   "tris": 310
+  },
+  "timber.bay_d": {
+   "len": 5.0,
+   "tris": 164
+  },
+  "timber.bay_x": {
+   "len": 5.0,
+   "tris": 208
+  },
+  "rail.span_d": {
+   "len": 15.0,
+   "tris": 1232
+  },
+  "debris.timber": {
+   "len": 0.0,
+   "tris": 120
+  },
+  "rail.span_x": {
+   "len": 15.0,
+   "tris": 1580
+  },
+  "debris.steel": {
+   "len": 0.0,
+   "tris": 144
+  },
+  "debris.slab": {
+   "len": 0.0,
+   "tris": 232
+  },
+  "debris.stone": {
+   "len": 0.0,
+   "tris": 484
+  },
+  "repair.yard": {
+   "len": 0.0,
+   "tris": 374
+  }
+ }
+}

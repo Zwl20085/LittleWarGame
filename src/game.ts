@@ -1,8 +1,10 @@
 import { audio, type AudioSession } from './audio';
 import type { GameData } from './data/types';
 import { GameRenderer } from './render/renderer';
+import { StartGate } from './render/perceptual/startGate';
 import { CommandBus, type CommandFail } from './sim/commands';
 import { createMatch, step, type Match } from './sim/sim';
+import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
 import type { MatchConfig } from './sim/types';
 import { DEG } from './sim/vec';
@@ -15,6 +17,7 @@ import { InputController } from './ui/input';
 import { MusicCues } from './ui/musicCues';
 import { showPauseMenu } from './ui/pause';
 import { showResults } from './ui/results';
+import { StatsOverlay } from './ui/statsOverlay';
 import { onSettingsChange, prefersReducedMotion, settings, type Settings } from './ui/settings';
 
 const MAX_TICKS_PER_FRAME = 36;
@@ -52,6 +55,9 @@ export class Game {
   private acc = 0;
   private last = performance.now();
   private raf = 0;
+  /** Holds the match behind the "preparing battlefield" overlay until art + shader warm are done. */
+  private startGate: StartGate | null = null;
+  private startOverlay: HTMLElement | null = null;
   private hudTimer = 0;
   private resultsShown = false;
   private playerDeadShown = false;
@@ -61,6 +67,8 @@ export class Game {
   private pauseMenu: (() => void) | null = null;
   private readonly audio: AudioSession;
   private readonly cues: MusicCues;
+  /** 5.0 developer stats overlay (F3 / `?stats`; null in attract mode). */
+  private readonly stats: StatsOverlay | null = null;
 
   constructor(private readonly root: HTMLElement, data: GameData, readonly config: MatchConfig, private readonly exits: { again: () => void; menu: () => void }, opts: GameOptions = {}) {
     this.attract = !!opts.attract;
@@ -115,6 +123,19 @@ export class Game {
       this.input.keyHandlers.push((e, k) => this.camera!.keydown(e, k));
       this.ctx.camera = this.camera;
       hud.root.append(this.camera.el);
+      const stats = new StatsOverlay(root, {
+        renderer: this.renderer,
+        world: () => { const w = this.match.world; return { units: w.units.size, tick: w.tick, tickHz: w.tickHz }; },
+        speed: () => (this.ctx.paused ? 0 : this.ctx.speed),
+      });
+      this.stats = stats;
+      this.input.keyHandlers.push((e, k) => {
+        if (k !== 'f3') return false;
+        e.preventDefault();
+        stats.toggle();
+        return true;
+      });
+      if (new URLSearchParams(location.search).has('stats')) stats.setOn(true);
     }
     window.addEventListener('resize', this.onResize);
     this.renderer.resize();
@@ -126,7 +147,18 @@ export class Game {
       this.renderer.rig.lookAt(this.match.world.terrain.width / 2, this.match.world.terrain.depth / 2);
       this.renderer.rig.setZoom(0.5);
     }
+    if (!this.attract) {
+      this.startGate = new StartGate(performance.now());
+      this.startOverlay = h('div', { class: 'loading' }, h('div', { class: 'loading-k' }, t('setup.preparing')), h('div', { class: 'loading-bar' }));
+      this.startOverlay.style.zIndex = '30'; // above the HUD: pointer input goes to the overlay while held
+      root.append(this.startOverlay);
+    }
     this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** The match does not advance while the start gate holds (same effect as pause, separate flag). */
+  private get startHeld(): boolean {
+    return this.startGate?.held === true;
   }
 
   private applySettings(s: Settings): void {
@@ -140,7 +172,7 @@ export class Game {
       this.renderer.setQualityMode(s.quality);
     }
     this.renderer.day.drift = s.dayCycle;
-    this.renderer.depthBlur = s.depthBlur;
+    this.renderer.depthBlur = s.depthOfField;
   }
 
   private qualityApplied: Settings['quality'] | null = null;
@@ -157,7 +189,7 @@ export class Game {
   }
 
   private pumpWorker(): void {
-    if (!this.host || this.ctx.paused || this.match.world.result) return;
+    if (!this.host || this.ctx.paused || this.startHeld || this.match.world.result) return;
     const w = this.match.world;
     if (this.host.unranTicks > 0) {
       this.acc = Math.min(this.acc + this.host.unranTicks * w.dt, w.dt * MAX_TICKS_PER_FRAME);
@@ -174,10 +206,19 @@ export class Game {
     this.last = now;
     const w = this.match.world;
     const ctx = this.ctx;
+    if (this.startGate?.held) {
+      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready);
+      if (st === 'timeout') console.warn(`[start gate] released after ${this.startGate.waitedMs.toFixed(0)} ms without art/shader warm done (timeout)`);
+      if (st !== 'hold') {
+        this.startOverlay?.remove();
+        this.startOverlay = null;
+      }
+    }
+    const held = this.startHeld;
     // Commands issued while paused are recorded and applied on the next tick (§4.1).
     let alpha = 1;
     if (this.host) {
-      if (!ctx.paused && !w.result) {
+      if (!ctx.paused && !held && !w.result) {
         if (this.host.unranTicks > 0) {
           this.acc += this.host.unranTicks * w.dt;
           this.host.unranTicks = 0;
@@ -193,7 +234,7 @@ export class Game {
         const span = (this.host.lastBatch * w.dt * 1000) / Math.max(0.25, ctx.speed);
         alpha = Math.min(1, (now - this.host.lastSnapAt) / Math.max(16, span));
       }
-    } else if (!ctx.paused && !w.result) {
+    } else if (!ctx.paused && !held && !w.result) {
       this.acc += dtReal * ctx.speed;
       let n = 0;
       // Time-box the simulation per frame so rendering/input stay responsive. If the sim cannot
@@ -216,9 +257,11 @@ export class Game {
     this.onFrame?.(dtReal);
     if (!this.host) alpha = ctx.paused ? 1 : Math.min(1, this.acc / w.dt);
     // Audio reads world.fx before the renderer consumes it.
-    this.audio.update(dtReal, w, this.renderer.rig, ctx.paused, !this.renderSuspended);
+    this.audio.update(dtReal, w, this.renderer.rig, ctx.paused || held, !this.renderSuspended);
     this.cues.update(w);
-    if (!this.renderSuspended) this.renderer.frame(alpha, ctx.paused ? 0 : dtReal * ctx.speed);
+    this.stats?.begin();
+    if (!this.renderSuspended) this.renderer.frame(alpha, ctx.paused || held ? 0 : dtReal * ctx.speed);
+    this.stats?.end(!this.renderSuspended);
     this.hudTimer -= dtReal;
     if (this.hud && this.hudTimer <= 0) {
       this.hud.refresh();
@@ -256,8 +299,29 @@ export class Game {
     }
   }
 
+  /**
+   * QA helper: run the simulation to absolute game time `seconds` (tick = round(seconds x tickHz)),
+   * whatever ran before (loading runs the game live, so a relative fastForward lands somewhere
+   * different on every load). No-op if already past. Resolves with the tick reached. Pause first
+   * (`ctx.paused = true`) to hold the state there.
+   */
+  async fastForwardTo(seconds: number, budgetMs = 600000): Promise<number> {
+    const w = this.match.world;
+    const target = Math.round(seconds * w.tickHz);
+    const t0 = performance.now();
+    while (w.tick < target && !w.result && performance.now() - t0 < budgetMs) {
+      const before = w.tick;
+      const left = budgetMs - (performance.now() - t0);
+      if (this.host) await this.host.fastForwardTo(target, Math.min(left, 60000));
+      else runToTick(this.match, this.bus, target, left);
+      if (w.tick === before) break; // no progress (match over or worker stalled)
+    }
+    return w.tick;
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.raf);
+    this.startOverlay?.remove();
     this.audio.dispose();
     this.cues.dispose();
     this.host?.dispose();
@@ -266,6 +330,7 @@ export class Game {
     this.pauseMenu?.();
     this.input?.dispose();
     this.camera?.dispose();
+    this.stats?.dispose();
     this.hud?.dispose();
     this.renderer.dispose();
     // Free the WebGL context now: the title screen and matches create one each.

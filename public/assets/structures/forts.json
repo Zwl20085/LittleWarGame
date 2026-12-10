@@ -1,0 +1,62 @@
+{
+ "kind": "structures",
+ "id": "forts",
+ "glb": "forts.glb",
+ "albedo": "forts.webp",
+ "normal": "forts_n.webp",
+ "orm": "forts_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "pillbox": {
+   "lods": [
+    "pillbox0",
+    "pillbox1",
+    "pillbox2"
+   ],
+   "ruin": [
+    "pillbox_ruin0",
+    "pillbox_ruin1"
+   ],
+   "slab": 0.12,
+   "wall": 2.25,
+   "top": 3.45
+  },
+  "bunker": {
+   "lods": [
+    "bunker0",
+    "bunker1",
+    "bunker2"
+   ],
+   "ruin": [
+    "bunker_ruin0",
+    "bunker_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 1.9,
+   "top": 2.3
+  }
+ },
+ "triangles": {
+  "pillbox": [
+   3100,
+   1085,
+   310
+  ],
+  "pillbox_ruin": [
+   632,
+   158
+  ],
+  "bunker": [
+   3000,
+   1050,
+   299
+  ],
+  "bunker_ruin": [
+   410,
+   102
+  ]
+ }
+}

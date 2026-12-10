@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LIGHT_PRESETS, type LightStop } from './lightPresets';
 
 /**
  * 3.0 time-of-day drift (V30_SPEC §4): the war runs from early morning through noon to dusk —
@@ -17,31 +18,6 @@ export const DAY = {
   /** Backdrop repaint step (phase units; ~40 game seconds). */
   repaintStep: 0.012,
 } as const;
-
-interface Stop {
-  readonly at: number;
-  /** Sun azimuth on the ground plane (deg, atan2(z, x)) and elevation above the horizon (deg). */
-  readonly az: number;
-  readonly el: number;
-  readonly sun: string;
-  readonly sunI: number;
-  readonly sky: string;
-  readonly hemiI: number;
-  readonly ground: string;
-  readonly haze: string;
-  /** Backdrop: centre and rim of the vignette, and the sky tint washed over its top. */
-  readonly bgIn: string;
-  readonly bgOut: string;
-  readonly bgSky: string;
-}
-
-/** Colour and sun stops; 0.78 reproduces the 2.x constants in atmosphere.ts exactly. */
-const STOPS: readonly Stop[] = [
-  { at: 0, az: -32, el: 21, sun: '#ffc79c', sunI: 2.0, sky: '#d5dbe4', hemiI: 0.98, ground: '#5e5446', haze: '#c9cbcc', bgIn: '#828189', bgOut: '#35363b', bgSky: '#b9c3d0' },
-  { at: 0.5, az: -96, el: 58, sun: '#fff2dc', sunI: 2.45, sky: '#e5e8e6', hemiI: 1.04, ground: '#6b5c43', haze: '#d6d0c0', bgIn: '#8e897c', bgOut: '#3f3b34', bgSky: '#c9cdc8' },
-  { at: 0.78, az: -147.65, el: 43.3, sun: '#ffe0b5', sunI: 2.35, sky: '#e2e4e0', hemiI: 1.0, ground: '#6b5a40', haze: '#d3c9b4', bgIn: '#8f8676', bgOut: '#3e3932', bgSky: '#c8bfae' },
-  { at: 1, az: -166, el: 22, sun: '#ffb47c', sunI: 2.05, sky: '#dcd3cf', hemiI: 0.9, ground: '#6a5440', haze: '#d9c09f', bgIn: '#8b7564', bgOut: '#3a2e28', bgSky: '#d2b090' },
-];
 
 /** Day phase (0 dawn … 1 dusk) at a match time in game seconds. */
 export function dayPhase(time: number, drift = true): number {
@@ -76,13 +52,16 @@ const mix = (out: THREE.Color, a: string, b: string, k: number): void => {
   out.copy(ca.set(a)).lerp(cb.set(b), k);
 };
 
-/** Light at a day phase, written into `out` (no allocation per frame). */
-export function daylightAt(phase: number, out: Daylight = newDaylight()): Daylight {
+/**
+ * Light at a day phase, written into `out` (no allocation per frame). `stops` is a lighting
+ * preset's day (lightPresets.ts); the default is the 3.0-4.x `classic` one.
+ */
+export function daylightAt(phase: number, out: Daylight = newDaylight(), stops: readonly LightStop[] = LIGHT_PRESETS.classic.stops): Daylight {
   const p = Math.min(1, Math.max(0, Number.isFinite(phase) ? phase : DAY.fixedPhase));
   let i = 0;
-  while (i < STOPS.length - 2 && p > STOPS[i + 1].at) i++;
-  const a = STOPS[i];
-  const b = STOPS[i + 1];
+  while (i < stops.length - 2 && p > stops[i + 1].at) i++;
+  const a = stops[i];
+  const b = stops[i + 1];
   const k = (p - a.at) / (b.at - a.at);
   const az = THREE.MathUtils.degToRad(a.az + (b.az - a.az) * k);
   const el = THREE.MathUtils.degToRad(a.el + (b.el - a.el) * k);
@@ -140,12 +119,12 @@ export class DayCycle {
   private paintedAt = -1;
   phase: number = DAY.fixedPhase;
 
-  constructor(private readonly targets: DayTargets) {}
+  constructor(private readonly targets: DayTargets, private readonly stops: readonly LightStop[] = LIGHT_PRESETS.classic.stops) {}
 
   update(time: number): void {
     const p = dayPhase(time, this.drift);
     this.phase = p;
-    const d = daylightAt(p, this.light);
+    const d = daylightAt(p, this.light, this.stops);
     const t = this.targets;
     t.sunDir.copy(d.sunDir);
     t.sun.color.copy(d.sunColor);

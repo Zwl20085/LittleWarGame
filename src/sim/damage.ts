@@ -9,6 +9,7 @@ import { frontById } from './frontref';
 import { frontMoraleLossMul } from './frontTiers';
 import { noteHit } from './events';
 import { noteBuildingHit, shieldBuilding } from './buildings';
+import { noteBridgeHit } from './bridgeDamage';
 import { exposureSuppressionMul } from './terrainrules';
 import { housedIn, insideBlastMul, noteShellBurst } from './shelter';
 import type { Fort, ProjectileKind, Unit, V3 } from './types';
@@ -153,7 +154,9 @@ export function resolveBlast(
   world.emit({ t: 'explosion', pos: at, radius, kind });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
-  noteBuildingHit(world, at, kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage);
+  const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
+  noteBuildingHit(world, at, structural);
+  noteBridgeHit(world, at, structural, attackerOwner);
   // 2.2: squads around an artillery / mortar burst look for a building to shelter in (shelter.ts).
   if (kind === 'shell') noteShellBurst(world, at);
   const hits = world.spatial.query(at.x, at.z, radius + 4, SC_BLAST);

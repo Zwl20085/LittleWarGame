@@ -1,3 +1,6 @@
+import { bridgeSecond } from './bridgeRepair';
+import { bridgeTick } from './bridgeCut';
+import { serviceRoutes } from './routeQueue';
 import type { GameData } from '../data/types';
 import { thinkUnit } from './behavior';
 import { majorityBleed, hqCaptured, updateHq, updateObjective } from './capture';
@@ -431,6 +434,8 @@ export function step(match: Match): void {
   }
   tankDesantTick(world);
   railTick(world);
+  bridgeTick(world);
+  serviceRoutes(world);
   if (world.tick % Math.round(hz / 2) === 0) {
     updateVisibility(world);
     updateInfiltration(world); // 3.0 zone of control, contacts, rear reports (infiltration.ts)
@@ -446,6 +451,7 @@ export function step(match: Match): void {
   if (world.tick % hz === 0) {
     economySecond(match);
     railSecond(world, match.front);
+    bridgeSecond(world, (p) => match.front.ownerAt(p));
     transportSecond(world);
     battleSecond(world);
   }

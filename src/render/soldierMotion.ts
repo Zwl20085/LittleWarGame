@@ -70,6 +70,17 @@ export class Trail {
     this.len = 1;
   }
 
+  /** push / reset with (x, z) in a[0], a[1] (stage 12: no double arguments per squad per frame). */
+  pushFrom(a: Float64Array): void {
+    this.push(a[0], a[1]);
+  }
+
+  resetFrom(a: Float64Array): void {
+    this.reset(a[0], a[1]);
+  }
+
+
+
   /** Record the leader's position (only every TRAIL_STEP metres). */
   push(x: number, z: number): void {
     if (this.len === 0) return this.reset(x, z);
@@ -94,6 +105,14 @@ export class Trail {
    * Writes x, z pairs into out (indexed by slot).
    */
   placeAll(hx: number, hz: number, hc: number, hs: number, goal: Float32Array, order: Uint8Array, n: number, out: Float32Array): void {
+    const a = _placeIn;
+    a[0] = hx; a[1] = hz; a[2] = hc; a[3] = hs;
+    this.placeAllFrom(a, goal, order, n, out);
+  }
+
+  /** placeAll with (hx, hz, hc, hs) in a[0..3]: no double arguments on the per-squad call (stage 12). */
+  placeAllFrom(a: Float64Array, goal: Float32Array, order: Uint8Array, n: number, out: Float32Array): void {
+    const hx = a[0]; const hz = a[1]; const hc = a[2]; const hs = a[3];
     const pts = this.pts;
     let i = this.head;
     let ax = hx;
@@ -156,6 +175,9 @@ export class Trail {
 }
 
 /** Slot indices sorted front to back by forward offset (insertion sort, no allocation). */
+/** Scratch for Trail.placeAll's wrapper (module-private, filled and read at once). */
+const _placeIn = new Float64Array(4);
+
 export function sortSlots(goal: Float32Array, n: number, order: Uint8Array): void {
   for (let k = 0; k < n; k++) {
     let j = k;
@@ -182,6 +204,9 @@ export function snapSoldier(sol: Float32Array, k: number, x: number, z: number, 
   sol[o + SV] = 0;
 }
 
+/** Facings closer than this (cos of ~0.08°) are aligned: snapped to the target facing. */
+const ALIGN_COS = 1 - 1e-6;
+
 /** Result of the last stepSoldier call (shared, so stepping allocates nothing). */
 export const step = { stride: 0, settled: false };
 
@@ -197,6 +222,21 @@ let speedBlend = 0;
  * turned and still: safe to cache his matrix).
  */
 export function stepSoldier(sol: Float32Array, k: number, tx: number, tz: number, restFace: number, cap: number, dt: number): void {
+  const a = _stepIn;
+  a[0] = tx; a[1] = tz; a[2] = restFace; a[3] = cap; a[4] = dt;
+  stepSoldierIn(sol, k, a);
+}
+
+/** Scratch for stepSoldier's wrapper (module-private; filled and read at once). */
+const _stepIn = new Float64Array(5);
+
+/**
+ * stepSoldier with (tx, tz, restFace, cap, dt) in a[0..4] (units stage 12): per-soldier calls pass
+ * no double arguments, which are boxed when the call is not inlined (2 700 marching soldiers made
+ * ~5 MB/s of heap numbers through drawSquad).
+ */
+export function stepSoldierIn(sol: Float32Array, k: number, a: Float64Array): void {
+  const tx = a[0]; const tz = a[1]; const restFace = a[2]; const cap = a[3]; const dt = a[4];
   const o = k * SOL_STRIDE;
   const dx = tx - sol[o + SX];
   const dz = tz - sol[o + SZ];
@@ -238,7 +278,9 @@ export function stepSoldier(sol: Float32Array, k: number, tx: number, tz: number
   }
   const fc = sol[o + SC];
   const fs = sol[o + SS];
-  const aligned = fc * wx + fs * wz >= turnCos;
+  // Within ALIGN_COS counts as aligned even with dt 0 (paused: turnCos = 1, and a Float32 facing
+  // never dots to exactly 1 with its double target, so a paused squad never settled; stage 12).
+  const aligned = fc * wx + fs * wz >= Math.min(turnCos, ALIGN_COS);
   if (aligned) {
     sol[o + SC] = wx;
     sol[o + SS] = wz;

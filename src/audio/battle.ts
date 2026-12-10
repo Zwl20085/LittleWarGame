@@ -149,8 +149,7 @@ export class BattleListener {
     this.tz = rig.target.z;
     this.rx = Math.sin(rig.yaw);
     this.rz = -Math.cos(rig.yaw);
-    const cam = rig.camera;
-    const aspect = Math.max(0.5, (cam.right - cam.left) / Math.max(1, cam.top - cam.bottom));
+    const aspect = Math.max(0.5, rig.aspect);
     this.radius = Math.max(60, 230 / Math.max(0.05, rig.zoom));
     this.halfW = this.radius * aspect;
     this.zoomGain = Math.min(1, Math.max(0.25, 0.2 + 0.8 * Math.sqrt(rig.zoom / 1.6)));

@@ -1,6 +1,7 @@
 import type { FeatureKind, MapDef, MapFeature } from '../sim/mapdef';
 import type { Terrain } from '../sim/terrain';
 import { Declutter, type ScreenOverlay } from './screenOverlay';
+import { SpriteAtlas, type AtlasRect } from './spriteAtlas';
 
 interface Style {
   readonly font: (px: number) => string;
@@ -42,6 +43,21 @@ interface LabelSprite {
   readonly h: number;
 }
 
+interface LabelLook {
+  readonly px: number;
+  readonly lang: 'zh' | 'en';
+  readonly dpr: number;
+  readonly tw: number;
+  readonly sprite: LabelSprite;
+  /** Elevation sprite of peaks (made on first use). */
+  elev: LabelSprite | null;
+  /** Phase 1a: symbol + name (+ elevation) pre-composed, offset from the anchor (CSS px). */
+  comp: { readonly rect: AtlasRect; readonly ox: number; readonly oy: number } | null;
+}
+
+/** Label composite atlas pages before the cache is dropped and rebuilt. */
+const MAX_LABEL_PAGES = 4;
+
 /** Map name labels drawn on the overlay, scaled with zoom and decluttered by priority. */
 export class MapLabels {
   private readonly features: MapFeature[];
@@ -50,8 +66,12 @@ export class MapLabels {
   private readonly widths = new Map<string, number>();
   /** Pre-rendered label text (halo + fill) at device resolution, keyed by font/text/colour/dpr. */
   private readonly sprites = new Map<string, LabelSprite>();
+  /** Per feature: width and sprites for the current size / language / dpr (Phase 1a). */
+  private readonly looks = new Map<MapFeature, LabelLook>();
+  private atlas = new SpriteAtlas();
 
-  constructor(map: MapDef, private readonly terrain: Terrain) {
+  /** `memo` (Phase 1a diet, default on): keep each label's width and sprites between frames. */
+  constructor(map: MapDef, private readonly terrain: Terrain, private readonly memo = true) {
     const list = [...(map.features ?? [])];
     // Hand-made maps without features: at least name the capitals.
     for (const c of map.cities) {
@@ -83,39 +103,103 @@ export class MapLabels {
       const y = this.terrain.heightAt(f.pos.x, f.pos.z);
       if (!o.project(f.pos.x, y, f.pos.z, P) || !o.onScreen(P, 60)) continue;
       const px = Math.round(st.size * k * (f.kind === 'city' && f.radius >= 140 ? 1.15 : 1));
-      const raw = f.name[lang] ?? f.name.en;
-      const text = st.caps && lang === 'en' ? raw.toUpperCase() : raw;
-      g.font = st.font(px);
-      const spacing = `${(st.spacing * px).toFixed(1)}px`;
-      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = spacing;
-      // measureText is the most expensive call per label: widths only depend on font, spacing, text.
-      const wk = `${g.font}|${spacing}|${text}`;
-      let tw = this.widths.get(wk);
-      if (tw === undefined) {
-        tw = g.measureText(text).width;
-        if (this.widths.size > 4000) this.widths.clear();
-        this.widths.set(wk, tw);
+      if (!this.memo) this.looks.delete(f);
+      const look = this.lookOf(f, st, px, lang, g, o.dpr);
+      if (!this.memo) {
+        // `?diet=off`: the 4.x per-label canvas state changes, for A/B measurements.
+        g.font = st.font(px);
+        (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(st.spacing * px).toFixed(1)}px`;
       }
+      const tw = look.tw;
       // Settlements: label above the centre; relief: under the peak symbol.
       const ly = st.symbol === 'peak' ? P.y + px * 0.9 : st.symbol === 'city' || st.symbol === 'town' ? P.y - px * 1.2 : P.y;
       const x0 = P.x - tw / 2 - 4;
       const x1 = P.x + tw / 2 + 4;
       if (!this.declutter.place(x0, ly - px * 0.7, x1, ly + px * 0.7)) continue;
       avoid?.place(x0, ly - px * 0.7, x1, ly + px * 0.7, true);
-      this.symbol(g, st, P.x, P.y, px);
-      // Text is drawn once into a cached sprite per (font, text, colour, dpr); stroke+fill of
-      // ~150 labels per frame was the overlay's main cost at the overview zoom.
-      const sprite = this.sprite(g.font, spacing, text, st.color, st.halo, Math.max(3, px * 0.28), o.dpr);
-      g.drawImage(sprite.canvas, P.x - sprite.w / 2, ly - sprite.h / 2, sprite.w, sprite.h);
+      if (this.memo) {
+        const c = look.comp ?? this.compose(look, f, st, px, y, o.dpr);
+        const r = c.rect;
+        const dpr = o.dpr;
+        g.drawImage(r.canvas, r.sx, r.sy, r.w, r.h, Math.round((P.x + c.ox) * dpr) / dpr, Math.round((P.y + c.oy) * dpr) / dpr, r.w / dpr, r.h / dpr);
+      } else {
+        this.symbol(g, st, P.x, P.y, px);
+        const sprite = look.sprite;
+        g.drawImage(sprite.canvas, P.x - sprite.w / 2, ly - sprite.h / 2, sprite.w, sprite.h);
+        if (f.kind === 'mountain' || f.kind === 'hill') {
+          const es = this.elevSprite(look, st, px, y, o.dpr);
+          g.drawImage(es.canvas, P.x - es.w / 2, ly + px * 0.95 - es.h / 2, es.w, es.h);
+        }
+      }
       const fill = stockOf && (st.symbol === 'city' || st.symbol === 'town') ? stockOf(f) : null;
       if (fill !== null) this.stockGauge(g, P.x, ly + px * 0.75, Math.max(26, Math.min(52, tw * 0.85)), fill);
-      if (f.kind === 'mountain' || f.kind === 'hill') {
-        const elev = `${Math.round(y)} m`;
-        const es = this.sprite(`${Math.round(px * 0.68)}px ${SANS}`, '0px', elev, st.color, st.halo, Math.max(3, px * 0.28), o.dpr);
-        g.drawImage(es.canvas, P.x - es.w / 2, ly + px * 0.95 - es.h / 2, es.w, es.h);
-      }
     }
-    (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+    if (!this.memo) (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+  }
+
+  /**
+   * Phase 1a: a label's text width and sprites only change with its pixel size, the language and
+   * the device pixel ratio, so they are kept per feature and the canvas font / letter spacing are
+   * set only when a width has to be measured (setting them for every label every frame was most
+   * of the labels' cost at the overview).
+   */
+  private lookOf(f: MapFeature, st: Style, px: number, lang: 'zh' | 'en', g: CanvasRenderingContext2D, dpr: number): LabelLook {
+    const hit = this.looks.get(f);
+    if (hit && hit.px === px && hit.lang === lang && hit.dpr === dpr) return hit;
+    const raw = f.name[lang] ?? f.name.en;
+    const text = st.caps && lang === 'en' ? raw.toUpperCase() : raw;
+    const font = st.font(px);
+    const spacing = `${(st.spacing * px).toFixed(1)}px`;
+    // measureText is the most expensive call per label: widths only depend on font, spacing, text.
+    const wk = `${font}|${spacing}|${text}`;
+    let tw = this.widths.get(wk);
+    if (tw === undefined) {
+      g.font = font;
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = spacing;
+      tw = g.measureText(text).width;
+      (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
+      if (this.widths.size > 4000) this.widths.clear();
+      this.widths.set(wk, tw);
+    }
+    const sprite = this.sprite(font, spacing, text, st.color, st.halo, Math.max(3, px * 0.28), dpr);
+    const look: LabelLook = { px, lang, dpr, tw, sprite, elev: null, comp: null };
+    this.looks.set(f, look);
+    return look;
+  }
+
+  private elevSprite(look: LabelLook, st: Style, px: number, y: number, dpr: number): LabelSprite {
+    return (look.elev ??= this.sprite(`${Math.round(px * 0.68)}px ${SANS}`, '0px', `${Math.round(y)} m`, st.color, st.halo, Math.max(3, px * 0.28), dpr));
+  }
+
+  /**
+   * Phase 1a: the label's symbol, name and (peaks) elevation drawn once into the atlas, laid out
+   * exactly as the per-frame path draws them around the anchor, so a label is one drawImage.
+   */
+  private compose(look: LabelLook, f: MapFeature, st: Style, px: number, y: number, dpr: number): NonNullable<LabelLook['comp']> {
+    if (this.atlas.pageCount > MAX_LABEL_PAGES) {
+      this.atlas = new SpriteAtlas();
+      for (const l of this.looks.values()) l.comp = null;
+    }
+    const dy = st.symbol === 'peak' ? px * 0.9 : st.symbol === 'city' || st.symbol === 'town' ? -px * 1.2 : 0;
+    const sym = st.symbol ? px * 0.42 * 2.2 + 2 : 0;
+    const t = look.sprite;
+    const e = f.kind === 'mountain' || f.kind === 'hill' ? this.elevSprite(look, st, px, y, dpr) : null;
+    const ey = dy + px * 0.95;
+    const x0 = Math.min(-sym, -t.w / 2, e ? -e.w / 2 : 0);
+    const x1 = Math.max(sym, t.w / 2, e ? e.w / 2 : 0);
+    const y0 = Math.min(-sym, dy - t.h / 2, e ? ey - e.h / 2 : 0);
+    const y1 = Math.max(sym, dy + t.h / 2, e ? ey + e.h / 2 : 0);
+    // Whole device pixels for the sprites inside the composite (they stay crisp).
+    const snap = (v: number): number => Math.round(v * dpr) / dpr;
+    const rect = this.atlas.add((x1 - x0) * dpr + 1, (y1 - y0) * dpr + 1, (c) => {
+      c.scale(dpr, dpr);
+      c.lineJoin = 'round';
+      this.symbol(c, st, -x0, -y0, px);
+      c.drawImage(t.canvas, snap(-x0 - t.w / 2), snap(dy - y0 - t.h / 2), t.w, t.h);
+      if (e) c.drawImage(e.canvas, snap(-x0 - e.w / 2), snap(ey - y0 - e.h / 2), e.w, e.h);
+    });
+    look.comp = { rect, ox: x0, oy: y0 };
+    return look.comp;
   }
 
   private sprite(font: string, spacing: string, text: string, color: string, halo: string, lineWidth: number, dpr: number): LabelSprite {

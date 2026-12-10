@@ -1,5 +1,9 @@
-import type { RailLineDef, RailStationDef } from './mapdef';
+import type { RailLineDef, RailStationDef, RiverDef } from './mapdef';
+import { alongside, BORDER_STATION_M, roadApproachSamples, straightApproach, type RailApproachNote } from './railApproach';
+import { segCross } from './railGeom';
 import { dist, type V2 } from './vec';
+
+export { RAIL_APPROACH, type RailApproachNote } from './railApproach';
 
 /**
  * 3.0 railway generation (V30_SPEC §10): every capital is linked to each city that lies nearer to
@@ -22,6 +26,19 @@ export interface RailGenInput {
   readonly gridPath: (nx: number, nz: number, cell: number, cost: (i: number, j: number) => number, a: V2, b: V2) => V2[] | null;
   readonly smooth: (pts: V2[]) => V2[];
   readonly cityLinkMaxM: number;
+  /**
+   * 5.0: where roads cross rivers (the road bridges, roadRiverCrossings). Lines cross rivers away
+   * from them so road and rail decks do not overlap; absent = no avoidance (as before 5.0).
+   */
+  readonly roadCrossings?: readonly V2[];
+  /** 5.0: the map's rivers, for straight approaches to rail bridges (RAIL_APPROACH); absent = none. */
+  readonly rivers?: readonly RiverDef[];
+  /** 5.0: the map's roads, so a straight approach does not run alongside a road bridge's approach. */
+  readonly roads?: readonly (readonly V2[])[];
+  /** Straight approaches to rail bridges (RAIL_APPROACH); default on. Off: the routes as before them. */
+  readonly approach?: boolean;
+  /** Tests and probes: called for every crossing that needed a straight approach. No effect on the map. */
+  readonly onApproach?: (n: RailApproachNote) => void;
 }
 
 export interface RailGenOutput {
@@ -31,22 +48,45 @@ export interface RailGenOutput {
 
 /** Grid cell of the rail router (m). */
 const RAIL_CELL = 16;
+
 /** Grade above this (deg) is not laid; the cost of grade rises with its square below it. */
 const MAX_GRADE_DEG = 16;
+
 /** Capital radius used for its station offset (m, the capital town disc is 190 m). */
 const CAPITAL_R = 190;
+
 /** A capital without an own city links to its nearest town within this (m). */
 const FALLBACK_TOWN_M = 1800;
+
 /** Cities nearer than this to a capital count as its own (m). */
 const OWN_CITY_MAX_M = 2600;
+
 /** City–city links per city. */
 const CITY_LINKS = 2;
 
+/**
+ * Road-bridge avoidance (5.0, user approved): router cells within `radiusM` of a road crossing a
+ * river and within `riverBandM` of a river cost `cost` more. A line then crosses at least about
+ * 30 m from a road bridge (centre to centre) unless going round costs more than roughly
+ * radiusM / RAIL_CELL x cost extra cells, about 6 x 40 = 240 cells (some 4 km on open ground):
+ * only then does it still share the road's crossing.
+ */
+export const RAIL_ROAD_BRIDGE = { radiusM: 48, riverBandM: 40, cost: 40 } as const;
+
+/**
+ * Map-border rule (5.0, user approved): router cells closer than `marginM` to the map edge cost
+ * `cost` more, so lines do not run along the edge of the world (a station placed there still
+ * gets its line, which only leaves the margin by the shortest way).
+ */
+export const RAIL_BORDER = { marginM: 64, cost: 40 } as const;
+
 /** Settlement key: capital c -> -1 - c; town k -> k (its objective index). */
 type Key = number;
+
 type Pair = readonly [Key, Key];
 
 const posOf = (inp: RailGenInput, key: Key): V2 => (key < 0 ? inp.capitals[-1 - key] : { x: inp.towns[key].x, z: inp.towns[key].z });
+
 const radiusOf = (inp: RailGenInput, key: Key): number => (key < 0 ? CAPITAL_R : inp.towns[key].r);
 
 /** Candidate links: each capital to its own cities (or nearest town), then short city-city links. */
@@ -122,13 +162,52 @@ function settlementGrid(inp: RailGenInput, nx: number, nz: number): Float64Array
   return keyAt;
 }
 
+/**
+ * Where the roads cross the rivers' centre lines, away from fords: the places Terrain lays its
+ * road bridges (terrain.ts carveRivers, same rule). Pure geometry, deterministic.
+ */
+export function roadRiverCrossings(roads: readonly (readonly V2[])[], rivers: readonly RiverDef[]): V2[] {
+  const out: V2[] = [];
+  for (const river of rivers) {
+    const pts = river.points;
+    const half = river.width / 2;
+    for (const road of roads) {
+      for (let r = 0; r < road.length - 1; r++) {
+        for (let s = 0; s < pts.length - 1; s++) {
+          const hit = segCross(road[r], road[r + 1], pts[s], pts[s + 1]);
+          if (!hit) continue;
+          if (river.fords.some((f) => dist(f, hit) < half + 8) || out.some((p) => dist(p, hit) < 10)) continue;
+          out.push(hit);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Router cells within RAIL_ROAD_BRIDGE.radiusM of a road crossing (1), marked once per map. */
+function bridgeZone(inp: RailGenInput, nx: number, nz: number): Uint8Array {
+  const zone = new Uint8Array(nx * nz);
+  const r = RAIL_ROAD_BRIDGE.radiusM;
+  for (const c of inp.roadCrossings ?? []) {
+    for (let j = Math.max(0, Math.floor((c.z - r) / RAIL_CELL)); j <= Math.min(nz - 1, Math.ceil((c.z + r) / RAIL_CELL)); j++) {
+      for (let i = Math.max(0, Math.floor((c.x - r) / RAIL_CELL)); i <= Math.min(nx - 1, Math.ceil((c.x + r) / RAIL_CELL)); i++) {
+        if (Math.hypot(i * RAIL_CELL - c.x, j * RAIL_CELL - c.z) < r) zone[j * nx + i] = 1;
+      }
+    }
+  }
+  return zone;
+}
+
 export function generateRails(inp: RailGenInput): RailGenOutput {
   const pairs = candidateLinks(inp);
   const { stations, station } = stationPlacer(inp);
   const nx = Math.floor(inp.width / RAIL_CELL) + 1;
   const nz = Math.floor(inp.depth / RAIL_CELL) + 1;
   const keyAt = settlementGrid(inp, nx, nz);
-  // Grade and river cost per router cell, computed once on first use (shared by every line).
+  const zone = bridgeZone(inp, nx, nz);
+  const roadApproach = roadApproachSamples(inp.roads ?? [], inp.roadCrossings ?? []);
+  // Grade, river, road-bridge and border cost per router cell, computed once on first use (shared by every line).
   const baseCost = new Float64Array(nx * nz).fill(NaN);
   const rails: RailLineDef[] = [];
   for (const [ka, kb] of pairs) {
@@ -143,14 +222,37 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
       if (Number.isNaN(base)) {
         const p = { x: i * RAIL_CELL, z: j * RAIL_CELL };
         const sl = inp.slopeAt(p.x, p.z);
-        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (inp.nearRiver(p) < 16 ? 20 : 0);
+        const river = inp.nearRiver(p);
+        const nearBridge = zone[k] === 1 && river < RAIL_ROAD_BRIDGE.riverBandM ? RAIL_ROAD_BRIDGE.cost : 0;
+        const edge = Math.min(p.x, p.z, inp.width - p.x, inp.depth - p.z) < RAIL_BORDER.marginM ? RAIL_BORDER.cost : 0;
+        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? 20 : 0) + nearBridge + edge;
       }
       const key = keyAt[k];
       return base + (key !== NONE && key !== ka && key !== kb ? 12 : 0);
     };
-    const path = inp.gridPath(nx, nz, RAIL_CELL, cost, pa, pb);
-    const pts = path && path.length >= 2 ? [pa, ...path.slice(1, -1), pb] : [pa, pb];
-    rails.push({ a, b, pts: inp.smooth(pts) });
+    const route = (from: V2, to: V2): V2[] | null => {
+      const path = inp.gridPath(nx, nz, RAIL_CELL, cost, from, to);
+      if (!path) return null;
+      return inp.smooth(path.length >= 2 ? [from, ...path.slice(1, -1), to] : [from, to]);
+    };
+    const routed = route(pa, pb) ?? inp.smooth([pa, pb]);
+    const ground = (p: V2): string | null => {
+      if (p.x < 0 || p.z < 0 || p.x > inp.width || p.z > inp.depth) return 'map edge';
+      const i = Math.min(nx - 1, Math.round(p.x / RAIL_CELL));
+      const j = Math.min(nz - 1, Math.round(p.z / RAIL_CELL));
+      const key = keyAt[j * nx + i];
+      if (cost(i, j) === Infinity) return 'grade';
+      if (key !== NONE && key !== ka && key !== kb) return 'settlement';
+      const nearStation = dist(p, pa) < BORDER_STATION_M || dist(p, pb) < BORDER_STATION_M;
+      return !nearStation && Math.min(p.x, p.z, inp.width - p.x, inp.depth - p.z) < RAIL_BORDER.marginM ? 'border' : null;
+    };
+    const blocked = (p: V2, heading: number): string | null =>
+      ground(p) ?? (alongside(roadApproach, p, heading) ? 'alongside a road bridge approach' : null);
+    const log = inp.onApproach ?? null;
+    const pts = inp.approach !== false && inp.rivers
+      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: inp.roadCrossings ?? [], roadClearM: RAIL_ROAD_BRIDGE.radiusM })
+      : routed;
+    rails.push({ a, b, pts });
   }
   return { rails, stations };
 }

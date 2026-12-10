@@ -1,0 +1,153 @@
+{
+ "id": "trees",
+ "kind": "species",
+ "glb": "trees.glb",
+ "albedo": "veg_albedo.webp",
+ "normal": "veg_normal.webp",
+ "species": {
+  "oak": {
+   "family": "broadleaf",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "oak_0",
+     "triangles": 1254
+    },
+    {
+     "mesh": "oak_1",
+     "triangles": 264
+    }
+   ],
+   "height": 10.5,
+   "radius": 5.0,
+   "crownY": 6.3,
+   "crownR": 5.0
+  },
+  "beech": {
+   "family": "broadleaf",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "beech_0",
+     "triangles": 1308
+    },
+    {
+     "mesh": "beech_1",
+     "triangles": 264
+    }
+   ],
+   "height": 11.5,
+   "radius": 3.5,
+   "crownY": 7.3,
+   "crownR": 4.0
+  },
+  "birch": {
+   "family": "broadleaf",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "birch_0",
+     "triangles": 1442
+    },
+    {
+     "mesh": "birch_1",
+     "triangles": 270
+    }
+   ],
+   "height": 11.0,
+   "radius": 2.0,
+   "crownY": 7.8,
+   "crownR": 3.8
+  },
+  "spruce": {
+   "family": "conifer",
+   "evergreen": true,
+   "levels": [
+    {
+     "mesh": "spruce_0",
+     "triangles": 608
+    },
+    {
+     "mesh": "spruce_1",
+     "triangles": 172
+    }
+   ],
+   "height": 12.0,
+   "radius": 3.05,
+   "crownY": 5.4,
+   "crownR": 5.35
+  },
+  "fir": {
+   "family": "conifer",
+   "evergreen": true,
+   "levels": [
+    {
+     "mesh": "fir_0",
+     "triangles": 504
+    },
+    {
+     "mesh": "fir_1",
+     "triangles": 172
+    }
+   ],
+   "height": 11.0,
+   "radius": 2.75,
+   "crownY": 4.95,
+   "crownR": 4.7
+  },
+  "pine": {
+   "family": "conifer",
+   "evergreen": true,
+   "levels": [
+    {
+     "mesh": "pine_0",
+     "triangles": 406
+    },
+    {
+     "mesh": "pine_1",
+     "triangles": 178
+    }
+   ],
+   "height": 12.0,
+   "radius": 2.8,
+   "crownY": 9.6,
+   "crownR": 2.8
+  },
+  "fruit": {
+   "family": "fruit",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "fruit_0",
+     "triangles": 1036
+    },
+    {
+     "mesh": "fruit_1",
+     "triangles": 234
+    }
+   ],
+   "height": 4.8,
+   "radius": 2.5,
+   "crownY": 3.1,
+   "crownR": 2.5
+  },
+  "poplar": {
+   "family": "broadleaf",
+   "evergreen": false,
+   "levels": [
+    {
+     "mesh": "poplar_0",
+     "triangles": 1632
+    },
+    {
+     "mesh": "poplar_1",
+     "triangles": 264
+    }
+   ],
+   "height": 15.0,
+   "radius": 1.7,
+   "crownY": 8.4,
+   "crownR": 6.6
+  }
+ }
+}

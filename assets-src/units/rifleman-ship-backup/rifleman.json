@@ -1,0 +1,193 @@
+{
+ "kind": "soldier",
+ "id": "rifleman",
+ "units": [
+  "infantry",
+  "motor_inf",
+  "engineer",
+  "recon",
+  "commander"
+ ],
+ "glb": "rifleman.glb",
+ "vat": "rifleman_vat.bin",
+ "atlas": "rifleman.png",
+ "dirt": "rifleman_dirt.png",
+ "fps": 20,
+ "frames": 420,
+ "bounds": {
+  "min": [
+   -4.5426225662231445,
+   -0.7460997104644775,
+   -1.282212495803833
+  ],
+  "max": [
+   1.550008773803711,
+   3.3761942386627197,
+   1.2765806913375854
+  ]
+ },
+ "lods": [
+  {
+   "mesh": "lod0",
+   "vertices": 1289,
+   "posOffset": 0,
+   "nrmOffset": 3248280
+  },
+  {
+   "mesh": "lod1",
+   "vertices": 332,
+   "posOffset": 4331040,
+   "nrmOffset": 5167680
+  },
+  {
+   "mesh": "lod2",
+   "vertices": 145,
+   "posOffset": 5446560,
+   "nrmOffset": 5811960
+  }
+ ],
+ "lodPpm": [
+  9.0,
+  3.0
+ ],
+ "clips": {
+  "idle": {
+   "start": 0,
+   "frames": 16,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "idleSlung": {
+   "start": 16,
+   "frames": 16,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "idleScan": {
+   "start": 32,
+   "frames": 16,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "walk": {
+   "start": 48,
+   "frames": 22,
+   "loop": true,
+   "stride": 1.42
+  },
+  "run": {
+   "start": 70,
+   "frames": 14,
+   "loop": true,
+   "stride": 2.5
+  },
+  "stop": {
+   "start": 84,
+   "frames": 14,
+   "loop": false,
+   "stride": 0.0
+  },
+  "fire": {
+   "start": 98,
+   "frames": 30,
+   "loop": true,
+   "stride": 0.0
+  },
+  "kneel": {
+   "start": 128,
+   "frames": 16,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "kneelFire": {
+   "start": 144,
+   "frames": 30,
+   "loop": true,
+   "stride": 0.0
+  },
+  "prone": {
+   "start": 174,
+   "frames": 16,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "proneFire": {
+   "start": 190,
+   "frames": 30,
+   "loop": true,
+   "stride": 0.0
+  },
+  "deathA": {
+   "start": 220,
+   "frames": 30,
+   "loop": false,
+   "stride": 0.0
+  },
+  "deathB": {
+   "start": 250,
+   "frames": 32,
+   "loop": false,
+   "stride": 0.0
+  },
+  "deathBlast": {
+   "start": 282,
+   "frames": 34,
+   "loop": false,
+   "stride": 0.0
+  },
+  "lean": {
+   "start": 316,
+   "frames": 24,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "point": {
+   "start": 340,
+   "frames": 24,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "serve": {
+   "start": 364,
+   "frames": 20,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 10
+  },
+  "load": {
+   "start": 384,
+   "frames": 36,
+   "loop": true,
+   "stride": 0.0,
+   "fps": 15
+  }
+ },
+ "variants": {
+  "rifle": 1,
+  "gunner": 2,
+  "leader": 4,
+  "crew": 8,
+  "loader": 16,
+  "engineer": 32,
+  "recon": 64,
+  "officer": 128,
+  "radio": 256
+ },
+ "triangles": [
+  1762,
+  531,
+  222
+ ],
+ "precisionMm": [
+  0.093,
+  0.063,
+  0.039
+ ]
+}

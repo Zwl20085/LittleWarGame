@@ -1,0 +1,41 @@
+{
+ "kind": "kit",
+ "id": "landmark",
+ "glb": "landmark.glb",
+ "albedo": "landmark.webp",
+ "normal": "landmark_n.webp",
+ "mask": "landmark_m.webp",
+ "modules": {
+  "church_bay": {
+   "triangles": 121
+  },
+  "tower_base": {
+   "triangles": 944
+  },
+  "tower_belfry": {
+   "triangles": 300
+  },
+  "tower_spire": {
+   "triangles": 62
+  },
+  "barn_bay": {
+   "triangles": 28
+  },
+  "barn_door": {
+   "triangles": 36
+  },
+  "barn_end": {
+   "triangles": 47
+  }
+ },
+ "dims": {
+  "churchBay": 3.6,
+  "churchWall": 9.0,
+  "towerSide": 5.0,
+  "towerBase": 8.0,
+  "belfry": 5.0,
+  "spire": 14.0,
+  "barnBay": 3.0,
+  "barnWall": 4.5
+ }
+}

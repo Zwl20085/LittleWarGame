@@ -32,6 +32,12 @@ export interface PooledGrid {
 export class FieldPool implements FieldHost {
   bytes = 0;
   clock = 0;
+  /**
+   * 5.0 route-recompute cap: a terrain change marked a field of this terrain stale since the route
+   * queue last ran (NavGrid.refreshArea sets it, routeQueue.ts serviceRoutes clears it and skips
+   * that tick's search, so the tick of a change does not also pay the queue's budget).
+   */
+  staleMarked = false;
   readonly grids: PooledGrid[] = [];
   /** Hot fields (dense form). */
   private readonly hot: FlowField[] = [];

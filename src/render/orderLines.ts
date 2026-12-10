@@ -3,16 +3,21 @@ import type { Faction, Front, OrderKind, Zone } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { ScreenOverlay } from './screenOverlay';
+import { drawOrder, drawZone } from './overlay/orderInk';
+import { hex6, InkBuffer, inkMesh, inkUniforms, swapGeometry, type InkView } from './overlay/inkStroke';
+import type { CounterMask } from './overlay/counterMask';
+import { mark } from './overlay/inkShapes';
 
 /**
  * Supreme-HQ standing orders drawn on the map (2.0): one draped, hand-inked mark per front —
- *   attack   — red-orange arrow from the front to the objective (a line: chevrons toward the enemy)
+ *   attack   — red-orange arrow from the front to the objective (a line: arrowheads toward the enemy)
  *   defend   — solid ivory line with ticks on the enemy side
  *   fortify  — brass line with small crenels (castle ticks) on the enemy side
  *   fallBack — dashed steel-blue line and a dashed arrow from the front back to it
- * The faction colour runs underneath as a wider edge. All fronts share one merged mesh (one draw
+ * The faction colour runs along the line as its rim. All fronts share one merged mesh (one draw
  * call) rebuilt only when an order / line changes; a second small mesh previews the order being
- * placed (click / drag) by the player. Widths are metres scaled up at far zoom (uScale).
+ * placed (click / drag) by the player. 5.0: staff-map ink in screen pixels with anti-aliased edges
+ * (render/overlay/orderInk.ts draws the shapes, render/overlay/inkStroke.ts the strokes).
  * 2.1 fortified zones (permanent works) are drawn into the same mesh as a stencil: a double rail
  * flanking the line with small concrete blocks on the enemy side; cancelled zones fade to a
  * thin dashed ghost. They stay when the front's order changes.
@@ -24,13 +29,12 @@ export const ORDER_COLOR: Record<OrderKind, string> = {
 
 /** Same default as the sim: a point order becomes a line ±240 m through it, square to the capital bearing. */
 const POINT_LINE_HALF_M = 240;
-/** Body width (m) of a player's order line; spectators see every faction thinner. */
-const WIDTH = 9;
-const SPECTATOR_K = 0.6;
+/** Spectators see every faction a little thinner; the main effort a little heavier. */
+const SPECTATOR_K = 0.75;
+const MAIN_K = 1.2;
 const LIFT = 3.5;
-const STEP = 8;
-/** On-screen body width (px) at the overview zoom. */
-const MIN_PX = 7;
+/** Depth pull toward the camera (NDC units, depthBias.ts): rides over trees and roofs. */
+const BIAS = 0.008;
 const REBUILD_MIN_MS = 300;
 
 /** What an order looks like on the map (flat x,z), shared by the 3D mesh and the minimap. */
@@ -85,94 +89,6 @@ export function frontOrderShape(w: World, f: Faction, s: Front): OrderShape | nu
   return orderShape(s.order.kind, s.order.a, s.order.b, s.line, s.front, w.hqPos(f.id));
 }
 
-const VERT = /* glsl */ `
-attribute vec2 aOff;
-attribute vec3 aCol;
-attribute vec2 aDash;
-uniform float uScale;
-varying vec3 vCol;
-varying vec2 vDash;
-void main() {
-  vCol = aCol;
-  vDash = aDash;
-  vec3 p = position + vec3(aOff.x, 0.0, aOff.y) * uScale;
-  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-  gl_Position.z -= 0.008 * gl_Position.w;
-}`;
-
-const FRAG = /* glsl */ `
-uniform float uAlpha;
-uniform float uScale;
-varying vec3 vCol;
-varying vec2 vDash;
-void main() {
-  // vDash.x = distance along (m), vDash.y = 1 for dashed strokes.
-  if (vDash.y > 0.5 && fract(vDash.x / (20.0 * uScale)) > 0.56) discard;
-  float ink = 0.9 + 0.1 * sin(vDash.x * 0.07) * sin(vDash.x * 0.021 + 1.3);
-  gl_FragColor = vec4(vCol * ink, uAlpha);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`;
-
-class Buf {
-  readonly pos: number[] = [];
-  readonly off: number[] = [];
-  readonly col: number[] = [];
-  readonly dash: number[] = [];
-  readonly idx: number[] = [];
-
-  constructor(private readonly heightAt: (x: number, z: number) => number) {}
-
-  private vert(p: V2, ox: number, oz: number, c: THREE.Color, u: number, dashed: number): number {
-    const i = this.pos.length / 3;
-    this.pos.push(p.x, this.heightAt(p.x, p.z) + LIFT, p.z);
-    this.off.push(ox, oz);
-    this.col.push(c.r, c.g, c.b);
-    this.dash.push(u, dashed);
-    return i;
-  }
-
-  /** A stroke of half-width `hw` (m) along an evenly sampled polyline, `off` (m, zoom-scaled) to its left. */
-  strip(pts: V2[], hw: number, c: THREE.Color, dashed: boolean, off = 0): void {
-    let u = 0;
-    let prev = -1;
-    for (let i = 0; i < pts.length; i++) {
-      if (i > 0) u += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(pts.length - 1, i + 1)];
-      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      const nx = -(b.z - a.z) / l;
-      const nz = (b.x - a.x) / l;
-      const v = this.vert(pts[i], nx * (off + hw), nz * (off + hw), c, u, dashed ? 1 : 0);
-      this.vert(pts[i], nx * (off - hw), nz * (off - hw), c, u, dashed ? 1 : 0);
-      if (prev >= 0) this.idx.push(prev, v, prev + 1, prev + 1, v, v + 1);
-      prev = v;
-    }
-  }
-
-  /** Convex polygon anchored at `p`, vertices given as metre offsets (scaled with zoom). */
-  poly(p: V2, offs: [number, number][], c: THREE.Color): void {
-    const base = this.pos.length / 3;
-    for (const [ox, oz] of offs) this.vert(p, ox, oz, c, 0, 0);
-    for (let k = 1; k + 1 < offs.length; k++) this.idx.push(base, base + k, base + k + 1);
-  }
-
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('aOff', new THREE.Float32BufferAttribute(this.off, 2));
-    g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aDash', new THREE.Float32BufferAttribute(this.dash, 2));
-    g.setIndex(this.idx);
-    return g;
-  }
-}
-
-function sample(a: V2, b: V2): V2[] {
-  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / STEP));
-  return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }));
-}
-
 function closestOnSegment(p: V2, a: V2, b: V2): V2 {
   const vx = b.x - a.x;
   const vz = b.z - a.z;
@@ -181,135 +97,9 @@ function closestOnSegment(p: V2, a: V2, b: V2): V2 {
   return { x: a.x + vx * t, z: a.z + vz * t };
 }
 
-const INK = new THREE.Color('#1f231e');
-
-/** Draw one order shape into a buffer. `k` scales widths (spectator / main effort). */
-function drawShape(b: Buf, sh: OrderShape, faction: THREE.Color, k: number): void {
-  const col = new THREE.Color(ORDER_COLOR[sh.kind]);
-  const w = WIDTH * k;
-  const en = sh.enemy;
-  if (sh.arrow) arrowShape(b, sh.arrow.from, sh.arrow.to, w * (sh.kind === 'attack' ? 1.1 : 0.7), col, faction, sh.kind === 'fallBack');
-  const ln = sh.line;
-  if (!ln && sh.kind === 'attack' && !sh.arrow) {
-    // Already on the objective: four arrow-heads closing in on it.
-    for (let q = 0; q < 4; q++) {
-      const ang = (q * Math.PI) / 2 + Math.PI / 4;
-      const dx = Math.cos(ang);
-      const dz = Math.sin(ang);
-      b.poly(sh.anchor, head(-dx, -dz, -w * 4.4, -w * 1.6, w * 1.2 + 1.5 * k), INK);
-      b.poly(sh.anchor, head(-dx, -dz, -w * 4.2, -w * 1.9, w), col);
-    }
-  }
-  if (!ln) return;
-  const pts = sample(ln.a, ln.b);
-  const len = Math.hypot(ln.b.x - ln.a.x, ln.b.z - ln.a.z) || 1;
-  const tx = (ln.b.x - ln.a.x) / len;
-  const tz = (ln.b.z - ln.a.z) / len;
-  // Faction-coloured edge, ink core outline, order-coloured body.
-  b.strip(pts, w * 0.5 + 2.6 * k, faction, false);
-  b.strip(pts, w * 0.5 + 1.1 * k, INK, sh.kind === 'fallBack');
-  b.strip(pts, w * 0.5, col, sh.kind === 'fallBack');
-  // End caps: short bars square to the line.
-  for (const p of [ln.a, ln.b]) b.poly(p, rect(tx, tz, en.x, en.z, -w * 1.1, w * 1.1, -w * 0.25, w * 0.25), INK);
-  const marks = (spacing: number, fn: (p: V2) => void): void => {
-    const n = Math.max(1, Math.floor(len / spacing));
-    for (let i = 0; i < n; i++) {
-      const s = ((i + 0.5) / n) * len;
-      fn({ x: ln.a.x + tx * s, z: ln.a.z + tz * s });
-    }
-  };
-  if (sh.kind === 'defend') {
-    marks(26 * k, (p) => b.poly(p, rect(en.x, en.z, tx, tz, w * 0.4, w * 1.7, -w * 0.18, w * 0.18), col));
-  } else if (sh.kind === 'fortify') {
-    marks(24 * k, (p) => {
-      b.poly(p, rect(en.x, en.z, tx, tz, w * 0.4, w * 1.45, -w * 0.5, w * 0.5), INK);
-      b.poly(p, rect(en.x, en.z, tx, tz, w * 0.4, w * 1.3, -w * 0.38, w * 0.38), col);
-    });
-  } else if (sh.kind === 'attack') {
-    // Chevrons pushing across the line toward the enemy.
-    const n = Math.max(1, Math.min(5, Math.round(len / 140)));
-    for (let i = 0; i < n; i++) {
-      const s = ((i + 0.5) / n) * len;
-      const p = { x: ln.a.x + tx * s, z: ln.a.z + tz * s };
-      b.poly(p, head(en.x, en.z, w * 0.6, w * 3.4, w * 1.5 + 1.5 * k), INK);
-      b.poly(p, head(en.x, en.z, w * 0.9, w * 3.0, w * 1.3), col);
-    }
-  }
-}
 
 export const ZONE_COLOR = '#c9c2ae';
-const ZONE_FADED = new THREE.Color('#9a968a');
-
-/**
- * A fortified zone as a permanent stencil: two thin rails either side of the line (outside an
- * order line drawn on it) and small concrete blocks on the enemy side; cancelled = dashed ghost.
- */
-function drawZone(b: Buf, z: Zone, home: V2, k: number): void {
-  const len = Math.hypot(z.b.x - z.a.x, z.b.z - z.a.z);
-  if (len < 1) return;
-  const tx = (z.b.x - z.a.x) / len;
-  const tz = (z.b.z - z.a.z) / len;
-  // strip() offsets to the left of a→b: n = (-tz, tx). Blocks go on the enemy side (away from home).
-  const n = { x: -tz, z: tx };
-  const mid = { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 };
-  const side = n.x * (mid.x - home.x) + n.z * (mid.z - home.z) >= 0 ? 1 : -1;
-  const pts = sample(z.a, z.b);
-  const w = WIDTH * k;
-  const rail = w * 0.5 + 5 * k;
-  if (z.cancelled) {
-    b.strip(pts, 0.8 * k, ZONE_FADED, true, rail);
-    b.strip(pts, 0.8 * k, ZONE_FADED, true, -rail);
-    return;
-  }
-  const col = new THREE.Color(ZONE_COLOR);
-  for (const o of [rail, -rail]) {
-    b.strip(pts, 2.1 * k, INK, false, o);
-    b.strip(pts, 1.2 * k, col, false, o);
-  }
-  // Concrete blocks beyond the enemy-side rail (dragon's teeth).
-  const en = { x: n.x * side, z: n.z * side };
-  const nb = Math.max(2, Math.floor(len / (30 * k)));
-  for (let i = 0; i <= nb; i++) {
-    const s = (i / nb) * len;
-    const p = { x: z.a.x + tx * s, z: z.a.z + tz * s };
-    b.poly(p, rect(en.x, en.z, tx, tz, rail + 1.5 * k, rail + 1.5 * k + w * 0.75, -w * 0.38, w * 0.38), INK);
-    b.poly(p, rect(en.x, en.z, tx, tz, rail + 2.3 * k, rail + 1.5 * k + w * 0.63, -w * 0.27, w * 0.27), col);
-  }
-  // End posts square to the line.
-  for (const p of [z.a, z.b]) b.poly(p, rect(n.x, n.z, tx, tz, -rail - 1.5 * k, rail + 1.5 * k, -w * 0.2, w * 0.2), INK);
-}
-
-/** Arrow shaft (from → to) and a barbed head ending at `to`. */
-function arrowShape(b: Buf, from: V2, to: V2, w: number, col: THREE.Color, faction: THREE.Color, dashed: boolean): void {
-  const len = Math.hypot(to.x - from.x, to.z - from.z);
-  if (len < 1) return;
-  const dx = (to.x - from.x) / len;
-  const dz = (to.z - from.z) / len;
-  // The head scales with zoom from the shaft end, so leave room for it.
-  const headLen = Math.min(len * 0.45, w * 3.2);
-  const baseP = { x: to.x - dx * headLen, z: to.z - dz * headLen };
-  const pts = sample(from, baseP);
-  b.strip(pts, w * 0.5 + 2.2, faction, false);
-  b.strip(pts, w * 0.5 + 0.9, INK, dashed);
-  b.strip(pts, w * 0.5, col, dashed);
-  b.poly(baseP, head(dx, dz, 0, headLen + 2, w * 1.5 + 2), INK);
-  b.poly(baseP, head(dx, dz, 0.8, headLen, w * 1.3), col);
-}
-
-/** Rectangle offsets: `u` axis from u0..u1, `v` axis from v0..v1. */
-function rect(ux: number, uz: number, vx: number, vz: number, u0: number, u1: number, v0: number, v1: number): [number, number][] {
-  return [
-    [ux * u0 + vx * v0, uz * u0 + vz * v0], [ux * u1 + vx * v0, uz * u1 + vz * v0],
-    [ux * u1 + vx * v1, uz * u1 + vz * v1], [ux * u0 + vx * v1, uz * u0 + vz * v1],
-  ];
-}
-
-/** Arrow-head triangle along (dx,dz): base at `back`, tip at `tip`, half-width `half`. */
-function head(dx: number, dz: number, back: number, tip: number, half: number): [number, number][] {
-  const nx = -dz;
-  const nz = dx;
-  return [[dx * back + nx * half, dz * back + nz * half], [dx * tip, dz * tip], [dx * back - nx * half, dz * back - nz * half]];
-}
+const ZONE_FADED = '#9a968a';
 
 function mix(h: number, v: number): number {
   return Math.imul(h ^ (v | 0), 16777619) >>> 0;
@@ -328,8 +118,16 @@ export class OrderLines {
   readonly group = new THREE.Group();
   private readonly standing: THREE.Mesh;
   private readonly preview: THREE.Mesh;
-  private readonly uniforms = { uAlpha: { value: 0.95 }, uScale: { value: 1 } };
-  private readonly previewUniforms = { uAlpha: { value: 0.78 }, uScale: { value: 1 } };
+  private readonly uniforms = inkUniforms(1, BIAS);
+  private readonly previewUniforms = inkUniforms(0.8, BIAS);
+  private readonly view: InkView = { ppm: 1, rimK: 1 };
+  /** Reused across rebuilds (render/overlay/inkBuffer.ts). */
+  private readonly standingBuf: InkBuffer;
+  private readonly previewBuf: InkBuffer;
+  /** Standing-order geometry rebuilds so far (a frozen battle must not rebuild). */
+  get rebuilds(): number {
+    return this.standingBuf.commits;
+  }
   private sig = NaN;
   private rebuiltAt = -1e9;
   private previewSig = '';
@@ -339,29 +137,26 @@ export class OrderLines {
   zoneLabel: ((faction: number, zone: Zone) => string) | null = null;
 
   constructor(private readonly heightAt: (x: number, z: number) => number) {
-    const mk = (u: object, order: number): THREE.Mesh => {
-      const mat = new THREE.ShaderMaterial({ uniforms: u as Record<string, THREE.IUniform>, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-      m.frustumCulled = false;
-      m.renderOrder = order;
-      return m;
-    };
-    this.standing = mk(this.uniforms, 5);
-    this.preview = mk(this.previewUniforms, 6);
+    this.standing = inkMesh(this.uniforms, this.view, 5);
+    this.preview = inkMesh(this.previewUniforms, this.view, 6);
+    this.standingBuf = new InkBuffer(heightAt, LIFT);
+    this.previewBuf = new InkBuffer(heightAt, LIFT);
     this.preview.visible = false;
     this.group.add(this.standing, this.preview);
   }
 
-  /** Per frame: rebuild on change (throttled) and keep a minimum on-screen width. */
+  /** Unit-counter screen mask (render/overlay/counterMask.ts): the ink fades where counters sit. */
+  setCounterMask(mask: CounterMask | null): void {
+    this.view.mask = mask;
+  }
+
+  /** Per frame: zoom (pixel widths), alpha, and a rebuild when an order or line changed (throttled). */
   sync(w: World, playerId: number, spectator: boolean, visible: boolean, ppm: number): void {
-    // A constant, thin pencil line on screen at every zoom (2.2): ~7 px at the overview, ~4.5 px
-    // down among the troops (the 2.1 floor of 45 % width made a 60 px band at close zoom).
-    const px = ppm < 2 ? MIN_PX : ppm < 5 ? 5.5 : 4.5;
-    const scale = Math.min(4, Math.max(0.02, px / (WIDTH * Math.max(0.02, ppm))));
-    this.uniforms.uScale.value = scale;
-    this.previewUniforms.uScale.value = scale;
-    // Slightly softer once the camera is down among the troops.
-    this.uniforms.uAlpha.value = ppm > 3 ? 0.72 : 0.95;
+    this.view.ppm = ppm;
+    // Spectating, every faction's orders are drawn: thinner and lighter at the overview so they do
+    // not dominate the map. Never weaker when the camera comes closer.
+    this.view.widthK = spectator ? (ppm < 1 ? 0.7 : 0.85) : 1;
+    this.uniforms.uAlpha.value = spectator && ppm < 1 ? 0.82 : 1;
     this.standing.visible = visible;
     if (!visible) return;
     let h = mix(2166136261, spectator ? 7 : playerId + 11);
@@ -385,19 +180,19 @@ export class OrderLines {
     if (now - this.rebuiltAt < REBUILD_MIN_MS && Number.isFinite(this.sig)) return;
     this.rebuiltAt = now;
     this.sig = h;
-    const b = new Buf(this.heightAt);
+    const b = this.standingBuf;
+    b.reset();
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
-      const fc = new THREE.Color(f.color);
+      const fc = hex6(f.color);
       const home = w.hqPos(f.id);
-      for (const z of f.zones ?? []) drawZone(b, z, home, spectator ? SPECTATOR_K : 1);
+      for (const z of f.zones ?? []) drawZone(b, z, home, spectator ? SPECTATOR_K : 1, ZONE_COLOR, ZONE_FADED);
       for (const s of f.fronts) {
         const sh = frontOrderShape(w, f, s);
-        if (sh) drawShape(b, sh, fc, spectator ? SPECTATOR_K : s.id === f.mainFront ? 1.2 : 1);
+        if (sh) drawOrder(b, sh, ORDER_COLOR[sh.kind], fc, spectator ? SPECTATOR_K : s.id === f.mainFront ? MAIN_K : 1, s.id === f.mainFront);
       }
     }
-    this.standing.geometry.dispose();
-    this.standing.geometry = b.geometry();
+    swapGeometry(this.standing, b);
   }
 
   /** Order being placed (null clears). Cheap: rebuilt only when the rounded input changes. */
@@ -412,12 +207,12 @@ export class OrderLines {
     this.preview.visible = true;
     if (sig === this.previewSig) return;
     this.previewSig = sig;
-    const b = new Buf(this.heightAt);
+    const b = this.previewBuf;
+    b.reset();
     const sh = orderShape(p.kind, p.a, p.b, null, p.from, p.home);
-    if (sh) drawShape(b, sh, new THREE.Color(p.color), 1);
-    else b.poly(p.a, rect(1, 0, 0, 1, -6, 6, -6, 6), new THREE.Color(ORDER_COLOR.auto));
-    this.preview.geometry.dispose();
-    this.preview.geometry = b.geometry();
+    if (sh) drawOrder(b, sh, ORDER_COLOR[sh.kind], hex6(p.color), 1);
+    else mark(b, p.a, { x: 1, z: 0 }, [[-6, 6], [6, 6]], { ink: ORDER_COLOR.auto, rim: '#1c1f1b', alpha: 0.9 });
+    swapGeometry(this.preview, b);
   }
 
   /** Stamp each of the player's order lines with its front name (2D overlay). */

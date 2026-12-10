@@ -1,6 +1,7 @@
 import { buildingsNear, extentAlong, isCollapsed, shieldBuilding } from './buildings';
 import type { MapFeature } from './mapdef';
 import { hostileMask } from './spatial';
+import { bridgeCutVersion, roadBridgeCut } from './bridgeLedger';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -18,18 +19,22 @@ export interface Crossing {
 }
 
 /** All chokepoints on the map (computed once per world). */
-const crossingCache = new WeakMap<World, Crossing[]>();
+const crossingCache = new WeakMap<World, { list: Crossing[]; bridges: number; cut: number }>();
 export function crossings(world: World): Crossing[] {
-  let c = crossingCache.get(world);
-  // Pontoon bridges add crossings during the match: refresh when the bridge count changes.
-  if (c && c.filter((x) => x.kind === 'bridge').length === world.terrain.bridges.length) return c;
-  c = [];
+  const hit = crossingCache.get(world);
+  // Pontoon bridges add crossings during the match, fallen bridges (5.0) take theirs away until
+  // repaired: refresh when the bridge count or the cut state changes.
+  const cut = bridgeCutVersion(world);
+  if (hit && hit.bridges === world.terrain.bridges.length && hit.cut === cut) return hit.list;
+  const c: Crossing[] = [];
   const feats = world.map.features ?? [];
   const named = (p: V2, kind: MapFeature['kind']): MapFeature | null => feats.find((f) => f.kind === kind && dist(f.pos, p) < 80) ?? null;
-  for (const b of world.terrain.bridges) c.push({ pos: { x: b.x, z: b.z }, kind: 'bridge', feature: named(b, 'bridge') });
+  world.terrain.bridges.forEach((b, k) => {
+    if (!roadBridgeCut(world, k)) c.push({ pos: { x: b.x, z: b.z }, kind: 'bridge', feature: named(b, 'bridge') });
+  });
   for (const r of world.map.rivers) for (const f of r.fords) c.push({ pos: f, kind: 'ford', feature: named(f, 'ford') });
   for (const f of feats) if (f.kind === 'pass') c.push({ pos: f.pos, kind: 'pass', feature: f });
-  crossingCache.set(world, c);
+  crossingCache.set(world, { list: c, bridges: world.terrain.bridges.length, cut });
   return c;
 }
 

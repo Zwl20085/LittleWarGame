@@ -1,0 +1,57 @@
+{
+ "kind": "tank",
+ "id": "troop_truck",
+ "units": [
+  "troop_truck"
+ ],
+ "glb": "troop_truck.glb",
+ "albedo": "troop_truck.webp",
+ "normal": "troop_truck_n.webp",
+ "orm": "troop_truck_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  5.0,
+  1.6
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   1.5
+  ],
+  "gunPivot": [
+   0.0,
+   1.5
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.9
+ },
+ "wreck": {
+  "glb": "troop_truck_wreck.glb",
+  "albedo": "troop_truck_wreck.webp",
+  "normal": "troop_truck_wreck_n.webp",
+  "orm": "troop_truck_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "troop_truck": [
+   5248,
+   1723,
+   516
+  ],
+  "troop_truck_wreck": [
+   3292,
+   1086,
+   329
+  ]
+ }
+}

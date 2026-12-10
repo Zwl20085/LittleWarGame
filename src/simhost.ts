@@ -22,6 +22,11 @@ export class SimHost {
   private ffResolve: (() => void) | null = null;
 
   constructor(readonly match: Match, config: MatchConfig, private readonly observer: number) {
+    // The worker plans every route; nothing on this thread reads the mirror's navigation grids, so
+    // terrain changes replayed here (fallen / repaired bridges, pontoons, engineer roads) skip the
+    // grid refresh (a visible frame hitch on large maps). Caveat: the grids createMatch built for
+    // the deployment go stale; code on this thread that wants pathing must rebuild them first.
+    match.world.onTerrainChanged = null;
     this.worker = new Worker(new URL('./sim/sim.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent) => this.onMessage(e.data);
     this.worker.onerror = (e) => this.onError?.(e.message);
@@ -84,11 +89,20 @@ export class SimHost {
 
   /** Fast-forward up to `seconds` of game time within `budgetMs` of worker time. */
   fastForward(seconds: number, budgetMs = 1500): Promise<void> {
+    return this.sendFastForward({ t: 'ff', seconds, budgetMs });
+  }
+
+  /** Debug: fast-forward to the absolute `tick` (no-op if already past) within `budgetMs` of worker time. */
+  fastForwardTo(tick: number, budgetMs = 1500): Promise<void> {
+    return this.sendFastForward({ t: 'ffTo', tick, budgetMs });
+  }
+
+  private sendFastForward(msg: ToWorker): Promise<void> {
     return new Promise((resolve) => {
       const go = (): void => {
         this.inflight = true;
         this.ffResolve = resolve;
-        this.post({ t: 'ff', seconds, budgetMs });
+        this.post(msg);
       };
       if (this.ready && !this.inflight) go();
       else {

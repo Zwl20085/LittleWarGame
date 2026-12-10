@@ -7,6 +7,9 @@ import type { Fort, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
+import { BRIDGE_REPAIR, completeRepair, repairSiteFor, startRepair } from './bridgeRepair';
+
+export { repairSiteFor } from './bridgeRepair';
 
 /**
  * Field engineering (user request): engineers bridge rivers where a group's direct route is
@@ -26,6 +29,8 @@ export interface BridgeSite {
   readonly a: V2; // our bank
   readonly b: V2; // far bank
   readonly mid: V2;
+  /** 5.0: repair fallen bridge site `repairOf` instead of floating a pontoon (bridgeRepair.ts). */
+  readonly repairOf?: number;
 }
 
 /** Walk the straight line from → to; return the first water span (bank to bank) if any. */
@@ -51,10 +56,16 @@ export function waterSpan(world: World, from: V2, to: V2): BridgeSite | null {
  * Does this group need a bridge? True when its route to the target crosses deep water and the
  * nearest existing crossing (bridge, ford, finished or planned pontoon) is a long detour.
  */
-export function bridgeSiteFor(world: World, s: Front, from: V2): BridgeSite | null {
+export function bridgeSiteFor(world: World, s: Front, from: V2, owner = -1): BridgeSite | null {
+  // 5.0: an own bridge repair under way nearby takes this group's engineers first.
+  const own = owner >= 0 ? repairSiteFor(world, owner, from, null, Infinity) : null;
+  if (own) return own;
   const span = waterSpan(world, from, s.targetPos);
   if (!span) return null;
   const nearestCrossing = crossings(world).filter((c) => c.kind !== 'pass').reduce((m, c) => Math.min(m, dist(c.pos, span.mid)), Infinity);
+  // A fallen bridge near the span (and no intact crossing closer) is repaired, not replaced.
+  const repair = owner >= 0 ? repairSiteFor(world, owner, from, span, nearestCrossing) : null;
+  if (repair) return repair;
   const nearestPontoon = world.forts.filter((f) => f.kind === 'pontoon' && f.hp > 0).reduce((m, f) => Math.min(m, dist(f.pos, span.mid)), Infinity);
   if (Math.min(nearestCrossing, nearestPontoon) < PONTOON.detourMin) return null;
   return span;
@@ -64,7 +75,13 @@ export function bridgeSiteFor(world: World, s: Front, from: V2): BridgeSite | nu
 export function thinkBridgeBuilder(world: World, u: Unit, s: Front, site: BridgeSite): boolean {
   const f = world.factions[u.owner];
   const k = world.data.rules.proposed_defaults.army_scale ?? 1;
-  let fort = world.forts.find((x) => x.kind === 'pontoon' && x.hp > 0 && dist(x.pos, site.mid) < 40);
+  let fort = site.repairOf !== undefined
+    ? startRepair(world, u.owner, { a: site.a, b: site.b, mid: site.mid, repairOf: site.repairOf }) ?? undefined
+    : world.forts.find((x) => x.kind === 'pontoon' && x.hp > 0 && dist(x.pos, site.mid) < 40);
+  if (!fort && site.repairOf !== undefined) {
+    u.status = 'status.noBudget';
+    return false;
+  }
   if (!fort) {
     const cost = PONTOON.costM * k;
     if (availableM(world, f) < cost || !trySpend(f, 0, cost).ok) {
@@ -87,7 +104,8 @@ export function thinkBridgeBuilder(world: World, u: Unit, s: Front, site: Bridge
     stop(u);
     if (u.moraleState === 'normal') {
       // Called from the unit executor (~every 0.4 s); several engineers build faster.
-      fort.progress = Math.min(1, fort.progress + (0.4 * workMul(u)) / PONTOON.workSeconds);
+      const workSeconds = fort.repairOf !== undefined ? BRIDGE_REPAIR.workSeconds : PONTOON.workSeconds;
+      fort.progress = Math.min(1, fort.progress + (0.4 * workMul(u)) / workSeconds);
       if (fort.progress >= 1) completeBridge(world, fort);
     }
   }
@@ -98,6 +116,10 @@ export function thinkBridgeBuilder(world: World, u: Unit, s: Front, site: Bridge
 
 /** Finished pontoon: terrain becomes a deck-height road across the water; paths refresh. */
 export function completeBridge(world: World, fort: Fort): void {
+  if (fort.repairOf !== undefined) {
+    completeRepair(world, fort);
+    return;
+  }
   if (!fort.start || !fort.end) return;
   world.terrain.addBridge(fort.start, fort.end, PONTOON.width);
   world.onTerrainChanged?.(fort.start, fort.end);

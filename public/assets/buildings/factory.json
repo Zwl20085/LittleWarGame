@@ -1,0 +1,44 @@
+{
+ "kind": "kit",
+ "id": "factory",
+ "glb": "factory.glb",
+ "albedo": "factory.webp",
+ "normal": "factory_n.webp",
+ "mask": "factory_m.webp",
+ "modules": {
+  "fac_bay": {
+   "triangles": 127
+  },
+  "fac_bay_d": {
+   "triangles": 175
+  },
+  "fac_door": {
+   "triangles": 94
+  },
+  "fac_saw": {
+   "triangles": 52
+  },
+  "fac_saw_d": {
+   "triangles": 56
+  },
+  "fac_chimney": {
+   "triangles": 132
+  },
+  "fac_ruin": {
+   "triangles": 56
+  },
+  "fac_truss": {
+   "triangles": 32
+  }
+ },
+ "dims": {
+  "bay": 3.84,
+  "height": 10.5,
+  "plinth": 0.6,
+  "skirt": -0.8,
+  "tooth": 6.4,
+  "toothDepth": 15.0,
+  "toothRise": 3.0,
+  "chimney": 27.4
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "kind": "structures",
+ "id": "strong",
+ "glb": "strong.glb",
+ "albedo": "strong.webp",
+ "normal": "strong_n.webp",
+ "orm": "strong_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "strongpoint": {
+   "lods": [
+    "strongpoint0",
+    "strongpoint1",
+    "strongpoint2"
+   ],
+   "ruin": [
+    "strongpoint_ruin0",
+    "strongpoint_ruin1"
+   ],
+   "slab": 0.1,
+   "wall": 1.3,
+   "top": 2.5
+  },
+  "fortress": {
+   "lods": [
+    "fortress0",
+    "fortress1",
+    "fortress2"
+   ],
+   "ruin": [
+    "fortress_ruin0",
+    "fortress_ruin1"
+   ],
+   "slab": 0.1,
+   "wall": 2.2,
+   "top": 3.9
+  }
+ },
+ "triangles": {
+  "strongpoint": [
+   4322,
+   1512,
+   432
+  ],
+  "strongpoint_ruin": [
+   608,
+   152
+  ],
+  "fortress": [
+   5876,
+   2056,
+   587
+  ],
+  "fortress_ruin": [
+   420,
+   105
+  ]
+ }
+}

@@ -11,6 +11,7 @@ import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
+import { onRepairDuty } from './bridgeRepair';
 
 /**
  * 3.0 engineer transport jobs (V30_SPEC §10): lay a road segment (cheap; ≤ road_job.max_len_m;
@@ -207,6 +208,8 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
   const t = world.terrain;
   const L = dist(a, b);
   const steps = Math.max(1, Math.ceil(L / 2));
+  // A road on a bank cell (water under it, terrain.ts) makes it a deck for the rendered surface.
+  let surface = false;
   for (let k = 0; k <= steps; k++) {
     const cx = a.x + ((b.x - a.x) * k) / steps;
     const cz = a.z + ((b.z - a.z) * k) / steps;
@@ -222,10 +225,12 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
         const idx = j * t.nx + i;
         const g = t.ground[idx];
         if (g === Ground.Water || g === Ground.Ford || t.buildingH(x, z) > 0) continue;
+        if (g !== Ground.Road && !Number.isNaN(t.waterSurface[idx])) surface = true;
         t.ground[idx] = Ground.Road;
       }
     }
   }
+  if (surface) t.surfaceRev++;
 }
 
 /** True while `u` is the worker of an open transport job (fortplans.freeHand leaves it alone). */
@@ -272,7 +277,7 @@ function assignWorkers(world: World): void {
     let best: Unit | null = null;
     let bd = ASSIGN_RADIUS_M;
     for (const u of world.aliveUnits) {
-      if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail) continue;
+      if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
       // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
       if (jobOf(world, u) !== null) continue;
       const d = dist(u.pos, at);

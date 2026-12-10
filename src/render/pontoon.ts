@@ -73,6 +73,12 @@ export class PontoonView {
   }
 
   update(progress: number): void {
+    // 5.0: a work site repairing a fallen bridge (Fort.repairOf) is drawn by the bridge art's
+    // repair span (water/bridgeArt.ts, from BridgeView.repair), not as a pontoon.
+    if (this.fort.repairOf !== undefined) {
+      this.building = false;
+      return;
+    }
     const p = Math.max(0, Math.min(1, progress));
     const n = p >= 1 ? this.segs : Math.floor(p * this.segs + 0.35);
     this.building = p < 1;

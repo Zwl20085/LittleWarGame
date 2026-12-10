@@ -1,0 +1,85 @@
+{
+ "kind": "structures",
+ "id": "econ",
+ "glb": "econ.glb",
+ "albedo": "econ.webp",
+ "normal": "econ_n.webp",
+ "orm": "econ_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "factory": {
+   "lods": [
+    "factory0",
+    "factory1",
+    "factory2"
+   ],
+   "ruin": [
+    "factory_ruin0",
+    "factory_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 6.5,
+   "top": 13.0
+  },
+  "recruit": {
+   "lods": [
+    "recruit0",
+    "recruit1",
+    "recruit2"
+   ],
+   "ruin": [
+    "recruit_ruin0",
+    "recruit_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 6.0,
+   "top": 9.6
+  },
+  "depot": {
+   "lods": [
+    "depot0",
+    "depot1",
+    "depot2"
+   ],
+   "ruin": [
+    "depot_ruin0",
+    "depot_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 4.6,
+   "top": 7.6
+  }
+ },
+ "triangles": {
+  "factory": [
+   3356,
+   1174,
+   335
+  ],
+  "factory_ruin": [
+   799,
+   199
+  ],
+  "recruit": [
+   3924,
+   1373,
+   392
+  ],
+  "recruit_ruin": [
+   544,
+   136
+  ],
+  "depot": [
+   2394,
+   837,
+   239
+  ],
+  "depot_ruin": [
+   686,
+   171
+  ]
+ }
+}

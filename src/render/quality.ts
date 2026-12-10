@@ -107,8 +107,12 @@ export class QualityGovernor {
     return QUALITY_PROFILES[this.level];
   }
 
-  /** Feed one frame's real duration; returns the new level when the tier changed, else null. */
-  update(realDt: number): QualityLevel | null {
+  /**
+   * Feed one frame's real duration; returns the new level when the tier changed, else null.
+   * `canStep(next)`: false holds a due step (and keeps the slow time) until the next tier's programs are
+   * drawn by the shader warm, so a step never relinks programs inside a frame (perceptual/shaderWarm.ts).
+   */
+  update(realDt: number, canStep?: (next: QualityLevel) => boolean): QualityLevel | null {
     this.sinceChange += realDt;
     if (this.mode !== 'auto' || this.level >= 2) return null;
     // Ignore pauses / tab switches: a 100 ms+ gap is not a slow frame.
@@ -117,6 +121,7 @@ export class QualityGovernor {
     if (this.ema > SLOW_MS) this.slowFor += realDt;
     else this.slowFor = Math.max(0, this.slowFor - realDt * 2);
     if (this.slowFor >= SLOW_HOLD_S && this.sinceChange >= COOLDOWN_S) {
+      if (canStep && !canStep((this.level + 1) as QualityLevel)) return null;
       this.level = (this.level + 1) as QualityLevel;
       this.slowFor = 0;
       this.sinceChange = 0;

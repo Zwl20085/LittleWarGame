@@ -9,6 +9,7 @@ import { applyTransport, mirrorRide, packTransport, type TransportSnap } from '.
 import type { EconZone } from './econZones';
 import { refit } from './upgradestats';
 import { fogFiltered, knownZones } from './fogview';
+import { applyBridges, packBridges, type BridgeSnap } from './bridgeDamage';
 
 /**
  * Worker → main-thread state transfer. The worker owns the authoritative simulation; the main
@@ -78,6 +79,8 @@ export interface Snapshot {
   readonly stats?: MatchStats | null;
   /** 3.0 roads and railways (transportsnap.ts): line state and trains every snapshot, geometry when it changed. */
   readonly transport: TransportSnap | null;
+  /** 5.0 bridge state (bridgeDamage.ts): null unless it changed since this consumer's last snapshot. */
+  readonly bridges: BridgeSnap | null;
 }
 
 /** Per-consumer cursor so only new log entries / changed fields are sent. */
@@ -95,6 +98,8 @@ export interface SnapshotCursor {
   fortCount?: number;
   /** transport.version last sent (-1 = never). */
   transportVersion?: number;
+  /** Bridge ledger version last sent (undefined = never). */
+  bridgeVersion?: number;
 }
 
 export const newCursor = (): SnapshotCursor => ({ lastLog: null, frontVersion: -1, viewVersion: -1, statusIndex: new Map(), statusSent: 0, sent: 0, defIndex: null });
@@ -212,6 +217,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     result: w.result,
     stats: w.result || cur.sent % 20 === 0 ? w.stats : null,
     transport: packTransport(w, cur, observer),
+    bridges: packBridges(w, cur),
   };
 }
 
@@ -325,6 +331,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   w.result = snap.result;
   if (snap.stats) w.stats = snap.stats;
   if (snap.transport) applyTransport(w, snap.transport);
+  if (snap.bridges) applyBridges(w, snap.bridges);
   w.spatial.markDirty(w.aliveUnits);
 }
 

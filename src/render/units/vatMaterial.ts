@@ -1,0 +1,210 @@
+import * as THREE from 'three';
+import { FADE_S } from './animClips';
+
+/**
+ * Vertex-animation-texture soldier materials (5.0 Phase 4). The rest mesh only carries a column
+ * index per vertex (`aVid`), UVs into the atlas and kit bits; its pose for any frame comes from
+ * two textures: positions as RGB16UI quantized into the asset's bounds, normals octahedral in RG8,
+ * one row per frame. The clip clocks run here from `uTime`; per instance:
+ *
+ *   iPlace = (x, y, z, facing angle)                      written every frame a soldier moves (stage 11)
+ *   iAnimA = (first row, ±frames, clock start t0, rate)   current clip (negative frames: one-shot)
+ *   iAnimB = (first row, ±frames, t0, rate)                previous clip, faded out over FADE_S
+ *   iAnimC = (switch time, kit bits, sink start, 0)        a corpse pushed out by the cap sinks
+ *   iTint  = faction colour (linear), applied where the atlas alpha (the uniform mask) says
+ *   iVar   = (uniform shade, dirt amount, scale x build, scale x height): per-soldier variety;
+ *            dirt goes where the dirt map says
+ *
+ * Stage 11 (slim record): the instance transform is composed here from iPlace and iVar.zw
+ * (placeMatrix is its CPU reference) instead of a 16-float instance matrix written per soldier per
+ * frame; three's instancing chunks are expanded with it (colour, depth and proxy passes alike).
+ *
+ * All times are relative to the art's clock base (see REBASE_S), so float32 stays fine-grained.
+ *
+ * Vertices whose kit bits miss the instance's collapse to a point (rifleman, gunner and leader
+ * share one draw call). The depth material runs the same code so shadows are posed; a shadow
+ * proxy shrinks along the normal (uShrink) so it never shadows the finer level it stands in for.
+ */
+
+export const SOLDIER_ATTRS = [{ name: 'iPlace', size: 4 }, { name: 'iAnimA', size: 4 }, { name: 'iAnimB', size: 4 }, { name: 'iAnimC', size: 4 }, { name: 'iTint', size: 3 }, { name: 'iVar', size: 4 }] as const;
+/** Indices of the soldier attributes in an InstanceLayer's arrays (SOLDIER_ATTRS order). */
+export const A_PLACE = 0;
+export const A_CLOCK = 1;
+export const A_TINT = 4;
+export const A_VAR = 5;
+
+/**
+ * CPU reference of the shader's instance transform: T(x, y, z) · yaw(angle) · scale (sb across,
+ * sh up), column-major like an instance matrix (same as writeSoldierMatrix with c, s = cos, sin).
+ */
+export function placeMatrix(x: number, y: number, z: number, angle: number, sb: number, sh: number, te: Float32Array, o = 0): void {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  te[o] = c * sb; te[o + 1] = 0; te[o + 2] = s * sb; te[o + 3] = 0;
+  te[o + 4] = 0; te[o + 5] = sh; te[o + 6] = 0; te[o + 7] = 0;
+  te[o + 8] = -s * sb; te[o + 9] = 0; te[o + 10] = c * sb; te[o + 11] = 0;
+  te[o + 12] = x; te[o + 13] = y; te[o + 14] = z; te[o + 15] = 1;
+}
+
+/** GLSL of placeMatrix, from the slim record (iPlace, iVar.zw). */
+const PLACE_GLSL = `
+attribute vec4 iPlace;
+mat4 unitMat;
+mat4 placeMatrix(vec4 p, vec2 shape) {
+  float c = cos(p.w);
+  float s = sin(p.w);
+  return mat4(c * shape.x, 0.0, s * shape.x, 0.0, 0.0, shape.y, 0.0, 0.0, -s * shape.x, 0.0, c * shape.x, 0.0, p.x, p.y, p.z, 1.0);
+}
+`;
+
+/** three's chunks that apply the instance matrix, expanded with the composed one. */
+function expandPlaced(vs: string): string {
+  let out = vs;
+  for (const chunk of ['project_vertex', 'worldpos_vertex', 'defaultnormal_vertex'] as const) {
+    out = out.replace(`#include <${chunk}>`, THREE.ShaderChunk[chunk].replace(/\binstanceMatrix\b/g, 'unitMat'));
+  }
+  return out;
+}
+
+/** Shared clock and corpse sink (one object, referenced by every VAT material). */
+export interface VatClock {
+  /** Seconds since the clock base. */
+  readonly uTime: { value: number };
+  readonly uSinkS: { value: number };
+  readonly uSinkM: { value: number };
+}
+
+export function newVatClock(sinkS: number, sinkM: number): VatClock {
+  return { uTime: { value: 0 }, uSinkS: { value: sinkS }, uSinkM: { value: sinkM } };
+}
+
+export interface VatSource {
+  readonly pos: THREE.Texture;
+  readonly nrm: THREE.Texture;
+  readonly min: readonly [number, number, number];
+  readonly max: readonly [number, number, number];
+  readonly fps: number;
+}
+
+const VAT_GLSL = (fps: number): string => `
+attribute float aVid;
+attribute float aVariant;
+attribute vec4 iAnimA;
+attribute vec4 iAnimB;
+attribute vec4 iAnimC;
+attribute vec4 iVar;
+uniform highp usampler2D uVatPos;
+uniform sampler2D uVatNrm;
+uniform vec3 uVatMin;
+uniform vec3 uVatStep;
+uniform float uTime;
+uniform float uSinkS;
+uniform float uSinkM;
+uniform float uShrink;
+float vatFrame(vec4 c) {
+  float n = abs(c.y);
+  float f = (uTime - c.z) * c.w * ${fps.toFixed(1)};
+  return c.y > 0.0 ? mod(f, n) : clamp(f, 0.0, n - 1.0);
+}
+vec3 octDecode(vec2 e) {
+  e = e * 2.0 - 1.0;
+  vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+  float t = max(-n.z, 0.0);
+  n.x += n.x >= 0.0 ? -t : t;
+  n.y += n.y >= 0.0 ? -t : t;
+  return normalize(n);
+}
+vec3 vatSample(vec4 c, out vec3 nrm) {
+  float frames = abs(c.y);
+  float lf = vatFrame(c);
+  float f0 = floor(lf);
+  float f1 = c.y > 0.0 ? mod(f0 + 1.0, frames) : min(f0 + 1.0, frames - 1.0);
+  float k = lf - f0;
+  int col = int(aVid + 0.5);
+  ivec2 c0 = ivec2(col, int(c.x + f0 + 0.5));
+  ivec2 c1 = ivec2(col, int(c.x + f1 + 0.5));
+  vec3 p0 = vec3(texelFetch(uVatPos, c0, 0).xyz);
+  vec3 p1 = vec3(texelFetch(uVatPos, c1, 0).xyz);
+  nrm = mix(octDecode(texelFetch(uVatNrm, c0, 0).xy), octDecode(texelFetch(uVatNrm, c1, 0).xy), k);
+  return uVatMin + mix(p0, p1, k) * uVatStep;
+}
+void vatPose(out vec3 p, out vec3 n) {
+  p = vatSample(iAnimA, n);
+  float w = clamp((uTime - iAnimC.x) / ${FADE_S.toFixed(3)}, 0.0, 1.0);
+  if (w < 0.999) {
+    vec3 nb;
+    vec3 pb = vatSample(iAnimB, nb);
+    p = mix(pb, p, w);
+    n = mix(nb, n, w);
+  }
+  n = normalize(n);
+  p.y -= clamp((uTime - iAnimC.z) / uSinkS, 0.0, 1.0) * uSinkM;
+  p -= n * uShrink;
+  if ((int(aVariant + 0.5) & int(iAnimC.y + 0.5)) == 0) p = vec3(0.0);
+}
+// Posed once per vertex (in beginnormal_vertex) and reused for the position.
+vec3 vatP;
+vec3 vatN;
+`;
+
+function patch(shader: THREE.WebGLProgramParametersWithUniforms, src: VatSource, clock: VatClock, shrink: number, depth: boolean, dirt: THREE.Texture | null): void {
+  const step = src.max.map((m, i) => (m - src.min[i]) / 65535);
+  Object.assign(shader.uniforms, {
+    uVatPos: { value: src.pos }, uVatNrm: { value: src.nrm },
+    uVatMin: { value: new THREE.Vector3(...src.min) }, uVatStep: { value: new THREE.Vector3(step[0], step[1], step[2]) },
+    uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uShrink: { value: shrink }, uDirtMap: { value: dirt },
+  });
+  shader.vertexShader = expandPlaced(shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${VAT_GLSL(src.fps)}${PLACE_GLSL}${depth ? '' : `
+attribute vec3 iTint;
+varying vec3 vFaction;
+varying vec2 vVar;`}`));
+  if (depth) {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw);
+vatPose(vatP, vatN);
+vec3 transformed = vatP;`);
+    return;
+  }
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <beginnormal_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw);
+vatPose(vatP, vatN);
+vec3 objectNormal = vatN;
+vFaction = iTint;
+vVar = iVar.xy;`)
+    .replace('#include <begin_vertex>', 'vec3 transformed = vatP;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+uniform sampler2D uDirtMap;
+varying vec3 vFaction;
+varying vec2 vVar;`)
+    .replace('#include <map_fragment>', `
+// Atlas: rgb = albedo (uniform cloth painted light neutral grey with its folds), a = faction mask.
+vec4 texel = texture2D(map, vMapUv);
+float lum = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+vec3 col = mix(texel.rgb, vFaction * (0.3 + 1.45 * lum) * vVar.x, texel.a);
+// Per-soldier dirt: mud on knees, elbows, boots and hems, grime on skin (the dirt map's red).
+float dirt = texture2D(uDirtMap, vMapUv).r * (0.15 + 0.55 * vVar.y);
+col = mix(col, vec3(0.13, 0.1, 0.065) * (0.7 + 0.6 * lum), dirt);
+diffuseColor.rgb *= col;`);
+}
+
+export interface VatMaterials {
+  readonly color: THREE.MeshStandardMaterial;
+  readonly depth: THREE.MeshDepthMaterial;
+}
+
+/** Lit and shadow-depth materials for one level's VAT (`shrink` m inward for shadow proxies). */
+export function vatMaterials(key: string, src: VatSource, atlas: THREE.Texture, dirt: THREE.Texture, clock: VatClock, shrink = 0): VatMaterials {
+  const color = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.86, metalness: 0.02 });
+  color.onBeforeCompile = (shader) => patch(shader, src, clock, 0, false, dirt);
+  // Units stage 12: keyed on the code only (fps is the one number baked into it; bounds, textures
+  // and the proxy shrink are uniforms): every level, proxy and soldier asset at one fps share a program.
+  // `key` names the materials for debugging.
+  color.name = `unit-vat-${key}`;
+  color.customProgramCacheKey = () => `unit-vat-${src.fps.toFixed(1)}`;
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  depth.onBeforeCompile = (shader) => patch(shader, src, clock, shrink, true, null);
+  depth.name = `unit-vat-depth-${key}`;
+  depth.customProgramCacheKey = () => `unit-vat-depth-${src.fps.toFixed(1)}`;
+  return { color, depth };
+}

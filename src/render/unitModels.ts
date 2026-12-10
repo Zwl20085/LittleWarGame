@@ -129,7 +129,7 @@ function buildSpec(unitType: string, fixed: boolean): ModelSpec {
 const SIM_MUZZLE = { vehicle: [3, 2.4], crew: [0.5, 1.3] } as const;
 
 /** Barrel tip [forward, up] of a crew gun in model space: barrel origin, elevation, length. */
-const GUN_TIPS: Record<string, [number, number, number, number]> = {
+const GUN_TIPS: Record<string, readonly [number, number, number, number]> = {
   at_gun: [0.2, 0.8, 0, 3.0],
   howitzer: [0.2, 1.05, 0.32, 3.6],
   mortar: [-0.2, 0.15, 1.0, 1.4],
@@ -141,6 +141,15 @@ const WEAPON_MOUNT: Record<string, string> = {
 };
 
 const shiftCache = new Map<string, [number, number] | null>();
+
+/**
+ * An authored gun whose barrel differs from the 4.x model (5.0 Phase 4: the howitzer) moves the
+ * muzzle flash to its own tip [barrel origin x, y, elevation, length] (model units).
+ */
+export function setGunTip(mount: string, tip: readonly [number, number, number, number]): void {
+  GUN_TIPS[mount] = tip;
+  shiftCache.clear();
+}
 
 /**
  * How far the visible barrel tip sits from the sim's muzzle point ([forward, up] m), so muzzle

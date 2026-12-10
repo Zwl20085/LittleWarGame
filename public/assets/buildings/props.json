@@ -1,0 +1,55 @@
+{
+ "kind": "kit",
+ "id": "props",
+ "glb": "props.glb",
+ "albedo": "props.webp",
+ "normal": "props_n.webp",
+ "mask": "props_m.webp",
+ "modules": {
+  "fence_picket": {
+   "triangles": 38
+  },
+  "fence_rail": {
+   "triangles": 48
+  },
+  "wall_low": {
+   "triangles": 40
+  },
+  "gate": {
+   "triangles": 132
+  },
+  "lamp": {
+   "triangles": 76
+  },
+  "well": {
+   "triangles": 200
+  },
+  "cart": {
+   "triangles": 204
+  },
+  "haystack": {
+   "triangles": 56
+  },
+  "woodpile": {
+   "triangles": 476
+  },
+  "bench": {
+   "triangles": 72
+  },
+  "laundry": {
+   "triangles": 52
+  },
+  "stall": {
+   "triangles": 122
+  },
+  "crates": {
+   "triangles": 148
+  },
+  "signpost": {
+   "triangles": 37
+  }
+ },
+ "dims": {
+  "propSegment": 2.2
+ }
+}

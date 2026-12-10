@@ -1,0 +1,39 @@
+{
+ "kind": "structures",
+ "id": "zone3",
+ "glb": "zone3.glb",
+ "albedo": "zone3.webp",
+ "normal": "zone3_n.webp",
+ "orm": "zone3_orm.webp",
+ "lodPpm": [
+  5.0,
+  1.8
+ ],
+ "kinds": {
+  "ezone3": {
+   "lods": [
+    "ezone30",
+    "ezone31",
+    "ezone32"
+   ],
+   "ruin": [
+    "ezone3_ruin0",
+    "ezone3_ruin1"
+   ],
+   "slab": 0.15,
+   "wall": 5.4,
+   "top": 16.0
+  }
+ },
+ "triangles": {
+  "ezone3": [
+   5344,
+   1870,
+   534
+  ],
+  "ezone3_ruin": [
+   822,
+   205
+  ]
+ }
+}

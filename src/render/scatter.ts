@@ -21,6 +21,10 @@ interface Inst {
 
 const ROCK = new THREE.IcosahedronGeometry(1, 0).scale(1, 0.6, 0.85);
 const SHRUB = new THREE.IcosahedronGeometry(1, 0).scale(1, 0.72, 1);
+/** Phase 1a: the unscaled shape and each kind's scale (applied through the instance matrix). */
+const ICO = new THREE.IcosahedronGeometry(1, 0);
+const ROCK_SHAPE = new THREE.Matrix4().makeScale(1, 0.6, 0.85);
+const SHRUB_SHAPE = new THREE.Matrix4().makeScale(1, 0.72, 1);
 const SHRUB_COL = new THREE.Color('#58663a');
 const SHRUB_COL_B = new THREE.Color('#6c7442');
 
@@ -36,7 +40,11 @@ function slopeDeg(t: Terrain, x: number, z: number): number {
  * slopes and crests, and shrubs fringing forest edges so woods fade into the fields instead of
  * stopping at a hard line. Static instanced meshes, tiled for frustum culling.
  */
-export function buildScatter(t: Terrain): THREE.Group {
+/**
+ * `merged` (Phase 1a diet): rocks and shrubs in one instanced mesh per tile. `withShrubs` false:
+ * rocks only (5.0 vegetation draws the forest-edge bushes itself).
+ */
+export function buildScatter(t: Terrain, merged = false, withShrubs = true): THREE.Group {
   const rocks: Inst[] = [];
   const shrubs: Inst[] = [];
   const step = 6;
@@ -58,7 +66,7 @@ export function buildScatter(t: Terrain): THREE.Group {
           rocks.push({ x: jx, z: jz, m: trs(jx, y - s * 0.22, jz, hash(x, z, 16) * 0.5, hash(x, z, 17) * 6.28, hash(x, z, 18) * 0.4, s), c: PAL.rock.clone().multiplyScalar(v) });
         }
         // Shrubs on the open side of forest edges.
-        if (g === Ground.Open && hash(x, z, 19) < 0.32) {
+        if (withShrubs && g === Ground.Open && hash(x, z, 19) < 0.32) {
           let near = false;
           for (const [dx, dz] of [[7, 0], [-7, 0], [0, 7], [0, -7]]) if (t.groundAt(jx + dx, jz + dz) === Ground.Forest) near = true;
           if (near) {
@@ -71,9 +79,21 @@ export function buildScatter(t: Terrain): THREE.Group {
   }
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, flatShading: true });
+  if (merged) {
+    // Phase 1a: rocks and shrubs are the same icosahedron scaled differently; with the scale in
+    // the instance matrix they share one mesh per tile (half the draw calls, same vertices).
+    const both = [...rocks.map((it) => withShape(it, ROCK_SHAPE)), ...shrubs.map((it) => withShape(it, SHRUB_SHAPE))];
+    addTiled(g, both, ICO, mat, false);
+    return g;
+  }
   addTiled(g, rocks, ROCK, mat, false);
   addTiled(g, shrubs, SHRUB, mat, false);
   return g;
+}
+
+/** The instance with the shape's scale applied first (instance matrix x shape scale). */
+function withShape(it: Inst, shape: THREE.Matrix4): Inst {
+  return { ...it, m: it.m.clone().multiply(shape) };
 }
 
 function addTiled(g: THREE.Group, list: readonly Inst[], geo: THREE.BufferGeometry, mat: THREE.Material, cast: boolean): void {

@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import type { Building, BuildingKind, Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { PAL } from './palette';
-import { buildingFrame, tileKey, type Frame } from './townProps';
+import { buildingFrame, tileKey, townPropRecords, townTrees, type Frame } from './townProps';
+import { LegacyMask, mergeRecorded } from './buildings/legacyMask';
+import { buildingArtEnabled } from './buildings/manifest';
+
+/** Kinds the 5.0 authored buildings can take over (their 4.x drawing is recorded to be hidden). */
+export const AUTHORED_KINDS: ReadonlySet<BuildingKind> = new Set<BuildingKind>(['house', 'block', 'factory', 'tower', 'church', 'barn']);
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 
@@ -146,6 +151,8 @@ type Part = 'wall' | 'factoryWall' | 'plainWall' | 'gable' | 'flat';
 interface Item {
   readonly m: THREE.Matrix4;
   readonly c: THREE.Color;
+  /** Set when recording for the authored buildings: the kind this instance draws. */
+  kind?: BuildingKind;
 }
 
 const _q = new THREE.Quaternion();
@@ -351,9 +358,37 @@ export interface Settlements {
   readonly chimneys: THREE.Vector3[];
   /** Show the detailed landmark variants (with the town props) instead of the plain ones. */
   setDetail(on: boolean): void;
+  /**
+   * 5.0 authored buildings: hides the 4.x drawing of a kind (null with `?buildings=old`, where
+   * the 4.x settlements are built exactly as before).
+   */
+  readonly legacy: LegacyMask | null;
+  /** The 4.x town trees (townProps.ts townTrees), shown with the detail unless hidden. */
+  readonly oldTrees: THREE.Group;
+  /** Hide the 4.x town trees while the vegetation draws the authored ones. */
+  setOldTreesVisible(on: boolean): void;
+  /** The 4.x drawing of the props the authored prop kit replaces (townProps.ts townPropRecords). */
+  readonly oldProps: THREE.Group;
+  /** Hide those 4.x props while the authored prop layers draw. */
+  setOldPropsVisible(on: boolean): void;
 }
 
-export function buildSettlements(t: Terrain, props: ReadonlyMap<string, GeoBuilder> = new Map()): Settlements {
+function recordByDefault(): boolean {
+  return typeof location !== 'undefined' && buildingArtEnabled(location.search);
+}
+
+/**
+ * `separateProps` (Phase 1a): `props` are keyed by their own (smaller) tiles and drawn as
+ * separate meshes; otherwise they share the 900 m landmark tiles and are merged into them.
+ * `record` (5.0 Phase 5): note which instances and landmark vertices draw the AUTHORED_KINDS so
+ * the authored buildings can hide them (same triangles and draw calls otherwise).
+ */
+export function buildSettlements(
+  t: Terrain, props: ReadonlyMap<string, GeoBuilder> = new Map(), separateProps = false, record = recordByDefault(),
+  trees: ReadonlyMap<string, GeoBuilder> = props.size > 0 ? townTrees().tiles : new Map(),
+  propFallback: ReadonlyMap<string, GeoBuilder> = props.size > 0 ? townPropRecords().tiles : new Map(),
+): Settlements {
+  const legacy = record ? new LegacyMask() : null;
   const g = new THREE.Group();
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const geos: Record<Part, THREE.BufferGeometry> = {
@@ -367,20 +402,71 @@ export function buildSettlements(t: Terrain, props: ReadonlyMap<string, GeoBuild
     flat: new THREE.MeshStandardMaterial({ roughness: 0.93, vertexColors: true, flatShading: true }),
   };
   const landmarkMat = new THREE.MeshStandardMaterial({ roughness: 0.92, vertexColors: true, flatShading: true });
-  const tiles = new Map<string, { parts: Map<Part, Item[]>; marks: GeoBuilder }>();
+  const tiles = new Map<string, Tile>();
+  const mesh = (geo: THREE.BufferGeometry, out: THREE.Mesh[]): void => {
+    const m = new THREE.Mesh(geo, landmarkMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    out.push(m);
+    g.add(m);
+  };
   const chimneys: THREE.Vector3[] = [];
+  // 4.x town trees: their own meshes, shown with the detail and hidden while the vegetation
+  // draws the authored town trees.
+  const oldTrees = new THREE.Group();
+  oldTrees.name = 'town-trees-4x';
+  g.add(oldTrees);
+  for (const tb of trees.values()) {
+    if (tb.empty) continue;
+    const m = new THREE.Mesh(tb.build(), landmarkMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    oldTrees.add(m);
+  }
+  // 4.x props the authored kit replaces: the same, hidden while the prop layers draw.
+  const oldProps = new THREE.Group();
+  oldProps.name = 'town-props-4x';
+  g.add(oldProps);
+  for (const pb of propFallback.values()) {
+    if (pb.empty) continue;
+    const m = new THREE.Mesh(pb.build(), landmarkMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    oldProps.add(m);
+  }
+  let treesOn = true;
+  let propsOn = true;
+  let detailOn = false;
+  const syncTrees = (): void => {
+    oldTrees.visible = treesOn && detailOn;
+    oldProps.visible = propsOn && detailOn;
+  };
+  const setOldTreesVisible = (on: boolean): void => {
+    treesOn = on;
+    syncTrees();
+  };
+  const setOldPropsVisible = (on: boolean): void => {
+    propsOn = on;
+    syncTrees();
+  };
   for (const b of t.buildings) {
     const key = tileKey(b.x, b.z);
     let tile = tiles.get(key);
-    if (!tile) tiles.set(key, (tile = { parts: new Map(), marks: new GeoBuilder() }));
+    if (!tile) tiles.set(key, (tile = { parts: new Map(), marks: new GeoBuilder(), byKind: new Map() }));
     const y = t.heightAt(b.x, b.z) - 0.5;
     const kind = b.kind ?? 'house';
+    const tagged = legacy !== null && AUTHORED_KINDS.has(kind);
     partsOf(b, y, kind, (p, it) => {
       let list = tile!.parts.get(p);
       if (!list) tile!.parts.set(p, (list = []));
-      list.push(it);
+      list.push(tagged ? { ...it, kind } : it);
     });
-    const k = buildingFrame(tile.marks, b);
+    let marks = tile.marks;
+    if (tagged) {
+      marks = tile.byKind.get(kind) ?? new GeoBuilder();
+      tile.byKind.set(kind, marks);
+    }
+    const k = buildingFrame(marks, b);
     if (kind === 'church') steeple(k, b, y);
     else if (kind === 'factory') {
       factoryTop(k, b, y);
@@ -395,6 +481,7 @@ export function buildSettlements(t: Terrain, props: ReadonlyMap<string, GeoBuild
       items.forEach((it, k) => {
         im.setMatrixAt(k, it.m);
         im.setColorAt(k, it.c);
+        if (legacy && it.kind) legacy.addInstance(it.kind, im, k);
       });
       im.computeBoundingSphere();
       im.castShadow = true;
@@ -402,26 +489,42 @@ export function buildSettlements(t: Terrain, props: ReadonlyMap<string, GeoBuild
       g.add(im);
     }
   }
+  if (separateProps) {
+    // Phase 1a: plain landmarks always; the props (900 m-tile merges cost up to ~90k triangles
+    // each) as their own finely tiled meshes, so the camera and shadow frusta cull them.
+    const propMeshes: THREE.Mesh[] = [];
+    for (const tile of tiles.values()) {
+      const geo = landmarkGeometry(tile, null, legacy);
+      if (geo) mesh(geo, []);
+    }
+    for (const extra of props.values()) if (!extra.empty) mesh(extra.build(), propMeshes);
+    let shown: boolean | null = null;
+    const setDetail = (on: boolean): void => {
+      detailOn = on;
+      syncTrees();
+      if (on === shown) return;
+      shown = on;
+      for (const m of propMeshes) m.visible = on;
+    };
+    setDetail(false);
+    return { group: g, chimneys, setDetail, legacy, oldTrees, setOldTreesVisible, oldProps, setOldPropsVisible };
+  }
   // Landmarks per tile in two variants: plain, and plain + town props (one visible at a time).
   const plain: THREE.Mesh[] = [];
   const full: THREE.Mesh[] = [];
   const keys = new Set([...tiles.keys(), ...props.keys()]);
-  const mesh = (b: GeoBuilder, out: THREE.Mesh[]): void => {
-    const m = new THREE.Mesh(b.build(), landmarkMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    out.push(m);
-    g.add(m);
-  };
   for (const key of keys) {
-    const marks = tiles.get(key)?.marks;
+    const tile = tiles.get(key);
     const extra = props.get(key);
-    if (marks && !marks.empty) mesh(marks, plain);
-    if (extra && !extra.empty) mesh(new GeoBuilder().append(marks ?? new GeoBuilder()).append(extra), full);
-    else if (marks && !marks.empty) full.push(plain[plain.length - 1]);
+    const plainGeo = tile ? landmarkGeometry(tile, null, legacy) : null;
+    if (plainGeo) mesh(plainGeo, plain);
+    if (extra && !extra.empty) mesh(landmarkGeometry(tile, extra, legacy)!, full);
+    else if (plainGeo) full.push(plain[plain.length - 1]);
   }
   let detail: boolean | null = null;
   const setDetail = (on: boolean): void => {
+    detailOn = on;
+    syncTrees();
     if (on === detail) return;
     detail = on;
     for (const m of plain) m.visible = false;
@@ -429,5 +532,30 @@ export function buildSettlements(t: Terrain, props: ReadonlyMap<string, GeoBuild
     for (const m of on ? full : plain) m.visible = true;
   };
   setDetail(false);
-  return { group: g, chimneys, setDetail };
+  return { group: g, chimneys, setDetail, legacy, oldTrees, setOldTreesVisible, oldProps, setOldPropsVisible };
+}
+
+interface Tile {
+  readonly parts: Map<Part, Item[]>;
+  /** Landmark parts of every kind (all of them unless recording). */
+  readonly marks: GeoBuilder;
+  /** Recording: landmark parts of the AUTHORED_KINDS, per kind. */
+  readonly byKind: Map<string, GeoBuilder>;
+}
+
+/**
+ * A tile's landmark geometry, optionally with its town props appended. Without `legacy` this is
+ * the 4.x build exactly; with it the kinds' parts are merged in order and their ranges recorded.
+ */
+function landmarkGeometry(tile: Tile | undefined, extra: GeoBuilder | null, legacy: LegacyMask | null): THREE.BufferGeometry | null {
+  const parts: [string, GeoBuilder][] = [];
+  if (tile && !tile.marks.empty) parts.push(['other', tile.marks]);
+  if (tile) for (const [k, b] of tile.byKind) if (!b.empty) parts.push([k, b]);
+  if (extra && !extra.empty) parts.push(['other', extra]);
+  if (parts.length === 0) return null;
+  if (!legacy) {
+    if (!extra) return parts[0][1].build();
+    return new GeoBuilder().append(tile?.marks ?? new GeoBuilder()).append(extra).build();
+  }
+  return mergeRecorded(parts.map(([k, b]) => [k, b.build()] as const), legacy);
 }

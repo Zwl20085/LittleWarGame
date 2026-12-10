@@ -1,0 +1,58 @@
+{
+ "kind": "tank",
+ "id": "heavy_tank",
+ "units": [
+  "heavy_tank"
+ ],
+ "glb": "heavy_tank.glb",
+ "albedo": "heavy_tank.webp",
+ "normal": "heavy_tank_n.webp",
+ "orm": "heavy_tank_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  4.5,
+  1.5
+ ],
+ "rig": {
+  "turretPivot": [
+   0.2,
+   2.15
+  ],
+  "gunPivot": [
+   1.45,
+   2.65
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 1.3,
+  "upgrades": true
+ },
+ "wreck": {
+  "glb": "heavy_tank_wreck.glb",
+  "albedo": "heavy_tank_wreck.webp",
+  "normal": "heavy_tank_wreck_n.webp",
+  "orm": "heavy_tank_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "heavy_tank": [
+   6640,
+   1914,
+   832
+  ],
+  "heavy_tank_wreck": [
+   5368,
+   1668,
+   645
+  ]
+ }
+}

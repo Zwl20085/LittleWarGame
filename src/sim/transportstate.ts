@@ -57,6 +57,8 @@ export interface Train {
   readonly riders: number[];
   /** Boarding: leaves at this time even if not full. Unloading: riders get off at this time. */
   timer: number;
+  /** 5.0: a bridge ahead fell; the train runs only to here (path distance) and unloads. */
+  stopAt?: number;
 }
 
 export type TransportJobKind = 'road' | 'rail';

@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "assets": [
+  "facade",
+  "town",
+  "landmark",
+  "factory",
+  "props"
+ ]
+}

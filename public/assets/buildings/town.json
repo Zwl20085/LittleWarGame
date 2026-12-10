@@ -1,0 +1,133 @@
+{
+ "kind": "kit",
+ "id": "town",
+ "glb": "town.glb",
+ "albedo": "town.webp",
+ "normal": "town_n.webp",
+ "mask": "town_m.webp",
+ "modules": {
+  "bay_ground": {
+   "triangles": 78
+  },
+  "bay_door": {
+   "triangles": 80
+  },
+  "bay_upper": {
+   "triangles": 78
+  },
+  "side_ground": {
+   "triangles": 6
+  },
+  "side_upper": {
+   "triangles": 52
+  },
+  "band": {
+   "triangles": 2
+  },
+  "roof_seg": {
+   "triangles": 28
+  },
+  "chimney": {
+   "triangles": 68
+  },
+  "bay_ground_d": {
+   "triangles": 136
+  },
+  "bay_upper_d": {
+   "triangles": 136
+  },
+  "roof_seg_d": {
+   "triangles": 56
+  },
+  "blk_ground": {
+   "triangles": 72
+  },
+  "blk_ground_d": {
+   "triangles": 48
+  },
+  "blk_door": {
+   "triangles": 87
+  },
+  "blk_upper": {
+   "triangles": 162
+  },
+  "blk_upper_d": {
+   "triangles": 138
+  },
+  "blk_cornice": {
+   "triangles": 20
+  },
+  "dormer": {
+   "triangles": 57
+  },
+  "roof_end": {
+   "triangles": 47
+  },
+  "hip_end": {
+   "triangles": 25
+  },
+  "mansard_seg": {
+   "triangles": 38
+  },
+  "mansard_end": {
+   "triangles": 31
+  },
+  "flat_roof": {
+   "triangles": 64
+  },
+  "blk_parapet": {
+   "triangles": 20
+  },
+  "cross_gable": {
+   "triangles": 57
+  },
+  "ruin_full": {
+   "triangles": 118
+  },
+  "ruin_mid": {
+   "triangles": 64
+  },
+  "ruin_low": {
+   "triangles": 72
+  },
+  "ruin_corner": {
+   "triangles": 316
+  },
+  "ruin_floor": {
+   "triangles": 100
+  },
+  "rubble": {
+   "triangles": 1160
+  },
+  "rubble_spill": {
+   "triangles": 216
+  },
+  "rubble_lo": {
+   "triangles": 236
+  },
+  "ruin_corner_lo": {
+   "triangles": 140
+  }
+ },
+ "dims": {
+  "bay": 2.9,
+  "storey": 3.0,
+  "plinth": 0.55,
+  "skirt": -0.8,
+  "roofDepth": 8.0,
+  "roofRise": 3.6,
+  "overhang": 0.45,
+  "verge": 0.3,
+  "blockBay": 3.2,
+  "blockStorey": 3.2,
+  "blockPlinth": 0.6,
+  "blockGround": 4.0,
+  "cornice": 1.0,
+  "dormerSlope": 1.0,
+  "chimneyTop": 2.2,
+  "parapet": 1.1,
+  "mansardBreak": 0.62,
+  "mansardInset": 0.12,
+  "ruinHeight": 6.0
+ }
+}

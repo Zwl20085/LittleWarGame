@@ -261,8 +261,8 @@ export interface Front {
   lastSpearhead: number;
   /** Last time shells landed among this group (spacing doctrine). */
   shelledAt: number;
-  /** River span this group's engineers should bridge (null = not needed). */
-  bridgeSite: { a: V2; b: V2; mid: V2 } | null;
+  /** River span this group's engineers should bridge (null = not needed); `repairOf`: a fallen bridge to repair (5.0). */
+  bridgeSite: { a: V2; b: V2; mid: V2; repairOf?: number } | null;
   bridgeCheckAt: number;
   /** This group's stretch of the faction front (angle-ordered cell centres). */
   segment: V2[];
@@ -538,6 +538,8 @@ export interface Fort {
   tier?: number;
   upgrade?: { readonly to: FortKind; progress: number } | null;
   permanent?: boolean;
+  /** 5.0: a `pontoon` work site that repairs fallen bridge site `repairOf` (bridgeRepair.ts). */
+  repairOf?: number;
 }
 
 export type FxEvent =

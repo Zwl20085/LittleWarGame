@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ValueNoise } from '../sim/noise';
 import { Ground, type Terrain } from '../sim/terrain';
 import { PAL } from './palette';
+import { rockWeight } from './ground/groundBlend';
 
 /** Per grid-node terrain attributes (4 m grid, row-major by z). */
 export interface TerrainAttribs {
@@ -77,7 +78,10 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       c.lerp(PAL.grassB, Math.max(0, nf - 0.45) * 0.5 * (1 - rel));
       // Rock: steep faces and high crests.
       const strata = 0.9 + 0.2 * noise.sample(x / 9 + h * 0.15, z / 9);
-      const rockW = Math.min(0.88, Math.max(0, (slope - 14) / 16) + Math.max(0, rel - 0.78) * 1.2);
+      // Inside woods the forest floor holds moderate slopes (ground/groundBlend.ts rockWeight, the same rule).
+      let fShare = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (gAt(i + di, j + dj) === Ground.Forest) fShare += 1 / 9;
+      const rockW = rockWeight(slope, rel, fShare);
       if (rockW > 0) c.lerp(tmp.copy(PAL.rock).multiplyScalar(strata), rockW);
       // Ground types over a 3×3 neighbourhood so borders are soft.
       let wF = 0, wT = 0, wM = 0, wR = 0, wW = 0, wFd = 0;

@@ -42,6 +42,17 @@ interface Split { readonly s: number; readonly p: V2; readonly kind: RoadNodeKin
 export class RoadNet {
   readonly nodes: RoadNode[] = [];
   readonly edges: RoadEdge[] = [];
+  /** 5.0: bridge nodes whose bridge is down (bridgeCut.ts): no route passes through them. */
+  private readonly blocked = new Set<number>();
+
+  setBlocked(node: number, on: boolean): void {
+    if (on) this.blocked.add(node);
+    else this.blocked.delete(node);
+  }
+
+  isBlocked(node: number): boolean {
+    return this.blocked.has(node);
+  }
 
   /** Build the graph from road polylines (and fixed bridge positions). */
   static build(roads: readonly (readonly V2[])[], bridges: readonly V2[] = []): RoadNet {
@@ -184,7 +195,7 @@ export class RoadNet {
       for (const eid of this.nodes[cur].edges) {
         const e = this.edges[eid];
         const o = e.a === cur ? e.b : e.a;
-        if (!seen[o]) { seen[o] = 1; stack.push(o); }
+        if (!seen[o] && !this.blocked.has(o)) { seen[o] = 1; stack.push(o); }
       }
     }
     return false;
@@ -230,6 +241,7 @@ export class RoadNet {
       for (const eid of this.nodes[cur].edges) {
         const e = this.edges[eid];
         const o = e.a === cur ? e.b : e.a;
+        if (this.blocked.has(o)) continue;
         if (d[cur] + e.len < d[o]) d[o] = d[cur] + e.len;
       }
     }
@@ -248,7 +260,7 @@ export class RoadNet {
         for (const eid of this.nodes[cur].edges) {
           const e = this.edges[eid];
           const o = e.a === cur ? e.b : e.a;
-          if (lab[o] < 0) { lab[o] = next; stack.push(o); }
+          if (lab[o] < 0 && !this.blocked.has(o)) { lab[o] = next; stack.push(o); }
         }
       }
       next++;

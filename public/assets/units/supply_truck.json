@@ -1,0 +1,57 @@
+{
+ "kind": "tank",
+ "id": "supply_truck",
+ "units": [
+  "supply_truck"
+ ],
+ "glb": "supply_truck.glb",
+ "albedo": "supply_truck.webp",
+ "normal": "supply_truck_n.webp",
+ "orm": "supply_truck_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  5.0,
+  1.6
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   1.5
+  ],
+  "gunPivot": [
+   0.0,
+   1.5
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.9
+ },
+ "wreck": {
+  "glb": "supply_truck_wreck.glb",
+  "albedo": "supply_truck_wreck.webp",
+  "normal": "supply_truck_wreck_n.webp",
+  "orm": "supply_truck_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "supply_truck": [
+   3248,
+   1071,
+   324
+  ],
+  "supply_truck_wreck": [
+   3292,
+   1086,
+   329
+  ]
+ }
+}

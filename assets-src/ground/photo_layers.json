@@ -1,0 +1,43 @@
+{
+ "grass": {
+  "slug": "leafy_grass",
+  "tile": 3.0,
+  "amp": 0.03
+ },
+ "stubble": {
+  "proc": true
+ },
+ "plough": {
+  "proc": true
+ },
+ "road": {
+  "slug": "stony_dirt_path",
+  "tile": 3.25,
+  "amp": 0.04
+ },
+ "forest": {
+  "slug": "forest_floor",
+  "tile": 3.0,
+  "amp": 0.04
+ },
+ "gravel": {
+  "slug": "gravel_ground_01",
+  "tile": 3.0,
+  "amp": 0.03
+ },
+ "mud": {
+  "slug": "brown_mud_03",
+  "tile": 2.0,
+  "amp": 0.04
+ },
+ "rock": {
+  "slug": "rock_face_03",
+  "tile": 2.7,
+  "amp": 0.12
+ },
+ "churn": {
+  "slug": "brown_mud_dry",
+  "tile": 2.0,
+  "amp": 0.06
+ }
+}

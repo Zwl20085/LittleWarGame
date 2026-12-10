@@ -3,6 +3,7 @@ import { Ground, type Building, type Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { isRoadside } from '../sim/roadside';
 import type { TownGrid } from './townPlan';
+import type { TownTreeKind, TownTreePoint } from './vegetation/townTrees';
 
 /**
  * Town and roadside detail (2.1): lamp posts along the streets, a monument or well with
@@ -84,6 +85,10 @@ export interface Frame {
   blob(r: number, x: number, y: number, z: number, c: THREE.Color, sy?: number): void;
   /** World position of a local point. */
   point(x: number, y: number, z: number): THREE.Vector3;
+  /** The frame's own transform (world x, z of its origin and yaw). */
+  readonly x: number;
+  readonly z: number;
+  readonly yaw: number;
 }
 
 export function frameAt(b: GeoBuilder, x: number, z: number, yaw: number): Frame {
@@ -91,6 +96,7 @@ export function frameAt(b: GeoBuilder, x: number, z: number, yaw: number): Frame
   const m = new THREE.Matrix4();
   const at = (local: THREE.Matrix4): THREE.Matrix4 => m.multiplyMatrices(base, local);
   return {
+    x, z, yaw,
     box(w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) {
       b.add(BOX, at(trs(x, y, z, rx, ry, rz, w, h, d)), c);
     },
@@ -148,12 +154,98 @@ type Ground3 = (x: number, z: number) => number;
 /** Tile-keyed builders. */
 class Tiles {
   readonly map = new Map<string, GeoBuilder>();
+  constructor(private readonly size: number) {}
   at(x: number, z: number): GeoBuilder {
-    const key = tileKey(x, z);
+    const key = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}`;
     let b = this.map.get(key);
     if (!b) this.map.set(key, (b = new GeoBuilder()));
     return b;
   }
+}
+
+/**
+ * Town trees (5.0 Phase 5, stage 4): the points go to the vegetation's town-tree hook, and the
+ * 4.x trunk-and-crown geometry is built into tiles of its own so it can be hidden while the
+ * authored trees draw. Filled by buildTownProps (the last call wins); read with townTrees().
+ */
+export interface TownTrees {
+  readonly points: readonly TownTreePoint[];
+  readonly tiles: ReadonlyMap<string, GeoBuilder>;
+}
+
+let treeTiles: Tiles | null = null;
+let treePoints: TownTreePoint[] = [];
+let lastTrees: TownTrees = { points: [], tiles: new Map() };
+
+export function townTrees(): TownTrees {
+  return lastTrees;
+}
+
+/** Nominal crown radius (m) of an average town tree (scale 1 at the vegetation side). */
+const TREE_R = 2.2;
+
+/**
+ * Other greenery (shrubs, churchyard conifers) the same way as tree(): a point for the
+ * vegetation, the 4.x shape drawn by `draw` into the tree tiles at the point (local 0, 0 there).
+ */
+function greenery(f: Frame, x: number, z: number, scale: number, kind: TownTreeKind, draw: (g: Frame, gx: number, gz: number) => void): void {
+  const w = f.point(x, 0, z);
+  treePoints.push({ x: w.x, z: w.z, scale, kind });
+  if (treeTiles) draw(frameAt(treeTiles.at(w.x, w.z), w.x, w.z, f.yaw), 0, 0);
+  else draw(f, x, z);
+}
+
+/** A tree at local (x, z) of frame f, trunk height `trunk`, crown radius r. */
+function tree(f: Frame, x: number, y: number, z: number, r: number, trunk: number, leaf: THREE.Color, kind: TownTreeKind): void {
+  const w = f.point(x, 0, z);
+  treePoints.push({ x: w.x, z: w.z, scale: Math.max(0.35, Math.min(1.7, r / TREE_R)), kind });
+  const t = treeTiles ? frameAt(treeTiles.at(w.x, w.z), w.x, w.z, 0) : f;
+  const [tx, tz] = treeTiles ? [0, 0] : [x, z];
+  t.cyl(0.14 * trunk / 2, 0.2 * trunk / 2, trunk, 5, tx, y + trunk / 2, tz, C.woodDark);
+  t.blob(r, tx, y + trunk * 0.8 + r * 0.8, tz, leaf, 0.85);
+}
+
+/**
+ * Authored town props (5.0 Phase 5, stage 5): each prop placement is recorded (type, world
+ * position, yaw, scale) for the instanced prop layers (buildings/propArt.ts), and its 4.x
+ * geometry goes to tiles of its own, drawn only while the authored props are absent.
+ */
+export type PropType =
+  | 'fence_picket' | 'fence_rail' | 'wall_low' | 'gate' | 'lamp' | 'well' | 'cart' | 'haystack'
+  | 'woodpile' | 'bench' | 'laundry' | 'stall' | 'crates' | 'signpost';
+
+export interface PropRecord {
+  readonly type: PropType;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  /** Stretch along the prop's length (fence and wall segments), and uniform scale. */
+  readonly sx: number;
+  readonly s: number;
+}
+
+export interface TownPropSet {
+  readonly records: readonly PropRecord[];
+  readonly tiles: ReadonlyMap<string, GeoBuilder>;
+}
+
+let propTiles: Tiles | null = null;
+let propRecords: PropRecord[] = [];
+let lastProps: TownPropSet = { records: [], tiles: new Map() };
+
+export function townPropRecords(): TownPropSet {
+  return lastProps;
+}
+
+/**
+ * Record a prop of `type` at local (x, y, z) of frame f turned by `yaw` (y is a world height),
+ * and draw its 4.x geometry with `draw` into the fallback tiles (same frame transform).
+ */
+function authored(f: Frame, type: PropType, x: number, y: number, z: number, yaw: number, sx: number, s: number, draw: (g: Frame) => void): void {
+  const w = f.point(x, 0, z);
+  propRecords.push({ type, x: w.x, y, z: w.z, yaw: f.yaw + yaw, sx, s });
+  draw(propTiles ? frameAt(propTiles.at(f.x, f.z), f.x, f.z, f.yaw) : f);
 }
 
 /** Yaw that turns local +x toward the horizontal direction (dx, dz). */
@@ -162,6 +254,10 @@ function yawTo(dx: number, dz: number): number {
 }
 
 function lampPost(f: Frame, y: number): void {
+  authored(f, 'lamp', 0, y, 0, 0, 1, 1, (g) => lampPost4x(g, y));
+}
+
+function lampPost4x(f: Frame, y: number): void {
   f.cyl(0.24, 0.3, 0.5, 6, 0, y + 0.25, 0, C.iron);
   f.cyl(0.08, 0.11, 5.6, 6, 0, y + 3.0, 0, C.iron);
   f.box(1.1, 0.09, 0.09, 0.5, y + 5.6, 0, C.iron);
@@ -170,6 +266,10 @@ function lampPost(f: Frame, y: number): void {
 }
 
 function marketStall(f: Frame, y: number, canvas: THREE.Color): void {
+  authored(f, 'stall', 0, y, 0, 0, 1, 1, (g) => marketStall4x(g, y, canvas));
+}
+
+function marketStall4x(f: Frame, y: number, canvas: THREE.Color): void {
   for (const [x, z] of [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]]) f.box(0.12, 2.4, 0.12, x, y + 1.2, z, C.wood);
   f.box(2.8, 0.12, 1.6, 0, y + 0.95, 0, C.woodLight);
   f.box(2.6, 0.75, 1.4, 0, y + 0.5, 0, C.woodDark);
@@ -179,6 +279,10 @@ function marketStall(f: Frame, y: number, canvas: THREE.Color): void {
 }
 
 function cart(f: Frame, y: number, loaded: number): void {
+  authored(f, 'cart', 0, y, 0, 0, 1, 1, (g) => cart4x(g, y, loaded));
+}
+
+function cart4x(f: Frame, y: number, loaded: number): void {
   f.box(2.3, 0.18, 1.4, 0, y + 0.95, 0, C.woodLight);
   for (const s of [-1, 1]) {
     f.box(2.3, 0.4, 0.08, 0, y + 1.2, s * 0.68, C.wood);
@@ -194,6 +298,24 @@ function cart(f: Frame, y: number, loaded: number): void {
 function fenceRun(f: Frame, x0: number, z0: number, x1: number, z1: number, y: (x: number, z: number) => number, stone: boolean): void {
   const len = Math.hypot(x1 - x0, z1 - z0);
   if (len < 0.5) return;
+  // Authored: 2.2 m segments stretched to fit, picket or rail fence by place, or a low wall.
+  const type: PropType = stone ? 'wall_low' : hash(f.x + x0, f.z + z0, 61) < 0.55 ? 'fence_picket' : 'fence_rail';
+  const n = Math.max(1, Math.round(len / FENCE_SEG));
+  const ry = Math.atan2(-(z1 - z0), x1 - x0);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const px = x0 + (x1 - x0) * t;
+    const pz = z0 + (z1 - z0) * t;
+    const w = f.point(px, 0, pz);
+    propRecords.push({ type, x: w.x, y: y(px, pz), z: w.z, yaw: f.yaw + ry, sx: len / n / FENCE_SEG, s: 1 });
+  }
+  fenceRun4x(propTiles ? frameAt(propTiles.at(f.x, f.z), f.x, f.z, f.yaw) : f, x0, z0, x1, z1, y, stone, len);
+}
+
+/** Fence and wall segment length of the authored kit (prop_modules.py SEG). */
+const FENCE_SEG = 2.2;
+
+function fenceRun4x(f: Frame, x0: number, z0: number, x1: number, z1: number, y: (x: number, z: number) => number, stone: boolean, len: number): void {
   const ry = Math.atan2(-(z1 - z0), x1 - x0);
   const mx = (x0 + x1) / 2;
   const mz = (z0 + z1) / 2;
@@ -267,12 +389,14 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
     const y = ground(sq.x, sq.z);
     const s = frameAt(b, sq.x, sq.z, -g.ang);
     if (g.kind === 'town') {
-      s.cyl(1.5, 1.6, 0.9, 12, 0, y + 0.45, 0, C.stone);
-      s.cyl(1.15, 1.15, 0.12, 12, 0, y + 0.86, 0, C.water);
-      for (const z of [-1.3, 1.3]) s.box(0.16, 2.6, 0.16, 0, y + 1.3, z, C.wood);
-      s.box(0.12, 0.12, 2.8, 0, y + 2.4, 0, C.wood);
-      s.slope(-1.2, 0, 3.2, y + 2.55, 0.8, C.roof);
-      s.slope(1.2, 0, 3.2, y + 2.55, 0.8, C.roof);
+      authored(s, 'well', 0, y, 0, 0, 1, 1.8, (w) => {
+        w.cyl(1.5, 1.6, 0.9, 12, 0, y + 0.45, 0, C.stone);
+        w.cyl(1.15, 1.15, 0.12, 12, 0, y + 0.86, 0, C.water);
+        for (const z of [-1.3, 1.3]) w.box(0.16, 2.6, 0.16, 0, y + 1.3, z, C.wood);
+        w.box(0.12, 0.12, 2.8, 0, y + 2.4, 0, C.wood);
+        w.slope(-1.2, 0, 3.2, y + 2.55, 0.8, C.roof);
+        w.slope(1.2, 0, 3.2, y + 2.55, 0.8, C.roof);
+      });
     } else {
       s.box(6.4, 0.6, 6.4, 0, y + 0.3, 0, C.stoneDark);
       s.box(5.0, 0.6, 5.0, 0, y + 0.9, 0, C.stone);
@@ -299,8 +423,10 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
       else {
         const bf = frameAt(b, px, pz, yaw);
         const by = ground(px, pz);
-        bf.box(2.2, 0.1, 0.5, 0, by + 0.5, 0, C.woodLight);
-        for (const x of [-0.9, 0.9]) bf.box(0.12, 0.5, 0.45, x, by + 0.25, 0, C.iron);
+        authored(bf, 'bench', 0, by, 0, 0, 1, 1, (g) => {
+          g.box(2.2, 0.1, 0.5, 0, by + 0.5, 0, C.woodLight);
+          for (const x of [-0.9, 0.9]) g.box(0.12, 0.5, 0.45, x, by + 0.25, 0, C.iron);
+        });
       }
     }
   }
@@ -351,11 +477,13 @@ function garden(f: Frame, g: TownGrid, bld: Building, gy: (u: number, v: number)
   const y = gy(tu, tv);
   if (pick < 0.55) {
     const r = 1.6 + hash(bld.x, bld.z, 27) * 1.2;
-    f.cyl(0.14, 0.2, 2.0, 5, tu, y + 1.0, tv, C.woodDark);
-    f.blob(r, tu, y + 1.6 + r * 0.8, tv, (pick < 0.3 ? C.leafA : C.leafB).clone().multiplyScalar(0.9 + pick * 0.3), 0.85);
+    tree(f, tu, y, tv, r, 2.0, (pick < 0.3 ? C.leafA : C.leafB).clone().multiplyScalar(0.9 + pick * 0.3), 'fruit');
   } else if (pick < 0.8) {
-    f.blob(0.9, tu, y + 0.5, tv, C.yew, 0.7);
-    f.blob(0.7, tu + 1.1, y + 0.4, tv + 0.4, C.leafB, 0.7);
+    // Garden shrubs: small yard trees for the vegetation; the 4.x blobs only as its fallback.
+    greenery(f, tu, tv, 0.35, 'yard', (g, gx, gz) => {
+      g.blob(0.9, gx, y + 0.5, gz, C.yew, 0.7);
+      g.blob(0.7, gx + 1.1, y + 0.4, gz + 0.4, C.leafB, 0.7);
+    });
   } else {
     // Vegetable rows (dark soil, green lines).
     for (let i = -1; i <= 1; i++) {
@@ -412,8 +540,10 @@ function churchYard(b: GeoBuilder, t: Terrain, g: TownGrid, bld: Building, groun
   for (const [lx, lz] of [[bld.w / 2 + 2.5, hd - 2], [bld.w / 2 + 2.5, -hd + 2]]) {
     if (!ok(lx, lz)) continue;
     const y = yAt(lx, lz);
-    f.cyl(0.25, 0.3, 1.4, 5, lx, y + 0.7, lz, C.woodDark);
-    f.cone(1.5, 4.2, 7, lx, y + 3.3, lz, C.yew);
+    greenery(f, lx, lz, 0.9, 'yard', (g, gx, gz) => {
+      g.cyl(0.25, 0.3, 1.4, 5, gx, y + 0.7, gz, C.woodDark);
+      g.cone(1.5, 4.2, 7, gx, y + 3.3, gz, C.yew);
+    });
   }
 }
 
@@ -450,8 +580,10 @@ function factoryYard(b: GeoBuilder, g: TownGrid, bld: Building, ground: Ground3)
       if (!free(lx, lz, 1)) continue;
       const y = yAt(lx, lz);
       const n = 1 + Math.floor(hash(bld.x + k, bld.z, 8) * 3);
-      for (let i = 0; i < n; i++) f.box(1.2, 1.2, 1.2, lx + (i % 2) * 1.3, y + 0.6 + Math.floor(i / 2) * 1.2, (i % 2) * 0.2, C.crate, 0, hash(k, i, 2) * 0.3);
-      for (let i = 0; i < 3; i++) f.cyl(0.45, 0.45, 1.1, 8, lx - 1.6 + i * 0.95, y + 0.55, 1.4, C.barrel);
+      authored(f, 'crates', lx, y, 0.5, hash(bld.x + k, bld.z, 64) * 0.6, 1, 1.4, (g) => {
+        for (let i = 0; i < n; i++) g.box(1.2, 1.2, 1.2, lx + (i % 2) * 1.3, y + 0.6 + Math.floor(i / 2) * 1.2, (i % 2) * 0.2, C.crate, 0, hash(k, i, 2) * 0.3);
+        for (let i = 0; i < 3; i++) g.cyl(0.45, 0.45, 1.1, 8, lx - 1.6 + i * 0.95, y + 0.55, 1.4, C.barrel);
+      });
     }
   }
 }
@@ -462,10 +594,14 @@ function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: numb
   if (!inBuilding(bs, town.x, town.z, 3) && t.groundAt(town.x, town.z) !== Ground.Road) {
     const f = frameAt(b, town.x, town.z, 0);
     const y = ground(town.x, town.z);
-    f.cyl(1.3, 1.4, 0.9, 10, 0, y + 0.45, 0, C.stone);
-    f.cyl(1.0, 1.0, 0.1, 10, 0, y + 0.86, 0, C.water);
-    f.box(0.14, 2.3, 0.14, 0, y + 1.15, 1.1, C.wood);
-    f.box(1.6, 0.12, 0.12, 0.6, y + 2.3, 1.1, C.wood, 0, 0, -0.35);
+    authored(f, 'well', 0, y, 0, 0, 1, 1.5, (w) => {
+      w.cyl(1.3, 1.4, 0.9, 10, 0, y + 0.45, 0, C.stone);
+      w.cyl(1.0, 1.0, 0.1, 10, 0, y + 0.86, 0, C.water);
+      w.box(0.14, 2.3, 0.14, 0, y + 1.15, 1.1, C.wood);
+      w.box(1.6, 0.12, 0.12, 0.6, y + 2.3, 1.1, C.wood, 0, 0, -0.35);
+    });
+    // A signpost on the green (authored kit only).
+    propRecords.push({ type: 'signpost', x: town.x + 3.2, y: ground(town.x + 3.2, town.z + 1.5), z: town.z + 1.5, yaw: hash(town.x, town.z, 65) * 6.28, sx: 1, s: 1 });
   }
   for (const bld of bs) {
     const f = buildingFrame(b, bld);
@@ -481,8 +617,10 @@ function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: numb
       const lx = bld.w / 2 + 3;
       if (free(lx, 0)) {
         const y = yAt(lx, 0);
-        f.cyl(1.5, 1.7, 2.2, 8, lx, y + 1.1, 0, C.hay);
-        f.cone(1.75, 1.4, 8, lx, y + 2.9, 0, C.hay);
+        authored(f, 'haystack', lx, y, 0, hash(bld.x, bld.z, 62) * 6.28, 1, 1.1, (g) => {
+          g.cyl(1.5, 1.7, 2.2, 8, lx, y + 1.1, 0, C.hay);
+          g.cone(1.75, 1.4, 8, lx, y + 2.9, 0, C.hay);
+        });
       }
       if (free(0, bld.d / 2 + 3)) cart(frameAt(b, f.point(0, 0, bld.d / 2 + 3).x, f.point(0, 0, bld.d / 2 + 3).z, bld.rot + 0.3), yAt(0, bld.d / 2 + 3), hash(bld.x, bld.z, 4));
       // Big doors on the gable end.
@@ -500,6 +638,12 @@ function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: numb
     for (const [ax, az, bx, bz] of [[-hw, z0, -hw, z1], [-hw, z1, hw, z1], [hw, z1, hw, z0]] as const) {
       if (!free((ax + bx) / 2, (az + bz) / 2) || !free(bx, bz)) continue;
       fenceRun(f, ax, az, bx, bz, yAt, stone);
+    }
+    // A washing line in some gardens (authored kit only).
+    const lz = (z0 + z1) / 2;
+    if (hash(bld.x, bld.z, 66) < 0.35 && free(0, lz)) {
+      const w = f.point(0, 0, lz);
+      propRecords.push({ type: 'laundry', x: w.x, y: yAt(0, lz), z: w.z, yaw: f.yaw, sx: Math.min(1, (2 * hw - 1) / 4.2), s: 1 });
     }
   }
 }
@@ -543,8 +687,10 @@ function roadsideProps(tiles: Tiles, t: Terrain, ground: Ground3): void {
       const lx = -hw * 0.5;
       if (free(lx, zm)) {
         const y = yAt(lx, zm);
-        f.cyl(1.3, 1.5, 2.0, 8, lx, y + 1.0, zm, C.hay);
-        f.cone(1.55, 1.3, 8, lx, y + 2.65, zm, C.hay);
+        authored(f, 'haystack', lx, y, zm, hash(bld.x, bld.z, 63) * 6.28, 1, 1, (g) => {
+          g.cyl(1.3, 1.5, 2.0, 8, lx, y + 1.0, zm, C.hay);
+          g.cone(1.55, 1.3, 8, lx, y + 2.65, zm, C.hay);
+        });
       }
     }
     if (bld.kind !== 'barn' && pick > 0.45) {
@@ -552,10 +698,12 @@ function roadsideProps(tiles: Tiles, t: Terrain, ground: Ground3): void {
       const lx = hw * 0.45;
       if (free(lx, zm)) {
         const y = yAt(lx, zm);
-        f.cyl(0.8, 0.85, 0.85, 10, lx, y + 0.42, zm, C.stone);
-        f.cyl(0.6, 0.6, 0.08, 10, lx, y + 0.82, zm, C.water);
-        for (const dz of [-0.75, 0.75]) f.box(0.12, 2.0, 0.12, lx, y + 1.0, zm + dz, C.wood);
-        f.pyramid(1.9, 0.6, 2.1, lx, y + 2.0, zm, C.roof);
+        authored(f, 'well', lx, y, zm, Math.PI / 2, 1, 1, (g) => {
+          g.cyl(0.8, 0.85, 0.85, 10, lx, y + 0.42, zm, C.stone);
+          g.cyl(0.6, 0.6, 0.08, 10, lx, y + 0.82, zm, C.water);
+          for (const dz of [-0.75, 0.75]) g.box(0.12, 2.0, 0.12, lx, y + 1.0, zm + dz, C.wood);
+          g.pyramid(1.9, 0.6, 2.1, lx, y + 2.0, zm, C.roof);
+        });
       }
     } else if (bld.kind !== 'barn') {
       // Vegetable rows.
@@ -567,13 +715,16 @@ function roadsideProps(tiles: Tiles, t: Terrain, ground: Ground3): void {
       }
     }
     // Woodpile against the wall, and a fruit tree by the yard.
-    if (free(-bld.w / 2 - 1, 0)) f.box(0.9, 1.0, Math.min(3, bld.d * 0.6), -bld.w / 2 - 0.6, yAt(-bld.w / 2 - 0.6, 0) + 0.5, 0, C.woodLight);
+    if (free(-bld.w / 2 - 1, 0)) {
+      const wy = yAt(-bld.w / 2 - 0.6, 0);
+      const wl = Math.min(3, bld.d * 0.6);
+      authored(f, 'woodpile', -bld.w / 2 - 0.6, wy, 0, Math.PI / 2, wl / 2.2, 1, (g) => g.box(0.9, 1.0, wl, -bld.w / 2 - 0.6, wy + 0.5, 0, C.woodLight));
+    }
     const tz = z1 + sgn * 2.5;
     if (hash(bld.x, bld.z, 44) < 0.6 && free(hw, tz)) {
       const y = yAt(hw, tz);
       const r = 1.8 + hash(bld.x, bld.z, 45);
-      f.cyl(0.16, 0.22, 2.2, 5, hw, y + 1.1, tz, C.woodDark);
-      f.blob(r, hw, y + 1.8 + r * 0.8, tz, C.leafA, 0.85);
+      tree(f, hw, y, tz, r, 2.2, C.leafA, 'yard');
     }
   }
 }
@@ -614,11 +765,16 @@ export function tileKey(x: number, z: number): string {
 }
 
 /**
- * Town and roadside detail per 900 m tile. Settlements fold each tile's builder into its
- * landmark mesh (a second, detailed variant of that mesh), so detail costs no extra draw call.
+ * Town and roadside detail per tile. By default 900 m tiles, which settlements fold into each
+ * tile's landmark mesh (a second, detailed variant of that mesh, no extra draw call); Phase 1a
+ * passes smaller tiles and settlements draw them as separate, finely culled meshes.
  */
-export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: Ground3): Map<string, GeoBuilder> {
-  const tiles = new Tiles();
+export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: Ground3, tile = TILE): Map<string, GeoBuilder> {
+  const tiles = new Tiles(tile);
+  treeTiles = new Tiles(tile);
+  treePoints = [];
+  propTiles = new Tiles(tile);
+  propRecords = [];
   for (const g of grids) gridTown(tiles, t, g, ground);
   for (const town of t.def.towns) {
     const kind = town.kind ?? (town.buildings > 40 ? 'town' : 'village');
@@ -628,5 +784,11 @@ export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: G
   }
   roadsideProps(tiles, t, ground);
   telegraph(tiles, t, ground);
+  lastTrees = { points: treePoints, tiles: treeTiles.map };
+  lastProps = { records: propRecords, tiles: propTiles.map };
+  treeTiles = null;
+  treePoints = [];
+  propTiles = null;
+  propRecords = [];
   return tiles.map;
 }

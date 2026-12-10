@@ -1,0 +1,404 @@
+import * as THREE from 'three';
+import { aliveMembers } from '../../sim/formulas';
+import { Ground } from '../../sim/terrain';
+import type { Unit } from '../../sim/types';
+import { choosePattern, slot, vhash, type Situation } from '../formations';
+import { SC, snapSoldier, SOL_STRIDE, sortSlots, SS, step, stepSoldierIn, STRIDE_AMP, SV, SX, SZ, walkCap, wrapAngle } from '../soldierMotion';
+import { setYZ, writeYZcs } from '../unitMatrices';
+import { SOLDIER_SCALE } from '../unitModels';
+import { MOVE_SPEED, type PoseInput } from './animClips';
+import type { InstanceBatch } from '../instancing';
+import type { SoldierArt } from './soldierArt';
+import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
+import { markEnd, markStart } from './syncMarks';
+import type { UnitView } from './unitView';
+import { CORPSE_LIFT, WALKING, type ViewHost } from './viewHost';
+
+/** Infantry squads (split out of unitViews.ts, 5.0 Phase 4 stage 5; behaviour unchanged). */
+
+/** Per soldier to draw: x, ground y, z, facing cos, sin, posture index, speed (UnitArt's member buffer). */
+const DRAW_STRIDE = MEMBER_STRIDE;
+const _draw = new Float64Array(128 * DRAW_STRIDE);
+const POSTURES: readonly PoseInput['posture'][] = ['stand', 'kneel', 'prone'];
+const POSTURE_INDEX: Readonly<Record<string, number>> = { stand: 0, kneel: 1, prone: 2 };
+
+/**
+ * Freeze key of a squad's draw inputs (places, facings, postures, speeds, firing): equal keys
+ * mean last frame's instances are still right (the clips run in the shader).
+ */
+export function squadKey(draw: Float64Array, n: number, firing: boolean): number {
+  let h = firing ? 0.5 : 0.25;
+  for (let i = 0; i < n * DRAW_STRIDE; i++) h = (h * 1.000173 + draw[i] * (1 + (i % DRAW_STRIDE) * 0.618)) % 1e9;
+  return h;
+}
+
+/**
+ * Authored squad from the per-soldier inputs gathered in drawSquad: re-appended unchanged when
+ * nothing moved since last frame (a halted or held squad still flagged as moving, a paused war),
+ * else drawn soldier by soldier and kept for the next frame. A squad with anyone walking cannot
+ * be kept (walk and run hand over by themselves), so it skips the key and the keep bookkeeping.
+ */
+function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: boolean, dt: number): void {
+  const ua = h.art!;
+  // Kit variants: the leader, the gunner (if any), the rest alike (hoisted out of the loop).
+  const gunner = v.spec.gunner !== null;
+  const v0 = UnitArt.variant(art, 0, gunner, v.spec.soldier);
+  const v1 = UnitArt.variant(art, 1, gunner, v.spec.soldier);
+  const vr = UnitArt.variant(art, 2, gunner, v.spec.soldier);
+  let walking = false;
+  for (let k = 0; k < n; k++) if (_draw[k * DRAW_STRIDE + 6] > MOVE_SPEED) { walking = true; break; }
+  // Stage 11: a moving squad keeps its slots and rewrites its soldiers' places (every frame, or
+  // every other frame at half rate); `?unitslim=off` re-appends everything every frame instead.
+  if (walking && ua.liveGroups) {
+    // With Variant A the full frames always rewrite (the frames between are the squad's shift).
+    drawHalfRate(ua, art, v, u, n, firing, v0, v1, vr, !ua.spread && halfRateFor(ua.halfRate, dt, ua.squadLevel(v.id), h.selected.has(v.id)));
+    return;
+  }
+  if (walking) {
+    for (let k = 0; k < n; k++) {
+      const d = k * DRAW_STRIDE;
+      ua.drawSoldierAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], firing, k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed);
+    }
+    return;
+  }
+  const key = squadKey(_draw, n, firing);
+  if (ua.reuseGroup(art, v.id, n, key)) return;
+  const start = ua.groupStartOf(art, v, n);
+  for (let k = 0; k < n; k++) {
+    const d = k * DRAW_STRIDE;
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+  }
+  ua.freezeGroup(art, v.id, n, key, start);
+}
+
+/**
+ * Is a moving squad drawn at half rate? Only with the switch on (`?unithalf=off`), the war running
+ * (a paused frame keeps the full path), at level HALF_LOD or coarser (levels 0 and 1 stay full
+ * rate) and not selected.
+ */
+export function halfRateFor(on: boolean, dt: number, level: number, selected: boolean): boolean {
+  return on && dt > 0 && level >= HALF_LOD && !selected;
+}
+
+/**
+ * Stage 9: a moving squad at level HALF_LOD or coarser, the war running, not selected: its soldiers
+ * are animated and written every other frame, in their kept slots (UnitArt.halfStep). A paused
+ * frame (dt 0) never comes here, so the paused path is unchanged.
+ */
+function drawHalfRate(ua: UnitArt, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: boolean, v0: number, v1: number, vr: number, half: boolean): void {
+  // Firing starts and stops change the clips, which the clock versions carry (no redraw).
+  const mode = ua.halfStep(art, v.id, n, 0, half);
+  if (mode === 'skip') return;
+  if (mode === 'rewrite') {
+    for (let k = 0; k < n; k++) {
+      const d = k * DRAW_STRIDE;
+      ua.rewriteMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+    }
+    return;
+  }
+  const start = ua.groupStartOf(art, v, n);
+  for (let k = 0; k < n; k++) {
+    const d = k * DRAW_STRIDE;
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+  }
+  ua.keepHalf(art, v.id, n, 0, start);
+}
+
+/**
+ * The smoothed ground speed of a squad or crew, settled exactly on its target once within 0.1 mm/s
+ * (units stage 12: a settled unit's stamp stops changing, so it can be skipped).
+ */
+export function smoothSpeed(v: UnitView, target: number, dt: number): void {
+  v.spd += (target - v.spd) * Math.min(1, dt * 3);
+  if (Math.abs(v.spd - target) < 1e-4) v.spd = target;
+}
+
+/** A squad counts as halted only after this long without moving (s). */
+const HALT_AFTER = 0.4;
+/** A squad halted this long starts a fresh marching trail when it moves off (s). */
+const TRAIL_RESTART = 1.5;
+/** A squad that fired within this long (s) is drawn shooting (authored soldiers). */
+const FIRING_S = 2.5;
+const _slot: [number, number] = [0, 0];
+/** Scratch: per-soldier slot targets (x, z pairs; squads of up to 128). */
+const _tgt = new Float32Array(256);
+/** Scratch: one soldier blob (x, y, z, facing cos, sin) for ViewHost.soldierBlobAt (no boxed doubles; stage 12). */
+const _blobIn = new Float64Array(5);
+/** Scratch: stepSoldierIn's (tx, tz, rest face, cap, dt) (stage 12). */
+const _stepIn = new Float64Array(5);
+/** Scratch: the leader's (x, z, cos, sin) for the trail (stage 12). */
+const _trailIn = new Float64Array(4);
+
+/**
+ * Variant A (stage 12, `?unitspread=on`; levels 0 and 1 untouched): a moving L2 squad, the war
+ * running, not selected, steps and re-animates its men on one frame in SPREAD (staggered by id);
+ * on the frames between, each drawn man walks on at his own speed and facing (his kept place shifts
+ * by speed x dt), while his true place in `sol` waits for the next full update, which steps him over
+ * the whole time since (spreadDt) and rewrites his place. His blob follows the drawn place.
+ * True when this was such a frame.
+ */
+const SPREAD = 3;
+/** A squad turning more than this since its last full update (rad) is updated in full. */
+const SPREAD_TURN = 0.15;
+const _shift = new Float64Array(256);
+
+function spreadFrame(h: ViewHost, v: UnitView, n: number, dt: number, art: SoldierArt, blobs: boolean): boolean {
+  const ua = h.art!;
+  if (!ua.spread || dt <= 0 || !v.drawn || ua.squadLevel(v.id) < HALF_LOD || h.selected.has(v.id)) return false;
+  if ((h.frameNo + v.id) % SPREAD === 0) return false;
+  // Turning: his men would walk on along their old facings; take the full path until it settles.
+  if (Math.abs(wrapAngle(v.heading - v.spreadHeading)) > SPREAD_TURN) return false;
+  const sol = v.sol;
+  const d = _shift;
+  for (let k = 0; k < n; k++) {
+    const o = k * SOL_STRIDE;
+    const step = sol[o + SV] * dt;
+    d[k * 2] = sol[o + SC] * step;
+    d[k * 2 + 1] = sol[o + SS] * step;
+  }
+  if (!ua.shiftSquad(art, v.id, n, d)) return false;
+  v.spreadDt += dt;
+  if (!blobs) return true;
+  const gc = v.groundAt;
+  const b = _blobIn;
+  const t = v.spreadDt;
+  for (let k = 0; k < n; k++) {
+    const o = k * SOL_STRIDE;
+    const run = sol[o + SV] * t;
+    b[0] = sol[o + SX] + sol[o + SC] * run; b[1] = gc[k * 3 + 2]; b[2] = sol[o + SZ] + sol[o + SS] * run; b[3] = sol[o + SC]; b[4] = sol[o + SS];
+    h.soldierBlobAt(b, 0, false);
+  }
+  return true;
+}
+
+/** The 4.x batches of a squad without art (module scratch, refilled per squad; read only on that path). */
+const _b4x: { stand: InstanceBatch | null; kneel: InstanceBatch | null; lead: InstanceBatch | null; gun: InstanceBatch | null } = { stand: null, kneel: null, lead: null, gun: null };
+
+/** Member 0 is the squad leader, member 1 the LMG gunner (casualties come off the end). */
+function batches4x(h: ViewHost, v: UnitView): void {
+  const stand = h.batch(v.spec.soldier);
+  _b4x.stand = stand;
+  _b4x.kneel = h.batch('soldierKneel');
+  _b4x.lead = v.spec.leader ? h.batch(v.spec.leader) : stand;
+  _b4x.gun = v.spec.gunner ? h.batch(v.spec.gunner) : stand;
+}
+
+/**
+ * Squad soldiers in a situation-dependent pattern (file on roads, wedge/teams/cluster when
+ * advancing, skirmish line facing the enemy when engaged) with stable personal jitter. Each
+ * soldier walks to his own slot (soldierMotion): on the march, slots behind the leader follow
+ * the leader's path, so the squad wheels through turns instead of spinning rigidly.
+ */
+export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: boolean): void {
+  const w = h.world;
+  const alive = aliveMembers(u.def, u.hp, u.def.maxHp);
+  const sol = v.sol;
+  while (v.members > alive && v.members > 0) {
+    v.members--;
+    const o = v.members * SOL_STRIDE;
+    const wx = v.drawn ? sol[o + SX] : v.x;
+    const wz = v.drawn ? sol[o + SZ] : v.z;
+    if (h.artSoldierDies(v, u, v.members, wx, wz)) continue;
+    const y = h.ground(wx, wz) + CORPSE_LIFT;
+    h.addCorpse({
+      key: v.spec.soldier, m: setYZ(new THREE.Matrix4(), wx, y, wz, Math.random() * 6, Math.PI / 2, SOLDIER_SCALE),
+      color: v.color, wreck: false, maxLife: 25, smoke: false, pos: new THREE.Vector3(wx, y, wz),
+    });
+  }
+  // The sim reports a single still tick at every waypoint: only a sustained stop is a halt.
+  const wasStill = v.still;
+  v.still = u.moving ? 0 : v.still + dt;
+  const moving = v.still < HALT_AFTER;
+  smoothSpeed(v, u.speedNow, dt);
+  // Unseen squads cost nothing more; soldiers snap into place when they come into view.
+  if (!draw) {
+    v.drawn = false;
+    return;
+  }
+  const trail = v.trail!;
+  const ti = _trailIn;
+  ti[0] = v.x; ti[1] = v.z;
+  if (!v.drawn || (u.moving && wasStill > TRAIL_RESTART)) trail.resetFrom(ti);
+  else if (u.moving) trail.pushFrom(ti);
+  const target = u.targetId !== null ? w.unitAlive(u.targetId) : null;
+  const sit: Situation = u.moraleState === 'pinned' ? 'pinned'
+    : (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
+      : moving ? (w.terrain.groundAt(v.x, v.z) === Ground.Road ? 'road' : 'moving') : 'idle';
+  const face = target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : v.heading;
+  // Halted squads re-face only on a real change (keeps the static matrix cache valid).
+  if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > 0.04) v.patternFace = face;
+  const pattern = choosePattern(u.vseed, sit);
+  const n = v.members;
+  if (pattern !== v.pattern || n !== v.patternN) {
+    v.pattern = pattern;
+    v.patternN = n;
+    v.settled = false;
+    for (let k = 0; k < n; k++) {
+      slot(pattern, k, n, u.vseed, _slot);
+      v.goal[k * 2] = _slot[0];
+      v.goal[k * 2 + 1] = _slot[1];
+      // Per-soldier constants: facing jitter and pose roll.
+      v.offs[k * 2] = vhash(u.vseed, k, 32) - 0.5;
+      v.offs[k * 2 + 1] = vhash(u.vseed, k, 31);
+    }
+    sortSlots(v.goal, n, v.order);
+  }
+  const restFace = v.patternFace;
+  // Static squads (everyone in place, nothing changed) reuse last frame's matrices.
+  const blobs = h.showBlobs;
+  if (blobs) h.squadNormal(v.x, v.z);
+  const art = h.art?.soldierFor(u.def.id);
+  // 4.x batches only for squads without art (stage 12: no 4.x meshes made for new-art squads).
+  if (!art) batches4x(h, v);
+  const standB = _b4x.stand!;
+  const kneelB = _b4x.kneel!;
+  const leadB = _b4x.lead!;
+  const gunB = _b4x.gun!;
+  if (art) h.art!.squadLodOf(art, v, n);
+  const firing = art !== undefined && u.lastFiredAt > w.time - FIRING_S;
+  if (art && moving && u.moving && spreadFrame(h, v, n, dt, art, blobs)) return;
+  if (v.settled && v.drawn && !moving && v.cacheN === n && v.cacheSit === sit && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
+    if (art) {
+      const t0 = markStart();
+      h.art!.drawCachedSquad(art, v, n, firing, u.vseed);
+      markEnd('squadArt', t0);
+    }
+    for (let k = 0; k < n; k++) {
+      if (art) {
+        if (blobs) {
+          const c = v.cache; const o = k * 16; const b = _blobIn;
+          b[0] = c[o + 12]; b[1] = v.cacheGround[k]; b[2] = c[o + 14]; b[3] = c[o + 10] / SOLDIER_SCALE; b[4] = -c[o + 8] / SOLDIER_SCALE;
+          h.soldierBlobAt(b, 0, v.cacheKneel[k] === 2);
+        }
+        continue;
+      }
+      (v.cacheKneel[k] ? kneelB : k === 0 ? leadB : k === 1 ? gunB : standB).pushArray(v.cache, k * 16, v.color);
+      if (blobs) {
+        const c = v.cache; const o = k * 16; const b = _blobIn;
+        b[0] = c[o + 12]; b[1] = v.cacheGround[k]; b[2] = c[o + 14]; b[3] = c[o]; b[4] = c[o + 2];
+        h.soldierBlobAt(b, 0, false);
+      }
+    }
+    return;
+  }
+  const tPlace = markStart();
+  // Variant A: the men step over the time since their last full update (the frames between only shifted them).
+  const stepDt = dt + v.spreadDt;
+  v.spreadDt = 0;
+  v.spreadHeading = v.heading;
+  const snap = !v.drawn;
+  v.drawn = true;
+  const jitterAmp = sit === 'engaged' || sit === 'pinned' ? 0.35 : moving ? 0.2 : 0.9;
+  const ca = Math.cos(moving ? v.heading : restFace);
+  const sa = Math.sin(moving ? v.heading : restFace);
+  const cap = walkCap(v.spd);
+  let settled = !moving;
+  if (moving) {
+    const ti = _trailIn;
+    ti[0] = v.x; ti[1] = v.z; ti[2] = ca; ti[3] = sa;
+    trail.placeAllFrom(ti, v.goal, v.order, n, _tgt);
+  }
+  else {
+    for (let k = 0; k < n; k++) {
+      const fwd = v.goal[k * 2];
+      const right = v.goal[k * 2 + 1];
+      _tgt[k * 2] = v.x + ca * fwd - sa * right;
+      _tgt[k * 2 + 1] = v.z + sa * fwd + ca * right;
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    const tx = _tgt[k * 2];
+    const tz = _tgt[k * 2 + 1];
+    const rest = restFace - v.offs[k * 2] * jitterAmp;
+    if (snap) snapSoldier(sol, k, tx, tz, rest);
+    const si = _stepIn;
+    si[0] = tx; si[1] = tz; si[2] = rest; si[3] = cap; si[4] = stepDt;
+    stepSoldierIn(sol, k, si);
+    const stride = step.stride;
+    if (!step.settled) settled = false;
+    const o = k * SOL_STRIDE;
+    const sx = sol[o + SX];
+    const sz = sol[o + SZ];
+    const sv = sol[o + SV];
+    const r = v.offs[k * 2 + 1];
+    let kneel = false;
+    let tilt = 0;
+    let lift = 0;
+    let sStride = stride;
+    const building = u.def.id === 'engineer' && !u.moving && (u.buildTargetId !== null || u.behavior === 'hold');
+    if (sv > WALKING) {
+      // Walking: lean into the stride, rise as the legs pass.
+      const amp = Math.min(1, sv / 1.2);
+      tilt = -0.12 * amp;
+      lift = (amp * STRIDE_AMP - Math.abs(stride)) * 0.12 * SOLDIER_SCALE;
+    } else if (building) {
+      // Engineers actively building works or clearing mines swing their shovel / torso rhythmically.
+      const dig = Math.sin(h.frameNo * 0.18 + k * 1.7);
+      tilt = -0.34 + dig * 0.22;
+      sStride = dig * 0.35;
+      settled = false;
+    } else if (sit === 'pinned' || (sit === 'engaged' && r > 0.6 && r < 0.85)) {
+      tilt = -1.25;
+      lift = 0.2 * SOLDIER_SCALE;
+    } else if ((sit === 'engaged' && r <= 0.6) || (sit === 'idle' && r < 0.3)) kneel = true;
+    if (kneel && k === 1 && v.spec.gunner) {
+      // The LMG gunner goes prone behind his gun instead of kneeling.
+      kneel = false;
+      tilt = -1.25;
+      lift = 0.2 * SOLDIER_SCALE;
+    }
+    // Ground under him: re-read only when he moved (a still soldier's height is the same number).
+    const gc = v.groundAt;
+    let gy: number;
+    if (gc[k * 3] === sx && gc[k * 3 + 1] === sz) gy = gc[k * 3 + 2];
+    else {
+      gc[k * 3] = sx; gc[k * 3 + 1] = sz;
+      h.groundInto(gc, k * 3);
+      gy = gc[k * 3 + 2];
+    }
+    if (art) {
+      // Authored soldier: the pose comes from the animation clips, not from tilt and lift.
+      const posture = tilt < -1 ? 'prone' : kneel ? 'kneel' : 'stand';
+      if (!moving) {
+        // Static squads reuse this next frame (UnitArt.drawCachedSquad): position, facing, posture.
+        writeYZcs(v.cache, k * 16, sx, gy, sz, sol[o + SC], -sol[o + SS], 0, SOLDIER_SCALE);
+        v.cacheKneel[k] = posture === 'prone' ? 2 : posture === 'kneel' ? 1 : 0;
+        v.cacheGround[k] = gy;
+      }
+      // Drawn after the loop: an unchanged squad re-appends last frame's block.
+      const d = k * DRAW_STRIDE;
+      _draw[d] = sx; _draw[d + 1] = gy; _draw[d + 2] = sz; _draw[d + 3] = sol[o + SC]; _draw[d + 4] = sol[o + SS];
+      _draw[d + 5] = POSTURE_INDEX[posture]; _draw[d + 6] = sv;
+      if (blobs) h.soldierBlobAt(_draw, d, posture === 'prone');
+      continue;
+    }
+    const y = gy + lift;
+    v.cacheKneel[k] = kneel ? 1 : 0;
+    v.cacheGround[k] = gy;
+    if (blobs) {
+      const b = _blobIn;
+      b[0] = sx; b[1] = gy; b[2] = sz; b[3] = sol[o + SC]; b[4] = sol[o + SS];
+      h.soldierBlobAt(b, 0, tilt < -1);
+    }
+    if (moving || building) {
+      // Marching or actively digging squads never use the static cache: write straight into the batch.
+      const b = kneel ? kneelB : k === 0 ? leadB : k === 1 ? gunB : standB;
+      const at = b.next(v.color, kneel ? 0 : sStride); // may grow the batch: read matrices after
+      writeYZcs(b.matrices, at, sx, y, sz, sol[o + SC], -sol[o + SS], tilt, SOLDIER_SCALE);
+    } else {
+      writeYZcs(v.cache, k * 16, sx, y, sz, sol[o + SC], -sol[o + SS], tilt, SOLDIER_SCALE);
+      (kneel ? kneelB : k === 0 ? leadB : k === 1 ? gunB : standB).pushArray(v.cache, k * 16, v.color, kneel ? 0 : sStride);
+    }
+  }
+  const tArt = markEnd('squadPlace', tPlace);
+  if (art) {
+    drawArtSquad(h, art, v, u, n, firing, dt);
+    markEnd('squadArt', tArt);
+  }
+  v.settled = settled;
+  v.cacheN = n;
+  v.cacheSit = sit;
+  v.cacheX = v.x;
+  v.cacheZ = v.z;
+  v.cacheFace = restFace;
+}

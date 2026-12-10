@@ -27,7 +27,7 @@ export interface TerrainUniforms {
   readonly uRoadScale: { value: number };
 }
 
-const VERT_PARS = /* glsl */ `
+export const VERT_PARS = /* glsl */ `
 attribute float aFarm;
 attribute float aFieldAng;
 attribute float aRoadD;
@@ -42,7 +42,7 @@ varying float vFarm;
 varying float vFieldAng;
 `;
 
-const VERT_MAIN = /* glsl */ `
+export const VERT_MAIN = /* glsl */ `
 vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWNor = normalize(mat3(modelMatrix) * objectNormal);
 vFarm = aFarm;
@@ -52,7 +52,7 @@ vTown = aTown;
 vSquare = aSquare;
 `;
 
-const FRAG_PARS = /* glsl */ `
+export const FRAG_PARS = /* glsl */ `
 uniform sampler2D uOverlay;
 uniform vec2 uSize;
 uniform vec2 uOverlayRes;
@@ -85,7 +85,8 @@ float lineAA(float v, float width) {
 }
 `;
 
-const FRAG_MAIN = /* glsl */ `
+/** Per-fragment basics shared with the 5.0 ground material: metres per pixel, road distance, flatness. */
+export const FRAG_PRELUDE = /* glsl */ `
 // Ground texture (2.2): the vertex colours are 4 m cells — smooth washes that read as blur once
 // the camera is down among the troops. Layered value noise breaks them into tufts, patches and
 // soil, each octave fading out before it is small enough to shimmer.
@@ -94,6 +95,9 @@ float mpp = length(fwidth(vWPos.xz)) * 0.7071; // metres per pixel
 // fallback when no texture is bound.
 float roadD = uRoadGrid.x > 0.0 ? texture2D(uRoadTex, (vWPos.xz / uRoadGrid.x + 0.5) / uRoadGrid.yz).r * 255.0 / uRoadScale : vRoadD;
 float flatK = smoothstep(0.55, 0.85, vWNor.y);
+`;
+
+const FRAG_DETAIL = /* glsl */ `
 if (uDetail > 0.5) {
   float n0 = vnoise(vWPos.xz * 0.055 + 7.0);
   float n1 = vnoise(vWPos.xz * 0.21 + 3.0);
@@ -111,6 +115,9 @@ if (uDetail > 0.5) {
   float bare = (1.0 - flatK) * smoothstep(0.35, 0.65, n1);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.49, 0.40) * (0.9 + 0.2 * n2), bare * 0.45);
 }
+`;
+
+const FRAG_FIELDS = /* glsl */ `
 // Field patchwork (crisp at any zoom): rotated grid, hashed crop colour, hedgerows, furrows.
 if (vFarm > 0.02) {
   // Farm blocks (~260 m, wavy lane borders) each keep one field orientation, so the patchwork
@@ -152,6 +159,9 @@ if (vFarm > 0.02) {
   vec3 bush = uHedge * (0.78 + 0.4 * vnoise(vWPos.xz * 1.1 + 9.0) * (1.0 - smoothstep(0.25, 0.6, mpp)) + 0.12 * bushN);
   diffuseColor.rgb = mix(diffuseColor.rgb, bush, min(1.0, hedge) * vFarm * 0.85);
 }
+`;
+
+const FRAG_ROAD = /* glsl */ `
 // Carriageway: crisp packed-earth road with darker verges and wheel ruts (fade before aliasing).
 if (roadD < 30.0) {
   float d = roadD;
@@ -169,6 +179,10 @@ if (roadD < 30.0) {
   float verge = smoothstep(3.6, 4.1, d) * (1.0 - smoothstep(4.3, 5.6, d));
   diffuseColor.rgb *= 1.0 - 0.14 * verge;
 }
+`;
+
+/** Town streets (2.1); also drawn by the 5.0 ground material. */
+export const FRAG_TOWN = /* glsl */ `
 // Town streets (2.1): granite setts in transverse courses between kerbs, flagged pavements,
 // garden ground inside the blocks, a flagged square with a kerb ring. The street distance is
 // computed per fragment from interpolated grid coordinates (exact, crisp at any zoom).
@@ -211,6 +225,10 @@ if (vTown.z > 0.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, sqc, sq);
   diffuseColor.rgb = mix(diffuseColor.rgb, uKerb * 0.92, ring);
 }
+`;
+
+/** Territory wash and the paper-map terrain layer; also drawn by the 5.0 ground material. */
+export const FRAG_OVERLAY = /* glsl */ `
 // Territory wash: one texel per control cell, softened with five bilinear taps (premultiplied).
 vec2 ouv = vec2(vWPos.x / uSize.x, 1.0 - vWPos.z / uSize.y);
 vec2 ot = 0.9 / uOverlayRes;
@@ -230,6 +248,8 @@ if (uTerrainLayer > 0.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.17, 0.07), max(minor * 0.5, major * 0.9));
 }
 `;
+
+const FRAG_MAIN = FRAG_PRELUDE + FRAG_DETAIL + FRAG_FIELDS + FRAG_ROAD + FRAG_TOWN + FRAG_OVERLAY;
 
 /** Matte vertex-coloured ground with shader-side fields, the overlay map and the terrain layer. */
 export function terrainMaterial(overlay: THREE.Texture, width: number, depth: number, road: RoadTexture | null = null, overlayRes = new THREE.Vector2(width / 2.5, depth / 2.5)): { material: THREE.MeshStandardMaterial; uniforms: TerrainUniforms } {

@@ -63,7 +63,9 @@ void main() {
   float w0 = waves(p);
   vec3 N = normalize(vec3((w0 - waves(p + vec2(e, 0.0))) * 0.3 * detail, 1.0, (w0 - waves(p + vec2(0.0, e))) * 0.3 * detail));
   float dif = 0.8 + 0.2 * max(dot(N, uSun), 0.0); // calm, matte diorama water (no marbling)
-  vec3 H = normalize(uSun + uView);
+  // Perspective: the view vector differs per pixel (orthographic: the one camera axis).
+  vec3 V = isOrthographic ? uView : normalize(cameraPosition - vW);
+  vec3 H = normalize(uSun + V);
   float spec = pow(max(dot(N, H), 0.0), 60.0) * 0.3 * detail;
   // Ripple tone: troughs a touch darker, crests catch the sky (reads as moving water at rest).
   col *= mix(1.0, 0.92 + 0.16 * w0, detail);

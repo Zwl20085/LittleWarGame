@@ -1,0 +1,4 @@
+{
+ "version": 2,
+ "assets": ["medium_tank", "light_tank", "heavy_tank", "supply_truck", "troop_truck", "mg", "at_gun", "mortar", "howitzer", "staff_post", "rifleman"]
+}
