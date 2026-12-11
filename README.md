@@ -18,11 +18,22 @@
 ![Simulation](https://img.shields.io/badge/sim-deterministic%2020%20Hz-6b7a3a)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[What's new](#whats-new-in-40) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
+[What's new](#whats-new-in-50) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
 
 </div>
 
 ---
+
+## What's new in 5.0
+
+**5.0.0 — visual overhaul: a new renderer look from the ground up.**
+- **Perspective camera and summer by default:** the battlefield is now seen through a perspective camera with depth of field and a new light and post-processing chain; new games start in summer.
+- **Photographic ground:** fields, meadows, roads and forest floor use photo-based materials that hold their colour from close-up to the full-map view, with shell scars and winter snow drawn into the ground.
+- **New buildings, vegetation, units, water and trains:** modular town buildings with roofs, dormers and ruins; denser forests and town trees; authored soldiers, vehicles and wrecks; reworked rivers and shores; new track and train art.
+- **New battle effects:** explosions, smoke, fires, chimneys and craters are rebuilt on a new effects system.
+- **Bridges can be destroyed:** bridges take damage, a destroyed bridge blocks movement until engineers repair it, and rail lines are routed clear of road bridges and the map border.
+- **Smoother start and quality changes:** a start overlay holds the war until shaders are ready, and automatic quality steps no longer stall the game.
+- **Known issues:** ruins can look too dark at medium distance, a rail line can pass through a town building, and frame-rate tuning on mid-range cards is still in progress. See [docs/VISUAL_OVERHAUL_STATUS.md](docs/VISUAL_OVERHAUL_STATUS.md). The new look was tuned on an RTX 2070 SUPER at 1440p; on weaker cards the automatic quality setting lowers detail.
 
 ## What's new in 4.0
 
