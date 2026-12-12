@@ -26,3 +26,9 @@ trailer/public/sfx/
 .perf.queue/
 .probe/
 .stills.d/
+
+# Local reference stills and caches (visual overhaul); too large for the repo
+docs/media/visual-baseline/
+.stills.wait/
+__pycache__/
+.pytest_cache/
