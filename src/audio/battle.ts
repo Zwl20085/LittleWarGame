@@ -1,66 +1,46 @@
 import type { CameraRig } from '../render/camera';
+import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
-import { newReq, PRIO, type Mixer, type PlayReq } from './mixer';
-import type { SoundId } from './recipes';
-
-/** Sound categories. Each aggregates its events per frame and fires at most one voice per cooldown. */
-const C = { Rifle: 0, Mg: 1, Cannon: 2, At: 3, Mortar: 4, How: 5, ExpS: 6, ExpB: 7, ApHit: 8, Rico: 9, VDeath: 10, Whistle: 11, Distant: 12, Collapse: 13, Train: 14, Count: 15 } as const;
-
-interface CatDef {
-  readonly name: string;
-  readonly sound: SoundId;
-  readonly cd: readonly [number, number];
-  readonly max: number;
-  readonly base: number;
-  /** Beyond this many screen radii the event is culled (big ones then feed the distant bed). */
-  readonly cull: number;
-  readonly prio: number;
-  /** Battle-intensity contribution per event at full proximity. */
-  readonly energy: number;
-  readonly rate: number;
-}
-
-const CATS: readonly CatDef[] = [
-  { name: 'rifle', sound: 'rifle', cd: [0.16, 0.3], max: 4, base: 0.3, cull: 2.2, prio: PRIO.near, energy: 0.004, rate: 1 },
-  { name: 'mg', sound: 'mg', cd: [0.3, 0.5], max: 3, base: 0.3, cull: 2.4, prio: PRIO.near, energy: 0.006, rate: 1 },
-  { name: 'cannon', sound: 'cannon', cd: [0.2, 0.4], max: 3, base: 0.55, cull: 3.5, prio: PRIO.near, energy: 0.05, rate: 1 },
-  { name: 'at', sound: 'at', cd: [0.2, 0.4], max: 3, base: 0.5, cull: 3.5, prio: PRIO.near, energy: 0.04, rate: 1 },
-  { name: 'mortar', sound: 'mortar', cd: [0.25, 0.45], max: 2, base: 0.35, cull: 2.5, prio: PRIO.near, energy: 0.02, rate: 1 },
-  { name: 'howitzer', sound: 'howitzer', cd: [0.25, 0.5], max: 2, base: 0.55, cull: 4.5, prio: PRIO.near, energy: 0.06, rate: 1 },
-  { name: 'expSmall', sound: 'expSmall', cd: [0.12, 0.25], max: 4, base: 0.5, cull: 3, prio: PRIO.near, energy: 0.05, rate: 1 },
-  { name: 'expBig', sound: 'expBig', cd: [0.25, 0.45], max: 3, base: 0.75, cull: 4.5, prio: PRIO.near, energy: 0.12, rate: 1 },
-  { name: 'apHit', sound: 'apHit', cd: [0.2, 0.4], max: 2, base: 0.32, cull: 2, prio: PRIO.near, energy: 0.03, rate: 1 },
-  { name: 'ricochet', sound: 'ricochet', cd: [0.18, 0.4], max: 2, base: 0.22, cull: 1.6, prio: PRIO.near, energy: 0, rate: 1 },
-  { name: 'vehicleDeath', sound: 'vehicleDeath', cd: [0.2, 0.4], max: 2, base: 0.75, cull: 4, prio: PRIO.own, energy: 0.15, rate: 1 },
-  { name: 'whistle', sound: 'whistle', cd: [0.9, 1.6], max: 1, base: 0.3, cull: 1.3, prio: PRIO.own, energy: 0, rate: 1 },
-  { name: 'distant', sound: 'expBig', cd: [0.45, 0.9], max: 2, base: 0.22, cull: 99, prio: PRIO.distant, energy: 0, rate: 0.8 },
-  { name: 'collapse', sound: 'collapse', cd: [0.3, 0.6], max: 2, base: 0.65, cull: 3.5, prio: PRIO.near, energy: 0.08, rate: 1 },
-  { name: 'train', sound: 'train', cd: [0.42, 0.58], max: 1, base: 0.28, cull: 1.8, prio: PRIO.near, energy: 0, rate: 1 },
-];
+import { C, CATS, heCategory, shellCategory, weaponCategory } from './battleCats';
+import { farness, hear, newEar, newHeard, zoomBand, type Ear, type ZoomBand } from './distance';
+import { newReq, PRIO, type LoopVoice, type Mixer, type PlayReq } from './mixer';
 
 const N = C.Count;
+/** Gain under which an event is not worth aggregating at all. */
+const AUDIBLE = 0.012;
+/** At most this many AP impacts per frame are checked for a vehicle under them. */
+const AP_CHECKS = 8;
 
-type Loop = NonNullable<ReturnType<Mixer['loop']>>;
+/** What the listener needs to know about bridges (mirror ledger; injectable for offline renders). */
+export interface BridgeFeed {
+  readonly version: number;
+  readonly state: Uint8Array;
+  readonly sites: readonly { readonly x: number; readonly z: number }[];
+}
+export type BridgeReader = (w: World) => BridgeFeed | null;
 
 /**
- * Listens to the battle: reads `world.fx` (without consuming it) and projectiles,
- * positions everything relative to the screen centre, aggregates per category and enforces
- * per-category cooldowns so hundreds of firing units never become white noise.
+ * Listens to the battle: reads `world.fx` (without consuming it) and the projectiles,
+ * hears every event through the camera-ear distance model (distance.ts), aggregates per
+ * category and fires at most one voice per category cooldown. Small arms too far to voice
+ * shot by shot, and the sheer amount of fighting in view, drive two battle beds instead.
  */
 export class BattleListener {
-  private readonly weaponCat = new Map<string, number>();
-  // Per-frame aggregation.
+  // Per-frame aggregation (loudest event wins; sum feeds the crowd boost).
   private readonly fBest = new Float64Array(N);
   private readonly fSum = new Float64Array(N);
   private readonly fPan = new Float64Array(N);
-  private readonly fN = new Float64Array(N);
+  private readonly fCut = new Float64Array(N);
+  private readonly fDelay = new Float64Array(N);
+  private readonly fWet = new Float64Array(N);
   // Pending (carried across frames until a voice fires).
   private readonly pBest = new Float64Array(N);
   private readonly pSum = new Float64Array(N);
   private readonly pPan = new Float64Array(N);
-  private readonly pN = new Float64Array(N);
+  private readonly pCut = new Float64Array(N);
+  private readonly pDelay = new Float64Array(N);
+  private readonly pWet = new Float64Array(N);
   private readonly cd = new Float64Array(N);
-  // Stats (per second).
   private readonly evAcc = new Float64Array(N);
   private readonly playAcc = new Float64Array(N);
   readonly evRate = new Float64Array(N);
@@ -72,18 +52,23 @@ export class BattleListener {
   hotZ = 0;
   private hotE = 0;
   private readonly req: PlayReq = newReq();
+  private readonly heard = newHeard();
+  readonly ear: Ear = newEar();
+  band: ZoomBand = 'mid';
+  private far = 0;
   private readonly whistled = new Int32Array(64).fill(-1);
   private whistleHead = 0;
-  private rumble: Loop | null = null;
+  private rumble: LoopVoice | null = null;
+  private bedSmall: LoopVoice | null = null;
+  private bedArty: LoopVoice | null = null;
   private loopT = 0;
-  // Listener frame for this update.
-  private tx = 0;
-  private tz = 0;
-  private rx = 1;
-  private rz = 0;
-  private radius = 200;
-  private halfW = 200;
-  /** 0.25 (whole table) – 1 (close in): zoomed-out views sound distant and dull. */
+  private smallE = 0;
+  private heavyE = 0;
+  private bedSmallLevel = 0;
+  private bedHeavyLevel = 0;
+  private bridgeVersion = -1;
+  private bridgeSeen: Uint8Array | null = null;
+  /** Kept for the debug hook (1 = close-in level). */
   zoomGain = 1;
   // Intensity inputs.
   private localEnergy = 0;
@@ -94,65 +79,49 @@ export class BattleListener {
   intensity = 0;
   combat = 0;
 
-  constructor(private readonly mix: Mixer) {}
-
-  private catOf(weapon: string, big: boolean): number {
-    const known = this.weaponCat.get(weapon);
-    if (known !== undefined) return known;
-    let c: number;
-    if (weapon.includes('rifle')) c = C.Rifle;
-    else if (weapon === 'mg' || weapon.endsWith('_mg')) c = C.Mg;
-    else if (weapon === 'at_cannon') c = C.At;
-    else if (weapon.includes('cannon')) c = C.Cannon;
-    else if (weapon.startsWith('mortar')) c = C.Mortar;
-    else if (weapon.startsWith('howitzer')) c = C.How;
-    else c = big ? C.Cannon : C.Rifle;
-    this.weaponCat.set(weapon, c);
-    return c;
-  }
+  constructor(private readonly mix: Mixer, private readonly bridges: BridgeReader | null = null) {}
 
   /** Accumulate one positioned event into a category. */
   private add(c: number, x: number, z: number, scale: number): void {
     this.evAcc[c]++;
-    const dx = x - this.tx;
-    const dz = z - this.tz;
-    const n = Math.sqrt(dx * dx + dz * dz) / this.radius;
     const def = CATS[c];
-    if (def.energy * scale >= this.hotE) {
-      this.hotE = def.energy * scale;
+    const h = hear(this.ear, x, z, this.heard);
+    const w = Math.min(1, h.gain * def.power) * scale;
+    if (def.energy * w >= this.hotE) {
+      this.hotE = def.energy * w;
       this.hotX = x;
       this.hotZ = z;
     }
-    if (n > def.cull) {
+    if (def.bed === 'small') this.smallE += w;
+    else if (def.bed === 'heavy') this.heavyE += w * def.energy * 10;
+    const sound = this.band === 'close' ? def.close : this.band === 'mid' ? def.mid : def.far;
+    if (!sound || w < AUDIBLE) {
       this.culled++;
-      // Heavy events still rumble on the horizon.
-      if (def.energy >= 0.04) {
-        this.distantEnergy += def.energy * scale;
-        this.add(C.Distant, x, z, scale * 0.5);
-      }
+      if (def.energy >= 0.04) this.distantEnergy += def.energy * scale;
       return;
     }
-    // Horizon booms fall off far more gently than near-field sounds.
-    const w = c === C.Distant ? scale / (1 + 0.12 * n * n) : scale / (1 + 2.2 * n * n);
     this.localEnergy += def.energy * w;
     this.fSum[c] += w;
     if (w > this.fBest[c]) {
       this.fBest[c] = w;
-      this.fN[c] = n;
-      const p = (dx * this.rx + dz * this.rz) / this.halfW;
-      this.fPan[c] = p > 1 ? 0.8 : p < -1 ? -0.8 : p * 0.8;
+      this.fPan[c] = h.pan;
+      this.fCut[c] = h.cutoff;
+      this.fDelay[c] = h.delay;
+      this.fWet[c] = h.wet;
     }
   }
 
   private setListener(rig: CameraRig): void {
-    this.tx = rig.target.x;
-    this.tz = rig.target.z;
-    this.rx = Math.sin(rig.yaw);
-    this.rz = -Math.cos(rig.yaw);
-    const aspect = Math.max(0.5, rig.aspect);
-    this.radius = Math.max(60, 230 / Math.max(0.05, rig.zoom));
-    this.halfW = this.radius * aspect;
-    this.zoomGain = Math.min(1, Math.max(0.25, 0.2 + 0.8 * Math.sqrt(rig.zoom / 1.6)));
+    const e = this.ear;
+    e.x = rig.target.x;
+    e.z = rig.target.z;
+    e.rightX = Math.sin(rig.yaw);
+    e.rightZ = -Math.cos(rig.yaw);
+    e.halfH = rig.halfHeight;
+    e.aspect = Math.max(0.5, rig.aspect);
+    this.band = zoomBand(e.halfH);
+    this.far = farness(e.halfH);
+    this.zoomGain = 1 - 0.75 * this.far;
   }
 
   update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean): void {
@@ -161,48 +130,49 @@ export class BattleListener {
     this.fBest.fill(0);
     this.fSum.fill(0);
     if (feed) {
-      const fx = w.fx;
-      for (let i = 0; i < fx.length; i++) {
-        const e = fx[i];
-        switch (e.t) {
-          case 'muzzle':
-            this.fireAcc++;
-            this.add(this.catOf(e.weapon, e.big), e.pos.x, e.pos.z, 1);
-            break;
-          case 'explosion':
-            if (e.kind === 'ap') this.add(C.ApHit, e.pos.x, e.pos.z, 1);
-            else if (e.kind === 'shell') this.add(e.radius >= 8 ? C.ExpB : C.ExpS, e.pos.x, e.pos.z, 1);
-            else if (e.kind === 'he') this.add(e.radius >= 8 ? C.Collapse : e.radius >= 4 ? C.ExpB : C.ExpS, e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.45);
-            break;
-          case 'death':
-            if (e.vehicle) this.add(C.VDeath, e.pos.x, e.pos.z, 1);
-            break;
-          case 'ricochet':
-            this.add(C.Rico, e.pos.x, e.pos.z, 1);
-            break;
-        }
-      }
+      this.readFx(w);
       if (!paused) {
         this.scanWhistles(w);
-        const trains = w.transport?.trains;
-        if (trains && this.zoomGain >= 0.4) {
-          for (let i = 0; i < trains.length; i++) {
-            const tr = trains[i];
-            if (Math.hypot(tr.pos.x - tr.prev.x, tr.pos.z - tr.prev.z) > 0.05) {
-              this.add(C.Train, tr.pos.x, tr.pos.z, 1);
-            }
-          }
-        }
+        this.scanBridges(w);
       }
     }
     this.fire(dt);
     this.updateIntensity(dt, paused);
     this.loopT -= dt;
     if (this.loopT <= 0) {
-      this.loopT = 0.06;
-      this.updateLoops(paused || !feed);
+      this.loopT = 0.1;
+      this.updateBeds(paused || !feed);
     }
     this.stats(dt);
+  }
+
+  private readFx(w: World): void {
+    const fx = w.fx;
+    let apChecks = 0;
+    for (let i = 0; i < fx.length; i++) {
+      const e = fx[i];
+      switch (e.t) {
+        case 'muzzle':
+          this.fireAcc++;
+          this.add(weaponCategory(e.weapon, e.big), e.pos.x, e.pos.z, 1);
+          break;
+        case 'explosion':
+          if (e.kind === 'ap') {
+            const onArmour = apChecks++ < AP_CHECKS && vehicleNear(w.aliveUnits, e.pos.x, e.pos.z, 4);
+            this.add(onArmour ? C.Armour : C.ExpS, e.pos.x, e.pos.z, onArmour ? 1 : 0.6);
+          } else if (e.kind === 'shell') {
+            const inTown = w.terrain.buildingH(e.pos.x, e.pos.z) > 0;
+            this.add(inTown && e.radius < 15 ? C.BldHit : shellCategory(e.radius), e.pos.x, e.pos.z, 1);
+          } else this.add(heCategory(e.radius), e.pos.x, e.pos.z, e.radius >= 4 ? 1 : 0.5);
+          break;
+        case 'death':
+          if (e.vehicle) this.add(C.BrewUp, e.pos.x, e.pos.z, 1);
+          break;
+        case 'ricochet':
+          this.add(C.Rico, e.pos.x, e.pos.z, 1);
+          break;
+      }
+    }
   }
 
   /** Fire at most one voice per category whose cooldown has elapsed. */
@@ -216,24 +186,27 @@ export class BattleListener {
       if (fb > 0 && fb >= this.pBest[c]) {
         this.pBest[c] = fb;
         this.pPan[c] = this.fPan[c];
-        this.pN[c] = this.fN[c];
+        this.pCut[c] = this.fCut[c];
+        this.pDelay[c] = this.fDelay[c];
+        this.pWet[c] = this.fWet[c];
       }
       this.cd[c] -= dt;
-      if (this.cd[c] > 0 || this.pBest[c] < 0.03 || c === C.Whistle) continue;
+      if (this.cd[c] > 0 || this.pBest[c] < AUDIBLE || c === C.Whistle || c === C.Arrival) continue;
       const def = CATS[c];
+      const sound = this.band === 'close' ? def.close : this.band === 'mid' ? def.mid : def.far;
+      if (!sound) continue;
       // Busy battlefields thin out small-arms triggers instead of stacking them.
-      const busy = c === C.Rifle || c === C.Mg ? 1 + this.combat : 1;
+      const busy = def.bed === 'small' ? 1 + this.combat : 1;
       this.cd[c] = (def.cd[0] + Math.random() * (def.cd[1] - def.cd[0])) * busy;
       const crowd = Math.min(1.8, 1 + 0.3 * Math.log2(Math.max(1, this.pSum[c] / this.pBest[c])));
-      const n = this.pN[c];
-      q.id = def.sound;
+      q.id = sound;
       q.variant = -1;
-      q.gain = def.base * this.zoomGain * this.pBest[c] * crowd;
+      q.gain = def.base * this.pBest[c] * crowd;
       q.pan = this.pPan[c];
-      q.cutoff = c === C.Distant ? 260 + Math.random() * 200 : 300 + 15000 * this.zoomGain * this.zoomGain * Math.exp(-1.8 * n);
-      q.rate = def.rate * (0.94 + Math.random() * 0.12);
-      q.delay = Math.random() * 0.04;
-      q.bus = n > 0.9 || c === C.Distant ? 'far' : 'near';
+      q.cutoff = this.pCut[c];
+      q.rate = 0.95 + Math.random() * 0.1;
+      q.delay = this.pDelay[c] + Math.random() * 0.03;
+      q.bus = this.pWet[c] > 0.45 ? 'far' : 'near';
       q.prio = def.prio;
       q.cat = c;
       q.catMax = def.max;
@@ -243,55 +216,86 @@ export class BattleListener {
     }
   }
 
-  /** Incoming shells near the screen centre whistle just before they land. */
+  /** Incoming bombs and shells near the view whistle or rush in just before they land. */
   private scanWhistles(w: World): void {
-    if (this.zoomGain < 0.45) return;
+    if (this.band === 'far') return;
     const g = w.data.rules.simulation.gravity_mps2;
     for (const p of w.projectiles) {
       if (p.kind !== 'shell' || p.vel.y >= 0 || p.done) continue;
-      const dx = p.pos.x - this.tx;
-      const dz = p.pos.z - this.tz;
-      const n = Math.sqrt(dx * dx + dz * dz) / this.radius;
-      if (n > CATS[C.Whistle].cull) continue;
+      const heavy = (p.weapon?.id ?? '').startsWith('howitzer');
+      const c = heavy ? C.Arrival : C.Whistle;
+      const dur = heavy ? 1.6 : 1.5;
       const h = p.pos.y - w.terrain.heightAt(p.pos.x, p.pos.z);
       const v = -p.vel.y;
       const tti = (-v + Math.sqrt(v * v + 2 * g * Math.max(0, h))) / g;
-      const dur = 1.25;
       if (tti > dur * 1.05 || tti < dur * 0.6) continue;
       if (this.whistled.includes(p.id)) continue;
-      if (this.cd[C.Whistle] > 0 || this.mix.catCount(C.Whistle) >= CATS[C.Whistle].max) continue;
+      const def = CATS[c];
+      if (this.cd[c] > 0 || this.mix.catCount(c) >= def.max) continue;
+      const heard = hear(this.ear, p.pos.x, p.pos.z, this.heard);
+      if (heard.gain < 0.08) continue;
       this.whistled[this.whistleHead] = p.id;
       this.whistleHead = (this.whistleHead + 1) % this.whistled.length;
-      this.cd[C.Whistle] = CATS[C.Whistle].cd[0] + Math.random() * (CATS[C.Whistle].cd[1] - CATS[C.Whistle].cd[0]);
-      this.evAcc[C.Whistle]++;
+      this.cd[c] = def.cd[0] + Math.random() * (def.cd[1] - def.cd[0]);
+      this.evAcc[c]++;
       const q = this.req;
-      q.id = 'whistle';
+      q.id = (this.band === 'close' ? def.close : def.mid) ?? 'mortarWhistle';
       q.variant = -1;
-      q.gain = CATS[C.Whistle].base * this.zoomGain / (1 + 2.2 * n * n);
-      const pn = (dx * this.rx + dz * this.rz) / this.halfW;
-      q.pan = Math.max(-0.8, Math.min(0.8, pn * 0.8));
-      q.cutoff = 20000;
-      q.rate = (dur / Math.max(0.3, tti)) * 1;
-      q.rate = Math.max(0.85, Math.min(1.5, q.rate));
+      q.gain = def.base * heard.gain;
+      q.pan = heard.pan;
+      q.cutoff = heard.cutoff;
+      // Stretch so the cut-off lands on the impact (the burst is voiced by the explosion).
+      q.rate = Math.max(0.85, Math.min(1.5, dur / Math.max(0.3, tti)));
       q.delay = 0;
       q.bus = 'near';
       q.prio = PRIO.own;
-      q.cat = C.Whistle;
-      q.catMax = CATS[C.Whistle].max;
-      if (this.mix.play(q)) this.playAcc[C.Whistle]++;
+      q.cat = c;
+      q.catMax = def.max;
+      if (this.mix.play(q)) this.playAcc[c]++;
     }
   }
 
-  /** The distant artillery rumble bed. */
-  private updateLoops(silent: boolean): void {
-    const t = this.mix.ctx.currentTime;
-    if (!this.rumble) this.rumble = this.mix.loop('rumble', 0);
-    if (this.rumble) {
-      const target = silent ? 0 : Math.min(0.55, this.distantEnergy * 0.5 + this.combat * 0.12);
-      this.rumble.gain.gain.setTargetAtTime(target, t, silent ? 0.6 : 1.2);
-      this.rumble.filter.frequency.value = 220;
+  /** A bridge that went down since the last look is demolished, audibly. */
+  private scanBridges(w: World): void {
+    const b = this.bridges?.(w);
+    if (!b || b.version === this.bridgeVersion) return;
+    const first = this.bridgeVersion < 0;
+    this.bridgeVersion = b.version;
+    const seen = this.bridgeSeen && this.bridgeSeen.length === b.state.length ? this.bridgeSeen : new Uint8Array(b.state.length);
+    for (let i = 0; i < b.state.length; i++) {
+      const down = b.state[i] === 2 || b.state[i] === 3;
+      if (down && !seen[i] && !first && b.sites[i]) this.add(C.Bridge, b.sites[i].x, b.sites[i].z, 1);
+      seen[i] = down ? 1 : 0;
     }
+    this.bridgeSeen = seen;
   }
+
+  /** Battle beds: distant small arms and artillery that follow the amount of fighting in view. */
+  private updateBeds(silent: boolean): void {
+    const t = this.mix.ctx.currentTime;
+    this.rumble ??= this.mix.loop('rumble', 0, 'amb');
+    this.bedSmall ??= this.mix.loop('bedSmallArms', 1, 'amb');
+    this.bedArty ??= this.mix.loop('bedArty', 0, 'amb');
+    const k = Math.exp(-0.1 / 1.5);
+    const smallRate = this.smallE / 0.1;
+    const heavyRate = this.heavyE / 0.1;
+    this.smallE = 0;
+    this.heavyE = 0;
+    this.bedSmallLevel = this.bedSmallLevel * k + (1 - k) * smallRate;
+    this.bedHeavyLevel = this.bedHeavyLevel * k + (1 - k) * heavyRate;
+    const smallT = silent ? 0 : bedLevel(this.bedSmallLevel, 0.6, 0.2 + 0.8 * this.far) * 0.5;
+    const heavyT = silent ? 0 : bedLevel(this.bedHeavyLevel, 0.25, 0.35 + 0.65 * this.far) * 0.55;
+    const rumbleT = silent ? 0 : Math.min(0.5, this.distantEnergy * 0.4 + this.combat * 0.1 + heavyT * 0.4);
+    const tc = silent ? 0.6 : 1.2;
+    this.bedSmall?.gain.gain.setTargetAtTime(smallT, t, tc);
+    this.bedArty?.gain.gain.setTargetAtTime(heavyT, t, tc);
+    this.rumble?.gain.gain.setTargetAtTime(rumbleT, t, tc);
+    const cut = 900 + 6000 * (1 - this.far);
+    this.bedSmall?.filter.frequency.setTargetAtTime(cut, t, 0.5);
+    this.bedArty?.filter.frequency.setTargetAtTime(cut * 0.6, t, 0.5);
+    if (this.rumble) this.rumble.filter.frequency.value = 220;
+  }
+
 
   private updateIntensity(dt: number, paused: boolean): void {
     if (paused) return;
@@ -323,17 +327,29 @@ export class BattleListener {
     return out;
   }
 
-  /** Fade loops out (session ended). */
-  silence(): void {
-    const t = this.mix.ctx.currentTime;
-    this.rumble?.gain.gain.setTargetAtTime(0, t, 0.5);
+  /** Bed levels (debug). */
+  beds(): { small: number; heavy: number } {
+    return { small: Math.round(this.bedSmallLevel * 100) / 100, heavy: Math.round(this.bedHeavyLevel * 100) / 100 };
   }
 
   dispose(): void {
-    const t = this.mix.ctx.currentTime;
-    const L = this.rumble;
-    if (!L) return;
-    L.gain.gain.setTargetAtTime(0, t, 0.2);
-    try { L.src.stop(t + 1.2); } catch { /* already stopped */ }
+    for (const l of [this.rumble, this.bedSmall, this.bedArty]) l?.stop(1);
   }
+}
+
+/** Bed gain from a smoothed event rate: rises like a square root, saturates at 1. */
+export function bedLevel(rate: number, scale: number, zoom: number): number {
+  return Math.min(1, Math.sqrt(Math.max(0, rate) * scale) * 0.25) * zoom;
+}
+
+function vehicleNear(units: readonly Unit[], x: number, z: number, r: number): boolean {
+  const r2 = r * r;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u.def.kind !== 'vehicle') continue;
+    const dx = u.pos.x - x;
+    const dz = u.pos.z - z;
+    if (dx * dx + dz * dz < r2) return true;
+  }
+  return false;
 }

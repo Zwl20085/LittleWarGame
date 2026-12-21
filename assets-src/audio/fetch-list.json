@@ -1,0 +1,154 @@
+{
+  "archive": {
+    "GOLD_TAPE_35_Gun_Shots": [
+      "G35-01-Distant Rifle Shots",
+      "G35-06-Low Rifle Shots",
+      "G35-08-Rifle Shots in Distance",
+      "G35-08a-Single Rifle Shot",
+      "G35-17-Rifle Cracks"
+    ],
+    "Red_Library_Guns_Machine": [
+      "R12-04-Browning Machine Gun",
+      "R12-06-Machine Gun Single Shots",
+      "R12-16-Military Machine Gun",
+      "R12-18-Machine Gun Bursts",
+      "R30-20-Classic Slow Machine Gun",
+      "R30-43-Rapid-Fire Machine Gun"
+    ],
+    "GOLD_TAPE_33_Explosions_and_War": [
+      "G33-01-Mortar Firing",
+      "G33-29-Mortar Gun",
+      "G33-08-Whistle and Small Impact",
+      "G33-02_37mm Anti-Tank Gun",
+      "G33-05-Large Gun Firing",
+      "G33-04-Rifle Cracks with Ricochet",
+      "G33-16-Explosion with Metallic Debris",
+      "G33-17-Loud Burst with Echo",
+      "G33-21-Medium Explosion with Debris",
+      "G33-32-Distant Bomb Explosion",
+      "G33-03-Grenades Exploding",
+      "G33-22-Falling Debris and Explosion",
+      "G33-11-Shell Overhead with Explosion",
+      "G33-07-Bomb Whistle and Hit Debris"
+    ],
+    "Red_Library_Guns_Artillery": [
+      "R12-07-Artillery Single Shots",
+      "R12-15-75mm Gun Sequence",
+      "R12-37-75mm Gun Firing",
+      "R12-35-105mm Howitzer in Battle",
+      "R12-36-155mm Howitzer Fires",
+      "R12-38-Large Artillery Gun",
+      "R12-28-Cannon Shot and Whistling",
+      "R18-04-Artillery Shells Fly Overhead",
+      "R30-11-Large Guns Heard from Inside Building",
+      "R30-03-Artillery Gun Sequence",
+      "R12-39-Large Gun Fires with Explosion",
+      "R12-31-Artillery Guns Firing"
+    ],
+    "Red_Library_Explosions": [
+      "R09-48-Huge Explosion with Wood and Sand Debris",
+      "R09-49-Short Explosion with Debris",
+      "R09-50-Explosion with Debris",
+      "R09-52-Huge Explosion with Long Decay",
+      "R09-53-Huge Explosion",
+      "R11-55-Large Blasts",
+      "R30-12-Large Gun Shells Fly By and Explode",
+      "R09-47-Booming Blast",
+      "R11-53-Explosive Blast",
+      "R29-59-Three Large Explosions or Shells",
+      "R30-06-Big Crisp Explosions",
+      "R29-33-Large Explosion with Metal and Glass Debris"
+    ],
+    "SSE_Library_EXPLOSIONS": [
+      "REAL/EXPLReal_Grenade explodes_CHS_USC",
+      "REAL/EXPLReal_Heavy sharp explosion with reverb_CS_USC",
+      "REAL/EXPLReal_Single heavy explosions 1_CS_USC",
+      "REAL/EXPLReal_Single heavy explosions 2_CS_USC",
+      "REAL/EXPLReal_Explosion with falling debris_CS_USC",
+      "REAL/EXPLReal_Medium distant explosions; cluster_CS_USC",
+      "REAL/EXPLReal_Explosion; bomb or shell_CHS_USC",
+      "REAL/EXPLReal_Large explosion with debris_CS_USC",
+      "REAL/EXPLReal_Hand grenade; 3 explosions_CHS_USC",
+      "REAL/EXPLReal_Dull explosion_CS_USC",
+      "REAL/EXPLReal_Explosion; good_CS_USC",
+      "REAL/EXPLReal_Single explosion; medium; with reverb_CS_USC",
+      "REAL/EXPLReal_Heavy explosions; 2 takes_CS_USC",
+      "REAL/EXPLReal_Heavy explosion with reverberation_CS_USC",
+      "REAL/EXPLReal_Land explosion_CS_USC",
+      "REAL/EXPLReal_Dynamite explosion_CS_USC",
+      "REAL/EXPLReal_2 small muffled explosions_CS_USC",
+      "REAL/EXPLReal_Several large buildings exploding_CS_USC",
+      "REAL/EXPLReal_Violent explosion and debris; 2 takes_CHS_USC"
+    ],
+    "SSE_Library_DESTRUCTION": [
+      "COLLAPSE/DESTRClpse_Wooden building collapses quickly_CS_USC",
+      "COLLAPSE/DESTRClpse_Wall falls down from fire damage_CS_USC",
+      "COLLAPSE/DESTRClpse_Mine tunnel collapsing; wooden beams_CS_USC",
+      "CRASH & DEBRIS/DESTRCrsh_Crash inside building_CS_USC"
+    ],
+    "GOLD_TAPE_15_Tanks_Bulldozers": [
+      "G15-21-Light Tank",
+      "G15-22-M-4 Tank",
+      "G15-25-M-4 Tank Slow Drive By",
+      "G15-02-Steady Army Truck",
+      "G15-03-Army Truck on Rough Road"
+    ],
+    "GOLD_TAPE_47_48_49_Trains": [
+      "G47-05-Steam Engine Train",
+      "G47-02-Train Wheels Click",
+      "G47-08-Steam Train Gets Up To Speed",
+      "G48-03-Steam Train Whistle",
+      "G48-07-Distant Steam Train Whistle"
+    ],
+    "Red_Library_Footsteps_4": [
+      "R16-15-Army Marching",
+      "R16-16-Small Platoon Marching",
+      "R27-40-March on Gravel Road"
+    ]
+  },
+  "v4": {
+    "SSE_Library_GUNS": [
+      "ARTILLERY/GUNArtl_Mortar fire_CS_USC",
+      "ARTILLERY/GUNArtl_Mortar Fire; long reverb_CS_USC",
+      "ARTILLERY/GUNArtl_squad firing 37mm anti tank guns_CS_USC",
+      "CANNON/GUNCano_Cannon shot_CS_USC",
+      "CANNON/GUNCano_Big cannon with reverb_CS_USC"
+    ],
+    "Red_Library_Crashes": [
+      "R16-01-Structure Falling",
+      "R29-04-Crashing Collapse of Wood Building",
+      "R29-02-Long Constant Crash of Destruction"
+    ],
+    "SSE_Library_DESTRUCTION": [
+      "CRASH & DEBRIS/DESTRCrsh_Misc crashes for earthquake; or general_CS_USC"
+    ],
+    "Red_Library_Explosions": [
+      "R30-01-Large Explosions with Debris",
+      "R30-07-Big Explosions Some Debris",
+      "R28-38-Eleven Large Explosions"
+    ],
+    "GOLD_TAPE_33_Explosions_and_War": [
+      "G33-18-Explosion with Debris",
+      "G33-23-Explosion with Sharp Wood Crack"
+    ],
+    "SSE_Library_EXPLOSIONS": [
+      "REAL/EXPLReal_Napalm bomb burning after hitting tank; flames_CS_USC"
+    ],
+    "Red_Library_Nature_Wind": [
+      "R27-28-Big Cold Winter Wind"
+    ],
+    "GOLD_TAPE_55_56_Weather-Wind": [
+      "G56-21-Winter Wind",
+      "G56-24-Winter Wind 2",
+      "G56-15-Cold Wind"
+    ],
+    "GOLD_TAPE_16_17_18_Ambience": [
+      "G18-08-Street Noise 1920s-1940s",
+      "G18-13-Bells and Horses"
+    ],
+    "GOLD_TAPE_15_Tanks_Bulldozers": [
+      "G15-26-Tanks Close Up",
+      "G15-23-M-4 Tank Pass By"
+    ]
+  }
+}

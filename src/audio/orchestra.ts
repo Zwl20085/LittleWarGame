@@ -213,6 +213,11 @@ function addVoices(buf: Float32Array, sr: number, f: number, r: () => number, e:
     let driftPh = r() * TAU;
     const tremW = (TAU * e.trem * (0.9 + r() * 0.2)) / sr;
     let tremPh = r() * TAU;
+    // 5.1: each player's bow pressure breathes on its own slow cycle (±12 % level), so a held
+    // chord moves inside instead of sounding like one static oscillator bank.
+    const breathW = (TAU * (0.25 + r() * 0.35)) / sr;
+    let breathPh = r() * TAU;
+    const breathDepth = e.bow > 0 ? 0.12 : 0.04;
     // Players never start together: a few ms of spread, and each has its own vibrato onset.
     const lag = r() * 0.03 * sr;
     const vibDelay = e.vibDelay * (0.8 + r() * 0.5);
@@ -229,7 +234,8 @@ function addVoices(buf: Float32Array, sr: number, f: number, r: () => number, e:
         driftPh += driftW * 16;
         dt = (base * (1 + cents * CENT)) / sr;
       }
-      let a = amp;
+      let a = amp * (1 + breathDepth * Math.sin(breathPh));
+      breathPh += breathW;
       if (e.trem > 0) {
         const s = 0.5 + 0.5 * Math.sin(tremPh);
         a *= 0.35 + 0.65 * s * s;
@@ -314,13 +320,13 @@ const NO_FORMANTS: Ensemble['formants'] = [];
 const STRING_BODY: Ensemble['formants'] = [[290, 0.35, 1.4], [520, 0.25, 1.6], [3000, 0.3, 1.2]];
 
 const STRINGS: Ensemble = {
-  voices: 6, spread: 18, wave: 'saw', attack: 0.22, vibRate: 5.3, vibCents: 7, vibDelay: 0.2,
+  voices: 9, spread: 20, wave: 'saw', attack: 0.22, vibRate: 5.3, vibCents: 7, vibDelay: 0.2,
   cutoff: (f) => Math.min(5200, 750 + f * 5), q: 0.62, drive: 0, fDrive: 0, trem: 0, breath: 0, bow: 0.02, scoop: 0,
   formants: STRING_BODY,
 };
 /** Celli / basses: darker, slower to speak, more bow, less vibrato. */
 const BASSES: Ensemble = {
-  ...STRINGS, voices: 5, spread: 14, attack: 0.28, vibRate: 4.8, vibCents: 5, vibDelay: 0.3,
+  ...STRINGS, voices: 6, spread: 14, attack: 0.28, vibRate: 4.8, vibCents: 5, vibDelay: 0.3,
   cutoff: (f) => Math.min(2400, 420 + f * 6), bow: 0.014, formants: [[110, 0.3, 1.2], [260, 0.3, 1.3]],
 };
 const TREM: Ensemble = { ...STRINGS, voices: 5, attack: 0.05, cutoff: (f) => Math.min(6500, 1100 + f * 6), trem: 12, vibCents: 4, bow: 0.03 };

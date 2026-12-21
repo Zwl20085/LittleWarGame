@@ -1,0 +1,13 @@
+{
+  "_doc": "Recorded music per mood (playlists). A file may serve several moods (encoded once). Paths under assets-src/audio/raw/. Holst Mars and Jupiter were removed in v4 (arrangement copyright of the 1998 band transcription not cleared; see SOURCES.md). NOTE: prep.ts names files music/track_<index>, so a full prep run renumbers the shipped files (and rebuilds the v2 effects: do not run it). bpm: measured by assets-src/audio/tools/tempo.py on the shipped file (only steady-beat tracks; Call to Battle and Taps have no steady pulse, so they carry none).",
+  "tracks": [
+    { "mood": ["battle", "menu"], "file": "opengameart/trampent.mp3", "title": "Call to Battle" },
+    { "mood": ["battle"], "file": "opengameart/the_battlefield.wav", "title": "The Battlefield", "bpm": 119.8 },
+    { "mood": ["tension"], "file": "opengameart/determined_pursuit_loop.wav", "title": "Determined Pursuit", "bpm": 80 },
+    { "mood": ["calm"], "file": "opengameart/cinematic-calm.wav", "title": "At Home (Orchestral)", "bpm": 103.4 },
+    { "mood": ["defeat", "tension"], "file": "opengameart/Lament_of_the_War_-_Lossless_FLAC.flac", "title": "Laments of the War", "bpm": 80.1 },
+    { "mood": ["victory"], "file": "wikimedia/Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg", "title": "Sousa: The Liberty Bell, US Marine Band", "bpm": 120.6 },
+    { "mood": ["calm", "victory", "menu"], "file": "wikimedia/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3", "title": "Seitz: March Grandioso, US Air Force Band of the Rockies", "bpm": 118.9 },
+    { "mood": ["defeat"], "file": "wikimedia/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3", "title": "Taps with brass accompaniment, US Air Force Heritage of America Band" }
+  ]
+}

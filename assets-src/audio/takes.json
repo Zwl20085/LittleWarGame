@@ -1,0 +1,2494 @@
+{
+ "_doc": "Reviewed cut list for the recorded effects (build.ts). One-shot takes: [start, limit] s in the raw file (the cut starts at the refined onset minus 8 ms and ends where the tail meets the noise floor, never past limit or the family cap), or {at,end,exact} for compound recordings split at a boundary. loop: steadiest window of len s between from and to, phase-matched crossfade (fade s); babble: offset copies mixed in. compose: beds built from shipped takes through the game's distance model. accept: {takeIndex: reason} ships a flagged take on purpose. nature: burst (many onsets by nature), tonal (whistles), ambience (periodicity check).",
+ "defaults": {
+  "notch": [
+   60,
+   120,
+   180
+  ],
+  "highpass": 28,
+  "bitrate": 64000,
+  "bitrateStereo": 96000
+ },
+ "sounds": {
+  "rifleCrack": {
+   "family": "rifles",
+   "gain": 1,
+   "cap": 3.5,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-08a-Single Rifle Shot.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       4.069,
+       37.969
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-17-Rifle Cracks.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.189,
+       2.309
+      ],
+      [
+       2.339,
+       4.254
+      ],
+      [
+       4.284,
+       4.916
+      ],
+      [
+       4.946,
+       6.197
+      ],
+      [
+       6.227,
+       6.86
+      ],
+      [
+       6.89,
+       8.14
+      ],
+      [
+       8.17,
+       9.676
+      ],
+      [
+       9.706,
+       10.334
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-06-Low Rifle Shots.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.096,
+       3.644
+      ],
+      [
+       3.674,
+       6.149
+      ],
+      [
+       6.179,
+       8.723
+      ],
+      [
+       8.753,
+       11.387
+      ],
+      [
+       11.417,
+       43.126
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-08-Rifle Shots in Distance.wav",
+     "perspective": "distant",
+     "takes": [
+      [
+       1.891,
+       4.973
+      ],
+      [
+       5.003,
+       8.058
+      ],
+      [
+       8.088,
+       11.07
+      ],
+      [
+       11.1,
+       12.275
+      ],
+      [
+       12.305,
+       14.573
+      ],
+      [
+       14.603,
+       17.599
+      ],
+      [
+       17.629,
+       20.713
+      ],
+      [
+       20.743,
+       23.797
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-01-Distant Rifle Shots.wav",
+     "perspective": "distant",
+     "takes": [
+      [
+       0.242,
+       0.937
+      ],
+      [
+       2.888,
+       6.972
+      ],
+      [
+       7.002,
+       7.955
+      ],
+      [
+       7.985,
+       9.093
+      ],
+      [
+       9.123,
+       10.466
+      ],
+      [
+       10.496,
+       14.276
+      ],
+      [
+       14.306,
+       15.236
+      ],
+      [
+       15.266,
+       16.845
+      ]
+     ]
+    }
+   ]
+  },
+  "rifleVolley": {
+   "family": "rifles",
+   "gain": 1,
+   "cap": 4,
+   "nature": {
+    "burst": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_35_Gun_Shots/G35-01-Distant Rifle Shots.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       16.875,
+       19.854
+      ],
+      [
+       19.884,
+       23.296
+      ],
+      [
+       23.326,
+       56.306
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-04-Rifle Cracks with Ricochet.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       5.483,
+       9.736
+      ],
+      [
+       9.766,
+       13.762
+      ],
+      [
+       13.792,
+       17.539
+      ],
+      [
+       17.569,
+       21.345
+      ]
+     ]
+    }
+   ]
+  },
+  "mgFast": {
+   "family": "machine-guns",
+   "gain": 1,
+   "cap": 3.5,
+   "nature": {
+    "burst": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Guns_Machine/R30-43-Rapid-Fire Machine Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       10.538,
+       12.782
+      ],
+      [
+       12.812,
+       15.329
+      ],
+      [
+       15.359,
+       17.956
+      ],
+      [
+       17.986,
+       21.07
+      ],
+      [
+       21.1,
+       24.554
+      ],
+      [
+       24.584,
+       29.03
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Machine/R12-04-Browning Machine Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.867,
+       2.747
+      ],
+      [
+       2.777,
+       4.59
+      ],
+      [
+       4.62,
+       6.02
+      ],
+      [
+       6.05,
+       7.509
+      ],
+      [
+       7.539,
+       9.083
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Machine/R12-18-Machine Gun Bursts.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.309,
+       1.344
+      ],
+      [
+       1.374,
+       2.684
+      ],
+      [
+       2.714,
+       3.693
+      ],
+      [
+       3.723,
+       5.361
+      ],
+      [
+       5.831,
+       7.252
+      ],
+      [
+       9.843,
+       11.128
+      ]
+     ]
+    }
+   ]
+  },
+  "mgSlow": {
+   "family": "machine-guns",
+   "gain": 1,
+   "cap": 4,
+   "nature": {
+    "burst": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Guns_Machine/R30-20-Classic Slow Machine Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.501,
+       4.183
+      ],
+      [
+       4.213,
+       7.276
+      ],
+      [
+       7.306,
+       10.373
+      ],
+      [
+       10.403,
+       43.233
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Machine/R12-16-Military Machine Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.163,
+       2.177
+      ],
+      [
+       2.207,
+       3.881
+      ],
+      [
+       3.911,
+       5.943
+      ],
+      [
+       5.973,
+       8.753
+      ],
+      [
+       8.783,
+       10.386
+      ]
+     ]
+    }
+   ]
+  },
+  "mortarTube": {
+   "family": "mortar",
+   "gain": 1,
+   "cap": 2.2,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-01-Mortar Firing.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       2.437,
+       3.443
+      ],
+      [
+       4.211,
+       7.292
+      ],
+      [
+       7.322,
+       10.348
+      ],
+      [
+       10.378,
+       11.779
+      ],
+      [
+       11.809,
+       12.9
+      ],
+      [
+       12.93,
+       14.16
+      ]
+     ],
+     "accept": {
+      "4": "tail truncated by the next event in the reel (still falling, faded over 0.2 s); single onset, checked on the sheet",
+      "5": "tail truncated by the next event in the reel (still falling, faded over 0.2 s); single onset, checked on the sheet"
+     }
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-29-Mortar Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0,
+       2.394
+      ],
+      [
+       3.607,
+       4.229
+      ],
+      [
+       4.259,
+       6.648
+      ],
+      [
+       7.862,
+       8.486
+      ],
+      [
+       8.516,
+       10.904
+      ],
+      [
+       16.369,
+       16.994
+      ]
+     ]
+    },
+    {
+     "file": "v4/SSE_Library_GUNS/ARTILLERY/GUNArtl_Mortar Fire; long reverb_CS_USC.flac",
+     "perspective": "close",
+     "takes": [
+      [
+       0.5,
+       8.05
+      ]
+     ]
+    }
+   ]
+  },
+  "mortarWhistle": {
+   "family": "mortar",
+   "gain": 0.8,
+   "cap": 2,
+   "nature": {
+    "tonal": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-08-Whistle and Small Impact.wav",
+     "perspective": "any",
+     "takes": [
+      {
+       "at": 3.79,
+       "end": 5.74,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 8.436,
+       "end": 10.4,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 13.076,
+       "end": 15.042,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 17.717,
+       "end": 19.682,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 22.358,
+       "end": 24.321,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 27,
+       "end": 28.965,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 31.642,
+       "end": 33.607,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 36.284,
+       "end": 38.251,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      }
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-07-Bomb Whistle and Hit Debris.wav",
+     "perspective": "any",
+     "takes": [
+      {
+       "at": 7.906,
+       "end": 10.342,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 11.147,
+       "end": 14.561,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 15.365,
+       "end": 18.781,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 19.582,
+       "end": 22.998,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      }
+     ]
+    }
+   ]
+  },
+  "expMortar": {
+   "family": "explosions",
+   "gain": 1,
+   "cap": 3,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-08-Whistle and Small Impact.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       2.74,
+       3.88
+      ],
+      [
+       5.744,
+       8.526
+      ],
+      [
+       10.404,
+       13.166
+      ],
+      [
+       15.046,
+       17.807
+      ],
+      [
+       19.686,
+       22.448
+      ],
+      [
+       24.325,
+       27.09
+      ]
+     ],
+     "accept": {
+      "1": "tail truncated by the next event in the reel (still falling, faded over 0.2 s); single onset, checked on the sheet",
+      "4": "tail truncated by the next event in the reel (still falling, faded over 0.2 s); single onset, checked on the sheet"
+     }
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Grenade explodes_CHS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.057,
+       34.637
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Hand grenade; 3 explosions_CHS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.033,
+       0.749
+      ],
+      [
+       0.779,
+       1.577
+      ],
+      [
+       1.607,
+       2.866
+      ]
+     ],
+     "accept": {
+      "2": "tail truncated by the next event in the reel (still falling, faded over 0.2 s); single onset, checked on the sheet"
+     }
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_2 small muffled explosions_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0,
+       1.063
+      ],
+      [
+       1.093,
+       1.756
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Land explosion_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.014,
+       35.994
+      ]
+     ]
+    }
+   ]
+  },
+  "shellArrival": {
+   "family": "artillery",
+   "gain": 0.9,
+   "cap": 2.2,
+   "nature": {
+    "tonal": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Explosions/R30-12-Large Gun Shells Fly By and Explode.wav",
+     "perspective": "any",
+     "takes": [
+      {
+       "at": 1.504,
+       "end": 3.663,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 6.012,
+       "end": 7.746,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 10.472,
+       "end": 12.235,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 14.773,
+       "end": 16.5,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      }
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R18-04-Artillery Shells Fly Overhead.wav",
+     "perspective": "any",
+     "takes": [
+      {
+       "at": 0.078,
+       "end": 5.304,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      }
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-11-Shell Overhead with Explosion.wav",
+     "perspective": "any",
+     "takes": [
+      {
+       "at": 0.119,
+       "end": 1.525,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 3.482,
+       "end": 4.677,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      },
+      {
+       "at": 13.518,
+       "end": 17.051,
+       "exact": true,
+       "fadeIn": 0.12,
+       "fadeOut": 0.02,
+       "note": "whistle cut ends at the impact onset (the burst is voiced by the explosion)"
+      }
+     ]
+    }
+   ]
+  },
+  "cannonL": {
+   "family": "tank-guns",
+   "gain": 1,
+   "cap": 4,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-02_37mm Anti-Tank Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       28.242,
+       33.588
+      ],
+      [
+       33.618,
+       38.98
+      ],
+      [
+       39.01,
+       40.91
+      ]
+     ],
+     "accept": {
+      "1": "long reverberant decay reaches -24 dB at the 3.6 s cut, single onset, checked on the sheet"
+     }
+    },
+    {
+     "file": "v4/SSE_Library_GUNS/ARTILLERY/GUNArtl_squad firing 37mm anti tank guns_CS_USC.flac",
+     "perspective": "close",
+     "takes": [
+      [
+       3.52,
+       7.78
+      ],
+      [
+       7.819,
+       13.95
+      ]
+     ]
+    },
+    {
+     "file": "v4/SSE_Library_GUNS/CANNON/GUNCano_Cannon shot_CS_USC.flac",
+     "perspective": "close",
+     "takes": [
+      [
+       0,
+       4.8
+      ]
+     ]
+    }
+   ]
+  },
+  "cannonM": {
+   "family": "tank-guns",
+   "gain": 1,
+   "cap": 4.5,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-37-75mm Gun Firing.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       6.204,
+       9.596
+      ],
+      [
+       9.626,
+       12.692
+      ],
+      [
+       13.682,
+       46.552
+      ]
+     ],
+     "accept": {
+      "2": "outlier only: the clean long decay among short noisy siblings, checked on the sheet"
+     }
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-15-75mm Gun Sequence.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.53,
+       5.152
+      ],
+      [
+       5.182,
+       11.116
+      ],
+      [
+       11.146,
+       12.763
+      ],
+      [
+       13.453,
+       47.133
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R30-03-Artillery Gun Sequence.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.091,
+       4.459
+      ],
+      [
+       4.489,
+       6.512
+      ],
+      [
+       6.542,
+       10.174
+      ],
+      [
+       10.204,
+       14.17
+      ],
+      [
+       16.043,
+       17.8
+      ],
+      [
+       19.096,
+       50.306
+      ]
+     ]
+    }
+   ]
+  },
+  "atGun": {
+   "family": "tank-guns",
+   "gain": 1,
+   "cap": 4,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-37-75mm Gun Firing.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       6.204,
+       9.596
+      ],
+      [
+       9.626,
+       12.692
+      ],
+      [
+       13.682,
+       46.552
+      ]
+     ],
+     "accept": {
+      "2": "outlier only (see cannonM), shared with cannonM"
+     }
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-02_37mm Anti-Tank Gun.wav",
+     "perspective": "close",
+     "takes": []
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-28-Cannon Shot and Whistling.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.2,
+       5.595
+      ],
+      [
+       5.625,
+       37.885
+      ]
+     ]
+    }
+   ]
+  },
+  "cannonH": {
+   "family": "tank-guns",
+   "gain": 1,
+   "cap": 5,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-05-Large Gun Firing.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.863,
+       11.278
+      ],
+      [
+       11.308,
+       18.334
+      ],
+      [
+       18.364,
+       25.007
+      ],
+      [
+       25.037,
+       32.485
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-38-Large Artillery Gun.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.24,
+       5.461
+      ],
+      [
+       5.491,
+       38.861
+      ]
+     ]
+    }
+   ]
+  },
+  "howReport": {
+   "family": "artillery",
+   "gain": 1,
+   "cap": 6,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-36-155mm Howitzer Fires.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       7.845,
+       10.453
+      ],
+      [
+       10.483,
+       13.584
+      ],
+      [
+       13.614,
+       17.076
+      ],
+      [
+       17.106,
+       20.944
+      ],
+      [
+       20.974,
+       24.768
+      ],
+      [
+       24.798,
+       31.046
+      ],
+      [
+       31.076,
+       34.386
+      ],
+      [
+       34.416,
+       37.998
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-07-Artillery Single Shots.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.606,
+       3.091
+      ],
+      [
+       3.685,
+       5.081
+      ],
+      [
+       5.922,
+       7.35
+      ],
+      [
+       8.859,
+       40.42
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-35-105mm Howitzer in Battle.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.083,
+       1.427
+      ],
+      [
+       6.769,
+       8.442
+      ],
+      [
+       8.472,
+       9.657
+      ],
+      [
+       9.687,
+       10.971
+      ],
+      [
+       14.862,
+       15.873
+      ],
+      [
+       18.651,
+       21.796
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-31-Artillery Guns Firing.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.99,
+       2.636
+      ],
+      [
+       2.666,
+       13.038
+      ],
+      [
+       13.068,
+       19.368
+      ],
+      [
+       19.398,
+       29.373
+      ],
+      [
+       29.403,
+       34.355
+      ],
+      [
+       34.385,
+       35.911
+      ],
+      [
+       37.637,
+       40.459
+      ],
+      [
+       41.14,
+       42.239
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Guns_Artillery/R12-39-Large Gun Fires with Explosion.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.034,
+       5.324
+      ],
+      [
+       5.354,
+       8.097
+      ],
+      [
+       8.837,
+       11.463
+      ],
+      [
+       11.493,
+       13.072
+      ]
+     ]
+    }
+   ]
+  },
+  "howFar": {
+   "family": "artillery",
+   "gain": 1,
+   "cap": 7,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-32-Distant Bomb Explosion.wav",
+     "perspective": "distant",
+     "takes": [
+      [
+       2.875,
+       15.39
+      ],
+      [
+       15.42,
+       25.679
+      ],
+      [
+       25.709,
+       36.663
+      ],
+      [
+       36.693,
+       47.805
+      ],
+      [
+       47.835,
+       61.381
+      ],
+      [
+       61.411,
+       71.937
+      ]
+     ]
+    }
+   ]
+  },
+  "expSmall": {
+   "family": "explosions",
+   "gain": 0.9,
+   "cap": 3,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-21-Medium Explosion with Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.232,
+       0.921
+      ],
+      [
+       0.951,
+       2.174
+      ],
+      [
+       2.702,
+       3.235
+      ],
+      [
+       3.265,
+       4.274
+      ],
+      [
+       4.304,
+       6.637
+      ],
+      [
+       6.667,
+       8.372
+      ],
+      [
+       8.402,
+       41.972
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Explosion with falling debris_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.012,
+       2.289
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-03-Grenades Exploding.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0,
+       1.184
+      ],
+      [
+       1.214,
+       4.679
+      ],
+      [
+       4.709,
+       7.846
+      ],
+      [
+       7.876,
+       10.806
+      ],
+      [
+       10.836,
+       14.285
+      ],
+      [
+       14.315,
+       17.48
+      ],
+      [
+       17.51,
+       20.411
+      ],
+      [
+       20.441,
+       23.89
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Dull explosion_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.005,
+       0.728
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Explosion; good_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.157,
+       33.797
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Dynamite explosion_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.064,
+       4.124
+      ],
+      [
+       4.154,
+       4.718
+      ]
+     ]
+    }
+   ]
+  },
+  "expMedium": {
+   "family": "explosions",
+   "gain": 1,
+   "cap": 4.5,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-50-Explosion with Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.051,
+       5.11
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-49-Short Explosion with Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.771,
+       4.374
+      ],
+      [
+       5.316,
+       8.542
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-17-Loud Burst with Echo.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       3.816,
+       8.619
+      ],
+      [
+       8.649,
+       11.754
+      ],
+      [
+       11.784,
+       16.277
+      ],
+      [
+       16.307,
+       18.768
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Heavy sharp explosion with reverb_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.035,
+       1.501
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R30-12-Large Gun Shells Fly By and Explode.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.667,
+       6.102
+      ],
+      [
+       7.75,
+       10.562
+      ],
+      [
+       12.239,
+       14.863
+      ],
+      [
+       16.504,
+       48.334
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R29-59-Three Large Explosions or Shells.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.17,
+       1.849
+      ],
+      [
+       1.879,
+       3.569
+      ],
+      [
+       4.543,
+       36.463
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R30-06-Big Crisp Explosions.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.176,
+       5.321
+      ],
+      [
+       5.351,
+       9.755
+      ],
+      [
+       9.785,
+       21.321
+      ],
+      [
+       21.351,
+       24.698
+      ],
+      [
+       24.728,
+       58.898
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R11-53-Explosive Blast.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.636,
+       3.89
+      ],
+      [
+       3.92,
+       35.11
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Single explosion; medium; with reverb_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.086,
+       2.611
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Heavy explosion with reverberation_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.122,
+       35.782
+      ]
+     ]
+    }
+   ]
+  },
+  "expHeavy": {
+   "family": "explosions",
+   "gain": 1,
+   "cap": 8,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-48-Huge Explosion with Wood and Sand Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.162,
+       3.355
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-53-Huge Explosion.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.176,
+       34.396
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R11-55-Large Blasts.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.019,
+       38.779
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Single heavy explosions 1_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.033,
+       35.183
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Single heavy explosions 2_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.02,
+       33.29
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-47-Booming Blast.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.19,
+       6.697
+      ],
+      [
+       6.727,
+       9.31
+      ],
+      [
+       9.34,
+       13.483
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Heavy explosions; 2 takes_CS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.541,
+       5.197
+      ],
+      [
+       5.227,
+       40.097
+      ]
+     ]
+    }
+   ]
+  },
+  "trainWhistle": {
+   "family": "truck-train",
+   "gain": 0.8,
+   "cap": 6,
+   "nature": {
+    "tonal": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G48-03-Steam Train Whistle.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       2.84,
+       4.669
+      ],
+      [
+       4.699,
+       7.655
+      ],
+      [
+       15.873,
+       17.766
+      ],
+      [
+       17.796,
+       20.306
+      ],
+      [
+       20.336,
+       21.406
+      ],
+      [
+       21.436,
+       57.416
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G48-07-Distant Steam Train Whistle.wav",
+     "perspective": "distant",
+     "takes": [
+      [
+       1.151,
+       3.486
+      ]
+     ]
+    }
+   ]
+  },
+  "bridgeBlow": {
+   "family": "destruction",
+   "gain": 1,
+   "cap": 20,
+   "nature": {
+    "burst": true,
+    "sustained": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Explosions/R09-52-Huge Explosion with Long Decay.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       0.111,
+       54.351
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Large explosion with debris_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       0.049,
+       4.835
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Several large buildings exploding_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       15.084,
+       21.895
+      ],
+      [
+       21.925,
+       31.147
+      ],
+      [
+       31.177,
+       38.249
+      ]
+     ]
+    },
+    {
+     "file": "v4/Red_Library_Explosions/R30-07-Big Explosions Some Debris.flac",
+     "perspective": "any",
+     "takes": [
+      [
+       4.228,
+       12.55
+      ],
+      [
+       19.994,
+       29.15
+      ],
+      [
+       40.134,
+       48.1
+      ]
+     ]
+    },
+    {
+     "file": "v4/Red_Library_Explosions/R28-38-Eleven Large Explosions.flac",
+     "perspective": "any",
+     "takes": [
+      [
+       62.928,
+       75.58
+      ]
+     ]
+    }
+   ]
+  },
+  "collapse": {
+   "family": "destruction",
+   "gain": 1,
+   "cap": 10,
+   "nature": {
+    "burst": true,
+    "sustained": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/SSE_Library_DESTRUCTION/COLLAPSE/DESTRClpse_Wall falls down from fire damage_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       12.72,
+       46.4
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_DESTRUCTION/COLLAPSE/DESTRClpse_Wooden building collapses quickly_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       0.087,
+       3.361
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_DESTRUCTION/COLLAPSE/DESTRClpse_Mine tunnel collapsing; wooden beams_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       22.019,
+       29.775
+      ],
+      [
+       29.805,
+       64.745
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_DESTRUCTION/CRASH & DEBRIS/DESTRCrsh_Crash inside building_CS_USC.wav",
+     "perspective": "any",
+     "takes": [
+      [
+       1.007,
+       2.926
+      ]
+     ]
+    },
+    {
+     "file": "v4/Red_Library_Crashes/R16-01-Structure Falling.flac",
+     "perspective": "any",
+     "takes": [
+      [
+       0.3,
+       7.05
+      ]
+     ]
+    },
+    {
+     "file": "v4/Red_Library_Crashes/R29-04-Crashing Collapse of Wood Building.flac",
+     "perspective": "any",
+     "takes": [
+      [
+       0,
+       7.65
+      ]
+     ]
+    }
+   ]
+  },
+  "buildingHit": {
+   "family": "destruction",
+   "gain": 1,
+   "cap": 7,
+   "nature": {
+    "burst": true,
+    "sustained": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-16-Explosion with Metallic Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.081,
+       12.757
+      ],
+      [
+       12.787,
+       15.118
+      ]
+     ]
+    },
+    {
+     "file": "v4/Red_Library_Explosions/R30-01-Large Explosions with Debris.flac",
+     "perspective": "close",
+     "takes": [
+      [
+       7.7,
+       14.24
+      ]
+     ]
+    },
+    {
+     "file": "v4/GOLD_TAPE_33_Explosions_and_War/G33-23-Explosion with Sharp Wood Crack.flac",
+     "perspective": "close",
+     "takes": [
+      [
+       13.368,
+       19.37
+      ],
+      [
+       34.669,
+       45.9
+      ]
+     ]
+    }
+   ]
+  },
+  "brewUp": {
+   "family": "destruction",
+   "gain": 1,
+   "cap": 10,
+   "nature": {
+    "burst": true,
+    "sustained": true
+   },
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-16-Explosion with Metallic Debris.wav",
+     "perspective": "close",
+     "takes": []
+    },
+    {
+     "file": "archive.org/Red_Library_Explosions/R29-33-Large Explosion with Metal and Glass Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       1.864,
+       55.214
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Violent explosion and debris; 2 takes_CHS_USC.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       0.594,
+       4.307
+      ],
+      [
+       4.337,
+       12.635
+      ]
+     ]
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_33_Explosions_and_War/G33-16-Explosion with Metallic Debris.wav",
+     "perspective": "close",
+     "takes": [
+      [
+       3.081,
+       12.757
+      ]
+     ]
+    }
+   ]
+  },
+  "engTankIdle": {
+   "family": "tank-movement",
+   "gain": 0.8,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_15_Tanks_Bulldozers/G15-21-Light Tank.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 4,
+      "from": 0,
+      "to": 50
+     }
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_15_Tanks_Bulldozers/G15-22-M-4 Tank.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 4,
+      "from": 28,
+      "to": 56
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_15_Tanks_Bulldozers/G15-26-Tanks Close Up.flac",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 4,
+      "from": 64,
+      "to": 210
+     }
+    }
+   ]
+  },
+  "engTankDrive": {
+   "family": "tank-movement",
+   "gain": 0.8,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_15_Tanks_Bulldozers/G15-21-Light Tank.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 15,
+      "to": 50
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_15_Tanks_Bulldozers/G15-23-M-4 Tank Pass By.flac",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 13,
+      "to": 30
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_15_Tanks_Bulldozers/G15-26-Tanks Close Up.flac",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 175,
+      "to": 212
+     }
+    }
+   ]
+  },
+  "engTruck": {
+   "family": "truck-train",
+   "gain": 0.8,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "bigsoundbank/1443-truck-engine-2.flac",
+     "perspective": "close",
+     "loop": {
+      "len": 5,
+      "from": 0,
+      "to": 20,
+      "fade": 0.5
+     },
+     "noHum": true
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_15_Tanks_Bulldozers/G15-02-Steady Army Truck.wav",
+     "perspective": "close",
+     "loop": {
+      "len": 6,
+      "from": 0,
+      "to": 67,
+      "fade": 0.5
+     }
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_15_Tanks_Bulldozers/G15-03-Army Truck on Rough Road.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 0,
+      "to": 37.5
+     }
+    }
+   ]
+  },
+  "trainChuff": {
+   "family": "truck-train",
+   "gain": 0.9,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G47-05-Steam Engine Train.wav",
+     "perspective": "close",
+     "loop": {
+      "len": 6,
+      "from": 0,
+      "to": 48,
+      "fade": 0.5
+     }
+    },
+    {
+     "file": "bigsoundbank/3016-steam-locomotive-1.flac",
+     "perspective": "close",
+     "loop": {
+      "len": 6,
+      "from": 0,
+      "to": 63,
+      "fade": 0.5
+     },
+     "noHum": true
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G47-08-Steam Train Gets Up To Speed.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 0,
+      "to": 12
+     }
+    },
+    {
+     "file": "bigsoundbank/3016-steam-locomotive-1.flac",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 6,
+      "from": 0,
+      "to": 25
+     },
+     "noHum": true
+    }
+   ]
+  },
+  "trainWheels": {
+   "family": "truck-train",
+   "gain": 0.8,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G47-02-Train Wheels Click.wav",
+     "perspective": "close",
+     "loop": {
+      "len": 8,
+      "from": 0,
+      "to": 130,
+      "fade": 0.5
+     }
+    },
+    {
+     "file": "archive.org/GOLD_TAPE_47_48_49_Trains/G47-02-Train Wheels Click.wav",
+     "perspective": "close",
+     "loop": {
+      "fade": 0.5,
+      "len": 8,
+      "from": 75,
+      "to": 130
+     }
+    }
+   ]
+  },
+  "march": {
+   "family": "march-dig",
+   "gain": 0.9,
+   "loop": true,
+   "cap": 10,
+   "sources": [
+    {
+     "file": "archive.org/Red_Library_Footsteps_4/R16-15-Army Marching.wav",
+     "perspective": "close",
+     "loop": {
+      "len": 8,
+      "from": 0,
+      "to": 35,
+      "fade": 0.5
+     }
+    },
+    {
+     "file": "archive.org/Red_Library_Footsteps_4/R27-40-March on Gravel Road.wav",
+     "perspective": "close",
+     "loop": {
+      "len": 8,
+      "from": 0,
+      "to": 41,
+      "fade": 0.5
+     }
+    }
+   ],
+   "nature": {
+    "sparse": true
+   }
+  },
+  "dig": {
+   "family": "march-dig",
+   "gain": 1,
+   "loop": true,
+   "cap": 14,
+   "sources": [
+    {
+     "file": "bigsoundbank/1305-dig-with-a-shovel.flac",
+     "perspective": "close",
+     "loop": {
+      "len": 12,
+      "from": 0,
+      "to": 70,
+      "fade": 0.5
+     },
+     "noHum": true
+    }
+   ],
+   "nature": {
+    "sparse": true
+   }
+  },
+  "ambWind": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "bigsoundbank-amb/0908-wind-in-tall-grass.wav",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2
+     },
+     "noHum": true
+    },
+    {
+     "file": "bigsoundbank-amb/1097-wind-in-a-cornfield.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2
+     },
+     "noHum": true
+    }
+   ]
+  },
+  "ambWindWinter": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "v4/Red_Library_Nature_Wind/R27-28-Big Cold Winter Wind.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "widen": 0.5
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_55_56_Weather-Wind/G56-21-Winter Wind.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "widen": 0.5
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_55_56_Weather-Wind/G56-24-Winter Wind 2.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "widen": 0.5
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_55_56_Weather-Wind/G56-15-Cold Wind.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "widen": 0.5
+     }
+    }
+   ]
+  },
+  "ambBirds": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "bigsoundbank-amb/0097-countryside.wav",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "babble": [
+       13.7
+      ]
+     },
+     "noHum": true
+    },
+    {
+     "file": "bigsoundbank-amb/0999-birds-waking-3.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2,
+      "babble": [
+       13.7
+      ]
+     },
+     "noHum": true
+    }
+   ]
+  },
+  "ambForest": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "bigsoundbank-amb/2749-forest-4.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 110,
+      "fade": 2
+     },
+     "noHum": true
+    },
+    {
+     "file": "bigsoundbank-amb/2749-forest-4.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 110,
+      "to": 1000000000,
+      "fade": 2,
+      "babble": [
+       11.3
+      ]
+     },
+     "noHum": true
+    }
+   ]
+  },
+  "ambRiver": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "bigsoundbank-amb/1354-small-stream-4.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2
+     },
+     "noHum": true
+    },
+    {
+     "file": "bigsoundbank-amb/2754-mountain-stream-1.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 1000000000,
+      "fade": 2
+     },
+     "noHum": true
+    }
+   ]
+  },
+  "ambTown": {
+   "family": "ambience",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "ambience": true
+   },
+   "sources": [
+    {
+     "file": "bigsoundbank-amb/2968-outside-talks-1.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 30,
+      "from": 0,
+      "to": 140,
+      "fade": 2,
+      "babble": [
+       7.3,
+       15.1
+      ],
+      "lowpass": 4000
+     },
+     "noHum": true
+    },
+    {
+     "file": "v4/GOLD_TAPE_16_17_18_Ambience/G18-08-Street Noise 1920s-1940s.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 16,
+      "from": 30,
+      "to": 72,
+      "fade": 2,
+      "widen": 0.5
+     }
+    },
+    {
+     "file": "v4/GOLD_TAPE_16_17_18_Ambience/G18-13-Bells and Horses.flac",
+     "perspective": "any",
+     "loop": {
+      "len": 24,
+      "from": 0,
+      "to": 63,
+      "fade": 2,
+      "widen": 0.5
+     }
+    }
+   ]
+  },
+  "bedSmallArms": {
+   "family": "beds",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "sparse": true
+   },
+   "compose": [
+    {
+     "len": 24,
+     "seed": 11,
+     "layers": [
+      {
+       "from": "rifleCrack",
+       "count": 90,
+       "dist": [
+        500,
+        1600
+       ],
+       "gainDb": 0
+      },
+      {
+       "from": "mgFast",
+       "count": 10,
+       "dist": [
+        600,
+        1600
+       ],
+       "gainDb": -3
+      },
+      {
+       "from": "mgSlow",
+       "count": 8,
+       "dist": [
+        600,
+        1600
+       ],
+       "gainDb": -3
+      }
+     ]
+    },
+    {
+     "len": 28,
+     "seed": 23,
+     "layers": [
+      {
+       "from": "rifleCrack",
+       "count": 80,
+       "dist": [
+        700,
+        2000
+       ],
+       "gainDb": 0
+      },
+      {
+       "from": "rifleVolley",
+       "count": 12,
+       "dist": [
+        700,
+        2000
+       ],
+       "gainDb": -2
+      },
+      {
+       "from": "mgSlow",
+       "count": 10,
+       "dist": [
+        800,
+        2000
+       ],
+       "gainDb": -3
+      }
+     ]
+    }
+   ]
+  },
+  "bedArty": {
+   "family": "beds",
+   "gain": 1,
+   "loop": true,
+   "stereo": true,
+   "cap": 40,
+   "nature": {
+    "sparse": true
+   },
+   "compose": [
+    {
+     "len": 30,
+     "seed": 41,
+     "layers": [
+      {
+       "from": "howReport",
+       "count": 42,
+       "dist": [
+        1500,
+        4000
+       ],
+       "gainDb": 0
+      },
+      {
+       "from": "expHeavy",
+       "count": 36,
+       "dist": [
+        1500,
+        4000
+       ],
+       "gainDb": -1
+      },
+      {
+       "from": "cannonM",
+       "count": 30,
+       "dist": [
+        1200,
+        3000
+       ],
+       "gainDb": -3
+      },
+      {
+       "from": "expMedium",
+       "count": 42,
+       "dist": [
+        1200,
+        3000
+       ],
+       "gainDb": -3
+      },
+      {
+       "from": "howFar",
+       "count": 18,
+       "dist": [
+        600,
+        1500
+       ],
+       "gainDb": -4
+      }
+     ],
+     "reverb": 4
+    }
+   ]
+  }
+ }
+}

@@ -2,6 +2,7 @@ import type { Mixer } from './mixer';
 import type { MusicBankMessage } from './music.worker';
 import { renderSample, sampleId, sampleKeys, sampleRoot, type MusicSample, type SampleKey } from './orchestra';
 import type { MusicEventKind } from './director';
+import { sectionShape, SPARSE_REST, type SectionShape } from './form';
 import { brightness, Conductor, LAYER_BUS, LAYERS, layerTargets, type Layer, type MusicMode, type NoteEv, type Outcome, type Stinger } from './score';
 
 export type { MusicMode, Outcome, Stinger } from './score';
@@ -47,11 +48,15 @@ interface Bus {
   lastMidi: number;
 }
 
-/** Cycle-of-fifths tonal shifts (semitones from D minor) across extended multi-phrase matches. */
-const TONAL_CYCLE = [0, 0, 5, 0, -2, 3, -5, 0] as const;
+
+/** Offline renders: no worker (samples built on demand) and a fixed composer seed. */
+export interface MusicOptions {
+  readonly worker?: boolean;
+  readonly seed?: number;
+}
 
 export class Music {
-  private readonly c: AudioContext;
+  private readonly c: BaseAudioContext;
   private readonly bus: Record<Layer, Bus>;
   private readonly out: GainNode;
   /** End times of sounding notes (ring buffer for the voice budget). */
@@ -60,7 +65,9 @@ export class Music {
   skipped = 0;
   private warned = false;
   private readonly samples = new Map<string, Played>();
-  private readonly conductor = new Conductor((Math.random() * 2 ** 32) >>> 0);
+  private readonly conductor: Conductor;
+  /** 0 = faded out (stop menu theme): no new notes are scheduled. */
+  private gate = 1;
   private readonly pending: SampleKey[] = [];
   private worker: Worker | null = null;
   private mode: MusicMode = 'title';
@@ -73,12 +80,15 @@ export class Music {
   private lastBright = -1;
   private phraseCount = 0;
   private transpose = 0;
+  /** Section-level form of the current phrase (form.ts). */
+  private shape: SectionShape = { transpose: 0, dyn: 1, tempo: 1, sparse: false };
   /** Notes started per second, averaged over ~8 s (debug / CPU budget). */
   notesPerSec = 0;
   private noteAcc = 0;
   private noteWindow = 0;
 
-  constructor(mix: Mixer) {
+  constructor(mix: Mixer, opts: MusicOptions = {}) {
+    this.conductor = new Conductor(opts.seed ?? (Math.random() * 2 ** 32) >>> 0);
     const c = (this.c = mix.ctx);
     this.out = c.createGain();
     this.out.gain.value = SCORE_TRIM;
@@ -118,7 +128,29 @@ export class Music {
     this.bus = Object.fromEntries(LAYERS.map((l, idx) => [l, mk(l, idx)])) as Record<Layer, Bus>;
     this.nextBar = c.currentTime + 0.15;
     this.pending.push(...sampleKeys());
-    this.startWorker();
+    if (opts.worker !== false) this.startWorker();
+  }
+
+  /** Offline renders: build every orchestra sample now, on this thread. */
+  buildAll(cache?: Map<string, MusicSample>): void {
+    while (this.pending.length) {
+      const k = this.pending[0];
+      const id = sampleId(k.inst, k.root, k.v);
+      let smp = cache?.get(id);
+      if (!smp) {
+        smp = renderSample(k);
+        cache?.set(id, smp);
+      }
+      this.store(smp);
+    }
+  }
+
+  /** Fade the whole score to `level` (0–1) over about `seconds`; 0 stops scheduling new notes. */
+  fade(level: number, seconds: number): void {
+    const t = this.c.currentTime;
+    this.gate = level;
+    this.out.gain.cancelScheduledValues(t);
+    this.out.gain.setTargetAtTime(SCORE_TRIM * level, t, Math.max(0.02, seconds / 3));
   }
 
   private startWorker(): void {
@@ -210,20 +242,23 @@ export class Music {
     const now = this.c.currentTime;
     this.pump(3);
     this.x += (this.conductor.effectiveIntensity(intensity) - this.x) * 0.02;
-    this.applyBuses(now);
     // Resync after the tab was hidden (rAF stopped): never schedule in the past.
     if (this.nextBar < now - 0.05) this.nextBar = now + 0.05;
     while (this.nextBar < now + LOOKAHEAD) {
       const plan = this.conductor.nextBar({ mode: this.mode, intensity, retreat: this.retreat, outcome: this.outcome });
       if (plan.bar === 0) {
         this.phraseCount++;
-        this.transpose = this.mode === 'battle' && plan.theme !== 'fill' ? TONAL_CYCLE[Math.floor(this.phraseCount / 2) % TONAL_CYCLE.length] : 0;
+        this.shape = sectionShape(this.phraseCount - 1, this.mode, plan.theme === 'fill' || plan.situation === 'won' || plan.situation === 'lost');
+        this.transpose = this.shape.transpose;
       }
-      const spb = 60 / plan.bpm;
+      const spb = 60 / (plan.bpm * this.shape.tempo);
+      // Stems cross-fade on bar lines: the new layer balance starts with the bar and settles within it.
+      this.applyBuses(this.nextBar, plan.beats * spb);
       for (const e of plan.events) {
-        if (!this.audible) break;
+        if (!this.audible || this.gate <= 0) break;
         try {
-          this.play(e, this.nextBar + e.beat * spb, spb);
+          if (this.shape.sparse && SPARSE_REST.has(e.layer)) continue;
+          this.play(this.shape.dyn === 1 ? e : { ...e, vel: Math.min(0.99, e.vel * this.shape.dyn) }, this.nextBar + e.beat * spb, spb);
         } catch (err: unknown) {
           // Never let a scheduling error escape into the game loop; report it once.
           if (!this.warned) console.warn('[audio] music note failed:', err instanceof Error ? err.message : err);
@@ -239,19 +274,20 @@ export class Music {
     }
   }
 
-  private applyBuses(now: number): void {
+  private applyBuses(at: number, barDur: number): void {
     const targets = layerTargets(this.x, this.mode, this.conductor.sombre(this.retreat), this.conductor.situation);
+    const tc = Math.max(0.15, barDur / 3);
     for (const l of LAYERS) {
       const b = this.bus[l];
       const g = targets[l];
       if (Math.abs(g - b.last) < 0.01) continue;
       b.last = g;
-      b.gain.gain.setTargetAtTime(g, now, 1.6);
+      b.gain.gain.setTargetAtTime(g, at, tc);
     }
     const bright = brightness(this.x);
     if (Math.abs(bright - this.lastBright) > 60) {
       this.lastBright = bright;
-      for (const l of LAYERS) this.bus[l].filter?.frequency.setTargetAtTime(bright, now, 1.5);
+      for (const l of LAYERS) this.bus[l].filter?.frequency.setTargetAtTime(bright, at, tc);
     }
   }
 

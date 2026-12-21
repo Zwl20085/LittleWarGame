@@ -32,3 +32,9 @@ docs/media/visual-baseline/
 .stills.wait/
 __pycache__/
 .pytest_cache/
+
+# Raw downloaded audio (5.1 sound pipeline): large, re-fetchable from assets-src/audio/SOURCES.md
+assets-src/audio/raw/
+
+# Local texture encoder (KTX-Software, unpacked from the official release; see assets-src/textures/README.md)
+/tools/

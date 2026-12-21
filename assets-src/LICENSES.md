@@ -87,6 +87,17 @@ The river's ripple / foam texture is generated at load (`src/render/water/ripple
 | bark strips in `public/assets/vegetation/veg_albedo.webp` / `veg_normal.webp` | Poly Haven `jolcham_oak_bark_01`, `knotted_pine_bark`, `pine_bark`, `bark_willow`, `bark_brown_02` (diffuse, normal GL; downloaded by the lead to `assets-src/vegetation/textures/`, resampled by `vegtex.py`) | CC0 |
 | forest layer of `public/assets/ground/photo/ground_*.webp` | Poly Haven `forest_floor` (copied to `assets-src/ground/forest_floor/`, baked by `scripts/ground_photo_bake.py`; was `forest_leaves_02`; `ground/photo_layers.json:19` names `forest_floor`) | CC0 |
 
+## Audio (`public/assets/audio/`, 5.1)
+
+| File | Source | Licence |
+|---|---|---|
+| `manifest.json`, `CREDITS.md` | `assets-src/audio/tools/prep.ts` (generated) | self-made, project licence |
+| `sfx/*.ogg` | cut, filtered, peak-normalised and Opus-encoded by `assets-src/audio/tools/prep.ts` from the recordings listed per file in `assets-src/audio/SOURCES.md` and per take in `manifest.json` | CC0 1.0 (archive.org USC Sound Effect Archive items, BigSoundBank / Joseph Sardin) |
+| `music/*.ogg` | encoded by the same tool | CC0 1.0 (OpenGameArt) or public domain (US Government band recordings on Wikimedia Commons) |
+
+Rule note: public-domain US Government recordings are not "CC0" but carry no rights; they are listed here and in `CREDITS.md`. The archive.org items are CC0 by the item's licence field; the
+original studio provenance of those effects is not documented (see `.probe/5.1/audio/SOURCES_CANDIDATES.md`).
+
 ## Third-party CC0 inputs: buildings (`assets-src/buildings/textures/<slug>/`)
 
 All from Poly Haven (https://polyhaven.com, licence CC0, https://polyhaven.com/license), 1K JPG, downloaded by the main session from `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<slug>/<slug>_<map>_1k.jpg` (`diff`, `nor_gl`, `disp`, `rough`). Read as pixel data only; the source files do not ship. Origin as recorded in `assets-src/buildings/SOURCES.md:9-26`.

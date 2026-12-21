@@ -1,19 +1,36 @@
 import type { BankMessage, BankRequest } from './bank.worker';
 import { hallImpulse } from './hall';
+import { impactDuckGain, scheduleDuck } from './impactDuck';
+import { ceilingCurve } from './limiter';
 import { impulse, RECIPES, SOUND_IDS, type SoundId } from './recipes';
+import type { SampleBank } from './samples/sampleBank';
+import { MAX_VOICES, PRIO, VoicePool } from './voices';
 
-/** Hard cap on concurrent one-shot voices (loops and music are separate). */
-export const MAX_VOICES = 24;
-/** Above this many voices, quiet background sounds are culled. */
-const BUSY_VOICES = 16;
+export { MAX_VOICES, PRIO };
+
+/** How a Mixer is built: the live game (default) or an offline render (OfflineAudioContext, no worker). */
+export interface MixerOptions {
+  readonly ctx?: BaseAudioContext;
+  readonly worker?: boolean;
+  /** Offline renders: synthesised buffers shared between contexts (key `id:variant`). */
+  readonly bank?: Map<string, Float32Array>;
+}
+
+/** A long-lived looping voice; the caller owns it and must call stop(). */
+export interface LoopVoice {
+  readonly src: AudioBufferSourceNode;
+  readonly gain: GainNode;
+  readonly pan: StereoPannerNode;
+  readonly filter: BiquadFilterNode;
+  stop(fade: number): void;
+}
+
+export type LoopBus = 'near' | 'far' | 'amb';
 
 /** The effects bank is synthesised at 32 kHz (resampled on playback) to halve build cost. */
 const BANK_RATE = 32000;
 
 export type Bus = 'near' | 'far' | 'ui' | 'alert';
-
-/** Priorities (§15): danger warnings > own events > nearby fire > distant background. */
-export const PRIO = { distant: 0, near: 1, own: 2, danger: 3 } as const;
 
 /** Reusable play request — callers fill one shared object instead of allocating. */
 export interface PlayReq {
@@ -53,7 +70,11 @@ export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 
  * music / effects / UI buses, two reverbs and the deterministic sound bank.
  */
 export class Mixer {
-  readonly ctx: AudioContext;
+  readonly ctx: BaseAudioContext;
+  /** The realtime context (null when rendering offline). */
+  readonly live: AudioContext | null;
+  /** Ambience and battle beds (under the effects slider, ducked with the battle by alerts). */
+  readonly ambBus: GainNode;
   readonly master: GainNode;
   readonly musicBus: GainNode;
   readonly sfxBus: GainNode;
@@ -64,6 +85,11 @@ export class Mixer {
   readonly musicVerb: GainNode;
   /** Side-chain style duck of the score under heavy battle fire (see duckMusic). */
   readonly musicDuck: GainNode;
+  /** Short dip of the other effects and the music under a close heavy blast (impactDuck.ts). */
+  readonly impactDuck: GainNode;
+  readonly musicHit: GainNode;
+  /** Near voices that trigger the impact duck play here, past the duck. */
+  private readonly nearHot: GainNode;
   private lastDuck = 1;
   private readonly near: GainNode;
   private readonly far: GainNode;
@@ -77,32 +103,44 @@ export class Mixer {
   private meterBuf: Float32Array | null = null;
 
   // Voice pool (fixed arrays, no per-play bookkeeping allocations).
-  private readonly vEnd = new Float64Array(MAX_VOICES);
-  private readonly vPrio = new Int8Array(MAX_VOICES);
-  private readonly vCat = new Int16Array(MAX_VOICES);
+  readonly pool = new VoicePool();
   private readonly vSrc: (AudioBufferSourceNode | null)[] = new Array(MAX_VOICES).fill(null);
-  voicePeak = 0;
-  dropped = 0;
-  stolen = 0;
   readonly plays: Record<string, number> = {};
+  /** Loop voices currently running (debug / budget). */
+  loops = 0;
+  /** Recorded takes (assets/audio); ids without takes use the synth bank. */
+  samples: SampleBank | null = null;
+  private readonly bank: Map<string, Float32Array> | null;
 
-  constructor() {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.ctx = new AC({ latencyHint: 'interactive' });
+  constructor(opts: MixerOptions = {}) {
+    if (opts.ctx) {
+      this.ctx = opts.ctx;
+      this.live = null;
+    } else {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.live = new AC({ latencyHint: 'interactive' });
+      this.ctx = this.live;
+    }
+    this.bank = opts.bank ?? null;
     const c = this.ctx;
     const glue = c.createDynamicsCompressor();
     // Gentle glue (slow attack keeps transients), then a fast brick-wall safety limiter.
     glue.threshold.value = -18; glue.knee.value = 12; glue.ratio.value = 2.5; glue.attack.value = 0.02; glue.release.value = 0.25;
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -2.5; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+    // Last stage: a soft hard-ceiling (the compressor-limiter alone can overshoot on transients).
+    const ceiling = c.createWaveShaper();
+    ceiling.curve = ceilingCurve();
+    ceiling.oversample = '2x';
     this.master = c.createGain();
-    this.master.connect(glue).connect(limiter).connect(c.destination);
+    this.master.connect(glue).connect(limiter).connect(ceiling).connect(c.destination);
     this.meter = c.createAnalyser();
     this.meter.fftSize = 2048;
-    limiter.connect(this.meter);
+    ceiling.connect(this.meter);
     // Music bus EQ: rumble cut, a little less low-mid mud, a touch of air; then the duck.
     this.musicBus = c.createGain();
     this.musicDuck = c.createGain();
+    this.musicHit = c.createGain();
     const eq = (type: BiquadFilterType, f: number, q: number, g: number): BiquadFilterNode => {
       const b = c.createBiquadFilter();
       b.type = type;
@@ -116,6 +154,7 @@ export class Mixer {
       .connect(eq('peaking', 320, 0.9, -2))
       .connect(eq('highshelf', 7000, 0.7, 1))
       .connect(this.musicDuck)
+      .connect(this.musicHit)
       .connect(this.master);
     this.sfxBus = c.createGain();
     this.sfxBus.connect(this.master);
@@ -123,11 +162,17 @@ export class Mixer {
     this.uiBus.connect(this.master);
     this.sfxDuck = c.createGain();
     this.sfxDuck.connect(this.sfxBus);
+    this.impactDuck = c.createGain();
+    this.impactDuck.connect(this.sfxDuck);
+    this.nearHot = c.createGain();
+    this.nearHot.connect(this.sfxDuck);
     this.near = c.createGain();
     this.far = c.createGain();
-    this.near.connect(this.sfxDuck);
+    this.near.connect(this.impactDuck);
+    this.ambBus = c.createGain();
+    this.ambBus.connect(this.impactDuck);
     this.far.gain.value = 0.8;
-    this.far.connect(this.sfxDuck);
+    this.far.connect(this.impactDuck);
     // Effects reverb: short outdoor slap, mostly on distant sounds.
     this.sfxConv = c.createConvolver();
     const sfxSend = c.createGain();
@@ -135,6 +180,7 @@ export class Mixer {
     const nearSend = c.createGain();
     nearSend.gain.value = 0.12;
     this.near.connect(nearSend).connect(this.sfxConv);
+    this.nearHot.connect(nearSend);
     this.far.connect(sfxSend).connect(this.sfxConv);
     this.sfxConv.connect(this.sfxDuck);
     // Music: dry + hall reverb.
@@ -147,7 +193,12 @@ export class Mixer {
     // The hall return is high-passed so the reverb never muddies the low strings / timpani.
     this.musicVerb.connect(this.musicConv).connect(musicWet).connect(eq('highpass', 180, 0.7, 0)).connect(this.musicBus);
     for (const id of SOUND_IDS) for (let v = 0; v < RECIPES[id].variants; v++) this.pending.push({ id, v });
-    this.startWorker();
+    if (opts.worker !== false) this.startWorker();
+  }
+
+  /** Offline renders: build the whole bank now, on this thread. */
+  buildAll(): void {
+    this.pump(Infinity);
   }
 
   /** Build the bank in a worker; on any failure fall back to time-sliced main-thread synthesis. */
@@ -211,7 +262,13 @@ export class Mixer {
     }
     while (this.pending.length && performance.now() - t0 < budgetMs) {
       const { id, v } = this.pending.shift()!;
-      this.store(id, RECIPES[id].make(BANK_RATE, v));
+      const key = `${id}:${v}`;
+      let data = this.bank?.get(key);
+      if (!data) {
+        data = RECIPES[id].make(BANK_RATE, v);
+        this.bank?.set(key, data);
+      }
+      this.store(id, data);
     }
   }
 
@@ -250,62 +307,44 @@ export class Mixer {
 
   /** Active one-shot voices right now. */
   activeVoices(): number {
-    const now = this.ctx.currentTime;
-    let n = 0;
-    for (let i = 0; i < MAX_VOICES; i++) if (this.vEnd[i] > now) n++;
-    return n;
+    return this.pool.active(this.ctx.currentTime);
   }
 
   /** Count active voices in a category. */
   catCount(cat: number): number {
-    const now = this.ctx.currentTime;
-    let n = 0;
-    for (let i = 0; i < MAX_VOICES; i++) if (this.vEnd[i] > now && this.vCat[i] === cat) n++;
-    return n;
+    return this.pool.catCount(this.ctx.currentTime, cat);
+  }
+
+  get voicePeak(): number {
+    return this.pool.peak;
+  }
+
+  get dropped(): number {
+    return this.pool.dropped;
+  }
+
+  get stolen(): number {
+    return this.pool.stolen;
   }
 
   /** Play a one-shot through the voice pool. Returns false when culled/dropped. */
   play(q: PlayReq): boolean {
-    const buf = this.buffer(q.id, q.variant);
+    const rec = this.samples?.pick(q.id, q.bus === 'far' ? 'distant' : 'close', q.variant) ?? null;
+    const buf = rec?.buf ?? this.buffer(q.id, q.variant);
     if (!buf || q.gain < 0.004) return false;
     const now = this.ctx.currentTime;
-    if (this.catCount(q.cat) >= q.catMax) {
-      this.dropped++;
-      return false;
+    const claim = this.pool.claim(now, q.prio, q.cat, q.catMax, q.gain);
+    const slot = claim.slot;
+    if (slot < 0) return false;
+    if (claim.victim >= 0) {
+      try { this.vSrc[claim.victim]?.stop(now + 0.02); } catch { /* already stopped */ }
     }
-    // Free slot, else steal the lowest-priority voice that is closest to finishing.
-    let slot = -1;
-    let active = 0;
-    let victim = -1;
-    for (let i = 0; i < MAX_VOICES; i++) {
-      if (this.vEnd[i] <= now) {
-        if (slot < 0) slot = i;
-        continue;
-      }
-      active++;
-      if (this.vPrio[i] <= q.prio && (victim < 0 || this.vPrio[i] < this.vPrio[victim] || (this.vPrio[i] === this.vPrio[victim] && this.vEnd[i] < this.vEnd[victim]))) victim = i;
-    }
-    // Busy pool: faint background voices give way so important sounds keep headroom.
-    if (active >= BUSY_VOICES && q.prio <= PRIO.near && q.gain < 0.06) {
-      this.dropped++;
-      return false;
-    }
-    if (slot < 0) {
-      if (victim < 0 || this.vPrio[victim] > q.prio) {
-        this.dropped++;
-        return false;
-      }
-      try { this.vSrc[victim]?.stop(now + 0.02); } catch { /* already stopped */ }
-      this.stolen++;
-      slot = victim;
-    } else active++;
-    this.voicePeak = Math.max(this.voicePeak, active);
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = q.rate;
     const g = c.createGain();
-    g.gain.value = Math.min(1.5, q.gain);
+    g.gain.value = Math.min(1.5, q.gain * (rec?.gain ?? 1));
     let head: AudioNode = g;
     if (q.cutoff < 16000) {
       const f = c.createBiquadFilter();
@@ -316,7 +355,8 @@ export class Mixer {
       head = f;
     }
     src.connect(head);
-    const out = q.bus === 'far' ? this.far : q.bus === 'near' ? this.near : this.uiBus;
+    const duck = impactDuckGain(q.id, q.gain, q.bus);
+    const out = q.bus === 'far' ? this.far : q.bus === 'near' ? (duck < 1 ? this.nearHot : this.near) : this.uiBus;
     if (q.pan !== 0 && c.createStereoPanner) {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, q.pan));
@@ -324,10 +364,12 @@ export class Mixer {
     } else g.connect(out);
     const at = now + Math.max(0, q.delay);
     src.start(at);
+    if (duck < 1) {
+      scheduleDuck(this.impactDuck.gain, at, duck);
+      scheduleDuck(this.musicHit.gain, at, duck);
+    }
     this.vSrc[slot] = src;
-    this.vEnd[slot] = at + buf.duration / Math.max(0.1, q.rate);
-    this.vPrio[slot] = q.prio;
-    this.vCat[slot] = q.cat;
+    this.pool.commit(slot, at + buf.duration / Math.max(0.1, q.rate), q.prio, q.cat);
     src.onended = () => {
       if (this.vSrc[slot] === src) this.vSrc[slot] = null;
       src.disconnect();
@@ -345,9 +387,10 @@ export class Mixer {
     this.lastDuck = g;
   }
 
-  /** Long-lived looping voice (rumble bed); caller owns the nodes. */
-  loop(id: SoundId, variant: number): { src: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNode; filter: BiquadFilterNode } | null {
-    const buf = this.buffer(id, variant);
+  /** Long-lived looping voice; starts silent (gain 0) at a random offset. Caller owns it. */
+  loop(id: SoundId, variant: number, bus: LoopBus = 'near'): LoopVoice | null {
+    const rec = this.samples?.pick(id, 'close', Math.max(0, variant)) ?? null;
+    const buf = rec?.buf ?? this.buffer(id, variant);
     if (!buf) return null;
     const c = this.ctx;
     const src = c.createBufferSource();
@@ -359,13 +402,29 @@ export class Mixer {
     const gain = c.createGain();
     gain.gain.value = 0;
     const pan = c.createStereoPanner();
-    src.connect(filter).connect(gain).connect(pan).connect(this.near);
-    src.start(c.currentTime + Math.random() * 0.05, Math.random() * buf.duration);
-    return { src, gain, pan, filter };
+    const out = bus === 'amb' ? this.ambBus : bus === 'far' ? this.far : this.near;
+    // A recorded loop carries its manifest gain on a fixed trim stage (callers drive `gain`).
+    const trim = c.createGain();
+    trim.gain.value = rec?.gain ?? 1;
+    src.connect(filter).connect(trim).connect(gain).connect(pan).connect(out);
+    src.start(c.currentTime + 0.01, Math.random() * buf.duration);
+    this.loops++;
+    let stopped = false;
+    const stop = (fade: number): void => {
+      if (stopped) return;
+      stopped = true;
+      this.loops--;
+      const t = c.currentTime;
+      gain.gain.cancelScheduledValues(t);
+      gain.gain.setTargetAtTime(0, t, Math.max(0.01, fade / 4));
+      try { src.stop(t + fade + 0.05); } catch { /* already stopped */ }
+      src.onended = () => src.disconnect();
+    };
+    return { src, gain, pan, filter, stop };
   }
 
   dispose(): void {
     this.stopWorker();
-    void this.ctx.close().catch(() => undefined);
+    void this.live?.close().catch(() => undefined);
   }
 }

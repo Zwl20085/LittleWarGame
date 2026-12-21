@@ -19,3 +19,13 @@ export function musicEvent(kind: MusicEventKind): void {
 export function setDoctrineTheme(id: string | null): void {
   audio.setDoctrineTheme(id);
 }
+
+/** Start-screen theme (the title score on its own driver); safe before the first user gesture. */
+export function playMenuTheme(): void {
+  audio.playMenuTheme();
+}
+
+/** Fade the start-screen theme out over `fade` seconds (default 2). */
+export function stopMenuTheme(fade?: number): void {
+  audio.stopMenuTheme(fade);
+}
