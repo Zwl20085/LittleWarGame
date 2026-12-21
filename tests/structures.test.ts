@@ -319,6 +319,12 @@ describe('permanent works (2.1)', () => {
     const f = w.factions[0];
     expect(f.isPlayer).toBe(true);
     for (const u of w.units.values()) if (u.owner === 0 && u.def.id === 'engineer') u.hp = 0;
+    // 5.1: quiet capital works are built by labour; engineers are wanted for front works (a fortified zone).
+    const hq = w.hqPos(0);
+    const toC = headingTo(hq, { x: w.terrain.width / 2, z: w.terrain.depth / 2 });
+    const zc = { x: hq.x + Math.cos(toC) * 800, z: hq.z + Math.sin(toC) * 800 };
+    const al = toC + Math.PI / 2;
+    f.zones = [...f.zones, { id: w.newId(), a: { x: zc.x - Math.cos(al) * 100, z: zc.z - Math.sin(al) * 100 }, b: { x: zc.x + Math.cos(al) * 100, z: zc.z + Math.sin(al) * 100 }, frontId: null, createdAt: w.time, cancelled: false }];
     f.paused = { ...f.paused, engineer: true };
     planStructures(w, f);
     expect(f.manualQueue.some((q) => q.unitId === 'engineer')).toBe(false);

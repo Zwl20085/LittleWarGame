@@ -3,6 +3,7 @@ import { loadGameData } from '../src/data';
 import { generateMap } from '../src/sim/mapgen';
 import { Ground, Terrain, type Building } from '../src/sim/terrain';
 import { ROADSIDE, isRoadside } from '../src/sim/roadside';
+import { ruralSite } from '../src/sim/countryside';
 import { createMatch, step } from '../src/sim/sim';
 import { capacityOf, housedIn, noteShellBurst, SHELTER, shelterSpot } from '../src/sim/shelter';
 import { isCollapsed, noteBuildingHit } from '../src/sim/buildings';
@@ -24,11 +25,12 @@ function footprint(b: Building): V2[] {
 describe('roadside buildings (2.2 §12)', () => {
   const def = generateMap({ seed: 21, factions: 2, size: 'medium' });
   const t = new Terrain(def);
-  const rs = t.buildings.filter((b) => isRoadside(def, b));
+  // The 2.2 roadside farms only (5.1 countryside buildings have their own test: countryside.test.ts).
+  const rs = t.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b));
 
   it('are generated deterministically from the map seed', () => {
     const again = new Terrain(generateMap({ seed: 21, factions: 2, size: 'medium' }));
-    expect(JSON.stringify(again.buildings.filter((b) => isRoadside(def, b)))).toBe(JSON.stringify(rs));
+    expect(JSON.stringify(again.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b)))).toBe(JSON.stringify(rs));
     expect(rs.length).toBeGreaterThan(15);
     // Farmhouses / inns, barns / sheds and chapels.
     expect(new Set(rs.map((b) => b.kind)).size).toBe(3);
@@ -80,7 +82,7 @@ describe('shelled squads take cover in buildings', () => {
     const nav = w.navFor(probe);
     w.units.delete(probe.id);
     for (const b of t.buildings) {
-      if (pick || !isRoadside(w.map, b)) continue;
+      if (pick || !isRoadside(w.map, b) || ruralSite(b)) continue;
       for (let a = 0; a < 8 && !pick; a++) {
         const c = Math.cos((a * Math.PI) / 4);
         const s = Math.sin((a * Math.PI) / 4);
@@ -121,7 +123,9 @@ describe('shelled squads take cover in buildings', () => {
     step(m); // into the spatial index
     const o0 = open.hp;
     resolveBlast(w, { x: open.pos.x + 3, y: open.y, z: open.pos.z + 3 }, 16, 180, 0, 1, 'howitzer_shell', 'shell', null, 'howitzer');
-    expect(insideLoss).toBeLessThan((o0 - open.hp) * 0.5);
+    // 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"):
+    // inside keeps 0.65 of the blast (SHELTER.insideBlastMul, was 0.3), still clearly less than in the open.
+    expect(insideLoss).toBeLessThan((o0 - open.hp) * 0.75);
     w.units.delete(open.id);
     // The building takes the beating; once it collapses the squad is exposed.
     for (let i = 0; i < 40 && !isCollapsed(w, got!.k); i++) noteBuildingHit(w, { x: b.x, y: t.heightAt(b.x, b.z) + 1, z: b.z }, 200);

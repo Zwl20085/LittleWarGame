@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { loadUnitAssets, type LoadedAsset, type LoadedSoldier, type LoadedTank, type LoaderDeps } from '../src/render/units/assetLoader';
-import { hullTop, KNEEL } from '../src/render/units/deckSpots';
+import { hullTop, KNEEL, RIDERS, SEAT } from '../src/render/units/deckSpots';
+import { SOLDIER_SCALE, VEHICLE_SCALE } from '../src/render/unitModels';
 import { UnitArt } from '../src/render/units/unitArt';
 import { placeMatrix } from '../src/render/units/vatMaterial';
 import { UnitViews } from '../src/render/unitViews';
@@ -15,9 +16,17 @@ import { clipsJson } from './fixtures/unitAssets';
  * Units stage 12, Tank Desant on the LOADED tank: the shipped tank GLBs go through the renderer's own
  * loader (loadUnitAssets: GLTFLoader, rigTankGeometry) into a TankArt, the squad rides it through
  * UnitViews, and each drawn rider, taken back into the drawn hull's model frame (the inverse of the
- * tank instance's own matrix), kneels behind the turret, inside the hull outline, on the hull's top
- * surface under his kneeling footprint (within 5 cm), not sunk into it and not floating. Also checks hullExtents.
+ * tank instance's own matrix), sits behind the turret, inside the hull outline, on the hull's top
+ * surface under his footprint, not sunk into it and not floating. Also checks hullExtents.
+ *
+ * 5.1 renderfix (deliberate change, Lead brief): at most RIDERS = 4 drawn (was 5), seated along the deck
+ * sides facing outward, the kneel clip lowered SEAT.dropM so the hip rests on the deck and the front
+ * leg hangs over the side (deckSpots.ts SEAT). The instance origin is therefore SEAT.dropM (x the
+ * figure's scale) under the deck, and the posed checks test a seated man, not a kneeling one.
  */
+
+/** Model units (hull) per metre of the soldier clip: riders are drawn SOLDIER_SCALE x the hull boost, the hull VEHICLE_SCALE x it. */
+const CLIP_TO_MODEL = SOLDIER_SCALE / VEHICLE_SCALE;
 
 const DIR = 'public/assets/units/';
 
@@ -74,7 +83,7 @@ interface SoldierArtLike { layers: SoldierLayer[]; loaded: LoadedSoldier; clock:
  * mask, placeMatrix): instance i of level li posed at the clock's uTime, its visible vertices' world
  * AABB [lo, hi] (each a world point), or null if every vertex is masked out.
  */
-function posedWorld(s: SoldierArtLike, li: number, i: number): THREE.Vector3[] {
+function posedWorld(s: SoldierArtLike, li: number, i: number, boost: number): THREE.Vector3[] {
   const a = s.loaded.asset as unknown as { fps: number; bounds: { min: number[]; max: number[] } };
   const lv = s.loaded.lods[li] as unknown as { geometry: THREE.BufferGeometry; pos: THREE.DataTexture };
   const img = lv.pos.image as unknown as { width: number; data: Uint16Array };
@@ -103,7 +112,8 @@ function posedWorld(s: SoldierArtLike, li: number, i: number): THREE.Vector3[] {
   const w = Math.min(Math.max((u - C[o]) / FADE_S, 0), 1);
   const sink = Math.min(Math.max((u - C[o + 2]) / s.clock.uSinkS.value, 0), 1) * s.clock.uSinkM.value;
   const te = new Float32Array(16);
-  placeMatrix(P[o], P[o + 1], P[o + 2], P[o + 3], V[o + 2], V[o + 3], te);
+  // The shader's 5.1 mid-zoom soldier boost (vatMaterial unitBoost: placeMatrix(iPlace, iVar.zw * unitBoost)).
+  placeMatrix(P[o], P[o + 1], P[o + 2], P[o + 3], V[o + 2] * boost, V[o + 3] * boost, te);
   const M = new THREE.Matrix4().fromArray(te);
   const out: THREE.Vector3[] = [];
   for (let v = 0; v < vid.count; v++) {
@@ -143,6 +153,7 @@ describe('Tank Desant on the loaded tank geometry (units stage 12)', () => {
       const art = v.art as unknown as {
         tankFor(t: string): { live: { count: number; matrices: Float32Array }[]; loaded: LoadedTank; hullExtents: [number, number] };
         soldierList: SoldierArtLike[];
+        soldierScaleAt(x: number, y: number, z: number): number;
       };
       const t = art.tankFor(type);
       // The drawn tank instance (the only one) and its matrix.
@@ -167,7 +178,10 @@ describe('Tank Desant on the loaded tank geometry (units stage 12)', () => {
 
       const riders: number[][] = [];
       for (const s of art.soldierList) for (const l of s.layers) for (let i = 0; i < l.count; i++) riders.push([...l.arrays[0].slice(i * 4, i * 4 + 3)]);
-      expect(riders.length).toBe(5);
+      expect(riders.length).toBe(RIDERS);
+      expect(RIDERS).toBe(4);
+      // Seated: the origin is the clip's drop (x the figure's scale in hull model units) under his deck spot.
+      const drop = SEAT.dropM * CLIP_TO_MODEL;
       for (const r of riders) {
         const p = new THREE.Vector3(r[0], r[1], r[2]).applyMatrix4(inv);
         let top = -Infinity;
@@ -175,16 +189,23 @@ describe('Tank Desant on the loaded tank geometry (units stage 12)', () => {
         const label = `${type} rider at model (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}), hull top ${top.toFixed(2)}`;
         expect(p.x, label).toBeLessThan(turretRear);
         expect(Math.abs(p.z), label).toBeLessThan(hz);
-        expect(p.y - top, label).toBeGreaterThan(-0.05);
-        expect(p.y - top, label).toBeLessThan(0.05);
+        expect(p.y + drop - top, label).toBeGreaterThan(-0.05);
+        expect(p.y + drop - top, label).toBeLessThan(0.05);
       }
+      // Spread along both sides of the deck, not a clump: two each side, every pair >= 0.6 model apart.
+      const local = riders.map((r) => new THREE.Vector3(r[0], r[1], r[2]).applyMatrix4(inv));
+      expect(local.filter((q) => q.z > 0.3).length).toBe(2);
+      expect(local.filter((q) => q.z < -0.3).length).toBe(2);
+      for (let a = 0; a < local.length; a++) for (let b = 0; b < a; b++) expect(Math.hypot(local[a].x - local[b].x, local[a].z - local[b].z)).toBeGreaterThan(0.6);
 
-      // The POSED riders (VAT frame x instance transform, as the shader draws them), not just their
-      // origins: feet on the deck, a kneeling man's head well over the hull roof.
+      // The POSED riders (VAT frame x instance transform x the shader's boost, as the shader draws them),
+      // not just their origins: seated on the deck edge, the front leg over the side.
       const s0 = art.soldierList[0];
       let n = 0;
       for (const [li, l] of s0.layers.entries()) for (let i = 0; i < l.count; i++) {
-        const local = posedWorld(s0, li, i).map((q) => q.applyMatrix4(inv));
+        const P0 = s0.layers[li].arrays[0];
+        const boost = art.soldierScaleAt(P0[i * 4], P0[i * 4 + 1], P0[i * 4 + 2]);
+        const local = posedWorld(s0, li, i, boost).map((q) => q.applyMatrix4(inv));
         expect(local.length).toBeGreaterThan(50);
         const lo = Math.min(...local.map((q) => q.y));
         const hi = Math.max(...local.map((q) => q.y));
@@ -194,13 +215,22 @@ describe('Tank Desant on the loaded tank geometry (units stage 12)', () => {
         let deck = -Infinity;
         for (const [ex, ez] of KNEEL) deck = Math.max(deck, hullTop(pos, index, part, upg, org.x + ex, org.z + ez));
         const label = `${type} rider ${li}/${i}: posed y ${lo.toFixed(2)}..${hi.toFixed(2)} (model), origin y ${org.y.toFixed(2)}, deck ${deck.toFixed(2)}`;
-        // The kneel pose's lowest point (knee, boot toe) sits up to 0.07 m x 2.9 below its origin.
-        expect(Math.abs(lo - deck), label).toBeLessThan(0.15);
-        // Kneeling: 1.26 m x SOLDIER_SCALE 2.9 / the hull's 1.75 = 2.09 model units tall at least 1.5.
-        expect(hi - lo, label).toBeGreaterThan(1.5);
+        // Drawn in proportion to the hull (riderScale x the shader boost = the hull's own boost): the
+        // whole kneel clip, 1.31 m x CLIP_TO_MODEL = 2.17 model, is still a full-size man.
+        expect(hi - lo, label).toBeGreaterThan(1.31 * CLIP_TO_MODEL * 0.9);
+        // Seated, not kneeling: above the deck only the torso and head, (1.24 - dropM) m of the clip
+        // (1.36 model), against 2.05 model for the man kneeling on the deck.
+        expect(hi - deck, label).toBeGreaterThan((1.24 - SEAT.dropM) * CLIP_TO_MODEL - 0.1);
+        expect(hi - deck, label).toBeLessThan((1.24 - SEAT.dropM) * CLIP_TO_MODEL + 0.1);
+        // Not sunk: nothing lower than the drop (+ the clip's 0.07 m boot toe) under the deck.
+        expect(lo, label).toBeGreaterThan(deck - (SEAT.dropM + 0.1) * CLIP_TO_MODEL);
+        // The front leg hangs over the side: points under the deck outside the hull outline (|z| > hz),
+        // and the body sits on the deck: points over the hull outline at deck height (the seat).
+        expect(local.some((q) => q.y < deck - 0.3 && Math.abs(q.z) > hz), `${label}: no leg over the side`).toBe(true);
+        expect(local.some((q) => Math.abs(q.y - deck) < 0.15 && Math.abs(q.z) < hz), `${label}: no seat on the deck`).toBe(true);
         n++;
       }
-      expect(n).toBe(5);
+      expect(n).toBe(RIDERS);
     }, 30000);
   }
   it('4.x riders (no soldier art) on an art hull kneel on its deck, not at the 4.x deck height', async () => {
@@ -225,9 +255,10 @@ describe('Tank Desant on the loaded tank geometry (units stage 12)', () => {
     const layer = t.live.find((l) => l.count > 0)!;
     const inv = new THREE.Matrix4().fromArray(layer.matrices.subarray(0, 16)).invert();
     const b = (v as unknown as { batches: Map<string, { mesh: THREE.InstancedMesh }> }).batches.get('soldierKneel');
-    expect(b?.mesh.count).toBe(5);
-    const deckY = [0, 1, 2, 3, 4].map((k) => t.deck[k * 3 + 1]);
-    for (let i = 0; i < 5; i++) {
+    // 5.1 renderfix: RIDERS (4) drawn, was 5. The 4.x kneeling model is not seated (no drop).
+    expect(b?.mesh.count).toBe(RIDERS);
+    const deckY = Array.from({ length: RIDERS }, (_, k) => t.deck[k * 3 + 1]);
+    for (let i = 0; i < RIDERS; i++) {
       const m = new THREE.Matrix4().fromArray(b!.mesh.instanceMatrix.array as Float32Array, i * 16);
       const p = new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(inv);
       expect(Math.min(...deckY.map((y) => Math.abs(p.y - y))), `4.x rider ${i} at model y ${p.y.toFixed(2)}`).toBeLessThan(0.05);

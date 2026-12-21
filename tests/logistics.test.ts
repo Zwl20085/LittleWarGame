@@ -112,7 +112,9 @@ describe('2.2 logistics: settlement stocks', () => {
 });
 
 describe('2.2 production: per-place queues', () => {
-  it('a unit queued at a chosen town is built there and rolls out there with no ammunition', () => {
+  // 5.1 muster rule (muster.ts, "all units come out from the capital"): the town is production capacity;
+  // the finished unit rolls out at a capital gate, not at the town (tests/muster51.test.ts covers the gates).
+  it('a unit queued at a chosen town is built there and rolls out at the capital with no ammunition', () => {
     const { m, w } = makeWorld();
     const f = w.factions[0];
     f.p = 5000;
@@ -129,7 +131,7 @@ describe('2.2 production: per-place queues', () => {
     advanceProduction(w, f, 1);
     const fresh = [...w.units.values()].filter((u) => !known.has(u.id) && u.def.id === 'infantry');
     expect(fresh.length).toBe(1);
-    expect(dist(fresh[0].pos, town.pos)).toBeLessThan(60);
+    expect(dist(fresh[0].pos, w.hqPos(0))).toBeLessThan(260);
     expect(fresh[0].ammo).toBe(0);
   });
 

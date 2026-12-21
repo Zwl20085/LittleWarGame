@@ -89,13 +89,13 @@ describe('doctrines: profile levers', () => {
     expect(investStyleOf(w.factions[1])).toBe(data.rules.doctrines!.profiles.blitz.invest);
   });
 
-  it('production weights and caps are scaled by the doctrine (blitz: motorized, attrition: guns)', () => {
+  it('production weights and caps are scaled by the doctrine (blitz: armour, attrition: guns)', () => {
     const w = duel(['blitz', 'attrition']);
     const base = data.rules.proposed_defaults.production_unit_weights;
-    expect(doctrineWeights(w, w.factions[0], base).motor_inf).toBeGreaterThan(base.motor_inf);
+    expect(doctrineWeights(w, w.factions[0], base).medium_tank).toBeGreaterThan(base.medium_tank);
     const caps = data.rules.proposed_defaults.production_unit_caps;
     expect(doctrineCaps(w, w.factions[1], caps).howitzer).toBeGreaterThan(caps.howitzer);
-    expect(w.factions[0].caps.motor_inf).toBeGreaterThan(caps.motor_inf);
+    expect(w.factions[0].caps.medium_tank).toBeGreaterThan(caps.medium_tank);
   });
 
   it('raid targeting: attrition raids convoys more often, builder never raids rail, maneuver never zones', () => {

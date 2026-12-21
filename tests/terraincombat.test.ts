@@ -46,14 +46,16 @@ describe('terrain and buildings in combat', () => {
     expect(buildingIndexAt(t, b.x, b.z)).toBe(k);
   });
 
-  it('a squad on the lee side of a house is garrisoned against fire from beyond it', () => {
+  // 5.1 (owner: less damage reduction near buildings): the lee of a house is light cover (1, was 3
+  // "garrisoned"); town / near-wall terrain is capped at 1 (was 2). Only occupying gives more.
+  it('a squad on the lee side of a house is only at light cover against fire from beyond it (5.1)', () => {
     const sq = place(w.spawnUnit(0, 'infantry', lee, 0), lee);
     expect(sq.cover).toBe(3);
     expect(shieldBuilding(w, sq.pos, enemyPos)).toBe(k);
-    expect(coverAgainst(w, sq, enemyPos)).toBe(3);
-    // From its own side the house is behind it: ordinary heavy cover at best.
+    expect(coverAgainst(w, sq, enemyPos)).toBe(1);
+    // From its own side the house is behind it: the 5.1 terrain cap (light cover) at best.
     const behind = { x: lee.x + ux * 60, z: lee.z + uz * 60 };
-    expect(coverAgainst(w, sq, behind)).toBeLessThanOrEqual(2);
+    expect(coverAgainst(w, sq, behind)).toBeLessThanOrEqual(1);
     // Window fire: it sees (and is seen by) a squad beyond the house.
     const foe = place(w.spawnUnit(1, 'infantry', enemyPos, 0), enemyPos);
     expect(sightLine(w, sq, 1.6, foe, 0.9)).toBe(true);
@@ -67,9 +69,12 @@ describe('terrain and buildings in combat', () => {
     const hp = BUILDING.collapseHp.house;
     noteBuildingHit(w, at, hp * 0.6);
     expect(isCollapsed(w, k)).toBe(false);
+    expect(shieldBuilding(w, sq.pos, enemyPos)).toBe(k);
     noteBuildingHit(w, at, hp * 0.6);
     expect(isCollapsed(w, k)).toBe(true);
-    expect(coverAgainst(w, sq, enemyPos)).toBe(2);
+    // The ruin no longer shields; 5.1: lee and town are both light cover (1), so the level stays 1.
+    expect(shieldBuilding(w, sq.pos, enemyPos)).toBeLessThan(0);
+    expect(coverAgainst(w, sq, enemyPos)).toBe(1);
     w.units.delete(sq.id);
   });
 

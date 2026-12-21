@@ -5,6 +5,7 @@ import { econSecond, startBuilding } from '../src/sim/econ';
 import { ECON_WAR, econWorth, pickRaidTarget, planEconRaids, raidValue } from '../src/sim/econwar';
 import { investAppetite } from '../src/sim/econai';
 import { placeOwner } from '../src/sim/settlements';
+import { ENDGAME_ROLES_AB } from '../src/sim/storm';
 import type { EconBuilding, Place } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
@@ -75,7 +76,7 @@ describe('2.2 economic raids (V22_SPEC §5, AI)', () => {
     expect(pickRaidTarget(w, w.factions[0], 300)).toBeNull();
   });
 
-  it('launches a small party (2–4 squads) that demolishes the building', () => {
+  it('5.1 endgame: a duel (two sides left) sends no economic raid', () => {
     const w = makeWorld();
     const [a] = sites(w, 1);
     const b = build(w, 1, a, 'factory');
@@ -87,6 +88,28 @@ describe('2.2 economic raids (V22_SPEC §5, AI)', () => {
     w.tick = (ECON_WAR.firstS + 1) * w.tickHz;
     f.command.fullness = 0.9;
     planEconRaids(w, f);
+    expect(w.aliveUnits.filter((u) => u.owner === 0 && u.opRole === 'raid')).toHaveLength(0);
+  });
+
+  it('launches a small party (2–4 squads) that demolishes the building', () => {
+    const w = makeWorld();
+    const [a] = sites(w, 1);
+    const b = build(w, 1, a, 'factory');
+    const f = w.factions[0];
+    frontAt(w, b.pos);
+    for (let i = 0; i < 6; i++) w.spawnUnit(0, i === 0 ? 'engineer' : 'infantry', { x: b.pos.x - 200 + i * 6, z: b.pos.z }, f.fronts[0].id);
+    for (const u of w.aliveUnits) if (u.owner === 0) { u.behavior = 'advance'; u.ammo = 1; }
+    w.spatial.rebuild(w.aliveUnits);
+    w.tick = (ECON_WAR.firstS + 1) * w.tickHz;
+    f.command.fullness = 0.9;
+    // 5.1 endgame: two sides left is a duel, which sends no raids (storm.sideRolesCut). The raid logic
+    // itself is tested with that rule off.
+    ENDGAME_ROLES_AB.on = false;
+    try {
+      planEconRaids(w, f);
+    } finally {
+      ENDGAME_ROLES_AB.on = true;
+    }
     const party = w.aliveUnits.filter((u) => u.owner === 0 && u.opRole === 'raid');
     expect(party.length).toBeGreaterThanOrEqual(ECON_WAR.partyMin);
     expect(party.length).toBeLessThanOrEqual(ECON_WAR.partyMax);

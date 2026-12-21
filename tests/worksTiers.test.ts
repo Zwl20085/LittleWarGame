@@ -7,6 +7,7 @@ import { inMinefield, minefieldSecond, mineSpeedMul, startMinefield } from '../s
 import { garrisonOf, startStructure, structureDef, structureSiteOk } from '../src/sim/structures';
 import { needsWork, startUpgrade, tierStep } from '../src/sim/worksTiers';
 import { startLine } from '../src/sim/works';
+import { Ground } from '../src/sim/terrain';
 import type { Fort, Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -169,23 +170,46 @@ describe('absolute defence perimeter and observation ring', () => {
     expect(perimeterPosts(w)).toHaveLength(0);
   });
 
-  it('in fog the capital sees every hostile inside the observation ring (open mode: no ring)', () => {
+  // 5.1 (VISION, one mechanism): the capital watch radius comes from the vision table
+  // (rules vision.settlement.capital_m); this 3.0 ring, when enabled, may only extend it. The watch
+  // itself no longer depends on the ring flag; observationRadius reports the effective radius in fog.
+  it('in fog the capital watches the vision-table radius; the perimeter ring only extends it (open mode: no ring shown)', () => {
     expect(observationRadius(world())).toBe(0);
     const w = world(data, 'fog');
     const R = observationRadius(w);
-    expect(R).toBeGreaterThan(0);
+    const table = (data.rules as unknown as { vision: { settlement: { capital_m: number } } }).vision.settlement.capital_m;
+    expect(R).toBe(Math.max(table, data.rules.capital_defence!.observation.radius_m));
     const hq = w.hqPos(0);
-    // Inside the ring but behind the capital's own troops' sight, and far outside it.
-    const a = Math.atan2(w.hqPos(1).z - hq.z, w.hqPos(1).x - hq.x) + Math.PI;
-    const near = w.spawnUnit(1, 'recon', { x: hq.x + Math.cos(a) * R * 0.9, z: hq.z + Math.sin(a) * R * 0.9 }, w.factions[1].fronts[0].id);
+    // Roughly across the map axis (on the map, beyond the capital's own troops and starting villages'
+    // sight), on a bearing whose probe points are not in forest (dense forest interior stays hidden).
+    const a0 = Math.atan2(w.hqPos(1).z - hq.z, w.hqPos(1).x - hq.x) + Math.PI / 2;
+    const ray = (a: number, d: number): V2 => ({ x: hq.x + Math.cos(a) * d, z: hq.z + Math.sin(a) * d });
+    const clear = (a: number): boolean => [R * 0.9, 1100].every((d) => { const q = ray(a, d); return w.terrain.inBounds(q.x, q.z) && w.terrain.groundAt(q.x, q.z) !== Ground.Forest; });
+    let a = a0;
+    for (let k = 0; k < 40 && !clear(a); k++) a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.05;
+    expect(clear(a)).toBe(true);
+    const at = (d: number): V2 => ray(a, d);
+    const near = w.spawnUnit(1, 'recon', at(R * 0.9), w.factions[1].fronts[0].id);
     w.spatial.rebuild(w.aliveUnits);
     updateVisibility(w);
     expect(w.visibleTo[0].has(near.id)).toBe(true);
-    const off = { ...data, rules: { ...data.rules, capital_defence: { ...data.rules.capital_defence!, observation: { enabled: false, radius_m: R } } } };
+    // Ring flag off: the table watch stays.
+    const off = { ...data, rules: { ...data.rules, capital_defence: { ...data.rules.capital_defence!, observation: { enabled: false, radius_m: 1200 } } } };
     const w2 = world(off, 'fog');
-    const near2 = w2.spawnUnit(1, 'recon', { ...near.pos }, w2.factions[1].fronts[0].id);
+    expect(observationRadius(w2)).toBe(table);
+    const near2 = w2.spawnUnit(1, 'recon', at(table * 0.9), w2.factions[1].fronts[0].id);
+    const far2 = w2.spawnUnit(1, 'recon', at(1100), w2.factions[1].fronts[0].id);
     w2.spatial.rebuild(w2.aliveUnits);
     updateVisibility(w2);
-    expect(w2.visibleTo[0].has(near2.id)).toBe(false);
+    expect(w2.visibleTo[0].has(near2.id)).toBe(true);
+    expect(w2.visibleTo[0].has(far2.id)).toBe(false);
+    // Ring on at 1200 m: it extends the watch.
+    const ext = { ...data, rules: { ...data.rules, capital_defence: { ...data.rules.capital_defence!, observation: { enabled: true, radius_m: 1200 } } } };
+    const w3 = world(ext, 'fog');
+    expect(observationRadius(w3)).toBe(1200);
+    const far3 = w3.spawnUnit(1, 'recon', at(1100), w3.factions[1].fronts[0].id);
+    w3.spatial.rebuild(w3.aliveUnits);
+    updateVisibility(w3);
+    expect(w3.visibleTo[0].has(far3.id)).toBe(true);
   });
 });

@@ -229,7 +229,15 @@ describe('directive compliance (3.0, V30_SPEC §6)', () => {
     const f = world.factions[0];
     expect(issue(match, { type: 'setDirective', kind: 'defend', force: true })).toEqual({ ok: true });
     expect(f.directive.forced).toBe(true);
-    for (const s of f.fronts) expect(s.order).toMatchObject({ kind: 'defend', manual: true });
+    // 5.1 (army_scale 60 -> 36): seed 11 at 30 s puts faction 0's far front 2 within 500 m of a small
+    // faction-3 group, so the defend directive's own local counter-attack (frontresponse.hold, enemy <=
+    // counterRatio x the front) fires. A forced front still obeys: a binding defend, or that counter.
+    for (const s of f.fronts) {
+      expect(s.obey).toBe('forced');
+      if (s.response === 'resp.counter') expect(s.order).toMatchObject({ kind: 'attack', manual: true });
+      else expect(s.order).toMatchObject({ kind: 'defend', manual: true });
+    }
+    expect(f.fronts.filter((s) => s.order.kind === 'defend').length).toBeGreaterThanOrEqual(f.fronts.length - 1);
     expect(issue(match, { type: 'setDirective', kind: 'defend', force: false })).toEqual({ ok: true });
     expect(f.directive.forced).toBe(false);
     expect(issue(match, { type: 'setDirective', kind: 'defend', force: 'yes' as never })).toEqual({ ok: false, reason: 'BAD_VALUE' });

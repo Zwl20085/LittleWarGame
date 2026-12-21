@@ -9,6 +9,7 @@ import { frontUnits, issueFrontOrder, leaderless, thinkFronts, upkeepCommander }
 import { pickFront } from '../src/sim/production';
 import { HOME } from '../src/sim/homeguard';
 import { isCommander } from '../src/sim/formulas';
+import { reactionGroup } from '../src/sim/pickets';
 import type { Faction, Front, FrontOrder, Unit, Zone } from '../src/sim/types';
 import { desiredFronts, garrisonsZone, theatreAxes } from '../src/sim/theatre';
 import { barrageBonus, combatCount, FRONT_TIERS_AB, frontAccuracyMul, frontMoraleLossMul, frontReinforceWeight, frontSupplyWeight, lineLength, scaleFronts, strayCluster, tierFor, updateFrontTier } from '../src/sim/frontTiers';
@@ -311,18 +312,31 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
     expect(dist(s.order.a, p)).toBeLessThan(5);
     expect(s.posture).toBe('hold');
     const line = s.line!;
+    // 2.2: fresh units rearm at their production place before they march; those still on the way (or rearming) are not judged.
+    // 5.1: the 3.0 picket reaction group stands reaction_back_m (220 m) behind the line by design (pickets.ts
+    // postReaction, sent at intruders by infiltration.ts): it does not hold the line and is not judged.
+    const settled = (): Unit[] => lineTroops(world, 0, s.id).filter((u) => !u.routing && !u.manual && u.behavior === 'advance' && u.fortId === null && !u.rearming && !u.moving && !reactionGroup(s).includes(u.id));
+    // 5.1 robustness (the bar is unchanged): the old test judged one snapshot at 180 s, where the number of
+    // settled squads flipped between 2 and >= 3 from run to run of the same tree (a squad still shuffling into
+    // its slot at that very second). Now every second of a settle window 150-210 s is judged: each settled
+    // squad's offset in each sample counts toward the same 90 % / 80 m ratio, every sample must have nobody
+    // more than 80 m ahead, and at least 3 distinct squads must have been judged settled.
     let loose = 0;
-    for (let t = 0; t < 180; t++) {
+    const judged = new Set<number>();
+    const off: ReturnType<typeof lineOffset>[] = [];
+    for (let t = 0; t < 210; t++) {
       run(match, 1);
       loose += frontUnits(world, 0, s.id).filter((u) => u.spearhead !== null || isDetached(u, 0) || u.opRole === 'maneuver' || u.opRole === 'siege' || u.opRole === 'infiltrate').length;
+      if (t < 150) continue;
+      for (const u of settled()) {
+        judged.add(u.id);
+        off.push(lineOffset(u.pos, line.a, line.b, hq));
+      }
     }
     expect(loose).toBe(0);
     expect(s.reason.startsWith('reason.order.') || s.reason === 'reason.homeDefence').toBe(true);
-    // 2.2: fresh units rearm at their production place before they march; those still on the way (or rearming) are not judged.
-    const troops = lineTroops(world, 0, s.id).filter((u) => !u.routing && !u.manual && u.behavior === 'advance' && u.fortId === null && !u.rearming && !u.moving);
-    // 3.0 tuning (wheeled off-road 0.55): faster trucks leave more squads still shuffling into their slots at 180 s; 3 settled squads are judged.
-    expect(troops.length).toBeGreaterThanOrEqual(3);
-    const off = troops.map((u) => lineOffset(u.pos, line.a, line.b, hq));
+    // 3.0 tuning (wheeled off-road 0.55): faster trucks leave more squads still shuffling into their slots; 3 settled squads are judged.
+    expect(judged.size).toBeGreaterThanOrEqual(3);
     // 3.0 (roads, V30_SPEC §10): slower off-road movement shifts the slot layout by a few metres; one of ten units may stand 80–95 m off.
     expect(off.filter((o) => o.d <= 80).length / off.length).toBeGreaterThan(0.9);
     expect(off.every((o) => o.ahead <= 80)).toBe(true);

@@ -58,10 +58,11 @@ function scene(slope: (x: number, z: number) => number, tankType = 'medium_tank'
 }
 
 describe('Tank Desant riders (units stage 12)', () => {
-  it('are five new-art soldiers on the deck, with no 4.x kneeling batch', () => {
+  // 5.1 renderfix (Lead brief): at most four riders drawn (was five), two along each side of the deck.
+  it('are four new-art soldiers on the deck, with no 4.x kneeling batch', () => {
     const s = scene(() => 0);
     s.run(10);
-    expect(s.riders().length).toBe(5);
+    expect(s.riders().length).toBe(4);
     const b = (s.v as unknown as { batches: Map<string, { mesh: THREE.InstancedMesh }> }).batches.get('soldierKneel');
     expect(b?.mesh.count ?? 0).toBe(0);
     // Flat ground: every rider kneels 1.05 m above the ground.
@@ -88,10 +89,10 @@ describe('Tank Desant riders (units stage 12)', () => {
   it('a rider who falls leaves a body on the ground beside the hull', () => {
     const s = scene(() => 0);
     s.run(10);
-    // 8 men, 5 on the deck: down to 4 alive takes the three not drawn and one rider.
-    s.squad.hp = 40;
+    // 8 men, 4 on the deck (5.1 renderfix, was 5): down to 3 alive takes the four not drawn and one rider.
+    s.squad.hp = 30;
     s.run(3);
-    expect(s.riders().length).toBe(4);
+    expect(s.riders().length).toBe(3);
     expect(s.art.soldierList[0].corpseCount).toBe(1);
   });
 
