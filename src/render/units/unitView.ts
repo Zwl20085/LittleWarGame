@@ -65,6 +65,10 @@ export interface UnitView {
   cacheX: number;
   cacheZ: number;
   cacheFace: number;
+  /** 5.1: the tight-layout weight (squadTight.ts tightWeight) the cache was written with. */
+  cacheSpread: number;
+  /** 5.1: the trench bay a halted squad stands in (units/trenchView.ts cachedBay record). */
+  readonly bay: Float64Array;
   /** Stage 12: the stamp this unit was last drawn with (null: never / stamps off). */
   stamp: Float64Array | null;
   /** Stage 12: everything of it is in kept slots and its stamp held: skippable. */
@@ -93,4 +97,21 @@ export interface UnitView {
   mounted: boolean;
   /** Trailing truck of the column: x, z, heading (allocated on first mount). */
   convoy: Float32Array | null;
+}
+
+/**
+ * Stage 12 (allocation): fields rewritten every frame must not stay V8 "const" fields. A const
+ * double field that is re-stored with an equal value (a paused or still unit) allocates a heap
+ * number per store; one store of a different value turns the field mutable for the shared map
+ * (an in-place double box from then on). Done once per view at creation; values are restored.
+ * Evidence: Node only (.probe/units/allocbench.ts, EXP field writes: 8 B -> 0.3 B per write for x, z,
+ * heading, spd, still; 2026-12-09). No browser measurement yet: delete this if a browser heap
+ * re-profile (CDP sampling, units' share) shows no gain without it.
+ */
+export function markMutable(v: UnitView): void {
+  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, still, spd } = v;
+  v.x = -1.5; v.y = -1.5; v.z = -1.5; v.heading = -1.5; v.hFrom = -1.5; v.turretYaw = -1.5; v.tFrom = -1.5;
+  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.still = -1.5; v.spd = -1.5;
+  v.x = x; v.y = y; v.z = z; v.heading = heading; v.hFrom = hFrom; v.turretYaw = turretYaw; v.tFrom = tFrom;
+  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.still = still; v.spd = spd;
 }

@@ -2,6 +2,7 @@ import { audio, type AudioSession } from './audio';
 import type { GameData } from './data/types';
 import { GameRenderer } from './render/renderer';
 import { StartGate } from './render/perceptual/startGate';
+import { fogVeilOn } from './render/fogVeil';
 import { CommandBus, type CommandFail } from './sim/commands';
 import { createMatch, step, type Match } from './sim/sim';
 import { runToTick } from './sim/fastForward';
@@ -85,7 +86,7 @@ export class Game {
     this.audio = audio.session({ attract: this.attract, playerId: config.playerSlot, spectator });
     this.renderer.playerId = config.playerSlot;
     this.renderer.spectator = spectator;
-    this.renderer.fog = config.infoMode === 'fog' && !spectator;
+    this.renderer.fog = fogVeilOn(config, this.attract);
     this.applySettings(settings());
     this.offSettings = onSettingsChange((s) => this.applySettings(s));
     this.renderer.onQualityChange = () => this.hud?.toast(t('hud.qualityLowered'), 'warn');
@@ -173,6 +174,7 @@ export class Game {
     }
     this.renderer.day.drift = s.dayCycle;
     this.renderer.depthBlur = s.depthOfField;
+    this.renderer.units.countersMid = s.unitCountersMid;
   }
 
   private qualityApplied: Settings['quality'] | null = null;

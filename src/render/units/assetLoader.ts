@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { parseAsset, parseIndex, UNIT_ASSET_DIR, type SoldierAsset, type TankAsset, type UnitAsset } from './manifest';
+import { loadAssetTexture } from '../textures/textureCodec';
 
 /**
  * Loads the authored unit assets (5.0 Phase 4): manifest, per-asset description, GLB meshes,
@@ -90,19 +91,9 @@ async function fetchOk(fetcher: Fetcher, url: string): Promise<{ json(): Promise
   return r;
 }
 
+/** KTX2 copy or image (5.1, textures/textureCodec.ts); glTF UV convention: v = 0 at the top. */
 function loadTexture(url: string, srgb: boolean, repeat: boolean): Promise<THREE.Texture> {
-  return new THREE.TextureLoader().loadAsync(url).then((t) => {
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    // glTF UV convention: v = 0 at the top of the image.
-    t.flipY = false;
-    t.anisotropy = 4;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.needsUpdate = true;
-    return t;
-  });
+  return loadAssetTexture(url, { srgb, repeat });
 }
 
 async function loadMeshes(url: string, names: readonly string[]): Promise<THREE.BufferGeometry[]> {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadAssetTexture } from '../textures/textureCodec';
 import { VEG_ASSET_DIR, parseVegAsset, parseVegIndex, type VegAsset, type VegSpecies } from './manifest';
 
 /**
@@ -53,18 +54,9 @@ async function fetchJson(fetcher: VegFetcher, url: string): Promise<unknown> {
   return r.json();
 }
 
+/** KTX2 copy or image (5.1, textures/textureCodec.ts); glTF UV convention: v = 0 at the top. */
 function loadTexture(url: string, srgb: boolean): Promise<THREE.Texture> {
-  return new THREE.TextureLoader().loadAsync(url).then((t) => {
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    // glTF UV convention: v = 0 at the top of the image.
-    t.flipY = false;
-    t.anisotropy = 4;
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.needsUpdate = true;
-    return t;
-  });
+  return loadAssetTexture(url, { srgb });
 }
 
 async function loadMeshes(url: string, names: readonly string[]): Promise<THREE.BufferGeometry[]> {

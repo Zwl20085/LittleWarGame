@@ -19,10 +19,12 @@ export interface Settings {
    * so players who had the 3.0 tilt-shift (`depthBlur`, off by default) get the new default.
    */
   readonly depthOfField: boolean;
+  /** 5.1: small unit counters stay above the troops at the mid zoom (off: they fade in further out). */
+  readonly unitCountersMid: boolean;
 }
 
 const KEY = 'lwg.settings';
-const DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.55, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true };
+const DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.55, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false };
 const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'medium', 'low'];
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -44,6 +46,7 @@ function load(): Settings {
       checkUpdates: typeof v.checkUpdates === 'boolean' ? v.checkUpdates : DEFAULTS.checkUpdates,
       dayCycle: typeof v.dayCycle === 'boolean' ? v.dayCycle : DEFAULTS.dayCycle,
       depthOfField: typeof v.depthOfField === 'boolean' ? v.depthOfField : DEFAULTS.depthOfField,
+      unitCountersMid: typeof v.unitCountersMid === 'boolean' ? v.unitCountersMid : DEFAULTS.unitCountersMid,
       quality: QUALITIES.includes(v.quality as Settings['quality']) ? (v.quality as Settings['quality']) : DEFAULTS.quality,
     };
   } catch {

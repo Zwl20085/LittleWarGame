@@ -21,6 +21,7 @@ import { Throttle } from './throttle';
 import { BurnFades, FireClock } from './burnFades';
 import { townPropRecords } from '../townProps';
 import { ViewChange } from './viewChange';
+import { farFadeBand, ruralFade } from './ruralFade';
 
 /** The part of the ground scar map (render/ground/scarMap.ts) a collapse writes into. */
 export interface ScarScorch {
@@ -54,6 +55,8 @@ interface Entry {
   readonly ground: number;
   readonly centre: THREE.Vector3;
   readonly radius: number;
+  /** Countryside and village buildings: the far shell fades out on this px/m band at overview zoom (ruralFade.ts); null: never. */
+  readonly fade: readonly [number, number] | null;
 }
 
 export class BuildingArt {
@@ -206,7 +209,7 @@ export class BuildingArt {
       const ground = t.heightAt(b.x, b.z);
       const top = archetype === 'factory' || archetype === 'church' ? b.h * 2.7 : b.h + Math.max(b.w, b.d) * 0.6;
       this.entries.push({
-        k, b, archetype, seed: buildingSeed(b.x, b.z), ground,
+        k, b, archetype, seed: buildingSeed(b.x, b.z), ground, fade: farFadeBand(t.def, b),
         centre: new THREE.Vector3(b.x, ground + top / 2, b.z), radius: Math.hypot(b.w, b.d, top) / 2,
       });
     });
@@ -395,6 +398,12 @@ export class BuildingArt {
       } else {
         w = lvl === 0 ? blendOf(this.ppm[i], isRuin(i) ? r0 : t0) : lvl === 1 ? blendOf(this.ppm[i], t1) : 1;
       }
+      // 5.1: a rural (or village) building's simple shell dissolves into the ground at overview zoom.
+      const fade = this.entries[i].fade;
+      if (lvl === 2 && fade) {
+        w = ruralFade(this.ppm[i], fade);
+        if (Math.round(w * FADE_STEPS) === 0) lvl = -1;
+      }
       if (lvl >= 0) drawn.push(i);
       const e = this.entries[i];
       const state = lvl < 0 ? 0 : this.ledger.stateOf(e.k);
@@ -439,7 +448,7 @@ export class BuildingArt {
       } else if (lvl === 1) {
         this.pushShell(sl.l1, i, f);
         if (q < FADE_STEPS) this.pushShell(sl.l2, i, f + 2);
-      } else this.pushShell(sl.l2, i, 2);
+      } else this.pushShell(sl.l2, i, q < FADE_STEPS ? f : 2);
     }
     for (const l of all) l.end();
     // Buildings mid-fade need the next frames even with the camera at rest.

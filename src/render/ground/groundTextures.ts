@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadAssetArrayTexture } from '../textures/textureCodec';
 import { GROUND_FILES, GROUND_LAYER_COUNT, GROUND_LAYERS, groundTexFromSearch, metaMismatch, textureSetOrder, type GroundMeta, type GroundTexSet } from './groundLayers';
 
 /**
@@ -14,9 +15,12 @@ const BAKED_MEANS: readonly (readonly [number, number, number])[] = [
   [0.152, 0.121, 0.08], [0.106, 0.075, 0.04], [0.202, 0.182, 0.148], [0.079, 0.048, 0.023],
 ];
 
+/** A layer stack: decoded RGBA8 (placeholders, image path) or the compressed KTX2 copy. */
+export type GroundArrayTexture = THREE.DataArrayTexture | THREE.CompressedArrayTexture;
+
 export interface GroundTextureUniforms {
-  readonly uGAlb: { value: THREE.DataArrayTexture };
-  readonly uGNor: { value: THREE.DataArrayTexture };
+  readonly uGAlb: { value: GroundArrayTexture };
+  readonly uGNor: { value: GroundArrayTexture };
   /** Linear tint of each layer (r < 0: use the terrain vertex colour). */
   readonly uLayerTint: { value: THREE.Vector3[] };
   /** 1 / mean linear albedo of each layer (the texture's own colour is divided out). */
@@ -98,19 +102,39 @@ async function loadSet(u: GroundTextureUniforms, dir: string, scale: number): Pr
   const meta: unknown = await metaRes.json();
   const bad = metaMismatch(meta);
   if (bad) throw new Error(bad);
-  const [alb, nor] = await Promise.all([decode(`${dir}${GROUND_FILES.albedo}`, scale), decode(`${dir}${GROUND_FILES.normal}`, scale)]);
-  const size = alb.w;
-  if (alb.h !== size * GROUND_LAYER_COUNT || nor.w !== size || nor.h !== alb.h) throw new Error(`stack is ${alb.w}x${alb.h}, expected ${size}x${size * GROUND_LAYER_COUNT}`);
+  const stacks = (await compressedStacks(dir, scale)) ?? (await decodedStacks(dir, scale));
   (meta as GroundMeta).layers.forEach((l, i) => {
     u.uLayerInvMean.value[i].set(1 / l.mean[0], 1 / l.mean[1], 1 / l.mean[2]);
     u.uLayerScale.value[i] = 1 / l.tile;
   });
   const oldA = u.uGAlb.value;
   const oldN = u.uGNor.value;
-  u.uGAlb.value = arrayTexture(alb.data, size, true);
-  u.uGNor.value = arrayTexture(nor.data, size, false);
+  u.uGAlb.value = stacks.alb;
+  u.uGNor.value = stacks.nor;
   oldA.dispose();
   oldN.dispose();
+}
+
+type LayerStacks = { alb: GroundArrayTexture; nor: GroundArrayTexture };
+
+/** The shipped images, decoded and uploaded as RGBA8 (three generates the mips). */
+async function decodedStacks(dir: string, scale: number): Promise<LayerStacks> {
+  const [alb, nor] = await Promise.all([decode(`${dir}${GROUND_FILES.albedo}`, scale), decode(`${dir}${GROUND_FILES.normal}`, scale)]);
+  const size = alb.w;
+  if (alb.h !== size * GROUND_LAYER_COUNT || nor.w !== size || nor.h !== alb.h) throw new Error(`stack is ${alb.w}x${alb.h}, expected ${size}x${size * GROUND_LAYER_COUNT}`);
+  return { alb: arrayTexture(alb.data, size, true), nor: arrayTexture(nor.data, size, false) };
+}
+
+/** The KTX2 copies (5.1), when both are listed and the GPU takes BC7/ASTC; null otherwise. */
+async function compressedStacks(dir: string, scale: number): Promise<LayerStacks | null> {
+  const [alb, nor] = await Promise.all([
+    loadAssetArrayTexture(`${dir}${GROUND_FILES.albedo}`, GROUND_LAYER_COUNT, scale, { srgb: true }),
+    loadAssetArrayTexture(`${dir}${GROUND_FILES.normal}`, GROUND_LAYER_COUNT, scale, { srgb: false }),
+  ]);
+  if (alb && nor && alb.image.width === nor.image.width) return { alb, nor };
+  alb?.dispose();
+  nor?.dispose();
+  return null;
 }
 
 /**

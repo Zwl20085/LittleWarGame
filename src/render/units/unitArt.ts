@@ -3,13 +3,16 @@ import { setGunTip, SOLDIER_SCALE } from '../unitModels';
 import type { UnitView } from './unitView';
 import type { LoadedAsset, LoadProgress } from './assetLoader';
 import { loadUnitAssets } from './assetLoader';
-import { copyLodView, newLodView, setLodView, viewChanged } from './lod';
+import { copyLodView, newLodView, ppmAt, setLodView, viewChanged } from './lod';
+import { boostAt, boostFromSearch, HARDWARE_BOOST, midLiftAt, rampPhase, SOLDIER_BOOST, withLodPpm } from './lodTable';
+import { TANK_MID_LIFT } from './tankMaterial';
 import { kitVariant, type SquadRole } from './kits';
 import { drawVehicle, FrozenVehicles, newFrozen } from './tankFreeze';
 import { GUN_REST_ELEV, newTankMotion, TankArt, type TankMotion, type TankPose } from './tankArt';
 import { SoldierArt, type GroupSlots } from './soldierArt';
 import { deadLives } from './life';
 import { UnitWarmUp, type WarmHost } from './warmUp';
+import { BlastMemory } from './blastMemory';
 import {
   advanceClipIn, AnimTracks, CLIP_INDEX, MOVE_SPEED, needsRebase, soldierTraits,
   type ClipName, type PoseInput, type SoldierTraits,
@@ -87,11 +90,6 @@ interface Traits extends SoldierTraits {
 
 /** Cached posture codes of UnitViews (0 stand, 1 kneel, 2 prone). */
 const POSTURES: readonly PoseInput['posture'][] = ['stand', 'kneel', 'prone'];
-/** Recent explosions remembered for blast deaths: (x, z, radius, time) per slot. */
-const BLAST_SLOTS = 32;
-const BLAST_WINDOW_S = 0.6;
-/** Smallest blast radius (m) that throws a soldier. */
-const BLAST_MIN_R = 6;
 
 /** True when none of the first n members is in a clip that will hand over by itself. */
 function settled(tr: AnimTracks, n: number): boolean {
@@ -146,8 +144,7 @@ export class UnitArt {
   private readonly squads = new Map<number, SquadAnim>();
   private tankList: TankArt[] = [];
   private soldierList: SoldierArt[] = [];
-  private readonly blasts = new Float32Array(BLAST_SLOTS * 4).fill(-1e9);
-  private blastAt = 0;
+  private readonly blasts = new BlastMemory();
   private readonly poseIn: { speed: number; posture: PoseInput['posture']; firing: boolean } = { speed: 0, posture: 'stand', firing: false };
   /**
    * Stage 10: per-soldier values travel in typed arrays, not as arguments: a double passed to a
@@ -175,7 +172,15 @@ export class UnitArt {
   private frustum = new THREE.Frustum();
   private readonly pose: TankPose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, scale: 1, turretRel: 0, gunElev: GUN_REST_ELEV, recoil: 0, setup: 0, color: new THREE.Color() };
 
+  /** 5.1 (lodTable.ts): mid-zoom size boosts (`?unitboost=` / `?hwboost=`); thresholds from the table unless `?lodtable=off`. */
+  boost: number;
+  hardwareBoost: number;
+  private readonly lodTable: boolean;
+
   constructor(parent: THREE.Object3D, search = typeof location === 'undefined' ? '' : location.search) {
+    this.boost = boostFromSearch(search, 'unitboost', SOLDIER_BOOST.factor);
+    this.hardwareBoost = boostFromSearch(search, 'hwboost', HARDWARE_BOOST.factor);
+    this.lodTable = !/[?&]lodtable=off(&|$)/.test(search);
     this.halfRate = !/[?&]unithalf=off(&|$)/.test(search);
     this.spread = /[?&]unitspread=on(&|$)/.test(search);
     this.liveGroups = !/[?&]unitslim=off(&|$)/.test(search);
@@ -198,7 +203,7 @@ export class UnitArt {
   attach(loaded: readonly LoadedAsset[]): void {
     const arts = new Map<LoadedAsset, TankArt | SoldierArt>();
     const lives = deadLives(typeof location === 'undefined' ? '' : location.search);
-    for (const l of loaded) arts.set(l, 'wreckLods' in l ? new TankArt(this.group, l, lives) : new SoldierArt(this.group, l, lives));
+    for (const l of loaded.map((x) => (this.lodTable ? withLodPpm(x) : x))) arts.set(l, 'wreckLods' in l ? new TankArt(this.group, l, lives) : new SoldierArt(this.group, l, lives));
     // A unit type may have both a prop and figures (the commander's post and his staff): the
     // first asset of each kind serves it.
     for (const [l, art] of arts) {
@@ -243,6 +248,8 @@ export class UnitArt {
     const v = this.lod;
     const persp = (camera as THREE.PerspectiveCamera).isPerspectiveCamera === true;
     setLodView(v, p.x, p.y, p.z, ppmCentre, targetDist, persp);
+    for (const s of this.soldierList) s.setBoost(v, this.boost);
+    midLiftAt(ppmCentre, TANK_MID_LIFT.value);
     // A real camera change may change a parked vehicle's level: bump the version (wakes them).
     if (viewChanged(this.viewAt, v, VIEW_EPS)) {
       this.viewVersion++;
@@ -279,9 +286,14 @@ export class UnitArt {
   tankPose(): TankPose {
     return this.pose;
   }
+  /** 5.1: hardware size factor at a point under this frame's camera (lodTable.ts HARDWARE_BOOST). */
+  hardwareScaleAt(x: number, y: number, z: number): number { return boostAt(ppmAt(this.lod, x, y, z), HARDWARE_BOOST, this.hardwareBoost); }
+  /** 5.1: soldier size factor the shader gives a figure at a point under this frame's camera (lodTable.ts SOLDIER_BOOST). */
+  soldierScaleAt(x: number, y: number, z: number): number { return boostAt(ppmAt(this.lod, x, y, z), SOLDIER_BOOST, this.boost); }
 
-  /** drawTank with the pose already in tankPose(). */
+  /** drawTank with the pose already in tankPose() (its scale takes the hardware boost here). */
   drawTankPosed(art: TankArt, id: number, dt: number): void {
+    this.pose.scale *= this.hardwareScaleAt(this.pose.x, this.pose.y, this.pose.z);
     let m = this.motion.get(id);
     if (!m) {
       m = newTankMotion();
@@ -304,7 +316,7 @@ export class UnitArt {
   wreckTank(id: number, x: number, y: number, z: number, heading: number, pitch: number, roll: number, scale: number, type?: string): boolean {
     const art = this.tankOfView.get(id) ?? (type !== undefined ? this.tanks.get(type) : undefined);
     if (!art) return false;
-    art.addWreck(this.time, x, y, z, heading, pitch, roll, scale, this.lod, this.frustum);
+    art.addWreck(this.time, x, y, z, heading, pitch, roll, scale * this.hardwareScaleAt(x, y, z), this.lod, this.frustum);
     return true;
   }
 
@@ -396,7 +408,9 @@ export class UnitArt {
 
   /**
    * The levels unit `id`'s kept art would take at (x, y, z) under this frame's camera (squad and
-   * vehicle levels, packed): part of the stamp, so a zoom across a level boundary redraws.
+   * vehicle levels, packed): part of the stamp, so a zoom across a level boundary redraws. 5.1: plus
+   * half the boost ramp phase (lodTable.ts rampPhase) in the fraction, so a zoom that changes a
+   * size or a squad's opening redraws it.
    */
   stampLevel(id: number, x: number, y: number, z: number): number {
     const q = this.squads.get(id);
@@ -411,7 +425,7 @@ export class UnitArt {
       const ct = this.tankOfView.get(UnitArt.convoyId(id, k));
       cv = cv * 16 + (cm && ct ? ct.lodAt(this.lod, cm.x, y, cm.z, cm.lod) + 1 : 0);
     }
-    return ((sq + 1) * 16 + (vh + 1)) * 256 + cv;
+    return ((sq + 1) * 16 + (vh + 1)) * 256 + cv + rampPhase(ppmAt(this.lod, x, y, z)) * 0.5;
   }
 
   /** The squad's level of detail this frame (squadLod), -1 if not picked yet. */
@@ -664,8 +678,7 @@ export class UnitArt {
   /** `keepOut` (optional): more ground the body may not land on (a Desant rider: the tank's hull). */
   killSoldier(art: SoldierArt, id: number, k: number, x: number, y: number, z: number, face: number, scale: number, color: THREE.Color, variant: number, seed: number, keepOut: BlockedAt | null = null): void {
     const q = this.squads.get(id);
-    const b = this.nearBlast(x, z);
-    const blast = b >= 0 ? { x: this.blasts[b * 4], z: this.blasts[b * 4 + 1] } : null;
+    const blast = this.blasts.near(x, z, this.time);
     // Stage 12: a seeded fall angle, spot off the slot and hashed pose (corpseVariety.ts).
     const g = this.corpseGround;
     const p = this.fall;
@@ -690,24 +703,7 @@ export class UnitArt {
 
   /** Remember an explosion (blast deaths nearby in the next moment). */
   noteExplosion(x: number, z: number, radius: number): void {
-    if (radius < BLAST_MIN_R) return;
-    const o = this.blastAt * 4;
-    this.blasts[o] = x;
-    this.blasts[o + 1] = z;
-    this.blasts[o + 2] = radius;
-    this.blasts[o + 3] = this.time;
-    this.blastAt = (this.blastAt + 1) % BLAST_SLOTS;
-  }
-
-  /** The recent explosion slot whose blast reaches (x, z), or -1. */
-  private nearBlast(x: number, z: number): number {
-    for (let i = 0; i < BLAST_SLOTS; i++) {
-      const o = i * 4;
-      if (this.time - this.blasts[o + 3] > BLAST_WINDOW_S) continue;
-      const r = this.blasts[o + 2] * 1.2;
-      if ((x - this.blasts[o]) ** 2 + (z - this.blasts[o + 1]) ** 2 < r * r) return i;
-    }
-    return -1;
+    this.blasts.note(x, z, radius, this.time);
   }
 
   end(dt0: number, frustum: THREE.Frustum): void {

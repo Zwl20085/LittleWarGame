@@ -10,6 +10,10 @@ import { MOVE_SPEED, type PoseInput } from './animClips';
 import type { InstanceBatch } from '../instancing';
 import type { SoldierArt } from './soldierArt';
 import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
+import { ppmAt } from './lod';
+import { tightSlots, tightStateOf, tightWeight } from './squadTight';
+import { bayFacingFor, layBay, TRENCH_POSE, trenchIndex } from '../trenchPose';
+import { bayCurrent, bayFacing, bayManX, bayManZ, cachedBay, clearBay, trenchSink } from './trenchView';
 import { markEnd, markStart } from './syncMarks';
 import type { UnitView } from './unitView';
 import { CORPSE_LIFT, WALKING, type ViewHost } from './viewHost';
@@ -122,6 +126,22 @@ const FIRING_S = 2.5;
 const _slot: [number, number] = [0, 0];
 /** Scratch: per-soldier slot targets (x, z pairs; squads of up to 128). */
 const _tgt = new Float32Array(256);
+/** Scratch: per-soldier tight slots (forward, right pairs; squadTight.ts), the slots walked to and their front-to-back order. */
+const _tight = new Float64Array(256);
+const _goalMix = new Float32Array(256);
+const _orderMix = new Uint8Array(128);
+
+/**
+ * The slots squad v's men walk to this redraw: the pattern's own slots close in, closing up to the
+ * squad's tight slots (squadTight.ts) by weight tw at the mid zoom. The men walk between them like
+ * between patterns, so a zoom or a change of state never pops a man.
+ */
+function walkedSlots(v: UnitView, sit: Situation, n: number, seed: number, tw: number): void {
+  tightSlots(tightStateOf(sit), n, seed, _tight);
+  const g = v.goal;
+  for (let i = 0; i < n * 2; i++) _goalMix[i] = g[i] + (_tight[i] - g[i]) * tw;
+  sortSlots(_goalMix, n, _orderMix);
+}
 /** Scratch: one soldier blob (x, y, z, facing cos, sin) for ViewHost.soldierBlobAt (no boxed doubles; stage 12). */
 const _blobIn = new Float64Array(5);
 /** Scratch: stepSoldierIn's (tx, tz, rest face, cap, dt) (stage 12). */
@@ -169,6 +189,28 @@ function spreadFrame(h: ViewHost, v: UnitView, n: number, dt: number, art: Soldi
     h.soldierBlobAt(b, 0, false);
   }
   return true;
+}
+
+/** Drawn sink of a man in a bay (units/trenchView.ts; constant, read once). */
+const TRENCH_SINK = trenchSink();
+/** The bay layout's index and squad (module scratch: no closure per squad per frame). */
+let _bayIndex: ReturnType<typeof trenchIndex> = null;
+let _bayUnit: Unit | null = null;
+const layoutBay = (x: number, z: number, n: number, out: Float64Array, o: number): number => {
+  const i = layBay(_bayIndex!, x, z, _bayUnit!.id, n, _bayUnit!.vseed, out, o);
+  return i < 0 ? NaN : bayFacingFor(_bayIndex!, i, _bayUnit!.owner);
+};
+
+/** Is halted squad v (unit u) standing in a finished trench bay? Laid out and cached per view (units/trenchView.ts). */
+function inBay(h: ViewHost, v: UnitView, u: Unit): boolean {
+  // No works at all (and the units' test worlds, which carry none): nothing to look up.
+  const ix = trenchIndex(h.world);
+  if (!ix) return false;
+  _bayIndex = ix;
+  _bayUnit = u;
+  // A new layout (a bay finished, a neighbour arrived) must not reuse last frame's matrices.
+  if (!bayCurrent(v.bay, v.x, v.z, ix.token, v.members)) v.settled = false;
+  return cachedBay(v.bay, v.x, v.z, ix.token, v.members, layoutBay);
 }
 
 /** The 4.x batches of a squad without art (module scratch, refilled per squad; read only on that path). */
@@ -224,17 +266,22 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const sit: Situation = u.moraleState === 'pinned' ? 'pinned'
     : (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
       : moving ? (w.terrain.groundAt(v.x, v.z) === Ground.Road ? 'road' : 'moving') : 'idle';
-  const face = target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : v.heading;
+  // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
+  const bay = !moving && inBay(h, v, u);
+  if (moving) clearBay(v.bay);
+  const face = bay ? bayFacing(v.bay) : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : v.heading;
   // Halted squads re-face only on a real change (keeps the static matrix cache valid).
   if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > 0.04) v.patternFace = face;
-  const pattern = choosePattern(u.vseed, sit);
+  const pattern = bay ? 'trench' : choosePattern(u.vseed, sit);
   const n = v.members;
   if (pattern !== v.pattern || n !== v.patternN) {
     v.pattern = pattern;
     v.patternN = n;
     v.settled = false;
     for (let k = 0; k < n; k++) {
-      slot(pattern, k, n, u.vseed, _slot);
+      // In a bay the men's places come from the bay layout (trenchView.ts); these only order them.
+      if (pattern === 'trench') { _slot[0] = 0; _slot[1] = (k - (n - 1) / 2) * TRENCH_POSE.stepM; }
+      else slot(pattern, k, n, u.vseed, _slot);
       v.goal[k * 2] = _slot[0];
       v.goal[k * 2 + 1] = _slot[1];
       // Per-soldier constants: facing jitter and pose roll.
@@ -256,8 +303,10 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const gunB = _b4x.gun!;
   if (art) h.art!.squadLodOf(art, v, n);
   const firing = art !== undefined && u.lastFiredAt > w.time - FIRING_S;
+  // 5.1: men walk to their squad's tight slots at the mid zoom (squadTight.ts), not in a bay.
+  const tw = art && !bay ? tightWeight(ppmAt(h.art!.lod, v.x, v.y, v.z)) : 0;
   if (art && moving && u.moving && spreadFrame(h, v, n, dt, art, blobs)) return;
-  if (v.settled && v.drawn && !moving && v.cacheN === n && v.cacheSit === sit && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
+  if (v.settled && v.drawn && !moving && v.cacheSpread === tw && v.cacheN === n && v.cacheSit === sit && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
     if (art) {
       const t0 = markStart();
       h.art!.drawCachedSquad(art, v, n, firing, u.vseed);
@@ -292,16 +341,24 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const ca = Math.cos(moving ? v.heading : restFace);
   const sa = Math.sin(moving ? v.heading : restFace);
   const cap = walkCap(v.spd);
+  if (tw > 0) walkedSlots(v, sit, n, u.vseed, tw);
+  const goal = tw > 0 ? _goalMix : v.goal;
   let settled = !moving;
   if (moving) {
     const ti = _trailIn;
     ti[0] = v.x; ti[1] = v.z; ti[2] = ca; ti[3] = sa;
-    trail.placeAllFrom(ti, v.goal, v.order, n, _tgt);
+    trail.placeAllFrom(ti, goal, tw > 0 ? _orderMix : v.order, n, _tgt);
   }
   else {
     for (let k = 0; k < n; k++) {
-      const fwd = v.goal[k * 2];
-      const right = v.goal[k * 2 + 1];
+      // In a bay the men stand on the drawn floor of the bay chain (trenchPose.ts layBay).
+      if (bay) {
+        _tgt[k * 2] = bayManX(v.bay, k);
+        _tgt[k * 2 + 1] = bayManZ(v.bay, k);
+        continue;
+      }
+      const fwd = goal[k * 2];
+      const right = goal[k * 2 + 1];
       _tgt[k * 2] = v.x + ca * fwd - sa * right;
       _tgt[k * 2 + 1] = v.z + sa * fwd + ca * right;
     }
@@ -341,7 +398,12 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       tilt = -1.25;
       lift = 0.2 * SOLDIER_SCALE;
     } else if ((sit === 'engaged' && r <= 0.6) || (sit === 'idle' && r < 0.3)) kneel = true;
-    if (kneel && k === 1 && v.spec.gunner) {
+    if (bay) {
+      // On the fire step: everyone stands (kneeling or prone men would vanish into the cut).
+      kneel = false;
+      tilt = 0;
+      lift = 0;
+    } else if (kneel && k === 1 && v.spec.gunner) {
       // The LMG gunner goes prone behind his gun instead of kneeling.
       kneel = false;
       tilt = -1.25;
@@ -356,6 +418,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       h.groundInto(gc, k * 3);
       gy = gc[k * 3 + 2];
     }
+    if (bay) gy -= TRENCH_SINK;
     if (art) {
       // Authored soldier: the pose comes from the animation clips, not from tilt and lift.
       const posture = tilt < -1 ? 'prone' : kneel ? 'kneel' : 'stand';
@@ -397,6 +460,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   }
   v.settled = settled;
   v.cacheN = n;
+  v.cacheSpread = tw;
   v.cacheSit = sit;
   v.cacheX = v.x;
   v.cacheZ = v.z;

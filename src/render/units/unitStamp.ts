@@ -1,6 +1,7 @@
 import type { Unit } from '../../sim/types';
 import type { World } from '../../sim/world';
 import type { UnitView } from './unitView';
+import { trenchToken } from '../trenchPose';
 
 /**
  * Units stage 12: the per-unit change stamp. Everything a unit's drawing reads (drawSquad,
@@ -39,7 +40,7 @@ export interface StampFrame {
 }
 
 /** Numbers per stamp (see stampUnit). */
-export const STAMP_SIZE = 33;
+export const STAMP_SIZE = 34;
 
 /**
  * Write unit u's stamp into `out`. `level` is the unit's level of detail this frame (squad or
@@ -61,6 +62,9 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[31] = v.y;
   // A squad still walking its men into their slots changes every frame (squadView sets settled).
   out[32] = v.settled ? 1 : 0;
+  // 5.1: a halted squad is laid out in the bay under it (trenchView.ts): redrawn when a bay is
+  // finished or lost, or a squad comes into or leaves a bay (one token per tick, trenchPose.ts).
+  out[33] = !u.moving && v.spec.body === null && v.spec.turret === null ? trenchToken(w) : 0;
 }
 
 /** Same stamp (exact: any change, however small, redraws). */

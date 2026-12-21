@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { CONTESTED, type FrontlineField } from '../sim/frontline';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
-import type { Place } from '../sim/types';
+import type { Fort, Place } from '../sim/types';
 import type { Match } from '../sim/sim';
 import type { Ground } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
@@ -17,7 +16,7 @@ import { PostPipeline } from './post/postPipeline';
 import { allLoaded, registerWarmVariants, ShaderWarm, unregisterWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
 import { autoShadowsOff, ShadowSuppress, shadowsOffWanted } from './perceptual/shadowSuppress';
 import { addSunThenFill } from './perceptual/lightOrder';
-import { PHASE1_LIGHT, POST_TIERS, postFromSearch } from './post/postSettings';
+import { POST_TIERS, postFromSearch } from './post/postSettings';
 import { fillPostView, newPostView } from './post/postView';
 import { rayToGround } from './picking';
 import { fitSunShadow } from './shadowFit';
@@ -32,22 +31,23 @@ import { ObjectiveMarkers } from './objectiveMarkers';
 import { deviceHint, initialLevel, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
 import { OrderLines } from './orderLines';
-import { RouteInk, type RingSpec, type RouteSpec } from './overlay/routeInk';
+import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
-import { FieldDiff } from './overlay/fieldDiff';
-import { paintFieldCells, uploadRect } from './overlay/fieldUpload';
-import { clothFlag, FLAG_TIME } from './flags';
+import { FLAG_TIME } from './flags';
 import { FieldWorks, isLineWork } from './fieldWorks';
 import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { structureKind } from './structureKinds';
-import { FrontLines } from './frontLines';
-import { fortModel } from './models';
-import { PontoonView } from './pontoon';
 import { RailField } from './railField';
+import { buildCityMarkers } from './cityMarkers';
+import { FrontPainter } from './frontPainter';
+import { LooseForts } from './looseForts';
+import { SelectionOverlays } from './selectionOverlays';
+import { createSun } from './sunLight';
 import { ScreenOverlay } from './screenOverlay';
+import { FogShroud } from './fogShroud';
 import { TerrainView } from './terrainView';
 import { UnitCounters } from './unitCounters';
 import { UnitViews } from './unitViews';
@@ -56,6 +56,7 @@ import { unitArtEnabled } from './units/manifest';
 import { BuildingArt } from './buildings/buildingArt';
 import { buildingArtEnabled, forcedRuinShare, levelFadeMode, ruinPropsTopple } from './buildings/manifest';
 import { townTrees } from './townProps';
+import { configureTextureCodec } from './textures/textureCodec';
 import type { TownTreeSink } from './vegetation/townTrees';
 
 /** Quality setting to the ground's start tier (groundTiers.ts). */
@@ -96,6 +97,8 @@ export class GameRenderer {
   readonly effects: Effects;
   readonly layers: Layers = { front: true, supply: false, ranges: false, fronts: true, terrain: false };
   readonly overlay: ScreenOverlay;
+  /** 5.1 fog-of-war veil over the ground the player does not see (fogShroud.ts). */
+  private readonly fogShroud: FogShroud;
   private readonly counters: UnitCounters;
   private readonly sun: THREE.DirectionalLight;
   /** Unit vector toward the sun (afternoon light from the north-west). */
@@ -109,9 +112,12 @@ export class GameRenderer {
    * frame pipeline (on by default). `?post=off`: ignored, as the Phase 1a default (no tilt-shift).
    */
   depthBlur = true;
+  /** 5.1 start screen: pure diorama, see setDiorama. */
+  private diorama = false;
+  private cityRings: THREE.Mesh[] = [];
   private readonly objectiveMarkers: ObjectiveMarkers;
-  private readonly fortViews = new Map<number, THREE.Group>();
-  private readonly pontoonViews = new Map<number, PontoonView>();
+  /** Pontoons and the 4.x field cover / bunker models (looseForts.ts). */
+  private readonly looseForts: LooseForts;
   private readonly railField: RailField;
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
@@ -127,22 +133,18 @@ export class GameRenderer {
   private readonly opArrows: OpArrows;
   /** Supreme-HQ standing orders and the order being placed (2.0). */
   readonly orderLines: OrderLines;
-  /** 5.0 map ink for the rally routes and supply lines / rings (drawOverlays). */
+  /** 5.0 map ink for the rally routes and supply lines / rings (selectionOverlays.ts). */
   private readonly routeInk: RouteInk;
+  /** Route, supply and range lines of the player and the selection (selectionOverlays.ts). */
+  private readonly selOverlays: SelectionOverlays;
+  /** The control field on the ground and its ink contact lines (frontPainter.ts). */
+  private readonly front: FrontPainter;
   /** 5.0: unit-counter screen mask (last frame) under which the order and operation ink fades. */
   private readonly counterMask = new CounterMask();
   private readonly counterBoxes = new Float32Array(4 * 4096);
-  private readonly routeScratch: RouteSpec[] = [];
-  private readonly ringScratch: RingSpec[] = [];
-  /** Reused by syncForts (no per-frame Set). */
-  private readonly fortSeen = new Set<number>();
-  private readonly overlayGroup = new THREE.Group();
   private readonly orderMarkers: { mesh: THREE.Mesh; life: number }[] = [];
-  private frontVersion = -1;
   private readonly raycaster = new THREE.Raycaster();
   private readonly labels: MapLabels;
-  private overlayTimer = 0;
-  private overlayKey = '';
   playerId = 0;
   /** Spectating: operation arrows are drawn for every faction (thinner). */
   spectator = false;
@@ -189,6 +191,8 @@ export class GameRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly match: Match) {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
+    configureTextureCodec(this.renderer, (what, err) => console.warn(`[textures] ${what}`, err));
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.post ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -209,22 +213,7 @@ export class GameRenderer {
     // Fixed in world space (lights the south faces the default camera sees); no shadows.
     const fill = new THREE.DirectionalLight(this.light.fillColor, this.light.fillIntensity);
     fill.position.copy(LIGHT.fillDir).multiplyScalar(1000);
-    this.sun = new THREE.DirectionalLight(LIGHT.sunColor, LIGHT.sunIntensity);
-    this.sun.castShadow = true;
-    const shadowSize = this.post ? POST_TIERS[0].shadowMap : 2048;
-    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
-    if (this.post) this.sun.shadow.radius = PHASE1_LIGHT.pcfRadius;
-    // Bias follows the shadow texel size every frame (see frame()): a fixed 0.6 m normal bias
-    // detached every shadow from its caster at close zoom (texels ~5 cm), so units floated.
-    this.sun.shadow.bias = -0.0002;
-    this.sun.shadow.normalBias = 0.6;
-    const sc = this.sun.shadow.camera;
-    sc.left = -260;
-    sc.right = 260;
-    sc.top = 260;
-    sc.bottom = -260;
-    sc.near = 10;
-    sc.far = 1500;
+    this.sun = createSun(this.post);
     // Sun before fill: shaders that index directionalLights take the sun as [0] (lightOrder.ts names them).
     addSunThenFill(this.scene, this.sun, fill);
     this.tilt.prewarm(this.renderer);
@@ -306,7 +295,12 @@ export class GameRenderer {
       return false;
     };
     this.scene.add(this.effects.group);
-    this.ink.add(this.overlayGroup, this.frontLines.mesh);
+    this.fogShroud = new FogShroud(w.terrain);
+    this.scene.add(this.fogShroud.mesh);
+    this.front = new FrontPainter(this.renderer, this.terrainView, w);
+    this.selOverlays = new SelectionOverlays(match);
+    this.ink.add(this.selOverlays.group, this.front.lines.mesh);
+    this.looseForts = new LooseForts(this.scene, w.terrain, this.effects);
     // Burning wrecks are effect streams started by the vehicle's death event (fx/streams.ts).
     this.units.onWreckFire = null;
     this.units.onTrackDust = (x, y, z, h) => this.effects.trackDust(x, y, z, h);
@@ -316,6 +310,9 @@ export class GameRenderer {
     this.effects.setTowns(w.objectives.filter((o) => o.kind !== 'point').map((o) => ({ x: o.pos.x, z: o.pos.z, r: Math.max(30, o.radius), y: w.terrain.heightAt(o.pos.x, o.pos.z) })));
     this.fieldWorks = new FieldWorks(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888');
     this.scene.add(this.fieldWorks.group);
+    // 5.1: bare earth under and behind trench bays on the ground's scar map.
+    this.fieldWorks.setScarSink(this.terrainView.scars ?? null);
+    this.fieldWorks.setSurface((x, z) => this.terrainView.surfaceAt(x, z));
     this.structureViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     this.scene.add(this.structureViews.group);
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
@@ -344,7 +341,7 @@ export class GameRenderer {
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
       (window as unknown as { __inkDemo?: (x: number, z: number, k?: number) => void }).__inkDemo = (x, z, k) => runInkDemo({
-        opArrows: this.opArrows, orderLines: this.orderLines, routeInk: this.routeInk, frontLines: this.frontLines,
+        opArrows: this.opArrows, orderLines: this.orderLines, routeInk: this.routeInk, frontLines: this.front.lines,
         heightAt: (px, pz) => w.terrain.heightAt(px, pz), towns: w.terrain.def.towns, colors: w.factions.map((f) => f.color), size: [w.terrain.width, w.terrain.depth],
       }, x, z, k);
     }
@@ -357,7 +354,7 @@ export class GameRenderer {
     if (this.terrainView.snow?.winter) this.terrainView.vegetation?.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
     this.railField.onSteam = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.railField.group);
-    this.buildCities();
+    this.cityRings = buildCityMarkers(this.scene, w);
     this.freezeStatic();
   }
 
@@ -375,44 +372,11 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.effects.group, this.overlayGroup, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group]) {
+    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
     this.scene.updateMatrixWorld(true);
-  }
-
-  private buildCities(): void {
-    const w = this.match.world;
-    for (const f of w.factions) {
-      const c = w.cityOf(f.id);
-      const y = w.terrain.heightAt(c.hq.x, c.hq.z);
-      const g = new THREE.Group();
-      const stone = new THREE.MeshStandardMaterial({ color: '#cfc6b0', roughness: 0.95 });
-      const roof = new THREE.MeshStandardMaterial({ color: '#5f5a52', roughness: 0.9 });
-      const main = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 16), stone);
-      main.position.y = 6;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(24, 2, 18), roof);
-      top.position.y = 13;
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(6, 22, 6), stone);
-      tower.position.set(6, 11, 0);
-      const flag = clothFlag(f.color);
-      flag.scale.setScalar(1.35);
-      flag.position.set(6, 28.5, 0);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 10, 6), roof);
-      pole.position.set(6, 26, 0);
-      for (const m of [main, top, tower, flag, pole]) {
-        m.castShadow = true;
-        m.receiveShadow = true;
-        g.add(m);
-      }
-      g.position.set(c.hq.x, y, c.hq.z);
-      g.rotation.y = -(c.forwardDeg * Math.PI) / 180;
-      flag.rotation.y -= g.rotation.y; // stream with the world wind, not the building axis
-      const ring = new THREE.Mesh(new THREE.RingGeometry(33.5, 35, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: 0.7, depthWrite: false }));
-      ring.position.set(c.hq.x, y + 1.2, c.hq.z);
-      this.scene.add(g, ring);
-    }
   }
 
   resize(): void {
@@ -465,10 +429,9 @@ export class GameRenderer {
 
   private syncForts(dt: number): void {
     const w = this.match.world;
-    const seen = this.fortSeen;
-    seen.clear();
     // Trenches and barricades (including wrecked ones) are batched separately.
-    this.fieldWorks.sync(w.forts, w.time);
+    // 5.1: the units let labour crews stand aside where engineers are working (fieldWorksCrews.ts).
+    this.fieldWorks.sync(w.forts, w.time, w.units.values());
     for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
@@ -476,191 +439,12 @@ export class GameRenderer {
       this.extraViews.sync(this.extraStructures(), w.time);
       for (let i = 0; i < this.extraViews.siteCount; i++) this.effects.workSite(this.extraViews.sites[i], dt);
     }
-    for (const f of w.forts) {
-      // 5.0: field covers and MG nests drawn from their authored asset by structureViews (fortArt).
-      if (f.hp <= 0 || isLineWork(f.kind) || structureKind(f.kind) || this.structureViews.drawsKind(f.kind)) continue;
-      seen.add(f.id);
-      if (f.kind === 'pontoon') {
-        let pv = this.pontoonViews.get(f.id);
-        if (!pv) {
-          pv = new PontoonView(f, w.terrain);
-          this.scene.add(pv.group);
-          this.pontoonViews.set(f.id, pv);
-        }
-        pv.update(f.progress);
-        if (pv.building) this.effects.workSite(pv.tip, dt);
-        continue;
-      }
-      let v = this.fortViews.get(f.id);
-      if (!v) {
-        v = fortModel(f.kind === 'field_cover' ? 'field_cover' : 'mg_bunker'); // pillbox / bunker: StructureViews
-        v.position.set(f.pos.x, w.terrain.heightAt(f.pos.x, f.pos.z), f.pos.z);
-        v.rotation.y = -f.facing;
-        v.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
-        this.scene.add(v);
-        this.fortViews.set(f.id, v);
-      }
-      v.scale.set(1, Math.max(0.15, f.progress), 1);
-    }
-    for (const [id, v] of this.fortViews) if (!seen.has(id)) { this.scene.remove(v); this.fortViews.delete(id); }
-    for (const [id, v] of this.pontoonViews) if (!seen.has(id)) { v.dispose(); this.pontoonViews.delete(id); }
+    // 5.0: field covers and MG nests drawn from their authored asset by structureViews (fortArt).
+    this.looseForts.sync(w.forts, dt, this.drawnByViews);
   }
 
-  private readonly fieldCanvas = document.createElement('canvas');
-  private readonly frontLines = new FrontLines();
-  /** 5.0: owner-field change detection, the reused field image and faction colours for paintFront. */
-  private readonly frontDiff = new FieldDiff();
-  private fieldImage: ImageData | null = null;
-  private frontColors: THREE.Color[] | null = null;
-  private frontCleared = false;
-  private readonly uploadScratch = { buf: new Uint8Array(0) };
-  /** Territory overlay uploads so far: rect uploads, bytes sent, full-texture fallbacks (instrumentation). */
-  readonly overlayUploads = { rects: 0, bytes: 0, full: 0 };
-
-  /**
-   * Paint the control field: a soft translucent fill per owner (the 10 m grid drawn small, then
-   * upscaled with blur — no blocky cells) plus crisp ink contact lines (FrontLines).
-   */
-  private paintFront(field: FrontlineField): void {
-    if (field.version === this.frontVersion) return;
-    this.frontVersion = field.version;
-    const cv = this.terrainView.overlayCanvas;
-    const g = cv.getContext('2d')!;
-    if (!this.layers.front) {
-      if (this.frontCleared) return;
-      this.frontCleared = true;
-      g.clearRect(0, 0, cv.width, cv.height);
-      this.terrainView.overlayTex.needsUpdate = true;
-      this.frontLines.clear();
-      this.frontDiff.reset();
-      return;
-    }
-    this.frontCleared = false;
-    const nx = field.nx;
-    const nz = field.nz;
-    // 5.0: a new field version often changes no cell. Repaint (and upload) only when cells
-    // changed owner, and only the tiles around them (overlay/fieldDiff.ts).
-    const rect = this.frontDiff.diff(field.owner, nx, nz);
-    if (!rect) return;
-    const w = this.match.world;
-    const cols = (this.frontColors ??= w.factions.map((f) => new THREE.Color(f.color)));
-    // One pixel per field cell straight into the overlay texture (the terrain shader softens it).
-    const direct = cv.width === nx && cv.height === nz;
-    if (!direct && this.fieldCanvas.width !== nx) { this.fieldCanvas.width = nx; this.fieldCanvas.height = nz; }
-    const target = direct ? g : this.fieldCanvas.getContext('2d')!;
-    if (!this.fieldImage || this.fieldImage.width !== nx || this.fieldImage.height !== nz) this.fieldImage = target.createImageData(nx, nz);
-    const img = this.fieldImage;
-    // The changed cells as tile rectangles (overlay/fieldDiff.ts): repaint and upload only those.
-    const rects = this.frontDiff.dirtyRects();
-    for (const r of rects) {
-      paintFieldCells(img.data, field.owner, nx, r, cols, CONTESTED);
-      target.putImageData(img, 0, 0, r.i0, r.j0, r.i1 - r.i0 + 1, r.j1 - r.j0 + 1);
-    }
-    if (!direct) {
-      g.clearRect(0, 0, cv.width, cv.height);
-      g.drawImage(this.fieldCanvas, 0, 0, cv.width, cv.height);
-    }
-    // Sub-rect uploads (overlay/fieldUpload.ts); a full upload from the canvas when the texture is
-    // not on the GPU yet or out of date (first frame, context restore).
-    let sent = direct ? 0 : -1;
-    for (const r of rects) {
-      if (sent < 0) break;
-      const b = uploadRect(this.renderer, this.terrainView.overlayTex, img.data, nx, nz, r, this.uploadScratch);
-      sent = b < 0 ? -1 : sent + b;
-    }
-    if (sent < 0) this.terrainView.overlayTex.needsUpdate = true;
-    this.overlayUploads.rects += rects.length;
-    this.overlayUploads.bytes += sent < 0 ? nx * nz * 4 : sent;
-    if (sent < 0) this.overlayUploads.full++;
-    this.frontLines.rebuild(field, cols, (x, z) => w.terrain.heightAt(x, z), w.terrain.def.towns);
-  }
-
-  private readonly overlayMaterials = new Map<string, THREE.Material>();
-
-  /** Overlay materials are shared and kept for the match (a handful of colour / style keys). */
-  private overlayMaterial(key: string, make: () => THREE.Material): THREE.Material {
-    let m = this.overlayMaterials.get(key);
-    if (!m) {
-      m = make();
-      this.overlayMaterials.set(key, m);
-    }
-    return m;
-  }
-
-  /** Rebuild route/supply/range lines a few times a second (not every frame), disposing the old ones. */
-  private drawOverlays(realDt: number): void {
-    const key = `${this.layers.fronts}|${this.layers.supply}|${this.layers.ranges}|${[...this.units.selected].join(',')}`;
-    this.overlayTimer -= realDt;
-    if (this.overlayTimer > 0 && key === this.overlayKey) return;
-    this.overlayTimer = 0.25;
-    this.overlayKey = key;
-    // Geometry is rebuilt; materials come from a cache and stay alive. (Disposing them released
-    // their shader programs, and the next rebuild recompiled them — a synchronous link stall
-    // four times a second.)
-    for (const o of this.overlayGroup.children) (o as THREE.Mesh).geometry?.dispose();
-    this.overlayGroup.clear();
-    const w = this.match.world;
-    const f = w.factions[this.playerId];
-    if (!f) return;
-    const mk = (pts: THREE.Vector3[], color: string, dashed: boolean, opacity = 0.9): THREE.Line => {
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const mat = this.overlayMaterial(`${dashed ? 'dash' : 'line'}|${color}|${opacity}`, () => dashed
-        ? new THREE.LineDashedMaterial({ color, dashSize: 6, gapSize: 4, transparent: true, opacity, depthTest: false })
-        : new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false }));
-      const l = new THREE.Line(geo, mat);
-      if (dashed) l.computeLineDistances();
-      l.renderOrder = 5;
-      return l;
-    };
-    const lift = (p: V2, dy = 2): THREE.Vector3 => new THREE.Vector3(p.x, w.terrain.heightAt(p.x, p.z) + dy, p.z);
-    const along = (a: V2, b: V2, dy = 2): THREE.Vector3[] => {
-      const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 15));
-      return Array.from({ length: n + 1 }, (_, k) => lift({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }, dy));
-    };
-    // 5.0 map ink (overlay/routeInk.ts): rally routes with a tail dot and an arrowhead (player only,
-    // not when spectating), supply lines (dashed red when cut) and supply rings.
-    const routes = this.routeScratch;
-    const rings = this.ringScratch;
-    routes.length = 0;
-    rings.length = 0;
-    if (this.layers.fronts && f.alive && !this.spectator) {
-      const exit = w.cityOf(f.id).exit;
-      for (const s of f.fronts) {
-        const main = s.id === f.mainFront;
-        routes.push({ pts: [exit, s.rally, s.targetPos], color: main ? '#f4ecd9' : '#d8cfb8', dashed: true, alpha: main ? 0.95 : 0.6, anchored: true });
-      }
-    }
-    if (this.layers.supply) {
-      for (const n of this.match.supplyNodes[this.playerId] ?? []) {
-        if (n.parent) routes.push({ pts: [n.parent, n.pos], color: n.cut ? '#a63f36' : '#e0c070', dashed: n.cut, alpha: 0.9, anchored: false });
-        if (n.radius > 0) rings.push({ at: n.pos, radius: n.radius, color: '#e0c070', alpha: 0.35 });
-      }
-    }
-    this.routeInk.set(routes, rings);
-    if (this.layers.ranges) {
-      for (const id of this.units.selected) {
-        const u = w.unitAlive(id);
-        if (!u?.primary) continue;
-        for (const r of [u.primary.range, u.primary.minRange]) {
-          if (r <= 0) continue;
-          const pts: THREE.Vector3[] = [];
-          for (let k = 0; k <= 72; k++) {
-            const a = (k / 72) * Math.PI * 2;
-            pts.push(lift({ x: u.pos.x + Math.cos(a) * r, z: u.pos.z + Math.sin(a) * r }, 1.5));
-          }
-          this.overlayGroup.add(mk(pts, r === u.primary.minRange ? '#a63f36' : '#f4ecd9', r === u.primary.minRange, 0.8));
-        }
-      }
-    }
-    // Manual task destinations of selected units.
-    for (const id of this.units.selected) {
-      const u = w.unitAlive(id);
-      if (!u?.manual) continue;
-      const m = u.manual;
-      const dest = m.type === 'move' || m.type === 'attackMove' ? m.dest : m.type === 'hold' ? m.pos : null;
-      if (dest) this.overlayGroup.add(mk(along(u.pos, dest, 1.5), m.type === 'attackMove' ? '#e08050' : '#9fd08a', true, 0.8));
-    }
-  }
+  /** Forts a batched view draws: line works, registered structure kinds, fort art. */
+  private readonly drawnByViews = (f: Fort): boolean => isLineWork(f.kind) || !!structureKind(f.kind) || this.structureViews.drawsKind(f.kind);
 
   frame(alpha: number, dt: number): void {
     const w = this.match.world;
@@ -710,7 +494,7 @@ export class GameRenderer {
     const townDetail = ppm > 2.5 && q.townProps;
     this.terrainView.settlements.setDetail(townDetail);
     if (townDetail) this.chimneySmoke(dt, t, ext);
-    this.frontLines.update(realDt, ppm);
+    this.front.lines.update(realDt, ppm);
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
     this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
@@ -723,7 +507,7 @@ export class GameRenderer {
     const crowd = w.units.size > 1200;
     this.units.showSoldiers = ppm > (crowd ? 1.35 : 0.7);
     this.units.showBlobs = ppm > (crowd ? 2.2 : 1.2);
-    this.units.setSoldierShadows(ppm > (this.post ? PHASE1_LIGHT.soldierShadowPpm : crowd ? 4.2 : 3.5) && q.soldierShadows);
+    this.units.soldierShadowsAt(ppm, this.post, crowd, q.soldierShadows);
     // Units stage 12: vehicles and wrecks stop casting at the far zooms (a few pixels: no visible shadow).
     this.units.vehicleShadowsAt(ppm);
     // Far zoom: the shadow map barely changes on screen — refresh it a few times a second.
@@ -733,6 +517,7 @@ export class GameRenderer {
     if (far && this.shadowTick % 8 === 0) this.renderer.shadowMap.needsUpdate = true;
     this.units.art?.setView(this.rig.camera, ppm, this.rig.distance);
     this.units.sync(alpha, dt, this.rig.camera, this.playerId, this.fog);
+    this.fogShroud.update(w, this.playerId, this.fog, realDt);
     const fxDt = this.fxDtOverride ?? dt;
     // 5.0 chimney smoke (fx/chimneyLayer.ts): the house chimneys of the buildings at full detail.
     this.effects.chimneys.source = this.buildingArt?.enabled ? this.buildingArt : null;
@@ -749,8 +534,9 @@ export class GameRenderer {
     this.syncObjectives();
     this.syncForts(dt);
     this.railField.update(alpha, dt);
-    this.paintFront(this.match.frontView ?? this.match.front);
-    this.drawOverlays(realDt);
+    this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
+    const l = this.layers;
+    this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);
     for (let i = this.orderMarkers.length - 1; i >= 0; i--) {
       const m = this.orderMarkers[i];
       m.life += realDt;
@@ -784,11 +570,26 @@ export class GameRenderer {
     }
     unitWarm?.();
     this.overlay.begin(this.rig.camera);
+    if (this.diorama) return;
     this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
+  }
+
+  /**
+   * 5.1 start screen: show the table as a pure diorama: no objective or HQ rings, map labels,
+   * unit counters, front / territory ink or selection overlays. Off restores the defaults.
+   */
+  setDiorama(on: boolean): void {
+    this.diorama = on;
+    this.objectiveMarkers.group.visible = !on;
+    for (const r of this.cityRings) r.visible = !on;
+    // The ink layer is the main scene when the frame pipeline is off: hide its members, not it.
+    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.routeInk.mesh]) o.visible = !on;
+    this.layers.front = !on;
+    this.layers.fronts = !on;
   }
 
   private readonly placeOfFeature = new Map<MapFeature, Place | null>();
@@ -904,7 +705,17 @@ export class GameRenderer {
   }
 
   forceFrontRepaint(): void {
-    this.frontVersion = -1;
+    this.front.forceRepaint();
+  }
+
+  /** Territory overlay uploads so far: rect uploads, bytes sent, full-texture fallbacks (instrumentation). */
+  get overlayUploads(): { readonly rects: number; readonly bytes: number; readonly full: number } {
+    return this.front.uploads;
+  }
+
+  /** Owner-field change detection (scripts/overlay-shots.mjs reads its stats). */
+  get frontDiff(): FrontPainter['diff'] {
+    return this.front.diff;
   }
 
   dispose(): void {

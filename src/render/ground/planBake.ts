@@ -65,7 +65,8 @@ void main() {
   // Fields: colour, rows, angle and the hedge distance (far away = clamped).
   float info = 0.0;
   float dH = 99.0;
-  if (vFarm > 0.02) {
+  // 5.1: no fields or hedges on countryside yards and lanes (worn ground rides in the town share).
+  if (vFarm > 0.02 && vGA.y < 0.24) {
     FieldCell f = fieldCell(wp);
     float bushN = vnoise(wp * 0.42 + 5.0);
     float hw = 0.6 + 0.9 * bushN;

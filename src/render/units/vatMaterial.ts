@@ -72,10 +72,17 @@ export interface VatClock {
   readonly uTime: { value: number };
   readonly uSinkS: { value: number };
   readonly uSinkM: { value: number };
+  /**
+   * 5.1 mid-zoom size boost (lodTable.ts boostAt, same formula): (k, factor - 1, log full-boost
+   * ppm, log no-boost ppm), k = ppm x distance in perspective (the ppm itself in ortho).
+   */
+  readonly uBoost: { value: THREE.Vector4 };
+  /** The main camera's position and 1 for perspective / 0 for ortho (not the light's: shadows match). */
+  readonly uLodEye: { value: THREE.Vector4 };
 }
 
 export function newVatClock(sinkS: number, sinkM: number): VatClock {
-  return { uTime: { value: 0 }, uSinkS: { value: sinkS }, uSinkM: { value: sinkM } };
+  return { uTime: { value: 0 }, uSinkS: { value: sinkS }, uSinkM: { value: sinkM }, uBoost: { value: new THREE.Vector4(1, 0, 0, 1) }, uLodEye: { value: new THREE.Vector4(0, 0, 0, 1) } };
 }
 
 export interface VatSource {
@@ -101,6 +108,15 @@ uniform float uTime;
 uniform float uSinkS;
 uniform float uSinkM;
 uniform float uShrink;
+uniform vec4 uBoost;
+uniform vec4 uLodEye;
+// 5.1: per-instance size factor from the instance's own pixels per metre (lodTable.ts boostAt).
+float unitBoost(vec3 p) {
+  if (uBoost.y == 0.0) return 1.0;
+  float ppm = uLodEye.w > 0.5 ? uBoost.x / max(1e-3, distance(uLodEye.xyz, p)) : uBoost.x;
+  float t = clamp((log(max(ppm, 1e-6)) - uBoost.z) / (uBoost.w - uBoost.z), 0.0, 1.0);
+  return 1.0 + uBoost.y * (1.0 - t * t * (3.0 - 2.0 * t));
+}
 float vatFrame(vec4 c) {
   float n = abs(c.y);
   float f = (uTime - c.z) * c.w * ${fps.toFixed(1)};
@@ -152,7 +168,7 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, src: VatSource,
   Object.assign(shader.uniforms, {
     uVatPos: { value: src.pos }, uVatNrm: { value: src.nrm },
     uVatMin: { value: new THREE.Vector3(...src.min) }, uVatStep: { value: new THREE.Vector3(step[0], step[1], step[2]) },
-    uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uShrink: { value: shrink }, uDirtMap: { value: dirt },
+    uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uBoost: clock.uBoost, uLodEye: clock.uLodEye, uShrink: { value: shrink }, uDirtMap: { value: dirt },
   });
   shader.vertexShader = expandPlaced(shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VAT_GLSL(src.fps)}${PLACE_GLSL}${depth ? '' : `
@@ -160,13 +176,13 @@ attribute vec3 iTint;
 varying vec3 vFaction;
 varying vec2 vVar;`}`));
   if (depth) {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw);
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw * unitBoost(iPlace.xyz));
 vatPose(vatP, vatN);
 vec3 transformed = vatP;`);
     return;
   }
   shader.vertexShader = shader.vertexShader
-    .replace('#include <beginnormal_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw);
+    .replace('#include <beginnormal_vertex>', `unitMat = placeMatrix(iPlace, iVar.zw * unitBoost(iPlace.xyz));
 vatPose(vatP, vatN);
 vec3 objectNormal = vatN;
 vFaction = iTint;

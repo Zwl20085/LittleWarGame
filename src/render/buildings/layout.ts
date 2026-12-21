@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Building } from '../../sim/terrain';
-import { balconyState, brokenBay, lookOf, rand, roofTypeOf, shutterState, sideWindow, type BuildingLook } from './look';
+import { balconyState, brokenBay, rand, shutterState, sideWindow, type BuildingLook } from './look';
+import { buildingLook, buildingRoof } from './layoutFarm';
 import {
   blockRows, doorBay, eachBay, Emitter, faces, frameOf, houseRows, NO_CHIMNEY, roofRise, ROOF_CODE, SHELL_KIT, wallHeight,
   type BuildingPlan, type Ctx, type Face, type KitDimsSet, type PlanInput, type Rows, type ShellParams,
@@ -24,8 +25,8 @@ export * from './layoutCore';
 export function planBuilding(inp: PlanInput, dims: KitDimsSet, modules = true): BuildingPlan {
   const frame = frameOf(inp);
   const e = new Emitter(frame, modules);
-  const look = lookOf(inp.seed, inp.archetype, inp.b);
-  const roofType = inp.roof ?? roofTypeOf(inp.seed, inp.archetype, inp.b);
+  const look = buildingLook(inp.seed, inp.archetype, inp.b);
+  const roofType = inp.roof ?? buildingRoof(inp.seed, inp.archetype, inp.b);
   const c: Ctx = { e, inp, dims, look, roof: roofType };
   let shell: ShellParams;
   switch (inp.archetype) {

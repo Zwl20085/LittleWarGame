@@ -3,6 +3,7 @@ import { ValueNoise } from '../sim/noise';
 import { Ground, type Terrain } from '../sim/terrain';
 import { PAL } from './palette';
 import { rockWeight } from './ground/groundBlend';
+import { countrysideWorn } from '../sim/countryside';
 
 /** Per grid-node terrain attributes (4 m grid, row-major by z). */
 export interface TerrainAttribs {
@@ -117,6 +118,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
     }
   }
   // Soften the farmland mask so field edges fade out instead of following the 4 m grid stairs.
+  wornYards(countrysideWorn(t), farm, color); // before the blur: yard edges fade like field edges
   const soft = blur3(blur3(farm, nx, nz), nx, nz);
   return { color, normal, farm: soft, fieldAngle };
 }
@@ -135,4 +137,18 @@ function blur3(src: Float32Array, nx: number, nz: number): Float32Array {
     }
   }
   return out;
+}
+
+/** 5.1 countryside yards and lanes (sim countrysideWorn): no crops on them, packed-earth tint. */
+function wornYards(worn: Float32Array | null, farm: Float32Array, color: Float32Array): void {
+  if (!worn) return;
+  const tint = [PAL.town.r, PAL.town.g, PAL.town.b];
+  for (let k = 0; k < worn.length; k++) {
+    const w = worn[k];
+    if (w <= 0) continue;
+    // A hard cut (before the blur): the crop edge then fades over the blur like any field edge,
+    // instead of a partial crop mask that the ground's noise breaks into mottled patches.
+    farm[k] *= w > 0.12 ? 0 : 1 - w;
+    for (let c = 0; c < 3; c++) color[k * 3 + c] += (tint[c] - color[k * 3 + c]) * w * 0.55;
+  }
 }

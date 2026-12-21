@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadAssetTexture } from '../textures/textureCodec';
 import { bakeDecals, bakeFire, bakeSmokeSixWay } from './proceduralAtlas';
 
 /**
@@ -56,15 +57,8 @@ export function proceduralFxTextures(): FxTextures {
  * once through `onError` and otherwise ignored (the stand-in stays).
  */
 export function loadFxAtlases(apply: (key: keyof FxTextures, tex: THREE.Texture) => void, onError: (file: string, err: unknown) => void): void {
-  const loader = new THREE.TextureLoader();
+  // KTX2 copy or image (5.1); the images upload flipped (three's default), their KTX2 copies are stored flipped.
   for (const [key, file] of Object.entries(FX_FILES) as [keyof FxTextures, string][]) {
-    loader.load(`${FX_ASSET_DIR}${file}`, (tex) => {
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.generateMipmaps = true;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 4;
-      apply(key, tex);
-    }, undefined, (err) => onError(file, err));
+    loadAssetTexture(`${FX_ASSET_DIR}${file}`, { srgb: false, flipY: true }).then((tex) => apply(key, tex), (err: unknown) => onError(file, err));
   }
 }

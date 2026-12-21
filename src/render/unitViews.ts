@@ -12,19 +12,22 @@ import { PAL } from './palette';
 import { modelSpec, SOLDIER_SCALE, TRUCK_FOOT, unitGeometry, VEHICLE_SCALE } from './unitModels';
 import { pickUnit, unitsInRect } from './units/viewPick';
 import { UnitArt } from './units/unitArt';
+import { soldierShadowsNext } from './units/lodTable';
 import { markEnd, marking, marks, MARKS_ON, markStart, markWeight, sampleAll, sampleUnit } from './units/syncMarks';
 import { sameStamp, STAMP_SIZE, stampUnit, type StampFrame } from './units/unitStamp';
 import { StampGate } from './units/stampGate';
 import { smoothSpeed } from './units/squadView';
-import type { UnitView } from './units/unitView';
+import { markMutable, type UnitView } from './units/unitView';
+import { interpolateFacing } from './units/facing';
+import { newBayCache } from './units/trenchView';
 import { drawHardware } from './units/gunView';
 import { drawSquad } from './units/squadView';
-import { drawDesant } from './units/desantView';
+import { carrierView, drawDesant } from './units/desantView';
 import { staffVariant } from './units/staffView';
 import { CORPSE_LIFT, type CorpseInit, type ViewHost } from './units/viewHost';
 import { CONVOY_LEAD, dismountLayout, restOnGround, stepConvoy } from './units/convoy';
 import type { CorpseGround } from './units/corpseVariety';
-import { SC, SOL_STRIDE, SS, SX, SZ, Trail, wrapAngle } from './soldierMotion';
+import { SC, SOL_STRIDE, SS, SX, SZ, Trail } from './soldierMotion';
 
 export type { UnitView } from './units/unitView';
 
@@ -65,13 +68,6 @@ const PERF_WINDOW = 300;
 let perfAcc = 0;
 let perfFrames = 0;
 
-/** Interpolate angle a → b by t along the short way. */
-function lerpAngle(a: number, b: number, t: number): number {
-  return a + wrapAngle(b - a) * t;
-}
-
-/** Crew-served guns are manhandled: rendered traverse is capped (rad/s). */
-const GUN_TRAVERSE = 100 * (Math.PI / 180);
 
 /**
  * Draws every unit through a handful of InstancedMeshes (one per merged part geometry), with
@@ -100,23 +96,6 @@ const _white = new THREE.Color(1, 1, 1);
 const REST_TILT = 1;
 const REST_FLAT = 2;
 
-/**
- * Stage 12 (allocation): fields rewritten every frame must not stay V8 "const" fields. A const
- * double field that is re-stored with an equal value (a paused or still unit) allocates a heap
- * number per store; one store of a different value turns the field mutable for the shared map
- * (an in-place double box from then on). Done once per view at creation; values are restored.
- * Evidence: Node only (.probe/units/allocbench.ts, EXP field writes: 8 B -> 0.3 B per write for x, z,
- * heading, spd, still; 2026-12-09). No browser measurement yet: delete this if a browser heap
- * re-profile (CDP sampling, units' share) shows no gain without it.
- */
-function markMutable(v: UnitView): void {
-  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, still, spd } = v;
-  v.x = -1.5; v.y = -1.5; v.z = -1.5; v.heading = -1.5; v.hFrom = -1.5; v.turretYaw = -1.5; v.tFrom = -1.5;
-  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.still = -1.5; v.spd = -1.5;
-  v.x = x; v.y = y; v.z = z; v.heading = heading; v.hFrom = hFrom; v.turretYaw = turretYaw; v.tFrom = tFrom;
-  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.still = still; v.spd = spd;
-}
-
 export class UnitViews implements ViewHost {
   readonly group = new THREE.Group();
   readonly views = new Map<number, UnitView>();
@@ -134,6 +113,8 @@ export class UnitViews implements ViewHost {
   selected = new Set<number>();
   hovered: number | null = null;
   markerScale = 1;
+  /** 5.1 setting: small counters above the troops at the mid zoom (UnitCounters reads it). */
+  countersMid = false;
   /** Burning-wreck flames/smoke through this callback (Effects); intensity fades 1 → 0. */
   onWreckFire: ((x: number, y: number, z: number, intensity: number) => void) | null = null;
   /** Dust thrown up by a moving vehicle's tracks (Effects). */
@@ -230,7 +211,7 @@ export class UnitViews implements ViewHost {
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
       pattern: '', patternN: -1, patternFace: 0, settled: false,
       cache: new Float32Array(Math.max(1, u.def.memberCount) * 16), cacheGround: new Float32Array(Math.max(1, u.def.memberCount)), cacheKneel: new Uint8Array(Math.max(1, u.def.memberCount)),
-      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
+      cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, bay: newBayCache(), stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
     };
     markMutable(v);
     this.views.set(u.id, v);
@@ -404,41 +385,6 @@ export class UnitViews implements ViewHost {
     }
   }
 
-  /**
-   * Hull/squad heading and turret yaw interpolated across the sim tick (the sim turns in
-   * 20 Hz steps, up to 18° per tick for infantry). Crew-served guns are manhandled: their
-   * rendered traverse is additionally rate-capped.
-   */
-  private interpolateFacing(v: UnitView, u: Unit, alpha: number, dt: number, tick: number): void {
-    // Same inputs as last frame (a pause, or a sim that has not ticked while alpha is clamped): the
-    // result is the same function of (hFrom, tFrom, u.heading, u.turret, alpha), so it is kept. Only
-    // the crews' rate-capped traverse moves with dt (it converges over frames): never skipped then.
-    if (v.tick === tick && v.facingAlpha === alpha && v.facingH === u.heading && v.facingT === u.turret && (dt === 0 || v.spec.crew.length === 0)) return;
-    v.facingAlpha = alpha;
-    v.facingH = u.heading;
-    v.facingT = u.turret;
-    if (v.tick !== tick) {
-      v.tick = tick;
-      v.hFrom = v.heading;
-      v.tFrom = v.turretYaw;
-    }
-    const turret = v.spec.turret !== null;
-    // Fast path: nothing is turning (most units, most frames).
-    if (v.heading === u.heading && v.hFrom === u.heading && (!turret || (v.turretYaw === u.turret && v.tFrom === u.turret))) return;
-    let h = lerpAngle(v.hFrom, u.heading, alpha);
-    let ty = turret ? lerpAngle(v.tFrom, u.turret, alpha) : u.turret;
-    if (v.spec.crew.length) {
-      const lim = GUN_TRAVERSE * dt;
-      const dh = wrapAngle(h - v.heading);
-      const dtur = wrapAngle(ty - v.turretYaw);
-      h = v.heading + (dh > lim ? lim : dh < -lim ? -lim : dh);
-      ty = v.turretYaw + (dtur > lim ? lim : dtur < -lim ? -lim : dtur);
-    }
-    v.heading = h;
-    v.turretYaw = ty;
-    if (v.spec.turret && !u.fixed) v.turretRel = -(ty - h);
-  }
-
   sync(alpha: number, dt: number, camera: THREE.Camera, playerId: number, fog: boolean): void {
     if (!PERF) {
       this.syncAll(alpha, dt, camera, playerId, fog);
@@ -492,7 +438,7 @@ export class UnitViews implements ViewHost {
       v.visible = !(fogOn && u.owner !== playerId && !w.visibleTo[playerId]?.has(u.id)) && u.rail?.stage !== 'aboard';
       v.x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
       v.z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
-      this.interpolateFacing(v, u, alpha, dt, w.tick);
+      interpolateFacing(v, u, alpha, dt, w.tick);
       t = markEnd('interp', t);
       // Cull with last frame's height (the sphere is generous); ground only what is on screen.
       _sphere.center.set(v.x, v.y, v.z);
@@ -591,7 +537,7 @@ export class UnitViews implements ViewHost {
     this.gate.frame(gateSeen, gateKept);
     for (let i = 0; i < this.riders.length; i++) {
       const ru = this.riderUnits[i];
-      drawDesant(this, this.riders[i], ru, ru.ridingTankId != null ? this.views.get(ru.ridingTankId) : undefined, this.riderDraw[i]);
+      drawDesant(this, this.riders[i], ru, carrierView(w, this.views, ru), this.riderDraw[i]);
     }
     this.riders.length = 0; this.riderUnits.length = 0; this.riderDraw.length = 0;
     for (const v of this.views.values()) {
@@ -761,6 +707,11 @@ export class UnitViews implements ViewHost {
   }
 
   private vehicleShadowsOn = true;
+
+  /** 5.1: soldier shadows by zoom with hysteresis (units/lodTable.ts SOLDIER_SHADOW); `allowed`: the quality tier's switch. */
+  soldierShadowsAt(ppm: number, post: boolean, crowd: boolean, allowed: boolean): void {
+    this.setSoldierShadows(allowed && soldierShadowsNext(this.soldierShadowsOn === true, ppm, post, crowd));
+  }
 
   /** Set soldier shadow casting (expensive at far zoom). */
   setSoldierShadows(on: boolean): void {

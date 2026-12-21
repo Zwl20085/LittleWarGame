@@ -37,9 +37,12 @@ function crewKey(v: UnitView, sol: Float32Array, n: number, setup: number): numb
   return v.turretYaw * 64 + setup * 2 + n * 4096;
 }
 
-function crewBlob(h: ViewHost, sol: Float32Array, k: number): void {
+/** Blob under crew number k, drawn out from the gun at (gx, gz) by its boost gb (as the crew are). */
+function crewBlob(h: ViewHost, sol: Float32Array, k: number, gx: number, gz: number, gb: number): void {
   const o = k * SOL_STRIDE;
-  h.soldierBlob(sol[o + SX], h.ground(sol[o + SX], sol[o + SZ]), sol[o + SZ], sol[o + SC], sol[o + SS]);
+  const x = gx + (sol[o + SX] - gx) * gb;
+  const z = gz + (sol[o + SZ] - gz) * gb;
+  h.soldierBlob(x, h.ground(x, z), z, sol[o + SC], sol[o + SS]);
 }
 
 /** Scratch: one crew blob (x, y, z, facing cos, sin) for ViewHost.soldierBlobAt (stage 12). */
@@ -115,9 +118,12 @@ export function drawHardware(h: ViewHost, v: UnitView, u: Unit, dt: number, draw
   if (crewArt) h.art!.squadLodOf(crewArt, v, spec.crew.length);
   // A gun at rest with its crew at their posts: their instances repeat frame to frame.
   const n = Math.min(v.members, spec.crew.length);
-  const key = crewArt ? crewKey(v, sol, n, setup) : NaN;
+  // 5.1: the crew are drawn out from the gun by its own mid-zoom boost (lodTable.ts HARDWARE_BOOST);
+  // they step in the unboosted frame, so a zoom moves them with the gun without a walk.
+  const gb = gunArt ? h.art!.hardwareScaleAt(v.x, v.y, v.z) : 1;
+  const key = crewArt ? crewKey(v, sol, n, setup) + gb * 1e7 : NaN;
   if (crewArt && key === key && h.art!.reuseGroup(crewArt, v.id, n, key)) {
-    if (h.showBlobs) for (let k = 0; k < n; k++) crewBlob(h, sol, k);
+    if (h.showBlobs) for (let k = 0; k < n; k++) crewBlob(h, sol, k, v.x, v.z, gb);
     return;
   }
   const start = crewArt ? h.art!.groupStartOf(crewArt, v, spec.crew.length) : 0;
@@ -147,8 +153,8 @@ export function drawHardware(h: ViewHost, v: UnitView, u: Unit, dt: number, draw
     if (snap) snapSoldier(sol, k, px, pz, rest);
     stepSoldier(sol, k, px, pz, rest, cap, dt);
     const o = k * SOL_STRIDE;
-    const sx = sol[o + SX];
-    const sz = sol[o + SZ];
+    const sx = v.x + (sol[o + SX] - v.x) * gb;
+    const sz = v.z + (sol[o + SZ] - v.z) * gb;
     const gy = h.ground(sx, sz);
     if (h.showBlobs) {
       // Through a scratch array (no boxed doubles per crew member; stage 12).

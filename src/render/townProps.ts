@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Ground, type Building, type Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { isRoadside } from '../sim/roadside';
+import { orchardTrees } from './farmProps';
 import type { TownGrid } from './townPlan';
 import type { TownTreeKind, TownTreePoint } from './vegetation/townTrees';
 
@@ -783,6 +784,8 @@ export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: G
     village(tiles, t, town, bs, ground);
   }
   roadsideProps(tiles, t, ground);
+  // 5.1: orchards behind the countryside farmsteads (farmProps.ts).
+  for (const o of orchardTrees(t)) tree(frameAt(tiles.at(o.x, o.z), o.x, o.z, 0), 0, ground(o.x, o.z), 0, o.r, 2.0, C.leafB, 'fruit');
   telegraph(tiles, t, ground);
   lastTrees = { points: treePoints, tiles: treeTiles.map };
   lastProps = { records: propRecords, tiles: propTiles.map };

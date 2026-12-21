@@ -46,6 +46,21 @@ export function newTankClock(sinkS: number): TankClock {
 
 const f = (x: number): string => x.toFixed(4);
 
+/**
+ * 5.1: the mid-zoom lift of every live vehicle material, (ambient, rim) (lodTable.ts MID_LIFT; set
+ * once a frame by UnitArt.setView). One shared uniform: no program or per-material change.
+ */
+export const TANK_MID_LIFT: { value: THREE.Vector2 } = { value: new THREE.Vector2(0, 0) };
+
+/** Its uniform's declaration (live vehicles' fragment). */
+export const LIFT_UNIFORM = 'uniform vec2 uMidLift;';
+/** Ambient + view-rim lift (live vehicles): lighting-independent, so a dark hull reads on a dark road. */
+export const LIFT_GLSL = `#include <emissivemap_fragment>
+{
+  float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  totalEmissiveRadiance += diffuseColor.rgb * uMidLift.x + vec3(rimK * rimK * rimK) * uMidLift.y * (0.35 + lum);
+}`;
+
 const WRECK_GLSL = `
 attribute float aPart;
 attribute float iFade;
@@ -211,9 +226,10 @@ ${wreck ? BURN_VERTEX : ''}`);
 }
 
 function patchFragment(shader: THREE.WebGLProgramParametersWithUniforms, wreck: boolean): void {
+  if (!wreck) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', () => LIFT_GLSL);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-${wreck ? BURN_VARYINGS + NOISE_GLSL : ''}
+${wreck ? BURN_VARYINGS + NOISE_GLSL : LIFT_UNIFORM}
 uniform sampler2D trackMap;
 varying float vTintK;
 varying vec3 vFaction;
@@ -258,7 +274,7 @@ export function tankMaterials(a: TankAsset, maps: TankMaps, track: THREE.Texture
   color.onBeforeCompile = (shader) => {
     shader.uniforms.trackMap = { value: track };
     if (wreck) Object.assign(shader.uniforms, { uTime: clock.uTime, uSinkS: clock.uSinkS });
-    else Object.assign(shader.uniforms, rig);
+    else Object.assign(shader.uniforms, rig, { uMidLift: TANK_MID_LIFT });
     patchVertex(shader, a, wreck, false);
     patchFragment(shader, wreck);
   };

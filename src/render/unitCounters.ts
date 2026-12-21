@@ -6,9 +6,13 @@ import type { UnitViews } from './unitViews';
 import { SpriteAtlas, type AtlasRect } from './spriteAtlas';
 import { ScreenBoxes } from './overlay/counterMask';
 import { CounterCache, memberCentroid, type CacheStats, type MemberView } from './counterCache';
+import { COUNTER_FADE, counterAlpha, counterBand, counterSize } from './units/lodTable';
 
-/** Zoom bands in CSS pixels per metre. */
-export const LOD = { far: 0.9, close: 3.0 } as const;
+/**
+ * Zoom bands in CSS pixels per metre (5.1: from units/lodTable.ts COUNTER_FADE; `close` is where the
+ * individual counters have faded out with the mid setting off).
+ */
+export const LOD = { far: COUNTER_FADE.farPpm, close: COUNTER_FADE.noneAbovePpm } as const;
 
 /** Priority when one counter stands for an aggregated cell (heavier kit wins). */
 const TYPE_RANK: Record<string, number> = {
@@ -42,10 +46,18 @@ const BADGE_FONT = '600 10px "Oswald", "Microsoft YaHei", sans-serif';
 
 /**
  * NATO counters + HP bars drawn on the 2D overlay with zoom LOD:
- * far — aggregated per screen cell with a count; medium — individual, decluttered;
- * close — models only, counters just for selected / hovered units.
+ * far — aggregated per screen cell with a count; medium — individual, decluttered, fading out as
+ * the models take over (5.1, units/lodTable.ts); close — models only, counters just for selected /
+ * hovered units and commanders.
  */
 export class UnitCounters {
+  /**
+   * 5.1: small individual counters stay above the units through the mid zoom (a setting; also
+   * `?counters=mid`). Off: they fade out between COUNTER_FADE.fullBelowPpm and noneAbovePpm.
+   */
+  midCounters = typeof location !== 'undefined' && /[?&]counters=mid(&|$)/.test(location.search);
+  /** Opacity of this frame's individual counters (counterAlpha). */
+  private alpha = 1;
   private dpr = 1;
   private readonly slots = new Map<string, Map<string, AtlasSlot>>();
   private occ = new Uint8Array(1);
@@ -115,9 +127,11 @@ export class UnitCounters {
     const w = this.world;
     const sel = this.views.selected;
     const hov = this.views.hovered;
-    const band = ppm < LOD.far ? 'far' : ppm < LOD.close ? 'medium' : 'close';
+    const midOn = this.midCounters || this.views.countersMid;
+    const band = counterBand(ppm, midOn);
     const scale = this.views.markerScale;
-    const cw = (band === 'far' ? 26 : 22) * scale;
+    this.alpha = band === 'medium' ? counterAlpha(ppm, midOn) : 1;
+    const cw = (band === 'far' ? 26 : 22 * counterSize(ppm, midOn)) * scale;
     const ch = cw * (2 / 3);
     this.dpr = o.dpr;
     this.cellW = cw * 1.2;
@@ -136,7 +150,7 @@ export class UnitCounters {
     else this.refreshCached(o);
     if (cached) this.cache.note(fresh, performance.now() - t0);
     // Medium: individual counters in unit id order, as placed by the last aggregation.
-    for (const [u, x, y] of this.individual) this.counter(g, u, x, y, cw, ch, false);
+    if (this.alpha > 0) for (const [u, x, y] of this.individual) this.counter(g, u, x, y, cw, ch, false, this.alpha);
     if (far) {
       for (const c of this.cells.values()) {
         if (c.n === 0) continue;
@@ -256,9 +270,9 @@ export class UnitCounters {
     return `${band}|${scale}|${o.dpr}|${o.w}x${o.h}|${cam}|${this.views.selected.size}:${s}:${this.views.hovered}|${playerId}|${fog}`;
   }
 
-  private counter(g: CanvasRenderingContext2D, u: Unit, x: number, y: number, cw: number, ch: number, highlight: boolean): void {
+  private counter(g: CanvasRenderingContext2D, u: Unit, x: number, y: number, cw: number, ch: number, highlight: boolean, alpha = 1): void {
     const f = this.world.factions[u.owner];
-    g.globalAlpha = u.routing ? 0.55 : 1;
+    g.globalAlpha = (u.routing ? 0.55 : 1) * alpha;
     this.icon(g, u.fixed ? 'bunker' : u.def.id, f.color, f.roman, x - cw / 2, y - ch, cw, ch, false);
     if (highlight) {
       g.strokeStyle = '#f4ecd9';
@@ -267,7 +281,11 @@ export class UnitCounters {
     }
     g.globalAlpha = 1;
     const maxHp = u.fixed ? 1400 : u.def.maxHp;
-    if (highlight || u.hp < maxHp) this.bar(g, x - cw / 2 + 2, y + 1, cw - 4, u.hp / maxHp);
+    if (highlight || u.hp < maxHp) {
+      g.globalAlpha = alpha;
+      this.bar(g, x - cw / 2 + 2, y + 1, cw - 4, u.hp / maxHp);
+      g.globalAlpha = 1;
+    }
   }
 
   /** Blit a pre-scaled icon at device-pixel resolution (snapped to whole pixels). */

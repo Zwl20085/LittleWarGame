@@ -48,6 +48,7 @@ const capTris = THREE.ShapeUtils.triangulateShape(prof.map(([l, y]) => new THREE
 export interface SweepArrays {
   readonly pos: Float32Array;
   readonly nor: Float32Array;
+  /** RGBA per vertex (4 floats per 3 position floats). */
   readonly col: Float32Array;
 }
 
@@ -76,7 +77,7 @@ class Tris {
     for (const v of [a, p, q]) {
       this.pos.push(v.x, v.y, v.z);
       this.nor.push(_n.x, _n.y, _n.z);
-      this.col.push(col.r, col.g, col.b);
+      this.col.push(col.r, col.g, col.b, 1);
     }
   }
 }
@@ -84,8 +85,9 @@ class Tris {
 /**
  * Sweep the profile along `path` (flat x,z pairs, ≥ 2 points). `side` = +1 when the enemy lies
  * on the path's left ((-dz, dx)), −1 otherwise. `flatten` < 1 for a slighted / shelled-out work.
+ * `lateralMul` (5.1) narrows the whole cross-section (traced trench lines are drawn slimmer).
  */
-export function sweepTrench(path: readonly number[], side: number, heightAt: (x: number, z: number) => number, flatten: number): SweepArrays {
+export function sweepTrench(path: readonly number[], side: number, heightAt: (x: number, z: number) => number, flatten: number, lateralMul = 1): SweepArrays {
   const n = path.length / 2;
   const np = prof.length;
   if (n < 2) return { pos: new Float32Array(0), nor: new Float32Array(0), col: new Float32Array(0) };
@@ -108,8 +110,8 @@ export function sweepTrench(path: readonly number[], side: number, heightAt: (x:
     mz *= stretch * side;
     const r: THREE.Vector3[] = [];
     for (const [l, y] of prof) {
-      const px = x + mx * l;
-      const pz = z + mz * l;
+      const px = x + mx * l * lateralMul;
+      const pz = z + mz * l * lateralMul;
       r.push(new THREE.Vector3(px, heightAt(px, pz) + (y > 0 ? y * flatten : y), pz));
     }
     ring.push(r);

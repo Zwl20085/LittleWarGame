@@ -118,11 +118,13 @@ export class DayCycle {
   private readonly light = newDaylight();
   private paintedAt = -1;
   phase: number = DAY.fixedPhase;
+  /** Holds the light at this day phase whatever the match time (5.1 start screen); null = normal. */
+  hold: number | null = null;
 
   constructor(private readonly targets: DayTargets, private readonly stops: readonly LightStop[] = LIGHT_PRESETS.classic.stops) {}
 
   update(time: number): void {
-    const p = dayPhase(time, this.drift);
+    const p = this.hold ?? dayPhase(time, this.drift);
     this.phase = p;
     const d = daylightAt(p, this.light, this.stops);
     const t = this.targets;

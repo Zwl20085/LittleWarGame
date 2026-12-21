@@ -8,6 +8,7 @@ import { InstanceLayer } from './instanceLayer';
 import type { Slot } from './slotRegion';
 import { LONG_LIVES, type DeadLives } from './life';
 import { pickLod, ppmAt, type LodView } from './lod';
+import { SOLDIER_BOOST, type BoostRamp } from './lodTable';
 import type { ClipDef } from './manifest';
 import { A_CLOCK, A_PLACE, newVatClock, SOLDIER_ATTRS, vatMaterials, type VatClock } from './vatMaterial';
 
@@ -149,6 +150,12 @@ export class SoldierArt {
     this.corpses.base = base;
     for (const l of this.layers) l.begin();
     this.proxy?.begin();
+  }
+
+  /** 5.1: the mid-zoom size boost under this frame's camera (lodTable.ts; the shader applies it per instance). */
+  setBoost(view: LodView, factor: number, ramp: BoostRamp = SOLDIER_BOOST): void {
+    this.clock.uBoost.value.set(view.k, factor - 1, Math.log(ramp.fullBelowPpm), Math.log(ramp.noneAbovePpm));
+    this.clock.uLodEye.value.set(view.x, view.y, view.z, view.perspective ? 1 : 0);
   }
 
   lodAt(view: LodView, x: number, y: number, z: number, prev: number): number {

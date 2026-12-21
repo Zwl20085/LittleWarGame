@@ -1,3 +1,4 @@
+import { countrysideLanes, countrysideWorn } from '../../sim/countryside';
 /**
  * Per-vertex material weights for the ground shader (4 m grid). The weights are shares of the
  * 3 x 3 neighbourhood, so they ramp over one cell; the shader turns each ramp into a crisp,
@@ -46,6 +47,8 @@ export function groundWeights(g: GroundGrid, surface: ArrayLike<number>): Ground
   const cl = (v: number, n: number): number => Math.min(n - 1, Math.max(0, v));
   const sAt = (i: number, j: number): number => surface[cl(j, nz) * nx + cl(i, nx)];
   const relMax = Math.max(45, g.maxHeight);
+  const worn = countrysideWorn(g);
+  const lanes = countrysideLanes(g);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
@@ -61,8 +64,8 @@ export function groundWeights(g: GroundGrid, surface: ArrayLike<number>): Ground
         }
       }
       a[k * 4] = f / 9;
-      a[k * 4 + 1] = t / 9;
-      a[k * 4 + 2] = m / 9;
+      a[k * 4 + 1] = Math.max(t / 9, worn ? worn[k] * 0.8 : 0); // 5.1: farm yards and lanes read as worn ground
+      a[k * 4 + 2] = Math.max(m / 9, lanes ? lanes[k] * 0.6 : 0); // 5.1: farm lanes as darker earth tracks
       a[k * 4 + 3] = fd / 9;
       const dx = (sAt(i + 1, j) - sAt(i - 1, j)) / (2 * cell);
       const dz = (sAt(i, j + 1) - sAt(i, j - 1)) / (2 * cell);

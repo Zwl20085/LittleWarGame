@@ -157,6 +157,8 @@ export class TownPanel {
         onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, frontId: -1, placeId: p.id }),
       }, natoSymbol(id), unitShortName(id)));
     }
+    // 5.1 muster rule: a forward place is capacity; its units still come out of the capital.
+    if (p.capitalOf < 0 && w.data.rules.muster?.all_from_capital) sec.append(h('div', { class: 'small' }, t('town.musterNote')));
     sec.append(h('div', { class: 'small' }, t('town.queueHere')), add);
     return sec;
   }
