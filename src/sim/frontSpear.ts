@@ -9,6 +9,11 @@ import { isTank } from './armour';
 import { pairSpearheadDesant } from './tankDesant';
 import { isMotorized } from './upgradestats';
 
+/** 5.1: fronts.ts imports the formation dispersal from here (fronts.ts is at its 800-line limit). */
+export { disperseFront } from './formation';
+/** 5.1 FIELDWORKS: squads man buildings, then trench bays at the interval (trenchManning.ts). */
+export { manFrontLine } from './trenchManning';
+
 /**
  * 2.1 (works on the ordered line): free building slots and trench bays within `STRUCT.zoneSlotM` of
  * the line go to the nearest foot squads of the front (buildings first, as structureSlots orders

@@ -1,7 +1,12 @@
-import { safeRear } from './frontai';
+import { enemyDistance, safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import { bombardPoint } from './storm';
 import { threatCentre } from './terrainai';
+import { mgPost } from './tacticsThreat';
+import { gunHeightPost, gunObservationPost, observationPost, shiftGunPost } from './tacticsHeight';
+import { slotLeash } from './tacticsCover';
+import { TACTICS } from './tacticsTable';
+import { TACTICS_AB } from './tacticsUnit';
 import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -106,13 +111,41 @@ export function navPost(world: World, u: Unit, p: V2, r = 40): V2 {
   return world.navFor(u).nearestPassable(p, r) ?? world.terrain.freeNear(p, 30);
 }
 
-/** Keep the old post unless the wanted one moved more than `move` metres. */
-function sticky(world: World, u: Unit, want: V2, move: number): V2 {
+/**
+ * Keep the old post unless the wanted one moved more than `move` metres. 5.1: an MG post is
+ * chosen for its field of fire toward `threat` among lateral candidates (tacticsThreat.mgPost).
+ */
+function sticky(world: World, u: Unit, want: V2, move: number, threat: V2 | null = null): V2 {
   const old = posts.get(u);
   if (old && dist(old, want) < move) return old;
-  const p = navPost(world, u, want);
+  const base = navPost(world, u, want);
+  const p = TACTICS_AB.on ? tacticalPost(world, u, base, threat) : base;
   posts.set(u, p);
   return p;
+}
+
+/**
+ * 5.1 post refinement: MG for field of fire (tacticsThreat.mgPost); AT guns and guns for height
+ * (tacticsHeight: AT within half its formation gap; guns within gunObsLeashM on a spot clearing VISION's
+ * artillery-optics rule, never
+ * nearer enemy ground than the wanted post by more than gunObsCloserM).
+ */
+function tacticalPost(world: World, u: Unit, base: V2, threat: V2 | null): V2 {
+  if (u.def.id === 'mg') return threat ? mgPost(world, u, base, threat) : base;
+  const gun = u.def.id === 'howitzer' || u.def.id === 'mortar';
+  if (!gun && u.def.id !== 'at_gun') return base;
+  const p = gun ? gunObservationPost(world, u, base, TACTICS.gunObsLeashM) : observationPost(world, u, base, slotLeash(u));
+  if (gun && enemyDistance(world, u.owner, p) < enemyDistance(world, u.owner, base) - GUN_OBS_CLOSER_M) return base;
+  return p;
+}
+
+/** A gun's observation post may be at most this much nearer enemy ground than its wanted post. */
+const GUN_OBS_CLOSER_M = 30;
+
+/** 5.1: the crew displaced (tacticsCrew): its new post sticks while the wanted post stays within the hold radius. */
+export function shiftPost(world: World, u: Unit, p: V2): void {
+  posts.set(u, { x: p.x, z: p.z });
+  shiftGunPost(world, u, p);
 }
 
 /** Point at `d` from `from` toward `to` (or `from` itself if they coincide), shifted sideways by `side` m. */
@@ -137,7 +170,7 @@ export function crewPost(world: World, u: Unit, s: Front): V2 | null {
   const share = u.def.id === 'mg' ? CREW.mgShare : CREW.atShare;
   // On our side of the enemy mass, inside range of it.
   const ours = dist(h.cell, h.enemy) > 20 ? h.cell : world.cityOf(u.owner).exit;
-  return sticky(world, u, along(h.enemy, ours, range * share, spreadOf(u) * 2 * CREW.spreadM), CREW.holdMoveM);
+  return sticky(world, u, along(h.enemy, ours, range * share, spreadOf(u) * 2 * CREW.spreadM), CREW.holdMoveM, h.enemy);
 }
 
 /** Gun post: within range of the capital's defenders when besieging it, else of the group's enemy mass; null = old rule. */
@@ -146,7 +179,14 @@ export function gunPost(world: World, u: Unit, s: Front, safe: number): V2 | nul
   const home = world.cityOf(u.owner).exit;
   if (s.op === 'siege' && s.targetCity !== null && s.opPhase !== '') {
     const p = bombardPoint(world, u.owner, s.targetPos, home, range, CREW.siegeShare);
-    return sticky(world, u, safeRear(world, u.owner, along(p, home, 0, spreadOf(u) * 40), home, safe * 0.5), CREW.gunHoldMoveM);
+    const usual = safeRear(world, u.owner, along(p, home, 0, spreadOf(u) * 40), home, safe * 0.5);
+    // 5.1: a height in range of the besieged capital when there is one (tacticsHeight).
+    const high = TACTICS_AB.on ? gunHeightPost(world, u, usual, s.targetPos, s.targetPos) : null;
+    if (high) {
+      posts.set(u, high);
+      return high;
+    }
+    return sticky(world, u, usual, CREW.gunHoldMoveM);
   }
   const h = fightFor(world, u, s);
   if (!h) {
@@ -155,7 +195,14 @@ export function gunPost(world: World, u: Unit, s: Front, safe: number): V2 | nul
   }
   const share = u.def.id === 'howitzer' ? CREW.howitzerShare : CREW.mortarShare;
   const p = along(h.enemy, dist(h.cell, h.enemy) > 20 ? h.cell : home, range * share, spreadOf(u) * 40);
-  return sticky(world, u, safeRear(world, u.owner, p, home, safe), CREW.gunHoldMoveM);
+  const usual = safeRear(world, u.owner, p, home, safe);
+  // 5.1: a height behind the front that lets the crew observe for the batteries (tacticsHeight).
+  const high = TACTICS_AB.on ? gunHeightPost(world, u, usual, h.enemy, h.cell) : null;
+  if (high) {
+    posts.set(u, high);
+    return high;
+  }
+  return sticky(world, u, usual, CREW.gunHoldMoveM);
 }
 
 /** Recently fired and no target now: hold the position instead of wandering off. */

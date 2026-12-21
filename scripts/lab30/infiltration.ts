@@ -7,7 +7,7 @@
  * the front cell facing the attacker farthest from any of the defender's line units):
  *   detachment — 6 rifle squads, shadow route (unseen by the defender at launch, scripts/challenge/route.ts)
  *                to 650 m of the defender's capital, then attack-move on it;
- *   raid       — 10 motorized units (6 motor_inf + 4 light tanks) the same way through the second gap.
+ *   raid       — 10 units (6 rifle squads + 4 light tanks; 5.1: motor_inf retired) the same way through the second gap.
  * They run for `--after` minutes. Both variants of the infiltration system (INFILTRATION_AB on / off)
  * play the same seeds. Per unit: got past the line (200 m inside the defender's ground, infiltration.rearDepth), seen by
  * the defender before that (visibility, zone-of-control reveals included), first damage, depth reached.
@@ -140,7 +140,7 @@ function runOne(spec: Spec): Result {
   const second = g.find((x) => first && dist(x.p, first.p) > 600) ?? first;
   const groups: { name: string; units: Unit[]; gap: { p: V2; gap: number } }[] = [];
   if (first) {
-    for (const [name, kinds, gp] of [['detachment', Array(6).fill('infantry'), first], ['raid', [...Array(6).fill('motor_inf'), ...Array(4).fill('light_tank')], second]] as const) {
+    for (const [name, kinds, gp] of [['detachment', Array(6).fill('infantry'), first], ['raid', [...Array(6).fill('infantry'), ...Array(4).fill('light_tank')], second]] as const) {
       const out = headingTo(hqD, gp.p);
       const from = { x: gp.p.x + Math.cos(out) * LAUNCH_OUT_M, z: gp.p.z + Math.sin(out) * LAUNCH_OUT_M };
       const units = spawnGroup(w, a, [...kinds], from);

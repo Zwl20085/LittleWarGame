@@ -109,6 +109,11 @@ export function tierStep(world: World, u: Unit, fort: Fort): boolean {
   return true;
 }
 
+/** 5.1 labour detachments (fortplans.labourStep): `seconds` of one engineer's work on a tier job / repair. */
+export function labourTier(world: World, fort: Fort, seconds: number): void {
+  if (needsWork(fort)) work(world, fort, seconds / 0.4);
+}
+
 function work(world: World, fort: Fort, mul: number): void {
   const t = tierRules(world);
   if (fort.upgrade) {
@@ -150,7 +155,7 @@ export function openTierJobs(world: World, f: Faction): Fort[] {
 export function planWorksTiers(world: World, f: Faction): void {
   if (!tierRules(world) || !f.alive) return;
   const open = openTierJobs(world, f);
-  for (const site of open) assignBuilders(world, [site], () => pool(world, f, site));
+  for (const site of open) assignBuilders(world, [site], () => pool(world, f, site), site.kind === 'minefield' ? 'obstacle' : 'upgrade');
   if (open.length >= TIERS.maxOpen || world.time < Math.max(TIERS.startS, retryAt.get(f) ?? 0)) return;
   if (!startNext(world, f)) retryAt.set(f, world.time + TIERS.retryS);
 }

@@ -188,8 +188,8 @@ export function staffThresholdMul(world: World, owner: number): number {
   return hasUpgrade(world, owner, 'staff') ? world.data.rules.upgrades!.effects.staff_threshold_mul : 1;
 }
 
-/** Motorized: rides trucks on long safe trips (movement.handleMount). */
-export const isMotorized = (u: Unit): boolean => u.def.id === 'motor_inf' || (u.upg & UPG.motorization) !== 0;
+/** Motorized: rides trucks on long safe trips (movement.handleMount); 5.1: also a foot unit holding a lift ticket (liftRide.ts). */
+export const isMotorized = (u: Unit): boolean => u.def.id === 'motor_inf' || (u.upg & UPG.motorization) !== 0 || u.liftRide === true;
 
 /** Stat read through the layer (equivalent to `u.def[stat]`, which already holds the variant). */
 export type UnitStat = 'speed' | 'maxHp' | 'armorFront' | 'armorSide' | 'armorRear';

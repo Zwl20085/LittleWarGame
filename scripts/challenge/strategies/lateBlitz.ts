@@ -10,7 +10,7 @@ export const lateBlitz: Strategy = {
   id: 'late_blitz',
   summary: 'fortify ~450 m out with an armour-heavy mix until 15 min, then an offensive on the nearest capital',
   setup(ctx) {
-    setMix(ctx, { infantry: 22, motor_inf: 8, light_tank: 10, medium_tank: 22, heavy_tank: 10, at_gun: 6, engineer: 4 }, { medium_tank: 24, heavy_tank: 12, light_tank: 12 });
+    setMix(ctx, { infantry: 30, light_tank: 10, medium_tank: 22, heavy_tank: 10, at_gun: 6, engineer: 4 }, { medium_tank: 24, heavy_tank: 12, light_tank: 12 });
     holdRing(ctx, 'fortify', 450);
   },
   tick(ctx) {

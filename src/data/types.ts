@@ -227,6 +227,8 @@ export interface LogisticsRules {
    * logistics flow per second — a drained front town no longer soaks up the whole flow. Absent = no limit.
    */
   readonly place_fill_burst?: number;
+  /** 5.1 tempo: an encircled capital refills at `share` only (src/sim/capitalCutOff.ts). Absent = off. */
+  readonly capital_cut_off?: { readonly on?: boolean; readonly share?: number; readonly radius_m?: number };
   /** 2.2 wave 2: the steward asks for logistics while the stocks are below this share of their caps (absent = 2.1 demand rule). */
   readonly steward_stock_target?: number;
   /**
@@ -267,6 +269,42 @@ export interface EconBuildingRules {
 
 /** Movement class for the 3.0 off-road multipliers (rules.json transport.off_road). */
 export type MoveClass = 'tracked' | 'wheeled' | 'infantry' | 'towed';
+
+/** rules.json `muster` (5.1 owner rule: all units come out from the capital; src/sim/muster.ts, capitalGates.ts). */
+export interface MusterRules {
+  /** false = 5.0 behaviour: an order rolls out at its own place (A/B switch). */
+  readonly all_from_capital: boolean;
+  /** One unit per gate per this many seconds. */
+  readonly gate_interval_s: number;
+  /** A gate with a live armed enemy within this (m) is skipped. */
+  readonly gate_enemy_clear_m: number;
+  /** Completed orders waiting at one gate before the next order spills to the next-nearest gate. */
+  readonly max_queue_per_gate: number;
+  readonly gates_min: number;
+  readonly gates_max: number;
+  /** Road crossings of the capital edge closer than this (degrees round the HQ) are one gate. */
+  readonly gate_min_sep_deg: number;
+  /** The gate stands this far inside the capital's built-up edge, on the road (m). */
+  readonly gate_inset_m: number;
+  /** Muster field: from this far beyond the gate (m) … */
+  readonly field_min_m: number;
+  /** … out to this far (m). */
+  readonly field_max_m: number;
+  /** The field's first slot stands this far to the side of the road (m). */
+  readonly field_road_offset_m: number;
+  /** No road ground within this of a muster slot (keeps the marching columns' lanes clear; m). */
+  readonly field_road_clear_m: number;
+  /** A unit within this of its muster slot has arrived (m). */
+  readonly arrive_m: number;
+  /** A unit gives up mustering this long after rolling out (s). */
+  readonly max_wait_s: number;
+  /** Share of the capital's per-second handover budget (logistics.place_handover_per_second_k) issued at the fields. */
+  readonly draw_budget_share: number;
+  /** One log note when a gate with waiting orders has rolled nothing out for this long (s). */
+  readonly block_note_s: number;
+  /** A unit already holding logistics.rearm_until leaves once this far outside the built-up edge (m). */
+  readonly release_out_m: number;
+}
 
 /** rules.json `transport` (3.0 roads and railways, V30_SPEC §10). */
 export interface TransportRules {
@@ -314,8 +352,28 @@ export interface EconRules {
   readonly buildings: Record<EconKind, EconBuildingRules>;
 }
 
+/**
+ * 5.1: the large-army overrides scaleRules applied above army_scale `above` (were constants in
+ * sim/scale.ts; values unchanged). Territory values replace rules.territory at that scale.
+ */
+export interface LargeScaleRules {
+  readonly above: number;
+  readonly income_factor: number;
+  readonly stock_factor: number;
+  readonly truck_count_exponent: number;
+  readonly off_road_tracked: number;
+  readonly territory: {
+    readonly income_p_per_min: Record<string, number>;
+    readonly income_m_per_min: Record<string, number>;
+    readonly capital_pop_share: number;
+    readonly pop_cap_max_multiplier: number;
+    readonly pop_per_place: Record<string, number>;
+  };
+}
+
 export interface Rules {
   readonly proposed_defaults: {
+    readonly large_scale?: LargeScaleRules;
     readonly army_scale?: number;
     readonly army_scale_resolve_factor?: number;
     readonly army_scale_stock_factor?: number;
@@ -351,6 +409,14 @@ export interface Rules {
     readonly auto_max_step: number;
     readonly auto_hold_seconds: number;
     readonly protected_order_seconds: number;
+    /** 5.1: share of the M income a protected order puts by while protected (0..1). */
+    readonly protected_income_share?: number;
+    /** 5.1: cheaper bypass-facility orders get past the reserve only once the protected kind numbers this share of its cap. */
+    readonly protected_bypass_count_share?: number;
+    /** 5.1: a protection still short of its savings lasts at most this × protected_order_seconds. */
+    readonly protected_extend_max?: number;
+    /** 5.1: facilities whose cheaper orders need only leave the protected order's savings (empty / absent = 2.4 reserve). */
+    readonly protected_cheap_bypass_facilities?: readonly string[];
     readonly spending_window_seconds: number;
     readonly spending_reference_value: number;
     readonly cancel_started_refund_ratio: number;
@@ -395,6 +461,9 @@ export interface Rules {
     readonly eliminated_evacuation_seconds: number;
     /** Enemy combat units within this distance of the capital stop its roll-outs (besieged). */
     readonly siege_blocks_production_radius_m?: number;
+    /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) within outer_radius_m also blocks them (0 / absent = off). */
+    readonly siege_blocks_production_outer_radius_m?: number;
+    readonly siege_blocks_production_outer_value?: number;
   };
   readonly supply: {
     readonly city_local_radius_m: number;
@@ -427,6 +496,8 @@ export interface Rules {
   readonly capital_defence?: CapitalDefenceRules;
   /** 3.0 unit upgrades (V30_SPEC §9, upgrades.ts; optional for old rule sets = no upgrades). */
   readonly upgrades?: UpgradeRules;
+  /** 5.1 every unit comes out of the capital (muster.ts; optional / all_from_capital=false = 5.0 roll-out at the place). */
+  readonly muster?: MusterRules;
   readonly morale: {
     readonly suppression_enter: number;
     readonly suppression_exit: number;

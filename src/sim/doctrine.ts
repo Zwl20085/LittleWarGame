@@ -6,10 +6,14 @@ import { DEG, dist, headingTo, type V2 } from './vec';
 import { recordOp } from './stats';
 import { noteOpEnd, noteOpPhase, noteOpStart, type OpOutcome } from './events';
 import { ADAPT, adaptive, eagerOn, stormOn } from './strategyai';
-import { startLine, WORKS } from './works';
+import { WORKS } from './works';
+import { startTracedLine } from './fieldworks';
 import type { World } from './world';
 import { defendingHome, isRecalled } from './homeguard';
+import { arcPoints, ringLayout, sharedTargetShare } from './ringSlots';
 import { capitalDefence, capitalSiege, forcedStorm, STORM, stormMass, wantsCapitalSiege } from './storm';
+import { endWave, startWave, stormBodyReady } from './frontAssembly';
+import { FOCUS_AB } from './warFocus';
 
 /**
  * Battle doctrines (user request): 正面推进 frontal, 侧面迂回 flank, 钳形攻势 pincer,
@@ -350,14 +354,19 @@ function hopeless(world: World, f: Faction, s: Front, st: OpState, left: number)
 export function siegeRing(world: World, f: number, s: Front, n: number): V2[] {
   const o = s.targetObjective ? world.objectives.find((x) => x.id === s.targetObjective) : null;
   const r = (o?.radius ?? 120) + DOCTRINE.siegeStandoffM;
-  const home = headingTo(s.targetPos, world.hqPos(f));
-  const out: V2[] = [];
-  for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0 : i / (n - 1) - 0.5;
-    const a = home + t * 2 * DOCTRINE.siegeArc;
-    out.push({ x: s.targetPos.x + Math.cos(a) * r, z: s.targetPos.z + Math.sin(a) * r });
-  }
-  return out;
+  // 5.1 crowding round 4: each front sharing the target digs on its own sub-arc (ringSlots.ts).
+  return arcPoints(s.targetPos, headingTo(s.targetPos, world.hqPos(f)), DOCTRINE.siegeArc, r, n, sharedTargetShare(world.factions[f], s));
+}
+
+/**
+ * 5.1 crowding round 4: front slots of a siege (fronts.ts planFront): concentric arcs from the siege
+ * ring outward on the front's own sub-arc at the open-ground interval (was the same ring of <= 48
+ * points for every front on the target, extra rows stacked 28 m apart).
+ */
+export function siegeSlots(world: World, f: number, s: Front, n: number): V2[] {
+  const o = s.targetObjective ? world.objectives.find((x) => x.id === s.targetObjective) : null;
+  const r0 = (o?.radius ?? 120) + DOCTRINE.siegeStandoffM;
+  return ringLayout({ centre: s.targetPos, bearing: headingTo(s.targetPos, world.hqPos(f)), halfArc: DOCTRINE.siegeArc, r0, n, share: sharedTargetShare(world.factions[f], s), townR: 0 });
 }
 
 function stepSiege(world: World, f: Faction, s: Front, units: Unit[], st: OpState): void {
@@ -402,7 +411,7 @@ function digRing(world: World, f: Faction, s: Front, ring: V2[]): void {
     for (const k of order) {
       // Round 4: on ground the diggers can reach (soak: siege diggers 'unreachable' on a 36° slope).
       const p = stormOn() ? world.nav(false, 35).nearestPassable(ring[k], 40) ?? ring[k] : ring[k];
-      if (startLine(world, f, 'trench', p, headingTo(p, s.targetPos))) break;
+      if (startTracedLine(world, f, p, headingTo(p, s.targetPos))) break;
     }
   }
 }
@@ -439,14 +448,16 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
   const inPhase = now - st.phaseAt;
   const def = capitalDefence(world, f.id, city);
   // Round 5: a finisher with ≥ 2× the defender's army storms at once and keeps storming.
-  const forced = forcedStorm(f, s);
-  const mass = stormMass(world, f.id, s.targetPos);
+  const forced = forcedStorm(f, s, world);
+  // 5.1 tempo: the units holding the encirclement round the capital count at a share (storm.encircleMass).
+  const mass = stormMass(world, f.id, s.targetPos, city);
   const storm = (): void => {
     setPhase(world, s, st, 'assault');
     st.ref = def;
     st.massRef = mass;
     st.checkAt = now;
     releaseAll(units);
+    startWave(world, s, units);
     world.note(f.id, 'log.opSiegeAssault', { point: '' }, 'info');
     recordOp(world.stats, 'siegeAssault');
   };
@@ -454,19 +465,29 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
     setPhase(world, s, st, 'dig');
     st.ref = def;
   };
+  // 5.1 endgame: no storm without the body at the siege ring / assembly line (frontAssembly.stormBodyReady).
+  const ready = (): boolean => s.opPhase === 'assault' || stormBodyReady(world, f, s, units, st.phaseAt);
   if (forced) {
-    if (s.opPhase !== 'assault') storm();
+    if (s.opPhase !== 'assault' && ready()) storm();
+    // 5.1 war focus (warFocus.FOCUS_AB.forcedGather): the body is not there yet: assault phase without a
+    // wave, so the front gathers on the assembly line and goes in as a formed wave (frontAssembly.ts).
+    else if (s.opPhase !== 'assault' && FOCUS_AB.forcedGather) {
+      setPhase(world, s, st, 'assault');
+      st.ref = def;
+      st.massRef = mass;
+      releaseAll(units);
+    }
     st.checkAt = now;
   } else if (s.opPhase === 'form') {
-    if (inPhase >= STORM.formMinS && mass >= def * STORM.massRatio) storm();
+    if (inPhase >= STORM.formMinS && mass >= def * STORM.massRatio && ready()) storm();
     else if (inPhase > STORM.formMaxS) {
-      if (mass >= def * STORM.minRatio) storm();
+      if (mass >= def * STORM.minRatio && ready()) storm();
       else dig();
     }
   } else if (s.opPhase === 'dig') {
     digRing(world, f, s, s.opRoute);
     const worn = def <= (st.ref ?? def) * STORM.wornShare || mass >= def * STORM.massRatio;
-    if ((inPhase >= STORM.digMinS && worn) || inPhase > STORM.digMaxS) storm();
+    if (((inPhase >= STORM.digMinS && worn) || inPhase > STORM.digMaxS) && ready()) storm();
   } else if (s.opPhase === 'assault' && now - (st.checkAt ?? st.phaseAt) > STORM.stallS) {
     // Stalled = no progress over the last stallS: the defence did not drop and no more mass arrived.
     const progress = def < (st.ref ?? def) * STORM.stallKeep || mass > (st.massRef ?? mass) * 1.1;
@@ -482,6 +503,7 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
 /** Finish this attempt: release the roles; an unlocked group falls back to frontal. */
 function endOp(world: World, s: Front, st: OpState, units: Unit[], outcome: OpOutcome): void {
   noteOpEnd(world, s, outcome);
+  endWave(s);
   releaseAll(units);
   if (!s.opLocked) s.op = 'frontal';
   setPhase(world, s, st, '');

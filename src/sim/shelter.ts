@@ -1,10 +1,14 @@
 import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buildings';
 import { selectTarget } from './combat';
-import { boundOrder, frontOf } from './frontref';
+import { assaultBound, frontOf } from './frontref';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
+import { trenchProtection } from './trenchSlots';
 import type { Building } from './terrain';
 import { threatCentre } from './terrainai';
+import { noteBurst } from './tacticsFire';
+import { claimSpot, spotTaken } from './tacticsCover';
+import { TACTICS_AB } from './tacticsTable';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -38,13 +42,13 @@ export const SHELTER = {
   threatR: 700,
   /** Within this of its spot a sheltering squad is inside the building. */
   insideM: 3.5,
-  /** Inside: blast damage multiplier (bunker 0.4, pillbox 0.55, open 1) — the walls take the rest. */
-  insideBlastMul: 0.3,
+  /** Inside: blast damage multiplier (bunker 0.4, pillbox 0.55, open 1) — the walls take the rest. 5.1: 0.3 -> 0.65 (protection halved). */
+  insideBlastMul: 0.65,
   /** Share of the blast damage kept off the squad that the building takes instead. */
   absorbFrac: 0.6,
-  /** Squads per building: one per this many m² of footprint, 1..maxCapacity. */
-  capacityM2: 45,
-  maxCapacity: 4,
+  /** Squads per building: one per this many m² of footprint, 1..maxCapacity. 5.1 crowding round 4: 45 -> 90 m², 4 -> 2 (a bridgehead hamlet took a whole front, 4 squads a house). */
+  capacityM2: 90,
+  maxCapacity: 2,
   /** Indirect fire target score penalty for squads inside intact buildings (prefer exposed targets). */
   artyInsidePenalty: 0.35,
 } as const;
@@ -89,6 +93,8 @@ const SC: Unit[] = [];
 
 /** A shell burst at `at` (resolveBlast, kind 'shell'): mark the foot squads around it. */
 export function noteShellBurst(world: World, at: V2): void {
+  // 5.1: the beaten-zone ring (tacticsFire: squads disperse, crews displace).
+  noteBurst(world, at);
   const st = state(world);
   for (const u of world.spatial.query(at.x, at.z, SHELTER.rangingR, SC)) {
     if (u.hp <= 0 || u.fixed || !SHELTERS.has(u.def.id)) continue;
@@ -210,6 +216,8 @@ export function shelterSpot(world: World, u: Unit, from: V2): { p: V2; k: number
       if (d >= bd || !t.inBounds(c.p.x, c.p.z) || t.buildingH(c.p.x, c.p.z) > 0 || !nav.passable(c.p)) continue;
       if (d > SHELTER.searchR && !t.wallFree(u.pos, c.p)) continue;
       if (!openAround(world, u, b, c.p)) continue;
+      // 5.1 (TACTICS): not at a wall spot a friend stands at or chose (cover gap; half on town ground).
+      if (TACTICS_AB.on && spotTaken(world, u, c.p)) continue;
       if (!ok && !hasRoom(world, st, k, u.id)) break;
       ok = true;
       bd = d;
@@ -236,7 +244,7 @@ export function takeShelter(world: World, u: Unit): boolean {
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;
   const front = frontOf(world.factions[u.owner], u.frontId);
-  const attack = !!front && boundOrder(front) && front.order.kind === 'attack';
+  const attack = !!front && assaultBound(front);
   if (world.time - m.at > (attack ? SHELTER.attackHoldS : SHELTER.holdS)) {
     release(st, u.id, m);
     st.marks.delete(u.id);
@@ -244,7 +252,7 @@ export function takeShelter(world: World, u: Unit): boolean {
   }
   if (attack ? m.close < SHELTER.attackBursts : m.close < 1 && m.ranging < SHELTER.rangingBursts) return false;
   // Works, a fort slot or a pillbox / bunker already protect it (their own duty keeps it there).
-  if (u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null) return false;
+  if (u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null) return false;
   if (!m.spot || world.time - m.checkedAt > SHELTER.recheckS) {
     // Enter on the side away from the enemy (guns and spotters), else away from the bursts.
     if (!m.from) m.from = threatCentre(world, u.owner, u.pos, SHELTER.threatR) ?? { x: m.x, z: m.z };
@@ -257,6 +265,7 @@ export function takeShelter(world: World, u: Unit): boolean {
         m.spot = got.p;
         m.k = got.k;
         reserve(st, u.id, got.k);
+        claimSpot(world, u, got.p);
       }
     }
     m.checkedAt = world.time;

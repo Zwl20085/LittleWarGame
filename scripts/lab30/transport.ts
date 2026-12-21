@@ -40,7 +40,7 @@ interface WarResult {
 
 /** Cross scenario time cap (s). */
 const CROSS_CAP_S = 2400;
-const FORCE: [string, number][] = [['infantry', 8], ['motor_inf', 4], ['medium_tank', 4], ['at_gun', 2], ['supply_truck', 2]];
+const FORCE: [string, number][] = [['infantry', 12], ['medium_tank', 4], ['at_gun', 2], ['supply_truck', 2]];
 
 /**
  * Could faction f run trains on line `id` (both stations held, no hostile ground across)? The same

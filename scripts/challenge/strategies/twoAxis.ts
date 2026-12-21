@@ -23,7 +23,7 @@ export const twoAxis: Strategy = {
   id: 'two_axis',
   summary: 'general offensive; the axis alternates every 90 s between the two nearest neighbours\' nearest towns',
   setup(ctx) {
-    setMix(ctx, { infantry: 35, mg: 6, motor_inf: 6, at_gun: 8, mortar: 6, light_tank: 8, medium_tank: 12, heavy_tank: 3, engineer: 3 });
+    setMix(ctx, { infantry: 41, mg: 6, at_gun: 8, mortar: 6, light_tank: 8, medium_tank: 12, heavy_tank: 3, engineer: 3 });
   },
   tick(ctx) {
     const w = ctx.world;

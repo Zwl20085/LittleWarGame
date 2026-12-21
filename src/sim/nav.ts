@@ -46,6 +46,21 @@ export interface NavClass {
   readonly ford?: number;
   /** A* heuristic factor: the cheapest cost per metre of any cell (2.2: 1 / 1.35). */
   readonly hMul?: number;
+  /**
+   * 5.1 march grid (march.ts): open ground costs at least this many times a flat road cell, every
+   * other off-road ground the same factor more (forest, mud, fords keep their extra cost). Road and
+   * town-street cells are unchanged, so the cheapest cost per metre (hMul) is unchanged too.
+   */
+  readonly marchCost?: number;
+  /** 5.1 (navWorks.ts): cost factor of a cell crossed by a finished trench bay (trucks x8, tanks x1.5; unset = 1). */
+  readonly trenchCost?: number;
+}
+
+/** Off-road cost factor of a march grid: lifts open ground to `marchCost` × a road cell (1 when unset). */
+export function marchBias(cls: NavClass): number {
+  if (!cls.marchCost) return 1;
+  const mul = cls.mul ?? ((g: Ground): number => groundSpeedMul(g, cls.vehicle));
+  return Math.max(1, (cls.marchCost * mul(Ground.Open)) / mul(Ground.Road));
 }
 
 const groundKey = (g: Ground): keyof typeof TERRAIN_MOVE =>
@@ -75,8 +90,11 @@ export class NavGrid {
   private readonly built: Uint8Array;
   /** 1 = walkable ignoring buildings (water/slope only); movement pairs it with the 2 m raster. */
   private readonly walk: Uint8Array;
+  /** Cost factor of off-road cells (march grids, 5.1); 1 on ordinary grids. */
+  private readonly offRoadBias: number;
 
   constructor(private readonly terrain: Terrain, readonly cls: NavClass) {
+    this.offRoadBias = marchBias(cls);
     this.nx = Math.floor(terrain.width / this.cell) + 1;
     this.nz = Math.floor(terrain.depth / this.cell) + 1;
     const n = this.nx * this.nz;
@@ -144,7 +162,9 @@ export class NavGrid {
     this.walk[k] = 1;
     if (built > 0.55 || base.house[k] === 1) return 0;
     const fordMul = g === Ground.Ford ? this.cls.ford ?? 1 : 1;
-    return (fordMul * (1 + built * (this.cls.vehicle ? 4 : 2))) / (mul * slopeMul);
+    const bias = g === Ground.Road || g === Ground.Town ? 1 : this.offRoadBias;
+    const works = base.trench[k] > 0 ? this.cls.trenchCost ?? 1 : 1;
+    return (works * bias * fordMul * (1 + built * (this.cls.vehicle ? 4 : 2))) / (mul * slopeMul);
   }
 
   /**
@@ -404,7 +424,12 @@ export class NavGrid {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const n = Math.ceil(len / (this.cell * 0.5));
     // Do not shortcut through slower ground than the segment start (keeps road following).
-    const ref = Math.max(this.cost[this.idx(a)], this.cost[this.idx(b)]) * 1.15;
+    // 5.1 march grids: than either end. With the slower end as the reference, a route from a start
+    // off the road was pulled straight across country to a road point up to 24 cells on (the march
+    // went 250 m over open ground to join the road far along instead of at the nearest point).
+    const ca = this.cost[this.idx(a)];
+    const cb = this.cost[this.idx(b)];
+    const ref = (this.offRoadBias > 1 ? Math.min(ca, cb) : Math.max(ca, cb)) * 1.15;
     const cost = this.cost;
     const built = this.built;
     let touchesBuilt = built[this.idx(a)] | built[this.idx(b)];

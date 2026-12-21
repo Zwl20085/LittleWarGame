@@ -8,6 +8,7 @@ import { isCommander } from './formulas';
 import { eligibleCapturer } from './capture';
 import { leaveStructure } from './structures';
 import { HOME, homeOn, HQ_POINT } from './homeguard';
+import { spreadPoint } from './formation';
 import type { Front, Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -87,7 +88,8 @@ export function thinkHomeGuard(world: World, u: Unit): boolean {
     }
   }
   if (!u.opTarget || world.time > u.opUntil || Math.abs(angleDiff(headingTo(hq, u.opTarget), ht.bearing)) > 1.2) {
-    u.opTarget = guardPost(world, u, hq, ht.bearing);
+    const post = guardPost(world, u, hq, ht.bearing);
+    u.opTarget = spreadPoint(world, u, post, headingTo(hq, post)); // 5.1 spacing table (formation.ts)
     u.opUntil = world.time + 20;
   }
   if (dist(u.pos, u.opTarget) > 8) moveTo(world, u, u.opTarget);

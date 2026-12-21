@@ -7,8 +7,8 @@ import type { Strategy, StrategyCtx } from '../types';
 import { directive, setMix } from '../worldq';
 import { centroid, groupIds, MOTORIZED, pick, setGroup } from './squad';
 
-const MIX = { motor_inf: 30, light_tank: 26, recon: 14, infantry: 10, medium_tank: 4 };
-const CAPS = { motor_inf: 30, light_tank: 24, recon: 12 };
+const MIX = { light_tank: 26, infantry: 54, medium_tank: 4 };
+const CAPS = { infantry: 42, light_tank: 24 };
 const GROUP_SIZE = 6;
 const MAX_GROUPS = 5;
 const FIRST_RAID_S = 420;

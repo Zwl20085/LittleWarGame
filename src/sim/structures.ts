@@ -9,12 +9,15 @@ import { availableM } from './production';
 import { hostileMask } from './spatial';
 import { Ground } from './terrain';
 import { dig, openWork } from './works';
+import { digBay, digsFromSlot, isBay, isDigInBay, noBuildEnemyMFor } from './fieldworks';
 import { needsWork, tierStep } from './worksTiers';
 import { zoneStep } from './econZones';
 import type { Faction, Fort, FortKind, Front, Unit, Zone } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
+import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
+import { bayPoints, trenchProtection } from './trenchSlots';
 
 /**
  * 2.0 defensive buildings (user: "工兵可以建设筑垒区域、炮楼、堡垒，其可作为防御建筑，需要步兵/侦察/…
@@ -56,8 +59,7 @@ export const STRUCT = {
   zoneManM: 80,
   /** Manning points: works within this of a zone's line belong to it (`zoneSlots`). */
   zoneSlotM: 60,
-  /** Trench manning points: two per trench bay, at these fractions of its length, this far behind the parapet. */
-  trenchSlotT: [0.3, 0.7],
+  /** Pre-5.1 trench manning offset behind the parapet (m); kept for formation.ts. 5.1 slots stand on the axis. */
   trenchSlotBackM: 2,
 } as const;
 
@@ -114,8 +116,18 @@ export function garrisonCover(u: Unit): 0 | 1 | 2 | 3 | null {
   return g && g.fort.progress >= 1 ? g.def.cover : null;
 }
 
-/** Blast damage multiplier for an occupant (null = not in a building: use the cover level's). */
-export const garrisonBlastMul = (u: Unit): number | null => garrisonOf(u)?.def.occupant_blast_mul ?? null;
+/**
+ * Blast damage multiplier for an occupant of a building, or (5.1) a squad standing in a trench slot
+ * (trenchSlots.ts: splash, or the direct-hit value for a burst within `directHitM`). Null = neither:
+ * use the cover level's. `burstDist` (m) is the burst's distance from the unit (damage.resolveBlast).
+ */
+export function garrisonBlastMul(u: Unit, burstDist = Infinity): number | null {
+  const g = garrisonOf(u);
+  if (g) return g.def.occupant_blast_mul ?? null;
+  const p = trenchProtection(u);
+  if (!p) return null;
+  return burstDist <= FIELDWORKS_TABLE.directHitM ? p.directHit : p.splash;
+}
 
 /** Concealed like troops in a forest until they fire (terrainrules.forestConcealed). */
 export const garrisonConcealed = (u: Unit): boolean => garrisonOf(u) !== null;
@@ -298,7 +310,12 @@ function rebind(world: World, u: Unit): Garrison | null {
  */
 export function absorbHit(world: World, u: Unit, dmg: number, penetration: number, attackerOwner: number): number {
   const g = garrisonOf(u);
-  if (!g || dmg <= 0) return dmg;
+  if (dmg <= 0) return dmg;
+  if (!g) {
+    // 5.1: a squad in a trench slot (trenchSlots.ts): small arms reduced, gun hits not.
+    const p = trenchProtection(u);
+    return p ? dmg * (penetration > COMBAT.smallArmsPenCutoff ? p.directHit : p.smallArms) : dmg;
+  }
   const taken = dmg * (g.def.absorb_share ?? garrisonRules(world).absorb_share);
   if (penetration > COMBAT.smallArmsPenCutoff) damageStructure(world, g.fort, taken, attackerOwner);
   return dmg - taken;
@@ -440,14 +457,23 @@ function completeStructure(world: World, fort: Fort): void {
 
 // ---------------------------------------------------------------- jobs and claims
 
-interface Job { readonly fortId: number; readonly until: number }
+interface Job { readonly fortId: number; readonly until: number; readonly rank: number }
 
 /** Builder assignments made by the planners (fortplans.ts), renewed every HQ think. */
 const jobs = new WeakMap<Unit, Job>();
 
-/** Assign a builder to a site: a work (fort) or — 3.0 — an economic zone (ids are world-unique). */
-export function assignJob(world: World, u: Unit, site: { readonly id: number }): void {
-  jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds });
+/**
+ * Assign a builder to a site: a work (fort) or — 3.0 — an economic zone (ids are world-unique).
+ * 5.1: `cls` is the job's priority class (FIELDWORKS_TABLE.engineerRank; default rear work).
+ */
+export function assignJob(world: World, u: Unit, site: { readonly id: number }, cls: EngineerJobClass = 'rear'): void {
+  jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds, rank: FIELDWORKS_TABLE.engineerRank[cls] });
+}
+
+/** Priority rank of a unit's current job (lower first; Infinity when it has none). */
+export function jobRank(world: World, u: Unit): number {
+  const j = jobs.get(u);
+  return j && world.time <= j.until ? j.rank : Infinity;
 }
 
 /** Current (unexpired) job site id of a unit, or null. */
@@ -580,6 +606,8 @@ function work(world: World, u: Unit, fort: Fort): boolean {
   if (fort.upgrade || fort.kind === 'minefield' || (fort.permanent && fort.progress >= 1)) return tierStep(world, u, fort);
   if (isStructure(fort.kind)) return buildStep(world, u, fort);
   if (fort.kind !== 'trench' && fort.kind !== 'sandbag') return false;
+  // 5.1: bays of a traced line dig in proportion to their length (fieldworks.ts).
+  if (isBay(fort)) return digBay(u, fort, (p) => moveTo(world, u, p), () => stop(u));
   return dig(u, fort, (p) => moveTo(world, u, p), () => stop(u));
 }
 
@@ -593,6 +621,11 @@ export function structureDuty(world: World, u: Unit, s: Front): boolean {
     if (g) return holdGarrison(world, u, s, g);
   }
   const jobId = jobOf(world, u);
+  // 5.1: a rifle squad mans a free finished building near its post before it digs (zones dig faster now).
+  if (jobId !== null && u.def.id !== 'engineer' && seekGarrison(world, u, s)) {
+    dropJob(u);
+    return true;
+  }
   const onCall = u.opRole === 'line' || (u.opRole === 'garrison' && u.opObjective === `hq:${u.owner}`);
   if (jobId !== null && !onCall) dropJob(u);
   else if (jobId !== null && !u.routing && !u.spearhead && !u.manual) {
@@ -604,13 +637,34 @@ export function structureDuty(world: World, u: Unit, s: Front): boolean {
         return true;
       }
       dropJob(u);
-    } else if (!needsWork(fort) || enemyNear(world, u.owner, fort.pos, STRUCT.noBuildEnemyM)) dropJob(u);
+    } else if (!needsWork(fort) || enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) || underFire(world, u, fort)
+      || (isDigInBay(world, fort) && !digsFromSlot(u, s.slots[u.id], fort, false))) dropJob(u);
     else if (work(world, u, fort)) {
       selectTarget(world, u, null);
       return true;
     } else dropJob(u);
   }
   return seekGarrison(world, u, s);
+}
+
+/**
+ * 5.1: a builder that is pinned down, or has walked into a known armed enemy's reach, drops the job
+ * (its behaviour takes over) rather than working on under fire. Soak round: a merely suppressed
+ * digger stays and digs at half rate (FIELDWORKS_TABLE.digMorale); pinned drops; a front's own
+ * dig-in bay keeps working down to digIn.noBuildEnemyM.
+ */
+export function underFire(world: World, u: Unit, fort: Fort): boolean {
+  if (u.moraleState === 'pinned') return true;
+  const digger = fort.kind === 'trench' || fort.kind === 'sandbag';
+  if (!digger && u.suppression > FIELDWORKS_TABLE.engineerSuppressedDrop) return true;
+  return enemyNear(world, u.owner, u.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM));
+}
+
+/** 5.1 labour detachments (fortplans.labourStep): `seconds` of one engineer's work on a building site. */
+export function labourBuild(world: World, fort: Fort, seconds: number): void {
+  if (fort.progress >= 1 || fort.hp <= 0 || !isStructure(fort.kind)) return;
+  fort.progress = Math.min(1, fort.progress + seconds / structureDef(world, fort.kind).work_seconds);
+  if (fort.progress >= 1) completeStructure(world, fort);
 }
 
 // ---------------------------------------------------------------- manning points (2.1, for the front planner)
@@ -645,16 +699,9 @@ export function structureSlots(world: World, owner: number, a: V2, b: V2 | null,
       const cap = structureDef(world, w.kind).capacity;
       const occ = prune(world, w).length;
       for (let i = 0; i < cap; i++) bld.push({ s: { pos: slotPos(w, cap, i), facing: w.facing, fortId: w.id, kind: w.kind, taken: i < occ }, d });
-    } else if (w.kind === 'trench' && w.start && w.end) {
-      const st = w.start;
-      const en = w.end;
-      for (const t of STRUCT.trenchSlotT) {
-        const pos = {
-          x: st.x + (en.x - st.x) * t - Math.cos(w.facing) * STRUCT.trenchSlotBackM,
-          z: st.z + (en.z - st.z) * t - Math.sin(w.facing) * STRUCT.trenchSlotBackM,
-        };
-        tr.push({ s: { pos, facing: w.facing, fortId: w.id, kind: w.kind, taken: false }, d });
-      }
+    } else if (w.kind === 'trench') {
+      // 5.1: one point per bay, on the trench axis (trenchSlots.ts: protection only there).
+      for (const pos of bayPoints(w)) tr.push({ s: { pos, facing: w.facing, fortId: w.id, kind: w.kind, taken: false }, d });
     }
   }
   const order = (x: { d: number; s: ManningSlot }, y: { d: number; s: ManningSlot }): number => x.d - y.d || x.s.fortId - y.s.fortId;

@@ -1,4 +1,5 @@
 import { worksProtect } from './works';
+import { trenchSuppressionMul } from './trenchSlots';
 import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructure, leaveStructure } from './structures';
 import { MOTOR } from './movement';
 import { COMBAT, COVER, type CoverLevel } from './config';
@@ -17,13 +18,21 @@ import { angleDiff, DEG, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { damageEconAt } from './econ';
 
+/**
+ * 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"): being
+ * near a wall, in a town or in a forest is at most this cover level; only occupying a building,
+ * a work or a fort gives more. `lee` = in the lee of a house that stands between unit and shooter
+ * (was 3, "garrisoned"); `terrain` caps terrain cover (was 2: town / near a wall).
+ */
+export const NEAR_COVER: { readonly lee: CoverLevel; readonly terrain: CoverLevel } = { lee: 1, terrain: 1 };
+
 /** Query scratch arrays: the blast loop calls applyDamage, which queries with its own. */
 const SC_WIPE: Unit[] = [];
 const SC_BLAST: Unit[] = [];
 
 /**
  * Effective cover of `u` against an attack coming from `from` (fort cover is directional, 120° front).
- * A squad next to an intact building that stands between it and `from` is garrisoned: level 3.
+ * A squad next to an intact building that stands between it and `from`: NEAR_COVER.lee (5.1, was 3).
  * `buildings=false` when the blast ray is already blocked by a building (no double counting, §4.3).
  */
 export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings = true): CoverLevel {
@@ -46,12 +55,14 @@ export function coverAgainst(world: World, u: Unit, from: V2 | null, buildings =
       if (!from || Math.abs(angleDiff(f.facing, headingTo(f.pos, from))) <= 60 * DEG) return lvl;
     }
   }
-  if (u.cover === 3 && buildings && from && shieldBuilding(world, u.pos, from) >= 0) return 3;
-  return u.cover > 2 ? 2 : u.cover;
+  if (u.cover === 3 && buildings && from && shieldBuilding(world, u.pos, from) >= 0) return NEAR_COVER.lee;
+  return u.cover > NEAR_COVER.terrain ? NEAR_COVER.terrain : u.cover;
 }
 
 /** Add suppression and the morale it costs (§5). */
 export function addSuppression(world: World, u: Unit, amount: number): void {
+  // 5.1 FIELDWORKS hook: a squad in a trench slot takes less suppression (fieldworksTable.ts).
+  amount *= trenchSuppressionMul(u);
   if (amount <= 0 || u.hp <= 0) return;
   const before = u.suppression;
   u.suppression = Math.min(100, u.suppression + amount);
@@ -179,7 +190,7 @@ export function resolveBlast(
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
     const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def)) : null;
-    const dmg = damage * fall * (garrisonBlastMul(u) ?? inside ?? COVER[cover].blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? COVER[cover].blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * COVER[cover].supp * supMul);
     applyDamage(world, u, dmg, attackerOwner, weaponId, src);

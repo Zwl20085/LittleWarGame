@@ -1,5 +1,8 @@
+import { heldEncircling } from './encircle';
+import { ringLayout, sharedTargetShare } from './ringSlots';
 import { hostileMask } from './spatial';
 import { EAGER, stormOn } from './strategyai';
+import { duelLead, duelLeader, FOCUS_AB } from './warFocus';
 import type { Faction, Fort, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -45,9 +48,17 @@ export const STORM = {
   engageM: 1800,
   /** Siege only when the forecast is at least this share of the group (an empty capital is simply taken). */
   minDefenceShare: 0.2,
-  /** Storm: the whole line's slots close on the capital (ring of this radius, ±stormArc toward our side). */
-  stormRingM: 25,
+  /** Storm: the whole line's slots close on the capital (innermost ring of this radius, ±stormArc toward our side; 5.1 crowding: 25 -> 20 m, inside victory.command_radius_m 38 m; rings outward from it). */
+  stormRingM: 20,
   stormArc: 1.4,
+  /**
+   * 5.1 tempo (Lead decision, item 5c): our units holding encirclement settlements round the capital
+   * (encircle.ts heldEncircling: flank / far side, 300-1800 m out), within encircleHoldR of one and
+   * outside massR, count at this share toward the storm mass: the ring that cuts the capital off is part
+   * of the siege. The cap of ENCIRCLE.maxAssaultFronts assaulting fronts is unchanged.
+   */
+  encircleMassShare: 0.5,
+  encircleHoldR: 200,
 } as const;
 
 const value = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
@@ -118,13 +129,95 @@ export function assessFinisher(world: World, f: Faction, army: number, known: Ma
   hc.finishArmyRatio = hc.finishTarget >= 0 ? army / Math.max(1, known.get(hc.finishTarget) ?? 0) : 0;
   const fin = hc.finishTarget;
   const brokenFin = FINISH_AB.broken && fin >= 0 && !!world.factions[fin]?.alive && heldShare(world, fin) < FINISH.brokenHeldShare
-    && hc.finishArmyRatio >= FINISH.brokenArmyRatio && ratio >= FINISH.brokenStrongestRatio && hc.fullness >= FINISH.brokenFullness;
-  hc.finisher = strongest > 0 && (brokenFin || (hc.finisher ? ratio >= FINISH.offRatio : ratio >= FINISH.popRatio && rich));
+    && hc.finishArmyRatio >= brokenArmyRatio() && ratio >= FINISH.brokenStrongestRatio && hc.fullness >= FINISH.brokenFullness
+    && !finishedByOther(world, f, fin);
+  const isDuel = duel(world, f);
+  // 5.1 war focus (warFocus.ts): in a duel only the leader finishes (both finishing met midway for 12 min).
+  if (FOCUS_AB.duelLeader && ENDGAME_AB.duel && isDuel) {
+    hc.finisher = strongest > 0 && fin >= 0 && duelLead(world, f, ratio);
+    return;
+  }
+  const duelFin = ENDGAME_AB.duel && fin >= 0 && isDuel && (hc.finisher ? ratio >= ENDGAME.duelOffRatio : ratio >= ENDGAME.duelPopRatio);
+  hc.finisher = strongest > 0 && (brokenFin || duelFin || (hc.finisher ? ratio >= FINISH.offRatio : ratio >= FINISH.popRatio && rich));
 }
 
-/** This group is the finisher's storm on its finish target, with the army to force it. */
-export function forcedStorm(f: Faction, s: Front): boolean {
-  return f.command.finisher && s.targetCity !== null && s.targetCity === f.command.finishTarget && f.command.finishArmyRatio >= FINISH.forceArmyRatio;
+/**
+ * 5.1 endgame (lead: wars must end; .probe/5.1/endgame): finishing commits sooner.
+ * - Duel (one hostile faction left): seed 7 ran f0 vs f3 for 12 min at pop ratio 0.9-1.1 with neither a
+ *   finisher (popRatio 1.3), both keeping a front recalled at home and sieges cycling form/dig 600+ m out.
+ *   In a duel a side at ≥ duelPopRatio × the enemy's population finishes (off below duelOffRatio) and
+ *   forces the storm at ≥ duelForceRatio × its known army.
+ * - Broken target (FINISH.broken*): seed 3 f3 fought broken f2 (held share 0.55) at army ratio 1.2-1.5 for
+ *   15 min, under FINISH.brokenArmyRatio 1.5: the broken finisher starts at brokenArmyRatio here and forces
+ *   the storm at brokenForceRatio.
+ */
+export const ENDGAME = {
+  duelPopRatio: 0.9,
+  duelOffRatio: 0.75,
+  duelForceRatio: 0.9,
+  brokenArmyRatio: 1.2,
+  brokenForceRatio: 1.2,
+  /** Finish-target choice (command.chooseFinishTarget): a capital another side is finishing scores this x worse (ENDGAME_AB.pileOn). */
+  pileOnScoreMul: 3,
+} as const;
+
+/**
+ * A/B switches (scripts only): duel finisher, broken finisher at ENDGAME's ratios (off = FINISH's), and
+ * `brokenExclusive`: no broken finisher on a target another faction is already finishing, unless ours has
+ * held that finish target ≥ EAGER.finishKeepS (seed 7 regression: two sides piled onto one broken capital).
+ * `pileOn` (off: only tried together with the behind-line assembly in the on2 runs, not on its own):
+ * the finish-target choice avoids capitals another side is finishing (ENDGAME.pileOnScoreMul).
+ */
+export const ENDGAME_AB = { duel: true, broken: true, brokenExclusive: true, pileOn: false };
+
+/** Another living side is a finisher on `target`, which is not `f`'s current finish target (ENDGAME_AB.pileOn). */
+export function pileOn(world: World, f: Faction, target: number): boolean {
+  if (!ENDGAME_AB.pileOn || f.command.finishTarget === target) return false;
+  return world.factions.some((g) => g.alive && g.id !== f.id && g.command.finisher && g.command.finishTarget === target);
+}
+
+/** Another living faction is a finisher on `target` and `f` has not held it as its finish target for finishKeepS. */
+export function finishedByOther(world: World, f: Faction, target: number): boolean {
+  if (!ENDGAME_AB.brokenExclusive || world.time - f.command.finishSince >= EAGER.finishKeepS) return false;
+  return world.factions.some((g) => g.alive && g.id !== f.id && g.command.finisher && g.command.finishTarget === target);
+}
+
+/**
+ * 5.1 endgame (seed 7 duel: 40 %+ of each army on raid / rear guard / hunt / screen / garrison / occupation
+ * or > 1.2 km away): in a duel, as when finishing, no raids or rear guards, garrisons at FINISH's share,
+ * at most `occupyDetachments` occupations and hunts / screens within `huntShare` of the army; the rest
+ * return to the line fronts.
+ */
+export const ENDGAME_ROLES = { huntShare: 0.04, occupyDetachments: 2 } as const;
+
+/** A/B switch (scripts only): duel side-role cut (off = only a finisher cuts them, as before). */
+export const ENDGAME_ROLES_AB = { on: true };
+
+/** Does `f` cut its side roles (finisher, or 5.1 endgame: a duel)? */
+export function sideRolesCut(world: World, f: Faction): boolean {
+  return f.command.finisher || (ENDGAME_ROLES_AB.on && duel(world, f));
+}
+
+/** Exactly one living faction is hostile to `f`. */
+export function duel(world: World, f: Faction): boolean {
+  let n = 0;
+  for (const e of world.factions) if (e.alive && e.id !== f.id && world.isHostile(f.id, e.id)) n++;
+  return n === 1;
+}
+
+/** Army ratio at which a broken target makes a finisher (ENDGAME_AB.broken: ENDGAME's, else FINISH's). */
+const brokenArmyRatio = (): number => (ENDGAME_AB.broken ? ENDGAME.brokenArmyRatio : FINISH.brokenArmyRatio);
+
+/** This group is the finisher's storm on its finish target, with the army to force it (`world`: the 5.1 endgame ratios). */
+export function forcedStorm(f: Faction, s: Front, world?: World): boolean {
+  if (!f.command.finisher || s.targetCity === null || s.targetCity !== f.command.finishTarget) return false;
+  const r = f.command.finishArmyRatio;
+  if (r >= FINISH.forceArmyRatio) return true;
+  if (!world) return false;
+  // 5.1 war focus: the duel leader's storm is always forced (the trailer holds its capital ring; warFocus.ts).
+  if (ENDGAME_AB.duel && duelLeader(world, f)) return true;
+  if (ENDGAME_AB.duel && duel(world, f) && r >= ENDGAME.duelForceRatio) return true;
+  return ENDGAME_AB.broken && r >= ENDGAME.brokenForceRatio && heldShare(world, s.targetCity) < FINISH.brokenHeldShare;
 }
 
 /** Lab switch for the capital siege alone (the rest of round 4 stays on). */
@@ -156,23 +249,59 @@ function mannedShare(world: World, w: Fort): number {
   return Math.min(1, n / Math.max(1, w.capacity ?? 1));
 }
 
-/** Our value within `massR` of the capital (every group converging on it counts). */
-export function stormMass(world: World, f: number, at: V2): number {
+/**
+ * Our value within `massR` of the capital (every group converging on it counts); with `city` (the
+ * capital's faction) also the encircling holders at STORM.encircleMassShare.
+ */
+export function stormMass(world: World, f: number, at: V2, city = -1): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, STORM.massR)) {
     if (u.owner === f && u.hp > 0 && !u.fixed && u.def.id !== 'supply_truck') v += value(u);
   }
-  return v;
+  return city >= 0 ? v + encircleMass(world, f, at, city) : v;
 }
 
-/** Storm slots: an arc around the capital itself, facing our side (the line closes on the HQ instead of creeping with the front). */
+/** Value of our units holding the encirclement settlements round capital `city` (outside massR), at the share. */
+export function encircleMass(world: World, f: number, at: V2, city: number): number {
+  const held = heldEncircling(world, f, city);
+  if (held.length === 0 || STORM.encircleMassShare <= 0) return 0;
+  const r2 = STORM.encircleHoldR * STORM.encircleHoldR;
+  const m2 = STORM.massR * STORM.massR;
+  let v = 0;
+  for (const u of world.unitsOf(f)) {
+    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
+    if ((u.pos.x - at.x) ** 2 + (u.pos.z - at.z) ** 2 <= m2) continue;
+    if (held.some((o) => (u.pos.x - o.pos.x) ** 2 + (u.pos.z - o.pos.z) ** 2 <= r2)) v += value(u);
+  }
+  return v * STORM.encircleMassShare;
+}
+
+/**
+ * Storm slots: arcs round the capital itself, facing our side (the line closes on the HQ instead of
+ * creeping with the front). 5.1 crowding round 4: concentric rings from STORM.stormRingM out at the
+ * town interval (open-ground interval beyond the city's edge), each front sharing the capital on its
+ * own sub-arc (was one 25 m ring of <= 48 points for every front: 400 units on a 70 m arc).
+ */
 export function stormRing(world: World, f: number, s: Front, n: number): V2[] {
+  if (!STORM_RING_AB.rings) return legacyStormRing(world, f, s, n);
+  const home = Math.atan2(world.hqPos(f).z - s.targetPos.z, world.hqPos(f).x - s.targetPos.x);
+  const town = world.map.towns.find((t) => dist(t, s.targetPos) < t.r);
+  return ringLayout({ centre: s.targetPos, bearing: home, halfArc: STORM.stormArc, r0: STORM.stormRingM, n, share: sharedTargetShare(world.factions[f], s), townR: town?.r ?? 0, coreR: world.data.rules.victory.command_radius_m });
+}
+
+/** A/B switch for headless comparisons (scripts only): rings off = the pre-round-4 storm layout. */
+export const STORM_RING_AB = { rings: true };
+
+/** Pre-round-4 storm layout (A/B only): <= 48 points on one 25 m arc, further rows 28 m out. */
+function legacyStormRing(world: World, f: number, s: Front, n: number): V2[] {
+  const ringN = Math.max(5, Math.min(48, Math.ceil(n / 2)));
   const home = Math.atan2(world.hqPos(f).z - s.targetPos.z, world.hqPos(f).x - s.targetPos.x);
   const out: V2[] = [];
   for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0 : i / (n - 1) - 0.5;
+    const t = ringN === 1 ? 0 : (i % ringN) / (ringN - 1) - 0.5;
     const a = home + t * 2 * STORM.stormArc;
-    out.push({ x: s.targetPos.x + Math.cos(a) * STORM.stormRingM, z: s.targetPos.z + Math.sin(a) * STORM.stormRingM });
+    const r = 25 + Math.floor(i / ringN) * 28;
+    out.push({ x: s.targetPos.x + Math.cos(a) * r, z: s.targetPos.z + Math.sin(a) * r });
   }
   return out;
 }

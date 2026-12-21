@@ -1,3 +1,4 @@
+import { sideRolesCut } from './storm';
 import type { Faction, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import { enemyDistance } from './frontai';
@@ -154,7 +155,7 @@ export function planOperations(world: World, f: Faction): void {
   const raided = f.trucksUnderFire.some((h) => world.time - h.at < EAGER.rearGuardAlertS);
   const share = eagerOn() && !raided ? EAGER.rearGuardQuiet : OPS.rearGuardShare;
   // Round 5: a finisher sends its rear guard and raiders to the capital storm instead (storm.FINISH).
-  const finisher = stormOn() && f.command.finisher;
+  const finisher = stormOn() && sideRolesCut(world, f);
   const wantGuards = contact && route.length && !finisher ? Math.round(mine.length * share) : 0;
   if (guards.length < wantGuards) {
     const pool = mine.filter((u) => u.opRole === 'line' && !u.spearhead && !u.manual && isGuard(u) && u.behavior === 'advance' && !bound.has(u.frontId))

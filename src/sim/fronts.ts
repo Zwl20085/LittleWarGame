@@ -1,9 +1,10 @@
 import { AI, FRONTLINE } from './config';
 import { hostileMask } from './spatial';
 import { crossings, defensivePosition, firstCrossing, lineSlot, nearestFeature, threatCentre, unitDepthRank } from './terrainai';
-import { frontAnchor, safeRear } from './frontai';
+import { frontAnchor } from './frontai';
 import { ADAPT, adaptive, EAGER, eagerOn } from './strategyai';
-import { deadCapital, maneuvering, planPincer, resetOperation, runOperation, siegeRing } from './doctrine';
+import { deadCapital, maneuvering, planPincer, resetOperation, runOperation, siegeSlots as siegeRingSlots } from './doctrine';
+import { HOME_RING_AB, homeRing, manCapitalTrenches } from './homeSlots';
 import { bridgeSiteFor, repairSiteFor } from './engineering';
 import { frontSegments, OPS, planOperations } from './operations';
 import { defendingHome, homeOn, isRecalled, releaseRecall, restoreOrders, ROUND7_AB, saveOrders } from './homeguard';
@@ -12,16 +13,21 @@ import type { Faction, Objective, Front, Unit, Zone } from './types';
 import { dist, headingTo, angleDiff, DEG, type V2 } from './vec';
 import type { World } from './world';
 import { isCommander } from './formulas';
-import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, orderAlong, terrainLine } from './frontslots';
+import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, stableAlong, terrainLine } from './frontslots';
 import { boundLine, boundOrder, frontById } from './frontref';
 import { armourSlots } from './armour';
 import { econWorth, planEconRaids } from './econwar';
 import { planRailRaids } from './railraid';
 import { updateFrontTier } from './frontTiers';
+import { frontHolding, holdAnchorLocked, holdLineLocked } from './frontLineHold';
 import { picketSlots } from './pickets';
-import { eager, eagerPush, launchSpearhead, manWorks, mobileFresh } from './frontSpear';
+import { disperseFront, eager, eagerPush, launchSpearhead, manFrontLine, mobileFresh } from './frontSpear';
+
+import { appointCommander, leaderless, lerpV, upkeepCommander } from './frontCommander';
+import { assemblyLiner, assemblyPlan, assemblySlots, bodyAnchor } from './frontAssembly';
 
 export { frontById };
+export { appointCommander, COMMANDER, commanderPost, leaderless, lerpV, upkeepCommander } from './frontCommander';
 
 /**
  * 2.0 command hierarchy (docs/COMMAND_V2.md). A faction's army is split into *fronts*, each led
@@ -104,7 +110,7 @@ const ORDER_LINE_M = 240;
  * retarget did.
  */
 export function issueFrontOrder(world: World, f: Faction, s: Front, order: Front['order'], units?: readonly Unit[]): void {
-  // 3.0: the front's units are looked up once, and only when needed (callers pass them when they have them).
+  if (holdLineLocked(world, f, s, order)) return; // 5.1 (frontLineHold.ts). 3.0: the front's units are looked up once, when needed.
   let mine = units;
   const all = (): Unit[] => [...(mine ??= frontUnits(world, f.id, s.id))];
   // Round 7: the same manual order given again (a player re-confirming it) keeps the posture and the operation under way.
@@ -270,6 +276,9 @@ function setPosture(world: World, s: Front, p: Front['posture']): void {
  */
 export const ORDER_ASSAULT = { localRatio: 1.5, targetR: 220, assaultAt: 900, holdS: 45 } as const;
 
+/** 5.1 endgame A/B (scripts and tests): spearheads drawn only from the front's troops within 450 m of its anchor (off = any of its units). */
+export const SPEAR_AB = { fromFront: true };
+
 function orderedAssault(world: World, f: Faction, s: Front, units: Unit[]): void {
   if (s.order.kind !== 'attack' || defendingHome(s) || world.time - s.postureSince < ORDER_ASSAULT.holdS) return;
   const own = world.objectives.find((o) => o.id === s.targetObjective);
@@ -286,83 +295,9 @@ function orderedAssault(world: World, f: Faction, s: Front, units: Unit[]): void
 /** Does the standing order fix this front's objective (the commander may not retarget on its own)? */
 export const orderedTarget = (s: Front): boolean => s.order.kind !== 'auto';
 
-// ---------------------------------------------------------------- front commanders
-
-/** Front commander placement (COMMAND_V2 §4). */
-export const COMMANDER = {
-  /** No own place near the line: the commander follows the front this far behind its line … */
-  behindM: 260,
-  /** … on ground at least this far from enemy-held cells (frontai.safeRear). */
-  safeM: 200,
-} as const;
-
-/**
- * Commander post: the nearest own, uncontested settlement (town / city preferred) within
- * `commander_post_radius_m` of the front's line (a contested place is a capture-ring fight the
- * commander keeps out of). A front that advanced beyond our towns is followed: the post is
- * `COMMANDER.behindM` behind its line on safe own ground; a front at home posts at the capital exit.
- */
-export function commanderPost(world: World, f: Faction, s: Front): V2 {
-  const r = world.data.rules.command.commander_post_radius_m;
-  const anchor = s.line ? { x: (s.line.a.x + s.line.b.x) / 2, z: (s.line.a.z + s.line.b.z) / 2 } : s.front;
-  let best: V2 | null = null;
-  let bd = Infinity;
-  for (const o of world.objectives) {
-    if (o.owner !== f.id || o.kind === 'point' || o.contested) continue;
-    const d = dist(o.pos, anchor) * (o.kind === 'village' ? 1.3 : 1);
-    if (d < bd && d < r) { bd = d; best = o.pos; }
-  }
-  if (best) return best;
-  const home = world.hqPos(f.id);
-  const d = dist(anchor, home);
-  if (d < COMMANDER.behindM * 2) return world.cityOf(f.id).exit;
-  return safeRear(world, f.id, lerpV(anchor, home, COMMANDER.behindM / d), home, COMMANDER.safeM);
-}
-
-/** Spawn a front commander at the capital exit (free of charge at the start, P-paid later). */
-export function appointCommander(world: World, f: Faction, s: Front): void {
-  const id = world.data.rules.command.commander_unit;
-  if (!world.data.units.has(id)) return;
-  const exit = world.cityOf(f.id).exit;
-  const spread = ((s.id * 2654435761) % 1000) / 1000 - 0.5;
-  const nav = world.nav(false, 35);
-  const p = nav.nearestPassable({ x: exit.x + spread * 30, z: exit.z + spread * 20 }, 40) ?? exit;
-  const u = world.spawnUnit(f.id, id, p, s.id);
-  u.behavior = 'advance';
-  u.opRole = 'line';
-  s.commanderId = u.id;
-  s.commanderLostAt = -1;
-}
-
-/**
- * Every front think: note a lost commander (the front holds for `commander_lost_hold_seconds`),
- * and appoint a replacement after `commander_respawn_seconds` if the faction can pay for one.
- */
-export function upkeepCommander(world: World, f: Faction, s: Front): void {
-  const rules = world.data.rules.command;
-  const alive = world.unitAlive(s.commanderId);
-  if (alive) return;
-  if (s.commanderId !== null) {
-    s.commanderId = null;
-    s.commanderLostAt = world.time;
-    world.note(f.id, 'log.commanderLost', { point: s.name }, 'alert');
-  }
-  if (s.commanderLostAt >= 0 && world.time - s.commanderLostAt < rules.commander_respawn_seconds) return;
-  const def = world.data.units.get(rules.commander_unit);
-  if (!def || f.p < def.costP) return;
-  f.p -= def.costP;
-  appointCommander(world, f, s);
-  world.note(f.id, 'log.commanderAppointed', { point: s.name }, 'info');
-}
-
-/** A front without its commander fights on, but holds its ground until the replacement arrives. */
-export const leaderless = (world: World, s: Front): boolean =>
-  s.commanderId === null && s.commanderLostAt >= 0 && world.time - s.commanderLostAt < world.data.rules.command.commander_lost_hold_seconds;
-
 /** 3.0 (soak: a tank sat 3 min on a rally point on a 23° forest slope): rally points stand on ground vehicles can reach. */
 export const rallyPoint = (world: World, p: V2): V2 => world.nav(true, 15).nearestPassable(p, 150) ?? p;
 
-export const lerpV = (a: V2, b: V2, t: number): V2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
 
 function knownEnemyStrength(world: World, f: number, at: V2, r: number): number {
   let s = 0;
@@ -600,14 +535,25 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     : world.cityOf(f.id).exit;
   const threat = threatCentre(world, f.id, s.targetPos, 600) ?? s.targetPos;
   const holding = defensive || s.posture === 'hold' || s.posture === 'fortify' || defendingHome(s);
+  // 5.1 endgame: an attack on a capital / defended town gathers at an assembly line and goes in waves (frontAssembly.ts).
+  const byDepth = (a: Unit, b: Unit): number => unitDepthRank(a) - unitDepthRank(b) || a.id - b.id;
+  const asm = defensive ? null : assemblyPlan(world, f, s, units.filter(assemblyLiner).sort(byDepth));
   let front = s.targetPos;
   let facing = headingTo(centroid, s.targetPos);
   // After first contact the group fights along the real battle front (from the control map).
-  const anchor = defendingHome(s) ? null : frontAnchor(world, f.id, s.targetPos);
+  const rawAnchor = defendingHome(s) ? null : frontAnchor(world, f.id, s.targetPos);
+  const anchor = rawAnchor && asm && !asm.gathering ? bodyAnchor(s, units.filter((u) => asm.wave.has(u.id)), rawAnchor) : rawAnchor;
   const contact = !!anchor && s.posture !== 'withdraw';
-  if (anchor && s.posture !== 'withdraw') {
+  if (asm?.gathering) {
+    front = asm.point;
+    facing = asm.facing;
+    s.mode = 'hold';
+    s.reason = 'reason.waitGroup';
+    s.reasonParams = { n: 0, need: asm.waiting.size };
+    s.crossing = null;
+  } else if (anchor && s.posture !== 'withdraw') {
     const home = world.hqPos(f.id);
-    const near = units.filter((u) => dist(u.pos, anchor) < 450 && !u.spearhead);
+    const near = units.filter((u) => dist(u.pos, anchor) < 450 && !u.spearhead && !asm?.waiting.has(u.id));
     const mine = strengthOf(near) + 1;
     const theirs = adaptive() ? fightingEnemyStrength(world, f.id, anchor, 380) : knownEnemyStrength(world, f.id, anchor, 380);
     const ratio = mine / (theirs + 1);
@@ -656,7 +602,10 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     const armoured = mobileFresh(units) >= EAGER.armorSpearMobile;
     const spearRatio = finishing ? Math.min(EAGER.finishSpearRatio, armoured ? EAGER.armorSpearRatio : Infinity) : armoured ? EAGER.armorSpearRatio : EAGER.spearRatio;
     const spearEvery = finishing ? 60 : armoured ? EAGER.armorSpearEveryS : EAGER.spearEveryS;
-    if (!defensive && !massing && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, units, anchor);
+    // 5.1 endgame: the thrust is drawn from the troops at the anchor (`near`, whose ratio decided it), not from
+    // squads still marching up 1-2 km behind (seed 3: 140 of 223 such spearheads walked in alone; 22 of 25 dead within 800 m).
+    const spearPool = SPEAR_AB.fromFront ? near : units;
+    if (!defensive && !massing && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, spearPool, anchor);
     s.crossing = null;
   } else if (holding) {
     // Anchor near the objective (or the city) on the best defensive ground facing the threat.
@@ -702,7 +651,8 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     s.bridgeSite = s.posture === 'withdraw' ? null : holding ? repairSiteFor(world, f.id, centroid, null, Infinity) : bridgeSiteFor(world, s, centroid, f.id);
   }
   // Hysteresis: small drifts of the line keep the old anchor so units don't constantly re-path.
-  const moved = dist(front, s.front) > 40 || Math.abs(angleDiff(facing, s.facing)) > 20 * DEG;
+  // 5.1: a holding front on an AI order keeps its anchor longer (frontLineHold.holdAnchorLocked).
+  const moved = (dist(front, s.front) > 40 || Math.abs(angleDiff(facing, s.facing)) > 20 * DEG) && !holdAnchorLocked(world, f, s, front, frontHolding(s) && !defendingHome(s));
   if (moved) {
     s.front = front;
     s.facing = facing;
@@ -710,8 +660,9 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
   front = s.front;
   facing = s.facing;
   // Formation slots by rank (front-line troops, AT/MG line behind, support further back).
-  const liners = units.filter((u) => u.behavior === 'advance' && !u.manual && !u.spearhead && u.opRole === 'line' && !['howitzer', 'mortar', 'supply_truck', 'recon', 'commander'].includes(u.def.id))
-    .sort((a, b) => unitDepthRank(a) - unitDepthRank(b) || a.id - b.id);
+  // (after the spearhead launch above: its units no longer count as liners)
+  const allLiners = units.filter(assemblyLiner).sort(byDepth);
+  const liners = asm ? allLiners.filter((u) => !asm.waiting.has(u.id)) : allLiners;
   const byRank = new Map<number, Unit[]>();
   for (const u of liners) {
     const r = unitDepthRank(u);
@@ -743,8 +694,10 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
   const sieging = s.op === 'siege' && (s.opPhase === 'form' || s.opPhase === 'dig') && !defendingHome(s);
   // Round 4: in the storm of a capital the whole line closes on the HQ (it crept with the front, 0.75–0.9 km out).
   const storming = capitalSiege(s) && s.op === 'siege' && s.opPhase === 'assault' && !defendingHome(s);
-  const ringN = Math.max(5, Math.min(scale40 > 1 ? 48 : 24, Math.ceil(liners.length / 2)));
-  const siegeSlots = sieging ? siegeRing(world, f.id, s, ringN) : storming ? stormRing(world, f.id, s, ringN) : null;
+  // 5.1 crowding round 4: one ring slot per liner on the front's own sub-arc (ringSlots.ts), dealt across the ranks in order.
+  const siegeSlots = sieging ? siegeRingSlots(world, f.id, s, liners.length) : storming ? stormRing(world, f.id, s, liners.length) : null;
+  const homeSlots = defendingHome(s) && HOME_RING_AB.on ? homeRing(world, f, s, liners.length) : null;
+  let ringAt = 0;
   // Round 2 Schwerpunkt: in contact, a share of the line masses on the axis toward the target
   // (the rest screens the segment) instead of the whole group thinning out along the front.
   const rawMassShare = (eagerOn() && contact || attackLine) && !ordered && !siegeSlots && seg.length > 0 && !defendingHome(s)
@@ -762,17 +715,16 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     }
     // Round 2: screen slots in the units' own order along the segment (they were assigned by id, so
     // a unit's slot could be across the front: 0.3 % of line units stood at their slot, 30 % > 500 m off).
-    if (eagerOn() && !siegeSlots && seg.length > 0 && !defendingHome(s)) arr = orderAlong(arr, seg);
+    if (eagerOn() && !siegeSlots && seg.length > 0 && !defendingHome(s)) arr = stableAlong(s, rank, arr, seg); // 5.1: held order (no churn)
     // Along the whole front segment when in contact; otherwise a compact line at the objective.
     const perRow = seg.length > 0 ? Math.max(1, Math.floor(segLen / spacing)) : arr.length;
     arr.forEach((u, i) => {
       let p: V2;
       if (siegeSlots) {
         // Siege: dig in along the ring outside the defenders' direct-fire range.
-        const row = Math.floor(i / siegeSlots.length);
-        const base = siegeSlots[i % siegeSlots.length];
-        const hd = headingTo(s.targetPos, base);
-        p = { x: base.x + Math.cos(hd) * (row + rank) * 28, z: base.z + Math.sin(hd) * (row + rank) * 28 };
+        p = siegeSlots[Math.min(siegeSlots.length - 1, ringAt + i)];
+      } else if (homeSlots) {
+        p = homeSlots[Math.min(homeSlots.length - 1, ringAt + i)];
       } else if (seg.length > 0 && !defendingHome(s)) {
         const row = Math.floor(i / perRow);
         const inRow = Math.min(perRow, arr.length - row * perRow);
@@ -787,14 +739,18 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
       } else p = lineSlot(front, facing, i, arr.length, rank);
       slots[u.id] = world.navFor(u).nearestPassable(p, 40) ?? p;
     });
+    ringAt += arr.length;
   }
+  if (homeSlots) manCapitalTrenches(world, f, liners, slots);
   // 2.1: on an ordered line, squads man the finished works along it first (structures.structureSlots).
-  if (ordered && s.line) manWorks(world, f, s.line, liners, slots);
+  manFrontLine(world, f, s, liners, slots, !!ordered); // 5.1: buildings, then trench bays at the interval (trenchManning.ts)
   // 2.2 (V22_SPEC §7): the front's tanks fight as one block — a reserve behind the line, or
   // assembled and then leading the infantry attack (armour.ts).
   const approach = !contact && !holding && s.posture !== 'withdraw' && !defendingHome(s);
   const attacking = !ordered && !siegeSlots && !defendingHome(s) && (s.mode === 'push' || attackLine || approach);
   // (A siege ring / capital storm and the home defence keep their own slots: tanks storm with the rest.)
   if (!siegeSlots && !defendingHome(s)) armourSlots(world, s, liners, slots, { front, facing, pushing: attacking && !defensive });
-  s.slots = siegeSlots ? slots : picketSlots(world, f, s, liners, slots, seg, units.length); // 3.0 pickets + reaction group
+  const waiting = asm ? allLiners.filter((u) => asm.waiting.has(u.id)) : [];
+  if (asm) assemblySlots(world, f, s, asm, waiting, slots);
+  s.slots = disperseFront(world, f, allLiners, siegeSlots || asm?.gathering ? slots : picketSlots(world, f, s, liners, slots, seg, units.length), facing); // 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
 }

@@ -1,3 +1,4 @@
+import { sideRolesCut } from './storm';
 import { econRules } from './econ';
 import { boundOrder } from './frontref';
 import { selectTarget } from './combat';
@@ -185,7 +186,7 @@ export function planEconRaids(world: World, f: Faction): void {
   // 3.0: the doctrine's raid cadence (attrition interdicts often, also while it holds its line).
   nextAt.set(f, world.time + ECON_WAR.everyS * raidIntervalMul(world, f, 'econ'));
   const k = f.directive.kind;
-  if (f.command.finisher || k === 'contract' || ((k === 'defend' || k === 'fortify') && !raidsOnDefence(world, f))) return why('directive');
+  if (sideRolesCut(world, f) || k === 'contract' || ((k === 'defend' || k === 'fortify') && !raidsOnDefence(world, f))) return why('directive');
   if (f.command.fullness < ECON_WAR.minFullness) return why('thin');
   // The real alert (an attack actually coming), not the readiness alarm that is on most of the time.
   if (f.command.homeThreat.alert) return why('alert');

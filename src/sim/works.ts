@@ -1,10 +1,12 @@
 import { trySpend } from './economy';
 import { stormOn } from './strategyai';
 import { trenchCoverM } from './worksTiers';
+import { refreshTrenchSlot } from './trenchSlots';
 import type { Faction, Fort, FortKind, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
+import { FIELDWORKS_TABLE } from './fieldworksTable';
 
 /**
  * Field works (user request: 筑垒围攻 / 筑垒防守). Besiegers dig trench lines around a town;
@@ -99,11 +101,12 @@ export function dig(u: Unit, fort: Fort, moveTo: (p: V2) => void, stop: () => vo
     moveTo(fort.pos);
   } else {
     stop();
-    if (u.moraleState === 'normal') {
-      // Engineers dig twice as fast as riflemen.
-      const rate = (u.def.id === 'engineer' ? 2 : 1) * workMul(u) * 0.4 / WORKS[fort.kind as LineKind].workSeconds;
-      fort.progress = Math.min(1, fort.progress + rate);
-    }
+    // Engineers dig twice as fast as riflemen; 5.1: a suppressed digger at half rate (FIELDWORKS_TABLE.digMorale).
+    // 5.1: traced-line bays dig in proportion to their length (fieldworks.ts).
+    const spec = WORKS[fort.kind as LineKind];
+    const moraleMul = u.routing ? 0 : FIELDWORKS_TABLE.digMorale[u.moraleState];
+    const rate = (u.def.id === 'engineer' ? 2 : 1) * workMul(u) * moraleMul * 0.4 / (spec.workSeconds * Math.min(1, Math.max(0.1, (fort.length ?? spec.length) / spec.length)));
+    fort.progress = Math.min(1, fort.progress + rate);
   }
   u.status = 'status.digging';
   return true;
@@ -115,10 +118,12 @@ export function dig(u: Unit, fort: Fort, moveTo: (p: V2) => void, stop: () => vo
  */
 export function updateWorksCover(world: World, u: Unit): void {
   if ((world.tick + u.id) % 10 !== 0) return;
+  // 5.1: trenches shelter only squads standing in a bay (trenchSlots.ts, its own protection table).
+  refreshTrenchSlot(world, u);
   u.worksFacing = null;
   if (u.def.kind === 'vehicle' || u.moving) return;
   for (const f of world.forts) {
-    if (f.owner !== u.owner || f.hp <= 0 || f.progress < 1 || (f.kind !== 'trench' && f.kind !== 'sandbag')) continue;
+    if (f.owner !== u.owner || f.hp <= 0 || f.progress < 1 || f.kind !== 'sandbag') continue;
     if (Math.abs(f.pos.x - u.pos.x) > 35 || Math.abs(f.pos.z - u.pos.z) > 35) continue;
     // 3.0: a fortified trench (tier 1) shelters a wider band (worksTiers.ts).
     if (segDist(u.pos, f.start ?? f.pos, f.end ?? f.pos) <= trenchCoverM(world, f, WORKS[f.kind].coverRadiusM)) {

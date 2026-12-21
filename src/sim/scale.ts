@@ -13,14 +13,17 @@ export function scaleRules(rules: Rules, k: number): Rules {
       : { ...rules, proposed_defaults: { ...rules.proposed_defaults, army_scale: 1 } };
   }
   const e = rules.economy;
-  const scale40 = k > 10;
-  const incomeFactor = scale40 ? 0.34 : (rules.proposed_defaults.army_scale_income_factor ?? 1);
-  const stockFactor = scale40 ? 0.5 : (rules.proposed_defaults.army_scale_stock_factor ?? 1);
+  // 5.1: the large-army overrides live in rules.json proposed_defaults.large_scale (were constants here).
+  const ls = rules.proposed_defaults.large_scale;
+  const big = ls !== undefined && k > ls.above;
+  const ref = ls?.above ?? 10;
+  const incomeFactor = big ? ls.income_factor : (rules.proposed_defaults.army_scale_income_factor ?? 1);
+  const stockFactor = big ? ls.stock_factor : (rules.proposed_defaults.army_scale_stock_factor ?? 1);
   const ks = k * stockFactor;
   const kr = k * (rules.proposed_defaults.army_scale_resolve_factor ?? 1);
   const ki = k * incomeFactor;
-  const truckCountMul = k > 10 ? 10 * Math.pow(k / 10, 0.45) : k;
-  const truckCapMul = k > 10 ? k / truckCountMul : 1;
+  const truckCountMul = big ? ref * Math.pow(k / ref, ls.truck_count_exponent) : k;
+  const truckCapMul = big ? k / truckCountMul : 1;
   const mulRec = (r: Record<string, number>): Record<string, number> =>
     Object.fromEntries(
       Object.entries(r).map(([key, v]) => [key, Math.round(v * (key === 'supply_truck' ? truckCountMul : k))]),
@@ -35,21 +38,12 @@ export function scaleRules(rules: Rules, k: number): Rules {
       production_unit_caps: mulRec(rules.proposed_defaults.production_unit_caps),
     },
     territory:
-      scale40 && rules.territory
-        ? {
-            ...rules.territory,
-            income_p_per_min: { village: 1.6, town: 4.8, city: 8.5, point: 2.4 },
-            income_m_per_min: { village: 0.65, town: 6.4, city: 15.5, point: 1.9 },
-            capital_pop_share: 0.22,
-            pop_cap_max_multiplier: 1.6,
-            pop_per_place: { village: 0.2, town: 0.85, city: 1.8, point: 0.4 },
-          }
-        : rules.territory,
+      big && rules.territory ? { ...rules.territory, ...ls.territory } : rules.territory,
     transport:
-      scale40 && rules.transport
+      big && rules.transport
         ? {
             ...rules.transport,
-            off_road: { ...rules.transport.off_road, tracked: 0.78 },
+            off_road: { ...rules.transport.off_road, tracked: ls.off_road_tracked },
           }
         : rules.transport,
     economy: {
@@ -74,10 +68,10 @@ export function scaleRules(rules: Rules, k: number): Rules {
       initial_units: mulRec(e.initial_units),
     },
     logistics:
-      k > 10 && rules.logistics
+      big && rules.logistics
         ? {
             ...rules.logistics,
-            crowd_free: Math.round(rules.logistics.crowd_free * Math.sqrt(k / 10)),
+            crowd_free: Math.round(rules.logistics.crowd_free * Math.sqrt(k / ref)),
             truck_capacity: Math.round((rules.logistics.truck_capacity ?? 25) * truckCapMul),
             truck_unload_per_second: +((rules.logistics.truck_unload_per_second ?? 4) * truckCapMul).toFixed(2),
           }

@@ -14,10 +14,26 @@
     "default_information_mode": "open"
   },
   "proposed_defaults": {
-    "army_scale": 60,
+    "army_scale": 36,
+    "army_scale_5_1_comment": "5.1 unit count (roster & numbers): 60 -> 36 so the live count is ~60 % of 4.0/5.0 (seed 7 medium 4-FFA: ~2,150 live at 600 s at 60) and detailed models fit at medium zoom. army_scale multiplies population, income, stocks, slots, caps, initial forces, upgrade / works prices and front sizes together, so per-unit balance and economy pacing per unit are unchanged (both the pop-bound opening and the money-bound mid-game scale with it).",
     "army_scale_resolve_factor": 0.24,
     "army_scale_stock_factor": 0.6,
     "army_scale_income_factor": 0.55,
+    "large_scale": {
+      "comment": "5.1: large-army overrides (were constants in src/sim/scale.ts, values unchanged). Above army_scale `above` scaleRules uses these instead of army_scale_income_factor / army_scale_stock_factor and the territory income / population values; trucks scale as 10 x (k/10)^truck_count_exponent (the rest as truck capacity); tracked off-road speed is off_road_tracked.",
+      "above": 10,
+      "income_factor": 0.34,
+      "stock_factor": 0.5,
+      "truck_count_exponent": 0.45,
+      "off_road_tracked": 0.78,
+      "territory": {
+        "income_p_per_min": {"village": 1.6, "town": 4.8, "city": 8.5, "point": 2.4},
+        "income_m_per_min": {"village": 0.65, "town": 6.4, "city": 15.5, "point": 1.9},
+        "capital_pop_share": 0.22,
+        "pop_cap_max_multiplier": 1.6,
+        "pop_per_place": {"village": 0.2, "town": 0.85, "city": 1.8, "point": 0.4}
+      }
+    },
     "tempo_move_multiplier": 1.8,
     "tempo_damage_multiplier": 1.8,
     "camera_elevation_deg": 45,
@@ -32,8 +48,9 @@
     "map_4ffa_dimensions_m": [1600, 1600],
     "map_height_range_m": [0, 80],
     "sector_reinforcement_shares": [0.45, 0.35, 0.2],
-    "production_unit_weights": {"infantry": 35, "mg": 8, "recon": 6, "engineer": 4, "motor_inf": 6, "at_gun": 10, "mortar": 6, "light_tank": 8, "medium_tank": 10, "heavy_tank": 3, "howitzer": 2.5, "supply_truck": 1},
-    "production_unit_caps": {"infantry": 20, "mg": 4, "recon": 3, "engineer": 3, "motor_inf": 6, "at_gun": 6, "mortar": 4, "light_tank": 4, "medium_tank": 5, "heavy_tank": 3, "howitzer": 1, "supply_truck": 3}
+    "production_unit_weights": {"infantry": 43, "mg": 8, "engineer": 4, "at_gun": 10, "mortar": 8, "light_tank": 8, "medium_tank": 10, "heavy_tank": 3, "howitzer": 3.5, "supply_truck": 1},
+    "production_unit_caps": {"infantry": 24, "mg": 4, "engineer": 3, "at_gun": 6, "mortar": 4, "light_tank": 4, "medium_tank": 5, "heavy_tank": 3, "howitzer": 0.4, "supply_truck": 3},
+    "roster_5_1_comment": "5.1 roster cut: recon and motor_inf retired (units.csv producible=false; motor_inf had the rifle squad's stats, recon's spotting passes to the front commander). Their 12 weight points go to infantry (+8) and howitzer (+1, artillery round); their caps (3 + 6) to infantry (+4). Soak 5.1 (30 min, 4 seeds): howitzers rarely die and piled up to ~26 per faction (8 % of the army); cap 1 -> 0.4 (x army_scale 36 = 14 per faction, ~4 %; attrition / maneuver x1.5 = 21, was x2), mortar weight 6 -> 8 (16-31 built per war was low)."
   },
   "simulation": {
     "tick_hz": 20,
@@ -69,6 +86,11 @@
     "auto_max_step": 0.05,
     "auto_hold_seconds": 15,
     "protected_order_seconds": 30,
+    "protected_income_share": 0.6,
+    "protected_extend_max": 1,
+    "protected_bypass_count_share": 0.75,
+    "protected_cheap_bypass_facilities": [],
+    "protected_cheap_comment": "5.1: the reserve kept for a protected expensive order (howitzer 170 M, tanks) blocked the cheaper support weapons behind it (mortar 50 M, AT gun 70 M: 16-28 mortars per game). Now the order saves protected_income_share of the M income while protected; a cheaper order of a bypass facility only has to leave those savings (not the whole cost), so both keep coming. protected_extend_max > 1 extends a protection still short of its savings up to that x protected_order_seconds (lab: 4 starved infantry behind the full reserve, so 1 = off). Two-sided: the bypass only applies once the protected kind (howitzers, tanks) numbers protected_bypass_count_share of its cap; below that the full reserve holds (lab: an unconditional bypass took howitzers from 4 to 0 at 4 M/s). Other orders keep the full reserve. Empty list = the 2.4 reserve unchanged. OFF by default (lead decision 5.1): in the scheduler lab the 2.4 reserve already let mortars through (51 mortars and the full cap of 4 howitzers at 4 M/s); the guard with [\"support\"] gave 48 mortars, 27 AT guns, 3 howitzers: it buys AT guns, not mortars, and costs artillery. Lever kept for a later balance pass.",
     "spending_window_seconds": 180,
     "spending_reference_value": 100,
     "cancel_started_refund_ratio": 0.5,
@@ -78,7 +100,7 @@
     "node_p_bonus_cap": 40,
     "node_m_bonus_cap": 30,
     "node_activation_seconds": 30,
-    "initial_units": {"infantry": 3, "recon": 1, "supply_truck": 1, "engineer": 0.4}
+    "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4}
   },
   "territory": {
     "comment": "User decision 2026-10-02: income and production grow with held settlements; values are per army_scale=1 and get multiplied by army_scale.",
@@ -115,6 +137,9 @@
     "command_capture_seconds": 30,
     "siege_blocks_production_radius_m": 220,
     "siege_blocks_production_comment": "A capital with enemy combat troops inside this radius cannot roll out new units: a besieged capital can be taken instead of refilling its own capture ring forever.",
+    "siege_blocks_production_outer_radius_m": 500,
+    "siege_blocks_production_outer_value": 1500,
+    "siege_blocks_production_outer_comment": "5.1 endgame (.probe/5.1/endgame): a hostile army worth at least outer_value (P + M, hp-weighted, mobile armed units) within outer_radius_m of the capital also stops its roll-outs. Storms stalled 500-750 m out for 10 min while the besieged capital, where every unit rolls out under the muster rule, kept growing its garrison. Radius 0 = off (A/B).",
     "command_defender_decay_progress_seconds_per_second": 2,
     "command_empty_decay_progress_seconds_per_second": 1,
     "eligible_capture_hp_ratio": 0.5,
@@ -146,6 +171,8 @@
   "logistics": {
     "comment": "2.2 supply rebuild (V22_SPEC §3). Stocks are cargo units (refilling 1.0 ammo costs a unit's supply_demand); values marked _k are per army_scale = 1 and multiplied by army_scale. Every owned capital / city / town holds a stock; logistics L (economy) fill them (towns lose part with distance from the capital, territory.depot_efficiency_*); convoys load from stocks; units near a stock draw from it at a gradual rate; a lost town loses its stock.",
     "ammo_cost_multiplier": 2.5,
+    "capital_cut_off": {"on": true, "share": 0.4, "radius_m": 600},
+    "capital_cut_off_comment": "5.1 tempo (Lead decision): an encircled capital refills its stock (logistics share and depot buildings) at `share` only, while every road / rail exit crossing the ring of radius_m round it lies off its owner's ground (the inSupply test), or every settlement 300-1800 m from it (encircle.ts band) is hostile-held. Off = the 2.2 rule (a capital always refills in full). The owner gets a note (log.capitalCutOff / log.capitalReconnected).",
     "ammo_cost_comment": "The one endurance lever: every weapon's ammo_cost × 2.5, so a full load lasts 40 % of 2.1.",
     "stock_cap_k": {"capital": 40, "city": 20, "town": 10},
     "stock_cap_comment": "2.2 wave 2: was 60 / 30 / 16 (stocks held 30+ minutes of consumption); a depot building (+14) now matters.",
@@ -412,8 +439,8 @@
       },
       "blitz": {
         "personality": "balanced",
-        "production": {"medium_tank": 1.6, "heavy_tank": 1.3, "light_tank": 1.3, "motor_inf": 2.2, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
-        "caps": {"motor_inf": 2.0, "medium_tank": 1.5, "heavy_tank": 1.3, "light_tank": 1.3},
+        "production": {"medium_tank": 1.6, "heavy_tank": 1.3, "light_tank": 1.3, "infantry": 1.15, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
+        "caps": {"infantry": 1.3, "medium_tank": 1.5, "heavy_tank": 1.3, "light_tank": 1.3},
         "invest": 0.5, "occupy": 1.0, "occupy_broken": 1.2, "broken_ratio": 0.5,
         "attack_ratio": 1.2, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.2,
@@ -424,8 +451,8 @@
       },
       "attrition": {
         "personality": "infantry",
-        "production": {"mg": 1.3, "at_gun": 1.3, "howitzer": 1.4, "engineer": 1.4, "light_tank": 0.7, "recon": 1.3},
-        "caps": {"mg": 1.5, "at_gun": 1.5, "howitzer": 2.0, "engineer": 1.5, "recon": 1.5},
+        "production": {"mg": 1.3, "at_gun": 1.3, "howitzer": 1.4, "engineer": 1.4, "light_tank": 0.7},
+        "caps": {"mg": 1.5, "at_gun": 1.5, "howitzer": 1.5, "engineer": 1.5},
         "invest": 1.0, "occupy": 0.8, "occupy_broken": 1.2, "broken_ratio": 0.5,
         "attack_ratio": 1.6, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "fortify", "contract_below": 0,
         "retreat_hp": 0.35,
@@ -437,7 +464,7 @@
       "maneuver": {
         "personality": "mechanized",
         "production": {"howitzer": 1.7, "medium_tank": 1.3, "light_tank": 1.1, "mg": 0.7},
-        "caps": {"motor_inf": 2.0, "medium_tank": 1.5, "howitzer": 2.0, "light_tank": 1.3},
+        "caps": {"infantry": 1.2, "medium_tank": 1.5, "howitzer": 1.5, "light_tank": 1.3},
         "invest": 0.8, "occupy": 1.1, "occupy_broken": 1.6, "broken_ratio": 0.6,
         "attack_ratio": 1.5, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.25,
@@ -449,6 +476,12 @@
     }
   },
   "information": {"default_mode": "open", "supported_modes": ["open", "fog"], "enemy_memory_seconds": 15},
+  "vision": {
+    "comment": "5.1 high ground and settlement watch (vision.ts, visionArtillery.ts, visionSettlements.ts). height: an observer's vision = vision_m x a factor from its ground's height above the mean ground of two rings (ring_fracs x its vision_m, `bearings` bearings each): +gain_up_per_10m per 10 m above dead_band_m up to max_mul, -gain_down_per_10m per 10 m below it down to min_mul; cached per unit, recomputed after recompute_move_m. artillery: crews of `units` standing at least min_advantage_m above their optics ring (rings at ring_fracs x optics_m) observe out to optics_m x a graded factor from optics_curve ([advantage m, factor] points, linear between, none below the first, the last beyond the last; 5.1 tactics round: from 3 m instead of a 6 m cliff, the same curve as before from 6 m up, because only 5-8 % of ground near the guns stood 6 m clear) and spot for every battery of the faction (reconMul). settlement: standing watch radius of every held village / town / city; the capital watches capital_m (one mechanism with the 3.0 perimeter ring: capital_defence.observation, when enabled, may only extend it to its radius_m); only units in dense forest interior that hold fire stay hidden.",
+    "height": {"default_look_m": 140, "ring_fracs": [0.5, 1], "bearings": 8, "dead_band_m": 2, "gain_up_per_10m": 0.3, "gain_down_per_10m": 0.3, "max_mul": 2.3, "min_mul": 0.6, "recompute_move_m": 8},
+    "artillery": {"units": ["howitzer", "mortar"], "min_advantage_m": 3, "optics_m": {"howitzer": 230, "mortar": 170}, "optics_curve": [[3, 0.75], [6, 1.24], [35, 2.4]]},
+    "settlement": {"village_m": 120, "town_m": 220, "city_m": 320, "capital_m": 900, "forest_interior_probe_m": 24}
+  },
   "manual_control": {
     "move_completion_radius_m": 8,
     "move_completion_hold_seconds": 3,
@@ -520,5 +553,67 @@
       "staff_threshold_mul": 0.8
     },
     "ai": {"enabled": true, "think_seconds": 15, "start_s": 240, "reserve_p_k": 160, "reserve_m_k": 160, "income_floor_k": 120, "trend_drop": 0.15, "trend_window_s": 120, "fund_share": 0.25}
+  },
+  "countryside": {
+    "comment": "5.1 countryside (src/sim/countryside*.ts): buildings spread over the whole map from a density field (settlement pressure, ribbon reach along roads, regional dispersal and clustering, slope / flood plain / forest). Rail halts, rail-side works, water mills, forest lodges, hamlets, ribbon and street-village houses, the suburb fringe and farmsteads with lanes and yards. Ordinary buildings (collision, LOS, garrison cover, damage), never capture points, no income. The Terrain is built without GameData, so the sim reads src/sim/countrysideRules.ts; this block mirrors it (tests/countryside.test.ts keeps them equal). Densities are probabilities per slot; countBand is the accepted (buildings after / before) per map size; clear.* are clearances in metres (roadClearM: MOVEMENT's 10 m road rule).",
+    "sizeScale": {"small": 0.85, "medium": 1, "large": 1},
+    "countBand": {"small": [1.15, 1.8], "medium": [1.2, 1.7], "large": [1.2, 1.7]},
+    "fringeM": {"village": 0, "town": 110, "city": 170, "capital": 200},
+    "ribbonM": {"village": 220, "town": 380, "city": 560, "capital": 650},
+    "suburbCellM": 26,
+    "suburbP": 1,
+    "suburbLooseAbove": 0.8,
+    "ribbonStepM": [13, 19],
+    "ribbonP": 0.95,
+    "ribbonBackP": 0.8,
+    "streetVillageAbove": 0.6,
+    "streetVillageP": 0.7,
+    "farmCellM": 50,
+    "farmP": 2.2,
+    "dispersalM": 1100,
+    "dispersal": [0.35, 1.6],
+    "clusterM": 380,
+    "clusterBand": [0.42, 0.62],
+    "clusterGain": 2.2,
+    "ribbonRunM": 170,
+    "ribbonRunAbove": 0.5,
+    "ribbonRunGain": [2.4, 0.3],
+    "ribbonFarmBelow": 0.45,
+    "farmLaneMaxM": 220,
+    "hamletP": 0.7,
+    "hamletHouses": [3, 10],
+    "roadHamletEveryM": [300, 550],
+    "streamHamletEveryM": [500, 900],
+    "haltEveryM": [500, 900],
+    "haltHouses": [2, 4],
+    "millEveryM": [700, 1200],
+    "lodgeEveryM": [500, 900],
+    "worksP": 0.6,
+    "slopeDeg": [5, 10],
+    "floodM": 35,
+    "forestMax": 0.35,
+    "clear": {"roadMarginM": 3, "roadClearM": 11, "forestEdgeM": 6, "railM": 11, "stationM": 45, "stationPruneM": 16, "bridgeM": 62, "fordM": 60, "passM": 20, "pointM": 45, "objectiveM": 15, "settlementM": 6, "capitalGlacisM": 130, "edgeM": 50, "siteGapM": 8, "rowGapM": 6, "clusterGapM": 3.5, "clearingM": 8}
+  },
+  "muster": {
+    "comment": "5.1 owner rule 'all units come out from the capital' (src/sim/muster.ts, capitalGates.ts). all_from_capital=false restores the 5.0/2.2 roll-out at the order's place (A/B). On: every completed order, whatever place built it, rolls out at a capital gate (where a map road leaves the capital's built-up edge, gate_inset_m inside it; gates_min..gates_max per capital, gates closer than gate_min_sep_deg merged), the gate nearest the unit's front; a gate with a live armed enemy within gate_enemy_clear_m is skipped, a gate holding max_queue_per_gate waiting orders spills to the next. One unit per gate per gate_interval_s; the rest wait in their order (one log note when a gate has rolled nothing out for block_note_s). The unit marches out to a muster field beside the road field_min_m..field_max_m beyond the gate (slots off the road at the class formation gap, formation.disperseSlots), draws ammunition there from the capital stock (draw_budget_share of the place's per-second handover budget, logistics.rearm_per_second) up to logistics.rearm_until, then joins its front; it gives up mustering after max_wait_s. The town queues stay production capacity: an order still belongs to its place (lost if the place falls, paused while contested).",
+    "all_from_capital": true,
+    "gate_interval_s": 3,
+    "gate_enemy_clear_m": 150,
+    "max_queue_per_gate": 4,
+    "gates_min": 2,
+    "gates_max": 6,
+    "gate_min_sep_deg": 40,
+    "gate_inset_m": 15,
+    "field_min_m": 60,
+    "field_max_m": 220,
+    "field_road_offset_m": 60,
+    "field_road_clear_m": 35,
+    "field_road_clear_comment": "5.1 seed-7 soak: fields 30 m off the main road stood in the marching columns' lanes (MARCH_FILES spreads files ~20 m either side) and jammed the capital's outbound road; slots keep no road ground within this radius.",
+    "arrive_m": 10,
+    "max_wait_s": 45,
+    "draw_budget_share": 0.5,
+    "block_note_s": 45,
+    "release_out_m": 20,
+    "tempo_comment": "5.1 seed-7 probe (450 s): units waited at their slot p50 1-15 s but walked 105 s (infantry) to 217 s (AT guns, p90 306 s) to a field 150-300 m past the gate, already rearmed on the way (the gate is inside the capital's draw radius; ammo at release p50 0.70). Now: field 60-220 m past the gate, and a unit that already holds logistics.rearm_until leaves as soon as it is release_out_m outside the built-up edge (no walk to the slot, never a wait for others); at the slot it leaves at rearm_until or after max_wait_s."
   }
 }

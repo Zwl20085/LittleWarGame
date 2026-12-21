@@ -19,6 +19,7 @@ import type {
 import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
+import { MARCH, TRENCH_NAV } from './formationTable';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -147,12 +148,13 @@ export class World {
   }
 
   /** `wheeled` (3.0): same walkability as the vehicle grid, wheeled off-road travel costs (trucks keep to roads). */
-  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false): NavGrid {
+  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false, march = false): NavGrid {
     // Numeric key: this is called several times per unit per tick (no string building).
-    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0);
+    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0) + (march ? 2000 : 0);
     let g = this.navCache.get(key);
     if (!g) {
-      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...navCostFns(this.data.rules, vehicle, wheeled) });
+      // 5.1 `march` (march.ts): same walkability, off-road cells cost at least MARCH.offRoadCost (routes keep to roads).
+      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
       this.navCache.set(key, g);
     }
     return g;

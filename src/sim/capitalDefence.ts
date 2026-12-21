@@ -4,6 +4,7 @@ import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
 import type { Faction, Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { capitalVisionRadius } from './visionSettlements';
 
 /**
  * 3.0 absolute defence perimeter (绝对国防圈, V23 §1.3 / V30 §8) and the capital observation ring.
@@ -141,18 +142,20 @@ export function planPerimeterRepair(world: World, f: Faction): void {
       const out: Unit[] = [];
       for (const u of world.units.values()) if (u.owner === f.id && u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, site.pos) < 1500) out.push(u);
       return out.sort((a, b) => dist(a.pos, site.pos) - dist(b.pos, site.pos) || a.id - b.id);
-    });
+    }, 'rear');
   }
 }
 
 /** Damaged strongpoints waiting for engineers (fortplans.requestEngineers). */
 export const perimeterSitesWaiting = (world: World, f: Faction): number => (perimeterOn(world) && ringSupported(world, f.id) ? perimeterOf(world, f.id).filter((w) => w.hp < w.maxHp * 0.8).length : 0);
 
-/** Observation ring radius (m) in force for this match (0 = off: open mode or flag off). */
+/**
+ * Observation ring radius (m) shown for this match (0 in open mode). 5.1: one mechanism with the
+ * settlement watch: the vision table's capital radius, extended by this ring when enabled
+ * (visionSettlements.capitalVisionRadius).
+ */
 export function observationRadius(world: World): number {
-  const r = defenceRules(world);
-  if (!r || !r.observation.enabled || world.config.infoMode !== 'fog') return 0;
-  return r.observation.radius_m;
+  return world.config.infoMode === 'fog' ? capitalVisionRadius(world) : 0;
 }
 
 const SC: Unit[] = [];

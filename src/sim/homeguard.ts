@@ -2,17 +2,21 @@ import { hostileMask } from './spatial';
 import { eagerOn, stormOn, STRATEGY_AI } from './strategyai';
 import { Ground } from './terrain';
 import { startLine, WORKS } from './works';
+import { startTracedLine } from './fieldworks';
 import { isCommander } from './formulas';
 import { planPlaceStructure, planStructures } from './fortplans';
 import { eligibleCapturer } from './capture';
 import { capitalBuildingSlots } from './structures';
 import { counterStrikes, frontById } from './frontref';
 import { fallBackHome, hqDuty, thinkHomeGuard } from './homeguardUnit';
+import { forcedDirective, staysHome } from './homeGarrison';
+import { defendingHome, forgetOrders, restoreOrders, saveOrders } from './homeOrders';
+import { attackersStrength, beginThreats, keepTimely, noteAttackers, noteRecall, noteThreat, recallTimely } from './homeForecast';
 import type { Faction, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
-export { fallBackHome, hqDuty, thinkHomeGuard };
+export { defendingHome, fallBackHome, hqDuty, restoreOrders, saveOrders, thinkHomeGuard };
 
 /**
  * Round 3 (user: "加强统帅部决策, when the base is under risk, troops should back to defend" and
@@ -194,8 +198,6 @@ export function createHomeThreat(): HomeThreat {
   };
 }
 
-/** Recalled to the capital (new graded rule or the old all-or-nothing one). */
-export const defendingHome = (s: Front): boolean => s.reason === 'reason.defendCity' || s.reason === 'reason.homeDefence';
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
@@ -234,13 +236,14 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
   const aimedByOwner = new Map<number, number>();
   const tracks = approachOf(f);
   const acc = new Map<number, { dv: number; v: number }>();
+  beginThreats(f);
   for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
     const d = dist(u.pos, hq);
     if (u.owner === f.id) {
       const v = valueOf(u);
-      // Each own unit counts once: at home (garrison), a home guard on its way, or its group.
-      if (d < HOME.garrisonM) {
+      // Each own unit counts once: at home (garrison; 5.1: one that stays, homeGarrison.ts), a home guard on its way, or its group.
+      if (d < HOME.garrisonM && staysHome(world, u, hq, HOME.garrisonM)) {
         // Round 7: only infantry can hold (or retake) the HQ point; crews, vehicles and fixed MGs count at a reduced weight.
         garrison += (u.def.kind === 'infantry' && !u.fixed) || !ROUND7_AB.hqPoint ? v : v * HOME.holdOtherWeight;
         continue;
@@ -279,6 +282,7 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
     }
     if (w <= 0) continue;
     enemy += v * w;
+    noteThreat(f, v * w, eta);
     if (aimed) {
       aimedV += v * w;
       const ag = aimedGroups.get(gk) ?? { v: 0, etaW: 0 };
@@ -303,6 +307,7 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
   ht.attacker = -1;
   let topAimed = 0;
   for (const [o, v] of aimedByOwner) if (v > topAimed || (v === topAimed && o < ht.attacker)) { topAimed = v; ht.attacker = o; }
+  noteAttackers(f, aimedByOwner);
   ht.alarmEnemy = alarmV;
   ht.alarmLevel = alarmV > 0 ? alarmV / (alarmV + garrison + guardAway + HOME.levelPad) : 0;
   ht.far = far;
@@ -426,6 +431,12 @@ function knownArmy(world: World, f: number, e: number): number {
     v += valueOf(u);
   }
   return v;
+}
+
+/** Main attacker's known army plus the other attackers' aimed value (homeForecast.attackersStrength); -1 = none. */
+function attackersArmy(world: World, f: Faction): number {
+  const top = f.command.homeThreat.attacker;
+  return attackersStrength(f, top, top >= 0 ? knownArmy(world, f.id, top) : 0);
 }
 
 /**
@@ -559,7 +570,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
   // hopelessArmyRatio × ours, and then every recalled front goes back to its front — the capital keeps
   // its standing garrison, HQ-point squads and home guards only.
   const hopeless = (ht.enemy >= army * HOME.hopelessRatio && (stormOn() || ht.eta > HOME.gatesEtaS))
-    || (ht.attacker >= 0 && knownArmy(world, f.id, ht.attacker) >= army * HOME.hopelessArmyRatio);
+    || attackersArmy(world, f) >= army * HOME.hopelessArmyRatio;
   ht.hopeless = hopeless;
   if (hopeless) ht.recall = [];
   if (have < want && groupsAllowed && !hopeless) {
@@ -581,6 +592,10 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
       .sort((a, b) => a.cost - b.cost || a.s.id - b.s.id);
     for (const c of cands) {
       if (have >= want || ht.recall.length >= maxGroups) break;
+      // 5.1 (homeForecast.ts): only for the value that arrives before this front could come back later.
+      const back = dist(centre(c.s.id), hq) / HOME.marchMps;
+      if (!recallTimely(f, have, HOME.overmatch, back)) continue;
+      noteRecall(f, c.s.id, back);
       ht.recall = [...ht.recall, c.s.id];
       ht.recallAt = { ...ht.recallAt, [c.s.id]: world.time };
       have += groups.get(c.s.id)?.value ?? 0;
@@ -594,6 +609,10 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
       have -= v;
     }
   }
+  // 5.1: a recalled front goes back out as soon as the home holds without it against what it was recalled for.
+  const kept = keepTimely(f, ht.recall, have, HOME.overmatch, (id) => groups.get(id)?.value ?? 0, (id) => dist(centre(id), hq) / HOME.marchMps);
+  for (const id of ht.recall) if (!kept.includes(id)) have -= groups.get(id)?.value ?? 0;
+  if (kept.length !== ht.recall.length) ht.recall = kept;
   ht.committed = have - ht.garrison;
   // Announce a new alarm, a newly recalled group, or (at most once a minute) fresh guard detachments.
   if (fresh || ht.recall.length > before || (sent > 0 && world.time - ht.noteAt >= 60)) {
@@ -699,7 +718,8 @@ function fortifyHome(world: World, f: Faction): number {
     for (const r of [r0, r0 - 20, r0 + 25, r0 - 35]) {
       const p = { x: hq.x + Math.cos(ang) * r, z: hq.z + Math.sin(ang) * r };
       if (!siteOk(world, p)) continue;
-      if (startLine(world, f, kind, p, ang)) return total + 1;
+      // 5.1: trenches are traced lines (fieldworks.startTracedLine); sandbags stay pieces.
+      if (kind === 'trench' ? startTracedLine(world, f, p, ang) : startLine(world, f, kind, p, ang)) return total + 1;
     }
   }
   return total;
@@ -742,32 +762,8 @@ export function fortifyPlace(world: World, f: Faction, centre: V2, radius: numbe
   if (f.p < WORKS.trench.costP * k * (1 + HOME.reserveCostMul)) return;
   for (const rr of [r, r - 20, r + 20]) {
     const p = { x: centre.x + Math.cos(ang) * rr, z: centre.z + Math.sin(ang) * rr };
-    if (siteOk(world, p) && startLine(world, f, 'trench', p, ang)) return;
+    if (siteOk(world, p) && startTracedLine(world, f, p, ang)) return;
   }
-}
-
-// ---------------------------------------------------------------- saved orders (fronts.ts)
-
-interface SavedOrders { targetPos: V2; targetObjective: string | null; targetCity: number | null; rally: V2; lastRetarget: number }
-const saved = new WeakMap<Front, SavedOrders>();
-
-/** Remember a group's orders before it is recalled (first recall only). */
-export function saveOrders(s: Front): void {
-  if (saved.has(s) || defendingHome(s)) return;
-  saved.set(s, { targetPos: { ...s.targetPos }, targetObjective: s.targetObjective, targetCity: s.targetCity, rally: { ...s.rally }, lastRetarget: s.lastRetarget });
-}
-
-/** Give a released group its old orders back (returns false if it had none saved). */
-export function restoreOrders(s: Front): boolean {
-  const o = saved.get(s);
-  if (!o) return false;
-  saved.delete(s);
-  s.targetPos = { ...o.targetPos };
-  s.targetObjective = o.targetObjective;
-  s.targetCity = o.targetCity;
-  s.rally = { ...o.rally };
-  s.lastRetarget = o.lastRetarget;
-  return true;
 }
 
 export const isRecalled = (f: Faction, s: Front): boolean => f.command.homeThreat.recall.includes(s.id);
@@ -779,16 +775,16 @@ export const isRecalled = (f: Faction, s: Front): boolean => f.command.homeThrea
  * The recall keeps `order` and `line`; `restoreOrders` gives the objective back afterwards.
  */
 function recallable(f: Faction, s: Front): boolean {
-  if (!s.manualTarget) return true;
+  if (!s.manualTarget) return !forcedDirective(f); // 5.1: a forced player directive is binding (homeGarrison.ts)
   const ht = f.command.homeThreat;
   const gates = ht.breach || (ht.eta >= 0 && ht.eta <= HOME.gatesEtaS && ht.aimed >= HOME.minThreat);
   // 2.2: front commanders re-issue their orders from the directive, so the supreme HQ's choice dates from the directive.
-  return gates && Math.min(s.order.issuedAt, f.directive.issuedAt) < ht.since;
+  return gates && !forcedDirective(f) && Math.min(s.order.issuedAt, f.directive.issuedAt) < ht.since;
 }
 
 /** A new order for a recalled front (the player's): it leaves the recall, its saved orders are void. */
 export function releaseRecall(f: Faction, s: Front): void {
-  saved.delete(s);
+  forgetOrders(s);
   const ht = f.command.homeThreat;
   if (!ht.recall.includes(s.id)) return;
   ht.recall = ht.recall.filter((id) => id !== s.id);

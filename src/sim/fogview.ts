@@ -1,8 +1,10 @@
-import { observationRadius } from './capitalDefence';
 import type { EconZone } from './econZones';
 import { observerOf } from './terrainrules';
 import type { Train } from './transportstate';
 import { dist, type V2 } from './vec';
+import { visionBoundFor } from './vision';
+import { settlementWatches } from './visionSettlements';
+import { mannedObservationM } from './worksTiers';
 import type { World } from './world';
 
 /**
@@ -23,14 +25,15 @@ export const fogFiltered = (w: World, observer: number): boolean =>
 
 /** Can faction `f` see the ground at `p` now? */
 export function pointSeen(w: World, f: number, p: V2): boolean {
-  const ring = observationRadius(w);
-  if (ring > 0 && dist(w.hqPos(f), p) <= ring) return true;
+  // 5.1: the capital watch ring and every held settlement's watch (visionSettlements.ts).
+  if (settlementWatches(w, f, p)) return true;
   for (const o of w.objectives) if (o.owner === f && o.type === 'observation' && dist(o.pos, p) <= OBSERVATION_POINT_M) return true;
-  for (const u of w.aliveUnits) {
-    if (u.owner !== f || u.hp <= 0) continue;
+  const works = mannedObservationM(w);
+  for (const u of w.unitsOf(f)) {
+    if (u.hp <= 0) continue;
     const d = dist(u.pos, p);
-    // Cheap bound first: no observer reaches beyond 3 × its base vision.
-    if (d > u.def.vision * 3) continue;
+    // Cheap bound first: height factor / optics cap, perch and manned-work allowance (vision.ts).
+    if (d > visionBoundFor(w, u.def) + works) continue;
     if (d <= observerOf(w, u).r) return true;
   }
   return false;

@@ -1,6 +1,6 @@
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
-import { groundMul, moveClassOf, transportRules, wheeledNav } from './transport';
+import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
@@ -13,8 +13,20 @@ import { pocketExit } from './pocket';
 import { zocMul } from './zoc';
 import { mineSpeedMul } from './minefields';
 import { isMotorized } from './upgradestats';
+import { longRouteNav } from './march';
+import { columnMul, crossingState, onRoute } from './column';
+import { fileRoute } from './files';
+import { COLUMN, SEPARATION, formationOf } from './formationTable';
+import { Ground } from './terrain';
+import { offTrench } from './navWorks';
+import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
+import { gateHeld, gateTick, noteRoute } from './crossingGate';
 
 const rawDests = new WeakMap<Unit, V2>();
+/** Since when the unit has been held by the column without a break (s; queue re-choice). */
+const queuedSince = new WeakMap<Unit, number>();
+/** Units walking to a lane via point (corridor.ts) instead of their goal. */
+const laneVias = new WeakSet<Unit>();
 
 /** Set a movement destination; path is (re)computed lazily and rate-limited. */
 export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
@@ -23,8 +35,12 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
     u.dest = { x: dest.x, z: dest.z };
     return;
   }
+  // 5.1 crossing gate (crossingGate.ts): the same order keeps a unit staged short of a busy deck.
+  if (gateHeld(world, u, dest)) return;
   const prevRaw = rawDests.get(u);
-  if (!force && prevRaw && Math.abs(prevRaw.x - dest.x) < 4 && Math.abs(prevRaw.z - dest.z) < 4 && u.dest && !u.rail) {
+  // 5.1 crowding round 4 (corridor.ts): at its lane's via point the unit re-plans although the goal is unchanged.
+  const atVia = laneVias.has(u) && !!u.dest && dist(u.pos, u.dest) < 10;
+  if (!force && prevRaw && Math.abs(prevRaw.x - dest.x) < 4 && Math.abs(prevRaw.z - dest.z) < 4 && u.dest && !u.rail && !atVia) {
     if ((u.path.length > 0 && !u.pathPartial) || (!u.pathFailed && dist(u.pos, u.dest) < 10)) return;
   }
   rawDests.set(u, { x: dest.x, z: dest.z });
@@ -32,6 +48,13 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   const leg = railLeg(world, u, dest);
   if (leg?.hold) return;
   if (leg) dest = leg.to;
+  // A held deck (corridor.chooseBridge, or a queue re-choice) comes before the front's lane via: the
+  // river is crossed first, then the lane resumes (the hold ends on the goal's side of the deck).
+  const via = leg ? null : BRIDGE_REQUEUE_AB.on ? (heldBridgeVia(world, u, dest) ?? corridorVia(world, u, dest)) : (corridorVia(world, u, dest) ?? heldBridgeVia(world, u, dest));
+  if (via) {
+    laneVias.add(u);
+    dest = via;
+  } else laneVias.delete(u);
   dest = reachableDest(world, u, dest);
   if (!force && u.dest && dist(u.dest, dest) < 6 && (u.path.length > 0 || dist(u.pos, dest) < 10)) return;
   // A consumed horizon-limited path must continue at once; everything else is rate-limited.
@@ -42,20 +65,35 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   if (!force && !continuing && world.time < holdUntil && u.dest && dist(u.dest, dest) < 25) return;
   // Never aim inside a building: snap to the nearest open ground.
   dest = world.terrain.freeNear(dest, 40);
+  // 5.1: a vehicle does not park across a finished trench (navWorks.ts).
+  if (u.def.kind === 'vehicle') dest = offTrench(world, world.navFor(u), dest);
   u.dest = { ...dest };
   u.repathAt = world.time + 2 + world.rngAi.next();
   // Long trips share a cached flow field; short hops use a small A*.
   const nav = world.navFor(u);
   // Long routes: vehicles share the most conservative vehicle grid (a route legal for a heavy
-  // tank is legal for every vehicle) so all vehicle classes reuse the same cached flow fields.
-  // 3.0: wheeled vehicles (trucks) keep their own road-hugging grid (transport.ts wheeledNav).
-  const longNav = u.def.kind === 'vehicle' && !wheeledNav(world.data.rules, u.def) ? world.nav(true, 15) : nav;
-  let res = dist(u.pos, dest) > 120 ? longNav.pathByField(u.pos, dest, PATH_HORIZON_CELLS, true) : nav.findPath(u.pos, dest, 4000);
+  // tank is legal for every vehicle) so all vehicle classes reuse the same cached flow fields;
+  // 5.1: its road-keeping march version when marching (march.ts). 3.0: wheeled vehicles (trucks)
+  // keep their own road-hugging grid (transport.ts wheeledNav).
+  const longNav = longRouteNav(world, u, nav);
+  const long = dist(u.pos, dest) > 120;
+  let res = long ? longNav.pathByField(u.pos, dest, PATH_HORIZON_CELLS, true) : nav.findPath(u.pos, dest, 4000);
   // 5.0: the shared field went stale (terrain changed) and is not searched this far yet: keep the
   // current route and wait for the route queue (routeQueue.ts), which plans this again.
   if (!res.ok && res.reason === 'STALE') {
     queueRoute(world, u, longNav);
     return;
+  }
+  // 5.1 round 5 (corridor.ts): the route's bridge is crowded and another usable one is near the way: cross there.
+  const bridgeVia = long && !via && res.ok ? chooseBridge(world, u, res.points, dest) : null;
+  if (bridgeVia) {
+    const alt = longNav.pathByField(u.pos, bridgeVia, PATH_HORIZON_CELLS, true);
+    if (alt.ok) {
+      res = alt;
+      dest = bridgeVia;
+      u.dest = { ...bridgeVia };
+      laneVias.add(u);
+    }
   }
   // The shared conservative grid can call a slope-side start or goal unreachable that this
   // unit's own class can climb (a light tank on an 18° bank): fall back to its own grid.
@@ -89,16 +127,46 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   // as unreachable (rate-limited) rather than re-searching every think.
   const stalled = res.ok && res.partial && res.points.length > 0 && dist(res.points[res.points.length - 1], u.pos) < 8 && dist(u.pos, dest) > 12;
   if (res.ok && !stalled) {
-    u.path = res.points;
+    // 5.1: foot groups on a long route walk in march files and leave them for their own slot (files.ts).
+    u.path = long ? fileRoute(world, u, nav, res.points, dest, res.partial) : res.points;
     u.pathIdx = 0;
     u.pathFailed = false;
     u.pathPartial = res.partial;
+    noteRoute(world, u);
   } else {
     u.path = [];
     u.pathFailed = true;
     u.pathPartial = false;
     u.status = 'status.unreachable';
   }
+}
+
+/**
+ * 5.1 queue re-choice (corridor.rechooseBridge): a unit held by the column short of a deck (not on one:
+ * crossing state < 2; within BRIDGE_CHOICE.requeueReachM) for BRIDGE_CHOICE.requeueS weighs the decks
+ * again for its order's goal; when it switches it re-plans over the new deck at once. True when it
+ * re-planned (this tick's step is skipped).
+ */
+function requeue(world: World, u: Unit): boolean {
+  const since = queuedSince.get(u);
+  if (since === undefined) {
+    queuedSince.set(u, world.time);
+    return false;
+  }
+  if (world.time - since < BRIDGE_CHOICE.requeueS) return false;
+  queuedSince.set(u, world.time);
+  const goal = rawDests.get(u);
+  if (!goal || crossingState(world, u) === 2 || !rechooseBridge(world, u, goal)) return false;
+  moveTo(world, u, goal, true);
+  return true;
+}
+
+/** About to be staged at a busy deck: another deck may be quicker (corridor.chooseBridge with the gate queues); true when it switched and re-planned. */
+function rechooseAtGate(world: World, u: Unit): boolean {
+  const goal = rawDests.get(u);
+  if (!goal || !chooseBridge(world, u, u.path.slice(u.pathIdx), goal, BRIDGE_CHOICE.requeueMargin)) return false;
+  moveTo(world, u, goal, true);
+  return true;
 }
 
 /** A goal off the unit's own connected ground snaps to the nearest reachable cell within this (m). */
@@ -122,8 +190,30 @@ export function reachableDest(world: World, u: Unit, dest: V2): V2 {
   // A unit in a small island (it squeezed in through a corner) keeps its goal: the route's
   // corner-squeeze fallback gets it out, snapping would pin it inside.
   if (region === 0 || nav.regionCells(region) < MIN_REGION_CELLS) return dest;
-  return nav.reachableNear(dest, region, DEST_SNAP_M) ?? dest;
+  return nav.reachableNear(dest, region, DEST_SNAP_M) ?? walkBack(nav, u.pos, dest, region) ?? dest;
 }
+
+/**
+ * 5.1: a goal on ground the unit cannot stand on with nothing of its own ground within DEST_SNAP_M (a
+ * vehicle sent into the built-up core of a capital: seed 3, 375-600 s, a light tank 'unreachable' for
+ * minutes, re-planning every few seconds) becomes the first point of its own ground on the way back
+ * from the goal toward the unit, up to DEST_WALKBACK_M. A goal across a river (its own connected ground,
+ * another region) is left to the best-effort route as before.
+ */
+function walkBack(nav: ReturnType<World['navFor']>, from: V2, dest: V2, region: number): V2 | null {
+  if (!BRIDGE_REQUEUE_AB.on || nav.regionAt(dest) !== 0) return null;
+  const d = dist(from, dest);
+  const n = Math.min(d, DEST_WALKBACK_M) / DEST_WALKBACK_STEP_M;
+  for (let k = 1; k <= n; k++) {
+    const t = (k * DEST_WALKBACK_STEP_M) / d;
+    const p = { x: dest.x + (from.x - dest.x) * t, z: dest.z + (from.z - dest.z) * t };
+    if (nav.regionAt(p) === region) return p;
+  }
+  return null;
+}
+/** How far back from an unstandable goal toward the unit the walk-back looks (m), and its step (m). */
+const DEST_WALKBACK_M = 600;
+const DEST_WALKBACK_STEP_M = 8;
 
 /** Long routes are built in stretches of this many nav cells (8 m each): bounded cost per call. */
 const PATH_HORIZON_CELLS = 80;
@@ -176,6 +266,13 @@ export const MOTOR = {
   spearSafeRadiusM: 220,
 } as const;
 
+/** Scratch context of `knownHostile` (perf: no closure per mount check); set only around the query. */
+const mountCtx: { world: World | null; f: number } = { world: null, f: -1 };
+const knownHostile = (o: Unit): boolean => {
+  const w = mountCtx.world;
+  return !!w && o.hp > 0 && w.isHostile(mountCtx.f, o.owner) && w.knows(mountCtx.f, o);
+};
+
 /** Mount/dismount state machine; true while the squad is getting on or off its trucks. */
 function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   if (!isMotorized(u)) return false;
@@ -186,8 +283,10 @@ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   let want = wantsMove && trip > MOTOR.minTripM && world.time - u.lastDamagedAt > 8 && !u.routing;
   if (want) {
     // Any known enemy within the safety radius keeps the squad on foot (early-exit search).
-    const f = u.owner;
-    if (world.spatial.findOwner(u.pos.x, u.pos.z, u.spearhead ? MOTOR.spearSafeRadiusM : MOTOR.safeRadiusM, hostileMask(world, f), (o) => o.hp > 0 && world.isHostile(f, o.owner) && world.knows(f, o))) want = false;
+    mountCtx.world = world;
+    mountCtx.f = u.owner;
+    if (world.spatial.findOwner(u.pos.x, u.pos.z, u.spearhead ? MOTOR.spearSafeRadiusM : MOTOR.safeRadiusM, hostileMask(world, u.owner), knownHostile)) want = false;
+    mountCtx.world = null;
   }
   if (want === u.mounted) return false;
   u.mounted = want;
@@ -234,6 +333,8 @@ export function updateMovement(world: World, u: Unit): void {
   if (u.fixed || u.hp <= 0 || aboard(u) || u.ridingTankId != null) return;
   // A consumed horizon stretch continues at once (same tick): no pause, no crew weapon
   // deploying and no motorised squad dismounting between stretches of one long route.
+  // 5.1 crossing gate: staged short of a busy deck, or let through (then re-planned on the next line).
+  gateTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
   if (u.path.length === 0 && u.pathPartial && u.dest) moveTo(world, u, u.dest, true);
   const wantsMove = u.path.length > 0 && u.pathIdx < u.path.length;
   // Not trying to walk this tick (idle, packing a gun, mounting): the displacement watchdog only
@@ -244,9 +345,11 @@ export function updateMovement(world: World, u: Unit): void {
   }
   if (!wantsMove) {
     u.movedAt = world.time;
+    faceStopped(world, u);
     if ((world.tick + u.id) % (world.aliveUnits.length > 1000 ? 14 : 6) === 0) separate(world, u, 1.8);
     return;
   }
+  u.faceHeading = undefined;
   const wp = u.path[u.pathIdx];
   const d = dist(u.pos, wp);
   const last = u.pathIdx === u.path.length - 1;
@@ -327,7 +430,15 @@ export function updateMovement(world: World, u: Unit): void {
   // few metres, off a clear leg and into the wall it had just gone round (a detour loop in a town
   // street, 2.2 soak); they slow down for sharp turns instead.
   const footTurn = misalign > FOOT_TURN_FREE ? clamp(1 - (misalign - FOOT_TURN_FREE) / (Math.PI - FOOT_TURN_FREE), FOOT_TURN_MIN, 1) : 1;
-  const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn);
+  // 5.1 column following (column.ts): keep the column interval behind a friendly mover ahead. Held
+  // back by the column counts as progress (a long queue at a bridge must not trip the watchdog).
+  const col = columnMul(world, u);
+  if (col < 1) {
+    u.movedAt = world.time;
+    u.progressAt = world.time;
+    if (requeue(world, u)) return;
+  } else queuedSince.delete(u);
+  const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
   const step = Math.min(s * world.dt, d);
   const nx = u.pos.x + Math.cos(u.heading) * step;
   const nz = u.pos.z + Math.sin(u.heading) * step;
@@ -415,6 +526,17 @@ export function updateMovement(world: World, u: Unit): void {
 }
 
 /**
+ * 5.1: a stopped vehicle with `faceHeading` set (TACTICS: hull toward the threat) turns toward it at its
+ * hull rate every tick (smooth, instead of heading steps in the 0.4 s think); cleared once it faces it.
+ */
+function faceStopped(world: World, u: Unit): void {
+  const h = u.faceHeading;
+  if (h === undefined || u.def.kind !== 'vehicle') return;
+  u.heading = turnToward(u.heading, h, u.def.hullTurnDegps * DEG * world.dt);
+  if (Math.abs(angleDiff(u.heading, h)) < 1e-6) u.faceHeading = undefined;
+}
+
+/**
  * Escape hatch for a unit already inside a wall or a cell its class cannot walk: it may step
  * out of a wall freely, and off bad ground only toward the nearest passable cell (so it cannot
  * wander deeper into a mountain or across a ridge one blocked cell at a time).
@@ -481,24 +603,42 @@ const DETOUR_NEAR_M = 22;
 const DETOUR_FAR_M = 40;
 /** Local avoidance so squads don't stack; never teleports more than a fraction of a metre. */
 function separate(world: World, u: Unit, strength: number): void {
+  const S = SEPARATION;
   const uVeh = u.def.kind === 'vehicle';
   const scale40 = (world.data.rules.proposed_defaults.army_scale ?? 10) > 20;
-  const r = uVeh ? 7 : scale40 ? 7.5 : 9;
+  const uRad = uVeh ? S.vehicleR : scale40 ? S.footR40 : S.footR;
+  const oFoot = scale40 ? S.otherFootR40 : S.otherFootR;
+  // 5.1: a moving foot unit off town ground keeps SEPARATION.marchFootM from other foot units. Round 5: so
+  // does one held on its route on a bridge approach (crossing state 1: the waiting queue packed at the
+  // collision radii by the bridgehead), but not on a deck / ford (state 2: two staggered lanes, column.ts).
+  // Held elsewhere (by its slot in a line) it keeps the radii: pushed off there it stood off its line.
+  const cs = !uVeh && world.terrain.groundAt(u.pos.x, u.pos.z) !== Ground.Town ? crossingState(world, u) : -1;
+  const march = cs >= 0 && cs !== 2 && (u.moving || (cs === 1 && onRoute(u)));
+  const footPair = march ? Math.max(S.marchFootM, uRad + oFoot) : uRad + oFoot;
+  const r = Math.max(uRad + S.otherVehicleR, footPair);
   const near = world.spatial.query(u.pos.x, u.pos.z, r, scratch);
+  const fx = Math.cos(u.heading);
+  const fz = Math.sin(u.heading);
   let px = 0;
   let pz = 0;
-  const uRad = uVeh ? 4 : scale40 ? 4.2 : 6;
   let checked = 0;
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
     if (o.id === u.id || o.hp <= 0) continue;
     const dx = u.pos.x - o.pos.x;
     const dz = u.pos.z - o.pos.z;
-    const minD = uRad + (o.def.kind === 'vehicle' ? 3 : scale40 ? 3.2 : 4);
+    const oVeh = o.def.kind === 'vehicle';
+    const minD = oVeh ? uRad + S.otherVehicleR : uVeh ? uRad + oFoot : footPair;
     const d2 = dx * dx + dz * dz;
     if (d2 >= minD * minD) continue;
+    // A mover of the same class just ahead, going the same way, is the column rule's (column.ts):
+    // pushing off it only sidestepped followers out of their file.
+    if (u.moving && oVeh === uVeh && aheadInColumn(u, o, -dx, -dz, fx, fz)) continue;
     const d = Math.sqrt(d2) || 0.01;
-    const push = ((minD - d) / minD) * 0.25 * strength;
+    // 5.1: a small overlap is left alone (no endless sub-metre nudging back and forth = no jitter).
+    const overlap = (minD - d) / minD;
+    if (overlap < S.deadband) continue;
+    const push = overlap * 0.25 * strength;
     px += (dx / d) * push;
     pz += (dz / d) * push;
     if (++checked >= 12) break;
@@ -507,8 +647,6 @@ function separate(world: World, u: Unit, strength: number): void {
   if (u.moving) {
     // Never push a moving unit backwards against its heading: columns keep flowing through
     // bridges and fords instead of gridlocking (sideways nudges still separate them).
-    const fx = Math.cos(u.heading);
-    const fz = Math.sin(u.heading);
     const back = px * fx + pz * fz;
     if (back < 0) {
       px -= back * fx;
@@ -528,6 +666,18 @@ function separate(world: World, u: Unit, strength: number): void {
     u.pos.z = clamp(nz, 1, world.terrain.depth - 1);
   }
 }
+
+/**
+ * `o` (at offset ox, oz from u) is ahead of moving `u` in its column (column.ts: inside the cone and the
+ * lane), heading the same way on a route.
+ */
+function aheadInColumn(u: Unit, o: Unit, ox: number, oz: number, fx: number, fz: number): boolean {
+  const along = ox * fx + oz * fz;
+  const lateral = Math.abs(ox * fz - oz * fx);
+  if (along <= 0 || lateral > along * COLUMN_CONE_TAN || lateral > formationOf(u).columnGapM * COLUMN.laneShare) return false;
+  return onRoute(o) && Math.abs(angleDiff(o.heading, u.heading)) <= COLUMN.headingRad;
+}
+const COLUMN_CONE_TAN = Math.tan(COLUMN.coneRad);
 
 export function updateHeight(world: World, u: Unit): void {
   // Height and terrain cover only change when the unit moved this tick (prev is the tick-start

@@ -7,7 +7,7 @@ import { combatUnit, directive, enemiesByDistance, isCapital, setMix, valueOf } 
 import { aliveCount, launchDetachment } from './detachment';
 import { CAPTURERS, ownValue, pick } from './squad';
 
-const MIX = { infantry: 35, motor_inf: 15, medium_tank: 16, light_tank: 8, mg: 5, at_gun: 8, mortar: 5, recon: 4 };
+const MIX = { infantry: 54, medium_tank: 16, light_tank: 8, mg: 5, at_gun: 8, mortar: 5 };
 const FIRST_LAUNCH_S = 600;
 const RELAUNCH_COOLDOWN_S = 180;
 const MAX_SHARE = 0.15;

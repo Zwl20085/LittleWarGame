@@ -5,8 +5,8 @@ import type { Strategy } from '../types';
 import { enemiesByDistance, setMix } from '../worldq';
 import { allOnCapital } from './common';
 
-export const RUSH_MIX = { infantry: 40, motor_inf: 8, light_tank: 12, medium_tank: 20, heavy_tank: 8 };
-export const RUSH_CAPS = { infantry: 60, motor_inf: 16, light_tank: 16, medium_tank: 24, heavy_tank: 12 };
+export const RUSH_MIX = { infantry: 48, light_tank: 12, medium_tank: 20, heavy_tank: 8 };
+export const RUSH_CAPS = { infantry: 76, light_tank: 16, medium_tank: 24, heavy_tank: 12 };
 
 export const rush: Strategy = {
   id: 'rush',

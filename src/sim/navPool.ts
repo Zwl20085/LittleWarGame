@@ -229,6 +229,8 @@ export interface NavBase {
   readonly built: Float64Array;
   /** 1 where buildingH > 0 at the cell centre. */
   readonly house: Uint8Array;
+  /** 5.1 (navWorks.ts): finished trench bays whose band covers the cell (vehicle cost; not a terrain sample). */
+  readonly trench: Uint8Array;
 }
 
 const BASES = new WeakMap<Terrain, NavBase>();
@@ -259,7 +261,7 @@ export function navBase(terrain: Terrain): NavBase {
   const nx = Math.floor(terrain.width / NAV_CELL) + 1;
   const nz = Math.floor(terrain.depth / NAV_CELL) + 1;
   const n = nx * nz;
-  base = { nx, nz, ground: new Uint8Array(n), slope: new Float64Array(n), built: new Float64Array(n), house: new Uint8Array(n) };
+  base = { nx, nz, ground: new Uint8Array(n), slope: new Float64Array(n), built: new Float64Array(n), house: new Uint8Array(n), trench: new Uint8Array(n) };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) sampleBase(base, terrain, i, j);
   BASES.set(terrain, base);
   return base;

@@ -1,0 +1,182 @@
+import { frontById } from './frontref';
+import { isCommander } from './formulas';
+import { armyScale } from './settlements';
+import { moveClassOf, transportRules } from './transport';
+import type { Unit } from './types';
+import { isMotorized } from './upgradestats';
+import { hostileMask } from './spatial';
+import { MOTOR } from './movement';
+import { dist, type V2 } from './vec';
+import type { World } from './world';
+
+/**
+ * 5.1 reinforcement lift (lead / owner: "trucks carrying infantry forward from the capital are allowed").
+ * Soak (.probe/5.1/endgame): reinforcements walked 1.5-2 km from their capital gates (~15 min at a net
+ * 1.4 m/s) and a third of every army was always in transit. A fresh foot unit released from its muster
+ * field (muster.ts) toward a front at least `minTripM` away takes one of its capital's trucks: it holds a
+ * ride ticket (`Unit.liftRide`), which makes it motorized for the trip (upgradestats.isMotorized), so the
+ * existing motorized-infantry machinery carries it: movement.handleMount mounts it on a long safe trip,
+ * rides at MOTOR.speed (wheeled off road), takes MOTOR.mountedDamageMul while packed in the truck, cannot
+ * fire (combat.ts), and dismounts near known enemies, when hit, or at the end of the trip; the renderer
+ * draws the convoy from the `mounted` bit in the snapshot.
+ *
+ * Costs: the trucks are finite (`trucksPerArmyScale` × army_scale per faction, one squad each); a truck
+ * is out from the ticket until the drop plus its empty return (ride length / `returnMps`); a squad killed
+ * aboard loses its truck for `lossReplaceS`; an unused ticket lapses after `boardS`. Tickets and trucks
+ * are sim-only scratch in a per-world registry in issue order (deterministic), like the muster registry;
+ * snapshots carry the `mounted` bit as for motorized infantry.
+ */
+export const LIFT = {
+  /** A fresh foot unit rides when its front line lies at least this far from it (m). */
+  minTripM: 700,
+  /** Trucks per faction per army_scale unit (48 at the default scale 36). */
+  trucksPerArmyScale: 48 / 36,
+  /** A ticket never used (never mounted) within this long lapses; its truck is free at once (s). */
+  boardS: 45,
+  /** An empty truck drives back to the capital at this speed (m/s): busy ride length / returnMps after the drop. */
+  returnMps: 4,
+  /** A truck lost with its squad aboard is replaced after this long (s). */
+  lossReplaceS: 300,
+} as const;
+
+/** A/B switch (scripts only): off = no lift (fresh units walk, pre-lift behaviour). */
+export const LIFT_AB = { on: true };
+
+interface Ticket {
+  readonly owner: number;
+  readonly truck: number;
+  readonly grantedAt: number;
+  /** Where the squad was when first seen aboard (null: not aboard yet). */
+  from: V2 | null;
+}
+
+interface LiftState {
+  readonly tickets: Map<number, Ticket>;
+  /** Per faction: per truck, the time it is free again (Infinity while it carries a ticket). */
+  readonly trucks: Map<number, number[]>;
+}
+
+const states = new WeakMap<World, LiftState>();
+
+function stateOf(world: World): LiftState {
+  let s = states.get(world);
+  if (!s) {
+    s = { tickets: new Map(), trucks: new Map() };
+    states.set(world, s);
+  }
+  return s;
+}
+
+/** Trucks of each faction. */
+export const liftCapacity = (world: World): number => Math.max(0, Math.round(LIFT.trucksPerArmyScale * armyScale(world)));
+
+function trucksOf(world: World, owner: number): number[] {
+  const s = stateOf(world);
+  let t = s.trucks.get(owner);
+  if (!t) {
+    t = new Array<number>(liftCapacity(world)).fill(-Infinity);
+    s.trucks.set(owner, t);
+  }
+  return t;
+}
+
+/** Trucks of faction `owner` free now (probes, tests). */
+export function liftTrucksFree(world: World, owner: number): number {
+  let n = 0;
+  for (const at of trucksOf(world, owner)) if (at <= world.time) n++;
+  return n;
+}
+
+/** Foot units ride (the infantry movement class: rifles, engineers, MG and mortar teams), not the commander. */
+function liftable(world: World, u: Unit): boolean {
+  return u.hp > 0 && !isCommander(u.def) && !isMotorized(u) && moveClassOf(transportRules(world.data.rules), u.def) === 'infantry';
+}
+
+/**
+ * Muster release hook (muster.musterDuty): give `u` a ride to its front when the front is at least
+ * minTripM away and a truck is free. Returns true when a ticket was issued.
+ */
+export function offerLift(world: World, u: Unit): boolean {
+  if (!LIFT_AB.on || !liftable(world, u) || u.routing || u.manual) return false;
+  const front = frontById(world.factions[u.owner], u.frontId)?.front;
+  if (!front || dist(u.pos, front) < LIFT.minTripM) return false;
+  return issue(world, u);
+}
+
+/** Take a free truck of `u`'s faction for `u` (true) or none is free (false). */
+function issue(world: World, u: Unit): boolean {
+  const trucks = trucksOf(world, u.owner);
+  const k = trucks.findIndex((at) => at <= world.time);
+  if (k < 0) return false;
+  trucks[k] = Infinity;
+  stateOf(world).tickets.set(u.id, { owner: u.owner, truck: k, grantedAt: world.time, from: null });
+  u.liftRide = true;
+  return true;
+}
+
+/**
+ * 5.1 closing round (.probe/5.1/close): line squads already in the field walked 1-2 km strategic moves on foot
+ * (a front re-targeted, a siege ring 1.5 km on). A line foot unit of a front on a route whose goal lies at least
+ * `minTripM` away, with no known enemy inside the dismount radius (movement.MOTOR.safeRadiusM), takes a truck from
+ * the same pool. Scanned every `scanS` (liftSecond), in unit order (deterministic).
+ */
+export const MOVE_LIFT = {
+  minTripM: 1000,
+  scanS: 5,
+} as const;
+
+/** A/B switch (scripts and tests): off = only fresh units leaving muster ride. */
+export const MOVE_LIFT_AB = { on: true };
+
+const foeNear = (world: World, u: Unit, r: number): boolean =>
+  !!world.spatial.findOwner(u.pos.x, u.pos.z, r, hostileMask(world, u.owner), (o) => o.hp > 0 && world.knows(u.owner, o));
+
+/** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
+export function offerMoveLift(world: World, u: Unit): boolean {
+  if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
+  if (u.behavior !== 'advance' || u.opRole !== 'line' || !u.dest || u.path.length <= u.pathIdx) return false;
+  // The trip is to the squad's front slot when it has one: its route may lead to a nearer corridor lane via first
+  // (.probe/5.1/close d2_s7: dest 600-700 m off, ring slot 1.0-1.5 km).
+  const slot = frontById(world.factions[u.owner], u.frontId)?.slots[u.id];
+  if (dist(u.pos, slot ?? u.dest) < MOVE_LIFT.minTripM || foeNear(world, u, MOTOR.safeRadiusM)) return false;
+  return issue(world, u);
+}
+
+/** Every MOVE_LIFT.scanS: offer move lifts to every unit (liftSecond). */
+function scanMoves(world: World): void {
+  if (!LIFT_AB.on || !MOVE_LIFT_AB.on || world.tick % (world.tickHz * MOVE_LIFT.scanS) !== 0) return;
+  for (const u of world.aliveUnits) offerMoveLift(world, u);
+}
+
+/** End a ticket: the squad is on foot again and the truck is free at `freeAt`. */
+function endTicket(world: World, id: number, t: Ticket, freeAt: number): void {
+  stateOf(world).tickets.delete(id);
+  trucksOf(world, t.owner)[t.truck] = freeAt;
+  const u = world.units.get(id);
+  if (u) u.liftRide = false;
+}
+
+/**
+ * Once per second: a squad killed aboard loses its truck (lossReplaceS); an unused ticket lapses after
+ * boardS; once a squad that rode is down again (movement.handleMount, dismount finished), the truck
+ * drives back empty. A ticket never ends while the squad is aboard or getting off.
+ */
+export function liftSecond(world: World): void {
+  scanMoves(world);
+  const s = states.get(world);
+  if (!s || s.tickets.size === 0) return;
+  for (const [id, t] of s.tickets) {
+    const u = world.units.get(id);
+    if (!u || u.hp <= 0) {
+      endTicket(world, id, t, t.from && (!u || u.mounted) ? world.time + LIFT.lossReplaceS : world.time);
+      continue;
+    }
+    if (u.mounted) {
+      if (!t.from) t.from = { x: u.pos.x, z: u.pos.z };
+      continue;
+    }
+    if (world.time < u.mountUntil) continue;
+    if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / LIFT.returnMps);
+    else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
+  }
+}

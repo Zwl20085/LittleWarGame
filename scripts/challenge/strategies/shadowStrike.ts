@@ -7,7 +7,7 @@ import type { Strategy } from '../types';
 import { aliveCount, launchDetachment, squadsNearHome } from './detachment';
 import { FOOT } from './squad';
 
-const MIX = { infantry: 30, recon: 10, motor_inf: 18, light_tank: 12, medium_tank: 12, mg: 6, at_gun: 6, mortar: 6 };
+const MIX = { infantry: 58, light_tank: 12, medium_tank: 12, mg: 6, at_gun: 6, mortar: 6 };
 const FIRST_LAUNCH_S = 600;
 const RELAUNCH_COOLDOWN_S = 240;
 const MIN_SQUADS = 4;

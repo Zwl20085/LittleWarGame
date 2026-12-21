@@ -3,6 +3,7 @@ import { addZoneLine } from './fronts';
 import { doctrineChoice, doctrineDirective } from './doctrineai';
 import { doctrinesOn, profileById } from './doctrines';
 import type { Directive, DirectiveKind, Faction } from './types';
+import { duelTrailer } from './warFocus';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -68,6 +69,9 @@ export function chooseDirective(world: World, f: Faction): boolean {
   if (f.command.finisher && fin >= 0 && world.factions[fin]?.alive) {
     kind = 'offensive';
     axis = world.hqPos(fin);
+  } else if (duelTrailer(world, f)) {
+    // 5.1 war focus: the duel trailer contracts onto its capital (warFocus.ts); the leader's siege forms there.
+    kind = 'contract';
   } else {
     // 3.0: the doctrine decides (doctrineai.ts); without one, the 2.2 rule.
     const d = f.isPlayer ? playerDoctrineDirective(world, f) : doctrineDirective(world, f);
@@ -85,7 +89,7 @@ export function chooseDirective(world: World, f: Faction): boolean {
     if (cur.manual) f.directive = { ...cur, manual: false, forced: false };
     return false;
   }
-  const finisherSwitch = kind === 'offensive' || cur.kind === 'offensive';
+  const finisherSwitch = kind === 'offensive' || cur.kind === 'offensive' || (kind === 'contract' && duelTrailer(world, f));
   if (!finisherSwitch && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return false;
   setDirective(world, f, kind, axis, null, false);
   return true;

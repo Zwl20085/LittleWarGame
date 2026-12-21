@@ -1,0 +1,53 @@
+import { MARCH } from './formationTable';
+import type { NavGrid } from './nav';
+import { hostileMask } from './spatial';
+import { wheeledNav } from './transport';
+import type { Unit } from './types';
+import type { World } from './world';
+
+/**
+ * 5.1 march vs deployed (owner: "tanks always go through the non-road regions").
+ *
+ * Causes: path cost was travel time only. At the large army scales tracked vehicles move off road at
+ * 0.78 of road speed (rules large_scale.off_road_tracked), so open ground cost 1.28 × a road cell: any
+ * road longer than 1.28 × the straight line (a road at 45 degrees is 1.41) lost to the cross-country
+ * line. String pulling (nav.ts lineClear) took the slower end of a segment as its reference, so a route
+ * from an off-road start was pulled straight over open ground to a road point up to 24 cells on, and
+ * road bends were cut across fields wherever the road itself had a grade (15 % slack).
+ *
+ * Fix: a march nav grid per vehicle route class (world.nav(..., march = true)) on which off-road cells
+ * cost at least MARCH.offRoadCost × a road cell. Marching vehicles plan long routes on it; deployed
+ * ones keep the speed-only grid (direct, cross-country), exactly as before. TACTICS sets the posture
+ * (setMovePosture); unset, it is automatic: deployed when a known hostile is near.
+ */
+export type MovePosture = 'march' | 'deployed';
+
+/** TACTICS: set (or with undefined, clear to automatic) the unit's move posture. */
+export function setMovePosture(u: Unit, p: MovePosture | undefined): void {
+  u.movePosture = p;
+}
+
+/** Does the unit plan its next route as a march (roads) rather than deployed (direct)? */
+export function isMarching(world: World, u: Unit): boolean {
+  if (u.movePosture) return u.movePosture === 'march';
+  const f = u.owner;
+  const near = world.spatial.findOwner(u.pos.x, u.pos.z, MARCH.contactRadiusM, hostileMask(world, f), (o) => o.hp > 0 && world.isHostile(f, o.owner) && world.knows(f, o));
+  return near === null;
+}
+
+/** Slope limit of the shared long-route vehicle grids: the heavy tank's (legal for every tracked class). */
+const LONG_ROUTE_SLOPE_DEG = 15;
+
+/**
+ * Grid for a long route (> 120 m, flow field). Tracked vehicles share the most conservative vehicle
+ * grid (a route legal for a heavy tank is legal for all), its march version when marching. Trucks use
+ * the march version of their own wheeled grid; foot units their own grid (a foot march grid would
+ * double the most used fields; not done in 5.1).
+ */
+export function longRouteNav(world: World, u: Unit, own: NavGrid): NavGrid {
+  if (u.def.kind !== 'vehicle') return own;
+  // 5.1 soak: trucks too, on their own wheeled march grid (MARCH.wheeledOffRoadCost), always marching
+  // unless explicitly deployed.
+  if (wheeledNav(world.data.rules, u.def)) return u.movePosture === 'deployed' ? own : world.nav(true, u.def.maxSlopeDeg, true, true);
+  return world.nav(true, LONG_ROUTE_SLOPE_DEG, false, isMarching(world, u));
+}

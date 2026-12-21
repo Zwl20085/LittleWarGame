@@ -7,7 +7,7 @@ import { directive, enemiesByDistance, lineAcross, setMix } from '../worldq';
 import { allOnCapital } from './common';
 import { pick } from './squad';
 
-const MIX = { howitzer: 22, mortar: 10, infantry: 24, engineer: 10, mg: 10, at_gun: 8, medium_tank: 10, recon: 2 };
+const MIX = { howitzer: 22, mortar: 10, infantry: 26, engineer: 10, mg: 10, at_gun: 8, medium_tank: 10 };
 const CAPS = { howitzer: 14, mortar: 10 };
 const LINE_SHARE = 0.45;
 const LINE_LEN_M = 400;

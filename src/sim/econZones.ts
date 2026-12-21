@@ -2,7 +2,7 @@ import type { EconZoneLevelDef, EconZoneRules } from '../data/types';
 import { demolisher, econRules } from './econ';
 import { trySpend } from './economy';
 import { enemyDistance } from './frontai';
-import { freeHand } from './fortplans';
+import { freeHand, isLabourSite } from './fortplans';
 import { moveTo, stop } from './movement';
 import { ringSupported } from './capitalDefence';
 import { armyScale, placeOwner } from './settlements';
@@ -178,6 +178,12 @@ export function zoneStep(world: World, u: Unit, id: number): boolean {
   }
   u.status = 'status.buildingZone';
   return true;
+}
+
+/** 5.1 labour detachments (fortplans.labourStep): `seconds` of one engineer's work on a zone site. */
+export function labourZoneStep(world: World, z: EconZone, seconds: number): void {
+  const r = zoneRules(world);
+  if (r && !z.ruined && z.progress < 1) workZone(world, r, z, seconds / 0.4);
 }
 
 function workZone(world: World, r: EconZoneRules, z: EconZone, rate: number): void {
@@ -398,6 +404,8 @@ export function planZoneJobs(world: World, f: Faction): void {
   if (!r || !f.alive) return;
   for (const z of world.econZones) {
     if (z.owner !== f.id || z.ruined || z.progress >= 1 || enemyNear(world, f.id, z.pos, STRUCT.noBuildEnemyM)) continue;
+    // 5.1: a quiet rear site is built by labour (fortplans.labourStep), not by engineers.
+    if (isLabourSite(world, z)) continue;
     const eng: Unit[] = [];
     const rif: Unit[] = [];
     for (const u of world.unitsOf(f.id)) {

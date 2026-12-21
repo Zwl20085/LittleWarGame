@@ -3,8 +3,10 @@ import { frontDistance } from './frontops';
 import { finishNow, issueFrontOrder, nextTarget } from './fronts';
 import { centroid, enemyNear, segDist, sumValue } from './theatreq';
 import { econWorth } from './econwar';
+import { aiOrder } from './frontLineHold';
 import type { Directive, Faction, Front, FrontOrder, Objective, OrderKind, Unit, Zone } from './types';
 import { dist, headingTo, type V2 } from './vec';
+import { duelHomePoint } from './warFocus';
 import type { World } from './world';
 
 /**
@@ -147,6 +149,7 @@ function give(world: World, f: Faction, s: Front, kind: OrderKind, a: V2, b: V2 
   if (same) return;
   const order: FrontOrder = { kind, a: { ...a }, b: b ? { ...b } : null, issuedAt: world.time, manual: bind };
   given.add(order);
+  if (!bind) aiOrder(order); // 5.1: only the AI's own orders are subject to the hold-line lock
   const name = s.name;
   issueFrontOrder(world, f, s, order);
   // Fronts converging on the axis keep their own names (issueFrontOrder names a front after its objective).
@@ -297,7 +300,8 @@ function anchorOf(world: World, f: Faction, s: Front, ctx: DirectiveCtx): V2 {
   const kind = ctx.dir.kind === 'contract' ? 'contract' : 'hold';
   const m = anchors.get(s);
   if (m && m.dir === ctx.dir) return m.p;
-  const p = kind === 'contract' ? contractPoint(world, f, s)
+  // 5.1 war focus: a duel trailer's contract holds a ring round its own capital (warFocus.duelHomePoint).
+  const p = kind === 'contract' ? duelHomePoint(world, f, s) ?? contractPoint(world, f, s)
     : s === ctx.main && ctx.dir.axis && ctx.dir.kind !== 'offensive' ? snap(world, ctx.dir.axis) : holdPoint(world, f, s);
   anchors.set(s, { dir: ctx.dir, p });
   return p;

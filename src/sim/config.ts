@@ -37,13 +37,17 @@ export const COMBAT = {
   friendWipeMoraleLoss: 5,
 } as const;
 
-/** Cover multipliers per BALANCE_SPEC §4.4: [hitMul, directDmgMul, blastMul, suppressionMul]. */
+/**
+ * Cover multipliers per BALANCE_SPEC §4.4: [hitMul, directDmgMul, blastMul, suppressionMul].
+ * 5.1 (owner: less damage reduction from cover): every hit / direct / blast protection halved
+ * (was 1: .8/.9/.9, 2: .6/.75/.75, 3: .45/.65/.55); suppression unchanged.
+ */
 export type CoverLevel = 0 | 1 | 2 | 3;
 export const COVER: Record<CoverLevel, { hit: number; direct: number; blast: number; supp: number }> = {
   0: { hit: 1, direct: 1, blast: 1, supp: 1 },
-  1: { hit: 0.8, direct: 0.9, blast: 0.9, supp: 0.85 },
-  2: { hit: 0.6, direct: 0.75, blast: 0.75, supp: 0.65 },
-  3: { hit: 0.45, direct: 0.65, blast: 0.55, supp: 0.5 },
+  1: { hit: 0.9, direct: 0.95, blast: 0.95, supp: 0.85 },
+  2: { hit: 0.8, direct: 0.875, blast: 0.875, supp: 0.65 },
+  3: { hit: 0.725, direct: 0.825, blast: 0.775, supp: 0.5 },
 };
 
 /** Indirect fire dispersion per BALANCE_SPEC §8.2. */

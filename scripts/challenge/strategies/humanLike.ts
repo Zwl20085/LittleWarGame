@@ -77,7 +77,7 @@ export const humanLike: Strategy = {
   id: 'human_like',
   summary: 'defend home when threatened, offensive on cheap places, mass, then an offensive on the capital of a neighbour committed elsewhere',
   setup(ctx) {
-    setMix(ctx, { infantry: 30, mg: 6, at_gun: 8, mortar: 6, engineer: 3, motor_inf: 6, light_tank: 6, medium_tank: 14, heavy_tank: 4, howitzer: 2, supply_truck: 2 }, { infantry: 30, medium_tank: 10 });
+    setMix(ctx, { infantry: 36, mg: 6, at_gun: 8, mortar: 6, engineer: 3, light_tank: 6, medium_tank: 14, heavy_tank: 4, howitzer: 2, supply_truck: 2 }, { infantry: 30, medium_tank: 10 });
   },
   tick(ctx) {
     const w = ctx.world;

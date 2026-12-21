@@ -1,17 +1,24 @@
 import { refund, trySpend } from './economy';
 import { HOME } from './homeguard';
-import { assignJob, canAfford, enemyNear, isStructure, jobOf, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
+import { assignJob, labourBuild, canAfford, enemyNear, isStructure, jobOf, jobRank, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
 import { onRepairDuty } from './bridgeRepair';
 import { startLine, WORKS } from './works';
-import type { Faction, Fort, Unit, Zone } from './types';
+import type { Faction, Fort, Front, Unit, Zone } from './types';
 import { planWorksTiers, tierSitesWaiting } from './worksTiers';
-import { planZoneJobs, zoneSitesWaiting } from './econZones';
+import { labourZoneStep, planZoneJobs, zoneSitesWaiting } from './econZones';
 import { zoneEngineerMul } from './econZoneAi';
 import { perimeterSitesWaiting, planPerimeterRepair } from './capitalDefence';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
+import { addBay, bayCostP, bayExists, bayWorkSeconds, digInBayCostP, digsFromSlot, isBay, isDigInBay, labourDt, labourSite, markDigIn, traceOnWorld } from './fieldworks';
+import { labourTier, needsWork } from './worksTiers';
+import { heldSlotLine } from './frontslots';
+import { frontHolding, frontHoldingSticky } from './frontLineHold';
+
+export { frontHolding };
 
 /**
  * AI construction plans (2.0, user rules 5/6/8): where the engineers build defensive works.
@@ -93,6 +100,9 @@ interface PlanItem {
   readonly kind: ItemKind;
   readonly pos: V2;
   readonly facing: number;
+  /** 5.1: a trench item is one bay of a traced line, from `start` to `end` (fieldworks.ts). */
+  readonly start?: V2;
+  readonly end?: V2;
   fortId: number | null;
   failedAt: number;
   /** P already collected for a trench (escrow instalments). */
@@ -102,6 +112,12 @@ interface PlanItem {
 interface Plan {
   readonly key: string;
   readonly items: PlanItem[];
+  /** 5.1: engineer job class of its sites (FIELDWORKS_TABLE.engineerRank). */
+  readonly cls: EngineerJobClass;
+  /** 5.1: a fortified zone's support line and communication trenches were added. */
+  supported?: boolean;
+  /** 5.1 soak: a front's own dig-in line (planFrontLines): digIn.costShare, digIn.noBuildEnemyM. */
+  readonly digIn?: boolean;
 }
 
 const capitalPlans = new WeakMap<Faction, Plan>();
@@ -118,29 +134,108 @@ function zonePlansOf(f: Faction): Map<number, Plan> {
   return m;
 }
 
-/** Per-HQ-think entry point (homeguard.fortifyHome). */
+/**
+ * Per-HQ-think entry point (homeguard.fortifyHome). 5.1: labour detachments first (rear sites
+ * they build get no engineers), then the planners in engineer priority order: the fronts' zones,
+ * obstacles and upgrades, the capital, perimeter repairs, economic zones.
+ */
 export function planStructures(world: World, f: Faction): void {
   if (!f.alive) return;
-  planCapitalLine(world, f);
+  labourStep(world, f);
   planZones(world, f);
+  planFrontLines(world, f);
   // 3.0: works upgrades / minefields / perimeter repairs, and economic-zone jobs.
-  planZoneJobs(world, f);
   planWorksTiers(world, f);
+  planCapitalLine(world, f);
   planPerimeterRepair(world, f);
+  planZoneJobs(world, f);
   requestEngineers(world, f);
+}
+
+// ---------------------------------------------------------------- 5.1 labour detachments
+
+/** Rear sites within this of the capital are labour's (m). A function: HOME is in an import cycle (no top-level read). */
+const labourRearM = (): number => HOME.worksRadiusM + FIELDWORKS_TABLE.labour.rearPadM;
+/** Sites the faction's labour works this think. */
+const labourSets = new WeakMap<Faction, Set<number>>();
+
+/** Does labour build this site (no engineers wanted)? */
+export function isLabourSite(world: World, site: { readonly id: number; readonly owner: number }): boolean {
+  const f = world.factions[site.owner];
+  return !!f && (labourSets.get(f)?.has(site.id) ?? false);
+}
+
+/** A site started after this think's labour step joins it while labour has room. */
+function admitLabour(world: World, site: Fort): boolean {
+  const f = world.factions[site.owner];
+  const set = f ? labourSets.get(f) : undefined;
+  if (!f || !set || set.size >= FIELDWORKS_TABLE.labour.maxSites || site.kind === 'pontoon' || !needsWork(site)) return false;
+  if (!labourSite(f.id, site, world.hqPos(f.id), labourRearM(), (p, r) => enemyNear(world, f.id, p, r))) return false;
+  set.add(site.id);
+  return true;
+}
+
+/** `seconds` of one engineer's work by labour on a site. */
+function labourWork(world: World, site: Fort, seconds: number): void {
+  if (site.upgrade || site.kind === 'minefield' || site.permanent) labourTier(world, site, seconds);
+  else if (isStructure(site.kind)) labourBuild(world, site, seconds);
+  else if (site.kind === 'trench' || site.kind === 'sandbag') {
+    const ws = isBay(site) ? bayWorkSeconds(site) : WORKS[site.kind].workSeconds;
+    site.progress = Math.min(1, site.progress + (seconds * 2) / ws);
+  }
+}
+
+/**
+ * The rear's labour: up to `labour.maxSites` own sites needing work near the capital with no known
+ * enemy within `labour.safeM` progress at `labour.rate` engineers' worth, nearest the capital first.
+ */
+function labourStep(world: World, f: Faction): void {
+  const set = new Set<number>();
+  labourSets.set(f, set);
+  const dt = labourDt(world, f);
+  const hq = world.hqPos(f.id);
+  const near = (p: V2, r: number): boolean => enemyNear(world, f.id, p, r);
+  const sites = world.forts
+    .filter((w) => w.kind !== 'pontoon' && needsWork(w) && labourSite(f.id, w, hq, labourRearM(), near))
+    .sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq) || a.id - b.id)
+    .slice(0, FIELDWORKS_TABLE.labour.maxSites);
+  for (const w of sites) {
+    set.add(w.id);
+    if (dt > 0) labourWork(world, w, dt * FIELDWORKS_TABLE.labour.rate);
+  }
+  // Economic-zone sites (econZones.ts) anywhere the enemy is not near.
+  const zones = world.econZones
+    .filter((z) => z.owner === f.id && !z.ruined && z.progress < 1 && !near(z.pos, FIELDWORKS_TABLE.labour.safeM))
+    .sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq) || a.id - b.id)
+    .slice(0, FIELDWORKS_TABLE.labour.maxZoneSites);
+  for (const z of zones) {
+    set.add(z.id);
+    if (dt > 0) labourZoneStep(world, z, dt * FIELDWORKS_TABLE.labour.rate);
+  }
+}
+
+/** Capital sites labour will take (counted out of the engineer request). */
+function capitalQuiet(world: World, f: Faction): boolean {
+  return !enemyNear(world, f.id, world.hqPos(f.id), FIELDWORKS_TABLE.labour.safeM + labourRearM());
 }
 
 /** Plan items (buildings and trenches) not yet finished: the capital line and every live zone. */
 function sitesWaiting(world: World, f: Faction): number {
   let n = tierSitesWaiting(world, f) + zoneSitesWaiting(world, f) + perimeterSitesWaiting(world, f);
-  const plans = [capitalPlans.get(f), ...zonePlansOf(f).values()];
+  // 5.1: what labour builds needs no engineers.
+  for (const id of labourSets.get(f) ?? []) {
+    const w = world.fortById(id);
+    if (w ? w.upgrade || w.permanent || w.kind === 'minefield' || w.kind === 'at_emplacement' : world.econZones.some((z) => z.id === id)) n--;
+  }
+  const quiet = capitalQuiet(world, f);
+  const plans = [quiet ? undefined : capitalPlans.get(f), ...zonePlansOf(f).values(), ...[...(frontDigs.get(f)?.values() ?? [])].map((d) => d.plan)];
   for (const p of plans) {
     for (const it of p?.items ?? []) {
       const fort = it.fortId !== null ? world.fortById(it.fortId) : undefined;
       if (!fort || fort.hp <= 0 || fort.progress < 1) n++;
     }
   }
-  return n;
+  return Math.max(0, n);
 }
 
 /**
@@ -200,21 +295,32 @@ function layoutCapital(world: World, f: Faction): Plan {
   const want = world.data.rules.command.capital_line_works;
   const nT = Math.max(0, Math.round(want.trench ?? 0));
   const nP = Math.max(0, Math.round(want.pillbox ?? 0));
-  const trenches: PlanItem[] = [];
-  for (let i = 0; i < nT; i++) {
-    const a = bearing + (i - (nT - 1) / 2) * PLANS.capital.trenchStepRad;
-    const p = resolve(world, 'trench', polar(hq, a, HOME.trenchR), a);
-    if (p) trenches.push(item('trench', p, a));
-  }
+  // 5.1: one traced fire trench across the approach just outside the town's edge (the street
+  // grid is not dug up), as long as the old arc of pieces.
+  const lineR = capitalLineR(world, hq, bearing);
+  const half0 = (nT * PLANS.capital.trenchStepRad) / 2;
+  const c = polar(hq, bearing, lineR);
+  const w = Math.sin(half0) * lineR;
+  const along = { x: -Math.sin(bearing), z: Math.cos(bearing) };
+  const trenches = nT > 0 ? bayItems(world, { x: c.x - along.x * w, z: c.z - along.z * w }, { x: c.x + along.x * w, z: c.z + along.z * w }, bearing) : [];
   const pills: PlanItem[] = [];
   const half = (nT * PLANS.capital.trenchStepRad) / 2 + PLANS.capital.pillboxFlankRad - PLANS.capital.trenchStepRad / 2;
   for (let i = 0; i < nP; i++) {
     const a = nP === 1 ? bearing : bearing - half + (2 * half * i) / (nP - 1);
-    const p = resolve(world, 'pillbox', polar(hq, a, HOME.trenchR - PLANS.capital.pillboxBackM), a);
+    const p = resolve(world, 'pillbox', polar(hq, a, lineR - PLANS.capital.pillboxBackM), a);
     if (p) pills.push(item('pillbox', p, a));
   }
-  return { key: 'capital', items: interleave(trenches, pills) };
+  return { key: 'capital', items: [...trenches.slice(0, 2), ...interleave(pills, trenches.slice(2))], cls: 'rear' };
 }
+
+/** Capital line radius: `edgePadM` beyond the town's edge on the bearing, within [HOME.trenchR, worksRadiusM − 30]. */
+function capitalLineR(world: World, hq: V2, bearing: number): number {
+  const max = HOME.worksRadiusM - 30;
+  let r = HOME.trenchR;
+  while (r < max && world.terrain.groundAt(hq.x + Math.cos(bearing) * r, hq.z + Math.sin(bearing) * r) === Ground.Town) r += 5;
+  return Math.min(max, r === HOME.trenchR ? r : r + EDGE_PAD_M);
+}
+const EDGE_PAD_M = 15;
 
 /** Engineers near the capital; riflemen (trenches only) a little closer in. */
 function capitalPool(world: World, f: Faction, hq: V2, site: Fort): Unit[] {
@@ -244,6 +350,10 @@ function planZones(world: World, f: Faction): void {
       plan = layoutZone(world, f, `zone:${z.id}`, z.a, z.b);
       plans.set(z.id, plan);
     }
+    if (!plan.supported && world.time - z.createdAt >= FIELDWORKS_TABLE.support.afterS) {
+      plan.supported = true;
+      plan.items.push(...supportItems(world, f, z.a, z.b));
+    }
     advancePlan(world, f, plan, PLANS.zone.maxOpen, (site) => zonePool(world, f, z, site));
   }
   for (const [id, plan] of [...plans]) {
@@ -266,14 +376,190 @@ function layoutZone(world: World, f: Faction, key: string, a: V2, b: V2): Plan {
   }
   const facing = Math.atan2(nz, nx);
   const at = (t: number, back: number): V2 => ({ x: a.x + (b.x - a.x) * t - nx * back, z: a.z + (b.z - a.z) * t - nz * back });
-  const nT = Math.max(1, Math.min(PLANS.zone.maxTrenches, Math.round(len / PLANS.zone.trenchSpacingM)));
-  const ts = Array.from({ length: nT }, (_, i) => (i + 0.5) / nT).sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5));
-  const trenches = ts.map((t) => resolve(world, 'trench', at(t, 0), facing)).filter((p): p is V2 => !!p).map((p) => item('trench', p, facing));
+  // 5.1: the zone's fire trench is one traced line along a–b (bays, centre first).
+  const trenches = bayItems(world, a, b, facing);
   const pts = len >= PLANS.zone.twoPillboxM ? PLANS.zone.pillboxT : [0.5];
   const pills = pts.map((t) => resolve(world, 'pillbox', at(t, PLANS.zone.pillboxBackM), facing)).filter((p): p is V2 => !!p).map((p) => item('pillbox', p, facing));
   const bp = resolve(world, 'bunker', at(0.5, PLANS.zone.bunkerBackM), facing);
-  const items = [...trenches.slice(0, 1), ...pills, ...(bp ? [item('bunker', bp, facing)] : []), ...trenches.slice(1)];
-  return { key, items };
+  const items = [...trenches.slice(0, 3), ...pills, ...(bp ? [item('bunker', bp, facing)] : []), ...trenches.slice(3)];
+  return { key, items, cls: 'front' };
+}
+
+/** Unit normal of a–b pointing away from the capital (the zone's enemy side). */
+function awayNormal(world: World, f: Faction, a: V2, b: V2): V2 {
+  const hq = world.hqPos(f.id);
+  const len = Math.max(1, dist(a, b));
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const n = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
+  return n.x * (c.x - hq.x) + n.z * (c.z - hq.z) < 0 ? { x: -n.x, z: -n.z } : n;
+}
+
+/** Unit normal of a–b on the side of heading `toward`. */
+function lineNormal(a: V2, b: V2, toward: number): V2 {
+  const len = Math.max(1, dist(a, b));
+  const n = { x: -(b.z - a.z) / len, z: (b.x - a.x) / len };
+  return n.x * Math.cos(toward) + n.z * Math.sin(toward) < 0 ? { x: -n.x, z: -n.z } : n;
+}
+
+// ---------------------------------------------------------------- 5.1 fronts dig in
+
+interface FrontDig {
+  readonly plan: Plan;
+  readonly a: V2;
+  readonly b: V2;
+  readonly at: number;
+}
+/** Per faction: front id -> its dig-in plan; per front: where its defended line stood and since when. */
+const frontDigs = new WeakMap<Faction, Map<number, FrontDig>>();
+const frontStill = new WeakMap<Front, { a: V2; b: V2; since: number }>();
+
+/**
+ * The line a front digs: its defend / fortify order's line; or, for any other front that is
+ * holding (frontHolding: `auto` or `attack` orders alike), the line through its own front row of
+ * rifle slots (frontslots.slotLine, digIn.slotMinLenM..autoLenM), so its squads dig and man bays
+ * where they stand (dig-where-you-stand reach). A front holding inside its own town digs nothing
+ * there (no open ground: traceTrenchLine finds no run; its houses are the cover). A falling-back
+ * front digs nothing (it is on the march). Plan churn: planFrontLines traces only once the line has
+ * stood `digIn.afterS` within `digIn.stillM`, and a re-traced line adopts the bays already dug.
+ */
+export function digLineOf(world: World, s: Front): { a: V2; b: V2 } | null {
+  if ((s.order.kind === 'defend' || s.order.kind === 'fortify') && s.line) return s.line;
+  if (s.order.kind === 'fallBack' || !frontHoldingSticky(world, s)) return null; // 5.1 grace (frontLineHold.HOLD_GRACE)
+  const D = FIELDWORKS_TABLE.digIn;
+  // Squads arriving, dying or shuffling move the row: the line is held (frontslots.heldSlotLine).
+  return heldSlotLine(world, s, { rowM: D.slotRowM, minSquads: D.slotMinSquads, minLenM: D.slotMinLenM, maxLenM: D.autoLenM }, D.stillM);
+}
+
+/** Seconds the front's dig line has stood within `digIn.stillM` (0 when it has none). */
+function stillFor(world: World, s: Front): number {
+  const line = digLineOf(world, s);
+  if (!line) {
+    frontStill.delete(s);
+    return 0;
+  }
+  const st = frontStill.get(s);
+  if (!st || dist(st.a, line.a) > FIELDWORKS_TABLE.digIn.stillM || dist(st.b, line.b) > FIELDWORKS_TABLE.digIn.stillM) {
+    frontStill.set(s, { a: { ...line.a }, b: { ...line.b }, since: world.time });
+    return 0;
+  }
+  return world.time - st.since;
+}
+
+/** The middle `maxLenM` of a–b. */
+function clipLine(a: V2, b: V2): [V2, V2] {
+  const len = dist(a, b);
+  const k = Math.min(1, FIELDWORKS_TABLE.digIn.maxLenM / Math.max(1, len));
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  return [{ x: c.x + (a.x - c.x) * k, z: c.z + (a.z - c.z) * k }, { x: c.x + (b.x - c.x) * k, z: c.z + (b.z - c.z) * k }];
+}
+
+/**
+ * A front with a dig line (digLineOf: an ordered defend / fortify line, or a holding front's battle
+ * line) that stood still `digIn.afterS` digs a traced fire trench along it (its own engineers and riflemen, rank `front`), and a support line with communication
+ * trenches `support.afterS` later. A moved line or another order drops the plan (works stay).
+ */
+function planFrontLines(world: World, f: Faction): void {
+  let m = frontDigs.get(f);
+  if (!m) frontDigs.set(f, (m = new Map()));
+  const live = new Set<number>();
+  for (const s of f.fronts) {
+    const line = digLineOf(world, s);
+    if (stillFor(world, s) < FIELDWORKS_TABLE.digIn.afterS || !line) continue;
+    live.add(s.id);
+    let d = m.get(s.id);
+    if (!d || dist(d.a, line.a) > FIELDWORKS_TABLE.digIn.stillM || dist(d.b, line.b) > FIELDWORKS_TABLE.digIn.stillM) {
+      if (d) dropDigPlan(world, f, d.plan);
+      const [a, b] = clipLine(line.a, line.b);
+      const n = lineNormal(a, b, s.facing);
+      d = { plan: { key: `front:${s.id}`, items: bayItems(world, a, b, Math.atan2(n.z, n.x)), cls: 'front', digIn: true }, a: { ...line.a }, b: { ...line.b }, at: world.time };
+      m.set(s.id, d);
+    }
+    if (!d.plan.supported && world.time - d.at >= FIELDWORKS_TABLE.support.afterS) {
+      d.plan.supported = true;
+      const [a, b] = clipLine(d.a, d.b);
+      d.plan.items.push(...supportItems(world, f, a, b, s.facing));
+    }
+    const fid = s.id;
+    advancePlan(world, f, d.plan, FIELDWORKS_TABLE.digIn.maxOpen, (site) => frontDigPool(world, f, fid, site), FIELDWORKS_TABLE.digIn.startsPerThink);
+  }
+  for (const [id, d] of [...m]) {
+    if (live.has(id)) continue;
+    dropDigPlan(world, f, d.plan);
+    m.delete(id);
+  }
+}
+
+/**
+ * A front's dig plan is dropped (its line moved, or it stopped holding): give back escrow, and
+ * withdraw its bays nobody has begun (progress 0, no digger on the job), refunding their price.
+ * 5.1 soak (seed 7): such bays were orphaned — no plan ever assigned diggers to them again, so they
+ * stood at progress 0.00 for minutes with the front's engineers idle in its pool, and their places
+ * stayed taken for later lines. Begun bays stay (works stay).
+ */
+function dropDigPlan(world: World, f: Faction, plan: Plan): void {
+  for (const it of plan.items) {
+    releaseEscrow(world, f, it);
+    if (it.fortId === null) continue;
+    const fort = world.forts.find((x) => x.id === it.fortId);
+    it.fortId = null;
+    if (!fort || fort.hp <= 0 || fort.progress > 0 || !fort.start || !fort.end || !isDigInBay(world, fort)) continue;
+    if ([...world.unitsOf(f.id)].some((u) => jobOf(world, u) === fort.id)) continue;
+    fort.hp = 0; // sim.ts removes forts at hp 0
+    refund(f, digInBayCostP(world, fort.start, fort.end), 0, world.data.rules);
+  }
+}
+
+/**
+ * The front's own engineers (from `zone.frontPoolR`, roaming the line), then its line riflemen that
+ * stand at their slot within digIn reach of the site (they dig where they stand: fieldworks.digsFromSlot).
+ */
+export function frontDigPool(world: World, f: Faction, frontId: number, site: Fort): Unit[] {
+  const out: { u: Unit; rank: number; d: number }[] = [];
+  const slots = f.fronts.find((x) => x.id === frontId)?.slots ?? {};
+  for (const u of world.unitsOf(f.id)) {
+    if (u.frontId !== frontId || !freeHand(f, u, world)) continue;
+    const d = dist(u.pos, site.pos);
+    if (u.def.id === 'engineer' && d <= PLANS.zone.frontPoolR) out.push({ u, rank: 0, d });
+    else if (u.opRole === 'line' && canDig(u, site) && digsFromSlot(u, slots[u.id], site, jobOf(world, u) !== site.id)) out.push({ u, rank: 1, d });
+  }
+  return out.sort((x, y) => x.rank - y.rank || x.d - y.d || x.u.id - y.u.id).map((x) => x.u);
+}
+
+/**
+ * 5.1: a zone that stood `support.afterS` gets a support line `support.backM` behind its fire
+ * trench and communication trenches between the two every `support.commEveryM`.
+ */
+function supportItems(world: World, f: Faction, a: V2, b: V2, toward?: number): PlanItem[] {
+  const S = FIELDWORKS_TABLE.support;
+  const n = toward === undefined ? awayNormal(world, f, a, b) : lineNormal(a, b, toward);
+  const facing = Math.atan2(n.z, n.x);
+  const back = (p: V2, m: number): V2 => ({ x: p.x - n.x * m, z: p.z - n.z * m });
+  const out = bayItems(world, back(a, S.backM), back(b, S.backM), facing);
+  const len = dist(a, b);
+  const k = Math.max(1, Math.round(len / S.commEveryM));
+  for (let i = 0; i < k; i++) {
+    const t = (i + 0.5) / k;
+    const p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    out.push(...bayItems(world, back(p, 4), back(p, S.backM - 4), facing, true));
+  }
+  return out;
+}
+
+/**
+ * Bay items of a traced trench line a–b facing `facing` (fieldworks.traceOnWorld), the bays
+ * nearest the line's centre first (comm: in order from the front, so the trench grows back).
+ */
+function bayItems(world: World, a: V2, b: V2, facing: number, comm = false): PlanItem[] {
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const out: PlanItem[] = [];
+  for (const run of traceOnWorld(world, a, b, facing)) {
+    for (let i = 1; i < run.length; i++) {
+      const s = run[i - 1];
+      const e = run[i];
+      out.push({ ...item('trench', { x: (s.x + e.x) / 2, z: (s.z + e.z) / 2 }, facing), start: s, end: e });
+    }
+  }
+  return comm ? out : out.sort((x, y) => dist(x.pos, c) - dist(y.pos, c) || x.pos.x - y.pos.x || x.pos.z - y.pos.z);
 }
 
 /**
@@ -317,7 +603,7 @@ export function planPlaceStructure(world: World, f: Faction, centre: V2, radius:
     if (!site) return;
   }
   const s = site;
-  assignBuilders(world, [s], () => byDistance(world.unitsOf(f.id).filter((u) => u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, s.pos) < PLANS.place.poolR), s.pos));
+  assignBuilders(world, [s], () => byDistance(world.unitsOf(f.id).filter((u) => u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, s.pos) < PLANS.place.poolR), s.pos), 'front');
 }
 
 // ---------------------------------------------------------------- shared
@@ -356,7 +642,7 @@ function lineSiteOk(world: World, p: V2): boolean {
  * near; destroyed works are rebuilt) and give every open site its builders. Returns whether a
  * site was started.
  */
-function advancePlan(world: World, f: Faction, plan: Plan, maxOpen: number, pool: (site: Fort) => Unit[]): boolean {
+function advancePlan(world: World, f: Faction, plan: Plan, maxOpen: number, pool: (site: Fort) => Unit[], startsPerThink = 1): boolean {
   const open: Fort[] = [];
   for (const it of plan.items) {
     const fort = it.fortId !== null ? world.forts.find((x) => x.id === it.fortId) : undefined;
@@ -366,11 +652,11 @@ function advancePlan(world: World, f: Faction, plan: Plan, maxOpen: number, pool
     }
     it.fortId = null;
   }
-  let started = false;
+  let started = 0;
   for (const it of plan.items) {
-    if (started || open.length >= maxOpen) break;
+    if (started >= startsPerThink || open.length >= maxOpen) break;
     if (it.fortId !== null || world.time - it.failedAt < PLANS.retryS) continue;
-    const fort = startItem(world, f, it);
+    const fort = startItem(world, f, it, plan.digIn === true);
     if (!fort) {
       // A trench still collecting its instalments retries next think (one item at a time).
       if (it.paid > 0) break;
@@ -380,21 +666,22 @@ function advancePlan(world: World, f: Faction, plan: Plan, maxOpen: number, pool
     it.fortId = fort.id;
     if (fort.progress < 1) {
       open.push(fort);
-      started = true;
+      started++;
     }
   }
-  for (const site of open) assignBuilders(world, [site], () => pool(site));
-  return started;
+  for (const site of open) assignBuilders(world, [site], () => pool(site), plan.cls);
+  return started > 0;
 }
 
-/** Start (or adopt an existing own trench at) one plan item. */
-function startItem(world: World, f: Faction, it: PlanItem): Fort | null {
-  if (enemyNear(world, f.id, it.pos, STRUCT.noBuildEnemyM)) {
+/** Start (or adopt an existing own trench at) one plan item (`digIn`: a front's own dig-in line). */
+function startItem(world: World, f: Faction, it: PlanItem, digIn = false): Fort | null {
+  if (enemyNear(world, f.id, it.pos, digIn ? FIELDWORKS_TABLE.digIn.noBuildEnemyM : STRUCT.noBuildEnemyM)) {
     // The enemy is on the site: give the instalments back (another site may collect meanwhile).
     releaseEscrow(world, f, it);
     return null;
   }
   if (it.kind !== 'trench') return startStructure(world, f, it.kind, it.pos, it.facing, HOME.reserveCostMul);
+  if (it.start && it.end) return startBayItem(world, f, it, it.start, it.end, digIn);
   for (const w of world.forts) {
     if (w.hp > 0 && (w.kind === 'trench' || w.kind === 'sandbag') && dist(w.pos, it.pos) < WORKS.trench.length * 0.7) {
       if (w.owner !== f.id) return null;
@@ -402,21 +689,43 @@ function startItem(world: World, f: Faction, it: PlanItem): Fort | null {
       return w;
     }
   }
-  const cost = WORKS.trench.costP * (world.data.rules.proposed_defaults.army_scale ?? 1);
-  if (it.paid < cost) {
-    // One trench collects at a time per faction (several zones must not each take half the stock).
-    const holder = escrowHolder.get(f);
-    if (holder && holder !== it && holder.paid > 0) return null;
-    escrowHolder.set(f, it);
-    const take = Math.min(cost - it.paid, Math.max(0, f.p) * PLANS.escrowShare);
-    if (take > 0 && trySpend(f, take, 0).ok) it.paid += take;
-    if (it.paid < cost - 1e-6) return null;
-  }
+  if (!collect(f, it, WORKS.trench.costP * (world.data.rules.proposed_defaults.army_scale ?? 1))) return null;
   const fort = startLine(world, f, 'trench', it.pos, it.facing, true);
   if (fort) {
     it.paid = 0;
     if (escrowHolder.get(f) === it) escrowHolder.delete(f);
   }
+  return fort;
+}
+
+/** Escrow instalments toward `cost`; true once it is all collected. */
+function collect(f: Faction, it: PlanItem, cost: number): boolean {
+  if (it.paid >= cost - 1e-6) return true;
+  // One trench collects at a time per faction (several zones must not each take half the stock).
+  const holder = escrowHolder.get(f);
+  if (holder && holder !== it && holder.paid > 0) return false;
+  escrowHolder.set(f, it);
+  const take = Math.min(cost - it.paid, Math.max(0, f.p) * PLANS.escrowShare);
+  if (take > 0 && trySpend(f, take, 0).ok) it.paid += take;
+  return it.paid >= cost - 1e-6;
+}
+
+/** 5.1: start (or adopt a standing own trench over) one bay of a traced line. */
+function startBayItem(world: World, f: Faction, it: PlanItem, a: V2, b: V2, digIn = false): Fort | null {
+  const ex = bayExists(world, a, b);
+  if (ex) {
+    if (ex.owner !== f.id) return null;
+    releaseEscrow(world, f, it);
+    return ex;
+  }
+  // 5.1: paid outright when the stock allows (escrow instalments only when P is short).
+  const cost = digIn ? digInBayCostP(world, a, b) : bayCostP(world, a, b);
+  if (it.paid === 0 && f.p >= cost * 2 && trySpend(f, cost, 0).ok) it.paid = cost;
+  if (!collect(f, it, cost)) return null;
+  const fort = addBay(world, f.id, a, b, it.facing);
+  if (digIn) markDigIn(world, fort);
+  it.paid = 0;
+  if (escrowHolder.get(f) === it) escrowHolder.delete(f);
   return fort;
 }
 
@@ -428,8 +737,11 @@ function releaseEscrow(world: World, f: Faction, it: PlanItem): void {
 }
 
 /** Keep `buildersPerSite` (trenches: `diggersPerTrench`) assigned to each site, nearest first. */
-export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[]): void {
+export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[], cls: EngineerJobClass = 'rear'): void {
+  const rank = FIELDWORKS_TABLE.engineerRank[cls];
   for (const site of sites) {
+    // 5.1: labour builds it (rear, quiet): no engineers.
+    if (isLabourSite(world, site) || admitLabour(world, site)) continue;
     // 3.0: upgrades, minefields and perimeter repairs are engineer work too (worksTiers.ts).
     const engineersOnly = isStructure(site.kind) || !!site.upgrade || site.kind === 'minefield' || !!site.permanent;
     const want = engineersOnly ? PLANS.buildersPerSite : PLANS.diggersPerTrench;
@@ -438,14 +750,15 @@ export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[]):
     let have = 0;
     for (const u of cands) {
       if (jobOf(world, u) === site.id) {
-        assignJob(world, u, site);
+        assignJob(world, u, site, cls);
         have++;
       }
     }
     for (const u of cands) {
       if (have >= want) break;
-      if (jobOf(world, u) !== null) continue;
-      assignJob(world, u, site);
+      // 5.1: a free hand, or one on a job of a worse priority class.
+      if (jobOf(world, u) !== null && jobRank(world, u) <= rank) continue;
+      assignJob(world, u, site, cls);
       have++;
     }
   }

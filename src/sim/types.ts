@@ -107,6 +107,12 @@ export interface Unit {
   mounted: boolean;
   /** Mount/dismount in progress until this time. */
   mountUntil: number;
+  /** 5.1 (march.ts): 'march' keeps long vehicle routes on roads, 'deployed' routes direct; unset = automatic. Not in snapshots. */
+  movePosture?: 'march' | 'deployed';
+  /** 5.1 column following (column.ts): speed share behind a friendly mover ahead (1 = free). Per-tick scratch. */
+  columnMul?: number;
+  /** 5.1 (movement.ts): a stopped vehicle turns its hull toward this heading (rad) at its hull rate; cleared when it gets a route. Not in snapshots. */
+  faceHeading?: number;
   /** Facing of the finished field work sheltering this unit (null = none). */
   worksFacing: number | null;
   /** Earliest time for the next local building detour search. */
@@ -152,6 +158,10 @@ export interface Unit {
   riderId?: number | null;
   /** 4.0 Tank Desant: tank unit id this infantry squad is riding on, or null. */
   ridingTankId?: number | null;
+  /** 5.1 reinforcement lift (liftRide.ts): holds a ride ticket on a capital truck to its front (motorized for the trip). Not in snapshots. */
+  liftRide?: boolean;
+  /** 5.1 tactics (tacticsFire.ts): gone to ground until this time (harder to hit, fires slower); not in snapshots. */
+  groundUntil?: number;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */
@@ -322,6 +332,16 @@ export interface ProductionOrder {
   readonly placeId: string;
 }
 
+/** 5.1 muster: per capital gate (index = capitalGates order), plain numbers so it clones with the faction. */
+export interface MusterGateState {
+  /** Earliest time the gate may roll the next unit out. */
+  nextAt: number[];
+  /** Since when completed orders wait at the gate (-1 = none waiting). */
+  waitSince: number[];
+  /** The long-wait note was given for the current wait. */
+  noted: boolean[];
+}
+
 /**
  * 2.2 production / supply place (V22_SPEC §3–4): every capital, city and town. Owner is read live
  * from the objective (or the capital's faction); `stock` is its supply stock in cargo units.
@@ -409,7 +429,8 @@ export interface Faction {
   caps: Record<string, number>;
   paused: Record<string, boolean>;
   spent: SpendRecord[];
-  protectedOrder: { unitId: string; until: number } | null;
+  /** `saved` / `lastM` (5.1, production.saveForProtected): M put by for the order out of income, last M seen. */
+  protectedOrder: { unitId: string; until: number; saved?: number; lastM?: number; since?: number } | null;
   protectRetryAt: number;
   /** Operations bookkeeping: next raid launch time. */
   nextRaidAt: number;
@@ -426,6 +447,8 @@ export interface Faction {
   econInvested: number;
   lastWorksAt: number;
   orders: ProductionOrder[];
+  /** 5.1 muster (muster.ts): per capital gate, the roll-out clock (created on first use; plain data, travels with the faction). */
+  musterGates?: MusterGateState;
   /** Player / HQ one-off orders waiting for a slot; `placeId` = queued at a chosen place (2.2). */
   manualQueue: { unitId: string; frontId: number; placeId?: string }[];
   fronts: Front[];

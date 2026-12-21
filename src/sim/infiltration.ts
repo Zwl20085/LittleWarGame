@@ -1,3 +1,4 @@
+import { ENDGAME_ROLES, ENDGAME_ROLES_AB, sideRolesCut } from './storm';
 import type { InfiltrationRules } from '../data/infiltrationRules';
 import { selectTarget } from './combat';
 import { isCommander } from './formulas';
@@ -433,7 +434,9 @@ function responseBudget(world: World, f: Faction, r: InfiltrationRules): number 
     combat++;
     if (u.opRole === 'hunt' || u.opRole === 'screen') busy++;
   }
-  return Math.floor(combat * r.response_max_share) - busy;
+  // 5.1 endgame: a duel / finisher keeps its hunts and screens within ENDGAME_ROLES.huntShare (storm.sideRolesCut).
+  const share = ENDGAME_ROLES_AB.on && sideRolesCut(world, f) ? Math.min(r.response_max_share, ENDGAME_ROLES.huntShare) : r.response_max_share;
+  return Math.floor(combat * share) - busy;
 }
 
 function nearestOwnPlace(world: World, f: number, p: V2): string {

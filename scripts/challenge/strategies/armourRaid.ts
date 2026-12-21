@@ -10,8 +10,8 @@ import { enemiesByDistance, hostileNear, setMix } from '../worldq';
 import { holdRing } from './common';
 import { groupIds, pick, sendRoute, setGroup, shareNear, TANKS } from './squad';
 
-const MIX = { medium_tank: 40, heavy_tank: 18, light_tank: 8, motor_inf: 28, infantry: 4 };
-const CAPS = { medium_tank: 40, heavy_tank: 24, light_tank: 16, motor_inf: 24, infantry: 20 };
+const MIX = { medium_tank: 40, heavy_tank: 18, light_tank: 8, infantry: 32 };
+const CAPS = { medium_tank: 40, heavy_tank: 24, light_tank: 16, infantry: 44 };
 const MIN_TANKS = 20;
 const MIN_MOTOR = 10;
 const WAIT_EXTRA_S = 300;
@@ -69,7 +69,7 @@ function save(ctx: StrategyCtx, p: Plan): void {
   if (w.time < p.atS || w.time < ((ctx.state.retryAt as number | undefined) ?? 0)) return;
   const home = w.hqPos(ctx.me);
   const tanks = pick(ctx, TANKS, home);
-  const motor = pick(ctx, ['motor_inf'], home);
+  const motor = pick(ctx, ['infantry'], home);
   const enough = tanks.length >= MIN_TANKS && motor.length >= MIN_MOTOR;
   if (!enough && w.time < p.atS + WAIT_EXTRA_S) return;
   const target = enemiesByDistance(w, ctx.me)[0];

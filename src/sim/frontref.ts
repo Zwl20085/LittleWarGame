@@ -28,6 +28,20 @@ export const frontOf = (f: Faction, id: number): Front | undefined => frontById(
  */
 export const boundOrder = (s: Front): boolean => s.order.manual && s.order.kind !== 'auto';
 
+/** 5.1 endgame A/B (scripts and tests): AI fronts attacking a capital get the binding-attack small-unit rules. */
+export const ASSAULT_BOUND_AB = { on: true };
+
+/**
+ * A front pressing an attack: a binding attack order, or (5.1 endgame) an AI front whose target is an enemy
+ * capital. Its riflemen wait for an enemy tank only with no friendly AT gun / tank near (tacticsThreat.avoidTank)
+ * and take shelter from shells only after several close bursts, briefly (shelter.ts). Time-by-status for
+ * capital-bound infantry, 1200-1500 s: tankAlert 18 % (seed 3) / 8 % (seed 7) at 0.04-0.07 m/s net toward the
+ * target, takingCover 6 % / 12 % moving away from it.
+ */
+export const assaultBound = (s: Front): boolean => (boundOrder(s) && s.order.kind === 'attack')
+  || (ASSAULT_BOUND_AB.on && !s.order.manual && s.targetCity !== null && (s.order.kind === 'attack' || s.order.kind === 'auto')
+    && s.posture !== 'withdraw' && s.posture !== 'hold' && s.posture !== 'fortify' && s.reason !== 'reason.defendCity' && s.reason !== 'reason.homeDefence');
+
 /** A binding line order (defend / fortify / fall back): every unit holds the ordered line. */
 export const boundLine = (s: Front): boolean => boundOrder(s) && s.order.kind !== 'attack';
 

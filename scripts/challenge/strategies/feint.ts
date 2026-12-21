@@ -6,7 +6,7 @@ import type { Strategy } from '../types';
 import { directive, enemiesByDistance, isCapital, setMix } from '../worldq';
 import { allOnCapital } from './common';
 
-const MIX = { infantry: 25, motor_inf: 10, light_tank: 10, medium_tank: 26, heavy_tank: 10, at_gun: 5, mortar: 5 };
+const MIX = { infantry: 35, light_tank: 10, medium_tank: 26, heavy_tank: 10, at_gun: 5, mortar: 5 };
 const CAPS = { medium_tank: 30, heavy_tank: 14, light_tank: 14 };
 const FEINT_AT_S = 420;
 const FEINT_FOR_S = 180;

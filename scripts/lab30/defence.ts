@@ -235,7 +235,7 @@ function runMines(t: MinesTask): MinesResult {
   const guns = [-40, 40].map((l) => { const u = w.spawnUnit(1, 'at_gun', at(60, l), f1.fronts[0].id); u.manual = { type: 'hold', pos: { ...u.pos } }; return u; });
   const raid: Unit[] = [];
   for (let i = 0; i < 4; i++) raid.push(w.spawnUnit(0, 'medium_tank', at(480, (i - 1.5) * 25), w.factions[0].fronts[0].id));
-  for (let i = 0; i < 2; i++) raid.push(w.spawnUnit(0, 'motor_inf', at(500, (i - 0.5) * 30), w.factions[0].fronts[0].id));
+  for (let i = 0; i < 2; i++) raid.push(w.spawnUnit(0, 'infantry', at(500, (i - 0.5) * 30), w.factions[0].fronts[0].id));
   const goal = at(-40, 0);
   for (const u of raid) u.manual = { type: 'attackMove', dest: { ...goal }, clearSince: null };
   w.spatial.rebuild(w.aliveUnits);
@@ -294,7 +294,7 @@ function runCheap(t: CheapTask): CheapResult {
     const nav = w.nav(true, 35);
     const p = nav.nearestPassable(stage, 200) ?? stage;
     for (let i = 0; i < 30; i++) {
-      const id = i < 20 ? (i % 4 === 0 ? 'heavy_tank' : 'medium_tank') : 'motor_inf';
+      const id = i < 20 ? (i % 4 === 0 ? 'heavy_tank' : 'medium_tank') : 'infantry';
       force.push(w.spawnUnit(me, w.data.units.has(id) ? id : 'medium_tank', { x: p.x + ((i % 6) - 2.5) * 14, z: p.z + (Math.floor(i / 6) - 2) * 14 }, w.factions[me].fronts[0].id));
     }
     w.spatial.rebuild(w.aliveUnits);

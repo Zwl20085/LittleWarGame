@@ -3,8 +3,9 @@ import { frontById } from './frontref';
 import { safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import type { Faction, Front, Place, Unit } from './types';
-import { crowdEfficiency, drawsAmmo, inContact, logisticsRules, armyScale, nearestStock, placeById, placeContested, placeOwner, rearmRate } from './settlements';
-import { dist, type V2 } from './vec';
+import { crowdEfficiency, drawRadius, drawsAmmo, inContact, logisticsRules, armyScale, nearestStock, placeById, placeContested, placeOwner, rearmRate } from './settlements';
+import { dist, headingTo, type V2 } from './vec';
+import { spreadPoint } from './formation';
 import type { World } from './world';
 import { truckCapacityMul } from './upgradestats';
 
@@ -23,7 +24,25 @@ export const CONVOY = {
   standoff: 110, // supply point distance behind the battle line
   fleeRadius: 130,
   suppliedMemorySeconds: 90,
+  /** 5.1: a truck stops to unload within this of its spread supply spot (m). */
+  unloadReachM: 10,
+  /**
+   * 5.1 crowding round 4: truck parks. Loading / waiting trucks stand on rings at these shares of the
+   * place's draw radius (capital 210 / 236 / 262 m: outside its 190 m streets), spread over
+   * parkSpreadRad on the side of the truck's front (was a ring 52-84 m round the stock: 26-32 trucks in
+   * the capital's blocks, seed 7, 605 s). A truck loads within loadReachShare x the draw radius.
+   */
+  parkShares: [1.05, 1.18, 1.31] as readonly number[],
+  parkSpreadRad: Math.PI,
+  loadReachShare: 1.45,
+  /** A truck within this of its park spot stays put (m). */
+  parkStopM: 12,
+  /** Supply points never lie closer to the own HQ than this share of the capital's draw radius (outside its streets). */
+  supplyMinHomeShare: 1.18,
 } as const;
+
+/** Loading reach round a place (m). */
+const loadReach = (world: World, p: Place): number => Math.max(CONVOY.depotRadius, drawRadius(world, p) * CONVOY.loadReachShare);
 
 /** 2.2 supply round: truck cargo and hand-over rate from rules.json logistics (defaults: CONVOY). */
 /** 3.0: the truck-capacity upgrade enlarges a faction's loads (upgradestats.ts). */
@@ -42,7 +61,7 @@ function bestStock(world: World, u: Unit, target: V2): Place {
   const f = u.owner;
   // Stay at the current depot while loading if it still has stock to give.
   if (u.truckState === 'load') {
-    const cur = nearestOwnPlace(world, f, u.pos, CONVOY.depotRadius);
+    const cur = loadingPlace(world, f, u.pos);
     if (cur && cur.stock >= 1) return cur;
   }
   const need = Math.max(2, truckCap(world, f) - u.cargo);
@@ -138,15 +157,32 @@ function supplyPoint(world: World, f: Faction, s: Front, u?: Unit): V2 {
     const lat = ((u.id % 5) - 2) * 55;
     p = { x: p.x - uz * lat, z: p.z + ux * lat };
   }
-  return safeRear(world, f.id, p, home, 170);
+  return outsideHome(world, f.id, safeRear(world, f.id, p, home, 170), s.front);
 }
 
-/** Ring offset around a depot so loading/waiting trucks don't park directly on top of the production spawn exit. */
-function depotSpot(world: World, u: Unit, depot: V2): V2 {
-  const a = ((u.id * 137) % 360) * (Math.PI / 180);
-  const r = 52 + (u.id % 3) * 16;
-  const p = { x: depot.x + Math.cos(a) * r, z: depot.z + Math.sin(a) * r };
-  return world.navFor(u).nearestPassable(p, 45) ?? depot;
+/**
+ * 5.1 crowding round 4: the truck's park spot at a place: one of CONVOY.parkShares rings of the draw
+ * radius, at a per-truck bearing within CONVOY.parkSpreadRad round the side of `toward` (its front;
+ * bearing in 30 degree steps so a moving front does not shuffle the park).
+ */
+function depotSpot(world: World, u: Unit, place: Place, toward: V2): V2 {
+  const step = Math.PI / 6;
+  const side = Math.round(headingTo(place.pos, toward) / step) * step;
+  const a = side + ((((u.id * 137.5) % 360) / 360) - 0.5) * CONVOY.parkSpreadRad;
+  const r = drawRadius(world, place) * CONVOY.parkShares[u.id % CONVOY.parkShares.length];
+  const p = { x: place.pos.x + Math.cos(a) * r, z: place.pos.z + Math.sin(a) * r };
+  return world.navFor(u).nearestPassable(p, 45) ?? place.pos;
+}
+
+/** A supply point inside the own capital's streets moves out to CONVOY.supplyMinHomeShare of its draw radius, toward the front. */
+function outsideHome(world: World, f: number, p: V2, front: V2): V2 {
+  const cap = placeById(world, `cap:${f}`);
+  if (!cap) return p;
+  const minR = drawRadius(world, cap) * CONVOY.supplyMinHomeShare;
+  const d = dist(cap.pos, p);
+  if (d >= minR) return p;
+  const a = d > 1 ? headingTo(cap.pos, p) : headingTo(cap.pos, front);
+  return { x: cap.pos.x + Math.cos(a) * minR, z: cap.pos.z + Math.sin(a) * minR };
 }
 
 function knownThreatNear(world: World, u: Unit, r: number): boolean {
@@ -180,19 +216,20 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
   }
   switch (u.truckState) {
     case 'load': {
-      if (dist(u.pos, depot) > CONVOY.depotRadius) {
-        moveTo(world, u, depotSpot(world, u, depot));
+      const park = depotSpot(world, u, stockAt, group ? group.front : world.hqPos(u.owner));
+      if (dist(u.pos, depot) > loadReach(world, stockAt)) {
+        moveTo(world, u, park);
         u.status = 'status.toDepot';
         return;
       }
-      if (dist(u.pos, depot) < 34) moveTo(world, u, depotSpot(world, u, depot));
+      if (dist(u.pos, park) > CONVOY.parkStopM) moveTo(world, u, park);
       else stop(u);
       u.status = 'status.loading';
       if (u.cargo >= truckCap(world, u.owner) * 0.95 || (u.cargo > truckCap(world, u.owner) * 0.4 && stockAt.stock < 1)) {
         const dest = pickDestination(world, f, trucks, u);
         if (dest) {
           u.truckState = 'out';
-          u.truckDest = dest.pos;
+          u.truckDest = spreadDest(world, u, dest.pos);
           u.frontId = dest.front.id;
         }
       }
@@ -214,11 +251,14 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
       }
       if (s && (HELD_BACK.get(u) ?? -1) < world.time) {
         const safe = supplyPoint(world, f, s, u);
-        if (dist(safe, u.truckDest) > 180) u.truckDest = world.navFor(u).nearestPassable(safe, 60) ?? safe;
+        if (dist(safe, u.truckDest) > 180) u.truckDest = spreadDest(world, u, world.navFor(u).nearestPassable(safe, 60) ?? safe);
       }
       moveTo(world, u, u.truckDest);
       u.status = 'status.convoyOut';
-      if (dist(u.pos, u.truckDest) < 35 || (u.pathFailed && dist(u.pos, u.truckDest) < 120)) {
+      // 5.1 crowding round: unload at the spread spot itself (it stopped up to 35 m short, so trucks arriving
+      // the same way piled on one spot), or where the route ends close to it.
+      const dd = dist(u.pos, u.truckDest);
+      if (dd < CONVOY.unloadReachM || (u.path.length === 0 && !u.pathPartial && dd < 35) || (u.pathFailed && dd < 120)) {
         u.truckState = 'unload';
         u.truckIdleSince = world.time;
         FALLBACK_UNTIL.delete(u);
@@ -240,7 +280,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
         const s = frontById(f, u.frontId);
         const safe = s ? supplyPoint(world, f, s, u) : null;
         if (safe && dist(u.pos, safe) > 95) {
-          u.truckDest = world.navFor(u).nearestPassable(safe, 60) ?? safe;
+          u.truckDest = spreadDest(world, u, world.navFor(u).nearestPassable(safe, 60) ?? safe);
           u.truckState = 'out';
           return;
         }
@@ -250,7 +290,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
           const dest = pickDestination(world, f, trucks, u);
           if (dest && dist(u.pos, dest.pos) > 95) {
             u.truckState = 'out';
-            u.truckDest = dest.pos;
+            u.truckDest = spreadDest(world, u, dest.pos);
             u.frontId = dest.front.id;
           } else {
             // Already stationed at the best front supply point with cargo: hold position here rather than driving back full.
@@ -264,9 +304,9 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
     }
     case 'return':
     default:
-      moveTo(world, u, depotSpot(world, u, depot));
+      moveTo(world, u, depotSpot(world, u, stockAt, group ? group.front : world.hqPos(u.owner)));
       u.status = 'status.convoyBack';
-      if (dist(u.pos, depot) < CONVOY.depotRadius * 0.85) u.truckState = 'load';
+      if (dist(u.pos, depot) < loadReach(world, stockAt) * 0.85) u.truckState = 'load';
   }
 }
 
@@ -282,6 +322,14 @@ const HELD_BACK = new WeakMap<Unit, number>();
 const FALLBACK_UNTIL = new WeakMap<Unit, number>();
 const THREAT_NOTED = new WeakMap<Unit, number>();
 const HOLD_S = 60;
+
+/**
+ * 5.1: a truck's destination at a supply point spread from the trucks already parked or heading there
+ * (soak: 9 trucks unloading inside 40 m). Facing away from the own capital: the spill goes rearward.
+ */
+function spreadDest(world: World, u: Unit, p: V2): V2 {
+  return spreadPoint(world, u, p, headingTo(world.hqPos(u.owner), p));
+}
 
 function fallBack(world: World, u: Unit): boolean {
   const back = logisticsRules(world).truck_fallback_m ?? 0;
@@ -340,7 +388,7 @@ export function convoySecond(world: World, f: Faction): void {
   for (const t of trucksOf(world, f.id)) {
     if (t.hp <= 0) continue;
     if (t.truckState === 'load') {
-      const at = nearestOwnPlace(world, f.id, t.pos, CONVOY.depotRadius);
+      const at = loadingPlace(world, f.id, t.pos);
       if (!at) continue;
       const cap = truckCap(world, f.id);
       const loadRate = Math.max(CONVOY.loadPerSecond, cap * 0.45);
@@ -387,13 +435,14 @@ export function convoySecond(world: World, f: Faction): void {
 }
 
 /** Own, uncontested place within r of p (truck loading), else null. */
-function nearestOwnPlace(world: World, f: number, p: V2, r: number): Place | null {
+/** Nearest own uncontested place whose loading reach (loadReach) covers p. */
+function loadingPlace(world: World, f: number, p: V2): Place | null {
   let best: Place | null = null;
-  let bd = r;
+  let bd = Infinity;
   for (const q of world.places) {
     if (placeOwner(world, q) !== f || placeContested(world, q)) continue;
     const d = dist(q.pos, p);
-    if (d <= bd) {
+    if (d <= loadReach(world, q) && d < bd) {
       bd = d;
       best = q;
     }

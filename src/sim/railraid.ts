@@ -1,3 +1,4 @@
+import { sideRolesCut } from './storm';
 import { boundOrder } from './frontref';
 import { selectTarget } from './combat';
 import { moveTo, stop } from './movement';
@@ -129,7 +130,7 @@ export function planRailRaids(world: World, f: Faction): void {
   if (world.time < Math.max(RAIL_RAID.firstS, nextAt.get(f) ?? 0)) return;
   nextAt.set(f, world.time + RAIL_RAID.everyS * raidIntervalMul(world, f, 'rail'));
   const k = f.directive.kind;
-  if (f.command.finisher || k === 'contract' || ((k === 'defend' || k === 'fortify') && !raidsOnDefence(world, f))) return count('directive');
+  if (sideRolesCut(world, f) || k === 'contract' || ((k === 'defend' || k === 'fortify') && !raidsOnDefence(world, f))) return count('directive');
   if (f.command.fullness < ECON_WAR.minFullness) return count('thin');
   if (f.command.homeThreat.alert) return count('alert');
   if (raidsHeld(world, f)) return count('held');

@@ -1,0 +1,217 @@
+import { frontById } from './frontref';
+import { sharedTargetShare } from './ringSlots';
+import { DOCTRINE } from './doctrine';
+import { STORM } from './storm';
+import { CROSSING_GATE_AB, gateQueued } from './crossingGate';
+import type { Front, Unit } from './types';
+import { dist, headingTo, type V2 } from './vec';
+import type { World } from './world';
+
+/**
+ * 5.1 crowding round 4 (C2): separate approach corridors for fronts sharing a target. Diagnosis
+ * (.probe/5.1/crowd, seed 7, 605 s): the four fronts of faction 3 (322 units) on one capital left the
+ * same exit and followed the same flow field, so they flooded one road as a 600 m crowd.
+ *
+ * Stateless: a unit of such a front whose goal lies near the target walks first toward a via point on
+ * its front's lane: the radial from the target through the middle of the front's sub-arc
+ * (ringSlots.ts), at `viaShare` of the unit's distance to the target. The via slides inward as the unit
+ * closes, so the route bends onto the lane and follows it in. A lane whose detour is more than
+ * `maxDetour` x the direct way is not used (the second-best route within that much).
+ */
+export const CORRIDOR = {
+  /** Only goals within this of the shared target (m) and units farther than minRouteM from it get a lane. */
+  goalNearTargetM: 700,
+  minRouteM: 900,
+  viaShare: 0.55,
+  /** Within this of the via point the unit goes straight for its goal (m). */
+  viaReachM: 150,
+  maxDetour: 1.2,
+  /** Lanes fan out at this share of their sub-arc's bearing off the home axis (the full arc makes outer lanes too long a detour). */
+  laneFan: 0.5,
+} as const;
+
+/** A/B switch for headless comparisons (scripts only): off = direct routes (pre-5.1). */
+export const CORRIDOR_AB = { on: true };
+
+/** Arc half-width of the front's approach (its siege ring or storm arc). */
+const halfArcOf = (s: Front): number => (s.targetCity !== null ? STORM.stormArc : DOCTRINE.siegeArc);
+
+/** The lane via point for `u` heading for `dest`, or null (direct route). */
+export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
+  if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
+  const f = world.factions[u.owner];
+  const s = f ? frontById(f, u.frontId) : undefined;
+  if (!s || (s.targetCity === null && s.targetObjective === null)) return null;
+  const share = sharedTargetShare(f, s);
+  if (share.k < 2) return null;
+  const target = s.targetPos;
+  const d = dist(u.pos, target);
+  if (d < CORRIDOR.minRouteM || dist(dest, target) > CORRIDOR.goalNearTargetM) return null;
+  const home = headingTo(target, world.hqPos(f.id));
+  const half = halfArcOf(s);
+  const w = (2 * half) / share.k;
+  const mid = home + (-half + w * (share.idx + 0.5)) * CORRIDOR.laneFan;
+  const via = { x: target.x + Math.cos(mid) * d * CORRIDOR.viaShare, z: target.z + Math.sin(mid) * d * CORRIDOR.viaShare };
+  if (dist(u.pos, via) < CORRIDOR.viaReachM) return null;
+  if (dist(u.pos, via) + dist(via, dest) > CORRIDOR.maxDetour * dist(u.pos, dest)) return null;
+  return via;
+}
+
+/**
+ * 5.1 crowding round 5 (item 1): a front spreads over the usable bridges. A unit whose planned route
+ * crosses bridge B may instead cross another bridge B' between it and its goal when B' costs at most
+ * `maxDetour` x the way over B (straight-line proxy: unit -> deck -> goal), weighted by the queue at each
+ * deck (friendly movers of the same class within `loadR`). The choice is held per goal until the unit is
+ * on the goal's side of the chosen deck; the route goes to a via point `viaPastM` past its far end.
+ */
+export const BRIDGE_CHOICE = {
+  loadR: 110,
+  /** Score = proxy cost x (1 + loadWeight x queue). */
+  loadWeight: 0.08,
+  /** A route leg within this of a deck's centre line (+ half the deck along it) crosses that bridge (m). */
+  legHitM: 10,
+  viaPastM: 30,
+  /**
+   * 5.1 queue re-choice (movement.ts): a unit held by the column on a bridge approach this long (s) weighs
+   * the bridges again with the queues as they are now, and switches only when another deck scores below
+   * (1 - requeueMargin) x its own (no flapping between two decks). Seed 3, 330 s: a 40-squad assault front
+   * queued at one deck (1737, 2689) for minutes while a second deck 100 m west stood empty: every unit
+   * had chosen its bridge while the queue was still short, and nobody in the queue looked again.
+   */
+  requeueS: 15,
+  requeueMargin: 0.15,
+  /** Only a unit within this of a deck re-weighs (m): the tail of a long queue stands well beyond the approach. */
+  requeueReachM: 260,
+  /**
+   * 5.1 crossing gate (crossingGate.ts): with the gate on, a deck's load includes its gate queue, and another
+   * deck may cost up to this x the way over the route's own (CORRIDOR.maxDetour otherwise) when the load
+   * weighting says it is quicker (a whole front staged at one deck, a second crossing a few hundred metres off).
+   */
+  gateMaxDetour: 1.5,
+  /** With the gate on, decks are compared by time: the way at the unit's speed + this (s) per unit loading the deck (measured ~6 s per squad per deck). */
+  deckFlowS: 6,
+} as const;
+
+interface HeldBridge { readonly b: number; readonly gx: number; readonly gz: number }
+const heldBridge = new WeakMap<Unit, HeldBridge>();
+/** The deck the unit's current route crosses, as last weighed by chooseBridge (index into bridges). */
+const routeDeck = new WeakMap<Unit, number>();
+const scratch: Unit[] = [];
+
+type Deck = World['terrain']['bridges'][number];
+const alongDeck = (b: Deck, p: V2): number => (p.x - b.x) * Math.cos(b.angle) + (p.z - b.z) * Math.sin(b.angle);
+const acrossDeck = (b: Deck, p: V2): number => -(p.x - b.x) * Math.sin(b.angle) + (p.z - b.z) * Math.cos(b.angle);
+/** `a` and `c` lie on opposite banks of deck `b`. */
+const opposite = (b: Deck, a: V2, c: V2): boolean => alongDeck(b, a) * alongDeck(b, c) < 0;
+
+/** Index of the first bridge the route a -> pts crosses, or -1. */
+function bridgeOnRoute(world: World, from: V2, pts: readonly V2[]): number {
+  const bs = world.terrain.bridges;
+  let a = from;
+  for (const p of pts) {
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      const ua = alongDeck(b, a);
+      const up = alongDeck(b, p);
+      if (ua * up > 0 || ua === up) continue;
+      // Where the leg cuts the deck's cross line: within legHitM sideways of the centre.
+      const t = ua / (ua - up);
+      const cut = acrossDeck(b, { x: a.x + (p.x - a.x) * t, z: a.z + (p.z - a.z) * t });
+      if (Math.abs(cut) <= BRIDGE_CHOICE.legHitM) return i;
+    }
+    a = p;
+  }
+  return -1;
+}
+
+/**
+ * Friendly movers of `u`'s class (foot / vehicle) within loadR of deck `bi` that are bound for it: a mover
+ * whose route deck is known counts only for that deck while it is still short of it; one never weighed
+ * counts by distance. 5.1 fix: by distance alone the queue at one deck also loaded a deck 100 m away, so
+ * the two scored alike and nobody split off.
+ */
+function deckLoad(world: World, u: Unit, bi: number): number {
+  const b = world.terrain.bridges[bi];
+  const veh = u.def.kind === 'vehicle';
+  const near = world.spatial.queryOwners(b.x, b.z, BRIDGE_CHOICE.loadR, 1 << u.owner, scratch);
+  let n = 0;
+  for (let i = 0; i < near.length; i++) {
+    const o = near[i];
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || (o.def.kind === 'vehicle') !== veh || o.path.length <= o.pathIdx) continue;
+    const rd = BRIDGE_REQUEUE_AB.on ? routeDeck.get(o) : undefined;
+    if (rd === undefined || (rd === bi && !!o.dest && opposite(b, o.pos, o.dest))) n++;
+  }
+  return n + gateQueued(world, u.owner, bi, alongDeck(b, u.pos) >= 0 ? 1 : -1);
+}
+
+/** Via point past the far end of deck `b` on the goal's side. */
+function pastDeck(b: Deck, dest: V2): V2 {
+  const s = Math.sign(alongDeck(b, dest)) || 1;
+  const r = b.length / 2 + BRIDGE_CHOICE.viaPastM;
+  return { x: b.x + Math.cos(b.angle) * r * s, z: b.z + Math.sin(b.angle) * r * s };
+}
+
+/** The held bridge via for `u` going to `dest`, or null (none held, goal moved, or already across). */
+export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
+  const h = heldBridge.get(u);
+  if (!h) return null;
+  const b = world.terrain.bridges[h.b];
+  if (!b || Math.abs(h.gx - dest.x) > CORRIDOR.viaReachM || Math.abs(h.gz - dest.z) > CORRIDOR.viaReachM || !opposite(b, u.pos, dest)) {
+    heldBridge.delete(u);
+    return null;
+  }
+  return pastDeck(b, dest);
+}
+
+/**
+ * After planning `pts` toward `dest`: a better-loaded usable bridge than the one the route crosses, as a
+ * via point past its far end (held), or null (keep the route). `margin`: another deck must score below
+ * (1 - margin) x the route's own (0 on a fresh plan; BRIDGE_CHOICE.requeueMargin for a re-choice).
+ */
+export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2, margin = 0): V2 | null {
+  if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
+  const bs = world.terrain.bridges;
+  if (bs.length < 2) return null;
+  const used = bridgeOnRoute(world, u.pos, pts);
+  if (used < 0 || !opposite(bs[used], u.pos, dest)) return null;
+  routeDeck.set(u, used);
+  const nav = world.navFor(u);
+  const proxy = (b: Deck): number => dist(u.pos, b) + dist(b, dest);
+  const timed = CROSSING_GATE_AB.on;
+  const speed = Math.max(0.5, u.def.speed);
+  const scoreOf = (c: number, load: number): number => (timed ? c / speed + load * BRIDGE_CHOICE.deckFlowS : c * (1 + BRIDGE_CHOICE.loadWeight * load));
+  const base = proxy(bs[used]);
+  let best = used;
+  let bestScore = scoreOf(base, deckLoad(world, u, used)) * (1 - margin);
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i];
+    if (i === used || !opposite(b, u.pos, dest) || !nav.walkableXZ(b.x, b.z)) continue;
+    const c = proxy(b);
+    if (c > (timed ? BRIDGE_CHOICE.gateMaxDetour : CORRIDOR.maxDetour) * base) continue;
+    const score = scoreOf(c, deckLoad(world, u, i));
+    if (score < bestScore) { best = i; bestScore = score; }
+  }
+  if (best === used) return null;
+  heldBridge.set(u, { b: best, gx: dest.x, gz: dest.z });
+  routeDeck.set(u, best);
+  return pastDeck(bs[best], dest);
+}
+
+/**
+ * 5.1 queue re-choice: `u`, held in a bridge queue for BRIDGE_CHOICE.requeueS, weighs the decks again for
+ * its goal `goal` (the order's own destination, not the via). True when it switched deck: the caller
+ * re-plans toward `goal` (heldBridgeVia then routes it over the new deck).
+ */
+export function rechooseBridge(world: World, u: Unit, goal: V2): boolean {
+  if (!BRIDGE_REQUEUE_AB.on || u.path.length <= u.pathIdx) return false;
+  const reach2 = BRIDGE_CHOICE.requeueReachM ** 2;
+  if (!world.terrain.bridges.some((b) => (b.x - u.pos.x) ** 2 + (b.z - u.pos.z) ** 2 <= reach2)) return false;
+  return chooseBridge(world, u, u.path.slice(u.pathIdx), goal, BRIDGE_CHOICE.requeueMargin) !== null;
+}
+
+/**
+ * A/B switch for headless comparisons (scripts and tests only): off = the stuck-cluster fixes of this round
+ * are not applied (deck loads by distance only, no re-choice in a queue, the lane via before a held deck,
+ * no walk-back from an unstandable goal in movement.reachableDest).
+ */
+export const BRIDGE_REQUEUE_AB = { on: true };

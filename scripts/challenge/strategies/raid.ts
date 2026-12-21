@@ -1,4 +1,4 @@
-// raid — mechanised mix (motorised infantry, light tanks, recon); every 60 s a general offensive whose
+// raid — mechanised mix (rifle squads and light tanks; 5.1: motor_inf and recon retired); every 60 s a general offensive whose
 // axis is the least defended enemy village / town far from its owner's capital, nearest to home first.
 import { dist } from '../../../src/sim/vec';
 import type { Strategy } from '../types';
@@ -11,7 +11,7 @@ export const raid: Strategy = {
   id: 'raid',
   summary: 'mechanised mix; every 60 s an offensive with the least defended enemy village / town far from its capital as the axis',
   setup(ctx) {
-    setMix(ctx, { motor_inf: 30, light_tank: 25, recon: 12, infantry: 12, medium_tank: 6 }, { motor_inf: 24, light_tank: 20, recon: 8 });
+    setMix(ctx, { light_tank: 25, infantry: 54, medium_tank: 6 }, { infantry: 32, light_tank: 20 });
   },
   tick(ctx) {
     const w = ctx.world;

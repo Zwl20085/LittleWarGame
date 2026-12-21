@@ -1,6 +1,6 @@
 import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
-import { placeRoadside } from './roadside';
+import { placeRural } from './countryside';
 import { ValueNoise } from './noise';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
@@ -560,8 +560,8 @@ export class Terrain {
         this.trees.push({ x, z, s: rng.range(0.8, 1.35) });
       }
     }
-    // 2.2: single farmsteads, barns, inns, chapels and sheds along the roads (own RNG stream).
-    placeRoadside(this);
+    // 2.2 roadside farmsteads, then 5.1 countryside + rail corridor cleared (countryside.ts; own RNG streams).
+    placeRural(this);
   }
 
   /**

@@ -3,11 +3,13 @@ import { economyRates, refund, trySpend } from './economy';
 import type { Faction, Place, ProductionOrder, Unit } from './types';
 import { placeById, placeContested, placeOwner, placeUsable } from './settlements';
 import type { World } from './world';
-import { dist, type V2 } from './vec';
+import { dist, headingTo, type V2 } from './vec';
+import { spreadPoint } from './formation';
 import { recordBuilt } from './stats';
 import { hostileMask } from './spatial';
 import { frontById } from './frontref';
 import { armourFront, isTankId } from './armour';
+import { gateRollOut, musterRules, registerMuster } from './muster';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -59,18 +61,22 @@ function threatened(world: World, f: number, p: V2): boolean {
 
 /**
  * Auto scheduler's place for an order: a usable, unthreatened place with a free slot, nearest the
- * front that needs the unit (a place with an empty stock is a little less attractive: the new unit
+ * front that needs the unit (5.1 muster rule on: nearest the capital instead) (a place with an empty stock is a little less attractive: the new unit
  * has to rearm elsewhere). Null = no free slot anywhere.
  */
 export function pickPlace(world: World, f: Faction, facility: string, frontId: number): { place: Place; slot: number } | null {
   const front = frontById(f, frontId)?.front ?? world.cityOf(f.id).exit;
+  // 5.1 muster rule: every unit rolls out of the capital, so a place buys no proximity and a forward
+  // queue is the one lost when its town falls: the capital first, then the towns nearest it.
+  const rear = musterRules(world) !== null;
+  const hq = world.hqPos(f.id);
   let best: { place: Place; slot: number } | null = null;
   let bd = Infinity;
   for (const p of world.places) {
     if (!placeUsable(world, p, f.id) || placeSlots(world, p, facility) <= 0) continue;
     const slot = freePlaceSlot(world, f, p, facility);
     if (slot < 0 || threatened(world, f.id, p.pos)) continue;
-    const d = dist(p.pos, front) + (p.stock < 5 ? 250 : 0);
+    const d = rear ? dist(p.pos, hq) : dist(p.pos, front) + (p.stock < 5 ? 250 : 0);
     if (d < bd) {
       bd = d;
       best = { place: p, slot };
@@ -203,6 +209,12 @@ export function pickFront(world: World, f: Faction, unitId?: string): number {
 /** Scheduler: fill free slots from the manual queue first, then by spending deficit. */
 export function scheduleProduction(world: World, f: Faction): void {
   if (!f.alive) return;
+  scheduleOrders(world, f);
+  // 5.1 starvation guard: M after this second's spending (saveForProtected counts only new income).
+  if (f.protectedOrder) f.protectedOrder.lastM = f.m;
+}
+
+function scheduleOrders(world: World, f: Faction): void {
   const rules = world.data.rules;
   // Manual one-off orders first (they bypass caps but not population).
   for (let i = 0; i < f.manualQueue.length; i++) {
@@ -228,7 +240,8 @@ export function scheduleProduction(world: World, f: Faction): void {
       i--;
     }
   }
-  if (f.protectedOrder && world.time > f.protectedOrder.until) {
+  saveForProtected(world, f);
+  if (f.protectedOrder && world.time > f.protectedOrder.until && !extendProtection(world, f.protectedOrder)) {
     world.note(f.id, 'log.protectExpired', { unit: f.protectedOrder.unitId }, 'info');
     f.protectedOrder = null;
     f.protectRetryAt = world.time + world.data.rules.economy.protected_order_seconds;
@@ -253,7 +266,7 @@ export function scheduleProduction(world: World, f: Faction): void {
       const at = pickPlace(world, f, def.facility, front);
       if (!at) continue;
       const prot = f.protectedOrder;
-      const reserve = prot && prot.unitId !== def.id ? reserveFor(world, prot.unitId) : { p: 0, m: 0 };
+      const reserve = prot && prot.unitId !== def.id ? cheapReserve(world, f, prot, def, reserveFor(world, prot.unitId)) : { p: 0, m: 0 };
       const block = canStart(world, f, def, false, reserve);
       if (block === null) {
         startOrder(world, f, def, at, false, front);
@@ -267,13 +280,53 @@ export function scheduleProduction(world: World, f: Faction): void {
       }
       if (pass === 0 && (block === 'INSUFFICIENT_M' || block === 'INSUFFICIENT_P') && !f.protectedOrder && def.costM >= 100 && world.time >= f.protectRetryAt) {
         // Protect the most-deficient expensive order so cheap units don't starve it.
-        f.protectedOrder = { unitId: def.id, until: world.time + rules.economy.protected_order_seconds };
+        f.protectedOrder = { unitId: def.id, until: world.time + rules.economy.protected_order_seconds, since: world.time, saved: 0, lastM: f.m };
         world.note(f.id, 'log.protect', { unit: def.id }, 'info');
       }
       if (block === 'POP_FULL') return;
     }
     if (!startedAny) break;
   }
+}
+
+/** 5.1 starvation guard on (protected_income_share set and a bypass facility listed). */
+function cheapGuard(world: World): boolean {
+  const eco = world.data.rules.economy;
+  return eco.protected_income_share !== undefined && (eco.protected_cheap_bypass_facilities?.length ?? 0) > 0;
+}
+
+/**
+ * 5.1 starvation guard: a cheaper order of a bypass facility (support weapons) has to leave only what
+ * the protected order has saved so far (saveForProtected), not its whole cost: mortars no longer wait
+ * for the whole howitzer's 170 M, and the howitzer still fills up behind them. Others: full reserve.
+ */
+function cheapReserve(world: World, f: Faction, prot: NonNullable<Faction['protectedOrder']>, def: UnitDef, held: { p: number; m: number }): { p: number; m: number } {
+  const eco = world.data.rules.economy;
+  if (!cheapGuard(world) || !eco.protected_cheap_bypass_facilities!.includes(def.facility)) return held;
+  if (def.costM >= held.m && def.costP >= held.p) return held;
+  // Two-sided: while the protected kind is short of protected_bypass_count_share of its cap (weak
+  // artillery), the full 2.4 reserve holds and the expensive order comes first.
+  const cap = f.caps[prot.unitId] ?? Infinity;
+  if (Number.isFinite(cap) && unitCount(world, f, prot.unitId) < (eco.protected_bypass_count_share ?? 0) * cap) return held;
+  return { p: held.p, m: Math.min(held.m, prot.saved ?? 0) };
+}
+
+/** Once per scheduling second: the protected order puts protected_income_share of the M gained by. */
+function saveForProtected(world: World, f: Faction): void {
+  const prot = f.protectedOrder;
+  if (!prot || !cheapGuard(world)) return;
+  const gained = Math.max(0, f.m - (prot.lastM ?? f.m));
+  const cost = reserveFor(world, prot.unitId).m;
+  prot.saved = Math.min(cost, f.m, (prot.saved ?? 0) + gained * world.data.rules.economy.protected_income_share!);
+  prot.lastM = f.m;
+}
+
+/** A protection whose savings are still short of the cost runs on, up to protected_extend_max × its time. */
+function extendProtection(world: World, prot: NonNullable<Faction['protectedOrder']>): boolean {
+  const eco = world.data.rules.economy;
+  if (!cheapGuard(world) || prot.since === undefined) return false;
+  const short = (prot.saved ?? 0) < reserveFor(world, prot.unitId).m;
+  return short && world.time - prot.since < eco.protected_order_seconds * (eco.protected_extend_max ?? 1);
 }
 
 /** Munitions spendable by automatic (non-manual) consumers: stock minus the protected reserve (par. 2.4). */
@@ -289,12 +342,42 @@ function reserveFor(world: World, unitId: string): { p: number; m: number } {
 /** Any live hostile combat unit (armed, not a truck) within r of the capital. */
 function capitalBesieged(world: World, f: number, r: number): boolean {
   const hq = world.hqPos(f);
-  return world.spatial.findOwner(hq.x, hq.z, r, hostileMask(world, f), (u) => u.hp > 0 && u.primary !== null && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner)) !== null;
+  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner);
+  if (world.spatial.findOwner(hq.x, hq.z, r, hostileMask(world, f), armed) !== null) return true;
+  return armyAtGates(world, f, armed);
 }
 
-/** Advance orders; completed units spawn at the city exit (or wait if blocked). */
+/**
+ * 5.1 endgame (.probe/5.1/endgame): storms stalled 500-750 m out (seed 11: f3's assault fronts held
+ * there 10 min) while the besieged capital, where every unit now rolls out (muster rule), kept growing
+ * its garrison (f0 8.4 k -> 12.7 k value inside 250 m). A hostile army of at least
+ * `siege_blocks_production_outer_value` (P + M, hp-weighted) within `siege_blocks_production_outer_radius_m`
+ * also blocks the roll-out. Off when the radius is 0 / absent.
+ */
+function armyAtGates(world: World, f: number, armed: (u: Unit) => boolean): boolean {
+  const v = world.data.rules.victory;
+  const r = v.siege_blocks_production_outer_radius_m ?? 0;
+  const need = v.siege_blocks_production_outer_value ?? 0;
+  if (r <= 0 || need <= 0) return false;
+  const hq = world.hqPos(f);
+  let sum = 0;
+  for (const u of world.spatial.queryOwners(hq.x, hq.z, r, hostileMask(world, f))) {
+    if (!armed(u) || u.fixed) continue;
+    sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+    if (sum >= need) return true;
+  }
+  return false;
+}
+
+/**
+ * Advance orders. A completed unit rolls out at its place (5.0), or, under the 5.1 muster rule
+ * (muster.ts), at a capital gate whatever place built it; it waits while its roll-out is blocked.
+ */
 export function advanceProduction(world: World, f: Faction, seconds: number): void {
   const refundAfter = world.data.rules.logistics?.contested_refund_seconds ?? 20;
+  const muster = musterRules(world);
+  // 5.1 muster: orders already waiting at each gate this pass (max_queue_per_gate spill).
+  const queued: number[] = [];
   for (let i = 0; i < f.orders.length; i++) {
     const o = f.orders[i];
     // 2.2: a lost place drops its queue (refunded at the cancel ratio); a contested one pauses,
@@ -315,42 +398,70 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
       o.remaining -= seconds;
       continue;
     }
-    const at = o.spawn ?? world.cityOf(f.id).exit;
-    // A besieged capital cannot keep refilling its own capture ring with fresh units.
-    const siegeR = world.data.rules.victory.siege_blocks_production_radius_m ?? 0;
-    if (siegeR > 0 && dist(at, world.hqPos(f.id)) < siegeR * 1.5 && capitalBesieged(world, f.id, siegeR)) {
-      if (!o.blocked) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
-      o.blocked = true;
-      continue;
+    if (muster) {
+      // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
+      if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;
+      const frontId = frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId);
+      const out = gateRollOut(world, f, o, frontId, queued, muster);
+      if (!out) continue;
+      registerMuster(world, spawnOrder(world, f, o, out.pos, frontId), out.gate);
+    } else {
+      const at = placeRollOut(world, f, o);
+      if (!at) continue;
+      // The order's front may have been dissolved while it was in production (theatre.ts).
+      spawnOrder(world, f, o, at, frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
     }
-    const scale40 = Math.max(1, (world.data.rules.proposed_defaults.army_scale ?? 10) / 10);
-    const near = world.spatial.query(at.x, at.z, 10);
-    if (near.length > Math.round(6 * scale40)) {
-      if (!o.blocked) world.note(f.id, 'log.exitBlocked', {}, 'warn');
-      o.blocked = true;
-      continue;
-    }
-    const spread = 12 * Math.sqrt(scale40);
-    const nav = world.navFor({ def: world.data.units.get(o.unitId)! } as Unit);
-    let jitter = nav.nearestPassable({ x: at.x + world.rngAi.range(-spread, spread), z: at.z + world.rngAi.range(-spread, spread) }, 40 + spread) ?? at;
-    // A jittered point can land in a cut-off pocket next to the exit: roll out at the exit instead.
-    // A forward place can be foot-only ground (a valley town behind steep slopes): a vehicle that
-    // could never drive out rolls out of the capital instead.
-    const exit = world.cityOf(f.id).exit;
-    if (!nav.connected(jitter, exit)) {
-      const atOk = nav.nearestPassable(at, 40);
-      jitter = atOk && nav.connected(atOk, exit) ? atOk : (nav.nearestPassable({ x: exit.x + world.rngAi.range(-spread, spread), z: exit.z + world.rngAi.range(-spread, spread) }, 40 + spread) ?? exit);
-    }
-    // The order's front may have been dissolved while it was in production (theatre.ts).
-    const u = world.spawnUnit(f.id, o.unitId, jitter, frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
-    u.behavior = 'rally';
-    // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
-    if (world.data.rules.logistics && u.primary !== null && u.def.id !== 'supply_truck') u.ammo = 0;
-    recordBuilt(world.stats, u);
-    f.producedUnits++;
     f.orders.splice(i, 1);
     i--;
   }
+}
+
+/** A besieged capital cannot keep refilling its own capture ring with fresh units (notes once per order). */
+function siegeBlocked(world: World, f: Faction, o: ProductionOrder, at: V2): boolean {
+  const siegeR = world.data.rules.victory.siege_blocks_production_radius_m ?? 0;
+  if (siegeR > 0 && dist(at, world.hqPos(f.id)) < siegeR * 1.5 && capitalBesieged(world, f.id, siegeR)) {
+    if (!o.blocked) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
+    o.blocked = true;
+    return true;
+  }
+  return false;
+}
+
+/** 5.0 roll-out point at the order's place (all_from_capital off), or null while blocked. */
+function placeRollOut(world: World, f: Faction, o: ProductionOrder): V2 | null {
+  const at = o.spawn ?? world.cityOf(f.id).exit;
+  if (siegeBlocked(world, f, o, at)) return null;
+  const scale40 = Math.max(1, (world.data.rules.proposed_defaults.army_scale ?? 10) / 10);
+  const near = world.spatial.query(at.x, at.z, 10);
+  if (near.length > Math.round(6 * scale40)) {
+    if (!o.blocked) world.note(f.id, 'log.exitBlocked', {}, 'warn');
+    o.blocked = true;
+    return null;
+  }
+  const spread = 12 * Math.sqrt(scale40);
+  const nav = world.navFor({ def: world.data.units.get(o.unitId)! } as Unit);
+  let jitter = nav.nearestPassable({ x: at.x + world.rngAi.range(-spread, spread), z: at.z + world.rngAi.range(-spread, spread) }, 40 + spread) ?? at;
+  // A jittered point can land in a cut-off pocket next to the exit: roll out at the exit instead.
+  // A forward place can be foot-only ground (a valley town behind steep slopes): a vehicle that
+  // could never drive out rolls out of the capital instead.
+  const exit = world.cityOf(f.id).exit;
+  if (!nav.connected(jitter, exit)) {
+    const atOk = nav.nearestPassable(at, 40);
+    jitter = atOk && nav.connected(atOk, exit) ? atOk : (nav.nearestPassable({ x: exit.x + world.rngAi.range(-spread, spread), z: exit.z + world.rngAi.range(-spread, spread) }, 40 + spread) ?? exit);
+  }
+  // 5.1: roll out clear of the units already standing at the exit (spacing table, formation.ts).
+  return spreadPoint(world, { id: -1, owner: f.id, def: world.data.units.get(o.unitId)! }, jitter, headingTo(world.hqPos(f.id), at));
+}
+
+/** Spawn a completed order's unit at `at` for front `frontId` (rally, no ammunition, built stats). */
+function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2, frontId: number): Unit {
+  const u = world.spawnUnit(f.id, o.unitId, at, frontId);
+  u.behavior = 'rally';
+  // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
+  if (world.data.rules.logistics && u.primary !== null && u.def.id !== 'supply_truck') u.ammo = 0;
+  recordBuilt(world.stats, u);
+  f.producedUnits++;
+  return u;
 }
 
 export function cancelOrder(world: World, f: Faction, orderId: number): boolean {

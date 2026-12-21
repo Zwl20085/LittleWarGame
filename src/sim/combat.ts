@@ -15,6 +15,8 @@ import { barrageBonus, barrageFocus, frontAccuracyMul } from './frontTiers';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import type { World } from './world';
 import { kitFire } from './upgradekit';
+import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
+import { artilleryObserves } from './visionArtillery';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -120,6 +122,10 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     const objRel = objective ? Math.max(0, 1 - dist(t.pos, objective) / 300) : 0.5;
     const convoyBonus = t.def.id === 'supply_truck' ? 0.15 : 0;
     let score = convoyBonus + 0.3 * threatOf(t, u) + 0.25 * suit + 0.2 * objRel + 0.15 * (1 - d / radius) + (t.id === u.targetId ? 0.1 : 0);
+    // 5.1 tactics hook (tacticsTarget.targetBias): over-kill, flank shots, revealed crews, indirect-fire safe distance.
+    const bias = targetBias(world, u, w, t);
+    if (bias === VETO) continue;
+    score += bias;
     if (!indirect) {
       if (t.id !== u.targetId && score <= bestScore) continue;
       const block = canEngage(world, u, w, t);
@@ -164,9 +170,13 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
  * building takes ×0.3 blast) × concentration (0.5 alone … 1.5 with four or more around it).
  */
 export const ARTY = {
-  housedExposure: 0.3,
-  /** Below this worth an indirect weapon does not engage … */
-  minWorth: 0.2,
+  /** Mirrors shelter.ts SHELTER.insideBlastMul (5.1: 0.3 -> 0.65). */
+  housedExposure: 0.65,
+  /**
+   * Below this worth an indirect weapon does not engage … 5.1: 0.2 -> 0.27 with housedExposure 0.65, so a
+   * lone squad inside a building (0.8 × 0.65 × 0.5 = 0.26) is still not worth a shell; a lone exposed squad is 0.4.
+   */
+  minWorth: 0.27,
   /** … and a battery under lowAmmo of its load needs lowAmmoExtra more. */
   lowAmmo: 0.5,
   lowAmmoExtra: 0.1,
@@ -210,6 +220,8 @@ function intervalMul(world: World, u: Unit): number {
   if (u.ammo < s.critical_ammo_threshold) m *= s.critical_ammo_interval_multiplier;
   else if (u.ammo < s.low_ammo_threshold) m *= s.low_ammo_interval_multiplier;
   if (u.moraleState === 'pinned') m *= 1.5;
+  // 5.1 tactics hook: a unit gone to ground fires slower (tacticsHooks.groundIntervalMul).
+  m *= groundIntervalMul(world, u);
   return m;
 }
 
@@ -304,7 +316,7 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   const p = hitProbability({
     baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
     shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover,
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u),
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
   });
   const hit = world.rngCombat.chance(p);
   const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp);
@@ -328,7 +340,7 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const p = hitProbability({
     baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
     shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover: coverAgainst(world, t, u.pos),
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u),
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
   });
   const hit = world.rngCombat.chance(p);
   const aimPt: V3 = { x: t.pos.x, y: t.y + centerHeight(t), z: t.pos.z };
@@ -356,9 +368,11 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
 export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, range: number): number {
   const base = w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell;
   let sigma = base.base + base.perRange * range;
-  const observed = world.visibleTo[u.owner].has(t.id) || observedByAny(world, u.owner, t);
+  // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): observed, with a spotter.
+  const artySpot = artilleryObserves(world, u.owner, t);
+  const observed = artySpot || world.visibleTo[u.owner].has(t.id) || observedByAny(world, u.owner, t);
   if (!observed) sigma *= recentlySeen(world, u.owner, t.id) ? DISPERSION.staleIntelMul : DISPERSION.noObserverMul;
-  if (hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
+  if (artySpot || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
   if (observed && hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
   return sigma;
@@ -372,9 +386,15 @@ function observedByAny(world: World, f: number, t: Unit): boolean {
   return false;
 }
 
+/**
+ * Units whose observers tighten the fall of shot (DISPERSION.reconMul). 5.1 roster cut: recon is no
+ * longer produced, so the front commander's staff (posted behind its front) carries the spotter role.
+ */
+const SPOTTER_IDS: ReadonlySet<string> = new Set(['recon', 'commander']);
+
 function hasReconSpotter(world: World, f: number, t: Unit): boolean {
   for (const o of world.spatial.query(t.pos.x, t.pos.z, DISPERSION.reconRange, SC_RECON)) {
-    if (o.owner !== f || o.def.id !== 'recon' || o.hp <= 0 || o.routing || o.moraleState !== 'normal') continue;
+    if (o.owner !== f || !SPOTTER_IDS.has(o.def.id) || o.hp <= 0 || o.routing || o.moraleState !== 'normal') continue;
     if (world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, t.pos.x, t.y + 1, t.pos.z)) return true;
   }
   return false;

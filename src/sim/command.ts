@@ -1,3 +1,5 @@
+import { spreadPoint } from './formation';
+import { TACTICS_AB } from './tacticsTable';
 import { thinkTransport } from './transportjobs';
 import { unlinkedZoneSites } from './econZones';
 import { selectTarget } from './combat';
@@ -8,7 +10,8 @@ import { hostileMask } from './spatial';
 import { noteDirective } from './events';
 import { ADAPT, adaptive, EAGER, eagerOn, stormOn } from './strategyai';
 import { navPost } from './crewai';
-import { assessFinisher, FINISH } from './storm';
+import { garrisonPost } from './garrisonPosts';
+import { assessFinisher, ENDGAME, ENDGAME_ROLES, FINISH, pileOn, sideRolesCut } from './storm';
 import { populationCap } from './production';
 import { isCommander } from './formulas';
 import { createHomeThreat, fortifyPlace, homeOn, thinkHomeDefence, thinkHomeGuard, type HomeThreat } from './homeguard';
@@ -21,6 +24,7 @@ import { occupyWeight } from './doctrines';
 import { econWorth } from './econwar';
 import type { Faction, Objective, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
+import { finishScoreMul } from './warFocus';
 import type { World } from './world';
 
 /**
@@ -176,7 +180,10 @@ function chooseFinishTarget(world: World, f: Faction, army: number, known: Map<n
     const dwarfed = stormOn() && f.popPresent >= EAGER.dwarfPop * Math.max(1, x.popPresent);
     if (!dominant && !dwarfed && !(broken && hc.fullness >= EAGER.fullLo)) continue;
     // Nearest and weakest: distance stretched by the enemy's share of the land and its army.
-    const score = dist(world.hqPos(x.id), hq) * (0.5 + (2 * theirHeld) / total + theirArmy / Math.max(1, army));
+    // 5.1 endgame: a capital another side is already finishing weighs pileOnScoreMul x (FFA: three sides on one capital fought each other on the way).
+    // 5.1 war focus: the weaker side of a mutual pair turns on another enemy when one qualifies (warFocus.ts).
+    const pile = (pileOn(world, f, x.id) ? ENDGAME.pileOnScoreMul : 1) * finishScoreMul(world, f, x);
+    const score = pile * dist(world.hqPos(x.id), hq) * (0.5 + (2 * theirHeld) / total + theirArmy / Math.max(1, army));
     if (score < bestScore) { bestScore = score; best = x.id; }
   }
   if (best !== hc.finishTarget) {
@@ -320,15 +327,16 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
     army += valueOf(u);
     if (u.opRole === 'garrison') tied += valueOf(u);
   }
-  // Release garrisons whose town has been quiet for a while (or was lost).
+  // Release garrisons whose town has been quiet for a while (or was lost). 5.1: a duel strips them like a finisher.
+  const cut = sideRolesCut(world, f);
   const kept = new Map<string, number>();
   for (const u of mine) {
     if (u.opRole !== 'garrison' || !u.opObjective || u.opObjective.startsWith('hq:')) continue;
     const o = world.objectives.find((x) => x.id === u.opObjective);
     // Round 5: a finisher strips its garrisons to the minimum, and faster (FINISH.releaseCalmS).
-    const quiet = world.time - (f.command.threatAt[u.opObjective] ?? -1e9) > (f.command.finisher ? FINISH.releaseCalmS : HQ.releaseCalmSeconds);
+    const quiet = world.time - (f.command.threatAt[u.opObjective] ?? -1e9) > (cut ? FINISH.releaseCalmS : HQ.releaseCalmSeconds);
     const n = kept.get(u.opObjective) ?? 0;
-    const surplus = f.command.finisher && n >= HQ.minGarrison;
+    const surplus = cut && n >= HQ.minGarrison;
     if (!o || o.owner !== f.id || quiet || surplus) {
       u.opRole = 'line';
       u.opObjective = null;
@@ -336,7 +344,7 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
       tied -= valueOf(u);
     } else kept.set(u.opObjective, n + 1);
   }
-  const budget = army * (f.command.finisher ? FINISH.garrisonShare : HQ.garrisonShare);
+  const budget = army * (cut ? FINISH.garrisonShare : HQ.garrisonShare);
   for (const d of defend) {
     const s = strengthNear(world, f.id, d.pos, HQ.threatRadius);
     let have = 0;
@@ -402,7 +410,7 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
   const order = adaptive() ? byReach(occupy, pool) : occupy;
   // Round 2: more detachments for a bigger idle pool and a needier economy (was a flat 3 × 3).
   // 3.0: the doctrine's occupation eagerness (builder takes every free town; maneuver after the battle).
-  const maxDetachments = f.command.finisher ? FINISH.occupyDetachments : Math.round(occupyWeight(world, f) * (eagerOn()
+  const maxDetachments = f.command.finisher ? FINISH.occupyDetachments : sideRolesCut(world, f) ? ENDGAME_ROLES.occupyDetachments : Math.round(occupyWeight(world, f) * (eagerOn()
     ? Math.min(EAGER.occupyCap, EAGER.occupyBase + Math.floor((pool.length / EAGER.occupyPerUnits) * (0.5 + f.command.need)))
     : HQ.occupyMaxDetachments));
   for (const d of order) {
@@ -454,14 +462,16 @@ export function thinkGarrison(world: World, u: Unit): boolean {
   }
   if (!u.opTarget) {
     const foe = threatBearing(world, u.owner, o.pos);
-    const spreadA = ((u.id * 2654435761) % 1000) / 1000 - 0.5; // ±0.5 rad around the threat bearing
-    // Round 4: crews (MG / AT) man the edge facing the threat so the approach is inside their range,
-    // on their own nav grid (crewai.navPost).
-    const crew = stormOn() && u.def.kind === 'crew';
-    const r = crew ? o.radius + 10 : Math.max(25, o.radius * 0.55);
-    const a = foe + spreadA * (crew ? 1.2 : 2.2);
-    const p = { x: o.pos.x + Math.cos(a) * r, z: o.pos.z + Math.sin(a) * r };
-    u.opTarget = stormOn() ? navPost(world, u, p) : world.terrain.freeNear(p, 30);
+    // 5.1 crowding round 5 (garrisonPosts.ts): posts dealt at the class gap across the settlement and its
+    // edge, crews (MG / AT) on the edge ring first, on their own nav grid (crewai.navPost).
+    // 5.1 (TACTICS): spread from the squads already standing or heading there (formation.spreadPoint;
+    // half gaps on town ground) so a garrison covers the settlement, not one point. The finished spot is
+    // checked against the mates' posts inside garrisonPost (a spread slot is not dealt twice).
+    const finish = (p: V2): V2 => {
+      const post = stormOn() ? navPost(world, u, p) : world.terrain.freeNear(p, 30);
+      return TACTICS_AB.on ? spreadPoint(world, u, post, foe) : post;
+    };
+    u.opTarget = garrisonPost(world, u, o, foe, finish);
   }
   // Counter-attack enemies inside the town; otherwise man the post.
   let foeUnit: Unit | null = null;

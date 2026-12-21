@@ -17,11 +17,16 @@ import { initFronts, thinkFronts } from './fronts';
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond } from './convoy';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
+import { musterSecond } from './muster';
+import { liftSecond } from './liftRide';
 import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
 import { econZonesSecond, zoneIncome } from './econZones';
 import { minefieldSecond } from './minefields';
-import { capitalDefenceSecond, initCapitalDefence, observeCapital } from './capitalDefence';
+import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
+import { deployOpening, spawnStartingUnits } from './opening';
+import { syncTrenchNav } from './navWorks';
+import { observeSettlements } from './visionSettlements';
 import { createHighCommand, thinkHighCommand } from './command';
 import { initialDirective } from './directive';
 import { buildFrontInfoFor } from './frontai';
@@ -38,7 +43,6 @@ import { aboard, initTransport, railSecond, railTick } from './rail';
 import { tankDesantTick } from './tankDesant';
 import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
-import type { V2 } from './vec';
 import { newUpgradeState, upgradeSecond } from './upgrades';
 
 export interface Match {
@@ -82,34 +86,9 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
   for (const f of world.factions) {
     initFronts(world, f);
     const city = world.cityOf(f.id);
-    const init = world.data.rules.economy.initial_units;
-    const fwd = (city.forwardDeg * Math.PI) / 180;
-    // Initial forces deploy as lines facing the enemy around the map-defined points (§3.3).
-    const line = (center: V2, count: number, spacing: number, unitId: string, front: (k: number) => number): void => {
-      const perRow = Math.max(1, Math.min(count, 8));
-      for (let k = 0; k < count; k++) {
-        const col = (k % perRow) - (perRow - 1) / 2;
-        const row = Math.floor(k / perRow);
-        const side = col * spacing;
-        const back = -row * spacing * 0.9;
-        const p = { x: center.x + Math.cos(fwd) * back - Math.sin(fwd) * side, z: center.z + Math.sin(fwd) * back + Math.cos(fwd) * side };
-        // Never deploy into a pocket cut off from the capital (a plateau above the slope limit).
-        const nav = world.nav(false, 35);
-        let safe = nav.nearestPassable(p, 60) ?? center;
-        if (!nav.connected(safe, city.exit)) safe = nav.nearestPassable(center, 60) ?? city.exit;
-        world.spawnUnit(f.id, unitId, safe, front(k)).behavior = 'advance';
-      }
-    };
-    const inf = init.infantry ?? 3;
-    city.vanguard.forEach((p, k) => line(p, Math.ceil(inf / city.vanguard.length), 18, 'infantry', () => k));
-    line(city.recon, init.recon ?? 1, 26, 'recon', (k) => k % 3);
-    line(city.truck, init.supply_truck ?? 1, 20, 'supply_truck', (k) => k % 3);
-    // 2.1: the starting engineers (rules initial_units.engineer) stand behind the central vanguard
-    // and start the capital line at once (fortplans PLANS.capital.startS).
-    const vk = Math.floor((city.vanguard.length - 1) / 2);
-    const vc = city.vanguard[vk];
-    // At least one engineer whenever the rules ask for any (0.4 per scale rounds to 0 on scale-1 test maps).
-    line({ x: vc.x - Math.cos(fwd) * 30, z: vc.z - Math.sin(fwd) * 30 }, (init.engineer ?? 0) > 0 ? Math.max(1, Math.round(init.engineer)) : 0, 14, 'engineer', () => vk);
+    // Starting units (§3.3), same roster and spawn order as before 5.1; they stand at a staging point
+    // until deployOpening (below) puts each front on its own assembly field (5.1 opening.ts).
+    spawnStartingUnits(world, f);
     // 2.1: each capital starts with finished pillboxes at its strongpoints (manned by the standing
     // garrison); a strongpoint with no buildable ground nearby keeps the 1.x fixed MG.
     for (const sp of city.strongpoints) {
@@ -118,6 +97,8 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
   }
   // 3.0: absolute defence perimeter + artillery position at every capital (capitalDefence.ts).
   initCapitalDefence(world);
+  // 5.1: the starting army as a deployed force (fields per front, truck park; opening.ts).
+  deployOpening(world);
   // Starting territory: settlements near each capital (and closer to it than to any other).
   const initR = data.rules.territory?.initial_radius_m ?? 0;
   for (const o of world.objectives) {
@@ -144,26 +125,48 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
   return match;
 }
 
+/**
+ * updateVisibility scratch (per call, overwritten; never read across calls): the spatial query result
+ * and the "clear zones" — 16 m cells whose last observer saw every hostile within its query radius.
+ * A zone is a slot in the flat arrays (x, z, r) found by cell key; no object per observer.
+ */
+const visNear: Unit[] = [];
+const zoneSlot = new Map<number, number>();
+let zoneXZR = new Float64Array(3 * 256);
+
+/** Zone slot `k` (grows the flat array when a pass has more clear cells than ever before). */
+function zoneAt(k: number): number {
+  if (3 * k + 3 > zoneXZR.length) {
+    const grown = new Float64Array(zoneXZR.length * 2);
+    grown.set(zoneXZR);
+    zoneXZR = grown;
+  }
+  return 3 * k;
+}
+
 /** Line-of-sight visibility per faction (also used in open mode for spotting/artillery). */
 export function updateVisibility(world: World): void {
   const mem = world.data.rules.information.enemy_memory_seconds * world.tickHz;
-  const near: Unit[] = [];
-  const clearZones = new Map<number, { x: number; z: number; r: number }>();
+  const near = visNear;
   const pad = 20;
+  // 2v2 shares lastSeen entries between allies (below), so only an unshared entry is updated in place.
+  const sharedSeen = world.config.teams === '2v2';
   for (const f of world.factions) {
     const vis = world.visibleTo[f.id];
     vis.clear();
     if (!f.alive) continue;
-    clearZones.clear();
+    zoneSlot.clear();
     // Only hostile units can be added, so the query skips cells holding friendly units only.
     const foes = hostileMask(world, f.id);
     for (const u of world.unitsOf(f.id)) {
       if (u.hp <= 0) continue;
       // Height bonus, tower/church perches, forest concealment, window sight (terrainrules.ts).
       const o = observerOf(world, u);
-      const cellKey = ((u.pos.x >> 4) << 16) | (u.pos.z & 0xffff);
-      const cz = clearZones.get(cellKey);
-      if (cz && o.r + Math.hypot(u.pos.x - cz.x, u.pos.z - cz.z) <= cz.r) continue;
+      // 16 m cells on both axes (5.0 keyed z by the metre, so zones were almost never reused). Skipping
+      // an observer inside a clear zone adds nothing: every hostile within the zone's radius is in vis.
+      const cellKey = (((u.pos.x >> 4) & 0xffff) << 16) | ((u.pos.z >> 4) & 0xffff);
+      const slot = zoneSlot.get(cellKey);
+      if (slot !== undefined && o.r + Math.hypot(u.pos.x - zoneXZR[slot], u.pos.z - zoneXZR[slot + 1]) <= zoneXZR[slot + 2]) continue;
       const qr = o.r + pad;
       const r2 = o.r * o.r;
       let allInVis = true;
@@ -175,11 +178,17 @@ export function updateVisibility(world: World): void {
         if (dx * dx + dz * dz <= r2 && canSpot(world, u, o, t)) vis.add(t.id);
         else allInVis = false;
       }
-      if (allInVis) clearZones.set(cellKey, { x: u.pos.x, z: u.pos.z, r: qr });
+      if (allInVis) {
+        const z = slot ?? zoneAt(zoneSlot.size);
+        if (slot === undefined) zoneSlot.set(cellKey, z);
+        zoneXZR[z] = u.pos.x;
+        zoneXZR[z + 1] = u.pos.z;
+        zoneXZR[z + 2] = qr;
+      }
     }
     // Owned observation points add an observer with 180 m radius.
-    // 3.0: the capital observation ring (fog mode).
-    observeCapital(world, f.id, vis);
+    // 5.1: the capital watch ring and every held settlement's watch, open and fog mode (visionSettlements.ts).
+    observeSettlements(world, f.id, vis);
     for (const o of world.objectives) {
       if (o.owner !== f.id || o.type !== 'observation') continue;
       const y = world.terrain.heightAt(o.pos.x, o.pos.z) + 6;
@@ -190,7 +199,14 @@ export function updateVisibility(world: World): void {
     const seen = world.lastSeen[f.id];
     for (const id of vis) {
       const t = world.units.get(id);
-      if (t) seen.set(id, { tick: world.tick, pos: { ...t.pos } });
+      if (!t) continue;
+      const s = sharedSeen ? undefined : seen.get(id);
+      if (s) {
+        // Same key, same Map order as a fresh set(); readers copy (snapshot clone) or read at once (combat).
+        s.tick = world.tick;
+        s.pos.x = t.pos.x;
+        s.pos.z = t.pos.z;
+      } else seen.set(id, { tick: world.tick, pos: { x: t.pos.x, z: t.pos.z } });
     }
     for (const [id, s] of seen) if (world.tick - s.tick > mem || !world.unitAlive(id)) seen.delete(id);
   }
@@ -313,11 +329,14 @@ function economySecond(match: Match): void {
   // 2.2 logistics: settlement stocks fill, units draw from them; economic buildings.
   stockSecond(world, (fi, p) => inSupply(match, fi, p));
   drawSecond(world);
+  musterSecond(world); // 5.1: fresh units draw at their capital gate's muster field (muster.ts)
+  liftSecond(world); // 5.1: reinforcement lift tickets and trucks (liftRide.ts)
   econSecond(world);
   // 3.0: economic zones, minefields, the capital perimeter crews.
   econZonesSecond(world, (p) => match.front.ownerAt(p));
   minefieldSecond(world);
   capitalDefenceSecond(world);
+  syncTrenchNav(world); // 5.1: finished trench bays cost trucks / tanks on the nav grids (navWorks.ts)
   for (const u of world.aliveUnits) {
     if (u.hp <= 0) continue;
     supplyTick(world, u, 1);

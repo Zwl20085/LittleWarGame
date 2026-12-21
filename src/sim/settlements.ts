@@ -1,8 +1,10 @@
+import { capitalRefillShare } from './capitalCutOff';
 import { econLots } from './econLots';
 import type { LogisticsRules } from '../data/types';
 import { allocateSupply } from './supply';
 import type { Faction, Place, Unit } from './types';
-import { dist, type V2 } from './vec';
+import { dist, headingTo, type V2 } from './vec';
+import { spreadPoint } from './formation';
 import type { World } from './world';
 import { refitAtTown } from './upgradestats';
 
@@ -172,11 +174,14 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const capSum = caps.reduce((a, c) => a + c, 0) || 1;
     const need = room.map((r, i) => (burst ? Math.min(r, (burst * f.logistics * caps[i]) / (60 * capSum)) : r) / eff[i]);
     const alloc = allocateSupply(need, pri, f.logistics / 60);
+    // 5.1 tempo (capitalCutOff.ts, logistics.capital_cut_off): an encircled capital refills at a share only.
+    const capShare = mine.some((p) => p.capitalOf >= 0) ? capitalRefillShare(world, f.id, connected) : 1;
     mine.forEach((p, i) => {
-      p.stock = Math.min(caps[i], p.stock + alloc[i] * eff[i]);
+      const share = p.capitalOf >= 0 ? capShare : 1;
+      p.stock = Math.min(caps[i], p.stock + alloc[i] * eff[i] * share);
       if (depot?.fill_per_min_k) {
         for (const b of world.econ) {
-          if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) p.stock = Math.min(caps[i], p.stock + (depot.fill_per_min_k * k * (b.hp / b.maxHp)) / 60);
+          if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) p.stock = Math.min(caps[i], p.stock + (depot.fill_per_min_k * k * (b.hp / b.maxHp) * share) / 60);
         }
       }
     });
@@ -391,12 +396,40 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
     u.rearmAt = world.time + 15;
     return false;
   }
-  const at = via ? via.pos : place!.pos;
-  const arrive = via ? Math.min(90, (l.truck_handover_radius_m ?? 190) * 0.7) : Math.min(drawRadius(world, place!) * 0.6, 120);
-  if (dist(u.pos, at) > arrive) moveTo(world, u, at);
-  else stop(u);
+  if (via) {
+    // A truck / convoy is a moving meeting point: walk straight to it (tests/convoyfix.test.ts).
+    if (dist(u.pos, via.pos) > Math.min(90, (l.truck_handover_radius_m ?? 190) * 0.7)) moveTo(world, u, via.pos);
+    else stop(u);
+  } else rearmAtStock(world, u, place!, moveTo, stop);
   u.status = 'status.rearming';
   return true;
+}
+
+/**
+ * 5.1 crowding round 4: where a unit draws at a stock. It stands in the outer band of the draw radius
+ * (REARM_STAND) on the side of its front, spread from the others (spreadPoint), instead of within
+ * 120 m of the centre: fresh units and returning squads no longer fill the capital's central blocks.
+ */
+export const REARM_STAND = { innerShare: 0.72, outerShare: 0.96, standShare: 0.84 } as const;
+
+function rearmAtStock(world: World, u: Unit, place: Place, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void): void {
+  const r = drawRadius(world, place);
+  const inBand = (p: V2): boolean => {
+    const d = dist(p, place.pos);
+    return d >= r * REARM_STAND.innerShare && d <= r * REARM_STAND.outerShare;
+  };
+  if (inBand(u.pos) && (u.path.length === 0 || !u.dest || inBand(u.dest))) {
+    if (u.path.length === 0 || !u.dest) stop(u);
+    return;
+  }
+  // Re-route only when idle or heading elsewhere (spreadPoint is a ~300 m query).
+  if (u.path.length > 0 && u.dest && inBand(u.dest)) return;
+  const f = world.factions[u.owner];
+  const front = f?.fronts.find((s) => s.id === u.frontId);
+  const toward = front ? front.front : u.pos;
+  const a = dist(toward, place.pos) > 1 ? headingTo(place.pos, toward) : 0;
+  const stand = { x: place.pos.x + Math.cos(a) * r * REARM_STAND.standShare, z: place.pos.z + Math.sin(a) * r * REARM_STAND.standShare };
+  moveTo(world, u, spreadPoint(world, u, stand, a));
 }
 
 /** Stock summary per faction for tools / soak lines: total stock and share of total cap. */

@@ -1,10 +1,12 @@
 import { deadCapital, maneuvering } from './doctrine';
 import { isCommander } from './formulas';
-import { directiveContext, givenByDirective, respondToDirective, setResponse } from './frontresponse';
+import { directiveContext, givenByDirective, respondToDirective, setResponse, type DirectiveCtx } from './frontresponse';
 import { counterStrikes } from './frontref';
 import { assignWings, createFront, dissolveFront, transferable } from './frontops';
 import { finishNow, frontGroups, issueFrontOrder, nextTarget } from './fronts';
-import { defendingHome, HOME, isRecalled, ROUND7_AB } from './homeguard';
+import { finishAim } from './encircle';
+import { defendingHome, HOME, isRecalled, releaseRecall, ROUND7_AB } from './homeguard';
+import { forcedDirective } from './homeGarrison';
 import { hostileMask } from './spatial';
 import { centroid, combatOf, enemyNear, segDist, sumValue, valueOf } from './theatreq';
 import { capitalDefence } from './storm';
@@ -12,6 +14,8 @@ import { stormOn, STRATEGY_AI } from './strategyai';
 import { isStructure } from './structures';
 import { combatCount, scaleFronts, strayCluster } from './frontTiers';
 import { answerDirective } from './compliance';
+import { aiOrder } from './frontLineHold';
+import { fallBackArrived, LINE_HOLD, LINE_HOLD_AB, reachableLine } from './theatreHold';
 import { frontDensity } from './doctrines';
 import type { Faction, Front, FrontOrder, Objective, Unit, Zone } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
@@ -195,10 +199,12 @@ function combatByFront(world: World, f: Faction): Map<number, Unit[]> {
 function respondAll(world: World, f: Faction, combat: Map<number, Unit[]>): void {
   const field = f.fronts.filter((s) => !zoneGarrisons.has(s));
   const ctx = directiveContext(world, f, field, (s) => sumValue(combat.get(s.id) ?? []));
+  const forced = forcedDirective(f);
   for (const s of [...f.fronts]) {
     if (!f.fronts.includes(s)) continue;
     const c = combat.get(s.id) ?? [];
     if (zoneGarrisons.has(s)) setResponse(s, 'resp.zone', { point: s.name });
+    else if (forced && (isRecalled(f, s) || defendingHome(s))) leaveRecall(world, f, s, c, ctx);
     else if (isRecalled(f, s) || defendingHome(s)) setResponse(s, 'resp.home');
     else if (counterStrikes.has(s)) setResponse(s, 'resp.counterStrike', s.targetCity !== null ? { city: s.targetCity } : {});
     else {
@@ -213,6 +219,21 @@ function respondAll(world: World, f: Faction, combat: Map<number, Unit[]>): void
       if (a === 'obey') advanceResponse(f, s);
     }
   }
+}
+
+/**
+ * 5.1 (Lead decision): a FORCED player directive is binding on a recalled front too. The recall ends
+ * (homeguard.releaseRecall); a binding order the front already holds is applied again (issueFrontOrder
+ * gives back its line, objective and reason, which the recall had pointed at the capital), then the
+ * front answers the directive like the others (Force: obeyed at once). homeguard.recallable keeps it
+ * from being recalled again while the forced directive stands. A non-forced directive leaves the recall.
+ */
+function leaveRecall(world: World, f: Faction, s: Front, c: Unit[], ctx: DirectiveCtx): void {
+  releaseRecall(f, s);
+  if (s.order.manual) issueFrontOrder(world, f, s, { ...s.order, a: { ...s.order.a }, b: s.order.b ? { ...s.order.b } : null, issuedAt: world.time });
+  if (answerDirective(world, f, s, c, ctx) === 'obey' && respondToDirective(world, f, s, c, ctx)) return;
+  orderFront(world, f, s, c);
+  advanceResponse(f, s);
 }
 
 /** Card text for a front under `advance` (or the AI's finisher offensive): its own order. */
@@ -478,7 +499,7 @@ function axisObjective(world: World, f: Faction, a: Axis): Objective | null {
 // ---------------------------------------------------------------- orders
 
 const order = (world: World, kind: FrontOrder['kind'], a: V2, b: V2 | null = null): FrontOrder =>
-  ({ kind, a: { ...a }, b: b ? { ...b } : null, issuedAt: world.time, manual: false });
+  aiOrder({ kind, a: { ...a }, b: b ? { ...b } : null, issuedAt: world.time, manual: false });
 
 /** One order per front: stances (fall back / defend / fortify) first, else attack the commander's next objective. */
 function orderFront(world: World, f: Faction, s: Front, combat: Unit[]): void {
@@ -487,14 +508,16 @@ function orderFront(world: World, f: Faction, s: Front, combat: Unit[]): void {
   // no stances, no other objectives — so the storm (storm.stormMass) counts the whole army.
   const fin = f.command.finishTarget;
   if (f.command.finisher && fin >= 0 && world.factions[fin]?.alive) {
-    if (s.order.kind !== 'attack' || s.targetCity !== fin) issueFrontOrder(world, f, s, order(world, 'attack', world.hqPos(fin)));
+    // 5.1 crowding round 4: at most ENCIRCLE.maxAssaultFronts storm it; the rest encircle it (encircle.ts).
+    const aim = finishAim(world, f, s, fin);
+    if (s.order.kind !== 'attack' || dist(s.order.a, aim) > 60) issueFrontOrder(world, f, s, order(world, 'attack', aim));
     return;
   }
   const m = metaOf(world, s);
   const mine = sumValue(combat);
   const k = s.order.kind;
   if (k === 'fallBack' || k === 'defend' || k === 'fortify') {
-    if (!holdStance(world, f, s, m, mine)) return;
+    if (!holdStance(world, f, s, m, mine, combat)) return;
   } else if (THEATRE_AB.stances && wantsFallBack(world, f, s, combat, mine)) {
     issueFrontOrder(world, f, s, order(world, 'fallBack', fallBackPoint(world, f, s)));
     m.stanceSince = world.time;
@@ -502,7 +525,7 @@ function orderFront(world: World, f: Faction, s: Front, combat: Unit[]): void {
     world.note(f.id, 'log.frontFallBack', { point: s.name }, 'warn');
     return;
   } else {
-    const threatened = THEATRE_AB.stances ? defendPoint(world, f, s, mine) : null;
+    const threatened = THEATRE_AB.stances ? defendPoint(world, f, s, mine, combat) : null;
     if (threatened) {
       issueFrontOrder(world, f, s, order(world, 'defend', threatened));
       m.stanceSince = world.time;
@@ -532,7 +555,7 @@ function attackNext(world: World, f: Faction, s: Front): void {
 }
 
 /** A standing defend / fortify / fall-back order: false while it holds, true once it is released (then attack). */
-function holdStance(world: World, f: Faction, s: Front, m: Meta, mine: number): boolean {
+function holdStance(world: World, f: Faction, s: Front, m: Meta, mine: number, combat: Unit[]): boolean {
   const at = s.line ? { x: (s.line.a.x + s.line.b.x) / 2, z: (s.line.a.z + s.line.b.z) / 2 } : s.targetPos;
   const enemy = enemyNear(world, f.id, at, THEATRE.defendR);
   const since = world.time - m.stanceSince;
@@ -540,7 +563,16 @@ function holdStance(world: World, f: Faction, s: Front, m: Meta, mine: number): 
     if (m.calmSince < 0) m.calmSince = world.time;
   } else m.calmSince = -1;
   if (since < THEATRE.stanceMinS) return false;
+  // 5.1 (theatreHold.ts): a fall-back holds until its riflemen are on the new line, then defends it.
+  const fallBack = LINE_HOLD_AB.fallBackArrive && s.order.kind === 'fallBack';
+  if (fallBack && since < LINE_HOLD.arriveMaxS && !fallBackArrived(s, combat)) return false;
   if ((m.calmSince >= 0 && world.time - m.calmSince >= THEATRE.calmS) || (since >= THEATRE.stanceMaxS && enemy < mine)) {
+    if (fallBack) {
+      issueFrontOrder(world, f, s, s.line ? order(world, 'defend', s.line.a, s.line.b) : order(world, 'defend', s.order.a));
+      m.stanceSince = world.time;
+      m.calmSince = -1;
+      return false;
+    }
     // 2.1: a quiet line with an engineer at hand is fortified for good before the front moves on.
     if (s.order.kind === 'defend' && s.line && dist(s.line.a, s.line.b) >= THEATRE.zoneMinLineM && wantsZone(world, f, lineCentre(s.line))) {
       issueFrontOrder(world, f, s, order(world, 'fortify', s.line.a, s.line.b));
@@ -622,7 +654,7 @@ function fallBackPoint(world: World, f: Faction, s: Front): V2 {
 }
 
 /** A freshly held town / city target under real threat: defend a line in front of it (toward the threat). */
-function defendPoint(world: World, f: Faction, s: Front, mine: number): V2 | null {
+function defendPoint(world: World, f: Faction, s: Front, mine: number, combat: Unit[]): V2 | null {
   const o = world.objectives.find((x) => x.id === s.targetObjective);
   if (!o || o.owner !== f.id || (o.kind !== 'town' && o.kind !== 'city') || mine <= 0) return null;
   let sx = 0;
@@ -638,7 +670,10 @@ function defendPoint(world: World, f: Faction, s: Front, mine: number): V2 | nul
   if (v < mine * THEATRE.defendThreat) return null;
   const toward = headingTo(o.pos, { x: sx / v, z: sz / v });
   const p = { x: o.pos.x + Math.cos(toward) * (o.radius + 30), z: o.pos.z + Math.sin(toward) * (o.radius + 30) };
-  return world.nav(false, 35).nearestPassable(p, 40) ?? o.pos;
+  const line = world.nav(false, 35).nearestPassable(p, 40) ?? o.pos;
+  // 5.1 (theatreHold.ts): a line the front cannot reach is not drawn; it defends where it stands.
+  if (LINE_HOLD_AB.defendReach && !reachableLine(world, f.id, s, combat, line)) return world.nav(false, 35).nearestPassable(s.front, 40) ?? s.front;
+  return line;
 }
 
 // ---------------------------------------------------------------- counter-strike

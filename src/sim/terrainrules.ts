@@ -3,6 +3,7 @@ import { TERRAIN_COMBAT as TC, BUILDING } from './config';
 import { Ground } from './terrain';
 import { garrisonConcealed, isGarrisoned } from './structures';
 import { mannedObservationM, mannedSpotting } from './worksTiers';
+import { groundVisionR } from './vision';
 import type { Unit } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
@@ -68,19 +69,24 @@ export function exposureSuppressionMul(world: World, u: Unit): number {
 export interface Observer { r: number; x: number; y: number; z: number; perched: boolean }
 const obs: Observer = { r: 0, x: 0, y: 0, z: 0, perched: false };
 
-/** Vision radius and eye point: height bonus (+3 %/10 m above 10 m, ≤ +15 %) and tower/church perches (×1.3). */
+/**
+ * Vision radius and eye point. 5.1 (vision.ts): base vision × the height factor of the unit's ground
+ * over the ground it looks over (hilltop up to ×2.3, hollow down to ×0.6; replaces the old
+ * absolute-height bonus of +3 %/10 m above 10 m), or an artillery crew's optics from a height;
+ * tower/church perches (at least ×1.3); manned works add their observation distance.
+ */
 export function observerOf(world: World, u: Unit): Observer {
-  const elev = Math.min(TC.visionMaxBonus, Math.max(0, (u.y - 10) / 10) * TC.visionPer10M);
+  const ground = groundVisionR(world, u);
   const b = perch(world, u);
   obs.perched = b !== null;
   if (b) {
-    obs.r = u.def.vision * Math.max(1 + elev, BUILDING.perchVisionMul);
+    obs.r = Math.max(ground, u.def.vision * BUILDING.perchVisionMul);
     obs.x = b.x;
     obs.z = b.z;
     obs.y = world.terrain.heightAt(b.x, b.z) + Math.min(b.h, BUILDING.perchEyeMaxM) + 1;
   } else {
     // 3.0: occupants of a manned work observe farther (worksTiers.ts).
-    obs.r = u.def.vision * (1 + elev) + (u.fortId !== null && isGarrisoned(u) ? mannedObservationM(world) : 0);
+    obs.r = ground + (u.fortId !== null && isGarrisoned(u) ? mannedObservationM(world) : 0);
     obs.x = u.pos.x;
     obs.z = u.pos.z;
     obs.y = u.y + 1.8;
