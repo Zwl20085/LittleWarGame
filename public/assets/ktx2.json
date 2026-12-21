@@ -1,0 +1,1014 @@
+{
+ "encoder": "v4.4.2",
+ "files": {
+  "buildings/facade.webp": {
+   "bytes": 159392,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "buildings/facade.ktx2",
+   "layers": 1,
+   "stamp": "d7ce1b3f236e5c5e"
+  },
+  "buildings/facade_m.webp": {
+   "bytes": 128574,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "buildings/facade_m.ktx2",
+   "layers": 1,
+   "stamp": "ce34c97d2fe510de"
+  },
+  "buildings/facade_n.webp": {
+   "bytes": 101257,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "buildings/facade_n.ktx2",
+   "layers": 1,
+   "stamp": "b150e36110a65ddc"
+  },
+  "buildings/factory.webp": {
+   "bytes": 379861,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "buildings/factory.ktx2",
+   "layers": 1,
+   "stamp": "70cec7dfcfcc297d"
+  },
+  "buildings/factory_m.webp": {
+   "bytes": 156845,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "buildings/factory_m.ktx2",
+   "layers": 1,
+   "stamp": "11d2212be2a1b52a"
+  },
+  "buildings/factory_n.webp": {
+   "bytes": 207965,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "buildings/factory_n.ktx2",
+   "layers": 1,
+   "stamp": "b6412a2d233423a7"
+  },
+  "buildings/landmark.webp": {
+   "bytes": 317015,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "buildings/landmark.ktx2",
+   "layers": 1,
+   "stamp": "8129f3a8d41f491a"
+  },
+  "buildings/landmark_m.webp": {
+   "bytes": 260594,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "buildings/landmark_m.ktx2",
+   "layers": 1,
+   "stamp": "7c8b4148ef04f377"
+  },
+  "buildings/landmark_n.webp": {
+   "bytes": 120855,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "buildings/landmark_n.ktx2",
+   "layers": 1,
+   "stamp": "a005b1a31598501a"
+  },
+  "buildings/props.webp": {
+   "bytes": 153228,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "buildings/props.ktx2",
+   "layers": 1,
+   "stamp": "a8835a3622d4eb84"
+  },
+  "buildings/props_m.webp": {
+   "bytes": 64084,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "buildings/props_m.ktx2",
+   "layers": 1,
+   "stamp": "161a462f0125e110"
+  },
+  "buildings/props_n.webp": {
+   "bytes": 79973,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "buildings/props_n.ktx2",
+   "layers": 1,
+   "stamp": "8dbd03c26d2295ad"
+  },
+  "buildings/town.webp": {
+   "bytes": 960492,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "buildings/town.ktx2",
+   "layers": 1,
+   "stamp": "fc531e3c8aa6456e"
+  },
+  "buildings/town_m.webp": {
+   "bytes": 700489,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "buildings/town_m.ktx2",
+   "layers": 1,
+   "stamp": "3cd351c15c04a964"
+  },
+  "buildings/town_n.webp": {
+   "bytes": 514547,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "buildings/town_n.ktx2",
+   "layers": 1,
+   "stamp": "4375cca60d2d3ba7"
+  },
+  "fx/fire.png": {
+   "bytes": 594475,
+   "codec": "etc1s",
+   "flipY": true,
+   "kind": "mask",
+   "ktx2": "fx/fire.ktx2",
+   "layers": 1,
+   "stamp": "09394b1096c168bf"
+  },
+  "fx/scorch.png": {
+   "bytes": 233699,
+   "codec": "etc1s",
+   "flipY": true,
+   "kind": "mask",
+   "ktx2": "fx/scorch.ktx2",
+   "layers": 1,
+   "stamp": "562a6361b10d9038"
+  },
+  "fx/smoke_n.png": {
+   "bytes": 332385,
+   "codec": "etc1s",
+   "flipY": true,
+   "kind": "mask",
+   "ktx2": "fx/smoke_n.ktx2",
+   "layers": 1,
+   "stamp": "9c8c1e93b3c8887a"
+  },
+  "fx/smoke_p.png": {
+   "bytes": 565523,
+   "codec": "etc1s",
+   "flipY": true,
+   "kind": "mask",
+   "ktx2": "fx/smoke_p.ktx2",
+   "layers": 1,
+   "stamp": "e893c82ab498c828"
+  },
+  "ground/photo/ground_albedo.webp": {
+   "bytes": 2179983,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "ground/photo/ground_albedo.ktx2",
+   "layers": 9,
+   "stamp": "2e3ac64ca3ff5f57"
+  },
+  "ground/photo/ground_normal.webp": {
+   "bytes": 2508713,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "ground/photo/ground_normal.ktx2",
+   "layers": 9,
+   "stamp": "64971aa09290d7e0"
+  },
+  "structures/econ.webp": {
+   "bytes": 135657,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/econ.ktx2",
+   "layers": 1,
+   "stamp": "473a8dfcc9efe8ee"
+  },
+  "structures/econ_n.webp": {
+   "bytes": 29989,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/econ_n.ktx2",
+   "layers": 1,
+   "stamp": "c3b8487251f13362"
+  },
+  "structures/econ_orm.webp": {
+   "bytes": 53651,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/econ_orm.ktx2",
+   "layers": 1,
+   "stamp": "9b3135a7ed0003b2"
+  },
+  "structures/forts.webp": {
+   "bytes": 181357,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/forts.ktx2",
+   "layers": 1,
+   "stamp": "df9d790cebaa7202"
+  },
+  "structures/forts_n.webp": {
+   "bytes": 45442,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/forts_n.ktx2",
+   "layers": 1,
+   "stamp": "3d574696bc04501f"
+  },
+  "structures/forts_orm.webp": {
+   "bytes": 61691,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/forts_orm.ktx2",
+   "layers": 1,
+   "stamp": "3b8113083df1d484"
+  },
+  "structures/posts.webp": {
+   "bytes": 190565,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/posts.ktx2",
+   "layers": 1,
+   "stamp": "64aaae11398c8296"
+  },
+  "structures/posts_n.webp": {
+   "bytes": 69933,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/posts_n.ktx2",
+   "layers": 1,
+   "stamp": "6a489bd6e10e30b6"
+  },
+  "structures/posts_orm.webp": {
+   "bytes": 60653,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/posts_orm.ktx2",
+   "layers": 1,
+   "stamp": "36a37ec1f47d3509"
+  },
+  "structures/strong.webp": {
+   "bytes": 158386,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/strong.ktx2",
+   "layers": 1,
+   "stamp": "c0496836f572534b"
+  },
+  "structures/strong_n.webp": {
+   "bytes": 34871,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/strong_n.ktx2",
+   "layers": 1,
+   "stamp": "73481fc8436da92c"
+  },
+  "structures/strong_orm.webp": {
+   "bytes": 55188,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/strong_orm.ktx2",
+   "layers": 1,
+   "stamp": "44ed116facd9129d"
+  },
+  "structures/works.webp": {
+   "bytes": 168733,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/works.ktx2",
+   "layers": 1,
+   "stamp": "00a647f0e874e294"
+  },
+  "structures/works_n.webp": {
+   "bytes": 54247,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/works_n.ktx2",
+   "layers": 1,
+   "stamp": "a85f61fe2bfd66ef"
+  },
+  "structures/works_orm.webp": {
+   "bytes": 59908,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/works_orm.ktx2",
+   "layers": 1,
+   "stamp": "ac3c845d9e1c1917"
+  },
+  "structures/zone3.webp": {
+   "bytes": 175592,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/zone3.ktx2",
+   "layers": 1,
+   "stamp": "311a3315b2b6b12c"
+  },
+  "structures/zone3_n.webp": {
+   "bytes": 46197,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/zone3_n.ktx2",
+   "layers": 1,
+   "stamp": "63f0b44cf91cdefc"
+  },
+  "structures/zone3_orm.webp": {
+   "bytes": 61797,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/zone3_orm.ktx2",
+   "layers": 1,
+   "stamp": "93d98ec43e8b4f6b"
+  },
+  "structures/zones.webp": {
+   "bytes": 171275,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "structures/zones.ktx2",
+   "layers": 1,
+   "stamp": "81f6082cf910d9b8"
+  },
+  "structures/zones_n.webp": {
+   "bytes": 47689,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "structures/zones_n.ktx2",
+   "layers": 1,
+   "stamp": "c271bd06fdb5cd6e"
+  },
+  "structures/zones_orm.webp": {
+   "bytes": 60870,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "structures/zones_orm.ktx2",
+   "layers": 1,
+   "stamp": "f7d9860c1a09343a"
+  },
+  "trains/consist.webp": {
+   "bytes": 224608,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "trains/consist.ktx2",
+   "layers": 1,
+   "stamp": "402687ca8f0e66b7"
+  },
+  "trains/consist_n.webp": {
+   "bytes": 39102,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "trains/consist_n.ktx2",
+   "layers": 1,
+   "stamp": "623773ad1f200e03"
+  },
+  "trains/consist_orm.webp": {
+   "bytes": 88991,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "trains/consist_orm.ktx2",
+   "layers": 1,
+   "stamp": "37adf887ccdc5ced"
+  },
+  "units/at_gun.webp": {
+   "bytes": 191780,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/at_gun.ktx2",
+   "layers": 1,
+   "stamp": "a667066d70a2b3c4"
+  },
+  "units/at_gun_n.webp": {
+   "bytes": 36124,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/at_gun_n.ktx2",
+   "layers": 1,
+   "stamp": "bb222dc1528b52ca"
+  },
+  "units/at_gun_orm.webp": {
+   "bytes": 83216,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/at_gun_orm.ktx2",
+   "layers": 1,
+   "stamp": "a54f88567cb339e8"
+  },
+  "units/at_gun_wreck.webp": {
+   "bytes": 145175,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/at_gun_wreck.ktx2",
+   "layers": 1,
+   "stamp": "e49645c798828503"
+  },
+  "units/at_gun_wreck_n.webp": {
+   "bytes": 46449,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/at_gun_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "b8b84d6e03512c9f"
+  },
+  "units/at_gun_wreck_orm.webp": {
+   "bytes": 35098,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/at_gun_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "e79ae9fa00452d50"
+  },
+  "units/heavy_tank.webp": {
+   "bytes": 210035,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/heavy_tank.ktx2",
+   "layers": 1,
+   "stamp": "15e4297dcd263c42"
+  },
+  "units/heavy_tank_n.webp": {
+   "bytes": 47437,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/heavy_tank_n.ktx2",
+   "layers": 1,
+   "stamp": "a6bb109a92855d5a"
+  },
+  "units/heavy_tank_orm.webp": {
+   "bytes": 88809,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/heavy_tank_orm.ktx2",
+   "layers": 1,
+   "stamp": "cffbf458b6e1b602"
+  },
+  "units/heavy_tank_wreck.webp": {
+   "bytes": 176841,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/heavy_tank_wreck.ktx2",
+   "layers": 1,
+   "stamp": "c46d994945026355"
+  },
+  "units/heavy_tank_wreck_n.webp": {
+   "bytes": 57591,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/heavy_tank_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "6a9c7d1931abe44e"
+  },
+  "units/heavy_tank_wreck_orm.webp": {
+   "bytes": 53821,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/heavy_tank_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "703e803a04b70a4c"
+  },
+  "units/howitzer.webp": {
+   "bytes": 196545,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/howitzer.ktx2",
+   "layers": 1,
+   "stamp": "85c915e39ff61856"
+  },
+  "units/howitzer_n.webp": {
+   "bytes": 36323,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/howitzer_n.ktx2",
+   "layers": 1,
+   "stamp": "2ef00e1ad4e94b39"
+  },
+  "units/howitzer_orm.webp": {
+   "bytes": 78357,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/howitzer_orm.ktx2",
+   "layers": 1,
+   "stamp": "95207f9c89afafea"
+  },
+  "units/howitzer_wreck.webp": {
+   "bytes": 155330,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/howitzer_wreck.ktx2",
+   "layers": 1,
+   "stamp": "492b3042f0701e8f"
+  },
+  "units/howitzer_wreck_n.webp": {
+   "bytes": 43733,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/howitzer_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "f7ef8826fccc3341"
+  },
+  "units/howitzer_wreck_orm.webp": {
+   "bytes": 36093,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/howitzer_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "7c90233fdbb4cbc7"
+  },
+  "units/light_tank.webp": {
+   "bytes": 212333,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/light_tank.ktx2",
+   "layers": 1,
+   "stamp": "f0a813b3ed1d5619"
+  },
+  "units/light_tank_n.webp": {
+   "bytes": 56152,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/light_tank_n.ktx2",
+   "layers": 1,
+   "stamp": "9bff54a8ffd98991"
+  },
+  "units/light_tank_orm.webp": {
+   "bytes": 91643,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/light_tank_orm.ktx2",
+   "layers": 1,
+   "stamp": "d94dce4200a1e23f"
+  },
+  "units/light_tank_wreck.webp": {
+   "bytes": 175833,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/light_tank_wreck.ktx2",
+   "layers": 1,
+   "stamp": "4405179f9bc25169"
+  },
+  "units/light_tank_wreck_n.webp": {
+   "bytes": 54381,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/light_tank_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "c29d496c31886cb7"
+  },
+  "units/light_tank_wreck_orm.webp": {
+   "bytes": 51123,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/light_tank_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "c6e01d2bf3836077"
+  },
+  "units/medium_tank.webp": {
+   "bytes": 218559,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/medium_tank.ktx2",
+   "layers": 1,
+   "stamp": "6d80dd0ba944bfc6"
+  },
+  "units/medium_tank_n.webp": {
+   "bytes": 77670,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/medium_tank_n.ktx2",
+   "layers": 1,
+   "stamp": "8c740a3246d63901"
+  },
+  "units/medium_tank_orm.webp": {
+   "bytes": 91256,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/medium_tank_orm.ktx2",
+   "layers": 1,
+   "stamp": "fb0085941132766b"
+  },
+  "units/medium_tank_wreck.webp": {
+   "bytes": 186433,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/medium_tank_wreck.ktx2",
+   "layers": 1,
+   "stamp": "1f83835cd8bb1ec8"
+  },
+  "units/medium_tank_wreck_n.webp": {
+   "bytes": 69534,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/medium_tank_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "7c825df2176eb871"
+  },
+  "units/medium_tank_wreck_orm.webp": {
+   "bytes": 61734,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/medium_tank_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "77e590034382f3df"
+  },
+  "units/mg.webp": {
+   "bytes": 53638,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/mg.ktx2",
+   "layers": 1,
+   "stamp": "bafdf1f29cc4c3cd"
+  },
+  "units/mg_n.webp": {
+   "bytes": 14392,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/mg_n.ktx2",
+   "layers": 1,
+   "stamp": "3abc5615700287e1"
+  },
+  "units/mg_orm.webp": {
+   "bytes": 76826,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/mg_orm.ktx2",
+   "layers": 1,
+   "stamp": "8cf6a950d9433b86"
+  },
+  "units/mg_wreck.webp": {
+   "bytes": 39668,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/mg_wreck.ktx2",
+   "layers": 1,
+   "stamp": "6b1d1b0d395c5c13"
+  },
+  "units/mg_wreck_n.webp": {
+   "bytes": 27742,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/mg_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "cfc7b6a626dca97a"
+  },
+  "units/mg_wreck_orm.webp": {
+   "bytes": 20654,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/mg_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "bc450d561661b489"
+  },
+  "units/mortar.webp": {
+   "bytes": 52989,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/mortar.ktx2",
+   "layers": 1,
+   "stamp": "d7aeeb836f92dbe3"
+  },
+  "units/mortar_n.webp": {
+   "bytes": 11803,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/mortar_n.ktx2",
+   "layers": 1,
+   "stamp": "9ad42479e3a23bf9"
+  },
+  "units/mortar_orm.webp": {
+   "bytes": 72425,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/mortar_orm.ktx2",
+   "layers": 1,
+   "stamp": "aef766fe7fa19acb"
+  },
+  "units/mortar_wreck.webp": {
+   "bytes": 38134,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/mortar_wreck.ktx2",
+   "layers": 1,
+   "stamp": "733e35b0514cc4b4"
+  },
+  "units/mortar_wreck_n.webp": {
+   "bytes": 18419,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/mortar_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "997dbc803806b4f1"
+  },
+  "units/mortar_wreck_orm.webp": {
+   "bytes": 23117,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/mortar_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "be81e8114119e698"
+  },
+  "units/rifleman.png": {
+   "bytes": 87002,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/rifleman.ktx2",
+   "layers": 1,
+   "stamp": "954dcc2eee6e4087"
+  },
+  "units/rifleman_dirt.png": {
+   "bytes": 37081,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/rifleman_dirt.ktx2",
+   "layers": 1,
+   "stamp": "dad55aacf1fc63d7"
+  },
+  "units/staff_post.webp": {
+   "bytes": 58119,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/staff_post.ktx2",
+   "layers": 1,
+   "stamp": "4ebc0d5c601fef27"
+  },
+  "units/staff_post_n.webp": {
+   "bytes": 14822,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/staff_post_n.ktx2",
+   "layers": 1,
+   "stamp": "b24babaf13bd7690"
+  },
+  "units/staff_post_orm.webp": {
+   "bytes": 60398,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/staff_post_orm.ktx2",
+   "layers": 1,
+   "stamp": "4ef2d6e8547b5088"
+  },
+  "units/staff_post_wreck.webp": {
+   "bytes": 33227,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/staff_post_wreck.ktx2",
+   "layers": 1,
+   "stamp": "3e99e002cd370c7d"
+  },
+  "units/staff_post_wreck_n.webp": {
+   "bytes": 11890,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/staff_post_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "5168a2ef40abd58e"
+  },
+  "units/staff_post_wreck_orm.webp": {
+   "bytes": 19250,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/staff_post_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "337cbfd6469a163f"
+  },
+  "units/supply_truck.webp": {
+   "bytes": 210250,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/supply_truck.ktx2",
+   "layers": 1,
+   "stamp": "1a09a51df16b6de3"
+  },
+  "units/supply_truck_n.webp": {
+   "bytes": 42488,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/supply_truck_n.ktx2",
+   "layers": 1,
+   "stamp": "e8596157e0b85ea2"
+  },
+  "units/supply_truck_orm.webp": {
+   "bytes": 86363,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/supply_truck_orm.ktx2",
+   "layers": 1,
+   "stamp": "219140f33edea5ad"
+  },
+  "units/supply_truck_wreck.webp": {
+   "bytes": 187706,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/supply_truck_wreck.ktx2",
+   "layers": 1,
+   "stamp": "cdede8f55ecc4dab"
+  },
+  "units/supply_truck_wreck_n.webp": {
+   "bytes": 33605,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/supply_truck_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "ee9a55d29d68bb3d"
+  },
+  "units/supply_truck_wreck_orm.webp": {
+   "bytes": 53648,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/supply_truck_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "2618564d5ad7c444"
+  },
+  "units/troop_truck.webp": {
+   "bytes": 220400,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/troop_truck.ktx2",
+   "layers": 1,
+   "stamp": "8c0a0827c967366c"
+  },
+  "units/troop_truck_n.webp": {
+   "bytes": 56878,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/troop_truck_n.ktx2",
+   "layers": 1,
+   "stamp": "c9bcc44c36fbc5a4"
+  },
+  "units/troop_truck_orm.webp": {
+   "bytes": 88126,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/troop_truck_orm.ktx2",
+   "layers": 1,
+   "stamp": "45fe14d8b923287e"
+  },
+  "units/troop_truck_wreck.webp": {
+   "bytes": 186477,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/troop_truck_wreck.ktx2",
+   "layers": 1,
+   "stamp": "d6d0e778864745a1"
+  },
+  "units/troop_truck_wreck_n.webp": {
+   "bytes": 34748,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/troop_truck_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "b6f9a4a83c3e2dad"
+  },
+  "units/troop_truck_wreck_orm.webp": {
+   "bytes": 54061,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/troop_truck_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "969ccfb06bbbe94d"
+  },
+  "vegetation/veg_albedo.webp": {
+   "bytes": 637196,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "vegetation/veg_albedo.ktx2",
+   "layers": 1,
+   "stamp": "56a2231dbb53a5ca"
+  },
+  "vegetation/veg_normal.webp": {
+   "bytes": 626978,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "vegetation/veg_normal.ktx2",
+   "layers": 1,
+   "stamp": "3d8c631462c26174"
+  },
+  "water/bridges.webp": {
+   "bytes": 668367,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "water/bridges.ktx2",
+   "layers": 1,
+   "stamp": "4d3a0582e0032546"
+  },
+  "water/bridges_m.webp": {
+   "bytes": 546639,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "water/bridges_m.ktx2",
+   "layers": 1,
+   "stamp": "cc324b55787e0a4c"
+  },
+  "water/bridges_n.webp": {
+   "bytes": 440639,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "water/bridges_n.ktx2",
+   "layers": 1,
+   "stamp": "4fd1c78cd87851a3"
+  }
+ },
+ "version": 1
+}

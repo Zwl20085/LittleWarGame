@@ -1,0 +1,81 @@
+{
+  "comment": "GPU-compressed copies of the shipped textures (5.1). Read by make_ktx2.py; see README.md. Kinds come from the file name: *_n / *_normal = normal, *_m / *_orm / *_dirt = mask (linear data), anything else = albedo (sRGB); kindOverride (path prefix) wins: the effect atlases are linear data. Paths are relative to public/assets/.",
+  "encoder": {
+    "path": "tools/ktx/4.4.2/bin/ktx.exe",
+    "version": "v4.4.2"
+  },
+  "minSize": 512,
+  "dirs": [
+    "buildings",
+    "units",
+    "structures",
+    "trains",
+    "water",
+    "vegetation",
+    "fx"
+  ],
+  "skip": [],
+  "arrays": [
+    {
+      "file": "ground/photo/ground_albedo.webp",
+      "layers": 9,
+      "kind": "albedo",
+      "wrap": true
+    },
+    {
+      "file": "ground/photo/ground_normal.webp",
+      "layers": 9,
+      "kind": "normal",
+      "wrap": true
+    }
+  ],
+  "flipY": [
+    "fx/"
+  ],
+  "kindOverride": {
+    "fx/": "mask"
+  },
+  "wrap": [
+    "units/track"
+  ],
+  "kinds": {
+    "albedo": {
+      "codec": "etc1s",
+      "tf": "srgb"
+    },
+    "mask": {
+      "codec": "etc1s",
+      "tf": "linear"
+    },
+    "normal": {
+      "codec": "etc1s",
+      "tf": "linear"
+    }
+  },
+  "codecs": {
+    "etc1s": [
+      "--encode",
+      "basis-lz",
+      "--clevel",
+      "4",
+      "--qlevel",
+      "255"
+    ],
+    "uastc": [
+      "--encode",
+      "uastc",
+      "--uastc-quality",
+      "2",
+      "--uastc-rdo",
+      "--uastc-rdo-l",
+      "1.0",
+      "--zstd",
+      "20"
+    ]
+  },
+  "mipmap": [
+    "--generate-mipmap",
+    "--mipmap-filter",
+    "box"
+  ]
+}
