@@ -4,6 +4,7 @@ import { hostileMask } from './spatial';
 import { ESCORT_REACT_S } from './damage';
 import { dig, openWork } from './works';
 import { enemyDistance } from './frontai';
+import { takesEscort } from './escortCap';
 import { enemyConvoyTargets } from './operations';
 import { orphanTank, paceArmour } from './armour';
 import { thinkEconRaid } from './econwar';
@@ -52,7 +53,7 @@ export function thinkRaid(world: World, u: Unit): boolean {
   return true;
 }
 
-/** Combat units near a friendly truck that is under fire move to protect the supply line. */
+/** Combat units near a friendly truck that is under fire move to protect the supply line (at most ESCORT_CAP.max per convoy, escortCap.ts). */
 export function thinkEscort(world: World, u: Unit): boolean {
   if (u.manual || u.behavior !== 'advance' || u.routing || u.def.id === 'supply_truck' || !u.primary) return false;
   if (world.unitAlive(u.targetId)) return false;
@@ -62,7 +63,7 @@ export function thinkEscort(world: World, u: Unit): boolean {
     const h = hits[i];
     if (world.time - h.at > ESCORT_REACT_S) continue; // retained longer for the rear-guard alert
     const o = world.unitAlive(h.id);
-    if (!o || dist(o.pos, u.pos) > 300) continue;
+    if (!o || dist(o.pos, u.pos) > 300 || !takesEscort(world, u, o)) continue;
     moveTo(world, u, o.pos);
     selectTarget(world, u, o.pos);
     u.status = 'status.escort';

@@ -1,4 +1,5 @@
 import { FORMATION } from './formationTable';
+import { deckAt, FORD_DECKS, FORD_DECKS_AB, fordDecks, type Deck } from './fordDecks';
 import { waitPlace } from './gateRoom';
 import { moveScale } from './moveScale';
 import { gateCap, gated, gatesOn } from './stormGate';
@@ -96,7 +97,6 @@ const legs = new WeakMap<Unit, V2>();
 const tried = new WeakMap<Unit, number>();
 const scratch: Unit[] = [];
 
-type Deck = World['terrain']['bridges'][number];
 const along = (b: Deck, p: V2): number => (p.x - b.x) * Math.cos(b.angle) + (p.z - b.z) * Math.sin(b.angle);
 const sideOf = (b: Deck, p: V2): number => (along(b, p) >= 0 ? 1 : -1);
 const keyOf = (owner: number, deck: number, side: number): string => `${owner}:${deck}:${side}`;
@@ -122,32 +122,43 @@ function gateOf(world: World, key: string): Gate {
   return g;
 }
 
-/** First bridge the route from `from` along `pts` crosses (a leg cutting the deck's axis within legHitM of its centre), or -1. */
-function deckOnRoute(world: World, from: V2, pts: readonly V2[]): number {
+/** First bridge (or ford, with `fords`) the route from `from` along `pts` crosses (a leg cutting the deck's axis within legHitM of its centre), or -1. */
+function deckOnRoute(world: World, from: V2, pts: readonly V2[], fords: boolean): number {
   const bs = world.terrain.bridges;
+  const fs = fords ? fordDecks(world) : [];
   let a = from;
   for (const p of pts) {
-    for (let i = 0; i < bs.length; i++) {
-      const b = bs[i];
-      const ua = along(b, a);
-      const up = along(b, p);
-      if (ua * up > 0 || ua === up) continue;
-      const t = ua / (ua - up);
-      const cx = a.x + (p.x - a.x) * t - b.x;
-      const cz = a.z + (p.z - a.z) * t - b.z;
-      if (Math.abs(-cx * Math.sin(b.angle) + cz * Math.cos(b.angle)) <= GATE.legHitM) return i;
-    }
+    for (let i = 0; i < bs.length; i++) if (cuts(bs[i], a, p, GATE.legHitM)) return i;
+    for (let i = 0; i < fs.length; i++) if (cuts(fs[i], a, p, FORD_DECKS.legHitM)) return FORD_DECKS.idBase + i;
     a = p;
   }
   return -1;
 }
 
+/** Does the leg a -> p cut the axis of deck `b` within `hitM` of its centre? */
+function cuts(b: Deck, a: V2, p: V2, hitM: number): boolean {
+  const ua = along(b, a);
+  const up = along(b, p);
+  if (ua * up > 0 || ua === up) return false;
+  const t = ua / (ua - up);
+  const cx = a.x + (p.x - a.x) * t - b.x;
+  const cz = a.z + (p.z - a.z) * t - b.z;
+  return Math.abs(-cx * Math.sin(b.angle) + cz * Math.cos(b.angle)) <= hitM;
+}
+
+/**
+ * A goal on the unit's own side of the deck's line: taken for a route that comes back. Not in a storm: the route cuts the
+ * deck, so it does cross, and the river may bend round the goal (seed 11: the capital (2540, 3001) lies back west of the
+ * bridge (2575, 2460) on the way to it, and the gate let those squads by).
+ */
+const comesBack = (b: Deck, side: number, goal: V2): boolean => (CROSSING_GATE_AB.on || !FORD_DECKS_AB.on) && sideOf(b, goal) === side;
+
 /** After a route is planned: remember the deck it crosses toward a goal on the other bank (or forget). */
 export function noteRoute(world: World, u: Unit): void {
   if (!gatesOn() || !u.dest || !eligible(u) || !gated(world, u)) return;
-  const i = deckOnRoute(world, u.pos, u.path);
-  const b = world.terrain.bridges[i];
-  if (!b || sideOf(b, u.pos) === sideOf(b, u.dest)) {
+  const i = deckOnRoute(world, u.pos, u.path.slice(u.pathIdx), !CROSSING_GATE_AB.on);
+  const b = deckAt(world, i);
+  if (!b || comesBack(b, sideOf(b, u.pos), u.dest)) {
     routeDecks.delete(u);
     return;
   }
@@ -383,7 +394,6 @@ function walkToSlot(world: World, u: Unit, slot: V2 | null): void {
 export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: () => boolean): void {
   if (!gatesOn()) return;
   const h = holds.get(u);
-  const bs = world.terrain.bridges;
   if (h) {
     const g = gateOf(world, h.key);
     // Dropped from the queue while it could not step (carried by a tank, a train): the hold lapses.
@@ -393,16 +403,21 @@ export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: 
     }
     // Keep it at its spot whatever re-routed it meanwhile.
     if (!u.dest || dist(u.dest, h.at) > GATE.holdDriftM) walkToSlot(world, u, h.at);
-    releaseHead(world, g, h.key, bs[h.deck], u.owner, h.side);
+    releaseHead(world, g, h.key, deckAt(world, h.deck)!, u.owner, h.side);
     return;
   }
   if ((world.tick + u.id) % GATE.checkTicks !== 0 || !goal) return;
   const ref = routeDecks.get(u);
-  const b = ref ? bs[ref.deck] : undefined;
+  const b = ref ? deckAt(world, ref.deck) : undefined;
   if (!ref || !b || !eligible(u) || !gated(world, u) || u.path.length <= u.pathIdx) return;
+  if (sideOf(b, u.pos) !== ref.side) {
+    // Over it: the next crossing on the same route, if any.
+    if (FORD_DECKS_AB.on) noteRoute(world, u);
+    return;
+  }
+  if (comesBack(b, ref.side, goal)) return;
   const p = passed.get(u);
   if (p && p.deck === ref.deck && p.side === ref.side) return;
-  if (sideOf(b, u.pos) !== ref.side || sideOf(b, goal) === ref.side) return;
   const d = dist(u.pos, endOf(b, ref.side));
   if (d > GATE.reachM) return;
   const key = keyOf(u.owner, ref.deck, ref.side);
