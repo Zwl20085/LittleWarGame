@@ -6,6 +6,7 @@ import { CROSSING_GATE_AB, gateQueued } from './crossingGate';
 import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { moveScale } from './moveScale';
 
 /**
  * 5.1 crowding round 4 (C2): separate approach corridors for fronts sharing a target. Diagnosis
@@ -179,7 +180,7 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
   const proxy = (b: Deck): number => dist(u.pos, b) + dist(b, dest);
   const timed = CROSSING_GATE_AB.on;
   const speed = Math.max(0.5, u.def.speed);
-  const scoreOf = (c: number, load: number): number => (timed ? c / speed + load * BRIDGE_CHOICE.deckFlowS : c * (1 + BRIDGE_CHOICE.loadWeight * load));
+  const scoreOf = (c: number, load: number): number => (timed ? c / speed + (load * BRIDGE_CHOICE.deckFlowS) / moveScale(world) : c * (1 + BRIDGE_CHOICE.loadWeight * load));
   const base = proxy(bs[used]);
   let best = used;
   let bestScore = scoreOf(base, deckLoad(world, u, used)) * (1 - margin);

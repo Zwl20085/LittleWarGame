@@ -1,6 +1,6 @@
 import type { TransportRules } from '../data/types';
 import type { FrontlineField } from './frontline';
-import { moveTo, MOTOR, stop } from './movement';
+import { moveTo, motorSpeed, stop } from './movement';
 import { RoadNet } from './roadnet';
 import { armyScale, placeOwner, stockCap } from './settlements';
 import { moveClassOf, transportRules } from './transport';
@@ -10,6 +10,7 @@ import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { isMotorized } from './upgradestats';
 import { railLineBroken } from './bridgeLedger';
+import { marchClock } from './moveScale';
 
 /**
  * 3.0 railways (V30_SPEC §10). Lines link stations at settlements (railgen.ts). A line runs trains
@@ -187,7 +188,7 @@ function trainSpeed(world: World): number {
 function travelSpeed(world: World, u: Unit): number {
   const t = transportRules(world.data.rules);
   const tempo = world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1;
-  const base = isMotorized(u) ? MOTOR.speed : u.def.speed;
+  const base = isMotorized(u) ? motorSpeed(world) : u.def.speed;
   const cls = isMotorized(u) ? 'wheeled' : moveClassOf(t, u.def);
   const mul = t ? (t.on_road + t.off_road[cls]) / 2 : 1;
   return Math.max(0.1, base * tempo * mul);
@@ -287,7 +288,7 @@ export function railTick(world: World): void {
         ride.stage = 'waiting';
         ride.since = world.time;
         stop(u);
-      } else if (world.time - ride.since > TO_STATION_MAX_S) {
+      } else if (marchClock(world, world.time - ride.since) > TO_STATION_MAX_S) {
         abandon(world, u);
         i--;
         continue;

@@ -21,6 +21,7 @@ import { Ground } from './terrain';
 import { offTrench } from './navWorks';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
 import { gateHeld, gateTick, noteRoute } from './crossingGate';
+import { marchClock, moveScale } from './moveScale';
 
 const rawDests = new WeakMap<Unit, V2>();
 /** Since when the unit has been held by the column without a break (s; queue re-choice). */
@@ -153,7 +154,7 @@ function requeue(world: World, u: Unit): boolean {
     queuedSince.set(u, world.time);
     return false;
   }
-  if (world.time - since < BRIDGE_CHOICE.requeueS) return false;
+  if (marchClock(world, world.time - since) < BRIDGE_CHOICE.requeueS) return false;
   queuedSince.set(u, world.time);
   const goal = rawDests.get(u);
   if (!goal || crossingState(world, u) === 2 || !rechooseBridge(world, u, goal)) return false;
@@ -231,10 +232,10 @@ export function stop(u: Unit): void {
 }
 
 /** Need to pack a crew weapon before moving (MG 2 s, AT 4 s …). Returns true while busy. */
-function handleSetupBeforeMove(world: World, u: Unit, wantsMove: boolean): boolean {
+function handleSetupBeforeMove(u: Unit, wantsMove: boolean, dt: number): boolean {
   if (u.def.setupSeconds <= 0) return false;
   if (u.setup === 'setting' || u.setup === 'packing') {
-    u.setupTimer -= world.dt;
+    u.setupTimer -= dt;
     if (u.setupTimer <= 0) u.setup = u.setup === 'setting' ? 'set' : 'packed';
     return true;
   }
@@ -265,6 +266,9 @@ export const MOTOR = {
   /** 2.0 attack-side round: a motorized spearhead stays mounted until known enemies are this close (450 m otherwise). */
   spearSafeRadiusM: 220,
 } as const;
+
+/** Speed of a squad riding its trucks (m/s) at the movement-speed scale in force. */
+export const motorSpeed = (world: World): number => MOTOR.speed * moveScale(world);
 
 /** Scratch context of `knownHostile` (perf: no closure per mount check); set only around the query. */
 const mountCtx: { world: World | null; f: number } = { world: null, f: -1 };
@@ -298,7 +302,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   if (u.mounted) {
     const g = world.terrain.groundAt(u.pos.x, u.pos.z);
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
-    return MOTOR.speed * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * zocMul(world, u);
+    return motorSpeed(world) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * zocMul(world, u);
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).
@@ -323,11 +327,26 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   return s * zocMul(world, u);
 }
 
-/** Advance along path with hull-turn limits and light separation. */
+/**
+ * Longest move integrated in one go (m). At movement scale 1 the fastest mover (a truck-borne squad on a
+ * road) does 0.47 m a tick; faster ones are sub-stepped so corner radii (0.6 m), arrival radii (2.5 m) and
+ * wall tests are never skipped over.
+ */
+export const MAX_STEP_M = 0.6;
+
+/** Advance along path with hull-turn limits and light separation, in sub-steps of at most MAX_STEP_M. */
 export function updateMovement(world: World, u: Unit): void {
   // In place: avoids one allocation per unit per tick (prev is only copied out by snapshots).
   u.prev.x = u.pos.x;
   u.prev.z = u.pos.z;
+  // Its road speed, not its last speed: a unit starts, or leaves a waypoint, at full speed within a tick.
+  const top = (u.mounted ? motorSpeed(world) : u.def.speed) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
+  const n = Math.max(1, Math.ceil((top * world.dt) / MAX_STEP_M));
+  for (let i = 1; i <= n; i++) moveStep(world, u, world.dt / n, i === n);
+}
+
+/** One sub-step of `dt` s; `endOfTick`: the tick's final one (separation runs once a tick). */
+function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   u.moving = false;
   u.speedNow = 0;
   if (u.fixed || u.hp <= 0 || aboard(u) || u.ridingTankId != null) return;
@@ -339,14 +358,14 @@ export function updateMovement(world: World, u: Unit): void {
   const wantsMove = u.path.length > 0 && u.pathIdx < u.path.length;
   // Not trying to walk this tick (idle, packing a gun, mounting): the displacement watchdog only
   // counts time spent trying.
-  if (handleSetupBeforeMove(world, u, wantsMove) || handleMount(world, u, wantsMove)) {
+  if (handleSetupBeforeMove(u, wantsMove, dt) || handleMount(world, u, wantsMove)) {
     u.movedAt = world.time;
     return;
   }
   if (!wantsMove) {
     u.movedAt = world.time;
-    faceStopped(world, u);
-    if ((world.tick + u.id) % (world.aliveUnits.length > 1000 ? 14 : 6) === 0) separate(world, u, 1.8);
+    faceStopped(u, dt);
+    if (endOfTick && (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 14 : 6) === 0) separate(world, u, 1.8);
     return;
   }
   u.faceHeading = undefined;
@@ -422,7 +441,8 @@ export function updateMovement(world: World, u: Unit): void {
   if (!esc && world.time < u.boxedUntil) esc = wp;
   const want = headingTo(u.pos, esc ?? wp);
   const veh = u.def.kind === 'vehicle';
-  const turnRate = (veh ? u.def.hullTurnDegps : 360) * DEG * world.dt;
+  // The turning circle stays that of scale 1: a driving hull (or a marching squad) turns faster in proportion.
+  const turnRate = (veh ? u.def.hullTurnDegps : 360) * DEG * dt * moveScale(world);
   u.heading = turnToward(u.heading, want, turnRate);
   // Vehicles must roughly face the waypoint before driving (no instant pivot exposing armour).
   const misalign = Math.abs(angleDiff(u.heading, want));
@@ -439,7 +459,7 @@ export function updateMovement(world: World, u: Unit): void {
     if (requeue(world, u)) return;
   } else queuedSince.delete(u);
   const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
-  const step = Math.min(s * world.dt, d);
+  const step = Math.min(s * dt, d);
   const nx = u.pos.x + Math.cos(u.heading) * step;
   const nz = u.pos.z + Math.sin(u.heading) * step;
   const nav = world.navFor(u);
@@ -519,20 +539,20 @@ export function updateMovement(world: World, u: Unit): void {
     }
   }
   u.moving = moved && step > 0.001;
-  u.speedNow = step / world.dt;
+  u.speedNow = step / dt;
   if (!veh && u.def.kind === 'infantry') u.turret = u.heading;
-  if (veh && u.targetId === null) u.turret = turnToward(u.turret, u.heading, u.def.turretTurnDegps * DEG * world.dt);
-  if ((world.tick + u.id) % (world.aliveUnits.length > 1000 ? 6 : 3) === 0) separate(world, u, world.aliveUnits.length > 1000 ? 3.5 : 3);
+  if (veh && u.targetId === null) u.turret = turnToward(u.turret, u.heading, u.def.turretTurnDegps * DEG * dt);
+  if (endOfTick && (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 6 : 3) === 0) separate(world, u, world.aliveUnits.length > 1000 ? 3.5 : 3);
 }
 
 /**
  * 5.1: a stopped vehicle with `faceHeading` set (TACTICS: hull toward the threat) turns toward it at its
  * hull rate every tick (smooth, instead of heading steps in the 0.4 s think); cleared once it faces it.
  */
-function faceStopped(world: World, u: Unit): void {
+function faceStopped(u: Unit, dt: number): void {
   const h = u.faceHeading;
   if (h === undefined || u.def.kind !== 'vehicle') return;
-  u.heading = turnToward(u.heading, h, u.def.hullTurnDegps * DEG * world.dt);
+  u.heading = turnToward(u.heading, h, u.def.hullTurnDegps * DEG * dt);
   if (Math.abs(angleDiff(u.heading, h)) < 1e-6) u.faceHeading = undefined;
 }
 

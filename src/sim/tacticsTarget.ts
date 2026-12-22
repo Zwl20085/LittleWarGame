@@ -63,7 +63,9 @@ function friendNear(world: World, u: Unit, t: Unit, r: number): boolean {
 export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number {
   let b = 0;
   if (w.fireMode === 'ballistic') {
-    const safe = w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM;
+    // 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts).
+    const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
+    const safe = (w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM) + wider;
     if (friendNear(world, u, t, safe)) return VETO;
   } else if (w.penetration >= TACTICS.atPenetration && armoured(t) && flankShot(u.pos, t)) {
     b += TACTICS.flankBonus;

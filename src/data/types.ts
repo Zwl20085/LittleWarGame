@@ -372,6 +372,10 @@ export interface LargeScaleRules {
 }
 
 export interface Rules {
+  /** 5.1: multiplies every unit's movement speed (data/moveScale.ts). */
+  readonly move_speed_scale?: number;
+  /** 5.1: multiplies the blast radius of howitzer and mortar shells (data/artySplash.ts). */
+  readonly arty_splash_scale?: number;
   readonly proposed_defaults: {
     readonly large_scale?: LargeScaleRules;
     readonly army_scale?: number;
@@ -556,6 +560,10 @@ export interface Rules {
 }
 
 export interface GameData {
+  /** 5.1: movement-speed scale already applied to `units` (data/moveScale.ts). */
+  readonly moveScale?: number;
+  /** 5.1: blast-radius scale already applied to the ballistic `weapons` (data/artySplash.ts). */
+  readonly artySplash?: number;
   readonly units: ReadonlyMap<string, UnitDef>;
   readonly weapons: ReadonlyMap<string, WeaponDef>;
   readonly rules: Rules;

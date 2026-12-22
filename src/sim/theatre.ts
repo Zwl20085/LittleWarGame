@@ -20,6 +20,7 @@ import { frontDensity } from './doctrines';
 import type { Faction, Front, FrontOrder, Objective, Unit, Zone } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { marchClock } from './moveScale';
 
 /**
  * AI supreme HQ (2.0, docs/COMMAND_V2.md §1; user: "最高统帅部仅负责全局战略设置"; "取消左中右三路设计").
@@ -565,7 +566,7 @@ function holdStance(world: World, f: Faction, s: Front, m: Meta, mine: number, c
   if (since < THEATRE.stanceMinS) return false;
   // 5.1 (theatreHold.ts): a fall-back holds until its riflemen are on the new line, then defends it.
   const fallBack = LINE_HOLD_AB.fallBackArrive && s.order.kind === 'fallBack';
-  if (fallBack && since < LINE_HOLD.arriveMaxS && !fallBackArrived(s, combat)) return false;
+  if (fallBack && marchClock(world, since) < LINE_HOLD.arriveMaxS && !fallBackArrived(s, combat)) return false;
   if ((m.calmSince >= 0 && world.time - m.calmSince >= THEATRE.calmS) || (since >= THEATRE.stanceMaxS && enemy < mine)) {
     if (fallBack) {
       issueFrontOrder(world, f, s, s.line ? order(world, 'defend', s.line.a, s.line.b) : order(world, 'defend', s.order.a));

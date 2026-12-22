@@ -2,6 +2,8 @@ import { parseCsv, num, bool, type CsvRow } from './csv';
 import { validateDoctrineRules } from './doctrineRules';
 import { validateFrontRules } from './frontRules';
 import { validateInfiltrationRules } from './infiltrationRules';
+import { artySplashOf, withSplash } from './artySplash';
+import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
 import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility } from './types';
 
@@ -115,7 +117,10 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   // 2.2 endurance (V22_SPEC §3.1): one documented lever, every weapon's ammo cost × multiplier.
   const ammoMul = rules.logistics?.ammo_cost_multiplier ?? 1;
   const effWeapons = ammoMul === 1 ? weapons : new Map([...weapons].map(([id, w]) => [id, { ...w, ammoCost: w.ammoCost * ammoMul }]));
-  return { units, weapons: effWeapons, rules, unitOrder: unitList.map((u) => u.id) };
+  const moveScale = moveScaleOf(rules);
+  const effUnits = moveScale === 1 ? units : new Map([...units].map(([id, u]) => [id, { ...u, speed: u.speed * moveScale }]));
+  const artySplash = artySplashOf(rules);
+  return { units: effUnits, weapons: withSplash(effWeapons, artySplash), rules, moveScale, artySplash, unitOrder: unitList.map((u) => u.id) };
 }
 
 /** rules.json `logistics` / `econ` (2.2): positive caps, rates and costs. */

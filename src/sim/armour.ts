@@ -5,6 +5,7 @@ import { armourMainShare } from './doctrines';
 import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { marchClock } from './moveScale';
 
 /**
  * 2.2 armour tactics (V22_SPEC §7). Tanks fight as an armoured group (≥ minGroup tanks moving and
@@ -124,7 +125,7 @@ export function armourSlots(world: World, s: Front, liners: readonly Unit[], slo
     blocks.set(s, st);
   }
   // An ordered line is held by every unit on it, the armour reserve included (fronts.test "binds a defend order").
-  const goal = blockGoal(tanks, foot, boundLine(s) ? { ...plan, reserveBackM: ARMOUR.lineReserveBackM } : plan, st, world.time);
+  const goal = blockGoal(tanks, foot, boundLine(s) ? { ...plan, reserveBackM: ARMOUR.lineReserveBackM } : plan, st, marchClock(world, world.time));
   tanks.forEach((u, i) => {
     const p = massSlot(goal.pos, plan.facing, i, tanks.length, 0, ARMOUR.spacing);
     slots[u.id] = world.navFor(u).nearestPassable(p, 40) ?? p;

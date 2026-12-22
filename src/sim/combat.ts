@@ -17,6 +17,8 @@ import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
 import { artilleryObserves } from './visionArtillery';
+import { aimAhead, standScore } from './artilleryAim';
+import { moveScale, scaledLead } from './moveScale';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -138,7 +140,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
       if (shellWorth(suit, housed, cluster) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
-      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t);
+      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
       if (t.id !== u.targetId && score <= bestScore) continue;
@@ -335,6 +337,16 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp));
 }
 
+/**
+ * Lead of a flat-trajectory round on a moving target (m along its course). At scale 1 there was none (a
+ * tank does 3-8 m in the round's flight, about its own hit radius); only the extra way of a faster target
+ * is led, from its real speed.
+ */
+function directLead(world: World, w: WeaponDef, t: Unit, range: number): number {
+  if (!t.moving || t.speedNow <= 0.05) return 0;
+  return scaledLead((t.speedNow * range) / w.muzzleSpeed, moveScale(world), () => 0);
+}
+
 function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const d = dist(u.pos, t.pos);
   const p = hitProbability({
@@ -343,7 +355,9 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
     terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
   });
   const hit = world.rngCombat.chance(p);
-  const aimPt: V3 = { x: t.pos.x, y: t.y + centerHeight(t), z: t.pos.z };
+  const g = world.data.rules.simulation.gravity_mps2;
+  const lead = directLead(world, w, t, d);
+  const aimPt: V3 = { x: t.pos.x + Math.cos(t.heading) * lead, y: t.y + centerHeight(t), z: t.pos.z + Math.sin(t.heading) * lead };
   if (!hit) {
     // Deterministic miss offset: lateral + long/short, decided now (no second pHit roll on impact).
     const bearing = headingTo(u.pos, t.pos);
@@ -353,7 +367,6 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
     aimPt.z += Math.sin(bearing) * lon + Math.cos(bearing) * lat;
     aimPt.y = world.terrain.heightAt(aimPt.x, aimPt.z) + 0.5;
   }
-  const g = world.data.rules.simulation.gravity_mps2;
   const dd = Math.hypot(aimPt.x - m.x, aimPt.y - m.y, aimPt.z - m.z);
   const tf = Math.max(0.05, dd / w.muzzleSpeed);
   const vel: V3 = { x: (aimPt.x - m.x) / tf, y: (aimPt.y - m.y) / tf + 0.5 * g * tf, z: (aimPt.z - m.z) / tf };
@@ -408,8 +421,9 @@ function leadPoint(world: World, w: WeaponDef, t: Unit, m: V3, g: number, prefer
   if (!t.moving || t.speedNow <= 0.05) return t.pos;
   const res = solveArc(m, { x: t.pos.x, y: world.terrain.heightAt(t.pos.x, t.pos.z), z: t.pos.z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
   if (!res.ok) return t.pos;
-  const lead = Math.min(DISPERSION.leadMaxM, t.speedNow * res.sol.tFlight * DISPERSION.leadFactor);
-  return { x: t.pos.x + Math.cos(t.heading) * lead, z: t.pos.z + Math.sin(t.heading) * lead };
+  // 5.1 moveScale.ts: the part the gunners do not lead stays what it was at scale 1.
+  const lead = scaledLead(t.speedNow * res.sol.tFlight, moveScale(world), (d) => Math.min(DISPERSION.leadMaxM, d * DISPERSION.leadFactor));
+  return aimAhead(t, lead); // 5.1 artilleryAim.ts: along its route
 }
 
 function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): boolean {

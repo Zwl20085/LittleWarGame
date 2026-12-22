@@ -8,6 +8,7 @@ import { boundOrder } from './frontref';
 import { isTank } from './armour';
 import { pairSpearheadDesant } from './tankDesant';
 import { isMotorized } from './upgradestats';
+import { marchClock } from './moveScale';
 
 /** 5.1: fronts.ts imports the formation dispersal from here (fronts.ts is at its 800-line limit). */
 export { disperseFront } from './formation';
@@ -86,7 +87,7 @@ export function eagerPush(world: World, f: Faction, s: Front, units: Unit[], anc
     st.massed = near;
     st.massNeed = Math.ceil(liners * EAGER.frontalMassShare);
     const maxWait = scale40 > 1 ? Math.min(20, EAGER.massWaitS) : EAGER.massWaitS;
-    if (near < st.massNeed && now - st.massSince < (ordered ? Math.min(maxWait, BOUND_MASS_WAIT_S) : maxWait)) push = false;
+    if (near < st.massNeed && marchClock(world, now - st.massSince) < (ordered ? Math.min(maxWait, BOUND_MASS_WAIT_S) : maxWait)) push = false;
   }
   if (push) {
     if (s.mode !== 'push') st.pushUntil = Math.max(st.pushUntil, now + EAGER.holdPatienceS * 0.5);

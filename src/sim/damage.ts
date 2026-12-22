@@ -162,7 +162,10 @@ export function resolveBlast(
   world: World, at: V3, radius: number, damage: number, suppression: number,
   attackerOwner: number, weaponId: string, kind: ProjectileKind | 'he', exclude: number | null, src = '?',
 ): void {
-  world.emit({ t: 'explosion', pos: at, radius, kind });
+  // 5.1: the wider burst of artillery (data/artySplash.ts) is against troops; works and buildings see the old
+  // radius, and so do the effects and sounds, which tell a mortar bomb from a howitzer shell by it.
+  const worksR = kind === 'shell' ? radius / (world.data.artySplash ?? 1) : radius;
+  world.emit({ t: 'explosion', pos: at, radius: worksR, kind });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
@@ -195,9 +198,9 @@ export function resolveBlast(
     addSuppression(world, u, suppression * fall * COVER[cover].supp * supMul);
     applyDamage(world, u, dmg, attackerOwner, weaponId, src);
   }
-  for (const f of world.forts) damageFort(world, f, at, radius, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);
+  for (const f of world.forts) damageFort(world, f, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);
   // 2.2 economic buildings (econ.ts): shellfire wrecks factories, offices and depots.
-  damageEconAt(world, at, radius, (kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage) * COMBAT.heTargetMul.fort);
+  damageEconAt(world, at, worksR, (kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage) * COMBAT.heTargetMul.fort);
 }
 
 function damageFort(world: World, f: Fort, at: V3, radius: number, damage: number, attackerOwner: number): void {

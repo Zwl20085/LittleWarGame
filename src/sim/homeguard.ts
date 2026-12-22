@@ -15,6 +15,7 @@ import { attackersStrength, beginThreats, keepTimely, noteAttackers, noteRecall,
 import type { Faction, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { moveScale } from './moveScale';
 
 export { defendingHome, fallBackHome, hqDuty, restoreOrders, saveOrders, thinkHomeGuard };
 
@@ -273,7 +274,7 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
     const aimed = d < HOME.contactM || aimedAt(world, f.id, u, hq);
     // Beyond scanM only a group that is actually closing in counts (a group aimed at us but
     // fighting elsewhere kept every army group at home for 10 min in the first build).
-    const closing = (tracks.get(gk)?.speed ?? 0) >= HOME.closingMps;
+    const closing = (tracks.get(gk)?.speed ?? 0) >= HOME.closingMps * moveScale(world);
     const w = d < HOME.contactM ? 1 : d < HOME.scanM ? (aimed ? 1 : closing ? HOME.offAxisWeight : HOME.offAxisIdleWeight) : aimed && closing ? clamp01(1 - (d - HOME.scanM) / (HOME.farM - HOME.scanM)) : 0;
     const eta = Math.max(0, d - HOME.noDigM) / Math.max(0.8, u.def.speed);
     if (aimed && d >= HOME.contactM && (d < HOME.scanM || closing)) {
@@ -579,7 +580,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
     const window = Math.max(0, ht.etaMean) + HOME.reachSlackS;
     const maxGroups = want >= army * HOME.allGroupsShare ? f.fronts.length : f.fronts.length - 1;
     const cands = f.fronts
-      .filter((s) => recallable(f, s) && !ht.recall.includes(s.id) && (groups.get(s.id)?.n ?? 0) > 0 && dist(centre(s.id), hq) / HOME.marchMps <= window)
+      .filter((s) => recallable(f, s) && !ht.recall.includes(s.id) && (groups.get(s.id)?.n ?? 0) > 0 && dist(centre(s.id), hq) / (HOME.marchMps * moveScale(world)) <= window)
       // Round 4: an assault / storm under way is not called off (op success −3.7 pts in round 3), unless the enemy is at the gates.
       .filter((s) => !stormOn() || !storming(s) || ht.eta <= HOME.gatesEtaS)
       .map((s) => {
@@ -593,7 +594,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
     for (const c of cands) {
       if (have >= want || ht.recall.length >= maxGroups) break;
       // 5.1 (homeForecast.ts): only for the value that arrives before this front could come back later.
-      const back = dist(centre(c.s.id), hq) / HOME.marchMps;
+      const back = dist(centre(c.s.id), hq) / (HOME.marchMps * moveScale(world));
       if (!recallTimely(f, have, HOME.overmatch, back)) continue;
       noteRecall(f, c.s.id, back);
       ht.recall = [...ht.recall, c.s.id];
@@ -610,7 +611,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
     }
   }
   // 5.1: a recalled front goes back out as soon as the home holds without it against what it was recalled for.
-  const kept = keepTimely(f, ht.recall, have, HOME.overmatch, (id) => groups.get(id)?.value ?? 0, (id) => dist(centre(id), hq) / HOME.marchMps);
+  const kept = keepTimely(f, ht.recall, have, HOME.overmatch, (id) => groups.get(id)?.value ?? 0, (id) => dist(centre(id), hq) / (HOME.marchMps * moveScale(world)));
   for (const id of ht.recall) if (!kept.includes(id)) have -= groups.get(id)?.value ?? 0;
   if (kept.length !== ht.recall.length) ht.recall = kept;
   ht.committed = have - ht.garrison;
