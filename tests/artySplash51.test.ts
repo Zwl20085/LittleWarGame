@@ -47,11 +47,14 @@ describe('artillery splash scale', () => {
       const hp = u.hp;
       resolveBlast(w, { x: p.x, y: w.terrain.heightAt(p.x, p.z), z: p.z }, shell.blastRadius, shell.damage, 0, 0, shell.id, 'shell', null);
       const fx = w.fx.find((e) => e.t === 'explosion');
-      return { lost: hp - u.hp, radius: fx && 'radius' in fx ? fx.radius : -1 };
+      return { lost: hp - u.hp, radius: fx?.t === 'explosion' ? fx.radius : -1, burst: fx?.t === 'explosion' ? fx.burst : -1 };
     });
     expect(hit[0].lost).toBe(0);
     expect(hit[1].lost).toBeGreaterThan(0);
     expect(hit[1].radius).toBeCloseTo(hit[0].radius);
+    // What is drawn follows the wider blast; without a scale the event is as it always was.
+    expect(hit[0].burst).toBeUndefined();
+    expect(hit[1].burst).toBeCloseTo(18 * K);
   });
 
   it('keeps the wider burst off own troops', () => {

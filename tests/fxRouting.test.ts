@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { farBoost } from '../src/render/fx/fxSystem';
 import { FX_LOOK } from '../src/render/fx/materials';
-import { ORDNANCE, ordnanceScale, planExplosion, planMuzzle, tracerLook } from '../src/render/fx/ordnance';
+import { burstScale, ORDNANCE, ordnanceScale, planExplosion, planMuzzle, tracerLook } from '../src/render/fx/ordnance';
 import { RECIPES } from '../src/render/fx/recipes';
 import { HAZE, HazeField, STREAM, Streams } from '../src/render/fx/streams';
 import { TownFires } from '../src/render/fx/towns';
@@ -19,6 +19,18 @@ describe('ordnance scale', () => {
     expect(ordnanceScale(4, 'he')).toBeGreaterThanOrEqual(ORDNANCE.heMin);
     expect(ordnanceScale(1000, 'he')).toBe(ORDNANCE.heMax);
     expect(ordnanceScale(Number.NaN, 'ap')).toBe(ORDNANCE.apBase);
+  });
+});
+
+describe('drawn burst size (5.1 artillery splash scale)', () => {
+  it('follows the wider blast, while the ordnance is still told by its own radius', () => {
+    expect(burstScale(18, 27)).toBeCloseTo(1.5);
+    expect(burstScale(12, 18)).toBeCloseTo(1.5);
+    expect(burstScale(18)).toBe(1);
+    expect(burstScale(18, 9)).toBe(1);
+    expect(burstScale(0, 5)).toBe(1);
+    expect(burstScale(18, Number.NaN)).toBe(1);
+    expect(planExplosion(12, 'shell', 'ground', 0).scale).toBe(ORDNANCE.mortar);
   });
 });
 

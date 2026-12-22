@@ -38,6 +38,11 @@ export function ordnanceScale(radius: number, kind: BlastKind): number {
   return Math.min(ORDNANCE.heMax, Math.max(ORDNANCE.heMin, ORDNANCE.heBase + ORDNANCE.hePerM * r));
 }
 
+/** Drawn size over the ordnance's own for an event whose blast is wider than its `radius` (5.1 artillery splash scale); 1 without `burst`. */
+export function burstScale(radius: number, burst?: number): number {
+  return burst !== undefined && Number.isFinite(burst) && radius > 0 && burst > radius ? burst / radius : 1;
+}
+
 export interface ScarPlan {
   readonly radius: number;
   readonly soot: number;

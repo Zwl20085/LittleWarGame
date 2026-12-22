@@ -12,7 +12,7 @@ import { FX_MARKS_ON, fxMarks } from './fxMarks';
 import { ChimneyLayer } from './chimneyLayer';
 import { FxSystem } from './fxSystem';
 import { NEVER, REC, REC_FLOATS } from './layout';
-import { planExplosion, planMuzzle, tracerLook, type BlastKind, type Surface } from './ordnance';
+import { burstScale, planExplosion, planMuzzle, tracerLook, type BlastKind, type Surface } from './ordnance';
 import { HOT } from './recipes/palette';
 import type { TrailLook } from './ribbons';
 import { eventSeed, hashFinal, hashMix, makeRng, strCode } from './rng';
@@ -195,7 +195,7 @@ export class FxRouter {
     switch (e.t) {
       case 'muzzle': this.muzzle(e.pos.x, e.pos.y, e.pos.z, e.dir, e.big, e.weapon, seed); break;
       case 'tracer': this.tracer(e.from, e.to, e.weapon, e.hit, seed); break;
-      case 'explosion': this.explosion(e.pos.x, e.pos.y, e.pos.z, e.radius, e.kind, seed); break;
+      case 'explosion': this.explosion(e.pos.x, e.pos.y, e.pos.z, e.radius, e.kind, seed, burstScale(e.radius, e.burst)); break;
       case 'ricochet':
         this.fire('impact.ricochet', e.pos.x, e.pos.y, e.pos.z, 1, seed);
         break;
@@ -269,7 +269,7 @@ export class FxRouter {
     return 'ground';
   }
 
-  private explosion(x: number, y: number, z: number, radius: number, kind: BlastKind, seed: number): void {
+  private explosion(x: number, y: number, z: number, radius: number, kind: BlastKind, seed: number, size = 1): void {
     const ground = this.heightAt(x, z);
     const lift = y - ground;
     const surface = this.surface(x, y, z, kind);
@@ -281,11 +281,12 @@ export class FxRouter {
       const j = Math.min(t.nz - 1, Math.max(0, Math.round(z / t.cell)));
       oy = t.waterSurface[j * t.nx + i];
     }
-    this.fire(plan.recipe, x, oy, z, plan.scale, seed);
+    // `size`: flash, smoke and dust as wide as the blast; scars, town fires and shake keep the ordnance's own.
+    this.fire(plan.recipe, x, oy, z, plan.scale * size, seed);
     if (plan.scar) (this.scars ?? this.sys.decals).stamp(x, z, plan.scar.radius, plan.scar.soot, plan.scar.earth, seed);
-    if (plan.light > 0) this.fireLights?.explosion(x, y, z, plan.light * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
+    if (plan.light > 0) this.fireLights?.explosion(x, y, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
     if (plan.recipe === 'impact.ground' && plan.scale >= PLUME_SHADOW.minScale) {
-      const s = plan.scale;
+      const s = plan.scale * size;
       this.castShadow(x, z, PLUME_SHADOW.height * s, PLUME_SHADOW.radius * s, PLUME_SHADOW.dark, PLUME_SHADOW.life, seed);
     }
     if (plan.townHeat > 0) this.towns.addHeat(x, z, plan.townHeat);

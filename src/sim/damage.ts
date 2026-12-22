@@ -163,9 +163,9 @@ export function resolveBlast(
   attackerOwner: number, weaponId: string, kind: ProjectileKind | 'he', exclude: number | null, src = '?',
 ): void {
   // 5.1: the wider burst of artillery (data/artySplash.ts) is against troops; works and buildings see the old
-  // radius, and so do the effects and sounds, which tell a mortar bomb from a howitzer shell by it.
+  // radius, and so do sounds and the effects' choice of mortar bomb or howitzer shell; `burst` sizes what is drawn.
   const worksR = kind === 'shell' ? radius / (world.data.artySplash ?? 1) : radius;
-  world.emit({ t: 'explosion', pos: at, radius: worksR, kind });
+  world.emit({ t: 'explosion', pos: at, radius: worksR, kind, ...(radius > worksR ? { burst: radius } : {}) });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
