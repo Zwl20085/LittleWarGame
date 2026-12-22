@@ -9,6 +9,7 @@ import { eligibleCapturer } from './capture';
 import { leaveStructure } from './structures';
 import { HOME, homeOn, HQ_POINT } from './homeguard';
 import { spreadPoint } from './formation';
+import { errandOf, HOME_SPREAD_AB, postOnWork, reservePlace, roomOnWork } from './homeSpread';
 import type { Front, Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -35,24 +36,38 @@ function guardPost(world: World, u: Unit, hq: V2, bearing: number): V2 {
     }
     return first!;
   }
-  let best: { a: V2; b: V2; facing: number } | null = null;
+  let best: { id: number; a: V2; b: V2; facing: number } | null = null;
   let bestScore = Infinity;
   for (const w of world.forts) {
     if (w.owner !== u.owner || w.hp <= 0 || w.progress < 1 || (w.kind !== 'trench' && w.kind !== 'sandbag') || !w.start || !w.end) continue;
     const d = dist(w.pos, hq);
     if (d > HOME.worksRadiusM) continue;
     const off = Math.abs(angleDiff(headingTo(hq, w.pos), bearing));
-    if (off > 1.1) continue;
+    if (off > 1.1 || !roomOnWork(world, u, w)) continue;
     const score = off + (((u.id + w.id) * 7) % 5) * 0.05;
-    if (score < bestScore) { bestScore = score; best = { a: w.start, b: w.end, facing: w.facing }; }
+    if (score < bestScore) { bestScore = score; best = { id: w.id, a: w.start, b: w.end, facing: w.facing }; }
   }
+  postOnWork(world, u, best?.id ?? null);
   if (best) {
     const t = s + 0.5;
     const p = { x: best.a.x + (best.b.x - best.a.x) * t, z: best.a.z + (best.b.z - best.a.z) * t };
     return { x: p.x - Math.cos(best.facing) * 2, z: p.z - Math.sin(best.facing) * 2 };
   }
   const a = bearing + s * 1.4;
-  return postAt(world, u, { x: hq.x + Math.cos(a) * HOME.sandbagR * 0.9, z: hq.z + Math.sin(a) * HOME.sandbagR * 0.9 });
+  const edge = { x: hq.x + Math.cos(a) * HOME.sandbagR * 0.9, z: hq.z + Math.sin(a) * HOME.sandbagR * 0.9 };
+  return (HOME_SPREAD_AB.on ? reservePlace(world, u, edge) : null) ?? postAt(world, u, edge);
+}
+
+/** A guard with no errand in a breach stands at its reserve place and fires from there; one in a building stays in it (false). */
+function standBy(world: World, u: Unit, foe: Unit | null): boolean {
+  if (u.fortId !== null) return false;
+  const p = reservePlace(world, u, u.pos);
+  if (!p) return false;
+  u.status = 'status.homeGuard';
+  if (dist(u.pos, p) > 4) moveTo(world, u, p);
+  else stop(u);
+  selectTarget(world, u, foe?.pos ?? null);
+  return true;
 }
 
 /**
@@ -74,7 +89,10 @@ export function thinkHomeGuard(world: World, u: Unit): boolean {
     if (d < bd) { bd = d; foe = e; }
   }
   u.status = 'status.homeGuard';
-  if (foe && bd < HOME.sandbagR + 40) {
+  // 5.1 (homeSpread.ts): with the guards shared out, only those sent at an intruder leave their posts.
+  const errand = foe && bd < HOME.sandbagR + 40 && HOME_SPREAD_AB.on && u.def.kind !== 'crew' ? errandOf(world, u, false) : null;
+  if (errand?.kind === 'foe') foe = world.unitAlive(errand.foe) ?? foe;
+  if (foe && bd < HOME.sandbagR + 40 && errand?.kind !== 'reserve') {
     if (u.def.kind !== 'crew') moveTo(world, u, foe.pos);
     else if (u.path.length === 0) stop(u);
     selectTarget(world, u, foe.pos);
@@ -110,6 +128,9 @@ export function hqDuty(world: World, u: Unit): boolean {
   if (!holder && !(ht.breach && u.def.kind !== 'crew')) return false;
   const hq = world.hqPos(u.owner);
   const r = world.data.rules.victory.command_radius_m;
+  // 5.1 (homeSpread.ts): a few on the point, a few at each group of intruders, the rest spread round the HQ.
+  const errand = !holder && HOME_SPREAD_AB.on ? errandOf(world, u, true) : null;
+  if (u.fortId !== null && errand?.kind === 'reserve') return false;
   if (u.fortId !== null) {
     if (dist(u.pos, hq) <= r * 0.8) return false;
     leaveStructure(world, u);
@@ -123,8 +144,10 @@ export function hqDuty(world: World, u: Unit): boolean {
     if (d < bd) { bd = d; foe = e; }
     if (d <= r + HQ_POINT.breachPadM && eligibleCapturer(world, e) && (!inside || d < dist(inside.pos, hq))) inside = e;
   }
+  if (errand?.kind === 'reserve' && standBy(world, u, inside ?? foe)) return true;
+  if (errand?.kind === 'foe') inside = world.unitAlive(errand.foe) ?? inside;
   u.status = 'status.homeGuard';
-  if (inside && !holder) moveTo(world, u, inside.pos);
+  if (inside && !holder && errand?.kind !== 'point') moveTo(world, u, inside.pos);
   else {
     const a = (spreadOf(u) + 0.5) * Math.PI * 2;
     const post = navPost(world, u, { x: hq.x + Math.cos(a) * HQ_POINT.postR, z: hq.z + Math.sin(a) * HQ_POINT.postR }, 20);
