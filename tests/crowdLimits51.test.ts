@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { chargesFoe, CROWD_LIMITS, CROWD_LIMITS_AB, laneEndM } from '../src/sim/crowdLimits';
+import { chargesFoe, CROWD_LIMITS, CROWD_LIMITS_AB, laneAcrossRiver, laneEndM } from '../src/sim/crowdLimits';
 import { CORRIDOR } from '../src/sim/corridor';
+import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
+import type { World } from '../src/sim/world';
 
 const squad = (id: number, x: number, over: Partial<Unit> = {}): Unit =>
   ({ id, hp: 100, pos: { x, z: 0 }, opRole: 'garrison', opObjective: 'obj_1', ...over }) as unknown as Unit;
@@ -41,6 +43,18 @@ describe('storm lanes', () => {
       expect(laneEndM({ targetCity: 2, op: 'siege' })).toBe(CORRIDOR.minRouteM);
     } finally {
       CROWD_LIMITS_AB.stormLane = true;
+    }
+  });
+
+  it('are of no use with a river between the squad and its goal', () => {
+    const world = { terrain: { groundAt: (x: number) => (x > 100 && x < 120 ? Ground.Water : Ground.Open) } } as unknown as World;
+    expect(laneAcrossRiver(world, { x: 0, z: 0 }, { x: 300, z: 0 })).toBe(true);
+    expect(laneAcrossRiver(world, { x: 0, z: 0 }, { x: 90, z: 0 })).toBe(false);
+    CROWD_LIMITS_AB.dryLane = false;
+    try {
+      expect(laneAcrossRiver(world, { x: 0, z: 0 }, { x: 300, z: 0 })).toBe(false);
+    } finally {
+      CROWD_LIMITS_AB.dryLane = true;
     }
   });
 });

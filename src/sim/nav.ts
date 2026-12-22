@@ -4,14 +4,13 @@ import {
   FieldPool, fieldPool, NAV_CELL, navBase, sampleBase, searchScratch, setFieldBudgetBytes,
   type NavBase, type SearchScratch,
 } from './navPool';
+import { bankNode, GOAL_LATTICE } from './goalLattice';
 import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
 
 export { setFieldBudgetBytes };
 
-/** Flow-field goals snap to this lattice (fewer distinct fields to build and cache). */
-const GOAL_LATTICE_M = 128;
 /** Passable regions of at most this many cells are closed (pathing traps, see pruneIslands). */
 const ISLAND_MAX_CELLS = 6;
 /**
@@ -514,6 +513,12 @@ export class NavGrid {
     return FieldPool.warms;
   }
 
+  /** The passable cell a long route to `goal` is searched for: its lattice node on the goal's own bank (goalLattice.ts), else its own cell. */
+  private fieldGoal(goal: V2): V2 | null {
+    const wet = (x: number, z: number): boolean => this.terrain.groundAt(x, z) === Ground.Water;
+    return bankNode(goal, (n) => this.nearestPassable(n, GOAL_LATTICE.stepM * 0.75), wet) ?? this.nearestPassable(goal, 48);
+  }
+
   /**
    * Dijkstra cost-to-goal field shared by every unit heading to the same (quantised) goal.
    * Thousands of units can then path in O(path length) instead of one A* each. The field is
@@ -522,9 +527,7 @@ export class NavGrid {
   flowField(goal: V2, rewindNow = true): FlowField | null {
     // Snap goals to a coarse lattice so whole formations (and successive horizon stretches)
     // share one field; the exact last stretch is a short local search (pathByField).
-    const q = GOAL_LATTICE_M;
-    const snapped = { x: Math.round(goal.x / q) * q, z: Math.round(goal.z / q) * q };
-    const g0 = this.nearestPassable(snapped, q * 0.75) ?? this.nearestPassable(goal, 48);
+    const g0 = this.fieldGoal(goal);
     if (!g0) return null;
     const gi = this.idx(g0);
     const pool = this.pool;
@@ -722,9 +725,7 @@ export class NavGrid {
 
   /** Can `a` reach `b` on this grid (O(1) via precomputed connected regions)? */
   connected(a: V2, b: V2): boolean {
-    const q = GOAL_LATTICE_M;
-    const snapped = { x: Math.round(b.x / q) * q, z: Math.round(b.z / q) * q };
-    const g0 = this.nearestPassable(snapped, q * 0.75) ?? this.nearestPassable(b, 48);
+    const g0 = this.fieldGoal(b);
     if (!g0) return false;
     const s0 = this.nearestPassable(a, 24);
     if (!s0) return false;

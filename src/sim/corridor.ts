@@ -2,8 +2,9 @@ import { frontById } from './frontref';
 import { sharedTargetShare } from './ringSlots';
 import { DOCTRINE } from './doctrine';
 import { STORM } from './storm';
-import { CROSSING_GATE_AB, gateQueued } from './crossingGate';
-import { laneEndM } from './crowdLimits';
+import { gateQueued } from './crossingGate';
+import { gated } from './stormGate';
+import { laneAcrossRiver, laneEndM } from './crowdLimits';
 import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -49,6 +50,7 @@ export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
   const target = s.targetPos;
   const d = dist(u.pos, target);
   if (d < laneEndM(s) || dist(dest, target) > CORRIDOR.goalNearTargetM) return null;
+  if (d < CORRIDOR.minRouteM && laneAcrossRiver(world, u.pos, dest)) return null;
   const home = headingTo(target, world.hqPos(f.id));
   const half = halfArcOf(s);
   const w = (2 * half) / share.k;
@@ -179,7 +181,7 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
   routeDeck.set(u, used);
   const nav = world.navFor(u);
   const proxy = (b: Deck): number => dist(u.pos, b) + dist(b, dest);
-  const timed = CROSSING_GATE_AB.on;
+  const timed = gated(world, u);
   const speed = Math.max(0.5, u.def.speed);
   const scoreOf = (c: number, load: number): number => (timed ? c / speed + (load * BRIDGE_CHOICE.deckFlowS) / moveScale(world) : c * (1 + BRIDGE_CHOICE.loadWeight * load));
   const base = proxy(bs[used]);

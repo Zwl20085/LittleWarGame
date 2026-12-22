@@ -1,5 +1,7 @@
 import { FORMATION } from './formationTable';
+import { waitPlace } from './gateRoom';
 import { moveScale } from './moveScale';
+import { gateCap, gated, gatesOn } from './stormGate';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -30,6 +32,9 @@ export const GATE = {
   slotM: Math.max(...Object.values(FORMATION).map((r) => r.minGapM)),
   rows: 8,
   colsPerSide: 4,
+  /** At most this many units without a slot or free ground (gateRoom.ts) stand within overflowR (m) of one another; more go on to the deck. */
+  overflowN: 12,
+  overflowR: 40,
   /** A slot is used only when its foot route to the deck end is at most this x the straight way (no slot behind a ravine or a wood); A* budget (nav cells). */
   routeStretch: 1.3,
   /** No house within this of a slot (m, square), sampled every slotClearStepM. */
@@ -68,7 +73,8 @@ export const GATE = {
 
 /**
  * A/B switch (scripts and tests): off = no gate, and corridor.chooseBridge keeps its pre-gate scoring.
- * OFF BY DEFAULT pending a Lead decision: on seeds 3 / 7 to 600 s the gate cut stuck episodes and the
+ * On for storms on a capital only (stormGate.ts). For every front OFF BY DEFAULT pending a Lead decision:
+ * on seeds 3 / 7 to 600 s the gate cut stuck episodes and the
  * crowds at decks but slowed full-game crossings and broke four crossing tests (report of 2026-12-21).
  */
 export const CROSSING_GATE_AB = { on: false };
@@ -138,7 +144,7 @@ function deckOnRoute(world: World, from: V2, pts: readonly V2[]): number {
 
 /** After a route is planned: remember the deck it crosses toward a goal on the other bank (or forget). */
 export function noteRoute(world: World, u: Unit): void {
-  if (!CROSSING_GATE_AB.on || !u.dest || !eligible(u)) return;
+  if (!gatesOn() || !u.dest || !eligible(u) || !gated(world, u)) return;
   const i = deckOnRoute(world, u.pos, u.path);
   const b = world.terrain.bridges[i];
   if (!b || sideOf(b, u.pos) === sideOf(b, u.dest)) {
@@ -228,7 +234,7 @@ function load(world: World, owner: number, b: Deck, side: number, g: Gate): numb
 
 /** Queued units at owner's gate on deck `deck`, bank `side` (corridor.deckLoad: the queue counts toward the deck's load). */
 export function gateQueued(world: World, owner: number, deck: number, side: number): number {
-  if (!CROSSING_GATE_AB.on) return 0;
+  if (!gatesOn()) return 0;
   const g = gatesOf.get(world)?.get(keyOf(owner, deck, side));
   return g ? g.queue.length : 0;
 }
@@ -265,7 +271,7 @@ function releaseHead(world: World, g: Gate, key: string, b: Deck, owner: number,
     dissolve(world, g);
     return;
   }
-  if (g.queue.length === 0 || world.time < g.nextAt || load(world, owner, b, side, g) >= GATE.approachCap) return;
+  if (g.queue.length === 0 || world.time < g.nextAt || load(world, owner, b, side, g) >= gateCap()) return;
   const e = endOf(b, side);
   let u = world.units.get(g.queue[0])!;
   for (const id of g.queue) {
@@ -317,8 +323,27 @@ function moveUp(world: World, g: Gate, slot: number): void {
   walkToSlot(world, pick, g.slots[slot]);
 }
 
-/** Walk `u` to the free slot nearest to it (or stand where it is when none is free / reachable). */
-function stage(world: World, g: Gate, u: Unit, b: Deck, side: number, goal: V2, deck: number, key: string): void {
+/** Units of the gate standing without a slot within overflowR of `p`. */
+const overflowNear = (world: World, g: Gate, p: V2): number =>
+  g.queue.filter((id) => {
+    const o = world.units.get(id)!;
+    return holds.get(o)!.slot < 0 && dist(o.pos, p) <= GATE.overflowR;
+  }).length;
+
+/** Free ground for a unit without a slot (gateRoom.ts): off the road, clear of houses, a dry way there. */
+function roomFor(world: World, g: Gate, u: Unit, e: V2): V2 | null {
+  const nav = world.navFor(u);
+  const taken = [...g.slots!, ...g.queue.map((id) => holds.get(world.units.get(id)!)!.at)];
+  const open = (p: V2): boolean =>
+    world.terrain.inBounds(p.x, p.z) && nav.walkableXZ(p.x, p.z) && world.terrain.groundAt(p.x, p.z) !== Ground.Road && clearOfHouses(world, p) && dryLine(world, u.pos, p);
+  return waitPlace(u.pos, e, taken, GATE.slotM, open);
+}
+
+/**
+ * Walk `u` to the free slot nearest to it, else to free ground (roomFor), or let it stand where it is when there is none.
+ * False (not staged, it goes on) where `overflowN` stand so already.
+ */
+function stage(world: World, g: Gate, u: Unit, b: Deck, side: number, goal: V2, deck: number, key: string): boolean {
   g.slots ??= slotsOf(world, b, side);
   const nav = world.navFor(u);
   const used = new Set(g.queue.map((id) => holds.get(world.units.get(id)!)?.slot ?? -1));
@@ -327,9 +352,12 @@ function stage(world: World, g: Gate, u: Unit, b: Deck, side: number, goal: V2, 
     if (used.has(i) || !nav.walkableXZ(g.slots[i].x, g.slots[i].z)) continue;
     if (best < 0 || dist(u.pos, g.slots[i]) < dist(u.pos, g.slots[best])) best = i;
   }
-  holds.set(u, { key, deck, side, slot: best, at: best >= 0 ? { ...g.slots[best] } : { x: u.pos.x, z: u.pos.z }, goal: { ...goal } });
+  const spot = best >= 0 ? g.slots[best] : roomFor(world, g, u, endOf(b, side));
+  if (!spot && overflowNear(world, g, u.pos) >= GATE.overflowN) return false;
+  holds.set(u, { key, deck, side, slot: best, at: { ...(spot ?? u.pos) }, goal: { ...goal } });
   g.queue = [...g.queue, u.id];
-  walkToSlot(world, u, best >= 0 ? g.slots[best] : null);
+  walkToSlot(world, u, spot);
+  return true;
 }
 
 /** Route `u` to `slot`; when it cannot get there (or has none) it stands where it is, and that becomes its spot (no re-planning every step). */
@@ -353,7 +381,7 @@ function walkToSlot(world: World, u: Unit, slot: V2 | null): void {
  * staging (true when the unit switched deck and re-planned).
  */
 export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: () => boolean): void {
-  if (!CROSSING_GATE_AB.on) return;
+  if (!gatesOn()) return;
   const h = holds.get(u);
   const bs = world.terrain.bridges;
   if (h) {
@@ -371,7 +399,7 @@ export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: 
   if ((world.tick + u.id) % GATE.checkTicks !== 0 || !goal) return;
   const ref = routeDecks.get(u);
   const b = ref ? bs[ref.deck] : undefined;
-  if (!ref || !b || !eligible(u) || u.path.length <= u.pathIdx) return;
+  if (!ref || !b || !eligible(u) || !gated(world, u) || u.path.length <= u.pathIdx) return;
   const p = passed.get(u);
   if (p && p.deck === ref.deck && p.side === ref.side) return;
   if (sideOf(b, u.pos) !== ref.side || sideOf(b, goal) === ref.side) return;
@@ -386,7 +414,7 @@ export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: 
     g.transit = [...g.transit, { id: u.id, at: world.time }];
     return;
   }
-  if (g.queue.length === 0 && world.time >= g.nextAt && load(world, u.owner, b, ref.side, g) < GATE.approachCap) {
+  if (g.queue.length === 0 && world.time >= g.nextAt && load(world, u.owner, b, ref.side, g) < gateCap()) {
     letThrough(world, g, u, ref, null, b);
     return;
   }
@@ -394,7 +422,7 @@ export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: 
     tried.set(u, ref.deck);
     if (rechoose()) return;
   }
-  stage(world, g, u, b, ref.side, goal, ref.deck, key);
+  if (!stage(world, g, u, b, ref.side, goal, ref.deck, key)) passed.set(u, ref);
 }
 
 /**

@@ -37,7 +37,7 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   if (disperse(world, u, threat)) return true;
   if (goToGround(world, u, sn, threat)) return true;
   // 5.1 press: a storm with everybody in does not wait for the last tanks of the defence (duelStorm.closesIn).
-  if (!closesIn(world, world.factions[u.owner], s) && avoidTank(world, u, sn, boundLine(s), assaultBound(s))) return true;
+  if (!closesIn(world, world.factions[u.owner], s) && avoidTank(world, u, sn, boundLine(s), assaultBound(s), s.slots[u.id] ?? null)) return true;
   CTX.sense = sn;
   CTX.threat = threat;
   CTX.slot = s.slots[u.id] ?? null;

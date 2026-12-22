@@ -1,4 +1,6 @@
 import { CORRIDOR } from './corridor';
+import { dryLine } from './goalLattice';
+import { Ground } from './terrain';
 import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -13,7 +15,9 @@ import type { World } from './world';
  * - Storm: the lanes of the fronts on one target (corridor.ts) ended 900 m short of it. The waves of eight
  *   to twelve fronts then took the same road through the last village before the capital (seed 11, 1980-2100 s:
  *   79-89 units at 660 m from the HQ, half of them scattering from shells). Now the lanes of a storm on
- *   a capital reach in to `stormLaneM`.
+ *   a capital reach in to `stormLaneM`, unless a river lies between the squad and its goal: the crossing
+ *   decides the way there, and the via point, sliding with the squad's distance, jumped from bank to bank
+ *   (seed 11, 2280-2640 s, near bridge down: 50-86 squads walked back and forth for minutes).
  */
 export const CROWD_LIMITS = {
   chargeN: 10,
@@ -21,7 +25,7 @@ export const CROWD_LIMITS = {
 } as const;
 
 /** A/B switches (scripts only). */
-export const CROWD_LIMITS_AB = { charge: true, stormLane: true };
+export const CROWD_LIMITS_AB = { charge: true, stormLane: true, dryLane: true };
 
 /** Is garrison squad `u` one of the chargeN of `mates` (its garrison, `u` included or not) nearest to `foe`? Ties: the lower id. */
 export function chargesFoe(u: Unit, mates: Iterable<Unit>, foe: V2, chargeN: number = CROWD_LIMITS.chargeN): boolean {
@@ -41,3 +45,7 @@ export const garrisonCharges = (world: World, u: Unit, foe: V2): boolean => !CRO
 /** Units nearer than this to the shared target of front `s` leave the lane (m). */
 export const laneEndM = (s: Pick<Front, 'targetCity' | 'op'>): number =>
   CROWD_LIMITS_AB.stormLane && s.targetCity !== null && s.op === 'siege' ? CROWD_LIMITS.stormLaneM : CORRIDOR.minRouteM;
+
+/** Is a lane inside CORRIDOR.minRouteM of no use to a squad at `from` with goal `dest` (deep water between them)? */
+export const laneAcrossRiver = (world: World, from: V2, dest: V2): boolean =>
+  CROWD_LIMITS_AB.dryLane && !dryLine(from, dest, (x, z) => world.terrain.groundAt(x, z) === Ground.Water);

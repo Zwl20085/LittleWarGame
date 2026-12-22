@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { atGate, CROSSING_GATE_AB, GATE } from '../src/sim/crossingGate';
+import { frontById } from '../src/sim/frontref';
 import { FORMATION } from '../src/sim/formationTable';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
+import { STORM_GATE_AB } from '../src/sim/stormGate';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 
@@ -17,9 +19,10 @@ const DEFAULT_ON = CROSSING_GATE_AB.on;
 
 interface Run { crowd: number; last: number; firstAcross: number; lastAcross: number; across: number; staged: number; minStagedGap: number }
 
-/** `n` squads of faction 0 in a block 260-400 m before the deck nearest `at`, ordered to a line 300 m beyond it. */
-function run(on: boolean, n: number, at: V2): Run {
-  CROSSING_GATE_AB.on = on;
+/** `n` squads of faction 0 in a block 260-400 m before the deck nearest `at`, ordered to a line 300 m beyond it. `storm`: the gate of a front storming a capital only. */
+function run(on: boolean, n: number, at: V2, storm = false): Run {
+  CROSSING_GATE_AB.on = on && !storm;
+  STORM_GATE_AB.on = on && storm;
   const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: SCALE });
   const world = match.world;
   const nav = world.nav(false, 35);
@@ -41,6 +44,8 @@ function run(on: boolean, n: number, at: V2): Run {
     goals.push(nav.nearestPassable(q, 40) ?? q);
   }
   for (const u of units) u.behavior = 'advance';
+  const front = frontById(world.factions[0], world.factions[0].mainFront);
+  if (storm && front) Object.assign(front, { targetCity: 1, op: 'siege' });
   world.spatial.rebuild(world.aliveUnits);
   units.forEach((u, k) => moveTo(world, u, goals[k], true));
   const arrive = units.map(() => -1);
@@ -70,7 +75,7 @@ function run(on: boolean, n: number, at: V2): Run {
 }
 
 describe('crossing gate (crossingGate.ts)', () => {
-  afterEach(() => { CROSSING_GATE_AB.on = DEFAULT_ON; });
+  afterEach(() => { CROSSING_GATE_AB.on = DEFAULT_ON; STORM_GATE_AB.on = true; });
 
   it('36 squads at one deck: staged spread short of the river, no packed crowd at the deck, no slower', () => {
     const at = { x: 752, z: 2056 };
@@ -85,5 +90,17 @@ describe('crossing gate (crossingGate.ts)', () => {
     // Throughput: the last squad across (and at its goal) within +15 % of the ungated crossing.
     expect(on.lastAcross).toBeLessThanOrEqual(1.15 * off.lastAcross);
     expect(on.last).toBeLessThanOrEqual(1.15 * off.last);
+  }, 300_000);
+
+  it('the storm gate as shipped: 60 squads of a storm staged spread, fewer at the deck, no slower', () => {
+    const at = { x: 752, z: 2056 };
+    const off = run(false, 60, at, true);
+    const on = run(true, 60, at, true);
+    process.stdout.write(`STORM GATE 60: off crowd ${off.crowd}, last across ${off.lastAcross.toFixed(0)} s | on crowd ${on.crowd}, last across ${on.lastAcross.toFixed(0)} s, staged max ${on.staged}, closest ${on.minStagedGap.toFixed(1)} m\n`);
+    expect(on.across).toBe(60);
+    expect(on.staged).toBeGreaterThan(20);
+    expect(on.crowd).toBeLessThanOrEqual(0.75 * off.crowd);
+    expect(on.minStagedGap).toBeGreaterThanOrEqual(GATE.slotM * 0.8);
+    expect(on.lastAcross).toBeLessThanOrEqual(1.15 * off.lastAcross);
   }, 300_000);
 });

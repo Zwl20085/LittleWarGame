@@ -1,3 +1,4 @@
+import { alertPost } from './alertSpread';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
 import { coverNear, inOpen } from './tacticsCover';
@@ -20,15 +21,21 @@ import type { World } from './world';
 /**
  * Foot squad without anti-tank weapons facing a tank: wait in cover, else take the nearest cover,
  * else back off out of the gun's reach (not on a binding line: hold and go to ground there). On a
- * binding attack order it only waits while no friendly AT gun or tank is near.
+ * binding attack order it only waits while no friendly AT gun or tank is near. In a crowd of halted squads
+ * it goes on to cover of its own (alertSpread.ts; `slot`: its line slot).
  * Returns true when it controlled the unit.
  */
-export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, attackOrder = false): boolean {
+export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, attackOrder = false, slot: V2 | null = null): boolean {
   const tank = sn.tank;
   if (!tank || u.def.kind === 'vehicle' || hasAntiTank(u)) return false;
   // A binding attack goes on when our own anti-tank weapons are with us.
   if (attackOrder && antiTankNear(world, u)) return false;
   u.status = 'status.tankAlert';
+  const post = holdLine ? null : alertPost(world, u, tank.pos, slot);
+  if (post) {
+    moveTo(world, u, post);
+    return true;
+  }
   if (!inOpen(world, u)) {
     stop(u);
     return true;
