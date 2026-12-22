@@ -1,5 +1,6 @@
 import { isTank } from './armour';
 import { homeFor } from './behaviorUtil';
+import { closesIn } from './duelStorm';
 import { assaultBound, boundLine } from './frontref';
 import { stop } from './movement';
 import { useGround, type GroundCtx } from './tacticsCover';
@@ -35,7 +36,8 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   if (u.def.kind === 'vehicle') return tankTactics(u, sn, t);
   if (disperse(world, u, threat)) return true;
   if (goToGround(world, u, sn, threat)) return true;
-  if (avoidTank(world, u, sn, boundLine(s), assaultBound(s))) return true;
+  // 5.1 press: a storm with everybody in does not wait for the last tanks of the defence (duelStorm.closesIn).
+  if (!closesIn(world, world.factions[u.owner], s) && avoidTank(world, u, sn, boundLine(s), assaultBound(s))) return true;
   CTX.sense = sn;
   CTX.threat = threat;
   CTX.slot = s.slots[u.id] ?? null;

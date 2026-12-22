@@ -31,6 +31,8 @@ import { createHighCommand, thinkHighCommand } from './command';
 import { initialDirective } from './directive';
 import { buildFrontInfoFor } from './frontai';
 import { updateInfiltration } from './infiltration';
+import { thinkExitBlock } from './exitBlock';
+import { thinkRoamHunt } from './roamHunt';
 import type { Faction, MatchConfig, Unit } from './types';
 import { hostileMask } from './spatial';
 import { DEG, dist } from './vec';
@@ -419,6 +421,8 @@ export function step(match: Match): void {
       f.aiThinkAt = world.time + cityEvery;
     }
     thinkHighCommand(world, f);
+    thinkRoamHunt(world, f); // 5.1: roaming enemy forces are hunted, the pressed side's exits blocked
+    thinkExitBlock(world, f);
     // 3.0: front planning is staggered — chunk k of faction f on tick ≡ f + k·factions (mod 2 s).
     const slot = (((world.tick - f.id) % Math.round(AI.frontThinkSeconds * hz)) + Math.round(AI.frontThinkSeconds * hz)) % Math.round(AI.frontThinkSeconds * hz);
     if (slot % world.factions.length === 0) thinkFronts(world, f, slot / world.factions.length);

@@ -13,7 +13,9 @@ import { defendingHome, isRecalled } from './homeguard';
 import { arcPoints, ringLayout, sharedTargetShare } from './ringSlots';
 import { capitalDefence, capitalSiege, forcedStorm, STORM, stormMass, wantsCapitalSiege } from './storm';
 import { endWave, startWave, stormBodyReady } from './frontAssembly';
+import { duelStormFront, lossWave } from './duelStorm';
 import { FOCUS_AB } from './warFocus';
+import { marchClock } from './moveScale';
 
 /**
  * Battle doctrines (user request): 正面推进 frontal, 侧面迂回 flank, 钳形攻势 pincer,
@@ -302,12 +304,12 @@ function stepManeuver(world: World, f: Faction, s: Front, units: Unit[], st: OpS
   }
   if (s.opPhase === 'form') {
     const arrived = group.filter((u) => dist(u.pos, wp) < 140).length / group.length;
-    let ready = arrived >= DOCTRINE.formRatio || world.time - st.phaseAt > DOCTRINE.formTimeoutS;
+    let ready = arrived >= DOCTRINE.formRatio || marchClock(world, world.time - st.phaseAt) > DOCTRINE.formTimeoutS;
     if (ready && s.op === 'pincer') {
       // Wait for the other wing (or its timeout) so both jaws close together.
       const other = f.fronts.find((x) => x.id !== s.id && x.op === 'pincer');
       const os = other ? ops.get(other) : undefined;
-      if (other && os && other.opPhase === 'form' && world.time - os.phaseAt < DOCTRINE.formTimeoutS) ready = false;
+      if (other && os && other.opPhase === 'form' && marchClock(world, world.time - os.phaseAt) < DOCTRINE.formTimeoutS) ready = false;
     }
     if (ready) setPhase(world, s, st, 'assault');
   }
@@ -384,7 +386,7 @@ function stepSiege(world: World, f: Faction, s: Front, units: Unit[], st: OpStat
   }
   if (s.opPhase === 'form') {
     if (units.some((u) => dist(u.pos, ring[4]) < 260)) setPhase(world, s, st, 'dig');
-    else if (world.time - st.phaseAt > DOCTRINE.formTimeoutS) {
+    else if (marchClock(world, world.time - st.phaseAt) > DOCTRINE.formTimeoutS) {
       // Nobody can reach the ring (river, cut off, group spent): give the siege up.
       endOp(world, s, st, units, 'unreachable');
       return;
@@ -441,7 +443,7 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
     return;
   }
   const now = world.time;
-  if (now - st.startedAt > STORM.maxS) {
+  if (now - st.startedAt > STORM.maxS && !lossWave(world, f, s)) {
     endOp(world, s, st, units, 'timeout');
     return;
   }
@@ -468,10 +470,11 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
   // 5.1 endgame: no storm without the body at the siege ring / assembly line (frontAssembly.stormBodyReady).
   const ready = (): boolean => s.opPhase === 'assault' || stormBodyReady(world, f, s, units, st.phaseAt);
   if (forced) {
-    if (s.opPhase !== 'assault' && ready()) storm();
+    const wide = duelStormFront(world, f, s); // 5.1 duel storm: gathers outside the perimeter, no inner ring (duelStorm.ts)
+    if (s.opPhase !== 'assault' && !wide && ready()) storm();
     // 5.1 war focus (warFocus.FOCUS_AB.forcedGather): the body is not there yet: assault phase without a
     // wave, so the front gathers on the assembly line and goes in as a formed wave (frontAssembly.ts).
-    else if (s.opPhase !== 'assault' && FOCUS_AB.forcedGather) {
+    else if (s.opPhase !== 'assault' && (wide || FOCUS_AB.forcedGather)) {
       setPhase(world, s, st, 'assault');
       st.ref = def;
       st.massRef = mass;
@@ -479,8 +482,8 @@ function stepCapitalSiege(world: World, f: Faction, s: Front, units: Unit[], st:
     }
     st.checkAt = now;
   } else if (s.opPhase === 'form') {
-    if (inPhase >= STORM.formMinS && mass >= def * STORM.massRatio && ready()) storm();
-    else if (inPhase > STORM.formMaxS) {
+    if (marchClock(world, inPhase) >= STORM.formMinS && mass >= def * STORM.massRatio && ready()) storm();
+    else if (marchClock(world, inPhase) > STORM.formMaxS) {
       if (mass >= def * STORM.minRatio && ready()) storm();
       else dig();
     }

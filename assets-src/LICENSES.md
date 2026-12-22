@@ -96,7 +96,7 @@ The river's ripple / foam texture is generated at load (`src/render/water/ripple
 | `music/*.ogg` | encoded by the same tool | CC0 1.0 (OpenGameArt) or public domain (US Government band recordings on Wikimedia Commons) |
 
 Rule note: public-domain US Government recordings are not "CC0" but carry no rights; they are listed here and in `CREDITS.md`. The archive.org items are CC0 by the item's licence field; the
-original studio provenance of those effects is not documented (see `.probe/5.1/audio/SOURCES_CANDIDATES.md`).
+original studio provenance of those effects is not documented (the per-file sources are in `assets-src/audio/SOURCES.md`).
 
 ## Third-party CC0 inputs: buildings (`assets-src/buildings/textures/<slug>/`)
 

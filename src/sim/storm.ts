@@ -2,6 +2,8 @@ import { heldEncircling } from './encircle';
 import { ringLayout, sharedTargetShare } from './ringSlots';
 import { hostileMask } from './spatial';
 import { EAGER, stormOn } from './strategyai';
+import { closesIn } from './duelStorm';
+import { PRESS, pressTarget } from './press';
 import { duelLead, duelLeader, FOCUS_AB } from './warFocus';
 import type { Faction, Fort, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -216,6 +218,8 @@ export function forcedStorm(f: Faction, s: Front, world?: World): boolean {
   if (!world) return false;
   // 5.1 war focus: the duel leader's storm is always forced (the trailer holds its capital ring; warFocus.ts).
   if (ENDGAME_AB.duel && duelLeader(world, f)) return true;
+  // 5.1: so is a dominant side's storm of the enemy it presses, with 3+ sides alive (press.ts).
+  if (!duel(world, f) && pressTarget(world, f) === s.targetCity) return true;
   if (ENDGAME_AB.duel && duel(world, f) && r >= ENDGAME.duelForceRatio) return true;
   return ENDGAME_AB.broken && r >= ENDGAME.brokenForceRatio && heldShare(world, s.targetCity) < FINISH.brokenHeldShare;
 }
@@ -286,7 +290,9 @@ export function stormRing(world: World, f: number, s: Front, n: number): V2[] {
   if (!STORM_RING_AB.rings) return legacyStormRing(world, f, s, n);
   const home = Math.atan2(world.hqPos(f).z - s.targetPos.z, world.hqPos(f).x - s.targetPos.x);
   const town = world.map.towns.find((t) => dist(t, s.targetPos) < t.r);
-  return ringLayout({ centre: s.targetPos, bearing: home, halfArc: STORM.stormArc, r0: STORM.stormRingM, n, share: sharedTargetShare(world.factions[f], s), townR: town?.r ?? 0, coreR: world.data.rules.victory.command_radius_m });
+  // 5.1 press: with everybody in, the rings close on the capital all round it (duelStorm.closesIn).
+  const closing = closesIn(world, world.factions[f], s);
+  return ringLayout({ centre: s.targetPos, bearing: home, halfArc: closing ? PRESS.closeHalfArc : STORM.stormArc, gapM: closing ? PRESS.closeGapM : undefined, r0: STORM.stormRingM, n, share: sharedTargetShare(world.factions[f], s), townR: town?.r ?? 0, coreR: world.data.rules.victory.command_radius_m });
 }
 
 /** A/B switch for headless comparisons (scripts only): rings off = the pre-round-4 storm layout. */

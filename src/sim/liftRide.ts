@@ -1,13 +1,19 @@
+import { sweepRide } from './duelSweep';
+import { blockRide } from './exitBlock';
+import { huntRide } from './roamHunt';
+import { massesOn, PRESS, PRESS_AB, pressTarget } from './press';
+import { trySpend } from './economy';
 import { frontById } from './frontref';
 import { isCommander } from './formulas';
 import { armyScale } from './settlements';
 import { moveClassOf, transportRules } from './transport';
-import type { Unit } from './types';
+import type { Faction, Unit } from './types';
 import { isMotorized } from './upgradestats';
 import { hostileMask } from './spatial';
 import { MOTOR } from './movement';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { moveScale } from './moveScale';
 
 /**
  * 5.1 reinforcement lift (lead / owner: "trucks carrying infantry forward from the capital are allowed").
@@ -134,12 +140,29 @@ const foeNear = (world: World, u: Unit, r: number): boolean =>
 /** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
 export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
-  if (u.behavior !== 'advance' || u.opRole !== 'line' || !u.dest || u.path.length <= u.pathIdx) return false;
+  if (u.behavior !== 'advance' || !u.dest || u.path.length <= u.pathIdx) return false;
+  // 5.1 duel sweep, hunters and exit blocks: detachments with a long way ride too (duelSweep.ts, roamHunt.ts, exitBlock.ts).
+  if (sweepRide(world, u) || huntRide(u) || blockRide(u)) return !foeNear(world, u, MOTOR.safeRadiusM) && issue(world, u);
+  if (u.opRole !== 'line') return false;
   // The trip is to the squad's front slot when it has one: its route may lead to a nearer corridor lane via first
   // (.probe/5.1/close d2_s7: dest 600-700 m off, ring slot 1.0-1.5 km).
-  const slot = frontById(world.factions[u.owner], u.frontId)?.slots[u.id];
-  if (dist(u.pos, slot ?? u.dest) < MOVE_LIFT.minTripM || foeNear(world, u, MOTOR.safeRadiusM)) return false;
+  const front = frontById(world.factions[u.owner], u.frontId);
+  const slot = front?.slots[u.id];
+  // 5.1: the storm of a pressed capital gathers on trucks (press.ts).
+  const minTrip = front && massesOn(world, world.factions[u.owner], front.targetCity) ? PRESS.rideMinTripM : MOVE_LIFT.minTripM;
+  if (dist(u.pos, slot ?? u.dest) < minTrip || foeNear(world, u, MOTOR.safeRadiusM)) return false;
   return issue(world, u);
+}
+
+/** 5.1 press: a pressing side with every truck out and a full stock buys one more each second (PRESS.extraTrucks). */
+export function buyTrucks(world: World, f: Faction): boolean {
+  if (!PRESS_AB.trucks || !f.alive || pressTarget(world, f) < 0) return false;
+  const trucks = trucksOf(world, f.id);
+  if (trucks.length >= liftCapacity(world) + PRESS.extraTrucks || trucks.some((at) => at <= world.time)) return false;
+  const def = world.data.units.get('supply_truck');
+  if (!def || f.p < PRESS.truckStockP || f.m < PRESS.truckStockM || !trySpend(f, def.costP, def.costM).ok) return false;
+  trucks.push(-Infinity);
+  return true;
 }
 
 /** Every MOVE_LIFT.scanS: offer move lifts to every unit (liftSecond). */
@@ -162,6 +185,7 @@ function endTicket(world: World, id: number, t: Ticket, freeAt: number): void {
  * drives back empty. A ticket never ends while the squad is aboard or getting off.
  */
 export function liftSecond(world: World): void {
+  if (LIFT_AB.on) for (const f of world.factions) buyTrucks(world, f);
   scanMoves(world);
   const s = states.get(world);
   if (!s || s.tickets.size === 0) return;
@@ -176,7 +200,7 @@ export function liftSecond(world: World): void {
       continue;
     }
     if (world.time < u.mountUntil) continue;
-    if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / LIFT.returnMps);
+    if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }
 }

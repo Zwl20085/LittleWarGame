@@ -1,4 +1,5 @@
 import { knownDefence } from './econwar';
+import { DUEL_STORM, duelAssemblyRadius, duelStormFront, grandReady, lossWave, regather, waveStands, overruns } from './duelStorm';
 import { frontAnchor } from './frontai';
 import { boundLine } from './frontref';
 import { defendingHome } from './homeOrders';
@@ -7,6 +8,7 @@ import { capitalDefence } from './storm';
 import type { Faction, Front, Unit } from './types';
 import { DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { marchClock } from './moveScale';
 
 /**
  * 5.1 endgame (lead: "make a front fight as a formed body"; .probe/5.1/endgame): an attack on a capital or
@@ -83,7 +85,9 @@ export function assemblyRadius(world: World, f: Faction, s: Front): number | nul
   if (s.targetCity !== null) {
     if (!world.factions[s.targetCity]?.alive) return null;
     const siege = s.op === 'siege' && (s.opPhase === 'assault' || ASSEMBLY_AB.siegeRing);
-    return s.op === 'frontal' || siege ? ASSEMBLY.capitalM : null;
+    if (s.op !== 'frontal' && !siege) return null;
+    // 5.1 duel storm: the duel leader gathers outside the trailer's perimeter (duelStorm.ts).
+    return duelStormFront(world, f, s) ? duelAssemblyRadius(world, f, s.targetCity) : ASSEMBLY.capitalM;
   }
   if (!ASSEMBLY_AB.towns || s.op !== 'frontal' || !s.targetObjective) return null;
   const o = world.objectives.find((x) => x.id === s.targetObjective);
@@ -110,8 +114,8 @@ function defenceOf(world: World, f: Faction, s: Front): number {
 export interface BodyCount { readonly present: Unit[]; readonly presentValue: number; readonly total: number }
 
 /** The units among `us` present at (or inside) the assembly line of radius r, with their value and the value of all. */
-export function bodyCount(s: Front, us: readonly Unit[], r: number): BodyCount {
-  const reach = r + ASSEMBLY.presentDepthM;
+export function bodyCount(s: Front, us: readonly Unit[], r: number, depth: number = ASSEMBLY.presentDepthM): BodyCount {
+  const reach = r + depth;
   const present: Unit[] = [];
   let presentValue = 0;
   let total = 0;
@@ -162,18 +166,26 @@ export function assemblyPlan(world: World, f: Faction, s: Front, liners: readonl
   const st = stateOf(world, s);
   placeAssembly(world, f, s, st, r);
   const ids = new Set(liners.map((u) => u.id));
-  for (const id of [...st.wave]) if (!ids.has(id)) st.wave.delete(id);
-  const inWave = liners.filter((u) => st.wave.has(u.id));
-  if (st.wave.size > 0 && inWave.reduce((a, u) => a + valueOf(u), 0) < st.waveValue * ASSEMBLY.spentShare) {
+  // 5.1: a pressing side's wave loses only members that fell or retreat (duelStorm.DUEL_WAVE_AB).
+  const byLoss = lossWave(world, f, s);
+  for (const id of [...st.wave]) if (byLoss ? !waveStands(s, world.unitAlive(id)) : !ids.has(id)) st.wave.delete(id);
+  const standing = byLoss ? [...st.wave].map((id) => world.unitAlive(id)!) : liners.filter((u) => st.wave.has(u.id));
+  const grand = duelStormFront(world, f, s);
+  // 5.1 press: all-in at a local superiority: everybody at the line goes and no wave is spent (duelStorm.overruns).
+  const over = grand && overruns(world, f, s.targetCity!);
+  if (!over && st.wave.size > 0 && standing.reduce((a, u) => a + valueOf(u), 0) < st.waveValue * (grand ? DUEL_STORM.spentShare : ASSEMBLY.spentShare)) {
     st.wave.clear();
     st.since = world.time;
+    if (grand) regather(world, f, s.targetCity!);
   }
   const rest = liners.filter((u) => !st.wave.has(u.id));
-  const b = bodyCount(s, rest, st.r);
+  const b = bodyCount(s, rest, st.r, grand ? DUEL_STORM.presentDepthM : ASSEMBLY.presentDepthM);
   const now = world.time;
+  // 5.1 duel storm: every storming front goes at the same moment (duelStorm.grandReady).
+  const formed = (): boolean => (over ? b.present.length > 0 : grand ? b.present.length >= ASSEMBLY.minWaveN && grandReady(world, f, s.targetCity!, assemblyLiner) : bodyFormed(b, defenceOf(world, f, s), marchClock(world, now - st.since)));
   // A siege storm normally starts with its wave (startWave); otherwise the body rule releases it.
-  if (st.wave.size === 0 && bodyFormed(b, defenceOf(world, f, s), now - st.since)) addWave(st, b.present, now, true);
-  else if (st.wave.size > 0 && now - st.lastJoin >= ASSEMBLY.joinEveryS && b.present.length >= ASSEMBLY.minWaveN) addWave(st, b.present, now, false);
+  if (st.wave.size === 0 && formed()) addWave(st, b.present, now, true);
+  else if (st.wave.size > 0 && marchClock(world, now - st.lastJoin) >= ASSEMBLY.joinEveryS && b.present.length >= (over ? 1 : grand ? DUEL_STORM.joinMinN : ASSEMBLY.minWaveN)) addWave(st, b.present, now, false);
   const waiting = new Set(liners.filter((u) => !st.wave.has(u.id)).map((u) => u.id));
   waitingIds.set(s, waiting);
   const raw = { x: s.targetPos.x + Math.cos(st.bearing) * st.r, z: s.targetPos.z + Math.sin(st.bearing) * st.r };
@@ -222,7 +234,7 @@ export function stormBodyReady(world: World, f: Faction, s: Front, units: readon
   const liners = units.filter(assemblyLiner);
   const body = wave && wave.size > 0 ? liners.filter((u) => wave.has(u.id)) : liners;
   const b = bodyCount(s, body, ASSEMBLY.capitalM);
-  return bodyFormed(b, s.targetCity !== null ? capitalDefence(world, f.id, s.targetCity) : 0, world.time - since);
+  return bodyFormed(b, s.targetCity !== null ? capitalDefence(world, f.id, s.targetCity) : 0, marchClock(world, world.time - since));
 }
 
 /** Siege storm called: the units present at the ring join the wave (those of the wave still on the way stay in it). */
@@ -241,6 +253,9 @@ export function endWave(s: Front): void {
 /** Does `u` wait at its front's assembly line this think (it marches straight to its slot there)? */
 export const waitsAtAssembly = (s: Front, u: Unit): boolean => waitingIds.get(s)?.has(u.id) ?? false;
 
+/** Is `u` in front `s`'s released wave? */
+export const inWave = (s: Front, u: Unit): boolean => states.get(s)?.wave.has(u.id) ?? false;
+
 const NOT_LINE = new Set(['howitzer', 'mortar', 'supply_truck', 'recon', 'commander']);
 /** A line unit as fronts.planFront counts one. */
 export const assemblyLiner = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.behavior === 'advance' && !u.manual && !u.spearhead && u.opRole === 'line' && !NOT_LINE.has(u.def.id);
@@ -248,7 +263,8 @@ export const assemblyLiner = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.beh
 /** Assembly slots for the waiting units: rings outward from the assembly radius on the front's sub-arc, nearest unit per slot. */
 export function assemblySlots(world: World, f: Faction, s: Front, plan: AssemblyPlan, waiting: readonly Unit[], slots: Record<number, V2>): void {
   if (waiting.length === 0) return;
-  const halfArc = Math.min(ASSEMBLY.halfArc, ASSEMBLY.maxWidthM / 2 / Math.max(1, plan.radius));
+  const width = duelStormFront(world, f, s) ? DUEL_STORM.widthM : ASSEMBLY.maxWidthM;
+  const halfArc = Math.min(ASSEMBLY.halfArc, width / 2 / Math.max(1, plan.radius));
   const pts = ringLayout({ centre: s.targetPos, bearing: plan.bearing, halfArc, r0: plan.radius, n: waiting.length, share: sharedTargetShare(f, s), townR: 0 });
   const free = [...waiting];
   for (const p of pts) {

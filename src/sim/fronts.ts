@@ -3,6 +3,7 @@ import { hostileMask } from './spatial';
 import { crossings, defensivePosition, firstCrossing, lineSlot, nearestFeature, threatCentre, unitDepthRank } from './terrainai';
 import { frontAnchor } from './frontai';
 import { ADAPT, adaptive, EAGER, eagerOn } from './strategyai';
+import { massesOn } from './press'; // 5.1: no spearheads out of a massed storm
 import { deadCapital, maneuvering, planPincer, resetOperation, runOperation, siegeSlots as siegeRingSlots } from './doctrine';
 import { HOME_RING_AB, homeRing, manCapitalTrenches } from './homeSlots';
 import { bridgeSiteFor, repairSiteFor } from './engineering';
@@ -605,7 +606,7 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     // 5.1 endgame: the thrust is drawn from the troops at the anchor (`near`, whose ratio decided it), not from
     // squads still marching up 1-2 km behind (seed 3: 140 of 223 such spearheads walked in alone; 22 of 25 dead within 800 m).
     const spearPool = SPEAR_AB.fromFront ? near : units;
-    if (!defensive && !massing && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, spearPool, anchor);
+    if (!defensive && !massing && !massesOn(world, f, s.targetCity) && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, spearPool, anchor);
     s.crossing = null;
   } else if (holding) {
     // Anchor near the objective (or the city) on the best defensive ground facing the threat.

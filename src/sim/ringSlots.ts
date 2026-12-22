@@ -35,6 +35,8 @@ export interface RingSpec {
   readonly townR: number;
   /** Rings inside this radius are shared by all the fronts (round-robin on the full arc, RINGS.core*). */
   readonly coreR?: number;
+  /** Interval along and between the rings outside the core, on any ground (m; RINGS' intervals otherwise). */
+  readonly gapM?: number;
 }
 
 /** n slots on the front's sub-arc, innermost ring first, each ring at the ground's interval. */
@@ -56,7 +58,7 @@ export function ringLayout(spec: RingSpec): V2[] {
       continue;
     }
     const town = r < townR;
-    const lat = town ? RINGS.townLateralM : RINGS.openLateralM;
+    const lat = spec.gapM ?? (town ? RINGS.townLateralM : RINGS.openLateralM);
     const m = Math.max(1, Math.floor((r * w) / lat));
     // Alternate rings are staggered by a quarter slot so the echelons do not stand file behind file.
     const stagger = ring % 2 === 0 ? 0.5 : m > 1 ? 0.75 : 0.5;
@@ -64,7 +66,7 @@ export function ringLayout(spec: RingSpec): V2[] {
       const a = a0 + (w * (i + stagger)) / m;
       out.push({ x: centre.x + Math.cos(a) * r, z: centre.z + Math.sin(a) * r });
     }
-    r += town ? RINGS.townDepthM : RINGS.openDepthM;
+    r += spec.gapM ?? (town ? RINGS.townDepthM : RINGS.openDepthM);
   }
   return out;
 }

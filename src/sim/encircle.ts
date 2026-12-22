@@ -1,5 +1,7 @@
 import type { Faction, Front, Objective } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
+import { everybodyIn, gatherStalled } from './duelStorm';
+import { massesOn, PRESS } from './press';
 import type { World } from './world';
 
 /**
@@ -42,13 +44,14 @@ function fieldUnits(world: World, f: Faction): Map<number, number> {
  */
 export function assaultFronts(world: World, f: Faction, fin: number): ReadonlySet<number> {
   const size = fieldUnits(world, f);
+  const max = everybodyIn(world, f, fin) || gatherStalled(world, f, fin) ? Infinity : massesOn(world, f, fin) ? PRESS.assaultFronts : ENCIRCLE.maxAssaultFronts; // 5.1 press.ts, duelStorm.ts
   const n = (s: Front): number => size.get(s.id) ?? 0;
   const byStrength = (a: Front, b: Front): number => n(b) - n(a) || a.id - b.id;
   const fit = f.fronts.filter((s) => !s.manualTarget && n(s) >= ENCIRCLE.spentUnits);
-  const on = fit.filter((s) => s.targetCity === fin).sort(byStrength).slice(0, ENCIRCLE.maxAssaultFronts);
+  const on = fit.filter((s) => s.targetCity === fin).sort(byStrength).slice(0, max);
   const out = new Set(on.map((s) => s.id));
   for (const s of fit.filter((x) => !out.has(x.id)).sort(byStrength)) {
-    if (out.size >= ENCIRCLE.maxAssaultFronts) break;
+    if (out.size >= max) break;
     out.add(s.id);
   }
   return out;

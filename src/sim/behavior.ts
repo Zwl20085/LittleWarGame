@@ -18,6 +18,8 @@ import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { ARMOUR_AB } from './armour';
 import { infiltrationDuty } from './infiltration';
+import { exitBlockDuty } from './exitBlock';
+import { roamHuntDuty } from './roamHunt';
 import { retreatHpOf } from './doctrines';
 import { findCover, objectivePoint, siegeDig, slotCover, spread } from './behaviorUtil';
 import { thinkEscort, thinkInfiltrator, thinkManeuver, thinkOpRaid, thinkRaid, thinkRearGuard, thinkSiegeParty, thinkSpearhead } from './behaviorOps';
@@ -29,7 +31,9 @@ import { slotLeash } from './tacticsCover';
 import { marchIfSafe } from './tacticsMarch';
 import { bayToHold, holdBay } from './bayHold';
 import { thinkArtillery, thinkCommander, thinkCrewWeapon, thinkEngineer, thinkRecon } from './behaviorCrew';
+import { stormBound } from './duelStorm';
 import { waitsAtAssembly } from './frontAssembly';
+import { marchClock } from './moveScale';
 
 
 /** Next to a connected supply truck with an engineer (field repair point, §6.4). */
@@ -151,12 +155,14 @@ function decide(world: World, u: Unit): void {
   if (u.opRole === 'siege' && thinkSiegeParty(world, u, s)) return;
   if (u.opRole === 'raid' && thinkOpRaid(world, u)) return;
   if (u.opRole === 'rearguard' && thinkRearGuard(world, u)) return;
-  if (infiltrationDuty(world, u)) return; // 3.0 hunt / rear screen / zone-of-control chase
+  const storming = stormBound(world, u); // 5.1 press: a squad of a storm wave takes no side job (duelStorm.ts)
+  if (roamHuntDuty(world, u) || exitBlockDuty(world, u)) return; // 5.1 hunt of roaming forces, exit blocks
+  if (!storming && infiltrationDuty(world, u)) return; // 3.0 hunt / rear screen / zone-of-control chase
   // 2.1: a unit on a binding line order keeps its place on the line (no truck hunts / escorts away from it).
   const onLine = boundLine(s);
   // 2.2 (V22_SPEC §7): light tanks stay with their armour group; recon hunts the trucks.
   if (!onLine && (u.def.id === 'recon' || (u.def.id === 'light_tank' && !ARMOUR_AB.on)) && thinkRaid(world, u)) return;
-  if (!onLine && u.def.kind !== 'crew' && thinkEscort(world, u)) return;
+  if (!onLine && !storming && u.def.kind !== 'crew' && thinkEscort(world, u)) return;
   if (s.posture === 'withdraw') {
     u.behavior = 'rally';
     u.status = 'status.withdraw';
@@ -305,7 +311,7 @@ const FALLBACK = {
 
 /** Marching back on a fall-back order: no new fights forward, return fire only (true = handled). */
 function fallingBack(world: World, u: Unit, s: Front): boolean {
-  if (s.order.kind !== 'fallBack' || world.time - s.order.issuedAt > FALLBACK.marchS) return false;
+  if (s.order.kind !== 'fallBack' || marchClock(world, world.time - s.order.issuedAt) > FALLBACK.marchS) return false;
   if (u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'commander') return false;
   const slot = s.slots[u.id] ?? s.front;
   if (dist(u.pos, slot) < FALLBACK.arriveM) return false;

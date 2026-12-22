@@ -1,4 +1,6 @@
 import { ENDGAME_ROLES, ENDGAME_ROLES_AB, sideRolesCut } from './storm';
+import { exitBlocker } from './exitBlock';
+import { roamHunter } from './roamHunt';
 import type { InfiltrationRules } from '../data/infiltrationRules';
 import { selectTarget } from './combat';
 import { isCommander } from './formulas';
@@ -432,7 +434,7 @@ function responseBudget(world: World, f: Faction, r: InfiltrationRules): number 
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
     combat++;
-    if (u.opRole === 'hunt' || u.opRole === 'screen') busy++;
+    if ((u.opRole === 'hunt' || u.opRole === 'screen') && !roamHunter(u) && !exitBlocker(u)) busy++;
   }
   // 5.1 endgame: a duel / finisher keeps its hunts and screens within ENDGAME_ROLES.huntShare (storm.sideRolesCut).
   const share = ENDGAME_ROLES_AB.on && sideRolesCut(world, f) ? Math.min(r.response_max_share, ENDGAME_ROLES.huntShare) : r.response_max_share;

@@ -25,7 +25,11 @@ import { econWorth } from './econwar';
 import type { Faction, Objective, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import { finishScoreMul } from './warFocus';
+import { keepsTarget } from './press';
+import { inStormWave } from './duelStorm';
+import { SWEEP, sweeping, sweepTarget, sweepWeight } from './duelSweep';
 import type { World } from './world';
+import { moveScale } from './moveScale';
 
 /**
  * High command (user request): one theatre-wide commander per faction that looks at every
@@ -155,7 +159,7 @@ function assessMood(world: World, f: Faction): void {
 function chooseFinishTarget(world: World, f: Faction, army: number, known: Map<number, number>): void {
   const hc = f.command;
   if (hc.finishTarget >= 0 && !world.factions[hc.finishTarget]?.alive) hc.finishTarget = -1;
-  if (hc.finishTarget >= 0 && world.time - hc.finishSince < EAGER.finishKeepS) return;
+  if (hc.finishTarget >= 0 && (world.time - hc.finishSince < EAGER.finishKeepS || keepsTarget(world, f))) return;
   const held = new Map<number, number>();
   for (const o of world.objectives) if (o.owner >= 0) held.set(o.owner, (held.get(o.owner) ?? 0) + 1);
   const total = Math.max(1, world.objectives.length);
@@ -243,6 +247,7 @@ export function thinkHighCommand(world: World, f: Faction): void {
   const hq = world.hqPos(f.id);
   // Round 2: a needy commander risks occupations closer to enemy ground.
   const safeDist = eagerOn() ? EAGER.occupySafeDist - EAGER.occupySafeNeedCut * hc.need : HQ.occupySafeDist;
+  const sweep = sweeping(world, f);
   for (const o of world.objectives) {
     const v = placeValue(world, o, eagerOn() ? hc.need : 0);
     const s = strengthNear(world, f.id, o.pos, HQ.threatRadius);
@@ -258,9 +263,9 @@ export function thinkHighCommand(world: World, f: Faction): void {
     const dHome = dist(o.pos, hq);
     const reach = 1 / (1 + dHome / 1500);
     // Adaptive: an enemy village / point with no known troops near is occupied, not stormed.
-    const undefendedEnemy = adaptive() && ADAPT.occupyEnemyHeld && o.owner >= 0 && world.isHostile(f.id, o.owner) && s.theirs === 0 && (o.kind === 'village' || o.kind === 'point');
+    const undefendedEnemy = adaptive() && ADAPT.occupyEnemyHeld && o.owner >= 0 && world.isHostile(f.id, o.owner) && s.theirs === 0 && (o.kind === 'village' || o.kind === 'point' || (sweep && sweepTarget(world, f, o)));
     if ((o.owner < 0 && s.theirs === 0 && enemyDistance(world, f.id, o.pos) > safeDist) || undefendedEnemy) {
-      dirs.push({ kind: 'occupy', obj: o.id, pos: o.pos, priority: v * reach, assigned: 0 });
+      dirs.push({ kind: 'occupy', obj: o.id, pos: o.pos, priority: v * reach * (sweep ? sweepWeight(world, o) : 1), assigned: 0 });
     } else if (o.owner < 0 || world.isHostile(f.id, o.owner)) {
       const odds = (s.mine + 1) / (s.theirs + 1);
       const p = v * reach * Math.min(2, odds);
@@ -385,7 +390,9 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
 /** Occupy directives: small infantry detachments take open settlements behind the lines. */
 function assignOccupations(world: World, f: Faction, occupy: Directive[]): void {
   // Round 7 (lead decision, wars must end): a finisher sends no occupation detachments; those out return to the line (and the storm).
-  if (f.command.finisher) {
+  // 5.1: except the duel leader, which sweeps the trailer's empty land (duelSweep.ts).
+  const sweep = sweeping(world, f);
+  if (f.command.finisher && !sweep) {
     for (const u of world.unitsOf(f.id)) {
       if (u.hp <= 0 || u.opRole !== 'occupy') continue;
       u.opRole = 'line';
@@ -402,15 +409,16 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.fixed) continue;
     if (u.opRole === 'occupy' && u.opObjective) active.set(u.opObjective, (active.get(u.opObjective) ?? 0) + 1);
-    else if (freeLine(u) && OCCUPY_TYPES.has(u.def.id) && !bound.has(u.frontId)) pool.push(u);
+    else if (freeLine(u) && OCCUPY_TYPES.has(u.def.id) && !bound.has(u.frontId) && !(sweep && inStormWave(world, f, u))) pool.push(u);
   }
   let detachments = active.size;
   for (const d of occupy) d.assigned = active.get(d.obj) ?? 0;
   // Adaptive: nearest places first (fixed-time detachments marching far tended to expire).
-  const order = adaptive() ? byReach(occupy, pool) : occupy;
+  const open = sweep ? occupy.filter((d) => world.objectives.some((o) => o.id === d.obj && sweepTarget(world, f, o))) : occupy;
+  const order = adaptive() ? byReach(open, pool) : open;
   // Round 2: more detachments for a bigger idle pool and a needier economy (was a flat 3 × 3).
   // 3.0: the doctrine's occupation eagerness (builder takes every free town; maneuver after the battle).
-  const maxDetachments = f.command.finisher ? FINISH.occupyDetachments : sideRolesCut(world, f) ? ENDGAME_ROLES.occupyDetachments : Math.round(occupyWeight(world, f) * (eagerOn()
+  const maxDetachments = sweep ? SWEEP.maxDetachments : f.command.finisher ? FINISH.occupyDetachments : sideRolesCut(world, f) ? ENDGAME_ROLES.occupyDetachments : Math.round(occupyWeight(world, f) * (eagerOn()
     ? Math.min(EAGER.occupyCap, EAGER.occupyBase + Math.floor((pool.length / EAGER.occupyPerUnits) * (0.5 + f.command.need)))
     : HQ.occupyMaxDetachments));
   for (const d of order) {
@@ -426,7 +434,7 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
       u.opRole = 'occupy';
       u.opObjective = d.obj;
       u.opTarget = null;
-      u.opUntil = world.time + (adaptive() ? ADAPT.occupyBaseS + dist(u.pos, d.pos) * ADAPT.occupySecondsPerM : 240) + (eagerOn() ? EAGER.occupyExtraS : 0);
+      u.opUntil = world.time + (adaptive() ? ADAPT.occupyBaseS + (dist(u.pos, d.pos) * ADAPT.occupySecondsPerM) / moveScale(world) : 240) + (eagerOn() ? EAGER.occupyExtraS : 0);
     }
     d.assigned = near.length;
     detachments++;
@@ -506,7 +514,7 @@ function digPlaceWork(world: World, u: Unit, centre: V2, radius: number): boolea
   return dig(u, work, (p) => moveTo(world, u, p), () => stop(u));
 }
 
-function fortifyPost(world: World, u: Unit, centre: V2): boolean {
+export function fortifyPost(world: World, u: Unit, centre: V2): boolean {
   const post = u.opTarget;
   if (!post) return false;
   let work = openWork(world, u.owner, post, 14);
