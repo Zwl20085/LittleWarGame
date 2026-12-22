@@ -3,6 +3,7 @@ import { DUEL_STORM, duelAssemblyRadius, duelStormFront, grandReady, lossWave, r
 import { frontAnchor } from './frontai';
 import { boundLine } from './frontref';
 import { defendingHome } from './homeOrders';
+import { heldPoints } from './reachSlots';
 import { ringLayout, sharedTargetShare } from './ringSlots';
 import { capitalDefence } from './storm';
 import type { Faction, Front, Unit } from './types';
@@ -73,6 +74,8 @@ interface AsmState { key: string; since: number; wave: Set<number>; waveValue: n
 const states = new WeakMap<Front, AsmState>();
 /** Liners waiting at the assembly line this think (behavior.approachPoint reads it). */
 const waitingIds = new WeakMap<Front, Set<number>>();
+/** The assembly point each waiting unit was last dealt (kept between plans, reachSlots.heldPoints). */
+const dealtPoints = new WeakMap<Front, Map<number, V2>>();
 
 const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
 const keyOf = (s: Front): string => `${s.targetCity ?? ''}:${Math.round(s.targetPos.x)},${Math.round(s.targetPos.z)}`;
@@ -266,8 +269,14 @@ export function assemblySlots(world: World, f: Faction, s: Front, plan: Assembly
   const width = duelStormFront(world, f, s) ? DUEL_STORM.widthM : ASSEMBLY.maxWidthM;
   const halfArc = Math.min(ASSEMBLY.halfArc, width / 2 / Math.max(1, plan.radius));
   const pts = ringLayout({ centre: s.targetPos, bearing: plan.bearing, halfArc, r0: plan.radius, n: waiting.length, share: sharedTargetShare(f, s), townR: 0 });
-  const free = [...waiting];
-  for (const p of pts) {
+  const kept = heldPoints(waiting, pts, dealtPoints.get(s) ?? new Map()); // 5.1: no re-deal every plan (reachSlots.ts)
+  const dealt = new Map([...kept].map(([id, i]) => [id, pts[i]] as const));
+  for (const u of waiting) if (dealt.has(u.id)) slots[u.id] = world.navFor(u).nearestPassable(dealt.get(u.id)!, 40) ?? dealt.get(u.id)!;
+  dealtPoints.set(s, dealt);
+  const held = new Set(kept.values());
+  const free = waiting.filter((u) => !kept.has(u.id));
+  for (const p of pts.filter((_, i) => !held.has(i))) {
+    if (free.length === 0) break;
     let k = 0;
     let bd = Infinity;
     for (let i = 0; i < free.length; i++) {
@@ -276,8 +285,8 @@ export function assemblySlots(world: World, f: Faction, s: Front, plan: Assembly
     }
     const u = free[k];
     free.splice(k, 1);
+    dealt.set(u.id, p);
     slots[u.id] = world.navFor(u).nearestPassable(p, 40) ?? p;
-    if (free.length === 0) break;
   }
 }
 

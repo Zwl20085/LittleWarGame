@@ -22,6 +22,7 @@ import { planRailRaids } from './railraid';
 import { updateFrontTier } from './frontTiers';
 import { frontHolding, holdAnchorLocked, holdLineLocked } from './frontLineHold';
 import { picketSlots } from './pickets';
+import { reachSlots } from './reachSlots';
 import { disperseFront, eager, eagerPush, launchSpearhead, manFrontLine, mobileFresh } from './frontSpear';
 
 import { appointCommander, leaderless, lerpV, upkeepCommander } from './frontCommander';
@@ -753,5 +754,6 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
   if (!siegeSlots && !defendingHome(s)) armourSlots(world, s, liners, slots, { front, facing, pushing: attacking && !defensive });
   const waiting = asm ? allLiners.filter((u) => asm.waiting.has(u.id)) : [];
   if (asm) assemblySlots(world, f, s, asm, waiting, slots);
-  s.slots = disperseFront(world, f, allLiners, siegeSlots || asm?.gathering ? slots : picketSlots(world, f, s, liners, slots, seg, units.length), facing); // 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
+  const laid = siegeSlots || asm?.gathering ? slots : picketSlots(world, f, s, liners, slots, seg, units.length);
+  s.slots = disperseFront(world, f, allLiners, reachSlots(world, allLiners, laid), facing); // 5.1 vehicles on their own ground (reachSlots.ts); 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
 }

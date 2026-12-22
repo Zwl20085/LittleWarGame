@@ -5,6 +5,7 @@ import {
   type NavBase, type SearchScratch,
 } from './navPool';
 import { bankNode, GOAL_LATTICE } from './goalLattice';
+import { sameGround } from './reachSlots';
 import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
@@ -513,10 +514,12 @@ export class NavGrid {
     return FieldPool.warms;
   }
 
-  /** The passable cell a long route to `goal` is searched for: its lattice node on the goal's own bank (goalLattice.ts), else its own cell. */
+  /** The passable cell a long route to `goal` is searched for: its lattice node on the goal's own bank (goalLattice.ts) and connected ground (reachSlots.ts), else its own cell. */
   private fieldGoal(goal: V2): V2 | null {
     const wet = (x: number, z: number): boolean => this.terrain.groundAt(x, z) === Ground.Water;
-    return bankNode(goal, (n) => this.nearestPassable(n, GOAL_LATTICE.stepM * 0.75), wet) ?? this.nearestPassable(goal, 48);
+    const own = this.nearestPassable(goal, 48);
+    const cellOf = (n: V2): V2 | null => this.nearestPassable(n, GOAL_LATTICE.stepM * 0.75);
+    return bankNode(goal, own ? sameGround(this, own, cellOf) : cellOf, wet) ?? own;
   }
 
   /**
