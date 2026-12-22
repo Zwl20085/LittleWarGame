@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildGameData } from '../src/data/loader';
+import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, standScore } from '../src/sim/artilleryAim';
+import { createMatch } from '../src/sim/sim';
+import type { Unit } from '../src/sim/types';
+import type { World } from '../src/sim/world';
+
+/** 5.1 artillery aim at faster targets (artilleryAim.ts). */
+const rd = (f: string): string => readFileSync(`docs/data/${f}`, 'utf8');
+const worldAt = (k: number): World => createMatch(
+  buildGameData(rd('units.csv'), rd('weapons.csv'), JSON.stringify({ ...JSON.parse(rd('rules.json')), move_speed_scale: k })),
+  { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true },
+).world;
+
+/** A squad walking 100 m east and then south. */
+const walker = (w: World): Unit => {
+  const u = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
+  return Object.assign(u, { path: [{ x: 1100, z: 1000 }, { x: 1100, z: 1200 }], pathIdx: 0, moving: true, speedNow: 6, heading: 0, pathPartial: false });
+};
+
+afterEach(() => { ARTY_AIM_AB.route = true; ARTY_AIM_AB.pick = true; });
+
+describe('artillery aim', () => {
+  it('leads round the bend of the route and stops at its end', () => {
+    const u = walker(worldAt(2));
+    expect(alongRoute(u, 60)).toEqual({ x: 1060, z: 1000 });
+    expect(alongRoute(u, 150)).toEqual({ x: 1100, z: 1050 });
+    expect(alongRoute(u, 999)).toEqual({ x: 1100, z: 1200 });
+    expect(aimAhead(u, 150)).toEqual({ x: 1100, z: 1050 });
+    ARTY_AIM_AB.route = false;
+    expect(aimAhead(u, 150)).toEqual({ x: 1150, z: 1000 });
+  });
+
+  it('prefers a target that stands, or soon will, over one on a long march', () => {
+    const w = worldAt(2);
+    const u = walker(w);
+    expect(standScore(w, u)).toBeLessThan(0);
+    expect(standScore(w, { ...u, moving: false })).toBe(ARTY_AIM.standBonus);
+    expect(standScore(w, { ...u, path: [{ x: 1010, z: 1000 }] })).toBe(ARTY_AIM.standBonus);
+    // The end of a partial route is not where it stops.
+    expect(standScore(w, { ...u, path: [{ x: 1010, z: 1000 }], pathPartial: true })).toBeLessThanOrEqual(0);
+    ARTY_AIM_AB.pick = false;
+    expect(standScore(w, u)).toBe(0);
+  });
+
+  it('leaves the choice of targets alone at movement scale 1', () => {
+    const w = worldAt(1);
+    expect(standScore(w, walker(w))).toBe(0);
+  });
+});

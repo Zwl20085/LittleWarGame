@@ -288,11 +288,15 @@ describe('rear screen and hunt (infiltration.ts)', () => {
     const combat = mine.filter((u) => !u.fixed && u.def.id !== 'supply_truck' && u.def.id !== 'commander').length;
     expect(hunters.length + screens.length).toBeLessThanOrEqual(Math.floor(combat * r.response_max_share));
     // Hunters close in on the infiltrators.
-    const before = Math.min(...hunters.map((u) => dist(u.pos, p)));
+    // (Measured to the intruders themselves: at a higher movement scale they walk well away from `p` in 20 s.)
+    const gap = (u: Unit): number => Math.min(...squads.filter((q) => q.hp > 0).map((q) => dist(u.pos, q.pos)));
+    // Full magazines: at movement scale 2 they have already fought at 60 s and go to a passing truck instead.
+    for (const u of hunters) u.ammo = 1;
+    const before = Math.min(...hunters.map(gap));
     for (let i = 0; i < 20 * world.tickHz; i++) step(match);
     const still = hunters.filter((u) => u.hp > 0 && u.opRole === 'hunt');
     expect(still.length).toBeGreaterThan(0);
-    expect(Math.min(...still.map((u) => dist(u.pos, p)))).toBeLessThan(before);
+    expect(squads.every((q) => q.hp <= 0) || Math.min(...still.map(gap)) < before).toBe(true);
   });
 
   it('screens own economic zones near a report', () => {

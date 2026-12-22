@@ -56,7 +56,7 @@ describe('timely home-defence recall (homeForecast.ts)', () => {
   afterEach(() => { HOME_RECALL_AB.on = true; });
 
   it('a strong army aimed at the capital ~15 min out raises the alarm but recalls no front (the pre-fix rule did)', () => {
-    const run = (on: boolean): { active: boolean; recall: number; eta: number; far: number } => {
+    const run = (on: boolean): { active: boolean; recall: number; eta: number; far: number; scale: number } => {
       HOME_RECALL_AB.on = on;
       const { world } = setup();
       const f = world.factions[0];
@@ -66,11 +66,11 @@ describe('timely home-defence recall (homeForecast.ts)', () => {
       const units = army(world, out(world, 1500), 6000, true);
       thinks(world, units, 6, 7);
       const ht = f.command.homeThreat;
-      return { active: ht.active, recall: ht.recall.length, eta: ht.eta, far: threatBy(f, 300) };
+      return { active: ht.active, recall: ht.recall.length, eta: ht.eta, far: threatBy(f, 300), scale: world.data.moveScale ?? 1 };
     };
     const on = run(true);
     expect(on.active).toBe(true);
-    expect(on.eta).toBeGreaterThan(600);
+    expect(on.eta).toBeGreaterThan(600 / on.scale); // a walk: shorter by the movement scale
     expect(on.far).toBe(0);
     expect(on.recall).toBe(0);
     const off = run(false);

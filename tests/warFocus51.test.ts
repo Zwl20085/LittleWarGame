@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { chooseDirective } from '../src/sim/directive';
 import { runOperation } from '../src/sim/doctrine';
+import { DUEL_STORM_AB } from '../src/sim/duelStorm';
 import { frontUnits } from '../src/sim/fronts';
 import { createMatch } from '../src/sim/sim';
 import { assessFinisher, ENDGAME, forcedStorm } from '../src/sim/storm';
@@ -91,6 +92,7 @@ describe('5.1 war focus: a lead must be won in the duel; the leader storms', () 
   afterEach(() => {
     FOCUS_AB.duelLeader = true;
     FOCUS_AB.forcedGather = false;
+    DUEL_STORM_AB.on = true;
   });
 
   it('a finisher carried into the duel at < 1 x the enemy does not keep "leading"; the larger side takes the lead', () => {
@@ -117,6 +119,7 @@ describe('5.1 war focus: a lead must be won in the duel; the leader storms', () 
   });
 
   it('forcedGather: a forced capital siege whose body is far goes to assault (gathering) at once; off, it stays in form', () => {
+    DUEL_STORM_AB.on = false; // the duel storm (duelStorm.ts) gathers in the assault phase by itself
     const run = (gather: boolean): string => {
       FOCUS_AB.forcedGather = gather;
       const { w, b } = duelWorld(1000, 1200);

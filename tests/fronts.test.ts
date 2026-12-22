@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { MOVE_SCALE_AB } from '../src/data/moveScale';
 import { createMatch, step } from '../src/sim/sim';
 import { CommandBus } from '../src/sim/commands';
 import { thinkHighCommand } from '../src/sim/command';
@@ -177,7 +178,11 @@ describe('fronts (2.0 command hierarchy)', () => {
   });
 
   it('detects an all-in rush on a capital at minute 5, recalls against it and strikes the emptied capital', () => {
-    const match = setup(300);
+    // The fixture's distances are for movement scale 1: the field front, 2.6 km from home, must be too far to be
+    // recalled in time (twice as fast it is home in time, and the recall takes it instead of the counter-strike).
+    MOVE_SCALE_AB.on = false;
+    let match: ReturnType<typeof createMatch>;
+    try { match = setup(300); } finally { MOVE_SCALE_AB.on = true; }
     const { world } = match;
     const victim = world.factions[0];
     const raider = world.factions.find((x) => x.alive && x.id !== 0 && world.isHostile(0, x.id))!;
