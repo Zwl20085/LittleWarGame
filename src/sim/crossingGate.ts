@@ -1,4 +1,5 @@
 import { FORMATION } from './formationTable';
+import { moveScale } from './moveScale';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -37,14 +38,14 @@ export const GATE = {
   slotSearchCells: 2000,
   /** Half-width of the lane kept clear on the deck axis for released units (m). */
   laneHalfM: 18,
-  /** One release per gate per this many seconds at most (about a deck's flow: ~6 s per squad, two foot lanes). */
-  releaseS: 4,
+  /** One release per gate per this many seconds at most at scale 1 (a deck passes a squad per ~5 s with its two foot lanes, deckLane.ts). */
+  releaseS: 3,
   /**
    * Release only while fewer than this many of the owner's units are on their way: let through and not yet
    * past the deck's far end (a released unit walks ~60-210 m from its slot, so this is the pipeline that
    * keeps the deck fed), and fewer than this many stand within nearM of the deck's near end or on it.
    */
-  approachCap: 7,
+  approachCap: 8,
   nearM: 60,
   /** A unit let through stops counting as on its way after this (s) even if it has not crossed (it went elsewhere). */
   transitMaxS: 150,
@@ -208,7 +209,7 @@ function prune(world: World, g: Gate, key: string, b: Deck, side: number): void 
   });
   g.transit = g.transit.filter((x) => {
     const u = world.units.get(x.id);
-    return !!u && u.hp > 0 && world.time - x.at < GATE.transitMaxS && along(b, u.pos) * side > -b.length / 2;
+    return !!u && u.hp > 0 && (world.time - x.at) * moveScale(world) < GATE.transitMaxS && along(b, u.pos) * side > -b.length / 2;
   });
 }
 
@@ -241,7 +242,7 @@ export function gateQueued(world: World, owner: number, deck: number, side: numb
 function letThrough(world: World, g: Gate, u: Unit, ref: DeckRef, goal: V2 | null, b: Deck): void {
   passed.set(u, ref);
   g.transit = [...g.transit, { id: u.id, at: world.time }];
-  g.nextAt = world.time + GATE.releaseS;
+  g.nextAt = world.time + GATE.releaseS / moveScale(world); // a deck passes squads faster at the movement scale
   if (!goal) return;
   const far = endOf(b, -ref.side);
   const past = { x: far.x - Math.cos(b.angle) * ref.side * GATE.legPastM, z: far.z - Math.sin(b.angle) * ref.side * GATE.legPastM };

@@ -64,6 +64,10 @@ export function fileOffset(world: World, u: Unit, dest: V2): number {
   return offset;
 }
 
+/** The side (+1 left of the route, -1 right) of `u`'s file on roads and decks: the centre file takes one by id parity. */
+const sideOf = (u: Unit, off: number): number => (off > 0 || (off === 0 && u.id % 2 === 1) ? 1 : -1);
+export const fileSide = (world: World, u: Unit, dest: V2): number => sideOf(u, fileOffset(world, u, dest));
+
 /** Near a bridge (MARCH_FILES.bridgeM + half the deck) or on a ford: the two foot lanes. */
 function narrowAt(world: World, p: V2): boolean {
   const t = world.terrain;
@@ -113,7 +117,7 @@ const sidedAt = (world: World, p: V2): boolean => world.terrain.groundAt(p.x, p.
  * side files, inside the march separation, and blocked both deck lanes).
  */
 function offsetAt(world: World, u: Unit, p: V2, off: number): number {
-  const side = off > 0 || (off === 0 && u.id % 2 === 1) ? 1 : -1;
+  const side = sideOf(u, off);
   if (narrowAt(world, p)) return side * COLUMN.footLaneM;
   if (world.terrain.groundAt(p.x, p.z) === Ground.Road) return side * MARCH_FILES.roadSideM;
   return off;

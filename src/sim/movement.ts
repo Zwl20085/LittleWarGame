@@ -16,6 +16,7 @@ import { isMotorized } from './upgradestats';
 import { longRouteNav } from './march';
 import { columnMul, crossingState, onRoute } from './column';
 import { fileRoute } from './files';
+import { DECK_LANE, deckRoute, keepOnDeck } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
 import { offTrench } from './navWorks';
@@ -129,7 +130,8 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   const stalled = res.ok && res.partial && res.points.length > 0 && dist(res.points[res.points.length - 1], u.pos) < 8 && dist(u.pos, dest) > 12;
   if (res.ok && !stalled) {
     // 5.1: foot groups on a long route walk in march files and leave them for their own slot (files.ts).
-    u.path = long ? fileRoute(world, u, nav, res.points, dest, res.partial) : res.points;
+    const files = long ? fileRoute(world, u, nav, res.points, dest, res.partial) : res.points;
+    u.path = deckRoute(world, u, files, dest); // 5.1 deckLane.ts: over a river on the deck
     u.pathIdx = 0;
     u.pathFailed = false;
     u.pathPartial = res.partial;
@@ -471,6 +473,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   if (stepFree || esc !== null || escapeStep(world, u, nav, nx, nz)) {
     u.pos.x = clamp(nx, 1, world.terrain.width - 1);
     u.pos.z = clamp(nz, 1, world.terrain.depth - 1);
+    keepOnDeck(world, u, u.pos, step);
     moved = true;
   } else if (ter.buildingH(nx, nz) > 0 && ter.buildingH(wp.x, wp.z) > 0 && d < 12) {
     // The waypoint itself lies in a house: close enough, take the next one.
@@ -679,11 +682,11 @@ function separate(world: World, u: Unit, strength: number): void {
       pz += fx * side;
     }
   }
-  const nx = u.pos.x + clamp(px, -0.4, 0.4);
-  const nz = u.pos.z + clamp(pz, -0.4, 0.4);
-  if (world.navFor(u).walkableXZ(nx, nz) && world.terrain.buildingH(nx, nz) === 0) {
-    u.pos.x = clamp(nx, 1, world.terrain.width - 1);
-    u.pos.z = clamp(nz, 1, world.terrain.depth - 1);
+  const to = { x: u.pos.x + clamp(px, -0.4, 0.4), z: u.pos.z + clamp(pz, -0.4, 0.4) };
+  keepOnDeck(world, u, to, DECK_LANE.pushM);
+  if (world.navFor(u).walkableXZ(to.x, to.z) && world.terrain.buildingH(to.x, to.z) === 0) {
+    u.pos.x = clamp(to.x, 1, world.terrain.width - 1);
+    u.pos.z = clamp(to.z, 1, world.terrain.depth - 1);
   }
 }
 

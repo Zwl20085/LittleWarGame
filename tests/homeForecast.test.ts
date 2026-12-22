@@ -66,7 +66,7 @@ describe('timely home-defence recall (homeForecast.ts)', () => {
       const units = army(world, out(world, 1500), 6000, true);
       thinks(world, units, 6, 7);
       const ht = f.command.homeThreat;
-      return { active: ht.active, recall: ht.recall.length, eta: ht.eta, far: threatBy(f, 300), scale: world.data.moveScale ?? 1 };
+      return { active: ht.active, recall: ht.recall.length, eta: ht.eta, far: threatBy(f, 300 / (world.data.moveScale ?? 1)), scale: world.data.moveScale ?? 1 };
     };
     const on = run(true);
     expect(on.active).toBe(true);

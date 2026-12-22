@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { MOVE_SCALE_AB } from '../src/data/moveScale';
 import { aiOrder } from '../src/sim/frontLineHold';
 import { frontUnits, issueFrontOrder } from '../src/sim/fronts';
 import { createMatch } from '../src/sim/sim';
@@ -26,7 +27,7 @@ function slotsAt(w: World, s: Front, d: number): number {
 }
 
 describe('5.1 fall-back holds until its riflemen are on the line, then defends it', () => {
-  afterEach(() => { LINE_HOLD_AB.fallBackArrive = true; });
+  afterEach(() => { LINE_HOLD_AB.fallBackArrive = true; MOVE_SCALE_AB.on = true; });
 
   it('fallBackArrived: share of line riflemen within arriveM of their slots', () => {
     const w = makeWorld();
@@ -39,6 +40,7 @@ describe('5.1 fall-back holds until its riflemen are on the line, then defends i
   });
 
   it('a calm fall-back is not released to attack while the riflemen march; once there it becomes a defend of the same line', () => {
+    const waitS = 70; // > stanceMinS + calmS, < arriveMaxS of march at scale 1
     const run = (on: boolean, arrived: boolean): string => {
       LINE_HOLD_AB.fallBackArrive = on;
       const w = makeWorld();
@@ -48,12 +50,17 @@ describe('5.1 fall-back holds until its riflemen are on the line, then defends i
       issueFrontOrder(w, f, s, aiOrder({ kind: 'fallBack', a: back, b: null, issuedAt: w.time, manual: false }));
       expect(s.order.kind).toBe('fallBack');
       thinkTheatre(w, f); // stance clock starts; calm (no enemy near)
-      w.tick += Math.round(70 * w.tickHz); // > stanceMinS + calmS, < arriveMaxS
+      w.tick += Math.round(waitS * w.tickHz);
       slotsAt(w, s, arrived ? 0 : LINE_HOLD.arriveM * 4);
       thinkTheatre(w, f);
       if (s.order.kind === 'fallBack') slotsAt(w, s, arrived ? 0 : LINE_HOLD.arriveM * 4);
       return s.order.kind;
     };
+    // At the shipped scale the march limit may already be over by then (arriveMaxS is march time): the line is defended.
+    const over = waitS * (loadGameData().moveScale ?? 1) >= LINE_HOLD.arriveMaxS;
+    expect(run(true, false)).toBe(over ? 'defend' : 'fallBack');
+    expect(run(true, true)).toBe('defend');
+    MOVE_SCALE_AB.on = false;
     expect(run(true, false)).toBe('fallBack');
     expect(run(true, true)).toBe('defend');
     expect(run(false, false)).not.toBe('fallBack');

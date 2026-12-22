@@ -109,7 +109,8 @@ describe('directive (2.2 supreme-HQ command)', () => {
   });
 
   it('defend: every front holds its line; no deep attacks, no counter-strike', () => {
-    const match = setup(120);
+    // The opening (no contact yet) is shorter by the movement scale: two minutes of march at scale 1.
+    const match = setup(120 / (loadGameData().moveScale ?? 1));
     const { world } = match;
     const f = world.factions[0];
     expect(issue(match, { type: 'setDirective', kind: 'defend', force: true })).toEqual({ ok: true });

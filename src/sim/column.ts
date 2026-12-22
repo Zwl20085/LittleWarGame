@@ -1,4 +1,5 @@
 import { COLUMN, FORMATION, formationOf } from './formationTable';
+import { moveScale } from './moveScale';
 import { Ground, type Bridge } from './terrain';
 import type { Unit } from './types';
 import { angleDiff, clamp } from './vec';
@@ -36,6 +37,10 @@ function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
   return out;
 }
 
+/** Bridges whose crossing reach covers the coarse cell of (x, z). */
+export const bridgesNear = (world: World, x: number, z: number): readonly Bridge[] =>
+  bridgeGrid(world.terrain.bridges).cells.get(cellKey(Math.floor(x / BRIDGE_CELL_M), Math.floor(z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
+
 /**
  * Crossing state of a unit: 2 = merging onto or on the deck (within COLUMN.mergeM + half the deck of a
  * bridge centre, not yet past the deck's far end along its heading) or on a ford, 1 = on a bridge
@@ -54,7 +59,7 @@ const ON_FORD: Crossing = { state: 2, deck: null };
 function crossingOf(world: World, u: Unit): Crossing {
   const t = world.terrain;
   if (t.groundAt(u.pos.x, u.pos.z) === Ford) return ON_FORD;
-  const near = bridgeGrid(t.bridges).cells.get(cellKey(Math.floor(u.pos.x / BRIDGE_CELL_M), Math.floor(u.pos.z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
+  const near = bridgesNear(world, u.pos.x, u.pos.z);
   if (near.length === 0) return NO_CROSSING;
   const hx = Math.cos(u.heading);
   const hz = Math.sin(u.heading);
@@ -94,6 +99,14 @@ const otherFrontOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN
 export const onRoute = (o: Unit): boolean => o.path.length > 0 && o.pathIdx < o.path.length;
 
 /**
+ * 5.1 movement-speed scale: a follower may walk only so far on a stale answer. Four ticks were 0.6 m at scale 1; at
+ * 3 they are 1.7 m, past the stop distance (squads 5.5 m apart on a deck, tests/bridgeLanes51). Off = every
+ * COLUMN.checkTicks at any scale.
+ */
+export const COLUMN_TICKS_AB = { scaled: true };
+const checkEvery = (world: World): number => (COLUMN_TICKS_AB.scaled ? Math.max(1, Math.round(COLUMN.checkTicks / moveScale(world))) : COLUMN.checkTicks);
+
+/**
  * 5.1 column following: speed share (0…1) of a moving unit behind a friendly unit that is ahead of it
  * (inside a cone of COLUMN.coneRad round its heading), heading the same way (COLUMN.headingRad) and on
  * a route of its own; vehicles follow vehicles and foot follows foot (a tank does not crawl behind a
@@ -115,7 +128,7 @@ export const onRoute = (o: Unit): boolean => o.path.length > 0 && o.pathIdx < o.
  * COLUMN.checkTicks per unit (one owner-filtered spatial query), cached in `u.columnMul` between checks.
  */
 export function columnMul(world: World, u: Unit): number {
-  if ((world.tick + u.id) % COLUMN.checkTicks !== 0) return u.columnMul ?? 1;
+  if ((world.tick + u.id) % checkEvery(world) !== 0) return u.columnMul ?? 1;
   const ctx = contextOf(world, u);
   const reach = MAX_COLUMN_GAP * COLUMN.fullShare;
   const near = world.spatial.queryOwners(u.pos.x, u.pos.z, reach, 1 << u.owner, scratch);

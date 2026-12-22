@@ -56,7 +56,9 @@ describe('3.0.1 full auto: a hands-off player', () => {
   }, 60_000);
 
   it('20 min with no command: researches, runs the engineers and changes its directive', () => {
-    const m = makeMatch();
+    // Seed 8: a capital under alert buys no research (upgrades.aiThink), and at the 3.0 movement scale seed 3's
+    // player is besieged for 455 of the 1200 s; here its capital is never under alert.
+    const m = makeMatch(data, 8);
     const f = m.world.factions[0];
     const seen = run(m, 20 * 60);
     expect(researched(f)).toBe(true);

@@ -14,7 +14,7 @@ import { reactionGroup } from '../src/sim/pickets';
 import type { Faction, Front, FrontOrder, Unit, Zone } from '../src/sim/types';
 import { desiredFronts, garrisonsZone, theatreAxes } from '../src/sim/theatre';
 import { barrageBonus, combatCount, FRONT_TIERS_AB, frontAccuracyMul, frontMoraleLossMul, frontReinforceWeight, frontSupplyWeight, lineLength, scaleFronts, strayCluster, tierFor, updateFrontTier } from '../src/sim/frontTiers';
-import { directiveMain } from '../src/sim/frontresponse';
+import { directiveMain, RESPONSE } from '../src/sim/frontresponse';
 import { dist, headingTo, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -327,11 +327,17 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
     // squad's offset in each sample counts toward the same 90 % / 80 m ratio, every sample must have nobody
     // more than 80 m ahead, and at least 3 distinct squads must have been judged settled.
     let loose = 0;
+    let countering = 0;
     const judged = new Set<number>();
     const off: ReturnType<typeof lineOffset>[] = [];
     for (let t = 0; t < 210; t++) {
       run(match, 1);
-      loose += frontUnits(world, 0, s.id).filter((u) => u.spearhead !== null || isDetached(u, 0) || u.opRole === 'maneuver' || u.opRole === 'siege' || u.opRole === 'infiltrate').length;
+      // The directive's local counter-attack (frontresponse.ts, tests/directive.test.ts) may take the front off its line
+      // for a few seconds, with a manoeuvre group of its own: it has to stay near the line; on the line nobody is loose.
+      if (s.order.kind === 'attack') {
+        countering++;
+        expect(dist(s.order.a, p)).toBeLessThanOrEqual(RESPONSE.counterM + 1);
+      } else loose += frontUnits(world, 0, s.id).filter((u) => u.spearhead !== null || isDetached(u, 0) || u.opRole === 'maneuver' || u.opRole === 'siege' || u.opRole === 'infiltrate').length;
       if (t < 150) continue;
       for (const u of settled()) {
         judged.add(u.id);
@@ -339,6 +345,7 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
       }
     }
     expect(loose).toBe(0);
+    expect(countering).toBeLessThanOrEqual(210 / 4); // on its line at least three quarters of the time
     expect(s.reason.startsWith('reason.order.') || s.reason === 'reason.homeDefence').toBe(true);
     // 3.0 tuning (wheeled off-road 0.55): faster trucks leave more squads still shuffling into their slots; 3 settled squads are judged.
     expect(judged.size).toBeGreaterThanOrEqual(3);
