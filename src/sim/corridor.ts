@@ -3,6 +3,7 @@ import { sharedTargetShare } from './ringSlots';
 import { DOCTRINE } from './doctrine';
 import { STORM } from './storm';
 import { CROSSING_GATE_AB, gateQueued } from './crossingGate';
+import { laneEndM } from './crowdLimits';
 import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -47,7 +48,7 @@ export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
   if (share.k < 2) return null;
   const target = s.targetPos;
   const d = dist(u.pos, target);
-  if (d < CORRIDOR.minRouteM || dist(dest, target) > CORRIDOR.goalNearTargetM) return null;
+  if (d < laneEndM(s) || dist(dest, target) > CORRIDOR.goalNearTargetM) return null;
   const home = headingTo(target, world.hqPos(f.id));
   const half = halfArcOf(s);
   const w = (2 * half) / share.k;

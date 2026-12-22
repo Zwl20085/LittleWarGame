@@ -742,7 +742,7 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
     });
     ringAt += arr.length;
   }
-  if (homeSlots) manCapitalTrenches(world, f, liners, slots);
+  if (homeSlots) manCapitalTrenches(world, f, s, liners, slots);
   // 2.1: on an ordered line, squads man the finished works along it first (structures.structureSlots).
   manFrontLine(world, f, s, liners, slots, !!ordered); // 5.1: buildings, then trench bays at the interval (trenchManning.ts)
   // 2.2 (V22_SPEC §7): the front's tanks fight as one block — a reserve behind the line, or

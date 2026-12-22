@@ -3,6 +3,7 @@ import { RINGS } from './formationTable';
 import { defendingHome } from './homeguard';
 import { ringLayout, type ArcShare } from './ringSlots';
 import { threatCentre } from './terrainai';
+import { POST_SHARE_AB, sharedPosts } from './trenchPosts';
 import { trenchSlotsForLine } from './trenchSlots';
 import type { Faction, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
@@ -37,17 +38,18 @@ export function homeRing(world: World, f: Faction, s: Front, n: number): V2[] {
 /**
  * Foot squads of a home front take the free bays of the finished own trenches within
  * RINGS.homeTrenchM of the HQ (nearest pairs, measured from each squad's ring slot; a squad already
- * in a bay keeps it). Writes into `slots`.
+ * in a bay keeps it). One squad per bay over all the side's fronts (trenchPosts.ts). Writes into `slots`.
  */
-export function manCapitalTrenches(world: World, f: Faction, liners: readonly Unit[], slots: Record<number, V2>): void {
+export function manCapitalTrenches(world: World, f: Faction, s: Front, liners: readonly Unit[], slots: Record<number, V2>): void {
   const hq = world.hqPos(f.id);
   const foot = liners.filter((u) => u.def.kind === 'infantry' && !FIELDWORKS_TABLE.bayNever.includes(u.def.id));
   if (foot.length === 0) return;
-  const posts: V2[] = [];
+  const bays: V2[] = [];
   for (const w of world.forts) {
     if (w.owner !== f.id || w.kind !== 'trench' || w.hp <= 0 || w.progress < 1 || !w.start || !w.end || dist(w.pos, hq) > RINGS.homeTrenchM) continue;
-    for (const p of trenchSlotsForLine(world, f.id, w.start, w.end, foot.length, undefined, true)) posts.push(p.pos);
+    for (const p of trenchSlotsForLine(world, f.id, w.start, w.end, foot.length, undefined, true)) bays.push(p.pos);
   }
+  const posts = POST_SHARE_AB.home ? sharedPosts(world, f, s, bays) : bays;
   if (posts.length === 0) return;
   const from = (u: Unit): V2 => (u.fortId !== null ? u.pos : slots[u.id] ?? u.pos);
   const pairs: { i: number; u: Unit; d: number }[] = [];

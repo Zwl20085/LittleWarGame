@@ -1,6 +1,7 @@
 import { digLineOf } from './fortplans';
 import { FIELDWORKS_TABLE } from './fieldworksTable';
 import { STRUCT, structureSlots } from './structures';
+import { POST_SHARE_AB, sharedPosts } from './trenchPosts';
 import { bayPoints, trenchPieces, trenchSlotsForLine } from './trenchSlots';
 import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -30,7 +31,9 @@ export function manFrontLine(world: World, f: Faction, s: Front, liners: Unit[],
     assignNearest(bld.map((p) => p.pos), footAll, used, slots);
   }
   // Every spaced post on the line (not just the middle n): squads man the stretch where they stand (canMan).
-  const posts = foot.some((u) => !used.has(u.id)) ? trenchSlotsForLine(world, f.id, line.a, line.b, Number.MAX_SAFE_INTEGER, undefined, true).map((p) => p.pos) : [];
+  const bays = foot.some((u) => !used.has(u.id)) ? trenchSlotsForLine(world, f.id, line.a, line.b, Number.MAX_SAFE_INTEGER, undefined, true).map((p) => p.pos) : [];
+  // 5.1: not the bays another front of the side holds (two fronts on one line shared every bay).
+  const posts = POST_SHARE_AB.line ? sharedPosts(world, f, s, bays) : bays;
   const first = foot.filter((u) => T.bayFirst.includes(u.def.id));
   const ok = (u: Unit, p: V2): boolean => canMan(s, u, p);
   const taken = assignNearest(posts, first, used, slots, ok);

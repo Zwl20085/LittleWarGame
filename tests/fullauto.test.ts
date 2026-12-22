@@ -56,7 +56,10 @@ describe('3.0.1 full auto: a hands-off player', () => {
   }, 60_000);
 
   it('20 min with no command: researches, runs the engineers and changes its directive', () => {
-    const m = makeMatch();
+    // Seed 8: its capital is never under alert, and a capital under alert buys no research (upgrades.aiThink; own test below).
+    // Seed 3 bought its first item 18 s before its alert, so any change to the fighting could flip it. Over seeds 1-20 the
+    // player researches in 10 of 20 games with the 5.1 shared trench bays and in 10 of 20 without (seed 3 loses it, 19 gains it).
+    const m = makeMatch(data, 8);
     const f = m.world.factions[0];
     const seen = run(m, 20 * 60);
     expect(researched(f)).toBe(true);

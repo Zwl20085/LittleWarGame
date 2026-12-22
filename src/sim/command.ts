@@ -11,6 +11,7 @@ import { noteDirective } from './events';
 import { ADAPT, adaptive, EAGER, eagerOn, stormOn } from './strategyai';
 import { navPost } from './crewai';
 import { garrisonPost } from './garrisonPosts';
+import { garrisonCharges } from './crowdLimits';
 import { assessFinisher, ENDGAME, ENDGAME_ROLES, FINISH, pileOn, sideRolesCut } from './storm';
 import { populationCap } from './production';
 import { isCommander } from './formulas';
@@ -493,7 +494,7 @@ export function thinkGarrison(world: World, u: Unit): boolean {
     }
   }
   // Round 4: crews do not charge into the town; they fight from their post (AT guns walked 20 % of garrison time).
-  if (foeUnit && bd < o.radius + 40 && !(stormOn() && u.def.kind === 'crew')) moveTo(world, u, foeUnit.pos);
+  if (foeUnit && bd < o.radius + 40 && !(stormOn() && u.def.kind === 'crew') && garrisonCharges(world, u, foeUnit.pos)) moveTo(world, u, foeUnit.pos);
   else if (homeOn() && u.def.kind === 'infantry' && (!foeUnit || bd > 150) && digPlaceWork(world, u, o.pos, o.radius)) return true;
   else if (dist(u.pos, u.opTarget) > 12) moveTo(world, u, u.opTarget);
   else if (u.def.kind === 'infantry' && fortifyPost(world, u, o.pos)) return true;
