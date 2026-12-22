@@ -56,15 +56,39 @@ describe('3.0.1 full auto: a hands-off player', () => {
   }, 60_000);
 
   it('20 min with no command: researches, runs the engineers and changes its directive', () => {
-    // Seed 8: a capital under alert buys no research (upgrades.aiThink), and at the 3.0 movement scale seed 3's
-    // player is besieged for 455 of the 1200 s; here its capital is never under alert.
-    const m = makeMatch(data, 8);
+    const m = makeMatch();
     const f = m.world.factions[0];
     const seen = run(m, 20 * 60);
     expect(researched(f)).toBe(true);
     expect(seen.jobs > 0 || seen.reasons.size > 0).toBe(true);
     expect(seen.autoDirs.size).toBeGreaterThanOrEqual(2);
   }, 240_000);
+
+  it('saves nothing for research while the capital alert is up, and starts saving once it is over', () => {
+    // The alert gate of upgrades.aiThink on its own: the alert is held up past the research start, then let go, in the
+    // same match. (A real siege also stops research through the falling income, which releases the fund by itself.)
+    const m = makeMatch();
+    const w = m.world;
+    const f = w.factions[0];
+    const { start_s, think_seconds } = data.rules.upgrades!.ai;
+    let sieged = 0;
+    run(m, start_s + 60, [], () => {
+      f.command.homeThreat.alert = true;
+      f.command.homeThreat.alertAt = w.time;
+      if (w.time < start_s + think_seconds) return;
+      sieged++;
+      expect(f.upgrades.want).toBeNull();
+      expect(f.upgrades.fundP + f.upgrades.fundM).toBe(0);
+    });
+    expect(sieged).toBeGreaterThan(30);
+    expect(researched(f)).toBe(false);
+    f.command.homeThreat.alert = false;
+    f.command.homeThreat.alertAt = -1e9;
+    run(m, think_seconds + 1);
+    expect(f.command.homeThreat.alert).toBe(false);
+    expect(f.upgrades.want).not.toBeNull();
+    expect(f.upgrades.fundP + f.upgrades.fundM).toBeGreaterThan(0);
+  }, 120_000);
 
   it('toggles off: no research, no engineering think, the directive stays the player\'s', () => {
     const m = makeMatch();

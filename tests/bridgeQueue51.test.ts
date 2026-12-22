@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { QUEUE_CLOSEUP_AB, columnMul, crossingState } from '../src/sim/column';
+import { DECK_LANE_AB } from '../src/sim/deckLane';
 import { COLUMN } from '../src/sim/formationTable';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import type { Unit } from '../src/sim/types';
@@ -22,6 +23,8 @@ const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 2704, z: 1246 
 /** Heading across the deck from the east bank (the home army's way out). */
 const WEST = deck.angle + Math.PI;
 const nav = world.nav(false, 35);
+/** A 24-squad queue is across the shipped deck within this (s; 51.7 measured, 72.5 without the close-up). */
+const SHIPPED_QUEUE_S = 55;
 for (const o of world.aliveUnits) if (dist(o.pos, deck) < 600) o.hp = 0;
 world.removeDead();
 
@@ -111,8 +114,9 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
   });
 
   it('a 24-squad queue crosses the deck in well under the time it took', () => {
-    const run = (on: boolean): number => {
+    const run = (on: boolean, deckLanes: boolean): number => {
       QUEUE_CLOSEUP_AB.on = on;
+      DECK_LANE_AB.on = deckLanes;
       const goal = nav.nearestPassable({ x: deck.x + Math.cos(WEST) * 220, z: deck.z + Math.sin(WEST) * 220 }, 60)!;
       const units: Unit[] = [];
       for (let k = 0; k < 24; k++) {
@@ -135,12 +139,18 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
       for (const u of units) u.hp = 0;
       world.removeDead();
       QUEUE_CLOSEUP_AB.on = true;
+      DECK_LANE_AB.on = true;
       return done;
     };
-    const off = run(false);
-    const on = run(true);
-    process.stdout.write(`QUEUE CLOSEUP 24 squads all across: off ${off.toFixed(1)} s, on ${on.toFixed(1)} s\n`);
+    // The close-up's own share is measured without the deck lanes (deckLane.ts), which shorten the queue with and
+    // without it; the shipped pair is held to an absolute time, so both cases getting slow does not pass.
+    const off = run(false, false);
+    const on = run(true, false);
+    const shipped = run(true, true);
+    process.stdout.write(`QUEUE CLOSEUP 24 squads all across: off ${off.toFixed(1)} s, on ${on.toFixed(1)} s, on with deck lanes ${shipped.toFixed(1)} s\n`);
     expect(on).toBeGreaterThan(0);
     expect(off < 0 || on < off * 0.7).toBe(true);
+    expect(shipped).toBeGreaterThan(0);
+    expect(shipped).toBeLessThanOrEqual(SHIPPED_QUEUE_S);
   }, 240_000);
 });

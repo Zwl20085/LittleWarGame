@@ -40,7 +40,7 @@ function scene(slope: (x: number, z: number) => number, tankType = 'medium_tank'
   const byId = new Map(us.map((u) => [u.id, u]));
   const w = {
     aliveUnits: us, units: byId, factions: [{ color: '#aa4444', alive: true }], visibleTo: [new Set()],
-    tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: slope, buildingH: () => 0 }, unitAlive: (id: number) => byId.get(id) ?? null,
+    tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: slope, buildingH: () => 0, bridges: [] }, unitAlive: (id: number) => byId.get(id) ?? null,
   } as unknown as World & { time: number; tick: number };
   const v = new UnitViews(w, slope);
   v.art = new UnitArt(v.group, '');

@@ -12,7 +12,7 @@ import type { World } from '../src/sim/world';
  */
 describe('4.x soldier batches in the shader warm (units stage 12)', () => {
   it('registers one hidden-ready instanced representative per soldier model, on the live soldier material', () => {
-    const w = { aliveUnits: [], units: new Map(), factions: [], visibleTo: [], tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: () => 0, buildingH: () => 0 }, unitAlive: () => null } as unknown as World;
+    const w = { aliveUnits: [], units: new Map(), factions: [], visibleTo: [], tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: () => 0, buildingH: () => 0, bridges: [] }, unitAlive: () => null } as unknown as World;
     const v = new UnitViews(w, () => 0);
     expect(warmRegistryNames()).toContain('units4x');
     const reps = warmObjects().filter((o) => o.name.startsWith('unitWarm4x:')) as THREE.InstancedMesh[];

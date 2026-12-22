@@ -10,6 +10,7 @@ import { MOVE_SPEED, type PoseInput } from './animClips';
 import type { InstanceBatch } from '../instancing';
 import type { SoldierArt } from './soldierArt';
 import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
+import { keepMenOnDeck } from './deckMen';
 import { ppmAt } from './lod';
 import { tightSlots, tightStateOf, tightWeight } from './squadTight';
 import { bayFacingFor, layBay, TRENCH_POSE, trenchIndex } from '../trenchPose';
@@ -363,6 +364,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       _tgt[k * 2 + 1] = v.z + sa * fwd + ca * right;
     }
   }
+  if (!bay) keepMenOnDeck(w.terrain, v.x, v.z, _tgt, n); // 5.1: nobody walks beside a bridge
   for (let k = 0; k < n; k++) {
     const tx = _tgt[k * 2];
     const tz = _tgt[k * 2 + 1];

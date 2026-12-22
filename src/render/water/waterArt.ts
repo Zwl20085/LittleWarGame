@@ -4,7 +4,7 @@ import { buildBridges } from '../bridges';
 import { WaterView } from '../water';
 import type { ApproachRamp } from './approach';
 import { BridgeArt, DECK_DROP } from './bridgeArt';
-import { MODULE_LEN, type CrossingInput, type RailWaterProbe, bridgeStateFromSearch, type StubStates, bridgeType, pierSpots, planBridge, railCrossings, roadLengthAt, type BridgePlan } from './bridgeLayout';
+import { MODULE_LEN, type CrossingInput, type RailWaterProbe, bridgeStateFromSearch, ROAD_HALF, type StubStates, bridgeType, pierSpots, planBridge, railCrossings, roadLengthAt, type BridgePlan } from './bridgeLayout';
 import type { ShoreData } from './shoreField';
 import { bridgeSites, nearestBridgeSite, type BridgeSite } from '../../sim/bridgeSites';
 import type { RailCrossing } from '../railField';
@@ -18,9 +18,6 @@ import { SHORE_UNIFORMS } from './shoreShader';
 import type { PierSpot } from './waterField';
 import { WaterSurface, seasonFromSearch } from './waterSurface';
 import { RailCrossingSync, matchCrossings, type SetCrossingState } from './railCrossingState';
-
-/** Road half widths between the parapets / kerbs per bridge type (the approach keeps them flat). */
-const ROAD_HALF: Readonly<Record<string, number>> = { arch: 3.7, truss: 3.3, timber: 2.6 };
 
 /** Approach ramps for the road bridges (rail approaches are railField's track bed). */
 export function approachRamps(plans: readonly BridgePlan[]): ApproachRamp[] {

@@ -19,6 +19,9 @@ export const MODULE_LEN = {
 /** Pier radius in the water (m), for the foam around and behind it. */
 export const PIER_R: Readonly<Record<BridgeType, number>> = { arch: 1.6, truss: 1.4, timber: 0.9, rail: 1.4 };
 
+/** Road half widths between the parapets / kerbs per bridge type (the approach keeps them flat; squads walk inside them, units/deckMen.ts). */
+export const ROAD_HALF: Readonly<Record<string, number>> = { arch: 3.7, truss: 3.3, timber: 2.6 };
+
 /**
  * Road classes by the length of the road polyline the bridge sits on (m; generated maps split
  * roads into 200-600 m pieces between junctions, seeds 3 / 7 / 21): short local links get timber

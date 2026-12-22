@@ -39,13 +39,13 @@ export const GATE = {
   /** Half-width of the lane kept clear on the deck axis for released units (m). */
   laneHalfM: 18,
   /** One release per gate per this many seconds at most at scale 1 (a deck passes a squad per ~5 s with its two foot lanes, deckLane.ts). */
-  releaseS: 3,
+  releaseS: 5,
   /**
    * Release only while fewer than this many of the owner's units are on their way: let through and not yet
    * past the deck's far end (a released unit walks ~60-210 m from its slot, so this is the pipeline that
    * keeps the deck fed), and fewer than this many stand within nearM of the deck's near end or on it.
    */
-  approachCap: 8,
+  approachCap: 9,
   nearM: 60,
   /** A unit let through stops counting as on its way after this (s) even if it has not crossed (it went elsewhere). */
   transitMaxS: 150,

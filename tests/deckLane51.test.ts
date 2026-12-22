@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { loadGameData } from '../src/data';
+import { DECK_LANE, DECK_LANE_AB, deckDest, deckRoute } from '../src/sim/deckLane';
+import { moveTo, updateMovement } from '../src/sim/movement';
+import { createMatch } from '../src/sim/sim';
+import { Ground, type Bridge } from '../src/sim/terrain';
+import type { Unit } from '../src/sim/types';
+import { dist, type V2 } from '../src/sim/vec';
+import type { World } from '../src/sim/world';
+
+/** 5.1 nobody leaves the deck (deckLane.ts): routes, goals and steps over a river stay on the drawn bridge. */
+interface Stage { readonly w: World; readonly b: Bridge; along(p: V2): number; across(p: V2): number; at(along: number, across: number): V2 }
+
+function stage(): Stage {
+  const w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 36 }).world;
+  const b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 624, z: 3200 }) < dist(p, { x: 624, z: 3200 }) ? q : p));
+  for (const u of w.aliveUnits) if (dist(u.pos, b) < 500) u.hp = 0;
+  w.removeDead();
+  const c = Math.cos(b.angle);
+  const s = Math.sin(b.angle);
+  return {
+    w, b,
+    along: (p) => (p.x - b.x) * c + (p.z - b.z) * s,
+    across: (p) => -(p.x - b.x) * s + (p.z - b.z) * c,
+    at: (a, l) => ({ x: b.x + c * a - s * l, z: b.z + s * a + c * l }),
+  };
+}
+
+/** Half the length over the river. */
+const span = (b: Bridge): number => b.length / 2 - DECK_LANE.bankM;
+
+/** Squads and trucks cross at a slant; the farthest any centre was from the axis over the river (m), and how many crossed. */
+function cross(st: Stage): { off: number; crossed: number; total: number } {
+  const { w, b } = st;
+  const units: Unit[] = [];
+  for (let i = 0; i < 12; i++) {
+    const kind = i % 4 === 3 ? 'supply_truck' : 'infantry';
+    const nav = w.nav(kind !== 'infantry', 25);
+    const p = nav.nearestPassable(st.at(-90 - 14 * Math.floor(i / 4), (i % 4) * 14 - 21), 40)!;
+    const u = w.spawnUnit(0, kind, p, w.factions[0].mainFront);
+    units.push(u);
+    moveTo(w, u, nav.nearestPassable(st.at(130, (i - 6) * 20), 40)!, true);
+  }
+  let off = 0;
+  for (let i = 0; i < 60 * w.tickHz; i++) {
+    w.tick++;
+    w.spatial.rebuild(w.aliveUnits);
+    for (const u of units) {
+      updateMovement(w, u);
+      if (Math.abs(st.along(u.pos)) < span(b)) off = Math.max(off, Math.abs(st.across(u.pos)));
+    }
+  }
+  return { off, crossed: units.filter((u) => st.along(u.pos) > span(b)).length, total: units.length };
+}
+
+describe('5.1 nobody leaves the deck', () => {
+  afterEach(() => { DECK_LANE_AB.on = true; });
+
+  it('a mixed column crosses on the deck (off: beside it), at the shipped movement scale', () => {
+    const on = cross(stage());
+    DECK_LANE_AB.on = false;
+    const off = cross(stage());
+    process.stdout.write(`DECK on ${on.off.toFixed(1)} m, ${on.crossed}/${on.total} | off ${off.off.toFixed(1)} m, ${off.crossed}/${off.total}\n`);
+    expect(on.crossed).toBe(on.total);
+    expect(on.off).toBeLessThanOrEqual(4.6); // the drawn deck's half width
+    expect(off.off).toBeGreaterThan(4.6);
+  }, 60_000);
+
+  it('lays a crossing on the lane, both ways, and leaves other routes alone', () => {
+    const { w, b, at, along, across } = stage();
+    for (const dir of [-1, 1]) {
+      const from = w.navFor(w.spawnUnit(0, 'infantry', at(-dir * 80, 5), 0)).nearestPassable(at(-dir * 80, 5), 40)!;
+      const u = w.spawnUnit(0, 'infantry', from, 0);
+      const route = deckRoute(w, u, [at(-dir * 10, -9), at(dir * 8, 10), at(dir * 90, 30)], at(dir * 90, 30));
+      const over = route.filter((p) => Math.abs(along(p)) < span(b) + DECK_LANE.mouthM + 0.1);
+      expect(over.length).toBe(3); // two on the near bank, one on the far
+      for (const p of over) expect(Math.abs(across(p))).toBeLessThanOrEqual(DECK_LANE.footM);
+      expect(Math.sign(along(over[0]))).toBe(-dir);
+      expect(Math.sign(along(over[2]))).toBe(dir);
+      expect(route[route.length - 1]).toEqual(at(dir * 90, 30));
+      const bank = [at(-dir * 60, 60), at(-dir * 60, -60)];
+      expect(deckRoute(w, u, bank, bank[1])).toBe(bank);
+    }
+  });
+
+  it('moves a goal over the river onto the deck and keeps one on land', () => {
+    const { w, at, across } = stage();
+    const u = w.spawnUnit(0, 'infantry', at(-60, 0), 0);
+    expect(Math.abs(across(deckDest(w, u, at(0, 7))))).toBeCloseTo(DECK_LANE.footM);
+    const land = at(-60, 7);
+    expect(w.terrain.groundAt(land.x, land.z)).not.toBe(Ground.Water);
+    expect(deckDest(w, u, land)).toBe(land);
+  });
+});

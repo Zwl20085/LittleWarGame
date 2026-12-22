@@ -1,7 +1,7 @@
 import { bridgesNear } from './column';
 import { COLUMN } from './formationTable';
 import { fileSide } from './files';
-import { type Bridge } from './terrain';
+import { Ground, type Bridge } from './terrain';
 import type { Unit } from './types';
 import { clamp, type V2 } from './vec';
 import type { World } from './world';
@@ -10,12 +10,14 @@ import type { World } from './world';
  * 5.1 nobody leaves the deck. The causeway a road leaves across a river is 16-24 m of walkable cells (the 8 m
  * nav grid), the drawn decks are 5.8-9 m wide: 55-65 % of the squads over a river were beside the deck, up to
  * 13 m from its axis, some on water cells (.probe/5.1/jam, the tree before the speed scale does the same). Now:
- * - Route: where a route crosses a deck its vertices over the river are replaced by one point at each bank,
+ * - Route: where a route crosses a deck its vertices over the river are replaced by two points on the near bank and one on the far,
  *   on the axis for vehicles and on the unit's foot lane (COLUMN.footLaneM, the side of its march file).
- * - Step: over the river neither a move nor a separation push takes a unit farther from the axis than its limit.
+ * - Goal: a destination over the river is moved onto the deck.
+ * - Step: over the river neither a move nor a separation push takes a unit farther from the axis than its limit; along
+ *   the river it does not cut across a strip of open water inside a walkable cell (switch `dry`).
  *   The banks are left alone: a limit there held squads whose way turns along the bank and drew them back on the deck.
  */
-export const DECK_LANE_AB = { on: true };
+export const DECK_LANE_AB = { on: true, dry: true };
 
 export const DECK_LANE = {
   /** Farthest a unit's centre may be from the deck's axis over the river (m): foot (its lane + 0.4), vehicles. */
@@ -29,9 +31,13 @@ export const DECK_LANE = {
   /** A route leg this near the axis at the river's middle crosses this deck (m). */
   reachM: 16,
   /** The two route points stand this far outside the water (m): a unit turns off up to 5 m before a waypoint, and across the other lane if that is still on the deck. */
-  mouthM: 9,
-  /** Longest sideways correction of one push (m): as movement.separate. */
-  pushM: 0.4,
+  mouthM: 12,
+  /** The second point on the near bank, this far outside the water (m). */
+  edgeM: 1,
+  /** Longest sideways correction of one sub-step (m): about a sub-step's walk at the 3.0 movement scale. */
+  pushM: 0.45,
+  /** A step along water keeps going when its smaller part is at least this share of the larger. */
+  slideShare: 0.15,
 } as const;
 
 const limitOf = (u: Unit): number => (u.def.kind === 'vehicle' ? DECK_LANE.vehicleM : DECK_LANE.footM);
@@ -48,26 +54,72 @@ const at = (b: Bridge, along: number, across: number): V2 => ({
 const overRiver = (b: Bridge, x: number, z: number): boolean =>
   Math.abs(alongOf(b, x, z)) <= spanOf(b) && Math.abs(acrossOf(b, x, z)) <= DECK_LANE.causewayM;
 
-/**
- * Keep `p` (the unit's next position) on the deck it is crossing: moved toward the axis by at most `maxM`.
- * Mutates `p` (hot path, called per step). True when it moved it.
- */
-export function keepOnDeck(world: World, u: Unit, p: V2, maxM: number): boolean {
-  if (!DECK_LANE_AB.on) return false;
-  const near = bridgesNear(world, p.x, p.z);
-  if (near.length === 0) return false;
-  const deck = near.find((b) => overRiver(b, p.x, p.z));
-  if (!deck) return false;
-  const lim = limitOf(u);
+/** Metres (signed) `p` is beyond the unit's limit on the deck it is over, and that deck; null when it is within it or on land. */
+function beyond(world: World, u: Unit, p: V2): { readonly deck: Bridge; readonly by: number } | null {
+  const deck = bridgesNear(world, p.x, p.z).find((b) => overRiver(b, p.x, p.z));
+  if (!deck) return null;
   const across = acrossOf(deck, p.x, p.z);
-  if (Math.abs(across) <= lim) return false;
-  const s = clamp(across - Math.sign(across) * lim, -maxM, maxM);
-  const x = p.x + Math.sin(deck.angle) * s;
-  const z = p.z - Math.cos(deck.angle) * s;
-  if (!world.navFor(u).walkableXZ(x, z) || world.terrain.buildingH(x, z) > 0) return false;
-  p.x = x;
-  p.z = z;
-  return true;
+  const lim = limitOf(u);
+  return Math.abs(across) <= lim ? null : { deck, by: across - Math.sign(across) * lim };
+}
+
+/** `p` moved toward the axis of `deck` by `by` m, or null where a unit cannot stand. */
+function toward(world: World, u: Unit, p: V2, deck: Bridge, by: number): V2 | null {
+  const q = { x: p.x + Math.sin(deck.angle) * by, z: p.z - Math.cos(deck.angle) * by };
+  return standable(world, u, q) ? q : null;
+}
+
+const standable = (world: World, u: Unit, p: V2): boolean => world.navFor(u).walkableXZ(p.x, p.z) && world.terrain.buildingH(p.x, p.z) === 0;
+
+/** Centre of the nav cell of (x, z): the point its walkability was judged at, so dry when the cell is walkable. */
+const cellCentre = (v: number, cell: number): number => (Math.floor(v / cell) + 0.5) * cell;
+
+/** A goal over the river, on the deck; one on the water strip of a walkable cell, on that cell's dry middle. */
+export function deckDest(world: World, u: Unit, dest: V2): V2 {
+  if (!DECK_LANE_AB.on) return dest;
+  const b = beyond(world, u, dest);
+  if (b) return toward(world, u, dest, b.deck, b.by) ?? dest;
+  const t = world.terrain;
+  if (!DECK_LANE_AB.dry || t.groundAt(dest.x, dest.z) !== Ground.Water) return dest;
+  const cell = world.navFor(u).cell;
+  const q = { x: cellCentre(dest.x, cell), z: cellCentre(dest.z, cell) };
+  return t.groundAt(q.x, q.z) !== Ground.Water && standable(world, u, q) ? q : dest;
+}
+
+/**
+ * After every movement sub-step (walking, wall slides, separation, standing): `u`, which was at (x0, z0), is brought
+ * back toward the deck it is over, by DECK_LANE.pushM at most; elsewhere it does not cut a corner of open water (nav
+ * cells are 8 m, water cells 4 m: a walkable cell can hold a strip of river) while it can go along it.
+ */
+export function keepFooting(world: World, u: Unit, x0: number, z0: number): void {
+  if (!DECK_LANE_AB.on) return;
+  const b = beyond(world, u, u.pos);
+  const q = b ? toward(world, u, u.pos, b.deck, clamp(b.by, -DECK_LANE.pushM, DECK_LANE.pushM)) : DECK_LANE_AB.dry ? alongWater(world, u, x0, z0) : null;
+  if (!q) return;
+  u.pos.x = q.x;
+  u.pos.z = q.z;
+}
+
+/** The step's x or z part alone (cells are axis-aligned) when the whole step enters a water cell; null = keep the step. */
+function alongWater(world: World, u: Unit, x0: number, z0: number): V2 | null {
+  const t = world.terrain;
+  if ((u.pos.x === x0 && u.pos.z === z0) || t.groundAt(u.pos.x, u.pos.z) !== Ground.Water || t.groundAt(x0, z0) === Ground.Water) return null;
+  const dx = Math.abs(u.pos.x - x0);
+  const dz = Math.abs(u.pos.z - z0);
+  const dry = (p: V2): boolean => t.groundAt(p.x, p.z) !== Ground.Water && standable(world, u, p);
+  if (Math.min(dx, dz) >= DECK_LANE.slideShare * Math.max(dx, dz)) {
+    const parts = [{ x: u.pos.x, z: z0 }, { x: x0, z: u.pos.z }];
+    const p = (dx >= dz ? parts : parts.reverse()).find(dry);
+    if (p) return p;
+  }
+  // Head-on into the strip: sideways to the line of the cell middles (dry), and only there straight on.
+  const cell = world.navFor(u).cell;
+  const step = Math.hypot(dx, dz);
+  const off = dx >= dz ? cellCentre(z0, cell) - z0 : cellCentre(x0, cell) - x0;
+  if (Math.abs(off) < 1) return null;
+  const by = clamp(off, -step, step);
+  const p = dx >= dz ? { x: x0, z: z0 + by } : { x: x0 + by, z: z0 };
+  return dry(p) ? p : null;
 }
 
 /** A route's crossing of a deck: points from..to-1 lie between the banks; `dir` +1 / -1 along the axis. */
@@ -115,7 +167,8 @@ function overDeck(world: World, u: Unit, b: Bridge, pts: readonly V2[], side: nu
   const last = pts[pts.length - 1];
   // A route that ends between the banks ends on the deck, in line with its goal.
   const end = c.to < pts.length ? at(b, c.dir * e, across) : at(b, alongOf(b, last.x, last.z), clamp(acrossOf(b, last.x, last.z), -lim, lim));
-  const laid: V2[] = c.enter ? [at(b, -c.dir * e, across), end] : [end];
+  // Two points on the near bank: turning in up to 5 m before the first, a unit would still be beside the deck at the water.
+  const laid: V2[] = c.enter ? [at(b, -c.dir * e, across), at(b, -c.dir * (spanOf(b) + DECK_LANE.edgeM), across), end] : [end];
   const nav = world.navFor(u);
   if (laid.some((p) => !nav.walkableXZ(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0)) return pts;
   return [...pts.slice(0, c.from), ...laid, ...pts.slice(c.to)];

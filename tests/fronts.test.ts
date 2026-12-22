@@ -10,6 +10,7 @@ import { frontUnits, issueFrontOrder, leaderless, thinkFronts, upkeepCommander }
 import { pickFront } from '../src/sim/production';
 import { HOME } from '../src/sim/homeguard';
 import { isCommander } from '../src/sim/formulas';
+import { musterSlotOf } from '../src/sim/muster';
 import { reactionGroup } from '../src/sim/pickets';
 import type { Faction, Front, FrontOrder, Unit, Zone } from '../src/sim/types';
 import { desiredFronts, garrisonsZone, theatreAxes } from '../src/sim/theatre';
@@ -320,7 +321,14 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
     // 2.2: fresh units rearm at their production place before they march; those still on the way (or rearming) are not judged.
     // 5.1: the 3.0 picket reaction group stands reaction_back_m (220 m) behind the line by design (pickets.ts
     // postReaction, sent at intruders by infiltration.ts): it does not hold the line and is not judged.
-    const settled = (): Unit[] => lineTroops(world, 0, s.id).filter((u) => !u.routing && !u.manual && u.behavior === 'advance' && u.fortId === null && !u.rearming && !u.moving && !reactionGroup(s).includes(u.id));
+    // 5.1: a fresh unit now draws its ammunition at its muster slot outside the capital gate (muster.ts), without the
+    // `rearming` flag: the same case as 2.2's. Here a light tank stood 232 m off, 13 of 72 samples, its ammunition going 0.14 -> 0.43.
+    // 5.1: at the 3.0 movement scale squads walk back from the local counter-attack during the window; one halted for a moment
+    // with waypoints left (the column ahead, a shot) is still on its way. It may not stand like that: HALT_MAX_S in a row.
+    const onWay = (u: Unit): boolean => u.path.length > u.pathIdx;
+    const HALT_MAX_S = 5;
+    const halted = new Map<number, number>();
+    const standing = (): Unit[] => lineTroops(world, 0, s.id).filter((u) => !u.routing && !u.manual && u.behavior === 'advance' && u.fortId === null && !u.rearming && musterSlotOf(world, u) === null && !u.moving && !reactionGroup(s).includes(u.id));
     // 5.1 robustness (the bar is unchanged): the old test judged one snapshot at 180 s, where the number of
     // settled squads flipped between 2 and >= 3 from run to run of the same tree (a squad still shuffling into
     // its slot at that very second). Now every second of a settle window 150-210 s is judged: each settled
@@ -339,11 +347,20 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
         expect(dist(s.order.a, p)).toBeLessThanOrEqual(RESPONSE.counterM + 1);
       } else loose += frontUnits(world, 0, s.id).filter((u) => u.spearhead !== null || isDetached(u, 0) || u.opRole === 'maneuver' || u.opRole === 'siege' || u.opRole === 'infiltrate').length;
       if (t < 150) continue;
-      for (const u of settled()) {
+      const now = standing();
+      const waiting = new Set(now.filter(onWay).map((u) => u.id));
+      for (const id of halted.keys()) if (!waiting.has(id)) halted.delete(id);
+      for (const id of waiting) {
+        halted.set(id, (halted.get(id) ?? 0) + 1);
+        expect(halted.get(id)).toBeLessThanOrEqual(HALT_MAX_S);
+      }
+      for (const u of now) {
+        if (waiting.has(u.id)) continue;
         judged.add(u.id);
         off.push(lineOffset(u.pos, line.a, line.b, hq));
       }
     }
+    process.stdout.write(`DEFEND LINE judged ${judged.size} squads, ${off.length} samples, within 80 m ${off.filter((o) => o.d <= 80).length}, counter-attack ${countering} s\n`);
     expect(loose).toBe(0);
     expect(countering).toBeLessThanOrEqual(210 / 4); // on its line at least three quarters of the time
     expect(s.reason.startsWith('reason.order.') || s.reason === 'reason.homeDefence').toBe(true);

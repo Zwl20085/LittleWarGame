@@ -33,7 +33,7 @@ function page(frames: number) {
   } as unknown as Unit;
   const w = {
     aliveUnits: [u], units: new Map([[2, u]]), factions: [{ color: '#aa4444', alive: true }], visibleTo: [new Set()],
-    tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: () => 0, buildingH: () => 0 }, unitAlive: () => u,
+    tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: () => 0, buildingH: () => 0, bridges: [] }, unitAlive: () => u,
   } as unknown as World & { time: number; tick: number };
   const v = new UnitViews(w, () => 0);
   v.art = new UnitArt(v.group, '');
