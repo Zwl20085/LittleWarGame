@@ -2,6 +2,7 @@ import { frontById } from './frontref';
 import { sharedTargetShare } from './ringSlots';
 import { DOCTRINE } from './doctrine';
 import { STORM } from './storm';
+import { CROSSING } from './crossingTable';
 import { gateQueued } from './crossingGate';
 import { gated } from './stormGate';
 import { laneAcrossRiver, laneEndM } from './crowdLimits';
@@ -116,7 +117,7 @@ export const BRIDGE_CHOICE = {
    */
   gateMaxDetour: 1.5,
   /** With the gate on, decks are compared by time: the way at the unit's speed + this (s) per unit loading the deck (measured ~6 s per squad per deck). */
-  deckFlowS: 6,
+  deckFlowS: CROSSING.squad.flowS,
 } as const;
 
 interface HeldBridge { readonly b: number; readonly gx: number; readonly gz: number }

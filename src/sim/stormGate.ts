@@ -1,4 +1,5 @@
 import { CROSSING_GATE_AB, GATE } from './crossingGate';
+import { CROSSING } from './crossingTable';
 import { frontById } from './frontref';
 import type { Front, Unit } from './types';
 import { dist } from './vec';
@@ -17,7 +18,7 @@ import type { World } from './world';
  */
 export const STORM_GATE = {
   /** Squads on their way over the deck at once (GATE.approachCap for the gate of every front). */
-  approachCap: 18,
+  approachCap: CROSSING.squad.stormApproachCap,
   /**
    * The side under storm is gated too, this near its capital (m): seed 11, 2940 s, 72 squads of three fronts marching out
    * of the besieged capital (2540, 3001) on ordinary orders in and by the ford (2933, 2754).
