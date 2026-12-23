@@ -1,4 +1,5 @@
 import { isTank } from './armour';
+import { roundCasemate } from './beltTactics';
 import { homeFor } from './behaviorUtil';
 import { closesIn } from './duelStorm';
 import { assaultBound, boundLine } from './frontref';
@@ -33,7 +34,7 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   applyPosture(u, sn);
   const threat = threatFor(sn, s);
   if (fallBack(world, u, s, sn, threat, homeFor(world, u))) return true;
-  if (u.def.kind === 'vehicle') return tankTactics(u, sn, t);
+  if (u.def.kind === 'vehicle') return tankTactics(world, u, sn, t);
   if (disperse(world, u, threat)) return true;
   if (goToGround(world, u, sn, threat)) return true;
   // 5.1 press: a storm with everybody in does not wait for the last tanks of the defence (duelStorm.closesIn).
@@ -45,8 +46,9 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   return useGround(world, u, CTX);
 }
 
-function tankTactics(u: Unit, sn: Sense, t: Unit | null): boolean {
+function tankTactics(world: World, u: Unit, sn: Sense, t: Unit | null): boolean {
   if (!isTank(u)) return false;
+  if (roundCasemate(world, u)) return true; // 5.2: not into the embrasure of a gun casemate
   if (standoff(u, t)) {
     stop(u);
     faceThreat(u, t, sn);

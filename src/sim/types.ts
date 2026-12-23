@@ -1,3 +1,4 @@
+import type { CombatState, CoverKind } from './squadTable';
 import type { HighCommand } from './command';
 import type { EconKind, PlaceKind, UnitDef, WeaponDef } from '../data/types';
 import type { ObjectiveType } from './mapdef';
@@ -113,6 +114,11 @@ export interface Unit {
   columnMul?: number;
   /** 5.1 (movement.ts): a stopped vehicle turns its hull toward this heading (rad) at its hull rate; cleared when it gets a route. Not in snapshots. */
   faceHeading?: number;
+  /** 5.2 (squadState.ts; foot units, in the snapshot): what it does in the fight and since when, what it lies behind, the way it faces (rad). */
+  combat?: CombatState;
+  combatAt?: number;
+  coverKind?: CoverKind;
+  face?: number;
   /** Facing of the finished field work sheltering this unit (null = none). */
   worksFacing: number | null;
   /** Earliest time for the next local building detour search. */

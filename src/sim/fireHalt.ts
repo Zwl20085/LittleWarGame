@@ -1,5 +1,7 @@
 import { canEngage } from './combat';
 import { crossingState } from './column';
+import { freshMind } from './squadMind';
+import { LADDER_AB } from './squadTable';
 import { isCommander } from './formulas';
 import { frontOf } from './frontref';
 import type { Front, Unit } from './types';
@@ -115,6 +117,13 @@ export function applyFireHalt(world: World, u: Unit): void {
   u.fireHalt = false;
   u.fireMove = false;
   if (!HALT_FIRE_AB.on || !haltsToFire(u)) return;
+  // 5.2: the ladder has decided (squadLadder.ts); below: a squad on a duty or a manual order.
+  const mind = LADDER_AB.on ? freshMind(world, u) : null;
+  if (mind) {
+    u.fireHalt = mind.stand;
+    u.fireMove = mind.fireMove;
+    return;
+  }
   const st = fireStance(world, u);
   if (st === 'free' || runs(u)) return;
   if (crossingState(world, u) > 0) {

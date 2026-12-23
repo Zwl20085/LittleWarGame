@@ -1,6 +1,8 @@
 import { selectTarget, hasIndirectSolution } from './combat';
 import { FORT } from './config';
+import { MOVE_CONTRACT_AB } from './goalTable';
 import { moveTo, stop } from './movement';
+import { standPoint } from './standPoint';
 import { commanderPost } from './fronts';
 import { boundLine } from './frontref';
 import { hostileMask } from './spatial';
@@ -17,6 +19,7 @@ import { sense } from './tacticsSense';
 import { atHoldsFire } from './tacticsThreat';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
+import { LADDER_AB } from './squadTable';
 import { TACTICS } from './tacticsTable';
 import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
@@ -42,7 +45,7 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
   const off = post ? { x: 0, z: 0 } : spread(u, 20);
   const pos = { x: want.x + off.x, z: want.z + off.z };
   // 5.1: shelled → displace sideways (tacticsCrew).
-  if (TACTICS_AB.on && crewReact(world, u, s, sense(world, u))) {
+  if (TACTICS_AB.on && !LADDER_AB.on && crewReact(world, u, s, sense(world, u))) {
     u.targetId = null;
     return;
   }
@@ -126,7 +129,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   const pos = { x: want.x + off.x, z: want.z + off.z };
   const sn = TACTICS_AB.on ? sense(world, u) : null;
   // 5.1: shelled → displace sideways (tacticsCrew).
-  if (sn && crewReact(world, u, s, sn)) {
+  if (sn && !LADDER_AB.on && crewReact(world, u, s, sn)) {
     u.targetId = null;
     return;
   }
@@ -163,6 +166,13 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
     if (u.setup === 'set') u.turret = s.facing;
     u.status = u.setup === 'set' ? 'status.covering' : 'status.settingUp';
   }
+}
+
+/** A place at `p` to step back to, or the way out of town when there is none. */
+function awayPlace(world: World, u: Unit, p: V2, exit: V2): V2 {
+  if (!MOVE_CONTRACT_AB.stand) return world.navFor(u).nearestPassable(p, 40) ?? exit;
+  const s = standPoint(world, u, p);
+  return s.verdict === 'unreachable' ? exit : s.point;
 }
 
 export function thinkRecon(world: World, u: Unit, s: Front): void {
@@ -204,7 +214,7 @@ export function thinkCommander(world: World, u: Unit, s: Front): void {
     const away = headingTo(near.pos, u.pos);
     const toExit = headingTo(u.pos, exit);
     const p = { x: u.pos.x + (Math.cos(away) + Math.cos(toExit)) * 60, z: u.pos.z + (Math.sin(away) + Math.sin(toExit)) * 60 };
-    moveTo(world, u, world.navFor(u).nearestPassable(p, 40) ?? exit);
+    moveTo(world, u, awayPlace(world, u, p, exit));
     u.status = 'status.commanderWithdraw';
   } else if (withdrawing) {
     // The enemy dropped out of sight a moment ago (spotting flickers): keep stepping back on the

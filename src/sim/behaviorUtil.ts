@@ -1,4 +1,7 @@
 import { lerpV } from './fronts';
+import { goalState } from './goalState';
+import { MOVE_CONTRACT_AB } from './goalTable';
+import { standPoint } from './standPoint';
 import { moveTo, stop } from './movement';
 import { dig, openWork } from './works';
 import { coverSpot, threatCentre } from './terrainai';
@@ -24,8 +27,19 @@ export function behind(world: World, u: Unit, front: V2, back: V2, metres: numbe
   if (d < 1) return front;
   const t = Math.min(1, metres / d);
   const p = lerpV(front, back, t);
-  const nav = world.navFor(u).nearestPassable(p, 40);
-  return nav ?? p;
+  return placeFor(world, u, p, 40);
+}
+
+/** Where `u` can stand for a goal at `p` (5.2 standPoint: ground of its own); 5.1: the nearest passable cell within snapM. */
+export function placeFor(world: World, u: Unit, p: V2, snapM: number): V2 {
+  return MOVE_CONTRACT_AB.stand ? standPoint(world, u, p).point : world.navFor(u).nearestPassable(p, snapM) ?? p;
+}
+
+/** The order to go to `p` cannot be carried out: no ground there, no route, or stuck on the way (a wait at a gate or in a column is not lost). */
+export function goalLost(u: Unit, p: V2, nearM = 25): boolean {
+  const g = goalState(u);
+  if (!g.wanted || dist(g.wanted, p) > nearM) return false;
+  return g.state === 'unreachable' || (g.state === 'blocked' && (g.reason === 'route' || g.reason === 'stuck'));
 }
 
 /** Look for a nearby covered cell (town/forest/free fort) within r metres. */

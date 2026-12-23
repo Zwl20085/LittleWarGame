@@ -1,9 +1,10 @@
-import { findCover } from './behaviorUtil';
+import { findCover, placeFor } from './behaviorUtil';
 import { enemyDistance, safeRear } from './frontai';
 import { boundOrder } from './frontref';
 import { moveTo, stop } from './movement';
 import { hostileMask } from './spatial';
 import type { Sense } from './tacticsSense';
+import { LADDER_AB, REFLEX } from './squadTable';
 import { TACTICS } from './tacticsTable';
 import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -39,11 +40,11 @@ export function friendlyValue(world: World, u: Unit): number {
   return v;
 }
 
-/** Is `u` losing its fight badly? */
-export function losing(world: World, u: Unit, sn: Sense): boolean {
+/** Is `u` losing its fight badly? `k`: x TACTICS.losingRatio, by role (5.2 squadTable.ROLES). */
+export function losing(world: World, u: Unit, sn: Sense, k = 1): boolean {
   if (!sn.underFire || sn.enemyValue <= 0 || u.fixed) return false;
   const hurt = u.hp < u.def.maxHp * TACTICS.losingHp || u.moraleState === 'pinned' || u.wavering;
-  return hurt && friendlyValue(world, u) / sn.enemyValue < TACTICS.losingRatio;
+  return hurt && friendlyValue(world, u) / sn.enemyValue < TACTICS.losingRatio * k;
 }
 
 /** Point one bound back from u: away from the threat and toward home. */
@@ -61,8 +62,9 @@ export function boundBack(u: Unit, threat: V2, home: V2, m: number): V2 {
 }
 
 /** Behaviour hook (foot squads, crews, tanks in their executor): returns true while falling back. */
-export function fallBack(world: World, u: Unit, s: Front, sn: Sense, threat: V2, home: V2): boolean {
-  if (boundOrder(s)) return false;
+export function fallBack(world: World, u: Unit, s: Front, sn: Sense, threat: V2, home: V2, k = 1): boolean {
+  // 5.2: a binding order is carried out only within survival (REFLEX.boundHp).
+  if (boundOrder(s) && !(LADDER_AB.on && u.hp < u.def.maxHp * REFLEX.boundHp)) return false;
   const m = memoOf(u);
   if (m.dest && world.time < m.until && dist(u.pos, m.dest) > 4) {
     moveTo(world, u, m.dest);
@@ -70,9 +72,9 @@ export function fallBack(world: World, u: Unit, s: Front, sn: Sense, threat: V2,
     return true;
   }
   m.dest = null;
-  if (enemyDistance(world, u.owner, u.pos) >= TACTICS.fallbackSafeM || !losing(world, u, sn)) return false;
+  if (enemyDistance(world, u.owner, u.pos) >= TACTICS.fallbackSafeM || !losing(world, u, sn, k)) return false;
   const p = boundBack(u, threat, home, TACTICS.fallbackBoundM);
-  m.dest = findCover(world, u, p, TACTICS.fallbackCoverR, threat) ?? world.navFor(u).nearestPassable(p, 40) ?? p;
+  m.dest = findCover(world, u, p, TACTICS.fallbackCoverR, threat) ?? placeFor(world, u, p, 40);
   m.until = world.time + 30;
   moveTo(world, u, m.dest);
   u.status = 'status.fallingBackBound';
@@ -86,7 +88,7 @@ export function routPoint(world: World, u: Unit, hq: V2): V2 {
   const d = dist(u.pos, hq);
   const back = d <= TACTICS.routRearM ? hq : { x: u.pos.x + ((hq.x - u.pos.x) * TACTICS.routRearM) / d, z: u.pos.z + ((hq.z - u.pos.z) * TACTICS.routRearM) / d };
   const q = safeRear(world, u.owner, back, hq, TACTICS.routSafeM);
-  m.rout = world.navFor(u).nearestPassable(q, 40) ?? q;
+  m.rout = placeFor(world, u, q, 40);
   m.routAt = world.time;
   return m.rout;
 }

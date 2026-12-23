@@ -47,7 +47,7 @@ export function coverNear(world: World, u: Unit, around: V2, r: number, threat: 
 }
 
 /** Cached cover choice for `u` around `around` (re-searched every coverRecheckS or after coverMovedM). */
-function cachedCover(world: World, u: Unit, around: V2, r: number, threat: V2): V2 | null {
+export function cachedCover(world: World, u: Unit, around: V2, r: number, threat: V2): V2 | null {
   let m = memos.get(u);
   if (!m) memos.set(u, (m = { at: null, x: 1e9, z: 1e9, t: -1e9 }));
   const fresh = world.time - m.t < TACTICS.coverRecheckS && Math.hypot(m.x - around.x, m.z - around.z) < TACTICS.coverMovedM;

@@ -1,4 +1,4 @@
-import { findCover } from './behaviorUtil';
+import { findCover, placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { boundsNow, HALT_FIRE_AB } from './fireHalt';
 import { inOpen } from './tacticsCover';
@@ -129,7 +129,7 @@ export function disperse(world: World, u: Unit, threat: V2): boolean {
   const a = awayFrom(u, C, threat);
   const p = { x: u.pos.x + a.x * TACTICS.disperseM, z: u.pos.z + a.z * TACTICS.disperseM };
   // Under observed shelling: a reverse slope (masked from the enemy's observers) first, then cover.
-  s.dest = reverseSlopeSpot(world, u, p, threat) ?? findCover(world, u, p, TACTICS.disperseCoverR, threat) ?? world.navFor(u).nearestPassable(p, 30) ?? p;
+  s.dest = reverseSlopeSpot(world, u, p, threat) ?? findCover(world, u, p, TACTICS.disperseCoverR, threat) ?? placeFor(world, u, p, 30);
   s.until = world.time + TACTICS.disperseM / 1.5;
   moveTo(world, u, s.dest);
   u.status = 'status.dispersing';
@@ -158,5 +158,5 @@ export function displacement(world: World, u: Unit, threat: V2): V2 | null {
   const pl = Math.hypot(px, pz) || 1;
   const p = { x: u.pos.x + (px / pl) * m, z: u.pos.z + (pz / pl) * m };
   s.displacedAt = world.time;
-  return world.navFor(u).nearestPassable(p, 30) ?? p;
+  return placeFor(world, u, p, 30);
 }

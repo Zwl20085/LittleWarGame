@@ -1,3 +1,4 @@
+import { LADDER_AB } from '../src/sim/squadTable';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { COMBAT, COVER } from '../src/sim/config';
@@ -19,6 +20,7 @@ const HOLD = { posture: 'hold', mode: 'hold' } as const;
 beforeEach(() => {
   clear(f);
   HALT_FIRE_AB.on = true;
+  LADDER_AB.on = true;
   SMALL_ARMS_AB.on = true;
   setFront(f, 0, { ...PUSH, targetPos: at(f, 60), slots: {} });
   setFront(f, 1, { ...HOLD, targetPos: at(f, 60), slots: {} });
@@ -33,6 +35,7 @@ function dummy(x: number, z = 0): Unit {
 
 describe('5.1 halt to fire', () => {
   it('a squad on its way halts once its target is in effective range, and every shot is fired standing', () => {
+    LADDER_AB.on = false; // the 5.1 rule; 5.2: tests/squadLadder52.test.ts
     const a = squad(f, 0, 'infantry', at(f, -110), at(f, 60));
     const b = dummy(60);
     run(f, 20);
@@ -67,6 +70,7 @@ describe('5.1 halt to fire', () => {
   });
 
   it('an assault goes in by bounds: standing fire and movement in turns, and it arrives', () => {
+    LADDER_AB.on = false; // the 5.1 rule; 5.2: tests/squadLadder52.test.ts
     setFront(f, 0, { ...ASSAULT, targetPos: at(f, 60) });
     const as = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -110, (i - 1) * 22), at(f, 60, (i - 1) * 22)));
     dummy(60).hp = 1e6; // will not go away
@@ -109,6 +113,7 @@ describe('5.1 halt to fire', () => {
   });
 
   it('no freeze without an assault order either: after stallS a squad with a place to go to bounds on', () => {
+    LADDER_AB.on = false; // the 5.1 rule; 5.2: tests/squadLadder52.test.ts
     const a = squad(f, 0, 'infantry', at(f, -60), at(f, 60));
     dummy(60).hp = 1e6;
     run(f, FIRE_HALT.stallS - 5);

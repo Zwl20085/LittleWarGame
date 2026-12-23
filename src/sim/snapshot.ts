@@ -4,6 +4,7 @@ import type { MatchStats } from './stats';
 import type {
   Behavior, EconBuilding, Faction, Fort, FxEvent, LogEntry, ManualTask, MatchResult, MoraleState, Objective, Projectile, SetupState, Unit,
 } from './types';
+import { COMBAT_STATES, COVER_KINDS } from './squadTable';
 import type { V2 } from './vec';
 import { applyTransport, mirrorRide, packTransport, type TransportSnap } from './transportsnap';
 import type { EconZone } from './econZones';
@@ -36,14 +37,16 @@ const TRUCK_IDX: Readonly<Record<Unit['truckState'], number>> = { load: 0, out: 
  * - bits 10..11: moraleState (0..2)
  * - bits 12..14: behavior (0..7)
  * - bits 15..16: truckState (0..3)
+ * - bit 17: riding a tank
+ * - bits 18..20: combat state, 21..23: cover kind (5.2 squadTable.ts)
  */
 const F = {
   id: 0, owner: 1, def: 2, x: 3, z: 4, px: 5, pz: 6, y: 7, heading: 8, turret: 9, hp: 10, morale: 11, supp: 12,
   ammo: 13, supplyRatio: 14, flags: 15, target: 16, front: 17, cargo: 18,
   fort: 19, cover: 20, vseed: 21, lastDamaged: 22, lastFired: 23, status: 24, speed: 25, lastSupplied: 26,
-  setupTimer: 27, fixedFacing: 28, upg: 29,
+  setupTimer: 27, fixedFacing: 28, upg: 29, face: 30,
 } as const;
-const STRIDE = 30;
+const STRIDE = 31;
 
 export interface Snapshot {
   readonly tick: number;
@@ -157,12 +160,13 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
       (u.fixed ? 16 : 0) | (u.pathFailed ? 32 : 0) | (u.mounted ? 64 : 0) | (u.rail?.stage === 'aboard' ? 128 : 0) |
       ((SETUP_IDX[u.setup] & 3) << 8) | ((MORALE_IDX[u.moraleState] & 3) << 10) |
       ((BEHAVIOR_IDX[u.behavior] & 7) << 12) | ((TRUCK_IDX[u.truckState] & 3) << 15) |
-      (u.ridingTankId != null ? (1 << 17) : 0);
+      (u.ridingTankId != null ? (1 << 17) : 0) |
+      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0);
     buf[o + F.target] = u.targetId ?? -1; buf[o + F.front] = u.frontId; buf[o + F.cargo] = u.cargo;
     buf[o + F.fort] = u.fortId ?? -1; buf[o + F.cover] = u.cover;
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
     buf[o + F.status] = st; buf[o + F.speed] = u.speedNow; buf[o + F.lastSupplied] = u.lastSuppliedAt;
-    buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg;
+    buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg; buf[o + F.face] = u.face ?? u.heading;
     if (u.manual || u.queue.length) manual.push([u.id, u.manual, u.queue.length]);
     o += STRIDE;
   }
@@ -269,6 +273,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     u.cover = buf[o + F.cover] as Unit['cover']; u.lastDamagedAt = buf[o + F.lastDamaged]; u.lastFiredAt = buf[o + F.lastFired];
     u.status = statusTable[buf[o + F.status]] ?? ''; u.speedNow = movedBatch ? Math.max(buf[o + F.speed], batchDist / batchDt) : buf[o + F.speed]; u.lastSuppliedAt = buf[o + F.lastSupplied];
     u.setupTimer = buf[o + F.setupTimer];
+    u.combat = COMBAT_STATES[(fl >> 18) & 7]; u.coverKind = COVER_KINDS[(fl >> 21) & 7]; u.face = buf[o + F.face];
     u.manual = null;
     if (u.queue.length > 0) u.queue.length = 0;
   }

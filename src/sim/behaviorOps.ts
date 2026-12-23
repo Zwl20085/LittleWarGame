@@ -1,4 +1,5 @@
 import { selectTarget } from './combat';
+import { goalLost } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { hostileMask } from './spatial';
 import { ESCORT_REACT_S } from './damage';
@@ -15,6 +16,20 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
 
+/** 5.2 a truck a raider cannot get at is left alone this long (s). */
+const BARRED_S = 60;
+const barred = new WeakMap<Unit, { readonly id: number; readonly until: number }>();
+const isBarred = (world: World, u: Unit, o: Unit): boolean => {
+  const b = barred.get(u);
+  return b !== undefined && b.id === o.id && world.time < b.until;
+};
+/** Drop the truck when the last order toward it proved impossible. */
+function reachable(world: World, u: Unit, t: Unit | null): Unit | null {
+  if (!t || !goalLost(u, t.pos)) return t;
+  barred.set(u, { id: t.id, until: world.time + BARRED_S });
+  return null;
+}
+
 /** Operational-role thinkers of the unit executor (split out of behavior.ts unchanged). */
 
 /**
@@ -25,6 +40,7 @@ export function thinkRaid(world: World, u: Unit): boolean {
   if (u.manual || u.behavior !== 'advance' || u.routing) return false;
   let t = world.unitAlive(u.raidTargetId);
   if (t && (!world.knows(u.owner, t) || dist(t.pos, u.pos) > 650)) t = null;
+  t = reachable(world, u, t);
   if (!t) {
     u.raidTargetId = null;
     if ((u.id + Math.floor(world.time / 10)) % 3 !== 0) return false;
@@ -34,7 +50,7 @@ export function thinkRaid(world: World, u: Unit): boolean {
     if (engaged) return false;
     let bd = 450;
     for (const o of world.spatial.queryOwners(u.pos.x, u.pos.z, 450, foes)) {
-      if (o.hp > 0 && o.def.id === 'supply_truck' && world.knows(u.owner, o)) {
+      if (o.hp > 0 && o.def.id === 'supply_truck' && world.knows(u.owner, o) && !isBarred(world, u, o)) {
         const d = dist(o.pos, u.pos);
         if (d < bd) { bd = d; t = o; }
       }
@@ -135,7 +151,7 @@ export function thinkSiegeParty(world: World, u: Unit, s: Front): boolean {
 
 /** Infiltration team: slip through the gap and seize the objective; shoot back but keep moving. */
 export function thinkInfiltrator(world: World, u: Unit): boolean {
-  if (u.routing || u.manual || !u.opTarget || u.hp < u.def.maxHp * 0.35) {
+  if (u.routing || u.manual || !u.opTarget || u.hp < u.def.maxHp * 0.35 || goalLost(u, u.opTarget, 100)) {
     u.opRole = 'line';
     return false;
   }
@@ -161,7 +177,8 @@ export function thinkOpRaid(world: World, u: Unit): boolean {
   // edge of that radius and the raid point behind, and the squad jittered on a slope for minutes.
   let truck = world.unitAlive(u.raidTargetId);
   if (truck && (truck.def.id !== 'supply_truck' || !world.knows(u.owner, truck) || dist(truck.pos, u.pos) > 650)) truck = null;
-  if (!truck) truck = enemyConvoyTargets(world, u.owner, u.pos, 450).sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0] ?? null;
+  truck = reachable(world, u, truck);
+  if (!truck) truck = enemyConvoyTargets(world, u.owner, u.pos, 450).filter((o) => !isBarred(world, u, o)).sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0] ?? null;
   u.raidTargetId = truck ? truck.id : null;
   const goal = truck ? truck.pos : u.opTarget;
   selectTarget(world, u, goal);

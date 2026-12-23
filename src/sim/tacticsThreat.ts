@@ -1,4 +1,5 @@
 import { alertPost } from './alertSpread';
+import { placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
 import { coverNear, inOpen } from './tacticsCover';
@@ -56,7 +57,7 @@ export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, a
     return true;
   }
   const p = { x: tank.pos.x + ((u.pos.x - tank.pos.x) / d) * want, z: tank.pos.z + ((u.pos.z - tank.pos.z) / d) * want };
-  moveTo(world, u, world.navFor(u).nearestPassable(p, 40) ?? p);
+  moveTo(world, u, placeFor(world, u, p, 40));
   return true;
 }
 

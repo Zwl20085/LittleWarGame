@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { aliveMembers } from '../../sim/formulas';
 import { Ground } from '../../sim/terrain';
 import type { Unit } from '../../sim/types';
-import { choosePattern, slot, vhash, type Situation } from '../formations';
+import { choosePattern, slot, vhash, type Pattern, type Situation } from '../formations';
 import { SC, snapSoldier, SOL_STRIDE, sortSlots, SS, step, stepSoldierIn, STRIDE_AMP, SV, SX, SZ, walkCap, wrapAngle } from '../soldierMotion';
 import { setYZ, writeYZcs } from '../unitMatrices';
 import { SOLDIER_SCALE } from '../unitModels';
-import { MOVE_SPEED, type PoseInput } from './animClips';
+import { MOVE_SPEED, RUN_SPEED, type PoseInput } from './animClips';
+import { coverSlots, fightPosture, FIGHTS, firingMask, wallFacing } from './squadCover';
 import type { InstanceBatch } from '../instancing';
 import type { SoldierArt } from './soldierArt';
 import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
@@ -31,11 +32,14 @@ const POSTURE_INDEX: Readonly<Record<string, number>> = { stand: 0, kneel: 1, pr
  * Freeze key of a squad's draw inputs (places, facings, postures, speeds, firing): equal keys
  * mean last frame's instances are still right (the clips run in the shader).
  */
-export function squadKey(draw: Float64Array, n: number, firing: boolean): number {
-  let h = firing ? 0.5 : 0.25;
+export function squadKey(draw: Float64Array, n: number, firing: boolean | number): number {
+  let h = 0.25 + Number(firing) * 0.25;
   for (let i = 0; i < n * DRAW_STRIDE; i++) h = (h * 1.000173 + draw[i] * (1 + (i % DRAW_STRIDE) * 0.618)) % 1e9;
   return h;
 }
+
+/** Bit k of the firing mask (squadCover.firingMask). */
+const shoots = (mask: number, k: number): boolean => ((mask >> k) & 1) === 1;
 
 /**
  * Authored squad from the per-soldier inputs gathered in drawSquad: re-appended unchanged when
@@ -43,7 +47,7 @@ export function squadKey(draw: Float64Array, n: number, firing: boolean): number
  * else drawn soldier by soldier and kept for the next frame. A squad with anyone walking cannot
  * be kept (walk and run hand over by themselves), so it skips the key and the keep bookkeeping.
  */
-function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: boolean, dt: number): void {
+function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: number, dt: number): void {
   const ua = h.art!;
   // Kit variants: the leader, the gunner (if any), the rest alike (hoisted out of the loop).
   const gunner = v.spec.gunner !== null;
@@ -62,7 +66,7 @@ function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: num
   if (walking) {
     for (let k = 0; k < n; k++) {
       const d = k * DRAW_STRIDE;
-      ua.drawSoldierAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], firing, k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed);
+      ua.drawSoldierAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], shoots(firing, k), k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed);
     }
     return;
   }
@@ -71,7 +75,7 @@ function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: num
   const start = ua.groupStartOf(art, v, n);
   for (let k = 0; k < n; k++) {
     const d = k * DRAW_STRIDE;
-    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
   }
   ua.freezeGroup(art, v.id, n, key, start);
 }
@@ -90,21 +94,21 @@ export function halfRateFor(on: boolean, dt: number, level: number, selected: bo
  * are animated and written every other frame, in their kept slots (UnitArt.halfStep). A paused
  * frame (dt 0) never comes here, so the paused path is unchanged.
  */
-function drawHalfRate(ua: UnitArt, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: boolean, v0: number, v1: number, vr: number, half: boolean): void {
+function drawHalfRate(ua: UnitArt, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: number, v0: number, v1: number, vr: number, half: boolean): void {
   // Firing starts and stops change the clips, which the clock versions carry (no redraw).
   const mode = ua.halfStep(art, v.id, n, 0, half);
   if (mode === 'skip') return;
   if (mode === 'rewrite') {
     for (let k = 0; k < n; k++) {
       const d = k * DRAW_STRIDE;
-      ua.rewriteMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+      ua.rewriteMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
     }
     return;
   }
   const start = ua.groupStartOf(art, v, n);
   for (let k = 0; k < n; k++) {
     const d = k * DRAW_STRIDE;
-    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, firing);
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
   }
   ua.keepHalf(art, v.id, n, 0, start);
 }
@@ -137,8 +141,9 @@ const _orderMix = new Uint8Array(128);
  * squad's tight slots (squadTight.ts) by weight tw at the mid zoom. The men walk between them like
  * between patterns, so a zoom or a change of state never pops a man.
  */
-function walkedSlots(v: UnitView, sit: Situation, n: number, seed: number, tw: number): void {
-  tightSlots(tightStateOf(sit), n, seed, _tight);
+function walkedSlots(v: UnitView, u: Unit, sit: Situation, fights: boolean, n: number, tw: number): void {
+  if (fights) coverSlots(u.coverKind ?? 'none', n, u.vseed, true, _tight);
+  else tightSlots(tightStateOf(sit), n, u.vseed, _tight);
   const g = v.goal;
   for (let i = 0; i < n * 2; i++) _goalMix[i] = g[i] + (_tight[i] - g[i]) * tw;
   sortSlots(_goalMix, n, _orderMix);
@@ -264,25 +269,31 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   if (!v.drawn || (u.moving && wasStill > TRAIL_RESTART)) trail.resetFrom(ti);
   else if (u.moving) trail.pushFrom(ti);
   const target = u.targetId !== null ? w.unitAlive(u.targetId) : null;
+  // 5.2: a halted squad in a fight is laid out along its cover, by its combat state (squadCover.ts).
+  const state = u.combat ?? 'march';
+  const kind = u.coverKind ?? 'none';
+  const fights = !moving && FIGHTS.has(state);
   const sit: Situation = u.moraleState === 'pinned' ? 'pinned'
-    : (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
+    : fights || (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
       : moving ? (w.terrain.groundAt(v.x, v.z) === Ground.Road ? 'road' : 'moving') : 'idle';
   // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
   const bay = !moving && inBay(h, v, u);
   if (moving) clearBay(v.bay);
-  const face = bay ? bayFacing(v.bay) : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : v.heading;
+  const face = bay ? bayFacing(v.bay) : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : fights ? u.face ?? v.heading : v.heading;
   // Halted squads re-face only on a real change (keeps the static matrix cache valid).
   if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > 0.04) v.patternFace = face;
-  const pattern = bay ? 'trench' : choosePattern(u.vseed, sit);
+  const pattern = bay ? 'trench' : fights ? `cover-${kind}` : choosePattern(u.vseed, sit);
   const n = v.members;
   if (pattern !== v.pattern || n !== v.patternN) {
     v.pattern = pattern;
     v.patternN = n;
     v.settled = false;
+    if (fights && !bay) coverSlots(kind, n, u.vseed, false, _tight);
     for (let k = 0; k < n; k++) {
       // In a bay the men's places come from the bay layout (trenchView.ts); these only order them.
       if (pattern === 'trench') { _slot[0] = 0; _slot[1] = (k - (n - 1) / 2) * TRENCH_POSE.stepM; }
-      else slot(pattern, k, n, u.vseed, _slot);
+      else if (fights) { _slot[0] = _tight[k * 2]; _slot[1] = _tight[k * 2 + 1]; }
+      else slot(pattern as Pattern, k, n, u.vseed, _slot);
       v.goal[k * 2] = _slot[0];
       v.goal[k * 2 + 1] = _slot[1];
       // Per-soldier constants: facing jitter and pose roll.
@@ -303,11 +314,12 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const leadB = _b4x.lead!;
   const gunB = _b4x.gun!;
   if (art) h.art!.squadLodOf(art, v, n);
-  const firing = art !== undefined && u.lastFiredAt > w.time - FIRING_S;
+  const firing = firingMask(art !== undefined && u.lastFiredAt > w.time - FIRING_S, n, u.vseed, w.time);
+  const drawn = `${sit}:${state}:${kind}`;
   // 5.1: men walk to their squad's tight slots at the mid zoom (squadTight.ts), not in a bay.
   const tw = art && !bay ? tightWeight(ppmAt(h.art!.lod, v.x, v.y, v.z)) : 0;
   if (art && moving && u.moving && spreadFrame(h, v, n, dt, art, blobs)) return;
-  if (v.settled && v.drawn && !moving && v.cacheSpread === tw && v.cacheN === n && v.cacheSit === sit && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
+  if (v.settled && v.drawn && !moving && v.cacheSpread === tw && v.cacheN === n && v.cacheSit === drawn && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
     if (art) {
       const t0 = markStart();
       h.art!.drawCachedSquad(art, v, n, firing, u.vseed);
@@ -339,10 +351,14 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const snap = !v.drawn;
   v.drawn = true;
   const jitterAmp = sit === 'engaged' || sit === 'pinned' ? 0.35 : moving ? 0.2 : 0.9;
-  const ca = Math.cos(moving ? v.heading : restFace);
-  const sa = Math.sin(moving ? v.heading : restFace);
+  // Along a wall the men line up with the house; each still faces the enemy.
+  const laid = moving ? v.heading : fights && !bay && (kind === 'wall' || kind === 'house') ? wallFacing(w.terrain, v.x, v.z, restFace) : restFace;
+  const ca = Math.cos(laid);
+  const sa = Math.sin(laid);
   const cap = walkCap(v.spd);
-  if (tw > 0) walkedSlots(v, sit, n, u.vseed, tw);
+  // A bound, an assault, a withdrawal or a rout is run, whatever ground it makes.
+  const runs = state === 'bound' || state === 'assault' || state === 'withdraw' || state === 'broken';
+  if (tw > 0) walkedSlots(v, u, sit, fights, n, tw);
   const goal = tw > 0 ? _goalMix : v.goal;
   let settled = !moving;
   if (moving) {
@@ -400,12 +416,18 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       tilt = -1.25;
       lift = 0.2 * SOLDIER_SCALE;
     } else if ((sit === 'engaged' && r <= 0.6) || (sit === 'idle' && r < 0.3)) kneel = true;
+    if (fights && sv <= WALKING && !building) {
+      const p = fightPosture(state, kind, k, v.spec.gunner !== null);
+      kneel = p === 'kneel';
+      tilt = p === 'prone' ? -1.25 : 0;
+      lift = p === 'prone' ? 0.2 * SOLDIER_SCALE : 0;
+    }
     if (bay) {
       // On the fire step: everyone stands (kneeling or prone men would vanish into the cut).
       kneel = false;
       tilt = 0;
       lift = 0;
-    } else if (kneel && k === 1 && v.spec.gunner) {
+    } else if (kneel && !fights && k === 1 && v.spec.gunner) {
       // The LMG gunner goes prone behind his gun instead of kneeling.
       kneel = false;
       tilt = -1.25;
@@ -433,7 +455,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       // Drawn after the loop: an unchanged squad re-appends last frame's block.
       const d = k * DRAW_STRIDE;
       _draw[d] = sx; _draw[d + 1] = gy; _draw[d + 2] = sz; _draw[d + 3] = sol[o + SC]; _draw[d + 4] = sol[o + SS];
-      _draw[d + 5] = POSTURE_INDEX[posture]; _draw[d + 6] = sv;
+      _draw[d + 5] = POSTURE_INDEX[posture]; _draw[d + 6] = runs && sv > MOVE_SPEED ? Math.max(sv, RUN_SPEED * 1.05) : sv;
       if (blobs) h.soldierBlobAt(_draw, d, posture === 'prone');
       continue;
     }
@@ -463,7 +485,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   v.settled = settled;
   v.cacheN = n;
   v.cacheSpread = tw;
-  v.cacheSit = sit;
+  v.cacheSit = drawn;
   v.cacheX = v.x;
   v.cacheZ = v.z;
   v.cacheFace = restFace;

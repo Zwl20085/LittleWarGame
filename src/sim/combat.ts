@@ -1,7 +1,7 @@
 import { housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
-import { COMBAT, DISPERSION, TERRAIN_COMBAT } from './config';
+import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, resolveBlast, resolveDirectHit } from './damage';
 import { firepowerScale, hitProbability } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
@@ -22,6 +22,10 @@ import { aimAhead, standScore } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
+import { flankRow, footHitMul } from './protection';
+import { heldDown, sustainMul } from './squadMorale';
+import { PROTECT_AB } from './squadTable';
+import { chargeMul } from './closeAssault';
 import { beltShellBonus } from './beltWorks';
 
 /**
@@ -220,15 +224,17 @@ function friendlyRisk(world: World, u: Unit, aim: V2, w: WeaponDef): number {
   return friend > 0.2 * enemy ? 1 : 0;
 }
 
-function intervalMul(world: World, u: Unit): number {
+function intervalMul(world: World, u: Unit, t: Unit | null = null): number {
   const s = world.data.rules.supply;
   let m = 1;
   if (u.ammo < s.critical_ammo_threshold) m *= s.critical_ammo_interval_multiplier;
   else if (u.ammo < s.low_ammo_threshold) m *= s.low_ammo_interval_multiplier;
+  const held = heldDown(u); // 5.2: suppression silences foot troops by state (squadMorale.ts)
+  if (held) return m * Math.max(held.interval, groundIntervalMul(world, u)) * (t ? sustainMul(u, t) : 1);
   if (u.moraleState === 'pinned') m *= 1.5;
   // 5.1 tactics hook: a unit gone to ground fires slower (tacticsHooks.groundIntervalMul).
   m *= groundIntervalMul(world, u);
-  return m;
+  return t ? m * sustainMul(u, t) : m;
 }
 
 /** Rotate turret/crew mount toward the target; returns true when aligned enough to fire. */
@@ -260,7 +266,7 @@ export function updateWeapons(world: World, u: Unit): void {
       const aligned = aim(world, u, t.pos);
       // 5.1: a foot squad on the move does not fire (fireHalt.ts).
       if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null && fire(world, u, w, t)) {
-        u.cooldown1 = w.interval * intervalMul(world, u);
+        u.cooldown1 = w.interval * intervalMul(world, u, t);
       }
     } else if (needsSetup(u) && !u.moving && u.def.kind === 'crew') {
       // idle crew keeps facing its mount direction
@@ -317,16 +323,26 @@ function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   return true;
 }
 
+interface Aim { readonly cover: CoverLevel; readonly mul: number }
+/** Cover level for formulas.hitProbability, and what the target's cover and posture leave besides (5.2: protection.ts for foot troops). */
+function aimOn(world: World, u: Unit, w: WeaponDef, t: Unit, hitscan: boolean): Aim {
+  const cover = coverAgainst(world, t, u.pos);
+  if (PROTECT_AB.on && t.def.kind !== 'vehicle') return { cover: 0, mul: footHitMul(world, t, u.pos, cover) };
+  return { cover, mul: hitscan ? footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)) : groundHitMul(world, t) };
+}
+
 function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const d = dist(u.pos, t.pos);
-  const cover = coverAgainst(world, t, u.pos);
+  const on = aimOn(world, u, w, t, true);
+  const held = heldDown(u);
+  const charge = chargeMul(u, t, d); // 5.2: a steady squad shoots an assault down (closeAssault.ts)
   const p = hitProbability({
-    baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
-    shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover,
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)),
+    baseAccuracy: w.accuracy * (held?.hit ?? 1), distance: d, maxRange: w.range, shooterMoving: u.moving,
+    shooterSuppressed: !held && u.moraleState !== 'normal', targetMoving: t.moving, cover: on.cover,
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * on.mul * charge.hit,
   });
   const hit = world.rngCombat.chance(p);
-  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp);
+  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp) * charge.damage;
   const to: V3 = { x: t.pos.x + world.rngScatter.range(-2.5, 2.5), y: t.y + centerHeight(t), z: t.pos.z + world.rngScatter.range(-2.5, 2.5) };
   if (!hit) {
     to.x += world.rngScatter.range(-4, 4);
@@ -339,7 +355,7 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   const owner = u.owner;
   const src = u.def.id;
   if (hit) world.deferred.push(() => resolveDirectHit(world, t, from, owner, w, fp, src));
-  else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp));
+  else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp * flankRow(world, t, from).suppression));
 }
 
 /**
@@ -354,10 +370,12 @@ function directLead(world: World, w: WeaponDef, t: Unit, range: number): number 
 
 function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const d = dist(u.pos, t.pos);
+  const on = aimOn(world, u, w, t, false);
+  const held = heldDown(u);
   const p = hitProbability({
-    baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
-    shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover: coverAgainst(world, t, u.pos),
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
+    baseAccuracy: w.accuracy * (held?.hit ?? 1), distance: d, maxRange: w.range, shooterMoving: u.moving,
+    shooterSuppressed: !held && u.moraleState !== 'normal', targetMoving: t.moving, cover: on.cover,
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * on.mul,
   });
   const hit = world.rngCombat.chance(p);
   const g = world.data.rules.simulation.gravity_mps2;

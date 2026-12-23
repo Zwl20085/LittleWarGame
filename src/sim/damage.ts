@@ -1,6 +1,9 @@
 import { worksProtect } from './works';
 import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
 import { smallArmsMul } from './infantryFire';
+import { directDamageMul, flankRow, protectionAgainst, type ProtectionRow } from './protection';
+import { moraleHpLoss, moraleSuppressionLoss } from './squadMorale';
+import { PROTECT_AB } from './squadTable';
 import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructure, leaveStructure } from './structures';
 import { MOTOR } from './movement';
 import { COMBAT, COVER, type CoverLevel } from './config';
@@ -68,7 +71,7 @@ export function addSuppression(world: World, u: Unit, amount: number): void {
   const before = u.suppression;
   u.suppression = Math.min(100, u.suppression + amount);
   const added = u.suppression - before;
-  u.morale = Math.max(0, u.morale - COMBAT.moraleSuppressionFactor * added * frontMoraleLossMul(world, u));
+  u.morale = Math.max(0, u.morale - moraleSuppressionLoss(u) * added * frontMoraleLossMul(world, u));
   u.lastSuppressedAt = world.time;
 }
 
@@ -82,7 +85,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   u.hp -= lost;
   u.lastDamagedAt = world.time;
   if (u.def.id === 'supply_truck') noteTruckHit(world, u);
-  u.morale = Math.max(0, u.morale - COMBAT.moraleHpLossFactor * (lost / maxHp) * frontMoraleLossMul(world, u));
+  u.morale = Math.max(0, u.morale - moraleHpLoss(u) * (lost / maxHp) * frontMoraleLossMul(world, u));
   recordDamage(world.stats, attackerOwner, src, u, lost, u.hp <= 0);
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
   if (u.hp > 0) return;
@@ -127,6 +130,10 @@ function noteTruckHit(world: World, truck: Unit): void {
   list.push({ id: truck.id, at: world.time });
 }
 
+/** 5.2 protection row of a foot unit against fire from `from` (protection.ts); null: a vehicle, or the 5.1 numbers. */
+const footRow = (world: World, u: Unit, from: V2 | null, cover: CoverLevel): ProtectionRow | null =>
+  PROTECT_AB.on && u.def.kind !== 'vehicle' ? protectionAgainst(world, u, from, cover) : null;
+
 /** Direct AP hit on a unit (projectile or hitscan). Returns whether it penetrated. */
 export function resolveDirectHit(
   world: World, target: Unit, from: V2, attackerOwner: number,
@@ -136,6 +143,9 @@ export function resolveDirectHit(
   const armored = def.armorFront > 0 || def.armorSide > 0;
   let penetrated = true;
   let dmg = w.damage * firepower;
+  const cover0 = coverAgainst(world, target, from);
+  const row = footRow(world, target, from, cover0);
+  const flank = flankRow(world, target, from);
   if (armored) {
     const facing = armorFacing(target.heading, headingTo(target.pos, from));
     const pPen = penetrationProbability(w.penetration, armorValue(def, facing));
@@ -145,18 +155,22 @@ export function resolveDirectHit(
       world.emit({ t: 'ricochet', pos: { x: target.pos.x, y: target.y + 2, z: target.pos.z } });
     }
   } else {
-    const cover = coverAgainst(world, target, from);
-    dmg *= COVER[cover].direct;
-    // 5.1: small arms kill foot troops in the open faster (infantryFire.ts); cover and trench bays keep that off.
-    dmg *= smallArmsMul(w.id, w.penetration, target, cover, trenchProtection(target));
+    // 5.1: small arms kill foot troops in the open faster; cover and trench bays keep that off (5.2: protection.ts).
+    if (row) dmg *= directDamageMul(w.id, w.penetration, row) * flank.damage;
+    else {
+      dmg *= COVER[cover0].direct;
+      dmg *= smallArmsMul(w.id, w.penetration, target, cover0, trenchProtection(target));
+    }
     if (w.id === 'at_cannon') dmg *= COMBAT.atVsInfantryMul;
     // A pillbox / bunker takes part of a direct hit on its occupants (structures.ts).
     dmg = absorbHit(world, target, dmg, w.penetration, attackerOwner);
   }
   const cover = coverAgainst(world, target, from);
-  const supp = w.suppression * COVER[cover].supp * armorSuppressionMul(def) * exposureSuppressionMul(world, target);
+  const supp = w.suppression * (row ? row.supp * flank.suppression : COVER[cover].supp) * armorSuppressionMul(def) * exposureSuppressionMul(world, target);
   if (dmg > 0 || !armored) addSuppression(world, target, supp);
+  const before = target.hp;
   applyDamage(world, target, dmg, attackerOwner, w.id, src);
+  if (flank.morale > 0) target.morale = Math.max(0, target.morale - (flank.morale * (before - target.hp)) / target.def.maxHp);
   return penetrated;
 }
 
@@ -194,11 +208,12 @@ export function resolveBlast(
     // Crowded troops suffer more under shellfire (shock + no room to go to ground).
     const crowdMul = kind === 'shell' && crowding(world, u) >= OPS.crowdThreshold ? 1.35 : 1;
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);
+    const kept = footRow(world, u, null, cover) ?? COVER[cover];
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
     const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def)) : null;
-    const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? COVER[cover].blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
-    addSuppression(world, u, suppression * fall * COVER[cover].supp * supMul);
+    addSuppression(world, u, suppression * fall * kept.supp * supMul);
     applyDamage(world, u, dmg, attackerOwner, weaponId, src);
   }
   for (const f of world.forts) damageFort(world, f, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);

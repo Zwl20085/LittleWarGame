@@ -1,4 +1,5 @@
 import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buildings';
+import { inCircle, type Circle } from './captureHold';
 import { selectTarget } from './combat';
 import { assaultBound, frontOf } from './frontref';
 import { moveTo, stop } from './movement';
@@ -118,6 +119,36 @@ export function noteShellBurst(world: World, at: V2): void {
   }
 }
 
+/**
+ * 5.2: aimed fire sends a squad into a house too (squadLadder.ts). Marks `u` as under fire from `from`, enough for any
+ * order, when a building with room lies within maxM; keeps the mark of a squad already sheltering alive.
+ */
+export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: Circle | null = null): boolean {
+  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
+  const st = state(world);
+  const m = st.marks.get(u.id);
+  if (m && m.k >= 0 && world.time - m.at <= SHELTER.holdS) {
+    m.at = world.time;
+    return true;
+  }
+  const got = shelterSpot(world, u, from, keepIn);
+  if (!got || dist(got.p, u.pos) > maxM) return false;
+  if (m) release(st, u.id, m);
+  st.marks.set(u.id, { at: world.time, close: SHELTER.attackBursts, ranging: 0, x: from.x, z: from.z, spot: got.p, k: got.k, from: { x: from.x, z: from.z }, checkedAt: world.time });
+  reserve(st, u.id, got.k);
+  claimSpot(world, u, got.p);
+  return true;
+}
+
+/** Leaves its house: the squad goes forward (squadLadder.ts). */
+export function leaveHouse(world: World, u: Unit): void {
+  const st = states.get(world);
+  const m = st?.marks.get(u.id);
+  if (!st || !m) return;
+  release(st, u.id, m);
+  st.marks.delete(u.id);
+}
+
 /** Squads one building holds (by footprint). */
 export function capacityOf(b: Building): number {
   return Math.max(1, Math.min(SHELTER.maxCapacity, Math.floor((b.w * b.d) / SHELTER.capacityM2)));
@@ -200,7 +231,7 @@ function openAround(world: World, u: Unit, b: Building, p: V2): boolean {
 }
 
 /** Nearest building with room (and a reachable spot at its walls) for squad `u`. */
-export function shelterSpot(world: World, u: Unit, from: V2): { p: V2; k: number } | null {
+export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | null = null): { p: V2; k: number } | null {
   const t = world.terrain;
   const nav = world.navFor(u);
   const st = state(world);
@@ -214,6 +245,7 @@ export function shelterSpot(world: World, u: Unit, from: V2): { p: V2; k: number
     for (const c of spotsOf(b, from)) {
       const d = dist(c.p, u.pos) + c.pen;
       if (d >= bd || !t.inBounds(c.p.x, c.p.z) || t.buildingH(c.p.x, c.p.z) > 0 || !nav.passable(c.p)) continue;
+      if (!inCircle(keepIn, c.p)) continue;
       if (d > SHELTER.searchR && !t.wallFree(u.pos, c.p)) continue;
       if (!openAround(world, u, b, c.p)) continue;
       // 5.1 (TACTICS): not at a wall spot a friend stands at or chose (cover gap; half on town ground).
@@ -236,9 +268,9 @@ function reserve(st: State, id: number, k: number): void {
 /**
  * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no works / bunker of its own
  * goes into a building and fights from there. Returns false (normal task) when the squad is not
- * shelled, already protected, or has no building with room nearby.
+ * shelled, already protected, or has no building with room nearby (5.2: inside `keepIn`, a capture circle).
  */
-export function takeShelter(world: World, u: Unit): boolean {
+export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null): boolean {
   if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
   const st = states.get(world);
   const m = st?.marks.get(u.id);
@@ -253,6 +285,7 @@ export function takeShelter(world: World, u: Unit): boolean {
   if (attack ? m.close < SHELTER.attackBursts : m.close < 1 && m.ranging < SHELTER.rangingBursts) return false;
   // Works, a fort slot or a pillbox / bunker already protect it (their own duty keeps it there).
   if (u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null) return false;
+  if (m.spot && !inCircle(keepIn, m.spot)) release(st, u.id, m);
   if (!m.spot || world.time - m.checkedAt > SHELTER.recheckS) {
     // Enter on the side away from the enemy (guns and spotters), else away from the bursts.
     if (!m.from) m.from = threatCentre(world, u.owner, u.pos, SHELTER.threatR) ?? { x: m.x, z: m.z };
@@ -260,7 +293,7 @@ export function takeShelter(world: World, u: Unit): boolean {
     const keep = m.k >= 0 && !isCollapsed(world, m.k) && (inside || hasRoom(world, st, m.k, u.id));
     if (!keep) {
       release(st, u.id, m);
-      const got = shelterSpot(world, u, m.from);
+      const got = shelterSpot(world, u, m.from, keepIn);
       if (got) {
         m.spot = got.p;
         m.k = got.k;

@@ -1,6 +1,7 @@
 import { selectTarget } from './combat';
 import { thinkGarrison, thinkOccupy } from './command';
 import { fallBackHome, hqDuty } from './homeguard';
+import { captureCircle, inCircle } from './captureHold';
 import { moveTo, stop } from './movement';
 import { lerpV } from './fronts';
 import { boundLine, boundOrder, frontOf } from './frontref';
@@ -21,7 +22,8 @@ import { infiltrationDuty } from './infiltration';
 import { exitBlockDuty } from './exitBlock';
 import { roamHuntDuty } from './roamHunt';
 import { retreatHpOf } from './doctrines';
-import { findCover, objectivePoint, siegeDig, slotCover, spread } from './behaviorUtil';
+import { goalState } from './goalState';
+import { findCover, goalLost, objectivePoint, siegeDig, slotCover, spread } from './behaviorUtil';
 import { thinkEscort, thinkInfiltrator, thinkManeuver, thinkOpRaid, thinkRaid, thinkRearGuard, thinkSiegeParty, thinkSpearhead } from './behaviorOps';
 import { tacticalAssault, TACTICS_AB } from './tacticsUnit';
 import { regroup, routPoint, startRegroup } from './tacticsFallback';
@@ -36,6 +38,10 @@ import { waitsAtAssembly } from './frontAssembly';
 import { marchClock } from './moveScale';
 import { applyFireHalt, fireStance } from './fireHalt';
 import { roleFire } from './roleFire';
+import { climb } from './squadLadder';
+import { freshMind } from './squadMind';
+import { updateState } from './squadState';
+import { LADDER_AB } from './squadTable';
 
 
 /** Next to a connected supply truck with an engineer (field repair point, §6.4). */
@@ -63,6 +69,7 @@ function readyToReturn(world: World, u: Unit): boolean {
 export function thinkUnit(world: World, u: Unit): void {
   decide(world, u);
   applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
+  updateState(world, u, freshMind(world, u)?.want ?? null); // 5.2: combat state, cover object and facing
   // 5.1: tally the fire this unit commits to its target (over-kill control, tacticsTarget.ts).
   if (u.hp > 0) commitFire(world, u);
 }
@@ -146,11 +153,13 @@ function decide(world: World, u: Unit): void {
   if (transportDuty(world, u)) return;
   // 5.0: an engineer the HQ sent to repair a fallen bridge (bridgeRepair.ts).
   if (repairDuty(world, u)) return;
+  // 5.2: one ladder of reflexes for every foot squad and crew, whatever its role (squadLadder.ts).
+  if (LADDER_AB.on && climb(world, u, s) !== null) return;
   // 2.2: shelled in the open → the nearest free building's lee wall until the shelling stops (shelter.ts).
   // (2.2 wave 2: a raid party keeps moving under fire — getting through is its job.)
-  if (u.opRole !== 'raid' && takeShelter(world, u)) return;
+  if (!LADDER_AB.on && u.opRole !== 'raid' && takeShelter(world, u)) return;
   if (u.def.id === 'supply_truck') return thinkConvoyTruck(world, u);
-  if (roleFire(world, u)) return; // 5.1: a squad on an errand halts to fire too, in cover when close (roleFire.ts)
+  if (!LADDER_AB.on && roleFire(world, u)) return; // 5.1: a squad on an errand halts to fire too, in cover when close (roleFire.ts)
   if (u.spearhead && thinkSpearhead(world, u)) return;
   if (u.opRole === 'garrison' && thinkGarrison(world, u)) return;
   if (u.opRole === 'occupy' && thinkOccupy(world, u)) return;
@@ -219,14 +228,20 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
   selectTarget(world, u, s.targetPos);
   const t = world.unitAlive(u.targetId);
   if (siegeDig(world, u, s, t)) return;
+  const tanks = u.def.kind === 'vehicle';
+  // 5.2: a foot squad gets here only when no reflex and no fight holds it (squadLadder.ts); what follows up to the slot rules is 5.1's.
+  if ((tanks || !LADDER_AB.on) && engaged51(world, u, s, t)) return;
+  advance(world, u, s, t);
+}
+
+/** 5.1 reactions and fire fight of the line: tanks, and foot squads with LADDER_AB off. True: it took this think. */
+function engaged51(world: World, u: Unit, s: Front, t: Unit | null): boolean {
   // 5.1: a holding squad whose slot is a finished own trench bay goes straight to the bay and stays
   // there under fire, fighting from it: the bay is its cover (bayHold.ts; rout / fall back / tank at point blank still move it).
   const bay = bayToHold(world, u, s);
-  if (bay && holdBay(world, u, s, bay, !!t)) return;
+  if (bay && holdBay(world, u, s, bay, !!t)) return true;
   // 5.1: unit tactics (fall back, beaten zone, go to ground, tanks, use of ground: tacticsUnit.ts).
-  if (tacticalAssault(world, u, s, t)) return;
-  const atObjective = dist(u.pos, s.targetPos) < 30;
-  const holdish = s.posture === 'hold' || s.posture === 'fortify';
+  if (tacticalAssault(world, u, s, t)) return true;
   const tanks = u.def.kind === 'vehicle';
   const w = u.primary;
   if (t && w) {
@@ -235,7 +250,7 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
     const stance = fireStance(world, u);
     if (stance === 'fire') {
       u.status = 'status.engaging';
-      return;
+      return true;
     }
     const bound = stance === 'bound';
     if (u.moraleState !== 'normal' && !(bound && u.moraleState !== 'pinned')) {
@@ -244,7 +259,7 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
       if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
       else stop(u);
       u.status = 'status.suppressed';
-      return;
+      return true;
     }
     const assault = s.posture === 'assault';
     if (!assault && !bound && d < w.range * (tanks ? 0.9 : 0.8)) {
@@ -254,29 +269,43 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
       u.status = 'status.engaging';
       // Cautious push: when the enemy is pinned or we outnumber locally, bound forward.
       if (t.moraleState !== 'normal' || t.routing) moveTo(world, u, objectivePoint(u, s));
-      return;
+      return true;
     }
     // Round 2: assaulting foot squads in range bound from cover to cover toward the enemy
     // (buildings' lee walls, forest edges, crests) and shoot on the move, instead of crossing open ground.
     if (eagerOn() && (assault || bound) && !tanks && d < w.range) {
       // One bound at a time: no new cover search (and path) until the current bound is done.
-      if (u.status === (bound ? 'status.bounding' : 'status.engaging') && u.path.length > 0) return;
+      if (u.status === (bound ? 'status.bounding' : 'status.engaging') && u.path.length > 0) return true;
       const ahead = lerpV(u.pos, t.pos, 0.35);
       const c = findCover(world, u, ahead, 25, t.pos);
       if (c && dist(c, t.pos) < d - 5 && dist(c, u.pos) > 3) {
         moveTo(world, u, c);
         u.status = bound ? 'status.bounding' : 'status.engaging';
-        return;
+        return true;
       }
     }
   }
+  return false;
+}
+
+/** Cover near the slot; the slot itself when that cover lies outside the capture circle the squad is to stand in (5.2). */
+function slotPlace(world: World, u: Unit, s: Front, slot: V2, leash: number): V2 {
+  const p = slotCover(world, u, slot, s.targetPos, leash);
+  return LADDER_AB.on && !inCircle(captureCircle(world, u, s), p) ? slot : p;
+}
+
+/** Nobody to fight: to the slot, or on toward the objective. */
+function advance(world: World, u: Unit, s: Front, t: Unit | null): void {
+  const atObjective = dist(u.pos, s.targetPos) < 30;
+  const holdish = s.posture === 'hold' || s.posture === 'fortify';
+  const tanks = u.def.kind === 'vehicle';
   // Round 2: a group holding its line takes its slots in cover near them (the slot's cover spot is
   // cached per unit until the slot moves, so this costs one cover search per re-slot).
   if (eagerOn() && s.mode === 'hold' && !tanks && !t) {
     const slot = objectivePoint(u, s);
     if (dist(u.pos, slot) < 60) {
       // 5.1: within half the formation gap of the slot (MOVEMENT spacing table).
-      moveTo(world, u, slotCover(world, u, slot, s.targetPos, TACTICS_AB.on ? slotLeash(u) : 25));
+      moveTo(world, u, slotPlace(world, u, s, slot, TACTICS_AB.on ? slotLeash(u) : 25));
       u.status = 'status.holding';
       return;
     }
@@ -284,7 +313,7 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
   if (holdish && atObjective) {
     // 5.1 crowding round: cover near the unit's own (dispersed) slot, not near the objective centre
     // (every squad that reached the objective took cover within 30 m of its centre, 50-100 m off its slot).
-    moveTo(world, u, slotCover(world, u, objectivePoint(u, s), s.targetPos, slotLeash(u)));
+    moveTo(world, u, slotPlace(world, u, s, objectivePoint(u, s), slotLeash(u)));
     u.status = 'status.holding';
     return;
   }
@@ -307,10 +336,22 @@ function approachPoint(u: Unit, s: Front, p: V2): V2 {
   if (stormOn() && s.op === 'siege' && s.targetCity !== null && s.opPhase !== '') return p;
   // 5.1 endgame: a unit waiting for the next wave goes straight to its assembly slot, not to the fighting front point.
   if (waitsAtAssembly(s, u)) return p;
-  return eagerOn() && dist(u.pos, p) > APPROACH_M && dist(u.pos, s.front) > APPROACH_M ? s.front : p;
+  if (!eagerOn()) return p;
+  // 5.2: the choice is held; back to the front point only when both are well out of reach again.
+  const far = MARCH_LEG_AB.hold && direct.has(u) ? MARCH_LEG.againM : MARCH_LEG.nearM;
+  if (dist(u.pos, p) > far && dist(u.pos, s.front) > far) {
+    direct.delete(u);
+    return s.front;
+  }
+  direct.add(u);
+  return p;
 }
 
-const APPROACH_M = 350;
+/** Within nearM of its slot or the front point a unit goes for its slot; back to the front point beyond againM. */
+export const MARCH_LEG = { nearM: 350, againM: 450 } as const;
+/** A/B switch: `hold` off = 5.1, nearM both ways. */
+export const MARCH_LEG_AB = { hold: true };
+const direct = new WeakSet<Unit>();
 
 /** 2.0 fall-back order (COMMAND_V2 §3): the front's units march to the new line before they fight again. */
 const FALLBACK = {
@@ -320,19 +361,28 @@ const FALLBACK = {
   marchS: 150,
 } as const;
 
-/** Marching back on a fall-back order: no new fights forward, return fire only (true = handled). */
-function fallingBack(world: World, u: Unit, s: Front): boolean {
+/** Has `u` still to march to the line of a fall-back order? */
+export function isFallingBack(world: World, u: Unit, s: Front): boolean {
   if (s.order.kind !== 'fallBack' || marchClock(world, world.time - s.order.issuedAt) > FALLBACK.marchS) return false;
   if (u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'commander') return false;
-  const slot = s.slots[u.id] ?? s.front;
-  if (dist(u.pos, slot) < FALLBACK.arriveM) return false;
-  moveTo(world, u, slot);
+  return dist(u.pos, s.slots[u.id] ?? s.front) >= FALLBACK.arriveM;
+}
+
+/** Marching back on a fall-back order: no new fights forward, return fire only (true = handled). */
+function fallingBack(world: World, u: Unit, s: Front): boolean {
+  if (!isFallingBack(world, u, s)) return false;
+  moveTo(world, u, s.slots[u.id] ?? s.front);
   selectTarget(world, u, null);
   u.status = 'status.fallingBack';
   return true;
 }
 
 
+/** Standing at the place movement gave it for an order to `p` (which may lie some way from `p`). */
+function restsAt(u: Unit, p: V2): boolean {
+  const g = goalState(u);
+  return g.state === 'arrived' && g.wanted !== null && dist(g.wanted, p) < 1;
+}
 
 /** Manual command lifecycle (VISUAL_UX §5.2). Returns true if a manual task controlled the unit. */
 function runManual(world: World, u: Unit): boolean {
@@ -341,13 +391,13 @@ function runManual(world: World, u: Unit): boolean {
   switch (m.type) {
     case 'move': {
       moveTo(world, u, m.dest);
-      if (u.pathFailed) {
+      if (u.pathFailed || goalLost(u, m.dest)) {
         world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
         return finishManual(world, u);
       }
       selectTarget(world, u, null);
       u.status = 'status.manualMove';
-      if (dist(u.pos, m.dest) <= mc.move_completion_radius_m) {
+      if (dist(u.pos, m.dest) <= mc.move_completion_radius_m || restsAt(u, m.dest)) {
         if (m.arrivedAt === null) m.arrivedAt = world.time;
         if (!m.hold && world.time - m.arrivedAt >= mc.move_completion_hold_seconds) return finishManual(world, u);
         if (m.hold) u.manual = { type: 'hold', pos: { ...m.dest } };
@@ -359,8 +409,12 @@ function runManual(world: World, u: Unit): boolean {
       const t = world.unitAlive(u.targetId);
       if (t && !u.primary?.canFireMoving) stop(u);
       else moveTo(world, u, m.dest);
+      if (!t && goalLost(u, m.dest)) {
+        world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
+        return finishManual(world, u);
+      }
       u.status = 'status.manualAttackMove';
-      if (dist(u.pos, m.dest) < 15 && !t) {
+      if ((dist(u.pos, m.dest) < 15 || restsAt(u, m.dest)) && !t) {
         if (m.clearSince === null) m.clearSince = world.time;
         if (world.time - m.clearSince >= mc.attack_move_clear_seconds) return finishManual(world, u);
       } else m.clearSince = null;
