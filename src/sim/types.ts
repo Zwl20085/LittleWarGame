@@ -165,6 +165,8 @@ export interface Unit {
   /** 5.1 (fireHalt.ts): stands and fires, its route kept for later; may fire on the move. Not in snapshots. */
   fireHalt?: boolean;
   fireMove?: boolean;
+  /** 5.2 what became of the unit's last movement goal; read it through goalState() (goalState.ts), written by the movement layer only. Not in snapshots. */
+  goal?: import('./goalState').GoalRecord;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */

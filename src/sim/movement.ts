@@ -8,7 +8,7 @@ import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './v
 import type { World } from './world';
 import { updateWorksCover } from './works';
 import { isStructure, updateStructureGarrison } from './structures';
-import { queueRoute } from './routeQueue';
+import { queuedRoute, queueRoute } from './routeQueue';
 import { pocketExit } from './pocket';
 import { zocMul } from './zoc';
 import { mineSpeedMul } from './minefields';
@@ -20,9 +20,16 @@ import { deckDest, deckRoute, keepFooting } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
 import { offTrench } from './navWorks';
+import { contractFor } from './goalContract';
+import { failGoal, goalBlocked, goalRests, goalTick, pauseGoal, settleShort } from './goalState';
+import { GOAL, MOVE_CONTRACT_AB, type WaitCause } from './goalTable';
+import { reachableDest } from './reachableDest';
+import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
-import { gateHeld, gateTick, noteRoute } from './crossingGate';
+import { atGate, gateHeld, gateTick, noteRoute } from './crossingGate';
 import { marchClock, moveScale } from './moveScale';
+
+export { reachableDest };
 
 const rawDests = new WeakMap<Unit, V2>();
 /** Since when the unit has been held by the column without a break (s; queue re-choice). */
@@ -30,8 +37,11 @@ const queuedSince = new WeakMap<Unit, number>();
 /** Units walking to a lane via point (corridor.ts) instead of their goal. */
 const laneVias = new WeakSet<Unit>();
 
-/** Set a movement destination; path is (re)computed lazily and rate-limited. */
-export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
+/**
+ * Set a movement destination; path is (re)computed lazily and rate-limited. What becomes of it: goalState(u) (goalState.ts).
+ * `opts.withinM`: how far from `dest` still serves the order (e.g. a capture radius; standPoint.ts).
+ */
+export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: StandOpts): void {
   if (u.fixed) return;
   if (u.ridingTankId != null) {
     u.dest = { x: dest.x, z: dest.z };
@@ -39,6 +49,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   }
   // 5.1 crossing gate (crossingGate.ts): the same order keeps a unit staged short of a busy deck.
   if (gateHeld(world, u, dest)) return;
+  if (!force && goalRests(world, u, dest)) return;
   const prevRaw = rawDests.get(u);
   // 5.1 crowding round 4 (corridor.ts): at its lane's via point the unit re-plans although the goal is unchanged.
   const atVia = laneVias.has(u) && !!u.dest && dist(u.pos, u.dest) < 10;
@@ -48,6 +59,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   rawDests.set(u, { x: dest.x, z: dest.z });
   // 3.0 railways (rail.ts): a far trip may go by train: walk to the station, or wait / ride.
   const leg = railLeg(world, u, dest);
+  const contract = MOVE_CONTRACT_AB.stand ? orderPoint(world, u, dest, force, opts, !!leg) : null;
   if (leg?.hold) return;
   if (leg) dest = leg.to;
   // A held deck (corridor.chooseBridge, or a queue re-choice) comes before the front's lane via: the
@@ -57,7 +69,11 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
     laneVias.add(u);
     dest = via;
   } else laneVias.delete(u);
-  dest = reachableDest(world, u, dest);
+  if (contract) {
+    dest = via || leg ? standPoint(world, u, dest).point : contract;
+    // Already at the best point of a goal out of reach: say so instead of planning the same way again.
+    if (u.goal?.state === 'unreachable' && !via && !leg && dist(u.pos, u.goal.point) <= GOAL.arriveM) return settleShort(world, u, u.goal);
+  } else dest = reachableDest(world, u, dest);
   if (!force && u.dest && dist(u.dest, dest) < 6 && (u.path.length > 0 || dist(u.pos, dest) < 10)) return;
   // A consumed horizon-limited path must continue at once; everything else is rate-limited.
   // A long route is kept longer when the goal only drifts (group slots shift a little every
@@ -65,11 +81,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
   const continuing = u.pathPartial && u.path.length === 0;
   const holdUntil = u.path.length > 0 && dist(u.pos, dest) > FAR_ROUTE_M ? u.repathAt + FAR_ROUTE_HOLD_S : u.repathAt;
   if (!force && !continuing && world.time < holdUntil && u.dest && dist(u.dest, dest) < 25) return;
-  // Never aim inside a building: snap to the nearest open ground.
-  dest = world.terrain.freeNear(dest, 40);
-  // 5.1: a vehicle does not park across a finished trench (navWorks.ts).
-  if (u.def.kind === 'vehicle') dest = offTrench(world, world.navFor(u), dest);
-  dest = deckDest(world, u, dest); // 5.1 deckLane.ts: a goal over a river is on the deck
+  if (!contract) dest = snaps51(world, u, dest);
   u.dest = { ...dest };
   u.repathAt = world.time + 2 + world.rngAi.next();
   // Long trips share a cached flow field; short hops use a small A*.
@@ -142,7 +154,36 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false): void {
     u.pathFailed = true;
     u.pathPartial = false;
     u.status = 'status.unreachable';
+    failGoal(world, u, 'route');
   }
+}
+
+/** 5.2 the stand point of moveTo's order `dest` (goalContract.ts); a re-plan of the route in hand (`dest` = u.dest) is no new order. */
+function orderPoint(world: World, u: Unit, dest: V2, force: boolean, opts: StandOpts | undefined, byRail: boolean): V2 {
+  if (force && u.goal && u.dest && u.dest.x === dest.x && u.dest.z === dest.z) return standPoint(world, u, dest).point;
+  return contractFor(world, u, dest, opts, byRail).point;
+}
+
+/** The 5.1 snaps after reachableDest (MOVE_CONTRACT_AB.stand off): out of houses, a vehicle off trench bands, a goal over a river onto the deck. */
+function snaps51(world: World, u: Unit, dest: V2): V2 {
+  const free = world.terrain.freeNear(dest, 40);
+  return deckDest(world, u, u.def.kind === 'vehicle' ? offTrench(world, world.navFor(u), free) : free);
+}
+
+/** What keeps `u` from getting on right now (goalState.ts: how long that may last). */
+function holdCause(world: World, u: Unit): WaitCause {
+  if (atGate(u)) return 'gate';
+  if (u.fireHalt) return 'halt';
+  if (u.setup === 'setting' || u.setup === 'packing' || world.time < u.mountUntil) return 'setup';
+  if (u.path.length === 0 && queuedRoute(world, u)) return 'queue';
+  return u.path.length > 0 && (u.columnMul ?? 1) < 1 ? 'column' : 'stall';
+}
+
+/** The watchdog gives the order up: the route is dropped and the goal is blocked. */
+function dropStuck(world: World, u: Unit): void {
+  stop(u);
+  u.pathFailed = true;
+  failGoal(world, u, 'stuck');
 }
 
 /**
@@ -173,52 +214,8 @@ function rechooseAtGate(world: World, u: Unit): boolean {
   return true;
 }
 
-/** A goal off the unit's own connected ground snaps to the nearest reachable cell within this (m). */
-const DEST_SNAP_M = 96;
 /** Search budget (8 m cells) for a short hop that has to go the long way round. */
 const DETOUR_SEARCH_CELLS = 150000;
-/** Regions smaller than this (8 m cells) are islands, not the unit's ground. */
-const MIN_REGION_CELLS = 400;
-
-/**
- * Every order's destination, checked against the unit's own nav class: a point on ground it cannot
- * stand on (a 30° bank for a 25° gun, a ford bank, water) or in a pocket cut off from where it is
- * (behind a steep strip, a closed yard) becomes the nearest cell it can actually reach. Many
- * 2.2 callers (rearm trips, shelter spots, raid targets, reserve blocks, guard posts) pick plain
- * geometric points; validating here covers all of them. Far goals in another region (across a
- * river with no crossing yet) are left alone: the route gets as close as it can (best effort).
- */
-export function reachableDest(world: World, u: Unit, dest: V2): V2 {
-  const nav = world.navFor(u);
-  const region = nav.regionFrom(u.pos);
-  // A unit in a small island (it squeezed in through a corner) keeps its goal: the route's
-  // corner-squeeze fallback gets it out, snapping would pin it inside.
-  if (region === 0 || nav.regionCells(region) < MIN_REGION_CELLS) return dest;
-  return nav.reachableNear(dest, region, DEST_SNAP_M) ?? walkBack(nav, u.pos, dest, region) ?? dest;
-}
-
-/**
- * 5.1: a goal on ground the unit cannot stand on with nothing of its own ground within DEST_SNAP_M (a
- * vehicle sent into the built-up core of a capital: seed 3, 375-600 s, a light tank 'unreachable' for
- * minutes, re-planning every few seconds) becomes the first point of its own ground on the way back
- * from the goal toward the unit, up to DEST_WALKBACK_M. A goal across a river (its own connected ground,
- * another region) is left to the best-effort route as before.
- */
-function walkBack(nav: ReturnType<World['navFor']>, from: V2, dest: V2, region: number): V2 | null {
-  if (!BRIDGE_REQUEUE_AB.on || nav.regionAt(dest) !== 0) return null;
-  const d = dist(from, dest);
-  const n = Math.min(d, DEST_WALKBACK_M) / DEST_WALKBACK_STEP_M;
-  for (let k = 1; k <= n; k++) {
-    const t = (k * DEST_WALKBACK_STEP_M) / d;
-    const p = { x: dest.x + (from.x - dest.x) * t, z: dest.z + (from.z - dest.z) * t };
-    if (nav.regionAt(p) === region) return p;
-  }
-  return null;
-}
-/** How far back from an unstandable goal toward the unit the walk-back looks (m), and its step (m). */
-const DEST_WALKBACK_M = 600;
-const DEST_WALKBACK_STEP_M = 8;
-
 /** Long routes are built in stretches of this many nav cells (8 m each): bounded cost per call. */
 const PATH_HORIZON_CELLS = 80;
 /** Beyond this distance a drifting goal (< 25 m) keeps the current path for extra seconds. */
@@ -232,6 +229,7 @@ export function stop(u: Unit): void {
   u.pathPartial = false;
   u.pathFailed = false;
   rawDests.delete(u);
+  pauseGoal(u);
 }
 
 /** Need to pack a crew weapon before moving (MG 2 s, AT 4 s …). Returns true while busy. */
@@ -350,6 +348,7 @@ export function updateMovement(world: World, u: Unit): void {
     moveStep(world, u, world.dt / n, i === n);
     if (!u.fixed && u.hp > 0 && !aboard(u) && u.ridingTankId == null) keepFooting(world, u, x, z);
   }
+  if (u.goal && !u.rail && u.ridingTankId == null) goalTick(world, u, () => holdCause(world, u));
 }
 
 /** One sub-step of `dt` s; `endOfTick`: the tick's final one (separation runs once a tick). */
@@ -421,10 +420,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   } else if (world.time - u.movedAt > STUCK_DROP_S + STUCK_REPLAN_S) {
     u.movedAt = world.time;
     u.progressAt = world.time;
-    if (!unstick(world, u, wp)) {
-      stop(u);
-      u.pathFailed = true;
-    }
+    if (!unstick(world, u, wp)) dropStuck(world, u);
     return;
   }
   if (u.pathIdx !== u.progressIdx || d < u.progressD - 2) {
@@ -433,10 +429,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     u.progressAt = world.time;
   } else if (world.time - u.progressAt > STUCK_DROP_S) {
     u.progressAt = world.time;
-    if (!unstick(world, u, wp)) {
-      stop(u);
-      u.pathFailed = true;
-    }
+    if (!unstick(world, u, wp)) dropStuck(world, u);
     return;
   } else if (world.time - u.progressAt > STUCK_REPLAN_S && u.dest && world.time >= u.repathAt) {
     moveTo(world, u, u.dest, true);
@@ -463,8 +456,11 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   // back by the column counts as progress (a long queue at a bridge must not trip the watchdog).
   const col = columnMul(world, u);
   if (col < 1) {
-    u.movedAt = world.time;
-    u.progressAt = world.time;
+    // 5.2: a hold that has lasted GOAL.waitS without headway is a blocked goal: the watchdog's clocks run on.
+    if (!goalBlocked(u)) {
+      u.movedAt = world.time;
+      u.progressAt = world.time;
+    }
     if (requeue(world, u)) return;
   } else queuedSince.delete(u);
   const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
