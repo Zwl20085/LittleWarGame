@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true },
+  "include": ["battle", "../quickwar", "*.d.ts", "args.ts", "pool.ts", "../../src/env.d.ts"]
+}

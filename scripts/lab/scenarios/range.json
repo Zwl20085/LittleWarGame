@@ -1,0 +1,9 @@
+[
+  {"id": "range-rifle2-open", "mode": "range", "range": 80, "durationS": 600, "note": "2 rifle squads shoot at 1 in the open, 80 m", "a": {"units": {"infantry": 2}}, "b": {"units": {"infantry": 1}}},
+  {"id": "range-rifle2-field-cover", "mode": "range", "range": 80, "durationS": 600, "note": "the same, target in field cover", "a": {"units": {"infantry": 2}}, "b": {"units": {"infantry": 1}, "cover": "field_cover"}},
+  {"id": "range-rifle2-trench", "mode": "range", "range": 80, "durationS": 600, "note": "the same, target in a trench", "a": {"units": {"infantry": 2}}, "b": {"units": {"infantry": 1}, "cover": "trench"}},
+  {"id": "range-rifle2-trench-l1", "mode": "range", "range": 80, "durationS": 600, "note": "the same, target in a fortified trench (level 1)", "a": {"units": {"infantry": 2}}, "b": {"units": {"infantry": 1}, "cover": "trench", "level": 1}},
+  {"id": "range-mg-open", "mode": "range", "range": 80, "durationS": 600, "note": "1 MG shoots at 1 rifle squad in the open, 80 m", "a": {"units": {"mg": 1}}, "b": {"units": {"infantry": 1}}},
+  {"id": "range-mg-field-cover", "mode": "range", "range": 80, "durationS": 600, "note": "the same, target in field cover", "a": {"units": {"mg": 1}}, "b": {"units": {"infantry": 1}, "cover": "field_cover"}},
+  {"id": "range-mg-trench", "mode": "range", "range": 80, "durationS": 600, "note": "the same, target in a trench", "a": {"units": {"mg": 1}}, "b": {"units": {"infantry": 1}, "cover": "trench"}}
+]
