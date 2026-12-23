@@ -1,31 +1,68 @@
-# LittleWarGame 策划文档入口
+# LittleWarGame docs index / 文档入口
 
-这套文档面向产品讨论、原型开发、玩法实现和数值调优。当前只产出设计与数据，不代表已经实现游戏。
+The game is implemented and released (5.1.0; 5.2 in progress; 6.0 to 6.2 planned). This page says
+which document to trust for what.
 
-| 文档 | 用途 |
+## Which source wins
+
+When two sources disagree, the higher one is right and the lower one is to be corrected:
+
+1. **Data and code**: `docs/data/units.csv`, `docs/data/weapons.csv`, `docs/data/rules.json` (the game
+   loads these files) and `src/`.
+2. **[V6_DESIGN.md](./V6_DESIGN.md)**: the 6.0 to 6.2 design and the owner's decisions of 2026-12-23.
+3. **[AI_DESIGN.md](./AI_DESIGN.md)** and **[SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md)**: axioms for command,
+   combat and movement (5.2), and supply Plan B (stage D of 6.0).
+4. Everything else below. Older documents keep their record of why a rule exists, but their numbers
+   and "current state" lines are not maintained.
+
+The latest decision of the owner outranks all documents; write it into the document it changes.
+
+## Current design
+
+| Document | Use |
 |---|---|
-| [游戏策划案](./GAME_DESIGN.md) | 产品定位、玩家体验、比赛规则、战场系统、AI、范围与验收 |
-| [数值与公式](./BALANCE_SPEC.md) | 经济、单位、武器、伤害、士气、补给、弹道及调优方法 |
-| [数值实验室](./BALANCE_LAB.md) | 数值调试流程：`scripts/lab.ts` 无头多种子实验、指标、验收带、A/B 规则与实验记录 |
-| [性能预算与工具](./PERFORMANCE.md) | 每 tick / 每帧预算、`scripts/perf.ts`、`profile.mjs`、`perf-browser.mjs`、`perf-probe.mjs` 的用法与 1.0 优化记录 |
-| [视觉与交互规格](./VISUAL_UX.md) | 已确认风格、45° 相机建议、分层 HUD、细操与自动任务衔接 |
-| [开发交接说明](./AGENT_HANDOFF.md) | 模块边界、数据约定、开发顺序和功能验收 |
-| [指挥层级 2.0](./COMMAND_V2.md) | 最高统帅部 → 前线指挥官 → 单位：数据模型、命令语义、文件归属与验证（英文） |
-| [挑战实验室](./CHALLENGE_LAB.md) | `scripts/challenge.ts`：用脚本化的最高统帅部策略（速攻、龟缩、袭扰、全军直扑首都等）通过真实命令接口对抗 AI；运行方式、策略表、报告解读（英文） |
-| [策略实验室](./STRATEGY_LAB.md) | `scripts/strategy.ts`：作战方式成败统计与各轮 AI 改动记录（第 6 轮为 2.0 指挥层级）（英文） |
-| [单位初始数据](./data/units.csv) | 可导入的单位种子表；字段定义见数值文档 |
-| [武器初始数据](./data/weapons.csv) | 可导入的武器种子表；字段定义见数值文档 |
-| [规则初始数据](./data/rules.json) | 核心常量与开关；尚未确认的配置不应当作用户决定 |
+| [V6_DESIGN.md](./V6_DESIGN.md) | 6.0 to 6.2: the front line as the central object, drawn orders, traffic, rivers, engineers, heavy weapons, artillery tiers, air, sea; stages A to H and the decisions |
+| [AI_DESIGN.md](./AI_DESIGN.md) | 5.2: one logic for command, combat and movement; the axioms later designs must fit |
+| [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) | Supply Plan B: resources, links and depots, the three supply states, the arms balance pass |
+| [LABS.md](./LABS.md) | How to check numbers and behaviour: short scenarios only; the one long run before a release |
 
-## 状态与阅读原则
+## Reference (as built)
 
-- **用户需求**：二战背景；只有即时战斗；城市经济集成；资源可托管；玩家配置出兵；自动部队交战；可观察战线、装甲、炮兵、空袭、步兵、筑垒和地形高差；支持多个电脑混战。
-- **设计建议**：本文提出的具体规则，作为可修改的原型基线。
-- **已通过对话确认**：电脑横屏、30—45 分钟；精致哑光微缩沙盘；二战作战室 UI；分层信息；默认自动且可框选细操；默认全图可见，另有战争迷雾模式。
-- **建议与待细化**：45° 可调斜俯视（用户提出可以考虑）；正交/透视比较；装备年代和具体型号；精细材质与实际 UI 画面，需要后续原型收敛。
-- **初始数值**：用于第一次实现和实验的假设，没有经过实机平衡验证。
-- **未来扩展**：不是当前里程碑的默认任务。
+| Document | Use | State |
+|---|---|---|
+| [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json) | The numbers the game loads | authoritative |
+| [COMMAND_V2.md](./COMMAND_V2.md) | Supreme HQ, fronts, front commanders (2.0 to 3.0) | §7 to §9 are as built; §2 `fronts_max` and §3 player orders are superseded by its §7 and §8 |
+| [DOCTRINES.md](./DOCTRINES.md) | The four AI doctrines and their levers | as built (3.0) |
+| [UPGRADES.md](./UPGRADES.md) | Unit upgrades | as built (3.0) |
+| [UPDATER.md](./UPDATER.md) | Signed hot updater of the desktop app | as built |
+| [MUSIC.md](./MUSIC.md) | Adaptive score; since 5.1 recorded pieces play first | as built |
+| [PERFORMANCE.md](./PERFORMANCE.md) | Tick and frame budgets, perf tools, optimisation rounds | a log; the newest round is current |
+| [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese) | Original product design. §2.1.1 lists the decisions that override the older text | partly historical |
+| [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese) | Formulas for economy, combat, morale, supply, ballistics | formulas valid; number tables historical, see the data files and `src/sim/protection.ts` |
+| [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) | Visual and UI direction from before 1.0 | direction valid; the 5.0 renderer replaced the details |
 
-发生冲突时，最新用户决定优先。规则与公式以 `BALANCE_SPEC.md` 为解释来源，种子值以 `data/` 为机器读取来源；修改时必须同步。不得把文档中的候选方案同时实现成正式要求。
+## Historical
 
-建议先读游戏策划案第 1—5 节，再读开发交接；实现战斗或经济时完整阅读数值文档。视觉方向已确认，具体色值、尺寸和投影仍是建议，后续 agent 不得混淆两者。
+Results and plans of finished rounds. Do not take current numbers, commands or task lists from them.
+
+| Document | What it was |
+|---|---|
+| [BALANCE_LAB.md](./BALANCE_LAB.md) (Chinese) | Balance rounds 1.0 to 2.2 with long multi-seed runs |
+| [STRATEGY_LAB.md](./STRATEGY_LAB.md) | Operation statistics and AI rounds up to 3.0 |
+| [CHALLENGE_LAB.md](./CHALLENGE_LAB.md) | Scripted strategies against the AI |
+| [DEBUG_LAB.md](./DEBUG_LAB.md) | Anomaly detection in whole wars (3.0) |
+| [lab/](./lab/) | Stored 2.2.1 baselines of the challenge lab's experience metrics |
+| [archive/AGENT_HANDOFF.md](./archive/AGENT_HANDOFF.md) (Chinese) | Module boundaries and work order written before the first prototype |
+| [archive/V22_SPEC.md](./archive/V22_SPEC.md) | 2.2 team spec: directive, supply stocks, per-town production, economic buildings |
+| [archive/V30_SPEC.md](./archive/V30_SPEC.md) | 3.0 team spec: doctrines, fronts, roads and rail, zones, perimeter, upgrades, updater |
+| [archive/V30_CODEMAP.md](./archive/V30_CODEMAP.md) | Code map made for the 3.0 work packages |
+| [archive/wp-status/](./archive/wp-status/) | Status notes of the 3.0 work packages |
+| [archive/VISUAL_OVERHAUL_ROADMAP.md](./archive/VISUAL_OVERHAUL_ROADMAP.md) | Plan and results of the 5.0 visual overhaul |
+| [archive/VISUAL_OVERHAUL_STATUS.md](./archive/VISUAL_OVERHAUL_STATUS.md) | Snapshot of 2026-12-10: 5.0 visual status and known issues |
+
+Source comments and tests still cite `V22_SPEC §n`, `V30_SPEC §n` and `AGENT_HANDOFF §n`; those files
+are now under `archive/`.
+
+## Media
+
+`media/` holds the images and clips used by the two READMEs.

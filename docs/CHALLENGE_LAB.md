@@ -1,5 +1,7 @@
 # Challenge lab — can the AI survive a scripted strategy?
 
+> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+
 User request (2.0): *"build a mechanism to test if the AI could handle different strategies; in
 some game I just let all units attack the capital, then it wins."*
 
@@ -134,8 +136,7 @@ validation refused (`UNREACHABLE`, `NO_FRONT` …), so its plan did not happen a
 - `R7_ON=alarm,counter` switches on the two Round-7 variants that were rejected.
 - The switches are read by `scripts/challenge/match.ts` and set `homeguard.ROUND7_AB`, and the
   report labels get `/r7off:…`.
-- `R7_OFF=… npx tsx scripts/challenge/soak-ab.ts 60 7` runs `scripts/soak.ts` with the same
-  switches.
+- (`scripts/challenge/soak-ab.ts`, which ran `scripts/soak.ts` with the same switches, was removed in 5.2.)
 - Other agents edit the sim while the lab runs. For a clean A/B, copy `src`, `scripts`,
   `docs/data`, `package.json` and `tsconfig.json` to a scratch folder with a `node_modules`
   junction, and run both variants there. The runs are deterministic per seed.
@@ -179,7 +180,7 @@ kept for recall: gating recall on the narrow alert lost 4 more capitals.
 ## 2.2: directives instead of front orders
 
 The strategies were ported from per-front orders (`frontOrder`, `setMainFront`) to the universal
-directive (docs/V22_SPEC.md §1): the scripted supreme HQ picks `offensive` / `advance` / `defend` /
+directive (docs/archive/V22_SPEC.md §1): the scripted supreme HQ picks `offensive` / `advance` / `defend` /
 `fortify` / `contract` with an optional axis or fortify line, and the challenger's front commanders
 decide their own orders, exactly as for a human player. `worldq.directive` does not re-send a
 directive that already stands. The challenger now also gets the theatre's front management and the

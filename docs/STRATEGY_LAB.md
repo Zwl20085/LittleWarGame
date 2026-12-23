@@ -1,5 +1,7 @@
 # Strategy lab — battle events, strategy choice, analysis
 
+> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+
 User request: *"make a mechanism for the battle event, strategy choice, analysis, and try to base on
 this improve the AI."* This document covers the recording mechanism, the offline analysis and the
 AI changes that came out of it, with before/after numbers.
@@ -746,7 +748,7 @@ squads are home guards at all times, drawn from any front. Release keeps them. T
 now counts guards walking home (`level = enemy ÷ (enemy + garrison + guardAway + pad)`).
 
 Lab switches: `STRATEGY_AI.theatre`; `THEATRE=0` / `THEATRE_OFF=stances,structure,counter` in
-`scripts/soak.ts`. Diagnostics: `scripts/lab/fronts-diag.ts` (fronts per minute) and
+`scripts/soak.ts`. Diagnostics (removed in 5.2): `scripts/lab/fronts-diag.ts` (fronts per minute) and
 `scripts/lab/rush-diag.ts` (all-in rush on capital 0).
 
 ### Before / after — strategy lab (`--seeds 7,11,13 --minutes 30`)
@@ -792,7 +794,7 @@ Wars end less often than at HEAD: 3 eliminations against 6. The same tree with t
 (`THEATRE=0`) gives 4, so the capital line, the pillboxes and the standing garrison account for
 most of the drop. The planner accounts for the remaining 1.
 
-### All-in rush (`scripts/lab/rush-diag.ts`, tests/fronts.test.ts)
+### All-in rush (`scripts/lab/rush-diag.ts` (removed in 5.2), tests/fronts.test.ts)
 
 - **March** (`rush-diag 7 5 14 1`): at minute 5, faction 1 sends its whole army (62 units) at
   capital 0.
@@ -1004,7 +1006,7 @@ snapshot 1.4 / 10.7 with older data and 10 % more units). The new work is per fr
   half of its free troops.
 - `fort#… occupant … is dead` (fortress code) is the largest anomaly source.
 - New i18n keys needed: `status.orderAttack`, `status.orderMove`, `status.orderHold`.
-- Lab helpers: `scripts/lab/fronts21-diag.ts [seed] [minutes] [every]` prints every faction's
+- Lab helpers (removed in 5.2): `scripts/lab/fronts21-diag.ts [seed] [minutes] [every]` printed every faction's
   fronts (order, `!` binding, `Z` zone garrison, troops), zones, troops / free / wanted fronts.
 
 ## 3.0 doctrines (WP-A, docs/DOCTRINES.md)

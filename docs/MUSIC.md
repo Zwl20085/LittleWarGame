@@ -1,6 +1,6 @@
 # Music — the adaptive war-film score
 
-> Since 5.1.1 the game plays recorded classical pieces (`src/audio/samples/musicPlaylist.ts`, `musicDeck.ts`,
+> Since 5.1 the game plays recorded classical pieces (`src/audio/samples/musicPlaylist.ts`, `musicDeck.ts`,
 > `assets-src/audio/music.json`). The score described here is made only when a build has no recorded music.
 
 Everything in it is procedural: it uses no audio assets. A sampled orchestra is synthesised in a

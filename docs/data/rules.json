@@ -187,7 +187,7 @@
     "rearm_per_second": 0.012,
     "tank_rearm_multiplier": 2,
     "tank_rearm_comment": "3.0.2 armoured-assault round: tanks rearm at twice the rate (stocks and trucks); their guns also cost a tenth of the ammo (weapons.csv) and they carry 30 % more hp (units.csv).",
-    "rearm_comment": "Share of a full load a unit receives per second at a stock or a truck (40 s empty to full), before crowding.",
+    "rearm_comment": "Share of a full load a unit receives per second at a stock or a truck (0.012 per second = about 83 s empty to full; tanks x tank_rearm_multiplier = about 42 s), before crowding.",
     "crowd_free": 8,
     "crowd_penalty": 0.15,
     "crowd_comment": "Units drawing at one stock / truck beyond crowd_free each get 1 / (1 + crowd_penalty × (n − crowd_free)) of the rate.",
@@ -250,7 +250,7 @@
     "builders": 2
   },
   "capital_defence": {
-    "comment": "3.0 absolute defence perimeter (绝对国防圈, V23_SPEC §1.3 / V30_SPEC §8; capitalDefence.ts): a free, permanent ring of `strongpoints` bunker-hard strongpoints at radius_m around every capital, each with a fixed MG crew (crew_unit), plus a fixed artillery position (artillery_unit) behind the capital. Small arms cannot break the concrete (it must be stormed by armour or heavy guns); engineers repair it; a dead crew is replaced while its strongpoint stands and the enemy is not close. observation: in fog mode the capital sees every hostile within radius_m (shown on the minimap). A faction holding less than min_held_share of the mean settlements of the living factions (a beaten side, not a backdoor victim) no longer replaces crews or repairs the ring, so wars stay endable. enabled flags are for the lab.",
+    "comment": "3.0 absolute defence perimeter (绝对国防圈, V30_SPEC §8; capitalDefence.ts): a free, permanent ring of `strongpoints` bunker-hard strongpoints at radius_m around every capital, each with a fixed MG crew (crew_unit), plus a fixed artillery position (artillery_unit) behind the capital. Small arms cannot break the concrete (it must be stormed by armour or heavy guns); engineers repair it; a dead crew is replaced while its strongpoint stands and the enemy is not close. observation: in fog mode the capital sees every hostile within radius_m (shown on the minimap). A faction holding less than min_held_share of the mean settlements of the living factions (a beaten side, not a backdoor victim) no longer replaces crews or repairs the ring, so wars stay endable. enabled flags are for the lab.",
     "enabled": true,
     "radius_m": 210,
     "strongpoints": 4,
@@ -451,7 +451,7 @@
     "hunt_repath_s": 15
   },
   "doctrines": {
-    "comment": "3.0 AI doctrines (V30_SPEC §1, sim/doctrines.ts, sim/doctrineai.ts, docs/DOCTRINES.md). Each AI supreme HQ has one: builder 优先发育, blitz 一波直捣黄龙, attrition 稳扎稳打, maneuver 寻机决战. The profile scales the existing AI levers (production mix and caps, investment appetite, occupation detachments, directive thresholds, damaged-unit retreat, raid cadence and targets, troops per front, compliance temperament, main-effort share, armour on the main front) and picks the doctrine offensive (late: convert a late lead; strike: one deep offensive on an enemy capital when the ratio is met, then re-arm; battle: hunt an isolated enemy front at attack_ratio). enabled=false = no doctrine effects (2.2 AI). The player's faction is never steered by its doctrine (it only colours the music in spectate).",
+    "comment": "3.0 AI doctrines (V30_SPEC §1, sim/doctrines.ts, sim/doctrineai.ts, docs/DOCTRINES.md). Each AI supreme HQ has one: builder 优先发育, blitz 一波直捣黄龙, attrition 稳扎稳打, maneuver 寻机决战. The profile scales the existing AI levers (production mix and caps, investment appetite, occupation detachments, directive thresholds, damaged-unit retreat, raid cadence and targets, troops per front, compliance temperament, main-effort share, armour on the main front) and picks the doctrine offensive (late: convert a late lead; strike: one deep offensive on an enemy capital when the ratio is met, then re-arm; battle: hunt an isolated enemy front at attack_ratio). enabled=false = no doctrine effects (2.2 AI). The player's faction also has a doctrine (music, spectate, custom-game pick). While Auto HQ (Faction.autoCommand, on by default) is active the doctrine AI chooses the player's directive and auto research follows its upgrade order; a manual directive pauses that for command.auto_resume_s. The other levers (production mix, raids, retreat, compliance) never steer the player (docs/DOCTRINES.md).",
     "enabled": true,
     "reveal_s": 300,
     "profiles": {
@@ -555,7 +555,7 @@
     "ai": {"enabled": true, "think_seconds": 30, "link_max_m": 600, "max_open_jobs": 1}
   },
   "upgrades": {
-    "comment": "3.0 unit upgrades (V30_SPEC §9, docs/UPGRADES.md, src/sim/upgrades.ts). Bought with P/M by the supreme HQ, researched one at a time at the capital (seconds). Prices p_k / m_k are per army_scale x army_scale_income_factor = 1 (x2.5 at the default scale 10) and every owned item makes the next one `escalation` dearer. Armour, gun and motorization reach existing units as a refit at a town rearm; the others at once.",
+    "comment": "3.0 unit upgrades (V30_SPEC §9, docs/UPGRADES.md, src/sim/upgrades.ts). Bought with P/M by the supreme HQ, researched one at a time at the capital (seconds). Prices p_k / m_k are per army_scale x army_scale_income_factor = 1 (about x12.2 at the default army_scale 36, where large_scale.income_factor 0.34 replaces army_scale_income_factor; see upgrades.ts costScale) and every owned item makes the next one `escalation` dearer. Armour, gun and motorization reach existing units as a refit at a town rearm; the others at once.",
     "enabled": true,
     "escalation": 0.06,
     "cancel_refund_ratio": 0.8,

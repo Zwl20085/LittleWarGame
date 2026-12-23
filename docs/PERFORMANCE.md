@@ -437,7 +437,7 @@ paths and needs the labs.
 
 ## 4.0.1 visual baseline (Phase 0)
 
-The "before" numbers for the 5.0 visual overhaul (`docs/VISUAL_OVERHAUL_ROADMAP.md`): the 4.0.1
+The "before" numbers for the 5.0 visual overhaul (`docs/archive/VISUAL_OVERHAUL_ROADMAP.md`): the 4.0.1
 renderer at the default army scale 60, three zoom bands, 1x and 8x. Every later visual phase is
 measured against this table with the same command.
 
@@ -950,7 +950,7 @@ exposure 1.15 → 1.25, glow gain on the sprite core only, capped flash light), 
 ## Effects rewrite (5.0)
 
 The 4.x CPU particle system (`particles.ts`, `impactFx.ts`, `artilleryFx.ts`, `shellTrails.ts`,
-`townFires.ts`) is replaced by `src/render/fx/`. Look and design: `docs/VISUAL_OVERHAUL_ROADMAP.md`,
+`townFires.ts`) is replaced by `src/render/fx/`. Look and design: `docs/archive/VISUAL_OVERHAUL_ROADMAP.md`,
 Phase 3 result. `?fx=off` spawns nothing (the "before" of an A/B in the same build).
 
 ### What it costs per frame, by construction
@@ -1078,7 +1078,7 @@ off/on compares, `chimney-smoke.mp4` 7 s with the effect clock stepped 1/30 s pe
 ## Ground rewrite (5.0)
 
 The 4.x vertex-coloured ground with painted fields is replaced by textured material layers and a
-persistent scar map (`src/render/ground/`). Look and design: `docs/VISUAL_OVERHAUL_ROADMAP.md`,
+persistent scar map (`src/render/ground/`). Look and design: `docs/archive/VISUAL_OVERHAUL_ROADMAP.md`,
 Phase 2 result. `?ground=off` restores the 4.x ground and the decal scorch (the "before" of an A/B
 in the same build); the measurement scripts take `GROUND=off` and `VIEWPORT=WxH`.
 
@@ -2797,7 +2797,7 @@ s22-live-2 (GPU 8 % / 26 %)              [mid] units.sync +2.03   [close] +1.35 
 ## Winter ground (5.0)
 
 `?season=winter` covers the ground with snow (`src/render/ground/groundSnow*.ts`; look:
-`docs/VISUAL_OVERHAUL_ROADMAP.md`, "Result, winter ground"). The snow pass is compiled into the ground
+`docs/archive/VISUAL_OVERHAUL_ROADMAP.md`, "Result, winter ground"). The snow pass is compiled into the ground
 program only in winter; the summer program text is byte for byte the pre-winter text (asserted in
 `tests/groundSnow.test.ts`), so summer pays nothing per pixel and nothing per frame on the CPU.
 

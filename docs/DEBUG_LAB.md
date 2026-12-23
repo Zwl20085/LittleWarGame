@@ -1,5 +1,7 @@
 # Debug lab — anomaly detection (V30_SPEC §2)
 
+> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+
 The anomaly lab runs whole AI-vs-AI wars headless and flags states a player would call a bug:
 tanks with no ammunition herding together, trucks that never deliver, units that never arrive.
 The probe only reads the world, so a probed match is bit-identical to an unprobed one.

@@ -5,8 +5,13 @@ what each layer decides, which files own what, and how to verify. It replaces th
 left / centre / right "sector" design of 1.x.
 
 > **2.2:** the player no longer orders fronts. The supreme HQ gives one universal *directive* and
-> every front commander answers it (§7 below, docs/V22_SPEC.md §1). Per-front orders, the binding
+> every front commander answers it (§7 below, docs/archive/V22_SPEC.md §1). Per-front orders, the binding
 > rules and fortified zones of §3 remain the front commanders' tools.
+>
+> **Superseded parts.** §2 `fronts_max` (and "up to `fronts_max`" in §5) is superseded by §8: there is
+> no front cap, only the perf guard `fronts.soft_max`. §3 as a list of *player* commands is superseded
+> by §7 (one universal directive) and §8 (compliance); §3 still describes what a front commander does
+> with an order. The front itself is redesigned for 6.0 in `V6_DESIGN.md` §3.
 
 ## 1. The three layers
 
@@ -108,6 +113,8 @@ stays deterministic (no `Math.random`, no Date, no wall-clock); perf budget per
 `docs/PERFORMANCE.md` (mean tick ≤ 2.5 ms at 500 units; nothing per tick per unit that is O(n)).
 
 ## 6. Verification
+
+> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
 
 - `npx vitest run` (51+ tests), `npx tsc --noEmit`.
 - `npx tsx scripts/soak.ts 45 7,11,13` — anomalies list must not grow (stuck / unreachable).

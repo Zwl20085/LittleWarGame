@@ -1,6 +1,7 @@
 # Supply design: resources, supply network, the arms and the AI (5.2 and after)
 
-Status: design only. Implementation has not started and waits for the owner's word.
+Status: settled (owner, 2026-12-23: Plan B, defaults as in section 6; numbers to be tuned in the lab).
+Implementation starts at stage D of `V6_DESIGN.md` section 7; stage A's traffic table is read by step 2.
 
 Written against commit 194baea (movement goals, on top of release 5.1.0 at 5db401f). Other 5.2 work was
 uncommitted in the tree while this was written (command tasks, trench levels, battle lab), so citations
@@ -21,7 +22,8 @@ The design makes three things true that are not true now:
 - tanks, artillery and infantry differ in upkeep, not only in price.
 
 Kept from earlier decisions:
-- All units come out of the capital. Truck lifts are allowed. No forward production.
+- All land units come out of the capital. Truck lifts are allowed. No forward production of land
+  units; ships are produced at ports and aircraft are based at airfields (`V6_DESIGN.md` section 5).
 - No time limit and no collapse rule. A war ends when one side holds every capital.
 - The unit cap stays tied to performance.
 - War is driven by territory. Losses matter, resources are scarce.

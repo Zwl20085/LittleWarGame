@@ -350,7 +350,7 @@ Conventions: paths are relative to C:\Users\ZhangWentao\Documents\GitHub\LittleW
   - `probeSecond` every second, `probeSample` every 30 s.
 - Other files: overrides.ts (`--set` path syntax `a.b=value`, `*=` multiply), probe.ts, summary.ts, report.ts (Markdown + JSON). Output goes to media/stats/lab-*.md and .json.
 - Metrics (probe + `w.stats`): economy, production, combat, territory and slot occupancy; the per-type combat ledger is in sim/stats.ts (`TypeStats` :9: built, lost, spent, shots, dmgDealt, dmgTaken, kills, killValue, aliveSeconds).
-- Other lab modules in scripts/lab/: war22.ts, war22probe.ts, zones.ts, at-assault.ts, `*-diag.ts` (fronts, directive, raid, rush).
+- Other lab modules in scripts/lab/: at-assault.ts. (war22.ts, war22probe.ts, zones.ts and the `*-diag.ts` scripts were removed in 5.2.)
 - Related: scripts/balance.ts `npx tsx scripts/balance.ts [minutes=20] [seeds=7,11] [mapId]` prints the per-type ledger, attacker×victim matrix and economy timeline, and writes media/stats/<seed>.json.
 
 **scripts/challenge.ts** (docs/CHALLENGE_LAB.md)

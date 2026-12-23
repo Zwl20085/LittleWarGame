@@ -1,5 +1,7 @@
 # 数值实验室（Balance Lab）——数值调试流程
 
+> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+
 > 目的：资源、生产、战斗、伤害、HP 之间的关系不能靠"看一局感觉"来调。每次改数值都先用实验室跑**同一批种子**的无头 AI 对局，读指标、看哪一条约束在起作用，再改，再跑，把前后差异贴进 PR。
 
 实现：`scripts/lab.ts`（入口）+ `scripts/lab/*.ts`（覆盖、探针、汇总、报告）。实验室**只读**世界状态，不写任何字段，因此实验对局与正式游戏的确定性对局完全一致（同种子、同数据 → 同结果）。
@@ -376,7 +378,7 @@ npx tsx scripts/lab/at-assault.ts --trials 20 --vs "x:weapon.at_cannon.range_m=2
 
 ### 2026-10-10 2.2 策略轮（第二波）：装甲集群、经济战、供给收紧、炮兵节约
 
-V22_SPEC §5（AI 侧）、§7 与供给收紧（用户：库存总是 70—100 % 满，补给从不紧张）。新实验 `scripts/lab/war22.ts`（只读探针 `war22probe.ts`；`--src`/`--data` 可指向冻结的基线树），诊断脚本 `war22-diag.ts`、`raid-diag.ts`、`arty-shells.ts`。基线 = feat/v2.2 4ee47ae（econ lots 之后）的冻结副本；方案 = 本分支。种子 7/11/13/17 × 30 分钟（4 方，generated，normal）。
+V22_SPEC §5（AI 侧）、§7 与供给收紧（用户：库存总是 70—100 % 满，补给从不紧张）。新实验 `scripts/lab/war22.ts`（只读探针 `war22probe.ts`；`--src`/`--data` 可指向冻结的基线树），诊断脚本 `war22-diag.ts`、`raid-diag.ts`、`arty-shells.ts`（这些脚本与 `war22.ts` 已在 5.2 移除，下面的命令仅作记录）。基线 = feat/v2.2 4ee47ae（econ lots 之后）的冻结副本；方案 = 本分支。种子 7/11/13/17 × 30 分钟（4 方，generated，normal）。
 
 ```bash
 npx tsx scripts/lab/war22.ts --seeds 7,11,13,17 --minutes 30 --src media/base3/src --data media/base3/docs/data --label base

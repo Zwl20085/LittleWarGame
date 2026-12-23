@@ -1,6 +1,6 @@
 # 6.0 design: the front, combined arms, the wider battlefield
 
-Status: proposal, nothing started. Written from the owner's request list of 2026-12-23 and the
+Status: decisions taken 2026-12-23 (section 8); stage A in progress. Written from the owner's request list of 2026-12-23 and the
 screenshot of a truck jam at a bridgehead. It builds on `AI_DESIGN.md` (spine and axioms) and
 `SUPPLY_DESIGN.md` (Plan B); where this document adds a mechanism, it must fit those axioms.
 
@@ -32,7 +32,13 @@ So each mechanism ships with an AI user and a player control in the same change.
 - HQ fills sectors before it funds any attack. An unmanned sector is a failed contract and is
   reported up; it is never silently empty.
 - Units on a sector **extend sideways automatically** to touch their neighbours, and dig in when
-  static for N seconds (trench level 1 for free; higher levels need engineers and supply).
+  static for N seconds (trench level 1 for free; higher levels need engineers and supply). Today a
+  trench costs production (`WORKS.trench.costP` 8 in `src/sim/works.ts`); stage B removes the
+  level-1 cost for this automatic dig-in. Engineer-built works keep their cost.
+- A screen is 1 squad per 250 m = 0.4 units per 100 m, but `fronts.stretched_units_per_100m` in
+  `rules.json` is 0.5 (read in `frontTiers.ts`), so a screen-only front would always be "stretched"
+  and take the accuracy and morale penalty. Stage B lowers that value to 0.3 so that a screen is
+  not penalised. The data is unchanged until stage B.
 - Attack force = what is left after the screen. This is the force-budget item already planned as
   design phase 2 in `AI_DESIGN.md`.
 
@@ -50,7 +56,8 @@ So each mechanism ships with an AI user and a player control in the same change.
   - a crossing or street has a **capacity**; the movement arbiter issues passes, others wait in a
     holding area off the road, not on the approach;
   - combat units outrank supply; trucks unload at a depot **behind** the crossing when it is contested;
-  - HQ caps the number of trucks routed over one link (Plan B link throughput gives this number);
+  - HQ caps the number of trucks routed over one link. Stage A has its own trucks-per-crossing
+    table for this; supply step 2 (stage D, Plan B link throughput) later reads the same table;
   - the player gets a traffic overlay and can close or prioritise a crossing.
 
 ### 3.4 Live battle report
@@ -68,11 +75,15 @@ So each mechanism ships with an AI user and a player control in the same change.
   position. Fits the existing crewed-gun code.
 
 ### 4.2 Tank facings
-- Armour front / side / rear (proposed 1.0 / 0.6 / 0.4 of front). Hull turns toward the main threat
-  when halted. This makes flanking, AT gun siting and rocket teams matter. Renderer already knows
-  hull heading, so axiom 7 holds.
-- **Slopes:** tanks get a real slope limit and a speed penalty by gradient instead of refusing
-  hills; the reachability service takes the same table (axiom 4).
+- Facings already exist: `units.csv` has front / side / rear armour per unit and `armorFacing` in
+  `src/sim/formulas.ts` picks the plate from the angle of the hit. Stage E **retunes that table**
+  (proposed side 0.6 and rear 0.4 of front); there is no second armour table. The new part: the
+  hull turns toward the main threat when halted. This makes flanking, AT gun siting and rocket
+  teams matter. Renderer already knows hull heading, so axiom 7 holds.
+- **Slopes:** a slope limit also exists (`max_slope_deg` in `units.csv`, enforced in
+  `src/sim/nav.ts`). Stage C retunes it: higher limits for tanks plus a speed penalty by gradient
+  (the new part), so tanks climb slowly instead of refusing hills; the reachability service takes
+  the same table (axiom 4).
 
 ### 4.3 Artillery tiers
 - **Regimental** (existing mortar, howitzer): suppression first, creeping barrage (see the note of
@@ -129,7 +140,7 @@ Plan B as written. Additions from this request:
 - ammunition for rocket artillery, rocket teams, aircraft sorties and ship salvos is **produced
   separately** and drawn from large towns or ports;
 - works consume supply by type; engineers carry it;
-- the capacity of a link limits trucks on it (3.3).
+- the capacity of a link limits trucks on it (the stage A table of 3.3, read by supply step 2).
 
 ## 7. Order of work
 

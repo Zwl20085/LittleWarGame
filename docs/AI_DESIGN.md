@@ -122,11 +122,12 @@ trench; each trench level raises that price.
 
 ## 6. Order of work
 
-Round 5.2, part 1 (now): reachability service and goal status; infantry slots on reachable ground;
+Round 5.2, part 1 (in progress as of 2026-12-23): reachability service and goal status; infantry slots on reachable ground;
 occupy and front missions as contracts; SECURE-REAR with its own force; the single reflex ladder for
 errand squads and crews; squad combat state and renderer posture; fire groups with base of fire and
 assault element; suppression, break and close assault; hysteresis on the known flip-flops; direction
 lanes on decks.
 Part 2: the HQ task list for every planner and the force budget; one rear-threat picture; belt strength
 in every strength test; supply as an input to command; the single movement arbiter; fewer special modes.
-Balance of the arms triangle with resources and supply comes after the supply model is chosen.
+The supply model is chosen: Plan B (`SUPPLY_DESIGN.md`; owner, 2026-12-23). Balance of the arms triangle
+with resources and supply follows it, at stages D and E of `V6_DESIGN.md` section 7.

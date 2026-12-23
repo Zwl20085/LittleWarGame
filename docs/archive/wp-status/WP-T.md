@@ -6,7 +6,7 @@ perf, refactor, README, 3.0.0). State: **complete** (report delivered). Full wri
 
 ## Commits
 - 4258d29 / 700fdc1 lab tooling: `LAB_SET` env overrides everywhere (soak, challenge, anomaly, lab30), `:=`
-  override, soak `ELIMINATIONS` line, `scripts/lab30/pace.ts`, upgrade lab `--parts engage`
+  override, soak `ELIMINATIONS` line, `scripts/lab30/pace.ts` (removed in 5.2), upgrade lab `--parts engage`
   (`upgradeEngage.ts`), assault kill attribution + `--tiers`.
 - dc5b5b1 fix(upgrades): inf_guns never fired during an attack-move (dead item).
 - (upgrade prices) balance(upgrades): ap_grenades, inf_guns, armour_3, gun_3 repriced from the engagement lab.
