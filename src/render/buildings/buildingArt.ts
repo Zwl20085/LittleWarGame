@@ -5,7 +5,7 @@ import { newLodView, ppmAt, setLodView } from '../units/lod';
 import type { InstanceBlock, InstanceLayer } from '../units/instanceLayer';
 import type { LegacyMask } from './legacyMask';
 import { disposeBuildings, loadBuildingAssets, type LoadedBuildings, type LoadedKit } from './assetLoader';
-import { buildLayers, type ArtLayers, type ShellKind } from './artLayers';
+import { buildLayers, moduleVar, type ArtLayers, type ShellKind } from './artLayers';
 import { DamageLedger, ruinScorch } from './damage';
 import { HIT_TEX_W, hitRuns } from './hitSlots';
 import { texSubUpload } from '../gl/subUpload';
@@ -478,7 +478,7 @@ export class BuildingArt {
       const vr = new Float32Array(n * 4);
       for (let j = 0; j < n; j++) {
         lk.set(look, j * 4);
-        vr[j * 4] = run.sets[j];
+        vr[j * 4] = moduleVar(run.sets[j], plan.shell.dim[2]);
         vr[j * 4 + 1] = 1;
         vr[j * 4 + 2] = e.k;
         vr[j * 4 + 3] = eave;
@@ -556,7 +556,7 @@ export class BuildingArt {
         for (let q = 0; q < 16; q++) m[t * 16 + q] = run.matrices[j * 16 + q];
         layer.arrays[0].set(look, t * 4);
         const v = layer.arrays[1];
-        v[t * 4] = run.sets[j];
+        v[t * 4] = moduleVar(run.sets[j], plan.shell.dim[2]);
         v[t * 4 + 1] = fade;
         v[t * 4 + 2] = k;
         v[t * 4 + 3] = eave;

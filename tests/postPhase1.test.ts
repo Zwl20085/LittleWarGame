@@ -14,10 +14,11 @@ describe('post switch and tiers', () => {
     expect(postFromSearch('?quick&post=off')).toBe(false);
   });
 
-  it('keeps the low tier to tone mapping and grade, AO on high only, 4096 shadows on high', () => {
+  it('keeps the low tier to tone mapping and grade, AO on high and (6.0, fewer taps) medium, 4096 shadows on high', () => {
     expect(POST_TIERS[0].shadowMap).toBe(4096);
     expect(POST_TIERS[0].ao && POST_TIERS[0].bloom && POST_TIERS[0].dof).toBe(true);
-    expect(POST_TIERS[1].ao).toBe(false);
+    expect(POST_TIERS[1].ao).toBe(true);
+    expect(POST_TIERS[1].aoTaps).toBeLessThan(POST_TIERS[0].aoTaps);
     const low = POST_TIERS[2];
     expect(low.ao || low.bloom || low.dof || low.fireLights > 0).toBe(false);
     for (const t of POST_TIERS) expect(t.fireLights).toBeLessThanOrEqual(8);

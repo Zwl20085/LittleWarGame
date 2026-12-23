@@ -68,15 +68,17 @@ export const BOOST_CHOICES: readonly number[] = [1, 1.3, 1.6];
  * Tabletop-style size boost of soldier figures (squads, gun crews, riders, the fallen) at the mid
  * zoom, per instance from its own ppm (vatMaterial.ts runs the same formula in the shader). Close
  * in, figures are back to their modelled size. Soldiers are already drawn 2.9x (SOLDIER_SCALE).
+ * 6.0: the ramp ends at 14 px/m instead of 9, so men are still about 1.2x at 9 px/m (a village
+ * fight filling the screen) and do not shrink to specks the moment the camera comes in.
  */
-export const SOLDIER_BOOST: BoostRamp = { factor: 1.6, fullBelowPpm: 4.5, noneAbovePpm: 9 };
+export const SOLDIER_BOOST: BoostRamp = { factor: 1.6, fullBelowPpm: 4.5, noneAbovePpm: 14 };
 
 /**
  * The smaller boost of tanks, trucks and crew-served guns on the same ramp, so 1.6x men do not
  * look giant beside them (wrecks take the factor of the moment the vehicle died). Gun crews stand
  * out by the gun's factor and Tank Desant riders sit on the boosted deck.
  */
-export const HARDWARE_BOOST: BoostRamp = { factor: 1.25, fullBelowPpm: 4.5, noneAbovePpm: 9 };
+export const HARDWARE_BOOST: BoostRamp = { factor: 1.25, fullBelowPpm: 4.5, noneAbovePpm: 14 };
 
 /**
  * Tank Desant riders' drawn scale at the mid zoom (SOLDIER_SCALE times this): the shader boosts
@@ -115,6 +117,19 @@ export function midLiftAt(ppm: number, out: { x: number; y: number }): void {
   const k = 1 - rampPhase(ppm);
   out.x = MID_LIFT.ambient * k;
   out.y = MID_LIFT.rim * k;
+}
+
+/**
+ * 6.0: the same for soldier figures (vatMaterial.ts SOLDIER_LIFT_U), a little stronger since a man
+ * is a few pixels of cloth, and `closeShare` of it stays on close in, where the rim shapes the figure.
+ */
+export const SOLDIER_LIFT = { ambient: 0.16, rim: 0.2, closeShare: 0.4 } as const;
+
+/** [ambient, rim] lift of soldiers at centre ppm `ppm`. */
+export function soldierLiftAt(ppm: number, out: { x: number; y: number }): void {
+  const k = SOLDIER_LIFT.closeShare + (1 - SOLDIER_LIFT.closeShare) * (1 - rampPhase(ppm));
+  out.x = SOLDIER_LIFT.ambient * k;
+  out.y = SOLDIER_LIFT.rim * k;
 }
 
 /**

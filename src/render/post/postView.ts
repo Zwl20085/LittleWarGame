@@ -16,10 +16,12 @@ export interface PostView {
   maxCoc: number;
   /** Depth of field on (player setting, high tier). */
   dof: boolean;
+  /** Ambient occlusion on (player setting; high and medium tiers). */
+  ao: boolean;
 }
 
 export function newPostView(): PostView {
-  return { ppm: 0, focus: 1, depthOffset: 0, focusBand: DOF.minFocusBand, maxCoc: DOF.maxCocPx, dof: true };
+  return { ppm: 0, focus: 1, depthOffset: 0, focusBand: DOF.minFocusBand, maxCoc: DOF.maxCocPx, dof: true, ao: true };
 }
 
 const ray = new THREE.Raycaster();
@@ -45,9 +47,10 @@ function groundDepthAt(rig: CameraRig, ndcY: number): number {
  * distance the perspective camera would have at this zoom (same blur in both projections). The
  * sharp band is fitted to the ground depths at the top and bottom of the sharp screen fraction.
  */
-export function fillPostView(v: PostView, rig: CameraRig, ppm: number, dof: boolean): PostView {
+export function fillPostView(v: PostView, rig: CameraRig, ppm: number, dof: boolean, ao = true): PostView {
   v.ppm = ppm;
   v.dof = dof;
+  v.ao = ao;
   if (rig.isPerspective) {
     v.focus = rig.distance;
     v.depthOffset = 0;

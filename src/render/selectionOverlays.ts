@@ -46,7 +46,6 @@ export class SelectionOverlays {
     const f = this.match.world.factions[v.playerId];
     if (!f) return;
     this.ink(v, f.alive, routeInk);
-    if (v.ranges) this.ranges(v.selected);
     this.destinations(v.selected);
   }
 
@@ -71,9 +70,11 @@ export class SelectionOverlays {
         if (n.radius > 0) rings.push({ at: n.pos, radius: n.radius, color: '#e0c070', alpha: 0.35 });
       }
     }
+    if (v.ranges) this.ranges(v.selected);
     routeInk.set(routes, rings);
   }
 
+  /** 6.0: weapon range rings as map ink (a 2 px anti-aliased stroke with a rim) instead of 1 px GL lines. */
   private ranges(selected: ReadonlySet<number>): void {
     const w = this.match.world;
     for (const id of selected) {
@@ -81,12 +82,8 @@ export class SelectionOverlays {
       if (!u?.primary) continue;
       for (const r of [u.primary.range, u.primary.minRange]) {
         if (r <= 0) continue;
-        const pts: THREE.Vector3[] = [];
-        for (let k = 0; k <= 72; k++) {
-          const a = (k / 72) * Math.PI * 2;
-          pts.push(this.lift({ x: u.pos.x + Math.cos(a) * r, z: u.pos.z + Math.sin(a) * r }, 1.5));
-        }
-        this.group.add(this.line(pts, r === u.primary.minRange ? '#a63f36' : '#f4ecd9', r === u.primary.minRange, 0.8));
+        const min = r === u.primary.minRange;
+        this.rings.push({ at: u.pos, radius: r, color: min ? '#a63f36' : '#f4ecd9', alpha: 0.8, dashed: min });
       }
     }
   }

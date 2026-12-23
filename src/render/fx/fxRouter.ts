@@ -102,6 +102,8 @@ export class FxRouter {
    */
   scars: (ScarSink & { scorch(x: number, z: number, radius: number, soot: number, churn: number, seed: number): void }) | null = null;
   smokeScale = 1;
+  /** 6.0 auto-quality relief (quality.ts GOVERNOR.relief): a factor on the player's smoke amount. */
+  smokeRelief = 1;
   reducedMotion = false;
   shake = 0;
   /** Real-time clock (ms) the shake decays on while the war is paused (tests inject one). */
@@ -165,7 +167,7 @@ export class FxRouter {
     c.x = x; c.y = y; c.z = z; c.scale = scale; c.fx = fx; c.fy = fy; c.fz = fz; c.now = now;
     c.ppm = v.ppm;
     c.detail = bandRamp(v.ppm, LOD.detailOff, LOD.detailFull);
-    c.smoke = this.smokeScale;
+    c.smoke = this.smokeScale * this.smokeRelief;
     c.budget = 1;
     c.minLife = Math.hypot(x - v.cx, z - v.cz) > v.ext * LOD.farExtents ? LOD.farMinLife : 0;
   }
@@ -399,7 +401,7 @@ export class FxRouter {
     });
     const v = this.view;
     this.battle.frame(v.cx, v.cz, v.ext, v.ppm, bufferHeight * bufferHeight * ((camera as THREE.PerspectiveCamera).aspect || 16 / 9));
-    this.chimneys.update(this.enabled, { now, dt, ppm: v.ppm, tier: this.tierK, smoke: this.smokeScale });
+    this.chimneys.update(this.enabled, { now, dt, ppm: v.ppm, tier: this.tierK, smoke: this.smokeScale * this.smokeRelief });
     this.sys.update(dt, camera, bufferHeight, this.view.ppm);
     const wall = this.clock();
     const real = this.lastUpdateAt < 0 ? 0 : Math.min(0.1, (wall - this.lastUpdateAt) / 1000);

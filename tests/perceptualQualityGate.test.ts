@@ -7,8 +7,8 @@ describe('QualityGovernor step gate', () => {
     q.setMode('auto');
     let ready = false;
     let stepped: number | null = null;
-    // 20 s of 40 ms frames: slow enough and past the cooldown.
-    for (let i = 0; i < 500 && stepped === null; i++) stepped = q.update(0.04, () => ready);
+    // 100 s of 40 ms frames: past the warm-up, slow for longer than the hold.
+    for (let i = 0; i < 2500 && stepped === null; i++) stepped = q.update(0.04, () => ready);
     expect(stepped).toBeNull();
     expect(q.level).toBe(0);
     ready = true;
@@ -20,7 +20,7 @@ describe('QualityGovernor step gate', () => {
     const q = new QualityGovernor();
     q.setMode('auto');
     let stepped: number | null = null;
-    for (let i = 0; i < 500 && stepped === null; i++) stepped = q.update(0.04);
+    for (let i = 0; i < 2500 && stepped === null; i++) stepped = q.update(0.04);
     expect(stepped).toBe(1);
   });
 });

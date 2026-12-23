@@ -23,12 +23,12 @@ import { fitSunShadow } from './shadowFit';
 import { dietFromSearch, vegLevel } from './diet';
 import { groundFromSearch } from './ground/groundLayers';
 import { GroundTrails } from './ground/groundTrails';
-import { groundTier } from './ground/groundTiers';
+import { groundTier, setGroundFineFade } from './ground/groundTiers';
 import { settings } from '../ui/settings';
 import { Effects } from './effects';
 import { MapLabels } from './mapLabels';
 import { ObjectiveMarkers } from './objectiveMarkers';
-import { deviceHint, initialLevel, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
+import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
 import { OrderLines } from './orderLines';
 import { RouteInk } from './overlay/routeInk';
@@ -453,12 +453,15 @@ export class GameRenderer {
     const realDt = Math.min(0.1, (now - this.lastFrameAt) / 1000);
     // Auto tier steps change no program key (shadows are suppressed by uniform, see applyQuality);
     // they still wait for the warm so a step never lands mid-warm.
-    const stepped = this.quality.update((now - this.lastFrameAt) / 1000, () => this.shaderWarm.complete);
+    // 6.0: a step back up is taken only when it changes no program key either (shadows merely suppressed).
+    const stepped = this.quality.update((now - this.lastFrameAt) / 1000, (next) => this.shaderWarm.complete && (next > this.quality.level || this.tierUpIsFree(next)));
     this.lastFrameAt = now;
     if (stepped !== null) {
       this.applyQuality(true);
       this.onQualityChange?.(stepped);
     }
+    // 6.0: a relief step inside the tier (resolution, then smoke) instead of a tier change.
+    if (this.quality.takeReliefChange() && stepped === null) this.applyRelief(true);
     this.rig.update(realDt, (x, z) => w.terrain.heightAt(x, z));
     // Shadow camera follows the view (shadowFit.ts); the day cycle sets the sun direction first.
     const t = this.rig.target;
@@ -562,7 +565,7 @@ export class GameRenderer {
       const fx = this.effects.sys.pass;
       void this.shaderWarm.run(this.renderer, this.rig.camera, fx ? [this.scene, fx.halfScene, fx.fullScene] : [this.scene], [this.ink], this.scene, this.fireLights?.count ? [this.fireLights.group] : []);
     }
-    if (this.pipeline) this.pipeline.render(this.renderer, this.scene, this.ink, this.rig.camera, fillPostView(this.postView, this.rig, ppm, this.depthBlur));
+    if (this.pipeline) this.pipeline.render(this.renderer, this.scene, this.ink, this.rig.camera, fillPostView(this.postView, this.rig, ppm, this.depthBlur, settings().ambientOcclusion));
     else {
       // `?post=off` reproduces the Phase 1a default look, where the tilt-shift setting was off.
       this.tilt.strength = 0;
@@ -657,11 +660,12 @@ export class GameRenderer {
     this.buildingArt?.setTier(this.quality.level);
     // 5.0 ground: the fine scar level and trampling follow the tier (sizes stay as allocated).
     const gt = groundTier(this.quality.level);
+    setGroundFineFade(this.quality.level);
     this.terrainView.scars?.setFineEnabled(gt.fine);
     if (this.trails) this.trails.trample = gt.trample;
     this.effects.detail = this.quality.level;
     if (this.quality.level !== 0) this.tilt.release();
-    this.renderer.setPixelRatio(Math.min(q.maxPixelRatio, window.devicePixelRatio));
+    this.applyRelief(false);
     const tier = POST_TIERS[this.quality.level];
     if (this.pipeline) {
       this.pipeline.setTier(tier);
@@ -692,6 +696,25 @@ export class GameRenderer {
       this.sun.shadow.map = null;
     }
     this.resize();
+  }
+
+  /** A climb to `next` needs no relink: its shadow state is the one the programs were built with. */
+  private tierUpIsFree(next: QualityLevel): boolean {
+    const shadowMap = this.post ? POST_TIERS[next].shadowMap : QUALITY_PROFILES[next].shadowMap;
+    return this.renderer.shadowMap.enabled === shadowMap > 0;
+  }
+
+  /** The tier's pixel ratio and the smoke amount under the governor's relief step (quality.ts GOVERNOR.relief). */
+  private applyRelief(resize: boolean): void {
+    const r = this.quality.relief;
+    this.renderer.setPixelRatio(Math.min(this.quality.profile.maxPixelRatio, window.devicePixelRatio) * r.pixelRatio);
+    this.effects.smokeRelief = r.smoke;
+    if (resize) this.resize();
+  }
+
+  /** Auto-quality relief step in force (0 = none); the stats overlay may show it. */
+  get qualityRelief(): number {
+    return this.quality.reliefStep;
   }
 
   /** CSS pixels per metre at the current zoom. */

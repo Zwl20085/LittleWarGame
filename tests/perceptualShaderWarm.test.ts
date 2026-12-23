@@ -190,7 +190,7 @@ describe('governor gate with the warm disabled', () => {
     expect(warm.complete).toBe(true);
     const q = new QualityGovernor(); q.setMode('auto');
     let stepped: number | null = null;
-    for (let i = 0; i < 500 && stepped === null; i++) stepped = q.update(0.04, () => warm.complete);
+    for (let i = 0; i < 2500 && stepped === null; i++) stepped = q.update(0.04, () => warm.complete);
     expect(stepped).toBe(1);
   });
 });

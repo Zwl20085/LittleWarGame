@@ -17,6 +17,8 @@ export interface PostTier {
   /** MSAA samples of the HDR scene target (the canvas's own antialiasing is lost otherwise). */
   readonly samples: number;
   readonly ao: boolean;
+  /** AO taps per half-resolution pixel (at most 12; every third is a contact tap, postShaders.ts AO_FRAG). */
+  readonly aoTaps: number;
   readonly bloom: boolean;
   readonly dof: boolean;
   /** Dynamic fire / explosion point lights (fixed count: changing it recompiles every lit material). */
@@ -25,9 +27,10 @@ export interface PostTier {
 
 /** High, medium, low. Low keeps tone mapping and the grade only. */
 export const POST_TIERS: readonly PostTier[] = [
-  { shadowMap: 4096, samples: 4, ao: true, bloom: true, dof: true, fireLights: 4 },
-  { shadowMap: 2048, samples: 4, ao: false, bloom: true, dof: true, fireLights: 0 },
-  { shadowMap: 0, samples: 4, ao: false, bloom: false, dof: false, fireLights: 0 },
+  { shadowMap: 4096, samples: 4, ao: true, aoTaps: 12, bloom: true, dof: true, fireLights: 4 },
+  // 6.0: medium (the tier the owner plays on) has AO too, with fewer taps.
+  { shadowMap: 2048, samples: 4, ao: true, aoTaps: 9, bloom: true, dof: true, fireLights: 0 },
+  { shadowMap: 0, samples: 4, ao: false, aoTaps: 0, bloom: false, dof: false, fireLights: 0 },
 ];
 
 /** Shadows and light with Phase 1 on. */
@@ -47,6 +50,9 @@ export const AO = {
   radiusM: 2.2,
   /** Cap of the search radius on screen (full-resolution pixels). */
   maxRadiusPx: 48,
+  /** 6.0 contact term: radius (m) and strength of the small-radius taps (feet, wheels, wall foot). */
+  contactM: 0.6,
+  contactIntensity: 1.5,
   /** Darkening strength and the depth bias (fraction of view depth) against self-occlusion. */
   intensity: 1.15,
   bias: 0.0015,

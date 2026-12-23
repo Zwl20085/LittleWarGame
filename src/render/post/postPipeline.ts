@@ -78,6 +78,7 @@ export class PostPipeline {
     this.aoMat = pass(AO_FRAG, {
       ...this.depthU, uTexel: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uRadius: { value: AO.radiusM },
       uRadiusPxK: { value: 1 }, uMaxPx: { value: AO.maxRadiusPx }, uIntensity: { value: AO.intensity }, uBias: { value: AO.bias },
+      uTaps: { value: 12 }, uContact: { value: new THREE.Vector2(AO.contactM, AO.contactIntensity) },
     });
     this.aoBlurMat = pass(AO_BLUR_FRAG, { tSrc: { value: null }, uStep: { value: new THREE.Vector2() }, uDepthK: { value: AO.blurDepthK } });
     this.prefilterMat = pass(BLOOM_PREFILTER_FRAG, { ...this.fxU, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThreshold: { value: BLOOM.threshold }, uKnee: { value: BLOOM.knee } });
@@ -204,6 +205,7 @@ export class PostPipeline {
     (u.uRes.value as THREE.Vector2).copy(this.size);
     u.uRadiusPxK.value = 0.5 * this.size.y * (this.depthU.uProj.value as THREE.Vector2).y;
     u.uMaxPx.value = AO.maxRadiusPx * this.renderScale;
+    u.uTaps.value = Math.max(1, Math.min(12, this.tier.aoTaps));
     this.draw(renderer, this.aoMat, a);
     const bu = this.aoBlurMat.uniforms;
     bu.tSrc.value = a.texture;
@@ -266,7 +268,7 @@ export class PostPipeline {
     this.fxU.tFx.value = fx;
     this.fxU.uFxK.value = fx ? 1 : 0;
     const t = this.tier;
-    const aoK = t.ao ? aoStrength(view.ppm) : 0;
+    const aoK = t.ao && view.ao ? aoStrength(view.ppm) : 0;
     const dofK = t.dof && view.dof ? dofStrength(view.ppm) : 0;
     this.cocU.uDofK.value = dofK;
     this.cocU.uFocusBand.value = view.focusBand;

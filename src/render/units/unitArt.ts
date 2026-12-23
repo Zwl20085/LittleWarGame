@@ -4,8 +4,9 @@ import type { UnitView } from './unitView';
 import type { LoadedAsset, LoadProgress } from './assetLoader';
 import { loadUnitAssets } from './assetLoader';
 import { copyLodView, newLodView, ppmAt, setLodView, viewChanged } from './lod';
-import { boostAt, boostFromSearch, HARDWARE_BOOST, midLiftAt, rampPhase, SOLDIER_BOOST, withLodPpm } from './lodTable';
+import { boostAt, boostFromSearch, HARDWARE_BOOST, midLiftAt, rampPhase, SOLDIER_BOOST, soldierLiftAt, withLodPpm } from './lodTable';
 import { TANK_MID_LIFT } from './tankMaterial';
+import { SOLDIER_LIFT_U } from './vatMaterial';
 import { kitVariant, type SquadRole } from './kits';
 import { drawVehicle, FrozenVehicles, newFrozen } from './tankFreeze';
 import { GUN_REST_ELEV, newTankMotion, TankArt, type TankMotion, type TankPose } from './tankArt';
@@ -250,6 +251,7 @@ export class UnitArt {
     setLodView(v, p.x, p.y, p.z, ppmCentre, targetDist, persp);
     for (const s of this.soldierList) s.setBoost(v, this.boost);
     midLiftAt(ppmCentre, TANK_MID_LIFT.value);
+    soldierLiftAt(ppmCentre, SOLDIER_LIFT_U.value);
     // A real camera change may change a parked vehicle's level: bump the version (wakes them).
     if (viewChanged(this.viewAt, v, VIEW_EPS)) {
       this.viewVersion++;
