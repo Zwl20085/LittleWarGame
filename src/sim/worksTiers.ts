@@ -11,10 +11,15 @@ import { dist, type V2 } from './vec';
 import { segDist } from './works';
 import type { World } from './world';
 import { workMul } from './upgradestats';
+import { beltRepairs, planBelts } from './beltPlan';
+import { sectionJob } from './beltSites';
+import { beltRules, repairable } from './beltTable';
+import { installWorks } from './beltWorks';
 
 /**
  * 3.0 defensive works tiers (V30 §8, user: "little effect from defensive works"). Engineers
- * upgrade works in place — pillbox → bunker → fortress, trench → fortified trench (tier 1) — lay
+ * upgrade works in place — pillbox → bunker → fortress, trench → fortified trench (tier 1; 5.2: trench
+ * levels 1-4 with built-in weapons, beltTable.ts, tier 1 being level 2) — lay
  * minefields (minefields.ts) and repair the capital perimeter (capitalDefence.ts). The AI supreme
  * HQ (every faction, the player's too) plans one such job at a time per HQ think from the capital
  * line and the fortified zones, when the M can be spared. Numbers: rules.json
@@ -46,10 +51,17 @@ export const TIERS = {
 export function upgradeOf(world: World, fort: Fort): WorkUpgradeDef | null {
   const t = tierRules(world);
   if (!t || fort.progress < 1 || fort.hp <= 0 || fort.upgrade || fort.permanent) return null;
+  if (fort.kind === 'trench' && beltRules(world)) return sectionDef(world, fort);
   const u = t.upgrades.find((x) => x.from === fort.kind) ?? null;
   // A trench is upgraded once (tier 0 → 1).
   if (u && fort.kind === 'trench' && (fort.tier ?? 0) >= 1) return null;
   return u;
+}
+
+/** 5.2: the next level of a trench section as an upgrade rule (its price includes the works it carries). */
+function sectionDef(world: World, bay: Fort): WorkUpgradeDef | null {
+  const j = sectionJob(world, bay);
+  return j ? { from: 'trench', to: 'trench', cost_p: j.costP, cost_m: j.costM, work_seconds: j.seconds } : null;
 }
 
 export type UpgradeFail = 'NO_UPGRADE' | 'INSUFFICIENT_P' | 'INSUFFICIENT_M' | 'NOT_OWNER';
@@ -59,15 +71,17 @@ export function startUpgrade(world: World, f: Faction, fort: Fort): UpgradeFail 
   if (fort.owner !== f.id) return 'NOT_OWNER';
   const u = upgradeOf(world, fort);
   if (!u) return 'NO_UPGRADE';
+  const section = fort.kind === 'trench' && beltRules(world) ? sectionJob(world, fort) : null;
   const res = trySpend(f, u.cost_p, u.cost_m);
   if (!res.ok) return res.reason === 'INSUFFICIENT_P' ? 'INSUFFICIENT_P' : 'INSUFFICIENT_M';
-  fort.upgrade = { to: u.to as Fort['kind'], progress: 0 };
+  fort.upgrade = { to: u.to as Fort['kind'], progress: 0, ...(section ? { seconds: section.seconds, works: section.works } : {}) };
   return null;
 }
 
 /** Does this work still need an engineer (unfinished, upgrading, perimeter damaged)? */
 export function needsWork(fort: Fort): boolean {
   if (fort.permanent) return fort.progress < 1 || fort.hp < fort.maxHp;
+  if (repairable(fort)) return true;
   return fort.hp > 0 && (fort.progress < 1 || !!fort.upgrade);
 }
 
@@ -77,10 +91,18 @@ function finishUpgrade(world: World, fort: Fort): void {
   if (!up) return;
   const rule = tierRules(world)?.upgrades.find((x) => x.from === fort.kind);
   if (fort.kind === 'trench') {
+    const belts = beltRules(world);
+    const from = belts?.levels[fort.tier ?? 0];
     fort.tier = (fort.tier ?? 0) + 1;
-    const mul = rule?.hp_mul ?? 1;
+    const to = belts?.levels[fort.tier];
+    const mul = from && to ? to.hp_mul / from.hp_mul : rule?.hp_mul ?? 1;
     fort.maxHp *= mul;
     fort.hp *= mul;
+    installWorks(world, fort, up.works ?? []);
+    if (belts) {
+      world.note(fort.owner, 'log.trenchLevel', { level: fort.tier + 1 }, 'info');
+      return;
+    }
   } else if (isStructure(up.to)) {
     const ratio = fort.hp / Math.max(1, fort.maxHp);
     fort.kind = up.to;
@@ -118,7 +140,7 @@ function work(world: World, fort: Fort, mul: number): void {
   const t = tierRules(world);
   if (fort.upgrade) {
     const rule = t?.upgrades.find((x) => x.from === fort.kind);
-    fort.upgrade.progress = Math.min(1, fort.upgrade.progress + (0.4 * mul) / (rule?.work_seconds ?? 60));
+    fort.upgrade.progress = Math.min(1, fort.upgrade.progress + (0.4 * mul) / (fort.upgrade.seconds ?? rule?.work_seconds ?? 60));
     if (fort.upgrade.progress >= 1) finishUpgrade(world, fort);
   } else if (fort.kind === 'minefield' && fort.progress < 1) {
     fort.progress = Math.min(1, fort.progress + (0.4 * mul) / (t?.minefield.work_seconds ?? 45));
@@ -126,6 +148,8 @@ function work(world: World, fort: Fort, mul: number): void {
     const rate = world.data.rules.capital_defence?.repair_hp_per_second ?? 30;
     fort.hp = Math.min(fort.maxHp, fort.hp + rate * 0.4);
     if (fort.progress < 1 && fort.hp >= fort.maxHp) fort.progress = 1;
+  } else if (repairable(fort)) {
+    fort.hp = Math.min(fort.maxHp, fort.hp + (beltRules(world)?.repair.hp_per_second ?? 0) * 0.4 * mul);
   }
 }
 
@@ -154,15 +178,19 @@ export function openTierJobs(world: World, f: Faction): Fort[] {
  */
 export function planWorksTiers(world: World, f: Faction): void {
   if (!tierRules(world) || !f.alive) return;
+  planBelts(world, f); // 5.2 trench levels
   const open = openTierJobs(world, f);
   for (const site of open) assignBuilders(world, [site], () => pool(world, f, site), site.kind === 'minefield' ? 'obstacle' : 'upgrade');
-  if (open.length >= TIERS.maxOpen || world.time < Math.max(TIERS.startS, retryAt.get(f) ?? 0)) return;
+  // 5.2: trench sections have their own limit (belts.ai.max_open_sections).
+  const others = beltRules(world) ? open.filter((w) => w.kind !== 'trench').length : open.length;
+  if (others >= TIERS.maxOpen || world.time < Math.max(TIERS.startS, retryAt.get(f) ?? 0)) return;
   if (!startNext(world, f)) retryAt.set(f, world.time + TIERS.retryS);
 }
 
 const affordable = (world: World, f: Faction, p: number, m: number): boolean => f.p >= p * TIERS.spareMul && availableM(world, f) >= m * TIERS.spareMul;
 
 function tryUpgrade(world: World, f: Faction, w: Fort): boolean {
+  if (w.kind === 'trench' && beltRules(world)) return false; // beltPlan.ts chooses
   const u = upgradeOf(world, w);
   if (!u || !affordable(world, f, u.cost_p, u.cost_m) || enemyNear(world, f.id, w.pos, STRUCT.noBuildEnemyM)) return false;
   return startUpgrade(world, f, w) === null;
@@ -225,7 +253,7 @@ function startNext(world: World, f: Faction): boolean {
 }
 
 /** Engineers wanted for tier jobs (fortplans.requestEngineers). */
-export const tierSitesWaiting = (world: World, f: Faction): number => (tierRules(world) ? openTierJobs(world, f).length : 0);
+export const tierSitesWaiting = (world: World, f: Faction): number => (tierRules(world) ? openTierJobs(world, f).length + beltRepairs(world, f).length : 0);
 
 /** Cover radius (m) of a trench by tier (works.updateWorksCover). */
 export function trenchCoverM(world: World, fort: Fort, base: number): number {

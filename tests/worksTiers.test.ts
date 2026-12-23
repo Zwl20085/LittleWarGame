@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import type { GameData } from '../src/data/types';
+import { BELT_AB } from '../src/sim/beltTable';
 import { createMatch, updateVisibility } from '../src/sim/sim';
 import { capitalDefenceSecond, observationRadius, perimeterOf, perimeterPosts } from '../src/sim/capitalDefence';
 import { inMinefield, minefieldSecond, mineSpeedMul, startMinefield } from '../src/sim/minefields';
@@ -67,7 +68,9 @@ describe('works tiers', () => {
     expect(garrisonOf(sq)?.def.id ?? 'fortress').toBe('fortress');
   });
 
-  it('a trench becomes a fortified trench once (tier 1, more HP)', () => {
+  it('a trench becomes a fortified trench once (tier 1, more HP) with the 5.2 trench levels off', ({ onTestFinished }) => {
+    BELT_AB.on = false; // levels 1-4: tests/belts52.test.ts
+    onTestFinished(() => { BELT_AB.on = true; });
     const w = world();
     rich(w);
     const { p, facing } = siteNearHome(w);

@@ -52,6 +52,8 @@ export type Command =
   | { type: 'buildZone'; pos: V2 }
   | { type: 'upgradeZone'; zoneId: number }
   | { type: 'upgradeWork'; fortId: number }
+  /** 5.2: raise the whole trench line of this bay by one level (beltPlan.orderLine; sections are paid as they start). */
+  | { type: 'upgradeLine'; fortId: number }
   | { type: 'layMines'; pos: V2; facing: number }
   | { type: 'unitOrder'; unitIds: number[]; order: 'move' | 'moveHold' | 'attackMove' | 'retreat' | 'hold' | 'resume'; pos?: V2; queue?: boolean }
   | { type: 'focus'; unitIds: number[]; targetId: number }
@@ -120,6 +122,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'buildZone':
     case 'upgradeZone':
     case 'upgradeWork':
+    case 'upgradeLine':
     case 'layMines':
       return applyWorks(match, f, c);
     case 'cancelOrder': return applyCancelOrder(match, f, c);

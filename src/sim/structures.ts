@@ -1,4 +1,4 @@
-import type { DefensiveStructureDef, WeaponDef } from '../data/types';
+import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { selectTarget } from './combat';
 import { COMBAT } from './config';
 import { addSuppression, applyDamage } from './damage';
@@ -18,6 +18,8 @@ import type { World } from './world';
 import { workMul } from './upgradestats';
 import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
 import { bayPoints, trenchProtection } from './trenchSlots';
+import { isBuiltIn, repairable } from './beltTable';
+import { builtInWeapon } from './beltWorks';
 
 /**
  * 2.0 defensive buildings (user: "工兵可以建设筑垒区域、炮楼、堡垒，其可作为防御建筑，需要步兵/侦察/…
@@ -63,10 +65,11 @@ export const STRUCT = {
   trenchSlotBackM: 2,
 } as const;
 
-export type StructureKind = Extract<FortKind, 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint'>;
+export type StructureKind = Extract<FortKind, 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint' | BuiltInKind>;
 
 export const isStructure = (k: FortKind): k is StructureKind =>
-  k === 'pillbox' || k === 'bunker' || k === 'fortress' || k === 'at_emplacement' || k === 'strongpoint';
+  k === 'pillbox' || k === 'bunker' || k === 'fortress' || k === 'at_emplacement' || k === 'strongpoint'
+  || k === 'mg_nest' || k === 'gun_casemate' || k === 'mg_cupola' || k === 'gun_fort';
 
 /** Rules entry for a building kind. */
 export function structureDef(world: World, kind: StructureKind): DefensiveStructureDef {
@@ -170,7 +173,8 @@ const slitWeapons = new WeakMap<WeaponDef, Map<string, WeaponDef>>();
  * The weapon an occupant fires: the building's built-in gun (pillbox `pillbox_mg`), else its own
  * primary with the building's `fire_mul` (bunker firing slits: +damage, +range).
  */
-function garrisonWeapon(world: World, u: Unit, def: DefensiveStructureDef): WeaponDef | null {
+function garrisonWeapon(world: World, u: Unit, def: DefensiveStructureDef, fort: Fort): WeaponDef | null {
+  if (def.integral) return builtInWeapon(world, fort, def); // 5.2 (beltWorks.ts)
   if (def.weapon) return world.data.weapons.get(def.weapon) ?? null;
   const w = u.primary;
   const m = def.fire_mul;
@@ -189,7 +193,7 @@ function enter(world: World, u: Unit, fort: Fort, def: DefensiveStructureDef): v
   fort.occupant = fort.occupants[0];
   u.fortId = fort.id;
   u.cover = def.cover;
-  garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def) });
+  garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def, fort) });
   claims.delete(u);
   snapToSlot(u, fort, def);
 }
@@ -223,7 +227,7 @@ export function refreshGarrison(world: World, fort: Fort): void {
     const u = world.unitAlive(id);
     if (!u) continue;
     u.cover = def.cover;
-    garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def) });
+    garrisons.set(u, { fort, def, weapon: garrisonWeapon(world, u, def, fort) });
   }
 }
 
@@ -275,7 +279,7 @@ export function updateStructureGarrison(world: World, u: Unit): void {
   // Builders keep building (an engineer at a finished pillbox next door must not move in).
   if (u.moving || u.mounted || jobOf(world, u) !== null) return;
   for (const fort of structuresOf(world)) {
-    if (fort.progress < 1 || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
+    if (fort.progress < 1 || isBuiltIn(fort) || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
     if (fort.owner !== u.owner) {
       if (fort.permanent || prune(world, fort).length > 0) continue;
       fort.owner = u.owner;
@@ -297,7 +301,7 @@ function rebind(world: World, u: Unit): Garrison | null {
     return null;
   }
   const def = structureDef(world, fort.kind);
-  const g = { fort, def, weapon: garrisonWeapon(world, u, def) };
+  const g = { fort, def, weapon: garrisonWeapon(world, u, def, fort) };
   garrisons.set(u, g);
   return g;
 }
@@ -340,7 +344,8 @@ export function collapseStructure(world: World, fort: Fort, attackerOwner: numbe
     garrisons.delete(u);
     u.fortId = null;
     addSuppression(world, u, gr.collapse_suppression);
-    applyDamage(world, u, u.def.maxHp * gr.collapse_damage_ratio, attackerOwner, 'collapse');
+    // 5.2: the integral crew of a built-in work goes with it.
+    applyDamage(world, u, u.def.maxHp * (isBuiltIn(fort) ? 100 : gr.collapse_damage_ratio), attackerOwner, 'collapse');
   }
   if (fort.progress >= 1) world.note(fort.owner, 'log.structureLost', { kind: fort.kind }, 'warn');
 }
@@ -576,7 +581,7 @@ function pickBuilding(world: World, u: Unit, s: Front): Fort | null {
   let best: Fort | null = null;
   let bd = seekR;
   for (const fort of structuresOf(world)) {
-    if (fort.owner !== u.owner || fort.progress < 1) continue;
+    if (fort.owner !== u.owner || fort.progress < 1 || isBuiltIn(fort)) continue;
     const d = dist(fort.pos, u.pos);
     if (d >= bd) continue;
     const def = structureDef(world, fort.kind as StructureKind);
@@ -595,7 +600,7 @@ function digsFirst(world: World, u: Unit): boolean {
   if (u.def.kind !== 'infantry' || u.opObjective !== `hq:${u.owner}`) return false;
   const hq = world.hqPos(u.owner);
   for (const f of structuresOf(world)) {
-    if (f.owner === u.owner && f.progress >= 1 && dist(f.pos, hq) <= STRUCT.placeHoldM && prune(world, f).length === 0) return false;
+    if (f.owner === u.owner && f.progress >= 1 && !isBuiltIn(f) && dist(f.pos, hq) <= STRUCT.placeHoldM && prune(world, f).length === 0) return false;
   }
   return openWork(world, u.owner, hq, STRUCT.placeHoldM) !== null;
 }
@@ -603,7 +608,7 @@ function digsFirst(world: World, u: Unit): boolean {
 /** Work an assigned site: trench / sandbag (works.dig, riflemen too) or a building (engineers). */
 function work(world: World, u: Unit, fort: Fort): boolean {
   // 3.0: upgrades, minefields and perimeter repairs (worksTiers.ts).
-  if (fort.upgrade || fort.kind === 'minefield' || (fort.permanent && fort.progress >= 1)) return tierStep(world, u, fort);
+  if (fort.upgrade || repairable(fort) || fort.kind === 'minefield' || (fort.permanent && fort.progress >= 1)) return tierStep(world, u, fort);
   if (isStructure(fort.kind)) return buildStep(world, u, fort);
   if (fort.kind !== 'trench' && fort.kind !== 'sandbag') return false;
   // 5.1: bays of a traced line dig in proportion to their length (fieldworks.ts).
@@ -693,7 +698,7 @@ export function structureSlots(world: World, owner: number, a: V2, b: V2 | null,
   const bld: { s: ManningSlot; d: number }[] = [];
   const tr: { s: ManningSlot; d: number }[] = [];
   for (const w of world.forts) {
-    if (w.owner !== owner || w.hp <= 0 || w.progress < 1 || segDistance(w.pos, a, end) > r) continue;
+    if (w.owner !== owner || w.hp <= 0 || w.progress < 1 || isBuiltIn(w) || segDistance(w.pos, a, end) > r) continue;
     const d = dist(w.pos, c);
     if (isStructure(w.kind)) {
       const cap = structureDef(world, w.kind).capacity;
@@ -718,7 +723,7 @@ export function capitalBuildingSlots(world: World, owner: number): number {
   const hq = world.hqPos(owner);
   let n = 0;
   for (const w of structuresOf(world)) {
-    if (w.owner === owner && w.progress >= 1 && dist(w.pos, hq) <= STRUCT.placeHoldM) n += structureDef(world, w.kind as StructureKind).capacity;
+    if (w.owner === owner && w.progress >= 1 && !isBuiltIn(w) && dist(w.pos, hq) <= STRUCT.placeHoldM) n += structureDef(world, w.kind as StructureKind).capacity;
   }
   return n;
 }
@@ -728,7 +733,7 @@ export function mannedShare(world: World, owner: number): { slots: number; manne
   let slots = 0;
   let manned = 0;
   for (const w of structuresOf(world)) {
-    if (w.owner !== owner || w.progress < 1) continue;
+    if (w.owner !== owner || w.progress < 1 || isBuiltIn(w)) continue;
     slots += structureDef(world, w.kind as StructureKind).capacity;
     manned += prune(world, w).length;
   }

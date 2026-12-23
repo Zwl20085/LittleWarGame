@@ -47,6 +47,11 @@ export const FIELDWORKS_TABLE = {
     fire: { smallArms: 0.75, splash: 0.65, directHit: 1, suppression: 0.65 },
     system: { smallArms: 0.65, splash: 0.55, directHit: 1, suppression: 0.55 },
   } satisfies Record<TrenchTier, TrenchProtection>,
+  /** 5.2 trench levels 3 and 4 (beltTable.ts; level 1 = `fire`, 2 = `system`): deeper, roofed, then concrete. */
+  levelProtection: [
+    { smallArms: 0.55, splash: 0.45, directHit: 0.9, suppression: 0.45 },
+    { smallArms: 0.45, splash: 0.35, directHit: 0.75, suppression: 0.35 },
+  ] as readonly TrenchProtection[],
   /** A burst this close to a squad in a trench is a direct hit (`directHit`, not `splash`) (m). */
   directHitM: 2.5,
   /** A captured trench (fought from the parados) keeps this share of the protection. */

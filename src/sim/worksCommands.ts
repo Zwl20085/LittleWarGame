@@ -4,12 +4,13 @@ import { startMinefield, tierRules } from './minefields';
 import type { Match } from './sim';
 import type { Faction } from './types';
 import { startUpgrade } from './worksTiers';
+import { orderLine } from './beltPlan';
 
 /**
  * 3.0 player commands for economic zones and defensive works (V30 §7, §8), validated here so
  * commands.ts keeps a one-line hook. The HQ's engineers do the work (fortplans.planStructures).
  */
-type WorksCommand = Extract<Command, { type: 'buildZone' | 'upgradeZone' | 'upgradeWork' | 'layMines' }>;
+type WorksCommand = Extract<Command, { type: 'buildZone' | 'upgradeZone' | 'upgradeWork' | 'upgradeLine' | 'layMines' }>;
 
 const OK: CommandOutcome = { ok: true };
 const fail = (reason: CommandFail): CommandOutcome => ({ ok: false, reason });
@@ -52,6 +53,12 @@ export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOu
       const r = startUpgrade(w, f, fort);
       if (!r) return OK;
       return fail(r === 'NO_UPGRADE' ? 'MAX_LEVEL' : r);
+    }
+    case 'upgradeLine': {
+      const bay = w.fortById(c.fortId);
+      if (!bay || bay.hp <= 0 || bay.kind !== 'trench') return fail('STALE_TARGET');
+      if (bay.owner !== f.id) return fail('NOT_OWNER');
+      return orderLine(w, bay) ? OK : fail('MAX_LEVEL');
     }
     case 'layMines': {
       if (!finite(c.pos) || !Number.isFinite(c.facing) || !tierRules(w)) return fail('BAD_VALUE');

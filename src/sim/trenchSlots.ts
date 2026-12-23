@@ -1,4 +1,5 @@
 import { FIELDWORKS_TABLE, type TrenchProtection, type TrenchTier } from './fieldworksTable';
+import { BELT_AB } from './beltTable';
 import type { Fort, Unit } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
@@ -148,8 +149,17 @@ export function trenchSlotsForLine(world: World, side: number, a: V2, b: V2, n: 
 
 // ---------------------------------------------------------------- occupancy and protection
 
+/**
+ * 5.2 fix: movement.updateGarrison gives the first squad in a bay `fortId` = the bay, and 5.1 took any `fortId` for
+ * "inside a building": the squad manning a trench got NO trench protection (small arms, splash, suppression), only the
+ * squad crowded in beside it did. On: a trench's own fortId counts as standing in the trench.
+ */
+export const TRENCH_BAY_AB = { on: true };
+
 interface InTrench {
   readonly fort: Fort;
+  /** The unit's fortId when this was read (null, or a trench: TRENCH_BAY_AB). */
+  readonly fortId: number | null;
   readonly bay: number;
   readonly captured: boolean;
 }
@@ -160,12 +170,13 @@ const occupancy = new WeakMap<Unit, InTrench>();
 /** Re-read which trench bay (if any) shelters `u` (works.updateWorksCover cadence). */
 export function refreshTrenchSlot(world: World, u: Unit): void {
   occupancy.delete(u);
-  if (u.def.kind === 'vehicle' || u.moving || u.fortId !== null) return;
+  if (u.def.kind === 'vehicle' || u.moving) return;
+  if (u.fortId !== null && !(TRENCH_BAY_AB.on && world.fortById(u.fortId)?.kind === 'trench')) return;
   for (const f of trenchPieces(world)) {
     if (Math.abs(f.pos.x - u.pos.x) > 40 || Math.abs(f.pos.z - u.pos.z) > 40) continue;
     const a = axisDist(f, u.pos.x, u.pos.z);
     if (a.d > T.inTrenchM) continue;
-    occupancy.set(u, { fort: f, bay: Math.min(baysOf(f) - 1, Math.floor(a.t * baysOf(f))), captured: f.owner !== u.owner });
+    occupancy.set(u, { fort: f, fortId: u.fortId, bay: Math.min(baysOf(f) - 1, Math.floor(a.t * baysOf(f))), captured: f.owner !== u.owner });
     return;
   }
 }
@@ -175,6 +186,12 @@ export function slotOf(world: World, u: Unit): TrenchSlot | null {
   const o = occupancy.get(u);
   if (!o || o.fort.hp <= 0 || u.moving) return null;
   return slotAt(world, o.fort, o.bay, u.owner, u.id);
+}
+
+/** Protection of a bay by its state and (5.2) level. */
+function bayProtection(f: Fort): TrenchProtection {
+  const deep = BELT_AB.on && f.progress >= 1 ? T.levelProtection[Math.min((f.tier ?? 0) - 2, T.levelProtection.length - 1)] : undefined;
+  return deep ?? T.protection[trenchTier(f)];
 }
 
 function scaled(p: TrenchProtection, share: number): TrenchProtection {
@@ -188,8 +205,8 @@ export const trenchSuppressionMul = (u: Unit): number => trenchProtection(u)?.su
 /** Protection of `u` in its trench (null: not in one). Communication trenches: splash only. */
 export function trenchProtection(u: Unit): TrenchProtection | null {
   const o = occupancy.get(u);
-  if (!o || o.fort.hp <= 0 || u.moving || u.fortId !== null) return null;
-  const tier = trenchTier(o.fort);
-  const base = isCommTrench(o.fort) ? { ...T.protection[tier], smallArms: 1 } : T.protection[tier];
+  if (!o || o.fort.hp <= 0 || u.moving || (u.fortId !== null && u.fortId !== o.fortId)) return null;
+  const p = bayProtection(o.fort);
+  const base = isCommTrench(o.fort) ? { ...p, smallArms: 1 } : p;
   return o.captured ? scaled(base, T.capturedShare) : base;
 }

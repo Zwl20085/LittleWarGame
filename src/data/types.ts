@@ -55,10 +55,78 @@ export interface WeaponDef {
 }
 
 /** Shape of docs/data/rules.json (only the fields the sim reads are typed strictly). */
+/** 5.2 works built into a trench line: MG nest, gun casemate (level 2, 3) and their concrete forms (level 4). */
+export type BuiltInKind = 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort';
+
+/** 5.2: built-in works of a level: one of `kind` per `every_m` of line; `replaces` = rebuilt in place from that kind. */
+export interface BeltWorkRule {
+  readonly kind: BuiltInKind;
+  readonly every_m: number;
+  readonly replaces?: BuiltInKind;
+}
+
+/** 5.2: one trench level (levels[0] = level 1, the plain trench). Cost and work per `per_m` metres, works on top. */
+export interface BeltLevelRule {
+  readonly id: string;
+  readonly cost_p: number;
+  readonly cost_m: number;
+  readonly work_seconds: number;
+  /** Hit points of a bay x this (on the level-1 value). */
+  readonly hp_mul: number;
+  readonly works: readonly BeltWorkRule[];
+  /** Obstacle strip ahead of the line: centre `front_m` out, `depth_m` deep; speed multipliers inside. */
+  readonly wire?: { readonly front_m: number; readonly depth_m: number; readonly foot_mul: number; readonly vehicle_mul: number };
+}
+
+export interface BeltFireRule { readonly interval_mul: number; readonly accuracy_mul: number }
+/** Why the HQ upgrades a line (rules ai.weight / ai.max_level). */
+export type BeltClass = 'capital' | 'zone' | 'crossing' | 'front';
+
+/** 5.2 trench levels (`construction.defensive.belts`; see belts_comment there). */
+export interface BeltRules {
+  readonly enabled: boolean;
+  readonly per_m: number;
+  readonly levels: readonly BeltLevelRule[];
+  /** Least distance between two built-in works; how far ahead of the trench axis they stand. */
+  readonly work_gap_m: number;
+  readonly work_forward_m: number;
+  /** A work is due when none of its family stands within this share of its interval. */
+  readonly spacing_tolerance: number;
+  readonly crew: {
+    readonly respawn_seconds: number;
+    readonly quiet_m: number;
+    readonly min_hp_ratio: number;
+    readonly manned_radius_m: number;
+    readonly unmanned: BeltFireRule;
+    readonly manned: BeltFireRule;
+    readonly unsupplied_interval_mul: number;
+    readonly stock_reach_m: number;
+  };
+  readonly assault: { readonly radius_m: number; readonly hp_per_second: number; readonly front_mul: number; readonly engineer_mul: number; readonly defended_mul: number };
+  readonly capture: { readonly radius_m: number; readonly seconds: number };
+  readonly repair: { readonly hp_per_second: number; readonly from_hp_ratio: number; readonly rebuild_cost_share: number; readonly max_open: number };
+  readonly ai: {
+    readonly start_s: number;
+    /** Share of all M spent so far that may go into belts; stock kept back (x the section's cost). */
+    readonly budget_share: number;
+    readonly reserve_mul: number;
+    readonly max_open_sections: number;
+    readonly min_line_m: number;
+    readonly active_front_m: number;
+    readonly crossing_look_m: number;
+    /** levels[i]: a line is taken to level i+1 once it stood this long. */
+    readonly level_after_s: readonly number[];
+    readonly max_level: Readonly<Record<BeltClass, number>>;
+    readonly weight: Readonly<Record<BeltClass, number>>;
+  };
+  /** Target score added for shells on a built-in work of a level 3+ line. */
+  readonly shell_bonus: number;
+}
+
 /** One engineer-built defensive building (rules.json `construction.defensive.structures`). */
 export interface DefensiveStructureDef {
   /** 3.0 (V30 §8): fortress (bunker tier 3), at_emplacement (dug-in AT gun), strongpoint (capital perimeter). */
-  readonly id: 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint';
+  readonly id: 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint' | BuiltInKind;
   readonly label_zh: string;
   readonly cost_p: number;
   readonly cost_m: number;
@@ -86,6 +154,11 @@ export interface DefensiveStructureDef {
   readonly occupant_blast_mul: number;
   /** Occupants fire and observe from this much above their normal muzzle height. */
   readonly muzzle_raise_m: number;
+  /**
+   * 5.2: a work built into a trench line (sim/beltWorks.ts): its own crew (units.csv id, no population) fires
+   * the built-in `weapon` (with `fire_mul`); shots are shown, heard and scored as weapon `fires_as`.
+   */
+  readonly integral?: { readonly crew_unit: string; readonly fires_as: string };
 }
 
 /** 3.0 (V30 §8) in-place upgrade of a work by engineers (pillbox → bunker → fortress, trench → fortified trench). */
@@ -186,6 +259,8 @@ export interface EconZoneRules {
 export interface DefensiveRules {
   readonly structures: readonly DefensiveStructureDef[];
   readonly tiers?: DefenceTierRules;
+  /** 5.2 trench levels with built-in weapons; absent or disabled = the 3.0 fortified trench only. */
+  readonly belts?: BeltRules;
   readonly garrison: {
     /** A stopped eligible squad this close to a finished building with room enters it. */
     readonly enter_radius_m: number;

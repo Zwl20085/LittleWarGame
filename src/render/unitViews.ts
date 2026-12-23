@@ -427,6 +427,8 @@ export class UnitViews implements ViewHost {
     t = markEnd('begin', t);
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
+      // 5.2: the crew of a weapon built into a trench line is inside its model (beltModels.ts).
+      if (u.fixed && u.fortId !== null && w.fortById(u.fortId)?.bayId !== undefined) continue;
       if (MARKS_ON) {
         sampleUnit(u.id);
         t = markStart();

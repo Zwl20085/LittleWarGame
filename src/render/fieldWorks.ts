@@ -9,13 +9,14 @@ import { sweepCut } from './trenchCut';
 import { joinSweeps, sweepParapet } from './trenchParapet';
 import { LabourCrews, type CrewUnitView } from './fieldWorksCrews';
 import { fieldWorkParts } from './fieldWorkParts';
+import { layLevel } from './beltLook';
 import { CREST, FIRE_STEP, sweepTrench, TRENCH_X } from './trenchSweep';
 import { EarthSweeps } from './fieldWorksEarth';
 
 /**
  * Linear field works — zig-zag fire trenches and town sandbag barricades — drawn for every
  * fort through one merged earthworks mesh plus a handful of shared InstancedMeshes (sandbags,
- * revetment posts, wire coils, crates, owner pennants): 6 draw calls however many works stand.
+ * revetment posts, wire coils, crates, owner pennants): 7 draw calls however many works stand.
  * Everything is rebuilt only when a work appears / disappears / grows a visible step / is
  * wrecked (a cheap numeric signature is checked per frame, no allocation); trench sweeps are
  * cached per work so a rebuild is mostly typed-array copies.
@@ -91,6 +92,8 @@ export class FieldWorks {
   private readonly wire: DiffBatch;
   private readonly crates: DiffBatch;
   private readonly flags: DiffBatch;
+  /** 5.2: blocks of levelled lines (beltLook.ts). */
+  private readonly slabs: DiffBatch;
   /** 5.1 labour detachments shown at rear sites under construction. */
   readonly crews: LabourCrews;
   /** 5.1: the ground's scar map (bare earth under trenches); bays already stamped. */
@@ -107,7 +110,7 @@ export class FieldWorks {
   private readonly pts: number[] = [];
   /** Rebuilds (frames whose picture changed), works laid anew in them, and merges of the trench earth (tests, profile). */
   readonly stats = { rebuilds: 0, laid: 0, earthFlushes: 0, earthPatches: 0 };
-  /** The batches in a fixed order (put / replay index): bags, posts, wire, crates, flags. */
+  /** The batches in a fixed order (put / replay index): bags, posts, wire, crates, flags, slabs. */
   private batchList: DiffBatch[] = [];
   /** The work being laid: its instances are recorded here. */
   private rec: WorkCache | null = null;
@@ -132,6 +135,7 @@ export class FieldWorks {
     this.wire = new DiffBatch(this.group, parts.wire, mat, 32).named('fieldWorks:wire');
     this.crates = new DiffBatch(this.group, parts.crate, mat, 16).named('fieldWorks:crates');
     this.flags = new DiffBatch(this.group, parts.pennant, tintedMaterial(0.85, 0.02), 16).named('fieldWorks:flags');
+    this.slabs = new DiffBatch(this.group, parts.slab, mat, 16).named('fieldWorks:slabs');
     this.crews = new LabourCrews(terrain);
     this.group.add(this.crews.group);
     for (const b of this.batches()) b.mesh.receiveShadow = true;
@@ -139,7 +143,7 @@ export class FieldWorks {
   }
 
   private batches(): DiffBatch[] {
-    return [this.bags, this.posts, this.wire, this.crates, this.flags];
+    return [this.bags, this.posts, this.wire, this.crates, this.flags, this.slabs];
   }
 
   /**
@@ -216,7 +220,7 @@ export class FieldWorks {
     this.rebuild();
   }
 
-  /** Push an instance into batch `bi` (bags, posts, wire, crates, flags) and record it for the work being laid. */
+  /** Push an instance into batch `bi` (bags, posts, wire, crates, flags, slabs) and record it for the work being laid. */
   private put(bi: number, m: THREE.Matrix4, c: THREE.Color): void {
     this.batchList[bi].push(m, c);
     const rec = this.rec;
@@ -428,8 +432,8 @@ export class FieldWorks {
   /**
    * 5.1 bay furniture on the cut (trenchCut.ts). No duckboards: on the floor they read as rail
    * track and lit the cut's darkest band (r4d stills). The parapet's continuous sandbag course is
-   * part of the chain's earth sweep (trenchParapet.ts); a trench system (tier 1) adds wire
-   * out front, a dugout entrance behind every third bay and a sandbagged MG nest every fifth.
+   * part of the chain's earth sweep (trenchParapet.ts). Levels 2-4 (tier 1-3): beltLook.ts;
+   * the weapons built into the line are structures of their own (beltModels.ts).
    */
   private bayWork(fort: Fort, wrecked: boolean, side: number, p: number): void {
     const [s, e] = endsOf(fort);
@@ -443,25 +447,8 @@ export class FieldWorks {
     const mz = (s.z + e.z) / 2;
     if (!wrecked && p < 1) this.site(mx, this.surface(mx, mz) + 1, mz);
     if (wrecked || p < 0.6) return;
-    const crest = CUT.crestLat * CUT.lateral;
     if ((fort.tier ?? 0) < 1 || p < 1) return;
-    const wx = mx + fx * 10;
-    const wz = mz + fz * 10;
-    this.put(2, trs(wx, this.surface(wx, wz), wz, 0, yaw, 0, len / 5.2, 1, 1, _m), WHITE);
-    if (fort.id % 3 === 0) {
-      const dx = mx - fx * 2.6 * CUT.lateral;
-      const dz = mz - fz * 2.6 * CUT.lateral;
-      this.put(3, trs(dx, this.surface(dx, dz) - 0.5, dz, 0, yaw, 0, 1.2, 0.8, 1.1, _m), WHITE);
-    }
-    if (fort.id % 5 === 0) {
-      for (let k = 0; k < 6; k++) {
-        const a = Math.PI * (k / 5) - Math.PI / 2;
-        const ox = mx + fx * crest + (ux * Math.sin(a) + fx * Math.cos(a)) * 1.5;
-        const oz = mz + fz * crest + (uz * Math.sin(a) + fz * Math.cos(a)) * 1.5;
-        _c.setScalar(CUT.bagTone + vhash(fort.id, k, 74) * 0.1);
-        this.put(0, trs(ox, this.surface(ox, oz) + CUT.crestY + BAG.h * 0.4, oz, 0, yaw + a, 0, BAG.l, BAG.h, BAG.d, _m), _c);
-      }
-    }
+    layLevel(fort.tier ?? 0, fort.id, { x: s.x, z: s.z, ux, uz, fx, fz, yaw, len }, this.surface, (part, m, c) => this.put(part, m, c));
   }
 
   /** 5.1: bays chained end to end (start of one = end of the previous) are swept as one earthwork. */

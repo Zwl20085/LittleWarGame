@@ -14,6 +14,11 @@ export const WORKS_ZH: Record<string, string> = {
   'zone.enemy': '敌方经济区', 'zone.build': '建设经济区', 'zone.buildTip': '工兵在本方或中立地带建设经济区：点击地图选址（远离城镇，靠近公路）',
   'zone.pick': '点击地图选择经济区位置（右键取消）', 'zone.count': '经济区 {n} 处（合计 {lv} 级），产出 +{p} P / +{m} M',
   'work.fortress': '要塞', 'work.at_emplacement': '反坦克阵地', 'work.strongpoint': '国防圈支撑点', 'work.minefield': '雷场', 'work.bunker': '堡垒', 'work.pillbox': '炮楼', 'work.trench': '加固堑壕',
+  'work.mg_nest': '机枪巢', 'work.gun_casemate': '火炮暗堡', 'work.mg_cupola': '混凝土机枪堡', 'work.gun_fort': '混凝土炮台',
+  'log.trenchLevel': '工兵将一段堑壕升至 {level} 级', 'log.beltTaken': '堑壕线上的一处火力点被敌军攻占并炸毁',
+  'belt.title': '堑壕线', 'belt.level': '{level} 级', 'belt.name1': '野战堑壕', 'belt.name2': '加固堑壕（机枪巢）', 'belt.name3': '暗堡防线（机枪巢 + 火炮暗堡）', 'belt.name4': '要塞带（混凝土堡垒 + 铁丝网）',
+  'belt.capital': '首都防线', 'belt.works': '机枪 {mg} · 火炮 {gun}', 'belt.silent': '（哑火 {n}）', 'belt.worksTip': '嵌入堑壕、可自动开火的火力点', 'belt.building': '施工 {n} 段',
+  'belt.up': '升级', 'belt.upTip': '整条堑壕升至 {level} 级：约 {p} P / {m} M，工兵逐段施工，开工一段付一段', 'belt.max': '满级', 'belt.ordered': '已下令',
   'minimap.obsRing': '首都观察圈',
 };
 
@@ -29,5 +34,10 @@ export const WORKS_EN: Record<string, string> = {
   'zone.enemy': 'Enemy economic zone', 'zone.build': 'Build economic zone', 'zone.buildTip': 'Engineers build an economic zone on own or neutral ground: click the map (away from towns, near a road)',
   'zone.pick': 'Click the map to site the economic zone (right-click cancels)', 'zone.count': '{n} economic zone(s) ({lv} levels), output +{p} P / +{m} M',
   'work.fortress': 'fortress', 'work.at_emplacement': 'AT emplacement', 'work.strongpoint': 'perimeter strongpoint', 'work.minefield': 'minefield', 'work.bunker': 'bunker', 'work.pillbox': 'pillbox', 'work.trench': 'fortified trench',
+  'work.mg_nest': 'MG nest', 'work.gun_casemate': 'gun casemate', 'work.mg_cupola': 'concrete MG cupola', 'work.gun_fort': 'concrete gun fort',
+  'log.trenchLevel': 'Engineers raised a trench section to level {level}', 'log.beltTaken': 'A weapon position in a trench line was taken and blown up by the enemy',
+  'belt.title': 'Trench lines', 'belt.level': 'Level {level}', 'belt.name1': 'Field trench', 'belt.name2': 'Revetted trench (MG nests)', 'belt.name3': 'Casemate line (MG nests + gun casemates)', 'belt.name4': 'Fortress belt (concrete works + wire)',
+  'belt.capital': 'Capital line', 'belt.works': 'MG {mg} · guns {gun}', 'belt.silent': ' ({n} silent)', 'belt.worksTip': 'Weapons built into the line; they fire by themselves', 'belt.building': '{n} section(s) in work',
+  'belt.up': 'Upgrade', 'belt.upTip': 'Raise the whole line to level {level}: about {p} P / {m} M; engineers work section by section, each paid as it starts', 'belt.max': 'Top level', 'belt.ordered': 'Ordered',
   'minimap.obsRing': 'Capital observation ring',
 };

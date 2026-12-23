@@ -8,6 +8,7 @@ import { fmtTime, h, PressGuard } from './dom';
 import { t } from './i18n';
 import { factionLabel, frontLabel, localizeParams, logPosition, objectiveLabel } from './labels';
 import { inPosition, ZonesSection } from './zones';
+import { TrenchLinesSection } from './trenchLines';
 
 /** The five directives: palette order, hotkey (input.ts DIRECTIVE_KEYS), glyph and the order colour they read as. */
 export const DIRECTIVES: readonly { kind: DirectiveKind; key: string; glyph: string; tone: OrderKind }[] = [
@@ -72,6 +73,8 @@ export class FrontsPanel {
   private fresh = new Map<number, number>();
   /** Fortified-zone list on the supreme-HQ card (2.1). */
   private readonly zones: ZonesSection;
+  /** Trench lines with their levels (5.2). */
+  private readonly lines: TrenchLinesSection;
   /** Front last scrolled into view (only a newly expanded card is scrolled to). */
   private scrolledTo: number | null = null;
   /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (every front obeys at once, compliance.ts). */
@@ -84,6 +87,7 @@ export class FrontsPanel {
     this.briefing = h('div', { class: 'briefing panel' });
     this.log = h('div', { class: 'eventlog' });
     this.zones = new ZonesSection(ctx);
+    this.lines = new TrenchLinesSection(ctx);
     this.el = h('aside', { class: 'left' }, this.command, this.cards, this.log);
     this.guard = new PressGuard(this.el);
   }
@@ -117,6 +121,7 @@ export class FrontsPanel {
     this.cmdSig = '';
     this.lastLogSig = '';
     this.zones.relabel();
+    this.lines.relabel();
   }
 
   /**
@@ -182,6 +187,7 @@ export class FrontsPanel {
       this.announce();
       this.renderCommand();
       this.zones.refresh();
+      this.lines.refresh();
       this.renderBriefing();
       // One pass over the units for every card (3.0: unlimited fronts — no per-front scan).
       const groups = frontGroups(w, f);
@@ -304,6 +310,7 @@ export class FrontsPanel {
       this.autoRow(w, f),
       h('div', { class: 'order-how' }, armed ? t(`dir.pick.${armed}`) : t('dir.how')),
       this.zones.el,
+      this.lines.el,
     );
   }
 

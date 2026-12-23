@@ -163,13 +163,33 @@ function validateDefensive(d: DefensiveRules | undefined, units: Map<string, Uni
     for (const id of s.accepts) if (!units.has(id)) throw new Error(`rules.json: ${s.id} accepts unknown unit "${id}"`);
   }
   validateTiers(d, seen);
+  validateBelts(d, weapons, units);
   const g = d.garrison;
   if (!g || !(g.enter_radius_m > 0) || !(g.leave_radius_m >= g.enter_radius_m) || g.absorb_share < 0 || g.absorb_share > 1) {
     throw new Error('rules.json: construction.defensive.garrison invalid');
   }
 }
 
-const STRUCTURE_IDS: readonly string[] = ['pillbox', 'bunker', 'fortress', 'at_emplacement', 'strongpoint'];
+const STRUCTURE_IDS: readonly string[] = ['pillbox', 'bunker', 'fortress', 'at_emplacement', 'strongpoint', 'mg_nest', 'gun_casemate', 'mg_cupola', 'gun_fort'];
+
+/** rules.json `construction.defensive.belts` (5.2): levels with known built-in works and sane costs. */
+function validateBelts(d: DefensiveRules, weapons: ReadonlyMap<string, WeaponDef>, units: ReadonlyMap<string, UnitDef>): void {
+  for (const s of d.structures) {
+    if (s.integral && (!units.has(s.integral.crew_unit) || !weapons.has(s.integral.fires_as) || s.weapon === null)) throw new Error(`rules.json: ${s.id} integral needs a known crew_unit, fires_as and a weapon`);
+  }
+  const b = d.belts;
+  if (!b) return;
+  if (!Array.isArray(b.levels) || b.levels.length < 1 || !(b.per_m > 0)) throw new Error('rules.json: belts needs levels and per_m > 0');
+  const builtIn = (k: string): boolean => !!d.structures.find((s) => s.id === k)?.integral;
+  for (const [i, l] of b.levels.entries()) {
+    if (l.cost_p < 0 || l.cost_m < 0 || !(l.hp_mul > 0) || (i > 0 && !(l.work_seconds > 0))) throw new Error(`rules.json: belts.levels[${i}] invalid cost / work / hp_mul`);
+    for (const w of l.works) {
+      if (!builtIn(w.kind) || (w.replaces && !builtIn(w.replaces)) || !(w.every_m > 0)) throw new Error(`rules.json: belts.levels[${i}] names an unknown built-in work "${w.kind}"`);
+    }
+  }
+  if (b.ai.level_after_s.length < b.levels.length) throw new Error('rules.json: belts.ai.level_after_s needs one entry per level');
+  if (!(b.ai.budget_share >= 0 && b.ai.budget_share <= 1)) throw new Error('rules.json: belts.ai.budget_share must be in [0, 1]');
+}
 
 /** rules.json `construction.defensive.tiers` (3.0): upgrades between known kinds, a sane minefield. */
 function validateTiers(d: DefensiveRules, kinds: ReadonlySet<string>): void {

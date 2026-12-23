@@ -536,7 +536,16 @@ export interface Projectile {
 /** 2.0: pillbox (炮楼) and bunker (堡垒) are engineer-built defensive buildings manned by squads. */
 export type FortKind = 'field_cover' | 'mg_bunker' | 'trench' | 'sandbag' | 'pontoon' | 'pillbox' | 'bunker'
   /** 3.0 (V30 §8, worksTiers.ts / capitalDefence.ts). */
-  | 'fortress' | 'at_emplacement' | 'strongpoint' | 'minefield';
+  | 'fortress' | 'at_emplacement' | 'strongpoint' | 'minefield'
+  /** 5.2 (beltWorks.ts): works built into a trench line of level 2 / 3 / 4. */
+  | 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort';
+
+/** 5.2: a built-in work a trench section will get (`replaceId`: rebuilt in place from that work). */
+export interface BeltSite {
+  readonly kind: FortKind;
+  readonly pos: V2;
+  readonly replaceId?: number;
+}
 
 export interface Fort {
   readonly id: number;
@@ -564,8 +573,17 @@ export interface Fort {
   occupants?: number[];
   /** 3.0: trench tier (1 = fortified trench); an engineer upgrade in progress; perimeter works are never cleared. */
   tier?: number;
-  upgrade?: { readonly to: FortKind; progress: number } | null;
+  /** 5.2: a trench bay's upgrade also carries its work seconds and the built-in works it installs. */
+  upgrade?: { readonly to: FortKind; progress: number; readonly seconds?: number; readonly works?: readonly BeltSite[] } | null;
   permanent?: boolean;
+  /** 5.2 trench levels (belt*.ts): the bay a built-in work belongs to (its ruin stays while the bay stands). */
+  bayId?: number;
+  /** 5.2 built-in work: since when its crew is dead (s), and for how long only the enemy holds the ground (s). */
+  crewDeadAt?: number;
+  takenS?: number;
+  /** 5.2 trench bay: tier ordered by the player (upgradeLine), and when it was finished (s). */
+  goal?: number;
+  doneAt?: number;
   /** 5.0: a `pontoon` work site that repairs fallen bridge site `repairOf` (bridgeRepair.ts). */
   repairOf?: number;
 }

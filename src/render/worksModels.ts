@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, trs } from './instancing';
 import { registerStructureKind, type StructureKindDef } from './structureKinds';
+import { registerBeltModels } from './beltModels';
 
 /**
  * 3.0 models in the structure-kind registry (V30 §7, §8), drawn instanced by StructureViews:
@@ -183,4 +184,5 @@ export function registerWorksModels(minefieldDepth = 18, minefieldLength = 48): 
   registerStructureKind('at_emplacement', atEmplacement());
   registerStructureKind('strongpoint', strongpoint());
   registerStructureKind('minefield', minefield(minefieldDepth, minefieldLength));
+  registerBeltModels(); // 5.2 works built into trench lines
 }

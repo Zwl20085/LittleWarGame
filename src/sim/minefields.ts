@@ -4,6 +4,7 @@ import { trySpend } from './economy';
 import type { Faction, Fort, Unit } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
+import { wireSpeedMul } from './beltWorks';
 
 /**
  * 3.0 minefields (V30 §8): engineer-laid rectangles (`length_m` along the line, `depth_m` toward
@@ -62,11 +63,12 @@ export function startMinefield(world: World, f: Faction, centre: V2, facing: num
 /** Vehicles slowed by a minefield: sim time until which the slowdown holds. */
 const slowedUntil = new WeakMap<Unit, number>();
 
-/** Speed multiplier for `u` from minefields (movement.speedOf; 1 when not in one). */
+/** Speed multiplier for `u` from minefields and (5.2) a belt's wire (movement.speedOf; 1 when in neither). */
 export function mineSpeedMul(world: World, u: Unit): number {
+  const wire = wireSpeedMul(world, u);
   const until = slowedUntil.get(u);
-  if (until === undefined || world.time > until) return 1;
-  return tierRules(world)?.minefield.vehicle_speed_mul ?? 1;
+  if (until === undefined || world.time > until) return wire;
+  return Math.min(wire, tierRules(world)?.minefield.vehicle_speed_mul ?? 1);
 }
 
 const SC: Unit[] = [];

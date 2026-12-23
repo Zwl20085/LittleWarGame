@@ -15,6 +15,7 @@ import type { World } from './world';
 import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
 import { addBay, bayCostP, bayExists, bayWorkSeconds, digInBayCostP, digsFromSlot, isBay, isDigInBay, labourDt, labourSite, markDigIn, traceOnWorld } from './fieldworks';
 import { labourTier, needsWork } from './worksTiers';
+import { repairable } from './beltTable';
 import { heldSlotLine } from './frontslots';
 import { frontHolding, frontHoldingSticky } from './frontLineHold';
 
@@ -177,7 +178,7 @@ function admitLabour(world: World, site: Fort): boolean {
 
 /** `seconds` of one engineer's work by labour on a site. */
 function labourWork(world: World, site: Fort, seconds: number): void {
-  if (site.upgrade || site.kind === 'minefield' || site.permanent) labourTier(world, site, seconds);
+  if (site.upgrade || site.kind === 'minefield' || site.permanent || repairable(site)) labourTier(world, site, seconds);
   else if (isStructure(site.kind)) labourBuild(world, site, seconds);
   else if (site.kind === 'trench' || site.kind === 'sandbag') {
     const ws = isBay(site) ? bayWorkSeconds(site) : WORKS[site.kind].workSeconds;
@@ -743,7 +744,7 @@ export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[], 
     // 5.1: labour builds it (rear, quiet): no engineers.
     if (isLabourSite(world, site) || admitLabour(world, site)) continue;
     // 3.0: upgrades, minefields and perimeter repairs are engineer work too (worksTiers.ts).
-    const engineersOnly = isStructure(site.kind) || !!site.upgrade || site.kind === 'minefield' || !!site.permanent;
+    const engineersOnly = isStructure(site.kind) || !!site.upgrade || repairable(site) || site.kind === 'minefield' || !!site.permanent;
     const want = engineersOnly ? PLANS.buildersPerSite : PLANS.diggersPerTrench;
     // The pool's order is the preference (nearest first, or ranked by the pool).
     const cands = pool().filter((u) => engineersOnly ? u.def.id === 'engineer' : canDig(u, site));

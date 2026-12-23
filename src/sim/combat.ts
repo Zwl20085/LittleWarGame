@@ -22,6 +22,7 @@ import { aimAhead, standScore } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
+import { beltShellBonus } from './beltWorks';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -143,7 +144,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
       if (shellWorth(suit, housed, cluster) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
-      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t);
+      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t) + beltShellBonus(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
       if (t.id !== u.targetId && score <= bestScore) continue;
@@ -374,7 +375,7 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const dd = Math.hypot(aimPt.x - m.x, aimPt.y - m.y, aimPt.z - m.z);
   const tf = Math.max(0.05, dd / w.muzzleSpeed);
   const vel: V3 = { x: (aimPt.x - m.x) / tf, y: (aimPt.y - m.y) / tf + 0.5 * g * tf, z: (aimPt.z - m.z) / tf };
-  const fp = firepowerScale(u.def, u.hp, u.def.maxHp);
+  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp); // a fixed crew has 1400 hp (world.spawnUnit)
   spawnProjectile(world, {
     owner: u.owner, weapon: w, kind: 'ap', pos: m, vel, targetId: t.id, intendedHit: hit, sourceId: u.id, srcType: u.def.id,
     damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,

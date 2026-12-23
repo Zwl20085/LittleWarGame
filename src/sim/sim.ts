@@ -23,6 +23,7 @@ import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
 import { econZonesSecond, zoneIncome } from './econZones';
 import { minefieldSecond } from './minefields';
+import { beltSecond } from './beltWorks';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
 import { syncTrenchNav } from './navWorks';
@@ -338,6 +339,7 @@ function economySecond(match: Match): void {
   econZonesSecond(world, (p) => match.front.ownerAt(p));
   minefieldSecond(world);
   capitalDefenceSecond(world);
+  beltSecond(world, (fi, p) => inSupply(match, fi, p)); // 5.2: built-in works of levelled trench lines (beltWorks.ts)
   syncTrenchNav(world); // 5.1: finished trench bays cost trucks / tanks on the nav grids (navWorks.ts)
   for (const u of world.aliveUnits) {
     if (u.hp <= 0) continue;
@@ -501,7 +503,7 @@ export function step(match: Match): void {
   if (world.tick % (10 * hz) === 0) {
     for (let i = world.forts.length - 1; i >= 0; i--) {
       const f = world.forts[i];
-      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent) world.forts.splice(i, 1);
+      if (f.hp <= 0 && f.kind !== 'pontoon' && !f.permanent && f.bayId === undefined) world.forts.splice(i, 1);
       else if (f.occupant !== null && !world.unitAlive(f.occupant)) f.occupant = null;
       if (f.occupants && f.occupants.some((id) => !world.unitAlive(id))) f.occupants = f.occupants.filter((id) => world.unitAlive(id));
     }
