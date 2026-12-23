@@ -24,9 +24,9 @@ export interface Settings {
 }
 
 const KEY = 'lwg.settings';
-/** The 5.1.0 music default: far too loud over the battle. */
-const OLD_VOL_MUSIC = 0.55;
-export const SETTINGS_DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.4, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false };
+/** Earlier music defaults (5.1.0, first 5.1.1 build): too loud over the battle. */
+const OLD_VOL_MUSIC: readonly unknown[] = [0.55, 0.4];
+export const SETTINGS_DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.3, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false };
 const DEFAULTS = SETTINGS_DEFAULTS;
 const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'medium', 'low'];
 
@@ -35,7 +35,7 @@ const vol = (v: unknown, d: number): number => (Number.isFinite(Number(v ?? d)) 
 
 /** Every settings change saves all fields, so an untouched old music default moves to the new one. */
 export function migrateMusicVolume(saved: unknown): number {
-  return saved === OLD_VOL_MUSIC ? DEFAULTS.volMusic : vol(saved, DEFAULTS.volMusic);
+  return OLD_VOL_MUSIC.includes(saved) ? DEFAULTS.volMusic : vol(saved, DEFAULTS.volMusic);
 }
 
 function load(): Settings {

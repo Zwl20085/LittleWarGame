@@ -1,10 +1,10 @@
 /** Bus levels of the mix (linear gain on top of the squared volume sliders). */
 export const LEVELS = {
   /**
-   * The score sits under the battle. 5.1.1: 0.9 -> 0.55 (-4.3 dB); with the slider default
-   * 0.55 -> 0.4 (settings.ts, squared: -5.5 dB) the default music is 9.8 dB lower than in 5.1.0.
+   * The score sits well under the battle: with the slider default 0.3 (settings.ts, squared) the
+   * default music is 17.8 dB lower than in 5.1.0 (0.9 at 0.55) and 8 dB lower than the first 5.1.1 cut.
    */
-  music: 0.55,
+  music: 0.39,
   /**
    * One-shot effects (shots, bursts). Lower than 5.1.0's 0.7 because every shot now has its own voice at
    * two to four times the gain; the room keeps the reports from flattening in the limiter.

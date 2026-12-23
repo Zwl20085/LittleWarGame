@@ -145,6 +145,8 @@ export class VehicleSounds {
       if (i < 0) continue;
       let s = slots[i];
       if (!s || s.variant !== c.variant) {
+        // Recordings still decoding: try again next frame.
+        if (!parts(c).every(([id]) => this.mix.available(id))) continue;
         s?.voices.forEach((v) => v.stop(0.3));
         const voices = parts(c).map(([id, v]) => this.mix.loop(id, v)).filter((v): v is LoopVoice => !!v);
         s = { id: c.id, variant: c.variant, voices, keep: true };

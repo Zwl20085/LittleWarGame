@@ -152,6 +152,12 @@ describe('battle listener', () => {
     expect(of('expHeavy')[0].gain).toBeGreaterThan(of('rifleCrack')[0].gain * 1.3);
   });
 
+  it('rounds that miss are heard striking the ground, hits are not', () => {
+    const shot = (hit: boolean): FxEvent => ({ t: 'tracer', from: { x: 0, y: 0, z: 0 }, to: { x: 30, y: 0, z: 0 }, hit, weapon: 'rifle' });
+    expect(fight(DEFAULT_H, 4, (_t, f) => (f % 60 === 0 ? [shot(false)] : [])).played.map((q) => q.id)).toEqual(Array(4).fill('bulletHit'));
+    expect(fight(DEFAULT_H, 4, (_t, f) => (f % 60 === 0 ? [shot(true)] : [])).played.length).toBe(0);
+  });
+
   it('plays single reports, never canned volley clips, and counts what is heard in view', () => {
     for (const c of CATS) for (const id of [c.close, c.mid, c.far]) expect(id).not.toBe('rifleVolley');
     const { l } = fight(DEFAULT_H, 3, (_t, f) => (f % 30 === 0 ? [muzzle('rifle', 0), muzzle('rifle', 2000)] : []));

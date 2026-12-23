@@ -161,6 +161,10 @@ export class BattleListener {
         case 'death':
           if (e.vehicle) this.add(C.BrewUp, e.pos.x, e.pos.z, 1);
           break;
+        case 'tracer':
+          // Misses strike the ground beside the target.
+          if (!e.hit) this.add(C.BulletHit, e.to.x, e.to.z, 1);
+          break;
         case 'ricochet':
           this.add(C.Rico, e.pos.x, e.pos.z, 1);
           break;
@@ -200,7 +204,7 @@ export class BattleListener {
     q.gain = def.base * p.gain * (0.88 + Math.random() * 0.24);
     q.pan = p.pan;
     q.cutoff = p.cutoff;
-    q.rate = 0.94 + Math.random() * 0.12;
+    q.rate = (CATS[c].pitch ?? 1) * (0.94 + Math.random() * 0.12);
     q.delay = p.delay + Math.random() * 0.02;
     q.bus = p.inView && this.band !== 'far' ? 'near' : 'far';
     // At the default zoom both recording distances fit: twice the takes, less repetition.

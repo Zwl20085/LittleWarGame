@@ -91,9 +91,9 @@ The river's ripple / foam texture is generated at load (`src/render/water/ripple
 
 | File | Source | Licence |
 |---|---|---|
-| `manifest.json`, `CREDITS.md` | `assets-src/audio/tools/prep.ts` (generated) | self-made, project licence |
-| `sfx/*.ogg` | cut, filtered, peak-normalised and Opus-encoded by `assets-src/audio/tools/prep.ts` from the recordings listed per file in `assets-src/audio/SOURCES.md` and per take in `manifest.json` | CC0 1.0 (archive.org USC Sound Effect Archive items, BigSoundBank / Joseph Sardin) |
-| `music/*.ogg` | encoded by the same tool | CC0 1.0 (OpenGameArt) or public domain (US Government band recordings on Wikimedia Commons) |
+| `manifest.json`, `CREDITS.md` | `assets-src/audio/tools/build.ts` (effects) and `music.ts` (generated) | self-made, project licence |
+| `sfx/*.ogg` | cut, filtered, peak-normalised and Opus-encoded by `assets-src/audio/tools/build.ts` from the recordings listed per file in `assets-src/audio/SOURCES.md` and per take in `manifest.json` | CC0 1.0 (archive.org USC Sound Effect Archive items, BigSoundBank / Joseph Sardin) |
+| `music/*.ogg` | levelled and encoded by `assets-src/audio/tools/music.ts` from the pieces in `assets-src/audio/music.json` | public domain: Musopen Kickstarter recordings (Czech National Symphony Orchestra, Musopen String Quartet; Public Domain Mark on the archive.org item) and US Government band recordings on Wikimedia Commons |
 
 Rule note: public-domain US Government recordings are not "CC0" but carry no rights; they are listed here and in `CREDITS.md`. The archive.org items are CC0 by the item's licence field; the
 original studio provenance of those effects is not documented (the per-file sources are in `assets-src/audio/SOURCES.md`).

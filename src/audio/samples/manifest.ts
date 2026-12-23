@@ -2,7 +2,7 @@
  * Recorded-audio manifest (public/assets/audio/manifest.json): which bank sounds and music
  * moods have recorded takes, where the files are, how loud they play, their loop points and
  * where each recording came from (source + licence). Any sound id without takes falls back to
- * its synth recipe; any mood without tracks falls back to the generative score.
+ * its synth recipe; without any music the generative score plays.
  * Pure: types, the validator and the credits generator (tested in tests/audio-samples.test.ts).
  */
 
@@ -10,7 +10,7 @@ export const MANIFEST_VERSION = 1;
 /** Licences the repo accepts for shipped audio (assets-src/LICENSES.md + the 5.1 audio rule). */
 export const ACCEPTED_LICENCES = ['CC0-1.0', 'PD-USGov', 'PD', 'CC-BY-3.0', 'CC-BY-4.0'] as const;
 export type Licence = (typeof ACCEPTED_LICENCES)[number];
-export const MOODS = ['menu', 'calm', 'tension', 'battle', 'victory', 'defeat'] as const;
+export const MOODS = ['menu', 'match', 'victory', 'defeat'] as const;
 export type Mood = (typeof MOODS)[number];
 export type Perspective = 'close' | 'distant' | 'any';
 
@@ -39,8 +39,6 @@ export interface Track {
   readonly title: string;
   readonly gain: number;
   readonly seconds: number;
-  /** Tempo for bar-aligned crossfades (absent: time-based crossfade). */
-  readonly bpm?: number;
   readonly source: string;
 }
 
@@ -111,7 +109,6 @@ export function validateManifest(m: unknown, knownIds: readonly string[]): strin
       if (!isStr(t.title)) err.push(`music ${mood}[${i}]: title missing`);
       if (!isNum(t.gain) || t.gain <= 0 || t.gain > 8) err.push(`music ${mood}[${i}]: gain out of range`);
       if (!isNum(t.seconds) || t.seconds <= 0) err.push(`music ${mood}[${i}]: seconds missing`);
-      if (t.bpm !== undefined && !(isNum(t.bpm) && t.bpm > 20 && t.bpm < 300)) err.push(`music ${mood}[${i}]: bad bpm`);
       if (!isStr(t.source) || !(t.source in sources)) err.push(`music ${mood}[${i}]: unknown source`);
       else used.add(t.source);
     });

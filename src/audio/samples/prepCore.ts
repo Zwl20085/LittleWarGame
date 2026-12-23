@@ -128,3 +128,37 @@ export function mono(chs: readonly Float32Array[]): Float32Array {
   for (const c of chs) for (let i = 0; i < out.length; i++) out[i] += c[i] / chs.length;
   return out;
 }
+
+/** Slow levelling of orchestral music (dB): quiet pages come up, climaxes down, half of the way to the mean. */
+export const RIDE = { windowS: 6, ratio: 0.55, up: 12, down: 8 } as const;
+
+/**
+ * Ride the gain of a piece (stereo-linked, in place on fresh copies): the level over RIDE.windowS is
+ * pulled towards the piece's mean level, so soft openings stay audible under a quiet battlefield
+ * and climaxes do not jump out. Changes are slower than a phrase; the playing is not pumped.
+ */
+export function rideGain(chs: readonly Float32Array[], sr: number): Float32Array[] {
+  const hop = Math.round(sr / 4);
+  const n = Math.ceil(chs[0].length / hop);
+  const pow = new Float64Array(n);
+  for (const c of chs) for (let i = 0; i < c.length; i++) pow[Math.floor(i / hop)] += (c[i] * c[i]) / hop / chs.length;
+  const mean = pow.reduce((a, b) => a + b, 0) / n;
+  const half = Math.round(RIDE.windowS * 2);
+  const smooth = (x: ArrayLike<number>): number[] => Array.from({ length: n }, (_, k) => {
+    let sum = 0, w = 0;
+    for (let j = Math.max(0, k - half); j <= Math.min(n - 1, k + half); j++) {
+      const g = 0.5 + 0.5 * Math.cos((Math.PI * (j - k)) / (half + 1));
+      sum += x[j] * g;
+      w += g;
+    }
+    return sum / w;
+  });
+  const want = smooth(pow).map((p) => Math.max(-RIDE.down, Math.min(RIDE.up, -10 * Math.log10(Math.max(1e-12, p / mean)) * RIDE.ratio)));
+  const db = smooth(want);
+  return chs.map((c) => c.map((v, i) => {
+    const x = i / hop - 0.5;
+    const k = Math.max(0, Math.min(n - 1, Math.floor(x)));
+    const f = Math.max(0, Math.min(1, x - k));
+    return v * Math.pow(10, (db[k] + (db[Math.min(n - 1, k + 1)] - db[k]) * f) / 20);
+  }));
+}

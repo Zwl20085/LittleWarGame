@@ -10,7 +10,7 @@ import { PRIO } from './voices';
 export const C = {
   Rifle: 0, MgFast: 1, MgSlow: 2, CannonL: 3, CannonM: 4, CannonH: 5, At: 6, Mortar: 7, How: 8,
   ExpMortar: 9, ExpS: 10, ExpM: 11, ExpH: 12, Armour: 13, Rico: 14, BrewUp: 15, Whistle: 16,
-  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, Count: 21,
+  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, BulletHit: 21, Count: 22,
 } as const;
 
 export interface CatDef {
@@ -36,6 +36,8 @@ export interface CatDef {
    * (shots.ts), so a howitzer still booms on the horizon.
    */
   readonly power: number;
+  /** Playback rate of the takes (below 1: the recorded plate was smaller than a tank's). */
+  readonly pitch?: number;
 }
 
 const near = PRIO.near;
@@ -55,14 +57,15 @@ export const CATS: readonly CatDef[] = [
   { name: 'expSmall', close: 'expSmall', mid: 'expSmall', far: 'expSmall', cd: [0.1, 0.2], max: 4, base: 0.6, prio: near, energy: 0.04, bed: 'heavy', power: 1.5, body: 0.8 },
   { name: 'expMedium', close: 'expMedium', mid: 'expMedium', far: 'expMedium', cd: [0.12, 0.25], max: 4, base: 1, prio: own, energy: 0.09, bed: 'heavy', power: 3, body: 1.4 },
   { name: 'expHeavy', close: 'expHeavy', mid: 'expHeavy', far: 'expHeavy', cd: [0.12, 0.25], max: 4, base: 1.25, prio: own, energy: 0.12, bed: 'heavy', power: 4, body: 1.8 },
-  { name: 'armourHit', close: 'armourHit', mid: 'armourHit', far: null, cd: [0.15, 0.35], max: 2, base: 0.3, prio: near, energy: 0.03, bed: null, power: 1.2, body: 0.4 },
-  { name: 'ricochet', close: 'ricochet', mid: null, far: null, cd: [0.9, 1.8], max: 1, base: 0.14, prio: near, energy: 0, bed: null, power: 0.8, body: 0.4 },
+  { name: 'armourHit', close: 'armourHit', mid: 'armourHit', far: null, cd: [0.1, 0.25], max: 3, base: 0.5, prio: own, energy: 0.03, bed: null, power: 1.2, body: 0.4, pitch: 0.75 },
+  { name: 'ricochet', close: 'ricochet', mid: 'ricochet', far: null, cd: [0.4, 0.9], max: 2, base: 0.3, prio: near, energy: 0, bed: null, power: 0.8, body: 0.8 },
   { name: 'brewUp', close: 'brewUp', mid: 'brewUp', far: 'brewUp', cd: [0.25, 0.5], max: 2, base: 1, prio: own, energy: 0.15, bed: 'heavy', power: 3, body: 2 },
   { name: 'whistle', close: 'mortarWhistle', mid: 'mortarWhistle', far: null, cd: [0.7, 1.3], max: 2, base: 0.3, prio: own, energy: 0, bed: null, power: 1, body: 1.5 },
   { name: 'arrival', close: 'shellArrival', mid: 'shellArrival', far: null, cd: [0.6, 1.1], max: 2, base: 0.42, prio: own, energy: 0, bed: null, power: 1.5, body: 1.5 },
   { name: 'collapse', close: 'collapse', mid: 'collapse', far: 'collapse', cd: [0.3, 0.6], max: 2, base: 0.75, prio: near, energy: 0.08, bed: 'heavy', power: 3, body: 4 },
   { name: 'buildingHit', close: 'buildingHit', mid: 'buildingHit', far: 'buildingHit', cd: [0.2, 0.4], max: 3, base: 0.9, prio: own, energy: 0.06, bed: 'heavy', power: 2.5, body: 1.5 },
   { name: 'bridge', close: 'bridgeBlow', mid: 'bridgeBlow', far: 'bridgeBlow', cd: [1, 1.5], max: 1, base: 1.1, prio: own, energy: 0.2, bed: 'heavy', power: 5, body: 3 },
+  { name: 'bulletHit', close: 'bulletHit', mid: 'bulletHit', far: null, cd: [0.15, 0.4], max: 3, base: 0.26, prio: near, energy: 0, bed: null, power: 0.7, body: 0.4 },
 ];
 
 /** Category of a firing weapon (weapon ids from docs/data/weapons.csv). */

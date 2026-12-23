@@ -2,17 +2,19 @@
 // metadata: licenseurl must be CC0 1.0 before any file of the item is fetched). FLAC is taken when
 // the item offers it (smaller), else the WAV. Each item lands in its own new directory
 // assets-src/audio/raw/v4/<item>/; files are data only (decoded, never executed).
-//   node assets-src/audio/tools/fetch-v4.mjs [dry]
+// `v5` fetches the list for the sounds that were still synthesised in 5.1.0.
+//   node assets-src/audio/tools/fetch-v4.mjs [v5] [dry]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 /** Hard cap for this pass (MB), well inside the owner's raw budget. */
-const BUDGET = 110e6;
-const DIR = 'assets-src/audio/raw/v4';
+const BUDGET = 130e6;
+const PASS = process.argv.includes('v5') ? 'v5' : 'v4';
+const DIR = `assets-src/audio/raw/${PASS}`;
 const LOG = 'assets-src/audio/raw/fetched.json';
-const list = JSON.parse(readFileSync('assets-src/audio/fetch-list.json', 'utf8')).v4;
+const list = JSON.parse(readFileSync('assets-src/audio/fetch-list.json', 'utf8'))[PASS];
 const dry = process.argv.includes('dry');
 const log = existsSync(LOG) ? JSON.parse(readFileSync(LOG, 'utf8')) : [];
 const today = new Date().toISOString().slice(0, 10);

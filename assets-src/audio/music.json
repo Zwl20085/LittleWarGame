@@ -1,13 +1,143 @@
 {
-  "_doc": "Recorded music per mood (playlists). A file may serve several moods (encoded once). Paths under assets-src/audio/raw/. Holst Mars and Jupiter were removed in v4 (arrangement copyright of the 1998 band transcription not cleared; see SOURCES.md). NOTE: prep.ts names files music/track_<index>, so a full prep run renumbers the shipped files (and rebuilds the v2 effects: do not run it). bpm: measured by assets-src/audio/tools/tempo.py on the shipped file (only steady-beat tracks; Call to Battle and Taps have no steady pulse, so they carry none).",
+  "_doc": "Recorded music playlists (menu, match, victory, defeat). `out` names the shipped file (public/assets/audio/music/<out>.ogg); a file may serve several playlists. Fetch: tools/fetch-classical.mjs and fetch-music.mjs; encode: tools/music.ts. The five short OpenGameArt tracks of 5.1.0 (73-228 s, looping by design) were dropped after the owner heard them loop.",
   "tracks": [
-    { "mood": ["battle", "menu"], "file": "opengameart/trampent.mp3", "title": "Call to Battle" },
-    { "mood": ["battle"], "file": "opengameart/the_battlefield.wav", "title": "The Battlefield", "bpm": 119.8 },
-    { "mood": ["tension"], "file": "opengameart/determined_pursuit_loop.wav", "title": "Determined Pursuit", "bpm": 80 },
-    { "mood": ["calm"], "file": "opengameart/cinematic-calm.wav", "title": "At Home (Orchestral)", "bpm": 103.4 },
-    { "mood": ["defeat", "tension"], "file": "opengameart/Lament_of_the_War_-_Lossless_FLAC.flac", "title": "Laments of the War", "bpm": 80.1 },
-    { "mood": ["victory"], "file": "wikimedia/Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg", "title": "Sousa: The Liberty Bell, US Marine Band", "bpm": 120.6 },
-    { "mood": ["calm", "victory", "menu"], "file": "wikimedia/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3", "title": "Seitz: March Grandioso, US Air Force Band of the Rockies", "bpm": 118.9 },
-    { "mood": ["defeat"], "file": "wikimedia/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3", "title": "Taps with brass accompaniment, US Air Force Heritage of America Band" }
+    {
+      "mood": [
+        "match",
+        "menu"
+      ],
+      "out": "borodin-steppes",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Borodin_InTheSteppesOfCentralAsia/AlexanderBorodin-InTheSteppesOfCentralAsia.flac",
+      "file": "musopen/borodin-steppes.flac",
+      "title": "Borodin: In the Steppes of Central Asia",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match",
+        "menu"
+      ],
+      "out": "hebrides",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Mendelssohn_Hebrides/FelixMendelssohn-HebridesOvertureFingalsCave.flac",
+      "file": "musopen/hebrides.flac",
+      "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match",
+        "menu"
+      ],
+      "out": "brahms3-andante",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-02-Andante.flac",
+      "file": "musopen/brahms3-andante.flac",
+      "title": "Brahms: Symphony No. 3, II Andante",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "brahms3-allegretto",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-03-PocoAllegretto.flac",
+      "file": "musopen/brahms3-allegretto.flac",
+      "title": "Brahms: Symphony No. 3, III Poco allegretto",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match",
+        "defeat"
+      ],
+      "out": "grieg-aase",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-02-AasesDeath.flac",
+      "file": "musopen/grieg-aase.flac",
+      "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "mendelssohn4-andante",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Mendelssohn_ItalianSymphony/FelixMendelssohn-SymphonyNo.4InAMajorOp.90italian-02-AndanteConMoto.flac",
+      "file": "musopen/mendelssohn4-andante.flac",
+      "title": "Mendelssohn: Symphony No. 4, II Andante con moto",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "mendelssohn3-adagio",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Mendelssohn_ScottishSymphony/FelixMendelssohn-SymphonyNo.3InAMinorscottishOp.56-03-Adagio.flac",
+      "file": "musopen/mendelssohn3-adagio.flac",
+      "title": "Mendelssohn: Symphony No. 3, III Adagio",
+      "performer": "Czech National Symphony Orchestra"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "suk-meditation",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Suk_Meditation/JosefSuk-Meditation.flac",
+      "file": "musopen/suk-meditation.flac",
+      "title": "Suk: Meditation on an Old Czech Hymn",
+      "performer": "Musopen String Quartet"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "dvorak12-lento",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Dvorak_StringQuartetNo.12inFMajorOp.96/AntonnDvorak-StringQuartetNo.12InFMajorOp.96American-02-Lento.flac",
+      "file": "musopen/dvorak12-lento.flac",
+      "title": "Dvorak: String Quartet No. 12, II Lento",
+      "performer": "Musopen String Quartet"
+    },
+    {
+      "mood": [
+        "match"
+      ],
+      "out": "mozart15-andante",
+      "item": "MusopenCollectionAsFlac",
+      "name": "Mozart_StringQuartetNo.15inDMinorK421/WolfgangAmadeusMozart-StringQuartetNo.15InDMinorK421-02-Andante.flac",
+      "file": "musopen/mozart15-andante.flac",
+      "title": "Mozart: String Quartet No. 15, II Andante",
+      "performer": "Musopen String Quartet"
+    },
+    {
+      "mood": [
+        "victory"
+      ],
+      "out": "liberty-bell",
+      "file": "wikimedia/Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg",
+      "title": "Sousa: The Liberty Bell, US Marine Band"
+    },
+    {
+      "mood": [
+        "victory"
+      ],
+      "out": "march-grandioso",
+      "file": "wikimedia/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3",
+      "title": "Seitz: March Grandioso, US Air Force Band of the Rockies"
+    },
+    {
+      "mood": [
+        "defeat"
+      ],
+      "out": "taps",
+      "file": "wikimedia/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
+      "title": "Taps with brass accompaniment, US Air Force Heritage of America Band"
+    }
   ]
 }

@@ -14,8 +14,8 @@ import { menuIntensity } from './menu';
 import { Mixer, newReq, PRIO } from './mixer';
 import { Music, type MusicMode, type MusicMood } from './music';
 import { RECIPES, SOUND_IDS } from './recipes';
-import type { Mood } from './samples/manifest';
-import { moodFor, MusicDeck } from './samples/musicDeck';
+import { MusicDeck } from './samples/musicDeck';
+import { moodFor } from './samples/musicPlaylist';
 import { SampleBank } from './samples/sampleBank';
 import { VehicleSounds } from './vehicles';
 
@@ -139,6 +139,7 @@ export class AudioSession {
  */
 export class AudioEngine {
   mixer: Mixer | null = null;
+  /** Generated score: only made when the build has no recorded music (never under or between recordings). */
   private music: Music | null = null;
   private current: AudioSession | null = null;
   private installed = false;
@@ -154,13 +155,10 @@ export class AudioEngine {
   private menu = false;
   private menuTimer: ReturnType<typeof setInterval> | null = null;
   private menuT0 = 0;
-  /** Recorded music playlists (assets/audio); the generator plays whenever the deck has nothing. */
+  /** Recorded music playlists (assets/audio). */
   private deck: MusicDeck | null = null;
-  private deckMood: Mood | null = null;
-  private moodSince = 0;
-  /** Generator level the game asks for (0 after stopMenuTheme), and the level applied. */
-  private genWanted = 1;
-  private genLevel = 1;
+  /** The game wants music (false after stopMenuTheme). */
+  private musicOn = true;
 
   /** Idempotent: hook the first-gesture unlock, UI clicks, settings and the debug handle. */
   install(): void {
@@ -185,8 +183,6 @@ export class AudioEngine {
     if (!this.mixer) {
       try {
         this.mixer = new Mixer();
-        this.music = new Music(this.mixer);
-        this.music.setDoctrine(this.doctrine);
         const samples = new SampleBank(this.mixer.ctx);
         this.mixer.samples = samples;
         this.deck = new MusicDeck(this.mixer.ctx, this.mixer.musicIn, samples, true);
@@ -221,18 +217,15 @@ export class AudioEngine {
     if (this.menuTimer !== null) clearInterval(this.menuTimer);
     this.menuTimer = null;
     if (!this.current) {
-      this.genWanted = 0;
+      this.musicOn = false;
       this.deck?.setMood(null);
-      this.deckMood = null;
       this.music?.fade(0, fade);
-      this.genLevel = 0;
     }
   }
 
   private startMenu(): void {
-    if (!this.music || !this.mixer || this.menuTimer !== null) return;
-    this.genWanted = 1;
-    this.applyGen();
+    if (!this.mixer || this.menuTimer !== null) return;
+    this.wantMusic();
     this.menuT0 = this.mixer.ctx.currentTime;
     this.menuTimer = setInterval(() => {
       if (this.current || !this.mixer) return;
@@ -243,8 +236,7 @@ export class AudioEngine {
   session(opts: SessionOptions): AudioSession {
     this.install();
     this.current?.dispose();
-    this.genWanted = 1;
-    this.applyGen();
+    this.wantMusic();
     this.current = new AudioSession(this, opts);
     return this.current;
   }
@@ -255,40 +247,29 @@ export class AudioEngine {
     if (this.paused) this.setPaused(false);
   }
 
+  private wantMusic(): void {
+    if (!this.musicOn) this.music?.fade(1, 3);
+    this.musicOn = true;
+  }
+
   drive(intensity: number, mode: MusicMode, mood?: MusicMood): void {
+    const deck = this.deck;
+    if (!deck) return;
+    if (this.musicOn) deck.setMood(moodFor({ mode, outcome: mood?.outcome ?? null }));
+    deck.update();
+    const samples = this.mixer?.samples;
+    if (!this.music && samples?.settled && !Object.keys(samples.manifest.music).length) this.startGenerator();
     if (!this.music) return;
     this.music.setMode(mode);
     if (mood) this.music.setMood(mood);
     this.music.update(intensity);
-    this.driveDeck(intensity, mode, mood?.outcome ?? null);
   }
 
-  /** Recorded playlists follow the game's mood; the generator fades under them. */
-  private driveDeck(intensity: number, mode: MusicMode, outcome: 'victory' | 'defeat' | null): void {
-    const deck = this.deck;
-    const m = this.mixer;
-    if (!deck || !m) return;
-    const now = m.ctx.currentTime;
-    if (this.genWanted > 0) {
-      const want = moodFor({ mode, intensity, outcome }, this.deckMood, now - this.moodSince);
-      if (want !== this.deckMood) {
-        this.deckMood = want;
-        this.moodSince = now;
-        deck.setMood(deck.has(want) ? want : null);
-      } else if (!deck.playing && deck.has(want)) {
-        // The manifest finished loading after the mood was chosen.
-        deck.setMood(want);
-      }
-      deck.update();
-    }
-    this.applyGen();
-  }
-
-  private applyGen(): void {
-    const target = this.deck?.playing ? 0 : this.genWanted;
-    if (target === this.genLevel || !this.music) return;
-    this.genLevel = target;
-    this.music.fade(target, 3);
+  private startGenerator(): void {
+    if (!this.mixer) return;
+    this.music = new Music(this.mixer);
+    this.music.setDoctrine(this.doctrine);
+    this.applyVolumes(settings());
   }
 
   /** Situation event for the score; ignored (with a warning) when the kind is unknown. */
@@ -375,6 +356,7 @@ export class AudioEngine {
       recordedTakes: m?.samples?.takesReady ?? 0,
       recordedMood: this.deck?.playing ?? null,
       recordedTrack: this.deck?.title ?? null,
+      musicWait: this.deck?.wait ?? null,
       musicNotesPerSec: this.music ? Math.round(this.music.notesPerSec * 10) / 10 : 0,
       paused: this.paused,
       alertCues: s?.alertCues ?? 0,

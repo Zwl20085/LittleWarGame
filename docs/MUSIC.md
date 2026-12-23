@@ -1,6 +1,9 @@
 # Music — the adaptive war-film score
 
-Everything is procedural: there are no audio assets. A sampled orchestra is synthesised in a
+> Since 5.1.1 the game plays recorded classical pieces (`src/audio/samples/musicPlaylist.ts`, `musicDeck.ts`,
+> `assets-src/audio/music.json`). The score described here is made only when a build has no recorded music.
+
+Everything in it is procedural: it uses no audio assets. A sampled orchestra is synthesised in a
 worker at startup, and a composer writes the score one bar at a time from the game state.
 The score is in D minor (Aeolian), with D Dorian, the Neapolitan Eb and D major (Picardy /
 Lydian) used for colour.

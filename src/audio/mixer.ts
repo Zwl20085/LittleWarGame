@@ -301,6 +301,16 @@ export class Mixer {
     return list[v];
   }
 
+  /** `id` can sound now (its recordings, or its synth stand-in, are ready). */
+  available(id: SoundId): boolean {
+    return !!this.samples?.has(id) || !!this.synth(id, 0);
+  }
+
+  /** Synthesised stand-in for a sound without recordings (none while recordings may still come). */
+  private synth(id: SoundId, variant: number): AudioBuffer | null {
+    return this.samples?.expects(id) ? null : this.buffer(id, variant);
+  }
+
   /** Output level of the last ~43 ms (debug): [rms, peak]. */
   level(): [number, number] {
     const b = (this.meterBuf ??= new Float32Array(this.meter.fftSize));
@@ -339,7 +349,7 @@ export class Mixer {
   /** Play a one-shot through the voice pool. Returns false when culled/dropped. */
   play(q: PlayReq): boolean {
     const rec = this.samples?.pick(q.id, q.take || (q.bus === 'far' ? 'distant' : 'close'), q.variant) ?? null;
-    const buf = rec?.buf ?? this.buffer(q.id, q.variant);
+    const buf = rec?.buf ?? this.synth(q.id, q.variant);
     if (!buf || q.gain < 0.004) return false;
     const now = this.ctx.currentTime;
     const claim = this.pool.claim(now, q.prio, q.cat, q.catMax, q.gain);
@@ -411,7 +421,7 @@ export class Mixer {
   /** Long-lived looping voice; starts silent (gain 0) at a random offset. Caller owns it. */
   loop(id: SoundId, variant: number, bus: LoopBus = 'near'): LoopVoice | null {
     const rec = this.samples?.pick(id, 'close', Math.max(0, variant)) ?? null;
-    const buf = rec?.buf ?? this.buffer(id, variant);
+    const buf = rec?.buf ?? this.synth(id, variant);
     if (!buf) return null;
     const c = this.ctx;
     const src = c.createBufferSource();

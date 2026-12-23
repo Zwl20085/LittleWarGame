@@ -3,16 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { sectionShape } from '../src/audio/form';
 import { SOUND_IDS } from '../src/audio/recipes';
 import { credits, validateManifest, type AudioManifest } from '../src/audio/samples/manifest';
-import { moodFor, nextTrack, MOOD_DWELL_S } from '../src/audio/samples/musicDeck';
 import { muxOggOpus, oggCrc, oggPage } from '../src/audio/samples/ogg';
-import { clipStats, cutTake, onsets, sealLoop } from '../src/audio/samples/prepCore';
+import { SampleBank } from '../src/audio/samples/sampleBank';
+import { clipStats, cutTake, onsets, rideGain, sealLoop } from '../src/audio/samples/prepCore';
 
 const SHIPPED = 'public/assets/audio/manifest.json';
 
 const good = (): AudioManifest => ({
   version: 1,
   sounds: { rifleCrack: { family: 'rifles', gain: 1, loop: false, takes: [{ file: 'sfx/rifleCrack_0.ogg', gain: 1, perspective: 'close', source: 'S1' }] } },
-  music: { calm: [{ file: 'music/track_0.ogg', title: 'T', gain: 1, seconds: 60, source: 'S2' }] },
+  music: { match: [{ file: 'music/track_0.ogg', title: 'T', gain: 1, seconds: 60, source: 'S2' }] },
   sources: {
     S1: { title: 'a', author: 'x', licence: 'CC0-1.0', page: 'https://e/1', url: 'https://e/1.wav', fetched: '2026-12-21' },
     S2: { title: 'b', author: 'y', licence: 'CC-BY-4.0', page: 'https://e/2', url: 'https://e/2.mp3', fetched: '2026-12-21' },
@@ -56,7 +56,25 @@ describe('recorded-audio manifest', () => {
       expect(readFileSync(p).subarray(0, 4).toString()).toBe('OggS');
       bytes += statSync(p).size;
     }
-    expect(bytes).toBeLessThan(40e6);
+    expect(bytes).toBeLessThan(70e6);
+  });
+});
+
+describe('no synthesised sound in a build with recordings', () => {
+  it('every sound the game plays has recorded takes', () => {
+    const m = JSON.parse(readFileSync(SHIPPED, 'utf8')) as AudioManifest;
+    // `tracks` is the synth clatter under a synth engine only; `noise` is an instrument of the generated score.
+    const synthOnly = SOUND_IDS.filter((id) => !m.sounds[id]);
+    expect(synthOnly.sort()).toEqual(['noise', 'tracks']);
+  });
+
+  it('a sound with recordings is silent until they are decoded, never the synth', () => {
+    const b = new SampleBank({} as BaseAudioContext);
+    expect(b.expects('ricochet')).toBe(true);
+    b.settled = true;
+    expect(b.expects('ricochet')).toBe(false);
+    b.manifest = good();
+    expect(b.expects('rifleCrack')).toBe(true);
   });
 });
 
@@ -136,25 +154,23 @@ describe('asset tool signal helpers', () => {
   });
 });
 
-describe('music playlists and form', () => {
-  it('picks the mood with escalation, dwell and hysteresis', () => {
-    const s = (intensity: number) => ({ mode: 'battle' as const, intensity, outcome: null });
-    expect(moodFor({ mode: 'title', intensity: 0, outcome: null }, null, 0)).toBe('menu');
-    expect(moodFor(s(0.1), null, 0)).toBe('calm');
-    expect(moodFor(s(0.9), 'calm', 1)).toBe('calm');
-    expect(moodFor(s(0.9), 'calm', 7)).toBe('battle');
-    expect(moodFor(s(0.1), 'battle', 10)).toBe('battle');
-    expect(moodFor(s(0.5), 'battle', MOOD_DWELL_S + 1)).toBe('battle');
-    expect(moodFor(s(0.1), 'battle', MOOD_DWELL_S + 1)).toBe('calm');
-    expect(moodFor({ mode: 'battle', intensity: 0.9, outcome: 'victory' }, 'battle', 0)).toBe('victory');
+describe('music levelling', () => {
+  it('brings a quiet passage up and a loud one down without changing a steady level', () => {
+    const sr = 8000;
+    const x = Float32Array.from({ length: sr * 60 }, (_, i) => Math.sin(i * 0.3) * (i < sr * 30 ? 0.02 : 0.4));
+    const [y] = rideGain([x], sr);
+    const rms = (a: Float32Array, s: number): number => 20 * Math.log10(Math.sqrt(a.subarray(s * sr, (s + 5) * sr).reduce((p, v) => p + v * v, 0) / (5 * sr)));
+    const before = rms(x, 45) - rms(x, 10);
+    const after = rms(y, 45) - rms(y, 10);
+    expect(before).toBeGreaterThan(25);
+    expect(after).toBeGreaterThan(8);
+    expect(after).toBeLessThan(16);
+    const steady = x.map((_, i) => Math.sin(i * 0.3) * 0.2);
+    expect(rms(rideGain([steady], sr)[0], 20)).toBeCloseTo(rms(steady, 20), 1);
   });
+});
 
-  it('never repeats a track immediately when there is a choice', () => {
-    const list = [{ file: 'a', title: 'a', gain: 1, seconds: 1, source: 's' }, { file: 'b', title: 'b', gain: 1, seconds: 1, source: 's' }];
-    for (let i = 0; i < 20; i++) expect(nextTrack(list, 'a').file).toBe('b');
-    expect(nextTrack([list[0]], 'a').file).toBe('a');
-  });
-
+describe('generated score form', () => {
   it('the generator form changes key, dynamics and texture across sections', () => {
     const calm = Array.from({ length: 16 }, (_, p) => sectionShape(p, 'aftermath', false));
     expect(new Set(calm.map((c) => c.transpose)).size).toBeGreaterThan(2);

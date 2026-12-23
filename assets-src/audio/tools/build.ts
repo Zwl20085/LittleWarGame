@@ -12,15 +12,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { noiseFloorDb } from '../../../src/audio/samples/analysis/events';
 import { monoOf } from '../../../src/audio/samples/analysis/edit';
 import { features, outlierScores, reviewTake, REVIEW, type Nature, type TakeReview } from '../../../src/audio/samples/analysis/review';
-import { credits, validateManifest, type AudioManifest, type Licence, type SoundEntry, type Source, type Take } from '../../../src/audio/samples/manifest';
+import { credits, validateManifest, type AudioManifest, type SoundEntry, type Source, type Take } from '../../../src/audio/samples/manifest';
 import { SOUND_IDS } from '../../../src/audio/recipes';
 import { cleaned, composeBed, loopCut, oneShot, type Cut, type LoopSpec, type TakeSpec } from './cutTake';
 import { RAW, Tool, writeWav, type Pcm } from './lib';
+import { addSource, readFetched, writeSources } from './sources';
 
 interface SrcSpec { file: string; perspective: Take['perspective']; takes?: TakeSpec[]; loop?: LoopSpec; noHum?: boolean; accept?: Record<string, string> }
 interface ComposeSpec { len: number; seed: number; reverb?: number; layers: { from: string; perspective?: string; count: number; dist: [number, number]; gainDb: number }[] }
 interface SoundSpec { family: string; gain: number; loop?: boolean; stereo?: boolean; cap: number; nature?: Omit<Nature, 'loop'>; sources?: SrcSpec[]; compose?: ComposeSpec[] }
-interface Fetched { file: string; url: string; item: string; author: string; licence: string; page: string; date: string; title?: string; licenceId?: Licence; dropped?: string }
 interface Row { id: string; k: number; srcIndex: number; family: string; file: string; perspective: string; t0: number; t1: number; endReason: string; note: string; outlier: number; ships: boolean; accepted?: string; review: TakeReview; wav: string; ogg?: string; bytes?: number }
 
 const OUT = 'public/assets/audio';
@@ -30,18 +30,9 @@ const INFO_FLAGS = ['long-fade'];
 const REV = '.probe/5.1/audio/review';
 const only = process.argv.find((a) => a.startsWith('only='))?.slice(5).split(',') ?? null;
 const spec = JSON.parse(readFileSync('assets-src/audio/takes.json', 'utf8')) as { defaults: { notch: number[]; highpass: number; bitrate: number; bitrateStereo: number }; sounds: Record<string, SoundSpec> };
-const fetched = JSON.parse(readFileSync(`${RAW}/fetched.json`, 'utf8')) as Fetched[];
+const fetched = readFetched();
 const prev: AudioManifest = existsSync(`${OUT}/manifest.json`) ? JSON.parse(readFileSync(`${OUT}/manifest.json`, 'utf8')) : { version: 1, sounds: {}, music: {}, sources: {} };
 const prevRows: Row[] = existsSync(`${REV}/takes.json`) ? JSON.parse(readFileSync(`${REV}/takes.json`, 'utf8')) : [];
-
-function sourceKey(path: string, sources: Record<string, Source>): string {
-  const f = fetched.find((e) => e.file === path);
-  if (!f) throw new Error(`not in fetched.json: ${path}`);
-  const key = `S${String(fetched.indexOf(f) + 1).padStart(3, '0')}`;
-  const licence: Licence = f.licenceId ?? (f.licence.startsWith('CC0') ? 'CC0-1.0' : f.licence.startsWith('PD-USGov') ? 'PD-USGov' : (() => { throw new Error(`unmapped licence ${f.licence}`); })());
-  sources[key] = { title: f.title ?? `${f.item}: ${path.split('/').pop()}`, author: f.author, licence, page: f.page, url: f.url, fetched: f.date };
-  return key;
-}
 
 const tool = await Tool.open();
 const pcmCache = new Map<string, { p: Pcm; floor: number }>();
@@ -128,7 +119,7 @@ for (const [id, s] of Object.entries(spec.sounds)) {
       const stereo = c.cut.chs.length > 1;
       const enc = await tool.encode({ sr: 48000, chs: c.cut.chs }, stereo ? spec.defaults.bitrateStereo : spec.defaults.bitrate, [`TITLE=${id} ${n}`, 'LICENSE=see CREDITS.md']);
       writeFileSync(`${OUT}/${file}`, enc.ogg);
-      const srcKey = c.src.file.startsWith('compose:') ? null : sourceKey(`${RAW}/${c.src.file}`, sources);
+      const srcKey = c.src.file.startsWith('compose:') ? null : addSource(`${RAW}/${c.src.file}`, fetched, sources);
       takes.push({ file, gain: 1, perspective: c.src.perspective, source: srcKey ?? 'COMPOSED' });
       kept.push(monoOf(c.cut.chs));
       row.ogg = file;
@@ -157,10 +148,6 @@ const problems = validateManifest(manifest, SOUND_IDS);
 writeFileSync(`${OUT}/manifest.json`, `${JSON.stringify(manifest, null, 1)}\n`);
 writeFileSync(`${OUT}/CREDITS.md`, credits(manifest));
 writeFileSync(`${REV}/takes.json`, `${JSON.stringify(rows, null, 1)}\n`);
-const srcLines = ['# Raw audio sources (5.1)', '', 'Every raw download, where it came from and under which licence (licence checked on the page / item metadata before download). Raw files live in `assets-src/audio/raw/` (git-ignored; re-fetch with `assets-src/audio/tools/fetch*.mjs`). Shipped files: `public/assets/audio/` (see `CREDITS.md` there).', '', '| Raw file | URL | Author | Licence | Page | Fetched |', '|---|---|---|---|---|---|'];
-for (const f of fetched) srcLines.push(`| \`${f.file.replace(`${RAW}/`, '')}\` | ${f.url} | ${f.author} | ${f.licence} | ${f.page} | ${f.date} |`);
-const dropped = fetched.filter((f) => f.dropped);
-if (dropped.length) srcLines.push('', '## Downloaded but not shipped', '', ...dropped.map((f) => `- \`${f.file.replace(`${RAW}/`, '')}\`: ${f.dropped}`));
-writeFileSync('assets-src/audio/SOURCES.md', `${srcLines.join('\n')}\n`);
+writeSources(fetched);
 const sfxBytes = rows.reduce((a, r) => a + (r.bytes ?? 0), 0);
 console.log(`ROWS ${rows.length} shipped ${rows.filter((r) => r.ships).length}; sfx ${(sfxBytes / 1e6).toFixed(2)} MB; manifest problems: ${problems.length ? problems.join('; ') : 'none'}`);

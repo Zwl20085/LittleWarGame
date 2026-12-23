@@ -19,8 +19,8 @@ import { VehicleSounds } from '../vehicles';
 import { PRIO } from '../voices';
 import { RECIPES, SOUND_IDS } from '../recipes';
 import { SampleBank } from '../samples/sampleBank';
-import { moodFor, MusicDeck } from '../samples/musicDeck';
-import type { Mood } from '../samples/manifest';
+import { MusicDeck } from '../samples/musicDeck';
+import { moodFor } from '../samples/musicPlaylist';
 import { reels, type Cue, type LoopCue, type Reel } from './reels';
 import { BattleScene, FRAMINGS, rigFor, SCENE_SECONDS } from './scene';
 import { encodeWav16, masterTo, type MasterReport } from './wav';
@@ -195,13 +195,12 @@ async function renderMusic(name: string): Promise<RenderResult> {
   const music = new Music(mix, { worker: false, seed: 7 });
   music.buildAll(orchestra);
   const deck = mix.samples ? new MusicDeck(ctx, mix.musicIn, mix.samples, false) : null;
-  await deck?.preload(['menu', 'calm', 'tension', 'battle', 'victory', 'defeat']);
-  let mood: Mood | null = null;
-  let since = 0;
+  await deck?.preload(['menu', 'match', 'victory']);
   const titles = new Set<string>();
   const fired = new Set<number>();
   let smooth = 0;
-  let genLevel = 1;
+  if (deck) music.fade(0, 0.01);
+  let faded = false;
   const buf = await run(ctx, job.seconds + 3, (t) => {
     const s = job.at(Math.min(t, job.seconds));
     smooth += (s.x - smooth) * Math.min(1, STEP / (s.x > smooth ? 1.5 : 6));
@@ -214,20 +213,14 @@ async function renderMusic(name: string): Promise<RenderResult> {
     music.setMode(s.mode);
     music.setMood({ retreat: false, outcome: s.outcome, stinger: null });
     if (deck && t <= job.seconds) {
-      const want = moodFor({ mode: s.mode, intensity: smooth, outcome: s.outcome }, mood, t - since);
-      if (want !== mood) {
-        mood = want;
-        since = t;
-        deck.setMood(deck.has(want) ? want : null);
-      }
+      deck.setMood(moodFor(s));
       deck.update();
-      if (deck.title) titles.add(`${t.toFixed(0)}s ${mood}: ${deck.title}`);
+      if (deck.title) titles.add(`${t.toFixed(0)}s ${deck.playing}: ${deck.title}`);
     }
     if (deck && t > job.seconds) deck.setMood(null);
-    const gen = t > job.seconds || deck?.playing ? 0 : 1;
-    if (gen !== genLevel) {
-      genLevel = gen;
-      music.fade(gen, 2.5);
+    if (!deck && t > job.seconds && !faded) {
+      faded = true;
+      music.fade(0, 2.5);
     }
     music.update(smooth);
   });
@@ -250,8 +243,8 @@ async function renderReplay(frames: readonly ReplayFrame[], withMusic: boolean):
   const { ctx, mix } = await makeMixer(seconds);
   const battle = new BattleListener(mix, null);
   const deck = withMusic && mix.samples ? new MusicDeck(ctx, mix.musicIn, mix.samples, false) : null;
-  await deck?.preload(['battle']);
-  deck?.setMood('battle');
+  await deck?.preload(['match']);
+  deck?.setMood('match');
   let i = 0;
   let next = 0;
   const buf = await run(ctx, seconds, (t) => {
@@ -263,6 +256,7 @@ async function renderReplay(frames: readonly ReplayFrame[], withMusic: boolean):
         fx: f.fx, projectiles: f.pr, aliveUnits: f.fx.filter((e) => e.armour).map((e) => ({ def: { kind: 'vehicle' }, pos: e.pos })),
         terrain: { buildingH: at, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } },
       } as unknown as World;
+      deck?.update();
       battle.update(f.dt, w, { target: { x, y: 0, z }, yaw, halfHeight, aspect, elevationDeg } as unknown as CameraRig, false, true);
       mix.duckMusic(battle.intensity * 0.8);
     }

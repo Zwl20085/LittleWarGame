@@ -107,6 +107,13 @@ export class Tool {
     return { ogg: Buffer.from(r.oggB64, 'base64'), lufs: r.lufs };
   }
 
+  /** A whole piece of music (raw file served by the dev server) as stereo Opus, with its loudness. */
+  async track(path: string, bitrate: number, tags: readonly string[]): Promise<{ ogg: Buffer; seconds: number; lufs: number; loudest: number }> {
+    const op = { mode: 'track', url: `/${path.split('/').map(encodeURIComponent).join('/')}`, stereo: true, peakDb: -1, highpass: 25, ride: true, bitrate, tags };
+    const r = await this.page.evaluate((o) => (window as unknown as { audioPrep: { prep(o: unknown): Promise<{ oggB64: string; seconds: number; lufs: number; loudest: number }> } }).audioPrep.prep(o), op);
+    return { ogg: Buffer.from(r.oggB64, 'base64'), seconds: r.seconds, lufs: r.lufs, loudest: r.loudest };
+  }
+
   async close(): Promise<void> {
     await this.browser.close();
   }

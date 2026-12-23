@@ -189,6 +189,15 @@ const unitLost: Recipe = (sr, v) => {
   return out(b, sr, 0.6);
 };
 
+/** Small-arms rounds striking earth and brush near their target. */
+const bulletHit: Recipe = (sr, v) => {
+  const r = rng(8201 + v * 127);
+  const b = alloc(sr, 0.5);
+  thump(b, sr, 0.004, 210, 90, 0.02, 0.5, 0.03);
+  debris(b, sr, r, 0.01, 0.35, 24, 0.2, 700, 4000);
+  return out(b, sr, 0.7);
+};
+
 export const BLAST_RECIPES = {
   expMortar: { make: burstMortar, variants: 4 },
   expSmall: { make: expSmall, variants: 4 },
@@ -196,6 +205,7 @@ export const BLAST_RECIPES = {
   expHeavy: { make: burstHeavy, variants: 3 },
   armourHit: { make: armourHit, variants: 4 },
   ricochet: { make: ricochet, variants: 4 },
+  bulletHit: { make: bulletHit, variants: 4 },
   buildingHit: { make: buildingHit, variants: 3 },
   collapse: { make: collapse, variants: 3 },
   bridgeBlow: { make: bridgeDemolition, variants: 2 },

@@ -1171,116 +1171,644 @@
      "source": "S058"
     }
    ]
+  },
+  "armourHit": {
+   "family": "impacts",
+   "gain": 1,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/armourHit_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S159"
+    },
+    {
+     "file": "sfx/armourHit_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S159"
+    },
+    {
+     "file": "sfx/armourHit_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S159"
+    },
+    {
+     "file": "sfx/armourHit_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S159"
+    },
+    {
+     "file": "sfx/armourHit_4.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_5.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_6.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_7.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_8.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_9.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S162"
+    },
+    {
+     "file": "sfx/armourHit_10.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S177"
+    },
+    {
+     "file": "sfx/armourHit_11.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S177"
+    },
+    {
+     "file": "sfx/armourHit_12.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S177"
+    },
+    {
+     "file": "sfx/armourHit_13.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S177"
+    }
+   ]
+  },
+  "ricochet": {
+   "family": "impacts",
+   "gain": 1,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/ricochet_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S180"
+    },
+    {
+     "file": "sfx/ricochet_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S180"
+    },
+    {
+     "file": "sfx/ricochet_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S180"
+    },
+    {
+     "file": "sfx/ricochet_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S179"
+    },
+    {
+     "file": "sfx/ricochet_4.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S179"
+    },
+    {
+     "file": "sfx/ricochet_5.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S179"
+    }
+   ]
+  },
+  "unitLost": {
+   "family": "alerts",
+   "gain": 0.8,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/unitLost_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S184"
+    },
+    {
+     "file": "sfx/unitLost_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S184"
+    }
+   ]
+  },
+  "stamp": {
+   "family": "ui",
+   "gain": 0.8,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/stamp_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S168"
+    },
+    {
+     "file": "sfx/stamp_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S174"
+    }
+   ]
+  },
+  "chime": {
+   "family": "alerts",
+   "gain": 0.7,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/chime_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S194"
+    },
+    {
+     "file": "sfx/chime_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S194"
+    }
+   ]
+  },
+  "toll": {
+   "family": "alerts",
+   "gain": 0.7,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/toll_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S193"
+    },
+    {
+     "file": "sfx/toll_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S193"
+    }
+   ]
+  },
+  "alarm": {
+   "family": "alerts",
+   "gain": 0.6,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/alarm_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S158"
+    },
+    {
+     "file": "sfx/alarm_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S158"
+    }
+   ]
+  },
+  "teleprinter": {
+   "family": "alerts",
+   "gain": 0.5,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/teleprinter_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S167"
+    },
+    {
+     "file": "sfx/teleprinter_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S167"
+    },
+    {
+     "file": "sfx/teleprinter_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S167"
+    },
+    {
+     "file": "sfx/teleprinter_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S167"
+    }
+   ]
+  },
+  "radio": {
+   "family": "alerts",
+   "gain": 0.32,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/radio_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S192"
+    },
+    {
+     "file": "sfx/radio_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S192"
+    },
+    {
+     "file": "sfx/radio_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S192"
+    }
+   ]
+  },
+  "ambRain": {
+   "family": "ambience",
+   "gain": 0.35,
+   "loop": true,
+   "takes": [
+    {
+     "file": "sfx/ambRain_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S183"
+    }
+   ]
+  },
+  "ambSnow": {
+   "family": "ambience",
+   "gain": 0.45,
+   "loop": true,
+   "takes": [
+    {
+     "file": "sfx/ambSnow_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S132"
+    }
+   ]
+  },
+  "bulletHit": {
+   "family": "impacts",
+   "gain": 1,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/bulletHit_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S175"
+    },
+    {
+     "file": "sfx/bulletHit_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S175"
+    },
+    {
+     "file": "sfx/bulletHit_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S175"
+    },
+    {
+     "file": "sfx/bulletHit_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S175"
+    },
+    {
+     "file": "sfx/bulletHit_4.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S176"
+    },
+    {
+     "file": "sfx/bulletHit_5.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S176"
+    },
+    {
+     "file": "sfx/bulletHit_6.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S176"
+    }
+   ]
+  },
+  "click": {
+   "family": "ui",
+   "gain": 0.6,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/click_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S190"
+    },
+    {
+     "file": "sfx/click_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S190"
+    },
+    {
+     "file": "sfx/click_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S190"
+    },
+    {
+     "file": "sfx/click_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S190"
+    },
+    {
+     "file": "sfx/click_4.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S190"
+    }
+   ]
+  },
+  "rumble": {
+   "family": "beds",
+   "gain": 0.8,
+   "loop": true,
+   "takes": [
+    {
+     "file": "sfx/rumble_0.ogg",
+     "gain": 1,
+     "perspective": "distant",
+     "source": "S036"
+    }
+   ]
   }
  },
  "music": {
+  "match": [
+   {
+    "file": "music/borodin-steppes.ogg",
+    "title": "Borodin: In the Steppes of Central Asia",
+    "gain": 0.753,
+    "seconds": 458.2,
+    "source": "S139"
+   },
+   {
+    "file": "music/hebrides.ogg",
+    "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+    "gain": 0.937,
+    "seconds": 682.6,
+    "source": "S140"
+   },
+   {
+    "file": "music/brahms3-andante.ogg",
+    "title": "Brahms: Symphony No. 3, II Andante",
+    "gain": 0.776,
+    "seconds": 529.3,
+    "source": "S141"
+   },
+   {
+    "file": "music/brahms3-allegretto.ogg",
+    "title": "Brahms: Symphony No. 3, III Poco allegretto",
+    "gain": 0.884,
+    "seconds": 370.1,
+    "source": "S142"
+   },
+   {
+    "file": "music/grieg-aase.ogg",
+    "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+    "gain": 0.736,
+    "seconds": 273.8,
+    "source": "S143"
+   },
+   {
+    "file": "music/mendelssohn4-andante.ogg",
+    "title": "Mendelssohn: Symphony No. 4, II Andante con moto",
+    "gain": 0.837,
+    "seconds": 347.9,
+    "source": "S144"
+   },
+   {
+    "file": "music/mendelssohn3-adagio.ogg",
+    "title": "Mendelssohn: Symphony No. 3, III Adagio",
+    "gain": 0.911,
+    "seconds": 572,
+    "source": "S145"
+   },
+   {
+    "file": "music/suk-meditation.ogg",
+    "title": "Suk: Meditation on an Old Czech Hymn",
+    "gain": 0.752,
+    "seconds": 405.5,
+    "source": "S146"
+   },
+   {
+    "file": "music/dvorak12-lento.ogg",
+    "title": "Dvorak: String Quartet No. 12, II Lento",
+    "gain": 1,
+    "seconds": 471.5,
+    "source": "S147"
+   },
+   {
+    "file": "music/mozart15-andante.ogg",
+    "title": "Mozart: String Quartet No. 15, II Andante",
+    "gain": 0.928,
+    "seconds": 315.2,
+    "source": "S148"
+   }
+  ],
   "menu": [
    {
-    "file": "music/track_2.ogg",
-    "title": "Call to Battle",
-    "gain": 0.502,
-    "seconds": 72.8,
-    "source": "S071"
+    "file": "music/borodin-steppes.ogg",
+    "title": "Borodin: In the Steppes of Central Asia",
+    "gain": 0.753,
+    "seconds": 458.2,
+    "source": "S139"
    },
    {
-    "file": "music/track_8.ogg",
-    "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
-    "gain": 0.589,
-    "seconds": 165.7,
-    "source": "S079",
-    "bpm": 118.9
-   }
-  ],
-  "victory": [
-   {
-    "file": "music/track_7.ogg",
-    "title": "Sousa: The Liberty Bell, US Marine Band",
-    "gain": 0.933,
-    "seconds": 212.6,
-    "source": "S078",
-    "bpm": 120.6
+    "file": "music/hebrides.ogg",
+    "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+    "gain": 0.937,
+    "seconds": 682.6,
+    "source": "S140"
    },
    {
-    "file": "music/track_8.ogg",
-    "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
-    "gain": 0.589,
-    "seconds": 165.7,
-    "source": "S079",
-    "bpm": 118.9
-   }
-  ],
-  "battle": [
-   {
-    "file": "music/track_2.ogg",
-    "title": "Call to Battle",
-    "gain": 0.502,
-    "seconds": 72.8,
-    "source": "S071"
-   },
-   {
-    "file": "music/track_3.ogg",
-    "title": "The Battlefield",
-    "gain": 0.503,
-    "seconds": 112,
-    "source": "S072",
-    "bpm": 119.8
-   }
-  ],
-  "tension": [
-   {
-    "file": "music/track_4.ogg",
-    "title": "Determined Pursuit",
-    "gain": 0.406,
-    "seconds": 108,
-    "source": "S073",
-    "bpm": 80
-   },
-   {
-    "file": "music/track_6.ogg",
-    "title": "Laments of the War",
-    "gain": 0.484,
-    "seconds": 228,
-    "source": "S075",
-    "bpm": 80.1
-   }
-  ],
-  "calm": [
-   {
-    "file": "music/track_5.ogg",
-    "title": "At Home (Orchestral)",
-    "gain": 0.635,
-    "seconds": 74.3,
-    "source": "S074",
-    "bpm": 103.4
-   },
-   {
-    "file": "music/track_8.ogg",
-    "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
-    "gain": 0.589,
-    "seconds": 165.7,
-    "source": "S079",
-    "bpm": 118.9
+    "file": "music/brahms3-andante.ogg",
+    "title": "Brahms: Symphony No. 3, II Andante",
+    "gain": 0.776,
+    "seconds": 529.3,
+    "source": "S141"
    }
   ],
   "defeat": [
    {
-    "file": "music/track_6.ogg",
-    "title": "Laments of the War",
-    "gain": 0.484,
-    "seconds": 228,
-    "source": "S075",
-    "bpm": 80.1
+    "file": "music/grieg-aase.ogg",
+    "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+    "gain": 0.736,
+    "seconds": 273.8,
+    "source": "S143"
    },
    {
-    "file": "music/track_9.ogg",
+    "file": "music/taps.ogg",
     "title": "Taps with brass accompaniment, US Air Force Heritage of America Band",
-    "gain": 0.592,
+    "gain": 0.516,
     "seconds": 82.1,
     "source": "S080"
+   }
+  ],
+  "victory": [
+   {
+    "file": "music/liberty-bell.ogg",
+    "title": "Sousa: The Liberty Bell, US Marine Band",
+    "gain": 0.861,
+    "seconds": 212.6,
+    "source": "S078"
+   },
+   {
+    "file": "music/march-grandioso.ogg",
+    "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
+    "gain": 0.627,
+    "seconds": 165.7,
+    "source": "S079"
    }
   ]
  },
  "sources": {
+  "S180": {
+   "title": "SSE_Library_BULLETS: BLLTRico_Rifle ricochets_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_BULLETS",
+   "url": "https://archive.org/download/SSE_Library_BULLETS/RICOCHET/BLLTRico_Rifle%20ricochets_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S179": {
+   "title": "SSE_Library_BULLETS: BLLTRico_Machine gun ricochets_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_BULLETS",
+   "url": "https://archive.org/download/SSE_Library_BULLETS/RICOCHET/BLLTRico_Machine%20gun%20ricochets_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S192": {
+   "title": "GOLD_TAPE_32_Electricity: G32-21-Morse Code Over Radio.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_32_Electricity",
+   "url": "https://archive.org/download/GOLD_TAPE_32_Electricity/G32-21-Morse%20Code%20Over%20Radio.flac",
+   "fetched": "2026-12-23"
+  },
+  "S183": {
+   "title": "Red_Library_Nature_Rain: R30-25a-Steady Heavy Rain.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Nature_Rain",
+   "url": "https://archive.org/download/Red_Library_Nature_Rain/R30-25a-Steady%20Heavy%20Rain.flac",
+   "fetched": "2026-12-23"
+  },
+  "S004": {
+   "title": "GOLD_TAPE_35_Gun_Shots: G35-08a-Single Rifle Shot.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
+   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-08a-Single%20Rifle%20Shot.wav",
+   "fetched": "2026-12-21"
+  },
+  "S002": {
+   "title": "GOLD_TAPE_35_Gun_Shots: G35-06-Low Rifle Shots.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
+   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-06-Low%20Rifle%20Shots.wav",
+   "fetched": "2026-12-21"
+  },
+  "S003": {
+   "title": "GOLD_TAPE_35_Gun_Shots: G35-08-Rifle Shots in Distance.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
+   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-08-Rifle%20Shots%20in%20Distance.wav",
+   "fetched": "2026-12-21"
+  },
+  "S001": {
+   "title": "GOLD_TAPE_35_Gun_Shots: G35-01-Distant Rifle Shots.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
+   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-01-Distant%20Rifle%20Shots.wav",
+   "fetched": "2026-12-21"
+  },
+  "S017": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-04-Rifle Cracks with Ricochet.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-04-Rifle%20Cracks%20with%20Ricochet.wav",
+   "fetched": "2026-12-21"
+  },
+  "S011": {
+   "title": "Red_Library_Guns_Machine: R30-43-Rapid-Fire Machine Gun.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Machine",
+   "url": "https://archive.org/download/Red_Library_Guns_Machine/R30-43-Rapid-Fire%20Machine%20Gun.wav",
+   "fetched": "2026-12-21"
+  },
+  "S009": {
+   "title": "Red_Library_Guns_Machine: R12-18-Machine Gun Bursts.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Machine",
+   "url": "https://archive.org/download/Red_Library_Guns_Machine/R12-18-Machine%20Gun%20Bursts.wav",
+   "fetched": "2026-12-21"
+  },
+  "S010": {
+   "title": "Red_Library_Guns_Machine: R30-20-Classic Slow Machine Gun.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Machine",
+   "url": "https://archive.org/download/Red_Library_Guns_Machine/R30-20-Classic%20Slow%20Machine%20Gun.wav",
+   "fetched": "2026-12-21"
+  },
   "S012": {
    "title": "GOLD_TAPE_33_Explosions_and_War: G33-01-Mortar Firing.wav",
    "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
@@ -1295,6 +1823,46 @@
    "licence": "CC0-1.0",
    "page": "https://archive.org/details/SSE_Library_GUNS",
    "url": "https://archive.org/download/SSE_Library_GUNS/ARTILLERY/GUNArtl_Mortar%20Fire%3B%20long%20reverb_CS_USC.flac",
+   "fetched": "2026-12-21"
+  },
+  "S014": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-08-Whistle and Small Impact.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-08-Whistle%20and%20Small%20Impact.wav",
+   "fetched": "2026-12-21"
+  },
+  "S104": {
+   "title": "SSE_Library_EXPLOSIONS: EXPLReal_Hand grenade; 3 explosions_CHS_USC.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_EXPLOSIONS",
+   "url": "https://archive.org/download/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Hand%20grenade%3B%203%20explosions_CHS_USC.wav",
+   "fetched": "2026-12-21"
+  },
+  "S112": {
+   "title": "SSE_Library_EXPLOSIONS: EXPLReal_2 small muffled explosions_CS_USC.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_EXPLOSIONS",
+   "url": "https://archive.org/download/SSE_Library_EXPLOSIONS/REAL/EXPLReal_2%20small%20muffled%20explosions_CS_USC.wav",
+   "fetched": "2026-12-21"
+  },
+  "S037": {
+   "title": "Red_Library_Explosions: R30-12-Large Gun Shells Fly By and Explode.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Explosions",
+   "url": "https://archive.org/download/Red_Library_Explosions/R30-12-Large%20Gun%20Shells%20Fly%20By%20and%20Explode.wav",
+   "fetched": "2026-12-21"
+  },
+  "S094": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-11-Shell Overhead with Explosion.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-11-Shell%20Overhead%20with%20Explosion.wav",
    "fetched": "2026-12-21"
   },
   "S015": {
@@ -1327,6 +1895,86 @@
    "licence": "CC0-1.0",
    "page": "https://archive.org/details/Red_Library_Guns_Artillery",
    "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-37-75mm%20Gun%20Firing.wav",
+   "fetched": "2026-12-21"
+  },
+  "S016": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-05-Large Gun Firing.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-05-Large%20Gun%20Firing.wav",
+   "fetched": "2026-12-21"
+  },
+  "S027": {
+   "title": "Red_Library_Guns_Artillery: R12-38-Large Artillery Gun.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
+   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-38-Large%20Artillery%20Gun.wav",
+   "fetched": "2026-12-21"
+  },
+  "S022": {
+   "title": "Red_Library_Guns_Artillery: R12-07-Artillery Single Shots.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
+   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-07-Artillery%20Single%20Shots.wav",
+   "fetched": "2026-12-21"
+  },
+  "S098": {
+   "title": "Red_Library_Guns_Artillery: R12-31-Artillery Guns Firing.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
+   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-31-Artillery%20Guns%20Firing.wav",
+   "fetched": "2026-12-21"
+  },
+  "S021": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-32-Distant Bomb Explosion.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-32-Distant%20Bomb%20Explosion.wav",
+   "fetched": "2026-12-21"
+  },
+  "S020": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-21-Medium Explosion with Debris.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-21-Medium%20Explosion%20with%20Debris.wav",
+   "fetched": "2026-12-21"
+  },
+  "S092": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-03-Grenades Exploding.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-03-Grenades%20Exploding.wav",
+   "fetched": "2026-12-21"
+  },
+  "S019": {
+   "title": "GOLD_TAPE_33_Explosions_and_War: G33-17-Loud Burst with Echo.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
+   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-17-Loud%20Burst%20with%20Echo.wav",
+   "fetched": "2026-12-21"
+  },
+  "S101": {
+   "title": "Red_Library_Explosions: R29-59-Three Large Explosions or Shells.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Explosions",
+   "url": "https://archive.org/download/Red_Library_Explosions/R29-59-Three%20Large%20Explosions%20or%20Shells.wav",
+   "fetched": "2026-12-21"
+  },
+  "S102": {
+   "title": "Red_Library_Explosions: R30-06-Big Crisp Explosions.wav",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Explosions",
+   "url": "https://archive.org/download/Red_Library_Explosions/R30-06-Big%20Crisp%20Explosions.wav",
    "fetched": "2026-12-21"
   },
   "S036": {
@@ -1569,6 +2217,30 @@
    "url": "https://archive.org/download/Red_Library_Footsteps_4/R16-15-Army%20Marching.wav",
    "fetched": "2026-12-21"
   },
+  "S062": {
+   "title": "dig-with-a-shovel: 1305-dig-with-a-shovel.flac",
+   "author": "Joseph Sardin (BigSoundBank)",
+   "licence": "CC0-1.0",
+   "page": "https://bigsoundbank.com/dig-with-a-shovel-s1305.html",
+   "url": "https://bigsoundbank.com/UPLOAD/flac/1305.flac",
+   "fetched": "2026-12-21"
+  },
+  "S081": {
+   "title": "BigSoundBank: Wind in Tall Grass",
+   "author": "Joseph Sardin (BigSoundBank)",
+   "licence": "CC0-1.0",
+   "page": "https://bigsoundbank.com/wind-in-tall-grass-s0908.html",
+   "url": "https://bigsoundbank.com/UPLOAD/bwf-en/0908.wav",
+   "fetched": "2026-12-21"
+  },
+  "S082": {
+   "title": "BigSoundBank: Wind in a cornfield",
+   "author": "Joseph Sardin (BigSoundBank)",
+   "licence": "CC0-1.0",
+   "page": "https://bigsoundbank.com/wind-in-a-cornfield-s1097.html",
+   "url": "https://bigsoundbank.com/UPLOAD/flac/1097.flac",
+   "fetched": "2026-12-21"
+  },
   "S129": {
    "title": "Red_Library_Nature_Wind: R27-28-Big Cold Winter Wind.flac",
    "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
@@ -1599,238 +2271,6 @@
    "licence": "CC0-1.0",
    "page": "https://archive.org/details/GOLD_TAPE_55_56_Weather-Wind",
    "url": "https://archive.org/download/GOLD_TAPE_55_56_Weather-Wind/G56-15-Cold%20Wind.flac",
-   "fetched": "2026-12-21"
-  },
-  "S089": {
-   "title": "BigSoundBank: Outside Talks #1",
-   "author": "Joseph Sardin (BigSoundBank)",
-   "licence": "CC0-1.0",
-   "page": "https://bigsoundbank.com/outside-talks-1-s2968.html",
-   "url": "https://bigsoundbank.com/UPLOAD/flac/2968.flac",
-   "fetched": "2026-12-21"
-  },
-  "S133": {
-   "title": "GOLD_TAPE_16_17_18_Ambience: G18-08-Street Noise 1920s-1940s.flac",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_16_17_18_Ambience",
-   "url": "https://archive.org/download/GOLD_TAPE_16_17_18_Ambience/G18-08-Street%20Noise%201920s-1940s.flac",
-   "fetched": "2026-12-21"
-  },
-  "S134": {
-   "title": "GOLD_TAPE_16_17_18_Ambience: G18-13-Bells and Horses.flac",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_16_17_18_Ambience",
-   "url": "https://archive.org/download/GOLD_TAPE_16_17_18_Ambience/G18-13-Bells%20and%20Horses.flac",
-   "fetched": "2026-12-21"
-  },
-  "S004": {
-   "title": "GOLD_TAPE_35_Gun_Shots: G35-08a-Single Rifle Shot.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
-   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-08a-Single%20Rifle%20Shot.wav",
-   "fetched": "2026-12-21"
-  },
-  "S002": {
-   "title": "GOLD_TAPE_35_Gun_Shots: G35-06-Low Rifle Shots.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
-   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-06-Low%20Rifle%20Shots.wav",
-   "fetched": "2026-12-21"
-  },
-  "S003": {
-   "title": "GOLD_TAPE_35_Gun_Shots: G35-08-Rifle Shots in Distance.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
-   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-08-Rifle%20Shots%20in%20Distance.wav",
-   "fetched": "2026-12-21"
-  },
-  "S001": {
-   "title": "GOLD_TAPE_35_Gun_Shots: G35-01-Distant Rifle Shots.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_35_Gun_Shots",
-   "url": "https://archive.org/download/GOLD_TAPE_35_Gun_Shots/G35-01-Distant%20Rifle%20Shots.wav",
-   "fetched": "2026-12-21"
-  },
-  "S017": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-04-Rifle Cracks with Ricochet.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-04-Rifle%20Cracks%20with%20Ricochet.wav",
-   "fetched": "2026-12-21"
-  },
-  "S011": {
-   "title": "Red_Library_Guns_Machine: R30-43-Rapid-Fire Machine Gun.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Machine",
-   "url": "https://archive.org/download/Red_Library_Guns_Machine/R30-43-Rapid-Fire%20Machine%20Gun.wav",
-   "fetched": "2026-12-21"
-  },
-  "S009": {
-   "title": "Red_Library_Guns_Machine: R12-18-Machine Gun Bursts.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Machine",
-   "url": "https://archive.org/download/Red_Library_Guns_Machine/R12-18-Machine%20Gun%20Bursts.wav",
-   "fetched": "2026-12-21"
-  },
-  "S010": {
-   "title": "Red_Library_Guns_Machine: R30-20-Classic Slow Machine Gun.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Machine",
-   "url": "https://archive.org/download/Red_Library_Guns_Machine/R30-20-Classic%20Slow%20Machine%20Gun.wav",
-   "fetched": "2026-12-21"
-  },
-  "S014": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-08-Whistle and Small Impact.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-08-Whistle%20and%20Small%20Impact.wav",
-   "fetched": "2026-12-21"
-  },
-  "S104": {
-   "title": "SSE_Library_EXPLOSIONS: EXPLReal_Hand grenade; 3 explosions_CHS_USC.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/SSE_Library_EXPLOSIONS",
-   "url": "https://archive.org/download/SSE_Library_EXPLOSIONS/REAL/EXPLReal_Hand%20grenade%3B%203%20explosions_CHS_USC.wav",
-   "fetched": "2026-12-21"
-  },
-  "S112": {
-   "title": "SSE_Library_EXPLOSIONS: EXPLReal_2 small muffled explosions_CS_USC.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/SSE_Library_EXPLOSIONS",
-   "url": "https://archive.org/download/SSE_Library_EXPLOSIONS/REAL/EXPLReal_2%20small%20muffled%20explosions_CS_USC.wav",
-   "fetched": "2026-12-21"
-  },
-  "S037": {
-   "title": "Red_Library_Explosions: R30-12-Large Gun Shells Fly By and Explode.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Explosions",
-   "url": "https://archive.org/download/Red_Library_Explosions/R30-12-Large%20Gun%20Shells%20Fly%20By%20and%20Explode.wav",
-   "fetched": "2026-12-21"
-  },
-  "S094": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-11-Shell Overhead with Explosion.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-11-Shell%20Overhead%20with%20Explosion.wav",
-   "fetched": "2026-12-21"
-  },
-  "S016": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-05-Large Gun Firing.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-05-Large%20Gun%20Firing.wav",
-   "fetched": "2026-12-21"
-  },
-  "S027": {
-   "title": "Red_Library_Guns_Artillery: R12-38-Large Artillery Gun.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
-   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-38-Large%20Artillery%20Gun.wav",
-   "fetched": "2026-12-21"
-  },
-  "S022": {
-   "title": "Red_Library_Guns_Artillery: R12-07-Artillery Single Shots.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
-   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-07-Artillery%20Single%20Shots.wav",
-   "fetched": "2026-12-21"
-  },
-  "S098": {
-   "title": "Red_Library_Guns_Artillery: R12-31-Artillery Guns Firing.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Guns_Artillery",
-   "url": "https://archive.org/download/Red_Library_Guns_Artillery/R12-31-Artillery%20Guns%20Firing.wav",
-   "fetched": "2026-12-21"
-  },
-  "S021": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-32-Distant Bomb Explosion.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-32-Distant%20Bomb%20Explosion.wav",
-   "fetched": "2026-12-21"
-  },
-  "S020": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-21-Medium Explosion with Debris.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-21-Medium%20Explosion%20with%20Debris.wav",
-   "fetched": "2026-12-21"
-  },
-  "S092": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-03-Grenades Exploding.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-03-Grenades%20Exploding.wav",
-   "fetched": "2026-12-21"
-  },
-  "S019": {
-   "title": "GOLD_TAPE_33_Explosions_and_War: G33-17-Loud Burst with Echo.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/GOLD_TAPE_33_Explosions_and_War",
-   "url": "https://archive.org/download/GOLD_TAPE_33_Explosions_and_War/G33-17-Loud%20Burst%20with%20Echo.wav",
-   "fetched": "2026-12-21"
-  },
-  "S101": {
-   "title": "Red_Library_Explosions: R29-59-Three Large Explosions or Shells.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Explosions",
-   "url": "https://archive.org/download/Red_Library_Explosions/R29-59-Three%20Large%20Explosions%20or%20Shells.wav",
-   "fetched": "2026-12-21"
-  },
-  "S102": {
-   "title": "Red_Library_Explosions: R30-06-Big Crisp Explosions.wav",
-   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
-   "licence": "CC0-1.0",
-   "page": "https://archive.org/details/Red_Library_Explosions",
-   "url": "https://archive.org/download/Red_Library_Explosions/R30-06-Big%20Crisp%20Explosions.wav",
-   "fetched": "2026-12-21"
-  },
-  "S062": {
-   "title": "dig-with-a-shovel: 1305-dig-with-a-shovel.flac",
-   "author": "Joseph Sardin (BigSoundBank)",
-   "licence": "CC0-1.0",
-   "page": "https://bigsoundbank.com/dig-with-a-shovel-s1305.html",
-   "url": "https://bigsoundbank.com/UPLOAD/flac/1305.flac",
-   "fetched": "2026-12-21"
-  },
-  "S081": {
-   "title": "BigSoundBank: Wind in Tall Grass",
-   "author": "Joseph Sardin (BigSoundBank)",
-   "licence": "CC0-1.0",
-   "page": "https://bigsoundbank.com/wind-in-tall-grass-s0908.html",
-   "url": "https://bigsoundbank.com/UPLOAD/bwf-en/0908.wav",
-   "fetched": "2026-12-21"
-  },
-  "S082": {
-   "title": "BigSoundBank: Wind in a cornfield",
-   "author": "Joseph Sardin (BigSoundBank)",
-   "licence": "CC0-1.0",
-   "page": "https://bigsoundbank.com/wind-in-a-cornfield-s1097.html",
-   "url": "https://bigsoundbank.com/UPLOAD/flac/1097.flac",
    "fetched": "2026-12-21"
   },
   "S086": {
@@ -1865,6 +2305,30 @@
    "url": "https://bigsoundbank.com/UPLOAD/flac/2754.flac",
    "fetched": "2026-12-21"
   },
+  "S089": {
+   "title": "BigSoundBank: Outside Talks #1",
+   "author": "Joseph Sardin (BigSoundBank)",
+   "licence": "CC0-1.0",
+   "page": "https://bigsoundbank.com/outside-talks-1-s2968.html",
+   "url": "https://bigsoundbank.com/UPLOAD/flac/2968.flac",
+   "fetched": "2026-12-21"
+  },
+  "S133": {
+   "title": "GOLD_TAPE_16_17_18_Ambience: G18-08-Street Noise 1920s-1940s.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_16_17_18_Ambience",
+   "url": "https://archive.org/download/GOLD_TAPE_16_17_18_Ambience/G18-08-Street%20Noise%201920s-1940s.flac",
+   "fetched": "2026-12-21"
+  },
+  "S134": {
+   "title": "GOLD_TAPE_16_17_18_Ambience: G18-13-Bells and Horses.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_16_17_18_Ambience",
+   "url": "https://archive.org/download/GOLD_TAPE_16_17_18_Ambience/G18-13-Bells%20and%20Horses.flac",
+   "fetched": "2026-12-21"
+  },
   "S057": {
    "title": "GOLD_TAPE_47_48_49_Trains: G48-03-Steam Train Whistle.wav",
    "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
@@ -1881,12 +2345,196 @@
    "url": "https://archive.org/download/GOLD_TAPE_47_48_49_Trains/G48-07-Distant%20Steam%20Train%20Whistle.wav",
    "fetched": "2026-12-21"
   },
-  "S071": {
-   "title": "Call to Battle",
-   "author": "Eldritch Grim (OpenGameArt)",
+  "S159": {
+   "title": "GOLD_TAPE_16_17_18_Ambience: G17-14-Several Big Metal Hits.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
    "licence": "CC0-1.0",
-   "page": "https://opengameart.org/content/call-to-battle",
-   "url": "https://opengameart.org/sites/default/files/trampent.mp3",
+   "page": "https://archive.org/details/GOLD_TAPE_16_17_18_Ambience",
+   "url": "https://archive.org/download/GOLD_TAPE_16_17_18_Ambience/G17-14-Several%20Big%20Metal%20Hits.flac",
+   "fetched": "2026-12-23"
+  },
+  "S162": {
+   "title": "SSE_Library_METAL: METLImpt_Metal hits against metal; foley_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_METAL",
+   "url": "https://archive.org/download/SSE_Library_METAL/IMPACT/METLImpt_Metal%20hits%20against%20metal%3B%20foley_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S177": {
+   "title": "SSE_Library_BULLETS: BLLTImpt_Shooting gallery; hitting metal targets_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_BULLETS",
+   "url": "https://archive.org/download/SSE_Library_BULLETS/IMPACT/BLLTImpt_Shooting%20gallery%3B%20hitting%20metal%20targets_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S184": {
+   "title": "Red_Library_Impacts: R28-56-Sand Bags Dropped onto Wood Floor.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Impacts",
+   "url": "https://archive.org/download/Red_Library_Impacts/R28-56-Sand%20Bags%20Dropped%20onto%20Wood%20Floor.flac",
+   "fetched": "2026-12-23"
+  },
+  "S168": {
+   "title": "Red_Library_Communications: R20-22-1930s Telephone Hang Up.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Communications",
+   "url": "https://archive.org/download/Red_Library_Communications/R20-22-1930s%20Telephone%20Hang%20Up.flac",
+   "fetched": "2026-12-23"
+  },
+  "S174": {
+   "title": "Red_Library_Foley_Props_4: R27-05-Foley Hits - Leather Wood Metal.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Foley_Props_4",
+   "url": "https://archive.org/download/Red_Library_Foley_Props_4/R27-05-Foley%20Hits%20-%20Leather%20Wood%20Metal.flac",
+   "fetched": "2026-12-23"
+  },
+  "S194": {
+   "title": "GOLD_TAPE_19_20_Bells_Buzzers: G20-17-Ship's Bell.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_19_20_Bells_Buzzers",
+   "url": "https://archive.org/download/GOLD_TAPE_19_20_Bells_Buzzers/G20-17-Ship's%20Bell.flac",
+   "fetched": "2026-12-23"
+  },
+  "S193": {
+   "title": "GOLD_TAPE_19_20_Bells_Buzzers: G19-15-Single Clock Tower Hits.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/GOLD_TAPE_19_20_Bells_Buzzers",
+   "url": "https://archive.org/download/GOLD_TAPE_19_20_Bells_Buzzers/G19-15-Single%20Clock%20Tower%20Hits.flac",
+   "fetched": "2026-12-23"
+  },
+  "S158": {
+   "title": "SSE_Library_COMMUNICATIONS: COMTelph_Old fashioned wall phone crank and ring_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_COMMUNICATIONS",
+   "url": "https://archive.org/download/SSE_Library_COMMUNICATIONS/TELEPHONE/COMTelph_Old%20fashioned%20wall%20phone%20crank%20and%20ring_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S167": {
+   "title": "Red_Library_Communications: R20-17-Teletype Machine.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/Red_Library_Communications",
+   "url": "https://archive.org/download/Red_Library_Communications/R20-17-Teletype%20Machine.flac",
+   "fetched": "2026-12-23"
+  },
+  "S175": {
+   "title": "SSE_Library_BULLETS: BLLTImpt_50 cal Browning machine gun bullet impacts_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_BULLETS",
+   "url": "https://archive.org/download/SSE_Library_BULLETS/IMPACT/BLLTImpt_50%20cal%20Browning%20machine%20gun%20bullet%20impacts_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S176": {
+   "title": "SSE_Library_BULLETS: BLLTImpt_Bullets flying overhead and hitting objects_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_BULLETS",
+   "url": "https://archive.org/download/SSE_Library_BULLETS/IMPACT/BLLTImpt_Bullets%20flying%20overhead%20and%20hitting%20objects_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S190": {
+   "title": "SSE_Library_MECHANICAL: MECHSwtch_Footsteps; turning off several light switches_CS_USC.flac",
+   "author": "USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org)",
+   "licence": "CC0-1.0",
+   "page": "https://archive.org/details/SSE_Library_MECHANICAL",
+   "url": "https://archive.org/download/SSE_Library_MECHANICAL/SWITCH/MECHSwtch_Footsteps%3B%20turning%20off%20several%20light%20switches_CS_USC.flac",
+   "fetched": "2026-12-23"
+  },
+  "S139": {
+   "title": "Borodin: In the Steppes of Central Asia",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Borodin_InTheSteppesOfCentralAsia/AlexanderBorodin-InTheSteppesOfCentralAsia.flac",
+   "fetched": "2026-12-23"
+  },
+  "S140": {
+   "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Mendelssohn_Hebrides/FelixMendelssohn-HebridesOvertureFingalsCave.flac",
+   "fetched": "2026-12-23"
+  },
+  "S141": {
+   "title": "Brahms: Symphony No. 3, II Andante",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-02-Andante.flac",
+   "fetched": "2026-12-23"
+  },
+  "S142": {
+   "title": "Brahms: Symphony No. 3, III Poco allegretto",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-03-PocoAllegretto.flac",
+   "fetched": "2026-12-23"
+  },
+  "S143": {
+   "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-02-AasesDeath.flac",
+   "fetched": "2026-12-23"
+  },
+  "S144": {
+   "title": "Mendelssohn: Symphony No. 4, II Andante con moto",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Mendelssohn_ItalianSymphony/FelixMendelssohn-SymphonyNo.4InAMajorOp.90italian-02-AndanteConMoto.flac",
+   "fetched": "2026-12-23"
+  },
+  "S145": {
+   "title": "Mendelssohn: Symphony No. 3, III Adagio",
+   "author": "Czech National Symphony Orchestra (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Mendelssohn_ScottishSymphony/FelixMendelssohn-SymphonyNo.3InAMinorscottishOp.56-03-Adagio.flac",
+   "fetched": "2026-12-23"
+  },
+  "S146": {
+   "title": "Suk: Meditation on an Old Czech Hymn",
+   "author": "Musopen String Quartet (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Suk_Meditation/JosefSuk-Meditation.flac",
+   "fetched": "2026-12-23"
+  },
+  "S147": {
+   "title": "Dvorak: String Quartet No. 12, II Lento",
+   "author": "Musopen String Quartet (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Dvorak_StringQuartetNo.12inFMajorOp.96/AntonnDvorak-StringQuartetNo.12InFMajorOp.96American-02-Lento.flac",
+   "fetched": "2026-12-23"
+  },
+  "S148": {
+   "title": "Mozart: String Quartet No. 15, II Andante",
+   "author": "Musopen String Quartet (Musopen Kickstarter recordings)",
+   "licence": "PD",
+   "page": "https://archive.org/details/MusopenCollectionAsFlac",
+   "url": "https://archive.org/download/MusopenCollectionAsFlac/Mozart_StringQuartetNo.15inDMinorK421/WolfgangAmadeusMozart-StringQuartetNo.15InDMinorK421-02-Andante.flac",
+   "fetched": "2026-12-23"
+  },
+  "S080": {
+   "title": "Taps with brass accompaniment, US Air Force Heritage of America Band",
+   "author": "United States Armed Forces band (US Government work)",
+   "licence": "PD-USGov",
+   "page": "https://commons.wikimedia.org/wiki/File:Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
    "fetched": "2026-12-21"
   },
   "S078": {
@@ -1903,46 +2551,6 @@
    "licence": "PD-USGov",
    "page": "https://commons.wikimedia.org/wiki/File:March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3",
    "url": "https://upload.wikimedia.org/wikipedia/commons/8/88/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3",
-   "fetched": "2026-12-21"
-  },
-  "S072": {
-   "title": "The Battlefield",
-   "author": "Umplix (OpenGameArt)",
-   "licence": "CC0-1.0",
-   "page": "https://opengameart.org/content/the-battlefield",
-   "url": "https://opengameart.org/sites/default/files/the_battlefield.wav",
-   "fetched": "2026-12-21"
-  },
-  "S073": {
-   "title": "Determined Pursuit",
-   "author": "Emma_MA (OpenGameArt)",
-   "licence": "CC0-1.0",
-   "page": "https://opengameart.org/content/determined-pursuit-epic-orchestra-loop",
-   "url": "https://opengameart.org/sites/default/files/determined_pursuit_loop.wav",
-   "fetched": "2026-12-21"
-  },
-  "S075": {
-   "title": "Laments of the War",
-   "author": "Cethiel (OpenGameArt)",
-   "licence": "CC0-1.0",
-   "page": "https://opengameart.org/content/laments-of-the-war",
-   "url": "https://opengameart.org/sites/default/files/Lament%20of%20the%20War%20-%20Lossless%20FLAC.flac",
-   "fetched": "2026-12-21"
-  },
-  "S074": {
-   "title": "At Home (Orchestral)",
-   "author": "Wolfgang_ (OpenGameArt)",
-   "licence": "CC0-1.0",
-   "page": "https://opengameart.org/content/at-home-orchestral",
-   "url": "https://opengameart.org/sites/default/files/cinematic-calm.wav",
-   "fetched": "2026-12-21"
-  },
-  "S080": {
-   "title": "Taps with brass accompaniment, US Air Force Heritage of America Band",
-   "author": "United States Armed Forces band (US Government work)",
-   "licence": "PD-USGov",
-   "page": "https://commons.wikimedia.org/wiki/File:Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
-   "url": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
    "fetched": "2026-12-21"
   }
  }

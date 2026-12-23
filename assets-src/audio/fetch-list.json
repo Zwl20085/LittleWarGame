@@ -150,5 +150,92 @@
       "G15-26-Tanks Close Up",
       "G15-23-M-4 Tank Pass By"
     ]
+  },
+  "v5": {
+    "Red_Library_Bells_Horns_Whistles": [
+      "R04-35-Brass Bell",
+      "R04-42-Deep Bell"
+    ],
+    "SSE_Library_GUNS": [
+      "AUTOMATIC/GUNAuto_Machine gun bullets hit nearby; ricochet_CS_USC",
+      "AUTOMATIC/GUNAuto_Machine gun ricochets_CS_USC",
+      "RIFLE/GUNRif_Rifle bullets flying over and hitting objects_CS_USC"
+    ],
+    "SSE_Library_WOOD": [
+      "IMPACT/WOODImpt_Wooden object falls but does not break_CS_USC"
+    ],
+    "SSE_Library_COMMUNICATIONS": [
+      "STATIC/COMStatic_Shortwave radio with electrical noises &_CS_USC",
+      "TELEMETRY/COMTelm_Teletype or printing machine_CS_USC",
+      "TELEPHONE/COMTelph_Cranking an old style telephone; crank &_CS_USC",
+      "TELEPHONE/COMTelph_Old fashioned wall phone crank and ring_CS_USC"
+    ],
+    "GOLD_TAPE_16_17_18_Ambience": [
+      "G17-14-Several Big Metal Hits"
+    ],
+    "SSE_Library_METAL": [
+      "IMPACT/METLImpt_Blacksmith hitting anvil with hammer; two_CS_USC",
+      "IMPACT/METLImpt_Metal barrel being hit with wooden hammer;_CS_USC",
+      "IMPACT/METLImpt_Metal hits against metal; foley_CS_USC",
+      "IMPACT/METLImpt_Misc metal hitting metal; good tone; bad_CS_USC",
+      "IMPACT/METLImpt_Shooting gallery or anvil_CS_USC"
+    ],
+    "Red_Library_Communications": [
+      "R19-50-Teletype Machine Printing",
+      "R20-02-Manual Typewriter",
+      "R20-17-Teletype Machine",
+      "R20-22-1930s Telephone Hang Up"
+    ],
+    "Red_Library_Metal": [
+      "R15-07-Metal Clangs and Hollow Hits",
+      "R16-35-Metal Thump",
+      "R27-37-Metal Clanks and Hits",
+      "R27-39-Metal Clanks and Hits"
+    ],
+    "GOLD_TAPE_24_Body_Falls": [
+      "G24-02-Body Fall on Dirt"
+    ],
+    "Red_Library_Foley_Props_4": [
+      "R27-05-Foley Hits - Leather Wood Metal"
+    ],
+    "SSE_Library_BULLETS": [
+      "IMPACT/BLLTImpt_50 cal Browning machine gun bullet impacts_CS_USC",
+      "IMPACT/BLLTImpt_Bullets flying overhead and hitting objects_CS_USC",
+      "IMPACT/BLLTImpt_Shooting gallery; hitting metal targets_CS_USC",
+      "IMPACT/BLLTImpt_Shooting gallery_CS_USC",
+      "RICOCHET/BLLTRico_Machine gun ricochets_CS_USC",
+      "RICOCHET/BLLTRico_Rifle ricochets_CS_USC"
+    ],
+    "Red_Library_Nature_Rain": [
+      "R23-35-Rain with Wind",
+      "R27-29-Good Heavy Rumble",
+      "R30-25a-Steady Heavy Rain"
+    ],
+    "Red_Library_Impacts": [
+      "R28-56-Sand Bags Dropped onto Wood Floor",
+      "R29-27-Short Impact Sweeteners"
+    ],
+    "Red_Library_Foley_Props_5": [
+      "R27-41-Metal Gear Rattles on Army",
+      "R27-43-Metal Gear Rattles on Army"
+    ],
+    "GOLD_TAPE_39_Miscellaneous": [
+      "G39-22-Rain on Concrete"
+    ],
+    "SSE_Library_MECHANICAL": [
+      "CLICK/MECHClik_Metal clicks; several takes_CS_USC",
+      "SWITCH/MECHSwtch_Footsteps; turning off several light switches_CS_USC"
+    ],
+    "GOLD_TAPE_32_Electricity": [
+      "G32-20-Tuning Radio",
+      "G32-21-Morse Code Over Radio"
+    ],
+    "GOLD_TAPE_19_20_Bells_Buzzers": [
+      "G19-15-Single Clock Tower Hits",
+      "G20-17-Ship's Bell"
+    ],
+    "SSE_Library_ALARMS": [
+      "BELL/ALRMBell_Old style fire alarm bell; hand cranked_CS_USC"
+    ]
   }
 }

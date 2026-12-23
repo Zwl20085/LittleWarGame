@@ -6,7 +6,7 @@
  */
 import { integratedLufs } from '../offline/loudness';
 import { muxOggOpus } from './ogg';
-import { clipStats, cutTake, envelope, mono, normalizePeak, onsets, sealLoop, type ClipStats } from './prepCore';
+import { clipStats, cutTake, envelope, mono, normalizePeak, onsets, rideGain, sealLoop, type ClipStats } from './prepCore';
 
 const OUT_RATE = 48000;
 
@@ -52,6 +52,8 @@ export interface PrepOp {
   readonly highpass?: number;
   /** Notch filters (Hz) for mains hum on the film-era recordings (e.g. [60, 120, 180]). */
   readonly notch?: readonly number[];
+  /** Even out the loudness of a piece of music ('track' only). */
+  readonly ride?: boolean;
   readonly tags?: readonly string[];
 }
 
@@ -61,6 +63,8 @@ export interface PrepResult {
   readonly stats: ClipStats;
   /** Integrated loudness after peak normalisation (LUFS). */
   readonly lufs: number;
+  /** Loudness of the loudest 10 s ('track' only). */
+  readonly loudest?: number;
 }
 
 async function decode(url: string): Promise<AudioBuffer> {
@@ -144,6 +148,7 @@ async function prep(op: PrepOp): Promise<PrepResult> {
   const sr = OUT_RATE;
   if (op.mode === 'take') chs = chs.map((c) => cutTake(c, sr, op.at ?? 0, op.until ?? c.length / sr, op.maxLen ?? 6));
   else if (op.mode === 'loop') chs = chs.map((c) => sealLoop(c, sr, op.at ?? 0, op.len ?? 4));
+  else if (op.ride) chs = rideGain(chs, sr);
   // Peak-normalise (stereo-linked).
   let peak = 0;
   for (const c of chs) for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i]));
@@ -151,7 +156,15 @@ async function prep(op: PrepOp): Promise<PrepResult> {
   for (const c of chs) for (let i = 0; i < c.length; i++) c[i] *= g;
   if (chs.length === 1) normalizePeak(chs[0], op.peakDb ?? -1);
   const ogg = await encodeOpus(chs, op.bitrate ?? 64000, op.tags ?? []);
-  return { oggB64: b64(ogg), seconds: chs[0].length / sr, stats: clipStats(mono(chs), sr), lufs: integratedLufs(chs, sr) };
+  return { oggB64: b64(ogg), seconds: chs[0].length / sr, stats: clipStats(mono(chs), sr), lufs: integratedLufs(chs, sr), ...(op.mode === 'track' ? { loudest: loudest(chs, sr) } : {}) };
+}
+
+/** Loudness (LUFS) of the loudest 10 s of a piece. */
+function loudest(chs: readonly Float32Array[], sr: number): number {
+  const w = sr * 10;
+  let max = -Infinity;
+  for (let s = 0; s + w <= chs[0].length; s += w / 2) max = Math.max(max, integratedLufs(chs.map((c) => c.subarray(s, s + w)), sr));
+  return max;
 }
 
 /**
