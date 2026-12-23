@@ -376,6 +376,8 @@ export interface Rules {
   readonly move_speed_scale?: number;
   /** 5.1: multiplies the blast radius of howitzer and mortar shells (data/artySplash.ts). */
   readonly arty_splash_scale?: number;
+  /** 5.1: multiplies the damage of howitzer and mortar shells against every target (data/artySplash.ts). */
+  readonly arty_damage_scale?: number;
   readonly proposed_defaults: {
     readonly large_scale?: LargeScaleRules;
     readonly army_scale?: number;

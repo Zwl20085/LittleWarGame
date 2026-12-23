@@ -2,7 +2,7 @@ import { parseCsv, num, bool, type CsvRow } from './csv';
 import { validateDoctrineRules } from './doctrineRules';
 import { validateFrontRules } from './frontRules';
 import { validateInfiltrationRules } from './infiltrationRules';
-import { artySplashOf, withSplash } from './artySplash';
+import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
 import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility } from './types';
@@ -120,7 +120,7 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   const moveScale = moveScaleOf(rules);
   const effUnits = moveScale === 1 ? units : new Map([...units].map(([id, u]) => [id, { ...u, speed: u.speed * moveScale }]));
   const artySplash = artySplashOf(rules);
-  return { units: effUnits, weapons: withSplash(effWeapons, artySplash), rules, moveScale, artySplash, unitOrder: unitList.map((u) => u.id) };
+  return { units: effUnits, weapons: withShellDamage(withSplash(effWeapons, artySplash), artyDamageOf(rules)), rules, moveScale, artySplash, unitOrder: unitList.map((u) => u.id) };
 }
 
 /** rules.json `logistics` / `econ` (2.2): positive caps, rates and costs. */
