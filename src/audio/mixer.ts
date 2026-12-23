@@ -2,6 +2,7 @@ import type { BankMessage, BankRequest } from './bank.worker';
 import { hallImpulse } from './hall';
 import { impactDuckGain, scheduleDuck } from './impactDuck';
 import { ceilingCurve } from './limiter';
+import { LEVELS } from './levels';
 import { impulse, RECIPES, SOUND_IDS, type SoundId } from './recipes';
 import type { SampleBank } from './samples/sampleBank';
 import { MAX_VOICES, PRIO, VoicePool } from './voices';
@@ -30,6 +31,9 @@ export type LoopBus = 'near' | 'far' | 'amb';
 /** The effects bank is synthesised at 32 kHz (resampled on playback) to halve build cost. */
 const BANK_RATE = 32000;
 
+/** Fade of a stolen voice (s). */
+const CUT_S = 0.08;
+
 export type Bus = 'near' | 'far' | 'ui' | 'alert';
 
 /** Reusable play request — callers fill one shared object instead of allocating. */
@@ -48,6 +52,10 @@ export interface PlayReq {
   cat: number;
   /** Max concurrent voices in this category. */
   catMax: number;
+  /** Length (s) of the part that must be heard; the tail after it may be cut (0 = all of it). */
+  body: number;
+  /** Recorded take to prefer ('' = distant takes on the far bus, close ones elsewhere). */
+  take: 'close' | 'distant' | '';
 }
 
 /** Deepest music duck under heavy battle fire (gain 0.68 ≈ -3.3 dB). */
@@ -63,7 +71,7 @@ export function musicDuckGain(load: number): number {
   return 1 - MUSIC_DUCK_MAX * t * t * (3 - 2 * t);
 }
 
-export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99 });
+export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99, body: 0, take: '' });
 
 /**
  * Owns the AudioContext graph: master chain with glue compressor + brick-wall limiter,
@@ -105,6 +113,7 @@ export class Mixer {
   // Voice pool (fixed arrays, no per-play bookkeeping allocations).
   readonly pool = new VoicePool();
   private readonly vSrc: (AudioBufferSourceNode | null)[] = new Array(MAX_VOICES).fill(null);
+  private readonly vGain: (GainNode | null)[] = new Array(MAX_VOICES).fill(null);
   readonly plays: Record<string, number> = {};
   /** Loop voices currently running (debug / budget). */
   loops = 0;
@@ -329,16 +338,14 @@ export class Mixer {
 
   /** Play a one-shot through the voice pool. Returns false when culled/dropped. */
   play(q: PlayReq): boolean {
-    const rec = this.samples?.pick(q.id, q.bus === 'far' ? 'distant' : 'close', q.variant) ?? null;
+    const rec = this.samples?.pick(q.id, q.take || (q.bus === 'far' ? 'distant' : 'close'), q.variant) ?? null;
     const buf = rec?.buf ?? this.buffer(q.id, q.variant);
     if (!buf || q.gain < 0.004) return false;
     const now = this.ctx.currentTime;
     const claim = this.pool.claim(now, q.prio, q.cat, q.catMax, q.gain);
     const slot = claim.slot;
     if (slot < 0) return false;
-    if (claim.victim >= 0) {
-      try { this.vSrc[claim.victim]?.stop(now + 0.02); } catch { /* already stopped */ }
-    }
+    if (claim.victim >= 0) this.cut(claim.victim, now);
     const c = this.ctx;
     const src = c.createBufferSource();
     src.buffer = buf;
@@ -368,14 +375,28 @@ export class Mixer {
       scheduleDuck(this.impactDuck.gain, at, duck);
       scheduleDuck(this.musicHit.gain, at, duck);
     }
+    if (q.body > 0) g.gain.setTargetAtTime(g.gain.value * LEVELS.tail, at + q.body, LEVELS.tailFadeS);
     this.vSrc[slot] = src;
-    this.pool.commit(slot, at + buf.duration / Math.max(0.1, q.rate), q.prio, q.cat);
+    this.vGain[slot] = g;
+    const end = at + buf.duration / Math.max(0.1, q.rate);
+    this.pool.commit(slot, end, q.prio, q.cat, q.body > 0 ? at + q.body : end);
     src.onended = () => {
-      if (this.vSrc[slot] === src) this.vSrc[slot] = null;
+      if (this.vSrc[slot] === src) {
+        this.vSrc[slot] = null;
+        this.vGain[slot] = null;
+      }
       src.disconnect();
     };
     this.plays[q.id] = (this.plays[q.id] ?? 0) + 1;
     return true;
+  }
+
+  /** Fade a stolen voice out quickly (a bare stop would click). */
+  private cut(slot: number, now: number): void {
+    const p = this.vGain[slot]?.gain;
+    p?.cancelScheduledValues(now);
+    p?.setTargetAtTime(0, now, CUT_S / 4);
+    try { this.vSrc[slot]?.stop(now + CUT_S); } catch { /* already stopped */ }
   }
 
   /** Duck the score under heavy fire; `load` 0–1 (fast down, slow recovery). */
@@ -405,7 +426,7 @@ export class Mixer {
     const out = bus === 'amb' ? this.ambBus : bus === 'far' ? this.far : this.near;
     // A recorded loop carries its manifest gain on a fixed trim stage (callers drive `gain`).
     const trim = c.createGain();
-    trim.gain.value = rec?.gain ?? 1;
+    trim.gain.value = (rec?.gain ?? 1) * LEVELS.loops;
     src.connect(filter).connect(trim).connect(gain).connect(pan).connect(out);
     src.start(c.currentTime + 0.01, Math.random() * buf.duration);
     this.loops++;

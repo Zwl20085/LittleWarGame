@@ -24,11 +24,19 @@ export interface Settings {
 }
 
 const KEY = 'lwg.settings';
-const DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.55, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false };
+/** The 5.1.0 music default: far too loud over the battle. */
+const OLD_VOL_MUSIC = 0.55;
+export const SETTINGS_DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.4, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false };
+const DEFAULTS = SETTINGS_DEFAULTS;
 const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'medium', 'low'];
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const vol = (v: unknown, d: number): number => (Number.isFinite(Number(v ?? d)) ? clamp(Number(v ?? d), 0, 1) : d);
+
+/** Every settings change saves all fields, so an untouched old music default moves to the new one. */
+export function migrateMusicVolume(saved: unknown): number {
+  return saved === OLD_VOL_MUSIC ? DEFAULTS.volMusic : vol(saved, DEFAULTS.volMusic);
+}
 
 function load(): Settings {
   try {
@@ -40,7 +48,7 @@ function load(): Settings {
       smoke: clamp(Number(v.smoke ?? DEFAULTS.smoke), 0, 1.5),
       shake: typeof v.shake === 'boolean' ? v.shake : DEFAULTS.shake,
       volMaster: vol(v.volMaster, DEFAULTS.volMaster),
-      volMusic: vol(v.volMusic, DEFAULTS.volMusic),
+      volMusic: migrateMusicVolume(v.volMusic),
       volSfx: vol(v.volSfx, DEFAULTS.volSfx),
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       checkUpdates: typeof v.checkUpdates === 'boolean' ? v.checkUpdates : DEFAULTS.checkUpdates,

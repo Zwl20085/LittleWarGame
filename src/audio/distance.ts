@@ -42,6 +42,8 @@ export interface Ear {
   /** Visible ground half-height (m) and viewport aspect. */
   halfH: number;
   aspect: number;
+  /** Visible ground half-depth over half-height (1 / sin of the camera elevation). */
+  depth: number;
 }
 
 /** What the ear hears of a source (filled into a caller-owned scratch object). */
@@ -59,7 +61,7 @@ export type ZoomBand = 'close' | 'mid' | 'far';
 
 export const newHeard = (): Heard => ({ gain: 0, cutoff: 20000, delay: 0, pan: 0, wet: 0, dist: 0 });
 
-export const newEar = (): Ear => ({ x: 0, z: 0, rightX: 1, rightZ: 0, halfH: 100, aspect: 16 / 9 });
+export const newEar = (): Ear => ({ x: 0, z: 0, rightX: 1, rightZ: 0, halfH: 100, aspect: 16 / 9, depth: Math.SQRT2 });
 
 /** Level at an effective distance (m). */
 export function levelAt(d: number): number {

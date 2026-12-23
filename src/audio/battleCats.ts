@@ -1,8 +1,8 @@
 /**
  * Battle sound categories (data): which bank sound each category plays at each zoom band,
- * its cooldown, concurrency cap, level, priority and contribution to battle intensity.
- * BattleListener aggregates every frame's events per category and voices at most one per
- * cooldown, so 1,300 units firing never turn into white noise or overrun the voice budget.
+ * its spacing, concurrency cap, level, priority and contribution to battle intensity.
+ * BattleListener queues every shot per category and starts the best ones (in view first) no
+ * closer together than the spacing, so 1,300 units firing never overrun the voice budget.
  */
 import type { SoundId } from './recipes';
 import { PRIO } from './voices';
@@ -15,22 +15,25 @@ export const C = {
 
 export interface CatDef {
   readonly name: string;
-  /** Sound per zoom band (null = not voiced at that band; small arms then feed the bed). */
+  /** Sound per zoom band (null = not voiced at that band). */
   readonly close: SoundId | null;
   readonly mid: SoundId | null;
   readonly far: SoundId | null;
-  /** Cooldown range (s) between voices of this category. */
+  /** Shortest gap range (s) between voices of this category. */
   readonly cd: readonly [number, number];
+  /** Concurrent voices; past `body` seconds a voice is only tail and may be replaced. */
   readonly max: number;
+  readonly body: number;
   readonly base: number;
+  /** Priority in view; the same shot outside the view plays at PRIO.distant. */
   readonly prio: number;
   /** Battle-intensity contribution per event at full level. */
   readonly energy: number;
-  /** Small arms: feeds the distant small-arms bed; heavy: feeds the artillery bed. */
+  /** Fighting outside the view feeds the distant beds: small arms or artillery. */
   readonly bed: 'small' | 'heavy' | null;
   /**
-   * Source power relative to a rifle: louder sources carry farther (heard level is
-   * min(1, distance level × power)), so a howitzer still booms on the horizon.
+   * Source power relative to a rifle: louder sources carry farther beyond the view edge
+   * (shots.ts), so a howitzer still booms on the horizon.
    */
   readonly power: number;
 }
@@ -39,27 +42,27 @@ const near = PRIO.near;
 const own = PRIO.own;
 
 export const CATS: readonly CatDef[] = [
-  { name: 'rifle', close: 'rifleCrack', mid: 'rifleVolley', far: null, cd: [0.07, 0.16], max: 5, base: 0.42, prio: near, energy: 0.004, bed: 'small' , power: 1 },
-  { name: 'mgFast', close: 'mgFast', mid: 'mgFast', far: null, cd: [0.35, 0.6], max: 3, base: 0.36, prio: near, energy: 0.006, bed: 'small' , power: 1.2 },
-  { name: 'mgSlow', close: 'mgSlow', mid: 'mgSlow', far: null, cd: [0.45, 0.8], max: 3, base: 0.4, prio: near, energy: 0.006, bed: 'small' , power: 1.3 },
-  { name: 'cannonL', close: 'cannonL', mid: 'cannonL', far: 'cannonL', cd: [0.18, 0.35], max: 3, base: 0.55, prio: near, energy: 0.04, bed: 'heavy' , power: 2 },
-  { name: 'cannonM', close: 'cannonM', mid: 'cannonM', far: 'cannonM', cd: [0.2, 0.4], max: 3, base: 0.62, prio: near, energy: 0.05, bed: 'heavy' , power: 2.5 },
-  { name: 'cannonH', close: 'cannonH', mid: 'cannonH', far: 'cannonH', cd: [0.25, 0.45], max: 3, base: 0.7, prio: near, energy: 0.06, bed: 'heavy' , power: 3 },
-  { name: 'at', close: 'atGun', mid: 'atGun', far: 'atGun', cd: [0.2, 0.4], max: 3, base: 0.6, prio: near, energy: 0.04, bed: 'heavy' , power: 2.5 },
-  { name: 'mortar', close: 'mortarTube', mid: 'mortarTube', far: null, cd: [0.25, 0.45], max: 2, base: 0.4, prio: near, energy: 0.02, bed: 'small' , power: 1.5 },
-  { name: 'howitzer', close: 'howReport', mid: 'howReport', far: 'howFar', cd: [0.3, 0.6], max: 2, base: 0.75, prio: near, energy: 0.06, bed: 'heavy' , power: 4 },
-  { name: 'expMortar', close: 'expMortar', mid: 'expMortar', far: 'expMortar', cd: [0.12, 0.25], max: 3, base: 0.6, prio: near, energy: 0.05, bed: 'heavy' , power: 2.5 },
-  { name: 'expSmall', close: 'expSmall', mid: 'expSmall', far: null, cd: [0.12, 0.25], max: 4, base: 0.45, prio: near, energy: 0.04, bed: 'heavy' , power: 1.5 },
-  { name: 'expMedium', close: 'expMedium', mid: 'expMedium', far: 'expMedium', cd: [0.2, 0.35], max: 3, base: 0.7, prio: near, energy: 0.09, bed: 'heavy' , power: 3 },
-  { name: 'expHeavy', close: 'expHeavy', mid: 'expHeavy', far: 'expHeavy', cd: [0.25, 0.45], max: 3, base: 0.85, prio: near, energy: 0.12, bed: 'heavy' , power: 4 },
-  { name: 'armourHit', close: 'armourHit', mid: 'armourHit', far: null, cd: [0.15, 0.35], max: 2, base: 0.42, prio: near, energy: 0.03, bed: null , power: 1.2 },
-  { name: 'ricochet', close: 'ricochet', mid: null, far: null, cd: [0.9, 1.8], max: 1, base: 0.14, prio: near, energy: 0, bed: null , power: 0.8 },
-  { name: 'brewUp', close: 'brewUp', mid: 'brewUp', far: 'brewUp', cd: [0.25, 0.5], max: 2, base: 0.8, prio: own, energy: 0.15, bed: 'heavy' , power: 3 },
-  { name: 'whistle', close: 'mortarWhistle', mid: 'mortarWhistle', far: null, cd: [0.7, 1.3], max: 2, base: 0.3, prio: own, energy: 0, bed: null , power: 1 },
-  { name: 'arrival', close: 'shellArrival', mid: 'shellArrival', far: null, cd: [0.6, 1.1], max: 2, base: 0.42, prio: own, energy: 0, bed: null , power: 1.5 },
-  { name: 'collapse', close: 'collapse', mid: 'collapse', far: 'collapse', cd: [0.3, 0.6], max: 2, base: 0.7, prio: near, energy: 0.08, bed: 'heavy' , power: 3 },
-  { name: 'buildingHit', close: 'buildingHit', mid: 'buildingHit', far: null, cd: [0.2, 0.4], max: 2, base: 0.55, prio: near, energy: 0.06, bed: 'heavy' , power: 2 },
-  { name: 'bridge', close: 'bridgeBlow', mid: 'bridgeBlow', far: 'bridgeBlow', cd: [1, 1.5], max: 1, base: 0.95, prio: own, energy: 0.2, bed: 'heavy' , power: 5 },
+  { name: 'rifle', close: 'rifleCrack', mid: 'rifleCrack', far: 'rifleCrack', cd: [0.04, 0.09], max: 10, base: 0.62, prio: near, energy: 0.004, bed: 'small', power: 1, body: 0.4 },
+  { name: 'mgFast', close: 'mgFast', mid: 'mgFast', far: 'mgFast', cd: [0.12, 0.25], max: 5, base: 0.54, prio: near, energy: 0.006, bed: 'small', power: 1.2, body: 0.8 },
+  { name: 'mgSlow', close: 'mgSlow', mid: 'mgSlow', far: 'mgSlow', cd: [0.15, 0.3], max: 5, base: 0.66, prio: near, energy: 0.006, bed: 'small', power: 1.3, body: 1.2 },
+  { name: 'cannonL', close: 'cannonL', mid: 'cannonL', far: 'cannonL', cd: [0.1, 0.2], max: 4, base: 0.85, prio: own, energy: 0.04, bed: 'heavy', power: 2, body: 1 },
+  { name: 'cannonM', close: 'cannonM', mid: 'cannonM', far: 'cannonM', cd: [0.1, 0.2], max: 4, base: 0.95, prio: own, energy: 0.05, bed: 'heavy', power: 2.5, body: 1.2 },
+  { name: 'cannonH', close: 'cannonH', mid: 'cannonH', far: 'cannonH', cd: [0.12, 0.25], max: 3, base: 1.05, prio: own, energy: 0.06, bed: 'heavy', power: 3, body: 1.4 },
+  { name: 'at', close: 'atGun', mid: 'atGun', far: 'atGun', cd: [0.1, 0.2], max: 4, base: 0.95, prio: own, energy: 0.04, bed: 'heavy', power: 2.5, body: 1.2 },
+  { name: 'mortar', close: 'mortarTube', mid: 'mortarTube', far: 'mortarTube', cd: [0.12, 0.25], max: 4, base: 0.8, prio: own, energy: 0.02, bed: 'small', power: 2, body: 0.5 },
+  { name: 'howitzer', close: 'howReport', mid: 'howReport', far: 'howFar', cd: [0.15, 0.3], max: 4, base: 1.15, prio: own, energy: 0.06, bed: 'heavy', power: 4, body: 1 },
+  { name: 'expMortar', close: 'expMortar', mid: 'expMortar', far: 'expMortar', cd: [0.08, 0.16], max: 5, base: 1, prio: own, energy: 0.05, bed: 'heavy', power: 2.5, body: 0.6 },
+  { name: 'expSmall', close: 'expSmall', mid: 'expSmall', far: 'expSmall', cd: [0.1, 0.2], max: 4, base: 0.6, prio: near, energy: 0.04, bed: 'heavy', power: 1.5, body: 0.8 },
+  { name: 'expMedium', close: 'expMedium', mid: 'expMedium', far: 'expMedium', cd: [0.12, 0.25], max: 4, base: 1, prio: own, energy: 0.09, bed: 'heavy', power: 3, body: 1.4 },
+  { name: 'expHeavy', close: 'expHeavy', mid: 'expHeavy', far: 'expHeavy', cd: [0.12, 0.25], max: 4, base: 1.25, prio: own, energy: 0.12, bed: 'heavy', power: 4, body: 1.8 },
+  { name: 'armourHit', close: 'armourHit', mid: 'armourHit', far: null, cd: [0.15, 0.35], max: 2, base: 0.3, prio: near, energy: 0.03, bed: null, power: 1.2, body: 0.4 },
+  { name: 'ricochet', close: 'ricochet', mid: null, far: null, cd: [0.9, 1.8], max: 1, base: 0.14, prio: near, energy: 0, bed: null, power: 0.8, body: 0.4 },
+  { name: 'brewUp', close: 'brewUp', mid: 'brewUp', far: 'brewUp', cd: [0.25, 0.5], max: 2, base: 1, prio: own, energy: 0.15, bed: 'heavy', power: 3, body: 2 },
+  { name: 'whistle', close: 'mortarWhistle', mid: 'mortarWhistle', far: null, cd: [0.7, 1.3], max: 2, base: 0.3, prio: own, energy: 0, bed: null, power: 1, body: 1.5 },
+  { name: 'arrival', close: 'shellArrival', mid: 'shellArrival', far: null, cd: [0.6, 1.1], max: 2, base: 0.42, prio: own, energy: 0, bed: null, power: 1.5, body: 1.5 },
+  { name: 'collapse', close: 'collapse', mid: 'collapse', far: 'collapse', cd: [0.3, 0.6], max: 2, base: 0.75, prio: near, energy: 0.08, bed: 'heavy', power: 3, body: 4 },
+  { name: 'buildingHit', close: 'buildingHit', mid: 'buildingHit', far: 'buildingHit', cd: [0.2, 0.4], max: 3, base: 0.9, prio: own, energy: 0.06, bed: 'heavy', power: 2.5, body: 1.5 },
+  { name: 'bridge', close: 'bridgeBlow', mid: 'bridgeBlow', far: 'bridgeBlow', cd: [1, 1.5], max: 1, base: 1.1, prio: own, energy: 0.2, bed: 'heavy', power: 5, body: 3 },
 ];
 
 /** Category of a firing weapon (weapon ids from docs/data/weapons.csv). */

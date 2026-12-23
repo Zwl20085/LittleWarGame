@@ -8,6 +8,7 @@ import { Ambience, type Season } from './ambience';
 import { BattleListener, type BridgeReader } from './battle';
 import { isMusicEvent, type MusicEventKind } from './director';
 import { FortuneWatch } from './fortune';
+import { LEVELS } from './levels';
 import { LossWatch } from './losses';
 import { menuIntensity } from './menu';
 import { Mixer, newReq, PRIO } from './mixer';
@@ -26,8 +27,6 @@ export interface SessionOptions {
 }
 
 const CAT_UI = 15;
-/** Battle effects sit a little under the score and UI cues (never fatiguing). */
-const SFX_TRIM = 0.7;
 const TOTAL_BUFFERS = SOUND_IDS.reduce((n, id) => n + RECIPES[id].variants, 0);
 /** Menu theme driver period (ms) while no match session drives the score. */
 const MENU_TICK_MS = 50;
@@ -319,9 +318,9 @@ export class AudioEngine {
     const sq = (v: number): number => v * v;
     m.master.gain.setTargetAtTime(s.muted ? 0 : sq(s.volMaster), t, 0.05);
     // Paused: the score is ducked (not stopped) so the pause dossier stays calm.
-    m.musicBus.gain.setTargetAtTime(sq(s.volMusic) * 0.9 * (this.paused ? 0.35 : 1), t, 0.25);
-    m.sfxBus.gain.setTargetAtTime(sq(s.volSfx) * SFX_TRIM, t, 0.05);
-    m.uiBus.gain.setTargetAtTime(sq(s.volSfx) * 0.9, t, 0.05);
+    m.musicBus.gain.setTargetAtTime(sq(s.volMusic) * LEVELS.music * (this.paused ? LEVELS.pausedMusic : 1), t, 0.25);
+    m.sfxBus.gain.setTargetAtTime(sq(s.volSfx) * LEVELS.sfx, t, 0.05);
+    m.uiBus.gain.setTargetAtTime(sq(s.volSfx) * LEVELS.ui, t, 0.05);
     this.sfxLevel = s.muted ? 0 : Math.min(1, sq(s.volSfx) * 1.25);
     this.music?.setAudible(!s.muted && s.volMaster > 0.001 && s.volMusic > 0.001);
   }
@@ -382,6 +381,7 @@ export class AudioEngine {
       updateMs: s ? Math.round(s.costMs * 1000) / 1000 : 0,
       hot: L ? [Math.round(L.hotX), Math.round(L.hotZ)] : null,
       rates: L?.rates() ?? {},
+      totals: L?.totals() ?? {},
       plays: m ? { ...m.plays } : {},
     };
   }

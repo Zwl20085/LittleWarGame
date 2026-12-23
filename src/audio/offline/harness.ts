@@ -4,8 +4,12 @@
  * VehicleSounds, Ambience, Music) at 44.1 kHz stereo, then masters each file to about
  * -16 LUFS (wav.ts) and hands back a 16-bit WAV. Driven by .probe/5.1/audio/tools/render.mjs.
  */
+import type { CameraRig } from '../../render/camera';
+import type { World } from '../../sim/world';
 import { Ambience } from '../ambience';
 import { BattleListener } from '../battle';
+import { SETTINGS_DEFAULTS } from '../../ui/settings';
+import { LEVELS } from '../levels';
 import { menuIntensity } from '../menu';
 import { Mixer, newReq } from '../mixer';
 import { Music, type MusicMode } from '../music';
@@ -24,7 +28,8 @@ import { encodeWav16, masterTo, type MasterReport } from './wav';
 const SR = 44100;
 const STEP = 1 / 60;
 /** Default slider positions (settings.ts DEFAULTS) as the engine squares them. */
-const VOL = { master: 0.8 * 0.8, music: 0.55 * 0.55 * 0.9, sfx: 0.8 * 0.8 * 0.7 };
+const D = SETTINGS_DEFAULTS;
+const VOL = { master: D.volMaster ** 2, music: D.volMusic ** 2 * LEVELS.music, sfx: D.volSfx ** 2 * LEVELS.sfx };
 
 const bank = new Map<string, Float32Array>();
 const orchestra = new Map<string, MusicSample>();
@@ -229,6 +234,42 @@ async function renderMusic(name: string): Promise<RenderResult> {
   return finish(name, buf, t0, { notesPerSec: Math.round(music.notesPerSec * 10) / 10, tracks: [...new Set([...titles].map((x) => x.replace(/^\d+s /, '')))].join(' | ') });
 }
 
+/** One frame of a fight recorded from the running game (events, falling shells, camera). */
+export interface ReplayFrame {
+  readonly dt: number;
+  /** x, z, yaw, visible half-height, aspect, elevation (deg). */
+  readonly cam: readonly [number, number, number, number, number, number];
+  readonly fx: readonly { readonly t: string; readonly pos: { x: number; y: number; z: number }; readonly armour?: boolean; readonly bld?: number }[];
+  readonly pr: readonly object[];
+}
+
+/** A recorded fight through the live mix at its real level (no loudness mastering), with or without music. */
+async function renderReplay(frames: readonly ReplayFrame[], withMusic: boolean): Promise<RenderResult> {
+  const t0 = performance.now();
+  const seconds = frames.reduce((s, f) => s + f.dt, 0);
+  const { ctx, mix } = await makeMixer(seconds);
+  const battle = new BattleListener(mix, null);
+  const deck = withMusic && mix.samples ? new MusicDeck(ctx, mix.musicIn, mix.samples, false) : null;
+  await deck?.preload(['battle']);
+  deck?.setMood('battle');
+  let i = 0;
+  let next = 0;
+  const buf = await run(ctx, seconds, (t) => {
+    for (; i < frames.length && next <= t; next += frames[i++].dt) {
+      const f = frames[i];
+      const [x, z, yaw, halfHeight, aspect, elevationDeg] = f.cam;
+      const at = (px: number, pz: number): number => f.fx.find((e) => e.pos.x === px && e.pos.z === pz)?.bld ?? 0;
+      const w = {
+        fx: f.fx, projectiles: f.pr, aliveUnits: f.fx.filter((e) => e.armour).map((e) => ({ def: { kind: 'vehicle' }, pos: e.pos })),
+        terrain: { buildingH: at, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } },
+      } as unknown as World;
+      battle.update(f.dt, w, { target: { x, y: 0, z }, yaw, halfHeight, aspect, elevationDeg } as unknown as CameraRig, false, true);
+      mix.duckMusic(battle.intensity * 0.8);
+    }
+  });
+  return finish('replay', buf, t0, { voicePeak: mix.voicePeak, stolen: mix.stolen }, 0);
+}
+
 async function render(name: string): Promise<RenderResult> {
   if (name.startsWith('battle-')) return renderScene(name);
   if (name.startsWith('music-')) return renderMusic(name);
@@ -245,5 +286,5 @@ function jobs(): string[] {
   return [...reels(probe).map((r) => r.file), ...FRAMINGS.map((f) => f.name), ...Object.keys(MUSIC_JOBS)];
 }
 
-(window as unknown as { audioRender: unknown }).audioRender = { render, jobs };
+(window as unknown as { audioRender: unknown }).audioRender = { render, renderReplay, jobs };
 document.title = 'audio-render-ready';

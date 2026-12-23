@@ -4,10 +4,18 @@ import type { World } from '../sim/world';
 import { C, CATS, heCategory, shellCategory, weaponCategory } from './battleCats';
 import { farness, hear, newEar, newHeard, zoomBand, type Ear, type ZoomBand } from './distance';
 import { newReq, PRIO, type LoopVoice, type Mixer, type PlayReq } from './mixer';
+import type { SoundId } from './recipes';
+import { newPlaced, placeShot, ShotQueue } from './shots';
 
 const N = C.Count;
-/** Gain under which an event is not worth aggregating at all. */
-const AUDIBLE = 0.012;
+/** Gain under which a shot is not worth a voice. */
+const AUDIBLE = 0.02;
+/** Wait before a category at its cap asks for a voice again (s). */
+const RETRY_S = 0.04;
+/** Share of a category's voices that shots outside the view may take. */
+const OFF_SHARE = 0.5;
+/** Ceilings of the looped distant layer; it only follows fighting outside the view. */
+const BEDS = { small: 0.16, heavy: 0.18, rumble: 0.18, underFire: 0.7 } as const;
 /** At most this many AP impacts per frame are checked for a vehicle under them. */
 const AP_CHECKS = 8;
 
@@ -21,25 +29,14 @@ export type BridgeReader = (w: World) => BridgeFeed | null;
 
 /**
  * Listens to the battle: reads `world.fx` (without consuming it) and the projectiles,
- * hears every event through the camera-ear distance model (distance.ts), aggregates per
- * category and fires at most one voice per category cooldown. Small arms too far to voice
- * shot by shot, and the sheer amount of fighting in view, drive two battle beds instead.
+ * places every shot relative to the view (shots.ts) and gives each its own voice, shots in
+ * view first. Fighting outside the view also feeds a quiet distant layer (two looped beds).
  */
 export class BattleListener {
-  // Per-frame aggregation (loudest event wins; sum feeds the crowd boost).
-  private readonly fBest = new Float64Array(N);
-  private readonly fSum = new Float64Array(N);
-  private readonly fPan = new Float64Array(N);
-  private readonly fCut = new Float64Array(N);
-  private readonly fDelay = new Float64Array(N);
-  private readonly fWet = new Float64Array(N);
-  // Pending (carried across frames until a voice fires).
-  private readonly pBest = new Float64Array(N);
-  private readonly pSum = new Float64Array(N);
-  private readonly pPan = new Float64Array(N);
-  private readonly pCut = new Float64Array(N);
-  private readonly pDelay = new Float64Array(N);
-  private readonly pWet = new Float64Array(N);
+  private readonly queue = new ShotQueue(N);
+  private readonly placed = newPlaced();
+  /** Totals per category: events and voices, all and in view (debug / QA). */
+  private readonly total = { ev: new Float64Array(N), play: new Float64Array(N), view: new Float64Array(N), viewPlay: new Float64Array(N) };
   private readonly cd = new Float64Array(N);
   private readonly evAcc = new Float64Array(N);
   private readonly playAcc = new Float64Array(N);
@@ -81,34 +78,31 @@ export class BattleListener {
 
   constructor(private readonly mix: Mixer, private readonly bridges: BridgeReader | null = null) {}
 
-  /** Accumulate one positioned event into a category. */
+  /** Take in one positioned event: a candidate voice, plus battle intensity and the beds. */
   private add(c: number, x: number, z: number, scale: number): void {
     this.evAcc[c]++;
+    this.total.ev[c]++;
     const def = CATS[c];
-    const h = hear(this.ear, x, z, this.heard);
-    const w = Math.min(1, h.gain * def.power) * scale;
+    const w = Math.min(1, hear(this.ear, x, z, this.heard).gain * def.power) * scale;
     if (def.energy * w >= this.hotE) {
       this.hotE = def.energy * w;
       this.hotX = x;
       this.hotZ = z;
     }
-    if (def.bed === 'small') this.smallE += w;
+    if (w >= AUDIBLE) this.localEnergy += def.energy * w;
+    else if (def.energy >= 0.04) this.distantEnergy += def.energy * scale;
+    const p = placeShot(this.ear, x, z, def.power, this.placed);
+    p.gain *= scale;
+    if (p.inView) this.total.view[c]++;
+    else if (def.bed === 'small') this.smallE += w;
     else if (def.bed === 'heavy') this.heavyE += w * def.energy * 10;
-    const sound = this.band === 'close' ? def.close : this.band === 'mid' ? def.mid : def.far;
-    if (!sound || w < AUDIBLE) {
-      this.culled++;
-      if (def.energy >= 0.04) this.distantEnergy += def.energy * scale;
-      return;
-    }
-    this.localEnergy += def.energy * w;
-    this.fSum[c] += w;
-    if (w > this.fBest[c]) {
-      this.fBest[c] = w;
-      this.fPan[c] = h.pan;
-      this.fCut[c] = h.cutoff;
-      this.fDelay[c] = h.delay;
-      this.fWet[c] = h.wet;
-    }
+    if (!this.soundOf(c) || p.gain * def.base < AUDIBLE || !this.queue.push(c, p)) this.culled++;
+  }
+
+  /** The bank sound of a category at the current zoom (null = silent there). */
+  private soundOf(c: number): SoundId | null {
+    const def = CATS[c];
+    return this.band === 'close' ? def.close : this.band === 'mid' ? def.mid : def.far;
   }
 
   private setListener(rig: CameraRig): void {
@@ -119,6 +113,7 @@ export class BattleListener {
     e.rightZ = -Math.cos(rig.yaw);
     e.halfH = rig.halfHeight;
     e.aspect = Math.max(0.5, rig.aspect);
+    e.depth = 1 / Math.sin(((rig.elevationDeg || 45) * Math.PI) / 180);
     this.band = zoomBand(e.halfH);
     this.far = farness(e.halfH);
     this.zoomGain = 1 - 0.75 * this.far;
@@ -127,8 +122,6 @@ export class BattleListener {
   update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean): void {
     this.setListener(rig);
     this.hotE *= Math.exp(-dt / 3);
-    this.fBest.fill(0);
-    this.fSum.fill(0);
     if (feed) {
       this.readFx(w);
       if (!paused) {
@@ -175,45 +168,53 @@ export class BattleListener {
     }
   }
 
-  /** Fire at most one voice per category whose cooldown has elapsed. */
+  /** Start the best waiting shot of every category whose spacing has elapsed. */
   private fire(dt: number): void {
-    const decay = Math.exp(-dt / 0.25);
-    const q = this.req;
+    const p = this.placed;
     for (let c = 0; c < N; c++) {
-      const fb = this.fBest[c];
-      this.pBest[c] *= decay;
-      this.pSum[c] = this.pSum[c] * decay + this.fSum[c];
-      if (fb > 0 && fb >= this.pBest[c]) {
-        this.pBest[c] = fb;
-        this.pPan[c] = this.fPan[c];
-        this.pCut[c] = this.fCut[c];
-        this.pDelay[c] = this.fDelay[c];
-        this.pWet[c] = this.fWet[c];
-      }
       this.cd[c] -= dt;
-      if (this.cd[c] > 0 || this.pBest[c] < AUDIBLE || c === C.Whistle || c === C.Arrival) continue;
-      const def = CATS[c];
-      const sound = this.band === 'close' ? def.close : this.band === 'mid' ? def.mid : def.far;
+      if (this.cd[c] > 0) continue;
+      const i = this.queue.best(c);
+      const sound = i < 0 ? null : this.soundOf(c);
       if (!sound) continue;
-      // Busy battlefields thin out small-arms triggers instead of stacking them.
-      const busy = def.bed === 'small' ? 1 + this.combat : 1;
-      this.cd[c] = (def.cd[0] + Math.random() * (def.cd[1] - def.cd[0])) * busy;
-      const crowd = Math.min(1.8, 1 + 0.3 * Math.log2(Math.max(1, this.pSum[c] / this.pBest[c])));
-      q.id = sound;
-      q.variant = -1;
-      q.gain = def.base * this.pBest[c] * crowd;
-      q.pan = this.pPan[c];
-      q.cutoff = this.pCut[c];
-      q.rate = 0.95 + Math.random() * 0.1;
-      q.delay = this.pDelay[c] + Math.random() * 0.03;
-      q.bus = this.pWet[c] > 0.45 ? 'far' : 'near';
-      q.prio = def.prio;
-      q.cat = c;
-      q.catMax = def.max;
-      if (this.mix.play(q)) this.playAcc[c]++;
-      this.pBest[c] = 0;
-      this.pSum[c] = 0;
+      this.queue.read(i, p);
+      // Refused (every voice of the category is fresh): the shot waits its turn in the queue.
+      if (!this.start(c, sound)) {
+        this.cd[c] = RETRY_S;
+        continue;
+      }
+      this.queue.drop(i);
+      const [lo, hi] = CATS[c].cd;
+      this.cd[c] = lo + Math.random() * (hi - lo);
     }
+    this.queue.tick(dt);
+  }
+
+  /** Voice the placed shot. */
+  private start(c: number, sound: SoundId): boolean {
+    const def = CATS[c];
+    const p = this.placed;
+    const q = this.req;
+    q.id = sound;
+    q.variant = -1;
+    q.gain = def.base * p.gain * (0.88 + Math.random() * 0.24);
+    q.pan = p.pan;
+    q.cutoff = p.cutoff;
+    q.rate = 0.94 + Math.random() * 0.12;
+    q.delay = p.delay + Math.random() * 0.02;
+    q.bus = p.inView && this.band !== 'far' ? 'near' : 'far';
+    // At the default zoom both recording distances fit: twice the takes, less repetition.
+    q.take = this.band === 'mid' && Math.random() < 0.5 ? 'distant' : '';
+    q.prio = p.inView ? def.prio : PRIO.distant;
+    q.cat = c;
+    // Fire outside the view may fill at most half of a category: a sparse distant layer.
+    q.catMax = p.inView ? def.max : Math.ceil(def.max * OFF_SHARE);
+    q.body = def.body;
+    if (!this.mix.play(q)) return false;
+    this.playAcc[c]++;
+    this.total.play[c]++;
+    if (p.inView) this.total.viewPlay[c]++;
+    return true;
   }
 
   /** Incoming bombs and shells near the view whistle or rush in just before they land. */
@@ -232,8 +233,8 @@ export class BattleListener {
       if (this.whistled.includes(p.id)) continue;
       const def = CATS[c];
       if (this.cd[c] > 0 || this.mix.catCount(c) >= def.max) continue;
-      const heard = hear(this.ear, p.pos.x, p.pos.z, this.heard);
-      if (heard.gain < 0.08) continue;
+      const heard = placeShot(this.ear, p.pos.x, p.pos.z, def.power, this.placed);
+      if (!heard.inView && heard.gain < 0.2) continue;
       this.whistled[this.whistleHead] = p.id;
       this.whistleHead = (this.whistleHead + 1) % this.whistled.length;
       this.cd[c] = def.cd[0] + Math.random() * (def.cd[1] - def.cd[0]);
@@ -251,6 +252,8 @@ export class BattleListener {
       q.prio = PRIO.own;
       q.cat = c;
       q.catMax = def.max;
+      q.body = def.body;
+      q.take = '';
       if (this.mix.play(q)) this.playAcc[c]++;
     }
   }
@@ -270,7 +273,7 @@ export class BattleListener {
     this.bridgeSeen = seen;
   }
 
-  /** Battle beds: distant small arms and artillery that follow the amount of fighting in view. */
+  /** Distant layer: looped small arms and artillery beds for the fighting outside the view only. */
   private updateBeds(silent: boolean): void {
     const t = this.mix.ctx.currentTime;
     this.rumble ??= this.mix.loop('rumble', 0, 'amb');
@@ -283,9 +286,11 @@ export class BattleListener {
     this.heavyE = 0;
     this.bedSmallLevel = this.bedSmallLevel * k + (1 - k) * smallRate;
     this.bedHeavyLevel = this.bedHeavyLevel * k + (1 - k) * heavyRate;
-    const smallT = silent ? 0 : bedLevel(this.bedSmallLevel, 0.6, 0.2 + 0.8 * this.far) * 0.5;
-    const heavyT = silent ? 0 : bedLevel(this.bedHeavyLevel, 0.25, 0.35 + 0.65 * this.far) * 0.55;
-    const rumbleT = silent ? 0 : Math.min(0.5, this.distantEnergy * 0.4 + this.combat * 0.1 + heavyT * 0.4);
+    // Fighting in view pushes the loops further down: what is on screen is heard shot by shot.
+    const room = silent ? 0 : 1 - BEDS.underFire * (1 - Math.exp(-this.localEnergy / 1.2));
+    const smallT = bedLevel(this.bedSmallLevel, 0.6, BEDS.small) * room;
+    const heavyT = bedLevel(this.bedHeavyLevel, 0.25, BEDS.heavy) * room;
+    const rumbleT = Math.min(BEDS.rumble, this.distantEnergy * 0.2 + this.combat * 0.05) * room;
     const tc = silent ? 0.6 : 1.2;
     this.bedSmall?.gain.gain.setTargetAtTime(smallT, t, tc);
     this.bedArty?.gain.gain.setTargetAtTime(heavyT, t, tc);
@@ -324,6 +329,14 @@ export class BattleListener {
   rates(): Record<string, { ev: number; play: number }> {
     const out: Record<string, { ev: number; play: number }> = {};
     for (let c = 0; c < N; c++) out[CATS[c].name] = { ev: Math.round(this.evRate[c] * 10) / 10, play: Math.round(this.playRate[c] * 10) / 10 };
+    return out;
+  }
+
+  /** Totals since the match began per category: events, voices, and both for shots in view. */
+  totals(): Record<string, { ev: number; play: number; view: number; viewPlay: number }> {
+    const out: Record<string, { ev: number; play: number; view: number; viewPlay: number }> = {};
+    const t = this.total;
+    for (let c = 0; c < N; c++) out[CATS[c].name] = { ev: t.ev[c], play: t.play[c], view: t.view[c], viewPlay: t.viewPlay[c] };
     return out;
   }
 

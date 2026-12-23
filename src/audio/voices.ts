@@ -3,13 +3,15 @@
  * number of slots, per-category caps, and priority stealing: a new sound takes a free slot,
  * else the lowest-priority voice closest to finishing (never one of higher priority). When
  * the pool is busy, faint low-priority sounds are refused outright so loud and important
- * ones keep their headroom. No allocation per claim.
+ * ones keep their headroom. A category at its cap gives up a voice of lower priority, or one
+ * already past its body (recorded reports carry seconds of tail), but never a fresh equal one.
+ * No allocation per claim.
  */
 
 /** Hard cap on concurrent one-shot voices (loops and music are separate). */
-export const MAX_VOICES = 32;
+export const MAX_VOICES = 48;
 /** Above this many active voices, faint background sounds are refused. */
-export const BUSY_VOICES = 22;
+export const BUSY_VOICES = 36;
 /** "Faint" for the busy rule. */
 export const FAINT_GAIN = 0.06;
 
@@ -24,6 +26,8 @@ export interface Claim {
 
 export class VoicePool {
   readonly end: Float64Array;
+  /** When a voice has said its piece: past this it may be cut for a new one of its category. */
+  readonly body: Float64Array;
   readonly prio: Int8Array;
   readonly cat: Int16Array;
   peak = 0;
@@ -33,6 +37,7 @@ export class VoicePool {
 
   constructor(readonly size = MAX_VOICES, readonly busy = BUSY_VOICES) {
     this.end = new Float64Array(size);
+    this.body = new Float64Array(size);
     this.prio = new Int8Array(size);
     this.cat = new Int16Array(size);
   }
@@ -55,7 +60,13 @@ export class VoicePool {
     out.slot = -1;
     out.victim = -1;
     if (this.catCount(now, cat) >= catMax) {
-      this.dropped++;
+      const v = this.spent(now, prio, cat);
+      if (v < 0) this.dropped++;
+      else {
+        this.stolen++;
+        out.slot = v;
+        out.victim = v;
+      }
       return out;
     }
     let free = -1;
@@ -90,9 +101,21 @@ export class VoicePool {
     return out;
   }
 
-  /** Record a started voice in its slot. */
-  commit(slot: number, end: number, prio: number, cat: number): void {
+  /** The voice of a full category that a new sound may replace (-1 = none). */
+  private spent(now: number, prio: number, cat: number): number {
+    let at = -1;
+    for (let i = 0; i < this.size; i++) {
+      if (this.end[i] <= now || this.cat[i] !== cat || this.prio[i] > prio) continue;
+      if (this.prio[i] === prio && this.body[i] > now) continue;
+      if (at < 0 || this.prio[i] < this.prio[at] || (this.prio[i] === this.prio[at] && this.body[i] < this.body[at])) at = i;
+    }
+    return at;
+  }
+
+  /** Record a started voice in its slot (`body`: when its tail begins, default never). */
+  commit(slot: number, end: number, prio: number, cat: number, body = end): void {
     this.end[slot] = end;
+    this.body[slot] = Math.min(body, end);
     this.prio[slot] = prio;
     this.cat[slot] = cat;
   }
