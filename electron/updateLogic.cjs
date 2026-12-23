@@ -19,7 +19,7 @@ const LIMITS = Object.freeze({
   feedBytes: 1024 * 1024,
   manifestBytes: 64 * 1024,
   sigBytes: 1024,
-  bundleBytes: 64 * 1024 * 1024,
+  bundleBytes: 192 * 1024 * 1024,
   installerBytes: 512 * 1024 * 1024,
 });
 /** Launches a bundle may take without signalling ready before it is marked bad. */

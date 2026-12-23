@@ -53,6 +53,14 @@ function forge(buf: Buffer, from: string, to: string): Buffer {
   return out;
 }
 
+describe('bundle size limit', () => {
+  it('takes a signed bundle of up to 192 MiB and nothing larger', () => {
+    const max = 192 * 1024 * 1024;
+    expect(logic.validateManifest(manifestOf({ size: max })).ok).toBe(true);
+    expect(logic.validateManifest(manifestOf({ size: max + 1 })).ok).toBe(false);
+  });
+});
+
 describe('versions and minShell', () => {
   it('parses and compares versions', () => {
     expect(logic.parseSemver('v3.0.1')).toEqual([3, 0, 1]);

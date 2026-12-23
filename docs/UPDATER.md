@@ -82,6 +82,10 @@ Options: `--dist`, `--out`, `--version`, `--min-shell` and `--key <pem>`.
 process, preload API, protocol, CSP) is one the game depends on. Shells older than `minShell` get
 the installer instead of the bundle.
 
+**Bundle size.** Shells from 5.1.0 accept bundles up to 192 MiB (`LIMITS.bundleBytes`). Shells from 3.0 to 5.0 stop
+at 64 MiB: they refuse the 5.1.0 manifest (about 128 MB) and show the plain "new version" card with a link to the
+release page, so those players install 5.1 or later by hand once.
+
 ## What the shell does
 
 0. **One instance.** The shell takes `app.requestSingleInstanceLock()` before `init`. A second
@@ -158,7 +162,7 @@ States: `idle`, `unavailable`, `checking`, `up-to-date`, `available`, `downloadi
   and `release-assets.githubusercontent.com`. GitHub has redirected release downloads to that
   last host since 2025. The allow-list is checked on every redirect hop. There are no
   credentials or cookies, at most 5 redirects, a 30 s idle timeout, and size caps: feed 1 MB,
-  manifest 64 KB, signature 1 KB, bundle at its signed size (64 MB maximum), installer at its
+  manifest 64 KB, signature 1 KB, bundle at its signed size (192 MiB maximum), installer at its
   signed size. The allow-list is defence in depth; integrity comes from the signature.
 - **Order of checks.** Signature, then minShell, then size, then sha256, then the zip checks.
   Unsigned input is never parsed beyond JSON.
