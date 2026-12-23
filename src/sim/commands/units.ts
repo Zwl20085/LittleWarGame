@@ -1,28 +1,30 @@
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
-import type { Unit } from '../types';
+import { groupGoals } from '../groupOrder';
+import type { ManualTask, Unit } from '../types';
 import type { V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'resume'];
 
+/** The actor's own mobile units among `ids`, each once (dead, foreign and fixed ones are not part of the order). */
 function ownedUnits(match: Match, actor: number, ids: number[]): Unit[] {
   const out: Unit[] = [];
+  const seen = new Set<number>();
   for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
     const u = match.world.unitAlive(id);
     if (u && u.owner === actor && !u.fixed) out.push(u);
   }
   return out;
 }
 
-function formationOffset(i: number, n: number): V2 {
-  if (n <= 1) return { x: 0, z: 0 };
-  const ring = Math.floor(Math.sqrt(i));
-  const a = i * 2.399963; // golden angle
-  const r = 12 * Math.sqrt(i) + ring;
-  return { x: Math.cos(a) * r, z: Math.sin(a) * r };
-}
-
+/**
+ * One group order (docs/V6_DESIGN.md 3.3): validated once, for a group of any size. Units that cannot obey (routing; no
+ * ground they can reach near the point) are left out and counted in the outcome (`skipped`), the others obey. Only when
+ * nobody can obey does the order fail (`ROUTING` / `UNREACHABLE`).
+ */
 export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOrder' }>, actor: number): CommandOutcome {
   const w = match.world;
   if (!validUnitIds(c.unitIds) || !UNIT_ORDERS.includes(c.order)) return fail('BAD_VALUE');
@@ -33,25 +35,30 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
   }
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
-  let any = false;
-  units.forEach((u, i) => {
-    if (c.order === 'resume') {
+  if (c.order === 'resume') {
+    for (const u of units) {
       u.manual = null;
       u.queue = [];
       u.behavior = 'advance';
-      any = true;
-      return;
     }
-    if (u.routing && c.order !== 'retreat') return;
-    // Formation offsets so a group does not converge on one point.
-    const off = c.pos ? formationOffset(i, units.length) : { x: 0, z: 0 };
-    const dest = c.pos ? { x: c.pos.x + off.x, z: c.pos.z + off.z } : u.pos;
-    const task =
-      c.order === 'move' ? { type: 'move' as const, dest, arrivedAt: null, hold: false }
-      : c.order === 'moveHold' ? { type: 'move' as const, dest, arrivedAt: null, hold: true }
-      : c.order === 'attackMove' ? { type: 'attackMove' as const, dest, clearSince: null }
-      : c.order === 'retreat' ? { type: 'retreat' as const }
-      : { type: 'hold' as const, pos: { ...u.pos } };
+    return OK;
+  }
+  const able = c.order === 'retreat' ? units : units.filter((u) => !u.routing);
+  const routing = units.length - able.length;
+  if (able.length === 0) return fail('ROUTING');
+  // Goal slots so a group does not converge on one point (groupOrder.ts); an order without a point needs none.
+  const goalsFor = (c.order === 'move' || c.order === 'moveHold' || c.order === 'attackMove') && c.pos ? groupGoals(w, able, c.pos) : null;
+  const unreachable = goalsFor ? goalsFor.unreachable.length : 0;
+  if (goalsFor && goalsFor.goals.size === 0) return fail('UNREACHABLE');
+  for (const u of able) {
+    const dest: V2 | undefined = goalsFor ? goalsFor.goals.get(u.id) : u.pos;
+    if (!dest) continue;
+    const task: ManualTask =
+      c.order === 'move' ? { type: 'move', dest, arrivedAt: null, hold: false }
+      : c.order === 'moveHold' ? { type: 'move', dest, arrivedAt: null, hold: true }
+      : c.order === 'attackMove' ? { type: 'attackMove', dest, clearSince: null }
+      : c.order === 'retreat' ? { type: 'retreat' }
+      : { type: 'hold', pos: { ...u.pos } };
     if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
       u.manual = task;
@@ -59,9 +66,8 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       u.thinkAt = 0;
       u.repathAt = 0;
     }
-    any = true;
-  });
-  return any ? OK : fail('ROUTING');
+  }
+  return routing + unreachable > 0 ? { ok: true, skipped: { of: units.length, routing, unreachable } } : OK;
 }
 
 export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>, actor: number): CommandOutcome {

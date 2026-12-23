@@ -34,12 +34,162 @@ export interface MatchStats {
   readonly timeline: TimelinePoint[];
   /** Operations launched per doctrine and outcome counters (e.g. 'flank', 'siege', 'siegeAssault', 'won:flank'). */
   readonly ops: Record<string, number>;
+  /** 6.0 live battle report (docs/V6_DESIGN.md 3.4): casualties by arm and cause, a loss timeline, captures. */
+  readonly report: BattleReport;
+}
+
+/** Seconds per bucket of the casualty timeline. */
+export const REPORT_BUCKET_S = 30;
+/** Buckets kept (6 h of game time); later losses are added to the last one. */
+export const REPORT_MAX_BUCKETS = 720;
+/** Captures kept in the list (the newest); the per-side counters keep counting past it. */
+export const REPORT_MAX_CAPTURES = 300;
+
+/**
+ * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
+ * pillbox or a bridge span coming down with the unit in or on it.
+ */
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'fortGun', 'mine', 'collapse', 'other'] as const;
+export type ReportCause = (typeof REPORT_CAUSES)[number];
+
+const CAUSE_OF: Record<string, ReportCause> = {
+  rifle: 'rifle', recon_rifle: 'rifle', engineer_rifle: 'rifle', commander_pistols: 'rifle',
+  mg: 'mg', pillbox_mg: 'mg', coax_mg: 'mg', nest_mg: 'mg',
+  grenade: 'assault',
+  mortar_shell: 'mortar', howitzer_shell: 'howitzer',
+  light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
+  at_cannon: 'atGun', casemate_gun: 'fortGun',
+  mine: 'mine', collapse: 'collapse',
+};
+
+/** Cause class of a weapon id; ids the table does not know fall back on their suffix, then `other`. */
+export function causeOf(weaponId: string | undefined): ReportCause {
+  if (!weaponId) return 'other';
+  const known = CAUSE_OF[weaponId];
+  if (known) return known;
+  if (weaponId.endsWith('_mg')) return 'mg';
+  if (weaponId.endsWith('_rifle')) return 'rifle';
+  if (weaponId.endsWith('_cannon')) return 'tankGun';
+  return 'other';
+}
+
+/** One side's part of the battle report. Every `…Total` equals the sum of its by-arm / by-cause table. */
+export interface FactionReport {
+  /** Units produced, by unit type. */
+  produced: Record<string, number>;
+  producedTotal: number;
+  /** Units lost, by the victim's unit type (emplacement crews are counted in `worksLost` instead). */
+  lost: Record<string, number>;
+  /** Units lost, by cause. */
+  lostByCause: Partial<Record<ReportCause, number>>;
+  lostTotal: number;
+  /** P + M of the units lost. */
+  lostValue: number;
+  /** Enemy units this side destroyed, by the victim's unit type. */
+  kills: Record<string, number>;
+  /** Enemy units this side destroyed, by the destroying unit's type (`other`: mines, collapses). */
+  killsByArm: Record<string, number>;
+  /** Enemy units this side destroyed, by cause. */
+  killsByCause: Partial<Record<ReportCause, number>>;
+  killsTotal: number;
+  killValue: number;
+  /** Emplacement (pillbox / bunker) crews lost and destroyed; outside the unit totals. */
+  worksLost: number;
+  worksKilled: number;
+  /** Units lost / enemy units destroyed per REPORT_BUCKET_S bucket (index = floor(time / bucket)). */
+  lostSeries: number[];
+  killSeries: number[];
+  /** Places taken and places lost to another side. */
+  captured: number;
+  placesLost: number;
+}
+
+export interface ReportCapture {
+  readonly t: number;
+  /** Objective id. */
+  readonly obj: string;
+  readonly kind: string;
+  /** Previous owner (-1: nobody) and the new one. */
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface BattleReport {
+  readonly bucketS: number;
+  readonly f: FactionReport[];
+  /** Newest last; at most REPORT_MAX_CAPTURES. */
+  readonly captures: ReportCapture[];
+}
+
+function blankFactionReport(): FactionReport {
+  return {
+    produced: {}, producedTotal: 0, lost: {}, lostByCause: {}, lostTotal: 0, lostValue: 0,
+    kills: {}, killsByArm: {}, killsByCause: {}, killsTotal: 0, killValue: 0, worksLost: 0, worksKilled: 0,
+    lostSeries: [], killSeries: [], captured: 0, placesLost: 0,
+  };
+}
+
+export function createReport(factions: number): BattleReport {
+  return { bucketS: REPORT_BUCKET_S, f: Array.from({ length: factions }, blankFactionReport), captures: [] };
+}
+
+function bump<K extends string>(tbl: Partial<Record<K, number>>, key: K): void {
+  tbl[key] = (tbl[key] ?? 0) + 1;
+}
+
+/** Add one to the bucket of time `t`, growing the series with zeros (dense, so it charts directly). */
+function bumpSeries(series: number[], t: number): void {
+  const i = Math.min(REPORT_MAX_BUCKETS - 1, Math.max(0, Math.floor(t / REPORT_BUCKET_S)));
+  while (series.length <= i) series.push(0);
+  series[i]++;
+}
+
+/**
+ * One unit destroyed: the victim's side books the loss (arm, cause, time bucket); the attacking
+ * side, when it is another side, books the kill (victim arm, its own arm `src`, cause).
+ */
+export function recordLoss(r: BattleReport, srcOwner: number, src: string, victim: Unit, weaponId: string | undefined, t: number): void {
+  const v = r.f[victim.owner];
+  const a = srcOwner !== victim.owner ? r.f[srcOwner] : undefined;
+  if (victim.fixed) {
+    if (v) v.worksLost++;
+    if (a) a.worksKilled++;
+    return;
+  }
+  const arm = victim.def.id;
+  const cause = causeOf(weaponId);
+  const value = victim.def.costP + victim.def.costM;
+  if (v) {
+    bump(v.lost, arm);
+    bump(v.lostByCause, cause);
+    v.lostTotal++;
+    v.lostValue += value;
+    bumpSeries(v.lostSeries, t);
+  }
+  if (a) {
+    bump(a.kills, arm);
+    bump(a.killsByArm, src === '?' || !src ? 'other' : src);
+    bump(a.killsByCause, cause);
+    a.killsTotal++;
+    a.killValue += value;
+    bumpSeries(a.killSeries, t);
+  }
+}
+
+/** A place changed hands (capture.ts). `from` = -1 for a place nobody held. */
+export function recordCapture(r: BattleReport, t: number, obj: string, kind: string, from: number, to: number): void {
+  const a = r.f[to];
+  if (a) a.captured++;
+  const b = r.f[from];
+  if (b) b.placesLost++;
+  r.captures.push({ t, obj, kind, from, to });
+  if (r.captures.length > REPORT_MAX_CAPTURES) r.captures.shift();
 }
 
 export const STATS_SAMPLE_SECONDS = 30;
 
 export function createStats(factions: number): MatchStats {
-  return { byType: Array.from({ length: factions }, () => ({})), matrix: {}, timeline: [], ops: {} };
+  return { byType: Array.from({ length: factions }, () => ({})), matrix: {}, timeline: [], ops: {}, report: createReport(factions) };
 }
 
 function row(s: MatchStats, f: number, type: string): TypeStats {
@@ -60,14 +210,22 @@ export function recordBuilt(s: MatchStats, u: Unit): void {
   const r = row(s, u.owner, u.def.id);
   r.built++;
   r.spent += u.def.costP + u.def.costM;
+  const rep = s.report.f[u.owner];
+  if (rep) {
+    bump(rep.produced, u.def.id);
+    rep.producedTotal++;
+  }
 }
 
 export function recordShot(s: MatchStats, u: Unit): void {
   row(s, u.owner, u.def.id).shots++;
 }
 
-/** `src` = attacker unit type; `srcOwner` = attacking faction. */
-export function recordDamage(s: MatchStats, srcOwner: number, src: string, victim: Unit, hp: number, killed: boolean): void {
+/**
+ * `src` = attacker unit type; `srcOwner` = attacking faction. `weaponId` and the game time `t` feed
+ * the battle report when the hit killed.
+ */
+export function recordDamage(s: MatchStats, srcOwner: number, src: string, victim: Unit, hp: number, killed: boolean, weaponId?: string, t = 0): void {
   const vt = victim.fixed ? 'fixed' : victim.def.id;
   const a = row(s, srcOwner, src);
   a.dmgDealt += hp;
@@ -76,6 +234,7 @@ export function recordDamage(s: MatchStats, srcOwner: number, src: string, victi
   const m = ((s.matrix[src] ??= {})[vt] ??= { dmg: 0, kills: 0 });
   m.dmg += hp;
   if (!killed) return;
+  recordLoss(s.report, srcOwner, src, victim, weaponId, t);
   m.kills++;
   a.kills++;
   a.killValue += victim.def.costP + victim.def.costM;

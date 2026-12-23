@@ -86,7 +86,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   u.lastDamagedAt = world.time;
   if (u.def.id === 'supply_truck') noteTruckHit(world, u);
   u.morale = Math.max(0, u.morale - moraleHpLoss(u) * (lost / maxHp) * frontMoraleLossMul(world, u));
-  recordDamage(world.stats, attackerOwner, src, u, lost, u.hp <= 0);
+  recordDamage(world.stats, attackerOwner, src, u, lost, u.hp <= 0, weaponId, world.time);
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
   if (u.hp > 0) return;
   u.hp = 0;

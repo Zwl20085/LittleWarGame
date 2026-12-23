@@ -3,6 +3,7 @@ import type { World } from '../sim/world';
 import { fmtTime, h } from './dom';
 import { lang, t } from './i18n';
 import { factionLabel } from './labels';
+import { buildReportBody, reportViewer, type ReportSeriesMode } from './battleReport';
 
 type LedgerMetric = 'held' | 'value' | 'income';
 
@@ -108,10 +109,19 @@ export function showResults(root: HTMLElement, world: World, playerId: number, s
     h('tr', { class: f.alive ? '' : 'dead' },
       h('td', {}, h('span', { class: 'roman', style: `background:${f.color}` }, f.roman), ' ', factionLabel(world, f.id)),
       h('td', { class: 'num' }, String(f.producedUnits)),
-      h('td', { class: 'num' }, String(f.lostUnits)),
+      // Same count as the battle report below (it also counts units lost after their side fell).
+      h('td', { class: 'num' }, String(world.stats?.report?.f[f.id]?.lostTotal ?? f.lostUnits)),
       h('td', { class: 'num' }, `${Math.round(f.spentTotalP)}P / ${Math.round(f.spentTotalM)}M`),
       h('td', { class: 'num' }, f.alive ? String(resolveOn ? Math.round(f.resolve) : world.objectives.filter((o) => o.owner === f.id).length) : '✕')));
   const chart = renderTimelineChart(world);
+  // 6.0: the live battle report's data, final (docs/V6_DESIGN.md 3.4).
+  const report = h('div', { class: 'results-report' });
+  const drawReport = (mode: ReportSeriesMode): void => {
+    report.replaceChildren(
+      h('div', { class: 'title' }, t('rep.title')),
+      buildReportBody(world, { viewer: reportViewer(world, playerId, spectator), mode, final: true }, drawReport));
+  };
+  if (world.stats?.report) drawReport('cumulative');
   const el = h('div', { class: 'results' },
     h('div', { class: 'results-card panel' },
       h('div', { class: 'stamp big' }, headline),
@@ -120,6 +130,7 @@ export function showResults(root: HTMLElement, world: World, playerId: number, s
         h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, t('res.produced')), h('th', {}, t('res.lost')), h('th', {}, t('res.spent')), h('th', {}, t(resolveOn ? 'res.resolve' : 'res.held')))),
         h('tbody', {}, ...rows)),
       chart,
+      report,
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: actions.again }, t('res.again')),
         !r ? h('button', { class: 'btn', onclick: () => { el.remove(); actions.watch(); } }, t('res.spectate')) : null,

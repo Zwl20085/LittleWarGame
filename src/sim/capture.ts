@@ -1,4 +1,5 @@
 import { noteCapture } from './events';
+import { recordCapture } from './stats';
 import type { Faction, Objective, Unit } from './types';
 import { dist } from './vec';
 import type { World } from './world';
@@ -43,6 +44,7 @@ export function updateObjective(world: World, o: Objective, seconds: number): vo
       const prev = o.owner;
       o.owner = a;
       noteCapture(world, o, prev, a);
+      recordCapture(world.stats.report, world.time, o.id, o.kind, prev, a);
       o.progress = {};
       o.contested = false;
       o.activeAt = world.time + world.data.rules.economy.node_activation_seconds;

@@ -36,7 +36,8 @@ describe('WP-SEC: command validation (L10-L12)', () => {
     bad({ type: 'unitOrder', unitIds: { length: 1, 0: 1 }, order: 'move', pos });
     bad({ type: 'unitOrder', unitIds: [1.5], order: 'move', pos });
     bad({ type: 'unitOrder', unitIds: [NaN], order: 'move', pos });
-    bad({ type: 'unitOrder', unitIds: Array.from({ length: 65 }, (_, i) => i), order: 'move', pos });
+    // 6.0: no selection limit (tests/groupOrder60.test.ts); only an absurd id list is malformed.
+    bad({ type: 'unitOrder', unitIds: Array.from({ length: 65537 }, (_, i) => i), order: 'move', pos });
     bad({ type: 'unitOrder', unitIds: mine, order: 'selfDestruct', pos });
     bad({ type: 'unitOrder', unitIds: mine, order: 'move', pos: { x: NaN, z: 0 } });
     bad({ type: 'unitOrder', unitIds: mine, order: 'move', pos: { x: 'a', z: 0 } });
@@ -49,7 +50,7 @@ describe('WP-SEC: command validation (L10-L12)', () => {
     bad({ type: 'focus', unitIds: 7, targetId: 1 });
     bad({ type: 'focus', unitIds: [1], targetId: 'x' });
     bad({ type: 'focus', unitIds: [1], targetId: 1.5 });
-    bad({ type: 'focus', unitIds: Array.from({ length: 65 }, (_, i) => i), targetId: 1 });
+    bad({ type: 'focus', unitIds: Array.from({ length: 65537 }, (_, i) => i), targetId: 1 });
   });
 
   it('setAlloc needs a finite 3-tuple', () => {

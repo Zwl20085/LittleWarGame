@@ -16,6 +16,7 @@ import { t } from './ui/i18n';
 import { CameraControls } from './ui/cameraControls';
 import { InputController } from './ui/input';
 import { MusicCues } from './ui/musicCues';
+import { orderSkippedText } from './ui/orderSkipped';
 import { showPauseMenu } from './ui/pause';
 import { showResults } from './ui/results';
 import { StatsOverlay } from './ui/statsOverlay';
@@ -104,6 +105,8 @@ export class Game {
     this.cues = new MusicCues(config.playerSlot, spectator, !this.attract);
     this.bus.onResult = (env, out) => {
       if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
+      // 6.0: a group order part of the group could not obey says how many (never silent).
+      else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud?.toast(orderSkippedText(out.skipped), 'warn');
       this.cues.onCommand(env, out);
     };
     if (this.host) {

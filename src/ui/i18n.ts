@@ -2,6 +2,7 @@ import { COMMAND_EN, COMMAND_ZH } from './i18n-command';
 import { WORKS_EN, WORKS_ZH } from './i18n-works';
 import { UPGRADE_EN, UPGRADE_ZH } from './i18n-upgrades';
 import { AUTO_EN, AUTO_ZH } from './i18n-auto';
+import { REPORT_EN, REPORT_ZH } from './i18n-report';
 
 export type Lang = 'zh' | 'en';
 
@@ -89,6 +90,7 @@ const zh: Dict = {
   'cmd.pickAttack': '左键选择攻击移动目的地',
   'fail.UNREACHABLE': '目标无法到达', 'fail.STALE_TARGET': '目标情报已过期', 'fail.ROUTING': '溃退部队无法执行', 'fail.LOCKED': '尚未解锁',
   'fail.INSUFFICIENT_M': '军需不足', 'fail.INSUFFICIENT_P': '兵员不足', 'fail.NOT_OWNER': '无法指挥该部队', 'fail.OUT_OF_BOUNDS': '超出地图',
+  'order.skipped': '{of} 支部队中有 {n} 支无法执行命令（{why}）', 'order.skipped.routing': '溃退 {n}', 'order.skipped.unreachable': '无法到达 {n}', 'order.skipped.sep': '，',
   'fail.BAD_VALUE': '数值无效', 'fail.FACTION_DEAD': '阵营已淘汰', 'fail.NO_ORDER': '无可取消项',
   // 2.1: new / disband fronts, fortified zones, binding orders
   'order.stampManual': '奉命 · {order}', 'order.stampAuto': '自主', 'order.stampStaff': '自主 · {order}',
@@ -176,10 +178,11 @@ const zh: Dict = {
   'cam.tip.free': '自由镜头（Esc 从其他模式返回）', 'cam.tip.orbit': '环绕：镜头缓慢绕视野中心旋转（O）', 'cam.tip.follow': '跟随选中部队或展开的方面（F；双击方面卡）',
   'cam.tip.battle': '战斗镜头：自动对准最激烈的交战，每 12–20 秒切换（K）', 'cam.tip.overview': '总览全图，再按一次回到原视角（Tab）',
   'cam.noFollow': '先选中部队或展开一个方面卡，再按 F 跟随', 'cam.followLost': '跟随目标已不存在',
-  'set.dayCycle': '昼夜推移（黎明 → 正午 → 黄昏）', 'set.depthBlur': '近景景深（仅高画质）',
+  'set.dayCycle': '昼夜推移（黎明 → 正午 → 黄昏）', 'set.depthBlur': '近景景深（高 / 中画质）', 'set.ao': '环境光遮蔽（接触阴影，高 / 中画质）',
   'set.countersMid': '中等缩放时在部队上方显示小型兵牌',
   ...UPGRADE_ZH,
   ...AUTO_ZH,
+  ...REPORT_ZH,
 };
 
 const en: Dict = {
@@ -258,6 +261,7 @@ const en: Dict = {
   'cmd.pickAttack': 'Left-click attack-move destination',
   'fail.UNREACHABLE': 'Destination unreachable', 'fail.STALE_TARGET': 'Target intel is stale', 'fail.ROUTING': 'Routing units cannot comply', 'fail.LOCKED': 'Not unlocked yet',
   'fail.INSUFFICIENT_M': 'Not enough munitions', 'fail.INSUFFICIENT_P': 'Not enough manpower', 'fail.NOT_OWNER': 'Cannot command that unit', 'fail.OUT_OF_BOUNDS': 'Outside the map',
+  'order.skipped': '{n} of {of} units could not obey ({why})', 'order.skipped.routing': '{n} routing', 'order.skipped.unreachable': '{n} cannot reach it', 'order.skipped.sep': ', ',
   'fail.BAD_VALUE': 'Invalid value', 'fail.FACTION_DEAD': 'Faction eliminated', 'fail.NO_ORDER': 'Nothing to cancel',
   // 2.1: new / disband fronts, fortified zones, binding orders
   'order.stampManual': 'Ordered · {order}', 'order.stampAuto': 'Own', 'order.stampStaff': 'Own · {order}',
@@ -340,10 +344,11 @@ const en: Dict = {
   'cam.tip.free': 'Free camera (Esc returns here from any mode)', 'cam.tip.orbit': 'Orbit: the camera circles the view centre slowly (O)', 'cam.tip.follow': 'Follow the selected unit or the expanded front (F; double-click a front card)',
   'cam.tip.battle': 'Battle cam: frames the hottest fight, cuts every 12–20 s (K)', 'cam.tip.overview': 'Whole map; press again to return to your view (Tab)',
   'cam.noFollow': 'Select a unit or expand a front card, then press F to follow', 'cam.followLost': 'The followed unit or front is gone',
-  'set.dayCycle': 'Time of day drifts (dawn → noon → dusk)', 'set.depthBlur': 'Depth of field at close zoom (high quality only)',
+  'set.dayCycle': 'Time of day drifts (dawn → noon → dusk)', 'set.depthBlur': 'Depth of field at close zoom (high and medium quality)', 'set.ao': 'Ambient occlusion (contact shading; high and medium quality)',
   'set.countersMid': 'Small unit counters above the troops at mid zoom',
   ...UPGRADE_EN,
   ...AUTO_EN,
+  ...REPORT_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */

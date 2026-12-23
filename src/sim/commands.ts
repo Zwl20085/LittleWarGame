@@ -81,7 +81,11 @@ export interface CommandEnvelope {
   readonly cmd: Command;
 }
 
-export type CommandOutcome = { ok: true } | { ok: false; reason: CommandFail };
+/** A group order some units could not obey (6.0, commands/units.ts): how many of the `of` units named, and why. */
+export interface OrderSkipped { readonly of: number; readonly routing: number; readonly unreachable: number }
+
+/** `skipped` is set only on a group order that part of the group could not obey; the rest obeyed. */
+export type CommandOutcome = { ok: true; skipped?: OrderSkipped } | { ok: false; reason: CommandFail };
 
 /** Validates and applies commands at the start of the next tick; records a replayable log. */
 export class CommandBus {

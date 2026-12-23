@@ -30,11 +30,13 @@ export class TopBar {
   private readonly pauseBtn: HTMLButtonElement;
   private readonly autoBtn: HTMLButtonElement;
   private readonly langBtn: HTMLButtonElement;
+  /** 6.0 live battle report (ui/battleReport.ts). */
+  private readonly reportBtn: HTMLButtonElement;
   private readonly logiPlate: HTMLElement;
   private readonly resolvePlate: HTMLElement;
   private readonly labels: { el: HTMLElement; key: string }[] = [];
 
-  constructor(private readonly ctx: GameContext, onEconomy: () => void, onHelp: () => void) {
+  constructor(private readonly ctx: GameContext, onEconomy: () => void, onHelp: () => void, onReport: () => void = () => {}) {
     const lbl = (key: string): HTMLElement => {
       const el = h('span', { class: 'lbl' }, t(key));
       this.labels.push({ el, key });
@@ -46,6 +48,7 @@ export class TopBar {
       this.speedBtns.push(b);
     }
     this.autoBtn = h('button', { class: 'key wide', onclick: onEconomy }, '');
+    this.reportBtn = h('button', { class: 'key wide', onclick: onReport }, t('rep.btn'));
     this.langBtn = h('button', { class: 'key', onclick: () => setLang(lang() === 'zh' ? 'en' : 'zh') }, t('lang.toggle'));
     this.logiPlate = h('div', { class: 'np gauge-np' }, this.logiGauge.el, h('div', { class: 'np-col' }, lbl('hud.log'), h('div', { class: 'window' }, this.logi)));
     this.resolvePlate = h('div', { class: 'np gauge-np' }, this.resolveGauge.el, h('div', { class: 'np-col' }, lbl('hud.resolve'), h('div', { class: 'window' }, this.resolveNum)));
@@ -63,7 +66,7 @@ export class TopBar {
       h('div', { class: 'np grow' }, lbl(!resolveOn ? 'hud.territory' : ctx.spectator ? 'hud.resolve' : 'hud.sides'), this.resolveWrap),
       h('div', { class: 'np' }, lbl('hud.time'), h('div', { class: 'window' }, this.time)),
       h('div', { class: 'keys' }, this.pauseBtn, ...this.speedBtns),
-      h('div', { class: 'keys' }, h('button', { class: 'key', onclick: onHelp, 'aria-label': t('hud.help') }, '?'), this.langBtn),
+      h('div', { class: 'keys' }, this.reportBtn, h('button', { class: 'key', onclick: onHelp, 'aria-label': t('hud.help') }, '?'), this.langBtn),
     );
     this.relabel();
   }
@@ -71,6 +74,8 @@ export class TopBar {
   relabel(): void {
     for (const l of this.labels) setText(l.el, t(l.key));
     setText(this.langBtn, t('lang.toggle'));
+    setText(this.reportBtn, t('rep.btn'));
+    this.reportBtn.title = t('rep.btnTip');
     this.pauseBtn.title = t('hud.pauseTip');
     this.speedBtns.forEach((b) => (b.title = t('hud.speedTip')));
     this.logiPlate.title = t('hud.logiTip');
@@ -128,6 +133,11 @@ export class TopBar {
     setText(this.time, fmtTime(w.time));
     this.speedBtns.forEach((b, i) => b.classList.toggle('on', !this.ctx.paused && this.ctx.speed === SPEEDS[i]));
     this.pauseBtn.classList.toggle('on', this.ctx.paused);
+  }
+
+  /** Light the report key while its panel is open. */
+  setReportOpen(open: boolean): void {
+    this.reportBtn.classList.toggle('on', open);
   }
 
   /**

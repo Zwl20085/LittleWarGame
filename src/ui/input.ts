@@ -10,7 +10,7 @@ import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
 
-/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Tab/Space/1-8 are taken). */
+/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts). */
 export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', v: 'fortify', b: 'contract' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
@@ -368,6 +368,10 @@ export class InputController {
       case 'y':
         // 3.0 Upgrades panel.
         if (!this.ctx.spectator) this.hud.upgrades.toggle();
+        break;
+      case 'j':
+        // 6.0 live battle report (spectators too).
+        this.hud.report.toggle();
         break;
       case 'z': case 'x': case 'c': case 'v': case 'b':
         if (!this.ctx.spectator) {
