@@ -282,9 +282,12 @@ There are no manual depots in step 1.
 
 ## 6. Owner questions
 
-The design takes a default for each, so it is complete.
+Settled 2026-12-23: the owner left these to the designer, so the defaults below stand ((a) slower fire
+and movement with no attrition, (b) automatic with an overlay, (c) 0.5 M per SP, (d) real squads take
+rear places). The free base supply is halved as a starting value. All of these numbers live in tables
+and are to be tuned in the numbers lab.
 
-| Question | Default, owner to confirm | Other choices |
+| Question | Default (settled) | Other choices |
 |---|---|---|
 | (a) How hard is being cut off? | Slower fire and movement; vehicles stop only when their own fuel is gone; no attrition | fire only; or pockets lose men and surrender |
 | (b) Who runs supply? | Automatic, with a readable overlay; no manual depots in step 1 | player places depots; player sets priorities per front |

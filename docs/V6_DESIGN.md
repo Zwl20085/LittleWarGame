@@ -148,14 +148,16 @@ Each stage is playable and is verified in the numbers lab and unit tests only (s
 
 A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one release.
 
-## 8. Owner questions
+## 8. Decisions (owner, 2026-12-23)
 
-1. One release holding everything, or 6.0 (A-E), 6.1 (F-G), 6.2 (H)?
-2. Air as in 5.3 (three HQ assets, no fighters)?
-3. Sea: battleship plus one escort class, ships fight ships as well as bombard? Or bombardment only
-   in the first version?
-4. Sector length 250 m and a one-squad screen: acceptable starting values?
-5. Supply Plan B questions in `SUPPLY_DESIGN.md` section 6 are still open and block stage D.
+1. Three releases: **6.0** = stages A-E, **6.1** = F-G, **6.2** = H.
+2. Air as in 5.3: recon aircraft, ground-attack sortie, anti-aircraft unit; no fighters.
+3. Sea: both shore bombardment and ship-against-ship in the first version.
+4. Sector length 250 m and a one-squad screen as starting values.
+5. Supply Plan B defaults are settled as in `SUPPLY_DESIGN.md` section 6; the numbers are to be tuned
+   afterwards in the numbers lab.
+6. **No lab may need a long run.** All labs are to be refactored to short scenarios; a long run exists
+   only as the last check before a release.
 
 ## 9. Risks
 
