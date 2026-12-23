@@ -5,6 +5,7 @@ import { SWEEP, SWEEP_AB, sweeping, sweepRide, sweepTarget } from '../src/sim/du
 import { offerMoveLift } from '../src/sim/liftRide';
 import { createMatch } from '../src/sim/sim';
 import { assessFinisher } from '../src/sim/storm';
+import { rearSquad } from '../src/sim/tasks';
 import type { Faction, Objective, Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -27,7 +28,8 @@ function duelWorld(): { w: World; lead: Faction; trail: Faction } {
   return { w, lead, trail };
 }
 
-const occupiers = (w: World, f: Faction): Unit[] => w.unitsOf(f.id).filter((u) => u.opRole === 'occupy');
+/** Sweep detachments; 5.2 SECURE-REAR's own force is outside the sweep and finisher rules (rearTask.ts). */
+const occupiers = (w: World, f: Faction): Unit[] => w.unitsOf(f.id).filter((u) => u.opRole === 'occupy' && !rearSquad(f, u));
 
 /** An empty place far from the trailer's capital, given to the trailer, with four of the leader's rifle squads near it. */
 function emptyPlace(w: World, lead: Faction, trail: Faction): Objective {

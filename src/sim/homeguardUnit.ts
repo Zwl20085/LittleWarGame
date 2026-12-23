@@ -10,7 +10,7 @@ import { leaveStructure } from './structures';
 import { HOME, homeOn, HQ_POINT } from './homeguard';
 import { spreadPoint } from './formation';
 import { errandOf, HOME_SPREAD_AB, postOnWork, reservePlace, roomOnWork } from './homeSpread';
-import type { Front, Unit } from './types';
+import type { Faction, Front, Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
@@ -171,4 +171,10 @@ export function fallBackHome(world: World, u: Unit, s: Front): boolean {
   selectTarget(world, u, null);
   u.status = 'status.fallingBack';
   return true;
+}
+
+/** The enemy is at the gates: a breach, or the nearest aimed group at most `gatesEtaS` out. */
+export function capitalUnderAssault(f: Faction): boolean {
+  const ht = f.command.homeThreat;
+  return ht.breach || (ht.eta >= 0 && ht.eta <= HOME.gatesEtaS && ht.aimed >= HOME.minThreat);
 }

@@ -12,6 +12,9 @@ import { defendingHome, homeOn, isRecalled, releaseRecall, restoreOrders, ROUND7
 import { capitalSiege, stormRing } from './storm';
 import type { Faction, Objective, Front, Unit, Zone } from './types';
 import { dist, headingTo, angleDiff, DEG, type V2 } from './vec';
+import { captureDue, captureSlots } from './frontCapture';
+import { traceSquad } from './rearTrace';
+import { rearSquad } from './tasks';
 import type { World } from './world';
 import { isCommander } from './formulas';
 import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, stableAlong, terrainLine } from './frontslots';
@@ -174,13 +177,13 @@ export function issueFrontOrder(world: World, f: Faction, s: Front, order: Front
     // town garrisons come back too (only the capital's guards stay) — 2.2: not under Contract, which keeps its towns garrisoned.
     const keepGarrisons = f.directive.kind === 'contract';
     for (const u of all()) {
-      if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+      if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def) || rearSquad(f, u)) continue; // 5.2: SECURE-REAR keeps its squads (tasks.ts)
       u.spearhead = null;
-      if (u.opRole !== 'garrison' || (order.manual && !capitalGuard(u) && !keepGarrisons)) { u.opRole = 'line'; u.opTarget = null; u.opObjective = null; }
+      if (u.opRole !== 'garrison' || (order.manual && !capitalGuard(u) && !keepGarrisons)) { traceSquad(world, u, 'interrupted'); u.opRole = 'line'; u.opTarget = null; u.opObjective = null; }
       u.behavior = 'advance';
     }
   }
-  if (boundOrder(s)) recallDetachments(s, all(), keptGarrison(world, f));
+  if (boundOrder(s)) recallDetachments(s, all(), keptGarrison(world, f), world);
 }
 
 /** A home guard of the capital (standing garrison, HQ point): exempt from binding orders (user rule 8). */
@@ -202,13 +205,14 @@ function keptGarrison(world: World, f: Faction): (u: Unit) => boolean {
   return (u) => !!u.opObjective && econWorth(world, u.opObjective, f.id) > 0;
 }
 
-export function recallDetachments(s: Front, units: readonly Unit[], keepGarrison: boolean | ((u: Unit) => boolean) = false): void {
+export function recallDetachments(s: Front, units: readonly Unit[], keepGarrison: boolean | ((u: Unit) => boolean) = false, world?: World): void {
   const line = boundLine(s);
   const keep = typeof keepGarrison === 'function' ? keepGarrison : (): boolean => keepGarrison;
   for (const u of units) {
-    if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def) || capitalGuard(u)) continue;
+    if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def) || capitalGuard(u) || (world && rearSquad(world.factions[u.owner], u))) continue;
     const r = u.opRole;
     if ((r === 'garrison' && !keep(u)) || r === 'occupy' || r === 'raid' || r === 'rearguard' || (line && (r === 'maneuver' || r === 'infiltrate' || r === 'siege'))) {
+      if (world) traceSquad(world, u, 'interrupted');
       u.opRole = 'line';
       u.opTarget = null;
       u.opObjective = null;
@@ -475,7 +479,7 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     if (boundOrder(s) && ROUND7_AB.assault) orderedAssault(world, f, s, units);
     // 2.1 binding orders: detachments come back; a line order is held frontally (no manoeuvre ops).
     const bound = boundOrder(s);
-    if (bound) recallDetachments(s, units, keptGarrison(world, f));
+    if (bound) recallDetachments(s, units, keptGarrison(world, f), world);
     // Battle doctrine for this group's attack (flank, pincer, infiltration, siege …).
     if (bound && boundLine(s)) holdOperation(world, s, units);
     else runOperation(world, f, s, units);
@@ -755,5 +759,8 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
   const waiting = asm ? allLiners.filter((u) => asm.waiting.has(u.id)) : [];
   if (asm) assemblySlots(world, f, s, asm, waiting, slots);
   const laid = siegeSlots || asm?.gathering ? slots : picketSlots(world, f, s, liners, slots, seg, units.length);
-  s.slots = disperseFront(world, f, allLiners, reachSlots(world, allLiners, laid), facing); // 5.1 vehicles on their own ground (reachSlots.ts); 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
+  const spaced = disperseFront(world, f, allLiners, reachSlots(world, allLiners, laid), facing); // 5.1 vehicles on their own ground (reachSlots.ts); 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
+  // 5.2: squads of a front whose objective is not ours stand inside its capture circle (frontCapture.ts).
+  const take = captureDue(world, s, liners, { contact, standing: holding || !!asm?.gathering || sieging || !!ordered || s.posture === 'withdraw' });
+  s.slots = take ? captureSlots(world, s, liners, spaced, take) : spaced;
 }

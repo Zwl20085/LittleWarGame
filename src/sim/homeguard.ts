@@ -8,16 +8,18 @@ import { planPlaceStructure, planStructures } from './fortplans';
 import { eligibleCapturer } from './capture';
 import { capitalBuildingSlots } from './structures';
 import { counterStrikes, frontById } from './frontref';
-import { fallBackHome, hqDuty, thinkHomeGuard } from './homeguardUnit';
+import { capitalUnderAssault, fallBackHome, hqDuty, thinkHomeGuard } from './homeguardUnit';
 import { forcedDirective, staysHome } from './homeGarrison';
 import { defendingHome, forgetOrders, restoreOrders, saveOrders } from './homeOrders';
 import { attackersStrength, beginThreats, keepTimely, noteAttackers, noteRecall, noteThreat, recallTimely } from './homeForecast';
 import type { Faction, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
+import { traceSquad } from './rearTrace';
+import { leaveTask, rearSquad } from './tasks';
 import type { World } from './world';
 import { moveScale } from './moveScale';
 
-export { defendingHome, fallBackHome, hqDuty, restoreOrders, saveOrders, thinkHomeGuard };
+export { capitalUnderAssault, defendingHome, fallBackHome, hqDuty, restoreOrders, saveOrders, thinkHomeGuard };
 
 /**
  * Round 3 (user: "加强统帅部决策, when the base is under risk, troops should back to defend" and
@@ -461,7 +463,7 @@ function convergeOnPoint(world: World, f: Faction, guards: Unit[]): void {
     // WP-Y: a unit recovering at home (pulled back by a doctrine's higher retreat_hp) rejoins once it
     // is above the rules' retreat threshold — a breach is all hands (it re-retreats below it).
     if ((u.behavior === 'retreat' || u.behavior === 'recover') && u.hp > u.def.maxHp * world.data.rules.morale.auto_retreat_hp_ratio) u.behavior = 'advance';
-    toGuard(u, f.id);
+    toGuard(world, u, f.id);
     guards.push(u);
   }
 }
@@ -490,7 +492,9 @@ function homeGuards(world: World, f: number): Unit[] {
   return out;
 }
 
-function toGuard(u: Unit, f: number): void {
+function toGuard(world: World, u: Unit, f: number): void {
+  traceSquad(world, u, 'homeGuard');
+  leaveTask(world.factions[f], u, 'capitalAssault');
   u.opRole = 'garrison';
   u.opObjective = hqKey(f);
   u.opTarget = null;
@@ -518,7 +522,8 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
     if (d > HOME.guardRadiusM || d < minD) continue;
     let tier: number;
     if (u.opRole === 'occupy') {
-      if (d > HOME.occupyRecallM) continue;
+      // 5.2: SECURE-REAR's own force is drawn on only when the capital itself is under assault (rearTask.ts).
+      if (d > HOME.occupyRecallM || (rearSquad(f, u) && !capitalUnderAssault(f))) continue;
       tier = 0;
     }
     else if (u.opRole === 'garrison' && u.opObjective && !u.opObjective.startsWith('hq:')
@@ -548,7 +553,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
   if (have < want) {
     for (const u of guardPool(world, f, false, HOME.garrisonM)) {
       if (have >= want || guards.length + sent >= HOME.guardMax) break;
-      toGuard(u, f.id);
+      toGuard(world, u, f.id);
       have += valueOf(u);
       sent++;
     }
@@ -655,7 +660,7 @@ function keepStanding(world: World, f: Faction, guards: Unit[]): void {
   // Squads only (rifle / engineer / motorised): crews posted by the standing garrison sat 'unreachable' (soak seed 13).
   const pool = rankStanding(world, f, guardPool(world, f, false, 0, true).filter((u) => u.def.kind === 'infantry'));
   for (const u of pool.slice(0, missing)) {
-    toGuard(u, f.id);
+    toGuard(world, u, f.id);
     guards.push(u);
   }
 }
@@ -673,7 +678,7 @@ function ensureDiggers(world: World, f: Faction, guards: Unit[]): void {
     for (const u of pool) {
       if (diggers >= want || guards.length >= HOME.guardMax) return;
       if (u.def.kind !== 'infantry' || (u.opRole === 'garrison' && u.opObjective === hqKey(f.id))) continue;
-      toGuard(u, f.id);
+      toGuard(world, u, f.id);
       guards.push(u);
       diggers++;
     }
@@ -778,7 +783,7 @@ export const isRecalled = (f: Faction, s: Front): boolean => f.command.homeThrea
 function recallable(f: Faction, s: Front): boolean {
   if (!s.manualTarget) return !forcedDirective(f); // 5.1: a forced player directive is binding (homeGarrison.ts)
   const ht = f.command.homeThreat;
-  const gates = ht.breach || (ht.eta >= 0 && ht.eta <= HOME.gatesEtaS && ht.aimed >= HOME.minThreat);
+  const gates = capitalUnderAssault(f);
   // 2.2: front commanders re-issue their orders from the directive, so the supreme HQ's choice dates from the directive.
   return gates && !forcedDirective(f) && Math.min(s.order.issuedAt, f.directive.issuedAt) < ht.since;
 }

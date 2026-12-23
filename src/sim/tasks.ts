@@ -1,0 +1,155 @@
+import { REAR_FORCE } from './rearTable';
+import type { Faction, Unit } from './types';
+import { dist, type V2 } from './vec';
+
+/**
+ * 5.2 the HQ's task list (docs/AI_DESIGN.md section 3). A task says what is to be done, with how much and why it
+ * stands where it stands; it lives across HQ thinks and travels in the snapshot with HighCommand (plain data).
+ * Part 1 carries SECURE-REAR (standing) and the occupations; the other planners move onto the same calls later:
+ * openTask, setTask, joinTask / leaveTask, taskSquads. A squad has one owner: `Unit.taskId` names its task, and only
+ * joinTask / leaveTask / closeTask write it.
+ */
+export type TaskKind = 'secureRear' | 'occupy';
+
+export type TaskState = 'proposed' | 'forming' | 'enRoute' | 'active' | 'blocked' | 'done' | 'failed';
+
+/** Why a task is blocked, failed or short ('' = nothing to say). */
+export type TaskReason = '' | 'noForce' | 'unreachable' | 'stalled' | 'outmatched' | 'capitalAssault' | 'lost' | 'recalled' | 'gone';
+
+export interface Task {
+  readonly id: number;
+  readonly kind: TaskKind;
+  /** Objective id (null = a standing task). */
+  readonly target: string | null;
+  readonly pos: V2 | null;
+  value: number;
+  /** Squads wanted, and squads on it now. */
+  need: number;
+  assigned: number;
+  /** Known enemy strength there over (theirs + ours sent): 0 … 1. */
+  risk: number;
+  state: TaskState;
+  reason: TaskReason;
+  /** Who runs it: the HQ's ordinary planners, or the standing SECURE-REAR task. */
+  owner: 'hq' | 'rear';
+  readonly issuedAt: number;
+  /** Next look; for a failed task: not tried again before this. */
+  reviewAt: number;
+  /** Capture tasks: nearest a squad has come (m) and when it last got nearer; routes tried; stand-point set in use. */
+  bestM: number;
+  progressAt: number;
+  reroutes: number;
+  standTry: number;
+}
+
+export interface TaskBoard {
+  seq: number;
+  list: Task[];
+}
+
+export const createTaskBoard = (): TaskBoard => ({ seq: 1, list: [] });
+
+/** `bestM` before anyone set out. */
+export const NO_WAY_YET = 1e9;
+
+export const taskOver = (t: Task): boolean => t.state === 'done' || t.state === 'failed';
+
+export interface TaskSpec {
+  readonly kind: TaskKind;
+  readonly target: string | null;
+  readonly pos: V2 | null;
+  readonly value: number;
+  readonly need: number;
+  readonly owner: Task['owner'];
+}
+
+/** Put a task on the board. It replaces a finished one on the same target and goes on from that one's stand points. */
+export function openTask(b: TaskBoard, spec: TaskSpec, now: number): Task {
+  const old = b.list.find((t) => t.kind === spec.kind && t.target === spec.target);
+  const t: Task = {
+    ...spec, pos: spec.pos ? { ...spec.pos } : null, id: b.seq++, assigned: 0, risk: 0, state: 'proposed', reason: '', issuedAt: now, reviewAt: now,
+    bestM: NO_WAY_YET, progressAt: now, reroutes: 0, standTry: old?.state === 'failed' ? old.standTry + 1 : 0,
+  };
+  b.list = [...b.list.filter((x) => x !== old), t];
+  return t;
+}
+
+export function setTask(t: Task, state: TaskState, reason: TaskReason = ''): void {
+  t.state = state;
+  t.reason = reason;
+}
+
+/** The task under way on `target`, if any. */
+export const liveTask = (b: TaskBoard, target: string): Task | undefined => b.list.find((t) => t.target === target && !taskOver(t));
+
+/** Did a task on `target` fail so lately that it is not to be tried again yet? */
+export const taskRests = (b: TaskBoard, target: string, now: number): boolean => b.list.some((t) => t.target === target && t.state === 'failed' && now < t.reviewAt);
+
+export const standingTask = (b: TaskBoard, kind: TaskKind): Task | undefined => b.list.find((t) => t.kind === kind && t.target === null);
+
+/** Drop finished tasks; failed ones stay (they remember what was tried) while `keep` says their target is still open. */
+export function pruneTasks(b: TaskBoard, keep: (target: string) => boolean): void {
+  b.list = b.list.filter((t) => t.target === null || (t.state !== 'done' && (t.state !== 'failed' || keep(t.target))));
+}
+
+/** The task squad `u` belongs to (none once another planner gave it a different role). */
+export function taskOf(f: Faction, u: Unit): Task | undefined {
+  if (u.taskId === undefined || u.opRole !== 'occupy') return undefined;
+  return f.command.tasks.list.find((t) => t.id === u.taskId);
+}
+
+/** Is `u` on SECURE-REAR's own force? Finisher, duel, binding orders and the standing garrison leave it alone. */
+export const rearSquad = (f: Faction, u: Unit): boolean => taskOf(f, u)?.owner === 'rear';
+
+export function joinTask(t: Task, u: Unit): void {
+  u.opRole = 'occupy';
+  u.opObjective = t.target;
+  u.opTarget = null;
+  u.taskId = t.id;
+  if (u.behavior === 'rally') u.behavior = 'advance';
+}
+
+/** Back to its front. */
+export function releaseSquad(u: Unit): void {
+  u.taskId = undefined;
+  if (u.opRole !== 'occupy') return;
+  u.opRole = 'line';
+  u.opObjective = null;
+  u.opTarget = null;
+}
+
+/** Another planner takes `u`: its task is told why it is short. Call before the role changes. */
+export function leaveTask(f: Faction, u: Unit, reason: TaskReason): void {
+  const t = taskOf(f, u);
+  u.taskId = undefined;
+  if (!t || taskOver(t)) return;
+  t.assigned = Math.max(0, t.assigned - 1);
+  setTask(t, 'blocked', reason);
+}
+
+/** Squads by task id; a squad whose role was changed by somebody else is struck off. */
+export function taskSquads(units: Iterable<Unit>): Map<number, Unit[]> {
+  const out = new Map<number, Unit[]>();
+  for (const u of units) {
+    if (u.taskId === undefined) continue;
+    if (u.hp <= 0 || u.opRole !== 'occupy') {
+      u.taskId = undefined;
+      continue;
+    }
+    const list = out.get(u.taskId);
+    if (list) list.push(u);
+    else out.set(u.taskId, [u]);
+  }
+  return out;
+}
+
+export function closeTask(t: Task, squads: readonly Unit[], state: 'done' | 'failed', reason: TaskReason, reviewAt: number): void {
+  for (const u of squads) releaseSquad(u);
+  t.assigned = 0;
+  t.reviewAt = reviewAt;
+  setTask(t, state, reason);
+}
+
+/** A rear party squad with a trip worth a truck (liftRide.offerMoveLift). */
+export const rearRide = (f: Faction, u: Unit): boolean =>
+  u.taskId !== undefined && u.opTarget !== null && dist(u.pos, u.opTarget) >= REAR_FORCE.rideMinTripM && rearSquad(f, u);

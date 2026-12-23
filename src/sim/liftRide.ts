@@ -1,4 +1,5 @@
 import { sweepRide } from './duelSweep';
+import { rearRide } from './tasks';
 import { blockRide } from './exitBlock';
 import { huntRide } from './roamHunt';
 import { massesOn, PRESS, PRESS_AB, pressTarget } from './press';
@@ -142,7 +143,7 @@ export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
   if (u.behavior !== 'advance' || !u.dest || u.path.length <= u.pathIdx) return false;
   // 5.1 duel sweep, hunters and exit blocks: detachments with a long way ride too (duelSweep.ts, roamHunt.ts, exitBlock.ts).
-  if (sweepRide(world, u) || huntRide(u) || blockRide(u)) return !foeNear(world, u, MOTOR.safeRadiusM) && issue(world, u);
+  if (sweepRide(world, u) || huntRide(u) || blockRide(u) || rearRide(world.factions[u.owner], u)) return !foeNear(world, u, MOTOR.safeRadiusM) && issue(world, u);
   if (u.opRole !== 'line') return false;
   // The trip is to the squad's front slot when it has one: its route may lead to a nearer corridor lane via first
   // (.probe/5.1/close d2_s7: dest 600-700 m off, ring slot 1.0-1.5 km).

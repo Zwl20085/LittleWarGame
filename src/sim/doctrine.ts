@@ -16,6 +16,9 @@ import { endWave, startWave, stormBodyReady } from './frontAssembly';
 import { duelStormFront, lossWave } from './duelStorm';
 import { FOCUS_AB } from './warFocus';
 import { marchClock } from './moveScale';
+import { flankLost, flankPoint, goalStands, type FlankGoal } from './flankGoal';
+import { FLANK_GOAL, TASK_AB } from './rearTable';
+import { standPoint } from './standPoint';
 
 /**
  * Battle doctrines (user request): 正面推进 frontal, 侧面迂回 flank, 钳形攻势 pincer,
@@ -59,11 +62,15 @@ interface OpState {
   ref?: number;
   massRef?: number;
   checkAt?: number;
+  /** 5.2: the committed flank waypoint (flankGoal.ts). */
+  flank?: FlankGoal;
 }
 
 const ops = new WeakMap<Front, OpState>();
 /** Adaptive layer: a pincer that could not form is not re-tried before this time. */
 const pincerBlockedUntil = new WeakMap<Front, number>();
+/** 5.2: no flank could be reached: none is tried before this time. */
+const flankBlockedUntil = new WeakMap<Front, number>();
 
 const MOBILE = new Set(['light_tank', 'medium_tank', 'heavy_tank', 'motor_inf', 'recon']);
 const FOOT = new Set(['infantry', 'engineer', 'motor_inf']);
@@ -127,6 +134,7 @@ export function chooseOperation(world: World, f: Faction, s: Front, units: Unit[
     if (ADAPT.requireLaunchable && maneuverPool(units) < DOCTRINE.minManeuver) score.flank = -Infinity;
     if (ADAPT.requireLaunchable && infiltrationPool(units) < 3) score.infiltrate = -Infinity;
   }
+  if (TASK_AB.flank && world.time < (flankBlockedUntil.get(s) ?? -1)) score.flank = -Infinity;
   return (Object.keys(score) as (keyof typeof score)[]).reduce((a, b) => (score[b] > score[a] ? b : a));
 }
 
@@ -260,6 +268,10 @@ function launch(world: World, f: Faction, s: Front, units: Unit[], st: OpState):
       endOp(world, s, st, units, 'noForce');
       return;
     }
+    if (TASK_AB.flank && !commitFlank(world, s, st, from, group)) {
+      dropFlank(world, s, st, units);
+      return;
+    }
     for (const u of group) u.opRole = 'maneuver';
     st.initial = group.reduce((a, u) => a + valueOf(u), 0);
     world.note(f.id, s.op === 'pincer' ? 'log.opPincer' : 'log.opFlank', { n: group.length, point: s.targetObjective ?? '' }, 'info');
@@ -287,6 +299,38 @@ function launch(world: World, f: Faction, s: Front, units: Unit[], st: OpState):
   }
 }
 
+/** 5.2: fix the waypoint of a flank (the side with less known enemy that can be reached) or a pincer jaw (its own side). False = none. */
+function commitFlank(world: World, s: Front, st: OpState, from: V2, group: readonly Unit[]): boolean {
+  const sides: (1 | -1)[] = s.op === 'pincer' || st.flank ? [st.side] : [st.side, st.side === 1 ? -1 : 1];
+  // The group's most hampered walker speaks for it: a tank when it has one.
+  const probe = group.find((u) => u.def.kind === 'vehicle') ?? group[0];
+  for (const side of sides) {
+    const wp = flankPoint(world, probe, flankWaypoint(world, s, from, side));
+    if (!wp) continue;
+    st.side = side;
+    st.flank = { wp, anchor: { ...from }, target: { ...s.targetPos }, at: world.time };
+    return true;
+  }
+  return false;
+}
+
+/** 5.2: the flank cannot be reached: the operation ends and is not tried again for a while. */
+function dropFlank(world: World, s: Front, st: OpState, units: Unit[]): void {
+  const until = world.time + FLANK_GOAL.blockS;
+  flankBlockedUntil.set(s, until);
+  if (s.op === 'pincer') pincerBlockedUntil.set(s, until);
+  endOp(world, s, st, units, 'unreachable');
+}
+
+/** The waypoint the group marches to now: the committed one, worked out again only when the front really moved. */
+function heldWaypoint(world: World, s: Front, st: OpState, from: V2, group: readonly Unit[]): V2 {
+  if (!TASK_AB.flank || !st.flank) return flankWaypoint(world, s, from, st.side);
+  if (s.opPhase === 'form' && group.length > 0 && !goalStands(st.flank, from, s.targetPos, world.time) && !commitFlank(world, s, st, from, group)) {
+    st.flank = { ...st.flank, anchor: { ...from }, target: { ...s.targetPos }, at: world.time };
+  }
+  return st.flank.wp;
+}
+
 function setPhase(world: World, s: Front, st: OpState, phase: string): void {
   if (s.opPhase === phase) return;
   s.opPhase = phase;
@@ -296,10 +340,14 @@ function setPhase(world: World, s: Front, st: OpState, phase: string): void {
 
 function stepManeuver(world: World, f: Faction, s: Front, units: Unit[], st: OpState, from: V2): void {
   const group = units.filter((u) => u.opRole === 'maneuver');
-  const wp = flankWaypoint(world, s, from, st.side);
+  const wp = heldWaypoint(world, s, st, from, group);
   s.opRoute = [from, wp, s.targetPos];
   if (group.length === 0) {
     endOp(world, s, st, units, 'spent');
+    return;
+  }
+  if (TASK_AB.flank && s.opPhase === 'form' && flankLost(world, group, st.phaseAt)) {
+    dropFlank(world, s, st, units);
     return;
   }
   if (s.opPhase === 'form') {
@@ -424,7 +472,7 @@ function unitGoal(world: World, u: Unit, p: V2): V2 {
   const key = Math.round(p.x) * 100003 + Math.round(p.z);
   const g = goals.get(u);
   if (g && g.key === key) return g.p;
-  const q = world.navFor(u).nearestPassable(p, 120) ?? p;
+  const q = TASK_AB.flank ? standPoint(world, u, p, { withinM: FLANK_GOAL.withinM }).point : world.navFor(u).nearestPassable(p, 120) ?? p;
   goals.set(u, { key, p: q });
   return q;
 }

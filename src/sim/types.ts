@@ -167,6 +167,8 @@ export interface Unit {
   fireMove?: boolean;
   /** 5.2 what became of the unit's last movement goal; read it through goalState() (goalState.ts), written by the movement layer only. Not in snapshots. */
   goal?: import('./goalState').GoalRecord;
+  /** 5.2 the HQ task this unit belongs to (tasks.ts; written by joinTask / leaveTask / closeTask only). Not in snapshots. */
+  taskId?: number;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */

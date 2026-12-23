@@ -29,6 +29,12 @@ import { finishScoreMul } from './warFocus';
 import { keepsTarget } from './press';
 import { inStormWave } from './duelStorm';
 import { SWEEP, sweeping, sweepTarget, sweepWeight } from './duelSweep';
+import { dealStand, refuseTask, reviewCapture, squadsNeeded } from './captureTask';
+import { CAPTURE_STAND, CAPTURE_TASK, TASK_AB } from './rearTable';
+import { thinkSecureRear } from './rearTask';
+import { strengthAt } from './strength';
+import { closeTask, createTaskBoard, joinTask, leaveTask, liveTask, openTask, rearSquad, setTask, taskOf, taskOver, taskRests, taskSquads, type TaskBoard } from './tasks';
+import { REAR_TRACE, traceRear, traceRearThink, traceSquad } from './rearTrace';
 import type { World } from './world';
 import { moveScale } from './moveScale';
 
@@ -66,6 +72,8 @@ export interface Directive {
   readonly priority: number;
   /** Units currently assigned (garrison / occupation detachment). */
   assigned: number;
+  /** 5.2: squads an occupation needs against the enemy known there. */
+  readonly need?: number;
 }
 
 export interface HighCommand {
@@ -90,10 +98,13 @@ export interface HighCommand {
   finishArmyRatio: number;
   /** Round 3: forecast risk to the capital, recalled groups and the fortify order (homeguard.ts). */
   homeThreat: HomeThreat;
+  /** 5.2: the HQ's task list (tasks.ts) and the places behind the front line at the last look (rearSet.ts). */
+  tasks: TaskBoard;
+  rear: string[];
 }
 
 export function createHighCommand(): HighCommand {
-  return { directives: [], attackBias: {}, threatAt: {}, nextAt: 0, fullness: 0, need: 0, aggression: 0, finishTarget: -1, finishSince: 0, finisher: false, finishArmyRatio: 0, homeThreat: createHomeThreat() };
+  return { directives: [], attackBias: {}, threatAt: {}, nextAt: 0, fullness: 0, need: 0, aggression: 0, finishTarget: -1, finishSince: 0, finisher: false, finishArmyRatio: 0, homeThreat: createHomeThreat(), tasks: createTaskBoard(), rear: [] };
 }
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
@@ -240,6 +251,7 @@ export function thinkHighCommand(world: World, f: Faction): void {
   f.command.nextAt = world.time + HQ.everySeconds + (world.time === 0 ? f.id * 1.1 + 0.15 : 0);
   const hc = f.command;
   if (eagerOn()) assessMood(world, f);
+  traceRearThink(world, f);
   thinkHomeDefence(world, f);
   // 3.0: road links / rail repair by the engineers; unlinked economic zones are extra road sites.
   thinkTransport(world, f, unlinkedZoneSites(world, f.id));
@@ -249,7 +261,10 @@ export function thinkHighCommand(world: World, f: Faction): void {
   // Round 2: a needy commander risks occupations closer to enemy ground.
   const safeDist = eagerOn() ? EAGER.occupySafeDist - EAGER.occupySafeNeedCut * hc.need : HQ.occupySafeDist;
   const sweep = sweeping(world, f);
+  // 5.2: the places behind the line are SECURE-REAR's (rearTask.ts), with its own force, before anybody else draws.
+  const rear = TASK_AB.tasks ? thinkSecureRear(world, f, (o) => placeValue(world, o, eagerOn() ? hc.need : 0)) : null;
   for (const o of world.objectives) {
+    if (rear?.has(o.id)) continue;
     const v = placeValue(world, o, eagerOn() ? hc.need : 0);
     const s = strengthNear(world, f.id, o.pos, HQ.threatRadius);
     if (o.owner === f.id) {
@@ -267,11 +282,14 @@ export function thinkHighCommand(world: World, f: Faction): void {
     const undefendedEnemy = adaptive() && ADAPT.occupyEnemyHeld && o.owner >= 0 && world.isHostile(f.id, o.owner) && s.theirs === 0 && (o.kind === 'village' || o.kind === 'point' || (sweep && sweepTarget(world, f, o)));
     if ((o.owner < 0 && s.theirs === 0 && enemyDistance(world, f.id, o.pos) > safeDist) || undefendedEnemy) {
       dirs.push({ kind: 'occupy', obj: o.id, pos: o.pos, priority: v * reach * (sweep ? sweepWeight(world, o) : 1), assigned: 0 });
+    } else if (sendsAgainst(world, f, o, safeDist)) {
+      dirs.push({ kind: 'occupy', obj: o.id, pos: o.pos, priority: v * reach, assigned: 0, need: squadsNeeded(world, o.kind, strengthAt(world, f.id, o.pos, HQ.threatRadius)) });
     } else if (o.owner < 0 || world.isHostile(f.id, o.owner)) {
       const odds = (s.mine + 1) / (s.theirs + 1);
       const p = v * reach * Math.min(2, odds);
       dirs.push({ kind: 'attack', obj: o.id, pos: o.pos, priority: p, assigned: 0 });
       bias[o.id] = p;
+      traceRear(world, f.id, o.id, 'skipThreat');
     }
   }
   // Normalise attack bias to 0..1 for the group planners.
@@ -292,6 +310,7 @@ export function thinkHighCommand(world: World, f: Faction): void {
     }
   }
   assignOccupations(world, f, dirs.filter((d) => d.kind === 'occupy'));
+  if (rear) dirs.push(...rearDirectives(f));
   // The UI shows the top few (all three kinds represented when present).
   hc.directives = pickShown(dirs);
   // 2.0 supreme HQ: units of dissolved fronts rejoin; AI factions set fronts and their orders (theatre.ts).
@@ -299,6 +318,21 @@ export function thinkHighCommand(world: World, f: Faction): void {
   // 2.2: the AI supreme HQ chooses its directive (the player issues one); fronts answer it in the theatre pass.
   chooseDirective(world, f);
   thinkTheatre(world, f);
+}
+
+/**
+ * 5.2 graded safety: a neutral place clear of enemy ground with a few known enemies near gets a stronger detachment; in 5.1
+ * one sighting within 340 m turned it into an 'attack' that sent nobody. More than a detachment's worth stays the fronts'.
+ */
+function sendsAgainst(world: World, f: Faction, o: Objective, safeDist: number): boolean {
+  if (!TASK_AB.graded || o.owner >= 0 || enemyDistance(world, f.id, o.pos) <= safeDist) return false;
+  return squadsNeeded(world, o.kind, strengthAt(world, f.id, o.pos, HQ.threatRadius)) <= CAPTURE_TASK.maxNeed;
+}
+
+/** SECURE-REAR's parties as directives (the HQ panel lists them with the other occupations). */
+function rearDirectives(f: Faction): Directive[] {
+  return f.command.tasks.list.flatMap((t): Directive[] => (t.kind === 'occupy' && t.owner === 'rear' && t.target && t.pos && !taskOver(t)
+    ? [{ kind: 'occupy', obj: t.target, pos: t.pos, priority: t.value, assigned: t.assigned }] : []));
 }
 
 /** Units of the army groups currently aimed at `obj` (for the battle-event log only). */
@@ -393,14 +427,17 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
   // Round 7 (lead decision, wars must end): a finisher sends no occupation detachments; those out return to the line (and the storm).
   // 5.1: except the duel leader, which sweeps the trailer's empty land (duelSweep.ts).
   const sweep = sweeping(world, f);
+  const board = f.command.tasks;
+  if (TASK_AB.tasks) reviewDetachments(world, f);
   if (f.command.finisher && !sweep) {
     for (const u of world.unitsOf(f.id)) {
-      if (u.hp <= 0 || u.opRole !== 'occupy') continue;
+      if (u.hp <= 0 || u.opRole !== 'occupy' || rearSquad(f, u)) continue;
+      leaveTask(f, u, 'recalled');
       u.opRole = 'line';
       u.opObjective = null;
       u.opTarget = null;
     }
-    for (const d of occupy) d.assigned = 0;
+    for (const d of occupy) { d.assigned = 0; traceRear(world, f.id, d.obj, 'finisher'); }
     return;
   }
   const active = new Map<string, number>();
@@ -409,6 +446,7 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
   const bound = new Set(f.fronts.filter(boundOrder).map((s) => s.id));
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.fixed) continue;
+    if (rearSquad(f, u)) continue; // 5.2: outside every cap here
     if (u.opRole === 'occupy' && u.opObjective) active.set(u.opObjective, (active.get(u.opObjective) ?? 0) + 1);
     else if (freeLine(u) && OCCUPY_TYPES.has(u.def.id) && !bound.has(u.frontId) && !(sweep && inStormWave(world, f, u))) pool.push(u);
   }
@@ -423,15 +461,31 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
     ? Math.min(EAGER.occupyCap, EAGER.occupyBase + Math.floor((pool.length / EAGER.occupyPerUnits) * (0.5 + f.command.need)))
     : HQ.occupyMaxDetachments));
   for (const d of order) {
-    if (detachments >= maxDetachments) break;
+    if (detachments >= maxDetachments) {
+      if (REAR_TRACE.on) for (const x of order.slice(order.indexOf(d))) traceRear(world, f.id, x.obj, active.has(x.obj) ? 'working' : 'skipCap');
+      break;
+    }
     if (active.has(d.obj)) {
+      traceRear(world, f.id, d.obj, 'working');
       d.assigned = active.get(d.obj) ?? 0;
+      if (TASK_AB.tasks) topUp(f, d, pool);
       continue;
     }
-    const size = eagerOn() ? occupySizeFor(world, f.id, d) : HQ.occupySize;
+    if (TASK_AB.tasks && taskRests(board, d.obj, world.time)) continue;
+    const size = Math.max(eagerOn() ? occupySizeFor(world, f.id, d) : HQ.occupySize, d.need ?? 0);
     const near = pool.filter((u) => u.opRole === 'line' && dist(u.pos, d.pos) < HQ.occupyRange).sort((a, b) => dist(a.pos, d.pos) - dist(b.pos, d.pos)).slice(0, size);
-    if (near.filter((u) => u.def.kind === 'infantry').length === 0) continue;
+    if (near.filter((u) => u.def.kind === 'infantry').length === 0) {
+      traceRear(world, f.id, d.obj, pool.some((u) => u.opRole === 'line') ? 'skipRange' : 'skipPool');
+      continue;
+    }
+    traceRear(world, f.id, d.obj, 'issued');
+    const task = TASK_AB.tasks ? openTask(board, { kind: 'occupy', target: d.obj, pos: d.pos, value: d.priority, need: size, owner: 'hq' }, world.time) : null;
+    if (task) {
+      task.assigned = near.length;
+      setTask(task, 'enRoute');
+    }
     for (const u of near) {
+      if (task) joinTask(task, u);
       u.opRole = 'occupy';
       u.opObjective = d.obj;
       u.opTarget = null;
@@ -442,6 +496,26 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
     world.note(f.id, 'log.hqOccupy', { point: d.obj, n: near.length }, 'info');
     noteDirective(world, f.id, 'occupy', d.obj, near);
   }
+}
+
+/** 5.2: the running detachments under the capture contract (captureTask.ts): done, short, stuck or outmatched. */
+function reviewDetachments(world: World, f: Faction): void {
+  const squads = taskSquads(world.unitsOf(f.id));
+  for (const t of f.command.tasks.list) if (t.kind === 'occupy' && t.owner === 'hq' && !taskOver(t)) {
+    reviewCapture(world, f, t, squads.get(t.id) ?? []);
+    // An ordinary detachment that is gone is not raised again on the spot: the place goes back into the ranking.
+    if (!taskOver(t) && t.assigned === 0) closeTask(t, [], 'failed', t.reason || 'lost', world.time);
+  }
+}
+
+/** Losses of a running detachment made good from the free squads near its place. */
+function topUp(f: Faction, d: Directive, pool: readonly Unit[]): void {
+  const t = liveTask(f.command.tasks, d.obj);
+  if (!t || t.assigned >= t.need) return;
+  const near = pool.filter((u) => u.opRole === 'line' && dist(u.pos, d.pos) < HQ.occupyRange).sort((a, b) => dist(a.pos, d.pos) - dist(b.pos, d.pos)).slice(0, t.need - t.assigned);
+  for (const u of near) joinTask(t, u);
+  t.assigned += near.length;
+  d.assigned = t.assigned;
 }
 
 /** Detachment size by place: a pair for villages / points well behind the line, 3 near it and for towns, 4 for cities. */
@@ -533,15 +607,27 @@ export function fortifyPost(world: World, u: Unit, centre: V2): boolean {
 /** Occupation detachment: march in, take the place, then rejoin the army group. */
 export function thinkOccupy(world: World, u: Unit): boolean {
   const o = world.objectives.find((x) => x.id === u.opObjective);
-  const done = !o || o.owner === u.owner || world.time > u.opUntil || (o.owner >= 0 && !world.isHostile(u.owner, o.owner));
+  // 5.2: a task's squad has no clock of its own; the HQ looks at the task (captureTask.ts).
+  const task = taskOf(world.factions[u.owner], u);
+  const done = !o || o.owner === u.owner || (task ? taskOver(task) : world.time > u.opUntil) || (o.owner >= 0 && !world.isHostile(u.owner, o.owner));
   if (done || !o) {
+    if (o && world.time > u.opUntil && o.owner !== u.owner && !task) traceSquad(world, u, dist(u.pos, o.pos) > o.radius && !u.moving ? 'outside' : 'expired');
+    u.taskId = undefined;
     u.opRole = 'line';
     u.opObjective = null;
     u.opTarget = null;
     return false;
   }
-  if (!u.opTarget) u.opTarget = { ...world.terrain.freeNear(o.pos, 30) };
-  if (dist(u.pos, u.opTarget) > 10) moveTo(world, u, u.opTarget);
+  if (!u.opTarget) {
+    // 5.2: a point of its own inside the capture circle that it can reach (captureStand.ts); 5.1: one unchecked point for all.
+    const stand = TASK_AB.capture ? dealStand(world, u, o) : world.terrain.freeNear(o.pos, 30);
+    if (!stand) {
+      refuseTask(world, u);
+      return false;
+    }
+    u.opTarget = { ...stand };
+  }
+  if (dist(u.pos, u.opTarget) > CAPTURE_STAND.arriveM) moveTo(world, u, u.opTarget, false, TASK_AB.capture ? { withinM: CAPTURE_STAND.slackM } : undefined);
   else stop(u);
   selectTarget(world, u, null);
   u.status = 'status.occupy';
