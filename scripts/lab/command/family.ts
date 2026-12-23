@@ -1,0 +1,69 @@
+import type { Family, FamilyRow } from '../core/family';
+import { mean } from '../core/stats';
+import { layout, num, pct } from '../core/table';
+import { runCommand, type CmdResult } from './run';
+import { parseScenario, type Scenario } from './scenario';
+
+/** Family "command": two preset armies on a small map under the sim's own HQ and front planners (run.ts). */
+type PairKey = { [K in keyof CmdResult]: CmdResult[K] extends readonly [number, number] ? K : never }[keyof CmdResult];
+const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'slotJumps', 'stuck', 'captured', 'fronts'];
+
+/** Every pair as `name0`, `name1` (the two sides) and `name` (their mean), over the runs; offMap is the worst run. */
+function metrics(rs: readonly CmdResult[]): Record<string, number> {
+  const fin = (v: number[]): number[] => v.filter((x) => Number.isFinite(x));
+  const out: Record<string, number> = {};
+  for (const k of PAIRS) {
+    out[`${k}0`] = mean(fin(rs.map((r) => r[k][0])));
+    out[`${k}1`] = mean(fin(rs.map((r) => r[k][1])));
+    out[k] = (out[`${k}0`] + out[`${k}1`]) / 2;
+  }
+  out.gapEndMax = Math.max(...rs.flatMap((r) => r.gapEnd));
+  out.offMap = Math.max(...rs.map((r) => r.offMap));
+  out.ranS = mean(rs.map((r) => r.ranS));
+  return out;
+}
+
+type M = Record<string, number>;
+const both = (m: M, k: string, f: (x: number) => string): string => `${f(m[`${k}0`])} / ${f(m[`${k}1`])}`;
+const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string }[] = [
+  { head: 'units W / E', cell: (m) => both(m, 'units', (x) => num(x)) },
+  { head: 'front covered % (sim)', cell: (m) => both(m, 'simCoverEnd', pct) },
+  { head: 'lowest %', cell: (m) => both(m, 'simCoverMin', pct) },
+  { head: 'sectors (open)', cell: (m) => `${num(m.sectors0, 1)} (${num(m.sectorsOpen0, 1)}) / ${num(m.sectors1, 1)} (${num(m.sectorsOpen1, 1)})` },
+  { head: '1400 m line covered % (lab)', cell: (m) => both(m, 'coverEnd', pct) },
+  { head: 'lowest %', cell: (m) => both(m, 'coverMin', pct) },
+  { head: 'largest gap m', cell: (m) => both(m, 'gapEnd', (x) => num(x)) },
+  { head: 'frontage %', cell: (m) => both(m, 'frontageEnd', pct) },
+  { head: 'blob %', cell: (m) => both(m, 'blobEnd', pct) },
+  { head: '60 % cover at s', cell: (m) => both(m, 'coverS', (x) => num(x)) },
+  { head: 'reassign /unit/min', cell: (m) => both(m, 'reassign', (x) => num(x, 2)) },
+  { head: 'slot jumps /unit/min', cell: (m) => both(m, 'slotJumps', (x) => num(x, 2)) },
+  { head: 'stuck', cell: (m) => both(m, 'stuck', (x) => num(x, 1)) },
+  { head: 'taken', cell: (m) => both(m, 'captured', (x) => num(x, 1)) },
+  { head: 'lost', cell: (m) => both(m, 'lost', (x) => num(x, 1)) },
+  { head: 'fronts', cell: (m) => both(m, 'fronts', (x) => num(x, 1)) },
+  { head: 'off map', cell: (m) => num(m.offMap) },
+];
+
+function table(rows: readonly FamilyRow<CmdResult>[]): string {
+  const compared = rows.some((r) => r.variant !== '');
+  const head = ['scenario', ...(compared ? ['variant'] : []), ...COLUMNS.map((c) => c.head)];
+  const body = rows.map((r) => { const m = metrics(r.results); return [r.name, ...(compared ? [r.variant] : []), ...COLUMNS.map((c) => c.cell(m))]; });
+  return layout(head, body, head.map((_, i) => i < (compared ? 2 : 1)));
+}
+
+const SWEEP: readonly { readonly name: string; readonly key: string; readonly f: (x: number) => string }[] = [
+  { name: 'front covered at the end by the sim\'s measure, % (mean of the two sides)', key: 'simCoverEnd', f: pct }, { name: '1400 m line covered at the end by the lab\'s measure, % (mean of the two sides)', key: 'coverEnd', f: pct }, { name: 'largest gap at the end, m (mean of the two sides)', key: 'gapEnd', f: (x) => num(x) },
+  { name: 'blob index at the end, %', key: 'blobEnd', f: pct }, { name: 'units lost (mean of the two sides)', key: 'lost', f: (x) => num(x, 1) },
+  { name: 'reassignments per unit per minute', key: 'reassign', f: (x) => num(x, 2) },
+];
+
+export const command: Family<Scenario, CmdResult> = {
+  name: 'command',
+  defaultN: 2,
+  parse: parseScenario,
+  run: runCommand,
+  metrics,
+  table,
+  sweep: (names, values, at) => SWEEP.map((s) => `${s.name}\n${layout(['scenario', ...values], names.map((n) => [n, ...values.map((v) => s.f(metrics(at(n, v))[s.key]))]), [true, ...values.map(() => false)])}`).join('\n\n'),
+};

@@ -13,6 +13,8 @@ import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/tra
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
+import { applyDrawn } from './commands/drawn';
+import type { DefenceTemplate } from './drawnOrders';
 
 /**
  * Player commands = the supreme HQ's job (2.2, docs/V22_SPEC.md §1): the war effort (production,
@@ -65,14 +67,24 @@ export type Command =
   /** 3.0 engineers: rebuild a cut rail line the faction holds at both ends. */
   | { type: 'repairRail'; lineId: number }
   /** 3.0 engineers: extend the rail from own station `stationIdx` to own town / city `to` (objective index). */
-  | { type: 'extendRail'; stationIdx: number; to: number };
+  | { type: 'extendRail'; stationIdx: number; to: number }
+  /**
+   * 6.0 drawn orders (drawnOrders.ts). A defence line: polyline + works template (`flip`: the enemy is on the other
+   * side; `unitIds`: engineers put on it); its price is charged at once. Cancel refunds what was not begun.
+   */
+  | { type: 'drawDefenceLine'; points: V2[]; template: DefenceTemplate; flip?: boolean; unitIds?: number[] }
+  | { type: 'cancelDefenceLine'; lineId: number }
+  | { type: 'assignLineEngineers'; lineId: number; unitIds: number[] }
+  /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
+  | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[] }
+  | { type: 'cancelAttackArrow'; taskId: number };
 
 export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_FRONT' | 'NO_SLOT' | 'CONTESTED'
   | 'LINE_SHORT' | 'LINE_ONLY_FORTIFY' | 'BAD_SITE' | 'MAX_LEVEL' | 'BUSY'
   | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'HAS_STATION' | 'TRANSPORT_OFF'
-  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH';
+  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF';
 
 export interface CommandEnvelope {
   readonly commandId: number;
@@ -147,5 +159,11 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'repairRail': return applyRepairRail(match, c, actor);
     case 'extendRail': return applyExtendRail(match, c, actor);
     case 'focus': return applyFocus(match, c, actor);
+    case 'drawDefenceLine':
+    case 'cancelDefenceLine':
+    case 'assignLineEngineers':
+    case 'drawAttackArrow':
+    case 'cancelAttackArrow':
+      return applyDrawn(match, f, c);
   }
 }

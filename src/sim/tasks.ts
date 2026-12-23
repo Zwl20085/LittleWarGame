@@ -9,12 +9,14 @@ import { dist, type V2 } from './vec';
  * openTask, setTask, joinTask / leaveTask, taskSquads. A squad has one owner: `Unit.taskId` names its task, and only
  * joinTask / leaveTask / closeTask write it.
  */
-export type TaskKind = 'secureRear' | 'occupy';
+/** 6.0: 'axis' = an attack along a drawn axis (drawnAxis.ts; target `axis:<n>`, its own fields below). */
+/** 6.0: 'sector' = a stretch of the front to be held (sectors.ts; target `sector:<n>`); its squads stay line squads of the front that holds it. */
+export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector';
 
 export type TaskState = 'proposed' | 'forming' | 'enRoute' | 'active' | 'blocked' | 'done' | 'failed';
 
 /** Why a task is blocked, failed or short ('' = nothing to say). */
-export type TaskReason = '' | 'noForce' | 'unreachable' | 'stalled' | 'outmatched' | 'capitalAssault' | 'lost' | 'recalled' | 'gone';
+export type TaskReason = '' | 'noForce' | 'unreachable' | 'stalled' | 'outmatched' | 'capitalAssault' | 'lost' | 'recalled' | 'gone' | 'stretched';
 
 export interface Task {
   readonly id: number;
@@ -31,7 +33,7 @@ export interface Task {
   state: TaskState;
   reason: TaskReason;
   /** Who runs it: the HQ's ordinary planners, or the standing SECURE-REAR task. */
-  owner: 'hq' | 'rear';
+  owner: 'hq' | 'rear' | 'front';
   readonly issuedAt: number;
   /** Next look; for a failed task: not tried again before this. */
   reviewAt: number;
@@ -40,6 +42,10 @@ export interface Task {
   progressAt: number;
   reroutes: number;
   standTry: number;
+  /** 6.0 axis tasks (drawnAxis.ts): the polyline tail -> objective, the unit ids on it, whether the player drew it. */
+  axis?: V2[];
+  force?: number[];
+  manual?: boolean;
 }
 
 export interface TaskBoard {
@@ -94,14 +100,22 @@ export function pruneTasks(b: TaskBoard, keep: (target: string) => boolean): voi
 
 /** The task squad `u` belongs to (none once another planner gave it a different role). */
 export function taskOf(f: Faction, u: Unit): Task | undefined {
-  if (u.taskId === undefined || u.opRole !== 'occupy') return undefined;
-  return f.command.tasks.list.find((t) => t.id === u.taskId);
+  if (u.taskId === undefined || (u.opRole !== 'occupy' && u.opRole !== 'line')) return undefined;
+  const t = f.command.tasks.list.find((x) => x.id === u.taskId);
+  return t && u.opRole === roleOf(t.kind) ? t : undefined;
 }
 
+/** The role a task's squads carry: a sector's squads stay line squads, every other task's are a detachment. */
+export const roleOf = (kind: TaskKind): Unit['opRole'] => (kind === 'sector' ? 'line' : 'occupy');
+
 /** Is `u` on SECURE-REAR's own force? Finisher, duel, binding orders and the standing garrison leave it alone. */
-export const rearSquad = (f: Faction, u: Unit): boolean => taskOf(f, u)?.owner === 'rear';
+export const rearSquad = (f: Faction, u: Unit): boolean => u.opRole === 'occupy' && taskOf(f, u)?.owner === 'rear';
 
 export function joinTask(t: Task, u: Unit): void {
+  if (t.kind === 'sector') {
+    u.taskId = t.id;
+    return;
+  }
   u.opRole = 'occupy';
   u.opObjective = t.target;
   u.opTarget = null;
@@ -127,12 +141,14 @@ export function leaveTask(f: Faction, u: Unit, reason: TaskReason): void {
   setTask(t, 'blocked', reason);
 }
 
-/** Squads by task id; a squad whose role was changed by somebody else is struck off. */
-export function taskSquads(units: Iterable<Unit>): Map<number, Unit[]> {
+/** Squads by task id; a squad whose role was changed by somebody else, or whose task has left the board, is struck off. */
+export function taskSquads(units: Iterable<Unit>, b: TaskBoard): Map<number, Unit[]> {
   const out = new Map<number, Unit[]>();
+  const kinds = new Map(b.list.map((t) => [t.id, t.kind]));
   for (const u of units) {
     if (u.taskId === undefined) continue;
-    if (u.hp <= 0 || u.opRole !== 'occupy') {
+    const kind = kinds.get(u.taskId);
+    if (u.hp <= 0 || kind === undefined || u.opRole !== roleOf(kind)) {
       u.taskId = undefined;
       continue;
     }

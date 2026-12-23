@@ -10,7 +10,7 @@ import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
 
-/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts). */
+/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: L = draw a defence line, T = draw an attack arrow, ui/drawTools.ts — free: M N P). */
 export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', v: 'fortify', b: 'contract' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
@@ -24,6 +24,8 @@ export class InputController {
   private readonly terrainTip: TerrainTip;
   /** Directive place being picked: mousedown point (screen + ground); drag = line (fortify). */
   private orderDrag: { x: number; y: number; a: V2 } | null = null;
+  /** 6.0 drawn orders: the left button went down on the map with a drawing tool up. */
+  private drawDrag = false;
   /** 3.0 engineering pick: the press point of a map click / drag. */
   private engDrag: { x: number; y: number; p: V2 } | null = null;
   private previewOn = false;
@@ -83,6 +85,15 @@ export class InputController {
         const p = this.ctx.renderer.groundAt(this.ndc(e));
         if (p) this.engDrag = { x: e.clientX, y: e.clientY, p };
         else this.ctx.toast(t('fail.noGround'), 'warn');
+        return;
+      }
+      if (this.ctx.mode.kind === 'draw') {
+        // 6.0 drawn orders: a press starts a vertex or a freehand stroke (ui/drawTools.ts).
+        const p = this.ctx.renderer.groundAt(this.ndc(e));
+        if (p) {
+          this.hud.draw.press(p, e.clientX, e.clientY);
+          this.drawDrag = true;
+        } else this.ctx.toast(t('fail.noGround'), 'warn');
         return;
       }
       if (this.ctx.mode.kind !== 'normal') {
@@ -214,6 +225,11 @@ export class InputController {
   }
 
   private rightClick(e: MouseEvent): void {
+    if (this.ctx.mode.kind === 'draw') {
+      this.drawDrag = false;
+      this.hud.draw.rightClick();
+      return;
+    }
     if (this.ctx.mode.kind !== 'normal') {
       this.ctx.mode = { kind: 'normal' };
       this.clearPreview();
@@ -245,6 +261,10 @@ export class InputController {
       this.ctx.renderer.rig.pan(-dx * k * 0.5, dy * k * 0.7);
       return;
     }
+    if (this.ctx.mode.kind === 'draw') {
+      if (this.drawDrag || e.target === this.canvas) this.hud.draw.move(this.ctx.renderer.groundAt(this.lastPointer), e.clientX, e.clientY);
+      return;
+    }
     if (this.ctx.mode.kind === 'directive' && (this.orderDrag || e.target === this.canvas)) {
       const p = this.ctx.renderer.groundAt(this.lastPointer);
       const drag = this.orderDrag;
@@ -271,6 +291,11 @@ export class InputController {
   private up(e: MouseEvent): void {
     if (e.button === 1) {
       this.panDrag = null;
+      return;
+    }
+    if (e.button === 0 && this.drawDrag) {
+      this.drawDrag = false;
+      this.hud.draw.release(this.ctx.renderer.groundAt(this.ndc(e)), e.shiftKey);
       return;
     }
     if (e.button === 0 && this.engDrag) {
@@ -301,7 +326,11 @@ export class InputController {
     // 2.2 (logistics): a click on empty ground opens the town panel of the place under it (or closes it).
     // 3.0: an economic zone under the click opens its panel instead.
     const ground = u ? null : this.ctx.renderer.groundAt(this.ndc(e));
-    if (this.hud.zone.pickAt(ground)) this.hud.town.pickAt(null);
+    // 6.0: a drawn defence line or attack arrow under the click is selected (Delete cancels it).
+    if (this.hud.draw.pickAt(ground)) {
+      this.hud.zone.pickAt(null);
+      this.hud.town.pickAt(null);
+    } else if (this.hud.zone.pickAt(ground)) this.hud.town.pickAt(null);
     else this.hud.town.pickAt(ground);
     if (!u) return;
     if (this.mine(u)) {

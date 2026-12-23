@@ -1,0 +1,91 @@
+import type { GameData } from '../../../src/data/types';
+import { BASE_KEYS, baseOf, type BaseScenario } from '../core/family';
+import { choice, known, numberOf, obj, type Obj } from '../core/parse';
+
+/**
+ * Supply scenarios (scripts/lab/scenarios/supply): one side's stock (its capital), fronts short of ammunition, a
+ * truck fleet and the sim's own convoy logic. Places are in metres from the capital: x east along the main road,
+ * z across it.
+ */
+export const RIVERS = ['none', 'bridge'] as const;
+
+export interface FrontSpec {
+  /** Unit id -> how many. They stand in a block `widthM` wide (z) whose rear rank is at `x`, `gapM` apart. */
+  readonly units: Readonly<Record<string, number>>;
+  readonly x: number;
+  readonly z: number;
+  readonly widthM: number;
+  readonly gapM: number;
+  /** Ammunition at the start (share of a full load). */
+  readonly ammo: number;
+  /** Share of a full load every unit of the front uses up per minute (a fight that goes on), 0: none. */
+  readonly burnPerMin: number;
+}
+
+/** Enemy units standing in a block round a point (for a contested crossing). */
+export interface EnemySpec { readonly units: Readonly<Record<string, number>>; readonly x: number; readonly z: number }
+
+export interface Scenario extends BaseScenario {
+  /** bridge: a river crosses the main road `riverX` m from the capital, `riverM` wide; the road's bridge is the only way over. */
+  readonly river: (typeof RIVERS)[number];
+  readonly riverX: number;
+  readonly riverM: number;
+  readonly durationS: number;
+  /** Army scale of the match (truck load, hand-over rates and area caps scale with it); 0: as shipped. */
+  readonly armyScale: number;
+  /** Loaded trucks standing at the capital's truck park at the start. */
+  readonly trucks: number;
+  readonly fronts: readonly FrontSpec[];
+  readonly enemy: readonly EnemySpec[];
+}
+
+export const LIMITS = { maxUnits: 480, maxX: 3400, maxZ: 800 } as const;
+const DEFAULTS = { river: 'none', riverX: 600, riverM: 40, durationS: 420, armyScale: 0, widthM: 200, gapM: 10, ammo: 0.6, burnPerMin: 0 } as const;
+const KEYS = new Set([...BASE_KEYS, 'river', 'riverX', 'riverM', 'durationS', 'armyScale', 'trucks', 'fronts', 'enemy']);
+const FRONT_KEYS = new Set(['units', 'x', 'z', 'widthM', 'gapM', 'ammo', 'burnPerMin']);
+const ENEMY_KEYS = new Set(['units', 'x', 'z']);
+
+function unitsOf(v: unknown, data: GameData, at: string): Record<string, number> {
+  const units: Record<string, number> = {};
+  for (const [id, n] of Object.entries(obj(v ?? {}, `${at}.units`))) {
+    if (!data.units.has(id)) throw new Error(`${at}.units: unknown unit "${id}"`);
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) throw new Error(`${at}.units.${id}: expected a whole number above 0`);
+    units[id] = n;
+  }
+  if (Object.keys(units).length === 0) throw new Error(`${at}: no units`);
+  return units;
+}
+
+function front(v: unknown, data: GameData, at: string): FrontSpec {
+  const o = obj(v, at);
+  known(o, FRONT_KEYS, at);
+  return {
+    units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at),
+    widthM: numberOf(o, 'widthM', DEFAULTS.widthM, 20, 1400, at), gapM: numberOf(o, 'gapM', DEFAULTS.gapM, 4, 60, at),
+    ammo: numberOf(o, 'ammo', DEFAULTS.ammo, 0, 1, at), burnPerMin: numberOf(o, 'burnPerMin', DEFAULTS.burnPerMin, 0, 2, at),
+  };
+}
+
+function enemy(v: unknown, data: GameData, at: string): EnemySpec {
+  const o = obj(v, at);
+  known(o, ENEMY_KEYS, at);
+  return { units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at) };
+}
+
+export const countOf = (u: Readonly<Record<string, number>>): number => Object.values(u).reduce((a, b) => a + b, 0);
+
+export function parseScenario(raw: unknown, data: GameData, group = 'file'): Scenario {
+  const o: Obj = obj(raw, 'scenario');
+  const base = baseOf({ budgetS: 15, ...o }, 'supply', group);
+  known(o, KEYS, base.id);
+  if (!Array.isArray(o.fronts) || o.fronts.length === 0) throw new Error(`${base.id}.fronts: expected a list of fronts`);
+  if (o.enemy !== undefined && !Array.isArray(o.enemy)) throw new Error(`${base.id}.enemy: expected a list`);
+  const sc: Scenario = {
+    ...base, river: choice(o, 'river', DEFAULTS.river, RIVERS, base.id), riverX: numberOf(o, 'riverX', DEFAULTS.riverX, 350, LIMITS.maxX, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
+    durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 30, 1200, base.id), armyScale: numberOf(o, 'armyScale', DEFAULTS.armyScale, 0, 100, base.id), trucks: numberOf(o, 'trucks', NaN, 1, 120, base.id),
+    fronts: o.fronts.map((f, i) => front(f, data, `${base.id}.fronts[${i}]`)), enemy: ((o.enemy as unknown[] | undefined) ?? []).map((e, i) => enemy(e, data, `${base.id}.enemy[${i}]`)),
+  };
+  const n = sc.trucks + sc.fronts.reduce((a, f) => a + countOf(f.units), 0) + sc.enemy.reduce((a, e) => a + countOf(e.units), 0);
+  if (n > LIMITS.maxUnits) throw new Error(`${sc.id}: ${n} units, the supply lab takes ${LIMITS.maxUnits} (it must stay a run of seconds)`);
+  return sc;
+}

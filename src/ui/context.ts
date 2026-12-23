@@ -16,7 +16,9 @@ export type InputMode =
   | { kind: 'engineer'; tool: 'road'; a: V2 | null }
   | { kind: 'engineer'; tool: 'extend'; station: number | null }
   /** 3.0: siting an economic zone (click on the map; econZones.ts). */
-  | { kind: 'placeZone' };
+  | { kind: 'placeZone' }
+  /** 6.0 drawn orders (ui/drawTools.ts): a defence line or an attack arrow is being drawn on the map. */
+  | { kind: 'draw'; tool: 'line' | 'arrow' };
 
 /** Shared state between the loop, input handling and HUD panels. */
 export interface GameContext {

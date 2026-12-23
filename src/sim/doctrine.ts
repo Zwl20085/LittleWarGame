@@ -1,3 +1,5 @@
+import { unitValue } from './strength';
+import { onScreen } from './sectorTable';
 import { frontAnchor } from './frontai';
 import { weakestPoint } from './operations';
 import { hostileMask } from './spatial';
@@ -80,7 +82,7 @@ const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def
 function enemyValueNear(world: World, f: number, at: V2, r: number): number {
   let s = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
-    if (u.hp > 0 && world.knows(f, u)) s += (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+    if (u.hp > 0 && world.knows(f, u)) s += unitValue(u);
   }
   return s;
 }
@@ -236,7 +238,7 @@ function releaseAll(units: Unit[]): void {
 
 function freeLine(u: Unit): boolean {
   if (u.def.id === 'commander') return false;
-  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance';
+  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onScreen(u); // 6.0: not a sector's screen (sectors.ts)
 }
 
 /** Pick the flanking side with less known enemy along the way (pincers: left wing −, right +). */
@@ -287,7 +289,7 @@ function launch(world: World, f: Faction, s: Front, units: Unit[], st: OpState):
     world.note(f.id, 'log.opInfiltrate', { n: team.length, point: s.targetObjective ?? '' }, 'info');
   } else if (s.op === 'siege') {
     // A dedicated work party (incl. squads waiting at the rally point) digs and mans the ring.
-    const party = units.filter((u) => FOOT.has(u.def.id) && u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally'))
+    const party = units.filter((u) => FOOT.has(u.def.id) && u.opRole === 'line' && !onScreen(u) && !u.spearhead && !u.manual && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally'))
       .sort((a, b) => Number(b.def.id === 'engineer') - Number(a.def.id === 'engineer') || dist(a.pos, s.targetPos) - dist(b.pos, s.targetPos)).slice(0, DOCTRINE.siegeParty);
     const ring = siegeRing(world, f.id, s, Math.max(1, party.length));
     party.forEach((u, i) => {

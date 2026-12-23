@@ -1,3 +1,5 @@
+import { onDrawnLine } from './drawnOrders';
+import { onScreen } from './sectorTable';
 import { captureRoom } from './captureStand';
 import { reviewCapture, squadsNeeded, supportNeeded } from './captureTask';
 import { capitalUnderAssault } from './homeguard';
@@ -41,7 +43,7 @@ const TANKS = new Set(['light_tank', 'medium_tank']);
 /** May the HQ send `u` to the rear? Any front's free squad out of contact, or one done mustering: binding orders do not matter. */
 export function rearDrawable(world: World, u: Unit): boolean {
   if (u.hp < u.def.maxHp * REAR_FORCE.minHpShare || u.fixed || u.manual || u.routing || u.spearhead || u.rail || u.fortId !== null || u.buildTargetId !== null) return false;
-  if (u.opRole !== 'line' || (u.behavior !== 'advance' && u.behavior !== 'rally')) return false;
+  if (u.opRole !== 'line' || onScreen(u) || onDrawnLine(u) || (u.behavior !== 'advance' && u.behavior !== 'rally')) return false; // 6.0: not a sector's screen (sectors.ts), not an engineer the player put on a drawn line (drawnOrders.ts)
   if (u.ammo < REAR_FORCE.minAmmo || musterArrived(world, u) === false) return false;
   return world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) >= CAPTURE_TASK.contactS;
 }
@@ -154,7 +156,7 @@ export function thinkSecureRear(world: World, f: Faction, value: (o: Objective) 
   hc.rear = [...rear];
   adopt(f, rear);
   const byId = new Map(world.objectives.map((o) => [o.id, o]));
-  const squads = taskSquads(world.unitsOf(f.id));
+  const squads = taskSquads(world.unitsOf(f.id), f.command.tasks);
   const freed = reviewParties(world, f, squads);
   pruneTasks(b, (id) => { const o = byId.get(id); return !!o && takeable(world, f.id, o); });
   const standing = standingTask(b, 'secureRear') ?? openTask(b, { kind: 'secureRear', target: null, pos: null, value: 0, need: 0, owner: 'rear' }, world.time);

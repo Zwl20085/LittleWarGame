@@ -124,6 +124,8 @@ export class Game {
       // 3.0 camera modes: keys run before the built-in ones; the mode strip sits in the HUD.
       const hud = this.hud;
       this.camera = new CameraControls(this.ctx, () => hud.fronts.expandedFront);
+      // 6.0 drawn orders first: while a drawing tool is up its keys (Esc, Enter, F, 1-8) are its own.
+      this.input.keyHandlers.push((e, k) => hud.draw.keydown(e, k));
       this.input.keyHandlers.push((e, k) => this.camera!.keydown(e, k));
       this.ctx.camera = this.camera;
       hud.root.append(this.camera.el);

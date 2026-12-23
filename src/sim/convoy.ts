@@ -54,7 +54,7 @@ export const CONVOY = {
  */
 export const SUPPLY_PLAN = {
   /** A front is sent trucks while the cargo of those out for it is below its outstanding need + this many truck loads. */
-  reserveLoads: 1,
+  reserveLoads: 4,
   /** Backstop: at most one truck out for a front per this many of its units, and at least minTrucks. */
   unitsPerTruck: 10,
   minTrucks: 2,

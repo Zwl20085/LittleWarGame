@@ -63,28 +63,43 @@ describe('5.1 war focus: duel leader', () => {
     expect(b.command.finisher).toBe(true);
   });
 
-  it('equal numbers: the side that thinks first leads, the other does not (deterministic)', () => {
+  it('equal numbers: one side leads, the other does not (deterministic; 6.0: the dice of the match pick it, not the think order)', () => {
     const { w, a, b } = duelWorld(1000, 1000);
-    think(w, b);
-    think(w, a);
-    expect(b.command.finisher).toBe(true);
-    expect(a.command.finisher).toBe(false);
+    for (const f of [b, a, b, a]) think(w, f);
+    expect(a.command.finisher).not.toBe(b.command.finisher);
+    // The leader keeps it at equal numbers.
+    const lead = a.command.finisher ? a : b;
+    for (const f of [a, b, a, b]) think(w, f);
+    expect(lead.command.finisher).toBe(true);
+    expect((lead === a ? b : a).command.finisher).toBe(false);
   });
 
   it('hysteresis: the trailer takes the lead only at duelSwitchRatio; the leader keeps it until then', () => {
-    const { w, a, b } = duelWorld(1000, 1000);
+    const { w, a, b } = duelWorld(1001, 1000);
     think(w, a);
     b.popPresent = 1100;
     think(w, b);
     think(w, a);
     expect(a.command.finisher).toBe(true);
     expect(b.command.finisher).toBe(false);
-    b.popPresent = Math.ceil(1000 * FOCUS.duelSwitchRatio);
+    b.popPresent = Math.ceil(a.popPresent * FOCUS.duelSwitchRatio);
     think(w, b);
     think(w, a);
     expect(b.command.finisher).toBe(true);
     expect(a.command.finisher).toBe(false);
     expect(duelLead(w, a, a.popPresent / b.popPresent)).toBe(false);
+  });
+});
+
+describe('6.0: an exactly equal duel is decided by the match seed, not by who thinks first', () => {
+  it('the same side leads whichever HQ thinks first', () => {
+    const leaders = [true, false].map((aFirst) => {
+      const { w, a, b } = duelWorld(1000, 1000);
+      for (const f of aFirst ? [a, b, a, b] : [b, a, b, a]) think(w, f);
+      expect(a.command.finisher).not.toBe(b.command.finisher);
+      return a.command.finisher ? 0 : 1;
+    });
+    expect(leaders[0]).toBe(leaders[1]);
   });
 });
 

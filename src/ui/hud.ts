@@ -1,6 +1,7 @@
 import type { GameContext } from './context';
 import { EconomyPanel } from './economy';
 import { EngineeringPanel } from './engineering';
+import { DrawTools } from './drawTools';
 import { h } from './dom';
 import { onLangChange, t } from './i18n';
 import { MinimapPanel } from './minimap';
@@ -24,6 +25,8 @@ export class Hud {
   readonly minimap: MinimapPanel;
   readonly economy: EconomyPanel;
   readonly engineering: EngineeringPanel;
+  /** 6.0 drawn orders: defence lines and attack arrows (toolbar strip + panel). */
+  readonly draw: DrawTools;
   /** 2.2 town panel (stock, queue, economic buildings) for the place clicked on the map. */
   readonly town: TownPanel;
   /** 3.0 economic-zone panel (level, output, level-up) for the zone clicked on the map. */
@@ -41,6 +44,7 @@ export class Hud {
 
   constructor(parent: HTMLElement, private readonly ctx: GameContext) {
     this.engineering = new EngineeringPanel(ctx);
+    this.draw = new DrawTools(ctx);
     this.economy = new EconomyPanel(ctx, () => this.engineering.toggle());
     this.town = new TownPanel(ctx);
     this.zone = new ZonePanel(ctx);
@@ -58,7 +62,7 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.top.el, this.fronts.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.help,
+      this.top.el, this.fronts.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.fronts.briefing);
     parent.append(this.root, this.hiddenHint);
@@ -90,7 +94,7 @@ export class Hud {
   }
 
   private toggleHelp(): void {
-    this.help.textContent = t('help.body');
+    this.help.textContent = `${t('help.body')}\n${t('draw.help')}`;
     this.help.style.display = this.help.style.display === 'none' ? '' : 'none';
   }
 
@@ -102,13 +106,14 @@ export class Hud {
     this.minimap.relabel();
     this.economy.relabel();
     this.engineering.relabel();
+    this.draw.relabel();
     this.town.relabel();
     this.zone.relabel();
     this.upgrades.relabel();
     this.report.relabel();
     this.hiddenHint.textContent = t('hud.hideHint');
     this.pausedBadge.textContent = t('hud.paused');
-    if (this.help.style.display !== 'none') this.help.textContent = t('help.body');
+    if (this.help.style.display !== 'none') this.help.textContent = `${t('help.body')}\n${t('draw.help')}`;
     this.refresh();
   }
 
@@ -132,6 +137,7 @@ export class Hud {
     this.minimap.refresh();
     this.economy.refresh();
     this.engineering.refresh();
+    this.draw.refresh();
     this.town.refresh();
     this.zone.refresh();
     this.upgrades.refresh();
@@ -140,7 +146,7 @@ export class Hud {
     // Without ResizeObserver, measure here (forces a synchronous layout after the DOM writes).
     if (!this.sizeObserver) this.syncStackHeights();
     const m = this.ctx.mode;
-    const hint = m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : this.fronts.modeHint();
+    const hint = m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'draw' ? this.draw.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : this.fronts.modeHint();
     if (this.modeHint.textContent !== hint) this.modeHint.textContent = hint;
     this.modeHint.style.display = hint ? '' : 'none';
     this.modeHint.className = `mode-hint ${m.kind === 'directive' ? `order k-${DIRECTIVE_TONE[m.directive]}` : ''}`;
@@ -152,6 +158,7 @@ export class Hud {
     this.fronts.dispose();
     this.economy.dispose();
     this.engineering.dispose();
+    this.draw.dispose();
     this.zone.dispose();
     this.upgrades.dispose();
     this.report.dispose();

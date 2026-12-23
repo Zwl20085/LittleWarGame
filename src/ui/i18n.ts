@@ -3,6 +3,7 @@ import { WORKS_EN, WORKS_ZH } from './i18n-works';
 import { UPGRADE_EN, UPGRADE_ZH } from './i18n-upgrades';
 import { AUTO_EN, AUTO_ZH } from './i18n-auto';
 import { REPORT_EN, REPORT_ZH } from './i18n-report';
+import { DRAWN_EN, DRAWN_ZH } from './i18n-drawn';
 
 export type Lang = 'zh' | 'en';
 
@@ -183,6 +184,7 @@ const zh: Dict = {
   ...UPGRADE_ZH,
   ...AUTO_ZH,
   ...REPORT_ZH,
+  ...DRAWN_ZH,
 };
 
 const en: Dict = {
@@ -349,6 +351,7 @@ const en: Dict = {
   ...UPGRADE_EN,
   ...AUTO_EN,
   ...REPORT_EN,
+  ...DRAWN_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */

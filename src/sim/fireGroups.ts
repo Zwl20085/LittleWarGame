@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
@@ -42,7 +43,7 @@ function stateOf(world: World): State {
 }
 
 const isMg = (u: Unit): boolean => u.def.kind === 'crew';
-const strength = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+const strength = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
 // ---------------------------------------------------------------- the go / hold decision
 

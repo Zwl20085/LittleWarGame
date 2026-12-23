@@ -38,7 +38,16 @@ So each mechanism ships with an AI user and a player control in the same change.
 - A screen is 1 squad per 250 m = 0.4 units per 100 m, but `fronts.stretched_units_per_100m` in
   `rules.json` is 0.5 (read in `frontTiers.ts`), so a screen-only front would always be "stretched"
   and take the accuracy and morale penalty. Stage B lowers that value to 0.3 so that a screen is
-  not penalised. The data is unchanged until stage B.
+  not penalised. (Done in stage B: the value is 0.3.)
+- **As built (stage B, `src/sim/sectors.ts`, `sectorLine.ts`, numbers in `sectorTable.ts`, switch
+  `SECTOR_AB`):** the line is read from the *holdings* (nearest held place: settlements and
+  capitals, on a 32 m grid), not from the unit-driven control map: the control map has contact
+  cells only where units already stand, so it cannot say where an empty line should be. The line
+  therefore moves only when a place changes hands. Squads stay in their own front (no transfer);
+  every front lends squads in every posture, except one under the player's binding order. The
+  automatic level-1 dig-in is free (`SECTORS.autoDigCostP` 0). A river sector without a crossing
+  is thinned to half a screen only while the screens are stretched. A player-drawn defence line
+  within `drawnSnapM` of a sector is the line its squads stand on.
 - Attack force = what is left after the screen. This is the force-budget item already planned as
   design phase 2 in `AI_DESIGN.md`.
 

@@ -18,6 +18,7 @@ import { labourTier, needsWork } from './worksTiers';
 import { repairable } from './beltTable';
 import { heldSlotLine } from './frontslots';
 import { frontHolding, frontHoldingSticky } from './frontLineHold';
+import { drawnSitesWaiting, planDrawnLines } from './drawnLines';
 
 export { frontHolding };
 
@@ -144,6 +145,7 @@ export function planStructures(world: World, f: Faction): void {
   if (!f.alive) return;
   labourStep(world, f);
   planZones(world, f);
+  planDrawnLines(world, f); // 6.0: drawn defence lines (drawnLines.ts)
   planFrontLines(world, f);
   // 3.0: works upgrades / minefields / perimeter repairs, and economic-zone jobs.
   planWorksTiers(world, f);
@@ -222,7 +224,7 @@ function capitalQuiet(world: World, f: Faction): boolean {
 
 /** Plan items (buildings and trenches) not yet finished: the capital line and every live zone. */
 function sitesWaiting(world: World, f: Faction): number {
-  let n = tierSitesWaiting(world, f) + zoneSitesWaiting(world, f) + perimeterSitesWaiting(world, f);
+  let n = tierSitesWaiting(world, f) + zoneSitesWaiting(world, f) + perimeterSitesWaiting(world, f) + drawnSitesWaiting(f);
   // 5.1: what labour builds needs no engineers.
   for (const id of labourSets.get(f) ?? []) {
     const w = world.fortById(id);

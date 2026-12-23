@@ -1,3 +1,4 @@
+import { onScreen } from './sectorTable';
 import { sideRolesCut } from './storm';
 import { econRules } from './econ';
 import { boundOrder } from './frontref';
@@ -146,7 +147,7 @@ export function pickRaidTarget(world: World, f: Faction, partyValue: number): Ra
 
 /** A healthy line squad free to join a raid party (econwar, railraid). */
 export function freeSquad(u: Unit, bound: ReadonlySet<number>): boolean {
-  return u.hp > u.def.maxHp * 0.7 && u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && !u.rearming
+  return u.hp > u.def.maxHp * 0.7 && u.opRole === 'line' && !onScreen(u) && !u.spearhead && !u.manual && !u.routing && !u.rearming
     && u.behavior === 'advance' && !bound.has(u.frontId) && u.ammo > 0.25;
 }
 

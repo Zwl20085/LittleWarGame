@@ -20,6 +20,7 @@ import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
 import { bayPoints, trenchProtection } from './trenchSlots';
 import { isBuiltIn, repairable } from './beltTable';
 import { builtInWeapon } from './beltWorks';
+import { drawnLineNear } from './drawnOrders';
 
 /**
  * 2.0 defensive buildings (user: "工兵可以建设筑垒区域、炮楼、堡垒，其可作为防御建筑，需要步兵/侦察/…
@@ -394,17 +395,18 @@ export function canAfford(world: World, f: Faction, kind: StructureKind, reserve
  * Pay for and register a building site (progress 0) if the ground, the pacing and the budget
  * allow (`reserveMul` × the cost is kept back for production). Returns null otherwise.
  */
-export function startStructure(world: World, f: Faction, kind: StructureKind, pos: V2, facing: number, reserveMul: number): Fort | null {
-  if (world.time - (startedAt.get(f) ?? -1e9) < STRUCT.startEverySeconds) return null;
-  if (!structureSiteOk(world, pos) || !canAfford(world, f, kind, reserveMul)) return null;
+export function startStructure(world: World, f: Faction, kind: StructureKind, pos: V2, facing: number, reserveMul: number, prepaid = false): Fort | null {
+  // 6.0 `prepaid`: a drawn defence line paid for its works when it was ordered (drawnLines.ts): no pacing, no charge.
+  if (!prepaid && world.time - (startedAt.get(f) ?? -1e9) < STRUCT.startEverySeconds) return null;
+  if (!structureSiteOk(world, pos) || (!prepaid && !canAfford(world, f, kind, reserveMul))) return null;
   const d = structureDef(world, kind);
-  if (!trySpend(f, d.cost_p, d.cost_m).ok) return null;
+  if (!prepaid && !trySpend(f, d.cost_p, d.cost_m).ok) return null;
   const fort: Fort = {
     id: world.newId(), owner: f.id, kind, pos: { ...pos }, facing, hp: d.max_hp, maxHp: d.max_hp,
     progress: 0, occupant: null, capacity: d.capacity, occupants: [],
   };
   world.forts.push(fort);
-  startedAt.set(f, world.time);
+  if (!prepaid) startedAt.set(f, world.time);
   return fort;
 }
 
@@ -520,7 +522,8 @@ function inFrontZone(world: World, owner: number, s: Front, p: V2): boolean {
     if (z.cancelled || (z.frontId !== null && z.frontId !== s.id)) continue;
     if (segDistance(p, z.a, z.b) <= STRUCT.zoneManM) return true;
   }
-  return false;
+  // 6.0: a drawn defence line is manned like a zone's line (drawnOrders.ts, switch DRAWN_AB.man).
+  return drawnLineNear(world.factions[owner], p, STRUCT.zoneManM);
 }
 
 /**

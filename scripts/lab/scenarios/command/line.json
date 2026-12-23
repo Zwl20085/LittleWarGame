@@ -1,0 +1,14 @@
+[
+  {"id": "line-equal-blobs", "note": "two equal armies (80 a side) start as two blobs each behind an open 1400 m line", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": -350}}, {"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": 350}},
+              {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": -350}}, {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": 350}}]},
+  {"id": "line-equal-lines", "note": "the same armies start already in line along their village road (does the planner keep a line?)", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
+  {"id": "line-2to1-blobs", "note": "west has twice east's army (104 against 52), blob starts", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 40, "mg": 6, "medium_tank": 4, "mortar": 2}, "at": {"x": -200, "z": -350}}, {"side": 0, "units": {"infantry": 40, "mg": 6, "medium_tank": 4, "mortar": 2}, "at": {"x": -200, "z": 350}},
+              {"side": 1, "units": {"infantry": 20, "mg": 3, "medium_tank": 2, "mortar": 1}, "at": {"x": 200, "z": -350}}, {"side": 1, "units": {"infantry": 20, "mg": 3, "medium_tank": 2, "mortar": 1}, "at": {"x": 200, "z": 350}}]},
+  {"id": "line-thin-east", "note": "east has 12 squads for the 1400 m line (a one-squad screen per 250 m sector takes 6) against 80", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": -350}}, {"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": 350}},
+              {"side": 1, "units": {"infantry": 6}, "at": {"x": 200, "z": -350}}, {"side": 1, "units": {"infantry": 6}, "at": {"x": 200, "z": 350}}]}
+]

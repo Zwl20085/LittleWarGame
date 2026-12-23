@@ -473,6 +473,8 @@ export interface Faction {
   /** Permanent fortified-zone projects (2.1). */
   zones: Zone[];
   zoneSeq: number;
+  /** 6.0 drawn defence lines (drawnOrders.ts; created on first use, plain data, travels with the faction). */
+  drawn?: import('./drawnOrders').DrawnOrders;
   incomeP: number;
   incomeM: number;
   overflowWarnAt: number;

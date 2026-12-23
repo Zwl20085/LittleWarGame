@@ -31,6 +31,7 @@ import { ObjectiveMarkers } from './objectiveMarkers';
 import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
 import { OrderLines } from './orderLines';
+import { DrawnInk } from './drawnInk';
 import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
@@ -133,6 +134,8 @@ export class GameRenderer {
   private readonly opArrows: OpArrows;
   /** Supreme-HQ standing orders and the order being placed (2.0). */
   readonly orderLines: OrderLines;
+  /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
+  readonly drawn: DrawnInk;
   /** 5.0 map ink for the rally routes and supply lines / rings (selectionOverlays.ts). */
   private readonly routeInk: RouteInk;
   /** Route, supply and range lines of the player and the selection (selectionOverlays.ts). */
@@ -334,9 +337,12 @@ export class GameRenderer {
     this.ink.add(this.opArrows.mesh);
     this.orderLines = new OrderLines((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.orderLines.group);
+    this.drawn = new DrawnInk((x, z) => w.terrain.heightAt(x, z));
+    this.ink.add(this.drawn.group);
     this.routeInk = new RouteInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.routeInk.mesh);
     this.orderLines.setCounterMask(this.counterMask);
+    this.drawn.setCounterMask(this.counterMask);
     this.opArrows.setCounterMask(this.counterMask);
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
@@ -372,7 +378,7 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group]) {
+    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
@@ -501,6 +507,7 @@ export class GameRenderer {
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
     this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
     FLAG_TIME.value += realDt;
     // Territory wash: full at the overview, fading down among the troops (the blurred 10 m
@@ -579,6 +586,7 @@ export class GameRenderer {
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
+    this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
 
   /**
@@ -590,7 +598,7 @@ export class GameRenderer {
     this.objectiveMarkers.group.visible = !on;
     for (const r of this.cityRings) r.visible = !on;
     // The ink layer is the main scene when the frame pipeline is off: hide its members, not it.
-    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.routeInk.mesh]) o.visible = !on;
+    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.drawn.group, this.routeInk.mesh]) o.visible = !on;
     this.layers.front = !on;
     this.layers.fronts = !on;
   }
@@ -749,6 +757,7 @@ export class GameRenderer {
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();
+    this.drawn.dispose();
     this.counterMask.dispose();
     this.overlay.dispose();
     this.tilt.dispose();

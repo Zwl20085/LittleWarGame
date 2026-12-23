@@ -32,7 +32,10 @@ import { SWEEP, sweeping, sweepTarget, sweepWeight } from './duelSweep';
 import { dealStand, refuseTask, reviewCapture, squadsNeeded } from './captureTask';
 import { CAPTURE_STAND, CAPTURE_TASK, TASK_AB } from './rearTable';
 import { thinkSecureRear } from './rearTask';
-import { strengthAt } from './strength';
+import { strengthAt, unitValue } from './strength';
+import { onScreen } from './sectorTable';
+import { thinkSectors, type SectorBoard } from './sectors';
+import { onDrawnLine } from './drawnOrders';
 import { closeTask, createTaskBoard, joinTask, leaveTask, liveTask, openTask, rearSquad, setTask, taskOf, taskOver, taskRests, taskSquads, type TaskBoard } from './tasks';
 import { REAR_TRACE, traceRear, traceRearThink, traceSquad } from './rearTrace';
 import type { World } from './world';
@@ -101,6 +104,8 @@ export interface HighCommand {
   /** 5.2: the HQ's task list (tasks.ts) and the places behind the front line at the last look (rearSet.ts). */
   tasks: TaskBoard;
   rear: string[];
+  /** 6.0: the sectors of the front and the force budget's last look (sectors.ts; created on first use). */
+  sectors?: SectorBoard;
 }
 
 export function createHighCommand(): HighCommand {
@@ -215,7 +220,7 @@ const ECON_GUARD_DIRECTIVES = new Set(['defend', 'fortify', 'contract']);
 const GARRISON_TYPES = new Set(['infantry', 'motor_inf', 'mg', 'at_gun', 'engineer']);
 const OCCUPY_TYPES = new Set(['infantry', 'motor_inf', 'engineer', 'recon']);
 
-const valueOf = (u: Unit): number => (isCommander(u.def) ? 0 : (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp));
+const valueOf = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
 /**
  * Economic + strategic worth of a settlement (income per minute, strategic towns weigh more).
@@ -251,6 +256,8 @@ export function thinkHighCommand(world: World, f: Faction): void {
   f.command.nextAt = world.time + HQ.everySeconds + (world.time === 0 ? f.id * 1.1 + 0.15 : 0);
   const hc = f.command;
   if (eagerOn()) assessMood(world, f);
+  // 6.0 force budget: the sectors' screens are filled before the HQ funds anything else from the line squads (sectors.ts).
+  thinkSectors(world, f);
   traceRearThink(world, f);
   thinkHomeDefence(world, f);
   // 3.0: road links / rail repair by the engineers; unlinked economic zones are extra road sites.
@@ -353,7 +360,7 @@ function pickShown(dirs: Directive[]): Directive[] {
 
 function freeLine(u: Unit): boolean {
   if (isCommander(u.def)) return false;
-  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance';
+  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onDrawnLine(u) && !onScreen(u); // 6.0: a sector's screen is not drawn on (sectors.ts)
 }
 
 /** Defend directives: send the nearest line troops until the garrison outweighs the threat. */
@@ -500,7 +507,7 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
 
 /** 5.2: the running detachments under the capture contract (captureTask.ts): done, short, stuck or outmatched. */
 function reviewDetachments(world: World, f: Faction): void {
-  const squads = taskSquads(world.unitsOf(f.id));
+  const squads = taskSquads(world.unitsOf(f.id), f.command.tasks);
   for (const t of f.command.tasks.list) if (t.kind === 'occupy' && t.owner === 'hq' && !taskOver(t)) {
     reviewCapture(world, f, t, squads.get(t.id) ?? []);
     // An ordinary detachment that is gone is not raised again on the spot: the place goes back into the ranking.

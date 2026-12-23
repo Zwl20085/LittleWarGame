@@ -29,6 +29,9 @@ import { reachSlots } from './reachSlots';
 import { disperseFront, eager, eagerPush, launchSpearhead, manFrontLine, mobileFresh } from './frontSpear';
 
 import { appointCommander, leaderless, lerpV, upkeepCommander } from './frontCommander';
+import { onSector } from './sectorTable';
+import { sectorSlots, thinkSectors } from './sectors';
+import { unitValue } from './strength';
 import { assemblyLiner, assemblyPlan, assemblySlots, bodyAnchor } from './frontAssembly';
 
 export { frontById };
@@ -308,7 +311,7 @@ export const rallyPoint = (world: World, p: V2): V2 => world.nav(true, 15).neare
 function knownEnemyStrength(world: World, f: number, at: V2, r: number): number {
   let s = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
-    if (u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u) && !isCommander(u.def)) s += (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+    if (u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u)) s += unitValue(u);
   }
   return s;
 }
@@ -319,7 +322,7 @@ function fightingEnemyStrength(world: World, f: number, at: V2, r: number): numb
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.knows(f, u)) continue;
     const broken = u.routing || u.moraleState === 'pinned';
-    s += (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp)) * (broken ? ADAPT.brokenEnemyWeight : 1);
+    s += unitValue(u) * (broken ? ADAPT.brokenEnemyWeight : 1);
   }
   return s;
 }
@@ -346,7 +349,7 @@ export function frontUnits(world: World, f: number, frontId: number): Unit[] {
 }
 
 function strengthOf(units: readonly Unit[]): number {
-  return units.reduce((s, u) => s + (isCommander(u.def) ? 0 : (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp)), 0);
+  return units.reduce((s, u) => s + unitValue(u), 0);
 }
 
 /** Next objective for a front once its own is secured: closest not-owned point, else weakest enemy city. */
@@ -427,6 +430,7 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
   // Each group owns a stretch of the front so the whole line is held, not one point.
   const groups = frontGroups(world, f);
   if (!chunk) {
+    thinkSectors(world, f); // 6.0: the sectors of the front and the force budget, before anybody plans with the line squads (sectors.ts)
     const segs = frontSegments(world, f, world.frontInfo[f.id]?.cells ?? []);
     f.fronts.forEach((s, i) => (s.segment = segs[i] ?? []));
     planOperations(world, f);
@@ -535,7 +539,9 @@ function orderReason(s: Front): void {
  * holding or outmatched; when attacking across a river, stage before the crossing until the
  * group has massed, then push through. Units get formation slots on the line.
  */
-function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive: boolean): void {
+function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: boolean): void {
+  // 6.0 force budget: the squads that hold the front's sectors stand on their posts; the front plans with the rest.
+  const units = all.some(onSector) ? all.filter((u) => !onSector(u)) : all;
   const centroid = units.length > 0
     ? { x: units.reduce((a, u) => a + u.pos.x, 0) / units.length, z: units.reduce((a, u) => a + u.pos.z, 0) / units.length }
     : world.cityOf(f.id).exit;
@@ -762,5 +768,5 @@ function planFront(world: World, f: Faction, s: Front, units: Unit[], defensive:
   const spaced = disperseFront(world, f, allLiners, reachSlots(world, allLiners, laid), facing); // 5.1 vehicles on their own ground (reachSlots.ts); 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
   // 5.2: squads of a front whose objective is not ours stand inside its capture circle (frontCapture.ts).
   const take = captureDue(world, s, liners, { contact, standing: holding || !!asm?.gathering || sieging || !!ordered || s.posture === 'withdraw' });
-  s.slots = take ? captureSlots(world, s, liners, spaced, take) : spaced;
+  s.slots = sectorSlots(f, s, take ? captureSlots(world, s, liners, spaced, take) : spaced);
 }

@@ -1,3 +1,4 @@
+import { onSector } from './sectorTable';
 import { selectTarget } from './combat';
 import { thinkGarrison, thinkOccupy } from './command';
 import { fallBackHome, hqDuty } from './homeguard';
@@ -299,6 +300,13 @@ function advance(world: World, u: Unit, s: Front, t: Unit | null): void {
   const atObjective = dist(u.pos, s.targetPos) < 30;
   const holdish = s.posture === 'hold' || s.posture === 'fortify';
   const tanks = u.def.kind === 'vehicle';
+  // 6.0: a squad that holds a sector goes straight to its post and stands there in cover, whatever its front is doing (sectors.ts).
+  if (onSector(u) && !tanks && !t && s.slots[u.id]) {
+    const post = s.slots[u.id];
+    moveTo(world, u, dist(u.pos, post) < 60 ? slotPlace(world, u, s, post, TACTICS_AB.on ? slotLeash(u) : 25) : post);
+    u.status = 'status.holding';
+    return;
+  }
   // Round 2: a group holding its line takes its slots in cover near them (the slot's cover spot is
   // cached per unit until the slot moves, so this costs one cover search per re-slot).
   if (eagerOn() && s.mode === 'hold' && !tanks && !t) {

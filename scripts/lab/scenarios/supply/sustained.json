@@ -1,0 +1,11 @@
+[
+  {"id": "supply-sustained-near", "note": "a fight that goes on: 240 squads on a 600 m front 500 m from the stock use 15 % of a load a minute each, 40 trucks", "durationS": 480, "trucks": 40,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 240}, "x": 500, "widthM": 600, "ammo": 0.7, "burnPerMin": 0.15}]},
+  {"id": "supply-sustained-1km", "note": "the same fight 1 km from the stock (10 game minutes)", "durationS": 600, "trucks": 40,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 240}, "x": 1000, "widthM": 600, "ammo": 0.7, "burnPerMin": 0.15}]},
+  {"id": "supply-sustained-mixed", "note": "a mixed front in the same fight at 700 m: 160 squads, 24 machine guns, 16 medium tanks, 12 mortars; 15 % a minute, 40 trucks", "durationS": 600, "trucks": 40,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 160, "mg": 24, "medium_tank": 16, "mortar": 12}, "x": 700, "widthM": 600, "ammo": 0.7, "burnPerMin": 0.15}]}
+]

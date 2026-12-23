@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { heldEncircling } from './encircle';
 import { ringLayout, sharedTargetShare } from './ringSlots';
 import { hostileMask } from './spatial';
@@ -63,7 +64,7 @@ export const STORM = {
   encircleHoldR: 200,
 } as const;
 
-const value = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+const value = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
 /** Is this group's target an enemy capital it should besiege (round 4 on)? */
 export const capitalSiege = (s: Front): boolean => stormOn() && STORM_AB.siege && s.targetCity !== null;

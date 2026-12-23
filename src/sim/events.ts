@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import type { Faction, Objective, OperationKind, Posture, Personality, Front, Unit } from './types';
 import { crossings } from './terrainai';
 import { frontById } from './frontref';
@@ -170,7 +171,7 @@ function push<T>(arr: T[], rec: T): void {
   if (arr.length > EVENTS.maxRecords) arr.splice(0, arr.length - EVENTS.maxRecords);
 }
 
-const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+const valueOf = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
 // ---------------------------------------------------------------- areas
 

@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { isCommander } from './formulas';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
@@ -29,7 +30,7 @@ export function centroid(units: Unit[], fallback: V2): V2 {
 export function enemyNear(world: World, f: number, at: V2, r: number): number {
   let v = 0;
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
-    if (u.hp > 0 && world.knows(f, u) && !isCommander(u.def)) v += (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+    if (u.hp > 0 && world.knows(f, u)) v += unitValue(u);
   }
   return v;
 }

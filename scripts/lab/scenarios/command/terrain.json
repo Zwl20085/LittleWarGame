@@ -1,0 +1,8 @@
+[
+  {"id": "river-line", "note": "a 40 m river down the middle with one bridge and one ford 400 m along it; equal armies, blob starts", "map": "river", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": -350}}, {"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": 350}},
+              {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": -350}}, {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": 350}}]},
+  {"id": "village-mid", "note": "a neutral village with houses in the middle of the line; equal armies, blob starts", "map": "village", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": -350}}, {"side": 0, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": -200, "z": 350}},
+              {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": -350}}, {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "at": {"x": 200, "z": 350}}]}
+]

@@ -399,7 +399,7 @@
     "barrage_radius_m": 90,
     "barrage_bonus": 0.35,
     "barrage_search_m": 900,
-    "stretched_units_per_100m": 0.5,
+    "stretched_units_per_100m": 0.3,
     "stretched_min_line_m": 400,
     "stretched_accuracy": 0.06,
     "stretched_morale": 0.08,

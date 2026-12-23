@@ -1,3 +1,5 @@
+import { onScreen } from './sectorTable';
+import { unitValue } from './strength';
 import { hostileMask } from './spatial';
 import { eagerOn, stormOn, STRATEGY_AI } from './strategyai';
 import { Ground } from './terrain';
@@ -203,7 +205,7 @@ export function createHomeThreat(): HomeThreat {
 
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
-const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? 1400 : u.def.maxHp));
+const valueOf = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 const hqKey = (f: number): string => `hq:${f}`;
 
 /** Does this (enemy) unit head for capital `f`? Spearhead, its group's target, or its destination. */
@@ -514,7 +516,7 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
   const busy = new Set(anyFront ? [] : f.fronts.filter((s) => (s.op !== 'frontal' && s.opPhase !== '') || s.manualTarget).map((s) => s.id));
   const tiered: { u: Unit; tier: number; d: number }[] = [];
   for (const u of world.unitsOf(f.id)) {
-    if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.spearhead) continue;
+    if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.spearhead || onScreen(u)) continue; // 6.0: a sector's screen stays on the line (sectors.ts)
     if (u.behavior !== 'advance' && u.behavior !== 'rally') continue;
     if (u.def.id === 'supply_truck' || u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'recon' || isCommander(u.def)) continue;
     if (engineersOnly && u.def.id !== 'engineer') continue;

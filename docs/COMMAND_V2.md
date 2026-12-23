@@ -172,7 +172,7 @@ User (2026-10-10): the supreme HQ gives ONE command; every front decides its own
   with one `frontGroups` pass.
 - **Tiers** (`frontTiers.ts`, rules `fronts.tiers`): ≥ 12 / 24 / 40 combat units = 军 / 集团军 / 方面军 (Corps / Army /
   Army Group): batteries share a barrage point (target-score bonus), morale loss −5/8/12 %, hit probability +5/8/12 %,
-  supply and reinforcement weight ×1.1/1.2/1.3. Fewer than 0.5 units per 100 m of the front's stretch: *stretched*
+  supply and reinforcement weight ×1.1/1.2/1.3. Fewer than 0.3 units per 100 m of the front's stretch (6.0 stage B; 0.5 before): *stretched*
   (−6 % hit, +8 % morale loss). Lab switch `FRONT_TIERS_AB.on`.
 - **Theatre**: fronts wanted also grow with army size (one per 16 troops) and frontage (one per 700 m of line), never
   more than tier-1 fronts the troops can make; a new axis opens with a tier-1 share; a cluster of ≥ 12 free troops far

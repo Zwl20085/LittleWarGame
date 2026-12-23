@@ -11,8 +11,8 @@ import type { World } from './world';
  *   front on the other's capital; the two armies met midway (siege fronts in form / dig with a median
  *   1.4-2.2 km from their target, storm mass 0 for 12 min on seed 7) and neither capital was ever reached.
  *   Now only the duel LEADER finishes (`duelLead`): the side with the larger population, kept until the
- *   other has `duelSwitchRatio` x its population (hysteresis; equal numbers: the side that led first, else
- *   the lower faction id). The trailer CONTRACTS onto a ring `homeHoldM` round its own capital
+ *   other has `duelSwitchRatio` x its population (hysteresis; equal numbers: the side that led first; nobody
+ *   leading yet: the match's dice decide, 6.0). The trailer CONTRACTS onto a ring `homeHoldM` round its own capital
  *   (`duelTrailer`, directive.chooseDirective; frontresponse.anchorOf takes `duelHomePoint`), so the
  *   leader's siege forms at the capital, the storm mass counts, and the siege stops the trailer's
  *   roll-outs (production.capitalBesieged).
@@ -59,6 +59,14 @@ export function soleEnemy(world: World, f: Faction): Faction | null {
   return e;
 }
 
+/** Exact tie in a duel: one draw of the match's AI dice (once per match) picks the lower or the higher id. */
+const tieCoin = new WeakMap<World, boolean>();
+function tieFavours(world: World, f: Faction, e: Faction): boolean {
+  let low = tieCoin.get(world);
+  if (low === undefined) tieCoin.set(world, (low = world.rngAi.next() < 0.5));
+  return low === f.id < e.id;
+}
+
 /** Factions holding a duel lead won by `duelLead` (sim-only scratch, like the muster registry). */
 const led = new WeakSet<Faction>();
 
@@ -81,7 +89,9 @@ export function duelLead(world: World, f: Faction, ratio: number): boolean {
   if (led.has(f) && f.command.finisher && f.command.finishTarget === e.id) {
     lead = ratio >= 1 / FOCUS.duelSwitchRatio && (!theyLead || ratio > 1 || (ratio === 1 && f.id < e.id));
   } else {
-    lead = ratio >= FOCUS.duelSwitchRatio || (!theyLead && ratio >= FOCUS.duelLeadRatio);
+    // 6.0: exactly equal numbers and nobody leads yet: the match's dice decide, not the order the HQs think in
+    // (the first to think, faction 0, took every equal duel: command lab, mirror-equal scenarios).
+    lead = ratio >= FOCUS.duelSwitchRatio || (!theyLead && ratio >= FOCUS.duelLeadRatio && (ratio !== 1 || tieFavours(world, f, e)));
   }
   if (lead) led.add(f);
   else led.delete(f);
