@@ -37,6 +37,7 @@
 - **Roads and countryside:** farms and rural buildings stand between the towns.
 - **Recorded sound:** shots in view are heard one by one, weapons, vehicles, impacts and weather use recordings instead of synthesized sounds, and the music is a quieter playlist of ten recorded classical pieces with pauses between them ([credits](public/assets/audio/CREDITS.md)).
 - **New start screen**, and compressed textures for buildings, units, vegetation and effects.
+- **Updating:** desktop apps from 3.0 to 5.0 cannot load this larger update by themselves; install 5.1 by hand once, and automatic updates resume from there.
 - **Known issues:** dense crowds can still form at a capital's bridges, and some AI wars run past 50 minutes without a winner.
 
 ## What's new in 5.0
