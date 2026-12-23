@@ -1,3 +1,4 @@
+import { yieldsAtDeck } from './deckTraffic';
 import { COLUMN, FORMATION, formationOf } from './formationTable';
 import { moveScale } from './moveScale';
 import { Ground, type Bridge } from './terrain';
@@ -147,6 +148,8 @@ export function columnMul(world: World, u: Unit): number {
     if (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1) continue;
     mul = m;
   }
+  // 5.2: short of a deck, it waits for an oncoming unit still in its lane (deckTraffic.ts).
+  if (mul > 0 && yieldsAtDeck(world, u, bridgesNear(world, u.pos.x, u.pos.z))) mul = 0;
   u.columnMul = mul;
   return mul;
 }

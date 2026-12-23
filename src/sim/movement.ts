@@ -16,7 +16,7 @@ import { isMotorized } from './upgradestats';
 import { longRouteNav } from './march';
 import { columnMul, crossingState, onRoute } from './column';
 import { fileRoute } from './files';
-import { deckDest, deckRoute, keepFooting } from './deckLane';
+import { deckDest, deckRoute, keepFooting, laneTick } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
 import { offTrench } from './navWorks';
@@ -24,6 +24,7 @@ import { contractFor } from './goalContract';
 import { failGoal, goalBlocked, goalRests, goalTick, pauseGoal, settleShort } from './goalState';
 import { GOAL, MOVE_CONTRACT_AB, type WaitCause } from './goalTable';
 import { reachableDest } from './reachableDest';
+import { completeTail, TAIL_SEARCH_M } from './routeTail';
 import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
 import { atGate, gateHeld, gateTick, noteRoute } from './crossingGate';
@@ -90,7 +91,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
   // tank is legal for every vehicle) so all vehicle classes reuse the same cached flow fields;
   // 5.1: its road-keeping march version when marching (march.ts). 3.0: wheeled vehicles (trucks)
   // keep their own road-hugging grid (transport.ts wheeledNav).
-  const longNav = longRouteNav(world, u, nav);
+  const longNav = longRouteNav(world, u, nav, dist(u.pos, dest));
   const long = dist(u.pos, dest) > 120;
   let res = long ? longNav.pathByField(u.pos, dest, PATH_HORIZON_CELLS, true) : nav.findPath(u.pos, dest, 4000);
   // 5.0: the shared field went stale (terrain changed) and is not searched this far yet: keep the
@@ -110,6 +111,8 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
       laneVias.add(u);
     }
   }
+  // 5.2: the shared grid's last leg stops short: the unit's own grid may finish it.
+  if (longNav !== nav && res.ok && res.tail) res = completeTail(nav, res, dest);
   // The shared conservative grid can call a slope-side start or goal unreachable that this
   // unit's own class can climb (a light tank on an 18° bank): fall back to its own grid.
   if (longNav !== nav && (!res.ok || res.bestEffort) && dist(u.pos, dest) > 120) {
@@ -125,7 +128,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
   // (across a river or a ravine from its post, the way round is a far bridge or ford): search
   // further instead of calling it unreachable (2.2 soak: a mortar 50 m from its post, across a
   // stream, 'unreachable' for ten minutes).
-  if ((!res.ok || res.bestEffort) && dist(u.pos, dest) <= 120 && nav.regionAt(dest) !== 0 && nav.regionFrom(u.pos) === nav.regionAt(dest)) {
+  if ((!res.ok || res.bestEffort) && dist(u.pos, dest) <= (res.ok && res.tail ? TAIL_SEARCH_M : 120) && nav.regionAt(dest) !== 0 && nav.regionFrom(u.pos) === nav.regionAt(dest)) {
     const far = nav.findPath(u.pos, dest, DETOUR_SEARCH_CELLS);
     if (far.ok && !far.bestEffort) res = far;
   }
@@ -303,7 +306,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   if (u.mounted) {
     const g = world.terrain.groundAt(u.pos.x, u.pos.z);
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
-    return motorSpeed(world) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * zocMul(world, u);
+    return motorSpeed(world) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * mineSpeedMul(world, u) * zocMul(world, u);
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).
@@ -323,8 +326,8 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   s *= status;
   if (veh && u.hp < u.def.maxHp * 0.25) s *= COMBAT.lowHpVehicleSpeedMul;
   if (veh && u.primary !== null && u.ammo <= 0) s *= world.data.rules.supply.empty_vehicle_speed_multiplier;
-  // 3.0: minefields slow hostile vehicles (minefields.ts).
-  if (veh) s *= mineSpeedMul(world, u);
+  // 3.0: minefields slow hostile vehicles; 5.2: a level-4 belt's wire slows foot too (minefields.ts, beltWorks.ts: rules belts).
+  s *= mineSpeedMul(world, u);
   return s * zocMul(world, u);
 }
 
@@ -348,7 +351,7 @@ export function updateMovement(world: World, u: Unit): void {
     moveStep(world, u, world.dt / n, i === n);
     if (!u.fixed && u.hp > 0 && !aboard(u) && u.ridingTankId == null) keepFooting(world, u, x, z);
   }
-  if (u.goal && !u.rail && u.ridingTankId == null) goalTick(world, u, () => holdCause(world, u));
+  if (u.goal && (world.tick + u.id) % GOAL.checkTicks === 0 && !u.rail && u.ridingTankId == null) goalTick(world, u, () => holdCause(world, u));
 }
 
 /** One sub-step of `dt` s; `endOfTick`: the tick's final one (separation runs once a tick). */
@@ -377,6 +380,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     return;
   }
   u.faceHeading = undefined;
+  if (endOfTick) laneTick(world, u); // 5.2 deckTraffic.ts: oncoming traffic, own lane
   const wp = u.path[u.pathIdx];
   const d = dist(u.pos, wp);
   const last = u.pathIdx === u.path.length - 1;

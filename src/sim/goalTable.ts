@@ -43,5 +43,5 @@ export const GOAL = {
   retryS: 8,
 } as const;
 
-/** A/B switches (scripts and tests): `stand` off = the separate 5.1 snaps in moveTo; `goal` off = no goal status, waits never end. */
-export const MOVE_CONTRACT_AB = { stand: true, goal: true };
+/** A/B switches (scripts and tests): `stand` off = the separate 5.1 snaps in moveTo; `goal` off = no goal status, waits never end; `slots` off = foot and crew slots on any ground. */
+export const MOVE_CONTRACT_AB = { stand: true, goal: true, slots: true };

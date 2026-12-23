@@ -5,6 +5,8 @@ import { dist, type V2 } from './vec';
 import { onTrenchCell } from './navWorks';
 import { Ground } from './terrain';
 import type { World } from './world';
+import { MOVE_CONTRACT_AB } from './goalTable';
+import { standSlot } from './standPoint';
 
 /**
  * 5.1 formation dispersal (owner: "units are always very crowded").
@@ -203,11 +205,27 @@ function postTest(world: World, works: readonly Fort[]): (p: V2, u: Unit) => boo
  */
 export function disperseFront(world: World, f: Faction, liners: readonly Unit[], slots: Readonly<Record<number, V2>>, facing: number): Record<number, V2> {
   const last = lastSlotsOf(world);
-  const env: DisperseEnv = { free: standFree(world), isPost: postTest(world, worksNear(world, f.id, slots)), keep: keepFree(world), prev: (u) => last.get(u.id), gapMul: townGap(world), occupied: otherFrontSlots(world, f, liners, slots) };
-  const out = disperseSlots(env, liners, slots, facing);
+  const isPost = postTest(world, worksNear(world, f.id, slots));
+  const own = ownGround(world, liners, slots, isPost);
+  const env: DisperseEnv = { free: standFree(world), isPost, keep: keepFree(world), prev: (u) => last.get(u.id), gapMul: townGap(world), occupied: otherFrontSlots(world, f, liners, own) };
+  const out = disperseSlots(env, liners, own, facing);
   for (const u of liners) if (out[u.id]) last.set(u.id, out[u.id]);
   if (last.size > LAST_SLOTS_PRUNE * Math.max(1, world.aliveUnits.length)) pruneLast(world, last);
   return out;
+}
+
+/**
+ * 5.2 every class's slot on ground its unit can reach (standPoint.standSlot); 5.1 did so for the vehicles of a front only
+ * (reachSlots.ts), and squads and guns were sent to the far bank or a shelf and stood at the nearest rim.
+ */
+function ownGround(world: World, liners: readonly Unit[], slots: Readonly<Record<number, V2>>, isPost: DisperseEnv['isPost']): Readonly<Record<number, V2>> {
+  if (!MOVE_CONTRACT_AB.slots) return slots;
+  const moved = liners.flatMap((u): [number, V2][] => {
+    const p = slots[u.id];
+    const q = p && standSlot(world, u, p, () => isPost(p, u));
+    return q && q !== p ? [[u.id, q]] : [];
+  });
+  return moved.length > 0 ? { ...slots, ...Object.fromEntries(moved) } : slots;
 }
 
 /**

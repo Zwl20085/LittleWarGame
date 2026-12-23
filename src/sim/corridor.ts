@@ -29,18 +29,41 @@ export const CORRIDOR = {
   /** Within this of the via point the unit goes straight for its goal (m). */
   viaReachM: 150,
   maxDetour: 1.2,
+  /**
+   * 5.2 a lane once taken is left only past these wider limits (the unit's distance from the target, the goal's, the detour), and
+   * once left at its via point taken again only farther from it than viaAgainM: the via slides with the unit, so at one
+   * limit for both the goal jumped between via and slot.
+   */
+  viaAgainM: 220,
+  leaveGoalM: 850,
+  leaveDetour: 1.35,
+  leaveEndShare: 0.9,
   /** Lanes fan out at this share of their sub-arc's bearing off the home axis (the full arc makes outer lanes too long a detour). */
   laneFan: 0.5,
 } as const;
 
 /** A/B switch for headless comparisons (scripts only): off = direct routes (pre-5.1). */
-export const CORRIDOR_AB = { on: true };
+export const CORRIDOR_AB = { on: true, hold: true };
+
+/** The front whose lane the unit is on (`on`), or left at its via point. */
+const laneOn = new WeakMap<Unit, { readonly front: number; readonly on: boolean }>();
 
 /** Arc half-width of the front's approach (its siege ring or storm arc). */
 const halfArcOf = (s: Front): number => (s.targetCity !== null ? STORM.stormArc : DOCTRINE.siegeArc);
 
 /** The lane via point for `u` heading for `dest`, or null (direct route). */
 export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
+  const was = laneOn.get(u);
+  const same = CORRIDOR_AB.hold && was && was.front === u.frontId ? was : undefined;
+  const via = laneVia(world, u, dest, same?.on ?? null);
+  if (!CORRIDOR_AB.hold) return via;
+  if (via) laneOn.set(u, { front: u.frontId, on: true });
+  else if (same?.on) laneOn.set(u, { front: u.frontId, on: false });
+  return via;
+}
+
+/** The via point, by the enter limits or (`held`: true on the lane, false having left it, null neither) by the ones that go with it. */
+function laneVia(world: World, u: Unit, dest: V2, held: boolean | null): V2 | null {
   if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
   const f = world.factions[u.owner];
   const s = f ? frontById(f, u.frontId) : undefined;
@@ -49,15 +72,15 @@ export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
   if (share.k < 2) return null;
   const target = s.targetPos;
   const d = dist(u.pos, target);
-  if (d < laneEndM(s) || dist(dest, target) > CORRIDOR.goalNearTargetM) return null;
+  if (d < laneEndM(s) * (held ? CORRIDOR.leaveEndShare : 1) || dist(dest, target) > (held ? CORRIDOR.leaveGoalM : CORRIDOR.goalNearTargetM)) return null;
   if (d < CORRIDOR.minRouteM && laneAcrossRiver(world, u.pos, dest)) return null;
   const home = headingTo(target, world.hqPos(f.id));
   const half = halfArcOf(s);
   const w = (2 * half) / share.k;
   const mid = home + (-half + w * (share.idx + 0.5)) * CORRIDOR.laneFan;
   const via = { x: target.x + Math.cos(mid) * d * CORRIDOR.viaShare, z: target.z + Math.sin(mid) * d * CORRIDOR.viaShare };
-  if (dist(u.pos, via) < CORRIDOR.viaReachM) return null;
-  if (dist(u.pos, via) + dist(via, dest) > CORRIDOR.maxDetour * dist(u.pos, dest)) return null;
+  if (dist(u.pos, via) < (held === false ? CORRIDOR.viaAgainM : CORRIDOR.viaReachM)) return null;
+  if (dist(u.pos, via) + dist(via, dest) > (held ? CORRIDOR.leaveDetour : CORRIDOR.maxDetour) * dist(u.pos, dest)) return null;
   return via;
 }
 

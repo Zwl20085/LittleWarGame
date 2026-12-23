@@ -1,3 +1,4 @@
+import { goalBlocked } from './goalState';
 import { FORMATION } from './formationTable';
 import { deckAt, FORD_DECKS, FORD_DECKS_AB, fordDecks, type Deck } from './fordDecks';
 import { waitPlace } from './gateRoom';
@@ -403,6 +404,13 @@ export function gateTick(world: World, u: Unit, goal: V2 | undefined, rechoose: 
     }
     // Keep it at its spot whatever re-routed it meanwhile.
     if (!u.dest || dist(u.dest, h.at) > GATE.holdDriftM) walkToSlot(world, u, h.at);
+    // 5.2: staged for GOAL.waitS.gate without being served, its goal is reported blocked and it goes on by itself.
+    if (goalBlocked(u) && u.goal?.reason === 'gate') {
+      holds.delete(u);
+      g.queue = g.queue.filter((id) => id !== u.id);
+      letThrough(world, g, u, { deck: h.deck, side: h.side }, h.goal, deckAt(world, h.deck)!);
+      return;
+    }
     releaseHead(world, g, h.key, deckAt(world, h.deck)!, u.owner, h.side);
     return;
   }

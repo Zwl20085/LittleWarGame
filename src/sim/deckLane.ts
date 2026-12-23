@@ -1,10 +1,14 @@
 import { bridgesNear } from './column';
 import { COLUMN } from './formationTable';
+import { acrossOf, alongOf, crossingOf, DECK_LANE, deckPoint as at, overRiver, spanOf, type AnyDeck } from './deckGeom';
+import { crossingAhead, DECK_TRAFFIC, DECK_TRAFFIC_AB, deckLimit, decksBy, laneOf, mouthOf, twoWay } from './deckTraffic';
 import { fileSide } from './files';
 import { Ground, type Bridge } from './terrain';
 import type { Unit } from './types';
 import { clamp, type V2 } from './vec';
 import type { World } from './world';
+
+export { DECK_LANE };
 
 /**
  * 5.1 nobody leaves the deck. The causeway a road leaves across a river is 16-24 m of walkable cells (the 8 m
@@ -19,47 +23,12 @@ import type { World } from './world';
  */
 export const DECK_LANE_AB = { on: true, dry: true };
 
-export const DECK_LANE = {
-  /** Farthest a unit's centre may be from the deck's axis over the river (m): foot (its lane + 0.4), vehicles. */
-  footM: COLUMN.footLaneM + 0.4,
-  vehicleM: 1.5,
-  /** A bridge's length covers this much bank at each end (m; terrain.ts: river width + 14), a pontoon's less. */
-  bankM: 7,
-  pontoonBankM: 3,
-  /** The causeway's walkable cells end within this of the axis over the river (m): farther out is not this crossing. */
-  causewayM: 12,
-  /** A route leg this near the axis at the river's middle crosses this deck (m). */
-  reachM: 16,
-  /** The two route points stand this far outside the water (m): a unit turns off up to 5 m before a waypoint, and across the other lane if that is still on the deck. */
-  mouthM: 12,
-  /** The second point on the near bank, this far outside the water (m). */
-  edgeM: 1,
-  /** Longest sideways correction of one sub-step (m): about a sub-step's walk at the 3.0 movement scale. */
-  pushM: 0.45,
-  /** A step along water keeps going when its smaller part is at least this share of the larger. */
-  slideShare: 0.15,
-} as const;
-
-const limitOf = (u: Unit): number => (u.def.kind === 'vehicle' ? DECK_LANE.vehicleM : DECK_LANE.footM);
-/** Half the length over the river. */
-const spanOf = (b: Bridge): number => Math.max(2, b.length / 2 - (b.kind === 'pontoon' ? DECK_LANE.pontoonBankM : DECK_LANE.bankM));
-const alongOf = (b: Bridge, x: number, z: number): number => (x - b.x) * Math.cos(b.angle) + (z - b.z) * Math.sin(b.angle);
-const acrossOf = (b: Bridge, x: number, z: number): number => -(x - b.x) * Math.sin(b.angle) + (z - b.z) * Math.cos(b.angle);
-const at = (b: Bridge, along: number, across: number): V2 => ({
-  x: b.x + Math.cos(b.angle) * along - Math.sin(b.angle) * across,
-  z: b.z + Math.sin(b.angle) * along + Math.cos(b.angle) * across,
-});
-
-/** On the causeway of `b`, over the river. */
-const overRiver = (b: Bridge, x: number, z: number): boolean =>
-  Math.abs(alongOf(b, x, z)) <= spanOf(b) && Math.abs(acrossOf(b, x, z)) <= DECK_LANE.causewayM;
-
 /** Metres (signed) `p` is beyond the unit's limit on the deck it is over, and that deck; null when it is within it or on land. */
 function beyond(world: World, u: Unit, p: V2): { readonly deck: Bridge; readonly by: number } | null {
   const deck = bridgesNear(world, p.x, p.z).find((b) => overRiver(b, p.x, p.z));
   if (!deck) return null;
   const across = acrossOf(deck, p.x, p.z);
-  const lim = limitOf(u);
+  const lim = deckLimit(deck, u);
   return Math.abs(across) <= lim ? null : { deck, by: across - Math.sign(across) * lim };
 }
 
@@ -122,48 +91,14 @@ function alongWater(world: World, u: Unit, x0: number, z0: number): V2 | null {
   return dry(p) ? p : null;
 }
 
-/** A route's crossing of a deck: points from..to-1 lie between the banks; `dir` +1 / -1 along the axis. */
-interface Crossing { readonly from: number; readonly to: number; readonly dir: number; readonly enter: boolean }
-
-/**
- * Where the route start, pts... crosses deck `b`: the leg over the river's middle within reach of the axis, widened to
- * the banks whatever angle the legs beside it have; or, for a unit already on the deck, the way it leaves. Null = none.
- */
-function crossingOf(b: Bridge, start: V2, pts: readonly V2[], e: number): Crossing | null {
-  const along = (i: number): number => (i < 0 ? alongOf(b, start.x, start.z) : alongOf(b, pts[i].x, pts[i].z));
-  const across = (i: number): number => (i < 0 ? acrossOf(b, start.x, start.z) : acrossOf(b, pts[i].x, pts[i].z));
-  const standing = overRiver(b, start.x, start.z);
-  let mid = -1;
-  let dir = 0;
-  for (let i = 0; i < pts.length && mid < 0; i++) {
-    const a0 = along(i - 1);
-    const a1 = along(i);
-    if ((a0 < 0) === (a1 < 0)) continue;
-    if (Math.abs(across(i - 1) + ((across(i) - across(i - 1)) * a0) / (a0 - a1)) > DECK_LANE.reachM) continue;
-    mid = i;
-    dir = a1 > a0 ? 1 : -1;
-  }
-  if (mid < 0) {
-    // Past the middle already: it leaves by the bank its route goes to.
-    if (!standing) return null;
-    mid = pts.findIndex((_, i) => Math.abs(along(i)) >= e);
-    if (mid < 0) return null;
-    dir = Math.sign(along(mid));
-  }
-  let from = mid;
-  while (from > 0 && along(from - 1) * dir > -e) from--;
-  let to = mid;
-  while (to < pts.length && along(to) * dir < e) to++;
-  return { from, to, dir, enter: !(from === 0 && standing) };
-}
-
 /** `pts` with its crossing of deck `b` laid on the deck; `pts` itself when it does not cross it. */
 function overDeck(world: World, u: Unit, b: Bridge, pts: readonly V2[], side: number): readonly V2[] {
-  const e = spanOf(b) + DECK_LANE.mouthM;
-  const lim = limitOf(u);
+  const e = mouthOf(b);
+  const lim = deckLimit(b, u);
   const c = crossingOf(b, u.pos, pts, e);
   if (!c) return pts;
-  const across = u.def.kind === 'vehicle' ? 0 : side * c.dir * COLUMN.footLaneM;
+  // 5.2 traffic both ways: the right-hand lane; else vehicles on the axis, foot in both lanes by its march file.
+  const across = twoWay(world, u, b) ? c.dir * laneOf(world, b, u) : u.def.kind === 'vehicle' ? 0 : side * c.dir * COLUMN.footLaneM;
   const last = pts[pts.length - 1];
   // A route that ends between the banks ends on the deck, in line with its goal.
   const end = c.to < pts.length ? at(b, c.dir * e, across) : at(b, alongOf(b, last.x, last.z), clamp(acrossOf(b, last.x, last.z), -lim, lim));
@@ -196,4 +131,46 @@ function touches(b: Bridge, start: V2, pts: readonly V2[]): boolean {
     p = q;
   }
   return false;
+}
+
+/** The route (array) of a unit and the decks its lane was laid on in it: once per plan and deck. */
+const laid = new WeakMap<Unit, { readonly path: readonly V2[]; readonly decks: readonly AnyDeck[] }>();
+
+/**
+ * Every DECK_TRAFFIC.checkTicks of a walking unit (movement.ts): traffic has come up the other way since its route was
+ * planned, so the rest of it is laid on the right-hand lane of the deck ahead (or underfoot).
+ */
+export function laneTick(world: World, u: Unit): void {
+  if (!DECK_TRAFFIC_AB.on || !DECK_LANE_AB.on || (world.tick + u.id) % DECK_TRAFFIC.checkTicks !== 0 || u.path.length <= u.pathIdx) return;
+  for (const b of decksBy(world, u, bridgesNear(world, u.pos.x, u.pos.z))) {
+    const was = laid.get(u);
+    const done = was && was.path === u.path ? was.decks : [];
+    if (done.includes(b) || !twoWay(world, u, b)) continue;
+    const path = onOwnLane(world, u, b);
+    if (path) {
+      u.path = path;
+      u.pathIdx = 0;
+      u.legCheckIdx = -1;
+    }
+    laid.set(u, { path: u.path, decks: [...done, b] });
+    return;
+  }
+}
+
+/** The rest of `u`'s route with its crossing of `b` on the right-hand lane, or null (it does not cross, or cannot walk there). */
+function onOwnLane(world: World, u: Unit, b: AnyDeck): V2[] | null {
+  const c = crossingAhead(world, u, b);
+  if (!c) return null;
+  const rest = u.path.slice(u.pathIdx);
+  const e = mouthOf(b);
+  const across = c.dir * laneOf(world, b, u);
+  const a = alongOf(b, u.pos.x, u.pos.z) * c.dir;
+  // Short of the water: two points on the near bank; over it: across to the lane within shiftM.
+  const start = [-e, -(spanOf(b) + DECK_LANE.edgeM)].filter((x) => c.enter && x > a);
+  const shift = !c.enter && a + DECK_TRAFFIC.shiftM < e ? [a + DECK_TRAFFIC.shiftM] : [];
+  // A route that ends between the banks keeps its end.
+  const over = [...start, ...shift, ...(c.to < rest.length ? [e] : [])].map((x) => at(b, x * c.dir, across));
+  if (over.some((p) => !standable(world, u, p))) return null;
+  const tail = c.to < rest.length ? rest.slice(c.to) : rest.slice(-1);
+  return [...rest.slice(0, c.from), ...over, ...tail];
 }

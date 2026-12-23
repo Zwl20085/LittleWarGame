@@ -6,6 +6,7 @@ import {
 } from './navPool';
 import { bankNode, GOAL_LATTICE } from './goalLattice';
 import { sameGround } from './reachSlots';
+import { ROUTE_TAIL_AB } from './routeTail';
 import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
@@ -74,8 +75,9 @@ export function groundSpeedMul(g: Ground, vehicle: boolean): number {
 /**
  * `partial`: the path stops at the horizon short of the goal (the mover must ask for the rest).
  * `bestEffort`: the goal is cut off on this grid; the path only gets as close as possible.
+ * `tail` (5.2): only the last leg, from the shared lattice goal on, is missing or best effort (routeTail.ts).
  */
-export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' | 'STALE' };
+export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true; tail?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' | 'STALE' };
 
 /** Coarse navigation grid (8 m) per movement class; derived from the same Terrain as LOS. */
 export class NavGrid {
@@ -628,17 +630,20 @@ export class NavGrid {
     for (let k = 0; k < n; k++) pts[k] = { x: (cells[k] % nx) * this.cell, z: ((cells[k] / nx) | 0) * this.cell };
     // Last stretch from the shared lattice goal to the exact destination.
     const tail = pts[n - 1];
-    if (!partial && this.passable(dest) && dist2(tail, dest) > 1) {
+    // 5.2: a last leg that is missing or stops short leaves the route short of its goal: say so.
+    let short = !partial && !this.passable(dest);
+    if (!partial && !short && dist2(tail, dest) > 1) {
       if (this.lineClear(tail, dest)) pts.push({ ...dest });
       else {
         const local = this.findPath(tail, dest, 3000);
         if (local.ok) pts.push(...local.points);
+        short = !local.ok || local.partial;
       }
     }
     const out: V2[] = [];
     // Pull from the unit's real position, past its own cell centre (which may lie behind it).
     this.pull(start, pts.length > 1 ? pts.slice(1) : pts, 24, out);
-    return { ok: true, points: out, partial };
+    return short && ROUTE_TAIL_AB.on ? { ok: true, points: out, partial: true, bestEffort: true, tail: true } : { ok: true, points: out, partial };
   }
 
   /**

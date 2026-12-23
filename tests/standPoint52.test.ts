@@ -135,10 +135,10 @@ describe('foot slots on cut-off ground (standSlot)', () => {
       const u = put(kind);
       const nav = w.navFor(u);
       const p = offGround(u, 24, 120);
-      expect(nav.regionAt(standSlot(w, u, p, false))).toBe(nav.regionFrom(u.pos));
-      expect(standSlot(w, u, p, true)).not.toBe(p);
+      expect(nav.regionAt(standSlot(w, u, p, () => false))).toBe(nav.regionFrom(u.pos));
+      expect(standSlot(w, u, p, () => true)).not.toBe(p);
       const edge = offGround(u, 1, STAND.postReachM);
-      expect(standSlot(w, u, edge, true)).toBe(edge);
+      expect(standSlot(w, u, edge, () => true)).toBe(edge);
     }
   });
 });

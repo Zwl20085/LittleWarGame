@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { bankNode, dryLine, GOAL_BANK_AB, nearestNode } from '../src/sim/goalLattice';
 import { cutCrossing } from '../src/sim/bridgeCut';
+import { ROUTE_TAIL_AB } from '../src/sim/routeTail';
 import { createMatch } from '../src/sim/sim';
 import { dist, type V2 } from '../src/sim/vec';
 
@@ -63,12 +64,14 @@ describe('long route to a goal just past a river, the near bridge down (seed 11,
 
   it('ended on the wrong bank, reported complete, before', () => {
     GOAL_BANK_AB.on = false;
+    ROUTE_TAIL_AB.on = false; // 5.2 (routeTail.ts) such a route no longer calls itself complete
     try {
       const e = end();
       expect(dist(e, goal)).toBeGreaterThan(30);
       expect(e.x).toBeLessThan(2700);
     } finally {
       GOAL_BANK_AB.on = true;
+      ROUTE_TAIL_AB.on = true;
     }
   });
 });

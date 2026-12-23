@@ -172,6 +172,10 @@ export const MARCH = {
   wheeledOffRoadCost: 3.2,
   /** Automatic posture: a known hostile this close (m) when the route is planned means deployed. */
   contactRadiusM: 600,
+  /** 5.2 … and it stays deployed until none is left within this (m). */
+  contactLeaveM: 800,
+  /** A motorized squad mounts its trucks for a trip longer than this (m; movement.MOTOR.minTripM). */
+  mountTripM: 180,
 } as const;
 
 /**

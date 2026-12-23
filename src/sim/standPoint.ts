@@ -113,10 +113,10 @@ function result(p: V2, wanted: V2, within: number): StandPoint {
  * nearest own ground. A manning post (house room, trench bay: `post`) is kept while own ground lies within
  * STAND.postReachM of it, i.e. it can be entered.
  */
-export function standSlot(world: World, u: StandUnit, slot: V2, post: boolean): V2 {
+export function standSlot(world: World, u: StandUnit, slot: V2, post: () => boolean): V2 {
   const nav = world.navFor(u as Unit);
   const region = groundOf(nav, u.pos);
   if (region === 0 || nav.regionAt(slot) === region) return slot;
-  if (post && nav.reachableNear(slot, region, STAND.postReachM)) return slot;
+  if (post() && nav.reachableNear(slot, region, STAND.postReachM)) return slot;
   return nav.reachableNear(slot, region, STAND.searchM) ?? walkBack(u.pos, slot, (p) => nav.regionAt(p) === region) ?? { x: u.pos.x, z: u.pos.z };
 }
