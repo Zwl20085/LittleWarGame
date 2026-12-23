@@ -369,8 +369,10 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     u.movedAt = world.time;
     return;
   }
-  if (!wantsMove) {
+  // 5.1 halt to fire (fireHalt.ts): a squad with a target stands, its route kept; standing is not being stuck.
+  if (!wantsMove || u.fireHalt) {
     u.movedAt = world.time;
+    if (wantsMove) u.progressAt = world.time;
     faceStopped(u, dt);
     if (endOfTick && (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 14 : 6) === 0) separate(world, u, 1.8);
     return;

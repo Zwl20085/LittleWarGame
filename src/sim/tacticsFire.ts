@@ -1,5 +1,6 @@
 import { findCover } from './behaviorUtil';
 import { moveTo, stop } from './movement';
+import { boundsNow, HALT_FIRE_AB } from './fireHalt';
 import { inOpen } from './tacticsCover';
 import { reverseSlopeSpot } from './tacticsHeight';
 import { TACTICS } from './tacticsTable';
@@ -72,9 +73,16 @@ export function goToGround(world: World, u: Unit, sn: Sense, threat: V2): boolea
   if (hit) u.groundUntil = world.time + TACTICS.groundHoldS;
   if ((u.groundUntil ?? -1) <= world.time) return false;
   if (u.def.kind === 'crew') return false; // a crew stays on its gun; it is just harder to hit
-  const c = inOpen(world, u) ? findCover(world, u, u.pos, TACTICS.crawlM, threat) : null;
-  if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
-  else stop(u);
+  // 5.1 engagement round: ordered forward, a squad that is not pinned gets up when its turn to bound comes.
+  if (boundsNow(world, u)) return false;
+  const reach = !HALT_FIRE_AB.on ? TACTICS.crawlM : u.moraleState === 'pinned' ? TACTICS.crawlPinnedM : TACTICS.crawlOpenM;
+  const c = inOpen(world, u) ? findCover(world, u, u.pos, reach, threat) : null;
+  if (c && dist(c, u.pos) > 3) {
+    moveTo(world, u, c);
+    u.status = HALT_FIRE_AB.on ? 'status.toCover' : 'status.suppressed';
+    return true;
+  }
+  stop(u);
   u.status = 'status.suppressed';
   return true;
 }

@@ -120,6 +120,7 @@ describe('5.1 tactics 2: reaction to fire', () => {
     const sq = spawn(0, 'infantry', openSpot);
     spawn(1, 'mg', enemySpot);
     shoot(sq, TACTICS.groundSuppression + 5);
+    sq.moraleState = 'pinned'; // pinned: only cover within TACTICS.crawlPinnedM draws it (the house wall is ~30 m off)
     const sn = sense(w, sq);
     expect(goToGround(w, sq, sn, sn.threat)).toBe(true);
     expect(grounded(w, sq)).toBe(true);

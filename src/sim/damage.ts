@@ -1,5 +1,6 @@
 import { worksProtect } from './works';
-import { trenchSuppressionMul } from './trenchSlots';
+import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
+import { smallArmsMul } from './infantryFire';
 import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructure, leaveStructure } from './structures';
 import { MOTOR } from './movement';
 import { COMBAT, COVER, type CoverLevel } from './config';
@@ -146,6 +147,8 @@ export function resolveDirectHit(
   } else {
     const cover = coverAgainst(world, target, from);
     dmg *= COVER[cover].direct;
+    // 5.1: small arms kill foot troops in the open faster (infantryFire.ts); cover and trench bays keep that off.
+    dmg *= smallArmsMul(w.id, w.penetration, target, cover, trenchProtection(target));
     if (w.id === 'at_cannon') dmg *= COMBAT.atVsInfantryMul;
     // A pillbox / bunker takes part of a direct hit on its occupants (structures.ts).
     dmg = absorbHit(world, target, dmg, w.penetration, attackerOwner);

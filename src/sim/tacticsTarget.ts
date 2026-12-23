@@ -1,4 +1,5 @@
 import type { WeaponDef } from '../data/types';
+import { coveredPenalty, SOFT_TARGET_AB } from './infantryFire';
 import { hostileMask } from './spatial';
 import { armoured, flankShot } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
@@ -40,13 +41,16 @@ export function expectedDps(w: WeaponDef, t: Unit): number {
   return dps;
 }
 
+/** The global damage tempo (damage.ts applies it): the tally left it out and took 1.8 times too long a kill for granted. */
+const tempoOf = (world: World): number => (SOFT_TARGET_AB.on ? world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1 : 1);
+
 /** Unit executor: record the fire `u` commits to its current target in this window. */
 export function commitFire(world: World, u: Unit): void {
   const l = ledger(world);
   const t = u.targetId !== null ? world.unitAlive(u.targetId) : null;
   if (!t || !u.primary || committed.get(u) === l.windowAt) return;
   committed.set(u, l.windowAt);
-  l.cur.set(t.id, (l.cur.get(t.id) ?? 0) + expectedDps(u.primary, t));
+  l.cur.set(t.id, (l.cur.get(t.id) ?? 0) + expectedDps(u.primary, t) * tempoOf(world));
 }
 
 /** Fire committed to `t` in the last complete window. */
@@ -71,6 +75,7 @@ export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number
     b += TACTICS.flankBonus;
   }
   if (w.blastRadius > 0 && t.def.kind === 'crew' && t.setup === 'set' && world.time - t.lastFiredAt < TACTICS.revealedS) b += TACTICS.revealedBonus;
+  b -= coveredPenalty(w.id, t);
   if (t.id !== u.targetId && committedOn(world, t) >= t.hp / TACTICS.overkillTtkS) b -= TACTICS.overkillPenalty;
   return b;
 }

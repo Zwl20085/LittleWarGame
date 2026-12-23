@@ -34,6 +34,8 @@ import { thinkArtillery, thinkCommander, thinkCrewWeapon, thinkEngineer, thinkRe
 import { stormBound } from './duelStorm';
 import { waitsAtAssembly } from './frontAssembly';
 import { marchClock } from './moveScale';
+import { applyFireHalt, fireStance } from './fireHalt';
+import { roleFire } from './roleFire';
 
 
 /** Next to a connected supply truck with an engineer (field repair point, §6.4). */
@@ -60,6 +62,7 @@ function readyToReturn(world: World, u: Unit): boolean {
 /** Unit executor (≈0.4 s): choose behaviour + destination, then pick targets. */
 export function thinkUnit(world: World, u: Unit): void {
   decide(world, u);
+  applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
   // 5.1: tally the fire this unit commits to its target (over-kill control, tacticsTarget.ts).
   if (u.hp > 0) commitFire(world, u);
 }
@@ -147,6 +150,7 @@ function decide(world: World, u: Unit): void {
   // (2.2 wave 2: a raid party keeps moving under fire — getting through is its job.)
   if (u.opRole !== 'raid' && takeShelter(world, u)) return;
   if (u.def.id === 'supply_truck') return thinkConvoyTruck(world, u);
+  if (roleFire(world, u)) return; // 5.1: a squad on an errand halts to fire too, in cover when close (roleFire.ts)
   if (u.spearhead && thinkSpearhead(world, u)) return;
   if (u.opRole === 'garrison' && thinkGarrison(world, u)) return;
   if (u.opRole === 'occupy' && thinkOccupy(world, u)) return;
@@ -227,7 +231,14 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
   const w = u.primary;
   if (t && w) {
     const d = dist(u.pos, t.pos);
-    if (u.moraleState !== 'normal') {
+    // 5.1 halt to fire: stand and shoot (the route is kept), or take the turn to go forward (fireHalt.ts).
+    const stance = fireStance(world, u);
+    if (stance === 'fire') {
+      u.status = 'status.engaging';
+      return;
+    }
+    const bound = stance === 'bound';
+    if (u.moraleState !== 'normal' && !(bound && u.moraleState !== 'pinned')) {
       // Suppressed: go to ground; crawl to cover if close.
       const c = findCover(world, u, u.pos, 20, t.pos);
       if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
@@ -236,7 +247,7 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
       return;
     }
     const assault = s.posture === 'assault';
-    if (!assault && d < w.range * (tanks ? 0.9 : 0.8)) {
+    if (!assault && !bound && d < w.range * (tanks ? 0.9 : 0.8)) {
       const c = tanks ? null : findCover(world, u, u.pos, 25, t.pos);
       if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
       else stop(u);
@@ -247,14 +258,14 @@ function thinkAssault(world: World, u: Unit, s: Front): void {
     }
     // Round 2: assaulting foot squads in range bound from cover to cover toward the enemy
     // (buildings' lee walls, forest edges, crests) and shoot on the move, instead of crossing open ground.
-    if (eagerOn() && assault && !tanks && d < w.range) {
+    if (eagerOn() && (assault || bound) && !tanks && d < w.range) {
       // One bound at a time: no new cover search (and path) until the current bound is done.
-      if (u.status === 'status.engaging' && u.path.length > 0) return;
+      if (u.status === (bound ? 'status.bounding' : 'status.engaging') && u.path.length > 0) return;
       const ahead = lerpV(u.pos, t.pos, 0.35);
       const c = findCover(world, u, ahead, 25, t.pos);
       if (c && dist(c, t.pos) < d - 5 && dist(c, u.pos) > 3) {
         moveTo(world, u, c);
-        u.status = 'status.engaging';
+        u.status = bound ? 'status.bounding' : 'status.engaging';
         return;
       }
     }

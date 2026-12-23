@@ -36,6 +36,9 @@ export const TACTICS = {
   boundM: 55,
   /** A bound must gain at least this much toward the slot. */
   boundGainM: 12,
+  /** Halt-to-fire round: a squad with a target runs at most this far to cover when nobody shoots at it, and only to a spot within its range x coverKeepRangeK of the target. */
+  coverFireReachM: 35,
+  coverKeepRangeK: 0.95,
 
   // ---- 2. reaction to fire (tacticsFire.ts) ----
   /** Under fire with at least this much suppression: go to ground. */
@@ -48,6 +51,9 @@ export const TACTICS = {
   groundIntervalMul: 1.3,
   /** Crawl to cover only when it is this close; otherwise stay flat. */
   crawlM: 22,
+  /** Halt-to-fire round (fireHalt.ts): a suppressed squad in the open makes for cover within this (7 s at its pace), a pinned one within crawlPinnedM. */
+  crawlOpenM: 45,
+  crawlPinnedM: 12,
   /** Beaten zone: at least `beatenBursts` shell bursts within `beatenR` of a unit in `beatenS`. */
   beatenR: 45,
   beatenS: 12,

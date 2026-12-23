@@ -135,7 +135,7 @@ export function columnMul(world: World, u: Unit): number {
   let mul = 1;
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
     // 5.1 round 5 (item 3): a leader that has a route but is not getting anywhere (digging, boxed in, blocked
     // by a wall) no longer holds the column behind it: separation lets followers pass it.
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
@@ -158,7 +158,7 @@ export function columnLeader(world: World, u: Unit): Unit | null {
   let mul = 1;
   let lead: Unit | null = null;
   for (const o of near) {
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
     const m = pairMul(u, ctx, o);
     if (m >= mul || (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1)) continue;

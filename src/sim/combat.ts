@@ -11,6 +11,7 @@ import { sightLine } from './buildings';
 import { garrisonBlind, garrisonRaise, weaponOf } from './structures';
 import { forestConcealed, hasHighObserver, shotTerrainMul } from './terrainrules';
 import { hostileMask } from './spatial';
+import { trenchProtection } from './trenchSlots';
 import { barrageBonus, barrageFocus, frontAccuracyMul } from './frontTiers';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import type { World } from './world';
@@ -19,6 +20,8 @@ import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHook
 import { artilleryObserves } from './visionArtillery';
 import { aimAhead, standScore } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
+import { holdsFireMoving } from './fireHalt';
+import { footTargetMul } from './infantryFire';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -254,7 +257,8 @@ export function updateWeapons(world: World, u: Unit): void {
     const t = world.unitAlive(u.targetId);
     if (t) {
       const aligned = aim(world, u, t.pos);
-      if (aligned && u.cooldown1 <= 0 && canEngage(world, u, w, t) === null && fire(world, u, w, t)) {
+      // 5.1: a foot squad on the move does not fire (fireHalt.ts).
+      if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null && fire(world, u, w, t)) {
         u.cooldown1 = w.interval * intervalMul(world, u);
       }
     } else if (needsSetup(u) && !u.moving && u.def.kind === 'crew') {
@@ -318,7 +322,7 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   const p = hitProbability({
     baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
     shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover,
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)),
   });
   const hit = world.rngCombat.chance(p);
   const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp);

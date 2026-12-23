@@ -4,6 +4,7 @@ import { housedIn } from './shelter';
 import { garrisonCover } from './structures';
 import { DISPERSE, formationOf } from './formationTable';
 import { Ground } from './terrain';
+import { fireStance, type Stance } from './fireHalt';
 import { TACTICS } from './tacticsTable';
 import { nearestTrenchSlot, slotOf } from './trenchSlots';
 import type { Sense } from './tacticsSense';
@@ -134,17 +135,21 @@ export interface GroundCtx {
  */
 export function useGround(world: World, u: Unit, c: GroundCtx): boolean {
   if (u.def.kind === 'vehicle' || !c.sense.contact) return false;
+  // 5.1 engagement round (fireHalt.ts): its turn to go forward, from cover to cover when there is any ahead.
+  const stance = fireStance(world, u);
+  if (stance === 'bound') return boundOn(world, u, c);
   const leash = c.slot !== null && dist(u.pos, c.slot) < TACTICS.coverSlotLeashM + 25;
   const around = leash ? c.slot! : u.pos;
   // On its slot: stay within half the formation gap (MOVEMENT's spacing must not be undone).
   const r = leash ? slotLeash(u) : TACTICS.coverReachM;
   if (inOpen(world, u)) {
     const spot = cachedCover(world, u, around, r, c.threat);
-    if (!spot || dist(spot, u.pos) <= TACTICS.coverHereM) return false;
+    if (!spot || dist(spot, u.pos) <= TACTICS.coverHereM || !worthRun(world, u, spot, stance, c.sense.underFire)) return false;
     moveTo(world, u, spot);
     u.status = 'status.toCover';
     return true;
   }
+  if (stance === 'fire') return fireHere(u);
   // In cover. Not shot at and far from the slot or assaulting: carry on (the advance takes it on).
   const far = c.slot !== null && dist(u.pos, c.slot) > TACTICS.coverSlotLeashM + 25;
   if (!c.sense.underFire) return far || c.assault ? false : holdHere(u);
@@ -159,6 +164,43 @@ export function useGround(world: World, u: Unit, c: GroundCtx): boolean {
     if (c.assault) return false;
   }
   return holdHere(u);
+}
+
+/** In cover with a target: shoot from here; the route on is kept (fireHalt.ts holds the squad). */
+function fireHere(u: Unit): boolean {
+  u.status = 'status.engagingFromCover';
+  return true;
+}
+
+/** One bound: on to the cover spot already chosen, else to the next one toward the slot, else straight on (false). */
+function boundOn(world: World, u: Unit, c: GroundCtx): boolean {
+  if (u.status === 'status.bounding' && u.path.length > 0) return true;
+  const next = c.slot ? boundSpot(world, u, c.slot, c.threat) : null;
+  if (!next || dist(next, u.pos) <= TACTICS.coverHereM) return false;
+  moveTo(world, u, next);
+  u.status = 'status.bounding';
+  return true;
+}
+
+/**
+ * A squad that can shoot from where it stands leaves its place only for cover from which it still reaches its
+ * target, at most coverFireReachM away unless it is shot at (it does not fire while it runs).
+ */
+function worthRun(world: World, u: Unit, spot: V2, stance: Stance, shotAt: boolean): boolean {
+  const t = stance === 'fire' ? world.unitAlive(u.targetId) : null;
+  if (!t || !u.primary) return true;
+  return dist(spot, t.pos) <= u.primary.range * TACTICS.coverKeepRangeK && (shotAt || dist(spot, u.pos) <= TACTICS.coverFireReachM);
+}
+
+/** A squad on an errand, shot at in the open with a target in hand (roleFire.ts): to cover close by that keeps the target in range. */
+export function fireCover(world: World, u: Unit): boolean {
+  const t = world.unitAlive(u.targetId);
+  if (!t || !inOpen(world, u)) return false;
+  const spot = cachedCover(world, u, u.pos, TACTICS.coverReachM, t.pos);
+  if (!spot || dist(spot, u.pos) <= TACTICS.coverHereM || !worthRun(world, u, spot, 'fire', true)) return false;
+  moveTo(world, u, spot);
+  u.status = 'status.toCover';
+  return true;
 }
 
 function holdHere(u: Unit): boolean {

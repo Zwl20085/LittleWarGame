@@ -162,6 +162,9 @@ export interface Unit {
   liftRide?: boolean;
   /** 5.1 tactics (tacticsFire.ts): gone to ground until this time (harder to hit, fires slower); not in snapshots. */
   groundUntil?: number;
+  /** 5.1 (fireHalt.ts): stands and fires, its route kept for later; may fire on the move. Not in snapshots. */
+  fireHalt?: boolean;
+  fireMove?: boolean;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */

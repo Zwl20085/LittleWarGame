@@ -356,6 +356,9 @@ describe('fronts 2.1: binding orders, more fronts, zone garrisons', () => {
       }
       for (const u of now) {
         if (waiting.has(u.id)) continue;
+        // 5.1 engagement round: the counter-attack's own group is not on the line while it attacks (bounded by counterM above). It used
+        // to be on the move at every sample; now its squads halt to fire, and a tank stood firing 17-42 m from the ordered place.
+        if (s.order.kind === 'attack' && u.opRole === 'maneuver') continue;
         judged.add(u.id);
         off.push(lineOffset(u.pos, line.a, line.b, hq));
       }

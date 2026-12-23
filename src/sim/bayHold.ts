@@ -4,9 +4,10 @@ import { fallBack } from './tacticsFallback';
 import { applyPosture } from './tacticsMarch';
 import { sense } from './tacticsSense';
 import { TACTICS_AB } from './tacticsTable';
+import { FIRE_HALT, HALT_FIRE_AB } from './fireHalt';
 import { finishedBayAt } from './trenchManning';
 import type { Front, Unit } from './types';
-import type { V2 } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -38,6 +39,8 @@ export function holdBay(world: World, u: Unit, s: Front, bay: V2, engaged: boole
     if (sn.tank && sn.tankD <= BAY_HOLD.tankOverrunM) return false;
   }
   moveTo(world, u, bay);
-  u.status = engaged ? 'status.engaging' : 'status.holding';
+  // Close to its bay a squad in a fight runs for it first; from farther off it halts to fire on the way (fireHalt.ts).
+  const run = HALT_FIRE_AB.on && engaged && u.path.length > 0 && dist(u.pos, bay) <= FIRE_HALT.coverRunM;
+  u.status = run ? 'status.toCover' : engaged ? 'status.engaging' : 'status.holding';
   return true;
 }
