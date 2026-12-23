@@ -120,7 +120,7 @@ export function validateManifest(m: unknown, knownIds: readonly string[]): strin
 /** Credits list (markdown) for every recording, attribution-required licences first. */
 export function credits(m: AudioManifest): string {
   const rows = Object.entries(m.sources).sort(([, a], [, b]) => Number(b.licence.startsWith('CC-BY')) - Number(a.licence.startsWith('CC-BY')) || a.author.localeCompare(b.author));
-  const lines = ['# Audio credits', '', 'Recorded sounds and music in the game. Attribution is required for CC-BY items and given here; CC0 / public-domain items are credited as a courtesy.', '', '| Recording | Author | Licence | Source |', '|---|---|---|---|'];
+  const lines = ['# Audio credits', '', 'Recorded sounds and music in the game. Attribution is required for CC-BY items and given here; CC0 / public-domain items are credited as a courtesy.', '', 'The archive.org effects are CC0 by the licence field of each item; the original studio provenance of those effects is not documented. Per-file sources are in `assets-src/audio/SOURCES.md` of the repository.', '', '| Recording | Author | Licence | Source |', '|---|---|---|---|'];
   for (const [, s] of rows) lines.push(`| ${s.title.replace(/\|/g, '/')} | ${s.author.replace(/\|/g, '/')} | ${s.licence} | ${s.page} |`);
   return `${lines.join('\n')}\n`;
 }

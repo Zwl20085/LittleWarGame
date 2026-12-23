@@ -18,11 +18,26 @@
 ![Simulation](https://img.shields.io/badge/sim-deterministic%2020%20Hz-6b7a3a)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[What's new](#whats-new-in-50) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
+[What's new](#whats-new-in-51) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
 
 </div>
 
 ---
+
+## What's new in 5.1
+
+**5.1.0 — fewer, more detailed units, a livelier front and recorded sound.**
+- **Units and squads:** the default army scale drops from 60 to 36 (about 60 % of the 5.0 unit count), and squads, guns and vehicles keep their detailed models at medium zoom. Recon squads and motor rifles are no longer produced.
+- **Faster movement:** every unit moves three times as fast; weapon ranges do not change with it.
+- **Infantry halts to fire:** a squad with a target in effective range stops and shoots, from cover close by when there is any, and goes forward by bounds instead of firing on the walk.
+- **Deadlier small arms, cover that counts:** on foot troops in the open, rifles do 1.9 times and machine guns 1.5 times the damage; small-arms damage on a manned fire trench drops to 0.7 times.
+- **Heavier artillery:** mortar and howitzer shells do 1.5 times the damage against every target, burst wider against troops (mortar 11 to 18 m, howitzer 16 to 27 m) and are led along the target's route; howitzers fire every 9 s instead of 11 s.
+- **Trenches and crossings:** fronts dig and man trench lines, one squad to a bay; squads cross rivers on the bridge deck, and attacks on a capital queue at bridges and fords.
+- **Fewer crowds and jams:** guards, escorts and storming squads spread out, and tanks no longer get slots or route goals in pockets they cannot reach.
+- **Roads and countryside:** farms and rural buildings stand between the towns.
+- **Recorded sound:** shots in view are heard one by one, weapons, vehicles, impacts and weather use recordings instead of synthesized sounds, and the music is a quieter playlist of ten recorded classical pieces with pauses between them ([credits](public/assets/audio/CREDITS.md)).
+- **New start screen**, and compressed textures for buildings, units, vegetation and effects.
+- **Known issues:** dense crowds can still form at a capital's bridges, and some AI wars run past 50 minutes without a winner.
 
 ## What's new in 5.0
 
@@ -318,7 +333,8 @@ Inside your order, every front commander attacks with a **battle plan**, drawn o
 Also inside:
 - **Territory is the economy.** Your capital alone feeds about a third of a full army. Villages supply recruits (manpower), and towns and cities supply industry (munitions), production slots, supply stocks, population and lots for economic buildings. Since 2.2 a settlement on its own yields half of its old income, and its buildings make up the rest. The mobilisation and industry sliders scale the output of all your territory. Losing ground shrinks your war effort, and losses take real time and money to replace. Every P/M spent on a factory is a squad not built, so economy against army is a real choice.
 - **Thousands of soldiers.** Several hundred tactical units (squads, guns, tanks, trucks) with instanced rendering. Squads change formation with the situation (file on the road, wedge or teams on the move, a firing line in contact), and zoom-level unit counters keep the picture readable.
-- **An orchestral score.** The music follows the fighting: a calm main theme, a tension theme as the fighting builds, a battle ostinato under heavy fire, a lament when you are losing ground, and stingers for victory, defeat and a fallen capital. A composer writes it bar by bar in 8-bar phrases with voice-led harmony and seeded variation, and plays it on strings, horns, brass, reeds, timpani and snare synthesized in a worker. Rifle volleys, MG bursts, cannon and shell whistles are synthesized too. The game ships no audio files; `npx vite-node scripts/music-preview.ts` renders the score to WAV files so you can listen offline.
+- **Recorded sound (5.1).** Weapons, vehicles, impacts, weather and music are public-domain and CC0 recordings, listed in [CREDITS](public/assets/audio/CREDITS.md). The generated score described next is only made when a build has no recorded music.
+- **A generated orchestral score.** The music follows the fighting: a calm main theme, a tension theme as the fighting builds, a battle ostinato under heavy fire, a lament when you are losing ground, and stingers for victory, defeat and a fallen capital. A composer writes it bar by bar in 8-bar phrases with voice-led harmony and seeded variation, and plays it on strings, horns, brass, reeds, timpani and snare synthesized in a worker. `npx vite-node scripts/music-preview.ts` renders the score to WAV files so you can listen offline.
 - **Rules first.** Armour facing and penetration, HE blast, cover, suppression, morale, and line of sight over terrain and buildings all follow a written balance spec.
 
 ## Download and play
@@ -676,7 +692,7 @@ src/render/   Three.js diorama: instanced units, soldier motion, terrain, water,
 src/ui/       war-room HUD, title screen, supreme-HQ and front cards, engineering, zone and upgrade
               panels, camera strip, settings, i18n (zh / en)
 src/update/   renderer side of the updater (status, notice states)
-src/audio/    score composer and themes, synthesized orchestra (worker), sound effects (Web Audio)
+src/audio/    recorded sounds and playlist, mixer, score composer and synthesized orchestra (fallback)
 scripts/      balance, strategy and challenge labs, 3.0 lab suites (lab30/), soak test, perf and
               profiling tools, capture scripts, release tools (release/: keygen, pack, updater e2e)
 electron/     standalone desktop shell (serves the built game over app://) and the signed-bundle updater
@@ -692,7 +708,7 @@ Design docs: [docs/README.md](docs/README.md). Implementation-time decisions are
 
 **v4.0.** Default battles now run at full army-group scale (`army_scale = 60`, 2 500+ units across four sides) with continuous rolling frontlines and 60 FPS at 8× speed. Balance and AI are tuned from headless AI-vs-AI wars, the 3.0/4.0 labs and the challenge lab.
 
-**Known limitations:** the orchestra is synthesized, not recorded, and sounds like it. Single player only: there is no multiplayer. The Windows build is not code-signed.
+**Known limitations:** Single player only: there is no multiplayer. The Windows build is not code-signed.
 
 ## License
 

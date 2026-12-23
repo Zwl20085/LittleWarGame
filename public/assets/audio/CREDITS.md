@@ -2,6 +2,8 @@
 
 Recorded sounds and music in the game. Attribution is required for CC-BY items and given here; CC0 / public-domain items are credited as a courtesy.
 
+The archive.org effects are CC0 by the licence field of each item; the original studio provenance of those effects is not documented. Per-file sources are in `assets-src/audio/SOURCES.md` of the repository.
+
 | Recording | Author | Licence | Source |
 |---|---|---|---|
 | Borodin: In the Steppes of Central Asia | Czech National Symphony Orchestra (Musopen Kickstarter recordings) | PD | https://archive.org/details/MusopenCollectionAsFlac |
