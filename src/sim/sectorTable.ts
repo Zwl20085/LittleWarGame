@@ -8,6 +8,10 @@ export const SECTOR_AB = {
   on: true,
   /** Squads that stood on their sector post dig a level-1 bay there for nothing. */
   digIn: true,
+  /** The HQ mounts its attacks as attack-axis tasks from the attack force (sectorAxis.ts). */
+  axes: true,
+  /** … and, with force for two arms and a junction to close on, as a pincer. */
+  pincer: true,
 };
 
 /**
@@ -18,6 +22,21 @@ export const sectorHeld = new WeakSet<object>();
 export const sectorScreen = new WeakSet<object>();
 export const onSector = (u: object): boolean => SECTOR_AB.on && sectorHeld.has(u);
 export const onScreen = (u: object): boolean => SECTOR_AB.on && sectorScreen.has(u);
+
+/**
+ * 6.0 the defended frontage of one rifle squad: on its post it deploys in `teams` fire teams over `frontageM`
+ * (squadFrontage.ts); a gap of `coverGapM` beyond its end men is still under its rifles. Sector length, cover radius
+ * and the picket arithmetic derive from these two.
+ */
+export const FRONTAGE = {
+  frontageM: 100,
+  teams: 3,
+  coverGapM: 75,
+  /** Each team digs a bay this long at its place (m). */
+  teamBayM: 24,
+  /** A squad is deployed while within this of its post (m). */
+  deployWithinM: 30,
+} as const;
 
 export const SECTORS = {
   // ---- the line
@@ -33,7 +52,8 @@ export const SECTORS = {
   vertexM: 32,
 
   // ---- sectors
-  lengthM: 250,
+  // (one squad's frontage and the gap its rifles cover on either side)
+  lengthM: FRONTAGE.frontageM + 2 * FRONTAGE.coverGapM,
   /** Re-cut look every this many seconds … */
   recutEveryS: 10,
   /** … and a sector is cut again only when this share of its vertices lies farther than `recutMoveM` from the line. */
@@ -77,10 +97,44 @@ export const SECTORS = {
   minStayS: 90,
   /** The screens' share of the screen-kind squads while the capital is under threat (homeThreat.active). */
   homeShareMax: 0.35,
-  /** A sector with this x the value of our troops round it known opposite is given up: its squads go back to their front (which falls back or holds as ordered), the sector says 'outmatched' and rests. */
-  // 0: off (as shipped). Measured in the command lab at 3: 140 of 250 departures in 300 s were this rule shuttling squads, the defender's losses stayed the same.
-  outmatchRatio: 0,
-  outmatchRestS: 45,
+  // ---- the line at contact and the fall-back line (sectorContact.ts)
+  /** Contact is read (own and enemy strength, threat, where the line is stood) this often (s). */
+  contactEveryS: 4,
+  /** A unit counts for a sector when it is within half the sector + this of its middle, sideways (m). */
+  laneSlackM: 20,
+  /** The stand line follows our free troops forward: this far behind the second most forward of them, never nearer the nearest known enemy than standOffM, at most maxFwdM ahead of the cut line. */
+  followM: 40,
+  standOffM: 150,
+  maxFwdM: 500,
+  /** … and is never stood further behind the cut line than this (m). */
+  maxBackM: 500,
+  /** A move of the stand line is at least this (m); "nobody of ours is on the line" = nobody within this of it. */
+  shiftStepM: 60,
+  /** … a move forward at least this, and at most one every fwdEveryS per sector (the line follows an advance in bounds, not at a creep). */
+  fwdStepM: 120,
+  fwdEveryS: 30,
+  backSlackM: 120,
+  /** Adjacent sectors' stand lines differ by at most this (m): the neighbours of a sector that falls back bend back. */
+  bendM: 150,
+  /** Threatened (the block's reserve comes): known enemy opposite above this x the value of our troops round the sector. */
+  threatRatio: 1.2,
+  /** Outmatched (0: never): above this x, with the enemy within fallTriggerM of the line: the sector falls back one step (the one with own trench bays, else the middle one), at most every fallEveryS, and does not go forward again for fallHoldS. */
+  outmatchRatio: 2.5,
+  fallTriggerM: 250,
+  fallBackStepsM: [200, 250, 300],
+  fallEveryS: 30,
+  fallHoldS: 90,
+  // ---- depth: local reserves
+  /** One reserve per block of this many adjacent sectors; at most reserveMaxPerBlock squads, reserveShareMax of the screen-kind squads in all. */
+  reserveSpan: 3,
+  reserveMaxPerBlock: 2,
+  reserveShareMax: 0.2,
+  /** Where a reserve stands: this far behind the middle of its block; this far behind a threatened sector; squads this far apart (m). */
+  reserveBackM: 220,
+  reserveCloseM: 50,
+  reserveGapM: 50,
+  /** A reserve that went to a threatened sector stays behind it this long after the threat is gone (s). */
+  reserveHoldS: 45,
   /** Desired strength of a sector: this × the enemy strength known opposite, in squads, at most `maxSquads` … */
   desiredRatio: 0.5,
   /** … lowered only when the estimate falls this share of a squad below the next lower number. */
@@ -105,7 +159,7 @@ export const SECTORS = {
   postWithinM: 70,
   backStepsM: [60, 120] as readonly number[],
   /** A squad keeps its post while it is within this of where it would stand now (m). */
-  postKeepM: 45,
+  postKeepM: 70,
   /** Candidates round the ideal post: along the line and in depth (m), scored by cover, height and an own bay. */
   searchAlongM: [0, -24, 24] as readonly number[],
   searchDepthM: [0, -16, 14] as readonly number[],
@@ -129,7 +183,8 @@ export const SECTORS = {
 
   // ---- reports
   /** A friendly combat unit within this of a piece of line covers it (m): half a sector. */
-  coverRadiusM: 125,
+  // (half a squad's frontage and the gap its rifles cover)
+  coverRadiusM: FRONTAGE.frontageM / 2 + FRONTAGE.coverGapM,
   /** A sector within this of a player-drawn or ordered defence line is that line's (m). */
   coverLineM: 150,
   /** … and a player-drawn line to man snaps the sectors within this of it (m). */

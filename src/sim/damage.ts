@@ -20,6 +20,8 @@ import { housedIn, insideBlastMul, noteShellBurst } from './shelter';
 import type { Fort, ProjectileKind, Unit, V3 } from './types';
 import { angleDiff, DEG, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { FRONTAGE } from './sectorTable';
+import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
 
 /**
@@ -33,6 +35,7 @@ export const NEAR_COVER: { readonly lee: CoverLevel; readonly terrain: CoverLeve
 /** Query scratch arrays: the blast loop calls applyDamage, which queries with its own. */
 const SC_WIPE: Unit[] = [];
 const SC_BLAST: Unit[] = [];
+const TEAMS: V2[] = [];
 
 /**
  * Effective cover of `u` against an attack coming from `from` (fort cover is directional, 120° front).
@@ -190,11 +193,18 @@ export function resolveBlast(
   noteBridgeHit(world, at, structural, attackerOwner);
   // 2.2: squads around an artillery / mortar burst look for a building to shelter in (shelter.ts).
   if (kind === 'shell') noteShellBurst(world, at);
-  const hits = world.spatial.query(at.x, at.z, radius + 4, SC_BLAST);
+  // 6.0: a squad deployed over its frontage is hit by the teams that are in the burst (squadFrontage.ts).
+  const hits = world.spatial.query(at.x, at.z, radius + 4 + FRONTAGE.frontageM / 2, SC_BLAST);
   for (const u of hits) {
     if (u.id === exclude || u.hp <= 0) continue;
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z, u.y - at.y);
-    const fall = blastFalloff(d, radius);
+    let fall = blastFalloff(d, radius);
+    if (u.frontageM) {
+      fall = 0;
+      const teams = teamPoints(u, TEAMS);
+      for (const p of teams) fall += blastFalloff(Math.hypot(p.x - at.x, p.z - at.z, u.y - at.y), radius);
+      fall /= teams.length;
+    }
     if (fall <= 0) continue;
     // Terrain fully separating blast and target: no HP damage; buildings in between: x.25 (par. 4.3).
     if (!world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;

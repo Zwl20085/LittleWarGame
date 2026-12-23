@@ -64,10 +64,27 @@ export interface TownDef {
   readonly kind?: SettlementKind;
 }
 
+/** 6.0 one stretch of a river's width profile (riverProfile.ts), by arc length along `RiverDef.points`. */
+export interface RiverStretch {
+  readonly s0: number;
+  readonly s1: number;
+  /** Channel width (m); the wider of two neighbours eases to the narrower inside its own length. */
+  readonly width: number;
+  /** Shallow: foot troops wade it (Ground.Ford); vehicles need a deck. Else deep water. */
+  readonly fordable: boolean;
+}
+
 export interface RiverDef {
   readonly points: V2[];
+  /** Channel width (m). With a `profile`: the narrowest stretch's width (local width: riverProfile.widthAtS). */
   readonly width: number;
+  /** Ford points. With a `profile`: the middles of its fordable stretches (labels, AI chokepoints). */
   readonly fords: V2[];
+  /**
+   * 6.0 width profile: contiguous stretches from 0 to the river's length. Absent (hand-made test maps): constant
+   * `width`, shallow around each ford point.
+   */
+  readonly profile?: RiverStretch[];
 }
 
 /** 3.0 railway station: `placeIdx` = objective index of its settlement, or −1 − cityIdx for a capital. */

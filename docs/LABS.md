@@ -67,7 +67,7 @@ the last 30 s, "lowest" is taken from second 60 on):
 
 | Column | Metric keys | Meaning |
 |---|---|---|
-| front covered % (sim) | `simCoverEnd`, `simCoverMin` | `frontCoverage(world, faction)` of `src/sim/sectors.ts`: share of the side's front, as the HQ cuts it, with an own combat unit within `SECTORS.coverRadiusM` (125 m) |
+| front covered % (sim) | `simCoverEnd`, `simCoverMin` | `frontCoverage(world, faction)` of `src/sim/sectors.ts`: share of the side's front, as the HQ cuts it (with the sectors on: of the lines its sectors stand on, `Sector.stand`), with an own combat unit within `SECTORS.coverRadiusM` (125 m = half a squad's frontage and the gap its rifles cover, `FRONTAGE`). The lab's own column to the right uses unit positions on its own contact line, the same with the switch on and off |
 | sectors (open) | `sectors`, `sectorsOpen` | the side's sectors at the end, and those in state `unmanned` or `thin` |
 | 1400 m line covered % (lab) | `coverEnd`, `coverMin` | the lab's own measure: share of the contact line over the whole 1400 m with an own combat unit within 125 m. The contact line: per row of the control field, where "faction 0 west, faction 1 east" fits best; a cell belongs to the side the control field gives it to, else to the side whose nearest capital or settlement is nearer |
 | largest gap m | `gapEnd`, `gapEndMax` | longest stretch of that line without such a unit |
@@ -79,6 +79,22 @@ the last 30 s, "lowest" is taken from second 60 on):
 | stuck | `stuck` | units at the end that have not moved 5 m in 30 s, stand over 60 m from their slot and are not in a fight |
 | taken, lost, fronts | `captured`, `lost`, `fronts` | places taken, units lost (of those the scenario placed), fronts at the end |
 | off map | `offMap` | unit-seconds off the map (must be 0) |
+| penetration max>end m | `penMax`, `penEnd` | how deep known enemy combat units stood behind this side's sector lines (deepest over the run, and at the end) |
+| lost over the line | `lostOver` | units this side lost beyond the middle line of the map, on the enemy's half (what an attack paid inside the pocket) |
+| enemy behind line, sealed | `behindEnd`, `sealed` | enemy combat units behind this side's lines at the end; sealed: none to speak of and no sector open |
+| threat at s, reserve fires +s | `threatS`, `reserveS` | first confirmed threat record; seconds from it until the operational reserve first fought |
+| counters (2-sided, done) | `counters`, `counterPincers`, `countersDone` | counter-strokes opened, those from both shoulders, those that reached their objective |
+| withdrawn front, salient | `trades`, `withdrawals` | whole-front steps back (trade space), salients taken back before a pincer closed |
+| pincer seen | `pincersSeen` | times this side recognised an enemy pincer |
+| pincer closed at s (caught, escaped) | `closedS`, `caught`, `escaped` | when this side's pincer closed; enemy units inside the triangle of the two tails and the junction then, and those that had been inside at the order and were out |
+
+Scenario options of the family (scripts/lab/command/scenario.ts): `placeOwners` ({"v0_2": 1}: a village of the west
+column is East's, which makes a salient) and `orders` ([{side, atS, kind: "axis" | "pincer", from, from2, to, share}],
+metres from the middle of the map: a scripted operation of that side's HQ, opened with `sectorAxis.openSingle` /
+`openPincer`). Groups `axis` (axis-vs-line, axis-2to1, axis-river) and `pincer` (pincer-vs-salient, pincer-2to1,
+pincer-vs-counter). Switches: `--ab DEFENCE_AB=off`, `--ab SECTOR_AB.pincer=off`, `--ab SECTOR_AB.axes=off`
+(a switch is global: it turns the mechanism off for BOTH sides). Run the groups one at a time with A/B (each
+variant doubles the time).
 
 Each key exists as `<key>0` (west), `<key>1` (east) and `<key>` (their mean) for `expect`, sweeps and
 `--json`. `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1` prints each HQ's directive, home threat

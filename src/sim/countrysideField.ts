@@ -1,4 +1,5 @@
 import { extentAlong } from './buildings';
+import { arcOf, widthAtS } from './riverProfile';
 import { COUNTRYSIDE, type CountrysideRules } from './countrysideRules';
 import type { MapDef, SettlementKind } from './mapdef';
 import { ValueNoise } from './noise';
@@ -182,7 +183,8 @@ function stampSettlements(def: MapDef, r: Rasters, rules: CountrysideRules): voi
 
 function stampRivers(def: MapDef, r: Rasters): void {
   for (const rv of def.rivers) {
-    const half = rv.width / 2;
+    // 6.0: the river's own half width along its length (riverProfile.ts); without a profile, `width` throughout.
+    const arc = arcOf(rv.points);
     for (let s = 0; s < rv.points.length - 1; s++) {
       const a = rv.points[s];
       const b = rv.points[s + 1];
@@ -190,6 +192,7 @@ function stampRivers(def: MapDef, r: Rasters): void {
       for (let k = 0; k <= steps; k++) {
         const px = a.x + ((b.x - a.x) * k) / steps;
         const pz = a.z + ((b.z - a.z) * k) / steps;
+        const half = (rv.profile ? widthAtS(rv, arc[s] + ((arc[s + 1] - arc[s]) * k) / steps) : rv.width) / 2;
         const R = RIVER_CAP + half;
         for (let j = Math.max(0, Math.floor((pz - R) / S)); j <= Math.min(r.nz - 1, Math.ceil((pz + R) / S)); j++) {
           for (let i = Math.max(0, Math.floor((px - R) / S)); i <= Math.min(r.nx - 1, Math.ceil((px + R) / S)); i++) {

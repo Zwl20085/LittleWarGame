@@ -11,18 +11,22 @@ const scratch: Unit[] = [];
 const MAX_COLUMN_GAP = Math.max(...Object.values(FORMATION).map((r) => r.columnGapM));
 
 /** Bridges by coarse cell (perf): every bridge whose crossing reach overlaps the cell. */
-interface BridgeGrid { readonly n: number; readonly cells: Map<number, readonly Bridge[]> }
+interface BridgeGrid { readonly n: number; readonly gone: number; readonly cells: Map<number, readonly Bridge[]> }
 const BRIDGE_CELL_M = 256;
 const bridgeGrids = new WeakMap<readonly Bridge[], BridgeGrid>();
 const NO_BRIDGES: readonly Bridge[] = [];
 const cellKey = (i: number, j: number): number => i * 65536 + j;
 
-/** The grid of `bs` (rebuilt when an engineer pontoon was added). */
+/** Decks of `bs` that were taken away (Terrain.removeBridge keeps their slots). */
+const gone = (bs: readonly Bridge[]): number => { let n = 0; for (const b of bs) if (b.gone) n++; return n; };
+
+/** The grid of `bs` (rebuilt when an engineer pontoon was added or taken away). */
 function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
   const g = bridgeGrids.get(bs);
-  if (g && g.n === bs.length) return g;
+  if (g && g.n === bs.length && g.gone === gone(bs)) return g;
   const cells = new Map<number, Bridge[]>();
   for (const b of bs) {
+    if (b.gone) continue;
     const r = Math.max(COLUMN.crossingM, COLUMN.exitM, COLUMN.mergeM) + b.length / 2;
     for (let i = Math.floor((b.x - r) / BRIDGE_CELL_M); i <= Math.floor((b.x + r) / BRIDGE_CELL_M); i++) {
       for (let j = Math.floor((b.z - r) / BRIDGE_CELL_M); j <= Math.floor((b.z + r) / BRIDGE_CELL_M); j++) {
@@ -33,7 +37,7 @@ function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
       }
     }
   }
-  const out: BridgeGrid = { n: bs.length, cells };
+  const out: BridgeGrid = { n: bs.length, gone: gone(bs), cells };
   bridgeGrids.set(bs, out);
   return out;
 }

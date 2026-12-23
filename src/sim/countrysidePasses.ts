@@ -4,6 +4,11 @@ import { fieldBlockAngle, toRowLine } from './countrysideFieldGrid';
 import { ValueNoise } from './noise';
 import type { Building } from './terrain';
 import type { V2 } from './vec';
+import type { RiverDef } from './mapdef';
+import { projectOnRiver, widthAtS } from './riverProfile';
+
+/** Half the river's width at `p` on its centre line (6.0: a river varies along its length, riverProfile.ts). */
+const halfAt = (rv: RiverDef, p: V2): number => (rv.profile ? widthAtS(rv, projectOnRiver(rv, p).s) : rv.width) / 2;
 
 /**
  * 5.1 countryside passes (countryside.ts runs them in this order): special sites first (rail
@@ -87,7 +92,7 @@ export function millsPass(P: Placer): void {
   for (const rv of P.t.def.rivers) {
     walk(rv.points, rangeStep(P, R.millEveryM), (p, ux, uz) => {
       if (P.field.roads.nearest(p.x, p.z).d > 220 && P.rng.chance(0.5)) return;
-      bothSides(P, p, ux, uz, (f) => mill(f, P.rng, rv.width / 2 + 12), 'mill', { bank: true });
+      bothSides(P, p, ux, uz, (f) => mill(f, P.rng, halfAt(rv, p) + 12), 'mill', { bank: true });
     });
   }
 }
@@ -147,7 +152,7 @@ function streamSpots(P: Placer): V2[] {
   for (const rv of P.t.def.rivers) {
     walk(rv.points, rangeStep(P, P.field.rules.streamHamletEveryM), (p, ux, uz) => {
       const side = P.rng.chance(0.5) ? 1 : -1;
-      const off = rv.width / 2 + P.field.rules.floodM + 30;
+      const off = halfAt(rv, p) + P.field.rules.floodM + 30;
       out.push({ x: p.x - uz * side * off, z: p.z + ux * side * off });
     });
   }

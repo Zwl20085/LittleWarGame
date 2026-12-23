@@ -1,3 +1,4 @@
+import { withdrawing } from './unitIntent';
 import { onSector } from './sectorTable';
 import { selectTarget } from './combat';
 import { thinkGarrison, thinkOccupy } from './command';
@@ -10,6 +11,7 @@ import { thinkConvoyTruck } from './convoy';
 import { structureDuty } from './structures';
 import { transportDuty } from './transportjobs';
 import { repairDuty } from './bridgeRepair';
+import { engineerDuty } from './engineerJobs';
 import { eagerOn, stormOn } from './strategyai';
 import { rearmDuty } from './settlements';
 import { musterDuty } from './muster';
@@ -154,6 +156,8 @@ function decide(world: World, u: Unit): void {
   if (transportDuty(world, u)) return;
   // 5.0: an engineer the HQ sent to repair a fallen bridge (bridgeRepair.ts).
   if (repairDuty(world, u)) return;
+  // 6.0 stage C: an engineer laying charges, floating an ordered pontoon or breaching for an attack (engineerJobs.ts).
+  if (engineerDuty(world, u)) return;
   // 5.2: one ladder of reflexes for every foot squad and crew, whatever its role (squadLadder.ts).
   if (LADDER_AB.on && climb(world, u, s) !== null) return;
   // 2.2: shelled in the open → the nearest free building's lee wall until the shelling stops (shelter.ts).
@@ -207,6 +211,13 @@ function decide(world: World, u: Unit): void {
   // Round 3: a group recalled to the capital falls back in good order before it fights again.
   if (fallBackHome(world, u, s)) return;
   if (fallingBack(world, u, s)) return;
+  // 6.0: a mission's withdrawal (a sector that falls back in order): to the new post, return fire only (unitIntent.ts).
+  if (withdrawing(u)) {
+    moveTo(world, u, u.intent!.goal);
+    selectTarget(world, u, null);
+    u.status = 'status.fallingBack';
+    return;
+  }
   switch (u.def.id) {
     case 'mortar': case 'howitzer': return thinkArtillery(world, u, s);
     case 'mg': case 'at_gun': return thinkCrewWeapon(world, u, s);

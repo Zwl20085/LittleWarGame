@@ -29,7 +29,7 @@ import { reachSlots } from './reachSlots';
 import { disperseFront, eager, eagerPush, launchSpearhead, manFrontLine, mobileFresh } from './frontSpear';
 
 import { appointCommander, leaderless, lerpV, upkeepCommander } from './frontCommander';
-import { onSector } from './sectorTable';
+import { onSector, SECTOR_AB } from './sectorTable';
 import { sectorSlots, thinkSectors } from './sectors';
 import { unitValue } from './strength';
 import { assemblyLiner, assemblyPlan, assemblySlots, bodyAnchor } from './frontAssembly';
@@ -438,7 +438,8 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     planEconRaids(world, f);
     // 3.0: rail raid parties (doctrine raid_targets.rail; railraid.ts).
     planRailRaids(world, f);
-    planPincer(world, f, groups);
+    // 6.0 P1: one chooser of pincers: the HQ's operations (sectorAxis.planPincer) where they are on; the doctrine's own only without them.
+    if (!(SECTOR_AB.on && SECTOR_AB.pincer)) planPincer(world, f, groups);
   }
   const slice = chunk === undefined ? f.fronts : f.fronts.slice(chunk * per, (chunk + 1) * per);
   for (const s of slice) {

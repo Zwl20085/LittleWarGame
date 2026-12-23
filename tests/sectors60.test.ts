@@ -3,7 +3,11 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { thinkFronts } from '../src/sim/fronts';
 import { frontRuns } from '../src/sim/sectorLine';
-import { onScreen, SECTOR_AB, SECTORS } from '../src/sim/sectorTable';
+import { FRONTAGE, onScreen, SECTOR_AB, SECTORS } from '../src/sim/sectorTable';
+import { AXES, thinkAxes } from '../src/sim/sectorAxis';
+import { DEFENCE_AB } from '../src/sim/defenceTable';
+import { teamPoints } from '../src/sim/squadFrontage';
+import { resolveBlast } from '../src/sim/damage';
 import { attackForce, frontCoverage, leaveSector, sectorsOf, thinkSectors, type Sector } from '../src/sim/sectors';
 import { step, type Match } from '../src/sim/sim';
 import { strengthAt, unitValue } from '../src/sim/strength';
@@ -53,7 +57,9 @@ const look = (world: World, f: Faction): readonly Sector[] => {
 const taskOfSector = (f: Faction, s: Sector) => f.command.tasks.list.find((t) => t.id === s.taskId)!;
 const squadsOn = (world: World, f: Faction, s: Sector): Unit[] => world.unitsOf(f.id).filter((u) => u.hp > 0 && u.taskId === s.taskId);
 
-afterEach(() => { SECTOR_AB.on = true; SECTOR_AB.digIn = true; });
+afterEach(() => { SECTOR_AB.on = true; SECTOR_AB.digIn = true; SECTOR_AB.axes = true;
+    SECTOR_AB.pincer = true;
+    DEFENCE_AB.on = true; });
 
 describe('the line and its sectors', () => {
   it('is cut into sectors of about 250 m, each a task of one front', () => {
@@ -109,6 +115,8 @@ describe('the line and its sectors', () => {
 
 describe('the force budget', () => {
   it('fills every screen first; the attack force is what remains', () => {
+    DEFENCE_AB.on = false; // (the ladder's operational reserve has its own tests below)
+    SECTOR_AB.pincer = false;
     const { world, f } = field();
     const mine = blob(world, 0, { x: 1550, z: 800 }, 16);
     const list = look(world, f);
@@ -183,33 +191,35 @@ describe('the force budget', () => {
     expect(world.unitsOf(0).every((u) => f.fronts.some((x) => x.id === u.frontId))).toBe(true);
   });
 
-  it('hysteresis: a threat that goes again does not send the extra squads back before minStayS; coverage per squad changes only after coverHoldS', () => {
+  it('hysteresis: a threat that goes again does not send the reserve back before minStayS; coverage per squad changes only after coverHoldS', () => {
     const { world, f } = field();
     const mine = blob(world, 0, { x: 1550, z: 800 }, 16);
     const foe = blob(world, 1, { x: 2150, z: 300 }, 4);
     for (const e of foe) world.visibleTo[0]?.add(e.id);
-    const s = look(world, f).reduce((best, x) => (x.enemy > best.enemy ? x : best));
-    const n = s.assigned;
-    expect(n).toBeGreaterThan(1);
+    look(world, f);
+    const b = f.command.sectors!;
+    const n = Object.keys(b.reserves).length;
+    expect(n).toBeGreaterThan(0);
     for (const e of foe) e.hp = 0;
     world.removeDead();
     world.spatial.rebuild(world.aliveUnits);
     world.tick += 20 * world.tickHz;
     look(world, f);
-    expect([s.enemy, s.desired, s.assigned]).toEqual([0, 1, n]);
+    expect(sectorsOf(f).every((s) => s.enemy === 0 && s.desired === 1)).toBe(true);
+    expect(Object.keys(b.reserves).length).toBe(n);
     world.tick += SECTORS.minStayS * world.tickHz;
     look(world, f);
-    expect(s.assigned).toBe(1);
+    expect(Object.keys(b.reserves).length).toBe(0);
     // Twelve of the sixteen squads go: the screens no longer fit one a sector, but the line is not re-dealt at once.
     for (const u of mine.filter((x) => !onScreen(x)).slice(0, 9)) u.hp = 0;
     for (const u of mine.filter((x) => onScreen(x)).slice(0, 3)) u.hp = 0;
     world.removeDead();
     world.spatial.rebuild(world.aliveUnits);
     look(world, f);
-    expect(f.command.sectors!.cover).toBe(1);
+    expect(b.cover).toBe(1);
     world.tick += (SECTORS.coverHoldS + 1) * world.tickHz;
     look(world, f);
-    expect(f.command.sectors!.cover).toBeGreaterThan(1);
+    expect(b.cover).toBeGreaterThan(1);
     expect(sectorsOf(f).some((x) => x.state === 'stretched')).toBe(true);
   });
 
@@ -231,11 +241,24 @@ describe('the force budget', () => {
     const list = look(world, f);
     const s = list.reduce((best, x) => (x.enemy > best.enemy ? x : best));
     expect(s.mid.z).toBeLessThan(600);
-    const ahead = { x: s.mid.x + Math.cos(s.facing) * SECTORS.oppositeAheadM, z: s.mid.z + Math.sin(s.facing) * SECTORS.oppositeAheadM };
+    const ahead = { x: s.standMid.x + Math.cos(s.facing) * SECTORS.oppositeAheadM, z: s.standMid.z + Math.sin(s.facing) * SECTORS.oppositeAheadM };
     expect(s.enemy).toBeCloseTo(strengthAt(world, 0, ahead, SECTORS.oppositeM));
     expect(s.enemy).toBeGreaterThanOrEqual(unitValue(foe[0]));
     expect(s.desired).toBeGreaterThan(1);
-    expect(s.assigned).toBe(s.desired);
+    // The strength above the screen is not put on the line: it is the block's reserve, behind it (depth, not a film).
+    expect(s.assigned).toBe(1);
+    const b = f.command.sectors!;
+    const res = world.unitsOf(0).filter((u) => b.reserves[u.id] !== undefined);
+    expect(res.length).toBeGreaterThanOrEqual(1);
+    expect(res.length).toBeLessThanOrEqual(SECTORS.reserveMaxPerBlock * Math.ceil(list.length / SECTORS.reserveSpan));
+    for (const u of res) {
+      expect(onScreen(u)).toBe(true);
+      const post = b.resPosts[u.id];
+      const near = list.reduce((best, x) => (dist(x.standMid, post) < dist(best.standMid, post) ? x : best));
+      // Behind the line (the enemy is east): not on it.
+      expect(near.standMid.x - post.x).toBeGreaterThan(20);
+    }
+    expect(attackForce(world, f).some((u) => b.reserves[u.id] !== undefined)).toBe(false);
   });
 });
 
@@ -253,6 +276,8 @@ describe('extension and defence', () => {
   }
 
   it('the squads of the sectors spread along the line, touch their neighbours, and dig in for nothing', () => {
+    DEFENCE_AB.on = false; // (the ladder's operational reserve has its own tests below)
+    SECTOR_AB.pincer = false;
     const { world, f, mine } = hold(true);
     const list = sectorsOf(f);
     const line = mine.filter((u) => onScreen(u)).sort((a, b) => a.pos.z - b.pos.z);
@@ -273,11 +298,170 @@ describe('extension and defence', () => {
     const bays = world.forts.filter((w) => w.owner === 0 && w.kind === 'trench');
     const dug = line.filter((u) => bays.some((w) => w.progress >= 1 && dist(w.pos, u.pos) < 20));
     expect(dug.length).toBeGreaterThanOrEqual(list.length - 1);
+    // … one short bay for each fire team along the squad's frontage, not one long trench.
+    const u0 = dug[Math.floor(dug.length / 2)];
+    expect(u0.frontageM).toBe(FRONTAGE.frontageM);
+    for (const p of teamPoints(u0)) expect(bays.some((w) => w.progress >= 1 && dist(w.pos, p) < FRONTAGE.teamBayM)).toBe(true);
     // … for nothing: the same five minutes without the dig-in leave the same production in stock, and no trench.
     const plain = hold(false);
     expect(plain.world.forts.filter((w) => w.kind === 'trench').length).toBe(0);
     expect(f.p).toBeCloseTo(plain.f.p, 6);
     console.log(`spread: gaps ${gaps.map((g) => g.toFixed(0)).join(' ')} m; dug in ${dug.length}/${line.length} squads; ${bays.filter((w) => w.progress >= 1).length}/${bays.length} bays finished`);
+  });
+});
+
+describe('the line at contact, and the fall-back line (sectorContact.ts)', () => {
+  const tanks = (world: World, owner: number, c: V2, n: number): Unit[] => {
+    const out: Unit[] = [];
+    for (let i = 0; i < n; i++) out.push(world.spawnUnit(owner, 'medium_tank', { x: c.x, z: c.z + (i - (n - 1) / 2) * 20 }, world.factions[owner].fronts[0].id));
+    world.spatial.rebuild(world.aliveUnits);
+    return out;
+  };
+  const again = (world: World, f: Faction, s = SECTORS.contactEveryS + 1): readonly Sector[] => {
+    world.tick += s * world.tickHz;
+    thinkSectors(world, f);
+    return sectorsOf(f);
+  };
+
+  it('follows our free troops forward in bounds, never nearer the known enemy than the stand-off', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 16);
+    const list = look(world, f);
+    const s = list.reduce((best, x) => (Math.abs(x.mid.z - 800) < Math.abs(best.mid.z - 800) ? x : best));
+    expect(list.every((x) => x.shiftM === 0)).toBe(true);
+    // Two tanks of ours 300 m ahead of one sector, nobody of the enemy known: the line follows them, but a sector
+    // does not stand more than bendM ahead of its neighbours (nobody of ours is ahead of those).
+    const ahead = tanks(world, 0, { x: s.mid.x + 300, z: s.mid.z }, 2);
+    again(world, f);
+    expect(s.shiftM).toBeCloseTo(SECTORS.bendM, 0);
+    expect(list.filter((x) => x !== s).every((x) => x.shiftM <= 0)).toBe(true);
+    // Tanks ahead of every sector: the whole line follows, followM behind them.
+    for (const x of list) if (x !== s) ahead.push(...tanks(world, 0, { x: x.mid.x + 300, z: x.mid.z }, 2));
+    again(world, f, SECTORS.fwdEveryS + 1);
+    for (const x of list) if (x !== s) expect(Math.abs(x.shiftM - (300 - SECTORS.followM))).toBeLessThan(15);
+    // It does not creep: the first sector is now less than fwdStepM short of its place and stays.
+    expect(s.shiftM).toBeCloseTo(SECTORS.bendM, 0);
+    expect(Math.hypot(s.standMid.x - s.mid.x, s.standMid.z - s.mid.z)).toBeCloseTo(s.shiftM, 0);
+    // The enemy known 100 m beyond the tanks: the line would stand standOffM short of him.
+    for (const u of ahead) u.pos.x += 200;
+    const foe = blob(world, 1, { x: s.mid.x + 600, z: s.mid.z }, 1);
+    world.visibleTo[0]?.add(foe[0].id);
+    again(world, f, SECTORS.fwdEveryS + 1);
+    expect(s.shiftM).toBeLessThanOrEqual(600 - SECTORS.standOffM + 30);
+    expect(s.shiftM).toBeGreaterThan(300);
+    // Its squad's post went with the line.
+    const u = squadsOn(world, f, s)[0];
+    expect(s.posts[u.id].x).toBeGreaterThan(s.mid.x + 300);
+  });
+
+  it('an outmatched sector falls back one step in order, its neighbours bend, nobody leaves the line', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 16);
+    const list = look(world, f);
+    const s = list.reduce((best, x) => (Math.abs(x.mid.z - 800) < Math.abs(best.mid.z - 800) ? x : best));
+    const squad = squadsOn(world, f, s)[0];
+    const before = { ...s.posts[squad.id] };
+    squad.pos = { ...before };
+    // Forty enemy squads known 150 m in front of its one squad.
+    const foe = blob(world, 1, { x: s.mid.x + 150, z: s.mid.z }, 40);
+    for (const e of foe) world.visibleTo[0]?.add(e.id);
+    world.spatial.rebuild(world.aliveUnits);
+    again(world, f);
+    expect(s.threat).toBe(2);
+    expect(SECTORS.fallBackStepsM as readonly number[]).toContain(-s.shiftM);
+    // It is still the same sector, with the same squad, whose post is on the new line.
+    expect(squadsOn(world, f, s)).toContain(squad);
+    expect(before.x - s.posts[squad.id].x).toBeGreaterThan(150);
+    expect(s.state).not.toBe('unmanned');
+    // No flank deeper than bendM between neighbours anywhere on the line.
+    for (let i = 1; i < list.length; i++) expect(Math.abs(list[i].shiftM - list[i - 1].shiftM)).toBeLessThanOrEqual(SECTORS.bendM + 1e-6);
+    expect(list.filter((x) => x !== s && x.shiftM < 0).length).toBeGreaterThanOrEqual(1);
+    // Not again at once, and not forward again while it holds there.
+    const m = s.shiftM;
+    again(world, f);
+    expect(s.shiftM).toBe(m);
+  });
+});
+
+describe("a squad's defended frontage (squadFrontage.ts)", () => {
+  it('on its post a rifle squad is deployed in fire teams over the frontage; a burst hits the teams that are in it', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 16);
+    const s = look(world, f)[3];
+    const u = squadsOn(world, f, s)[0];
+    expect(u.frontageM).toBeUndefined();
+    u.pos = { ...s.posts[u.id] };
+    world.spatial.rebuild(world.aliveUnits);
+    thinkSectors(world, f);
+    expect([u.frontageM, u.frontDir]).toEqual([FRONTAGE.frontageM, s.facing]);
+    const teams = teamPoints(u);
+    expect(teams.length).toBe(FRONTAGE.teams);
+    // Along the line (north-south here), the end teams a third of the frontage either side of the middle.
+    expect(Math.abs(Math.abs(teams[0].z - teams[teams.length - 1].z) - (FRONTAGE.frontageM * (FRONTAGE.teams - 1)) / FRONTAGE.teams)).toBeLessThan(3);
+    expect(Math.abs(teams[0].x - teams[teams.length - 1].x)).toBeLessThan(15);
+    // The sector arithmetic derives from it.
+    expect(SECTORS.lengthM).toBe(FRONTAGE.frontageM + 2 * FRONTAGE.coverGapM);
+    expect(SECTORS.coverRadiusM).toBe(FRONTAGE.frontageM / 2 + FRONTAGE.coverGapM);
+    // One burst of 25 m on the middle team: the deployed squad loses about a third of what a squad in a knot loses.
+    const hit = (deployedOn: boolean): number => {
+      u.hp = u.def.maxHp;
+      if (!deployedOn) { u.frontageM = undefined; u.frontDir = undefined; }
+      resolveBlast(world, { x: u.pos.x, y: u.y, z: u.pos.z }, 25, 300, 0, 1, 'mortar', 'he', null);
+      return u.def.maxHp - u.hp;
+    };
+    const spread = hit(true);
+    const knot = hit(false);
+    expect(knot).toBeGreaterThan(0);
+    expect(spread / knot).toBeGreaterThan(0.25);
+    expect(spread / knot).toBeLessThan(0.45);
+    // It closes up when it leaves the post.
+    u.hp = u.def.maxHp;
+    u.pos = { x: u.pos.x - 200, z: u.pos.z };
+    world.spatial.rebuild(world.aliveUnits);
+    thinkSectors(world, f);
+    expect(u.frontageM).toBeUndefined();
+  });
+});
+
+describe("the HQ's attacks are axis tasks (sectorAxis.ts)", () => {
+  it('one axis from the attack force toward the nearest weakly held enemy place; screens and reserves stay; recalled on the defence', () => {
+    DEFENCE_AB.on = false; // (the ladder's operational reserve has its own tests below)
+    SECTOR_AB.pincer = false;
+    const { world, f } = field();
+    const mine = blob(world, 0, { x: 1550, z: 800 }, 24);
+    const list = look(world, f);
+    const free = attackForce(world, f).length;
+    expect(free).toBe(mine.length - list.length);
+    thinkAxes(world, f);
+    const axes = f.command.tasks.list.filter((t) => t.kind === 'axis');
+    expect(axes.length).toBe(1);
+    const t = axes[0];
+    expect([t.manual, t.state]).toEqual([false, 'forming']);
+    expect(t.force!.length).toBe(Math.ceil(free * AXES.forceShare));
+    // Its objective is one of the enemy's towns; its tail is behind our line.
+    expect(places.some((p) => p.owner === 1 && dist(p.pos, t.pos!) < 60)).toBe(true);
+    expect(t.axis![0].x).toBeLessThan(2000);
+    const force = new Set(t.force);
+    expect(mine.filter((u) => u.intent?.owner === 'sector').some((u) => force.has(u.id))).toBe(false);
+    // P1: a mission's units carry an intent, not a manual order: they stay under the one reflex ladder.
+    expect(mine.filter((u) => force.has(u.id)).every((u) => u.manual === null && u.intent?.owner === 'axis' && u.intent.missionId === t.id && u.intent.stance === 'march')).toBe(true);
+    // The budget does not take them back, and no second axis is opened below secondAtUnits.
+    world.tick += (AXES.everyS + 1) * world.tickHz;
+    look(world, f);
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.filter((x) => x.kind === 'axis').length).toBe(1);
+    expect(mine.filter((u) => force.has(u.id)).every((u) => onScreen(u) && u.intent?.owner === 'axis')).toBe(true);
+    // The HQ goes over to the defence: the axis is recalled, its units are their fronts' again.
+    f.directive = { ...f.directive, kind: 'contract' };
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.some((x) => x.kind === 'axis')).toBe(false);
+    expect(mine.every((u) => u.manual === null && u.intent?.owner !== 'axis')).toBe(true);
+    // Switch off: none.
+    f.directive = { ...f.directive, kind: 'advance' };
+    SECTOR_AB.axes = false;
+    world.tick += (AXES.everyS + 1) * world.tickHz;
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.some((x) => x.kind === 'axis')).toBe(false);
   });
 });
 

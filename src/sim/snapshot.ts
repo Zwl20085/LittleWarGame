@@ -44,9 +44,9 @@ const F = {
   id: 0, owner: 1, def: 2, x: 3, z: 4, px: 5, pz: 6, y: 7, heading: 8, turret: 9, hp: 10, morale: 11, supp: 12,
   ammo: 13, supplyRatio: 14, flags: 15, target: 16, front: 17, cargo: 18,
   fort: 19, cover: 20, vseed: 21, lastDamaged: 22, lastFired: 23, status: 24, speed: 25, lastSupplied: 26,
-  setupTimer: 27, fixedFacing: 28, upg: 29, face: 30,
+  setupTimer: 27, fixedFacing: 28, upg: 29, face: 30, frontage: 31, frontDir: 32,
 } as const;
-const STRIDE = 31;
+const STRIDE = 33;
 
 export interface Snapshot {
   readonly tick: number;
@@ -167,6 +167,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
     buf[o + F.status] = st; buf[o + F.speed] = u.speedNow; buf[o + F.lastSupplied] = u.lastSuppliedAt;
     buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg; buf[o + F.face] = u.face ?? u.heading;
+    buf[o + F.frontage] = u.frontageM ?? 0; buf[o + F.frontDir] = u.frontDir ?? 0;
     if (u.manual || u.queue.length) manual.push([u.id, u.manual, u.queue.length]);
     o += STRIDE;
   }
@@ -274,6 +275,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     u.status = statusTable[buf[o + F.status]] ?? ''; u.speedNow = movedBatch ? Math.max(buf[o + F.speed], batchDist / batchDt) : buf[o + F.speed]; u.lastSuppliedAt = buf[o + F.lastSupplied];
     u.setupTimer = buf[o + F.setupTimer];
     u.combat = COMBAT_STATES[(fl >> 18) & 7]; u.coverKind = COVER_KINDS[(fl >> 21) & 7]; u.face = buf[o + F.face];
+    u.frontageM = buf[o + F.frontage] || undefined; u.frontDir = u.frontageM ? buf[o + F.frontDir] : undefined;
     u.manual = null;
     if (u.queue.length > 0) u.queue.length = 0;
   }

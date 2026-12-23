@@ -61,7 +61,10 @@ export class MinimapPanel {
         else if (gr === Ground.Road) { r = 220; gg = 205; b = 165; }
         else if (gr === Ground.Town) { r = 175; gg = 165; b = 150; }
         else if (gr === Ground.Mud) { r = 140; gg = 120; b = 90; }
-        const shade = 0.75 + Math.min(0.4, hgt / 160);
+        // 6.0 rivers read on the map: deep water dark, a fordable stretch pale (sim riverProfile.ts).
+        else if (gr === Ground.Water) { r = 78; gg = 112; b = 142; }
+        else if (gr === Ground.Ford) { r = 172; gg = 200; b = 196; }
+        const shade = gr === Ground.Water || gr === Ground.Ford ? 1 : 0.75 + Math.min(0.4, hgt / 160);
         const k = (j * this.base.width + i) * 4;
         img.data[k] = r * shade;
         img.data[k + 1] = gg * shade;

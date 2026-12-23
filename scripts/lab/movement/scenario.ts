@@ -7,7 +7,7 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
  * a river, a bridge and a ford, or through a crossroads. Places are in metres from the map's middle: x along
  * the west-east road, z across it (the river and the second road run along z).
  */
-export const MAPS = ['bridge', 'ford', 'junction'] as const;
+export const MAPS = ['bridge', 'ford', 'stretch', 'junction'] as const;
 export type MapKind = (typeof MAPS)[number];
 
 export interface Point { readonly x: number; readonly z: number }
@@ -24,10 +24,16 @@ export interface Group {
 }
 
 export interface Scenario extends BaseScenario {
-  /** bridge: one road bridge over the river. ford: the same, and a ford `fordZ` m down the river. junction: two roads cross, no river. */
+  /**
+   * bridge: one road bridge over the river. ford: the same, and a ford point `fordZ` m down the river. stretch: a wide deep river,
+   * narrow (`riverM`) at the bridge and along one fordable stretch `fordLenM` long around `fordZ`. junction: two roads cross, no river.
+   */
   readonly map: MapKind;
   readonly riverM: number;
   readonly fordZ: number;
+  /** `stretch` only: the width of the deep water (m) and the length of the fordable stretch along the river (m). */
+  readonly wideM: number;
+  readonly fordLenM: number;
   /** Longest run (game s). */
   readonly durationS: number;
   /** A unit has arrived this close to its place (m). */
@@ -36,8 +42,8 @@ export interface Scenario extends BaseScenario {
 }
 
 export const LIMITS = { maxUnits: 160, halfX: 600, halfZ: 420 } as const;
-const DEFAULTS = { map: 'bridge', riverM: 40, fordZ: 220, durationS: 420, arriveM: 30, abreast: 2, gapM: 10 } as const;
-const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'arriveM', 'groups']);
+const DEFAULTS = { map: 'bridge', riverM: 40, fordZ: 220, wideM: 110, fordLenM: 250, durationS: 420, arriveM: 30, abreast: 2, gapM: 10 } as const;
+const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'wideM', 'fordLenM', 'durationS', 'arriveM', 'groups']);
 const GROUP_KEYS = new Set(['units', 'from', 'to', 'abreast', 'gapM']);
 
 function point(v: unknown, at: string): Point {
@@ -70,7 +76,8 @@ export function parseScenario(raw: unknown, data: GameData, group_ = 'file'): Sc
   if (!Array.isArray(o.groups) || o.groups.length === 0) throw new Error(`${base.id}.groups: expected a list of columns`);
   const sc: Scenario = {
     ...base, map: choice(o, 'map', DEFAULTS.map, MAPS, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
-    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 10, 900, base.id),
+    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id),
+    wideM: numberOf(o, 'wideM', DEFAULTS.wideM, 12, 160, base.id), fordLenM: numberOf(o, 'fordLenM', DEFAULTS.fordLenM, 40, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 10, 900, base.id),
     arriveM: numberOf(o, 'arriveM', DEFAULTS.arriveM, 5, 100, base.id), groups: o.groups.map((g, i) => group(g, data, `${base.id}.groups[${i}]`)),
   };
   const n = sc.groups.reduce((a, g) => a + countOf(g), 0);

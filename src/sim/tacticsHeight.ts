@@ -142,12 +142,12 @@ function noneWhy(t: Record<string, number>): string {
   return t.qualifying ? `none:best.${bestRej}` : 'none:noHeightInR';
 }
 
-/** Ground a gun may stand on: in bounds, no house, water, road or trench band, on the crew's nav. */
+/** Ground a gun may stand on: in bounds, no house, water (ford), road or trench band, on the crew's nav. */
 function standable(world: World, u: Unit, p: V2): boolean {
   const t = world.terrain;
   if (!t.inBounds(p.x, p.z) || t.buildingH(p.x, p.z) > 0) return rej('bounds/house');
   const g = t.groundAt(p.x, p.z);
-  if (g === Ground.Water || g === Ground.Road || onTrenchCell(t, p)) return rej('water/road/trench');
+  if (g === Ground.Water || g === Ground.Ford || g === Ground.Road || onTrenchCell(t, p)) return rej('water/road/trench');
   return world.navFor(u).passable(p) || rej('nav');
 }
 

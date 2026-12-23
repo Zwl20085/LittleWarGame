@@ -123,8 +123,8 @@ only if a depot is within 600 m (P, today 2,200 m); farther out it waits for a t
 
 ### 2.5 The three states
 
-`d` = straight-line distance to the nearest depot whose straight line to the unit does not cross a 40 m run
-of hostile ground (the pocket test).
+`d` = straight-line distance to the nearest depot that has a supply trace to the unit's ground (section 5.2;
+this replaces the first draft's straight-line pocket test).
 
 | State | Enter | Leave | Mark |
 |---|---|---|---|
@@ -150,7 +150,7 @@ of hostile ground (the pocket test).
 - The state multiplier and the existing low-ammunition multiplier (x1.25 / x1.6, R `supply.low_*`) do not
   stack: take the larger.
 - Empty is empty: no firing (R `combat.ts`). From step 2 a vehicle without fuel cannot move; it still fires.
-- No attrition and no surrender.
+- No attrition and no surrender (surrender in a closed pocket is open question (e), section 6).
 - The state speed factor replaces today's x0.7 for a vehicle without ammunition; they do not stack.
 - **Infantry, MG and engineers live off towns:** inside an own settlement they regain 0.4 % of a load per
   second up to 40 % of a load, in any state (P).
@@ -257,25 +257,190 @@ a place pays once it is taken. An alternative is in section 6, question (d). It 
 
 ## 5. How command, combat and movement use it
 
-One estimate, as `docs/AI_DESIGN.md` requires. `supplyState.ts` owns the state; everyone reads it.
+Front, operations and supply are one coupled system (`docs/AI_DESIGN.md` axioms 9 and 11). `supplyNet.ts`
+owns the network and the trace, `supplyState.ts` the state of units and works; everyone reads them and
+nobody keeps a second copy. This section was rewritten on 2026-12-23 after an audit of the tree at stage C.
+
+### 5.1 As built: what supply and the planners exchange today
+
+How supply reaches a front: `convoy.ts` sends trucks by outstanding need **per Front** (`pickDestination`),
+to a supply point 110 m behind `Front.front` on the straight line to the capital (`supplyPoint`), kept
+clear of crossing mouths; units also draw inside a stock's radius (`settlements.drawSecond`) and walk back
+to rearm (`rearmDuty`). Being cut off means: a capital whose ring exits or encirclement band are lost
+refills at 40 % (`capitalCutOff.ts`); a place off own ground takes no intake (`sim.inSupply`, a test of
+the one point); a unit no truck reached for 90 s has `supplyRatio` 0 and regains no morale in the field
+(`convoy.ts`, `morale.ts`). `pocket.ts` is about closed yards between houses, not encirclement. There is
+no surrender rule; a broken squad reached by steady hostile foot is cut down (`squadMorale.caughtBroken`).
+
+| Where the two should exchange data | Today |
+|---|---|
+| Convoy destinations | per Front only; a sector, a reserve or an axis force is not a destination, and an axis force keeps its old front's supply point up to 1,300 m behind it |
+| Rearming of an axis force | never: its order returns before `rearmDuty` (`behavior.decide`) |
+| Choice of an attack objective (`sectorAxis.pickAxis`, `fronts.nextTarget`, `theatre.ts`) | distance and known strength; no feed, no reach, no depot value |
+| Operation states | no reason `noSupply` or `culminated` in `tasks.TaskReason`; an axis is `blocked` only by lack of progress |
+| `strength.strengthAt`, sector threat and desired strength | no supply term |
+| Enemy supply | `encircle.ts` takes settlements round a capital; `railraid.ts`, `econwar.ts` and `operations.ts` raid by their own target lists; nothing asks what a cut would starve; a field army is never cut off on purpose |
+| Own supply lines | `operations.ts` posts rear guards on the convoy route; no sector or rear task knows which bridge or junction feeds it |
+| Defender's demolitions (`defenceTable.threatAsksDemolition`) | a bridge near a threatened sector is prepared; nobody asks whether it is our own feed |
+| Fall-back lines (sectors, the ladder's "trade space") | scored by bays, river and places; not by which depot feeds the new line |
+| Engineers (`engineerJobs.ts`, `transportjobs.ts`) | ranked by kind of job, not by the front or axis that needs the link |
+| Reinforcements (`cityai.balanceReserves`, `liftRide.ts`) | by need; also into a cut-off front |
+| Rout (`tacticsFallback.routPoint`) | toward the capital, through whatever stands between |
+| Stock intake of a town inside a pocket | still filled: the test is the town's own cell |
+| `compliance.ts` `ammo_risk` | the one planner input that reads ammunition |
+
+### 5.2 The supply trace: how free units are surrounded
+
+Units are free, so "surrounded" and "rear cut" cannot be adjacency. They are **connectivity**: is there a
+way from a source to this ground that the enemy does not deny?
+
+**Denial field**, per faction F, on the 32 m holdings grid (`sectorLine.placeMap`, about 12,600 cells on
+the largest map), rebuilt every 2 s, factions staggered over ticks. Each cell is one of:
+
+| Grade | Rule | Mark |
+|---|---|---|
+| denied | impassable for foot; or owned by a hostile side in the control field (`frontline.ts`); or within `zoc_m` of a known hostile unit that holds ground (`zoc.holdsLine`) | R, P |
+| under fire | within 0.8 x weapon range (rifle about 90 m, MG more) of a known hostile armed unit, or inside a hostile sector's stand line reach | P |
+| free | the rest | |
+
+Only known enemy units are stamped (`world.knows`), so fog matters. Cost: one stamp of a few cells per
+known hostile unit, about 40,000 cell writes for 1,250 units.
+
+**Two traces from the same field**, both from the sources (the capital and every depot that holds stock):
+
+- **Ground trace** (foot, tracked): a widest-path flood over cells that are not denied. First a chamfer
+  distance to the nearest denied cell, then a maximin flood from the sources. Per cell it leaves
+  `neckM` (twice the smallest clearance on the best way to it: the width of the neck of its corridor),
+  `neckAt` (where that is), `viaFire` (the best way passes under fire) and the source reached. Two passes
+  and one flood over the grid per faction per 2 s.
+- **Road trace** (trucks): the open-edge test of section 2.3 on the road graph, with one more edge state:
+  `interdicted` when any sample of the edge is under fire. A truck route is the widest open path in
+  section 2.7's tree.
+
+**Three grades**, for an area (a sector, a front, an axis corridor, a place), never computed per unit;
+a unit's value is one array read at its cell:
+
+| Trace | Rule | Effect |
+|---|---|---|
+| open | ground `neckM` >= 250 m (one sector, P) and a road route with no interdicted edge | none |
+| interdicted | a route exists, but the neck is narrower than 250 m, or the only road route has an edge under fire | link capacity x0.5 (P); trucks cross only with a pass and fall back when shot at (as now); the area cannot be better than STRETCHED |
+| cut | no ground route, or no road route and no depot inside | CUT (section 2.5) for everything in the area; the area is a **pocket** |
+
+This replaces the straight-line pocket test of section 2.5 (`d` stays the distance to the nearest depot
+**with a trace**), so a river or an enemy sector between a unit and a depot counts. The capital cut-off
+rule becomes the case "the capital's component has no other depot". A town in a pocket is a depot of the
+pocket only: it takes no intake and its stock runs down.
+
+**Pocket** = a connected component of F's non-denied ground that holds F's units and no linked source.
+`Pocket { id, outline, units, strength, stockSp, minutesOfFire, since, sealQuality, gapAt, reliefFrom }`.
+**Seal quality** = share of the component's boundary that is denied (not merely under fire). A ring of
+free units leaks, and the game says so: with a seal below 1 the ground trace is `interdicted` rather
+than `cut`, foot units may still walk out through `gapAt`, trucks may not, and the pocket shows its gap.
+
+**A spearhead** is the same thing seen early: the corridor behind an attack mission has a `neckM`. The
+attacker must guard its shoulders or the neck narrows; a counter-stroke that denies the neck turns the
+arm into a pocket. No separate rule is needed for "an attacking force with its rear cut".
+
+**What makes it felt** (all through section 2.5's states; nothing here adds a second penalty table):
+- ammunition, and from step 2 fuel, run down on a clock: trucks cannot load for a pocket, vehicles stop;
+- no reinforcements, lifts or returns to duty enter a cut area; repair by truck stops (section 2.5);
+- missions in the area turn to all-round hold; squads face outward; no `presses`;
+- a routing unit runs toward the source of its trace; in a pocket it rallies at the pocket's middle and
+  is cut down when reached, as now. **Surrender** (a broken squad in a pocket lays down its arms and is
+  counted as prisoners in the battle report) fits here but contradicts settled default (a) of section 6;
+  it is put to the owner as question (e) and is not part of step 1;
+- the HQ plans a break-out or a relief (5.4), or writes the pocket off.
+
+**What the player sees**: the pocket outline; the supply line of every front and axis drawn and coloured
+open / interdicted / cut; the neck width on an axis card; the unit mark of section 5.6; alerts "axis
+corridor narrow", "front cut off", "pocket closed (seal 85 %)".
+
+### 5.3 Query API (`supplyNet.ts`; all read-only, answers cached for 2 s)
+
+```ts
+type Trace = 'open' | 'interdicted' | 'cut';
+interface Vuln { kind: 'bridge' | 'pontoon' | 'ford' | 'junction' | 'rail' | 'depot' | 'neck'; pos: V2; linkIds: number[];
+                 cutsSpMin: number;      // flow lost if it goes, after the best detour
+                 fedValue: number; }     // strength.unitValue of the units that flow feeds
+interface Feed { trace: Trace; railhead: number /* depot id */; routeM: number; links: number[];
+                 capacitySpMin: number;  // min over links; crossings from crossingTable.truckFlowPerMin x deckShare
+                 liftSpMin: number;      // trucks assigned x load / round trip
+                 neckM: number; neckAt: V2; vulnerable: Vuln[]; }
+
+feedOf(f, area: V2 | SectorId | FrontId | TaskId): Feed            // who feeds this, by which way, how much, where it can be cut
+traceAt(f, pos): { trace: Trace; neckM: number; state: 'FULL' | 'STRETCHED' | 'CUT' }   // one array read
+reach(f, from: V2, to: V2, force: UnitId[]): { feedAtObjective: Feed; demandSpMin: number; deliveredSpMin: number;
+                 ratio: number; minutesOfFire: number; culminatesInS: number | null; nextDepot: PlaceId | null }
+corridorOf(f, taskId): { neckM: number; neckAt: V2; trace: Trace; shouldersNeeded: number }
+pocketsOf(f): Pocket[]                                             // own pockets
+enemyFeed(f, enemy, area: V2): Feed                                // the same from what f knows: the map's roads, known ownership, known bridges
+enemyPocketIf(f, enemy, cuts: V2[]): { units: number; value: number; stockSp: number; sealQuality: number } | null
+cutValue(f, enemy, v: Vuln): number                                // cutsSpMin x fedValue, 0 when a detour carries it
+```
+
+**The seam exists already** (stage C, `supplyLines.ts`): `feedRoute(f, point)`, `enemyFeedRoute(f, enemy, point)`,
+`routeCapacity(route)`, `vulnerablePoints(route)`, `distToRoute(route, p)`, read by `sectorAxis.ts` (the pincer's
+junction) and `defence.ts`. Stage D keeps that file as the planners' only door and replaces its inside. What it
+lacks against the API above: the source is the capital only (no depots, so no railhead and no reach); one road route
+with no detour (so no `cutsSpMin`, every point on the route looks equally fatal); no denial field (a route through
+enemy-held ground is still a route, so there is no trace, no neck and no pocket); nothing about demand, lift or
+culmination. `feedOf` returns today's `FeedRoute` fields plus the new ones, so the callers do not change.
+
+`demandSpMin` = sum over the force of section 3's "firing" and "moving" rows x a duty factor (0.35 in
+contact, P). `deliveredSpMin` = min(`capacitySpMin`, `liftSpMin`, the railhead's intake share). In step 1
+there is no link throughput, so `capacitySpMin` is the crossing rows only and `liftSpMin` is the binding
+term. `enemyFeed` never reads enemy stocks or orders: it runs the same road graph with ownership as F
+knows it and assumes section 2.2's intake.
+
+### 5.4 Operations planned with supply
+
+| Step of an operation | Rule | Mark |
+|---|---|---|
+| choose the objective | `reach()` from the assembly area. An objective whose `feedAtObjective` would be CUT (more than 1,300 m from a depot with a trace) is not a one-phase objective: the plan gets an intermediate objective that becomes a depot (a town or city on the way), or it is refused with `noSupply` | P |
+| value the objective | `placeValue` + depot value + `cutValue` of what holding it cuts | P |
+| size the force | by `strengthAt` and by `deliveredSpMin`: no more units than the feed keeps at ratio >= 1 in contact; the rest stays in reserve | P |
+| prepare (SUPPLY-PREPARE) | done when the mission's supply point is set up within 600 m of the assembly area, mean ammunition >= 0.8 and the railhead holds 4 minutes of the force's fire; after 240 s `blocked: noSupply` | P |
+| advance | the **supply point belongs to the mission**, not to a Front: it moves along the feed's route (not the straight line home) to 110-200 m behind the mission's rear units, on the home bank of a contested crossing (`convoy.clearOfCrossing`, R) | R, P |
+| keep the route open | the operation owns a route-open mission: engineers repair or bridge the feed's crossings, lay a pontoon when `capacitySpMin` < `demandSpMin`, and rank above rear work | P |
+| guard the corridor | `corridorOf().shouldersNeeded` flank missions (hold) as the arm deepens: one per 250 m of corridor side whose `neckM` would fall under 250 m. The force this costs is what limits the depth of a thrust | P |
+| culminate | `ratio` < 1 for 60 s, or mean ammunition < 0.3, or more than 40 % of the force STRETCHED-and-low or CUT: the operation goes to `consolidate` (hold what it has, hand over to the line) with reason `culminated`. It is not recalled across the map | P |
+| abort | `corridorOf().trace` = cut and no relief planned: break-out toward `neckAt` | P |
+
+HQ artillery and the howitzers move up with the railhead (section 3): a prepared attack waits for them.
+
+### 5.5 Operations against supply, and the defence of our own
+
+| Use | Rule | Mark |
+|---|---|---|
+| Pincer | the closing point is chosen by `enemyPocketIf`: the two arms meet on the enemy segment's feed (its railhead, or the junction or bridge with the highest `cutValue`) so that the segment loses its trace. The arms' heads are that point, not the nearest place. After closing: blocking missions on the pocket's side, a holding mission outward, then reduce when `minutesOfFire` is spent | P |
+| Single axis | a bridge, junction or depot scores `cutValue` beside `placeValue`; an axis that interdicts a feed (fire on the road) already halves it | P |
+| Raids (`econwar.ts`, `railraid.ts`, `operations.ts` become one raid operation) | targets in order of `cutValue`: railhead depot, rail line, bridge (with an engineer: demolition), road junction, trucks, buildings | P |
+| Siege | invest = cut every feed of the capital (`encircle.ts` targets become the capital's `Vuln` list); storm when its stock is down | P |
+| Counter-stroke (defender) | aims at `neckAt` of the enemy's corridor (`enemyFeed` at the enemy lead), from the shoulder nearer to it; worth it when `enemyPocketIf` value > the reserve's | P |
+| Guard our feeds | SCREEN-REAR posts guards on the `Vuln` points of every front's feed, most `cutsSpMin` first (today: `operations.ts` rear guards on the convoy route, R); a threat record near a `Vuln` raises that sector's desired strength | R, P |
+| Demolition by the defender | a bridge is blown ahead of a threat only when it is not on the feed of own units beyond it, or those units have a `withdraw` mission and are across | P |
+| Withdraw before being cut | a sector or front whose `neckM` falls under 250 m with the enemy still closing (the ladder's `closing`), and no relief within `commitReachM`, goes back to the line whose feed is open: "trade space" gets this trigger and scores candidate lines by their feed | P |
+| Relief and break-out | for every own pocket with `value` above a floor: a relief mission toward `gapAt` from outside and a break-out mission inside, timed together; else the pocket holds until dry | P |
+
+### 5.6 Readers of the state
 
 | Reader | Rule | Mark |
 |---|---|---|
-| `strengthAt` | a unit counts x1 FULL, x0.85 STRETCHED, x0.6 CUT, x0.2 CUT and empty. For the enemy, only units the side knows | P |
-| `placeValue` | adds the value of a depot: the SP it can hold and the front it serves | P |
-| HQ task SUPPLY-PREPARE | done when a depot or parked trucks are within 600 m of the assembly area, mean ammo >= 0.8, and the stock holds 4 minutes of the force's fire. After 240 s it ends `blocked: no supply` | P |
-| HQ task ASSAULT | starts only after SUPPLY-PREPARE; breaks off if mean ammo < 0.3 or more than 40 % of the force is CUT | P |
-| Front | starts no advance or assault with more than 30 % of its units CUT; an objective that would leave it CUT is declined with that reason (the compliance score already has `ammo_risk`) | P |
-| Raids | targets in order: railhead depot, rail line, bridge, road link, trucks, buildings | P |
-| Protection | escorts and rear guard as now; rear guard posts move to the links into each railhead | R, P |
-| Engineers | road and rail jobs toward a front that is STRETCHED rank above rear work | P |
-| Movement | applies the speed factors; a dry tank keeps its place and its goal status reads `blocked: fuel` | P |
+| `strengthAt` | a unit counts x1 FULL, x0.85 STRETCHED, x0.6 CUT, x0.2 CUT and empty. For the enemy, only units the side knows, with `enemyFeed`'s trace | P |
+| Mission -> unit intent | STRETCHED: aggression one step down, no `presses` outside an assault mission, guns fire only at worthwhile targets (`ARTY.lowAmmo`, R). CUT: stance hold, all-round; `mayWithdraw` missions fall back toward the trace's source | R, P |
+| Front / party | starts no advance or assault with more than 30 % of its units CUT; declines with `noSupply` (replaces `compliance.ammo_risk`) | P |
+| HQ budget | no reinforcement mission into an area whose trace is cut; a front whose feed is interdicted gets the engineers first | P |
+| Protection | escorts as now; rear guard posts are the `Vuln` points (5.5) | R, P |
+| Engineers | jobs on the feed of an operation, then of a STRETCHED front, rank above rear work | P |
+| Movement | applies the speed factors; a dry tank keeps its place and its goal status reads `blocked: fuel`; supply traffic takes crossing passes after combat traffic from the one queue (`AI_DESIGN.md` axiom 10) | P |
 
 **What the player sees**
-- Supply layer (existing toggle): links, open or cut; depots with stock; from step 2 link load.
+- Supply layer (existing toggle): links open, interdicted or cut; depots with stock; each front's and
+  axis's supply line; pockets with outline, seal and minutes of fire; from step 2 link load.
 - A small mark on units that are STRETCHED or CUT, and on empty units, at medium zoom.
-- Front card: share of units FULL / STRETCHED / CUT and the railhead's stock.
-- Alerts: front cut off; link to a town cut; no M for supply.
+- Front and axis cards: share of units FULL / STRETCHED / CUT, the railhead's stock, delivered / used,
+  the neck width, and "culminates in about N min" when the ratio is below 1.
+- Alerts: front cut off; pocket closed; corridor narrow; link to a town cut; no M for supply.
 - Economy panel: M spent on supply per minute, intake and demand in SP. This replaces the top bar's
   "logistics / demand" ratio, which compares a rate with a capacity (R `topbar.ts`).
 
@@ -295,6 +460,7 @@ and are to be tuned in the numbers lab.
 | (b) Who runs supply? | Automatic, with a readable overlay; no manual depots in step 1 | player places depots; player sets priorities per front |
 | (c) Do shells compete with units for M? | Yes, at a low price (0.5 M per SP), flow limited by the network | free supply, limited only by the network |
 | (d) Rear places claimed automatically? | No: real squads take them (SECURE-REAR) | a place with no known enemy within 600 m and a road to own ground is claimed after 60-120 s without a squad. It saves units and paths, and takes away a thing to watch and fight over |
+| (e) Do broken squads in a closed pocket surrender? (new, 2026-12-23, **not settled**) | No, as (a): they rally in the pocket and are cut down when reached | a broken squad whose trace is cut and whose pocket's seal is above 0.8 surrenders: removed, counted as prisoners in the battle report. It makes closing a pocket pay at once; it changes (a) |
 
 ## 7. Implementation plan
 
@@ -309,8 +475,10 @@ hash equals the build it started from.
 | 1t | tuning in the battle lab and the quick war | data only; lab: `scripts/lab/scenarios`, a `supply` key on a scenario side | M | - |
 | 2 | fuel, throughput | economy: `supplyNet.ts`; movement: fuel burn and stop; command: reach in planning; UI: fuel gauge, link load | M | `FUEL_AB`, `SUPPLY_AB.throughput` |
 
-Order inside step 1: network and states read-only (overlay only, no effects) -> look at it on three seeds ->
-effects -> price -> AI use. The HQ task list is part 2 of the AI design; SUPPLY-PREPARE waits for it.
+Order inside step 1: network, denial field, the two traces and states read-only (overlay only, no effects;
+`feedOf`, `traceAt`, `corridorOf`, `pocketsOf` of section 5.3) -> look at it on three seeds -> effects -> price
+-> supply point per mission -> AI use (5.4, then 5.5: `reach`, `enemyFeed`, `enemyPocketIf`, `cutValue`).
+Unit tests for the trace: a corridor that narrows, a ring with one gap, a river with one bridge. The HQ task list is part 2 of the AI design; SUPPLY-PREPARE waits for it.
 
 **Snapshot.** Step 1: no new unit field (`supplyRatio` carries the state); links use `supplyNodes`
 (R `snapshot.ts`); magazines of works need no field beyond the crew unit's ammo. Step 2: one new unit field
@@ -361,8 +529,10 @@ distances, then unit price and only last damage and hit points.
 - **Ending wars.** Supply limits reach, which favours the defender. If eliminations fall: longer FULL
   distance, a kept share (30 %) of a captured stock (P), or cheaper fuel.
 - **Snowballing** is not addressed beyond building prices. Supply helps the side with more towns.
-- The pocket test uses a straight line, so a river or a mountain between a unit and a depot is ignored.
-  A path test would be better and dearer.
+- The supply trace (section 5.2) stamps only known enemy units: a hidden blocker does not cut. The road
+  blocker rule of section 2.3 covers trucks; for foot this is intended (fog).
+- A ring of free units leaks. The seal quality says how much; whether a leaky pocket should count as cut
+  for foot is a tuning question (default: interdicted).
 - Ground ownership is a smoothed grid: a small raid may not own a road. The 30 m blocker rule covers that,
   and needs tuning.
 - 600 and 1,200 m rest on arithmetic about town spacing, not on a played map. Small maps may never leave FULL.

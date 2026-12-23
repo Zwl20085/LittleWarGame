@@ -15,6 +15,9 @@ export type InputMode =
   /** 3.0 engineering map picks: a road a -> b (a = first point), or a station then a town for a rail extension. */
   | { kind: 'engineer'; tool: 'road'; a: V2 | null }
   | { kind: 'engineer'; tool: 'extend'; station: number | null }
+  /** 6.0 stage C: a pontoon site on a river, or a bridge to lay charges on (ui/engineering.ts). */
+  | { kind: 'engineer'; tool: 'pontoon' }
+  | { kind: 'engineer'; tool: 'demolish' }
   /** 3.0: siting an economic zone (click on the map; econZones.ts). */
   | { kind: 'placeZone' }
   /** 6.0 drawn orders (ui/drawTools.ts): a defence line or an attack arrow is being drawn on the map. */

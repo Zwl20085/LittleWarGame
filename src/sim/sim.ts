@@ -1,4 +1,5 @@
 import { bridgeSecond } from './bridgeRepair';
+import { engineerSecond } from './engineerJobs';
 import { bridgeTick } from './bridgeCut';
 import { serviceRoutes } from './routeQueue';
 import type { GameData } from '../data/types';
@@ -479,6 +480,7 @@ export function step(match: Match): void {
     economySecond(match);
     railSecond(world, match.front);
     bridgeSecond(world, (p) => match.front.ownerAt(p));
+    engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: wire, pontoons, charges, breaches, the job list
     transportSecond(world);
     battleSecond(world);
   }

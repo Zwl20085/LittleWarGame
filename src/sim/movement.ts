@@ -29,6 +29,7 @@ import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
 import { atGate, gateHeld, gateTick, noteRoute } from './crossingGate';
 import { marchClock, moveScale } from './moveScale';
+import { slopeSpeedMul } from './slopeTable';
 
 export { reachableDest };
 
@@ -314,7 +315,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
     const g = world.terrain.groundAt(u.pos.x, u.pos.z);
     const grade = world.terrain.gradeAlong(u.pos.x, u.pos.z, heading);
     const tr = transportRules(world.data.rules);
-    u.terrainMul = groundMul(tr, g, moveClassOf(tr, u.def)) * (grade > 0 ? clamp(1 - 0.02 * grade, 0.45, 1) : 1);
+    u.terrainMul = groundMul(tr, g, moveClassOf(tr, u.def)) * slopeSpeedMul(veh, grade, u.def.maxSlopeDeg);
     u.terrainMulAt = world.tick;
   }
   let s = u.def.speed * u.terrainMul * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);

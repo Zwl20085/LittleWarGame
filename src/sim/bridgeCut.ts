@@ -1,5 +1,6 @@
 import { BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
 import type { BridgeSite } from './bridgeSites';
+import { DEMOLITION, ENGINEER_AB } from './engineerTable';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { haltTrainsAt } from './rail';
@@ -44,6 +45,12 @@ interface CellSave {
   readonly height: Float32Array;
   readonly surf: Float32Array;
   readonly box: readonly [V2, V2];
+}
+
+/** Wreck clearing left at site `i` (s of one engineer's work) and its 0..255 view. */
+export function setWreck(l: Ledger, i: number, seconds: number): void {
+  l.wreckS[i] = Math.max(0, seconds);
+  l.wreck[i] = Math.min(DEMOLITION.scale, Math.ceil((l.wreckS[i] / DEMOLITION.wreckSeconds) * DEMOLITION.scale));
 }
 
 const saves = new WeakMap<World, Map<number, CellSave>>();
@@ -296,6 +303,10 @@ export function onBridgeDestroyed(world: World, i: number, attacker: number): vo
   const l = ledger(world);
   l.destroyedAt[i] = world.time;
   l.destroyedCount++;
+  // 6.0: the fallen span lies in the river; engineers clear it before the rebuild (bridgeRepair.creditRepair).
+  setWreck(l, i, ENGINEER_AB.wreck ? DEMOLITION.wreckSeconds : 0);
+  l.charge[i] = 0;
+  l.chargeOwner[i] = -1;
   const s0 = l.sites[i];
   for (const f of world.factions) if (f.alive) world.note(f.id, 'log.bridgeDestroyed', { x: Math.round(s0.x), z: Math.round(s0.z) }, 'warn');
   if (!bridgesBlockMovement(world)) return;
@@ -329,6 +340,8 @@ export function onBridgeRepaired(world: World, i: number): void {
   l.state[i] = BRIDGE_STATE.intact;
   l.wear[i] = 0;
   l.repair[i] = 0;
+  setWreck(l, i, 0);
+  l.blown[i] = 0;
   l.version++;
   l.repairedCount++;
   restoreCrossing(world, i);

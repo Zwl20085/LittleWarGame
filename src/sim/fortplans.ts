@@ -4,6 +4,7 @@ import { assignJob, labourBuild, canAfford, enemyNear, isStructure, jobOf, jobRa
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
 import { onRepairDuty } from './bridgeRepair';
+import { planEngineerWorks } from './engineerJobs';
 import { startLine, WORKS } from './works';
 import type { Faction, Fort, Front, Unit, Zone } from './types';
 import { planWorksTiers, tierSitesWaiting } from './worksTiers';
@@ -149,6 +150,7 @@ export function planStructures(world: World, f: Faction): void {
   planFrontLines(world, f);
   // 3.0: works upgrades / minefields / perimeter repairs, and economic-zone jobs.
   planWorksTiers(world, f);
+  planEngineerWorks(world, f); // 6.0 stage C: the HQ's wire (engineerJobs.ts)
   planCapitalLine(world, f);
   planPerimeterRepair(world, f);
   planZoneJobs(world, f);
@@ -172,7 +174,7 @@ export function isLabourSite(world: World, site: { readonly id: number; readonly
 function admitLabour(world: World, site: Fort): boolean {
   const f = world.factions[site.owner];
   const set = f ? labourSets.get(f) : undefined;
-  if (!f || !set || set.size >= FIELDWORKS_TABLE.labour.maxSites || site.kind === 'pontoon' || !needsWork(site)) return false;
+  if (!f || !set || set.size >= FIELDWORKS_TABLE.labour.maxSites || site.kind === 'pontoon' || site.kind === 'wire' || !needsWork(site)) return false;
   if (!labourSite(f.id, site, world.hqPos(f.id), labourRearM(), (p, r) => enemyNear(world, f.id, p, r))) return false;
   set.add(site.id);
   return true;
@@ -199,7 +201,7 @@ function labourStep(world: World, f: Faction): void {
   const hq = world.hqPos(f.id);
   const near = (p: V2, r: number): boolean => enemyNear(world, f.id, p, r);
   const sites = world.forts
-    .filter((w) => w.kind !== 'pontoon' && needsWork(w) && labourSite(f.id, w, hq, labourRearM(), near))
+    .filter((w) => w.kind !== 'pontoon' && w.kind !== 'wire' && needsWork(w) && labourSite(f.id, w, hq, labourRearM(), near))
     .sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq) || a.id - b.id)
     .slice(0, FIELDWORKS_TABLE.labour.maxSites);
   for (const w of sites) {
@@ -746,7 +748,7 @@ export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[], 
     // 5.1: labour builds it (rear, quiet): no engineers.
     if (isLabourSite(world, site) || admitLabour(world, site)) continue;
     // 3.0: upgrades, minefields and perimeter repairs are engineer work too (worksTiers.ts).
-    const engineersOnly = isStructure(site.kind) || !!site.upgrade || repairable(site) || site.kind === 'minefield' || !!site.permanent;
+    const engineersOnly = isStructure(site.kind) || !!site.upgrade || repairable(site) || site.kind === 'minefield' || site.kind === 'wire' || !!site.permanent;
     const want = engineersOnly ? PLANS.buildersPerSite : PLANS.diggersPerTrench;
     // The pool's order is the preference (nearest first, or ranked by the pool).
     const cands = pool().filter((u) => engineersOnly ? u.def.id === 'engineer' : canDig(u, site));

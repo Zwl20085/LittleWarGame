@@ -1,3 +1,4 @@
+import type { UnitIntent } from './unitIntent';
 import type { CombatState, CoverKind } from './squadTable';
 import type { HighCommand } from './command';
 import type { EconKind, PlaceKind, UnitDef, WeaponDef } from '../data/types';
@@ -119,6 +120,9 @@ export interface Unit {
   combatAt?: number;
   coverKind?: CoverKind;
   face?: number;
+  /** 6.0 (squadFrontage.ts; in the snapshot): deployed in fire teams over this frontage (m) across `frontDir` (rad, toward the enemy); absent / 0: compact. */
+  frontageM?: number;
+  frontDir?: number;
   /** Facing of the finished field work sheltering this unit (null = none). */
   worksFacing: number | null;
   /** Earliest time for the next local building detour search. */
@@ -175,6 +179,8 @@ export interface Unit {
   goal?: import('./goalState').GoalRecord;
   /** 5.2 the HQ task this unit belongs to (tasks.ts; written by joinTask / leaveTask / closeTask only). Not in snapshots. */
   taskId?: number;
+  /** 6.0 (unitIntent.ts): the mission that owns this unit and what it wants of it; absent: its front's. Sim-side (not in the snapshot). */
+  intent?: UnitIntent;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */
@@ -475,6 +481,8 @@ export interface Faction {
   zoneSeq: number;
   /** 6.0 drawn defence lines (drawnOrders.ts; created on first use, plain data, travels with the faction). */
   drawn?: import('./drawnOrders').DrawnOrders;
+  /** 6.0 stage C: the open engineer jobs, best rank first (engineerJobs.ts; plain data for the panel). */
+  engJobs?: import('./engineerJobs').EngineerJobView[];
   incomeP: number;
   incomeM: number;
   overflowWarnAt: number;
@@ -548,7 +556,9 @@ export type FortKind = 'field_cover' | 'mg_bunker' | 'trench' | 'sandbag' | 'pon
   /** 3.0 (V30 §8, worksTiers.ts / capitalDefence.ts). */
   | 'fortress' | 'at_emplacement' | 'strongpoint' | 'minefield'
   /** 5.2 (beltWorks.ts): works built into a trench line of level 2 / 3 / 4. */
-  | 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort';
+  | 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort'
+  /** 6.0 stage C (wire.ts): one section of a wire belt, start to end. */
+  | 'wire';
 
 /** 5.2: a built-in work a trench section will get (`replaceId`: rebuilt in place from that work). */
 export interface BeltSite {

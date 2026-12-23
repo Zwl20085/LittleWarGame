@@ -32,6 +32,7 @@ import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type Quali
 import { OpArrows } from './opArrows';
 import { OrderLines } from './orderLines';
 import { DrawnInk } from './drawnInk';
+import { SectorInk } from './sectorInk';
 import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
@@ -45,6 +46,7 @@ import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
 import { LooseForts } from './looseForts';
+import { BridgeCollapse } from './bridgeCollapse';
 import { SelectionOverlays } from './selectionOverlays';
 import { createSun } from './sunLight';
 import { ScreenOverlay } from './screenOverlay';
@@ -119,6 +121,8 @@ export class GameRenderer {
   private readonly objectiveMarkers: ObjectiveMarkers;
   /** Pontoons and the 4.x field cover / bunker models (looseForts.ts). */
   private readonly looseForts: LooseForts;
+  /** 6.0 stage C: demolition charges and the collapse of a bridge (bridgeCollapse.ts). */
+  readonly bridgeCollapse: BridgeCollapse;
   private readonly railField: RailField;
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
@@ -136,6 +140,8 @@ export class GameRenderer {
   readonly orderLines: OrderLines;
   /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
   readonly drawn: DrawnInk;
+  /** 6.0 the sectors of the continuous front, by state (render/sectorInk.ts). */
+  readonly sectorInk: SectorInk;
   /** 5.0 map ink for the rally routes and supply lines / rings (selectionOverlays.ts). */
   private readonly routeInk: RouteInk;
   /** Route, supply and range lines of the player and the selection (selectionOverlays.ts). */
@@ -304,6 +310,9 @@ export class GameRenderer {
     this.selOverlays = new SelectionOverlays(match);
     this.ink.add(this.selOverlays.group, this.front.lines.mesh);
     this.looseForts = new LooseForts(this.scene, w.terrain, this.effects);
+    // 6.0 stage C: charges on a span and the span falling (bridgeCollapse.ts); its splash and dust are effect recipes.
+    this.bridgeCollapse = new BridgeCollapse(w, (r, x, y, z, sc, seed) => { this.effects.fire(r, x, y, z, sc, seed); });
+    this.scene.add(this.bridgeCollapse.group);
     // Burning wrecks are effect streams started by the vehicle's death event (fx/streams.ts).
     this.units.onWreckFire = null;
     this.units.onTrackDust = (x, y, z, h) => this.effects.trackDust(x, y, z, h);
@@ -339,10 +348,13 @@ export class GameRenderer {
     this.ink.add(this.orderLines.group);
     this.drawn = new DrawnInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.drawn.group);
+    this.sectorInk = new SectorInk((x, z) => w.terrain.heightAt(x, z));
+    this.ink.add(this.sectorInk.group);
     this.routeInk = new RouteInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.routeInk.mesh);
     this.orderLines.setCounterMask(this.counterMask);
     this.drawn.setCounterMask(this.counterMask);
+    this.sectorInk.setCounterMask(this.counterMask);
     this.opArrows.setCounterMask(this.counterMask);
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
@@ -508,6 +520,7 @@ export class GameRenderer {
     this.opArrows.update(ppm);
     this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.sectorInk.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
     FLAG_TIME.value += realDt;
     // Territory wash: full at the overview, fading down among the troops (the blurred 10 m
@@ -535,6 +548,7 @@ export class GameRenderer {
     this.effects.battle.setBurnSource(this.buildingArt?.enabled ? this.buildingArt.ledger : null, w.terrain.buildings, this.buildingArt?.enabled ? this.buildingArt : null);
     this.effects.setGameTime(w.time);
     this.effects.syncProjectiles(w.projectiles, alpha, fxDt);
+    this.bridgeCollapse.update(fxDt, this.quality.level);
     this.effects.update(fxDt, this.rig.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
     this.fireLights?.update(fxDt, ppm, t.x, t.z, ext);
     // 5.0 ground: this frame's craters (queued by the effects above) and ruts into the scar map.
@@ -598,7 +612,7 @@ export class GameRenderer {
     this.objectiveMarkers.group.visible = !on;
     for (const r of this.cityRings) r.visible = !on;
     // The ink layer is the main scene when the frame pipeline is off: hide its members, not it.
-    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.drawn.group, this.routeInk.mesh]) o.visible = !on;
+    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.drawn.group, this.sectorInk.group, this.routeInk.mesh]) o.visible = !on;
     this.layers.front = !on;
     this.layers.fronts = !on;
   }
@@ -753,11 +767,13 @@ export class GameRenderer {
     unregisterWarm('renderer:shadows-off');
     this.buildingArt?.dispose();
     this.structureViews.dispose();
+    this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();
     this.drawn.dispose();
+    this.sectorInk.dispose();
     this.counterMask.dispose();
     this.overlay.dispose();
     this.tilt.dispose();

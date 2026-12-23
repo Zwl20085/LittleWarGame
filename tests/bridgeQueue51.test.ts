@@ -24,7 +24,8 @@ const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 2704, z: 1246 
 const WEST = deck.angle + Math.PI;
 const nav = world.nav(false, 35);
 /** A 24-squad queue is across the shipped deck within this (s; 51.7 measured, 72.5 without the close-up). */
-const SHIPPED_QUEUE_S = 55;
+// 6.0: the deck nearest (2704, 1246) is 61 m long and 300 m from the 5.1 one (36 m): measured 56.3 s with the deck lanes (65.3 s without, 112.1 s with the close-up off).
+const SHIPPED_QUEUE_S = 60;
 for (const o of world.aliveUnits) if (dist(o.pos, deck) < 600) o.hp = 0;
 world.removeDead();
 

@@ -34,7 +34,9 @@ import { CAPTURE_STAND, CAPTURE_TASK, TASK_AB } from './rearTable';
 import { thinkSecureRear } from './rearTask';
 import { strengthAt, unitValue } from './strength';
 import { onScreen } from './sectorTable';
-import { thinkSectors, type SectorBoard } from './sectors';
+import type { SectorBoard } from './sectors';
+import type { DefenceBoard } from './defenceTable';
+import { thinkAxes } from './sectorAxis';
 import { onDrawnLine } from './drawnOrders';
 import { closeTask, createTaskBoard, joinTask, leaveTask, liveTask, openTask, rearSquad, setTask, taskOf, taskOver, taskRests, taskSquads, type TaskBoard } from './tasks';
 import { REAR_TRACE, traceRear, traceRearThink, traceSquad } from './rearTrace';
@@ -106,6 +108,8 @@ export interface HighCommand {
   rear: string[];
   /** 6.0: the sectors of the front and the force budget's last look (sectors.ts; created on first use). */
   sectors?: SectorBoard;
+  /** 6.0: the defender's ladder: threat records, operational reserves (defence.ts; created on first use). */
+  defence?: DefenceBoard;
 }
 
 export function createHighCommand(): HighCommand {
@@ -257,9 +261,11 @@ export function thinkHighCommand(world: World, f: Faction): void {
   const hc = f.command;
   if (eagerOn()) assessMood(world, f);
   // 6.0 force budget: the sectors' screens are filled before the HQ funds anything else from the line squads (sectors.ts).
-  thinkSectors(world, f);
+  // (6.0 P1: the sectors and the budget have ONE caller, fronts.thinkFronts, every front think; the HQ reads their last look.)
   traceRearThink(world, f);
   thinkHomeDefence(world, f);
+  // 6.0: the HQ's attacks are axis tasks made from what the screens and reserves leave (sectorAxis.ts).
+  thinkAxes(world, f);
   // 3.0: road links / rail repair by the engineers; unlinked economic zones are extra road sites.
   thinkTransport(world, f, unlinkedZoneSites(world, f.id));
   const dirs: Directive[] = [];

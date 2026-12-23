@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
 import { nearestFront } from '../sim/fronts';
+import { bridgeSites } from '../sim/bridgeSites';
 import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
 import type { V2 } from '../sim/vec';
@@ -202,6 +203,29 @@ export class InputController {
       }
       return;
     }
+    if (m.tool === 'pontoon') {
+      // 6.0 stage C: a pontoon across the river at the click (the selected engineers first).
+      this.ctx.issue({ type: 'buildPontoon', pos: drag.p, unitIds: this.selectedEngineers() });
+      this.ctx.renderer.orderMarker(drag.p, '#d9c27a');
+      if (!e.shiftKey) this.ctx.mode = { kind: 'normal' };
+      return;
+    }
+    if (m.tool === 'demolish') {
+      let best = -1;
+      let bd = Infinity;
+      for (const s of bridgeSites(w.terrain)) {
+        const d = Math.hypot(s.x - drag.p.x, s.z - drag.p.z);
+        if (d <= s.length / 2 + 25 && d < bd) { bd = d; best = s.id; }
+      }
+      if (best < 0) {
+        this.ctx.toast(t('eng.noBridgeHere'), 'warn');
+        return;
+      }
+      this.ctx.issue({ type: 'prepareDemolition', site: best, unitIds: this.selectedEngineers(), blow: e.shiftKey });
+      this.ctx.renderer.orderMarker(drag.p, '#e0563a');
+      this.ctx.mode = { kind: 'normal' };
+      return;
+    }
     const st = w.transport;
     if (!st) return;
     if (m.station === null) {
@@ -222,6 +246,17 @@ export class InputController {
     }
     this.ctx.issue({ type: 'extendRail', stationIdx: m.station, to: best });
     this.ctx.mode = { kind: 'normal' };
+  }
+
+  /** The player's selected engineers (ids). */
+  private selectedEngineers(): number[] {
+    const w = this.ctx.match.world;
+    const out: number[] = [];
+    for (const id of this.ctx.renderer.units.selected) {
+      const u = w.unitAlive(id);
+      if (u && u.owner === this.ctx.playerId && u.def.id === 'engineer') out.push(id);
+    }
+    return out;
   }
 
   private rightClick(e: MouseEvent): void {
@@ -397,6 +432,13 @@ export class InputController {
       case 'y':
         // 3.0 Upgrades panel.
         if (!this.ctx.spectator) this.hud.upgrades.toggle();
+        break;
+      case 'p':
+        // 6.0 stage C: the pontoon tool; N: bridge demolition (ui/engineering.ts).
+        if (!this.ctx.spectator) this.hud.engineering.pickTool('pontoon');
+        break;
+      case 'n':
+        if (!this.ctx.spectator) this.hud.engineering.pickTool('demolish');
         break;
       case 'j':
         // 6.0 live battle report (spectators too).

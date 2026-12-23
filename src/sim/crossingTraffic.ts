@@ -1,4 +1,4 @@
-import { CROSSING } from './crossingTable';
+import { CROSSING, deckShare } from './crossingTable';
 import { crossingAhead } from './deckTraffic';
 import { deckAt, FORD_DECKS, fordDecks, type Deck } from './fordDecks';
 import { FORMATION } from './formationTable';
@@ -190,7 +190,10 @@ function prune(world: World, g: Gate, b: Deck): void {
     const u = world.units.get(id);
     const over = !!u && u.hp > 0 && across(b, g.side, u);
     if (over && u!.truckState === 'out') g.served.add(id);
-    if (!u || u.hp <= 0 || over || u.truckState !== 'out' || (world.time - at) * moveScale(world) > TRAFFIC.transitMaxS) {
+    // 6.0: a pass lapses for a truck that went elsewhere, not for one still on the deck or in its approach (the decks
+    // of the wide rivers are 60-140 m: a slow file took the pass of a truck on the deck, which then got a second one).
+    const lapsed = (world.time - at) * moveScale(world) > TRAFFIC.transitMaxS && (!u || dist(u.pos, b) > b.length / 2 + TRAFFIC.holdBackM);
+    if (!u || u.hp <= 0 || over || u.truckState !== 'out' || lapsed) {
       g.passes.delete(id);
       if (u) passed.delete(u);
     }
@@ -255,7 +258,8 @@ function grant(world: World, g: Gate, u: Unit): void {
   passed.set(u, { deck: g.deck, side: g.side });
   g.passes.set(u.id, world.time);
   g.bound.set(u.id, world.time);
-  g.nextAt = world.time + TRAFFIC.passS / moveScale(world);
+  // 6.0: a pontoon passes a share of a bridge's flow (crossingTable.ts CROSSING.pontoon).
+  g.nextAt = world.time + TRAFFIC.passS / (moveScale(world) * deckShare(world.terrain.bridges[g.deck]?.kind));
 }
 
 /** The lowest waiting place number not taken. */

@@ -1,4 +1,5 @@
 import type { RiverDef } from './mapdef';
+import { fordableStretches, pointAtS, RIVER, widthAtS } from './riverProfile';
 import { Ground, type Bridge } from './terrain';
 import type { V2 } from './vec';
 import type { World } from './world';
@@ -14,8 +15,8 @@ export const FORD_DECKS = {
   /** The deck reaches this far past the channel on each bank (m). */
   bankM: 5,
   /**
-   * A route leg over the river within this of the ford's centre fords there (m): the shallows reach ~35 m along the
-   * river (terrain.carveRivers), beyond them the water is deep; a bridge nearer by is asked first.
+   * A route leg over the river within this of a ford deck's centre fords there (m): half of RIVER.fordLaneM, the spacing
+   * of the decks of a fordable stretch (stretchDecks); a bridge nearer by is asked first.
    */
   legHitM: 40,
 } as const;
@@ -42,6 +43,27 @@ export function fordDeck(river: Pick<RiverDef, 'points' | 'width'>, f: V2): Deck
   return { x: best.x, z: best.z, angle: best.angle, length: river.width + 2 * FORD_DECKS.bankM };
 }
 
+/**
+ * 6.0 the decks of the map's fordable stretches (riverProfile.ts). A ford is a stretch of river now, not a point: it
+ * is cut into parallel decks at most RIVER.fordLaneM apart (= 2 x legHitM, so every way across the stretch is some
+ * deck's), each with its own approach, lanes, gate and queue. A 300 m ford therefore passes four times what a 6 m
+ * bridge deck does, and the bridge choice (corridor.ts) weighs each of its decks by its own load. A ford point of a
+ * river without a profile is one deck, as in 5.1.
+ */
+export function stretchDecks(def: Pick<World['terrain']['def'], 'rivers'>): Deck[] {
+  const out: Deck[] = [];
+  for (const st of fordableStretches(def)) {
+    const river = def.rivers[st.river];
+    const n = Math.max(1, Math.ceil(st.lengthM / RIVER.fordLaneM));
+    for (let k = 0; k < n; k++) {
+      const s = st.s0 + ((k + 0.5) * st.lengthM) / n;
+      const p = pointAtS(river, s);
+      out.push({ x: p.x, z: p.z, angle: p.angle + Math.PI / 2, length: widthAtS(river, s) + 2 * FORD_DECKS.bankM });
+    }
+  }
+  return out;
+}
+
 const cache = new WeakMap<World, readonly Deck[]>();
 
 /** The map's fords as decks (none with the switch off). */
@@ -49,7 +71,7 @@ export function fordDecks(world: World): readonly Deck[] {
   if (!FORD_DECKS_AB.on) return [];
   let ds = cache.get(world);
   if (!ds) {
-    ds = world.terrain.def.rivers.flatMap((r) => r.fords.map((f) => fordDeck(r, f))).filter((d) => world.terrain.groundAt(d.x, d.z) === Ground.Ford);
+    ds = stretchDecks(world.terrain.def).filter((d) => world.terrain.groundAt(d.x, d.z) === Ground.Ford);
     cache.set(world, ds);
   }
   return ds;

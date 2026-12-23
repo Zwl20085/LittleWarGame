@@ -1,4 +1,5 @@
 import type { CityDef, HillDef, MapDef, ObjectiveDef, RiverDef } from './mapdef';
+import { handProfile } from './riverProfile';
 import type { V2 } from './vec';
 
 const p = (x: number, z: number): V2 => ({ x, z });
@@ -45,6 +46,12 @@ export function map1v1(): MapDef {
     { id: 'obj_center', type: 'industry', pos: p(600, 400), name: { zh: '工业村', en: 'Mill Village' } },
     { id: 'obj_south', type: 'manpower', pos: p(600, 620), name: { zh: '南林集结点', en: 'South Wood Depot' } },
   ];
+  const roads: V2[][] = [
+    [p(120, 400), p(300, 400), p(450, 392), p(600, 400), p(750, 408), p(900, 400), p(1080, 400)],
+    [p(300, 400), p(430, 290), p(520, 270), p(680, 270), p(770, 290), p(900, 400)],
+    [p(300, 400), p(440, 530), p(600, 600), p(760, 530), p(900, 400)],
+    [p(600, 400), p(600, 300)],
+  ];
   return {
     id: 'greystone_pinecreek',
     name: { zh: '灰石市—松溪市', en: 'Greystone – Pinecreek' },
@@ -66,12 +73,7 @@ export function map1v1(): MapDef {
       { x: 1080, z: 700, r: 100, h: 24 },
     ],
     ridges: [{ a: p(470, 95), b: p(730, 95), width: 55, h: 66 }],
-    roads: [
-      [p(120, 400), p(300, 400), p(450, 392), p(600, 400), p(750, 408), p(900, 400), p(1080, 400)],
-      [p(300, 400), p(430, 290), p(520, 270), p(680, 270), p(770, 290), p(900, 400)],
-      [p(300, 400), p(440, 530), p(600, 600), p(760, 530), p(900, 400)],
-      [p(600, 400), p(600, 300)],
-    ],
+    roads,
     forests: [
       { x: 600, z: 650, r: 85 },
       { x: 520, z: 700, r: 55 },
@@ -89,7 +91,7 @@ export function map1v1(): MapDef {
       { x: 1080, z: 400, r: 60, buildings: 16 },
     ],
     mud: [{ x: 600, z: 520, r: 30 }],
-    rivers: twinRivers(W, 800),
+    rivers: twinRivers(W, 800, roads),
     cities: [west, mirrorCity(west, W, { zh: '松溪市', en: 'Pinecreek' })],
     objectives,
   };
@@ -192,25 +194,33 @@ export function map4ffa(): MapDef {
       const c = rot(p(650, 850), k, S);
       return { x: c.x, z: c.z, r: 22 };
     }),
-    rivers: [ringRiver(S)],
+    rivers: [ringRiver(S, roads)],
     cities,
     objectives,
   };
 }
 
+/**
+ * 6.0 width profiles of the hand-made maps (riverProfile.handProfile; the generated maps use RIVER's 45-60 / 90-140 m).
+ * These two maps are small (1.2 and 1.6 km), so their rivers are scaled down: still half as wide again as the 22-24 m
+ * of 5.x at the narrowest.
+ */
+const HAND_RIVER = {
+  twin: { narrowM: 34, wideM: 48, fordLenM: 110, bridgeM: 45 },
+  ring: { narrowM: 36, wideM: 56, fordLenM: 120, bridgeM: 50 },
+} as const;
+
 /** Two mirrored meandering rivers between the cities and the centre (1v1). */
-function twinRivers(w: number, depth: number): RiverDef[] {
+function twinRivers(w: number, depth: number, roads: readonly (readonly V2[])[]): RiverDef[] {
   const west: V2[] = [];
   for (let z = -10; z <= depth + 10; z += 20) west.push(p(522 + 16 * Math.sin(z / 85), z));
   const east = west.map((v) => mirrorX(v, w));
-  return [
-    { points: west, width: 22, fords: [p(522 + 16 * Math.sin(150 / 85), 150), p(522 + 16 * Math.sin(720 / 85), 720)] },
-    { points: east, width: 22, fords: [mirrorX(p(522 + 16 * Math.sin(150 / 85), 150), w), mirrorX(p(522 + 16 * Math.sin(720 / 85), 720), w)] },
-  ];
+  const fords = [p(522 + 16 * Math.sin(150 / 85), 150), p(522 + 16 * Math.sin(720 / 85), 720)];
+  return [handProfile(west, fords, roads, HAND_RIVER.twin), handProfile(east, fords.map((f) => mirrorX(f, w)), roads, HAND_RIVER.twin)];
 }
 
 /** A moat-like river ring around the central heights with diagonal fords (4-FFA). */
-function ringRiver(size: number): RiverDef {
+function ringRiver(size: number, roads: readonly (readonly V2[])[]): RiverDef {
   const c = size / 2;
   const pts: V2[] = [];
   for (let k = 0; k <= 96; k++) {
@@ -223,7 +233,7 @@ function ringRiver(size: number): RiverDef {
     const r = 275 + 18 * Math.sin(a * 6);
     return p(c + Math.cos(a) * r, c + Math.sin(a) * r);
   });
-  return { points: pts, width: 24, fords };
+  return handProfile(pts, fords, roads, HAND_RIVER.ring);
 }
 
 export const MAPS = { greystone_pinecreek: map1v1, four_cities: map4ffa } as const;

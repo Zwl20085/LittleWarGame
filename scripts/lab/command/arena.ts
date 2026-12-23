@@ -15,7 +15,7 @@ export const CMD_MAP = { width: 2800, depth: 1600, centre: { x: 1400, z: 800 }, 
 
 export function places(sc: Scenario): LabPlace[] {
   const { centre: c, villageX, villageZ } = CMD_MAP;
-  const own = [0, 1].flatMap((f) => villageZ.map((z, i): LabPlace => ({ id: `v${f}_${i}`, pos: { x: c.x + (f === 0 ? -villageX : villageX), z: c.z + z }, kind: 'village', owner: f })));
+  const own = [0, 1].flatMap((f) => villageZ.map((z, i): LabPlace => ({ id: `v${f}_${i}`, pos: { x: c.x + (f === 0 ? -villageX : villageX), z: c.z + z }, kind: 'village', owner: sc.placeOwners[`v${f}_${i}`] ?? f })));
   return sc.map === 'village' ? [...own, { id: 'mid', pos: { ...c }, kind: 'village', owner: -1, buildings: CMD_MAP.villageHouses, radius: 70 }] : own;
 }
 
@@ -26,7 +26,7 @@ export function makeArena(data: GameData, sc: Scenario, seed: number): Match {
   for (let z = -10; z <= depth + 10; z += CMD_MAP.riverStepM) river.push({ x: c.x, z });
   const ps = places(sc);
   const def = labMap({
-    id: `lab_cmd_${sc.map}_${sc.riverM}_${sc.fordZ}`, width, depth, places: ps,
+    id: `lab_cmd_${sc.map}_${sc.riverM}_${sc.fordZ}_${Object.entries(sc.placeOwners).map(([k, v]) => `${k}${v}`).join('')}`, width, depth, places: ps,
     capitals: [{ x: c.x - capitalX, z: c.z }, { x: c.x + capitalX, z: c.z }],
     roads: [[{ x: edgeM, z: c.z }, { x: width - edgeM, z: c.z }], ns(c.x - villageX), ns(c.x + villageX)],
     rivers: sc.map === 'river' ? [{ points: river, width: sc.riverM, fords: [{ x: c.x, z: c.z + sc.fordZ }] }] : [],

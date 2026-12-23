@@ -6,7 +6,7 @@ import { parseScenario, type Scenario } from './scenario';
 
 /** Family "command": two preset armies on a small map under the sim's own HQ and front planners (run.ts). */
 type PairKey = { [K in keyof CmdResult]: CmdResult[K] extends readonly [number, number] ? K : never }[keyof CmdResult];
-const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'slotJumps', 'stuck', 'captured', 'fronts'];
+const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'slotJumps', 'stuck', 'captured', 'fronts', 'penMax', 'penEnd', 'lostOver', 'behindEnd', 'sealed', 'threatS', 'reserveS', 'counters', 'counterPincers', 'countersDone', 'trades', 'pincersSeen', 'withdrawals', 'closedS', 'caught', 'escaped'];
 
 /** Every pair as `name0`, `name1` (the two sides) and `name` (their mean), over the runs; offMap is the worst run. */
 function metrics(rs: readonly CmdResult[]): Record<string, number> {
@@ -41,6 +41,16 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'stuck', cell: (m) => both(m, 'stuck', (x) => num(x, 1)) },
   { head: 'taken', cell: (m) => both(m, 'captured', (x) => num(x, 1)) },
   { head: 'lost', cell: (m) => both(m, 'lost', (x) => num(x, 1)) },
+  { head: 'penetration max>end m', cell: (m) => `${num(m.penMax0)}>${num(m.penEnd0)} / ${num(m.penMax1)}>${num(m.penEnd1)}` },
+  { head: 'lost over the line', cell: (m) => both(m, 'lostOver', (x) => num(x, 1)) },
+  { head: 'enemy behind line', cell: (m) => both(m, 'behindEnd', (x) => num(x, 1)) },
+  { head: 'sealed', cell: (m) => both(m, 'sealed', pct) },
+  { head: 'threat at s', cell: (m) => both(m, 'threatS', (x) => num(x)) },
+  { head: 'reserve fires +s', cell: (m) => both(m, 'reserveS', (x) => num(x)) },
+  { head: 'counters (2-sided, done)', cell: (m) => `${num(m.counters0, 1)} (${num(m.counterPincers0, 1)}, ${num(m.countersDone0, 1)}) / ${num(m.counters1, 1)} (${num(m.counterPincers1, 1)}, ${num(m.countersDone1, 1)})` },
+  { head: 'withdrawn front, salient', cell: (m) => `${num(m.trades0, 1)}, ${num(m.withdrawals0, 1)} / ${num(m.trades1, 1)}, ${num(m.withdrawals1, 1)}` },
+  { head: 'pincer seen', cell: (m) => both(m, 'pincersSeen', (x) => num(x, 1)) },
+  { head: 'pincer closed at s (caught, escaped)', cell: (m) => `${num(m.closedS0)} (${num(m.caught0, 1)}, ${num(m.escaped0, 1)}) / ${num(m.closedS1)} (${num(m.caught1, 1)}, ${num(m.escaped1, 1)})` },
   { head: 'fronts', cell: (m) => both(m, 'fronts', (x) => num(x, 1)) },
   { head: 'off map', cell: (m) => num(m.offMap) },
 ];

@@ -37,7 +37,8 @@ describe('5.1 drawn men on a bridge', () => {
   it('pulls a man over open water back to his squad on the bank', () => {
     const b = t.bridges[0];
     let tried = 0;
-    for (let a = 12; a < 24; a += 2) for (let l = 10; l < 24; l += 2) {
+    // Round the bank end of the deck (6.0: the decks are 54-80 m long, so the bank is at half the deck's own length).
+    for (let a = b.length / 2 - 12; a < b.length / 2 + 6; a += 2) for (let l = 10; l < 24; l += 2) {
       const p = { x: b.x + Math.cos(b.angle) * a - Math.sin(b.angle) * l, z: b.z + Math.sin(b.angle) * a + Math.cos(b.angle) * l };
       const m = { x: p.x - Math.cos(b.angle) * 4, z: p.z - Math.sin(b.angle) * 4 };
       if (t.groundAt(p.x, p.z) === Ground.Water || t.groundAt(m.x, m.z) !== Ground.Water) continue;

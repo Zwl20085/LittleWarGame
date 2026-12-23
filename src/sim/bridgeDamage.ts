@@ -1,4 +1,5 @@
-import { onBridgeDestroyed, syncCuts } from './bridgeCut';
+import { onBridgeDestroyed, setWreck, syncCuts } from './bridgeCut';
+import { DEMOLITION, ENGINEER_AB } from './engineerTable';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, isDown, ledger, setDamage } from './bridgeLedger';
 import type { BridgeSite } from './bridgeSites';
 import type { V2 } from './vec';
@@ -20,9 +21,10 @@ export {
 /** Save format of the ledger; 1 = first version (absent / 0 = before bridges had state). */
 export const BRIDGE_SAVE_VERSION = 1;
 
-function collapse(world: World, s: BridgeSite): void {
+function collapse(world: World, s: BridgeSite, blown = false): void {
   const r = BRIDGE_DAMAGE.collapseRadius;
-  world.emit({ t: 'explosion', pos: { x: s.x, y: s.deckY, z: s.z }, radius: Math.min(r.max, r.base + s.length * r.perM), kind: 'he' });
+  // 6.0: a span brought down by charges falls without the big burst (its radius stays under the camera-shake size: fx/ordnance.ts).
+  world.emit({ t: 'explosion', pos: { x: s.x, y: s.deckY, z: s.z }, radius: blown ? Math.min(r.blownMax, r.base) : Math.min(r.max, r.base + s.length * r.perM), kind: 'he' });
 }
 
 /**
@@ -54,6 +56,22 @@ export function noteBridgeHit(world: World, at: V2, damage: number, attacker = -
   }
 }
 
+/**
+ * 6.0 (demolition.ts): site `i` falls now, by `attacker`'s charges (`blown`) or by any other cause. The same path as
+ * a span shelled down: the collapse burst, the crossing cut, units thrown off, routes planned again, trains halted.
+ */
+export function destroyBridge(world: World, i: number, attacker: number, blown: boolean): boolean {
+  const l = ledger(world);
+  const s = l.sites[i];
+  if (!s || isDown(l.state[i])) return false;
+  setDamage(l, i, s.maxHp);
+  l.blown[i] = blown ? 1 : 0;
+  l.version++;
+  collapse(world, s, blown);
+  onBridgeDestroyed(world, i, attacker);
+  return true;
+}
+
 // --- snapshot (worker -> main thread) ------------------------------------------------------
 
 /** Sent only when the ledger changed since the consumer's last snapshot (a few dozen bytes). */
@@ -62,13 +80,21 @@ export interface BridgeSnap {
   readonly state: Uint8Array;
   readonly wear: Uint8Array;
   readonly repair: Uint8Array;
+  /** 6.0 demolition: charges, their owner, the wreck, fell-to-charges (bridgeLedger.ts BridgeView). */
+  readonly charge?: Uint8Array;
+  readonly chargeOwner?: Int8Array;
+  readonly wreck?: Uint8Array;
+  readonly blown?: Uint8Array;
 }
 
 export function packBridges(world: World, cur: { bridgeVersion?: number }): BridgeSnap | null {
   const l = ledger(world);
   if (cur.bridgeVersion === l.version) return null;
   cur.bridgeVersion = l.version;
-  return { version: l.version, state: l.state.slice(), wear: l.wear.slice(), repair: l.repair.slice() };
+  return {
+    version: l.version, state: l.state.slice(), wear: l.wear.slice(), repair: l.repair.slice(),
+    charge: l.charge.slice(), chargeOwner: l.chargeOwner.slice(), wreck: l.wreck.slice(), blown: l.blown.slice(),
+  };
 }
 
 /** Main thread: take the worker's bridge state and replay the crossings' terrain to match it. */
@@ -79,6 +105,10 @@ export function applyBridges(world: World, snap: BridgeSnap): void {
     l.state[i] = snap.state[i];
     l.wear[i] = snap.wear[i];
     l.repair[i] = snap.repair?.[i] ?? 0;
+    l.charge[i] = snap.charge?.[i] ?? 0;
+    l.chargeOwner[i] = snap.chargeOwner?.[i] ?? -1;
+    l.wreck[i] = snap.wreck?.[i] ?? 0;
+    l.blown[i] = snap.blown?.[i] ?? 0;
   }
   l.version = snap.version;
   syncCuts(world);
@@ -117,7 +147,10 @@ export function loadBridges(world: World, save: unknown): void {
   }
   for (let i = 0; i < l.sites.length; i++) {
     setDamage(l, i, d[i]);
-    if (isDown(l.state[i])) l.destroyedAt[i] = world.time;
+    if (isDown(l.state[i])) {
+      l.destroyedAt[i] = world.time;
+      setWreck(l, i, ENGINEER_AB.wreck ? DEMOLITION.wreckSeconds : 0);
+    }
   }
   l.version++;
   syncCuts(world);

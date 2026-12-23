@@ -2,6 +2,7 @@ import { buildingsNear, extentAlong, isCollapsed, shieldBuilding } from './build
 import type { MapFeature } from './mapdef';
 import { hostileMask } from './spatial';
 import { bridgeCutVersion, roadBridgeCut } from './bridgeLedger';
+import { fordWatchPoints } from './riverProfile';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -25,16 +26,17 @@ export function crossings(world: World): Crossing[] {
   // Pontoon bridges add crossings during the match, fallen bridges (5.0) take theirs away until
   // repaired: refresh when the bridge count or the cut state changes.
   const cut = bridgeCutVersion(world);
-  if (hit && hit.bridges === world.terrain.bridges.length && hit.cut === cut) return hit.list;
+  if (hit && hit.bridges === world.terrain.bridgesRev && hit.cut === cut) return hit.list;
   const c: Crossing[] = [];
   const feats = world.map.features ?? [];
   const named = (p: V2, kind: MapFeature['kind']): MapFeature | null => feats.find((f) => f.kind === kind && dist(f.pos, p) < 80) ?? null;
   world.terrain.bridges.forEach((b, k) => {
-    if (!roadBridgeCut(world, k)) c.push({ pos: { x: b.x, z: b.z }, kind: 'bridge', feature: named(b, 'bridge') });
+    if (!b.gone && !roadBridgeCut(world, k)) c.push({ pos: { x: b.x, z: b.z }, kind: 'bridge', feature: named(b, 'bridge') });
   });
-  for (const r of world.map.rivers) for (const f of r.fords) c.push({ pos: f, kind: 'ford', feature: named(f, 'ford') });
+  // 6.0: a ford is a stretch of river (riverProfile.ts): a crossing to watch every 160 m of it; foot troops only, vehicles need a deck.
+  for (const f of fordWatchPoints(world.map)) c.push({ pos: f, kind: 'ford', feature: named(f, 'ford') });
   for (const f of feats) if (f.kind === 'pass') c.push({ pos: f.pos, kind: 'pass', feature: f });
-  crossingCache.set(world, { list: c, bridges: world.terrain.bridges.length, cut });
+  crossingCache.set(world, { list: c, bridges: world.terrain.bridgesRev, cut });
   return c;
 }
 
@@ -162,7 +164,9 @@ export function firstCrossing(world: World, from: V2, to: V2): { crossing: Cross
     const n = Math.max(1, Math.ceil(dist(a, b) / 10));
     for (let k = 0; k <= n; k++) {
       const p = { x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n };
-      const c = all.find((x) => dist(x.pos, p) < 30);
+      // 6.0: a route wading a fordable stretch crosses at its nearest watch point (they lie up to 80 m apart along it).
+      const c = all.find((x) => dist(x.pos, p) < 30)
+        ?? (world.terrain.groundAt(p.x, p.z) === Ground.Ford ? all.filter((x) => x.kind === 'ford' && dist(x.pos, p) < 120).sort((x, y) => dist(x.pos, p) - dist(y.pos, p))[0] : undefined);
       if (c) {
         // Staging ~120 m back along the route on our side.
         const back = Math.max(0, travelled + (dist(a, b) * k) / n - 120);

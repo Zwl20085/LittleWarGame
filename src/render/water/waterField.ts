@@ -18,7 +18,12 @@ export interface WaterGrid {
 export interface RiverLine {
   readonly points: readonly { readonly x: number; readonly z: number }[];
   readonly width: number;
+  /** 6.0 (sim riverProfile.ts): half the channel width at each point, where the river varies along its length; absent = `width / 2` throughout. */
+  readonly halves?: readonly number[];
 }
+
+/** Half the channel width at share `t` of segment `s`. */
+const halfOn = (r: RiverLine, s: number, t: number): number => (r.halves ? r.halves[s] + (r.halves[s + 1] - r.halves[s]) * t : r.width / 2);
 
 /** Ground code of a ford cell (sim `Ground.Ford`). */
 export const FORD_CODE = 6;
@@ -139,7 +144,7 @@ function segmentFlow(r: RiverLine, sign: number, s: number, x: number, z: number
   if (L2 < 1e-6) return null;
   const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2));
   const L = Math.sqrt(L2);
-  return { dx: (ex / L) * sign, dz: (ez / L) * sign, d: Math.hypot(ax + ex * t - x, az + ez * t - z), half: r.width / 2 };
+  return { dx: (ex / L) * sign, dz: (ez / L) * sign, d: Math.hypot(ax + ex * t - x, az + ez * t - z), half: halfOn(r, s, t) };
 }
 
 /** Downstream direction at (x, z): the tangent of the nearest centreline segment of any river. */
@@ -160,7 +165,7 @@ export function flowAt(rivers: readonly RiverLine[], signs: readonly number[], x
       if (d >= best) continue;
       best = d;
       const L = Math.sqrt(L2);
-      out = { dx: (ex / L) * signs[ri], dz: (ez / L) * signs[ri], d, half: r.width / 2 };
+      out = { dx: (ex / L) * signs[ri], dz: (ez / L) * signs[ri], d, half: halfOn(r, s, t) };
     }
   });
   return out;

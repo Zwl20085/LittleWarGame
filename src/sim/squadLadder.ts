@@ -1,4 +1,5 @@
 import { isFallingBack } from './behavior';
+import { withdrawing } from './unitIntent';
 import { bayToHold, holdBay } from './bayHold';
 import { findCover, homeFor, placeFor } from './behaviorUtil';
 import { wayPoint } from './assaultWay';
@@ -52,13 +53,15 @@ interface Ctx { readonly s: Front; readonly m: Mind; readonly role: Aggression; 
 export function roleOf(u: Unit, s: Front): Aggression {
   if (u.spearhead) return ROLES.spearhead;
   if (u.opRole !== 'line') return ROLES[u.opRole];
+  // 6.0: a mission's unit follows its intent, not its front's posture (unitIntent.ts): a screen squad of a pushing front holds.
+  if (u.intent) return u.intent.stance === 'assault' ? ROLES.spearhead : u.intent.stance === 'advance' ? ROLES.line : ROLES.hold;
   return s.posture === 'hold' || s.posture === 'fortify' || s.posture === 'withdraw' || s.mode === 'hold' ? ROLES.hold : ROLES.line;
 }
 
 /** Marching off on an order (withdrawal, ordered fall back, recall home): it does not stop to fight (behavior.fallingBack, fallBackHome do the marching). */
 function leaving(world: World, u: Unit, s: Front): boolean {
   if (u.opRole !== 'line' || u.spearhead) return false;
-  if (s.posture === 'withdraw') return true;
+  if (s.posture === 'withdraw' || withdrawing(u)) return true;
   return isFallingBack(world, u, s) || (s.reason === 'reason.homeDefence' && dist(u.pos, world.hqPos(u.owner)) >= HOME.contactM);
 }
 
@@ -159,6 +162,8 @@ function assault(world: World, u: Unit, c: Ctx): boolean {
 
 /** The place its positions are searched round: its line slot or errand post when near, else where it is. */
 function anchorOf(u: Unit, c: Ctx): V2 {
+  // (6.0: a unit that holds or withdraws for a mission looks for its positions round its goal, however far that is.)
+  if (u.intent && (u.intent.stance === 'hold' || u.intent.stance === 'withdraw' || u.intent.stance === 'delay') && dist(u.pos, u.intent.goal) > c.role.leashM + 25) return u.intent.goal;
   const post = u.opRole === 'line' && !u.spearhead ? c.s.slots[u.id] : u.opTarget;
   return post && dist(u.pos, post) <= c.role.leashM + 25 ? post : u.pos;
 }

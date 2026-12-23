@@ -23,6 +23,12 @@ export interface RailGenInput {
   readonly towns: readonly { readonly x: number; readonly z: number; readonly r: number; readonly kind: string }[];
   readonly slopeAt: (x: number, z: number) => number;
   readonly nearRiver: (p: V2) => number;
+  /**
+   * 6.0 cost of a router cell within 16 m of the water (default 20, the pre-6.0 value for a 24 m river: two cells a
+   * crossing). With width profiles mapgen passes the distance to the water's edge as `nearRiver` and a smaller cost per
+   * cell, so a crossing of a narrow stretch costs what a crossing did and a wide one about twice that.
+   */
+  readonly riverCellCost?: number;
   readonly gridPath: (nx: number, nz: number, cell: number, cost: (i: number, j: number) => number, a: V2, b: V2) => V2[] | null;
   readonly smooth: (pts: V2[]) => V2[];
   readonly cityLinkMaxM: number;
@@ -176,7 +182,8 @@ export function roadRiverCrossings(roads: readonly (readonly V2[])[], rivers: re
         for (let s = 0; s < pts.length - 1; s++) {
           const hit = segCross(road[r], road[r + 1], pts[s], pts[s + 1]);
           if (!hit) continue;
-          if (river.fords.some((f) => dist(f, hit) < half + 8) || out.some((p) => dist(p, hit) < 10)) continue;
+          // 6.0: a river with a width profile has no road fords (vehicles cannot wade): every crossing is a bridge.
+          if ((!river.profile && river.fords.some((f) => dist(f, hit) < half + 8)) || out.some((p) => dist(p, hit) < 10)) continue;
           out.push(hit);
         }
       }
@@ -225,7 +232,7 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
         const river = inp.nearRiver(p);
         const nearBridge = zone[k] === 1 && river < RAIL_ROAD_BRIDGE.riverBandM ? RAIL_ROAD_BRIDGE.cost : 0;
         const edge = Math.min(p.x, p.z, inp.width - p.x, inp.depth - p.z) < RAIL_BORDER.marginM ? RAIL_BORDER.cost : 0;
-        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? 20 : 0) + nearBridge + edge;
+        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? inp.riverCellCost ?? 20 : 0) + nearBridge + edge;
       }
       const key = keyAt[k];
       return base + (key !== NONE && key !== ka && key !== kb ? 12 : 0);

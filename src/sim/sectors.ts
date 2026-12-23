@@ -1,14 +1,18 @@
 import { defenceLines, onDrawnLine, polyDist } from './drawnOrders';
-import { addBay, bayExists, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
+import { addBay, bayExists, bayWorkSeconds, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
 import { isCommander } from './formulas';
 import { enemyDistance } from './frontai';
 import { boundOrder } from './frontref';
 import { trySpend } from './economy';
-import { countSector, onScreen, onSector, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
+import { countSector, FRONTAGE, onScreen, onSector, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
+import { contact, restand, shifted } from './sectorContact';
+import { clearDefence, detect, reservePosts, thinkReserves } from './defence';
+import { DEFENCE, DEFENCE_AB, threatLevel } from './defenceTable';
 import { cutRun, frontRuns, nearestVertexM, placeMap, pointAlong, polyLen, type FrontRun } from './sectorLine';
 import { standPoint } from './standPoint';
-import { strengthAt, unitValue } from './strength';
-import { assignJob, enemyNear, jobOf } from './structures';
+import { onRelease } from './unitIntent';
+import { teamOffsets, undeploy } from './squadFrontage';
+import { enemyNear, jobOf } from './structures';
 import { joinTask, leaveTask, openTask, setTask, taskOf, type Task, type TaskBoard, type TaskReason } from './tasks';
 import { Ground } from './terrain';
 import { crossings } from './terrainai';
@@ -78,10 +82,44 @@ export interface Sector {
   span: number;
   /** Order along the line (run × 1e6 + vertex). */
   ord: number;
+  /**
+   * Where it is stood (sectorContact.ts): the cut line moved `shiftM` along `facing` (+ toward the enemy: our troops
+   * have gone ahead; - back: fallen back, or pushed back). `stand` / `standMid` are `pts` / `mid` so moved.
+   */
+  shiftM: number;
+  stand: V2[];
+  standMid: V2;
+  /** No move forward before this; when it last fell back. */
+  holdUntil: number;
+  fellAt: number;
+  /** Value of our troops round it, and what that makes of the enemy opposite: 0 nothing, 1 threatened (the block's reserve comes), 2 outmatched (it falls back). */
+  own: number;
+  threat: 0 | 1 | 2;
+  /** The defender's ladder (defence.ts): squads above the screen wanted on its line; the threat whose shoulder it is (0: none) and the shift it does not go behind; its refused flank (m; > 0 at its b end, < 0 at its a end). */
+  thicken: number;
+  shoulder: number;
+  shoulderFloor: number;
+  refuse: number;
+}
+
+/** An operation of the HQ (sectorAxis.ts): one parent task and its child axis tasks. */
+export interface AxisOp {
+  readonly id: number;
+  readonly taskId: number;
+  kind: 'single' | 'pincer';
+  arms: number[];
+  junction: V2;
+  state: 'forming' | 'breaking' | 'closing' | 'closed' | 'reducing' | 'done' | 'failed';
+  since: number;
+  stateAt: number;
+  startedAt: number;
+  closedAt: number;
+  readonly ordered: boolean;
 }
 
 export interface SectorBoard {
   seq: number;
+  ops: AxisOp[];
   list: Sector[];
   cutAt: number;
   sig: string;
@@ -95,13 +133,27 @@ export interface SectorBoard {
   joined: Record<number, number>;
   /** Since when another coverage per squad than `cover` is called for (0: it is not). */
   coverSince: number;
+  /** Local reserves: unit id -> the sector it stands behind (its task); and its post there. */
+  reserves: Record<number, number>;
+  resPosts: Record<number, V2>;
+  contactAt: number;
+  /** Unit id -> the bays its teams dig; when the dig last ran. */
+  bays: Record<number, number[]>;
+  /** Block (its middle sector's id) -> the threatened sector its reserve went to, and until when it stays. */
+  resHot: Record<number, { sector: number; until: number }>;
+  dugAt: number;
+  /** No new HQ attack axis before this (sectorAxis.ts). */
+  axisNextAt: number;
   /** Share of the front's length with a friendly combat unit within the cover radius, its length (m), squads left for attacks. */
   coverage: number;
   lengthM: number;
   attackForce: number;
 }
 
-export const createSectorBoard = (): SectorBoard => ({ seq: 1, list: [], cutAt: 0, sig: '', cover: 1, stood: {}, postsOf: {}, joined: {}, coverSince: 0, coverage: 1, lengthM: 0, attackForce: 0 });
+export const createSectorBoard = (): SectorBoard => ({ seq: 1, ops: [], list: [], cutAt: 0, sig: '', cover: 1, stood: {}, postsOf: {}, joined: {}, coverSince: 0, reserves: {}, resPosts: {}, resHot: {}, bays: {}, dugAt: 0, contactAt: 0, axisNextAt: 0, coverage: 1, lengthM: 0, attackForce: 0 });
+
+// A mission of higher priority took a sector squad (unitIntent.transfer): it is off the sector's roll; the budget's next look fills the sector again.
+onRelease('sector', (u: Unit) => { u.taskId = undefined; undeploy(u); });
 
 /** Squads on a sector, and those of them that are a sector's screen (no other planner draws these). Rebuilt every look. */
 const held = sectorHeld;
@@ -125,7 +177,19 @@ const combat = (u: Unit): boolean => u.hp > 0 && !u.routing && u.primary !== nul
  * when it has no front). Reads the line and the units only, so it measures the same thing with the mechanism off.
  */
 export function frontCoverage(world: World, faction: number): number {
-  return coverageOf(world, faction, frontRuns(world, faction)).share;
+  const list = SECTOR_AB.on ? world.factions[faction]?.command.sectors?.list : undefined;
+  // With sectors: along the lines they are stood on (the line at contact); without: along the edge of the holdings.
+  return list && list.length > 0 ? standCoverage(world, faction, list) : coverageOf(world, faction, frontRuns(world, faction)).share;
+}
+
+function standCoverage(world: World, f: number, list: readonly Sector[]): number {
+  let all = 0;
+  let ok = 0;
+  for (const s of list) for (const p of s.stand) {
+    all++;
+    if (world.spatial.findOwner(p.x, p.z, SECTORS.coverRadiusM, 1 << f, combat)) ok++;
+  }
+  return all > 0 ? ok / all : 1;
 }
 
 function coverageOf(world: World, f: number, runs: readonly FrontRun[]): { share: number; lengthM: number } {
@@ -198,8 +262,11 @@ function shape(world: World, f: Faction, s: Sector, pts: V2[]): void {
   s.mid = pointAlong(pts, s.lengthM / 2);
   s.facing = facingOf(world, f, s.a, s.b, s.mid);
   s.river = riverClass(world, pts, s.mid, s.facing);
+  restand(s);
   s.required = s.river === 'watch' ? SECTORS.screenSquads * SECTORS.riverWatchMul : SECTORS.screenSquads + (s.river === 'crossing' ? SECTORS.crossingExtra : 0);
 }
+
+const sectorUnitsOf = (world: World, f: Faction, s: Sector): Unit[] => world.unitsOf(f.id).filter((u) => u.hp > 0 && u.taskId === s.taskId && u.opRole === 'line');
 
 const sectorUnits = (world: World, f: Faction): Map<number, Unit[]> => {
   const byTask = new Map<number, Sector>(sectorsOf(f).map((s) => [s.taskId, s]));
@@ -222,6 +289,10 @@ function strike(b: SectorBoard, u: Unit, why = 'other'): void {
   screen.delete(u);
   delete b.stood[u.id];
   delete b.joined[u.id];
+  delete b.reserves[u.id];
+  delete b.resPosts[u.id];
+  undeploy(u);
+  if (u.intent?.owner === 'sector') u.intent = undefined;
 }
 
 /**
@@ -261,14 +332,14 @@ function recut(world: World, f: Faction, b: SectorBoard, runs: readonly FrontRun
     }
     const s: Sector = old ?? {
       id: b.seq++, taskId: -1, frontId: null, pts, a: pts[0], b: pts[0], mid, lengthM: 0, facing: 0, river: 'none', lineId: null, required: 1, desired: 1,
-      assigned: 0, present: 0, enemy: 0, state: 'unmanned', reason: 'noForce', host: null, posts: {}, restUntil: 0, restWhy: 'unreachable', span: 1, ord: 0,
+      assigned: 0, present: 0, enemy: 0, state: 'unmanned', reason: 'noForce', host: null, posts: {}, restUntil: 0, restWhy: 'unreachable', span: 1, ord: 0, shiftM: 0, stand: pts, standMid: mid, holdUntil: 0, fellAt: -1e9, own: 0, threat: 0, thicken: 0, shoulder: 0, shoulderFloor: 0, refuse: 0,
     };
     if (old) taken.add(old);
     shape(world, f, s, pts);
     // The task is put up again at the new place (its position is part of the contract); the squads go with it.
     const cur = old ? tasks.list.find((x) => x.id === old.taskId && x.kind === 'sector') : undefined;
     if (cur) {
-      Object.assign(cur, { pos: { ...s.mid }, need: Math.max(1, Math.ceil(s.required)) });
+      Object.assign(cur, { pos: { ...s.standMid }, need: Math.max(1, Math.ceil(s.required)) });
     } else {
       const t = sectorTask(tasks, s, world.time);
       for (const u of squads.get(s.id) ?? []) joinTask(t, u);
@@ -316,20 +387,25 @@ function assignOwners(f: Faction, b: SectorBoard): void {
   }
 }
 
-function readThreat(world: World, f: Faction, b: SectorBoard, squadValue: number): void {
+/** Which sectors a defence line covers (a player-drawn one to man, a front's ordered line). */
+function readLines(f: Faction, b: SectorBoard): void {
   const drawn = defenceLines(null, f).filter((l) => l.man && l.points.length > 1);
   const ordered = f.fronts.filter((x) => boundOrder(x) && x.line && (x.order.kind === 'defend' || x.order.kind === 'fortify'));
   for (const s of b.list) {
-    const ahead = { x: s.mid.x + Math.cos(s.facing) * SECTORS.oppositeAheadM, z: s.mid.z + Math.sin(s.facing) * SECTORS.oppositeAheadM };
-    s.enemy = strengthAt(world, f.id, ahead, SECTORS.oppositeM);
+    const dl = drawn.find((l) => polyDist(s.mid, l.points) <= SECTORS.drawnSnapM);
+    const ol = dl ? undefined : ordered.find((x) => polyDist(s.mid, [x.line!.a, x.line!.b]) <= SECTORS.coverLineM);
+    s.lineId = dl ? dl.id : ol ? -1 - ol.id : null;
+  }
+}
+
+/** The strength wanted against the enemy opposite (sectorContact.contact read it). */
+function readThreat(b: SectorBoard, squadValue: number): void {
+  for (const s of b.list) {
     const need = Math.max(1, Math.ceil(s.required));
     const raw = (s.enemy * SECTORS.desiredRatio) / Math.max(1, squadValue);
     const want = Math.max(need, Math.min(SECTORS.maxSquads, Math.ceil(raw)));
     // Up at once, down only once the estimate is clearly lower (desiredDownMargin of a squad): a threat that flickers does not shuttle squads.
     if (want >= s.desired || raw < s.desired - 1 - SECTORS.desiredDownMargin) s.desired = want;
-    const dl = drawn.find((l) => polyDist(s.mid, l.points) <= SECTORS.drawnSnapM);
-    const ol = dl ? undefined : ordered.find((x) => polyDist(s.mid, [x.line!.a, x.line!.b]) <= SECTORS.coverLineM);
-    s.lineId = dl ? dl.id : ol ? -1 - ol.id : null;
   }
 }
 
@@ -363,6 +439,8 @@ function formGroups(list: readonly Sector[], cover: number): Group[] {
   return out;
 }
 
+/** Squads above the screen the ladder wants on the group's line. */
+const thickOf = (g: Group): number => (DEFENCE_AB.on ? g.sectors.reduce((n, s) => n + (s.thicken ?? 0), 0) : 0);
 const needOf = (gs: readonly Group[]): number => gs.reduce((n, g) => n + g.need, 0);
 const hostOf = (g: Group): Sector => g.sectors[Math.floor((g.sectors.length - 1) / 2)];
 const midOf = (g: Group): V2 => hostOf(g).mid;
@@ -377,21 +455,22 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
   // A front under the player's binding order keeps its squads.
   const lend = new Set(f.fronts.filter((s) => !boundOrder(s)).map((s) => s.id));
   const byTask = new Map<number, Sector>(b.list.map((s) => [s.taskId, s]));
-  // A sector facing far more than stands round it is given up for a while (reported 'outmatched'): a screen is not left to die in place.
-  for (const s of b.list) {
-    if (SECTORS.outmatchRatio <= 0 || s.enemy <= 0 || s.assigned <= 0 || world.time < s.restUntil) continue;
-    let own = 0;
-    for (const u of world.spatial.queryOwners(s.mid.x, s.mid.z, SECTORS.oppositeM, 1 << f.id)) if (combat(u)) own += unitValue(u);
-    if (s.enemy > own * SECTORS.outmatchRatio) { s.restUntil = world.time + SECTORS.outmatchRestS; s.restWhy = 'outmatched'; }
-  }
   const on = new Map<number, Unit[]>();
   const free: Unit[] = [];
+  let resOn: Unit[] = [];
   // The shares are of all the side's squads of the kinds that screen, whatever they do now: a draw by another planner
   // does not shrink the screens' share (it would free screen squads for the next draw).
   let pool = 0;
   for (const u of world.unitsOf(f.id)) {
     if (u.hp > 0 && !u.fixed && SECTORS.screenKinds.includes(u.def.id)) pool++;
+    // Another mission's unit (an operational reserve, an arm): not the budget's to deal or to unmark.
+    if (u.intent && u.intent.owner !== 'sector') continue;
     const s = u.taskId !== undefined && u.opRole === 'line' ? byTask.get(u.taskId) : undefined;
+    if (s && b.reserves[u.id] !== undefined) {
+      if (dealable(u, lend) || (u.routing && !u.manual && lend.has(u.frontId))) resOn.push(u);
+      else strike(b, u, 'reserveTaken');
+      continue;
+    }
     if (s) {
       // Taken by somebody else, broken, or its front can no longer hold the sector: struck off, the sector is short.
       // A squad that broke keeps its place for when it rallies (its sector counts it; `present` says who is really there).
@@ -403,6 +482,8 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
     }
     held.delete(u);
     screen.delete(u);
+    undeploy(u);
+    u.intent = undefined;
     if (u.taskId === undefined && dealable(u, lend) && u.hp >= u.def.maxHp * SECTORS.dealMinHp) free.push(u);
   }
   // Not dealt: a sector no front can hold, one that rests after a post nobody could reach, one a front's ordered line covers.
@@ -430,12 +511,15 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
   // Squads stay where they are: a group keeps those already on its sectors, nearest its middle first.
   for (const g of groups) {
     const here = g.sectors.flatMap((s) => on.get(s.id) ?? []).sort((p, q) => dist(p.pos, midOf(g)) - dist(q.pos, midOf(g)) || p.id - q.id);
-    const want = cover === 1 && g.sectors.length === 1 ? Math.max(g.need, hostOf(g).desired) : g.need;
+    // Strength above the screen stands behind the line (the block's reserve, below), except where a threat is confirmed:
+    // there the ladder puts squads on the line itself (defence.ts, rung a).
+    const want = g.need + thickOf(g);
     // Surplus goes back to its front, but not before it has been here minStayS (a threat that comes and goes does not shuttle squads).
     const stay = (u: Unit, i: number): boolean => i < want || (i < SECTORS.maxSquads && world.time - (b.joined[u.id] ?? -Infinity) < SECTORS.minStayS);
     g.squads = here.filter(stay);
     for (const u of here.filter((u, i) => !stay(u, i))) { strike(b, u, 'surplus'); free.push(u); }
   }
+  const thickCap = Math.floor(pool * DEFENCE.threatShareMax);
   const take = (g: Group): boolean => {
     const host = hostOf(g);
     let best = -1;
@@ -473,12 +557,104 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       used++;
     }
   }
-  // 2. Strength against the enemy opposite, with every screen standing and every sector its own.
-  if (cover === 1 && groups.every((g) => g.squads.length >= g.need)) {
-    let total = groups.reduce((n, g) => n + g.squads.length, 0);
-    const cap = Math.floor(pool * SECTORS.defenceShareMax);
-    const short = groups.filter((g) => g.sectors.length === 1).sort((p, q) => hostOf(q).enemy - hostOf(p).enemy || hostOf(p).ord - hostOf(q).ord);
-    for (const g of short) while (g.squads.length < hostOf(g).desired && total < cap && take(g)) total++;
+  // Screens still short: the reserves go on the line.
+  for (const g of byThreat) {
+    while (g.squads.length < g.need && resOn.length > 0) {
+      resOn.sort((p, q) => dist(q.pos, midOf(g)) - dist(p.pos, midOf(g)) || q.id - p.id);
+      const u = resOn.pop()!;
+      delete b.reserves[u.id];
+      delete b.resPosts[u.id];
+      g.squads.push(u);
+    }
+  }
+  // 1b. THICKEN (the defender's ladder): the threatened sectors and their neighbours get squads above the screen, from
+  //     the free squads first, then from the reserves of blocks no threat touches (never from a screen).
+  if (cover === 1) {
+    const hotBlock = (u: Unit): boolean => { const c = b.list.find((s) => s.id === b.reserves[u.id]); return !!c && b.list.some((s) => s.thicken > 0 && Math.abs(b.list.indexOf(s) - b.list.indexOf(c)) <= 1); };
+    let onLine = groups.reduce((n, g) => n + g.squads.length, 0);
+    for (const g of byThreat) {
+      const want = g.need + thickOf(g);
+      while (g.squads.length < want && onLine + resOn.length < thickCap) {
+        if (take(g)) { onLine++; countSector('thickened'); continue; }
+        const quiet = resOn.filter((u) => !hotBlock(u)).sort((p, q) => dist(q.pos, midOf(g)) - dist(p.pos, midOf(g)) || q.id - p.id);
+        const u = quiet.pop();
+        if (!u) break;
+        resOn = resOn.filter((x) => x !== u);
+        delete b.reserves[u.id];
+        delete b.resPosts[u.id];
+        g.squads.push(u);
+        onLine++;
+        countSector('thickenedFromReserve');
+      }
+    }
+  }
+  // 2. DEPTH: with every screen standing, a local reserve behind each block of `reserveSpan` sectors that has known
+  //    enemy opposite: the strength wanted there above the screens, standing `reserveBackM` behind the line. It goes
+  //    to a threatened sector of its block (sectorContact.contact), and its posts are where the line falls back to.
+  const full = cover === 1 && groups.every((g) => g.squads.length >= g.need);
+  const blocks: Sector[][] = [];
+  for (const s of open) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.length < SECTORS.reserveSpan && adjacent(last[last.length - 1], s)) last.push(s);
+    else blocks.push([s]);
+  }
+  const blockOf = new Map<number, Sector[]>();
+  for (const bl of blocks) for (const s of bl) blockOf.set(s.id, bl);
+  const resBy = new Map<Sector[], Unit[]>();
+  for (const u of resOn) {
+    const bl = full ? blockOf.get(b.reserves[u.id]) : undefined;
+    if (bl) (resBy.get(bl) ?? resBy.set(bl, []).get(bl)!).push(u);
+    else { strike(b, u, 'reserveGone'); free.push(u); }
+  }
+  if (full) {
+    let res = [...resBy.values()].reduce((n, l) => n + l.length, 0);
+    let total = groups.reduce((n, g) => n + g.squads.length, 0) + res;
+    const cap = Math.floor(pool * (DEFENCE_AB.on && threatLevel(f) > 0 ? DEFENCE.threatShareMax : SECTORS.defenceShareMax));
+    const resCap = Math.floor(pool * SECTORS.reserveShareMax);
+    const wantOf = (bl: Sector[]): number => Math.min(SECTORS.reserveMaxPerBlock, bl.reduce((n, s) => n + Math.max(0, s.desired - Math.max(1, Math.ceil(s.required))), 0));
+    for (const bl of [...blocks].sort((p, q) => q.reduce((n, s) => n + s.enemy, 0) - p.reduce((n, s) => n + s.enemy, 0))) {
+      const centre = bl[Math.floor((bl.length - 1) / 2)];
+      const want = wantOf(bl);
+      let mine = resBy.get(bl) ?? [];
+      // Surplus goes back to its front once it has been here minStayS.
+      const keep = mine.filter((u, i) => i < want || world.time - (b.joined[u.id] ?? -Infinity) < SECTORS.minStayS);
+      for (const u of mine) if (!keep.includes(u)) { strike(b, u, 'reserveSurplus'); free.push(u); res--; total--; }
+      mine = keep;
+      while (mine.length < want && total < cap && res < resCap && free.length > 0) {
+        let best = 0;
+        for (let i = 1; i < free.length; i++) if (dist(free[i].pos, centre.standMid) < dist(free[best].pos, centre.standMid)) best = i;
+        mine.push(free.splice(best, 1)[0]);
+        total++;
+        res++;
+      }
+      const t = f.command.tasks.list.find((x) => x.id === centre.taskId);
+      // Where it stands: behind the middle of its block; close behind the most threatened sector when one is.
+      // (It stays there reserveHoldS after the threat has gone: a threat that flickers does not march it to and fro.)
+      const was = b.resHot[centre.id];
+      let hot = bl.filter((s) => s.threat > 0).sort((p, q) => q.enemy - p.enemy)[0];
+      const held0 = was && world.time < was.until ? bl.find((s) => s.id === was.sector) : undefined;
+      if (held0 && (!hot || hot.threat <= held0.threat || hot === held0)) hot = held0.threat > 0 || !hot ? held0 : hot;
+      if (hot && hot.threat > 0) b.resHot[centre.id] = { sector: hot.id, until: world.time + SECTORS.reserveHoldS };
+      else if (!hot) delete b.resHot[centre.id];
+      const at0 = hot ?? centre;
+      const back = hot ? SECTORS.reserveCloseM : SECTORS.reserveBackM;
+      mine.forEach((u, i) => {
+        if (t && u.taskId !== t.id) { joinTask(t, u); countSector(held.has(u) ? 'reserveMoved' : 'reserveJoined'); }
+        b.reserves[u.id] = centre.id;
+        b.joined[u.id] ??= world.time;
+        if (u.behavior === 'rally') u.behavior = 'advance';
+        held.add(u);
+        screen.add(u);
+        const side = (i - (mine.length - 1) / 2) * SECTORS.reserveGapM;
+        const m = shifted(at0, at0.standMid, -back);
+        const at = { x: m.x - Math.sin(at0.facing) * side, z: m.z + Math.cos(at0.facing) * side };
+        const cur = b.resPosts[u.id];
+        if (cur && dist(cur, at) <= SECTORS.postKeepM) return;
+        const post = postFor(world, f, u, at, at0.facing, false);
+        if (post) { b.resPosts[u.id] = post; delete b.stood[u.id]; }
+        else { strike(b, u, 'noPost'); free.push(u); }
+      });
+    }
   }
   // The squads join their host sector's task (and its front); a sector learns who covers it.
   for (const g of groups) {
@@ -490,7 +666,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       if (u.behavior === 'rally') u.behavior = 'advance';
       held.add(u);
       // The first `need` are the screen nobody draws on; the rest are the sector's strength against what stands opposite.
-      if (i < g.need) screen.add(u);
+      if (i < g.need + thickOf(g)) screen.add(u);
       else screen.delete(u);
     });
     host.assigned = g.squads.length;
@@ -525,9 +701,13 @@ function ownBay(world: World, owner: number, p: V2, r: number): V2 | null {
   return best;
 }
 
+const EDGE_M = 12;
+
 /** Where a squad stands for the ideal point `at`: an own bay, else the best of a few spots by cover and height, where it can stand. */
-function postFor(world: World, f: Faction, u: Unit, at: V2, facing: number, onLine: boolean): V2 | null {
+function postFor(world: World, f: Faction, u: Unit, want0: V2, facing: number, onLine: boolean): V2 | null {
   const t = world.terrain;
+  // (A line along the map's edge: the point is kept on the map.)
+  const at = { x: Math.max(EDGE_M, Math.min(t.width - EDGE_M, want0.x)), z: Math.max(EDGE_M, Math.min(t.depth - EDGE_M, want0.z)) };
   const bay = ownBay(world, f.id, at, SECTORS.bayReachM);
   if (bay) return bay;
   const cf = Math.cos(facing);
@@ -557,7 +737,7 @@ function placePosts(world: World, f: Faction, b: SectorBoard, g: Group): void {
   const host = hostOf(g);
   const drawn = host.lineId !== null && host.lineId > 0 ? defenceLines(null, f).find((l) => l.id === host.lineId) : undefined;
   const line: V2[] = [];
-  for (const s of g.sectors) for (const p of s.pts) if (line.length === 0 || dist(line[line.length - 1], p) > 1) line.push(p);
+  for (const s of g.sectors) for (const p of s.stand) if (line.length === 0 || dist(line[line.length - 1], p) > 1) line.push(p);
   const len = polyLen(line);
   const arc = (p: V2): number => {
     let bi = 0;
@@ -567,19 +747,40 @@ function placePosts(world: World, f: Faction, b: SectorBoard, g: Group): void {
   };
   const order = [...g.squads].sort((p, q) => arc(host.posts[p.id] ?? p.pos) - arc(host.posts[q.id] ?? q.pos) || p.id - q.id);
   const n = order.length;
-  order.forEach((u, j) => {
+  const lean = host.river === 'none' ? SECTORS.leanM : SECTORS.riverLeanM;
+  // The ideal points: equal shares of the line. A drawn defence line is stood on; the computed line is stood behind.
+  const ats = order.map((_, j) => {
     const on = pointAlong(line, ((j + 0.5) / n) * len);
-    // A drawn defence line is stood on; the computed line is stood behind.
     const proj = drawn ? nearestOn(on, drawn.points) : null;
-    const lean = host.river === 'none' ? SECTORS.leanM : SECTORS.riverLeanM;
-    const at = proj ?? { x: on.x - Math.cos(host.facing) * lean, z: on.z - Math.sin(host.facing) * lean };
+    return { at: proj ?? { x: on.x - Math.cos(host.facing) * lean, z: on.z - Math.sin(host.facing) * lean }, onLine: !!proj };
+  });
+  // A squad keeps its post while it is within postKeepM of an ideal point nobody nearer holds (a squad more or less on
+  // the sector does not move the others); the rest take the points left, in order along the line.
+  const pairs: { u: Unit; j: number; d: number }[] = [];
+  for (const u of order) {
     const cur = host.posts[u.id];
-    if (cur && dist(cur, at) <= SECTORS.postKeepM) {
-      const bay = ownBay(world, f.id, cur, digSlotReachM());
+    if (cur) ats.forEach((a, j) => { const d = dist(cur, a.at); if (d <= SECTORS.postKeepM) pairs.push({ u, j, d }); });
+  }
+  pairs.sort((p, q) => p.d - q.d || p.u.id - q.u.id || p.j - q.j);
+  const slotOf = new Map<Unit, number>();
+  const taken = new Set<number>();
+  for (const { u, j } of pairs) if (!slotOf.has(u) && !taken.has(j)) { slotOf.set(u, j); taken.add(j); }
+  const kept = new Set(slotOf.keys());
+  let next = 0;
+  for (const u of order) {
+    if (slotOf.has(u)) continue;
+    while (taken.has(next)) next++;
+    slotOf.set(u, next);
+    taken.add(next);
+  }
+  order.forEach((u) => {
+    const { at, onLine } = ats[slotOf.get(u)!];
+    if (kept.has(u)) {
+      const bay = ownBay(world, f.id, host.posts[u.id], digSlotReachM());
       if (bay) host.posts[u.id] = bay;
       return;
     }
-    const post = postFor(world, f, u, at, host.facing, !!proj);
+    const post = postFor(world, f, u, at, host.facing, onLine);
     if (post) {
       host.posts[u.id] = post;
       delete b.stood[u.id];
@@ -618,41 +819,61 @@ function nearestOn(p: V2, pts: readonly V2[]): V2 {
 function digIn(world: World, f: Faction, b: SectorBoard): void {
   let starts = 0;
   const squads = sectorUnits(world, f);
+  const dt = Math.min(6, Math.max(0, world.time - b.dugAt));
+  b.dugAt = world.time;
+  const seen = new Set<number>();
   for (const s of b.list) {
     for (const u of squads.get(s.id) ?? []) {
-      const post = s.posts[u.id];
+      const reserve = b.reserves[u.id] !== undefined;
+      const post = reserve ? b.resPosts[u.id] : s.posts[u.id];
       if (!post || u.moving || dist(u.pos, post) > SECTORS.standM) { delete b.stood[u.id]; continue; }
       const since = (b.stood[u.id] ??= world.time);
       if (!SECTOR_AB.digIn || world.time - since < SECTORS.digAfterS || u.def.kind !== 'infantry' || u.moraleState !== 'normal' || jobOf(world, u) !== null) continue;
-      // A bay begun here (its own or a mate's) is finished first; a squad with a finished bay and none begun is dug in.
-      const begun = world.forts.find((w) => w.owner === f.id && w.kind === 'trench' && w.hp > 0 && w.progress < 1 && dist(w.pos, post) <= digSlotReachM());
-      if (begun) { assignJob(world, u, begun, 'front'); continue; }
-      if (ownBay(world, f.id, post, digSlotReachM())) continue;
+      seen.add(u.id);
+      // Its bays are begun: every team digs its own (a third of the squad each), the squad stays deployed on its post.
+      const mine = b.bays[u.id];
+      if (mine) {
+        for (const id of mine) {
+          const w = world.fortById(id);
+          if (w && w.hp > 0 && w.progress < 1) w.progress = Math.min(1, w.progress + dt / FRONTAGE.teams / bayWorkSeconds(w) * (u.def.id === 'engineer' ? 2 : 1));
+        }
+        const bay = ownBay(world, f.id, post, SECTORS.bayReachM);
+        if (bay && dist(bay, post) > 0.5) { if (reserve) b.resPosts[u.id] = bay; else s.posts[u.id] = bay; }
+        continue;
+      }
       if (starts >= SECTORS.digStartsPerThink || enemyNear(world, f.id, post, SECTORS.digEnemyM)) continue;
-      const h = SECTORS.digLenM / 2;
-      const ax = -Math.sin(s.facing) * h;
-      const az = Math.cos(s.facing) * h;
-      const bays = traceOnWorld(world, { x: post.x - ax, z: post.z - az }, { x: post.x + ax, z: post.z + az }, s.facing)
-        .flatMap((r) => r.slice(1).map((e, i) => [r[i], e] as const)).filter(([p, q]) => !bayExists(world, p, q));
+      // One short bay per fire team, at the team's place along the squad's frontage (squadFrontage.ts).
+      const tx = -Math.sin(s.facing);
+      const tz = Math.cos(s.facing);
+      const h = FRONTAGE.teamBayM / 2;
+      const ids: number[] = [];
+      let centre: ReturnType<typeof addBay> | null = null;
+      let have = 0;
+      for (const o of teamOffsets(FRONTAGE.frontageM)) {
+        const c = { x: post.x + tx * o, z: post.z + tz * o };
+        if (ownBay(world, f.id, c, digSlotReachM())) { have++; continue; }
+        const segs = traceOnWorld(world, { x: c.x - tx * h, z: c.z - tz * h }, { x: c.x + tx * h, z: c.z + tz * h }, s.facing)
+          .flatMap((r) => r.slice(1).map((e, i) => [r[i], e] as const)).filter(([p, q]) => !bayExists(world, p, q));
+        const cost = segs.reduce((sum, [p, q]) => sum + SECTORS.autoDigCostP * (dist(p, q) / WORKS.trench.length), 0) * (world.data.rules.proposed_defaults.army_scale ?? 1);
+        if (cost > 0 && (f.p < cost || !trySpend(f, cost, 0).ok)) continue;
+        for (const [p, q] of segs) {
+          const fort = addBay(world, f.id, p, q, s.facing);
+          markDigIn(world, fort);
+          ids.push(fort.id);
+          if (!centre || dist(fort.pos, post) < dist(centre.pos, post)) centre = fort;
+        }
+      }
       // No ground for a trench here: looked at again after another `digAfterS`.
       b.stood[u.id] = world.time;
-      if (bays.length === 0) continue;
-      const cost = bays.reduce((sum, [p, q]) => sum + SECTORS.autoDigCostP * (dist(p, q) / WORKS.trench.length), 0) * (world.data.rules.proposed_defaults.army_scale ?? 1);
-      if (cost > 0 && (f.p < cost || !trySpend(f, cost, 0).ok)) continue;
-      let first: ReturnType<typeof addBay> | null = null;
-      for (const [p, q] of bays) {
-        const fort = addBay(world, f.id, p, q, s.facing);
-        markDigIn(world, fort);
-        if (!first || dist(fort.pos, post) < dist(first.pos, post)) first = fort;
-      }
-      if (first) {
-        // Its post is the bay it digs (fieldworks.digsFromSlot keeps a rifle squad to bays at its slot).
-        s.posts[u.id] = { ...first.pos };
-        assignJob(world, u, first, 'front');
-        starts++;
-      }
+      if (ids.length === 0) { if (have >= FRONTAGE.teams) b.bays[u.id] = []; continue; }
+      b.bays[u.id] = ids;
+      starts++;
+      // Its post is its middle bay.
+      if (centre && dist(centre.pos, post) <= digSlotReachM()) { if (reserve) b.resPosts[u.id] = { ...centre.pos }; else s.posts[u.id] = { ...centre.pos }; }
     }
   }
+  // A squad that left its post leaves its bays as they are (whoever stands there next digs on).
+  for (const id of Object.keys(b.bays)) if (!seen.has(Number(id)) && b.stood[Number(id)] === undefined) delete b.bays[Number(id)];
 }
 
 // ---------------------------------------------------------------- report
@@ -662,8 +883,8 @@ function report(world: World, f: Faction, b: SectorBoard): void {
   const tasks = new Map(f.command.tasks.list.map((t) => [t.id, t]));
   for (const s of b.list) {
     let present = 0;
-    for (const u of world.spatial.queryOwners(s.mid.x, s.mid.z, s.lengthM / 2 + SECTORS.coverRadiusM, 1 << f.id)) {
-      if (combat(u) && nearestVertexM(u.pos, s.pts) <= SECTORS.coverRadiusM) present++;
+    for (const u of world.spatial.queryOwners(s.standMid.x, s.standMid.z, s.lengthM / 2 + SECTORS.coverRadiusM, 1 << f.id)) {
+      if (combat(u) && nearestVertexM(u.pos, s.stand) <= SECTORS.coverRadiusM) present++;
     }
     s.present = present;
     const host = s.host === null ? undefined : byId.get(s.host);
@@ -682,7 +903,7 @@ function report(world: World, f: Faction, b: SectorBoard): void {
       s.state = 'manned'; // a river watch shared with its neighbour
       s.reason = '';
     } else {
-      s.state = s.assigned >= need && (b.cover > 1 || s.assigned >= s.desired) ? 'manned' : 'thin';
+      s.state = s.assigned >= need ? 'manned' : 'thin'; // (strength above the screen is the block's reserve, behind the line)
       s.reason = '';
     }
     const t = tasks.get(s.taskId);
@@ -699,6 +920,8 @@ function report(world: World, f: Faction, b: SectorBoard): void {
 function clear(world: World, f: Faction): void {
   const b = f.command.sectors;
   if (!b || (b.list.length === 0 && Object.keys(b.stood).length === 0)) return;
+  clearDefence(world, f);
+  f.command.defence = undefined;
   const ids = new Set(b.list.map((s) => s.taskId));
   for (const u of world.unitsOf(f.id)) if (u.taskId !== undefined && ids.has(u.taskId)) strike(b, u);
   f.command.tasks.list = f.command.tasks.list.filter((t) => t.kind !== 'sector');
@@ -717,10 +940,17 @@ export function thinkSectors(world: World, f: Faction): void {
     let n = 0;
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && SECTORS.screenKinds.includes(u.def.id)) { value += u.def.costP + u.def.costM; n++; }
     assignOwners(f, b);
-    readThreat(world, f, b, n > 0 ? value / n : 100);
-    const c = coverageOf(world, f.id, runs);
-    b.coverage = c.share;
-    b.lengthM = c.lengthM;
+    readLines(f, b);
+    contact(world, f, b.list, dealsFor(f));
+    detect(world, f, b, dealsFor(f));
+    b.contactAt = world.time + SECTORS.contactEveryS;
+    readThreat(b, n > 0 ? value / n : 100);
+    b.coverage = standCoverage(world, f.id, b.list);
+    b.lengthM = runs.reduce((m, r) => m + r.lengthM, 0);
+  } else if (world.time >= b.contactAt) {
+    contact(world, f, b.list, dealsFor(f));
+    detect(world, f, b, dealsFor(f));
+    b.contactAt = world.time + SECTORS.contactEveryS;
   }
   if (dealsFor(f)) {
     budget(world, f, b);
@@ -730,8 +960,33 @@ export function thinkSectors(world: World, f: Faction): void {
       const u = world.units.get(Number(id));
       if (u) (b.postsOf[u.frontId] ??= {})[u.id] = s.posts[u.id];
     }
+    for (const id of Object.keys(b.resPosts)) {
+      const u = world.units.get(Number(id));
+      if (u && u.hp > 0) (b.postsOf[u.frontId] ??= {})[u.id] = b.resPosts[u.id];
+      else { delete b.resPosts[Number(id)]; delete b.reserves[Number(id)]; }
+    }
+    // The operational reserves and their counter-attacks (defence.ts); their places are laid like posts.
+    thinkReserves(world, f, b, () => attackForce(world, f));
+    reservePosts(f, b.postsOf);
+    // A mission's units (an arm of an operation, a counter-stroke) go where their intent says: laid over their front's slots (unitIntent.ts).
+    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.intent && u.intent.owner === 'axis') (b.postsOf[u.frontId] ??= {})[u.id] = u.intent.goal;
+    // A rifle squad on its post is deployed over its frontage, facing the enemy (squadFrontage.ts); off it, it closes up.
+    for (const s of b.list) for (const u of sectorUnitsOf(world, f, s)) {
+      const post = s.posts[u.id] ?? b.resPosts[u.id];
+      // The sector's intent reaches the squad (unitIntent.ts): hold the post; after a fall-back, withdraw to the new one
+      // without stopping to fight; the block's reserve stands ready behind.
+      if (post && (!u.intent || u.intent.owner === 'sector')) {
+        const back = world.time < s.fellAt + SECTORS.fallHoldS && dist(u.pos, post) > SECTORS.standM * 2;
+        u.intent = { owner: 'sector', missionId: s.taskId, goal: post, successM: SECTORS.standM, stance: back ? 'withdraw' : 'hold', mayHalt: back ? 'never' : 'free', holdUntil: s.holdUntil, facing: s.facing };
+      } else if (!post && u.intent?.owner === 'sector') u.intent = undefined;
+      if (post && u.def.kind === 'infantry' && !u.routing && dist(u.pos, post) <= FRONTAGE.deployWithinM) { u.frontageM = FRONTAGE.frontageM; u.frontDir = s.facing; }
+      else undeploy(u);
+    }
   } else {
     b.postsOf = {};
+    b.reserves = {};
+    b.resPosts = {};
+    clearDefence(world, f);
     for (const s of b.list) { s.host = null; s.assigned = 0; s.posts = {}; }
     for (const u of world.unitsOf(f.id)) if (held.has(u)) strike(b, u);
   }
@@ -766,10 +1021,12 @@ export function leaveSector(f: Faction, u: Unit, reason: TaskReason = 'recalled'
   const s = sectorOf(f, u);
   held.delete(u);
   screen.delete(u);
+  undeploy(u);
+  if (u.intent?.owner === 'sector') u.intent = undefined;
   if (!s) return;
   u.taskId = undefined;
   delete s.posts[u.id];
-  if (f.command.sectors) delete f.command.sectors.stood[u.id];
+  if (f.command.sectors) { delete f.command.sectors.stood[u.id]; delete f.command.sectors.reserves[u.id]; delete f.command.sectors.resPosts[u.id]; }
   s.assigned = Math.max(0, s.assigned - 1);
   const t = f.command.tasks.list.find((x) => x.id === s.taskId);
   if (t) {
@@ -780,7 +1037,7 @@ export function leaveSector(f: Faction, u: Unit, reason: TaskReason = 'recalled'
 
 /** Sectors whose middle lies within `withinM` of the polyline `pts` (an attack axis's tail, a drawn line). */
 export function sectorsNear(f: Faction, pts: readonly V2[], withinM: number): Sector[] {
-  return sectorsOf(f).filter((s) => polyDist(s.mid, pts) <= withinM);
+  return sectorsOf(f).filter((s) => polyDist(s.standMid, pts) <= withinM);
 }
 
 /**
@@ -788,7 +1045,7 @@ export function sectorsNear(f: Faction, pts: readonly V2[], withinM: number): Se
  * screen, not under a manual order and not broken; `near` + `withinM` narrow it to a place (nearest first).
  */
 export function attackForce(world: World, f: Faction, near?: V2, withinM = Infinity): Unit[] {
-  const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
+  const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && !(u.intent && u.intent.owner !== 'sector') && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
     && u.def.id !== 'supply_truck' && !isCommander(u.def) && !onScreen(u) && (!near || dist(u.pos, near) <= withinM));
   return near ? out.sort((p, q) => dist(p.pos, near) - dist(q.pos, near) || p.id - q.id) : out;
 }

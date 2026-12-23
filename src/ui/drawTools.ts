@@ -74,6 +74,9 @@ export class DrawTools {
   private pendingUntil: number[] = [];
   private wasTool = false;
 
+  /** 6.0 stage C: the engineer tools beside the draw tools (pontoon, demolish a bridge); set by the HUD (ui/engineering.ts pickTool). */
+  onEngineerTool: ((tool: 'pontoon' | 'demolish') => void) | null = null;
+
   constructor(private readonly ctx: GameContext) {
     this.el = h('div', { class: 'draw-tools plate' });
     this.panel = h('div', { class: 'draw-panel panel' });
@@ -111,6 +114,11 @@ export class DrawTools {
       h('span', { class: 'lbl' }, t('draw.bar')),
       h('button', { class: `key draw-key ${tool === 'line' ? 'on' : ''}`, title: t('draw.lineTip'), 'aria-pressed': String(tool === 'line'), onclick: () => this.pick('line') }, `${t('draw.line')} [${DRAW_KEYS.line.toUpperCase()}]`),
       h('button', { class: `key draw-key ${tool === 'arrow' ? 'on' : ''}`, title: t('draw.arrowTip'), 'aria-pressed': String(tool === 'arrow'), onclick: () => this.pick('arrow') }, `${t('draw.arrow')} [${DRAW_KEYS.arrow.toUpperCase()}]`),
+      ...(['pontoon', 'demolish'] as const).map((k) => {
+        const m = this.ctx.mode;
+        const on = m.kind === 'engineer' && m.tool === k;
+        return h('button', { class: `key draw-key ${on ? 'on' : ''}`, title: t(k === 'pontoon' ? 'eng.pontoonTip' : 'eng.demolishTip'), 'aria-pressed': String(on), onclick: () => { this.onEngineerTool?.(k); this.buildBar(); } }, t(k === 'pontoon' ? 'eng.pontoon' : 'eng.demolish'));
+      }),
       h('button', { class: `key draw-key ${this.listOpen && !tool ? 'on' : ''}`, title: t('draw.listTip'), onclick: () => { this.listOpen = !this.listOpen; this.sig = ''; this.buildBar(); } }, t('draw.list')),
     );
   }

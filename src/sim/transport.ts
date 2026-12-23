@@ -24,7 +24,7 @@ export function moveClassOf(t: TransportRules | null, def: UnitDef): MoveClass {
 }
 
 const terrainKey = (g: Ground): keyof typeof TERRAIN_MOVE =>
-  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Mud || g === Ground.Ford ? 'mud' : 'open';
+  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Ford ? 'ford' : g === Ground.Mud ? 'mud' : 'open';
 
 /** Is this ground a road for the off-road rule (roads; town streets unless switched off)? */
 export function roadLike(t: TransportRules, g: Ground): boolean {

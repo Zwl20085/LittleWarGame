@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { bankNode, dryLine, GOAL_BANK_AB, nearestNode } from '../src/sim/goalLattice';
-import { cutCrossing } from '../src/sim/bridgeCut';
+import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
 import { ROUTE_TAIL_AB } from '../src/sim/routeTail';
 import { createMatch } from '../src/sim/sim';
 import { dist, type V2 } from '../src/sim/vec';
@@ -45,12 +45,49 @@ describe('lattice node on the goal\'s bank', () => {
   });
 });
 
-describe('long route to a goal just past a river, the near bridge down (seed 11, west bank -> (2729, 1002))', () => {
+describe('long route to a goal just past a river, the near bridge down (seed 11)', () => {
   const world = createMatch(loadGameData(), { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
-  cutCrossing(world, world.terrain.bridges.findIndex((b) => Math.hypot(b.x - 2704, b.z - 1246) < 5));
-  const nav = world.nav(false, 35);
-  const from = { x: 2552, z: 879 };
-  const goal = { x: 2729, z: 1002 };
+  /**
+   * 6.0: the scene is found, not written down (the wider rivers moved 5.1's points into the water, and fords are
+   * stretches of river now): a bridge is cut; from 150 m before its near end to dry ground just past the far bank,
+   * some way along the river, for a truck (foot troops wade the next fordable stretch: no long way round). The scene is
+   * the first one where the route without the 5.1 fixes ends short of the goal.
+   */
+  interface Scene { from: V2; goal: V2 }
+  const route = (nav: ReturnType<typeof world.nav>, from: V2, goal: V2): V2 | null => {
+    const r = nav.pathByField(from, goal);
+    return r.ok && !r.partial ? r.points[r.points.length - 1] : null;
+  };
+  const find = (): Scene => {
+    for (let bi = 0; bi < world.terrain.bridges.length; bi++) {
+      const b = world.terrain.bridges[bi];
+      const ca = Math.cos(b.angle);
+      const sa = Math.sin(b.angle);
+      const at = (a: number, l: number): V2 => ({ x: b.x + ca * a - sa * l, z: b.z + sa * a + ca * l });
+      cutCrossing(world, bi);
+      const nav = world.nav(true, 22);
+      for (const side of [1, -1]) for (const lat of [120, -120, 220, -220]) {
+        const from = nav.nearestPassable(at(-side * (b.length / 2 + 150), 0), 40);
+        if (!from) continue;
+        for (let a = b.length / 2 + 40; a < b.length / 2 + 100; a += 8) {
+          const goal = at(side * a, lat);
+          if (!nav.passable(goal) || nav.regionAt(goal) !== nav.regionAt(from)) continue;
+          GOAL_BANK_AB.on = false;
+          ROUTE_TAIL_AB.on = false;
+          const before = route(nav, from, goal);
+          GOAL_BANK_AB.on = true;
+          ROUTE_TAIL_AB.on = true;
+          if (before && dist(before, goal) > 30) return { from, goal };
+          break;
+        }
+      }
+      restoreCrossing(world, bi);
+    }
+    throw new Error('no such scene on this map');
+  };
+  const scene = find();
+  const nav = world.nav(true, 22);
+  const { from, goal } = scene;
   const end = (): V2 => {
     const r = nav.pathByField(from, goal);
     if (!r.ok) throw new Error(r.reason);
@@ -68,7 +105,6 @@ describe('long route to a goal just past a river, the near bridge down (seed 11,
     try {
       const e = end();
       expect(dist(e, goal)).toBeGreaterThan(30);
-      expect(e.x).toBeLessThan(2700);
     } finally {
       GOAL_BANK_AB.on = true;
       ROUTE_TAIL_AB.on = true;

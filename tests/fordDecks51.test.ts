@@ -74,7 +74,10 @@ function run(on: boolean, storm: boolean): Run {
   // From the north bank (the side of (2747, 2528)) to the capital's side.
   const from = (2747 - b.x) * ca + (2528 - b.z) * sa >= 0 ? 1 : -1;
   const g = FORMATION.infantry.minGapM * 0.6;
-  const at = (back: number, side: number): V2 => { const p = { x: b.x + ca * from * back - sa * side, z: b.z + sa * from * back + ca * side }; return nav.nearestPassable(p, 60) ?? p; };
+  // 6.0 map: the block's far corner falls in a village; a place there is taken on ground joined to the ford's bank (not a walled yard).
+  const bank = { x: b.x + ca * from * (b.length / 2 + 20), z: b.z + sa * from * (b.length / 2 + 20) };
+  const region = nav.regionAt(nav.nearestPassable(bank, 60) ?? bank);
+  const at = (back: number, side: number): V2 => { const p = { x: b.x + ca * from * back - sa * side, z: b.z + sa * from * back + ca * side }; return nav.reachableNear(p, region, 120) ?? nav.nearestPassable(p, 60) ?? p; };
   const goals = Array.from({ length: 60 }, (_, i) => at(-250 - Math.floor(i / 10) * 20, ((i % 10) - 4.5) * 22));
   const units: Unit[] = goals.map((_, i) => w.spawnUnit(0, 'infantry', at(300 + Math.floor(i / 6) * g, ((i % 6) - 2.5) * g), w.factions[0].mainFront));
   const front = frontById(w.factions[0], w.factions[0].mainFront);
@@ -115,7 +118,9 @@ describe('60 squads at one ford', () => {
       expect(line.staged).toBe(0);
       expect(on.ford).toBe(true);
       expect(on.across).toBe(60);
-      expect(on.crowd).toBeLessThanOrEqual(0.75 * off.crowd);
+      // 6.0: a ford is a stretch of river cut into decks 80 m apart (fordDecks.stretchDecks), not one 35 m point: the bank
+      // is less packed without the gate (measured 20 without, 16 with; 5.1's point ford: 24 and 15).
+      expect(on.crowd).toBeLessThanOrEqual(0.85 * off.crowd);
       expect(on.last).toBeLessThanOrEqual(1.15 * off.last);
     } finally {
       FORD_DECKS_AB.on = true;

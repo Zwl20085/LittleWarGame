@@ -5,6 +5,8 @@ import type { Faction, Fort, Unit } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
 import { wireSpeedMul } from './beltWorks';
+import { wireBeltSpeedMul } from './wire';
+import { pontoonSpeedMul } from './pontoonDeck';
 
 /**
  * 3.0 minefields (V30 §8): engineer-laid rectangles (`length_m` along the line, `depth_m` toward
@@ -66,7 +68,8 @@ const slowedUntil = new WeakMap<Unit, number>();
 
 /** Speed multiplier for `u` from minefields and (5.2) a belt's wire (movement.speedOf; 1 when in neither). */
 export function mineSpeedMul(world: World, u: Unit): number {
-  const wire = wireSpeedMul(world, u);
+  // 6.0 stage C: a wire belt of its own (wire.ts) and the deck of a pontoon (crossingTable.ts CROSSING.pontoon).
+  const wire = Math.min(wireSpeedMul(world, u), wireBeltSpeedMul(world, u)) * pontoonSpeedMul(world, u);
   const until = slowedUntil.get(u);
   if (until === undefined || world.time > until) return wire;
   return Math.min(wire, tierRules(world)?.minefield.vehicle_speed_mul ?? 1);

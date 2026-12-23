@@ -1,0 +1,21 @@
+[
+  {"id": "pincer-vs-salient", "note": "East holds a salient (West's middle village is East's); equal armies; at 20 s West's pincer: arms from z -420 and z 420 that meet at East's village behind the salient", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "placeOwners": {"v0_2": 1},
+   "orders": [{"side": 0, "atS": 20, "kind": "pincer", "from": {"x": -120, "z": -420}, "from2": {"x": -120, "z": 420}, "to": {"x": 250, "z": 0}, "share": 0.9}],
+   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -330, "z": 0}},
+              {"side": 1, "units": {"infantry": 45, "mg": 8, "medium_tank": 4, "mortar": 3}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}},
+              {"side": 1, "units": {"infantry": 15, "mg": 2, "medium_tank": 2, "mortar": 1}, "at": {"x": -250, "z": 0}}]},
+  {"id": "pincer-2to1", "note": "the same pincer by a West twice East's size", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "placeOwners": {"v0_2": 1},
+   "orders": [{"side": 0, "atS": 20, "kind": "pincer", "from": {"x": -120, "z": -420}, "from2": {"x": -120, "z": 420}, "to": {"x": 250, "z": 0}, "share": 0.9}],
+   "armies": [{"side": 0, "units": {"infantry": 80, "mg": 12, "medium_tank": 8, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -330, "z": 0}},
+              {"side": 1, "units": {"infantry": 30, "mg": 4, "medium_tank": 2, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}},
+              {"side": 1, "units": {"infantry": 10, "mg": 2, "medium_tank": 2}, "at": {"x": -250, "z": 0}}]},
+  {"id": "pincer-vs-counter", "note": "the equal pincer again, but East keeps a mobile reserve of 12 tanks behind its middle", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+   "placeOwners": {"v0_2": 1},
+   "orders": [{"side": 0, "atS": 20, "kind": "pincer", "from": {"x": -120, "z": -420}, "from2": {"x": -120, "z": 420}, "to": {"x": 250, "z": 0}, "share": 0.9}],
+   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -330, "z": 0}},
+              {"side": 1, "units": {"infantry": 40, "mg": 6, "mortar": 3}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}},
+              {"side": 1, "units": {"infantry": 12, "mg": 2}, "at": {"x": -250, "z": 0}},
+              {"side": 1, "units": {"medium_tank": 12}, "at": {"x": 520, "z": 0}}]}
+]

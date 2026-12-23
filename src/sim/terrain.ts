@@ -2,6 +2,7 @@ import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
 import { placeRural } from './countryside';
 import { ValueNoise } from './noise';
+import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
 
@@ -39,6 +40,8 @@ export interface Bridge {
   readonly angle: number;
   readonly length: number;
   readonly deckY: number;
+  /** A pontoon that was taken away (Terrain.removeBridge): the slot stays so deck ids (indices) never shift; it lies off the map with no length. */
+  readonly gone?: true;
 }
 
 export interface Tree {
@@ -70,6 +73,8 @@ export class Terrain {
    * was written. Read-only counter for caches (render/terrainView.ts surfaceRev); not serialised.
    */
   surfaceRev = 0;
+  /** Bumped whenever `bridges` changes after construction (addBridge, removeBridge). */
+  bridgesRev = 0;
   maxHeight = 0;
   /**
    * Building occupancy raster (user request: buildings have collision and stop shells).
@@ -451,85 +456,95 @@ export class Terrain {
    * shallow; road crossings stay as causeways and are reported as bridges.
    */
   private carveRivers(): void {
+    const n = this.nx * this.nz;
     for (const river of this.def.rivers) {
       const pts = river.points;
-      const half = river.width / 2;
-      const bank = 10;
-      // Surface follows the (pre-carve) valley floor along the centreline, smoothed.
-      const surfAt = (x: number, z: number): number => {
-        let best = Infinity;
-        let bh = 0;
-        for (let s = 0; s < pts.length - 1; s++) {
-          const t = segT(x, z, pts[s], pts[s + 1]);
-          const px = pts[s].x + (pts[s + 1].x - pts[s].x) * t;
-          const pz = pts[s].z + (pts[s + 1].z - pts[s].z) * t;
-          const d = Math.hypot(x - px, z - pz);
-          if (d < best) {
-            best = d;
-            bh = this.sampleRaw(px, pz);
-          }
-        }
-        return bh;
-      };
-      const touched = new Map<number, { d: number; ford: boolean; surf: number }>();
+      const arc = arcOf(pts);
+      // 6.0 (riverProfile.ts): the width varies along a profiled river and its shallows are whole stretches; a river
+      // without a profile keeps one width and is shallow around its ford points (bed and banks as before 6.0).
+      const profiled = !!river.profile;
+      const fords = fordIntervals(river);
+      /** Per touched cell: distance to the water's edge (<= 0 in the channel), from the centre-line sample that gives the least. */
+      const edge = new Float32Array(n).fill(Infinity);
+      const surf = new Float32Array(n);
+      const bankOf = new Float32Array(n);
+      const fordAt = new Uint8Array(n);
+      const deepAt = new Float32Array(n);
+      const cells: number[] = [];
       for (let s = 0; s < pts.length - 1; s++) {
         const a = pts[s];
         const b = pts[s + 1];
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        const steps = Math.ceil(len / 3);
+        const steps = Math.max(1, Math.ceil(len / 3));
         for (let k = 0; k <= steps; k++) {
           const t = k / steps;
           const cx = a.x + (b.x - a.x) * t;
           const cz = a.z + (b.z - a.z) * t;
-          const ford = river.fords.some((f) => Math.hypot(f.x - cx, f.z - cz) < half + 8);
+          const at = arc[s] + len * t;
+          const half = widthAtS(river, at) / 2;
+          const ford = fords.some((f) => at >= f.s0 && at <= f.s1);
+          // Deep water beside a fordable stretch shelves up toward it (profiled rivers): 0 at the ford's end, 1 from fordShelveM on.
+          const off = ford || !profiled ? 1 : fords.reduce((m, f) => Math.min(m, at < f.s0 ? f.s0 - at : at - f.s1), Infinity) / RIVER.fordShelveM;
+          const deepK = ford ? 0 : Math.min(1, off) ** 2 * (3 - 2 * Math.min(1, off));
+          const bank = profiled ? (ford ? RIVER.bankM.ford : RIVER.bankM.deep) : RIVER.bankM.deep;
+          // The surface follows the (pre-carve) valley floor along the centre line.
+          const level = this.sampleRaw(cx, cz) - 2.5;
           this.forCells(cx, cz, half + bank, (idx, d) => {
-            const prev = touched.get(idx);
-            if (!prev || d < prev.d) touched.set(idx, { d, ford: ford || (prev?.ford ?? false), surf: 0 });
+            const e = d - half;
+            if (e >= edge[idx]) return;
+            if (edge[idx] === Infinity) cells.push(idx);
+            edge[idx] = e;
+            surf[idx] = level;
+            bankOf[idx] = bank;
+            fordAt[idx] = ford ? 1 : 0;
+            deepAt[idx] = deepK;
           });
         }
       }
-      // Record original surface first, then carve.
-      for (const [idx, info] of touched) {
-        const x = (idx % this.nx) * this.cell;
-        const z = Math.floor(idx / this.nx) * this.cell;
-        info.surf = surfAt(x, z) - 2.5;
-      }
-      for (const [idx, info] of touched) {
+      const D = RIVER.depthM;
+      for (const idx of cells) {
         if (this.ground[idx] === Ground.Road) continue; // bridge causeway
         if (this.nearRoad(idx)) continue;
-        const inChannel = info.d <= half;
-        const depth = info.ford ? 1.2 : 4.5;
-        const bed = info.surf - depth;
-        if (inChannel) {
-          this.heights[idx] = Math.min(this.heights[idx], bed);
-          this.ground[idx] = info.ford ? Ground.Ford : Ground.Water;
-          this.waterSurface[idx] = info.surf;
+        const e = edge[idx];
+        const ford = fordAt[idx] === 1;
+        if (e <= 0) {
+          // A profiled river shelves from its banks: a ford is ankle-deep at the edge, deep water drops off over 10 m.
+          const shelf = profiled ? clamp(-e / (ford ? 14 : 10), 0, 1) : 1;
+          const depth = ford ? D.ford * (0.35 + 0.65 * shelf) : (D.ford + (D.deep - D.ford) * deepAt[idx]) * (0.3 + 0.7 * shelf);
+          this.heights[idx] = Math.min(this.heights[idx], surf[idx] - depth);
+          this.ground[idx] = ford ? Ground.Ford : Ground.Water;
+          this.waterSurface[idx] = surf[idx];
         } else {
           // Bank: ease down toward the water line.
-          const w = 1 - (info.d - half) / bank;
-          const target = info.surf + 0.3;
+          const w = 1 - e / bankOf[idx];
+          const target = surf[idx] + 0.3;
           if (this.heights[idx] > target) this.heights[idx] = this.heights[idx] * (1 - w * 0.85) + target * w * 0.85;
-          this.waterSurface[idx] = info.surf; // water continues under the bank; terrain clips a smooth shoreline
+          // 6.0: ground lower than the water beside a wide channel is raised to the bank line (no water standing on the bank).
+          else if (profiled && this.heights[idx] < target) this.heights[idx] += (target - this.heights[idx]) * Math.min(1, w * 3);
+          this.waterSurface[idx] = surf[idx]; // water continues under the bank; terrain clips a smooth shoreline
         }
       }
       // Visual channel under the road crossing (the bridge model spans it).
       if (this.visualHeights.length === 0) this.visualHeights = this.heights.slice();
-      for (const [idx, info] of touched) {
-        if (this.ground[idx] !== Ground.Road || info.d > half) continue;
-        this.visualHeights[idx] = Math.min(this.visualHeights[idx], info.surf - 4.5);
-        this.waterSurface[idx] = info.surf;
+      for (const idx of cells) {
+        if (this.ground[idx] !== Ground.Road || edge[idx] > 0) continue;
+        this.visualHeights[idx] = Math.min(this.visualHeights[idx], surf[idx] - D.deep);
+        this.waterSurface[idx] = surf[idx];
       }
       // Bridges = road segments crossing the river centreline.
+      const legacyHalf = river.width / 2;
       for (const road of this.def.roads) {
         for (let r = 0; r < road.length - 1; r++) {
           for (let s = 0; s < pts.length - 1; s++) {
             const hit = segIntersect(road[r], road[r + 1], pts[s], pts[s + 1]);
             if (!hit) continue;
-            const ford = river.fords.some((f) => Math.hypot(f.x - hit.x, f.z - hit.z) < half + 8);
+            // A road over a ford point of an unprofiled river is a road ford; a profiled river's fords carry no vehicles, so it is always a bridge.
+            const ford = !profiled && river.fords.some((f) => Math.hypot(f.x - hit.x, f.z - hit.z) < legacyHalf + 8);
             if (ford || this.bridges.some((b) => Math.hypot(b.x - hit.x, b.z - hit.z) < 10)) continue;
+            const width = widthAtS(river, arc[s] + Math.hypot(hit.x - pts[s].x, hit.z - pts[s].z));
             this.bridges.push({
               x: hit.x, z: hit.z, angle: Math.atan2(road[r + 1].z - road[r].z, road[r + 1].x - road[r].x),
-              length: river.width + 14, deckY: this.heightAt(hit.x, hit.z) + 0.4,
+              length: width + 14, deckY: this.heightAt(hit.x, hit.z) + 0.4,
             });
           }
         }
@@ -686,6 +701,22 @@ export class Terrain {
     }
     if (surface) this.surfaceRev++;
     this.bridges.push({ kind: 'pontoon', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, angle: Math.atan2(b.z - a.z, b.x - a.x), length: len + 6, deckY: this.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2) });
+    this.bridgesRev++;
+  }
+
+  /**
+   * Take a runtime deck (a pontoon laid with addBridge) out of `bridges`. Deck ids are indices of that list and are
+   * held by routes, gates and traffic records, so the slot is kept: it becomes a `gone` entry far off the map with no
+   * length, which no geometric test can match, and is never reused. `bridgesRev` moves (caches keyed on it or on the
+   * list's length refresh). The caller restores the cells the deck covered (pontoonDeck.liftDeck keeps what they were)
+   * and refreshes navigation. Returns the index, or -1 (not a deck of this terrain, or a fixed bridge).
+   */
+  removeBridge(deck: Bridge): number {
+    const k = this.bridges.indexOf(deck);
+    if (k < 0 || deck.kind !== 'pontoon' || deck.gone) return -1;
+    this.bridges[k] = { kind: 'pontoon', gone: true, x: -1e7, z: -1e7, angle: 0, length: 0, deckY: 0 };
+    this.bridgesRev++;
+    return k;
   }
 
   inBounds(x: number, z: number): boolean {

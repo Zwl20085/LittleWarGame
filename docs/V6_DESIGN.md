@@ -50,6 +50,56 @@ So each mechanism ships with an AI user and a player control in the same change.
   within `drawnSnapM` of a sector is the line its squads stand on.
 - Attack force = what is left after the screen. This is the force-budget item already planned as
   design phase 2 in `AI_DESIGN.md`.
+- **As built, second round (line at contact, depth, HQ axes, squad frontage):**
+  - *Stand line* (`sectorContact.ts`). The holdings line is still where sectors are cut, but each
+    sector's squads stand on that line shifted along its normal (`Sector.shiftM`, `stand`,
+    `standMid`): forward to `followM` behind the second most forward of our free fighting units in
+    its lane, never nearer the nearest known enemy than `standOffM`, at most `maxFwdM`, in bounds
+    of at least `fwdStepM` and at most one every `fwdEveryS`; back when the enemy is at the line
+    and nobody of ours is within `backSlackM` of it. Coverage in the sim (`frontCoverage`) is
+    measured on the stand lines while the switch is on.
+  - *Depth.* Only the screen stands on the line. Strength above it (the threat's `desired`) is a
+    **local reserve** per block of `reserveSpan` sectors (at most `reserveMaxPerBlock` squads,
+    `reserveShareMax` of the force), `reserveBackM` behind the block; it goes `reserveCloseM`
+    behind the most threatened sector of its block and stays `reserveHoldS` after the threat. A
+    sector that is outmatched in contact (enemy opposite > `outmatchRatio` x ours, within
+    `fallTriggerM`) **falls back in order** one of `fallBackStepsM` (the step that has own bays,
+    else the middle one), at most every `fallEveryS`, and holds there `fallHoldS` before it may go
+    forward again; it keeps its squads and its task. Neighbours bend: adjacent sectors never
+    differ by more than `bendM`. The earlier "strike and rest" rule for outmatched sectors is gone.
+    A sector's state is `thin` only below its *screen*; reserves are not counted on the line.
+  - *HQ attacks are axis tasks* (`sectorAxis.ts`, table `AXES`, switch `SECTOR_AB.axes`). An AI
+    HQ, and the player's auto-HQ, whose directive is advance / offensive and whose home is not
+    threatened opens an axis (`drawnAxis.openAxisTask`, `manual: false`) with `forceShare` of
+    `attackForce()` toward the enemy-held place with the lowest distance + known-enemy score: one
+    axis, a second from `secondAtUnits` free units, `apartM` apart. Blocked axes are recalled
+    after `blockedCancelS`; all are recalled when the HQ goes over to the defence. The rest of the
+    free force stays with the fronts' own planner.
+  - *A squad's defended frontage* (`squadFrontage.ts`, table `FRONTAGE`). A rifle squad within
+    `deployWithinM` of its sector post is deployed: `teams` (3) fire teams over `frontageM`
+    (100 m) across the sector's facing (`Unit.frontageM`, `frontDir`, in the snapshot). The unit
+    stays one unit. What the spread means in the sim: a burst's damage and suppression fall on
+    the squad by the mean over its teams (`damage.resolveBlast`), each team digs its own
+    `teamBayM` bay (`sectors.digIn`; the squad digs standing deployed, a third of it per bay), and
+    the sector arithmetic derives from it (`lengthM` = frontage + 2 x `coverGapM`, `coverRadiusM`
+    = frontage / 2 + `coverGapM`). The renderer draws the men at the team places. **Not modelled
+    per team:** rifle fire leaves from and is aimed at the squad's middle, cover, morale and
+    suppression are the squad's, and a squad whose post is in a trench is drawn in its middle bay.
+    Doing those honestly needs sub-units (a fire team as an entity with its own position, HP share
+    and suppression), which is a change to `Unit`, the spatial index, targeting and the snapshot.
+  - *Headcount per squad* is data already (`units.csv` `member_count`: rifle squad 8); the
+    renderer draws that number and `formulas.firepowerScale` scales fire with the men left. It was
+    not raised: see the hand-over note of the second round for what a larger squad would take.
+- **Known duplicates of the strength estimate.** `strength.ts` (`unitValue`, `strengthAt`) is the
+  one estimate the sectors, the reserves and the axes use. These older copies remain and can
+  disagree with it; none was changed:
+  - a second export of the same function in `roam.ts`;
+  - private `valueOf` helpers (cost x hp / maxHp, without the fixed-HP rule) in `doctrine.ts`,
+    `duelStorm.ts`, `econwar.ts`, `frontAssembly.ts`, `infiltration.ts`, `theatreq.ts`;
+  - raw cost sums (no HP term) in `cityai.ts`, `command.ts` (two places), `directive.ts`,
+    `doctrineai.ts`, `econai.ts`, `frontTiers.ts`, `operations.ts`, `tacticsSense.ts`,
+    `tacticsFallback.ts`, `terrainai.ts`, `storm.ts`;
+  - `storm.ts` `capitalDefence` counts with its own numbers.
 
 ### 3.2 Drawn orders
 - **Defence line:** the player draws a line; it becomes a works order. Engineers build along it and
@@ -73,6 +123,79 @@ So each mechanism ships with an AI user and a player control in the same change.
 - A panel openable at any time: casualties by arm and by cause, per sector and total, kills per arm,
   supply delivered and lost, a timeline of captures. The end-of-game report is the same data, final.
 
+### 3.5 Operations: axis, pincer, counter-pincer (as built, third round of stage B)
+
+Everything here is table-driven behind switches (`DEFENCE_AB.on`, `SECTOR_AB.axes`, `SECTOR_AB.pincer`) and lives on
+the HQ's task board. Files: `defenceTable.ts` (table `DEFENCE`, records), `defence.ts`, `sectorAxis.ts` (tables `AXES`,
+`PINCER`), `supplyLines.ts`, `unitIntent.ts`, `drawnAxis.ts` (intent mode).
+
+**Intents and ownership (`unitIntent.ts`; docs/AI_DESIGN.md package P1).** A mission gives its units a `UnitIntent`
+(`owner`, `missionId`, `goal`, `successM`, `stance` march / advance / assault / hold / delay / withdraw, `mayHalt`,
+`holdUntil`, `facing`). `Unit.manual` is the player's direct order only: the HQ's axes, the arms of a pincer and the
+counter-strokes set intents (axis tasks with `manual: false` run in *intent mode*: assemble, then phase lines
+`AXIS.phaseM` apart), and their units stay under the one reflex ladder. `transfer(unit, intent | null, reason)` is the
+one door with the priority table `OWNER_PRIORITY` (front 0 < sector 40 < reserve 50 < axis 60 < counter 70 < player
+100); the loser is told (`onRelease`). A unit with an intent is marked in `sectorHeld` and `sectorScreen`, so the
+fronts neither plan with it nor count it, and no other planner draws on it. Sectors and reserves write their own
+intents every look (stance `hold`; `withdraw` + `mayHalt: never` while a squad is on its way to the post of a sector
+that has just fallen back); `squadLadder.roleOf` and `anchorOf`, and `behavior.decide`, read the intent before the
+front's posture. Not yet read anywhere: `holdUntil`, `facing`, `mayHalt: bounds`, stance `delay`.
+
+**The defender's ladder (`defence.ts`).**
+1. *Detect* (known enemy only, `world.knows`): per sector lane the enemy value within `lookM` ahead / `lookBackM`
+   behind and its closing speed. A lane is hot when the mass is at least `massMinSquads` squads and `massRatio` x the
+   median lane or `overRatio` x what we have there, or when it closes at `closeMps`. Hot neighbours make one
+   `ThreatRecord` {sectors, place, pos, strength, units, own, dir, closing, confidence, level 0-3, contact, pocket,
+   shoulders, depthM, lead, feedM}; it is confirmed after `sustainS`, kept while the mass is above `keepShare`, cleared
+   after `clearS` without it; levels step up at once and down only after `levelDownS`. Log: `log.enemyMassing`.
+2. *Thicken*: the threatened sectors get `thickenMax` more squads and their neighbours `thickenNeighbour`, from the
+   free squads first, then from the block reserves of sectors no threat touches; at most `threatShareMax` of the pool.
+3. *Operational reserve*: per front `opShare` of the attack force (`opMin`..`opMax`; tanks, then motorised, then
+   foot), a task of kind `reserve`, held on a road `opBackM` behind the line; committed behind the threatened lane at
+   level `commitLevel` (the weaker arm of a pincer first), for at least `commitMinS`. Log: `log.reserveCommitted`.
+4. *Shoulders hold*: the sectors each side of a penetration are not pulled back with it (`shoulderFloor`) unless
+   outmatched `shoulderOutmatchRatio` to one; the stand line is tapered over `refuseM` (a refused flank).
+5. *Counter-attack*: when the penetration is `counterDepthM` deep, or its head has stalled `counterStallS`, or the
+   attacker in the pocket is weaker than `counterWeakRatio` x the reserve: an axis task (`manual: false`) across the
+   base of the pocket from a shoulder, from both shoulders when `counterBothSides` and each side has
+   `counterSideMinUnits`. Abort when blocked `counterBlockedS`; rest `counterRestS`. Log: `log.counterAttack`.
+6. *Trade space*: a level-3 threat for `tradeS` takes the whole run of sectors back one step of `tradeStepsM` (the
+   best by bays, a river and places behind), not oftener than `tradeEveryS`; limited by `SECTORS.maxBackM`. On a
+   river `demolition.demolitionVerdict` asks `threatAsksDemolition` (prepare only; never with troops of ours beyond
+   the bridge, never a bridge of `noBlow`). Log: `log.frontWithdraws`.
+7. *Own axes*: at level `axisHoldLevel` no new axis, at `axisReduceLevel` the youngest is recalled, at
+   `axisRecallLevel` all (not before `axisMinLifeS`).
+- *Pincer recognised*: two confirmed penetrations (`pincerArmDepthM`) on one line `pincerMinApartM`..`pincerMaxApartM`
+  apart are one pincer (`log.enemyPincer`); the bridges on the salient's feed route go on `noBlow`; the salient
+  between them is taken back to the deepest pocket's line when the gap is `neckMinM`, or the closing time is under
+  `withdrawSafety` x the time to walk out, or its feed route (`supplyLines.feedRoute`) is within `feedCutM` of an
+  arm's head (`log.salientWithdraws`).
+
+**The attacker's operations (`sectorAxis.ts`).** An `AxisOp` (parent task of kind `operation`, child axis tasks):
+- `single`: the HQ's axis of the second round, now checked against the crossing on its way (a force larger than
+  what passes in `PINCER.crossMaxS` is cut to that) and against `feedRoute` (no axis to a point we cannot feed).
+- `pincer`: chosen when the attack force is `atUnits`, no axis is live, and a plan passes: junction = an enemy-held
+  place `junctionMinM`..`junctionMaxM` behind the line (`cutBonusM` nearer in the ranking when it lies on the enemy's
+  feed route, `enemyFeedRoute`); entries = the weakest known sector within `entrySpan` sectors each side, `minApartM`
+  ..`maxApartM` apart; local superiority `superiority` on both. `armShare` of the force per arm (vehicles and
+  motorised first), the rest stays the line's. The arms wait for each other (`Task.hold` until both are formed, or
+  `formMaxS`; `feintDelayS` staggers them). States: forming -> breaking -> closing (heads within `closingM`) ->
+  closed (within `linkM`; `log.pincerClosed`) -> reducing -> done. One arm blocked `armStallS`: the operation becomes
+  a single axis; both: recalled; `restS` before the next.
+- Not built: `breakthrough + exploit`; a pinning attack on the face; inner and outer ring as sectors of their own
+  (the line is recut when the junction changes hands); shoulder missions for the arms and a neck check; break-out and
+  relief of a closed pocket; a rearguard for the salient; one shared "neck" function for both sides.
+
+**Supply lines (`supplyLines.ts`), the interface stage D replaces the inside of.** `feedRoute(world, faction, point)`
+(wheeled road route from the capital, its crossings and junctions), `enemyFeedRoute` (the same from map knowledge
+only), `routeCapacity(route)` {trucksPerMin, squadsPerMin, secondsFor(n)} (the narrowest crossing sets it),
+`vulnerablePoints(route)`, `distToRoute(route, p)`. Used by: axis and pincer planning (feed and crossing time),
+junction ranking (what it cuts), the threat record (`feedM`: how near the penetration is to our feed route, which
+raises its level inside `feedNearM`), the salient's withdrawal.
+
+**One caller.** `thinkSectors` runs from `fronts.thinkFronts` only. `doctrine.planPincer` runs only when the HQ's
+pincer is switched off.
+
 ## 4. Combat
 
 ### 4.1 Infantry heavy weapons
@@ -93,6 +216,10 @@ So each mechanism ships with an AI user and a player control in the same change.
   `src/sim/nav.ts`). Stage C retunes it: higher limits for tanks plus a speed penalty by gradient
   (the new part), so tanks climb slowly instead of refusing hills; the reachability service takes
   the same table (axiom 4).
+  **As built (stage C):** limits in `units.csv` are light 34, medium 31, heavy 27 degrees (were 22 / 18 / 15);
+  trucks 22, gun crews 25, infantry 35 as before. The one curve is `src/sim/slopeTable.ts` `slopeSpeedMul`,
+  read by nav cost (`nav.ts`), so by regions and reachability, and by movement speed (`movement.ts`): the old
+  1 - 0.02 per degree (floor 0.45) up to 55 % of a vehicle's limit, then down to 0.2 of road speed at the limit.
 
 ### 4.3 Artillery tiers
 - **Regimental** (existing mortar, howitzer): suppression first, creeping barrage (see the note of
@@ -116,6 +243,21 @@ Engineers become the unit that changes the map:
 - **blow bridges** (animation of the span collapsing; the wreck is cleared by rebuilding);
 - clear wire and wrecks during an attack.
 
+As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGINEER_AB`):
+- **Demolition** (`demolition.ts`): order *prepare* on a held, standing bridge (cost and time from the table, an
+  engineer lays the charges), then *blow*; the deck is cut by the existing path (`bridgeCut.ts`). A fallen bridge
+  leaves a **wreck**: repair crews clear it first (`wreckSeconds`), then rebuild (`bridgeRepair.ts`) — so "the wreck
+  is cleared by rebuilding" means clearing is the first phase of the repair job, not a separate order.
+- **Pontoons** (`pontoon.ts`, `pontoonDeck.ts`): at any stretch no wider than `PONTOON_ORDER.maxWidthM` (the narrow,
+  fordable class of 5.1); row `pontoon` of the one crossing table (`crossingTable.ts`): slower and half the flow of
+  a bridge; 320 HP, sunk by fire.
+- **Wire belt** (`wire.ts`, fort kind `wire`): slows foot and wheels by a speed factor (no cover, absent from the
+  protection table; not a path cost, so nothing routes around it), tracked vehicles crush a section, engineers cut
+  it, blast damage clears it. Drawn-line templates `wire` and `wireTrench`.
+- **Breach** (`breach.ts`): engineers in an axis force go to hostile wire and minefields ahead on the axis.
+- **Jobs** (`engineerJobs.ts`): one ranked list per faction (repair > pontoon > breach > demolition > drawn works >
+  front works > wire > upgrades > rear); idle engineers take the best job in reach; the engineering panel shows it.
+
 ### 4.6 Buildings and cities
 - Infantry can garrison buildings (cover like a trench level 2, with firing arcs).
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
@@ -128,6 +270,17 @@ Engineers become the unit that changes the map:
 - Two classes along one river: **wide** (impassable except by bridge or pontoon) and **narrow**
   (fordable by infantry slowly and exposed; vehicles need a pontoon).
 - Even the narrowest river is much wider than today.
+- **As built (stage C):** one table, `src/sim/riverProfile.ts` `RIVER`. Generated maps: narrow stretches 45-60 m,
+  wide ones 90-140 m (5.x: 20-30 m everywhere), stretches of 220-620 m with 90 m transitions; a river is narrower
+  where a settlement, a road or a railway hugs it; a fordable stretch (always a narrow one, 120 m or longer) at
+  least every 900 m of river, 140 m or more from a bridge and 350 m from a capital. The two hand-made maps keep
+  their scale: 34-36 m narrow, 48-56 m wide. A fordable stretch is `Ground.Ford` (the 5.x ford point is gone):
+  foot units wade at 0.45 of their speed (`TERRAIN_MOVE.ford`), take the `water` row of the one protection table
+  (`protection.ts`: hit x1.2, small arms x1.15, no cover) and fire at 0.3 of their accuracy
+  (`TERRAIN_COMBAT.wadingHitMul`); nobody is ordered to stand in one. No vehicle wades (`FORD_RULES.vehiclesWade`);
+  a pontoon may span any channel up to 70 m (`PONTOON_ORDER.maxWidthM`: every narrow stretch, fordable or not),
+  never a wide one. Queries for other systems: `riverClassAt`, `riverAt`, `riverWidthAt`, `fordableStretches`,
+  `fordWatchPoints`, `deckSiteAt`.
 - Effect: fighting spreads along the river instead of stacking on bridges; with 3.3 this is the
   answer to the crossing jams.
 
@@ -178,6 +331,11 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    afterwards in the numbers lab.
 6. **No lab may need a long run.** All labs are to be refactored to short scenarios; a long run exists
    only as the last check before a release.
+
+7. **Compatibility review at every stage.** Before a stage is committed as done, and after any large
+   merge, a read-only review checks the new work against the older layers (ownership of units, intent
+   down / status up, one estimate of each thing, documents against code) and updates `AI_DESIGN.md`.
+   Its blocking findings are fixed before the next stage starts.
 
 ## 9. Risks
 

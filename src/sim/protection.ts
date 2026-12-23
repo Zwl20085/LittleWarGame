@@ -1,5 +1,6 @@
 import { COMBAT, type CoverLevel } from './config';
 import { housedIn } from './shelter';
+import { Ground } from './terrain';
 import { ENFILADE, FLANK, PROTECT_AB, type FlankRow } from './squadTable';
 import { isStructure } from './structures';
 import { grounded } from './tacticsHooks';
@@ -13,7 +14,7 @@ import type { World } from './world';
  * level leaves of the fire on a squad. `hit`: hit chance; `small`: damage of a small-arms hit (x LETHALITY);
  * `direct`: of a gun's direct hit; `blast`: of splash; `supp`: suppression.
  */
-export type ProtectionLevel = 'open' | 'light' | 'field' | 'house' | 'work' | 'trench';
+export type ProtectionLevel = 'open' | 'light' | 'field' | 'house' | 'work' | 'trench' | 'water';
 export interface ProtectionRow { readonly hit: number; readonly small: number; readonly direct: number; readonly blast: number; readonly supp: number }
 
 export const PROTECTION: Readonly<Record<ProtectionLevel, ProtectionRow>> = {
@@ -31,6 +32,12 @@ export const PROTECTION: Readonly<Record<ProtectionLevel, ProtectionRow>> = {
    * protection at all (trenchSlots.TRENCH_BAY_AB), so they are no guide.
    * In a trench bay, from its front. Its tier (fieldworksTable: small arms, gun hits, splash, suppression) comes on top. */
   trench: { hit: 0.875, small: 0.42, direct: 0.875, blast: 1, supp: 0.65 },
+  /**
+   * 6.0 wading a ford (riverProfile.ts): worse than the open. Slow men upright in the water are easier to hit and cannot
+   * go to ground; the water takes some of a shell's splash. Suppression: terrainrules.exposureSuppressionMul comes on top.
+   * UNTUNED, for the numbers lab.
+   */
+  water: { hit: 1.2, small: 1.15, direct: 1, blast: 0.85, supp: 1 },
 };
 
 /** Damage of a small-arms hit on foot troops in the open, x weapons.csv (not listed: 1). The 5.1 values. */
@@ -51,6 +58,7 @@ export function inTrench(world: World, u: Unit): boolean {
 /** Level of foot unit `t`; `cover`: damage.coverAgainst for the same shot. */
 export function levelOf(world: World, t: Unit, cover: CoverLevel): ProtectionLevel {
   if (inTrench(world, t)) return 'trench';
+  if (world.terrain.groundAt(t.pos.x, t.pos.z) === Ground.Ford) return 'water';
   return cover === 3 && t.fortId === null && housedIn(world, t) >= 0 ? 'house' : BY_NUMBER[cover];
 }
 

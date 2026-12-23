@@ -11,7 +11,7 @@ import { dist, type V2 } from './vec';
  */
 /** 6.0: 'axis' = an attack along a drawn axis (drawnAxis.ts; target `axis:<n>`, its own fields below). */
 /** 6.0: 'sector' = a stretch of the front to be held (sectors.ts; target `sector:<n>`); its squads stay line squads of the front that holds it. */
-export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector';
+export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector' | 'reserve' | 'operation';
 
 export type TaskState = 'proposed' | 'forming' | 'enRoute' | 'active' | 'blocked' | 'done' | 'failed';
 
@@ -46,6 +46,9 @@ export interface Task {
   axis?: V2[];
   force?: number[];
   manual?: boolean;
+  /** 6.0 operations (sectorAxis.ts): an arm that waits at its tail for the other (`hold`), and says when its body is assembled (`ready`). */
+  hold?: boolean;
+  ready?: boolean;
 }
 
 export interface TaskBoard {
@@ -106,7 +109,7 @@ export function taskOf(f: Faction, u: Unit): Task | undefined {
 }
 
 /** The role a task's squads carry: a sector's squads stay line squads, every other task's are a detachment. */
-export const roleOf = (kind: TaskKind): Unit['opRole'] => (kind === 'sector' ? 'line' : 'occupy');
+export const roleOf = (kind: TaskKind): Unit['opRole'] => (kind === 'sector' || kind === 'reserve' || kind === 'operation' ? 'line' : 'occupy');
 
 /** Is `u` on SECURE-REAR's own force? Finisher, duel, binding orders and the standing garrison leave it alone. */
 export const rearSquad = (f: Faction, u: Unit): boolean => u.opRole === 'occupy' && taskOf(f, u)?.owner === 'rear';

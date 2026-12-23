@@ -30,7 +30,21 @@ export const CROSSING = {
     /** Trucks working beyond one crossing (over it, out or unloading, not yet on the way back) at once. */
     servedCap: 36,
   },
+  /**
+   * 6.0 stage C: an engineer pontoon against a permanent bridge (shares of the rows above, and of a unit's speed on
+   * its deck). Read by pontoon.ts (speed), crossingTraffic.ts callers through `deckShare` and the bridge choice.
+   */
+  pontoon: {
+    /** Speed on the deck: foot, vehicles. */
+    footSpeedMul: 0.8,
+    vehicleSpeedMul: 0.55,
+    /** Share of a bridge's flow and of its caps (squads and trucks). */
+    flowShare: 0.5,
+  },
 } as const;
 
 /** Trucks one crossing bank passes per minute at scale 1 (the supply planner's link throughput). */
 export const truckFlowPerMin = (): number => 60 / CROSSING.truck.passS;
+
+/** Share of the table's flow and caps a deck of this kind has (a pontoon: CROSSING.pontoon.flowShare). */
+export const deckShare = (kind: string | undefined): number => (kind === 'pontoon' ? CROSSING.pontoon.flowShare : 1);

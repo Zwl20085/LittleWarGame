@@ -7,7 +7,8 @@ import type { Fort, Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
-import { BRIDGE_REPAIR, completeRepair, repairSiteFor, startRepair } from './bridgeRepair';
+import { layDeck } from './pontoonDeck';
+import { completeRepair, creditRepair, repairSiteFor, startRepair } from './bridgeRepair';
 
 export { repairSiteFor } from './bridgeRepair';
 
@@ -19,7 +20,8 @@ export { repairSiteFor } from './bridgeRepair';
 export const PONTOON = {
   costM: 15, // × army scale
   workSeconds: 70,
-  hp: 900,
+  /** 6.0 stage C: a pontoon is fragile (it was 900 and, once finished, could not be destroyed at all; pontoon.ts sinks it now). */
+  hp: 320,
   width: 9,
   detourMin: 380, // build only if the nearest crossing is farther than this from the route
   maxSpan: 70,
@@ -104,9 +106,11 @@ export function thinkBridgeBuilder(world: World, u: Unit, s: Front, site: Bridge
     stop(u);
     if (u.moraleState === 'normal') {
       // Called from the unit executor (~every 0.4 s); several engineers build faster.
-      const workSeconds = fort.repairOf !== undefined ? BRIDGE_REPAIR.workSeconds : PONTOON.workSeconds;
-      fort.progress = Math.min(1, fort.progress + (0.4 * workMul(u)) / workSeconds);
-      if (fort.progress >= 1) completeBridge(world, fort);
+      if (fort.repairOf !== undefined) creditRepair(world, fort, 0.4 * workMul(u)); // 6.0: the wreck first (bridgeRepair.ts)
+      else {
+        fort.progress = Math.min(1, fort.progress + (0.4 * workMul(u)) / PONTOON.workSeconds);
+        if (fort.progress >= 1) completeBridge(world, fort);
+      }
     }
   }
   u.status = 'status.bridging';
@@ -121,7 +125,7 @@ export function completeBridge(world: World, fort: Fort): void {
     return;
   }
   if (!fort.start || !fort.end) return;
-  world.terrain.addBridge(fort.start, fort.end, PONTOON.width);
-  world.onTerrainChanged?.(fort.start, fort.end);
+  // 6.0: laid through pontoonDeck.ts, which keeps the river's cells so a destroyed pontoon gives them back (pontoon.ts).
+  layDeck(world, fort.id, fort.start, fort.end, PONTOON.width);
   world.note(fort.owner, 'log.bridgeBuilt', {}, 'info');
 }

@@ -20,6 +20,7 @@ import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
 import { bayPoints, trenchProtection } from './trenchSlots';
 import { isBuiltIn, repairable } from './beltTable';
 import { builtInWeapon } from './beltWorks';
+import { wireStep } from './wire';
 import { drawnLineNear } from './drawnOrders';
 
 /**
@@ -610,6 +611,8 @@ function digsFirst(world: World, u: Unit): boolean {
 
 /** Work an assigned site: trench / sandbag (works.dig, riflemen too) or a building (engineers). */
 function work(world: World, u: Unit, fort: Fort): boolean {
+  // 6.0 stage C: a wire section (wire.ts).
+  if (fort.kind === 'wire') return wireStep(world, u, fort);
   // 3.0: upgrades, minefields and perimeter repairs (worksTiers.ts).
   if (fort.upgrade || repairable(fort) || fort.kind === 'minefield' || (fort.permanent && fort.progress >= 1)) return tierStep(world, u, fort);
   if (isStructure(fort.kind)) return buildStep(world, u, fort);

@@ -4,6 +4,8 @@ import { UPGRADE_EN, UPGRADE_ZH } from './i18n-upgrades';
 import { AUTO_EN, AUTO_ZH } from './i18n-auto';
 import { REPORT_EN, REPORT_ZH } from './i18n-report';
 import { DRAWN_EN, DRAWN_ZH } from './i18n-drawn';
+import { ENGINEER_EN, ENGINEER_ZH } from './i18n-engineer';
+import { DEFENCE_EN, DEFENCE_ZH } from './i18n-defence';
 
 export type Lang = 'zh' | 'en';
 
@@ -149,7 +151,8 @@ const zh: Dict = {
   'tip.weapon': '主武器', 'tip.vision': '视野', 'tip.setup': '架设', 'tip.click': '点击：配比、上限、战区与加一支',
   // terrain readout
   'layer.terrain': '地形', 'terr.title': '地况',
-  'ground.0': '开阔地', 'ground.1': '道路', 'ground.2': '林地', 'ground.3': '城镇', 'ground.4': '泥地', 'ground.5': '深水', 'ground.6': '浅滩',
+  'ground.0': '开阔地', 'ground.1': '道路', 'ground.2': '林地', 'ground.3': '城镇', 'ground.4': '泥地', 'ground.5': '深水', 'ground.6': '可涉渡浅滩',
+  'terr.deep': '只能走桥梁或浮桥', 'terr.ford': '步兵可涉渡（慢、无掩护），车辆需桥', 'terr.riverWidth': '河宽',
   'terr.height': '高度', 'terr.slope': '坡度', 'terr.cover': '掩护', 'cover.0': '无', 'cover.1': '轻度', 'cover.2': '重度', 'cover.3': '建筑（可驻守）',
   'terr.near': '附近', 'terr.impassable': '不可通行', 'terr.slow': '减速', 'terr.fast': '快速',
   'feat.mountain': '山', 'feat.hill': '丘陵', 'feat.river': '河流', 'feat.lake': '湖', 'feat.forest': '林', 'feat.town': '镇',
@@ -185,6 +188,8 @@ const zh: Dict = {
   ...AUTO_ZH,
   ...REPORT_ZH,
   ...DRAWN_ZH,
+  ...ENGINEER_ZH,
+  ...DEFENCE_ZH,
 };
 
 const en: Dict = {
@@ -316,7 +321,8 @@ const en: Dict = {
   'tip.hp': 'Strength', 'tip.speed': 'Speed', 'tip.range': 'Range', 'tip.armor': 'Armour F/S/R', 'tip.pop': 'Pop', 'tip.build': 'Build',
   'tip.weapon': 'Main weapon', 'tip.vision': 'Vision', 'tip.setup': 'Setup', 'tip.click': 'Click: weight, cap, front and add one',
   'layer.terrain': 'Terrain', 'terr.title': 'Ground',
-  'ground.0': 'Open ground', 'ground.1': 'Road', 'ground.2': 'Woods', 'ground.3': 'Town', 'ground.4': 'Mud', 'ground.5': 'Deep water', 'ground.6': 'Ford',
+  'ground.0': 'Open ground', 'ground.1': 'Road', 'ground.2': 'Woods', 'ground.3': 'Town', 'ground.4': 'Mud', 'ground.5': 'Deep water', 'ground.6': 'Fordable shallows',
+  'terr.deep': 'Bridge or pontoon only', 'terr.ford': 'Foot can wade (slow, exposed); vehicles need a bridge', 'terr.riverWidth': 'River width',
   'terr.height': 'Height', 'terr.slope': 'Slope', 'terr.cover': 'Cover', 'cover.0': 'None', 'cover.1': 'Light', 'cover.2': 'Heavy', 'cover.3': 'Building (garrison)',
   'terr.near': 'Near', 'terr.impassable': 'Impassable', 'terr.slow': 'Slow going', 'terr.fast': 'Fast going',
   'feat.mountain': 'Mt.', 'feat.hill': 'Hill', 'feat.river': 'River', 'feat.lake': 'Lake', 'feat.forest': 'Woods', 'feat.town': 'Town',
@@ -352,6 +358,8 @@ const en: Dict = {
   ...AUTO_EN,
   ...REPORT_EN,
   ...DRAWN_EN,
+  ...ENGINEER_EN,
+  ...DEFENCE_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */

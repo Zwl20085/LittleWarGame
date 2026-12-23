@@ -1,3 +1,4 @@
+import { FRONTAGE } from '../../sim/sectorTable';
 import * as THREE from 'three';
 import { aliveMembers } from '../../sim/formulas';
 import { Ground } from '../../sim/terrain';
@@ -19,6 +20,9 @@ import { bayCurrent, bayFacing, bayManX, bayManZ, cachedBay, clearBay, trenchSin
 import { markEnd, markStart } from './syncMarks';
 import type { UnitView } from './unitView';
 import { CORPSE_LIFT, WALKING, type ViewHost } from './viewHost';
+
+/** Men of one fire team stand this much closer together sideways than the whole squad's pattern. */
+const TEAM_TIGHT = 0.4;
 
 /** Infantry squads (split out of unitViews.ts, 5.0 Phase 4 stage 5; behaviour unchanged). */
 
@@ -279,13 +283,18 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
   const bay = !moving && inBay(h, v, u);
   if (moving) clearBay(v.bay);
-  const face = bay ? bayFacing(v.bay) : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : fights ? u.face ?? v.heading : v.heading;
+  // (6.0: a deployed squad's line lies across the way its sector faces.)
+  const face = bay ? bayFacing(v.bay) : u.frontageM && u.frontDir !== undefined ? u.frontDir : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : fights ? u.face ?? v.heading : v.heading;
   // Halted squads re-face only on a real change (keeps the static matrix cache valid).
   if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > 0.04) v.patternFace = face;
   const pattern = bay ? 'trench' : fights ? `cover-${kind}` : choosePattern(u.vseed, sit);
   const n = v.members;
-  if (pattern !== v.pattern || n !== v.patternN) {
-    v.pattern = pattern;
+  // 6.0: a squad deployed over its frontage (sim/squadFrontage.ts) is drawn in its fire teams along the line; in a bay
+  // the men stand in the middle team's bay.
+  const frontage = bay ? 0 : u.frontageM ?? 0;
+  const layout = frontage > 0 ? `${pattern}:f${frontage}` : pattern;
+  if (layout !== v.pattern || n !== v.patternN) {
+    v.pattern = layout;
     v.patternN = n;
     v.settled = false;
     if (fights && !bay) coverSlots(kind, n, u.vseed, false, _tight);
@@ -294,6 +303,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       if (pattern === 'trench') { _slot[0] = 0; _slot[1] = (k - (n - 1) / 2) * TRENCH_POSE.stepM; }
       else if (fights) { _slot[0] = _tight[k * 2]; _slot[1] = _tight[k * 2 + 1]; }
       else slot(pattern as Pattern, k, n, u.vseed, _slot);
+      if (frontage > 0) _slot[1] = _slot[1] * TEAM_TIGHT + (((k % FRONTAGE.teams) + 0.5) / FRONTAGE.teams - 0.5) * frontage;
       v.goal[k * 2] = _slot[0];
       v.goal[k * 2 + 1] = _slot[1];
       // Per-soldier constants: facing jitter and pose roll.

@@ -6,6 +6,7 @@ import { cancelDefenceLine, layoutDefenceLine, openDefenceLine, planDrawnLines }
 import { attackAxes, defenceLines, DEFENCE_TEMPLATES, DRAWN, drawnLineNear, TEMPLATE_RULES, type DefenceTemplate } from '../src/sim/drawnOrders';
 import { bayCostP } from '../src/sim/fieldworks';
 import { tierRules } from '../src/sim/minefields';
+import { wireCost } from '../src/sim/wire';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { jobOf, structureDef, structureSiteOk } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
@@ -34,15 +35,21 @@ const fails = (cmd: unknown, reason: string): void => expect(run(cmd as Command)
 /** Open, dry, gentle ground near faction 0's capital: 240 m along the line, 90 m deep (the generated map has little more in one piece). */
 function openGround(world: World): { mid: V2; facing: number } {
   const hq = world.hqPos(0);
-  for (let r = 260; r < 2400; r += 30) for (let a = 0; a < Math.PI * 2; a += 0.1) {
+  const t = world.terrain;
+  const on = (mid: V2, f: number, ahead: number, along: number): boolean => t.inBounds(mid.x + Math.cos(f) * ahead - Math.sin(f) * along, mid.z + Math.sin(f) * ahead + Math.cos(f) * along);
+  // With the 6.0 rivers (45-140 m of water, riverProfile.ts) few such fields are left on this map: every place round
+  // the capital is tried facing eight ways. The tests draw up to 400 m ahead of the line and 200 m behind it.
+  for (let r = 260; r < 2400; r += 20) for (let a = 0; a < Math.PI * 2; a += 0.05) for (let f = 0; f < 8; f++) {
+    const facing = (f * Math.PI) / 4;
     const mid = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
+    if (!on(mid, facing, 410, 50) || !on(mid, facing, 290, 0) || !on(mid, facing, 210, -40) || !on(mid, facing, -210, 0) || !on(mid, facing, -110, 100) || !on(mid, facing, -70, -100)) continue;
     let ok = true;
     for (let s = -45; s <= 45 && ok; s += 15) for (let l = -120; l <= 120 && ok; l += 15) {
-      const p = { x: mid.x + Math.cos(a) * s - Math.sin(a) * l, z: mid.z + Math.sin(a) * s + Math.cos(a) * l };
-      const g = world.terrain.inBounds(p.x, p.z) ? world.terrain.groundAt(p.x, p.z) : Ground.Water;
-      ok = g !== Ground.Water && g !== Ground.Ford && g !== Ground.Road && g !== Ground.Forest && world.terrain.buildingH(p.x, p.z) === 0 && g !== Ground.Town && world.terrain.slopeAt(p.x, p.z) < 13;
+      const p = { x: mid.x + Math.cos(facing) * s - Math.sin(facing) * l, z: mid.z + Math.sin(facing) * s + Math.cos(facing) * l };
+      const g = t.groundAt(p.x, p.z);
+      ok = g !== Ground.Water && g !== Ground.Ford && g !== Ground.Road && g !== Ground.Forest && t.buildingH(p.x, p.z) === 0 && g !== Ground.Town && t.slopeAt(p.x, p.z) < 13;
     }
-    if (ok && structureSiteOk(world, mid)) return { mid, facing: a };
+    if (ok && structureSiteOk(world, mid)) return { mid, facing };
   }
   throw new Error('no open ground on the test map');
 }
@@ -59,7 +66,7 @@ function spawn(id: string, p: V2): Unit {
 }
 
 beforeAll(() => {
-  match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
+  match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 }); // seed 3: open fields near the capital (seed 7 has none of this size with the 6.0 rivers)
   w = match.world;
   bus = new CommandBus();
   ground = openGround(w);
@@ -165,6 +172,7 @@ describe('drawn defence line: templates', () => {
         if (!s.ok) continue;
         if (s.kind === 'trench') p += bayCostP(w, s.start!, s.end!);
         else if (s.kind === 'minefield') { p += tierRules(w)!.minefield.cost_p; m += tierRules(w)!.minefield.cost_m; }
+        else if (s.kind === 'wire') { const c = wireCost(w, Math.hypot(s.end!.x - s.start!.x, s.end!.z - s.start!.z)); p += c.p; m += c.m; }
         else { p += structureDef(w, s.kind).cost_p; m += structureDef(w, s.kind).cost_m; }
       }
       expect(lay.costP).toBeCloseTo(p, 6);

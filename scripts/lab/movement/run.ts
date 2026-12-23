@@ -26,8 +26,12 @@ export interface MoveResult {
   readonly stuckS: number;
   /** The longest any one unit stood without a break (s). */
   readonly longestStopS: number;
-  /** Units that crossed by the ford. */
+  /** Units that crossed by the ford, the foot units among all, and the foot units that crossed by the ford. */
   readonly forded: number;
+  readonly foot: number;
+  readonly footForded: number;
+  /** Most vehicles within MOVE.jamM of an end of a bridge deck at one time (the ford's own point is not counted). */
+  readonly peakBridge: number;
 }
 
 /**
@@ -95,6 +99,8 @@ export function runMove(sc: Scenario, data: GameData, seed: number): MoveResult 
   if (sc.map !== 'junction' && w.terrain.bridges.length !== 1) throw new Error(`${sc.id}: the map has ${w.terrain.bridges.length} bridges, expected 1`);
   const movers = sc.groups.flatMap((g) => placeGroup(f, g));
   const watch = watched(f);
+  const mouths = w.terrain.bridges.length * 2;
+  let peakBridge = 0;
   const start = w.time;
   const orderEvery = Math.max(1, Math.round(MOVE.orderEveryS * w.tickHz));
   for (const m of movers) moveTo(w, m.u, m.place, true);
@@ -122,6 +128,7 @@ export function runMove(sc: Scenario, data: GameData, seed: number): MoveResult 
         let n = 0;
         for (const m of movers) if (m.u.hp > 0 && m.u.def.kind === 'vehicle' && Math.hypot(m.u.pos.x - p.x, m.u.pos.z - p.z) <= MOVE.jamM) n++;
         peakJam = Math.max(peakJam, n);
+        if (watch.indexOf(p) < mouths) peakBridge = Math.max(peakBridge, n);
       }
     }
   }
@@ -131,5 +138,6 @@ export function runMove(sc: Scenario, data: GameData, seed: number): MoveResult 
     units: movers.length, vehicles: movers.filter((m) => m.u.def.kind === 'vehicle').length, arrived: times.length, lost,
     allS: times.length === movers.length ? Math.max(...times) : sc.durationS, firstS: times.length ? Math.min(...times) : NaN, t50: quantile50(times), lastS: times.length ? Math.max(...times) : NaN,
     peakJam, stuckS, longestStopS, forded: movers.filter((m) => m.forded).length,
+    foot: movers.filter((m) => m.u.def.kind !== 'vehicle').length, footForded: movers.filter((m) => m.forded && m.u.def.kind !== 'vehicle').length, peakBridge,
   };
 }

@@ -19,7 +19,8 @@ let b: World['terrain']['bridges'][number];
 let deck: number;
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
-  const at = { x: 752, z: 2056 };
+  // 6.0 map (wider rivers moved the roads' crossings): the bridge with a clear road approach on its negative bank and room beyond for 60 trucks (measured: all across in 251 s; 5.1 map 255 s).
+  const at = { x: 1297, z: 1174 };
   b = w.terrain.bridges.reduce((p, q) => (dist(q, at) < dist(p, at) ? q : p));
   deck = w.terrain.bridges.indexOf(b);
 });
@@ -30,8 +31,8 @@ beforeEach(() => {
 });
 afterEach(() => Object.assign(TRAFFIC_AB, { on: true, dispatch: true, combatFirst: true, contested: true }));
 
-/** The deck's axis turned round: trucks reach this bridge by road from its positive bank (the test's "near", negative, bank). */
-const ang = (): number => b.angle + Math.PI;
+/** The deck's axis: trucks reach this bridge by road from its negative bank (the test's "near" bank). */
+const ang = (): number => b.angle;
 const ax = (a: number, l = 0): V2 => ({ x: b.x + Math.cos(ang()) * a - Math.sin(ang()) * l, z: b.z + Math.sin(ang()) * a + Math.cos(ang()) * l });
 const along = (p: V2): number => (p.x - b.x) * Math.cos(ang()) + (p.z - b.z) * Math.sin(ang());
 /** Way to the deck's near end for a unit on the near (negative) bank; < 0 = past it. */

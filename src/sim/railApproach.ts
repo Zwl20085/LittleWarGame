@@ -1,6 +1,16 @@
 import type { RiverDef } from './mapdef';
 import { arcLengths, distToPolyline, elastic, pointAt, pointsAt, ray, segCross, unit } from './railGeom';
+import { projectOnRiver, widthAtS } from './riverProfile';
 import { dist, type V2 } from './vec';
+
+/** 6.0 the river's channel width at the place of its centre line nearest `p` (riverProfile.ts: rivers vary along their length). */
+const widthNear = (river: RiverDef, p: V2): number => (river.profile ? widthAtS(river, projectOnRiver(river, p).s) : river.width);
+/** Distance from `p` to the river's water (<= 0 inside the channel). */
+const toWater = (river: RiverDef, p: V2): number => {
+  if (!river.profile) return distToPolyline(p, river.points) - river.width / 2;
+  const h = projectOnRiver(river, p);
+  return h.d - widthAtS(river, h.s) / 2;
+};
 
 /**
  * 5.0 straight approaches to rail bridges (user approved), the post-pass of railgen.generateRails:
@@ -126,7 +136,7 @@ function riverHits(pts: readonly V2[], rivers: readonly RiverDef[]): RiverHit[] 
 function chordFor(h: RiverHit, pa: V2, pb: V2, total: number, rotDeg: number, snapM: number): Chord {
   const r = (rotDeg * Math.PI) / 180;
   const n = { x: h.n.x * Math.cos(r) - h.n.z * Math.sin(r), z: h.n.x * Math.sin(r) + h.n.z * Math.cos(r) };
-  const deckHalf = h.river.width / 2 + RAIL_APPROACH.padM;
+  const deckHalf = widthNear(h.river, h.c) / 2 + RAIL_APPROACH.padM;
   const tail = RAIL_APPROACH.windowM + RAIL_APPROACH.marginM;
   const nearA = dist(pa, h.c) < deckHalf / Math.cos(r) + tail + snapM;
   const nearB = dist(pb, h.c) < deckHalf / Math.cos(r) + tail + snapM;
@@ -151,12 +161,12 @@ function bankChord(routed: readonly V2[], arc: readonly number[], rivers: readon
   const near = RAIL_APPROACH.windowM + RAIL_APPROACH.marginM;
   const river = rivers.find((r) => {
     for (let s = 0; s <= Math.min(near, total); s += RAIL_APPROACH.sampleM / 2) {
-      if (distToPolyline(pointAt(routed, arc, atEnd ? total - s : s), r.points) < r.width / 2) return true;
+      if (toWater(r, pointAt(routed, arc, atEnd ? total - s : s)) < 0) return true;
     }
     return false;
   });
   if (!river) return null;
-  const reach = Math.min(total / 2, river.width + 2 * RAIL_APPROACH.padM + RAIL_APPROACH.windowM + RAIL_APPROACH.marginM);
+  const reach = Math.min(total / 2, widthNear(river, e) + 2 * RAIL_APPROACH.padM + RAIL_APPROACH.windowM + RAIL_APPROACH.marginM);
   const turn = atEnd ? maxTurnDeg(routed, arc, total - reach, total) : maxTurnDeg(routed, arc, 0, reach);
   if (turn <= RAIL_APPROACH.maxTurnDeg) return null;
   let k = atEnd ? routed.length - 1 : 0;
@@ -262,8 +272,9 @@ const WET_MIN_RUN_M = 6;
 
 /** Within `pad` m of a river's water (its half width either side of the centre line). */
 function isWet(p: V2, ctx: ApproachCtx, pad: number): boolean {
-  const maxHalf = ctx.rivers.reduce((m, r) => Math.max(m, r.width / 2), 0) + pad;
-  return ctx.nearRiver(p) < maxHalf + NEAR_RIVER_SLACK_M && ctx.rivers.some((r) => distToPolyline(p, r.points) < r.width / 2 + pad);
+  // 6.0: mapgen's nearRiver is the distance to the water's edge when the rivers have a width profile, to the centre line before.
+  const maxHalf = ctx.rivers.reduce((m, r) => Math.max(m, r.profile ? 0 : r.width / 2), 0) + pad;
+  return ctx.nearRiver(p) < maxHalf + NEAR_RIVER_SLACK_M && ctx.rivers.some((r) => toWater(r, p) < pad);
 }
 
 /** mapgen's nearRiver is read off a coarse grid: allow this much (m) before the exact test. */
@@ -475,7 +486,7 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
     ctx.log?.({ line: ctx.line, x: h.c.x, z: h.c.z, turnDeg, result, detail });
   };
   for (const h of riverHits(routed, rivers)) {
-    const half = (h.river.width / 2 + RAIL_APPROACH.padM) / Math.max(h.sinA, MIN_SIN) + RAIL_APPROACH.windowM;
+    const half = (widthNear(h.river, h.c) / 2 + RAIL_APPROACH.padM) / Math.max(h.sinA, MIN_SIN) + RAIL_APPROACH.windowM;
     const turn = maxTurnDeg(routed, arc, h.s - half, h.s + half);
     if (turn <= RAIL_APPROACH.maxTurnDeg) continue;
     const found = findChord(h, pa, pb, total, chords[chords.length - 1], ctx);

@@ -2,13 +2,14 @@ import { writeSync } from 'node:fs';
 import type { GameData } from '../../../src/data/types';
 import { frontById } from '../../../src/sim/frontref';
 import { updateHeight } from '../../../src/sim/movement';
-import { frontCoverage, sectorsOf } from '../../../src/sim/sectors';
+import { openPincer, openSingle, splitArms } from '../../../src/sim/sectorAxis';
+import { attackForce, frontCoverage, sectorsOf } from '../../../src/sim/sectors';
 import { step, type Match } from '../../../src/sim/sim';
 import type { Faction, Unit } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
 import type { World } from '../../../src/sim/world';
 import { CMD_MAP, makeArena } from './arena';
-import { countOf, type Army, type Scenario } from './scenario';
+import { countOf, type Army, type Order, type Scenario } from './scenario';
 
 /** Per side [faction 0, faction 1]. */
 type Pair = readonly [number, number];
@@ -41,6 +42,27 @@ export interface CmdResult {
   readonly stuck: Pair;
   /** Places taken from the other side or from nobody, at the end. */
   readonly captured: Pair;
+  /** How far the other side's third most forward unit came over the middle line into this side's ground (m): the most, and at the end. */
+  readonly penMax: Pair;
+  readonly penEnd: Pair;
+  /** Units this side lost beyond the middle line (an attacker's losses in the pocket). */
+  readonly lostOver: Pair;
+  /** Enemy combat units behind this side's sector lines at the end; sealed: none to speak of (<= CMD.sealUnits) and no sector open. */
+  readonly behindEnd: Pair;
+  readonly sealed: Pair;
+  /** The defender's ladder of this side: first threat confirmed at s, seconds from then until its operational reserve fired, counter-attacks opened / from both sides / that reached their objective, fronts withdrawn, pincers seen, salients withdrawn. */
+  readonly threatS: Pair;
+  readonly reserveS: Pair;
+  readonly counters: Pair;
+  readonly counterPincers: Pair;
+  readonly countersDone: Pair;
+  readonly trades: Pair;
+  readonly pincersSeen: Pair;
+  readonly withdrawals: Pair;
+  /** This side's pincer: closed at s (NaN: never); enemy units inside the triangle tails-junction when it closed (caught), and those that were inside when it started and had left it alive by then (escaped). */
+  readonly closedS: Pair;
+  readonly caught: Pair;
+  readonly escaped: Pair;
   /** Fronts of the side at the end. */
   readonly fronts: Pair;
   /** Units off the map or at a not-a-number place at any time (must be 0). */
@@ -54,7 +76,7 @@ export interface CmdResult {
  * about command only: nothing is produced (every unit type paused), both treasuries are put back every second, and
  * every unit's ammunition is put back to full every second (no convoys are needed and none are on the map).
  */
-export const CMD = { coverM: 125, depthM: 400, blobM: 150, sampleS: 5, endS: 30, settleS: 60, coverGoal: 0.6, slotJumpM: 60, stuckS: 30, stuckMoveM: 5, stuckSlotM: 60, blobGapM: 9, lineMinGapM: 4 } as const;
+export const CMD = { coverM: 125, depthM: 400, blobM: 150, sampleS: 5, endS: 30, settleS: 60, coverGoal: 0.6, slotJumpM: 60, stuckS: 30, stuckMoveM: 5, stuckSlotM: 60, blobGapM: 9, lineMinGapM: 4, sealUnits: 2, behindM: 60 } as const;
 
 const combat = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck';
 
@@ -166,7 +188,35 @@ function hqLine(w: World, f: Faction): string {
   return `HQ ${f.id}: directive ${f.directive.kind}, aggression ${c.aggression.toFixed(2)}, need ${c.need.toFixed(2)}, home threat ${c.homeThreat.level.toFixed(2)} (active ${c.homeThreat.active}); fronts ${fronts}; directives ${c.directives.map((d) => `${d.kind}:${d.obj}`).join(',')}\n`;
 }
 
-interface Watch { front: number; task: number | undefined; role: string; place: string | null; slot: V2 | null; ref: V2; refAt: number }
+const NOT_ARMS = new Set(['howitzer', 'mortar', 'supply_truck', 'commander']);
+
+/** A scripted operation: the calls the HQ's own planner makes (sectorAxis.ts), with `share` of the side's attack force. */
+function giveOrder(w: World, o: Order): { tails: V2[]; junction: V2 } {
+  const c = CMD_MAP.centre;
+  const at = (p: { x: number; z: number }): V2 => ({ x: c.x + p.x, z: c.z + p.z });
+  const f = w.factions[o.side];
+  const force = attackForce(w, f).filter((u) => !NOT_ARMS.has(u.def.id) && u.def.kind !== 'crew');
+  const n = Math.ceil(force.length * o.share);
+  const d = (u: Unit, p: V2): number => Math.hypot(u.pos.x - p.x, u.pos.z - p.z);
+  if (o.kind === 'axis') {
+    const us = [...force].sort((p, q) => d(p, at(o.from)) - d(q, at(o.from)) || p.id - q.id).slice(0, n);
+    openSingle(w, f, at(o.from), at(o.to), us);
+    return { tails: [at(o.from)], junction: at(o.to) };
+  }
+  const tails: [V2, V2] = [at(o.from), at(o.from2)];
+  openPincer(w, f, { junction: at(o.to), tails, arms: splitArms(force, tails, Math.floor(n / 2)) }, true);
+  return { tails, junction: at(o.to) };
+}
+
+function inTriangle(p: V2, a: V2, b: V2, c: V2): boolean {
+  const s = (u: V2, v: V2): number => (p.x - v.x) * (u.z - v.z) - (u.x - v.x) * (p.z - v.z);
+  const d1 = s(a, b);
+  const d2 = s(b, c);
+  const d3 = s(c, a);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
+interface Watch { last: V2; front: number; task: number | undefined; role: string; place: string | null; slot: V2 | null; ref: V2; refAt: number }
 
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN);
 const pair = (fn: (f: number) => number): Pair => [fn(0), fn(1)];
@@ -186,13 +236,24 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const n0 = pair((f) => mine.filter((u) => u.owner === f).length);
   const watch = new Map<number, Watch>();
   const slotOf = (u: Unit): V2 | null => frontById(w.factions[u.owner], u.frontId)?.slots[u.id] ?? null;
-  for (const u of w.aliveUnits) watch.set(u.id, { front: u.frontId, task: u.taskId, role: u.opRole, place: u.opObjective, slot: slotOf(u), ref: { ...u.pos }, refAt: w.time });
+  for (const u of w.aliveUnits) watch.set(u.id, { last: { ...u.pos }, front: u.frontId, task: u.taskId, role: u.opRole, place: u.opObjective, slot: slotOf(u), ref: { ...u.pos }, refAt: w.time });
   const reassign = [0, 0];
   const jumps = [0, 0];
   const unitS = [0, 0];
   const series: Sample[][] = [[], []];
   const coverS = [sc.durationS, sc.durationS];
   let offMap = 0;
+  const penMax = [0, 0];
+  const pen = (f: number): number => {
+    // The other side's third most forward unit over the middle line.
+    const xs = w.unitsOf(1 - f).filter(combat).map((u) => (f === 1 ? u.pos.x - CMD_MAP.centre.x : CMD_MAP.centre.x - u.pos.x)).sort((p, q) => q - p);
+    return Math.max(0, xs[Math.min(2, xs.length - 1)] ?? 0);
+  };
+  const pending = [...sc.orders];
+  const pincers: { side: number; tails: V2[]; junction: V2; inside: Set<number> }[] = [];
+  const closedS = [NaN, NaN];
+  const caught = [NaN, NaN];
+  const escaped = [NaN, NaN];
   const ticks = sc.durationS * w.tickHz;
   for (let i = 0; i < ticks && !w.result; i++) {
     step(m);
@@ -200,12 +261,32 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     if (w.tick % w.tickHz !== 0) continue;
     const t = w.time - start;
     w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
+    for (const o of pending.filter((x) => t >= x.atS)) {
+      pending.splice(pending.indexOf(o), 1);
+      const g = giveOrder(w, o);
+      if (o.kind === 'pincer') pincers.push({ side: o.side, ...g, inside: new Set(w.unitsOf(1 - o.side).filter((u) => combat(u) && inTriangle(u.pos, g.tails[0], g.tails[1], g.junction)).map((u) => u.id)) });
+    }
+    for (const f of [0, 1]) {
+      penMax[f] = Math.max(penMax[f], pen(f));
+      // The side's pincer (ordered here or planned by its HQ): when it closed, who was in the triangle.
+      const op = w.factions[f].command.sectors?.ops.find((x) => x.closedAt > 0);
+      if (op && Number.isNaN(closedS[f])) {
+        closedS[f] = op.closedAt - start;
+        const p = pincers.find((x) => x.side === f);
+        if (p) {
+          const now = new Set(w.unitsOf(1 - f).filter((u) => combat(u) && inTriangle(u.pos, p.tails[0], p.tails[1], p.junction)).map((u) => u.id));
+          caught[f] = now.size;
+          escaped[f] = [...p.inside].filter((id) => !now.has(id) && (w.units.get(id)?.hp ?? 0) > 0).length;
+        }
+      }
+    }
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
       u.ammo = 1;
       if (!(u.pos.x >= 0 && u.pos.x <= w.terrain.width && u.pos.z >= 0 && u.pos.z <= w.terrain.depth)) offMap++;
       const k = watch.get(u.id);
       if (!k || u.owner > 1) continue;
+      k.last = { x: u.pos.x, z: u.pos.z };
       unitS[u.owner]++;
       if (k.front !== u.frontId || k.task !== u.taskId || k.role !== u.opRole || k.place !== u.opObjective) reassign[u.owner]++;
       const s = slotOf(u);
@@ -231,6 +312,22 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     const s = slotOf(u);
     return combat(u) && !!k && !!s && w.time - k.refAt >= CMD.stuckS && Math.hypot(u.pos.x - s.x, u.pos.z - s.z) > CMD.stuckSlotM && w.time - u.lastFiredAt > CMD.stuckS && w.time - u.lastDamagedAt > CMD.stuckS;
   }).length;
+  const dead = mine.filter((u) => !(u.hp > 0 && w.units.get(u.id) === u));
+  const lostOver = pair((f) => dead.filter((u) => u.owner === f && (f === 0 ? 1 : -1) * ((watch.get(u.id)?.last.x ?? 0) - CMD_MAP.centre.x) > 0).length);
+  const behind = (f: number): number => {
+    const ss = sectorsOf(w.factions[f]);
+    return w.unitsOf(1 - f).filter((u) => combat(u) && ss.some((s) => {
+      const dx = u.pos.x - s.mid.x;
+      const dz = u.pos.z - s.mid.z;
+      return Math.abs(-dx * Math.sin(s.facing) + dz * Math.cos(s.facing)) <= s.lengthM / 2 && dx * Math.cos(s.facing) + dz * Math.sin(s.facing) < s.shiftM - CMD.behindM;
+    })).length;
+  };
+  const dOf = (f: number) => w.factions[f].command.defence;
+  const reserveS = (f: number): number => {
+    const d = dOf(f);
+    const e = Math.min(...(d?.reserves ?? []).filter((r) => r.engagedAt > 0).map((r) => r.engagedAt), Infinity);
+    return d && d.firstThreatAt > 0 && Number.isFinite(e) ? Math.max(0, e - d.firstThreatAt) : NaN;
+  };
   const alive = pair((f) => mine.filter((u) => u.owner === f && u.hp > 0 && w.units.get(u.id) === u).length);
   return {
     units: n0, lost: pair((f) => n0[f] - alive[f]), coverEnd: pair((f) => end(f, 'cover')), coverMin: pair((f) => Math.min(...settled(f).map((s) => s.cover))),
@@ -239,5 +336,11 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     frontageEnd: pair((f) => end(f, 'frontage')), blobEnd: pair((f) => end(f, 'blob')), coverS: [coverS[0], coverS[1]],
     reassign: pair((f) => (reassign[f] * 60) / Math.max(1, unitS[f])), slotJumps: pair((f) => (jumps[f] * 60) / Math.max(1, unitS[f])), stuck: pair(stuck),
     captured: pair((f) => w.objectives.filter((o, i) => o.owner === f && first[i] !== f).length), fronts: pair((f) => w.factions[f].fronts.length), offMap, ranS,
+    penMax: [penMax[0], penMax[1]], penEnd: pair(pen), lostOver, behindEnd: pair(behind),
+    sealed: pair((f) => (behind(f) <= CMD.sealUnits && sectorsOf(w.factions[f]).every((s) => s.state !== 'unmanned' && s.state !== 'thin') ? 1 : 0)),
+    threatS: pair((f) => ((dOf(f)?.firstThreatAt ?? 0) > 0 ? dOf(f)!.firstThreatAt - start : NaN)), reserveS: pair(reserveS),
+    counters: pair((f) => dOf(f)?.counters ?? 0), counterPincers: pair((f) => dOf(f)?.counterPincers ?? 0), countersDone: pair((f) => dOf(f)?.countersDone ?? 0),
+    trades: pair((f) => dOf(f)?.trades ?? 0), pincersSeen: pair((f) => dOf(f)?.pincersSeen ?? 0), withdrawals: pair((f) => dOf(f)?.withdrawals ?? 0),
+    closedS: [closedS[0], closedS[1]], caught: [caught[0], caught[1]], escaped: [escaped[0], escaped[1]],
   };
 }

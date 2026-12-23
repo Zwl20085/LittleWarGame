@@ -4,6 +4,7 @@ import type { Terrain } from '../sim/terrain';
 import type { Effects } from './effects';
 import { fortModel } from './models';
 import { PontoonView } from './pontoon';
+import { WireBelts } from './wireBelts';
 
 /**
  * The fort pieces no batched view draws (moved from renderer.ts syncForts): pontoon bridges and
@@ -15,18 +16,24 @@ export class LooseForts {
   /** Reused per sync (no per-frame Set). */
   private readonly seen = new Set<number>();
 
-  constructor(private readonly scene: THREE.Scene, private readonly terrain: Terrain, private readonly effects: Effects) {}
+  /** 6.0 stage C: wire belts (one instanced mesh; wireBelts.ts). */
+  private readonly wire: WireBelts;
+
+  constructor(private readonly scene: THREE.Scene, private readonly terrain: Terrain, private readonly effects: Effects) {
+    this.wire = new WireBelts(scene, terrain);
+  }
 
   /** `drawnElsewhere`: kinds a batched view draws (line works, structure kinds, fort art). */
   sync(forts: readonly Fort[], dt: number, drawnElsewhere: (f: Fort) => boolean): void {
     const seen = this.seen;
     seen.clear();
     for (const f of forts) {
-      if (f.hp <= 0 || drawnElsewhere(f)) continue;
+      if (f.hp <= 0 || f.kind === 'wire' || drawnElsewhere(f)) continue;
       seen.add(f.id);
       if (f.kind === 'pontoon') this.pontoon(f, dt);
       else this.model(f);
     }
+    this.wire.sync(forts);
     for (const [id, v] of this.fortViews) if (!seen.has(id)) { this.scene.remove(v); this.fortViews.delete(id); }
     for (const [id, v] of this.pontoonViews) if (!seen.has(id)) { v.dispose(); this.pontoonViews.delete(id); }
   }

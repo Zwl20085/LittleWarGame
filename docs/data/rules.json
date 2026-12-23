@@ -531,7 +531,7 @@
     "off_road": {"tracked": 0.6, "wheeled": 0.55, "infantry": 0.75, "towed": 0.5},
     "class_of": {"supply_truck": "wheeled", "train": "wheeled", "mg": "infantry", "mortar": "infantry"},
     "town_counts_as_road": true,
-    "ford_nav_cost": 2.5,
+    "ford_nav_cost": 1.5,
     "ford_comment": "Extra navigation cost (×) of a ford cell: routes prefer bridges; movement speed on a ford is unchanged (mud).",
     "road_job": {"max_len_m": 600, "cost_m_k_per_100m": 2, "seconds_per_100m": 30, "half_width_m": 5, "max_slope_deg": 18, "bridge_max_span_m": 70},
     "rail": {

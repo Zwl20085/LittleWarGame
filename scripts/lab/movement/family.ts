@@ -16,6 +16,7 @@ function metrics(rs: readonly MoveResult[]): Record<string, number> {
     units: m((r) => r.units), arrived: m((r) => r.arrived / r.units), lost: m((r) => r.lost), allS: m((r) => r.allS), allSMax: Math.max(...rs.map((r) => r.allS)), firstS: m((r) => r.firstS), t50: m((r) => r.t50),
     perMin: m(flow), peakJam: m((r) => r.peakJam), peakJamMax: Math.max(...rs.map((r) => r.peakJam)), vehicles: m((r) => r.vehicles),
     stuckS: m((r) => r.stuckS), stuckPerUnit: m((r) => r.stuckS / r.units), longestStopS: m((r) => r.longestStopS), forded: m((r) => r.forded),
+    footFordShare: m((r) => (r.foot > 0 ? r.footForded / r.foot : NaN)), peakBridge: m((r) => r.peakBridge), peakBridgeMax: Math.max(...rs.map((r) => r.peakBridge)),
   };
 }
 
@@ -31,6 +32,8 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'per unit', cell: (m) => num(m.stuckPerUnit, 1) },
   { head: 'longest stop s', cell: (m) => num(m.longestStopS) },
   { head: 'by ford', cell: (m) => num(m.forded, 1) },
+  { head: 'foot fording %', cell: (m) => (Number.isFinite(m.footFordShare) ? pct(m.footFordShare) : '-') },
+  { head: 'peak veh at bridge mouth (worst)', cell: (m) => `${num(m.peakBridge, 1)} (${num(m.peakBridgeMax)})` },
   { head: 'lost', cell: (m) => num(m.lost, 1) },
 ];
 

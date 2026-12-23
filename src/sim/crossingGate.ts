@@ -1,4 +1,4 @@
-import { CROSSING } from './crossingTable';
+import { CROSSING, deckShare } from './crossingTable';
 import { goalBlocked } from './goalState';
 import { FORMATION } from './formationTable';
 import { deckAt, FORD_DECKS, FORD_DECKS_AB, fordDecks, type Deck } from './fordDecks';
@@ -261,7 +261,7 @@ export function gateQueued(world: World, owner: number, deck: number, side: numb
 function letThrough(world: World, g: Gate, u: Unit, ref: DeckRef, goal: V2 | null, b: Deck): void {
   passed.set(u, ref);
   g.transit = [...g.transit, { id: u.id, at: world.time }];
-  g.nextAt = world.time + GATE.releaseS / moveScale(world); // a deck passes squads faster at the movement scale
+  g.nextAt = world.time + GATE.releaseS / (moveScale(world) * deckShare((b as { kind?: string }).kind)); // a deck passes squads faster at the movement scale; 6.0: a pontoon a share of that
   if (!goal) return;
   const far = endOf(b, -ref.side);
   const past = { x: far.x - Math.cos(b.angle) * ref.side * GATE.legPastM, z: far.z - Math.sin(b.angle) * ref.side * GATE.legPastM };

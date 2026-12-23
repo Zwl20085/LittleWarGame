@@ -5,6 +5,8 @@ import { STORM } from './storm';
 import { CROSSING } from './crossingTable';
 import { gateQueued } from './crossingGate';
 import { gated } from './stormGate';
+import { deckAt, FORD_DECKS, fordDecks, isFord } from './fordDecks';
+import { TERRAIN_MOVE } from './config';
 import { laneAcrossRiver, laneEndM } from './crowdLimits';
 import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
@@ -118,6 +120,13 @@ export const BRIDGE_CHOICE = {
   gateMaxDetour: 1.5,
   /** With the gate on, decks are compared by time: the way at the unit's speed + this (s) per unit loading the deck (measured ~6 s per squad per deck). */
   deckFlowS: CROSSING.squad.flowS,
+  /**
+   * 6.0 a ford's deck (fordDecks.stretchDecks) is weighed with the bridges for foot troops: its way counts the water at
+   * wading speed (config.TERRAIN_MOVE.ford) times this, the price of crossing exposed (PROTECTION.water).
+   */
+  fordExposure: 1.25,
+  /** A ford's deck may cost up to this x the way over the route's own deck (CORRIDOR.maxDetour for a bridge): a wide ford down the river takes the foot off a loaded bridge. */
+  fordMaxDetour: 1.5,
 } as const;
 
 interface HeldBridge { readonly b: number; readonly gx: number; readonly gz: number }
@@ -126,31 +135,38 @@ const heldBridge = new WeakMap<Unit, HeldBridge>();
 const routeDeck = new WeakMap<Unit, number>();
 const scratch: Unit[] = [];
 
-type Deck = World['terrain']['bridges'][number];
+type Deck = Pick<World['terrain']['bridges'][number], 'x' | 'z' | 'angle' | 'length'>;
 const alongDeck = (b: Deck, p: V2): number => (p.x - b.x) * Math.cos(b.angle) + (p.z - b.z) * Math.sin(b.angle);
 const acrossDeck = (b: Deck, p: V2): number => -(p.x - b.x) * Math.sin(b.angle) + (p.z - b.z) * Math.cos(b.angle);
 /** `a` and `c` lie on opposite banks of deck `b`. */
 const opposite = (b: Deck, a: V2, c: V2): boolean => alongDeck(b, a) * alongDeck(b, c) < 0;
 
-/** Index of the first bridge the route a -> pts crosses, or -1. */
-function bridgeOnRoute(world: World, from: V2, pts: readonly V2[]): number {
+/** Does the leg a -> p cut deck `b`'s cross line (the river's line there) within `hitM` of its centre? */
+function legCuts(b: Deck, a: V2, p: V2, hitM: number): boolean {
+  const ua = alongDeck(b, a);
+  const up = alongDeck(b, p);
+  if (ua * up > 0 || ua === up) return false;
+  const t = ua / (ua - up);
+  return Math.abs(acrossDeck(b, { x: a.x + (p.x - a.x) * t, z: a.z + (p.z - a.z) * t })) <= hitM;
+}
+
+/** Id of the first deck the route a -> pts crosses (a bridge's index; with `fords`, a ford deck's id from FORD_DECKS.idBase), or -1. */
+function bridgeOnRoute(world: World, from: V2, pts: readonly V2[], fords = false): number {
   const bs = world.terrain.bridges;
+  const fs = fords ? fordDecks(world) : NO_DECKS;
   let a = from;
   for (const p of pts) {
-    for (let i = 0; i < bs.length; i++) {
-      const b = bs[i];
-      const ua = alongDeck(b, a);
-      const up = alongDeck(b, p);
-      if (ua * up > 0 || ua === up) continue;
-      // Where the leg cuts the deck's cross line: within legHitM sideways of the centre.
-      const t = ua / (ua - up);
-      const cut = acrossDeck(b, { x: a.x + (p.x - a.x) * t, z: a.z + (p.z - a.z) * t });
-      if (Math.abs(cut) <= BRIDGE_CHOICE.legHitM) return i;
-    }
+    for (let i = 0; i < bs.length; i++) if (legCuts(bs[i], a, p, BRIDGE_CHOICE.legHitM)) return i;
+    for (let i = 0; i < fs.length; i++) if (legCuts(fs[i], a, p, FORD_DECKS.legHitM)) return FORD_DECKS.idBase + i;
     a = p;
   }
   return -1;
 }
+const NO_DECKS: readonly Deck[] = [];
+/** Foot troops weigh the fords with the bridges (6.0); vehicles cannot wade. */
+const wades = (u: Unit): boolean => u.def.kind !== 'vehicle';
+/** Extra way (m) a ford deck costs a wader over dry ground of the same length. */
+const fordExtraM = (b: Deck): number => b.length * (BRIDGE_CHOICE.fordExposure * (TERRAIN_MOVE.open[0] / TERRAIN_MOVE.ford[0]) - 1);
 
 /**
  * Friendly movers of `u`'s class (foot / vehicle) within loadR of deck `bi` that are bound for it: a mover
@@ -159,7 +175,7 @@ function bridgeOnRoute(world: World, from: V2, pts: readonly V2[]): number {
  * the two scored alike and nobody split off.
  */
 function deckLoad(world: World, u: Unit, bi: number): number {
-  const b = world.terrain.bridges[bi];
+  const b = deckAt(world, bi)!;
   const veh = u.def.kind === 'vehicle';
   const near = world.spatial.queryOwners(b.x, b.z, BRIDGE_CHOICE.loadR, 1 << u.owner, scratch);
   let n = 0;
@@ -183,7 +199,7 @@ function pastDeck(b: Deck, dest: V2): V2 {
 export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
   const h = heldBridge.get(u);
   if (!h) return null;
-  const b = world.terrain.bridges[h.b];
+  const b = deckAt(world, h.b);
   if (!b || Math.abs(h.gx - dest.x) > CORRIDOR.viaReachM || Math.abs(h.gz - dest.z) > CORRIDOR.viaReachM || !opposite(b, u.pos, dest)) {
     heldBridge.delete(u);
     return null;
@@ -199,30 +215,33 @@ export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
 export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2, margin = 0): V2 | null {
   if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
   const bs = world.terrain.bridges;
-  if (bs.length < 2) return null;
-  const used = bridgeOnRoute(world, u.pos, pts);
-  if (used < 0 || !opposite(bs[used], u.pos, dest)) return null;
+  const fs = wades(u) ? fordDecks(world) : NO_DECKS;
+  if (bs.length + fs.length < 2) return null;
+  const used = bridgeOnRoute(world, u.pos, pts, fs.length > 0);
+  const usedDeck = used < 0 ? undefined : deckAt(world, used);
+  if (!usedDeck || !opposite(usedDeck, u.pos, dest)) return null;
   routeDeck.set(u, used);
   const nav = world.navFor(u);
-  const proxy = (b: Deck): number => dist(u.pos, b) + dist(b, dest);
+  const proxy = (b: Deck, id: number): number => dist(u.pos, b) + dist(b, dest) + (isFord(id) ? fordExtraM(b) : 0);
   const timed = gated(world, u);
   const speed = Math.max(0.5, u.def.speed);
   const scoreOf = (c: number, load: number): number => (timed ? c / speed + (load * BRIDGE_CHOICE.deckFlowS) / moveScale(world) : c * (1 + BRIDGE_CHOICE.loadWeight * load));
-  const base = proxy(bs[used]);
+  const base = proxy(usedDeck, used);
   let best = used;
   let bestScore = scoreOf(base, deckLoad(world, u, used)) * (1 - margin);
-  for (let i = 0; i < bs.length; i++) {
-    const b = bs[i];
+  for (let k = 0; k < bs.length + fs.length; k++) {
+    const i = k < bs.length ? k : FORD_DECKS.idBase + k - bs.length;
+    const b = k < bs.length ? bs[k] : fs[k - bs.length];
     if (i === used || !opposite(b, u.pos, dest) || !nav.walkableXZ(b.x, b.z)) continue;
-    const c = proxy(b);
-    if (c > (timed ? BRIDGE_CHOICE.gateMaxDetour : CORRIDOR.maxDetour) * base) continue;
+    const c = proxy(b, i);
+    if (c > (timed ? BRIDGE_CHOICE.gateMaxDetour : isFord(i) ? BRIDGE_CHOICE.fordMaxDetour : CORRIDOR.maxDetour) * base) continue;
     const score = scoreOf(c, deckLoad(world, u, i));
     if (score < bestScore) { best = i; bestScore = score; }
   }
   if (best === used) return null;
   heldBridge.set(u, { b: best, gx: dest.x, gz: dest.z });
   routeDeck.set(u, best);
-  return pastDeck(bs[best], dest);
+  return pastDeck(deckAt(world, best)!, dest);
 }
 
 /**
@@ -233,7 +252,8 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
 export function rechooseBridge(world: World, u: Unit, goal: V2): boolean {
   if (!BRIDGE_REQUEUE_AB.on || u.path.length <= u.pathIdx) return false;
   const reach2 = BRIDGE_CHOICE.requeueReachM ** 2;
-  if (!world.terrain.bridges.some((b) => (b.x - u.pos.x) ** 2 + (b.z - u.pos.z) ** 2 <= reach2)) return false;
+  const near = (b: Deck): boolean => (b.x - u.pos.x) ** 2 + (b.z - u.pos.z) ** 2 <= reach2;
+  if (!world.terrain.bridges.some(near) && !(wades(u) && fordDecks(world).some(near))) return false;
   return chooseBridge(world, u, u.path.slice(u.pathIdx), goal, BRIDGE_CHOICE.requeueMargin) !== null;
 }
 

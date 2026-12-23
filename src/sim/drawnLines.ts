@@ -7,6 +7,8 @@ import { refund, trySpend } from './economy';
 import { addBay, bayCostP, bayExists, traceOnWorld } from './fieldworks';
 import { assignBuilders, freeHand, isLabourSite } from './fortplans';
 import { startMinefield, tierRules } from './minefields';
+import { ENGINEER_AB } from './engineerTable';
+import { startWire, wireAt, wireCost, wireSections } from './wire';
 import { assignJob, enemyNear, jobOf, startStructure, STRUCT, structureDef, structureSiteOk } from './structures';
 import { leaveTask, releaseSquad } from './tasks';
 import { Ground } from './terrain';
@@ -32,7 +34,7 @@ import type { World } from './world';
 export type LineFail = 'OUT_OF_BOUNDS' | 'BAD_TERRAIN' | 'BAD_SITE' | 'ENEMY_GROUND';
 
 export interface LineSite {
-  readonly kind: 'trench' | 'minefield' | TemplateWork;
+  readonly kind: 'trench' | 'minefield' | 'wire' | TemplateWork;
   readonly pos: V2;
   readonly facing: number;
   /** Trench bays: their ends. */
@@ -142,6 +144,7 @@ export const maxTrenchLevel = (world: World): number => beltRules(world)?.levels
 export function templateAvailable(world: World, template: DefenceTemplate): boolean {
   const rule = TEMPLATE_RULES[template];
   if (rule.minesAheadM !== null && !tierRules(world)) return false;
+  if (rule.wireAheadM != null && !ENGINEER_AB.wire) return false;
   return rule.trench <= maxTrenchLevel(world);
 }
 
@@ -161,6 +164,7 @@ export function layoutDefenceLine(world: World, owner: number, pts: readonly V2[
   const buildings: LineSite[] = [];
   const bays: LineSite[] = [];
   const mines: LineSite[] = [];
+  const wires: LineSite[] = [];
   const segments: LineSegment[] = [];
   const mid = pointAlong(pts, lengthM / 2).p;
 
@@ -199,6 +203,19 @@ export function layoutDefenceLine(world: World, owner: number, pts: readonly V2[
           || mines.some((x) => x.ok && dist(x.pos, p) < m.length_m * 0.6);
         const ok = dry(world, p) && !clash;
         mines.push({ kind: 'minefield', pos: p, facing, costP: m.cost_p, costM: m.cost_m, ok, ...(ok ? {} : { reason: 'BAD_SITE' as const }) });
+      }
+    }
+    if (!reason && rule.wireAheadM != null) {
+      const ox = Math.cos(facing) * rule.wireAheadM;
+      const oz = Math.sin(facing) * rule.wireAheadM;
+      for (const [s, e] of wireSections({ x: a.x + ox, z: a.z + oz }, { x: b.x + ox, z: b.z + oz })) {
+        const p = { x: (s.x + e.x) / 2, z: (s.z + e.z) / 2 };
+        const ex = wireAt(world, p);
+        if (ex && ex.owner !== owner) continue;
+        const c = wireCost(world, dist(s, e));
+        const ok = dry(world, p);
+        // A standing own section is taken over as it is: nothing to pay.
+        wires.push({ kind: 'wire', pos: p, facing, start: s, end: e, costP: ex ? 0 : c.p, costM: ex ? 0 : c.m, ok, ...(ok ? {} : { reason: 'BAD_SITE' as const }) });
       }
     }
     segments.push({ a, b, ok: !reason, ...(reason ? { reason } : {}) });
@@ -242,7 +259,7 @@ export function layoutDefenceLine(world: World, owner: number, pts: readonly V2[
   }
 
   bays.sort((x, y) => dist(x.pos, mid) - dist(y.pos, mid) || x.pos.x - y.pos.x || x.pos.z - y.pos.z);
-  const sites = [...buildings, ...bays, ...mines];
+  const sites = [...buildings, ...bays, ...mines, ...wires];
   const okList = sites.filter((s) => s.ok);
   const trenchM = bays.reduce((s, x) => s + dist(x.start!, x.end!), 0);
   const later = rule.trench > 1 ? levelsEstimate(world, trenchM, rule.trench) : { p: 0, m: 0 };
@@ -419,6 +436,14 @@ function startSite(world: World, f: Faction, line: DrawnLine, s: PlanSite): Fort
     if (fort) spend(line, site);
     return fort;
   }
+  if (site.kind === 'wire') {
+    if (!site.start || !site.end) return null;
+    const ex = wireAt(world, site.pos);
+    if (ex && ex.owner !== f.id) return null;
+    const fort = ex ?? startWire(world, f, site.start, site.end, site.facing, true);
+    if (fort) spend(line, site);
+    return fort;
+  }
   if (site.kind === 'trench') return null;
   const fort = startStructure(world, f, site.kind, site.pos, site.facing, 0, true);
   if (fort) spend(line, site);
@@ -488,7 +513,7 @@ export function planDrawnLines(world: World, f: Faction): void {
     }
     let hands = 0;
     for (const site of open) {
-      assignBuilders(world, [site], () => pool(world, f, line, site), site.kind === 'minefield' ? 'obstacle' : 'front');
+      assignBuilders(world, [site], () => pool(world, f, line, site), site.kind === 'minefield' || site.kind === 'wire' ? 'obstacle' : 'front');
       // The line's own engineers stay on its open sites even when the site already has its two builders.
       if (isLabourSite(world, site)) hands++; // the rear's labour builds it (fortplans.labourStep)
       for (const u of world.unitsOf(f.id)) if (jobOf(world, u) === site.id) hands++;
@@ -529,4 +554,17 @@ export function drawnSitesWaiting(f: Faction): number {
   let n = 0;
   for (const line of f.drawn?.lines ?? []) if (line.state !== 'done') n += Math.max(0, line.sites - line.built);
   return n;
+}
+
+/** 6.0 stage C (engineerJobs.ts): the works of `f`'s drawn lines that are started and not finished (fort ids). */
+export function drawnOpenSites(world: World, f: Faction): Set<number> {
+  const out = new Set<number>();
+  for (const plan of plans.get(f)?.values() ?? []) {
+    for (const s of plan) {
+      if (!s.started || s.lost || s.fortId === null) continue;
+      const fort = world.fortById(s.fortId);
+      if (fort && fort.hp > 0 && !siteDone(s, fort)) out.add(fort.id);
+    }
+  }
+  return out;
 }

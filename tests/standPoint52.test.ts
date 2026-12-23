@@ -165,10 +165,23 @@ describe('goalState', () => {
 
   it('a goal out of tolerance is unreachable from the start, whatever the status text says; the unit walks to the best point', () => {
     const u = put('medium_tank');
-    const p = offGround(u, 24, 80);
-    const best = standPoint(w, u, p, { withinM: 20 }).point;
     const nav = w.navFor(u);
-    u.pos = scan((q) => nav.regionAt(q) === nav.regionFrom(u.pos) && dist(q, best) > 40 && dist(q, best) < 80 && w.terrain.wallFree(q, best, nav.walkFn));
+    const home = nav.regionFrom(u.pos);
+    // A goal off the tank's ground with a start 40-80 m from its best point in plain view of it (6.0: with the tank's
+    // 31 degree limit and the wide rivers the first such goal of the map has no such start: the goal is found with its start).
+    let best: V2 = u.pos;
+    let start: V2 | null = null;
+    const p = scan((c) => {
+      if (nav.regionAt(c) === home || nav.reachableNear(c, home, 24) || !nav.reachableNear(c, home, 80)) return false;
+      best = standPoint(w, u, c, { withinM: 20 }).point;
+      start = null;
+      for (let r = 44; r <= 76 && !start; r += 8) for (let a = 0; a < 6.28 && !start; a += 0.4) {
+        const q = { x: best.x + Math.cos(a) * r, z: best.z + Math.sin(a) * r };
+        if (w.terrain.inBounds(q.x, q.z) && nav.regionAt(q) === home && w.terrain.wallFree(q, best, nav.walkFn)) start = q;
+      }
+      return start !== null;
+    });
+    u.pos = start!;
     moveTo(w, u, p, false, { withinM: 20 });
     u.status = 'status.occupy';
     expect(goalState(u)).toMatchObject({ state: 'unreachable', reason: 'out of tolerance' });

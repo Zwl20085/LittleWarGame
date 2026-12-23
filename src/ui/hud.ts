@@ -45,6 +45,7 @@ export class Hud {
   constructor(parent: HTMLElement, private readonly ctx: GameContext) {
     this.engineering = new EngineeringPanel(ctx);
     this.draw = new DrawTools(ctx);
+    this.draw.onEngineerTool = (tool) => this.engineering.pickTool(tool);
     this.economy = new EconomyPanel(ctx, () => this.engineering.toggle());
     this.town = new TownPanel(ctx);
     this.zone = new ZonePanel(ctx);

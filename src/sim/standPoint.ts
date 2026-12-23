@@ -1,6 +1,7 @@
 import { deckDest } from './deckLane';
 import { STAND } from './goalTable';
 import type { NavGrid } from './nav';
+import { Ground } from './terrain';
 import { offTrench, onTrenchCell } from './navWorks';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -42,6 +43,8 @@ function stands(world: World, u: Unit, nav: NavGrid, region: number, p: V2): boo
   const own = region === 0 ? nav.passableXZ(p.x, p.z) : nav.regionAt(p) === region;
   if (!own || !world.terrain.inBounds(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0) return false;
   if (u.def.kind === 'vehicle' && onTrenchCell(world.terrain, p)) return false;
+  // 6.0: nobody is told to stand in a ford (riverProfile.ts): it is waded through, slow and exposed.
+  if (world.terrain.groundAt(p.x, p.z) === Ground.Ford) return false;
   return deckDest(world, u, p) === p;
 }
 

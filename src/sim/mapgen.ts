@@ -3,6 +3,7 @@ import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { Rng } from './rng';
 import { generateRails, roadRiverCrossings, type RailApproachNote } from './railgen';
+import { arcOf, crossingsS, fordPoints, narrowed, waterClips, pointAtS, projectOnRiver, RIVER, riverLength, widthAtS, widthProfile, withFords } from './riverProfile';
 import { clamp, dist, type V2 } from './vec';
 
 export type MapSize = 'medium' | 'large';
@@ -274,6 +275,46 @@ export function generateMap(opt: GenOptions): MapDef {
   const rnz = Math.floor(D / RC) + 1;
   const edgePoint = (side: number, t: number): V2 =>
     side === 0 ? { x: t * W, z: 0 } : side === 1 ? { x: W, z: t * D } : side === 2 ? { x: t * W, z: D } : { x: 0, z: t * D };
+  const riverSurf: number[][] = [];
+  /** Lower the ground toward the river's surface: fully within `halfAt(s)` of the centre line, fading over ~`fadeM` beyond. */
+  const carveValley = (pts: V2[], surf: number[], halfAt: (s: number) => number, maxHalf = 0, fadeM = 80): void => {
+    const arc = arcOf(pts);
+    const bestD = new Float32Array(nx * nz).fill(Infinity);
+    const bestS = new Float32Array(nx * nz);
+    const reach = fadeM * 1.75;
+    const R = reach + maxHalf;
+    for (let s = 0; s < pts.length - 1; s++) {
+      const p0 = pts[s];
+      const p1 = pts[s + 1];
+      const steps = Math.max(1, Math.ceil(dist(p0, p1) / 8));
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps;
+        const px = p0.x + (p1.x - p0.x) * t;
+        const pz = p0.z + (p1.z - p0.z) * t;
+        const sv = surf[s] + (surf[s + 1] - surf[s]) * t;
+        const half = halfAt(arc[s] + (arc[s + 1] - arc[s]) * t);
+        const i0 = Math.max(0, Math.floor((px - R) / CELL));
+        const i1 = Math.min(nx - 1, Math.ceil((px + R) / CELL));
+        const j0 = Math.max(0, Math.floor((pz - R) / CELL));
+        const j1 = Math.min(nz - 1, Math.ceil((pz + R) / CELL));
+        for (let j = j0; j <= j1; j++) {
+          for (let i = i0; i <= i1; i++) {
+            const d = Math.max(0, Math.hypot(i * CELL - px, j * CELL - pz) - half);
+            const idx = j * nx + i;
+            if (d < bestD[idx]) {
+              bestD[idx] = d;
+              bestS[idx] = sv;
+            }
+          }
+        }
+      }
+    }
+    for (let k = 0; k < H.length; k++) {
+      if (bestD[k] > reach) continue;
+      const w = Math.exp(-((bestD[k] / fadeM) ** 2));
+      H[k] = Math.min(H[k], H[k] * (1 - w) + (bestS[k] + 3) * w);
+    }
+  };
   for (let tries = 0; tries < 30 && rivers.length < wantRivers; tries++) {
     const s0 = Math.floor(rng.next() * 4);
     const s1 = (s0 + 2) % 4;
@@ -297,57 +338,32 @@ export function generateMap(opt: GenOptions): MapDef {
       run = Math.min(run, hAt(p.x, p.z));
       surf.push(run);
     }
-    // Carve a valley toward the surface so the river reads as lying in low ground.
-    const bestD = new Float32Array(nx * nz).fill(Infinity);
-    const bestS = new Float32Array(nx * nz);
-    const R = 140;
-    for (let s = 0; s < ordered.length - 1; s++) {
-      const p0 = ordered[s];
-      const p1 = ordered[s + 1];
-      const steps = Math.max(1, Math.ceil(dist(p0, p1) / 8));
-      for (let k = 0; k <= steps; k++) {
-        const t = k / steps;
-        const px = p0.x + (p1.x - p0.x) * t;
-        const pz = p0.z + (p1.z - p0.z) * t;
-        const sv = surf[s] + (surf[s + 1] - surf[s]) * t;
-        const i0 = Math.max(0, Math.floor((px - R) / CELL));
-        const i1 = Math.min(nx - 1, Math.ceil((px + R) / CELL));
-        const j0 = Math.max(0, Math.floor((pz - R) / CELL));
-        const j1 = Math.min(nz - 1, Math.ceil((pz + R) / CELL));
-        for (let j = j0; j <= j1; j++) {
-          for (let i = i0; i <= i1; i++) {
-            const d = Math.hypot(i * CELL - px, j * CELL - pz);
-            const idx = j * nx + i;
-            if (d < bestD[idx]) {
-              bestD[idx] = d;
-              bestS[idx] = sv;
-            }
-          }
-        }
-      }
-    }
-    for (let k = 0; k < H.length; k++) {
-      if (bestD[k] > R) continue;
-      const w = Math.exp(-((bestD[k] / 80) ** 2));
-      H[k] = Math.min(H[k], H[k] * (1 - w) + (bestS[k] + 3) * w);
-    }
-    const fords: V2[] = [];
+    // 6.0 width profile (riverProfile.ts): its own RNG stream, so the rest of the map draws as before.
+    const profile0 = widthProfile(riverLength({ points: ordered }), new Rng(opt.seed * 31 + 977 + rivers.length * 101));
+    const profiled: RiverDef = { points: ordered, width: profile0.reduce((m, st) => Math.min(m, st.width), Infinity), fords: [], profile: profile0 };
+    // Carve a valley toward the surface so the river reads as lying in low ground (as before 6.0: later rivers and
+    // the towns read this ground; the valley is widened to the channel's own width once the towns stand, below).
+    carveValley(ordered, surf, () => 0);
+    riverSurf.push(surf);
+    // The pre-6.0 draws (one or two ford points, a 20-30 m width) are still made so the main stream is unchanged; fords
+    // now come from the profile, once the roads and rails are known (withFords below).
     const nf = 1 + (rng.chance(0.5) ? 1 : 0);
-    for (let k = 0; k < nf; k++) {
-      const p = ordered[Math.floor(rng.range(0.25, 0.75) * ordered.length)];
-      if (!nearCapital(p, 350)) fords.push(p);
-    }
-    rivers.push({ points: ordered, width: rng.range(20, 30), fords });
+    for (let k = 0; k < nf; k++) rng.range(0.25, 0.75);
+    rng.range(20, 30);
+    rivers.push(profiled);
     riverSamples.push(ordered.filter((_, i) => i % 6 === 0));
     features.push({ kind: 'river', name: names.river(), pos: ordered[Math.floor(ordered.length * 0.4)], radius: 60 });
-    for (const f of fords) features.push({ kind: 'ford', name: { zh: '浅滩', en: 'Ford' }, pos: f, radius: 20 });
   }
   // Raster of distance-to-river (16 m cells, capped at 400 m) so later queries are O(1).
   const RQ = 16;
   const qnx = Math.floor(W / RQ) + 1;
   const qnz = Math.floor(D / RQ) + 1;
   const riverDist = new Float32Array(qnx * qnz).fill(400);
-  for (const r of rivers) {
+  /** 6.0 distance to the water's edge (m; negative inside the channel), from the width profile; filled once the towns have narrowed it. */
+  const riverEdge = new Float32Array(qnx * qnz).fill(400);
+  const rasterRivers = (out: Float32Array, edge: boolean): void => {
+   for (const r of rivers) {
+    const arc = arcOf(r.points);
     for (let s = 0; s < r.points.length - 1; s++) {
       const p0 = r.points[s];
       const p1 = r.points[s + 1];
@@ -355,6 +371,7 @@ export function generateMap(opt: GenOptions): MapDef {
       for (let k = 0; k <= steps; k++) {
         const px = p0.x + ((p1.x - p0.x) * k) / steps;
         const pz = p0.z + ((p1.z - p0.z) * k) / steps;
+        const half = edge ? widthAtS(r, arc[s] + ((arc[s + 1] - arc[s]) * k) / steps) / 2 : 0;
         const R = 400;
         const i0 = Math.max(0, Math.floor((px - R) / RQ));
         const i1 = Math.min(qnx - 1, Math.ceil((px + R) / RQ));
@@ -363,12 +380,16 @@ export function generateMap(opt: GenOptions): MapDef {
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
           const d = Math.hypot(i * RQ - px, j * RQ - pz);
           const idx = j * qnx + i;
-          if (d < riverDist[idx]) riverDist[idx] = d;
+          if (d - half < out[idx]) out[idx] = d - half;
         }
       }
     }
-  }
+   }
+  };
+  rasterRivers(riverDist, false);
   const nearRiver = (p: V2): number => riverDist[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)];
+  /** Distance to the nearest water's edge (m, capped at 400; <= 0 in the channel). */
+  const nearWater = (p: V2): number => riverEdge[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)];
 
   // --- towns ---
   const slopeAt = (x: number, z: number): number => {
@@ -412,6 +433,27 @@ export function generateMap(opt: GenOptions): MapDef {
     const buildings = kind === 'city' ? 220 : kind === 'town' ? 90 : 18 + Math.floor(rng.next() * 18);
     towns.push({ x: c.p.x, z: c.p.z, r, buildings, big: kind !== 'village', kind, name: kind === 'city' ? names.city() : names.town(kind === 'town') });
   }
+
+  // 6.0 a river is narrower where a settlement stands right on it: the towns are placed as before 6.0 (70 m and more
+  // from the centre line), and a wide stretch would put their near side under water. Narrowing never floods anything.
+  rivers.forEach((r, ri) => {
+    let profile = r.profile!;
+    const L = riverLength(r);
+    for (const t of [...capitals.map((c) => ({ x: c.x, z: c.z, r: 190 })), ...towns]) {
+      const h = projectOnRiver(r, t);
+      // The water may come up to the settlement's core (half its radius, 40 m at most) less townClearM: only a place
+      // that hugs the river narrows it, and never below the narrow class.
+      const allowed = 2 * (h.d - Math.min(t.r * 0.5, 40) - RIVER.townClearM);
+      if (allowed >= RIVER.wideM[1]) continue;
+      const reach = t.r * 0.6 + RIVER.transitionM;
+      profile = narrowed(profile, Math.max(0, h.s - reach), Math.min(L, h.s + reach), Math.max(RIVER.narrowM[0], Math.round(allowed)));
+    }
+    rivers[ri] = { ...r, profile, width: profile.reduce((m, st) => Math.min(m, st.width), Infinity) };
+    // The valley floor as wide as the water now is, with a short fade beyond the banks: the towns were sited on the
+    // ground as it was, and the country away from the river keeps its pre-6.0 shape.
+    carveValley(r.points, riverSurf[ri], (at) => widthAtS(rivers[ri], at) / 2, RIVER.wideM[1] / 2, RIVER.valleyFadeM);
+  });
+  rasterRivers(riverEdge, true);
 
   // --- objectives: contested towns between capitals + one observation height ---
   const wantObj = Math.min(towns.length, 2 * n + 1);
@@ -464,16 +506,39 @@ export function generateMap(opt: GenOptions): MapDef {
       const z = j * RD;
       const sl = slopeAt(x, z);
       if (sl > 22) return Infinity;
-      const water = nearRiver({ x, z }) < 16 ? 30 : 0;
+      // 6.0 every cell of the channel costs: a road crosses square to the river and at a narrow place.
+      const water = nearWater({ x, z }) < 8 ? RIVER.roadCrossCost * (RD / RIVER.roadCrossRefM) * 2 : 0;
       return 1 + sl * sl * 0.03 + water;
     }, nodes[a], nodes[b]);
     if (path) roads.push(simplify(path, 10));
   }
 
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
+  // The rail router and its approaches ask for the distance to water: the bank's, now that the channel has a width.
   const railNet = generateRails({
-    width: W, depth: D, capitals, towns, slopeAt, nearRiver, gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
+    width: W, depth: D, capitals, towns, slopeAt, nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost, gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
     roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: opt.railApproach, onApproach: opt.onRailApproach,
+  });
+  // 6.0 fordable stretches, now that every crossing is known: narrow water away from bridges and capitals, and at
+  // least one per RIVER.fordEveryM of river (riverProfile.withFords).
+  const railLines = railNet.rails.map((l) => l.pts);
+  rivers.forEach((r0, ri) => {
+    const L = riverLength(r0);
+    // A rail line or road that only clips the water (the bank of a wide stretch swings out beside it) would get a bridge a
+    // few metres long, or lie as a spit in the river: the river is narrowed there instead, down to RIVER.railClipMinM at most.
+    let clipped = r0.profile!;
+    for (const line of [...railLines, ...roads]) {
+      for (const c of waterClips(r0, line, (p) => nearWater(p) < 40)) clipped = narrowed(clipped, Math.max(0, c.s0 - RIVER.transitionM), Math.min(L, c.s1 + RIVER.transitionM), Math.max(RIVER.railClipMinM, c.width));
+    }
+    const r: RiverDef = { ...r0, profile: clipped };
+    const profile = withFords(r.profile!, L, crossingsS(r, [...roads, ...railLines]), (s) => nearCapital(pointAtS(r, s), RIVER.fordCapitalClearM), new Rng(opt.seed * 53 + 4441 + ri * 131));
+    const fords = fordPoints(r, profile);
+    rivers[ri] = { points: r.points, width: profile.reduce((m, st) => Math.min(m, st.width), Infinity), fords, profile };
+    for (const st of profile) {
+      if (!st.fordable) continue;
+      const m = pointAtS(r, (st.s0 + st.s1) / 2);
+      features.push({ kind: 'ford', name: { zh: '浅滩', en: 'Ford' }, pos: { x: m.x, z: m.z }, radius: Math.max(20, (st.s1 - st.s0) / 2) });
+    }
   });
   const roadMask = new Uint8Array(qnx * qnz);
   // Forests keep off roads and the rail bed.
@@ -498,7 +563,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const v = fnoise.fbm(x / 300, z / 300, 3);
       if (v < 0.58) continue;
       const p = { x: x + rng.range(-10, 10), z: z + rng.range(-10, 10) };
-      if (nearCapital(p, 260) || nearRiver(p) < 30 || slopeAt(p.x, p.z) > 26) continue;
+      if (nearCapital(p, 260) || nearWater(p) < 18 || slopeAt(p.x, p.z) > 26) continue;
       if (towns.some((t) => dist(t, p) < t.r + 25)) continue;
       if (roadMask[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)]) continue;
       forests.push({ x: p.x, z: p.z, r: 24 });

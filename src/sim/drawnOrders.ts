@@ -34,7 +34,7 @@ export const DRAWN = {
 } as const;
 
 /** Works templates of a drawn defence line. */
-export const DEFENCE_TEMPLATES = ['trench1', 'trench2', 'trench3', 'trench4', 'trenchMg', 'obstacle', 'gunLine', 'strongpoint'] as const;
+export const DEFENCE_TEMPLATES = ['trench1', 'trench2', 'trench3', 'trench4', 'trenchMg', 'obstacle', 'gunLine', 'strongpoint', 'wire', 'wireTrench'] as const;
 export type DefenceTemplate = typeof DEFENCE_TEMPLATES[number];
 
 /** A building of the template (structures.ts kinds; prices and build times are those of rules.json). */
@@ -52,11 +52,14 @@ export interface TemplateRule {
   readonly ends: readonly WorkAtEnd[];
   /** Minefields end to end, this far ahead of the line (m); null = none. */
   readonly minesAheadM: number | null;
+  /** 6.0 stage C: a wire belt end to end, this far ahead of the line (m); absent / null = none (wire.ts). */
+  readonly wireAheadM?: number | null;
 }
 
 /**
  * The templates (one table; costs come from the works tables: fieldworks.bayCostP, rules.json structures, minefield,
- * belts.levels). Barbed wire is not a work of its own in this game: it comes with trench level 4 (belts.levels[3].wire).
+ * belts.levels, engineerTable.WIRE). 6.0 stage C: barbed wire is a work of its own (wire.ts, templates `wire` and
+ * `wireTrench`); a level-4 trench still brings its built-in wire (belts.levels[3].wire).
  */
 export const TEMPLATE_RULES: Record<DefenceTemplate, TemplateRule> = {
   trench1: { trench: 1, every: [], ends: [], minesAheadM: null },
@@ -76,6 +79,10 @@ export const TEMPLATE_RULES: Record<DefenceTemplate, TemplateRule> = {
     trench: 0, minesAheadM: null, every: [],
     ends: [{ kind: 'bunker', alongM: 0, backM: 0 }, { kind: 'pillbox', alongM: 22, backM: -4 }, { kind: 'pillbox', alongM: -22, backM: -4 }, { kind: 'at_emplacement', alongM: 0, backM: 20 }],
   },
+  /** A wire belt alone, on the line. */
+  wire: { trench: 0, every: [], ends: [], minesAheadM: null, wireAheadM: 0 },
+  /** A plain trench with a wire belt in front of it. */
+  wireTrench: { trench: 1, every: [], ends: [], minesAheadM: null, wireAheadM: 16 },
 };
 
 export type DrawnLineState = 'planned' | 'building' | 'blocked' | 'done';

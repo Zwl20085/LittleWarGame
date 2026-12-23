@@ -8,6 +8,8 @@ import { bankNode, GOAL_LATTICE } from './goalLattice';
 import { sameGround } from './reachSlots';
 import { ROUTE_TAIL_AB } from './routeTail';
 import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
+import { FORD_RULES } from './riverProfile';
+import { slopeSpeedMul } from './slopeTable';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
 
@@ -65,7 +67,7 @@ export function marchBias(cls: NavClass): number {
 }
 
 const groundKey = (g: Ground): keyof typeof TERRAIN_MOVE =>
-  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Mud || g === Ground.Ford ? 'mud' : 'open';
+  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Ford ? 'ford' : g === Ground.Mud ? 'mud' : 'open';
 
 /** Movement multiplier from ground type (BALANCE_SPEC §7). */
 export function groundSpeedMul(g: Ground, vehicle: boolean): number {
@@ -152,11 +154,12 @@ export class NavGrid {
     const k = j * this.nx + i;
     const g = base.ground[k] as Ground;
     this.walk[k] = 0;
-    if (g === Ground.Water) return 0;
+    // 6.0 (riverProfile.ts): a ford carries foot troops only; a vehicle needs a deck (a bridge, a pontoon: road cells).
+    if (g === Ground.Water || (g === Ground.Ford && this.cls.vehicle && !FORD_RULES.vehiclesWade)) return 0;
     const slope = base.slope[k];
     if (slope > this.cls.maxSlopeDeg) return 0;
     const mul = this.cls.mul ? this.cls.mul(g) : groundSpeedMul(g, this.cls.vehicle);
-    const slopeMul = clamp(1 - 0.02 * slope, 0.45, 1);
+    const slopeMul = slopeSpeedMul(this.cls.vehicle, slope, this.cls.maxSlopeDeg);
     // Buildings: cells mostly inside one are walls; partly built-up cells are costly, so routes
     // follow the streets (the 2 m raster in movement does the exact collision).
     const built = base.built[k];

@@ -72,6 +72,8 @@ export const TERRAIN_MOVE = {
   forest: [0.85, 0.55],
   town: [0.8, 0.55],
   mud: [0.65, 0.4],
+  /** 6.0 wading a fordable stretch (riverProfile.ts): foot troops only; the vehicle value is for a rules set that lets vehicles wade (FORD_RULES). */
+  ford: [0.45, 0.4],
 } as const;
 
 export const FRONTLINE = {
@@ -124,6 +126,8 @@ export const TERRAIN_COMBAT = {
   revealAfterFiringS: 6,
   /** Infantry on a ford or bridge cannot go to ground: suppression taken ×. */
   crossingSuppressionMul: 1.25,
+  /** 6.0 foot troops wading a ford shoot at this share of their hit chance (riverProfile.ts; their protection row is PROTECTION.water). */
+  wadingHitMul: 0.3,
   /** Observation height bonus: +3 % vision per 10 m above 10 m, at most +15 %. */
   visionPer10M: 0.03,
   visionMaxBonus: 0.15,

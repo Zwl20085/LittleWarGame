@@ -1,7 +1,9 @@
-import { onBridgeRepaired } from './bridgeCut';
+import { onBridgeRepaired, setWreck } from './bridgeCut';
+import { onEngineerDuty } from './engineerDuty';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
 import { moveTo, stop } from './movement';
-import { jobOf } from './structures';
+import { dropJob, jobOf } from './structures';
+import { ENGINEER_AB } from './engineerTable';
 import { onTransportJob } from './transportjobs';
 import { workMul } from './upgradestats';
 import type { BridgeSite as Site } from './bridgeSites';
@@ -56,6 +58,8 @@ const workers = new WeakMap<World, Map<number, number>>();
 
 /** `u` is the HQ's worker on a bridge repair (transport jobs and works leave it alone). */
 export function onRepairDuty(world: World, u: Unit): boolean {
+  // 6.0: laying charges, floating an ordered pontoon and breaching are errands of the same standing (engineerDuty.ts).
+  if (onEngineerDuty(u, world.time)) return true;
   const m = workers.get(world);
   if (!m || m.size === 0) return false;
   for (const id of m.values()) if (id === u.id) return true;
@@ -77,14 +81,33 @@ export function repairDuty(world: World, u: Unit): boolean {
     else {
       stop(u);
       if (u.moraleState === 'normal') {
-        fort.progress = Math.min(1, fort.progress + (BRIDGE_REPAIR.thinkS * workMul(u)) / BRIDGE_REPAIR.workSeconds);
-        if (fort.progress >= 1) completeRepair(world, fort);
+        creditRepair(world, fort, BRIDGE_REPAIR.thinkS * workMul(u));
       }
     }
     u.status = 'status.bridging';
     return true;
   }
   return false;
+}
+
+/**
+ * `seconds` of one engineer's work on repair site `fort`: first the wreck in the river is cleared (6.0,
+ * DEMOLITION.wreckSeconds), then the span is rebuilt; finished = the bridge is back.
+ */
+export function creditRepair(world: World, fort: Fort, seconds: number): void {
+  const i = fort.repairOf;
+  if (i === undefined) return;
+  const l = ledger(world);
+  let left = seconds;
+  if (l.wreckS[i] > 0) {
+    const use = Math.min(l.wreckS[i], left);
+    setWreck(l, i, l.wreckS[i] - use < 1e-9 ? 0 : l.wreckS[i] - use);
+    l.version++;
+    left -= use;
+  }
+  if (left <= 0) return;
+  fort.progress = Math.min(1, fort.progress + left / BRIDGE_REPAIR.workSeconds);
+  if (fort.progress >= 1) completeRepair(world, fort);
 }
 
 const fitWorker = (u: Unit | null, fort: Fort): boolean =>
@@ -100,11 +123,20 @@ function assignWorkers(world: World): void {
     if (cur !== undefined && fitWorker(world.unitAlive(cur), fort)) continue;
     let best: Unit | null = null;
     let bd: number = BRIDGE_REPAIR.workerM;
+    // 6.0 (ENGINEER_JOBS: a crossing repair is the first job): with no free engineer, the nearest one on a works job is taken off it.
+    let busy: Unit | null = null;
+    let busyD: number = BRIDGE_REPAIR.workerM;
     for (const u of world.aliveUnits) {
       if (u.owner !== fort.owner || u.def.id !== 'engineer' || !fitWorker(u, fort)) continue;
-      if (onTransportJob(world, u) || onRepairDuty(world, u) || jobOf(world, u) !== null) continue;
+      if (onTransportJob(world, u) || onRepairDuty(world, u)) continue;
       const d = dist(u.pos, fort.pos);
-      if (d < bd) { bd = d; best = u; }
+      if (jobOf(world, u) !== null) {
+        if (d < busyD) { busyD = d; busy = u; }
+      } else if (d < bd) { bd = d; best = u; }
+    }
+    if (!best && busy && ENGINEER_AB.dispatch) {
+      dropJob(busy);
+      best = busy;
     }
     if (best) m.set(fort.id, best.id);
     else m.delete(fort.id);

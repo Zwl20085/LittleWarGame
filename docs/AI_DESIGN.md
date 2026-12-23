@@ -1,133 +1,269 @@
-# AI design: command, combat, movement (5.2)
+# AI design: operations, command, combat, movement, supply (5.2, 6.0)
 
-One logic for the three layers. Written from four read-only audits of 5.1.0 (`.probe/5.2/audit/`): the
-layers worked as many separate rules that arbitrate by run order. This document is the rule to design
-against; where code and document disagree, the code is to be brought to the document or the document
-changed on purpose.
+One logic for all layers. Written from four read-only audits of 5.1.0 (`.probe/5.2/audit/`) and an audit
+of the tree on 2026-12-23 (stage C in progress: sectors, axes, defender's ladder, engineers, rivers). This
+document is the rule to design against; where code and document disagree, the code is to be brought to
+the document or the document changed on purpose. Each part says what is **as built** and what is **to do**.
 
 ## 1. The spine
 
 ```
-HQ            tasks            what is worth doing, with how much, until when
-  |  intent down: task (kind, target, force, limit)        ^ status up: forming / active / blocked / done / failed
-Front / party missions         a sector or an errand; decides how: assemble, fire and manoeuvre, hold, withdraw
-  |  intent down: unit intent (goal, success radius, aggression, may-halt)   ^ status up: arrived / cannot reach / pinned / broken
-Unit          reflexes         one ladder for every unit; then fight from a position; then move on the task
-  |  request: stand point, route                           ^ verdict: ok / moved N m / unreachable
-Movement      contracts        where a unit may stand and how it gets there
+HQ            war aims          who is the enemy, attack or defend, force budget (home, rear, line, reserve, strike)
+  |  down: Aim (posture, main effort, budget)              ^ up: operation reports, threat records, supply picture
+Operation     the battle plan   kind, objective, phases, forces by mission, supply plan, abort and culmination rules
+  |  down: Mission (kind, area or route, force, stance, tempo, limits)   ^ up: forming / ready / active / blocked(why) / done / failed, losses, supply forecast
+Mission       front / sector / party    decides how: assemble, fire and manoeuvre, hold, delay, withdraw
+  |  down: UnitIntent (goal, success radius, stance, aggression, may-halt, hold-until)   ^ up: arrived / cannot reach / pinned / broken / out of supply
+Unit          reflexes          one ladder for every unit; then fight from a position; then move on the intent
+  |  request: stand point, route, crossing pass            ^ verdict: ok / moved N m / unreachable / wait (who is before me)
+Movement      contracts         where a unit may stand, how it gets there, who goes first
 ```
+Beside the spine, read by every level and written by none of them: the **supply network**
+(`SUPPLY_DESIGN.md`: links, depots, the supply trace, the three states) and the **estimates** of axiom 4.
 
 Each level decides only its own level. Intent goes down as typed data with one owner; status comes back
 up; nothing fails silently.
 
-## 2. Axioms (all three layers)
+**Operation kinds** (one type, `Operation { id, kind, objective, phase, missions[], supply, startedAt,
+limits }`):
 
-1. **One owner per unit.** A unit belongs to exactly one task (a front is a long-lived task). Only the
-   owner changes its role; taking a unit is a transfer the loser is told about.
+| Kind | Phases | Missions it owns |
+|---|---|---|
+| hold line | man, thicken, fall back in order | sector missions, local reserves |
+| axis (single thrust) | plan, assemble, prepare, break in, exploit, consolidate | attack mission, flank guards, route-open (engineers), supply point |
+| pincer | as axis for two arms, then close, then reduce the pocket | two attack missions with one closing point, blocking mission at the junction |
+| breakthrough and exploit | break in (infantry, guns), pass through (armour), exploit | attack mission, exploitation mission, shoulders |
+| counter-stroke | wait, commit, strike the neck or the base, hand back | operational reserve, attack mission |
+| withdrawal | rearguard, march, occupy the new line, demolitions | delay mission, march missions, demolition jobs |
+| relief / break-out | fix, strike toward the pocket from both sides | attack mission outside, attack mission inside |
+| siege (capital or fortress) | invest, prepare, storm, reduce | investment and exit-block missions, assembly, storm waves |
+| raid | infiltrate, strike, return | one party; target from the supply network |
+| secure rear, garrison | standing | occupation parties, garrisons, guards on supply links |
+
+The operation decides **where, with what, when and in which phases**. The mission decides **how**. An
+operation is planned once against four checks, and fails at planning with a reason rather than in the
+field: force ratio (`strengthAt`), route (reachable for every class in the force), crossing capacity
+(axiom 10) and supply (axiom 9).
+
+**Typed data at each boundary** (to do unless marked):
+
+- `Mission { id, operationId, kind: hold | screen | delay | attack | exploit | block | occupy | reserve |
+  escort | build, area or route, force, stance, tempo: deliberate | fast, mayWithdraw, holdUntil, limits }`.
+- `UnitIntent { goal, successM, stance: march | advance | assault | hold | delay | withdraw, aggression,
+  mayHalt: free | bounds | never, holdUntil, facing }`. As built: only `Aggression { losingK, presses,
+  leashM }` (`squadTable.ts`), chosen from `opRole` and the *front's* posture, plus a slot or `opTarget`.
+  Stance, may-halt, tempo and hold-until do not exist; a unit under an axis order has no intent at all (section 7, item 1).
+- Status up from a unit: `goalState` (as built), squad combat state (as built), supply state (stage D).
+- Status up from a mission and an operation: the task states (as built for `occupy`, `axis`, `sector`)
+  with a reason. Reasons to add: `noSupply`, `noCrossing`, `culminated`, `cutOff`.
+
+## 2. Axioms
+
+1. **One owner per unit.** A unit belongs to exactly one mission; a mission to one operation; the HQ
+   reserve is a mission. One function, `transfer(unit, mission, reason)`, is the only writer of the
+   ownership fields (`frontId`, `opRole`, `taskId`, `spearhead`, sector membership, engineer duty, an
+   AI order in `manual`); the loser is told. Priority between claimants is one table read by `transfer`,
+   never the order in which planners run. `Unit.manual` is the player's direct order only.
 2. **A goal is a contract.** It is validated when issued (reachable for that unit class, inside the
    order's success radius), it reports `ok / moved / unreachable / blocked`, and the issuer must handle
-   the failure. A failed goal is never re-issued unchanged.
-3. **One reflex ladder.** Every foot unit, crew and tank runs the same ladder whatever its role. A role
-   supplies only a goal and an aggression level, never its own reflexes.
+   the failure. A failed goal is never re-issued unchanged. The same holds one level up: an operation is
+   validated when planned.
+3. **One reflex ladder.** Every foot unit, crew and tank runs the same ladder whatever its mission. A
+   mission supplies an intent, never its own reflexes, and no order bypasses the ladder.
 4. **One estimate of each thing.** One strength estimate (units + works + terrain + supply), one place
-   value, one protection table, one reachability service, one crossing model. No second copy with its
-   own constants.
+   value, one protection table, one reachability service, one crossing model, one supply state. No second
+   copy with its own constants.
 5. **Hysteresis by construction.** Every switch has an enter and a leave value; commit thresholds differ
-   from abort thresholds; tasks and group goals have a minimum life and change only on an event.
+   from abort thresholds; operations, missions and group goals have a minimum life and change on an event.
 6. **Suppression buys movement.** In contact nobody walks at an unsuppressed enemy; movement is fire and
    manoeuvre, and it ends in close assault or in one side breaking.
-7. **What is simulated is what is drawn.** The squad's combat state lives in the sim and the renderer
-   shows that state.
-8. **Numbers in tables, mechanisms behind switches,** shared names for shared meanings.
+7. **What is simulated is what is drawn.** Squad combat state, supply state, pockets and supply lines
+   live in the sim and the renderer shows that state.
+8. **Numbers in tables, mechanisms behind switches,** shared names for shared meanings. A switch that
+   has been off for a release is deleted with its code.
+9. **An operation is planned with its supply.** It names the depot that feeds it and the route from
+   there, it starts only when that route can carry what its force will use, it carries its supply point
+   and its engineers forward, and it stops (culminates) when delivered / used falls below 1. Targets are
+   valued by what they cut as well as by what they are.
+10. **One movement arbiter.** A group move is one request: a route per unit class, the crossings on it,
+    and passes at each crossing from one queue for all traffic in priority order (assault, reinforcement,
+    engineers for that crossing first of all, supply, rear). A plan that needs more crossing capacity than
+    exists in its time is refused or split before it is issued.
+11. **Encirclement is connectivity.** Units are free; there is no hex to surround. A unit, a front or
+    an arm is in supply when a trace exists from a source to it over ground the enemy does not deny. No
+    trace is a pocket. The trace has three grades (open, interdicted, cut), is computed per area, never
+    per unit, and is the only definition of "surrounded" and "rear cut" (`SUPPLY_DESIGN.md` section 5).
 
-## 3. Command
+## 3. Operations and command
 
-- **Task list at HQ, persistent.** `Task { id, kind, target, value, need (force), risk, state, owner,
-  issuedAt, reviewAt }`. Everything that takes units goes through it. States: proposed, forming, en route,
-  active, blocked, done, failed. A blocked or failed task says why (no force, cannot reach, outmatched,
-  no supply).
-- **Force budget.** HQ splits the army into home, rear and economy, fronts, reserve, with floors and
-  ceilings from one table. Planners draw from their budget, not from "whatever line squads are free".
-- **Standing tasks.** SECURE-REAR (take and retake every settlement behind the own front line; its own
-  small force fed from new production; never cut by finisher, duel or home-guard draws; replaces losses;
-  retries by another route or reports), SCREEN-REAR (raiders, infiltrators, convoys: one picture of rear
-  threat), DEFEND-CAPITAL.
-- **Sector tasks.** ADVANCE, ASSAULT (fortified place or line: needs mass, artillery and supply against
-  belt strength), HOLD / FORTIFY, WITHDRAW, RAID, GARRISON, BUILD, SUPPLY-PREPARE.
-- **Value and strength.** `placeValue(place)` = income + population + position + buildings; `strengthAt
-  (place or line)` = known units + works (belt level) + terrain + supply state. Used by HQ, theatre and
-  fronts alike. A safe neutral place is a task with small need, not a competitor of a contested town for
-  one cap.
-- **Capture is part of the mission.** Whoever holds a mission on an unowned place puts an eligible
-  infantry squad inside the capture radius; that is a slot rule, not luck.
-- **Graded, not binary.** A sighting near a place raises the need of its task; it does not turn the task
+**As built.** The HQ think (`command.thinkHighCommand`, 5 s) runs in this order: sectors and budget
+(`sectors.ts`), home defence (`homeguard.ts`), axes (`sectorAxis.ts`), engineer road jobs, SECURE-REAR
+(`rearTask.ts`), garrisons and occupations, stale units, directive, theatre (`theatre.ts`: one order per
+front). Then every tick `drawnAxis.stepAxisTasks`, `roamHunt`, `exitBlock`, and every 2 s
+`fronts.thinkFronts` (sectors again, rear guards and raids, economic and rail raids, doctrine pincer,
+then per front: recall, doctrine operation, spearhead, slots). The task board (`tasks.ts`) carries
+`secureRear`, `occupy`, `axis`, `sector` (and, in progress, `reserve` and `operation`).
+
+**To do.**
+- **The task board becomes the operation list.** Everything that takes units is a mission under an
+  operation. States: proposed, forming, ready, active, blocked, done, failed, with a reason.
+- **Force budget.** One table splits the army into home, rear and economy, line (screens and local
+  reserves), operational reserve and strike force, with floors and ceilings. Planners draw from their
+  share, not from "whatever line squads are free". As built for the line only (`sectors.budget`,
+  `attackForce`).
+- **One chooser of objectives.** The HQ's operation planner chooses every attack objective. Fronts stop
+  choosing their own (`fronts.nextTarget`, the theatre's attack orders, `sectorAxis.pickAxis` and the
+  doctrine pincer are four choosers today).
+- **The front is the executor of an attack mission.** An axis is not a list of per-unit orders: its force
+  is a party with the front machinery (assembly and waves, mass on the axis, armour block, spearhead,
+  crossing staging, supply point, commander). The operation gives it the phase line to reach; the party
+  reports. See section 7.
+- **Standing operations.** SECURE-REAR (as built), SCREEN-REAR (one picture of rear threat: raiders,
+  infiltrators, roaming bodies, threats to supply links), DEFEND-CAPITAL.
+- **The defender's ladder** (`defenceTable.ts`, in progress: detect, thicken, operational reserve,
+  shoulders, counter-attack, trade space) is the phase logic of the hold-line and counter-stroke
+  operations. Two additions: the counter-stroke aims at the **neck** of the enemy's corridor, read from
+  the supply trace, and "trade space" also triggers when the trace of our own sectors is about to be cut.
+- **Value and strength.** `placeValue(place)` = income + population + position + buildings + depot value
+  + what holding it cuts. `strengthAt` = known units + works + terrain + supply state. Used by all.
+- **Capture is part of the mission** (as built, `frontCapture.ts`, `captureTask.ts`).
+- **Graded, not binary.** A sighting near a place raises the need of its mission; it does not turn it
   into one that sends nobody.
 
 ## 4. Combat
 
-**Reflex ladder** (first that applies wins; identical for line squads, errand squads and crews):
+**Reflex ladder** (first that applies wins; identical for every mission; as built in `squadLadder.ts`
+for foot and crews, except where section 7 says an order bypasses it):
 1. survive: rout, break contact when broken
-2. binding order, inside survival limits
+2. binding intent, inside survival limits (`mayHalt: never` on a deck; `holdUntil` on a post)
 3. react to fire: nearest cover within reach, else go to ground; leave a beaten zone
 4. react to armour: get out of the open, stand off, use close ground
 5. fight from a position
-6. move on the task
+6. move on the intent
 
-**Squad combat state** (in the sim, in the snapshot, sent to the renderer): `march, advance, fire, bound,
-assault, pinned, withdraw, broken`.
+**How the intent bends the ladder** (to do; today the row is picked from `opRole` and the front's posture):
 
-**Fire and manoeuvre.** Squads of one front in contact with the same enemy form a fire group of 3-4 with
-its MG: a base of fire (stays, longest range, suppresses) and an assault element (moves by covered ground,
-to a flank when there is one). The group commits together: the assault element bounds only while the
-target is suppressed; it assaults inside about 30 m; the base shifts fire. Timed bounds by unit id are
-replaced.
+| Stance | Presses | Tank and fire reflexes | Halts to fire | Leaves its place |
+|---|---|---|---|---|
+| march | no | cover, then on | no; breaks contact | freely |
+| advance | yes, by fire groups | cover within the leash | by bounds | forward only |
+| assault (arm of a pincer, storm wave) | yes | goes on while its own AT is near | bounds; never on a deck | forward only; a stalled group reports `blocked` |
+| hold (screen, post, shoulder) | no | stays in its work; out of the open only | yes | never before `holdUntil`, except rung 1 |
+| delay (rearguard) | no | as hold | yes | back one bound when the mission says, in turn |
+| withdraw | no | as march | return fire only | to the new line |
 
-**Positions, not slots.** Once in contact a squad's slot is only the anchor of a search: it takes the
-best position within tens of metres by cover and field of fire, and men are placed on the cover object.
+**Squad combat state** (as built): `march, advance, fire, bound, assault, pinned, withdraw, broken`.
 
-**Suppression, morale, close assault.** A suppressed squad loses much of its output; a pinned one almost
-all. Squads break at about half strength or under flanking fire, and withdraw. Inside about 30 m of a
-suppressed defender a short close assault (grenades largely ignore trench and house protection) decides
-it: the defender is destroyed or driven out. No surrender mechanic this round.
+**Fire and manoeuvre** (as built, `fireGroups.ts`). Squads in contact with the same enemy form a fire
+group of 3-4 with its MG: a base of fire and an assault element. The group commits together: the assault
+element bounds only while the target is suppressed; it assaults inside about 30 m; the base shifts fire.
+Timed bounds by unit id are replaced (they survive in `fireHalt.ts` for units outside the ladder).
+
+**Positions, not slots.** Once in contact a squad's slot is only the anchor of a search for the best
+position within tens of metres by cover and field of fire.
+
+**Suppression, morale, close assault** (as built). A suppressed squad loses much of its output; a pinned
+one almost all. Squads break at about half strength or under flanking fire, and withdraw. A close
+assault inside about 30 m of a suppressed defender decides it.
+
+**Supply state** (stage D): STRETCHED lowers aggression one step (no `presses` outside an assault
+mission); CUT turns the mission to all-round hold, rout goes toward the trace's source instead of the
+capital, and a mission with `mayWithdraw` falls back toward supply.
 
 **Direction counts for everyone.** Flank and enfilade fire on foot troops is worth more; trench and
-works protection is directional.
+works protection is directional. **One protection table** (`protection.ts`, as built).
 
-**One protection table**: level -> hit, damage, suppression, blast, used by terrain, works and buildings.
-
-**Arms triangle** (targets for the balance pass, tuned in the lab at equal cost): infantry loses to tanks
-in the open and beats them in close ground; a prepared AT gun beats a tank frontally and loses when
-flanked or located; artillery suppresses hard and kills the dug-in slowly; an infantry attack fails at
-1:1, succeeds at 2:1 with a base of fire against field cover, and needs 3:1 or artillery against a
-trench; each trench level raises that price.
+**Arms triangle** (targets for the balance pass at equal cost): infantry loses to tanks in the open and
+beats them in close ground; a prepared AT gun beats a tank frontally and loses when flanked; artillery
+suppresses hard and kills the dug-in slowly; an infantry attack fails at 1:1, succeeds at 2:1 with a
+base of fire against field cover, and needs 3:1 or artillery against a trench.
 
 ## 5. Movement
 
-- **One reachability service.** `standPoint(unit, wanted, opts) -> { point, verdict: 'ok' | 'moved' |
-  'unreachable', movedM }`: the nearest point the unit can stand on and reach (its class's connected
-  ground, not in a house, not on a trench band for vehicles, on the deck axis when on a deck), within
-  `opts.withinM` of `wanted` (e.g. the capture radius). Every producer of slots and goals and `moveTo`
-  itself use it, once, after all other adjustments. Bare `nearestPassable` is not a goal validator.
-- **Goal status.** `goalState(unit) -> 'moving' | 'arrived' | 'blocked' | 'unreachable'` with the reason;
-  issuers read it; `status` text is display only and never the carrier of state.
-- **Route choice by unit class through cost weights**: roads as preference for wheels and tracks (and
-  for motorised infantry while mounted), fords, trench bands; march or deployed is a property of the
-  order with hysteresis, not a per-plan sight test.
-- **Commitment.** Approach points, lane vias, flank waypoints and group slots change only on a real
-  change (enter / leave thresholds); a group shares one route and one via.
-- **One crossing model.** A deck (bridge or ford) has an approach, one lane per direction, a capacity
-  and a queue; column, files, lane choice and gate all read that one object. Opposing traffic keeps to
-  its side.
+- **One reachability service** (as built, `standPoint.ts`): `standPoint(unit, wanted, opts) -> { point,
+  verdict, movedM }`. Every producer of slots and goals and `moveTo` itself use it. Bare
+  `nearestPassable` is not a goal validator.
+- **Goal status** (as built, `goalState.ts`): `moving | arrived | blocked | unreachable` with the reason.
+- **Route choice by unit class through cost weights**; march or deployed is a property of the order.
+- **Commitment.** Approach points, lane vias, flank waypoints and group slots change only on a real change.
+- **One crossing model, one arbiter** (to do; axiom 10). A deck (bridge, pontoon or ford) has an
+  approach, one lane per direction, a capacity from `crossingTable.ts` and **one queue**. As built there
+  are five deciders: `crossingGate.ts` (every front's squads; switched off), `stormGate.ts` (capital
+  storms only), `crossingTraffic.ts` (trucks only; waits for fighting units), `corridor.chooseBridge`
+  (each unit by itself, by deck load), `column.ts` (files on the deck). They become one service:
+  `routePlan(group, dest) -> { routes by class, decks, timeToPassS, verdict }` when a mission is issued,
+  and `pass(unit, deck)` on the way.
+- **Group moves.** An operation's assembly area, start line, route and march order are part of the
+  attack mission. Order of march over a crossing: engineers for that crossing, assault infantry, armour,
+  guns, supply. The plan is refused when `timeToPassS` exceeds the phase's time, or split over decks.
 - **Waits time out.** Any wait (gate, column, halt) is visible to the owner and ends in `blocked`.
 
-## 6. Order of work
+## 6. Where every planner goes
 
-Round 5.2, part 1 (in progress as of 2026-12-23): reachability service and goal status; infantry slots on reachable ground;
-occupy and front missions as contracts; SECURE-REAR with its own force; the single reflex ladder for
-errand squads and crews; squad combat state and renderer posture; fire groups with base of fire and
-assault element; suppression, break and close assault; hysteresis on the known flip-flops; direction
-lanes on decks.
-Part 2: the HQ task list for every planner and the force budget; one rear-threat picture; belt strength
-in every strength test; supply as an input to command; the single movement arbiter; fewer special modes.
-The supply model is chosen: Plan B (`SUPPLY_DESIGN.md`; owner, 2026-12-23). Balance of the arms triangle
-with resources and supply follows it, at stages D and E of `V6_DESIGN.md` section 7.
+Keep = stays as it is. Mission = becomes a mission kind or its executor under an operation. Order: the
+work package of section 8.
+
+| Module | Today | Place in the spine | Order |
+|---|---|---|---|
+| `command.ts` thinkHighCommand, `directive.ts`, `strategyai.ts`, `warFocus.ts`, `press.ts` | HQ think, mood, directive, whom to press | HQ: war aims and budget. Keep; it stops dealing units itself | P2 |
+| `tasks.ts` | task board | the operation and mission list | P1 |
+| `sectors.ts`, `sectorTable.ts`, `sectorContact.ts`, `sectorLine.ts`, `squadFrontage.ts` | line, budget, posts | hold-line operation; sector = mission `screen`/`hold`. Keep; posts set the unit intent | P1 |
+| `defenceTable.ts` and its planner (in progress) | threat ladder, reserve, counter-attack | phases of hold line; counter-stroke operation | P1 |
+| `sectorAxis.ts`, `drawnAxis.ts` | AI and drawn axes as per-unit manual orders | operation planner (where, what, when) + attack mission run by a party | P1 |
+| `drawnLines.ts`, `drawnOrders.ts` | drawn defence line | player-made hold mission and build mission. Keep | - |
+| `theatre.ts`, `theatreq.ts`, `frontops.ts`, `frontresponse.ts`, `compliance.ts` | fronts opened per axis, one order each, answers to the directive | fronts become parties of operations; target choice moves to the operation planner; compliance becomes the mission's `blocked(reason)` | P2 |
+| `fronts.ts` planFront, `frontslots.ts`, `frontLineHold.ts`, `frontTiers.ts`, `armour.ts`, `pickets.ts` | slots, push or hold by local ratio, armour block | executor of attack and hold missions (the "how"). Keep; `nextTarget` and the push decision's own strength sums go | P2 |
+| `frontAssembly.ts`, `frontSpear.ts` | assembly line and waves; spearhead | phases assemble and exploit of an attack mission. Keep as executors; any attack mission may use them | P2 |
+| `doctrine.ts`, `doctrineai.ts`, `flankGoal.ts` | flank, pincer, infiltrate, siege per front | flank = a how of the attack mission; pincer merges into the pincer operation; infiltrate = raid; siege = siege operation | P2 |
+| `storm.ts`, `stormGate.ts`, `duelStorm.ts` | capital siege and storm | siege operation (invest, prepare, storm, reduce); its strength forecast merges into `strengthAt`; the gate into the arbiter | P3 |
+| `encircle.ts`, `exitBlock.ts` | settlements round the capital; exit posts | investment and block missions of the siege operation; targets come from the supply trace | P3 |
+| `duelSweep.ts`, `rearTask.ts`, `captureTask.ts`, `rearSet.ts` | occupation parties | secure-rear and occupation operation. Keep; merge the sweep into it | P3 |
+| `roam.ts`, `roamHunt.ts`, `infiltration.ts`, `zoc.ts` | hunts, rear screen, zone of control | SCREEN-REAR operation with one threat picture; `zoc.ts` keeps and feeds the denial field | P3 |
+| `operations.ts`, `econwar.ts`, `railraid.ts` | rear guards on the convoy route, raids | guard-supply mission and raid operation; targets from `supplyNet` | D |
+| `homeguard.ts`, `home*.ts`, `capitalGates.ts` | forecast, recall, home ring | DEFEND-CAPITAL operation. Keep; recall goes through `transfer` | P2 |
+| `cityai.ts` balanceReserves, `liftRide.ts`, `muster.ts` | reinforcements by need | HQ budget: reinforcement mission to an operation; none into a pocket | P2, D |
+| `behavior.ts` decide, `squadLadder.ts`, `squadMind.ts`, `fireGroups.ts`, `closeAssault.ts`, `tactics*.ts`, `crewai.ts` | the ladder and the roles | Unit level. Keep; `runManual` goes under the ladder; role rows become stances | P1 |
+| `fireHalt.ts` timed bounds, `roleFire.ts`, the `!LADDER_AB.on` branches | 5.1 rules beside the ladder | Retire | P1 |
+| `movement.ts`, `nav*.ts`, `standPoint.ts`, `goalState.ts`, `reach*.ts`, `groupOrder.ts`, `formation.ts`, `march.ts` | movement | Keep | - |
+| `crossingGate.ts`, `stormGate.ts`, `crossingTraffic.ts`, `corridor.ts` chooseBridge, `column.ts` | five crossing deciders | merge into the one arbiter; `crossingTable.ts` stays the table | P3 |
+| `convoy.ts`, `supply.ts`, `settlements.ts`, `capitalCutOff.ts` | trucks by need per front; stocks | Supply network (stage D). Supply point per mission, along the route; `supply.rebuildSupply` deleted; capital cut-off becomes a case of the trace | D |
+| `engineering.ts`, `engineerJobs.ts`, `engineerDuty.ts`, `breach.ts`, `pontoon.ts`, `demolition.ts`, `bridgeRepair.ts`, `transportjobs.ts` | one ranked job list | build and route-open missions; jobs of an operation rank above rear work. Keep the list | P1, D |
+| `tankDesant.ts`, `transport*.ts`, `rail*.ts` | lifts | movement services. Keep | - |
+
+## 7. As built: where the layers do not fit (audit of 2026-12-23)
+
+1. **An axis order bypasses the ladder.** The axis gives each unit `manual` move and attack-move legs
+   (`drawnAxis.assemble`, `advance`). `behavior.decide` returns at `runManual` before retreat, rearm,
+   muster, engineer duty and `climb`. So an axis force has no fire groups, no close assault, no tank or
+   shell reflex, never falls back to recover or to rearm, and resumes its leg alone after a rout. Foot
+   advance by the 5.1 timed bounds. Its engineers can never breach (`breach.fit` wants `!u.manual`).
+2. **Two attack machines.** The front planner still attacks with the rest (`fronts.planFront`: push by
+   local ratio, assembly, spearhead, storm), toward an objective chosen elsewhere, and counts the axis
+   units in its own strength (`strengthOf(units)`).
+3. **Ownership is a convention.** Fifteen modules write `opRole`; six write `spearhead`; sector membership
+   is two WeakSets; an axis is found by comparing destinations. Others must remember `!u.manual`,
+   `!onScreen(u)`. Reserves are `onSector` but not `onScreen`, so hunts, raids, spearheads and the home
+   guard may take them. `sectors.leaveSector` has no caller.
+4. **The sector's intent does not reach the squad.** `squadLadder.roleOf` reads the front's posture: a
+   screen squad of a pushing front `presses` and bounds forward off its post; a sector that falls back
+   in order moves the post, and a squad in contact stands and fights where it is.
+5. **No operation checks its route or its crossings.** `pickAxis` scores straight-line distance and
+   known strength; `openAxisTask` validates with `nearestPassable`; a blocked axis is noticed after
+   120 s without progress and recalled at 180 s.
+6. **Supply and operations exchange almost nothing** (list in `SUPPLY_DESIGN.md` section 5.1). The one
+   seam is `supplyLines.ts` (stage C: a road route from the capital, read by the pincer's junction choice).
+
+## 8. Order of work
+
+Round 5.2 part 1 (done): reachability service and goal status; slots on reachable ground; occupy and
+front missions as contracts; SECURE-REAR with its own force; the single ladder for errand squads and
+crews; squad combat state; fire groups; suppression, break and close assault; direction lanes on decks.
+6.0 stages A-C (done or in progress): crossing table and truck traffic; sectors, budget, axes, drawn
+orders; rivers, pontoons, demolition, engineers' job list; the defender's ladder.
+
+| Package | Content | When |
+|---|---|---|
+| P1 | `transfer` and the owner field (axiom 1); `UnitIntent` with stance, may-halt, hold-until; axis force under the ladder (no AI use of `manual`); sector and reserve intents reach the ladder; operation type on the task board with plan checks for route and crossing time; retire the code beside the ladder | before stage D |
+| D | supply network, trace and states; the query API; operations planned with and against supply; supply point per mission; pockets, break-out and relief; guard-supply missions (`SUPPLY_DESIGN.md` sections 5 and 7) | stage D |
+| P2 | one chooser of objectives; fronts as parties of operations; force budget for every planner; one strength estimate everywhere (the copies listed in `V6_DESIGN.md` 3.1) | with stage D, after its step 1 |
+| P3 | the one movement arbiter; siege operation from storm, duel storm, encircle and exit block; SCREEN-REAR from hunts and infiltration | stage E |

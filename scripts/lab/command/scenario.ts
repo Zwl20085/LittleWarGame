@@ -35,11 +35,27 @@ export interface Scenario extends BaseScenario {
   /** The doctrine of the western and of the eastern HQ (src/sim/doctrines.ts DOCTRINE_IDS); the same for both unless given. */
   readonly doctrines: readonly [string, string];
   readonly armies: readonly Army[];
+  /** Places whose owner differs from the arena's (place id -> side): a salient. Ids: v<side>_<0..4> north to south. */
+  readonly placeOwners: Readonly<Record<string, number>>;
+  /** Scripted operations (the same calls the HQ's planner makes): at `atS`, `side` attacks with `share` of its attack force. */
+  readonly orders: readonly Order[];
+}
+
+/** axis: from `from` to `to`. pincer: two arms from `from` and `from2` that meet at `to`. Metres from the map's middle. */
+export interface Order {
+  readonly side: 0 | 1;
+  readonly atS: number;
+  readonly kind: 'axis' | 'pincer';
+  readonly from: { readonly x: number; readonly z: number };
+  readonly from2: { readonly x: number; readonly z: number };
+  readonly to: { readonly x: number; readonly z: number };
+  readonly share: number;
 }
 
 export const LIMITS = { maxUnits: 320, halfX: 900, halfZ: 700 } as const;
 const DEFAULTS = { map: 'open', riverM: 40, fordZ: 400, durationS: 180, armyScale: 0, shape: 'blob', lengthM: 1200 } as const;
-const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies']);
+const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders']);
+const ORDER_KEYS = new Set(['side', 'atS', 'kind', 'from', 'from2', 'to', 'share']);
 const ARMY_KEYS = new Set(['side', 'units', 'shape', 'at', 'lengthM']);
 
 function army(v: unknown, data: GameData, at: string): Army {
@@ -68,6 +84,26 @@ function doctrinesOf(v: unknown, at: string): [string, string] {
   return [v[0] as string, v[1] as string];
 }
 
+function order(v: unknown, at: string): Order {
+  const o = obj(v, at);
+  known(o, ORDER_KEYS, at);
+  const pt = (k: string): { x: number; z: number } => {
+    const p = obj(o[k] ?? {}, `${at}.${k}`);
+    return { x: numberOf(p, 'x', 0, -1400, 1400, `${at}.${k}`), z: numberOf(p, 'z', 0, -LIMITS.halfZ, LIMITS.halfZ, `${at}.${k}`) };
+  };
+  const side = numberOf(o, 'side', 0, 0, 1, at);
+  return { side: side === 1 ? 1 : 0, atS: numberOf(o, 'atS', 20, 0, 300, at), kind: choice(o, 'kind', 'axis', ['axis', 'pincer'] as const, at), from: pt('from'), from2: pt('from2'), to: pt('to'), share: numberOf(o, 'share', 0.6, 0.05, 1, at) };
+}
+
+function owners(v: unknown, at: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(obj(v ?? {}, at))) {
+    if (!/^v[01]_[0-4]$/.test(id) || (n !== 0 && n !== 1)) throw new Error(`${at}.${id}: expected v<0|1>_<0..4>: 0 or 1`);
+    out[id] = n;
+  }
+  return out;
+}
+
 export const countOf = (a: Army): number => Object.values(a.units).reduce((x, y) => x + y, 0);
 
 export function parseScenario(raw: unknown, data: GameData, group = 'file'): Scenario {
@@ -79,6 +115,7 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
     ...base, map: choice(o, 'map', DEFAULTS.map, MAPS, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
     fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 20, 300, base.id),
     armyScale: numberOf(o, 'armyScale', DEFAULTS.armyScale, 0, 100, base.id), doctrines: doctrinesOf(o.doctrines, base.id), armies: o.armies.map((a, i) => army(a, data, `${base.id}.armies[${i}]`)),
+    placeOwners: owners(o.placeOwners, `${base.id}.placeOwners`), orders: Array.isArray(o.orders) ? o.orders.map((x, i) => order(x, `${base.id}.orders[${i}]`)) : [],
   };
   const n = sc.armies.reduce((a, g) => a + countOf(g), 0);
   if (n > LIMITS.maxUnits) throw new Error(`${sc.id}: ${n} units, the command lab takes ${LIMITS.maxUnits} (it must stay a run of seconds)`);

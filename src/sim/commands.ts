@@ -14,6 +14,7 @@ import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
 import { applyDrawn } from './commands/drawn';
+import { applyEngineer } from './commands/engineer';
 import type { DefenceTemplate } from './drawnOrders';
 
 /**
@@ -77,14 +78,24 @@ export type Command =
   | { type: 'assignLineEngineers'; lineId: number; unitIds: number[] }
   /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
   | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[] }
-  | { type: 'cancelAttackArrow'; taskId: number };
+  | { type: 'cancelAttackArrow'; taskId: number }
+  /**
+   * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay
+   * them; `blow`: fire as soon as they are ready), fire them, take them off; a pontoon across the river at `pos`.
+   */
+  | { type: 'prepareDemolition'; site: number; unitIds?: number[]; blow?: boolean }
+  | { type: 'blowBridge'; site: number }
+  | { type: 'cancelDemolition'; site: number }
+  | { type: 'buildPontoon'; pos: V2; unitIds?: number[] }
+  | { type: 'cancelPontoon'; fortId: number };
 
 export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
   | 'LOCKED' | 'INSUFFICIENT_M' | 'INSUFFICIENT_P' | 'OUT_OF_BOUNDS' | 'NO_ORDER' | 'NO_FRONT' | 'NO_SLOT' | 'CONTESTED'
   | 'LINE_SHORT' | 'LINE_ONLY_FORTIFY' | 'BAD_SITE' | 'MAX_LEVEL' | 'BUSY'
   | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'HAS_STATION' | 'TRANSPORT_OFF'
-  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF';
+  | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF'
+  | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR';
 
 export interface CommandEnvelope {
   readonly commandId: number;
@@ -165,5 +176,11 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'drawAttackArrow':
     case 'cancelAttackArrow':
       return applyDrawn(match, f, c);
+    case 'prepareDemolition':
+    case 'blowBridge':
+    case 'cancelDemolition':
+    case 'buildPontoon':
+    case 'cancelPontoon':
+      return applyEngineer(match, f, c);
   }
 }

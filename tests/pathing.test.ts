@@ -46,9 +46,10 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     const b = nav.nearestPassable(world.cityOf(1).exit, 40)!;
     expect(nav.regionAt(a)).toBeGreaterThan(0);
     if (nav.regionAt(a) === nav.regionAt(b)) expect(nav.connected(a, b)).toBe(true);
-    // A water cell is in no region; a goal there snaps to the unit's own ground.
+    // A water cell is in no region; a goal there snaps to the unit's own ground. (x and z run between nav cells: the
+    // point the cell of (x, z) is sampled at must be water too; 6.0 rivers are wide enough for the difference to show.)
     let water: V2 | null = null;
-    for (let z = 100; z < t.depth - 100 && !water; z += 16) for (let x = 100; x < t.width - 100 && !water; x += 16) if (t.groundAt(x, z) === Ground.Water && t.groundAt(x + 24, z) !== Ground.Water) water = { x, z };
+    for (let z = 100; z < t.depth - 100 && !water; z += 16) for (let x = 100; x < t.width - 100 && !water; x += 16) if (t.groundAt(x, z) === Ground.Water && t.groundAt(Math.round(x / 8) * 8, Math.round(z / 8) * 8) === Ground.Water && t.groundAt(x + 28, z) !== Ground.Water) water = { x, z };
     expect(water).not.toBeNull();
     expect(nav.regionAt(water!)).toBe(0);
     const truck = world.spawnUnit(0, 'supply_truck', a, world.factions[0].mainFront);

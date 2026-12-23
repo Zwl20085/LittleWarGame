@@ -11,5 +11,10 @@
    "groups": [{"units": {"supply_truck": 20}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}, {"units": {"supply_truck": 20}, "from": {"x": 150, "z": 0}, "to": {"x": -300, "z": 0}}]},
   {"id": "ford-mixed-56", "note": "trucks on the road, squads and tanks start level with a ford 300 m down the river", "map": "ford", "fordZ": 300, "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
    "groups": [{"units": {"supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
-              {"units": {"infantry": 12, "medium_tank": 4}, "from": {"x": -150, "z": 300}, "to": {"x": 300, "z": 300}}]}
+              {"units": {"infantry": 12, "medium_tank": 4}, "from": {"x": -150, "z": 300}, "to": {"x": 300, "z": 300}}]},
+  {"id": "stretch-column-56", "note": "6.0 river: wide and deep, one bridge and one 250 m fordable stretch 220 m down it; 4 tanks, 40 trucks and 12 squads come up the road in one column", "map": "stretch", "riverM": 50, "wideM": 110, "fordZ": 220, "fordLenM": 250, "durationS": 600, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 4, "supply_truck": 40, "infantry": 12}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]},
+  {"id": "stretch-spread-56", "note": "the same river: trucks and tanks on the road, the 12 squads over the fields level with the fordable stretch", "map": "stretch", "riverM": 50, "wideM": 110, "fordZ": 220, "fordLenM": 250, "durationS": 600, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 4, "supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
+              {"units": {"infantry": 12}, "from": {"x": -200, "z": 200}, "to": {"x": 300, "z": 200}, "abreast": 4}]}
 ]
