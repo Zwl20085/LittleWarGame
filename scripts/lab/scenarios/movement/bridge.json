@@ -1,0 +1,15 @@
+[
+  {"id": "bridge-mixed-56", "note": "40 trucks, 12 rifle squads and 4 medium tanks cross one bridge in one column", "map": "bridge", "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 4, "supply_truck": 40, "infantry": 12}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]},
+  {"id": "bridge-trucks-40", "note": "40 trucks alone cross one bridge", "map": "bridge", "durationS": 420, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]},
+  {"id": "bridge-converge-56", "note": "the same 56 come to the bridge from three sides at once: trucks on the road, squads and tanks over the fields", "map": "bridge", "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
+              {"units": {"infantry": 12}, "from": {"x": -200, "z": -220}, "to": {"x": 300, "z": -120}, "abreast": 4},
+              {"units": {"medium_tank": 4}, "from": {"x": -200, "z": 220}, "to": {"x": 300, "z": 120}}]},
+  {"id": "bridge-two-way", "note": "20 trucks each way meet on one bridge", "map": "bridge", "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 20}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}, {"units": {"supply_truck": 20}, "from": {"x": 150, "z": 0}, "to": {"x": -300, "z": 0}}]},
+  {"id": "ford-mixed-56", "note": "trucks on the road, squads and tanks start level with a ford 300 m down the river", "map": "ford", "fordZ": 300, "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
+              {"units": {"infantry": 12, "medium_tank": 4}, "from": {"x": -150, "z": 300}, "to": {"x": 300, "z": 300}}]}
+]

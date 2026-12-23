@@ -1,0 +1,6 @@
+[
+  {"id": "junction-cross", "note": "24 trucks and 4 tanks west to east cross 20 trucks and 6 squads north to south at a crossroads", "map": "junction", "durationS": 420, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 4, "supply_truck": 24}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}, {"units": {"supply_truck": 20, "infantry": 6}, "from": {"x": 0, "z": -150}, "to": {"x": 0, "z": 300}}]},
+  {"id": "junction-turn", "note": "a column of 30 trucks and 6 squads turns north at a crossroads", "map": "junction", "durationS": 420, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 30, "infantry": 6}, "from": {"x": -150, "z": 0}, "to": {"x": 0, "z": -300}}]}
+]

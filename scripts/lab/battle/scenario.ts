@@ -1,4 +1,6 @@
 import type { GameData, UnitDef } from '../../../src/data/types';
+import { BASE_KEYS, baseOf, type BaseScenario } from '../core/family';
+import { choice, known, numberOf, obj, type Obj } from '../core/parse';
 import { TERRAINS, type TerrainKind } from './arena';
 
 /** Scenario files: plain JSON, one scenario or a list per file (scripts/lab/scenarios, .probe/5.2/lab/README.md). */
@@ -24,10 +26,7 @@ export interface SideDef {
   readonly ammo: number;
 }
 
-export interface Scenario {
-  readonly id: string;
-  readonly group: string;
-  readonly note: string;
+export interface Scenario extends BaseScenario {
   /** battle: two sides fight by the unit AI. range: side A stands and shoots at one squad of side B that stays put. */
   readonly mode: 'battle' | 'range';
   readonly terrain: TerrainKind;
@@ -43,31 +42,8 @@ export interface Scenario {
 /** Front width one squad or vehicle gets (m), and the numbers a scenario may leave out. */
 export const LAYOUT = { spacingM: 22, maxUnits: 60 } as const;
 const DEFAULTS = { terrain: 'flat', range: 200, gunsBack: 250, durationS: 240, mode: 'battle' } as const;
-const SCENARIO_KEYS = new Set(['id', 'group', 'note', 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'a', 'b']);
+const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'a', 'b']);
 const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo']);
-
-type Obj = Record<string, unknown>;
-
-function obj(v: unknown, at: string): Obj {
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error(`${at}: expected an object`);
-  return v as Obj;
-}
-
-function known(o: Obj, keys: ReadonlySet<string>, at: string): void {
-  for (const k of Object.keys(o)) if (!keys.has(k)) throw new Error(`${at}: unknown key "${k}" (known: ${[...keys].join(', ')})`);
-}
-
-function numberOf(o: Obj, key: string, def: number, lo: number, hi: number, at: string): number {
-  const v = o[key] ?? def;
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new Error(`${at}.${key}: expected a number from ${lo} to ${hi}`);
-  return v;
-}
-
-function choice<T extends string>(o: Obj, key: string, def: T, allowed: readonly T[], at: string): T {
-  const v = o[key] ?? def;
-  if (!allowed.includes(v as T)) throw new Error(`${at}.${key}: "${String(v)}" is not one of ${allowed.join(', ')}`);
-  return v as T;
-}
 
 function counts(o: Obj, key: string, data: GameData, at: string): Record<string, number> {
   const out: Record<string, number> = {};
@@ -111,13 +87,13 @@ function side(v: unknown, data: GameData, posture: Posture, at: string): SideDef
 
 export function parseScenario(raw: unknown, data: GameData, group = 'file'): Scenario {
   const o = obj(raw, 'scenario');
-  if (typeof o.id !== 'string' || !/^[\w.-]+$/.test(o.id)) throw new Error('scenario: "id" must be a word (letters, digits, - _ .)');
-  known(o, SCENARIO_KEYS, o.id);
+  const base = baseOf(o, 'combat', group);
+  known(o, SCENARIO_KEYS, base.id);
   const sc: Scenario = {
-    id: o.id, group: String(o.group ?? group), note: String(o.note ?? ''), mode: choice(o, 'mode', DEFAULTS.mode, ['battle', 'range'] as const, o.id),
-    terrain: choice(o, 'terrain', DEFAULTS.terrain, TERRAINS, o.id), range: numberOf(o, 'range', DEFAULTS.range, 5, 600, o.id),
-    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, o.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, o.id),
-    a: side(o.a, data, 'attack', `${o.id}.a`), b: side(o.b, data, 'hold', `${o.id}.b`),
+    ...base, mode: choice(o, 'mode', DEFAULTS.mode, ['battle', 'range'] as const, base.id),
+    terrain: choice(o, 'terrain', DEFAULTS.terrain, TERRAINS, base.id), range: numberOf(o, 'range', DEFAULTS.range, 5, 600, base.id),
+    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, base.id),
+    a: side(o.a, data, 'attack', `${base.id}.a`), b: side(o.b, data, 'hold', `${base.id}.b`),
   };
   if (sc.mode === 'range' && roster(sc.b, data).length !== 1) throw new Error(`${sc.id}: mode "range" needs exactly one unit on side b`);
   return sc;

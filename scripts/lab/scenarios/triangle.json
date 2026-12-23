@@ -4,6 +4,6 @@
   {"id": "tri-rifle-at-v-medium", "note": "medium tanks attack rifle squads with AT guns, equal money", "range": 260, "a": {"budget": 1050, "mix": {"medium_tank": 1}}, "b": {"budget": 1050, "mix": {"infantry": 1, "at_gun": 1}}},
   {"id": "tri-rifle-v-howitzer", "note": "rifle squads storm a battery from 300 m", "range": 300, "gunsBack": 0, "a": {"budget": 1080, "mix": {"infantry": 1}}, "b": {"budget": 1080, "mix": {"howitzer": 1}}},
   {"id": "tri-medium-v-howitzer", "note": "medium tanks storm a battery from 300 m", "range": 300, "gunsBack": 0, "a": {"budget": 1080, "mix": {"medium_tank": 1}}, "b": {"budget": 1080, "mix": {"howitzer": 1}}},
-  {"id": "tri-guns-rifle-v-rifle", "note": "half guns, half rifle against rifle only, equal money, both attack", "a": {"budget": 1600, "mix": {"infantry": 1, "howitzer": 1}}, "b": {"budget": 1600, "mix": {"infantry": 1}, "posture": "attack"}},
+  {"id": "tri-guns-rifle-v-rifle", "budgetS": 10, "note": "half guns, half rifle against rifle only, equal money, both attack", "a": {"budget": 1600, "mix": {"infantry": 1, "howitzer": 1}}, "b": {"budget": 1600, "mix": {"infantry": 1}, "posture": "attack"}},
   {"id": "tri-guns-rifle-v-medium", "note": "half guns, half rifle against medium tanks, equal money, both attack", "a": {"budget": 1600, "mix": {"infantry": 1, "howitzer": 1}}, "b": {"budget": 1600, "mix": {"medium_tank": 1}, "posture": "attack"}}
 ]

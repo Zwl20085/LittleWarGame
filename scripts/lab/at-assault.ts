@@ -13,7 +13,7 @@ import { Ground } from '../../src/sim/terrain';
 import type { Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
-import { applyOverrides, parseOverride, type DataText } from './overrides';
+import { applyOverrides, parseOverride, type DataText } from './core/overrides';
 
 interface Force {
   readonly name: string;

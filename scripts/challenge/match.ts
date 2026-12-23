@@ -3,7 +3,7 @@
 // factions are the normal AI. Deterministic per seed: strategies read world state only.
 import { readFileSync } from 'node:fs';
 import { buildGameData } from '../../src/data/loader';
-import { applyOverrides, envOverrides } from '../lab/overrides';
+import { applyOverrides, envOverrides } from '../lab/core/overrides';
 import type { GameData } from '../../src/data/types';
 import { CommandBus, type Command } from '../../src/sim/commands';
 import { createMatch, step } from '../../src/sim/sim';

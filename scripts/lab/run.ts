@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import type { GameData } from '../../src/data/types';
 import type { MatchStats } from '../../src/sim/stats';
 import type { World } from '../../src/sim/world';
-import type { DataText } from './overrides';
+import type { DataText } from './core/overrides';
 import { createProbe, probeSample, probeSecond, slotOccupancy, type ProbeApi, type ProbeData } from './probe';
 
 export interface RunSpec {

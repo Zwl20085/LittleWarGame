@@ -1,4 +1,7 @@
+import { mean, quantile, stdErr } from '../core/stats';
 import type { FightResult, SideResult } from './fight';
+
+export { mean, quantile, stdErr };
 
 /** Table maths of the battle lab: many fights of one scenario -> one row. */
 export interface SideSummary {
@@ -31,24 +34,6 @@ export interface Summary {
   /** Shots fired on the move (0..1): foot squads, vehicles. NaN when that arm fired nothing. */
   readonly footMoving: number;
   readonly vehMoving: number;
-}
-
-export const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN);
-
-/** Quantile by linear interpolation between order statistics (NaN for an empty list). */
-export function quantile(v: readonly number[], q: number): number {
-  if (v.length === 0) return NaN;
-  const s = [...v].sort((a, b) => a - b);
-  const x = q * (s.length - 1);
-  const lo = Math.floor(x);
-  return s[lo] + (s[Math.min(s.length - 1, lo + 1)] - s[lo]) * (x - lo);
-}
-
-/** Standard error of the mean (0 for fewer than two values). */
-export function stdErr(v: readonly number[]): number {
-  if (v.length < 2) return 0;
-  const m = mean(v);
-  return Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / (v.length - 1) / v.length);
 }
 
 export const lossShare = (s: SideResult): number => (s.cost > 0 ? s.lost / s.cost : 0);

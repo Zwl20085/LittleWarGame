@@ -1,12 +1,12 @@
+import { layout, num, pct } from '../core/table';
 import type { SideSummary, Summary } from './summary';
+
+export { layout };
 
 /** Plain-text tables of the battle lab. */
 export interface Row { readonly name: string; readonly variant: string; readonly s: Summary; readonly z?: number; readonly diff?: number }
 
 const SHORT: Readonly<Record<string, string>> = { infantry: 'rifle', engineer: 'eng', at_gun: 'at', light_tank: 'light', medium_tank: 'medium', heavy_tank: 'heavy', supply_truck: 'truck' };
-const pct = (x: number): string => (Number.isNaN(x) ? '-' : (100 * x).toFixed(0));
-const num = (x: number, d = 0): string => (Number.isNaN(x) ? '-' : Number.isFinite(x) ? x.toFixed(d) : 'inf');
-
 export const losses = (s: SideSummary): string => Object.entries(s.types).map(([id, t]) => `${SHORT[id] ?? id} ${num(t.killed, 1)}${t.broken >= 0.05 ? `+${num(t.broken, 1)}` : ''}/${num(t.n)}`).join(' ');
 
 interface Column { readonly head: string; readonly left?: boolean; readonly cell: (r: Row) => string }
@@ -27,12 +27,6 @@ const COLUMNS: readonly Column[] = [
   { head: 'B out', left: true, cell: (r) => losses(r.s.b) },
 ];
 const CHANGE: Column = { head: 'change (z)', cell: (r) => (r.z === undefined || r.diff === undefined ? '' : `${r.diff >= 0 ? '+' : ''}${num(r.diff, 2)} (${num(r.z, 1)})${Math.abs(r.z) >= 2.5 ? ' *' : ''}`) };
-
-export function layout(head: readonly string[], rows: readonly (readonly string[])[], left: readonly boolean[]): string {
-  const w = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
-  const line = (c: readonly string[]): string => c.map((x, i) => (left[i] ? x.padEnd(w[i]) : x.padStart(w[i]))).join(' | ').trimEnd();
-  return [line(head), w.map((n) => '-'.repeat(n)).join('-|-'), ...rows.map(line)].join('\n');
-}
 
 export function resultTable(rows: readonly Row[]): string {
   const compared = rows.some((r) => r.variant !== '');

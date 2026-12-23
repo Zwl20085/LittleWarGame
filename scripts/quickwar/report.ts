@@ -1,4 +1,4 @@
-import { layout } from '../lab/battle/table';
+import { layout } from '../lab/core/table';
 import type { WarResult } from './probe';
 
 /** Tables of the quick war: one row per seed, one pooled row per variant, home places over time. */

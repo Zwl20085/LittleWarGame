@@ -7,14 +7,14 @@
 //   npx tsx scripts/lab.ts --ab --vs "cap10:territory.capital_income_share=0.1" --vs "town:territory.income_m_per_min.town*=0.5"
 //
 // Flags: --seeds a,b  --minutes T  --warmup W (min excluded from rates, default min(5,T/3))
-//        --set path=value (repeatable; see scripts/lab/overrides.ts)  --vs "label:set1;set2" (extra variant)
+//        --set path=value (repeatable; see scripts/lab/core/overrides.ts)  --vs "label:set1;set2" (extra variant)
 //        --ab (also run the unmodified baseline and print the diff)  --label name  --map generated|four_cities
 //        --factions 4  --difficulty normal  --src <dir> (sim source root, default src)  --data <dir>  --jobs N
 import { fork } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { applyOverrides, parseOverride, type DataText } from './lab/overrides';
+import { applyOverrides, parseOverride, type DataText } from './lab/core/overrides';
 import { consoleDigest, diffMarkdown, headerMarkdown, variantMarkdown } from './lab/report';
 import { runOne, type RunResult, type RunSpec } from './lab/run';
 import { summarize, type Summary } from './lab/summary';

@@ -1,5 +1,5 @@
 [
   {"id": "combined-v-trench", "note": "6 rifle, 2 medium tanks, 2 howitzers attack 4 rifle, 2 MG, 1 AT gun in a trench", "range": 260, "a": {"units": {"infantry": 6, "medium_tank": 2, "howitzer": 2}}, "b": {"units": {"infantry": 4, "mg": 2, "at_gun": 1}, "cover": "trench"}},
   {"id": "combined-v-fortified", "note": "the same against a level 1 trench with 2 manned pillboxes", "range": 260, "a": {"units": {"infantry": 6, "medium_tank": 2, "howitzer": 2}}, "b": {"units": {"infantry": 4, "mg": 1, "at_gun": 1}, "cover": "trench", "level": 1, "buildings": [{"kind": "pillbox", "n": 2, "crew": "mg"}]}},
-  {"id": "infantry-v-fortified", "note": "equal money in rifle squads alone against the same line", "range": 260, "a": {"budget": 1720, "mix": {"infantry": 1}}, "b": {"units": {"infantry": 4, "mg": 1, "at_gun": 1}, "cover": "trench", "level": 1, "buildings": [{"kind": "pillbox", "n": 2, "crew": "mg"}]}}
+  {"id": "infantry-v-fortified", "budgetS": 10, "note": "equal money in rifle squads alone against the same line", "range": 260, "a": {"budget": 1720, "mix": {"infantry": 1}}, "b": {"units": {"infantry": 4, "mg": 1, "at_gun": 1}, "cover": "trench", "level": 1, "buildings": [{"kind": "pillbox", "n": 2, "crew": "mg"}]}}
 ]

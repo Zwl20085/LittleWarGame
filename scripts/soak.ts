@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
-import { applyOverrides, envOverrides } from './lab/overrides';
+import { applyOverrides, envOverrides } from './lab/core/overrides';
 import { createMatch, step } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
@@ -49,7 +49,7 @@ if (process.env.THEATRE === '0') STRATEGY_AI.theatre = false;
 for (const k of (process.env.THEATRE_OFF ?? '').split(',')) if (k === 'stances' || k === 'structure' || k === 'counter') THEATRE_AB[k] = false;
 
 // UPGRADES=0 → 3.0 unit upgrades off (A/B).
-// LAB_SET="a.b=1;unit.x.cost_p*=1.1": rules / csv overrides for tuning A/B runs (scripts/lab/overrides.ts).
+// LAB_SET="a.b=1;unit.x.cost_p*=1.1": rules / csv overrides for tuning A/B runs (scripts/lab/core/overrides.ts).
 const labText = applyOverrides({ units: readFileSync('docs/data/units.csv', 'utf8'), weapons: readFileSync('docs/data/weapons.csv', 'utf8'), rules: readFileSync('docs/data/rules.json', 'utf8') }, envOverrides());
 const rulesText = labText.rules;
 const data = buildGameData(labText.units, labText.weapons,
