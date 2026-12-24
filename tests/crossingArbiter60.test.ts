@@ -81,7 +81,8 @@ describe('the crossing arbiter: rows and table', () => {
 });
 
 describe('the far mouth', () => {
-  afterEach(() => { ARBITER_AB.farBlock = true; });
+  // The rule ships off (the lab found no jam it prevents: docs/LABS.md); it is tested switched on.
+  afterEach(() => { ARBITER_AB.farBlock = false; });
 
   /** Six squads stand in the far mouth for `blockS`, then march off; twelve squads come up the road. */
   function scene(blockS: number): { movers: Mover[]; onDeck: number; queue: number; status: boolean; offRoad: number; blockers: Mover[]; f: Field } {
@@ -105,7 +106,8 @@ describe('the far mouth', () => {
     return { movers, onDeck, queue, status, offRoad, blockers, f };
   }
 
-  it('blocked: nobody goes onto the deck, the queue waits off the road with its status, and crosses once the mouth is free', () => {
+  it('rule on, blocked: nobody goes onto the deck, the queue waits off the road with its status, and crosses once the mouth is free', () => {
+    ARBITER_AB.farBlock = true;
     const s = scene(60);
     process.stdout.write(`ARBITER far block: on deck while blocked ${s.onDeck}, queue ${s.queue}, nearest held ${s.offRoad.toFixed(0)} m off the axis, over at ${s.movers.map((m) => m.overAt.toFixed(0)).join(' ')}\n`);
     expect(s.onDeck).toBe(0);
@@ -117,8 +119,7 @@ describe('the far mouth', () => {
     expect(s.movers.every((m) => m.inAt > 0)).toBe(true);
   }, 120_000);
 
-  it('with the rule off they walk on into the block (6.0 before the arbiter)', () => {
-    ARBITER_AB.farBlock = false;
+  it('as shipped (rule off) they walk on through the block and are over sooner', () => {
     const s = scene(60);
     expect(s.onDeck).toBeGreaterThan(0);
     expect(s.queue).toBe(0);
@@ -127,7 +128,10 @@ describe('the far mouth', () => {
 });
 
 describe('the queue\'s order', () => {
+  afterEach(() => { ARBITER_AB.farBlock = false; });
+
   it('released from a block: the player\'s unit, the retreat, the party (men before its tank), the rest', () => {
+    ARBITER_AB.farBlock = true; // the block forms the queue
     const { f, w, at } = ground('bridge');
     const blockers = Array.from({ length: 6 }, (_, i) => mover(f, 'infantry', at(42 + Math.floor(i / 2) * 10, (i % 2) * 5 - 2.5), at(60 + i * 12, 260)));
     for (const b of blockers) b.inAt = 0;

@@ -44,7 +44,7 @@ import type { World } from './world';
  * - **Way for the first rows**: while a unit of the rows `clearFor` (the player's order, a retreat) holds a pass and is
  *   still coming up behind, a unit of a lower row that asks is sent to the hold area: the road to the deck is not filled
  *   in front of it.
- * - **The far mouth**: while `far.standN` units stand (no route, or halted to fire) in the lane beyond the deck's far
+ * - **The far mouth** (switch `farBlock`, ships off: see ARBITER_AB): while `far.standN` units stand (no route, or halted to fire) in the lane beyond the deck's far
  *   end, nobody is let on from this bank, and a unit short of the water stops there (`mouthStop`): the deck does not
  *   fill. Not for an assault (intent stance `assault`, a storm): it feeds its bridgehead. For `far.maxHoldS` at most.
  * - **Hold areas**: a refused unit waits off the road on the staging slots of its bank (`stage`: rows back from the
@@ -133,9 +133,12 @@ export const ARBITER = {
 /**
  * A/B switches (scripts and tests). `on` off = nobody is held anywhere but by the truck passes and the column (6.0
  * before the arbiter, without the storm gate); `storm` off = a storm is ordinary traffic; `priority` off = one row;
+ * `farBlock` ships OFF: in the movement step a unit standing in the far mouth does not stop the traffic behind it (it is
+ * walked and driven round: lab deck-jam-two-way, eight tanks two abreast in the mouth, all in 175 s without the rule and
+ * 186 s with it, nothing ever stopped on the deck), so holding the bank only costs the time the block lasts.
  * `farBlock`, `oneLane`, `party` off = that rule is not applied; `legLanes` off = a released unit's leg over the deck is the bare route (5.1); `reweigh` off = a held unit never weighs the other decks again.
  */
-export const ARBITER_AB = { on: true, storm: true, priority: true, farBlock: true, oneLane: true, party: true, legLanes: true, reweigh: true };
+export const ARBITER_AB = { on: true, storm: true, priority: true, farBlock: false, oneLane: true, party: true, legLanes: true, reweigh: true };
 
 /** The status key of a unit waiting at a crossing (src/ui/i18n.ts). */
 export const WAIT_STATUS = 'status.waitCrossing';

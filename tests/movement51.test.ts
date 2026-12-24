@@ -466,8 +466,10 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    const br = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 624, z: 3200 }) < dist(a, { x: 624, z: 3200 }) ? b : a));
-    expect(dist(br, { x: 624, z: 3200 })).toBeLessThan(20);
+    // 6.0: the same road's bridge, 144 m up the road since the rivers were widened (was at 624, 3200; a 59 m deck now).
+    const anchor = { x: 624, z: 3056 };
+    const br = world.terrain.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
+    expect(dist(br, anchor)).toBeLessThan(20);
     const { units, slots } = group(br, br.angle, 350, 400);
     const r = march(units, slots, br, br.length / 2 + 4);
     process.stdout.write(`MARCH bridge closest on deck ${r.closest.toFixed(1)} m, NN median ${quantile(r.nn, 0.5).toFixed(1)} p10 ${quantile(r.nn, 0.1).toFixed(1)}, last arrival ${Math.max(...r.arrive).toFixed(1)} s\n`);
