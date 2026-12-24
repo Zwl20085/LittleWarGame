@@ -675,6 +675,34 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.exec!.seats[firstId].rank).toBe(1);
   });
 
+  it('outmatched counts what goes in together: with more of its side on its strip a group is not beaten alone; only what faces its lanes as far as its next point counts', () => {
+    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
+    let friends = 0;
+    const asked: Area[] = [];
+    s.view = { ...s.view, time: 0, member: s.view.member, strength: (_o, area) => { asked.push(area); return { foe: s.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: friends }; } };
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 300 });
+    attack(s, { go: true });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    // far off the strip to the side: not its business
+    s.enemy.push({ at: { x: 500, z: 900 }, value: 5000 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    // more on its strip than the group has, but the effort there is stronger still: it goes on
+    friends = 2000;
+    s.enemy.push({ at: { x: 450, z: -20 }, value: 400 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    expect(s.g.exec!.odds).toBeGreaterThan(1);
+    // alone it is beaten
+    friends = 0;
+    look(s);
+    expect(groupPhase(s.g)).toBe('held');
+    expect(s.g.reason).toBe('reason.group.outmatched');
+    // the strip asked is no wider than its front or 150 m a side
+    for (const a of asked) expect(a.depthM).toBeLessThanOrEqual(Math.max(GROUP_EXEC.areaMaxM, 4 * 30));
+  });
+
   it('head-on before the assault: an attack that meets more than itself on its way holds where it is and reports outmatched; a holder sends its detachments before it stands', () => {
     const s = scene({ infantry: 4 }, { x: -1500, z: 0 });
     attack(s, { go: true });

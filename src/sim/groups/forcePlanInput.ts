@@ -380,6 +380,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     now: world.time,
     groups,
     stretches: held,
+    opAxis: m.op ? { id: m.op.option.id, enemy: onAxis(m.op.option.entry, m.op.through ? m.op.option.axis[m.op.option.axis.length - 1] : m.op.option.ground ?? m.op.option.axis[m.op.option.axis.length - 1]), ...(m.op.option.entry2 && m.op.option.axis2 ? { enemy2: onAxis(m.op.option.entry2, m.op.option.axis2[m.op.option.axis2.length - 1]) } : {}) } : undefined,
     raids: raid.raids,
     escorts: raid.escorts,
     events,

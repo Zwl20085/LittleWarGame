@@ -81,6 +81,8 @@ export interface ExecView {
   /** The task a unit holds (Unit.order6), and the one writer of it. */
   order(id: number): UnitTask | undefined;
   setOrder(id: number, task: UnitTask | undefined): void;
+  /** What stands on the area exactly (no circle around it): known enemy value, and the side's own fit fighting value of ALL its groups (optional: enemyOn and the group alone). */
+  strength?(owner: number, area: Area): { foe: number; own: number };
   /** Known enemy value on the area and within `marginM` of it. */
   enemyOn(owner: number, area: Area, marginM: number): number;
   /** The first river crossing on the way: where to stage before it and where the way lands beyond it. */
@@ -785,8 +787,10 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
 
   // HEAD-ON before the assault: an attack that meets, on its way or at its assembly, more than it is itself holds where it is and says so
   if ((x.phase === 'march' || x.phase === 'gather' || x.phase === 'approach') && GOING.has(task.kind) && task.kind !== 'raid' && c) {
-    const foe = view.enemyOn(g.owner, place(c, GROUP_EXEC.areaMaxM), GROUP_EXEC.enemyClearM);
-    const own = withIds.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit && x!.seats[id]?.kind === 'squad' ? m.value ?? 1 : 0); }, 0);
+    // (all of its side that stands there with it counts: a column of several groups is not outmatched group by group)
+    const seen = view.strength?.(g.owner, place(c, GROUP_EXEC.areaMaxM + GROUP_EXEC.enemyClearM));
+    const foe = seen ? seen.foe : view.enemyOn(g.owner, place(c, GROUP_EXEC.areaMaxM), GROUP_EXEC.enemyClearM);
+    const own = Math.max(seen?.own ?? 0, withIds.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit && x!.seats[id]?.kind === 'squad' ? m.value ?? 1 : 0); }, 0));
     if (foe > own && own > 0) {
       x.phase = 'held';
       x.why = 'reason.group.outmatched';
@@ -986,9 +990,16 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     // OUTMATCHED: what it now knows to stand on its axis outweighs what it has in its lanes, and the odds are worse than those it was committed at
     let outmatched = false;
     if (ac) {
-      const end = through ? x.way![x.way!.length - 1] : mid(task.area);
-      const foe = view.enemyOn(g.owner, { a: ac, b: end, depthM: Math.max(through ? lengthOf(x.front!) / 2 : 0, GROUP_EXEC.areaMaxM) }, 0);
-      const own = assaultIds.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit ? m.value ?? 1 : 0); }, 0);
+      // (what faces its own lanes as far as its next point, against all of its side that goes in on that strip together, one ground behind the
+      // lanes included: a strong effort of many groups is not beaten once per group by what stands on the whole axis)
+      const end = through ? x.way![Math.min(x.wp ?? 0, x.way!.length - 1)] : mid(task.area);
+      const half = Math.max(through ? lengthOf(x.front!) / 2 : 0, GROUP_EXEC.areaMaxM);
+      const len = Math.max(1, dist(ac, end));
+      const rear = { x: ac.x - ((end.x - ac.x) / len) * GROUP_EXEC.areaMaxM, z: ac.z - ((end.z - ac.z) / len) * GROUP_EXEC.areaMaxM };
+      const mine = assaultIds.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit ? m.value ?? 1 : 0); }, 0);
+      const seen = view.strength?.(g.owner, { a: rear, b: end, depthM: half });
+      const foe = seen ? seen.foe : view.enemyOn(g.owner, { a: ac, b: end, depthM: half }, 0);
+      const own = Math.max(mine, seen?.own ?? 0);
       x.odds = foe > 0 ? own / foe : Infinity;
       if (x.odds0 === undefined) x.odds0 = x.odds;
       outmatched = x.odds < 1 && x.odds < x.odds0;
@@ -1136,6 +1147,15 @@ export function worldView(world: World): ExecView {
       // (an escort: the last place of a raider who is out of sight is looked at, wherever it lies: raidInput.ts)
       for (const l of escortLooks(world, owner)) if (escortGround(l.area, area) || inArea(l.pos, area)) out.push({ pos: { ...l.pos }, r: GROUP_EXEC.areaMinM });
       return out.sort((p, q) => p.pos.x - q.pos.x || p.pos.z - q.pos.z);
+    },
+    strength(owner, area) {
+      let foe = 0;
+      let own = 0;
+      for (const u of world.aliveUnits) {
+        if (u.hp <= 0 || !inArea(u.pos, area)) continue;
+        if (u.owner === owner) { if (!u.routing) own += unitValue(u); } else if (world.hostile[owner]?.[u.owner] && world.knows(owner, u)) foe += unitValue(u);
+      }
+      return { foe, own };
     },
     enemiesOn(owner, area) {
       const out: { id: number; p: V2 }[] = [];

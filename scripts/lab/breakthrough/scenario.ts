@@ -53,6 +53,8 @@ export interface Scenario extends BaseScenario, Layers {
   readonly realSupply: boolean;
   /** The attacker's guns (mortar, howitzers) are on the field. */
   readonly atkArty: boolean;
+  /** Crew weapons by the battle group's establishment (per 9 squads: 2 MG, 2 mortars, 2 AT guns, 1 engineer) on both sides: FORCE_EST. */
+  readonly establishment: boolean;
 }
 
 /** The class mix of the two 30-minute wars at minutes 6 to 10 (.probe/6.0/war/after-30min/csv/tSize.csv), cut to 30 fighting units a side. */
@@ -68,7 +70,17 @@ export const FORCE = {
   flank: { infantry: 18, mg: 2, at_gun: 2, engineer: 2, mortar: 1, howitzer: 1, light_tank: 2 },
 } as const;
 
-const KEYS = new Set([...BASE_KEYS, 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'attacker', 'gather', 'neighbours']);
+/** The same forces with crew weapons by establishment (battleGroups.ts: per 9 squads 2 MG, 2 mortars, 2 AT guns, 1 engineer). Tanks and guns as in FORCE. */
+export const FORCE_EST = {
+  defLine: { infantry: 14, mg: 3, mortar: 3, at_gun: 3, engineer: 2 },
+  atk: { infantry: 19, engineer: 2, mg: 4, mortar: 4, at_gun: 4, light_tank: 3, medium_tank: 1 },
+  flank: { infantry: 18, mg: 4, mortar: 4, at_gun: 4, engineer: 2, howitzer: 1, light_tank: 2 },
+} as const;
+
+/** Broke through: the ground held (third foremost infantry squad) is this far past the defender's line at the end (the deep objective of the drill). */
+export const BROKE_M = 650;
+
+const KEYS = new Set([...BASE_KEYS, 'establishment', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'attacker', 'gather', 'neighbours']);
 
 export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Scenario {
   const o: Obj = obj(raw, 'scenario');
@@ -79,7 +91,7 @@ export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Sc
   if (!r) throw new Error(`${base.id}.rung: 1 to 7`);
   const flag = (k: keyof Layers): boolean => (o[k] === undefined ? (r[k] as boolean) : o[k] === true);
   return {
-    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 480, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false,
+    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 480, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true,
     trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'),
     attacker: choice(o, 'attacker', r.attacker, ATTACKERS, base.id),
   };

@@ -391,12 +391,14 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
  * goes to the nearest truck or stock and waits there until rearmed. Returns true while it does.
  * Units in works, garrisons and commanders draw where they stand.
  */
-/** A member of a battle group in a work, out of contact, that cannot fire one round, with no truck unloading, dump or stock within the carriers' reach. */
+/** A member of a battle group in a work, out of contact, that cannot fire one round, with no truck unloading, dump or stock within the carriers' reach, and no other squad of its group near already gone to rearm. */
 function stranded(world: World, u: Unit): boolean {
   if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= u.primary.ammoCost || inContact(world, u)) return false;
   const r = SUPPLY_FEED.carryM;
   if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
-  return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => isSupplyTruck(t.def) && t.hp > 0 && t.cargo >= 2 && t.truckState === 'unload') === null;
+  // (a truck unloading near hands over; and one squad of a group at a time: a trench is never emptied at once)
+  const g = u.order6.groupId;
+  return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => t.hp > 0 && ((isSupplyTruck(t.def) && t.cargo >= 2 && t.truckState === 'unload') || (t !== u && t.rearming && t.order6?.groupId === g))) === null;
 }
 
 export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void, commander: boolean): boolean {

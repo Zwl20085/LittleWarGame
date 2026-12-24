@@ -198,6 +198,8 @@ export interface PlanInput {
   takes?: readonly { id: number; pos: V2; /** What is known to stand at it (worth): a defended place needs a body, an empty one a squad. */ enemy?: number; /** A hostile side is nearer to it than we are: his to race for; ours only while nothing threatens. */ far?: boolean }[];
   /** A break-in to strike (pos, the enemy inside), or a cut group to relieve. */
   counter?: { pos: V2; enemy: number; relief?: boolean } | null;
+  /** THE OPERATION UNDER WAY: what is known on its axis now (entry to ground, each arm), given whether or not its option is still offered. Go, feed and give up read this. */
+  opAxis?: { id: number; enemy: number; enemy2?: number };
   /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
   raids?: readonly import('./raidInput').RaidOffer[];
   escorts?: readonly import('./raidInput').EscortOffer[];
@@ -373,7 +375,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (m.op) {
     const cur = m.op;
     const offered = inp.options.find((o) => o.id === cur.option.id);
-    const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined && !process.env.OFF_AXIS ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
+    // (what is known on ITS axis now, whether the option is still offered or not; without that reading, the offered estimate)
+    const now = (): void => { const ax = inp.opAxis?.id === cur.option.id ? inp.opAxis : undefined; if (ax) cur.option = { ...cur.option, enemy: Math.max(1, ax.enemy), enemy2: ax.enemy2 !== undefined ? Math.max(1, ax.enemy2) : cur.option.enemy2 }; else if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
     const armKey = (k: number): string => `attack:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const feedKey = (k: number): string => `feed:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k) || m.given[g.id] === feedKey(k)));
@@ -403,7 +406,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     else if (cur.first) {
       const all = arms.flat();
       // (c) a group reports blocked or spent: with nobody left it is blocked; else the rest is weighed once
-      const news = all.filter((g) => (sA(g) === 'blocked' || out(g)) && !(cur.reported ?? []).includes(g.id));
+      // (only a group that has this task reports on it: a fresh operation is not judged on states from before it)
+      const onIt = (g: BattleGroup): boolean => { const r = m.on?.[g.id]; return !!r && r.key === (m.given[g.id] ?? '') && g.task?.id === (inp.taskIds?.[r.id] ?? r.id); };
+      const news = all.filter((g) => onIt(g) && (sA(g) === 'blocked' || out(g)) && !(cur.reported ?? []).includes(g.id));
       // (c) a group reports blocked, outmatched or spent. ONE decision: the second echelon feeds the first when there
       // is one; else, with nobody left or outweighed by what he has there now, it is broken off; else those that
       // stand hold what they have (the executor holds its ground of itself: a pin in effect) and the rest go on.
@@ -417,7 +422,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         if (behindIt.length > 0 && liveAll >= needAll) { cur.feed = true; cur.fed = true; }
         else if (arms.some((a) => a.length === 0 || a.every((g) => sA(g) === 'blocked' || out(g)))) end('blocked');
         else if (outweighed()) end('reinforced');
-      } else if (arms.some((a) => a.length === 0)) end('blocked');
+      } else if (arms.some((a) => a.length === 0)) end('recalled');
       // (b) the first echelon stands ready: go, or give up
       else if (!cur.judgedReady) {
         // (b) a group of the first echelon stands ready: give up, GO with those that stand when they alone carry
@@ -609,7 +614,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // `take` row: one task, its area over all of them; the group that has it deals a squad to each. Only a place with a
   // known defender is a row of its own and wants a body. While nothing is attacked or threatened anywhere (the start
   // of a war) the takes are filled before the main effort and give nothing back: the army takes ground first.
-  const calm = !!process.env.OFF_CALM || !stretches.some((s) => (s.attacked ?? s.threat >= 2) || s.threatened);
+  const calm = !stretches.some((s) => (s.attacked ?? s.threat >= 2) || s.threatened);
   const takes: Need[] = [];
   {
     const tr = (m.takeRuns ??= { seq: 1, runs: {} });

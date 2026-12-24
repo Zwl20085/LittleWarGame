@@ -709,3 +709,27 @@ describe('the force plan: economy of force on the line', () => {
     expect([...q.tasks.values()].filter((t) => t.kind === 'screen').length).toBe(2);
   });
 });
+
+describe('the force plan: an operation is judged on its own axis', () => {
+  it('it is not given up while its force outweighs what is known on its axis, offered or not; and a fresh one is not judged on states from before it', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const groups = line(6, 1, 8);
+    const m = newPlanMemory();
+    // chosen at a price of 1.5 groups (reach and what he raises are in it)
+    const p = step(input(groups, st, [single(1, 2, 1.5 * W)]), m);
+    const firsts = p.main!.first[0];
+    expect(firsts.length).toBeGreaterThanOrEqual(3);
+    // the option drops off the list and the price of the neighbourhood swings up; on the axis itself little is known
+    for (let t = 1; t <= 5; t++) expect(step(input(groups, st, [], { now: t, opAxis: { id: 1, enemy: 0.2 * W } }), m).main).not.toBeNull();
+    // one group of the first echelon reports blocked: the rest outweighs what is known on the axis, so it goes on
+    groups.find((g) => g.id === firsts[0])!.state = 'blocked';
+    for (const g of groups) if ((m.given[g.id] ?? '').startsWith('exploit:') || (m.given[g.id] ?? '').startsWith('shoulder:')) g.state = 'spent'; // (nothing to feed with)
+    const q = step(input(groups, st, [], { now: 10, opAxis: { id: 1, enemy: 0.2 * W } }), m);
+    expect(q.main).not.toBeNull();
+    expect(m.ended ?? []).toEqual([]);
+    // ... and it IS given up when what is known on the axis outweighs those that still stand
+    groups.find((g) => g.id === firsts[1])!.state = 'blocked';
+    step(input(groups, st, [], { now: 20, opAxis: { id: 1, enemy: 50 * W } }), m);
+    expect(m.ended![m.ended!.length - 1]).toMatchObject({ id: 1, reason: 'reinforced' });
+  });
+});

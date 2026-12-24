@@ -25,7 +25,7 @@ import type { World } from '../../../src/sim/world';
 import { emptyMatch, labMap, type LabPlace } from '../core/arena';
 import type { WarRecord } from '../record/record';
 import { WarRecorder } from '../record/recorder';
-import { FORCE, type Scenario } from './scenario';
+import { BROKE_M, FORCE, FORCE_EST, type Scenario } from './scenario';
 
 /**
  * The breakthrough drill's run and its sensors. The run is sim.step itself (HQ, sectors, fronts, unit AI, fire,
@@ -67,6 +67,8 @@ export interface Sample {
   readonly t: number;
   /** Attacker's manoeuvre units: depth beyond the defender's line of the third most forward, the median, the 10 % tail (m; negative: short of it). */
   readonly lead: number; readonly median: number; readonly tail: number;
+  /** The rifles and the tanks apart: median depth of the infantry squads not routing, the ground held (third foremost of them), the foremost tank (m past the line; NaN: none). */
+  readonly infMedian: number; readonly held: number; readonly tankLead: number;
   /** Width along the line of the forward half (10 % .. 90 %, m). */
   readonly width: number;
   readonly aliveA: number; readonly aliveD: number;
@@ -107,6 +109,7 @@ export interface BtResult {
   /** Unit-seconds of the attackers short of the line: all of them, and those spent advancing. */
   readonly shortS: number; readonly advancingS: number;
   readonly series: readonly Sample[];
+  readonly infMedian300: number; readonly held300: number; readonly tankLead300: number;
   readonly depth120: number; readonly depth300: number; readonly depthMax: number; readonly median300: number;
   readonly taken: number; readonly takenS: number;
   /** First second the defender's line had a gap, seconds it was open, its largest width, attackers past the line at the end and at most. */
@@ -217,14 +220,14 @@ function place(g: Ground, sc: Scenario): Placed {
       }
     }
   }
-  const def = line(1, mixed(idsOf(FORCE.defLine)), BT.defLineX, -BT.lineHalfM, BT.lineHalfM);
+  const def = line(1, mixed(idsOf(sc.establishment ? FORCE_EST.defLine : FORCE.defLine)), BT.defLineX, -BT.lineHalfM, BT.lineHalfM);
   if (sc.defArty) { def.push(...line(1, ['mortar'], BT.defLineX + 160, 0, 0), ...line(1, ['howitzer', 'howitzer'], BT.defLineX + 360, -120, 120)); }
   if (sc.defReserve) def.push(...blob(1, idsOf(FORCE.defReserve), BT.defLineX + 380, 60));
   if (!sc.defLive) for (const u of def) if (!GUNS.has(u.def.id)) u.manual = { type: 'hold', pos: { ...u.pos } };
 
   // The attacker.
-  const ids = idsOf(FORCE.atk, sc.ratio);
-  const order = [...ids.filter((x) => x.endsWith('tank')), ...ids.filter((x) => x === 'infantry' || x === 'engineer'), ...ids.filter((x) => x === 'mg' || x === 'at_gun')];
+  const ids = idsOf(sc.establishment ? FORCE_EST.atk : FORCE.atk, sc.ratio);
+  const order = [...ids.filter((x) => x.endsWith('tank')), ...ids.filter((x) => x === 'infantry' || x === 'engineer'), ...ids.filter((x) => x === 'mg' || x === 'at_gun' || x === 'mortar')];
   const atk: Unit[] = [];
   if (!sc.gather) {
     order.forEach((id, i) => {
@@ -248,7 +251,7 @@ function place(g: Ground, sc: Scenario): Placed {
   // The neighbours (not part of the drill's counts).
   if (sc.neighbours) for (const s of [-1, 1]) for (const side of [0, 1]) {
     const x = side === 0 ? -BT.defLineX - 20 : BT.defLineX;
-    const fl = idsOf(FORCE.flank);
+    const fl = idsOf(sc.establishment ? FORCE_EST.flank : FORCE.flank);
     line(side, mixed(fl.filter((id) => !GUNS.has(id))), x, s * 750, s * 1450);
     line(side, fl.filter((id) => GUNS.has(id)), x + (side === 0 ? -320 : 320), s * 1000, s * 1200);
   }
@@ -580,8 +583,10 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         if (still && inArea(u.pos, u.order6.area) && enemyNear(w, 0, u.pos, 150) <= 0) { idle.clearS++; if (!fired) idle.clearSilentS++; }
       }
     }
-    // (and a blocked group gets its attack again once none of it is pinned or broken: the force plan's next task)
-    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'blocked' && lanes.has(x.id) && !x.members.some((id) => { const u = w.units.get(id); return !!u && u.hp > 0 && (u.routing || u.moraleState === 'pinned'); })) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id) ?? 0); retasked++; }
+    // (a blocked group gets its attack again as the plan gives it: when the echelon is FED, another attacking group that is not itself blocked or
+    // spent having come up within 300 m of it, and none of it is pinned or broken. Alone it holds: no re-give a second later)
+    const fed = (x: BattleGroup): boolean => groupsOf(w, 0).some((y) => y.id !== x.id && lanes.has(y.id) && y.state !== 'blocked' && y.state !== 'spent' && Math.hypot(y.centre.x - x.centre.x, y.centre.z - x.centre.z) <= 300);
+    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'blocked' && lanes.has(x.id) && fed(x) && !x.members.some((id) => { const u = w.units.get(id); return !!u && u.hp > 0 && (u.routing || u.moraleState === 'pinned'); })) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id) ?? 0); retasked++; }
 
     const liveA = A.filter(alive);
     const liveD = D.filter(alive);
@@ -676,6 +681,12 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
 
     const xs = liveA.map((u) => X(u) - BT.defLineX).sort((a, b) => b - a);
     const lead = xs.length ? xs[Math.min(2, xs.length - 1)] : NaN;
+    // (the tanks apart from the rifles: the infantry's median, the ground HELD = the foremost line on which three squads stand, the foremost tank)
+    const inf = liveA.filter((u) => u.def.id === 'infantry' && !u.routing).map((u) => X(u) - BT.defLineX).sort((a, b) => b - a);
+    const tanks = liveA.filter((u) => u.def.id.endsWith('tank')).map((u) => X(u) - BT.defLineX).sort((a, b) => b - a);
+    const infMedian = inf.length ? median(inf) : NaN;
+    const held = inf.length >= 3 ? inf[2] : NaN;
+    const tankLead = tanks.length ? tanks[0] : NaN;
     if (Number.isFinite(lead)) depthMax = Math.max(depthMax, lead);
     if (t === 120) depth120 = lead;
     if (t % BT.sampleS === 0) {
@@ -689,7 +700,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
       const ratios = [...cells].filter(([, v]) => v[1] > 0).map(([k, v]) => ((cells.get(k - 1)?.[0] ?? 0) + v[0] + (cells.get(k + 1)?.[0] ?? 0)) / ((cells.get(k - 1)?.[1] ?? 0) + v[1] + (cells.get(k + 1)?.[1] ?? 0))).filter((r) => r > 0);
       const fire = (us: Unit[]): number => us.filter((u) => w.time - u.lastFiredAt <= 3).length;
       series.push({
-        t, lead, median: median(xs), tail: quant(xs, 0.1), width: fwd.length > 1 ? quant(fwd.map(Z), 0.9) - quant(fwd.map(Z), 0.1) : 0,
+        t, lead, infMedian, held, tankLead, median: median(xs), tail: quant(xs, 0.1), width: fwd.length > 1 ? quant(fwd.map(Z), 0.9) - quant(fwd.map(Z), 0.1) : 0,
         aliveA: liveA.length, aliveD: liveD.length, firingA: fire(liveA), firingD: fire(liveD),
         routingA: liveA.filter((u) => u.routing).length, routingD: liveD.filter((u) => u.routing).length,
         pinnedA: liveA.filter((u) => u.moraleState === 'pinned').length, pinnedD: liveD.filter((u) => u.moraleState === 'pinned').length,
@@ -734,6 +745,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     const leadX = Math.max(-Infinity, ...liveA.map((u) => u.pos.x));
     counts['end: defenders alive behind the lead'] = D.filter((u) => alive(u) && u.pos.x < leadX - 60).length;
     counts['end: defenders alive'] = D.filter(alive).length;
+    counts[`end: broke through (ground held: third foremost infantry squad ${BROKE_M} m past the line): ${(series[series.length - 1]?.held ?? -Infinity) >= BROKE_M ? 'yes' : 'no'}`] = 1;
     counts['end: attacking squads within 150 m of the lead'] = liveA.filter((u) => leadX - u.pos.x <= 150).length;
     counts['end: attacking squads past the line'] = liveA.filter((u) => u.pos.x >= c.x + BT.defLineX).length;
     counts['end: attacking squads cut off'] = liveA.filter((u) => isCutOff(w, u)).length;
@@ -762,6 +774,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   return {
     seed, ranS, units: n0, lost: [atk.filter((u) => !alive(u)).length, def.filter((u) => !alive(u)).length], n: A.length,
     funnel, stuckAt, lostS, allS, shortS, advancingS, series,
+    infMedian300: last?.infMedian ?? NaN, held300: last?.held ?? NaN, tankLead300: last?.tankLead ?? NaN,
     depth120, depth300: last?.lead ?? NaN, depthMax, median300: last?.median ?? NaN,
     taken: w.objectives.filter((o, k) => o.owner === 0 && first[k] !== 0).length, takenS,
     gapS, gapOpenS, gapMax, pastEnd: last?.past ?? 0, pastMax,

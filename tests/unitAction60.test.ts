@@ -5,7 +5,6 @@ import { inArea } from '../src/sim/groups/groupExec';
 import { nameEnemy, orderedTarget } from '../src/sim/groups/fireOrder';
 import { foesInReachOf, PLACE_AB } from '../src/sim/groups/proposePlace';
 import { look } from '../src/sim/groups/unitContext';
-import { assignJob, dropJob } from '../src/sim/structures';
 import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -15,7 +14,7 @@ import { at, clear, openField, run, squad, work, type Field } from './fixtures/f
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData());
 beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; Object.assign(PLACE_AB, { atWorks: false, errand: false }); });
+afterEach(() => { COMMAND6_AB.on = false; PLACE_AB.atWorks = false; });
 
 let rev = 1;
 const give = (u: Unit, purpose: UnitPurpose, area: Area, facing = 0): void => { u.order6 = { groupId: 1, role: purpose === 'take' ? 'assault' : 'line', purpose, area, facing, revision: rev++ }; };
@@ -35,7 +34,7 @@ function trace(us: readonly Unit[], on: Field = f): { jumps: number; back: numbe
       if (['rout', 'survive'].includes(u.act6!.p.kind)) { last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time }); continue; }
       r.jumps++;
       if (l.prev && dist(p, l.prev) <= 60 && on.world.time - l.at < 60) r.back++;
-      // (going for ammunition may lead out of the area too)
+      // (rout, survival and going for ammunition may lead out of the area: the design of the unit layer allows these three, for an empty squad holds nothing)
       if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive', 'refit'].includes(u.act6!.p.kind)) r.outside++;
       last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time });
     }
@@ -291,21 +290,6 @@ describe('6.0 fire orders (groups/fireOrder.ts)', () => {
     near.moraleState = 'pinned';
     expect(orderedTarget(f.world, mg, null, [near.id, far.id])?.id).toBe(far.id);
     expect(orderedTarget(f.world, mg, null, [])).toBe(null);
-  });
-});
-
-describe('6.0 unitAction: engineers', () => {
-  it("an engineer's job outside his area is his place while it lasts; then his area calls him back", () => {
-    PLACE_AB.errand = true;
-    const u = squad(f, 0, 'engineer', at(f, 60));
-    give(u, 'standBy', disc(at(f, -60), 30));
-    const fort = work(f, 0, 'trench', at(f, 62), 0);
-    fort.progress = 0.2;
-    assignJob(f.world, u, fort, 'rear', true);
-    run(f, 2, undefined, () => expect(u.act6?.p.by).not.toBe('place.area'));
-    dropJob(u);
-    run(f, 60, () => inArea(u.pos, u.order6!.area));
-    expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 });
 

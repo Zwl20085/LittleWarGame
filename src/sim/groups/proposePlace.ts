@@ -8,9 +8,6 @@ import type { Unit } from '../types';
 import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
 import { dist, type V2 } from '../vec';
-import { onRepairDuty } from '../bridgeRepair';
-import { jobOf } from '../structures';
-import { onTransportJob } from '../transportjobs';
 import { proposeGun } from './groupFires';
 import { naming } from './fireOrder';
 import { inArea, namedBy } from './groupExec';
@@ -47,8 +44,8 @@ export const PLACE = {
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
 const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
 
-/** Rules whose own measurement is not in yet: off. `atWorks`: an anti-tank gun looks for a place against armour, works and guns only; `errand`: an engineer's job outside his area is his place while it lasts. */
-export const PLACE_AB = { atWorks: false, errand: false };
+/** Rules whose own measurement is not in yet: off. `atWorks`: an anti-tank gun looks for a place against armour, works and guns only. */
+export const PLACE_AB = { atWorks: false };
 
 /** What an anti-tank gun goes to a place for: armour, works, guns and crews. (At a squad it fires when he comes to it.) */
 const forAtGun = (e: Unit): boolean => armoured(e) || e.fixed || e.fortId !== null || e.def.kind === 'crew';
@@ -175,13 +172,9 @@ function postOf(c: Ctx): V2 | null {
 const GO = ['arrived', 'blocked', 'taskChanged', 'broken'] as const;
 const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed && c.inside);
 
-/** An engineer's job is his place while it lasts, wherever it lies: his area calls him back when he has none left. */
-const hasErrand = ({ world, u }: Ctx): boolean => u.def.id === 'engineer' && (jobOf(world, u) !== null || onTransportJob(world, u) || onRepairDuty(world, u));
-
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
-    if (PLACE_AB.errand && hasErrand(c)) return null;
     if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);
