@@ -47,15 +47,17 @@ const F = {
   id: 0, owner: 1, def: 2, x: 3, z: 4, px: 5, pz: 6, y: 7, heading: 8, turret: 9, hp: 10, morale: 11, supp: 12,
   ammo: 13, supplyRatio: 14, flags: 15, target: 16, front: 17, cargo: 18,
   fort: 19, cover: 20, vseed: 21, lastDamaged: 22, lastFired: 23, status: 24, speed: 25, lastSupplied: 26,
-  setupTimer: 27, fixedFacing: 28, upg: 29, face: 30, frontage: 31, frontDir: 32, rounds: 33, order: 34, orderMission: 35, orderSince: 36,
+  setupTimer: 27, fixedFacing: 28, upg: 29, face: 30, frontage: 31, frontDir: 32, rounds: 33,
 } as const;
-const STRIDE = 37;
+const STRIDE = 34;
 
 export interface Snapshot {
   readonly tick: number;
   readonly units: Float64Array;
   readonly statusTable: string[];
   readonly manual: [number, ManualTask | null, number][];
+  /** Command priority (unitIntent.orderView): the units a mission commands. */
+  readonly orders?: [number, number, number, number][];
   /** Null on most snapshots (sent every FACTION_EVERY-th snapshot). */
   readonly factions: Faction[] | null;
   /**
@@ -150,6 +152,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const buf = new Float64Array(alive * STRIDE);
   const defIndex = (cur.defIndex ??= new Map(w.data.unitOrder.map((id, i) => [id, i])));
   const manual: [number, ManualTask | null, number][] = [];
+  const orders: [number, number, number, number][] = [];
   let o = 0;
   for (let i = 0; i < raw.length; i++) {
     const u = raw[i];
@@ -176,7 +179,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     buf[o + F.status] = st; buf[o + F.speed] = u.speedNow; buf[o + F.lastSupplied] = u.lastSuppliedAt;
     buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg; buf[o + F.face] = u.face ?? u.heading;
     buf[o + F.frontage] = u.frontageM ?? 0; buf[o + F.frontDir] = u.frontDir ?? 0; buf[o + F.rounds] = packRounds(u) + (u.noTow ? 1024 : 0);
-    const ov = orderView(u); buf[o + F.order] = packOrder(ov); buf[o + F.orderMission] = ov.mission; buf[o + F.orderSince] = ov.since;
+    // (command priority, for the unit panel: only units somebody commands, [id, band + level + from packed, mission, since])
+    if (u.intent || u.orderLevel) { const ov = orderView(u); orders.push([u.id, packOrder(ov), ov.mission, ov.since]); }
     if (u.manual || u.queue.length) manual.push([u.id, u.manual, u.queue.length]);
     o += STRIDE;
   }
@@ -209,6 +213,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     units: buf,
     statusTable,
     manual,
+    orders,
     // Faction records (economy, orders, groups) feed the HUD, which refreshes at 5 Hz: sending
     // them with every snapshot (up to 60 Hz) is wasted cloning on both threads.
     factions: slow ? w.factions.map((f) => ({ ...f, command: { ...f.command, attackBias: {}, threatAt: {} }, spent: [], fronts: f.fronts.map((s) => ({ ...s, slots: {}, segment: [], bridgeSite: null })) })) : null,
@@ -289,10 +294,11 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     u.frontageM = buf[o + F.frontage] || undefined; u.frontDir = u.frontageM ? buf[o + F.frontDir] : undefined;
     unpackRounds(u, buf[o + F.rounds]);
     u.noTow = (buf[o + F.rounds] & 1024) !== 0 || undefined;
-    u.orderView = unpackOrder(buf[o + F.order], buf[o + F.orderMission], buf[o + F.orderSince]);
+    u.orderView = undefined;
     u.manual = null;
     if (u.queue.length > 0) u.queue.length = 0;
   }
+  for (const [id, n, mission, since] of snap.orders ?? []) { const u = w.units.get(id); if (u) u.orderView = unpackOrder(n, mission, since); }
   for (const [id, m, q] of snap.manual) {
     const u = w.units.get(id);
     if (u) {

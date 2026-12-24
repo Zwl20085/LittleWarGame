@@ -109,6 +109,25 @@ function unlocked(world: World, def: UnitDef): boolean {
   return world.time >= def.unlockSeconds;
 }
 
+/**
+ * 6.0: an AI side's production fills the cap of these units step by step: `share` of it until fromS, all of it at
+ * fullS (match seconds). Howitzers stood at their full number after 10 minutes, before medium and heavy tanks and
+ * counter-battery fire, and made half of all kills from minute 5 to 15; their number at 20 minutes is unchanged. The
+ * player's caps are his own plan and hold as they stand (as doctrines.doctrineCaps leaves them alone).
+ */
+export const CAP_RAMP: Readonly<Record<string, { readonly fromS: number; readonly fullS: number; readonly share: number }>> = { howitzer: { fromS: 120, fullS: 1200, share: 0.3 } };
+
+/** A/B switch. Off (as shipped): the whole cap from the first minute. Measured in BALANCE_SPEC 8.2. */
+export const CAP_RAMP_AB = { on: false };
+
+/** The number of `id` the side's automatic production builds up to now. */
+export function autoCap(world: World, f: Faction, id: string): number {
+  const cap = f.caps[id] ?? Infinity;
+  const r = CAP_RAMP_AB.on ? CAP_RAMP[id] : undefined;
+  if (!r || f.isPlayer || !Number.isFinite(cap) || cap <= 1 || world.time >= r.fullS) return cap;
+  return Math.max(1, Math.ceil(cap * (r.share + ((1 - r.share) * Math.max(0, world.time - r.fromS)) / (r.fullS - r.fromS))));
+}
+
 /** Normalised spending weights over unlocked, enabled, under-cap units (§2.4). */
 export function normalizedWeights(world: World, f: Faction): Map<string, number> {
   const counts = new Map<string, number>();
@@ -121,7 +140,7 @@ export function normalizedWeights(world: World, f: Faction): Map<string, number>
     const w = f.weights[id] ?? 0;
     // Review HIGH 3: a weight on a non-producible def (train, commander) never takes a share.
     if (w <= 0 || !def.producible || f.paused[id] || !unlocked(world, def)) continue;
-    if ((counts.get(id) ?? 0) >= (f.caps[id] ?? Infinity)) continue;
+    if ((counts.get(id) ?? 0) >= autoCap(world, f, id)) continue;
     out.set(id, w);
     sum += w;
   }
@@ -145,7 +164,7 @@ function windowSpend(world: World, f: Faction): { total: number; per: Map<string
 /** Why `unitId` cannot start right now (null = can start). Used by both scheduler and UI. */
 export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
-  if (!manual && unitCount(world, f, def.id) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
+  if (!manual && unitCount(world, f, def.id) >= autoCap(world, f, def.id)) return 'CAP';
   const pop = populationOf(world, f);
   if (pop.present + pop.reserved + def.population > populationCap(world, f)) return 'POP_FULL';
   if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'PROTECTED' : 'INSUFFICIENT_P';
@@ -311,7 +330,7 @@ function cheapReserve(world: World, f: Faction, prot: NonNullable<Faction['prote
   if (def.costM >= held.m && def.costP >= held.p) return held;
   // Two-sided: while the protected kind is short of protected_bypass_count_share of its cap (weak
   // artillery), the full 2.4 reserve holds and the expensive order comes first.
-  const cap = f.caps[prot.unitId] ?? Infinity;
+  const cap = autoCap(world, f, prot.unitId);
   if (Number.isFinite(cap) && unitCount(world, f, prot.unitId) < (eco.protected_bypass_count_share ?? 0) * cap) return held;
   return { p: held.p, m: Math.min(held.m, prot.saved ?? 0) };
 }

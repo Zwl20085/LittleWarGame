@@ -88,6 +88,8 @@ export interface Directive {
 }
 
 export interface HighCommand {
+  /** Command priority (orderPriority.ts): levels the player set on engineer jobs (key `job:<kind>:<id>`: a pontoon, a demolition, a repair, works). */
+  levels?: Record<string, import('./orderPriority').Level>;
   directives: Directive[];
   /** Attack bias per objective id for army-group targeting (0 … 1). */
   attackBias: Record<string, number>;

@@ -365,7 +365,7 @@ export function concEnemy(world: World, f: Faction, s: Sector): number {
   return near + Math.max(0, strengthAt(world, f.id, at, HQ_OPS.concReachM) - near) * HQ_OPS.concReserveShare;
 }
 
-function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: number = AXES.targetMaxM, not?: ReadonlySet<number>, wide = false): AxisPick | null {
+function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: number = AXES.targetMaxM, not?: ReadonlySet<number>, wide = false, wideMax = Infinity): AxisPick | null {
   const heads: { pos: V2; owner: number }[] = [];
   // (not an enemy capital, nor a place in its siege ring: a capital is taken by the fronts' siege, which counts fronts)
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
@@ -399,7 +399,13 @@ function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: numbe
         // found weak, a head on the road that feeds the enemy opposite, and an entry with a crossing (a flank over
         // the river where he does not expect the weight) count nearer.
         // (concentration: the stretch, not the one sector — everything he can bring to it)
-        if (wide) { let w = wideOf.get(s.id); if (w === undefined) wideOf.set(s.id, (w = concEnemy(world, f, s))); score += w * AXES.enemyCostM * HQ_OPS.concCostShare; }
+        if (wide) {
+          let w = wideOf.get(s.id);
+          if (w === undefined) wideOf.set(s.id, (w = concEnemy(world, f, s)));
+          // (an entry where the force at hand cannot be concRatio's least is no entry for a concentration)
+          if (w > wideMax) continue;
+          score += w * AXES.enemyCostM * HQ_OPS.concCostShare;
+        }
         else score += s.enemy * AXES.enemyCostM;
         const pr = b?.probes?.[s.id];
         if (pr && world.time - pr.at <= HQ_OPS.probeFreshS && pr.enemy <= meanEnemy * HQ_OPS.probeWeakRatio) score -= HQ_OPS.probeBonusM;
@@ -1078,10 +1084,20 @@ function concFor(enemyV: number, unitV: number, cap: number): { units: number; r
   return ratio >= HQ_OPS.concMinRatio ? { units, ratio } : null;
 }
 
+/**
+ * A MASS is a concentration: a threat record that covers more than HQ_OPS.massMaxLineShare of the side's sectors is
+ * the enemy's line, not a mass on it (whole war 2026-12-24: one record of 400 - 650 units over 12 - 20 of 22 sectors
+ * called off every main effort that assembled anywhere else, 11 in 160 s: `mainRecalled:massed`).
+ */
+function isMass(f: Faction, th: { sectors: readonly number[] }): boolean {
+  const n = f.command.sectors?.list.length ?? 0;
+  return HQ_OPS.massMaxLineShare <= 0 || th.sectors.length <= Math.max(3, n * HQ_OPS.massMaxLineShare);
+}
+
 /** Sectors on which a confirmed mass of the enemy stands (a threat of the ladder with at least HQ_OPS.headOnUnits known units). */
 function massedOn(f: Faction): Set<number> {
   const out = new Set<number>();
-  for (const th of threatsOf(f)) if (th.level >= 1 && th.units >= HQ_OPS.headOnUnits) for (const id of th.sectors) out.add(id);
+  for (const th of threatsOf(f)) if (th.level >= 1 && th.units >= HQ_OPS.headOnUnits && isMass(f, th)) for (const id of th.sectors) out.add(id);
   return out;
 }
 
@@ -1168,16 +1184,39 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
       if (big && openEnvelop(world, f, big)) { opened(); return; }
     }
     // (HQ_OPS.concentrate: not clearly superior in total, ONE effort at 2 : 1 on its stretch, no pincer of two arms at 1 : 1)
-    const conc = HQ_OPS.concentrate && !local && mains.length === 0 && B < HQ_OPS.concBelowBold;
-    if (!conc && !local && SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
+    // (when the free force does not reach concMinRatio anywhere it plans as before: counted `concRefused`)
+    let conc = HQ_OPS.concentrate && !local && mains.length === 0 && B < HQ_OPS.concBelowBold;
+    // (no pincer at all while that holds: two arms at 1 : 1 are what concentration replaces; refused, ONE effort the old way)
+    const onePlace = HQ_OPS.concentrate && !local && B < HQ_OPS.concBelowBold;
+    const reach = local ? HQ_OPS.contractReachM : bold('targetMaxM', B);
+    const notOn = HQ_OPS.headOn ? massedOn(f) : undefined;
+    const poolOf = (q: AxisPick, c: boolean): Unit[] => force.filter((u) => dist(u.pos, q.tail) <= (c ? Math.max(HQ_OPS.concWithinM, bold('massWithinM', B)) : bold('massWithinM', B)))
+      .sort((x, y) => dist(x.pos, q.tail) - dist(y.pos, q.tail) || x.id - y.id);
+    let pc: AxisPick | null = null;
+    if (conc) {
+      // (the most it could bring anywhere: its best concShare, at most concMaxUnits)
+      const top = Math.min(HQ_OPS.concMaxUnits, Math.ceil(force.length * HQ_OPS.concShare));
+      const most = [...force].map((u) => unitValue(u)).sort((x, y) => y - x).slice(0, top).reduce((x, y) => x + y, 0);
+      pc = pickAxis(world, f, mains, reach, notOn, true, most / HQ_OPS.concMinRatio);
+      const pl = pc ? poolOf(pc, true) : [];
+      const capC = Math.min(HQ_OPS.concMaxUnits, Math.ceil(force.length * HQ_OPS.concShare), pl.length);
+      const uv = valueOfForce(pl.slice(0, Math.max(1, capC))) / Math.max(1, capC);
+      const en = pc ? Math.max(pc.enemy, concEnemy(world, f, pc.sector)) : 0;
+      if (!pc || capC < AXES.minUnits || !concFor(en, uv, capC)) {
+        countSector(!pc ? 'concRefused:noPick' : capC < AXES.minUnits ? 'concRefused:noForce' : `concRefused:ratio${Math.round(((capC * uv) / Math.max(1, en)) * 2) / 2}`);
+        conc = false;
+        pc = null;
+      }
+    }
+    if (!onePlace && !local && SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
       const plan = planPincer(world, f, force);
       if (plan && openPincer(world, f, plan)) { opened(); return; }
     }
     // (not where he is seen to mass: HQ_OPS.headOn)
-    const p = pickAxis(world, f, mains, local ? HQ_OPS.contractReachM : bold('targetMaxM', B), HQ_OPS.headOn ? massedOn(f) : undefined, conc);
+    const p = pc ?? pickAxis(world, f, mains, reach, notOn);
     if (!p) countSector('axisIdle:noPick');
     else {
-      const pool = force.filter((u) => dist(u.pos, p.tail) <= (conc ? Math.max(HQ_OPS.concWithinM, bold('massWithinM', B)) : bold('massWithinM', B))).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
+      const pool = poolOf(p, conc);
       // (a decided flank: the force at hand is flankRatio x what is known on the stretch)
       // (nothing known on the stretch is not a flank: unknown is not empty)
       const stretch = p.enemy > 0 ? valueOfForce(pool) / p.enemy : 0;
@@ -1188,7 +1227,7 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
       const unitV = valueOfForce(pool.slice(0, Math.max(1, cap))) / Math.max(1, Math.min(cap, pool.length));
       const stretchEnemy = conc ? Math.max(p.enemy, concEnemy(world, f, p.sector)) : p.enemy;
       const m = cap < AXES.minUnits ? null : conc ? concFor(stretchEnemy, unitV, cap) : massFor(p.enemy, unitV, cap, cap);
-      if (conc) countSector(m ? 'concentrated' : 'concRefused');
+      if (conc && m) countSector(`concentrated:${Math.round(m.ratio * 5) / 5}`);
       if (!m) { countSector('axisRefused:noSuperiority'); weak = true; }
       else {
         const con = routeContract(world, p.tail, p.head, pool.slice(0, m.units), f);
@@ -1336,7 +1375,7 @@ export function thinkAxes(world: World, f: Faction): void {
     }
   }
   // (hqOps: what faces a mass stays: no new operation, and a main effort assembling elsewhere is called off)
-  const facing = SECTOR_AB.ops && HQ_OPS.keepFacing ? threatsOf(f).filter((th) => th.level >= 1 && th.units >= HQ_OPS.headOnUnits && th.strength > th.own * HQ_OPS.keepRatio) : [];
+  const facing = SECTOR_AB.ops && HQ_OPS.keepFacing ? threatsOf(f).filter((th) => th.level >= 1 && th.units >= HQ_OPS.headOnUnits && th.strength > th.own * HQ_OPS.keepRatio && isMass(f, th)) : [];
   if (facing.length > 0) {
     for (const t of [...live]) {
       if (t.state !== 'forming' || t.holding || b.ops.some((o) => o.arms.includes(t.id)) || (t.sectorId !== undefined && facing.some((th) => th.sectors.includes(t.sectorId!)))) continue;

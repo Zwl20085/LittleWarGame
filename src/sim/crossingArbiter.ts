@@ -220,12 +220,21 @@ const doorAt = (world: World, owner: number, deck: number): Door | undefined => 
 /** Who asks the door on its own route: not a fixed post, a unit on a train or a tank, nor a loaded truck (crossingTraffic.ts asks for it). */
 const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == null && !(isTruck(u) && (u.truckState === 'out' || u.truckState === 'unload'));
 
+/**
+ * 6.0 command structure: a battle group on the march is a party (its men, then its towed pieces, then its vehicles).
+ * groups/groupExec.ts names the group of a unit here; null = none (and always null while COMMAND6_AB is off).
+ */
+export const GROUP_PARTY: { of: ((u: Unit) => number | null) | null } = { of: null };
+/** The mission a party unit crosses with: its battle group (from a million up, so it never meets a task id), else its intent's mission. */
+const missionOf = (u: Unit): number => { const g = GROUP_PARTY.of?.(u); return g != null ? 1_000_000 + g : u.intent?.missionId ?? -1; };
+
 /** The queue row of `u` (ARBITER.priority). */
 export function rowOf(u: Unit): Row {
   if (!ARBITER_AB.priority) return 'other';
   if (u.manual) return 'player';
   if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate' || u.intent?.stance === 'withdraw') return 'retreat';
   if (u.intent && (u.intent.owner === 'axis' || u.intent.owner === 'counter' || u.intent.owner === 'arrow')) return 'party';
+  if (GROUP_PARTY.of && !isTruck(u) && GROUP_PARTY.of(u) != null) return 'party';
   return isTruck(u) ? 'supply' : 'other';
 }
 
@@ -237,7 +246,7 @@ function reqOf(world: World, u: Unit): Req {
   const veh = isVeh(u);
   const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : FORD_RULES.towed.includes(u.def.id) ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
   const storm = ARBITER_AB.storm && storming(world, u);
-  return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? u.intent!.missionId : -1, veh, storm, press: storm || presses(u) };
+  return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm || presses(u) };
 }
 
 /** The row a request stands in now: one up per starveS waited. */
@@ -284,7 +293,7 @@ export function noteRoute(world: World, u: Unit): void {
   }
   const side = sideOf(b, u.pos);
   routeDecks.set(u, { deck: i, side });
-  if (ARBITER_AB.party && rowOf(u) === 'party') bankOf(doorOf(world, u.owner, i), side).bound.set(u.id, u.intent!.missionId);
+  if (ARBITER_AB.party && rowOf(u) === 'party') bankOf(doorOf(world, u.owner, i), side).bound.set(u.id, missionOf(u));
 }
 
 /** Staging slots of a bank: dry open ground with a dry line to the deck end and a foot route to it at most routeStretch x the straight way; nearest (by route) first. */

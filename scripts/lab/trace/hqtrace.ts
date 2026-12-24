@@ -4,7 +4,8 @@ import { DEFENCE, pressLevel, threatsOf } from '../../../src/sim/defenceTable';
 import { ENVELOP } from '../../../src/sim/envelopTable';
 import { BOLD, HQ_OPS } from '../../../src/sim/hqOps';
 import { AXES } from '../../../src/sim/sectorAxis';
-import { frontMayAttack } from '../../../src/sim/sectorAxis';
+import { concEnemy, frontMayAttack } from '../../../src/sim/sectorAxis';
+import { unitValue } from '../../../src/sim/strength';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { attackForce, sectorsOf } from '../../../src/sim/sectors';
 import { SECTORS } from '../../../src/sim/sectorTable';
@@ -66,7 +67,7 @@ while (w.time < until && !w.result) {
   if (w.time < next) continue;
   next += every;
   const delta: string[] = [];
-  for (const [k, v] of Object.entries(SECTOR_COUNT)) { const d = v - (before[k] ?? 0); if (d > 0 && /axis|op:|envelop|pincer|main|carry|redirect|probe|holding|counter|bypass|shoulder|reserve|commit|exploit|stuck|massed|recall/i.test(k)) delta.push(`${k}=${d}`); }
+  for (const [k, v] of Object.entries(SECTOR_COUNT)) { const d = v - (before[k] ?? 0); if (d > 0 && /axis|op:|conc|envelop|pincer|main|carry|redirect|probe|holding|counter|bypass|shoulder|reserve|commit|exploit|stuck|massed|recall/i.test(k)) delta.push(`${k}=${d}`); }
   before = { ...SECTOR_COUNT };
   say(`\n===== t=${Math.round(w.time)} (wall ${Math.round((Date.now() - t0) / 1000)} s) units ${w.aliveUnits.length} places ${w.factions.map((f) => held(f.id)).join('/')} | since last: ${flips} places changed hands, ${takes} neutral taken`);
   flips = 0;
@@ -125,6 +126,11 @@ while (w.time < until && !w.result) {
     for (const u of inf) { const sid = u.intent?.owner === 'sector' ? u.intent.missionId : -1; const o = lastSector.get(u.id); if (o !== undefined && o >= 0) { had++; if (sid !== o) changed++; } lastSector.set(u.id, sid ?? -1); }
     lastSectors.set(f.id, nowS);
     say(`    sector line: ${secs.length} sectors, ${nowS.size - kept} new, ${was.size - kept} gone, ${moved} moved over 80 m (mean ${Math.round(sum / Math.max(1, kept))} m); of ${had} squads a sector held ${changed} are no longer in the same one`);
+    // concentration (HQ_OPS.concentrate): what the defender can bring to the weakest and to the median stretch, against the free force
+    const ce = secs.filter((x) => x.enemy > 0).map((x) => concEnemy(w, f, x)).sort((p, q) => p - q);
+    const free = attackForce(w, f);
+    const fv = free.reduce((x, u) => x + unitValue(u), 0);
+    if (ce.length > 0) say(`    concentration: free force ${free.length}u worth ${Math.round(fv)}; the defender can bring ${Math.round(ce[0])} to the weakest stretch (free : that = ${(fv / Math.max(1, ce[0])).toFixed(2)}), ${Math.round(ce[Math.floor(ce.length / 2)])} to the median one`);
     const d = f.command.defence;
     say(`    reserves: ${(d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ') || '-'}`);
   }

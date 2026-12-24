@@ -464,6 +464,8 @@ function trade(world: World, f: Faction, d: DefenceBoard, list: readonly Sector[
 
 // ---------------------------------------------------------------- b. the operational reserve, d. the counter-attack
 
+/** Per reserve: does it take the rest of its front's free force, and since when (HQ_OPS.restHoldS). Not data: forgotten, it is read afresh. */
+const restOf = new WeakMap<OpReserve, { rest: boolean; at: number }>();
 const NOT_RESERVE = new Set(['engineer', 'recon', 'supply_truck', 'commander', 'train']);
 const rank = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id === 'motor_inf' ? 1 : u.def.kind === 'crew' ? 3 : 2);
 // Stage E 4.3: a free AT gun (no sector took it: sectors.support runs first) stands with the operational reserve, as
@@ -640,7 +642,14 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     const share = !DEFENCE.opByThreat ? DEFENCE.opShare : seen >= DEFENCE.commitLevel ? DEFENCE.opShareSerious : seen >= 1 ? DEFENCE.opShare : DEFENCE.opShareStanding;
     // (hqOps: THE RESERVE TAKES THE REST: every fit free unit of the front that no operation took stands in its reserve; the operations draw on it while it is held)
     const fr = f.fronts.find((x) => x.id === frontId);
-    const rest = SECTOR_AB.ops && HQ_OPS.restToReserve && !!fr && fr.mode !== 'push' && fr.mode !== 'breakthrough' && !frontMayAttack(world, f, fr); // (a front that pushes, or may choose to — no operation of the HQ under way, the finish offensive — keeps its free force: only its core is the reserve's)
+    const restNow = SECTOR_AB.ops && HQ_OPS.restToReserve && !!fr && fr.mode !== 'push' && fr.mode !== 'breakthrough' && !frontMayAttack(world, f, fr); // (a front that pushes, or may choose to — no operation of the HQ under way, the finish offensive — keeps its free force: only its core is the reserve's)
+    // (HQ_OPS.restHoldS: the answer stands that long. It read the fronts' leave to attack, which changes with every
+    // operation and threat: in the whole war of 2026-12-24 39 squads joined the reserves and 39 left them per 40 s,
+    // each time with a new place 100 - 400 m off)
+    const rs = restOf.get(res) ?? { rest: restNow, at: now };
+    if (rs.rest !== restNow && now - rs.at >= HQ_OPS.restHoldS) { rs.rest = restNow; rs.at = now; }
+    restOf.set(res, rs);
+    const rest = rs.rest;
     // Its CORE (the old size) answers the threat and strikes; the rest stands with it and is lent to the HQ's operations at any time.
     const coreN = all >= DEFENCE.opMinFree ? Math.max(DEFENCE.opMin, Math.min(DEFENCE.opMax, Math.round(all * share))) : 0;
     const want = rest ? Math.min(HQ_OPS.reserveMax, all) : coreN;

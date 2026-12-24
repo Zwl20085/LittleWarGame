@@ -12,6 +12,8 @@ import { lang, t } from './i18n';
 
 /** Hotkeys of the two drawing tools (ui/input.ts keeps the list of taken keys). */
 export const DRAW_KEYS = { line: 'l', arrow: 't', barrage: 'm' } as const;
+/** Command priority: urgent / back to normal, for the selected drawn command. */
+export const PRIORITY_KEY = '.';
 
 /** A press that moved less than this (CSS px) is a click (one vertex); more is a freehand stroke. */
 const STROKE_PX = 12;
@@ -257,6 +259,15 @@ export class DrawTools {
       const take = toolOfKey(k);
       if (take) {
         this.pick(take);
+        return true;
+      }
+      // (command priority: `.` makes the selected drawn command urgent, again: normal)
+      if (k === PRIORITY_KEY && d.selected) {
+        const me = this.ctx.match.world.factions[this.ctx.playerId];
+        const s = d.selected;
+        const cur = s.kind === 'arrow' ? me?.command.tasks.list.find((x) => x.id === s.id)?.level : s.kind === 'line' ? me?.drawn?.lines.find((x) => x.id === s.id)?.level : me?.command.fire?.missions.find((x) => x.id === s.id)?.level;
+        this.ctx.issue({ type: 'setPriority', target: s.kind, id: s.id, level: cur === 'urgent' ? 'normal' : 'urgent' });
+        this.sig = '';
         return true;
       }
       if ((k === 'delete' || k === 'backspace') && d.selected) {

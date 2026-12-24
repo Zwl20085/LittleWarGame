@@ -137,7 +137,7 @@ board. Files: `defenceTable.ts` (table `DEFENCE`, records), `defence.ts`, `secto
 (`owner`, `missionId`, `goal`, `successM`, `stance` march / advance / assault / hold / delay / withdraw, `mayHalt`,
 `holdUntil`, `facing`, `tempo`). `Unit.manual` is the player's direct order only: the HQ's axes, the arms of a pincer
 and the counter-strokes set intents, and their units stay under the one reflex ladder.
-`transfer(unit, intent | null, reason)` is the one door with the priority table `OWNER_PRIORITY` (front 0 < detach 30
+(The full priority table, bands, levels and reflexes, is now `AI_DESIGN.md` 1.1; `fire` 58 came with stage E.) `transfer(unit, intent | null, reason)` is the one door with the priority table `OWNER_PRIORITY` (front 0 < detach 30
 < sector 40 < reserve 50 < works 55 < axis 60 < crossing 65 < counter 70 < home 80 < arrow 90 < player 100); the loser is told (`onRelease`: a sector
 strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
 units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
@@ -417,6 +417,24 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   the pincer's table (junction depth, arm share, 240 s). Also by boldness: the block's width 12 -> 24 columns
   (`cols`), the share of the body that must be formed before the start 1 -> 0.5 of `AXIS.formBodyShare` (`formShare`:
   the rest follows as it arrives), and from `frontsGoAt` 0.7 the fronts attack beside the HQ's operations.
+- **Concentration (`HQ_OPS.concentrate`, `sectorAxis.concEnemy / concFor`).** While boldness is below
+  `concBelowBold` 0.5 (the side is not clearly superior in total) the HQ plans no pincer. It makes ONE main effort
+  sized to `concRatio` 2.2 x everything the defender can bring to the stretch in time: the known enemy within
+  `concRadiusM` 600 m of the ground before the entry plus `concReserveShare` 0.5 of what is known out to `concReachM`
+  1,200 m. It may take `concShare` 0.8 of the free force (held reserves included), `concMaxUnits` 90 at most, from
+  `concWithinM` 3,000 m, and is `concBold` 0.5 bold (block up to 18 columns, starts at 0.75 of its body formed, the
+  rest follows). The entry is chosen by that sum, and only among stretches where the force can reach `concMinRatio`
+  1.6; where there is none (`concRefused:*`) one effort is planned the old way (1.5 x the enemy known on one
+  sector, 36 units at most). Reason: the breakthrough drill (LABS.md): at 1 : 1 on 1,200 m nothing breaks a
+  commanded defender with a reserve, the player's arrow included; at 2 : 1 the arrow, the ordered effort and the
+  HQ's own choice all do. In the war the weakest stretch could be met by 2,200 - 5,800 of value, the median one by
+  about 20,000, and the free force was worth 7,000 - 11,000.
+- **A mass is a concentration (`HQ_OPS.massMaxLineShare` 0.4, `sectorAxis.isMass`).** "What faces a mass stays" and
+  "not head on" read only threat records that cover at most that share of the side's sectors (3 at least): the one
+  record of the whole opposing line called off every main effort assembling anywhere else (11 in 160 s of the war).
+- **The reserve takes the rest, steadily (`HQ_OPS.restHoldS` 60).** Whether a reserve takes the rest of its front's
+  free force is decided anew only after that long: it follows the fronts' leave to attack, which changes with
+  every operation, and 39 squads joined and 39 left the reserves per 40 s of the war, each with a new place.
 - **The grand envelopment (`envelop.ts`, table `ENVELOP`, first version; off with `BOLD.on` off).** Its own operation
   class (`AxisOp.kind 'envelop'`), tried before the pincer when the side is `atTotal` 1.8 x its strongest enemy: two
   entries `minApartM` 700 to `maxApartM` 6,000 m apart on one line, a junction behind the stretch between them

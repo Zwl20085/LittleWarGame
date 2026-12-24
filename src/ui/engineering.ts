@@ -1,3 +1,4 @@
+import { nextLevel } from '../sim/orderPriority';
 import { bridgeView } from '../sim/bridgeDamage';
 import { bridgeSites } from '../sim/bridgeSites';
 import { DEMOLITION, ENGINEER_AB, PONTOON_ORDER } from '../sim/engineerTable';
@@ -117,7 +118,7 @@ export class EngineeringPanel {
     const charges = this.charges(w);
     const jobs: readonly EngineerJobView[] = me?.engJobs ?? [];
     const pct = (x: number): number => Math.round(Math.max(0, Math.min(1, x)) * 100);
-    const sig = JSON.stringify([cuts, eng, tool, lang(), me?.autoEngineering, me?.autoEngReason, charges, jobs.map((j) => [j.kind, j.id, Math.round(j.progress * 20), j.workers, j.ready])]);
+    const sig = JSON.stringify([cuts, eng, tool, lang(), me?.autoEngineering, me?.autoEngReason, charges, jobs.map((j) => [j.kind, j.id, Math.round(j.progress * 20), j.workers, j.ready, j.level])]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     const pick = (mode: typeof m): void => { this.ctx.mode = mode; this.sig = ''; };
@@ -147,7 +148,9 @@ export class EngineeringPanel {
       ...(jobs.length === 0 ? [h('div', { class: 'small' }, t('eng.noJobs'))] : []),
       ...jobs.map((j) => h('div', { class: 'row' },
         h('span', { class: 'small', style: 'cursor:pointer', title: t('eng.jobGo'), onclick: () => this.ctx.renderer.orderMarker({ x: j.x, z: j.z }, '#d9c27a') },
-          t('eng.jobRow', { kind: t(`eng.job.${j.kind}`), p: pct(j.progress), n: j.workers })))),
+          t('eng.jobRow', { kind: t(`eng.job.${j.kind}`), p: pct(j.progress), n: j.workers })),
+        // (command priority: the job's level, one click to the next; a drawn line's is set in the drawing panel)
+        ...(j.kind === 'drawn' ? [] : [h('button', { class: `btn dr-level lv-${j.level ?? 'normal'}`, title: t('prio.tip'), onclick: () => { this.ctx.issue({ type: 'setPriority', target: 'job', kind: j.kind, id: j.id, level: nextLevel(j.level) }); this.sig = ''; } }, t(`prio.${j.level ?? 'normal'}`))]))),
       h('div', { class: 'small' }, t('eng.idle')),
       ...(w.transport ? [h('div', { class: 'title small' }, t('eng.repair'))] : []),
       ...(w.transport && cuts.length === 0 ? [h('div', { class: 'small' }, t('eng.noCut'))] : []),

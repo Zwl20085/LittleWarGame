@@ -25,6 +25,67 @@ Beside the spine, read by every level and written by none of them: the **supply 
 Each level decides only its own level. Intent goes down as typed data with one owner; status comes back
 up; nothing fails silently.
 
+### 1.1 Command priority (the one table; `src/sim/orderPriority.ts`, switch `ORDER_AB.on`)
+
+Every question of "who goes first" is answered by ONE comparison, in this order: **band, then level, then the
+older command keeps what it has.** No other module ranks commands; other documents refer here.
+
+**Bands** (who gives the command; `unitIntent.OWNER_PRIORITY`). A higher band takes a unit at once, the loser is
+told (`onRelease`). A level never lifts a command over a higher band.
+
+| Band | Number | Who |
+|---|---|---|
+| front | 0 | the unit's own front (nobody's mission) |
+| detach | 30 | garrisons, occupations, raids, hunts, screens, rear guards, spearheads (claimants) |
+| sector | 40 | a stretch of the line |
+| reserve | 50 | a reserve of the defender's ladder |
+| works | 55 | an engineer on a works job |
+| fire | 58 | the artillery group |
+| axis | 60 | an arm of an HQ operation |
+| crossing | 65 | an engineer on a crossing errand (charges, pontoon, breach, repair) |
+| counter | 70 | a counter-stroke |
+| home | 80 | the defence of the capital |
+| arrow | 90 | the player's drawn attack arrow |
+| player | 100 | the player's direct order to a unit |
+
+**Levels**: low, normal, high, urgent. The player's commands start at normal and he changes them with one click
+(command `setPriority`: an arrow, a defence line, a barrage; `drawAttackArrow` may carry a level). The HQ sets its
+own (`hqLevel`): relief of a pocket, a break-out and a counter-stroke urgent; a main effort and the reopening of a
+supply line high; a holding attack and a shoulder normal; a probe low.
+
+| Rule | As built |
+|---|---|
+| Same band, higher level | takes the unit (before: the same band never took) |
+| Same band, same level | the older command keeps the unit |
+| Tenure | against a same-band command that wins by its level a unit stays 45 s with the mission that just got it, unless the taker is urgent. A higher band is never delayed; a mission re-dealing its own units is never delayed |
+| Units the player names for a new arrow | come from another arrow of the same or a lower level (naming them is his newer word); they stay on an arrow of a higher level |
+| The capital's last guard (a garrison of the own capital, `homeguard.toGuard`) | not taken by a drawn command under high; a direct order takes it as before |
+| Handover | from owner to owner in one call; the unit records since when and from whom (`UnitIntent.since`, `.from`) |
+
+**Scarce means** use the same level after their own kind order: a waiting fire mission gets a battery by kind,
+then level, then age (`fireMission.deal`); engineers' jobs by kind, then the drawn line's level, then age
+(`engineerJobs`); the next truck goes to the party whose command has the higher level (score x 0.7 / 1 / 1.3 /
+1.7, `convoy.pickMission`). NOT yet on the comparison: crossing slots (`crossingArbiter`), pontoon and demolition
+orders, the reserve's next commitment, direct unit orders' level.
+
+**Reflexes**: one slot per unit (`reflex(u, kind, now)`). A reflex suspends the command and never changes the
+owner; it lasts at least its time; a lower or equal reflex cannot take the slot from one that runs (so two cannot
+alternate); a higher one takes it at once; the command resumes when the slot is free.
+
+| Reflex | Rank | Least time s | Wired at |
+|---|---|---|---|
+| rout / surrender | 100 | 0 | (the morale machine; not wired) |
+| recallHome | 80 | 10 | `homeguardUnit.fallBackHome` |
+| fallBack | 70 | 8 | `behavior.fallingBack` |
+| shellfire | 60 | 8 | `tacticsCrew.crewReact` |
+| breakContact | 50 | 8 | not wired (the ladder keeps its own cool-down) |
+| sightLine | 30 | 6 | not wired |
+| rearm | 20 | 10 | not wired |
+| hotSpot | 10 | 8 | `behaviorCrew.thinkCrewWeapon` (`crewai.crewPost`) |
+
+The player sees it: the level button in the drawing panel's lists; in the unit panel "current order: who, level,
+since, taken from whom" (three numbers a unit in the snapshot).
+
 **Operation kinds** (one type, `Operation { id, kind, objective, phase, missions[], supply, startedAt,
 limits }`):
 

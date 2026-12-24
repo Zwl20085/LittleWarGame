@@ -1,4 +1,3 @@
-import { ROUT } from '../src/sim/routTactics';
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
@@ -255,13 +254,9 @@ describe('a holding squad with a finished-bay slot goes into the bay (behavior.t
     expect(Math.hypot(u.dest!.x - slot.x, u.dest!.z - slot.z)).toBeLessThanOrEqual(T.inTrenchM);
   }, 60_000);
 
-  it('a routed squad lies low in its bay under fire, then leaves it', () => {
+  it('a routed squad leaves its bay', () => {
     const { w, u, slot } = inBayUnderFire();
     u.routing = true;
-    thinkUnit(w, u);
-    expect(u.status).toBe('status.routing');
-    expect(u.moving).toBe(false); // (routTactics.ts: no run over the open under fire)
-    w.tick += (ROUT.lieS + 1) * w.tickHz;
     thinkUnit(w, u);
     expect(u.status).toBe('status.routing');
     expect(u.dest).not.toBeNull();

@@ -97,7 +97,6 @@ export const FIRE = {
   prepNearM: 150,
   prepSpots: 3,
   prepForce: 16,
-  prepMassM: 60,
   prepS: 45,
   prepMaxS: 60,
   /** ROLLING: a line rollWideM wide this far ahead of the foremost squad (seen / map fire), only where a known enemy is within rollEnemyM of it; it ends rollStopM before the far side of the objective, or when the party halts for rollHaltS. */
@@ -107,10 +106,6 @@ export const FIRE = {
   rollEnemyM: 150,
   rollStopM: 80,
   rollHaltS: 30,
-  /** COUNTER-BATTERY: a circle round the fix (its error is up to 60 m each way); one fix is not shelled again for cbRestS. Four guns at three, 40 missions each: 6 rounds in 30 m kill 0.50 of a gun and take 36 % of their strength, 3 rounds in 60 m 0.07 and 20 %. */
-  cbR: 30,
-  cbRestS: 60,
-  cbAskS: 10,
   /**
    * THE COUNTER-BATTERY (fireCounter.ts). Fixes within mergeM are one battery, their mean over the last meanN, forgotten after
    * keepS; shelled from minFixes on, in a square of the error left (never under minHalfM), again only when it has fired since.
@@ -153,8 +148,11 @@ export const FIRE = {
  */
 export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
 
-/** Lab: the sides (bit f = faction f) whose HQ fires missions of its own, so that one side can be compared with the other. */
-export const FIRE_LAB = { sides: 255 };
+/**
+ * Lab only. `sides`: the sides (bit f = faction f) whose HQ has a group and missions of its own, so that one side can be
+ * compared with the other. `eyes`: every place counts as seen for a fire mission, what the best observer could give.
+ */
+export const FIRE_LAB = { sides: 255, eyes: false };
 
 /** Lab / test counters (reset by the caller): missions opened, rounds fired and missions refused, by kind or reason. */
 export const FIRE_COUNT = { opened: {} as Record<string, number>, rounds: {} as Record<string, number>, refused: {} as Record<string, number>, tooNear: 0, holdS: 0, holds: 0 };

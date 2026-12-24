@@ -84,6 +84,8 @@ export const HQ_OPS = {
    */
   homeAlarmShare: 0.1,
   restToReserve: true,
+  /** … and whether it does (its front may not attack) is decided anew only after this long (s); 0: every look, as before. */
+  restHoldS: 0,
   reserveMax: 40,
   /** A shoulder post grows with the known enemy on its wall: units for value x shoulderRatio (neck.ts NECK.shoulderUnits at least, shoulderMax at most), enemy counted within shoulderPressM. */
   shoulderRatio: 0.8,
@@ -135,6 +137,8 @@ export const HQ_OPS = {
    */
   keepFacing: true,
   keepRatio: 1.3,
+  /** … a mass covers at most this share of the side's sectors (3 at least); a wider record is his line (sectorAxis.isMass; 0: any width, as before). Not head on reads the same. */
+  massMaxLineShare: 0.4,
   /** A main effort still assembling is made up only this long after it was ordered (later squads would keep it at its tail). */
   formTopUpS: 30,
   /**

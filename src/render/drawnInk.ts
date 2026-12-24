@@ -265,7 +265,8 @@ export class DrawnInk {
     g.font = `700 ${12}px "Big Shoulders Stencil Display", "Oswald", "Microsoft YaHei", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const plate = (at: V2, text: string, edge: string): void => {
+    // (command priority: a command of level high carries one amber bar at the plate's left edge, an urgent one two red bars)
+    const plate = (at: V2, text: string, edge: string, level?: string): void => {
       if (!text || !o.project(at.x, this.heightAt(at.x, at.z) + 6, at.z, P) || !o.onScreen(P)) return;
       const tw = g.measureText(text).width + 12;
       g.save();
@@ -277,16 +278,21 @@ export class DrawnInk {
       g.strokeRect(-tw / 2 + 1, -8, tw - 2, 16);
       g.fillStyle = '#f1e6c8';
       g.fillText(text, 0, 1);
+      if (level === 'high' || level === 'urgent') {
+        g.fillStyle = level === 'urgent' ? '#e86050' : '#e0b040';
+        g.fillRect(-tw / 2 - 5, -9, 3, 18);
+        if (level === 'urgent') g.fillRect(-tw / 2 - 10, -9, 3, 18);
+      }
       g.restore();
     };
-    if (this.lineLabel) for (const l of f.drawn?.lines ?? []) plate(l.points[l.points.length >> 1], this.lineLabel(l), l.state === 'blocked' ? LINE_COLOR.blocked : LINE_COLOR.building);
+    if (this.lineLabel) for (const l of f.drawn?.lines ?? []) plate(l.points[l.points.length >> 1], this.lineLabel(l), l.state === 'blocked' ? LINE_COLOR.blocked : LINE_COLOR.building, l.level);
     if (this.fireLabel) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) plate({ x: (m.shape.a.x + m.shape.b.x) / 2, z: (m.shape.a.z + m.shape.b.z) / 2 }, this.fireLabel(m), m.kind === 'player' ? BARRAGE_COLOR : LINE_COLOR.building);
     if (this.axisLabel) {
       for (const a of attackAxes(f)) {
         if (a.points.length < 2) continue;
         const i = Math.max(0, a.points.length - 2);
         const m = { x: (a.points[i].x + a.points[i + 1].x) / 2, z: (a.points[i].z + a.points[i + 1].z) / 2 };
-        plate(m, this.axisLabel(a), AXIS_COLOR[a.state] ?? AXIS_COLOR.active);
+        plate(m, this.axisLabel(a), AXIS_COLOR[a.state] ?? AXIS_COLOR.active, a.level);
       }
     }
   }

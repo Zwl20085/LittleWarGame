@@ -283,9 +283,11 @@ the squads on its line), `startS` in a command scenario (match time at the start
 | `fires-hq-supply` | the same with trucks, real ammunition and production |
 | `fires-hq-late` | the mix that stood on the map at 20 minutes of a 30-minute war (4 howitzers, 13 tanks a side): the mid-war share |
 | `fires-hq-opening` | the first 5 minutes at half scale: rifles only, production, unlock times |
+| `fires-hq-hills` | minute 2:30 to 5 with the forces of a war then, on map `hills` (relief of a war map): do mortar crews fire or walk to a height? |
+| `fires-hq-mid` | what stood on an eighth of the map at 10 minutes (4 howitzers a side), on `hills`: minutes 5 to 15 |
 | `fires-hq-opening-guns` | the same with the guns of `OPENING_GUNS_AB` (off in the game) |
 
-A lab's artillery share is not a match's: the armies start near contact. Use the group for on / off comparisons.
+A lab's artillery share is not a match's: the armies start near contact, and every map but `hills` is level, which hid that mortars walked to heights. Use the group for on / off comparisons.
 How near they come (2026-12-24): `fires-hq-late` gave 50 - 55 % where the 30-minute war had 47 %; `fires-hq-opening` 38 - 43 %
 where the smoke had 38 - 49 %, and 11 - 18 % where it had 15 %. `fires-hq-supply` reads high: its two sides hardly close.
 A smoke has 20 - 50 kills: its share is good to +-6 to 11 points. `npm run quickwar -- smoke --fires` prints the same tables for a war.
@@ -362,7 +364,9 @@ to raids. Sizes are capped (320 units command, 480 supply) to keep a run in seco
 **Added in the whole-war round.** Switches: `BOLD.cols`, `BOLD.formShare`, `BOLD.frontsGoAt=9` (the fronts never
 go beside the operations), `SUPPORT.atPlace`, `SUPPORT.oneHolder`, `BYPASS.marchThrough` (off: measured worse),
 `ENVELOP.on`, `ENVELOP.atTotal`, `DEFENCE.pressPocketMaxShare=0`, `DEFENCE.pressInShare=0`, `DEFENCE.pressArmyShare=0`,
-`DEFENCE.frontsHoldByPress`, `HQ_OPS.homeAlarmShare=0` (each of the last five: as before the round). Scenarios:
+`DEFENCE.frontsHoldByPress`, `HQ_OPS.homeAlarmShare=0` (each of the last five: as before the round). Round 2:
+`HQ_OPS.concentrate` (values `concRatio`, `concMinRatio`, `concRadiusM`, `concShare`, `concMaxUnits`),
+`HQ_OPS.massMaxLineShare=0`, `HQ_OPS.restHoldS=0`; counters `concentrated:<ratio>`, `concRefused:noPick|noForce|ratio<x>`. Scenarios:
 `line-3to1-depth` (file `long.json`: 120 against 30 forward and 10 in a second position), group `envelop`
 (`envelop.json`: `envelop-3to1`, `envelop-wide-25` on the map `wide` 4,400 x 3,200 m with 11 villages a side,
 `envelop-wide-parity`, which must show `envOpened 0`). Result fields: `pen120`, `pen180`, `takenS`, `taken180`,
@@ -401,7 +405,8 @@ names the layer at fault:
 | 6 | `bt-r6` | the attacker starts where a war has it: 55 % along the line, the rest at its places |
 | 7 | `bt-r7` | the wide ground (3,000 m of line) with both sides' neighbours on both flanks |
 
-Groups: `breakthrough` (1:1), `bt2` (`bt-r1-2to1` ...), `bt3` (3:1). Every layer is also a scenario key (`trenches`,
+Groups: `breakthrough` (1:1), `bt2` (`bt-r1-2to1` ...), `bt3` (3:1), `btx` (single layers taken out of rung 4:
+`bt-r4-noarty`, `bt-r4-nores`, `bt-r4-noguns`). Every layer is also a scenario key (`trenches`,
 `defArty`, `defLive`, `defReserve`, `attacker`: arrow / single / hq, `gather`, `neighbours`, `atkArty`), so one layer can
 be switched by itself; `--ab` / `--set` work as in every family.
 
@@ -419,12 +424,18 @@ be switched by itself; `--ab` / `--set` work as in every family.
 - morale, suppression, rout events with place and cause, damage by class (the war recorder);
 - the defender: threat recognised, reserve moves / fires, units shifted into the lane, the gap in its line (width,
   seconds open) and who went through; what the second echelon and the HQ did in the 90 s after the gap;
-- the states of the attacker's axis tasks and of the defender's ladder as time lines.
+- the states of the attacker's axis tasks and of the defender's ladder as time lines (with no task: the directive,
+  the side's own threat and press level, the home alarm); every axis task from order to end: units, when it went
+  active, how the HQ's log says it ended (`taskEnds.csv`);
+- the party's ordered line, the median slot and the control map's contact line against where the units are
+  (`partyX`, `slotX`, `contactX` in the series).
 
 **Output:** the result table, and in `LAB_BT_OUT` (default `.probe/6.0/breakthrough`) `/<LAB_BT_NAME or the first
 scenario>`: `report.html` (Chinese: the ladder table, an automatic summary, per scenario a top-down film strip every
 20 s, the funnel, the stop reasons ranked, the charts, the time lines) and `ladder.csv`, `funnel.csv`, `reasons.csv`,
-`series.csv`, `jumps.csv`, `jumpsBy.csv`, `tasks.csv`, `routs.csv`, `damage.csv`. One run takes 15 - 30 s; a rung of 4
+`series.csv`, `jumps.csv`, `jumpsBy.csv`, `tasks.csv`, `taskEnds.csv`, `routs.csv`, `damage.csv`, and `results.json`
+(everything; with `LAB_BT_APPEND=1` a later command adds its rows to the same report, so a ladder can be run a rung a
+command). One run takes 15 - 30 s; a rung of 4
 seeds about a minute on two threads: `LAB_BT_NAME=ladder npm run lab -- breakthrough --nocheck`.
 
 ## Whole wars and the war recorder

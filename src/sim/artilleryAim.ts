@@ -59,9 +59,10 @@ export const ARTY_AIM = {
 /**
  * A/B switches (scripts and tests): `route` leads along the route, `pick` prefers standing targets. 6.0: `memory` lays
  * the guns on the place where a target out of sight was last seen, not on where it really is; `mass` lays them on the
- * middle of the enemies round the target (massAim); `stay` = ARTY_AIM.stay.
+ * middle of the enemies round the target (massAim); `stay` = ARTY_AIM.stay: off, crew behaviour that the battle
+ * groups take over (docs/ARCHITECTURE_6.md); measured in BALANCE_SPEC 8.2.
  */
-export const ARTY_AIM_AB = { route: true, pick: true, memory: true, mass: true, stay: true };
+export const ARTY_AIM_AB = { route: true, pick: true, memory: true, mass: true, stay: false };
 
 /** ARTY_AIM.stay for this gun (the howitzer's row, as every gun before 6.0, with the switch off). */
 export const gunStay = (u: Unit): { readonly walkM: number; readonly salvos: number } => (ARTY_AIM_AB.stay && ARTY_AIM.stay[u.def.id]) || ARTY_AIM.stay.howitzer;

@@ -84,8 +84,8 @@ export type Command =
   /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
   | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[]; level?: Level }
   | { type: 'cancelAttackArrow'; taskId: number }
-  /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id). */
-  | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage'; id: number; level: Level }
+  /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, works), or his direct orders to `unitIds`. */
+  | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
   | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number }
   | { type: 'cancelBarrage'; missionId: number }

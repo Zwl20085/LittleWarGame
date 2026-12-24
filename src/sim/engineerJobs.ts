@@ -144,6 +144,9 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
     list.push({ kind: 'drawn', id: line.id, x: mid.x, z: mid.z, progress: line.built / line.sites, workers: line.engineers.length, level: line.level });
   }
   const R = ENGINEER_JOBS.rank;
+  // (orderPriority.ts: the level the player set on a job; a drawn line carries its own)
+  const lv = f.command.levels;
+  if (lv) for (let i = 0; i < list.length; i++) { const x = lv[`job:${list[i].kind}:${list[i].id}`]; if (x && !list[i].level) list[i] = { ...list[i], level: x }; }
   list.sort((a, b) => R[a.kind] - R[b.kind] || levelNum(b.level) - levelNum(a.level) || a.id - b.id); // (orderPriority.ts: kind, then level, then the older)
   forts.sort((a, b) => R[a.kind] - R[b.kind] || a.fort.id - b.fort.id);
   return { list, forts };

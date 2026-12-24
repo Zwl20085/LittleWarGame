@@ -51,6 +51,7 @@ export const centreOf = (s: FireShape): V2 => ({ x: (s.a.x + s.b.x) / 2, z: (s.a
 const SC_SEE: Unit[] = [];
 /** Does an own unit see the ground at `p` (its vision, a clear line)? */
 export function placeSeen(world: World, f: number, p: V2): boolean {
+  if (FIRE_LAB.eyes) return true;
   const y = world.terrain.heightAt(p.x, p.z) + 1;
   for (const o of world.spatial.query(p.x, p.z, 220, SC_SEE)) {
     if (o.hp > 0 && o.owner === f && !o.routing && dist(o.pos, p) <= o.def.vision && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;

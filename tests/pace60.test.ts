@@ -200,6 +200,39 @@ describe('AT guns follow a main effort (sectorAxis.axisGuns)', () => {
   });
 });
 
+describe('concentration (hqOps.concentrate)', () => {
+  const plan = (on: boolean, foes: number): { mains: number; ops: number; n: number } => {
+    HQ_OPS.concentrate = on;
+    const { world, f } = field();
+    f.popPresent = 100;
+    world.factions[1].popPresent = 100; // (parity in total: boldness 0)
+    for (const z of [240, 520, 800, 1080, 1360]) blob(world, 0, { x: 1550, z }, 20);
+    look(world, f);
+    show(world, blob(world, 1, { x: 2250, z: 800 }, foes));
+    again(world, f);
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    const mains = f.command.tasks.list.filter((t) => t.kind === 'axis' && !t.holding && !taskOver(t));
+    return { mains: mains.length, ops: f.command.sectors!.ops.filter((o) => o.kind !== 'single' && o.state !== 'failed' && o.state !== 'done').length, n: Math.max(0, ...mains.map((t) => t.assigned)) };
+  };
+
+  it('at parity in total the HQ makes ONE main effort sized to concRatio x what the defender can bring to the stretch, and no pincer', () => {
+    const c = plan(true, 8);
+    expect(c.ops).toBe(0);
+    expect(c.mains).toBe(1);
+    // 8 squads known within concRadiusM of the entry: about 2.2 x 8 squads
+    // (the entry is the stretch where he can bring least: fewer than the 8 squads stand within concRadiusM of it)
+    expect(c.n).toBeGreaterThanOrEqual(5);
+    expect(c.n).toBeLessThanOrEqual(22);
+    expect(count('concentrated:2.2')).toBe(1);
+    expect(Object.keys(SECTOR_COUNT).some((k) => k.startsWith('concentrated:'))).toBe(true);
+  });
+  it('with the switch off nothing is concentrated', () => {
+    plan(false, 8);
+    expect(Object.keys(SECTOR_COUNT).some((k) => k.startsWith('conc'))).toBe(false);
+  });
+});
+
 describe('what stops the HQ\'s own attacks (defenceTable.pressLevel)', () => {
   const threat = (o: Partial<ThreatRecord>): ThreatRecord => ({ id: 1, sectors: [], centre: 0, place: null, pos: { x: 0, z: 0 }, strength: 3000, units: 30, own: 3000, ownAll: 3000, dir: 0, closing: 0, confidence: 1,
     since: 0, confirmedAt: 1, seenAt: 1, level: 2, levelAt: 0, contact: true, pocket: [], shoulders: [-1, -1], depthM: 0, inPocket: 0, lead: 0, leadAt: 0, leadPos: null, feedM: Infinity, ...o } as ThreatRecord);

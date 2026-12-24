@@ -1,3 +1,4 @@
+import { ENGINEER_JOBS } from '../engineerTable';
 import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
 import { cancelAxisTask, openAxisTask } from '../drawnAxis';
@@ -53,6 +54,20 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     case 'setPriority': {
       // (the player's own commands only: the HQ sets the levels of its operations itself)
       if (!Number.isInteger(c.id) || !isLevel(c.level)) return fail('BAD_VALUE');
+      if (c.target === 'unit') {
+        // (his direct orders to these units: shown, and read wherever direct orders compete)
+        if (!validUnitIds(c.unitIds)) return fail('BAD_VALUE');
+        let n = 0;
+        for (const id of c.unitIds) { const u = w.unitAlive(id); if (u && u.owner === f.id) { u.orderLevel = c.level === 'normal' ? undefined : c.level; n++; } }
+        return n > 0 ? OK : fail('STALE_TARGET');
+      }
+      if (c.target === 'job') {
+        if (typeof c.kind !== 'string' || !(c.kind in ENGINEER_JOBS.rank)) return fail('BAD_VALUE');
+        const lv = (f.command.levels ??= {});
+        if (c.level === 'normal') delete lv[`job:${c.kind}:${c.id}`];
+        else lv[`job:${c.kind}:${c.id}`] = c.level;
+        return OK;
+      }
       if (c.target === 'arrow') {
         const t = f.command.tasks.list.find((x) => x.id === c.id && x.kind === 'axis' && x.manual);
         if (!t) return fail('NO_ORDER');

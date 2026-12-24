@@ -309,6 +309,34 @@ describe('5.1 tactics: guns use their height posts', () => {
     expect(unitSight(w, how).opticsR).toBeGreaterThan(0);
   });
 
+  it('6.0: a mortar with a target sets up where it stands; without the rule it walks on to its height post', async () => {
+    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
+    const { ARTY_AIM_AB } = await import('../src/sim/artilleryAim');
+    const { adoptGunPost } = await import('../src/sim/tacticsHeight');
+    const { base, enemy, how } = await hillCase();
+    const run = (stay: boolean): string => {
+      ARTY_AIM_AB.stay = stay;
+      try {
+        const at = w.navFor(how).reachableNear(base, crewHome, 60)!;
+        const m = spawn(0, 'mortar', at);
+        const foe = spawn(1, 'infantry', { x: at.x + 200, z: at.z });
+        w.spatial.rebuild([...w.units.values()]);
+        w.visibleTo[0].add(foe.id);
+        adoptGunPost(w, m, { x: at.x + 60, z: at.z });
+        m.setup = 'packed';
+        thinkArtillery(w, m, front({ front: base, targetPos: enemy, op: '' as Front['op'] }));
+        expect(m.targetId).toBe(foe.id);
+        m.hp = 0;
+        foe.hp = 0;
+        return m.status;
+      } finally {
+        ARTY_AIM_AB.stay = false;
+      }
+    };
+    expect(run(true)).not.toBe('status.toHeight');
+    expect(run(false)).toBe('status.toHeight');
+  });
+
   it('a gun set up off its height post with nothing to shoot packs and walks to the post', async () => {
     const { thinkArtillery } = await import('../src/sim/behaviorCrew');
     const { base, enemy, how, p } = await hillCase();

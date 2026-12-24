@@ -495,6 +495,14 @@ describe('command priority: setPriority and the arrows', () => {
     const l = f.drawn!.lines[0];
     expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'urgent' })).toEqual({ ok: true });
     expect(f.drawn!.lines[0].level).toBe('urgent');
+    // an engineer job (a pontoon, a demolition, works) and the direct orders of a unit
+    expect(run({ type: 'setPriority', target: 'job', kind: 'pontoon', id: 7, level: 'high' })).toEqual({ ok: true });
+    expect(f.command.levels).toEqual({ 'job:pontoon:7': 'high' });
+    fails({ type: 'setPriority', target: 'job', kind: 'nothing', id: 7, level: 'high' }, 'BAD_VALUE');
+    expect(run({ type: 'setPriority', target: 'unit', id: 0, unitIds: [b.id], level: 'urgent' })).toEqual({ ok: true });
+    expect(b.orderLevel).toBe('urgent');
+    expect(run({ type: 'setPriority', target: 'unit', id: 0, unitIds: [b.id], level: 'normal' })).toEqual({ ok: true });
+    expect(b.orderLevel).toBeUndefined();
     expect(JSON.parse(JSON.stringify(f.drawn))).toEqual(f.drawn);
   });
 });

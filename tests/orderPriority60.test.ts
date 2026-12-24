@@ -54,23 +54,23 @@ describe('command priority (orderPriority.ts): the one comparison', () => {
     expect(transfer(u, { owner: 'arrow', missionId: 9, goal: G, stance: 'advance', level: 'urgent' }, 'arrow')).toBe(false);
   });
 
-  it('tenure: a unit just given to a mission stays, unless the taker is urgent or an exempt band', () => {
-    const mk = (): U => { const u = unit(2); setOwnClock(1000); transfer(u, { owner: 'sector', missionId: 1, goal: G, stance: 'hold' }, 'sector'); setOwnClock(1010); return u; };
+  it('tenure: a higher band takes at once; a same-band command that wins by its level waits, unless it is urgent', () => {
+    const mk = (): U => { const u = unit(2); setOwnClock(1000); transfer(u, { owner: 'axis', missionId: 1, goal: G, stance: 'advance' }, 'axis'); setOwnClock(1010); return u; };
     let u = mk();
     expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance', level: 'high' }, 'axis')).toBe(false);
     expect(ORDER_COUNT.tenureRefused).toBe(1);
     expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance', level: 'urgent' }, 'axis')).toBe(true);
     u = mk();
-    expect(transfer(u, { owner: 'counter', missionId: 3, goal: G, stance: 'assault' }, 'counter')).toBe(true);
+    expect(transfer(u, { owner: 'counter', missionId: 3, goal: G, stance: 'assault' }, 'counter')).toBe(true); // a higher band: at once
     u = mk();
-    expect(transfer(u, { owner: 'arrow', missionId: 4, goal: G, stance: 'assault' }, 'arrow')).toBe(true);
+    expect(transfer(u, { owner: 'crossing' as never, missionId: 3, goal: G, stance: 'march', level: 'low' }, 'x')).toBe(true); // a higher band of the HQ's too
     u = mk();
     setOwnClock(1000 + ORDER_PRIORITY.tenureS);
-    expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance' }, 'axis')).toBe(true);
+    expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance', level: 'high' }, 'axis')).toBe(true);
     u = mk();
     ORDER_AB.tenure = false;
-    expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance' }, 'axis')).toBe(true);
-    expect(tenureHolds('axis', 'normal', 0, 10)).toBe(false);
+    expect(transfer(u, { owner: 'axis', missionId: 2, goal: G, stance: 'advance', level: 'high' }, 'axis')).toBe(true);
+    expect(tenureHolds('axis', 'high', 0, 10)).toBe(false);
   });
 
   it("the HQ's own levels: relief and counter-stroke urgent, main effort high, holding attack normal, probe low; the player's stand as set", () => {
@@ -105,7 +105,7 @@ describe('command priority (orderPriority.ts): the one comparison', () => {
     setOwnClock(200);
     transfer(u, { owner: 'arrow', missionId: 12, goal: G, stance: 'assault', level: 'urgent' }, 'arrow');
     const v = orderView(u);
-    expect(v).toEqual({ band: B.arrow, level: 3, mission: 12, since: 200, from: B.sector });
+    expect(v).toEqual({ band: B.arrow, level: 3, mission: 12, since: 200, from: B.sector, own: 1 });
     expect(unpackOrder(packOrder(v), v.mission, v.since)).toEqual(v);
   });
 });
@@ -135,5 +135,21 @@ describe('command priority: the reflex slot', () => {
     for (let t = 11; t < 40; t += 0.5) { expect(reflex(u, 'recallHome', t)).toBe(true); expect(reflex(u, 'shellfire', t)).toBe(false); }
     ORDER_AB.reflex = false;
     expect(reflex(u, 'shellfire', 40)).toBe(true);
+  });
+
+  it('cost at 2,500 units: one reflex question, one door renewal and one panel view each', () => {
+    const us = Array.from({ length: 2500 }, (_, i) => unit(i));
+    for (const u of us) transfer(u, { owner: 'sector', missionId: 1, goal: G, stance: 'hold' }, 'sector');
+    // (CPU time of this process, not wall time: the machine is shared)
+    const c0 = process.cpuUsage();
+    let x = 0;
+    for (let k = 0; k < 20; k++) for (const u of us) { if (reflex(u, 'hotSpot', k)) x++; transfer(u, { owner: 'sector', missionId: 1, goal: G, stance: 'hold' }, 'sector'); x += packOrder(orderView(u)); }
+    const c = process.cpuUsage(c0);
+    const ms = (c.user + c.system) / 1000 / 20;
+    process.stdout.write(`ORDER PRIORITY cost: ${ms.toFixed(2)} CPU ms for 2,500 units (reflex + renewal + view)\n`);
+    // counted work: the door made no handover, and refused nothing in 50,000 renewals
+    expect([ORDER_COUNT.levelTakes, ORDER_COUNT.tenureRefused]).toEqual([0, 0]);
+    expect(x).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(20);
   });
 });

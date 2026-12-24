@@ -96,7 +96,7 @@ export const freeForWorks = (u: Owned & { opRole: string; spearhead: unknown }):
 /** Lab / test counters of the ownership door (reset by the caller). `takenWithoutTransfer` must stay 0. */
 export const OWN_COUNT = { takenWithoutTransfer: 0, claimRefused: 0, claimed: 0, transfers: 0, released: 0, worksRefused: 0, worksReleased: 0 };
 
-interface Owned { intent?: UnitIntent; manual: unknown; hp: number }
+interface Owned { intent?: UnitIntent; manual: unknown; hp: number; orderLevel?: Level }
 
 type Release = (u: never, reason: string) => void;
 const releases = new Map<MissionOwner, Release>();
@@ -209,17 +209,18 @@ export function auditOwned<U extends Owned & { opRole: string; spearhead: unknow
  * What the unit panel shows of the door (snapshot.ts packs it into one number and two more): the band of who commands the
  * unit now (0: its front), the level, the mission, since when, and the band it was taken from (0: nobody).
  */
-export interface OrderView { band: number; level: number; mission: number; since: number; from: number }
+export interface OrderView { band: number; level: number; mission: number; since: number; from: number; /** the level of the player's direct orders to this unit (1: normal) */ own: number }
 export const bandName = (band: number): string => (Object.keys(OWNER_PRIORITY) as (keyof typeof OWNER_PRIORITY)[]).find((k) => OWNER_PRIORITY[k] === band) ?? 'front';
 export function orderView(u: Owned): OrderView {
-  if (u.manual) return { band: OWNER_PRIORITY.player, level: 1, mission: -1, since: -1, from: 0 };
+  const own = ORDER_PRIORITY.level[u.orderLevel ?? 'normal'];
+  if (u.manual) return { band: OWNER_PRIORITY.player, level: own, mission: -1, since: -1, from: 0, own };
   const i = u.intent;
-  if (!i) { const w = worksOf(u); return { band: w ? OWNER_PRIORITY[w] : 0, level: 1, mission: -1, since: -1, from: 0 }; }
+  if (!i) { const w = worksOf(u); return { band: w ? OWNER_PRIORITY[w] : 0, level: 1, mission: -1, since: -1, from: 0, own }; }
   const from = i.from ? OWNER_PRIORITY[i.from.split('#')[0] as MissionOwner] ?? 0 : 0;
-  return { band: OWNER_PRIORITY[i.owner], level: ORDER_PRIORITY.level[i.level ?? 'normal'], mission: i.missionId, since: i.since ?? -1, from };
+  return { band: OWNER_PRIORITY[i.owner], level: ORDER_PRIORITY.level[i.level ?? 'normal'], mission: i.missionId, since: i.since ?? -1, from, own };
 }
-export const packOrder = (v: OrderView): number => v.band + 1000 * v.level + 10000 * v.from;
-export const unpackOrder = (n: number, mission: number, since: number): OrderView => ({ band: n % 1000, level: Math.floor(n / 1000) % 10, from: Math.floor(n / 10000), mission, since });
+export const packOrder = (v: OrderView): number => v.band + 1000 * v.level + 10000 * v.from + 1e6 * v.own;
+export const unpackOrder = (n: number, mission: number, since: number): OrderView => ({ band: n % 1000, level: Math.floor(n / 1000) % 10, from: Math.floor(n / 10000) % 100, own: Math.floor(n / 1e6), mission, since });
 
 /** The owner as a number, for state hashes (0: none). */
 export const ownerCode = (u: { intent?: UnitIntent }): number => (u.intent ? OWNER_PRIORITY[u.intent.owner] : 0);
