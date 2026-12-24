@@ -27,21 +27,30 @@ import type { World } from './world';
  *   post   (off) on the way to a post it keeps to it while a known enemy it can hurt is in range of it: the nearest place where
  *          the front fights changes with every few steps, and a gun turned round for the next one every half minute.
  *   shells a crew with an enemy in its sights stays on the gun, flat on the ground, until the shells come as thick as shellBursts.
+ *   stand  ONE owner of where the crew stands (`crewStand`): the post its mission gives it (Unit.intent: sectors.support, the
+ *          reserve, the guns of an axis), and near that post the place it took itself for a sight line (`spot`) or out of shellfire
+ *          (tacticsCrew.crewReact), kept until the mission sends it somewhere else. Before, crewai.crewPost sent it to the
+ *          nearest hot spot of the front whatever its sector said, the front's fall-back order called it back 43 m later, and
+ *          so on twice a second; the places chosen by supportPosts.atPost were never reached.
+ *   open   an anti-tank gun waits for a flank (tacticsThreat.atHoldsFire) only hidden and not shot at: it was shot to pieces
+ *          at 150-180 m with its sights on the tank.
+ *   home   the home guard takes no gun that has an enemy within homeNearM (homeguard.guardPool): a crew pushes it by hand at walking pace.
  */
 export const CREW_HOLD = {
+  standKeepM: 25, standMaxM: 70, homeNearM: 320,
   quietS: 10, nearS: 30, nearK: 1.1,
   blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
   shellBursts: 3,
 } as const;
 /** A/B switches: all off = 5.1. `post` is off: it cut the changes of goal under way from 2.4 to 0.9 a minute of marching (MG, 8 lab seeds), but the guns fired no more for it. */
-export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true };
+export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true, stand: true, open: true, home: true };
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
-interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number }
+interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** The place it took itself (`at`), and the post it had then. */ stand: { at: V2; post: V2 } | null }
 const guns = new WeakMap<Unit, Gun>();
 const gunOf = (u: Unit): Gun => {
   let g = guns.get(u);
-  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0 }));
+  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, stand: null }));
   return g;
 };
 
@@ -132,3 +141,29 @@ export function betterSpot(world: World, u: Unit): V2 | null {
   if (best) { g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
   return best;
 }
+
+/** The post its mission gives this crew; null: none, the front's own rules place it (behaviorCrew.thinkCrewWeapon). */
+const missionPost = (u: Unit): V2 | null =>
+  CREW_HOLD_AB.on && CREW_HOLD_AB.stand && holders.has(u.def.id) && u.intent && u.intent.stance !== 'withdraw' && u.taskId === undefined ? u.intent.goal : null;
+
+/** The crew takes the place `at` of its own accord (crewai.shiftPost). */
+export function takeStand(u: Unit, at: V2): void {
+  const post = missionPost(u);
+  if (post) gunOf(u).stand = { at: { x: at.x, z: at.z }, post: { x: post.x, z: post.z } };
+}
+
+/** Where a crew on a mission stands: its own place near the post while the mission keeps it there, else the post. */
+export function crewStand(u: Unit): V2 | null {
+  const post = missionPost(u);
+  if (!post) return null;
+  const g = gunOf(u);
+  if (g.stand && dist(g.stand.post, post) <= CREW_HOLD.standKeepM && dist(g.stand.at, post) <= CREW_HOLD.standMaxM) return g.stand.at;
+  g.stand = null;
+  return post;
+}
+
+/** Is a gun too near the enemy to be sent home (homeguard.guardPool)? */
+export const staysAtFront = (world: World, u: Unit): boolean => CREW_HOLD_AB.on && CREW_HOLD_AB.home && holders.has(u.def.id) && foes(world, u, CREW_HOLD.homeNearM).length > 0;
+
+/** May an anti-tank gun wait for a better shot than the one it has (tacticsThreat.atHoldsFire)? */
+export const mayWait = (hid: boolean, shotAt: boolean): boolean => !CREW_HOLD_AB.on || !CREW_HOLD_AB.open || (hid && !shotAt);

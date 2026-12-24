@@ -32,6 +32,8 @@ export const BYPASS = {
   bodyRatio: 0.5,
   aroundM: 170,
   wayRatio: 0.4,
+  /** The way by the waypoint is at most this x the straight way from the body to the objective. */
+  maxDetour: 1.5,
   clearM: 60,
   screenShare: 0.25,
   screenMin: 3,

@@ -1,3 +1,4 @@
+import { staysAtFront } from './crewHold';
 import { claim } from './unitIntent';
 import { isCutOff } from './supplyState';
 import { pocketOf } from './supplyField';
@@ -564,6 +565,7 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
     // that is actually coming (`alert`: contact, or aimed at us and soon), not for the wide readiness state; and
     // then after the free ones (HOME.missionGuards). It took the line's MGs first for an enemy line 1 km away.
     else if (owned(u) && HOME.missionGuards && !(ht.alert || ht.breach)) continue;
+    else if (staysAtFront(world, u)) continue; // 6.0: a gun in contact is not walked home (crewHold.ts)
     else tier = (u.def.id === 'at_gun' || u.def.id === 'mg' ? 1 : 2) + (owned(u) && HOME.missionGuards ? 2 : 0);
     tiered.push({ u, tier, d });
   }

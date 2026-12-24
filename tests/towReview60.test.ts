@@ -4,10 +4,10 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { makeArena } from '../scripts/lab/movement/arena';
 import { parseScenario } from '../scripts/lab/movement/scenario';
 import { CommandBus } from '../src/sim/commands';
-import { ARBITER_AB, atCrossing, atDoor } from '../src/sim/crossingArbiter';
+import { ARBITER_AB, atCrossing, atDoor, doorVehicle } from '../src/sim/crossingArbiter';
 import { moveTo, speedOf, updateMovement } from '../src/sim/movement';
 import { missionsDirty } from '../src/sim/supplyMission';
-import { SUPPLY_STATE, supplyLevel, supplyMoveMul, supplyStateSecond } from '../src/sim/supplyState';
+import { SUPPLY_STATE, supplyLevel, supplyMoveMul, supplyMoveMulAs, supplyStateSecond } from '../src/sim/supplyState';
 import { limbered, TOW, TOW_AB, towStep } from '../src/sim/tow';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -24,7 +24,7 @@ describe('towed guns at a crossing', () => {
   afterEach(() => { ARBITER_AB.farBlock = false; TOW_AB.door = true; });
 
   /** Three guns come up the road under tow; six squads stand in the far mouth for 60 s (the far-mouth rule on), so the guns are held. */
-  function scene(): { changes: number; heldLimbered: number; heldS: number; over: number[]; arrived: boolean } {
+  function scene(): { changes: number; heldLimbered: number; heldS: number; over: number[]; arrived: boolean; queuedAs: boolean[]; released: { veh: boolean; mounted: boolean }[] } {
     const sc = parseScenario({ id: 't', map: 'bridge', riverM: 60, groups: [{ units: { infantry: 1 }, from: { x: -100, z: 0 }, to: { x: 100, z: 0 } }] }, data);
     const f = makeArena(data, sc, 1);
     const w = f.world;
@@ -35,6 +35,9 @@ describe('towed guns at a crossing', () => {
     const guns = Array.from({ length: 3 }, (_, i) => ({ u: squad(f, 0, i === 2 ? 'howitzer' : 'at_gun', at(-420 - i * 25)), goal: at(330 - i * 20, 0), was: false, met: false, over: -1, changes: 0 }));
     let heldLimbered = 0;
     let heldS = 0;
+    const queuedAs: boolean[] = [];
+    const released: { veh: boolean; mounted: boolean }[] = [];
+    const had = new Set<number>();
     for (let i = 0; i < 400 * w.tickHz; i++) {
       w.tick++;
       w.spatial.rebuild(w.aliveUnits);
@@ -45,6 +48,10 @@ describe('towed guns at a crossing', () => {
       for (const g of guns) {
         if (i % 10 === 0 && dist(g.u.pos, g.goal) > 6) moveTo(w, g.u, g.goal);
         if (atDoor(w, g.u)) g.met = true;
+        const dv = doorVehicle(w, g.u);
+        if (dv.queued !== null && queuedAs.length < 3 && !had.has(-g.u.id)) { had.add(-g.u.id); queuedAs.push(dv.queued); }
+        // The tick it is released: what the pass says it is, and what it is.
+        if (dv.pass !== null && g.met && !had.has(g.u.id)) { had.add(g.u.id); released.push({ veh: dv.pass, mounted: g.u.mounted }); }
         if (g.over < 0 && g.u.pos.x - f.c.x > 45) g.over = t;
         // From its first moment at the door until it is over the deck: every change of the hitch.
         if (g.met && g.over < 0 && g.u.mounted !== g.was) g.changes++;
@@ -52,7 +59,7 @@ describe('towed guns at a crossing', () => {
         if (i % w.tickHz === 0 && atCrossing(g.u)) { heldS++; if (limbered(g.u)) heldLimbered++; }
       }
     }
-    return { changes: guns.reduce((n, g) => n + g.changes, 0), heldLimbered, heldS, over: guns.map((g) => g.over), arrived: guns.every((g) => dist(g.u.pos, g.goal) < 30 && !g.u.mounted) };
+    return { changes: guns.reduce((n, g) => n + g.changes, 0), heldLimbered, heldS, over: guns.map((g) => g.over), arrived: guns.every((g) => dist(g.u.pos, g.goal) < 30 && !g.u.mounted), queuedAs, released };
   }
 
   it('held in the queue and let through, a gun stays behind its truck: no hitching at the door', () => {
@@ -72,6 +79,12 @@ describe('towed guns at a crossing', () => {
     const s = scene();
     process.stdout.write(`TOW at the door, rule off: held ${s.heldS} gun-seconds (${s.heldLimbered} limbered), hitch changes ${s.changes}, over at ${s.over.map((x) => x.toFixed(0)).join(' ')}\n`);
     expect(s.changes).toBeGreaterThan(0);
+    // The door reads what a unit is when it releases it: staged behind their trucks (vehicles), released by hand (not vehicles).
+    process.stdout.write(`TOW at the door, rule off: queued as vehicle ${s.queuedAs.join(' ')}, released ${s.released.map((r) => `${r.veh}/${r.mounted}`).join(' ')}\n`);
+    expect(s.queuedAs).toEqual([true, true, true]);
+    expect(s.released).toHaveLength(3);
+    expect(s.released.every((r) => r.veh === r.mounted)).toBe(true);
+    expect(s.released.some((r) => !r.veh)).toBe(true);
   }, 240_000);
 });
 
@@ -118,8 +131,22 @@ describe('towed guns: slowed, taken, threatened, forbidden', () => {
     expect(supplyLevel(gun)).toBe(2);
     const cut = supplyMoveMul(world, gun);
     expect(cut).toBeLessThan(1);
-    expect(speedOf(world, gun, 0) / free).toBeCloseTo(cut, 5);
+    // behind its truck the gun is a vehicle (0.7), the squad in its trucks keeps the foot factor
+    expect(cut).toBe(SUPPLY_STATE.cutMoveFoot);
+    expect(speedOf(world, gun, 0) / free).toBeCloseTo(SUPPLY_STATE.cutMoveVehicle, 5);
     expect(speedOf(world, men, 0) / (free / TOW.rows.at_gun.speedShare)).toBeCloseTo(supplyMoveMul(world, men), 5);
+    // the fuel gone: the truck may not move, the gun unhitches and goes by hand, and does not hitch again
+    pass(world, SUPPLY_STATE.vehicleFuelS);
+    expect(supplyMoveMulAs(world, gun, true)).toBe(0);
+    gun.dest = { x: c.x - 600, z: c.z };
+    const look = (): boolean => { world.tick += TOW.lookTicks - ((world.tick + gun.id) % TOW.lookTicks); world.spatial.rebuild(world.aliveUnits); return towStep(world, gun, true); };
+    gun.behavior = 'retreat'; // (the ring is near: falling back it would otherwise stay limbered)
+    expect(look()).toBe(true);
+    expect(gun.mounted).toBe(false);
+    world.tick += Math.ceil((TOW.rows.at_gun.hitchS + 1) * world.tickHz);
+    expect(look()).toBe(false);
+    expect(gun.mounted).toBe(false);
+    expect(speedOf(world, gun, 0)).toBeGreaterThan(0);
   });
 
   it('a limbered gun that breaks in a sealed pocket is taken prisoner with its truck, and nothing of it is left', () => {

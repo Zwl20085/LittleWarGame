@@ -3,7 +3,7 @@ import { enemyDistance, safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import { bombardPoint } from './storm';
 import { threatCentre } from './terrainai';
-import { postStands } from './crewHold';
+import { postStands, takeStand } from './crewHold';
 import { mgPost } from './tacticsThreat';
 import { gunHeightPost, gunObservationPost, observationPost, shiftGunPost } from './tacticsHeight';
 import { slotLeash } from './tacticsCover';
@@ -147,6 +147,7 @@ const GUN_OBS_CLOSER_M = 30;
 /** 5.1: the crew displaced (tacticsCrew): its new post sticks while the wanted post stays within the hold radius. */
 export function shiftPost(world: World, u: Unit, p: V2): void {
   posts.set(u, { x: p.x, z: p.z });
+  takeStand(u, p);
   shiftGunPost(world, u, p);
 }
 

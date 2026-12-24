@@ -25,6 +25,7 @@ import { angleDiff, DEG, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { FRONTAGE } from './sectorTable';
 import { crewBlastMul } from './artilleryAim';
+import { scatterMul } from './routTactics';
 import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
 
@@ -202,6 +203,7 @@ export function resolveDirectHit(
       dmg *= smallArmsMul(w.id, w.penetration, target, cover0, trenchProtection(target));
     }
     if (w.id === 'at_cannon') dmg *= COMBAT.atVsInfantryMul;
+    dmg *= scatterMul(target); // 6.0: a broken squad is no knot of men (routTactics.ts)
     // A pillbox / bunker takes part of a direct hit on its occupants (structures.ts).
     dmg = absorbHit(world, target, dmg, w.penetration, attackerOwner);
   }
@@ -261,7 +263,7 @@ export function resolveBlast(
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
     const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def)) : null;
     const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
-    const crew = kind === 'shell' ? crewBlastMul(u) : 1; // 6.0: half the men, half the harm (artilleryAim.ts)
+    const crew = (kind === 'shell' ? crewBlastMul(u) : 1) * scatterMul(u); // 6.0: half the men, half the harm (artilleryAim.ts); men on the run are no knot (routTactics.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * kept.supp * supMul);
     applyDamage(world, u, dmg * crew, attackerOwner, weaponId, src);

@@ -819,6 +819,15 @@ export function atDoor(world: World, u: Unit, near = false): boolean {
   return !(clock(world, world.time - pass.at) > ARBITER.transitMaxS && dist(u.pos, b) > b.length / 2 + ARBITER.reachM);
 }
 
+/** Tests only: does the door count `u` as a vehicle, in its queue (`queued`) and on its pass (`pass`)? null: not there. */
+export function doorVehicle(world: World, u: Unit): { queued: boolean | null; pass: boolean | null } {
+  const h = holds.get(u);
+  const p = passed.get(u);
+  const hd = h ? doorAt(world, u.owner, h.deck) : undefined;
+  const pd = p ? doorAt(world, u.owner, p.deck) : undefined;
+  return { queued: (h && hd ? bankOf(hd, h.side).queue.get(u.id)?.veh : undefined) ?? null, pass: (p && pd ? bankOf(pd, p.side).transit.get(u.id)?.veh : undefined) ?? null };
+}
+
 /** Is the unit waiting at a crossing (staged or standing at the mouth; goalState's wait cause `gate`, probes, tests)? */
 export const atCrossing = (u: Unit): boolean => holds.has(u);
 

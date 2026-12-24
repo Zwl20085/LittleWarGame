@@ -59,7 +59,7 @@ const axes = (f: Faction) => f.command.tasks.list.filter((t) => t.kind === 'axis
 const see = (world: World, us: readonly Unit[]): void => { for (const u of us) world.visibleTo[0]?.add(u.id); };
 
 afterEach(() => {
-  SECTOR_AB.ops = true; SECTOR_AB.pincer = true; SECTOR_AB.on = true; DEFENCE_AB.on = true; HQ_OPS.restToReserve = true; HQ_OPS.keepFacing = true; HQ_OPS.contractCounter = true;
+  SECTOR_AB.ops = true; SECTOR_AB.pincer = true; SECTOR_AB.on = true; DEFENCE_AB.on = true; HQ_OPS.restToReserve = true; HQ_OPS.keepFacing = true; HQ_OPS.contractCounter = false;
   for (const k of Object.keys(SECTOR_COUNT)) delete SECTOR_COUNT[k];
 });
 

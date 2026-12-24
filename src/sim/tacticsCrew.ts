@@ -31,6 +31,7 @@ export function crewReact(world: World, u: Unit, s: Front, sn: Sense): boolean {
     u.status = 'status.displacing';
     return true;
   }
+  if (m) moves.delete(u); // there (or given up): another order may take it on, it is not called back
   const p0 = displacement(world, u, threat);
   if (!p0) return false;
   const p = heightKept(world, u, p0);

@@ -326,7 +326,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   is not massing on where it is `massRatio` x the known enemy; new picks avoid those sectors too. *Held at the
   contact line* (`redirect`): after `stuckS` the main effort is first made up from the reserve to `massRatio` x
   what stands there, then re-aimed in the same way, at most `redirectMax` times. *The trailer's local
-  counter-attack* (`contractCounter`): the trailer of a duel (directive `contract`) with at least `contractRatio`
+  counter-attack* (`contractCounter`, OFF by default since the pace round: it took no ground, see `hqOps.ts`): the trailer of a duel (directive `contract`) with at least `contractRatio`
   (0.85) x its enemy's population present and no alarm at home keeps ONE operation, no pincer, on a place within
   `contractReachM` of its line. *What faces a mass stays* (`keepFacing`): while a confirmed mass is worth more than
   `keepRatio` x what stands round its sectors, no new operation is opened and a main effort assembling elsewhere
@@ -380,6 +380,19 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   party at any local ratio above 0.9, so at equal strength it attacked and stopped with the noise of the count. A
   party now goes in at 1.1 (1.3 when not told to press), or with fire superiority (30 % of the enemy's value at its
   contact line suppressed, pinned or broken and the ratio at least 0.8), and stays in while the ratio is 0.8.
+  Measured (one frozen source, both sides West / East; "off" = every switch of this round off): `line-equal-war`,
+  6 seeds: places taken 0.67 / 0.17 against 0.33 / 0.17, lost 13 / 18 against 13 / 22, slot jumps per unit
+  1.27 / 1.00 against 1.69 / 1.81. `line-equal-long` (480 s), 4 seeds: places 0.50 / 0.25 against 1.25 / 0.00, lost
+  13 / 23 against 20 / 34, deepest 212 / 266 m against 111 / 422 m. The places are within the noise of 4 - 6 seeds
+  either way; the losses and the slot jumps are lower in every set. With the party going in only at 1.25 (the first
+  value tried) a main effort at parity pushed 6 % of its time and held 46 %: it is 1.1 now. Pushing at any ratio
+  above 0.9 without the halts (block and neck fix alone) cost more than it took: lost 21 / 27 against 15 / 20, places
+  0.00 / 0.50 against 0.17 / 0.50. `axis-2to1` (one seed, the scripted arm, no contact on its way): on its objective
+  at about 145 s against 175 s, the gain being the assembly (50 s against 105 s).
+  *The bypass goes forward* (`BYPASS.maxDetour` 1.5): the way by the waypoint is at most 1.5 x the straight way to
+  the objective. On `pocket-held` the northern arm of the pincer had been sent round the far side of the body, 560 m
+  across its own front (1.85 x its way), and made 130 m in 100 s; it now takes the near side, and still halts about
+  200 m short of that waypoint (a marching party has no contact line: its squads fight by reflex only). Open.
 - **Boldness scales with superiority (`hqOps.BOLD`, `sectorAxis.boldness`).** One figure: the side's population
   present against the strongest enemy it is at war with; 0 up to 1.2 : 1, 1 from 3 : 1, linear between (2 : 1 is
   0.44). A main effort whose force at hand is 3 x the enemy KNOWN on its stretch is at least 0.5 bold while the side is

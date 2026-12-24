@@ -82,6 +82,12 @@ export interface CmdResult {
   /** How far the other side's third most forward unit came over the middle line into this side's ground (m): the most, and at the end. */
   readonly penMax: Pair;
   readonly penEnd: Pair;
+  /** The same penetration into this side's ground 120 s and 180 s into the run (pace, where the end figure saturates). */
+  readonly pen120: Pair;
+  readonly pen180: Pair;
+  /** When this side first held a place that was not its own (s; NaN: never), and how many it held at 180 s. */
+  readonly takenS: Pair;
+  readonly taken180: Pair;
   /** Units this side lost beyond the middle line (an attacker's losses in the pocket). */
   readonly lostOver: Pair;
   /** Enemy combat units behind this side's sector lines at the end; sealed: none to speak of (<= CMD.sealUnits) and no sector open. */
@@ -434,6 +440,10 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   if (sc.realSupply) for (const u of w.aliveUnits) u.ammo = sc.startAmmo;
   if (sc.startStock >= 0) for (const p of w.places) if (placeOwner(w, p) >= 0) p.stock = stockCap(w, p) * sc.startStock;
   const penMax = [0, 0];
+  const pen120 = [0, 0];
+  const pen180 = [0, 0];
+  const takenS = [NaN, NaN];
+  const taken180 = [0, 0];
   const pen = (f: number): number => {
     // The other side's third most forward unit over the middle line.
     const xs = w.unitsOf(1 - f).filter(combat).map((u) => (f === 1 ? u.pos.x - CMD_MAP.centre.x : CMD_MAP.centre.x - u.pos.x)).sort((p, q) => q - p);
@@ -467,6 +477,11 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     }
     for (const f of [0, 1]) {
       penMax[f] = Math.max(penMax[f], pen(f));
+      if (t <= 120) pen120[f] = pen(f);
+      if (t <= 180) pen180[f] = pen(f);
+      const has = w.objectives.filter((o, k) => o.owner === f && first[k] !== f).length;
+      if (has > 0 && Number.isNaN(takenS[f])) takenS[f] = t;
+      if (t <= 180) taken180[f] = has;
       // The side's pincer (ordered here or planned by its HQ): when it closed, who was in the triangle.
       const op = w.factions[f].command.sectors?.ops.find((x) => x.closedAt > 0);
       if (op && Number.isNaN(closedS[f])) {
@@ -634,7 +649,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     stockEnd: w.factions.slice(0, 2).reduce((a, f) => a + totalStock(w, f.id), 0) / 2,
     treasuryM: w.factions.slice(0, 2).reduce((a, f) => a + f.m, 0) / 2,
     captured: pair((f) => w.objectives.filter((o, i) => o.owner === f && first[i] !== f).length), fronts: pair((f) => w.factions[f].fronts.length), offMap, ranS,
-    penMax: [penMax[0], penMax[1]], penEnd: pair(pen), lostOver, behindEnd: pair(behind),
+    penMax: [penMax[0], penMax[1]], penEnd: pair(pen), pen120: [pen120[0], pen120[1]], pen180: [pen180[0], pen180[1]], takenS: [takenS[0], takenS[1]], taken180: [taken180[0], taken180[1]], lostOver, behindEnd: pair(behind),
     sealed: pair((f) => (behind(f) <= CMD.sealUnits && sectorsOf(w.factions[f]).every((s) => s.state !== 'unmanned' && s.state !== 'thin') ? 1 : 0)),
     threatS: pair((f) => ((dOf(f)?.firstThreatAt ?? 0) > 0 ? dOf(f)!.firstThreatAt - start : NaN)), reserveS: pair(reserveS),
     counters: pair((f) => dOf(f)?.counters ?? 0), counterPincers: pair((f) => dOf(f)?.counterPincers ?? 0), countersDone: pair((f) => dOf(f)?.countersDone ?? 0),

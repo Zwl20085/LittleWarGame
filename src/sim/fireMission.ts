@@ -160,7 +160,7 @@ function formGroup(world: World, f: Faction, b: FireBoard): void {
     const near = t.post ?? (t.guns.length > 0 ? middle(alive(world, t.guns)) : mainPlace(f) ?? free[0].pos);
     free.sort((p, q) => dist(p.pos, near) - dist(q.pos, near) || p.id - q.id);
     const u = free.shift()!;
-    if (!transfer(u, { owner: 'fire', missionId: b.taskId, goal: t.post ?? u.pos, successM: FIRE.seatM, stance: 'hold', mayHalt: 'free' }, 'fire')) continue;
+    if (!transfer(u, { owner: 'fire', missionId: b.taskId, goal: { ...u.pos }, successM: FIRE.seatM, stance: 'hold', mayHalt: 'free' }, 'fire')) continue;
     boardOfUnit.set(u, b);
     t.guns.push(u.id);
   }
@@ -236,11 +236,15 @@ function layPosts(world: World, f: Faction, b: FireBoard): void {
     const first = order[0];
     const s = i === 0 ? first : order.find((x) => x !== first && (x.threat > 0 || x.enemy > 0) && dist(x.standMid, first.standMid) > FIRE.apartM) ?? first;
     const range = us[0].primary!.range;
+    let aimOf: V2 | null = null;
     if (s) {
-      const entry = i === 0 ? entryOf(f) : null;
+      const entry = i === 0 && threatLevel(f) < 2 ? entryOf(f) : null; // (under attack it stays with the defence)
+      const overrun = enemyDistance(world, f.id, at) < FIRE.enemyM * 0.6;
       const target = entry ?? shifted(s, s.standMid, 150);
+      // (a gun is moved for a target the battery's place reaches; until the battery may move, each stays where it is)
+      aimOf = target;
       const d = dist(at, target);
-      const due = !t.post || (world.time - t.movedAt >= FIRE.moveS && (d > range * FIRE.reach || d < us[0].primary!.minRange) && (entry !== null || world.time - t.quietAt >= FIRE.quietS) && !missionOf(b, t.mission) && !b.batteries.some((o) => o !== t && moving(world, o)));
+      const due = !t.post || (overrun && world.time - t.movedAt >= FIRE.groupS * 4) || (world.time - t.movedAt >= FIRE.moveS && (d > range * FIRE.reach || d < us[0].primary!.minRange) && (entry !== null || world.time - t.quietAt >= FIRE.quietS) && !missionOf(b, t.mission) && !b.batteries.some((o) => o !== t && moving(world, o)));
       if (due) {
         const other = b.batteries.find((o) => o !== t)?.post ?? null;
         // (guns that already reach it from sound ground stay where they are)
@@ -250,18 +254,26 @@ function layPosts(world: World, f: Faction, b: FireBoard): void {
       }
       t.facing = headingTo(t.post ?? at, target);
     }
-    seat(world, t, us);
+    seat(world, f, t, us, aimOf);
   });
 }
 
-/** The guns of a battery stand gunGapM apart across its facing. */
-function seat(world: World, t: Battery, us: readonly Unit[]): void {
+/** A gun that reaches `aim` from sound ground stays where it is: a battery is guns that fire together, not a parade. The others stand round its post, gunGapM apart across its facing. */
+function seat(world: World, f: Faction, t: Battery, us: readonly Unit[], aim: V2 | null): void {
   if (!t.post) return;
   us.forEach((u, i) => {
     if (!u.intent) return;
     const off = (i - (us.length - 1) / 2) * FIRE.gunGapM;
     const want = { x: t.post!.x - Math.sin(t.facing) * off, z: t.post!.z + Math.cos(t.facing) * off };
     u.intent.facing = t.facing;
+    const g = u.intent.goal;
+    const w = u.primary!;
+    if (enemyDistance(world, f.id, g) >= FIRE.enemyM * 0.6) {
+      const own = aim ? dist(g, aim) : 0;
+      const post = aim ? dist(t.post!, aim) : 0;
+      if (own <= w.range * FIRE.reach && own >= w.minRange) return;
+      if (post > w.range * FIRE.reach || post < w.minRange) return; // the battery's place is no better yet
+    }
     // (a seat holds until the post moves: the gun may have changed place by itself, fireGun)
     if (dist(u.intent.goal, want) <= FIRE.scootM + FIRE.gunGapM * 2) return;
     u.intent.goal = world.navFor(u).nearestPassable(want, 40) ?? { ...t.post! };
@@ -403,7 +415,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
     t.post = p;
     t.movedAt = world.time;
     t.facing = headingTo(p, c);
-    seat(world, t, us);
+    seat(world, f, t, us, c);
   }
 }
 

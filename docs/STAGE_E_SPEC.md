@@ -396,6 +396,15 @@ behind its stand line and `supportDeep` (1) indirect one, by distance alone. MGs
   first; a sector that later comes short of its AT quota draws a gun from a held reserve. The guns stand at the
   reserve's posts; they are not kept limbered (a towed gun unhitches when it arrives).
 
+**Measured (`at-placement`, one seed, 240 s; not a result yet):** in neither variant does an AT gun fire. With
+`SUPPORT.on` the guns move 85 % of their time, set up 7 %, have an enemy in range 16 % and fire 0 %; five of six are
+lost to tanks. With it off: 64 % moving, 9 % setting up, in range 8 %, 0 % firing, three lost; 23 % of their time
+they stand with no enemy near. The separate quota sends a gun to every sector with tank ground instead of the two
+nearest, by hand (a trip under 120 m is not towed), and the line falls back under the tanks before the guns are set.
+What keeps a set gun from firing with an enemy in range is on the crew side (`behaviorCrew`, `crewHold`), not in the
+placement. To be settled with the crew side before the quotas are judged: `crewHold.betterSpot` may move a crew off
+the place `supportPosts` chose.
+
 ### 4.4 Production and cost
 
 - AT gun: P 90 -> **100**, M 70 -> **85** (the truck). Population 3, build 30 s, unlock 45 s: unchanged.

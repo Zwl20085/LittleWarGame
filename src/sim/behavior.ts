@@ -33,13 +33,14 @@ import { goalState } from './goalState';
 import { findCover, goalLost, objectivePoint, siegeDig, slotCover, spread } from './behaviorUtil';
 import { thinkEscort, thinkInfiltrator, thinkManeuver, thinkOpRaid, thinkRaid, thinkRearGuard, thinkSiegeParty, thinkSpearhead } from './behaviorOps';
 import { tacticalAssault, TACTICS_AB } from './tacticsUnit';
-import { regroup, routPoint, startRegroup } from './tacticsFallback';
+import { regroup, startRegroup } from './tacticsFallback';
+import { runAway } from './routTactics';
 import { commitFire } from './tacticsTarget';
 import { tankHalt } from './tacticsThreat';
 import { slotLeash } from './tacticsCover';
 import { marchIfSafe } from './tacticsMarch';
 import { bayToHold, holdBay } from './bayHold';
-import { holdsGun } from './crewHold';
+import { crewStand, holdsGun } from './crewHold';
 import { thinkArtillery, thinkCommander, thinkCrewWeapon, thinkEngineer, thinkRecon } from './behaviorCrew';
 import { stormBound } from './duelStorm';
 import { waitsAtAssembly } from './frontAssembly';
@@ -108,7 +109,9 @@ function decide(world: World, u: Unit): void {
     u.behavior = 'routing';
     u.status = 'status.routing';
     // 5.1: to a rally point just behind the line, not across the map to the capital (tacticsFallback).
-    moveTo(world, u, TACTICS_AB.on ? routPoint(world, u, hq) : hq);
+    // 6.0: into cover or out of sight first (routTactics.ts).
+    if (TACTICS_AB.on) runAway(world, u, hq);
+    else moveTo(world, u, hq);
     u.targetId = null;
     return;
   }
@@ -395,7 +398,7 @@ const FALLBACK = {
 /** Has `u` still to march to the line of a fall-back order? */
 export function isFallingBack(world: World, u: Unit, s: Front): boolean {
   if (s.order.kind !== 'fallBack' || marchClock(world, world.time - s.order.issuedAt) > FALLBACK.marchS) return false;
-  if (u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'commander') return false;
+  if (u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'commander' || crewStand(u)) return false; // (a mission's gun: its mission moves its post)
   return dist(u.pos, s.slots[u.id] ?? s.front) >= FALLBACK.arriveM;
 }
 

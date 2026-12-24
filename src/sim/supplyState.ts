@@ -103,11 +103,13 @@ export function supplyIntervalMul(world: World, u: Unit): number {
 }
 
 /** Move speed x of the supply state; 0: a vehicle out of fuel. */
-export function supplyMoveMul(world: World, u: Unit): number {
+export const supplyMoveMul = (world: World, u: Unit): number => supplyMoveMulAs(world, u, u.def.kind === 'vehicle');
+/** The same for `u` taken as a vehicle or not (a gun behind its tow truck is one: movement.speedOf, tow.towStep). */
+export function supplyMoveMulAs(world: World, u: Unit, vehicle: boolean): number {
   if (!statesOn()) return 1;
   const s = states.get(u);
   if (!s || s.level !== 2 || world.time - s.since < SUPPLY_STATE.graceS) return 1;
-  if (u.def.kind !== 'vehicle') return SUPPLY_STATE.cutMoveFoot;
+  if (!vehicle) return SUPPLY_STATE.cutMoveFoot;
   if (!isSupplyTruck(u.def) && world.time - s.since >= SUPPLY_STATE.vehicleFuelS && s.pocket < 0) return 0;
   return SUPPLY_STATE.cutMoveVehicle;
 }

@@ -1,6 +1,7 @@
 import { Ground } from './terrain';
 import { isCombatant } from './formulas';
 import { hostileMask } from './spatial';
+import { supplyMoveMulAs } from './supplyState';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -112,7 +113,9 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   const threat = !back && knownNear(world, u, row.unlimberEnemyM, false);
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
-  if (u.mounted) {
+  // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.
+  if (supplyMoveMulAs(world, u, true) === 0) want = false;
+  else if (u.mounted) {
     if (want && !back && world.time - u.lastDamagedAt < TOW.hitS && knownNear(world, u, TOW.hitTankM, true)) want = false;
     // Not on a crossing or in its mouth: it drives clear first.
     if (!want && wantsMove && nearDeck(world, u)) want = true;

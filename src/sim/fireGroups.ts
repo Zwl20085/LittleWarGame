@@ -1,5 +1,6 @@
 import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
+import { letsRun, letsRunOn, ROUT } from './routTactics';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
 import type { Unit } from './types';
@@ -159,20 +160,37 @@ function dealRoles(world: World, g: Group, t: Unit): void {
   }
 }
 
+/** 6.0: a broken squad is a target of the group only while it can be caught (ROUT.pursueM); nobody runs after it across the map while others still fight. */
+const worthIt = (g: Group, t: Unit | null): boolean => !t || !letsRun(t) || dist(t.pos, centre(g)) <= ROUT.pursueM;
+
 /** The group's target: kept while it lives, is known and somebody still reports it or its neighbourhood; else the enemy most members report. */
 function pickTarget(world: World, g: Group): Unit | null {
   const cur = world.unitAlive(g.target);
   const near = (id: number): boolean => { const e = world.unitAlive(id); return !!e && !!cur && dist(e.pos, cur.pos) <= GROUP.sameEnemyM; };
-  if (cur && world.knows(g.owner, cur) && g.members.some((m) => m.foe === cur.id || near(m.foe))) return cur;
+  if (cur && worthIt(g, cur) && world.knows(g.owner, cur) && g.members.some((m) => m.foe === cur.id || near(m.foe))) return cur;
   const votes = new Map<number, number>();
-  for (const m of g.members) if (world.unitAlive(m.foe)) votes.set(m.foe, (votes.get(m.foe) ?? 0) + 1);
+  for (const m of g.members) if (world.unitAlive(m.foe) && worthIt(g, world.unitAlive(m.foe))) votes.set(m.foe, (votes.get(m.foe) ?? 0) + 1);
   const best = [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
-  return best ? world.unitAlive(best[0]) : null;
+  if (best) return world.unitAlive(best[0]);
+  return letsRunOn() ? steadyNear(world, g) : null;
+}
+
+/** The nearest foot enemy that still fights, for a group whose own enemy has just been broken: the attack goes on without a pause. */
+function steadyNear(world: World, g: Group): Unit | null {
+  const c = centre(g);
+  let best: Unit | null = null;
+  let bd: number = ROUT.nextM;
+  for (const e of world.spatial.queryOwners(c.x, c.z, ROUT.nextM, hostileMask(world, g.owner), SC)) {
+    if (e.hp <= 0 || !e.primary || e.routing || e.def.kind === 'vehicle' || !world.knows(g.owner, e)) continue;
+    const d = dist(e.pos, c);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
 }
 
 function command(world: World, g: Group): void {
   const t = pickTarget(world, g);
-  if (!t) { g.go = false; g.waitSince = null; return; }
+  if (!t) { g.go = false; g.waitSince = null; if (letsRunOn()) g.target = -1; return; }
   if (t.id !== g.target) { g.target = t.id; g.waitSince = null; }
   dealRoles(world, g, t);
   const attacks = g.members.some((m) => m.role === 'assault');

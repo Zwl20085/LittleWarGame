@@ -830,17 +830,22 @@ function bypasses(world: World, f: Faction): void {
     const mine = valueOfForce(us);
     const foot = world.nav(false, 35);
     let best: { via: V2; cost: number } | null = null;
+    let far = false;
     for (const side of [1, -1]) {
       const raw = { x: c.x - dz * side * (r + BYPASS.aroundM), z: c.z + dx * side * (r + BYPASS.aroundM) };
       const via = foot.nearestPassable(raw, 80);
       if (!via || strengthAt(world, f.id, via, BYPASS.aroundM) > mine * BYPASS.wayRatio) continue;
       const cost = dist(c0, via) + dist(via, head);
+      // (a way round is a way FORWARD: at most maxDetour x the straight way. Lab pocket-held: the northern arm of the
+      // pincer was sent to the waypoint on the far side of the body, 560 m across its own front and onto the other
+      // arm's road, 1.85 x its way; it marched there without a contact line and made 130 m in 100 s.)
+      if (cost > len * BYPASS.maxDetour) { far = true; continue; }
       if (best && cost >= best.cost) continue;
       const con = routeContract(world, c0, via, us, f);
       if (!con.ok || con.units.length < us.length || !foot.pathByField(via, head).ok) continue;
       best = { via, cost };
     }
-    if (!best) { countSector('bypassRefused:noWay'); continue; }
+    if (!best) { countSector(far ? 'bypassRefused:tooFar' : 'bypassRefused:noWay'); continue; }
     // The screen: the foot nearest the body stay and face it (a standing party, ended with its arm as a shoulder is).
     const n = Math.max(BYPASS.screenMin, Math.min(BYPASS.screenMax, Math.ceil(us.length * BYPASS.screenShare), us.length - BYPASS.minLeft));
     const stay = [...us].sort((p, q) => mobile(q) - mobile(p) || dist(p.pos, c) - dist(q.pos, c) || p.id - q.id).slice(0, n);

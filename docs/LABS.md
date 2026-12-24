@@ -185,8 +185,10 @@ run). For 8 seeds run one scenario a command: `npm run lab -- axis-vs-line --n 8
 
 **What the arena does to the numbers.** A match of two sides is a duel for the endgame rules: the side a little
 ahead is the "finisher" and its fronts go for the enemy capital, and the trailer's directive is `contract` (it
-opened no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`; since
-`HQ_OPS.contractCounter` a trailer that is not clearly the weaker keeps one local counter-attack). That, and
+opened no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`; with
+`HQ_OPS.contractCounter=true` a trailer that is not clearly the weaker keeps one local counter-attack; it is OFF by
+default since the pace round: on `line-equal-lines`, 6 seeds, places taken 0.00 / 0.00 with it against 0.83 / 0.83
+without, at the same losses). That, and
 not a want of superiority, was most of the "15 % attacking" of that scenario; `line-equal-war` is the same armies
 with `midWar`. The capitals stand 1,050 m behind the lines: the home guard held 12 - 19 of 80 units (every MG)
 until 6.0's rule (an enemy our manned line stands in front of is not the capital's threat; mission units only on
@@ -227,7 +229,7 @@ status, hp, morale). One seed only (the trace is a global of the run).
 | `SECTOR_AB` (`sectorTable.ts`) | `on`, `axes`, `ops` (the operations budget), `pincer`, `shoulders`, `exploit`, `oneChooser` |
 | `HQ_OPS` (`hqOps.ts`) | `restToReserve`, `carryOn`, `redirect`, `headOn`, `keepFacing`, `contractCounter`, `reopen`, `neckToBody`, `reserveKeepsPosts`, `frontsWaitForMains`; values: `formTopUpS=9999`, `mainMaxUnits`, `massRatio`, `reserveMax` |
 | `BOLD` (`hqOps.ts`) | `on` (boldness by superiority); values: `parity`, `full`, `flankRatio=1e9` (no decided flank) |
-| `BYPASS` (`bypassTable.ts`) | `on`; `max=0` (the party keeps its contact line on its way but never goes round) |
+| `BYPASS` (`bypassTable.ts`) | `on`; `max=0` (the party keeps its contact line on its way but never goes round); `maxDetour=99` (any waypoint, as before the pace round) |
 | `PARTY_FORM` (`frontslots.ts`) | `block` (the party as one block on its line of attack), `pushRule` (go in at superiority or with fire superiority) |
 | `AXIS` (`drawnAxis.ts`) | `formBodyShare=0` (an arm of the HQ forms up on its exact slots, as the player's arrow does) |
 | `SUPPORT` (`supportPosts.ts`) | `on` (quotas, AT places, tenure, the AT reserve); `axisGuns=0`, `atReserve`, `tenureS=0` |
@@ -279,10 +281,14 @@ the squads on its line), `startS` in a command scenario (match time at the start
 | `fires-v-massed`, `-spread`, `-trench`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / dug in / walking |
 | `fires-hq-full` | 58 units a side under their HQs, combined arms, ammunition full |
 | `fires-hq-supply` | the same with trucks, real ammunition and production |
+| `fires-hq-late` | the mix that stood on the map at 20 minutes of a 30-minute war (4 howitzers, 13 tanks a side): the mid-war share |
 | `fires-hq-opening` | the first 5 minutes at half scale: rifles only, production, unlock times |
 | `fires-hq-opening-guns` | the same with the guns of `OPENING_GUNS_AB` (off in the game) |
 
 A lab's artillery share is not a match's: the armies start near contact. Use the group for on / off comparisons.
+How near they come (2026-12-24): `fires-hq-late` gave 50 - 55 % where the 30-minute war had 47 %; `fires-hq-opening` 38 - 43 %
+where the smoke had 38 - 49 %, and 11 - 18 % where it had 15 %. `fires-hq-supply` reads high: its two sides hardly close.
+A smoke has 20 - 50 kills: its share is good to +-6 to 11 points. `npm run quickwar -- smoke --fires` prints the same tables for a war.
 The command scenarios take 9 - 25 s of wall time a run, so run one a command with `--n 2` to `4`.
 
 ### Fire missions (family "command", 6.0 stage E)

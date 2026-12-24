@@ -1,5 +1,6 @@
 import { aliveMembers } from '../sim/formulas';
 import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
+import { tows } from '../sim/tow';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
@@ -64,7 +65,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.routing, u.moraleState, packRounds(u)]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -125,6 +126,15 @@ export class SelectionPanel {
     return [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'holdRockets', unitIds: own.map((u) => u.id), on }) }, t(on ? 'cmd.holdRockets' : 'cmd.freeRockets'))];
   }
 
+  /** Towed guns among those selected: forbid the truck, or allow it again. */
+  private towButton(ids: number[]): HTMLElement[] {
+    const w = this.ctx.match.world;
+    const guns = ids.map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u && u.owner === this.ctx.playerId && tows(u));
+    if (guns.length === 0) return [];
+    const on = !guns.every((u) => u.noTow);
+    return [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'holdTow', unitIds: guns.map((u) => u.id), on }) }, t(on ? 'cmd.holdTow' : 'cmd.freeTow'))];
+  }
+
   private commands(): void {
     const ids = [...this.ctx.renderer.units.selected];
     const order = (o: 'hold' | 'retreat' | 'resume'): void => this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: o });
@@ -135,6 +145,7 @@ export class SelectionPanel {
         h('button', { class: 'btn danger', onclick: () => order('retreat') }, t('cmd.retreat')),
         h('button', { class: 'btn primary', onclick: () => order('resume') }, t('cmd.resume'))),
       ...this.holdButton(ids),
+      ...this.towButton(ids),
       h('div', { class: 'hint' }, t('cmd.hint')),
     );
   }

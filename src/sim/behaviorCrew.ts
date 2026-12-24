@@ -11,7 +11,7 @@ import { availableM } from './production';
 import { thinkBridgeBuilder } from './engineering';
 import { enemyDistance, safeRear } from './frontai';
 import { EAGER, eagerOn, stormOn } from './strategyai';
-import { betterSpot, holdsGun, noteTarget, sightedTarget } from './crewHold';
+import { betterSpot, crewStand, holdsGun, mayWait, noteTarget, sightedTarget } from './crewHold';
 import { crewPost, gunPost, holdAfterFire, shiftPost } from './crewai';
 import { behind, homeFor, siegeDig, slotCover, spread } from './behaviorUtil';
 import { crewReact, setupHeightFor, toLocalHeight, toSetupHeight, walkToHeight } from './tacticsCrew';
@@ -128,7 +128,8 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   const slot = s.slots[u.id];
   // Round 4: on the axis of the group's fight, inside range of the enemy mass (crewai.ts).
   // 2.1: on a binding line order the crew takes its slot on the ordered line.
-  const post = stormOn() && !boundLine(s) ? crewPost(world, u, s) : null;
+  // 6.0: a mission's crew stands where its mission says, or at the place near by it took itself (crewHold.crewStand).
+  const post = crewStand(u) ?? (stormOn() && !boundLine(s) ? crewPost(world, u, s) : null);
   const want = post ?? slot ?? behind(world, u, front, homeFor(world, u), back);
   const off = post || slot ? { x: 0, z: 0 } : spread(u, 25);
   const pos = { x: want.x + off.x, z: want.z + off.z };
@@ -143,7 +144,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   u.targetId = t ? t.id : null;
   if (t) noteTarget(world, u);
   // 5.1: an AT gun holds fire until the shot is worth giving the gun away (tacticsThreat.atHoldsFire).
-  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire)))) { // stage E: or, set up and hidden, waits for a side shot (armourFacing.ts)
+  if (sn && t && ((atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire)))) { // stage E: or, set up and hidden, waits for a side shot (armourFacing.ts)
     u.targetId = null;
     stop(u);
     u.status = 'status.holdFire';

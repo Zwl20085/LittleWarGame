@@ -11,6 +11,7 @@ import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { isSupplyTruck } from './formulas';
+import { restS } from './routTactics';
 
 /**
  * 5.1 item 5, self-preservation. A squad losing badly (under fire, hurt / pinned / wavering, and
@@ -20,7 +21,7 @@ import { isSupplyTruck } from './formulas';
  * badly hurt regroups there until its morale is back. A front on a binding order keeps its units.
  */
 
-interface FallMemo { dest: V2 | null; until: number; rout: V2 | null; routAt: number; regroup: boolean }
+interface FallMemo { dest: V2 | null; until: number; rout: V2 | null; routAt: number; regroup: boolean; /** Regroups at least until then (routTactics.ts). */ rest?: number }
 const memos = new WeakMap<Unit, FallMemo>();
 const SC: Unit[] = [];
 
@@ -107,8 +108,10 @@ export function startRegroup(u: Unit): void {
 export function regroup(world: World, u: Unit): boolean {
   const m = memos.get(u);
   if (!m || !m.regroup) return false;
-  if (u.morale >= world.data.rules.supply.return_morale || !m.rout) {
+  m.rest ??= world.time + restS(u);
+  if ((u.morale >= world.data.rules.supply.return_morale && world.time >= m.rest) || !m.rout) {
     m.regroup = false;
+    m.rest = undefined;
     m.rout = null;
     return false;
   }

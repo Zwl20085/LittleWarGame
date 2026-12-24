@@ -109,7 +109,10 @@ export const HQ_OPS = {
    * with at least `contractRatio` x its enemy's population present and no threat that holds the axes, ONE operation
    * (no pincer) on a place within `contractReachM` of its own line.
    */
-  contractCounter: true,
+  // (OFF since the pace round: re-measured on line-equal-lines, 6 seeds, it took no place (0.00 / 0.00 against
+  //  0.83 / 0.83 without it), 98 / 137 m deep against 266 / 269 m, at the same losses (16 / 14 against 12 / 17):
+  //  the trailer's local attack keeps both sides fighting on the line and the leader's offensive never gets through.)
+  contractCounter: false,
   contractRatio: 0.85,
   contractReachM: 700,
   /**
