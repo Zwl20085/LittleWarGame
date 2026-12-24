@@ -1,3 +1,5 @@
+import { COMMAND6_AB } from './groups/contracts';
+import { FORCE } from './groups/forcePlan';
 import type { Faction, Front } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -105,6 +107,9 @@ export const duelLeader = (world: World, f: Faction): boolean => FOCUS_AB.duelLe
 export function duelTrailer(world: World, f: Faction): boolean {
   if (!FOCUS_AB.duelHome || f.command.finisher) return false;
   const e = soleEnemy(world, f);
+  // (6.0 command structure: no finisher; clearly weaker is the plan's own measure, over the whole of both sides: he can carry
+  // a main effort against everything we have. It is over when he no longer could begin one.)
+  if (COMMAND6_AB.on) return !!e && e.popPresent >= Math.max(1, f.popPresent) * (f.directive.kind === 'contract' && !f.directive.manual ? FORCE.minRatio : FORCE.ratio);
   return !!e && finishing(e, f);
 }
 

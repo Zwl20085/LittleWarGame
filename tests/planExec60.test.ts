@@ -70,6 +70,7 @@ beforeAll(() => {
     if (op) ops.push({ t: w.time - t0, through: !!op.through, blocks: groupsOf(w, 0).filter((g) => g.task?.kind === 'block').length });
   }
   if (process.env.SHOW) {
+    console.log(seen.filter((x) => x.t < 9 && (x.task.kind === 'attack' || x.task.kind === 'take')).map((x) => `t${Math.round(x.t)} g${x.id} ${x.task.kind}#${x.task.id}r${x.task.revision} e${x.task.echelon} ${x.state} go=${x.task.go}`).join(' | '), JSON.stringify(w.factions[0].forcePlan?.ended), JSON.stringify(w.factions[0].forcePlan?.op).slice(0, 300));
     const k = new Map<string, number>();
     for (const s of seen) k.set(`${s.task.kind}${s.task.echelon ?? ''}:${s.state}${s.task.go === undefined ? '' : s.task.go ? ':go' : ':wait'}`, (k.get(`${s.task.kind}${s.task.echelon ?? ''}:${s.state}${s.task.go === undefined ? '' : s.task.go ? ':go' : ':wait'}`) ?? 0) + 1);
     console.log(JSON.stringify([...k].sort()), 'ops', JSON.stringify(ops.filter((_, i) => i % 30 === 0)), 'take', JSON.stringify(takeOwner.filter((_, i) => i % 25 === 0)), 'ended', JSON.stringify(w.factions[0].forcePlan?.ended), 'attack areas', JSON.stringify([...new Set(seen.filter((s) => s.task.kind === 'attack').map((s) => `${s.task.id}@${Math.round(mid(s.task.area).x)},${Math.round(mid(s.task.area).z)}w${Math.round(len(s.task.area))}`))]));
@@ -154,7 +155,7 @@ describe('plan and executor together: one meaning per word', () => {
 
   it('`blocked` and `spent` (executor): no headway or a line that cannot hold; under half of the most it ever had', () => {
     for (const s of stood) {
-      if (s.state === 'blocked') expect(['reason.group.pinned', 'reason.group.outweighed', 'reason.group.placeHeld']).toContain(s.reason);
+      if (s.state === 'blocked') expect(['reason.group.pinned', 'reason.group.outmatched', 'reason.group.outweighed', 'reason.group.placeHeld']).toContain(s.reason);
       if (s.state === 'spent') expect(s.seats * 2 < s.seats0 || s.reason === 'reason.group.broken' || s.reason === 'reason.group.losses', `t ${s.t} group ${s.id} ${s.reason} ${s.seats}/${s.seats0}`).toBe(true);
       // (the measure never shrinks with a new task)
     }

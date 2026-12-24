@@ -258,6 +258,8 @@ export interface Directive {
   readonly manual: boolean;
   /** 3.0 (compliance.ts): the player insisted (re-issued within insist_window_s, or the Force toggle): every front obeys at once, as in 2.1. */
   readonly forced?: boolean;
+  /** 6.0 what the force plan makes of the direction the player named, or why it does not go there (groups/directiveAnswer.ts). */
+  readonly answer?: { readonly key: string; readonly params: Record<string, string | number> };
 }
 
 /** 3.0 a front's answer to the directive (compliance.ts): '' none asked (advance), obeying, waiting out its delay, declined, forced. */

@@ -26,7 +26,7 @@ export interface PlanStyle {
 export const NEUTRAL: PlanStyle = { ratio: 1, reserve: 1 };
 
 /** The doctrine that steers the side now: an AI's own; the player's only while his HQ commands by itself. */
-function profileNow(world: World, f: Faction): DoctrineProfile | null {
+export function profileNow(world: World, f: Faction): DoctrineProfile | null {
   return f.isPlayer ? (doctrinesOn(world) && autoCommandActive(world, f) ? profileById(world, f.doctrine) : null) : profileOf(world, f);
 }
 

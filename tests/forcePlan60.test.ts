@@ -407,17 +407,38 @@ describe('the force plan: attack and defence in one judgement', () => {
     expect(d.main).toBeNull(); // 700 uncovered is more than the effort is worth
     expect(d.idle).toBe('no force');
   });
-  it('each look with the enemy inside our line is logged with both strengths and why the reserve stayed', () => {
+  it('the enemy inside our line: one judgement, taken once and logged: the reserve strikes, or the stretch goes back to its fallback line with the reserve behind it', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
     const m = newPlanMemory();
     const groups = line(6, 1, 3);
-    step(input(groups, st, [], { counter: { pos: { x: -200, z: 1000 }, enemy: 5 * W } }), m);
-    step(input(groups, st, [], { now: 10, counter: { pos: { x: -200, z: 1000 }, enemy: W } }), m);
-    expect(m.counterLooks).toBe(2);
-    expect(m.counterStruck).toBe(1);
-    expect(m.counterLog![0]).toMatchObject({ at: 0, enemy: 500, struck: false });
-    expect(m.counterLog![0].why).toMatch(/^outweighed: reserve \d+ < 1.2 x 500$/);
-    expect(m.counterLog![1]).toMatchObject({ at: 10, struck: true, why: 'struck' });
+    step(input(groups, st), m);
+    // 5 x a group inside at stretch 2 against a reserve of 3: no blow; the line goes back there
+    const a = step(input(groups, st, [], { now: 5, counter: { pos: { x: -200, z: 1000 }, enemy: 5 * W } }), m);
+    expect(m.breakIn).toMatchObject({ stretch: 2, answer: 'fallback' });
+    expect([...a.tasks.values()].some((t) => t.kind === 'attack')).toBe(false);
+    const held = [...a.tasks.values()].find((t) => t.kind !== 'reserve' && Math.min(t.area.a.z, t.area.b.z) === 800)!;
+    expect(held.area.a.x).toBe(-400);
+    expect(a.reserve.every((id) => a.tasks.get(id)!.area.a.x < -800)).toBe(true); // (behind the NEW line)
+    expect(m.counterLog!.length).toBe(1);
+    expect(m.counterLog![0]).toMatchObject({ at: 5, enemy: 500, struck: false });
+    expect(m.counterLog![0].why).toMatch(/^outweighed: reserve \d+ < 1.2 x 500: back to the fallback line$/);
+    // looked at again and again it is the same decision: nothing new is logged, nothing moves
+    for (let k = 1; k <= 5; k++) step(input(groups, st, [], { now: 5 + k, counter: { pos: { x: -200, z: 1000 }, enemy: 5 * W } }), m);
+    expect(m.counterLog!.length).toBe(1);
+    expect(m.counterLooks).toBe(6);
+    // a small one is struck, by as much of the reserve as it needs; when the blow is blocked the line goes back
+    const m2 = newPlanMemory();
+    const g2 = line(6, 1, 3);
+    step(input(g2, st), m2);
+    const b = step(input(g2, st, [], { now: 5, counter: { pos: { x: -200, z: 1000 }, enemy: W } }), m2);
+    const blow = [...b.tasks].filter(([, t]) => t.kind === 'attack').map(([g]) => g);
+    expect(blow.length).toBe(2);
+    expect(m2.counterStruck).toBe(1);
+    step(input(g2, st, [], { now: 6, counter: { pos: { x: -200, z: 1000 }, enemy: W } }), m2);
+    for (const id of blow) g2.find((g) => g.id === id)!.state = 'blocked';
+    step(input(g2, st, [], { now: 7, counter: { pos: { x: -200, z: 1000 }, enemy: W } }), m2);
+    expect(m2.breakIn!.answer).toBe('fallback');
+    expect(m2.counterLog!.map((c) => c.struck)).toEqual([true, false]);
   });
 });
 
@@ -429,11 +450,27 @@ describe('the force plan: what a failure teaches', () => {
     const p = step(input(groups, st, [single(1, 2, W)]), m);
     const was = p.main!.first[0];
     const force = was.length * W;
+    step(input(groups, st, [single(1, 2, W)], { now: 10 }), m);
+    // decision (c) with a second echelon: it feeds the first, in a row of its own; those that were stopped keep their task
     for (const id of was) groups.find((g) => g.id === id)!.state = 'blocked';
-    const q = step(input(groups, st, [single(1, 2, W)], { now: 50 }), m);
+    const fedLook = step(input(groups, st, [single(1, 2, W)], { now: 50 }), m);
+    expect(fedLook.main).not.toBeNull();
+    expect(m.ended ?? []).toEqual([]);
+    const fed = [...fedLook.why].filter(([, y]) => y === 'plan.main.fed').map(([g]) => g);
+    expect(fed.length).toBe(2);
+    expect(was.every((id) => fedLook.tasks.get(id)!.id === p.tasks.get(id)!.id)).toBe(true);
+    expect(fed.every((id) => fedLook.tasks.get(id)!.kind === 'attack' && fedLook.tasks.get(id)!.go === false && !was.map((x) => p.tasks.get(x)!.id).includes(fedLook.tasks.get(id)!.id))).toBe(true);
+    // the fed groups are stopped too and nothing stands behind that could carry it: broken off, and the lesson is the price
+    step(input(groups, st, [single(1, 2, W)], { now: 55 }), m);
+    for (const g of groups) if ((m.given[g.id] ?? '').startsWith('exploit:') || (m.given[g.id] ?? '').startsWith('shoulder:')) g.state = 'spent';
+    for (const id of fed) groups.find((g) => g.id === id)!.state = 'blocked';
+    const q = step(input(groups, st, [single(1, 2, W)], { now: 60 }), m);
     expect(m.ended![m.ended!.length - 1].reason).toBe('blocked');
-    expect(q.main).not.toBeNull();
-    expect(q.main!.first[0].length * W).toBeGreaterThanOrEqual(force / 0.75);
+    for (const g of groups) g.state = 'ready';
+    const again = step(input(groups, st, [single(1, 2, W)], { now: 70 }), m);
+    expect(q.main === null || q.main.first[0].length * W >= force / 0.75).toBe(true);
+    expect(again.main).not.toBeNull();
+    expect(again.main!.first[0].length * W).toBeGreaterThanOrEqual(force / 0.75);
     // with nothing more to bring it is not begun again
     const st2 = [0, 1].map((i) => stretch(i, { floor: W }));
     const few = line(2, 1, 0);

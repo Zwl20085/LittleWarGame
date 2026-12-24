@@ -685,6 +685,29 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(groupPhase(q.g)).toBe('assault');
   });
 
+  it('engineers of a take stay where the group set out until the place is ours, then follow; those of a pin stay behind the row of fire', () => {
+    const s = scene({ infantry: 4, engineer: 1 }, { x: 0, z: 0 });
+    let ours = false;
+    s.view = { ...s.view, time: 0, member: s.view.member, prize: () => (ours ? null : { pos: { x: 600, z: 0 }, r: 40 }) };
+    s.g.task = task('take', { a: { x: 600, z: 0 }, b: { x: 600, z: 0 }, depthM: 150 });
+    const eng = [...s.ms.values()].find((m) => m.cls === 'engineer')!.id;
+    look(s);
+    for (let k = 0; k < 6; k++) { arrive(s); look(s); }
+    expect(s.g.state).toBe('ready');
+    expect(s.orders.get(eng)!.purpose).toBe('build');
+    expect(Math.abs(s.orders.get(eng)!.area.a.x)).toBeLessThan(60); // (still at the start)
+    ours = true;
+    look(s);
+    expect(inArea(s.orders.get(eng)!.area.a, { a: { x: 600, z: 0 }, b: { x: 600, z: 0 }, depthM: 150 })).toBe(true);
+    const p = scene({ infantry: 4, engineer: 1 }, { x: 0, z: 0 });
+    p.enemy.push({ at: { x: 400, z: 0 }, value: 100 });
+    p.g.task = task('pin', line(400, 200, 100));
+    look(p);
+    const pe = [...p.ms.values()].find((m) => m.cls === 'engineer')!.id;
+    expect(p.orders.get(pe)!.purpose).toBe('build');
+    expect(p.orders.get(pe)!.area.a.x).toBeLessThanOrEqual(0); // (300 m behind the row, which is short of the enemy's ground)
+  });
+
   it('exploit waits for go like an attack and gathers short of the objective; it does not march up to it in column', () => {
     const s = scene({ infantry: 6, light_tank: 2 }, { x: -900, z: 0 });
     s.g.task = task('exploit', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], go: false });

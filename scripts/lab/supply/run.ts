@@ -314,12 +314,20 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     for (const u of all) if (u.hp > 0) lastAmmo.set(u.id, u.ammo);
     if (DEBUG && t % 60 === 0) {
       const r = (p: V2): string => `${Math.round(p.x - home.x)},${Math.round(p.z - home.z)}`;
-      for (const m of missionsOf(w, 0).values()) say(`[${sc.id} ${t}s] mission ${m.key} ${m.kind} units ${m.count} need ${m.need.toFixed(0)} use/min ${(m.useRate * 60).toFixed(1)} mid ${r(m.mid)} point ${r(m.point)} route ${Math.round(m.routeM)} m fire ${Math.round(m.fireM)} fed ${m.fed} trace ${m.trace}`);
+      for (const m of missionsOf(w, 0).values()) say(`[${sc.id} ${t}s] mission ${m.key} ${m.kind} units ${m.count} need ${m.need.toFixed(0)} use/min ${(m.useRate * 60).toFixed(1)} mid ${r(m.mid)} point ${r(m.point)} route ${Math.round(m.routeM)} m fire ${Math.round(m.fireM)} fed ${m.fed} trace ${m.trace} half ${Math.round(m.halfWidthM)} dir ${m.dir.x.toFixed(2)},${m.dir.z.toFixed(2)}`);
       const foes = w.aliveUnits.filter((u) => u.owner === 1 && u.hp > 0);
       if (foes.length) say(`   enemy ${foes.length} x ${Math.round(Math.min(...foes.map((u) => u.pos.x)) - home.x)}..${Math.round(Math.max(...foes.map((u) => u.pos.x)) - home.x)} z ${Math.round(Math.min(...foes.map((u) => u.pos.z)) - home.z)}..${Math.round(Math.max(...foes.map((u) => u.pos.z)) - home.z)} known ${foes.filter((u) => w.knows(0, u)).length}`);
       const by = new Map<string, number>();
-      for (const tr of trucks) if (tr.hp > 0) { const k = `${tr.truckState}${tr.truckState === 'out' || tr.truckState === 'unload' ? `>${truckMission(tr)}@${r(tr.pos)} c${tr.cargo.toFixed(0)}` : ''}`; by.set(k, (by.get(k) ?? 0) + 1); }
+      for (const tr of trucks) if (tr.hp > 0) { const k = `${tr.truckState}${tr.truckState === 'out' || tr.truckState === 'unload' ? `>${truckMission(tr)}@${r(tr.pos)} c${tr.cargo.toFixed(0)} id${tr.id % 5} dest ${tr.truckDest ? r(tr.truckDest) : "-"}` : ''}`; by.set(k, (by.get(k) ?? 0) + 1); }
       say(`   trucks ${[...by].map(([k, n]) => `${n}x ${k}`).join('  ')}`);
+      if (COMMAND6_AB.on) for (const g of groupsOf(w, 0)) {
+        const us = g.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0);
+        if (us.length === 0) continue;
+        const near = (u: Unit): number => Math.min(Infinity, ...trucks.filter((tr) => tr.hp > 0 && tr.truckState === 'unload' && tr.cargo > SUPPLY.cargoMin).map((tr) => Math.hypot(tr.pos.x - u.pos.x, tr.pos.z - u.pos.z)));
+        const low = us.filter((u) => u.ammo < SUPPLY.fedAt);
+        say(`   spread ${g.id}: ${us.map((u) => `${u.def.id[0]}${Math.round(Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z))}`).join(' ')}`);
+        say(`   group ${g.id} ${g.kind} mission ${missionOfUnit(w, us[0])?.key} at ${r(g.centre)} ammo ${Math.round(ammoOf(us) * 100)} % low ${low.length}/${us.length}: ${low.slice(0, 6).map((u) => `${u.def.id} ${Math.round(u.ammo * 100)}% ${r(u.pos)} truck ${Math.round(near(u))} m${u.rearming ? ' rearming' : ''}`).join('; ')}`);
+      }
     }
     if (t === halfAt) half1 = [delivered, burned];
     let worst = 0;

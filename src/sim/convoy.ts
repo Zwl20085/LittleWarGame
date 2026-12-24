@@ -146,10 +146,11 @@ function pickDestination(world: World, f: Faction, trucks: Unit[], u: Unit): { f
 }
 
 /** orderPriority.ts: the share of a party's mission by the level of its command (1 for every other mission). */
-function partyShare(f: Faction, key: string): number {
+function partyShare(f: Faction, m: Mission): number {
+  const key = m.key;
   if (!ORDER_AB.on) return 1;
-  // (6.0: a battle group's mission: the level of the group's task)
-  if (key[0] === 'g') { const id = Number(key.slice(1)); const g = f.groups?.list.find((x) => x.id === id); return g?.task ? ORDER_PRIORITY.supplyShare[LEVELS[g.task.level]] : 1; }
+  // (6.0: a mission of battle groups: the level of the most urgent task among its groups)
+  if (key[0] === 'g') return m.level !== undefined ? ORDER_PRIORITY.supplyShare[LEVELS[m.level]] : 1;
   if (key[0] !== 'p') return 1;
   const t = f.command.tasks.list.find((x) => x.id === Number(key.slice(1)));
   return t ? ORDER_PRIORITY.supplyShare[hqLevel(t)] : 1;
@@ -206,7 +207,7 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { front
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
       const room = (m.need + SUPPLY_PLAN.reserveLoads * load + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
       // (orderPriority.ts: of two parties the one on the command of the higher level is filled first)
-      const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(f, m.key) : 0;
+      const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(f, m) : 0;
       if (score > bestScore) {
         bestScore = score;
         const safe = missionPoint(world, f, m, u);

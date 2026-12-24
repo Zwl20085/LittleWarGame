@@ -49,6 +49,8 @@ export interface Mission {
   count: number;
   mid: V2;
   needy: V2 | null;
+  /** 6.0 battle groups: the level (0..3) of the most urgent task among the mission's groups; absent: none has a task, or the old structure. */
+  level?: number;
   /** Half the width of the body across the way home (m). */
   halfWidthM: number;
   /** Cargo a second it used lately (mean over SUPPLY_FEED.useWindowS). */
@@ -107,17 +109,20 @@ const GROUP_ADVANCES: readonly string[] = ['attack', 'exploit', 'breakout'];
  * task that takes it forward as a party (point ahead of need toward its task area, dumps behind; only groups of the
  * same operation join); every other group as a standing body. No group is folded into a front.
  */
-function groupMissions(world: World, f: Faction): Map<number, { key: string; kind: MissionKind; group: BattleGroup }> {
-  const out = new Map<number, { key: string; kind: MissionKind; group: BattleGroup }>();
-  const leads: { kind: MissionKind; op: number | undefined; group: BattleGroup }[] = [];
+interface GroupMission { key: string; kind: MissionKind; group: BattleGroup; level: number }
+function groupMissions(world: World, f: Faction): Map<number, GroupMission> {
+  const out = new Map<number, GroupMission>();
+  const leads: (GroupMission & { op: number | undefined })[] = [];
   for (const g of [...groupsOf(world, f.id)].sort((p, q) => p.id - q.id)) {
     if (g.members.length === 0) continue;
     const party = !!g.task && GROUP_ADVANCES.includes(g.task.kind);
     const kind: MissionKind = g.kind === 'artillery' ? 'battery' : party ? 'party' : 'sectors';
     const op = party ? g.task?.opId : undefined;
     let lead = leads.find((l) => l.kind === kind && l.op === op && dist(l.group.centre, g.centre) <= SUPPLY_FEED.carryM);
-    if (!lead) { lead = { kind, op, group: g }; leads.push(lead); }
-    out.set(g.id, { key: `g${lead.group.id}`, kind, group: lead.group });
+    if (!lead) { lead = { key: `g${g.id}`, kind, op, group: g, level: -1 }; leads.push(lead); }
+    // (the mission's level is that of the most urgent task among its groups, not its lead's)
+    lead.level = Math.max(lead.level, g.task?.level ?? -1);
+    out.set(g.id, lead);
   }
   return out;
 }
@@ -188,7 +193,7 @@ function build(world: World, c: Cache): void {
   const below = logisticsRules(world).truck_meet_below ?? 0;
   const cityR = world.data.rules.supply.city_local_radius_m;
   const groups = world.factions.map((f) => (f.alive ? sectorGroups(f) : undefined));
-  interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[]; group?: BattleGroup }
+  interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[]; group?: BattleGroup; lead?: GroupMission }
   const six = COMMAND6_AB.on;
   const loose: Unit[] = [];
   const byGroup: (ReturnType<typeof groupMissions> | undefined)[] = [];
@@ -208,7 +213,7 @@ function build(world: World, c: Cache): void {
     const rk = gk ?? rawKey(u, groups[u.owner]);
     const a = m.get(rk.key);
     if (a) a.units.push(u);
-    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: u.frontId, units: [u], group: gk?.group });
+    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: u.frontId, units: [u], group: gk?.group, lead: gk ?? undefined });
   }
   for (const u of loose) {
     let best: Acc | null = null;
@@ -351,7 +356,7 @@ function build(world: World, c: Cache): void {
         k.point = { x: point.x, z: point.z };
         k.dir = dir;
       }
-      c.byFaction[fac.id].set(a.key, { key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, givenRate: k.givenRate, meanAmmo: ammo / n, goal, point, dir, routeM, fireM, fed, railhead, route, trace });
+      c.byFaction[fac.id].set(a.key, { ...(a.lead && a.lead.level >= 0 ? { level: a.lead.level } : {}), key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, givenRate: k.givenRate, meanAmmo: ammo / n, goal, point, dir, routeM, fireM, fed, railhead, route, trace });
     }
     // forget missions that are gone
     for (const [key, k] of kept) if (now - k.seenAt > SUPPLY_FEED.dumpKeepS) kept.delete(key);

@@ -170,8 +170,8 @@ function guardPlace(world: World, u: Unit): string {
  * THE FIRST DEAL (the register is empty: the start of a game, or the switch-over): the core units of each kind are
  * dealt into bodies of NEIGHBOURS of equal size, not in the order they were made. A gathering (units linked by steps
  * of `gapM`) is cut into equal bodies; the seed of a body is the unit farthest from the capital that has none yet, and
- * its nearest neighbours join it. The attached weapons then
- * go by the usual rule, which gives each body its share (the largest gap first).
+ * its nearest neighbours join it. The attached weapons then go each to the nearest body that lacks one of its sort
+ * (the nearest pair first); what is over after that goes by the usual rule.
  */
 function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly Unit[]): Set<number> {
   const dealt = new Set<number>();
@@ -180,6 +180,7 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
     if (kind === 'guard') continue;
     const size = coreFull(kind);
     const left = new Set(fresh.filter((u) => kindOf(u) === kind && GROUPS.core[kind].includes(slotOf(u))));
+    const made: BattleGroup[] = [];
     while (left.size > 0) {
       // a gathering: everybody linked to the first one left by steps of no more than `gapM`
       let first: Unit | null = null;
@@ -198,7 +199,27 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
         for (const u of [seed, ...near].sort((a, b) => a.id - b.id)) { join(reg, g, u); dealt.add(u.id); }
         pool = pool.filter((u) => !dealt.has(u.id));
         bodies = Math.max(1, bodies - 1);
+        made.push(g);
       }
+    }
+    // The attached weapons: each to the body NEAREST to it that still lacks one of its sort, the nearest pair first.
+    // (By the usual rule, the largest gap first and unit by unit, the last machine gun of a long line went to the one
+    // body still without, 510 m away at the other end: a group's supply and its executor both take the group for a body
+    // that stands together. Lab supply-sustained-mixed.)
+    const est = GROUPS.establishment[kind];
+    for (const g of made) { let x = 0; let z = 0; for (const id of g.members) { const m = world.units.get(id)!; x += m.pos.x; z += m.pos.z; } g.centre = { x: x / g.members.length, z: z / g.members.length }; }
+    const pairs: { u: Unit; g: BattleGroup; d: number }[] = [];
+    for (const u of fresh) if (kindOf(u) === kind && !dealt.has(u.id) && (est[slotOf(u)] ?? 0) > 0) for (const g of made) pairs.push({ u, g, d: d2(u.pos, g.centre) });
+    pairs.sort((p, q) => p.d - q.d || p.u.id - q.u.id || p.g.id - q.g.id);
+    const got = new Map<string, number>();
+    for (const { u, g } of pairs) {
+      if (dealt.has(u.id)) continue;
+      const k = `${g.id}:${slotOf(u)}`;
+      const n = got.get(k) ?? 0;
+      if (n >= est[slotOf(u)]) continue;
+      got.set(k, n + 1);
+      join(reg, g, u);
+      dealt.add(u.id);
     }
   }
   return dealt;

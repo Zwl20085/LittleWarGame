@@ -93,6 +93,8 @@ export interface ExecView {
   sites?(owner: number, area: Area): { pos: V2; r: number }[];
   /** A place inside the area that is not its own yet, to be stood on until it is: a command post, a town (optional: none). */
   prize?(owner: number, area: Area): { pos: V2; r: number } | null;
+  /** A raid's target in the area still stands: a depot, a railway, a convoy not yet destroyed (optional: no). */
+  unfinished?(owner: number, area: Area): boolean;
   /** A known enemy inside the area that is behind the group's line, to be hunted (optional: none). */
   intruder?(owner: number, area: Area, facing: number): V2 | null;
   /** A known enemy in nobody's area that this group is to answer (rearAnswer.ts; optional: none). */
@@ -467,6 +469,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
   if ((x.phase === 'over' || x.phase === 'stand') && x.prize && seat.kind === 'squad' && (seat.role === 'assault' || seat.role === 'line') && seat.lane < 2) return { area: place(x.prize.pos, x.prize.r), role: 'line', purpose: 'take' };
   // (the engineers of a `take` stay where the group set out until the place is ours: nothing is built on ground that is not)
   if (task.kind === 'take' && seat.role === 'work' && x.prize && x.from) return { area: x.from, ...same };
+  // (and those of a `pin` that has no row of fire laid: never on the enemy's ground)
+  if (task.kind === 'pin' && seat.role === 'work' && !x.base && x.from) return { area: x.from, ...same };
   // stand, over, held: the holding layout (an attack that is over holds what it took, one that is spent or blocked the ground it has; a withdrawal that is over holds where it went)
   if (task.kind === 'pin' && x.base) {
     if (seat.role === 'base') return { area: laneArea(x.base, task.facing, seat.lane, seat.of, 0, GROUP_EXEC.areaMaxM), ...same };
@@ -591,7 +595,7 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   // (the strength it is judged against is the most it ever had: it survives every task, the one it mends under as well)
   x.seats0 = Math.max(old?.seats0 ?? 0, seatsOf(x).length);
   x.line0 = keep && old!.line0 !== undefined ? old!.line0 : seatsOf(x).filter(([, s]) => s.role === 'line').length;
-  if (task.kind === 'withdraw' || task.kind === 'take') x.from = place(centre, GROUP_EXEC.areaMaxM);
+  if (task.kind === 'withdraw' || task.kind === 'take' || task.kind === 'pin') x.from = place(centre, GROUP_EXEC.areaMaxM);
   if (ANSWERS.has(task.kind)) x.posts = (view.sites?.(g.owner, task.area) ?? []).map((p) => ({ pos: { ...p.pos }, r: p.r }));
   // (a group already inside its ground does not march; a withdrawal goes by bounds, never as a column)
   const to = beginsAt(x, task);
@@ -869,7 +873,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         fresh = true;
       }
     }
-    if (task.kind === 'raid' && (lost || noHeadway || (there && view.enemyOn(g.owner, task.area, 0) <= 0))) {
+    if (task.kind === 'raid' && (lost || noHeadway || (there && view.enemyOn(g.owner, task.area, 0) <= 0 && !view.unfinished?.(g.owner, task.area)))) {
       // a raid holds nothing: done, or spent, it goes back as a body the way it came
       x.phase = 'return';
       x.why = lost ? 'reason.group.losses' : '';
