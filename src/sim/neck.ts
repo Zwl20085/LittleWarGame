@@ -1,3 +1,4 @@
+import { NECK } from './commandTable';
 import { dist, type V2 } from './vec';
 
 /**
@@ -17,20 +18,7 @@ import { dist, type V2 } from './vec';
  * This is the seam for stage D (docs/SUPPLY_DESIGN.md): when the supply trace exists, "open" will mean "a truck gets
  * through under the denial field"; until then it means "no opposing troops within the table width".
  */
-export const NECK = {
-  /** Stations along the corridor are this far apart (m); a wall troop counts for the stations within this of it along the axis. */
-  stepM: 60,
-  bandM: 40,
-  /** A wall farther out than this does not press on the corridor (m): the widest a corridor is counted. */
-  openM: 400,
-  /** THE TABLE WIDTH: a corridor narrower than this at its neck is in danger (m). A wall nearer than half of it wants a shoulder. */
-  minWidthM: 240,
-  /** A corridor shorter than this has no neck worth a shoulder (m). */
-  minDepthM: 150,
-  /** A shoulder post is this many units, stands this far out from the axis on its wall (m). */
-  shoulderUnits: 3,
-  shoulderOutM: 110,
-} as const;
+export { NECK };
 
 export interface NeckStation {
   /** Metres from the base along the axis; the point on the axis. */

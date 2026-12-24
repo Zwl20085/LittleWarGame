@@ -288,6 +288,44 @@ describe('escorts', () => {
     expect(look()).toEqual([]);
   });
 
+  it('in the game: the escort sends one squad to look at the last place of a raider who is gone, and is over with what it sees', () => {
+    const { groups, f, t, foe } = road(14);
+    foe.pos.z = 1860; // (off the stretch, out of sight from it)
+    f.trucksUnderFire = [{ id: t.id, at: world.time }];
+    f.forcePlan = undefined;
+    thinkForce(world, f);
+    const e = f.forcePlan!.raids!.escorts[0];
+    const last = { ...e.foes[foe.id] };
+    expect(dist(last, foe.pos)).toBe(0);
+    // the truck is lost and he is away, unseen: nothing would ever end it but a look
+    t.hp = 0;
+    f.trucksUnderFire = [];
+    world.visibleTo[0].delete(foe.id);
+    Object.assign(foe.pos, { x: 4800, z: 2700 });
+    let held = -1;
+    let sent = -1;
+    let over = -1;
+    let back = -1;
+    let out: number[] = [];
+    let holder: BattleGroup | undefined;
+    for (let s = 0; s < 600 && back < 0; s++) {
+      for (let k = 0; k < world.tickHz; k++) step(match);
+      const g = groups.find((x) => x.task?.kind === 'block' && dist(x.task.area.a, e.area.a) < 1);
+      if (g && held < 0) { held = s; holder = g; }
+      const det = Object.entries(holder?.exec?.detach ?? {}).filter(([, d]) => dist(d.pos, last) < 1).map(([id]) => Number(id));
+      if (det.length > 0 && sent < 0) { sent = s; out = det; }
+      const stands = f.forcePlan!.raids!.escorts.some((x) => x.id === e.id);
+      if (!stands && over < 0) over = s;
+      if (over >= 0 && det.length === 0) back = s;
+    }
+    process.stdout.write(`ESCORT held ${held} sent ${sent} (${out.length}) over ${over} back ${back}\n`);
+    expect(held).toBeGreaterThanOrEqual(0);
+    expect(sent).toBeGreaterThanOrEqual(held);
+    expect(out).toHaveLength(1);
+    expect(over).toBeGreaterThan(sent);
+    expect(back).toBeGreaterThanOrEqual(over);
+  }, 120_000);
+
   it('the front is not a road, and raids and escorts share one limit', () => {
     const { f, t, look, groups, m } = road();
     const [truck] = body(1, 'supply_truck', { x: 3100, z: 1500 }, 1);

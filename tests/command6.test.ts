@@ -4,7 +4,7 @@ import { GROUP_PARTY } from '../src/sim/crossingArbiter';
 import { groupsOf, setTask } from '../src/sim/groups/battleGroups';
 import { groupCut } from '../src/sim/groups/command6';
 import { COMMAND6_AB } from '../src/sim/groups/contracts';
-import { groupPhase, inArea, unitTaskOf } from '../src/sim/groups/groupExec';
+import { groupPhase, unitTaskOf } from '../src/sim/groups/groupExec';
 import { createMatch, step } from '../src/sim/sim';
 
 /** 6.0: the one entry of the command structure for a side (groups/command6.ts), on a real match. */
@@ -51,7 +51,8 @@ describe('6.0 command6: the entry of a side', () => {
       // (who is out for a place finishes it and is not part of the column)
       const first = live.find((id) => (w.units.get(id)?.hp ?? 0) > 0 && !g.exec?.detach?.[id])!;
       expect(unitTaskOf(w, first)!.purpose).toBe('move');
-      expect(inArea(c, unitTaskOf(w, first)!.area)).toBe(false);
+      // (toward the task, or to the staging point of a crossing on the way: not the ground it stands on)
+      expect(Math.hypot(unitTaskOf(w, first)!.area.a.x - c.x, unitTaskOf(w, first)!.area.a.z - c.z)).toBeGreaterThan(30);
     }
     expect(GROUP_PARTY.of?.(w.units.get(live[0])!)).toBe(g.id);
     expect(groupCut(w, g)).toBe(false);

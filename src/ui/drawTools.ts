@@ -1,6 +1,6 @@
 import { ARROW6 } from '../sim/groups/playerOrders';
 import { nextLevel, type Level } from '../sim/orderPriority';
-import { AXIS } from '../sim/drawnAxis';
+import { AXIS } from '../sim/commandTable';
 import { layoutDefenceLine, lineSide, templateAvailable, type LineLayout } from '../sim/drawnLines';
 import { attackAxes, DEFENCE_TEMPLATES, DRAWN, polyDist, polyLength, type AttackAxisView, type DefenceTemplate, type DrawnLine } from '../sim/drawnOrders';
 import { barrageForecast, type BarrageForecast } from '../sim/fireMission';

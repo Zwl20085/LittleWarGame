@@ -1,4 +1,5 @@
-import { AXIS, checkAxis } from '../drawnAxis';
+import { checkAxis } from '../drawnAxis';
+import { AXIS } from '../commandTable';
 import { sideNormal, type DrawnLine } from '../drawnOrders';
 import { levelNum, type Level } from '../orderPriority';
 import { strengthAt, unitValue } from '../strength';

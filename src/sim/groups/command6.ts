@@ -8,7 +8,6 @@ import { COMMAND6_AB, type BattleGroup } from './contracts';
 import { thinkDirective } from './doctrineInput';
 import { thinkForce } from './forcePlanInput';
 import { thinkPlayerOrders } from './playerOrders';
-import { nameEnemy } from './fireOrder';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
 import { thinkCommanders } from './groupCommanders';
 import { thinkGroupFires } from './groupFires';
@@ -35,7 +34,6 @@ import { stepRaids } from './raidInput';
 export function thinkCommand6(world: World, f: Faction): void {
   if (!COMMAND6_AB.on || !f.alive) return;
   EXEC_HOOKS.cut = groupCut;
-  EXEC_HOOKS.nameEnemy = nameEnemy;
   thinkGroups(world, f);
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkDirective(world, f);

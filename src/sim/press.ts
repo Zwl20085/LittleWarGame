@@ -39,14 +39,6 @@ export const PRESS = {
   /** A squad of a storming front rides to its assembly slot from this far on (m; liftRide.MOVE_LIFT.minTripM otherwise). */
   rideMinTripM: 600,
   /**
-   * The pressing side buys lift trucks beyond the ordinary fleet (liftRide.LIFT, 48) at the price of a supply truck
-   * while every truck is out: up to this many more, out of a stock of at least this much (P, M). Its replacements
-   * walk 2-3 km from the capital at 1.6 m/s where the defender's roll out on the spot.
-   */
-  extraTrucks: 96,
-  truckStockP: 3000,
-  truckStockM: 2000,
-  /**
    * All-in (duelStorm.overruns): from this much of the known defence within commitR of the capital on, every storming
    * squad goes in and no wave is spent, until it is below commitKeep. long_s7: 53 k against 46 k there from 2280 s on,
    * but 16 k of it in the waves; at 3600 s 60 k against 23 k, 170 of 720 line squads in the waves.

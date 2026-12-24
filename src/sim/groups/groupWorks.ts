@@ -1,4 +1,4 @@
-import { HQ } from '../command';
+import { HQ } from '../commandTable';
 import { threatsOf } from '../defenceTable';
 import { drawnSiteLevels } from '../drawnLines';
 import { zoneRules } from '../econZones';

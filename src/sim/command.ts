@@ -1,3 +1,4 @@
+import { HQ } from './commandTable';
 import { supplyAggression } from './supplyState';
 import { sectorHolds } from './sectors';
 import { setOwnClock } from './unitIntent';
@@ -56,23 +57,7 @@ import { moveScale } from './moveScale';
  * 'occupy'); attack priorities bias the army groups' target choice. Runs every few seconds
  * with O(settlements × spatial query + directives × candidates) work, so it is cheap.
  */
-export const HQ = {
-  everySeconds: 5,
-  threatRadius: 340,
-  /** Max share of the army's value tied down in garrisons. */
-  garrisonShare: 0.2,
-  /** Garrison wants this many × the known threat's value (and at least `minGarrison`). */
-  overmatch: 1.3,
-  minGarrison: 2,
-  assignRadius: 1600,
-  releaseCalmSeconds: 45,
-  occupyMaxDetachments: 3,
-  occupySize: 3,
-  occupyRange: 1400,
-  /** Enemy-held ground must be at least this far away for an unescorted occupation. */
-  occupySafeDist: 220,
-  directivesShown: 6,
-} as const;
+export { HQ };
 
 export type DirectiveKind = 'defend' | 'occupy' | 'attack';
 

@@ -6,7 +6,7 @@ import { sectionJob, type Taken } from './beltSites';
 import { beltRules, isBuiltIn, levelOf, repairable } from './beltTable';
 import { trySpend } from './economy';
 import { assignBuilders, freeHand } from './fortplans';
-import { HOME } from './homeguard';
+import { HOME } from './commandTable';
 import { availableM } from './production';
 import { enemyNear, STRUCT, structureDef, type StructureKind } from './structures';
 import { Ground } from './terrain';

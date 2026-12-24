@@ -1,7 +1,7 @@
 import type { WorkUpgradeDef } from '../data/types';
 import { trySpend } from './economy';
 import { assignBuilders, freeHand } from './fortplans';
-import { HOME } from './homeguard';
+import { HOME } from './commandTable';
 import { startMinefield, tierRules } from './minefields';
 import { moveTo, stop } from './movement';
 import { availableM } from './production';

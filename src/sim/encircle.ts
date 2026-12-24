@@ -1,5 +1,6 @@
+import { ENCIRCLE } from './commandTable';
 import type { Faction, Front, Objective } from './types';
-import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
+import { angleDiff, dist, headingTo, type V2 } from './vec';
 import { everybodyIn, gatherStalled } from './duelStorm';
 import { massesOn, PRESS } from './press';
 import type { World } from './world';
@@ -13,18 +14,7 @@ import { isSupplyTruck } from './formulas';
  * (.probe/5.1/crowd, seed 7): every front of a faction went for one capital (faction 2: 8 fronts,
  * 424 units, at 1209 s), all through one corridor and onto one storm ring.
  */
-export const ENCIRCLE = {
-  /** Fronts of one faction assaulting one capital at once. */
-  maxAssaultFronts: 4,
-  /** An assaulting front with fewer field units than this is spent: a fresh front takes its place. */
-  spentUnits: 12,
-  /** Encirclement targets: enemy-held settlements within this of its capital (m) … */
-  reachM: 1800,
-  /** … and at least this far from it (the capital's own ground is the assault's). */
-  minFromCapitalM: 300,
-  /** … at least this far round from the bearing toward our capital, seen from theirs (flank and far side). */
-  minOffAxis: 60 * DEG,
-} as const;
+export { ENCIRCLE };
 
 /** A/B switch for headless comparisons (scripts only): off = every finisher front assaults the capital (pre-5.1). */
 export const ENCIRCLE_AB = { on: true };

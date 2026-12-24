@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { DUEL_STORM, DUEL_WAVE_AB, inStormWave } from '../src/sim/duelStorm';
 import { assaultFronts, ENCIRCLE } from '../src/sim/encircle';
-import { buyTrucks, liftCapacity, liftTrucksFree, offerLift } from '../src/sim/liftRide';
+import { buyTrucks, LIFT, liftCapacity, liftTrucksFree, offerLift } from '../src/sim/liftRide';
 import { BLOCK, BLOCK_AB, blockPosts, blockSlot, crossing, exitBlocker, exitPosts, thinkExitBlock } from '../src/sim/exitBlock';
 import { assemblyLiner, assemblyPlan, assemblyView, startWave } from '../src/sim/frontAssembly';
 import { frontUnits, newFront } from '../src/sim/fronts';
@@ -117,7 +117,7 @@ describe('5.1 lift trucks of a pressing side', () => {
     const { w, lead } = duelWorld();
     const foe = w.factions[1];
     const def = w.data.units.get('supply_truck')!;
-    for (const f of [lead, foe]) { f.p = PRESS.truckStockP + 500; f.m = PRESS.truckStockM + 500; }
+    for (const f of [lead, foe]) { f.p = LIFT.truckStockP + 500; f.m = LIFT.truckStockM + 500; }
     expect(buyTrucks(w, lead)).toBe(false); // trucks free
     const far = { x: w.hqPos(1).x, z: w.hqPos(1).z };
     const us = Array.from({ length: liftCapacity(w) }, () => w.spawnUnit(0, 'infantry', w.cityOf(0).exit, lead.fronts[0].id));
@@ -130,9 +130,9 @@ describe('5.1 lift trucks of a pressing side', () => {
     expect(liftTrucksFree(w, 0)).toBe(1);
     expect(buyTrucks(w, foe)).toBe(false);
     offerLift(w, w.spawnUnit(0, 'infantry', w.cityOf(0).exit, lead.fronts[0].id));
-    lead.p = PRESS.truckStockP - 1;
+    lead.p = LIFT.truckStockP - 1;
     expect(buyTrucks(w, lead)).toBe(false);
-    lead.p = PRESS.truckStockP;
+    lead.p = LIFT.truckStockP;
     PRESS_AB.trucks = false;
     expect(buyTrucks(w, lead)).toBe(false);
   });

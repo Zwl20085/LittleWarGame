@@ -21,7 +21,7 @@
 | 6 | 城镇驻军；进驻工事 | `command.assignGarrisons`、`structures.seekGarrison`、`trenchManning` | 群派出分遣队守区域内的城镇；`work.man` 进驻碉堡、地堡；战壕是普通阵位 | 已写 | 战斗群、单位层 |
 | 7 | 就地挖掘 | `sectors.digIn`、`fortplans.planFrontLines` | `work.dig`：守地的班到位后挖一次 | 已写 | 单位层 |
 | 8 | 后方：清剿、追剿、封堵出口、渗透 | `rearTask`、`roamHunt`、`exitBlock`、`infiltration.infiltrationDuty` | 区域内由本群预备队清剿。所有区域之外由 `groups/rearAnswer.ts` 指定一个群：最近的预备群，没有就是最近的、没在交战的守地群；它派出预备席位，其余不动。固定火力（`guard`）只守原地。总开关打开时不再给部队标 `hunt`、`screen`。封堵出口：围城的两个 `block` 任务站在敌方首都最繁忙的两条出路上（不含我方自己进攻的那条），见 `siegeRing.ts`；没有围城时不封 | 已写 | `rearAnswer.ts`、`siegeRing.ts` |
-| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | `raidInput.ts` 提出目标，计划用剩下的群去做（装甲群以轻型坦克为主，或没有守在受攻击地段的步兵群）。目标：已看见的卡车、仓库等经济建筑、经济区、阵地上的火炮、铁路；守备强或路上敌人多的不去；袭扰和护送合计最多占步兵与装甲群数的 12%（九个群起才有一个）。频率和目标种类按学说。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路。由事件结束：袭扰者死亡、在别处被看见或已不在原处；有卡车未挨打通过；那里看得见、没有敌人也没有卡车要来；那段路不再在防线后方。频率、距离沿用旧数字 | 已写 | `raidInput.ts`、兵力计划 |
+| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | `raidInput.ts` 提出目标，计划用剩下的群去做（装甲群以轻型坦克为主，或没有守在受攻击地段的步兵群）。目标：已看见的卡车、仓库等经济建筑、经济区、阵地上的火炮、铁路；守备强或路上敌人多的不去；袭扰和护送合计最多占步兵与装甲群数的 12%，先护送后袭扰。**步兵与装甲群合计不足九个的一方既不袭扰也不护送**：小部队没有多余的群，这是有意的。频率和目标种类按学说。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路。由事件结束：袭扰者死亡、在别处被看见或已不在原处；有卡车未挨打通过；那里看得见、没有敌人也没有卡车要来；那段路不再在防线后方。袭扰者不见了，护送的群就派一个班去看他最后出现的地方，看到什么就是事件，所以每次护送都会结束。频率、距离沿用旧数字 | 已写 | `raidInput.ts`、兵力计划 |
 | 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替。多个群一起后撤由 `handOver.ts` 安排：隔一个走一个，每次一段（400 米），走的站稳后留守的才走，越过他们再走一段 | 已写 | `handOver.ts` |
 | 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有。换防：接替的群在地段上站稳后，原来的群才离开；被迂回、受阻、打残或被切断的不等 | 部分 | 兵力计划、`handOver.ts` |
 | 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 已写 | `groups/groupCommanders.ts` |
@@ -53,13 +53,17 @@
 | `frontslots`、`supportPosts`、`crewai`、`bypassTable`、`tacticsGroup`、`roleFire`、`frontSpear`、`trenchPosts`、`trenchManning`、`garrisonPosts` | — | 跟踪脚本 `hqtrace` 读 `supportPosts` |
 | `squadLadder`、`tacticsUnit`、`tacticsCrew`、`behaviorCrew` | 12（`thinkCommander`） | 下层判断已由各 `propose*` 直接调用 |
 | `behaviorOps` | 9、10 | 八个旧角色一起消失 |
-| `frontAssembly`、`ringSlots`、`duelStorm`、`duelSweep`、`encircle`、`press` | 1 | `ringSlots.sharedTargetShare` 与 `press` 仍有调用者，先改 |
+| `frontAssembly`、`ringSlots`、`duelStorm`、`duelSweep`、`encircle`、`press` | 1 | `ringSlots.sharedTargetShare` 仍有调用者（`corridor`），先改；`press` 只剩 `frontRides` 在用 |
 | `rearTask`、`rearSet`、`rearTrace`、`captureTask`、`captureStand`、`frontCapture` | 8 | |
 | `econwar`、`railraid`、`escortCap`、`operations` | 9 | `econwar.econWorth`、`operations.crowding` 与 `revealBattery` 留下 |
 | `homeguardUnit`、`homeSpread`、`homeSlots`、`homeOrders`、`homeGarrison` | 5 | |
 | `frontops`、`frontresponse`、`frontCommander`、`frontLineHold`、`theatre`、`theatreHold`、`compliance`、`doctrineai` | 12、13、17 | 界面的方面军卡片 `ui/fronts` |
-| `pickets`、`roam`、`roamHunt`、`exitBlock` | 8 | `liftRide` 读 `blockRide`、`huntRide` |
+| `pickets`、`roam`、`roamHunt`、`exitBlock` | 8 | `exitBlock.exitPosts` 仍由 `siegeRing` 使用，留下 |
 | `pocketCommand` | 11 | |
+
+| `frontRides` | — | 旧结构里谁可以坐卡车（`duelSweep`、`roamHunt`、`exitBlock`、`press`、`tasks` 的回答）；只有 `liftRide` 的旧分支调用它 |
+
+两边都读的数值（`STORM`、`DOCTRINE`、`ENCIRCLE`、`NECK`、`HOME`、`AXIS`、`HQ`）已移到 `commandTable.ts`。`src` 里都从那里读；旧模块只为旧测试转出同名常量，随模块一起删。
 
 ### 2.2 留下判断，其余删除
 
@@ -199,6 +203,8 @@
 | `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | `playerOrders60`、`groupDemand60`；收费与退款仍由原测试覆盖 |
 | `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`；学说在 `doctrineInput60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
+| `fireHalt51`（“halt to fire”一组，7 个用例） | 步兵停下射击，不边走边打；进攻时轮流前进，不冻结；后撤时不停下射击 | `fireHalt60`：同一片空地、同样的战斗，班由 `Unit.order6` 派出。旧用例的班由方面军的岗位派出，开关打开时没有任务，所以不动 |
+| `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐。车辆的归还与损失由同一段代码处理 |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 
 ### 7.1 现在就是红的三个旧测试

@@ -1,4 +1,4 @@
-import { NECK } from './neck';
+import { NECK } from './commandTable';
 
 /**
  * 6.0 stage D: every number and switch of the supply network (docs/SUPPLY_DESIGN.md sections 5 and 7; axiom 8:

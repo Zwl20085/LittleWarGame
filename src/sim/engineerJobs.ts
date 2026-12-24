@@ -13,7 +13,7 @@ import type { EngineerJobClass } from './fieldworksTable';
 import { assignBuilders, freeHand, isLabourSite } from './fortplans';
 import { COMMAND6_AB } from './groups/contracts';
 import { inArea } from './groups/groupExec';
-import { HOME } from './homeguard';
+import { HOME } from './commandTable';
 import { pontoonDuty, pontoonSecond } from './pontoon';
 import { availableM } from './production';
 import { assignJob, enemyNear, jobOf, STRUCT } from './structures';

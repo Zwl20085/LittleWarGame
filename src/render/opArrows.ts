@@ -6,7 +6,7 @@ import type { World } from '../sim/world';
 import { arrowhead, cumulative, polyline, tangentAt, tick } from './overlay/inkShapes';
 import { InkBuffer, inkMesh, inkUniforms, setInkTowns, swapGeometry, type InkView, type StrokeStyle } from './overlay/inkStroke';
 import type { CounterMask } from './overlay/counterMask';
-import { inkHex, rimHex } from './overlay/inkPalette';
+import { edgeHex, inkHex, rimHex } from './overlay/inkPalette';
 
 /**
  * Operation arrows: each army group's manoeuvre (`Front.opRoute`) drawn as a broad staff-map arrow
@@ -33,6 +33,10 @@ const INK_HALF_PX: Partial<Record<OperationKind | 'plan', number>> = { infiltrat
 const SIEGE_RIM_K = 1.3;
 /** Wash fill opacity of an executing move (deepening ~1.5x toward the edge). */
 const FILL = 0.33;
+/** 6.0: the ink of an arm's outline and of a shoulder's bracket (px half-width). */
+const OUTLINE_HALF_PX = 1.6;
+/** A shoulder's bracket: its ends turn this far toward the corridor (m). */
+const BRACKET_M = 45;
 const LIFT = 3;
 const STEP = 6;
 /** Tail taper (px). */
@@ -125,12 +129,15 @@ export class OpArrows {
         const k = spectator ? SPECTATOR_K : 1;
         // Sieges keep their weight when spectating: the ticked ink line is the only sign of the investment.
         // (6.0: the pieces of the HQ's operation in thin ink over the arms' washes)
-        if (s.part === 'shoulder') { polyline(b, pts, { half: INK_HALF_PX.siege ?? 1 }, { ink, rim, rimK: SIEGE_RIM_K, alpha: 0.9 }); continue; }
-        if (s.part) { inkArrow(b, pts, (INK_HALF_PX.plan ?? 1) * 1.3, { ink, rim, rimK: 1.8, alpha: 0.9, dash: s.part === 'second' ? 'longDash' : 'solid' }); continue; }
+        if (s.part === 'shoulder') { polyline(b, s.opRoute, { half: OUTLINE_HALF_PX }, { ink: edgeHex(f.color), rim, rimK: 1.6, alpha: 0.97 }); continue; }
+        if (s.part) { inkArrow(b, pts, (INK_HALF_PX.plan ?? 1) * 1.3, { ink: edgeHex(f.color), rim, rimK: 1.8, alpha: 0.95, dash: s.part === 'second' ? 'longDash' : 'solid' }); continue; }
         if (s.op === 'siege') siegeLine(b, pts, INK_HALF_PX.siege ?? 1, { ink, rim, rimK: SIEGE_RIM_K, alpha: plan ? 0.65 : 0.95 });
         else if (s.op === 'infiltrate') inkArrow(b, pts, (INK_HALF_PX.infiltrate ?? 1) * k, { ink, rim, rimK: 1.5, alpha: plan ? 0.7 : 0.95, dash: 'dot' });
         // A plan still forming up is an intent, not a mass on the move: a long-dashed ink line with a head.
         else if (plan) inkArrow(b, pts, (INK_HALF_PX.plan ?? 1) * k, { ink, rim, rimK: 1.8, alpha: 0.85, dash: 'longDash' });
+        // (6.0: an arm of the HQ's operation is an OUTLINED arrow in the side's dark ink, no fill: the pale wash of the
+        // old fronts read as a river on the map, the blue side's most of all)
+        else if (COMMAND6_AB.on) outlineArrow(b, pts, WIDTH_M[s.op] * 1.6 * k, { ink: edgeHex(f.color), rim, rimK: 1.6, alpha: 0.97 }, f.id * 7 + s.id);
         else washArrow(b, pts, WIDTH_M[s.op] * k, { ink, rim, alpha: FILL, washMinPxPerM: WASH_MIN_PX_PER_M }, f.id * 7 + s.id);
       }
     }
@@ -181,8 +188,16 @@ function routesOf(f: Faction): Route[] {
     const part: Route['part'] | null = kind === 'attack' ? 'first' : kind === 'exploit' || kind === 'feed' ? 'second' : kind === 'shoulder' ? 'shoulder' : null;
     if (!part) continue;
     const mid = { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 };
-    const pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(mid)];
-    if (Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z) < 2 * PART_GRID_M) continue;
+    let pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(mid)];
+    if (part === 'shoulder') {
+      // a short bracket: the line of the shoulder with both ends turned toward the corridor (the operation's entry)
+      const [p, q] = pts;
+      const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+      let n = { x: -(q.z - p.z) / l, z: (q.x - p.x) / l };
+      if ((o.entry.x - mid.x) * n.x + (o.entry.z - mid.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+      pts = [{ x: p.x + n.x * BRACKET_M, z: p.z + n.z * BRACKET_M }, p, q, { x: q.x + n.x * BRACKET_M, z: q.z + n.z * BRACKET_M }];
+    }
+    if (Math.hypot(pts[pts.length - 2].x - pts[1 % (pts.length - 1)].x, pts[pts.length - 2].z - pts[1 % (pts.length - 1)].z) < 2 * PART_GRID_M && pts.length === 2) continue;
     out.push({ id: 16 + g.id, op: 'frontal', opRoute: pts, opPhase: '', wing: 0, part } as Route);
   }
   return out;
@@ -249,6 +264,37 @@ function washArrow(b: InkBuffer, raw: V2[], width: number, st: StrokeStyle, seed
   polyline(b, pts, { half: halfs }, { ...st, taperPx: TAPER_PX, headPx: headLen });
   const { tip, dir } = headDir(pts, cum);
   arrowhead(b, tip, dir, headLen, w * 1.15, { ...st, dash: 'solid' });
+}
+
+/**
+ * A staff-map arrow in outline, `width` m wide at the head's base: two ink edges that widen from the tail, a notched
+ * tail, a barbed head; nothing inside. The ink is px wide at every zoom, the shape is in metres.
+ */
+function outlineArrow(b: InkBuffer, raw: V2[], width: number, st: StrokeStyle, seed: number): void {
+  const cum = cumulative(raw);
+  const total = cum[cum.length - 1];
+  const w = Math.min(width, total / 4);
+  const pts = drifted(raw, cum, seed);
+  const headLen = w * 1.5;
+  const left: V2[] = [];
+  const right: V2[] = [];
+  let base = pts[0];
+  for (let i = 0; i < pts.length; i++) {
+    if (cum[i] > total - headLen) break;
+    const t = tangentAt(pts, i);
+    const h = (w / 2) * (0.55 + 0.45 * Math.min(1, cum[i] / Math.max(1, total - headLen)));
+    left.push({ x: pts[i].x - t.z * h, z: pts[i].z + t.x * h });
+    right.push({ x: pts[i].x + t.z * h, z: pts[i].z - t.x * h });
+    base = pts[i];
+  }
+  if (left.length < 2) return;
+  const { tip, dir } = headDir(pts, cum);
+  const barb = (k: number): V2 => ({ x: base.x - dir.z * w * 0.95 * k, z: base.z + dir.x * w * 0.95 * k });
+  const half = OUTLINE_HALF_PX;
+  const t0 = tangentAt(pts, 0);
+  const notch = { x: pts[0].x + t0.x * w * 0.35, z: pts[0].z + t0.z * w * 0.35 };
+  // one closed pen stroke: tail notch, left edge, head, right edge back to the notch
+  polyline(b, [notch, ...left, barb(1), tip, barb(-1), ...right.reverse(), notch], { half }, st);
 }
 
 /** Thin ink arrow (infiltration dotted, a plan long-dashed): small head. */

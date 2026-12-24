@@ -176,7 +176,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // capital's own garrison counts first, so only what it cannot carry is asked of the field force)
   const garrison = groups.reduce((n, g) => n + (g.task?.kind === 'garrison' && dist(g.centre, world.hqPos(f.id)) <= FORCE_IN.homeM ? worthOf.get(g.id) ?? 0 : 0), 0);
   const homeAll = homeBody ? homeW : 0;
-  let home = Math.max(0, homeAll - garrison);
+  const home = Math.max(0, homeAll - garrison);
+  let homeComing = false;
   // (the forecast: a confirmed body within homeForecastM whose head points at the capital)
   for (const t of threatsOf(f)) {
     const c = world.hqPos(f.id);
@@ -184,7 +185,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (d <= FORCE_IN.homeM || d > FORCE_IN.homeForecastM || !(t.closing > 0)) continue;
     const to = Math.atan2(c.z - t.pos.z, c.x - t.pos.x);
     const off = Math.abs(Math.atan2(Math.sin(to - (t.headDir ?? t.dir)), Math.cos(to - (t.headDir ?? t.dir))));
-    if (off <= FORCE_IN.homeConeRad) home += t.strength;
+    // (a body on its way is a THREAT to the capital: it places the reserve; it raises no hold before it is there)
+    if (off <= FORCE_IN.homeConeRad) homeComing = true;
   }
   const stretches: Stretch[] = sectors.map((s, i) => {
     const enemy = enemyAt(i);
@@ -197,7 +199,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
 
   // (the shoulders of a break-in: the stretches beside a threatened one are held in full and give nothing away)
   stretches.forEach((s, i) => { if (s.threat < 2 && stretches.some((o, k) => k !== i && o.threat >= 2 && beside(areas[k], areas[i]))) s.shoulder = true; });
-  if (home > 0 || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: 0, hold: home, enemy: home, threat: (home > 0 ? 3 : 0) as Level });
+  if (home > 0 || homeComing || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: 0, hold: home, enemy: home, threat: (home > 0 ? 3 : homeComing ? 1 : 0) as Level, attacked: home > 0, threatened: home <= 0 && homeComing });
 
   // the options
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
@@ -230,6 +232,22 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   };
   // THE ENEMY'S GROUND before an entry: the middle of what is entered at that stretch, when it stands clearly before the
   // objective (else the effort goes for the objective itself).
+  // (a) WHAT IS KNOWN ON THE AXIS: everything in the ledger within entryM of the line from the entry to its ground.
+  // The price at the choice is never less; the decisions after it (go, feed, give up) read this and nothing else.
+  const onAxis = (entry: V2, to: V2): number => { let n = 0; for (const r of Object.values(led)) if (r.p && toSeg(r.p, { a: entry, b: to, depthM: 0 }) <= FORCE_IN.entryM) n += r.v; return n; };
+  // (c) WHAT HE RAISES WHILE WE APPROACH, from what is known: both sides raise men by the same rules, so his rate is
+  // ours (what we raised since the start, per second) by his places against ours; over our approach time; and of
+  // that the share that reaches an entry (reachShare, as for his units in reach).
+  const ownPlaces = Math.max(1, world.objectives.filter((o) => o.owner === f.id).length);
+  const grown = (m.grown ??= { at: world.time, worth: force.reduce((n, u) => n + u.def.costP + u.def.costM, 0) });
+  const raised = Math.max(0, force.reduce((n, u) => n + u.def.costP + u.def.costM, 0) - grown.worth) / Math.max(1, world.time - grown.at);
+  const pace = Math.max(0.5, force.length > 0 ? Math.min(...force.map((u) => u.def.speed).filter((v) => v > 0), 99) : 1);
+  const raisedBy = (owner: number, entry: V2): number => {
+    const ds = freeG.map((g) => dist(g.centre, entry)).sort((p, q) => p - q).slice(0, 4);
+    const approach = ds.length > 0 ? ds.reduce((p, q) => p + q, 0) / ds.length : 0;
+    const his = world.objectives.filter((o) => o.owner === owner).length;
+    return raised * (his / ownPlaces) * (approach / pace) * FORCE_IN.reachShare;
+  };
   const groundOf = (sid: number, obj: V2): V2 | undefined => {
     let n = 0;
     let x = 0;
@@ -264,12 +282,14 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     });
     if (best < 0) return;
     const s = sectors[best];
-    const enemy = Math.max(price(s.standMid, s.facing), strengthAt(world, f.id, o.pos, 250));
+    const ground0 = groundOf(ids[best], o.pos);
+    const axisEnemy = onAxis(s.standMid, ground0 ?? o.pos);
+    const enemy = Math.max(price(s.standMid, s.facing), strengthAt(world, f.id, o.pos, 250), axisEnemy) + raisedBy(o.owner, s.standMid);
     const river = s.river === 'crossing';
     // (an approach march is not a main effort: a place with next to nothing near it is taken by one group)
     if (enemy < meanGroup * FORCE_IN.emptyShare) { walkIns.push({ id: k + 1, pos: { ...o.pos } }); return; }
     // (worth: near and weakly held first, a river costs; the same measure for every side)
-    options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], ground: groundOf(ids[best], o.pos), enemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0) + contest(o.pos, o.owner) + (opposite.get(o.owner) ?? 0) * AXES.enemyCostM * FORCE_IN.ownerShare) });
+    options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], ground: ground0, enemy, axisEnemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0) + contest(o.pos, o.owner) + (opposite.get(o.owner) ?? 0) * AXES.enemyCostM * FORCE_IN.ownerShare) });
   });
   // THE ENEMY CAPITAL, the objective that ends a war: a siege. Offered for the FINISH TARGET: the hostile side with
   // the fewest places left whose capital is within reach of the line (ties: the nearer, then the lower number).
@@ -309,8 +329,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const still = options.find((o) => o.id === cur.id);
     const facing = Math.atan2(cur.axis[cur.axis.length - 1].z - cur.entry.z, cur.axis[cur.axis.length - 1].x - cur.entry.x);
     if (still) offered.push(still);
-    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)) }); else gone.push(cur.id); }
-    else { const o = world.objectives[cur.id - 1]; if (o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)) }); else gone.push(cur.id); }
+    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
+    else { const o = world.objectives[cur.id - 1]; if (o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
   }
   const bold = boldness(world, f);
   if (cur && cur.kind === 'envelop') {

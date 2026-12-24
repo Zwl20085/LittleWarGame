@@ -1,3 +1,4 @@
+import { AXIS } from './commandTable';
 import { DRAWN, DRAWN_AB, polyLength } from './drawnOrders';
 import { BYPASS, marching } from './bypassTable';
 import { isCombatant } from './formulas';
@@ -41,40 +42,7 @@ import { issueFrontOrder, newFront } from './fronts';
  * operation are its own states (sectorAxis.ts), and between them the party moves as a front does.
  * There is no HQ artillery group yet (stage E): guns put on the axis go with it; nothing else supports it.
  */
-export const AXIS = {
-  /** Step cadence (s). */
-  everyS: 1,
-  /** A unit this near its assembly slot (m) is present; the body goes at this share present, or after `formMaxS`. */
-  formR: 45,
-  formShare: 0.7,
-  formMaxS: 90,
-  /**
-   * ...or, for a task of the HQ (the player's arrow forms up as before), as soon as the body is GATHERED: `formBodyShare` of it within `formBodyR` of the tail. The party's block
-   * (frontslots.partyBlock) deals each squad its place by where it stands, so the last 100 m to an exact assembly
-   * slot are walked forward, in the block, not at the tail (a main effort of 30 squads stood 90 s at its tail with
-   * 32 % of its squad-time on the slot: lab arm trace). 0: off.
-   */
-  formBodyR: 160,
-  formBodyShare: 0.6,
-  /** Done: this share of the force within `doneR` (+ a little per unit) of the objective, no known armed enemy within `clearR`. */
-  doneShare: 0.5,
-  doneR: 90,
-  clearR: 150,
-  /** Blocked after this long without the mean distance to the objective falling by `progressM`. */
-  stallS: 120,
-  progressM: 15,
-  /** Failed (`lost`) when fewer than this share of the force it set out with is left. */
-  lostShare: 0.25,
-  /** No units named: the line units of the fronts within `tailFrontM` of the tail, the nearest `frontShare` of them. */
-  tailFrontM: 450,
-  frontShare: 0.5,
-  /** A finished task stays on the board this long (the map shows how it ended), then is dropped. */
-  keepS: 20,
-  /** A party's unit is at its place within this (m). */
-  slotR: 45,
-  /** A party whose planner holds (outmatched at the contact line) this long is `blocked: outmatched` (s). */
-  heldS: 60,
-} as const;
+export { AXIS };
 
 export type AxisOrderFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'AXIS_SHORT' | 'UNREACHABLE' | 'NO_FORCE' | 'DRAW_OFF';
 

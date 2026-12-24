@@ -1,4 +1,4 @@
-import { ENCIRCLE } from './encircle';
+import { ENCIRCLE } from './commandTable';
 import { Ground } from './terrain';
 import { dist, type V2 } from './vec';
 import type { World } from './world';

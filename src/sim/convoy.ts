@@ -592,9 +592,19 @@ function fallBack(world: World, u: Unit): boolean {
  * under carryBelow (the carriers), it walks back to rearm only under rearm_below, and the truck kept its lane. Who stood
  * within 80 m of a lane was full and who did not was not (labs supply-two-fronts, supply-sustained-mixed, 75 to 90 % at
  * 80 %+ by the luck of the lanes). The place is kept safeM from the known enemy as every supply point is; a unit the
- * truck cannot reach from such a place is left to the carriers.
+ * truck cannot reach from such a place is left to the carriers. Never a place on a crossing's approach.
  */
+/** Cost probe of needyBeyond for the labs (off in the game): calls and milliseconds on the clock given. */
+export const NEEDY_PROF: { on: boolean; calls: number; ms: number; clock: () => number } = { on: false, calls: 0, ms: 0, clock: () => 0 };
 function needyBeyond(world: World, f: Faction, u: Unit, trucks: readonly Unit[]): V2 | null {
+  if (!NEEDY_PROF.on) return needyBeyond0(world, f, u, trucks);
+  const t0 = NEEDY_PROF.clock();
+  const r = needyBeyond0(world, f, u, trucks);
+  NEEDY_PROF.ms += NEEDY_PROF.clock() - t0;
+  NEEDY_PROF.calls++;
+  return r;
+}
+function needyBeyond0(world: World, f: Faction, u: Unit, trucks: readonly Unit[]): V2 | null {
   const key = truckMission(u);
   if (key[0] !== 'g') return null;
   const reach = truckReach(world);
@@ -610,6 +620,8 @@ function needyBeyond(world: World, f: Faction, u: Unit, trucks: readonly Unit[])
     const safe = safeRear(world, f.id, x.pos, home, SUPPLY_FEED.safeM);
     const p = world.navFor(u).nearestPassable(safe, 60) ?? safe;
     if (dist(p, x.pos) > reach * 0.8) continue;
+    // (never onto a crossing's approach: tests/supplyPlan60, 4 trucks stood at the bridge's mouth beside the squads there)
+    if (SUPPLY_PLAN_AB.clearCrossing && mouthNear(world, p, SUPPLY_PLAN.parkClearM)) continue;
     near = d;
     best = p;
   }

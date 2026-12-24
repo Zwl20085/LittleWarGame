@@ -321,9 +321,12 @@ function build(world: World, c: Cache): void {
           // body of battle groups has its point behind its MIDDLE like a front, not behind its rearmost units: a deep
           // body's point 110 m and more behind its middle handed nothing to units above carryBelow, lab supply-two-fronts;
           // the ground the enemy holds under fire and safeM keep it back all the same)
+          // (and a party of groups that has ARRIVED, no goal ahead any more, is such a standing body: its point behind its
+          // rearmost units left the squads at the far edge of its objective 240 to 320 m from the dump, beyond the carriers
+          // and beyond the squads' own search for a truck: 8 % of the party at 0 %, lab supply-arm-advance)
           const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM && enemyDistance(world, fac.id, centre) > SUPPLY_FEED.quietEnemyM && !threatNear(fac, centre);
           const behind = a.kind === 'battery' ? SUPPLY_FEED.batteryStandoffM
-            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' || (a.group && a.kind === 'sectors') ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
+            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' || (a.group && (a.kind === 'sectors' || (a.kind === 'party' && !goal))) ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
           const w = walkBack(fd, r, fedAt, behind);
           point = w.point;
           dir = w.dir;

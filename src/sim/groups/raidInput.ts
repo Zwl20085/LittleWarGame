@@ -27,6 +27,7 @@ import { inArea } from './groupExec';
  *              `block` area across that road. It ends by an event, in every case by one: every raider seen there is
  *              dead, seen elsewhere, or not where he was when that place is in sight; a truck has gone through unhurt; the
  *              place is in sight, nobody is there and no truck of ours is to come that way; or it no longer lies behind our line.
+ *              The group sends a squad to look at a raider's last place, so that one of these always comes.
  *
  * What a raid does at a building or a track is done here as well (stepRaids): the executor only brings the group there and home.
  * The memory is plain data in the plan's (PlanMemory.raids).
@@ -301,6 +302,21 @@ function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stret
   });
   return m.escorts.map(({ foes: _f, on: _o, ...e }) => e);
 }
+
+/**
+ * Where the escorts of side `owner` are to look: the last place of a raider who is out of sight, as long as that place is
+ * out of sight too. The escorting group sends one squad there (groupExec, detachments to places); what it sees is the event.
+ */
+export function escortLooks(world: World, owner: number): { pos: V2; area: Area }[] {
+  const out: { pos: V2; area: Area }[] = [];
+  for (const e of world.factions[owner]?.forcePlan?.raids?.escorts ?? []) for (const id of Object.keys(e.foes).map(Number)) {
+    const u = world.unitAlive(id);
+    if (u && !world.knows(owner, u) && !pointSeen(world, owner, e.foes[id])) out.push({ pos: e.foes[id], area: e.area });
+  }
+  return out;
+}
+/** Is the ground `a` the stretch of that escort? */
+export const escortGround = sameSpot;
 
 /** Is there still something for the raid of side `owner` on `area` to do there? (The executor asks before it turns for home.) */
 export function raidUnfinished(world: World, owner: number, area: Area): boolean {

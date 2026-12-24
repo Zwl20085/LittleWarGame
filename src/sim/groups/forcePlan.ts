@@ -111,6 +111,8 @@ export interface OpOption {
   /** Where it goes in, the way from the start line to the objective, what the defender can bring to the entry. */
   /** THE ENEMY'S GROUND before the entry (beyond our line): what the first echelon takes first. Absent: nothing known stands before the objective, the effort goes for the objective itself. */
   ground?: V2;
+  /** What is KNOWN on the axis now (the ledger within the entry radius of the line from entry to ground). The price `enemy` at the choice is never less (it adds what is in reach and what he raises meanwhile); go, feed and give up read this alone. */
+  axisEnemy?: number;
   entry: V2;
   axis: V2[];
   enemy: number;
@@ -160,6 +162,8 @@ export interface PlanMemory {
   line?: import('./contractLine').HeldLine;
   /** RUNS OF PLACES to occupy: neighbouring unowned places nobody is known to defend are one `take` row (its group goes in detachments, a squad a place). A run lives until its last place is ours. */
   takeRuns?: { seq: number; runs: Record<number, number[]>; /** Places judged defended: from the look a body is known at them until nobody is known there (an event, not a count that trembles). */ defended?: Record<number, true> };
+  /** Our worth at the first look, and when: what we have grown by since is the measure of what a side raises (forcePlanInput, the price of an entry). */
+  grown?: { at: number; worth: number };
   /** Groups refitting: from `spent` until their strength is back (not until they stand somewhere). */
   refit?: Record<number, true>;
   /** Stretches whose group fell back: the line it holds now (the stretch is no longer held in its old place). */
@@ -369,7 +373,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (m.op) {
     const cur = m.op;
     const offered = inp.options.find((o) => o.id === cur.option.id);
-    const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
+    const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
     const armKey = (k: number): string => `attack:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const feedKey = (k: number): string => `feed:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k) || m.given[g.id] === feedKey(k)));

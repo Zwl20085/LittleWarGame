@@ -1,7 +1,6 @@
 import { frontById } from './frontref';
 import { sharedTargetShare } from './ringSlots';
-import { DOCTRINE } from './doctrine';
-import { STORM } from './storm';
+import { DOCTRINE, STORM } from './commandTable';
 import { CROSSING } from './crossingTable';
 import { queuedAt, timedAt } from './crossingArbiter';
 import { deckAt, FORD_DECKS, fordDecks, isFord } from './fordDecks';

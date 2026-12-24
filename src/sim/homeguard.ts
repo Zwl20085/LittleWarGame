@@ -1,3 +1,4 @@
+import { HOME } from './commandTable';
 import { staysAtFront } from './crewHold';
 import { claim } from './unitIntent';
 import { isCutOff } from './supplyState';
@@ -35,88 +36,7 @@ export { capitalUnderAssault, defendingHome, fallBackHome, hqDuty, restoreOrders
  * nearest and least engaged first), and digs trenches and sandbags on the threatened approach
  * before the enemy arrives. See docs/STRATEGY_LAB.md "Round 3".
  */
-export const HOME = {
-  /** Known enemies inside this radius of the capital count fully (in contact). */
-  contactM: 450,
-  /** …inside this radius at `offAxisWeight` unless they head for the capital (then fully). */
-  scanM: 900,
-  offAxisWeight: 0.35,
-  /** …or this if their group is not closing in (a front line standing near the capital kept the alarm on for good). */
-  offAxisIdleWeight: 0.1,
-  /** Enemies heading for the capital (spearhead / their group's target / destination) out to this range, weight falling linearly from scanM. */
-  farM: 2400,
-  /** …and only while that group's mean distance to the capital shrinks at ≥ this (m/s, smoothed). */
-  closingMps: 0.25,
-  /** Own value inside this radius = the capital's garrison. */
-  garrisonM: 250,
-  /** Threat level = forecast ÷ (forecast + garrison + levelPad). */
-  levelPad: 150,
-  /** Raise the alarm at level ≥ activeLevel with a forecast ≥ minThreat; stand down below releaseLevel after calmS (and ≥ minHoldS active). */
-  activeLevel: 0.4,
-  minThreat: 150,
-  releaseLevel: 0.25,
-  calmS: 30,
-  minHoldS: 60,
-  /** Recall until own strength at home ≥ overmatch × forecast. */
-  overmatch: 1.2,
-  /** A group is recalled only if it can march home (at `marchMps`) within the threat's ETA + `reachSlackS`. */
-  marchMps: 1.6,
-  reachSlackS: 360,
-  /** A recalled group is released early once the rest outweighs the forecast by `surplus` × overmatch (after ≥ `minRecallS`). */
-  surplus: 1.0,
-  minRecallS: 60,
-  /** All groups come home only if the forecast × overmatch is ≥ this share of the whole army; otherwise one keeps attacking. */
-  allGroupsShare: 0.5,
-  /** Hopeless: forecast ≥ this × our whole army → no group marches home early (only once the enemy is within `gatesEtaS`); guards and works still go in. */
-  hopelessRatio: 1.5,
-  /** Round 7: also hopeless when the main attacker's whole known army is ≥ this × ours (its storm front alone may be smaller than our home army). */
-  hopelessArmyRatio: 2,
-  gatesEtaS: 120,
-  /** Occupation detachments within this range of the capital are the first home guards. */
-  occupyRecallM: 600,
-  /** Home-guard detachments: free units inside guardRadiusM, at most guardMax. */
-  guardRadiusM: 1500,
-  guardMax: 14,
-  /** 6.0: units of a mission are guards only for an attack that is coming (alert / breach), after the free ones; at most crewShare of the side's MGs and AT guns stand at the capital; off: as before. */
-  missionGuards: true,
-  crewShare: 0.34,
-  /**
-   * 6.0: the forecast counts an enemy with a manned sector of ours between it and the capital at this weight (1: as
-   * before). The line is the capital's defence while it holds; what is through it, or opposite an open sector, counts whole.
-   */
-  screenedWeight: 0,
-  /** The guards go back to the line only when the alarm has been off this long (it came back within a minute and the same units were recalled). */
-  guardReleaseS: 90,
-  /** Fortify at level ≥ fortifyLevel, or when a superior force heads our way with ETA ≤ fortifyEtaS; never with an enemy inside noDigM. */
-  fortifyLevel: 0.2,
-  fortifyEtaS: 900,
-  /** A fortify order stands at least this long (no flicker), and is announced at most every 2 × this. */
-  fortifyHoldS: 60,
-  noDigM: 150,
-  /** Works on the approach axis: trench line `trenchR` out, sandbags at the town edge `sandbagR`; caps per capital. */
-  trenchR: 160,
-  sandbagR: 85,
-  maxTrench: 3,
-  maxSandbag: 4,
-  worksRadiusM: 260,
-  /** At most this many unfinished home works at a time; diggers wanted per open work; P kept back for production (× work cost). */
-  maxOpen: 2,
-  diggersPerWork: 2,
-  reserveCostMul: 0.5,
-  /** Towns / cities with a defend directive: one trench across the approach, `placeTrenchPad` m outside the place radius. */
-  placeTrenchPad: 40,
-  /**
-   * Round 7 (challenge lab): `alert` counts only contact, groups aimed at us inside scanM, and aimed
-   * closing groups whose ETA is ≤ alarmEtaS. The wide `active` state (on 85–98 % of a rush match:
-   * AI fronts marching out on a capital axis 15 min away) stays the readiness / recall trigger —
-   * gating the recall on `alert` lost 4 more capitals in the lab (rush 3 / 10 min, rush_micro).
-   */
-  alarmEtaS: 240,
-  /** Garrison weight of own units that cannot hold the HQ point (crews, vehicles, fixed MGs); eligible infantry count fully. */
-  holdOtherWeight: 0.5,
-  /** Recall ETA: the nearest aimed enemy group with at least this value (else the value-weighted mean). */
-  etaGroupMin: 150,
-} as const;
+export { HOME };
 
 /**
  * Round 7 (challenge lab: capitals fell with 1.3 k garrison inside 250 m and nobody on the 35 m

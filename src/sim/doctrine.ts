@@ -1,3 +1,4 @@
+import { DOCTRINE, STORM } from './commandTable';
 import { hqManoeuvres } from './sectorAxis';
 import { claim, takeable } from './unitIntent';
 import { unitValue } from './strength';
@@ -6,7 +7,7 @@ import { frontAnchor } from './frontai';
 import { weakestPoint } from './operations';
 import { hostileMask } from './spatial';
 import type { Faction, OperationKind, Front, Unit } from './types';
-import { DEG, dist, headingTo, type V2 } from './vec';
+import { dist, headingTo, type V2 } from './vec';
 import { recordOp } from './stats';
 import { noteOpEnd, noteOpPhase, noteOpStart, type OpOutcome } from './events';
 import { ADAPT, adaptive, eagerOn, stormOn } from './strategyai';
@@ -15,7 +16,7 @@ import { startTracedLine } from './fieldworks';
 import type { World } from './world';
 import { defendingHome, isRecalled } from './homeguard';
 import { arcPoints, ringLayout, sharedTargetShare } from './ringSlots';
-import { capitalDefence, capitalSiege, forcedStorm, STORM, stormMass, wantsCapitalSiege } from './storm';
+import { capitalDefence, capitalSiege, forcedStorm, stormMass, wantsCapitalSiege } from './storm';
 import { endWave, startWave, stormBodyReady } from './frontAssembly';
 import { duelStormFront, lossWave } from './duelStorm';
 import { FOCUS_AB } from './warFocus';
@@ -30,30 +31,7 @@ import { standPoint } from './standPoint';
  * objective; the AI picks it from the force mix, the target and its doctrine (personality),
  * the player may lock one per group. Work per group is O(group size) every front think.
  */
-export const DOCTRINE = {
-  /** Flank waypoint: angle off the front→target axis and distance factor. */
-  flankAngle: 70 * DEG,
-  flankReach: 0.75,
-  /** Share of the group sent on the manoeuvre (flank / pincer). */
-  maneuverShare: 0.45,
-  minManeuver: 4,
-  /** Infiltration teams: share of the group, cap. */
-  infiltrateShare: 0.15,
-  maxInfiltrators: 8,
-  /** Forming up at the waypoint: fraction arrived, or give up waiting after this. */
-  formRatio: 0.7,
-  formTimeoutS: 110,
-  assaultTimeoutS: 260,
-  /** Siege ring: distance from the settlement edge, arc half-width, dig budget. */
-  siegeStandoffM: 230,
-  siegeArc: 75 * DEG,
-  siegeMinS: 150,
-  siegeMaxS: 360,
-  siegeParty: 10,
-  /** Siege only when the place is defended by at least this share of our group value. */
-  siegeDefenceRatio: 0.45,
-  rethinkS: 75,
-} as const;
+export { DOCTRINE };
 
 /** Per-group operation bookkeeping (kept on the front, not shipped to the UI). */
 interface OpState {

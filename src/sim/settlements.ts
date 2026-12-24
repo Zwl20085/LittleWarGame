@@ -11,7 +11,7 @@ import { refitAtTown } from './upgradestats';
 import { fetchRockets, issueLauncher, launcherSecond } from './rocketTeam';
 import { giveRounds, wantsRounds } from './rounds';
 import { dumpNear } from './supplyDumps';
-import { SUPPLY_AB, SUPPLY_ECON } from './supplyTable';
+import { SUPPLY_AB, SUPPLY_ECON, SUPPLY_FEED } from './supplyTable';
 import { availableM } from './production';
 import { isSupplyTruck } from './formulas';
 
@@ -391,8 +391,19 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
  * goes to the nearest truck or stock and waits there until rearmed. Returns true while it does.
  * Units in works, garrisons and commanders draw where they stand.
  */
+/** A member of a battle group in a work, out of contact, that cannot fire one round, with no truck unloading, dump or stock within the carriers' reach. */
+function stranded(world: World, u: Unit): boolean {
+  if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= u.primary.ammoCost || inContact(world, u)) return false;
+  const r = SUPPLY_FEED.carryM;
+  if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
+  return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => isSupplyTruck(t.def) && t.hp > 0 && t.cargo >= 2 && t.truckState === 'unload') === null;
+}
+
 export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void, commander: boolean): boolean {
-  if (!drawsAmmo(u) || commander || u.fortId !== null || u.opRole === 'garrison') {
+  // (units in works draw where they stand. 6.0, a member of a battle group (order6): unless it cannot fire one round
+  // and nothing hands over where it stands: then it goes to rearm like any other and its place sends it back. A squad
+  // in a trench at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
+  if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u)) || u.opRole === 'garrison') {
     u.rearming = false;
     return false;
   }

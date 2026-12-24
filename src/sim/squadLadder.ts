@@ -10,7 +10,7 @@ import { selectTarget } from './combat';
 import { closesIn } from './duelStorm';
 import { groupOrder, reportContact, type GroupOrder } from './fireGroups';
 import { isCommander } from './formulas';
-import { HOME } from './homeguard';
+import { HOME } from './commandTable';
 import { assaultBound, boundLine } from './frontref';
 import { moveTo, stop } from './movement';
 import { facesTank, inAmbush, rocketTarget } from './rocketTeam';

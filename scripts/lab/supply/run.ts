@@ -17,7 +17,7 @@ import { makeArena } from './arena';
 import type { Scenario } from './scenario';
 import { cutCrossing, onBridgeDestroyed } from '../../../src/sim/bridgeCut';
 import { bridgeSites } from '../../../src/sim/bridgeSites';
-import { truckMission } from '../../../src/sim/convoy';
+import { NEEDY_PROF, truckMission } from '../../../src/sim/convoy';
 import { dumpsOf, tallyOf } from '../../../src/sim/supplyDumps';
 import { pocketsOf } from '../../../src/sim/supplyField';
 import { missionOfUnit, missionsOf } from '../../../src/sim/supplyMission';
@@ -227,6 +227,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
   });
   const all = fronts.flatMap((f) => f.units);
   const start = w.time;
+  if (DEBUG) Object.assign(NEEDY_PROF, { on: true, calls: 0, ms: 0, clock: () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; } });
   const last = new Map<number, V2>(w.aliveUnits.map((u) => [u.id, { x: u.pos.x, z: u.pos.z }]));
   const outFor = (t: Unit): boolean => t.hp > 0 && (t.truckState === 'out' || (t.truckState === 'unload' && t.cargo > SUPPLY.cargoMin));
   const ammoOf = (us: readonly Unit[]): number => mean(us.filter((u) => u.hp > 0).map((u) => u.ammo));
@@ -342,6 +343,11 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
         if (us.length === 0) continue;
         const near = (u: Unit): number => Math.min(Infinity, ...trucks.filter((tr) => tr.hp > 0 && tr.truckState === 'unload' && tr.cargo > SUPPLY.cargoMin).map((tr) => Math.hypot(tr.pos.x - u.pos.x, tr.pos.z - u.pos.z)));
         const low = us.filter((u) => u.ammo < SUPPLY.fedAt);
+        for (const u of us.filter((x) => x.ammo < 0.05).slice(0, 2)) {
+          const tr = trucks.filter((x) => x.hp > 0).sort((p, q) => Math.hypot(p.pos.x - u.pos.x, p.pos.z - u.pos.z) - Math.hypot(q.pos.x - u.pos.x, q.pos.z - u.pos.z))[0];
+          const o = u as unknown as { rearmAt?: number; act6?: { p?: { by?: string } }; order6?: { purpose?: string } };
+          say(`   EMPTY ${u.def.id} ${u.id} at ${r(u.pos)} rearming ${u.rearming} rearmAt-now ${o.rearmAt !== undefined ? (o.rearmAt - w.time).toFixed(0) : '-'} target ${u.targetId ?? '-'} by ${o.act6?.p?.by ?? '-'} purpose ${o.order6?.purpose ?? '-'} status ${u.status}; nearest truck ${tr ? `${Math.round(Math.hypot(tr.pos.x - u.pos.x, tr.pos.z - u.pos.z))} m ${tr.truckState} c${tr.cargo.toFixed(0)}` : 'none'}`);
+        }
         say(`   spread ${g.id}: ${us.map((u) => `${u.def.id[0]}${Math.round(Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z))}`).join(' ')}`);
         say(`   group ${g.id} ${g.kind} mission ${missionOfUnit(w, us[0])?.key} at ${r(g.centre)} ammo ${Math.round(ammoOf(us) * 100)} % low ${low.length}/${us.length}: ${low.slice(0, 6).map((u) => `${u.def.id} ${Math.round(u.ammo * 100)}% ${r(u.pos)} truck ${Math.round(near(u))} m${u.rearming ? ' rearming' : ''}`).join('; ')}`);
       }
@@ -377,6 +383,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       for (const k of [0, 1, 2]) { const a = ammoOf(byArm[k]); if (Number.isFinite(a)) { if (k === 0 && a < armMin[0]) gunsMinAtS = t; armMin[k] = Math.min(armMin[k], a); if (t > sc.durationS - 120) { lateSum[k] += a; lateN[k]++; } } }
     }
   }
+  if (DEBUG) say(`[${sc.id}] needyBeyond: ${NEEDY_PROF.calls} calls, ${NEEDY_PROF.ms.toFixed(1)} CPU ms in ${sc.durationS} s of game (${NEEDY_PROF.calls ? (NEEDY_PROF.ms / NEEDY_PROF.calls).toFixed(3) : '-'} ms a call, ${(NEEDY_PROF.ms / sc.durationS).toFixed(4)} ms a game second)`);
   const live = all.filter((u) => u.hp > 0);
   const below = logisticsRules(w).rearm_below;
   const inMap = (u: Unit): boolean => u.pos.x >= 0 && u.pos.x <= w.terrain.width && u.pos.z >= 0 && u.pos.z <= w.terrain.depth;

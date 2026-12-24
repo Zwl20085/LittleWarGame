@@ -1,4 +1,4 @@
-import { HQ } from '../command';
+import { HQ } from '../commandTable';
 import { autoCommandActive, chooseDirective } from '../directive';
 import { DOCTRINE_IDS, doctrinesOn, profileById, profileOf, type DoctrineProfile } from '../doctrines';
 import { populationCap } from '../production';

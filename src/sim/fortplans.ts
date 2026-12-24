@@ -1,6 +1,6 @@
 import { refund, trySpend } from './economy';
 import { COMMAND6_AB } from './groups/contracts';
-import { HOME } from './homeguard';
+import { HOME } from './commandTable';
 import { assignJob, labourBuild, canAfford, enemyNear, isStructure, jobOf, jobRank, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';

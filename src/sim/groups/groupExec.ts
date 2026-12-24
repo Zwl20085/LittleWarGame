@@ -3,7 +3,7 @@ import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
 import { firstCrossing } from '../terrainai';
 import { groupsOf } from './battleGroups';
-import { raidUnfinished } from './raidInput';
+import { escortGround, escortLooks, raidUnfinished } from './raidInput';
 import { rearCall } from './rearAnswer';
 import { unitValue } from '../strength';
 import { enemyNear } from '../theatreq';
@@ -588,7 +588,8 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   x.assault0 = seatsOf(x).filter(([id, s]) => s.role === 'assault' && x.with![id]).length;
   const centre = centreOf(body) ?? centreOf(members) ?? g.centre;
   // (a group that has taken its objective and is sent on: it goes on from the ground it holds)
-  const rolling = !!old && old.taskId !== task.id && old.kind !== undefined && GOING.has(old.kind) && old.phase === 'over' && !old.back;
+  const rolling = !!old && old.taskId !== task.id && old.kind !== undefined && GOING.has(old.kind) && (old.phase === 'over' || (old.phase === 'held' && old.why !== 'reason.group.losses')) && !old.back;
+  // (held, blocked or outmatched in front of the enemy, and given an attack again: it goes from where it stands, it does not march back to assemble)
   if (GOING.has(task.kind) || task.kind === 'pin') {
     const obj = mid(task.area);
     const start = task.axis?.[0] ?? { x: obj.x - Math.cos(task.facing) * GROUP_EXEC.assemblyM, z: obj.z - Math.sin(task.facing) * GROUP_EXEC.assemblyM };
@@ -1118,6 +1119,8 @@ export function worldView(world: World): ExecView {
         if (enemyNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
         out.push({ pos: { x: o.pos.x, z: o.pos.z }, r: o.radius });
       }
+      // (an escort: the last place of a raider who is out of sight is looked at, wherever it lies: raidInput.ts)
+      for (const l of escortLooks(world, owner)) if (escortGround(l.area, area) || inArea(l.pos, area)) out.push({ pos: { ...l.pos }, r: GROUP_EXEC.areaMinM });
       return out.sort((p, q) => p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
     enemiesOn(owner, area) {

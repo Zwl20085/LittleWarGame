@@ -1,3 +1,4 @@
+import { STORM } from './commandTable';
 import { unitValue } from './strength';
 import { heldEncircling } from './encircle';
 import { ringLayout, sharedTargetShare } from './ringSlots';
@@ -23,47 +24,7 @@ import { isSupplyTruck } from './formulas';
  * The forecast is the attacker's mirror of homeguard's: known enemy value around the capital
  * (fixed strongpoints included) plus the finished works there.
  */
-export const STORM = {
-  /** Defence forecast: known hostile value within this radius of the capital… */
-  defenceR: 320,
-  /** …plus this much value per finished trench / sandbag line within `defenceR`. */
-  trenchValue: 160,
-  sandbagValue: 80,
-  /** 2.0: finished pillbox / bunker value (the building; its garrison counts as units). */
-  pillboxValue: 300,
-  bunkerValue: 550,
-  /** Our value within `massR` of the capital that counts as the storm mass. */
-  massR: 500,
-  /** Storm at mass ≥ massRatio × forecast; after `formMaxS` storm anyway at ≥ minRatio, else dig. */
-  massRatio: 1.6,
-  minRatio: 1.1,
-  formMinS: 40,
-  formMaxS: 150,
-  /** A storm stalls when, after `stallS`, the forecast is still ≥ stallKeep × its value at the start and the mass < 1.5 × it. */
-  stallS: 75,
-  stallKeep: 0.8,
-  /** Dig phase: storm again once the forecast has fallen to wornShare × its value when digging began (or mass ≥ massRatio ×), between digMinS and digMaxS. */
-  wornShare: 0.7,
-  digMinS: 60,
-  digMaxS: 200,
-  /** Whole capital siege gives up (timeout) after this long. */
-  maxS: 1200,
-  /** A group within this distance of an enemy capital it targets lays siege to it (instead of marching frontal). */
-  engageM: 1800,
-  /** Siege only when the forecast is at least this share of the group (an empty capital is simply taken). */
-  minDefenceShare: 0.2,
-  /** Storm: the whole line's slots close on the capital (innermost ring of this radius, ±stormArc toward our side; 5.1 crowding: 25 -> 20 m, inside victory.command_radius_m 38 m; rings outward from it). */
-  stormRingM: 20,
-  stormArc: 1.4,
-  /**
-   * 5.1 tempo (Lead decision, item 5c): our units holding encirclement settlements round the capital
-   * (encircle.ts heldEncircling: flank / far side, 300-1800 m out), within encircleHoldR of one and
-   * outside massR, count at this share toward the storm mass: the ring that cuts the capital off is part
-   * of the siege. The cap of ENCIRCLE.maxAssaultFronts assaulting fronts is unchanged.
-   */
-  encircleMassShare: 0.5,
-  encircleHoldR: 200,
-} as const;
+export { STORM };
 
 const value = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 

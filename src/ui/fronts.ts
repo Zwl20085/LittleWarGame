@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
 import { frontById, frontGroups } from '../sim/fronts';
 import type { Directive, DirectiveKind, Faction, Front, OrderKind } from '../sim/types';
@@ -322,7 +323,7 @@ export class FrontsPanel {
     this.briefing.append(
       h('div', { class: 'brief-head' }, h('span', { class: 'stamp' }, t('brief.stamp')), h('b', {}, t('brief.title')),
         h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => { this.briefingDone = true; this.briefing.style.display = 'none'; } }, '×')),
-      h('div', { class: 'brief-body' }, t('brief.body')));
+      h('div', { class: 'brief-body' }, t(COMMAND6_AB.on ? 'brief.body6' : 'brief.body'))); // (6.0: the battle groups, their tasks and how to give one)
   }
 
   private renderCards(counts: number[]): void {

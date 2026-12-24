@@ -1,6 +1,7 @@
 import { hqLevel } from './orderPriority';
 import { deckShare } from './crossingTable';
-import { NECK, neckOf, shouldersWanted, depthAffordable } from './neck';
+import { neckOf, shouldersWanted, depthAffordable } from './neck';
+import { NECK } from './commandTable';
 import { hostileMask } from './spatial';
 import { DEFENCE, DEFENCE_AB, frontsHoldLevel, isCounterAxis, pressLevel, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask, partyHeldFor, reinforceAxis, rerouteAxis } from './drawnAxis';

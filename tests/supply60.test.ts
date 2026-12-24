@@ -81,7 +81,7 @@ const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) 
 
 afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true }));
 
-/** CPU milliseconds this process has used (user + system). */
+/** CPU milliseconds this process has used (user + system, all its threads). */
 const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
 
 describe('the denial field and the trace (supplyField.ts)', () => {
@@ -228,11 +228,16 @@ describe('the denial field and the trace (supplyField.ts)', () => {
     for (let i = 0; i < 8; i++) buildField(world, 0);
     PROFILE.on = true;
     for (const k of Object.keys(PROF)) PROF[k] = 0;
-    const t0 = cpuMs(); // (CPU time of this process: the machine is shared, wall time says nothing)
+    // (CPU time of this process: the machine is shared, wall time says nothing. process.cpuUsage counts ALL threads of
+    // the process, the collector's and the compiler's too: the best of three batches is the quiet measure.)
     const N = 30;
     let stamps = 0;
-    for (let i = 0; i < N; i++) stamps = buildField(world, 0).stamps;
-    const ms = (cpuMs() - t0) / N;
+    let ms = Infinity;
+    for (let b = 0; b < 3; b++) {
+      const t0 = cpuMs();
+      for (let i = 0; i < N / 3; i++) stamps = buildField(world, 0).stamps;
+      ms = Math.min(ms, (cpuMs() - t0) / (N / 3));
+    }
     PROFILE.on = false;
     const g = staticGrid(world);
     // eslint-disable-next-line no-console

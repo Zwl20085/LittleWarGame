@@ -1,7 +1,7 @@
 import { beltLines, beltStrength, type BeltLine } from '../sim/beltLines';
 import { linePrice } from '../sim/beltPlan';
 import { beltRules } from '../sim/beltTable';
-import { HOME } from '../sim/homeguard';
+import { HOME } from '../sim/commandTable';
 import type { Faction } from '../sim/types';
 import { dist } from '../sim/vec';
 import type { World } from '../sim/world';
