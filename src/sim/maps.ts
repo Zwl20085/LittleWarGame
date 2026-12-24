@@ -1,3 +1,4 @@
+import { mapWings } from './mapWings';
 import type { CityDef, HillDef, MapDef, ObjectiveDef, RiverDef } from './mapdef';
 import { handProfile } from './riverProfile';
 import type { V2 } from './vec';
@@ -236,5 +237,5 @@ function ringRiver(size: number, roads: readonly (readonly V2[])[]): RiverDef {
   return handProfile(pts, fords, roads, HAND_RIVER.ring);
 }
 
-export const MAPS = { greystone_pinecreek: map1v1, four_cities: map4ffa } as const;
+export const MAPS = { greystone_pinecreek: map1v1, four_cities: map4ffa, two_wings: mapWings } as const;
 export type MapId = keyof typeof MAPS;

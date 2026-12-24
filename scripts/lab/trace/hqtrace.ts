@@ -110,6 +110,8 @@ const forceStretch = (f: { id: number }, k: 'attacked' | 'threatened'): string =
 const jumpGoal = new Map<number, { x: number; z: number }>();
 let jumps = 0;
 let jumpsSame = 0;
+let jumpsSelf = 0;
+const jumpSeat = new Map<number, string>();
 const jumpOrder = new Map<number, string>();
 let unitS = 0;
 let lastT = 0;
@@ -127,9 +129,14 @@ while (w.time < until && !w.result) {
         jumps++;
         // (with the same order of its group as at the last jump look: the unit, not the command, moved the goal)
         const key = u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-';
-        if (jumpOrder.get(u.id) === key) jumpsSame++;
+        // ONE DEFINITION (agreed measure): a jump is caused by (A) a new group task: order6.groupId:revision changed;
+        // (B) a new seat: the same group task, but the unit's own order (area or purpose) changed; (C) neither: the
+        // unit itself moved its goal under an unchanged order. `jumpsSame` = B + C, `jumpsSelf` = C.
+        const seat = u.order6 ? `${key}|${u.order6.purpose}|${Math.round(u.order6.area.a.x)},${Math.round(u.order6.area.a.z)},${Math.round(u.order6.area.b.x)},${Math.round(u.order6.area.b.z)}` : '-';
+        if (jumpOrder.get(u.id) === key) { jumpsSame++; if (jumpSeat.get(u.id) === seat) jumpsSelf++; }
       }
       jumpOrder.set(u.id, u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-');
+      jumpSeat.set(u.id, u.order6 ? `${u.order6.groupId}:${u.order6.revision}|${u.order6.purpose}|${Math.round(u.order6.area.a.x)},${Math.round(u.order6.area.a.z)},${Math.round(u.order6.area.b.x)},${Math.round(u.order6.area.b.z)}` : '-');
       if (g) jumpGoal.set(u.id, { x: g.x, z: g.z });
     }
     lastT = w.time;
@@ -228,7 +235,8 @@ while (w.time < until && !w.result) {
   takes = 0;
   say(`counts since last (all sides): ${delta.join(', ')}`);
   if (c6) {
-    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last); without a new order: ${(jumpsSame / Math.max(1, unitS / 60)).toFixed(2)}`);
+    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last); by cause: new group task ${((jumps - jumpsSame) / Math.max(1, unitS / 60)).toFixed(2)}, new seat under the same task ${((jumpsSame - jumpsSelf) / Math.max(1, unitS / 60)).toFixed(2)}, the unit itself under an unchanged order ${(jumpsSelf / Math.max(1, unitS / 60)).toFixed(2)}`);
+    jumpsSelf = 0;
     jumps = 0;
     jumpsSame = 0;
     unitS = 0;
@@ -253,7 +261,17 @@ while (w.time < until && !w.result) {
         say(`    task changes per unit-minute since the last sample ${(d.reduce((x, y) => x + y[1], 0) / um).toFixed(2)}: ${d.slice(0, 14).map(([k, v]) => `${k} ${(v / um).toFixed(3)}`).join(' | ')}`);
         churnWas.set(f.id, { unitLooks: c?.unitLooks ?? 0, by: { ...(c?.by ?? {}) } });
       }
+      {
+        // WHY NO ENVELOPMENT: the gates in their order. (1) boldness under the gate: none is even looked for; (2) an
+        // operation under way: none is looked for; (3) the ground gave none (two entries, depth, a junction);
+        // (4) offered but refused by the plan, with its reason.
+        const li = lastIn.get(f.id);
+        const env = (li?.options ?? []).filter((o) => o.kind === 'envelop');
+        const why = m?.op ? 'an operation is under way: not looked for' : env.length === 0 ? 'looked for, the ground gave none (two entries apart, depth, junction)' : `offered ${env.map((o) => `#${o.id}`).join(',')}; refused: ${(plan?.refused ?? []).filter((r) => env.some((o) => r.startsWith(`#${o.id} `))).join(' | ') || 'no (chosen or not first)'}`;
+        say(`    envelopment: ${m?.op?.option.kind === 'envelop' ? 'UNDER WAY' : why}`);
+      }
       say(`    ended: ${(m?.ended ?? []).map((e) => `${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at)} after ${Math.round(e.age)} s`).join('; ') || '-'}`);
+      for (const e of (m?.ended ?? []).slice(-4)) if (e.detail) say(`      #${e.id} ${e.reason}: ${e.detail}`);
       for (const g of gs) {
         const t = g.task;
         const why = plan?.why.get(g.id) ?? '';

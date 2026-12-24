@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COMMAND6_AB } from '../sim/groups/contracts';
-import type { Faction, OperationKind, Front } from '../sim/types';
+import type { Faction, OperationKind } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import { arrowhead, cumulative, polyline, tangentAt, tick } from './overlay/inkShapes';
@@ -152,7 +152,8 @@ export class OpArrows {
 }
 
 /** What an arrow is drawn from. `part` (6.0): a piece of the HQ's operation drawn in thin ink, not as an arm's wash. */
-type Route = Pick<Front, 'id' | 'op' | 'opRoute' | 'opPhase' | 'wing'> & { part?: 'first' | 'second' | 'shoulder' };
+/** One arrow to draw: an old front's manoeuvre, or a part of the force plan's operation (its own shape: no front type in it). */
+interface Route { id: number; op: OperationKind; opRoute: V2[]; opPhase: string; wing: -1 | 0 | 1; part?: 'first' | 'second' | 'shoulder' }
 
 /** Positions of a group are rounded to this (m), so that the ink is not rebuilt at every step of a march. */
 const PART_GRID_M = 20;

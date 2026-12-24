@@ -1,4 +1,6 @@
 import { COMMAND6_AB } from '../sim/groups/contracts';
+import { ARROW6 } from '../sim/groups/playerOrders';
+import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
 import type { Directive, DirectiveKind, Faction, OrderKind } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
@@ -55,7 +57,7 @@ export class HqPanel {
   private readonly zones: ZonesSection;
   /** Trench lines with their levels (5.2). */
   private readonly lines: TrenchLinesSection;
-  /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (every front obeys at once, compliance.ts). Not shown with the battle groups: nobody declines there. */
+  /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (every front obeys at once, compliance.ts). With the battle groups: the plan begins the operation in the named direction whatever its ratio. */
   private forceOn = false;
 
   constructor(private readonly ctx: GameContext) {
@@ -106,7 +108,7 @@ export class HqPanel {
 
   /** `force` for a setDirective: the toggle's state once used (unset = the re-issue-within-30-s rule). */
   forceFlag(): { force?: boolean } {
-    return this.forceOn && !COMMAND6_AB.on ? { force: true } : {};
+    return this.forceOn ? { force: true } : {};
   }
 
   /** Toggle 强制执行: re-issues the directive in force with the new flag so it applies at once. */
@@ -191,7 +193,10 @@ export class HqPanel {
     const m = this.ctx.mode;
     const armed = m.kind === 'directive' ? m.directive : null;
     const autoLeft = f.autoCommand && !autoCommandActive(w, f) ? Math.ceil((autoResumeAt(w, f) - w.time) / 10) : -1;
-    const sig = JSON.stringify([COMMAND6_AB.on, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active, Math.round((home?.eta ?? 0) / 10), home?.recall.length, dirs.map((x) => [x.kind, x.obj, x.assigned])]);
+    const op = COMMAND6_AB.on && d.forced ? (f as { forcePlan?: PlanMemory }).forcePlan?.op : null;
+    const opEnemy = op ? op.option.enemy + (op.option.kind === 'envelop' ? op.option.enemy2 ?? 0 : 0) : 0;
+    const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
+    const sig = JSON.stringify([forcedRatio, COMMAND6_AB.on, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active, Math.round((home?.eta ?? 0) / 10), home?.recall.length, dirs.map((x) => [x.kind, x.obj, x.assigned])]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
@@ -212,6 +217,11 @@ export class HqPanel {
         h('span', { class: 'hq-obj' }, localizeParams(w, { point: x.obj }).point as string),
         h('span', { class: 'hq-n' }, x.assigned > 0 ? t('front.units', { n: x.assigned }) : '')));
     }
+    if (forcedRatio !== null) {
+      // (the answer to a forced directive: the ratio the operation went with, as a warning and never a refusal)
+      const weak = forcedRatio < ARROW6.weakBelow;
+      this.command.append(h('div', { class: `hq-row ${weak ? 'k-defend alert' : ''}` }, h('span', { class: 'hq-obj' }, t(weak ? 'hq.forcedWeak' : 'hq.forced', { ratio: forcedRatio.toFixed(1) }))));
+    }
     this.command.append(
       this.directiveRow(w, d),
       h('div', { class: 'order-palette directive-palette', role: 'toolbar', 'aria-label': t('dir.title') },
@@ -222,8 +232,9 @@ export class HqPanel {
           'aria-pressed': String(d.kind === o.kind),
           onclick: () => this.pickDirective(o.kind),
         }, h('span', { class: 'og', 'aria-hidden': 'true' }, o.glyph), h('span', { class: 'on' }, t(`dir.short.${o.kind}`)), h('kbd', {}, o.key)))),
-      // (强制执行 overrides a front's refusal: no battle group declines, so the toggle is not offered with them)
-      COMMAND6_AB.on ? '' : h('button', {
+      // (强制执行: with the old fronts it overrides a front's refusal; with the battle groups the plan begins the operation in
+      // the named direction although its ratio is too low: directiveInput.ts `force`)
+      h('button', {
         class: `btn force-toggle ${this.forceOn ? 'on' : ''} ${d.forced ? 'forced' : ''}`, 'aria-pressed': String(this.forceOn), title: t('dir.forceTip'),
         onclick: () => this.toggleForce(),
       }, t('dir.force')),
@@ -242,7 +253,8 @@ export class HqPanel {
     this.briefing.append(
       h('div', { class: 'brief-head' }, h('span', { class: 'stamp' }, t('brief.stamp')), h('b', {}, t('brief.title')),
         h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => { this.briefingDone = true; this.briefing.style.display = 'none'; } }, '×')),
-      h('div', { class: 'brief-body' }, t(COMMAND6_AB.on ? 'brief.body6' : 'brief.body'))); // (6.0: the battle groups, their tasks and how to give one)
+      // (6.0: one sentence and three short lines, key first; the rest is on the help page)
+      h('div', { class: 'brief-body', style: COMMAND6_AB.on ? 'white-space:pre-line' : '' }, t(COMMAND6_AB.on ? 'brief.body6' : 'brief.body')));
   }
 
   private renderLog(): void {

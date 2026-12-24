@@ -43,7 +43,7 @@ export function parseState(raw: string | null, def: SetupState = defaultState())
   if (!raw) return def;
   try {
     const v = JSON.parse(raw) as Partial<SetupState>;
-    const mapId: MapChoice = v.mapId === 'four_cities' || v.mapId === 'greystone_pinecreek' ? v.mapId : 'generated';
+    const mapId: MapChoice = v.mapId === 'four_cities' || v.mapId === 'greystone_pinecreek' || v.mapId === 'two_wings' ? v.mapId : 'generated';
     return {
       ...def,
       mapId,
@@ -78,7 +78,7 @@ export function saveState(s: SetupState): void {
 }
 
 export function maxFactions(mapId: MapChoice): number {
-  return mapId === 'greystone_pinecreek' ? 2 : 4;
+  return mapId === 'greystone_pinecreek' || mapId === 'two_wings' ? 2 : 4;
 }
 
 export function toConfig(s: SetupState): MatchConfig {

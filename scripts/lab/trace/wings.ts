@@ -1,0 +1,191 @@
+import { readFileSync, writeSync } from 'node:fs';
+import { buildGameData } from '../../../src/data/loader';
+import { ENVELOP_STAT, planEnvelop, trappedIn } from '../../../src/sim/envelop';
+import { ENVELOP } from '../../../src/sim/envelopTable';
+import { groupsOf } from '../../../src/sim/groups/battleGroups';
+import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
+import { FORCE } from '../../../src/sim/groups/forcePlan';
+import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
+import { groupPhase } from '../../../src/sim/groups/groupExec';
+import { MAPS } from '../../../src/sim/maps';
+import { updateHeight } from '../../../src/sim/movement';
+import { fillRounds } from '../../../src/sim/rounds';
+import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
+import { boldness, boldTotal } from '../../../src/sim/sectorAxis';
+import { setDirective } from '../../../src/sim/directive';
+import { step } from '../../../src/sim/sim';
+import { isCutOff } from '../../../src/sim/supplyState';
+import type { Unit } from '../../../src/sim/types';
+import { dist, type V2 } from '../../../src/sim/vec';
+import { FOCUS_AB } from '../../../src/sim/warFocus';
+import { emptyMatch, type LabPlace } from '../core/arena';
+
+/**
+ * THE PREPARED FRONT ON TWO WINGS PLAIN (docs/LABS.md): two armies stand along the formed line of the map
+ * (src/sim/mapWings.ts), West `--ratio` times East (or `--strong 1`: East the stronger), both sides in battle groups
+ * under their own HQ (COMMAND6_AB.on), nothing ordered. The question is what the force plan makes of ground for operations
+ * in depth: is an envelopment OFFERED (else why not), chosen, do the arms go together, break in, meet, does the ring
+ * hold, and what does the defender do. Frozen as the drills are: nothing is produced; a unit that is not cut off has its
+ * ammunition back every second (one that is cut off lives on what it carries).
+ *
+ *   node scripts/lab/trace/wings.mjs [--ratio 2] [--until 600] [--every 20] [--seed 0] [--strong 0]
+ *     [--bold X]      FORCE.envelopBold for this run      [--march S]  ENVELOP.marchMaxS for this run
+ *     [--noguns]      no anti-tank guns and mortars on either side (the pace of an arm is that of its slowest unit)
+ *     [--settle S]    both sides are under `defend` for S s first: the front forms, each side learns what stands
+ *                     opposite, and the first operation is chosen on a formed line, not in the first second
+ *     [--probe]       at every sample, ask the envelopment's planner for the stronger side whether or not an operation
+ *                     is under way (the force plan asks only when none is); the answer changes nothing in the match
+ *     [--only]        the operations' lines alone, not every group
+ */
+const num = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
+const flag = (k: string): boolean => process.argv.includes(`--${k}`);
+const ratio = num('ratio', 2);
+const until = num('until', 600);
+const every = num('every', 20);
+const seed = num('seed', 0);
+const strong = num('strong', 0);
+const settle = num('settle', 0);
+FORCE.envelopBold = num('bold', FORCE.envelopBold);
+ENVELOP.marchMaxS = num('march', ENVELOP.marchMaxS);
+const say = (s: string): void => { writeSync(1, `${s}\n`); };
+
+const read = (f: string): string => readFileSync(`docs/data/${f}`, 'utf8');
+const data = buildGameData(read('units.csv'), read('weapons.csv'), read('rules.json'));
+COMMAND6_AB.on = true;
+FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
+const def = MAPS.two_wings();
+const places: LabPlace[] = def.objectives.map((o) => ({ id: o.id, pos: o.pos, kind: o.kind === 'point' ? 'village' : (o.kind as LabPlace['kind']), owner: o.id.startsWith('w_') ? 0 : o.id.startsWith('e_') ? 1 : -1 }));
+const match = emptyMatch(data, def, places, data.rules.proposed_defaults.army_scale ?? 1, 420, seed);
+const w = match.world;
+const turned = (p: V2): V2 => ({ x: def.width - p.x, z: def.depth - p.z });
+
+/** West's line, from the north wing round its bulge to the south wing; East's is this one turned. */
+const LINE: readonly V2[] = [[2380, 260], [2420, 640], [2800, 790], [2905, 900], [2800, 1030], [2450, 1180], [2420, 1420], [2480, 1800], [2380, 2180], [2090, 2480], [2070, 2720], [2130, 2980], [2200, 3340]].map(([x, z]) => ({ x, z }));
+/** The army once (x ratio): what holds the line, what stands behind it. By the battle group's establishment. */
+const ARMY = {
+  line: { infantry: 45, mg: 10, mortar: 10, at_gun: 10, engineer: 5 },
+  reserve: { infantry: 9, mg: 2, mortar: 2, at_gun: 2, engineer: 1 },
+  tanks: { light_tank: 7, medium_tank: 5 },
+  guns: { howitzer: 4 },
+} as const;
+/** Behind the line, West's: the reserve, the tanks in two parks, the guns. */
+const BEHIND = { reserve: [{ x: 1780, z: 1420 }, { x: 1780, z: 2230 }], tanks: [{ x: 1950, z: 1330 }, { x: 1900, z: 2260 }], guns: [{ x: 1950, z: 1500 }, { x: 1800, z: 2100 }] } as const;
+
+function along(t: number): V2 {
+  const lens = LINE.slice(1).map((b, i) => dist(LINE[i], b));
+  let s = t * lens.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < lens.length; i++) { if (s <= lens[i]) return { x: LINE[i].x + ((LINE[i + 1].x - LINE[i].x) * s) / lens[i], z: LINE[i].z + ((LINE[i + 1].z - LINE[i].z) * s) / lens[i] }; s -= lens[i]; }
+  return LINE[LINE.length - 1];
+}
+function army(side: number, k: number): void {
+  const f = w.factions[side];
+  const put = (id: string, p: V2): void => {
+    const q = side === 0 ? p : turned(p);
+    const at = w.nav(true, 31).nearestPassable(q, 60) ?? q;
+    updateHeight(w, w.spawnUnit(side, id, at, f.fronts[w.units.size % f.fronts.length]?.id ?? f.mainFront));
+  };
+  const list = (o: Readonly<Record<string, number>>): string[] => Object.entries(o).flatMap(([id, n]) => (flag('noguns') && (id === 'at_gun' || id === 'mortar') ? [] : Array.from({ length: Math.round(n * k) }, () => id)));
+  // (every class spread over the whole line)
+  for (const [id, n] of Object.entries(ARMY.line)) { const us = list({ [id]: n }); us.forEach((_, i) => { const back = id === 'infantry' ? (i % 2) * 35 : 60; const p = along((i + 0.5) / us.length); put(id, { x: p.x - back, z: p.z }); }); }
+  const blob = (ids: string[], at: readonly V2[]): void => ids.forEach((id, i) => { const c = at[i % at.length]; const r = 11 * Math.sqrt(Math.floor(i / at.length) + 0.5); put(id, { x: c.x + Math.cos(i * 2.4) * r, z: c.z + Math.sin(i * 2.4) * r }); });
+  blob(list(ARMY.reserve), BEHIND.reserve);
+  blob(list(ARMY.tanks), BEHIND.tanks);
+  blob(list(ARMY.guns), BEHIND.guns);
+}
+army(strong, ratio);
+army(1 - strong, 1);
+w.spatial.rebuild(w.aliveUnits);
+for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] = true;
+const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
+const n0 = w.factions.map((f) => w.unitsOf(f.id).filter((u) => !u.fixed).length);
+const t0 = w.time;
+say(`Two Wings Plain, ratio ${ratio} : 1 for side ${strong}, seed ${seed}; units ${n0.join(' / ')}; envelopBold ${FORCE.envelopBold}, marchMaxS ${ENVELOP.marchMaxS}`);
+
+const P = (p: V2): string => `(${Math.round(p.x)},${Math.round(p.z)})`;
+const alive = (g: BattleGroup): Unit[] => g.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0);
+const refusals = (from: Record<string, number>): string => Object.entries(SECTOR_COUNT).filter(([k, v]) => k.startsWith('envelopRefused') && v > (from[k] ?? 0)).map(([k, v]) => `${k.slice(15)} ${v - (from[k] ?? 0)}`).join(', ');
+interface Seen { id: number; phase: string; since: number }
+const seen: (Seen | null)[] = [null, null];
+let count = { ...SECTOR_COUNT };
+/** Trapped at the sealing, and the most ever cut off, per side. */
+const first: Record<string, number> = {};
+const mark = (k: string): void => { if (first[k] === undefined) first[k] = Math.round(w.time - t0); };
+const cutMax = [0, 0];
+/** How often an operation of each form was begun. */
+const begun: Record<string, number> = {};
+let probes = 0;
+
+const probeCount: Record<string, number> = {};
+/** What the planner says now, with the force the plan gives it (the members of the infantry and armour groups). */
+function probe(side: number): string {
+  const f = w.factions[side];
+  const force = groupsOf(w, side).filter((g) => g.kind === 'infantry' || g.kind === 'armour').flatMap(alive);
+  const before = { ...SECTOR_COUNT };
+  const asked = ENVELOP_STAT.plans;
+  const e = planEnvelop(w, f, force);
+  probes += ENVELOP_STAT.plans - asked;
+  const why = e ? 'OFFERED' : Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused') && SECTOR_COUNT[k] > (before[k] ?? 0)).map((k) => k.slice(15)).join(',');
+  for (const k of Object.keys(SECTOR_COUNT)) SECTOR_COUNT[k] = before[k] ?? 0;
+  probeCount[why] = (probeCount[why] ?? 0) + 1;
+  const slow = force.reduce((a, u) => Math.min(a, u.def.speed), Infinity);
+  return `${why}; pairs ${ENVELOP_STAT.pairs}, slowest unit ${slow.toFixed(1)} m/s${e ? `; ${e.tails.map(P).join(' and ')} apart ${Math.round(dist(e.tails[0], e.tails[1]))} m, junction ${P(e.junction)}, march ${e.cons.map((c) => Math.round(c.marchS)).join(' / ')} s, inside ${Math.round(100 * e.share)} %, arms ${e.arms.map((a) => a.length).join(' / ')}` : ''}`;
+}
+
+const order = (kind: 'defend' | 'advance'): void => { for (const f of w.factions) if (f.directive.kind !== kind) setDirective(w, f, kind, null, null, false); };
+if (settle > 0) order('defend');
+const cpu0 = process.cpuUsage();
+while (w.time - t0 < until && !w.result) {
+  step(match);
+  w.fx.length = 0;
+  if (w.tick % w.tickHz !== 0) continue;
+  const t = Math.round(w.time - t0);
+  w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
+  if (t < settle) order('defend');
+  if (settle > 0 && t === settle) { order('advance'); say(`t=${t} the line is formed: both HQs decide for themselves`); }
+  const cut = [0, 0];
+  for (const u of w.aliveUnits) if (u.hp > 0) { if (isCutOff(w, u)) cut[u.owner]++; else { u.ammo = 1; fillRounds(u); } }
+  for (const s of [0, 1]) cutMax[s] = Math.max(cutMax[s], cut[s]);
+  // what changes between two samples: an operation begun, its phase, its end
+  for (const f of w.factions) {
+    const m = f.forcePlan;
+    const op = m?.op ?? null;
+    const was = seen[f.id];
+    if (op && (!was || was.id !== op.option.id || was.phase !== op.phase || was.since !== op.since)) {
+      const o = op.option;
+      say(`t=${t} side ${f.id} ${was?.id === o.id && was.phase !== op.phase ? 'PHASE' : 'BEGINS'} #${o.id} ${o.kind} ${op.phase}${op.limited ? ' (limited)' : ''}: ${o.axis.map(P).join('-')}${o.axis2 ? ` and ${o.axis2.map(P).join('-')}` : ''}; enemy ${Math.round(o.enemy)}${o.enemy2 !== undefined ? ` / ${Math.round(o.enemy2)}` : ''}`);
+      mark(`side ${f.id} ${o.kind} ${op.phase}`);
+      if (was?.phase !== 'assault' || op.phase === 'assault') { const k = `side ${f.id} ${o.kind}`; begun[k] = (begun[k] ?? 0) + 1; }
+    }
+    if (was && (!op || op.option.id !== was.id)) { const e = m?.ended?.[m.ended.length - 1]; say(`t=${t} side ${f.id} ENDS #${was.id}: ${e ? `${e.kind} ${e.reason} after ${Math.round(e.age)} s. ${e.detail ?? ''}` : '?'}`); }
+    seen[f.id] = op ? { id: op.option.id, phase: op.phase, since: op.since } : null;
+    // (the arms of an envelopment: when each goes, when each is through, when they meet)
+    if (op?.option.kind === 'envelop') {
+      const o = op.option;
+      const j = o.axis[o.axis.length - 1];
+      const heads = [0, 1].map((k) => groupsOf(w, f.id).filter((g) => m!.given[g.id]?.startsWith(`attack:${o.id}:${k}`) || m!.given[g.id]?.startsWith(`feed:${o.id}:${k}`)).flatMap(alive).sort((p, q) => dist(p.pos, j) - dist(q.pos, j)));
+      const names = [0, 1].map((k) => groupsOf(w, f.id).filter((g) => m!.given[g.id]?.startsWith(`attack:${o.id}:${k}`)).map((g) => { if (g.task?.go !== false && g.task?.kind === 'attack') mark(`side ${f.id} arm ${k} goes`); return `${g.name} ${g.state}`; }).join('+'));
+      heads.forEach((us, k) => { const h = us[Math.floor(us.length / 5)]; if (!h) return; const br = (k === 0 ? o.axis : o.axis2!)[1]; if (dist(h.pos, j) < dist(br, j)) mark(`side ${f.id} arm ${k} past its break-in`); if (dist(h.pos, j) < ENVELOP.linkM) mark(`side ${f.id} arm ${k} at the junction`); });
+      if (t % every === 0) { const ring = [o.entry, o.axis[1], j, o.axis2![1], o.entry2!]; say(`t=${t} side ${f.id} arms: ${heads.map((us, k) => `${k}: ${us.length} units, head ${us.length ? Math.round(dist(us[Math.floor(us.length / 5)].pos, j)) : '-'} m, middle ${us.length ? Math.round(dist(us[us.length >> 1].pos, j)) : '-'} m from the junction (${names[k]})`).join(' | ')}; enemy inside the ring ${trappedIn(w, f, ring).length}, cut off ${cut[1 - f.id]}`); }
+    }
+  }
+  if (t % every !== 0) continue;
+  for (const f of w.factions) {
+    const plan = forcePlanOf(f);
+    const gs = groupsOf(w, f.id);
+    const us = w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed);
+    const kinds: Record<string, number> = {};
+    for (const g of gs) kinds[`${g.task?.kind ?? 'none'}/${g.state}`] = (kinds[`${g.task?.kind ?? 'none'}/${g.state}`] ?? 0) + 1;
+    say(`t=${t} side ${f.id}: units ${us.length}/${n0[f.id]} routing ${us.filter((u) => u.routing).length} cut ${cut[f.id]}; superiority ${boldTotal(w, f).toFixed(2)} boldness ${boldness(w, f).toFixed(2)}; places ${w.objectives.filter((o) => o.owner === f.id).length}; op ${plan?.main ? `#${plan.main.option.id} ${plan.main.option.kind} ${plan.main.phase} first ${plan.main.first.map((x) => x.length).join('+')} second ${plan.main.second.length}` : `none (${plan?.idle ?? '-'})`}; pairs ${ENVELOP_STAT.pairs}`);
+    say(`      groups ${Object.entries(kinds).sort().map(([k, v]) => `${k} ${v}`).join(', ')}${plan?.refused.length ? `; refused ${plan.refused.slice(0, 4).join(' ; ')}` : ''}`);
+    if (!flag('only')) for (const g of gs) if (g.task && !['hold', 'garrison', 'screen', 'support'].includes(g.task.kind)) say(`        ${g.name} ${g.task.kind}${g.task.go === false ? ' (no go)' : ''} e${g.task.echelon ?? '-'} ${g.state}/${groupPhase(g) ?? '-'} ${g.reason.replace('reason.group.', '')} ${alive(g).length}u ${P(g.centre)} -> ${P(g.task.area.a)}-${P(g.task.area.b)}`);
+  }
+  if (flag('probe')) say(`      probe, side ${strong}: ${probe(strong)}`);
+  const r = refusals(count);
+  if (r) say(`      no envelopment (both sides, since the last sample): ${r}`);
+  count = { ...SECTOR_COUNT };
+}
+const c = process.cpuUsage(cpu0);
+say(`operations begun ${JSON.stringify(begun)}; the planner of envelopments was asked ${ENVELOP_STAT.plans - probes} times (superiority enough)`);
+say(`END t=${Math.round(w.time - t0)}: first times ${JSON.stringify(first)}; most cut off ${cutMax.join(' / ')}; units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}; CPU ${Math.round((c.user + c.system) / 1e6)} s`);
+if (flag('probe')) say(`probe, side ${strong}, all samples: ${JSON.stringify(probeCount)}`);
+for (const f of w.factions) say(`side ${f.id} operations: ${(f.forcePlan?.ended ?? []).map((e) => `#${e.id} ${e.kind} ${e.reason} at ${Math.round(e.at - t0)} (${Math.round(e.age)} s)`).join('; ') || 'none ended'}; break-ins answered: ${(f.forcePlan?.counterLog ?? []).map((x) => `${Math.round(x.at - t0)} ${x.why}`).join('; ') || 'none'}`);

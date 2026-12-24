@@ -655,7 +655,7 @@ export interface LogEntry {
 
 export interface MatchConfig {
   /** 'generated' = procedural map from seed (default); the two hand-made maps remain as test maps. */
-  readonly mapId: 'generated' | 'greystone_pinecreek' | 'four_cities';
+  readonly mapId: 'generated' | 'greystone_pinecreek' | 'four_cities' | 'two_wings';
   readonly mapSize?: 'medium' | 'large';
   /** Force-size multiplier (default from rules.json proposed_defaults.army_scale). */
   readonly armyScale?: number;

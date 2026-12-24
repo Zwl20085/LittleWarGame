@@ -73,6 +73,8 @@ export function kindOf(u: Unit): GroupKind {
   const s = slotOf(u);
   return s === 'fixed' ? 'guard' : s === 'tank' ? 'armour' : s === 'howitzer' ? 'artillery' : 'infantry';
 }
+/** The full establishment of a group of `kind` (units). */
+export const establishmentOf = (kind: GroupKind): number => full(kind);
 const full = (kind: GroupKind): number => Object.values(GROUPS.establishment[kind]).reduce((a, b) => a + b, 0);
 
 export function registerOf(f: Faction): GroupRegister {

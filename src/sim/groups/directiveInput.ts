@@ -18,6 +18,12 @@ import type { OpOption, Stretch } from './forcePlan';
 export interface PlanPrefer {
   /** OpOption.id the player's direction points at. */
   option?: number;
+  /**
+   * 强制执行: the player INSISTS on `option` (a manual directive with a named direction, given forced). The plan begins it
+   * although its ratio is under the minimum (never with what the capital's floor needs) and does not give it up as
+   * outweighed while the order stands; the ratio is shown as a warning, not a refusal. Read in forcePlan.planForce.
+   */
+  force?: boolean;
   /** Stretch ids the player's direction names, nearest first. */
   stretches?: number[];
 }
@@ -47,7 +53,7 @@ export function directivePrefer(d: Directive, options: readonly OpOption[], stre
       const dist = Math.min(lineDist(d.axis, [o.entry, ...o.axis]), o.axis2 ? lineDist(d.axis, [...(o.entry2 ? [o.entry2] : []), ...o.axis2]) : Infinity);
       if (dist < near || (dist === near && best !== null && o.id < best.id)) { near = dist; best = o; }
     }
-    return best ? { option: best.id } : undefined;
+    return best ? { option: best.id, ...(d.manual && d.forced ? { force: true } : {}) } : undefined;
   }
   // the stretches the point or the line lies on: within a stretch's own length of its middle; at least the nearest
   const dOf = (s: Stretch): number => (d.line ? segDist(mid(s), d.line.a, d.line.b) : Math.hypot(mid(s).x - d.axis!.x, mid(s).z - d.axis!.z));

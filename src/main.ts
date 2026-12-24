@@ -68,7 +68,7 @@ function start(cfg: MatchConfig): void {
   }, 40);
 }
 
-// `?quick` skips the title (screenshots / iteration): `&map=1v1|4|gen`, `&size=large`, `&fog`, `&seed=`, `&spectate`.
+// `?quick` skips the title (screenshots / iteration): `&map=1v1|4|wings|gen`, `&size=large`, `&fog`, `&seed=`, `&spectate`.
 // It stays all-seeing unless `&fog` is given (the media/perf scripts rely on that); the menu's
 // Quick Battle itself is fought under fog of war.
 const params = new URLSearchParams(location.search);
@@ -76,11 +76,11 @@ const params = new URLSearchParams(location.search);
 if (params.has('command6')) COMMAND6_AB.on = true;
 if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === 'units') {
   const m = params.get('map');
-  const mapId: MatchConfig['mapId'] = m === '1v1' ? 'greystone_pinecreek' : m === 'gen' ? 'generated' : 'four_cities';
+  const mapId: MatchConfig['mapId'] = m === '1v1' ? 'greystone_pinecreek' : m === 'wings' ? 'two_wings' : m === 'gen' ? 'generated' : 'four_cities';
   start({
     mapId,
     mapSize: params.get('size') === 'large' ? 'large' : 'medium',
-    factions: mapId === 'greystone_pinecreek' ? 2 : Number(params.get('factions') ?? 4),
+    factions: mapId === 'greystone_pinecreek' || mapId === 'two_wings' ? 2 : Number(params.get('factions') ?? 4),
     teams: params.get('teams') === '2v2' ? '2v2' : 'ffa',
     infoMode: params.get('fog') !== null ? 'fog' : 'open',
     seed: Number(params.get('seed') ?? 7),

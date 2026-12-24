@@ -632,6 +632,8 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   }
   // (the strength it is judged against is the most it ever had: it survives every task, the one it mends under as well)
   x.seats0 = Math.max(old?.seats0 ?? 0, seatsOf(x).length);
+  // (given its attack again after it reported outmatched: it was committed at the odds it reported, and is outmatched anew only under those)
+  if (rolling && old!.phase === 'held' && old!.why === 'reason.group.outmatched' && old!.odds !== undefined) x.odds0 = old!.odds;
   // (who is out for a place finishes it, whatever the group is told next)
   if (old?.detach) { x.detach = {}; for (const k of Object.keys(old.detach)) if (x.seats[Number(k)]) x.detach[Number(k)] = old.detach[Number(k)]; }
   x.line0 = keep && old!.line0 !== undefined ? old!.line0 : seatsOf(x).filter(([, s]) => s.role === 'line').length;

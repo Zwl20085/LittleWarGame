@@ -3,6 +3,12 @@
  * key from here first while the switch is on; when the fronts are removed these replace the entries of the same key.
  */
 export const GROUPS_ZH: Record<string, string> = {
+  'dir.forceTip': '开启后，带方向的进攻总方针为强制命令：即使兵力比不足，统帅部也在该方向发起战役（保卫首都的兵力不动），命令有效期间不因敌军增援而放弃；兵力比作为警告显示',
+  'dir.forceOn': '强制执行：开 — 统帅部在你指定的方向发起战役，兵力不足也执行',
+  'dir.forceOff': '强制执行：关 — 统帅部兵力不足时不发起战役',
+  'log.directiveForced': '统帅部：总方针为强制命令，指定方向兵力不足也发起战役',
+  'hq.forced': '强制 · 兵力比 {ratio} : 1',
+  'hq.forcedWeak': '强制 · 兵力比 {ratio} : 1 ⚠ 兵力不足',
   'dir.tip.offensive': '统帅部的兵力计划优先进攻：集中战斗群发起战役（正面突破或钳形合围）；可点选方向，计划优先选该方向的方案',
   'dir.tip.advance': '统帅部自行权衡：兵力占优处进攻，不足处防守（默认）',
   'dir.tip.defend': '各战斗群固守，只对明显弱敌反击；可点选受威胁地点，该处的防线最先配足兵力',
@@ -20,6 +26,12 @@ export const GROUPS_ZH: Record<string, string> = {
 };
 
 export const GROUPS_EN: Record<string, string> = {
+  'dir.forceTip': 'On: an offensive directive with a direction is binding: the HQ begins the operation there although its ratio is too low (the capital\'s guard stays) and does not give it up when the enemy reinforces, while the order stands; the ratio is shown as a warning',
+  'dir.forceOn': 'Force on — the HQ begins the operation where you pointed, even with too little',
+  'dir.forceOff': 'Force off — the HQ begins no operation it cannot pay for',
+  'log.directiveForced': 'Supreme HQ: the directive is binding; the operation begins in the named direction even with too little',
+  'hq.forced': 'Forced · ratio {ratio} : 1',
+  'hq.forcedWeak': 'Forced · ratio {ratio} : 1 ⚠ too weak',
   'dir.tip.offensive': 'The HQ\'s force plan prefers the attack: it masses battle groups for an operation (a frontal breakthrough or a pincer); click a direction and the plan prefers the options there',
   'dir.tip.advance': 'The HQ weighs it itself: it attacks where it is stronger and holds where it is not (default)',
   'dir.tip.defend': 'The battle groups hold and counter-attack only a clearly weaker enemy; click a threatened place and the line there is manned in full first',

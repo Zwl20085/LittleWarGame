@@ -338,7 +338,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const ring = [cur.entry, cur.axis[1] ?? cur.entry, cur.axis[cur.axis.length - 1], cur.axis2?.[1] ?? cur.entry2!, cur.entry2!];
     if (m.op!.phase === 'assault' || trappedIn(world, f, ring).length > 0) offered.push(cur);
     else gone.push(cur.id);
-  } else if (!m.op && bold >= FORCE.envelopBold && force.length > 0) {
+  } else if (!m.op && force.length > 0) {
+    // (asked at every choice, whatever the boldness: the plan decides by each arm's superiority)
     const e = planEnvelop(world, f, force);
     if (e) {
       const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };

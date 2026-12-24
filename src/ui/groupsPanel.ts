@@ -1,8 +1,8 @@
 import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
-import { groupsOf } from '../sim/groups/battleGroups';
+import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
 import type { GameContext } from './context';
-import { h, PressGuard } from './dom';
+import { fmtTime, h, PressGuard } from './dom';
 import { lang, t } from './i18n';
 import { groupLabel as groupName } from './labels';
 
@@ -130,9 +130,11 @@ export class GroupsPanel {
     const w = this.ctx.match.world;
     const c = g.commanderId !== undefined && g.commanderId !== null ? w.unitAlive(g.commanderId) : null;
     const area = g.task?.area;
+    // (the side has a few commanders, each with the group where it counts; one who fell is replaced at the earliest `due`)
+    const due = registerOf(w.factions[this.ctx.playerId]).staff?.due.slice().sort((p, q) => p - q)[0];
     this.el.append(h('div', { class: 'row grp-btns' },
       h('button', { class: 'btn dr-btn', disabled: !area, onclick: (e: Event) => { e.stopPropagation(); if (area) this.ctx.renderer.rig.lookAt((area.a.x + area.b.x) / 2, (area.a.z + area.b.z) / 2); } }, t('group.gotoTask')),
-      h('span', { class: 'small' }, c ? t('group.commander', { hp: Math.round((c.hp / c.def.maxHp) * 100) }) : t('group.noCommander'))));
+      h('span', { class: 'small' }, `${t('group.size', { n: g.members.length, full: establishmentOf(g.kind) })} · ${c ? t('group.commander', { hp: Math.round((c.hp / c.def.maxHp) * 100) }) : due !== undefined ? t('group.commanderDue', { t: fmtTime(Math.max(0, due - w.time)) }) : t('group.noCommander')}`)));
     if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
   }
 }

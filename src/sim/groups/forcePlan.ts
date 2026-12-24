@@ -138,13 +138,13 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
   counterStruck?: number;
   /** How the last operations ended, newest last: 'reached' | 'sealed' | 'blocked' | 'reinforced' | 'objective gone' | 'directive' | 'pocket empty'. */
-  ended?: { id: number; kind: string; reason: string; at: number; age: number }[];
+  ended?: { id: number; kind: string; reason: string; at: number; age: number; /** The scale at the end: our worth on the axis, what is known there, and each first-echelon group's state. */ detail?: string }[];
   /** Places a group has taken and reported: its group is free even while the place's flag is not yet ours. */
   taken?: Record<string, boolean>;
   /** An option whose first echelon could not: what the defender could bring to it then. */
@@ -247,6 +247,8 @@ export interface ForcePlan {
 }
 
 interface Need {
+  /** Committed again together (the operation's `again`): part of what makes a task new, so that all get a new revision at one look. */
+  again?: number;
   key: string;
   kind: GroupTaskKind;
   area: Area;
@@ -361,9 +363,12 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const refused: string[] = [];
   const end = (reason: string): void => {
     const cur = m.op!;
-    (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since });
+    // (the scale at the end, for the trace: our worth on the axis, what is known there, each group's state)
+    const mine = groups.filter((g) => { const k = m.given[g.id] ?? ''; return k.startsWith(`attack:${cur.option.id}:`) || k.startsWith(`feed:${cur.option.id}:`); });
+    const detail = `ours ${Math.round(mine.reduce((n, g) => n + (g.state === 'spent' || g.state === 'cut' ? 0 : w(g)), 0))} of ${mine.length} groups (committed ${Math.round(cur.force ?? 0)}), known on the axis ${Math.round(cur.option.enemy + (cur.option.kind === 'envelop' ? cur.option.enemy2 ?? 0 : 0))}, again ${cur.again ?? 0}; ${mine.map((g) => `g${g.id} ${sOf(g, m.given[g.id] ?? '')}${g.reason ? `/${g.reason.replace('reason.group.', '')}` : ''} ${Math.round(w(g))}`).join(', ')}`;
+    (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since, detail });
     if (m.ended.length > 12) m.ended.shift();
-    if (reason === 'blocked' || reason === 'reinforced') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
+    if (reason === 'stopped' || reason === 'outweighed') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
     else { delete m.failed[cur.option.id]; delete m.failedForce?.[cur.option.id]; }
     for (const k of Object.keys(m.went)) if (k.startsWith(`exploit:${cur.option.id}`) || k.startsWith(`shoulder:${cur.option.id}`) || k.startsWith(`feed:${cur.option.id}`) || k.startsWith(`attack:${cur.option.id}:`)) delete m.went[k];
     m.op = null;
@@ -381,8 +386,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const feedKey = (k: number): string => `feed:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k) || m.given[g.id] === feedKey(k)));
     const sA = (g: BattleGroup): BattleGroup['state'] => { const k = m.given[g.id] ?? ''; return out(g) ? g.state : sOf(g, k); };
-    const worthOf = (a: BattleGroup[]): number => a.reduce((n, g) => n + (out(g) || sA(g) === 'blocked' ? 0 : w(g)), 0);
-    const outweighed = (): boolean => arms.some((a, k) => worthOf(a) < enemyOf(cur.option, k) * FORCE.loseRatio);
+    // (a blocked group counts with its worth: it stands there and binds the enemy; a spent or cut one does not)
+    const worthOf = (a: BattleGroup[]): number => a.reduce((n, g) => n + (out(g) ? 0 : w(g)), 0);
+    const insisted = !!inp.prefer?.force && inp.prefer.option === cur.option.id;
+    const outweighed = (): boolean => !insisted && arms.some((a, k) => worthOf(a) < enemyOf(cur.option, k) * FORCE.loseRatio);
     if (cur.phase === 'sealed') {
       if (offered) cur.option = { ...cur.option, ring: offered.ring ?? cur.option.ring };
       if (inp.gone?.includes(cur.option.id)) end('pocket empty');
@@ -408,20 +415,27 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       // (c) a group reports blocked or spent: with nobody left it is blocked; else the rest is weighed once
       // (only a group that has this task reports on it: a fresh operation is not judged on states from before it)
       const onIt = (g: BattleGroup): boolean => { const r = m.on?.[g.id]; return !!r && r.key === (m.given[g.id] ?? '') && g.task?.id === (inp.taskIds?.[r.id] ?? r.id); };
-      const news = all.filter((g) => onIt(g) && (sA(g) === 'blocked' || out(g)) && !(cur.reported ?? []).includes(g.id));
+      const since = (g: BattleGroup): boolean => cur.againAt === undefined || g.stateAt > cur.againAt;
+      const news = all.filter((g) => onIt(g) && since(g) && (sA(g) === 'blocked' || out(g)) && !(cur.reported ?? []).includes(g.id));
       // (c) a group reports blocked, outmatched or spent. ONE decision: the second echelon feeds the first when there
       // is one; else, with nobody left or outweighed by what he has there now, it is broken off; else those that
       // stand hold what they have (the executor holds its ground of itself: a pin in effect) and the rest go on.
       const behindIt = groups.filter((g) => (m.given[g.id] ?? '').startsWith(`exploit:${cur.option.id}`) && !out(g));
-      if (news.length > 0) {
+      if (insisted) { /* the order stands: reports are neither judged nor used up; they are read when it is taken back */ }
+      else if (news.length > 0) {
         cur.reported = [...(cur.reported ?? []), ...news.map((g) => g.id)];
         now();
         const liveAll = arms.reduce((n, a) => n + worthOf(a), 0) + behindIt.reduce((n, g) => n + w(g), 0);
         const needAll = arms.reduce((n, _, k) => n + enemyOf(cur.option, k) * minRatio, 0);
         // (feeding is worth it only when first and second together still carry the least against what he has there now)
-        if (behindIt.length > 0 && liveAll >= needAll) { cur.feed = true; cur.fed = true; }
-        else if (arms.some((a) => a.length === 0 || a.every((g) => sA(g) === 'blocked' || out(g)))) end('blocked');
-        else if (outweighed()) end('reinforced');
+        const stoppedAll = arms.some((a) => a.length > 0 && a.every((g) => out(g) || (sA(g) === 'blocked' && since(g))));
+        if (!insisted && arms.some((a) => a.length === 0 || a.every(out))) end('stopped');
+        else if (outweighed()) end('outweighed');
+        else if (behindIt.length > 0 && liveAll >= needAll) { cur.feed = true; cur.fed = true; }
+        // (stopped one after the other, and the whole still outweighs what is known there: once more, TOGETHER — a new
+        // revision for all, one go; stopped again after that, it has gained no ground and ends)
+        else if (stoppedAll && (cur.again ?? 0) === 0) { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
+        else if (stoppedAll && !insisted) end('stopped');
       } else if (arms.some((a) => a.length === 0)) end('recalled');
       // (b) the first echelon stands ready: go, or give up
       else if (!cur.judgedReady) {
@@ -432,7 +446,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         if (nReady > (cur.readyN ?? 0)) {
           cur.readyN = nReady;
           now();
-          if (outweighed()) end('reinforced');
+          if (outweighed()) end('outweighed');
           else if (arms.every((a, k) => a.every(rdy) || a.filter(rdy).reduce((n, g) => n + w(g), 0) >= enemyOf(cur.option, k) * minRatio * (cur.option.river ? FORCE.riverMul : 1))) cur.judgedReady = true;
         }
       }
@@ -456,12 +470,15 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const least = (o: OpOption): number => Math.max(taught(o), entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k) * minRatio * mul(o), 0));
     // (where the first echelon could not, not again against as much: an event, not a time)
     const fresh = (o: OpOption): boolean => taught(o) <= 0 || can(o) >= least(o);
-    const ok = inp.options.filter((o) => sound(o) && (o.kind === 'single' || inp.bold >= FORCE.envelopBold) && fresh(o) && can(o) >= least(o));
+    // (the form follows from ground and force: an envelopment is chosen when EACH arm has its superiority at its entry, whatever the sides are on the whole)
+    // (强制执行: the option the player insists on is begun under the minimum too, with what stands above the floors)
+    const forcedId = inp.prefer?.force ? inp.prefer.option : undefined;
+    const ok = inp.options.filter((o) => sound(o) && ((o.id === forcedId && can(o) > 0) || (fresh(o) && can(o) >= least(o))));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     // (the direction the player named goes before all of it)
     const named = inp.prefer?.option;
     ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (full(q) ? 1 : 0) - (full(p) ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
-    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : o.kind === 'envelop' && inp.bold < FORCE.envelopBold ? 'not bold' : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
+    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now, ...(ok[0].kind === 'single' && !ok[0].ground ? { through: true } : {}), ...(ok[0].kind === 'single' && !full(ok[0]) ? { limited: true } : {}) };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
@@ -566,7 +583,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (op && assault) {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((axis, k) => {
-      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first, axis, want: Math.max(enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
+      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, again: op.again ?? 0, kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first, axis, want: Math.max(enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     // (once the entry is taken the second echelon's ground is the objective too: a new task, up the axis; it goes
     // with the first echelon's `go`, never before)
@@ -798,7 +815,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const g of left.splice(0)) give(rest, g);
 
   // an operation whose arms cannot all be given their least is not begun: the next best option, or none
-  if (op && assault && op.since === inp.now && firstNeeds.some((n) => n.got < n.least!)) {
+  if (op && assault && op.since === inp.now && !(inp.prefer?.force && inp.prefer.option === op.option.id && firstNeeds.every((n) => n.got > 0)) && firstNeeds.some((n) => n.got < n.least!)) {
     m.op = null;
     const again = planForce({ ...inp, events: [], options: inp.options.filter((o) => o.id !== op.option.id) }, m);
     const mine = `#${op.option.id} its first echelon cannot be found: ${firstNeeds.map((n) => `${Math.round(n.got)} of ${Math.round(n.least!)}`).join(', ')}`;
@@ -974,7 +991,7 @@ function taskOf(m: PlanMemory, key: string, n: Need): GroupTask {
   const same = Math.max(FORCE.sameAreaM, n.area.depthM);
   const moved = !old || (!along && (dist(old.a, n.area.a) > same || dist(old.b, n.area.b) > same));
   // (hold, screen and pin are one standing on the same ground: the kind is read live by those who stand there, like the level)
-  const sig = `${n.kind === 'hold' || n.kind === 'screen' || n.kind === 'pin' ? 'line' : n.kind}:${n.supports ?? ''}`;
+  const sig = `${n.kind === 'hold' || n.kind === 'screen' || n.kind === 'pin' ? 'line' : n.kind}:${n.supports ?? ''}${n.again ? `:again${n.again}` : ''}`;
   const rec = !old ? { id: m.seq++, revision: 1, a: { ...n.area.a }, b: { ...n.area.b }, sig } : moved || old.sig !== sig ? { id: old.id, revision: old.revision + 1, a: moved ? { ...n.area.a } : old.a, b: moved ? { ...n.area.b } : old.b, sig } : old;
   m.tasks[key] = rec;
   // (an area that only trembled is given as it was: those below compare revisions, not coordinates)

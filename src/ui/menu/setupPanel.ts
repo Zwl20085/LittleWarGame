@@ -47,6 +47,7 @@ function mapColumn(s: SetupState, a: SetupActions, opt: Opt, preview: MapPreview
   return h('div', { class: 'mn-col map' },
     field(t('setup.map'), h('div', { class: 'seg-group wrap' },
       opt(t('map.generated'), 'generated' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v })),
+      opt(t('map.two_wings.short'), 'two_wings' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v, factions: 2 })),
       opt(t('map.four_cities.short'), 'four_cities' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v })),
       opt(t('map.greystone_pinecreek.short'), 'greystone_pinecreek' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v, factions: 2 })))),
     preview.el,

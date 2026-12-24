@@ -55,6 +55,11 @@ describe('setup state', () => {
     expect(s.doctrine).toBe('balanced');
     expect(s.aiDoctrines).toEqual(['random', 'random', 'random', 'random']);
   });
+  it('keeps the hand-made map for two sides, and its two sides', () => {
+    const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 4 }), def);
+    expect(s.mapId).toBe('two_wings');
+    expect(toConfig(s).factions).toBe(2);
+  });
   it('builds the same configs as the 5.0 menu', () => {
     const c = toConfig({ ...def, mapId: 'greystone_pinecreek', factions: 4, teams: '2v2' });
     expect(c.factions).toBe(2);

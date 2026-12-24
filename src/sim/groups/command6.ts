@@ -7,6 +7,7 @@ import { groupsOf, thinkGroups } from './battleGroups';
 import { COMMAND6_AB, type BattleGroup } from './contracts';
 import { thinkDirective } from './doctrineInput';
 import { thinkForce } from './forcePlanInput';
+import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
 import { thinkCommanders } from './groupCommanders';
@@ -38,6 +39,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkDirective(world, f);
   thinkForce(world, f);
+  opNews(world, f); // the events of the plan's operation, told to the side's own log (opNews.ts)
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
   stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a depot, a zone, a track: raidInput.ts)

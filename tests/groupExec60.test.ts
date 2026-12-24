@@ -699,8 +699,17 @@ describe('6.0 groupExec: an attacking group', () => {
     look(s);
     expect(groupPhase(s.g)).toBe('held');
     expect(s.g.reason).toBe('reason.group.outmatched');
-    // the strip asked is no wider than its front or 150 m a side
-    for (const a of asked) expect(a.depthM).toBeLessThanOrEqual(Math.max(GROUP_EXEC.areaMaxM, 4 * 30));
+    // given the attack again: it goes from where it stands at the odds it reported, and stays in it while they are no worse
+    attack(s, { go: true });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    look(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    s.enemy.push({ at: { x: 470, z: 10 }, value: 100 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('held');
+    // the strip asked ends at its next point: never the whole axis beyond it
+    for (const a of asked) expect(Math.max(a.a.x, a.b.x)).toBeLessThanOrEqual(1000);
   });
 
   it('head-on before the assault: an attack that meets more than itself on its way holds where it is and reports outmatched; a holder sends its detachments before it stands', () => {
