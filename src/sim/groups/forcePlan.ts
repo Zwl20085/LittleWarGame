@@ -152,6 +152,8 @@ export interface PlanMemory {
   breakIn?: { stretch: number; answer: 'strike' | 'fallback'; at: number } | null;
   /** Raids and escorts (raidInput.ts), and the line a contracted side holds (contractLine.ts): their own memories. */
   raids?: import('./raidInput').RaidMemory;
+  /** Rear guard by turns and relief in place (handOver.ts), between the table and the register. */
+  back?: import('./handOver').BackMemory;
   line?: import('./contractLine').HeldLine;
   /** Groups refitting: from `spent` until their strength is back (not until they stand somewhere). */
   refit?: Record<number, true>;

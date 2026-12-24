@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
-import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
+import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
 import { contractLine, insideLine, layOnLine } from '../src/sim/groups/contractLine';
 import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
 import { FORCE, type Stretch } from '../src/sim/groups/forcePlan';
 import { RAID, newRaidMemory, raidInput, raidUnfinished, stepRaids } from '../src/sim/groups/raidInput';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
+import { initTransport } from '../src/sim/rail';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -42,6 +43,14 @@ const troops = (n: number): readonly BattleGroup[] => {
   world.spatial.rebuild(world.aliveUnits);
   thinkGroups(world, world.factions[0]);
   return groupsOf(world, 0);
+};
+
+/** A railway of side 1, from its town in the south-east to its capital. */
+const railway = (): void => {
+  (world.factions[0] as { doctrine: string | null }).doctrine = 'attrition'; // (the one that raids railways)
+  Object.assign(world.map, { stations: [{ pos: { x: 2600, z: 2500 }, placeIdx: 4 }, { pos: { x: 5900, z: 1500 }, placeIdx: -2 }], rails: [{ a: 0, b: 1, pts: [{ x: 2600, z: 2500 }, { x: 3300, z: 1500 }, { x: 5900, z: 1500 }] }] });
+  initTransport(world);
+  expect(world.transport!.lines[0].heldBy).toBe(1);
 };
 
 describe('raids', () => {
@@ -138,6 +147,52 @@ describe('raids', () => {
     expect(groups.filter((g) => g.task?.kind === 'raid').map((g) => g.id)).toEqual(raiders.map((g) => g.id));
   });
 
+  it('a gun in position and a railway are targets too: not a gun on the move, and of the railway the point easiest to reach', () => {
+    const groups = troops(9);
+    const f = world.factions[0];
+    const offer = (): { what: string; target: number; area: { a: V2 } } | undefined => raidInput(world, f, newRaidMemory(), groups, line, worth).raids[0];
+    const [gun] = body(1, 'howitzer', { x: 3200, z: 1500 }, 1);
+    second();
+    expect(offer()).toMatchObject({ what: 'gun', target: gun.id, area: { a: { x: 3200, z: 1500 } } });
+    gun.moving = true;
+    expect(offer()).toBeUndefined();
+    gun.hp = 0;
+    railway();
+    world.tick = RAID.firstS.rail * world.tickHz;
+    second();
+    const r = offer()!;
+    expect([r.what, r.target]).toEqual(['rail', 0]);
+    expect(r.area.a.x).toBeGreaterThanOrEqual(2250 + RAID.rearM);
+    expect(r.area.a.x).toBeLessThan(3300);
+    world.transport!.lines[0].cut = true;
+    expect(offer()).toBeUndefined();
+  });
+
+  it.each(['gun', 'rail'] as const)('in the game: the raid on a %s does its work and is over', (what) => {
+    const groups = troops(14);
+    const gun = what === 'gun' ? body(1, 'howitzer', { x: 3200, z: 1500 }, 1)[0] : null;
+    if (gun) {
+      // (it is told to stay: the side's own plan would take a lone gun home)
+      thinkGroups(world, world.factions[1]);
+      const g = groupsOf(world, 1).find((x) => x.members.includes(gun.id))!;
+      setTask(world, g, { kind: 'support', area: { a: { ...gun.pos }, b: { ...gun.pos }, depthM: 60 }, facing: Math.PI, level: 1, byPlayer: true });
+    } else railway();
+    world.tick = (what === 'rail' ? RAID.firstS.rail : 0) * world.tickHz;
+    let raider = 0;
+    let doneAt = -1;
+    let over = -1;
+    for (let s = 0; s < 600 && over < 0; s++) {
+      for (let k = 0; k < world.tickHz; k++) step(match);
+      const g = groups.find((x) => x.task?.kind === 'raid');
+      if (g && raider === 0) raider = g.id;
+      if (doneAt < 0 && (gun ? gun.hp <= 0 : world.transport!.lines[0].cut)) doneAt = s;
+      if (doneAt >= 0 && !groups.some((x) => x.id === raider && x.task?.kind === 'raid')) over = s;
+    }
+    expect(raider).toBeGreaterThan(0);
+    expect(doneAt).toBeGreaterThan(0);
+    expect(over).toBeGreaterThanOrEqual(doneAt);
+  }, 120_000);
+
   it('in the game: the raiders go through to a zone behind his line, he loses it, and they come home', () => {
     const groups = troops(14);
     for (const u of body(1, 'infantry', { x: 2650, z: 520 }, 10)) u.ammo = 1;
@@ -161,26 +216,92 @@ describe('raids', () => {
 });
 
 describe('escorts', () => {
-  it('a road on which a truck was hit is held across for as long as it is known; the front is not a road', () => {
-    const groups = troops(9);
+  const road = (n = 9) => {
+    const groups = troops(n);
     const f = world.factions[0];
+    (world.config as { infoMode: string }).infoMode = 'fog';
     const m = newRaidMemory();
     const [t] = body(0, 'supply_truck', { x: 1000, z: 1500 }, 1);
     t.path = [{ x: 1800, z: 1500 }];
     t.pathIdx = 0;
+    const foe = body(1, 'infantry', { x: 1050, z: 1700 }, 1)[0];
+    world.visibleTo[0].add(foe.id);
     second();
     f.trucksUnderFire = [{ id: t.id, at: world.time }];
-    const [e] = raidInput(world, f, m, groups, line, worth).escorts;
-    expect(dist(e.area.a, e.area.b)).toBeCloseTo(RAID.roadM, 3);
-    expect(Math.abs(e.area.a.z - 1500)).toBeLessThan(1);
+    const look = (): number[] => raidInput(world, f, m, groups, line, worth).escorts.map((x) => x.id);
+    return { groups, f, m, t, foe, look };
+  };
+
+  it('a road on which a truck was hit is held across, however long nothing happens; it ends when the raider is dead, or seen elsewhere, or no longer where he was', () => {
+    for (const end of ['dead', 'elsewhere', 'gone'] as const) {
+      match = emptyMatch(data, map, places, 1, 900, 1);
+      world = match.world;
+      (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
+      const { f, m, t, foe, look } = road();
+      const [id] = look();
+      const e = m.escorts[0];
+      expect(dist(e.area.a, e.area.b)).toBeCloseTo(RAID.roadM, 3);
+      expect(Math.abs(e.area.a.z - 1500)).toBeLessThan(1);
+      expect(JSON.parse(JSON.stringify(m))).toEqual(m);
+      // the truck is lost, the raider out of sight: no time ends it
+      t.hp = 0;
+      f.trucksUnderFire = [];
+      world.visibleTo[0].delete(foe.id);
+      foe.pos.z = 2300;
+      world.tick += 3000 * world.tickHz;
+      second();
+      expect(look()).toEqual([id]);
+      if (end === 'dead') foe.hp = 0;
+      if (end === 'elsewhere') world.visibleTo[0].add(foe.id);
+      if (end === 'gone') { body(0, 'infantry', { x: 1040, z: 1690 }, 1); second(); }
+      expect(look()).toEqual([]);
+    }
+  });
+
+  it('it ends when a truck has gone through unhurt, not by one that is hit there; and when nobody is there and none is to come', () => {
+    const { f, m, t, foe, look } = road();
+    const [id] = look();
+    // the truck that was hit drives off: that is no proof
+    t.pos.x = 1500;
     second();
-    expect(raidInput(world, f, m, groups, line, worth).escorts.map((x) => x.id)).toEqual([e.id]);
-    world.tick += (RAID.hitS + 1) * world.tickHz;
-    expect(raidInput(world, f, m, groups, line, worth).escorts).toEqual([]);
+    f.trucksUnderFire = [];
+    expect(look()).toEqual([id]);
+    t.pos.x = 1000;
+    second();
+    expect(look()).toEqual([id]);
+    t.pos.x = 1500;
+    second();
+    expect(look()).toEqual([]);
+    // no raider was seen at all, the truck is lost: held until the place is in sight, empty, with no truck to come
+    foe.hp = 0;
+    t.pos.x = 1450; // (out of sight of the town)
+    second();
+    f.trucksUnderFire = [{ id: t.id, at: world.time }];
+    const [id2] = look();
+    expect(m.escorts[0].foes).toEqual({});
+    t.hp = 0;
+    second();
+    f.trucksUnderFire = [];
+    expect(look()).toEqual([id2]);
+    body(0, 'infantry', { x: 1460, z: 1520 }, 1);
+    second();
+    expect(look()).toEqual([]);
+  });
+
+  it('the front is not a road, and raids and escorts share one limit', () => {
+    const { f, t, look, groups, m } = road();
+    const [truck] = body(1, 'supply_truck', { x: 3100, z: 1500 }, 1);
+    world.visibleTo[0].add(truck.id);
+    second();
+    f.trucksUnderFire = [{ id: t.id, at: world.time }];
+    const both = raidInput(world, f, m, groups, line, worth);
+    expect([both.escorts.length, both.raids.length]).toEqual([1, 0]);
+    expect(raidInput(world, f, newRaidMemory(), groups.slice(0, 5), line, worth).escorts).toEqual([]);
+    m.escorts = [];
     t.pos.x = 2100;
     second();
     f.trucksUnderFire = [{ id: t.id, at: world.time }];
-    expect(raidInput(world, f, m, groups, line, worth).escorts).toEqual([]);
+    expect(look()).toEqual([]);
   });
 });
 

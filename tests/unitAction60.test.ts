@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
+import { nameEnemy, orderedTarget } from '../src/sim/groups/fireOrder';
+import { foesInReachOf } from '../src/sim/groups/proposePlace';
+import { look } from '../src/sim/groups/unitContext';
+import { assignJob, dropJob } from '../src/sim/structures';
 import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -127,6 +131,21 @@ describe('6.0 unitAction: fight', () => {
     }
   });
 
+  it('an anti-tank gun without armour to shoot at goes for guns and works, not for foot far off', () => {
+    const g = squad(f, 0, 'at_gun', at(f, -100));
+    give(g, 'fireSupport', line(-60, -50, 50, 60));
+    const foot = squad(f, 1, 'infantry', at(f, 30, 30));
+    const mg = squad(f, 1, 'mg', at(f, 30, -30));
+    foot.ammo = 0;
+    mg.ammo = 0;
+    Object.assign(mg, { fixed: true }); // (or it goes back for ammunition)
+    run(f, 2);
+    const seen = foesInReachOf(look(f.world, g));
+    expect(seen.map((e) => e.id)).toEqual([mg.id]);
+    run(f, 120, () => f.shots.some((s) => s.u === g));
+    expect(f.shots.some((s) => s.u === g)).toBe(true);
+  });
+
   it('an anti-tank gun in a duel: it stays on the gun and shoots; only losing badly takes it off', () => {
     let hits = 0;
     let fled = 0;
@@ -230,6 +249,60 @@ describe('6.0 unitAction: fight', () => {
     run(f, 60, undefined, () => { if (u.act6?.p.kind === 'fight') stops++; });
     expect(stops).toBe(0);
     expect(dist(u.pos, at(f, 60, -40))).toBeLessThan(120);
+  });
+});
+
+describe('6.0 fire orders (groups/fireOrder.ts)', () => {
+  it('a lane names the enemy most of its squads can fire at, and keeps the name while he is pinned', () => {
+    const a = squad(f, 0, 'infantry', at(f, 0, 0));
+    const b = squad(f, 0, 'infantry', at(f, 0, 30));
+    const both = squad(f, 1, 'infantry', at(f, 80, 15));
+    squad(f, 1, 'infantry', at(f, 20, -100)); // (nearer to the first, out of range of the second)
+    const lane = { members: [a.id, b.id], dir: 0 };
+    run(f, 2);
+    expect(nameEnemy(f.world, 0, lane, undefined)).toBe(both.id);
+    both.suppression = 100;
+    both.moraleState = 'pinned';
+    expect(nameEnemy(f.world, 0, lane, both.id)).toBe(both.id);
+  });
+
+  it('the name ends when he breaks, or when the whole lane is beyond him; one of two squads beyond is not enough', () => {
+    const a = squad(f, 0, 'infantry', at(f, 0));
+    const b = squad(f, 0, 'infantry', at(f, 60));
+    const foe = squad(f, 1, 'infantry', at(f, 30, 20));
+    run(f, 1);
+    a.pos = { ...a.pos, ...at(f, 0) };
+    const lane = { members: [a.id, b.id], dir: 0 };
+    expect(nameEnemy(f.world, 0, lane, foe.id)).toBe(foe.id);
+    expect(nameEnemy(f.world, 0, { members: [b.id], dir: 0 }, foe.id)).toBe(undefined);
+    foe.routing = true;
+    expect(nameEnemy(f.world, 0, lane, foe.id)).toBe(undefined);
+  });
+
+  it('a weapon takes a named enemy that is not held down before one that is', () => {
+    const mg = squad(f, 0, 'mg', at(f, 0));
+    const near = squad(f, 1, 'infantry', at(f, 60, -10));
+    const far = squad(f, 1, 'infantry', at(f, 90, 10));
+    run(f, 1);
+    near.moraleState = 'normal'; far.moraleState = 'normal';
+    expect(orderedTarget(f.world, mg, null, [near.id, far.id])?.id).toBe(near.id);
+    near.moraleState = 'pinned';
+    expect(orderedTarget(f.world, mg, null, [near.id, far.id])?.id).toBe(far.id);
+    expect(orderedTarget(f.world, mg, null, [])).toBe(null);
+  });
+});
+
+describe('6.0 unitAction: engineers', () => {
+  it("an engineer's job outside his area is his place while it lasts; then his area calls him back", () => {
+    const u = squad(f, 0, 'engineer', at(f, 60));
+    give(u, 'standBy', disc(at(f, -60), 30));
+    const fort = work(f, 0, 'trench', at(f, 62), 0);
+    fort.progress = 0.2;
+    assignJob(f.world, u, fort, 'rear', true);
+    run(f, 2, undefined, () => expect(u.act6?.p.by).not.toBe('place.area'));
+    dropJob(u);
+    run(f, 60, () => inArea(u.pos, u.order6!.area));
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 });
 

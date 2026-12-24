@@ -63,6 +63,8 @@ export const CONVOY = {
 export const SUPPLY_PLAN = {
   /** A front is sent trucks while the cargo of those out for it is below its outstanding need + this many truck loads. */
   reserveLoads: 4,
+  /** 6.0 missions of battle groups: and never more than this many complete refills of the mission's units (Mission.capacity). */
+  reserveFills: 2,
   /** Backstop: at most one truck out for a front per this many of its units, and at least minTrucks. */
   unitsPerTruck: 10,
   minTrucks: 2,
@@ -205,10 +207,11 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { front
       if (!out) outs.set(m.key, (out = outFor(trucks, m.key, u)));
       const dFactor = 1 + dist(u.pos, m.point) / 1400;
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
-      // (6.0 a mission of battle groups: the reserve standing at it is never more than its units hold when full. A
-      // front had one reserve of reserveLoads; its ground is now several missions, and each, even one of 9 squads,
-      // drew the whole reserve: 3 full trucks stood by 9 squads that needed nothing, lab supply-two-fronts.)
-      const reserve = Math.min(SUPPLY_PLAN.reserveLoads * load, m.capacity ?? Infinity);
+      // (6.0 a mission of battle groups: the reserve standing at it is never more than reserveFills refills of its
+      // units. A front had one reserve of reserveLoads; its ground is now several missions, and each, even one of 9
+      // squads, drew the whole reserve: 3 full trucks stood by 9 squads that needed nothing, lab supply-two-fronts.
+      // One refill only was too little for a body in contact: 79 % against 93 % at 80 %+, lab supply-in-contact.)
+      const reserve = Math.min(SUPPLY_PLAN.reserveLoads * load, (m.capacity ?? Infinity) * SUPPLY_PLAN.reserveFills);
       const room = (m.need + reserve + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
       // (orderPriority.ts: of two parties the one on the command of the higher level is filled first)
       const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(f, m) : 0;

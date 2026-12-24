@@ -15,6 +15,7 @@ import { GROUP_EXEC } from './groupExec';
 import { planStyle } from './doctrineInput';
 import { contractLine, insideLine, layOnLine } from './contractLine';
 import { answerDirective } from './directiveAnswer';
+import { handOver } from './handOver';
 import { newRaidMemory, raidInput } from './raidInput';
 import { siegeRing } from './siegeRing';
 import { pointSeen } from '../fogview';
@@ -403,11 +404,13 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     if (m.out.homeAlert) f.command.homeThreat.bearing = homeBearing(world, f) ?? f.command.homeThreat.bearing;
   }
   const alive = new Set<number>();
+  // (a270's hand-over: a line that goes back goes by turns; a group replaced on its stretch stays until it is relieved)
+  const table = handOver(inp.groups, plan.tasks, m);
   for (const g of inp.groups) {
     alive.add(g.id);
     g.merged.length = 0;
     g.refill = plan.refill.get(g.id) ?? 1;
-    const t = plan.tasks.get(g.id);
+    const t = table.get(g.id);
     if (!t || g.task?.byPlayer) continue;
     const sig = `${t.id}:${t.revision}`;
     if (told[g.id] === sig && g.task) {

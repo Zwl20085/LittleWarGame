@@ -12,7 +12,7 @@ import { onRepairDuty } from '../bridgeRepair';
 import { jobOf } from '../structures';
 import { onTransportJob } from '../transportjobs';
 import { proposeGun } from './groupFires';
-import { inArea } from './groupExec';
+import { inArea, namedBy } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
 import { FRONTAGE } from '../sectorTable';
 import { refreshTrenchSlot } from '../trenchSlots';
@@ -57,9 +57,11 @@ export function foesInReachOf(c: Ctx): Unit[] {
   if (range <= 0) return [];
   const mid = middle(area);
   const reach = { ...area, depthM: area.depthM + range };
+  // (a weapon of the group looks first at the enemies its lanes want held down: fireOrder.ts)
+  const named = (c.task?.role === 'base' || c.task?.role === 'support') && u.def.id !== 'at_gun' ? namedBy(world, u.owner, c.task.groupId) : [];
   return world.spatial.queryOwners(mid.x, mid.z, dist(area.a, area.b) / 2 + reach.depthM, hostileMask(world, u.owner), SC)
     .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && (u.def.id !== 'at_gun' || forAtGun(e)) && world.knows(u.owner, e))
-    .sort((a, b) => dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
+    .sort((a, b) => Number(named.includes(b.id)) - Number(named.includes(a.id)) || dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
 }
 
 /** No enemy known: what the base of fire is to fire at is its group's objective. */

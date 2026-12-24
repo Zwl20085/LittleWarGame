@@ -81,6 +81,9 @@ const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) 
 
 afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true }));
 
+/** CPU milliseconds this process has used (user + system). */
+const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+
 describe('the denial field and the trace (supplyField.ts)', () => {
   it('with no enemy known every ground with a way home is open, and the static grid knows the road', () => {
     const { world } = field();
@@ -225,11 +228,11 @@ describe('the denial field and the trace (supplyField.ts)', () => {
     for (let i = 0; i < 8; i++) buildField(world, 0);
     PROFILE.on = true;
     for (const k of Object.keys(PROF)) PROF[k] = 0;
-    const t0 = performance.now();
+    const t0 = cpuMs(); // (CPU time of this process: the machine is shared, wall time says nothing)
     const N = 30;
     let stamps = 0;
     for (let i = 0; i < N; i++) stamps = buildField(world, 0).stamps;
-    const ms = (performance.now() - t0) / N;
+    const ms = (cpuMs() - t0) / N;
     PROFILE.on = false;
     const g = staticGrid(world);
     // eslint-disable-next-line no-console
@@ -254,7 +257,7 @@ describe('the denial field and the trace (supplyField.ts)', () => {
     for (const k of Object.keys(PROF)) PROF[k] = 0;
     const N = 20;
     const times: number[] = [];
-    for (let i = 0; i < N; i++) { const t0 = performance.now(); buildField(world, 0); times.push(performance.now() - t0); }
+    for (let i = 0; i < N; i++) { const t0 = cpuMs(); buildField(world, 0); times.push(cpuMs() - t0); }
     PROFILE.on = false;
     times.sort((a, b) => a - b);
     const g = staticGrid(world);

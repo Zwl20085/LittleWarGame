@@ -21,9 +21,9 @@
 | 6 | 城镇驻军；进驻工事 | `command.assignGarrisons`、`structures.seekGarrison`、`trenchManning` | 群派出分遣队守区域内的城镇；`work.man` 进驻碉堡、地堡；战壕是普通阵位 | 已写 | 战斗群、单位层 |
 | 7 | 就地挖掘 | `sectors.digIn`、`fortplans.planFrontLines` | `work.dig`：守地的班到位后挖一次 | 已写 | 单位层 |
 | 8 | 后方：清剿、追剿、封堵出口、渗透 | `rearTask`、`roamHunt`、`exitBlock`、`infiltration.infiltrationDuty` | 区域内由本群预备队清剿。所有区域之外由 `groups/rearAnswer.ts` 指定一个群：最近的预备群，没有就是最近的、没在交战的守地群；它派出预备席位，其余不动。固定火力（`guard`）只守原地。总开关打开时不再给部队标 `hunt`、`screen`。封堵出口：围城的两个 `block` 任务站在敌方首都最繁忙的两条出路上（不含我方自己进攻的那条），见 `siegeRing.ts`；没有围城时不封 | 已写 | `rearAnswer.ts`、`siegeRing.ts` |
-| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | `raidInput.ts` 提出目标，计划用剩下的群去做（装甲群以轻型坦克为主，或没有守在受攻击地段的步兵群）。目标：已看见的卡车、仓库等经济建筑、经济区、阵地上的火炮、铁路；守备强或路上敌人多的不去；同时最多占步兵与装甲群数的 12%（九个群起才有一个）。频率和目标种类按学说。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路，情况消失后撤。频率、距离沿用旧数字 | 已写 | `raidInput.ts`、兵力计划 |
-| 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替；多个群一起后撤没有掩护 | 部分 | 战斗群 |
-| 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有 | 部分 | 兵力计划 |
+| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | `raidInput.ts` 提出目标，计划用剩下的群去做（装甲群以轻型坦克为主，或没有守在受攻击地段的步兵群）。目标：已看见的卡车、仓库等经济建筑、经济区、阵地上的火炮、铁路；守备强或路上敌人多的不去；袭扰和护送合计最多占步兵与装甲群数的 12%（九个群起才有一个）。频率和目标种类按学说。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路。由事件结束：袭扰者死亡、在别处被看见或已不在原处；有卡车未挨打通过；那里看得见、没有敌人也没有卡车要来；那段路不再在防线后方。频率、距离沿用旧数字 | 已写 | `raidInput.ts`、兵力计划 |
+| 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替。多个群一起后撤由 `handOver.ts` 安排：隔一个走一个，每次一段（400 米），走的站稳后留守的才走，越过他们再走一段 | 已写 | `handOver.ts` |
+| 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有。换防：接替的群在地段上站稳后，原来的群才离开；被迂回、受阻、打残或被切断的不等 | 部分 | 兵力计划、`handOver.ts` |
 | 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 已写 | `groups/groupCommanders.ts` |
 | 13 | 总部的态势与方针 | `command.assessMood`、`directive.chooseDirective`、`doctrineai` | 计划每次思考把 `finishTarget`、`aggression`、`need`、首都警报（有无、方向、敌方价值）写进 `f.command`，旧读者照常读。总方针由总部自己选，四种学说作用于计划与经济：见第 8 节 | 已写 | 兵力计划、`doctrineInput.ts` |
 | 14 | 反击 | `defence.thinkReserves`、`theatre.counterStrike` | 预备队胜过突入之敌时向它进攻 | 已写 | 兵力计划 |
@@ -197,7 +197,7 @@
 | `garrisonPosts51` | 一个城镇的守军分散在全镇，不挤在一点 | `groupExec60`（环形防守） |
 | `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 进战壕在 `unitAction60`，各班挖一次在 `groupWorks60`；没开工的退钱没有 |
 | `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | `playerOrders60`、`groupDemand60`；收费与退款仍由原测试覆盖 |
-| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`（护送没有数量上限，只用剩下的群）；学说在 `doctrineInput60` |
+| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`；学说在 `doctrineInput60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 

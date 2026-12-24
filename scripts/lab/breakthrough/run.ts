@@ -740,6 +740,14 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   }
   if (c6) for (const [k, v] of Object.entries(EXEC_STATS)) counts[`orders: ${k}`] = v - (stats0[k] ?? 0);
   counts['orders: attacker and defender unit-minutes'] = Math.round(unitS / 60);
+  for (const x of shoulders) {
+    // (why a shoulder is not done: an enemy met before its area, known enemies standing on the area, its assault seats outside the area)
+    const t = x.task; const e = x.exec;
+    if (!t || !e) continue;
+    const on = D.filter((u) => alive(u) && inArea(u.pos, t.area));
+    const seats = x.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && e.seats[u.id]?.role === 'assault');
+    counts[`shoulder ${x.name} ${x.state}/${groupPhase(x)}: ground ${e.ground ? 'set' : 'none'}, defenders on its area ${on.length} (known ${on.filter((u) => w.knows(0, u)).length}, routing ${on.filter((u) => u.routing).length}), assault seats ${seats.length} of which in the area ${seats.filter((u) => inArea(u.pos, t.area)).length}, routing ${seats.filter((u) => u.routing).length}, aims ${Object.keys(e.aims ?? {}).length}`] = 1;
+  }
   counts['squads: unit-seconds'] = squads.s; counts['squads: firing within 3 s'] = squads.fire;
   if (retasked > 0) counts['groups: attack given again after blocked'] = retasked;
   if (c6) for (const [k, v] of Object.entries(idle)) counts[`groups: ${k}`] = v;

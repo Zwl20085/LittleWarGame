@@ -7,6 +7,7 @@ import { VETO, targetBias } from '../tacticsTarget';
 import type { Unit } from '../types';
 import { dist } from '../vec';
 import type { World } from '../world';
+import { namedBy } from './groupExec';
 
 /**
  * 6.0 FIRE ORDERS (docs/ARCHITECTURE_6.md): a lane of an assault names ONE enemy to be held down until he is pinned; then
@@ -54,7 +55,9 @@ export function nameEnemy(world: World, owner: number, lane: Lane, now: number |
       else seen.set(t.id, { t, n: 1, d });
     }
   }
-  // The one most squads can fire at; of these the nearest.
+  // One that a neighbour lane holds down already, for two or three rifle squads alone pin nobody; else the one most squads can fire at; of these the nearest.
+  const gid = squads[0].order6?.groupId;
+  if (gid !== undefined) for (const id of namedBy(world, owner, gid)) { const s = seen.get(id); if (s) s.n += lane.members.length; }
   let best: { t: Unit; n: number; d: number } | null = null;
   for (const s of seen.values()) if (!best || s.n > best.n || (s.n === best.n && (s.d < best.d || (s.d === best.d && s.t.id < best.t.id)))) best = s;
   return best?.t.id;

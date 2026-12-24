@@ -424,7 +424,7 @@ describe('6.0 groupExec: an attacking group', () => {
     const s = scene({ infantry: 6 }, { x: -50, z: 0 });
     const foe = { at: { x: 600, z: -120 }, value: 100 };
     s.enemy.push(foe);
-    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: () => (s.enemy[0] ? s.enemy[0].at : null) };
+    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: (_o, _from, area, margin) => s.enemy.find((e) => inArea(e.at, { ...area, depthM: area.depthM + margin }))?.at ?? null };
     attack(s, { go: true, echelon: 1 });
     look(s);
     for (let k = 0; k < 6 && groupPhase(s.g) !== 'assault'; k++) { arrive(s); look(s); }

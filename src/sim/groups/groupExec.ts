@@ -382,6 +382,9 @@ function holdArea(seat: Seat, area: Area, facing: number): Area {
   return back(place(mid(area), GROUP_EXEC.areaMaxM), facing, GROUP_EXEC.rearBackM, GROUP_EXEC.areaMaxM);
 }
 
+/** Nobody known stands ON the area. (`enemyOn` is a circle round it: over a long stretch it would count the next row behind.) */
+const nobodyOn = (view: ExecView, owner: number, area: Area): boolean => (view.enemyNearest ? !view.enemyNearest(owner, mid(area), area, 0) : view.enemyOn(owner, area, 0) <= 0);
+
 /** What the assault goes for now: the enemy met on the way, else the objective. */
 const targetOf = (x: GroupExec, task: GroupTask): Area => x.ground ?? task.area;
 
@@ -785,7 +788,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     // enemy met before the objective: base and lanes are laid on him; when that ground is clear, on the next, or on the objective
     if (view.enemyNearest) {
       const n = groundFor(view, g, task, x);
-      const cleared = !!x.ground && view.enemyOn(g.owner, x.ground, 0) <= 0;
+      const cleared = !!x.ground && nobodyOn(view, g.owner, x.ground);
       const nearer = !!n && (!x.ground || (!!x.start && dist(x.start, mid(n)) + x.ground.depthM < dist(x.start, mid(x.ground))));
       if (cleared || nearer) {
         x.ground = n;
@@ -851,7 +854,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         const s = x.seats[id];
         const lane = laneArea(tgt, task.facing, s.lane, s.of, 0, task.area.depthM);
         if (aims[id]) { if (view.enemyOn(g.owner, place(aims[id], GROUP_EXEC.areaMinM), 0) <= 0) { delete aims[id]; fresh = true; } else continue; }
-        if (!inArea(m.pos, lane) || view.enemyOn(g.owner, lane, 0) > 0) continue;
+        if (!inArea(m.pos, lane) || !nobodyOn(view, g.owner, lane)) continue;
         // (on the ground it is to clear, not round it: who chases beyond its ground is never back on it, and the task never ends)
         const p = view.enemyNearest(g.owner, m.pos, tgt, 0);
         // (never behind the squad: what stands there is the business of who follows)
@@ -924,7 +927,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       const o = mid(task.area);
       const h = { x: (x.front!.b.x - x.front!.a.x) / 2, z: (x.front!.b.z - x.front!.a.z) / 2 };
       x.won = lengthOf(task.area) >= 1 ? { a: { x: o.x - h.x, z: o.z - h.z }, b: { x: o.x + h.x, z: o.z + h.z }, depthM: task.area.depthM } : null;
-    } else if (task.kind !== 'raid' && there && view.enemyOn(g.owner, task.area, 0) <= 0) x.phase = 'over';
+    // (clear: nobody known stands ON the area; `enemyOn` is a circle round it and would count the next row behind a long stretch)
+    } else if (task.kind !== 'raid' && there && nobodyOn(view, g.owner, task.area)) x.phase = 'over';
   }
   if (x.phase === 'boundA' && bodyIn(view, ids.filter((id) => { const s = x!.seats[id]; return s.half === 0 || s.role !== 'line'; }), (m) => inArea(m.pos, areaOf(m)))) x.phase = 'boundB';
   else if (x.phase === 'boundB' && bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m)))) x.phase = 'over';
