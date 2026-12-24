@@ -1,5 +1,6 @@
 import { profileOf, setEnemyBroken, type DoctrineProfile } from './doctrines';
 import { isCombatant } from './formulas';
+import { COMMAND6_AB } from './groups/contracts';
 import type { DirectiveKind, Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -189,11 +190,13 @@ function battleTarget(world: World, f: Faction, p: DoctrineProfile, a: Armies): 
   let best: { target: number; axis: V2; enemy: number } | null = null;
   for (const e of world.factions) {
     if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id)) continue;
-    for (const s of e.fronts) {
-      const v = enemyAt(world, f, s.front, DOCTRINE_AI.lineR);
+    // (6.0 command structure: there are no fronts; a body is looked for at the places its side holds, which are what the plan can go for)
+    const spots = COMMAND6_AB.on ? world.objectives.filter((o) => o.owner === e.id).map((o) => o.pos) : e.fronts.map((s) => s.front);
+    for (const at of spots) {
+      const v = enemyAt(world, f, at, DOCTRINE_AI.lineR);
       if (v < DOCTRINE_AI.minBattle || body < v * p.attack_ratio) continue;
-      if (enemyAt(world, f, s.front, DOCTRINE_AI.isolationR) > v * DOCTRINE_AI.isolationMul) continue;
-      if (!best || v > best.enemy) best = { target: e.id, axis: { ...s.front }, enemy: v };
+      if (enemyAt(world, f, at, DOCTRINE_AI.isolationR) > v * DOCTRINE_AI.isolationMul) continue;
+      if (!best || v > best.enemy) best = { target: e.id, axis: { ...at }, enemy: v };
     }
   }
   return best ? { ...best, target: -1 } : null;

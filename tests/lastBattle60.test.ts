@@ -50,13 +50,16 @@ describe('two sides are left', () => {
     thinkCommand6(w, f);
     expect(f.command.finishTarget).toBe(1);
     expect(kinds(w, 0)).toContain('attack');
-    expect(kinds(w, 0).filter((k) => k === 'block').length).toBe(2);
-    const ring = groupsOf(w, 0).filter((g) => g.task?.kind === 'block');
-    for (const g of ring) expect(dist(g.task!.area.a, w.hqPos(1))).toBeLessThan(600);
     const told = (): string => groupsOf(w, 0).map((g) => `${g.id}:${g.task?.id}:${g.task?.revision}`).join(' ');
     const before = told();
     for (let i = 0; i < 5; i++) { second(w); thinkCommand6(w, f); expect(f.command.finishTarget).toBe(1); }
     expect(told()).toBe(before);
+    // (the ring is closed once the first echelon is through the ground before the capital: ARCHITECTURE_6.md 6.10)
+    for (const g of groupsOf(w, 0)) if (g.task?.kind === 'attack') g.state = 'done';
+    thinkForce(w, f);
+    const ring = groupsOf(w, 0).filter((g) => g.task?.kind === 'block');
+    expect(ring.length).toBe(2);
+    for (const g of ring) expect(dist(g.task!.area.a, w.hqPos(1))).toBeLessThan(600);
   });
 
   /** Until the war is over or `s` seconds have gone. */

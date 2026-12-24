@@ -8,7 +8,7 @@ import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { h } from './dom';
 import { t } from './i18n';
-import { frontLabel } from './labels';
+import { nearestBodyLabel } from './labels';
 
 /** Shorter stretches are rifle pits, not lines worth a row (m). */
 const MIN_LINE_M = 40;
@@ -18,8 +18,7 @@ const EVERY_S = 1;
 /** Where a line is: the capital's own, else its nearest front. */
 function placeOf(w: World, f: Faction, line: BeltLine): string {
   if (dist(line.mid, w.hqPos(f.id)) <= HOME.worksRadiusM + 100) return t('belt.capital');
-  const near = [...f.fronts].sort((a, b) => dist(a.front, line.mid) - dist(b.front, line.mid) || a.id - b.id)[0];
-  return near ? frontLabel(w, f.id, near.id) : t('zone.unheld');
+  return nearestBodyLabel(w, f.id, line.mid) ?? t('zone.unheld'); // (the nearest front; with the 6.0 battle groups the nearest group)
 }
 
 /**

@@ -11,6 +11,11 @@ import type { World } from '../world';
 import { groupsOf, setTask, slotOf } from './battleGroups';
 import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask, type Level } from './contracts';
 import { firingArea, preparationOf } from './groupFires';
+import { GROUP_EXEC } from './groupExec';
+import { planStyle } from './doctrineInput';
+import { siegeRing } from './siegeRing';
+import { pointSeen } from '../fogview';
+import { FORMATION } from '../formationTable';
 import { FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
 import { matchStretches, newStretchBook, type StretchEvent } from './stretches';
 
@@ -47,6 +52,8 @@ export const FORCE_IN = {
   capitalBonusM: 2000,
   /** Home: the enemy known within this of the capital is its threat (m); the capital's own ground. */
   homeM: 900,
+  /** So many known enemy units near the capital are a body. */
+  homeBodyUnits: 4,
   homeDepthM: 300,
   homeForecastM: 2000,
   /** The price of an entry (see `price`). */
@@ -124,7 +131,14 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // the enemy ledger: entered, struck and moved by events
   const led = (m.enemyAt ??= {});
   for (const e of events as readonly StretchEvent[]) if (e.kind === 'merge') for (const k of Object.keys(led)) if (led[Number(k)].s === e.from) led[Number(k)].s = e.into;
+  // (an entry goes by an EVENT: the unit is dead, or the place it was last seen at is in sight and it is not there.
+  // The end of sight alone strikes nothing: what went out of view is still where it was, as far as we know.)
   const seen = new Set<number>();
+  for (const k of Object.keys(led).map(Number)) {
+    const u = world.units.get(k);
+    const r = led[k];
+    if (u && u.hp > 0 && world.isHostile(f.id, u.owner) && !world.knows(f.id, u) && r.p && !pointSeen(world, f.id, r.p) && ids.includes(r.s)) seen.add(k);
+  }
   for (const u of world.units.values()) {
     if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
     let at = -1;
@@ -133,8 +147,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (at < 0) continue;
     seen.add(u.id);
     const rec = led[u.id];
-    if (!rec) led[u.id] = { s: ids[at], v: u.def.costP + u.def.costM, armour: slotOf(u) === 'tank' };
-    else if (rec.s !== ids[at]) rec.s = ids[at];
+    if (!rec) led[u.id] = { s: ids[at], v: u.def.costP + u.def.costM, armour: slotOf(u) === 'tank', p: { x: u.pos.x, z: u.pos.z } };
+    else { rec.s = ids[at]; rec.p = { x: u.pos.x, z: u.pos.z }; }
   }
   for (const k of Object.keys(led)) if (!seen.has(Number(k))) delete led[Number(k)];
   const entered = new Map<number, number>();
@@ -144,7 +158,11 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (THE ENEMY IS A BUDGET TOO: every unit of his is entered at ONE stretch, so the holds together never ask for more than his real force can)
   const enemyAt = (i: number): number => entered.get(ids[i]) ?? 0;
   // HOME: the capital is a stretch of its own. What is known of the enemy near it is its hold, in full (nothing behind it).
-  let home = strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM);
+  // (a BODY, not a sighting: a confirmed threat near it, or at least homeBodyUnits known within homeM. One scout takes no group and stops no economy.)
+  let homeN = 0;
+  for (const u of world.units.values()) if (u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u) && dist(u.pos, world.hqPos(f.id)) <= FORCE_IN.homeM) homeN++;
+  const homeBody = homeN >= FORCE_IN.homeBodyUnits || threatsOf(f).some((t) => dist(t.pos, world.hqPos(f.id)) <= FORCE_IN.homeM);
+  let home = homeBody ? strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM) : 0;
   // (the forecast: a confirmed body within homeForecastM whose head points at the capital)
   for (const t of threatsOf(f)) {
     const c = world.hqPos(f.id);
@@ -192,6 +210,17 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     }
     return sum;
   };
+  // THE ENEMY'S GROUND before an entry: the middle of what is entered at that stretch, when it stands clearly before the
+  // objective (else the effort goes for the objective itself).
+  const groundOf = (sid: number, obj: V2): V2 | undefined => {
+    let n = 0;
+    let x = 0;
+    let z = 0;
+    for (const r of Object.values(led)) if (r.s === sid && r.p) { n++; x += r.p.x; z += r.p.z; }
+    if (n === 0) return undefined;
+    const g = { x: x / n, z: z / n };
+    return dist(g, obj) > FORCE.attackDepthM ? g : undefined;
+  };
   const walkIns: { id: number; pos: V2 }[] = [];
   const fitG = groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
   const meanGroup = fitG.length > 0 ? fitG.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0) / fitG.length : 0;
@@ -212,7 +241,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // (an approach march is not a main effort: a place with next to nothing near it is taken by one group)
     if (enemy < meanGroup * FORCE_IN.emptyShare) { walkIns.push({ id: k + 1, pos: { ...o.pos } }); return; }
     // (worth: near and weakly held first, a river costs; the same measure for every side)
-    options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], enemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0)) });
+    options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], ground: groundOf(ids[best], o.pos), enemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0)) });
   });
   // THE ENEMY CAPITAL, the objective that ends a war: a siege. Offered for the FINISH TARGET: the hostile side with
   // the fewest places left whose capital is within reach of the line (ties: the nearer, then the lower number).
@@ -234,9 +263,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const enemy = Math.max(stretches[finish.i].enemy, strengthAt(world, f.id, c, AXES.capitalClearM));
     const from = Math.atan2(s.standMid.z - c.z, s.standMid.x - c.x);
     // (the ring: the two far sides, so that nothing comes in or out while the storm goes in from ours)
-    const ring: Area[] = [2.1, -2.1].map((a) => { const p = { x: c.x + Math.cos(from + a) * AXES.capitalClearM, z: c.z + Math.sin(from + a) * AXES.capitalClearM }; return { a: p, b: { ...p }, depthM: FORCE_IN.ringDepthM }; });
+    const ring: Area[] = siegeRing(world, finish.e.id, from, FORCE_IN.ringDepthM);
     // (worth: the war's end is worth the way to it once the places before it are gone)
-    options.push({ id: CAPITAL_ID + finish.e.id, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...c }], enemy, armour: armour.has(ids[finish.i]), river: s.river === 'crossing', ring, worth: -(finish.d + enemy * AXES.enemyCostM) + (placesOf.get(finish.e.id) ? 0 : FORCE_IN.capitalBonusM) });
+    options.push({ id: CAPITAL_ID + finish.e.id, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...c }], ground: groundOf(ids[finish.i], c), enemy, armour: armour.has(ids[finish.i]), river: s.river === 'crossing', ring, worth: -(finish.d + enemy * AXES.enemyCostM) + (placesOf.get(finish.e.id) ? 0 : FORCE_IN.capitalBonusM) });
   }
   options.sort((p, q) => q.worth - p.worth || p.id - q.id);
   const offered = options.slice(0, FORCE_IN.options);
@@ -297,6 +326,11 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     prefer: directivePrefer(f.directive, offered, stretches),
     bold,
     worth: (g) => worthOf.get(g.id) ?? 1,
+    style: planStyle(world, f),
+    // (the executor's measure, groupExec.frontageOf: lanes two squads deep; a tank a lane)
+    frontage: (g) => { const sq = g.have?.infantry ?? 0; return Math.max(Math.ceil(sq / 2) * FORMATION.infantry.lateralM, sq > 0 ? 0 : (g.have?.tank ?? 0) * FORMATION.tank.lateralM, FORMATION.infantry.lateralM); },
+    shoulderM: GROUP_EXEC.lineSeatM * 3,
+    taskIds: m.regIds,
     firingArea: (task, g) => firingArea(task, rangeOf(g)),
     preparation: (id) => preparationOf(world, id),
   };
@@ -340,6 +374,10 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     const sig = `${t.id}:${t.revision}`;
     if (told[g.id] === sig && g.task) {
       if (g.task.go !== t.go) g.task.go = t.go; // (a flag, not a new task)
+      // (what the task says besides its ground reaches the group too: how hard it is pressed, where it faces, where it may go back to; a changed way is a new revision)
+      if (g.task.level !== t.level) g.task.level = t.level;
+      if (g.task.facing !== t.facing) g.task.facing = t.facing;
+      if (t.fallback) g.task.fallback = t.fallback; else delete g.task.fallback;
       continue;
     }
     told[g.id] = sig;
@@ -356,8 +394,8 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
   const meanGroup = fit.length > 0 ? fit.reduce((n, g) => n + inp.worth(g), 0) / fit.length : 0;
   if (meanGroup > 0) {
     const holdAll = inp.stretches.reduce((n, s) => n + s.hold, 0);
-    const effort = inp.options.length > 0 ? Math.min(...inp.options.map((o) => o.enemy)) * FORCE.ratio * (1 + FORCE.echelonShare) : 0;
-    const all = Math.ceil(((holdAll + effort) / meanGroup) / (1 - FORCE.reserveShare));
+    const effort = inp.options.length > 0 ? Math.min(...inp.options.map((o) => o.enemy)) * FORCE.ratio * (inp.style?.ratio ?? 1) * (1 + FORCE.echelonShare) : 0;
+    const all = Math.ceil(((holdAll + effort) / meanGroup) / (1 - FORCE.reserveShare * (inp.style?.reserve ?? 1)));
     const armour = Math.floor(all / FORCE_IN.armourPer);
     m.wish = { infantry: Math.max(1, all - armour), armour, artillery: effort > 0 ? 1 : 0 };
   }

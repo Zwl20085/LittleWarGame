@@ -11,7 +11,8 @@ import type { OpOption, Stretch } from './forcePlan';
  *                        the second arm of an envelopment too). The plan begins that one first when it begins one.
  *   defend, fortify,     `stretches`: the stretches of the line at the point, or along the drawn line: the plan holds
  *   contract             those best (their full `hold` before the others' risk is taken).
- * Only a directive the player gave (manual) with a point or a line gives a preference; the HQ's own has none.
+ * A directive the player gave (manual) with a point or a line gives a preference, and so does the HQ's own OFFENSIVE with
+ * a point: the objective its doctrine names (doctrineInput.ts).
  * Pure: plain data in, plain data out.
  */
 export interface PlanPrefer {
@@ -37,7 +38,7 @@ const mid = (s: Stretch): V2 => ({ x: (s.area.a.x + s.area.b.x) / 2, z: (s.area.
 const len = (s: Stretch): number => Math.hypot(s.area.b.x - s.area.a.x, s.area.b.z - s.area.a.z);
 
 export function directivePrefer(d: Directive, options: readonly OpOption[], stretches: readonly Stretch[]): PlanPrefer | undefined {
-  if (!d.manual || (!d.axis && !d.line)) return undefined;
+  if ((!d.manual && d.kind !== 'offensive') || (!d.axis && !d.line)) return undefined;
   if (d.kind === 'offensive' || d.kind === 'advance') {
     if (!d.axis) return undefined;
     let best: OpOption | null = null;

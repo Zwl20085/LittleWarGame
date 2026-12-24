@@ -9,7 +9,8 @@ import type { GameContext } from './context';
 import { h } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName } from './i18n';
-import { factionLabel, frontLabel } from './labels';
+import { COMMAND6_AB } from '../sim/groups/contracts';
+import { bodyLabel, factionLabel } from './labels';
 import { unitUpgradeNames } from './upgrades';
 
 const isCommander = (w: World, u: Unit): boolean => u.def.id === w.data.rules.command.commander_unit;
@@ -84,7 +85,7 @@ export class SelectionPanel {
       h('div', { class: 'sel-head' },
         h('div', { class: 'sel-badge', style: `--fc:${f.color}` }, natoSymbol(u.fixed ? 'mg' : u.def.id), h('span', { class: 'roman', style: `background:${f.color}` }, f.roman)),
         h('div', { class: 'sel-id' }, h('div', { class: 'title' }, unitName(u.fixed ? 'mg' : u.def.id)), h('div', { class: 'sub' }, enemyView ? t('sel.enemy') : factionLabel(w, u.owner)),
-          isCommander(w, u) ? h('div', { class: 'sel-cmd' }, t('sel.commanderOf', { front: frontLabel(w, u.owner, u.frontId) })) : null)),
+          isCommander(w, u) ? h('div', { class: 'sel-cmd' }, t(COMMAND6_AB.on ? 'sel.commanderOf6' : 'sel.commanderOf', { front: bodyLabel(w, u) })) : null)),
       h('div', { class: 'sel-sil' }, silhouette(u.fixed ? 'mg' : u.def.id)),
       this.meter(`${t('sel.hp')} ${u.def.kind === 'vehicle' ? '' : `(${aliveMembers(u.def, u.hp, maxHp)}/${u.def.memberCount})`}`, u.hp, maxHp, u.hp < maxHp * 0.3 ? 'danger' : ''),
       this.meter(t('sel.morale'), u.morale, 100, u.morale < 40 ? 'danger' : ''),
@@ -108,7 +109,7 @@ export class SelectionPanel {
     if (u.def.setupSeconds > 0) this.el.append(h('div', { class: 'kv' }, h('span', {}, '⚙'), h('b', {}, t(`sel.setup.${u.setup}`))));
     this.el.append(
       h('div', { class: 'kv' }, h('span', {}, t('sel.mode')), h('b', { class: u.manual ? 'manual' : '' }, u.manual ? t('sel.manual') : t('sel.auto'))),
-      h('div', { class: 'kv' }, h('span', {}, t('sel.front')), h('b', {}, frontLabel(w, u.owner, u.frontId))),
+      h('div', { class: 'kv' }, h('span', {}, t(COMMAND6_AB.on ? 'sel.group' : 'sel.front')), h('b', {}, bodyLabel(w, u))),
       h('div', { class: 'status' }, u.status ? t(u.status) : '—'),
     );
   }

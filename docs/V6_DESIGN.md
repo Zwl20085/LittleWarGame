@@ -4,6 +4,9 @@ Status: decisions taken 2026-12-23 (section 8); stage A in progress. Written fro
 screenshot of a truck jam at a bridgehead. It builds on `AI_DESIGN.md` (spine and axioms) and
 `SUPPLY_DESIGN.md` (Plan B); where this document adds a mechanism, it must fit those axioms.
 
+**Command structure:** who decides what is being rebuilt; `ARCHITECTURE_6.md` (design, contract) and `CUTOVER_6.md` (what goes) take
+precedence over the planner sections below, which describe the game as shipped (`COMMAND6_AB` off).
+
 ## 1. The one idea
 
 5.x battles are blobs meeting at chokepoints. 6.0 makes the **front line** the central object of the

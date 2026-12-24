@@ -1,4 +1,5 @@
 import { HQ } from '../command';
+import { threatsOf } from '../defenceTable';
 import { drawnSiteLevels } from '../drawnLines';
 import { zoneRules } from '../econZones';
 import { collectJobs, idleEngineer, worksAt } from '../engineerJobs';
@@ -7,6 +8,7 @@ import { noBuildEnemyMFor } from '../fieldworks';
 import type { EngineerJobClass } from '../fieldworksTable';
 import { isLabourSite, planStructures, PLANS, siteNear } from '../fortplans';
 import { levelNum } from '../orderPriority';
+import { sectorsOf } from '../sectors';
 import { hostileMask } from '../spatial';
 import { assignJob, enemyNear, jobOf, startStructure, STRUCT } from '../structures';
 import type { Faction, Fort, Unit } from '../types';
@@ -14,7 +16,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { TIERS, tryEmplacement, tryMines } from '../worksTiers';
 import { groupOf, groupsOf } from './battleGroups';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask } from './contracts';
+import { COMMAND6_AB, HOLDING, type Area, type BattleGroup, type GroupTask } from './contracts';
 import { inArea } from './groupExec';
 
 /**
@@ -31,7 +33,8 @@ import { inArea } from './groupExec';
  *   HOW    is the unit's: proposeWork.ts.
  *
  * There is no list of wishes to keep: what stands or is begun in a group's area is counted, so a lost work is wanted
- * again and nothing has to be saved. Every start is paid here and only from a full stock (TIERS.spareMul).
+ * again and nothing has to be saved. Every start is paid here: on a quiet stretch only from a full stock (TIERS.spareMul),
+ * on one that is attacked or toward which a body is on its way as soon as the stock holds its own price (`spareFor`).
  */
 export const GROUP_WORKS = {
   /** Known enemies this near a group's ground (m) are opposite it. */
@@ -46,7 +49,16 @@ export const GROUP_WORKS = {
   hands: PLANS.buildersPerSite,
 } as const;
 
-const HOLDS: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'garrison', 'block', 'take']);
+const HOLDS: ReadonlySet<GroupTask['kind']> = new Set<GroupTask['kind']>([...[...HOLDING].filter((k) => k !== 'screen'), 'take']);
+/** The kinds whose area is ground the enemy has (ARCHITECTURE_6.md 6.10), until the group reports it taken. */
+const SEIZES: ReadonlySet<GroupTask['kind']> = new Set<GroupTask['kind']>(['attack', 'exploit', 'take', 'pin', 'raid']);
+/**
+ * May the engineers of `g` build at `p`? Never on ground their group has yet to take. Where they do build is where the group
+ * STANDS, and that is read from the engineer's own order (groupExec gives a pin's engineers the ground behind its base of
+ * fire): engineerJobs.worksAt, never from the task's area.
+ */
+export const mayBuildAt = (g: Pick<BattleGroup, 'task' | 'state'> | undefined, p: V2): boolean => !g?.task || !SEIZES.has(g.task.kind) || (g.state === 'done' && g.task.kind !== 'pin') || !inArea(p, g.task.area);
+
 /** The groups that stand on their ground to stay (one that takes a place: once it has it). */
 const holdingOf = (world: World, f: Faction): BattleGroup[] => groupsOf(world, f.id).filter((g) => g.kind !== 'guard' && g.task !== null && HOLDS.has(g.task.kind) && (g.task.kind !== 'take' || g.state === 'done'));
 
@@ -88,6 +100,13 @@ function startForGroups(world: World, f: Faction): void {
   for (const g of holding) if (startIn(world, f, g.task!)) return;
 }
 
+/** What must be left in stock beyond a work's own price, in prices: nothing where the stretch is attacked or threatened. */
+export function spareFor(f: Faction, task: Pick<GroupTask, 'level' | 'area'>): number {
+  if (task.level >= 2) return 0;
+  const at = new Set(threatsOf(f).filter((t) => t.level >= 1).flatMap((t) => t.sectors));
+  return at.size > 0 && sectorsOf(f).some((s) => at.has(s.id) && inArea(s.standMid, task.area)) ? 0 : TIERS.spareMul - 1;
+}
+
 function startIn(world: World, f: Faction, task: GroupTask): boolean {
   const { area, facing } = task;
   const want = wanted(task, foesOpposite(world, f, area));
@@ -95,7 +114,7 @@ function startIn(world: World, f: Faction, task: GroupTask): boolean {
   const here = world.forts.filter((w) => w.owner === f.id && w.hp > 0 && inArea(w.pos, area));
   // (one building at a time on a group's ground: it has one or two engineers)
   if (here.some((w) => (w.kind === 'pillbox' || w.kind === 'bunker' || w.kind === 'at_emplacement') && w.progress < 1)) return false;
-  const reserve = TIERS.spareMul - 1;
+  const reserve = spareFor(f, task);
   for (const kind of ['pillbox', 'bunker'] as const) {
     if (here.filter((w) => w.kind === kind).length >= want[kind]) continue;
     for (const p of spots(area, facing)) {
@@ -106,8 +125,8 @@ function startIn(world: World, f: Faction, task: GroupTask): boolean {
     }
   }
   const m = spots(area, facing)[0];
-  if (want.atGun && tryEmplacement(world, f, m, facing)) return true;
-  return want.mines && tryMines(world, f, ahead(m, facing, GROUP_WORKS.minesAheadM + GROUP_WORKS.backM), facing);
+  if (want.atGun && tryEmplacement(world, f, m, facing, reserve)) return true;
+  return want.mines && tryMines(world, f, ahead(m, facing, GROUP_WORKS.minesAheadM + GROUP_WORKS.backM), facing, reserve);
 }
 
 const ahead = (p: V2, facing: number, m: number): V2 => ({ x: p.x + Math.cos(facing) * m, z: p.z + Math.sin(facing) * m });
@@ -172,7 +191,7 @@ export function dealEngineers(world: World, f: Faction): number {
       let bd: number = ENGINEER_JOBS.reachM;
       for (const u of us) {
         const d = dist(u.pos, s.pos);
-        if ((d < bd || (d === bd && best && u.id < best.id)) && ok(u) && worksAt(u, s.pos, s.asked)) { bd = d; best = u; }
+        if ((d < bd || (d === bd && best && u.id < best.id)) && ok(u) && worksAt(u, s.pos, s.asked) && (s.asked || mayBuildAt(groupOf(world, u), s.pos))) { bd = d; best = u; }
       }
       return best;
     };
@@ -191,7 +210,9 @@ export function dealEngineers(world: World, f: Faction): number {
   // What is left lies in nobody's area (the capital's line, a zone, a line the group has left): engineers of quiet groups.
   const spare = [...idle].filter((u) => u.order6?.purpose === 'build' && (groupOf(world, u)?.task?.level ?? 0) < 2 && groupOf(world, u)?.state !== 'engaged').sort((a, b) => a.id - b.id);
   for (const s of sites) while ((on.get(s.id) ?? 0) < s.want && spare.length > 0) {
-    const u = spare.reduce((b, x) => (dist(x.pos, s.pos) < dist(b.pos, s.pos) ? x : b));
+    const may = spare.filter((u) => mayBuildAt(groupOf(world, u), s.pos));
+    if (may.length === 0) break;
+    const u = may.reduce((b, x) => (dist(x.pos, s.pos) < dist(b.pos, s.pos) ? x : b));
     if (dist(u.pos, s.pos) > PLANS.zone.poolR) break;
     spare.splice(spare.indexOf(u), 1);
     assignJob(world, u, s, s.cls, true);

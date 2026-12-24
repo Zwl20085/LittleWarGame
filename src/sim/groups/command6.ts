@@ -5,6 +5,7 @@ import type { Faction } from '../types';
 import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import { COMMAND6_AB, type BattleGroup } from './contracts';
+import { thinkDirective } from './doctrineInput';
 import { thinkForce } from './forcePlanInput';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
@@ -17,7 +18,8 @@ import { thinkGroupWorks } from './groupWorks';
  *
  * Once a second, in this order, each reading what the one before it wrote:
  *   1. thinkGroups      the register: who is in which battle group (arrivals, losses, merging)     battleGroups.ts
- *   2. thinkForce       the force plan: which group does which task                                forcePlanInput.ts / forcePlan.ts
+ *   2. thinkDirective   the HQ's own directive, by its doctrine                                    doctrineInput.ts
+ *      thinkForce       the force plan: which group does which task                                forcePlanInput.ts / forcePlan.ts
  *   3. thinkGroupFires  the artillery groups: what they fire on, the preparation of an assault     groupFires.ts
  *   4. stepGroups       every group: its task -> a UnitTask for each member, its state upward       groupExec.ts
  *   5. thinkCommanders  who leads which group, his place behind it, his replacement                 groupCommanders.ts
@@ -33,6 +35,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   EXEC_HOOKS.cut = groupCut;
   thinkGroups(world, f);
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
+  thinkDirective(world, f);
   thinkForce(world, f);
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));

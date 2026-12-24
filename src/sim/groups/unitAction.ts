@@ -91,9 +91,11 @@ function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
     // (the ground moved its place out of the area: its group waits for it inside, so it takes another)
     act.lost.push(act.p.to);
     act.post = null;
+  } else if (why === 'jobDone' && act.p.by === 'survive.tank' && act.tankId !== undefined) {
+    act.driven = true; // (out of the tank's reach: that is no reason to walk back into it)
   } else if (why === 'arrived') {
     if (own || c.inside) act.settled = true;
-    if (act.p.by === 'survive.fallBack' || act.p.by === 'survive.out') act.driven = true;
+    if (act.p.by === 'survive.fallBack' || act.p.by === 'survive.out' || act.p.by === 'survive.tank') act.driven = true;
   } else if (why === 'blocked' && own && act.p.to) {
     act.lost.push(act.p.to);
     act.post = null;
@@ -167,11 +169,12 @@ export function thinkUnit6(world: World, u: Unit): void {
   }
   const mine: Ctx = { ...c, act };
   if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; }
-  if (act.driven && !stillDriven(mine)) act.driven = false;
+  if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; }
   const next = choose(mine, act);
   if (next !== act.p) {
     if (!same(next, act.p)) { act.since = world.time; act.close = closeFoe(c); }
     act.p = next;
+    if (next.by === 'survive.tank' && next.to) act.tankId = c.sn.tank?.id;
   } else if (act.p.targetId !== null) act.p.targetId = c.target?.id ?? null;
   act.revision = c.task?.revision ?? -1;
   carryOut(mine, act);

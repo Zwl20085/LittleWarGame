@@ -6,12 +6,13 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById, groupsOf, registerOf } from './battleGroups';
 import { COMMAND6_AB, type BattleGroup } from './contracts';
-import { GROUP_EXEC, inArea } from './groupExec';
+import { GROUP_EXEC, inArea, worldView, type ExecView } from './groupExec';
 
 /**
  * 6.0 THE COMMANDERS UNDER THE COMMAND STRUCTURE (docs/CUTOVER_6.md section 6). A side has as many as it had at the start
- * (rules.command.fronts_initial). Each leads one battle group, `BattleGroup.commanderId`: the main effort first, then the
- * group under the greatest threat, then the strongest. He stays with it until it is gone or has ended.
+ * (rules.command.fronts_initial). Each leads one battle group, `BattleGroup.commanderId`. They are few, so they go where it
+ * counts: the first echelon of the main effort, then the stretch under attack (`counts`), then the strongest groups. He stays
+ * with his group until it is gone, or until a group that counts has nobody while his own does not count.
  *
  * His place is an AREA behind his group, on ground the enemy does not hold, given as a UnitTask like a member's: the unit
  * layer walks him there, puts him in cover and takes him out of fire by the rules of every other unit. It is given anew
@@ -38,7 +39,9 @@ export const COMMANDERS6 = {
 /** The place the log names a group by: the nearest objective. */
 const placeOf = (world: World, p: V2): string => world.objectives.reduce<{ id: string; d: number }>((b, o) => (dist(o.pos, p) < b.d ? { id: o.id, d: dist(o.pos, p) } : b), { id: '', d: Infinity }).id;
 const mayLead = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0;
-const rank = (g: BattleGroup): number => (g.task?.kind === 'attack' && (g.task.echelon ?? 0) === 0 && g.task.level >= 2 ? 10 : 0) + (g.task?.level ?? 0);
+const STANDS: ReadonlySet<string> = new Set(['hold', 'garrison', 'block']);
+/** 2: first echelon of an effort; 1: it holds ground under attack; 0: neither. By the plan's own words (kind, echelon, level). */
+const counts = (g: BattleGroup): 0 | 1 | 2 => (!g.task || g.task.level < 2 ? 0 : g.task.kind === 'attack' && (g.task.echelon ?? 0) === 0 ? 2 : STANDS.has(g.task.kind) ? 1 : 0);
 
 /** Once a second (command6.ts, after the groups have their tasks). */
 export function thinkCommanders(world: World, f: Faction): void {
@@ -50,7 +53,7 @@ export function thinkCommanders(world: World, f: Faction): void {
   for (let k = men.length; k < staff.seen; k++) staff.due.push(world.time + rules.commander_respawn_seconds);
   while (men.length + staff.due.length < rules.fronts_initial) staff.due.push(world.time);
 
-  // who leads what: a pair stands until one of the two is gone
+  // who leads what: a pair stands until one of the two is gone, or he is wanted where it counts
   const living = new Set(men.map((u) => u.id));
   const led = new Map<number, BattleGroup>();
   for (const g of groupsOf(world, f.id)) {
@@ -59,7 +62,15 @@ export function thinkCommanders(world: World, f: Faction): void {
     if (!living.has(g.commanderId) || !mayLead(g) || led.has(g.commanderId)) delete g.commanderId;
     else led.set(g.commanderId, g);
   }
-  const open = groupsOf(world, f.id).filter((g) => mayLead(g) && g.commanderId === undefined).sort((a, b) => rank(b) - rank(a) || b.strength - a.strength || a.id - b.id);
+  const open = groupsOf(world, f.id).filter((g) => mayLead(g) && g.commanderId === undefined).sort((a, b) => counts(b) - counts(a) || (b.task?.level ?? 0) - (a.task?.level ?? 0) || b.strength - a.strength || a.id - b.id);
+  // (one without a group that counts goes to the nearest of those that do and have nobody; nobody leaves one that counts)
+  while (open.length > 0 && counts(open[0]) > 0 && men.every((u) => led.has(u.id))) {
+    const from = men.filter((u) => counts(led.get(u.id)!) === 0).sort((a, b) => dist(a.pos, open[0].centre) - dist(b.pos, open[0].centre) || a.id - b.id)[0];
+    if (!from) break;
+    delete led.get(from.id)!.commanderId;
+    open[0].commanderId = from.id;
+    led.set(from.id, open.shift()!);
+  }
   for (const u of men) if (!led.has(u.id)) { const g = open.shift(); if (g) { g.commanderId = u.id; led.set(u.id, g); } }
 
   if (staff.due.length > 0 && staff.due[0] <= world.time && open.length > 0) {
@@ -78,7 +89,8 @@ export function thinkCommanders(world: World, f: Faction): void {
     }
   }
   staff.seen = men.length;
-  for (const u of men) { const g = led.get(u.id); if (g) station(world, f, u, g); else delete u.order6; }
+  const view = worldView(world); // (the one writer of order6)
+  for (const u of men) { const g = led.get(u.id); if (g) station(world, f, u, g, view); else if (u.order6) view.setOrder(u.id, undefined); }
 }
 
 /** The bonus `u` has now from its group's commander (0: no group, nobody leads it, or he is not near). */
@@ -99,7 +111,7 @@ export const ledBy = (world: World, u: Unit): BattleGroup | undefined => {
   return g?.commanderId === u.id ? g : undefined;
 };
 
-function station(world: World, f: Faction, u: Unit, g: BattleGroup): void {
+function station(world: World, f: Faction, u: Unit, g: BattleGroup, view: ExecView): void {
   const facing = g.task?.facing ?? 0;
   const r = GROUP_EXEC.areaMaxM;
   const home = world.hqPos(f.id);
@@ -108,5 +120,5 @@ function station(world: World, f: Faction, u: Unit, g: BattleGroup): void {
   const old = u.order6;
   // (the same group on the same task, and the area still where he belongs: he keeps his place)
   if (old && old.groupId === g.id && old.facing === facing && inArea(at, old.area) && dist(old.area.a, g.centre) <= COMMANDERS6.behindM + r) return;
-  u.order6 = { groupId: g.id, role: 'support', purpose: 'standBy', area: { a: { ...at }, b: { ...at }, depthM: r }, facing, revision: (old?.revision ?? 0) + 1 };
+  view.setOrder(u.id, { groupId: g.id, role: 'support', purpose: 'standBy', area: { a: { ...at }, b: { ...at }, depthM: r }, facing, revision: (old?.revision ?? 0) + 1 });
 }

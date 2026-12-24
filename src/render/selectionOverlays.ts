@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import * as THREE from 'three';
 import type { Match } from '../sim/sim';
 import type { V2 } from '../sim/vec';
@@ -61,7 +62,8 @@ export class SelectionOverlays {
     routes.length = 0;
     rings.length = 0;
     const f = w.factions[v.playerId];
-    if (v.fronts && alive && !v.spectator) {
+    // (6.0 battle groups: the fronts' rally routes mean nothing; the selected group's mark is render/groupMark.ts)
+    if (v.fronts && alive && !v.spectator && !COMMAND6_AB.on) {
       const exit = w.cityOf(f.id).exit;
       for (const s of f.fronts) {
         const main = s.id === f.mainFront;

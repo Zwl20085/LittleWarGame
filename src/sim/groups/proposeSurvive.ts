@@ -1,5 +1,5 @@
-import { needsRetreat, nearRepairPoint, readyToReturn } from '../behavior';
-import { findCover, homeFor, placeFor, spread } from '../behaviorUtil';
+import { needsRetreat, nearRepairPoint } from '../behavior';
+import { findCover, goalLost, homeFor, placeFor, spread } from '../behaviorUtil';
 import { keepsFiring } from '../crewHold';
 import { enemyDistance } from '../frontai';
 import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
@@ -13,12 +13,18 @@ import { claimSpot, inOpen } from '../tacticsCover';
 import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tacticsFallback';
 import { disperse, displacement } from '../tacticsFire';
 import { TACTICS } from '../tacticsTable';
-import { avoidTank } from '../tacticsThreat';
+import { antiTankNear, avoidTank } from '../tacticsThreat';
 import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
+import { segDist } from '../works';
 import { asked } from './ask';
-import { inArea } from './groupExec';
+import { groupOf } from './battleGroups';
+import { groupCut } from './command6';
+import { GROUP_EXEC, inArea } from './groupExec';
+import type { World } from '../world';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
+
+const ARRIVED_M = 4;
 
 /** Rout and survival: the only proposals that may lead out of the task's area. */
 
@@ -47,7 +53,32 @@ const rally: Proposer = {
   },
 };
 
-/** Badly hurt: out of the fight to the recovery zone, until it is fit again. */
+/** Fit again; ammunition it fetches afterwards (refit.supply). */
+const mended = (world: World, u: Unit): boolean => u.hp >= u.def.maxHp * world.data.rules.supply.return_hp_ratio && u.morale >= world.data.rules.supply.return_morale;
+const safeAt = (c: Ctx, p: V2): boolean => enemyDistance(c.world, c.u.owner, p) >= TACTICS.fallbackSafeM;
+
+/**
+ * A group mends its hurt on its own ground while it is supplied (supply.supplyTick gives the strength there): a hurt unit
+ * goes straight back, by bounds, to the first cover out of the enemy's reach, at most to the group's rear (its start line
+ * in an attack, the ground it would go back to, else behind its depth). Null: no group, it is cut off, or the enemy
+ * stands even there; then as before, to the recovery zone.
+ */
+function mendsAt(c: Ctx): V2 | null {
+  const { world, u } = c;
+  const g = groupOf(world, u);
+  if (!g?.task || !c.task || groupCut(world, g)) return null;
+  const f = c.task.facing;
+  const ground = g.task.axis?.[0] ?? (g.task.fallback ? middle(g.task.fallback) : null);
+  const from = ground ?? middle(c.area);
+  const farthest = (u.pos.x - from.x) * Math.cos(f) + (u.pos.z - from.z) * Math.sin(f) + (ground ? 0 : GROUP_EXEC.rearBackM);
+  for (let m = Math.min(TACTICS.fallbackBoundM, Math.max(0, farthest)); ; m = Math.min(farthest, m + TACTICS.fallbackBoundM)) {
+    const p = { x: u.pos.x - Math.cos(f) * m, z: u.pos.z - Math.sin(f) * m };
+    if (world.terrain.inBounds(p.x, p.z) && safeAt(c, p)) return findCover(world, u, p, TACTICS.fallbackCoverR, c.threat) ?? placeFor(world, u, p, 40);
+    if (m >= farthest) return null;
+  }
+}
+
+/** Badly hurt: out of the fight to where it is mended, until it is fit again. */
 const retire: Proposer = {
   by: 'survive.retire', kind: 'survive', live: true,
   propose: (c) => {
@@ -55,8 +86,14 @@ const retire: Proposer = {
     const going = c.act?.p.by === 'survive.retire';
     // (its group is going back: its own area behind is where it goes, hurt or not, and there the group finds it)
     if (c.task?.purpose === 'withdraw') return null;
-    if (u.fixed || c.housed || (going ? readyToReturn(world, u) : !needsRetreat(world, u))) return null;
+    if (u.fixed || c.housed || (going ? mended(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
+    // (on its way it goes on; arrived, or mending, it stays while the place is safe)
+    const to = going ? c.act!.p.to : undefined;
+    if (to && !goalLost(u, to, 1) && dist(u.pos, to) > ARRIVED_M) return want(to, 'status.retreat', 9, []);
+    if (to !== undefined && safeAt(c, u.pos)) return want(null, 'status.recovering', 9, []);
+    const rear = mendsAt(c);
+    if (rear && dist(u.pos, rear) < dist(u.pos, hq)) return dist(u.pos, rear) <= ARRIVED_M ? want(null, 'status.recovering', 9, []) : want(rear, 'status.retreat', 9, []);
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m || nearRepairPoint(world, u)) return want(null, 'status.recovering', 9, []);
     const zone = rearOf(world, u) ?? world.cityOf(u.owner).exit;
     const s = spread(u, 30);
@@ -88,8 +125,17 @@ function foesThere(c: Ctx): number {
   return v;
 }
 
+/** The tank it went out of the way of still covers the way to its place, and no anti-tank weapon is with it. */
+function tankInTheWay(c: Ctx): boolean {
+  const { world, u, act } = c;
+  const t = act?.tankId === undefined ? null : world.unitAlive(act.tankId);
+  if (!t || t.routing || !t.primary || !world.knows(u.owner, t) || antiTankNear(world, u)) return false;
+  return segDist(t.pos, u.pos, act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
+}
+
 /** Driven back, it does not go again until it is itself again and what drove it out is gone, or it has help enough. */
 export function stillDriven(c: Ctx): boolean {
+  if (tankInTheWay(c)) return true;
   if (c.u.suppression > 0 || c.u.moraleState !== 'normal') return true;
   const foes = foesThere(c);
   return foes > 0 && friendlyValue(c.world, c.u) / foes < TACTICS.losingRatio * c.role.losingK;

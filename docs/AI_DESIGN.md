@@ -142,8 +142,10 @@ them are blocked, spent or cut. The directive is stored and read by the force pl
 begun), and the point or line named with it (`PlanInput.prefer`, `groups/directiveInput.ts`): for offensive
 and advance the offered operation whose way in passes nearest the point is begun first; for the others the
 stretches at the point or along the line are held in full before risk is taken elsewhere.
-Refused with `NOT_CONNECTED` until the new structure obeys it: naming engineers to a line (to become a demand
-of the groups' works). The works of a line are still built from its `DrawnLine` record.
+Engineers named to a line are recorded on it and the groups' works (`groups/groupWorks.ts`) build it; no
+command of the old structure is refused any more. An arrow that names nobody takes groups up to 2:1 at its
+tip and never more than half of the side's infantry and armoured groups (`ARROW6.maxShare`); its record carries
+the ratio it has there (own worth : the enemy known within 600 m), shown on its plate with a warning under 1.6.
 
 ## 2. Axioms
 

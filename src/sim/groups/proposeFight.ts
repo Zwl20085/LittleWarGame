@@ -40,7 +40,7 @@ const assault: Proposer = {
   },
 };
 
-/** In contact: once the best place near by in its area, then it stands and fires until the target is gone or its turn comes. */
+/** In contact: a defender once to the best place near by in its area; then it stands and fires until the target is gone or its turn comes. */
 const stand: Proposer = {
   by: 'fight.stand', kind: 'fight',
   propose: (c) => {
@@ -49,7 +49,8 @@ const stand: Proposer = {
     const near = t !== null && (!u.moving || dist(u.pos, t.pos) <= u.primary!.range * REFLEX.haltK);
     if (!near && !c.hit) return null;
     const open = inOpen(world, u);
-    if (t && open && !c.hit && c.act?.p.by !== 'fight.stand' && u.moraleState !== 'pinned' && !c.housed) {
+    // (who attacks fires from where he stands, and looks for cover when he is hit: walking to it first at every new enemy cost half his fire)
+    if (t && open && c.task?.purpose !== 'take' && !c.hit && c.act?.p.by !== 'fight.stand' && u.moraleState !== 'pinned' && !c.housed) {
       const p = bestPosition(world, u, { anchor: u.pos, leashM: c.role.leashM, threat: c.threat, target: t, reachM: REFLEX.coverReachM, inside: c.inside ? (q) => inArea(q, c.area) : undefined });
       if (p) {
         claimSpot(world, u, p);

@@ -693,7 +693,7 @@ arenas have no stocks: nothing to measure), hence the rate taken back to today's
 ### 5.11 Supply per battle group (2026-12-24; only with `COMMAND6_AB.on`)
 
 With the command structure of battle groups (docs/ARCHITECTURE_6.md) the group IS the supply mission
-(`supplyMission.groupKey`): one key, `g<groupId>`, in the place of the front / sectors / party / reserve /
+(`supplyMission.groupMissions`): one key, `g<groupId>`, in the place of the front / sectors / party / reserve /
 battery keys that were read from the old command's marks.
 
 | Group | Fed as | What follows |
@@ -708,6 +708,27 @@ the command (`convoy.partyShare`) reads the level of the group's task. Pocket an
 (`supplyState`); the group reports them upward as its state `cut` (`command6.groupCut`: half its members cut
 off). The culmination watch of the old axis tasks does not run for groups: `cut`, `spent` and `blocked` are
 the group's states and the force plan answers them.
+
+**One mission is the groups one supply point reaches** (`supplyMission.groupMissions`): groups fed the same way
+(for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (240 m) of the first of them
+(the lowest id) are one mission, key `g<that id>`. With one mission per group every group of 11 on a massed front
+got two trucks of its own, which stood full beside each other. Two more rules for these missions: with no enemy
+near, a standing body's point is behind its MIDDLE (as a front's), not behind its rearmost units; and the trucks'
+lanes lie across the line capital - middle (the line the body's width is measured on), not across the last leg
+of the feed route.
+
+Lab, one run each, `--ab COMMAND6_AB.on=on` (old structure : groups; the supply lab keeps the register itself):
+
+| Scene | trucks out, mean | delivered | units at 80 %+ at the end | mean ammunition at the end | worst group |
+|---|---|---|---|---|---|
+| supply-two-fronts (300 squads, 16 trucks) | 10.8 : 13.6 | 149 : 143 | 82 % : 75 % | 95 % : 93 % | 71 % |
+| supply-sustained-mixed (212 units, 40 trucks) | 11.0 : 14.1 | 509 : 490 | 99 % : 81 % | 99 % : 94 % | 70 % |
+| supply-in-contact (110 units, 20 trucks) | 5.7 : 6.8 | 79 : 62 | 91 % : 80 % | 96 % : 94 % | 80 % |
+
+(One mission per group, before: 15.7 of 16 and 39.4 of 40 trucks out, 68 % and 73 % at 80 %+.) Every group has a
+mission in all three; trucks standing with cargo and handing nothing over: 0.0 to 0.1 on the mean in both
+structures. The groups still feed a little worse than the old front mission; the worst group in each scene is
+not examined yet.
 
 Test: tests/supply60.test.ts, "6.0 battle groups". Not measured in a war.
 

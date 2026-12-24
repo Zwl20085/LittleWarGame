@@ -87,6 +87,9 @@ export interface BridgeSnap {
   readonly blown?: Uint8Array;
 }
 
+/** Counts up with every change of any bridge's state. */
+export const bridgeVersion = (world: World): number => ledger(world).version;
+
 export function packBridges(world: World, cur: { bridgeVersion?: number }): BridgeSnap | null {
   const l = ledger(world);
   if (cur.bridgeVersion === l.version) return null;

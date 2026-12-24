@@ -54,6 +54,7 @@ if (replay) {
     st.n++;
     if (plan.main) { st.op++; if (plan.main.option.id !== had) { st.begun++; st.first.push(plan.main.first.flat().length); } }
     else st.idle[plan.idle || '-'] = (st.idle[plan.idle || '-'] ?? 0) + 1;
+    if (process.argv.includes('--account') && [200, 400, 600].some((x) => Math.abs(rec.t - x) <= 1)) writeSync(1, `t=${rec.t} side ${rec.side}: stretches ${rec.inp.stretches.length} attacked ${rec.inp.stretches.filter((x) => x.attacked).length} | ${Object.entries(plan.account).map(([k, v]) => `${k} ${v}`).join(' ')}\n`);
     if (!plan.main && process.argv.includes('--why')) writeSync(1, `t=${rec.t} side ${rec.side}: ${plan.refused.join(' | ').slice(0, 400)}\n`);
     if (plan.reserve.length > 0) st.reserve++;
     st.stretches += rec.inp.stretches.length;
@@ -103,6 +104,8 @@ const lastIn = new Map<number, PlanInput>();
 const forceStretch = (f: { id: number }, k: 'attacked' | 'threatened'): string => { const i = lastIn.get(f.id); return i ? `${i.stretches.filter((x) => x[k]).length}/${i.stretches.length}` : '?'; };
 const jumpGoal = new Map<number, { x: number; z: number }>();
 let jumps = 0;
+let jumpsSame = 0;
+const jumpOrder = new Map<number, string>();
 let unitS = 0;
 let lastT = 0;
 const opSeen = new Map<number, string>();
@@ -115,7 +118,13 @@ while (w.time < until && !w.result) {
       unitS += w.time - lastT;
       const g = u.goal?.wanted;
       const o = jumpGoal.get(u.id);
-      if (g && o && Math.hypot(g.x - o.x, g.z - o.z) > 60) jumps++;
+      if (g && o && Math.hypot(g.x - o.x, g.z - o.z) > 60) {
+        jumps++;
+        // (with the same order of its group as at the last jump look: the unit, not the command, moved the goal)
+        const key = u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-';
+        if (jumpOrder.get(u.id) === key) jumpsSame++;
+      }
+      jumpOrder.set(u.id, u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-');
       if (g) jumpGoal.set(u.id, { x: g.x, z: g.z });
     }
     lastT = w.time;
@@ -167,8 +176,9 @@ while (w.time < until && !w.result) {
   takes = 0;
   say(`counts since last (all sides): ${delta.join(', ')}`);
   if (c6) {
-    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last)`);
+    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last); without a new order: ${(jumpsSame / Math.max(1, unitS / 60)).toFixed(2)}`);
     jumps = 0;
+    jumpsSame = 0;
     unitS = 0;
     for (const f of w.factions) {
       if (!f.alive || (only >= 0 && f.id !== only)) continue;

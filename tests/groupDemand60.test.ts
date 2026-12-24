@@ -9,7 +9,7 @@ import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/cont
 import { liveAxes } from '../src/sim/groups/groupAxes';
 import { COMMANDERS6, commanderBonus, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { inArea } from '../src/sim/groups/groupExec';
-import { dealEngineers, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
+import { dealEngineers, mayBuildAt, spareFor, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
 import { createMatch } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import type { Faction, Fort, Unit } from '../src/sim/types';
@@ -70,6 +70,38 @@ describe('what is built follows from the task and what stands opposite', () => {
   });
 });
 
+describe('what a work may cost', () => {
+  it('an attacked stretch starts a pillbox as soon as its own price is there; a quiet one waits for a full stock', () => {
+    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
+    squad(field, 1, 'infantry', at(field, 400));
+    w.spatial.rebuild(w.aliveUnits);
+    thinkGroups(w, f0());
+    const g = f0().groups!.list.find((x) => x.kind === 'infantry')!;
+    const area: Area = { a: at(field, -30, -50), b: at(field, -30, 50), depthM: 60 };
+    const d = data.rules.construction.defensive.structures.find((x) => x.id === 'pillbox')!;
+    const look = (level: 1 | 2): number => {
+      w.forts.length = 0;
+      f0().p = d.cost_p * 1.5;
+      f0().m = d.cost_m * 1.5;
+      setTask(w, g, { kind: 'hold', area, facing: 0, level, byPlayer: false });
+      for (let i = 0; i < 2; i++) { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); }
+      return buildings().filter((x) => inArea(x.pos, area)).length;
+    };
+    expect(look(1)).toBe(0);
+    expect(look(2)).toBe(1);
+  });
+
+  it('a body on its way to a quiet stretch (a confirmed threat) lifts the reserve there and nowhere else', () => {
+    const threats: { sectors: number[]; level: number; confirmedAt: number }[] = [];
+    const [s, other] = [{ id: 1, standMid: { x: 100, z: 100 } }, { id: 2, standMid: { x: 100, z: 900 } }];
+    const f = { command: { defence: { threats }, sectors: { list: [s, other] } } } as unknown as Faction;
+    const task = (p: V2) => ({ level: 1 as const, area: disc(p, 60) });
+    expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([2, 2]);
+    threats.push({ sectors: [s.id], level: 1, confirmedAt: 1 });
+    expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([0, 2]);
+  });
+});
+
 describe('one deal for all engineers', () => {
   it('two hands a site, the nearest; an engineer keeps its site; those standing by go before one that builds in its group\'s area', () => {
     const near = squad(field, 0, 'engineer', at(field, -20));
@@ -115,6 +147,29 @@ describe('one deal for all engineers', () => {
     dealEngineers(w, f0());
     expect(jobOf(w, u)).toBe(asked.id);
     delete levels[`job:front:${asked.id}`];
+  });
+
+  it.each(['pin', 'take'] as const)('the engineers of a %s build where the group stands, never on the ground it goes for (a take: until the place is ours)', (kind) => {
+    for (let i = 0; i < 4; i++) squad(field, 0, 'infantry', at(field, -40, i * 15 - 20));
+    const e = squad(field, 0, 'engineer', at(field, -60));
+    w.spatial.rebuild(w.aliveUnits);
+    thinkGroups(w, f0());
+    const g = f0().groups!.list.find((x) => x.members.includes(e.id))!;
+    const enemys = disc(at(field, 40), 60);
+    const behind = disc(at(field, -90), 60);
+    setTask(w, g, { kind, area: enemys, facing: 0, level: 1, byPlayer: false });
+    g.state = 'moving';
+    const there = site('pillbox', at(field, 30));
+    give(e, 'build', enemys);
+    dealEngineers(w, f0());
+    expect(jobOf(w, e)).not.toBe(there.id);
+    const here = site('pillbox', at(field, -90));
+    give(e, 'build', behind);
+    dealEngineers(w, f0());
+    expect(jobOf(w, e)).toBe(here.id);
+    // (the place taken is the group's own ground; what a pin fires on never is)
+    g.state = 'done';
+    expect(mayBuildAt(g, there.pos)).toBe(kind === 'take');
   });
 
   it('an engineer in an assault gets no site', () => {
@@ -190,6 +245,37 @@ describe('commanders', () => {
     expect(men().length).toBe(rules.fronts_initial);
     expect(1e4 - f.p).toBe(data.units.get(rules.commander_unit)!.costP);
     expect(structuredClone(f.groups)).toEqual(f.groups);
+  });
+
+  it('they go where it counts: the first echelon, then the stretch under attack; nobody leaves a group that counts, nobody moves for one that does not', () => {
+    const x = make();
+    const f = x.factions[0];
+    for (let i = 0; i < 90; i++) x.spawnUnit(0, 'infantry', { ...x.hqPos(0) }, f.fronts[0].id);
+    x.spatial.rebuild(x.aliveUnits);
+    thinkGroups(x, f);
+    thinkCommanders(x, f);
+    const foot = f.groups!.list.filter((g) => g.kind === 'infantry');
+    const free = foot.filter((g) => g.commanderId === undefined);
+    const n = data.rules.command.fronts_initial;
+    expect(free.length).toBeGreaterThan(n);
+    const area = disc(x.hqPos(0), 200);
+    const led = (): number[] => f.groups!.list.filter((g) => g.commanderId !== undefined).map((g) => g.id).sort((a, b) => a - b);
+    const quiet = led();
+    for (const g of free) setTask(x, g, { kind: 'hold', area, facing: 0, level: 1, byPlayer: false });
+    thinkCommanders(x, f);
+    expect(led()).toEqual(quiet);
+    setTask(x, free[0], { kind: 'hold', area, facing: 0, level: 2, byPlayer: false });
+    setTask(x, free[1], { kind: 'attack', area, axis: [x.hqPos(0), x.hqPos(1)], facing: 0, level: 2, echelon: 0, byPlayer: false });
+    setTask(x, free[2], { kind: 'attack', area, axis: [x.hqPos(0), x.hqPos(1)], facing: 0, level: 1, echelon: 1, byPlayer: false });
+    thinkCommanders(x, f);
+    expect([free[0].commanderId, free[1].commanderId].every((c) => c !== undefined)).toBe(true);
+    expect(free[2].commanderId).toBeUndefined();
+    expect(led().length).toBe(n);
+    for (const g of [free[0], free[1]]) expect(x.unitAlive(g.commanderId!)!.order6!.groupId).toBe(g.id);
+    const now = led();
+    setTask(x, free[0], { kind: 'hold', area, facing: 0, level: 1, byPlayer: false });
+    thinkCommanders(x, f);
+    expect(led()).toEqual(now);
   });
 
   /** The commanders stand at their places. */

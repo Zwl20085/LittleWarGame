@@ -240,7 +240,12 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit): V2 {
   if (u && !laysDump(m)) {
     const lane = Math.min(SUPPLY_PLAN.laneMaxM, Math.max(SUPPLY_PLAN.laneMinM, (m.halfWidthM * 2) / 5));
     const lat = ((u.id % 5) - 2) * lane;
-    p = { x: p.x - m.dir.z * lat, z: p.z + m.dir.x * lat };
+    // (6.0 battle groups: the lanes lie across the line capital - middle, the line the body's width (halfWidthM) is
+    // measured on. Across the feed route's last leg, as for a front, the trucks of a body the route reaches from its
+    // side stood in a row leading away from it: 30 % of the units fed against 99 %, lab supply-sustained-mixed.)
+    const hd = dist(m.mid, home);
+    const dir = m.key[0] === 'g' && hd > 1 ? { x: (m.mid.x - home.x) / hd, z: (m.mid.z - home.z) / hd } : m.dir;
+    p = { x: p.x - dir.z * lat, z: p.z + dir.x * lat };
   }
   return clearOfCrossing(world, f.id, m.key, outsideHome(world, f.id, safeRear(world, f.id, p, home, SUPPLY_FEED.safeM), m.mid), home);
 }

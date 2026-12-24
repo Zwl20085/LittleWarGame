@@ -1,6 +1,36 @@
+import { groupOf, groupsOf, nameParts } from '../sim/groups/battleGroups';
+import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import { lang, t, unitShortName, weaponName } from './i18n';
+
+/** A battle group's name in the player's language (the sim keeps a token: battleGroups.nameParts). */
+export function groupLabel(g: BattleGroup): string {
+  const p = nameParts(g);
+  return t(`group.name.${p.kind}`, { n: p.n });
+}
+
+/**
+ * What a unit belongs to, for the panels: with the 6.0 battle groups its group (or "-": a truck, a commander who leads
+ * none), else its front.
+ */
+export function bodyLabel(world: World, u: { id: number; owner: number; frontId: number }): string {
+  if (!COMMAND6_AB.on) return frontLabel(world, u.owner, u.frontId);
+  const g = groupOf(world, u.id) ?? groupsOf(world, u.owner).find((x) => x.commanderId === u.id);
+  return g ? groupLabel(g) : '—';
+}
+
+/** Where a point is, for the lists of works: with the battle groups the nearest group, else the nearest front. */
+export function nearestBodyLabel(world: World, owner: number, at: V2): string | null {
+  if (COMMAND6_AB.on) {
+    let best: BattleGroup | null = null;
+    for (const g of groupsOf(world, owner)) if (g.members.length > 0 && (!best || Math.hypot(g.centre.x - at.x, g.centre.z - at.z) < Math.hypot(best.centre.x - at.x, best.centre.z - at.z))) best = g;
+    return best ? groupLabel(best) : null;
+  }
+  const fs = world.factions[owner]?.fronts ?? [];
+  const near = [...fs].sort((a, b) => Math.hypot(a.front.x - at.x, a.front.z - at.z) - Math.hypot(b.front.x - at.x, b.front.z - at.z) || a.id - b.id)[0];
+  return near ? frontLabel(world, owner, near.id) : null;
+}
 
 export function factionLabel(world: World, f: number): string {
   const fac = world.factions[f];

@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import { PLANS } from '../sim/fortplans';
 import { isCommander } from '../sim/formulas';
 import { frontUnits } from '../sim/fronts';
@@ -7,7 +8,7 @@ import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { h } from './dom';
 import { t } from './i18n';
-import { frontLabel } from './labels';
+import { frontLabel, nearestBodyLabel } from './labels';
 
 /** Works within this of a zone's line count toward it (pillboxes / bunkers sit a few metres behind). */
 const ZONE_WORKS_M = 40;
@@ -117,7 +118,8 @@ export class ZonesSection {
   private row(f: Faction, z: Zone, k: ZoneWorks): HTMLElement {
     const w = this.ctx.match.world;
     const c = { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 };
-    const holder = z.frontId !== null && f.fronts.some((s) => s.id === z.frontId) ? frontLabel(w, f.id, z.frontId) : t('zone.unheld');
+    // (6.0 battle groups: a zone is held by the group nearest to its middle, not by a front)
+    const holder = COMMAND6_AB.on ? nearestBodyLabel(w, f.id, c) ?? t('zone.unheld') : z.frontId !== null && f.fronts.some((s) => s.id === z.frontId) ? frontLabel(w, f.id, z.frontId) : t('zone.unheld');
     const done = k.standing >= k.planned;
     return h('div', { class: `zone-row ${done ? 'done' : ''}`, title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(c.x, c.z) },
       h('span', { class: 'zr-id num' }, `#${z.id + 1}`),

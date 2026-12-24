@@ -1,15 +1,12 @@
 import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
-import { groupsOf, nameParts } from '../sim/groups/battleGroups';
+import { groupsOf } from '../sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
 import type { GameContext } from './context';
 import { h, PressGuard } from './dom';
 import { lang, t } from './i18n';
+import { groupLabel as groupName } from './labels';
 
-/** A group's name in the player's language (the sim keeps a token: battleGroups.nameParts). */
-export function groupName(g: BattleGroup): string {
-  const p = nameParts(g);
-  return t(`group.name.${p.kind}`, { n: p.n });
-}
+export { groupLabel as groupName } from './labels';
 
 /** The parts of the list, in this order: the player's own commands, then the HQ's by task; `none` last. */
 const SECTIONS = ['own', 'attack', 'exploit', 'breakout', 'raid', 'hold', 'block', 'screen', 'garrison', 'support', 'reserve', 'withdraw', 'none'] as const;
@@ -75,13 +72,17 @@ export class GroupsPanel {
   }
 
   refresh(): void {
-    if (!COMMAND6_AB.on || this.ctx.spectator) { this.el.style.display = 'none'; this.ctx.renderer.groupMark.set(null); return; }
+    if (!COMMAND6_AB.on || this.ctx.spectator) { this.el.style.display = 'none'; this.ctx.renderer.groupMark.set(null); this.ctx.renderer.groupMark.setNames([]); return; }
     this.el.style.display = '';
     const w = this.ctx.match.world;
     const gs = groupsOf(w, this.ctx.playerId);
     if (this.selected !== null && !gs.some((g) => g.id === this.selected)) this.selected = null;
     this.ctx.selectedGroup = this.selected;
     this.mark(gs);
+    // every group's name for the far view (render/groupMark.ts keeps them few): the player's own commands first, then those in a fight
+    const rank = (g: BattleGroup): number => (g.task?.byPlayer ? 0 : g.state === 'engaged' || g.state === 'blocked' || g.state === 'cut' ? 1 : g.task ? 2 : 3);
+    this.ctx.renderer.groupMark.setNames(gs.filter((g) => g.members.length > 0 && g.id !== this.selected).sort((a, b) => rank(a) - rank(b) || a.id - b.id)
+      .map((g) => ({ label: groupName(g), at: g.centre, color: g.task?.byPlayer ? '#ffd76a' : rank(g) === 1 ? '#ffb38a' : '#f1e6c8' })));
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
     const sig = JSON.stringify([lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);

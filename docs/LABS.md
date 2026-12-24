@@ -32,6 +32,11 @@ runs over its budget or, on the shipped data, leaves its `expect` bands.
 | command | two preset armies under the sim's own HQ and front planners (`sim.step`) | `scripts/lab/command/` | `scripts/lab/scenarios/command/` | 2 runs, 15 s |
 | supply | fronts short of ammunition, one stock, a truck fleet, the sim's convoy logic | `scripts/lab/supply/` | `scripts/lab/scenarios/supply/` | 2 runs, 15 s |
 
+**The new command structure.** `COMMAND6_AB` (`src/sim/groups/contracts.ts`, `{ on }`, ships off) is the one switch of the 6.0
+command structure (ARCHITECTURE_6.md): `--ab COMMAND6_AB=on` runs the same seeds under it in the command, breakthrough and
+supply families; the war trace takes `--command6`. With it on, the switches of the old planners (`SECTOR_AB.*` operations,
+`DEFENCE_AB`, `BLOCK_AB`, ...) act on code that no longer runs.
+
 A new family is a folder with a `family.ts`, one line in `scripts/lab/families.ts` and scenario files
 in `scripts/lab/scenarios/<name>/` (the folder must not exist before the family does: the lab reads
 every folder there as a family). Add the folder to `scripts/lab/tsconfig.json` too.

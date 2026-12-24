@@ -8,6 +8,8 @@ const LIFT = 2;
 const RING_STEPS = 48;
 const EDGE_STEP_M = 40;
 const WIDTH_PX = 2.5;
+/** The names of all groups: only in the far view (the renderer's own `far`: under 1 px a metre), this many at most. */
+const NAMES = { farPpm: 1, max: 24 } as const;
 
 /**
  * 6.0 battle groups: the map mark of the group the player has selected in the groups panel (ui/groupsPanel.ts) —
@@ -23,6 +25,8 @@ export class GroupMark {
   /** Polylines in world space (x, y, z triples); `dashed` for the link. */
   private lines: { pts: number[]; dashed: boolean }[] = [];
   private readonly tmp = { x: 0, y: 0 };
+  private names: { label: string; color: string; x: number; y: number; z: number; w?: number }[] = [];
+  private readonly boxes: number[] = [];
 
   constructor(private readonly heightAt: (x: number, z: number) => number) {}
 
@@ -68,6 +72,49 @@ export class GroupMark {
     const mid = { x: (ar.a.x + ar.b.x) / 2, z: (ar.a.z + ar.b.z) / 2 };
     const d = Math.hypot(mid.x - spec.centre.x, mid.z - spec.centre.z);
     if (d > spec.r) this.line([{ x: spec.centre.x + ((mid.x - spec.centre.x) / d) * spec.r, z: spec.centre.z + ((mid.z - spec.centre.z) / d) * spec.r }, mid], false, true);
+  }
+
+  /**
+   * The names of all the side's groups, most important first. Drawn in the FAR view only (under NAMES.farPpm pixels
+   * a metre, where single units are no longer told apart), never near; at most NAMES.max of them, and none that
+   * would cover one already written.
+   */
+  setNames(list: readonly { label: string; at: V2; color: string }[]): void {
+    this.names = list.map((n) => ({ label: n.label, color: n.color, x: n.at.x, y: this.heightAt(n.at.x, n.at.z) + LIFT, z: n.at.z }));
+  }
+
+  /** Call after the unit counters: the names lie over them, each on a dark plate. */
+  drawNames(o: ScreenOverlay, ppm: number): void {
+    if (this.names.length === 0 || ppm >= NAMES.farPpm) return;
+    const g = o.ctx;
+    g.save();
+    g.setLineDash([]);
+    g.font = '600 12px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const boxes = this.boxes;
+    boxes.length = 0;
+    const W = g.canvas.clientWidth || g.canvas.width;
+    const H = g.canvas.clientHeight || g.canvas.height;
+    let n = 0;
+    for (const m of this.names) {
+      if (n >= NAMES.max) break;
+      if (!o.project(m.x, m.y, m.z, this.tmp)) continue;
+      const x = this.tmp.x;
+      const y = this.tmp.y - 22;
+      if (x < 0 || y < 0 || x > W || y > H) continue;
+      const hw = (m.w ??= g.measureText(m.label).width / 2 + 4);
+      let free = true;
+      for (let i = 0; i < boxes.length; i += 3) if (Math.abs(boxes[i] - x) < boxes[i + 2] + hw && Math.abs(boxes[i + 1] - y) < 20) { free = false; break; }
+      if (!free) continue;
+      boxes.push(x, y, hw);
+      g.fillStyle = 'rgba(24,20,14,0.78)';
+      g.fillRect(x - hw, y - 9, hw * 2, 18);
+      g.fillStyle = m.color;
+      g.fillText(m.label, x, y + 1);
+      n++;
+    }
+    g.restore();
   }
 
   /** Stroke the mark (call between the overlay's begin and the labels). */

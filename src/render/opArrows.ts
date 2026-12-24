@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { OperationKind, Front } from '../sim/types';
+import { COMMAND6_AB } from '../sim/groups/contracts';
+import type { Faction, OperationKind, Front } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import { arrowhead, cumulative, polyline, tangentAt, tick } from './overlay/inkShapes';
@@ -90,7 +91,7 @@ export class OpArrows {
     for (const f of w.factions) {
       if (!spectator && f.id !== playerId) continue;
       if (!f.alive) continue;
-      for (const s of f.fronts) {
+      for (const s of routesOf(f)) {
         const r = s.opRoute;
         if (!r || r.length < 2) continue;
         h = mix(h, f.id * 16 + s.id);
@@ -115,7 +116,7 @@ export class OpArrows {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
       const ink = inkHex(f.color);
       const rim = rimHex(f.color);
-      for (const s of f.fronts) {
+      for (const s of routesOf(f)) {
         if (!s.opRoute || s.opRoute.length < 2) continue;
         const pts = routeCurve(s);
         if (pts.length < 2) continue;
@@ -139,13 +140,35 @@ export class OpArrows {
   }
 }
 
+/** What an arrow is drawn from. */
+type Route = Pick<Front, 'id' | 'op' | 'opRoute' | 'opPhase' | 'wing'>;
+
+/**
+ * The manoeuvres to draw. Old structure: each front's route. 6.0 battle groups (COMMAND6_AB.on): the HQ's operation
+ * as the force plan committed to it (`Faction.forcePlan.op`): one arrow along the way of each arm, from its entry to
+ * the objective; the fronts' routes are not drawn (nothing moves along them any more).
+ */
+function routesOf(f: Faction): Route[] {
+  if (!COMMAND6_AB.on) return f.fronts;
+  const o = f.forcePlan?.op?.option;
+  if (!o) return [];
+  const out: Route[] = [];
+  const arm = (id: number, axis: readonly V2[] | undefined, entry: V2 | undefined): void => {
+    const pts = [...(entry ? [entry] : []), ...(axis ?? [])];
+    if (pts.length >= 2) out.push({ id, op: o.kind === 'envelop' ? 'pincer' : 'frontal', opRoute: pts, opPhase: '', wing: 0 } as Route);
+  };
+  arm(1, o.axis, o.entry);
+  arm(2, o.axis2, o.entry2);
+  return out;
+}
+
 /** Not yet under way: drawn paler and dashed, as a plan rather than an executing move. */
-function isPlanning(s: Front): boolean {
+function isPlanning(s: Route): boolean {
   return s.opPhase === 'form';
 }
 
 /** The route as an evenly sampled smooth curve (flat x,z); flanks bow out if given a straight line. */
-function routeCurve(s: Front): V2[] {
+function routeCurve(s: Route): V2[] {
   const raw: V2[] = [];
   for (const p of s.opRoute) {
     const last = raw[raw.length - 1];

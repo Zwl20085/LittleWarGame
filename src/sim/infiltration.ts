@@ -467,15 +467,22 @@ const onTask = (world: World, id: number, reportId: number, kind: Task['kind']):
   return !!u && !!t && t.reportId === reportId && t.kind === kind && u.opRole === kind;
 };
 
+/**
+ * 6.0: every line squad belongs to a sector, so a raid in the rear found nobody free to answer it. A squad of a sector
+ * with no enemy at it may go (within response_max_share of the army, unowned squads first); the sector deals anew when it is gone.
+ */
+const inQuietSector = (f: Faction, u: Unit): boolean => u.intent?.owner === 'sector' && f.command.sectors?.list.find((s) => s.taskId === u.taskId)?.threat === 0;
+const freeFirst = (a: Unit, b: Unit): number => Number(onScreen(a)) - Number(onScreen(b));
+
 /** A unit the HQ may take for a screen or a hunt: a line unit not fighting, not on a binding order. */
 function canDetach(world: World, f: Faction, u: Unit): boolean {
-  return u.opRole === 'line' && takeable(u, 'detach') && !u.manual && !u.spearhead && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !u.fixed && u.primary !== null
+  return u.opRole === 'line' && takeable(u, 'rear') && !u.manual && !u.spearhead && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !u.fixed && u.primary !== null
     && (u.def.kind === 'infantry' || u.def.kind === 'vehicle') && u.def.id !== 'engineer' && isCombatant(u.def)
-    && u.hp > u.def.maxHp * 0.5 && world.time - u.lastFiredAt > 10 && !onBoundFront(f, u.frontId) && !engaged.has(u) && !onScreen(u); // 6.0: not a sector's screen
+    && u.hp > u.def.maxHp * 0.5 && world.time - u.lastFiredAt > 10 && !onBoundFront(f, u.frontId) && !engaged.has(u) && (!onScreen(u) || inQuietSector(f, u));
 }
 
 function assign(u: Unit, rep: Report, t: Task): void {
-  if (!claim(u, 'detach')) return;
+  if (!claim(u, 'rear')) return;
   u.opRole = t.kind;
   u.behavior = 'advance';
   u.opTarget = t.post ? { ...t.post } : { ...rep.pos };
@@ -500,7 +507,7 @@ function ensureHunters(world: World, f: Faction, r: InfiltrationRules, rep: Repo
   const cands = world.spatial.queryOwners(rep.pos.x, rep.pos.z, r.hunt_radius_m, 1 << f.id)
     .filter((u) => canDetach(world, f, u))
     .map((u) => ({ u, eta: dist(u.pos, rep.pos) / Math.max(0.5, u.def.speed) }))
-    .sort((a, b) => a.eta - b.eta || a.u.id - b.u.id);
+    .sort((a, b) => freeFirst(a.u, b.u) || a.eta - b.eta || a.u.id - b.u.id);
   for (const { u } of cands) {
     if (have >= need || rep.hunters.length >= r.hunt_max_units || budget.left <= 0) break;
     assign(u, rep, { kind: 'hunt', reportId: rep.id, post: null, until: world.time + r.hunt_max_s, leashFrom: null, releaseAt: -1 });
@@ -546,7 +553,7 @@ function ensureScreens(world: World, f: Faction, r: InfiltrationRules, rep: Repo
       const post = { x: pl.pos.x + Math.cos(hd) * (pl.radius + r.screen_post_m), z: pl.pos.z + Math.sin(hd) * (pl.radius + r.screen_post_m) };
       const cands = world.spatial.queryOwners(pl.pos.x, pl.pos.z, r.screen_pick_m, 1 << f.id)
         .filter((u) => u.def.kind === 'infantry' && canDetach(world, f, u))
-        .sort((a, b) => dist(a.pos, pl.pos) - dist(b.pos, pl.pos) || a.id - b.id);
+        .sort((a, b) => freeFirst(a, b) || dist(a.pos, pl.pos) - dist(b.pos, pl.pos) || a.id - b.id);
       for (const u of cands.slice(0, Math.min(budget.left, pl.squads - cur.length))) {
         const at = world.navFor(u).nearestPassable(post, 40) ?? post;
         assign(u, rep, { kind: 'screen', reportId: rep.id, post: at, until: Infinity, leashFrom: null, releaseAt: -1 });

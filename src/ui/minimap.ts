@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import { frontOrderShape, ORDER_COLOR, ZONE_COLOR } from '../render/orderLines';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
@@ -122,7 +123,8 @@ export class MinimapPanel {
     for (const f of w.factions) {
       if ((!spect && f.id !== this.ctx.playerId) || !f.alive) continue;
       for (const z of f.zones ?? []) this.drawZone(g, z.a, z.b, z.cancelled);
-      for (const s of f.fronts) {
+      // (6.0 battle groups: no orders and names of the old fronts; the groups are in the list on the left)
+      for (const s of COMMAND6_AB.on ? [] : f.fronts) {
         const sh = frontOrderShape(w, f, s);
         const col = ORDER_COLOR[s.order.kind];
         if (sh) {

@@ -15,6 +15,7 @@ import { groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
 import { unitValue } from '../../../src/sim/strength';
+import { isCutOff } from '../../../src/sim/supplyState';
 import type { Task } from '../../../src/sim/tasks';
 import { trenchProtection } from '../../../src/sim/trenchSlots';
 import type { Faction, Fort, Unit } from '../../../src/sim/types';
@@ -386,6 +387,15 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const stageOf = new Map<number, number>();
   let retasked = 0;
   const squads = { s: 0, fire: 0 };
+  /**
+   * TIME BUDGET of the attacker's squads, both structures: every squad's second in one box, and the metres it went
+   * forward (+x) in that second. Box = stage | motion: stage is the group's phase (6.0) or 'old'; motion is fwd (at
+   * least 1 m forward in the second), back (1 m back), or halt with its reason (6.0: the unit's act and status; old:
+   * the drill's reason), '+fire' when it fired within 3 s.
+   */
+  const budget: Record<string, [number, number]> = {};
+  const lastX = new Map<number, number>();
+  const squadIds = A.filter((u) => u.def.id === 'infantry');
   /** 6.0 sensor, unit-seconds of the attacker's assault seats while their group assaults: all; standing inside their own lane with no known enemy within 150 m of them (the lane is clear) while the enemy still stands on the group's objective; of those, not firing. */
   const idle: Record<string, number> = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0, baseInAreaS: 0, baseInReachS: 0, baseInReachSilentS: 0, baseInReachNoTargetS: 0, baseGapSumM: 0, baseEnemyOnTargetS: 0, baseEnemyOnTargetFireS: 0, baseEnemyOnTargetInReachS: 0 };
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
@@ -406,8 +416,10 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     for (const x of [...byZ(dg, 'artillery'), ...byZ(groupsOf(w, 0), 'artillery')]) setTask(w, x, { kind: 'support', area: { a: { ...x.centre }, b: { ...x.centre }, depthM: 150 }, facing: x.owner === 0 ? 0 : Math.PI, level: 3, byPlayer: true });
     const ag = groupsOf(w, 0);
     const ai = byZ(ag, 'infantry');
-    ai.forEach((x, k) => { const z = split(ai, 300, k); lanes.set(x.id, z); attackTask(x, z[0], z[1], 0); });
-    for (const x of byZ(ag, 'armour')) { lanes.set(x.id, [c.z - 100, c.z + 100]); attackTask(x, c.z - 100, c.z + 100, 0); }
+    // (the attack's front: 600 m for the infantry groups together; LAB_BT_HALF sets its half-width, for the frontage experiment)
+    const halfFront = Number(process.env.LAB_BT_HALF ?? 300);
+    ai.forEach((x, k) => { const z = split(ai, halfFront, k); lanes.set(x.id, z); attackTask(x, z[0], z[1], 0); });
+    for (const x of byZ(ag, 'armour')) { const h = Math.min(100, halfFront); lanes.set(x.id, [c.z - h, c.z + h]); attackTask(x, c.z - h, c.z + h, 0); }
     return `groups: attacker ${ag.map((x) => `${x.kind}(${x.members.length})`).join(' ')} ; defender ${dg.map((x) => `${x.kind}(${x.members.length})`).join(' ')}`;
   };
   const giveOrder = (): string => {
@@ -485,6 +497,28 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 2 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
+    for (const u of squadIds) {
+      let box: string;
+      let dx = 0;
+      if (!alive(u)) box = 'dead';
+      else {
+        dx = u.pos.x - (lastX.get(u.id) ?? u.pos.x);
+        lastX.set(u.id, u.pos.x);
+        const gx = c6 ? groupsOf(w, 0).find((x) => x.members.includes(u.id)) : undefined;
+        const stage = c6 ? (gx ? `${groupPhase(gx) ?? 'no plan'}${gx.task && (groupPhase(gx) === 'over' || groupPhase(gx) === 'stand') ? `(${gx.task.kind})` : ''}` : 'no group') : 'old';
+        const fire = w.time - u.lastFiredAt <= 3 ? '+fire' : '';
+        let motion: string;
+        if (u.routing) motion = 'rout';
+        else if (dx >= 1) motion = 'fwd';
+        else if (dx <= -1) motion = `back ${c6 ? `${u.act6?.p.kind ?? '-'}/${short(u.act6?.p.status)}` : ''}`;
+        else if (u.moraleState === 'pinned') motion = 'halt pinned';
+        else if (c6) motion = `halt ${u.act6?.p.kind ?? '-'}/${short(u.act6?.p.status)}${u.order6 && u.order6.role === 'assault' && inArea(u.pos, u.order6.area) ? ' in its lane' : ''}`;
+        else motion = `halt ${reasonOf(w, fa, u, false).replace(/^[^|]*\| /, '')}`;
+        box = `${stage} | ${motion}${fire}`;
+      }
+      const b = (budget[box] ??= [0, 0]);
+      b[0]++; b[1] += dx;
+    }
     // (both structures: the attacker's living squads, and those that fired within 3 s)
     for (const u of A) if (alive(u) && u.def.id === 'infantry') { squads.s++; if (w.time - u.lastFiredAt <= 3) squads.fire++; }
     if (c6) for (const x of groupsOf(w, 0)) {
@@ -659,6 +693,17 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const counts: Record<string, number> = {};
   for (const [k, v] of Object.entries(SECTOR_COUNT)) { const d = v - (count0[k] ?? 0); if (d !== 0) counts[k] = d; }
   counts[`order: ${orderSaid || 'none'}`] = 1;
+  for (const [k, v] of Object.entries(budget)) { counts[`budget: ${k}`] = v[0]; counts[`budgetM: ${k}`] = Math.round(v[1]); }
+  {
+    // (is the lead alone? what still lives behind it, and who is with it)
+    const liveA = squadIds.filter(alive);
+    const leadX = Math.max(-Infinity, ...liveA.map((u) => u.pos.x));
+    counts['end: defenders alive behind the lead'] = D.filter((u) => alive(u) && u.pos.x < leadX - 60).length;
+    counts['end: defenders alive'] = D.filter(alive).length;
+    counts['end: attacking squads within 150 m of the lead'] = liveA.filter((u) => leadX - u.pos.x <= 150).length;
+    counts['end: attacking squads past the line'] = liveA.filter((u) => u.pos.x >= c.x + BT.defLineX).length;
+    counts['end: attacking squads cut off'] = liveA.filter((u) => isCutOff(w, u)).length;
+  }
   counts['squads: unit-seconds'] = squads.s; counts['squads: firing within 3 s'] = squads.fire;
   if (retasked > 0) counts['groups: attack given again after blocked'] = retasked;
   if (c6) for (const [k, v] of Object.entries(idle)) counts[`groups: ${k}`] = v;

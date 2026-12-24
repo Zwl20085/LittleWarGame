@@ -26,6 +26,8 @@ export type GroupKind = 'infantry' | 'armour' | 'artillery' | 'guard';
  * toward it. `raid`: against convoys, rails and economy behind the enemy's line, and back. `take`: walk into a place nobody holds and stay. `pin`: attack by fire only, to hold the enemy opposite where he is.
  */
 export type GroupTaskKind = 'hold' | 'attack' | 'exploit' | 'block' | 'screen' | 'garrison' | 'reserve' | 'support' | 'withdraw' | 'breakout' | 'raid' | 'take' | 'pin';
+/** The kinds that hold ground where they stand: ONE set for the executor, the fires, the works and the rear's answer. */
+export const HOLDING: ReadonlySet<GroupTaskKind> = new Set<GroupTaskKind>(['hold', 'garrison', 'block', 'screen']);
 export type Level = 0 | 1 | 2 | 3;
 
 export interface GroupTask {
@@ -34,7 +36,13 @@ export interface GroupTask {
   area: Area;
   /** Toward the enemy (rad). */
   facing: number;
-  /** An attack: the way, from the start line to the objective. */
+  /**
+   * An attack: the way, from the start line to the objective, bends and all (every echelon follows them).
+   * The first echelon (echelon 0 or none) of attack / exploit / breakout goes THROUGH along it: ground on the way is not
+   * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
+   * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
+   * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
+   */
   axis?: V2[];
   /** The operation it belongs to (tasks.ts), and its place in it: echelon 0 goes first. */
   opId?: number;
@@ -42,13 +50,17 @@ export interface GroupTask {
   /** `support`: the battle group it supports. Its own `area` is where the guns stand, not the ground they fire on. */
   supports?: number;
   /**
-   * An assault with `go` undefined starts as soon as it is ready. With `go` false it waits for the force plan, which sets
+   * An assault (attack and exploit alike) with `go` undefined starts as soon as it is ready. With `go` false it waits for the force plan, which sets
    * `go` when the preparation has fallen (groupFires.preparationOf), or for `startAt`: the latest time, so that guns
    * without shells do not hold it for ever.
    */
   startAt?: number;
   go?: boolean;
-  /** `hold`: the ground to go back to, chosen by the force plan beforehand. A group that is outweighed or turned goes there by bounds of itself and says so. */
+  /**
+   * `hold`: the ground to go back to, chosen by the force plan beforehand. A group that is outweighed or turned goes there by
+   * bounds of itself and says so, ONCE: it stays there while the task names the area it left, and a revision with a new `area`
+   * is its new position (with a new fallback behind that).
+   */
   fallback?: Area;
   level: Level;
   byPlayer: boolean;
@@ -57,8 +69,10 @@ export interface GroupTask {
 }
 
 /**
- * `engaged`: members have exchanged fire, not merely that an enemy is known. `blocked`: the assault makes no headway any more;
- * a passing pin is not that. `spent`: too weak for its task, for a holding group as well.
+ * `engaged`: members have exchanged fire a moment ago (assault, hunt and pin as well: an assault that only walks is `moving`).
+ * `blocked`: the assault makes no headway any more, or a holder's line cannot hold (a seat lost, nothing to send, nowhere to go
+ * back to); a passing pin is not that. `spent`: under half of the most seats the group ever had, whatever its task; it ends when
+ * the group is refilled, not when it has arrived somewhere. `done`: the purpose is met (`take`: the place is ours, not: we arrived).
  */
 /** `spent` and `blocked`: the executor itself goes over to holding the ground it has, and the force plan gives the next task. */
 export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';

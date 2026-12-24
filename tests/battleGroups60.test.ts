@@ -347,4 +347,20 @@ describe('battle groups: the register', () => {
     COMMAND6_AB.on = false;
     expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'hold', pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'DISABLED' });
   });
+
+  it('a register put in place by a snapshot is read at once, with the same revision and length', () => {
+    const { world: w } = field();
+    body(w, 0, 'infantry', { x: 1500, z: 1500 }, 9);
+    think(w);
+    const f = w.factions[0];
+    const g = f.groups!.list[0];
+    expect(groupById(w, g.id)).toBe(g);
+    // what snapshot.applySnapshot does on the mirror world: Object.assign with a copy that crossed the worker boundary
+    const copy = structuredClone(f.groups!);
+    copy.list[0].state = 'engaged';
+    Object.assign(f, { groups: copy });
+    expect(groupById(w, g.id)).toBe(copy.list[0]);
+    expect(groupById(w, g.id)?.state).toBe('engaged');
+    expect(groupOf(w, g.members[0])).toBe(copy.list[0]);
+  });
 });

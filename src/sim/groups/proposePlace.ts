@@ -166,7 +166,7 @@ const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed &&
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
-    if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.task!.purpose === 'build'))) return null; // (an engineer between two jobs has no place to go back to)
+    if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);
       if (g) return g.kind === 'place' ? { to: g.to, status: g.status, worth: g.worth, endsOn: GO } : null;

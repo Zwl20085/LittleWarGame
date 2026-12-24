@@ -31,6 +31,8 @@ export interface Act6 {
   bareAt: V2 | null;
   /** Driven back by fire, and not itself again yet. */
   driven: boolean;
+  /** The tank it went out of the way of, when that is what drove it. */
+  tankId?: number;
   /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
   dugAt?: V2;
   /** Where the nearest enemy in reach of its area was when it last looked for a place to fire from (proposePlace.outOfReach). */

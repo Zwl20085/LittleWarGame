@@ -40,14 +40,16 @@ export interface UnitIntent {
 }
 
 /** Who may take a unit from whom: the higher number wins; equal does not. The player's direct order beats all: a unit under one is struck off by its mission at that mission's next look. */
-export const OWNER_PRIORITY: Record<MissionOwner | Claimant | WorksKind | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, reserve: 50, works: 55, fire: 58, axis: 60, crossing: 65, counter: 70, home: 80, arrow: 90, player: 100 };
+export const OWNER_PRIORITY: Record<MissionOwner | Claimant | WorksKind | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, rear: 45, reserve: 50, works: 55, fire: 58, axis: 60, crossing: 65, counter: 70, home: 80, arrow: 90, player: 100 };
 
 /**
  * Planners that take units WITHOUT a mission intent of their own (they write `opRole`, `spearhead` or a task): `detach`
  * = garrisons, occupations, raids, hunts, screens, rear guards, manoeuvre / infiltration / siege parties, spearheads;
+ * `rear` = the answer to a raid behind the line: it may draw on a sector's squads (infiltration.ts takes them from quiet
+ * sectors only), not on a reserve or an operation;
  * `home` = the defence of the capital. They ask `claim()` before they write.
  */
-export type Claimant = 'detach' | 'home';
+export type Claimant = 'detach' | 'rear' | 'home';
 
 /**
  * ENGINEERS AT WORK are inside the door too. An engineer on a live works job (structures.assignJob, a road / rail job)

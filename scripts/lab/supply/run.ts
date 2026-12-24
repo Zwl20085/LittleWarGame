@@ -20,7 +20,7 @@ import { bridgeSites } from '../../../src/sim/bridgeSites';
 import { truckMission } from '../../../src/sim/convoy';
 import { dumpsOf, tallyOf } from '../../../src/sim/supplyDumps';
 import { pocketsOf } from '../../../src/sim/supplyField';
-import { missionsOf } from '../../../src/sim/supplyMission';
+import { missionOfUnit, missionsOf } from '../../../src/sim/supplyMission';
 import { reach } from '../../../src/sim/supplyNet';
 import { transfer } from '../../../src/sim/unitIntent';
 import { supplyGivesUp, supplyStateSecond, supplyVerdict } from '../../../src/sim/supplyState';
@@ -359,7 +359,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
   const gs = COMMAND6_AB.on ? groupsOf(w, 0).map((g) => ({ g, us: g.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && all.includes(u)) })).filter((x) => x.us.length > 0) : [];
   const endMs = missionsOf(w, 0);
   return {
-    groups: COMMAND6_AB.on ? gs.length : NaN, groupsFed: COMMAND6_AB.on ? gs.filter((x) => endMs.has(`g${x.g.id}`)).length : NaN,
+    groups: COMMAND6_AB.on ? gs.length : NaN, groupsFed: COMMAND6_AB.on ? gs.filter((x) => x.us.some((u) => !!missionOfUnit(w, u))).length : NaN,
     worstGroupAmmoEnd: gs.length ? Math.min(...gs.map((x) => ammoOf(x.us))) : NaN,
     frontUnits: all.length, trucks: trucks.length, outPeak, outMean: outSum / sc.durationS, delivered, burned, truckLoad: load,
     fedEnd: live.filter((u) => u.ammo >= SUPPLY.fedAt).length / Math.max(1, live.length), fedMin, ammoEnd: ammoOf(all), ammoMin, emptyEnd: live.filter((u) => u.ammo < below).length / Math.max(1, live.length),

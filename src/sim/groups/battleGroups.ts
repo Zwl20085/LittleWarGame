@@ -81,14 +81,20 @@ export function registerOf(f: Faction): GroupRegister {
 
 // ---------------------------------------------------------------- the index (derived, not saved)
 
-interface Index { key: string; byUnit: Map<number, BattleGroup>; byId: Map<number, BattleGroup> }
+interface Index { key: string; lists: (BattleGroup[] | undefined)[]; byUnit: Map<number, BattleGroup>; byId: Map<number, BattleGroup> }
 const indexes = new WeakMap<World, Index>();
+/**
+ * (The index holds the group OBJECTS: it is good for the lists it was built from, with their revision. A snapshot
+ * (snapshot.ts: Object.assign on the faction) or a loaded game puts a new register with the same revision and length
+ * in their place; an index keyed by revision and length alone then gave the UI the groups of the old one, with their
+ * old task and state: tests/battleGroups60 "a register put in place by a snapshot".)
+ */
 function indexOf(world: World): Index {
   let key = '';
   for (const f of world.factions) key += `${f.groups?.rev ?? -1}:${f.groups?.list.length ?? 0},`;
   let ix = indexes.get(world);
-  if (ix && ix.key === key) return ix;
-  ix = { key, byUnit: new Map(), byId: new Map() };
+  if (ix && ix.key === key && world.factions.every((f, i) => ix!.lists[i] === f.groups?.list && (f.groups?.list.length ? ix!.byId.get(f.groups.list[0].id) === f.groups.list[0] : true))) return ix;
+  ix = { key, lists: world.factions.map((f) => f.groups?.list), byUnit: new Map(), byId: new Map() };
   for (const f of world.factions) for (const g of f.groups?.list ?? []) {
     ix.byId.set(g.id, g);
     for (const id of g.members) ix.byUnit.set(id, g);
@@ -321,9 +327,32 @@ export function auditGroups(world: World): string[] {
 
 /** The register as numbers, for state hashes (simhash, the recorder): ids, kinds' sizes, members, tasks. */
 export function groupsHash(world: World, mix: (v: number) => void): void {
-  for (const f of world.factions) for (const g of f.groups?.list ?? []) {
-    mix(g.id); mix(g.members.length); for (const id of g.members) mix(id);
-    mix(g.task ? g.task.id * 64 + g.task.revision : -1); mix(g.refill);
+  const str = (t: string | undefined): void => { if (t === undefined) { mix(-1); return; } mix(t.length); for (let i = 0; i < t.length; i++) mix(t.charCodeAt(i)); };
+  const pt = (p: { x: number; z: number } | undefined): void => { mix(p ? Math.round(p.x * 100) : -1); mix(p ? Math.round(p.z * 100) : -1); };
+  for (const f of world.factions) {
+    const reg = f.groups;
+    if (!reg) continue;
+    mix(reg.seq); mix(reg.taskSeq); mix(reg.rev);
+    for (const g of reg.list) {
+      mix(g.id); mix(g.members.length); for (const id of g.members) mix(id);
+      const t = g.task;
+      mix(t ? t.id * 64 + t.revision : -1); mix(g.refill);
+      if (t) { str(t.kind); mix(t.level); mix(t.byPlayer ? 1 : 0); mix(t.opId ?? -1); pt(t.area.a); pt(t.area.b); }
+      // the layers above and below the register: what the group reports, where its executor is, who leads it, whose command it is under
+      str(g.state); str(g.reason); mix(Math.round(g.stateAt * 100)); pt(g.centre); mix(Math.round(g.strength * 1000)); mix(g.commanderId ?? -1);
+      str(g.exec?.phase); mix(g.exec ? g.exec.taskId * 64 + g.exec.revision : -1); mix(g.exec?.leg ?? -1);
+      const b = reg.bound?.[g.id];
+      mix(b ? b.id * 8 + b.level * 2 + (b.kind === 'arrow' ? 1 : 0) : -1);
+    }
+    // the force plan's commitment (forcePlan.ts PlanMemory)
+    const op = f.forcePlan?.op;
+    mix(f.forcePlan?.seq ?? -1); mix(op ? op.option.id : -1); str(op?.phase); str(op?.option.kind); pt(op?.option.entry);
+  }
+  // what each member was given (Unit.order6)
+  for (const u of world.units.values()) {
+    const o = u.order6;
+    if (!o) continue;
+    mix(u.id); mix(o.groupId); mix(o.revision); str(o.purpose); str(o.role); pt(o.area.a); pt(o.area.b);
   }
 }
 

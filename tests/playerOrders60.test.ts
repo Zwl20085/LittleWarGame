@@ -1,3 +1,5 @@
+import { autoCommandActive, autoResumeAt, autoResumeS } from '../src/sim/directive';
+import { thinkDirective } from '../src/sim/groups/doctrineInput';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
@@ -246,8 +248,28 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(directivePrefer(dir('fortify', null, { a: { x: 2050, z: 900 }, b: { x: 2050, z: 1500 } }), options, stretches)).toEqual({ stretches: [3, 4, 2] });
     expect(directivePrefer(dir('defend', { x: 2000, z: 5000 }), options, stretches)).toEqual({ stretches: [4] }); // far from all: the nearest
     expect(directivePrefer(dir('offensive', null), options, stretches)).toBeUndefined();
-    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toBeUndefined();
+    // (the HQ's own offensive names its doctrine's objective: doctrineInput.ts; its other kinds give none)
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toEqual(directivePrefer(dir('offensive', { x: 2500, z: 950 }), options, stretches));
+    expect(directivePrefer(dir('defend', { x: 2050, z: 950 }, null, false), options, stretches)).toBeUndefined();
     expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), [], stretches)).toBeUndefined();
+  });
+
+  it('the countdown of the HQ card is true with the switch on: the player\'s directive stands for auto_resume_s, then the auto HQ takes the directive back', () => {
+    const f = world.factions[0];
+    (f as { isPlayer: boolean }).isPlayer = true;
+    f.autoCommand = true;
+    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'defend' })).toEqual({ ok: true });
+    expect([f.directive.kind, f.directive.manual, autoCommandActive(world, f)]).toEqual(['defend', true, false]);
+    const due = autoResumeAt(world, f);
+    expect(due - world.time).toBe(autoResumeS(world));
+    world.tick = (Math.floor(due / 5) * 5 - 5) * world.tickHz;
+    thinkDirective(world, f);
+    expect([f.directive.kind, f.directive.manual]).toEqual(['defend', true]);
+    world.tick = Math.ceil(due / 5) * 5 * world.tickHz;
+    thinkDirective(world, f);
+    // (the HQ's own choice by the same rules as an AI side's: here nothing calls for a defence)
+    expect(f.directive.manual).toBe(false);
+    expect(autoCommandActive(world, f)).toBe(true);
   });
 
   it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works; with the switch off everything is as before', () => {

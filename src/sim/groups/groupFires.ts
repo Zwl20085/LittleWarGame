@@ -11,7 +11,7 @@ import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById, groupOf, groupsOf } from './battleGroups';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
+import { COMMAND6_AB, HOLDING, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
 import { inArea, unitTaskOf } from './groupExec';
 
 /**
@@ -39,7 +39,7 @@ import { inArea, unitTaskOf } from './groupExec';
 
 const mid = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
 const toward = (p: V2, h: number, m: number): V2 => ({ x: p.x + Math.cos(h) * m, z: p.z + Math.sin(h) * m });
-const HOLDS = new Set<GroupTask['kind']>(['hold', 'block', 'screen', 'garrison']);
+const HOLDS = HOLDING;
 const ATTACKS = new Set<GroupTask['kind']>(['attack', 'exploit', 'breakout']);
 /** Half the width of a firing area, and its depth (m). */
 const AREA_HALF_M = 100;
@@ -163,7 +163,7 @@ function planDefence(world: World, f: Faction, b: FireBoard, sup: BattleGroup, m
   else openMission(world, f, { kind: 'defensive', shape: { a: spots[0], b: spots[0], halfW: FIRE.defHalfM }, spots, forGroup: sup.id });
 }
 
-/** Every tick from command.thinkHighCommand while COMMAND6_AB is on; looks once every FIRE.stepS. */
+/** Once a second from groups/command6.ts; looks once every FIRE.stepS. */
 export function thinkGroupFires(world: World, f: Faction): void {
   if (!COMMAND6_AB.on || !f.alive || !FIRE_AB.on || world.time < fireBoard(f).stepAt) return;
   fireBoard(f).groupAt = 0;

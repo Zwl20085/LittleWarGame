@@ -1,4 +1,4 @@
-import { groupOf } from './groups/battleGroups';
+import { groupOf, groupsOf } from './groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from './groups/contracts';
 import { enemyDistance } from './frontai';
 import { frontById } from './frontref';
@@ -23,7 +23,7 @@ import { isSupplyTruck } from './formulas';
  *   sectors    a group of SUPPLY_FEED.sectorGroup neighbouring sectors of a front (`<frontId>s<group>`)
  *   party      the force of an axis task: an arm of an operation, a counter-stroke, the player's arrow (`p<taskId>`)
  *   reserve    an operational reserve (`r<taskId>`)
- *   6.0 with COMMAND6_AB.on: ONE key, the battle group (`g<groupId>`): see groupKey below
+ *   6.0 with COMMAND6_AB.on: ONE key, the battle group or the groups one point reaches (`g<groupId>`): see groupMissions below
  * read from the unit's intent (unitIntent.ts: owner and mission id), so no planner is asked. A body smaller than
  * SUPPLY_FEED.minUnits is fed with its home front. Per mission, once a second: outstanding need, units in the field,
  * where they are, what they used (the consumption term of the dispatch cap), and its SUPPLY POINT: walked back from
@@ -98,16 +98,28 @@ function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: s
 const GROUP_ADVANCES: readonly string[] = ['attack', 'exploit', 'breakout'];
 
 /**
- * 6.0 SUPPLY PER BATTLE GROUP (COMMAND6_AB.on; docs/ARCHITECTURE_6.md): the group IS the supply mission, key
- * `g<groupId>`, in the place of the front / sectors / party / reserve / battery keys read from the old command's
- * marks. An artillery group is fed as a battery; a group with a task that takes it forward as a party (point ahead of
- * need toward its task area, dumps behind); every other group as a standing body. No group is folded into a front.
+ * 6.0 SUPPLY BY BATTLE GROUP (COMMAND6_AB.on; docs/ARCHITECTURE_6.md): the supply mission is the battle group, or
+ * the groups ONE supply point reaches: groups fed the same way (below) whose middles stand within SUPPLY_FEED.carryM
+ * of the first of them (the lowest group id, the `lead`) are one mission, key `g<lead id>`. (One mission per group
+ * sent two trucks to every group of 11 massed on 500 m: 40 of 40 trucks out standing full beside each other, 73 % of
+ * the units fed against 99 %: lab supply-sustained-mixed.) It takes the place of the front / sectors / party /
+ * reserve / battery keys read from the old command's marks. An artillery group is fed as a battery; a group with a
+ * task that takes it forward as a party (point ahead of need toward its task area, dumps behind; only groups of the
+ * same operation join); every other group as a standing body. No group is folded into a front.
  */
-function groupKey(world: World, u: Unit): { key: string; kind: MissionKind; group: BattleGroup } | null {
-  const g = groupOf(world, u);
-  if (!g) return null;
-  const kind: MissionKind = g.kind === 'artillery' ? 'battery' : g.task && GROUP_ADVANCES.includes(g.task.kind) ? 'party' : 'sectors';
-  return { key: `g${g.id}`, kind, group: g };
+function groupMissions(world: World, f: Faction): Map<number, { key: string; kind: MissionKind; group: BattleGroup }> {
+  const out = new Map<number, { key: string; kind: MissionKind; group: BattleGroup }>();
+  const leads: { kind: MissionKind; op: number | undefined; group: BattleGroup }[] = [];
+  for (const g of [...groupsOf(world, f.id)].sort((p, q) => p.id - q.id)) {
+    if (g.members.length === 0) continue;
+    const party = !!g.task && GROUP_ADVANCES.includes(g.task.kind);
+    const kind: MissionKind = g.kind === 'artillery' ? 'battery' : party ? 'party' : 'sectors';
+    const op = party ? g.task?.opId : undefined;
+    let lead = leads.find((l) => l.kind === kind && l.op === op && dist(l.group.centre, g.centre) <= SUPPLY_FEED.carryM);
+    if (!lead) { lead = { kind, op, group: g }; leads.push(lead); }
+    out.set(g.id, { key: `g${lead.group.id}`, kind, group: lead.group });
+  }
+  return out;
 }
 
 /** Sector task id -> group number along the front that holds it. */
@@ -179,6 +191,7 @@ function build(world: World, c: Cache): void {
   interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[]; group?: BattleGroup }
   const six = COMMAND6_AB.on;
   const loose: Unit[] = [];
+  const byGroup: (ReturnType<typeof groupMissions> | undefined)[] = [];
   const acc = world.factions.map(() => new Map<string, Acc>());
   for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
@@ -188,7 +201,8 @@ function build(world: World, c: Cache): void {
     // Units already standing at an own settlement stock draw from that stock, not from front convoys.
     if (nearestStock(world, u.owner, u.pos, 1, 240) !== null) continue;
     const m = acc[u.owner];
-    const gk = six ? groupKey(world, u) : null;
+    const ug = six ? groupOf(world, u) : null;
+    const gk = ug ? (byGroup[u.owner] ??= groupMissions(world, fac)).get(ug.id) ?? null : null;
     // (6.0: a unit of no group, a commander, a recon car in transit: fed with the group nearest to it, below)
     if (six && !gk) { loose.push(u); continue; }
     const rk = gk ?? rawKey(u, groups[u.owner]);
@@ -296,10 +310,12 @@ function build(world: World, c: Cache): void {
         trace = rc < 0 ? 2 : (fd.trace[rc] as 0 | 1 | 2);
         fed = r.ok;
         if (r.ok) {
-          // (with no enemy known near, the trucks stand among the units: within hand-over reach of them)
+          // (with no enemy known near, the trucks stand among the units: within hand-over reach of them; 6.0: a standing
+          // body of battle groups then has its point behind its MIDDLE like a front, not behind its rearmost units: a deep
+          // body's point 110 m and more behind its middle handed nothing to units above carryBelow, lab supply-two-fronts)
           const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM && enemyDistance(world, fac.id, centre) > SUPPLY_FEED.quietEnemyM && !threatNear(fac, centre);
           const behind = a.kind === 'battery' ? SUPPLY_FEED.batteryStandoffM
-            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
+            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' || (quiet && a.group && a.kind === 'sectors') ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
           const w = walkBack(fd, r, fedAt, behind);
           point = w.point;
           dir = w.dir;

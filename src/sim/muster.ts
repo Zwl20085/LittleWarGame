@@ -241,7 +241,8 @@ function released(world: World, u: Unit, e: MusterEntry): boolean {
   if (u.hp <= 0 || !musterRules(world) || world.time >= e.until) return true;
   if (u.routing || u.manual || u.opRole !== 'line' || u.spearhead || inContact(world, u)) return true;
   const full = hasDrawn(world, u);
-  if (full && waitsForMates(world, u, e)) return false;
+  // (6.0: with an order of its battle group it leaves when it has its ammunition: the body it goes with is that group)
+  if (full && !(COMMAND6_AB.on && u.order6) && waitsForMates(world, u, e)) return false;
   // Rearmed on the way out (the gate lies inside the capital's draw radius): go, once out of the town.
   if (!e.arrived) return full && outOfTown(world, u);
   if (full) return true;

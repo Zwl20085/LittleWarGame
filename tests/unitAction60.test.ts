@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
+import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
+import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import { loadGameData } from '../src/data';
@@ -180,6 +182,29 @@ describe('6.0 unitAction: fight', () => {
     give(u, 'hold', disc(at(f, -60), 40));
     run(f, 2);
     expect(u.act6?.p.by).toBe('survive.retire'); // (once it is over it goes to be mended)
+  });
+
+  it('a badly hurt squad of a supplied group mends behind its place, not at the capital, and comes back', () => {
+    const u = squad(f, 0, 'infantry', at(f, 60));
+    const w = f.world;
+    w.factions[0].p = 1000; w.factions[0].m = 1000;
+    const near = w.frontInfo[0].enemyDist[0];
+    w.frontInfo[0].enemyDist[0] = 1e6; // (no enemy about)
+    thinkGroups(w, w.factions[0]);
+    const g = groupOf(w, u)!;
+    expect(g).toBeDefined();
+    setTask(w, g, { kind: 'hold', area: line(60, -20, 20, 60), facing: 0, fallback: disc(at(f, -80), 40), level: 2, byPlayer: false });
+    give(u, 'hold', line(60, -20, 20, 60));
+    u.hp = u.def.maxHp * 0.15;
+    run(f, 120, () => u.act6?.p.by === 'survive.retire' && u.act6.p.to === null);
+    w.frontInfo[0].enemyDist[0] = near;
+    expect(u.pos.x).toBeLessThan(at(f, 0).x);
+    expect(u.pos.x).toBeGreaterThan(at(f, -130).x);
+    u.supplied = true; u.supplyRatio = 1; u.lastDamagedAt = -1e9;
+    for (let i = 0; i < 60; i++) supplyTick(w, u, 1);
+    expect(u.hp).toBeGreaterThan(u.def.maxHp * 0.7);
+    run(f, 90, () => inArea(u.pos, u.order6!.area));
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 
   it('a squad on a line deploys over the width its group gives it, in the middle of its lane, and closes up to leave', () => {
