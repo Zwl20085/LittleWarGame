@@ -73,9 +73,6 @@ interface Kept { givenRate: number; useRate: number; point: V2 | null; dir: V2; 
 interface Cache { tick: number; byFaction: Map<string, Mission>[]; kept: Map<string, Kept>[]; unitKey: WeakMap<Unit, string>; lastAmmo: WeakMap<Unit, number> }
 const caches = new WeakMap<World, Cache>();
 
-/** (The `byMission` switch and the per-front convoy code it chose are deleted: stage D review. Kept as a function: with the field off the missions are still built, without the trace.) */
-export const missionsOn = (): boolean => true;
-
 /** The mission key of `u` before small bodies are folded into their front. */
 function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: string; kind: MissionKind } {
   const it = u.intent;

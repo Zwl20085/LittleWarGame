@@ -84,7 +84,7 @@ const zh: Dict = {
   'steward.default': '托管：维持当前分配', 'steward.shiftP': '托管：兵员需求上升，动员调至 {to}%',
   'steward.shiftI': '托管：军需订单增加，工业调至 {to}%', 'steward.shiftL': '托管：补给不足，后勤调至 {to}%',
   // selection
-  'sel.grenades': '手榴弹', 'sel.rockets': '火箭弹', 'sel.rocketsHeld': '停用', 'cmd.holdRockets': '保留火箭弹', 'cmd.freeRockets': '自由使用火箭弹', 'status.fetchRockets': '返回补领火箭弹',
+  'sel.grenades': '手榴弹', 'sel.rockets': '火箭弹', 'sel.rocketsHeld': '停用', 'cmd.holdRockets': '保留火箭弹', 'cmd.freeRockets': '自由使用火箭弹', 'cmd.holdTow': '禁止牵引', 'cmd.freeTow': '允许牵引', 'status.fetchRockets': '返回补领火箭弹',
   'sel.hp': '兵力', 'sel.morale': '士气', 'sel.supp': '压制', 'sel.ammo': '弹药', 'sel.supply': '补给',
   'sel.mode': '控制', 'sel.auto': '自动', 'sel.manual': '手动覆盖', 'sel.front': '所属方面', 'sel.status': '状态',
   'sel.multi': '已选 {n} 支部队', 'sel.lowestMorale': '最低士气', 'sel.unsupplied': '缺补给',
@@ -260,7 +260,7 @@ const en: Dict = {
   'eco.reset': 'Reset balance', 'eco.autoOn': 'Steward on', 'eco.autoOff': 'Manual', 'eco.buildMul': 'Build time ×{v}',
   'steward.default': 'Steward: holding allocation', 'steward.shiftP': 'Steward: manpower demand up, mobilise → {to}%',
   'steward.shiftI': 'Steward: munitions orders up, industry → {to}%', 'steward.shiftL': 'Steward: supply short, logistics → {to}%',
-  'sel.grenades': 'Grenades', 'sel.rockets': 'Rockets', 'sel.rocketsHeld': 'held', 'cmd.holdRockets': 'Hold rockets', 'cmd.freeRockets': 'Free rockets', 'status.fetchRockets': 'Fetching rockets',
+  'sel.grenades': 'Grenades', 'sel.rockets': 'Rockets', 'sel.rocketsHeld': 'held', 'cmd.holdRockets': 'Hold rockets', 'cmd.freeRockets': 'Free rockets', 'cmd.holdTow': 'No towing', 'cmd.freeTow': 'Allow towing', 'status.fetchRockets': 'Fetching rockets',
   'sel.hp': 'Strength', 'sel.morale': 'Morale', 'sel.supp': 'Suppression', 'sel.ammo': 'Ammo', 'sel.supply': 'Supply',
   'sel.mode': 'Control', 'sel.auto': 'Auto', 'sel.manual': 'Manual override', 'sel.front': 'Front', 'sel.status': 'Status',
   'sel.multi': '{n} units selected', 'sel.lowestMorale': 'Lowest morale', 'sel.unsupplied': 'Unsupplied',

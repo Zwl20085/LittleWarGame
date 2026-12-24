@@ -2,7 +2,7 @@ import { trucksOutFor } from './convoy';
 import { dumpsOf } from './supplyDumps';
 import { enemyPocketsOf, peekField, traceIn, type Pocket } from './supplyField';
 import { enemyFeedRoute, vulnerablePoints } from './supplyLines';
-import { missionsOf, missionsOn } from './supplyMission';
+import { missionsOf } from './supplyMission';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { supplyLevel } from './supplyState';
 import type { V2 } from './vec';
@@ -80,13 +80,11 @@ export function supplyViewOf(world: World, f: number, prev?: SupplyView, enemy =
   if (!fd) return EMPTY_SUPPLY_VIEW;
   const routes: ViewRoute[] = [];
   const necks: { at: V2; widthM: number }[] = [];
-  if (missionsOn()) {
-    for (const m of missionsOf(world, f).values()) {
-      if (m.count < 3) continue;
-      const pts = m.route.length >= 2 ? thin(m.route) : [world.hqPos(f), m.point];
-      if (m.trace !== 0 && fd) { const tr = traceIn(fd, m.mid); if (tr.neckAt && tr.neckM < SUPPLY_NET.openNeckM) necks.push({ at: tr.neckAt, widthM: Math.round(tr.neckM) }); }
-      routes.push({ pts, state: !m.fed || m.trace === 2 ? 2 : m.trace === 1 || m.fireM > 0 ? 1 : 0, flow: trucksOutFor(world, f, m.key) });
-    }
+  for (const m of missionsOf(world, f).values()) {
+    if (m.count < 3) continue;
+    const pts = m.route.length >= 2 ? thin(m.route) : [world.hqPos(f), m.point];
+    if (m.trace !== 0 && fd) { const tr = traceIn(fd, m.mid); if (tr.neckAt && tr.neckM < SUPPLY_NET.openNeckM) necks.push({ at: tr.neckAt, widthM: Math.round(tr.neckM) }); }
+    routes.push({ pts, state: !m.fed || m.trace === 2 ? 2 : m.trace === 1 || m.fireM > 0 ? 1 : 0, flow: trucksOutFor(world, f, m.key) });
   }
   const cut: number[] = [];
   for (const u of world.unitsOf(f)) if (u.hp > 0 && !u.fixed && supplyLevel(u) === 2) cut.push(u.id);

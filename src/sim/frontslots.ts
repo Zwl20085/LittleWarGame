@@ -287,3 +287,103 @@ export function heldSlotLine(world: World, s: Front, spec: SlotLineSpec, stillM:
   heldSlotLines.set(s, { a: next.a, b: next.b, front: { ...s.front } });
   return heldSlotLines.get(s)!;
 }
+
+/**
+ * 6.0 THE PARTY'S BLOCK (fronts.planFront for a party that attacks). A party is one body on its axis, not a front:
+ * its squads stand in `cols` columns across the way it faces, `colM` apart, rows `rowM` behind each other, the
+ * weapons that stand behind (unitDepthRank) a further `rankM` back. Before this a party in contact was laid out as
+ * a front is, along the whole contact segment of the control map: 30 squads over 860 m, every slot moving whenever
+ * the segment or the hold / push lean changed (lab arm trace, line-equal-war: 73 - 83 % of squad-time moving, 81 %
+ * without a target, 3 % of the pushing time on the slot, 9 - 15 of 30 squads firing in any 20 s).
+ * A squad keeps its column and row for as long as it is in the party (a squad that broke gets its place back while
+ * nobody took it); a new squad takes the free place in the foremost free row nearest the side it stands on.
+ */
+export const PARTY_FORM = {
+  block: true, cols: 12, colM: 24, rowM: 26, rankM: 18,
+  /**
+   * WHEN A PARTY OF THE HQ ATTACKS (`partyPush`; the player's arrows keep the front's rule). The front's rule pushed
+   * an `assault` party at any local ratio above 0.9 and stopped it below: at equal strength (both HQs mass on the same
+   * road) it attacked and stopped by the noise of the count. Now it GOES IN at `goRatio` (`goRatioCautious` for a
+   * party that was not told to press), or as soon as it has FIRE SUPERIORITY: `fireShare` of the enemy's value at
+   * its contact line is suppressed, pinned or broken (its mortars and machine guns have done their work) and the
+   * ratio is at least `stayRatio`. Once in, it goes on while the ratio is at least `stayRatio`. A party that holds
+   * for want of strength is the HQ's to make up or re-aim (sectorAxis.stuck).
+   */
+  pushRule: true, goRatio: 1.1, goRatioCautious: 1.3, stayRatio: 0.8, fireShare: 0.3,
+};
+const hqParties = new WeakMap<Front, { in: boolean; go: number }>();
+/** drawnAxis: the party of a task of the HQ (not the player's arrow) attacks by `partyPush`; `go`: the ratio it goes in at when told to press (hqOps.BOLD lowers it with superiority; 0: the table's). */
+export function hqParty(s: Front, on: boolean, go = 0): void {
+  if (!on) { hqParties.delete(s); return; }
+  const st = hqParties.get(s) ?? hqParties.set(s, { in: false, go: 0 }).get(s)!;
+  st.go = go;
+}
+/** The decision for a party of the HQ, or null (not one, rule off: the front's own rule). `suppressed`: share of the enemy's value at the contact line that is suppressed, pinned or broken. */
+export function partyPush(s: Front, ratio: number, suppressed: number, wantsPush: boolean): boolean | null {
+  const st = hqParties.get(s);
+  if (!PARTY_FORM.pushRule || !st) return null;
+  if (!wantsPush) return (st.in = false);
+  const go = s.posture === 'assault' ? (st.go > 0 ? Math.min(st.go, PARTY_FORM.goRatio) : PARTY_FORM.goRatio) : PARTY_FORM.goRatioCautious;
+  st.in = ratio >= go || (ratio >= PARTY_FORM.stayRatio && (st.in || suppressed >= PARTY_FORM.fireShare));
+  return st.in;
+}
+const blocks = new WeakMap<Front, { at: Map<number, { col: number; row: number }>; cols: number }>();
+
+export function partyBlock(s: Front, units: readonly Unit[], front: V2, facing: number): Record<number, V2> {
+  const fx = Math.cos(facing);
+  const fz = Math.sin(facing);
+  let b = blocks.get(s);
+  if (!b) blocks.set(s, (b = { at: new Map(), cols: Math.max(1, Math.min(PARTY_FORM.cols, Math.ceil(Math.sqrt(units.length * 4)))) }));
+  const cols = b.cols;
+  const lat = (u: Unit): number => -(u.pos.x - front.x) * fz + (u.pos.z - front.z) * fx;
+  // A squad keeps its place while it is on the roll (one that broke and comes back within `keepS` too); a new one
+  // takes the free place nearest where it stands: the foremost free row first, in it the column nearest its side.
+  const here = new Set(units.map((u) => u.id));
+  const taken = new Set<string>();
+  for (const [id, a] of [...b.at]) {
+    if (!here.has(id)) continue;
+    const k = `${a.col},${a.row}`;
+    if (taken.has(k)) b.at.delete(id); // (its place was given away while it was gone: it is dealt a new one)
+    else taken.add(k);
+  }
+  const fresh = units.filter((u) => !b!.at.has(u.id)).sort((p, q) => unitDepthRank(p) - unitDepthRank(q) || lat(p) - lat(q) || p.id - q.id);
+  for (const u of fresh) {
+    const want = Math.max(0, Math.min(cols - 1, Math.round(lat(u) / PARTY_FORM.colM + (cols - 1) / 2)));
+    let best: { col: number; row: number } | null = null;
+    for (let row = 0; !best && row < 64; row++) {
+      for (let k = 0; k < cols; k++) {
+        const col = want + (k % 2 === 1 ? (k + 1) / 2 : -k / 2);
+        if (col < 0 || col >= cols || taken.has(`${col},${row}`)) continue;
+        best = { col, row };
+        break;
+      }
+    }
+    if (!best) best = { col: want, row: 0 };
+    taken.add(`${best.col},${best.row}`);
+    b.at.set(u.id, best);
+  }
+  const out: Record<number, V2> = {};
+  for (const u of units) {
+    const a = b.at.get(u.id)!;
+    const back = a.row * PARTY_FORM.rowM + Math.max(0, unitDepthRank(u)) * PARTY_FORM.rankM;
+    const side = (a.col - (cols - 1) / 2) * PARTY_FORM.colM;
+    out[u.id] = { x: front.x - fx * back - fz * side, z: front.z - fz * back + fx * side };
+  }
+  return out;
+}
+
+const lines = new WeakMap<Front, { target: V2; from: V2 }>();
+/**
+ * The line a party attacks along: from where its body stood when it was given its present point, to that point.
+ * Its block stands across this line and its front point is ON it, so the block neither turns with the middle of the
+ * enemy nor steps sideways with the contact cell the planner happens to read.
+ */
+export function partyLine(s: Front, body: V2, target: V2): { on: (p: V2) => V2; facing: number } {
+  let l = lines.get(s);
+  if (!l || dist(l.target, target) > 1) lines.set(s, (l = { target: { ...target }, from: { ...body } }));
+  const len = Math.max(1, dist(l.from, l.target));
+  const dx = (l.target.x - l.from.x) / len;
+  const dz = (l.target.z - l.from.z) / len;
+  const from = l.from;
+  return { facing: Math.atan2(dz, dx), on: (p) => { const k = Math.max(0, Math.min(len, (p.x - from.x) * dx + (p.z - from.z) * dz)); return { x: from.x + dx * k, z: from.z + dz * k }; } };
+}

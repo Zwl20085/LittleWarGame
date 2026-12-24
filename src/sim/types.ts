@@ -1,6 +1,7 @@
 import type { UnitIntent } from './unitIntent';
 import type { CombatState, CoverKind } from './squadTable';
 import type { HighCommand } from './command';
+import type { FireOrder } from './fireTable';
 import type { EconKind, PlaceKind, UnitDef, WeaponDef } from '../data/types';
 import type { ObjectiveType } from './mapdef';
 import type { V2 } from './vec';
@@ -27,7 +28,8 @@ export type ManualTask =
   | { type: 'attackMove'; dest: V2; clearSince: number | null }
   | { type: 'focus'; targetId: number; startedAt: number }
   | { type: 'retreat' }
-  | { type: 'hold'; pos: V2 };
+  /** `facing` (rad): the player's own word which way hull or gun points (order `face`). */
+  | { type: 'hold'; pos: V2; facing?: number };
 
 export interface Unit {
   readonly id: number;
@@ -58,6 +60,8 @@ export interface Unit {
   rockets: number;
   launcher: boolean;
   holdRockets: boolean;
+  /** 6.0 stage E: the place a gun of the HQ's artillery group fires at next (fireMission.ts; combat.updateWeapons takes it before targetId). Sim side only. */
+  fireOrder?: FireOrder;
   supplyRatio: number;
   /** 6.0 stage D, for the eye only (convoy.convoySecond writes, the counters read): bits 0-1 the supply state (1 STRETCHED, 2 CUT), bit 2 DRY: the magazine is low and no truck, dump or stock has reached the unit lately (or it is cut off). */
   supplyMark?: number;
@@ -116,6 +120,8 @@ export interface Unit {
   mounted: boolean;
   /** Mount/dismount in progress until this time. */
   mountUntil: number;
+  /** 6.0 stage E (tow.ts): the player's standing choice that this gun is moved by hand, never behind its truck (command `holdTow`). */
+  noTow?: boolean;
   /** 5.1 (march.ts): 'march' keeps long vehicle routes on roads, 'deployed' routes direct; unset = automatic. Not in snapshots. */
   movePosture?: 'march' | 'deployed';
   /** 5.1 column following (column.ts): speed share behind a friendly mover ahead (1 = free). Per-tick scratch. */

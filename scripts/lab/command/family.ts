@@ -24,6 +24,8 @@ function metrics(rs: readonly CmdResult[]): Record<string, number> {
   out.supplyRecalled = rs.reduce((a, r) => a + r.supplyRecalled, 0) / rs.length;
   for (const k of ['incomeM', 'supplyPerMin', 'produced', 'meanAmmo', 'stockEnd', 'treasuryM', 'pocketRings', 'pocketBreakouts', 'reliefs', 'mainsOpened', 'holdingsOpened', 'probesOpened'] as const) out[k] = rs.reduce((a, r) => a + r[k], 0) / rs.length;
   out.ranS = mean(rs.map((r) => r.ranS));
+  out.prepHoldS = mean(rs.map((r) => r.prepHoldS));
+  for (const k of FIRE_KINDS) { out[`opened_${k}`] = mean(rs.map((r) => r.fireOpened[k] ?? 0)); out[`rounds_${k}`] = mean(rs.map((r) => r.fireRounds[k] ?? 0)); }
   if (rs[0]?.fires) Object.assign(out, firesMetrics(firesOf(rs)));
   return out;
 }
@@ -31,6 +33,7 @@ function metrics(rs: readonly CmdResult[]): Record<string, number> {
 const firesOf = (rs: readonly CmdResult[]): Fires[] => rs.flatMap((r) => (r.fires ? [r.fires] : []));
 
 type M = Record<string, number>;
+const FIRE_KINDS = ['defensive', 'preparation', 'rolling', 'counterBattery', 'interdiction'] as const;
 const both = (m: M, k: string, f: (x: number) => string): string => `${f(m[`${k}0`])} / ${f(m[`${k}1`])}`;
 const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string }[] = [
   { head: 'units W / E', cell: (m) => both(m, 'units', (x) => num(x)) },
@@ -48,6 +51,7 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'home guard %', cell: (m) => both(m, 'guardShare', pct) },
   { head: 'idle %', cell: (m) => both(m, 'idleShare', pct) },
   { head: 'ops opened: main, holding, probe', cell: (m) => `${num(m.mainsOpened, 1)}, ${num(m.holdingsOpened, 1)}, ${num(m.probesOpened, 1)}` },
+  { head: 'fire missions (rounds): def, prep, roll, c-bat, interd; H-hour +s', cell: (m) => `${FIRE_KINDS.map((k) => `${num(m[`opened_${k}`], 1)} (${num(m[`rounds_${k}`])})`).join(', ')}; ${num(m.prepHoldS)}` },
   { head: 'own pocket: largest sealed, at s', cell: (m) => `${num(m.pocketMax0, 1)} at ${num(m.pocketSealedS0)} / ${num(m.pocketMax1, 1)} at ${num(m.pocketSealedS1)}` },
   { head: 'pocket: rings, break-outs, reliefs, prisoners', cell: (m) => `${num(m.pocketRings, 1)}, ${num(m.pocketBreakouts, 1)}, ${num(m.reliefs, 1)}, ${num(m.prisoners0, 1)} / ${num(m.prisoners1, 1)}` },
   { head: 'slot jumps /unit/min', cell: (m) => both(m, 'slotJumps', (x) => num(x, 2)) },

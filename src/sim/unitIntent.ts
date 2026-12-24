@@ -14,7 +14,7 @@ import type { V2 } from './vec';
  * already asks through onScreen()). A mission of higher priority may take it; the loser is told (`onRelease`).
  */
 export type Stance = 'march' | 'advance' | 'assault' | 'hold' | 'delay' | 'withdraw';
-export type MissionOwner = 'sector' | 'reserve' | 'axis' | 'counter' | 'arrow';
+export type MissionOwner = 'sector' | 'reserve' | 'fire' | 'axis' | 'counter' | 'arrow';
 
 export interface UnitIntent {
   owner: MissionOwner;
@@ -34,7 +34,7 @@ export interface UnitIntent {
 }
 
 /** Who may take a unit from whom: the higher number wins; equal does not. The player's direct order beats all: a unit under one is struck off by its mission at that mission's next look. */
-export const OWNER_PRIORITY: Record<MissionOwner | Claimant | WorksKind | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, reserve: 50, works: 55, axis: 60, crossing: 65, counter: 70, home: 80, arrow: 90, player: 100 };
+export const OWNER_PRIORITY: Record<MissionOwner | Claimant | WorksKind | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, reserve: 50, works: 55, fire: 58, axis: 60, crossing: 65, counter: 70, home: 80, arrow: 90, player: 100 };
 
 /**
  * Planners that take units WITHOUT a mission intent of their own (they write `opRole`, `spearhead` or a task): `detach`
@@ -183,6 +183,9 @@ export function auditOwned<U extends Owned & { opRole: string; spearhead: unknow
   OWN_COUNT.takenWithoutTransfer++;
   transfer(u, null, 'takenWithoutTransfer');
 }
+
+/** The owner as a number, for state hashes (0: none). */
+export const ownerCode = (u: { intent?: UnitIntent }): number => (u.intent ? OWNER_PRIORITY[u.intent.owner] : 0);
 
 /** Is `u` a mission's (not its front's to plan with, not anybody's to take)? */
 export const owned = (u: Owned): boolean => !!u.intent;

@@ -2,7 +2,7 @@ import type { UnitDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { armorFacing, armorValue, penetrationProbability, type ArmorFacing } from './formulas';
 import { enemyDistance } from './frontai';
-import { rocketReady } from './rounds';
+import { ROUNDS_AB } from './rounds';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
@@ -78,7 +78,7 @@ export const ARMOUR_FACING = {
  * plate, pivot rate); `face` the hull-toward-danger reflex; `sidePref` the target term; `moveUp` closing in on a tank that shows its side or is hurt; `cue` deflected rounds
  * show a ricochet instead of a burst; `waitSide` anti-armour units wait for a side shot (lab: `wait-*` in scenarios/facing.json).
  */
-export const ARMOUR_FACING_AB = { on: true, face: true, sidePref: true, moveUp: true, cue: true, waitSide: false };
+export const ARMOUR_FACING_AB = { on: true, face: true, sidePref: true, moveUp: true, cue: true, waitSide: true };
 
 export type ArmourArc = ArmorFacing;
 
@@ -184,12 +184,24 @@ const facing = new WeakMap<Unit, { id: number; at: number; h: number | null }>()
 const SC: Unit[] = [];
 const DS: Danger[] = [];
 
+/** Squads seen with a launcher: a bit for each side that saw it. */
+const launchers = new WeakMap<Unit, number>();
+/** Has side `f` seen that `e` carries a launcher (it sees the squad now, or saw it before)? */
+export function launcherSeen(world: World, f: number, e: Unit): boolean {
+  if (!e.launcher || !ROUNDS_AB.on || !ROUNDS_AB.rockets) return false;
+  const m = launchers.get(e) ?? 0;
+  if (m & (1 << f)) return true;
+  if (!world.visibleTo[f].has(e.id)) return false;
+  launchers.set(e, m | (1 << f));
+  return true;
+}
+
 /** The known enemy anti-armour weapons that reach `u` (the worst ARMOUR_FACING.dangerMax by what they do to its side plate). */
 export function dangersTo(world: World, u: Unit): Danger[] {
   DS.length = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, ARMOUR_FACING.dangerR, hostileMask(world, u.owner), SC)) {
-    // (a squad with a loaded launcher is an anti-armour weapon as far as that reaches: rocketTeam.ts)
-    const w = antiArmour(e.primary) ? e.primary : rocketReady(e) ? world.data.weapons.get('rocket_launcher') : undefined;
+    // (a squad seen with a launcher is an anti-armour weapon as far as that reaches; whether it has a rocket left, or is told to hold it, nobody over here knows)
+    const w = antiArmour(e.primary) ? e.primary : launcherSeen(world, u.owner, e) ? world.data.weapons.get('rocket_launcher') : undefined;
     if (e.hp <= 0 || e.routing || !w || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
     const d = dist(u.pos, e.pos);
     if (d > w.range * ARMOUR_FACING.reachK) continue;
@@ -209,6 +221,12 @@ export function dangersTo(world: World, u: Unit): Danger[] {
  * an order. False: nothing known, and tacticsThreat.faceThreat's heading (toward the target) stands.
  */
 export function faceDanger(world: World, u: Unit): boolean {
+  // The player said which way: his word is the last one.
+  const said = u.manual?.type === 'hold' ? u.manual.facing : undefined;
+  if (said !== undefined && u.def.kind === 'vehicle' && !u.moving && u.hp > 0) {
+    u.faceHeading = Math.abs(angleDiff(u.heading, said)) < 0.01 ? undefined : said;
+    return true;
+  }
   if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.face || u.routing || u.hp <= 0 || !plated(u.def)) return false;
   const m = facing.get(u);
   if (u.moving) {
@@ -244,7 +262,7 @@ export const sidePrefOn = (): boolean => ARMOUR_FACING_AB.on && ARMOUR_FACING_AB
 const waitSince = new WeakMap<Unit, { id: number; at: number }>();
 
 /**
- * "Wait for a side shot" (off by default): a halted anti-armour unit that nobody is shooting at holds its fire on
+ * "Wait for a side shot" (on since the rocket step: 3 AT guns and 2 rifle squads in a trench took 249 money of heavy tanks instead of 158, 72 seeds): a halted anti-armour unit that nobody is shooting at holds its fire on
  * a plated vehicle that shows it a plate it will hardly defeat, while that vehicle is still far, for at most
  * waitMaxS a target. `underFire`: shot at in the last seconds. Crews only: a tank that waits stands still, and rockets have their own rule (rocketTeam.ts).
  */

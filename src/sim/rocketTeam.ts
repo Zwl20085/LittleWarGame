@@ -1,3 +1,5 @@
+import { SECTORS } from './sectorTable';
+import { transfer } from './unitIntent';
 import type { WeaponDef } from '../data/types';
 import { hitOn, penAtRange, plated } from './armourFacing';
 import { knownEnemyMix } from './cityai';
@@ -108,11 +110,11 @@ export function issueLauncher(world: World, u: Unit): void {
 
 // ---------------------------------------------------------------- firing
 
-interface Mem { nextAt: number; waitId: number; waitSince: number }
+interface Mem { nextAt: number; waitId: number; waitSince: number; lyingAt: number }
 const mems = new WeakMap<Unit, Mem>();
 function memOf(u: Unit): Mem {
   let m = mems.get(u);
-  if (!m) mems.set(u, (m = { nextAt: -1e9, waitId: -1, waitSince: 0 }));
+  if (!m) mems.set(u, (m = { nextAt: -1e9, waitId: -1, waitSince: 0, lyingAt: -1e9 }));
   return m;
 }
 /** Launchers that fired at a tank in the last volleyS. */
@@ -210,14 +212,32 @@ export function inAmbush(world: World, u: Unit, tank: Unit, underFire: boolean):
     m.waitId = tank.id;
     m.waitSince = world.time;
   }
-  return ROCKET_AB.ambush && !underFire && !u.moving && world.time - m.waitSince < ROCKET.ambushMaxS && hidden(world, u);
+  const lies = ROCKET_AB.ambush && !underFire && !u.moving && world.time - m.waitSince < ROCKET.ambushMaxS && hidden(world, u);
+  if (lies) m.lyingAt = world.time;
+  return lies;
 }
+
+/** It lay in ambush at its last look (the ladder asks about every 0.4 s): no grenade gives it away (closeAssault.closeDefence). */
+export const lying = (world: World, u: Unit): boolean => u.launcher && world.time - (mems.get(u)?.lyingAt ?? -1e9) < 1.5;
 
 // ---------------------------------------------------------------- fetching rockets
 
 interface Trip { until: number; retryAt: number }
 const trips = new WeakMap<Unit, Trip>();
 const away = (world: World, u: Unit): boolean => (trips.get(u)?.until ?? -1) > world.time;
+
+/** On its way for rockets (sectors.ts does not deal it). */
+export const fetching = away;
+
+/** May its sector do without it: does it keep at least its screen (Sector.required squads) when this one goes? */
+function spareOfSector(world: World, u: Unit): boolean {
+  const i = u.intent;
+  const s = i?.owner === 'sector' ? world.factions[u.owner].command.sectors?.list.find((x) => x.taskId === i.missionId) : undefined;
+  if (!s) return false;
+  let n = 0;
+  for (const o of world.unitsOf(u.owner)) if (o !== u && o.hp > 0 && !o.routing && o.intent?.owner === 'sector' && o.intent.missionId === s.taskId && SECTORS.screenKinds.includes(o.def.id)) n++;
+  return n >= Math.max(1, s.required);
+}
 
 /** The launcher squads of `u`'s front, and how many of them are away for rockets. */
 function othersAway(world: World, u: Unit): boolean {
@@ -233,7 +253,7 @@ function othersAway(world: World, u: Unit): boolean {
 
 /**
  * End of the rearm duty (settlements.rearmDuty): a launcher squad with no rocket left walks to a town for more, but only one that
- * nobody needs: its front's or a reserve's, out of contact, no confirmed threat about, a depot near, few others away.
+ * nobody needs: its front's, a reserve's or a squad its sector has above its screen, out of contact, no confirmed threat about, a depot near, few others away.
  */
 export function fetchRockets(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void): boolean {
   if (!u.launcher || !ROCKET_AB.fetch || roundsMax(u, 'rockets') === 0) return false;
@@ -244,7 +264,7 @@ export function fetchRockets(world: World, u: Unit, moveTo: (w: World, u: Unit, 
     return false;
   }
   if (!going && trip && world.time < trip.retryAt) return false;
-  const free = !u.manual && !u.spearhead && u.opRole === 'line' && (!u.intent || u.intent.owner === 'reserve') && u.targetId === null && !inContact(world, u);
+  const free = !u.manual && !u.spearhead && u.opRole === 'line' && (!u.intent || u.intent.owner === 'reserve' || (!going && spareOfSector(world, u))) && u.targetId === null && !inContact(world, u);
   const place = free && (going || !othersAway(world, u)) && !threatsOf(world.factions[u.owner]).some((t) => dist(t.pos, u.pos) < ROCKET.threatM)
     ? nearestStock(world, u.owner, u.pos, ROUNDS.rockets.sp * roundsMax(u, 'rockets'), ROCKET.fetchM, (p) => sameGround(world, u.owner, u.pos, p.pos))
     : null;
@@ -252,6 +272,8 @@ export function fetchRockets(world: World, u: Unit, moveTo: (w: World, u: Unit, 
     trips.set(u, { until: -1, retryAt: world.time + ROCKET.fetchRetryS });
     return false;
   }
+  // (the sector is told, and does not deal it again until it is back: sectors.dealable)
+  if (u.intent?.owner === 'sector') transfer(u, null, 'rockets');
   if (!going) trips.set(u, { until: world.time + ROCKET.fetchMaxS, retryAt: world.time + ROCKET.fetchMaxS + ROCKET.fetchRetryS });
   if (dist(u.pos, place.pos) > drawRadius(world, place) * 0.85) moveTo(world, u, place.pos);
   else stop(u);

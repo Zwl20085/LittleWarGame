@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeArena } from '../scripts/lab/command/arena';
 import { parseScenario } from '../scripts/lab/command/scenario';
 import { compareWars, diff } from '../scripts/lab/record/compare';
+import { findings } from '../scripts/lab/record/findings';
 import { reportHtml } from '../scripts/lab/record/html';
 import { OTHER, RECORD_VERSION, STATES, WORKS, type Sums, type WarRecord } from '../scripts/lab/record/record';
 import { WarRecorder, worldHash } from '../scripts/lab/record/recorder';
@@ -155,5 +156,20 @@ describe('comparison of two runs', () => {
     expect(html).toContain('迫击炮');
     expect(html).toContain('<svg');
     expect(Object.keys(r.classes)).not.toContain(OTHER);
+  });
+
+  it('what stands out: a class that hardly fires, a side that stands still; nothing about helpers', () => {
+    const idle = [60, 0, 30, ...STATES.map((x) => (x === 'setup' ? 40 : x === 'firing' ? 1 : 0)), ...STATES.map((x) => (x === 'setup' ? 25 : x === 'firing' ? 1 : 0))];
+    const war: WarRecord = {
+      ...r, sides: 1, seconds: 600, binS: 60, hits: {}, shots: {}, bands: {}, victims: {}, plates: {}, where: {}, removed: {}, built: {},
+      alive: { '0|0|mg': idle, '0|0|engineer': idle }, units: { '0|mg': [20, 0, 0, 5, 900, 15], '0|engineer': [20, 0, 0, 5, 900, 15] }, firsts: { '0|mg': [0, 10, -1] },
+      ground: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`${i}|0`, [i < 2 ? i + 1 : 7, 0, 0]])),
+    };
+    const f = findings([war], (c) => c, (x) => `side ${x}`);
+    expect(f.find((x) => x.startsWith('mg有 50 %'))).toContain('架设');
+    expect(f).toContain('mg损失 15，只击毁 0。');
+    expect(f.some((x) => x.startsWith('side 0') && x.includes('一直是 7 个'))).toBe(true);
+    expect(f.some((x) => x.includes('engineer'))).toBe(false);
+    expect(reportHtml('x', [{ name: 'a', rs: [war] }])).toContain('值得注意');
   });
 });

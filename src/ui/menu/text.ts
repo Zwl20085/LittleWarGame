@@ -49,7 +49,7 @@ export const MENU_ZH: Dict = {
   'mn.lab.quickDesc': '跳过标题，直接进入生成地图公开沙盘（?quick&map=gen）',
   'mn.lab.stats': '性能面板战场',
   'mn.lab.statsDesc': '快速测试战场并打开帧时间面板（?quick&map=gen&stats）',
-  'mn.lab.cli': '平衡、挑战与经验实验室为命令行工具：见 docs/BALANCE_LAB.md 与 scripts/。',
+  'mn.lab.cli': '平衡、挑战与经验实验室为命令行工具：见 docs/LABS.md 与 scripts/。',
   'mn.settingsTitle': '设置',
 };
 
@@ -96,7 +96,7 @@ export const MENU_EN: Dict = {
   'mn.lab.quickDesc': 'Skip the title into an open generated table (?quick&map=gen)',
   'mn.lab.stats': 'Stats battle',
   'mn.lab.statsDesc': 'Quick test battle with the frame-time overlay on (?quick&map=gen&stats)',
-  'mn.lab.cli': 'Balance, challenge and experience labs are command-line tools: see docs/BALANCE_LAB.md and scripts/.',
+  'mn.lab.cli': 'Balance, challenge and experience labs are command-line tools: see docs/LABS.md and scripts/.',
   'mn.settingsTitle': 'Settings',
 };
 

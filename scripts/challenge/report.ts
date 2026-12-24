@@ -124,7 +124,7 @@ export function markdown(rows: Row[], cmdLine: string): string {
   const seeds = [...new Set(rows.map((x) => x.r.seed))].join(', ');
   return [
     `# Challenge lab — scripted supreme HQ vs the AI (seeds ${seeds})`, '',
-    `Generated ${new Date().toISOString()} by \`${cmdLine}\`. Challenger = slot ${rows[0]?.r.challenger ?? 0} (player faction, orders via CommandBus only); the other 3 factions are the normal AI. See docs/CHALLENGE_LAB.md.`, '',
+    `Generated ${new Date().toISOString()} by \`${cmdLine}\`. Challenger = slot ${rows[0]?.r.challenger ?? 0} (player faction, orders via CommandBus only); the other 3 factions are the normal AI. See docs/archive/CHALLENGE_LAB.md.`, '',
     '## Summary per strategy', '',
     'AI survival = share of matches in which the challenger took **no** AI capital within the cap; *when not outmatched* counts a capital taken by a challenger with ≥ HOME.hopelessArmyRatio (2) × the defender’s army as a legitimate loss (lead rule: a defender must not hold against 2.5× forever). Alarm delay = first `homeThreat.active` of the attacked AI after the strategy launched its capital attack. Arrival = challenger ≥ 300 value within 600 m of that capital, or capture progress.', '',
     summaryTable(aggs), '',

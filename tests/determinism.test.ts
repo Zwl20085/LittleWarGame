@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { packRounds } from '../src/sim/rounds';
 import { createMatch, step } from '../src/sim/sim';
+import { ownerCode } from '../src/sim/unitIntent';
 
 /** FNV-1a over the exact float64 bits of the state that matters (positions, hp, morale, ammo, economy). */
 function stateHash(seconds: number): { hash: string; units: number } {
@@ -23,6 +25,7 @@ function stateHash(seconds: number): { hash: string; units: number } {
     if (i % (10 * w.tickHz) !== 0) continue;
     for (const u of w.units.values()) {
       mix(u.id); mix(u.pos.x); mix(u.pos.z); mix(u.hp); mix(u.morale); mix(u.ammo); mix(u.targetId ?? -1);
+      mix(packRounds(u)); mix(u.mounted ? 1 : 0); mix(['packed', 'setting', 'set'].indexOf(u.setup)); mix(ownerCode(u)); mix(u.fireOrder?.missionId ?? -1);
     }
     for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); }
     for (const o of w.objectives) mix(o.owner);

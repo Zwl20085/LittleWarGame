@@ -20,8 +20,8 @@ export type InputMode =
   | { kind: 'engineer'; tool: 'demolish' }
   /** 3.0: siting an economic zone (click on the map; econZones.ts). */
   | { kind: 'placeZone' }
-  /** 6.0 drawn orders (ui/drawTools.ts): a defence line or an attack arrow is being drawn on the map. */
-  | { kind: 'draw'; tool: 'line' | 'arrow' };
+  /** 6.0 drawn orders (ui/drawTools.ts): a defence line, an attack arrow or a barrage is being drawn on the map. */
+  | { kind: 'draw'; tool: 'line' | 'arrow' | 'barrage' };
 
 /** Shared state between the loop, input handling and HUD panels. */
 export interface GameContext {

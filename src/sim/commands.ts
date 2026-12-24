@@ -8,7 +8,7 @@ import {
   applySetCap, applySetLock, applySetWeight, applyTogglePause,
 } from './commands/production';
 import { applyCancelZone, applySetDirective } from './commands/directive';
-import { applyFocus, applyHoldRockets, applyUnitOrder } from './commands/units';
+import { applyFocus, applyHoldRockets, applyHoldTow, applyUnitOrder } from './commands/units';
 import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/transport';
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
@@ -58,10 +58,12 @@ export type Command =
   /** 5.2: raise the whole trench line of this bay by one level (beltPlan.orderLine; sections are paid as they start). */
   | { type: 'upgradeLine'; fortId: number }
   | { type: 'layMines'; pos: V2; facing: number }
-  | { type: 'unitOrder'; unitIds: number[]; order: 'move' | 'moveHold' | 'attackMove' | 'retreat' | 'hold' | 'resume'; pos?: V2; queue?: boolean }
+  | { type: 'unitOrder'; unitIds: number[]; order: 'move' | 'moveHold' | 'attackMove' | 'retreat' | 'hold' | 'face' | 'resume'; pos?: V2; queue?: boolean }
   | { type: 'focus'; unitIds: number[]; targetId: number }
   /** 6.0 stage E: the squads named keep their rockets (on) or fire them by themselves again (off). */
   | { type: 'holdRockets'; unitIds: number[]; on: boolean }
+  /** 6.0 stage E: the towed guns named are moved by hand only (on) or limber behind their trucks again (off). */
+  | { type: 'holdTow'; unitIds: number[]; on: boolean }
   /** 3.0 unit upgrades: pay for and start researching an item at the capital; cancel the research under way. */
   | { type: 'research'; upgradeId: string }
   | { type: 'cancelResearch' }
@@ -81,6 +83,10 @@ export type Command =
   /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
   | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[] }
   | { type: 'cancelAttackArrow'; taskId: number }
+  /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
+  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number }
+  | { type: 'cancelBarrage'; missionId: number }
+  | { type: 'setAutoArtillery'; on: boolean }
   /**
    * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay
    * them; `blow`: fire as soon as they are ready), fire them, take them off; a pontoon across the river at `pos`.
@@ -97,7 +103,8 @@ export type CommandFail =
   | 'LINE_SHORT' | 'LINE_ONLY_FORTIFY' | 'BAD_SITE' | 'MAX_LEVEL' | 'BUSY'
   | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'HAS_STATION' | 'TRANSPORT_OFF'
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF'
-  | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR';
+  | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
+  | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF';
 
 export interface CommandEnvelope {
   readonly commandId: number;
@@ -173,11 +180,15 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'extendRail': return applyExtendRail(match, c, actor);
     case 'focus': return applyFocus(match, c, actor);
     case 'holdRockets': return applyHoldRockets(match, c, actor);
+    case 'holdTow': return applyHoldTow(match, c, actor);
     case 'drawDefenceLine':
     case 'cancelDefenceLine':
     case 'assignLineEngineers':
     case 'drawAttackArrow':
     case 'cancelAttackArrow':
+    case 'orderBarrage':
+    case 'cancelBarrage':
+    case 'setAutoArtillery':
       return applyDrawn(match, f, c);
     case 'prepareDemolition':
     case 'blowBridge':

@@ -1,4 +1,4 @@
-import { REPORT_CAUSES, type BattleReport, type FactionReport } from '../sim/stats';
+import { OWN_FIRE, REPORT_CAUSES, type BattleReport, type FactionReport, type MatchStats } from '../sim/stats';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard, setText } from './dom';
@@ -28,7 +28,40 @@ export function reportViewer(world: World, playerId: number, spectator: boolean)
   return world.config.infoMode === 'fog' && !spectator && !world.result && !!me?.alive ? playerId : null;
 }
 
-const armName = (id: string): string => (id === 'other' ? t('rep.cause.other') : unitShortName(id));
+const armName = (id: string): string => (id === 'other' ? t('rep.cause.other') : id === '?' ? t('rep.mines') : id === OWN_FIRE ? t('rep.ownFire') : id === 'fixed' ? t('rep.fixed') : unitShortName(id));
+
+/** 1234 -> 1.2k, 12345 -> 12k: the damage tables have up to fifteen columns. */
+export const short = (n: number): string => (n < 1000 ? String(Math.round(n)) : n < 9950 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`);
+
+/** What one class did, over the sides shown (stats.byType). */
+export interface ClassRow { readonly id: string; readonly dmg: number; readonly share: number; readonly perS: number; readonly value: number; readonly spent: number }
+
+/** Classes that did damage or were fielded with a weapon, the most damage first. `perS`: damage per second of one unit's time on the field. */
+export function classRows(s: Pick<MatchStats, 'byType'>, ids: readonly number[]): ClassRow[] {
+  const sum = new Map<string, { dmg: number; value: number; alive: number; spent: number }>();
+  for (const f of ids) for (const [id, r] of Object.entries(s.byType[f] ?? {})) {
+    let c = sum.get(id);
+    if (!c) sum.set(id, (c = { dmg: 0, value: 0, alive: 0, spent: 0 }));
+    c.dmg += r.dmgDealt;
+    c.value += r.killValue;
+    c.alive += r.aliveSeconds;
+    c.spent += r.spent;
+  }
+  const total = [...sum.values()].reduce((n, c) => n + c.dmg, 0);
+  return [...sum].filter(([, c]) => c.dmg > 0).sort((a, b) => b[1].dmg - a[1].dmg || (a[0] < b[0] ? -1 : 1))
+    .map(([id, c]) => ({ id, dmg: c.dmg, share: c.dmg / total, perS: c.alive > 0 ? c.dmg / c.alive : NaN, value: c.value, spent: c.spent }));
+}
+
+/** Rows and columns of a pooled matrix (attacker class x victim class) that have something in them. */
+export function crossTable(m: MatchStats['matrix'], what: 'kills' | 'dmg'): { readonly rows: string[]; readonly cols: string[]; readonly at: (row: string, col: string) => number } {
+  const at = (row: string, col: string): number => m[row]?.[col]?.[what] ?? 0;
+  const seen = [...new Set([...Object.keys(m), ...Object.values(m).flatMap((r) => Object.keys(r))])];
+  const rank = (id: string): number => { const i = ARM_ORDER.indexOf(id); return i >= 0 ? i : 100 + ['fixed', '?', OWN_FIRE].indexOf(id); };
+  const keys = seen.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
+  // Under one point of health is a rounding remainder, not a hit.
+  const least = what === 'dmg' ? 0.5 : 1;
+  return { rows: keys.filter((a) => keys.some((v) => at(a, v) >= least)), cols: keys.filter((v) => keys.some((a) => at(a, v) >= least)), at };
+}
 
 /** Kill / loss ratio text: "—" with nothing on either side, "∞" for kills without a loss. */
 export function ratioText(kills: number, lost: number): string {
@@ -78,6 +111,38 @@ function armKeys(sides: readonly FactionReport[], pick: (f: FactionReport) => Re
   for (const f of sides) for (const tbl of pick(f)) for (const k of Object.keys(tbl)) if (!keys.includes(k) && k !== 'other') keys.push(k);
   keys.push('other');
   return keys;
+}
+
+function crossBlock(m: MatchStats['matrix'], what: 'kills' | 'dmg', title: string, tip: string): HTMLElement | null {
+  const c = crossTable(m, what);
+  if (c.rows.length === 0) return null;
+  const least = what === 'dmg' ? 0.5 : 1;
+  const max = Math.max(...c.rows.flatMap((a) => c.cols.map((v) => c.at(a, v))));
+  const text = (n: number): string => (n < least ? '·' : what === 'dmg' ? short(n) : String(n));
+  // Shade by share of the largest cell: the few that matter are found without reading every figure.
+  const cell = (n: number): HTMLElement => h('td', { class: `num ${n < least ? 'zero' : ''}`, style: n >= least ? `background:rgba(150,60,40,${(0.05 + 0.3 * Math.sqrt(n / max)).toFixed(2)})` : undefined }, text(n));
+  const add = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0);
+  const total = (n: number): HTMLElement => h('td', { class: 'num rep-sum' }, text(n));
+  const colSum = c.cols.map((v) => add(c.rows.map((a) => c.at(a, v))));
+  return h('div', { class: 'rep-block rep-cross' },
+    h('div', { class: 'lbl', title: tip }, title),
+    h('table', { class: 'rep-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('rep.byVictim')), ...c.cols.map((v) => h('th', { class: 'num' }, armName(v))), h('th', { class: 'num' }, t('rep.total')))),
+      h('tbody', {},
+        ...c.rows.map((a) => h('tr', {}, h('td', {}, armName(a)), ...c.cols.map((v) => cell(c.at(a, v))), total(add(c.cols.map((v) => c.at(a, v)))))),
+        h('tr', { class: 'rep-total' }, h('td', {}, t('rep.total')), ...colSum.map(total), total(add(colSum))))));
+}
+
+function classBlock(rows: readonly ClassRow[]): HTMLElement | null {
+  if (rows.length === 0) return null;
+  const num = (s: string): HTMLElement => h('td', { class: 'num' }, s);
+  const th = (key: string): HTMLElement => h('th', { class: 'num', title: t(`${key}Tip`) }, t(key));
+  return h('div', { class: 'rep-block' },
+    h('div', { class: 'lbl' }, t('rep.classes')),
+    h('table', { class: 'rep-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('rep.arm')), th('rep.dmg'), th('rep.dmgShare'), th('rep.perS'), th('rep.destroyed'), th('rep.payback'))),
+      h('tbody', {}, ...rows.map((r) => h('tr', {}, h('td', {}, armName(r.id)), num(short(r.dmg)), num(`${(100 * r.share).toFixed(1)}%`),
+        num(Number.isNaN(r.perS) ? '—' : r.perS.toFixed(2)), num(short(r.value)), num(r.spent > 0 ? (r.value / r.spent).toFixed(2) : '—'))))));
 }
 
 interface Line {
@@ -198,6 +263,14 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
   ].filter((b): b is HTMLElement => b !== null);
   if (blocks.length > 0) body.append(h('div', { class: 'rep-grid' }, ...blocks));
   else body.append(h('div', { class: 'rep-note' }, t('rep.none')));
+
+  // What each class did; who destroyed and damaged whom. The matrices pool all sides, so a fog player gets them when the match is over.
+  const classes = classBlock(classRows(world.stats, ids));
+  if (classes) body.append(classes);
+  if (viewer === null) for (const [what, key] of [['kills', 'rep.crossKills'], ['dmg', 'rep.crossDmg']] as const) {
+    const b = crossBlock(world.stats.matrix, what, t(key), t('rep.crossTip'));
+    if (b) body.append(b);
+  }
 
   // Timeline: units lost per side (all sides), or own losses and own kills (fog).
   const lines: Line[] = own && viewer !== null

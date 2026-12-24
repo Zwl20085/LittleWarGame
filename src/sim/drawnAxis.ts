@@ -9,6 +9,8 @@ import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { onRelease, ownedBy, playerTakes, transfer } from './unitIntent';
 import { setParty } from './frontref';
+import { hqParty } from './frontslots';
+import { bold } from './hqOps';
 import { issueFrontOrder, newFront } from './fronts';
 
 /**
@@ -45,6 +47,14 @@ export const AXIS = {
   formR: 45,
   formShare: 0.7,
   formMaxS: 90,
+  /**
+   * ...or, for a task of the HQ (the player's arrow forms up as before), as soon as the body is GATHERED: `formBodyShare` of it within `formBodyR` of the tail. The party's block
+   * (frontslots.partyBlock) deals each squad its place by where it stands, so the last 100 m to an exact assembly
+   * slot are walked forward, in the block, not at the tail (a main effort of 30 squads stood 90 s at its tail with
+   * 32 % of its squad-time on the slot: lab arm trace). 0: off.
+   */
+  formBodyR: 160,
+  formBodyShare: 0.6,
   /** Done: this share of the force within `doneR` (+ a little per unit) of the objective, no known armed enemy within `clearR`. */
   doneShare: 0.5,
   doneR: 90,
@@ -293,6 +303,7 @@ export function extendAxis(world: World, f: Faction, taskId: number, point: V2, 
   t.axis = [...t.axis, ...(via ? [{ x: via.x, z: via.z }] : []), { x: p.x, z: p.z }];
   (t as { pos: V2 | null }).pos = { x: p.x, z: p.z };
   t.leg = from;
+  if (t.party) marching.delete(t.party); // (a new objective: whatever waypoint it was marching to is behind it)
   if (opts.press !== undefined) t.press = opts.press;
   if (opts.tempo) t.tempo = opts.tempo;
   t.bestM = 1e9;
@@ -408,11 +419,13 @@ function stepTask(world: World, f: Faction, t: Task): void {
   t.force = live.map((u) => u.id);
   t.assigned = live.length;
   if (live.length === 0) return end(world, f, t, 'failed', all.length > 0 ? 'unreachable' : 'lost');
-  if (live.length < t.need * AXIS.lostShare) return end(world, f, t, 'failed', 'lost');
+  if (live.length < t.need * (t.bold ? bold('lostShare', t.bold) : AXIS.lostShare)) return end(world, f, t, 'failed', 'lost');
 
   if (t.state === 'forming') {
     const present = live.filter((u) => dist(u.pos, recs.get(u)!.slot) <= AXIS.formR).length;
-    const ready = present >= live.length * AXIS.formShare || world.time - t.issuedAt >= AXIS.formMaxS;
+    const tail = t.axis?.[0];
+    const gathered = AXIS.formBodyShare > 0 && t.manual === false && !!tail && !t.ring && live.filter((u) => dist(u.pos, tail) <= AXIS.formBodyR).length >= live.length * AXIS.formBodyShare;
+    const ready = present >= live.length * AXIS.formShare || gathered || world.time - t.issuedAt >= (t.bold ? bold('formMaxS', t.bold) : AXIS.formMaxS);
     // An arm of an operation waits for the word (sectorAxis.ts): it reports ready and stays at its tail.
     t.ready = ready;
     if (ready && !t.hold) {
@@ -425,6 +438,8 @@ function stepTask(world: World, f: Faction, t: Task): void {
     return;
   }
   // A party with waypoints: on to the next point of the axis when its body is at this one.
+  // (a party marches without a contact line only toward a waypoint: on its last leg it always takes up the contact)
+  if (t.party && (t.leg ?? 1) >= pts.length - 1) marching.delete(t.party);
   if (t.party && (t.leg ?? 1) < pts.length - 1) {
     const at = pts[t.leg ?? 1];
     if (live.filter((u) => dist(u.pos, at) <= AXIS.doneR + 12 * Math.sqrt(live.length)).length >= live.length * AXIS.doneShare) {
@@ -434,7 +449,8 @@ function stepTask(world: World, f: Faction, t: Task): void {
     }
   }
   // A standing party (a shoulder, a block: `shoulderOf`) is never done: its operation ends it. It does not stall either.
-  if (t.shoulderOf !== undefined || t.ring) { unblock(t, 'march'); t.progressAt = world.time; return; }
+  // (so is a probe or a holding attack: it stands in contact until its time is up — sectorAxis.planOps ends it —, it is not "done" on arrival)
+  if (t.shoulderOf !== undefined || t.ring || t.holding) { unblock(t, 'march'); t.progressAt = world.time; return; }
   const near = live.filter((u) => recs.get(u)!.arrived || dist(u.pos, obj) <= AXIS.doneR + 12 * Math.sqrt(live.length)).length;
   if (near >= live.length * AXIS.doneShare && !enemyNear(world, f.id, obj, AXIS.clearR)) {
     // (an arm its operation has a sequel for stays on its objective and says so: `stay`, `reached`)
@@ -511,6 +527,7 @@ export function planParties(world: World, f: Faction, plan: (world: World, f: Fa
     if (s.posture !== 'withdraw') s.posture = t.defensive ? 'hold' : t.press ? 'assault' : 'cautious';
     // (the planner writes the mode only in contact: a party that has no contact on its way marches, it does not keep the `hold` of its last contact)
     s.mode = t.defensive ? 'hold' : 'advance';
+    hqParty(s, t.manual === false, t.bold ? bold('goRatio', t.bold) : 0);
     plan(world, f, s, units, !!t.defensive);
     const holds = s.mode === 'hold';
     if (holds && !t.defensive) { if (!heldSince.has(t)) heldSince.set(t, world.time); } else heldSince.delete(t);

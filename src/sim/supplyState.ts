@@ -2,7 +2,7 @@ import { nearestStock } from './settlements';
 import { removeUnit } from './damage';
 import { cellOf, readCell, supplyField, type Pocket, type SupplyField } from './supplyField';
 import { unitValue } from './strength';
-import { missionsOf, missionsOn } from './supplyMission';
+import { missionsOf } from './supplyMission';
 import { capitalRoute, feedRouteIn, routeDist } from './supplyNet';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { setHold, setTask, taskOver, unblock, type Task, type TaskReason } from './tasks';
@@ -165,7 +165,7 @@ export function supplyGivesUp(world: World, t: Task): boolean {
 }
 
 function judgeParties(world: World, f: Faction): void {
-  if (!missionsOn() || !SUPPLY_AB.culmination) return;
+  if (!SUPPLY_AB.culmination) return;
   const board = f.command.tasks;
   if (!board) return;
   const now = world.time;
@@ -335,7 +335,7 @@ export const supplyRefillMul = (u: Unit): number => (postureOn() && supplyLevel(
  * rules see it.
  */
 export function feedHit(world: World, f: number, head: V2 | null): boolean {
-  if (!postureOn() || !head || !missionsOn()) return false;
+  if (!postureOn() || !head) return false;
   for (const m of missionsOf(world, f).values()) {
     if (m.trace === 0 || m.route.length < 2) continue;
     // (not the last neckLookM before the supply point: an enemy there is the mission's own front, not a threat to its feed)
@@ -347,8 +347,8 @@ export function feedHit(world: World, f: number, head: V2 | null): boolean {
 }
 
 /**
- * Works consume supply (docs/SUPPLY_DESIGN.md 2.6; supply.supplyTick's fixed branch asks). A fixed unit regained
- * 1.2 % of a load per second from nothing, wherever it stood. Now by the state of its ground: FULL twice that, drawn
+ * Works consume supply (docs/SUPPLY_DESIGN.md 2.6; supply.supplyTick's fixed branch asks). Under the old rule, still in force
+ * with SUPPLY_AB.works off, a fixed unit regained 1.2 % of a load per second from nothing, wherever it stood. By this one, by the state of its ground: FULL twice that, drawn
  * from the nearest own stock; STRETCHED today's rate; CUT nothing: what it holds is all it has, then it is silent.
  * False: the switch is off and the caller keeps the old rule.
  */
@@ -399,7 +399,7 @@ const feedThreatCache = new WeakMap<World, { tick: number; by: (FeedThreat[] | u
  * the second. Empty with the states or the missions off.
  */
 export function feedThreats(world: World, f: number): readonly FeedThreat[] {
-  if (!statesOn() || !missionsOn()) return [];
+  if (!statesOn()) return [];
   let c = feedThreatCache.get(world);
   if (!c || c.tick !== world.tick) feedThreatCache.set(world, (c = { tick: world.tick, by: [] }));
   const had = c.by[f];

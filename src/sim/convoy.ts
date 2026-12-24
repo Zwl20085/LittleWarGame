@@ -12,7 +12,7 @@ import { mayDispatch, mouthNear, trafficHeld, trafficLeave, truckWait } from './
 import { enemyDistance } from './frontai';
 import { roadFile } from './roadFile';
 import { FORMATION } from './formationTable';
-import { consumptionAhead, missionOf, missionsOf, missionsOn, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
+import { consumptionAhead, missionOf, missionsOf, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
 import { giveRounds, wantsRounds } from './rounds';
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
@@ -312,7 +312,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
   // Reload at the stock best placed for this truck's group (capital or a held town/city).
   const group = frontById(f, u.frontId);
   // (the stock best placed for the mission it was last out for, else for its front)
-  const fedAt = missionsOn() ? (missionOf(world, f.id, truckMission(u))?.point ?? null) : null;
+  const fedAt = missionOf(world, f.id, truckMission(u))?.point ?? null;
   const stockAt = bestStock(world, u, fedAt ?? (group ? group.front : world.hqPos(u.owner)));
   const depot = stockAt.pos;
   const trucks = trucksOf(world, u.owner);
@@ -361,7 +361,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
         return;
       }
       // Stage D: a truck does not drive into ground that has been cut off from it (it turns back to its stock).
-      if (missionsOn() && !fallingBack && !sameGround(world, u, u.truckDest)) {
+      if (!fallingBack && !sameGround(world, u, u.truckDest)) {
         u.truckState = 'return';
         trafficLeave(world, u);
         return;
@@ -592,7 +592,6 @@ export function convoySecond(world: World, f: Faction): void {
   const areaUsed = new Map<number, number>();
   const got = new Map<number, number>();
   const tally = tallyOf(world, f.id);
-  const byMission = missionsOn();
   for (const t of trucksOf(world, f.id)) {
     if (t.hp <= 0) continue;
     if (t.truckState === 'load') {
@@ -607,7 +606,7 @@ export function convoySecond(world: World, f: Faction): void {
       }
     } else if (t.truckState === 'unload' && t.cargo > 0) {
       // Stage D: at a party's supply point the truck unloads onto the ground (a forward dump) and turns round.
-      const m = byMission && SUPPLY_AB.dumps ? missionOf(world, f.id, truckMission(t)) : undefined;
+      const m = SUPPLY_AB.dumps ? missionOf(world, f.id, truckMission(t)) : undefined;
       const anchor = m && laysDump(m) && !trafficHeld(t) ? ANCHOR.get(t) : undefined;
       if (m && anchor && dist(t.pos, anchor) <= SUPPLY_PLAN.dumpReachM + SUPPLY_PLAN.fileGapM * SUPPLY_PLAN.dumpFileTrucks) {
         const d = dumpAt(world, f.id, m.key, anchor, SUPPLY_PLAN.dumpReachM);

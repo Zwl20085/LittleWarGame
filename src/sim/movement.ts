@@ -29,7 +29,7 @@ import { reachableDest } from './reachableDest';
 import { completeTail, TAIL_SEARCH_M } from './routeTail';
 import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
-import { arbiterHeld, arbiterTick, atCrossing, noteRoute } from './crossingArbiter';
+import { arbiterHeld, arbiterTick, atCrossing, atDoor, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
 import { notePush, rideSpeedShare, TOW, tows, towStep } from './tow';
 import { slopeSpeedMul } from './slopeTable';
@@ -296,7 +296,7 @@ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   if (towed) {
     // 6.0 stage E: a towed gun limbers and unlimbers by its own rule (tow.ts).
     const was = u.mounted;
-    const changed = towStep(world, u, wantsMove);
+    const changed = towStep(world, u, wantsMove, atCrossing(u) || (wantsMove && atDoor(world, u, !u.mounted)));
     // The last stretch: the truck stopped at the nearest ground it stands on, short of the order's goal; the crew pushes the gun there.
     const goal = rawDests.get(u);
     if (changed && was && !u.mounted && !wantsMove && goal && dist(u.pos, goal) > GOAL.arriveM && dist(u.pos, goal) <= TOW.pushMaxM + PUSH_SLACK_M) {
@@ -329,7 +329,9 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   if (u.mounted) {
     const g = world.terrain.groundAt(u.pos.x, u.pos.z);
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
-    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * mineSpeedMul(world, u) * zocMul(world, u);
+    // Slowed as a unit on foot is: pinned or suppressed (the strongest only; routing is not held back), cut off from supply (supplyState.ts).
+    const status = u.routing ? 1 : u.moraleState === 'pinned' ? 0.25 : u.moraleState === 'suppressed' ? 0.7 : 1;
+    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * status * mineSpeedMul(world, u) * zocMul(world, u) * supplyMoveMul(world, u);
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).

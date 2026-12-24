@@ -5,6 +5,7 @@ import { createDefenceBoard, DEFENCE, DEFENCE_AB, type DefenceBoard, type OpRese
 import { groupGoals } from './groupOrder';
 import { baysAt, restand, shifted } from './sectorContact';
 import { countSector, reserveLent, SECTOR_AB, SECTORS } from './sectorTable';
+import { SUPPORT } from './supportPosts';
 import { HQ_OPS } from './hqOps';
 import type { Sector, SectorBoard } from './sectors';
 import { hostileMask } from './spatial';
@@ -463,8 +464,12 @@ function trade(world: World, f: Faction, d: DefenceBoard, list: readonly Sector[
 // ---------------------------------------------------------------- b. the operational reserve, d. the counter-attack
 
 const NOT_RESERVE = new Set(['engineer', 'recon', 'supply_truck', 'commander', 'train']);
-const rank = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id === 'motor_inf' ? 1 : 2);
-const fitReserve = (u: Unit): boolean => !u.intent && u.def.kind !== 'crew' && !NOT_RESERVE.has(u.def.id) && u.taskId === undefined && u.fortId === null
+const rank = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id === 'motor_inf' ? 1 : u.def.kind === 'crew' ? 3 : 2);
+// Stage E 4.3: a free AT gun (no sector took it: sectors.support runs first) stands with the operational reserve, as
+// the anti-tank reserve. It is never of the reserve's core (it goes on no counter-stroke) and a sector short of its
+// quota draws on it while the reserve is held (reserveLent). The other crew weapons stay out, as before.
+const atReserve = (u: Unit): boolean => SUPPORT.on && SUPPORT.atReserve && u.def.id === 'at_gun';
+const fitReserve = (u: Unit): boolean => !u.intent && (u.def.kind !== 'crew' || atReserve(u)) && !NOT_RESERVE.has(u.def.id) && u.taskId === undefined && u.fortId === null
   && (u.behavior === 'advance' || u.behavior === 'rally') && u.hp >= u.def.maxHp * SECTORS.dealMinHp;
 
 /** The point of the nearest road within `withinM` of `p`, or `p`. */
@@ -644,7 +649,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
         mineFree.sort((p, q) => rank(p) - rank(q) || dist(p.pos, at0) - dist(q.pos, at0) || p.id - q.id);
         for (const u of mineFree.slice(0, want - units.length)) {
           // (the rest beyond the core is on no task of the board: it is the HQ's to draw on, as the free force was)
-          if (!rest || units.length < Math.max(coreN, DEFENCE.opMin)) u.taskId = res.taskId;
+          if ((!rest || units.length < Math.max(coreN, DEFENCE.opMin)) && u.def.kind !== 'crew') u.taskId = res.taskId;
           reserveOf.set(u, res);
           give(u, { owner: 'reserve', missionId: res.taskId, goal: res.posts[u.id] ?? u.pos, stance: 'hold' });
           if (u.behavior === 'rally') u.behavior = 'advance';
@@ -694,7 +699,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
       } else if (!threat && res.state === 'committed' && now - res.since >= DEFENCE.commitMinS) { res.state = 'held'; res.since = now; }
       res.threatId = threat && res.state === 'committed' ? threat.id : 0;
       // d. counter-attack across the base of the pocket (from both shoulders: the counter-pincer).
-      const core = rest ? [...units].sort((p, q) => rank(p) - rank(q) || p.id - q.id).slice(0, Math.max(coreN, DEFENCE.opMin)) : units;
+      const core = (rest ? [...units].sort((p, q) => rank(p) - rank(q) || p.id - q.id).slice(0, Math.max(coreN, DEFENCE.opMin)) : units).filter((u) => u.def.kind !== 'crew');
       for (const u of units) { if (rest && (!core.includes(u) || (res.state === 'held' && !threat))) reserveLent.add(u); else reserveLent.delete(u); }
       res.core = core.map((u) => u.id);
       const strokes = threat && res.state === 'committed' ? counterWanted(world, res, threat, core, b.list) : [];
@@ -733,11 +738,31 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
         } else anchor = onRoad(world, shifted(mid, mid.standMid, -DEFENCE.opBackM), DEFENCE.roadSnapM);
         const t0 = world.terrain;
         anchor = { x: Math.max(20, Math.min(t0.width - 20, anchor.x)), z: Math.max(20, Math.min(t0.depth - 20, anchor.z)) };
-        if (units.length > 0 && (changed || !res.anchor || dist(res.anchor, anchor) > DEFENCE.opKeepM)) {
-          res.anchor = anchor;
-          const g = groupGoals(world, units, anchor).goals;
+        // (hqOps.reserveKeepsPosts: a committed reserve does not chase the threat's middle from sector to sector: it
+        // stays where it stands while the new place is within `reserveStayM`, and moves at most every `reserveMoveS`
+        // unless the place is more than twice that away. Lab, equal war: 21 moves of a committed reserve in 300 s;
+        // its squads moved 70 - 80 % of their time and fired under 1 %.)
+        const far = res.anchor ? dist(res.anchor, anchor) : Infinity;
+        const sticky = HQ_OPS.reserveKeepsPosts && res.state === 'committed' && !!res.anchor;
+        const moved = sticky ? far > HQ_OPS.reserveStayM && (now - (res.movedAt ?? -Infinity) >= HQ_OPS.reserveMoveS || far > HQ_OPS.reserveStayM * 2) : far > DEFENCE.opKeepM;
+        if (units.length > 0 && (changed || moved)) {
+          // (hqOps.reserveKeepsPosts: a unit that joins or leaves does not send the whole reserve to new places. With
+          // the reserve taking the rest, its roll changes whenever an operation draws on it or gives units back, and
+          // every change laid all its posts again: the squads that stayed walked to a new place each time.)
+          const keep = HQ_OPS.reserveKeepsPosts && !moved ? res.posts : {};
+          countSector(moved ? `opReserveMoved:${res.state}` : 'opReserveRollChanged');
+          if (moved) { res.anchor = anchor; res.movedAt = now; }
+          const g = groupGoals(world, units, res.anchor!).goals;
           res.posts = {};
-          for (const u of units) { const p = g.get(u.id); if (p) res.posts[u.id] = p; }
+          const free = [...g.values()];
+          for (const u of units) if (keep[u.id]) { res.posts[u.id] = keep[u.id]; let bi = -1; let bd = Infinity; free.forEach((p, i) => { const dd = dist(p, keep[u.id]); if (dd < bd) { bd = dd; bi = i; } }); if (bi >= 0) free.splice(bi, 1); }
+          for (const u of units) {
+            if (res.posts[u.id]) continue;
+            let bi = -1; let bd = Infinity;
+            free.forEach((p, i) => { const dd = dist(p, u.pos); if (dd < bd) { bd = dd; bi = i; } });
+            const p = bi >= 0 ? free.splice(bi, 1)[0] : g.get(u.id);
+            if (p) res.posts[u.id] = p;
+          }
         }
       }
     }

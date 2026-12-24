@@ -35,7 +35,7 @@ if (process.env.FINISH_BROKEN === '0') FINISH_AB.broken = false;
 // FINISH_SET='{"brokenFullness":0.55}': finisher constants for tuning A/B runs (storm.FINISH).
 if (process.env.FINISH_SET) Object.assign(FINISH as unknown as Record<string, number>, JSON.parse(process.env.FINISH_SET) as Record<string, number>);
 
-// A/B: HOME_DEFENCE=0 turns the round-3 home defence off (docs/STRATEGY_LAB.md "Round 3").
+// A/B: HOME_DEFENCE=0 turns the round-3 home defence off (docs/archive/STRATEGY_LAB.md "Round 3").
 if (process.env.HOME_DEFENCE === '0') STRATEGY_AI.homeDefence = false;
 // A/B: STORM=0 turns the round-4 siege-and-storm / crew deployment off.
 if (process.env.STORM === '0') STRATEGY_AI.storm = false;

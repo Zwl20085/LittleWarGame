@@ -11,7 +11,7 @@ import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
 
-/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: L = draw a defence line, T = draw an attack arrow, ui/drawTools.ts — free: M N P). */
+/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: L = draw a defence line, T = draw an attack arrow, M = barrage, ui/drawTools.ts; N, P = ui/engineering.ts). */
 export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', v: 'fortify', b: 'contract' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
@@ -282,6 +282,12 @@ export class InputController {
     }
     const p = this.ctx.renderer.groundAt(ndc);
     if (!p) return;
+    if (e.altKey) {
+      // Stage E: hold here and face that way.
+      this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'face', pos: p });
+      this.ctx.renderer.orderMarker(p, '#d9a640');
+      return;
+    }
     this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: e.ctrlKey ? 'moveHold' : 'move', pos: p, queue: e.shiftKey });
     this.ctx.renderer.orderMarker(p, '#9fd08a');
   }
@@ -297,7 +303,7 @@ export class InputController {
       return;
     }
     if (this.ctx.mode.kind === 'draw') {
-      if (this.drawDrag || e.target === this.canvas) this.hud.draw.move(this.ctx.renderer.groundAt(this.lastPointer), e.clientX, e.clientY);
+      if (this.drawDrag || e.target === this.canvas) this.hud.draw.move(this.ctx.renderer.groundAt(this.lastPointer), e.clientX, e.clientY, e.shiftKey);
       return;
     }
     if (this.ctx.mode.kind === 'directive' && (this.orderDrag || e.target === this.canvas)) {

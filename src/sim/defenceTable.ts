@@ -212,6 +212,8 @@ export interface OpReserve {
   counterRestUntil: number;
   /** When its first unit fired after it was committed (lab: time until the reserve engages); 0: not yet. */
   engagedAt: number;
+  /** hqOps.reserveKeepsPosts: when its place was last moved. */
+  movedAt?: number;
   committedAt: number;
 }
 

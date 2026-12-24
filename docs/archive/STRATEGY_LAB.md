@@ -1,6 +1,6 @@
 # Strategy lab — battle events, strategy choice, analysis
 
-> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+> Archived 2026-12-24 (moved from `docs/STRATEGY_LAB.md`). Historical results: do not take numbers, commands or task lists from this file. The long runs described here are pre-release only; how to check things now: [LABS.md](../LABS.md). Tools it names that are no longer in the tree: `media/r2/diag.ts`, `media/r2/trace.ts`, `media/r3/diag.ts`, `media/r3/stormdiag.ts`, `media/r3/perfab4.ts`, `fortprobe`, `scripts/lab/fronts-diag.ts`, `fronts21-diag.ts`, `rush-diag.ts` (`scripts/strategy.ts`, `scripts/strategy/perfab.ts` and `scripts/lab.ts` still exist).
 
 User request: *"make a mechanism for the battle event, strategy choice, analysis, and try to base on
 this improve the AI."* This document covers the recording mechanism, the offline analysis and the

@@ -124,7 +124,7 @@ export function experienceMarkdown(rows: Row[], cmdLine: string): string {
   const seeds = [...new Set(rows.map((x) => x.r.seed))].join(', ');
   return [
     `# Player-experience report (seeds ${seeds})`, '',
-    `Generated ${new Date().toISOString()} by \`${cmdLine}\`. Definitions: docs/CHALLENGE_LAB.md. Time series are sampled every 30 s (army value, held objectives); sightings and arrivals every second.`, '',
+    `Generated ${new Date().toISOString()} by \`${cmdLine}\`. Definitions: docs/archive/CHALLENGE_LAB.md. Time series are sampled every 30 s (army value, held objectives); sightings and arrivals every second.`, '',
     '## One summary per scenario', '', summaryTable(ss), '',
     '## Capital falls: cheap-win index and warning time', '', fallsTable(evals), '',
     '## Per match', '', matchTable(evals), '',

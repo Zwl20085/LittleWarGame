@@ -1,3 +1,4 @@
+import { friendInLane } from './lineOfFire';
 import { centerHeight, muzzleHeight } from './combat';
 import { sightLine } from './buildings';
 import { hostileMask } from './spatial';
@@ -23,6 +24,8 @@ import type { World } from './world';
  *          withdraw take it off the gun before that (behavior.decide and squadLadder.ts come first); its post, a chase
  *          or a hunt do not.
  *   spot   set up with enemies in range and no sight line to any for blindS: it moves the gun the few metres to a place that has one.
+ *   post   (off) on the way to a post it keeps to it while a known enemy it can hurt is in range of it: the nearest place where
+ *          the front fights changes with every few steps, and a gun turned round for the next one every half minute.
  *   shells a crew with an enemy in its sights stays on the gun, flat on the ground, until the shells come as thick as shellBursts.
  */
 export const CREW_HOLD = {
@@ -30,8 +33,8 @@ export const CREW_HOLD = {
   blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
   shellBursts: 3,
 } as const;
-/** A/B switches: all off = 5.1. */
-export const CREW_HOLD_AB = { on: true, sight: true, spot: true, shells: true };
+/** A/B switches: all off = 5.1. `post` is off: it cut the changes of goal under way from 2.4 to 0.9 a minute of marching (MG, 8 lab seeds), but the guns fired no more for it. */
+export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true };
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
 interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number }
@@ -52,13 +55,13 @@ export function noteTarget(world: World, u: Unit): void {
 
 const SC: Unit[] = [];
 const FOES: Unit[] = [];
-/** Known enemies the gun can hurt within `r` of it, nearest first. */
-function foes(world: World, u: Unit, r: number): Unit[] {
+/** Known enemies the gun can hurt within `r` of it (of `at`), nearest first. */
+function foes(world: World, u: Unit, r: number, at: V2 = u.pos): Unit[] {
   FOES.length = 0;
-  for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, r, hostileMask(world, u.owner), SC)) {
-    if (e.hp > 0 && e.ridingTankId == null && e.rail?.stage !== 'aboard' && dist(e.pos, u.pos) <= r && (!armoured(e) || hasAntiTank(u)) && world.knows(u.owner, e)) FOES.push(e);
+  for (const e of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, u.owner), SC)) {
+    if (e.hp > 0 && e.ridingTankId == null && e.rail?.stage !== 'aboard' && dist(e.pos, at) <= r && (!armoured(e) || hasAntiTank(u)) && world.knows(u.owner, e)) FOES.push(e);
   }
-  return FOES.sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos) || a.id - b.id);
+  return FOES.sort((a, b) => dist(a.pos, at) - dist(b.pos, at) || a.id - b.id);
 }
 
 const sees = (world: World, u: Unit, t: Unit): boolean => !forestConcealed(world, u.pos, t) && sightLine(world, u, muzzleHeight(u), t, centerHeight(t));
@@ -79,6 +82,11 @@ export function holdsGun(world: World, u: Unit): boolean {
   if (!CREW_HOLD_AB.on || !holders.has(u.def.id) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
   const since = world.time - (guns.get(u)?.targetAt ?? -Infinity);
   return since < CREW_HOLD.quietS || (since < CREW_HOLD.nearS && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.nearK).length > 0);
+}
+
+/** Is a post it is on its way to still worth the walk (crewai.sticky)? */
+export function postStands(world: World, u: Unit, post: V2): boolean {
+  return CREW_HOLD_AB.post && holders.has(u.def.id) && u.setup === 'packed' && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.spotInK, post).length > 0;
 }
 
 const BURST = { x: 0, z: 0 };
@@ -117,7 +125,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
     for (const e of near) {
       const d = dist(p, e.pos);
       if (d < closest) { score = 0; break; }
-      if (d <= range * CREW_HOLD.spotInK && !forestConcealed(world, p, e) && world.terrain.los(p.x, y, p.z, e.pos.x, e.y + centerHeight(e), e.pos.z)) score += armoured(e) ? 2 : 1;
+      if (d <= range * CREW_HOLD.spotInK && !friendInLane(world, u, e, p) && !forestConcealed(world, p, e) && world.terrain.los(p.x, y, p.z, e.pos.x, e.y + centerHeight(e), e.pos.z)) score += armoured(e) ? 2 : 1;
     }
     if (score > 0 && score - r / 60 > bs) { bs = score - r / 60; best = p; }
   }

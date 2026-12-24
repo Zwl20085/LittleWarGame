@@ -1,11 +1,12 @@
 import type { Command, CommandOutcome } from '../commands';
 import { cancelAxisTask, openAxisTask } from '../drawnAxis';
 import { assignLineEngineers, cancelDefenceLine, openDefenceLine } from '../drawnLines';
+import { cancelMission, fireBoard, openMission } from '../fireMission';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, validUnitIds } from './shared';
 
-type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' }>;
+type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' }>;
 
 /**
  * 6.0 drawn orders (docs/V6_DESIGN.md 3.2): the player's side of drawnLines.ts / drawnAxis.ts. The handlers only check
@@ -35,6 +36,18 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
       if (!r.ok) return fail(r.reason);
       return r.skipped > 0 ? { ok: true, skipped: { of: r.task.need + r.skipped, routing: 0, unreachable: r.skipped } } : OK;
     }
+    case 'orderBarrage': {
+      const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
+      return r.ok ? OK : fail(r.reason);
+    }
+    case 'cancelBarrage':
+      if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');
+      return cancelMission(w, f, c.missionId) ? OK : fail('NO_ORDER');
+    case 'setAutoArtillery':
+      if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
+      fireBoard(f).auto = c.on;
+      if (!c.on) for (const m of fireBoard(f).missions) if (m.kind !== 'player') cancelMission(w, f, m.id);
+      return OK;
     case 'cancelAttackArrow':
       if (!Number.isInteger(c.taskId)) return fail('BAD_VALUE');
       return cancelAxisTask(w, f, c.taskId) ? OK : fail('NO_ORDER');

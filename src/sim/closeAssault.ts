@@ -1,3 +1,4 @@
+import { lying } from './rocketTeam';
 import { workOf } from './beltTactics';
 import { sightLine } from './buildings';
 import { coverAgainst, addSuppression, applyDamage } from './damage';
@@ -150,12 +151,14 @@ export function closeDefence(world: World, u: Unit): void {
   nextDefence.set(u, world.time + DEFENCE.lookS);
   // (combat 'fire', 'cover' or none: squadState; its own assault is stepAssault's)
   if (u.moraleState === 'pinned' || u.routing || u.combat === 'assault' || u.combat === 'withdraw' || world.time - mindOf(u).lastContact > DEFENCE.contactS) return;
+  // (in ambush for a tank it throws only at those who are upon it)
+  const still = lying(world, u);
   let best: Unit | null = null;
   let bd: number = ASSAULT.throwM;
   for (const t of world.spatial.queryOwners(u.pos.x, u.pos.z, ASSAULT.throwM, hostileMask(world, u.owner), SC)) {
     if (t.hp <= 0 || t.def.kind === 'vehicle' || t.fixed || t.mounted || t.routing || t.rail?.stage === 'aboard' || t.ridingTankId != null || !world.knows(u.owner, t)) continue;
     const d = dist(u.pos, t.pos);
-    if (d >= bd || (d > ASSAULT.defenceNearM && t.combat !== 'assault' && t.combat !== 'bound') || (d > ASSAULT.fullM && u.nades <= ASSAULT.defenceKeep)) continue;
+    if (d >= bd || (d > ASSAULT.defenceNearM && still) || (d > ASSAULT.defenceNearM && t.combat !== 'assault' && t.combat !== 'bound') || (d > ASSAULT.fullM && u.nades <= ASSAULT.defenceKeep)) continue;
     if (!canThrow(world, u, t)) continue;
     bd = d;
     best = t;

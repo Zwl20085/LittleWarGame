@@ -8,8 +8,8 @@ import type { WeaponDef } from '../data/types';
  * a call site costs one check. A tap only looks: it draws no dice and writes nothing the sim reads.
  */
 export interface WarTap {
-  /** A round left the barrel (combat.fire); for a projectile it is the last of world.projectiles. */
-  shot(u: Unit, w: WeaponDef, t: Unit): void;
+  /** A round left the barrel (combat.fire; `t`: the target, or the place of a fire mission); for a projectile it is the last of world.projectiles. */
+  shot(u: Unit, w: WeaponDef, t: { readonly pos: V2 }): void;
   /** The next direct hit is this unit's (a hitscan burst, resolved after the weapons pass). */
   source(u: Unit): void;
   /** What follows is the burst of this projectile, until `null`. */

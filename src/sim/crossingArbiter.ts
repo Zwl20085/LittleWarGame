@@ -551,7 +551,15 @@ function release(world: World, d: Door, b: Deck, side: number): void {
     dissolve(world, k);
     return;
   }
-  for (const { u, r } of ordered(world, d, b, side)) {
+  for (const o of ordered(world, d, b, side)) {
+    const u = o.u;
+    // What it is NOW, not when it was staged: a squad got onto its trucks, a gun was limbered or unhitched meanwhile (its lane, its place in a party).
+    let r = o.r;
+    if (r.veh !== isVeh(u)) {
+      const now = reqOf(world, u);
+      r = { ...r, veh: now.veh, sub: now.sub };
+      k.queue.set(u.id, r);
+    }
     const why = refusal(world, d, b, side, r);
     // The far mouth, the storm's clock and cap hold everyone behind too; the lane and the party's phase only their own class.
     if (why === 'far' || ((why === 'flow' || why === 'cap') && r.storm)) return;
@@ -790,6 +798,25 @@ export function arbiterHeld(world: World, u: Unit, dest: V2): boolean {
   }
   if (u.path.length <= u.pathIdx && dist(u.pos, h.at) > ARBITER.stage.holdDriftM) walkToSlot(world, u, h.at);
   return true;
+}
+
+/**
+ * Is `u` at a door: waiting at it, or let through and not yet over the deck? (tow.ts: a gun neither limbers nor
+ * unhitches there: held in the hold area it has no route, and would unhitch only to hitch again when it is released.)
+ * `near`: a pass counts only from the hold area on (a pass is given on a free deck from far off: a gun still by hand
+ * back there hitches first).
+ */
+export function atDoor(world: World, u: Unit, near = false): boolean {
+  if (holds.has(u)) return true;
+  const p = passed.get(u);
+  const d = p ? doorAt(world, u.owner, p.deck) : undefined;
+  const pass = p && d ? bankOf(d, p.side).transit.get(u.id) : undefined;
+  const b = p ? world.terrain.bridges[p.deck] : undefined;
+  if (!p || !pass || !b) return false;
+  // (The door forgets a pass only when somebody looks at it: over the deck, or long gone elsewhere, the pass is spent.)
+  if (along(b, u.pos) * p.side <= -b.length / 2) return false;
+  if (near && dist(u.pos, endOf(b, p.side)) > ARBITER.stage.nearM + 20) return false;
+  return !(clock(world, world.time - pass.at) > ARBITER.transitMaxS && dist(u.pos, b) > b.length / 2 + ARBITER.reachM);
 }
 
 /** Is the unit waiting at a crossing (staged or standing at the mouth; goalState's wait cause `gate`, probes, tests)? */

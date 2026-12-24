@@ -1,12 +1,13 @@
 import type { Command, CommandOutcome } from '../commands';
+import { TOW } from '../tow';
 import type { Match } from '../sim';
 import { groupGoals } from '../groupOrder';
 import type { ManualTask, Unit } from '../types';
-import type { V2 } from '../vec';
+import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 import { playerTakes } from '../unitIntent';
 
-const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'resume'];
+const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
 
 /** The actor's own mobile units among `ids`, each once (dead, foreign and fixed ones are not part of the order). */
 function ownedUnits(match: Match, actor: number, ids: number[]): Unit[] {
@@ -34,6 +35,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
     if (!finiteV2(c.pos)) return fail('BAD_VALUE');
     if (!w.terrain.inBounds(c.pos.x, c.pos.z)) return fail('OUT_OF_BOUNDS');
   }
+  if (c.order === 'face' && !c.pos) return fail('BAD_VALUE');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
   if (c.order === 'resume') {
@@ -59,6 +61,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       : c.order === 'moveHold' ? { type: 'move', dest, arrivedAt: null, hold: true }
       : c.order === 'attackMove' ? { type: 'attackMove', dest, clearSince: null }
       : c.order === 'retreat' ? { type: 'retreat' }
+      : c.order === 'face' && c.pos ? { type: 'hold', pos: { ...u.pos }, facing: headingTo(u.pos, c.pos) }
       : { type: 'hold', pos: { ...u.pos } };
     if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
@@ -94,5 +97,14 @@ export function applyHoldRockets(match: Match, c: Extract<Command, { type: 'hold
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
   for (const u of units) if (u.launcher) u.holdRockets = c.on;
+  return OK;
+}
+
+/** 6.0 stage E (tow.ts): forbid or allow the tow truck of the guns named (a standing choice, not an order). Units that are not towed guns are passed over; a gun limbered now unhitches at its next look. */
+export function applyHoldTow(match: Match, c: Extract<Command, { type: 'holdTow' }>, actor: number): CommandOutcome {
+  if (!validUnitIds(c.unitIds) || typeof c.on !== 'boolean') return fail('BAD_VALUE');
+  const units = ownedUnits(match, actor, c.unitIds);
+  if (units.length === 0) return fail('NOT_OWNER');
+  for (const u of units) if (TOW.rows[u.def.id]) u.noTow = c.on;
   return OK;
 }

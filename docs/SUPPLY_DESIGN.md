@@ -651,9 +651,7 @@ are hit now, worst first: `{ at, lengthM, state 1 interdicted | 2 cut, enemies[]
 300 m), strength (strength.unitValue), by (faction), missions[] (keys whose line runs through it), unfed[] (those
 with no truck route left), units }`. The line of a mission is its capital route over the bare map; the stretches on
 denied ground or under fire are the hits (not the last 260 m before the mission's own body); hits within 220 m are
-one record. It covers the case `feedHit` does not: an enemy on a route with no threat record. NO consumer is built:
-`defence.ts`, `sectorAxis.ts` and the new `hqOps.ts` were being rewritten while this was made; the operation
-"reopen the route" belongs there (a counter task at `at` sized against `strength`).
+one record. It covers the case `feedHit` does not: an enemy on a route with no threat record. Its consumer is the operations layer: `sectorAxis.reopens` (switch `HQ_OPS.reopen`) sends one party against the worst hit that no party is on, sized against `strength` (docs/V6_DESIGN.md 3.5, "Reopen the route").
 
 **Smaller ones.** No rally only where a unit could surrender (sealed pocket with a captor): a body cut off by a blown
 bridge rallies. Surrender and evacuation go through `damage.removeUnit` (stats, resolve and loss count for a

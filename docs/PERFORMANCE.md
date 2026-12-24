@@ -949,8 +949,9 @@ exposure 1.15 → 1.25, glow gain on the sprite core only, capped flash light), 
 
 ## Effects rewrite (5.0)
 
-The 4.x CPU particle system (`particles.ts`, `impactFx.ts`, `artilleryFx.ts`, `shellTrails.ts`,
-`townFires.ts`) is replaced by `src/render/fx/`. Look and design: `docs/archive/VISUAL_OVERHAUL_ROADMAP.md`,
+The 4.x CPU particle system is replaced by `src/render/fx/`; its five files (`particles.ts`, `impactFx.ts`,
+`artilleryFx.ts`, `shellTrails.ts`, `townFires.ts`) are deleted, and `src/render/effects.ts` only re-exports
+the new router. Look and design: `docs/archive/VISUAL_OVERHAUL_ROADMAP.md`,
 Phase 3 result. `?fx=off` spawns nothing (the "before" of an A/B in the same build).
 
 ### What it costs per frame, by construction

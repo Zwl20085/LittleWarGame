@@ -431,6 +431,8 @@ describe('shoulders of an arm (sectorAxis.shoulders)', () => {
     // The arm is 400 m in; a known enemy group sits 70 m off its left wall half way.
     t.state = 'active';
     t.party!.front = { x: 2200, z: 600 };
+    // (the corridor is measured to where the body is: sectorAxis.bodyHead)
+    force.forEach((u, i) => { u.pos.x = 2190 - (i % 2) * 20; u.pos.z = 560 + i * 8; });
     const foe = blob(world, 1, { x: 2000, z: 670 }, 3);
     for (const e of foe) { e.pos.x = 2000; e.pos.z = 670; world.visibleTo[0]?.add(e.id); }
     world.spatial.rebuild(world.aliveUnits);

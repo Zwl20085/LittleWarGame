@@ -26,10 +26,13 @@ export interface TimelinePoint {
   }>;
 }
 
+/** Row of MatchStats.matrix for what a side's own fire did to it. */
+export const OWN_FIRE = 'ownFire';
+
 export interface MatchStats {
   /** [faction][unitType] */
   readonly byType: Record<string, TypeStats>[];
-  /** attacker type → victim type → { dmg, kills } (all factions pooled). */
+  /** attacker type (OWN_FIRE: shells of the victim's own side; '?': a mine or a collapse) → victim type ('fixed': the crew of an emplacement) → { dmg, kills } (all factions pooled). */
   readonly matrix: Record<string, Record<string, { dmg: number; kills: number }>>;
   readonly timeline: TimelinePoint[];
   /** Operations launched per doctrine and outcome counters (e.g. 'flank', 'siege', 'siegeAssault', 'won:flank'). */
@@ -273,17 +276,18 @@ export function recordShot(s: MatchStats, u: Unit): void {
  */
 export function recordDamage(s: MatchStats, srcOwner: number, src: string, victim: Unit, hp: number, killed: boolean, weaponId?: string, t = 0): void {
   const vt = victim.fixed ? 'fixed' : victim.def.id;
+  const own = srcOwner === victim.owner; // its own shells: damage taken and a loss, nobody's work
   const a = row(s, srcOwner, src);
-  a.dmgDealt += hp;
+  if (!own) a.dmgDealt += hp;
   const v = row(s, victim.owner, vt);
   v.dmgTaken += hp;
-  const m = ((s.matrix[src] ??= {})[vt] ??= { dmg: 0, kills: 0 });
+  const m = ((s.matrix[own ? OWN_FIRE : src] ??= {})[vt] ??= { dmg: 0, kills: 0 });
   m.dmg += hp;
   if (!killed) return;
   recordLoss(s.report, srcOwner, src, victim, weaponId, t);
   m.kills++;
   v.lost++;
-  if (srcOwner === victim.owner) return; // its own shells: a loss, nobody's kill
+  if (own) return;
   a.kills++;
   a.killValue += victim.def.costP + victim.def.costM;
 }

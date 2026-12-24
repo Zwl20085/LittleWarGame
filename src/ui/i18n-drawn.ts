@@ -24,7 +24,14 @@ export const DRAWN_ZH: Record<string, string> = {
   'fail.NO_FORCE': '没有可用的部队（先选中部队，或把箭尾画在己方战线上）', 'fail.NO_ENGINEER': '选中的单位里没有工兵', 'fail.LINE_LONG': '防线太长（至多 1600 米）', 'fail.AXIS_SHORT': '箭头太短（至少 80 米）', 'fail.DRAW_OFF': '该模板在本局规则下不可用',
   'log.linePlanned': '防御线 {n} 已下达：{sites} 处工事', 'log.lineCancelled': '防御线 {n} 已取消，退回 兵员 {p} · 军需 {m}', 'log.lineDone': '防御线 {n} 竣工',
   'log.axisOrdered': '进攻箭头 {n}：{units} 支部队开始集结', 'log.axisDone': '进攻箭头 {n}：已占领目标', 'log.axisFailed': '进攻箭头 {n} 失败', 'log.axisBlocked': '进攻箭头 {n} 受阻：进攻停滞',
-  'draw.help': '划线命令：L 划防御线（选模板，Enter 下达）· T 划线进攻（拖出箭头）· 点击已有的线 / 箭头选中，Delete 取消',
+  'draw.help': '划线命令：L 划防御线（选模板，Enter 下达）· T 划线进攻（拖出箭头）· M 炮击· 点击已有的线 / 箭头选中，Delete 取消',
+  'draw.barrage': '炮击', 'draw.barrageTip': '炮击一个地点：点击 = 半径 40 米的圆，拖动 = 40 米宽的线，Shift+拖动 = 方框（M）', 'draw.titleBarrage': '炮击', 'draw.hintBarrage': '点击 = 圆 · 拖动 = 线 · Shift+拖动 = 方框；松开即下达 · 右键 / Esc 退出',
+  'draw.fireGuns': '射程内榴弹炮 {n}/{all} 门', 'draw.fireMoves': '炮兵连将先转移，至多等 180 秒', 'draw.fireRounds': '{n} 发 · 补给 {sp}', 'draw.fireScatter': '散布 ±{m} 米', 'draw.fireSeen': '有观察', 'draw.fireMap': '无观察（按图射击）',
+  'draw.fires': '炮击任务', 'draw.noFires': '没有炮击任务', 'draw.fireWaiting': '待命', 'draw.fireFiring': '射击中', 'draw.fireLeft': '剩 {n} 发', 'draw.fireCancelTip': '取消（已出膛的炮弹仍会落下）',
+  'status.barrage': '执行炮击任务',
+  'draw.fireAutoOn': '炮兵自动：开', 'draw.fireAutoOff': '炮兵自动：关', 'draw.fireAutoTip': '开：统帅部自行安排火力准备、拦阻、反炮兵；关：炮兵群只执行你的炮击', 'draw.mapFire': '{kind} · {state} {left}',
+  'draw.fire.player': '炮击', 'draw.fire.defensive': '拦阻射击', 'draw.fire.rolling': '徐进弹幕', 'draw.fire.preparation': '火力准备', 'draw.fire.counterBattery': '反炮兵', 'draw.fire.interdiction': '遮断射击',
+  'fail.NO_GUNS': '没有可用的榴弹炮', 'fail.OUT_OF_RANGE': '超出射程，也没有可用的发射阵地', 'fail.TOO_CLOSE': '离己方部队太近', 'fail.NO_AMMO': '榴弹炮没有炮弹', 'fail.FIRE_OFF': '炮击任务已关闭',
 };
 
 export const DRAWN_EN: Record<string, string> = {
@@ -52,5 +59,12 @@ export const DRAWN_EN: Record<string, string> = {
   'fail.NO_FORCE': 'No units for it (select units first, or put the tail on your own front)', 'fail.NO_ENGINEER': 'No engineers among the selected units', 'fail.LINE_LONG': 'Line too long (1600 m at most)', 'fail.AXIS_SHORT': 'Arrow too short (80 m minimum)', 'fail.DRAW_OFF': 'That template is not available under this match\'s rules',
   'log.linePlanned': 'Defence line {n} ordered: {sites} works', 'log.lineCancelled': 'Defence line {n} cancelled, {p} manpower · {m} munitions returned', 'log.lineDone': 'Defence line {n} finished',
   'log.axisOrdered': 'Attack arrow {n}: {units} unit(s) assembling', 'log.axisDone': 'Attack arrow {n}: objective taken', 'log.axisFailed': 'Attack arrow {n} failed', 'log.axisBlocked': 'Attack arrow {n} blocked: the advance has stalled',
-  'draw.help': 'Drawn orders: L defence line (pick a template, Enter orders) · T attack arrow (drag it) · click a line / arrow to select it, Delete cancels',
+  'draw.help': 'Drawn orders: L defence line (pick a template, Enter orders) · T attack arrow (drag it) · M barrage · click a line / arrow to select it, Delete cancels',
+  'draw.barrage': 'Barrage', 'draw.barrageTip': 'Shell a place: click = a circle of 40 m, drag = a line 40 m wide, Shift+drag = a box (M)', 'draw.titleBarrage': 'Barrage', 'draw.hintBarrage': 'Click = circle · drag = line · Shift+drag = box; release orders it · RMB / Esc leaves',
+  'draw.fireGuns': 'Howitzers in range: {n} of {all}', 'draw.fireMoves': 'a battery moves up first, the order waits up to 180 s', 'draw.fireRounds': '{n} rounds · {sp} supply', 'draw.fireScatter': 'Scatter ±{m} m', 'draw.fireSeen': 'observed', 'draw.fireMap': 'unobserved (map fire)',
+  'draw.fires': 'Fire missions', 'draw.noFires': 'No fire mission', 'draw.fireWaiting': 'waiting', 'draw.fireFiring': 'firing', 'draw.fireLeft': '{n} rounds left', 'draw.fireCancelTip': 'Cancel (shells in the air still fall)',
+  'status.barrage': 'Firing a mission',
+  'draw.fireAutoOn': 'Artillery automatic: on', 'draw.fireAutoOff': 'Artillery automatic: off', 'draw.fireAutoTip': 'On: the HQ fires preparations, defensive fire and counter-battery by itself. Off: the artillery group fires your barrages only', 'draw.mapFire': '{kind} · {state} {left}',
+  'draw.fire.player': 'Barrage', 'draw.fire.defensive': 'Defensive fire', 'draw.fire.rolling': 'Rolling barrage', 'draw.fire.preparation': 'Preparation', 'draw.fire.counterBattery': 'Counter-battery', 'draw.fire.interdiction': 'Interdiction',
+  'fail.NO_GUNS': 'No howitzer for it', 'fail.OUT_OF_RANGE': 'Out of range, and no firing position within reach of it', 'fail.TOO_CLOSE': 'Too close to your own troops', 'fail.NO_AMMO': 'The howitzers have no shells', 'fail.FIRE_OFF': 'Fire missions are switched off',
 };

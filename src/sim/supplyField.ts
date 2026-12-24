@@ -1,3 +1,4 @@
+import { beatenGround } from './fireMission';
 import { bridgeCutVersion } from './bridgeLedger';
 import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
@@ -587,6 +588,8 @@ export function buildField(world: World, subject: number, viewer: number = subje
     if (r.fire > r.deny) stamps += stamp(g, x, z, r.fire, deny, 1, null, -1);
     stamps += stamp(g, x, z, r.deny, deny, 2, denier, u.owner);
   }
+  // 6.0 stage E: ground a hostile fire mission beats is dear to its victim, not shut (he has seen the shells; nobody else reckons with it).
+  if (viewer === subject) for (const b of beatenGround(world, subject)) stamps += stamp(g, b.p.x, b.p.z, b.r, deny, 1, null, -1);
   const hq = world.hqPos(subject);
   stamp(g, hq.x, hq.z, SUPPLY_NET.capitalHoldM, own, 1, null, -1);
   done.clear();

@@ -11,8 +11,9 @@ import { dist, type V2 } from './vec';
  * joinTask / leaveTask / closeTask write it.
  */
 /** 6.0: 'axis' = an attack along a drawn axis (drawnAxis.ts; target `axis:<n>`, its own fields below). */
+/** 6.0 stage E: 'fire' = the HQ artillery group (fireMission.ts; target `fire:group`); its guns stay line units. */
 /** 6.0: 'sector' = a stretch of the front to be held (sectors.ts; target `sector:<n>`); its squads stay line squads of the front that holds it. */
-export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector' | 'reserve' | 'operation';
+export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector' | 'reserve' | 'operation' | 'fire';
 
 export type TaskState = 'proposed' | 'forming' | 'enRoute' | 'active' | 'blocked' | 'done' | 'failed';
 
@@ -50,6 +51,11 @@ export interface Task {
   /** 6.0 operations (sectorAxis.ts): an arm that waits at its tail for the other (`hold`), and says when its body is assembled (`ready`). */
   hold?: boolean;
   ready?: boolean;
+  /** Stage E (firePlan.ts): the preparation for this main effort falls until then; when its body was ready; H-hour has passed; its rolling barrage was opened. */
+  prepUntil?: number;
+  prepReadyAt?: number;
+  prepDone?: boolean;
+  rolled?: boolean;
   /**
    * 6.0 P1 an intent-mode axis (drawnAxis.ts): who owns its force (an arm of an operation, a counter-stroke); its PARTY
    * (a front off the roll, planned by the front planner); the point of `axis` the party is going for; and what the
@@ -92,6 +98,8 @@ export interface Task {
   reliefOf?: number;
   /** hqOps.ts: the party that reopens a line of communication (the hit it goes for). */
   reopen?: V2;
+  /** hqOps.BOLD: how bold this arm was ordered (0 at parity .. 1): its assembling time, the ratio it goes in at, the losses it is kept on with. */
+  bold?: number;
   exploited?: boolean;
   /** hqOps.ts: how often this main effort went on to a place beyond the one it took; how often it was re-aimed, and when the HQ next looks at it. */
   carried?: number;
@@ -185,7 +193,7 @@ export function taskOf(f: Faction, u: Unit): Task | undefined {
 }
 
 /** The role a task's squads carry: a sector's squads stay line squads, every other task's are a detachment. */
-export const roleOf = (kind: TaskKind): Unit['opRole'] => (kind === 'sector' || kind === 'reserve' || kind === 'operation' ? 'line' : 'occupy');
+export const roleOf = (kind: TaskKind): Unit['opRole'] => (kind === 'sector' || kind === 'reserve' || kind === 'operation' || kind === 'fire' ? 'line' : 'occupy');
 
 /** Is `u` on SECURE-REAR's own force? Finisher, duel, binding orders and the standing garrison leave it alone. */
 export const rearSquad = (f: Faction, u: Unit): boolean => u.opRole === 'occupy' && taskOf(f, u)?.owner === 'rear';

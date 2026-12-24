@@ -1,5 +1,5 @@
 // Balance-lab summary: turns raw probe samples into the metrics documented in
-// docs/BALANCE_LAB.md, per faction-run and pooled, plus the acceptance-band verdicts.
+// docs/archive/BALANCE_LAB.md, per faction-run and pooled, plus the acceptance-band verdicts.
 import type { TypeStats } from '../../src/sim/stats';
 import { BINDS, type Bind, type FactionPoint } from './probe';
 import type { RunResult } from './run';
@@ -53,7 +53,7 @@ export const METRIC_INFO: Record<keyof Metrics, { label: string; digits: number 
   armyUnits: { label: 'combat units (mean)', digits: 0 },
 };
 
-/** Acceptance bands (docs/BALANCE_LAB.md §3). */
+/** Acceptance bands (docs/archive/BALANCE_LAB.md §3). */
 export const BANDS: ReadonlyArray<{ key: keyof Metrics; lo: number; hi: number; why: string }> = [
   { key: 'fullness', lo: 0.55, hi: 0.85, why: 'armies should not sit at the cap; losses must show' },
   { key: 'fullnessMin', lo: 0.4, hi: 0.8, why: 'offensives should dip the army' },

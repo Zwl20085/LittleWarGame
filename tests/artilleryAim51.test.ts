@@ -80,6 +80,7 @@ describe('artillery aim', () => {
     const w = worldAt(1);
     const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
     expect(steadyWorth(squad)).toBe(1);
+    expect(steadyWorth({ ...squad, moving: true })).toBe(ARTY_AIM.movingWorth);
     expect(steadyWorth({ ...squad, routing: true })).toBe(ARTY_AIM.brokenWorth);
     expect(steadyWorth({ ...squad, behavior: 'retreat' })).toBe(ARTY_AIM.brokenWorth);
     expect(crewBlastMul(squad)).toBe(1);

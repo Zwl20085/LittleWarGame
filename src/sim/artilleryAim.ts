@@ -29,11 +29,22 @@ export const ARTY_AIM = {
    */
   brokenWorth: 0,
   /**
+   * 6.0 … and one at a unit on the move this share: a lone squad or crew on the march is not worth a shell, a column or a
+   * crowd on the move is (ARTY.minWorth, combat.clusterBonus). Spreading out and moving is the answer to artillery.
+   */
+  movingWorth: 0.5,
+  /**
    * 6.0 a gun crew (MG, AT gun, mortar, howitzer) has half the men of a rifle squad, so a burst finds half as many of
    * them: share of a shell's blast it takes. It took the whole of it (a rifle squad deployed on its frontage takes about
    * a third, squadFrontage.ts), and howitzers killed next to nothing but MG and AT crews.
    */
   crewBlast: 0.4,
+  /**
+   * 6.0 a howitzer keeps its rapid fire for a concentration: at a target with none of its own within 25 m
+   * (combat.clusterBonus) its interval is this many times as long, except in the storm of a capital. 38 of 52 squads the
+   * howitzers killed in the mid-war lab stood alone. 1: off.
+   */
+  soloInterval: 4,
   /** Flight time used while choosing (s): mortar and howitzer shells take 8-14 s. */
   flightS: 10,
 } as const;
@@ -96,8 +107,8 @@ export function massAim(world: World, owner: number, t: Unit, blastM: number): V
   return { x: t.pos.x + dx * k, z: t.pos.z + dz * k };
 }
 
-/** 6.0: factor on what a shell at `t` is worth (brokenWorth). */
-export const steadyWorth = (t: Unit): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : 1);
+/** 6.0: factor on what a shell at `t` is worth (brokenWorth, movingWorth). */
+export const steadyWorth = (t: Unit): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : t.moving ? ARTY_AIM.movingWorth : 1);
 
 /** 6.0: factor on a shell's blast at `u` (crewBlast). */
 export const crewBlastMul = (u: Unit): number => (u.def.kind === 'crew' && !u.fixed ? ARTY_AIM.crewBlast : 1);

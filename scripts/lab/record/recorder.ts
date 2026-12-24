@@ -1,3 +1,5 @@
+import { packRounds } from '../../../src/sim/rounds';
+import { ownerCode } from '../../../src/sim/unitIntent';
 import type { UnitDef, WeaponDef } from '../../../src/data/types';
 import type { ArmorFacing } from '../../../src/sim/formulas';
 import { housedIn } from '../../../src/sim/shelter';
@@ -27,7 +29,9 @@ export function placeOf(w: World, u: Unit): PlaceOf {
   if (u.fortId !== null) return 'pit';
   return u.cover > 0 ? 'near' : 'open';
 }
-const motionOf = (w: World, u: Unit): Motion => (u.moving ? 'moving' : (u.groundUntil ?? 0) > w.time ? 'down' : 'standing');
+/** On the way to the rear: by order, by a reflex (squadLadder.ts) or hurt. */
+const goesBack = (u: Unit): boolean => u.behavior === 'retreat' || u.status === 'status.fallingBackBound' || u.status === 'status.fallingBack' || u.status === 'status.withdraw';
+const motionOf = (w: World, u: Unit): Motion => (u.routing ? 'fleeing' : u.moving ? (goesBack(u) ? 'back' : 'moving') : (u.groundUntil ?? 0) > w.time ? 'down' : 'standing');
 
 /** Could `gun` hurt `t` at all (combat.canEngage's rule for small arms and armour)? */
 const hurts = (gun: WeaponDef, t: Unit): boolean => gun.penetration > COMBAT.smallArmsPenCutoff || t.def.armorSide <= COMBAT.smallArmsArmorCutoff;
@@ -95,7 +99,7 @@ export class WarRecorder implements WarTap {
 
   // ---------------------------------------------------------------- the tap
 
-  shot(u: Unit, w: WeaponDef, t: Unit): void {
+  shot(u: Unit, w: WeaponDef, t: { readonly pos: V2 }): void {
     const cls = classOf(u);
     const range = dist(u.pos, t.pos);
     bump(this.shots, `${this.bin()}|${u.owner}|${cls}|${w.id}`, [1, w.ammoCost, 0, 0]);
@@ -258,11 +262,12 @@ export class WarRecorder implements WarTap {
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
 /** Hash of the state that matters (units, economy, places, dice): equal end states have equal hashes. */
+const SETUP_CODE: readonly string[] = ['packed', 'setting', 'set'];
 export function worldHash(w: World): string {
   let h = 2166136261 >>> 0;
   const mix = (v: number): void => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619) >>> 0; h = Math.imul(h ^ u32[1], 16777619) >>> 0; };
   mix(w.time);
-  for (const u of w.units.values()) for (const v of [u.id, u.pos.x, u.pos.z, u.heading, u.hp, u.morale, u.suppression, u.ammo, u.targetId ?? -1, u.cooldown1]) mix(v);
+  for (const u of w.units.values()) for (const v of [u.id, u.pos.x, u.pos.z, u.heading, u.hp, u.morale, u.suppression, u.ammo, u.targetId ?? -1, u.cooldown1, packRounds(u), u.mounted ? 1 : 0, SETUP_CODE.indexOf(u.setup), ownerCode(u)]) mix(v);
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); mix(f.lostUnits); }
   for (const o of w.objectives) mix(o.owner);
   for (const f of w.forts) { mix(f.id); mix(f.hp); }

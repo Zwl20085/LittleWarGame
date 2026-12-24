@@ -5,7 +5,7 @@ import { groupBias } from './fireGroups';
 import { hostileMask } from './spatial';
 import { armoured, flankShot } from './tacticsSense';
 import { sidePrefOn, sideShotBias } from './armourFacing';
-import { maskedPenalty } from './lineOfFire';
+import { maskedLong, maskedPenalty } from './lineOfFire';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import type { World } from './world';
@@ -81,6 +81,7 @@ export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number
     else if (flankShot(u.pos, t)) b += TACTICS.flankBonus;
   }
   if (w.blastRadius > 0 && t.def.kind === 'crew' && t.setup === 'set' && world.time - t.lastFiredAt < TACTICS.revealedS) b += TACTICS.revealedBonus;
+  if (w.fireMode === 'direct_projectile' && u.manual?.type !== 'focus' && maskedLong(world, u, t)) return VETO; // stage E: given up behind a friendly hull
   b -= coveredPenalty(w.id, t) + maskedPenalty(world, u, t);
   b += casemateBias(world, u, t);
   b += groupBias(world, u, w, t); // 5.2 fire groups: concentrate, and support a blocked group

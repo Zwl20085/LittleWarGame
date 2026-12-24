@@ -1,6 +1,6 @@
 # Challenge lab — can the AI survive a scripted strategy?
 
-> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+> Archived 2026-12-24 (moved from `docs/CHALLENGE_LAB.md`). Historical results: do not take numbers, commands or task lists from this file. The long runs described here are pre-release only; how to check things now: [LABS.md](../LABS.md). Tools it names that are no longer in the tree: `scripts/challenge/soak-ab.ts`, `stormdiag`, `capdiag` (`scripts/challenge.ts` and `scripts/challenge/` still exist).
 
 User request (2.0): *"build a mechanism to test if the AI could handle different strategies; in
 some game I just let all units attack the capital, then it wins."*

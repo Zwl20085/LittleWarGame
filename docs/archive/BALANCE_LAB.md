@@ -1,6 +1,6 @@
 # 数值实验室（Balance Lab）——数值调试流程
 
-> Historical results. The long runs described here are pre-release only; see [LABS.md](./LABS.md).
+> Archived 2026-12-24 (moved from `docs/BALANCE_LAB.md`). Historical results: do not take numbers, commands or task lists from this file. The long runs described here are pre-release only; how to check things now: [LABS.md](../LABS.md). Tools it names that are no longer in the tree: `scripts/lab/war22.ts` with `war22probe.ts` and `war22-diag.ts`, `capdiag.ts`, `stormdiag.ts`, `fortprobe.ts`, `raid-diag.ts`, `endgame.ts`, `arty-shells.ts`, `scripts/lab30/pace.ts`, and the local snapshots `media/base3`, `media/bal2/`, `media/artlab/` (`scripts/lab.ts` still exists).
 
 > 目的：资源、生产、战斗、伤害、HP 之间的关系不能靠"看一局感觉"来调。每次改数值都先用实验室跑**同一批种子**的无头 AI 对局，读指标、看哪一条约束在起作用，再改，再跑，把前后差异贴进 PR。
 
@@ -234,7 +234,7 @@ npx tsx scripts/lab.ts --vs "baseline:proposed_defaults.tempo_damage_multiplier=
 
 #### 5.5.5 兵种身份核对
 
-完整表格与结论见 [BALANCE_SPEC.md §2.6](./BALANCE_SPEC.md)。改动只有两处，其余保留并写明理由：
+完整表格与结论见 [BALANCE_SPEC.md §2.6](../BALANCE_SPEC.md)。改动只有两处，其余保留并写明理由：
 
 | 项 | 旧 → 新 | 理由 |
 |---|---|---|
@@ -263,7 +263,7 @@ npx tsx scripts/lab.ts --vs "baseline:proposed_defaults.tempo_damage_multiplier=
 
 ### 2026-10-04 2.0 attack-side round（进攻侧：装甲突进 / 摩托化突进）
 
-用户方向：“不再削反坦克炮；建筑系统加强后多数手段在防守一方，进攻侧的数值可以加强，让装甲突进、摩托化突进成为可能。”结论与定稿常量见 [BALANCE_SPEC §2.7](./BALANCE_SPEC.md)。
+用户方向：“不再削反坦克炮；建筑系统加强后多数手段在防守一方，进攻侧的数值可以加强，让装甲突进、摩托化突进成为可能。”结论与定稿常量见 [BALANCE_SPEC §2.7](../BALANCE_SPEC.md)。
 
 方法：`feat/command-v2` 工作区在本轮期间还有挑战实验室 agent 在改 `homeguard.ts` / `fronts.ts` / `theatre.ts`（第 7 轮首都防守），所以每个方案都冻结成完整快照（`media/bal2/<方案>/{src,scripts,docs/data}`）后在快照目录里跑：实验室 `lab.ts --seeds 7,11,13 --minutes 30`、策略实验室 `strategy.ts --seeds 7,11,13 --minutes 30`、耐久 `soak.ts 60 <种子>`（7/11/13/17/19/23）。另有三个只读探针（不入库，`media/bal2/`）：`fortprobe.ts`（炮楼/堡垒建成与摧毁、驻军击杀占比、筑垒据点的攻防结果、突破队伍与其占领）、`capdiag.ts`（首都 450 米内谁杀了谁）、`stormdiag.ts`（围攻/突击中各前线单位的状态与到首都的距离）。
 

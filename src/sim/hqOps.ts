@@ -73,6 +73,14 @@ export const HQ_OPS = {
    * (`redirect`) at the entry where its strength is `massRatio` x the known enemy, at most `redirectMax` times;
    * when there is none it stays where it is, facing his mass. Looked at every `stuckEveryS`.
    */
+  /** Only main efforts and pincers make the ordinary fronts wait (sectorAxis.frontMayAttack); false: every axis task of the HQ does. */
+  frontsWaitForMains: true,
+  /** A reserve whose roll changes keeps the posts of the units that stay, and a committed one stays while the threat's place is within `reserveStayM` (moves every `reserveMoveS` at most, unless twice as far): defence.thinkReserves. */
+  reserveKeepsPosts: true,
+  reserveStayM: 220,
+  reserveMoveS: 45,
+  /** The corridor of an arm is measured to where its body has got to, not to the line its party plans (sectorAxis.bodyHead). */
+  neckToBody: true,
   carryOn: true,
   carryRatio: 1.2,
   carryMax: 2,
@@ -120,6 +128,51 @@ export const HQ_OPS = {
   reopenUnits: 6,
   reopenNearM: 260,
 };
+
+/**
+ * BOLDNESS SCALES WITH SUPERIORITY. One figure, the side's population present against that of the enemy it attacks
+ * (`total`; with several enemies: the strongest of them), read by everything that holds an assault back. It is 0 up
+ * to `parity`, 1 from `full`, linear between (2 : 1 is 0.44). `flank`: a main effort whose own strength is
+ * `flankRatio` x the enemy known on its stretch is at least `flankBold` bold while the side is not the weaker in total (a decided flank).
+ * What it sets, each as [at parity, at full]:
+ *   mainShare, mainMaxUnits, massWithinM   the size of the main effort and how far its force is fetched from
+ *   extraOps, extraMains                    operations and main efforts above the table (hqOps.maxByForce, AXES.max)
+ *   formMaxS                                the longest an arm assembles (drawnAxis)
+ *   goRatio                                 the local ratio at which a party goes in (frontslots.partyPush)
+ *   lostShare                               the arm is given up when fewer than this share of its need are left (drawnAxis)
+ *   targetMaxM, exploitM, carryMax          how deep the objective lies, and how often the effort carries on
+ *   blockedCancelS                          how long a blocked arm is left before it is recalled
+ *   quietAt                                 from this boldness the quiet blocks of the line keep no local reserve
+ * Off (`on` false) or at parity every reader has its old value.
+ */
+export const BOLD = {
+  on: true,
+  parity: 1.2,
+  full: 3,
+  flankRatio: 3,
+  flankBold: 0.5,
+  mainShare: [0.6, 0.9] as [number, number],
+  mainMaxUnits: [36, 120] as [number, number],
+  massWithinM: [2000, 4500] as [number, number],
+  extraOps: [0, 2] as [number, number],
+  extraMains: [0, 2] as [number, number],
+  formMaxS: [90, 45] as [number, number],
+  goRatio: [1.1, 0.9] as [number, number],
+  lostShare: [0.25, 0.1] as [number, number],
+  targetMaxM: [1300, 3000] as [number, number],
+  exploitM: [1000, 2500] as [number, number],
+  carryMax: [2, 6] as [number, number],
+  blockedCancelS: [60, 150] as [number, number],
+  quietAt: 0.4,
+};
+export type BoldKey = 'mainShare' | 'mainMaxUnits' | 'massWithinM' | 'extraOps' | 'extraMains' | 'formMaxS' | 'goRatio' | 'lostShare' | 'targetMaxM' | 'exploitM' | 'carryMax' | 'blockedCancelS';
+/** Boldness 0..1 for the figure own / enemy. */
+export function boldnessOf(total: number): number {
+  if (!BOLD.on) return 0;
+  return Math.max(0, Math.min(1, (total - BOLD.parity) / (BOLD.full - BOLD.parity)));
+}
+/** The value of `key` at boldness `b`. */
+export const bold = (key: BoldKey, b: number): number => BOLD[key][0] + (BOLD[key][1] - BOLD[key][0]) * Math.max(0, Math.min(1, b));
 
 /** How many operations the HQ may run with `units` fit units free or in its operations. */
 export function opsAllowed(units: number): number {

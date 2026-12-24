@@ -22,7 +22,9 @@ import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { ARMOUR_AB } from './armour';
-import { faceDanger } from './armourFacing';
+import { faceDanger, plated } from './armourFacing';
+import { rocketReady } from './rounds';
+import { maskedLong } from './lineOfFire';
 import { infiltrationDuty } from './infiltration';
 import { exitBlockDuty } from './exitBlock';
 import { roamHuntDuty } from './roamHunt';
@@ -456,7 +458,9 @@ function runManual(world: World, u: Unit): boolean {
       u.targetSince = world.time;
       const w = u.primary;
       const d = dist(u.pos, t.pos);
-      if (w && d > w.range * 0.9) moveTo(world, u, t.pos);
+      // (a squad with a rocket goes near enough for it; a vehicle behind a friendly hull drives on until its lane is clear)
+      const reach = Math.min(w?.range ?? 0, plated(t.def) && rocketReady(u) ? world.data.weapons.get('rocket_launcher')?.range ?? Infinity : Infinity);
+      if (w && (d > reach * 0.9 || (u.def.kind === 'vehicle' && d > 30 && maskedLong(world, u, t)))) moveTo(world, u, t.pos);
       else stop(u);
       u.status = 'status.manualFocus';
       return true;
@@ -476,6 +480,7 @@ function runManual(world: World, u: Unit): boolean {
       if (dist(u.pos, m.pos) > 6) moveTo(world, u, m.pos);
       else stop(u);
       selectTarget(world, u, null);
+      if (m.facing !== undefined && u.targetId === null && u.def.kind === 'crew' && u.setup === 'set') u.turret = m.facing;
       u.status = 'status.manualHold';
       return true;
     }

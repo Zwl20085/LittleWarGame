@@ -1,4 +1,4 @@
-// Balance lab — the numerical debug process (docs/BALANCE_LAB.md).
+// Balance lab — the numerical debug process (docs/archive/BALANCE_LAB.md).
 // Runs N seeds × T minutes of headless 4-faction AI war, probes economy / production /
 // combat / territory every game second, and writes a Markdown + JSON report.
 //

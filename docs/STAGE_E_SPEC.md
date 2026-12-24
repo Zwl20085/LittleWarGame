@@ -1,6 +1,7 @@
 # Stage E specification: ammunition, grenades, rocket launchers, towed guns, artillery, observation, headcount
 
-Status: specification, nothing here is built. Written 2026-12-24 against the working tree on top of `2fd560a`.
+Status: specification with notes **as built**. Built: sections 1 to 3 (rounds, grenades, rocket launchers), 4.1 to 4.3 and 4.5
+(towed guns, placement, role flag), 5 (fire missions) and the switch of 6.3 (off). Not built: 4.4, the rest of 6, 7. Written 2026-12-24 against the working tree on top of `2fd560a`.
 It covers the rest of stage E of `V6_DESIGN.md`. Tank facings are being built separately
 (`src/sim/armourFacing.ts`, table `ARMOUR_FACING`).
 
@@ -84,8 +85,8 @@ export const ROUNDS_AB = { on: true, grenades: true, rockets: true };
 - SP given as grenades must go through the same `noteFlow` / `noteGiven` accounting, or the lab's "delivered / used" drifts.
   Mission use must not count it, because use is computed from the scalar: pass the two parts separately.
 - **Fetching rockets.** A carrier with 0 rockets goes to a town only when all of these hold: its owner is
-  `reserve` or its front (never a sector screen, an axis or a detachment), a depot lies within 700 m by the
-  nav grid, no confirmed threat record touches its block, and fewer than 1 in 4 of that front's carriers are
+  `reserve` or its front (never a sector screen, an axis or a detachment), a depot lies within 560 m in a
+  straight line (about 700 m by the road; as built), no confirmed threat record touches its block, and fewer than 1 in 4 of that front's carriers are
   already away. It is a branch at the end of `rearmDuty`, status `status.fetchRockets`, given up after 120 s.
 - A new unit starts with 0, as the scalar does (`production.ts:464`), and fills at the muster field. Units
   placed at match start and fixed crews start full; fixed crews carry neither kind.
@@ -101,6 +102,10 @@ export const ROUNDS_AB = { on: true, grenades: true, rockets: true };
   English, `ui/i18n.ts`).
 
 ---
+
+**As built (`src/sim/rounds.ts`, table `ROUNDS`, switches `ROUNDS_AB`; `tests/rounds60`).** Counters `nades`, `rockets`, `launcher`,
+`holdRockets` on the unit; one packed number in the snapshot record (`packRounds`, hold = bit 512). A truck fills magazines first and
+grenades from what is left; towns and the capital fill both kinds. Both are cargo handed over; only ammunition is told to the supply mission.
 
 ## 2. Grenades
 
@@ -164,6 +169,11 @@ then `grenadeShare(kept)`. `through` becomes a row per cover kind:
 - Battle report: the weapon id `grenade` keeps its cause (`stats.ts`, `CAUSE_OF`).
 
 ---
+
+**As built (`closeAssault.ts`, table `ASSAULT`).** Throws from 28 m at most (weaker beyond `fullM`), an assault starts at 40 m.
+`closeDefence`: a squad in position throws back every 5 s at 0.6 of the effect, keeps its last two for the very near, and while it lies
+in ambush for a tank throws only at men who are upon it. Lab: `nade-trench`, 4 squads against 3 dug in: 77 % of the defenders suppressed
+against 4 % without (48 seeds); `nade-defence`: +17 % for the defender (48). Not built: the cap on grenade sounds.
 
 ## 3. Rocket launchers
 
@@ -260,6 +270,16 @@ toward it and unescorted tanks are wary.
 
 ---
 
+**As built (`rocketTeam.ts`, table `ROCKET`, switches `ROCKET_AB`; `tests/rounds60`).**
+- Lab `rocket-medium-side`: 52 % destroyed, 85 % at 20 % strength or less; heavy tank front 0 %, rear 54 %. `tri-rifle-at-v-medium`
+  went from +0.44 to +0.28 to +0.07 (24 seeds); the AT gun's loss of penetration over range is unchanged.
+- Fetching: a depot within 560 m in a straight line; the squad may be its front's, a reserve's, or a sector's that keeps at least
+  `Sector.required` squads without it. It leaves the sector through `transfer`, and the budget does not deal it until it is back.
+- A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
+- The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
+- The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
+- Not built: a launcher in the soldier's hands (model), its own sound recipe, dealing carriers to sectors by threat.
+
 ## 4. Truck-towed anti-tank gun
 
 ### 4.1 The tow truck is a state of the gun, not a unit
@@ -310,6 +330,13 @@ the towed speed, hitch before set-up. As built:
 - One radius both ways: it neither limbers nor stays limbered with a known enemy within `unlimberEnemyM` (the
   separate 120 m rule is inside it).
 - Damage x1.4 limbered (`damage.ts` asks `tow.towDamageMul`).
+- After the compatibility review (tests `towReview60`): only an armed fighting unit counts as the enemy near (not a
+  truck or a staff car). A gun that falls back (rout, retreat, evacuation, a withdraw stance) stays limbered whatever
+  is near and limbers under fire to get away. Held at a crossing, or let through and not yet over the deck, it
+  neither hitches nor unhitches unless an enemy is near (`crossingArbiter.atDoor`, switch `TOW_AB.door`); the door
+  reads what a unit is (vehicle or not) again when it releases it. A mounted unit is slowed when suppressed (x0.7),
+  pinned (x0.25) or cut off (`supplyMoveMul`), as one on foot is. The player may forbid the tow per gun: command
+  `holdTow` (`Unit.noTow`, in the snapshot beside the rounds).
 - Status on the unit's card: `status.hitching`, `status.towed`, `status.unhitching`. The player's move order limbers
   the gun by the same rule.
 - Drawn as the troop truck with the gun on a tow bar behind it, barrel to the rear, lowered (`render/unitViews.drawTow`,
@@ -317,7 +344,7 @@ the towed speed, hitch before set-up. As built:
   the gun swings onto the bar; the crew ride. `.probe/6.0/visual/stageE-tow.png`.
 - Lab: six anti-tank guns over 1,200 m of road in 87 s against 431 s by hand.
 
-**Open:** placement by sectors (4.3), cost (4.4).
+**Open:** cost (4.4). Placement by sectors: built, see 4.3.
 
 ### 4.3 Placement by sectors
 
@@ -341,6 +368,33 @@ behind its stand line and `supportDeep` (1) indirect one, by distance alone. MGs
 5. On an axis, guns follow the party limbered, 250 m behind its head, and unlimber on the objective or when the
    party's planner holds. Free guns with no sector stand limbered with the operational reserve, as the
    anti-tank reserve. This changes the "no crews in the reserve" rule (`defence.ts:465`) for `at_gun` only.
+
+**Built (`src/sim/supportPosts.ts`, table `SUPPORT`, switch `SUPPORT.on`; `sectors.support`, `sectorAxis.axisGuns`,
+`defence.ts`; `tests/support60`, lab `at-placement`):**
+- **Quotas (1):** a manned sector takes `mg` 2 machine guns, `at` AT guns and `SECTORS.supportDeep` 1 indirect weapon.
+  `at` is 1; 2 (`atArmour`) with enemy armour the side knows of within 700 m in front of the sector; 0 where none of
+  the 20 samples in front of its middle is passable for a medium tank (`atQuota`).
+- **Tank ground (2):** as specified (`tankGround`: 5 bearings x 4 distances, the medium tank's grid, line of sight from
+  1.2 m). Cached per sector until its middle moves 20 m or it turns.
+- **Candidates (3):** 5 x 3 as specified (`atCandidates`, `atScore`). Cover bonus: `terrain.coverAt` > 0 at the place
+  (forest, town, house wall), not a search within 15 m; a trench bay is not looked for. Along the line: the bearing
+  from the place to the ground 60 m before the sector's middle is at least 45 degrees off the facing. Crest: the
+  ground 25 m ahead is 1.5 m higher and two of the five 100 m samples are still seen. Refused: no truck ground within
+  `TOW.pushMaxM` (80 m), a crossing mouth within 40 m. The second gun of a sector takes the best place at least 60 m
+  from the first. With no candidate the gun gets the old post 18 m behind the line.
+- **Hysteresis (4):** a set gun moves only for a place better by 0.4 (`atPost`), and no support weapon (MG, mortar,
+  gun) is given a new post within `tenureS` 90 s of taking its seat or within `quietS` 60 s of its last shot, unless
+  the stand line moved more than `moveM` 150 m (`keeps`). **Not built:** the shift to the second-best place after 3 shots.
+- **On an axis (5):** up to `axisGuns` 2 free AT guns within 900 m of the tail follow a main effort of the HQ (not a
+  shoulder, a holding attack, a counter-stroke or the player's arrow): their place is 250 m behind the body's head on
+  the line back to the tail and is laid again when the head has moved 150 m, so each move is a trip long enough to be
+  towed (`tow.ts` limbers by its own rule; nothing here forces the state). When the party's planner holds or its line
+  is within 90 m of the objective they get the best AT place at the head and stand (`hold`). They are released when
+  the arm ends. Their intent is the axis's; they are not on its roll.
+- **The anti-tank reserve (5):** `defence.fitReserve` lets a free `at_gun` into the operational reserve (the other crew
+  weapons stay out). It ranks last, is never of the core and goes on no counter-stroke. The sectors' support is dealt
+  first; a sector that later comes short of its AT quota draws a gun from a held reserve. The guns stand at the
+  reserve's posts; they are not kept limbered (a towed gun unhitches when it arrives).
 
 ### 4.4 Production and cost
 
@@ -376,7 +430,7 @@ keyed by id) and where a truck is spawned or looked up. No effect: lab `bridge-m
 
 **B. Means "not a fighting unit" -> `isCombatant`:**
 `behaviorOps.ts` 74 · `cityai.ts` 164 · `command.ts` 141, 152, 383 · `convoy.ts` 287, 758, 764 ·
-`corridor.ts` 71, 254 · `crossingGate.ts` 110 · `defence.ts` 465 · `demolition.ts` 325 · `directive.ts` 49 ·
+`corridor.ts` 71, 254 · `defence.ts` 465 · `demolition.ts` 325 · `directive.ts` 49 ·
 `doctrineai.ts` 78, 179 · `doctrines.ts` 118 · `drawnAxis.ts` 109 · `duelStorm.ts` 80, 123 · `econ.ts` 143 ·
 `econai.ts` 68 · `econwar.ts` 94 · `encircle.ts` 34 · `events.ts` 422 · `exitBlock.ts` 127 ·
 `frontAssembly.ts` 262 · `frontLineHold.ts` 103 · `frontSpear.ts` 154 · `frontTiers.ts` 29 · `frontops.ts` 24 ·
@@ -539,6 +593,23 @@ section 6.3).
 
 ---
 
+### 5.10 As built
+
+`fireTable.ts` (table `FIRE`, switches `FIRE_AB`), `fireMission.ts` (group, batteries, missions), `firePlan.ts` (what the HQ opens, H-hour),
+`combat.fireAtPlace`, tool M in `drawTools.ts`; `tests/fireMission60`, lab `axis-prepared`, `defensive-fire`. Differences:
+- **The group** needs 5 howitzers (0.6 x 5 = 3). With fewer, the player's barrage calls up to 4 of the free ones.
+- **Clock:** one call a second at the head of `thinkHighCommand`, not in the 5 s think: a preparation must see the body gather.
+- **First post** by the ground 200 m before the tail of our largest main effort, else the main sector. Guns that reach it stay put.
+- **Defensive** missions open only at a mass somebody sees or remembers. Below level 3 an unseen place is repeated after 45 s, not at
+  once: a standing contact kept the group from everything else. Below level 3 a preparation takes the battery of an unseen one.
+- **Preparation** opens at 45 % within 200 m of the tail (the axis now leaves at 60 % within 160 m).
+- **H-hour** is `firePlan.prepHolds(world, f, t)`: at most 60 s after the body is ready, never for the player's arrow, a holding, reopening
+  or relief party. `drawnAxis.stepTask` must ask it: `if (ready && !t.hold && !prepHolds(world, f, t))`.
+- **Rolling** opens only with a known enemy within 150 m of its line, once a task.
+- **Safety:** aim points inside 70 m + 2.45 sigma of own troops are skipped round by round; 10 s without one ends the mission. No HQ round
+  within 40 m of a bridge on any `Task.route` or axis of our own. Enemies are taken where they are seen or remembered (`placeOf`).
+- **Not built:** `Task.fireLift`; the supply mission that fills a battery first; Delete is there, a warning to the victim is the old alert.
+
 ## 6. Observation
 
 ### 6.1 Now
@@ -584,6 +655,9 @@ open mode is a different, much larger step and is not part of stage E.
 
 **This weakens guns in open mode, which is the owner's default.** It is what makes observers, heights and forward posts
 matter. It is owner question 6, and it has its own switch `OBSERVE_AB.guns`.
+
+**As built:** `observation.ts` (`knowledgeOf`, `OBSERVE`), read by `combat.selectTarget` only with `OBSERVE_AB.guns`, which is **off**
+until the owner decides (question 6). The remembered place itself is `ARTY_AIM_AB.memory` (on, artillery engineer).
 
 ### 6.4 Observers and spotting ranges
 
@@ -650,7 +724,7 @@ The rifle row is shared by nothing else (engineers and recon have rows of their 
   combat per squad. Per point of population this is neutral; per squad it is not. Decide in the lab, first with no change. If
   artillery falls short, raise `heTargetMul` for foot (now 1, `formulas.ts:66`) rather than each weapon.
 - Unit-count rules: `AXES.minUnits`, `HQ_OPS` [moving], front tiers (12 / 24 / 40), `units_per_front`,
-  `DEFENCE` reserves, `SECTORS.minScreenSquads`, fire group size, `GATE.approachCap`. A side has about a quarter fewer units, so
+  `DEFENCE` reserves, `SECTORS.minScreenSquads`, fire group size, `CROSSING.squad.stormApproachCap`. A side has about a quarter fewer units, so
   scale these by 0.75 where they count rifle squads; leave those that count time.
 - Places that hold one squad: trench bay, house (`SHELTER.maxCapacity` 2), pillbox, lift truck, train. Capacity counts squads:
   unchanged, so denser.

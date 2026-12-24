@@ -20,6 +20,7 @@ import { sense } from './tacticsSense';
 import { atHoldsFire } from './tacticsThreat';
 import { waitsForSide } from './armourFacing';
 import { hidden } from './rocketTeam';
+import { thinkFireGun } from './fireMission';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
 import { LADDER_AB } from './squadTable';
@@ -31,6 +32,7 @@ import type { World } from './world';
 /** Per-type executors for guns, crews, recon, front commanders and engineers (split out of behavior.ts). */
 
 export function thinkArtillery(world: World, u: Unit, s: Front): void {
+  if (thinkFireGun(world, u)) return; // 6.0 stage E: a gun of the HQ's artillery group (fireMission.ts)
   const w = u.primary!;
   const how = u.def.id === 'howitzer';
   // Round 2: guns sat 0.55–0.6 × range behind the line and ≥300 / 180 m from enemy ground, so the
@@ -141,7 +143,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   u.targetId = t ? t.id : null;
   if (t) noteTarget(world, u);
   // 5.1: an AT gun holds fire until the shot is worth giving the gun away (tacticsThreat.atHoldsFire).
-  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire)))) { // stage E: or, set up and hidden, waits for a side shot (armourFacing.ts, off by default)
+  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire)))) { // stage E: or, set up and hidden, waits for a side shot (armourFacing.ts)
     u.targetId = null;
     stop(u);
     u.status = 'status.holdFire';

@@ -1,5 +1,6 @@
 import { unitShortName } from '../../../src/ui/i18n';
 import { compareWars, type Diff, type DiffTable } from './compare';
+import { findings } from './findings';
 import { fmt } from './print';
 import { bump, OTHER, WORKS, type Sums, type WarRecord } from './record';
 import { tablesOf, type Col, type KeyKind, type Table } from './tables';
@@ -13,7 +14,7 @@ const SIDE = (s: string): string => (s === '-1' ? '无' : `${ROMAN[Number(s)] ??
 const NAMES: Readonly<Record<string, string>> = {
   [WORKS]: '固定工事', [OTHER]: '地雷/坍塌', friendly: '友军误伤', surrendered: '投降', evacuated: '撤离', collapse: '坍塌', mine: '地雷', grenade: '手榴弹', ap_grenade: '反坦克手榴弹', total: '合计',
   foot: '步兵类', tank: '坦克', rest: '其他',
-  pillbox: '碉堡内', house: '房屋内', trench: '战壕', pit: '掩体', near: '墙边/林地', riding: '乘车', open: '开阔地', moving: '移动', standing: '静止', down: '卧倒', front: '正面', side: '侧面', rear: '背面',
+  pillbox: '碉堡内', house: '房屋内', trench: '战壕', pit: '掩体', near: '墙边/林地', riding: '乘车', open: '开阔地', moving: '移动', fleeing: '溃逃', back: '后撤', standing: '静止', down: '卧倒', front: '正面', side: '侧面', rear: '背面',
 };
 const HEADS: Readonly<Record<KeyKind, string>> = { killer: '攻击方', class: '兵种', weapon: '武器', band: '距离 m', place: '掩护', motion: '状态', plate: '部位', cause: '原因', side: '阵营', time: '起始' };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -148,8 +149,9 @@ export function reportHtml(title: string, sets: readonly WarSet[]): string {
   const pick = (id: string, name: string, opts: readonly string[]): string => `<label>${name} <select id="${id}">${opts.map((o, i) => `<option value="${i}">${esc(o)}</option>`).join('')}</select></label>`;
   const bar = `<div class="bar">${sets.length > 1 ? pick('v', '方案', sets.map((s) => s.name)) : ''}${pick('s', '范围', ['全部阵营', ...scopes.slice(1).map((s) => SIDE(String(s)))])}</div>`;
   const facts = sets.map((s) => `${sets.length > 1 ? `${s.name}：` : ''}种子 ${s.rs.map((r) => r.seed).join(', ')}；${s.rs.length} 局，平均 ${clock(s.rs.reduce((a, r) => a + r.seconds, 0) / s.rs.length)}`).join('　');
+  const notable = sets.map((s) => { const l = labeler(s.rs[0]); const f = findings(s.rs, (c) => l(c, 'class'), SIDE); return f.length ? `<section><h2>值得注意${sets.length > 1 ? `：${esc(s.name)}` : ''}</h2><ul class="find">${f.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="note">按偏离程度自动列出，全部阵营合计；只是线索，原因请看下面的表。</p></section>` : ''; }).join('');
   const divs = sets.map((s, i) => scopes.map((k, j) => `<div class="scope" data-v="${i}" data-s="${j}"${i + j ? ' hidden' : ''}>${scope(s, k)}</div>`).join('')).join('');
-  return page(title, `<p class="note">${esc(facts)}${sets.some((s) => s.rs.length > 1) ? '。数值为每局平均。' : ''}</p>${bar}${divs}`);
+  return page(title, `<p class="note">${esc(facts)}${sets.some((s) => s.rs.length > 1) ? '。数值为每局平均。' : ''}</p>${notable}${bar}${divs}`);
 }
 
 // ------------------------------------------------------------------ comparison
@@ -195,7 +197,7 @@ function page(title: string, body: string): string {
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;--heat:#338ced;--up:#eb6263;--down:#338ced}}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 main{max-width:1240px;margin:0 auto;padding:24px 16px 64px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 6px}.note{color:var(--ink2);margin:0 0 10px;max-width:90ch}
-section{background:var(--card);border-radius:8px;padding:16px;margin:16px 0}.bar{display:flex;gap:16px;margin:12px 0}select{font:inherit;padding:4px 8px;background:var(--card);color:var(--ink);border:1px solid var(--axis);border-radius:6px}
+section{background:var(--card);border-radius:8px;padding:16px;margin:16px 0}.find{margin:0 0 8px;padding-left:20px}.bar{display:flex;gap:16px;margin:12px 0}select{font:inherit;padding:4px 8px;background:var(--card);color:var(--ink);border:1px solid var(--axis);border-radius:6px}
 .tiles{display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0}.tile b{display:block;font-size:24px;font-weight:600;line-height:1.2}.tile span{color:var(--ink2)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:4px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}thead th{color:var(--ink2);font-weight:500}th.k{text-align:left;font-weight:500}.sum td,.sum th{font-weight:600;border-top:1px solid var(--axis)}.nil{color:var(--ink2);opacity:.5}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px 28px}figure{margin:0;min-width:0}figcaption{font-weight:600}svg{width:100%;height:auto;display:block;touch-action:pan-y}.grid{stroke:var(--grid)}.axis{stroke:var(--axis)}.tick{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}.cross{stroke:var(--axis);visibility:hidden}

@@ -15,8 +15,8 @@ export const bandName = (i: number): string => (i < 0 ? '?' : i === BANDS.length
 /** What shelters a unit (first match): inside a pillbox / bunker, in a house, in a trench or behind a work, in a gun pit, near a wall or in a wood, riding, nothing. */
 export const PLACES = ['pillbox', 'house', 'trench', 'pit', 'near', 'riding', 'open'] as const;
 export type PlaceOf = (typeof PLACES)[number];
-/** `down`: gone to ground (it stands still too). */
-export const MOTIONS = ['moving', 'standing', 'down'] as const;
+/** What it is doing (first match): broken and running; going back (order, reflex or hurt); any other movement; still, or gone to ground (`down`). */
+export const MOTIONS = ['fleeing', 'back', 'moving', 'standing', 'down'] as const;
 export type Motion = (typeof MOTIONS)[number];
 
 /**

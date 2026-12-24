@@ -68,4 +68,4 @@ AI side (随机 / Random + the four), stored with the setup.
 
 `npx tsx scripts/lab30/doctrine.ts [--seeds 7,11,13] [--minutes 45] [--jobs 8] [--suite duel,ffa]
 [--only blitz] [--set "doctrines.profiles.blitz.attack_ratio=1.2"] [--off] [--tag t]` — see
-docs/STRATEGY_LAB.md "3.0 doctrines" for the results.
+docs/archive/STRATEGY_LAB.md "3.0 doctrines" for the results.

@@ -3,6 +3,7 @@ import { enemyDistance, safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import { bombardPoint } from './storm';
 import { threatCentre } from './terrainai';
+import { postStands } from './crewHold';
 import { mgPost } from './tacticsThreat';
 import { gunHeightPost, gunObservationPost, observationPost, shiftGunPost } from './tacticsHeight';
 import { slotLeash } from './tacticsCover';
@@ -118,7 +119,7 @@ export function navPost(world: World, u: Unit, p: V2, r = 40): V2 {
  */
 function sticky(world: World, u: Unit, want: V2, move: number, threat: V2 | null = null): V2 {
   const old = posts.get(u);
-  if (old && dist(old, want) < move) return old;
+  if (old && (dist(old, want) < move || postStands(world, u, old))) return old;
   const base = navPost(world, u, want);
   const p = TACTICS_AB.on ? tacticalPost(world, u, base, threat) : base;
   posts.set(u, p);

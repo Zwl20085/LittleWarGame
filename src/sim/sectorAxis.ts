@@ -7,16 +7,19 @@ import { BYPASS } from './bypassTable';
 import { thinkPockets } from './pocketCommand';
 import { DRAWN_AB } from './drawnOrders';
 import { shifted } from './sectorContact';
-import { countSector, SECTOR_AB, SECTORS } from './sectorTable';
+import { countSector, reserveLent, SECTOR_AB, SECTORS } from './sectorTable';
+import { atPost, SUPPORT } from './supportPosts';
 import { attackForce, sectorsOf, type AxisOp, type Sector } from './sectors';
 import { strengthAt, unitValue } from './strength';
 import { capacityOf, distToRoute, enemyFeedRoute, feedLossAt, feedRoute, type FeedRoute } from './supplyLines';
-import { holdingUnits, massFor, HQ_OPS, opsAllowed } from './hqOps';
+import { bold, BOLD, boldnessOf, holdingUnits, massFor, HQ_OPS, opsAllowed } from './hqOps';
 import { pocketsOf } from './supplyField';
 import { feedThreats, supplyGivesUp } from './supplyState';
 import { heldFor, openTask, setHold, setTask, taskOver, type Task } from './tasks';
 import { firstCrossing, type Crossing } from './terrainai';
-import { fordStretchAt, RIVER } from './riverProfile';
+import { fordStretchAt, RIVER, wadesFords } from './riverProfile';
+import { MOTOR } from './movement';
+import { rideSpeedShare, TOW, tows } from './tow';
 import { axisRiverEntry, bestPontoonSite, openPontoon } from './pontoon';
 import type { Faction, Front, Unit } from './types';
 import { counterStrikes } from './frontref';
@@ -66,6 +69,8 @@ export const AXES = {
   /** A new axis at the earliest this long after the last was opened or refused (s); a blocked one is recalled after this long blocked. */
   everyS: 30,
   blockedCancelS: 60,
+  /** The plan-time contract: a class has a way when its route ends within this of the head (m). */
+  wayEndM: 80,
   /** A live axis below this share of the force it set out with is made up from the attack force near its tail. */
   reinforceBelow: 0.6,
   /** The fronts hold (sectorAxis.frontMayAttack) this long after the HQ's last operation ended (s): no front lunges forward between two operations. */
@@ -145,7 +150,11 @@ export function frontMayAttack(world: World, f: Faction, s: Front): boolean {
   const held = DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && threatLevel(f) >= DEFENCE.frontsHoldLevel;
   if (fin >= 0 && (s.targetCity === fin || f.command.finisher) && !(held && f.command.finishArmyRatio < DEFENCE.finishHoldRatio)) return true;
   if (held) return false;
-  if (f.command.tasks.list.some((t) => t.kind === 'axis' && t.manual === false && !taskOver(t))) b.opsUntil = world.time + AXES.holdAfterS;
+  // (HQ_OPS.frontsWaitForMains: only a main effort or the arms of a pincer make the fronts wait. Before, every axis
+  // task of the HQ did — a probe, a holding attack, a shoulder, a screen, a relief, a reopen party, a pocket's party,
+  // a counter-stroke —, so that one 3-unit probe stopped every ordinary front for its life and holdAfterS more.)
+  const main = (t: Task): boolean => !HQ_OPS.frontsWaitForMains || (!t.holding && !t.reopen && !t.screen && !t.ring && t.shoulderOf === undefined && t.reliefOf === undefined && t.pocketId === undefined && t.mission !== 'counter');
+  if (f.command.tasks.list.some((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && main(t))) b.opsUntil = world.time + AXES.holdAfterS;
   return world.time >= (b.opsUntil ?? 0);
 }
 
@@ -175,6 +184,18 @@ function attacking(f: Faction): boolean {
 }
 
 /** The duel's trailer may still strike locally (HQ_OPS.contractCounter): contracting, not clearly the weaker, no alarm at home. */
+/** The side's boldness now (hqOps.BOLD): its population present against the strongest enemy it is at war with. Kept on the sector board for the readers. */
+function boldTotal(world: World, f: Faction): number {
+  let e = 0;
+  for (const g of world.factions) if (g.alive && g.id !== f.id && world.isHostile(f.id, g.id)) e = Math.max(e, g.popPresent);
+  return e > 0 ? f.popPresent / e : 0; // (no enemy counted: no figure, the old values)
+}
+export function boldness(world: World, f: Faction): number {
+  const b = boldnessOf(boldTotal(world, f));
+  if (f.command.sectors) f.command.sectors.bold = b;
+  return b;
+}
+
 function localCounter(world: World, f: Faction): boolean {
   if (!SECTOR_AB.ops || !HQ_OPS.contractCounter || f.directive.kind !== 'contract' || f.command.homeThreat.active) return false;
   const e = soleEnemy(world, f);
@@ -230,27 +251,37 @@ export interface RouteContract {
 
 /**
  * THE PLAN-TIME CONTRACT (docs/AI_DESIGN.md axiom 7: a plan that cannot be carried out is refused when it is made,
- * not found out on the way). For a force from `tail` to `head`: every unit CLASS (foot, each vehicle type) must have
+ * not found out on the way). For a force from `tail` to `head`: every unit CLASS (each vehicle type, men who wade,
+ * men and crews who do not, a towed gun behind its truck) must have
  * a way on its own grid; a class with none is phased behind a pontoon when one can be floated on the way (`f`
  * given), else left out; the crossing on the way passes only what the crossing table lets over in
- * `PINCER.crossMaxS` (supplyLines.capacityOf; a fordable stretch by its decks), the rest is left out; and the march
- * of its slowest class plus the crossing must fit in `AXES.arriveMaxS`. Called once per plan (a few path queries),
+ * `PINCER.crossMaxS` (supplyLines.capacityOf; a fordable stretch by its decks), the rest is left out; and a class
+ * whose march plus the crossing does not fit in `AXES.arriveMaxS` is left out (the plan fails when none fits). Called once per plan (a few path queries),
  * never per think.
  */
 export function routeContract(world: World, tail: V2, head: V2, force: readonly Unit[], f?: Faction): RouteContract {
   const straight = dist(tail, head);
   const ways = new Map<string, number>();
   let route: V2[] = [{ ...tail }, { ...head }];
-  const wayOf = (u: Unit): number => {
-    const key = u.def.kind === 'vehicle' ? u.def.id : 'foot';
+  // The CLASSES, each on its own grid: every vehicle type; men who wade a ford (`foot`); men and crews who do not
+  // (`dry`: riverProfile.wadesFords); a towed gun behind its truck (`tow`: the truck's grid, tow.ts), which is moved
+  // by hand on the dry grid where no truck has a way or the trip is too short to limber.
+  const classOf = (u: Unit): string => (u.def.kind === 'vehicle' ? u.def.id : wadesFords(u) ? 'foot' : 'dry');
+  const way = (key: string, u: Unit, towed: boolean): number => {
     let m = ways.get(key);
     if (m === undefined) {
-      const r = world.navFor(u).pathByField(tail, head);
-      ways.set(key, (m = r.ok ? Math.max(straight, pathLen(tail, r.points)) : -1));
-      if (r.ok && (key === 'foot' || route.length === 2)) route = thinned(tail, r.points, 60);
+      // (a gun that is limbered now is still planned by hand on the dry foot grid when no truck has a way)
+      const r = (towed ? world.nav(true, TOW.slopeDeg, true) : tows(u) ? world.nav(false, u.def.maxSlopeDeg, false, false, true) : world.navFor(u)).pathByField(tail, head);
+      // (a route that stops short of the head — the nearest point this grid reaches, at the water — is no way)
+      const there = r.ok && r.points.length > 0 && dist(r.points[r.points.length - 1], head) <= AXES.wayEndM;
+      ways.set(key, (m = there ? Math.max(straight, pathLen(tail, r.points)) : -1));
+      if (there && (key === 'foot' || route.length === 2)) route = thinned(tail, r.points, 60);
     }
     return m;
   };
+  const tow = (u: Unit): boolean => tows(u) && straight > (TOW.rows[u.def.id]?.limberTripM ?? Infinity) && way('tow', u, true) >= 0;
+  const wayOf = (u: Unit): number => (tow(u) ? way('tow', u, true) : way(classOf(u), u, false));
+  const speedOf = (u: Unit): number => (tow(u) ? MOTOR.speed * rideSpeedShare(u) : u.def.speed);
   let units = force.filter((u) => wayOf(u) >= 0);
   // The classes with no way: behind a deck, when one can be had on the way.
   let later: Unit[] = [];
@@ -266,11 +297,15 @@ export function routeContract(world: World, tail: V2, head: V2, force: readonly 
   const n = crossingLimit(world, tail, head, units.length);
   if (n < units.length) { units = units.slice(0, n); countSector('contract:crossingShrunk'); }
   if (units.length === 0) return { ok: false, reason: 'noCrossing', units, ...none };
-  const routeM = ways.get('foot') ?? Math.max(...units.map(wayOf));
-  const marchS = Math.max(...units.map((u) => wayOf(u) / Math.max(0.3, u.def.speed)));
   const c = firstCrossing(world, tail, head);
   const crossS = c ? capacityOf([priced(world, c.crossing)]).secondsFor(units.length) : 0;
-  if (marchS + crossS > AXES.arriveMaxS) return { ok: false, reason: 'tooFar', units, ...none, routeM, marchS, crossS };
+  // A class too slow to be there in time is left out; the plan fails only when nobody is in time.
+  const marchOf = (u: Unit): number => wayOf(u) / Math.max(0.3, speedOf(u));
+  const inTime = units.filter((u) => marchOf(u) + crossS <= AXES.arriveMaxS);
+  const routeM = ways.get('foot') ?? ways.get('dry') ?? Math.max(...units.map(wayOf));
+  if (inTime.length === 0) return { ok: false, reason: 'tooFar', units, ...none, routeM, marchS: Math.max(...units.map(marchOf)), crossS };
+  if (inTime.length < units.length) { units = inTime; countSector('contract:slowLeftOut'); }
+  const marchS = Math.max(...units.map(marchOf));
   return { ok: true, reason: '', units, ...none, routeM, marchS, crossS };
 }
 
@@ -498,6 +533,8 @@ function exploit(world: World, f: Faction): void {
   for (const t of f.command.tasks.list) {
     if (t.kind !== 'axis' || t.manual !== false || t.state !== 'done' || t.exploited || t.mission === 'counter' || t.shoulderOf !== undefined || !t.pos) continue;
     t.exploited = true;
+    // (only a main effort is exploited: not a probe or a holding attack, a reopen or relief party, a pocket's party, a screen, or an exploitation itself)
+    if (t.holding || t.reopen || t.reliefOf !== undefined || t.pocketId !== undefined || t.exploit || t.screen) continue;
     // (an arm of a pincer has its own sequel: the rings)
     if (f.command.sectors?.ops.some((o) => o.kind === 'pincer' && o.arms.includes(t.id))) continue;
     const from = t.pos;
@@ -514,7 +551,7 @@ function exploit(world: World, f: Faction): void {
     for (const o of world.objectives) {
       if (o.owner < 0 || o.owner === f.id || !world.isHostile(f.id, o.owner) || capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)) continue;
       const d = dist(from, o.pos);
-      if (d < 120 || d > AXES.exploitM || (o.pos.x - from.x) * ax + (o.pos.z - from.z) * az < d * 0.5 || d >= hd) continue;
+      if (d < 120 || d > bold('exploitM', boldness(world, f)) || (o.pos.x - from.x) * ax + (o.pos.z - from.z) * az < d * 0.5 || d >= hd) continue;
       if (strengthAt(world, f.id, o.pos, 250) > value) continue;
       head = o.pos;
       hd = d;
@@ -661,6 +698,29 @@ function stepOps(world: World, f: Faction): void {
   }
 }
 
+/**
+ * The HEAD of an arm's corridor: where its body has got to, not where its party plans to stand. A party that pushes
+ * plans its line up to 110 m beyond the enemy it is in contact with (fronts.planFront); measured to that point the
+ * enemy it is ATTACKING lay inside the corridor and was read as a wall that presses on it, so the arm was halted "at
+ * the neck", fell back to the holding line 35 m short of the enemy, was then found open and pushed again: a main
+ * effort of 30 squads changed between attack and halt every 4 to 6 s and its slots jumped 150 m each time (lab arm
+ * trace, axis-vs-line and line-equal-war: 70 - 86 % of squad-time moving, 3 % of the pushing time on the slot).
+ * The head is the point on the line tail -> party line that the foremost fifth of the body has reached, the party
+ * line at most.
+ */
+function bodyHead(world: World, t: Task): V2 {
+  const tail = t.axis![0];
+  const front = t.party!.front;
+  const len = dist(tail, front);
+  const us = (t.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing);
+  if (!HQ_OPS.neckToBody || len < 1 || us.length === 0) return front;
+  const dx = (front.x - tail.x) / len;
+  const dz = (front.z - tail.z) / len;
+  const along = us.map((u) => (u.pos.x - tail.x) * dx + (u.pos.z - tail.z) * dz).sort((p, q) => q - p);
+  const k = Math.max(0, Math.min(len, along[Math.floor(along.length * 0.2)]));
+  return { x: tail.x + dx * k, z: tail.z + dz * k };
+}
+
 /** The enemy troops `f` knows of that can press on the corridor tail -> head. */
 function wallsOf(world: World, f: Faction, tail: V2, head: V2): V2[] {
   const mid = { x: (tail.x + head.x) / 2, z: (tail.z + head.z) / 2 };
@@ -669,6 +729,19 @@ function wallsOf(world: World, f: Faction, tail: V2, head: V2): V2[] {
     if (u.hp > 0 && !u.routing && u.primary !== null && world.knows(f.id, u)) out.push(u.pos);
   }
   return out;
+}
+
+/**
+ * Every HQ think, whatever is switched on: a standing party that belongs to an arm (a shoulder, a pin, the screen of
+ * a bypass, a ring post: `shoulderOf`) ends with its arm. (It ran inside `shoulders`, so with SECTOR_AB.shoulders
+ * off the screens and pins of dead arms stood for ever.)
+ */
+function standDown(world: World, f: Faction): void {
+  const board = f.command.tasks.list;
+  for (const sh of board.filter((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && t.shoulderOf !== undefined)) {
+    const arm = board.find((t) => t.id === sh.shoulderOf);
+    if (!arm || taskOver(arm)) { cancelAxisTask(world, f, sh.id); countSector('shoulderEnded'); }
+  }
 }
 
 /**
@@ -683,13 +756,10 @@ function shoulders(world: World, f: Faction): void {
   const board = f.command.tasks;
   const live = (t: Task): boolean => !taskOver(t);
   const all = board.list.filter((t) => t.kind === 'axis' && t.manual === false && live(t));
-  for (const sh of all.filter((t) => t.shoulderOf !== undefined)) {
-    const arm = board.list.find((t) => t.id === sh.shoulderOf);
-    if (!arm || !live(arm)) { cancelAxisTask(world, f, sh.id); countSector('shoulderEnded'); }
-  }
   for (const t of all) {
     if (t.shoulderOf !== undefined || t.mission === 'counter' || t.pocketId !== undefined || t.state === 'forming' || !t.party || !t.axis) continue;
-    const c = neckOf(t.axis[0], t.party.front, wallsOf(world, f, t.axis[0], t.party.front));
+    const head = bodyHead(world, t);
+    const c = neckOf(t.axis[0], head, wallsOf(world, f, t.axis[0], head));
     const mine = board.list.filter((x) => x.shoulderOf === t.id && live(x));
     let uncovered = 0;
     for (const w of shouldersWanted(c)) {
@@ -781,7 +851,14 @@ function bypasses(world: World, f: Faction): void {
     for (const u of stay) transfer(u, null, 'screen');
     const sc = openAxisTask(world, f, { points: [back, post], unitIds: stay.map((u) => u.id), manual: false, shoulderOf: t.id, mission: t.mission === 'counter' ? 'counter' : undefined });
     if (sc.ok) { sc.task.screen = true; t.need = Math.max(1, t.need - sc.task.assigned); }
-    if (!rerouteAxis(world, f, t.id, best.via)) { if (sc.ok) cancelAxisTask(world, f, sc.task.id); countSector('bypassRefused:noWay'); continue; }
+    // (no screen, or no way round after all: its units go back to their arm, they are not left without a mission)
+    const giveBack = (): void => { t.force = (t.force ?? []).filter((id) => !stay.some((u) => u.id === id)); reinforceAxis(world, f, t.id, stay.filter((u) => u.hp > 0 && !u.intent).map((u) => u.id)); };
+    if (!sc.ok) giveBack();
+    if (!rerouteAxis(world, f, t.id, best.via)) {
+      if (sc.ok) { const n0 = sc.task.assigned; cancelAxisTask(world, f, sc.task.id); t.need += n0; giveBack(); }
+      countSector('bypassRefused:noWay');
+      continue;
+    }
     t.bypassed = (t.bypassed ?? 0) + 1;
     countSector(sc.ok ? 'bypassOpened' : `bypassOpened:noScreen:${sc.reason}`);
     world.note(f.id, 'log.axisBypass', { n: t.id }, 'info');
@@ -909,7 +986,8 @@ function openFixing(world: World, f: Faction, s: Sector, kind: 'hold' | 'probe',
  * nearest enemy place beyond that its strength allows. False: it ends on its objective (the sectors follow).
  */
 function carryOn(world: World, f: Faction, t: Task): boolean {
-  if (!HQ_OPS.carryOn || (t.carried ?? 0) >= HQ_OPS.carryMax || !t.pos || !t.axis || heldFor(t, 'supply')) return false;
+  const B = Math.max(t.bold ?? 0, boldness(world, f));
+  if (!HQ_OPS.carryOn || (t.carried ?? 0) >= Math.round(bold('carryMax', B)) || !t.pos || !t.axis || heldFor(t, 'supply')) return false;
   const from = t.pos;
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
   const more = t.assigned < t.need ? attackForce(world, f, from, HQ_OPS.massWithinM).filter(fit).slice(0, t.need - t.assigned) : [];
@@ -926,7 +1004,7 @@ function carryOn(world: World, f: Faction, t: Task): boolean {
   for (const o of world.objectives) {
     if (o.owner < 0 || o.owner === f.id || !world.isHostile(f.id, o.owner) || capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)) continue;
     const d = dist(from, o.pos);
-    if (d < 120 || d > AXES.exploitM || (o.pos.x - from.x) * ax + (o.pos.z - from.z) * az < d * 0.5 || d >= hd) continue;
+    if (d < 120 || d > bold('exploitM', B) || (o.pos.x - from.x) * ax + (o.pos.z - from.z) * az < d * 0.5 || d >= hd) continue;
     if (strengthAt(world, f.id, o.pos, 250) * HQ_OPS.carryRatio > value) continue;
     head = o.pos;
     hd = d;
@@ -1035,12 +1113,13 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
   b.mainSector = main0 ? near(main0)?.id : undefined;
   if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
   if (massed) { countSector('axisIdle:massed'); return; }
-  if (now < b.axisNextAt) return;
+  if (now < b.axisNextAt) { countSector('axisIdle:wait'); return; }
   const force = attackForce(world, f).filter(fit);
   const engaged = live.reduce((n, t) => n + t.assigned, 0);
   // (the duel's trailer: one local counter-attack, no pincer, no holding attacks)
-  const maxOps = local ? 1 : opsAllowed(force.length + engaged);
-  const mainMax = !local && force.length + engaged >= AXES.secondAtUnits ? AXES.max : 1;
+  const B = local ? 0 : boldness(world, f);
+  const maxOps = local ? 1 : opsAllowed(force.length + engaged) + Math.round(bold('extraOps', B));
+  const mainMax = !local && force.length + engaged >= AXES.secondAtUnits ? AXES.max + Math.round(bold('extraMains', B)) : 1;
   const fixing = live.filter((t) => t.holding).length;
   if (mains.length + fixing >= maxOps) { countSector('axisIdle:max'); return; }
   b.axisNextAt = now + AXES.everyS;
@@ -1053,11 +1132,15 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
       if (plan && openPincer(world, f, plan)) { opened(); return; }
     }
     // (not where he is seen to mass: HQ_OPS.headOn)
-    const p = pickAxis(world, f, mains, local ? HQ_OPS.contractReachM : AXES.targetMaxM, HQ_OPS.headOn ? massedOn(f) : undefined);
+    const p = pickAxis(world, f, mains, local ? HQ_OPS.contractReachM : bold('targetMaxM', B), HQ_OPS.headOn ? massedOn(f) : undefined);
     if (!p) countSector('axisIdle:noPick');
     else {
-      const pool = force.filter((u) => dist(u.pos, p.tail) <= HQ_OPS.massWithinM).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
-      const cap = Math.min(HQ_OPS.mainMaxUnits, Math.ceil(force.length * HQ_OPS.mainShare), pool.length);
+      const pool = force.filter((u) => dist(u.pos, p.tail) <= bold('massWithinM', B)).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
+      // (a decided flank: the force at hand is flankRatio x what is known on the stretch)
+      // (nothing known on the stretch is not a flank: unknown is not empty)
+      const stretch = p.enemy > 0 ? valueOfForce(pool) / p.enemy : 0;
+      const Bm = BOLD.on && stretch >= BOLD.flankRatio && boldTotal(world, f) >= 1 ? Math.max(B, BOLD.flankBold) : B;
+      const cap = Math.min(Math.round(bold('mainMaxUnits', Bm)), Math.ceil(force.length * bold('mainShare', Bm)), pool.length);
       const unitV = valueOfForce(pool.slice(0, Math.max(1, cap))) / Math.max(1, Math.min(cap, pool.length));
       const m = cap >= AXES.minUnits ? massFor(p.enemy, unitV, cap, cap) : null;
       if (!m) { countSector('axisRefused:noSuperiority'); weak = true; }
@@ -1075,6 +1158,8 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
             r.task.sectorId = p.sector.id;
             r.task.need = Math.max(r.task.need, m.units);
             r.task.stay = HQ_OPS.carryOn && !local;
+            r.task.bold = Bm;
+            if (Bm > 0) countSector(`axisOpened:bold${Math.round(Bm * 4) / 4}`);
             if (local) countSector('localCounterOpened');
             b.mainSector = p.sector.id;
             opened();
@@ -1101,13 +1186,81 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
 }
 
 /** Every HQ think, after the sectors' budget (command.thinkHighCommand). */
+/**
+ * GUNS FOLLOW THE AXIS (docs/STAGE_E_SPEC.md 4.3, point 5). Up to `SUPPORT.axisGuns` free AT guns (no sector's, or
+ * standing with a held reserve) near the tail of a main effort of the HQ follow it: their place is on the line from
+ * the body's head back to the tail, `axisBehindM` behind the head, and is laid again only when the head has moved
+ * `axisStepM` (a trip long enough to be towed: tow.ts limbers the gun by its own rule, with no enemy near). When the
+ * party's planner holds, or its line is at the objective, the guns are given the best AT place at the head
+ * (supportPosts.atPost) and set up there. They are not of the party's force (no slot, no share in its counts); the
+ * intent is the axis's, so a sector cannot take them back while the arm lives. They are released when it ends.
+ */
+const axisGunsOf = new WeakMap<Faction, Map<number, { task: number; goal: V2; set: boolean }>>();
+function axisGuns(world: World, f: Faction): void {
+  const reg = axisGunsOf.get(f) ?? axisGunsOf.set(f, new Map()).get(f)!;
+  const mains = SUPPORT.on && SUPPORT.axisGuns > 0
+    ? f.command.tasks.list.filter((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && t.mission !== 'counter' && t.shoulderOf === undefined && t.pocketId === undefined && !t.holding && !t.ring && !t.reopen && !!t.party && !!t.axis && t.state !== 'forming')
+    : [];
+  const n = new Map<number, number>();
+  for (const [id, g] of [...reg]) {
+    const u = world.unitAlive(id);
+    const t = mains.find((x) => x.id === g.task);
+    const mine = !!u && u.intent?.owner === 'axis' && u.intent.missionId === g.task;
+    if (!u || !t || !mine || u.routing || u.manual) {
+      if (u && mine) transfer(u, null, 'axisGun');
+      reg.delete(id);
+      continue;
+    }
+    n.set(t.id, (n.get(t.id) ?? 0) + 1);
+  }
+  for (const t of mains) {
+    const tail = t.axis![0];
+    const have = n.get(t.id) ?? 0;
+    if (have < SUPPORT.axisGuns) {
+      const free = world.unitsOf(f.id).filter((u) => u.def.id === 'at_gun' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && u.taskId === undefined && !reg.has(u.id)
+        && (!u.intent || (u.intent.owner === 'reserve' && reserveLent.has(u))) && dist(u.pos, tail) <= SUPPORT.axisReachM)
+        .sort((p, q) => dist(p.pos, tail) - dist(q.pos, tail) || p.id - q.id);
+      for (const u of free.slice(0, SUPPORT.axisGuns - have)) {
+        if (u.intent) transfer(u, null, 'axisGun');
+        if (!transfer(u, { owner: 'axis', missionId: t.id, goal: { ...u.pos }, stance: 'march', mayHalt: 'free', successM: 20 }, 'axis')) continue;
+        reg.set(u.id, { task: t.id, goal: { ...u.pos }, set: false });
+        countSector('axisGunJoined');
+      }
+    }
+    const s = t.party!;
+    const head = bodyHead(world, t);
+    const end = t.axis![t.axis!.length - 1];
+    const set = s.mode === 'hold' || dist(s.front, end) <= 90;
+    const back = dist(head, tail);
+    const k = Math.max(0, back - SUPPORT.axisBehindM) / Math.max(1, back);
+    const follow = { x: tail.x + (head.x - tail.x) * k, z: tail.z + (head.z - tail.z) * k };
+    let i = 0;
+    for (const [id, g] of reg) {
+      if (g.task !== t.id) continue;
+      const u = world.unitAlive(id)!;
+      const seat = i++;
+      if (set !== g.set || (!set && dist(g.goal, follow) > SUPPORT.axisStepM)) {
+        const place = { standMid: head, facing: s.facing };
+        const side = (seat % 2 === 0 ? 1 : -1) * 30;
+        const at = set ? atPost(world, place, seat, undefined) ?? { x: head.x - Math.cos(s.facing) * 40, z: head.z - Math.sin(s.facing) * 40 } : { x: follow.x - Math.sin(s.facing) * side, z: follow.z + Math.cos(s.facing) * side };
+        g.goal = world.navFor(u).nearestPassable(at, 40) ?? at;
+        g.set = set;
+        countSector(set ? 'axisGunSet' : 'axisGunFollows');
+      }
+      if (u.intent) Object.assign(u.intent, { goal: { ...g.goal }, stance: set ? 'hold' : 'march', facing: s.facing });
+    }
+  }
+}
+
 export function thinkAxes(world: World, f: Faction): void {
   const b = f.command.sectors;
   const dealt = !f.isPlayer || f.autoCommand;
   stepOps(world, f);
   if (dealt) { thinkPockets(world, f); reliefs(world, f); reopens(world, f); }
+  standDown(world, f);
   if (SECTOR_AB.on && SECTOR_AB.shoulders) shoulders(world, f);
   bypasses(world, f); // (as the shoulders: also for the arms of an operation the player ordered)
+  if (dealt) axisGuns(world, f);
   followUp(world, f);
   const live = aiAxes(f);
   const local = !attacking(f) && localCounter(world, f);
@@ -1150,7 +1303,7 @@ export function thinkAxes(world: World, f: Faction): void {
       continue;
     }
     if (SECTOR_AB.ops && (headOn(world, f, b, t, live) || stuck(world, f, b, t, live, level))) continue;
-    if ((t.state === 'blocked' && world.time - t.progressAt >= AXES.blockedCancelS + 120) || supplyGivesUp(world, t)) { // (stage D hook: culminated / noSupply / cutOff for giveUpS: recalled, its units go back to their sectors)
+    if ((t.state === 'blocked' && world.time - t.progressAt >= bold('blockedCancelS', t.bold ?? 0) + 120) || supplyGivesUp(world, t)) { // (stage D hook: culminated / noSupply / cutOff for giveUpS: recalled, its units go back to their sectors)
       cancelAxisTask(world, f, t.id);
       countSector('axisBlockedRecalled');
       live.splice(live.indexOf(t), 1);

@@ -19,7 +19,7 @@ import { traceSquad } from './rearTrace';
 import { rearSquad } from './tasks';
 import type { World } from './world';
 import { isCombatant } from './formulas';
-import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, stableAlong, terrainLine } from './frontslots';
+import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, PARTY_FORM, partyBlock, partyLine, partyPush, stableAlong, terrainLine } from './frontslots';
 import { boundLine, boundOrder, frontById, isParty, partyOf } from './frontref';
 import { armourSlots } from './armour';
 import { econWorth, planEconRaids } from './econwar';
@@ -332,6 +332,19 @@ function fightingEnemyStrength(world: World, f: number, at: V2, r: number): numb
   return s;
 }
 
+/** Share of the known enemy's value within `r` of `at` that is suppressed, pinned or broken (0 with no enemy). */
+function suppressedShare(world: World, f: number, at: V2, r: number): number {
+  let all = 0;
+  let down = 0;
+  for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
+    if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.knows(f, u) || u.primary === null) continue;
+    const v = unitValue(u);
+    all += v;
+    if (u.routing || u.moraleState !== 'normal') down += v;
+  }
+  return all > 0 ? down / all : 0;
+}
+
 /** Reason text describing the front's current goal (not a temporary gate). */
 function setGoalReason(s: Front): void {
   // The player's orders are shown as such; the AI supreme HQ's attack orders read like 1.x goals.
@@ -603,6 +616,9 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
     const pushCut = scale40 > 1 ? 0.25 : 0;
     let pushing = wantsPush && ratio > (s.posture === 'assault' ? 1.0 - pushCut * 0.4 : adaptive() ? ADAPT.pushRatio - EAGER.pushAggressionCut * aggr - pushCut : 1.4 - pushCut);
     if (eagerOn()) pushing = eagerPush(world, f, s, units, anchor, ratio, (strengthOf(units) + 1) / (theirs + 1), wantsPush, pushing);
+    // 6.0: a party of the HQ goes in at local superiority or with fire superiority, and stays in (frontslots.partyPush).
+    const byParty = isParty(s) ? partyPush(s, ratio, suppressedShare(world, f.id, anchor, 380), wantsPush) : null;
+    if (byParty !== null) pushing = byParty;
     // Round 4: a capital storm pushes whatever the local ratio at the anchor (the defenders mass
     // there; the storm was launched on the mass at the capital vs its forecast defence, storm.ts).
     if (capitalSiege(s) && s.op === 'siege' && s.opPhase === 'assault' && !defensive) pushing = true;
@@ -686,6 +702,12 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
       }
     }
   }
+  // 6.0: a party that attacks stands across its own line of attack, its front point on that line (frontslots.partyLine).
+  if (PARTY_FORM.block && isParty(s) && !defensive && !holding && !asm?.gathering && s.posture !== 'withdraw' && !(s.crossing && s.reason === 'reason.crossAt')) {
+    const line = partyLine(s, centroid, s.targetPos);
+    front = line.on(front);
+    facing = line.facing;
+  }
   // Engineering: does the route need a bridge (checked every 20 s)? 5.0: holding groups still take own bridge repairs.
   if (world.time >= s.bridgeCheckAt) {
     s.bridgeCheckAt = world.time + 20;
@@ -744,7 +766,10 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
   const rawMassShare = (eagerOn() && contact || attackLine) && !ordered && !siegeSlots && seg.length > 0 && !defendingHome(s)
     ? EAGER.massShare + EAGER.massShareAggr * f.command.aggression : 0;
   const massShare = scale40 > 1 ? rawMassShare * 0.45 : rawMassShare;
-  for (const [rank, all] of byRank) {
+  // 6.0: a party that attacks is one block on its axis, not a line along the contact segment (frontslots.partyBlock).
+  const block = PARTY_FORM.block && isParty(s) && !defensive && !holding && !ordered && !siegeSlots && !homeSlots && !asm?.gathering && s.posture !== 'withdraw';
+  if (block) Object.assign(slots, partyBlock(s, liners, front, facing));
+  for (const [rank, all] of block ? [] as [number, Unit[]][] : byRank) {
     let arr = all;
     if (massShare > 0) {
       const mass = all.filter((u) => inMass(u, massShare));
@@ -793,7 +818,7 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
   if (!siegeSlots && !defendingHome(s)) armourSlots(world, s, liners, slots, { front, facing, pushing: attacking && !defensive });
   const waiting = asm ? allLiners.filter((u) => asm.waiting.has(u.id)) : [];
   if (asm) assemblySlots(world, f, s, asm, waiting, slots);
-  const laid = siegeSlots || asm?.gathering ? slots : picketSlots(world, f, s, liners, slots, seg, units.length);
+  const laid = siegeSlots || asm?.gathering || block ? slots : picketSlots(world, f, s, liners, slots, seg, units.length);
   const spaced = disperseFront(world, f, allLiners, reachSlots(world, allLiners, laid), facing); // 5.1 vehicles on their own ground (reachSlots.ts); 3.0 pickets + reaction group; 5.1 spacing table (formation.ts)
   // 5.2: squads of a front whose objective is not ours stand inside its capture circle (frontCapture.ts).
   const take = captureDue(world, s, liners, { contact, standing: holding || !!asm?.gathering || sieging || !!ordered || s.posture === 'withdraw' });

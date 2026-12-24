@@ -160,6 +160,6 @@ export const SUPPLY_ECON = {
   paidShareOfIncome: 0.3,
   /** A depot building's own fill x this (6 -> 2 per minute and scale), paid as the rest. */
   depotFillMul: 1 / 3,
-  /** Rows only (nothing reads them yet: the arms of section 3): SP per rocket salvo, per air sortie, per ship's bombardment. */
-  heavySp: { rocketSalvo: 12, airSortie: 20, shipBombardment: 30 },
+  /** SP per howitzer and mortar round: the planning price of a fire mission (fireMission.ts; = supply_demand x ammo_cost as loaded, tests/fireMission60). Rows only (nothing reads them yet: the arms of section 3): per rocket salvo, per air sortie, per ship's bombardment. */
+  heavySp: { howitzerRound: 0.4, mortarRound: 0.15, rocketSalvo: 12, airSortie: 20, shipBombardment: 30 },
 } as const;

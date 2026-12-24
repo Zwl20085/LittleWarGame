@@ -47,11 +47,11 @@ Results and plans of finished rounds. Do not take current numbers, commands or t
 
 | Document | What it was |
 |---|---|
-| [BALANCE_LAB.md](./BALANCE_LAB.md) (Chinese) | Balance rounds 1.0 to 2.2 with long multi-seed runs |
-| [STRATEGY_LAB.md](./STRATEGY_LAB.md) | Operation statistics and AI rounds up to 3.0 |
-| [CHALLENGE_LAB.md](./CHALLENGE_LAB.md) | Scripted strategies against the AI |
 | [DEBUG_LAB.md](./DEBUG_LAB.md) | Anomaly detection in whole wars (3.0) |
 | [lab/](./lab/) | Stored 2.2.1 baselines of the challenge lab's experience metrics |
+| [archive/BALANCE_LAB.md](./archive/BALANCE_LAB.md) (Chinese) | Balance rounds 1.0 to 2.2 with long multi-seed runs; several probes it names are deleted |
+| [archive/STRATEGY_LAB.md](./archive/STRATEGY_LAB.md) | Operation statistics and AI rounds up to 3.0; its diagnostic scripts were local and are gone |
+| [archive/CHALLENGE_LAB.md](./archive/CHALLENGE_LAB.md) | Scripted strategies against the AI, and the definitions of the experience metrics `scripts/challenge.ts` still reports |
 | [archive/AGENT_HANDOFF.md](./archive/AGENT_HANDOFF.md) (Chinese) | Module boundaries and work order written before the first prototype |
 | [archive/V22_SPEC.md](./archive/V22_SPEC.md) | 2.2 team spec: directive, supply stocks, per-town production, economic buildings |
 | [archive/V30_SPEC.md](./archive/V30_SPEC.md) | 3.0 team spec: doctrines, fronts, roads and rail, zones, perimeter, upgrades, updater |
@@ -60,8 +60,9 @@ Results and plans of finished rounds. Do not take current numbers, commands or t
 | [archive/VISUAL_OVERHAUL_ROADMAP.md](./archive/VISUAL_OVERHAUL_ROADMAP.md) | Plan and results of the 5.0 visual overhaul |
 | [archive/VISUAL_OVERHAUL_STATUS.md](./archive/VISUAL_OVERHAUL_STATUS.md) | Snapshot of 2026-12-10: 5.0 visual status and known issues |
 
-Source comments and tests still cite `V22_SPEC §n`, `V30_SPEC §n` and `AGENT_HANDOFF §n`; those files
-are now under `archive/`.
+Source comments, tests and the comments in `data/rules.json` still cite `V22_SPEC §n`, `V30_SPEC §n`,
+`AGENT_HANDOFF §n` and `docs/BALANCE_LAB.md`, `docs/STRATEGY_LAB.md`, `docs/CHALLENGE_LAB.md`; those files are
+now under `archive/`.
 
 ## Media
 

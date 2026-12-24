@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { ARMOUR_FACING, ARMOUR_FACING_AB, arcHit, bestHull, chanceFrom, expectedHarm, faceDanger, hitOn, penAtRange, pickThreat, pivotRate, sideShotBias, waitsForSide, type Danger } from '../src/sim/armourFacing';
 import { thinkUnit } from '../src/sim/behavior';
+import { applyUnitOrder } from '../src/sim/commands/units';
+import type { Match } from '../src/sim/sim';
 import { selectTarget, updateWeapons } from '../src/sim/combat';
 import { resolveDirectHit } from '../src/sim/damage';
-import { friendInLane, LINE_OF_FIRE_AB } from '../src/sim/lineOfFire';
+import { friendInLane, LINE_OF_FIRE, LINE_OF_FIRE_AB } from '../src/sim/lineOfFire';
 import { updateMovement } from '../src/sim/movement';
 import { flankShot, sense } from '../src/sim/tacticsSense';
 import { atHoldsFire, movesUp } from '../src/sim/tacticsThreat';
@@ -158,6 +160,20 @@ describe('stage E: the reflex under a direct order', () => {
     expect(tank.faceHeading).toBeUndefined();
     expect(tank.pos.x).toBeGreaterThan(at(f, 0).x);
   });
+  it('the way the player tells it to face wins over the reflex; without a place the order is refused', () => {
+    const w = f.world;
+    const tank = squad(f, 0, 'heavy_tank', at(f, 0));
+    squad(f, 1, 'at_gun', at(f, 0, 80));
+    w.spatial.rebuild(w.aliveUnits);
+    tank.heading = 0;
+    const m = { world: w } as unknown as Match;
+    expect(applyUnitOrder(m, { type: 'unitOrder', unitIds: [tank.id], order: 'face' }, 0).ok).toBe(false);
+    expect(applyUnitOrder(m, { type: 'unitOrder', unitIds: [tank.id], order: 'face', pos: at(f, -100) }, 0).ok).toBe(true);
+    thinkUnit(w, tank);
+    expect(Math.abs(angleDiff(tank.faceHeading!, Math.PI))).toBeLessThan(1e-6);
+    for (let i = 0; i < 20 * 15; i++) { updateMovement(w, tank); w.tick++; if (i % 8 === 0) thinkUnit(w, tank); }
+    expect(Math.abs(angleDiff(tank.heading, Math.PI))).toBeLessThan(0.05);
+  });
 });
 
 describe('stage E: one front', () => {
@@ -222,6 +238,32 @@ describe('stage E: no round through a friendly hull', () => {
     updateWeapons(w, gun);
     expect(w.projectiles.length).toBe(1);
   });
+  it('masked for giveUpS it drops the target and leaves it alone for restS; a tank the player gave the target drives on', () => {
+    const w = f.world;
+    const gun = squad(f, 0, 'medium_tank', at(f, -60));
+    squad(f, 0, 'medium_tank', at(f, 0, 2));
+    const foe = squad(f, 1, 'heavy_tank', at(f, 60));
+    foe.primary = null; foe.secondary = null;
+    w.spatial.rebuild(w.aliveUnits);
+    gun.targetId = foe.id;
+    gun.turret = headingTo(gun.pos, foe.pos);
+    const t0 = w.time;
+    while (gun.targetId !== null && w.time - t0 < 30) { updateWeapons(w, gun); w.tick++; }
+    expect(w.projectiles.length).toBe(0);
+    expect(w.time - t0).toBeGreaterThanOrEqual(LINE_OF_FIRE.giveUpS);
+    expect(w.time - t0).toBeLessThan(LINE_OF_FIRE.giveUpS + 2);
+    selectTarget(w, gun, null);
+    expect(gun.targetId).toBeNull();
+    gun.manual = { type: 'focus', targetId: foe.id, startedAt: w.time };
+    thinkUnit(w, gun);
+    expect(gun.targetId).toBe(foe.id);
+    expect(gun.path.length).toBeGreaterThan(0);
+    gun.manual = null;
+    gun.targetId = null;
+    w.tick += LINE_OF_FIRE.restS * w.tickHz;
+    selectTarget(w, gun, null);
+    expect(gun.targetId).toBe(foe.id);
+  });
 });
 
 describe('stage E: target preference', () => {
@@ -242,11 +284,12 @@ describe('stage E: target preference', () => {
     // the term is small: the 5.1 flank bonus, and at most proofK x proofBelow off for a plate that shrugs the round off
     expect(sideShotBias(g, g.primary!, side) - sideShotBias(g, g.primary!, nose)).toBeLessThanOrEqual(TACTICS.flankBonus + ARMOUR_FACING.proofK * ARMOUR_FACING.proofBelow + 1e-9);
   });
-  it('waiting for a side shot is off as shipped, and when on ends with fire on the gun, a near target or the time', () => {
+  it('waiting for a side shot can be switched off, and ends with fire on the gun, a near target or the time', () => {
     const w = f.world;
     const g = squad(f, 0, 'at_gun', at(f, -90));
     const tank = squad(f, 1, 'heavy_tank', at(f, 90));
     tank.heading = headingTo(tank.pos, g.pos);
+    ARMOUR_FACING_AB.waitSide = false;
     expect(waitsForSide(w, g, tank, false)).toBe(false);
     ARMOUR_FACING_AB.waitSide = true;
     expect(waitsForSide(w, g, tank, false)).toBe(true);

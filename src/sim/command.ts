@@ -41,6 +41,8 @@ import { onScreen } from './sectorTable';
 import type { SectorBoard } from './sectors';
 import type { DefenceBoard } from './defenceTable';
 import { thinkAxes } from './sectorAxis';
+import { thinkFire } from './firePlan';
+import type { FireBoard } from './fireTable';
 import { onDrawnLine } from './drawnOrders';
 import { closeTask, createTaskBoard, joinTask, leaveTask, liveTask, openTask, rearSquad, setTask, taskOf, taskOver, taskRests, taskSquads, type TaskBoard } from './tasks';
 import { REAR_TRACE, traceRear, traceRearThink, traceSquad } from './rearTrace';
@@ -114,6 +116,8 @@ export interface HighCommand {
   sectors?: SectorBoard;
   /** 6.0: the defender's ladder: threat records, operational reserves (defence.ts; created on first use). */
   defence?: DefenceBoard;
+  /** 6.0 stage E: the HQ artillery group and its fire missions (fireMission.ts; created on first use). */
+  fire?: FireBoard;
 }
 
 export function createHighCommand(): HighCommand {
@@ -259,6 +263,7 @@ function strengthNear(world: World, f: number, at: V2, r: number): { mine: numbe
 /** Theatre planning pass (every HQ.everySeconds). */
 export function thinkHighCommand(world: World, f: Faction): void {
   setOwnClock(world.time);
+  thinkFire(world, f); // 6.0 stage E: the artillery group and its fire missions, once a second (firePlan.ts)
   // 3.0: a front that accepted the directive moves when its delay is over, not at the next HQ think (compliance.ts).
   if (f.alive && world.time < f.command.nextAt && complianceDue(world, f)) applyDirectiveNow(world, f);
   if (!f.alive || world.time < f.command.nextAt) return;

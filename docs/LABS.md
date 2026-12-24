@@ -206,6 +206,33 @@ contact nearest its objective, as before), `HQ_OPS.carryOn`, `HQ_OPS.headOn`, `H
 main effort is made up for ever, as before). Several at once: `--set "A.x=1;B.y=false"`. `counts:` of
 `LAB_CMD_DEBUG=1` shows `bypassOpened / bypassRefused:*`, `mainCarriedOn`, `mainRedirected[:headOn]`,
 `mainRecalled:massed`, `axisIdle:massed`, `localCounterOpened`, `reopenOpened / reopenRefused:*`.
+**The arm trace.** `LAB_ARM_TRACE=1 npm run lab -- <scenario> --n 1 --nocheck` follows the main effort of West (its
+largest live axis that is no shoulder, holding attack or pocket task) squad by squad, once a second. Every 20 s: task
+state / party mode, squads, distance of the body and of the party's line to the objective, how many squads fired in
+those 20 s, the body's extent along and across its way. At the end, per phase (forming, active/push, active/hold):
+the share of squad-seconds by status, combat state, moving / still and firing / still on the slot / still off it,
+distance to the slot, with a target or not. Then all infantry of West by owner of its intent (sector, reserve, axis,
+front, routing): share of squad-time, % moving, % of the moving with no enemy within 400 m (marching, not fighting),
+% firing. `LAB_ARM_SQUADS=1` adds every 5 s one line with five of the arm's squads (place along the axis, slot,
+status, hp, morale). One seed only (the trace is a global of the run).
+`at-placement` (file `support.json`): West holds a line with 6 AT guns and 6 MGs in the village map, East attacks with
+12 medium tanks. Read with `--record --show casualty,time,chance` and `LAB_CMD_DEBUG=1` (`supportJoined`,
+`supportShifted`, `supportLeft:frontPushes|unfit|taken|sectorGone`, `axisGunJoined / Follows / Set`);
+`--set SUPPORT.on=false` is the placement before stage E 4.3. Other switches of this round: `PARTY_FORM.block`,
+`PARTY_FORM.pushRule`, `HQ_OPS.neckToBody`, `AXIS.formBodyShare=0`, `HQ_OPS.reserveKeepsPosts`.
+**Every switch of the operations layer** (all `--set X=false` unless a value is shown; several: `--set "A.x=1;B.y=false"`):
+
+| Table | Switches |
+|---|---|
+| `SECTOR_AB` (`sectorTable.ts`) | `on`, `axes`, `ops` (the operations budget), `pincer`, `shoulders`, `exploit`, `oneChooser` |
+| `HQ_OPS` (`hqOps.ts`) | `restToReserve`, `carryOn`, `redirect`, `headOn`, `keepFacing`, `contractCounter`, `reopen`, `neckToBody`, `reserveKeepsPosts`, `frontsWaitForMains`; values: `formTopUpS=9999`, `mainMaxUnits`, `massRatio`, `reserveMax` |
+| `BOLD` (`hqOps.ts`) | `on` (boldness by superiority); values: `parity`, `full`, `flankRatio=1e9` (no decided flank) |
+| `BYPASS` (`bypassTable.ts`) | `on`; `max=0` (the party keeps its contact line on its way but never goes round) |
+| `PARTY_FORM` (`frontslots.ts`) | `block` (the party as one block on its line of attack), `pushRule` (go in at superiority or with fire superiority) |
+| `AXIS` (`drawnAxis.ts`) | `formBodyShare=0` (an arm of the HQ forms up on its exact slots, as the player's arrow does) |
+| `SUPPORT` (`supportPosts.ts`) | `on` (quotas, AT places, tenure, the AT reserve); `axisGuns=0`, `atReserve`, `tenureS=0` |
+| `DEFENCE_AB`, `NECK`, `PINCER`, `AXES` | as before (see above) |
+
 `line-equal-long` (group `long`, its own file) is `line-equal-war` for 480 s (the schema allows 480 s now): run it
 one seed a command (`--n 1 --seed0 K`), 50 - 110 s each on a loaded machine.
 
@@ -257,6 +284,13 @@ the squads on its line), `startS` in a command scenario (match time at the start
 
 A lab's artillery share is not a match's: the armies start near contact. Use the group for on / off comparisons.
 The command scenarios take 9 - 25 s of wall time a run, so run one a command with `--n 2` to `4`.
+
+### Fire missions (family "command", 6.0 stage E)
+
+`axis-prepared` (6 howitzers a side, so each HQ has an artillery group) and `defensive-fire` (only the weaker East has guns). The table's
+column "fire missions (rounds)" gives missions opened and rounds fired by kind, both sides together, and how long a ready main effort
+waited for its preparation. Switches: `--ab FIRE_AB=off` (no group), `FIRE_AB.preparation=off` and so on; `OBSERVE_AB.guns=on` lets guns
+fire only at what their side sees or remembers. They take 25 s and more a run: start with `--n 4`.
 
 ### Family "supply"
 
@@ -344,7 +378,9 @@ npm run lab -- fires-hq-full --record --show range,cover
 | `--out DIR` | where the files go (default `.probe/6.0/war/<preset or scenario>-<UTC stamp>/`) |
 | `--norecord` | quickwar without the recorder |
 
-Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top), `records.json` (raw records,
+Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top; it opens with a list of what stands out:
+classes far from the median, guns that do not fire with an enemy in range, late first kills, sides that stand still;
+limits in `scripts/lab/record/findings.ts`), `records.json` (raw records,
 what `compare` reads), `csv/` (one file a table; `csv/side0/` ...; shares as 0..1), and with `--ab` `compare-*/`
 (`compare.html`, CSV with mean, standard deviation, difference, noise). Several seeds: all numbers are means per war.
 
@@ -356,7 +392,7 @@ what `compare` reads), `csv/` (one file a table; `csv/side0/` ...; shares as 0..
 | `time` | % of unit-seconds, one state at a time: firing (between rounds too), moving, setting up, target but not firing, no target (enemy near), no ammo, suppressed (pinned or routing), reserve (no enemy within 1.5 ranges, at least 300 m); beside them: enemy in range %, and how much of that time it fires |
 | `chance` | the same states counted only while an enemy the weapon can hurt is in range |
 | `weapon`, `range`, `plate` | per weapon; per distance band when fired; hits, bounces and damage per plate |
-| `victim`, `cover` | per class, shelter and motion: share of its time, of its damage taken, damage per 100 unit-seconds there; what each shelter leaves of each weapon |
+| `victim`, `cover` | per class, shelter and motion (broken and fleeing, going back, other movement, standing, gone to ground): share of its time, of its damage taken, damage per 100 unit-seconds there; what each shelter leaves of each weapon |
 | `removal`, `first` | losses not by fire (surrender, evacuation, collapse, mine); first seen / fired / killed |
 | `tSize tKills tShare tLost tDamage tDps tFire tFiring tAmmo tBuilt` | the same per time bin and class |
 | `sSize sPlaces sKills sLost sDamage sIncome` | per time bin and side |
@@ -381,9 +417,9 @@ These older long-running scripts still exist as separate programs and are to be 
 
 These record results of earlier rounds. The long runs they describe are pre-release only:
 
-- [BALANCE_LAB.md](./BALANCE_LAB.md) (Chinese): balance rounds 1.0 to 2.2.
-- [STRATEGY_LAB.md](./STRATEGY_LAB.md): operation statistics and AI rounds to 3.0.
-- [CHALLENGE_LAB.md](./CHALLENGE_LAB.md): scripted strategies against the AI.
+- [BALANCE_LAB.md](./archive/BALANCE_LAB.md) (Chinese): balance rounds 1.0 to 2.2.
+- [STRATEGY_LAB.md](./archive/STRATEGY_LAB.md): operation statistics and AI rounds to 3.0.
+- [CHALLENGE_LAB.md](./archive/CHALLENGE_LAB.md): scripted strategies against the AI.
 - [DEBUG_LAB.md](./DEBUG_LAB.md): anomaly detection in whole wars.
 - [COMMAND_V2.md](./COMMAND_V2.md) section 6: verification by soak and strategy runs.
 

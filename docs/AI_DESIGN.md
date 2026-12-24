@@ -231,7 +231,7 @@ work package of section 8.
 | `encircle.ts`, `exitBlock.ts` | settlements round the capital; exit posts | investment and block missions of the siege operation; targets come from the supply trace | P3 |
 | `duelSweep.ts`, `rearTask.ts`, `captureTask.ts`, `rearSet.ts` | occupation parties | secure-rear and occupation operation. Keep; merge the sweep into it | P3 |
 | `roam.ts`, `roamHunt.ts`, `infiltration.ts`, `zoc.ts` | hunts, rear screen, zone of control | SCREEN-REAR operation with one threat picture; `zoc.ts` keeps and feeds the denial field | P3 |
-| `operations.ts`, `econwar.ts`, `railraid.ts` | rear guards on the convoy route, raids | guard-supply mission and raid operation; targets from `supplyNet` (not done in stage D: the API is there, `enemyFeedRoute`, `lossIfClosed`, `feedThreats`; no consumer) | E |
+| `operations.ts`, `econwar.ts`, `railraid.ts` | rear guards on the convoy route, raids | guard-supply mission and raid operation; targets from `supplyNet` (not done in stage D: the API is there, `enemyFeedRoute`, `lossIfClosed`; `feedThreats` has its consumer, `sectorAxis.reopens`, which reopens OUR cut route) | E |
 | `homeguard.ts`, `home*.ts`, `capitalGates.ts` | forecast (screened by the manned line), recall, home ring | DEFEND-CAPITAL operation. Keep; the guard is taken through `claim(u, 'home')` and marked by its role (no intent of its own yet); whole-front recall is still a front order | P2 |
 | `cityai.ts` balanceReserves, `liftRide.ts`, `muster.ts` | reinforcements by need | HQ budget: reinforcement mission to an operation; none into a pocket | P2, D |
 | `behavior.ts` decide, `squadLadder.ts`, `squadMind.ts`, `fireGroups.ts`, `closeAssault.ts`, `tactics*.ts`, `crewai.ts` | the ladder and the roles | Unit level. Keep; `runManual` goes under the ladder; role rows become stances | P1 |
@@ -330,7 +330,7 @@ clock is set by `sim.step`. Axiom 2 (one chooser): holding attacks, probes and t
 part of P2. Contracts: holding attacks, probes, the relief and grown shoulders go through `routeContract`. Open:
 the home guard is a claimant with a role, not a mission with an intent; a pushing front's units have no mission
 record; counter-strokes still form at far tails; the party planner fights what stands in its way (an arm does not
-pass a body to close behind it); no operation reopens a cut feed route. Tests: `tests/ops60c.test.ts`.
+pass a body to close behind it); no operation reopens a cut feed route (built in the round after: `sectorAxis.reopens`). Tests: `tests/ops60c.test.ts`.
 
 **After the ground-taking round (2026-12-24, later).** Closed from the list above: the party planner fought what
 stood in its way (now `frontai.partyAnchor`: the contact on its way only, and `sectorAxis.bypasses`: a waypoint round
@@ -345,6 +345,19 @@ each plan (`advance` when there is no contact). Still open: the home guard is a 
 front's units have no mission record; counter-strokes form at far tails; the trailer of a duel has no operation of
 its own by default (see docs/LABS.md for the numbers). Tests: `tests/ops60d.test.ts`.
 
+**After the pace round (2026-12-24, last).** Axiom 3 (a decision holds until something changes): three writers
+changed a party's decision every few seconds with nothing changed on the ground. The neck's reader measured to a
+planned point and so undid the push it had just allowed (now to the body: `sectorAxis.bodyHead`); the party's slots
+followed the control map's contact segment (now a block with kept places: `frontslots.partyBlock`); a support
+weapon lost its sector whenever its front's planner read `push` and its seat was its rank by id (now tenure and kept
+seats: `supportPosts.keeps`, `SectorBoard.supSeats`); a held reserve laid all its posts again whenever its roll
+changed (`HQ_OPS.reserveKeepsPosts`). Axiom 8 (one table): what holds an assault back reads one figure
+(`hqOps.BOLD`). Axiom 7 (contracts): the contract's classes are the navigation's own (`riverProfile.wadesFords`,
+`tow.ts`), and an `ok` route that stops short is not a way. Stage E 4.3 is built (`supportPosts.ts`). Still open:
+`crewHold.betterSpot` may move a crew off the post `supportPosts` chose (two writers of one place, to be settled
+with the crew side); `homeguard.ts` adds a refused unit to its guards; the grand envelopment. Tests:
+`tests/support60.test.ts`, `tests/review60.test.ts`.
+
 ## 8. Order of work
 
 Round 5.2 part 1 (done): reachability service and goal status; slots on reachable ground; occupy and
@@ -356,6 +369,6 @@ orders; rivers, pontoons, demolition, engineers' job list; the defender's ladder
 | Package | Content | When |
 |---|---|---|
 | P1 | `transfer` and the owner field (axiom 1); `UnitIntent` with stance, may-halt, hold-until; axis force under the ladder (no AI use of `manual`); sector and reserve intents reach the ladder; operation type on the task board with plan checks for route and crossing time (done 2026-12-24). Not done: retiring the code beside the ladder; engineers through the door (review item 1) | before stage D |
-| D | supply network, trace and states; the query API; supply point per mission; pockets (built: `SUPPLY_DESIGN.md` 5.7 to 5.10). NOT built in stage D: operations planned AGAINST supply and guard-supply missions (the API exists, no consumer), fuel and throughput (step 2) | stage D; the rest stage E |
+| D | supply network, trace and states; the query API; supply point per mission; pockets (built: `SUPPLY_DESIGN.md` 5.7 to 5.10). NOT built in stage D: operations planned AGAINST the enemy's supply and guard-supply missions (the API exists; the one consumer so far is `sectorAxis.reopens`, which reopens our own cut route), fuel and throughput (step 2) | stage D; the rest stage E |
 | P2 | one chooser of objectives; fronts as parties of operations; force budget for every planner; one strength estimate everywhere (the copies listed in `V6_DESIGN.md` 3.1) | with stage D, after its step 1 |
 | P3 | the one movement arbiter; siege operation from storm, duel storm, encircle and exit block; SCREEN-REAR from hunts and infiltration | stage E |

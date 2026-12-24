@@ -42,6 +42,8 @@ const SHELL = {
 const TRAIL_MORTAR: TrailLook = { width: 0.5, grow: 1.1, life: 2.2, alpha: 0.18, spacing: 5, maxGap: 0.05, rise: 0.25, wind: 0.6 };
 const TRAIL_HOWITZER: TrailLook = { width: 0.7, grow: 1.4, life: 3, alpha: 0.2, spacing: 7, maxGap: 0.05, rise: 0.25, wind: 0.6 };
 const TRAIL_AP: TrailLook = { width: 0.25, grow: 0.9, life: 0.9, alpha: 0.22, spacing: 8, maxGap: 0.04, rise: 0.1, wind: 0.4 };
+/** Stage E: an infantry rocket burns all the way: a short, thick white trail that hangs over the ground it crossed (at most 25 segments a rocket). */
+const TRAIL_ROCKET: TrailLook = { width: 1.7, grow: 2, life: 3.2, alpha: 0.9, spacing: 3.5, maxGap: 0.05, rise: 0.3, wind: 0.6 };
 
 /** Track dust rises this far behind a vehicle's centre (m); work-site splashes per second. */
 const TRACK_BACK_M = 4.5;
@@ -359,7 +361,7 @@ export class FxRouter {
       rec[REC.alpha] = 1; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0;
       rec[REC.aux] = look.stretch * (1 + plunge); rec[REC.grow] = 1; rec[REC.add] = 1;
       this.sys.spawn('streak', 'short', rec);
-      if (this.smokeScale > 0) trails.track(p.id, x, y, z, !shell ? TRAIL_AP : howitzer ? TRAIL_HOWITZER : TRAIL_MORTAR, p.id);
+      if (this.smokeScale > 0) trails.track(p.id, x, y, z, !shell ? (p.weapon?.id === 'rocket_launcher' ? TRAIL_ROCKET : TRAIL_AP) : howitzer ? TRAIL_HOWITZER : TRAIL_MORTAR, p.id);
     }
     trails.end();
     if (FX_MARKS_ON) this.markMs += performance.now() - tp;

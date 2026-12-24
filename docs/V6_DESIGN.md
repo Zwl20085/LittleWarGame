@@ -288,8 +288,8 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   (`sectorAxis.reliefs`): a sealed pocket of ours of `reliefPocketMin` armed units gets one axis from
   `Pocket.reliefFrom` to `gapAt`, fast, with `reliefShare` of the pocket's strength (5 - 20) from the free force,
   outside the budget and not recalled by the threat ladder; the pocket breaks out when the relief's front is within
-  `POCKET_CMD.reliefJoinM` of the way out (`breakoutDue`, `joined`). NOT built: an operation to reopen a cut feed
-  route (`supplyState.feedThreats` has no consumer in the operations layer).
+  `POCKET_CMD.reliefJoinM` of the way out (`breakoutDue`, `joined`). The operation that reopens a cut feed
+  route is built: `sectorAxis.reopens`, the consumer of `supplyState.feedThreats` (see "Reopen the route" below).
   Measured (6 seeds, on / off): `line-equal-war` attacking 38 / 38 % of unit-time against 46 / 45 %, idle 6 against
   20 %, losses 19.0 / 19.3 against 19.3 / 17.5; `line-equal-lines` (the duel) attacking 29 / 8 against 12 / 22 %,
   idle 8 against 32 %, places taken 0.25 against 1.0 a side. The budget does not raise the attacking share; it replaces
@@ -362,6 +362,43 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   round its centre, every unit facing outward); it breaks out as one assault through `gapAt` to `reliefFrom` after
   `waitS` when no own axis or counter-stroke is aimed near it (`waitMaxS` anyway, `starveS` without stock), goes
   back to the ring when it makes no ground for `stuckS`, and ends when the pocket is gone.
+- **The pace of an arm (the round after; lab arm trace, docs/LABS.md).** Traced squad by squad, a main effort of 30
+  squads spent 73 - 86 % of its squad-time moving, 3 % of its pushing time on its slot, and 9 - 15 of the 30 fired in
+  any 20 s. Three causes, each with its switch:
+  - *The neck read the enemy under attack as a wall* (`HQ_OPS.neckToBody`, `sectorAxis.bodyHead`). The corridor was
+    measured to the party's planned line, which a pushing party lays up to 110 m beyond its contact; the enemy it
+    attacked then lay inside the corridor, the arm was halted "at the neck", fell back to its holding line 35 m short
+    of the enemy, was found open and pushed again: attack and halt changed every 4 - 6 s and every slot jumped 150 m.
+    The corridor now ends where the foremost fifth of the body stands.
+  - *A party was laid out as a front is* (`PARTY_FORM.block`, `frontslots.partyBlock`, `partyLine`): along the whole
+    contact segment of the control map (30 squads over 860 m), re-dealt when the segment or the lean changed. It is
+    now one block of at most 12 columns 24 m apart across its own line of attack (from where the body stood when it
+    got its point, to the point); a squad keeps its column and row for as long as it is in the party.
+  - *Forming waited for exact slots* (`AXIS.formBodyShare`, HQ tasks only): an arm goes when 60 % of it is within
+    160 m of its tail (or 70 % on the slots, or at `formMaxS`); the block is formed on the move.
+  And one rule (`PARTY_FORM.pushRule`, `frontslots.partyPush`, HQ tasks only): the front's rule pushed an `assault`
+  party at any local ratio above 0.9, so at equal strength it attacked and stopped with the noise of the count. A
+  party now goes in at 1.1 (1.3 when not told to press), or with fire superiority (30 % of the enemy's value at its
+  contact line suppressed, pinned or broken and the ratio at least 0.8), and stays in while the ratio is 0.8.
+- **Boldness scales with superiority (`hqOps.BOLD`, `sectorAxis.boldness`).** One figure: the side's population
+  present against the strongest enemy it is at war with; 0 up to 1.2 : 1, 1 from 3 : 1, linear between (2 : 1 is
+  0.44). A main effort whose force at hand is 3 x the enemy KNOWN on its stretch is at least 0.5 bold while the side is
+  not the weaker in total (nothing known is not a flank). It sets, parity -> full: the main effort's share of the
+  force 0.6 -> 0.9 and its cap 36 -> 120 units, fetched from 2,000 -> 4,500 m; operations above the table +0 -> +2
+  and main efforts +0 -> +2; the longest assembly 90 -> 45 s; the ratio to go in 1.1 -> 0.9; the arm is given up
+  below 0.25 -> 0.10 of its need; the objective up to 1,300 -> 3,000 m deep, carry-on up to 1,000 -> 2,500 m and
+  2 -> 6 times; a blocked arm is left 60 -> 150 s (+120) before it is recalled; from 0.4 the quiet blocks of the
+  line keep no local reserve. `Task.bold` carries it to the arm. Not scaled: the screens of the sectors themselves,
+  the pincer's table (junction depth, arm share, 240 s): the grand envelopment is its own operation, not built.
+- **Compatibility review of 49bad4a (fixed, `tests/review60`).** The plan-time contract prices each class on its own
+  grid and speed: each vehicle type, men who wade, men and crews who do not, a towed gun on the truck's grid at the
+  towed speed (by hand where no truck has a way or the trip is too short to limber); a route that stops short of the
+  head is no way (`AXES.wayEndM`; `pathByField` answers `ok` with the nearest point it reaches); a class too slow for
+  `arriveMaxS` is left out instead of failing the plan. A probe or a holding attack is not done on arrival
+  (`drawnAxis.stepTask`) and only a main effort is exploited (not a probe, holding attack, reopen, relief, pocket
+  party, screen or exploitation). A party leaves `marching` on a new objective and on its last leg. Only main efforts
+  and pincers make the ordinary fronts wait (`HQ_OPS.frontsWaitForMains`). Standing parties end with their arm
+  whatever is switched on (`standDown`). The units of a screen that could not be opened go back to their arm.
 - Not built: the rings as sectors of their own (they are parties); the rearguard as a mission of its own for a
   salient; exploitation by the player's own arrow; a bypass for the player's own arrow. The pinning party does not
   assault: it holds in contact. (The relief of a pocket and shoulders sized by pressure are built: `hqOps.ts`.)
@@ -400,7 +437,7 @@ pincer is switched off.
   the first is gone (so a second attacker gets the side). A tank just out of its range moves up on an enemy tank that
   shows its side or is hurt (`tacticsThreat.movesUp`). Direct-fire guns hold fire while a friendly hull is in the lane
   (`lineOfFire.ts`). Hull only: the turret turns as before and has no plate. "AT gun waits for a
-  side shot" exists behind `ARMOUR_FACING_AB.waitSide`, off (no gain in the lab). Lab: group `facing`.
+  side shot" applies to crews set up and hidden (`ARMOUR_FACING_AB.waitSide`, on: heavy tanks lost 249 money instead of 158). Lab: group `facing`.
 - **Slopes:** a slope limit also exists (`max_slope_deg` in `units.csv`, enforced in
   `src/sim/nav.ts`). Stage C retunes it: higher limits for tanks plus a speed penalty by gradient
   (the new part), so tanks climb slowly instead of refusing hills; the reachability service takes

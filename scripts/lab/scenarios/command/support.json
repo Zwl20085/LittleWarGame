@@ -1,0 +1,16 @@
+[
+  {
+    "id": "at-placement",
+    "group": "support",
+    "note": "stage E 4.3: West holds a 1200 m line in the village map with 6 AT guns and 6 MGs; East attacks with 12 medium tanks and 20 squads. Read with --record --show casualty,time,chance (what the AT guns kill, how long they move) and LAB_CMD_DEBUG=1 (supportJoined, supportShifted, supportLeft:*). --ab SUPPORT.on=false: the shared quota, the nearest-cover post, no tenure",
+    "map": "village",
+    "durationS": 240,
+    "midWar": true,
+    "budgetS": 25,
+    "armies": [
+      { "side": 0, "units": { "infantry": 24, "mg": 6, "at_gun": 6, "mortar": 2 }, "shape": "line", "at": { "x": -260, "z": 0 }, "lengthM": 1100 },
+      { "side": 1, "units": { "medium_tank": 12, "infantry": 20, "mg": 2, "mortar": 2 }, "at": { "x": 420, "z": -100 } }
+    ],
+    "orders": [ { "side": 1, "atS": 30, "kind": "axis", "from": { "x": 380, "z": -100 }, "to": { "x": -420, "z": -100 }, "share": 0.9 } ]
+  }
+]

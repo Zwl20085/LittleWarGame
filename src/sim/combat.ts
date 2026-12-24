@@ -20,7 +20,7 @@ import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
 import { artilleryObserves } from './visionArtillery';
-import { aimAhead, ARTY_AIM_AB, massAim, standScore, steadyWorth } from './artilleryAim';
+import { aimAhead, ARTY_AIM, ARTY_AIM_AB, massAim, standScore, steadyWorth } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
@@ -30,6 +30,8 @@ import { supplyIntervalMul } from './supplyState';
 import { PROTECT_AB } from './squadTable';
 import { chargeMul, closeDefence } from './closeAssault';
 import { rocketFire } from './rocketTeam';
+import { noteMissionShot } from './fireMission';
+import { knowledgeOf, OBSERVE_AB } from './observation';
 import { beltShellBonus } from './beltWorks';
 
 /**
@@ -145,7 +147,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       const block = canEngage(world, u, w, t);
       if (block !== null && block !== 'NOT_SET' && block !== 'MOVING') continue;
     } else {
-      if (!world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
+      if (OBSERVE_AB.guns ? knowledgeOf(world, u.owner, t).quality === 'none' : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
       const cluster = clusterBonus(world, t);
       const housed = housedIn(world, t) >= 0;
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
@@ -207,6 +209,11 @@ export function shellWorth(suit: number, housed: boolean, cluster: number): numb
   return suit * (housed ? ARTY.housedExposure : 1) * (0.5 + cluster);
 }
 
+/** 6.0: harassing fire of a howitzer at a target that stands alone (ARTY_AIM.soloInterval). */
+function soloMul(world: World, w: WeaponDef, t: Unit): number {
+  return w.id === 'howitzer_shell' && clusterBonus(world, t) <= 0 && !nearCapital(world, t) ? ARTY_AIM.soloInterval : 1;
+}
+
 function clusterBonus(world: World, t: Unit): number {
   let n = 0;
   for (const o of world.spatial.query(t.pos.x, t.pos.z, 25, SC_CLUSTER)) if (o.owner === t.owner && o.hp > 0) n++;
@@ -265,14 +272,21 @@ export function updateWeapons(world: World, u: Unit): void {
   if (u.routing) return;
   // A pillbox occupant fires the pillbox's built-in MG instead of its own weapon (structures.ts).
   const w = weaponOf(u);
-  if (w) {
+  if (w && u.fireOrder && isIndirect(w)) {
+    // 6.0 stage E: a fire mission, at a place, before any target (fireMission.ts).
+    const o = u.fireOrder;
+    if (aim(world, u, o.at) && u.cooldown1 <= 0 && world.time >= o.notBefore && canLay(world, u, w, o.at) && fireAtPlace(world, u, w, o.at, o.sigma)) {
+      u.cooldown1 = w.interval * intervalMul(world, u);
+      noteMissionShot(world, u);
+    }
+  } else if (w) {
     const t = world.unitAlive(u.targetId);
     if (t) {
       const aligned = aim(world, u, t.pos);
       // 5.1: a foot squad on the move does not fire (fireHalt.ts).
       if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null) {
         if (holdsForFriend(world, u, w, t)) u.cooldown1 = LINE_OF_FIRE.recheckS; // stage E: not through a friendly hull (lineOfFire.ts)
-        else if (fire(world, u, w, t)) u.cooldown1 = w.interval * intervalMul(world, u, t);
+        else if (fire(world, u, w, t)) u.cooldown1 = w.interval * intervalMul(world, u, t) * soloMul(world, w, t);
       }
     } else if (needsSetup(u) && !u.moving && u.def.kind === 'crew') {
       // idle crew keeps facing its mount direction
@@ -320,16 +334,35 @@ function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   if (w.fireMode === 'hitscan') fireHitscan(world, u, w, t, m);
   else if (w.fireMode === 'direct_projectile') fireDirect(world, u, w, t, m);
   else if (!fireIndirect(world, u, w, t, m)) return false;
+  spend(world, u, w, t.pos, m);
+  return true;
+}
+
+/** The round has left: ammunition, the books, the sound-ranging fix and the muzzle effect. */
+function spend(world: World, u: Unit, w: WeaponDef, at: V2, m: V3): void {
   u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.lastFiredAt = world.time;
   recordShot(world.stats, u);
-  world.tap?.shot(u, w, t);
+  world.tap?.shot(u, w, { pos: at });
   if (w.fireMode === 'ballistic') {
     // Sound ranging: the enemy gets a rough fix on a firing battery (counter-battery intel).
     revealBattery(world, u, world.batteryReveals);
     u.salvos++;
   }
   world.emit({ t: 'muzzle', pos: m, dir: u.turret, big: w.fireMode !== 'hitscan', weapon: w.id });
+}
+
+/** 6.0 stage E: may an indirect weapon be fired at the place `at` now (range, load, set up, halted, an arc)? */
+function canLay(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
+  const d = dist(u.pos, at);
+  return d <= w.range && d >= w.minRange && u.ammo + 1e-9 >= w.ammoCost && !u.moving && (!needsSetup(u) || u.setup === 'set') && hasIndirectSolution(world, u, w, at);
+}
+
+/** 6.0 stage E: one round at a place, whoever is there. */
+export function fireAtPlace(world: World, u: Unit, w: WeaponDef, at: V2, sigma: number): boolean {
+  const m = muzzlePos(u);
+  if (!fireAt(world, u, w, at, sigma, m)) return false;
+  spend(world, u, w, at, m);
   return true;
 }
 
@@ -426,7 +459,7 @@ export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, rang
 
 /** 6.0: where a target out of sight was last seen, when it is remembered (ARTY_AIM_AB.memory); null: seen now, or never. */
 function rememberedPlace(world: World, f: number, t: Unit): V2 | null {
-  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !recentlySeen(world, f, t.id)) return null;
+  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !(OBSERVE_AB.guns ? world.lastSeen[f].has(t.id) : recentlySeen(world, f, t.id))) return null;
   return observedByAny(world, f, t) || artilleryObserves(world, f, t) ? null : { ...world.lastSeen[f].get(t.id)!.pos };
 }
 
@@ -472,7 +505,13 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   const sigma = indirectSigma(world, u, w, t, range);
   const g = world.data.rules.simulation.gravity_mps2;
   const preferHigh = w.id === 'mortar_shell';
-  const aimAt = leadPoint(world, u, w, t, m, g, preferHigh);
+  return fireAt(world, u, w, leadPoint(world, u, w, t, m, g, preferHigh), sigma, m);
+}
+
+/** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
+function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3): boolean {
+  const g = world.data.rules.simulation.gravity_mps2;
+  const preferHigh = w.id === 'mortar_shell';
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
   const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);

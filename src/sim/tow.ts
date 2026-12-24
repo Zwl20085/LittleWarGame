@@ -1,4 +1,5 @@
 import { Ground } from './terrain';
+import { isCombatant } from './formulas';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -45,7 +46,8 @@ export const TOW = {
 } as const;
 
 /** A/B switch (lab: `--ab TOW_AB=off` = every gun is moved by hand, as before stage E). */
-export const TOW_AB = { on: true };
+/** `door`: no hitching or unhitching while held at a crossing or let through and not over yet (off: as before the 6.0 review). */
+export const TOW_AB = { on: true, door: true };
 
 /** Status keys of a towed gun (src/ui/i18n.ts). */
 export const TOW_STATUS = { hitching: 'status.hitching', towed: 'status.towed', unhitching: 'status.unhitching' } as const;
@@ -63,6 +65,9 @@ export function notePush(u: Unit, goal: V2): void {
 
 const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.id] : undefined);
 
+/** Falling back: it stays behind its truck whatever is near, and limbers to get away. */
+const fallsBack = (u: Unit): boolean => u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate' || u.intent?.stance === 'withdraw';
+
 /** Is `u` a gun with a tow truck? */
 export const tows = (u: Unit): boolean => rowOf(u) !== undefined;
 
@@ -76,7 +81,8 @@ export const rideSpeedShare = (u: Unit): number => rowOf(u)?.speedShare ?? 1;
 export const towDamageMul = (u: Unit): number => (limbered(u) ? TOW.damageMul : 1);
 
 const ctx: { world: World | null; f: number; tank: boolean } = { world: null, f: 0, tank: false };
-const known = (o: Unit): boolean => o.hp > 0 && ctx.world!.isHostile(ctx.f, o.owner) && ctx.world!.knows(ctx.f, o) && (!ctx.tank || (o.def.kind === 'vehicle' && o.primary !== null));
+// An armed fighting unit: a lone supply truck or a commander's car is no reason to unhitch.
+const known = (o: Unit): boolean => o.hp > 0 && o.primary !== null && isCombatant(o.def) && ctx.world!.isHostile(ctx.f, o.owner) && ctx.world!.knows(ctx.f, o) && (!ctx.tank || o.def.kind === 'vehicle');
 function knownNear(world: World, u: Unit, r: number, tank: boolean): boolean {
   ctx.world = world;
   ctx.f = u.owner;
@@ -93,7 +99,7 @@ const nearDeck = (world: World, u: Unit): boolean => world.terrain.bridges.some(
  * state changed (the unit does not step this tick). A changed state drops the route: the truck and the crew by hand
  * use different grids (world.navFor), and the movement step plans again at once.
  */
-export function towStep(world: World, u: Unit, wantsMove: boolean): boolean {
+export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = false): boolean {
   const row = rowOf(u);
   if (!row) return false;
   // What the unit's card reads (set every step: the think's own status is older than this state).
@@ -101,12 +107,20 @@ export function towStep(world: World, u: Unit, wantsMove: boolean): boolean {
   else if (u.mounted) u.status = TOW_STATUS.towed;
   if (world.time < u.mountUntil) return true;
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
-  let want = wantsMove && !u.routing && !knownNear(world, u, row.unlimberEnemyM, false);
+  if (!TOW_AB.door) atDoor = false;
+  const back = fallsBack(u);
+  const threat = !back && knownNear(world, u, row.unlimberEnemyM, false);
+  // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
+  let want = wantsMove && !threat && !u.noTow;
   if (u.mounted) {
-    if (want && world.time - u.lastDamagedAt < TOW.hitS && knownNear(world, u, TOW.hitTankM, true)) want = false;
+    if (want && !back && world.time - u.lastDamagedAt < TOW.hitS && knownNear(world, u, TOW.hitTankM, true)) want = false;
     // Not on a crossing or in its mouth: it drives clear first.
     if (!want && wantsMove && nearDeck(world, u)) want = true;
-  } else if (want) {
+    // At a crossing's door (waiting in its hold area with no route, or let through and not over yet: crossingArbiter.ts)
+    // it stays behind its truck, unless an enemy is near.
+    if (!want && atDoor && !threat && !u.noTow) want = true;
+  } else if (want && atDoor) want = false; // nor does it hitch in the queue or on its way onto the deck
+  else if (want) {
     const road = world.nav(true, TOW.slopeDeg, true);
     // Where the truck would stop: the goal, or the nearest ground a truck stands on (the last stretch is by hand).
     const stop = !u.dest ? null : road.walkableXZ(u.dest.x, u.dest.z) ? u.dest : road.nearestPassable(u.dest, TOW.pushMaxM);
@@ -115,7 +129,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean): boolean {
     if (pushing && u.dest && dist(pushing, u.dest) > TOW.pushGoalM) pushedTo.delete(u);
     // Only packed, for a trip worth the hitching, not under fire, not in a ford, where a truck can stand here and at (or
     // within pushMaxM of) the goal, and not on the last stretch it is already pushing (else by hand, as before).
-    want = u.setup === 'packed' && trip > row.limberTripM && world.time - u.lastDamagedAt > TOW.calmS
+    want = u.setup === 'packed' && trip > row.limberTripM && (back || world.time - u.lastDamagedAt > TOW.calmS)
       && world.terrain.groundAt(u.pos.x, u.pos.z) !== Ground.Ford && road.walkableXZ(u.pos.x, u.pos.z) && !!stop && !pushedTo.has(u);
   }
   if (want === u.mounted) return false;

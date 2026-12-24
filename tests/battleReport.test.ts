@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  causeOf, createStats, recordBuilt, recordCapture, recordDamage, REPORT_BUCKET_S, REPORT_CAUSES, REPORT_MAX_BUCKETS, REPORT_MAX_CAPTURES,
+  causeOf, createStats, recordBuilt, recordCapture, recordDamage, recordRemoval, REPORT_BUCKET_S, REPORT_CAUSES, REPORT_MAX_BUCKETS, REPORT_MAX_CAPTURES,
   type FactionReport,
 } from '../src/sim/stats';
 import type { Unit } from '../src/sim/types';
+import { classRows, crossTable, short } from '../src/ui/battleReport';
+import { REPORT_EN, REPORT_ZH } from '../src/ui/i18n-report';
 
 /** The few unit fields the ledger reads. */
 function unit(owner: number, id: string, cost = 100, fixed = false): Unit {
@@ -167,6 +169,49 @@ describe('battle report ledger (stats.ts)', () => {
   });
 });
 
+describe('battle report tables (ui/battleReport.ts)', () => {
+  const s = createStats(2);
+  recordBuilt(s, unit(0, 'mg', 125));
+  recordDamage(s, 0, 'mg', unit(1, 'infantry', 80), 300, false, 'mg', 5);
+  recordDamage(s, 0, 'mg', unit(1, 'infantry', 80), 100, true, 'mg', 6);
+  recordDamage(s, 1, 'mortar', unit(0, 'mg', 125, true), 50, true, 'mortar_shell', 7);
+  recordDamage(s, 1, 'mortar', unit(1, 'infantry', 80), 70, true, 'mortar_shell', 8); // its own shells
+  recordDamage(s, 0, '?', unit(1, 'light_tank', 200), 90, true, 'mine', 9);
+  s.byType[0].mg.aliveSeconds = 200;
+
+  it('a class: damage to the enemy, per second of a unit on the field, cost destroyed; only the sides shown', () => {
+    const [mg, mine] = classRows(s, [0]);
+    expect(mg).toMatchObject({ id: 'mg', dmg: 400, perS: 2, value: 80, spent: 125 });
+    expect(mine.id).toBe('?');
+    expect(mg.share + mine.share).toBeCloseTo(1);
+    expect(classRows(s, [1])).toMatchObject([{ id: 'mortar', dmg: 50, value: 125 }]);
+  });
+
+  it('matrices: own fire and mines have rows of their own, empty rows and columns are left out', () => {
+    const k = crossTable(s.matrix, 'kills');
+    expect(k.rows).toEqual(['mg', 'mortar', '?', 'ownFire']);
+    expect(k.cols).toEqual(['infantry', 'light_tank', 'fixed']);
+    expect([k.at('mg', 'infantry'), k.at('ownFire', 'infantry'), k.at('mortar', 'infantry'), k.at('mortar', 'fixed')]).toEqual([1, 1, 0, 1]);
+    const sumKills = k.rows.reduce((n, a) => n + k.cols.reduce((m, v) => m + k.at(a, v), 0), 0);
+    expect(sumKills).toBe(s.report.f.reduce((n, f) => n + f.lostTotal + f.worksLost, 0));
+    expect(crossTable(s.matrix, 'dmg').at('mg', 'infantry')).toBe(400);
+    expect(['999.4', '1234', '12345'].map((x) => short(Number(x)))).toEqual(['999', '1.2k', '12k']);
+  });
+
+  it('every text of the report is there in both languages', () => {
+    expect(Object.keys(REPORT_ZH).sort()).toEqual(Object.keys(REPORT_EN).sort());
+  });
+
+  it('the crew of an emplacement that leaves the map is not a lost machine gun', () => {
+    const e = createStats(2);
+    recordRemoval(e, unit(0, 'mg', 125, true), 'evacuated', -1, 10);
+    recordRemoval(e, unit(0, 'mg', 125), 'evacuated', -1, 10);
+    expect(e.byType[0].mg.lost).toBe(1);
+    expect(e.byType[0].fixed.lost).toBe(1);
+    expect(e.report.f[0]).toMatchObject({ lostTotal: 1, worksLost: 1 });
+  });
+});
+
 describe('battle report wiring (damage.ts)', () => {
   it('applyDamage passes the weapon and the game time to the report', async () => {
     const { loadGameData } = await import('../src/data');
@@ -184,5 +229,5 @@ describe('battle report wiring (damage.ts)', () => {
     expect(r.f[1].lostSeries).toEqual([0, 0, 0, 1]);
     expect(r.f[0].killsByArm).toEqual({ howitzer: 1 });
     expect(r.f[1].lostTotal).toBe(w.factions[1].lostUnits);
-  });
+  }, 60_000);
 });

@@ -174,7 +174,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
     buf[o + F.status] = st; buf[o + F.speed] = u.speedNow; buf[o + F.lastSupplied] = u.lastSuppliedAt;
     buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg; buf[o + F.face] = u.face ?? u.heading;
-    buf[o + F.frontage] = u.frontageM ?? 0; buf[o + F.frontDir] = u.frontDir ?? 0; buf[o + F.rounds] = packRounds(u);
+    buf[o + F.frontage] = u.frontageM ?? 0; buf[o + F.frontDir] = u.frontDir ?? 0; buf[o + F.rounds] = packRounds(u) + (u.noTow ? 1024 : 0);
     if (u.manual || u.queue.length) manual.push([u.id, u.manual, u.queue.length]);
     o += STRIDE;
   }
@@ -286,6 +286,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     u.combat = COMBAT_STATES[(fl >> 18) & 7]; u.coverKind = COVER_KINDS[(fl >> 21) & 7]; u.face = buf[o + F.face];
     u.frontageM = buf[o + F.frontage] || undefined; u.frontDir = u.frontageM ? buf[o + F.frontDir] : undefined;
     unpackRounds(u, buf[o + F.rounds]);
+    u.noTow = (buf[o + F.rounds] & 1024) !== 0 || undefined;
     u.manual = null;
     if (u.queue.length > 0) u.queue.length = 0;
   }
