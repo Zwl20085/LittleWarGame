@@ -7,6 +7,7 @@ import { moraleHpLoss, moraleSuppressionLoss } from './squadMorale';
 import { PROTECT_AB } from './squadTable';
 import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructure, leaveStructure } from './structures';
 import { MOTOR } from './movement';
+import { towDamageMul, tows } from './tow';
 import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
 import { armorSuppressionMul, blastFalloff, heTargetMul, isSupplyTruck, type ArmorFacing } from './formulas';
@@ -84,7 +85,7 @@ export function addSuppression(world: World, u: Unit, amount: number): void {
 export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: number, weaponId: string, src = '?'): void {
   if (dmg <= 0 || u.hp <= 0) return;
   dmg *= world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1;
-  if (u.mounted) dmg *= MOTOR.mountedDamageMul; // packed in soft-skinned trucks
+  if (u.mounted) dmg *= tows(u) ? towDamageMul(u) : MOTOR.mountedDamageMul; // packed in soft-skinned trucks; 6.0 stage E: a limbered gun and its truck (tow.ts)
   const maxHp = u.fixed ? 1400 : u.def.maxHp;
   const lost = Math.min(u.hp, dmg);
   u.hp -= lost;

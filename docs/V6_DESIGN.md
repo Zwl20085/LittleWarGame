@@ -326,8 +326,18 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   is not massing on where it is `massRatio` x the known enemy; new picks avoid those sectors too. *Held at the
   contact line* (`redirect`): after `stuckS` the main effort is first made up from the reserve to `massRatio` x
   what stands there, then re-aimed in the same way, at most `redirectMax` times. *The trailer's local
-  counter-attack* (`contractCounter`): see the numbers below for why its default is what it is. A main effort
-  still assembling is made up only for `formTopUpS` (later squads kept it at its tail until `AXIS.formMaxS`).
+  counter-attack* (`contractCounter`): the trailer of a duel (directive `contract`) with at least `contractRatio`
+  (0.85) x its enemy's population present and no alarm at home keeps ONE operation, no pincer, on a place within
+  `contractReachM` of its line. *What faces a mass stays* (`keepFacing`): while a confirmed mass is worth more than
+  `keepRatio` x what stands round its sectors, no new operation is opened and a main effort assembling elsewhere
+  is called off. A main effort still assembling is made up only for `formTopUpS` (later squads kept it at its
+  tail until `AXIS.formMaxS`). Measured (command lab, 6 seeds, one frozen source, places taken a side W / E):
+  line-equal-lines 0.17 / 0.67 before, 0.33 / 0.50 with all of it (37 / 39 % of unit-time attacking against
+  15 / 21 %, 19 / 18 lost against 12 / 12: the trailer's counter-attack costs blood and takes about what the
+  leader then does not); line-equal-war 0 / 0 before, 0.17 / 0.17 with it and 0 / 0 again with `headOn` off;
+  480 s of the same war: 0.50 / 0.25 either way. An equal war still takes less than one place a side in five
+  to eight minutes: the main efforts form for 90 s and go forward at the front planner's pace in contact.
+  `HQ_OPS.restToReserve` stays on: off, the same scenarios took 0 / 0 and 0 / 0.17 with 13 - 17 % idle.
 - **Reopen the route (`sectorAxis.reopens`, switch `HQ_OPS.reopen`).** The consumer of
   `supplyState.feedThreats`: for the worst hit on a line of communication that no party is on (a cut, or an
   interdiction with `reopenUnits` of ours behind it) ONE party of the free force goes there as an assault at speed,
@@ -582,6 +592,10 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    merge, a read-only review checks the new work against the older layers (ownership of units, intent
    down / status up, one estimate of each thing, documents against code) and updates `AI_DESIGN.md`.
    Its blocking findings are fixed before the next stage starts.
+
+   Exception (owner, 2026-12-24): wars that are compared with each other get enough time for problems
+   to show. `npm run quickwar -- war` (30 minutes as shipped, one seed) is run in the background from a
+   frozen copy, once before and once after a round of balance changes, not per change.
 
 8. **A performance round closes 6.0** (owner, 2026-12-24). After stage E and before the release
    check: sim and render are measured and sped up, the medium tier first (the owner plays on it and

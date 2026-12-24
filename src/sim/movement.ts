@@ -31,7 +31,7 @@ import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
 import { arbiterHeld, arbiterTick, atCrossing, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
-import { rideSpeedShare, tows, towStep } from './tow';
+import { notePush, rideSpeedShare, TOW, tows, towStep } from './tow';
 import { slopeSpeedMul } from './slopeTable';
 
 export { reachableDest };
@@ -286,12 +286,26 @@ const knownHostile = (o: Unit): boolean => {
   return !!w && o.hp > 0 && w.isHostile(mountCtx.f, o.owner) && w.knows(mountCtx.f, o);
 };
 
+/** The truck's stop is the nearest cell to the goal, not the nearest point: this much over TOW.pushMaxM is still the last stretch (m). */
+const PUSH_SLACK_M = 24;
+
 /** Mount/dismount state machine; true while the squad is getting on or off its trucks. */
 function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   const towed = tows(u);
   if (!towed && !isMotorized(u)) return false;
+  if (towed) {
+    // 6.0 stage E: a towed gun limbers and unlimbers by its own rule (tow.ts).
+    const was = u.mounted;
+    const changed = towStep(world, u, wantsMove);
+    // The last stretch: the truck stopped at the nearest ground it stands on, short of the order's goal; the crew pushes the gun there.
+    const goal = rawDests.get(u);
+    if (changed && was && !u.mounted && !wantsMove && goal && dist(u.pos, goal) > GOAL.arriveM && dist(u.pos, goal) <= TOW.pushMaxM + PUSH_SLACK_M) {
+      notePush(u, goal);
+      moveTo(world, u, goal, true);
+    }
+    return changed;
+  }
   if (world.time < u.mountUntil) return true;
-  if (towed) return towStep(world, u, wantsMove); // 6.0 stage E: a towed gun limbers and unlimbers by its own rule (tow.ts)
   // Re-evaluated every ~0.5 s per unit (spatial query), not every tick.
   if ((world.tick + u.id) % 10 !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   const trip = u.dest ? dist(u.pos, u.dest) : 0;

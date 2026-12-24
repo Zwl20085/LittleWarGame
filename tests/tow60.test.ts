@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { wadesFords } from '../src/sim/riverProfile';
-import { limbered, TOW, TOW_AB, tows } from '../src/sim/tow';
+import { limbered, TOW, TOW_AB, TOW_STATUS, tows } from '../src/sim/tow';
+import { applyDamage } from '../src/sim/damage';
+import { thinkUnit } from '../src/sim/behavior';
+import { createMatch } from '../src/sim/sim';
+import { readFileSync } from 'node:fs';
 import type { Unit } from '../src/sim/types';
 import { isMotorized } from '../src/sim/upgradestats';
 import { dist, type V2 } from '../src/sim/vec';
@@ -93,4 +97,89 @@ describe('towed guns', () => {
     expect(unhitchedAt).toBeLessThanOrEqual(TOW.rows.at_gun.unlimberEnemyM + 10);
     expect(unhitchedAt).toBeGreaterThan(TOW.rows.at_gun.unlimberEnemyM - 40);
   });
+  it('reads hitching, under tow and unhitching on its card (zh and en), and takes 1.4 x the damage limbered', () => {
+    const { f, at } = ground();
+    const u = squad(f, 0, 'at_gun', at(-300));
+    const read = new Set<string>();
+    drive(f, u, at(300), 120, () => { if (u.mounted || f.world.time < u.mountUntil) read.add(u.status); });
+    expect([...read].sort()).toEqual([TOW_STATUS.hitching, TOW_STATUS.towed, TOW_STATUS.unhitching].sort());
+    // Both tables of src/ui/i18n.ts name each key.
+    const i18n = readFileSync('src/ui/i18n.ts', 'utf8');
+    for (const k of Object.values(TOW_STATUS)) expect(i18n.split(`'${k}':`).length - 1).toBe(2);
+    // The same hit on the same gun, by hand and limbered.
+    const hit = (limber: boolean): number => {
+      const g = squad(f, 0, 'at_gun', at(-200, limber ? 80 : 120));
+      g.mounted = limber;
+      const hp = g.hp;
+      applyDamage(f.world, g, 50, 1, 'rifle');
+      return hp - g.hp;
+    };
+    expect(hit(true) / hit(false)).toBeCloseTo(TOW.damageMul, 5);
+  });
+
+  it('the player\'s move order limbers the gun as the automatic one does', () => {
+    const { f, at } = ground();
+    const u = squad(f, 0, 'at_gun', at(-300));
+    u.manual = { type: 'move', dest: at(300), arrivedAt: null, hold: true };
+    const w = f.world;
+    let rode = false;
+    for (let i = 0; i < 120 * w.tickHz; i++) {
+      w.tick++;
+      w.spatial.rebuild(w.aliveUnits);
+      if (i % 10 === 0) thinkUnit(w, u);
+      updateMovement(w, u);
+      rode ||= limbered(u) && w.time >= u.mountUntil;
+    }
+    expect(rode).toBe(true);
+    expect(dist(u.pos, at(300))).toBeLessThan(12);
+    expect(u.mounted).toBe(false);
+  });
+});
+
+describe('the last stretch (seed 7 map)', () => {
+  it('a goal no truck stands on: the truck stops at the nearest ground it can, the crew pushes the rest, and it does not limber again', () => {
+    const w = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: data.rules.proposed_defaults.army_scale ?? 10 }).world;
+    for (const o of w.aliveUnits) if (o.owner !== 0) o.hp = 0;
+    w.removeDead();
+    const road = w.nav(true, TOW.slopeDeg, true);
+    const def = w.data.units.get('at_gun')!;
+    const foot = w.nav(false, def.maxSlopeDeg, false, false, true);
+    // A goal on the crew's ground, off the truck's, 20-75 m from where a truck stands; a start 220-340 m from there on the truck's ground, no enemy near.
+    let scene: { start: V2; goal: V2; stop: V2 } | null = null;
+    for (let x = 300; x < w.terrain.width - 300 && !scene; x += 40) {
+      for (let z = 300; z < w.terrain.depth - 300 && !scene; z += 40) {
+        const goal = { x, z };
+        if (!foot.walkableXZ(x, z) || road.walkableXZ(x, z)) continue;
+        const stop = road.nearestPassable(goal, TOW.pushMaxM);
+        if (!stop || dist(stop, goal) < 20 || dist(stop, goal) > 75 || foot.regionFrom(stop) !== foot.regionFrom(goal)) continue;
+        for (let a = 0; a < 32 && !scene; a++) {
+          const r = 220 + (a % 2) * 120;
+          const start = { x: stop.x + Math.cos((a * Math.PI) / 16) * r, z: stop.z + Math.sin((a * Math.PI) / 16) * r };
+          if (!w.terrain.inBounds(start.x, start.z) || !road.walkableXZ(start.x, start.z) || road.regionFrom(start) !== road.regionFrom(stop) || foot.regionFrom(start) !== foot.regionFrom(goal)) continue;
+          scene = { start, goal, stop };
+        }
+      }
+    }
+    expect(scene).not.toBeNull();
+    const { start, goal } = scene!;
+    const u = w.spawnUnit(0, 'at_gun', start, w.factions[0].mainFront);
+    let hitches = 0;
+    let unhitchedAt: V2 | null = null;
+    let was = false;
+    for (let i = 0; i < 400 * w.tickHz; i++) {
+      w.tick++;
+      w.spatial.rebuild(w.aliveUnits);
+      if (i % 10 === 0 && dist(u.pos, goal) > 6) moveTo(w, u, goal);
+      updateMovement(w, u);
+      if (u.mounted && !was) hitches++;
+      if (!u.mounted && was) unhitchedAt = { ...u.pos };
+      was = u.mounted;
+    }
+    process.stdout.write(`TOW last stretch: start ${dist(start, goal).toFixed(0)} m out, unhitched ${unhitchedAt ? dist(unhitchedAt, goal).toFixed(0) : '-'} m short, ended ${dist(u.pos, goal).toFixed(0)} m from the goal, hitched ${hitches}x, ${u.setup}\n`);
+    expect(hitches).toBe(1);
+    expect(unhitchedAt).not.toBeNull();
+    expect(dist(unhitchedAt!, goal)).toBeLessThanOrEqual(TOW.pushMaxM + 24);
+    expect(dist(u.pos, goal)).toBeLessThan(12);
+    expect(u.setup).toBe('set');
+  }, 120_000);
 });

@@ -1,7 +1,7 @@
 import { Ground } from './terrain';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
-import { dist } from './vec';
+import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -10,7 +10,7 @@ import type { World } from './world';
  * The tow truck is a STATE of the gun, not a unit (owner default 3): a towed gun that is *limbered* is the gun behind
  * its truck, one unit. It rides on the machinery of the motorised squad: `Unit.mounted` already means "in a truck"
  * (cannot fire: combat.ts; denies no ground: supplyField.ts; does not wade: riverProfile.ts; a vehicle in the column
- * and at a crossing: column.ts, crossingArbiter.ts; snapshot flag bit 64; drawn as trucks: render/units/convoy.ts).
+ * and at a crossing: column.ts, crossingArbiter.ts; snapshot flag bit 64). Drawn as its truck with the gun on the tow bar: render/unitViews.drawTow.
  * `movement.handleMount` asks `towStep` for a towed gun instead of the squad's rule.
  *
  * States: set -> packing -> packed -> hitching -> limbered -> unhitching -> packed -> setting -> set. Packing and
@@ -36,12 +36,30 @@ export const TOW = {
   slopeDeg: 22,
   /** It never unhitches within this of a deck (m): it drives clear of the crossing first. */
   deckClearM: 25,
+  /** A goal no truck reaches: the truck stops at the nearest point it can stand on within this of the goal (m), and the crew pushes the gun the rest. */
+  pushMaxM: 80,
+  /** The same goal while it pushes: within this (m). */
+  pushGoalM: 12,
   /** Ticks between looks (as the motorised squad's). */
   lookTicks: 10,
 } as const;
 
 /** A/B switch (lab: `--ab TOW_AB=off` = every gun is moved by hand, as before stage E). */
 export const TOW_AB = { on: true };
+
+/** Status keys of a towed gun (src/ui/i18n.ts). */
+export const TOW_STATUS = { hitching: 'status.hitching', towed: 'status.towed', unhitching: 'status.unhitching' } as const;
+
+/** The goal a gun is being pushed to by hand after its truck stopped short of it (it does not limber again for that goal). */
+const pushedTo = new WeakMap<Unit, V2>();
+
+/**
+ * The truck stopped short of goal `goal` (no truck stands there) and the gun unhitched: the crew pushes it the rest.
+ * Remembered so the gun does not limber again for the same goal.
+ */
+export function notePush(u: Unit, goal: V2): void {
+  pushedTo.set(u, { x: goal.x, z: goal.z });
+}
 
 const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && !u.fixed ? TOW.rows[u.def.id] : undefined);
 
@@ -78,6 +96,10 @@ const nearDeck = (world: World, u: Unit): boolean => world.terrain.bridges.some(
 export function towStep(world: World, u: Unit, wantsMove: boolean): boolean {
   const row = rowOf(u);
   if (!row) return false;
+  // What the unit's card reads (set every step: the think's own status is older than this state).
+  if (world.time < u.mountUntil) u.status = u.mounted ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
+  else if (u.mounted) u.status = TOW_STATUS.towed;
+  if (world.time < u.mountUntil) return true;
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   let want = wantsMove && !u.routing && !knownNear(world, u, row.unlimberEnemyM, false);
   if (u.mounted) {
@@ -85,16 +107,21 @@ export function towStep(world: World, u: Unit, wantsMove: boolean): boolean {
     // Not on a crossing or in its mouth: it drives clear first.
     if (!want && wantsMove && nearDeck(world, u)) want = true;
   } else if (want) {
-    const trip = u.dest ? dist(u.pos, u.dest) : 0;
     const road = world.nav(true, TOW.slopeDeg, true);
-    // Only packed, for a trip worth the hitching, not under fire, not in a ford, and where a truck can stand at both ends
-    // (else the crew moves it by hand, as before).
+    // Where the truck would stop: the goal, or the nearest ground a truck stands on (the last stretch is by hand).
+    const stop = !u.dest ? null : road.walkableXZ(u.dest.x, u.dest.z) ? u.dest : road.nearestPassable(u.dest, TOW.pushMaxM);
+    const trip = stop ? dist(u.pos, stop) : 0;
+    const pushing = pushedTo.get(u);
+    if (pushing && u.dest && dist(pushing, u.dest) > TOW.pushGoalM) pushedTo.delete(u);
+    // Only packed, for a trip worth the hitching, not under fire, not in a ford, where a truck can stand here and at (or
+    // within pushMaxM of) the goal, and not on the last stretch it is already pushing (else by hand, as before).
     want = u.setup === 'packed' && trip > row.limberTripM && world.time - u.lastDamagedAt > TOW.calmS
-      && world.terrain.groundAt(u.pos.x, u.pos.z) !== Ground.Ford && road.walkableXZ(u.pos.x, u.pos.z) && !!u.dest && road.walkableXZ(u.dest.x, u.dest.z);
+      && world.terrain.groundAt(u.pos.x, u.pos.z) !== Ground.Ford && road.walkableXZ(u.pos.x, u.pos.z) && !!stop && !pushedTo.has(u);
   }
   if (want === u.mounted) return false;
   u.mounted = want;
   u.mountUntil = world.time + row.hitchS;
+  u.status = want ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
   if (u.dest && u.path.length > 0) {
     u.path = [];
     u.pathIdx = 0;

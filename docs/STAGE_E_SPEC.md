@@ -303,12 +303,21 @@ Table `TOW` in a new `src/sim/tow.ts`:
 
 **Built (step 2, first part; `src/sim/tow.ts`, `tests/tow60`, lab `tow-move`, `tow-howitzers`):** the limbered state on
 `Unit.mounted` (`movement.handleMount` -> `tow.towStep`), table `TOW`, switch `TOW_AB`, the truck's grid in `world.navFor`,
-the towed speed, hitch before set-up. Differences from the table above: a gun limbers only where a truck can stand at
-both ends of the move (else by hand, as before; the "last stretch" push is not built); one radius both ways (it neither
-limbers nor stays limbered with a known enemy within `unlimberEnemyM`; the separate 120 m rule is inside it). Lab:
-six anti-tank guns over 1,200 m of road in 87 s against 431 s by hand. **Open:** damage x1.4 while limbered
-(`damage.ts` multiplies by `MOTOR.mountedDamageMul` 1.15 today; `tow.towDamageMul` is ready for it), placement by
-sectors (4.3), cost (4.4), the drawn gun behind the truck (a limbered gun is drawn as the squad's trucks today).
+the towed speed, hitch before set-up. As built:
+- A gun limbers only where a truck can stand where it is, and at the goal or within `TOW.pushMaxM` (80 m) of it. The
+  truck then stops at the nearest ground it stands on, the gun unhitches and the crew pushes it the last stretch
+  (`movement.handleMount`, `tow.notePush`); it does not limber again for that goal.
+- One radius both ways: it neither limbers nor stays limbered with a known enemy within `unlimberEnemyM` (the
+  separate 120 m rule is inside it).
+- Damage x1.4 limbered (`damage.ts` asks `tow.towDamageMul`).
+- Status on the unit's card: `status.hitching`, `status.towed`, `status.unhitching`. The player's move order limbers
+  the gun by the same rule.
+- Drawn as the troop truck with the gun on a tow bar behind it, barrel to the rear, lowered (`render/unitViews.drawTow`,
+  `units/convoy.stepTow`): the gun follows the truck through turns; hitching, the truck backs up 3 m to the gun and
+  the gun swings onto the bar; the crew ride. `.probe/6.0/visual/stageE-tow.png`.
+- Lab: six anti-tank guns over 1,200 m of road in 87 s against 431 s by hand.
+
+**Open:** placement by sectors (4.3), cost (4.4).
 
 ### 4.3 Placement by sectors
 

@@ -25,7 +25,9 @@ import { drawSquad } from './units/squadView';
 import { carrierView, drawDesant } from './units/desantView';
 import { staffVariant } from './units/staffView';
 import { CORPSE_LIFT, type CorpseInit, type ViewHost } from './units/viewHost';
-import { CONVOY_LEAD, dismountLayout, restOnGround, stepConvoy } from './units/convoy';
+import { CONVOY_LEAD, dismountLayout, restOnGround, stepConvoy, stepTow, TOW_LEAD } from './units/convoy';
+import { TOW } from '../sim/tow';
+import { gunElevation } from './units/kits';
 import type { CorpseGround } from './units/corpseVariety';
 import { SC, SOL_STRIDE, SS, SX, SZ, Trail } from './soldierMotion';
 
@@ -58,6 +60,8 @@ const RING_COLOR = new THREE.Color('#f4ecd9');
 const _lead = new Float32Array(2);
 /** Authored model of the column's trucks (an art-only pseudo unit type). */
 const TROOP_TRUCK = 'troop_truck';
+/** 6.0 stage E: the truck stands this far off the gun before it backs up to hitch it, and pulls this far ahead to unhitch (m). */
+const TOW_SLACK_M = 3;
 /** Scratch result of restOn: [y, pitch, roll]. */
 /** Stage 12 scratch stamp. */
 const _stamp = new Float64Array(STAMP_SIZE);
@@ -317,6 +321,59 @@ export class UnitViews implements ViewHost {
     }
   }
 
+  /**
+   * 6.0 stage E (sim/tow.ts): a limbered gun. The troop truck leads, the gun follows on its tow bar, barrel to the
+   * rear and lowered (the packed pose); the crew ride in the truck. While it hitches the truck backs up to the gun and
+   * the gun swings from its line of fire onto the bar; unhitching is the reverse. Two instanced draws, no crew.
+   */
+  private drawTow(v: UnitView, u: Unit, hitchS: number, dt: number, draw: boolean): void {
+    v.members = Math.min(v.members, aliveMembers(u.def, u.hp, u.def.maxHp));
+    // 1 at the start of a hitch (or the end of an unhitch): the truck stands off, the gun still on its line of fire.
+    const left = Math.max(0, Math.min(1, (u.mountUntil - this.world.time) / Math.max(0.1, hitchS)));
+    const k = u.mounted ? left : 1 - left;
+    const e = k * k * (3 - 2 * k);
+    const boost = this.art ? this.art.hardwareScaleAt(v.x, v.y, v.z) : 1;
+    const fresh = !v.mounted;
+    const [lx, lz] = stepTow(v, _lead, boost, TOW_SLACK_M * e);
+    const c = v.convoy!;
+    if (fresh) c[2] = v.heading;
+    v.drawn = false;
+    if (!draw) return;
+    // The gun on the bar points back along it; hitching, it turns there from where it stood.
+    let d = c[2] + Math.PI - v.turretYaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    const gunHeading = v.turretYaw + d * (1 - e);
+    const spec = v.spec;
+    const gr = this.restOn(c[0], c[1], gunHeading, 2 * spec.scale, 1 * spec.scale);
+    const gy = gr[0];
+    const gp = gr[1];
+    const groll = gr[2];
+    const gunArt = this.art?.tankFor(u.def.id);
+    if (gunArt) {
+      const p = this.art!.tankPose();
+      p.x = c[0]; p.y = gy; p.z = c[1]; p.heading = gunHeading; p.pitch = gp; p.roll = groll; p.scale = spec.scale;
+      p.turretRel = 0; p.recoil = 0; p.color = v.color; p.gunElev = gunElevation(u.def.id, 0); p.setup = 0;
+      this.art!.drawTankPosed(gunArt, v.id, dt);
+    } else {
+      writeTilted(_m.elements, 0, c[0], gy, c[1], gunHeading, gp, groll, spec.scale);
+      if (spec.body) this.batch(spec.body).push(_m, v.color);
+      if (spec.turret) this.batch(spec.turret).push(_m, v.color);
+    }
+    if (this.art?.tankFor(TROOP_TRUCK)) this.drawArtTruck(v, 0, lx, lz, v.heading, dt);
+    else this.batch('troopTruck').push(this.truckMatrix(lx, lz, v.heading, _m), v.color);
+    if (u.moving && this.onTrackDust && Math.random() < dt * 3.5) {
+      const g = this.world.terrain.groundAt(lx, lz);
+      if (g !== Ground.Road && g !== Ground.Water && g !== Ground.Ford) this.onTrackDust(lx, v.y, lz, v.heading);
+    }
+  }
+
+  /** The gun is off its truck: the truck goes, the crew stand at the gun again. */
+  private untow(v: UnitView): void {
+    v.mounted = false;
+    this.art?.forgetConvoy(v.id);
+    v.drawn = false;
+  }
+
   /** Troops jump down from the trucks. */
   private dismount(v: UnitView): void {
     this.art?.forgetConvoy(v.id);
@@ -348,7 +405,20 @@ export class UnitViews implements ViewHost {
   private toWreck(v: UnitView): void {
     const spec = v.spec;
     if (!v.onScreen) v.y = this.ground(v.x, v.z);
-    if (v.mounted && v.convoy) {
+    if (v.mounted && v.convoy && (spec.body || spec.turret)) {
+      // 6.0 stage E: a limbered gun shot up on the road: its truck burns out, and the gun is wrecked where it trailed (below).
+      const lx = v.x + Math.cos(v.heading) * TOW_LEAD;
+      const lz = v.z + Math.sin(v.heading) * TOW_LEAD;
+      const rest = this.restOn(lx, lz, v.heading, TRUCK_FOOT[0] * VEHICLE_SCALE, TRUCK_FOOT[1] * VEHICLE_SCALE);
+      if (!this.art?.wreckTank(UnitArt.convoyId(v.id, 0), lx, rest[0] - 0.2, lz, v.heading, rest[1], rest[2], VEHICLE_SCALE, TROOP_TRUCK)) {
+        const m = this.truckMatrix(lx, lz, v.heading, new THREE.Matrix4());
+        m.elements[13] -= 0.2;
+        this.addCorpse({ key: 'troopTruck', m, color: v.color, wreck: true, maxLife: 60, smoke: true, pos: new THREE.Vector3(lx, m.elements[13], lz) });
+      }
+      v.x = v.convoy[0];
+      v.z = v.convoy[1];
+      v.y = this.ground(v.x, v.z);
+    } else if (v.mounted && v.convoy) {
       // Shot up on the road: both trucks burn out.
       const c = v.convoy;
       const lx = v.x + Math.cos(v.heading) * CONVOY_LEAD;
@@ -498,7 +568,13 @@ export class UnitViews implements ViewHost {
       }
       t = markEnd('ground', t);
       if (v.spec.body || v.spec.turret) {
-        drawHardware(this, v, u, dt, draw);
+        // 6.0 stage E: a limbered gun is the truck with the gun behind it (also while it unhitches).
+        const row = TOW.rows[u.def.id];
+        if (row && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
+        else {
+          if (v.mounted) this.untow(v);
+          drawHardware(this, v, u, dt, draw);
+        }
         t = markEnd('hardware', t);
       } else if (u.mounted || u.ridingTankId != null) {
         if (u.mounted) this.drawConvoy(v, u, dt, draw);

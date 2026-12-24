@@ -84,6 +84,7 @@ const zh: Dict = {
   'steward.default': '托管：维持当前分配', 'steward.shiftP': '托管：兵员需求上升，动员调至 {to}%',
   'steward.shiftI': '托管：军需订单增加，工业调至 {to}%', 'steward.shiftL': '托管：补给不足，后勤调至 {to}%',
   // selection
+  'sel.grenades': '手榴弹', 'sel.rockets': '火箭弹', 'sel.rocketsHeld': '停用', 'cmd.holdRockets': '保留火箭弹', 'cmd.freeRockets': '自由使用火箭弹', 'status.fetchRockets': '返回补领火箭弹',
   'sel.hp': '兵力', 'sel.morale': '士气', 'sel.supp': '压制', 'sel.ammo': '弹药', 'sel.supply': '补给',
   'sel.mode': '控制', 'sel.auto': '自动', 'sel.manual': '手动覆盖', 'sel.front': '所属方面', 'sel.status': '状态',
   'sel.multi': '已选 {n} 支部队', 'sel.lowestMorale': '最低士气', 'sel.unsupplied': '缺补给',
@@ -105,7 +106,7 @@ const zh: Dict = {
   'zone.title': '筑垒地域', 'zone.mapLabel': '筑垒地域 #{n}', 'zone.unheld': '无方面驻守', 'zone.works': '{n}/{of}', 'zone.building': '+{n}在建',
   'zone.worksTip': '工事：已建成 / 计划（堑壕、炮楼、堡垒），+在建', 'zone.cancel': '取消', 'zone.cancelTip': '停止该筑垒地域施工（已建成的工事保留）',
   // statuses
-  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.routing': '溃退中', 'status.retreat': '撤退中',
+  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.routing': '溃退中', 'status.retreat': '撤退中',
   'status.recovering': '休整补员', 'status.withdraw': '撤收', 'status.rally': '集结中', 'status.suppressed': '被压制，伏低', 'status.takingCover': '遭炮击，进屋隐蔽',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': '接敌，进入隐蔽', 'status.engagingFromCover': '依托掩体射击', 'status.bounding': '交替跃进', 'status.dispersing': '疏散出弹着区', 'status.displacing': '遭炮击，转移阵地', 'status.tankAlert': '敌坦克，隐蔽待机', 'status.holdFire': '隐蔽待射', 'status.standoff': '停车远射', 'status.awaitInfantry': '等待步兵掩护', 'status.fallingBackBound': '逐段后撤', 'status.regrouping': '溃退后收拢', 'status.toHeight': '前往高地观察阵地',
@@ -259,6 +260,7 @@ const en: Dict = {
   'eco.reset': 'Reset balance', 'eco.autoOn': 'Steward on', 'eco.autoOff': 'Manual', 'eco.buildMul': 'Build time ×{v}',
   'steward.default': 'Steward: holding allocation', 'steward.shiftP': 'Steward: manpower demand up, mobilise → {to}%',
   'steward.shiftI': 'Steward: munitions orders up, industry → {to}%', 'steward.shiftL': 'Steward: supply short, logistics → {to}%',
+  'sel.grenades': 'Grenades', 'sel.rockets': 'Rockets', 'sel.rocketsHeld': 'held', 'cmd.holdRockets': 'Hold rockets', 'cmd.freeRockets': 'Free rockets', 'status.fetchRockets': 'Fetching rockets',
   'sel.hp': 'Strength', 'sel.morale': 'Morale', 'sel.supp': 'Suppression', 'sel.ammo': 'Ammo', 'sel.supply': 'Supply',
   'sel.mode': 'Control', 'sel.auto': 'Auto', 'sel.manual': 'Manual override', 'sel.front': 'Front', 'sel.status': 'Status',
   'sel.multi': '{n} units selected', 'sel.lowestMorale': 'Lowest morale', 'sel.unsupplied': 'Unsupplied',
@@ -279,7 +281,7 @@ const en: Dict = {
   'fail.frontLimit': 'Front limit reached ({n})', 'fail.frontNoP': 'Not enough manpower: a front commander costs {n} P',
   'zone.title': 'Fortified zones', 'zone.mapLabel': 'Fortified zone #{n}', 'zone.unheld': 'unheld', 'zone.works': '{n}/{of}', 'zone.building': '+{n} bldg',
   'zone.worksTip': 'Works finished / planned (trenches, pillboxes, bunkers), + under construction', 'zone.cancel': 'Cancel', 'zone.cancelTip': 'Stop work on this fortified zone (finished works remain)',
-  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
+  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
   'status.recovering': 'Refitting', 'status.withdraw': 'Withdrawing', 'status.rally': 'Rallying', 'status.suppressed': 'Suppressed — going to ground', 'status.takingCover': 'Shelled — taking cover in a building',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': 'In contact — moving to cover', 'status.engagingFromCover': 'Firing from cover', 'status.bounding': 'Bounding cover to cover', 'status.dispersing': 'Dispersing out of the shelling', 'status.displacing': 'Shelled — displacing', 'status.tankAlert': 'Enemy tank — waiting in cover', 'status.holdFire': 'Holding fire, concealed', 'status.standoff': 'Halted, firing at range', 'status.awaitInfantry': 'Waiting for infantry support', 'status.fallingBackBound': 'Falling back by bounds', 'status.regrouping': 'Regrouping after a rout', 'status.toHeight': 'Moving to a height to observe',
@@ -386,7 +388,7 @@ const unitShort: Record<string, [string, string]> = {
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
-  coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
+  coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
   heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'],
   collapse: ['工事坍塌', 'collapsing strongpoint'],
 };

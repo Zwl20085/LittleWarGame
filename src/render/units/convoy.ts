@@ -79,3 +79,37 @@ export function dismountLayout(v: UnitView): void {
   v.pattern = '';
   v.cacheN = -1;
 }
+
+/**
+ * 6.0 stage E: a towed gun behind its truck (sim/tow.ts). The truck's centre rides TOW_LEAD ahead of the unit centre;
+ * the gun's centre follows on a distance constraint TOW_GAP behind it (v.convoy = [x, z, heading of the tow bar]),
+ * so it swings wide through a turn as a trailer does. `gapK` scales the lengths (the mid-zoom hardware boost);
+ * `slack` adds to the gap while the truck backs up to the gun or pulls away from it (hitching, unhitching).
+ */
+export const TOW_LEAD = 5.5;
+export const TOW_GAP = 11.5;
+export function stepTow(v: UnitView, lead: Float32Array, gapK: number, slack: number): Float32Array {
+  const ch = Math.cos(v.heading);
+  const sh = Math.sin(v.heading);
+  const lx = v.x + ch * (TOW_LEAD + slack) * gapK;
+  const lz = v.z + sh * (TOW_LEAD + slack) * gapK;
+  lead[0] = lx;
+  lead[1] = lz;
+  const gap = (TOW_GAP + slack) * gapK;
+  const c = v.convoy ?? (v.convoy = new Float32Array(3));
+  const dx = lx - c[0];
+  const dz = lz - c[1];
+  const d = Math.sqrt(dx * dx + dz * dz);
+  if (!v.mounted || d > gap * 2.5 || d < gap * 0.4) {
+    c[0] = lx - ch * gap;
+    c[1] = lz - sh * gap;
+    c[2] = v.heading;
+    v.mounted = true;
+  } else {
+    // The gun stays on the bar: pulled along when the truck moves, never pushed.
+    c[0] = lx - (dx / d) * gap;
+    c[1] = lz - (dz / d) * gap;
+    c[2] = Math.atan2(dz, dx);
+  }
+  return lead;
+}
