@@ -116,6 +116,29 @@ describe('6.0 unitAction: fight', () => {
     expect(tr.jumps).toBeLessThanOrEqual(1);
   });
 
+  it('an anti-tank gun in a duel: it stays on the gun and shoots; only losing badly takes it off', () => {
+    let hits = 0;
+    let fled = 0;
+    for (let i = 0; i < 6; i++) {
+      clear(f);
+      const g = squad(f, 0, 'at_gun', at(f, -100));
+      give(g, 'denyArmour', line(-80, -50, 50, 60));
+      run(f, 150, () => g.setup === 'set' && g.act6?.settled === true);
+      const p = { ...g.pos };
+      const t = squad(f, 1, 'light_tank', at(f, 115, 10));
+      give(t, 'take', disc(at(f, -80), 60), Math.PI);
+      let healthy = true;
+      run(f, 60, () => t.hp <= 0 || g.hp <= 0, () => {
+        const steady = g.hp > g.def.maxHp * 0.7 && !g.routing && g.moraleState === 'normal' && !g.wavering;
+        if (steady && healthy && dist(g.pos, p) > 5) fled++;
+        healthy = steady;
+      });
+      if (t.hp < t.def.maxHp) hits++;
+    }
+    expect(fled).toBe(0);
+    expect(hits).toBeGreaterThanOrEqual(4);
+  });
+
   it('a body on the march does not stop for an enemy that does not shoot at it', () => {
     const u = squad(f, 0, 'infantry', at(f, -100));
     const foe = squad(f, 1, 'infantry', at(f, 40, 55));

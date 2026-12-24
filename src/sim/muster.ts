@@ -1,3 +1,5 @@
+import { groupInNeed, mates } from './groups/arrivals';
+import { COMMAND6_AB } from './groups/contracts';
 import type { MusterRules } from '../data/types';
 import { capitalGates, capitalTownRadius, clearOfRoad, openGround, type CapitalGate } from './capitalGates';
 import { disperseSlots, type DisperseEnv } from './formation';
@@ -37,6 +39,9 @@ interface MusterEntry {
   /** Walking: give up at this time (route length / speed × WALK_SLACK + WALK_PAD_S); at the slot: arrival + max_wait_s. */
   until: number;
   arrived: boolean;
+  /** When it came out of the gate, and when it stood at its slot. */
+  readonly since: number;
+  arrivedAt: number;
 }
 
 /** Old exit-crowding test kept at the gate: more than this × army-scale/10 units within GATE_CROWD_M. */
@@ -94,9 +99,10 @@ function gateState(f: Faction, n: number): MusterGateState {
   return st;
 }
 
-/** Where the unit is going: its front, else the capital's forward vanguard point. */
-function towardOf(world: World, f: Faction, frontId: number): V2 {
-  return frontById(f, frontId)?.front ?? world.cityOf(f.id).vanguard[1] ?? world.cityOf(f.id).exit;
+/** Where the unit is going: its front (6.0 battle groups: the group that needs it, arrivals.ts), else the capital's forward vanguard point. */
+function towardOf(world: World, f: Faction, frontId: number, unitId: string): V2 {
+  const to = COMMAND6_AB.on ? groupInNeed(world, f, unitId, world.cityOf(f.id).exit)?.centre : frontById(f, frontId)?.front;
+  return to ?? world.cityOf(f.id).vanguard[1] ?? world.cityOf(f.id).exit;
 }
 
 function enemyNear(world: World, f: number, p: V2, r: number): boolean {
@@ -140,7 +146,7 @@ export function gateRollOut(world: World, f: Faction, o: ProductionOrder, frontI
   const gates = capitalGates(world, f.id, m);
   if (gates.length === 0) return { pos: world.cityOf(f.id).exit, gate: -1 };
   const st = gateState(f, gates.length);
-  const g = pickGate(world, f.id, gates, towardOf(world, f, frontId), queued, m);
+  const g = pickGate(world, f.id, gates, towardOf(world, f, frontId, o.unitId), queued, m);
   const gate = gates[g];
   const crowdN = Math.round(GATE_CROWD_N * Math.max(1, armyScale(world) / 10));
   if (world.time < st.nextAt[g] || world.spatial.query(gate.pos.x, gate.pos.z, GATE_CROWD_M).length > crowdN) {
@@ -174,7 +180,7 @@ export function registerMuster(world: World, u: Unit, gateIdx: number): void {
   const slot = musterSlot(world, u, gate, m);
   if (!slot) return;
   const walkS = (dist(u.pos, slot) / Math.max(0.3, u.def.speed)) * WALK_SLACK + WALK_PAD_S;
-  registry(world).set(u.id, { slot, gate: gateIdx, until: world.time + walkS, arrived: false });
+  registry(world).set(u.id, { slot, gate: gateIdx, until: world.time + walkS, arrived: false, since: world.time, arrivedAt: Infinity });
 }
 
 /**
@@ -223,7 +229,7 @@ export function musterDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d:
   if (m && dist(u.pos, e.slot) > m.arrive_m) {
     if (!u.dest || dist(u.dest, e.slot) > RESEND_M || u.path.length === 0) moveTo(world, u, e.slot);
   } else {
-    if (!e.arrived) e.until = world.time + (m?.max_wait_s ?? 0);
+    if (!e.arrived) { e.until = world.time + (m?.max_wait_s ?? 0); e.arrivedAt = world.time; }
     e.arrived = true;
     stop(u);
   }
@@ -234,12 +240,29 @@ export function musterDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d:
 function released(world: World, u: Unit, e: MusterEntry): boolean {
   if (u.hp <= 0 || !musterRules(world) || world.time >= e.until) return true;
   if (u.routing || u.manual || u.opRole !== 'line' || u.spearhead || inContact(world, u)) return true;
-  const full = !drawsAmmo(u) || u.ammo >= logisticsRules(world).rearm_until;
+  const full = hasDrawn(world, u);
+  if (full && waitsForMates(world, u, e)) return false;
   // Rearmed on the way out (the gate lies inside the capital's draw radius): go, once out of the town.
   if (!e.arrived) return full && outOfTown(world, u);
   if (full) return true;
   const cap = capitalPlace(world, u.owner);
   return !cap || cap.stock <= 0.5;
+}
+
+const hasDrawn = (world: World, u: Unit): boolean => !drawsAmmo(u) || u.ammo >= logisticsRules(world).rearm_until;
+
+/**
+ * 6.0 battle groups: those who muster at one gate for the same group leave together. It waits for the mates who were
+ * already out of the gate when it stood at its slot and are still drawing; who comes later goes with the next body.
+ * Its own `until` bounds the wait, as before.
+ */
+function waitsForMates(world: World, u: Unit, e: MusterEntry): boolean {
+  const reg = registry(world);
+  return mates(world, u, reg.keys()).some((id) => {
+    const o = reg.get(id)!;
+    const x = world.unitAlive(id);
+    return x !== null && o.gate === e.gate && o.since <= e.arrivedAt && world.time < o.until && !hasDrawn(world, x);
+  });
 }
 
 function outOfTown(world: World, u: Unit): boolean {

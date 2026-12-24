@@ -7,7 +7,7 @@ import { strengthAt, unitValue } from '../strength';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
-import { groupsOf, setTask } from './battleGroups';
+import { groupsOf, setTask, slotOf } from './battleGroups';
 import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask, type Level } from './contracts';
 import { firingArea, preparationOf } from './groupFires';
 import { FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
@@ -44,6 +44,8 @@ export const FORCE_IN = {
   riverCostM: 400,
   /** The ring's ground (m). */
   ringDepthM: 150,
+  /** The wish for production: one armour group in this many groups. */
+  armourPer: 5,
 };
 const ENVELOP_ID = 100000;
 
@@ -97,7 +99,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (at < 0) continue;
     seen.add(u.id);
     const rec = led[u.id];
-    if (!rec) led[u.id] = { s: ids[at], v: u.def.costP + u.def.costM, armour: u.def.kind === 'tank' };
+    if (!rec) led[u.id] = { s: ids[at], v: u.def.costP + u.def.costM, armour: slotOf(u) === 'tank' };
     else if (rec.s !== ids[at]) rec.s = ids[at];
   }
   for (const k of Object.keys(led)) if (!seen.has(Number(k))) delete led[Number(k)];
@@ -205,5 +207,16 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     if (known === undefined && g.task) reg[t.id] = g.task.id;
   }
   for (const k of Object.keys(told)) if (!alive.has(Number(k))) delete told[Number(k)];
+  // The groups wanted (production): infantry to cover every stretch's hold, the reserve and a main effort with its
+  // second echelon against the best option; one armour group per `armourPer` infantry groups; guns for the effort.
+  const fit = inp.groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
+  const meanGroup = fit.length > 0 ? fit.reduce((n, g) => n + inp.worth(g), 0) / fit.length : 0;
+  if (meanGroup > 0) {
+    const holdAll = inp.stretches.reduce((n, s) => n + s.hold, 0);
+    const effort = inp.options.length > 0 ? Math.min(...inp.options.map((o) => o.enemy)) * FORCE.ratio * (1 + FORCE.echelonShare) : 0;
+    const all = Math.ceil(((holdAll + effort) / meanGroup) / (1 - FORCE.reserveShare));
+    const armour = Math.floor(all / FORCE_IN.armourPer);
+    m.wish = { infantry: Math.max(1, all - armour), armour, artillery: effort > 0 ? 1 : 0 };
+  }
   return plan;
 }

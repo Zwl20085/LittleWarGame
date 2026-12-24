@@ -214,6 +214,8 @@ export interface Battery {
   group?: number;
   supports?: number;
   postFor?: string;
+  /** Its guns still on their way to a post that replaced another within one task: they go there before they fire again. */
+  leaving?: number[];
 }
 
 export interface FireBoard {

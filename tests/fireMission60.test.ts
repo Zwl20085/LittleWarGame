@@ -372,7 +372,7 @@ describe('guns fire only at what is seen (the owner, 2026-12-24)', () => {
   const gun = (id: string, x: number): Unit => { const u = put(id, x); u.setup = 'set'; u.ammo = 1; u.moving = false; return u; };
   const mass = (): Unit[] => { const es = [put('infantry', 100, -10, 1), put('infantry', 100, 0, 1), put('infantry', 100, 10, 1)]; w.spatial.rebuild(w.aliveUnits); return es; };
   const shoot = (u: Unit, s: number): number => { const a = u.ammo; for (let i = 0; i < s * w.tickHz; i++) { w.tick++; updateWeapons(w, u); } return a - u.ammo; };
-  it('ships strict: sight now, the memory variant off', () => { expect(EYES).toEqual({ guns: true, memory: false }); });
+  it('ships strict: sight now', () => { expect(EYES).toEqual({ guns: true }); });
   for (const [id, x] of [['howitzer', -110], ['mortar', -60]] as const) it(`${id}: no target it does not see, in open mode too, however lately it was seen; one it sees; none again when sight is lost`, () => {
     expect(w.config.infoMode).toBe('open');
     const u = gun(id, x);

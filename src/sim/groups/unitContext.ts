@@ -57,8 +57,6 @@ export interface Ctx {
   readonly crossing: boolean;
   /** In a pillbox or bunker. */
   readonly housed: boolean;
-  /** Refit or work it is wanted for (asked once a think). */
-  duty(): Proposal | null;
 }
 
 /** A piece of fighting knowledge: what it wants, or null. */
@@ -80,7 +78,7 @@ export const isTank = (u: Unit): boolean => u.def.kind === 'vehicle';
 export const isCrew = (u: Unit): boolean => u.def.id === 'mg' || u.def.id === 'at_gun';
 export const isGun = (u: Unit): boolean => u.def.id === 'mortar' || u.def.id === 'howitzer';
 
-export function look(world: World, u: Unit, duty: (c: Ctx) => Proposal | null): Ctx {
+export function look(world: World, u: Unit): Ctx {
   const act = u.act6 ?? null;
   const task = u.order6 ?? null;
   const home = act?.home ?? { x: u.pos.x, z: u.pos.z };
@@ -101,15 +99,12 @@ export function look(world: World, u: Unit, duty: (c: Ctx) => Proposal | null): 
   const armed = u.primary !== null && (u.def.kind === 'infantry' || u.def.id === 'mg') && !u.routing && !u.mounted;
   if (armed && foe && (target || sn.underFire)) reportContact(world, u, foe, u.def.kind === 'infantry' && role.presses && !act?.driven);
   const order = groupOrder(world, u);
-  let known: Proposal | null | undefined;
-  const c: Ctx = {
+  return {
     world, u, act, task, area, facing, inside, sn, target, hit, role, order,
     passing: purpose === 'move' || (purpose === 'withdraw' && !inside),
     threat: target ? { x: target.pos.x, z: target.pos.z } : sn.enemyValue > 0 ? sn.threat : { x: mid.x + Math.cos(facing) * AHEAD_M, z: mid.z + Math.sin(facing) * AHEAD_M },
     goes: u.def.kind === 'infantry' && role.presses && order.role === 'assault' && order.go && u.moraleState !== 'pinned' && isFoot(order.target),
     crossing: crossingState(world, u) > 0,
     housed: garrisonCover(u) !== null,
-    duty: () => (known === undefined ? (known = duty(c)) : known),
   };
-  return c;
 }

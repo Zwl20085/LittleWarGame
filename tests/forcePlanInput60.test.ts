@@ -38,5 +38,15 @@ describe('the force plan in the world', () => {
     thinkForce(world, f);
     thinkForce(world, f);
     expect(groups.map((g) => `${g.id}:${g.task!.id}:${g.task!.revision}:${g.task!.kind}`).join(' ')).toBe(before);
+    // the look ran without the old fronts: stretches with lasting ids, the enemy entered by sight, the memory on the faction as plain data
+    const again = forceInput(world, f);
+    expect(again.stretches.length).toBeGreaterThan(0);
+    expect([...thinkForce(world, f)!.tasks.values()].some((t) => t.kind === 'hold' || t.kind === 'screen' || t.kind === 'attack')).toBe(true);
+    expect(again.stretches.map((s) => s.id)).toEqual(forceInput(world, f).stretches.map((s) => s.id));
+    expect(again.events).toEqual([]);
+    expect(f.forcePlan).toBeDefined();
+    expect(JSON.stringify(JSON.parse(JSON.stringify(f.forcePlan)))).toBe(JSON.stringify(f.forcePlan));
+    expect(f.forcePlan!.wish!.infantry).toBeGreaterThan(0);
+    expect(world.unitsOf(0).every((u) => u.intent === undefined || u.intent === null)).toBe(true);
   });
 });

@@ -1,3 +1,5 @@
+import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
+import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
@@ -413,6 +415,48 @@ describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
     expect(m.trace).toBe(0);
     // the old rule dropped it: 1,400 m from its front's line
     expect(dist(m.mid, s.front)).toBeGreaterThan(600);
+  });
+
+  it('6.0 battle groups (COMMAND6_AB.on): the group is the mission, key g<id>; guns as a battery, an attacking group as a party led toward its task area; nobody is fed with a front', () => {
+    const { world } = field();
+    COMMAND6_AB.on = true;
+    try {
+      const near = body(world, { x: 700, z: 500 }, 9);
+      const far = body(world, { x: 2100, z: 500 }, 9, 77);
+      const two = body(world, { x: 1300, z: 1200 }, 2);
+      const guns = Array.from({ length: 4 }, (_, i) => put(world, 0, 'howitzer', { x: 1700 + i * 20, z: 1250 }));
+      thinkGroups(world, world.factions[0]);
+      fresh(world);
+      const gNear = groupOf(world, near[0])!;
+      const gFar = groupOf(world, far[0])!;
+      const gTwo = groupOf(world, two[0])!;
+      const gGuns = groupOf(world, guns[0])!;
+      expect(new Set([gNear, gFar, gGuns]).size).toBe(3);
+      expect([...missionsOf(world, 0).keys()].sort()).toEqual([...new Set([gNear, gFar, gTwo, gGuns])].map((g) => `g${g.id}`).sort());
+      // (the old marks are not read: the axis intent of mission 77 makes no party; the two between are fed with their group, not with a front)
+      expect(missionOfUnit(world, far[0])!.kind).toBe('sectors');
+      expect(missionOfUnit(world, two[0])!.key).toBe(`g${gTwo.id}`);
+      expect(missionOfUnit(world, guns[0])!.kind).toBe('battery');
+      const m0 = missionOfUnit(world, far[0])!;
+      expect(m0.fed).toBe(true);
+      expect(m0.goal).toBeNull();
+      expect(dist(m0.point, m0.mid)).toBeLessThan(SUPPLY_FEED.backMaxM + 60);
+      // an attack farther east: a party now, with a goal (the middle of the task area)
+      setTask(world, gFar, { kind: 'attack', area: { a: { x: 2900, z: 300 }, b: { x: 2900, z: 700 }, depthM: 200 }, facing: 0, level: 2, byPlayer: false });
+      fresh(world);
+      const m1 = missionOfUnit(world, far[0])!;
+      expect(m1.key).toBe(`g${gFar.id}`);
+      expect(m1.kind).toBe('party');
+      expect(m1.goal).toEqual({ x: 2900, z: 500 });
+      // a truck goes out under the group's key
+      for (const u of [...near, ...two, ...guns]) u.ammo = 1;
+      for (const u of far) u.ammo = 0.1;
+      const t = truck(world);
+      fresh(world);
+      thinkConvoyTruck(world, t);
+      expect(t.truckState).toBe('out');
+      expect(truckMission(t)).toBe(`g${gFar.id}`);
+    } finally { COMMAND6_AB.on = false; }
   });
 
   it('a truck is sent to the mission that needs it and carries its key; none is sent to a mission that is cut off, and one on the way turns back', () => {

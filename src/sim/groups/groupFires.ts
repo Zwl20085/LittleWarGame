@@ -1,9 +1,12 @@
+import { goalLost } from '../behaviorUtil';
 import { selectTarget } from '../combat';
-import { enlist, fireBoard, hqFires, missionOf, openMission, standsAt, stepFire } from '../fireMission';
+import { endMission, enlist, fireBoard, hqFires, missionOf, openMission, standsAt, stepFire } from '../fireMission';
 import { defSpots, planCounterBattery, prepSpots, spareShells } from '../firePlan';
 import { FIRE, FIRE_AB, missionLive, type Battery, type FireBoard, type FireMission } from '../fireTable';
 import { enemyDistance } from '../frontai';
 import { supplyBinds } from '../supplyBudget';
+import { burstsNear } from '../tacticsFire';
+import { TACTICS } from '../tacticsTable';
 import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
@@ -25,7 +28,10 @@ import { inArea, unitTaskOf } from './groupExec';
  * takes any artillery group, and needs no observer.
  *
  * WHERE THE GUNS STAND: inside the area of the task, at a place from which they reach the supported ground. It is chosen
- * again only on an event: the task changed, the enemy came near, or the ground to be reached is out of range from it.
+ * again only on an event: the task changed, the enemy came near, the ground to be reached is out of range from it, or the
+ * battery is SHELLED: it has fired from there and shells have come down on it. Then it breaks off the HQ's mission (not the
+ * player's: that one is fired first) and goes to another place in the area, a gun displacement (TACTICS.displaceGunM) or
+ * more from the old one, before it fires again. No clock: a battery nobody answers stays.
  * `firingArea` is what the HQ gives as that area. A gun gets a PROPOSAL (`proposeGun`), never an order to walk.
  *
  * Nothing here reads the old Front, and there is no time constant of its own.
@@ -69,35 +75,55 @@ function muster(world: World, f: Faction, b: FireBoard): void {
     for (const u of us) enlist(u, b);
     t.supports = g.task?.kind === 'support' ? g.task.supports : undefined;
     if (us.length > 0 && g.task?.kind === 'support') layPost(world, f, b, t, g.task, us);
+    const at = t;
+    if (t.leaving) t.leaving = t.leaving.filter((id) => us.some((u) => u.id === id && onTheWay(world, at, u)));
   }
+}
+
+const BURST = { x: 0, z: 0 };
+/** It has fired from this post, and since then shells have come down on one of its guns (the beaten zone of tacticsFire.displacement). */
+const shelled = (world: World, t: Battery, us: readonly Unit[]): boolean =>
+  us.some((u) => u.lastFiredAt > t.movedAt && burstsNear(world, u.pos, TACTICS.beatenR, Math.min(TACTICS.beatenS, world.time - t.movedAt), BURST) >= TACTICS.beatenBursts);
+
+/** Not at its place yet, and it can get there. */
+function onTheWay(world: World, t: Battery, u: Unit): boolean {
+  const p = seatOf(world, t, u);
+  return p !== null && dist(u.pos, p) > FIRE.gunGapM / 4 && !goalLost(u, p, 1);
 }
 
 /** The place inside the task's area; kept until an event takes its reason away. */
 function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: GroupTask, us: readonly Unit[]): void {
   const cur = missionOf(b, t.mission);
-  if (cur && missionLive(cur)) return; // (the player's mission may have taken it out of its area: until that is over)
+  const busy = !!cur && missionLive(cur);
+  if (busy && cur.kind === 'player') return; // (it may have taken the battery out of its area: until that is over)
+  const hit = t.post !== null && shelled(world, t, us);
+  if (busy && !hit) return;
   const w = us[0].primary!;
   const sup = t.supports === undefined ? undefined : groupById(world, t.supports)?.task;
   const aim = sup ? mid(sup.area) : toward(mid(task.area), task.facing, w.range * FIRE.reach);
   const inReach = (p: V2): boolean => dist(p, aim) <= w.range * FIRE.reach && dist(p, aim) >= w.minRange;
   const sound = (p: V2): boolean => inArea(p, task.area) && enemyDistance(world, f.id, p) >= FIRE.enemyM * 0.6;
   const key = `${task.id}:${task.revision}`;
-  if (t.post && t.postFor === key && sound(t.post) && inReach(t.post)) return;
+  const old = t.post;
+  const same = t.postFor === key;
+  if (old && same && sound(old) && inReach(old) && !hit) return;
   const c = { x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, z: us.reduce((n, u) => n + u.pos.z, 0) / us.length };
   const { a, b: e } = task.area;
   let best: { p: V2; s: number; reach: boolean } | null = null;
   for (const k of [0.5, 0.25, 0.75, 0, 1]) for (const d of [0, -0.6, 0.6]) {
     const q = standsAt(world, f, toward({ x: a.x + (e.x - a.x) * k, z: a.z + (e.z - a.z) * k }, task.facing, d * task.area.depthM), null);
-    if (!q || !inArea(q, task.area)) continue;
+    if (!q || !inArea(q, task.area) || (hit && dist(q, old!) < TACTICS.displaceGunM)) continue;
     const reach = inReach(q);
     const s = dist(q, c);
     if (!best || (reach && !best.reach) || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
   }
   t.postFor = key;
   t.facing = headingTo(best?.p ?? c, aim);
-  if (!best || (t.post && sound(t.post) && !best.reach)) return; // (nowhere better in this area)
+  if (!best || (old && sound(old) && !best.reach)) return; // (nowhere better in this area)
   t.post = best.p;
   t.movedAt = world.time;
+  t.leaving = old && same ? us.map((u) => u.id) : undefined;
+  if (busy) endMission(world, cur, cur.fired > 0 ? 'done' : 'cancelled', 'shelled');
 }
 
 // ---------------------------------------------------------------- missions for the supported group
@@ -195,6 +221,8 @@ export function proposeGun(world: World, u: Unit): Proposal | null {
   const m = missionOf(b, t.mission);
   const seat = seatOf(world, t, u);
   const away = !!seat && dist(u.pos, seat) > FIRE.seatM;
+  // (a `fight`: it stands in its area already, so no `place` would be asked for)
+  if (t.leaving?.includes(u.id) && onTheWay(world, t, u)) return { kind: 'fight', by: 'groupFires.leave', to: seat, targetId: null, worth: 3, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.displacing' };
   if (m && missionLive(m) && m.guns.includes(u.id)) {
     if (u.fireOrder) u.targetId = null; else selectTarget(world, u, null);
     return { kind: 'fight', by: 'groupFires.mission', to: null, targetId: u.targetId, worth: 2, endsOn: ['jobDone', 'taskChanged', 'shelled'], status: set ? 'status.barrage' : 'status.settingUp' };

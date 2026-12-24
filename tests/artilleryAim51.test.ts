@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildGameData } from '../src/data/loader';
 import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, crewBlastMul, gunStay, massAim, standScore, steadyWorth } from '../src/sim/artilleryAim';
-import { DISPERSION } from '../src/sim/config';
 import { autoCap, CAP_RAMP, CAP_RAMP_AB } from '../src/sim/production';
 import { createMatch } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';

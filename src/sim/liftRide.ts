@@ -1,3 +1,5 @@
+import { groupOf } from './groups/battleGroups';
+import { COMMAND6_AB } from './groups/contracts';
 import { cutAt } from './supplyState';
 import { sweepRide } from './duelSweep';
 import { rearRide } from './tasks';
@@ -106,7 +108,8 @@ function liftable(world: World, u: Unit): boolean {
  */
 export function offerLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !liftable(world, u) || u.routing || u.manual) return false;
-  const front = frontById(world.factions[u.owner], u.frontId)?.front;
+  // (6.0 battle groups: to where its group stands)
+  const front = COMMAND6_AB.on ? groupOf(world, u)?.centre : frontById(world.factions[u.owner], u.frontId)?.front;
   if (!front || dist(u.pos, front) < LIFT.minTripM) return false;
   if (cutAt(world, u.owner, front)) return false; // 6.0 stage D: no lift into ground that is cut off
   return issue(world, u);

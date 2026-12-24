@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './groups/contracts';
 import { supplyDefers, supplyReserveM } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, trySpend } from './economy';
@@ -69,7 +70,7 @@ function threatened(world: World, f: number, p: V2): boolean {
  * has to rearm elsewhere). Null = no free slot anywhere.
  */
 export function pickPlace(world: World, f: Faction, facility: string, frontId: number): { place: Place; slot: number } | null {
-  const front = frontById(f, frontId)?.front ?? world.cityOf(f.id).exit;
+  const front = (COMMAND6_AB.on ? null : frontById(f, frontId)?.front) ?? world.cityOf(f.id).exit;
   // 5.1 muster rule: every unit rolls out of the capital, so a place buys no proximity and a forward
   // queue is the one lost when its town falls: the capital first, then the towns nearest it.
   const rear = musterRules(world) !== null;
@@ -208,6 +209,8 @@ function startOrder(world: World, f: Faction, def: UnitDef, at: { place: Place; 
  * theatre.ts). 2.2 (V22_SPEC §7): a tank goes to the main effort the directive names (armour.armourFront).
  */
 export function pickFront(world: World, f: Faction, unitId?: string): number {
+  // (6.0 battle groups: no front is chosen, the register gives the unit a group: groups/arrivals.ts. The number is only the unit's old label until the cut-over.)
+  if (COMMAND6_AB.on) return f.mainFront;
   if (unitId && isTankId(unitId)) {
     const main = armourFront(world, f);
     if (main >= 0) return main;
@@ -245,7 +248,7 @@ function scheduleOrders(world: World, f: Faction): void {
   for (let i = 0; i < f.manualQueue.length; i++) {
     const q = f.manualQueue[i];
     const def = world.data.units.get(q.unitId)!;
-    const frontId = q.frontId >= 0 && f.fronts.some((x) => x.id === q.frontId) ? q.frontId : pickFront(world, f, q.unitId);
+    const frontId = !COMMAND6_AB.on && q.frontId >= 0 && f.fronts.some((x) => x.id === q.frontId) ? q.frontId : pickFront(world, f, q.unitId);
     let at: { place: Place; slot: number } | null = null;
     if (q.placeId) {
       // Queued at a chosen place (town panel): waits for that place's slot; dropped if the place is lost.
@@ -428,7 +431,7 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;
-      const frontId = frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId);
+      const frontId = !COMMAND6_AB.on && frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId);
       const out = gateRollOut(world, f, o, frontId, queued, muster);
       if (!out) continue;
       registerMuster(world, spawnOrder(world, f, o, out.pos, frontId), out.gate);
@@ -436,7 +439,7 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
       const at = placeRollOut(world, f, o);
       if (!at) continue;
       // The order's front may have been dissolved while it was in production (theatre.ts).
-      spawnOrder(world, f, o, at, frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
+      spawnOrder(world, f, o, at, !COMMAND6_AB.on && frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
     }
     f.orders.splice(i, 1);
     i--;

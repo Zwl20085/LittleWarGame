@@ -1,5 +1,5 @@
 import { dist, type V2 } from '../vec';
-import type { Area, BattleGroup, GroupTask, GroupTaskKind, Level } from './contracts';
+import type { Area, BattleGroup, GroupKind, GroupTask, GroupTaskKind, Level } from './contracts';
 import type { StretchBook, StretchEvent } from './stretches';
 
 /**
@@ -123,6 +123,8 @@ export interface PlanMemory {
   enemyAt?: Record<number, { s: number; v: number; armour: boolean }>;
   told?: Record<number, string>;
   regIds?: Record<number, number>;
+  /** How many groups of each kind the plan wants (production reads it: groupProduction.ts). */
+  wish?: Partial<Record<GroupKind, number>>;
 }
 export const newPlanMemory = (): PlanMemory => ({ seq: 1, tasks: {}, given: {}, went: {}, op: null, failed: {}, resStretch: null });
 
@@ -340,7 +342,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const was = m.given[g.id] ?? '';
     if (g.state === 'blocked' && was === n.key && isOp(n)) return Infinity; // (it could not: not the same again)
     // (against known armour no infantry group without anti-tank weapons goes first)
-    if (n.armour && n.echelon === 0 && g.kind === 'infantry' && !((g.have?.at ?? 0) > 0)) return Infinity;
+    if (n.armour && n.echelon === 0 && g.kind === 'infantry' && !((g.have?.at_gun ?? 0) > 0)) return Infinity;
     let c = dist(g.centre, n.axis && isOp(n) ? n.axis[0] : mid(n.area));
     if (g.state === 'engaged') c += FORCE.engagedCostM;
     if (op && g.state !== 'blocked' && (was.startsWith(`attack:${op.option.id}`) || was.startsWith(`exploit:${op.option.id}`))) c += FORCE.opCostM;

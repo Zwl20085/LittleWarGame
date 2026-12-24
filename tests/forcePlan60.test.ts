@@ -181,7 +181,7 @@ describe('the force plan: need is a risk budget', () => {
   });
   it('against known armour no infantry group without anti-tank weapons goes first; over a river the effort is stronger', () => {
     const groups = line(6, 1, 6);
-    for (const g of groups) g.have = { squads: 8, at: g.id % 2 };
+    for (const g of groups) g.have = { infantry: 8, at_gun: g.id % 2 }; // (the register's slot names: battleGroups.slotOf)
     const p = planForce(input(groups, [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [{ ...single(1, 2, 1.5 * W), armour: true }]), newPlanMemory());
     expect(p.main!.first[0].length).toBeGreaterThanOrEqual(3);
     for (const id of p.main!.first[0]) expect(id % 2).toBe(1);

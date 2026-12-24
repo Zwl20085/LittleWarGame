@@ -8,6 +8,8 @@ import { inArea } from '../src/sim/groups/groupExec';
 import { firingArea, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
 import { OPS } from '../src/sim/operations';
 import { updateVisibility } from '../src/sim/sim';
+import { noteShellBurst } from '../src/sim/shelter';
+import { TACTICS } from '../src/sim/tacticsTable';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import { at, clear, openField, squad } from './fixtures/firefight';
@@ -87,6 +89,60 @@ describe('where the guns stand', () => {
     us[0].pos = { ...p.to! };
     expect(proposeGun(w, us[0])!.kind).toBe('idle');
     w.frontInfo[0].enemyDist[0] = far;
+  });
+});
+
+describe('a battery that is answered', () => {
+  const setup = (): { us: Unit[]; g: BattleGroup; s: BattleGroup } => {
+    w.frontInfo[0].enemyDist[0] = 400;
+    enemies();
+    const s = group('infantry', [put('infantry', 11.5)], task('hold', strip(11.5, 40)));
+    const { us, g } = guns(s, -100);
+    g.task = task('support', { a: at(f, -100, -90), b: at(f, -100, 90), depthM: 30 }, { supports: s.id });
+    return { us, g, s };
+  };
+  const shells = (p: V2, n = TACTICS.beatenBursts): void => { for (let i = 0; i < n; i++) noteShellBurst(w, p); };
+  afterEach(() => { w.frontInfo[0].enemyDist[0] = 100; });
+  it('fired and shelled: it breaks off, goes to another place in its area, and fires again from there', () => {
+    const { us, g } = setup();
+    run(8);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post!;
+    const m = live('defensive')!;
+    expect(m.fired).toBeGreaterThan(0);
+    run(20);
+    expect(b.post).toBe(post); // firing alone does not move it, however long
+    shells(us[0].pos);
+    run(1);
+    expect(b.post).not.toBe(post);
+    expect(inArea(b.post!, g.task!.area)).toBe(true);
+    expect(dist(b.post!, post)).toBeGreaterThanOrEqual(TACTICS.displaceGunM);
+    const p = proposeGun(w, us[0])!;
+    expect(p).toMatchObject({ kind: 'fight', by: 'groupFires.leave', targetId: null });
+    const next = b.post;
+    for (const u of us) u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) };
+    run(2);
+    expect(b.leaving).toEqual([]);
+    expect(b.post).toBe(next);
+    expect(proposeGun(w, us[0])!.by).not.toBe('groupFires.leave');
+  });
+  it('not before it has fired; and the player\'s barrage is fired first', () => {
+    const { us, s } = setup();
+    w.unitAlive(s.members[0])!.hp = 0;
+    for (const u of us) u.ammo = 0;
+    run(2);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post;
+    shells(us[0].pos);
+    run(2);
+    expect(b.post).toBe(post);
+    for (const u of us) u.ammo = 1;
+    const p = at(f, 110, 50);
+    const r = openMission(w, me, { kind: 'player', shape: { a: p, b: p, halfW: 20 }, rounds: 2 });
+    if (!r.ok) throw new Error(r.reason);
+    run(40, () => { if (r.mission.fired > 0) { if (missionLive(r.mission)) expect(b.post).toBe(post); shells(us[0].pos); } });
+    expect(r.mission.fired).toBe(8);
+    expect(b.post).not.toBe(post);
   });
 });
 

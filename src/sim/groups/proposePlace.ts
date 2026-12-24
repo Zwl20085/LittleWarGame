@@ -81,7 +81,7 @@ function postOf(c: Ctx): V2 | null {
 }
 
 const GO = ['arrived', 'blocked', 'taskChanged', 'broken'] as const;
-const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed && c.inside) && c.duty() === null;
+const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed && c.inside);
 
 const place: Proposer = {
   by: 'place.area', kind: 'place',
@@ -94,7 +94,6 @@ const place: Proposer = {
     const p = postOf(c);
     return p && { to: p, status: c.task!.purpose === 'withdraw' ? 'status.fallingBack' : c.task!.purpose === 'take' ? 'status.advancing' : 'status.positioning', worth: 1, endsOn: GO };
   },
-  over: (c) => c.duty() !== null,
 };
 
 /** A tank does not drive alone into a town or wood near the enemy: it waits at the edge until foot is with it. */
@@ -125,7 +124,6 @@ const march: Proposer = {
     const p = postOf(c);
     return p && { to: p, status: 'status.advancing', worth: 1, endsOn: GO };
   },
-  over: (c) => c.duty() !== null,
 };
 
 const idle: Proposer = {

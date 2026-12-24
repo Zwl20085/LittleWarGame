@@ -16,9 +16,10 @@ import type { World } from '../world';
 import { needsRetreat } from '../behavior';
 import { ROUT } from '../routTactics';
 import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
-import { DUTY, REFIT_WORK } from './proposeDuty';
+import { DUTY } from './proposeDuty';
 import { FIGHT6 } from './proposeFight';
 import { PLACES } from './proposePlace';
+import { WORK } from './proposeWork';
 import { stillDriven, SURVIVE } from './proposeSurvive';
 import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
 
@@ -36,7 +37,7 @@ let made: Table | null = null;
 /** (Built at the first think: the proposers and behavior.ts import each other.) */
 function table(): Table {
   if (made) return made;
-  const all: readonly Proposer[] = [...SURVIVE, ...FIGHT6, ...PLACES, ...DUTY];
+  const all: readonly Proposer[] = [...SURVIVE, ...FIGHT6, ...PLACES, ...DUTY, ...WORK];
   return (made = { byName: new Map(all.map((p) => [p.by, p])), byKind: new Map(ACTION_ORDER.map((k) => [k, all.filter((p) => p.kind === k)])) });
 }
 
@@ -72,7 +73,7 @@ function happened(c: Ctx, act: Act6): ActionEnd | null {
     closeEnemy: () => !act.close && closeFoe(c),
     taskChanged: () => (c.task?.revision ?? -1) !== act.revision,
     broken: () => u.routing || (!u.fixed && act.p.by !== 'survive.retire' && needsRetreat(world, u)),
-    refilled: () => c.duty() === null,
+    refilled: () => u.ammo >= world.data.rules.supply.return_ammo_ratio,
     jobDone: () => table().byName.get(act.p.by)?.over?.(c) ?? false,
   };
   for (const e of act.p.endsOn) if (is[e]()) return e;
@@ -141,11 +142,7 @@ function carryOut(c: Ctx, act: Act6): void {
 export function thinkUnit6(world: World, u: Unit): void {
   if (u.hp <= 0) return;
   setOwnClock(world.time);
-  const duty = (c: Ctx): Proposal | null => {
-    for (const p of REFIT_WORK) { const q = ask(p, c); if (q) return q; }
-    return null;
-  };
-  const c = look(world, u, duty);
+  const c = look(world, u);
   if (u.fixed) return;
   if (u.behavior === 'evacuate') return stop(u);
   let act = u.act6;
