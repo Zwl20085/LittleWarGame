@@ -10,6 +10,7 @@ import { SOLDIER_SCALE } from '../unitModels';
 import { MOVE_SPEED, RUN_SPEED, type PoseInput } from './animClips';
 import { coverSlots, fightPosture, FIGHTS, firingMask, wallFacing } from './squadCover';
 import type { InstanceBatch } from '../instancing';
+import { LAUNCHER_MAN } from './kits';
 import type { SoldierArt } from './soldierArt';
 import { HALF_LOD, MEMBER_STRIDE, UnitArt } from './unitArt';
 import { keepMenOnDeck } from './deckMen';
@@ -57,29 +58,30 @@ function drawArtSquad(h: ViewHost, art: SoldierArt, v: UnitView, u: Unit, n: num
   const gunner = v.spec.gunner !== null;
   const v0 = UnitArt.variant(art, 0, gunner, v.spec.soldier);
   const v1 = UnitArt.variant(art, 1, gunner, v.spec.soldier);
-  const vr = UnitArt.variant(art, 2, gunner, v.spec.soldier);
+  const v2 = UnitArt.variant(art, LAUNCHER_MAN, gunner, v.spec.soldier, u.launcher);
+  const vr = UnitArt.variant(art, LAUNCHER_MAN + 1, gunner, v.spec.soldier);
   let walking = false;
   for (let k = 0; k < n; k++) if (_draw[k * DRAW_STRIDE + 6] > MOVE_SPEED) { walking = true; break; }
   // Stage 11: a moving squad keeps its slots and rewrites its soldiers' places (every frame, or
   // every other frame at half rate); `?unitslim=off` re-appends everything every frame instead.
   if (walking && ua.liveGroups) {
     // With Variant A the full frames always rewrite (the frames between are the squad's shift).
-    drawHalfRate(ua, art, v, u, n, firing, v0, v1, vr, !ua.spread && halfRateFor(ua.halfRate, dt, ua.squadLevel(v.id), h.selected.has(v.id)));
+    drawHalfRate(ua, art, v, u, n, firing, v0, v1, v2, vr, !ua.spread && halfRateFor(ua.halfRate, dt, ua.squadLevel(v.id), h.selected.has(v.id)));
     return;
   }
   if (walking) {
     for (let k = 0; k < n; k++) {
       const d = k * DRAW_STRIDE;
-      ua.drawSoldierAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], shoots(firing, k), k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed);
+      ua.drawSoldierAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], shoots(firing, k), k === 0 ? v0 : k === 1 ? v1 : k === LAUNCHER_MAN ? v2 : vr, v.color, SOLDIER_SCALE, u.vseed);
     }
     return;
   }
-  const key = squadKey(_draw, n, firing);
+  const key = squadKey(_draw, n, firing) + (u.launcher ? 0.5 : 0);
   if (ua.reuseGroup(art, v.id, n, key)) return;
   const start = ua.groupStartOf(art, v, n);
   for (let k = 0; k < n; k++) {
     const d = k * DRAW_STRIDE;
-    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : k === LAUNCHER_MAN ? v2 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
   }
   ua.freezeGroup(art, v.id, n, key, start);
 }
@@ -98,21 +100,21 @@ export function halfRateFor(on: boolean, dt: number, level: number, selected: bo
  * are animated and written every other frame, in their kept slots (UnitArt.halfStep). A paused
  * frame (dt 0) never comes here, so the paused path is unchanged.
  */
-function drawHalfRate(ua: UnitArt, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: number, v0: number, v1: number, vr: number, half: boolean): void {
+function drawHalfRate(ua: UnitArt, art: SoldierArt, v: UnitView, u: Unit, n: number, firing: number, v0: number, v1: number, v2: number, vr: number, half: boolean): void {
   // Firing starts and stops change the clips, which the clock versions carry (no redraw).
   const mode = ua.halfStep(art, v.id, n, 0, half);
   if (mode === 'skip') return;
   if (mode === 'rewrite') {
     for (let k = 0; k < n; k++) {
       const d = k * DRAW_STRIDE;
-      ua.rewriteMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
+      ua.rewriteMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : k === LAUNCHER_MAN ? v2 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
     }
     return;
   }
   const start = ua.groupStartOf(art, v, n);
   for (let k = 0; k < n; k++) {
     const d = k * DRAW_STRIDE;
-    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
+    ua.drawGroupMemberAt(art, v.id, n, k, _draw, d, POSTURES[_draw[d + 5]], k === 0 ? v0 : k === 1 ? v1 : k === LAUNCHER_MAN ? v2 : vr, v.color, SOLDIER_SCALE, u.vseed, shoots(firing, k));
   }
   ua.keepHalf(art, v.id, n, 0, start);
 }
@@ -332,7 +334,7 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   if (v.settled && v.drawn && !moving && v.cacheSpread === tw && v.cacheN === n && v.cacheSit === drawn && v.cacheX === v.x && v.cacheZ === v.z && v.cacheFace === restFace) {
     if (art) {
       const t0 = markStart();
-      h.art!.drawCachedSquad(art, v, n, firing, u.vseed);
+      h.art!.drawCachedSquad(art, v, n, firing, u.vseed, u.launcher);
       markEnd('squadArt', t0);
     }
     for (let k = 0; k < n; k++) {

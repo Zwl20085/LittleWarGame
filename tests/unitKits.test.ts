@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { chooseClip } from '../src/render/units/animClips';
 import { crewPosture, crewVariant, gunElevation, kitVariant, setupAmount } from '../src/render/units/kits';
@@ -12,6 +13,15 @@ describe('soldier kit per unit type (stage 4)', () => {
     expect(kitVariant(V, 1, 'engineer', false)).toBe(32);
     expect(kitVariant(V, 3, 'recon', false)).toBe(64);
     expect(kitVariant(V, 0, 'recon', false)).toBe(4);
+  });
+
+  it('gives one man of a squad with a rocket launcher the launcher (6.0), and only him', () => {
+    const L = { ...V, launcher: 512 };
+    expect([0, 1, 2, 3].map((k) => kitVariant(L, k, 'rifle', true, true))).toEqual([4, 2, 512, 1]);
+    expect(kitVariant(L, 2, 'rifle', true, false)).toBe(1);
+    expect(kitVariant(V, 2, 'rifle', true, true)).toBe(1); // an older asset
+    const shipped = JSON.parse(readFileSync('public/assets/units/rifleman.json', 'utf8')) as { variants: Record<string, number> };
+    expect(shipped.variants.launcher).toBe(512);
   });
 
   it('falls back to the rifleman on an older asset without the role kits', () => {

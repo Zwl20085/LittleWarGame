@@ -13,6 +13,7 @@ import { armourFront, isTankId } from './armour';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
 import { fillRounds } from './rounds';
+import { groupShares } from './groups/groupProduction';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -144,6 +145,8 @@ export function normalizedWeights(world: World, f: Faction): Map<string, number>
     out.set(id, w);
     sum += w;
   }
+  const byGroups = groupShares(world, f, out); // 6.0 battle groups: an AI side builds what its groups miss (groups/groupProduction.ts)
+  if (byGroups) return byGroups;
   if (sum > 0) for (const [k, v] of out) out.set(k, v / sum);
   return out;
 }

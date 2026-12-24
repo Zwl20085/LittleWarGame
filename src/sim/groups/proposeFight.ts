@@ -1,0 +1,118 @@
+import { waitsForSide } from '../armourFacing';
+import { gunStay } from '../artilleryAim';
+import { wayPoint } from '../assaultWay';
+import { roundCasemate } from '../beltTactics';
+import { canAssault, stepAssault } from '../closeAssault';
+import { holdsGun, mayWait, noteTarget, sightedTarget } from '../crewHold';
+import { hidden } from '../rocketTeam';
+import { housedIn, leaveHouse } from '../shelter';
+import { bestPosition } from '../squadPosition';
+import { REFLEX } from '../squadTable';
+import { claimSpot, inOpen } from '../tacticsCover';
+import { atHoldsFire, movesUp, standoff } from '../tacticsThreat';
+import { dist } from '../vec';
+import { asked } from './ask';
+import { proposeGun } from './groupFires';
+import { inArea } from './groupExec';
+import { choosePlace } from './proposePlace';
+import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
+
+/** The fight, by arm. A body on the march fights only when it is shot at. */
+
+/** The last rush of an assault: it may fire as it runs. */
+const RUSH = 'status.bounding';
+const STAND = ['targetGone', 'taskChanged', 'broken', 'jobDone'] as const;
+const mayFight = (c: Ctx): boolean => !c.crossing && !c.u.mounted && c.u.primary !== null && (!c.passing || c.hit);
+const isSquad = (c: Ctx): boolean => c.u.def.kind === 'infantry';
+
+/** Its turn, the enemy held down: forward, and in with grenades. It follows the enemy. */
+const assault: Proposer = {
+  by: 'fight.assault', kind: 'fight', live: true,
+  propose: (c) => {
+    const { world, u, order } = c;
+    const t = order.target;
+    if (!c.goes || !t || c.passing || c.crossing || (c.inside && !inArea(t.pos, c.area))) return null;
+    if (housedIn(world, u) >= 0) leaveHouse(world, u);
+    if (!canAssault(world, u, t)) return { to: wayPoint(world, u, t, order.rank), status: 'status.bounding', worth: 3, endsOn: ['broken', 'taskChanged'] };
+    let step = 'run';
+    const a = asked(u, () => (step = stepAssault(world, u, t)) !== 'off');
+    return a && { to: a.to, status: step === 'run' ? RUSH : 'status.engaging', worth: 3, endsOn: ['broken', 'taskChanged'] };
+  },
+};
+
+/** In contact: once the best place near by in its area, then it stands and fires until the target is gone or its turn comes. */
+const stand: Proposer = {
+  by: 'fight.stand', kind: 'fight',
+  propose: (c) => {
+    const { world, u, target: t } = c;
+    if (!isSquad(c) || !mayFight(c)) return null;
+    const near = t !== null && (!u.moving || dist(u.pos, t.pos) <= u.primary!.range * REFLEX.haltK);
+    if (!near && !c.hit) return null;
+    const open = inOpen(world, u);
+    if (t && open && !c.hit && c.act?.p.by !== 'fight.stand' && u.moraleState !== 'pinned' && !c.housed) {
+      const p = bestPosition(world, u, { anchor: u.pos, leashM: c.role.leashM, threat: c.threat, target: t, reachM: REFLEX.coverReachM, inside: c.inside ? (q) => inArea(q, c.area) : undefined });
+      if (p) {
+        claimSpot(world, u, p);
+        return { to: p, status: 'status.toCover', worth: 1, endsOn: ['arrived', 'blocked', ...STAND] };
+      }
+    }
+    return { to: null, status: u.moraleState !== 'normal' ? 'status.suppressed' : open ? 'status.engaging' : 'status.engagingFromCover', worth: 1, endsOn: t ? STAND : ['targetSeen', 'taskChanged', 'broken', 'jobDone'] };
+  },
+  over: (c) => c.goes || (c.target === null && !c.hit),
+};
+
+/** Machine gun, anti-tank gun: it sets up for what it sees and stays on the gun. Whether it holds its fire is asked anew each time. */
+const crew: Proposer = {
+  by: 'fight.crew', kind: 'fight', live: true,
+  propose: (c) => {
+    const { world, u, sn } = c;
+    if (!isCrew(u) || !mayFight(c)) return null;
+    const t = sightedTarget(world, u, c.target);
+    if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
+    noteTarget(world, u);
+    const waits = (atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire));
+    if (!waits && u.setup !== 'set' && dist(u.pos, t.pos) >= u.primary!.range * 0.95) return null;
+    return { to: null, status: waits ? 'status.holdFire' : u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'], targetId: waits ? null : t.id };
+  },
+};
+
+/** Mortar, and a howitzer without a mission: from where it stands; after its salvos to another place in its area. */
+const gun: Proposer = {
+  by: 'fight.gun', kind: 'fight', live: true,
+  propose: (c) => {
+    const { world, u, target: t } = c;
+    if (!isGun(u) || c.passing || c.crossing || u.mounted) return null;
+    const g = proposeGun(world, u);
+    if (g) return g.kind === 'fight' ? { to: g.to, status: g.status, worth: g.worth, endsOn: ['taskChanged', 'broken'], targetId: g.targetId } : null;
+    if (!t || (!c.inside && u.setup === 'packed')) return null;
+    return { to: null, status: u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'] };
+  },
+};
+const scoot: Proposer = {
+  by: 'fight.scoot', kind: 'fight',
+  propose: (c) => {
+    const { u } = c;
+    if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < gunStay(u).salvos || proposeGun(c.world, u)) return null;
+    u.salvos = 0;
+    const p = choosePlace(c, u.pos);
+    return p && { to: p, status: 'status.relocating', worth: 5, endsOn: ['arrived', 'blocked', 'taskChanged', 'broken'], targetId: null };
+  },
+};
+
+/** A tank halts to fire when it outranges its man or holds ground; attacking it fires as it goes. */
+const tank: Proposer = {
+  by: 'fight.tank', kind: 'fight', live: true,
+  propose: (c): Want | null => {
+    const { world, u, target: t } = c;
+    if (!isTank(u) || !mayFight(c)) return null;
+    const round = asked(u, () => roundCasemate(world, u));
+    if (round) return { to: round.to, status: round.status, worth: 4, endsOn: ['broken', 'taskChanged'] };
+    if (standoff(u, t)) return { to: null, status: 'status.standoff', worth: 3, endsOn: ['broken', 'taskChanged'] };
+    const up = asked(u, () => movesUp(world, u, t, c.sn, middle(c.area)));
+    if (up?.to && (c.task?.purpose === 'take' || inArea(up.to, c.area))) return { to: up.to, status: up.status, worth: 2, endsOn: ['broken', 'taskChanged'] };
+    if (t && c.task?.purpose !== 'take' && dist(u.pos, t.pos) < u.primary!.range * 0.9) return { to: null, status: 'status.engaging', worth: 1, endsOn: ['broken', 'taskChanged'] };
+    return null;
+  },
+};
+
+export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank];

@@ -1,0 +1,164 @@
+import { faceDanger } from '../armourFacing';
+import { goalLost } from '../behaviorUtil';
+import { goalState } from '../goalState';
+import { moveTo, stop } from '../movement';
+import { updateState } from '../squadState';
+import { ASSAULT, type CombatState } from '../squadTable';
+import { burstsNear } from '../tacticsFire';
+import { TACTICS } from '../tacticsTable';
+import { commitFire } from '../tacticsTarget';
+import { faceThreat } from '../tacticsThreat';
+import type { Unit } from '../types';
+import { setOwnClock } from '../unitIntent';
+import { dist } from '../vec';
+import type { World } from '../world';
+import { needsRetreat } from '../behavior';
+import { ROUT } from '../routTactics';
+import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
+import { DUTY, REFIT_WORK } from './proposeDuty';
+import { FIGHT6 } from './proposeFight';
+import { PLACES } from './proposePlace';
+import { stillDriven, SURVIVE } from './proposeSurvive';
+import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
+
+/**
+ * 6.0 THE UNIT'S ACTION (docs/ARCHITECTURE_6.md 3.3-3.5, contracts.ts). In: Unit.order6, an area with a purpose. The
+ * proposers (propose*.ts) say what they would do and why; `thinkUnit6` picks one by ACTION_ORDER and worth, and it alone
+ * moves the unit, gives it its target and its status.
+ *
+ * The chosen action (Unit.act6) goes on until one of the events it `endsOn`, or until a proposal of an earlier kind
+ * appears. A think that comes round changes nothing. (A `live` proposer follows a thing that moves, or works step by
+ * step: it is asked again, and ends when it has nothing more to say.)
+ */
+interface Table { readonly byName: ReadonlyMap<string, Proposer>; readonly byKind: ReadonlyMap<ActionKind, readonly Proposer[]> }
+let made: Table | null = null;
+/** (Built at the first think: the proposers and behavior.ts import each other.) */
+function table(): Table {
+  if (made) return made;
+  const all: readonly Proposer[] = [...SURVIVE, ...FIGHT6, ...PLACES, ...DUTY];
+  return (made = { byName: new Map(all.map((p) => [p.by, p])), byKind: new Map(ACTION_ORDER.map((k) => [k, all.filter((p) => p.kind === k)])) });
+}
+
+const ARRIVED_M = 4;
+const BURST = { x: 0, z: 0 };
+
+function ask(p: Proposer, c: Ctx): Proposal | null {
+  const w = p.propose(c);
+  return w && { kind: p.kind, by: p.by, to: w.to, targetId: w.targetId === undefined ? c.target?.id ?? null : w.targetId, worth: w.worth, endsOn: w.endsOn, status: w.status };
+}
+
+function bestOf(kind: ActionKind, c: Ctx): Proposal | null {
+  let best: Proposal | null = null;
+  for (const p of table().byKind.get(kind)!) {
+    const q = ask(p, c);
+    if (q && (!best || q.worth > best.worth)) best = q;
+  }
+  return best;
+}
+
+const closeFoe = (c: Ctx): boolean => c.sn.nearest !== null && c.sn.nearestD <= ROUT.closeM;
+
+/** The events a running action may end on. */
+function happened(c: Ctx, act: Act6): ActionEnd | null {
+  const { world, u } = c;
+  const to = act.p.to;
+  const is: Record<ActionEnd, () => boolean> = {
+    arrived: () => to !== null && (dist(u.pos, to) <= ARRIVED_M || (goalState(u).state === 'arrived' && dist(goalState(u).wanted ?? u.pos, to) < 1)),
+    blocked: () => to !== null && goalLost(u, to, 1),
+    targetGone: () => c.target === null,
+    targetSeen: () => c.target !== null,
+    shelled: () => burstsNear(world, u.pos, TACTICS.beatenR, Math.min(TACTICS.beatenS, world.time - act.since), BURST) >= TACTICS.beatenBursts,
+    closeEnemy: () => !act.close && closeFoe(c),
+    taskChanged: () => (c.task?.revision ?? -1) !== act.revision,
+    broken: () => u.routing || (!u.fixed && act.p.by !== 'survive.retire' && needsRetreat(world, u)),
+    refilled: () => c.duty() === null,
+    jobDone: () => table().byName.get(act.p.by)?.over?.(c) ?? false,
+  };
+  for (const e of act.p.endsOn) if (is[e]()) return e;
+  return null;
+}
+
+/** What follows from the end of an action for the ones after it. */
+function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
+  const own = act.p.kind === 'place' || act.p.kind === 'march';
+  if (why === 'arrived') {
+    if (own || c.inside) act.settled = true;
+    if (act.p.by === 'survive.fallBack' || act.p.by === 'survive.out') act.driven = true;
+  } else if (why === 'blocked' && own && act.p.to) {
+    act.lost.push(act.p.to);
+    act.post = null;
+  }
+}
+
+function choose(c: Ctx, act: Act6): Proposal {
+  const why = happened(c, act);
+  if (why) closeAction(c, act, why);
+  const live = table().byName.get(act.p.by)?.live === true;
+  for (const kind of ACTION_ORDER) {
+    if (!why && !live && kind === act.p.kind) return act.p;
+    const p = bestOf(kind, c);
+    if (p) return p;
+  }
+  throw new Error('idle always proposes');
+}
+
+const newAct = (c: Ctx): Act6 => ({
+  p: { kind: 'idle', by: 'idle', to: null, targetId: null, worth: 0, endsOn: ['taskChanged'], status: 'status.holding' },
+  revision: -2, since: c.world.time, close: false, post: null, postFor: -2, settled: false, lost: [], home: { x: c.u.pos.x, z: c.u.pos.z }, bareAt: null, driven: false,
+});
+
+const same = (p: Proposal, q: Proposal): boolean => p.by === q.by && (p.to === q.to || (p.to !== null && q.to !== null && dist(p.to, q.to) < 1));
+
+function combatOf(p: Proposal, near: boolean): CombatState | null {
+  if (p.kind === 'survive') return p.to ? 'withdraw' : null;
+  if (p.by === 'fight.assault') return near ? 'assault' : 'bound';
+  return p.kind === 'fight' ? (p.to ? 'bound' : 'fire') : null;
+}
+
+/** The one place where a unit's action reaches its movement, its target and its status. */
+function carryOut(c: Ctx, act: Act6): void {
+  const { world, u } = c;
+  const p = act.p;
+  if (p.to) moveTo(world, u, p.to);
+  else if (u.dest) stop(u);
+  u.targetId = p.kind === 'fight' || p.kind === 'orders' || p.targetId === null ? p.targetId : c.target?.id ?? null;
+  if (u.behavior !== 'evacuate') u.behavior = u.routing ? 'routing' : p.by === 'survive.retire' ? (p.to ? 'retreat' : 'recover') : 'advance';
+  u.status = p.status;
+  u.fireHalt = false;
+  u.fireMove = c.crossing || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
+  if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
+  if (!p.to && u.setup === 'set' && u.targetId === null && u.def.kind === 'crew') u.turret = c.facing;
+  if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);
+}
+
+/** One think of a unit under the new command structure (COMMAND6_AB.on), in place of behavior.thinkUnit. */
+export function thinkUnit6(world: World, u: Unit): void {
+  if (u.hp <= 0) return;
+  setOwnClock(world.time);
+  const duty = (c: Ctx): Proposal | null => {
+    for (const p of REFIT_WORK) { const q = ask(p, c); if (q) return q; }
+    return null;
+  };
+  const c = look(world, u, duty);
+  if (u.fixed) return;
+  if (u.behavior === 'evacuate') return stop(u);
+  let act = u.act6;
+  if (!act) {
+    act = newAct(c);
+    u.act6 = act;
+  }
+  const mine: Ctx = { ...c, act };
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; }
+  if (act.driven && !stillDriven(mine)) act.driven = false;
+  const next = choose(mine, act);
+  if (next !== act.p) {
+    if (!same(next, act.p)) { act.since = world.time; act.close = closeFoe(c); }
+    act.p = next;
+  } else if (act.p.targetId !== null) act.p.targetId = c.target?.id ?? null;
+  act.revision = c.task?.revision ?? -1;
+  carryOut(mine, act);
+  const t = c.order.target;
+  updateState(world, u, combatOf(act.p, t !== null && dist(u.pos, t.pos) <= ASSAULT.startM));
+  faceDanger(world, u);
+  commitFire(world, u);
+}

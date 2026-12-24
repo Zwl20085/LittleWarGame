@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BattleListener } from '../src/audio/battle';
-import { CATS, weaponCategory } from '../src/audio/battleCats';
+import { CATS, heCategory, weaponCategory } from '../src/audio/battleCats';
 import { newEar } from '../src/audio/distance';
 import type { Mixer, PlayReq } from '../src/audio/mixer';
 import { newPlaced, placeShot, ShotQueue, SHOTS, zoomLevel } from '../src/audio/shots';
@@ -163,5 +163,14 @@ describe('battle listener', () => {
     const { l } = fight(DEFAULT_H, 3, (_t, f) => (f % 30 === 0 ? [muzzle('rifle', 0), muzzle('rifle', 2000)] : []));
     expect(l.totals().rifle.view).toBe(6);
     expect(l.totals().rifle.viewPlay).toBe(6);
+  });
+});
+
+describe('grenade bursts (6.0 stage E)', () => {
+  it('share one category that starts at most 4 sounds in 200 ms and holds at most 4 voices', () => {
+    const c = CATS.find((x) => x.name === 'expSmall')!;
+    expect(heCategory(2)).toBe(CATS.indexOf(c)); // closeAssault.ts: radius 2, kind 'he'
+    expect(Math.ceil(0.2 / c.cd[0])).toBeLessThanOrEqual(4);
+    expect(c.max).toBeLessThanOrEqual(4);
   });
 });

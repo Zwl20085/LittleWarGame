@@ -515,11 +515,11 @@ export class UnitArt {
    * A static squad (nobody moving, nothing changed since last frame): redraw from the view's
    * cached positions, facings and postures (UnitViews writes them on the full path).
    */
-  drawCachedSquad(art: SoldierArt, v: UnitView, n: number, firing: number, seed: number): void {
+  drawCachedSquad(art: SoldierArt, v: UnitView, n: number, firing: number, seed: number, launcher: boolean): void {
     const S = SOLDIER_SCALE;
     const gunner = v.spec.gunner !== null;
     const q = this.squad(v.id, n);
-    const key = firing; // bit k: man k shoots
+    const key = launcher ? firing + 0.5 : firing; // bit k: man k shoots
     if (this.reuseGroup(art, v.id, n, key)) return;
     const start = this.groupStartOf(art, v, n);
     const c = v.cache;
@@ -527,7 +527,7 @@ export class UnitArt {
       const o = k * 16;
       const b = this.memberIn;
       b[0] = c[o + 12]; b[1] = c[o + 13]; b[2] = c[o + 14]; b[3] = c[o + 10] / S; b[4] = -c[o + 8] / S; b[6] = 0;
-      this.drawInAt(art, q, k, b, 0, POSTURES[v.cacheKneel[k]] ?? 'stand', ((firing >> k) & 1) === 1, UnitArt.variant(art, k, gunner, v.spec.soldier), v.color, S, seed);
+      this.drawInAt(art, q, k, b, 0, POSTURES[v.cacheKneel[k]] ?? 'stand', ((firing >> k) & 1) === 1, UnitArt.variant(art, k, gunner, v.spec.soldier, launcher), v.color, S, seed);
     }
     this.freezeGroup(art, v.id, n, key, start);
   }

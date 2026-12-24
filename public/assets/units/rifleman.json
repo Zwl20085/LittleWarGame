@@ -29,21 +29,21 @@
  "lods": [
   {
    "mesh": "lod0",
-   "vertices": 1289,
+   "vertices": 1354,
    "posOffset": 0,
-   "nrmOffset": 3248280
+   "nrmOffset": 3412080
   },
   {
    "mesh": "lod1",
-   "vertices": 332,
-   "posOffset": 4331040,
-   "nrmOffset": 5167680
+   "vertices": 349,
+   "posOffset": 4549440,
+   "nrmOffset": 5428920
   },
   {
    "mesh": "lod2",
-   "vertices": 145,
-   "posOffset": 5446560,
-   "nrmOffset": 5811960
+   "vertices": 152,
+   "posOffset": 5722080,
+   "nrmOffset": 6105120
   }
  ],
  "lodPpm": [
@@ -178,12 +178,13 @@
   "engineer": 32,
   "recon": 64,
   "officer": 128,
-  "radio": 256
+  "radio": 256,
+  "launcher": 512
  },
  "triangles": [
-  1762,
-  531,
-  222
+  1870,
+  559,
+  231
  ],
  "precisionMm": [
   0.093,

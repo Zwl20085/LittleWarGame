@@ -143,7 +143,7 @@ export const FIRE = {
 
 /** A/B switches (lab: `--ab FIRE_AB=off`, `--ab FIRE_AB.preparation=off` ...). `on` off: no group, no missions at all, the player's included.
  * `hq`: the standing group and the missions the HQ opens by itself. SHIPS OFF: with the guns' own rules of aim (2026-12-24) such a
- * mission rarely finds a mass, and a counter-battery one never a gun in range; it does no harm and no good yet (docs/STAGE_E_SPEC.md 5.10).
+ * mission hardly ever fires: nobody sees the place (docs/STAGE_E_SPEC.md 5.11). Its successor is groups/groupFires.ts.
  * Off, the guns pick their targets as ever and a battery is made up only for the player's barrage.
  */
 export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };

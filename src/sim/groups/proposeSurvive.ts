@@ -1,0 +1,151 @@
+import { needsRetreat, nearRepairPoint, readyToReturn } from '../behavior';
+import { findCover, homeFor, placeFor, spread } from '../behaviorUtil';
+import { keepsFiring } from '../crewHold';
+import { enemyDistance } from '../frontai';
+import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
+import { runAway } from '../routTactics';
+import { housedIn, markShot, takeShelter } from '../shelter';
+import { bestPosition } from '../squadPosition';
+import { REFLEX } from '../squadTable';
+import { rearOf } from '../supplyState';
+import { claimSpot, inOpen } from '../tacticsCover';
+import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tacticsFallback';
+import { disperse, displacement } from '../tacticsFire';
+import { TACTICS } from '../tacticsTable';
+import { avoidTank } from '../tacticsThreat';
+import { dist, type V2 } from '../vec';
+import { asked } from './ask';
+import { inArea } from './groupExec';
+import { isCrew, isGun, isTank, type Ctx, type Proposer, type Want } from './unitContext';
+
+/** Rout and survival: the only proposals that may lead out of the task's area. */
+
+const RUN = ['arrived', 'blocked', 'broken'] as const;
+const want = (to: V2 | null, status: string, worth: number, endsOn: Want['endsOn'] = RUN): Want => ({ to, status, worth, endsOn });
+
+const rout: Proposer = {
+  by: 'survive.rout', kind: 'rout',
+  propose: ({ world, u }) => {
+    if (!u.routing) return null;
+    const a = asked(u, () => (runAway(world, u, world.hqPos(u.owner)), true))!;
+    return { to: a.to, status: 'status.routing', worth: 2, endsOn: ['arrived', 'blocked', 'shelled', 'jobDone'], targetId: null };
+  },
+  over: ({ u }) => !u.routing,
+};
+
+/** The rout is over: it gathers itself at its rally point (tacticsFallback.regroup). */
+const rally: Proposer = {
+  by: 'survive.rally', kind: 'rout', live: true,
+  propose: (c) => {
+    const { world, u } = c;
+    if (u.routing || needsRetreat(world, u)) return null;
+    if (c.act?.p.by === 'survive.rout') startRegroup(u);
+    const a = asked(u, () => regroup(world, u));
+    return a && want(a.to, a.status, 1, ['broken']);
+  },
+};
+
+/** Badly hurt: out of the fight to the recovery zone, until it is fit again. */
+const retire: Proposer = {
+  by: 'survive.retire', kind: 'survive', live: true,
+  propose: (c) => {
+    const { world, u } = c;
+    const going = c.act?.p.by === 'survive.retire';
+    if (u.fixed || c.housed || (going ? readyToReturn(world, u) : !needsRetreat(world, u))) return null;
+    const hq = world.hqPos(u.owner);
+    if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m || nearRepairPoint(world, u)) return want(null, 'status.recovering', 9, []);
+    const zone = rearOf(world, u) ?? world.cityOf(u.owner).exit;
+    const s = spread(u, 30);
+    return want({ x: zone.x + s.x, z: zone.z + s.z }, 'status.retreat', 9, []);
+  },
+};
+
+const mayRun = (c: Ctx): boolean => !c.u.fixed && !c.housed && !c.crossing && !c.u.mounted && c.u.moraleState !== 'pinned';
+
+/** One bound back into cover; what drove it back must be over before it goes on (`driven`). */
+function boundOut(c: Ctx, m: number, worth: number): Want {
+  const p = boundBack(c.u, c.threat, homeFor(c.world, c.u), m);
+  return want(findCover(c.world, c.u, p, TACTICS.fallbackCoverR, c.threat) ?? placeFor(c.world, c.u, p, 40), 'status.fallingBackBound', worth);
+}
+
+const fallBack: Proposer = {
+  by: 'survive.fallBack', kind: 'survive',
+  propose: (c) => (mayRun(c) && enemyDistance(c.world, c.u.owner, c.u.pos) < TACTICS.fallbackSafeM && losing(c.world, c.u, c.sn, c.role.losingK) ? boundOut(c, TACTICS.fallbackBoundM, 8) : null),
+};
+
+/** Driven back, it stays down until it is itself again and no longer hopelessly outweighed. */
+export const stillDriven = (c: Ctx): boolean =>
+  c.u.suppression > 0 || c.u.moraleState !== 'normal' || (c.sn.enemyValue > 0 && c.u.wavering && friendlyValue(c.world, c.u) / c.sn.enemyValue < TACTICS.losingRatio);
+const lieLow: Proposer = {
+  by: 'survive.lieLow', kind: 'survive', live: true,
+  propose: (c) => (c.act?.driven && mayRun(c) && stillDriven(c) ? want(null, 'status.holding', 1, ['taskChanged', 'broken', 'closeEnemy']) : null),
+};
+
+const shelter: Proposer = {
+  by: 'survive.shelter', kind: 'survive', live: true,
+  propose: (c) => {
+    if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u))) return null;
+    if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, null);
+    const a = asked(c.u, () => takeShelter(c.world, c.u));
+    return a && want(a.to, a.status, 7, ['broken']);
+  },
+};
+
+const beatenZone: Proposer = {
+  by: 'survive.beatenZone', kind: 'survive',
+  propose: (c) => {
+    if (!mayRun(c) || isTank(c.u) || (c.task?.purpose === 'take' && c.inside)) return null;
+    if (c.u.def.kind === 'crew') {
+      if (isCrew(c.u) && keepsFiring(c.world, c.u)) return null;
+      const p = displacement(c.world, c.u, c.threat);
+      return p && { ...want(p, 'status.displacing', 6), targetId: null };
+    }
+    const a = asked(c.u, () => disperse(c.world, c.u, c.threat));
+    return a && want(a.to, a.status, 6);
+  },
+};
+
+/** A tank it cannot hurt: into cover, or out of its reach; one that holds its area stays in it. */
+const tank: Proposer = {
+  by: 'survive.tank', kind: 'survive',
+  propose: (c) => {
+    const t = c.sn.tank;
+    if (!t || !mayRun(c) || c.u.def.kind !== 'infantry') return null;
+    if (facesTank(c.u, c.sn.tankD)) {
+      if (rocketTarget(c.world, c.u)) return null;
+      return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], targetId: null } : null;
+    }
+    const a = asked(c.u, () => avoidTank(c.world, c.u, c.sn, c.inside, c.task?.purpose === 'take', c.inside ? c.u.pos : null));
+    return a && want(a.to, a.status, 5, ['arrived', 'blocked', 'broken', 'jobDone', 'taskChanged']);
+  },
+  over: (c) => !c.sn.tank || (facesTank(c.u, c.sn.tankD) && (rocketTarget(c.world, c.u) !== null || !inAmbush(c.world, c.u, c.sn.tank, c.sn.underFire))),
+};
+
+/** Shot at in the open: the best cover in reach; it looks once from any one place. */
+const cover: Proposer = {
+  by: 'survive.cover', kind: 'survive',
+  propose: (c) => {
+    const { world, u, act } = c;
+    if (!c.hit || c.goes || c.crossing || c.housed || u.fixed || isTank(u) || isGun(u) || u.def.kind === 'crew' || !inOpen(world, u)) return null;
+    if (act?.bareAt && dist(act.bareAt, u.pos) < POSITION_MOVED_M) return null;
+    const reachM = u.moraleState === 'pinned' ? REFLEX.pinnedReachM : REFLEX.coverReachM;
+    const p = bestPosition(world, u, { anchor: u.pos, leashM: reachM, threat: c.threat, target: c.target, reachM, inside: c.inside ? (q) => inArea(q, c.area) : undefined });
+    if (act) act.bareAt = { x: u.pos.x, z: u.pos.z };
+    if (!p) return null;
+    claimSpot(world, u, p);
+    return want(p, 'status.toCover', 4);
+  },
+};
+const POSITION_MOVED_M = 10;
+
+/** Shot at in the open, no cover, nobody to shoot back at: out of it. */
+const out: Proposer = {
+  by: 'survive.out', kind: 'survive',
+  propose: (c) => {
+    const { u, act } = c;
+    if (!c.hit || c.target || c.goes || !mayRun(c) || u.def.kind !== 'infantry' || !inOpen(c.world, u) || (c.task?.purpose === 'take' && c.inside)) return null;
+    return act?.bareAt && dist(act.bareAt, u.pos) < POSITION_MOVED_M ? boundOut(c, REFLEX.outM, 3) : null;
+  },
+};
+
+export const SURVIVE: readonly Proposer[] = [rout, rally, retire, fallBack, shelter, beatenZone, tank, cover, out, lieLow];

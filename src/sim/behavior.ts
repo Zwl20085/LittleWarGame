@@ -1,3 +1,5 @@
+import { COMMAND6_AB } from './groups/contracts';
+import { thinkUnit6 } from './groups/unitAction';
 import { reflex } from './orderPriority';
 import { rearOf } from './supplyState';
 import { auditOwned, holdWorks, setOwnClock, withdrawing } from './unitIntent';
@@ -55,7 +57,7 @@ import { LADDER_AB } from './squadTable';
 
 
 /** Next to a connected supply truck with an engineer (field repair point, §6.4). */
-function nearRepairPoint(world: World, u: Unit): boolean {
+export function nearRepairPoint(world: World, u: Unit): boolean {
   const s = world.data.rules.supply;
   for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m)) {
     if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) return true;
@@ -63,14 +65,14 @@ function nearRepairPoint(world: World, u: Unit): boolean {
   return false;
 }
 
-function needsRetreat(world: World, u: Unit): boolean {
+export function needsRetreat(world: World, u: Unit): boolean {
   if (isSupplyTruck(u.def)) return u.hp <= u.def.maxHp * 0.3;
   // 3.0: attrition preserves its force (doctrines.retreatHp); others, and every capital guard, the rules default.
   if (u.hp <= u.def.maxHp * retreatHpOf(world, u)) return true;
   return false;
 }
 
-function readyToReturn(world: World, u: Unit): boolean {
+export function readyToReturn(world: World, u: Unit): boolean {
   const s = world.data.rules.supply;
   return u.hp >= u.def.maxHp * s.return_hp_ratio && u.morale >= s.return_morale && (u.primary === null || u.ammo >= s.return_ammo_ratio);
 }
@@ -80,6 +82,8 @@ function readyToReturn(world: World, u: Unit): boolean {
 const WORKS_HOLD_S = 6;
 
 export function thinkUnit(world: World, u: Unit): void {
+  // 6.0 the new command structure (groups/unitAction.ts); a supply truck still has its own executor (convoy.ts).
+  if (COMMAND6_AB.on && !isSupplyTruck(u.def)) return thinkUnit6(world, u);
   setOwnClock(world.time);
   auditOwned(u); // 6.0 P1: a mission's unit somebody took without asking is counted and its mission told (unitIntent.ts)
   decide(world, u);
@@ -420,7 +424,7 @@ function restsAt(u: Unit, p: V2): boolean {
 }
 
 /** Manual command lifecycle (VISUAL_UX §5.2). Returns true if a manual task controlled the unit. */
-function runManual(world: World, u: Unit): boolean {
+export function runManual(world: World, u: Unit): boolean {
   const m = u.manual!;
   const mc = world.data.rules.manual_control;
   switch (m.type) {

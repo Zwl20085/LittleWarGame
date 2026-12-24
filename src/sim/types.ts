@@ -200,6 +200,8 @@ export interface Unit {
   intent?: UnitIntent;
   /** 6.0: what its battle group gives it (groups/contracts.ts); written by groupExec.ts alone, read by unitAction.ts. */
   order6?: import('./groups/contracts').UnitTask;
+  /** 6.0: what it is doing about it; written by unitAction.ts alone. */
+  act6?: import('./groups/unitContext').Act6;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */

@@ -20,7 +20,7 @@ import { trenchToken } from '../trenchPose';
 export const STAMP_UNIT_KEYS = [
   'pos', 'prev', 'heading', 'turret', 'hp', 'moving', 'speedNow', 'targetId', 'moraleState', 'lastFiredAt',
   'behavior', 'buildTargetId', 'setup', 'setupTimer', 'upg', 'mounted', 'ridingTankId', 'rail',
-  'combat', 'coverKind', 'face',
+  'combat', 'coverKind', 'face', 'launcher',
 ] as const;
 /** Unit fields that never change for a given unit (identity, type, look seed), or read only once when its view is created (y). */
 export const CONSTANT_UNIT_KEYS = ['id', 'def', 'owner', 'vseed', 'fixed', 'y'] as const;
@@ -57,7 +57,7 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[11] = v.still < HALT_AFTER ? 1 : 0; out[12] = v.still > TRAIL_RESTART ? 1 : 0;
   out[13] = u.targetId ?? -1; out[14] = t ? t.pos.x : 0; out[15] = t ? t.pos.z : 0;
   out[16] = MORALE[u.moraleState] ?? 9; out[17] = u.lastFiredAt > w.time - FIRING_S ? 1 + Math.floor(w.time / FIRE_TURN.s) : 0; // whose turn it is to shoot
-  out[18] = u.behavior === 'hold' ? 1 : 0; out[19] = u.buildTargetId ?? -1;
+  out[18] = (u.behavior === 'hold' ? 1 : 0) + (u.launcher ? 2 : 0); out[19] = u.buildTargetId ?? -1;
   out[20] = SETUP[u.setup] ?? 9; out[21] = u.setupTimer; out[22] = u.upg;
   out[23] = u.mounted ? 1 : 0; out[24] = u.ridingTankId ?? -1; out[25] = u.rail?.stage === 'aboard' ? 1 : 0;
   out[26] = (f.showSoldiers ? 1 : 0) + (f.showBlobs ? 2 : 0) + (f.soldierShadows ? 4 : 0);

@@ -26,8 +26,8 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else UNITS
 BIT = 512
 RIFLED = 1 | 4 | 32 | 64
 # Along the weapon frame (m): x forward, z up. (radius, x) of each ring, per level, and the sides of a ring.
-TUBE = [(0.085, -0.62), (0.052, -0.5), (0.052, 0.62), (0.075, 0.66), (0.075, 0.8), (0.012, 1.0)]
-LEVELS = [(TUBE, 8), ([TUBE[0], TUBE[2], TUBE[4], TUBE[5]], 4), ([(0.06, -0.6), (0.05, 0.95)], 3)]
+TUBE = [(0.07, -0.33), (0.05, -0.23), (0.05, 0.56), (0.068, 0.58), (0.068, 0.68), (0.012, 0.82)]
+LEVELS = [(TUBE, 8), ([TUBE[0], TUBE[2], TUBE[4], TUBE[5]], 4), ([(0.058, -0.33), (0.05, 0.8)], 3)]
 AXIS_Z = 0.05
 GRIP = [((-0.02, 0.02), (-0.016, 0.016), (-0.1, 0.0)), ((0.24, 0.28), (-0.016, 0.016), (-0.1, 0.0))]
 

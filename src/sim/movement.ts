@@ -33,6 +33,7 @@ import { arbiterHeld, arbiterTick, atCrossing, atDoor, noteRoute } from './cross
 import { marchClock, moveScale } from './moveScale';
 import { notePush, rideSpeedShare, TOW, tows, towStep } from './tow';
 import { slopeSpeedMul } from './slopeTable';
+import { noted } from './groups/ask';
 
 export { reachableDest };
 
@@ -47,7 +48,7 @@ const laneVias = new WeakSet<Unit>();
  * `opts.withinM`: how far from `dest` still serves the order (e.g. a capture radius; standPoint.ts).
  */
 export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: StandOpts): void {
-  if (u.fixed) return;
+  if (u.fixed || noted(u, dest)) return; // (groups/ask.ts: a proposer only says where it would go)
   if (u.ridingTankId != null) {
     u.dest = { x: dest.x, z: dest.z };
     return;
@@ -230,6 +231,7 @@ const FAR_ROUTE_M = 200;
 const FAR_ROUTE_HOLD_S = 6;
 
 export function stop(u: Unit): void {
+  if (noted(u, null)) return;
   u.path = [];
   u.pathIdx = 0;
   u.dest = null;

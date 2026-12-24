@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
+import { inArea } from '../src/sim/groups/groupExec';
+import type { Unit } from '../src/sim/types';
+import { dist, type V2 } from '../src/sim/vec';
+import { testData } from './fixtures/data';
+import { at, clear, openField, run, squad, work, type Field } from './fixtures/firefight';
+
+/** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
+const f: Field = openField(testData());
+beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
+afterEach(() => { COMMAND6_AB.on = false; });
+
+let rev = 1;
+const give = (u: Unit, purpose: UnitPurpose, area: Area, facing = 0): void => { u.order6 = { groupId: 1, role: purpose === 'take' ? 'assault' : 'line', purpose, area, facing, revision: rev++ }; };
+const disc = (p: V2, r: number): Area => ({ a: p, b: p, depthM: r });
+const line = (x: number, z0: number, z1: number, depthM: number): Area => ({ a: at(f, x, z0), b: at(f, x, z1), depthM });
+
+/** Counts what the goal trace counts: goals over 60 m from the last one, and those that go back to the one before within 60 s. */
+function trace(us: readonly Unit[]): { jumps: number; back: number; outside: number; units: number; each: () => void } {
+  const last = new Map<number, { p: V2; prev: V2 | null; at: number }>();
+  const r = { jumps: 0, back: 0, outside: 0, units: us.length, each: () => {
+    for (const u of us) {
+      const p = u.act6?.p.to;
+      if (u.hp <= 0 || !p) continue;
+      const l = last.get(u.id);
+      if (!l) { last.set(u.id, { p: { ...p }, prev: null, at: f.world.time }); continue; }
+      if (dist(p, l.p) <= 60) continue;
+      r.jumps++;
+      if (l.prev && dist(p, l.prev) <= 60 && f.world.time - l.at < 60) r.back++;
+      if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive'].includes(u.act6!.p.kind)) r.outside++;
+      last.set(u.id, { p: { ...p }, prev: l.p, at: f.world.time });
+    }
+  } };
+  return r;
+}
+
+describe('6.0 unitAction: march and place', () => {
+  it('a squad marches a leg, then takes one place in its area and stays there', () => {
+    const u = squad(f, 0, 'infantry', at(f, -100));
+    const tr = trace([u]);
+    give(u, 'move', disc(at(f, -20), 40));
+    run(f, 90, () => u.act6?.settled === true, tr.each);
+    expect(u.act6?.settled).toBe(true);
+    give(u, 'hold', line(40, -30, 30, 40));
+    run(f, 90, undefined, tr.each);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
+    expect(u.act6?.p.kind).toBe('idle');
+    const p = { ...u.pos };
+    run(f, 60, undefined, tr.each);
+    expect(dist(u.pos, p)).toBeLessThan(1);
+    expect(tr.jumps).toBeLessThanOrEqual(1);
+    expect(tr.outside).toBe(0);
+  });
+
+  it('squads with one area take different places in it, and the bay when there is one', () => {
+    work(f, 0, 'trench', at(f, 0, 10), 0);
+    const us = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -80, i * 15 - 15)));
+    for (const u of us) give(u, 'hold', line(0, -50, 50, 50));
+    run(f, 120);
+    for (const u of us) expect(inArea(u.pos, u.order6!.area)).toBe(true);
+    expect(us.some((u) => dist(u.pos, at(f, 0, 10)) < 12)).toBe(true);
+    for (const a of us) for (const b of us) if (a !== b) expect(dist(a.pos, b.pos)).toBeGreaterThan(8);
+  });
+
+  it('without a task it stays, and defends itself', () => {
+    const u = squad(f, 0, 'infantry', at(f, 0));
+    run(f, 10);
+    expect(dist(u.pos, at(f, 0))).toBeLessThan(2);
+    const foe = squad(f, 1, 'infantry', at(f, 90));
+    run(f, 20);
+    expect(f.shots.some((s) => s.u === u && s.target === foe)).toBe(true);
+  });
+});
+
+describe('6.0 unitAction: fight', () => {
+  it('squads hold an area under fire: nearly no goal jumps, none outside but to survive', () => {
+    const us = [-40, 0, 40].map((z) => squad(f, 0, 'infantry', at(f, -60, z)));
+    for (const [i, u] of us.entries()) { work(f, 0, 'trench', at(f, -50, i * 40 - 40), 0); give(u, 'hold', line(-50, -60, 60, 60)); }
+    const foes = [-40, 0, 40, 20].map((z) => squad(f, 1, 'infantry', at(f, 110, z)));
+    for (const e of foes) give(e, 'take', line(-50, -60, 60, 60), Math.PI);
+    const tr = trace(us);
+    const s = run(f, 180, () => foes.every((e) => e.hp <= 0 || e.routing), tr.each);
+    expect(f.shots.some((x) => us.includes(x.u))).toBe(true);
+    expect(tr.outside).toBe(0);
+    expect(tr.jumps / ((us.length * Math.max(60, s)) / 60)).toBeLessThan(0.5);
+    expect(us.filter((u) => u.hp > 0 && !u.routing).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('squads take a place from a weaker enemy', () => {
+    const us = [-40, -15, 15, 40].map((z) => squad(f, 0, 'infantry', at(f, -100, z)));
+    const mg = squad(f, 0, 'mg', at(f, -100));
+    give(mg, 'denyFoot', line(-40, -40, 40, 60));
+    for (const u of us) give(u, 'take', disc(at(f, 60), 60));
+    const foe = squad(f, 1, 'infantry', at(f, 60));
+    give(foe, 'hold', disc(at(f, 60), 40), Math.PI);
+    run(f, 240, () => (foe.hp <= 0 || foe.routing) && us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length >= 2);
+    expect(foe.hp <= 0 || foe.routing).toBe(true);
+    expect(us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('an anti-tank gun denies a direction: one place, set up, and it fires at the tank from it', () => {
+    const g = squad(f, 0, 'at_gun', at(f, -100));
+    give(g, 'denyArmour', line(-60, -50, 50, 60));
+    const tr = trace([g]);
+    run(f, 150, () => g.setup === 'set' && g.act6?.settled === true, tr.each);
+    expect(g.setup).toBe('set');
+    const p = { ...g.pos };
+    const t = squad(f, 1, 'light_tank', at(f, 115, 10));
+    give(t, 'take', disc(at(f, -60), 60), Math.PI);
+    run(f, 60, () => t.hp <= 0, tr.each);
+    expect(f.shots.some((s) => s.u === g && s.target === t)).toBe(true);
+    expect(dist(g.pos, p)).toBeLessThan(60);
+    expect(tr.jumps).toBeLessThanOrEqual(1);
+  });
+
+  it('a body on the march does not stop for an enemy that does not shoot at it', () => {
+    const u = squad(f, 0, 'infantry', at(f, -100));
+    const foe = squad(f, 1, 'infantry', at(f, 40, 55));
+    foe.ammo = 0;
+    give(u, 'move', disc(at(f, 60, -40), 30));
+    let stops = 0;
+    run(f, 60, undefined, () => { if (u.act6?.p.kind === 'fight') stops++; });
+    expect(stops).toBe(0);
+    expect(dist(u.pos, at(f, 60, -40))).toBeLessThan(120);
+  });
+});
+
+describe('6.0 unitAction: rout, orders', () => {
+  it('a broken squad runs, gathers itself, and comes back to its area', () => {
+    const u = squad(f, 0, 'infantry', at(f, 0));
+    give(u, 'hold', disc(at(f, 0), 50));
+    run(f, 20);
+    u.routing = true;
+    u.morale = 10;
+    run(f, 3);
+    expect(u.act6?.p.kind).toBe('rout');
+    expect(u.behavior).toBe('routing');
+    run(f, 400, () => !u.routing && u.act6?.settled === true && inArea(u.pos, u.order6!.area));
+    expect(u.routing).toBe(false);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
+  });
+
+  it("the player's order comes first; then it returns to its task", () => {
+    const u = squad(f, 0, 'infantry', at(f, 0));
+    give(u, 'hold', disc(at(f, 0), 30));
+    run(f, 10);
+    u.manual = { type: 'move', dest: at(f, 90, 30), arrivedAt: null, hold: false } as unknown as Unit['manual'];
+    run(f, 3);
+    expect(u.act6?.p.kind).toBe('orders');
+    run(f, 90, () => u.manual === null);
+    expect(u.manual).toBe(null);
+    run(f, 90);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
+  });
+});

@@ -15,7 +15,7 @@ import type { World } from './world';
  * 5.2 positions, not slots: in contact the slot is the anchor of a search. The squad takes the best place within its
  * leash, by protection against the enemy's direction and field of fire to him; places are claimed (tacticsCover).
  */
-export interface Search { readonly anchor: V2; readonly leashM: number; readonly threat: V2; readonly target: Unit | null; readonly reachM: number; /** Not outside this circle (a capture). */ readonly keepIn?: Circle | null }
+export interface Search { readonly anchor: V2; readonly leashM: number; readonly threat: V2; readonly target: Unit | null; readonly reachM: number; /** Not outside this circle (a capture). */ readonly keepIn?: Circle | null; /** 6.0: nor outside this ground (its task's area). */ readonly inside?: (p: V2) => boolean }
 
 /** Share of rifle fire kept off at p against fire from `threat` (1 = all). `u` null: a place, else where `u` stands now. */
 export function coverWorth(world: World, u: Unit, p: V2, threat: V2, here: boolean): number {
@@ -46,7 +46,7 @@ export function scoreAt(world: World, u: Unit, p: V2, worth: number, s: Search):
     - (nearer / range) * POSITION.wCloser;
 }
 
-function candidates(world: World, u: Unit, s: Search): { p: V2; worth: number }[] {
+export function candidates(world: World, u: Unit, s: Search): { p: V2; worth: number }[] {
   const out: { p: V2; worth: number }[] = [];
   const bay = nearestTrenchSlot(world, s.anchor.x, s.anchor.z, u.owner, s.leashM);
   if (bay && Math.abs(angleDiff(bay.facing, headingTo(bay.pos, s.threat))) <= WORKS.frontArc) out.push({ p: bay.pos, worth: worthOf('trench') });
@@ -66,7 +66,7 @@ function candidates(world: World, u: Unit, s: Search): { p: V2; worth: number }[
   return out;
 }
 
-const usable = (world: World, u: Unit, p: V2): boolean =>
+export const usable = (world: World, u: Unit, p: V2): boolean =>
   world.terrain.inBounds(p.x, p.z) && world.terrain.buildingH(p.x, p.z) <= 0 && world.navFor(u).passable(p) && !spotTaken(world, u, p);
 
 /** The best place for `u` (null: where it stands is as good). Not budgeted: see takePosition. */
@@ -76,7 +76,7 @@ export function bestPosition(world: World, u: Unit, s: Search): V2 | null {
   let bs = here + POSITION.gain;
   for (const c of candidates(world, u, s)) {
     const d = dist(c.p, u.pos);
-    if (d > s.reachM || d < POSITION.hereM || (c.worth <= 0 && s.target === null) || !inCircle(s.keepIn ?? null, c.p)) continue;
+    if (d > s.reachM || d < POSITION.hereM || (c.worth <= 0 && s.target === null) || !inCircle(s.keepIn ?? null, c.p) || s.inside?.(c.p) === false) continue;
     const v = scoreAt(world, u, c.p, c.worth, s);
     if (v <= bs || !usable(world, u, c.p)) continue;
     bs = v;

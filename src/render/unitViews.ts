@@ -819,7 +819,7 @@ export class UnitViews implements ViewHost {
     const art = this.art && v.unitType ? this.art.soldierFor(v.unitType) : undefined;
     if (!art) return false;
     const face = Math.atan2(v.sol[k * SOL_STRIDE + SS], v.sol[k * SOL_STRIDE + SC]) || v.heading;
-    const variant = v.spec.turret === 'staff' ? staffVariant(art.variants, k) : UnitArt.variant(art, k, v.spec.gunner !== null, v.spec.soldier);
+    const variant = v.spec.turret === 'staff' ? staffVariant(art.variants, k) : UnitArt.variant(art, k, v.spec.gunner !== null, v.spec.soldier, u?.launcher);
     this.art!.killSoldier(art, v.id, k, x, this.ground(x, z), z, face, SOLDIER_SCALE, v.color, variant, (u?.vseed ?? v.id) + k * 13);
     return true;
   }

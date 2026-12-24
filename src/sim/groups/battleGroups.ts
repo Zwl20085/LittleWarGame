@@ -158,8 +158,9 @@ function guardPlace(world: World, u: Unit): string {
 
 /**
  * THE FIRST DEAL (the register is empty: the start of a game, or the switch-over): the core units of each kind are
- * dealt into bodies of NEIGHBOURS of equal size, not in the order they were made. The seed of a body is the unit
- * farthest from the capital that has none yet; its nearest neighbours within reach join it. The attached weapons then
+ * dealt into bodies of NEIGHBOURS of equal size, not in the order they were made. A gathering (units linked by steps
+ * of `gapM`) is cut into equal bodies; the seed of a body is the unit farthest from the capital that has none yet, and
+ * its nearest neighbours join it. The attached weapons then
  * go by the usual rule, which gives each body its share (the largest gap first).
  */
 function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly Unit[]): Set<number> {
@@ -167,18 +168,27 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
   const hq = world.hqPos(f.id);
   for (const kind of KINDS) {
     if (kind === 'guard') continue;
-    let pool = fresh.filter((u) => kindOf(u) === kind && GROUPS.core[kind].includes(slotOf(u)));
     const size = coreFull(kind);
-    let bodies = Math.max(1, Math.round(pool.length / size));
-    while (pool.length > 0) {
-      const want = Math.ceil(pool.length / bodies);
-      let seed = pool[0];
-      for (const u of pool) { const a = d2(u.pos, hq); const b = d2(seed.pos, hq); if (a > b || (a === b && u.id < seed.id)) seed = u; }
-      const near = pool.filter((u) => u !== seed && d2(u.pos, seed.pos) <= GROUPS.reachM).sort((a, b) => d2(a.pos, seed.pos) - d2(b.pos, seed.pos) || a.id - b.id).slice(0, want - 1);
-      const g = found(world, f, reg, kind, seed.pos);
-      for (const u of [seed, ...near].sort((a, b) => a.id - b.id)) { join(reg, g, u); dealt.add(u.id); }
-      pool = pool.filter((u) => !dealt.has(u.id));
-      bodies = Math.max(1, bodies - 1);
+    const left = new Set(fresh.filter((u) => kindOf(u) === kind && GROUPS.core[kind].includes(slotOf(u))));
+    while (left.size > 0) {
+      // a gathering: everybody linked to the first one left by steps of no more than `gapM`
+      let first: Unit | null = null;
+      for (const u of left) if (!first || u.id < first.id) first = u;
+      let pool: Unit[] = [first!];
+      left.delete(first!);
+      for (let i = 0; i < pool.length; i++) for (const u of left) if (d2(u.pos, pool[i].pos) <= GROUPS.gapM) { pool.push(u); left.delete(u); }
+      // (as many bodies as the merging rule would leave alone: none above establishment x mergeRoom)
+      let bodies = Math.max(1, Math.ceil(pool.length / (size * GROUPS.mergeRoom)));
+      while (pool.length > 0) {
+        const want = Math.ceil(pool.length / bodies);
+        let seed = pool[0];
+        for (const u of pool) { const a = d2(u.pos, hq); const b = d2(seed.pos, hq); if (a > b || (a === b && u.id < seed.id)) seed = u; }
+        const near = pool.filter((u) => u !== seed).sort((a, b) => d2(a.pos, seed.pos) - d2(b.pos, seed.pos) || a.id - b.id).slice(0, want - 1);
+        const g = found(world, f, reg, kind, seed.pos);
+        for (const u of [seed, ...near].sort((a, b) => a.id - b.id)) { join(reg, g, u); dealt.add(u.id); }
+        pool = pool.filter((u) => !dealt.has(u.id));
+        bodies = Math.max(1, bodies - 1);
+      }
     }
   }
   return dealt;
@@ -194,7 +204,8 @@ export function thinkGroups(world: World, f: Faction): void {
   const reg = registerOf(f);
   const mine = world.unitsOf(f.id);
   const alive = new Map<number, Unit>();
-  for (const u of mine) if (fieldUnit(u)) alive.set(u.id, u);
+  // (the world's roll of the side, and the unit's own word: one that changed sides is no longer ours even while the roll still has it)
+  for (const u of mine) if (fieldUnit(u) && u.owner === f.id) alive.set(u.id, u);
   // 1. who is still there (dead, surrendered, evacuated, captured: gone from the roll), and who has no group
   const grouped = new Set<number>();
   for (const g of reg.list) {

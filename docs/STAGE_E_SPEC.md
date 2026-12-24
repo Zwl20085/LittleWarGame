@@ -173,7 +173,8 @@ then `grenadeShare(kept)`. `through` becomes a row per cover kind:
 **As built (`closeAssault.ts`, table `ASSAULT`).** Throws from 28 m at most (weaker beyond `fullM`), an assault starts at 40 m.
 `closeDefence`: a squad in position throws back every 5 s at 0.6 of the effect, keeps its last two for the very near, and while it lies
 in ambush for a tank throws only at men who are upon it. Lab: `nade-trench`, 4 squads against 3 dug in: 77 % of the defenders suppressed
-against 4 % without (48 seeds); `nade-defence`: +17 % for the defender (48). Not built: the cap on grenade sounds.
+against 4 % without (48 seeds); `nade-defence`: +17 % for the defender (48). The cap on grenade sounds is the one of the
+small-burst category (`audio/battleCats.ts` `expSmall`): one start per 0.1 to 0.2 s, four voices at most (test in `audio-shots.test.ts`).
 
 ## 3. Rocket launchers
 
@@ -278,7 +279,9 @@ toward it and unescorted tanks are wary.
 - A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
 - The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
 - The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
-- Not built: a launcher in the soldier's hands (model), its own sound recipe, dealing carriers to sectors by threat.
+- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; `assets-src/units/add_launcher.py`
+  adds it to the shipped soldier without a new bake). A squad down to two men no longer shows it.
+- Not built: its own sound recipe (it uses the mortar tube's), dealing carriers to sectors by threat.
 
 ## 4. Truck-towed anti-tank gun
 
@@ -607,6 +610,28 @@ section 6.3).
   and mortars go on). A gun the player orders by hand leaves the group while the order stands.
 - The map shows active missions (own only): the shape hatched, a count of rounds left, Delete cancels. Reuse the
   drawn-order ink. The warning that enemy shells fall is the existing alert.
+
+### 5.11 At the scale of the war, and what follows (2026-12-24)
+
+Scenario `guns-wide`: 150 units a side with 16 howitzers and 4 mortars, 300 s, guns firing only at what is seen (6.3). One side has
+the HQ's artillery group, the other has not, and the reverse (`FIRE_LAB.sides`); a run's units lost, with the group less without:
+
+| | units lost | lost to howitzers | howitzers lost |
+|---|---|---|---|
+| group, forward counter-battery, all missions (16 seeds) | -1.2 +-1.4 | -2.4 +-0.9 | -1.7 +-0.4 |
+| group and its posts only, no missions (16 other seeds, a later tree) | -2.4 +-2.6 | -2.7 +-1.3 | +1.9 +-1.0 |
+
+- **The missions hardly fire.** With 8 seeds: at most one round a run. A howitzer mission keeps about 96 m from own troops (70 m and 2.45
+  sigma) and a squad sees 100 m, so a squad can observe only from a ring 4 m wide. Batteries stand 300 m and more behind their line:
+  counter-battery was refused as unseen 65 to 460 times a run. It has no eyes before recon aircraft exist.
+- **Nor would eyes alone make them pay.** With a perfect observer (`FIRE_LAB.eyes`, 8 seeds, one side) counter-battery fired 58 rounds a run and the
+  enemy lost no more howitzers for it (+0.6 +-1.3).
+- `FIRE_AB.hq` stays **off**. The forward battery (`fireCounter.ts`) is not developed further.
+
+**Its successor is the artillery battle group** (`groups/groupFires.ts`, with `COMMAND6_AB.on`): each artillery group is one battery and
+supports one other group (`GroupTask.supports`). Preparation on that group's objective from `ready` until its `go`; defensive fire before the
+ground it holds; counter-battery for the side; the player's barrage as before. The HQ gives the guns' area with `firingArea` and asks
+`preparationOf` before it sets `go`. The sight rule and its geometry are the same, so the missions stay rare until something sees farther.
 
 ---
 
