@@ -117,6 +117,7 @@ while (w.time < until && !w.result) {
       const risk = plan ? [...plan.risk.values()] : [];
       say(`  side ${f.id}: places ${held(f.id)} | groups ${gs.length} (${gs.reduce((n, g) => n + g.members.length, 0)}u) no task ${by.NONE ?? 0} in contact ${gs.filter(near).length} | tasks ${Object.entries(by).map(([k, v]) => `${k}:${v}`).join(' ')} | states ${Object.entries(st).map(([k, v]) => `${k}:${v}`).join(' ')}`);
       say(`    plan: stretches ${plan?.risk.size ?? 0}, at risk ${risk.filter((r) => r > 0).length} (worth ${Math.round(risk.reduce((a, b) => a + b, 0))}) | operation ${m?.op ? `${m.op.option.kind}#${m.op.option.id} ${m.op.phase} age ${Math.round(w.time - m.op.since)} s ratio ${plan?.main?.ratio.map((r) => r.toFixed(1)).join('/')} first ${plan?.main?.first.map((a) => a.length).join('+')} second ${plan?.main?.second.length}` : `none (${plan?.idle || '-'})`} | reserve ${plan?.reserve.length ?? 0} | out ${JSON.stringify(m?.out ?? {})} wish ${JSON.stringify(m?.wish ?? {})}`);
+      say(`    ended: ${(m?.ended ?? []).map((e) => `${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at)} after ${Math.round(e.age)} s`).join('; ') || '-'}`);
       for (const g of gs) {
         const t = g.task;
         const why = plan?.why.get(g.id) ?? '';

@@ -33,6 +33,8 @@ export interface Act6 {
   driven: boolean;
   /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
   dugAt?: V2;
+  /** Where the nearest enemy in reach of its area was when it last looked for a place to fire from (proposePlace.outOfReach). */
+  lookedAt?: V2;
 }
 
 /** What one think knows. */

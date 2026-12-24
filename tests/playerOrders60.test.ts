@@ -9,7 +9,9 @@ import { auditGroups, groupOf, thinkGroups } from '../src/sim/groups/battleGroup
 import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
 import { GROUP_EXEC } from '../src/sim/groups/groupExec';
 import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
-import type { Match } from '../src/sim/sim';
+import { applyFocus, applyUnitOrder } from '../src/sim/commands/units';
+import { step, type Match } from '../src/sim/sim';
+import { jobOf } from '../src/sim/structures';
 import type { Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -54,11 +56,9 @@ beforeEach(() => {
 afterEach(() => { COMMAND6_AB.on = false; });
 
 describe('the player\'s drawn commands and the battle groups', () => {
-  it('an arrow: the groups near its tail attack along it, the nearest first; nobody near: refused; recall takes the tasks away', () => {
+  it('an arrow: named units bring their whole group; none named: the nearest free group, sized by the force plan; recall takes the tasks away', () => {
     expect(new Set([gA, gB, gFar]).size).toBe(3);
-    // the tail between A and B is too far from both; at A it takes A; named units bring their whole group
-    expect(run({ type: 'drawAttackArrow', points: [{ x: 1500, z: 1050 }, { x: 2600, z: 1050 }] })).toEqual({ ok: false, reason: 'NO_FORCE' });
-    expect(arrowsOn()).toEqual([]);
+    // named units bring their whole group
     expect(run({ type: 'drawAttackArrow', points: [{ x: 1600, z: 450 }, { x: 2200, z: 500 }, { x: 2800, z: 450 }], unitIds: [b[3].id], level: 'high' })).toEqual({ ok: true });
     expect(gA.task).toBeNull();
     const [rec] = arrowsOn();
@@ -66,10 +66,12 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect([gB.task!.kind, gB.task!.byPlayer, gB.task!.level, gB.task!.opId, gB.task!.echelon, gB.task!.axis!.length]).toEqual(['attack', true, 2, rec.id, 0, 3]);
     expect(gB.task!.area.a).toEqual({ x: 2800, z: 450 });
     expect(gB.task!.area.depthM).toBe(GROUP_EXEC.areaMaxM);
-    // A joins by a second command with its tail at A: a new arrow of its own
+    // no units named, the tail at A, no enemy known at the tip: one group, the nearest that has no task of the player's
     expect(run({ type: 'drawAttackArrow', points: [{ x: 1600, z: 450 }, { x: 2800, z: 450 }] })).toEqual({ ok: true });
     expect(gA.task!.kind).toBe('attack');
-    expect(gB.task!.opId).toBe(rec.id); // B is far from that tail, and on a higher command
+    expect(gA.task!.echelon).toBe(0);
+    expect(gFar.task).toBeNull();
+    expect(gB.task!.opId).toBe(rec.id);
     expect(arrowsOn()).toHaveLength(2);
     // recall the first: B is free for the force plan, the record is gone
     expect(run({ type: 'cancelAttackArrow', taskId: rec.id })).toEqual({ ok: true });
@@ -84,11 +86,11 @@ describe('the player\'s drawn commands and the battle groups', () => {
     const tail = { x: 1520, z: 410 };
     expect(run({ type: 'drawAttackArrow', points: [tail, { x: 2800, z: 450 }], level: 'high' })).toEqual({ ok: true });
     const first = arrowsOn()[0].id;
-    // a normal arrow does not take A from the high one
-    expect(run({ type: 'drawAttackArrow', points: [tail, { x: 2800, z: 1200 }] })).toEqual({ ok: false, reason: 'NO_FORCE' });
+    // a normal arrow with A's units named does not take A from the high one
+    expect(run({ type: 'drawAttackArrow', points: [tail, { x: 2800, z: 1200 }], unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_FORCE' });
     expect(gA.task!.opId).toBe(first);
     // a second high one does
-    expect(run({ type: 'drawAttackArrow', points: [tail, { x: 2800, z: 1200 }], level: 'high' })).toEqual({ ok: true });
+    expect(run({ type: 'drawAttackArrow', points: [tail, { x: 2800, z: 1200 }], unitIds: [a[0].id], level: 'high' })).toEqual({ ok: true });
     const second = arrowsOn().find((x) => x.id !== first)!.id;
     expect(gA.task!.opId).toBe(second);
     think();
@@ -145,11 +147,64 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(world.factions[0].groups!.bound).toEqual({});
   });
 
-  it('never OK and nothing: what the new structure does not obey yet is refused; with the switch off everything is as before', () => {
+  it('direct orders with the switch on (whole step): the unit obeys the player, and when the order is over it is back under its group\'s task', () => {
     const f = world.factions[0];
-    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } })).toEqual({ ok: false, reason: 'NOT_CONNECTED' });
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: gA.id, task: 'hold', pos: { x: 1520, z: 420 } })).toEqual({ ok: true });
+    const run = (s: number, until?: () => boolean): void => { for (let i = 0; i < s * world.tickHz && !until?.(); i++) step(match); };
+    run(8);
+    const u = a[4];
+    expect(u.order6?.groupId).toBe(gA.id);
+    const rev = gA.task!.revision;
+    const dest = { x: u.pos.x + 260, z: u.pos.z + 120 };
+    expect(applyUnitOrder(match, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: dest }, 0)).toEqual({ ok: true });
+    run(4);
+    expect(u.manual?.type).toBe('move');
+    expect(u.act6?.p.kind).toBe('orders');
+    // still a member, and the group's task is untouched by the order to one of its squads
+    expect(groupOf(world, u)).toBe(gA);
+    expect([gA.task!.byPlayer, gA.task!.revision]).toEqual([true, rev]);
+    run(240, () => u.manual === null);
+    expect(u.manual).toBeNull();
+    const reached = Math.hypot(u.pos.x - dest.x, u.pos.z - dest.z);
+    expect(reached).toBeLessThan(60);
+    // back to its place under the group's task
+    const inTask = (): boolean => !!u.order6 && Math.hypot(u.pos.x - (u.order6.area.a.x + u.order6.area.b.x) / 2, u.pos.z - (u.order6.area.a.z + u.order6.area.b.z) / 2) <= Math.hypot(u.order6.area.b.x - u.order6.area.a.x, u.order6.area.b.z - u.order6.area.a.z) / 2 + u.order6.area.depthM;
+    run(240, () => u.act6?.p.kind !== 'orders' && inTask());
+    expect(u.order6?.groupId).toBe(gA.id);
+    expect(inTask()).toBe(true);
+    // hold has no end of its own: `resume` gives the unit back
+    expect(applyUnitOrder(match, { type: 'unitOrder', unitIds: [u.id], order: 'hold' }, 0)).toEqual({ ok: true });
+    run(3);
+    expect(u.manual?.type).toBe('hold');
+    expect(applyUnitOrder(match, { type: 'unitOrder', unitIds: [u.id], order: 'resume' }, 0)).toEqual({ ok: true });
+    expect(u.manual).toBeNull();
+    // focus on an enemy that is known
+    const foe = put(1, 'infantry', { x: u.pos.x + 200, z: u.pos.z });
+    run(3);
+    const r = applyFocus(match, { type: 'focus', unitIds: [u.id], targetId: foe.id }, 0);
+    if (r.ok) { run(3); expect(u.act6?.p.kind).toBe('orders'); expect(groupOf(world, u)).toBe(gA); }
+    else expect(r).toEqual({ ok: false, reason: 'STALE_TARGET' });
+  });
+
+  it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works; with the switch off everything is as before', () => {
+    const f = world.factions[0];
+    // (the directive is stored for the force plan, which reads its kind; the old fronts' orders are not rewritten)
+    const orders = JSON.stringify(f.fronts.map((s) => s.order));
+    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'defend' })).toEqual({ ok: true });
+    expect(f.directive.kind).toBe('defend');
+    expect(JSON.stringify(f.fronts.map((s) => s.order))).toBe(orders);
     expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 800 }], template: 'trench1' })).toEqual({ ok: true });
-    expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NOT_CONNECTED' });
+    // engineers named to the line: recorded on it (a squad is no engineer), and the groups' works send them to a site
+    const line = f.drawn!.lines[0];
+    const eng = put(0, 'engineer', { x: 1520, z: 500 });
+    think();
+    expect(run({ type: 'assignLineEngineers', lineId: line.id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });
+    expect(run({ type: 'assignLineEngineers', lineId: line.id, unitIds: [eng.id] })).toEqual({ ok: true });
+    expect(line.engineers).toEqual([eng.id]);
+    expect(groupOf(world, eng)).toBe(gA);
+    for (let i = 0; i < 40 * world.tickHz && jobOf(world, eng) === null; i++) step(match);
+    expect(jobOf(world, eng)).not.toBeNull();
+    expect(line.state).not.toBe('planned');
     COMMAND6_AB.on = false;
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
     expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { capitalTownRadius } from '../src/sim/capitalGates';
 import { DISPERSE, formationOf } from '../src/sim/formationTable';
+import { dryRound } from '../src/sim/opening';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
@@ -132,5 +133,17 @@ describe('5.1 opening deployment', () => {
     }
     process.stdout.write(`OPENING seed 7 first 60 s: densest 40 m disc outside town ${worstDisc}\n`);
     expect(worstDisc).toBeLessThanOrEqual(DISC_MAX + 2);
+  });
+});
+
+describe('6.0 the starting army stands on dry ground', () => {
+  it('no starting unit has water inside its own footprint (generated maps, several seeds; seed 7 with 2 sides had 9 of 118 at a lake\'s edge)', () => {
+    const cases: [number, number][] = [[7, 2], [1, 2], [2, 2], [11, 2], [7, 4]];
+    for (const [seed, factions] of cases) {
+      const m = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0 });
+      const w = m.world;
+      const wet = [...w.units.values()].filter((u) => !u.fixed && !dryRound(w, u.pos, formationOf(u).minGapM / 2)).map((u) => `${u.def.id}#${u.id} at ${Math.round(u.pos.x)},${Math.round(u.pos.z)}`);
+      expect(wet, `seed ${seed}, ${factions} sides`).toEqual([]);
+    }
   });
 });

@@ -11,6 +11,10 @@ export function groupName(g: BattleGroup): string {
   return t(`group.name.${p.kind}`, { n: p.n });
 }
 
+/** The parts of the list, in this order: the player's own commands, then the HQ's by task; `none` last. */
+const SECTIONS = ['own', 'attack', 'exploit', 'breakout', 'raid', 'hold', 'block', 'screen', 'garrison', 'support', 'reserve', 'withdraw', 'none'] as const;
+const sectionOf = (g: BattleGroup): string => (g.task?.byPlayer ? 'own' : g.task?.kind ?? 'none');
+
 /**
  * 6.0 battle groups, the player's side (docs/ARCHITECTURE_6.md section 5): the list of his groups with strength, state
  * and task; a click selects the group (its units, the camera); the task buttons then wait for a place on the map
@@ -22,6 +26,8 @@ export class GroupsPanel {
   private readonly guard: PressGuard;
   /** The group the player has selected (null: none). */
   selected: number | null = null;
+  /** Parts the player folded or unfolded himself (default: only his own commands are open). */
+  private readonly open = new Map<string, boolean>();
 
   constructor(private readonly ctx: GameContext) {
     this.el = h('div', { class: 'groups-panel panel' });
@@ -62,23 +68,43 @@ export class GroupsPanel {
     this.mark(gs);
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
-    const sig = JSON.stringify([lang(), this.selected, picking, gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision])]);
+    const sig = JSON.stringify([lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     this.el.innerHTML = '';
     this.el.append(h('div', { class: 'title small' }, t('group.title'), h('span', { class: 'num draw-n' }, String(gs.length))));
     if (gs.length === 0) this.el.append(h('div', { class: 'small' }, t('group.none')));
+    // by task: the player's own commands first (open), then what the HQ gave, each part folded with its count
+    const parts = new Map<string, BattleGroup[]>();
     for (const g of gs) {
-      const on = g.id === this.selected;
-      this.el.append(h('div', { class: `draw-row ${on ? 'on' : ''}`, onclick: () => this.select(g) },
-        h('span', { class: 'dr-name' }, `${groupName(g)} · ${g.members.length}`),
-        h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round(Math.min(1, g.strength) * 100)}%` })),
-        h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
-      if (!on) continue;
-      this.el.append(h('div', { class: 'row' },
-        ...PLAYER_GROUP_TASKS.map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t('group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
-        h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
-      if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
+      const key = sectionOf(g);
+      const l = parts.get(key);
+      if (l) l.push(g);
+      else parts.set(key, [g]);
     }
+    for (const key of SECTIONS) {
+      const list = parts.get(key);
+      if (!list) continue;
+      const open = this.open.get(key) ?? key === 'own';
+      // (the part with the selected group is shown whatever its fold: a group whose task changes does not vanish from sight)
+      const shown = open || list.some((g) => g.id === this.selected);
+      this.el.append(h('div', { class: `grp-sec ${shown ? 'open' : ''}`, onclick: () => { this.open.set(key, !open); this.sig = ''; } },
+        h('span', { class: 'grp-fold' }, shown ? '▾' : '▸'), h('span', { class: 'grp-sec-name' }, t(key === 'own' ? 'group.sec.own' : `group.task.${key}`)), h('span', { class: 'num draw-n' }, String(list.length))));
+      if (!shown) continue;
+      for (const g of list) this.row(g, picking);
+    }
+  }
+
+  private row(g: BattleGroup, picking: string): void {
+    const on = g.id === this.selected;
+    this.el.append(h('div', { class: `draw-row grp-row ${on ? 'on' : ''}`, onclick: () => this.select(g) },
+      h('span', { class: 'dr-name' }, `${groupName(g)} · ${g.members.length}`),
+      h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round(Math.min(1, g.strength) * 100)}%` })),
+      h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
+    if (!on) return;
+    this.el.append(h('div', { class: 'row grp-btns' },
+      ...PLAYER_GROUP_TASKS.map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t('group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
+      h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task?.byPlayer, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
+    if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
   }
 }

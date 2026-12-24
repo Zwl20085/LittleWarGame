@@ -1,12 +1,17 @@
 import { placeFor } from '../behaviorUtil';
 import { betterSpot } from '../crewHold';
 import { candidates, coverWorth, usable } from '../squadPosition';
-import { claimSpot } from '../tacticsCover';
+import { yields } from '../routTactics';
+import { claimSpot, inOpen } from '../tacticsCover';
+import { armoured, hasAntiTank } from '../tacticsSense';
+import type { Unit } from '../types';
+import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
 import { dist, type V2 } from '../vec';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
+import { refreshTrenchSlot } from '../trenchSlots';
 import { hostileMask } from '../spatial';
 
 /**
@@ -16,13 +21,77 @@ import { hostileMask } from '../spatial';
 export const PLACE = {
   /** Points tried along the stretch and back from it (shares of the depth). */
   along: 5, back: [0, 0.35, 0.7] as readonly number[],
+  /** And before it. */
+  ahead: [-0.35, -0.7] as readonly number[],
   /** Search round each of these points for cover that is there (m). */
   leashM: 30,
   wCover: 1, wField: 0.8, wBack: 0.4, wRun: 0.25, wOn: 0.5,
   fieldM: 250,
+  /** An enemy (or the objective) in weapon range and sight: for a unit that is there to fire, that goes before cover. */
+  wFire: 2,
+  /** The trench, pit or house it is in, against one it would have to walk to. */
+  wKeep: 0.6,
+  /** Nearest enemies looked at; a place reaches an enemy this share of the range away. */
+  foes: 8, rangeK: 0.95,
+  /** A place this near is the one it has. */
+  nearM: 6,
   /** Moving a gun after its salvos: at least this far. */
   apartM: 40,
 } as const;
+
+/** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
+const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
+
+const SC: Unit[] = [];
+/** The known enemies it can hurt that lie within its range of some point of its area, nearest to the area's middle first. */
+export function foesInReachOf(c: Ctx): Unit[] {
+  const { world, u, area } = c;
+  const range = (u.primary?.range ?? 0) * PLACE.rangeK;
+  if (range <= 0) return [];
+  const mid = middle(area);
+  const reach = { ...area, depthM: area.depthM + range };
+  return world.spatial.queryOwners(mid.x, mid.z, dist(area.a, area.b) / 2 + reach.depthM, hostileMask(world, u.owner), SC)
+    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && world.knows(u.owner, e))
+    .sort((a, b) => dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
+}
+
+/** No enemy known: what the base of fire is to fire at is its group's objective. */
+function aimOf(c: Ctx): V2 | null {
+  const t = c.task?.role === 'base' ? groupOf(c.world, c.u)?.task : null;
+  return t ? middle(t.area) : null;
+}
+
+const EYE_M = 1.3;
+/** 1: it reaches and sees one of them from p; else the less, the farther the nearest is out of reach (0 at a whole range). */
+function reachFrom(c: Ctx, p: V2, foes: readonly Unit[], aim: V2 | null): number {
+  const t = c.world.terrain;
+  const range = (c.u.primary?.range ?? 0) * PLACE.rangeK;
+  const y = t.heightAt(p.x, p.z) + EYE_M;
+  let near = Infinity;
+  for (const e of foes) {
+    const d = dist(p, e.pos);
+    if (d <= range && t.los(p.x, y, p.z, e.pos.x, e.y + 1, e.pos.z)) return 1;
+    near = Math.min(near, d);
+  }
+  if (aim) {
+    near = dist(p, aim);
+    if (near <= range && t.los(p.x, y, p.z, aim.x, t.heightAt(aim.x, aim.z) + 1, aim.z)) return 1;
+  }
+  return near === Infinity || range <= 0 ? 0 : 0.5 * Math.max(0, 1 - Math.max(0, near - range) / range);
+}
+
+/**
+ * It is there to fire, stands still with nobody in its sights, and an enemy lies in reach of its area that did not when it
+ * last looked for a place (another one, or he has moved): time to look again. Every other think costs one short query.
+ */
+export function outOfReach(c: Ctx): boolean {
+  if (!isFireTask(c) || !c.act?.settled || !c.inside || c.target || c.hit || c.housed || c.crossing) return false;
+  if (c.task!.role !== 'base' && !inOpen(c.world, c.u)) return false; // (who holds a line waits in its trench for him to come)
+  const foe = foesInReachOf(c)[0];
+  if (!foe) return false;
+  const seen = c.act.lookedAt;
+  return !seen || dist(seen, foe.pos) > PLACE.leashM;
+}
 
 /** The best place in the area; `off`: not within apartM of this point. */
 export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
@@ -30,9 +99,12 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   const fx = Math.cos(facing);
   const fz = Math.sin(facing);
   const long = dist(area.a, area.b);
-  const pts: { p: V2; worth: number }[] = [];
   const guns = isGun(u);
-  for (let i = 0; i < PLACE.along; i++) for (const b of PLACE.back) {
+  const foes = guns ? [] : foesInReachOf(c);
+  const pts: { p: V2; worth: number }[] = [];
+  // (who attacks by fire may stand before the line of its area, where the enemy is in reach only from there)
+  const back = c.task?.role === 'base' && foes.length > 0 ? [...PLACE.back, ...PLACE.ahead] : PLACE.back;
+  for (let i = 0; i < PLACE.along; i++) for (const b of back) {
     const t = PLACE.along > 1 ? i / (PLACE.along - 1) : 0.5;
     // (a place without a stretch: a row across the facing, back from its forward edge)
     const base = long >= 1 ? { x: area.a.x + (area.b.x - area.a.x) * t, z: area.a.z + (area.b.z - area.a.z) * t }
@@ -41,18 +113,22 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
     pts.push({ p, worth: isTank(u) ? 0 : coverWorth(world, u, p, c.threat, false) });
     if (!isTank(u) && !guns && (i & 1) === 0) pts.push(...candidates(world, u, { anchor: p, leashM: PLACE.leashM, threat: c.threat, target: null, reachM: Infinity }));
   }
-  const foes = isCrew(u) ? world.spatial.queryOwners(u.pos.x, u.pos.z, PLACE.fieldM * 2, hostileMask(world, u.owner)).filter((e) => e.hp > 0 && world.knows(u.owner, e)).slice(0, 8) : [];
+  const aim = guns || foes.length > 0 ? null : aimOf(c);
   const range = u.primary?.range ?? 100;
+  const fires = isFireTask(c);
+  refreshTrenchSlot(world, u); // (its cadence is half a second: a squad that has just stopped, or been placed, would not know its own trench)
+  // The work it stands in (a bay it holds is no candidate: it counts as taken, by the unit itself).
+  if (!isTank(u) && c.inside && !off && !inOpen(world, u)) pts.push({ p: { x: u.pos.x, z: u.pos.z }, worth: coverWorth(world, u, u.pos, c.threat, true) + PLACE.wKeep });
   const mid = middle(area);
   let best: V2 | null = null;
   let bs = -Infinity;
   for (const { p, worth } of pts) {
-    if (!inArea(p, area) || (off && dist(p, off) < PLACE.apartM) || c.act?.lost.some((q) => dist(p, q) < 10) || !usable(world, u, p)) continue;
-    const back = Math.max(0, (mid.x - p.x) * fx + (mid.z - p.z) * fz) / Math.max(1, area.depthM);
+    if (!inArea(p, area) || (off && dist(p, off) < PLACE.apartM) || c.act?.lost.some((q) => dist(p, q) < 10) || (dist(p, u.pos) > 0 && !usable(world, u, p))) continue;
+    const off0 = ((mid.x - p.x) * fx + (mid.z - p.z) * fz) / Math.max(1, area.depthM);
+    const aside = back.length > PLACE.back.length ? Math.abs(off0) : Math.max(0, off0);
     const ahead = { x: p.x + fx * PLACE.fieldM, z: p.z + fz * PLACE.fieldM };
-    let on = 0;
-    for (const e of foes) if (dist(p, e.pos) <= range * 0.95 && world.terrain.los(p.x, world.terrain.heightAt(p.x, p.z) + 1.3, p.z, e.pos.x, e.y + 1, e.pos.z)) on = 1;
-    const v = worth * PLACE.wCover + (guns ? 0 : fieldOfFire(world, p, ahead, Math.min(range, PLACE.fieldM)) * PLACE.wField) + on * PLACE.wOn - back * PLACE.wBack - Math.min(1, dist(p, u.pos) / 200) * PLACE.wRun;
+    const on = reachFrom(c, p, foes, aim);
+    const v = worth * PLACE.wCover + (guns ? 0 : fieldOfFire(world, p, ahead, Math.min(range, PLACE.fieldM)) * PLACE.wField) + on * (fires ? PLACE.wFire : PLACE.wOn) - aside * PLACE.wBack - Math.min(1, dist(p, u.pos) / 200) * PLACE.wRun;
     if (v > bs) { bs = v; best = p; }
   }
   return best && { x: best.x, z: best.z };
@@ -86,7 +162,7 @@ const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed &&
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
-    if (!free(c) || c.task!.purpose === 'move' || (c.act?.settled && c.inside)) return null;
+    if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.task!.purpose === 'build'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);
       if (g) return g.kind === 'place' ? { to: g.to, status: g.status, worth: g.worth, endsOn: GO } : null;
@@ -117,6 +193,21 @@ const spot: Proposer = {
   },
 };
 
+/** Nobody in reach from where it stands to fire: a place in its area that reaches and sees one, if there is one. */
+const reach: Proposer = {
+  by: 'place.reach', kind: 'place',
+  propose: (c) => {
+    if (!free(c) || !outOfReach(c)) return null;
+    const foes = foesInReachOf(c);
+    c.act!.lookedAt = { x: foes[0].pos.x, z: foes[0].pos.z };
+    const p = choosePlace(c);
+    if (!p || dist(p, c.u.pos) < PLACE.nearM || reachFrom(c, p, foes, null) < 1 || reachFrom(c, c.u.pos, foes, null) >= 1) return null;
+    claimSpot(c.world, c.u, p);
+    c.act!.post = p;
+    return { to: p, status: 'status.positioning', worth: 1.5, endsOn: ['targetSeen', ...GO] };
+  },
+};
+
 const march: Proposer = {
   by: 'march.leg', kind: 'march',
   propose: (c) => {
@@ -128,8 +219,8 @@ const march: Proposer = {
 
 const idle: Proposer = {
   by: 'idle', kind: 'idle',
-  propose: (c) => ({ to: null, status: isCrew(c.u) || isGun(c.u) ? (c.u.setup === 'set' ? 'status.covering' : 'status.settingUp') : 'status.holding', worth: 0, endsOn: ['taskChanged', 'broken', 'jobDone'] }),
+  propose: (c) => ({ to: null, status: isCrew(c.u) || isGun(c.u) ? (c.u.setup === 'set' ? 'status.covering' : 'status.settingUp') : 'status.holding', worth: 0, endsOn: ['taskChanged', 'broken', 'jobDone', 'outOfReach'] }),
   over: (c) => c.task !== null && !c.inside && (c.act?.lost.length ?? 0) <= 2,
 };
 
-export const PLACES: readonly Proposer[] = [place, halt, spot, march, idle];
+export const PLACES: readonly Proposer[] = [place, halt, spot, reach, march, idle];

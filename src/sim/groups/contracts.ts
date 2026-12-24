@@ -48,12 +48,18 @@ export interface GroupTask {
    */
   startAt?: number;
   go?: boolean;
+  /** `hold`: the ground to go back to, chosen by the force plan beforehand. A group that is outweighed or turned goes there by bounds of itself and says so. */
+  fallback?: Area;
   level: Level;
   byPlayer: boolean;
   /** Counts up when the task itself changes; units and executors compare it, they do not compare coordinates. */
   revision: number;
 }
 
+/**
+ * `engaged`: members have exchanged fire, not merely that an enemy is known. `blocked`: the assault makes no headway any more;
+ * a passing pin is not that. `spent`: too weak for its task, for a holding group as well.
+ */
 /** `spent` and `blocked`: the executor itself goes over to holding the ground it has, and the force plan gives the next task. */
 export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';
 
@@ -80,6 +86,8 @@ export interface BattleGroup {
   commanderId?: number;
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
+  /** The executor's own plan (groupExec.ts), plain data for the save game; nobody else reads it. */
+  exec?: import('./groupExec').GroupExec;
 }
 
 export type UnitRole = 'assault' | 'base' | 'line' | 'depth' | 'support' | 'reserve' | 'work';
@@ -96,12 +104,15 @@ export interface UnitTask {
   area: Area;
   facing: number;
   revision: number;
+  /** How wide a squad deploys at its place (m); it digs over this width. */
+  frontageM?: number;
 }
 
 export type ActionKind = 'surrender' | 'rout' | 'orders' | 'survive' | 'fight' | 'place' | 'march' | 'refit' | 'work' | 'idle';
 
+/** `outOfReach`: it is to fire and has no enemy in reach from here; `turnOver`: its fire team's turn to go. */
 /** Why an action ends. None of them is "some seconds have passed" alone. */
-export type ActionEnd = 'arrived' | 'targetGone' | 'targetSeen' | 'shelled' | 'closeEnemy' | 'taskChanged' | 'blocked' | 'broken' | 'refilled' | 'jobDone';
+export type ActionEnd = 'arrived' | 'targetGone' | 'targetSeen' | 'shelled' | 'closeEnemy' | 'taskChanged' | 'blocked' | 'broken' | 'refilled' | 'jobDone' | 'outOfReach' | 'turnOver';
 
 /** A behaviour proposes; `unitAction` chooses one, and it alone moves the unit. */
 export interface Proposal {

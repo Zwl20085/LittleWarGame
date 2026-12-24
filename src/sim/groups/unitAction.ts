@@ -18,7 +18,7 @@ import { ROUT } from '../routTactics';
 import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
 import { DUTY } from './proposeDuty';
 import { FIGHT6 } from './proposeFight';
-import { PLACES } from './proposePlace';
+import { outOfReach, PLACES } from './proposePlace';
 import { WORK } from './proposeWork';
 import { stillDriven, SURVIVE } from './proposeSurvive';
 import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
@@ -75,6 +75,8 @@ function happened(c: Ctx, act: Act6): ActionEnd | null {
     broken: () => u.routing || (!u.fixed && act.p.by !== 'survive.retire' && needsRetreat(world, u)),
     refilled: () => u.ammo >= world.data.rules.supply.return_ammo_ratio,
     jobDone: () => table().byName.get(act.p.by)?.over?.(c) ?? false,
+    outOfReach: () => outOfReach(c),
+    turnOver: () => c.goes,
   };
   for (const e of act.p.endsOn) if (is[e]()) return e;
   return null;
@@ -151,7 +153,7 @@ export function thinkUnit6(world: World, u: Unit): void {
     u.act6 = act;
   }
   const mine: Ctx = { ...c, act };
-  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; }
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; }
   if (act.driven && !stillDriven(mine)) act.driven = false;
   const next = choose(mine, act);
   if (next !== act.p) {

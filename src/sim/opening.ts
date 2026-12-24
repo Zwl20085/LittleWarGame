@@ -114,9 +114,38 @@ function standable(c: Ctx, u: Unit, p: V2, strict: boolean): boolean {
   if (!strict) return true;
   if (dist(p, c.hq) <= c.townR + OPENING.townMarginM) return false;
   const g = w.terrain.groundAt(p.x, p.z);
-  if (u.def.kind === 'vehicle') return g !== Ground.Town && g !== Ground.Water && g !== Ground.Ford;
-  return openGround(w, p) && clearOfRoad(w, p, c.roadClear);
+  if (u.def.kind === 'vehicle') return g !== Ground.Town && g !== Ground.Water && g !== Ground.Ford && dryRound(w, p, formationOf(u).minGapM / 2);
+  return openGround(w, p) && clearOfRoad(w, p, c.roadClear) && dryRound(w, p, formationOf(u).minGapM / 2);
 }
+
+/**
+ * No water within `r` of p: every cell of the ground grid in the disc is neither water nor ford, and has no water
+ * surface above its ground (the sheet the player sees runs a little past the water cells, terrain.waterSurface).
+ * A squad is drawn over 12 to 18 m (formationTable.ts) and the grid is 4 m: with only its middle on dry ground a
+ * squad at a lake's edge stood with half its soldiers in the water (generated map, seed 7: 9 of 118 starting units).
+ */
+export function dryRound(w: World, p: V2, r: number): boolean {
+  const t = w.terrain;
+  const i0 = Math.max(0, Math.floor((p.x - r) / t.cell));
+  const i1 = Math.min(t.nx - 1, Math.ceil((p.x + r) / t.cell));
+  const j0 = Math.max(0, Math.floor((p.z - r) / t.cell));
+  const j1 = Math.min(t.nz - 1, Math.ceil((p.z + r) / t.cell));
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const dx = i * t.cell - p.x;
+      const dz = j * t.cell - p.z;
+      if (dx * dx + dz * dz > r * r) continue;
+      const k = j * t.nx + i;
+      const g = t.ground[k];
+      if (g === Ground.Water || g === Ground.Ford) return false;
+      const s = t.waterSurface[k];
+      if (!Number.isNaN(s) && s - t.heights[k] > WET_M) return false;
+    }
+  }
+  return true;
+}
+/** Water this deep over the ground is seen (m; the water sheet's own threshold, render/water/waterMesh.ts). */
+const WET_M = 0.05;
 
 const exitRegion = new WeakMap<NavGrid, Map<string, number>>();
 

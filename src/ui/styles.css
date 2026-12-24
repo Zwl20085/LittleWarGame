@@ -632,3 +632,11 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 
 /* 6.0 battle groups (ui/groupsPanel.ts; only with COMMAND6_AB.on) */
 .groups-panel { position: absolute; left: 272px; top: 84px; width: 330px; max-height: 46vh; overflow-y: auto; pointer-events: auto; }
+/* in the left column, in the place of the front cards: it takes what the column has left and scrolls */
+.left > .groups-panel { position: static; width: auto; max-height: none; flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 4px 6px; }
+.grp-sec { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); font-weight: 600; padding: 3px 2px; margin-top: 2px; cursor: pointer; border-bottom: 1px solid rgba(60, 50, 30, 0.25); }
+.grp-sec .grp-sec-name { flex: 1; }
+.grp-sec .grp-fold { width: 10px; color: var(--ink-muted); }
+.grp-row { grid-template-columns: 1fr auto; }
+.grp-btns { flex-wrap: wrap; gap: 3px; }
+.grp-btns .dr-btn { padding: 1px 5px; }

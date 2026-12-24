@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import { GroupsPanel } from './groupsPanel';
 import type { GameContext } from './context';
 import { EconomyPanel } from './economy';
@@ -29,6 +30,7 @@ export class Hud {
   /** 6.0 drawn orders: defence lines and attack arrows (toolbar strip + panel). */
   readonly draw: DrawTools;
   readonly groups: GroupsPanel;
+  private frontCards: HTMLElement | null = null;
   /** 2.2 town panel (stock, queue, economic buildings) for the place clicked on the map. */
   readonly town: TownPanel;
   /** 3.0 economic-zone panel (level, output, level-up) for the zone clicked on the map. */
@@ -66,9 +68,14 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.top.el, this.fronts.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.groups.el, this.help,
+      this.top.el, this.fronts.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.fronts.briefing);
+    // 6.0 battle groups: the groups panel stands in the left column in the place of the front cards (which command
+    // nothing while COMMAND6_AB.on: refresh hides them), so the middle of the map stays free.
+    this.frontCards = this.fronts.el.querySelector<HTMLElement>('.front-cards');
+    if (this.frontCards) this.frontCards.after(this.groups.el);
+    else this.root.append(this.groups.el);
     parent.append(this.root, this.hiddenHint);
     this.offLang = onLangChange(() => this.relabel());
     // Map stamps on the standing order lines: "<front> · <order>".
@@ -143,6 +150,7 @@ export class Hud {
     this.engineering.refresh();
     this.draw.refresh();
     this.groups.refresh();
+    if (this.frontCards) this.frontCards.style.display = COMMAND6_AB.on && !this.ctx.spectator ? 'none' : '';
     this.town.refresh();
     this.zone.refresh();
     this.upgrades.refresh();

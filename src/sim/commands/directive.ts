@@ -10,9 +10,6 @@ import { OK, fail, finiteV2 } from './shared';
 
 export function applySetDirective(match: Match, f: Faction, c: Extract<Command, { type: 'setDirective' }>): CommandOutcome {
   const w = match.world;
-  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts), which does not read it
-  // yet; until it does the command is refused: it must never answer OK and do nothing.
-  if (COMMAND6_AB.on) return fail('NOT_CONNECTED');
   if (!DIRECTIVE_KINDS.includes(c.kind)) return fail('BAD_VALUE');
   if (c.force !== undefined && typeof c.force !== 'boolean') return fail('BAD_VALUE');
   if ((c.axis !== undefined && !finiteV2(c.axis)) || (c.line !== undefined && (!finiteV2(c.line?.a) || !finiteV2(c.line?.b)))) return fail('BAD_VALUE');
@@ -29,7 +26,9 @@ export function applySetDirective(match: Match, f: Faction, c: Extract<Command, 
   const line = la && lb ? { a: { ...la }, b: { ...lb } } : null;
   const forced = insisted(w, f, { kind: c.kind, axis, line }, c.force);
   setDirective(w, f, c.kind, axis ? { ...axis } : null, line, true, forced);
-  applyDirectiveNow(w, f);
+  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts reads its kind: defend,
+  // fortify and contract begin no operation and end the one under way); the old fronts' orders are not rewritten.
+  if (!COMMAND6_AB.on) applyDirectiveNow(w, f);
   return OK;
 }
 

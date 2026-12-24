@@ -21,7 +21,7 @@ import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } fro
 
 /** The last rush of an assault: it may fire as it runs. */
 const RUSH = 'status.bounding';
-const STAND = ['targetGone', 'taskChanged', 'broken', 'jobDone'] as const;
+const STAND = ['targetGone', 'taskChanged', 'broken', 'jobDone', 'turnOver'] as const;
 const mayFight = (c: Ctx): boolean => !c.crossing && !c.u.mounted && c.u.primary !== null && (!c.passing || c.hit);
 const isSquad = (c: Ctx): boolean => c.u.def.kind === 'infantry';
 
@@ -56,9 +56,9 @@ const stand: Proposer = {
         return { to: p, status: 'status.toCover', worth: 1, endsOn: ['arrived', 'blocked', ...STAND] };
       }
     }
-    return { to: null, status: u.moraleState !== 'normal' ? 'status.suppressed' : open ? 'status.engaging' : 'status.engagingFromCover', worth: 1, endsOn: t ? STAND : ['targetSeen', 'taskChanged', 'broken', 'jobDone'] };
+    return { to: null, status: u.moraleState !== 'normal' ? 'status.suppressed' : open ? 'status.engaging' : 'status.engagingFromCover', worth: 1, endsOn: t ? STAND : ['targetSeen', 'taskChanged', 'broken', 'jobDone', 'turnOver'] };
   },
-  over: (c) => c.goes || (c.target === null && !c.hit),
+  over: (c) => c.target === null && !c.hit,
 };
 
 /** Machine gun, anti-tank gun: it sets up for what it sees and stays on the gun. Whether it holds its fire is asked anew each time. */

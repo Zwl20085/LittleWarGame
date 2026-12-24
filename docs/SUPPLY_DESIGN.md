@@ -270,8 +270,9 @@ clear of crossing mouths; units also draw inside a stock's radius (`settlements.
 to rearm (`rearmDuty`). Being cut off means: a capital whose ring exits or encirclement band are lost
 refills at 40 % (`capitalCutOff.ts`); a place off own ground takes no intake (`sim.inSupply`, a test of
 the one point); a unit no truck reached for 90 s has `supplyRatio` 0 and regains no morale in the field
-(`convoy.ts`, `morale.ts`). `pocket.ts` is about closed yards between houses, not encirclement. There is
-no surrender rule; a broken squad reached by steady hostile foot is cut down (`squadMorale.caughtBroken`).
+(`convoy.ts`, `morale.ts`). `pocket.ts` is about closed yards between houses, not encirclement. A broken
+squad that steady hostile foot gets to surrenders and counts as prisoners (`squadMorale.caughtBroken`, reach:
+`routTactics.captorOf`; with `ROUT_AB.surrender` off it is cut down); so does a sealed pocket (`supplyState.ts`).
 
 **Corrections of 2026-12-24 (stage D, steps 1 and 2 built).** Three statements of the table below were false when
 written and are struck here: (1) an axis force DOES rearm (the "returns before `rearmDuty`" row: AI parties do go

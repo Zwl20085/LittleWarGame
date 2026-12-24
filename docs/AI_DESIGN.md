@@ -130,7 +130,7 @@ the player's (`byPlayer`), which the force plan leaves alone.
 
 | Command | Groups | Task |
 |---|---|---|
-| attack arrow | the nearest half (`AXIS.frontShare`) of the infantry and armoured groups within `AXIS.tailFrontM` of its tail, or the groups of the units he named (a group goes as a whole) | `attack`, axis = the arrow, `opId` = the arrow's id, echelon 0 = nearest the tail |
+| attack arrow | no units named: the nearest groups the player has not tasked, until they are worth 2 x the enemy known within 600 m of its tip, at least one (`forcePlanInput.sizeArrow`); units named: their groups (a group goes as a whole), where no command of his of a higher level holds them | `attack`, axis = the arrow, `opId` = the arrow's id, echelon 0 = nearest the tail |
 | defence line (not wire alone) | one infantry group per 900 m (squads of the establishment x `lineSeatM`), the nearest first, at least the nearest one | `hold` on its own part of the line, facing the side it was drawn for |
 | task in the groups panel | that group | as given; it ends a binding to an arrow or line |
 | recall / cancel | the command's groups | task taken away; the force plan plans them again |
@@ -138,9 +138,9 @@ the player's (`byPlayer`), which the force plan leaves alone.
 Two commands of the player want the same group: the one of the higher level keeps it; at the same level the
 newer one gets it. The level button changes the level of the tasks (same task, new revision). An arrow is
 done when all its groups report `done`, failed (`gone`) when it has no group left, `blocked` when all of
-them are blocked, spent or cut. Refused with `NOT_CONNECTED` until the new structure obeys them: the
-directive (to become an input of the force plan) and naming engineers to a line (to become a demand of the
-groups' works). The works of a line are still built from its `DrawnLine` record.
+them are blocked, spent or cut. The directive is stored and read by the force plan (its kind; not yet its axis or line).
+Refused with `NOT_CONNECTED` until the new structure obeys it: naming engineers to a line (to become a demand
+of the groups' works). The works of a line are still built from its `DrawnLine` record.
 
 ## 2. Axioms
 

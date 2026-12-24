@@ -1,5 +1,5 @@
 import { COMMAND6_AB } from '../groups/contracts';
-import { cancelArrow6, cancelLine6, manLine6, openArrow6, relevel6 } from '../groups/playerOrders';
+import { cancelArrow6, cancelLine6, manLine6, nameEngineers6, openArrow6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
 import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
@@ -23,10 +23,10 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     case 'drawDefenceLine': {
       if (c.flip !== undefined && typeof c.flip !== 'boolean') return fail('BAD_VALUE');
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
-      // (6.0 battle groups: engineers are members of their groups and not named one by one; the line's works go the usual way,
-      // its holding to the infantry groups near it: groups/playerOrders.ts)
+      // (6.0 battle groups: the line's holding goes to the infantry groups near it, named engineers are recorded on it for
+      // the groups' works: groups/playerOrders.ts; none of the old marks of a unit is written)
       const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, engineers: COMMAND6_AB.on ? undefined : c.unitIds, ownerAt: (p) => match.front.ownerAt(p) });
-      if (r.ok && COMMAND6_AB.on) manLine6(w, f, r.line);
+      if (r.ok && COMMAND6_AB.on) { if (c.unitIds?.length) nameEngineers6(w, f, r.line.id, c.unitIds); manLine6(w, f, r.line); }
       return r.ok ? OK : fail(r.reason);
     }
     case 'cancelDefenceLine':
@@ -35,9 +35,8 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
       return cancelDefenceLine(w, f, c.lineId) ? OK : fail('NO_ORDER');
     case 'assignLineEngineers': {
       if (!Number.isInteger(c.lineId) || !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
-      // (6.0 battle groups: no engineer is named to a line one by one; a command never answers OK and does nothing)
-      if (COMMAND6_AB.on) return fail('NOT_CONNECTED');
-      const n = assignLineEngineers(w, f, c.lineId, c.unitIds);
+      // (6.0 battle groups: the engineers are recorded on the line and the groups' works send them: playerOrders.nameEngineers6)
+      const n = COMMAND6_AB.on ? nameEngineers6(w, f, c.lineId, c.unitIds) : assignLineEngineers(w, f, c.lineId, c.unitIds);
       return n < 0 ? fail('NO_ORDER') : n === 0 ? fail('NO_ENGINEER') : OK;
     }
     case 'drawAttackArrow': {

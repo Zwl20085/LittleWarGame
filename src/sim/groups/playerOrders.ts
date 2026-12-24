@@ -7,6 +7,7 @@ import type { V2 } from '../vec';
 import type { World } from '../world';
 import { fieldUnit, groupOf, groupsOf, GROUPS, registerOf, setTask } from './battleGroups';
 import { COMMAND6_AB, type BattleGroup, type Level as TaskLevel } from './contracts';
+import { sizeArrow } from './forcePlanInput';
 import { GROUP_EXEC } from './groupExec';
 
 /**
@@ -16,7 +17,8 @@ import { GROUP_EXEC } from './groupExec';
  * DrawnLine. Those records are what the lists, the ink, the level button and the recall button know. What is new is
  * who obeys: not units picked one by one, but BATTLE GROUPS, each with a task of the player's (`byPlayer`), which the
  * force plan leaves alone:
- *   arrow   the nearest half of the infantry and armoured groups near its tail (or the groups of the units he named): `attack` with the
+ *   arrow   the nearest groups he has not tasked, up to 2:1 at its tip (forcePlanInput.sizeArrow), or the groups of the
+ *           units he named: `attack` with the
  *           arrow as axis, the group nearest the tail as echelon 0, the others behind it
  *   line    the infantry groups near it (or the nearest one): `hold`, each on its own part of the line
  * The register keeps who is bound to what (`bound`: group id -> the command), plain data in the save.
@@ -102,7 +104,7 @@ export type Arrow6Result = { ok: true; task: Task; groups: number; refused: numb
 
 /**
  * The player draws an attack arrow. `refused`: groups that stayed with a command of his of a higher level.
- * NO_FORCE: no infantry or armoured group near the tail (AXIS.tailFrontM), or all of them are held by higher commands.
+ * NO_FORCE: no infantry or armoured group is free for it.
  */
 export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitIds?: number[]; level?: Level }): Arrow6Result {
   const bad = checkAxis(world, spec.points);
@@ -116,13 +118,11 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   }
   const level = taskLevel(spec.level);
   const named = !!spec.unitIds && spec.unitIds.length > 0;
-  const want = named
-    ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS)
-    : groupsOf(world, f.id).filter((g) => (ARROW_KINDS as readonly string[]).includes(g.kind) && d2(g.centre, pts[0]) <= AXIS.tailFrontM);
-  let gs = want.filter((g) => mayBind(f, g, level));
-  // (no units named: the nearest share of them, as the arrow took of the line units before: one arrow does not strip a
-  // whole army that stands together)
-  if (!named) gs = gs.sort((a, b) => d2(a.centre, pts[0]) - d2(b.centre, pts[0]) || a.id - b.id).slice(0, Math.ceil(gs.length * AXIS.frontShare));
+  // Units named: their groups, where no command of the player of a higher level holds them. None named: the force
+  // plan sizes it (forcePlanInput.sizeArrow): the nearest groups he has not tasked, up to 2:1 against what is known at
+  // the arrow's tip, at least one; one arrow does not strip an army that stands together.
+  const want = named ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS) : sizeArrow(world, f, pts[0], pts[pts.length - 1]);
+  const gs = want.filter((g) => mayBind(f, g, level));
   if (gs.length === 0) return { ok: false, reason: 'NO_FORCE' };
   const board = f.command.tasks;
   const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: 0, owner: 'hq' }, world.time);
@@ -220,6 +220,23 @@ export function manLine6(world: World, f: Faction, line: DrawnLine): number {
   const gs = free.filter((x, i) => i < n && (x.d <= AXIS.tailFrontM || i === 0)).map((x) => x.g);
   if (gs.length > 0) giveLine(world, f, line, gs);
   return gs.length;
+}
+
+/**
+ * The player names engineers to a line: they are recorded on it (`line.engineers`), and the groups' works
+ * (groupWorks.ts, through drawnLines.planDrawnLines) send them to its sites, also outside their group's area. They stay
+ * members of their groups; none of the old marks of a unit is written. Returns how many were engineers of his (-1: no such line).
+ */
+export function nameEngineers6(world: World, f: Faction, lineId: number, ids: readonly number[]): number {
+  const line = f.drawn?.lines.find((l) => l.id === lineId);
+  if (!line) return -1;
+  const out: number[] = [];
+  for (const id of new Set(ids)) {
+    const u = world.unitAlive(id);
+    if (u && u.owner === f.id && u.def.id === 'engineer' && !u.fixed) out.push(u.id);
+  }
+  if (out.length > 0) line.engineers = [...new Set([...line.engineers, ...out])];
+  return out.length;
 }
 
 /** The line is cancelled: its groups' tasks are taken away. */

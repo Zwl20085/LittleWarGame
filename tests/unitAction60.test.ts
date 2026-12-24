@@ -17,20 +17,20 @@ const disc = (p: V2, r: number): Area => ({ a: p, b: p, depthM: r });
 const line = (x: number, z0: number, z1: number, depthM: number): Area => ({ a: at(f, x, z0), b: at(f, x, z1), depthM });
 
 /** Counts what the goal trace counts: goals over 60 m from the last one, and those that go back to the one before within 60 s. */
-function trace(us: readonly Unit[]): { jumps: number; back: number; outside: number; units: number; each: () => void } {
+function trace(us: readonly Unit[], on: Field = f): { jumps: number; back: number; outside: number; units: number; each: () => void } {
   const last = new Map<number, { p: V2; prev: V2 | null; at: number }>();
   const r = { jumps: 0, back: 0, outside: 0, units: us.length, each: () => {
     for (const u of us) {
       const p = u.act6?.p.to;
       if (u.hp <= 0 || !p) continue;
       const l = last.get(u.id);
-      if (!l) { last.set(u.id, { p: { ...p }, prev: null, at: f.world.time }); continue; }
+      if (!l) { last.set(u.id, { p: { ...p }, prev: null, at: on.world.time }); continue; }
       if (dist(p, l.p) <= 60) continue;
-      if (['rout', 'survive'].includes(u.act6!.p.kind)) { last.set(u.id, { p: { ...p }, prev: l.p, at: f.world.time }); continue; }
+      if (['rout', 'survive'].includes(u.act6!.p.kind)) { last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time }); continue; }
       r.jumps++;
-      if (l.prev && dist(p, l.prev) <= 60 && f.world.time - l.at < 60) r.back++;
+      if (l.prev && dist(p, l.prev) <= 60 && on.world.time - l.at < 60) r.back++;
       if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive'].includes(u.act6!.p.kind)) r.outside++;
-      last.set(u.id, { p: { ...p }, prev: l.p, at: f.world.time });
+      last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time });
     }
   } };
   return r;
@@ -100,21 +100,27 @@ describe('6.0 unitAction: fight', () => {
     expect(us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('an anti-tank gun denies a direction: one place, set up, and it fires at the tank from it', () => {
-    const g = squad(f, 0, 'at_gun', at(f, -100));
-    give(g, 'denyArmour', line(-60, -50, 50, 60));
-    const tr = trace([g]);
-    run(f, 150, () => g.setup === 'set' && g.act6?.settled === true, tr.each);
-    expect(g.setup).toBe('set');
-    const p = { ...g.pos };
-    const t = squad(f, 1, 'light_tank', at(f, 115, 10));
-    t.primary = null; // (the gun's place is the question, not the duel)
-    give(t, 'take', disc(at(f, -60), 60), Math.PI);
-    let moved = 0; // (how the fight ends hangs on the dice: a gun that is overrun may break and run)
-    run(f, 60, () => t.hp <= 0 || g.routing || g.hp <= 0, () => { tr.each(); if (!g.routing && g.hp > 0) moved = Math.max(moved, dist(g.pos, p)); });
-    expect(f.shots.some((s) => s.u === g && s.target === t)).toBe(true);
-    expect(moved).toBeLessThan(5);
-    expect(tr.jumps).toBeLessThanOrEqual(1);
+  it('an anti-tank gun denies a direction: one place, set up, and it fires at the tank from it (whatever the dice)', () => {
+    // A field of its own and set dice: what the other tests here fire does not reach this one.
+    const own = openField(loadGameData());
+    for (let seed = 1; seed <= 8; seed++) {
+      clear(own);
+      for (const rng of [own.world.rngCombat, own.world.rngScatter, own.world.rngAi]) Object.assign(rng, { state: seed * 7919 });
+      const g = squad(own, 0, 'at_gun', at(own, -100));
+      give(g, 'denyArmour', { a: at(own, -60, -50), b: at(own, -60, 50), depthM: 60 });
+      const tr = trace([g], own);
+      run(own, 150, () => g.setup === 'set' && g.act6?.settled === true, tr.each);
+      expect(g.setup).toBe('set');
+      const p = { ...g.pos };
+      const t = squad(own, 1, 'light_tank', at(own, 115, 10));
+      t.primary = null; // (the gun's place is the question, not the duel)
+      give(t, 'take', disc(at(own, -60), 60), Math.PI);
+      let moved = 0; // (a gun that is overrun may break and run)
+      run(own, 60, () => t.hp <= 0 || g.routing || g.hp <= 0, () => { tr.each(); if (!g.routing && g.hp > 0) moved = Math.max(moved, dist(g.pos, p)); });
+      expect(own.shots.some((s) => s.u === g && s.target === t), `dice ${seed}`).toBe(true);
+      expect(moved, `dice ${seed}`).toBeLessThan(5);
+      expect(tr.jumps, `dice ${seed}`).toBeLessThanOrEqual(1);
+    }
   });
 
   it('an anti-tank gun in a duel: it stays on the gun and shoots; only losing badly takes it off', () => {
@@ -138,6 +144,29 @@ describe('6.0 unitAction: fight', () => {
     }
     expect(fled).toBe(0);
     expect(hits).toBeGreaterThanOrEqual(4);
+  });
+
+  it('a squad that holds stays in the trench it is in; one free place beside it does not draw it out', () => {
+    work(f, 0, 'trench', at(f, 0, 0), 0);
+    const u = squad(f, 0, 'infantry', at(f, 0));
+    run(f, 3);
+    const p = { ...u.pos };
+    give(u, 'hold', disc(at(f, 0), 60));
+    run(f, 40);
+    expect(dist(u.pos, p)).toBeLessThan(5);
+  });
+
+  it('a base of fire with nobody in reach looks again when an enemy comes into reach of its area, and fires', () => {
+    const u = squad(f, 0, 'infantry', at(f, -100));
+    give(u, 'fireSupport', line(-60, -20, 20, 60));
+    run(f, 60, () => u.act6?.settled === true);
+    u.pos.x = at(f, -110).x; // (stands at the back edge of its area)
+    const foe = squad(f, 1, 'infantry', at(f, 25));
+    foe.ammo = 0;
+    Object.assign(foe, { fixed: true }); // (or it goes back for ammunition)
+    run(f, 60, () => f.shots.some((s) => s.u === u));
+    expect(f.shots.some((s) => s.u === u && s.target === foe)).toBe(true);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 
   it('a body on the march does not stop for an enemy that does not shoot at it', () => {

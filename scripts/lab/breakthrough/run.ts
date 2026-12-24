@@ -386,7 +386,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const stageOf = new Map<number, number>();
   let retasked = 0;
   /** 6.0 sensor, unit-seconds of the attacker's assault seats while their group assaults: all; standing inside their own lane with no known enemy within 150 m of them (the lane is clear) while the enemy still stands on the group's objective; of those, not firing. */
-  const idle = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0 };
+  const idle: Record<string, number> = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0, baseInAreaS: 0, baseInReachS: 0, baseInReachSilentS: 0, baseInReachNoTargetS: 0, baseGapSumM: 0 };
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
   const byZ = (gs: readonly BattleGroup[], kind: string): BattleGroup[] => gs.filter((x) => x.kind === kind && x.members.length > 0).sort((p, q) => p.centre.z - q.centre.z || p.id - q.id);
   const attackTask = (x: BattleGroup, z0: number, z1: number, stage: number): void => {
@@ -400,7 +400,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const giveGroupTasks = (): string => {
     const dg = groupsOf(w, 1);
     const di = byZ(dg, 'infantry');
-    di.forEach((x, k) => { const [z0, z1] = split(di, BT.lineHalfM, k); setTask(w, x, { kind: 'hold', area: { a: { x: c.x + BT.defLineX, z: z0 }, b: { x: c.x + BT.defLineX, z: z1 }, depthM: 80 }, facing: Math.PI, level: 3, byPlayer: true }); });
+    di.forEach((x, k) => { const [z0, z1] = split(di, BT.lineHalfM, k); setTask(w, x, { kind: 'hold', area: { a: { x: c.x + BT.defLineX, z: z0 }, b: { x: c.x + BT.defLineX, z: z1 }, depthM: 80 }, fallback: { a: { x: c.x + BT.villageX, z: z0 }, b: { x: c.x + BT.villageX, z: z1 }, depthM: 80 }, facing: Math.PI, level: 3, byPlayer: true }); });
     for (const x of byZ(dg, 'armour')) setTask(w, x, { kind: 'reserve', area: { a: { x: c.x + BT.defLineX + 350, z: c.z }, b: { x: c.x + BT.defLineX + 350, z: c.z }, depthM: 150 }, facing: Math.PI, level: 3, byPlayer: true });
     for (const x of [...byZ(dg, 'artillery'), ...byZ(groupsOf(w, 0), 'artillery')]) setTask(w, x, { kind: 'support', area: { a: { ...x.centre }, b: { ...x.centre }, depthM: 150 }, facing: x.owner === 0 ? 0 : Math.PI, level: 3, byPlayer: true });
     const ag = groupsOf(w, 0);
@@ -491,7 +491,16 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         const u = w.units.get(id);
         if (!u || u.hp <= 0 || !u.order6) continue;
         const fired = w.time - (u.lastFiredAt ?? -99) <= 3;
-        if (u.order6.role === 'base') { idle.baseS++; if (!fired) idle.baseSilentS++; }
+        if (u.order6.role === 'base') {
+          idle.baseS++; if (!fired) idle.baseSilentS++;
+          // (is it where it was sent, and does it reach a living enemy from there?)
+          if (inArea(u.pos, u.order6.area)) idle.baseInAreaS++;
+          let near = Infinity;
+          for (const e of D) if (alive(e)) near = Math.min(near, Math.hypot(e.pos.x - u.pos.x, e.pos.z - u.pos.z));
+          const reach = u.primary?.range ?? 0;
+          if (near <= reach) { idle.baseInReachS++; if (!fired) idle.baseInReachSilentS++; if (u.targetId == null) idle.baseInReachNoTargetS++; }
+          else if (near < Infinity) idle.baseGapSumM += near - reach;
+        }
         if (u.order6.role !== 'assault') continue;
         idle.assaultS++;
         if (still && inArea(u.pos, u.order6.area) && enemyNear(w, 0, u.pos, 150) <= 0) { idle.clearS++; if (!fired) idle.clearSilentS++; }

@@ -47,6 +47,10 @@ export const FORCE_IN = {
   /** Home: the enemy known within this of the capital is its threat (m); the capital's own ground. */
   homeM: 900,
   homeDepthM: 300,
+  homeForecastM: 2000,
+  homeConeRad: 0.5,
+  /** An enemy place with less than this share of a mean group's worth near it is not an operation: one group takes it. */
+  emptyShare: 0.5,
   /** The ring's ground (m). */
   ringDepthM: 150,
   /** The wish for production: one armour group in this many groups. */
@@ -91,7 +95,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const { ids, events } = matchStretches(book, sectors.map((s) => ({ a: shifted(s, s.a), b: shifted(s, s.b), facing: s.facing })));
   const areas = sectors.map((s) => ({ a: shifted(s, s.a), b: shifted(s, s.b), depthM: FORCE_IN.depthM }));
   const hot = new Map<number, Level>();
-  for (const t of threatsOf(f)) for (const id of t.sectors) hot.set(id, Math.max(hot.get(id) ?? 0, t.level) as Level);
+  // (the forecast: a confirmed body on the march toward the line threatens its stretches before it is there)
+  for (const t of threatsOf(f)) for (const id of t.sectors) hot.set(id, Math.max(hot.get(id) ?? 0, t.level, t.level >= 1 && t.closing > 0 ? 2 : 0) as Level);
 
   // the enemy ledger: entered, struck and moved by events
   const led = (m.enemyAt ??= {});
@@ -113,21 +118,36 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const armour = new Set<number>();
   for (const r of Object.values(led)) { entered.set(r.s, (entered.get(r.s) ?? 0) + r.v); if (r.armour) armour.add(r.s); }
   const beside = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
-  const enemyAt = (i: number): number => (entered.get(ids[i]) ?? 0) + areas.reduce((n, a, k) => n + (k !== i && beside(a, areas[i]) ? (entered.get(ids[k]) ?? 0) * FORCE_IN.nearShare : 0), 0);
+  // (THE ENEMY IS A BUDGET TOO: every unit of his is entered at ONE stretch, so the holds together never ask for more than his real force can)
+  const enemyAt = (i: number): number => entered.get(ids[i]) ?? 0;
   // HOME: the capital is a stretch of its own. What is known of the enemy near it is its hold, in full (nothing behind it).
-  const home = strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM);
+  let home = strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM);
+  // (the forecast: a confirmed body within homeForecastM whose head points at the capital)
+  for (const t of threatsOf(f)) {
+    const c = world.hqPos(f.id);
+    const d = dist(t.pos, c);
+    if (d <= FORCE_IN.homeM || d > FORCE_IN.homeForecastM || !(t.closing > 0)) continue;
+    const to = Math.atan2(c.z - t.pos.z, c.x - t.pos.x);
+    const off = Math.abs(Math.atan2(Math.sin(to - (t.headDir ?? t.dir)), Math.cos(to - (t.headDir ?? t.dir))));
+    if (off <= FORCE_IN.homeConeRad) home += t.strength;
+  }
   const stretches: Stretch[] = sectors.map((s, i) => {
     const enemy = enemyAt(i);
     const floor = s.required * mean;
     return { id: ids[i], area: areas[i], facing: s.facing, floor, hold: Math.max(floor, enemy * FORCE_IN.holdShare), enemy, threat: Math.max(hot.get(s.id) ?? 0, s.threat) as Level };
   });
 
+  // (the shoulders of a break-in: the stretches beside a threatened one are held in full and give nothing away)
+  stretches.forEach((s, i) => { if (s.threat < 2 && stretches.some((o, k) => k !== i && o.threat >= 2 && beside(areas[k], areas[i]))) s.shoulder = true; });
   if (home > 0 || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: 0, hold: home, enemy: home, threat: (home > 0 ? 3 : 0) as Level });
 
   // the options
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
   const options: OpOption[] = [];
   const placesOf = new Map<number, number>();
+  const walkIns: { id: number; pos: V2 }[] = [];
+  const fitG = groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
+  const meanGroup = fitG.length > 0 ? fitG.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0) / fitG.length : 0;
   const hq = world.hqPos(f.id);
   world.objectives.forEach((o, k) => {
     if (o.owner < 0 || o.owner === f.id || !world.isHostile(f.id, o.owner) || capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)) return;
@@ -142,6 +162,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const s = sectors[best];
     const enemy = Math.max(stretches[best].enemy, strengthAt(world, f.id, o.pos, 250));
     const river = s.river === 'crossing';
+    // (an approach march is not a main effort: a place with next to nothing near it is taken by one group)
+    if (enemy < meanGroup * FORCE_IN.emptyShare) { walkIns.push({ id: k + 1, pos: { ...o.pos } }); return; }
     // (worth: near and weakly held first, a river costs; the same measure for every side)
     options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], enemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0)) });
   });
@@ -196,10 +218,12 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     }
   }
   // places nobody holds, nearest to the capital first: as many as there are groups
-  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).slice(0, groups.length).map((o) => ({ id: o.id, pos: { ...o.pos } }));
+  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).slice(0, groups.length);
   // a break-in: the confirmed threat that has gone deepest into our line; else a cut group to relieve
   let counter: PlanInput['counter'] = null;
-  for (const t of threatsOf(f)) if (t.level >= 2 && (t.inPocket ?? 0) > 0 && (!counter || t.inPocket > counter.enemy)) counter = { pos: { ...t.pos }, enemy: t.inPocket };
+  // (two arms closing: strike the WEAKER arm; one break-in: that one)
+  const ins = threatsOf(f).filter((t) => t.level >= 2 && (t.inPocket ?? 0) > 0).sort((p, q) => p.inPocket - q.inPocket || p.id - q.id);
+  if (ins.length > 0) counter = { pos: { ...ins[0].pos }, enemy: ins[0].inPocket };
   if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
   m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0, homeEnemy: home };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
@@ -212,6 +236,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     options: offered,
     takes,
     counter,
+    noAttack: f.directive.kind === 'defend' || f.directive.kind === 'fortify' || f.directive.kind === 'contract',
     bold,
     worth: (g) => worthOf.get(g.id) ?? 1,
     firingArea: (task, g) => firingArea(task, rangeOf(g)),
@@ -283,4 +308,22 @@ export function planOutputs(f: Faction): { finishTarget: number; mood: 'attack' 
   if (o) return { finishTarget: o.finishTarget ?? -1, mood: o.mood, aggression: o.aggression, need: o.need, homeAlert: o.homeAlert, wish: f.forcePlan?.wish };
   const c = f.command;
   return { finishTarget: c.finishTarget, mood: c.homeThreat.alert ? 'defend' : c.aggression >= 0.5 ? 'attack' : 'hold', aggression: c.aggression, need: c.need, homeAlert: c.homeThreat.alert, wish: undefined };
+}
+
+/**
+ * A player's arrow without named units (playerOrders.ts): the nearest groups the player has not tasked, enough to be
+ * FORCE.ratio x what the enemy can bring to its tip (known within concRadius-like 600 m), at least one. Nearest to the tail first.
+ */
+export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2): BattleGroup[] {
+  const enemy = strengthAt(world, f.id, tip, 600);
+  const cand = groupsOf(world, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && g.members.length > 0)
+    .sort((p, q) => dist(p.centre, tail) - dist(q.centre, tail) || p.id - q.id);
+  const out: BattleGroup[] = [];
+  let got = 0;
+  for (const g of cand) {
+    if (out.length > 0 && got >= enemy * FORCE.ratio) break;
+    out.push(g as BattleGroup);
+    for (const id of g.members) { const u = world.units.get(id); if (u && u.hp > 0) got += unitValue(u); }
+  }
+  return out;
 }

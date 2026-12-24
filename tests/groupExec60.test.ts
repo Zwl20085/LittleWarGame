@@ -89,7 +89,11 @@ describe('6.0 groupExec: a holding group', () => {
     expect(revs(s)).toBe(r0);
     expect(s.g.state).toBe('ready');
     expect(s.g.reason).toBe('reason.group.inPlace');
+    // an enemy that is merely near is not contact; members that exchange fire are
     s.enemy.push({ at: { x: 250, z: 0 }, value: 100 });
+    look(s);
+    expect(s.g.state).toBe('ready');
+    [...s.ms.values()][0].contact = true;
     look(s);
     expect(s.g.state).toBe('engaged');
     expect(revs(s)).toBe(r0);
@@ -265,6 +269,20 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const m of s.ms.values()) m.pos = { x: 300, z: m.pos.z }; // half way
     look(s);
     expect(s.g.state).toBe('engaged');
+    // pinned once is not blocked; pinned again with no ground gained in between is
+    for (const id of assault.slice(0, 3)) s.ms.get(id)!.stuck = true;
+    look(s);
+    look(s);
+    expect(s.g.state).toBe('engaged');
+    for (const id of assault) s.ms.get(id)!.stuck = false;
+    look(s);
+    for (const m of s.ms.values()) m.pos = { x: 420, z: m.pos.z }; // 120 m gained
+    for (const id of assault.slice(0, 3)) s.ms.get(id)!.stuck = true;
+    look(s);
+    expect(s.g.state).toBe('engaged'); // headway was made
+    for (const id of assault) s.ms.get(id)!.stuck = false;
+    look(s);
+    for (const m of s.ms.values()) m.pos = { x: 300, z: m.pos.z };
     for (const id of assault.slice(0, 3)) s.ms.get(id)!.stuck = true;
     look(s);
     expect(s.g.state).toBe('blocked');
@@ -382,6 +400,78 @@ describe('6.0 groupExec: an attacking group', () => {
     s.enemy.length = 0;
     look(s);
     expect(s.g.state).toBe('done');
+  });
+
+  it('enemy met before the objective: base and lanes are laid on him, then on the objective when he is gone', () => {
+    const s = scene({ infantry: 9, mg: 1 }, { x: -50, z: 0 });
+    const foe = { at: { x: 250, z: 30 }, value: 100 };
+    s.enemy.push(foe);
+    const near = (from: V2): V2 | null => (s.enemy.length ? [...s.enemy].sort((p, q) => Math.hypot(p.at.x - from.x, p.at.z - from.z) - Math.hypot(q.at.x - from.x, q.at.z - from.z))[0].at : null);
+    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: (_o, from) => near(from) };
+    attack(s, { go: true });
+    look(s);
+    // the assault's lanes lie across the axis through the enemy, 350 m short of the objective; the base within the MG's reach of HIM
+    for (const t of tasks(s).values()) if (t.role === 'assault') expect(t.area.a.x).toBeCloseTo(250);
+    for (const t of tasks(s).values()) if (t.role === 'base') { expect(t.area.a.x).toBeLessThan(250); expect(250 - t.area.a.x).toBeLessThanOrEqual(180); }
+    const lanesBefore = new Map([...tasks(s)].filter(([, t]) => t.role === 'assault').map(([id, t]) => [id, t.area.a.z]));
+    for (const m of s.ms.values()) m.pos = { x: 250, z: m.pos.z };
+    look(s);
+    expect(s.g.state).toBe('engaged'); // not done: the objective is further on
+    // he is gone: the same seats in the same lanes, now on the objective
+    s.enemy.length = 0;
+    look(s);
+    for (const [id, t] of tasks(s)) if (t.role === 'assault') { expect(t.area.a.x).toBeCloseTo(600); expect(t.area.a.z).toBeCloseTo(lanesBefore.get(id)!); }
+    for (const t of tasks(s).values()) if (t.role === 'base') expect(600 - t.area.a.x).toBeLessThanOrEqual(180 + 1);
+  });
+
+  it('a new revision of the area does not send an assaulting group back to gather', () => {
+    const s = scene({ infantry: 6, mg: 1 }, { x: -50, z: 0 });
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 100 });
+    const t = attack(s);
+    look(s); arrive(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    s.g.task = { ...t, area: line(650, 150, 100), revision: t.revision + 1 };
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    for (const o of tasks(s).values()) if (o.role === 'assault') expect(o.area.a.x).toBeCloseTo(650);
+  });
+
+  it('a holding group: reports spent at half its seats; with a fallback it goes there by bounds when half its line is gone, and says so', () => {
+    const s = scene({ infantry: 8, mg: 2 });
+    s.g.task = task('hold', line(0, 300), { fallback: line(-500, 300) });
+    look(s);
+    const lineIds = [...tasks(s)].filter(([, t]) => t.role === 'line').map(([id]) => id);
+    for (const [, t] of tasks(s)) if (t.role === 'line') expect(t.frontageM).toBeGreaterThanOrEqual(60); // the width it digs over
+    // one line squad is driven out and the enemy stands on its seat: the group's reserve takes it back
+    const lostId = lineIds[0];
+    const seat = s.orders.get(lostId)!.area;
+    s.ms.get(lostId)!.fit = false;
+    s.ms.get(lostId)!.pos = { x: -200, z: 0 };
+    s.enemy.push({ at: { x: (seat.a.x + seat.b.x) / 2, z: (seat.a.z + seat.b.z) / 2 }, value: 100 });
+    look(s);
+    const hunter = [...tasks(s).values()].filter((t) => t.role === 'reserve' && t.purpose === 'take');
+    expect(hunter.length).toBe(1);
+    expect(inArea(hunter[0].area.a, seat)).toBe(true);
+    expect(groupPhase(s.g)).toBe('stand');
+    // more than half the line is broken: it goes back
+    for (const id of lineIds.slice(0, Math.floor(lineIds.length / 2) + 1)) s.ms.get(id)!.fit = false;
+    look(s);
+    expect(groupPhase(s.g)).toBe('boundA');
+    expect(s.g.state).toBe('moving');
+    expect(s.g.reason).toBe('reason.group.outweighed');
+    for (const m of s.ms.values()) m.fit = true;
+    arrive(s); look(s); arrive(s); look(s);
+    expect(groupPhase(s.g)).toBe('over');
+    expect(s.g.reason).toBe('reason.group.fellBack');
+    for (const [, t] of tasks(s)) if (t.role === 'line') expect(t.area.a.x).toBeCloseTo(-500);
+    // without a fallback: it stays and says spent when half its seats are gone
+    const d = scene({ infantry: 8, mg: 2 });
+    d.g.task = task('hold', line(0, 300));
+    look(d);
+    for (const id of [...d.ms.keys()].slice(0, 6)) { d.ms.delete(id); d.g.members = d.g.members.filter((m) => m !== id); }
+    look(d);
+    expect(d.g.state).toBe('spent');
+    expect(groupPhase(d.g)).toBe('stand');
   });
 
   it('raid: there as a body, on the target, and back the way it came; it holds nothing', () => {
