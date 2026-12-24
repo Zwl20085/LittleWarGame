@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { CROSSING_GATE_AB, atGate, gateInfo, noteRoute } from '../src/sim/crossingGate';
+import { arbiterInfo as gateInfo, atCrossing as atGate, noteRoute } from '../src/sim/crossingArbiter';
 import { deckAt, FORD_DECKS, FORD_DECKS_AB, fordDeck, fordDecks, isFord } from '../src/sim/fordDecks';
 import { frontById } from '../src/sim/frontref';
 import { FORMATION } from '../src/sim/formationTable';
@@ -108,7 +108,6 @@ function run(on: boolean, storm: boolean): Run {
 
 describe('60 squads at one ford', () => {
   it('of a storm wait short of it: fewer at the bank, no slower; no other front is held', () => {
-    expect(CROSSING_GATE_AB.on).toBe(false);
     try {
       const off = run(false, true);
       const on = run(true, true);

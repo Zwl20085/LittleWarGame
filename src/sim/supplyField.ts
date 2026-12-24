@@ -532,6 +532,21 @@ function stamp(g: StaticGrid, x: number, z: number, r: number, arr: Uint8Array, 
 const knownTo = (world: World, viewer: number, u: Unit): boolean => u.owner === viewer || !world.isHostile(viewer, u.owner) || world.knows(viewer, u);
 
 /**
+ * Where hostile unit `u` denies ground as far as `viewer` knows: where it stands when he sees it; where he LAST saw it
+ * for SUPPLY_NET.denyMemoryS after it left his sight (a fixed weapon or a garrison: denyMemoryFixedS); else null.
+ * Before, denial came from current sight alone: an encircler that stepped out of sight stopped denying, the pocket
+ * opened and `sim.inSupply` flipped with it. THE ONE PLACE that decides what the field knows of the enemy: stage E's
+ * observation rework replaces this body.
+ */
+export function denierAt(world: World, viewer: number, u: Unit): V2 | null {
+  if (knownTo(world, viewer, u)) return u.pos;
+  const seen = world.lastSeen[viewer]?.get(u.id);
+  if (!seen) return null;
+  const keep = u.fixed || u.fortId !== null ? SUPPLY_NET.denyMemoryFixedS : SUPPLY_NET.denyMemoryS;
+  return (world.tick - seen.tick) / world.tickHz <= keep ? seen.pos : null;
+}
+
+/**
  * Rebuild the field of `subject` as `viewer` knows it (see the file comment). `withTrucks`: also the truck flood (an
  * enemy's is made on demand by supplyNet).
  */
@@ -556,12 +571,14 @@ export function buildField(world: World, subject: number, viewer: number = subje
       if (viewer === subject || world.knows(viewer, u)) mine.push(u);
       continue;
     }
-    if (!world.isHostile(subject, u.owner) || !deniesGround(u) || !knownTo(world, viewer, u)) continue;
+    if (!world.isHostile(subject, u.owner) || !deniesGround(u)) continue;
+    const at = denierAt(world, viewer, u);
+    if (!at) continue;
     const r = denyRadii(u);
-    walls.push(u.pos);
+    walls.push(at);
     // Units of one side with the same reach standing within 8 m of each other stamp once (a dense army is a few hundred stamps).
-    const qx = Math.round(u.pos.x / STAMP_SNAP_M);
-    const qz = Math.round(u.pos.z / STAMP_SNAP_M);
+    const qx = Math.round(at.x / STAMP_SNAP_M);
+    const qz = Math.round(at.z / STAMP_SNAP_M);
     const key = ((qz * 2048 + qx) * 8 + u.owner) * 65536 + Math.round(r.deny) * 300 + Math.round(r.fire);
     if (done.has(key)) continue;
     done.add(key);

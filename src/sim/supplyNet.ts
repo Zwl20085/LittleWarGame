@@ -60,11 +60,30 @@ function capitalCell(world: World, g: StaticGrid, subject: number, deny: Uint8Ar
   return nearCell(g, cellOf(g, hq), 4, (k) => g.truck[k] === 1 && (!deny || deny[k] !== 2));
 }
 
+/** On-demand floods: how many were made (all, and in the busiest tick), and how many were put off by the budget. For the tests and the profile. */
+export const NET_FLOODS = { made: 0, worstTick: 0, deferred: 0 };
+const floodTick = new WeakMap<World, { tick: number; n: number; alts: number }>();
+function countFlood(world: World, mayRefuse: boolean): boolean {
+  let c = floodTick.get(world);
+  if (!c || c.tick !== world.tick) floodTick.set(world, (c = { tick: world.tick, n: 0, alts: 0 }));
+  if (mayRefuse && c.alts >= SUPPLY_NET.floodsPerTick) { NET_FLOODS.deferred++; return false; }
+  if (mayRefuse) c.alts++;
+  c.n++;
+  NET_FLOODS.made++;
+  if (c.n > NET_FLOODS.worstTick) NET_FLOODS.worstTick = c.n;
+  return true;
+}
+
 /** The flood from `subject`'s capital alone over the field `fd` (null: over the bare map). */
 function capitalFlood(world: World, subject: number, fd: SupplyField | null): TruckFlood {
   const g = fd ? fd.grid : staticGrid(world);
   const e = extraOf(fd ?? mapKey(g, subject));
-  if (!e.capital) e.capital = truckFlood(g, fd ? fd.deny : null, [capitalCell(world, g, subject, fd ? fd.deny : null)]);
+  if (!e.capital) {
+    // (one per field at most, kept with it: a field is rebuilt every 2 s per faction. Counted, never refused: the
+    // field's own flood starts from every source and would answer with another route.)
+    countFlood(world, false);
+    e.capital = truckFlood(g, fd ? fd.deny : null, [capitalCell(world, g, subject, fd ? fd.deny : null)]);
+  }
   return e.capital;
 }
 
@@ -148,6 +167,7 @@ export function capitalRoutes(world: World, subject: number, fd: SupplyField | n
         usedCells.add(q);
       }
     });
+    if (!countFlood(world, true)) return out; // (over the tick's budget: what is found so far, not kept)
     const fl = truckFlood(g, fd ? fd.deny : null, [src], null, penalty);
     if (!(fl.cost[end] < Infinity)) break;
     const r = readRoute(g, fl, end, p, null, world.hqPos(subject));
@@ -185,6 +205,7 @@ function closedFlood(world: World, subject: number, fd: SupplyField | null, at: 
     const j0 = Math.max(0, Math.floor((at.z - r) / g.cell));
     const j1 = Math.min(g.nz - 1, Math.floor((at.z + r) / g.cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot((i + 0.5) * g.cell - at.x, (j + 0.5) * g.cell - at.z) <= r) closed[j * g.nx + i] = 1;
+    countFlood(world, false);
     fl = truckFlood(g, fd ? fd.deny : null, [capitalCell(world, g, subject, fd ? fd.deny : null)], closed);
     if (e.closed.size > 64) e.closed.clear();
     e.closed.set(key, fl);

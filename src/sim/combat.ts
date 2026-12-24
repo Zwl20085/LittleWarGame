@@ -2,7 +2,9 @@ import { housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
 import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
-import { addSuppression, coverAgainst, resolveBlast, resolveDirectHit } from './damage';
+import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
+import { penAtRange } from './armourFacing';
+import { holdsForFriend, LINE_OF_FIRE } from './lineOfFire';
 import { firepowerScale, hitProbability } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
 import { revealBattery } from './operations';
@@ -18,7 +20,7 @@ import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
 import { artilleryObserves } from './visionArtillery';
-import { aimAhead, standScore } from './artilleryAim';
+import { aimAhead, ARTY_AIM_AB, massAim, standScore } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
@@ -267,8 +269,9 @@ export function updateWeapons(world: World, u: Unit): void {
     if (t) {
       const aligned = aim(world, u, t.pos);
       // 5.1: a foot squad on the move does not fire (fireHalt.ts).
-      if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null && fire(world, u, w, t)) {
-        u.cooldown1 = w.interval * intervalMul(world, u, t);
+      if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null) {
+        if (holdsForFriend(world, u, w, t)) u.cooldown1 = LINE_OF_FIRE.recheckS; // stage E: not through a friendly hull (lineOfFire.ts)
+        else if (fire(world, u, w, t)) u.cooldown1 = w.interval * intervalMul(world, u, t);
       }
     } else if (needsSetup(u) && !u.moving && u.def.kind === 'crew') {
       // idle crew keeps facing its mount direction
@@ -398,7 +401,7 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp); // a fixed crew has 1400 hp (world.spawnUnit)
   spawnProjectile(world, {
     owner: u.owner, weapon: w, kind: 'ap', pos: m, vel, targetId: t.id, intendedHit: hit, sourceId: u.id, srcType: u.def.id,
-    damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
+    damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: penAtRange(w, d), // stage E: less at range (armourFacing.ts)
   });
 }
 
@@ -414,6 +417,12 @@ export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, rang
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
   if (observed && hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
   return sigma;
+}
+
+/** 6.0: where a target out of sight was last seen, when it is remembered (ARTY_AIM_AB.memory); null: seen now, or never. */
+function rememberedPlace(world: World, f: number, t: Unit): V2 | null {
+  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !recentlySeen(world, f, t.id)) return null;
+  return observedByAny(world, f, t) || artilleryObserves(world, f, t) ? null : { ...world.lastSeen[f].get(t.id)!.pos };
 }
 
 function observedByAny(world: World, f: number, t: Unit): boolean {
@@ -442,8 +451,10 @@ function hasReconSpotter(world: World, f: number, t: Unit): boolean {
  * Where to lay the guns on a moving target: its position after the shell's flight time, extrapolated
  * along its heading (observers call the correction; BALANCE_SPEC §8.2). Stationary targets: as is.
  */
-function leadPoint(world: World, w: WeaponDef, t: Unit, m: V3, g: number, preferHigh: boolean): V2 {
-  if (!t.moving || t.speedNow <= 0.05) return t.pos;
+function leadPoint(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, g: number, preferHigh: boolean): V2 {
+  const old = rememberedPlace(world, u.owner, t);
+  if (old) return old; // no lead on a place
+  if (!t.moving || t.speedNow <= 0.05) return massAim(world, u.owner, t, w.blastRadius);
   const res = solveArc(m, { x: t.pos.x, y: world.terrain.heightAt(t.pos.x, t.pos.z), z: t.pos.z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
   if (!res.ok) return t.pos;
   // 5.1 moveScale.ts: the part the gunners do not lead stays what it was at scale 1.
@@ -456,7 +467,7 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   const sigma = indirectSigma(world, u, w, t, range);
   const g = world.data.rules.simulation.gravity_mps2;
   const preferHigh = w.id === 'mortar_shell';
-  const aimAt = leadPoint(world, w, t, m, g, preferHigh);
+  const aimAt = leadPoint(world, u, w, t, m, g, preferHigh);
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
   const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
@@ -536,9 +547,9 @@ export function updateProjectiles(world: World): void {
     pr.done = true;
     const wid = pr.weapon?.id ?? pr.kind;
     if (hitUnit) {
-      resolveDirectHit(world, hitUnit, { x: pr.prev.x, z: pr.prev.z }, pr.owner,
+      const wentIn = resolveDirectHit(world, hitUnit, { x: pr.prev.x, z: pr.prev.z }, pr.owner,
         { id: wid, damage: pr.damage, penetration: pr.penetration, suppression: pr.suppression }, 1, pr.srcType);
-      resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, 'ap', hitUnit.id, pr.srcType);
+      resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, 'ap', hitUnit.id, pr.srcType, !wentIn && deflectCue());
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }

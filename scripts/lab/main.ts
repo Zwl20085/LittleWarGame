@@ -16,7 +16,7 @@ import { DEFAULT_FAMILY, FAMILIES, familyOf } from './families';
 /**
  * The lab: `npm run lab`, `npm run lab:sweep`, `node scripts/lab/start.mjs <run|sweep|list>`.
  *
- *   run   [scenario | group | family | file.json ...] [--n N] [--set X] [--ab X] [--jobs J] [--json FILE] [--list] [--nocheck]
+ *   run   [scenario | group | family | file.json ...] [--n N] [--seed0 K (first seed: long sets in pieces)] [--set X] [--ab X] [--jobs J] [--json FILE] [--list] [--nocheck]
  *   sweep KEY --values v1,v2[,...] [scenario ...]
  *   list  [scenario ...]
  *
@@ -96,9 +96,9 @@ function load(words: readonly string[], data: GameData): Item[] {
 
 interface Ran { /** [scenario][variant] -> runs in seed order */ readonly res: unknown[][][]; /** [scenario][variant] -> summed run time of the worker threads (s) */ readonly busy: number[][]; readonly workers: number; readonly n: readonly number[] }
 
-async function runAll(items: readonly Item[], text: DataText, variants: readonly Variant[], nOpt: number | null, jobs: number): Promise<Ran> {
+async function runAll(items: readonly Item[], text: DataText, variants: readonly Variant[], nOpt: number | null, jobs: number, seed0 = 0): Promise<Ran> {
   const n = items.map((x) => nOpt ?? x.family.defaultN);
-  const tasks: Task[] = items.flatMap((_, sc) => variants.flatMap((__, variant) => Array.from({ length: n[sc] }, (___, seed) => ({ sc, variant, seed }))));
+  const tasks: Task[] = items.flatMap((_, sc) => variants.flatMap((__, variant) => Array.from({ length: n[sc] }, (___, k) => ({ sc, variant, seed: seed0 + k }))));
   const setup: Setup = { text, raw: items.map((x) => x.raw), families: items.map((x) => x.family.name), variants: variants.map((v) => v.tweaks) };
   const out = await runPool<Setup, Task, Reply>(fileURLToPath(import.meta.url), setup, tasks, jobs);
   let k = 0;
@@ -158,7 +158,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const cmd = argv[0];
   if (cmd !== 'run' && cmd !== 'sweep' && cmd !== 'list') throw new Error('lab <run|sweep|list> ... (npm run lab, npm run lab:sweep)');
   const sweep = cmd === 'sweep';
-  const a = parseArgs(argv.slice(1), ['n', 'set', 'ab', 'jobs', 'json', 'values'], ['list', 'nocheck']);
+  const a = parseArgs(argv.slice(1), ['n', 'set', 'ab', 'jobs', 'json', 'values', 'seed0'], ['list', 'nocheck']);
   const text = readText();
   const words = sweep ? a.words.slice(1) : a.words;
   if (sweep && !a.words[0]) throw new Error('lab:sweep KEY --values v1,v2[,...] [scenario ...]');
@@ -166,7 +166,7 @@ async function main(argv: readonly string[]): Promise<void> {
   for (const v of variants) tweakData(text, parseTweaks(v.tweaks, TABLES)); // a typo stops here, not in a worker
   const items = load(words, dataOf(text));
   if (cmd === 'list' || a.opts.has('list')) { say(items.map((x) => `${x.sc.family.padEnd(9)} ${x.sc.group.padEnd(12)} ${x.sc.id.padEnd(30)} ${x.sc.note}`).join('\n')); return; }
-  const ran = await runAll(items, text, variants, a.opts.has('n') ? countOpt(a, 'n', 1) : null, countOpt(a, 'jobs', defaultJobs()));
+  const ran = await runAll(items, text, variants, a.opts.has('n') ? countOpt(a, 'n', 1) : null, countOpt(a, 'jobs', defaultJobs()), a.opts.has('seed0') ? countOpt(a, 'seed0', 1) : 0);
   const set = a.opts.get('set') ?? [];
   if (sweep) say(`sweep of ${a.words[0]}${set.length ? `, with ${set.join('; ')}` : ''}\n`);
   else if (set.length) say(`with ${set.join('; ')}\n`);

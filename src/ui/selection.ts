@@ -50,7 +50,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.routing, u.moraleState]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.routing, u.moraleState]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -78,7 +78,7 @@ export class SelectionPanel {
     // 3.0: upgrades this unit has been fitted with.
     if (u.upg) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('upg.card')), h('b', { class: 'upg-tags' }, unitUpgradeNames(u).join(' · '))));
     if (enemyView) return;
-    this.el.append(h('div', { class: 'kv' }, h('span', {}, t('sel.supply')), h('b', {}, u.supplied ? `${Math.round(u.supplyRatio * 100)}%` : '✕')));
+    this.el.append(h('div', { class: 'kv' }, h('span', {}, t('sel.supply')), h('b', {}, `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`)));
     if (u.def.setupSeconds > 0) this.el.append(h('div', { class: 'kv' }, h('span', {}, '⚙'), h('b', {}, t(`sel.setup.${u.setup}`))));
     this.el.append(
       h('div', { class: 'kv' }, h('span', {}, t('sel.mode')), h('b', { class: u.manual ? 'manual' : '' }, u.manual ? t('sel.manual') : t('sel.auto'))),
@@ -91,7 +91,7 @@ export class SelectionPanel {
     const counts = new Map<string, number>();
     for (const u of units) counts.set(u.def.id, (counts.get(u.def.id) ?? 0) + 1);
     const lowest = Math.min(...units.map((u) => u.morale));
-    const unsupplied = units.filter((u) => !u.supplied).length;
+    const unsupplied = units.filter((u) => ((u.supplyMark ?? 0) & 3) === 2).length; // (B4: cut off, by the supply state)
     this.el.append(
       h('div', { class: 'title stencil-head' }, t('sel.multi', { n: units.length })),
       h('div', { class: 'chips' }, ...[...counts].map(([id, n]) => h('span', { class: 'chip' }, natoSymbol(id), `${unitShortName(id)} ×${n}`))),

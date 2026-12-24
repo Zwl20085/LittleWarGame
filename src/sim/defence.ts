@@ -1,10 +1,11 @@
-import { feedHit } from './supplyState';
-import { routeContract } from './sectorAxis';
+import { cutAt, feedHit } from './supplyState';
+import { frontMayAttack, routeContract } from './sectorAxis';
 import { cancelAxisTask, openAxisTask } from './drawnAxis';
 import { createDefenceBoard, DEFENCE, DEFENCE_AB, type DefenceBoard, type OpReserve, type ThreatRecord } from './defenceTable';
 import { groupGoals } from './groupOrder';
 import { baysAt, restand, shifted } from './sectorContact';
-import { countSector, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
+import { countSector, reserveLent, SECTOR_AB, SECTORS } from './sectorTable';
+import { HQ_OPS } from './hqOps';
 import type { Sector, SectorBoard } from './sectors';
 import { hostileMask } from './spatial';
 import { unitValue } from './strength';
@@ -272,7 +273,7 @@ export function detect(world: World, f: Faction, b: SectorBoard, dealt: boolean)
     t.feedM = t.leadPos && t.confirmedAt > 0 ? distToRoute(feedRoute(world, f.id, shifted(centre, centre.standMid, -120)), t.leadPos) : Infinity;
     // What we can bring: ours round the lanes and the operational reserves within reach.
     let res = 0;
-    for (const r of d.reserves) if (r.anchor && dist(r.anchor, t.pos) <= DEFENCE.commitReachM * 1.5) for (const id of r.units) { const u = world.unitAlive(id); if (u) res += unitValue(u); }
+    for (const r of d.reserves) if (r.anchor && dist(r.anchor, t.pos) <= DEFENCE.commitReachM * 1.5) for (const id of r.core ?? r.units) { const u = world.unitAlive(id); if (u) res += unitValue(u); }
     t.ownAll = t.own + res;
     const level: ThreatRecord['level'] = t.confirmedAt === 0 ? 0
       : t.contact && t.strength >= Math.max(1, t.ownAll) * DEFENCE.tradeRatio ? 3
@@ -488,21 +489,21 @@ function onRoad(world: World, p: V2, withinM: number): V2 {
 
 // A mission of higher priority, a detachment's planner or the player took a reserve's unit (unitIntent.transfer): it is
 // off the reserve's roll at once; the reserve's next look makes its number up.
-let ownWrite = false;
 const reserveOf = new WeakMap<Unit, OpReserve>();
 onRelease('reserve', (u: Unit, reason: string) => {
-  if (ownWrite) return;
+  // (its own writes — a renewal, a drop, its units going over to its own counter-stroke — carry the reason `reserve`: nobody is to be told)
+  if (reason === 'reserve') return;
   countSector(`reserveTaken:${reason}`);
+  reserveLent.delete(u);
   const r = reserveOf.get(u);
   if (r) { r.units = r.units.filter((id) => id !== u.id); delete r.posts[u.id]; if (u.taskId === r.taskId) u.taskId = undefined; }
 });
 /** The reserve's own writes of its units' intents (nobody is to be told). */
 function give(u: Unit, to: Parameters<typeof transfer>[1]): void {
-  ownWrite = true;
   transfer(u, to, 'reserve');
-  ownWrite = false;
 }
 function dropIntent(u: Unit): void {
+  reserveLent.delete(u);
   if (u.intent?.owner === 'reserve') give(u, null);
 }
 
@@ -513,8 +514,6 @@ function dropReserve(world: World, f: Faction, r: OpReserve): void {
     if (!u) continue;
     if (u.taskId === r.taskId) u.taskId = undefined;
     dropIntent(u);
-    sectorHeld.delete(u);
-    sectorScreen.delete(u);
   }
   f.command.tasks.list = f.command.tasks.list.filter((t) => t.id !== r.taskId);
 }
@@ -598,11 +597,10 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     const onAxis = r.state === 'counter';
     r.units = r.units.filter((id) => {
       const u = world.unitAlive(id);
-      const ok = !!u && u.hp > 0 && !u.routing && !u.fixed && u.opRole === 'line' && u.frontId === r.frontId && u.taskId === r.taskId && (onAxis || !u.manual) && !u.spearhead;
+      const ok = !!u && u.hp > 0 && !u.routing && !u.fixed && u.opRole === 'line' && u.frontId === r.frontId && (u.taskId === r.taskId || (u.taskId === undefined && u.intent?.owner === 'reserve')) && (onAxis || !u.manual) && !u.spearhead;
       if (!ok && u) { if (u.taskId === r.taskId) u.taskId = undefined; dropIntent(u); delete r.posts[id]; }
       return ok;
     });
-    for (const id of r.units) { const u = world.unitAlive(id)!; sectorHeld.add(u); sectorScreen.add(u); }
   }
   const pool = free().filter(fitReserve);
   const threats = d.threats.filter((t) => t.confirmedAt > 0);
@@ -634,30 +632,32 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     // SIZED BY THE THREAT: a small standing reserve; it grows when a threat is detected on (or within reach of) its front, and again when that threat is serious.
     const seen = threats.filter((t) => t.confirmedAt > 0 && (own(t) > 0 || dist(t.pos, at0) <= DEFENCE.commitReachM)).reduce((m, t) => Math.max(m, t.level), 0);
     const share = !DEFENCE.opByThreat ? DEFENCE.opShare : seen >= DEFENCE.commitLevel ? DEFENCE.opShareSerious : seen >= 1 ? DEFENCE.opShare : DEFENCE.opShareStanding;
-    const want = all >= DEFENCE.opMinFree ? Math.max(DEFENCE.opMin, Math.min(DEFENCE.opMax, Math.round(all * share))) : 0;
+    // (hqOps: THE RESERVE TAKES THE REST: every fit free unit of the front that no operation took stands in its reserve; the operations draw on it while it is held)
+    const fr = f.fronts.find((x) => x.id === frontId);
+    const rest = SECTOR_AB.ops && HQ_OPS.restToReserve && !!fr && fr.mode !== 'push' && fr.mode !== 'breakthrough' && !frontMayAttack(world, f, fr); // (a front that pushes, or may choose to — no operation of the HQ under way, the finish offensive — keeps its free force: only its core is the reserve's)
+    // Its CORE (the old size) answers the threat and strikes; the rest stands with it and is lent to the HQ's operations at any time.
+    const coreN = all >= DEFENCE.opMinFree ? Math.max(DEFENCE.opMin, Math.min(DEFENCE.opMax, Math.round(all * share))) : 0;
+    const want = rest ? Math.min(HQ_OPS.reserveMax, all) : coreN;
     let changed = false;
     if (res.state !== 'counter') {
       if (units.length < want - DEFENCE.opSlack || (units.length < want && (!!threat || units.length === 0))) {
         mineFree.sort((p, q) => rank(p) - rank(q) || dist(p.pos, at0) - dist(q.pos, at0) || p.id - q.id);
         for (const u of mineFree.slice(0, want - units.length)) {
-          u.taskId = res.taskId;
+          // (the rest beyond the core is on no task of the board: it is the HQ's to draw on, as the free force was)
+          if (!rest || units.length < Math.max(coreN, DEFENCE.opMin)) u.taskId = res.taskId;
           reserveOf.set(u, res);
           give(u, { owner: 'reserve', missionId: res.taskId, goal: res.posts[u.id] ?? u.pos, stance: 'hold' });
           if (u.behavior === 'rally') u.behavior = 'advance';
-          sectorHeld.add(u);
-          sectorScreen.add(u);
           units.push(u);
           pool.splice(pool.indexOf(u), 1);
           changed = true;
           countSector('opReserveJoined');
         }
-      } else if (units.length > want + DEFENCE.opSlack && !threat) {
+      } else if (units.length > want + DEFENCE.opSlack && (!threat || units.length > DEFENCE.opMax + DEFENCE.opSlack)) {
         units.sort((p, q) => rank(p) - rank(q) || p.id - q.id);
         for (const u of units.splice(want)) {
           u.taskId = undefined;
           dropIntent(u);
-          sectorHeld.delete(u);
-          sectorScreen.delete(u);
           delete res.posts[u.id];
           changed = true;
           countSector('opReserveLeft');
@@ -681,7 +681,6 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
         res.state = threat ? 'committed' : 'held';
         res.since = now;
         res.anchor = null;
-        for (const u of units) { sectorHeld.add(u); sectorScreen.add(u); }
       }
     }
     if (res.state !== 'counter') {
@@ -695,16 +694,17 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
       } else if (!threat && res.state === 'committed' && now - res.since >= DEFENCE.commitMinS) { res.state = 'held'; res.since = now; }
       res.threatId = threat && res.state === 'committed' ? threat.id : 0;
       // d. counter-attack across the base of the pocket (from both shoulders: the counter-pincer).
-      const strokes = threat && res.state === 'committed' ? counterWanted(world, res, threat, units, b.list) : [];
+      const core = rest ? [...units].sort((p, q) => rank(p) - rank(q) || p.id - q.id).slice(0, Math.max(coreN, DEFENCE.opMin)) : units;
+      for (const u of units) { if (rest && (!core.includes(u) || (res.state === 'held' && !threat))) reserveLent.add(u); else reserveLent.delete(u); }
+      res.core = core.map((u) => u.id);
+      const strokes = threat && res.state === 'committed' ? counterWanted(world, res, threat, core, b.list) : [];
       const opened: number[] = [];
       for (const s of strokes) {
         // (its own units go over to its own stroke: not a take)
         // The plan-time contract (sectorAxis.routeContract): only the units that have a way to the stroke's end, there in time.
         const con = routeContract(world, s.points[0], s.points[s.points.length - 1], s.units);
         if (!con.ok || con.units.length < Math.min(s.units.length, DEFENCE.counterSideMinUnits)) { countSector(`counterRefused:${con.ok ? 'unreachable' : con.reason}`); continue; }
-        ownWrite = true;
-        const o = openAxisTask(world, f, { points: s.points, unitIds: con.units.map((u) => u.id), manual: false, mission: 'counter', press: true });
-        ownWrite = false;
+        const o = openAxisTask(world, f, { points: s.points, unitIds: con.units.map((u) => u.id), manual: false, mission: 'counter', press: true, by: 'reserve' });
         if (o.ok) { o.task.route = con.route; opened.push(o.task.id); }
         else countSector(`counterRefused:${o.reason}`);
       }
@@ -728,6 +728,8 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
           const ss = ids.map((id) => b.list.find((s) => s.id === id)).filter((s): s is Sector => !!s);
           const s = ss.reduce((best, x) => (x.shiftM < best.shiftM ? x : best), ss[0] ?? mid);
           anchor = shifted(s, s.standMid, -DEFENCE.commitBackM);
+          // (the trace, read through supplyState.cutAt: the reserve does not go to stand on ground that is cut off from home — there the answer is the counter-stroke that reopens it, or the relief)
+          if (cutAt(world, f.id, anchor)) { countSector('commitRefused:cut'); anchor = res.anchor ?? onRoad(world, shifted(mid, mid.standMid, -DEFENCE.opBackM), DEFENCE.roadSnapM); }
         } else anchor = onRoad(world, shifted(mid, mid.standMid, -DEFENCE.opBackM), DEFENCE.roadSnapM);
         const t0 = world.terrain;
         anchor = { x: Math.max(20, Math.min(t0.width - 20, anchor.x)), z: Math.max(20, Math.min(t0.depth - 20, anchor.z)) };
@@ -744,6 +746,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
       const p = res.posts[u.id];
       if (p && (!u.intent || u.intent.owner === 'reserve')) give(u, { owner: 'reserve', missionId: res.taskId, goal: p, successM: 40, stance: res.state === 'committed' ? 'advance' : 'hold', tempo: res.state === 'committed' ? 'fast' : 'deliberate' });
     }
+    if (res.state === 'counter') for (const u of units) { if (rest && u.intent?.owner === 'reserve') reserveLent.add(u); else reserveLent.delete(u); }
     if (res.state !== 'held' && res.engagedAt === 0 && units.some((u) => u.lastFiredAt > res.committedAt)) res.engagedAt = now;
     Object.assign(task, { pos: { ...(res.anchor ?? mid.standMid) } });
     task.need = Math.max(want, units.length);

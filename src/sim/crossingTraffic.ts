@@ -1,3 +1,4 @@
+import { truckClear, truckPass, truckWaits } from './crossingArbiter';
 import { CROSSING, deckShare } from './crossingTable';
 import { crossingAhead } from './deckTraffic';
 import { deckAt, FORD_DECKS, fordDecks, type Deck } from './fordDecks';
@@ -28,7 +29,12 @@ import type { World } from './world';
  * - dispatch cap: the convoy planner sends no truck on a route over a crossing that is contested, has `dispatchCap`
  *   trucks bound for it already (waiting, passing or driving up), or has `servedCap` trucks working beyond it; the
  *   truck stays at its stock, or serves another front.
- * Trucks coming back empty are not held. Deterministic: no clocks or random numbers of its own.
+ * Trucks coming back empty are not held here (they ask the door themselves like any unit). Deterministic: no clocks or random numbers of its own.
+ *
+ * 6.0 stage E: the pass itself is the one arbiter's (crossingArbiter.ts): `free` asks `truckClear` (the far mouth, the
+ * direction of a one-lane deck, a higher row waiting at the door), a pass and a place in the holding area are reported
+ * to it (`truckPass`, `truckWaits`), so a truck counts in the door's queue and direction like every other unit. Which
+ * truck goes where and when (need, contested crossings, fighting units first, dispatch caps) stays here.
  */
 export const TRAFFIC = {
   /** Capacity and flow: from the one crossing table (crossingTable.ts). */
@@ -183,6 +189,7 @@ function prune(world: World, g: Gate, b: Deck): void {
     const u = world.units.get(id);
     if (!u || u.hp <= 0 || holds.get(u)?.key !== key || (u.truckState !== 'out' && u.truckState !== 'unload')) {
       g.holds.delete(id);
+      if (u) truckWaits(world, u, g.deck, g.side, false);
       if (u && holds.get(u)?.key === key) holds.delete(u);
     }
   }
@@ -236,9 +243,9 @@ function look(world: World, g: Gate, b: Deck): void {
 /** Is the crossing contested for its owner now? */
 const contested = (world: World, g: Gate): boolean => TRAFFIC_AB.contested && world.time < g.contestedUntil;
 
-/** May the gate issue a pass now? */
-function free(world: World, g: Gate): boolean {
-  if (contested(world, g) || world.time < g.nextAt || g.passes.size >= TRAFFIC.passCap) return false;
+/** May a pass be issued to `u` now? The truck rules here, then the one arbiter's door (crossingArbiter.truckClear). */
+function free(world: World, g: Gate, u: Unit): boolean {
+  if (contested(world, g) || world.time < g.nextAt || g.passes.size >= TRAFFIC.passCap || !truckClear(world, u, g.deck, g.side)) return false;
   if (g.combat === 0) {
     g.combatSince = -1;
     return true;
@@ -256,6 +263,7 @@ function grant(world: World, g: Gate, u: Unit): void {
     g.holds.delete(u.id);
   }
   passed.set(u, { deck: g.deck, side: g.side });
+  truckPass(world, u, g.deck, g.side);
   g.passes.set(u.id, world.time);
   g.bound.set(u.id, world.time);
   // 6.0: a pontoon passes a share of a bridge's flow (crossingTable.ts CROSSING.pontoon).
@@ -324,6 +332,7 @@ export function trafficLeave(world: World, u: Unit): void {
   if (h) {
     holds.delete(u);
     gatesOf.get(world)?.get(h.key)?.holds.delete(u.id);
+    truckWaits(world, u, h.deck, h.side, false);
   }
 }
 
@@ -349,10 +358,11 @@ export function truckWait(world: World, u: Unit): TruckWait | null {
     // The waiting truck nearest the deck goes first.
     let head = true;
     for (const s of g.holds.values()) if (s < h.slot) head = false;
-    if (head && free(world, g)) {
+    if (head && free(world, g, u)) {
       grant(world, g, u);
       return null;
     }
+    truckWaits(world, u, h.deck, h.side, true);
     return { at: h.at, contested: contested(world, g) };
   }
   const r = deckAhead(world, u);
@@ -373,13 +383,14 @@ export function truckWait(world: World, u: Unit): TruckWait | null {
   const back = TRAFFIC.holdBackM + slot * TRAFFIC.holdGapM;
   if (r.arcM > back + TRAFFIC.lookM) return null;
   look(world, g, b);
-  if (g.holds.size === 0 && free(world, g)) {
+  if (g.holds.size === 0 && free(world, g, u)) {
     grant(world, g, u);
     return null;
   }
   const at = placeBeside(world, g, u, Math.max(0, r.arcM - back), { x: b.x + Math.cos(b.angle) * r.side * (b.length / 2), z: b.z + Math.sin(b.angle) * r.side * (b.length / 2) });
   holds.set(u, { key: keyOf(u.owner, r.deck, r.side), deck: r.deck, side: r.side, slot, at, since: world.time });
   g.holds.set(u.id, slot);
+  truckWaits(world, u, r.deck, r.side, true);
   return { at, contested: contested(world, g) };
 }
 

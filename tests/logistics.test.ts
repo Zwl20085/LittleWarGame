@@ -1,3 +1,4 @@
+import { SUPPLY_FEED } from '../src/sim/supplyTable';
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
@@ -107,7 +108,10 @@ describe('2.2 logistics: settlement stocks', () => {
     const handed = before - trucks.reduce((a, t) => a + t.cargo, 0);
     const k = w.data.rules.proposed_defaults.army_scale ?? 1;
     expect(handed).toBeLessThanOrEqual(logisticsRules(w).convoy_area_cap_per_second_k * k + 1e-6);
-    expect(Math.max(...units.map((u) => u.ammo))).toBeLessThanOrEqual(logisticsRules(w).rearm_per_second + 1e-9);
+    // (6.0 stage D, SUPPLY_AB.byBurn: a unit's rate is the flat rate, or 1.3 x what its weapon uses when that is more)
+    const u0 = units[0];
+    const burn = u0.primary ? u0.primary.ammoCost / u0.primary.interval : 0;
+    expect(Math.max(...units.map((u) => u.ammo))).toBeLessThanOrEqual(Math.max(logisticsRules(w).rearm_per_second, SUPPLY_FEED.burnMul * burn) + 1e-9);
   });
 });
 

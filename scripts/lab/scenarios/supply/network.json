@@ -24,8 +24,8 @@
    "expect": {"trucksAstray": [0, 0]},
    "fronts": [{"units": {"infantry": 80}, "x": 1000, "widthM": 120, "ammo": 0.5}],
    "enemy": [{"units": {"infantry": 120, "mg": 16}, "x": 1050, "ringM": 220}]},
-  {"id": "supply-guns-in-contact", "note": "6.0 stage D: the heavy consumers in a REAL fight that goes on: 40 machine guns, 24 mortars, 10 howitzers and 30 squads 900 m out, 240 enemy squads standing 150 m in front (inside MG, mortar and howitzer range, outside rifle range), 20 trucks, 4.5 minutes", "durationS": 270, "trucks": 20,
+  {"id": "supply-guns-in-contact", "note": "6.0 stage D: the heavy consumers in a REAL fight that goes on: 40 machine guns, 24 mortars, 10 howitzers and 30 squads 900 m out, 44 enemy squads 150 m in front (inside MG, mortar and howitzer range, outside rifle range) and 44 more every minute: the fight goes on, 20 trucks, 8 minutes; mortars 60 m and howitzers 200 m behind the line as in a game. budgetS 25: the heavy consumers need minutes to run down, a shorter run does not show it", "durationS": 480, "budgetS": 25, "trucks": 20,
    "expect": {"trucksAstray": [0, 0]},
-   "fronts": [{"units": {"infantry": 30, "mg": 40, "mortar": 24, "howitzer": 10}, "x": 900, "widthM": 400, "ammo": 0.7}],
-   "enemy": [{"units": {"infantry": 240}, "x": 1090, "lineM": 420}]}
+   "fronts": [{"units": {"infantry": 30, "mg": 40, "mortar": 24, "howitzer": 10}, "x": 900, "widthM": 400, "ammo": 0.7, "mortarBackM": 60, "howitzerBackM": 200}],
+   "enemy": [{"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 0}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 60}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 120}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 180}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 240}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 300}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 360}, {"units": {"infantry": 44}, "x": 1050, "lineM": 420, "atS": 420}]}
 ]

@@ -160,7 +160,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     buf[o + F.id] = u.id; buf[o + F.owner] = u.owner; buf[o + F.def] = defIndex.get(u.def.id)!;
     buf[o + F.x] = u.pos.x; buf[o + F.z] = u.pos.z; buf[o + F.px] = u.prev.x; buf[o + F.pz] = u.prev.z; buf[o + F.y] = u.y;
     buf[o + F.heading] = u.heading; buf[o + F.turret] = u.turret; buf[o + F.hp] = u.hp; buf[o + F.morale] = u.morale;
-    buf[o + F.supp] = u.suppression; buf[o + F.ammo] = u.ammo; buf[o + F.supplyRatio] = u.supplyRatio;
+    buf[o + F.supp] = u.suppression; buf[o + F.ammo] = u.ammo; buf[o + F.supplyRatio] = u.supplyRatio + 10 * (u.supplyMark ?? 0); // (the mark rides in the tens: supplyRatio is 0, 0.5 or 1)
     buf[o + F.flags] =
       (u.moving ? 1 : 0) | (u.routing ? 2 : 0) | (u.wavering ? 4 : 0) | (u.supplied ? 8 : 0) |
       (u.fixed ? 16 : 0) | (u.pathFailed ? 32 : 0) | (u.mounted ? 64 : 0) | (u.rail?.stage === 'aboard' ? 128 : 0) |
@@ -270,7 +270,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     }
     u.y = buf[o + F.y];
     u.heading = buf[o + F.heading]; u.turret = buf[o + F.turret]; u.hp = buf[o + F.hp]; u.morale = buf[o + F.morale];
-    u.suppression = buf[o + F.supp]; u.ammo = buf[o + F.ammo]; u.supplyRatio = buf[o + F.supplyRatio];
+    u.suppression = buf[o + F.supp]; u.ammo = buf[o + F.ammo]; u.supplyMark = Math.floor(buf[o + F.supplyRatio] / 10); u.supplyRatio = buf[o + F.supplyRatio] - 10 * u.supplyMark;
     u.setup = SETUP[(fl >> 8) & 3] ?? 'packed';
     const movedBatch = multi && had && batchDist > 0.04 && batchDist < 45;
     u.moving = (fl & 1) !== 0 || movedBatch; u.routing = (fl & 2) !== 0; u.wavering = (fl & 4) !== 0; u.supplied = (fl & 8) !== 0; u.pathFailed = (fl & 32) !== 0; u.mounted = (fl & 64) !== 0;

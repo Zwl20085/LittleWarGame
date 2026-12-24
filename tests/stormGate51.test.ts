@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSING_GATE_AB, GATE } from '../src/sim/crossingGate';
-import { capitalStormed, gateCap, gated, STORM_GATE, STORM_GATE_AB, stormsCapital } from '../src/sim/stormGate';
+import { ARBITER } from '../src/sim/crossingArbiter';
+import { capitalStormed, gated, STORM_GATE, STORM_GATE_AB, stormsCapital } from '../src/sim/stormGate';
 import type { Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 
@@ -16,20 +16,15 @@ describe('storm gate', () => {
     expect(stormsCapital(undefined)).toBe(false);
   });
 
-  it('is off with its switch, and the gate of every front keeps its own pipeline', () => {
-    const was = { storm: STORM_GATE_AB.on, all: CROSSING_GATE_AB.on };
+  // 6.0 stage E: the gate of every front (CROSSING_GATE_AB, off since 5.1) went with crossingGate.ts; the storm's cap is a row of the one arbiter.
+  it('is off with its switch; its cap is the arbiter\'s storm row', () => {
     try {
       STORM_GATE_AB.on = false;
       expect(gated(world, unit(0))).toBe(false);
-      CROSSING_GATE_AB.on = true;
-      expect([0, 1, 2].every((k) => gated(world, unit(k)))).toBe(true);
-      expect(gateCap()).toBe(GATE.approachCap);
-      CROSSING_GATE_AB.on = false;
-      expect(gateCap()).toBe(STORM_GATE.approachCap);
     } finally {
-      STORM_GATE_AB.on = was.storm;
-      CROSSING_GATE_AB.on = was.all;
+      STORM_GATE_AB.on = true;
     }
+    expect(ARBITER.cap.storm).toBe(STORM_GATE.approachCap);
   });
 });
 

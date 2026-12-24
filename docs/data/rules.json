@@ -106,7 +106,7 @@
     "node_p_bonus_cap": 40,
     "node_m_bonus_cap": 30,
     "node_activation_seconds": 30,
-    "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4}
+    "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4, "mortar": 0.12, "howitzer": 0.03}
   },
   "territory": {
     "comment": "User decision 2026-10-02: income and production grow with held settlements; values are per army_scale=1 and get multiplied by army_scale.",

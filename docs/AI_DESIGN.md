@@ -1,7 +1,8 @@
 # AI design: operations, command, combat, movement, supply (5.2, 6.0)
 
 One logic for all layers. Written from four read-only audits of 5.1.0 (`.probe/5.2/audit/`) and an audit
-of the tree on 2026-12-23 (stage C in progress: sectors, axes, defender's ladder, engineers, rivers). This
+of the tree on 2026-12-23 (stage C, since finished: sectors, axes, defender's ladder, engineers, rivers; the
+operations budget of `hqOps.ts` and stage D's supply network were built after it and are marked where they changed a statement). This
 document is the rule to design against; where code and document disagree, the code is to be brought to
 the document or the document changed on purpose. Each part says what is **as built** and what is **to do**.
 
@@ -57,8 +58,8 @@ field: force ratio (`strengthAt`), route (reachable for every class in the force
   are a registry of their own (section 7, review); the player's drawn axis still gives `manual` legs.
 - Status up from a unit: `goalState` (as built), squad combat state (as built), supply state (stage D).
 - Status up from a mission and an operation: the task states (as built for `occupy`, `axis`, `sector`)
-  with a reason. `noSupply`, `noCrossing`, `culminated`, `cutOff` are in `tasks.TaskReason` but nothing
-  sets them yet (the route contract's `noCrossing` / `noFeed` are lab counters only).
+  with a reason. `noSupply`, `culminated`, `cutOff` are set by `supplyState.judgeParties` (stage D: an HQ's party
+  halts and holds, the player's arrow is only warned); `noCrossing` is still a lab counter of the route contract.
 
 ## 2. Axioms
 
@@ -173,9 +174,10 @@ position within tens of metres by cover and field of fire.
 one almost all. Squads break at about half strength or under flanking fire, and withdraw. A close
 assault inside about 30 m of a suppressed defender decides it.
 
-**Supply state** (stage D): STRETCHED lowers aggression one step (no `presses` outside an assault
-mission); CUT turns the mission to all-round hold, rout goes toward the trace's source instead of the
-capital, and a mission with `mayWithdraw` falls back toward supply.
+**Supply state** (stage D, as built): the army's aggression falls with its share of STRETCHED and CUT units, a
+front with half its units cut off starts no push, a party that culminates or loses its route halts and holds; rout,
+fall-back and the walk home go to `supplyState.rearOf` (the pocket's middle when cut off). Not built: per-unit
+stances (all-round hold when CUT, no `presses` when STRETCHED) and a `mayWithdraw` fall-back toward supply.
 
 **Direction counts for everyone.** Flank and enfilade fire on foot troops is worth more; trench and
 works protection is directional. **One protection table** (`protection.ts`, as built).
@@ -215,8 +217,8 @@ work package of section 8.
 | `command.ts` thinkHighCommand, `directive.ts`, `strategyai.ts`, `warFocus.ts`, `press.ts` | HQ think, mood, directive, whom to press | HQ: war aims and budget. Keep; it stops dealing units itself | P2 |
 | `tasks.ts` | task board | the operation and mission list | P1 |
 | `sectors.ts`, `sectorTable.ts`, `sectorContact.ts`, `sectorLine.ts`, `squadFrontage.ts` | line, budget, posts | hold-line operation; sector = mission `screen`/`hold`. Keep; posts set the unit intent | P1 |
-| `defenceTable.ts` and its planner (in progress) | threat ladder, reserve, counter-attack | phases of hold line; counter-stroke operation | P1 |
-| `sectorAxis.ts`, `drawnAxis.ts` | AI axes, pincer arms, shoulders and counter-strokes: a party with intents (P1, done); the player's drawn axis: per-unit manual orders | operation planner (where, what, when) + attack mission run by a party | P1 |
+| `defenceTable.ts`, `defence.ts` (built) | threat ladder, reserve (core + lent rest), counter-attack | phases of hold line; counter-stroke operation | P1 |
+| `sectorAxis.ts`, `hqOps.ts`, `pocketCommand.ts`, `drawnAxis.ts` | AI axes, pincer arms, shoulders, counter-strokes, holding attacks, probes, the relief and the pocket's party: parties with intents (P1, done); the budget of operations (`HQ_OPS`); the player's drawn axis is a party too (`DRAWN_AB.arrowParty`) | operation planner (where, what, when) + attack mission run by a party | P1 |
 | `drawnLines.ts`, `drawnOrders.ts` | drawn defence line | player-made hold mission and build mission. Keep | - |
 | `theatre.ts`, `theatreq.ts`, `frontops.ts`, `frontresponse.ts`, `compliance.ts` | fronts opened per axis, one order each, answers to the directive | fronts become parties of operations; target choice moves to the operation planner; compliance becomes the mission's `blocked(reason)` | P2 |
 | `fronts.ts` planFront, `frontslots.ts`, `frontLineHold.ts`, `frontTiers.ts`, `armour.ts`, `pickets.ts` | slots, push or hold by local ratio, armour block | executor of attack and hold missions (the "how"). Keep; `nextTarget` and the push decision's own strength sums go | P2 |
@@ -226,14 +228,14 @@ work package of section 8.
 | `encircle.ts`, `exitBlock.ts` | settlements round the capital; exit posts | investment and block missions of the siege operation; targets come from the supply trace | P3 |
 | `duelSweep.ts`, `rearTask.ts`, `captureTask.ts`, `rearSet.ts` | occupation parties | secure-rear and occupation operation. Keep; merge the sweep into it | P3 |
 | `roam.ts`, `roamHunt.ts`, `infiltration.ts`, `zoc.ts` | hunts, rear screen, zone of control | SCREEN-REAR operation with one threat picture; `zoc.ts` keeps and feeds the denial field | P3 |
-| `operations.ts`, `econwar.ts`, `railraid.ts` | rear guards on the convoy route, raids | guard-supply mission and raid operation; targets from `supplyNet` | D |
-| `homeguard.ts`, `home*.ts`, `capitalGates.ts` | forecast, recall, home ring | DEFEND-CAPITAL operation. Keep; recall goes through `transfer` | P2 |
+| `operations.ts`, `econwar.ts`, `railraid.ts` | rear guards on the convoy route, raids | guard-supply mission and raid operation; targets from `supplyNet` (not done in stage D: the API is there, `enemyFeedRoute`, `lossIfClosed`, `feedThreats`; no consumer) | E |
+| `homeguard.ts`, `home*.ts`, `capitalGates.ts` | forecast (screened by the manned line), recall, home ring | DEFEND-CAPITAL operation. Keep; the guard is taken through `claim(u, 'home')` and marked by its role (no intent of its own yet); whole-front recall is still a front order | P2 |
 | `cityai.ts` balanceReserves, `liftRide.ts`, `muster.ts` | reinforcements by need | HQ budget: reinforcement mission to an operation; none into a pocket | P2, D |
 | `behavior.ts` decide, `squadLadder.ts`, `squadMind.ts`, `fireGroups.ts`, `closeAssault.ts`, `tactics*.ts`, `crewai.ts` | the ladder and the roles | Unit level. Keep; `runManual` goes under the ladder; role rows become stances | P1 |
 | `fireHalt.ts` timed bounds, `roleFire.ts`, the `!LADDER_AB.on` branches | 5.1 rules beside the ladder; not retired in P1, and `fireHalt` now holds two readers of the intent (`byBounds`, `hurries`) | Retire after those readers move into the ladder | P2 |
 | `movement.ts`, `nav*.ts`, `standPoint.ts`, `goalState.ts`, `reach*.ts`, `groupOrder.ts`, `formation.ts`, `march.ts` | movement | Keep | - |
 | `crossingGate.ts`, `stormGate.ts`, `crossingTraffic.ts`, `corridor.ts` chooseBridge, `column.ts` | five crossing deciders | merge into the one arbiter; `crossingTable.ts` stays the table | P3 |
-| `convoy.ts`, `supply.ts`, `settlements.ts`, `capitalCutOff.ts` | trucks by need per front; stocks | Supply network (stage D). Supply point per mission, along the route; `supply.rebuildSupply` deleted; capital cut-off becomes a case of the trace | D |
+| `convoy.ts`, `supply.ts`, `settlements.ts`, `capitalCutOff.ts` | trucks by need per front; stocks | Supply network (stage D, built: `supplyField`, `supplyNet`, `supplyMission`, `supplyState`, `supplyBudget`). Supply point per mission, along the route; `supply.rebuildSupply` and the per-front convoy code deleted; capital cut-off is the trace ORed with the 5.1 band rule (SUPPLY_DESIGN 5.10) | D done |
 | `engineering.ts`, `engineerJobs.ts`, `engineerDuty.ts`, `breach.ts`, `pontoon.ts`, `demolition.ts`, `bridgeRepair.ts`, `transportjobs.ts` | one ranked job list | build and route-open missions; jobs of an operation rank above rear work. Keep the list | P1, D |
 | `tankDesant.ts`, `transport*.ts`, `rail*.ts` | lifts | movement services. Keep | - |
 
@@ -257,8 +259,9 @@ work package of section 8.
 5. **No operation checks its route or its crossings.** `pickAxis` scores straight-line distance and
    known strength; `openAxisTask` validates with `nearestPassable`; a blocked axis is noticed after
    120 s without progress and recalled at 180 s.
-6. **Supply and operations exchange almost nothing** (list in `SUPPLY_DESIGN.md` section 5.1). The one
-   seam is `supplyLines.ts` (stage C: a road route from the capital, read by the pincer's junction choice).
+6. **Supply and operations exchanged almost nothing** (list in `SUPPLY_DESIGN.md` section 5.1; what stage D
+   changed is in its 5.10). The seams now: `supplyLines.ts` (routes on the network), `supplyState` (`supplyVerdict`,
+   `supplyGivesUp`, `feedHit`, `feedThreats`, `rearOf`, `cutAt`), `supplyField.pocketsOf`.
 
 **State after package P1 (2026-12-24).** Items 1, 3 and 4 are closed (intents under the ladder; `transfer` /
 `takeable` / `claim` with one priority table, `leaveSector` called from the release hook, an audit counter asserted
@@ -279,8 +282,8 @@ is off the roll and out of its home front's strength. Open, in the order they ma
    occupations, spearheads, axes and the home guard can take an engineer on a duty, and the duty hook
    (`behavior.decide`, before the ladder) then keeps it, so the taker is one short and is not told;
    `demolition.fit` / `pontoon.fit` take any engineer within 2,200 / 2,600 m whatever mission or role it has.
-2. **A party is supplied as its home front.** `convoy.needs` keys need by `frontId`, drops needy units more than
-   600 m from the home front's line, and `supplyPoint` stands on the straight line capital -> home `Front.front`.
+2. **A party is supplied as its home front.** (Closed in stage D: a party, a reserve, a detachment and a battery
+   are missions of their own with a supply point on their feed route; `convoy.needs` and `supplyPoint` are deleted.)
 3. **The route contract sees standing crossings only.** A vehicle class with no way is left out before the axis
    exists; `pontoon.planAxisPontoons` then sees a foot-only force and orders no bridge. Capacity is one deck's
    squad flow whatever the crossing (a fordable stretch has a deck every 80 m); shoulders and counter-strokes are
@@ -314,6 +317,18 @@ orders call `playerTakes`; open: the reserve still marks its roll by direct writ
 of the list at the top of this section is closed for the player's arrow too (`DRAWN_AB.arrowParty`). 2 and 7 are
 stage D's. Tests: `tests/ops60.test.ts`, `tests/ops60b.test.ts`.
 
+**After the operations-budget round and the stage D review (2026-12-24).** Axiom 1 (one owner): the free force of
+a holding front is no longer outside the door: it is the reserve's rest (`reserveLent`), a sector's support, or an
+operation's; `OWN_COUNT.takenWithoutTransfer` is asserted 0 in the new tests. The reserve no longer writes the sector
+sets (only `transfer` does) and neither `defence.ts` nor `sectors.ts` keeps a module flag for its own writes (the
+release reason says so: `reserve`, `sector`, `struck`). `Task.defensive` has one writer (`tasks.setHold`). The works
+clock is set by `sim.step`. Axiom 2 (one chooser): holding attacks, probes and the relief are opened by
+`thinkAxes` only; the fronts still choose between two operations of the HQ (`frontMayAttack`), which is the open
+part of P2. Contracts: holding attacks, probes, the relief and grown shoulders go through `routeContract`. Open:
+the home guard is a claimant with a role, not a mission with an intent; a pushing front's units have no mission
+record; counter-strokes still form at far tails; the party planner fights what stands in its way (an arm does not
+pass a body to close behind it); no operation reopens a cut feed route. Tests: `tests/ops60c.test.ts`.
+
 ## 8. Order of work
 
 Round 5.2 part 1 (done): reachability service and goal status; slots on reachable ground; occupy and
@@ -325,6 +340,6 @@ orders; rivers, pontoons, demolition, engineers' job list; the defender's ladder
 | Package | Content | When |
 |---|---|---|
 | P1 | `transfer` and the owner field (axiom 1); `UnitIntent` with stance, may-halt, hold-until; axis force under the ladder (no AI use of `manual`); sector and reserve intents reach the ladder; operation type on the task board with plan checks for route and crossing time (done 2026-12-24). Not done: retiring the code beside the ladder; engineers through the door (review item 1) | before stage D |
-| D | supply network, trace and states; the query API; operations planned with and against supply; supply point per mission; pockets, break-out and relief; guard-supply missions (`SUPPLY_DESIGN.md` sections 5 and 7) | stage D |
+| D | supply network, trace and states; the query API; supply point per mission; pockets (built: `SUPPLY_DESIGN.md` 5.7 to 5.10). NOT built in stage D: operations planned AGAINST supply and guard-supply missions (the API exists, no consumer), fuel and throughput (step 2) | stage D; the rest stage E |
 | P2 | one chooser of objectives; fronts as parties of operations; force budget for every planner; one strength estimate everywhere (the copies listed in `V6_DESIGN.md` 3.1) | with stage D, after its step 1 |
 | P3 | the one movement arbiter; siege operation from storm, duel storm, encircle and exit block; SCREEN-REAR from hunts and infiltration | stage E |

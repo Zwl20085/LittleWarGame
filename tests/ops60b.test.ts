@@ -546,7 +546,7 @@ describe('who may attack while a threat stands (group 2 tuning)', () => {
     const th = threatsOf(f)[0];
     expect(th.contact).toBe(true);
     expect(th.pocket.length).toBe(0);
-    expect(th.strength).toBeLessThan(th.ownAll * DEFENCE.pressRatio);
+    expect(th.strength).toBeLessThan(th.ownAll * DEFENCE.outweighRatio);
     expect(threatLevel(f)).toBe(2);
     expect(pressLevel(f)).toBe(0);
     // The fronts do not attack on their own (level frontsHoldLevel), finish offensive included unless the side dwarfs its target.

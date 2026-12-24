@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { thinkConvoyTruck } from '../src/sim/convoy';
 import { CROSSING } from '../src/sim/crossingTable';
 import { crossingQueues, dispatchCap, mayDispatch, TRAFFIC, TRAFFIC_AB, trafficHeld, truckWait } from '../src/sim/crossingTraffic';
-import { GATE } from '../src/sim/crossingGate';
+import { ARBITER, capacityOf } from '../src/sim/crossingArbiter';
 import { BRIDGE_CHOICE } from '../src/sim/corridor';
 import { frontById } from '../src/sim/frontref';
 import { moveTo, updateMovement } from '../src/sim/movement';
@@ -65,8 +65,12 @@ function step(us: readonly Unit[], dest: V2, i: number): void {
 
 describe('6.0 crossing traffic', () => {
   it('the crossing numbers live in one table', () => {
-    expect(GATE.releaseS).toBe(CROSSING.squad.releaseS);
-    expect(GATE.approachCap).toBe(CROSSING.squad.approachCap);
+    // 6.0 stage E: the squad gate is the one arbiter's storm row (the gate of every front and its cap of 9 are gone).
+    expect(ARBITER.cap.stormReleaseS).toBe(CROSSING.squad.releaseS);
+    expect(ARBITER.cap.storm).toBe(CROSSING.squad.stormApproachCap);
+    expect(capacityOf('bridge').trucksPerMin).toBe(60 / CROSSING.truck.passS);
+    expect(capacityOf('pontoon').trucksPerMin).toBe((60 / CROSSING.truck.passS) * CROSSING.pontoon.flowShare);
+    expect(capacityOf('ford').trucksPerMin).toBe(0);
     expect(STORM_GATE.approachCap).toBe(CROSSING.squad.stormApproachCap);
     expect(BRIDGE_CHOICE.deckFlowS).toBe(CROSSING.squad.flowS);
     expect(TRAFFIC.passCap).toBe(CROSSING.truck.passCap);

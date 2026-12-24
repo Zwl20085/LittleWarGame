@@ -1,0 +1,14 @@
+[
+  {"id": "long-deck-two-way", "note": "6.0 stage E: a 124 m deck (river 110 m); 12 squads, 4 tanks and 8 trucks each way meet on it", "map": "bridge", "riverM": 110, "durationS": 480, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"infantry": 12, "medium_tank": 4, "supply_truck": 8}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
+              {"units": {"infantry": 12, "medium_tank": 4, "supply_truck": 8}, "from": {"x": 150, "z": 0}, "to": {"x": -300, "z": 0}}]},
+  {"id": "deck-blocked-far-side", "note": "6.0 stage E: six squads stand in the far mouth of a 74 m deck for 90 s, then march off; 20 squads, 4 tanks and 8 trucks come up the road meanwhile", "map": "bridge", "riverM": 60, "durationS": 540, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"infantry": 6}, "from": {"x": 62, "z": 0}, "to": {"x": 300, "z": 0}, "startS": 90},
+              {"units": {"infantry": 20, "medium_tank": 4, "supply_truck": 8}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]},
+  {"id": "party-then-trucks", "note": "6.0 stage E: an operation's party (12 squads, 2 anti-tank guns, 4 tanks) crosses a 74 m deck in its order while 16 loaded supply trucks behind it ask for their passes", "map": "bridge", "riverM": 60, "durationS": 540, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 4, "at_gun": 2, "infantry": 12}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}, "party": 1},
+              {"units": {"supply_truck": 16}, "from": {"x": -260, "z": 0}, "to": {"x": 300, "z": 0}, "convoy": true}]},
+  {"id": "retreat-against-advance", "note": "6.0 stage E: one engineer pontoon (one lane) over a 50 m river; 12 squads, 6 tanks and 6 trucks advance east while 8 squads, 4 tanks and 4 trucks fall back west over it", "map": "pontoon", "riverM": 50, "durationS": 540, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"medium_tank": 6, "supply_truck": 6, "infantry": 12}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
+              {"units": {"medium_tank": 4, "supply_truck": 4, "infantry": 8}, "from": {"x": 150, "z": 0}, "to": {"x": -300, "z": 0}, "retreat": true}]}
+]

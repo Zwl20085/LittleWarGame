@@ -1,3 +1,4 @@
+import { rearOf } from './supplyState';
 import { enemyDistance, safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import { bombardPoint } from './storm';
@@ -176,7 +177,7 @@ export function crewPost(world: World, u: Unit, s: Front): V2 | null {
 /** Gun post: within range of the capital's defenders when besieging it, else of the group's enemy mass; null = old rule. */
 export function gunPost(world: World, u: Unit, s: Front, safe: number): V2 | null {
   const range = u.primary?.range ?? 300;
-  const home = world.cityOf(u.owner).exit;
+  const home = rearOf(world, u) ?? world.cityOf(u.owner).exit; // 6.0 stage D (B2)
   if (s.op === 'siege' && s.targetCity !== null && s.opPhase !== '') {
     const p = bombardPoint(world, u.owner, s.targetPos, home, range, CREW.siegeShare);
     const usual = safeRear(world, u.owner, along(p, home, 0, spreadOf(u) * 40), home, safe * 0.5);

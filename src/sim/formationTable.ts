@@ -62,6 +62,26 @@ export const COLUMN = {
   crossingLaneShare: 1,
   /** The two must head within this of each other (rad) to be one column. */
   headingRad: 0.8,
+  /**
+   * 6.0 stage E: in the foot lanes of a deck or its approach the one ahead in the same lane counts up to this (rad): a
+   * squad turning off at the deck's end (its heading already 60 deg round) was not "one column" with the squad behind
+   * it, which walked into it at full pace (2.9 m apart at the end of a 61 m deck). Short of an about-turn: oncoming
+   * traffic is the lanes' business (deckTraffic.ts).
+   */
+  deckHeadingRad: 1.9,
+  /** Behind such a one (heading between headingRad and deckHeadingRad off) the follower only keeps clear: stopped at this (m along), full pace at deckTurnFullM. The full column gap behind every squad turning off cost a 108-squad column 9 % (lab stretch-foot-120: 248 -> 270 s). */
+  deckTurnStopM: 5.5,
+  deckTurnFullM: 8,
+  /** Held up: standing, or its own column share below this. */
+  deckTurnHeldMul: 0.5,
+  /**
+   * 6.0 stage E: on a deck's approach (crossing state 1) a foot squad stops behind one of the other file when the two
+   * would stand nearer than this (m, straight line); full pace `approachStaggerEaseM` farther back. On the deck itself
+   * the stagger stays footStaggerStopM along the way. Before: 6 m along at 3.5-6 m sideways, so the files closing on the
+   * two lanes waited 6.5-9 m apart (tests/bridgeLanes51 asks 10 m).
+   */
+  approachStaggerM: 10.5,
+  approachStaggerEaseM: 2,
   /** At or below this share of the gap the follower stops; it is at full speed at fullShare x the gap. */
   stopShare: 0.55,
   /**

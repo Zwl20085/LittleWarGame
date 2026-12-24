@@ -30,7 +30,7 @@ export const SUPPLY_BUDGET = {
   /** ... for this long (s); it stops binding as soon as either is above. */
   bindHoldS: 20,
   /** Unit types the scheduler does not order while supply binds (the heavy consumers; SUPPLY_DESIGN section 3). */
-  heavy: ['howitzer', 'mortar', 'rocket', 'mg'] as readonly string[],
+  heavy: ['mg'] as readonly string[],
 } as const;
 
 interface Budget { rate: number; lastPaid: number; lowSince: number; binds: boolean; ammo: number; fill: number }

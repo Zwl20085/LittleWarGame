@@ -1,5 +1,7 @@
 import { claim } from './unitIntent';
-import { onScreen } from './sectorTable';
+import { isCutOff } from './supplyState';
+import { pocketOf } from './supplyField';
+import { onScreen, reserveLent } from './sectorTable';
 import { unitValue } from './strength';
 import { hostileMask } from './spatial';
 import { eagerOn, stormOn, STRATEGY_AI } from './strategyai';
@@ -272,6 +274,8 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
       }
       // (6.0: a mission's unit — a sector's squad, a reserve, an arm's party — is not its front's to recall: not counted in what the front can bring)
       if (u.intent) continue;
+      // (a unit cut off from home cannot come: not recallable strength)
+      if (cutOffFromHome(world, u)) continue;
       const g = groups.get(u.frontId);
       if (!g) continue;
       g.value += v;
@@ -512,8 +516,11 @@ function homeGuards(world: World, f: number): Unit[] {
   return out;
 }
 
+/** Cut off (the supply layer's state) or standing in a pocket: it cannot march home, and its pocket's party is not robbed for the capital. */
+const cutOffFromHome = (world: World, u: Unit): boolean => isCutOff(world, u) || pocketOf(world, u) !== null;
+
 function toGuard(world: World, u: Unit, f: number): void {
-  if (!claim(u, 'home')) return;
+  if (cutOffFromHome(world, u) || !claim(u, 'home')) return;
   traceSquad(world, u, 'homeGuard');
   leaveTask(world.factions[f], u, 'capitalAssault');
   u.opRole = 'garrison';
@@ -532,6 +539,8 @@ function toLine(u: Unit): void {
 function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: number, anyFront = false): Unit[] {
   const hq = world.hqPos(f.id);
   const ht = f.command.homeThreat;
+  // (a lent unit of the general reserve is as free as the free force was: hqOps.ts)
+  const owned = (u: Unit): boolean => !!u.intent && !reserveLent.has(u);
   // The standing garrison (anyFront) is drawn from any front, ordered or busy: the capital is never empty.
   const busy = new Set(anyFront ? [] : f.fronts.filter((s) => (s.op !== 'frontal' && s.opPhase !== '') || s.manualTarget).map((s) => s.id));
   const tiered: { u: Unit; tier: number; d: number }[] = [];
@@ -541,7 +550,7 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
     if (u.def.id === 'supply_truck' || u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'recon' || isCommander(u.def)) continue;
     if (engineersOnly && u.def.id !== 'engineer') continue;
     const d = dist(u.pos, hq);
-    if (d > HOME.guardRadiusM || d < minD) continue;
+    if (d > HOME.guardRadiusM || d < minD || cutOffFromHome(world, u)) continue;
     let tier: number;
     if (u.opRole === 'occupy') {
       // 5.2: SECURE-REAR's own force is drawn on only when the capital itself is under assault (rearTask.ts).
@@ -554,8 +563,8 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
     // 6.0: a mission's unit (a sector's squad or gun, a reserve, an arm) is taken off its mission only for an attack
     // that is actually coming (`alert`: contact, or aimed at us and soon), not for the wide readiness state; and
     // then after the free ones (HOME.missionGuards). It took the line's MGs first for an enemy line 1 km away.
-    else if (u.intent && HOME.missionGuards && !(ht.alert || ht.breach)) continue;
-    else tier = (u.def.id === 'at_gun' || u.def.id === 'mg' ? 1 : 2) + (u.intent && HOME.missionGuards ? 2 : 0);
+    else if (owned(u) && HOME.missionGuards && !(ht.alert || ht.breach)) continue;
+    else tier = (u.def.id === 'at_gun' || u.def.id === 'mg' ? 1 : 2) + (owned(u) && HOME.missionGuards ? 2 : 0);
     tiered.push({ u, tier, d });
   }
   tiered.sort((a, b) => a.tier - b.tier || a.d - b.d || a.u.id - b.u.id);

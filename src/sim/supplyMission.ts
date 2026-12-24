@@ -29,7 +29,11 @@ import type { World } from './world';
  * leaves a forward DUMP behind at each stand (convoy.ts keeps their stock).
  */
 
-export type MissionKind = 'front' | 'sectors' | 'party' | 'reserve';
+export type MissionKind = 'front' | 'sectors' | 'party' | 'reserve' | 'battery';
+/** A gun of a battery: its own consumer class (SUPPLY_AB.batteries). */
+export const isBatteryGun = (u: Unit): boolean => u.def.id === 'mortar' || u.def.id === 'howitzer';
+/** The mission's trucks unload a dump at its point (a party's, a battery's). */
+export const laysDump = (m: { readonly kind: MissionKind }): boolean => SUPPLY_AB.dumps && (m.kind === 'party' || m.kind === 'battery');
 
 export interface Mission {
   readonly key: string;
@@ -68,7 +72,8 @@ interface Kept { givenRate: number; useRate: number; point: V2 | null; dir: V2; 
 interface Cache { tick: number; byFaction: Map<string, Mission>[]; kept: Map<string, Kept>[]; unitKey: WeakMap<Unit, string>; lastAmmo: WeakMap<Unit, number> }
 const caches = new WeakMap<World, Cache>();
 
-export const missionsOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.byMission;
+/** (The `byMission` switch and the per-front convoy code it chose are deleted: stage D review. Kept as a function: with the field off the missions are still built, without the trace.) */
+export const missionsOn = (): boolean => true;
 
 /** The mission key of `u` before small bodies are folded into their front. */
 function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: string; kind: MissionKind } {
@@ -80,6 +85,7 @@ function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: s
   // a detachment with a task of its own (a raid, an infiltration, a rear guard, a screen, a siege or manoeuvre party; a spearhead)
   if (u.opRole !== 'line' && u.opRole !== 'garrison' && u.opRole !== 'occupy' && u.taskId !== undefined) return { key: `d${u.taskId}`, kind: 'party' };
   if (u.spearhead) return { key: `x${u.frontId}:${u.spearhead}`, kind: 'party' };
+  if (SUPPLY_AB.batteries && isBatteryGun(u)) return { key: `${u.frontId}g`, kind: 'battery' };
   if (sectorGroup && u.taskId !== undefined && u.opRole === 'line') {
     const g = sectorGroup.get(u.taskId);
     if (g !== undefined) return { key: `${u.frontId}s${g}`, kind: 'sectors' };
@@ -175,7 +181,7 @@ function build(world: World, c: Cache): void {
     const m = acc[fac.id];
     // small bodies are fed with their home front
     for (const a of [...m.values()]) {
-      if (a.kind === 'front' || a.units.length >= SUPPLY_FEED.minUnits) continue;
+      if (a.kind === 'front' || a.units.length >= (a.kind === 'battery' ? SUPPLY_FEED.batteryMinUnits : SUPPLY_FEED.minUnits)) continue;
       m.delete(a.key);
       for (const u of a.units) {
         const key = `${u.frontId}`;
@@ -261,7 +267,8 @@ function build(world: World, c: Cache): void {
         if (r.ok) {
           // (with no enemy known near, the trucks stand among the units: within hand-over reach of them)
           const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM && enemyDistance(world, fac.id, centre) > SUPPLY_FEED.quietEnemyM && !threatNear(fac, centre);
-          const behind = Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
+          const behind = a.kind === 'battery' ? SUPPLY_FEED.batteryStandoffM
+            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
           const w = walkBack(fd, r, fedAt, behind);
           point = w.point;
           dir = w.dir;
@@ -287,7 +294,7 @@ function build(world: World, c: Cache): void {
         }
       }
       // sticky: it moves only when the walked point is well away, or the old one has come under fire
-      const moveM = a.kind === 'party' && SUPPLY_AB.dumps ? SUPPLY_FEED.dumpEveryM / 2 : SUPPLY_FEED.moveM;
+      const moveM = laysDump(a) ? SUPPLY_FEED.dumpEveryM / 2 : SUPPLY_FEED.moveM;
       if (k.point && fd) {
         const hot = fd.deny[cellOf(fd.grid, k.point)] !== 0;
         if (!hot && dist(k.point, point) < moveM) { point = k.point; dir = k.dir; }

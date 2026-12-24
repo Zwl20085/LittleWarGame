@@ -121,7 +121,10 @@ export const DEFENCE = {
   /** At this level the fronts' own planner does not attack either (sectorAxis.frontMayAttack); 0: never held for a threat. */
   frontsHoldLevel: 2,
   /** These levels are read off the threats that have penetrated or outweigh ours there by this (defenceTable.pressLevel). */
-  pressRatio: 1.2,
+  outweighRatio: 1.2,
+  /** … a pocket presses when it is this many sectors wide or this deep (m): a one-sector dent of a fall-back step does not call the HQ's operations off. */
+  pressPocketSectors: 2,
+  pressPocketDepthM: 220,
   /** ... the finish offensive too, unless the side's army is this many times the finish target's known army. */
   finishHoldRatio: 1.5,
   axisRecallLevel: 3,
@@ -193,6 +196,8 @@ export interface ThreatRecord {
 }
 
 export interface OpReserve {
+  /** hqOps: the units that answer a threat and strike (the old size); the rest stands with them and is lent to the HQ's operations. Absent: all of them. */
+  core?: number[];
   frontId: number;
   taskId: number;
   units: number[];
@@ -242,12 +247,12 @@ export const threatsOf = (f: HasDefence): readonly ThreatRecord[] => (f.command.
 export const threatLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => Math.max(m, t.level), 0);
 /**
  * The level that stops this side's own attacks (the HQ's axes, its fronts' planner, the merging of fronts): of the
- * threats that have penetrated (a pocket) or outweigh what we can bring there by DEFENCE.pressRatio. An enemy LINE
+ * threats that have penetrated (a pocket) or outweigh what we can bring there by DEFENCE.outweighRatio. An enemy LINE
  * that merely stands in contact opposite ours is level 2 for the sectors (they thicken, the reserve stands behind),
  * but it is no reason to give up the initiative: on two equal lines both sides read level 2 for the whole game and
  * neither HQ opened an operation (command lab line-equal-lines: 5 % of the armed units attacking, 55 % idle).
  */
-export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => (t.pocket.length > 0 || t.strength >= Math.max(1, t.ownAll) * DEFENCE.pressRatio ? Math.max(m, t.level) : m), 0);
+export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => ((t.pocket.length > 0 && (t.pocket.length >= DEFENCE.pressPocketSectors || t.depthM >= DEFENCE.pressPocketDepthM)) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio ? Math.max(m, t.level) : m), 0);
 
 /** Is task `id` one of the ladder's own counter-attack axes (sectorAxis.ts leaves those alone)? */
 export const isCounterAxis = (f: HasDefence, id: number): boolean => !!f.command.defence?.reserves.some((r) => r.counterTask === id || r.counterTask2 === id);

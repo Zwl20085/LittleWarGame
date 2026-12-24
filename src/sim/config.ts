@@ -24,6 +24,7 @@ export const COMBAT = {
   nearMissSuppressionMul: 0.25,
   heTargetMul: { infantry: 1, crew: 1, supply_truck: 0.8, light_tank: 0.35, medium_tank: 0.2, heavy_tank: 0.12, fort: 1.2 } as Record<string, number>,
   armorSuppressionMul: { tank: 0.35, truck: 0.6, none: 1 },
+  /** The 5.x arcs of a vehicle's plates, read only with ARMOUR_FACING_AB off (armourFacing.ts holds the arcs in play). */
   frontArcDeg: 60,
   rearArcDeg: 45,
   targetSwitchMargin: 0.2,
@@ -54,8 +55,13 @@ export const COVER: Record<CoverLevel, { hit: number; direct: number; blast: num
 export const DISPERSION = {
   mortar_shell: { base: 4, perRange: 0.01 },
   howitzer_shell: { base: 6, perRange: 0.012 },
+  /**
+   * Never seen / seen a moment ago. 6.0: a remembered target scattered more (1.8) than one never seen: now less. STAGE_E 5.7
+   * wants 2.2 for a target never seen: that goes with the observation step (most howitzer targets in open mode are of that
+   * kind; 2.2 alone costs a howitzer about a quarter of its damage a shell).
+   */
   noObserverMul: 1.5,
-  staleIntelMul: 1.8,
+  staleIntelMul: 1.4,
   reconMul: 0.7,
   reconRange: 220,
   ninetyFiveFactor: 2.45,

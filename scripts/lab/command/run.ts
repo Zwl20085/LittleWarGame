@@ -1,7 +1,10 @@
 import { pocketsOf } from '../../../src/sim/supplyField';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
+import { OWN_COUNT } from '../../../src/sim/unitIntent';
+import { FOCUS_AB } from '../../../src/sim/warFocus';
+import { isCommander } from '../../../src/sim/formulas';
 import { supplyVerdict } from '../../../src/sim/supplyState';
-import { totalStock } from '../../../src/sim/settlements';
+import { placeOwner, stockCap, totalStock } from '../../../src/sim/settlements';
 import { taskOver, type Task } from '../../../src/sim/tasks';
 import { writeSync } from 'node:fs';
 import type { GameData } from '../../../src/data/types';
@@ -13,6 +16,7 @@ import { step, type Match } from '../../../src/sim/sim';
 import type { Faction, Unit } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
 import type { World } from '../../../src/sim/world';
+import { FiresMeter, type Fires } from '../core/fires';
 import { CMD_MAP, makeArena } from './arena';
 import { countOf, type Army, type Order, type Scenario } from './scenario';
 
@@ -48,6 +52,17 @@ export interface CmdResult {
    * arrow, crossing — or free in a front that pushes), at the capital (home guard / garrison role), and idle (no mission
    * through the door, no garrison or occupation role, in a front that does not push).
    */
+  /** The largest sealed pocket of this side's troops (armed units), when one of 3+ was first sealed (s), and what its HQ did: rings stood, break-outs ordered, relief operations opened (both sides' count), prisoners lost. */
+  readonly pocketMax: Pair;
+  readonly pocketSealedS: Pair;
+  readonly pocketRings: number;
+  readonly pocketBreakouts: number;
+  readonly reliefs: number;
+  readonly prisoners: Pair;
+  /** Operations of the HQs' own opened over the run (both sides): main efforts (axes + pincers), holding attacks, probes. */
+  readonly mainsOpened: number;
+  readonly holdingsOpened: number;
+  readonly probesOpened: number;
   readonly attackShare: Pair;
   readonly guardShare: Pair;
   readonly idleShare: Pair;
@@ -90,6 +105,8 @@ export interface CmdResult {
   readonly meanAmmo: number;
   readonly stockEnd: number;
   readonly treasuryM: number;
+  /** Kills by arm and the guns' time (scenario key `fires`). */
+  readonly fires: Fires | null;
   /** Game seconds run (shorter than the scenario's when a capital fell). */
   readonly ranS: number;
 }
@@ -115,6 +132,7 @@ function joinFront(f: Faction, counts: Map<number, number>, total: number): numb
   return best;
 }
 
+const passiveUnits = new Set<Unit>();
 function placeArmy(m: Match, a: Army, counts: Map<number, number>): void {
   const w = m.world;
   const c = CMD_MAP.centre;
@@ -131,6 +149,8 @@ function placeArmy(m: Match, a: Army, counts: Map<number, number>): void {
     const f = w.factions[a.side];
     const u = w.spawnUnit(a.side, id, p, joinFront(f, counts, [...counts.values()].reduce((x, y) => x + y, 0)));
     updateHeight(w, u);
+    // "Hold here": a standing direct order (the player's hold); runCommand lifts it when the body is in a sealed pocket.
+    if (a.passive) { u.manual = { type: 'hold', pos: { ...u.pos } }; passiveUnits.add(u); }
   });
 }
 
@@ -276,6 +296,12 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const m = makeArena(data, sc, seed);
   const w = m.world;
   const counts = [new Map<number, number>(), new Map<number, number>()];
+  passiveUnits.clear();
+  const focus0 = { ...FOCUS_AB };
+  if (sc.midWar) { FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; }
+  const count0 = { ...SECTOR_COUNT };
+  const pocketMax = [0, 0];
+  const pocketSealedS = [NaN, NaN];
   for (const a of sc.armies) placeArmy(m, a, counts[a.side]);
   w.spatial.rebuild(w.aliveUnits);
   const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
@@ -313,6 +339,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const blockedNow = new Set<Task>();
   let supplyRecalled = 0;
   if (sc.realSupply) for (const u of w.aliveUnits) u.ammo = sc.startAmmo;
+  if (sc.startStock >= 0) for (const p of w.places) if (placeOwner(w, p) >= 0) p.stock = stockCap(w, p) * sc.startStock;
   const penMax = [0, 0];
   const pen = (f: number): number => {
     // The other side's third most forward unit over the middle line.
@@ -324,9 +351,11 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const closedS = [NaN, NaN];
   const caught = [NaN, NaN];
   const escaped = [NaN, NaN];
+  const meter = sc.fires ? new FiresMeter(w) : null;
   const ticks = sc.durationS * w.tickHz;
   for (let i = 0; i < ticks && !w.result; i++) {
     step(m);
+    meter?.tick();
     w.fx.length = 0;
     if (w.tick % w.tickHz !== 0) continue;
     const t = w.time - start;
@@ -391,15 +420,31 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       const acc = share[f.id];
       for (const u of w.unitsOf(f.id)) {
         if (u.hp <= 0 || u.primary === null || u.fixed) continue;
+        if (isCommander(u.def) || u.def.id === 'supply_truck') continue;
         acc[0]++;
+        // (broken or under the player's standing order: neither attacking nor idle)
+        if (u.routing || u.manual) continue;
         const fr = f.fronts.find((x) => x.id === u.frontId);
         const pushing = !!fr && (fr.mode === 'push' || fr.mode === 'breakthrough');
-        if (u.intent && u.intent.owner === 'home') acc[2]++;
-        else if (u.intent && u.intent.owner !== 'sector' && u.intent.owner !== 'reserve' && u.intent.owner !== 'works') acc[1]++;
+        const own: string | undefined = u.intent?.owner; // (as a string: 'home' and 'works' are owners the operations work adds and removes)
+        if (own === 'home') acc[2]++;
+        else if (own !== undefined && own !== 'sector' && own !== 'reserve' && own !== 'works') acc[1]++;
         else if (u.intent) continue;
         else if (u.opRole !== 'line') acc[2]++;
         else if (pushing) acc[1]++;
         else acc[3]++;
+      }
+    }
+    if (Math.abs(t - Math.round(t)) < 0.03) for (const f of [0, 1]) {
+      const ps = pocketsOf(w, f, true);
+      const big = ps.reduce((n, q) => Math.max(n, q.sealed ? q.armed : 0), 0);
+      pocketMax[f] = Math.max(pocketMax[f], big);
+      if (big >= 3 && Number.isNaN(pocketSealedS[f])) pocketSealedS[f] = t;
+      // The "hold here" body: its standing order is lifted once most of it is in a sealed pocket (its HQ then commands the pocket).
+      const mine = [...passiveUnits].filter((u) => u.owner === f && u.hp > 0 && u.manual);
+      if (mine.length > 0) {
+        const inside = new Set(ps.filter((q) => q.sealed).flatMap((q) => q.units));
+        if (mine.filter((u) => inside.has(u.id)).length * 2 >= mine.length) for (const u of mine) { u.manual = null; u.thinkAt = 0; }
       }
     }
     if (process.env.LAB_CMD_DEBUG && Math.abs(t - Math.round(t)) < 0.03) for (const f of w.factions) {
@@ -450,7 +495,8 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       how.set(key, (how.get(key) ?? 0) + 1);
     }
     writeSync(2, `front writers: ${[...frontWriters].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
-    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+    writeSync(2, `owners: ${Object.entries(OWN_COUNT).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck|relief|holding|probe|support|dealt|commit/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
     writeSync(2, `lost over: ${[...how].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x} =${n}`).join('; ')}\n`);
   }
   const lostOver = pair((f) => dead.filter((u) => u.owner === f && (f === 0 ? 1 : -1) * ((watch.get(u.id)?.last.x ?? 0) - CMD_MAP.centre.x) > 0).length);
@@ -469,14 +515,20 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     return d && d.firstThreatAt > 0 && Number.isFinite(e) ? Math.max(0, e - d.firstThreatAt) : NaN;
   };
   const alive = pair((f) => mine.filter((u) => u.owner === f && u.hp > 0 && w.units.get(u.id) === u).length);
+  const cnt = (k: string): number => (SECTOR_COUNT[k] ?? 0) - (count0[k] ?? 0);
+  Object.assign(FOCUS_AB, focus0);
   return {
     units: n0, lost: pair((f) => n0[f] - alive[f]), coverEnd: pair((f) => end(f, 'cover')), coverMin: pair((f) => Math.min(...settled(f).map((s) => s.cover))),
     simCoverEnd: pair((f) => end(f, 'sim')), simCoverMin: pair((f) => Math.min(...settled(f).map((s) => s.sim))),
     sectors: pair((f) => sectorsOf(w.factions[f]).length), sectorsOpen: pair((f) => sectorsOf(w.factions[f]).filter((s) => s.state === 'unmanned' || s.state === 'thin').length), gapEnd: pair((f) => end(f, 'gap')),
     frontageEnd: pair((f) => end(f, 'frontage')), blobEnd: pair((f) => end(f, 'blob')), coverS: [coverS[0], coverS[1]],
+    pocketMax: [pocketMax[0], pocketMax[1]], pocketSealedS: [pocketSealedS[0], pocketSealedS[1]],
+    pocketRings: cnt('pocketRing'), pocketBreakouts: cnt('pocketBreakout'), reliefs: cnt('reliefOpened'),
+    prisoners: pair((f) => w.stats.report.f[f]?.prisonersLost ?? 0),
+    mainsOpened: cnt('axisOpened') + cnt('axisOpened:cautious') + cnt('pincerOpened'), holdingsOpened: cnt('holdingOpened'), probesOpened: cnt('probeOpened'),
     attackShare: pair((f) => share[f][1] / Math.max(1, share[f][0])), guardShare: pair((f) => share[f][2] / Math.max(1, share[f][0])), idleShare: pair((f) => share[f][3] / Math.max(1, share[f][0])),
     reassign: pair((f) => (reassign[f] * 60) / Math.max(1, unitS[f])), slotJumps: pair((f) => (jumps[f] * 60) / Math.max(1, unitS[f])), stuck: pair(stuck),
-    supplyBlockedS, supplyRecalled,
+    supplyBlockedS, supplyRecalled, fires: meter ? meter.result() : null,
     incomeM: incomeN > 0 ? incomeSum / incomeN : 0,
     supplyPerMin: (w.factions.slice(0, 2).reduce((a, f) => a + (f.supplyPaid ?? 0), 0) / 2) / Math.max(1, ranS / 60),
     produced: w.factions.slice(0, 2).reduce((a, f) => a + (w.stats.report.f[f.id]?.producedTotal ?? 0), 0) / 2,

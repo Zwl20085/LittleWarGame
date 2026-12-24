@@ -21,7 +21,29 @@ export { DECK_LANE };
  *   the river it does not cut across a strip of open water inside a walkable cell (switch `dry`).
  *   The banks are left alone: a limit there held squads whose way turns along the bank and drew them back on the deck.
  */
-export const DECK_LANE_AB = { on: true, dry: true };
+export const DECK_LANE_AB = { on: true, dry: true, exitSide: true };
+
+/**
+ * 6.0 stage E (the arbiter round): a foot unit whose route turns off to one side straight after the deck takes the
+ * lane of that side, whatever its march file. Before, the lane came from the march file alone: a squad of the left
+ * file bound for a place to the right cut across the right file at the far mouth (tests/bridgeLanes51: 3.6 m between
+ * two squads at the end of a 61 m deck, the leader slowed by its turn and the other file at full pace). A route that
+ * goes on within `exitTurnShare` of the axis (a road that runs on) keeps the lane of its file: both lanes stay in use.
+ */
+export const DECK_EXIT = {
+  /** The route turns off when its first point beyond the far mouth lies farther from the axis than the lane + this x its way beyond the mouth. */
+  exitTurnShare: 0.35,
+} as const;
+
+/** The lane side (+1 / -1 across the axis) a foot unit takes over deck `b` on route `pts` crossing it as `c`; `fileSide`: the side of its march file. */
+function footLaneSide(b: Bridge, pts: readonly V2[], c: { readonly to: number; readonly dir: number }, e: number, fileSide: number): number {
+  const byFile = fileSide * c.dir;
+  if (!DECK_LANE_AB.exitSide || c.to >= pts.length) return byFile;
+  const t = pts[c.to];
+  const off = acrossOf(b, t.x, t.z);
+  const beyond = Math.max(0, alongOf(b, t.x, t.z) * c.dir - e);
+  return Math.abs(off) > COLUMN.footLaneM + DECK_EXIT.exitTurnShare * beyond ? Math.sign(off) : byFile;
+}
 
 /** Metres (signed) `p` is beyond the unit's limit on the deck it is over, and that deck; null when it is within it or on land. */
 function beyond(world: World, u: Unit, p: V2): { readonly deck: Bridge; readonly by: number } | null {
@@ -98,7 +120,7 @@ function overDeck(world: World, u: Unit, b: Bridge, pts: readonly V2[], side: nu
   const c = crossingOf(b, u.pos, pts, e);
   if (!c) return pts;
   // 5.2 traffic both ways: the right-hand lane; else vehicles on the axis, foot in both lanes by its march file.
-  const across = twoWay(world, u, b) ? c.dir * laneOf(world, b, u) : u.def.kind === 'vehicle' ? 0 : side * c.dir * COLUMN.footLaneM;
+  const across = twoWay(world, u, b) ? c.dir * laneOf(world, b, u) : u.def.kind === 'vehicle' ? 0 : footLaneSide(b, pts, c, e, side) * COLUMN.footLaneM;
   const last = pts[pts.length - 1];
   // A route that ends between the banks ends on the deck, in line with its goal.
   const end = c.to < pts.length ? at(b, c.dir * e, across) : at(b, alongOf(b, last.x, last.z), clamp(acrossOf(b, last.x, last.z), -lim, lim));

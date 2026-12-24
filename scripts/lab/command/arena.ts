@@ -11,7 +11,7 @@ import type { Scenario } from './scenario';
  * north-south road through each village column. `river`: a river down the middle (the road crosses it on a bridge,
  * a ford lies `fordZ` m along it). `village`: a neutral village with houses in the middle.
  */
-export const CMD_MAP = { width: 2800, depth: 1600, centre: { x: 1400, z: 800 }, capitalX: 1250, villageX: 250, villageZ: [-560, -280, 0, 280, 560], lineM: 1400, edgeM: 40, riverStepM: 20, startS: 300, villageHouses: 14 } as const;
+export const CMD_MAP = { width: 2800, depth: 1600, centre: { x: 1400, z: 800 }, capitalX: 1250, villageX: 250, villageZ: [-560, -280, 0, 280, 560], lineM: 1400, edgeM: 40, riverStepM: 20, villageHouses: 14 } as const;
 
 export function places(sc: Scenario): LabPlace[] {
   const { centre: c, villageX, villageZ } = CMD_MAP;
@@ -31,5 +31,5 @@ export function makeArena(data: GameData, sc: Scenario, seed: number): Match {
     roads: [[{ x: edgeM, z: c.z }, { x: width - edgeM, z: c.z }], ns(c.x - villageX), ns(c.x + villageX)],
     rivers: sc.map === 'river' ? [{ points: river, width: sc.riverM, fords: [{ x: c.x, z: c.z + sc.fordZ }] }] : [],
   });
-  return emptyMatch(data, def, ps, sc.armyScale || (data.rules.proposed_defaults.army_scale ?? 1), CMD_MAP.startS, seed, sc.doctrines);
+  return emptyMatch(data, def, ps, sc.armyScale || (data.rules.proposed_defaults.army_scale ?? 1), sc.startS, seed, sc.doctrines);
 }

@@ -1,3 +1,4 @@
+import { sameGround } from './supplyState';
 import { capitalRefillShare } from './capitalCutOff';
 import { econLots } from './econLots';
 import type { LogisticsRules } from '../data/types';
@@ -290,13 +291,13 @@ function coreRadius(world: World, p: Place): number {
 }
 
 /** Nearest own place with stock (≥ need) within `maxD` of `from`, else null. */
-export function nearestStock(world: World, f: number, from: V2, need: number, maxD: number): Place | null {
+export function nearestStock(world: World, f: number, from: V2, need: number, maxD: number, ok?: (p: Place) => boolean): Place | null {
   let best: Place | null = null;
   let bd = maxD;
   for (const p of world.places) {
     if (p.stock < need || placeOwner(world, p) !== f || placeContested(world, p)) continue;
     const d = dist(p.pos, from);
-    if (d < bd) {
+    if (d < bd && (!ok || ok(p))) {
       bd = d;
       best = p;
     }
@@ -397,7 +398,7 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
     return false;
   }
   const need = (l.rearm_until - u.ammo) * u.def.supplyDemand;
-  let place = nearestStock(world, u.owner, u.pos, need, l.stock_seek_radius_m);
+  let place = nearestStock(world, u.owner, u.pos, need, l.stock_seek_radius_m, (p) => sameGround(world, u.owner, u.pos, p.pos)); // 6.0 stage D (B2): not a stock beyond the ring
   const atStock = place !== null && dist(u.pos, place.pos) <= drawRadius(world, place) * 1.3;
   const realTruck = atStock ? null : truckNear(world, u, l.truck_seek_radius_m, place !== null);
   // 6.0 stage D: a forward dump (supplyDumps.ts) is a standing hand-over point; the nearer of it and a truck is taken.

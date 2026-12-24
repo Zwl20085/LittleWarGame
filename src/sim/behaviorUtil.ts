@@ -1,3 +1,4 @@
+import { rearOf } from './supplyState';
 import { lerpV } from './fronts';
 import { goalState } from './goalState';
 import { MOVE_CONTRACT_AB } from './goalTable';
@@ -57,7 +58,7 @@ export function findCover(world: World, u: Unit, around: V2, r: number, faceFrom
 }
 
 export function homeFor(world: World, u: Unit): V2 {
-  return world.cityOf(u.owner).exit;
+  return rearOf(world, u) ?? world.cityOf(u.owner).exit; // 6.0 stage D (B2): a cut-off unit's rear is its pocket, not the capital
 }
 
 /** The unit's place on its group's battle line (falls back to a spread around the target). */

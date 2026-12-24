@@ -1,4 +1,5 @@
 import type { Family, FamilyRow } from '../core/family';
+import { firesMetrics, firesTable, type Fires } from '../core/fires';
 import { mean } from '../core/stats';
 import { layout, num, pct } from '../core/table';
 import { runCommand, type CmdResult } from './run';
@@ -6,7 +7,7 @@ import { parseScenario, type Scenario } from './scenario';
 
 /** Family "command": two preset armies on a small map under the sim's own HQ and front planners (run.ts). */
 type PairKey = { [K in keyof CmdResult]: CmdResult[K] extends readonly [number, number] ? K : never }[keyof CmdResult];
-const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'attackShare', 'guardShare', 'idleShare', 'slotJumps', 'stuck', 'captured', 'fronts', 'penMax', 'penEnd', 'lostOver', 'behindEnd', 'sealed', 'threatS', 'reserveS', 'counters', 'counterPincers', 'countersDone', 'trades', 'pincersSeen', 'withdrawals', 'closedS', 'caught', 'escaped'];
+const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'attackShare', 'guardShare', 'idleShare', 'pocketMax', 'pocketSealedS', 'prisoners', 'slotJumps', 'stuck', 'captured', 'fronts', 'penMax', 'penEnd', 'lostOver', 'behindEnd', 'sealed', 'threatS', 'reserveS', 'counters', 'counterPincers', 'countersDone', 'trades', 'pincersSeen', 'withdrawals', 'closedS', 'caught', 'escaped'];
 
 /** Every pair as `name0`, `name1` (the two sides) and `name` (their mean), over the runs; offMap is the worst run. */
 function metrics(rs: readonly CmdResult[]): Record<string, number> {
@@ -21,10 +22,13 @@ function metrics(rs: readonly CmdResult[]): Record<string, number> {
   out.offMap = Math.max(...rs.map((r) => r.offMap));
   out.supplyBlockedS = rs.reduce((a, r) => a + r.supplyBlockedS, 0) / rs.length;
   out.supplyRecalled = rs.reduce((a, r) => a + r.supplyRecalled, 0) / rs.length;
-  for (const k of ['incomeM', 'supplyPerMin', 'produced', 'meanAmmo', 'stockEnd', 'treasuryM'] as const) out[k] = rs.reduce((a, r) => a + r[k], 0) / rs.length;
+  for (const k of ['incomeM', 'supplyPerMin', 'produced', 'meanAmmo', 'stockEnd', 'treasuryM', 'pocketRings', 'pocketBreakouts', 'reliefs', 'mainsOpened', 'holdingsOpened', 'probesOpened'] as const) out[k] = rs.reduce((a, r) => a + r[k], 0) / rs.length;
   out.ranS = mean(rs.map((r) => r.ranS));
+  if (rs[0]?.fires) Object.assign(out, firesMetrics(firesOf(rs)));
   return out;
 }
+
+const firesOf = (rs: readonly CmdResult[]): Fires[] => rs.flatMap((r) => (r.fires ? [r.fires] : []));
 
 type M = Record<string, number>;
 const both = (m: M, k: string, f: (x: number) => string): string => `${f(m[`${k}0`])} / ${f(m[`${k}1`])}`;
@@ -43,6 +47,9 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'attacking % of unit-time', cell: (m) => both(m, 'attackShare', pct) },
   { head: 'home guard %', cell: (m) => both(m, 'guardShare', pct) },
   { head: 'idle %', cell: (m) => both(m, 'idleShare', pct) },
+  { head: 'ops opened: main, holding, probe', cell: (m) => `${num(m.mainsOpened, 1)}, ${num(m.holdingsOpened, 1)}, ${num(m.probesOpened, 1)}` },
+  { head: 'own pocket: largest sealed, at s', cell: (m) => `${num(m.pocketMax0, 1)} at ${num(m.pocketSealedS0)} / ${num(m.pocketMax1, 1)} at ${num(m.pocketSealedS1)}` },
+  { head: 'pocket: rings, break-outs, reliefs, prisoners', cell: (m) => `${num(m.pocketRings, 1)}, ${num(m.pocketBreakouts, 1)}, ${num(m.reliefs, 1)}, ${num(m.prisoners0, 1)} / ${num(m.prisoners1, 1)}` },
   { head: 'slot jumps /unit/min', cell: (m) => both(m, 'slotJumps', (x) => num(x, 2)) },
   { head: 'stuck', cell: (m) => both(m, 'stuck', (x) => num(x, 1)) },
   { head: 'taken', cell: (m) => both(m, 'captured', (x) => num(x, 1)) },
@@ -67,7 +74,9 @@ function table(rows: readonly FamilyRow<CmdResult>[]): string {
   const compared = rows.some((r) => r.variant !== '');
   const head = ['scenario', ...(compared ? ['variant'] : []), ...COLUMNS.map((c) => c.head)];
   const body = rows.map((r) => { const m = metrics(r.results); return [r.name, ...(compared ? [r.variant] : []), ...COLUMNS.map((c) => c.cell(m))]; });
-  return layout(head, body, head.map((_, i) => i < (compared ? 2 : 1)));
+  const metered = rows.filter((r) => r.results[0]?.fires);
+  const main = layout(head, body, head.map((_, i) => i < (compared ? 2 : 1)));
+  return metered.length ? `${main}\n\n${firesTable(metered.map((r) => ({ name: r.name, variant: r.variant, rs: firesOf(r.results) })))}` : main;
 }
 
 const SWEEP: readonly { readonly name: string; readonly key: string; readonly f: (x: number) => string }[] = [

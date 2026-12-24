@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { CORRIDOR, CORRIDOR_AB, corridorVia } from '../src/sim/corridor';
-import { atGate } from '../src/sim/crossingGate';
+import { atCrossing as atGate } from '../src/sim/crossingArbiter';
 import { MARCH } from '../src/sim/formationTable';
 import { disperseFront } from '../src/sim/formation';
 import { goalState } from '../src/sim/goalState';

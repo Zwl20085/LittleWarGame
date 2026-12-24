@@ -15,7 +15,14 @@ import { missionOfUnit, missionsDirty, missionsOf } from '../src/sim/supplyMissi
 import { SUPPLY_ECON, SUPPLY_FEED } from '../src/sim/supplyTable';
 import { SUPPLY_BUDGET, supplyBinds, supplyBudgetSecond, supplyDefers, supplyReserveM } from '../src/sim/supplyBudget';
 import { supplyFlowsOf } from '../src/sim/convoy';
-import { supplyAggression, supplyRefillMul, worksRefill } from '../src/sim/supplyState';
+import { feedHit, feedThreats, holdsNoRally, noFuelStop, rearOf, sameGround, supplyAggression, supplyHoldsFront, supplyRefillMul, worksRefill } from '../src/sim/supplyState';
+import { moveTo, updateMovement } from '../src/sim/movement';
+import { homeFor } from '../src/sim/behaviorUtil';
+import { nearestStock } from '../src/sim/settlements';
+import { removeUnit } from '../src/sim/damage';
+import { supplyViewOf, thinEdges } from '../src/sim/supplyView';
+import { cutAt } from '../src/sim/supplyState';
+import { denierAt } from '../src/sim/supplyField';
 import { transfer } from '../src/sim/unitIntent';
 import { SUPPLY_STATE, isCutOff, retreatToward, supplyGivesUp, supplyIntervalMul, supplyLevel, supplyMoveMul, supplyStateSecond, supplyVerdict } from '../src/sim/supplyState';
 import { openTask } from '../src/sim/tasks';
@@ -70,7 +77,7 @@ function ring(world: World, owner: number, c: V2, r: number, n: number): Unit[] 
 }
 const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) u.hp = 0; world.removeDead(); world.spatial.rebuild(world.aliveUnits); };
 
-afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, network: true, byMission: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true }));
+afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true }));
 
 describe('the denial field and the trace (supplyField.ts)', () => {
   it('with no enemy known every ground with a way home is open, and the static grid knows the road', () => {
@@ -227,7 +234,9 @@ describe('the denial field and the trace (supplyField.ts)', () => {
     console.log(`supply field: ${g.nx}x${g.nz} = ${g.nx * g.nz} cells, ${world.aliveUnits.length} units, ${stamps} cell stamps: ${ms.toFixed(2)} ms per rebuild (static grid once: ${SUPPLY_COST.staticMs.toFixed(1)} ms)`);
     // eslint-disable-next-line no-console
     console.log(Object.entries(PROF).map(([k, v]) => `${k} ${(v / N).toFixed(2)}`).join('  '));
-    expect(ms).toBeLessThan(40);
+    // (measured: 3.4 to 9.5 ms alone, 23.3 ms worst with five other test files on the two cores: the bound is that worst x 1.5.
+    // The real budget is checked alone: `npx vitest run tests/supply60.test.ts` prints the number.)
+    expect(ms).toBeLessThan(35);
   });
 
   it('cost on ground of the largest generated size (about 12,700 cells) with 2,500 units', () => {
@@ -286,11 +295,11 @@ describe('the network behind supplyLines.ts (supplyNet.ts)', () => {
     expect(bent.ok).toBe(true);
     expect(bent.lengthM).toBeGreaterThan(r.lengthM);
     expect(Math.max(...bent.path.map((q) => Math.abs(q.z - 800)))).toBeGreaterThan(100);
-    // with the network switched off the inside is stage C's (no denial test)
-    SUPPLY_AB.network = false;
-    const old = feedRoute(world, 0, p);
-    expect(old.ok).toBe(true);
-    expect(old.trace).toBeUndefined();
+    // with the field off the network answers over the bare map: the straight road again
+    SUPPLY_AB.field = false;
+    const bare = feedRoute(world, 0, p);
+    expect(bare.ok).toBe(true);
+    expect(bare.lengthM).toBeLessThan(bent.lengthM);
   });
 
   it('a bridge blown or denied: the route switches to the other bridge and what it passes is read off it; closing a point is a re-trace', () => {
@@ -694,7 +703,9 @@ describe('the stewards know what supply costs (supplyBudget.ts)', () => {
     world.tick += (SUPPLY_BUDGET.bindHoldS + 1) * world.tickHz;
     supplyBudgetSecond(world);
     expect(supplyBinds(f)).toBe(true);
-    expect(supplyDefers(f, 'howitzer')).toBe(true);
+    expect(supplyDefers(f, 'mg')).toBe(true);
+    // (guns are never put off: the owner wants more artillery, and a battery is fed as its own mission)
+    expect(supplyDefers(f, 'howitzer')).toBe(false);
     expect(supplyDefers(f, 'infantry')).toBe(false);
     for (const u of us) u.ammo = 0.9;
     supplyBudgetSecond(world);
@@ -746,5 +757,242 @@ describe('posture, works and the eye (stage D remainder)', () => {
     expect(i).toBeGreaterThan(0);
     expect(fl[i + 1]).toBeGreaterThan(0);
     expect(fl[i + 2]).toBe(0);
+  });
+});
+
+describe('feedThreats: where our lines of communication are hit, and by whom', () => {
+  it('nothing with no enemy behind us; an enemy party on the road behind the line is one record with its units and the missions it starves', () => {
+    const { world } = field();
+    line(world, 0, 2000, 700, 900);
+    world.factions[0].fronts[0].front = { x: 2000, z: 800 };
+    world.spatial.rebuild(world.aliveUnits);
+    updateSupplyField(world, 0);
+    missionsDirty(world);
+    expect(feedThreats(world, 0)).toEqual([]);
+    const foes = line(world, 1, 1300, 760, 840, 20);
+    world.spatial.rebuild(world.aliveUnits);
+    world.tick += world.tickHz * 4;
+    updateSupplyField(world, 0);
+    missionsDirty(world);
+    const ts = feedThreats(world, 0);
+    expect(ts.length).toBe(1);
+    expect(ts[0].state).toBe(2);
+    expect(Math.abs(ts[0].at.x - 1300)).toBeLessThan(200);
+    expect(ts[0].enemies.length).toBe(foes.length);
+    expect(ts[0].by).toBe(1);
+    expect(ts[0].missions.length).toBeGreaterThan(0);
+    expect(ts[0].units).toBeGreaterThan(0);
+    expect(ts[0].strength).toBeGreaterThan(0);
+  });
+});
+
+/** The stage D review's blocking items (B2 to B4) and its smaller ones. */
+describe('stage D review: cut-off units, the player, one definition of cut off', () => {
+  const pass = (world: World, n: number): void => {
+    for (let i = 0; i < n; i++) { world.tick += world.tickHz; world.spatial.rebuild(world.aliveUnits); missionsDirty(world); supplyStateSecond(world); world.removeDead(); }
+  };
+  const pocketed = (): { world: World; c: V2; inside: Unit[]; tank: Unit; free: Unit; foes: Unit[] } => {
+    const { world } = field();
+    const c = { x: 1900, z: 500 };
+    const inside = [0, 1, 2, 3, 4, 5].map((i) => put(world, 0, 'infantry', { x: c.x - 20 + (i % 3) * 20, z: c.z - 10 + Math.floor(i / 3) * 20 }));
+    const tank = put(world, 0, 'medium_tank', { x: c.x, z: c.z + 30 });
+    const free = put(world, 0, 'infantry', { x: 500, z: 500 });
+    const foes = ring(world, 1, c, 150, 40);
+    pass(world, 14 + SUPPLY_STATE.graceS);
+    return { world, c, inside, tank, free, foes };
+  };
+
+  it('B2: the rear of a cut-off unit is its pocket, not the capital; a stock beyond the ring is not walked to', () => {
+    const { world, c, inside, free } = pocketed();
+    expect(rearOf(world, free)).toBeNull();
+    expect(dist(homeFor(world, free), world.cityOf(0).exit)).toBeLessThan(1);
+    const r = rearOf(world, inside[0])!;
+    expect(dist(r, c)).toBeLessThan(60);
+    expect(dist(homeFor(world, inside[0]), c)).toBeLessThan(60);
+    // the town of `mid` (x 1600) holds a stock within the seek radius: it lies outside the ring
+    const mid = placeById(world, 'mid')!;
+    mid.stock = 100;
+    expect(nearestStock(world, 0, inside[0].pos, 1, 2200)).not.toBeNull();
+    expect(sameGround(world, 0, inside[0].pos, mid.pos)).toBe(false);
+    expect(nearestStock(world, 0, inside[0].pos, 1, 2200, (p) => sameGround(world, 0, inside[0].pos, p.pos))).toBeNull();
+    expect(sameGround(world, 0, free.pos, placeById(world, 'west')!.pos)).toBe(true);
+    SUPPLY_AB.retreat = false;
+    expect(rearOf(world, inside[0])).toBeNull();
+  });
+
+  it("B3: the player's own arrow is told and not halted; an HQ's is halted", () => {
+    const { world } = field();
+    const f = world.factions[0];
+    f.fronts[0].front = { x: 1900, z: 500 };
+    const mk = (manual: boolean, z: number): { t: ReturnType<typeof openTask>; us: Unit[] } => {
+      const t = openTask(f.command.tasks, { kind: 'axis', target: `axis:t${z}`, pos: { x: 2400, z }, value: 0, need: 0, owner: 'hq' }, world.time);
+      t.state = 'active';
+      t.manual = manual;
+      const us = [0, 1, 2, 3].map((i) => put(world, 0, 'infantry', { x: 1900 + i * 12, z }));
+      for (const u of us) { transfer(u, { owner: 'axis', missionId: t.id, goal: { x: 2400, z }, stance: 'advance' }, 'test'); u.ammo = 0.1; }
+      return { t, us };
+    };
+    const mine = mk(true, 400);
+    const hqs = mk(false, 1200);
+    updateSupplyField(world, 0);
+    // (ammunition falls a little every second: used more than given)
+    for (let i = 0; i < SUPPLY_STATE.culminateS + 8; i++) { for (const u of [...mine.us, ...hqs.us]) u.ammo = Math.max(0.02, u.ammo - 0.001); pass(world, 1); }
+    expect(supplyVerdict(hqs.t)).toBe('culminated');
+    expect(hqs.t.state).toBe('blocked');
+    expect(mine.t.state).toBe('active');
+    expect(world.log.some((l) => l.key === 'log.axis.culminated' && l.params?.n === mine.t.id)).toBe(true);
+  });
+
+  it('B3: a vehicle with no fuel stands, says so once, keeps its order, and answers a new order; a squad on foot obeys a move order in the pocket', () => {
+    const { world, tank, inside } = pocketed();
+    pass(world, SUPPLY_STATE.vehicleFuelS);
+    expect(supplyMoveMul(world, tank)).toBe(0);
+    const notes = (): number => world.log.filter((l) => l.key === 'log.noFuel').length;
+    moveTo(world, tank, { x: tank.pos.x + 60, z: tank.pos.z }, true);
+    const at = { ...tank.pos };
+    for (let i = 0; i < 40; i++) updateMovement(world, tank);
+    expect(dist(tank.pos, at)).toBeLessThan(0.5);
+    expect(tank.status).toBe('status.noFuel');
+    expect(tank.pathFailed).toBeFalsy();
+    expect(notes()).toBe(1);
+    expect(noFuelStop(world, tank, true)).toBe(true);
+    expect(notes()).toBe(1);
+    world.tick += 6 * world.tickHz; // (identical notes within 5 s are one: world.note)
+    moveTo(world, tank, { x: tank.pos.x - 60, z: tank.pos.z + 40 }, true);
+    for (let i = 0; i < 5; i++) updateMovement(world, tank);
+    expect(notes()).toBe(2);
+    // the squad on foot: cut off, slower, but it goes where it is told
+    const u = inside[0];
+    const from = { ...u.pos };
+    moveTo(world, u, { x: u.pos.x + 40, z: u.pos.z + 30 }, true);
+    for (let i = 0; i < world.tickHz * 12; i++) { updateMovement(world, u); world.tick++; }
+    expect(dist(u.pos, from)).toBeGreaterThan(8);
+  });
+
+  it('B4: supplyRatio is the supply state itself, whatever the trucks did; the mark carries the state and DRY', () => {
+    const { world, inside, free } = pocketed();
+    for (const u of [...inside, free]) u.lastSuppliedAt = -1e9;
+    free.ammo = 0.9;
+    inside[0].ammo = 0.1;
+    convoySecond(world, world.factions[0]);
+    // nobody was reached by a truck: the unit on linked ground is still FULL, the one in the pocket CUT
+    expect(free.supplied).toBe(false);
+    expect(free.supplyRatio).toBe(1);
+    expect((free.supplyMark ?? 0) & 3).toBe(0);
+    expect(inside[0].supplyRatio).toBe(0);
+    expect((inside[0].supplyMark ?? 0) & 3).toBe(2);
+    expect((inside[0].supplyMark ?? 0) & 4).toBe(4);
+    expect((inside[1].supplyMark ?? 0) & 4).toBe(0); // its magazine is not low
+    free.ammo = 0.1;
+    convoySecond(world, world.factions[0]);
+    expect((free.supplyMark ?? 0) & 4).toBe(4); // low and nothing reached it
+  });
+
+  it('no rally only where it could surrender: sealed with a captor', () => {
+    const { world, inside, foes } = pocketed();
+    inside[0].routing = true;
+    inside[0].morale = 20;
+    pass(world, 2);
+    expect(holdsNoRally(world, inside[0])).toBe(true);
+    // the ring opens (a third of it goes): cut off no longer sealed
+    kill(world, foes.slice(0, 14));
+    updateSupplyField(world, 0);
+    pass(world, 2);
+    expect(holdsNoRally(world, inside[0])).toBe(false);
+  });
+
+  it('removeUnit: a surrender frees the slot, costs resolve and counts as a loss; an evacuation is booked and costs nothing', () => {
+    const { world } = field();
+    const a = put(world, 0, 'infantry', { x: 1700, z: 800 });
+    const b = put(world, 0, 'infantry', { x: 1720, z: 800 });
+    const f = world.factions[0];
+    const lost0 = f.lostUnits;
+    removeUnit(world, a, 'surrendered', 1);
+    expect(a.hp).toBe(0);
+    expect(f.lostUnits).toBe(lost0 + 1);
+    expect(world.stats.report.f[0].lostByCause.surrendered).toBe(1);
+    expect(world.stats.report.f[1].prisonersTaken).toBe(1);
+    removeUnit(world, b, 'evacuated', -1);
+    expect(b.hp).toBe(0);
+    expect(f.lostUnits).toBe(lost0 + 1);
+    expect(world.stats.report.f[0].lostByCause.evacuated).toBe(1);
+    removeUnit(world, b, 'evacuated', -1); // twice is once
+    expect(world.stats.report.f[0].lostByCause.evacuated).toBe(1);
+  });
+
+  it('feedHit ignores the last stretch before the supply point; supplyHoldsFront when half a front is cut off', () => {
+    const { world } = field();
+    const f = world.factions[0];
+    f.fronts[0].front = { x: 2000, z: 800 };
+    line(world, 0, 2000, 700, 900);
+    line(world, 1, 1300, 760, 840, 20);
+    world.spatial.rebuild(world.aliveUnits);
+    updateSupplyField(world, 0);
+    missionsDirty(world);
+    const m = [...missionsOf(world, 0).values()][0];
+    expect(supplyHoldsFront(world, f, f.fronts[0].id)).toBe(false);
+    if (m.trace !== 0 && m.route.length >= 2) {
+      const end = m.route[m.route.length - 1];
+      expect(feedHit(world, 0, { x: end.x + 40, z: end.z })).toBe(false);
+    }
+    expect(feedHit(world, 0, null)).toBe(false);
+    const p = pocketed();
+    const pf = p.world.factions[0];
+    // 7 of its 8 armed units are in the pocket, past the grace
+    expect(supplyHoldsFront(p.world, pf, pf.fronts[0].id)).toBe(true);
+    expect(supplyAggression(p.world, pf)).toBeLessThan(0.5);
+    SUPPLY_AB.posture = false;
+    expect(supplyHoldsFront(p.world, pf, pf.fronts[0].id)).toBe(false);
+  });
+
+  it('denial outlasts sight: a hostile unit last seen less than denyMemoryS ago still denies', () => {
+    const { world } = field();
+    const foe = put(world, 1, 'infantry', { x: 1500, z: 400 });
+    (world.config as { infoMode: string }).infoMode = 'fog';
+    expect(denierAt(world, 0, foe)).toBeNull();
+    world.lastSeen[0].set(foe.id, { tick: world.tick, pos: { x: 1480, z: 400 } });
+    expect(denierAt(world, 0, foe)).toEqual({ x: 1480, z: 400 });
+    world.tick += (SUPPLY_NET.denyMemoryS + 1) * world.tickHz;
+    expect(denierAt(world, 0, foe)).toBeNull();
+    world.visibleTo[0].add(foe.id);
+    expect(denierAt(world, 0, foe)).toBe(foe.pos);
+    (world.config as { infoMode: string }).infoMode = 'open';
+  });
+
+  it('cutAt (cityai, liftRide: nobody is shifted or lifted into cut ground) and the overlay data of a pocket', () => {
+    const { world, c, inside, free } = pocketed();
+    expect(cutAt(world, 0, c)).toBe(true);
+    expect(cutAt(world, 0, free.pos)).toBe(false);
+    const v = supplyViewOf(world, 0);
+    expect(v.pockets.filter((p) => p.own).length).toBe(1);
+    expect(v.pockets[0].edges.length % 4).toBe(0);
+    expect(v.pockets[0].edges.length).toBeGreaterThan(0);
+    for (const u of inside) expect(v.cut).toContain(u.id);
+    expect(v.cut).not.toContain(free.id);
+  });
+
+  it('quiet standoff: with no enemy known near the supply point stands among the units', () => {
+    const at = (enemy: boolean): number => {
+      const { world } = field();
+      world.factions[0].fronts[0].front = { x: 2000, z: 800 };
+      line(world, 0, 2000, 700, 900);
+      if (enemy) line(world, 1, 2200, 700, 900);
+      world.spatial.rebuild(world.aliveUnits);
+      updateSupplyField(world, 0);
+      missionsDirty(world);
+      const m = [...missionsOf(world, 0).values()].find((x) => x.kind === 'front')!;
+      return dist(m.point, { x: 2000, z: 800 });
+    };
+    const quiet = at(false);
+    expect(quiet).toBeLessThanOrEqual(SUPPLY_FEED.quietStandoffM + SUPPLY_NET.stepM);
+    // (the other half, the point standing back with an enemy near, needs frontai's contact scan: the supply lab shows it, scenario supply-in-contact)
+    expect(at(true)).toBeGreaterThanOrEqual(quiet - 1);
+  });
+
+  it('thinEdges: cell sides in one line become one segment', () => {
+    const e = [0, 0, 32, 0, 32, 0, 64, 0, 64, 0, 64, 32, 64, 32, 64, 64, 0, 64, 64, 64, 96, 0, 128, 0];
+    const t = thinEdges(e);
+    expect(t.length).toBe(4 * 4);
+    expect(t.slice(0, 4)).toEqual([0, 0, 64, 0]);
   });
 });

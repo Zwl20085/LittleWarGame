@@ -1,3 +1,4 @@
+import { rearOf } from './supplyState';
 import { auditOwned, holdWorks, setOwnClock, withdrawing } from './unitIntent';
 import { onSector } from './sectorTable';
 import { selectTarget } from './combat';
@@ -21,6 +22,7 @@ import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { ARMOUR_AB } from './armour';
+import { faceDanger } from './armourFacing';
 import { infiltrationDuty } from './infiltration';
 import { exitBlockDuty } from './exitBlock';
 import { roamHuntDuty } from './roamHunt';
@@ -78,6 +80,7 @@ export function thinkUnit(world: World, u: Unit): void {
   decide(world, u);
   applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
   updateState(world, u, freshMind(world, u)?.want ?? null); // 5.2: combat state, cover object and facing
+  faceDanger(world, u); // 6.0 stage E: a halted tank's hull toward the worst known anti-armour weapons, on any order (armourFacing.ts)
   // 5.1: tally the fire this unit commits to its target (over-kill control, tacticsTarget.ts).
   if (u.hp > 0) commitFire(world, u);
 }
@@ -125,7 +128,7 @@ function decide(world: World, u: Unit): void {
   }
   if (u.behavior === 'retreat') {
     marchIfSafe(world, u); // 5.1: an administrative move (tacticsMarch)
-    const zone = lerpV(hq, world.cityOf(u.owner).exit, 1.2);
+    const zone = rearOf(world, u) ?? lerpV(hq, world.cityOf(u.owner).exit, 1.2); // 6.0 stage D (B2): cut off, it goes to its pocket's middle
     moveTo(world, u, { x: zone.x + spread(u, 30).x, z: zone.z + spread(u, 30).z });
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m) u.behavior = 'recover';
     selectTarget(world, u, null);

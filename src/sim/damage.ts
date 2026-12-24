@@ -9,8 +9,9 @@ import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructur
 import { MOTOR } from './movement';
 import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
-import { armorFacing, armorSuppressionMul, armorValue, blastFalloff, heTargetMul, penetrationProbability } from './formulas';
-import { recordDamage } from './stats';
+import { armorSuppressionMul, blastFalloff, heTargetMul } from './formulas';
+import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
+import { recordDamage, recordRemoval } from './stats';
 import { unitFront } from './frontref';
 import { frontMoraleLossMul } from './frontTiers';
 import { noteHit } from './events';
@@ -94,19 +95,32 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
   if (u.hp > 0) return;
   u.hp = 0;
+  world.emit({ t: 'death', pos: { x: u.pos.x, y: u.y, z: u.pos.z }, vehicle: u.def.kind === 'vehicle', unitType: u.def.id });
+  world.note(u.owner, 'log.unitLost', { unit: u.def.id, weapon: weaponId, by: attackerOwner }, u.def.kind === 'vehicle' ? 'warn' : 'info');
+  goneFromField(world, u, true);
+}
+
+/**
+ * What every way of leaving the field has in common (death here, surrender and evacuation through `removeUnit`): a
+ * truck's cargo is lost, the side's resolve and loss count (`loss`: not for the units of an eliminated side that leave
+ * the map), the work or building slot is freed, the friends near lose a little morale. The unit's hp is already 0:
+ * `world.removeDead` takes it off the lists, and a carrier's riders and a transport's load are dealt with by the
+ * rules that watch for a dead carrier, whatever killed it.
+ */
+function goneFromField(world: World, u: Unit, loss: boolean): void {
   if (u.def.id === 'supply_truck' && u.cargo > 0) tallyOf(world, u.owner).lost += u.cargo; // 6.0 stage D: the battle report's supply lost
   const f = world.factions[u.owner];
-  if (!u.fixed && f.alive) {
+  if (loss && !u.fixed && f.alive) {
     if (world.data.rules.victory.resolve_enabled) f.resolve = Math.max(0, f.resolve - u.def.population * world.data.rules.victory.destroyed_population_resolve_multiplier);
     f.lostUnits++;
   }
-  world.emit({ t: 'death', pos: { x: u.pos.x, y: u.y, z: u.pos.z }, vehicle: u.def.kind === 'vehicle', unitType: u.def.id });
-  world.note(u.owner, 'log.unitLost', { unit: u.def.id, weapon: weaponId, by: attackerOwner }, u.def.kind === 'vehicle' ? 'warn' : 'info');
   if (u.fortId !== null) {
     const fort = world.fortById(u.fortId);
     if (fort && isStructure(fort.kind)) leaveStructure(world, u);
-    else if (fort) fort.occupant = null;
+    else if (fort && (fort.occupant === u.id || loss)) fort.occupant = null;
+    u.fortId = null;
   }
+  if (!loss) return;
   // Nearby friends lose a little morale when a unit is wiped (rate-limited per unit).
   for (const n of world.spatial.query(u.pos.x, u.pos.z, 60, SC_WIPE)) {
     if (n.owner === u.owner && n.id !== u.id && n.hp > 0 && world.time - n.lastMoraleWipeAt > 10) {
@@ -114,6 +128,18 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
       n.lastMoraleWipeAt = world.time;
     }
   }
+}
+
+/**
+ * 6.0 stage D: a unit leaves the field WITHOUT being shot: it surrenders (credited to `by`, the captor: resolve and
+ * the loss count fall as for a death) or is evacuated with an eliminated side (no loss booked against a side that is
+ * gone). The one door beside applyDamage: stats, slots, cargo and morale are the same code as a death's.
+ */
+export function removeUnit(world: World, u: Unit, cause: 'surrendered' | 'evacuated', by: number): void {
+  if (u.hp <= 0) return;
+  recordRemoval(world.stats, u, cause, by, world.time);
+  u.hp = 0;
+  goneFromField(world, u, cause === 'surrendered');
 }
 
 /** Seconds a hit truck stays on its faction's "under fire" list (the rear-guard alert reads 90 s). */
@@ -139,6 +165,9 @@ function noteTruckHit(world: World, truck: Unit): void {
 const footRow = (world: World, u: Unit, from: V2 | null, cover: CoverLevel): ProtectionRow | null =>
   PROTECT_AB.on && u.def.kind !== 'vehicle' ? protectionAgainst(world, u, from, cover) : null;
 
+/** A deflected round is shown by its ricochet alone (ARMOUR_FACING_AB.cue). */
+export const deflectCue = (): boolean => ARMOUR_FACING_AB.on && ARMOUR_FACING_AB.cue;
+
 /** Direct AP hit on a unit (projectile or hitscan). Returns whether it penetrated. */
 export function resolveDirectHit(
   world: World, target: Unit, from: V2, attackerOwner: number,
@@ -152,13 +181,13 @@ export function resolveDirectHit(
   const row = footRow(world, target, from, cover0);
   const flank = flankRow(world, target, from);
   if (armored) {
-    const facing = armorFacing(target.heading, headingTo(target.pos, from));
-    const pPen = penetrationProbability(w.penetration, armorValue(def, facing));
-    penetrated = world.rngCombat.chance(pPen);
+    // 6.0 stage E (armourFacing.ts): the plate the round meets, the chance to defeat it, damage by plate.
+    const plate = hitOn(def, target.heading, headingTo(target.pos, from), w.penetration);
+    penetrated = world.rngCombat.chance(plate.chance);
     if (!penetrated) {
       dmg = 0;
       world.emit({ t: 'ricochet', pos: { x: target.pos.x, y: target.y + 2, z: target.pos.z } });
-    }
+    } else dmg *= plate.damageMul;
   } else {
     // 5.1: small arms kill foot troops in the open faster; cover and trench bays keep that off (5.2: protection.ts).
     if (row) dmg *= directDamageMul(w.id, w.penetration, row) * flank.damage;
@@ -182,12 +211,13 @@ export function resolveDirectHit(
 /** HE blast at `at`; `exclude` is the primary target already resolved by the direct hit. */
 export function resolveBlast(
   world: World, at: V3, radius: number, damage: number, suppression: number,
-  attackerOwner: number, weaponId: string, kind: ProjectileKind | 'he', exclude: number | null, src = '?',
+  attackerOwner: number, weaponId: string, kind: ProjectileKind | 'he', exclude: number | null, src = '?', quiet = false,
 ): void {
   // 5.1: the wider burst of artillery (data/artySplash.ts) is against troops; works and buildings see the old
   // radius, and so do sounds and the effects' choice of mortar bomb or howitzer shell; `burst` sizes what is drawn.
   const worksR = kind === 'shell' ? radius / (world.data.artySplash ?? 1) : radius;
-  world.emit({ t: 'explosion', pos: at, radius: worksR, kind, ...(radius > worksR ? { burst: radius } : {}) });
+  // `quiet` (stage E cue): a round the plate turned away shows its ricochet only, not the burst of a round that went in.
+  if (!quiet) world.emit({ t: 'explosion', pos: at, radius: worksR, kind, ...(radius > worksR ? { burst: radius } : {}) });
   if (radius <= 0) return;
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;

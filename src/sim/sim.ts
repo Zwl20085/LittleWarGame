@@ -1,3 +1,4 @@
+import { setOwnClock } from './unitIntent';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -40,10 +41,11 @@ import { thinkRoamHunt } from './roamHunt';
 import type { Faction, MatchConfig, Unit } from './types';
 import { hostileMask } from './spatial';
 import { DEG, dist } from './vec';
-import { isStructure, leaveStructure, placeStructure } from './structures';
+import { placeStructure } from './structures';
+import { removeUnit } from './damage';
 import { FACTION_COLORS, ROMAN, World } from './world';
 import { scaledData } from './scale';
-import { recordRemoval, sampleStats, STATS_SAMPLE_SECONDS } from './stats';
+import { sampleStats, STATS_SAMPLE_SECONDS } from './stats';
 import { battleSecond } from './events';
 import { aboard, initTransport, railSecond, railTick } from './rail';
 import { tankDesantTick } from './tankDesant';
@@ -51,7 +53,7 @@ import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
 import { newUpgradeState, upgradeSecond } from './upgrades';
 import { supplyStateSecond } from './supplyState';
-import { supplyViewOf, type SupplyView } from './supplyView';
+import { EMPTY_SUPPLY_VIEW, supplyViewOf, type SupplyView } from './supplyView';
 import { linkedAt, supplyFieldTick } from './supplyField';
 import { SUPPLY_AB } from './supplyTable';
 
@@ -433,6 +435,7 @@ function checkElimination(match: Match): void {
 export function step(match: Match): void {
   const world = match.world;
   if (world.result) return;
+  setOwnClock(world.time); // (unitIntent's works clock: one writer per step, so no path of the step reads a stale one)
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
@@ -458,14 +461,7 @@ export function step(match: Match): void {
     if (u.hp <= 0) continue;
     if (u.behavior === 'evacuate' && world.time >= u.evacuateAt) {
       // Free its work / pillbox slot at once (the 10 s sweep below is only the backstop).
-      if (u.fortId !== null) {
-        const fort = world.fortById(u.fortId);
-        if (fort && isStructure(fort.kind)) leaveStructure(world, u);
-        else if (fort && fort.occupant === u.id) fort.occupant = null;
-        u.fortId = null;
-      }
-      recordRemoval(world.stats, u, 'evacuated', -1, world.time); // 6.0 stage D: booked (it was not)
-      u.hp = 0;
+      removeUnit(world, u, 'evacuated', -1); // 6.0 stage D: booked, and through the one door (damage.removeUnit frees its work / pillbox slot)
       continue;
     }
     if (world.time >= u.thinkAt && !aboard(u)) {
@@ -497,7 +493,9 @@ export function step(match: Match): void {
     // (one viewer-enemy pair's part per round: supplyView.ts)
     const nf = world.factions.length;
     const pair = Math.floor(world.tick / (2 * hz)) % Math.max(1, nf * nf);
-    match.supplyViews = world.factions.map((f) => supplyViewOf(world, f.id, match.supplyViews[f.id], Math.floor(pair / nf) === f.id ? pair % nf : -1));
+    // (only for those who look: the player, or every side when spectating; an AI side's entry stays empty)
+    const looks = (id: number): boolean => world.config.spectate || id === world.config.playerSlot;
+    match.supplyViews = world.factions.map((f) => (looks(f.id) ? supplyViewOf(world, f.id, match.supplyViews[f.id], Math.floor(pair / nf) === f.id ? pair % nf : -1) : EMPTY_SUPPLY_VIEW));
   }
   for (let i = 0; i < units.length; i++) updateWeapons(world, units[i]);
   for (const apply of world.deferred) apply();
@@ -542,4 +540,5 @@ export function step(match: Match): void {
   }
   checkElimination(match);
   world.tick++;
+  setOwnClock(world.time); // (commands applied between two steps — a player's order — read the time of the step to come)
 }

@@ -20,6 +20,7 @@ import { attackOver } from '../src/sim/demolition';
 import { NECK as _N } from '../src/sim/neck';
 void _N;
 import { step, type Match } from '../src/sim/sim';
+import { setHold, setTask, unblock } from '../src/sim/tasks';
 import type { Faction, Unit } from '../src/sim/types';
 import { OWN_COUNT, OWNER_PRIORITY, auditOwned, byBounds, claim, freeForWorks, hurries, playerTakes, setOwnClock, standsFast, takeable, transfer, withdrawing, worksOf } from '../src/sim/unitIntent';
 import { dutyOf, setDuty } from '../src/sim/engineerDuty';
@@ -453,10 +454,24 @@ describe('shoulders of an arm (sectorAxis.shoulders)', () => {
     thinkAxes(world, f);
     expect([t.defensive, t.neckHeld]).toEqual([true, true]);
     expect(countsOf()['armHalted:neck']).toBeGreaterThan(0);
+    // TWO REASONS (the stage D review, B1): supply halts the arm too (culminated) while its neck is held. The wall
+    // goes: the neck's reason is lifted, the arm STILL holds and stays blocked; the march does not unblock it.
+    setHold(t, 'supply', true);
+    setTask(t, 'blocked', 'culminated');
     for (const e of foe) e.hp = 0;
     world.spatial.rebuild(world.aliveUnits);
     thinkAxes(world, f);
-    expect([t.defensive, t.neckHeld]).toEqual([false, false]);
+    expect([t.defensive, t.neckHeld, t.holds]).toEqual([true, false, ['supply']]);
+    expect(unblock(t, 'march')).toBe(false);
+    expect([t.state, t.reason]).toEqual(['blocked', 'culminated']);
+    // Fed again: only now it goes on, and only supply lifts its own block.
+    setHold(t, 'supply', false);
+    expect(unblock(t, 'supply')).toBe(true);
+    expect([t.defensive, t.neckHeld, t.state]).toEqual([false, false, 'active']);
+    // (a block the march made is not supply's to lift)
+    setTask(t, 'blocked', 'stalled');
+    expect(unblock(t, 'supply')).toBe(false);
+    expect(unblock(t, 'march')).toBe(true);
   });
 });
 

@@ -24,6 +24,15 @@ export interface SideDef {
   readonly buildings: readonly Building[];
   /** Ammunition at the start (1 = full load). */
   readonly ammo: number;
+  /** Stage E: every unit's hull is turned this many degrees off "nose to the enemy" at the start (90: side on, 180: tail on). */
+  readonly facing: number;
+  /** Stage E: the last `flankN` line units stand `flankDeg` degrees round the enemy line's centre (same distance), nose to it. */
+  readonly flankN: number;
+  readonly flankDeg: number;
+  /** Stage E: crew-served weapons are set up at the start (a prepared position), not packed. */
+  readonly ready: boolean;
+  /** Front width per line unit (m): LAYOUT.spacingM unless given (spreading out is the counter to shells). */
+  readonly spacingM: number;
 }
 
 export interface Scenario extends BaseScenario {
@@ -35,6 +44,8 @@ export interface Scenario extends BaseScenario {
   readonly gunsBack: number;
   /** Longest fight (s from the start). */
   readonly durationS: number;
+  /** Meter the artillery: kills by arm, the guns' time (core/fires.ts). */
+  readonly fires: boolean;
   readonly a: SideDef;
   readonly b: SideDef;
 }
@@ -42,8 +53,8 @@ export interface Scenario extends BaseScenario {
 /** Front width one squad or vehicle gets (m), and the numbers a scenario may leave out. */
 export const LAYOUT = { spacingM: 22, maxUnits: 60 } as const;
 const DEFAULTS = { terrain: 'flat', range: 200, gunsBack: 250, durationS: 240, mode: 'battle' } as const;
-const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'a', 'b']);
-const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo']);
+const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'fires', 'a', 'b']);
+const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'spacingM']);
 
 function counts(o: Obj, key: string, data: GameData, at: string): Record<string, number> {
   const out: Record<string, number> = {};
@@ -82,6 +93,7 @@ function side(v: unknown, data: GameData, posture: Posture, at: string): SideDef
   return {
     units, mix, budget, buildings: list, posture: choice(o, 'posture', posture, POSTURES, at), cover: choice(o, 'cover', 'open', COVERS, at),
     level: numberOf(o, 'level', 0, 0, 10, at), ammo: numberOf(o, 'ammo', 1, 0, 1, at),
+    facing: numberOf(o, 'facing', 0, -180, 180, at), flankN: numberOf(o, 'flankN', 0, 0, 60, at), flankDeg: numberOf(o, 'flankDeg', 90, -180, 180, at), ready: o.ready === true, spacingM: numberOf(o, 'spacingM', LAYOUT.spacingM, 5, 120, at),
   };
 }
 
@@ -92,7 +104,7 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
   const sc: Scenario = {
     ...base, mode: choice(o, 'mode', DEFAULTS.mode, ['battle', 'range'] as const, base.id),
     terrain: choice(o, 'terrain', DEFAULTS.terrain, TERRAINS, base.id), range: numberOf(o, 'range', DEFAULTS.range, 5, 600, base.id),
-    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, base.id),
+    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, base.id), fires: o.fires === true,
     a: side(o.a, data, 'attack', `${base.id}.a`), b: side(o.b, data, 'hold', `${base.id}.b`),
   };
   if (sc.mode === 'range' && roster(sc.b, data).length !== 1) throw new Error(`${sc.id}: mode "range" needs exactly one unit on side b`);

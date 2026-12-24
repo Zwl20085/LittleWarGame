@@ -76,7 +76,7 @@ export const TACTICS = {
   tankBackoffK: 1.15,
   /** AT guns hold fire on a tank beyond range x this unless the shot is on its flank or rear. */
   atHoldFireK: 0.7,
-  /** Aspect off the target's hull front, in degrees, from which a shot counts as a flank shot. */
+  /** Aspect off the target's hull front, in degrees, from which a shot counts as a flank shot. Read only with ARMOUR_FACING_AB off: the arcs are ARMOUR_FACING's (armourFacing.ts). */
   flankDeg: 55,
   /** MG post: lateral candidates either side of the wanted post, span and sample count. */
   mgPostSpanM: 36,

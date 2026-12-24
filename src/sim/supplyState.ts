@@ -1,10 +1,11 @@
 import { nearestStock } from './settlements';
-import { recordRemoval } from './stats';
-import { readCell, supplyField, type Pocket, type SupplyField } from './supplyField';
+import { removeUnit } from './damage';
+import { cellOf, readCell, supplyField, type Pocket, type SupplyField } from './supplyField';
+import { unitValue } from './strength';
 import { missionsOf, missionsOn } from './supplyMission';
 import { capitalRoute, feedRouteIn, routeDist } from './supplyNet';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
-import { setTask, taskOver, type Task, type TaskReason } from './tasks';
+import { setHold, setTask, taskOver, unblock, type Task, type TaskReason } from './tasks';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -20,8 +21,9 @@ import type { World } from './world';
  *   surrender    a BROKEN squad (routing) in a SEALED pocket that somebody holds shut does not rally: after
  *                `surrenderAfterS` of rout with morale under `surrenderMorale` it lays down its arms. It is removed,
  *                booked as lost by cause `surrendered` and as prisoners taken by the pocket's captor.
- *   retreat      a rout or a withdrawal goes back along the unit's FEED ROUTE toward its nearest source, never
- *                through denied ground; in a cut pocket to the pocket's centre of mass.
+ *   retreat      `rearOf`: on linked ground nothing changes (the old rules: toward the capital); a unit cut off
+ *                falls back, routs, walks home and relocates to its pocket's centre of mass, with no pocket on
+ *                record to the nearest source on its own ground. (No walk along the feed route is built.)
  *   operations   a party (an axis task) whose mission has run down (`culminateAmmo` for `culminateS`) while less
  *                comes than it uses is `blocked: culminated`, one with no truck route `noSupply`, one in a sealed
  *                pocket `cutOff`: it halts and holds (Task.defensive), and goes on when it is fed again
@@ -52,8 +54,10 @@ export const SUPPLY_STATE = {
   giveUpS: 180,
   /** A rout goes this far back along the feed route (m). */
   retreatM: 320,
+  /** The DRY mark (Unit.supplyMark bit 2): ammunition below this and nothing has reached the unit. */
+  dryAmmo: 0.3,
   /** Works (fixed units; SUPPLY_AB.works): share of a load regained per second on FULL / STRETCHED / CUT ground (was 0.012 from nothing everywhere), taken from the nearest own stock within worksStockM (none there: the STRETCHED rate, unpaid: the crew's own carrying). */
-  worksRefill: [0.024, 0.012, 0] as readonly number[],
+  worksRefill: [0.012, 0.006, 0] as readonly number[],
   worksStockM: 900,
   /** Posture (SUPPLY_AB.posture). The army's aggression x (1 - stretchedAggr x share STRETCHED - cutAggr x share CUT), not below aggrFloor. */
   stretchedAggr: 0.5,
@@ -65,12 +69,15 @@ export const SUPPLY_STATE = {
   stretchedRefill: 0.5,
   /** A threat whose head is within this of an interdicted or cut feed route of ours is a SERIOUS threat for the defender's ladder (m). */
   feedThreatM: 260,
+  /** `feedThreats`: hits on feed routes nearer than this are one record (m); the known enemy within feedEnemyM of a hit is its cause. */
+  feedMergeM: 220,
+  feedEnemyM: 300,
 } as const;
 
 export type SupplyLevel = 0 | 1 | 2; // FULL, STRETCHED, CUT
-interface UnitState { level: SupplyLevel; since: number; want: SupplyLevel; wantSince: number; routSince: number; pocket: number }
+interface UnitState { level: SupplyLevel; since: number; want: SupplyLevel; wantSince: number; routSince: number; pocket: number; /** In a SEALED pocket that has a captor (the surrender's conditions). */ caught: boolean }
 const states = new WeakMap<Unit, UnitState>();
-const blank = (now: number): UnitState => ({ level: 0, since: now, want: 0, wantSince: now, routSince: -1, pocket: 0 });
+const blank = (now: number): UnitState => ({ level: 0, since: now, want: 0, wantSince: now, routSince: -1, pocket: 0, caught: false });
 
 export const statesOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.states;
 
@@ -106,18 +113,36 @@ export function supplyMoveMul(world: World, u: Unit): number {
 /** A vehicle that stands for want of fuel. */
 export const outOfFuel = (world: World, u: Unit): boolean => u.def.kind === 'vehicle' && supplyMoveMul(world, u) === 0;
 
+const dryTold = new WeakMap<Unit, V2 | null>();
+/**
+ * B3: a vehicle with no fuel STANDS, and says so (movement.moveStep asks before it tries to walk): status
+ * `status.noFuel`, its owner is told once, and again for every new destination it is given while dry (the answer to a
+ * player's move order). True: the step is skipped and the stuck watchdog must not count it (the order is kept: the
+ * vehicle drives on when it is fed).
+ */
+export function noFuelStop(world: World, u: Unit, wantsMove: boolean): boolean {
+  if (u.def.kind !== 'vehicle' || !statesOn()) return false;
+  if (!outOfFuel(world, u)) { if (dryTold.has(u)) dryTold.delete(u); return false; }
+  u.status = 'status.noFuel';
+  const told = dryTold.get(u);
+  const dest = wantsMove || u.dest ? u.dest : null;
+  if (told === undefined || (dest && (!told || dist(told, dest) > 20))) {
+    dryTold.set(u, dest ? { x: dest.x, z: dest.z } : (told ?? null));
+    world.note(u.owner, 'log.noFuel', { x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'warn');
+  }
+  return true;
+}
+
 /** Does a broken squad here lay down its arms instead of rallying (morale.ts asks before it lets a rout end)? */
 export function holdsNoRally(world: World, u: Unit): boolean {
   if (!statesOn() || !SUPPLY_AB.surrender) return false;
   const s = states.get(u);
-  return !!s && s.level === 2 && s.pocket !== 0 && s.routSince >= 0 && u.morale < SUPPLY_STATE.surrenderMorale + 10 && world.time - s.since >= SUPPLY_STATE.graceS;
+  // (only where it could surrender: sealed, with a captor. A body cut off by a blown bridge with nobody round it rallies as anywhere.)
+  return !!s && s.level === 2 && s.caught && s.routSince >= 0 && u.morale < SUPPLY_STATE.surrenderMorale + 10 && world.time - s.since >= SUPPLY_STATE.graceS;
 }
 
 function surrender(world: World, u: Unit, p: Pocket): void {
-  const f = world.factions[u.owner];
-  recordRemoval(world.stats, u, 'surrendered', p.captor, world.time);
-  u.hp = 0;
-  if (f?.alive) f.lostUnits++;
+  removeUnit(world, u, 'surrendered', p.captor); // (damage.ts: the one door beside applyDamage)
   world.note(u.owner, 'log.surrendered', { x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'warn');
   if (p.captor >= 0) world.note(p.captor, 'log.prisoners', { x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'info');
 }
@@ -159,17 +184,20 @@ function judgeParties(world: World, f: Faction): void {
     if (reason) {
       if (!w.verdict || w.verdict.reason !== reason) {
         w.verdict = { reason, since: w.verdict?.since ?? now };
+        // B3: the PLAYER's own arrow is never halted by supply: he is told, and it goes on
+        if (t.manual) { world.note(f.id, `log.axis.${reason}`, { n: t.id }, 'warn'); continue; }
         // it halts where it is and holds (drawnAxis: a defensive party stands and is not "stalled")
-        if (!t.defensive) { t.defensive = true; w.halted = true; }
+        setHold(t, 'supply', true); // (one reason of several: tasks.setHold; the neck / ring / partner holds are the operations layer's)
+        w.halted = true;
         setTask(t, 'blocked', reason);
         world.note(f.id, `log.axis.${reason}`, { n: t.id }, 'warn');
       }
     } else if (w.verdict && m.fed && (m.meanAmmo >= SUPPLY_STATE.resumeAmmo || w.verdict.reason !== 'culminated')) {
       // fed again: it goes on
-      if (w.halted) t.defensive = false;
+      setHold(t, 'supply', false);
       w.halted = false;
       w.verdict = null;
-      if (t.state === 'blocked') { setTask(t, 'active'); t.progressAt = now; }
+      if (unblock(t, 'supply')) t.progressAt = now; // (only a block that supply made)
     }
   }
 }
@@ -193,8 +221,9 @@ export function supplyStateSecond(world: World): void {
     const p = pid > 0 ? fd.pockets[pid - 1] : null;
     // pocket: 0 none, +id a pocket with stock, -id one without (vehicles run dry)
     s.pocket = p ? (p.stockSp >= SUPPLY_STATE.vehicleFuelStock ? p.id : -p.id) : s.level === 2 ? -1 : 0;
+    s.caught = !!p && p.sealed && p.captor >= 0 && p.sealQuality >= SUPPLY_STATE.surrenderSeal;
     s.routSince = u.routing ? (s.routSince < 0 ? now : s.routSince) : -1;
-    if (SUPPLY_AB.surrender && p && s.level === 2 && u.routing && p.sealed && p.captor >= 0 && p.sealQuality >= SUPPLY_STATE.surrenderSeal
+    if (SUPPLY_AB.surrender && p && s.level === 2 && u.routing && s.caught
       && now - s.since >= SUPPLY_STATE.graceS && now - s.routSince >= SUPPLY_STATE.surrenderAfterS && u.morale < SUPPLY_STATE.surrenderMorale && u.def.id !== 'supply_truck') surrender(world, u, p);
   }
   for (const f of world.factions) {
@@ -308,7 +337,10 @@ export function feedHit(world: World, f: number, head: V2 | null): boolean {
   if (!postureOn() || !head || !missionsOn()) return false;
   for (const m of missionsOf(world, f).values()) {
     if (m.trace === 0 || m.route.length < 2) continue;
-    if (routeDist(m.route, head) <= SUPPLY_STATE.feedThreatM) return true;
+    // (not the last neckLookM before the supply point: an enemy there is the mission's own front, not a threat to its feed)
+    let n = m.route.length;
+    for (let left: number = SUPPLY_NET.neckLookM; n > 2 && left > 0; n--) left -= dist(m.route[n - 1], m.route[n - 2]);
+    if (routeDist(n === m.route.length ? m.route : m.route.slice(0, n), head) <= SUPPLY_STATE.feedThreatM) return true;
   }
   return false;
 }
@@ -335,4 +367,121 @@ export function worksRefill(world: World, u: Unit, seconds: number): boolean {
   if (from) from.stock -= add * u.def.supplyDemand;
   u.ammo += add;
   return true;
+}
+
+/**
+ * A place where a feed route of ours is interdicted or cut, with the known enemy that does it (docs/SUPPLY_DESIGN.md
+ * 5.10). For the operations layer: the material of an operation "reopen the route". Read-only.
+ */
+export interface FeedThreat {
+  /** The middle of the stretch of route the enemy holds or has under fire, and its length along the route (m). */
+  readonly at: V2;
+  readonly lengthM: number;
+  /** 1 interdicted (under fire: trucks cross at half capacity), 2 cut (denied ground on the line of communication). */
+  readonly state: 1 | 2;
+  /** The known hostile armed units within feedEnemyM of it (ids), their number, value (strength.unitValue) and the faction most of them belong to (-1: none known). */
+  readonly enemies: readonly number[];
+  readonly strength: number;
+  readonly by: number;
+  /** The missions (supplyMission keys) whose line of communication runs through it, and those of them with no truck route left at all. */
+  readonly missions: readonly string[];
+  readonly unfed: readonly string[];
+  /** Armed units of ours in those missions. */
+  readonly units: number;
+}
+const feedThreatCache = new WeakMap<World, { tick: number; by: (FeedThreat[] | undefined)[] }>();
+
+/**
+ * Where `f`'s lines of communication are interdicted or cut now, worst first (cut before interdicted, then by the
+ * units behind it). The line of a mission is its capital route over the BARE map (the road it would use with no
+ * enemy about): the stretches of it that lie on ground the field calls denied or under fire are the hits. Cached for
+ * the second. Empty with the states or the missions off.
+ */
+export function feedThreats(world: World, f: number): readonly FeedThreat[] {
+  if (!statesOn() || !missionsOn()) return [];
+  let c = feedThreatCache.get(world);
+  if (!c || c.tick !== world.tick) feedThreatCache.set(world, (c = { tick: world.tick, by: [] }));
+  const had = c.by[f];
+  if (had) return had;
+  const out: { at: V2; lengthM: number; state: 1 | 2; missions: string[]; unfed: string[]; units: number }[] = [];
+  const fd = supplyField(world, f);
+  if (fd) for (const m of missionsOf(world, f).values()) {
+    if (m.count <= 0) continue;
+    const path = capitalRoute(world, f, null, m.mid).path;
+    let run: V2[] = [];
+    let worst: 1 | 2 = 1;
+    const close = (): void => {
+      if (run.length === 0) return;
+      let len = SUPPLY_NET.stepM;
+      for (let i = 1; i < run.length; i++) len += dist(run[i - 1], run[i]);
+      const at = run[Math.floor(run.length / 2)];
+      // (the last stretch before the mission's own body is its front, not a threat to its feed)
+      if (dist(at, m.mid) > SUPPLY_STATE.feedThreatM) {
+        const o = out.find((x) => dist(x.at, at) <= SUPPLY_STATE.feedMergeM);
+        if (o) { o.missions.push(m.key); if (!m.fed) o.unfed.push(m.key); o.units += m.count; if (worst > o.state) o.state = worst; o.lengthM = Math.max(o.lengthM, len); }
+        else out.push({ at: { x: at.x, z: at.z }, lengthM: len, state: worst, missions: [m.key], unfed: m.fed ? [] : [m.key], units: m.count });
+      }
+      run = [];
+      worst = 1;
+    };
+    for (const p of path) {
+      const d = fd.deny[cellOf(fd.grid, p)];
+      if (d !== 0) { run.push(p); if (d === 2) worst = 2; } else close();
+    }
+    close();
+  }
+  const list: FeedThreat[] = out.map((o) => {
+    const ids: number[] = [];
+    let strength = 0;
+    const per = new Map<number, number>();
+    for (const u of world.spatial.query(o.at.x, o.at.z, SUPPLY_STATE.feedEnemyM + o.lengthM / 2)) {
+      if (u.hp <= 0 || u.primary === null || u.routing || !world.isHostile(f, u.owner) || !world.knows(f, u)) continue;
+      ids.push(u.id);
+      strength += unitValue(u);
+      per.set(u.owner, (per.get(u.owner) ?? 0) + 1);
+    }
+    ids.sort((a, b) => a - b);
+    let by = -1;
+    for (const [k, n] of per) if (by < 0 || n > per.get(by)! || (n === per.get(by)! && k < by)) by = k;
+    return { ...o, enemies: ids, strength, by };
+  }).sort((a, b) => b.state - a.state || b.units - a.units || a.at.x - b.at.x || a.at.z - b.at.z);
+  c.by[f] = list;
+  return list;
+}
+
+/**
+ * B2 (stage D review): where "the rear" is for a unit that is CUT OFF. The older rules all took the capital for it
+ * (a hurt unit walks to the capital zone, a squad falls back toward the capital's exit, a crew sites its gun on the
+ * capital's side, an empty unit walks to a stock), and never asked the trace: from a pocket that is a walk into the
+ * ring. For a unit on ground with no way home: the middle of its pocket; with no pocket on record, the nearest own
+ * source on its own ground; else where it stands. NULL for a unit on linked ground (the old rule is right there) and
+ * with the states off. One helper, called by behaviorUtil.homeFor (every fall-back bound), behavior.ts (the hurt
+ * unit's retreat), crewai.ts (the gun's rear) and settlements.rearmDuty (through `sameGround`).
+ */
+export function rearOf(world: World, u: Unit): V2 | null {
+  if (!statesOn() || !SUPPLY_AB.retreat) return null;
+  const fd = supplyField(world, u.owner);
+  if (!fd) return null;
+  const k = readCell(fd, u.pos);
+  if (k >= 0 && fd.comp[k] === fd.home) return null;
+  const pid = k >= 0 ? fd.pocketId[k] : 0;
+  if (pid > 0) return fd.pockets[pid - 1].centre;
+  let best: V2 | null = null;
+  let bd = Infinity;
+  if (k >= 0) for (const s of fd.sources) {
+    if (fd.comp[s.cell] !== fd.comp[k]) continue;
+    const d = dist(s.pos, u.pos);
+    if (d < bd) { bd = d; best = s.pos; }
+  }
+  return best ?? { x: u.pos.x, z: u.pos.z };
+}
+
+/** `a` and `b` lie on the same ground of `f` (no denied ground or water between them on foot); true with the field off. */
+export function sameGround(world: World, f: number, a: V2, b: V2): boolean {
+  if (!statesOn()) return true;
+  const fd = supplyField(world, f);
+  if (!fd) return true;
+  const ka = readCell(fd, a);
+  const kb = readCell(fd, b);
+  return ka < 0 || kb < 0 || fd.comp[ka] === fd.comp[kb];
 }

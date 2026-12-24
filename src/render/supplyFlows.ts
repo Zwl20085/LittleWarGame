@@ -149,3 +149,44 @@ function crate(g: CanvasRenderingContext2D, x: number, y: number, s: number, alp
   g.stroke();
   g.globalAlpha = 1;
 }
+
+/** Debug only, off by default: `?supplyDemo` in the URL (for a screenshot of the marks without waiting for a battle). */
+export const supplyDemoOn = (search: string = typeof location === 'undefined' ? '' : location.search): boolean => new URLSearchParams(search).has('supplyDemo');
+
+/**
+ * `?supplyDemo`: every frame, lay a forced state over what the sim sent, for the eye only (it runs on the render
+ * side's copy and the sim never reads these fields): hand-overs to the player's first armed squads from a point 110 m
+ * behind each group of four, a forward dump there, a pocket outline round the seventh squad, and the supply marks
+ * (stretched, cut, dry) on three of them.
+ */
+export function supplyDemo(match: Match, playerId: number, now: number, look: { x: number; z: number } | null): void {
+  const w = match.world;
+  const us = w.unitsOf(playerId).filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck')
+    .sort((a, b) => (look ? Math.hypot(a.pos.x - look.x, a.pos.z - look.z) - Math.hypot(b.pos.x - look.x, b.pos.z - look.z) : 0) || a.id - b.id).slice(0, 12);
+  if (us.length === 0) return;
+  const hq = w.hqPos(playerId);
+  const flows: number[] = [];
+  const dumps: { at: { x: number; z: number }; stock: number }[] = [];
+  for (let i = 0; i < us.length; i += 4) {
+    const a = us[i];
+    const d = Math.hypot(hq.x - a.pos.x, hq.z - a.pos.z) || 1;
+    const from = { x: a.pos.x + ((hq.x - a.pos.x) / d) * 110, z: a.pos.z + ((hq.z - a.pos.z) / d) * 110 };
+    dumps.push({ at: from, stock: 20 });
+    for (const u of us.slice(i, i + 4)) flows.push(from.x, from.z, u.id, 1 + (u.id % 3), playerId);
+  }
+  match.supplyFlows = flows;
+  match.supplyFlowsAt = Math.floor(now);
+  us[0].supplyMark = 1;
+  if (us[1]) us[1].supplyMark = 2;
+  if (us[2]) us[2].supplyMark = 4;
+  if (us[3]) us[3].supplyMark = 6;
+  const c = (us[6] ?? us[0]).pos;
+  const r = 90;
+  const edges = [c.x - r, c.z - r, c.x + r, c.z - r, c.x + r, c.z - r, c.x + r, c.z + r, c.x + r, c.z + r, c.x - r, c.z + r, c.x - r, c.z + r, c.x - r, c.z - r];
+  const sv = match.supplyViews[playerId];
+  if (!sv) return;
+  const had = sv as typeof sv & { base?: typeof sv; demoAt?: number };
+  if (had.base && had.demoAt === Math.floor(now / 2)) return;
+  const base = had.base ?? sv;
+  match.supplyViews[playerId] = Object.assign({}, base, { base, demoAt: Math.floor(now / 2), dumps: [...base.dumps, ...dumps], pockets: [...base.pockets, { of: -1, edges, sealed: true, seal: 1, own: true, centre: { x: c.x, z: c.z }, units: 3 }] });
+}

@@ -4,13 +4,14 @@ import { isCommander } from './formulas';
 import { enemyDistance } from './frontai';
 import { boundOrder } from './frontref';
 import { trySpend } from './economy';
-import { countSector, FRONTAGE, onScreen, onSector, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
+import { countSector, FRONTAGE, onScreen, onSector, reserveLent, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
 import { contact, restand, shifted } from './sectorContact';
 import { clearDefence, detect, reservePosts, thinkReserves } from './defence';
 import { DEFENCE, DEFENCE_AB, threatLevel } from './defenceTable';
 import { cutRun, frontRuns, nearestVertexM, placeMap, pointAlong, polyLen, type FrontRun } from './sectorLine';
 import { standPoint } from './standPoint';
 import { onRelease, transfer, worksOf } from './unitIntent';
+import { cutAt } from './supplyState';
 import { teamOffsets, undeploy } from './squadFrontage';
 import { enemyNear, jobOf } from './structures';
 import { joinTask, leaveTask, openTask, setTask, taskOf, type Task, type TaskBoard, type TaskReason } from './tasks';
@@ -148,6 +149,12 @@ export interface SectorBoard {
   axisNextAt: number;
   /** The fronts hold for the HQ's operations until this (sectorAxis.frontMayAttack). */
   opsUntil?: number;
+  /** hqOps.ts: the entry sector of the live main effort (economy of force on the quiet blocks away from it), and what the probes saw. */
+  mainSector?: number;
+  probes?: Record<number, { at: number; enemy: number }>;
+  /** Support weapons: unit id -> the sector it supports, and its place there (sectors.support). */
+  support?: Record<number, number>;
+  supPosts?: Record<number, V2>;
   /** Share of the front's length with a friendly combat unit within the cover radius, its length (m), squads left for attacks. */
   coverage: number;
   lengthM: number;
@@ -159,9 +166,9 @@ export const createSectorBoard = (): SectorBoard => ({ seq: 1, ops: [], list: []
 // A mission of higher priority, a detachment's planner or the player took a sector squad (unitIntent.transfer): it is
 // off the sector's roll AT ONCE and the sector's task says why it is short (leaveSector); the budget's next look fills it again.
 const sideOf = new WeakMap<Unit, Faction>();
-let striking = false;
 onRelease('sector', (u: Unit, reason: string) => {
-  if (striking) return;
+  // (the sector's own writes carry the reasons `sector` / `struck`: nobody is to be told)
+  if (reason === 'sector' || reason === 'struck') return;
   const f = sideOf.get(u);
   countSector(`taken:${reason}`);
   if (f) leaveSector(f, u, 'recalled');
@@ -170,9 +177,7 @@ onRelease('sector', (u: Unit, reason: string) => {
 /** The sector's own word that `u` is no longer its (not a take by somebody else: nobody is to be told). */
 function dropIntent(u: Unit): void {
   if (u.intent?.owner !== 'sector') return;
-  striking = true;
   transfer(u, null, 'struck');
-  striking = false;
 }
 
 /** Squads on a sector, and those of them that are a sector's screen (no other planner draws these). Rebuilt every look. */
@@ -472,6 +477,11 @@ const hostOf = (g: Group): Sector => g.sectors[Math.floor((g.sectors.length - 1)
 const midOf = (g: Group): V2 => hostOf(g).mid;
 
 /** A line squad that may be dealt to a sector. */
+/** A lent squad of the operational reserve that the budget deals: the reserve is told (unitIntent.transfer), the squad is the sector's. */
+function fromReserve(u: Unit): void {
+  if (u.intent && u.intent.owner === 'reserve') { transfer(u, null, 'sector'); countSector('dealtFromReserve'); }
+}
+
 function dealable(u: Unit, lend: ReadonlySet<number>): boolean {
   return u.hp > 0 && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && !u.rail && (u.behavior === 'advance' || u.behavior === 'rally')
     && SECTORS.screenKinds.includes(u.def.id) && lend.has(u.frontId) && !onDrawnLine(u);
@@ -490,7 +500,11 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
   for (const u of world.unitsOf(f.id)) {
     if (u.hp > 0 && !u.fixed && SECTORS.screenKinds.includes(u.def.id)) pool++;
     // Another mission's unit (an operational reserve, an arm): not the budget's to deal or to unmark.
-    if (u.intent && u.intent.owner !== 'sector') continue;
+    if (u.intent && u.intent.owner !== 'sector') {
+      // (hqOps: a lent squad of the operational reserve is the budget's to deal too; it leaves the reserve when it is dealt: fromReserve)
+      if (SECTOR_AB.ops && u.intent.owner === 'reserve' && reserveLent.has(u) && dealable(u, lend) && u.hp >= u.def.maxHp * SECTORS.dealMinHp) free.push(u);
+      continue;
+    }
     const s = u.taskId !== undefined && u.opRole === 'line' ? byTask.get(u.taskId) : undefined;
     if (s && b.reserves[u.id] !== undefined) {
       if (dealable(u, lend) || (u.routing && !u.manual && lend.has(u.frontId))) resOn.push(u);
@@ -506,6 +520,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       else (on.get(s.id) ?? on.set(s.id, []).get(s.id)!).push(u);
       continue;
     }
+    if (b.support?.[u.id] !== undefined) continue; // (a sector's support weapon: sectors.support keeps it)
     dropIntent(u);
     held.delete(u);
     screen.delete(u);
@@ -546,8 +561,13 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
     for (const u of here.filter((u, i) => !stay(u, i))) { strike(b, u, 'surplus'); free.push(u); }
   }
   const thickCap = Math.floor(pool * DEFENCE.threatShareMax);
+  // THE TRACE (stage D, read through supplyState.cutAt): no new squad is dealt into ground that is cut off from home —
+  // the sector's stand line and the ground behind it both. Who stands there already is its pocket's (pocketCommand.ts);
+  // the way back in is the relief / the counter-stroke, not the budget.
+  const cutGround = (s: Sector): boolean => cutAt(world, f.id, s.standMid) && cutAt(world, f.id, shifted(s, s.standMid, -SECTORS.reserveBackM / 2));
   const take = (g: Group): boolean => {
     const host = hostOf(g);
+    if (cutGround(host)) { countSector('dealRefused:cut'); return false; }
     let best = -1;
     let bd = Infinity;
     for (let i = 0; i < free.length; i++) {
@@ -637,7 +657,10 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
     let total = groups.reduce((n, g) => n + g.squads.length, 0) + res;
     const cap = Math.floor(pool * (DEFENCE_AB.on && threatLevel(f) > 0 ? DEFENCE.threatShareMax : SECTORS.defenceShareMax));
     const resCap = Math.floor(pool * SECTORS.reserveShareMax);
-    const wantOf = (bl: Sector[]): number => Math.min(SECTORS.reserveMaxPerBlock, bl.reduce((n, s) => n + Math.max(0, s.desired - Math.max(1, Math.ceil(s.required))), 0));
+    // ECONOMY OF FORCE (hqOps.ts): while the HQ's main effort lives, a quiet block away from its entry keeps no local reserve: its squads mass on the effort.
+    const main = SECTOR_AB.ops && b.mainSector !== undefined ? b.list.findIndex((s) => s.id === b.mainSector) : -1;
+    const lent = (bl: Sector[]): boolean => main >= 0 && bl.every((s) => s.threat === 0 && s.thicken === 0 && s.shoulder === 0 && Math.abs(b.list.indexOf(s) - main) > 1);
+    const wantOf = (bl: Sector[]): number => (lent(bl) || cutGround(bl[Math.floor((bl.length - 1) / 2)]) ? 0 : Math.min(SECTORS.reserveMaxPerBlock, bl.reduce((n, s) => n + Math.max(0, s.desired - Math.max(1, Math.ceil(s.required))), 0)));
     for (const bl of [...blocks].sort((p, q) => q.reduce((n, s) => n + s.enemy, 0) - p.reduce((n, s) => n + s.enemy, 0))) {
       const centre = bl[Math.floor((bl.length - 1) / 2)];
       const want = wantOf(bl);
@@ -665,6 +688,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       const at0 = hot ?? centre;
       const back = hot ? SECTORS.reserveCloseM : SECTORS.reserveBackM;
       mine.forEach((u, i) => {
+        fromReserve(u);
         if (t && u.taskId !== t.id) { joinTask(t, u); countSector(held.has(u) ? 'reserveMoved' : 'reserveJoined'); }
         sideOf.set(u, f);
         b.reserves[u.id] = centre.id;
@@ -688,6 +712,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
     const host = hostOf(g);
     const t = f.command.tasks.list.find((x) => x.id === host.taskId);
     g.squads.forEach((u, i) => {
+      fromReserve(u);
       if (t && u.taskId !== t.id) { joinTask(t, u); countSector(held.has(u) ? 'moved' : 'joined'); }
       sideOf.set(u, f);
       b.joined[u.id] ??= world.time;
@@ -711,6 +736,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
   const alive = new Set(world.unitsOf(f.id).filter((u) => u.hp > 0 && held.has(u)).map((u) => u.id));
   for (const id of Object.keys(b.joined)) if (!alive.has(Number(id))) delete b.joined[Number(id)];
   b.attackForce = free.length;
+  // (a lent squad the budget did not need stays the reserve's)
 }
 
 // ---------------------------------------------------------------- posts
@@ -1009,16 +1035,15 @@ export function thinkSectors(world: World, f: Faction): void {
         // THE REARGUARD: one squad of a sector that falls back stands where it is for `rearguardS` and fights, then
         // follows (stance delay; the others go back without stopping, covered by it).
         const rear = back && s.rear && s.rear.id === u.id && world.time < s.rear.until ? s.rear : null;
-        striking = true;
         if (rear) {
           transfer(u, { owner: 'sector', missionId: s.taskId, goal: rear.at, successM: SECTORS.standM, stance: 'delay', mayHalt: 'free', holdUntil: rear.until, facing: s.facing }, 'sector');
           (b.postsOf[u.frontId] ??= {})[u.id] = rear.at;
         } else transfer(u, { owner: 'sector', missionId: s.taskId, goal: post, successM: SECTORS.standM, stance: back ? 'withdraw' : 'hold', mayHalt: back ? 'never' : 'free', holdUntil: 0, facing: s.facing }, 'sector');
-        striking = false;
       } else if (!post) dropIntent(u);
       if (post && u.def.kind === 'infantry' && !u.routing && dist(u.pos, post) <= FRONTAGE.deployWithinM) { u.frontageM = FRONTAGE.frontageM; u.frontDir = s.facing; }
       else undeploy(u);
     }
+    support(world, f, b);
   } else {
     b.postsOf = {};
     b.reserves = {};
@@ -1097,6 +1122,7 @@ export function leaveSector(f: Faction, u: Unit, reason: TaskReason = 'recalled'
   screen.delete(u);
   undeploy(u);
   dropIntent(u);
+  if (f.command.sectors?.support) { delete f.command.sectors.support[u.id]; delete f.command.sectors.supPosts?.[u.id]; }
   if (!s) return;
   u.taskId = undefined;
   delete s.posts[u.id];
@@ -1106,6 +1132,75 @@ export function leaveSector(f: Faction, u: Unit, reason: TaskReason = 'recalled'
   if (t) {
     t.assigned = s.assigned;
     if (s.assigned < Math.max(1, Math.ceil(s.required))) setTask(t, 'blocked', reason);
+  }
+}
+
+const INDIRECT = new Set(['mortar', 'howitzer']);
+/**
+ * SUPPORT WEAPONS (hqOps.ts, "every armed unit has a mission"). A free crew weapon (MG, AT gun, mortar, howitzer) of a
+ * front that holds is the SUPPORT of a manned sector: at most `SECTORS.supportLine` direct-fire weapons close behind
+ * its stand line and `supportDeep` indirect ones in depth, the most threatened sectors first, the nearest weapon. Its
+ * intent is the sector's (owner `sector`, not its screen: the attack force and the home guard may still draw on it
+ * through the door); it follows the sector when the line moves. Nothing is written to its task or role.
+ */
+function support(world: World, f: Faction, b: SectorBoard): void {
+  const sup = (b.support ??= {});
+  const posts = (b.supPosts ??= {});
+  if (!SECTOR_AB.ops || SECTORS.supportLine + SECTORS.supportDeep <= 0) {
+    for (const id of Object.keys(sup)) { const u = world.unitAlive(Number(id)); if (u && u.taskId === undefined) dropIntent(u); delete sup[Number(id)]; delete posts[Number(id)]; }
+    return;
+  }
+  const manned = new Map(b.list.filter((s) => s.host === s.id && s.assigned > 0 && s.state !== 'unmanned').map((s) => [s.id, s]));
+  const pushing = new Set(f.fronts.filter((x) => x.mode === 'push' || x.mode === 'breakthrough').map((x) => x.id));
+  const ok = (u: Unit): boolean => u.hp > 0 && !u.fixed && !u.routing && !u.manual && !u.spearhead && u.opRole === 'line' && u.fortId === null && u.taskId === undefined && !u.rail
+    && (u.behavior === 'advance' || u.behavior === 'rally') && !pushing.has(u.frontId) && !worksOf(u, world.time);
+  const n = new Map<number, [number, number]>();
+  const cls = (u: Unit): 0 | 1 => (INDIRECT.has(u.def.id) ? 1 : 0);
+  const cap = [SECTORS.supportLine, SECTORS.supportDeep];
+  for (const id of Object.keys(sup).map(Number)) {
+    const u = world.unitAlive(id);
+    const s = manned.get(sup[id]);
+    if (!u || !s || !ok(u) || (u.intent && u.intent.owner !== 'sector')) {
+      if (u && u.taskId === undefined) dropIntent(u);
+      delete sup[id];
+      delete posts[id];
+      continue;
+    }
+    const c = n.get(s.id) ?? n.set(s.id, [0, 0]).get(s.id)!;
+    c[cls(u)]++;
+  }
+  const order = [...manned.values()].sort((p, q) => q.threat - p.threat || q.enemy - p.enemy || p.id - q.id);
+  const freeCrew = world.unitsOf(f.id).filter((u) => u.def.kind === 'crew' && sup[u.id] === undefined && !u.intent && ok(u));
+  for (let round = 0; round < Math.max(cap[0], cap[1]) && freeCrew.length > 0; round++) for (const s of order) {
+    const c = n.get(s.id) ?? n.set(s.id, [0, 0]).get(s.id)!;
+    for (const k of [0, 1] as const) {
+      if (c[k] > round || c[k] >= cap[k]) continue;
+      let best = -1;
+      let bd: number = SECTORS.supportReachM;
+      freeCrew.forEach((u, i) => { const d = dist(u.pos, s.standMid); if (cls(u) === k && d < bd) { bd = d; best = i; } });
+      if (best < 0) continue;
+      const u = freeCrew.splice(best, 1)[0];
+      sup[u.id] = s.id;
+      c[k]++;
+      countSector('supportJoined');
+    }
+  }
+  const seat = new Map<number, [number, number]>();
+  for (const id of Object.keys(sup).map(Number)) {
+    const u = world.unitAlive(id)!;
+    const s = manned.get(sup[id])!;
+    const k = cls(u);
+    const i = (seat.get(s.id) ?? seat.set(s.id, [0, 0]).get(s.id)!)[k]++;
+    const side = (i % 2 === 0 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * SECTORS.supportGapM;
+    const m = shifted(s, s.standMid, k === 1 ? -SECTORS.supportDeepM : -SECTORS.supportBackM);
+    const at = { x: m.x - Math.sin(s.facing) * side, z: m.z + Math.cos(s.facing) * side };
+    const cur = posts[id];
+    if (!cur || dist(cur, at) > SECTORS.postKeepM + SECTORS.supportGapM) posts[id] = postFor(world, f, u, at, s.facing, false) ?? at;
+    sideOf.set(u, f);
+    transfer(u, { owner: 'sector', missionId: s.taskId, goal: posts[id], successM: SECTORS.standM, stance: 'hold', mayHalt: 'free', holdUntil: 0, facing: s.facing }, 'sector');
+    // (support is not the screen: it stays in the attack force's and the home guard's reach)
+    screen.delete(u);
+    (b.postsOf[u.frontId] ??= {})[u.id] = posts[id];
   }
 }
 
@@ -1119,8 +1214,10 @@ export function sectorsNear(f: Faction, pts: readonly V2[], withinM: number): Se
  * screen, not under a manual order and not broken; `near` + `withinM` narrow it to a place (nearest first).
  */
 export function attackForce(world: World, f: Faction, near?: V2, withinM = Infinity): Unit[] {
-  const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && !(u.intent && u.intent.owner !== 'sector') && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
-    && u.def.id !== 'supply_truck' && !isCommander(u.def) && !onScreen(u) && !worksOf(u, world.time) && (!near || dist(u.pos, near) <= withinM));
+  // (hqOps: the units of a held operational reserve are the HQ's to draw on: reserveLent)
+  const lent = (u: Unit): boolean => !!u.intent && u.intent.owner === 'reserve' && reserveLent.has(u);
+  const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && (!(u.intent && u.intent.owner !== 'sector') || lent(u)) && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
+    && u.def.id !== 'supply_truck' && !isCommander(u.def) && (!onScreen(u) || lent(u)) && !worksOf(u, world.time) && (!near || dist(u.pos, near) <= withinM));
   return near ? out.sort((p, q) => dist(p.pos, near) - dist(q.pos, near) || p.id - q.id) : out;
 }
 

@@ -94,6 +94,10 @@ export interface SupplyResult {
   readonly gunsMin: number;
   readonly mgMin: number;
   readonly footMin: number;
+  /** When the guns' mean was lowest (s), and the guns' and machine guns' mean over the last 120 s. */
+  readonly gunsMinAtS: number;
+  readonly gunsLate: number;
+  readonly mgLate: number;
 }
 
 /**
@@ -165,7 +169,8 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     holding(s, { x: home.x + fs.x + (rows * fs.gapM) / 2, z: home.z + fs.z });
     s.facing = 0;
     const units = list.map((id, k) => {
-      const p = { x: home.x + fs.x + Math.floor(k / cols) * fs.gapM, z: home.z + fs.z + ((k % cols) - (cols - 1) / 2) * fs.gapM };
+      const back = id === 'mortar' ? fs.mortarBackM : id === 'howitzer' ? fs.howitzerBackM : 0;
+      const p = { x: home.x + fs.x + Math.floor(k / cols) * fs.gapM - back, z: home.z + fs.z + ((k % cols) - (cols - 1) / 2) * fs.gapM };
       const u = hold(w, 0, id, nav.nearestPassable(p, 30) ?? p, s);
       u.ammo = fs.ammo;
       // a party: its units carry an axis intent (supply feeds it as its own mission)
@@ -239,6 +244,9 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
   const armOf = (u: Unit): number => (u.def.id === 'mortar' || u.def.id === 'howitzer' ? 0 : u.def.id === 'mg' ? 1 : 2);
   const byArm = [0, 1, 2].map((k) => all.filter((u) => armOf(u) === k));
   const armMin = [Infinity, Infinity, Infinity];
+  let gunsMinAtS = NaN;
+  const lateSum = [0, 0, 0];
+  const lateN = [0, 0, 0];
   let haltedS = 0;
   let haltedAtS = NaN;
   let givenUpAtS = NaN;
@@ -333,7 +341,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       const live = all.filter((u) => u.hp > 0);
       fedMin = Math.min(fedMin, live.length ? live.filter((u) => u.ammo >= SUPPLY.fedAt).length / live.length : NaN);
       ammoMin = Math.min(ammoMin, ammoOf(all));
-      for (const k of [0, 1, 2]) { const a = ammoOf(byArm[k]); if (Number.isFinite(a)) armMin[k] = Math.min(armMin[k], a); }
+      for (const k of [0, 1, 2]) { const a = ammoOf(byArm[k]); if (Number.isFinite(a)) { if (k === 0 && a < armMin[0]) gunsMinAtS = t; armMin[k] = Math.min(armMin[k], a); if (t > sc.durationS - 120) { lateSum[k] += a; lateN[k]++; } } }
     }
   }
   const live = all.filter((u) => u.hp > 0);
@@ -348,6 +356,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     reachStart, reachEnd: party ? reachOf(party) : NaN, routeEndM: Math.max(0, ...[...missionsOf(w, 0).values()].map((m) => (m.fed ? m.routeM : 0))),
     ratioHalf1: half1[1] > 0 ? half1[0] / half1[1] : NaN, ratioHalf2: burned - half1[1] > 0 ? (delivered - half1[0]) / (burned - half1[1]) : NaN,
     prisoners: w.stats.report.f[0]?.prisonersLost ?? 0, haltedS, haltedAtS, givenUpAtS, advancedM: party ? party.moved : NaN,
+    gunsMinAtS, gunsLate: lateN[0] > 0 ? lateSum[0] / lateN[0] : NaN, mgLate: lateN[1] > 0 ? lateSum[1] / lateN[1] : NaN,
     gunsMin: Number.isFinite(armMin[0]) ? armMin[0] : NaN, mgMin: Number.isFinite(armMin[1]) ? armMin[1] : NaN, footMin: Number.isFinite(armMin[2]) ? armMin[2] : NaN,
     ammoP10: pctl(live, 0.1), ammoP50: pctl(live, 0.5), ammoP90: pctl(live, 0.9),
     trucksLost, trucksAstray: trucks.length - trucksLost - trucks.filter((t) => t.hp > 0 && inMap(t) && w.units.get(t.id) === t).length, unitsLost: all.length - live.length,

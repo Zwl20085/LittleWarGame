@@ -7,18 +7,28 @@ import { NECK } from './neck';
  */
 
 /**
- * Switches (A/B in the lab: `--ab SUPPLY_AB.trace=off`). With all of them off the sim behaves as before stage D.
+ * Switches (A/B in the lab: `--ab SUPPLY_AB.states=off`). The per-front convoy code and stage C's route were deleted
+ * in the stage D review (switches `byMission`, `network`): all off is no longer the build before stage D.
  *   field        the denial field and the trace are computed at all (off: every query answers "open", no pockets)
  *   inSupply     sim.inSupply (income, stock intake, belts, the capital's cut-off ring) is a case of the trace
- *   network      supplyLines.ts answers from the network (off: stage C's one road route from the capital)
- *   byMission    convoy need is keyed by mission (front, sector group, party, reserve) and the supply point is
- *                walked back along the mission's feed route (off: per Front, on the straight line home)
  *   dumps        forward dumps at intervals behind an advancing party
  *   consumption  the dispatch cap has a consumption-rate term (off: proportional to the deficit only)
  *   handover     a truck's hand-over is not throttled by the crowd of takers beyond what the area cap allows
  *   interdiction trucks refuse cut links and may refuse or be turned back on interdicted ones
+ *   states       FULL / STRETCHED / CUT change fire, movement, morale regain and the fuel clock (supplyState.ts)
+ *   surrender    a broken squad in a sealed pocket with a captor lays down its arms
+ *   culmination  an HQ's party that runs down, loses its route or is pocketed halts and holds (judgeParties)
+ *   retreat      rout, fall-back and the walk home go to supplyState.rearOf, a stock on other ground is skipped
+ *   carriers     units in contact are fed by carriers from a truck within reach, at half rate
+ *   leadDump     an advancing party's first dump is laid at its supply point
+ *   economy      supply is bought (SUPPLY_ECON.mPerSp) as it enters a stock; off: free as before
+ *   budget       the scheduler keeps a supply reserve and puts off MGs while supply binds (supplyBudget.ts)
+ *   posture      aggression falls with the share of stretched and cut units; a half-cut front starts no push
+ *   works        a fixed weapon's refill is by its ground and drawn from a stock (worksRefill)
+ *   batteries    mortars and howitzers of a front are a mission of their own (kind 'battery')
+ *   byBurn       hand-over rate is SUPPLY_FEED.burnMul x the weapon's use, never under the flat rate
  */
-export const SUPPLY_AB = { field: true, inSupply: true, network: true, byMission: true, dumps: true, consumption: true, handover: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, budget: true, posture: true, works: true, interdiction: true };
+export const SUPPLY_AB = { field: true, inSupply: true, dumps: true, consumption: true, handover: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, budget: true, posture: true, works: true, batteries: true, byBurn: true, interdiction: true };
 
 export const SUPPLY_NET = {
   /** The field of a faction is rebuilt every this many seconds; factions are staggered over the ticks between. */
@@ -29,6 +39,11 @@ export const SUPPLY_NET = {
   enemyPeriodS: 6,
 
   // ---- denial field (per known hostile armed unit, by its weapon's range)
+  /** A hostile unit that left the viewer's sight goes on denying from where it was last seen for this long (s); a fixed weapon or a garrison longer. */
+  denyMemoryS: 20,
+  /** Detour floods (supplyNet.capitalRoutes: the alternatives of a route) made per sim tick at most; over it the caller gets the detours found so far, not kept, and asks again later. The capital's line (one flood per field) and a closing test (lossIfClosed: one per point, 64 kept per field) are counted (NET_FLOODS) but never refused: their answer must not depend on who asked first. */
+  floodsPerTick: 4,
+  denyMemoryFixedS: 90,
   /** Denied ground: within range x denyShare of it, at least denyMinM, at most denyMaxM (m). */
   denyShare: 0.5,
   denyMinM: 48,
@@ -115,6 +130,11 @@ export const SUPPLY_FEED = {
   leadKeepM: 150,
   /** Carriers (in-contact feeding): a unit of the mission within carryM of a truck or dump that is not held down takes at carryShare of its rate while it fights (one fire team at a time goes back), when its ammunition is under carryBelow; a unit in contact that nobody has hit for quietHitS draws as one out of contact. */
   carryM: 240,
+  /** `SUPPLY_AB.byBurn`: a unit is handed ammunition at burnMul x what its weapon uses in continuous fire (ammoCost / interval), when that is more than the flat rate (logistics.rearm_per_second); and the units with the fewest seconds of fire left are served first. */
+  burnMul: 1.3,
+  /** `SUPPLY_AB.batteries`: mortars and howitzers of a front are a mission of their own (key `<front>g`): the trucks drive to the battery, standing this far behind its middle, and unload a dump there; the crews draw in full (not the carriers' share). */
+  batteryStandoffM: 30,
+  batteryMinUnits: 2,
   carryShare: 0.5,
   carryBelow: 0.7,
   quietHitS: 12,
@@ -137,7 +157,7 @@ export const SUPPLY_ECON = {
   /** The free part of the intake: economy.logistics_base x this (was all of it). */
   freeBaseMul: 0.5,
   /** Paid intake takes at most this share of the M income of the moment, and never the reserve of a protected production order. */
-  paidShareOfIncome: 0.2,
+  paidShareOfIncome: 0.3,
   /** A depot building's own fill x this (6 -> 2 per minute and scale), paid as the rest. */
   depotFillMul: 1 / 3,
   /** Rows only (nothing reads them yet: the arms of section 3): SP per rocket salvo, per air sortie, per ship's bombardment. */

@@ -17,12 +17,22 @@ export const ARTY_AIM = {
   /** Score lost by a mover per 100 m it covers in the shell's flight, at most maxMovePenalty. */
   movePenaltyPer100M: 0.15,
   maxMovePenalty: 0.2,
+  /**
+   * 6.0 mass aim: enemies within this share of the burst radius of a standing target pull the aim point to their middle,
+   * by at most massShiftM. A lone or spread squad pulls nothing: spreading out is the counter.
+   */
+  massR: 1,
+  massShiftM: 12,
   /** Flight time used while choosing (s): mortar and howitzer shells take 8-14 s. */
   flightS: 10,
 } as const;
 
-/** A/B switches (scripts and tests): `route` leads along the route, `pick` prefers standing targets. */
-export const ARTY_AIM_AB = { route: true, pick: true };
+/**
+ * A/B switches (scripts and tests): `route` leads along the route, `pick` prefers standing targets. 6.0: `memory` lays
+ * the guns on the place where a target out of sight was last seen, not on where it really is; `mass` lays them on the
+ * middle of the enemies round the target (massAim).
+ */
+export const ARTY_AIM_AB = { route: true, pick: true, memory: true, mass: true };
 
 /** Where `t` is after `way` m along its route from here (its end when that comes first). */
 export function alongRoute(t: Unit, way: number): V2 {
@@ -50,6 +60,29 @@ function routeLeft(t: Unit, cap: number): number {
 export function aimAhead(t: Unit, lead: number): V2 {
   if (ARTY_AIM_AB.route && t.pathIdx < t.path.length) return alongRoute(t, lead);
   return { x: t.pos.x + Math.cos(t.heading) * lead, z: t.pos.z + Math.sin(t.heading) * lead };
+}
+
+const SC_MASS: Unit[] = [];
+
+/** 6.0: aim point on the middle of the standing enemies the burst can reach round the standing target `t` (`owner`: the gun's side). */
+export function massAim(world: World, owner: number, t: Unit, blastM: number): V2 {
+  if (!ARTY_AIM_AB.mass || t.moving) return t.pos;
+  const r = blastM * ARTY_AIM.massR;
+  let x = 0;
+  let z = 0;
+  let n = 0;
+  for (const o of world.spatial.query(t.pos.x, t.pos.z, r, SC_MASS)) {
+    if (o.hp <= 0 || o.moving || o.def.kind === 'vehicle' || !world.isHostile(owner, o.owner) || !world.knows(owner, o)) continue;
+    x += o.pos.x;
+    z += o.pos.z;
+    n++;
+  }
+  if (n < 2) return t.pos;
+  const dx = x / n - t.pos.x;
+  const dz = z / n - t.pos.z;
+  const d = Math.hypot(dx, dz);
+  const k = d > ARTY_AIM.massShiftM ? ARTY_AIM.massShiftM / d : 1;
+  return { x: t.pos.x + dx * k, z: t.pos.z + dz * k };
 }
 
 /** Score of `t` as an indirect-fire target for how predictable it is (combat.selectTarget). 0 at movement scale 1. */

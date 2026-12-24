@@ -75,7 +75,9 @@ describe('unit intents and ownership (unitIntent.ts)', () => {
     front.posture = 'assault';
     front.mode = 'push';
     expect(roleOf(held[0], front)).toBe(ROLES.hold);
-    const free = mine.find((u) => !u.intent)!;
+    // (hqOps: nobody is free of a mission while the front holds; one taken back from the reserve is its front's again)
+    const free = mine.find((u) => u.intent?.owner !== 'sector')!;
+    transfer(free, null, 'test');
     expect(roleOf(free, front)).toBe(ROLES.line);
   });
 
@@ -181,6 +183,7 @@ describe("the defender's ladder (defence.ts)", () => {
     expect(units.filter((u) => u.def.id === 'medium_tank').length).toBe(Math.min(6, r.units.length));
     expect(units.every((u) => u.intent?.owner === 'reserve' && u.intent.stance === 'hold' && u.intent.goal.x < 1900)).toBe(true);
     const force = new Set(attackForce(world, f).map((u) => u.id));
+    // (no operation of the HQ under way: the front may attack, the reserve is its old share and not lent — hqOps.ts lends it only while the reserve takes the rest)
     expect(r.units.some((id) => force.has(id))).toBe(false);
     // A serious mass opposite the northern lane: the reserve is committed behind it.
     const s = nearest(list, 300);

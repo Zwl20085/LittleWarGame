@@ -1,23 +1,26 @@
 /**
  * 6.0 the one table of what a crossing (a bridge's or a ford's deck) passes and holds (docs/AI_DESIGN.md axiom 4:
- * one crossing model, no second copy with its own constants). Read by the squad gate (crossingGate.ts GATE,
- * stormGate.ts STORM_GATE), the bridge choice (corridor.ts BRIDGE_CHOICE), the supply traffic (crossingTraffic.ts
- * TRAFFIC) and, later, the supply planner's link throughput. No imports: every crossing module may read it.
+ * one crossing model, no second copy with its own constants). Read by the one arbiter (crossingArbiter.ts ARBITER:
+ * the storm's cap and clock, `capacityOf`), stormGate.ts STORM_GATE, the bridge choice (corridor.ts BRIDGE_CHOICE), the
+ * supply traffic (crossingTraffic.ts TRAFFIC) and the planners' link throughput (supplyLines.ts, supplyNet.ts,
+ * sectorAxis.ts). No imports: every crossing module may read it.
  *
- * `squad.releaseS` (5) and `squad.flowS` (6) are two measurements of the same thing, a deck's foot flow: the gate was
+ * `squad.releaseS` (5) and `squad.flowS` (6) are two measurements of the same thing, a deck's foot flow: the storm's door was
  * tuned at 5 s per release, the bridge choice's time estimate at ~6 s per squad per deck. Both are kept as they were
  * (unifying them changes shipped behaviour: the storm gate's timing tests, the choice between decks); one of them
  * should go after a lab comparison.
  */
 export const CROSSING = {
   squad: {
-    /** The gate lets one squad on per this many seconds at scale 1 (GATE.releaseS). */
+    /** A storm's door lets one squad on per this many seconds at scale 1 (ARBITER.cap.stormReleaseS); the planners' squad flow of a deck. */
     releaseS: 5,
     /** The bridge choice counts this many seconds per unit loading a deck (BRIDGE_CHOICE.deckFlowS). */
     flowS: 6,
-    /** Squads on their way over one deck at once: the gate of every front (GATE.approachCap; CROSSING_GATE_AB, off by default). */
-    approachCap: 9,
-    /** The same for a storm on a capital, the only gate in use by default (STORM_GATE.approachCap): a storm wave is larger. */
+    /**
+     * Squads of a storm on a capital on their way over one deck at once (STORM_GATE.approachCap, ARBITER.cap.storm). The
+     * row `approachCap: 9` of the 5.1 gate of every front went with that gate in stage E (off since 5.1: 42 % slower on a
+     * 74 m deck); every other unit's count is what the deck holds (crossingArbiter.pipelineCap).
+     */
     stormApproachCap: 18,
   },
   truck: {

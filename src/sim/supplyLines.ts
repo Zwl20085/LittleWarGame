@@ -1,8 +1,8 @@
 import { CROSSING, truckFlowPerMin } from './crossingTable';
-import { crossings, type Crossing } from './terrainai';
+import type { Crossing } from './terrainai';
 import { capitalRoute, capitalRoutes, crossingsOn, fieldFor, lossIfClosed, routeDist, trucksPerMin, type NetRoute } from './supplyNet';
 import { traceIn, type Trace } from './supplyField';
-import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
+import { SUPPLY_NET } from './supplyTable';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -100,53 +100,8 @@ function roadJunctions(world: World): V2[] {
   return out;
 }
 
-const routeCache = new WeakMap<World, Map<string, { at: number; route: FeedRoute }>>();
-
-function legacyRoute(world: World, from: V2, to: V2): FeedRoute {
-  let m = routeCache.get(world);
-  if (!m) routeCache.set(world, (m = new Map()));
-  const key = `${Math.round(from.x / 40)},${Math.round(from.z / 40)}>${Math.round(to.x / 40)},${Math.round(to.z / 40)}`;
-  const hit = m.get(key);
-  if (hit && world.time - hit.at < SUPPLY_LINES.cacheS) return hit.route;
-  const nav = world.nav(true, SUPPLY_LINES.truckSlopeDeg, true);
-  const a = nav.nearestPassable(from, 120);
-  const b = nav.nearestPassable(to, 160);
-  const r = a && b ? nav.findPath(a, b, 60000) : null;
-  let out = NO_ROUTE(from, to);
-  if (r && r.ok && !r.partial && r.points.length > 0) {
-    const path: V2[] = [];
-    let len = 0;
-    let last: V2 | null = null;
-    for (const p of [a!, ...r.points]) {
-      if (last) len += dist(last, p);
-      if (path.length === 0 || dist(path[path.length - 1], p) >= SUPPLY_LINES.stepM) path.push({ x: p.x, z: p.z });
-      last = p;
-    }
-    if (last && dist(path[path.length - 1], last) > 1) path.push({ x: last.x, z: last.z });
-    const along = (p: V2, within: number): number => {
-      let bi = -1;
-      let bd = within;
-      path.forEach((q, i) => { const d = dist(p, q); if (d <= bd) { bd = d; bi = i; } });
-      return bi;
-    };
-    const cs = crossings(world).filter((c) => c.kind !== 'pass').map((c) => ({ c, i: along(c.pos, SUPPLY_LINES.onRouteM + SUPPLY_LINES.stepM / 2) })).filter((x) => x.i >= 0).sort((p, q) => p.i - q.i);
-    const js: { pos: V2; place: string | null; i: number }[] = [];
-    for (const j of roadJunctions(world)) { const i = along(j, SUPPLY_LINES.onRouteM + SUPPLY_LINES.stepM / 2); if (i >= 0) js.push({ pos: j, place: null, i }); }
-    for (const o of world.objectives) {
-      const i = along(o.pos, SUPPLY_LINES.placeOnRouteM);
-      if (i < 0) continue;
-      const near = js.find((j) => dist(j.pos, o.pos) <= SUPPLY_LINES.placeOnRouteM);
-      if (near) near.place = o.id;
-      else js.push({ pos: o.pos, place: o.id, i });
-    }
-    js.sort((p, q) => p.i - q.i);
-    out = { ok: true, from, to, path, lengthM: len, crossings: cs.map((x) => x.c), junctions: js.map((j) => ({ pos: j.pos, place: j.place })) };
-  }
-  m.set(key, { at: world.time, route: out });
-  return out;
-}
-
-const networkOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.network;
+// (6.0 stage D review: `legacyRoute`, stage C's nav path from the capital, and the `SUPPLY_AB.network` switch that chose
+// it are deleted. With the field off the network answers over the bare map: supplyNet.capitalRoute with no field.)
 
 /** Road junctions and places on a path, in order from its start (as stage C listed them). */
 function junctionsOn(world: World, path: readonly V2[]): { pos: V2; place: string | null }[] {
@@ -183,14 +138,12 @@ function shaped(world: World, subject: number, viewer: number, from: V2, to: V2,
 
 /** The line of communication that feeds `point` from `faction`'s capital. */
 export function feedRoute(world: World, faction: number, point: V2): FeedRoute {
-  if (!networkOn()) return legacyRoute(world, world.hqPos(faction), point);
   const fd = fieldFor(world, faction, faction);
   return shaped(world, faction, faction, world.hqPos(faction), point, capitalRoute(world, faction, fd, point), []);
 }
 
 /** The same with its detours counted (`detoursM`): up to SUPPLY_NET.altMax routes are traced (a few floods, kept with the field). */
 export function feedRoutes(world: World, faction: number, point: V2): FeedRoute[] {
-  if (!networkOn()) return [legacyRoute(world, world.hqPos(faction), point)];
   const fd = fieldFor(world, faction, faction);
   const rs = capitalRoutes(world, faction, fd, point);
   return rs.length === 0 ? [NO_ROUTE(world.hqPos(faction), point)] : rs.map((r, i) => shaped(world, faction, faction, world.hqPos(faction), point, r, i === 0 ? rs : []));
@@ -202,7 +155,6 @@ export function feedRoutes(world: World, faction: number, point: V2): FeedRoute[
  * its friends'). It never reads the enemy's stocks or orders.
  */
 export function enemyFeedRoute(world: World, faction: number, enemy: number, point: V2): FeedRoute {
-  if (!networkOn()) return legacyRoute(world, world.hqPos(enemy), point);
   const fd = fieldFor(world, enemy, faction);
   return shaped(world, enemy, faction, world.hqPos(enemy), point, capitalRoute(world, enemy, fd, point), []);
 }
@@ -234,16 +186,8 @@ export function capacityOf(crossings: readonly Pick<Crossing, 'kind'>[]): RouteC
  * placeOnRouteM x 1.5 of `at`. `viewer`: the side that asks (what it knows of the ground is used); -1: the bare map.
  */
 export function feedLossAt(world: World, source: V2, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[], viewer = -1): number {
-  const subject = networkOn() ? world.factions.findIndex((f) => dist(world.hqPos(f.id), source) < 1) : -1;
-  if (subject < 0) {
-    let lost = 0;
-    for (const p of fed) {
-      if (p.weight <= 0) continue;
-      const r = legacyRoute(world, source, p.pos);
-      if (r.ok && distToRoute(r, at) <= SUPPLY_LINES.placeOnRouteM * 1.5) lost += p.weight;
-    }
-    return lost;
-  }
+  const subject = world.factions.findIndex((f) => dist(world.hqPos(f.id), source) < 1);
+  if (subject < 0) return 0; // (a source that is no capital: nobody asks)
   return lossIfClosed(world, subject, fieldFor(world, subject, viewer), at, fed);
 }
 

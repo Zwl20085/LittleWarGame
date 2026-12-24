@@ -20,6 +20,9 @@ export interface FrontSpec {
   readonly ammo: number;
   /** Share of a full load every unit of the front uses up per minute (a fight that goes on), 0: none. */
   readonly burnPerMin: number;
+  /** Mortars / howitzers stand this far behind the line (as crewai puts them in a game: at 0.75 / 0.7 of their range from the enemy). */
+  readonly mortarBackM: number;
+  readonly howitzerBackM: number;
   /** 6.0 stage D: the front is a PARTY (an arm of an operation: its units carry an axis intent, so supply feeds it as its own mission); from `advanceFromS` it goes east `advanceM` at `advanceSpeed` m/s. */
   readonly party: boolean;
   readonly advanceM: number;
@@ -54,7 +57,7 @@ export interface Scenario extends BaseScenario {
 export const LIMITS = { maxUnits: 480, maxX: 3400, maxZ: 800 } as const;
 const DEFAULTS = { river: 'none', riverX: 600, riverM: 40, bridge2Z: 400, durationS: 420, armyScale: 0, widthM: 200, gapM: 10, ammo: 0.6, burnPerMin: 0 } as const;
 const KEYS = new Set([...BASE_KEYS, 'river', 'riverX', 'riverM', 'bridge2Z', 'blowAtS', 'durationS', 'armyScale', 'trucks', 'fronts', 'enemy']);
-const FRONT_KEYS = new Set(['units', 'x', 'z', 'widthM', 'gapM', 'ammo', 'burnPerMin', 'party', 'advanceM', 'advanceFromS', 'advanceSpeed']);
+const FRONT_KEYS = new Set(['units', 'x', 'z', 'widthM', 'gapM', 'ammo', 'burnPerMin', 'party', 'advanceM', 'advanceFromS', 'advanceSpeed', 'mortarBackM', 'howitzerBackM']);
 const ENEMY_KEYS = new Set(['units', 'x', 'z', 'atS', 'lineM', 'ringM', 'gapDeg', 'closeAtS']);
 
 function unitsOf(v: unknown, data: GameData, at: string): Record<string, number> {
@@ -74,7 +77,7 @@ function front(v: unknown, data: GameData, at: string): FrontSpec {
   return {
     units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at),
     widthM: numberOf(o, 'widthM', DEFAULTS.widthM, 20, 1400, at), gapM: numberOf(o, 'gapM', DEFAULTS.gapM, 4, 60, at),
-    ammo: numberOf(o, 'ammo', DEFAULTS.ammo, 0, 1, at), burnPerMin: numberOf(o, 'burnPerMin', DEFAULTS.burnPerMin, 0, 2, at),
+    ammo: numberOf(o, 'ammo', DEFAULTS.ammo, 0, 1, at), burnPerMin: numberOf(o, 'burnPerMin', DEFAULTS.burnPerMin, 0, 2, at), mortarBackM: numberOf(o, 'mortarBackM', 0, 0, 600, at), howitzerBackM: numberOf(o, 'howitzerBackM', 0, 0, 600, at),
     party: o.party === true || numberOf(o, 'advanceM', 0, 0, 3000, at) > 0, advanceM: numberOf(o, 'advanceM', 0, 0, 3000, at), advanceFromS: numberOf(o, 'advanceFromS', 0, 0, 1200, at), advanceSpeed: numberOf(o, 'advanceSpeed', 1.2, 0.2, 10, at),
   };
 }

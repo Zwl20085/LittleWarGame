@@ -28,6 +28,13 @@ export const SECTOR_AB = {
   exploit: true,
   /** A sealed pocket of ours stands in all-round defence and breaks out toward relief (pocketCommand.ts). */
   pockets: true,
+  /**
+   * The HQ's operations budget (hqOps.ts): more than one operation (main effort + holding attacks), the main effort
+   * massed to superiority from the whole free force with economy of force on the quiet sectors, probes when no sector
+   * offers superiority, the operational reserve taking the rest, shoulders sized by pressure, the relief of a pocket.
+   * Off: one axis from what stands within AXES.pickWithinM of its tail, as before.
+   */
+  ops: true,
   /** The force of an HQ axis is a party planned by the front planner (drawnAxis.ts). (No off state is kept: the phase-line machine is gone.) */
 };
 
@@ -37,6 +44,8 @@ export const SECTOR_AB = {
  */
 export const sectorHeld = new WeakSet<object>();
 export const sectorScreen = new WeakSet<object>();
+/** Units of an operational reserve that is held with no threat to answer (defence.ts writes it): the HQ's operations may draw on them (sectors.attackForce). */
+export const reserveLent = new WeakSet<object>();
 export const onSector = (u: object): boolean => SECTOR_AB.on && sectorHeld.has(u);
 export const onScreen = (u: object): boolean => SECTOR_AB.on && sectorScreen.has(u);
 
@@ -149,6 +158,13 @@ export const SECTORS = {
   reserveMaxPerBlock: 2,
   reserveShareMax: 0.2,
   /** Where a reserve stands: this far behind the middle of its block; this far behind a threatened sector; squads this far apart (m). */
+  /** Support weapons of a manned sector (sectors.support): direct-fire crews close behind the stand line, indirect ones in depth; taken within supportReachM. */
+  supportLine: 2,
+  supportDeep: 1,
+  supportBackM: 18,
+  supportDeepM: 150,
+  supportGapM: 40,
+  supportReachM: 1200,
   reserveBackM: 220,
   reserveCloseM: 50,
   reserveGapM: 50,

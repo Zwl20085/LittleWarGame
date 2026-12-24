@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { convoySecond, frontNeed, SUPPLY_PLAN, SUPPLY_PLAN_AB, supplyMoved, thinkConvoyTruck, truckLimit } from '../src/sim/convoy';
+import { convoySecond, missionTruckLimit, SUPPLY_PLAN, SUPPLY_PLAN_AB, supplyMoved, thinkConvoyTruck } from '../src/sim/convoy';
+import { consumptionAhead, missionOf } from '../src/sim/supplyMission';
 import { crossingQueues, mouthNear, TRAFFIC } from '../src/sim/crossingTraffic';
 import { frontById } from '../src/sim/frontref';
 import { updateMovement } from '../src/sim/movement';
@@ -95,19 +96,24 @@ describe('6.0 convoy planner by need', () => {
     let maxOver = -Infinity;
     let nearMouth = 0;
     let maxWaiting = 0;
+    let lastLimit = 0;
     run(ts, 420, () => {
       const out = outFor(ts);
       maxOut = Math.max(maxOut, out.length);
-      const need = frontNeed(w, w.factions[F], front.id);
+      // (6.0 stage D: the body fed is the front's MISSION; what may be out for it is its need, the reserve and what it will use while the trucks drive)
+      const mission = missionOf(w, F, `${front.id}`);
+      const need = mission ? mission.need + consumptionAhead(w, mission) : 0;
+      const limit = mission ? missionTruckLimit(w, w.factions[F], mission) : SUPPLY_PLAN.minTrucks;
+      lastLimit = limit;
       // Cargo out for the front never exceeds its need by more than the reserve and the one load that filled it.
       maxOver = Math.max(maxOver, out.reduce((a, t) => a + t.cargo, 0) - need - (SUPPLY_PLAN.reserveLoads + 1) * cap());
-      expect(out.length).toBeLessThanOrEqual(truckLimit(w, w.factions[F], front.id));
+      expect(out.length).toBeLessThanOrEqual(limit);
       nearMouth = Math.max(nearMouth, ts.filter((t) => standing(t) && mouthNear(w, t.pos, SUPPLY_PLAN.parkClearM - 5)).length);
       maxWaiting = Math.max(maxWaiting, ...crossingQueues(w, F).map((q) => q.waiting), 0);
     });
     const moved = supplyMoved(w, F, front.id);
     const fed = w.unitsOf(F).filter((u) => u.def.id === 'infantry' && u.ammo > 0.61).length;
-    process.stdout.write(`SUPPLY PLAN 300 squads / 53 trucks: out for the front max ${maxOut} (limit ${truckLimit(w, w.factions[F], front.id)}), cargo over need max ${maxOver.toFixed(0)}, standing within ${SUPPLY_PLAN.parkClearM - 5} m of a mouth max ${nearMouth}, waiting at a crossing max ${maxWaiting}, supply point moved ${moved ? `to the ${moved.bank} bank of deck ${moved.deck} (${dist(moved.from, moved.to).toFixed(0)} m)` : 'no'}, squads resupplied ${fed}\n`);
+    process.stdout.write(`SUPPLY PLAN 300 squads / 53 trucks: out for the front max ${maxOut} (limit ${lastLimit}), cargo over need max ${maxOver.toFixed(0)}, standing within ${SUPPLY_PLAN.parkClearM - 5} m of a mouth max ${nearMouth}, waiting at a crossing max ${maxWaiting}, supply point moved ${moved ? `to the ${moved.bank} bank of deck ${moved.deck} (${dist(moved.from, moved.to).toFixed(0)} m)` : 'no'}, squads resupplied ${fed}\n`);
     expect(maxOut).toBeGreaterThan(2);
     expect(maxOut).toBeLessThan(53);
     expect(maxOver).toBeLessThanOrEqual(0);

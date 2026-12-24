@@ -1,3 +1,4 @@
+import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
 import { enemyDistance } from './frontai';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
@@ -36,8 +37,9 @@ export const armoured = (u: Unit): boolean => u.def.kind === 'vehicle' && u.def.
 /** Does weapon of `u` hurt armour? */
 export const hasAntiTank = (u: Unit): boolean => (u.primary?.penetration ?? 0) >= TACTICS.atPenetration;
 
-/** Is a shot from `from` on `t`'s flank or rear (aspect off its hull front >= flankDeg)? */
+/** Is a shot from `from` on `t`'s flank or rear? Stage E: by the arcs of the hit rule (ARMOUR_FACING); with that off, the 5.1 aspect (flankDeg). */
 export function flankShot(from: V2, t: Unit): boolean {
+  if (ARMOUR_FACING_AB.on) return arcHit(t.heading, headingTo(t.pos, from)) !== 'front';
   return Math.abs(angleDiff(t.heading, headingTo(t.pos, from))) >= TACTICS.flankDeg * DEG;
 }
 

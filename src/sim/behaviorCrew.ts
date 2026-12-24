@@ -17,6 +17,7 @@ import { crewReact, setupHeightFor, toLocalHeight, toSetupHeight, walkToHeight }
 import { adoptGunPost, gunHeightNear, gunHeightPost, gunLocalHeight, gunPostOf } from './tacticsHeight';
 import { sense } from './tacticsSense';
 import { atHoldsFire } from './tacticsThreat';
+import { waitsForSide } from './armourFacing';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
 import { LADDER_AB } from './squadTable';
@@ -136,7 +137,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   selectTarget(world, u, s.targetPos);
   const t = world.unitAlive(u.targetId);
   // 5.1: an AT gun holds fire until the shot is worth giving the gun away (tacticsThreat.atHoldsFire).
-  if (sn && t && atHoldsFire(u, t, sn.tank !== null)) {
+  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || waitsForSide(world, u, t, sn.underFire))) { // stage E: or waits for a side shot (armourFacing.ts, off by default)
     u.targetId = null;
     stop(u);
     u.status = 'status.holdFire';

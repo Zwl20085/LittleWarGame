@@ -1,10 +1,11 @@
-import { supplyMoveMul } from './supplyState';
+import { supplyMoveMul, noFuelStop } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
 import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
+import { pivotRate } from './armourFacing';
 import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './vec';
 import type { World } from './world';
 import { updateWorksCover } from './works';
@@ -28,7 +29,7 @@ import { reachableDest } from './reachableDest';
 import { completeTail, TAIL_SEARCH_M } from './routeTail';
 import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
-import { atGate, gateHeld, gateTick, noteRoute } from './crossingGate';
+import { arbiterHeld, arbiterTick, atCrossing, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
 import { slopeSpeedMul } from './slopeTable';
 
@@ -50,8 +51,8 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
     u.dest = { x: dest.x, z: dest.z };
     return;
   }
-  // 5.1 crossing gate (crossingGate.ts): the same order keeps a unit staged short of a busy deck.
-  if (gateHeld(world, u, dest)) return;
+  // The one crossing arbiter (crossingArbiter.ts): the same order keeps a unit in the hold area of a deck it may not go onto yet.
+  if (arbiterHeld(world, u, dest)) return;
   if (!force && goalRests(world, u, dest)) return;
   const prevRaw = rawDests.get(u);
   // 5.1 crowding round 4 (corridor.ts): at its lane's via point the unit re-plans although the goal is unchanged.
@@ -177,7 +178,7 @@ function snaps51(world: World, u: Unit, dest: V2): V2 {
 
 /** What keeps `u` from getting on right now (goalState.ts: how long that may last). */
 function holdCause(world: World, u: Unit): WaitCause {
-  if (atGate(u)) return 'gate';
+  if (atCrossing(u)) return 'gate';
   if (u.fireHalt) return 'halt';
   if (u.setup === 'setting' || u.setup === 'packing' || world.time < u.mountUntil) return 'setup';
   if (u.path.length === 0 && queuedRoute(world, u)) return 'queue';
@@ -211,7 +212,7 @@ function requeue(world: World, u: Unit): boolean {
   return true;
 }
 
-/** About to be staged at a busy deck: another deck may be quicker (corridor.chooseBridge with the gate queues); true when it switched and re-planned. */
+/** About to be staged at a busy deck: another deck may be quicker (corridor.chooseBridge with the arbiter's queues); true when it switched and re-planned. */
 function rechooseAtGate(world: World, u: Unit): boolean {
   const goal = rawDests.get(u);
   if (!goal || !chooseBridge(world, u, u.path.slice(u.pathIdx), goal, BRIDGE_CHOICE.requeueMargin)) return false;
@@ -365,10 +366,12 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   if (u.fixed || u.hp <= 0 || aboard(u) || u.ridingTankId != null) return;
   // A consumed horizon stretch continues at once (same tick): no pause, no crew weapon
   // deploying and no motorised squad dismounting between stretches of one long route.
-  // 5.1 crossing gate: staged short of a busy deck, or let through (then re-planned on the next line).
-  gateTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
+  // The one crossing arbiter: held short of a deck it may not go onto yet, or let through (then re-planned on the next line).
+  arbiterTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
   if (u.path.length === 0 && u.pathPartial && u.dest) moveTo(world, u, u.dest, true);
   const wantsMove = u.path.length > 0 && u.pathIdx < u.path.length;
+  // 6.0 stage D (B3): out of fuel it stands and says so; the order is kept and the stuck watchdog does not count
+  if (noFuelStop(world, u, wantsMove)) { u.movedAt = world.time; u.progressAt = world.time; return; }
   // Not trying to walk this tick (idle, packing a gun, mounting): the displacement watchdog only
   // counts time spent trying.
   if (handleSetupBeforeMove(u, wantsMove, dt) || handleMount(world, u, wantsMove)) {
@@ -565,7 +568,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
 function faceStopped(u: Unit, dt: number): void {
   const h = u.faceHeading;
   if (h === undefined || u.def.kind !== 'vehicle') return;
-  u.heading = turnToward(u.heading, h, u.def.hullTurnDegps * DEG * dt);
+  u.heading = turnToward(u.heading, h, pivotRate(u.def) * dt); // stage E: a halted hull pivots slower by class (armourFacing.ts)
   if (Math.abs(angleDiff(u.heading, h)) < 1e-6) u.faceHeading = undefined;
 }
 

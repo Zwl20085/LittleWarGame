@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Match } from '../sim/sim';
 import type { V2 } from '../sim/vec';
 import type { RingSpec, RouteInk, RouteSpec } from './overlay/routeInk';
+import { facingArcs } from './armourArcInk';
 
 /** Which overlays are on and who is looking (a view of GameRenderer's state). */
 export interface OverlayView {
@@ -75,6 +76,7 @@ export class SelectionOverlays {
       this.supplyView(v.playerId, routes, rings);
     }
     if (v.ranges) this.ranges(v.selected);
+    facingArcs((id) => w.unitAlive(id), v.selected, routes); // 6.0 stage E: front / rear arc of a selected vehicle (armourArcInk.ts)
     routeInk.set(routes, rings);
   }
 

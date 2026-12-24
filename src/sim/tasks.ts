@@ -60,6 +60,12 @@ export interface Task {
   party?: Front;
   leg?: number;
   press?: boolean;
+  /**
+   * WHY the party holds where it is (`setHold`, the one writer): its neck cannot be kept open, supply said so (culminated
+   * / no supply / cut off), it is a ring, a shoulder / block, a fixing party (holding attack, probe), or the other arm
+   * of its pincer is halted. `defensive` is derived: true while any reason stands. Nobody writes `defensive` directly.
+   */
+  holds?: HoldReason[];
   defensive?: boolean;
   tempo?: 'deliberate' | 'fast';
   /** A shoulder party of the arm with this task id (sectorAxis.shoulders): it stands on a wall of that arm's corridor. `neckHeld`: this arm was halted because its neck could not be kept open. */
@@ -75,6 +81,11 @@ export interface Task {
   shoulderAt?: number;
   /** Group 3 marks: the pinning party of a pincer; an arm that was already followed by an exploitation; an exploitation. */
   pin?: boolean;
+  /** hqOps.ts: a holding attack or a probe of the HQ (it fixes by fire and ends at `holdUntil`), the sector it stands before; the main effort's wanted strength; a pocket's relief (the pocket's id). */
+  holding?: 'hold' | 'probe';
+  holdUntil?: number;
+  sectorId?: number;
+  reliefOf?: number;
   exploited?: boolean;
   exploit?: boolean;
   /** An arm that does not end on its objective (its operation has a sequel: the rings of a pincer); it reports `reached` instead. */
@@ -117,6 +128,25 @@ export function openTask(b: TaskBoard, spec: TaskSpec, now: number): Task {
   };
   b.list = [...b.list.filter((x) => x !== old), t];
   return t;
+}
+
+export type HoldReason = 'neck' | 'supply' | 'ring' | 'shoulder' | 'fixing' | 'partner';
+/** Add or lift ONE reason for the party of `t` to hold; `defensive` (and `neckHeld`) follow. True when something changed. */
+export function setHold(t: Task, why: HoldReason, on: boolean): boolean {
+  const has = !!t.holds?.includes(why);
+  if (has !== on) t.holds = on ? [...(t.holds ?? []), why] : t.holds!.filter((x) => x !== why);
+  t.defensive = (t.holds?.length ?? 0) > 0;
+  if (why === 'neck') t.neckHeld = on;
+  return has !== on;
+}
+export const heldFor = (t: Task, why: HoldReason): boolean => !!t.holds?.includes(why);
+/** `blocked` back to `active`, by the layer whose reason blocked it; never while supply holds the party (only supply lifts its own verdict). */
+export function unblock(t: Task, by: 'supply' | 'march'): boolean {
+  if (t.state !== 'blocked') return false;
+  const supply = t.reason === 'culminated' || t.reason === 'noSupply' || t.reason === 'cutOff';
+  if (by === 'supply' ? !supply : supply || heldFor(t, 'supply')) return false;
+  setTask(t, 'active');
+  return true;
 }
 
 export function setTask(t: Task, state: TaskState, reason: TaskReason = ''): void {

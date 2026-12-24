@@ -9,9 +9,11 @@ import { shifted } from './sectorContact';
 import { countSector, SECTOR_AB, SECTORS } from './sectorTable';
 import { attackForce, sectorsOf, type AxisOp, type Sector } from './sectors';
 import { strengthAt, unitValue } from './strength';
-import { capacityOf, distToRoute, enemyFeedRoute, feedLossAt, feedRoute } from './supplyLines';
+import { capacityOf, distToRoute, enemyFeedRoute, feedLossAt, feedRoute, type FeedRoute } from './supplyLines';
+import { holdingUnits, massFor, HQ_OPS, opsAllowed } from './hqOps';
+import { pocketsOf } from './supplyField';
 import { supplyGivesUp } from './supplyState';
-import { openTask, setTask, taskOver, type Task } from './tasks';
+import { heldFor, openTask, setHold, setTask, taskOver, type Task } from './tasks';
 import { firstCrossing, type Crossing } from './terrainai';
 import { fordStretchAt, RIVER } from './riverProfile';
 import { axisRiverEntry, bestPontoonSite, openPontoon } from './pontoon';
@@ -161,7 +163,7 @@ const mobile = (u: Unit): number => (u.def.kind === 'vehicle' ? 0 : u.def.id ===
 
 const opsOf = (f: Faction): AxisOp[] => f.command.sectors?.ops ?? [];
 const orderedArm = (f: Faction, id: number): boolean => opsOf(f).some((o) => o.ordered && o.arms.includes(id));
-const aiAxes = (f: Faction): Task[] => f.command.tasks.list.filter((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && !isCounterAxis(f, t.id) && !orderedArm(f, t.id) && t.shoulderOf === undefined && t.pocketId === undefined);
+const aiAxes = (f: Faction): Task[] => f.command.tasks.list.filter((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && !isCounterAxis(f, t.id) && !orderedArm(f, t.id) && t.shoulderOf === undefined && t.pocketId === undefined && t.reliefOf === undefined);
 
 /** May this HQ attack now? Not while it defends, contracts or has the enemy at its capital. */
 function attacking(f: Faction): boolean {
@@ -297,7 +299,7 @@ function followUp(world: World, f: Faction): void {
 /** Is there a road that feeds `tail` from the capital (a map without roads: yes)? */
 const fed = (world: World, f: Faction, tail: V2): boolean => world.map.roads.length === 0 || feedRoute(world, f.id, tail).ok;
 
-interface AxisPick { tail: V2; head: V2; score: number }
+interface AxisPick { tail: V2; head: V2; score: number; sector: Sector; enemy: number; owner: number }
 
 function pickAxis(world: World, f: Faction, live: readonly Task[]): AxisPick | null {
   const heads: { pos: V2; owner: number }[] = [];
@@ -312,7 +314,12 @@ function pickAxis(world: World, f: Faction, live: readonly Task[]): AxisPick | n
   const cost = new Map<V2, number>();
   let best: AxisPick | null = null;
   const cands: (AxisPick & { d: number })[] = [];
-  for (const s of sectorsOf(f) as readonly Sector[]) {
+  const ops = SECTOR_AB.ops;
+  const b = f.command.sectors;
+  const all = sectorsOf(f) as readonly Sector[];
+  const meanEnemy = all.reduce((n, s) => n + s.enemy, 0) / Math.max(1, all.length);
+  const feeds = new Map<string, FeedRoute>();
+  for (const s of all) {
     if (s.threat === 2 || s.lineId !== null || s.state === 'unmanned') continue;
     const tail = shifted(s, s.standMid, -AXES.tailBackM);
     if (usedTails.some((p) => dist(p, tail) < AXES.apartM)) continue;
@@ -321,8 +328,23 @@ function pickAxis(world: World, f: Faction, live: readonly Task[]): AxisPick | n
       if (d > AXES.targetMaxM || d < 120 || usedHeads.some((p) => dist(p, h.pos) < 150)) continue;
       let c = cost.get(h.pos);
       if (c === undefined) cost.set(h.pos, (c = strengthAt(world, f.id, h.pos, 250) * AXES.enemyCostM));
-      const score = (d + c) * (h.owner === f.command.finishTarget ? AXES.finishMul : 1);
-      cands.push({ tail, head: h.pos, score, d });
+      let score = (d + c) * (h.owner === f.command.finishTarget ? AXES.finishMul : 1);
+      if (ops) {
+        // The weak sector: the known enemy opposite the entry costs as the enemy at the head does; a sector a probe
+        // found weak, a head on the road that feeds the enemy opposite, and an entry with a crossing (a flank over
+        // the river where he does not expect the weight) count nearer.
+        score += s.enemy * AXES.enemyCostM;
+        const pr = b?.probes?.[s.id];
+        if (pr && world.time - pr.at <= HQ_OPS.probeFreshS && pr.enemy <= meanEnemy * HQ_OPS.probeWeakRatio) score -= HQ_OPS.probeBonusM;
+        if (s.river === 'crossing') score -= HQ_OPS.flankBonusM;
+        if (world.map.roads.length > 0) {
+          const key = `${s.id}:${h.owner}`;
+          let fr = feeds.get(key);
+          if (!fr) feeds.set(key, (fr = enemyFeedRoute(world, f.id, h.owner, shifted(s, s.standMid, 200))));
+          if (fr.ok && distToRoute(fr, h.pos) <= PINCER.onFeedM) score -= HQ_OPS.feedBonusM;
+        }
+      }
+      cands.push({ tail, head: h.pos, score, d, sector: s, enemy: Math.max(s.enemy, c / AXES.enemyCostM), owner: h.owner });
     }
   }
   // The few best by the straight line are ranked by the way a rifle squad really has to go (the foot grid); one with no way is out.
@@ -332,7 +354,7 @@ function pickAxis(world: World, f: Faction, live: readonly Task[]): AxisPick | n
     const r = foot.pathByField(k.tail, k.head);
     if (!r.ok) { countSector('axisRefused:unreachable'); continue; }
     const score = k.score + Math.max(0, pathLen(k.tail, r.points) - k.d);
-    if (!best || score < best.score) best = { tail: k.tail, head: k.head, score };
+    if (!best || score < best.score) best = { ...k, score };
   }
   return best;
 }
@@ -449,7 +471,7 @@ function rings(world: World, f: Faction, op: AxisOp, live: readonly Task[]): voi
   if (extendAxis(world, f, inner.id, centre, { press: true })) countSector('ringInner');
   inner.reached = false;
   outer.shoulderOf = inner.id;
-  outer.defensive = true;
+  setHold(outer, 'shoulder', true);
   countSector('ringOuter');
 }
 
@@ -573,6 +595,12 @@ function stepOps(world: World, f: Faction): void {
         if (op.startedAt > 0 && now - op.startedAt >= PINCER.feintDelayS) for (const t of live) t.hold = false;
         if (live.length === 2 && live.every((t) => t.state !== 'forming')) set(op, 'breaking');
       }
+      // An arm that supply has halted (culminated / no supply / cut off): the other does not go on alone to the junction.
+      // It holds where it is at once (`partner`) until its fellow is fed again, or the operation gives the arm up (giveUpS).
+      if (op.state === 'breaking' || op.state === 'closing') for (const t of live) {
+        const other = live.find((x) => x !== t);
+        if (setHold(t, 'partner', !!other && heldFor(other, 'supply') && !heldFor(t, 'supply'))) countSector(heldFor(t, 'partner') ? 'pincerArmWaits:supply' : 'pincerArmResumes');
+      } else for (const t of live) setHold(t, 'partner', false);
       const cs = live.map((t) => centroid(world, t));
       const near = (p: V2 | null, m: number): boolean => !!p && dist(p, op.junction) <= m;
       if (op.state === 'breaking' && live.length + done === 2 && cs.every((p) => near(p, PINCER.closingM))) set(op, 'closing');
@@ -602,7 +630,7 @@ function stepOps(world: World, f: Faction): void {
           // One arm is spent or stuck: the other goes on as a single axis.
           for (const t of live) if (bad(t)) cancelAxisTask(world, f, t.id);
           op.kind = 'single';
-          for (const t of live) { t.hold = false; t.stay = false; }
+          for (const t of live) { t.hold = false; t.stay = false; setHold(t, 'partner', false); }
           countSector('pincerToSingle');
         }
       }
@@ -655,22 +683,37 @@ function shoulders(world: World, f: Faction): void {
     const mine = board.list.filter((x) => x.shoulderOf === t.id && live(x));
     let uncovered = 0;
     for (const w of shouldersWanted(c)) {
-      if (mine.some((x) => x.pos && dist(x.pos, w.at) <= NECK.shoulderOutM * 2)) continue;
+      // SIZED BY PRESSURE (hqOps.ts): the post is worth HQ_OPS.shoulderRatio x the enemy known on its wall, NECK.shoulderUnits at least.
+      const wantN = (unitV: number): number => (SECTOR_AB.ops ? Math.max(NECK.shoulderUnits, Math.min(HQ_OPS.shoulderMax, Math.ceil((strengthAt(world, f.id, w.at, HQ_OPS.shoulderPressM) * HQ_OPS.shoulderRatio) / Math.max(1, unitV)))) : NECK.shoulderUnits);
+      const post = mine.find((x) => x.pos && dist(x.pos, w.at) <= NECK.shoulderOutM * 2);
+      if (post) {
+        // (a post the pressure has outgrown is made up from the free force near it)
+        const us = (post.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u);
+        const short = us.length > 0 ? wantN(valueOfForce(us) / us.length) - us.length : 0;
+        if (short > 0 && world.time >= (t.shoulderAt ?? 0)) {
+          t.shoulderAt = world.time + AXES.followEveryS;
+          const more = attackForce(world, f, w.at, AXES.pickWithinM).filter(fit).slice(0, short);
+          if (more.length > 0 && reinforceAxis(world, f, post.id, more.map((u) => u.id)) > 0) countSector('shoulderGrown');
+        }
+        continue;
+      }
       // (a refused shoulder is asked for again after AXES.followEveryS: its contract costs path queries)
       if (world.time < (t.shoulderAt ?? 0)) { uncovered++; continue; }
       t.shoulderAt = world.time + AXES.followEveryS;
-      const pool = attackForce(world, f, w.at, AXES.pickWithinM).filter(fit).slice(0, NECK.shoulderUnits * 2);
+      const near = attackForce(world, f, w.at, AXES.pickWithinM).filter(fit);
+      const n = wantN(valueOfForce(near.slice(0, NECK.shoulderUnits)) / Math.max(1, Math.min(NECK.shoulderUnits, near.length)));
+      const pool = near.slice(0, n + NECK.shoulderUnits);
       // (the plan-time contract for the shoulder too: units that have a way to the wall, there in time)
       const con = pool.length >= NECK.shoulderUnits ? routeContract(world, t.axis[0], w.at, pool) : null;
-      const us = con && con.ok ? con.units.slice(0, NECK.shoulderUnits) : [];
+      const us = con && con.ok ? con.units.slice(0, n) : [];
       const r = us.length >= NECK.shoulderUnits ? openAxisTask(world, f, { points: [t.axis[0], w.at], unitIds: us.map((u) => u.id), manual: false, shoulderOf: t.id }) : null;
       if (r && r.ok) { r.task.route = con!.route; countSector('shoulderOpened'); }
       else { uncovered++; countSector(`shoulderRefused:${pool.length < NECK.shoulderUnits ? 'noForce' : con && !con.ok ? con.reason : 'noWay'}`); }
     }
     // Depth by what the shoulders cost: with a pressed wall (nearer than half the table width) uncovered, the arm holds.
     const hold = uncovered > 0 && depthAffordable(c, 0) < c.depthM;
-    if (hold && !t.defensive) { t.defensive = true; t.neckHeld = true; countSector('armHalted:neck'); }
-    else if (!hold && t.neckHeld) { t.defensive = false; t.neckHeld = false; countSector('armResumed:neck'); }
+    // (one reason of several: tasks.setHold; the arm goes on only when no reason stands — supply's verdict is not undone here)
+    if (setHold(t, 'neck', hold)) countSector(hold ? 'armHalted:neck' : 'armResumed:neck');
   }
 }
 
@@ -681,12 +724,161 @@ function recallOp(world: World, f: Faction, op: AxisOp): void {
   op.stateAt = world.time;
 }
 
+const valueOfForce = (us: readonly Unit[]): number => us.reduce((v, u) => v + unitValue(u), 0);
+
+/**
+ * THE RELIEF OF A POCKET (hqOps.ts). A sealed pocket of ours with at least `reliefPocketMin` armed units gets one
+ * relief operation: an axis from the ground still linked to home nearest it (`Pocket.reliefFrom`) to its way out
+ * (`gapAt`), an assault at speed, with about as many units as stand inside (reliefMin..reliefMax) from the free force
+ * near by, under the plan-time contract. It is outside the operations budget and the threat ladder does not recall it
+ * (it IS the answer to the threat). The pocket breaks out when the relief reaches the wall (pocketCommand.breakoutDue,
+ * `joined`). It ends when the pocket is no more, or after it has been blocked for AXES.blockedCancelS.
+ */
+function reliefs(world: World, f: Faction): void {
+  const board = f.command.tasks;
+  const live = board.list.filter((t) => t.kind === 'axis' && t.reliefOf !== undefined && !taskOver(t));
+  if (!SECTOR_AB.ops || !SECTOR_AB.pockets) { for (const t of live) cancelAxisTask(world, f, t.id); return; }
+  const now = world.time;
+  const pockets = pocketsOf(world, f.id).filter((p) => p.subject === f.id);
+  for (const t of live) {
+    const p = pockets.find((x) => x.id === t.reliefOf);
+    if (!p) { cancelAxisTask(world, f, t.id); countSector('reliefDone'); }
+    else if (t.state === 'blocked' && now - t.progressAt >= AXES.blockedCancelS) { cancelAxisTask(world, f, t.id); countSector('reliefFailed'); (reliefRest.get(f) ?? reliefRest.set(f, new Map()).get(f)!).set(p.id, now + PINCER.restS); }
+  }
+  for (const p of pockets) {
+    if (!p.sealed || p.armed < HQ_OPS.reliefPocketMin || !p.reliefFrom || !p.gapAt || now - p.since < HQ_OPS.reliefAfterS) continue;
+    if (board.list.some((t) => t.reliefOf === p.id && !taskOver(t)) || now < (reliefRest.get(f)?.get(p.id) ?? 0)) continue;
+    const n = Math.max(HQ_OPS.reliefMin, Math.min(HQ_OPS.reliefMax, Math.ceil(p.armed * HQ_OPS.reliefShare)));
+    const inside = new Set(p.units);
+    const pool = attackForce(world, f, p.reliefFrom, HQ_OPS.massWithinM).filter((u) => fit(u) && !inside.has(u.id)).slice(0, n);
+    if (pool.length < HQ_OPS.reliefMin) { countSector('reliefRefused:noForce'); continue; }
+    const con = routeContract(world, p.reliefFrom, p.gapAt, pool, f);
+    if (!con.ok || con.units.length < HQ_OPS.reliefMin) { countSector(`reliefRefused:${con.ok ? 'noWay' : con.reason}`); (reliefRest.get(f) ?? reliefRest.set(f, new Map()).get(f)!).set(p.id, now + AXES.everyS); continue; }
+    const r = openAxisTask(world, f, { points: [p.reliefFrom, p.gapAt], unitIds: con.units.map((u) => u.id), manual: false, press: true });
+    if (!r.ok) { countSector(`reliefRefused:${r.reason}`); continue; }
+    r.task.reliefOf = p.id;
+    r.task.tempo = 'fast';
+    r.task.route = con.route;
+    countSector('reliefOpened');
+    world.note(f.id, 'log.pocketRelief', { n: con.units.length }, 'info');
+  }
+}
+const reliefRest = new WeakMap<Faction, Map<number, number>>();
+
+/**
+ * A HOLDING ATTACK or a PROBE in front of sector `s` (hqOps.ts): `n` foot units of the free force near it go `fwdM`
+ * forward of its stand line and hold there in contact (a standing party: `defensive`, `pin`); it ends at `holdUntil`.
+ */
+function openFixing(world: World, f: Faction, s: Sector, kind: 'hold' | 'probe', n: number, fwdM: number, lifeS: number, force: readonly Unit[]): boolean {
+  const tail = shifted(s, s.standMid, -AXES.tailBackM);
+  const face = shifted(s, s.standMid, fwdM);
+  const pool = force.filter((u) => u.def.kind !== 'vehicle' && dist(u.pos, tail) <= AXES.pickWithinM).sort((x, y) => dist(x.pos, tail) - dist(y.pos, tail) || x.id - y.id).slice(0, n);
+  const min = kind === 'probe' ? Math.min(2, n) : HQ_OPS.holdingMin;
+  if (pool.length < min) { countSector(`${kind}Refused:noForce`); return false; }
+  const con = routeContract(world, tail, face, pool);
+  if (!con.ok || con.units.length < min) { countSector(`${kind}Refused:${con.ok ? 'noWay' : con.reason}`); return false; }
+  const r = openAxisTask(world, f, { points: [tail, face], unitIds: con.units.map((u) => u.id), manual: false });
+  if (!r.ok) { countSector(`${kind}Refused:${r.reason}`); return false; }
+  setHold(r.task, 'fixing', true);
+  r.task.pin = true;
+  r.task.holding = kind;
+  r.task.holdUntil = world.time + lifeS;
+  r.task.sectorId = s.id;
+  r.task.route = con.route;
+  countSector(kind === 'probe' ? 'probeOpened' : 'holdingOpened');
+  return true;
+}
+
+/**
+ * THE OPERATIONS BUDGET (hqOps.ts), the HQ's planning step with SECTOR_AB.ops: main efforts massed to superiority,
+ * holding attacks beside them, a probe when no sector offers superiority. `live`: its own axes (holding ones included).
+ */
+function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['sectors']>, live: Task[], level: number): void {
+  const now = world.time;
+  const list = b.list;
+  const holds = live.filter((t) => t.holding);
+  const mains = live.filter((t) => !t.holding);
+  // What the fixing parties saw is the sector's known strength; they end on time, a holding attack also with its main effort.
+  for (const h of holds) {
+    const s = list.find((x) => x.id === h.sectorId);
+    if (s && h.state !== 'forming') (b.probes ??= {})[s.id] = { at: now, enemy: s.enemy };
+    const over = now >= (h.holdUntil ?? 0) || !s || s.threat === 2 || (h.holding === 'hold' && mains.length === 0 && now - h.issuedAt >= HQ_OPS.probeS);
+    if (!over) continue;
+    cancelAxisTask(world, f, h.id);
+    countSector(h.holding === 'probe' ? 'probeEnded' : 'holdingEnded');
+    live.splice(live.indexOf(h), 1);
+  }
+  const main0 = mains.find((t) => t.sectorId !== undefined && list.some((s) => s.id === t.sectorId)) ?? mains[0];
+  const near = (t: Task): Sector | undefined => list.find((s) => s.id === t.sectorId) ?? (t.axis ? [...list].sort((p, q) => dist(p.standMid, t.axis![0]) - dist(q.standMid, t.axis![0]))[0] : undefined);
+  b.mainSector = main0 ? near(main0)?.id : undefined;
+  if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
+  if (now < b.axisNextAt) return;
+  const force = attackForce(world, f).filter(fit);
+  const engaged = live.reduce((n, t) => n + t.assigned, 0);
+  const maxOps = opsAllowed(force.length + engaged);
+  const mainMax = force.length + engaged >= AXES.secondAtUnits ? AXES.max : 1;
+  const fixing = live.filter((t) => t.holding).length;
+  if (mains.length + fixing >= maxOps) { countSector('axisIdle:max'); return; }
+  b.axisNextAt = now + AXES.everyS;
+  const opened = (): void => { b.axisNextAt = now + HQ_OPS.everyS; };
+  let weak = false;
+  // 1. A MAIN EFFORT: a pincer when there is force for two arms and a junction; else one axis massed to superiority.
+  if (mains.length < mainMax && force.length >= AXES.minUnits) {
+    if (SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
+      const plan = planPincer(world, f, force);
+      if (plan && openPincer(world, f, plan)) { opened(); return; }
+    }
+    const p = pickAxis(world, f, mains);
+    if (!p) countSector('axisIdle:noPick');
+    else {
+      const pool = force.filter((u) => dist(u.pos, p.tail) <= HQ_OPS.massWithinM).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
+      const cap = Math.min(HQ_OPS.mainMaxUnits, Math.ceil(force.length * HQ_OPS.mainShare), pool.length);
+      const unitV = valueOfForce(pool.slice(0, Math.max(1, cap))) / Math.max(1, Math.min(cap, pool.length));
+      const m = cap >= AXES.minUnits ? massFor(p.enemy, unitV, cap, cap) : null;
+      if (!m) { countSector('axisRefused:noSuperiority'); weak = true; }
+      else {
+        const con = routeContract(world, p.tail, p.head, pool.slice(0, m.units), f);
+        if (!con.ok) countSector(`axisRefused:${con.reason}`);
+        else if (con.units.length < AXES.minUnits) countSector('axisRefused:noCrossing');
+        else if (!fed(world, f, p.tail)) countSector('axisRefused:noFeed');
+        else {
+          const press = valueOfForce(con.units) >= p.enemy * AXES.pressRatio;
+          const r = openAxisTask(world, f, { points: [p.tail, p.head], unitIds: con.units.map((u) => u.id), manual: false, press });
+          countSector(r.ok ? (press ? 'axisOpened' : 'axisOpened:cautious') : `axisRefused:${r.reason}`);
+          if (r.ok) {
+            keepContract(world, f, r.task, con);
+            r.task.sectorId = p.sector.id;
+            r.task.need = Math.max(r.task.need, m.units);
+            b.mainSector = p.sector.id;
+            opened();
+            return;
+          }
+        }
+      }
+    }
+  }
+  // 2. HOLDING ATTACKS beside a main effort (the enemy sees them first: the feint), on the sectors with the most known
+  //    enemy opposite; with no main effort possible, a PROBE at the sector with the least known enemy.
+  const tails = live.map((t) => t.axis?.[0]).filter((q): q is V2 => !!q);
+  const free = (s: Sector): boolean => s.threat < 2 && s.lineId === null && s.state !== 'unmanned' && s.frontId !== null && tails.every((q) => dist(q, s.standMid) >= HQ_OPS.holdingApartM);
+  if (mains.length > 0) {
+    const s = list.filter(free).sort((p, q) => q.enemy - p.enemy || p.id - q.id)[0];
+    if (s && s.enemy > 0 && openFixing(world, f, s, 'hold', holdingUnits(force.length), HQ_OPS.holdingFwdM, HQ_OPS.holdingS, force)) opened();
+    return;
+  }
+  // (a probe only where there is something to aim at that we are too weak for as we stand)
+  if (fixing > 0 || !weak) return;
+  const rested = (s: Sector): boolean => now - (b.probes?.[s.id]?.at ?? -Infinity) >= HQ_OPS.probeRestS;
+  const s = list.filter((x) => free(x) && rested(x)).sort((p, q) => p.enemy - q.enemy || p.id - q.id)[0];
+  if (s && openFixing(world, f, s, 'probe', HQ_OPS.probeUnits, HQ_OPS.probeFwdM, HQ_OPS.probeS, force)) opened();
+}
+
 /** Every HQ think, after the sectors' budget (command.thinkHighCommand). */
 export function thinkAxes(world: World, f: Faction): void {
   const b = f.command.sectors;
   const dealt = !f.isPlayer || f.autoCommand;
   stepOps(world, f);
-  if (dealt) thinkPockets(world, f);
+  if (dealt) { thinkPockets(world, f); reliefs(world, f); }
   if (SECTOR_AB.on && SECTOR_AB.shoulders) shoulders(world, f);
   followUp(world, f);
   const live = aiAxes(f);
@@ -712,16 +904,18 @@ export function thinkAxes(world: World, f: Faction): void {
   }
   if (level < DEFENCE.axisReduceLevel) exploit(world, f);
   for (const t of [...live]) {
-    if (b.ops.some((o) => o.arms.includes(t.id) && o.kind === 'pincer')) continue;
+    if (b.ops.some((o) => o.arms.includes(t.id) && o.kind === 'pincer') || t.holding) continue;
     if ((t.state === 'blocked' && world.time - t.progressAt >= AXES.blockedCancelS + 120) || supplyGivesUp(world, t)) { // (stage D hook: culminated / noSupply / cutOff for giveUpS: recalled, its units go back to their sectors)
       cancelAxisTask(world, f, t.id);
       countSector('axisBlockedRecalled');
       live.splice(live.indexOf(t), 1);
-    } else if (t.state === 'active' && t.axis && t.assigned < t.need * AXES.reinforceBelow && level < DEFENCE.axisHoldLevel) {
-      const more = attackForce(world, f, t.axis[0], AXES.pickWithinM).filter(fit).slice(0, t.need - t.assigned);
+    } else if (t.axis && level < DEFENCE.axisHoldLevel && (SECTOR_AB.ops ? t.assigned < t.need && (t.state === 'forming' || t.assigned < t.need * AXES.reinforceBelow) : t.state === 'active' && t.assigned < t.need * AXES.reinforceBelow)) {
+      // (hqOps: a main effort still massing is made up to its wanted strength from the squads the quiet blocks gave back)
+      const more = attackForce(world, f, t.axis[0], SECTOR_AB.ops ? HQ_OPS.massWithinM : AXES.pickWithinM).filter(fit).slice(0, t.need - t.assigned);
       if (more.length > 0) reinforceAxis(world, f, t.id, more.map((u) => u.id));
     }
   }
+  if (SECTOR_AB.ops) { planOps(world, f, b, live, level); return; }
   if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
   if (world.time < b.axisNextAt) return;
   const force = attackForce(world, f).filter(fit);

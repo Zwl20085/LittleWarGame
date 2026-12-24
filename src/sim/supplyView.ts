@@ -33,8 +33,38 @@ export interface SupplyView {
   readonly cut: readonly number[];
 }
 
-const EMPTY: SupplyView = { routes: [], depots: [], dumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [] };
-const pocketView = (p: Pocket, own: boolean, of = -1): ViewPocket => ({ of, edges: Array.from(p.edges), sealed: p.sealed, seal: p.sealQuality, own, centre: p.centre, units: p.units.length });
+export const EMPTY_SUPPLY_VIEW: SupplyView = { routes: [], depots: [], dumps: [], pockets: [], necks: [], enemyRoutes: [], enemyPoints: [], cut: [] };
+/**
+ * A pocket's outline for the wire: the field gives one segment per cell side (x1, z1, x2, z2 each); the sides in one
+ * line that touch are sent as one segment (a 40-cell pocket: some 30 segments become 8 to 12).
+ */
+export function thinEdges(e: ArrayLike<number>): number[] {
+  const h = new Map<number, [number, number][]>();
+  const v = new Map<number, [number, number][]>();
+  const out: number[] = [];
+  for (let i = 0; i + 3 < e.length; i += 4) {
+    const x1 = e[i], z1 = e[i + 1], x2 = e[i + 2], z2 = e[i + 3];
+    if (z1 === z2) { let a = h.get(z1); if (!a) h.set(z1, (a = [])); a.push([Math.min(x1, x2), Math.max(x1, x2)]); }
+    else if (x1 === x2) { let a = v.get(x1); if (!a) v.set(x1, (a = [])); a.push([Math.min(z1, z2), Math.max(z1, z2)]); }
+    else out.push(x1, z1, x2, z2);
+  }
+  const runs = (m: Map<number, [number, number][]>, put: (at: number, a: number, b: number) => void): void => {
+    for (const at of [...m.keys()].sort((p, q) => p - q)) {
+      const list = m.get(at)!.sort((p, q) => p[0] - q[0]);
+      let [a, b] = list[0];
+      for (let i = 1; i < list.length; i++) {
+        if (list[i][0] <= b + 1e-3) b = Math.max(b, list[i][1]);
+        else { put(at, a, b); [a, b] = list[i]; }
+      }
+      put(at, a, b);
+    }
+  };
+  runs(h, (z, a, b) => out.push(a, z, b, z));
+  runs(v, (x, a, b) => out.push(x, a, x, b));
+  return out;
+}
+
+const pocketView = (p: Pocket, own: boolean, of = -1): ViewPocket => ({ of, edges: thinEdges(p.edges), sealed: p.sealed, seal: p.sealQuality, own, centre: p.centre, units: p.units.length });
 /** Every `step`-th point of a path, both ends kept (the overlay does not need 32 m steps). */
 const thin = (pts: readonly V2[], step = 3): V2[] => pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
 
@@ -45,9 +75,9 @@ const thin = (pts: readonly V2[], step = 3): V2[] => pts.filter((_, i) => i % st
  */
 export function supplyViewOf(world: World, f: number, prev?: SupplyView, enemy = -1): SupplyView {
   const fac = world.factions[f];
-  if (!fac?.alive || !SUPPLY_AB.field) return EMPTY;
+  if (!fac?.alive || !SUPPLY_AB.field) return EMPTY_SUPPLY_VIEW;
   const fd = peekField(world, f);
-  if (!fd) return EMPTY;
+  if (!fd) return EMPTY_SUPPLY_VIEW;
   const routes: ViewRoute[] = [];
   const necks: { at: V2; widthM: number }[] = [];
   if (missionsOn()) {

@@ -312,6 +312,7 @@ pHit = clamp(baseAccuracy * rangeMul * shooterMoveMul
 
 ```text
 pPen = clamp((penetration - selectedArmor + 30)/60, 0.05, 0.95)
+# 6.0 E (src/sim/armourFacing.ts): penetration * (1 - 0.2 * distance/range) for direct_projectile; damage x1.5 side, x1.75 rear; arcs 45 deg
 ```
 
 仅对真实装甲目标使用穿透抽样，无装甲目标直接按适配伤害结算。穿透成功按基础伤害扣 HP；失败直接伤害为 0，记录未击穿。穿深 ≤ 15 且装甲 > 20 时直接设 pPen=0，步枪不能磨死坦克。

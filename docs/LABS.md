@@ -3,7 +3,7 @@
 Rule (owner, 2026-12-23; `V6_DESIGN.md` section 8, item 6): **no lab needs a long run.** A check that
 takes minutes of wall time is not a lab. A long run exists only as the last check before a release.
 
-This file describes the tools as they stand on 2026-12-23. The
+This file describes the tools as they stand on 2026-12-24 (the supply family: after the stage D review round). The
 code is the authority: `package.json` scripts, `scripts/lab/start.mjs` and `scripts/lab/main.ts`.
 
 ## Short tools (use these while working)
@@ -85,6 +85,10 @@ the last 30 s, "lowest" is taken from second 60 on):
 | threat at s, reserve fires +s | `threatS`, `reserveS` | first confirmed threat record; seconds from it until the operational reserve first fought |
 | counters (2-sided, done) | `counters`, `counterPincers`, `countersDone` | counter-strokes opened, those from both shoulders, those that reached their objective |
 | withdrawn front, salient | `trades`, `withdrawals` | whole-front steps back (trade space), salients taken back before a pincer closed |
+| attacking % of unit-time, home guard %, idle % | `attackShare`, `guardShare`, `idleShare` | of the armed mobile units' time, sampled every second (commanders and trucks left out): in a party (axis, counter-stroke, shoulder, holding attack, arrow) or free in a front that pushes; at the capital (garrison role); and IDLE: no mission through the door (no intent), line role, in a front that does not push. Broken units and units under a standing order are in none of the three |
+| ops opened: main, holding, probe | `mainsOpened`, `holdingsOpened`, `probesOpened` | the HQs' own operations over the run, both sides (hqOps.ts) |
+| own pocket: largest sealed, at s | `pocketMax`, `pocketSealedS` | the largest sealed pocket of this side's troops (armed units) the supply field listed, and when one of 3+ was first sealed |
+| pocket: rings, break-outs, reliefs, prisoners | `pocketRings`, `pocketBreakouts`, `reliefs`, `prisoners` | what the HQs did about their pockets (both sides' count) and the squads each side lost as prisoners (stats) |
 | pincer seen | `pincersSeen` | times this side recognised an enemy pincer |
 | pincer closed at s (caught, escaped) | `closedS`, `caught`, `escaped` | when this side's pincer closed; enemy units inside the triangle of the two tails and the junction then, and those that had been inside at the order and were out |
 
@@ -95,7 +99,17 @@ neck halt), `SECTOR_AB.pin` (pinning party of a pincer), `SECTOR_AB.rings` (inne
 (no garrison for a town a sector holds), `DRAWN_AB.arrowParty` (the player's arrow as a party), `DEFENCE_AB=off` (the defender's ladder), `--set DEFENCE.opByThreat=true` (reserve sized by the threat;
 the default is off since the 8-seed comparison: with it on the defender of axis-vs-line ended 264 m deep and lost
 19.8, with it off 203 m and 14.4), `--set DEFENCE.frontsHoldLevel=0` (fronts attack whatever the threat),
-`--set DEFENCE.pressRatio=...`.
+`--set DEFENCE.outweighRatio=...`, `SECTOR_AB.ops` (the operations budget of hqOps.ts: several operations, massing,
+holding attacks, probes, the reserve taking the rest, support weapons, shoulders by pressure, the relief of a pocket;
+single numbers: `--set HQ_OPS.restToReserve=off`, `HQ_OPS.massRatio=...`), `--set HOME.missionGuards=off` (the home
+guard as before 6.0: mission units recalled on the wide alarm, every MG, no screen by the line).
+
+Scenario keys of this round: `"midWar": true` (the two-sided match is not read as the end-game duel: `FOCUS_AB`
+duelLeader / duelHome off for the run, so nobody contracts onto its capital and nobody is the finisher), and
+`"passive": true` on an army (a standing hold-here order on its units; the lab lifts it when most of the body is
+in a sealed pocket, and its HQ commands the pocket from then). `LAB_CMD_DEBUG=1` also prints the home guard's state
+(`home[...]`) and, in `counts:`, why the HQ opened nothing (`axisIdle:threat / max / noForce / noPick /
+homeAlarm / directive:<kind>`, `axisRefused:noSuperiority`).
 
 **Running the family.** Two commands, each under 120 s on two threads at the default two runs:
 `npm run lab -- axis line` (8 scenarios, about 85 s) and `npm run lab -- pincer terrain` (6 scenarios, about 75 s).
@@ -103,13 +117,20 @@ Budgets are 15 s a scenario except `axis-vs-line` (18 s: the first scenario of a
 alone it takes 12 - 13 s) and `river-line` (18 s: 160 units at a river; stage D's supply field costs about 1.5 s a
 run). For 8 seeds run one scenario a command: `npm run lab -- axis-vs-line --n 8 --ab DEFENCE_AB=off` (about 90 s).
 
-**What the arena does to the numbers.** A match of two sides is a duel for the endgame rules (the side a little
-ahead is the "finisher" and its fronts go for the enemy capital), and the capitals stand 1,050 m behind the lines,
-inside the home guard's radius (1,500 m): the home guard holds 12 - 19 of 80 units (every MG) for much of a run and
-its recall / release is about 0.12 of the reassignments per unit-minute (`--ab STRATEGY_AI.homeDefence=off`: 0.16
-against 0.28). `pincer-pocket` is the scenario with a real pocket (the supply field lists it; `pocketCommand` rings
-and breaks out); the pockets are small (3 - 7 units) because East's own planner does not leave its detachment in
-place.
+**What the arena does to the numbers.** A match of two sides is a duel for the endgame rules: the side a little
+ahead is the "finisher" and its fronts go for the enemy capital, and the trailer's directive is `contract` (it
+opens no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`). That, and
+not a want of superiority, was most of the "15 % attacking" of that scenario; `line-equal-war` is the same armies
+with `midWar`. The capitals stand 1,050 m behind the lines: the home guard held 12 - 19 of 80 units (every MG)
+until 6.0's rule (an enemy our manned line stands in front of is not the capital's threat; mission units only on
+the alert; a third of the crew weapons at most): now 4 - 9 % of unit-time, the standing garrison and the diggers.
+`pincer-pocket` and `pocket-held` are the scenarios with a real pocket. `pocket-held` gives the larger one only in
+some seeds (a sealed pocket of 15 - 16 in 1 of 6; 0 - 3 in the others): West's arms are parties that fight the
+body in their way instead of passing it, so the pincer closes late or not at all.
+
+The machine: wall times and budgets were measured at a load average of 2 - 3; with other labs running beside it
+(load 12 - 14) the same scenario takes 2 - 3 x as long and reports OVER BUDGET. Compare a switch on / off in two
+runs one after the other, not against the budget.
 
  An
 ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
@@ -166,8 +187,9 @@ at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New sc
 "two-bridges"` + `bridge2Z`, `blowAtS` (the main road's bridge is blown), fronts `party`, `advanceM`,
 `advanceFromS`, `advanceSpeed` (an arm that moves; its units carry an axis intent), enemy `atS`, `lineM`,
 `ringM`, `gapDeg`, `closeAtS`. Scenarios (`scenarios/supply/network.json`): `supply-cut-road`, `supply-pocket`,
-`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.byMission`, `.dumps`,
-`.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply`, `.network`; tables `SUPPLY_NET`,
+`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.dumps`,
+`.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply` (`.byMission` and `.network` were deleted with
+the code they chose); tables `SUPPLY_NET`,
 `SUPPLY_FEED`, `SUPPLY_PLAN`. `LAB_SUPPLY_DEBUG=<file>` appends one line per mission and the trucks' states
 every 60 s. Steps 3 to 5 add: columns `ammoP10/50/90` (ammunition of the live front units at the end),
 `prisoners`, `haltedS` / `haltedAtS` / `givenUpAtS` / `advancedM` (a party blocked by supply; the lab plays the
@@ -221,3 +243,14 @@ and "M income /min | supply M /min (share %) | produced | ammo % | stock SP | M 
 variant; run it alone: `npm run lab -- economy-supply --n 1 --ab SUPPLY_AB.economy=off`). Switches
 `SUPPLY_AB.budget`, `.posture`, `.works`. The supply family is run in two commands (each under 2 minutes):
 `npm run lab -- network` and the other seven scenarios by name (above).
+
+The review round (2026-12-24). `supply-guns-in-contact` is now 8 sim minutes with `budgetS` 25 (measured 13 to 18 s
+a run; the reason: a battery's ammunition only settles after the opening, and the first version's fight was over
+after two minutes, so its "lowest" was the opening and nothing else): 44 enemy squads arrive every minute, front
+keys `mortarBackM` / `howitzerBackM` put the batteries where crews site them, columns "guns lowest at s | last 120 s
+guns / MG %" (`gunsMinAtS`, `gunsLate`, `mgLate`). Switches `SUPPLY_AB.batteries` (mortars and howitzers of a front
+are a mission of their own) and `.byBurn` (hand-over rate by the weapon's use); table keys `SUPPLY_FEED.burnMul`,
+`.batteryStandoffM`, `.batteryMinUnits`. Sweep: `npm run lab:sweep SUPPLY_FEED.burnMul --values 1,1.3,2 --n 2
+supply-guns-in-contact`. Command: scenario key `startStock` (0..1: every own stock starts at that share of its cap,
+so that the supply spend measured is use and not filling); `economy-supply` is 150 s with `startStock` 1 and
+`budgetS` 20 (11.6 to 19 s a run: the real HQ, production and convoys of two armies).

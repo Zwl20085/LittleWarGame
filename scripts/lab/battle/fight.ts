@@ -2,6 +2,7 @@ import type { GameData } from '../../../src/data/types';
 import { bindOccupant, placeStructure, type StructureKind } from '../../../src/sim/structures';
 import type { Unit } from '../../../src/sim/types';
 import { at, setFront, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
+import { FiresMeter, type Fires } from '../core/fires';
 import { makeArena, refreshFrontInfo } from './arena';
 import { costOf, LAYOUT, roster, type Scenario, type SideDef } from './scenario';
 
@@ -25,6 +26,8 @@ export interface FightResult {
   /** Shooting events of foot squads / vehicles, and how many of them on the move. */
   readonly foot: readonly [number, number];
   readonly veh: readonly [number, number];
+  /** Kills by arm and the guns' time (scenario key `fires`). */
+  readonly fires?: Fires;
 }
 
 /** When a unit or a fight is out: strength share, seconds without a shot, seconds between front-info refreshes, placement scatter (m). */
@@ -35,11 +38,11 @@ const isGun = (id: string): boolean => GUNS.has(id);
 const broken = (u: Unit): boolean => u.hp <= u.def.maxHp * FIGHT.brokenHp || u.routing || u.behavior === 'retreat' || u.behavior === 'recover' || u.behavior === 'routing';
 
 /** Place `i` of `n` in a line: across the front, further rows behind when the field is full. */
-export function linePlace(n: number, i: number): { z: number; back: number } {
-  const perRow = Math.max(1, Math.floor((2 * FIGHT.maxHalfWidthM) / LAYOUT.spacingM));
+export function linePlace(n: number, i: number, spacingM: number = LAYOUT.spacingM): { z: number; back: number } {
+  const perRow = Math.max(1, Math.floor((2 * FIGHT.maxHalfWidthM) / spacingM));
   const row = Math.floor(i / perRow);
   const inRow = Math.min(perRow, n - row * perRow);
-  return { z: ((i % perRow) - (inRow - 1) / 2) * LAYOUT.spacingM, back: row * FIGHT.rowBackM };
+  return { z: ((i % perRow) - (inRow - 1) / 2) * spacingM, back: row * FIGHT.rowBackM };
 }
 
 interface Placed { readonly units: Unit[]; readonly started: Map<number, number>; /** Attackers: each one's place across the front (m). */ readonly across: Map<number, number> | null }
@@ -71,17 +74,29 @@ function placeSide(f: Field, sc: Scenario, owner: 0 | 1, data: GameData): Placed
   const line = ids.filter((id) => !isGun(id));
   const guns = ids.filter(isGun);
   const jitter = (): number => (s.cover === 'open' ? f.world.rngScatter.range(-FIGHT.jitterM, FIGHT.jitterM) : 0);
+  // Stage E: the last flankN stand flankDeg round the enemy line's centre, at the same distance, in a row across their own line of fire.
+  const nFront = Math.max(0, line.length - s.flankN);
+  const th = (s.flankDeg * Math.PI) / 180;
   const men = line.map((id, i) => {
-    const p = linePlace(line.length, i);
+    const flanker = i >= nFront;
+    const p = flanker ? linePlace(line.length - nFront, i - nFront, s.spacingM) : linePlace(nFront, i, s.spacingM);
     const x = lineX - dir * p.back;
-    const pos = at(f, x + jitter(), p.z + jitter());
+    const pos = flanker
+      ? at(f, -lineX + dir * (-Math.cos(th) * (sc.range + p.back) - Math.sin(th) * p.z), Math.sin(th) * (sc.range + p.back) - Math.cos(th) * p.z)
+      : at(f, x + jitter(), p.z + jitter());
     if (s.cover !== 'open' && data.units.get(id)!.kind !== 'vehicle') work(f, owner, s.cover, pos, facing, FIGHT.trenchM).tier = s.level;
     return squad(f, owner, id, pos, attack ? at(f, goalX, p.z) : pos);
   });
   const crews = guns.map((id, i) => squad(f, owner, id, at(f, lineX - dir * Math.min(sc.gunsBack, id === 'mortar' ? FIGHT.mortarBackM : Infinity), linePlace(guns.length, i).z)));
   const units = [...men, ...crews, ...housed];
   for (const u of units) u.ammo = s.ammo;
-  return { units, started: new Map(units.map((u) => [u.id, u.ammo])), across: attack ? new Map(men.map((u, i) => [u.id, linePlace(line.length, i).z])) : null };
+  const foeMid = at(f, -lineX);
+  men.forEach((u, i) => {
+    const nose = i >= nFront ? Math.atan2(foeMid.z - u.pos.z, foeMid.x - u.pos.x) : facing;
+    if (i >= nFront || s.facing !== 0) u.heading = u.turret = nose + (s.facing * Math.PI) / 180;
+    if (s.ready && u.def.setupSeconds > 0) { u.setup = 'set'; u.heading = u.turret = nose; }
+  });
+  return { units, started: new Map(units.map((u) => [u.id, u.ammo])), across: attack ? new Map(men.map((u, i) => [u.id, linePlace(line.length, i, s.spacingM).z])) : null };
 }
 
 /**
@@ -151,6 +166,10 @@ export function fight(sc: Scenario, data: GameData, seed: number): FightResult {
   const a = placeSide(f, sc, 0, data);
   const b = placeSide(f, sc, 1, data);
   refreshFrontInfo(f.world);
+  if (sc.fires) {
+    const meter = new FiresMeter(f.world);
+    return { ...battle(f, sc, a, b, () => meter.tick()), fires: meter.result() };
+  }
   return sc.mode === 'range' ? shootingRange(f, sc, a, b) : battle(f, sc, a, b);
 }
 
@@ -159,7 +178,7 @@ function finish(f: Field, c: Counter, a: Placed, b: Placed, win: FightResult['wi
   return { win, t: f.world.time - from, sides: [sideResult(f, 0, a, c.ammo[0]), sideResult(f, 1, b, c.ammo[1])], foot: c.foot, veh: c.veh };
 }
 
-function battle(f: Field, sc: Scenario, a: Placed, b: Placed): FightResult {
+function battle(f: Field, sc: Scenario, a: Placed, b: Placed, each: () => void = () => undefined): FightResult {
   const w = f.world;
   const c = new Counter([...a.units, ...b.units], new Map([...a.started, ...b.started]));
   const start = w.time;
@@ -168,6 +187,7 @@ function battle(f: Field, sc: Scenario, a: Placed, b: Placed): FightResult {
     const now = w.time;
     tick(f);
     c.read(now);
+    each();
     if (w.tick % every === 0) {
       refreshFrontInfo(w);
       chase(f, 0, a, b);

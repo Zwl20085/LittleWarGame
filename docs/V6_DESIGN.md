@@ -219,9 +219,9 @@ the only offensive.
 
 **Who may attack while a threat stands (group 2 tuning, 8 seeds a scenario).** `threatLevel` (any confirmed
 threat) holds the fronts' own planner from `DEFENCE.frontsHoldLevel` (2) on, the finish offensive included unless
-the side's army is `finishHoldRatio` (1.5) x its target's (`sectorAxis.frontMayAttack`), and freezes the merging of
-fronts (`theatre.mergeable`). The HQ's own operations read `pressLevel` instead: only threats that have broken in
-(a pocket) or outweigh what we can bring there by `pressRatio` (1.2) hold, reduce or recall them; an enemy line that
+the side's army is `finishHoldRatio` (1.5) x its target's (`sectorAxis.frontMayAttack`). The merging of fronts
+(`theatre.mergeable`) is frozen by `pressLevel`, and the HQ's own operations read `pressLevel` too: only threats that have broken in
+(a pocket) or outweigh what we can bring there by `DEFENCE.outweighRatio` (1.2; not `AXES.pressRatio`, the assault odds of an HQ axis) hold, reduce or recall them; an enemy line that
 merely stands in contact does not. The operational reserve is `opShare` of the free force always
 (`DEFENCE.opByThreat` is off). A pocket is also a sector that slid back without a fall-back of its own with the
 enemy's lead in the ground it left. The salient of a recognised pincer is what stood between the arms when it was
@@ -261,6 +261,51 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   halts and consolidates (`Task.neckHeld`, counted `armHalted:neck`) until the wall is covered or gone: depth is
   limited by what the shoulders cost. *Defender* (`defence.counterNeck`): the counter-stroke's last point is the
   neck of the enemy's corridor between our troops when that is narrower than the pocket's base, else the base.
+- **The operations budget (as built; `hqOps.ts`, table `HQ_OPS`, switch `SECTOR_AB.ops`).** One chooser
+  (`sectorAxis.thinkAxes` -> `planOps`), every unit through the door (`openAxisTask` -> `transfer`).
+  *How many:* by the fit attack force (free + in the HQ's operations) `maxByForce` (1 / 2 / 3 / 4 from 0 / 14 / 26 /
+  44 units); `AXES.max` of them are main efforts (an axis, or the two arms of a pincer), the others holding attacks.
+  *The main effort is sized to superiority:* `massRatio` (1.5) x the known enemy opposite its entry sector and at
+  its head, drawn from the whole free force within `massWithinM` (nearest first), `mainShare` of the force at most;
+  below `massMinRatio` there is none there (`axisRefused:noSuperiority`). The pick counts the known enemy opposite
+  the entry sector, and counts nearer a sector a probe found weak, a head on the road that feeds the enemy opposite
+  (`supplyLines.enemyFeedRoute`), and an entry with a ford or bridge. *Economy of force:* while a main effort lives
+  (`SectorBoard.mainSector`) the quiet blocks away from its entry keep no local reserve; the screens stay.
+  *Holding attack:* `holdingShare` of the force (3 - 6 foot) goes `holdingFwdM` forward of the sector with the most
+  known enemy that is `holdingApartM` from every tail and holds there in contact (`Task.holding`, hold reason
+  `fixing`); it is opened while the main effort still forms (the enemy sees it first: the feint) and ends after
+  `holdingS` or with the main effort. *Probe:* the same party (3 units, `probeFwdM`, `probeS`) alone, only when a
+  pick was refused for want of superiority, at the sector with the least known enemy; what it sights is that
+  sector's `enemy` at the next pick (`SectorBoard.probes`). *The reserve takes the rest:* while the HQ runs an
+  operation (the fronts may not attack: `frontMayAttack` false) every fit free unit of a front stands in its
+  operational reserve (`defence.ts`); its CORE (the old `opShare`, `OpReserve.core`) answers threats and strikes,
+  the rest carries no board task and is lent (`sectorTable.reserveLent`): the attack force, the sector budget
+  (`fromReserve`) and the home guard draw on it. A front that may attack keeps its free force (the old share).
+  *Support weapons:* a free MG, AT gun, mortar or howitzer of a holding front is the support of a manned sector
+  (`sectors.support`: 2 direct-fire close behind the stand line, 1 indirect `supportDeepM` back; owner `sector`, not
+  its screen). *Shoulders by pressure:* a shoulder post is `shoulderRatio` x the enemy known within
+  `shoulderPressM` of its wall (3 - 8 units) and grows when the pressure does. *Relief of a pocket*
+  (`sectorAxis.reliefs`): a sealed pocket of ours of `reliefPocketMin` armed units gets one axis from
+  `Pocket.reliefFrom` to `gapAt`, fast, with `reliefShare` of the pocket's strength (5 - 20) from the free force,
+  outside the budget and not recalled by the threat ladder; the pocket breaks out when the relief's front is within
+  `POCKET_CMD.reliefJoinM` of the way out (`breakoutDue`, `joined`). NOT built: an operation to reopen a cut feed
+  route (`supplyState.feedThreats` has no consumer in the operations layer).
+  Measured (6 seeds, on / off): `line-equal-war` attacking 38 / 38 % of unit-time against 46 / 45 %, idle 6 against
+  20 %, losses 19.0 / 19.3 against 19.3 / 17.5; `line-equal-lines` (the duel) attacking 29 / 8 against 12 / 22 %,
+  idle 8 against 32 %, places taken 0.25 against 1.0 a side. The budget does not raise the attacking share; it replaces
+  the fronts' own pushing by fewer, massed operations and leaves nobody without a mission.
+- **Why a party holds (`tasks.setHold`).** `Task.holds` lists the reasons (`neck`, `supply`, `ring`, `shoulder`,
+  `fixing`, `partner`); `defensive` is derived and nobody writes it. A `blocked` task goes back to `active` through
+  `tasks.unblock` only by the layer whose reason blocked it, and never by the march while supply holds the party.
+  An arm of a pincer whose fellow is halted by supply holds at once (`partner`) until the fellow is fed or given up.
+- **The home guard (`homeguard.ts`, `HOME.missionGuards`).** The forecast counts an enemy with a manned sector of
+  ours between it and the capital at `screenedWeight` (0); a mission's unit is a guard only on the alert or a
+  breach, after the free ones; at most `crewShare` of the side's MGs and AT guns stand at the capital; guards go
+  back `guardReleaseS` after the alarm ended, the diggers of open works stay; a unit that is cut off or in a pocket
+  is neither recalled nor counted.
+- **The trace in the line (stage D review).** No new squad is dealt into a sector whose stand line and the ground
+  behind it are cut off (`supplyState.cutAt`), no block reserve is kept there, and a reserve does not go to stand
+  on cut ground; the answers there are the counter-stroke and the relief.
 - **Operations group 3 (as built; switches `SECTOR_AB.pin`, `rings`, `exploit`, `pockets`).**
   *Pinning attack:* with a pincer, `PINCER.pinUnits` foot from the free force go `pinFwdM` forward on the face
   between the two entries and hold there in contact (a standing party of the first arm; it ends with it).
@@ -309,6 +354,12 @@ pincer is switched off.
   (proposed side 0.6 and rear 0.4 of front); there is no second armour table. The new part: the
   hull turns toward the main threat when halted. This makes flanking, AT gun siting and rocket
   teams matter. Renderer already knows hull heading, so axiom 7 holds.
+  **As built (stage E, first part):** table `ARMOUR_FACING`, switch `ARMOUR_FACING_AB` in `src/sim/armourFacing.ts`
+  (`ARMOUR` / `ARMOUR_AB` are the tank groups of `armour.ts`). The plates in `units.csv` are unchanged. Front and rear
+  arcs 45 degrees each side; a round loses up to 20 % penetration at its longest range; damage x 1.5 through the side,
+  x 1.75 through the rear; a halted heavy hull pivots at 0.6 of its rate. `behavior.thinkUnit` turns every halted tank to the worst known
+  anti-tank weapons, whatever its order. Hull only: the turret turns as before and has no plate. "AT gun waits for a
+  side shot" exists behind `ARMOUR_FACING_AB.waitSide`, off (no gain in the lab). Lab: group `facing`.
 - **Slopes:** a slope limit also exists (`max_slope_deg` in `units.csv`, enforced in
   `src/sim/nav.ts`). Stage C retunes it: higher limits for tanks plus a speed penalty by gradient
   (the new part), so tanks climb slowly instead of refusing hills; the reachability service takes
@@ -471,6 +522,13 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    merge, a read-only review checks the new work against the older layers (ownership of units, intent
    down / status up, one estimate of each thing, documents against code) and updates `AI_DESIGN.md`.
    Its blocking findings are fixed before the next stage starts.
+
+8. **A performance round closes 6.0** (owner, 2026-12-24). After stage E and before the release
+   check: sim and render are measured and sped up, the medium tier first (the owner plays on it and
+   it must not drop to low). Scope: tick cost at about 2,500 units on the largest map (supply field
+   rebuild, mission grouping, sectors and operations thinks, movement, `thinkUnit`), snapshot size,
+   overlay and ink redraws, draw calls and shader cost of the 6.0 visuals. Measured by short probes,
+   not by long games.
 
 ## 9. Risks
 

@@ -4,6 +4,8 @@ import { casemateBias } from './beltTactics';
 import { groupBias } from './fireGroups';
 import { hostileMask } from './spatial';
 import { armoured, flankShot } from './tacticsSense';
+import { sidePrefOn, sideShotBias } from './armourFacing';
+import { maskedPenalty } from './lineOfFire';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import type { World } from './world';
@@ -73,11 +75,13 @@ export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number
     const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
     const safe = (w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM) + wider;
     if (friendNear(world, u, t, safe)) return VETO;
-  } else if (w.penetration >= TACTICS.atPenetration && armoured(t) && flankShot(u.pos, t)) {
-    b += TACTICS.flankBonus;
+  } else if (w.penetration >= TACTICS.atPenetration && armoured(t)) {
+    // Stage E (armourFacing.ts): the flank bonus by the arcs of the hit rule, less a little for a plate the round will hardly defeat.
+    if (sidePrefOn()) b += sideShotBias(u, w, t);
+    else if (flankShot(u.pos, t)) b += TACTICS.flankBonus;
   }
   if (w.blastRadius > 0 && t.def.kind === 'crew' && t.setup === 'set' && world.time - t.lastFiredAt < TACTICS.revealedS) b += TACTICS.revealedBonus;
-  b -= coveredPenalty(w.id, t);
+  b -= coveredPenalty(w.id, t) + maskedPenalty(world, u, t);
   b += casemateBias(world, u, t);
   b += groupBias(world, u, w, t); // 5.2 fire groups: concentrate, and support a blocked group
   if (t.id !== u.targetId && committedOn(world, t) >= t.hp / TACTICS.overkillTtkS) b -= TACTICS.overkillPenalty;

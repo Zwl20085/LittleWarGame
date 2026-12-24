@@ -17,6 +17,9 @@ function metrics(rs: readonly MoveResult[]): Record<string, number> {
     perMin: m(flow), peakJam: m((r) => r.peakJam), peakJamMax: Math.max(...rs.map((r) => r.peakJam)), vehicles: m((r) => r.vehicles),
     stuckS: m((r) => r.stuckS), stuckPerUnit: m((r) => r.stuckS / r.units), longestStopS: m((r) => r.longestStopS), forded: m((r) => r.forded),
     footFordShare: m((r) => (r.foot > 0 ? r.footForded / r.foot : NaN)), peakBridge: m((r) => r.peakBridge), peakBridgeMax: Math.max(...rs.map((r) => r.peakBridge)),
+    maxQueue: m((r) => r.maxQueue), maxQueueMax: Math.max(...rs.map((r) => r.maxQueue)), waitS: m((r) => r.waitS), deckStopS: m((r) => r.deckStopS),
+    closestM: m((r) => r.closestM), closestMin: Math.min(...finite(rs.map((r) => r.closestM)), Infinity), closestAnyM: m((r) => r.closestAnyM),
+    playerLastS: m((r) => r.rowLastS[0]), retreatLastS: m((r) => r.rowLastS[1]), partyLastS: m((r) => r.rowLastS[2]), supplyLastS: m((r) => r.rowLastS[3]), otherLastS: m((r) => r.rowLastS[4]),
   };
 }
 
@@ -35,6 +38,12 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'foot fording %', cell: (m) => (Number.isFinite(m.footFordShare) ? pct(m.footFordShare) : '-') },
   { head: 'peak veh at bridge mouth (worst)', cell: (m) => `${num(m.peakBridge, 1)} (${num(m.peakBridgeMax)})` },
   { head: 'lost', cell: (m) => num(m.lost, 1) },
+  // 6.0 stage E, the crossing arbiter (crossingArbiter.ts).
+  { head: 'max queue at a door (worst)', cell: (m) => `${num(m.maxQueue, 1)} (${num(m.maxQueueMax)})` },
+  { head: 'waited s', cell: (m) => num(m.waitS) },
+  { head: 'stopped on deck s', cell: (m) => num(m.deckStopS) },
+  { head: 'closest on deck m: one class (worst) / any', cell: (m) => (Number.isFinite(m.closestM) ? `${num(m.closestM, 1)} (${num(m.closestMin, 1)}) / ${num(m.closestAnyM, 1)}` : '-') },
+  { head: 'last in s: player / retreat / party / supply / other', cell: (m) => [m.playerLastS, m.retreatLastS, m.partyLastS, m.supplyLastS, m.otherLastS].map((v) => (Number.isFinite(v) ? num(v) : '-')).join(' / ') },
 ];
 
 function table(rows: readonly FamilyRow<MoveResult>[]): string {

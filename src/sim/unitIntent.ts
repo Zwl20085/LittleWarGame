@@ -56,6 +56,7 @@ export type WorksKind = 'works' | 'crossing';
 interface WorksHold { kind: WorksKind; until: number }
 const worksHolds = new WeakMap<object, WorksHold>();
 /** The sim time the door reads holds by: set at every planner entry and unit think (the world being stepped). */
+/** The works clock. Written by sim.step at its start and after its tick (the one regular writer); the planners' entries that tests call without a step set it too. */
 let ownNow = 0;
 export const setOwnClock = (now: number): void => { ownNow = now; };
 export function holdWorks(u: object, kind: WorksKind, until: number): void {

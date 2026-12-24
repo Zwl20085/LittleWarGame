@@ -77,11 +77,11 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
     process.stdout.write(`LANES12 first ${s[0].toFixed(1)} s last ${s[s.length - 1].toFixed(1)} s, ${interval.toFixed(2)} s per squad, closest on deck ${closest.toFixed(1)} m, waiting NN p50 ${w50.toFixed(1)} m (n ${waitNN.length})\n`);
     expect(crossed.every((t) => t >= 0)).toBe(true);
     // 5.1 bridge queue close-up (column.QUEUE_CLOSEUP): a column closes up at a defile; 7.5 m measured, was 8.2 m.
-    // 6.0 (a 61 m deck, 5.1's was 36 m): measured 4.6 m, two files level with each other for a moment on the longer deck
-    // (3.6-7.1 m over four builds of this map: it moves with every change of the river beside the deck). The two files
-    // are still closing on their lanes (+-COLUMN.footLaneM) inside the deck's ends, and the stagger of the two files is
-    // not kept the whole length of a long deck. KNOWN REGRESSION, docs/V6_DESIGN.md 5.1 (open: the lanes on long decks).
-    expect(closest).toBeGreaterThanOrEqual(3.5);
+    // 6.0 (a 61 m deck, 5.1's was 36 m): 3.6 m until the arbiter round (two squads at the far mouth: one of the left file
+    // turning right across the right file, and one walking into a leader that had turned its head). Now a squad takes the
+    // lane of the side it leaves by (deckLane.DECK_EXIT) and follows the one ahead in its lane whatever way that looks
+    // (COLUMN.deckHeadingRad): 6.3 m measured. The limit of 5.1 is back.
+    expect(closest).toBeGreaterThanOrEqual(4.5);
     expect(w50).toBeGreaterThanOrEqual(WAIT_P50_MIN);
     // One lane (before this round, same scenario): last squad across at 152.3 s, 8.48 s per squad, closest on
     // the deck 14.8 m, waiting NN p50 14.2 m over 74 samples. Two lanes (final round-5 tree): 119.1 s, 5.25 s, 8.2 m, 12.8 m over 26.
@@ -123,6 +123,6 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
 });
 
 // 5.1 bridge queue close-up: queued squads close to 0.6 of the march gap in two staggered lanes (10.9 m measured, was 12.8 m).
-// 6.0: 8.7 m on the 61 m deck of the current map (12 samples; 10.4 m one build of the map earlier). Same KNOWN REGRESSION
-// as `closest` above (docs/V6_DESIGN.md 5.1): the limit is lowered from 10 until the lanes on long decks are fixed.
-const WAIT_P50_MIN = 8.5;
+// 6.0: 8.7 m on the 61 m deck until the arbiter round (files closing on the two lanes staggered 6 m along at 3.5-6 m
+// sideways); with COLUMN.approachStaggerM the queue on the approach waits 11.9 m apart (13 samples). The limit of 5.1 is back.
+const WAIT_P50_MIN = 10;

@@ -9,9 +9,10 @@ import { fallBack } from './tacticsFallback';
 import { disperse, goToGround } from './tacticsFire';
 import { applyPosture } from './tacticsMarch';
 import { sense, type Sense } from './tacticsSense';
-import { avoidTank, faceThreat, standoff } from './tacticsThreat';
+import { avoidTank, faceThreat, movesUp, standoff } from './tacticsThreat';
 import { TACTICS_AB } from './tacticsTable';
 import type { Front, Unit } from './types';
+import { standsFast } from './unitIntent';
 import type { V2 } from './vec';
 import type { World } from './world';
 
@@ -34,7 +35,7 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   applyPosture(u, sn);
   const threat = threatFor(sn, s);
   if (fallBack(world, u, s, sn, threat, homeFor(world, u))) return true;
-  if (u.def.kind === 'vehicle') return tankTactics(world, u, sn, t);
+  if (u.def.kind === 'vehicle') return tankTactics(world, u, s, sn, t);
   if (disperse(world, u, threat)) return true;
   if (goToGround(world, u, sn, threat)) return true;
   // 5.1 press: a storm with everybody in does not wait for the last tanks of the defence (duelStorm.closesIn).
@@ -46,7 +47,7 @@ export function tacticalAssault(world: World, u: Unit, s: Front, t: Unit | null)
   return useGround(world, u, CTX);
 }
 
-function tankTactics(world: World, u: Unit, sn: Sense, t: Unit | null): boolean {
+function tankTactics(world: World, u: Unit, s: Front, sn: Sense, t: Unit | null): boolean {
   if (!isTank(u)) return false;
   if (roundCasemate(world, u)) return true; // 5.2: not into the embrasure of a gun casemate
   if (standoff(u, t)) {
@@ -55,6 +56,8 @@ function tankTactics(world: World, u: Unit, sn: Sense, t: Unit | null): boolean 
     u.status = 'status.standoff';
     return true;
   }
+  // Stage E: up into range of a tank that shows its side or is hurt; not off a line ordered held, nor by a mission that stands fast.
+  if (!boundLine(s) && !standsFast(u, world.time) && movesUp(world, u, t, sn, s.slots[u.id] ?? null)) return true;
   faceThreat(u, t, sn);
   return false;
 }

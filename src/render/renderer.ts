@@ -31,7 +31,7 @@ import { ObjectiveMarkers } from './objectiveMarkers';
 import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
 import { OrderLines } from './orderLines';
-import { SupplyFlowMarks } from './supplyFlows';
+import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
 import { DrawnInk } from './drawnInk';
 import { SectorInk } from './sectorInk';
 import { RouteInk } from './overlay/routeInk';
@@ -141,6 +141,8 @@ export class GameRenderer {
   readonly orderLines: OrderLines;
   /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
   private readonly supplyFlows = new SupplyFlowMarks();
+  /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
+  private readonly supplyDemo = supplyDemoOn();
   /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
   readonly drawn: DrawnInk;
   /** 6.0 the sectors of the continuous front, by state (render/sectorInk.ts). */
@@ -602,6 +604,10 @@ export class GameRenderer {
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
+    if (this.supplyDemo) {
+      const cs = this.rig.viewCorners();
+      supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
+    }
     this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);

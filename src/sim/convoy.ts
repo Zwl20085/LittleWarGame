@@ -2,7 +2,7 @@ import { moveTo, stop } from './movement';
 import { frontById } from './frontref';
 import { safeRear } from './frontai';
 import { hostileMask } from './spatial';
-import type { Faction, Front, Place, Unit } from './types';
+import type { Faction, Place, Unit } from './types';
 import { crowdEfficiency, drawRadius, drawsAmmo, inContact, logisticsRules, armyScale, nearestStock, placeById, placeContested, placeOwner, rearmRate } from './settlements';
 import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
@@ -12,11 +12,11 @@ import { mayDispatch, mouthNear, trafficHeld, trafficLeave, truckWait } from './
 import { enemyDistance } from './frontai';
 import { roadFile } from './roadFile';
 import { FORMATION } from './formationTable';
-import { consumptionAhead, missionOf, missionsOf, missionsOn, roundTripS, type Mission } from './supplyMission';
+import { consumptionAhead, missionOf, missionsOf, missionsOn, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
 import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
-import { stateRatio, supplyRefillMul } from './supplyState';
+import { stateRatio, supplyRefillMul, SUPPLY_STATE, supplyLevel, statesOn } from './supplyState';
 
 /**
  * Physical supply convoys (user decision 2026-10-02, replaces the abstract relay network):
@@ -139,38 +139,7 @@ function bestStock(world: World, u: Unit, target: V2): Place {
 
 /** Group most in need of ammunition, discounted by trucks already heading there or unloading there, and weighted by distance. */
 function pickDestination(world: World, f: Faction, trucks: Unit[], u: Unit): { frontId: number; key: string; pos: V2 } | null {
-  if (missionsOn()) return pickMission(world, f, trucks, u);
-  const needs = frontNeeds(world, f);
-  // 6.0 crossing traffic (crossingTraffic.ts): a front whose route crosses a contested or full crossing is left out,
-  // and the next best front is tried; none left = the truck stays where it is (at its stock).
-  const closed = new Set<number>();
-  for (let tries = 0; tries <= f.fronts.length; tries++) {
-    let best: { front: Front; pos: V2 } | null = null;
-    let bestScore = 0;
-    for (const s of f.fronts) {
-      if (closed.has(s.id)) continue;
-      const need = needs.get(s.id) ?? 0;
-      const out = trucks.filter((t) => t.hp > 0 && t.id !== u.id && (t.truckState === 'out' || (t.truckState === 'unload' && t.cargo > 2)) && t.frontId === s.id);
-      const active = out.length;
-      const dFactor = 1 + dist(u.pos, s.front) / 1400;
-      let score = (need + 1.5) / ((1 + active * 1.5) * dFactor);
-      if (SUPPLY_PLAN_AB.needCap) {
-        // What the front can still absorb: its outstanding need (upkeep counted once) less the cargo already out for it.
-        const room = need + SUPPLY_PLAN.reserveLoads * truckCap(world, f.id) - out.reduce((a, t) => a + t.cargo, 0);
-        // A front with no unit in the field (all at a stock, or none) is sent nothing.
-        score = room > 0 && fieldUnits(world, f, s.id) > 0 && active < truckLimit(world, f, s.id) ? 0.25 + room / dFactor : 0;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        const safe = supplyPoint(world, f, s, u);
-        best = { front: s, pos: world.nav(true, 22).nearestPassable(safe, 60) ?? safe };
-      }
-    }
-    if (!best || bestScore <= 0.25) return null;
-    if (mayDispatch(world, u, best.pos)) return { frontId: best.front.id, key: `${best.front.id}`, pos: best.pos };
-    closed.add(best.front.id);
-  }
-  return null;
+  return pickMission(world, f, trucks, u);
 }
 
 /** The mission each truck is out for (not in the snapshot: a loaded game's trucks are out for their front until they turn round). */
@@ -202,17 +171,24 @@ function sameGround(world: World, u: Unit, p: V2): boolean {
  * deficit only, so a fight that went on was fed at three quarters of what it used); and a mission no truck route
  * reaches, or that lies beyond denied ground from this truck, is sent nothing, one whose route is under fire half.
  */
+/** A truck that found no mission it can reach (it stands on cut ground) does not ask again for this long (s): the search is tries x missions. */
+const NO_PICK_S = 4;
+const noPickUntil = new WeakMap<Unit, number>();
+
 function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { frontId: number; key: string; pos: V2 } | null {
+  if (world.time < (noPickUntil.get(u) ?? -1)) return null;
   const ms = missionsOf(world, f.id);
   const closed = new Set<string>();
   const load = truckCap(world, f.id);
+  const outs = new Map<string, Unit[]>();
   for (let tries = 0; tries <= ms.size; tries++) {
     let best: { frontId: number; key: string; pos: V2 } | null = null;
     let bestScore = 0;
     for (const m of ms.values()) {
       if (closed.has(m.key) || m.count <= 0) continue;
       if (SUPPLY_AB.interdiction && !m.fed) continue;
-      const out = outFor(trucks, m.key, u);
+      let out = outs.get(m.key);
+      if (!out) outs.set(m.key, (out = outFor(trucks, m.key, u)));
       const dFactor = 1 + dist(u.pos, m.point) / 1400;
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
       const room = (m.need + SUPPLY_PLAN.reserveLoads * load + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
@@ -227,6 +203,7 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { front
     if (sameGround(world, u, best.pos) && mayDispatch(world, u, best.pos)) return best;
     closed.add(best.key);
   }
+  if (closed.size > 0) noPickUntil.set(u, world.time + NO_PICK_S);
   return null;
 }
 
@@ -246,7 +223,7 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit): V2 {
   const home = world.hqPos(f.id);
   let p: V2 = m.point;
   // (a party's trucks all drive to its dump: no lanes)
-  if (u && !(m.kind === 'party' && SUPPLY_AB.dumps)) {
+  if (u && !laysDump(m)) {
     const lane = Math.min(SUPPLY_PLAN.laneMaxM, Math.max(SUPPLY_PLAN.laneMinM, (m.halfWidthM * 2) / 5));
     const lat = ((u.id % 5) - 2) * lane;
     p = { x: p.x - m.dir.z * lat, z: p.z + m.dir.x * lat };
@@ -256,85 +233,10 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit): V2 {
 
 /** The supply point of truck `u`'s mission for it now (null: the mission is gone). */
 function pointOfTruck(world: World, f: Faction, u: Unit): V2 | null {
-  if (missionsOn()) {
-    const m = missionOf(world, f.id, truckMission(u)) ?? missionOf(world, f.id, `${u.frontId}`);
-    return m ? missionPoint(world, f, m, u) : null;
-  }
-  const s = frontById(f, u.frontId);
-  return s ? supplyPoint(world, f, s, u) : null;
+  const m = missionOf(world, f.id, truckMission(u)) ?? missionOf(world, f.id, `${u.frontId}`);
+  return m ? missionPoint(world, f, m, u) : null;
 }
 
-interface NeedCache { tick: number; byFaction: Map<number, number>[]; count: Map<number, number>[]; needy: Map<number, { x: number; z: number; n: number }>[] }
-const needCache = new WeakMap<World, NeedCache>();
-/** Ammunition need per faction/front (and where its needy front-line units are), recomputed at most once per second. */
-function needs(world: World): NeedCache {
-  let c = needCache.get(world);
-  if (!c || world.tick - c.tick >= world.tickHz) {
-    // By front id (ids are stable but not indices: fronts are created and dissolved, theatre.ts).
-    const byFaction = world.factions.map(() => new Map<number, number>());
-    const count = world.factions.map(() => new Map<number, number>());
-    const needy = world.factions.map(() => new Map<number, { x: number; z: number; n: number }>());
-    const below = logisticsRules(world).truck_meet_below ?? 0;
-    for (const u of world.aliveUnits) {
-      if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
-      if (dist(u.pos, world.hqPos(u.owner)) < world.data.rules.supply.city_local_radius_m) continue;
-      // Units already standing at an own settlement stock draw from that stock, not from front convoys.
-      if (nearestStock(world, u.owner, u.pos, 1, 240) !== null) continue;
-      const arr = byFaction[u.owner];
-      if (arr) arr.set(u.frontId, (arr.get(u.frontId) ?? 0) + ammoNeed(u) + 0.05 * u.def.supplyDemand); // upkeep so idle groups get visits
-      count[u.owner]?.set(u.frontId, (count[u.owner].get(u.frontId) ?? 0) + 1);
-      if (below > 0 && u.primary && (u.rearming || u.ammo < below)) {
-        const fac = world.factions[u.owner];
-        const s = fac ? frontById(fac, u.frontId) : undefined;
-        // Only average needy units reasonably near the front so rear stragglers do not pull the supply point away.
-        if (s && dist(u.pos, s.front) > 600) continue;
-        const m = needy[u.owner];
-        const e = m?.get(u.frontId);
-        if (e) { e.x += u.pos.x; e.z += u.pos.z; e.n++; } else m?.set(u.frontId, { x: u.pos.x, z: u.pos.z, n: 1 });
-      }
-    }
-    c = { tick: world.tick, byFaction, count, needy };
-    needCache.set(world, c);
-  }
-  return c;
-}
-const frontNeeds = (world: World, f: Faction): Map<number, number> => needs(world).byFaction[f.id];
-/** Units of front `id` counted for supply: in the field, away from the capital and the stocks. */
-const fieldUnits = (world: World, f: Faction, id: number): number => needs(world).count[f.id]?.get(id) ?? 0;
-/** Backstop: the most trucks out for front `id` at once (SUPPLY_PLAN.unitsPerTruck of its units in the field). */
-export const truckLimit = (world: World, f: Faction, id: number): number =>
-  Math.max(SUPPLY_PLAN.minTrucks, Math.ceil(fieldUnits(world, f, id) / SUPPLY_PLAN.unitsPerTruck));
-/** Outstanding need of front `id` in cargo units (probes, tests, HUD). */
-export const frontNeed = (world: World, f: Faction, id: number): number => frontNeeds(world, f).get(id) ?? 0;
-
-/**
- * Where a truck of front `s` hands over: CONVOY.standoff behind the line centre on the way home —
- * blended moderately toward needy units near the front and spread laterally per truck so convoys
- * don't stack on one cell or chase jumping centroids across the map.
- */
-function supplyPoint(world: World, f: Faction, s: Front, u?: Unit): V2 {
-  const home = world.hqPos(f.id);
-  const d = dist(home, s.front);
-  const t = d > 0 ? Math.max(0, (d - CONVOY.standoff) / d) : 0;
-  let p: V2 = { x: home.x + (s.front.x - home.x) * t, z: home.z + (s.front.z - home.z) * t };
-  const e = needs(world).needy[f.id]?.get(s.id);
-  if (e && e.n > 0) {
-    const nx = e.x / e.n;
-    const nz = e.z / e.n;
-    const dx = nx - p.x;
-    const dz = nz - p.z;
-    const nd = Math.hypot(dx, dz);
-    const step = Math.min(220, nd * 0.5);
-    if (nd > 1) p = { x: p.x + (dx / nd) * step, z: p.z + (dz / nd) * step };
-  }
-  if (u && d > 1) {
-    const ux = (s.front.x - home.x) / d;
-    const uz = (s.front.z - home.z) / d;
-    const lat = ((u.id % 5) - 2) * 55;
-    p = { x: p.x - uz * lat, z: p.z + ux * lat };
-  }
-  return clearOfCrossing(world, f.id, `${s.id}`, outsideHome(world, f.id, safeRear(world, f.id, p, home, 170), s.front), home);
-}
 
 /** Where a front's supply point was moved off a crossing (clearOfCrossing): which deck, to which bank, from where to where. */
 export interface SupplyMove { readonly deck: number; readonly bank: 'front' | 'home'; readonly from: V2; readonly to: V2 }
@@ -704,7 +606,7 @@ export function convoySecond(world: World, f: Faction): void {
     } else if (t.truckState === 'unload' && t.cargo > 0) {
       // Stage D: at a party's supply point the truck unloads onto the ground (a forward dump) and turns round.
       const m = byMission && SUPPLY_AB.dumps ? missionOf(world, f.id, truckMission(t)) : undefined;
-      const anchor = m && m.kind === 'party' && !trafficHeld(t) ? ANCHOR.get(t) : undefined;
+      const anchor = m && laysDump(m) && !trafficHeld(t) ? ANCHOR.get(t) : undefined;
       if (m && anchor && dist(t.pos, anchor) <= SUPPLY_PLAN.dumpReachM + SUPPLY_PLAN.fileGapM * SUPPLY_PLAN.dumpFileTrucks) {
         const d = dumpAt(world, f.id, m.key, anchor, SUPPLY_PLAN.dumpReachM);
         const put = Math.min(truckUnload(world) * SUPPLY_PLAN.dumpUnloadMul, t.cargo, Math.max(0, SUPPLY_PLAN.dumpCapLoads * truckCap(world, f.id) - d.stock));
@@ -748,7 +650,12 @@ export function convoySecond(world: World, f: Faction): void {
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0) continue;
     u.supplied = u.fixed || u.def.id === 'supply_truck' || world.time - u.lastSuppliedAt < CONVOY.suppliedMemorySeconds;
-    u.supplyRatio = u.supplied ? stateRatio(u) : 0; // (stage D step 3: FULL 1, STRETCHED 0.5, CUT 0)
+    // B4: ONE definition of "cut off": supplyRatio is the supply STATE of the unit's ground (FULL 1, STRETCHED 0.5, CUT 0),
+    // whatever trucks did lately; `supplied` (a truck or stock reached it within the memory) is kept for the ammunition
+    // text and the DRY mark. With the states off it is the old flag.
+    u.supplyRatio = statesOn() ? stateRatio(u) : u.supplied ? 1 : 0;
+    const lv = supplyLevel(u);
+    u.supplyMark = lv | (!u.fixed && u.primary !== null && u.def.id !== 'supply_truck' && u.ammo < SUPPLY_STATE.dryAmmo && (!u.supplied || lv === 2) ? 4 : 0);
     if (!u.fixed) demand += u.def.supplyDemand;
   }
   f.supplyDemand = demand;
@@ -766,6 +673,13 @@ export function convoySecond(world: World, f: Faction): void {
  * of what the truck can unload: a front in a fight could not be fed however many trucks came. The limits that remain
  * are real ones: each unit's own rate (once a second from all trucks and dumps together), the truck's unload rate, the area cap. (At a stock the crowd factor stays.)
  */
+/** Share of a load a second `u`'s weapon uses in continuous fire. */
+const burnOf = (u: Unit): number => (u.primary && u.primary.interval > 0 ? u.primary.ammoCost / u.primary.interval : 0);
+/** Seconds of fire `u` has left (SUPPLY_AB.byBurn: who is served first; off: all equal, the emptiest first as before). */
+const fireLeft = (u: Unit): number => (SUPPLY_AB.byBurn && burnOf(u) > 0 ? u.ammo / burnOf(u) : 0);
+/** Share of a load a second `u` is handed: the flat rate, or burnMul x its weapon's use when that is more (SUPPLY_AB.byBurn). */
+const handRate = (l: ReturnType<typeof logisticsRules>, u: Unit): number => Math.max(rearmRate(l, u), SUPPLY_AB.byBurn ? SUPPLY_FEED.burnMul * burnOf(u) : 0);
+
 function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>, at: V2, budget0: number, areaCap: number, areaUsed: Map<number, number>, got: Map<number, number>): number {
   const key = cellKey(at, l.convoy_area_cell_m);
   const used = areaUsed.get(key) ?? 0;
@@ -777,7 +691,7 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
   const carry = SUPPLY_AB.carriers ? SUPPLY_FEED.carryM : 0;
   const near = world.spatial.query(at.x, at.z, Math.max(reach, carry), SC_HAND)
     .filter((u) => u.owner === f.id && drawsAmmo(u) && dist(u.pos, at) <= Math.max(reach, carry))
-    .sort((a, b) => a.ammo - b.ammo || a.id - b.id);
+    .sort((a, b) => fireLeft(a) - fireLeft(b) || a.ammo - b.ammo || a.id - b.id);
   const eff = SUPPLY_AB.handover ? 1 : crowdEfficiency(l, near.filter((u) => u.ammo < 0.999 && !inContact(world, u) && dist(u.pos, at) <= reach).length);
   let budget = Math.min(budget0, Math.max(0, areaCap - used));
   let given = 0;
@@ -789,13 +703,14 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
       const heldDown = u.moraleState !== 'normal' || u.routing;
       if (fighting && world.time - u.lastDamagedAt < SUPPLY_FEED.quietHitS) { if (heldDown) continue; share = SUPPLY_FEED.carryShare; }
       if (!here) { if (heldDown || u.ammo >= SUPPLY_FEED.carryBelow) continue; share = SUPPLY_FEED.carryShare; }
+      if (share < 1 && SUPPLY_AB.batteries && isBatteryGun(u) && !heldDown) share = 1; // a battery's crews draw from the dump beside them
     } else if (fighting || !here) continue; // 2.2 supply round: a unit in a firefight takes nothing from the truck (it must pull back to rearm)
     u.lastSuppliedAt = world.time;
     const need = ammoNeed(u);
     if (need <= 0 || budget <= 1e-9) continue;
     // (its own rate once a second, however many trucks and dumps stand round it)
     const had = got.get(u.id) ?? 0;
-    const give = Math.min(need, rearmRate(l, u) * eff * share * supplyRefillMul(u) * u.def.supplyDemand - had, budget);
+    const give = Math.min(need, handRate(l, u) * eff * share * supplyRefillMul(u) * u.def.supplyDemand - had, budget);
     if (give <= 0) continue;
     got.set(u.id, had + give);
     u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);

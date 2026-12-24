@@ -63,6 +63,7 @@ describe('5.1 large-scale overrides moved to rules.json', () => {
     expect(r.territory!.pop_per_place).toEqual({ village: 0.2, town: 0.85, city: 1.8, point: 0.4 });
     expect(r.territory!.capital_pop_share).toBe(0.22);
     expect(r.transport!.off_road.tracked).toBe(0.78);
+    expect([r.economy.initial_units.mortar, r.economy.initial_units.howitzer]).toEqual([4, 1]); // 6.0: the opening battery
     expect(r.economy.initial_units.supply_truck).toBe(Math.round(10 * Math.pow(3.6, 0.45)));
     // At or below 10 the plain rules apply.
     const r10 = scaleRules(data.rules, 10);

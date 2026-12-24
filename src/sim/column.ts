@@ -1,4 +1,4 @@
-import { yieldsAtDeck } from './deckTraffic';
+import { mouthStop } from './crossingArbiter';
 import { COLUMN, FORMATION, formationOf } from './formationTable';
 import { moveScale } from './moveScale';
 import { Ground, type Bridge } from './terrain';
@@ -150,8 +150,8 @@ export function columnMul(world: World, u: Unit): number {
     if (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1) continue;
     mul = m;
   }
-  // 5.2: short of a deck, it waits for an oncoming unit still in its lane (deckTraffic.ts).
-  if (mul > 0 && yieldsAtDeck(world, u, bridgesNear(world, u.pos.x, u.pos.z))) mul = 0;
+  // Short of a deck it asks the one arbiter (crossingArbiter.ts): an oncoming unit still in its lane (5.2 deckTraffic.ts), the far mouth blocked.
+  if (mul > 0 && mouthStop(world, u, bridgesNear(world, u.pos.x, u.pos.z))) mul = 0;
   u.columnMul = mul;
   return mul;
 }
@@ -211,6 +211,10 @@ interface ColumnCtx {
   readonly fullShare: number;
   readonly laneShare: number;
   readonly lanes: boolean;
+  /** Foot in its lanes on the approach or exit (crossing state 1): the wider stagger of COLUMN.approachStaggerM. */
+  readonly approach: boolean;
+  /** Foot merging onto or on the deck (crossing state 2): it keeps clear of the one ahead in its lane whatever way that heads. */
+  readonly onDeck: boolean;
   readonly mergeOff: boolean;
   /** Foot on open ground (crossing state 0). */
   readonly open: boolean;
@@ -236,6 +240,8 @@ function contextOf(world: World, u: Unit): ColumnCtx {
     fullShare: crossing > 0 ? 1 : COLUMN.fullShare,
     laneShare: crossing === 2 ? COLUMN.crossingLaneShare : COLUMN.laneShare,
     lanes: footLanes,
+    approach: footLanes && crossing === 1 && LANE_KEEP_AB.on,
+    onDeck: footLanes && crossing === 2 && LANE_KEEP_AB.on,
     mergeOff: !veh && crossing === 0,
     open: !veh && crossing === 0,
     fx: Math.cos(u.heading),
@@ -244,6 +250,12 @@ function contextOf(world: World, u: Unit): ColumnCtx {
 }
 
 const TAN_CONE = Math.tan(COLUMN.coneRad);
+
+/**
+ * 6.0 stage E (the arbiter round), A/B: off = the lanes of 5.1 on a long deck (the one ahead in the lane is followed only
+ * while it heads the same way within COLUMN.headingRad; the files on the approach stagger 6 m along as on the deck).
+ */
+export const LANE_KEEP_AB = { on: true };
 
 /** `u` lies ahead of `o` along o's heading (o's own column test could hold o behind u). */
 const seesAhead = (o: Unit, u: Unit): boolean => (u.pos.x - o.pos.x) * Math.cos(o.heading) + (u.pos.z - o.pos.z) * Math.sin(o.heading) > 0;
@@ -261,15 +273,24 @@ function pairMul(u: Unit, c: ColumnCtx, o: Unit): number {
   const lateral = Math.abs(dx * c.fz - dz * c.fx);
   if (c.lanes && lateral > COLUMN.footLaneSameM) {
     // The deck's other foot lane: a stagger along the way only.
-    if (lateral > COLUMN.footLaneReachM || along >= COLUMN.footStaggerFullM || Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
-    return clamp((along - COLUMN.footStaggerStopM) / (COLUMN.footStaggerFullM - COLUMN.footStaggerStopM), 0, 1);
+    if (lateral > COLUMN.footLaneReachM || Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
+    // On the approach: never nearer than approachStaggerM in a straight line (the queue waits spread); on the deck: 6 m along.
+    const stop = c.approach ? Math.sqrt(Math.max(COLUMN.footStaggerStopM ** 2, COLUMN.approachStaggerM ** 2 - lateral * lateral)) : COLUMN.footStaggerStopM;
+    const full = stop + (c.approach ? COLUMN.approachStaggerEaseM : COLUMN.footStaggerFullM - COLUMN.footStaggerStopM);
+    return along >= full ? 1 : clamp((along - stop) / (full - stop), 0, 1);
   }
   // Beside, outside the cone: only the higher id yields (merging), and foot only at a crossing (5.1
   // soak: in an open crowd converging on a town the merge yields stopped most of an assault line).
   // 5.1 fix: the lower id yields too when `o` does not have `u` ahead of it (u is behind o along o's own
   // heading): o would never yield, so nobody did and two tanks merged into each other (5.1 m on a deck).
   if (lateral > gap * c.laneShare || (lateral > along * TAN_CONE && ((o.id > u.id && seesAhead(o, u)) || c.mergeOff))) return 1;
-  if (Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
+  const turned = Math.abs(angleDiff(o.heading, u.heading));
+  if (turned > COLUMN.headingRad) {
+    // On a deck a squad held up ahead in the lane counts whatever way it has turned its head, short of an about-turn: keep
+    // clear of it. One that walks on is leaving the lane (every such one counted: lab stretch-foot-120 247 -> 260 s).
+    if (!c.onDeck || turned > COLUMN.deckHeadingRad || along >= COLUMN.deckTurnFullM || (o.moving && (o.columnMul ?? 1) >= COLUMN.deckTurnHeldMul)) return 1;
+    return clamp((along - COLUMN.deckTurnStopM) / (COLUMN.deckTurnFullM - COLUMN.deckTurnStopM), 0, 1);
+  }
   const stop = gap * c.stopShare;
   return clamp((along - stop) / (full - stop), 0, 1);
 }

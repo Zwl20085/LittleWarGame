@@ -280,16 +280,33 @@ export class UnitCounters {
       g.strokeRect(x - cw / 2 + 1.5, y - ch + 2.5, cw - 3, ch - 4);
     }
     g.globalAlpha = 1;
-    // 6.0 stage D: the out-of-supply pip (cut off, or no truck or stock reached it for long): a red dot on the counter's corner; amber when stretched
-    if (!u.fixed && u.supplyRatio < 1 && u.def.id !== 'supply_truck') {
+    // 6.0 stage D (Unit.supplyMark): a dot on the corner for the supply state of the ground (amber STRETCHED, red CUT),
+    // and an EMPTY MAGAZINE on the other corner when the unit is low and nothing has reached it
+    const mark = u.supplyMark ?? 0;
+    if (mark !== 0 && !u.fixed) {
       g.globalAlpha = alpha;
-      g.fillStyle = u.supplyRatio === 0 ? '#c8463c' : '#e0a040';
       g.strokeStyle = '#1c1a17';
       g.lineWidth = 1;
-      g.beginPath();
-      g.arc(x + cw / 2 - 2, y - ch + 3, 3, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
+      if ((mark & 3) !== 0) {
+        g.fillStyle = (mark & 3) === 2 ? '#c8463c' : '#e0a040';
+        g.beginPath();
+        g.arc(x + cw / 2 - 2, y - ch + 3, 3, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+      if ((mark & 4) !== 0) {
+        const mx = x - cw / 2 - 1;
+        const my = y - ch - 1;
+        g.fillStyle = '#1c1a17';
+        g.fillRect(mx, my, 6, 9);
+        g.strokeStyle = (mark & 3) === 2 ? '#c8463c' : '#e0a040';
+        g.lineWidth = 1.3;
+        g.strokeRect(mx + 0.5, my + 0.5, 5, 8);
+        g.beginPath();
+        g.moveTo(mx - 1, my + 10);
+        g.lineTo(mx + 7, my - 1);
+        g.stroke();
+      }
       g.globalAlpha = 1;
     }
     const maxHp = u.fixed ? 1400 : u.def.maxHp;

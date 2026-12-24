@@ -4,6 +4,7 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { thinkFronts } from '../src/sim/fronts';
 import { frontRuns } from '../src/sim/sectorLine';
 import { FRONTAGE, onScreen, SECTOR_AB, SECTORS } from '../src/sim/sectorTable';
+import { HQ_OPS } from '../src/sim/hqOps';
 import { AXES, thinkAxes } from '../src/sim/sectorAxis';
 import { DEFENCE_AB } from '../src/sim/defenceTable';
 import { teamPoints } from '../src/sim/squadFrontage';
@@ -57,7 +58,7 @@ const look = (world: World, f: Faction): readonly Sector[] => {
 const taskOfSector = (f: Faction, s: Sector) => f.command.tasks.list.find((t) => t.id === s.taskId)!;
 const squadsOn = (world: World, f: Faction, s: Sector): Unit[] => world.unitsOf(f.id).filter((u) => u.hp > 0 && u.taskId === s.taskId);
 
-afterEach(() => { SECTOR_AB.on = true; SECTOR_AB.digIn = true; SECTOR_AB.axes = true;
+afterEach(() => { HQ_OPS.restToReserve = true; SECTOR_AB.ops = true; SECTOR_AB.on = true; SECTOR_AB.digIn = true; SECTOR_AB.axes = true;
     SECTOR_AB.pincer = true;
     DEFENCE_AB.on = true; });
 
@@ -325,6 +326,8 @@ describe('the line at contact, and the fall-back line (sectorContact.ts)', () =>
 
   it('follows our free troops forward in bounds, never nearer the known enemy than the stand-off', () => {
     const { world, f } = field();
+    // (free troops ahead of a holding line: with the reserve taking the rest they would be called back behind it — hqOps.ts; this is the rule for troops that are free)
+    HQ_OPS.restToReserve = false;
     blob(world, 0, { x: 1550, z: 800 }, 16);
     const list = look(world, f);
     const s = list.reduce((best, x) => (Math.abs(x.mid.z - 800) < Math.abs(best.mid.z - 800) ? x : best));

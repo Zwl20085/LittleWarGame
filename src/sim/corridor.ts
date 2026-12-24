@@ -3,8 +3,7 @@ import { sharedTargetShare } from './ringSlots';
 import { DOCTRINE } from './doctrine';
 import { STORM } from './storm';
 import { CROSSING } from './crossingTable';
-import { gateQueued } from './crossingGate';
-import { gated } from './stormGate';
+import { queuedAt, timedAt } from './crossingArbiter';
 import { deckAt, FORD_DECKS, fordDecks, isFord } from './fordDecks';
 import { wadesFords } from './riverProfile';
 import { TERRAIN_MOVE } from './config';
@@ -114,12 +113,12 @@ export const BRIDGE_CHOICE = {
   /** Only a unit within this of a deck re-weighs (m): the tail of a long queue stands well beyond the approach. */
   requeueReachM: 260,
   /**
-   * 5.1 crossing gate (crossingGate.ts): with the gate on, a deck's load includes its gate queue, and another
-   * deck may cost up to this x the way over the route's own (CORRIDOR.maxDetour otherwise) when the load
+   * The one arbiter (crossingArbiter.ts): a deck's load includes the queue at its door, and under a storm's release
+   * clock another deck may cost up to this x the way over the route's own (CORRIDOR.maxDetour otherwise) when the load
    * weighting says it is quicker (a whole front staged at one deck, a second crossing a few hundred metres off).
    */
   gateMaxDetour: 1.5,
-  /** With the gate on, decks are compared by time: the way at the unit's speed + this (s) per unit loading the deck (measured ~6 s per squad per deck). */
+  /** Under the storm's clock, decks are compared by time: the way at the unit's speed + this (s) per unit loading the deck (measured ~6 s per squad per deck). */
   deckFlowS: CROSSING.squad.flowS,
   /**
    * 6.0 a ford's deck (fordDecks.stretchDecks) is weighed with the bridges for foot troops: its way counts the water at
@@ -191,7 +190,7 @@ function deckLoad(world: World, u: Unit, bi: number): number {
     const rd = BRIDGE_REQUEUE_AB.on ? routeDeck.get(o) : undefined;
     if (rd === undefined || (rd === bi && !!o.dest && opposite(b, o.pos, o.dest))) n++;
   }
-  return n + gateQueued(world, u.owner, bi, alongDeck(b, u.pos) >= 0 ? 1 : -1);
+  return n + queuedAt(world, u.owner, bi, alongDeck(b, u.pos) >= 0 ? 1 : -1); // the one arbiter's queue of this bank (crossingArbiter.ts)
 }
 
 /** Friendly movers of `u`'s class nearer deck `bi` than `u` is (within BRIDGE_CHOICE.aheadMaxM) and bound for it: the queue `u` stands in. */
@@ -235,9 +234,9 @@ export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
  * from (lab stretch-foot-60: squads chose the ford and none waded).
  */
 function deckVia(world: World, u: Unit, id: number, b: Deck, dest: V2): V2 {
-  // Not under a crossing gate: the gate stages the unit on the bank itself and sends it over (fordDecks51: the bank
+  // Not under a storm's door: the arbiter stages the unit on the bank itself and sends it over (fordDecks51: the bank
   // point drew the whole storm to one spot before its slots, last across 188 -> 227 s).
-  if (!isFord(id) || gated(world, u)) return pastDeck(b, dest);
+  if (!isFord(id) || timedAt(world, u)) return pastDeck(b, dest);
   const s = Math.sign(alongDeck(b, dest)) || 1;
   const r = b.length / 2 + BRIDGE_CHOICE.fordBankM;
   const near = { x: b.x - Math.cos(b.angle) * r * s, z: b.z - Math.sin(b.angle) * r * s };
@@ -261,7 +260,7 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
   routeDeck.set(u, used);
   const nav = world.navFor(u);
   const proxy = (b: Deck, id: number): number => dist(u.pos, b) + dist(b, dest) + (isFord(id) ? fordExtraM(b) : 0);
-  const timed = gated(world, u);
+  const timed = timedAt(world, u);
   const speed = Math.max(0.5, u.def.speed);
   const scoreOf = (c: number, load: number): number => (timed ? c / speed + (load * BRIDGE_CHOICE.deckFlowS) / moveScale(world) : c * (1 + BRIDGE_CHOICE.loadWeight * load));
   const base = proxy(usedDeck, used);

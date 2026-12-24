@@ -1,4 +1,5 @@
 import { alertPost } from './alertSpread';
+import { arcHit, ARMOUR_FACING, ARMOUR_FACING_AB } from './armourFacing';
 import { placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
@@ -152,6 +153,25 @@ export function standoff(u: Unit, t: Unit | null): boolean {
   if (!t || !w || u.def.kind !== 'vehicle' || t.moraleState !== 'normal' || t.routing) return false;
   const d = dist(u.pos, t.pos);
   return d <= w.range * 0.95 && (t.primary?.range ?? 0) + TACTICS.standoffMarginM < d;
+}
+
+/**
+ * 6.0 stage E: a tank with nothing in range does not sit under the gun of a longer-ranged one just out of its own reach: when that
+ * one shows its side or rear, or is badly hurt, it moves up into range (within upLeashM of its slot). True when it controlled the unit.
+ */
+export function movesUp(world: World, u: Unit, t: Unit | null, sn: Sense, slot: V2 | null): boolean {
+  const foe = sn.tank;
+  const w = u.primary;
+  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.moveUp || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
+  const d = dist(u.pos, foe.pos);
+  const want = w.range * ARMOUR_FACING.upK;
+  if (d <= want || d > w.range + ARMOUR_FACING.upM) return false;
+  if (arcHit(foe.heading, headingTo(foe.pos, u.pos)) === 'front' && foe.hp >= foe.def.maxHp * ARMOUR_FACING.upHurt) return false;
+  const p = { x: foe.pos.x + ((u.pos.x - foe.pos.x) / d) * want, z: foe.pos.z + ((u.pos.z - foe.pos.z) / d) * want };
+  if (dist(p, slot) > ARMOUR_FACING.upLeashM) return false;
+  moveTo(world, u, p);
+  u.status = 'status.engaging';
+  return true;
 }
 
 const closeGround = (world: World, p: V2): boolean => {

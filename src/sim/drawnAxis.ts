@@ -2,7 +2,7 @@ import { DRAWN, DRAWN_AB, polyLength } from './drawnOrders';
 import { isCommander } from './formulas';
 import { groupGoals } from './groupOrder';
 import { enemyNear } from './structures';
-import { openTask, setTask, taskOver, type Task, type TaskReason } from './tasks';
+import { openTask, setHold, setTask, taskOver, unblock, type Task, type TaskReason } from './tasks';
 import type { Faction, Front, ManualTask, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -78,6 +78,8 @@ export interface AxisSpec {
   readonly press?: boolean;
   /** A standing party at the last point (a shoulder of arm `shoulderOf`): it holds there until its operation ends it. */
   readonly shoulderOf?: number;
+  /** The reason the missions that lose a unit to this axis are told (unitIntent.transfer); default: the axis's owner. A reserve's own counter-stroke says `reserve`: its units going over to it is not a take. */
+  readonly by?: string;
 }
 
 /** What the axis ordered of a unit: its slot at the tail and its legs. Sim-side; a unit carries one at most. */
@@ -159,7 +161,7 @@ function leaveAxis(f: Faction, u: Unit): void {
 }
 
 /** Send `units` to assemble at the tail (group slots). Returns those that can get there. */
-function assemble(world: World, t: Task, units: readonly Unit[], tail: V2): Unit[] {
+function assemble(world: World, t: Task, units: readonly Unit[], tail: V2, by?: string): Unit[] {
   const g = groupGoals(world, units, tail);
   const out: Unit[] = [];
   for (const u of units) {
@@ -169,7 +171,7 @@ function assemble(world: World, t: Task, units: readonly Unit[], tail: V2): Unit
       // A mission's unit: an intent, not an order. One that a mission of higher priority holds does not come.
       // (the player's arrow is the player's new order to it: its direct order ends and whatever mission held it is told)
       if (t.manual) { playerTakes(u); u.manual = null; u.queue = []; }
-      if (!transfer(u, { owner: ownerOf(t), missionId: t.id, goal: slot, stance: 'march', mayHalt: 'bounds', successM: AXIS.formR }, ownerOf(t))) continue;
+      if (!transfer(u, { owner: ownerOf(t), missionId: t.id, goal: slot, stance: 'march', mayHalt: 'bounds', successM: AXIS.formR }, by ?? ownerOf(t))) continue;
       recs.set(u, { taskId: t.id, slot, legs: [], arrived: false });
       if (u.behavior === 'rally') u.behavior = 'advance';
       if (t.party) { setParty(u, t.party); t.party.slots[u.id] = slot; }
@@ -216,11 +218,11 @@ export function openAxisTask(world: World, f: Faction, spec: AxisSpec): { ok: tr
     // (the player's arrow: owner `arrow`, above every planner and below a direct order; it goes in as an assault)
     t.mission = spec.manual ? 'arrow' : spec.mission ?? 'axis';
     t.press = spec.manual ? true : !!spec.press;
-    if (spec.shoulderOf !== undefined) { t.shoulderOf = spec.shoulderOf; t.defensive = true; }
+    if (spec.shoulderOf !== undefined) { t.shoulderOf = spec.shoulderOf; setHold(t, 'shoulder', true); }
     t.leg = 1;
     t.party = makeParty(world, f, t, pts[0], pts[1]);
   }
-  const going = assemble(world, t, units, pts[0]);
+  const going = assemble(world, t, units, pts[0], spec.by);
   if (going.length === 0) {
     board.list = board.list.filter((x) => x !== t);
     return { ok: false, reason: 'UNREACHABLE' };
@@ -297,7 +299,7 @@ export function extendAxis(world: World, f: Faction, taskId: number, point: V2, 
   const live = forceOf(world, t).filter((u) => ours(u, t));
   for (const u of live) { const r = recs.get(u); if (r) r.arrived = false; }
   aimParty(world, f, t, live);
-  if (t.state === 'blocked') setTask(t, 'active');
+  unblock(t, 'march');
   return true;
 }
 
@@ -310,7 +312,7 @@ export function standRing(world: World, f: Faction, taskId: number, ring: { cent
   const t = f.command.tasks.list.find((x) => x.id === taskId && x.kind === 'axis');
   if (!t || taskOver(t) || !t.party) return false;
   t.ring = ring ? { centre: { ...ring.centre }, r: ring.r } : undefined;
-  t.defensive = !!ring;
+  setHold(t, 'ring', !!ring);
   if (ring && t.state === 'forming') {
     t.hold = false;
     startParty(world, f, t, forceOf(world, t).filter((u) => ours(u, t)));
@@ -405,7 +407,7 @@ function stepTask(world: World, f: Faction, t: Task): void {
     }
   }
   // A standing party (a shoulder, a block: `shoulderOf`) is never done: its operation ends it. It does not stall either.
-  if (t.shoulderOf !== undefined || t.ring) { if (t.state === 'blocked') setTask(t, 'active'); t.progressAt = world.time; return; }
+  if (t.shoulderOf !== undefined || t.ring) { unblock(t, 'march'); t.progressAt = world.time; return; }
   const near = live.filter((u) => recs.get(u)!.arrived || dist(u.pos, obj) <= AXIS.doneR + 12 * Math.sqrt(live.length)).length;
   if (near >= live.length * AXIS.doneShare && !enemyNear(world, f.id, obj, AXIS.clearR)) {
     // (an arm its operation has a sequel for stays on its objective and says so: `stay`, `reached`)
@@ -419,7 +421,7 @@ function stepTask(world: World, f: Faction, t: Task): void {
   if (mean < t.bestM - AXIS.progressM) {
     t.bestM = mean;
     t.progressAt = world.time;
-    if (t.state === 'blocked') setTask(t, 'active');
+    unblock(t, 'march');
   } else if (t.state !== 'blocked' && (world.time - t.progressAt >= AXIS.stallS || (t.party && heldSince.has(t) && world.time - heldSince.get(t)! >= AXIS.heldS && world.time - t.progressAt >= AXIS.heldS))) {
     // (a party whose planner holds at the contact line says why: it is outmatched there)
     setTask(t, 'blocked', world.time - t.progressAt >= AXIS.stallS ? 'stalled' : 'outmatched');

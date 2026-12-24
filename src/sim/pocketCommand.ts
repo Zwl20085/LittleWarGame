@@ -32,6 +32,10 @@ export const POCKET_CMD = {
   minUnits: 3,
   /** A pocket that is not sealed (its ways out lead through fire) is treated as one after this long (s). */
   leakyAfterS: 15,
+  /** A sealed one counts after this (s): the supply layer's own hold (SUPPLY_STATE.holdS) — a trace that flickers shut for a second makes no pocket party. */
+  sealedAfterS: 10,
+  /** The HQ's relief operation (sectorAxis.reliefs) counts as arrived when its party's front is within this of the pocket's way out (m): the pocket breaks out to meet it. */
+  reliefJoinM: 220,
   /** The ring: this much frontage a unit, between these radii (m). */
   spacingM: 30,
   minR: 45,
@@ -63,8 +67,10 @@ export function reliefComing(f: Faction, p: Pick<Pocket, 'centre' | 'gapAt'>, se
 }
 
 /** Should the ring break out now? (pure: the rule of the header) */
-export function breakoutDue(now: number, t: Pick<Task, 'ringSince'>, p: Pick<Pocket, 'reliefFrom' | 'stockSp'>, relief: boolean): boolean {
+export function breakoutDue(now: number, t: Pick<Task, 'ringSince'>, p: Pick<Pocket, 'reliefFrom' | 'stockSp'>, relief: boolean, joined = false): boolean {
   if (!p.reliefFrom) return false;
+  // (the relief operation has reached the wall from outside: the pocket strikes from inside now — both at once)
+  if (joined) return true;
   const waited = now - (t.ringSince ?? now);
   if (waited >= POCKET_CMD.waitMaxS) return true;
   if (p.stockSp <= 0 && waited >= POCKET_CMD.starveS && !relief) return true;
@@ -83,7 +89,7 @@ export function thinkPockets(world: World, f: Faction, given?: readonly Pocket[]
   const seen = new Set<number>();
   for (const p of pockets) {
     // (sealed, or leaky for leakyAfterS: its ways out all lead through fire and have done for a while)
-    if (p.subject !== f.id || !(p.sealed || now - p.since >= POCKET_CMD.leakyAfterS)) continue;
+    if (p.subject !== f.id || now - p.since < (p.sealed ? POCKET_CMD.sealedAfterS : POCKET_CMD.leakyAfterS)) continue;
     const units = p.units.map((id) => world.unitAlive(id)).filter((u): u is Unit => fit(f, u));
     let t = mine().find((x) => x.pocketId === p.id);
     if (!t) {
@@ -109,7 +115,8 @@ export function thinkPockets(world: World, f: Faction, given?: readonly Pocket[]
     if (t.ring) {
       // The ring follows its body (the pocket shrinks and shifts).
       t.ring = { centre: { ...p.centre }, r: ringR(t.assigned) };
-      if (breakoutDue(now, t, p, reliefComing(f, p, t.id)) && p.reliefFrom) {
+      const joined = board.list.some((x) => x.reliefOf === p.id && !taskOver(x) && x.state !== 'forming' && !!x.party && !!p.gapAt && dist(x.party.front, p.gapAt) <= POCKET_CMD.reliefJoinM);
+      if (breakoutDue(now, t, p, reliefComing(f, p, t.id), joined) && p.reliefFrom) {
         standRing(world, f, t.id, null);
         if (extendAxis(world, f, t.id, p.reliefFrom, { press: true, tempo: 'fast', via: p.gapAt })) {
           t.breakout = true;
