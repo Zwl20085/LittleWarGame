@@ -6,7 +6,7 @@ import { parseScenario, type Scenario } from './scenario';
 
 /** Family "command": two preset armies on a small map under the sim's own HQ and front planners (run.ts). */
 type PairKey = { [K in keyof CmdResult]: CmdResult[K] extends readonly [number, number] ? K : never }[keyof CmdResult];
-const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'slotJumps', 'stuck', 'captured', 'fronts', 'penMax', 'penEnd', 'lostOver', 'behindEnd', 'sealed', 'threatS', 'reserveS', 'counters', 'counterPincers', 'countersDone', 'trades', 'pincersSeen', 'withdrawals', 'closedS', 'caught', 'escaped'];
+const PAIRS: readonly PairKey[] = ['units', 'lost', 'simCoverEnd', 'simCoverMin', 'sectors', 'sectorsOpen', 'coverEnd', 'coverMin', 'gapEnd', 'frontageEnd', 'blobEnd', 'coverS', 'reassign', 'attackShare', 'guardShare', 'idleShare', 'slotJumps', 'stuck', 'captured', 'fronts', 'penMax', 'penEnd', 'lostOver', 'behindEnd', 'sealed', 'threatS', 'reserveS', 'counters', 'counterPincers', 'countersDone', 'trades', 'pincersSeen', 'withdrawals', 'closedS', 'caught', 'escaped'];
 
 /** Every pair as `name0`, `name1` (the two sides) and `name` (their mean), over the runs; offMap is the worst run. */
 function metrics(rs: readonly CmdResult[]): Record<string, number> {
@@ -19,6 +19,9 @@ function metrics(rs: readonly CmdResult[]): Record<string, number> {
   }
   out.gapEndMax = Math.max(...rs.flatMap((r) => r.gapEnd));
   out.offMap = Math.max(...rs.map((r) => r.offMap));
+  out.supplyBlockedS = rs.reduce((a, r) => a + r.supplyBlockedS, 0) / rs.length;
+  out.supplyRecalled = rs.reduce((a, r) => a + r.supplyRecalled, 0) / rs.length;
+  for (const k of ['incomeM', 'supplyPerMin', 'produced', 'meanAmmo', 'stockEnd', 'treasuryM'] as const) out[k] = rs.reduce((a, r) => a + r[k], 0) / rs.length;
   out.ranS = mean(rs.map((r) => r.ranS));
   return out;
 }
@@ -37,6 +40,9 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'blob %', cell: (m) => both(m, 'blobEnd', pct) },
   { head: '60 % cover at s', cell: (m) => both(m, 'coverS', (x) => num(x)) },
   { head: 'reassign /unit/min', cell: (m) => both(m, 'reassign', (x) => num(x, 2)) },
+  { head: 'attacking % of unit-time', cell: (m) => both(m, 'attackShare', pct) },
+  { head: 'home guard %', cell: (m) => both(m, 'guardShare', pct) },
+  { head: 'idle %', cell: (m) => both(m, 'idleShare', pct) },
   { head: 'slot jumps /unit/min', cell: (m) => both(m, 'slotJumps', (x) => num(x, 2)) },
   { head: 'stuck', cell: (m) => both(m, 'stuck', (x) => num(x, 1)) },
   { head: 'taken', cell: (m) => both(m, 'captured', (x) => num(x, 1)) },
@@ -53,6 +59,8 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'pincer closed at s (caught, escaped)', cell: (m) => `${num(m.closedS0)} (${num(m.caught0, 1)}, ${num(m.escaped0, 1)}) / ${num(m.closedS1)} (${num(m.caught1, 1)}, ${num(m.escaped1, 1)})` },
   { head: 'fronts', cell: (m) => both(m, 'fronts', (x) => num(x, 1)) },
   { head: 'off map', cell: (m) => num(m.offMap) },
+  { head: 'M income /min | supply M /min (share %) | produced | ammo % | stock SP | M left', cell: (m) => (m.incomeM > 0 ? `${num(m.incomeM)} | ${num(m.supplyPerMin, 1)} (${num((100 * m.supplyPerMin) / m.incomeM, 1)}) | ${num(m.produced, 1)} | ${num(100 * m.meanAmmo)} | ${num(m.stockEnd)} | ${num(m.treasuryM)}` : '-') },
+  { head: 'axis blocked by supply s / ended so', cell: (m) => `${num(m.supplyBlockedS)} / ${num(m.supplyRecalled, 1)}` },
 ];
 
 function table(rows: readonly FamilyRow<CmdResult>[]): string {

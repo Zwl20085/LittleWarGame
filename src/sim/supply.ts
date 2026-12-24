@@ -1,3 +1,4 @@
+import { worksRefill } from './supplyState';
 import type { Unit } from './types';
 import { hostileMask } from './spatial';
 import { dist, type V2 } from './vec';
@@ -49,6 +50,7 @@ export interface SupplyNode {
 export function supplyTick(world: World, u: Unit, seconds: number): void {
   const s = world.data.rules.supply;
   if (u.fixed) {
+    if (worksRefill(world, u, seconds)) return; // 6.0 stage D: works draw from a stock by the state of their ground (supplyState.ts)
     u.ammo = Math.min(1, u.ammo + s.ammo_regeneration_per_second * seconds);
     return;
   }

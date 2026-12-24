@@ -1,3 +1,4 @@
+import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
 import { bridgeTick } from './bridgeCut';
@@ -16,7 +17,7 @@ import { updateHeight, updateMovement } from './movement';
 import { advanceProduction, normalizedWeights, populationCap, populationOf, scheduleProduction } from './production';
 import { initFronts, thinkFronts } from './fronts';
 import { supplyTick, type SupplyNode } from './supply';
-import { convoySecond } from './convoy';
+import { convoySecond, supplyFlowsOf } from './convoy';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
 import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
@@ -42,13 +43,15 @@ import { DEG, dist } from './vec';
 import { isStructure, leaveStructure, placeStructure } from './structures';
 import { FACTION_COLORS, ROMAN, World } from './world';
 import { scaledData } from './scale';
-import { sampleStats, STATS_SAMPLE_SECONDS } from './stats';
+import { recordRemoval, sampleStats, STATS_SAMPLE_SECONDS } from './stats';
 import { battleSecond } from './events';
 import { aboard, initTransport, railSecond, railTick } from './rail';
 import { tankDesantTick } from './tankDesant';
 import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
 import { newUpgradeState, upgradeSecond } from './upgrades';
+import { supplyStateSecond } from './supplyState';
+import { supplyViewOf, type SupplyView } from './supplyView';
 import { linkedAt, supplyFieldTick } from './supplyField';
 import { SUPPLY_AB } from './supplyTable';
 
@@ -58,6 +61,11 @@ export interface Match {
   /** Player-observed field for fog mode (null in open mode — use `front`). */
   readonly frontView: FrontlineField | null;
   supplyNodes: SupplyNode[][];
+  /** 6.0 stage D: what the supply overlay shows, per faction (supplyView.ts; rebuilt with the nodes). */
+  supplyViews: SupplyView[];
+  /** 6.0 stage D: the hand-overs of the last second, for the eye (convoy.supplyFlowsOf: x, z, unit id, SP, owner each), and the sim time they are of. */
+  supplyFlows?: number[];
+  supplyFlowsAt?: number;
 }
 
 function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
@@ -127,7 +135,7 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
   world.spatial.rebuild(world.aliveUnits);
   const front = new FrontlineField(world, null);
   const frontView = config.infoMode === 'fog' && !config.spectate ? new FrontlineField(world, config.playerSlot) : null;
-  const match: Match = { world, front, frontView, supplyNodes: world.factions.map(() => []) };
+  const match: Match = { world, front, frontView, supplyNodes: world.factions.map(() => []), supplyViews: [] };
   updateVisibility(world);
   return match;
 }
@@ -333,6 +341,8 @@ function economySecond(match: Match): void {
     advanceProduction(world, f, 1);
     convoySecond(world, f);
   }
+  match.supplyFlows = supplyFlowsOf(world); // for the eye only (render/supplyFlows.ts)
+  match.supplyFlowsAt = world.time;
   // 2.2 logistics: settlement stocks fill, units draw from them; economic buildings.
   stockSecond(world, (fi, p) => inSupply(match, fi, p));
   drawSecond(world);
@@ -454,6 +464,7 @@ export function step(match: Match): void {
         else if (fort && fort.occupant === u.id) fort.occupant = null;
         u.fortId = null;
       }
+      recordRemoval(world.stats, u, 'evacuated', -1, world.time); // 6.0 stage D: booked (it was not)
       u.hp = 0;
       continue;
     }
@@ -479,8 +490,14 @@ export function step(match: Match): void {
     updateInfiltration(world); // 3.0 zone of control, contacts, rear reports (infiltration.ts)
   }
   supplyFieldTick(world); // 6.0 stage D: the denial field and the supply trace, one faction per slot (supplyField.ts)
+  if (world.tick % hz === 0) supplyBudgetSecond(world); // what the supply costs: the stewards' reserve (supplyBudget.ts)
+  if (world.tick % hz === 0) supplyStateSecond(world); // ... and what it means for units and parties (supplyState.ts)
   if (world.tick % (2 * hz) === 0) {
     match.supplyNodes = world.factions.map((f) => (f.alive ? convoyNodes(world, f.id) : []));
+    // (one viewer-enemy pair's part per round: supplyView.ts)
+    const nf = world.factions.length;
+    const pair = Math.floor(world.tick / (2 * hz)) % Math.max(1, nf * nf);
+    match.supplyViews = world.factions.map((f) => supplyViewOf(world, f.id, match.supplyViews[f.id], Math.floor(pair / nf) === f.id ? pair % nf : -1));
   }
   for (let i = 0; i < units.length; i++) updateWeapons(world, units[i]);
   for (const apply of world.deferred) apply();

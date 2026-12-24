@@ -24,6 +24,7 @@ import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
 import { flankRow, footHitMul } from './protection';
 import { heldDown, sustainMul } from './squadMorale';
+import { supplyIntervalMul } from './supplyState';
 import { PROTECT_AB } from './squadTable';
 import { chargeMul } from './closeAssault';
 import { beltShellBonus } from './beltWorks';
@@ -229,6 +230,7 @@ function intervalMul(world: World, u: Unit, t: Unit | null = null): number {
   let m = 1;
   if (u.ammo < s.critical_ammo_threshold) m *= s.critical_ammo_interval_multiplier;
   else if (u.ammo < s.low_ammo_threshold) m *= s.low_ammo_interval_multiplier;
+  m = Math.max(m, supplyIntervalMul(world, u)); // 6.0 stage D: the supply state slows fire (not stacked with low ammunition)
   const held = heldDown(u); // 5.2: suppression silences foot troops by state (squadMorale.ts)
   if (held) return m * Math.max(held.interval, groundIntervalMul(world, u)) * (t ? sustainMul(u, t) : 1);
   if (u.moraleState === 'pinned') m *= 1.5;

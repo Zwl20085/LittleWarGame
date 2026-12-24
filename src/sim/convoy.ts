@@ -16,6 +16,7 @@ import { consumptionAhead, missionOf, missionsOf, missionsOn, roundTripS, type M
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
 import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
+import { stateRatio, supplyRefillMul } from './supplyState';
 
 /**
  * Physical supply convoys (user decision 2026-10-02, replaces the abstract relay network):
@@ -176,6 +177,9 @@ function pickDestination(world: World, f: Faction, trucks: Unit[], u: Unit): { f
 const TRUCK_KEY = new WeakMap<Unit, string>();
 /** The key of the mission truck `t` is out for. */
 export const truckMission = (t: Unit): string => TRUCK_KEY.get(t) ?? `${t.frontId}`;
+
+/** How many trucks of `f` are out for mission `key` now (the overlay's flow). */
+export const trucksOutFor = (world: World, f: number, key: string): number => trucksOf(world, f).filter((t) => t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload') && truckMission(t) === key).length;
 
 /** Trucks out for mission `key` (driving to it or standing at it with cargo), without `but`. */
 const outFor = (trucks: readonly Unit[], key: string, but: Unit): Unit[] =>
@@ -656,6 +660,28 @@ const SC_HAND: Unit[] = [];
  * the same rate as at a stock (rearm_per_second × crowding) and all trucks in one area share a
  * per-second cap, so a crowd of trucks in one spot does not stack (V22_SPEC §3.2, §3.5).
  */
+/**
+ * 6.0 stage D (owner's request): every hand-over of this second, for the eye only (render/supplyFlows.ts): five
+ * numbers each (from x, from z, unit id, SP given, owner). Observational: nothing in the sim reads it. Kept per world
+ * for the current second; `supplyFlowsOf` gives the `FLOW_MAX` strongest in a fixed order.
+ */
+const FLOW_MAX = 64;
+const flowLog = new WeakMap<World, { tick: number; list: number[] }>();
+function noteFlow(world: World, at: V2, u: Unit, give: number): void {
+  let fl = flowLog.get(world);
+  if (!fl) flowLog.set(world, (fl = { tick: world.tick, list: [] }));
+  if (fl.tick !== world.tick) { fl.tick = world.tick; fl.list = []; }
+  fl.list.push(at.x, at.z, u.id, give, u.owner);
+}
+export function supplyFlowsOf(world: World): number[] {
+  const fl = flowLog.get(world);
+  if (!fl || fl.tick !== world.tick) return [];
+  const n = fl.list.length / 5;
+  if (n <= FLOW_MAX) return fl.list;
+  const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => fl.list[b * 5 + 3] - fl.list[a * 5 + 3] || fl.list[a * 5 + 2] - fl.list[b * 5 + 2]).slice(0, FLOW_MAX);
+  return idx.flatMap((i) => fl.list.slice(i * 5, i * 5 + 5));
+}
+
 export function convoySecond(world: World, f: Faction): void {
   const l = logisticsRules(world);
   const areaCap = l.convoy_area_cap_per_second_k * armyScale(world);
@@ -722,10 +748,12 @@ export function convoySecond(world: World, f: Faction): void {
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0) continue;
     u.supplied = u.fixed || u.def.id === 'supply_truck' || world.time - u.lastSuppliedAt < CONVOY.suppliedMemorySeconds;
-    u.supplyRatio = u.supplied ? 1 : 0;
+    u.supplyRatio = u.supplied ? stateRatio(u) : 0; // (stage D step 3: FULL 1, STRETCHED 0.5, CUT 0)
     if (!u.fixed) demand += u.def.supplyDemand;
   }
   f.supplyDemand = demand;
+  const rep = world.stats.report.f[f.id];
+  if (rep) { rep.supplyDelivered = tally.delivered; rep.supplyLost = tally.lost; }
 }
 
 /**
@@ -742,25 +770,37 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
   const key = cellKey(at, l.convoy_area_cell_m);
   const used = areaUsed.get(key) ?? 0;
   const reach = truckReach(world);
-  const near = world.spatial.query(at.x, at.z, reach, SC_HAND)
-    .filter((u) => u.owner === f.id && drawsAmmo(u) && dist(u.pos, at) <= reach)
+  // Stage D (`SUPPLY_AB.carriers`), feeding a body IN CONTACT. Before: a unit that had fired lately took nothing, and
+  // nothing went beyond 80 m, so a fighting line 110 m ahead of its trucks ran down to the rearm band. Now: carriers
+  // go forward to squads within carryM that are not held down (at carryShare of the rate: one fire team at a time);
+  // and a unit in contact that nobody has hit for quietHitS draws as one out of contact.
+  const carry = SUPPLY_AB.carriers ? SUPPLY_FEED.carryM : 0;
+  const near = world.spatial.query(at.x, at.z, Math.max(reach, carry), SC_HAND)
+    .filter((u) => u.owner === f.id && drawsAmmo(u) && dist(u.pos, at) <= Math.max(reach, carry))
     .sort((a, b) => a.ammo - b.ammo || a.id - b.id);
-  const eff = SUPPLY_AB.handover ? 1 : crowdEfficiency(l, near.filter((u) => u.ammo < 0.999 && !inContact(world, u)).length);
+  const eff = SUPPLY_AB.handover ? 1 : crowdEfficiency(l, near.filter((u) => u.ammo < 0.999 && !inContact(world, u) && dist(u.pos, at) <= reach).length);
   let budget = Math.min(budget0, Math.max(0, areaCap - used));
   let given = 0;
   for (const u of near) {
-    // 2.2 supply round: a unit in a firefight takes nothing from the truck (it must pull back to rearm).
-    if (inContact(world, u)) continue;
+    const fighting = inContact(world, u);
+    const here = dist(u.pos, at) <= reach;
+    let share = 1;
+    if (carry > 0) {
+      const heldDown = u.moraleState !== 'normal' || u.routing;
+      if (fighting && world.time - u.lastDamagedAt < SUPPLY_FEED.quietHitS) { if (heldDown) continue; share = SUPPLY_FEED.carryShare; }
+      if (!here) { if (heldDown || u.ammo >= SUPPLY_FEED.carryBelow) continue; share = SUPPLY_FEED.carryShare; }
+    } else if (fighting || !here) continue; // 2.2 supply round: a unit in a firefight takes nothing from the truck (it must pull back to rearm)
     u.lastSuppliedAt = world.time;
     const need = ammoNeed(u);
     if (need <= 0 || budget <= 1e-9) continue;
     // (its own rate once a second, however many trucks and dumps stand round it)
     const had = got.get(u.id) ?? 0;
-    const give = Math.min(need, rearmRate(l, u) * eff * u.def.supplyDemand - had, budget);
+    const give = Math.min(need, rearmRate(l, u) * eff * share * supplyRefillMul(u) * u.def.supplyDemand - had, budget);
     if (give <= 0) continue;
     got.set(u.id, had + give);
     u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
     noteGiven(u, give);
+    noteFlow(world, at, u, give);
     budget -= give;
     given += give;
   }

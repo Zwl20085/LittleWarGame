@@ -1,3 +1,4 @@
+import { cutAt } from './supplyState';
 import { onSector } from './sectorTable';
 import { populationCap, populationOf } from './production';
 import type { Faction, Front, Personality, Posture, Unit } from './types';
@@ -156,6 +157,7 @@ function balanceReserves(world: World, f: Faction, strength: ReadonlyMap<number,
   }
   // 2.1: a front under a binding order (a zone garrison) lends no troops.
   if (hot === calm || boundOrder(calm) || (pressure.get(hot.id) ?? 0) < 1.2 || (pressure.get(calm.id) ?? 0) > 0.5) return;
+  if (cutAt(world, f.id, hot.front)) return; // 6.0 stage D: nobody is sent into ground that is cut off (supplyState.ts)
   const movable: Unit[] = [];
   for (const u of world.unitsOf(f.id)) {
     if (u.frontId === calm.id && u.hp > 0 && !u.fixed && !u.manual && !u.spearhead && u.opRole === 'line'

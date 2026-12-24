@@ -1,3 +1,4 @@
+import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
 import { buildCost, buildingsAt, canBuild, econCounts, econRules, freeEconSlot, startBuilding } from './econ';
 import { enemyDistance } from './frontai';
@@ -101,6 +102,8 @@ function investKind(world: World, f: Faction, p: Place): EconKind {
   const c = econCounts(world, f.id);
   const ruin = buildingsAt(world, p.id).find((b) => b.ruined);
   if (ruin) return ruin.kind;
+  // 6.0 stage D: supply is what the army lacks: build what raises intake (a depot here, else M income: paid intake is a share of it)
+  if (supplyBinds(f)) return buildingsAt(world, p.id).some((b) => b.kind === 'depot') ? 'factory' : 'depot';
   const kinds: EconKind[] = ['factory', 'recruit'];
   const hasDepot = buildingsAt(world, p.id).some((b) => b.kind === 'depot');
   if (!hasDepot && placeEfficiency(world, p, f.id) < 0.75) kinds.push('depot');
@@ -146,7 +149,7 @@ export function thinkInvestment(world: World, f: Faction): void {
   const fromFund = fund.p + 1e-9 >= cost.p && fund.m + 1e-9 >= cost.m;
   const keep = 1 / Math.max(0.5, appetite);
   const reserveP = full ? 0 : ECON_AI.reserveP * keep;
-  const reserveM = full ? 0 : ECON_AI.reserveM * keep;
+  const reserveM = (full ? 0 : ECON_AI.reserveM * keep) + supplyReserveM(f); // 6.0 stage D: and the shells of the next minute
   if (!fromFund && (f.p < cost.p + reserveP || f.m < cost.m + reserveM)) return;
   if (fromFund) {
     // Release the fund into the stock for the atomic spend; what is left over stays set aside.

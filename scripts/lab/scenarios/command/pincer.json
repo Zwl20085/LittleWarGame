@@ -17,5 +17,11 @@
    "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -330, "z": 0}},
               {"side": 1, "units": {"infantry": 40, "mg": 6, "mortar": 3}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}},
               {"side": 1, "units": {"infantry": 12, "mg": 2}, "at": {"x": -250, "z": 0}},
-              {"side": 1, "units": {"medium_tank": 12}, "at": {"x": 520, "z": 0}}]}
+              {"side": 1, "units": {"medium_tank": 12}, "at": {"x": 520, "z": 0}}]},
+  {"id": "pincer-pocket", "note": "a real pocket: East's detachment of 20 stands forward in a salient (West's middle village), East's line is thin and far; West (2:1) closes a pincer behind the detachment at 20 s. Does the supply field list the pocket, and does the cut-off body ring and break out (pocketCommand.ts)?", "map": "open", "durationS": 240, "expect": {"offMap": [0, 0]},
+   "placeOwners": {"v0_2": 1},
+   "orders": [{"side": 0, "atS": 5, "kind": "pincer", "from": {"x": -380, "z": -400}, "from2": {"x": -380, "z": 400}, "to": {"x": 80, "z": 0}, "share": 0.9}],
+   "armies": [{"side": 0, "units": {"infantry": 70, "mg": 10, "medium_tank": 8, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -560, "z": 0}},
+              {"side": 1, "units": {"infantry": 16, "mg": 4, "medium_tank": 2, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 450, "z": 0}},
+              {"side": 1, "units": {"infantry": 22, "mg": 4, "medium_tank": 2}, "at": {"x": -220, "z": 0}}]}
 ]

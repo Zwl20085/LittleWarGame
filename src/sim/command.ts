@@ -1,3 +1,4 @@
+import { supplyAggression } from './supplyState';
 import { sectorHolds } from './sectors';
 import { setOwnClock } from './unitIntent';
 import { claim, takeable } from './unitIntent';
@@ -168,7 +169,7 @@ function assessMood(world: World, f: Faction): void {
   hc.need = clamp01(Math.max(full, (army / income - EAGER.rebuildLo) / (EAGER.rebuildHi - EAGER.rebuildLo)));
   const relW = clamp01((rel - EAGER.relLo) / (EAGER.relHi - EAGER.relLo));
   const idleShare = line > 0 ? idle / line : 0;
-  hc.aggression = clamp01(full * (0.4 + 0.6 * relW) + (hc.fullness > EAGER.fullLo ? 0.3 * idleShare : 0));
+  hc.aggression = clamp01(full * (0.4 + 0.6 * relW) + (hc.fullness > EAGER.fullLo ? 0.3 * idleShare : 0)) * supplyAggression(world, f); // 6.0 stage D: lowered by the army's supply state
   chooseFinishTarget(world, f, army, known);
   assessFinisher(world, f, army, known);
 }
@@ -412,7 +413,11 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
     // 6.0: a town on the line that a manned sector holds is that sector's (thickening, the reserve and the fall-back
     // are the defender's ladder's): no garrison is taken off the line for it.
     if (sectorHolds(f, d.pos)) { d.assigned = count; continue; }
-    if ((have >= want && count >= HQ.minGarrison) || tied >= budget) {
+    // (a side that strips its garrisons to the minimum (`cut`: a finisher, a duel) does not send more than the minimum
+    // either: it sent them up to `want`, stripped the surplus at the next think and sent them again; command lab:
+    // 0.07 - 0.17 role changes per unit-minute)
+    const enough = (): boolean => (cut ? count >= HQ.minGarrison : have >= want && count >= HQ.minGarrison) || tied >= budget;
+    if (enough()) {
       d.assigned = count;
       continue;
     }
@@ -425,7 +430,7 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
       .sort((a, b) => dist(a.pos, d.pos) - dist(b.pos, d.pos));
     const sent: Unit[] = [];
     for (const u of pool) {
-      if ((have >= want && count >= HQ.minGarrison) || tied >= budget) break;
+      if (enough()) break;
       if (!claim(u, 'detach')) continue;
       sent.push(u);
       u.opRole = 'garrison';

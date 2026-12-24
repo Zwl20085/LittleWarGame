@@ -42,7 +42,7 @@ export function reportSignature(world: World, view: ReportView): string {
   const r = world.stats?.report;
   if (!r) return 'none';
   const parts: (string | number)[] = [lang(), view.viewer ?? -1, view.mode, view.final ? 1 : 0, r.captures.length, r.captures[r.captures.length - 1]?.t ?? 0];
-  for (const f of r.f) parts.push(f.producedTotal, f.lostTotal, f.killsTotal, f.worksLost, f.worksKilled, f.captured, f.placesLost);
+  for (const f of r.f) parts.push(f.producedTotal, f.lostTotal, f.killsTotal, f.worksLost, f.worksKilled, f.captured, f.placesLost, f.prisonersTaken ?? 0, f.prisonersLost ?? 0, Math.round((f.supplyDelivered ?? 0) / 20), Math.round(f.supplyLost ?? 0));
   // The chart's right edge follows the clock even with no new loss.
   parts.push(Math.floor(world.time / r.bucketS));
   return parts.join(',');
@@ -166,7 +166,7 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
   // Summary: one row per side.
   const th = (key: string, tip?: string): HTMLElement => h('th', { class: 'num', title: tip ? t(tip) : undefined }, t(key));
   body.append(h('table', { class: 'rep-table rep-summary' },
-    h('thead', {}, h('tr', {}, h('th', {}, t('rep.side')), th('rep.produced'), th('rep.lost'), th('rep.kills'), th('rep.ratio', 'rep.ratioTip'), th('rep.value', 'rep.valueTip'), th('rep.places'), th('rep.works', 'rep.worksTip'))),
+    h('thead', {}, h('tr', {}, h('th', {}, t('rep.side')), th('rep.produced'), th('rep.lost'), th('rep.kills'), th('rep.ratio', 'rep.ratioTip'), th('rep.value', 'rep.valueTip'), th('rep.places'), th('rep.works', 'rep.worksTip'), th('rep.prisoners', 'rep.prisonersTip'), th('rep.supply', 'rep.supplyTip'))),
     h('tbody', {}, ...ids.map((id) => {
       const f = r.f[id];
       const fac = world.factions[id];
@@ -178,7 +178,9 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
         h('td', { class: 'num' }, ratioText(f.killsTotal, f.lostTotal)),
         h('td', { class: 'num' }, String(Math.round(f.lostValue))),
         h('td', { class: 'num' }, `+${f.captured} / −${f.placesLost}`),
-        h('td', { class: 'num' }, `${f.worksLost} / ${f.worksKilled}`));
+        h('td', { class: 'num' }, `${f.worksLost} / ${f.worksKilled}`),
+        h('td', { class: 'num' }, `${f.prisonersTaken ?? 0} / ${f.prisonersLost ?? 0}`),
+        h('td', { class: 'num' }, `${Math.round(f.supplyDelivered ?? 0)} / ${Math.round(f.supplyLost ?? 0)}`));
     }))));
 
   const sideCols = (pick: (f: FactionReport) => Readonly<Record<string, number | undefined>>): Column[] =>

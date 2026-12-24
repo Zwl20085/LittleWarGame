@@ -324,6 +324,7 @@ export class MinimapPanel {
     }
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
+    if (this.ctx.renderer.layers.supply) this.drawSupply(g);
     const corners = this.ctx.renderer.rig.viewCorners();
     if (corners.length === 4) {
       g.strokeStyle = '#f4ecd9';
@@ -339,7 +340,37 @@ export class MinimapPanel {
       l.el.setAttribute('aria-pressed', String(on));
     }
   }
+
+  /** 6.0 stage D: feed routes by state (wider with more trucks out), forward dumps and pocket outlines (sim/supplyView.ts). */
+  private drawSupply(g: CanvasRenderingContext2D): void {
+    const sv = this.ctx.match.supplyViews?.[this.ctx.playerId];
+    if (!sv) return;
+    const k = this.scale;
+    for (const r of sv.routes) {
+      if (r.pts.length < 2) continue;
+      g.strokeStyle = SUPPLY_MINI[r.state];
+      g.lineWidth = 1 + Math.min(2, 0.3 * r.flow);
+      g.setLineDash(r.state === 0 ? [] : [3, 2]);
+      g.beginPath();
+      r.pts.forEach((p, n) => (n === 0 ? g.moveTo(p.x * k, p.z * k) : g.lineTo(p.x * k, p.z * k)));
+      g.stroke();
+    }
+    for (const p of sv.pockets) {
+      g.strokeStyle = p.own ? SUPPLY_MINI[2] : SUPPLY_MINI[0];
+      g.lineWidth = 1.5;
+      g.setLineDash(p.sealed ? [] : [2, 2]);
+      g.beginPath();
+      for (let n = 0; n + 3 < p.edges.length; n += 4) { g.moveTo(p.edges[n] * k, p.edges[n + 1] * k); g.lineTo(p.edges[n + 2] * k, p.edges[n + 3] * k); }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.fillStyle = '#e0c070';
+    for (const d of sv.dumps) g.fillRect(d.at.x * k - 1.5, d.at.z * k - 1.5, 3, 3);
+  }
 }
+
+/** 6.0 stage D: the supply overlay's inks on the minimap (as render/selectionOverlays.ts). */
+const SUPPLY_MINI = ['#7fbf6a', '#e0a040', '#c8463c'] as const;
 
 /** '#rrggbb' (or '#rgb') → [r, g, b]; anything else → mid grey. */
 function hexRgb(hex: string): [number, number, number] {

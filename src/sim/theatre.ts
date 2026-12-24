@@ -1,3 +1,4 @@
+import { DEFENCE, DEFENCE_AB, pressLevel } from './defenceTable';
 import { deadCapital, maneuvering } from './doctrine';
 import { frontMayAttack } from './sectorAxis';
 import { isCommander } from './formulas';
@@ -324,7 +325,11 @@ export const garrisonsZone = (s: Front): boolean => zoneGarrisons.has(s);
 /** Not in the middle of something a merge would break. */
 function mergeable(world: World, f: Faction, s: Front): boolean {
   return !zoneGarrisons.has(s) && world.time - metaOf(world, s).createdAt >= THEATRE.minAgeS && !maneuvering(s) && s.opPhase !== 'assault'
-    && !(s.op === 'siege' && s.opPhase !== '') && !isRecalled(f, s) && !defendingHome(s) && !counterStrikes.has(s);
+    && !(s.op === 'siege' && s.opPhase !== '') && !isRecalled(f, s) && !defendingHome(s) && !counterStrikes.has(s)
+    // 6.0: not while the defender's ladder answers a serious threat: a merge takes every unit of a front, and its
+    // operational reserve with it, to another front in the middle of the answer (command lab: 40 of 80 units changed
+    // front once a run with the ladder on, 12 with it off).
+    && !(DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && pressLevel(f) >= DEFENCE.frontsHoldLevel);
 }
 
 /** At most one structural change; true if one was made. */

@@ -1,3 +1,4 @@
+import { tallyOf } from './supplyDumps';
 import { worksProtect } from './works';
 import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
 import { smallArmsMul } from './infantryFire';
@@ -93,6 +94,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
   if (u.hp > 0) return;
   u.hp = 0;
+  if (u.def.id === 'supply_truck' && u.cargo > 0) tallyOf(world, u.owner).lost += u.cargo; // 6.0 stage D: the battle report's supply lost
   const f = world.factions[u.owner];
   if (!u.fixed && f.alive) {
     if (world.data.rules.victory.resolve_enabled) f.resolve = Math.max(0, f.resolve - u.def.population * world.data.rules.victory.destroyed_population_resolve_multiplier);
@@ -231,6 +233,10 @@ export function resolveBlast(
   damageEconAt(world, at, worksR, (kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage) * COMBAT.heTargetMul.fort);
 }
 
+/** Who last shelled a work (6.0 stage D: what stood on a sunk pontoon is credited to him: pontoon.sink). */
+const fortHitBy = new WeakMap<Fort, number>();
+export const lastFortAttacker = (f: Fort): number => fortHitBy.get(f) ?? -1;
+
 function damageFort(world: World, f: Fort, at: V3, radius: number, damage: number, attackerOwner: number): void {
   if (f.hp <= 0) return;
   const d = Math.hypot(f.pos.x - at.x, f.pos.z - at.z);
@@ -243,6 +249,7 @@ function damageFort(world: World, f: Fort, at: V3, radius: number, damage: numbe
     return;
   }
   f.hp -= damage * fall * COMBAT.heTargetMul.fort;
+  if (attackerOwner >= 0) fortHitBy.set(f, attackerOwner);
   if (f.hp <= 0) {
     f.hp = 0;
     const occ = world.unitAlive(f.occupant);

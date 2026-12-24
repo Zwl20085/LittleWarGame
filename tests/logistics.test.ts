@@ -50,7 +50,7 @@ describe('2.2 logistics: settlement stocks', () => {
 
   it('logistics fill stocks up to their cap and never beyond; a captured place loses its stock', () => {
     const { w } = makeWorld();
-    for (const f of w.factions) f.logistics = 1e6; // flood: caps must hold
+    for (const f of w.factions) { f.logistics = 1e6; f.m = 1e9; f.incomeM = 1e9; } // flood: caps must hold (6.0 stage D: intake beyond the free base is bought with M, so M floods too)
     for (let i = 0; i < 5; i++) stockSecond(w, () => true);
     for (const p of w.places) if (placeOwner(w, p) >= 0) expect(p.stock).toBeCloseTo(stockCap(w, p), 6);
     const town = ownTown(w, 0);

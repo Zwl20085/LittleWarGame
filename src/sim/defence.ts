@@ -1,3 +1,4 @@
+import { feedHit } from './supplyState';
 import { routeContract } from './sectorAxis';
 import { cancelAxisTask, openAxisTask } from './drawnAxis';
 import { createDefenceBoard, DEFENCE, DEFENCE_AB, type DefenceBoard, type OpReserve, type ThreatRecord } from './defenceTable';
@@ -216,7 +217,10 @@ export function detect(world: World, f: Faction, b: SectorBoard, dealt: boolean)
     t.contact = ss.some((s) => lanes.get(s.id)!.lead - s.shiftM <= DEFENCE.contactM);
     const i0 = idx.get(ss[0].id)!;
     const i1 = idx.get(ss[ss.length - 1].id)!;
-    const gave = (s: Sector): boolean => (now - s.fellAt <= DEFENCE.pocketMemoryS && s.shiftM <= -SECTORS.shiftStepM) || lanes.get(s.id)!.lead - s.shiftM <= -DEFENCE.pocketLeadM;
+    // (the third: a sector that slid back without a fall-back of its own (nobody of ours left on the line, or bent
+    // back by its neighbour: sectorContact) with the enemy's lead in the ground it left is a penetration all the same)
+    const gave = (s: Sector): boolean => (now - s.fellAt <= DEFENCE.pocketMemoryS && s.shiftM <= -SECTORS.shiftStepM) || lanes.get(s.id)!.lead - s.shiftM <= -DEFENCE.pocketLeadM
+      || (s.shiftM <= -SECTORS.shiftStepM && lanes.get(s.id)!.lead <= -DEFENCE.pocketLeadM);
     let p0 = -1;
     let p1 = -1;
     for (let i = Math.max(0, i0 - 1); i <= Math.min(list.length - 1, i1 + 1); i++) {
@@ -272,7 +276,7 @@ export function detect(world: World, f: Faction, b: SectorBoard, dealt: boolean)
     t.ownAll = t.own + res;
     const level: ThreatRecord['level'] = t.confirmedAt === 0 ? 0
       : t.contact && t.strength >= Math.max(1, t.ownAll) * DEFENCE.tradeRatio ? 3
-        : t.contact || t.strength >= Math.max(1, t.own) * DEFENCE.seriousRatio || (t.pocket.length > 0 && t.feedM <= DEFENCE.feedNearM) ? 2 : 1;
+        : t.contact || t.strength >= Math.max(1, t.own) * DEFENCE.seriousRatio || (t.pocket.length > 0 && t.feedM <= DEFENCE.feedNearM) || feedHit(world, f.id, t.leadPos) ? 2 : 1; // feedHit: 6.0 stage D, supplyState.ts
     if (level > t.level) { t.level = level; t.levelAt = now; }
     else if (level < t.level) {
       // Down only after it has read lower for levelDownS (`seenLowAt` is kept in levelAt of the lower reading).
@@ -348,10 +352,14 @@ function pincer(world: World, f: Faction, d: DefenceBoard, list: readonly Sector
   const [a, c] = pair;
   const ia = Math.max(...a.sectors.map((id) => list.findIndex((s) => s.id === id)), at(a));
   const ic = Math.min(...c.sectors.map((id) => list.findIndex((s) => s.id === id)).filter((i) => i >= 0), at(c));
-  const salient = list.slice(ia + 1, Math.max(ia + 1, ic));
+  // The salient is what stood between the arms when the pincer was first seen: a sector an arm has turned into
+  // since is still to be taken out with it (it was dropped, and left standing when the rest went back).
+  const nowBetween = list.slice(ia + 1, Math.max(ia + 1, ic));
+  const kept = cur && cur.a === a.id && cur.b === c.id ? (cur.between ?? []) : [];
+  const salient = list.filter((s) => nowBetween.includes(s) || kept.includes(s.id));
   const gap = a.leadPos && c.leadPos ? dist(a.leadPos, c.leadPos) : Infinity;
   if (!cur || cur.a !== a.id || cur.b !== c.id) {
-    d.pincer = { a: a.id, b: c.id, salient: salient.map((s) => s.id), since: now, gapM: gap, closing: 0, at: now, withdrawn: false };
+    d.pincer = { a: a.id, b: c.id, salient: salient.map((s) => s.id), between: salient.map((s) => s.id), since: now, gapM: gap, closing: 0, at: now, withdrawn: false };
     countSector('pincerSeen');
     d.pincersSeen++;
     world.note(f.id, 'log.enemyPincer', { point: (salient[Math.floor(salient.length / 2)] ? a.place : c.place) ?? '' }, 'warn');

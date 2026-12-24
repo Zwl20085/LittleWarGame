@@ -485,6 +485,8 @@ export interface Faction {
   engJobs?: import('./engineerJobs').EngineerJobView[];
   incomeP: number;
   incomeM: number;
+  /** 6.0 stage D step 4: M spent on supply entering the stocks, over the match (settlements.stockSecond). */
+  supplyPaid?: number;
   overflowWarnAt: number;
   hqProgress: Record<number, number>;
   lostUnits: number;

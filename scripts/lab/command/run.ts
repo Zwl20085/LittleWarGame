@@ -1,3 +1,8 @@
+import { pocketsOf } from '../../../src/sim/supplyField';
+import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
+import { supplyVerdict } from '../../../src/sim/supplyState';
+import { totalStock } from '../../../src/sim/settlements';
+import { taskOver, type Task } from '../../../src/sim/tasks';
 import { writeSync } from 'node:fs';
 import type { GameData } from '../../../src/data/types';
 import { frontById } from '../../../src/sim/frontref';
@@ -38,6 +43,14 @@ export interface CmdResult {
   /** Changes of front, task, role or directive place per unit per minute; and moves of a unit's formation slot by more than CMD.slotJumpM per unit per minute. */
   readonly reassign: Pair;
   readonly slotJumps: Pair;
+  /**
+   * Shares of the armed mobile units' time (sampled once a second): attacking (in a party — axis, counter-stroke, shoulder,
+   * arrow, crossing — or free in a front that pushes), at the capital (home guard / garrison role), and idle (no mission
+   * through the door, no garrison or occupation role, in a front that does not push).
+   */
+  readonly attackShare: Pair;
+  readonly guardShare: Pair;
+  readonly idleShare: Pair;
   /** Units standing at the end: not moved CMD.stuckMoveM in CMD.stuckS s, more than CMD.stuckSlotM from their slot, not in a fight. */
   readonly stuck: Pair;
   /** Places taken from the other side or from nobody, at the end. */
@@ -67,6 +80,16 @@ export interface CmdResult {
   readonly fronts: Pair;
   /** Units off the map or at a not-a-number place at any time (must be 0). */
   readonly offMap: number;
+  /** 6.0 stage D (realSupply scenarios): seconds an axis task of any side was blocked by supply (culminated / noSupply / cutOff), and axis tasks the HQ ended while so blocked. */
+  readonly supplyBlockedS: number;
+  readonly supplyRecalled: number;
+  /** 6.0 stage D (production scenarios), mean of the two sides: M income per minute at the end, M paid for supply per minute over the run, units produced, and the mean ammunition of the armed mobile units over the second half. */
+  readonly incomeM: number;
+  readonly supplyPerMin: number;
+  readonly produced: number;
+  readonly meanAmmo: number;
+  readonly stockEnd: number;
+  readonly treasuryM: number;
   /** Game seconds run (shorter than the scenario's when a capital fell). */
   readonly ranS: number;
 }
@@ -201,9 +224,19 @@ function opsLine(w: World, f: Faction, t: number): string {
   });
   const d = f.command.defence;
   const res = (d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ');
-  const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `T${x.id}:L${x.level}${x.contact ? 'c' : ''} ${x.units}u pocket ${x.pocket.length} depth ${Math.round(x.depthM)}`).join(' ');
+  const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `T${x.id}:L${x.level}${x.contact ? 'c' : ''} ${x.units}u s${Math.round(x.strength)}:own${Math.round(x.own)}:all${Math.round(x.ownAll)} sec${x.sectors.length} pocket ${x.pocket.length} depth ${Math.round(x.depthM)}`).join(' ');
   const ops = (f.command.sectors?.ops ?? []).map((o) => `${o.kind}:${o.state}`).join(' ');
-  return `t=${Math.round(t)} F${f.id} ops[${ops}] axes[${axes.join(' | ')}] res[${res}] thr[${thr}] free ${attackForce(w, f).length}\n`;
+  // Units on the enemy's half that no mission sent there: who are they and where is their front's line?
+  const over = w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.intent && u.primary !== null && (f.id === 0 ? 1 : -1) * (u.pos.x - CMD_MAP.centre.x) > 40);
+  const o0 = over[0];
+  const of0 = o0 ? f.fronts.find((x) => x.id === o0.frontId) : undefined;
+  const overS = o0 ? ` over ${over.length} [${o0.def.id} ${o0.opRole} ${o0.behavior} ${o0.status} sp=${!!o0.spearhead} man=${!!o0.manual} front ${of0 ? `${of0.order.kind}/${of0.posture}/${of0.mode}/${of0.reason} line (${Math.round(of0.front.x - CMD_MAP.centre.x)},${Math.round(of0.front.z - CMD_MAP.centre.z)}) slot ${of0.slots[o0.id] ? Math.round(of0.slots[o0.id].x - CMD_MAP.centre.x) : '-'}` : '?'}]` : '';
+  const pk = pocketsOf(w, f.id, true).map((p) => `${p.sealed ? 'sealed' : 'leaky'}:${p.units.length}u@(${Math.round(p.centre.x - CMD_MAP.centre.x)},${Math.round(p.centre.z - CMD_MAP.centre.z)})${p.reliefFrom ? ' relief' : ''}`).join(' ');
+  const pt = f.command.tasks.list.filter((x) => x.pocketId !== undefined).map((x) => `#${x.id}:${x.state}:${x.ring ? 'ring' : x.breakout ? 'breakout' : '-'}:${x.assigned}u`).join(' ');
+  const ht = f.command.homeThreat;
+  const gs = w.unitsOf(f.id).filter((u) => u.hp > 0 && u.opRole === 'garrison');
+  const home = `home[${ht.active ? 'A' : '-'}${ht.alert ? 'L' : '-'} enemy ${Math.round(ht.enemy)} aimed ${Math.round(ht.aimed)} garr ${Math.round(ht.garrison)} guards ${gs.length} (${gs.filter((u) => u.def.id === 'mg' || u.def.id === 'at_gun').length} crew) recall ${ht.recall.length}]`;
+  return `t=${Math.round(t)} F${f.id} ${home} ops[${ops}] axes[${axes.join(' | ')}] res[${res}] thr[${thr}] free ${attackForce(w, f).length}${overS} pockets[${pk}] pocketTasks[${pt}]\n`;
 }
 
 const NOT_ARMS = new Set(['howitzer', 'mortar', 'supply_truck', 'commander']);
@@ -246,7 +279,11 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   for (const a of sc.armies) placeArmy(m, a, counts[a.side]);
   w.spatial.rebuild(w.aliveUnits);
   const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
-  for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] = true;
+  if (!sc.production) for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] = true;
+  let ammoSum = 0;
+  let ammoN = 0;
+  let incomeSum = 0;
+  let incomeN = 0;
   const first = w.objectives.map((o) => o.owner);
   const start = w.time;
   // The units the scenario put on the map (the HQ may add a commander of its own later: not counted).
@@ -254,14 +291,28 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const n0 = pair((f) => mine.filter((u) => u.owner === f).length);
   const watch = new Map<number, Watch>();
   const slotOf = (u: Unit): V2 | null => frontById(w.factions[u.owner], u.frontId)?.slots[u.id] ?? null;
+  const frontWriters = new Map<string, number>();
+  if (process.env.LAB_CMD_DEBUG) for (const u of w.aliveUnits) {
+    let v = u.frontId;
+    Object.defineProperty(u, 'frontId', { get: () => v, set: (x: number) => { if (x !== v) { const fr = (new Error().stack ?? '').split('\n').slice(2, 4).map((l) => l.trim().split(' ')[1] + ':' + (l.match(/:(\d+):\d+\)?$/)?.[1] ?? '')).join('<'); frontWriters.set(fr, (frontWriters.get(fr) ?? 0) + 1); } v = x; }, enumerable: true, configurable: true });
+  }
+  if (process.env.LAB_CMD_DEBUG) for (const u of w.aliveUnits) {
+    let v = u.opRole;
+    Object.defineProperty(u, 'opRole', { get: () => v, set: (x: typeof v) => { if (x !== v && (x === 'garrison' || v === 'garrison')) { const fr = `${v}>${x} ` + (new Error().stack ?? '').split('\n').slice(2, 5).map((l) => l.trim().split(' ')[1] + ':' + (l.match(/:(\d+):\d+\)?$/)?.[1] ?? '')).join('<'); frontWriters.set(fr, (frontWriters.get(fr) ?? 0) + 1); } v = x; }, enumerable: true, configurable: true });
+  }
   for (const u of w.aliveUnits) watch.set(u.id, { last: { ...u.pos }, front: u.frontId, task: u.taskId, role: u.opRole, place: u.opObjective, slot: slotOf(u), ref: { ...u.pos }, refAt: w.time });
   const reassign = [0, 0];
   const whyCount = new Map<string, number>();
   const jumps = [0, 0];
   const unitS = [0, 0];
+  const share = [[0, 0, 0, 0], [0, 0, 0, 0]];
   const series: Sample[][] = [[], []];
   const coverS = [sc.durationS, sc.durationS];
   let offMap = 0;
+  let supplyBlockedS = 0;
+  const blockedNow = new Set<Task>();
+  let supplyRecalled = 0;
+  if (sc.realSupply) for (const u of w.aliveUnits) u.ammo = sc.startAmmo;
   const penMax = [0, 0];
   const pen = (f: number): number => {
     // The other side's third most forward unit over the middle line.
@@ -279,7 +330,11 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     w.fx.length = 0;
     if (w.tick % w.tickHz !== 0) continue;
     const t = w.time - start;
-    w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
+    if (!sc.production) w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
+    else {
+      for (const f of w.factions.slice(0, 2)) { incomeSum += f.incomeM; incomeN++; }
+      if (w.time - start >= sc.durationS / 2) for (const u of w.aliveUnits) if (u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck' && u.owner < 2) { ammoSum += u.ammo; ammoN++; }
+    }
     for (const o of pending.filter((x) => t >= x.atS)) {
       pending.splice(pending.indexOf(o), 1);
       const g = giveOrder(w, o);
@@ -299,9 +354,18 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
         }
       }
     }
+    if (sc.realSupply) {
+      let any = false;
+      for (const f of w.factions) for (const t of f.command.tasks.list) {
+        if (t.kind !== 'axis') continue;
+        const v = supplyVerdict(t);
+        if (v && !taskOver(t)) { any = true; blockedNow.add(t); } else if (blockedNow.has(t) && taskOver(t)) { blockedNow.delete(t); supplyRecalled++; } else if (!v) blockedNow.delete(t);
+      }
+      if (any) supplyBlockedS++;
+    }
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
-      u.ammo = 1;
+      if (!sc.realSupply) u.ammo = 1;
       if (!(u.pos.x >= 0 && u.pos.x <= w.terrain.width && u.pos.z >= 0 && u.pos.z <= w.terrain.depth)) offMap++;
       const k = watch.get(u.id);
       if (!k || u.owner > 1) continue;
@@ -322,6 +386,40 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       if (Math.hypot(u.pos.x - k.ref.x, u.pos.z - k.ref.z) > CMD.stuckMoveM) { k.ref = { x: u.pos.x, z: u.pos.z }; k.refAt = w.time; }
     }
     if (process.env.LAB_CMD_DEBUG && Math.abs(t - sc.durationS) < 0.6) writeSync(2, `reassign why: ${[...whyCount].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
+    if (Math.abs(t - Math.round(t)) < 0.03) for (const f of w.factions) {
+      if (f.id > 1) continue;
+      const acc = share[f.id];
+      for (const u of w.unitsOf(f.id)) {
+        if (u.hp <= 0 || u.primary === null || u.fixed) continue;
+        acc[0]++;
+        const fr = f.fronts.find((x) => x.id === u.frontId);
+        const pushing = !!fr && (fr.mode === 'push' || fr.mode === 'breakthrough');
+        if (u.intent && u.intent.owner === 'home') acc[2]++;
+        else if (u.intent && u.intent.owner !== 'sector' && u.intent.owner !== 'reserve' && u.intent.owner !== 'works') acc[1]++;
+        else if (u.intent) continue;
+        else if (u.opRole !== 'line') acc[2]++;
+        else if (pushing) acc[1]++;
+        else acc[3]++;
+      }
+    }
+    if (process.env.LAB_CMD_DEBUG && Math.abs(t - Math.round(t)) < 0.03) for (const f of w.factions) {
+      // Share of the armed units that are attacking: in a party (axis, counter-stroke, arrow) or free in a front that pushes.
+      const acc = ((globalThis as { atk?: number[][] }).atk ??= [[0, 0, 0, 0], [0, 0, 0, 0]])[f.id];
+      for (const u of w.unitsOf(f.id)) {
+        if (u.hp <= 0 || u.primary === null || u.fixed) continue;
+        acc[0]++;
+        const fr = f.fronts.find((x) => x.id === u.frontId);
+        if (u.intent && u.intent.owner !== 'sector' && u.intent.owner !== 'reserve') acc[1]++;
+        else if (u.intent) acc[u.intent.owner === 'sector' ? 2 : 3]++;
+        else if (fr && (fr.mode === 'push' || fr.mode === 'breakthrough')) acc[1]++;
+      }
+      if (Math.round(t) === 150 && f.id === 0) {
+        const h = new Map<string, number>();
+        for (const u of w.unitsOf(0)) { if (u.hp <= 0 || u.primary === null || u.fixed || u.intent) continue; const fr = f.fronts.find((x) => x.id === u.frontId); if (fr && (fr.mode === 'push' || fr.mode === 'breakthrough')) continue; const k = `${u.def.id}/${u.opRole}/${u.behavior}/${u.status}/${fr?.mode}/${fr?.reason}`; h.set(k, (h.get(k) ?? 0) + 1); }
+        writeSync(2, `other at 150: ${[...h].sort((p, q) => q[1] - p[1]).slice(0, 12).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+      }
+      if (Math.abs(t - sc.durationS) < 0.6) { writeSync(2, `attack share F${f.id}: party or pushing ${(acc[1] / acc[0]).toFixed(2)}, sector ${(acc[2] / acc[0]).toFixed(2)}, reserve ${(acc[3] / acc[0]).toFixed(2)}, other ${(1 - (acc[1] + acc[2] + acc[3]) / acc[0]).toFixed(2)}\n`); acc.fill(0); }
+    }
     if (process.env.LAB_CMD_DEBUG && Math.round(t) % 20 === 0) for (const f of w.factions) writeSync(2, opsLine(w, f, t));
     if (Math.round(t) % CMD.sampleS !== 0) continue;
     const line = contactLine(m);
@@ -342,6 +440,19 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     return combat(u) && !!k && !!s && w.time - k.refAt >= CMD.stuckS && Math.hypot(u.pos.x - s.x, u.pos.z - s.z) > CMD.stuckSlotM && w.time - u.lastFiredAt > CMD.stuckS && w.time - u.lastDamagedAt > CMD.stuckS;
   }).length;
   const dead = mine.filter((u) => !(u.hp > 0 && w.units.get(u.id) === u));
+  if (process.env.LAB_CMD_DEBUG) {
+    const how = new Map<string, number>();
+    for (const u of dead) {
+      const k = watch.get(u.id);
+      if (!k || u.owner > 1 || !((u.owner === 0 ? 1 : -1) * (k.last.x - CMD_MAP.centre.x) > 0)) continue;
+      const fr = w.factions[u.owner].fronts.find((x) => x.id === u.frontId);
+      const key = `${u.owner} ${u.def.id} role=${k.role} task=${k.task !== undefined ? w.factions[u.owner].command.tasks.list.find((t) => t.id === k.task)?.kind ?? 'gone' : 'none'} intent=${u.intent?.owner ?? '-'} front=${fr ? `${fr.order.kind}/${fr.posture}/${fr.mode}/${fr.op}` : '?'}`;
+      how.set(key, (how.get(key) ?? 0) + 1);
+    }
+    writeSync(2, `front writers: ${[...frontWriters].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
+    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+    writeSync(2, `lost over: ${[...how].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x} =${n}`).join('; ')}\n`);
+  }
   const lostOver = pair((f) => dead.filter((u) => u.owner === f && (f === 0 ? 1 : -1) * ((watch.get(u.id)?.last.x ?? 0) - CMD_MAP.centre.x) > 0).length);
   const behind = (f: number): number => {
     const ss = sectorsOf(w.factions[f]);
@@ -363,7 +474,15 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     simCoverEnd: pair((f) => end(f, 'sim')), simCoverMin: pair((f) => Math.min(...settled(f).map((s) => s.sim))),
     sectors: pair((f) => sectorsOf(w.factions[f]).length), sectorsOpen: pair((f) => sectorsOf(w.factions[f]).filter((s) => s.state === 'unmanned' || s.state === 'thin').length), gapEnd: pair((f) => end(f, 'gap')),
     frontageEnd: pair((f) => end(f, 'frontage')), blobEnd: pair((f) => end(f, 'blob')), coverS: [coverS[0], coverS[1]],
+    attackShare: pair((f) => share[f][1] / Math.max(1, share[f][0])), guardShare: pair((f) => share[f][2] / Math.max(1, share[f][0])), idleShare: pair((f) => share[f][3] / Math.max(1, share[f][0])),
     reassign: pair((f) => (reassign[f] * 60) / Math.max(1, unitS[f])), slotJumps: pair((f) => (jumps[f] * 60) / Math.max(1, unitS[f])), stuck: pair(stuck),
+    supplyBlockedS, supplyRecalled,
+    incomeM: incomeN > 0 ? incomeSum / incomeN : 0,
+    supplyPerMin: (w.factions.slice(0, 2).reduce((a, f) => a + (f.supplyPaid ?? 0), 0) / 2) / Math.max(1, ranS / 60),
+    produced: w.factions.slice(0, 2).reduce((a, f) => a + (w.stats.report.f[f.id]?.producedTotal ?? 0), 0) / 2,
+    meanAmmo: ammoN > 0 ? ammoSum / ammoN : NaN,
+    stockEnd: w.factions.slice(0, 2).reduce((a, f) => a + totalStock(w, f.id), 0) / 2,
+    treasuryM: w.factions.slice(0, 2).reduce((a, f) => a + f.m, 0) / 2,
     captured: pair((f) => w.objectives.filter((o, i) => o.owner === f && first[i] !== f).length), fronts: pair((f) => w.factions[f].fronts.length), offMap, ranS,
     penMax: [penMax[0], penMax[1]], penEnd: pair(pen), lostOver, behindEnd: pair(behind),
     sealed: pair((f) => (behind(f) <= CMD.sealUnits && sectorsOf(w.factions[f]).every((s) => s.state !== 'unmanned' && s.state !== 'thin') ? 1 : 0)),

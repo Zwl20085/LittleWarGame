@@ -1,5 +1,5 @@
 [
-  {"id": "axis-vs-line", "note": "equal armies in line; at 20 s West sends 60 % of its attack force up one lane (z -280) at East's village there: does East's ladder seal it?", "map": "open", "durationS": 300, "expect": {"offMap": [0, 0]},
+  {"id": "axis-vs-line", "note": "equal armies in line; at 20 s West sends 60 % of its attack force up one lane (z -280) at East's village there: does East's ladder seal it? (budget 18 s: the first scenario of the family pays the warm-up, about 3 s; alone it takes 12 - 13 s)", "map": "open", "budgetS": 18, "durationS": 300, "expect": {"offMap": [0, 0]},
    "orders": [{"side": 0, "atS": 20, "kind": "axis", "from": {"x": -160, "z": -280}, "to": {"x": 250, "z": -280}, "share": 0.6}],
    "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
               {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
@@ -10,5 +10,12 @@
   {"id": "axis-river", "note": "equal armies on a 40 m river (bridge at z 0, ford at z 400); West's axis goes over the bridge", "map": "river", "durationS": 300, "expect": {"offMap": [0, 0]},
    "orders": [{"side": 0, "atS": 20, "kind": "axis", "from": {"x": -160, "z": 0}, "to": {"x": 250, "z": 0}, "share": 0.6}],
    "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
-              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]}
+              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
+  {"id": "axis-runs-dry", "note": "6.0 stage D: axis-vs-line with REAL supply: nobody's ammunition is put back and every unit starts with 32 % of a load and there are no trucks: the arm culminates (mean below 25 % for 40 s); does the real HQ hold it and then end it?", "map": "open", "durationS": 240, "realSupply": true, "startAmmo": 0.32, "expect": {"offMap": [0, 0]},
+   "orders": [{"side": 0, "atS": 20, "kind": "axis", "from": {"x": -160, "z": -280}, "to": {"x": 250, "z": -280}, "share": 0.6}],
+   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
+  {"id": "economy-supply", "note": "6.0 stage D: the economy WITH an army to feed: equal armies in line in contact for 5 minutes, production ON (nothing paused, treasuries not put back), real supply (ammunition is not put back; trucks are produced and carry). Columns: M income, M paid for supply and its share, units produced, mean ammunition. Compare --ab SUPPLY_AB.economy=off and SUPPLY_AB.budget=off", "map": "open", "durationS": 300, "realSupply": true, "production": true, "startAmmo": 0.8, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4, "howitzer": 2, "supply_truck": 6}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4, "howitzer": 2, "supply_truck": 6}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]}
 ]

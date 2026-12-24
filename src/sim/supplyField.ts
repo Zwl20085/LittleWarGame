@@ -133,6 +133,8 @@ const STAMP_SNAP_M = 16;
 export const LEVEL_M = 16;
 
 /** Running cost of the rebuilds (probes, tests): the last, the sum, the number, the worst. */
+/** Debug probe (off in the shipped path): with PROFILE.on, buildField adds the wall time of each pass to PROF (ms). */
+export const PROFILE = { on: false };
 export const PROF: Record<string, number> = { stamp: 0, clear: 0, label: 0, flood: 0, src: 0, truck: 0, pocket: 0 };
 export const SUPPLY_COST = { lastMs: 0, sumMs: 0, n: 0, maxMs: 0, staticMs: 0 };
 
@@ -143,11 +145,12 @@ const EDGE_OI = [0, -1, 0, 0, 0, -1, 0, 1];
 const EDGE_OJ = [0, 0, 0, -1, 0, -1, 0, -1];
 const EDGE_BIT = [1, 1, 2, 2, 4, 4, 8, 8];
 
-interface State { static: StaticGrid | null; fields: Map<number, SupplyField>; seq: number; pocketSeq: number }
+interface PreTruck { tick: number; grid: StaticGrid; cells: string; flood: TruckFlood; grade: Uint8Array }
+interface State { static: StaticGrid | null; fields: Map<number, SupplyField>; seq: number; pocketSeq: number; pre: Map<number, PreTruck> }
 const states = new WeakMap<World, State>();
 const stateOf = (world: World): State => {
   let s = states.get(world);
-  if (!s) states.set(world, (s = { static: null, fields: new Map(), seq: 1, pocketSeq: 1 }));
+  if (!s) states.set(world, (s = { static: null, fields: new Map(), seq: 1, pocketSeq: 1, pre: new Map() }));
   return s;
 };
 
@@ -581,7 +584,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   }
   for (let k = 0; k < n; k++) if (own[k] && deny[k] === 2) deny[k] = 1;
 
-  PROF.stamp += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.stamp += now() - tp; tp = now(); }
   // ---- clearance to denied ground (two chamfer passes), in levels
   const clr = new Float32Array(n).fill(SUPPLY_NET.clearCapM);
   let anyDenied = false;
@@ -593,7 +596,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const wallM = g.wallM;
   for (let k = 0; k < n; k++) lvl[k] = Math.min(levels - 1, Math.floor((clr[k] + Math.min(clr[k], wallM[k])) / 2 / LEVEL_M));
 
-  PROF.clear += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.clear += now() - tp; tp = now(); }
   // ---- components: hard (walls: impassable or denied) and soft (ground under fire that nobody of ours holds is a wall too)
   const comp = new Int16Array(n);
   const soft = new Int16Array(n);
@@ -604,7 +607,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const hqSoft = hqCell >= 0 ? nearCell(g, hqCell, 4, (k) => soft[k] >= 0 && comp[k] === home) : -1;
   const homeSoft = hqSoft >= 0 ? soft[hqSoft] : -2;
 
-  PROF.label += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.label += now() - tp; tp = now(); }
   // ---- widest way from the capital (maximin over the clearance levels; buckets from the widest down)
   const best = new Int8Array(n).fill(-1);
   const neckOfCell = new Int32Array(n).fill(-1);
@@ -642,7 +645,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const neckIdx = new Int32Array(n);
   for (let k = 0; k < n; k++) { neckLvl[k] = neckV[k]; neckIdx[k] = neckFrom[k] >= 0 ? neckOfCell[neckFrom[k]] : -1; }
 
-  PROF.flood += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.flood += now() - tp; tp = now(); }
   // ---- sources: the capital, and the subject's places with stock (as the viewer knows them: an enemy's towns and cities count as stocked)
   const sources: SupplySource[] = [];
   const minStock = SUPPLY_NET.depotMinLoads * (world.data.rules.logistics?.truck_capacity ?? 40);
@@ -661,24 +664,25 @@ export function buildField(world: World, subject: number, viewer: number = subje
     sources.unshift({ pos: hq, placeId: `cap:${subject}`, cell: c, capital: true, linked: true, stock: 0 });
   }
 
-  PROF.src += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.src += now() - tp; tp = now(); }
   // ---- truck flood and its grade over the look window
   let flood: TruckFlood;
   const truckGrade = new Uint8Array(n).fill(2);
-  if (withTrucks) {
+  // (in a match the flood was run the tick before, from the field of 2 s ago: supplyFieldTick -> preTruck; so no tick pays both)
+  const pre = withTrucks && viewer === subject ? st.pre.get(subject) : undefined;
+  if (pre && pre.grid === g && world.tick - pre.tick <= 2 && pre.cells === sources.map((s) => s.cell).join()) {
+    flood = pre.flood;
+    truckGrade.set(pre.grade);
+    st.pre.delete(subject);
+  } else if (withTrucks) {
     flood = truckFlood(g, deny, sources.map((s) => s.cell));
-    const fireMin = new Float32Array(n);
-    const fromIdx = new Int32Array(n);
-    const fin = new Float32Array(n);
-    for (let k = 0; k < n; k++) fin[k] = flood.cost[k] === Infinity ? 1e9 : flood.fire[k];
-    windowBest(g, fin, look, -1, -1e9, fireMin, fromIdx);
-    for (let k = 0; k < n; k++) truckGrade[k] = fromIdx[k] < 0 || fireMin[k] >= 1e8 ? 2 : fireMin[k] > SUPPLY_NET.fireOkM ? 1 : 0;
+    gradeTrucks(g, flood, look, truckGrade);
   } else {
     flood = { cost: new Float32Array(0), fire: new Float32Array(0), parent: new Int32Array(0), src: new Int16Array(0) };
     truckGrade.fill(0);
   }
 
-  PROF.truck += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.truck += now() - tp; tp = now(); }
   // ---- pockets: soft components away from home that hold units of the subject
   const pocketId = new Int16Array(n);
   const members = new Map<number, Unit[]>();
@@ -822,7 +826,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
     for (const k of union) if (pocketId[k] === 0 || soft[k] === s) pocketId[k] = mark;
   }
 
-  PROF.pocket += now() - tp; tp = now();
+  if (PROFILE.on) { PROF.pocket += now() - tp; tp = now(); }
   // ---- the trace per cell
   const trace = new Uint8Array(n).fill(255);
   const openLvl = SUPPLY_NET.openNeckM / 2 / LEVEL_M;
@@ -874,12 +878,40 @@ export function enemyField(world: World, f: number, enemy: number): SupplyField 
 export const peekField = (world: World, subject: number, viewer: number = subject): SupplyField | null => stateOf(world).fields.get(subject * 64 + viewer) ?? null;
 
 /** Called every tick by sim.step: one faction's own field per slot, every SUPPLY_NET.periodS. */
+/** The truck grade of every cell over the look window: 0 a clean route, 1 only under fire, 2 none. */
+function gradeTrucks(g: StaticGrid, flood: TruckFlood, look: number, out: Uint8Array): void {
+  const n = g.nx * g.nz;
+  const fireMin = new Float32Array(n);
+  const fromIdx = new Int32Array(n);
+  const fin = new Float32Array(n);
+  for (let k = 0; k < n; k++) fin[k] = flood.cost[k] === Infinity ? 1e9 : flood.fire[k];
+  windowBest(g, fin, look, -1, -1e9, fireMin, fromIdx);
+  for (let k = 0; k < n; k++) out[k] = fromIdx[k] < 0 || fireMin[k] >= 1e8 ? 2 : fireMin[k] > SUPPLY_NET.fireOkM ? 1 : 0;
+}
+
+/** The truck flood of faction `f` for its NEXT rebuild, from the field it has now (the costly pass, a tick early). */
+function preTruck(world: World, f: number): void {
+  const st = stateOf(world);
+  const fd = st.fields.get(f * 64 + f);
+  if (!fd || fd.grid !== st.static) return;
+  const cells = fd.sources.map((s) => s.cell);
+  const flood = truckFlood(fd.grid, fd.deny, cells);
+  const grade = new Uint8Array(fd.grid.nx * fd.grid.nz);
+  gradeTrucks(fd.grid, flood, Math.max(1, Math.round(SUPPLY_NET.neckLookM / fd.grid.cell)), grade);
+  st.pre.set(f, { tick: world.tick, grid: fd.grid, cells: cells.join(), flood, grade });
+}
+
 export function supplyFieldTick(world: World): void {
   if (!SUPPLY_AB.field) return;
   const period = Math.max(1, Math.round(SUPPLY_NET.periodS * world.tickHz));
   const nf = world.factions.length;
   const gap = Math.max(1, Math.floor(period / nf));
   const phase = world.tick % period;
+  // the tick before a faction's slot: its truck flood (about half the cost of a rebuild on the largest maps)
+  if (SUPPLY_NET.splitPasses && gap >= 2 && (phase + 1) % gap === 0) {
+    const g = ((phase + 1) % period) / gap;
+    if (g < nf && world.factions[g].alive) preTruck(world, g);
+  }
   if (phase % gap !== 0) return;
   const f = phase / gap;
   if (f < nf && world.factions[f].alive) buildField(world, f, f, true);

@@ -195,7 +195,7 @@ the only offensive.
    after `clearS` without it; levels step up at once and down only after `levelDownS`. Log: `log.enemyMassing`.
 2. *Thicken*: the threatened sectors get `thickenMax` more squads and their neighbours `thickenNeighbour`, from the
    free squads first, then from the block reserves of sectors no threat touches; at most `threatShareMax` of the pool.
-3. *Operational reserve*: per front a share of the attack force sized by the threat (`opByThreat`):
+3. *Operational reserve*: per front a share of the attack force (`opShare`; sizing by the threat, `opByThreat`, is built but off, see below):
    `opShareStanding` with no confirmed threat on or near the front, `opShare` with one, `opShareSerious` from
    level `commitLevel` on (`opMin`..`opMax`; tanks, then motorised, then foot), a task of kind `reserve`, held on a road `opBackM` behind the line; committed behind the threatened lane at
    level `commitLevel` (the weaker arm of a pincer first), for at least `commitMinS`. Log: `log.reserveCommitted`.
@@ -216,6 +216,17 @@ the only offensive.
   between them is taken back to the deepest pocket's line when the gap is `neckMinM`, or the closing time is under
   `withdrawSafety` x the time to walk out, or its feed route (`supplyLines.feedRoute`) is within `feedCutM` of an
   arm's head (`log.salientWithdraws`).
+
+**Who may attack while a threat stands (group 2 tuning, 8 seeds a scenario).** `threatLevel` (any confirmed
+threat) holds the fronts' own planner from `DEFENCE.frontsHoldLevel` (2) on, the finish offensive included unless
+the side's army is `finishHoldRatio` (1.5) x its target's (`sectorAxis.frontMayAttack`), and freezes the merging of
+fronts (`theatre.mergeable`). The HQ's own operations read `pressLevel` instead: only threats that have broken in
+(a pocket) or outweigh what we can bring there by `pressRatio` (1.2) hold, reduce or recall them; an enemy line that
+merely stands in contact does not. The operational reserve is `opShare` of the free force always
+(`DEFENCE.opByThreat` is off). A pocket is also a sector that slid back without a fall-back of its own with the
+enemy's lead in the ground it left. The salient of a recognised pincer is what stood between the arms when it was
+first seen (`pincer.between`): a sector an arm turns into later goes back with the rest. A side that strips its
+garrisons to the minimum (finisher, duel) sends no more than the minimum (`command.assignGarrisons`).
 
 **The attacker's operations (`sectorAxis.ts`).** An `AxisOp` (parent task of kind `operation`, child axis tasks):
 - `single`: the HQ's axis of the second round. **Plan-time contract** (`routeContract`): the `AXES.contractTop`
@@ -261,7 +272,8 @@ the only offensive.
   enemy place within `exploitM` ahead along the arm's direction that they outweigh, under the same contract.
   *Pincer by converging direction* (`defence.converging`): two penetrations of half the arm depth whose heads
   (tracked every `DEFENCE.headStepM`) go toward each other are a pincer before either is deep.
-  *A cut-off body* (`pocketCommand.ts`; the only command reader of `supplyField.pocketsOf`): a sealed pocket of
+  *A cut-off body* (`pocketCommand.ts`; the only command reader of `supplyField.pocketsOf`): a sealed pocket (or one
+  leaky for `leakyAfterS`) of
   `POCKET_CMD.minUnits` becomes one party of owner `counter` in all-round defence (`drawnAxis.standRing`: a ring
   round its centre, every unit facing outward); it breaks out as one assault through `gapAt` to `reliefFrom` after
   `waitS` when no own axis or counter-stroke is aimed near it (`waitMaxS` anyway, `starveS` without stock), goes

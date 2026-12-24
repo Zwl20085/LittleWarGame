@@ -8,6 +8,8 @@ import { spreadPoint } from './formation';
 import type { World } from './world';
 import { refitAtTown } from './upgradestats';
 import { dumpNear } from './supplyDumps';
+import { SUPPLY_AB, SUPPLY_ECON } from './supplyTable';
+import { availableM } from './production';
 
 /**
  * 2.2 settlement logistics (V22_SPEC §3): every owned capital / city / town holds a supply stock
@@ -174,18 +176,37 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const burst = logisticsRules(world).place_fill_burst;
     const capSum = caps.reduce((a, c) => a + c, 0) || 1;
     const need = room.map((r, i) => (burst ? Math.min(r, (burst * f.logistics * caps[i]) / (60 * capSum)) : r) / eff[i]);
-    const alloc = allocateSupply(need, pri, f.logistics / 60);
+    // 6.0 stage D step 4 (docs/SUPPLY_DESIGN.md 2.2): half the base comes free; the rest of the intake is BOUGHT with M
+    // as it enters a stock (0.5 M per SP), with at most 30 % of the M income and never a protected order's reserve.
+    const paying = SUPPLY_AB.economy;
+    const base = Math.min(f.logistics, world.data.rules.economy.logistics_base);
+    const freeFlow = paying ? (base * SUPPLY_ECON.freeBaseMul) / 60 : f.logistics / 60;
+    let budgetM = paying ? Math.max(0, Math.min(availableM(world, f), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / 60)) : 0;
+    const paidFlow = paying ? Math.min(Math.max(0, f.logistics - base) / 60, budgetM / SUPPLY_ECON.mPerSp) : 0;
+    const alloc = allocateSupply(need, pri, freeFlow + paidFlow);
+    let entered = 0;
     // 5.1 tempo (capitalCutOff.ts, logistics.capital_cut_off): an encircled capital refills at a share only.
     const capShare = mine.some((p) => p.capitalOf >= 0) ? capitalRefillShare(world, f.id, connected) : 1;
     mine.forEach((p, i) => {
       const share = p.capitalOf >= 0 ? capShare : 1;
+      const was = p.stock;
       p.stock = Math.min(caps[i], p.stock + alloc[i] * eff[i] * share);
-      if (depot?.fill_per_min_k) {
-        for (const b of world.econ) {
-          if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) p.stock = Math.min(caps[i], p.stock + (depot.fill_per_min_k * k * (b.hp / b.maxHp) * share) / 60);
-        }
-      }
+      entered += p.stock - was;
     });
+    const pay = (m: number): void => { if (m > 0) { f.m -= m; budgetM -= m; f.supplyPaid = (f.supplyPaid ?? 0) + m; } };
+    if (paying) pay(Math.min(budgetM, Math.max(0, Math.min(paidFlow, entered - freeFlow)) * SUPPLY_ECON.mPerSp));
+    if (depot?.fill_per_min_k) {
+      mine.forEach((p, i) => {
+        const share = p.capitalOf >= 0 ? capShare : 1;
+        for (const b of world.econ) {
+          if (b.placeId !== p.id || b.kind !== 'depot' || b.ruined || b.progress < 1) continue;
+          let fill = Math.max(0, Math.min(caps[i] - p.stock, ((depot.fill_per_min_k ?? 0) * k * (b.hp / b.maxHp) * share) / 60));
+          // (a depot's fill is bought too, after the stocks' own intake)
+          if (paying) { fill = Math.min(fill * SUPPLY_ECON.depotFillMul, Math.max(0, budgetM) / SUPPLY_ECON.mPerSp); pay(fill * SUPPLY_ECON.mPerSp); }
+          p.stock += fill;
+        }
+      });
+    }
     f.depot = totalStock(world, f.id);
   }
 }

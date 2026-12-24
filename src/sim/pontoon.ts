@@ -3,7 +3,7 @@ import { routeUsesSpan } from './bridgeCut';
 import { ledger } from './bridgeLedger';
 import { BRIDGE_REPAIR, onRepairDuty, repairFortOf, startRepair } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
-import { addSuppression, applyDamage } from './damage';
+import { addSuppression, applyDamage, lastFortAttacker } from './damage';
 import { attackAxes } from './drawnOrders';
 import { refund, trySpend } from './economy';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
@@ -208,7 +208,7 @@ function sink(world: World, fort: Fort): void {
       const dest = u.dest ? { ...u.dest } : null;
       stop(u);
       addSuppression(world, u, gr.collapse_suppression);
-      applyDamage(world, u, u.def.maxHp * gr.collapse_damage_ratio, -1, 'collapse');
+      applyDamage(world, u, u.def.maxHp * gr.collapse_damage_ratio, lastFortAttacker(fort), 'collapse'); // 6.0 stage D: credited to whoever sank it (was nobody)
       if (u.hp > 0 && dest) moveTo(world, u, dest, true);
     } else if (u.dest && u.path.length > u.pathIdx && routeUsesSpan(u, span)) moveTo(world, u, u.dest, true);
   }

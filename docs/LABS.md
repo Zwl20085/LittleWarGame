@@ -92,10 +92,30 @@ Switches for `--ab` in this family: `SECTOR_AB=off` (sectors and all above), `SE
 `SECTOR_AB.oneChooser` (fronts hold while the HQ runs an operation), `SECTOR_AB.shoulders` (shoulder parties and the
 neck halt), `SECTOR_AB.pin` (pinning party of a pincer), `SECTOR_AB.rings` (inner / outer ring on closure),
 `SECTOR_AB.exploit`, `SECTOR_AB.pockets` (all-round defence and break-out of a cut-off body), `SECTOR_AB.ownsPlaces`
-(no garrison for a town a sector holds), `DRAWN_AB.arrowParty` (the player's arrow as a party), `DEFENCE_AB=off` (the defender's ladder), `DEFENCE.opByThreat=off` (reserve at `opShare` always). An
+(no garrison for a town a sector holds), `DRAWN_AB.arrowParty` (the player's arrow as a party), `DEFENCE_AB=off` (the defender's ladder), `--set DEFENCE.opByThreat=true` (reserve sized by the threat;
+the default is off since the 8-seed comparison: with it on the defender of axis-vs-line ended 264 m deep and lost
+19.8, with it off 203 m and 14.4), `--set DEFENCE.frontsHoldLevel=0` (fronts attack whatever the threat),
+`--set DEFENCE.pressRatio=...`.
+
+**Running the family.** Two commands, each under 120 s on two threads at the default two runs:
+`npm run lab -- axis line` (8 scenarios, about 85 s) and `npm run lab -- pincer terrain` (6 scenarios, about 75 s).
+Budgets are 15 s a scenario except `axis-vs-line` (18 s: the first scenario of a command pays about 3 s of warm-up;
+alone it takes 12 - 13 s) and `river-line` (18 s: 160 units at a river; stage D's supply field costs about 1.5 s a
+run). For 8 seeds run one scenario a command: `npm run lab -- axis-vs-line --n 8 --ab DEFENCE_AB=off` (about 90 s).
+
+**What the arena does to the numbers.** A match of two sides is a duel for the endgame rules (the side a little
+ahead is the "finisher" and its fronts go for the enemy capital), and the capitals stand 1,050 m behind the lines,
+inside the home guard's radius (1,500 m): the home guard holds 12 - 19 of 80 units (every MG) for much of a run and
+its recall / release is about 0.12 of the reassignments per unit-minute (`--ab STRATEGY_AI.homeDefence=off`: 0.16
+against 0.28). `pincer-pocket` is the scenario with a real pocket (the supply field lists it; `pocketCommand` rings
+and breaks out); the pockets are small (3 - 7 units) because East's own planner does not leave its detachment in
+place.
+
+ An
 ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
 writes to stderr, every 20 s and per side, its operations, axis tasks with their party (posture / mode / reason,
-where its line is), reserves, confirmed threats and free force, and at the end the reassignments by cause
+where its line is), reserves, confirmed threats (strength : ours : ours with reserves), free force, units over the
+middle line that no mission sent, own pockets and pocket parties, and at the end the reassignments by cause
 (`task none>sector`, `role line>garrison`, ...).
 
 Scenario options of the family (scripts/lab/command/scenario.ts): `placeOwners` ({"v0_2": 1}: a village of the west
@@ -149,7 +169,14 @@ at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New sc
 `supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.byMission`, `.dumps`,
 `.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply`, `.network`; tables `SUPPLY_NET`,
 `SUPPLY_FEED`, `SUPPLY_PLAN`. `LAB_SUPPLY_DEBUG=<file>` appends one line per mission and the trucks' states
-every 60 s. The lab's enemy is the sim's own: a line or ring put by a scenario shoots at trucks and shifts.
+every 60 s. Steps 3 to 5 add: columns `ammoP10/50/90` (ammunition of the live front units at the end),
+`prisoners`, `haltedS` / `haltedAtS` / `givenUpAtS` / `advancedM` (a party blocked by supply; the lab plays the
+operation's reaction: it stops advancing); "used up" now also counts what the weapons fired; scenarios
+`supply-in-contact` (a real enemy 100 m in front) and `supply-pocket-breaks`; switches `SUPPLY_AB.states`,
+`.surrender`, `.culmination`, `.retreat`, `.carriers`, `.leadDump`, `.economy`; tables `SUPPLY_STATE`,
+`SUPPLY_ECON`. The whole family (15 scenarios, 2 runs) takes about 95 s; if it grows past 120 s run it as
+`npm run lab -- network` (the stage D scenarios; a group is a scenario file) and `npm run lab -- supply-bridge-300 supply-contested-bridge supply-open-300 supply-two-fronts supply-long-3km supply-sustained-near supply-sustained-1km supply-sustained-mixed`, or with `--n 1`.
+The lab's enemy is the sim's own: a line or ring put by a scenario shoots at trucks and shifts.
 
 In a fight that goes on, units go to rearm only below `rearm_below` (8 %) and leave at `rearm_until`
 (45 %), so the share at 80 % is low by design there: read `empty %`, the mean ammunition and
@@ -184,3 +211,13 @@ These record results of earlier rounds. The long runs they describe are pre-rele
 
 Several scripts those documents name were removed in 5.2 (for example `scripts/lab/war22.ts`); the
 documents say so where they cite them.
+
+6.0 stage D, the remainder. Supply: `supply-guns-in-contact` (MG, mortars and howitzers in a fight that goes on) and
+the column "lowest ammo guns / MG / rest %" (`gunsMin`, `mgMin`, `footMin`: the lowest mean over the run from
+second 60). Command: scenario keys `realSupply` (ammunition is not put back every second), `startAmmo`, and
+`production` (nothing is paused and the treasuries are not put back); columns "axis blocked by supply s / ended so"
+and "M income /min | supply M /min (share %) | produced | ammo % | stock SP | M left". Scenarios `axis-runs-dry`
+(the real HQ with an arm that culminates) and `economy-supply` (about 13 s a run: over the 15 s budget with a
+variant; run it alone: `npm run lab -- economy-supply --n 1 --ab SUPPLY_AB.economy=off`). Switches
+`SUPPLY_AB.budget`, `.posture`, `.works`. The supply family is run in two commands (each under 2 minutes):
+`npm run lab -- network` and the other seven scenarios by name (above).

@@ -30,6 +30,11 @@ export interface Scenario extends BaseScenario {
   readonly fordZ: number;
   /** Game seconds run. */
   readonly durationS: number;
+  /** 6.0 stage D: real supply: ammunition is NOT put back every second (there are no trucks: what the units carry is all they have), and every unit starts with `startAmmo` of a load. An arm then culminates and the HQ's reaction can be watched. */
+  /** 6.0 stage D: the economy runs: units are produced (nothing is paused) and the treasuries are NOT put back; with realSupply the supply is bought. The economy columns then mean something. */
+  readonly production: boolean;
+  readonly realSupply: boolean;
+  readonly startAmmo: number;
   /** Army scale of the match (the HQ's thresholds scale with it); 0: as shipped. */
   readonly armyScale: number;
   /** The doctrine of the western and of the eastern HQ (src/sim/doctrines.ts DOCTRINE_IDS); the same for both unless given. */
@@ -54,7 +59,7 @@ export interface Order {
 
 export const LIMITS = { maxUnits: 320, halfX: 900, halfZ: 700 } as const;
 const DEFAULTS = { map: 'open', riverM: 40, fordZ: 400, durationS: 180, armyScale: 0, shape: 'blob', lengthM: 1200 } as const;
-const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders']);
+const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders', 'realSupply', 'startAmmo', 'production']);
 const ORDER_KEYS = new Set(['side', 'atS', 'kind', 'from', 'from2', 'to', 'share']);
 const ARMY_KEYS = new Set(['side', 'units', 'shape', 'at', 'lengthM']);
 
@@ -113,7 +118,7 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
   if (!Array.isArray(o.armies) || o.armies.length === 0) throw new Error(`${base.id}.armies: expected a list of armies`);
   const sc: Scenario = {
     ...base, map: choice(o, 'map', DEFAULTS.map, MAPS, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
-    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 20, 300, base.id),
+    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 20, 300, base.id), realSupply: o.realSupply === true, production: o.production === true, startAmmo: numberOf(o, 'startAmmo', 1, 0, 1, base.id),
     armyScale: numberOf(o, 'armyScale', DEFAULTS.armyScale, 0, 100, base.id), doctrines: doctrinesOf(o.doctrines, base.id), armies: o.armies.map((a, i) => army(a, data, `${base.id}.armies[${i}]`)),
     placeOwners: owners(o.placeOwners, `${base.id}.placeOwners`), orders: Array.isArray(o.orders) ? o.orders.map((x, i) => order(x, `${base.id}.orders[${i}]`)) : [],
   };

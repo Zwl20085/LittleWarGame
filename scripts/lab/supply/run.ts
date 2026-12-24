@@ -23,6 +23,8 @@ import { pocketsOf } from '../../../src/sim/supplyField';
 import { missionsOf } from '../../../src/sim/supplyMission';
 import { reach } from '../../../src/sim/supplyNet';
 import { transfer } from '../../../src/sim/unitIntent';
+import { supplyGivesUp, supplyStateSecond, supplyVerdict } from '../../../src/sim/supplyState';
+import { openTask, type Task } from '../../../src/sim/tasks';
 
 /** LAB_SUPPLY_DEBUG=<file>: one line per mission and the trucks' states every 60 s, appended to the file. */
 const DEBUG = process.env.LAB_SUPPLY_DEBUG ?? '';
@@ -78,6 +80,20 @@ export interface SupplyResult {
   /** delivered / used in the first and second half of the run. */
   readonly ratioHalf1: number;
   readonly ratioHalf2: number;
+  /** Step 3. Squads of ours that surrendered; seconds a party was blocked by supply (culminated / noSupply / cutOff) and the second it first was (NaN: never); the second the operations layer could recall it (supplyGivesUp; NaN: never); how far the party got (m). */
+  readonly prisoners: number;
+  readonly haltedS: number;
+  readonly haltedAtS: number;
+  readonly givenUpAtS: number;
+  readonly advancedM: number;
+  /** Ammunition of the live front units at the end: 10th percentile, median, 90th. */
+  readonly ammoP10: number;
+  readonly ammoP50: number;
+  readonly ammoP90: number;
+  /** Lowest mean ammunition over the run (from second 60) by arm: mortars and howitzers, machine guns, the rest. NaN: none of that arm. */
+  readonly gunsMin: number;
+  readonly mgMin: number;
+  readonly footMin: number;
 }
 
 /**
@@ -88,7 +104,7 @@ export interface SupplyResult {
  */
 export const SUPPLY = { fedAt: 0.8, mouthM: 150, idleS: 30, standM: 0.5, settleS: 60, stock: 1e6, parkM: 215, cargoMin: 2 } as const;
 
-interface FrontRun { readonly front: Front; readonly units: Unit[]; readonly burn: number; readonly spec: Scenario['fronts'][number]; readonly at: V2[]; readonly mid0: V2; moved: number }
+interface FrontRun { task?: Task; readonly front: Front; readonly units: Unit[]; readonly burn: number; readonly spec: Scenario['fronts'][number]; readonly at: V2[]; readonly mid0: V2; moved: number }
 
 function tick(w: World): void {
   const units = w.aliveUnits;
@@ -125,6 +141,7 @@ function hold(w: World, owner: number, id: string, p: V2, front: Front): Unit {
 
 const holding = (s: Front, p: V2): void => { Object.assign(s, { posture: 'hold', mode: 'hold', op: 'frontal', opPhase: '', targetCity: null, targetObjective: null, crossing: null, advancing: false, targetPos: { ...p }, front: { ...p } }); };
 const ids = (units: Readonly<Record<string, number>>): string[] => Object.entries(units).flatMap(([id, n]) => Array.from({ length: n }, () => id));
+const pctl = (us: readonly Unit[], q: number): number => { const v = us.map((u) => u.ammo).sort((a, b) => a - b); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : NaN; };
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN);
 
 export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyResult {
@@ -152,10 +169,12 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       const u = hold(w, 0, id, nav.nearestPassable(p, 30) ?? p, s);
       u.ammo = fs.ammo;
       // a party: its units carry an axis intent (supply feeds it as its own mission)
-      if (fs.party) transfer(u, { owner: 'axis', missionId: 9000 + i, goal: { ...u.pos }, stance: 'advance' }, 'lab');
       return u;
     });
-    return { front: s, units, burn: fs.burnPerMin / 60, spec: fs, at: units.map((u) => ({ ...u.pos })), mid0: { ...s.front }, moved: 0 };
+    // a party: a real axis task on the HQ's board (supplyState judges it) and its units carry the task's intent (supply feeds it as its own mission)
+    const task = fs.party ? openTask(me.command.tasks, { kind: 'axis', target: `axis:lab${i}`, pos: { x: s.front.x + fs.advanceM, z: s.front.z }, value: 0, need: 0, owner: 'hq' }, w.time) : undefined;
+    if (task) { task.state = 'active'; for (const u of units) transfer(u, { owner: 'axis', missionId: task.id, goal: { ...u.pos }, stance: 'advance' }, 'lab'); }
+    return { task, front: s, units, burn: fs.burnPerMin / 60, spec: fs, at: units.map((u) => ({ ...u.pos })), mid0: { ...s.front }, moved: 0 };
   });
   const es = foe.fronts[0];
   /** The enemy of spec `e` takes its place: a block, a north-south line, or a ring with a gap toward the capital (`closing`: only the gap's units). */
@@ -217,6 +236,13 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
   let sealedAtS = NaN;
   let dumpIds = 0;
   let reachStart = NaN;
+  const armOf = (u: Unit): number => (u.def.id === 'mortar' || u.def.id === 'howitzer' ? 0 : u.def.id === 'mg' ? 1 : 2);
+  const byArm = [0, 1, 2].map((k) => all.filter((u) => armOf(u) === k));
+  const armMin = [Infinity, Infinity, Infinity];
+  let haltedS = 0;
+  let haltedAtS = NaN;
+  let givenUpAtS = NaN;
+  const lastAmmo = new Map<number, number>();
   let half1 = [0, 0];
   const halfAt = Math.floor(sc.durationS / 2);
   const party = fronts.find((f) => f.spec.party);
@@ -243,6 +269,8 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       say(`[${sc.id} ${t}s] bridge site ${best} of ${sites.length} blown at ${Math.round(sites[best].x - home.x)},${Math.round(sites[best].z - home.z)}`);
     }
     for (const f of fronts) {
+      // the operation's reaction, as the lab plays it (no HQ here): a party blocked by supply halts; one the operations layer may recall stays where it is
+      if (f.task && supplyVerdict(f.task)) { haltedS++; if (Number.isNaN(haltedAtS)) haltedAtS = t; if (supplyGivesUp(w, f.task) && Number.isNaN(givenUpAtS)) givenUpAtS = t; continue; }
       if (f.spec.advanceM <= 0 || t < f.spec.advanceFromS || f.moved >= f.spec.advanceM) continue;
       if (party === f && Number.isNaN(reachStart)) reachStart = reachOf(f);
       f.moved = Math.min(f.spec.advanceM, f.moved + f.spec.advanceSpeed);
@@ -255,6 +283,9 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
         if (u.intent) u.intent.goal = p;
       });
     }
+    // what the weapons used since the last second (the fall of each live unit's ammunition)
+    for (const u of all) { if (u.hp <= 0) continue; const la = lastAmmo.get(u.id); if (la !== undefined && la > u.ammo) burned += (la - u.ammo) * u.def.supplyDemand; }
+    supplyStateSecond(w);
     const before = all.reduce((a, u) => a + (u.hp > 0 ? u.ammo * u.def.supplyDemand : 0), 0);
     convoySecond(w, me);
     convoySecond(w, foe);
@@ -264,6 +295,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     delivered += got;
     if (got > 1e-6 && firstS === sc.durationS) firstS = t;
     for (const f of fronts) for (const u of f.units) if (u.hp > 0 && f.burn > 0) { const use = Math.min(u.ammo, f.burn); u.ammo -= use; burned += use * u.def.supplyDemand; }
+    for (const u of all) if (u.hp > 0) lastAmmo.set(u.id, u.ammo);
     if (DEBUG && t % 60 === 0) {
       const r = (p: V2): string => `${Math.round(p.x - home.x)},${Math.round(p.z - home.z)}`;
       for (const m of missionsOf(w, 0).values()) say(`[${sc.id} ${t}s] mission ${m.key} ${m.kind} units ${m.count} need ${m.need.toFixed(0)} use/min ${(m.useRate * 60).toFixed(1)} mid ${r(m.mid)} point ${r(m.point)} route ${Math.round(m.routeM)} m fire ${Math.round(m.fireM)} fed ${m.fed} trace ${m.trace}`);
@@ -301,6 +333,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       const live = all.filter((u) => u.hp > 0);
       fedMin = Math.min(fedMin, live.length ? live.filter((u) => u.ammo >= SUPPLY.fedAt).length / live.length : NaN);
       ammoMin = Math.min(ammoMin, ammoOf(all));
+      for (const k of [0, 1, 2]) { const a = ammoOf(byArm[k]); if (Number.isFinite(a)) armMin[k] = Math.min(armMin[k], a); }
     }
   }
   const live = all.filter((u) => u.hp > 0);
@@ -314,6 +347,9 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     cutS, interdictedS, sentCutPeak, pocketUnits, seal, sealedAtS, dumps: dumpIds, dumped: tallyOf(w, 0).dumped, lostCargo: tallyOf(w, 0).lost,
     reachStart, reachEnd: party ? reachOf(party) : NaN, routeEndM: Math.max(0, ...[...missionsOf(w, 0).values()].map((m) => (m.fed ? m.routeM : 0))),
     ratioHalf1: half1[1] > 0 ? half1[0] / half1[1] : NaN, ratioHalf2: burned - half1[1] > 0 ? (delivered - half1[0]) / (burned - half1[1]) : NaN,
+    prisoners: w.stats.report.f[0]?.prisonersLost ?? 0, haltedS, haltedAtS, givenUpAtS, advancedM: party ? party.moved : NaN,
+    gunsMin: Number.isFinite(armMin[0]) ? armMin[0] : NaN, mgMin: Number.isFinite(armMin[1]) ? armMin[1] : NaN, footMin: Number.isFinite(armMin[2]) ? armMin[2] : NaN,
+    ammoP10: pctl(live, 0.1), ammoP50: pctl(live, 0.5), ammoP90: pctl(live, 0.9),
     trucksLost, trucksAstray: trucks.length - trucksLost - trucks.filter((t) => t.hp > 0 && inMap(t) && w.units.get(t.id) === t).length, unitsLost: all.length - live.length,
   };
 }

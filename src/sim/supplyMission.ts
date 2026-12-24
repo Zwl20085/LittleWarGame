@@ -45,6 +45,11 @@ export interface Mission {
   halfWidthM: number;
   /** Cargo a second it used lately (mean over SUPPLY_FEED.useWindowS). */
   useRate: number;
+  /** Cargo a second it was handed lately (same window), and its units' mean ammunition (share of a load). */
+  givenRate: number;
+  meanAmmo: number;
+  /** Where it is going (the middle of its units' goals; null: it stands). */
+  goal: V2 | null;
   /** Its supply point and the way the feed route runs there (unit vector toward the mission); the truck route's length, metres under fire and whether there is one. */
   point: V2;
   dir: V2;
@@ -59,7 +64,7 @@ export interface Mission {
   trace: 0 | 1 | 2;
 }
 
-interface Kept { useRate: number; point: V2 | null; dir: V2; seenAt: number; lastAmmo: number; lastAt: number; stands: V2[] }
+interface Kept { givenRate: number; useRate: number; point: V2 | null; dir: V2; seenAt: number; lastAmmo: number; lastAt: number; stands: V2[] }
 interface Cache { tick: number; byFaction: Map<string, Mission>[]; kept: Map<string, Kept>[]; unitKey: WeakMap<Unit, string>; lastAmmo: WeakMap<Unit, number> }
 const caches = new WeakMap<World, Cache>();
 
@@ -72,6 +77,9 @@ function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: s
     if (it.owner === 'axis' || it.owner === 'counter' || (it.owner as string) === 'arrow') return { key: `p${it.missionId}`, kind: 'party' };
     if (it.owner === 'reserve') return { key: `r${it.missionId}`, kind: 'reserve' };
   }
+  // a detachment with a task of its own (a raid, an infiltration, a rear guard, a screen, a siege or manoeuvre party; a spearhead)
+  if (u.opRole !== 'line' && u.opRole !== 'garrison' && u.opRole !== 'occupy' && u.taskId !== undefined) return { key: `d${u.taskId}`, kind: 'party' };
+  if (u.spearhead) return { key: `x${u.frontId}:${u.spearhead}`, kind: 'party' };
   if (sectorGroup && u.taskId !== undefined && u.opRole === 'line') {
     const g = sectorGroup.get(u.taskId);
     if (g !== undefined) return { key: `${u.frontId}s${g}`, kind: 'sectors' };
@@ -133,6 +141,14 @@ function walkBack(fd: SupplyField, route: NetRoute, mid: V2, behindM: number): {
   return { point, dir, atM: Math.max(0, route.lengthM - walked) };
 }
 
+/** A threat the defence has on record (defence.ts ThreatRecord) with its lead within the quiet radius of `p`: the trucks stand back. */
+function threatNear(f: Faction, p: V2): boolean {
+  const ts = f.command.defence?.threats;
+  if (!ts) return false;
+  for (const t of ts) if (t.leadPos && dist(t.leadPos, p) <= SUPPLY_FEED.quietEnemyM) return true;
+  return false;
+}
+
 function build(world: World, c: Cache): void {
   const below = logisticsRules(world).truck_meet_below ?? 0;
   const cityR = world.data.rules.supply.city_local_radius_m;
@@ -176,6 +192,11 @@ function build(world: World, c: Cache): void {
       let x = 0;
       let z = 0;
       let used = 0;
+      let given = 0;
+      let ammo = 0;
+      let gx = 0;
+      let gz = 0;
+      let gn = 0;
       for (const u of a.units) {
         need += (1 - u.ammo) * u.def.supplyDemand + 0.05 * u.def.supplyDemand; // upkeep so idle groups get visits
         x += u.pos.x;
@@ -184,6 +205,9 @@ function build(world: World, c: Cache): void {
         const last = c.lastAmmo.get(u);
         const got = takeGiven(u);
         if (last !== undefined) used += Math.max(0, (last - u.ammo) * u.def.supplyDemand + got);
+        given += got;
+        ammo += u.ammo;
+        if (u.intent && dist(u.intent.goal, u.pos) > 60) { gx += u.intent.goal.x; gz += u.intent.goal.z; gn++; }
         c.lastAmmo.set(u, u.ammo);
         c.unitKey.set(u, a.key);
       }
@@ -205,13 +229,22 @@ function build(world: World, c: Cache): void {
         if (toHome > 1) rear = Math.max(rear, ((mid.x - u.pos.x) * (mid.x - home.x) + (mid.z - u.pos.z) * (mid.z - home.z)) / toHome);
       }
       let k = kept.get(a.key);
-      if (!k) kept.set(a.key, (k = { useRate: 0, point: null, dir: { x: 1, z: 0 }, seenAt: now, lastAmmo: 0, lastAt: now, stands: [] }));
+      if (!k) kept.set(a.key, (k = { givenRate: 0, useRate: 0, point: null, dir: { x: 1, z: 0 }, seenAt: now, lastAmmo: 0, lastAt: now, stands: [] }));
       const dt = Math.max(1e-3, Math.min(5, now - k.lastAt));
       k.useRate += (used / dt - k.useRate) * Math.min(1, dt / SUPPLY_FEED.useWindowS);
+      k.givenRate += (given / dt - k.givenRate) * Math.min(1, dt / SUPPLY_FEED.useWindowS);
+      const goal: V2 | null = a.kind === 'party' && gn * 2 >= n ? { x: gx / gn, z: gz / gn } : null;
       k.lastAt = now;
       k.seenAt = now;
       const needy = nn > 0 ? { x: nx / nn, z: nz / nn } : null;
-      const fedAt = mid;
+      // A moving party's point is laid AHEAD of need: toward where it is going (its units' goals: the phase line the
+      // operation gave them), `leadM` at most, so the trucks drive to where it will stand, not to where it was.
+      let fedAt = mid;
+      if (goal && SUPPLY_AB.leadDump) {
+        const gd = dist(goal, centre);
+        const step = Math.min(SUPPLY_FEED.leadM, gd - SUPPLY_FEED.leadKeepM);
+        if (step > 0) fedAt = { x: centre.x + ((goal.x - centre.x) / gd) * step, z: centre.z + ((goal.z - centre.z) / gd) * step };
+      }
       let point: V2 = fedAt;
       let dir: V2 = toHome > 1 ? { x: (mid.x - home.x) / toHome, z: (mid.z - home.z) / toHome } : { x: 1, z: 0 };
       let routeM = toHome;
@@ -227,7 +260,7 @@ function build(world: World, c: Cache): void {
         fed = r.ok;
         if (r.ok) {
           // (with no enemy known near, the trucks stand among the units: within hand-over reach of them)
-          const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM;
+          const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM && enemyDistance(world, fac.id, centre) > SUPPLY_FEED.quietEnemyM && !threatNear(fac, centre);
           const behind = Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
           const w = walkBack(fd, r, fedAt, behind);
           point = w.point;
@@ -264,7 +297,7 @@ function build(world: World, c: Cache): void {
         k.point = { x: point.x, z: point.z };
         k.dir = dir;
       }
-      c.byFaction[fac.id].set(a.key, { key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, point, dir, routeM, fireM, fed, railhead, route, trace });
+      c.byFaction[fac.id].set(a.key, { key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, givenRate: k.givenRate, meanAmmo: ammo / n, goal, point, dir, routeM, fireM, fed, railhead, route, trace });
     }
     // forget missions that are gone
     for (const [key, k] of kept) if (now - k.seenAt > SUPPLY_FEED.dumpKeepS) kept.delete(key);

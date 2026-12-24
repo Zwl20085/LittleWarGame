@@ -51,7 +51,7 @@ export const DEFENCE = {
   /** Share of the front's free force (sectors.attackForce), at least opMin when the front has opMinFree free units, at most opMax. */
   opShare: 0.25,
   /** Sized by the threat (opByThreat): opShareStanding with no confirmed threat on or near the front, opShare with one, opShareSerious from level commitLevel on. Off: opShare always. */
-  opByThreat: true,
+  opByThreat: false,
   opShareStanding: 0.12,
   opShareSerious: 0.35,
   opMin: 3,
@@ -118,6 +118,12 @@ export const DEFENCE = {
   /** At this level no new axis is opened and none is reinforced; at axisReduceLevel a forming axis is recalled and of two the younger; at axisRecallLevel all are. An axis younger than axisMinLifeS is left (except at axisRecallLevel). */
   axisHoldLevel: 1,
   axisReduceLevel: 2,
+  /** At this level the fronts' own planner does not attack either (sectorAxis.frontMayAttack); 0: never held for a threat. */
+  frontsHoldLevel: 2,
+  /** These levels are read off the threats that have penetrated or outweigh ours there by this (defenceTable.pressLevel). */
+  pressRatio: 1.2,
+  /** ... the finish offensive too, unless the side's army is this many times the finish target's known army. */
+  finishHoldRatio: 1.5,
   axisRecallLevel: 3,
   axisMinLifeS: 45,
 
@@ -211,7 +217,7 @@ export interface DefenceBoard {
   lanes: Record<number, { enemy: number; n: number; cp: number; lead: number; at: number; closing: number }>;
   reserves: OpReserve[];
   /** Two threats recognised as one pincer: their ids, the sectors of the salient between them, the gap between their leads (m) and how fast it closes (m/s). */
-  pincer: { a: number; b: number; salient: number[]; since: number; gapM: number; closing: number; at: number; withdrawn: boolean } | null;
+  pincer: { a: number; b: number; salient: number[]; between?: number[]; since: number; gapM: number; closing: number; at: number; withdrawn: boolean } | null;
   /** Bridges on the salient's way out: not to be blown while the salient stands. */
   noBlow: V2[];
   tradeAt: number;
@@ -234,6 +240,14 @@ export const threatsOf = (f: HasDefence): readonly ThreatRecord[] => (f.command.
 
 /** The highest level among them (0: none). */
 export const threatLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => Math.max(m, t.level), 0);
+/**
+ * The level that stops this side's own attacks (the HQ's axes, its fronts' planner, the merging of fronts): of the
+ * threats that have penetrated (a pocket) or outweigh what we can bring there by DEFENCE.pressRatio. An enemy LINE
+ * that merely stands in contact opposite ours is level 2 for the sectors (they thicken, the reserve stands behind),
+ * but it is no reason to give up the initiative: on two equal lines both sides read level 2 for the whole game and
+ * neither HQ opened an operation (command lab line-equal-lines: 5 % of the armed units attacking, 55 % idle).
+ */
+export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => (t.pocket.length > 0 || t.strength >= Math.max(1, t.ownAll) * DEFENCE.pressRatio ? Math.max(m, t.level) : m), 0);
 
 /** Is task `id` one of the ladder's own counter-attack axes (sectorAxis.ts leaves those alone)? */
 export const isCounterAxis = (f: HasDefence, id: number): boolean => !!f.command.defence?.reserves.some((r) => r.counterTask === id || r.counterTask2 === id);

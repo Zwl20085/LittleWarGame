@@ -18,11 +18,13 @@ import { NECK } from './neck';
  *   handover     a truck's hand-over is not throttled by the crowd of takers beyond what the area cap allows
  *   interdiction trucks refuse cut links and may refuse or be turned back on interdicted ones
  */
-export const SUPPLY_AB = { field: true, inSupply: true, network: true, byMission: true, dumps: true, consumption: true, handover: true, interdiction: true };
+export const SUPPLY_AB = { field: true, inSupply: true, network: true, byMission: true, dumps: true, consumption: true, handover: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, budget: true, posture: true, works: true, interdiction: true };
 
 export const SUPPLY_NET = {
   /** The field of a faction is rebuilt every this many seconds; factions are staggered over the ticks between. */
   periodS: 2,
+  /** In a match the truck flood of a rebuild runs the tick before it, from the field of the last rebuild (no tick pays both passes; trucks' routes lag one period). */
+  splitPasses: true,
   /** A field of an ENEMY as a side knows it (enemy feed, enemy pockets) is rebuilt on demand, at most this often (s). */
   enemyPeriodS: 6,
 
@@ -108,10 +110,36 @@ export const SUPPLY_FEED = {
   /** With no known enemy within quietEnemyM of the mission's middle the point stands quietStandoffM behind it (inside hand-over reach), not standoffM. */
   quietEnemyM: 500,
   quietStandoffM: 50,
+  /** A moving party's supply point is laid toward its goal by up to leadM, never nearer than leadKeepM to the goal itself (m). */
+  leadM: 260,
+  leadKeepM: 150,
+  /** Carriers (in-contact feeding): a unit of the mission within carryM of a truck or dump that is not held down takes at carryShare of its rate while it fights (one fire team at a time goes back), when its ammunition is under carryBelow; a unit in contact that nobody has hit for quietHitS draws as one out of contact. */
+  carryM: 240,
+  carryShare: 0.5,
+  carryBelow: 0.7,
+  quietHitS: 12,
   /** A party's supply point moves in steps of dumpEveryM / 2 and leaves a forward dump at each stand; a mission (and an empty dump nobody uses) is forgotten after dumpKeepS. */
   dumpEveryM: 300,
   dumpKeepS: 120,
   /** Consumption term: the cargo that may be out for a mission is raised by its use (mean over useWindowS) x (lookAheadS + the trucks' trip time), and its truck limit by the trucks that use keeps turning round. */
   useWindowS: 60,
   lookAheadS: 60,
+} as const;
+
+/**
+ * 6.0 stage D step 4: the economy side of plan B (docs/SUPPLY_DESIGN.md 2.2; switch `SUPPLY_AB.economy`). Supply (SP,
+ * the cargo unit) is bought with M as it ENTERS a stock; nothing is paid on drawing. The free base keeps a side
+ * with no M in the war.
+ */
+export const SUPPLY_ECON = {
+  /** M per SP that enters a stock beyond the free base. */
+  mPerSp: 0.5,
+  /** The free part of the intake: economy.logistics_base x this (was all of it). */
+  freeBaseMul: 0.5,
+  /** Paid intake takes at most this share of the M income of the moment, and never the reserve of a protected production order. */
+  paidShareOfIncome: 0.2,
+  /** A depot building's own fill x this (6 -> 2 per minute and scale), paid as the rest. */
+  depotFillMul: 1 / 3,
+  /** Rows only (nothing reads them yet: the arms of section 3): SP per rocket salvo, per air sortie, per ship's bombardment. */
+  heavySp: { rocketSalvo: 12, airSortie: 20, shipBombardment: 30 },
 } as const;

@@ -16,6 +16,9 @@ function metrics(rs: readonly SupplyResult[]): Record<string, number> {
     cutS: m((r) => r.cutS), interdictedS: m((r) => r.interdictedS), sentCutPeak: worst((r) => r.sentCutPeak), pocketUnits: m((r) => r.pocketUnits), seal: m((r) => r.seal), sealedAtS: m((r) => r.sealedAtS),
     dumps: m((r) => r.dumps), dumped: m((r) => r.dumped), lostCargo: m((r) => r.lostCargo), reachStart: m((r) => r.reachStart), reachEnd: m((r) => r.reachEnd), routeEndM: m((r) => r.routeEndM),
     ratioHalf1: m((r) => r.ratioHalf1), ratioHalf2: m((r) => r.ratioHalf2),
+    prisoners: m((r) => r.prisoners), haltedS: m((r) => r.haltedS), haltedAtS: m((r) => r.haltedAtS), givenUpAtS: m((r) => r.givenUpAtS), advancedM: m((r) => r.advancedM),
+    gunsMin: m((r) => r.gunsMin), mgMin: m((r) => r.mgMin), footMin: m((r) => r.footMin),
+    ammoP10: m((r) => r.ammoP10), ammoP50: m((r) => r.ammoP50), ammoP90: m((r) => r.ammoP90),
     trucksLost: m((r) => r.trucksLost), trucksAstray: worst((r) => r.trucksAstray), unitsLost: m((r) => r.unitsLost),
   };
 }
@@ -47,6 +50,10 @@ const NET: readonly { readonly head: string; readonly cell: (m: M) => string }[]
   { head: 'reach at start / at end', cell: (m) => `${num(m.reachStart, 2)} / ${num(m.reachEnd, 2)}` },
   { head: 'feed route end m', cell: (m) => num(m.routeEndM) },
   { head: 'deliv./used 1st / 2nd half', cell: (m) => `${num(m.ratioHalf1, 2)} / ${num(m.ratioHalf2, 2)}` },
+  { head: 'ammo p10 / p50 / p90 %', cell: (m) => `${pct(m.ammoP10)} / ${pct(m.ammoP50)} / ${pct(m.ammoP90)}` },
+  { head: 'lowest ammo guns / MG / rest %', cell: (m) => `${pct(m.gunsMin)} / ${pct(m.mgMin)} / ${pct(m.footMin)}` },
+  { head: 'prisoners', cell: (m) => num(m.prisoners, 1) },
+  { head: 'party halted s / at s / recall at s / advanced m', cell: (m) => `${num(m.haltedS)} / ${num(m.haltedAtS)} / ${num(m.givenUpAtS)} / ${num(m.advancedM)}` },
 ];
 
 function table(rows: readonly FamilyRow<SupplyResult>[]): string {
@@ -61,7 +68,7 @@ function table(rows: readonly FamilyRow<SupplyResult>[]): string {
 
 const SWEEP: readonly { readonly name: string; readonly key: string; readonly f: (x: number) => string }[] = [
   { name: 'mean ammunition of the front units at the end, %', key: 'ammoEnd', f: pct }, { name: 'lowest mean ammunition, %', key: 'ammoMin', f: pct },
-  { name: 'front units out of ammunition at the end, %', key: 'emptyEnd', f: pct }, { name: 'cargo delivered / cargo used up', key: 'supplyRatio', f: (x) => num(x, 2) },
+  { name: 'front units out of ammunition at the end, %', key: 'emptyEnd', f: pct }, { name: 'cargo delivered / cargo used up', key: 'supplyRatio', f: (x) => num(x, 2) }, { name: 'squads surrendered', key: 'prisoners', f: (x) => num(x, 1) }, { name: 'units lost', key: 'unitsLost', f: (x) => num(x, 1) },
   { name: 'trucks out for the fronts, mean', key: 'outMean', f: (x) => num(x, 1) }, { name: 'trucks out, peak', key: 'outPeak', f: (x) => num(x, 1) },
   { name: 'vehicles standing at a crossing mouth, peak', key: 'mouthPeak', f: (x) => num(x, 1) }, { name: 'trucks idle with cargo, mean', key: 'idleMean', f: (x) => num(x, 1) },
 ];

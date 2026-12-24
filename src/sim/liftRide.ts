@@ -1,3 +1,4 @@
+import { cutAt } from './supplyState';
 import { sweepRide } from './duelSweep';
 import { rearRide } from './tasks';
 import { blockRide } from './exitBlock';
@@ -107,6 +108,7 @@ export function offerLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !liftable(world, u) || u.routing || u.manual) return false;
   const front = frontById(world.factions[u.owner], u.frontId)?.front;
   if (!front || dist(u.pos, front) < LIFT.minTripM) return false;
+  if (cutAt(world, u.owner, front)) return false; // 6.0 stage D: no lift into ground that is cut off
   return issue(world, u);
 }
 

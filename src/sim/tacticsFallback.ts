@@ -1,3 +1,4 @@
+import { retreatToward } from './supplyState';
 import { findCover, placeFor } from './behaviorUtil';
 import { enemyDistance, safeRear } from './frontai';
 import { boundOrder } from './frontref';
@@ -85,6 +86,9 @@ export function fallBack(world: World, u: Unit, s: Front, sn: Sense, threat: V2,
 export function routPoint(world: World, u: Unit, hq: V2): V2 {
   const m = memoOf(u);
   if (m.rout && world.time - m.routAt < TACTICS.routRecheckS) return m.rout;
+  // 6.0 stage D: back along its feed route toward its source, never through denied ground; in a cut pocket to the pocket's middle
+  const fed = retreatToward(world, u);
+  if (fed) { m.rout = placeFor(world, u, fed, 40); m.routAt = world.time; return m.rout; }
   const d = dist(u.pos, hq);
   const back = d <= TACTICS.routRearM ? hq : { x: u.pos.x + ((hq.x - u.pos.x) * TACTICS.routRearM) / d, z: u.pos.z + ((hq.z - u.pos.z) * TACTICS.routRearM) / d };
   const q = safeRear(world, u.owner, back, hq, TACTICS.routSafeM);

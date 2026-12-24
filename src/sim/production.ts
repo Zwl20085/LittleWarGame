@@ -1,3 +1,4 @@
+import { supplyDefers, supplyReserveM } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, trySpend } from './economy';
 import type { Faction, Place, ProductionOrder, Unit } from './types';
@@ -262,11 +263,13 @@ function scheduleOrders(world: World, f: Faction): void {
       const def = world.data.units.get(cand.id)!;
       const curN = facCount.get(def.facility) ?? 0;
       if (curN >= maxPerFac) continue;
+      if (supplyDefers(f, def.id)) continue; // 6.0 stage D: no more heavy consumers than can be fed (supplyBudget.ts)
       const front = pickFront(world, f, def.id);
       const at = pickPlace(world, f, def.facility, front);
       if (!at) continue;
       const prot = f.protectedOrder;
-      const reserve = prot && prot.unitId !== def.id ? cheapReserve(world, f, prot, def, reserveFor(world, prot.unitId)) : { p: 0, m: 0 };
+      const reserve0 = prot && prot.unitId !== def.id ? cheapReserve(world, f, prot, def, reserveFor(world, prot.unitId)) : { p: 0, m: 0 };
+      const reserve = { p: reserve0.p, m: reserve0.m + supplyReserveM(f) }; // 6.0 stage D: the shells of the next minute are not spent on units
       const block = canStart(world, f, def, false, reserve);
       if (block === null) {
         startOrder(world, f, def, at, false, front);

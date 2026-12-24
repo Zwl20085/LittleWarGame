@@ -1,3 +1,4 @@
+import { supplyReserveM } from './supplyBudget';
 import { enemyDistance } from './frontai';
 import { linkedAt, startZone, townClearance, upgradeZone, zoneJobCost, zoneRules, zoneSiteFail, zonesOf, type EconZone } from './econZones';
 import { Ground } from './terrain';
@@ -116,7 +117,7 @@ export function thinkZones(world: World, f: Faction, appetite: number, safety: n
   const mine = zonesOf(world, f.id);
   if (mine.filter((z) => !z.ruined && z.progress < 1).length >= openJobs(w)) return;
   const keep = 1 / Math.max(0.5, appetite * w);
-  const can = (c: { p: number; m: number }): boolean => f.p >= c.p + ZONE_AI.reserveP * keep && f.m >= c.m + ZONE_AI.reserveM * keep;
+  const can = (c: { p: number; m: number }): boolean => f.p >= c.p + ZONE_AI.reserveP * keep && f.m >= c.m + ZONE_AI.reserveM * keep + supplyReserveM(f);
   const safeM = ZONE_AI.safeM * 0.6;
   const safeZone = (z: EconZone): boolean => enemyDistance(world, f.id, z.pos) >= safeM;
   // Ruins first (cheaper than new), then levels, then new zones.

@@ -499,6 +499,97 @@ the rearm band, as before.
 Not built: steps 3 to 5 (states that change behaviour, surrender, rout toward a source, the economy side, the
 overlay). No truck is lost "by rule" on an interdicted link: fire does that.
 
+### 5.8 As built: steps 3, 4 and 5 (2026-12-24)
+
+Files: `supplyState.ts` (unit states, surrender, retreat, the verdict on parties), `supplyView.ts` (the overlay's
+data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.states`, `.surrender`, `.culmination`,
+`.retreat`, `.carriers`, `.leadDump`, `.economy` (all on).
+
+**Step 3.** A unit is FULL / STRETCHED / CUT by the trace of its ground (open / interdicted / cut), held 10 s; CUT's
+penalties start 30 s later: fire interval x1.25 (mortar x1.5, howitzer x2; STRETCHED mortar x1.25, howitzer x1.5),
+never stacked with low ammunition; move x0.85 on foot, x0.7 vehicles; a vehicle cut off 240 s in a pocket with no
+stock stands (there is no fuel stock yet: step 2 of section 2.7 is not built, the clock stands for it); no morale
+regained in the field (`supplyRatio` 1 / 0.5 / 0, written by the one writer). NO attrition. A squad that breaks in
+a SEALED pocket with a captor does not rally: 8 s routed with morale under 45 it surrenders, is booked through
+`stats.recordRemoval` (cause `surrendered`; the captor books the kill and `prisonersTaken`). The same door books
+the units of an eliminated side that leave the map (`evacuated`); a sunk pontoon's victims are credited to whoever
+shelled it. A rout goes 320 m back along the line of communication from the capital (round denied ground), in a
+sealed pocket to the pocket's middle. Nobody is shifted or lifted into cut ground (`cityai.ts`, `liftRide.ts`).
+A party (axis task) is `blocked` with reason `culminated` (mean ammunition under 25 % for 40 s while it is handed
+less than it uses), `noSupply` (no truck route for 45 s) or `cutOff` (sealed pocket): it halts and holds
+(`Task.defensive`), goes on when fed (45 %); after 180 s `supplyGivesUp` lets `sectorAxis.ts` recall it.
+Feeding a body in contact: carriers hand over within 240 m at half the rate to squads that are not held down, and a
+unit in contact that nobody hit for 12 s draws in full. A moving party's point is laid up to 260 m toward its goal.
+Not built: lowered intents, refill x0.5 when STRETCHED, magazines of works, `defence.ts` readers.
+
+**Step 4.** `settlements.stockSecond`: half of `logistics_base` is free; the rest of the intake is bought at 0.5 M
+per SP as it enters a stock, with at most 30 % (20 % since 5.9) of the M income and never a protected order's reserve; a depot
+building's fill x1/3, bought too. Rocket, air and ship ammunition are rows of `SUPPLY_ECON.heavySp` only. Not
+built: industry / manpower marks, building cost scaling, healing of buildings, the forecast's slot count, works
+consuming supply (the rest of sections 2 to 4).
+
+**Step 5.** The "supply" layer button now also draws `match.supplyViews` (in the snapshot with the supply nodes):
+feed routes per mission (green open, amber dashed interdicted, red dashed cut; stronger with more trucks out),
+depots, forward dumps, pocket outlines (ours red, the enemy's green; dashed while leaky, stronger with the seal),
+the neck of a pressed way home, a red ring on each unit that is cut off, and faintly the known enemy feed routes
+with their bridges and junctions. Alerts zh + en; battle report columns "prisoners taken / lost" and "supply
+delivered / lost". There is no match save / load in the tree (`snapshot.ts` is the sim-to-render transport): dumps,
+the truck-to-mission map and use rates live in the sim's memory like every planner's state.
+
+### 5.9 As built: the remainder of stage D (2026-12-24)
+
+New files: `supplyBudget.ts` (what supply costs, for the stewards), `render/supplyFlows.ts` (resupply made visible).
+New switches, all on: `SUPPLY_AB.budget`, `.posture`, `.works`.
+
+**The stewards know the price.** `supplyBudgetSecond` keeps a 30 s mean of the M paid for supply. Every automatic
+spender leaves 60 s of it in the treasury: `econai.ts` (reserve), `econZoneAi.ts` (reserve), `upgrades.ts`
+(reserve), `production.ts` (the scheduler's reserve; a player's own order is not touched). Supply BINDS when the
+army's mean ammunition is under 50 % and the stocks under 25 % of their caps for 20 s: the investor then builds a
+depot where the place has none, else a factory (paid intake is a share of the M income), and the scheduler orders
+no howitzer, mortar, rocket or MG until it stops. `paidShareOfIncome` is 0.2 (was 0.3): lab `economy-supply`
+(command family, production on, real supply, 5 minutes, equal armies of 88 in contact): supply 46.7 M a minute of
+254 = 18 % of the M income (0.3: 25 %; 0.12: 10 %; price 1 M: 27 %), 101 units produced and mean ammunition 85 % in
+every variant, 485 M left against 543 with free supply. (Re-run on the finished tree: 39 M of 258 = 15 %,
+107 produced, ammunition 85 %, 234 M left against 267: the share moves a few points with the rest of the tree.) Not touched: `cityai.ts`, `doctrineai.ts`,
+`homeForecast.ts` (they spend no M themselves).
+
+**Posture.** `command.ts`: the army's aggression x (1 - 0.5 x share STRETCHED - share CUT), floor 0.25.
+`frontSpear.ts`: a front with half its armed units cut off starts no push (a bound order still counts).
+`convoy.handOver`: a STRETCHED unit is handed ammunition at half its rate. `defence.ts` (threat level): an enemy
+body whose head stands within 260 m of a feed route of ours that the field calls interdicted or cut is a serious
+threat (level 2) whatever its size, so the ladder commits the operational reserve against it (`feedHit`).
+Not built: per-unit stance changes (hold all-round when CUT, guns firing only at worthwhile targets when
+STRETCHED): `unitIntent.ts` belongs to the operations work and one posture per front was enough to see an effect.
+
+**Works.** A fixed unit regained 1.2 % of a load a second from nothing. Now by its ground: FULL 2.4 % drawn from
+the nearest own stock within 900 m (none: 1.2 %), STRETCHED 1.2 %, CUT nothing (`worksRefill`). The magazine of 6
+loads of section 2.6 is not built (it needs a unit field); a cut-off work has the one load it holds.
+
+**The real HQ and an arm that runs dry** (command lab `axis-runs-dry`: no ammunition is put back, 32 % of a load at
+the start, no trucks): the axis task is blocked by supply for 93 of 240 s (it halts and holds); it is not ended
+inside the run (`giveUpS` 180).
+
+**Depots.** "Automatic depots" are what steps 1 and 2 already do: every own, uncontested, linked town is a depot
+(intake, truck loading, the mission's `railhead`), and forward dumps are laid by the trucks. Nothing was added.
+
+**Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building and zone cost scaling
+(it changes every payback time: it needs the ledger check of section 7 step 0 and belongs to the balance pass);
+healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`; industry / manpower marks.
+
+**The eye.** `convoy.supplyFlowsOf`: the hand-overs of the last second (from, unit, SP, owner; the 64 strongest), in
+every snapshot; nothing in the sim reads it. `render/supplyFlows.ts` draws on the 2D screen overlay (no mesh, no
+allocation per frame): brass chevrons running from the truck or dump to the squad (more and larger with more SP),
+a crate that pops over the squad for 1.5 s, a crate stack at each forward dump; stronger with the supply layer on;
+16 flows on the low tier, hidden below 0.35 px per metre. Unit counters carry a pip: amber STRETCHED, red CUT.
+Feed routes are wider with more trucks out; the minimap draws routes, dumps and pocket outlines with the layer on;
+a pocket that is gone is reported as relieved (half or more of its units live) or destroyed.
+
+**Finding (lab `supply-guns-in-contact`, 40 MG, 24 mortars, 10 howitzers and 30 squads in a fight that goes on,
+20 trucks, 4.5 minutes).** The guns starve and the rifles do not: lowest mean ammunition, mortars and howitzers
+24 %, MG 47 %, rifles 75 % (carriers off: 7 / 42 / 72 %); p10 of all units 70 % with carriers, 26 % without;
+delivered over used 1.20 against 0.83. The fleet is not the limit (10 of 20 trucks out): the hand-over rate per
+unit is, for the arms that use most.
+
 ## 6. Owner questions
 
 Settled 2026-12-23: the owner left these to the designer, so the defaults below stand ((a) slower fire

@@ -1,3 +1,4 @@
+import { holdsNoRally } from './supplyState';
 import type { Unit } from './types';
 import { hostileMask } from './spatial';
 import { breakLimits, brokenSuppression, caughtBroken } from './squadMorale';
@@ -24,7 +25,7 @@ export function updateMorale(world: World, u: Unit, seconds: number): void {
     u.routing = true;
     world.note(u.owner, 'log.routing', { unit: u.def.id }, 'warn');
   }
-  if (u.routing && u.morale >= limits.exit) u.routing = false;
+  if (u.routing && u.morale >= limits.exit && !holdsNoRally(world, u)) u.routing = false; // 6.0 stage D: no rally in a sealed pocket (supplyState.ts: it surrenders)
 
   // Regen: safe (no enemy within 150 m, supplied) +1.5/s; city recovery zone +3/s; take the max.
   // Evaluated once per second per unit (staggered), applied for the elapsed second.
@@ -35,7 +36,7 @@ export function updateMorale(world: World, u: Unit, seconds: number): void {
   const hq = world.hqPos(u.owner);
   let regen = 0;
   if (dist(u.pos, hq) <= world.data.rules.supply.city_recovery_radius_m) regen = m.city_morale_regen_per_second;
-  else if (u.supplyRatio > 0.5 && !enemyWithin(world, u, 150)) regen = m.safe_morale_regen_per_second;
+  else if (u.supplyRatio >= 0.5 && !enemyWithin(world, u, 150)) regen = m.safe_morale_regen_per_second;
   if (world.time - u.lastDamagedAt < 5) regen = 0;
   u.morale = Math.min(100, u.morale + regen * seconds);
 }

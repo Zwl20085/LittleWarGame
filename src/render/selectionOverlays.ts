@@ -13,6 +13,9 @@ export interface OverlayView {
   readonly spectator: boolean;
 }
 
+/** 6.0 stage D: the supply overlay's inks. */
+const SUPPLY_INK = { route: ['#7fbf6a', '#e0a040', '#c8463c'], dump: '#e0c070', pocketOwn: '#c8463c', pocketEnemy: '#7fbf6a', enemy: '#b98ad8' } as const;
+
 /** Rebuild interval of the overlay lines (s of real time) while nothing they show changes. */
 const REBUILD_S = 0.25;
 
@@ -69,9 +72,33 @@ export class SelectionOverlays {
         if (n.parent) routes.push({ pts: [n.parent, n.pos], color: n.cut ? '#a63f36' : '#e0c070', dashed: n.cut, alpha: 0.9, anchored: false });
         if (n.radius > 0) rings.push({ at: n.pos, radius: n.radius, color: '#e0c070', alpha: 0.35 });
       }
+      this.supplyView(v.playerId, routes, rings);
     }
     if (v.ranges) this.ranges(v.selected);
     routeInk.set(routes, rings);
+  }
+
+  /**
+   * 6.0 stage D: the supply overlay (sim/supplyView.ts). Feed routes by state (open green, interdicted amber dashed,
+   * cut red dashed; more trucks on it = stronger), depots and forward dumps as rings, pockets as outlines (ours red,
+   * the enemy's green; dashed while leaky), the neck of a pressed way home, and faintly the enemy's known feed
+   * routes with the bridges and junctions on them. A handful of polylines: the same cost on every tier.
+   */
+  private supplyView(player: number, routes: RouteSpec[], rings: RingSpec[]): void {
+    const sv = this.match.supplyViews?.[player];
+    if (!sv) return;
+    for (const r of sv.routes) routes.push({ pts: r.pts, color: SUPPLY_INK.route[r.state], dashed: r.state !== 0, alpha: Math.min(1, 0.6 + 0.08 * r.flow), anchored: true, halfPx: 1 + Math.min(2.5, 0.35 * r.flow) });
+    for (const d of sv.depots) rings.push({ at: d.at, radius: 26, color: d.linked ? SUPPLY_INK.route[0] : SUPPLY_INK.route[2], alpha: d.stock > 0 ? 0.9 : 0.4, dashed: !d.linked });
+    for (const d of sv.dumps) { rings.push({ at: d.at, radius: 12, color: SUPPLY_INK.dump, alpha: d.stock > 0 ? 0.95 : 0.4 }); rings.push({ at: d.at, radius: 5, color: SUPPLY_INK.dump, alpha: 0.95 }); }
+    for (const p of sv.pockets) {
+      const color = p.own ? SUPPLY_INK.pocketOwn : SUPPLY_INK.pocketEnemy;
+      for (let i = 0; i + 3 < p.edges.length; i += 4) routes.push({ pts: [{ x: p.edges[i], z: p.edges[i + 1] }, { x: p.edges[i + 2], z: p.edges[i + 3] }], color, dashed: !p.sealed, alpha: 0.45 + 0.5 * p.seal, anchored: false });
+    }
+    for (const n of sv.necks) { rings.push({ at: n.at, radius: Math.max(20, n.widthM / 2), color: SUPPLY_INK.route[1], alpha: 0.9, dashed: true }); }
+    // the out-of-supply pip: a small red ring on each unit of ours that is cut off
+    for (const id of sv.cut.slice(0, 200)) { const u = this.match.world.unitAlive(id); if (u) rings.push({ at: u.pos, radius: 7, color: SUPPLY_INK.route[2], alpha: 0.95 }); }
+    for (const r of sv.enemyRoutes) routes.push({ pts: r.pts, color: SUPPLY_INK.enemy, dashed: true, alpha: 0.38, anchored: false });
+    for (const p of sv.enemyPoints) rings.push({ at: p.at, radius: p.kind === 'bridge' || p.kind === 'ford' ? 22 : 15, color: SUPPLY_INK.enemy, alpha: 0.6 });
   }
 
   /** 6.0: weapon range rings as map ink (a 2 px anti-aliased stroke with a rim) instead of 1 px GL lines. */

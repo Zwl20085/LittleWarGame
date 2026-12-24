@@ -1,3 +1,4 @@
+import { supplyMoveMul } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
 import { groundMul, moveClassOf, transportRules } from './transport';
@@ -331,7 +332,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   if (veh && u.primary !== null && u.ammo <= 0) s *= world.data.rules.supply.empty_vehicle_speed_multiplier;
   // 3.0: minefields slow hostile vehicles; 5.2: a level-4 belt's wire slows foot too (minefields.ts, beltWorks.ts: rules belts).
   s *= mineSpeedMul(world, u);
-  return s * zocMul(world, u);
+  return s * zocMul(world, u) * supplyMoveMul(world, u); // 6.0 stage D: cut off = slower; a vehicle out of fuel stands (supplyState.ts)
 }
 
 /**

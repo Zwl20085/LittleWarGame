@@ -1,7 +1,7 @@
 import { deckShare } from './crossingTable';
 import { NECK, neckOf, shouldersWanted, depthAffordable } from './neck';
 import { hostileMask } from './spatial';
-import { DEFENCE, DEFENCE_AB, isCounterAxis, threatLevel } from './defenceTable';
+import { DEFENCE, DEFENCE_AB, isCounterAxis, pressLevel, threatLevel } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask, reinforceAxis } from './drawnAxis';
 import { thinkPockets } from './pocketCommand';
 import { DRAWN_AB } from './drawnOrders';
@@ -10,6 +10,7 @@ import { countSector, SECTOR_AB, SECTORS } from './sectorTable';
 import { attackForce, sectorsOf, type AxisOp, type Sector } from './sectors';
 import { strengthAt, unitValue } from './strength';
 import { capacityOf, distToRoute, enemyFeedRoute, feedLossAt, feedRoute } from './supplyLines';
+import { supplyGivesUp } from './supplyState';
 import { openTask, setTask, taskOver, type Task } from './tasks';
 import { firstCrossing, type Crossing } from './terrainai';
 import { fordStretchAt, RIVER } from './riverProfile';
@@ -131,7 +132,14 @@ export function frontMayAttack(world: World, f: Faction, s: Front): boolean {
   const b = f.command.sectors!;
   if (s.order.manual || isRecalled(f, s) || defendingHome(s) || counterStrikes.has(s)) return true;
   const fin = f.command.finishTarget;
-  if (fin >= 0 && (s.targetCity === fin || f.command.finisher)) return true;
+  // The defender's ladder: at the threat level at which the HQ recalls its own axes its fronts do not attack either,
+  // and that goes for the finish offensive too unless this side's army is finishHoldRatio x the known enemy's.
+  // (Lab axis-river, equal armies: a two-sided match is a duel, the side a little ahead is the "finisher", and its
+  // fronts went over the bridge at the enemy capital while a serious threat stood on their own line: the defender
+  // lost 23 of 80 with the ladder on, 14 of them beyond the river, against 14 with it off.)
+  const held = DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && threatLevel(f) >= DEFENCE.frontsHoldLevel;
+  if (fin >= 0 && (s.targetCity === fin || f.command.finisher) && !(held && f.command.finishArmyRatio < DEFENCE.finishHoldRatio)) return true;
+  if (held) return false;
   if (f.command.tasks.list.some((t) => t.kind === 'axis' && t.manual === false && !taskOver(t))) b.opsUntil = world.time + AXES.holdAfterS;
   return world.time >= (b.opsUntil ?? 0);
 }
@@ -556,7 +564,7 @@ function stepOps(world: World, f: Faction): void {
     const done = arms.filter((t) => !!t && t.state === 'done').length;
     // (there: done, or standing on its objective waiting for the sequel)
     const there = arms.filter((t) => !!t && (t.state === 'done' || (t.reached && !taskOver(t)))).length;
-    const bad = (t: Task | undefined): boolean => !t || t.state === 'failed' || (t.state === 'blocked' && now - t.progressAt >= PINCER.armStallS + 120);
+    const bad = (t: Task | undefined): boolean => !t || t.state === 'failed' || (t.state === 'blocked' && now - t.progressAt >= PINCER.armStallS + 120) || supplyGivesUp(world, t); // (stage D hook: an arm blocked by supply for SUPPLY_STATE.giveUpS is given up: supplyState.ts)
     if (op.kind === 'single' && op.state === 'forming' && live.some((t) => t.state !== 'forming')) set(op, 'breaking');
     if (op.kind === 'pincer') {
       if (op.state === 'forming') {
@@ -683,11 +691,12 @@ export function thinkAxes(world: World, f: Faction): void {
   followUp(world, f);
   const live = aiAxes(f);
   if (!SECTOR_AB.on || !SECTOR_AB.axes || !DRAWN_AB.axes || !b || !dealt || !attacking(f)) {
+    if (b && dealt) countSector(f.command.homeThreat.active ? 'axisIdle:homeAlarm' : `axisIdle:directive:${f.directive.kind}`);
     for (const t of live) cancelAxisTask(world, f, t.id);
     return;
   }
   // The defender's ladder, rung f: the threat against our own line holds, reduces or recalls our axes (never an ordered operation).
-  const level = DEFENCE_AB.on ? threatLevel(f) : 0;
+  const level = DEFENCE_AB.on ? pressLevel(f) : 0;
   if (level >= DEFENCE.axisReduceLevel) {
     const old = live.filter((t) => level >= DEFENCE.axisRecallLevel || world.time - t.issuedAt >= DEFENCE.axisMinLifeS);
     const forming = old.filter((t) => t.state === 'forming');
@@ -704,7 +713,7 @@ export function thinkAxes(world: World, f: Faction): void {
   if (level < DEFENCE.axisReduceLevel) exploit(world, f);
   for (const t of [...live]) {
     if (b.ops.some((o) => o.arms.includes(t.id) && o.kind === 'pincer')) continue;
-    if (t.state === 'blocked' && world.time - t.progressAt >= AXES.blockedCancelS + 120) {
+    if ((t.state === 'blocked' && world.time - t.progressAt >= AXES.blockedCancelS + 120) || supplyGivesUp(world, t)) { // (stage D hook: culminated / noSupply / cutOff for giveUpS: recalled, its units go back to their sectors)
       cancelAxisTask(world, f, t.id);
       countSector('axisBlockedRecalled');
       live.splice(live.indexOf(t), 1);
@@ -713,10 +722,12 @@ export function thinkAxes(world: World, f: Faction): void {
       if (more.length > 0) reinforceAxis(world, f, t.id, more.map((u) => u.id));
     }
   }
-  if (world.time < b.axisNextAt || level >= DEFENCE.axisHoldLevel) return;
+  if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
+  if (world.time < b.axisNextAt) return;
   const force = attackForce(world, f).filter(fit);
   const max = force.length >= AXES.secondAtUnits ? AXES.max : 1;
-  if (live.length >= max || force.length < AXES.minUnits) return;
+  if (live.length >= max) { countSector('axisIdle:max'); return; }
+  if (force.length < AXES.minUnits) { countSector('axisIdle:noForce'); return; }
   b.axisNextAt = world.time + AXES.everyS;
   // A pincer when there is force for two arms and a junction to close on; else one axis.
   if (SECTOR_AB.pincer && live.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
@@ -724,7 +735,7 @@ export function thinkAxes(world: World, f: Faction): void {
     if (plan && openPincer(world, f, plan)) return;
   }
   const p = pickAxis(world, f, live);
-  if (!p) return;
+  if (!p) { countSector('axisIdle:noPick'); return; }
   const near = force.filter((u) => dist(u.pos, p.tail) <= AXES.pickWithinM).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
   // (not more than the crossing on its way passes in time, and only where a road feeds the tail)
   const con = routeContract(world, p.tail, p.head, near.slice(0, Math.min(AXES.maxUnits, Math.ceil(force.length * AXES.forceShare))), f);

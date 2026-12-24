@@ -1,3 +1,4 @@
+import type { SupplyView } from './supplyView';
 import type { SupplyNode } from './supply';
 import type { Match } from './sim';
 import type { MatchStats } from './stats';
@@ -78,6 +79,11 @@ export interface Snapshot {
   readonly frontView: { owner: Int8Array; version: number } | null;
   /** Null on most snapshots (sent with the faction records; only the supply layer reads it). */
   readonly supplyNodes: SupplyNode[][] | null;
+  /** 6.0 stage D: the supply overlay's data (with the nodes); of the observer only when he is a player (the others' entries are empty). */
+  readonly supplyViews?: SupplyView[] | null;
+  /** 6.0 stage D: the hand-overs of the last sim second (sim.Match.supplyFlows), every snapshot: at most 64 x 5 numbers. */
+  readonly supplyFlows?: number[];
+  readonly supplyFlowsAt?: number;
   readonly result: MatchResult | null;
   readonly stats?: MatchStats | null;
   /** 3.0 roads and railways (transportsnap.ts): line state and trains every snapshot, geometry when it changed. */
@@ -219,6 +225,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     front,
     frontView,
     supplyNodes: slow || cur.sent === 1 ? match.supplyNodes : null,
+    supplyViews: slow || cur.sent === 1 ? match.supplyViews : null,
+    supplyFlows: match.supplyFlows, supplyFlowsAt: match.supplyFlowsAt,
     result: w.result,
     stats: w.result || cur.sent % 20 === 0 ? w.stats : null,
     transport: packTransport(w, cur, observer),
@@ -335,6 +343,8 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     match.frontView.version = snap.frontView.version;
   }
   if (snap.supplyNodes) match.supplyNodes = snap.supplyNodes;
+  if (snap.supplyViews) match.supplyViews = snap.supplyViews;
+  if (snap.supplyFlows) { match.supplyFlows = snap.supplyFlows; match.supplyFlowsAt = snap.supplyFlowsAt; }
   w.result = snap.result;
   if (snap.stats) w.stats = snap.stats;
   if (snap.transport) applyTransport(w, snap.transport);

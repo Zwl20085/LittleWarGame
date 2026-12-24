@@ -13,7 +13,7 @@ import type { World } from './world';
  * units inside, the thinnest place of the wall `gapAt` and the nearest ground linked to home beyond it
  * `reliefFrom`). This module is the only reader of that for COMMAND:
  *
- *   ring       a sealed pocket of at least `minUnits` armed units becomes one party (drawnAxis: owner `counter`, so
+ *   ring       a sealed pocket (or one that has been leaky for `leakyAfterS`) of at least `minUnits` armed units becomes one party (drawnAxis: owner `counter`, so
  *              it outranks the sectors, reserves and axes its units were of: their missions are told through the one
  *              door). It stands in ALL-ROUND DEFENCE round its centre of mass, every unit facing outward
  *              (drawnAxis.standRing). Units that come into the pocket later join it.
@@ -30,6 +30,8 @@ import type { World } from './world';
 export const POCKET_CMD = {
   everyS: 4,
   minUnits: 3,
+  /** A pocket that is not sealed (its ways out lead through fire) is treated as one after this long (s). */
+  leakyAfterS: 15,
   /** The ring: this much frontage a unit, between these radii (m). */
   spacingM: 30,
   minR: 45,
@@ -80,7 +82,8 @@ export function thinkPockets(world: World, f: Faction, given?: readonly Pocket[]
   if (pockets.length === 0 && mine().length === 0) return;
   const seen = new Set<number>();
   for (const p of pockets) {
-    if (!p.sealed || p.subject !== f.id) continue;
+    // (sealed, or leaky for leakyAfterS: its ways out all lead through fire and have done for a while)
+    if (p.subject !== f.id || !(p.sealed || now - p.since >= POCKET_CMD.leakyAfterS)) continue;
     const units = p.units.map((id) => world.unitAlive(id)).filter((u): u is Unit => fit(f, u));
     let t = mine().find((x) => x.pocketId === p.id);
     if (!t) {

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
-import { DEFENCE, DEFENCE_AB, threatAsksDemolition, threatsOf } from '../src/sim/defenceTable';
+import { DEFENCE, DEFENCE_AB, pressLevel, threatAsksDemolition, threatLevel, threatsOf } from '../src/sim/defenceTable';
 import { converging } from '../src/sim/defence';
 import { extendAxis, openAxisTask, planParties, standRing, stepAxisTasks } from '../src/sim/drawnAxis';
 import { planParty } from '../src/sim/fronts';
 import { POCKET_CMD, breakoutDue, reliefComing, ringR, thinkPockets } from '../src/sim/pocketCommand';
-import { AXES, PINCER, openPincer, openSingle, splitArms, thinkAxes } from '../src/sim/sectorAxis';
+import { AXES, PINCER, frontMayAttack, openPincer, openSingle, splitArms, thinkAxes } from '../src/sim/sectorAxis';
 import { SECTOR_AB, SECTOR_COUNT, SECTORS } from '../src/sim/sectorTable';
 import { attackForce, sectorsOf, thinkSectors, type Sector } from '../src/sim/sectors';
 import type { Pocket } from '../src/sim/supplyField';
@@ -184,9 +184,9 @@ describe("the defender's ladder: the rungs that had no test", () => {
     expect(d.pincer!.closing).toBeGreaterThan(1);
     expect(d.pincer?.withdrawn ?? d.withdrawals > 0).toBe(true);
     expect(d.withdrawals).toBe(1);
-    // (a sector the arm itself has come into is that arm's shoulder now, not the salient's: it holds on its floor)
+    // (a sector an arm has turned into since the pincer was seen is still the salient's: it goes back with the rest)
     const out = d.pincer!.salient;
-    expect(out).toContain(between[Math.floor(between.length / 2)]);
+    expect(out).toEqual(between);
     const sal = sectorsOf(f).filter((x) => out.includes(x.id));
     expect(sal.every((x) => x.shiftM <= -SECTORS.shiftStepM && x.fellAt === world.time && x.refuse === 0)).toBe(true);
     expect(SECTOR_COUNT['salientWithdrawn:time']).toBeGreaterThanOrEqual(1);
@@ -194,6 +194,28 @@ describe("the defender's ladder: the rungs that had no test", () => {
     again(world, f);
     expect(d.withdrawals).toBe(1);
     expect(d.noBlow).toEqual([]);
+  });
+
+  it('a sector that slid back without a fall-back of its own, with the enemy in the ground it left, is a pocket too (and gets its counter-stroke)', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 30);
+    blob(world, 0, { x: 1450, z: 800 }, 6, 'medium_tank');
+    const list = look(world, f);
+    const s = nearest(list, 800);
+    const foe = blob(world, 1, { x: s.mid.x + 500, z: s.mid.z }, 12);
+    again(world, f);
+    again(world, f, DEFENCE.sustainS + 2);
+    // The mass walks in behind the line; nobody of ours is left on it: the sector slides back (no fellAt of its own).
+    put(world, foe, { x: s.mid.x - 160, z: s.mid.z });
+    for (const u of world.unitsOf(0)) if (Math.abs(u.pos.z - s.mid.z) < 120 && u.pos.x > s.mid.x - 320) { u.pos.x = s.mid.x - 420; }
+    world.spatial.rebuild(world.aliveUnits);
+    again(world, f);
+    again(world, f);
+    expect(s.shiftM).toBeLessThanOrEqual(-SECTORS.shiftStepM);
+    expect(s.fellAt).toBeLessThan(0);
+    const th = threatsOf(f).find((t) => t.sectors.includes(s.id))!;
+    expect(th.pocket).toContain(s.id);
+    expect(th.depthM).toBeGreaterThan(0);
   });
 
   it('pincer by converging direction: two heads that go toward each other; not two that go straight on or apart', () => {
@@ -485,7 +507,7 @@ describe('a cut-off body acts as one (pocketCommand.ts)', () => {
     const us = blob(world, 0, { x: 2600, z: 800 }, 6);
     look(world, f);
     const p = pocket({ units: us.map((u) => u.id), centre: { x: 2600, z: 800 } });
-    thinkPockets(world, f, [{ ...p, sealed: false }]);
+    thinkPockets(world, f, [{ ...p, sealed: false, since: world.time - POCKET_CMD.leakyAfterS + 5 }]); // (leaky, and only just: not yet)
     thinkPockets(world, f, [{ ...p, units: p.units.slice(0, 2) }]);
     expect(f.command.tasks.list.some((x) => x.pocketId !== undefined)).toBe(false);
     us[0].manual = { type: 'hold', pos: { ...us[0].pos } };
@@ -505,5 +527,53 @@ describe('a cut-off body acts as one (pocketCommand.ts)', () => {
     expect(SECTOR_COUNT.pocketRelieved).toBeGreaterThanOrEqual(1);
     expect(us.slice(1).every((u) => !u.intent)).toBe(true);
     void standRing; void extendAxis;
+  });
+});
+
+describe('who may attack while a threat stands (group 2 tuning)', () => {
+  it('an enemy mass in contact that neither outweighs us nor has broken in stops the fronts\' own planner, not the HQ\'s operations; a penetration stops both', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 40);
+    const list = look(world, f);
+    const s = nearest(list, 800);
+    const foe = blob(world, 1, { x: s.mid.x + 500, z: s.mid.z }, 8);
+    again(world, f);
+    again(world, f, DEFENCE.sustainS + 2);
+    // It comes up to our line (in contact) without breaking in.
+    put(world, foe, { x: s.mid.x + s.shiftM + DEFENCE.contactM - 30, z: s.mid.z });
+    again(world, f);
+    again(world, f);
+    const th = threatsOf(f)[0];
+    expect(th.contact).toBe(true);
+    expect(th.pocket.length).toBe(0);
+    expect(th.strength).toBeLessThan(th.ownAll * DEFENCE.pressRatio);
+    expect(threatLevel(f)).toBe(2);
+    expect(pressLevel(f)).toBe(0);
+    // The fronts do not attack on their own (level frontsHoldLevel), finish offensive included unless the side dwarfs its target.
+    const front = f.fronts[0];
+    expect(frontMayAttack(world, f, front)).toBe(false);
+    f.command.finishTarget = 1;
+    f.command.finisher = true;
+    f.command.finishArmyRatio = 1.0;
+    expect(frontMayAttack(world, f, front)).toBe(false);
+    f.command.finishArmyRatio = DEFENCE.finishHoldRatio + 0.1;
+    expect(frontMayAttack(world, f, front)).toBe(true);
+    f.command.finisher = false;
+    f.command.finishTarget = -1;
+    // The HQ may still open an operation of its own.
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.some((t) => t.kind === 'axis' && t.manual === false && t.mission !== 'counter')).toBe(true);
+    // The mass breaks in: now the HQ's own axes are held / recalled too.
+    put(world, foe, { x: s.mid.x - 60, z: s.mid.z });
+    s.shiftM = -225; s.fellAt = world.time; s.holdUntil = world.time + 300;
+    again(world, f);
+    expect(threatsOf(f)[0].pocket.length).toBeGreaterThan(0);
+    expect(pressLevel(f)).toBeGreaterThanOrEqual(2);
+    // Without the ladder only the one-chooser rule holds the fronts (the HQ's operation is alive); without that, nothing.
+    DEFENCE_AB.on = false;
+    expect(frontMayAttack(world, f, front)).toBe(false);
+    SECTOR_AB.oneChooser = false;
+    expect(frontMayAttack(world, f, front)).toBe(true);
   });
 });

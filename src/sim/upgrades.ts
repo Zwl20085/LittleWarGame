@@ -1,3 +1,4 @@
+import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
 import { doctrinesOn, profileOf } from './doctrines';
 import { refund, trySpend } from './economy';
@@ -212,7 +213,7 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   const k = costScale(world);
   const needP = Math.max(0, c.p - s.fundP);
   const needM = Math.max(0, c.m - s.fundM);
-  if ((needP > 0 && f.p - needP < ai.reserve_p_k * k) || (needM > 0 && f.m - needM < ai.reserve_m_k * k)) return;
+  if ((needP > 0 && f.p - needP < ai.reserve_p_k * k) || (needM > 0 && f.m - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
   releaseUpgradeFund(f);
   if (startResearch(world, f, id) === null) s.want = null;

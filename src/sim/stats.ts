@@ -49,7 +49,7 @@ export const REPORT_MAX_CAPTURES = 300;
  * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
  * pillbox or a bridge span coming down with the unit in or on it.
  */
-export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'fortGun', 'mine', 'collapse', 'other'] as const;
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'fortGun', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
 export type ReportCause = (typeof REPORT_CAUSES)[number];
 
 const CAUSE_OF: Record<string, ReportCause> = {
@@ -102,6 +102,12 @@ export interface FactionReport {
   /** Places taken and places lost to another side. */
   captured: number;
   placesLost: number;
+  /** 6.0 stage D: squads that surrendered in a sealed pocket (ours lost as prisoners / taken by us as the captor). In `lostTotal` / `killsTotal` too. */
+  prisonersLost?: number;
+  prisonersTaken?: number;
+  /** 6.0 stage D: cargo handed to units by trucks and dumps / lost (trucks destroyed loaded, dumps overrun), cargo units. */
+  supplyDelivered?: number;
+  supplyLost?: number;
 }
 
 export interface ReportCapture {
@@ -125,7 +131,7 @@ function blankFactionReport(): FactionReport {
   return {
     produced: {}, producedTotal: 0, lost: {}, lostByCause: {}, lostTotal: 0, lostValue: 0,
     kills: {}, killsByArm: {}, killsByCause: {}, killsTotal: 0, killValue: 0, worksLost: 0, worksKilled: 0,
-    lostSeries: [], killSeries: [], captured: 0, placesLost: 0,
+    lostSeries: [], killSeries: [], captured: 0, placesLost: 0, prisonersLost: 0, prisonersTaken: 0, supplyDelivered: 0, supplyLost: 0,
   };
 }
 
@@ -173,6 +179,40 @@ export function recordLoss(r: BattleReport, srcOwner: number, src: string, victi
     a.killsTotal++;
     a.killValue += value;
     bumpSeries(a.killSeries, t);
+  }
+}
+
+/** Causes of a loss that no weapon made (the non-damage door). */
+export type RemovalCause = 'surrendered' | 'evacuated';
+
+/**
+ * 6.0 stage D: THE DOOR FOR LOSSES NO DAMAGE MADE. A unit is taken off the map whole: it surrendered (the captor,
+ * when there is one, books prisoners and the kill), or its side was eliminated and it left the map (booked as lost,
+ * nobody's kill). The caller sets hp to 0; damage.applyDamage is not involved, so nothing is counted twice.
+ */
+export function recordRemoval(s: MatchStats, victim: Unit, cause: RemovalCause, by: number, t: number): void {
+  const r = s.report;
+  const v = r.f[victim.owner];
+  const a = by >= 0 && by !== victim.owner ? r.f[by] : undefined;
+  const arm = victim.def.id;
+  const value = victim.def.costP + victim.def.costM;
+  row(s, victim.owner, arm).lost++;
+  if (v) {
+    bump(v.lost, arm);
+    bump(v.lostByCause, cause);
+    v.lostTotal++;
+    v.lostValue += value;
+    bumpSeries(v.lostSeries, t);
+    if (cause === 'surrendered') v.prisonersLost = (v.prisonersLost ?? 0) + 1;
+  }
+  if (a) {
+    bump(a.kills, arm);
+    bump(a.killsByArm, 'other');
+    bump(a.killsByCause, cause);
+    a.killsTotal++;
+    a.killValue += value;
+    bumpSeries(a.killSeries, t);
+    if (cause === 'surrendered') a.prisonersTaken = (a.prisonersTaken ?? 0) + 1;
   }
 }
 

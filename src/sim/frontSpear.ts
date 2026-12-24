@@ -1,3 +1,4 @@
+import { supplyHoldsFront } from './supplyState';
 import { claim, takeable } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { EAGER, eagerOn } from './strategyai';
@@ -74,6 +75,7 @@ export function eagerPush(world: World, f: Faction, s: Front, units: Unit[], anc
   const holdRatio = scale40 > 1 ? 1.15 : EAGER.holdPushRatio;
   let push = ordered || pushing || (now < st.pushUntil && ratio >= 0.8);
   if (!push && f.command.aggression > 0 && groupRatio >= holdRatio && now - st.holdSince > patience) push = true;
+  if (push && !ordered && supplyHoldsFront(world, f, s.id)) push = false; // 6.0 stage D: a front that is cut off holds
   if (!push) st.massSince = -1;
   if (push && s.op === 'frontal' && s.posture !== 'assault' && s.mode !== 'push') {
     if (st.massSince < 0) st.massSince = now;

@@ -3,6 +3,7 @@ import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { drawSecond, placeOwner } from '../src/sim/settlements';
 import { convoySecond } from '../src/sim/convoy';
+import { SUPPLY_AB } from '../src/sim/supplyTable';
 
 const data = loadGameData();
 
@@ -47,7 +48,9 @@ describe('2.2 supply round: rearming is a pause in the fight', () => {
     for (const u of [firing, far, calm]) u.ammo = 0.1;
     firing.lastFiredAt = w.time - 1;
     w.spatial.rebuild(w.aliveUnits);
-    convoySecond(w, f);
+    // (the 2.2 rule as it was; 6.0 stage D feeds a body in contact by carriers: SUPPLY_AB.carriers, tests/supply60.test.ts)
+    SUPPLY_AB.carriers = false;
+    try { convoySecond(w, f); } finally { SUPPLY_AB.carriers = true; }
     expect(firing.ammo).toBeCloseTo(0.1, 6);
     expect(far.ammo).toBeCloseTo(0.1, 6);
     expect(calm.ammo).toBeGreaterThan(0.1);

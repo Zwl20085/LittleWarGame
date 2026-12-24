@@ -74,6 +74,16 @@ export const HOME = {
   /** Home-guard detachments: free units inside guardRadiusM, at most guardMax. */
   guardRadiusM: 1500,
   guardMax: 14,
+  /** 6.0: units of a mission are guards only for an attack that is coming (alert / breach), after the free ones; at most crewShare of the side's MGs and AT guns stand at the capital; off: as before. */
+  missionGuards: true,
+  crewShare: 0.34,
+  /**
+   * 6.0: the forecast counts an enemy with a manned sector of ours between it and the capital at this weight (1: as
+   * before). The line is the capital's defence while it holds; what is through it, or opposite an open sector, counts whole.
+   */
+  screenedWeight: 0,
+  /** The guards go back to the line only when the alarm has been off this long (it came back within a minute and the same units were recalled). */
+  guardReleaseS: 90,
   /** Fortify at level ≥ fortifyLevel, or when a superior force heads our way with ETA ≤ fortifyEtaS; never with an enemy inside noDigM. */
   fortifyLevel: 0.2,
   fortifyEtaS: 900,
@@ -237,6 +247,7 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
   let aimedV = 0;
   let alarmV = 0;
   const key = hqKey(f.id);
+  const lines = heldLines(f);
   // Round 7: per enemy group, value and value × ETA of its units aimed at us (the nearest such group sets `eta`).
   const aimedGroups = new Map<number, { v: number; etaW: number }>();
   const aimedByOwner = new Map<number, number>();
@@ -282,11 +293,13 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
     // Beyond scanM only a group that is actually closing in counts (a group aimed at us but
     // fighting elsewhere kept every army group at home for 10 min in the first build).
     const closing = (tracks.get(gk)?.speed ?? 0) >= HOME.closingMps * moveScale(world);
-    const w = d < HOME.contactM ? 1 : d < HOME.scanM ? (aimed ? 1 : closing ? HOME.offAxisWeight : HOME.offAxisIdleWeight) : aimed && closing ? clamp01(1 - (d - HOME.scanM) / (HOME.farM - HOME.scanM)) : 0;
+    // 6.0: an enemy our manned line stands in front of is the line's to stop, not the capital's (HOME.screenedWeight).
+    const cover = d < HOME.contactM ? 1 : screenedBy(lines, u.pos, hq) ? HOME.screenedWeight : 1;
+    const w = cover * (d < HOME.contactM ? 1 : d < HOME.scanM ? (aimed ? 1 : closing ? HOME.offAxisWeight : HOME.offAxisIdleWeight) : aimed && closing ? clamp01(1 - (d - HOME.scanM) / (HOME.farM - HOME.scanM)) : 0);
     const eta = Math.max(0, d - HOME.noDigM) / Math.max(0.8, u.def.speed);
     if (aimed && d >= HOME.contactM && (d < HOME.scanM || closing)) {
-      far += v;
-      farEtaW += v * eta;
+      far += v * cover;
+      farEtaW += v * cover * eta;
     }
     if (w <= 0) continue;
     enemy += v * w;
@@ -394,6 +407,8 @@ export function thinkHomeDefence(world: World, f: Faction): void {
   ht.fortify = fortify;
   const guards = homeGuards(world, f.id);
   ht.works = fortifyHome(world, f);
+  if (ht.active) safeSince.delete(f);
+  else if (!safeSince.has(f)) safeSince.set(f, now);
   if (ht.active) recall(world, f, groups, guards, guardAway, !wasActive);
   else {
     ht.hopeless = false;
@@ -516,6 +531,7 @@ function toLine(u: Unit): void {
 /** Candidate home guards by tier: occupation / quiet garrison detachments, then AT guns and MGs, then free line troops; nearest first. */
 function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: number, anyFront = false): Unit[] {
   const hq = world.hqPos(f.id);
+  const ht = f.command.homeThreat;
   // The standing garrison (anyFront) is drawn from any front, ordered or busy: the capital is never empty.
   const busy = new Set(anyFront ? [] : f.fronts.filter((s) => (s.op !== 'frontal' && s.opPhase !== '') || s.manualTarget).map((s) => s.id));
   const tiered: { u: Unit; tier: number; d: number }[] = [];
@@ -535,11 +551,20 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
     else if (u.opRole === 'garrison' && u.opObjective && !u.opObjective.startsWith('hq:')
       && world.time - (f.command.threatAt[u.opObjective] ?? -1e9) > 20) tier = 0;
     else if (u.opRole !== 'line' || busy.has(u.frontId)) continue;
-    else tier = u.def.id === 'at_gun' || u.def.id === 'mg' ? 1 : 2;
+    // 6.0: a mission's unit (a sector's squad or gun, a reserve, an arm) is taken off its mission only for an attack
+    // that is actually coming (`alert`: contact, or aimed at us and soon), not for the wide readiness state; and
+    // then after the free ones (HOME.missionGuards). It took the line's MGs first for an enemy line 1 km away.
+    else if (u.intent && HOME.missionGuards && !(ht.alert || ht.breach)) continue;
+    else tier = (u.def.id === 'at_gun' || u.def.id === 'mg' ? 1 : 2) + (u.intent && HOME.missionGuards ? 2 : 0);
     tiered.push({ u, tier, d });
   }
   tiered.sort((a, b) => a.tier - b.tier || a.d - b.d || a.u.id - b.u.id);
-  return tiered.map((x) => x.u);
+  // Not every crew weapon of the side: at most crewShare of its MGs and AT guns stand at the capital.
+  let crewAll = 0;
+  let crewHome = 0;
+  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && (u.def.id === 'mg' || u.def.id === 'at_gun')) { crewAll++; if (u.opRole === 'garrison' && u.opObjective === hqKey(f.id)) crewHome++; }
+  let crewLeft = HOME.missionGuards ? Math.max(0, Math.ceil(crewAll * HOME.crewShare) - crewHome) : Infinity;
+  return tiered.filter((x) => (x.u.def.id !== 'mg' && x.u.def.id !== 'at_gun') || ht.breach || crewLeft-- > 0).map((x) => x.u);
 }
 
 /**
@@ -637,9 +662,27 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
  * No alarm: guards return to their groups once the fortify order has lapsed (they stay to dig and
  * man the works while it lasts), except the standing garrison (2.0).
  */
+/** The stand lines of `f`'s sectors that are manned and not outmatched (what stands between an enemy and the capital). */
+function heldLines(f: Faction): V2[][] {
+  if (HOME.screenedWeight >= 1 || !HOME.missionGuards) return [];
+  return (f.command.sectors?.list ?? []).filter((x) => x.assigned > 0 && x.state !== 'unmanned' && x.threat < 2 && x.stand.length >= 2).map((x) => x.stand);
+}
+const crosses = (p: V2, q: V2, a: V2, b: V2): boolean => {
+  const o = (u: V2, v: V2, w: V2): number => (v.x - u.x) * (w.z - u.z) - (v.z - u.z) * (w.x - u.x);
+  return o(p, q, a) * o(p, q, b) < 0 && o(a, b, p) * o(a, b, q) < 0;
+};
+function screenedBy(lines: readonly V2[][], from: V2, hq: V2): boolean {
+  for (const l of lines) for (let i = 1; i < l.length; i++) if (crosses(from, hq, l[i - 1], l[i])) return true;
+  return false;
+}
+
+const safeSince = new WeakMap<Faction, number>();
 function releaseGuards(world: World, f: Faction, guards: Unit[]): void {
-  if (f.command.homeThreat.fortify) return;
-  const keep = new Set(world.time >= STANDING.fromS ? rankStanding(world, f, guards).slice(0, standingSize(world, f)) : []);
+  if (f.command.homeThreat.fortify && !HOME.missionGuards) return;
+  if (HOME.missionGuards && world.time - (safeSince.get(f) ?? world.time) < HOME.guardReleaseS) return;
+  // 6.0: while the works are dug with no alarm, the diggers stay (infantry, diggersPerWork per open work) and the rest goes back.
+  const diggers = f.command.homeThreat.fortify ? openHomeWorks(world, f) * HOME.diggersPerWork : 0;
+  const keep = new Set(world.time >= STANDING.fromS || diggers > 0 ? rankStanding(world, f, guards).slice(0, (world.time >= STANDING.fromS ? standingSize(world, f) : 0) + diggers) : []);
   const kept = guards.filter((u) => keep.has(u));
   for (const u of guards) if (!keep.has(u)) toLine(u);
   guards.length = 0;
@@ -671,11 +714,16 @@ function keepStanding(world: World, f: Faction, guards: Unit[]): void {
   }
 }
 
-/** Engineers first, then infantry, so each open home work has its diggers. */
-function ensureDiggers(world: World, f: Faction, guards: Unit[]): void {
+function openHomeWorks(world: World, f: Faction): number {
   const hq = world.hqPos(f.id);
   let open = 0;
   for (const w of world.forts) if (w.owner === f.id && w.hp > 0 && w.progress < 1 && (w.kind === 'trench' || w.kind === 'sandbag') && dist(w.pos, hq) < HOME.worksRadiusM) open++;
+  return open;
+}
+
+/** Engineers first, then infantry, so each open home work has its diggers. */
+function ensureDiggers(world: World, f: Faction, guards: Unit[]): void {
+  const open = openHomeWorks(world, f);
   if (open === 0) return;
   let diggers = guards.filter((u) => u.def.kind === 'infantry').length;
   const want = open * HOME.diggersPerWork;
