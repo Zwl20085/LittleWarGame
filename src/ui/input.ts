@@ -117,6 +117,10 @@ export class InputController {
       if (e.shiftKey) this.ctx.mode = { kind: 'placeZone' };
       return;
     }
+    if (m.kind === 'groupTask') {
+      this.ctx.issue({ type: 'groupTask', groupId: m.groupId, task: m.task, pos: p });
+      this.ctx.renderer.orderMarker(p, m.task === 'attack' ? '#e08050' : '#7fb0d8');
+    }
     if (m.kind === 'attackMove') {
       const ids = [...this.ctx.renderer.units.selected];
       this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'attackMove', pos: p, queue: e.shiftKey });

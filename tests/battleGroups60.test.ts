@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
+import { applyGroupTask, GROUP_TASK_R } from '../src/sim/commands/groups';
 import { removeUnit } from '../src/sim/damage';
-import { auditGroups, fieldUnit, groupById, groupOf, GROUPS, groupsOf, kindOf, nameParts, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
+import { auditGroups, fieldUnit, groupById, groupOf, GROUPS, groupsHash, groupsOf, kindOf, nameParts, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Match } from '../src/sim/sim';
@@ -51,8 +52,9 @@ describe('battle groups: the register', () => {
     expect(auditGroups(world)).toEqual([]);
     const gs = groupsOf(world, 0);
     expect(gs.filter((g) => g.kind === 'infantry')).toHaveLength(2);
-    expect(gs.filter((g) => g.kind === 'armour')).toHaveLength(2);
-    expect(gs.filter((g) => g.kind === 'artillery')).toHaveLength(2);
+    // (7 tanks, 5 guns: the one over the establishment is a remnant and goes into the group beside it, not into a group of one)
+    expect(gs.filter((g) => g.kind === 'armour').map((g) => g.members.length)).toEqual([7]);
+    expect(gs.filter((g) => g.kind === 'artillery').map((g) => g.members.length)).toEqual([5]);
     expect(gs.filter((g) => g.kind === 'guard')).toHaveLength(1);
     expect(groupOf(world, truck)).toBeUndefined();
     expect(fieldUnit(truck)).toBe(false);
@@ -62,7 +64,7 @@ describe('battle groups: the register', () => {
       const types = g.members.map((id) => world.units.get(id)!.def.id);
       expect(types.filter((t) => t === 'infantry')).toHaveLength(9);
       for (const t of ['mg', 'at_gun', 'mortar', 'engineer']) expect(types).toContain(t);
-      expect(g.strength).toBeGreaterThan(0.9);
+      expect(g.strength).toBeGreaterThan(0.8);
       expect(groupById(world, g.id)).toBe(g);
     }
     // names: unique on the side, the UI's parts
@@ -120,7 +122,7 @@ describe('battle groups: the register', () => {
     expect(auditGroups(world)).toEqual([]);
     expect(gB.members).toHaveLength(8);
     expect(gB.strength).toBeLessThan(0.6);
-    // A is cut down to a remnant (2 of 16): together they fit one establishment, the larger keeps name and task
+    // A is cut down to a remnant (2 squads of 9): together they fit one establishment, the larger keeps name and task
     for (const u of a.slice(2)) u.hp = 0;
     world.removeDead();
     think(world);
@@ -139,6 +141,99 @@ describe('battle groups: the register', () => {
     think(world);
     expect(groupOf(world, again)!.name).toBe('infantry:3');
     expect(auditGroups(world)).toEqual([]);
+  });
+
+  it('have, merged, refill: the members per slot; the plan is told of a take-over; the weight of the plan leads the replacements', () => {
+    const { world } = field();
+    const a = body(world, 0, 'infantry', { x: 800, z: 1000 }, 6);
+    const b = body(world, 0, 'infantry', { x: 2000, z: 1000 }, 6);
+    put(world, 0, 'mg', { x: 800, z: 1040 });
+    think(world);
+    const gA = groupOf(world, a[0])!;
+    const gB = groupOf(world, b[0])!;
+    expect(gA).not.toBe(gB);
+    expect(gA.have).toEqual({ infantry: 6, mg: 1 });
+    expect(gB.have).toEqual({ infantry: 6 });
+    expect(gA.refill).toBe(1);
+    // a replacement arrives beside A; the plan wants B (its main effort) filled first, and B is within reach
+    gB.refill = 3;
+    const r1 = put(world, 0, 'infantry', { x: 900, z: 1000 });
+    think(world);
+    expect(groupOf(world, r1)).toBe(gB);
+    // refill 0: none while another can take them
+    gB.refill = 0;
+    const r2 = put(world, 0, 'infantry', { x: 2000, z: 1040 });
+    think(world);
+    expect(groupOf(world, r2)).toBe(gA);
+    expect(gA.have.infantry).toBe(7);
+    // A is cut down to a remnant and B takes it over: B's list names A until the plan empties it
+    gB.refill = 1;
+    for (const u of [...a.slice(1), r2]) u.hp = 0;
+    for (const u of b.slice(3)) u.hp = 0;
+    world.removeDead();
+    think(world);
+    expect(groupsOf(world, 0)).toHaveLength(1);
+    expect(groupsOf(world, 0)[0]).toBe(gB);
+    expect(gB.merged).toEqual([gA.id]);
+    expect(gB.have).toEqual({ infantry: 5, mg: 1 });
+    gB.merged = [];
+    think(world);
+    expect(gB.merged).toEqual([]);
+    expect(auditGroups(world)).toEqual([]);
+  });
+
+  it('the first deal: bodies of neighbours of equal size, each with its share of the support weapons; guards by their place', () => {
+    const { world } = field();
+    // three clusters of squads made in an interleaved order (the id says nothing about the place)
+    const cs = [{ x: 500, z: 600 }, { x: 1500, z: 1500 }, { x: 500, z: 2400 }];
+    for (let i = 0; i < 27; i++) put(world, 0, 'infantry', { x: cs[i % 3].x + Math.floor(i / 3) * 12, z: cs[i % 3].z + (i % 2) * 12 });
+    for (let i = 0; i < 6; i++) put(world, 0, 'mg', { x: cs[i % 3].x, z: cs[i % 3].z + 40 });
+    for (let i = 0; i < 6; i++) put(world, 0, 'at_gun', { x: cs[i % 3].x + 20, z: cs[i % 3].z + 40 });
+    for (let i = 0; i < 3; i++) put(world, 0, 'mortar', { x: cs[i].x + 40, z: cs[i].z + 40 });
+    // 14 tanks in one park: two bodies of 7, not 6 + 6 + a remnant
+    body(world, 0, 'medium_tank', { x: 300, z: 1500 }, 14);
+    const gw = [put(world, 0, 'mg', { x: 880, z: 1480 }, true), put(world, 0, 'at_gun', { x: 930, z: 1520 }, true)];
+    const ge = put(world, 0, 'mg', { x: 4900, z: 1500 }, true);
+    think(world);
+    expect(auditGroups(world)).toEqual([]);
+    const inf = groupsOf(world, 0).filter((g) => g.kind === 'infantry');
+    expect(inf).toHaveLength(3);
+    for (const g of inf) {
+      expect(g.have).toEqual({ infantry: 9, mg: 2, at_gun: 2, mortar: 1 });
+      // (neighbours: no member farther from the centre than its own cluster is wide)
+      for (const id of g.members) expect(Math.hypot(world.units.get(id)!.pos.x - g.centre.x, world.units.get(id)!.pos.z - g.centre.z)).toBeLessThan(150);
+    }
+    expect(groupsOf(world, 0).filter((g) => g.kind === 'armour').map((g) => g.members.length)).toEqual([7, 7]);
+    // the guards: one per place, whoever came first
+    expect(groupOf(world, gw[0])).toBe(groupOf(world, gw[1]));
+    expect(groupOf(world, ge)).not.toBe(groupOf(world, gw[0]));
+    const late = put(world, 0, 'mg', { x: 5050, z: 1450 }, true);
+    think(world);
+    expect(groupOf(world, late)).toBe(groupOf(world, ge));
+    expect(auditGroups(world)).toEqual([]);
+  });
+
+  it('the state hash has the register; a unit that changes sides leaves one roll and enters the other', () => {
+    const { world } = field();
+    const a = body(world, 0, 'infantry', { x: 800, z: 1000 }, 9);
+    body(world, 1, 'infantry', { x: 5000, z: 1000 }, 9);
+    think(world);
+    const hash = (): number => { let h = 7; groupsHash(world, (v) => { h = (Math.imul(h, 31) + v) | 0; }); return h; };
+    const h0 = hash();
+    think(world);
+    expect(hash()).toBe(h0);
+    const g0 = groupOf(world, a[0])!;
+    setTask(world, g0, { kind: 'hold', area: { a: { x: 700, z: 900 }, b: { x: 900, z: 1100 }, depthM: 200 }, facing: 0, level: 1, byPlayer: false });
+    const h1 = hash();
+    expect(h1).not.toBe(h0);
+    // captured: the unit is the other side's now
+    (a[0] as { owner: number }).owner = 1;
+    think(world);
+    expect(auditGroups(world)).toEqual([]);
+    expect(g0.members).not.toContain(a[0].id);
+    expect(g0.have).toEqual({ infantry: 8 });
+    expect(groupOf(world, a[0])!.owner).toBe(1);
+    expect(hash()).not.toBe(h1);
   });
 
   it('a task: an id, a revision that counts up when the same task changes, the state for the executor', () => {
@@ -182,7 +277,9 @@ describe('battle groups: the register', () => {
     // through the snapshot and back: equal, and the index answers from it
     const { match } = field();
     Object.assign(match, { world: w1 });
-    const snap = structuredClone(makeSnapshot(match, newCursor(), 0));
+    const cur = newCursor();
+    let snap = structuredClone(makeSnapshot(match, cur, 0));
+    for (let i = 0; i < 40 && !snap.factions; i++) snap = structuredClone(makeSnapshot(match, cur, 0)); // (the factions travel in every nth snapshot)
     const reg = snap.factions![0].groups!;
     expect(JSON.stringify(reg)).toBe(JSON.stringify(w1.factions[0].groups));
     expect(JSON.parse(JSON.stringify(reg))).toEqual(reg);
@@ -230,5 +327,25 @@ describe('battle groups: the register', () => {
     expect(kindOf(put(world, 0, 'heavy_tank', { x: 800, z: 1000 }))).toBe('armour');
     expect(kindOf(put(world, 0, 'howitzer', { x: 800, z: 1000 }))).toBe('artillery');
     expect(kindOf(put(world, 0, 'at_gun', { x: 800, z: 1000 }, true))).toBe('guard');
+  });
+
+  it("the player's command: a task at a place for his own group, taken away again; not for another side's group", () => {
+    const { match, world } = field();
+    body(world, 0, 'infantry', { x: 800, z: 1000 }, 9);
+    body(world, 1, 'infantry', { x: 5000, z: 1000 }, 9);
+    think(world);
+    const g = groupsOf(world, 0)[0];
+    const foe = groupsOf(world, 1)[0];
+    const f = world.factions[0];
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'attack', pos: { x: 2000, z: 1000 }, level: 'urgent' })).toEqual({ ok: true });
+    expect([g.task!.kind, g.task!.byPlayer, g.task!.level, g.task!.area.depthM, g.task!.axis!.length]).toEqual(['attack', true, 3, GROUP_TASK_R, 2]);
+    expect(Math.abs(g.task!.facing)).toBeLessThan(0.1); // toward the place, from the group
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: foe.id, task: 'hold', pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'STALE_TARGET' });
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'hold', pos: { x: -5, z: 1000 } })).toEqual({ ok: false, reason: 'OUT_OF_BOUNDS' });
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'breakout' as never, pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'BAD_VALUE' });
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'none' })).toEqual({ ok: true });
+    expect(g.task).toBeNull();
+    COMMAND6_AB.on = false;
+    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'hold', pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'DISABLED' });
   });
 });

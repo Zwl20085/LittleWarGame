@@ -198,6 +198,8 @@ export interface Unit {
   taskId?: number;
   /** 6.0 (unitIntent.ts): the mission that owns this unit and what it wants of it; absent: its front's. Sim-side (not in the snapshot). */
   intent?: UnitIntent;
+  /** 6.0: what its battle group gives it (groups/contracts.ts); written by groupExec.ts alone, read by unitAction.ts. */
+  order6?: import('./groups/contracts').UnitTask;
 }
 
 /** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */

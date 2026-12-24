@@ -1,0 +1,70 @@
+import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
+import { groupsOf, nameParts } from '../sim/groups/battleGroups';
+import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
+import type { GameContext } from './context';
+import { h, PressGuard } from './dom';
+import { lang, t } from './i18n';
+
+/** A group's name in the player's language (the sim keeps a token: battleGroups.nameParts). */
+export function groupName(g: BattleGroup): string {
+  const p = nameParts(g);
+  return t(`group.name.${p.kind}`, { n: p.n });
+}
+
+/**
+ * 6.0 battle groups, the player's side (docs/ARCHITECTURE_6.md section 5): the list of his groups with strength, state
+ * and task; a click selects the group (its units, the camera); the task buttons then wait for a place on the map
+ * (ui/input.ts, mode `groupTask`). Shown only with COMMAND6_AB.on; the old front cards stay beside it until the switch-over.
+ */
+export class GroupsPanel {
+  readonly el: HTMLElement;
+  private sig = '';
+  private readonly guard: PressGuard;
+  /** The group the player has selected (null: none). */
+  selected: number | null = null;
+
+  constructor(private readonly ctx: GameContext) {
+    this.el = h('div', { class: 'groups-panel panel' });
+    this.el.style.display = 'none';
+    this.guard = new PressGuard(this.el);
+  }
+
+  dispose(): void { this.guard.dispose(); }
+
+  private select(g: BattleGroup): void {
+    this.selected = g.id;
+    const sel = this.ctx.renderer.units.selected;
+    sel.clear();
+    for (const id of g.members) sel.add(id);
+    this.ctx.renderer.rig.lookAt(g.centre.x, g.centre.z);
+    this.sig = '';
+  }
+
+  refresh(): void {
+    if (!COMMAND6_AB.on || this.ctx.spectator) { this.el.style.display = 'none'; return; }
+    this.el.style.display = '';
+    const w = this.ctx.match.world;
+    const gs = groupsOf(w, this.ctx.playerId);
+    if (this.selected !== null && !gs.some((g) => g.id === this.selected)) this.selected = null;
+    const m = this.ctx.mode;
+    const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
+    const sig = JSON.stringify([lang(), this.selected, picking, gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision])]);
+    if (sig === this.sig || this.guard.held) return;
+    this.sig = sig;
+    this.el.innerHTML = '';
+    this.el.append(h('div', { class: 'title small' }, t('group.title'), h('span', { class: 'num draw-n' }, String(gs.length))));
+    if (gs.length === 0) this.el.append(h('div', { class: 'small' }, t('group.none')));
+    for (const g of gs) {
+      const on = g.id === this.selected;
+      this.el.append(h('div', { class: `draw-row ${on ? 'on' : ''}`, onclick: () => this.select(g) },
+        h('span', { class: 'dr-name' }, `${groupName(g)} · ${g.members.length}`),
+        h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round(Math.min(1, g.strength) * 100)}%` })),
+        h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
+      if (!on) continue;
+      this.el.append(h('div', { class: 'row' },
+        ...PLAYER_GROUP_TASKS.map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t('group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
+        h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
+      if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
+    }
+  }
+}

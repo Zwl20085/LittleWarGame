@@ -436,8 +436,8 @@ export class UnitArt {
   }
 
   /** Kit variant of squad member k (see kits.ts); `soldierKey` is the 4.x model key of the squad's men. */
-  static variant(art: SoldierArt, k: number, hasGunner: boolean, soldierKey = 'soldier'): number {
-    return kitVariant(art.variants, k, ROLE_OF[soldierKey] ?? 'rifle', hasGunner);
+  static variant(art: SoldierArt, k: number, hasGunner: boolean, soldierKey = 'soldier', launcher = false): number {
+    return kitVariant(art.variants, k, ROLE_OF[soldierKey] ?? 'rifle', hasGunner, launcher);
   }
 
   /**

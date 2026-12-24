@@ -366,7 +366,7 @@ go beside the operations), `SUPPORT.atPlace`, `SUPPORT.oneHolder`, `BYPASS.march
 `ENVELOP.on`, `ENVELOP.atTotal`, `DEFENCE.pressPocketMaxShare=0`, `DEFENCE.pressInShare=0`, `DEFENCE.pressArmyShare=0`,
 `DEFENCE.frontsHoldByPress`, `HQ_OPS.homeAlarmShare=0` (each of the last five: as before the round). Round 2:
 `HQ_OPS.concentrate` (values `concRatio`, `concMinRatio`, `concRadiusM`, `concShare`, `concMaxUnits`),
-`HQ_OPS.massMaxLineShare=0`, `HQ_OPS.restHoldS=0`; counters `concentrated:<ratio>`, `concRefused:noPick|noForce|ratio<x>`. Scenarios:
+`HQ_OPS.massMaxLineShare=0`, `HQ_OPS.restHoldS` (ships 0 = off); counters `concentrated:<ratio>`, `concRefused:noPick|noForce|ratio<x>`. Scenarios:
 `line-3to1-depth` (file `long.json`: 120 against 30 forward and 10 in a second position), group `envelop`
 (`envelop.json`: `envelop-3to1`, `envelop-wide-25` on the map `wide` 4,400 x 3,200 m with 11 villages a side,
 `envelop-wide-parity`, which must show `envOpened 0`). Result fields: `pen120`, `pen180`, `takenS`, `taken180`,

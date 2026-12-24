@@ -1,3 +1,5 @@
+import { thinkCommand6 } from './groups/command6';
+import { COMMAND6_AB } from './groups/contracts';
 import { setOwnClock } from './unitIntent';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
@@ -448,6 +450,12 @@ export function step(match: Match): void {
     if (world.time >= f.aiThinkAt) {
       thinkCity(world, f);
       f.aiThinkAt = world.time + cityEvery;
+    }
+    // 6.0: the command structure of battle groups in the place of the high command's thinking, the drawn axes, the roam
+    // hunt, the exit block and the fronts (groups/command6.ts; what still runs beside it: ARCHITECTURE_6.md section 6).
+    if (COMMAND6_AB.on) {
+      if ((world.tick - f.id) % hz === 0) thinkCommand6(world, f);
+      continue;
     }
     thinkHighCommand(world, f);
     stepAxisTasks(world, f); // 6.0: drawn attack axes (drawnAxis.ts)

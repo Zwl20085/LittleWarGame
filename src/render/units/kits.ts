@@ -10,11 +10,15 @@ import type { PoseInput } from './animClips';
 export type SquadRole = 'rifle' | 'engineer' | 'recon';
 type Variants = Readonly<Record<string, number>>;
 
-/** Squad member k: 0 the leader, 1 the light-MG gunner (if the squad has one), the rest by role. */
-export function kitVariant(v: Variants, k: number, role: SquadRole, hasGunner: boolean): number {
+/** The man who carries the squad's rocket launcher (6.0 stage E, Unit.launcher). */
+export const LAUNCHER_MAN = 2;
+
+/** Squad member k: 0 the leader, 1 the light-MG gunner (if the squad has one), the rest by role; `launcher`: the squad has a rocket launcher. */
+export function kitVariant(v: Variants, k: number, role: SquadRole, hasGunner: boolean, launcher = false): number {
   const rifle = v.rifle ?? 1;
   if (k === 0) return v.leader ?? rifle;
   if (k === 1 && hasGunner) return v.gunner ?? rifle;
+  if (launcher && k === LAUNCHER_MAN) return v.launcher ?? v[role] ?? rifle;
   return v[role] ?? rifle;
 }
 

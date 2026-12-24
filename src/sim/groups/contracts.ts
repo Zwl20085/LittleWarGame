@@ -15,7 +15,7 @@ import type { V2 } from '../vec';
 /** The one switch while the structure is being built. It goes, with everything it replaces, when the structure is in. */
 export const COMMAND6_AB = { on: false };
 
-/** Ground a task covers: a stretch a - b with `depthM` behind it (a = b: a place of radius depthM). */
+/** Ground a task covers: a stretch a - b with `depthM` behind it, or (a = b) a place of radius depthM, held all round with the weight toward `facing`. */
 export interface Area { a: V2; b: V2; depthM: number }
 
 export type GroupKind = 'infantry' | 'armour' | 'artillery' | 'guard';
@@ -48,6 +48,7 @@ export interface GroupTask {
   revision: number;
 }
 
+/** `spent` and `blocked`: the executor itself goes over to holding the ground it has, and the force plan gives the next task. */
 export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';
 
 export interface BattleGroup {
@@ -65,12 +66,21 @@ export interface BattleGroup {
   centre: V2;
   /** Strength now / at full establishment. */
   strength: number;
+  /** Living members per slot of the establishment (squads, mg, at, mortar, engineer, tank, gun): the force plan needs to know what is missing, not only how much. */
+  have: Record<string, number>;
+  /** Share of the replacements the force plan wants it to have (1 = usual, 0 = none): the main effort is filled up first. */
+  refill: number;
+  /** It took over these groups since the force plan last looked; the plan empties the list. */
+  merged: number[];
 }
 
 export type UnitRole = 'assault' | 'base' | 'line' | 'depth' | 'support' | 'reserve' | 'work';
-export type UnitPurpose = 'hold' | 'take' | 'denyArmour' | 'denyFoot' | 'fireSupport' | 'standBy' | 'build' | 'withdraw';
+export type UnitPurpose = 'move' | 'hold' | 'take' | 'denyArmour' | 'denyFoot' | 'fireSupport' | 'standBy' | 'build' | 'withdraw';
 
-/** What a group gives a member. Inside `area` the unit is free; standing elsewhere than its middle is not disobedience. */
+/**
+ * What a group gives a member; kept at `Unit.order6`, so that it is in the save game. `move`: a leg of the group's march,
+ * `area` is where the leg ends; fight only when shot at or blocked. Inside `area` the unit is free; standing elsewhere than its middle is not disobedience.
+ */
 export interface UnitTask {
   groupId: number;
   role: UnitRole;

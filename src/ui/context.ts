@@ -7,6 +7,8 @@ import type { V2 } from '../sim/vec';
 export type InputMode =
   | { kind: 'normal' }
   | { kind: 'attackMove' }
+  /** 6.0 battle groups: a task of the selected group waits for its place on the map (ui/groupsPanel.ts). */
+  | { kind: 'groupTask'; groupId: number; task: 'hold' | 'attack' | 'reserve' | 'withdraw' }
   /**
    * 2.2: a directive was just issued and its optional place is being picked on the map:
    * click = axis (main effort / threatened place), drag (fortify) = a fortified line.

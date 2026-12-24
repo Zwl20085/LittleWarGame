@@ -429,10 +429,13 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   commanded defender with a reserve, the player's arrow included; at 2 : 1 the arrow, the ordered effort and the
   HQ's own choice all do. In the war the weakest stretch could be met by 2,200 - 5,800 of value, the median one by
   about 20,000, and the free force was worth 7,000 - 11,000.
+  Measured (HQ trace, seed 7, 200-640 s, one seed): places changing hands 3 (old rules) -> 8 (threat ladder round)
+  -> 19; but main arms active in only 4 side-samples (29 before) and `concRefused:noPick` 16: where no stretch can
+  be given 1.6 : 1 the side now mostly waits. Superseded by the force plan (`groups/forcePlan.ts`), not tuned further.
 - **A mass is a concentration (`HQ_OPS.massMaxLineShare` 0.4, `sectorAxis.isMass`).** "What faces a mass stays" and
   "not head on" read only threat records that cover at most that share of the side's sectors (3 at least): the one
   record of the whole opposing line called off every main effort assembling anywhere else (11 in 160 s of the war).
-- **The reserve takes the rest, steadily (`HQ_OPS.restHoldS` 60).** Whether a reserve takes the rest of its front's
+- **The reserve takes the rest, steadily (`HQ_OPS.restHoldS`, ships 0 = off: no new anti-churn rules, ARCHITECTURE_6.md).** Whether a reserve takes the rest of its front's
   free force is decided anew only after that long: it follows the fronts' leave to attack, which changes with
   every operation, and 39 squads joined and 39 left the reserves per 40 s of the war, each with a new place.
 - **The grand envelopment (`envelop.ts`, table `ENVELOP`, first version; off with `BOLD.on` off).** Its own operation

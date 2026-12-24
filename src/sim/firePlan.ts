@@ -22,7 +22,7 @@ import type { World } from './world';
  * FIRE.prepMaxS after the body was ready. False for the player's arrow, for every other kind of party, and whenever no
  * gun is firing for it: an attack never waits for a preparation that does not come.
  */
-const spareShells = (world: World, b: FireBoard, n: number): boolean =>
+export const spareShells = (world: World, b: Pick<FireBoard, 'batteries'>, n: number): boolean =>
   b.batteries.some((t) => t.guns.length > 0 && t.guns.every((id) => { const u = world.unitAlive(id); return !!u && shellsOf(u) >= n; }));
 const live = (b: FireBoard, kind: FireMission['kind'], ref?: number): FireMission | undefined => b.missions.find((m) => m.kind === kind && missionLive(m) && (ref === undefined || m.ref === ref));
 
@@ -44,7 +44,7 @@ const put = (bins: Map<number, Bin>, at: V2, v: number): void => {
   bins.set(key, c);
 };
 /** The bins worth `min` and more, best first, that at least half of one battery reaches now and that lie clear of our own troops: what cannot be fired is dropped here, not at the gun. */
-function places(world: World, f: Faction, b: FireBoard, bins: Map<number, Bin>, min: number, n: number): V2[] {
+function places(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, bins: Map<number, Bin>, min: number, n: number): V2[] {
   const out: V2[] = [];
   for (const [, c] of [...bins].filter(([, x]) => x.v >= min).sort((q, r) => r[1].v - q[1].v || q[0] - r[0])) {
     const at = { x: c.x / c.v, z: c.z / c.v };
@@ -61,9 +61,9 @@ function places(world: World, f: Faction, b: FireBoard, bins: Map<number, Bin>, 
 // ---------------------------------------------------------------- defensive fire
 
 /** Known enemy foot round the head of a mass; one on the move is met flightS ahead on its way. */
-function defSpots(world: World, f: Faction, b: FireBoard, c: V2): V2[] {
+export function defSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, c: V2, r: number = FIRE.defWideM): V2[] {
   const bins = new Map<number, Bin>();
-  for (const u of world.spatial.queryOwners(c.x, c.z, FIRE.defWideM, hostileMask(world, f.id), SC_AIM)) {
+  for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
     if (u.hp <= 0 || u.def.kind === 'vehicle') continue;
     const v = steadyWorth(u);
     const at = v > 0 ? placeOf(world, f.id, u) : null;
@@ -104,10 +104,9 @@ const bodyOf = (world: World, t: Task): Unit[] => (t.force ?? []).map((id) => wo
  * What a preparation is laid on: THE PLACE TO BE TAKEN, not a mass on the road. Enemy foot and guns that stand (dug in, in
  * houses, in line) round the objective, then those on the way to it, and the enemy's works there, which are on everybody's map.
  */
-function prepSpots(world: World, f: Faction, b: FireBoard, t: Task): V2[] {
+export function prepSpots(world: World, f: Faction, b: Pick<FireBoard, 'batteries'>, pts: readonly V2[]): V2[] {
   const bins = new Map<number, Bin>();
   const seen = new Set<number>();
-  const pts = t.axis!;
   const goal = pts[pts.length - 1];
   const add = (c: V2, r: number, mul: number): void => {
     for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
@@ -138,7 +137,7 @@ function planPreparation(world: World, f: Faction, b: FireBoard): void {
     if (us.length === 0 || (world.time - t.issuedAt < FIRE.prepAfterS && us.filter((u) => dist(u.pos, t.axis![0]) <= FIRE.prepTailM).length < us.length * FIRE.prepPresent)) continue;
     if (!b.batteries.some((x) => { const m = missionOf(b, x.mission); return !m || !missionLive(m) || mayTake(f, 'preparation', m); })) continue; // busy: asked again next second
     if (!spareShells(world, b, FIRE.kinds.preparation.rounds + FIRE.kinds.preparation.reserve)) { countFire(FIRE_COUNT.refused, 'preparation:shells'); continue; }
-    const spots = prepSpots(world, f, b, t);
+    const spots = prepSpots(world, f, b, t.axis!);
     if (spots.length === 0) continue;
     const r = openMission(world, f, { kind: 'preparation', shape: { a: spots[0], b: spots[0], halfW: 20 }, spots, ref: t.id });
     if (r.ok) t.prepUntil = world.time + FIRE.prepS;
@@ -199,7 +198,7 @@ const endRoll = (m: FireMission, world: World): void => { m.until = Math.min(m.u
 
 // ---------------------------------------------------------------- counter-battery and interdiction
 
-function planCounterBattery(world: World, f: Faction, b: FireBoard): void {
+export function planCounterBattery(world: World, f: Faction, b: FireBoard): void {
   if (live(b, 'counterBattery')) return;
   for (const x of [...b.fixes].sort((p, q) => q.n - p.n || q.at - p.at)) {
     // (again only when it has fired since: a battery that has gone is not shelled)

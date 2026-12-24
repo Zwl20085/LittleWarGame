@@ -42,6 +42,8 @@ import type { SectorBoard } from './sectors';
 import type { DefenceBoard } from './defenceTable';
 import { thinkAxes } from './sectorAxis';
 import { thinkFire } from './firePlan';
+import { COMMAND6_AB } from './groups/contracts';
+import { thinkGroupFires } from './groups/groupFires';
 import type { FireBoard } from './fireTable';
 import { onDrawnLine } from './drawnOrders';
 import { closeTask, createTaskBoard, joinTask, leaveTask, liveTask, openTask, rearSquad, setTask, taskOf, taskOver, taskRests, taskSquads, type TaskBoard } from './tasks';
@@ -265,7 +267,7 @@ function strengthNear(world: World, f: number, at: V2, r: number): { mine: numbe
 /** Theatre planning pass (every HQ.everySeconds). */
 export function thinkHighCommand(world: World, f: Faction): void {
   setOwnClock(world.time);
-  thinkFire(world, f); // 6.0 stage E: the artillery group and its fire missions, once a second (firePlan.ts)
+  (COMMAND6_AB.on ? thinkGroupFires : thinkFire)(world, f); // 6.0 stage E: the artillery group and its fire missions, once a second (firePlan.ts)
   // 3.0: a front that accepted the directive moves when its delay is over, not at the next HQ think (compliance.ts).
   if (f.alive && world.time < f.command.nextAt && complianceDue(world, f)) applyDirectiveNow(world, f);
   if (!f.alive || world.time < f.command.nextAt) return;

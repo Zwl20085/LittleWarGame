@@ -27,6 +27,8 @@ export interface GroupRegister {
   named: Record<GroupKind, number>;
   /** Counts up with every change of membership (the index is rebuilt from it). */
   rev: number;
+  /** The guard group of each place (place id -> group id). */
+  guardOf?: Record<string, number>;
   list: BattleGroup[];
 }
 
@@ -46,10 +48,10 @@ export const GROUPS = {
   reachM: 1500,
   /** Distance that weighs as much as one whole establishment gap in the choice of the group (m). */
   gapM: 1200,
-  /** A group under this share of its establishment is a remnant: it merges into the nearest of its kind that has room, within `reachM`. */
+  /** A group with fewer core units than this share of its core establishment is a remnant: it merges into the nearest of its kind that has room, within `reachM`. */
   mergeBelow: 0.34,
-  /** Room: the two together are at most this share of one establishment. */
-  mergeRoom: 1.0,
+  /** Room: the core units of the two together are at most this share of the core establishment. */
+  mergeRoom: 1.25,
 };
 
 const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'artillery', 'guard'];
@@ -126,12 +128,61 @@ const d2 = (a: V2, b: V2): number => Math.hypot(a.x - b.x, a.z - b.z);
 function found(world: World, f: Faction, reg: GroupRegister, kind: GroupKind, at: V2): BattleGroup {
   const n = ++reg.named[kind];
   // (the name is a token, unique on its side for the whole game; the UI writes it in the player's language: groupName)
-  const g: BattleGroup = { id: reg.seq++ * 16 + f.id, owner: f.id, kind, name: `${kind}:${n}`, members: [], task: null, state: 'gathering', reason: 'group.formed', stateAt: world.time, centre: { ...at }, strength: 0 };
+  const g: BattleGroup = {
+    id: reg.seq++ * 16 + f.id, owner: f.id, kind, name: `${kind}:${n}`, members: [], task: null, state: 'gathering', reason: 'group.formed', stateAt: world.time,
+    centre: { ...at }, strength: 0, have: {}, refill: 1, merged: [],
+  };
   reg.list.push(g);
   return g;
 }
 
-interface Tally { g: BattleGroup; have: Record<string, number>; n: number }
+/** Core units a group has, and its core establishment. */
+const coreHave = (g: BattleGroup): number => GROUPS.core[g.kind].reduce((a, s) => a + (g.have[s] ?? 0), 0);
+const coreFull = (kind: GroupKind): number => GROUPS.core[kind].reduce((a, s) => a + (GROUPS.establishment[kind][s] ?? 0), 0);
+
+function join(reg: GroupRegister, g: BattleGroup, u: Unit): void {
+  if (g.members.length === 0) g.centre = { ...u.pos };
+  g.members.push(u.id);
+  const s = slotOf(u);
+  g.have[s] = (g.have[s] ?? 0) + 1;
+  reg.rev++;
+}
+
+/** The place a fixed weapon guards: the nearest place of the map (its id). */
+function guardPlace(world: World, u: Unit): string {
+  let best = '';
+  let near = Infinity;
+  for (const p of world.places) { const dist = d2(p.pos, u.pos); if (dist < near || (dist === near && p.id < best)) { near = dist; best = p.id; } }
+  return best;
+}
+
+/**
+ * THE FIRST DEAL (the register is empty: the start of a game, or the switch-over): the core units of each kind are
+ * dealt into bodies of NEIGHBOURS of equal size, not in the order they were made. The seed of a body is the unit
+ * farthest from the capital that has none yet; its nearest neighbours within reach join it. The attached weapons then
+ * go by the usual rule, which gives each body its share (the largest gap first).
+ */
+function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly Unit[]): Set<number> {
+  const dealt = new Set<number>();
+  const hq = world.hqPos(f.id);
+  for (const kind of KINDS) {
+    if (kind === 'guard') continue;
+    let pool = fresh.filter((u) => kindOf(u) === kind && GROUPS.core[kind].includes(slotOf(u)));
+    const size = coreFull(kind);
+    let bodies = Math.max(1, Math.round(pool.length / size));
+    while (pool.length > 0) {
+      const want = Math.ceil(pool.length / bodies);
+      let seed = pool[0];
+      for (const u of pool) { const a = d2(u.pos, hq); const b = d2(seed.pos, hq); if (a > b || (a === b && u.id < seed.id)) seed = u; }
+      const near = pool.filter((u) => u !== seed && d2(u.pos, seed.pos) <= GROUPS.reachM).sort((a, b) => d2(a.pos, seed.pos) - d2(b.pos, seed.pos) || a.id - b.id).slice(0, want - 1);
+      const g = found(world, f, reg, kind, seed.pos);
+      for (const u of [seed, ...near].sort((a, b) => a.id - b.id)) { join(reg, g, u); dealt.add(u.id); }
+      pool = pool.filter((u) => !dealt.has(u.id));
+      bodies = Math.max(1, bodies - 1);
+    }
+  }
+  return dealt;
+}
 
 /**
  * One look at the side's register: the dead and the lost leave, every field unit without a group gets one, remnants
@@ -146,7 +197,6 @@ export function thinkGroups(world: World, f: Faction): void {
   for (const u of mine) if (fieldUnit(u)) alive.set(u.id, u);
   // 1. who is still there (dead, surrendered, evacuated, captured: gone from the roll), and who has no group
   const grouped = new Set<number>();
-  const tallies: Tally[] = [];
   for (const g of reg.list) {
     const keep: number[] = [];
     const have: Record<string, number> = {};
@@ -160,62 +210,64 @@ export function thinkGroups(world: World, f: Faction): void {
       have[s] = (have[s] ?? 0) + 1;
     }
     if (keep.length !== g.members.length) { g.members = keep; reg.rev++; }
-    tallies.push({ g, have, n: keep.length });
+    g.have = have;
   }
   // 2. the new: to the group of their kind that needs them most
-  const fresh: Unit[] = [];
+  let fresh: Unit[] = [];
   for (const u of alive.values()) if (!grouped.has(u.id)) fresh.push(u);
   fresh.sort((a, b) => a.id - b.id);
+  if (reg.list.length === 0 && fresh.length > 0) { const dealt = firstDeal(world, f, reg, fresh); fresh = fresh.filter((u) => !dealt.has(u.id)); for (const g of reg.list) refresh(g, alive); }
   for (const u of fresh) {
     const kind = kindOf(u);
     const slot = slotOf(u);
+    if (kind === 'guard') {
+      // a fixed weapon belongs to the guard of the place it stands nearest to
+      const place = guardPlace(world, u);
+      const guards = (reg.guardOf ??= {});
+      let g = reg.list.find((x) => x.id === guards[place]);
+      if (!g) { g = found(world, f, reg, 'guard', u.pos); guards[place] = g.id; }
+      join(reg, g, u);
+      continue;
+    }
     const est = GROUPS.establishment[kind];
-    let best: Tally | null = null;
+    let best: BattleGroup | null = null;
     let bestScore = -Infinity;
-    for (const t of tallies) {
-      if (t.g.kind !== kind) continue;
-      const dist = t.n === 0 ? 0 : d2(t.g.centre, u.pos);
+    for (const g of reg.list) {
+      if (g.kind !== kind) continue;
+      const dist = g.members.length === 0 ? 0 : d2(g.centre, u.pos);
       if (dist > GROUPS.reachM) continue;
-      const gap = ((est[slot] ?? 0) - (t.have[slot] ?? 0)) / Math.max(1, est[slot] ?? 1);
+      const gap = ((est[slot] ?? 0) - (g.have[slot] ?? 0)) / Math.max(1, est[slot] ?? 1);
       // (a core unit goes only where its slot is short; an attached weapon may go over the establishment of the nearest group)
       if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
-      const score = gap - dist / GROUPS.gapM;
-      if (score > bestScore) { bestScore = score; best = t; }
+      // (the force plan's weight: the group it wants filled first counts its gap for more; 0: no replacements while another can take them)
+      const score = gap * g.refill - dist / GROUPS.gapM - (g.refill <= 0 ? 1e6 : 0);
+      if (score > bestScore || (score === bestScore && best !== null && g.id < best.id)) { bestScore = score; best = g; }
     }
-    if (!best) {
-      // (nobody in reach has room: it founds a group; an attached weapon far from every group of its kind too, so that it is never without one)
-      const g = found(world, f, reg, kind, u.pos);
-      best = { g, have: {}, n: 0 };
-      tallies.push(best);
-    }
-    if (best.n === 0) best.g.centre = { ...u.pos };
-    best.g.members.push(u.id);
-    best.have[slot] = (best.have[slot] ?? 0) + 1;
-    best.n++;
-    reg.rev++;
+    // (nobody in reach has room: it founds a group; an attached weapon far from every group of its kind too, so that it is never without one)
+    join(reg, best ?? found(world, f, reg, kind, u.pos), u);
   }
   // 3. centres and strengths
-  for (const t of tallies) refresh(t.g, alive);
+  for (const g of reg.list) refresh(g, alive);
   // 4. remnants merge into the nearest of their kind that has room; a group with nobody left ends
-  for (const t of [...tallies].sort((a, b) => a.g.id - b.g.id)) {
-    if (t.n === 0 || t.n >= full(t.g.kind) * GROUPS.mergeBelow) continue;
-    let into: Tally | null = null;
+  for (const t of [...reg.list].sort((a, b) => a.id - b.id)) {
+    if (t.kind === 'guard' || t.members.length === 0 || coreHave(t) >= coreFull(t.kind) * GROUPS.mergeBelow) continue;
+    let into: BattleGroup | null = null;
     let near = GROUPS.reachM;
-    for (const o of tallies) {
-      if (o === t || o.n === 0 || o.g.kind !== t.g.kind || o.n + t.n > full(t.g.kind) * GROUPS.mergeRoom) continue;
-      const dist = d2(o.g.centre, t.g.centre);
-      if (dist < near || (dist === near && into && o.g.id < into.g.id)) { near = dist; into = o; }
+    for (const o of reg.list) {
+      if (o === t || o.members.length === 0 || o.kind !== t.kind || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
+      const dist = d2(o.centre, t.centre);
+      if (dist < near || (dist === near && into !== null && o.id < into.id)) { near = dist; into = o; }
     }
     if (!into) continue;
-    // (the larger keeps its name and its task; the remnant's task ends with it)
-    const [from, to] = into.n >= t.n ? [t, into] : [into, t];
-    to.g.members = [...to.g.members, ...from.g.members].sort((a, b) => a - b);
+    // (the larger keeps its name and its task; the remnant's task ends with it, and the plan is told: `merged`)
+    const [from, to] = into.members.length >= t.members.length ? [t, into] : [into, t];
+    to.members = [...to.members, ...from.members].sort((a, b) => a - b);
     for (const k of Object.keys(from.have)) to.have[k] = (to.have[k] ?? 0) + from.have[k];
-    to.n += from.n;
-    from.g.members = [];
-    from.n = 0;
+    to.merged = [...to.merged, from.id, ...from.merged];
+    from.members = [];
+    from.have = {};
     reg.rev++;
-    refresh(to.g, alive);
+    refresh(to, alive);
   }
   if (reg.list.some((g) => g.members.length === 0)) { reg.list = reg.list.filter((g) => g.members.length > 0); reg.rev++; }
 }
@@ -250,6 +302,14 @@ export function auditGroups(world: World): string[] {
     for (const u of world.unitsOf(f.id)) if (fieldUnit(u) && !seen.has(u.id)) out.push(`unit ${u.id} has no group`);
   }
   return out;
+}
+
+/** The register as numbers, for state hashes (simhash, the recorder): ids, kinds' sizes, members, tasks. */
+export function groupsHash(world: World, mix: (v: number) => void): void {
+  for (const f of world.factions) for (const g of f.groups?.list ?? []) {
+    mix(g.id); mix(g.members.length); for (const id of g.members) mix(id);
+    mix(g.task ? g.task.id * 64 + g.task.revision : -1); mix(g.refill);
+  }
 }
 
 /** The parts of a group's name for the UI (`group.name.<kind>` with {n}). */

@@ -58,7 +58,7 @@ const look = (world: World, f: Faction): readonly Sector[] => {
 const taskOfSector = (f: Faction, s: Sector) => f.command.tasks.list.find((t) => t.id === s.taskId)!;
 const squadsOn = (world: World, f: Faction, s: Sector): Unit[] => world.unitsOf(f.id).filter((u) => u.hp > 0 && u.taskId === s.taskId);
 
-afterEach(() => { HQ_OPS.restToReserve = true; SECTOR_AB.ops = true; SECTOR_AB.on = true; SECTOR_AB.digIn = true; SECTOR_AB.axes = true;
+afterEach(() => { HQ_OPS.restToReserve = true; HQ_OPS.concentrate = true; SECTOR_AB.ops = true; SECTOR_AB.on = true; SECTOR_AB.digIn = true; SECTOR_AB.axes = true;
     SECTOR_AB.pincer = true;
     DEFENCE_AB.on = true; });
 
@@ -430,6 +430,7 @@ describe("the HQ's attacks are axis tasks (sectorAxis.ts)", () => {
   it('one axis from the attack force toward the nearest weakly held enemy place; screens and reserves stay; recalled on the defence', () => {
     DEFENCE_AB.on = false; // (the ladder's operational reserve has its own tests below)
     SECTOR_AB.pincer = false;
+    HQ_OPS.concentrate = false; // (the old size, 1.5 x the enemy known on one sector; the concentration has its tests in pace60)
     const { world, f } = field();
     const mine = blob(world, 0, { x: 1550, z: 800 }, 24);
     const list = look(world, f);

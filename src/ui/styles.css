@@ -629,3 +629,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .draw-row .dr-level.lv-low { opacity: 0.6; }
 .draw-row .dr-level.lv-high { color: #e0b040; border-color: #e0b040; }
 .draw-row .dr-level.lv-urgent { color: #e86050; border-color: #e86050; font-weight: 600; }
+
+/* 6.0 battle groups (ui/groupsPanel.ts; only with COMMAND6_AB.on) */
+.groups-panel { position: absolute; left: 272px; top: 84px; width: 330px; max-height: 46vh; overflow-y: auto; pointer-events: auto; }

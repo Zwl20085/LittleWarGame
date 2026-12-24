@@ -31,8 +31,10 @@ import type { Area, BattleGroup, GroupTask, GroupTaskKind, Level } from './contr
  *     from a first echelon.
  *  6. With fewer groups than stretches the neighbours widen: an uncovered stretch is added to the area of the
  *     nearest covered one, as a screen. No stretch is left without an owner.
- *  7. An assault GOES as soon as groups worth its least stand ready (drill: 75 s from order to start for a force
- *     that was already formed), and stays gone.
+ *     An option whose first echelon was blocked is not begun again while the defender can bring as much to it.
+ *  7. WHEN AN ASSAULT GOES. Without guns behind it `go` is undefined and the group starts as soon as it stands ready
+ *     (drill: 75 s from order to start for a force already formed). With guns it waits for the preparation to have
+ *     fallen, `startAt` at the latest. The second echelon goes when a group of the first is through.
  *
  * An ENVELOPMENT is the same table: two main efforts; when a group of each arm is `done` the operation is sealed,
  * the ring is held by `block` tasks and a `reduce` attack goes into the pocket, while the adapter offers the option.
@@ -53,6 +55,8 @@ export const FORCE = {
   reserveShare: 0.12,
   /** An envelopment only from this superiority (hqOps.BOLD scale 0 … 1). */
   envelopBold: 0.6,
+  /** An option that failed is begun again only when the defender can bring at most this share of what he could then. */
+  againShare: 0.75,
   /** The price of taking a group out of a fight, and out of an operation under way (m of way). */
   engagedCostM: 800,
   opCostM: 1200,
@@ -63,6 +67,12 @@ export const FORCE = {
   /** Armour on a hold costs this much more, on an attack this much less (m of way). */
   armourHoldM: 600,
   armourAttackM: 400,
+  /** Replacements (BattleGroup.refill): the first echelon, what follows it or faces a threat, a guard. The others 1. */
+  refillMain: 3,
+  refillHot: 2,
+  refillGuard: 0.5,
+  /** An assault with guns behind it waits for the preparation at most this long after it was begun (contracts: `startAt`, so that guns without shells do not hold it for ever). */
+  prepMaxS: 90,
 };
 
 /** A stretch of the line: what it needs to be held, and what the enemy can bring against it in time (worth, strength.unitValue). */
@@ -93,8 +103,12 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   op: { option: OpOption; phase: 'assault' | 'sealed'; since: number } | null;
+  /** An option whose first echelon could not: what the defender could bring to it then. Not begun again against as much. */
+  failed: Record<number, number>;
+  /** The stretch the reserve stands behind. */
+  resStretch: number | null;
 }
-export const newPlanMemory = (): PlanMemory => ({ seq: 1, tasks: {}, given: {}, went: {}, op: null });
+export const newPlanMemory = (): PlanMemory => ({ seq: 1, tasks: {}, given: {}, went: {}, op: null, failed: {}, resStretch: null });
 
 export interface PlanInput {
   owner: number;
@@ -106,6 +120,10 @@ export interface PlanInput {
   bold: number;
   /** A group's worth (strength.unitValue of its members). */
   worth: (g: BattleGroup) => number;
+  /** Where guns stand to fire for a task (groupFires.firingArea with the group's range). Without it: where they are. */
+  firingArea?: (supported: GroupTask, guns: BattleGroup) => Area;
+  /** The preparation fired for a group's assault (groupFires.preparationOf). */
+  preparation?: (groupId: number) => string;
 }
 
 export interface ForcePlan {
@@ -113,6 +131,8 @@ export interface ForcePlan {
   /** The operation: the ratio at the entry of each arm, the groups of each first echelon and of the second. */
   main: { option: OpOption; phase: 'assault' | 'sealed'; ratio: number[]; first: number[][]; second: number[] } | null;
   reserve: number[];
+  /** Group -> its share of the replacements (BattleGroup.refill): the main effort first, then what faces a threat. */
+  refill: Map<number, number>;
   /** Why no operation: 'none offered', 'no force', or ''. */
   idle: string;
 }
@@ -130,6 +150,8 @@ interface Need {
   opId?: number;
   echelon?: number;
   go?: boolean;
+  startAt?: number;
+  supports?: number;
   got: number;
   groups: BattleGroup[];
   /** Takes whatever is left over. */
@@ -139,6 +161,7 @@ interface Need {
 }
 
 const mid = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
+const ids = (n: Need): number[] => n.groups.map((g) => g.id).sort((a, b) => a - b);
 const out = (g: BattleGroup): boolean => g.state === 'spent' || g.state === 'cut';
 
 /** The complete table. `m` is read and written: it is the plan's memory between two computations. */
@@ -148,6 +171,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const worth = new Map(groups.map((g) => [g.id, Math.max(1, inp.worth(g))]));
   const w = (g: BattleGroup): number => worth.get(g.id)!;
   const keyed: [BattleGroup, string, Need][] = [];
+
+  // (a group that took over others: their tasks are free)
+  for (const g of groups) for (const id of g.merged ?? []) delete m.given[id];
 
   // 1. the player's tasks stand; guards stay with their place
   const free: BattleGroup[] = [];
@@ -166,6 +192,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const entriesOf = (o: OpOption): number[] => (o.kind === 'envelop' && o.stretch2 !== undefined ? [o.stretch, o.stretch2] : [o.stretch]);
   const enemyOf = (o: OpOption, k: number): number => Math.max(1, k === 0 ? o.enemy : o.enemy2 ?? o.enemy);
 
+  const allEnemy = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k), 0);
+
   // 3. the operation under way: only a reason in itself ends it
   let idle = '';
   if (m.op) {
@@ -174,9 +202,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const arms = entriesOf(cur.option).map((_, k) => groups.filter((g) => m.given[g.id] === `attack:${cur.option.id}:${k}`));
     const dead = arms.some((a) => a.length === 0 || a.every((g) => g.state === 'blocked' || out(g)));
     const done = arms.every((a) => a.some((g) => g.state === 'done'));
-    if (!offered || !entriesOf(offered).every((id) => byStretch.has(id))) m.op = null;
+    if (cur.phase === 'assault' && dead) { m.failed[cur.option.id] = allEnemy(offered ?? cur.option); m.op = null; }
+    else if (!offered || !entriesOf(offered).every((id) => byStretch.has(id))) m.op = null;
     else if (cur.phase === 'sealed') cur.option = offered;
-    else if (dead) m.op = null;
     else if (done) { if (offered.kind === 'envelop' && offered.ring?.length) { cur.phase = 'sealed'; cur.since = inp.now; cur.option = offered; } else m.op = null; }
     else cur.option = offered;
   }
@@ -187,7 +215,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const can = (o: OpOption): number => total - reserveWant - stretches.reduce((n, s) => n + (entriesOf(o).includes(s.id) ? 0 : holdNeed(s, true)), 0);
     const least = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k) * FORCE.minRatio, 0);
     const sound = (o: OpOption): boolean => byStretch.has(o.stretch) && o.axis.length >= 2 && (o.kind === 'single' || (inp.bold >= FORCE.envelopBold && o.stretch2 !== undefined && o.stretch2 !== o.stretch && byStretch.has(o.stretch2) && (o.axis2?.length ?? 0) >= 2));
-    const ok = inp.options.filter((o) => sound(o) && can(o) >= least(o));
+    // (where the first echelon could not, not again against as much: an event, not a time)
+    const fresh = (o: OpOption): boolean => m.failed[o.id] === undefined || allEnemy(o) <= m.failed[o.id] * FORCE.againShare;
+    const ok = inp.options.filter((o) => sound(o) && fresh(o) && can(o) >= least(o));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     ok.sort((p, q) => (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now };
@@ -230,7 +260,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const inside = o.axis[o.axis.length - 1];
     needs.push({ key: `reduce:${o.id}`, kind: 'attack', area: { a: { ...inside }, b: { ...inside }, depthM: 300 }, facing: Math.atan2(inside.z - o.axis[0].z, inside.x - o.axis[0].x), axis: [o.axis[0], inside], want: enemyOf(o, 0) * FORCE.ratio, least: 0, level: 2, opId: o.id, echelon: 0, got: 0, groups: [] });
   }
-  const hot = stretches.length > 0 ? [...stretches].sort((p, q) => q.threat - p.threat || q.enemy - p.enemy || p.id - q.id)[0] : null;
+  // (the reserve stands behind the most threatened stretch, and stays behind it while no other is more threatened)
+  const worst = Math.max(0, ...stretches.map((s) => s.threat));
+  const kept = m.resStretch !== null ? byStretch.get(m.resStretch) : undefined;
+  const hot = kept && kept.threat === worst ? kept : stretches.length > 0 ? [...stretches].sort((p, q) => q.threat - p.threat || q.enemy - p.enemy || p.id - q.id)[0] : null;
+  m.resStretch = hot?.id ?? null;
   const resAt: V2 = hot ? { x: mid(hot.area).x - Math.cos(hot.facing) * 500, z: mid(hot.area).z - Math.sin(hot.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
   const reserve: Need = { key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: hot?.facing ?? 0, want: reserveWant, level: 0, got: 0, groups: [], open: !second, donor: 1 };
   needs.push(reserve);
@@ -273,7 +307,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     for (const g of from) { const c = cost(g, n); if (c < bc - 1e-6) { best = g; bc = c; } }
     return best;
   };
-  const short = (n: Need): boolean => (n.groups.length === 0 ? n.want > 0 : n.got < n.want - slack);
+  // (a threatened stretch is short by any amount; the others only beyond the slack, or their groups would come and go with the estimate)
+  const short = (n: Need): boolean => (n.groups.length === 0 ? n.want > 0 : n.got < n.want - (n.kind === 'hold' && n.level >= 2 ? 0 : slack));
   for (const n of needs) {
     while (short(n)) {
       let g = cheapest(left, n);
@@ -301,12 +336,23 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     return again.main ? again : { ...again, idle: 'no force' };
   }
 
-  // 7. an assault goes as soon as its least stands ready, and stays gone
+  // 7. when an assault goes. Without guns behind it `go` is left undefined: it starts as soon as it stands ready.
+  // With guns it waits for the preparation to have fallen, `startAt` at the latest. The second echelon waits for the first to be through.
+  const guns = free.filter((g) => g.kind === 'artillery');
   for (const n of needs) {
-    if (!isOp(n)) continue;
-    const ready = n.groups.filter((g) => g.state === 'ready' || g.state === 'engaged' || g.state === 'done').reduce((s, g) => s + w(g), 0);
-    if (n.groups.length > 0 && n.least !== Infinity && ready >= (n.least ?? 0) && ready > 0) m.went[n.key] = true;
-    n.go = !!m.went[n.key];
+    if (n.kind === 'exploit') {
+      if (n.least === 0) m.went[n.key] = true;
+      n.go = !!m.went[n.key];
+    } else if (n === firstNeeds[0] && guns.length > 0 && n.groups.length > 0 && op) {
+      const prep = inp.preparation?.(ids(n)[0]) ?? 'none';
+      // (not in the computation that first gives the guns their task: nothing can have been fired yet)
+      const told = guns.some((g) => m.given[g.id] === `support:${g.id}:${n.key}`);
+      // ('none' while the lead group is not ready: the guns have not looked yet; 'none' once it stands ready: they fire nothing for it)
+      const lead = n.groups.find((g) => g.id === ids(n)[0])!;
+      if (prep === 'over' || prep === 'done' || (prep === 'none' && told && lead.state !== 'gathering' && lead.state !== 'moving')) m.went[n.key] = true;
+      n.go = !!m.went[n.key];
+      n.startAt = op.since + FORCE.prepMaxS;
+    }
   }
 
   // 6. no stretch without an owner: an uncovered one widens the nearest covered one, as a screen
@@ -339,28 +385,30 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const area: Area = cut && home ? home.area : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 };
     keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, { key: '', kind: cut ? 'breakout' : 'reserve', area, facing: home?.facing ?? 0, want: 0, level: cut ? 3 : 0, got: 0, groups: [] }]);
   }
-  // the guns support the main effort, else the most threatened stretch
-  for (const g of free) {
-    if (g.kind !== 'artillery') continue;
-    const what = firstNeeds[0] ?? needs.find((n) => n.kind === 'hold' && n.level >= 2 && n.groups.length > 0) ?? holds.find((n) => n.groups.length > 0);
-    const area = what ? what.area : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 };
-    keyed.push([g, what ? `support:${what.key}` : `support:${g.id}`, { key: '', kind: 'support', area, facing: what?.facing ?? 0, axis: what?.axis, want: 0, level: what?.level ?? 0, opId: what?.opId, got: 0, groups: [] }]);
+  // the guns support the main effort, else the most threatened stretch; their area is where they stand to fire (groupFires.firingArea)
+  for (const g of guns) {
+    const what = firstNeeds.find((n) => n.groups.length > 0) ?? needs.find((n) => n.kind === 'hold' && n.level >= 2 && n.groups.length > 0) ?? holds.find((n) => n.groups.length > 0);
+    const supported = what ? tasks.get(what.groups[0].id) : undefined;
+    const area = supported && inp.firingArea ? inp.firingArea(supported, g) : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 };
+    keyed.push([g, what ? `support:${g.id}:${what.key}` : `support:${g.id}`, { key: '', kind: 'support', area, facing: what?.facing ?? 0, want: 0, level: what?.level ?? 0, opId: what?.opId, supports: what ? ids(what)[0] : undefined, got: 0, groups: [] }]);
   }
   for (const [g, key, n] of keyed) { tasks.set(g.id, taskOf(m, key, n)); m.given[g.id] = key; }
   for (const id of Object.keys(m.given).map(Number)) if (!tasks.has(id) || groups.find((g) => g.id === id)?.task?.byPlayer) delete m.given[id];
-  const main = op ? { option: op.option, phase: op.phase, ratio: firstNeeds.map((n, k) => n.got / enemyOf(op.option, k)), first: firstNeeds.map((n) => n.groups.map((g) => g.id)), second: second ? second.groups.map((g) => g.id) : [] } : null;
-  return { tasks, main, reserve: reserve.groups.map((g) => g.id), idle: main ? '' : idle };
+  const main = op ? { option: op.option, phase: op.phase, ratio: firstNeeds.map((n, k) => n.got / enemyOf(op.option, k)), first: firstNeeds.map((n) => ids(n)), second: second ? ids(second) : [] } : null;
+  const refill = new Map<number, number>();
+  for (const [id, t] of tasks) refill.set(id, t.byPlayer ? 1 : t.kind === 'attack' ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
+  return { tasks, main, reserve: ids(reserve), refill, idle: main ? '' : idle };
 }
 
 /** The task of a need: the same number while it is the same task; its revision counts up when its area, kind or `go` changed. */
 function taskOf(m: PlanMemory, key: string, n: Need): GroupTask {
   const old = m.tasks[key];
   const moved = !old || dist(old.a, n.area.a) > FORCE.sameAreaM || dist(old.b, n.area.b) > FORCE.sameAreaM;
-  const sig = `${n.kind}:${n.go ? 1 : 0}`;
+  const sig = `${n.kind}:${n.go === undefined ? '' : n.go ? 1 : 0}:${n.supports ?? ''}`;
   const rec = !old ? { id: m.seq++, revision: 1, a: { ...n.area.a }, b: { ...n.area.b }, sig } : moved || old.sig !== sig ? { id: old.id, revision: old.revision + 1, a: moved ? { ...n.area.a } : old.a, b: moved ? { ...n.area.b } : old.b, sig } : old;
   m.tasks[key] = rec;
   // (an area that only trembled is given as it was: those below compare revisions, not coordinates)
-  return { id: rec.id, kind: n.kind, area: { a: rec.a, b: rec.b, depthM: n.area.depthM }, facing: n.facing, ...(n.axis ? { axis: n.axis } : {}), ...(n.opId !== undefined ? { opId: n.opId } : {}), ...(n.echelon !== undefined ? { echelon: n.echelon } : {}), ...(n.go !== undefined ? { go: n.go } : {}), level: n.level, byPlayer: false, revision: rec.revision };
+  return { id: rec.id, kind: n.kind, area: { a: rec.a, b: rec.b, depthM: n.area.depthM }, facing: n.facing, ...(n.axis ? { axis: n.axis } : {}), ...(n.opId !== undefined ? { opId: n.opId } : {}), ...(n.echelon !== undefined ? { echelon: n.echelon } : {}), ...(n.go !== undefined ? { go: n.go } : {}), ...(n.startAt !== undefined ? { startAt: n.startAt } : {}), ...(n.supports !== undefined ? { supports: n.supports } : {}), level: n.level, byPlayer: false, revision: rec.revision };
 }
 
 /** Writes the table into the groups; a player's task is never written over. Returns how many tasks changed. */
@@ -371,6 +419,7 @@ export function applyPlan(groups: readonly BattleGroup[], plan: ForcePlan): numb
     if (!t || g.task?.byPlayer) continue;
     if (!g.task || g.task.id !== t.id || g.task.revision !== t.revision) changed++;
     g.task = t;
+    g.refill = plan.refill.get(g.id) ?? 1;
   }
   return changed;
 }

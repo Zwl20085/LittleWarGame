@@ -5,6 +5,7 @@ import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
 import { counterSize, layCounter, stepFixes } from './fireCounter';
 import { enemyDistance } from './frontai';
+import { COMMAND6_AB } from './groups/contracts';
 import { eyesNeeded, knowledgeOf } from './observation';
 import { moveTo, stop } from './movement';
 import type { Sector } from './sectors';
@@ -39,6 +40,11 @@ onRelease('fire', (u: Unit) => {
   boardOfUnit.delete(u);
   for (const t of b.batteries) if (t.guns.includes(u.id)) t.guns = t.guns.filter((id) => id !== u.id);
 });
+
+/** The gun reports to board `b` (groups/groupFires.ts). */
+export const enlist = (u: Unit, b: FireBoard): void => { boardOfUnit.set(u, b); };
+/** Is the gun the board's to order: a member of an artillery group, or (old structure) held by the fire task. */
+const ours = (b: FireBoard, u: Unit): boolean => (COMMAND6_AB.on ? !u.manual && boardOfUnit.get(u) === b : ownedBy(u, 'fire', b.taskId));
 
 export const fireBoard = (f: Faction): FireBoard => (f.command.fire ??= createFireBoard(f.id));
 export const missionOf = (b: FireBoard, id: number | null): FireMission | undefined => (id === null ? undefined : b.missions.find((m) => m.id === id));
@@ -131,7 +137,7 @@ export function groupSize(n: number, asked: boolean): number {
 const playersNow = (world: World, b: FireBoard): boolean => world.time < b.playerUntil || b.missions.some((m) => m.kind === 'player' && missionLive(m));
 /** May the HQ open missions of its own now? */
 export const hqFires = (world: World, b: FireBoard): boolean => hqSide(b) && !playersNow(world, b);
-const hqSide = (b: FireBoard): boolean => FIRE_AB.hq && b.auto && (FIRE_LAB.sides & (1 << b.side)) !== 0;
+const hqSide = (b: FireBoard): boolean => (FIRE_AB.hq || COMMAND6_AB.on) && b.auto && (FIRE_LAB.sides & (1 << b.side)) !== 0;
 
 const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length });
 
@@ -318,7 +324,7 @@ function seat(world: World, f: Faction, t: Battery, us: readonly Unit[], aim: V2
 
 // ---------------------------------------------------------------- missions
 
-export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number }
+export interface MissionSpec { readonly kind: FireKind; readonly shape: FireShape; readonly spots?: V2[]; readonly rounds?: number; readonly ref?: number; readonly maxS?: number; readonly forGroup?: number }
 
 const finite = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
@@ -348,7 +354,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   const b = fireBoard(f);
   const player = spec.kind === 'player';
   const c = spec.spots?.[0] ?? centreOf(spec.shape);
-  let guns = b.batteries.flatMap((t) => alive(world, t.guns));
+  let guns = b.batteries.filter((t) => spec.forGroup === undefined || t.supports === spec.forGroup).flatMap((t) => alive(world, t.guns));
   if (guns.length === 0 && player) guns = world.unitsOf(f.id).filter((u) => eligible(u) && (!u.intent || u.intent.owner === 'sector' || u.intent.owner === 'reserve'));
   if (guns.length === 0) return no('NO_GUNS');
   if (!guns.some((u) => shellsOf(u) > 0)) return no('NO_AMMO');
@@ -365,7 +371,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   if (!inReach && (!player || !postFor(world, f, c, middle(guns), guns[0].primary!.range))) return no('OUT_OF_RANGE');
   const m: FireMission = {
     id: b.seq++, kind: spec.kind, shape: { a: { ...shape.a }, b: { ...shape.b }, halfW }, spots: spec.spots, perGun: per, rounds: 0, fired: 0, openedAt: world.time, notBefore: world.time,
-    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref,
+    until: world.time + (spec.maxS ?? row.maxS), state: 'waiting', reason: '', guns: [], observed: seen, lastShotAt: -1e9, endedAt: 0, unsafeSince: 0, ref: spec.ref, forGroup: spec.forGroup,
   };
   b.missions.push(m);
   countFire(FIRE_COUNT.opened, m.kind);
@@ -423,6 +429,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
     let bs = -Infinity;
     for (const t of b.batteries) {
       if (t.counter && m.kind !== 'counterBattery' && m.kind !== 'player') continue; // the forward battery has one job
+      if (m.forGroup !== undefined && t.supports !== m.forGroup) continue;
       const cur = missionOf(b, t.mission);
       if (cur && missionLive(cur)) {
         if (!mayTake(f, m.kind, cur)) continue;
@@ -468,7 +475,7 @@ function orderFor(world: World, f: Faction, m: FireMission, u: Unit, i: number, 
     const p = pts[(shots.n * m.guns.length + i + k) % pts.length];
     const d = dist(u.pos, p);
     if (d > w.range || d < w.minRange || (m.kind !== 'player' && bridgeOnOwnRoute(world, f, p))) continue;
-    if (m.kind === 'defensive' && !m.spots && worthNear(world, f.id, p, FIRE.pointM) < FIRE.pointWorth) continue;
+    if (m.kind === 'defensive' && worthNear(world, f.id, p, FIRE.pointM) < FIRE.pointWorth) continue;
     const seen = seenAt(p);
     if (!seen && m.kind !== 'player' && eyesNeeded()) continue; // (nobody sees it now: no round)
     const high = seen && placeHigh(world, f.id, p);
@@ -521,7 +528,7 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
     if (!missionLive(m)) continue;
     if (now >= m.until) { endMission(world, m, m.fired > 0 ? 'done' : 'cancelled', m.fired > 0 ? 'time' : 'NO_GUNS'); continue; }
     if (m.state !== 'firing') continue;
-    const us = alive(world, m.guns).filter((u) => ownedBy(u, 'fire', b.taskId));
+    const us = alive(world, m.guns).filter((u) => ours(b, u));
     m.guns = us.map((u) => u.id);
     if (us.length === 0) { endMission(world, m, 'cancelled', 'NO_GUNS'); continue; }
     if (us.every((u) => (shotsOf.get(u)?.id === m.id ? shotsOf.get(u)!.n : 0) >= m.perGun)) { endMission(world, m, 'done', ''); continue; }
@@ -556,13 +563,13 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
 }
 
 /** The board's own second: missions, posts, the group. firePlan.thinkFire calls it, then opens what the HQ wants. */
-export function stepFire(world: World, f: Faction): FireBoard {
+export function stepFire(world: World, f: Faction, form: (world: World, f: Faction, b: FireBoard) => void = formGroup): FireBoard {
   const b = fireBoard(f);
   if (hqSide(b)) stepFixes(world, f, b);
   b.sp = Math.min(FIRE.spPerMin, b.sp + (FIRE.spPerMin / 60) * FIRE.stepS);
   if (world.time >= b.groupAt) {
     b.groupAt = world.time + FIRE.groupS;
-    formGroup(world, f, b);
+    form(world, f, b);
   }
   deal(world, f, b);
   stepMissions(world, f, b);
@@ -593,6 +600,7 @@ const inMission = (b: FireBoard, u: Unit): FireMission | undefined => {
 
 /** behaviorCrew.thinkArtillery for a gun of the group. False: it is not one (it goes on as every gun). */
 export function thinkFireGun(world: World, u: Unit): boolean {
+  if (COMMAND6_AB.on) return false; // (groups/groupFires.ts proposes)
   if (!ownedBy(u, 'fire')) { if (u.fireOrder) u.fireOrder = undefined; return false; }
   const b = boardOfUnit.get(u);
   if (!b) return false;

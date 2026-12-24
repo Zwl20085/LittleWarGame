@@ -190,6 +190,8 @@ export interface FireMission {
   unsafeSince: number;
   /** The threat record or axis task it was opened for. */
   readonly ref?: number;
+  /** Command structure 6.0: the battle group it is fired for; only a battery that supports that group takes it. */
+  readonly forGroup?: number;
 }
 
 /** An enemy battery located by sound (fireCounter.ts): mean place, shots it is made of (at most FIRE.counter.meanN), last heard, last shelled. */
@@ -208,6 +210,10 @@ export interface Battery {
   counter?: boolean;
   sector?: number;
   calmAt?: number;
+  /** Command structure 6.0 (groups/groupFires.ts): the artillery group these guns are, the group it supports, and the task (id:revision) its post was chosen for. */
+  group?: number;
+  supports?: number;
+  postFor?: string;
 }
 
 export interface FireBoard {
@@ -233,6 +239,8 @@ export interface FireBoard {
   /** Enemy batteries located by sound, and the last shot taken in. */
   fixes: Fix[];
   fixAt: number;
+  /** Command structure 6.0: task of a supported group -> the preparation fired for it (0: looked at, nothing to fire at). */
+  prepared?: Record<number, number>;
 }
 
 export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, missions: [], batteries: [], taskId: 0, auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, routeAt: 0, defended: {}, fixes: [], fixAt: -1e9 });

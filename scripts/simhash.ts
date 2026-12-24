@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
 import { packRounds } from '../src/sim/rounds';
 import { createMatch, step } from '../src/sim/sim';
+import { groupsHash } from '../src/sim/groups/battleGroups';
 import { ownerCode } from '../src/sim/unitIntent';
 
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
@@ -35,6 +36,7 @@ for (let i = 1; i <= secs * w.tickHz; i++) {
   }
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); }
   for (const o of w.objectives) mix(o.owner);
+  groupsHash(w, mix);
   mix(w.rngAi.seed); mix(w.rngCombat.seed); mix(w.rngScatter.seed);
   if (i % (60 * w.tickHz) === 0) {
     console.log(`t=${Math.round(w.time)}s units ${w.units.size} forts ${w.forts.length} hash ${h.toString(16)} ${(ms / (60 * w.tickHz)).toFixed(2)}ms/tick`);

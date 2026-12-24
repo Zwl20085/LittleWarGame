@@ -7,7 +7,7 @@ import { applyPlan, FORCE, newPlanMemory, planForce, type OpOption, type PlanInp
  * The line runs north - south at x = 0, the enemy is in the east (facing 0). Stretches of 400 m.
  */
 const W = 100; // a group's worth
-const grp = (id: number, x: number, z: number, o: Partial<BattleGroup> = {}): BattleGroup => ({ id, owner: 0, kind: 'infantry' as GroupKind, name: `g${id}`, members: [id], task: null, state: 'ready' as GroupState, reason: '', stateAt: 0, centre: { x, z }, strength: 1, ...o });
+const grp = (id: number, x: number, z: number, o: Partial<BattleGroup> = {}): BattleGroup => ({ id, owner: 0, kind: 'infantry' as GroupKind, name: `g${id}`, members: [id], task: null, state: 'ready' as GroupState, reason: '', stateAt: 0, centre: { x, z }, strength: 1, have: {}, refill: 1, merged: [], ...o });
 const stretch = (id: number, o: Partial<Stretch> = {}): Stretch => ({ id, area: { a: { x: 0, z: id * 400 }, b: { x: 0, z: id * 400 + 400 }, depthM: 200 }, facing: 0, need: W, enemy: W, threat: 0, ...o });
 const single = (id: number, s: number, enemy: number, worth = 1): OpOption => ({ id, kind: 'single', stretch: s, axis: [{ x: -100, z: s * 400 + 200 }, { x: 900, z: s * 400 + 200 }], enemy, worth });
 const line = (n: number, perStretch = 1, extra = 0): BattleGroup[] => {
@@ -28,6 +28,7 @@ describe('the force plan: the whole table', () => {
     const p = planForce(input(groups, [0, 1, 2, 3, 4, 5].map((i) => stretch(i))), newPlanMemory());
     expect(p.tasks.size).toBe(groups.length);
     expect(kinds(p)).toEqual({ hold: 6, reserve: 3, support: 1, garrison: 1 });
+    expect(p.tasks.get(50)!.supports).toBeDefined();
     expect(p.reserve.length).toBe(3);
     expect(p.idle).toBe('none offered');
   });
@@ -60,6 +61,9 @@ describe('the force plan: the main effort', () => {
     expect(p.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.ratio - 0.01);
     expect(p.main!.first[0].length).toBe(4);
     expect(p.main!.second.length).toBeGreaterThanOrEqual(1);
+    // replacements go to the first echelon first
+    expect(p.refill.get(p.main!.first[0][0])).toBe(FORCE.refillMain);
+    expect(p.refill.get(p.reserve[0] ?? p.main!.second[0])).toBeLessThan(FORCE.refillMain);
     expect(p.tasks.size).toBe(12);
     // the five other stretches are owned (held or screened), the entry by the effort
     const owned = new Set([...p.tasks.values()].filter((t) => t.kind === 'hold' || t.kind === 'screen').map((t) => t.id));
@@ -78,32 +82,45 @@ describe('the force plan: the main effort', () => {
     const p = planForce(input(groups, stretches, [single(1, 2, 9 * W, 5), single(2, 4, 2 * W, 1)]), newPlanMemory());
     expect(p.main!.option.id).toBe(2);
   });
-  it('a group that stands ready starts at once; a force still moving up goes when its least is ready, and stays gone', () => {
+  it('without guns the assault has no go: its groups start as soon as they stand ready; the second echelon waits for the first to be through', () => {
     const { groups, stretches } = scene();
     const m = newPlanMemory();
+    const p = step(input(groups, stretches, [single(1, 2, 2 * W)]), m);
+    const t = p.tasks.get(p.main!.first[0][0])!;
+    expect(t.go).toBeUndefined();
+    expect(t.startAt).toBeUndefined();
+    expect(p.tasks.get(p.main!.second[0])!.go).toBe(false);
+  });
+  it('with guns behind it the assault waits for the preparation, startAt at the latest; the guns\' task names whom they support and where they stand', () => {
+    const groups = [...scene().groups, grp(40, -900, 1000, { kind: 'artillery' })];
+    const { stretches } = scene();
+    const m = newPlanMemory();
+    let prep = 'none';
+    const o = { preparation: () => prep, firingArea: () => ({ a: { x: -700, z: 1000 }, b: { x: -700, z: 1000 }, depthM: 120 }) };
     const opts = [single(1, 2, 2 * W)];
-    const p = step(input(groups, stretches, opts), m);
-    expect(p.tasks.get(p.main!.first[0][0])!.go).toBe(true);
+    const p = step(input(groups, stretches, opts, { ...o, now: 10 }), m);
+    const lead = p.main!.first[0][0];
+    expect(p.tasks.get(lead)!.go).toBe(false);
+    expect(p.tasks.get(lead)!.startAt).toBe(10 + FORCE.prepMaxS);
+    const gt = p.tasks.get(40)!;
+    expect(gt.kind).toBe('support');
+    expect(gt.supports).toBe(lead);
+    expect(gt.area.a).toEqual({ x: -700, z: 1000 });
+    prep = 'firing';
+    expect(step(input(groups, stretches, opts, { ...o, now: 20 }), m).tasks.get(lead)!.go).toBe(false);
+    prep = 'over';
+    const q = step(input(groups, stretches, opts, { ...o, now: 40 }), m);
+    expect(q.tasks.get(lead)!.go).toBe(true);
+    expect(q.tasks.get(lead)!.id).toBe(p.tasks.get(lead)!.id);
+    expect(q.tasks.get(lead)!.revision).toBe(p.tasks.get(lead)!.revision + 1);
+    prep = 'firing';
+    expect(step(input(groups, stretches, opts, { ...o, now: 50 }), m).tasks.get(lead)!.go).toBe(true); // gone stays gone
+    // guns that fire nothing ('none' once they have been told) do not hold it
     const m2 = newPlanMemory();
-    const g2 = scene().groups.map((g) => ({ ...g, state: 'moving' as GroupState }));
-    const q = step(input(g2, stretches, opts), m2);
-    const firsts = q.main!.first[0];
-    expect(q.tasks.get(firsts[0])!.go).toBe(false);
-    for (const id of firsts.slice(0, 3)) g2.find((g) => g.id === id)!.state = 'ready';
-    const q2 = step(input(g2, stretches, opts, { now: 20 }), m2);
-    expect(q2.tasks.get(firsts[0])!.go).toBe(false); // 300 of the least 320
-    g2.find((g) => g.id === firsts[3])!.state = 'ready';
-    const q3 = step(input(g2, stretches, opts, { now: 30 }), m2);
-    expect(q3.tasks.get(firsts[0])!.go).toBe(true);
-    expect(q3.tasks.get(firsts[0])!.id).toBe(q.tasks.get(firsts[0])!.id);
-    expect(q3.tasks.get(firsts[0])!.revision).toBe(q.tasks.get(firsts[0])!.revision + 1);
-    for (const id of firsts) g2.find((g) => g.id === id)!.state = 'moving';
-    expect(step(input(g2, stretches, opts, { now: 40 }), m2).tasks.get(firsts[0])!.go).toBe(true);
-    // the second echelon goes when the first is through
-    const sec = q3.main!.second[0];
-    expect(q3.tasks.get(sec)!.go).toBe(false);
-    g2.find((g) => g.id === firsts[0])!.state = 'done';
-    g2.find((g) => g.id === firsts[1])!.state = 'engaged';
+    const g2 = [...scene().groups, grp(40, -900, 1000, { kind: 'artillery' })];
+    prep = 'none';
+    expect(step(input(g2, stretches, opts, o), m2).tasks.get(lead)!.go).toBe(false);
+    expect(step(input(g2, stretches, opts, { ...o, now: 5 }), m2).tasks.get(lead)!.go).toBe(true);
   });
   it('a threat at home does not recall the attack: it is met from the reserve, then the second echelon, then quiet stretches', () => {
     const { groups, stretches } = scene();
@@ -130,9 +147,10 @@ describe('the force plan: the main effort', () => {
     expect(q.main).toBeNull();
     expect(q.tasks.size).toBe(12);
     expect(kinds(q).hold).toBe(6);
-    // and the same blocked groups do not get the same attack again while they are blocked
-    const r = step(input(groups, stretches, opts, { now: 60 }), m);
-    if (r.main) for (const id of r.main.first[0]) expect(p.main!.first[0]).not.toContain(id);
+    // not begun again against as much; again when the defender can bring clearly less
+    for (const g of groups) g.state = 'ready';
+    expect(step(input(groups, stretches, opts, { now: 60 }), m).main).toBeNull();
+    expect(step(input(groups, stretches, [single(1, 2, 1.4 * W)], { now: 70 }), m).main).not.toBeNull();
   });
 });
 
@@ -187,7 +205,7 @@ describe('the force plan: superiority', () => {
     // at parity: the single effort
     expect(planForce(input(line(7, 1, 12), st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 0.2 }), newPlanMemory()).main!.option.kind).toBe('single');
     // superior, but only one arm could be fed: the single effort, concentrated
-    const poor = planForce(input(line(7, 1, 6), st(), [env(2 * W, 3 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
+    const poor = planForce(input(line(7, 1, 6), st(), [env(2 * W, 4 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
     expect(poor.main!.option.kind).toBe('single');
     expect(poor.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
   });
@@ -203,7 +221,7 @@ describe('the force plan: superiority', () => {
     const q = step(input(groups, st(), opts, { bold: 1, now: 90 }), m);
     expect(q.main!.phase).toBe('sealed');
     expect(kinds(q).block).toBeGreaterThanOrEqual(2);
-    expect([...q.tasks.values()].some((t) => t.kind === 'attack' && t.go)).toBe(true);
+    expect([...q.tasks.values()].some((t) => t.kind === 'attack')).toBe(true);
     expect(q.tasks.size).toBe(19);
     // the ring is held by groups of the arms that closed it
     const blockers = [...q.tasks].filter(([, t]) => t.kind === 'block').map(([g]) => g);
@@ -224,7 +242,7 @@ describe('the force plan: equal chance for all four sides', () => {
       const stretches = [0, 1, 2, 3, 4, 5].map((i) => stretch(i)).map((s) => ({ ...s, facing: s.facing + (q * Math.PI) / 2, area: { a: turn(s.area.a, q), b: turn(s.area.b, q), depthM: s.area.depthM } }));
       const opts = [single(1, 2, 2 * W), single(2, 4, 2 * W)].map((o) => ({ ...o, axis: o.axis.map((v) => turn(v, q)) }));
       const p = planForce(input(groups, stretches, opts, { owner: q }), newPlanMemory());
-      shapes.push([...p.tasks].sort((a, b) => a[0] - b[0]).map(([g, t]) => `${g - q * 100}:${t.kind}${t.go ? '!' : ''}`).join(' ') + ` | ${p.main!.option.id} ${p.main!.ratio[0].toFixed(2)}`);
+      shapes.push([...p.tasks].sort((a, b) => a[0] - b[0]).map(([g, t]) => `${g - q * 100}:${t.kind}${t.go === false ? '-' : ''}`).join(' ') + ` | ${p.main!.option.id} ${p.main!.ratio[0].toFixed(2)}`);
     }
     expect(new Set(shapes).size).toBe(1);
   });

@@ -1,4 +1,5 @@
 import { packRounds } from '../../../src/sim/rounds';
+import { groupsHash } from '../../../src/sim/groups/battleGroups';
 import { ownerCode } from '../../../src/sim/unitIntent';
 import type { UnitDef, WeaponDef } from '../../../src/data/types';
 import type { ArmorFacing } from '../../../src/sim/formulas';
@@ -271,6 +272,7 @@ export function worldHash(w: World): string {
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); mix(f.lostUnits); }
   for (const o of w.objectives) mix(o.owner);
   for (const f of w.forts) { mix(f.id); mix(f.hp); }
+  groupsHash(w, mix);
   for (const r of [w.rngAi, w.rngCombat, w.rngScatter]) mix(r.seed);
   return h.toString(16).padStart(8, '0');
 }
