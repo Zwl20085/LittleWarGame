@@ -8,7 +8,9 @@ import { applyGroupTask } from '../src/sim/commands/groups';
 import { auditGroups, groupOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
 import { GROUP_EXEC } from '../src/sim/groups/groupExec';
-import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
+import { ARROW6, thinkPlayerOrders } from '../src/sim/groups/playerOrders';
+import { attackAxes } from '../src/sim/drawnOrders';
+import { strengthAt } from '../src/sim/strength';
 import { applyFocus, applyUnitOrder } from '../src/sim/commands/units';
 import { step, type Match } from '../src/sim/sim';
 import { jobOf } from '../src/sim/structures';
@@ -130,6 +132,26 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect([gB.task!.opId, gA.task!.level, gFar.task!.kind, gFar.task!.level]).toEqual([high, 2, 'attack', 1]);
     // and then nobody is free for another normal one
     expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1700 }] })).toEqual({ ok: false, reason: 'NO_FORCE' });
+  });
+
+  it('an arrow that names nobody never takes more than half of the groups; the record carries the ratio at its tip', () => {
+    // a strong enemy at the tip: 2:1 would ask for everything
+    for (let i = 0; i < 30; i++) put(1, 'infantry', { x: 2800 + (i % 6) * 15, z: 1650 + Math.floor(i / 6) * 15 });
+    world.spatial.rebuild(world.aliveUnits);
+    expect(strengthAt(world, 0, { x: 2800, z: 1700 }, ARROW6.tipM)).toBeGreaterThan(0);
+    expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 1710 }, { x: 2800, z: 1700 }] })).toEqual({ ok: true });
+    // three infantry groups: one at most (half, rounded down, at least one), the nearest
+    expect([gB.task?.kind, gA.task, gFar.task]).toEqual(['attack', null, null]);
+    const [v] = attackAxes(world.factions[0]).filter((x) => x.manual);
+    expect(v.ratio).toBeGreaterThan(0);
+    expect(v.ratio!).toBeLessThan(ARROW6.weakBelow);
+    // named units are the player's own choice: no cap
+    expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 1710 }, { x: 2800, z: 1700 }], unitIds: [a[0].id, b[0].id, far[0].id] })).toEqual({ ok: true });
+    expect([gA.task?.kind, gB.task?.kind, gFar.task?.kind]).toEqual(['attack', 'attack', 'attack']);
+    think();
+    const views = attackAxes(world.factions[0]).filter((x) => x.manual);
+    expect(views).toHaveLength(1);
+    expect(views[0].ratio!).toBeGreaterThan(v.ratio!);
   });
 
   it('an arrow is done when its groups report done: the record leaves the board, the groups are the force plan\'s again; a task from the panel ends the binding', () => {

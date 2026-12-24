@@ -127,7 +127,7 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
@@ -138,6 +138,8 @@ export interface PlanMemory {
   taken?: Record<string, boolean>;
   /** An option whose first echelon could not: what the defender could bring to it then. */
   failed: Record<number, number>;
+  /** What the first echelon was worth where it could not: the lesson is the price (not again with as little). */
+  failedForce?: Record<number, number>;
   /** The stretch the reserve stands behind. */
   resStretch: number | null;
   /** The adapter's (forcePlanInput.ts): the stretches, the enemy seen per stretch, what each group was last told. */
@@ -296,8 +298,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const cur = m.op!;
     (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since });
     if (m.ended.length > 12) m.ended.shift();
-    if (reason === 'blocked' || reason === 'reinforced') m.failed[cur.option.id] = allEnemy(cur.option);
-    else delete m.failed[cur.option.id];
+    if (reason === 'blocked' || reason === 'reinforced') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
+    else { delete m.failed[cur.option.id]; delete m.failedForce?.[cur.option.id]; }
     for (const k of Object.keys(m.went)) if (k.startsWith(`exploit:${cur.option.id}`) || k.startsWith(`attack:${cur.option.id}:`)) delete m.went[k];
     m.op = null;
   };
@@ -352,19 +354,22 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
   }
   const mul = (o: OpOption): number => (o.river ? FORCE.riverMul : 1);
+  // WHERE THE FIRST ECHELON COULD NOT: not again with as little. What it was worth then, and a clear step more, is the
+  // least for the next try, for as long as the enemy there is not clearly less than he was (an event, not a time).
+  const taught = (o: OpOption): number => (m.failed[o.id] !== undefined && allEnemy(o) > m.failed[o.id] * FORCE.againShare ? (m.failedForce?.[o.id] ?? Infinity) / FORCE.againShare : 0);
   if (!m.op && inp.noAttack) idle = 'directive';
   else if (!m.op) {
     // what the force can carry: everything but the floors of the other stretches
     const can = (o: OpOption): number => { const e = entriesOf(o); return total - stretches.reduce((n, s) => n + (e.includes(s) ? 0 : Math.max(0, s.floor - slack)), 0); };
-    const least = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k) * FORCE.minRatio * mul(o), 0);
+    const least = (o: OpOption): number => Math.max(taught(o), entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k) * FORCE.minRatio * mul(o), 0));
     // (where the first echelon could not, not again against as much: an event, not a time)
-    const fresh = (o: OpOption): boolean => m.failed[o.id] === undefined || allEnemy(o) <= m.failed[o.id] * FORCE.againShare;
+    const fresh = (o: OpOption): boolean => taught(o) <= 0 || can(o) >= least(o);
     const ok = inp.options.filter((o) => sound(o) && (o.kind === 'single' || inp.bold >= FORCE.envelopBold) && fresh(o) && can(o) >= least(o));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     // (the direction the player named goes before all of it)
     const named = inp.prefer?.option;
     ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
-    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : o.kind === 'envelop' && inp.bold < FORCE.envelopBold ? 'not bold' : !fresh(o) ? `failed against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
+    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : o.kind === 'envelop' && inp.bold < FORCE.envelopBold ? 'not bold' : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
@@ -389,7 +394,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((axis, k) => {
       const s = entryS[k] ?? { area: { a: { ...axis[0] }, b: { ...axis[0] }, depthM: 250 }, facing: Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x) };
-      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, kind: 'attack', area: op.areas?.[k] ?? s.area, facing: op.facings?.[k] ?? s.facing, fixed: !!op.first, axis, want: enemyOf(o, k) * FORCE.ratio * mul(o), least: enemyOf(o, k) * FORCE.minRatio * mul(o), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
+      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, kind: 'attack', area: op.areas?.[k] ?? s.area, facing: op.facings?.[k] ?? s.facing, fixed: !!op.first, axis, want: Math.max(enemyOf(o, k) * FORCE.ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * FORCE.minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     const through = groups.some((g) => (m.given[g.id] ?? '').startsWith(`attack:${o.id}:`) && g.state === 'done');
     // (once the entry is taken the second echelon's ground is the objective too: a new task, up the axis)
@@ -534,7 +539,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const mine = `#${op.option.id} its first echelon cannot be found: ${firstNeeds.map((n) => `${Math.round(n.got)} of ${Math.round(n.least!)}`).join(', ')}`;
     return { ...again, refused: [...refused, mine, ...again.refused], idle: again.main ? '' : 'no force' };
   }
-  if (op && assault && !op.first) { op.first = firstNeeds.map((n) => ids(n)); op.areas = firstNeeds.map((n) => n.area); op.facings = firstNeeds.map((n) => n.facing); for (const n of firstNeeds) n.fixed = true; }
+  if (op && assault && !op.first) { op.force = firstNeeds.reduce((x, n) => x + n.got, 0); op.first = firstNeeds.map((n) => ids(n)); op.areas = firstNeeds.map((n) => n.area); op.facings = firstNeeds.map((n) => n.facing); for (const n of firstNeeds) n.fixed = true; }
 
   // WHEN THE ASSAULT GOES: one flag for the groups that attack side by side. It is given when all of them stand ready,
   // or one of them is stuck (the others must not wait for it for ever); with guns behind the lead arm, when the

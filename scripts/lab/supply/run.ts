@@ -25,6 +25,8 @@ import { reach } from '../../../src/sim/supplyNet';
 import { transfer } from '../../../src/sim/unitIntent';
 import { supplyGivesUp, supplyStateSecond, supplyVerdict } from '../../../src/sim/supplyState';
 import { openTask, type Task } from '../../../src/sim/tasks';
+import { groupsOf, thinkGroups } from '../../../src/sim/groups/battleGroups';
+import { COMMAND6_AB } from '../../../src/sim/groups/contracts';
 
 /** LAB_SUPPLY_DEBUG=<file>: one line per mission and the trucks' states every 60 s, appended to the file. */
 const DEBUG = process.env.LAB_SUPPLY_DEBUG ?? '';
@@ -50,6 +52,10 @@ export interface SupplyResult {
   readonly emptyEnd: number;
   /** The same end values for the worst front of the scenario (two fronts competing). */
   readonly worstFrontAmmoEnd: number;
+  /** 6.0 battle groups (COMMAND6_AB.on; NaN otherwise): groups of the side with front units, groups with a supply mission at the end, and the lowest mean ammunition of a group at the end. */
+  readonly groups: number;
+  readonly groupsFed: number;
+  readonly worstGroupAmmoEnd: number;
   /** Most vehicles standing within SUPPLY.mouthM of a crossing mouth at one time. */
   readonly mouthPeak: number;
   /** Trucks standing with cargo and handing nothing over for SUPPLY.idleS s: mean number over the run, and at the end. */
@@ -293,6 +299,8 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     }
     // what the weapons used since the last second (the fall of each live unit's ammunition)
     for (const u of all) { if (u.hp <= 0) continue; const la = lastAmmo.get(u.id); if (la !== undefined && la > u.ammo) burned += (la - u.ammo) * u.def.supplyDemand; }
+    // (6.0 command structure, --ab COMMAND6_AB.on=on: the register of battle groups is kept as the sim keeps it; supply is then per group)
+    if (COMMAND6_AB.on) { thinkGroups(w, me); thinkGroups(w, foe); }
     supplyStateSecond(w);
     const before = all.reduce((a, u) => a + (u.hp > 0 ? u.ammo * u.def.supplyDemand : 0), 0);
     convoySecond(w, me);
@@ -348,7 +356,11 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
   const below = logisticsRules(w).rearm_below;
   const inMap = (u: Unit): boolean => u.pos.x >= 0 && u.pos.x <= w.terrain.width && u.pos.z >= 0 && u.pos.z <= w.terrain.depth;
   const trucksLost = trucks.filter((t) => t.hp <= 0).length;
+  const gs = COMMAND6_AB.on ? groupsOf(w, 0).map((g) => ({ g, us: g.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && all.includes(u)) })).filter((x) => x.us.length > 0) : [];
+  const endMs = missionsOf(w, 0);
   return {
+    groups: COMMAND6_AB.on ? gs.length : NaN, groupsFed: COMMAND6_AB.on ? gs.filter((x) => endMs.has(`g${x.g.id}`)).length : NaN,
+    worstGroupAmmoEnd: gs.length ? Math.min(...gs.map((x) => ammoOf(x.us))) : NaN,
     frontUnits: all.length, trucks: trucks.length, outPeak, outMean: outSum / sc.durationS, delivered, burned, truckLoad: load,
     fedEnd: live.filter((u) => u.ammo >= SUPPLY.fedAt).length / Math.max(1, live.length), fedMin, ammoEnd: ammoOf(all), ammoMin, emptyEnd: live.filter((u) => u.ammo < below).length / Math.max(1, live.length),
     worstFrontAmmoEnd: Math.min(...fronts.map((f) => ammoOf(f.units))), mouthPeak, idleMean: idleSum / sc.durationS, idleEnd, firstS,

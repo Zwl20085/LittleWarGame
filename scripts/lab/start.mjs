@@ -29,7 +29,7 @@ const TABLE_RE = /^export const ([A-Z][A-Z0-9_]*)\b[^=\n]*= (?:Object\.freeze\()
 
 function tablesModule() {
   const found = new Map();
-  for (const dir of ['src/sim', 'src/data']) {
+  for (const dir of ['src/sim', 'src/sim/groups', 'src/data']) { // (groups: the 6.0 command structure's tables, COMMAND6_AB)
     for (const f of readdirSync(resolve(ROOT, dir)).filter((x) => x.endsWith('.ts')).sort()) {
       for (const [, name] of readFileSync(resolve(ROOT, dir, f), 'utf8').matchAll(TABLE_RE)) {
         if (found.has(name)) throw new Error(`table ${name} is exported by both ${found.get(name)} and ${dir}/${f}: rename one`);

@@ -389,6 +389,32 @@ describe('the force plan: attack and defence in one judgement', () => {
   });
 });
 
+describe('the force plan: what a failure teaches', () => {
+  it('where the first echelon was blocked it is begun again only with clearly more, when that can be had', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const groups = line(6, 1, 8);
+    const m = newPlanMemory();
+    const p = step(input(groups, st, [single(1, 2, W)]), m);
+    const was = p.main!.first[0];
+    const force = was.length * W;
+    for (const id of was) groups.find((g) => g.id === id)!.state = 'blocked';
+    const q = step(input(groups, st, [single(1, 2, W)], { now: 50 }), m);
+    expect(m.ended![m.ended!.length - 1].reason).toBe('blocked');
+    expect(q.main).not.toBeNull();
+    expect(q.main!.first[0].length * W).toBeGreaterThanOrEqual(force / 0.75);
+    // with nothing more to bring it is not begun again
+    const st2 = [0, 1].map((i) => stretch(i, { floor: W }));
+    const few = line(2, 1, 0);
+    const m2 = newPlanMemory();
+    const p2 = step(input(few, st2, [single(1, 1, 0.5 * W)]), m2);
+    expect(p2.main).not.toBeNull();
+    for (const id of p2.main!.first[0]) few.find((g) => g.id === id)!.state = 'blocked';
+    const r = step(input(few, st2, [single(1, 1, 0.5 * W)], { now: 50 }), m2);
+    expect(r.main).toBeNull();
+    expect(r.refused.join(' ')).toMatch(/failed with|cannot be found/);
+  });
+});
+
 describe('the force plan: the direction the player named', () => {
   it('the named option is begun first; the named stretches are held in full before the others', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));

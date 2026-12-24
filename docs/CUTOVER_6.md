@@ -17,7 +17,7 @@
 | 2 | 修什么、在哪里修 | `fortplans.planStructures`（只由 `homeguard.fortifyHome` 调用）及其下的 `drawnLines`、`worksTiers`、`beltPlan`、`planWire`、`planZoneJobs` | 见第 5 节 | 已写 | `groups/groupWorks.ts` |
 | 3 | 施工 | `structures.structureDuty` | `proposeWork` 的 `work.site` 执行派给单位的活 | 已写 | 单位层 |
 | 4 | 中立城镇 | `command.assignOccupations`、`captureTask`、`captureStand` | 计划的 `takes`：由近到远，每处派一个群 | 已写 | 兵力计划 |
-| 5 | 首都防卫：预警、召回、守指挥点 | `homeguard`、`homeguardUnit`、`homeForecast`、`homeSpread` | 首都附近有已知敌人时成为一段要守的地。没有对来袭的预测；平时指挥点没有人；警报由计划写出（见 13） | 部分 | 兵力计划 |
+| 5 | 首都防卫：预警、召回、守指挥点 | `homeguard`、`homeguardUnit`、`homeForecast`、`homeSpread` | 首都附近有已知敌人、或有敌军正朝它来时，成为一段要守的地，守地的群有一个班站在指挥点上；平时指挥点没有人；警报由计划写出（见 13） | 部分 | 兵力计划 |
 | 6 | 城镇驻军；进驻工事 | `command.assignGarrisons`、`structures.seekGarrison`、`trenchManning` | 群派出分遣队守区域内的城镇；`work.man` 进驻碉堡、地堡；战壕是普通阵位 | 已写 | 战斗群、单位层 |
 | 7 | 就地挖掘 | `sectors.digIn`、`fortplans.planFrontLines` | `work.dig`：守地的班到位后挖一次 | 已写 | 单位层 |
 | 8 | 后方：清剿、追剿、封堵出口、渗透 | `rearTask`、`roamHunt`、`exitBlock`、`infiltration.infiltrationDuty` | 区域内由本群预备队清剿。所有区域之外由 `groups/rearAnswer.ts` 指定一个群：最近的预备群，没有就是最近的、没在交战的守地群；它派出预备席位，其余不动。固定火力（`guard`）只守原地。总开关打开时不再给部队标 `hunt`、`screen`。封堵出口没有对应 | 已写 | `rearAnswer.ts` |

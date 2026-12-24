@@ -146,6 +146,8 @@ export interface GroupExec {
    * seat and its task, and nobody waits for it.
    */
   with?: Record<number, true>;
+  /** How far each member was from its own ground at the last look (m): one that is outside and no nearer than then is not waited for at this look. */
+  gap?: Record<number, number>;
   /** Seats dealt, and line seats dealt: a holding group that has lost half of them says so. */
   seats0?: number;
   line0?: number;
@@ -407,6 +409,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
   // (detachments: the reserve hunts what has slipped through; the depth mans the towns and works inside the area)
   if (x.phase === 'stand' && x.hunt && seat.role === 'reserve' && (seat.kind === 'squad' || seat.kind === 'tank')) return { area: place(x.hunt, GROUP_EXEC.areaMinM), role: 'reserve', purpose: 'take' };
   if (x.phase === 'stand' && seat.role === 'depth' && seat.kind === 'squad' && x.posts && x.posts[seat.lane]) return { area: place(x.posts[seat.lane].pos, Math.min(x.posts[seat.lane].r, GROUP_EXEC.areaMaxM)), role: 'depth', purpose: 'hold' };
+  // (a group too small to have a depth: its reserve squad stands on the first of them, the command post before a town)
+  if (x.phase === 'stand' && seat.role === 'reserve' && seat.kind === 'squad' && task.kind !== 'reserve' && x.posts?.[0] && !seatsOf(x).some(([, s]) => s.role === 'depth' && s.kind === 'squad')) return { area: place(x.posts[0].pos, Math.min(x.posts[0].r, GROUP_EXEC.areaMaxM)), ...same };
   if (task.kind === 'reserve' || task.kind === 'support') return { area: { ...task.area, depthM: Math.max(task.area.depthM, GROUP_EXEC.areaMinM) }, ...same };
   const over = x.phase === 'over' || x.phase === 'held';
   const ground = x.back && task.fallback ? task.fallback : (x.phase === 'held' || task.kind === 'raid') && x.from ? x.from : task.area;
@@ -475,7 +479,10 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   const pool = fitM.length > 0 ? fitM : members;
   const med = { x: [...pool].sort((p, q) => p.pos.x - q.pos.x)[Math.floor(pool.length / 2)].pos.x, z: [...pool].sort((p, q) => p.pos.z - q.pos.z)[Math.floor(pool.length / 2)].pos.z };
   x.with = {};
-  for (const m of members) if (old?.with?.[m.id] || dist(m.pos, med) <= GROUP_EXEC.marchM) x.with[m.id] = true;
+  // (a group that had a body keeps it: who is enrolled later joins by reaching it, see execGroup)
+  for (const m of members) if (old?.with ? old.with[m.id] : dist(m.pos, med) <= GROUP_EXEC.marchM) x.with[m.id] = true;
+  if (Object.keys(x.with).length === 0) for (const m of members) if (dist(m.pos, med) <= GROUP_EXEC.marchM) x.with[m.id] = true;
+  x.gap = old?.gap;
   const body = members.filter((m) => x.with![m.id]);
   x.assault0 = seatsOf(x).filter(([id, s]) => s.role === 'assault' && x.with![id]).length;
   const centre = centreOf(body) ?? centreOf(members) ?? g.centre;
@@ -584,14 +591,32 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   }
   const mustered = muster(view, g, task, x, members);
   const allIds = seatsOf(x).map(([id]) => id);
-  // (who has reached the body since: within a march's reach of it, or on its own ground)
+  // (who has reached the body since: a member joins when it has stood once on the ground its task names — the leg, the
+  // assembly, its seat — not by being near: a replacement that never left the muster would hold the body back)
   const wth = (x.with ??= {});
   let c = centreOf(members.filter((m) => wth[m.id]));
-  for (const m of members) if (!wth[m.id] && (!c || dist(m.pos, c) <= GROUP_EXEC.marchM || inArea(m.pos, view.order(m.id)?.area ?? task.area))) wth[m.id] = true;
+  for (const m of members) if (!wth[m.id] && (!c || inArea(m.pos, view.order(m.id)?.area ?? task.area))) wth[m.id] = true;
   for (const k of Object.keys(wth)) if (!x.seats[Number(k)]) delete wth[Number(k)];
   // (and who has left it: a member more than a march's reach from the body and off its own ground is a straggler; nobody waits for it, and it does not pull the centre)
   if (c) for (const m of members) if (wth[m.id] && dist(m.pos, c) > GROUP_EXEC.marchM && !inArea(m.pos, view.order(m.id)?.area ?? task.area) && Object.keys(wth).length > 1) delete wth[m.id];
-  const ids = allIds.filter((id) => wth[id]);
+  // (and who is waited for at this look: a member outside its ground counts only while it still comes on)
+  const gap0 = x.gap ?? {};
+  const gap: Record<number, number> = {};
+  const lags = new Set<number>();
+  for (const m of members) {
+    const o = view.order(m.id);
+    if (!o) continue;
+    // (kept with the task's revision: toward a new ground the count begins anew)
+    const d = Math.max(0, offStretch(m.pos, o.area) - o.area.depthM) + o.revision * 1e6;
+    gap[m.id] = d;
+    if (d % 1e6 > 0 && gap0[m.id] !== undefined && Math.floor(gap0[m.id] / 1e6) === o.revision && d >= gap0[m.id]) lags.add(m.id);
+  }
+  x.gap = gap;
+  const withIds = allIds.filter((id) => wth[id]);
+  const coming = withIds.filter((id) => !lags.has(id));
+  // (on the march only: an assault waits for its whole body at the assembly. When most stand, nobody is skipped: a body that stands is judged as a whole)
+  const onMarch = x.phase === 'march' || x.phase === 'approach' || x.phase === 'return';
+  const ids = onMarch && coming.length * 2 >= withIds.length ? coming : withIds;
   const before = x.phase;
   c = centreOf(members.filter((m) => wth[m.id])) ?? centreOf(members);
   if (c) g.centre = c;

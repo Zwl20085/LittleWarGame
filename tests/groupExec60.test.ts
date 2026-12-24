@@ -508,6 +508,27 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.state).toBe('done');
   });
 
+  it('a marching body does not wait for replacements that stand at the muster, near as they may be', () => {
+    const s = scene({ infantry: 9 }, { x: 0, z: 0 });
+    s.g.task = task('hold', line(3000, 300));
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    const leg0 = [...tasks(s).values()][0].area.a;
+    // five heavy weapons are enrolled 300 m from the body and never move
+    for (let k = 0; k < 5; k++) { const id = 100 + k; s.ms.set(id, { id, pos: { x: -300, z: k * 10 }, cls: k < 3 ? 'mg' : 'mortar', rangeM: 320, fit: true, stuck: false, value: 100 }); s.g.members.push(id); }
+    look(s);
+    expect(s.orders.get(100)!.purpose).toBe('move'); // they have their task
+    arrive(s, (id) => id < 100);
+    look(s);
+    const leg1 = s.orders.get(1)!.area.a;
+    expect(leg1.x).toBeGreaterThan(leg0.x); // the body went on
+    // one of them comes up and stands on the leg: from then it is of the body
+    s.ms.get(100)!.pos = { ...leg1 };
+    look(s);
+    expect(s.g.exec!.with![100]).toBe(true);
+    expect(s.g.exec!.with![101]).toBeUndefined();
+  });
+
   it('raid: there as a body, on the target, and back the way it came; it holds nothing', () => {
     const s = scene({ infantry: 4, light_tank: 2 }, { x: 0, z: 0 });
     s.g.task = task('raid', { a: { x: 1500, z: 0 }, b: { x: 1500, z: 0 }, depthM: 150 });
@@ -624,7 +645,12 @@ describe('6.0 groupExec: marching and withdrawing', () => {
     // the squads are in, the towed gun is not: the body waits for it
     const gun = [...s.ms.values()].find((m) => m.cls === 'at_gun')!;
     const mg = [...s.ms.values()].find((m) => m.cls === 'mg')!;
+    // (it waits for a member that still comes on; one that stands is not waited for: see the muster case)
     arrive(s, (id) => id !== gun.id && id !== mg.id);
+    gun.pos = { x: gun.pos.x + 20, z: gun.pos.z }; mg.pos = { x: mg.pos.x + 20, z: mg.pos.z };
+    look(s);
+    expect(leg()).toEqual(first);
+    gun.pos = { x: gun.pos.x + 20, z: gun.pos.z }; mg.pos = { x: mg.pos.x + 20, z: mg.pos.z };
     look(s);
     expect(leg()).toEqual(first);
     arrive(s);

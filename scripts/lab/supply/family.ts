@@ -11,7 +11,7 @@ function metrics(rs: readonly SupplyResult[]): Record<string, number> {
   return {
     frontUnits: m((r) => r.frontUnits), trucks: m((r) => r.trucks), outPeak: m((r) => r.outPeak), outPeakMax: worst((r) => r.outPeak), outMean: m((r) => r.outMean),
     delivered: m((r) => r.delivered), burned: m((r) => r.burned), loads: m((r) => r.delivered / r.truckLoad), supplyRatio: m((r) => (r.burned > 0 ? r.delivered / r.burned : NaN)),
-    fedEnd: m((r) => r.fedEnd), fedMin: m((r) => r.fedMin), ammoEnd: m((r) => r.ammoEnd), ammoMin: m((r) => r.ammoMin), emptyEnd: m((r) => r.emptyEnd), worstFrontAmmoEnd: m((r) => r.worstFrontAmmoEnd),
+    fedEnd: m((r) => r.fedEnd), fedMin: m((r) => r.fedMin), ammoEnd: m((r) => r.ammoEnd), ammoMin: m((r) => r.ammoMin), emptyEnd: m((r) => r.emptyEnd), worstFrontAmmoEnd: m((r) => r.worstFrontAmmoEnd), groups: m((r) => r.groups), groupsFed: m((r) => r.groupsFed), worstGroupAmmoEnd: m((r) => r.worstGroupAmmoEnd),
     mouthPeak: m((r) => r.mouthPeak), mouthPeakMax: worst((r) => r.mouthPeak), idleMean: m((r) => r.idleMean), idleEnd: m((r) => r.idleEnd), firstS: m((r) => r.firstS),
     cutS: m((r) => r.cutS), interdictedS: m((r) => r.interdictedS), sentCutPeak: worst((r) => r.sentCutPeak), pocketUnits: m((r) => r.pocketUnits), seal: m((r) => r.seal), sealedAtS: m((r) => r.sealedAtS),
     dumps: m((r) => r.dumps), dumped: m((r) => r.dumped), lostCargo: m((r) => r.lostCargo), reachStart: m((r) => r.reachStart), reachEnd: m((r) => r.reachEnd), routeEndM: m((r) => r.routeEndM),
@@ -34,6 +34,7 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'at 80 %+ end / lowest %', cell: (m) => `${pct(m.fedEnd)} / ${pct(m.fedMin)}` },
   { head: 'mean ammo end / lowest %', cell: (m) => `${pct(m.ammoEnd)} / ${pct(m.ammoMin)}` },
   { head: 'worst front %', cell: (m) => pct(m.worstFrontAmmoEnd) },
+  { head: 'groups / with a mission / worst group %', cell: (m) => (Number.isFinite(m.groups) ? `${num(m.groups)} / ${num(m.groupsFed)} / ${pct(m.worstGroupAmmoEnd)}` : '-') },
   { head: 'empty %', cell: (m) => pct(m.emptyEnd) },
   { head: 'at a mouth peak (worst)', cell: (m) => `${num(m.mouthPeak, 1)} (${num(m.mouthPeakMax)})` },
   { head: 'idle with cargo mean / end', cell: (m) => `${num(m.idleMean, 1)} / ${num(m.idleEnd, 1)}` },

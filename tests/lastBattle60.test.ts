@@ -186,6 +186,20 @@ describe('a raid behind the line', () => {
   });
 });
 
+describe('the command post', () => {
+  it('a group that holds the capital has a squad standing on the post, inside the radius that keeps it from being taken', () => {
+    const w = scene([town('w1', 1200, 750, 0)]);
+    body(w, 0, 'infantry', { x: 220, z: 740 }, 12);
+    thinkGroups(w, w.factions[0]);
+    const g = groupsOf(w, 0)[0];
+    const c = w.hqPos(0);
+    setTask(w, g, { kind: 'hold', area: { a: { ...c }, b: { ...c }, depthM: 300 }, facing: 0, level: 1, byPlayer: false });
+    stepGroups(w, groupsOf(w, 0));
+    const on = g.members.map((id) => w.unitAlive(id)!.order6!).filter((o) => dist(o.area.a, c) < 1 && o.area.depthM <= data.rules.victory.command_radius_m);
+    expect(on.length).toBe(1);
+  });
+});
+
 describe('transport jobs', () => {
   it('an own economic site no road reaches gets one', () => {
     const w = scene([town('w1', 1200, 750, 0)]);
