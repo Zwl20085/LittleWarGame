@@ -26,20 +26,22 @@ export function directiveAnswer(world: World, f: Faction, inp: PlanInput, plan: 
   if (!d.manual || !d.axis || (d.kind !== 'offensive' && d.kind !== 'advance')) return null;
   const named = inp.options.find((o) => o.id === inp.prefer?.option);
   const op = plan.main?.option;
+  const why = named ? plan.refused.find((r) => r.startsWith(`#${named.id} `)) : undefined;
   if (op && (!named || op.id === named.id)) return { key: named ? 'log.plan6.goes' : 'log.plan6.busy', params: goal(world, op) };
-  // (another one is under way: it is not broken off for a direction)
-  if (op) return { key: 'log.plan6.busy', params: goal(world, op) };
+  // (another one is under way: it is not broken off for a direction. Chosen at this very look instead of the named one: why)
+  if (op && !why) return { key: 'log.plan6.busy', params: goal(world, op) };
   if (!named) return { key: 'log.plan6.none', params: {} };
-  const why = plan.refused.find((r) => r.startsWith(`#${named.id} `)) ?? '';
   const total = inp.groups.reduce((n, g) => n + (g.kind === 'infantry' || g.kind === 'armour' ? inp.worth(g) : 0), 0);
   const r = (Math.max(1, named.enemy + (named.enemy2 ?? 0)) / Math.max(1, total)).toFixed(1);
-  return { key: why.includes(' failed with ') ? 'log.plan6.failed' : 'log.plan6.weak', params: { ...goal(world, named), r } };
+  return { key: why?.includes(' failed with ') ? 'log.plan6.failed' : 'log.plan6.weak', params: { ...goal(world, named), r } };
 }
 
 /** After the plan (command6.ts): the answer is given when the directive has none yet, and again when it changes. */
 export function answerDirective(world: World, f: Faction, inp: PlanInput, plan: ForcePlan): void {
   const a = directiveAnswer(world, f, inp, plan);
   const old = f.directive.answer;
+  // (a refusal stands while the operation chosen in its place runs)
+  if (a?.key === 'log.plan6.busy' && (old?.key === 'log.plan6.weak' || old?.key === 'log.plan6.failed')) return;
   if (!a || (old && old.key === a.key && old.params.point === a.params.point && old.params.city === a.params.city)) return;
   f.directive = { ...f.directive, answer: a };
   world.note(f.id, a.key, a.params, a.key === 'log.plan6.goes' ? 'info' : 'warn');

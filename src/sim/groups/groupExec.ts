@@ -2,6 +2,7 @@ import { CAPTURE_TASK } from '../rearTable';
 import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
 import { firstCrossing } from '../terrainai';
+import { groupsOf } from './battleGroups';
 import { raidUnfinished } from './raidInput';
 import { rearCall } from './rearAnswer';
 import { unitValue } from '../strength';
@@ -94,6 +95,8 @@ export interface ExecView {
   sites?(owner: number, area: Area): { pos: V2; r: number }[];
   /** A place inside the area that is not its own yet, to be stood on until it is: a command post, a town (optional: none). */
   prize?(owner: number, area: Area): { pos: V2; r: number } | null;
+  /** The ONE enemy a lane of the assault holds down now (a unit id), given the one it named before (groups/fireOrder.ts; optional: none). */
+  nameEnemy?(owner: number, lane: LaneView, now: number | undefined): number | undefined;
   /** A raid's target in the area still stands: a depot, a railway, a convoy not yet destroyed (optional: no). */
   unfinished?(owner: number, area: Area): boolean;
   /** A known enemy inside the area that is behind the group's line, to be hunted (optional: none). */
@@ -101,6 +104,9 @@ export interface ExecView {
   /** A known enemy in nobody's area that this group is to answer (rearAnswer.ts; optional: none). */
   rear?(owner: number, groupId: number): V2 | null;
 }
+
+/** A lane of an assault, for the naming of its enemy: its number, its living seats, the one in front, the way it goes (rad). */
+export interface LaneView { id: number; members: number[]; rank0: number | null; dir: number }
 
 type Phase = 'march' | 'gather' | 'approach' | 'assault' | 'return' | 'held' | 'stand' | 'boundA' | 'boundB' | 'over';
 type Kind = 'squad' | 'engineer' | 'mg' | 'at' | 'indirect' | 'tank' | 'tail';
@@ -128,6 +134,8 @@ export interface GroupExec {
   /** The assault's strength in its lanes over what is known to stand on its axis: when it was committed, and now (Infinity: nothing known). */
   odds0?: number;
   odds?: number;
+  /** Lane -> the enemy unit that lane holds down now (fire order). Changing it changes no UnitTask. Empty outside the assault. */
+  named?: Record<number, number>;
   /** A holding line that cannot hold: seats lost, nothing to send, nowhere to go back to. */
   cannot?: boolean;
   /** By member id. */
@@ -839,6 +847,18 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         if (p && (p.x - m.pos.x) * Math.cos(fwd) + (p.z - m.pos.z) * Math.sin(fwd) >= 0) { aims[id] = { ...p }; fresh = true; }
       }
     }
+    // every lane names ONE enemy to hold down (the unit layer's fire order reads it; no task changes with it)
+    if (view.nameEnemy) {
+      const named = (x.named ??= {});
+      const laneIds = [...new Set(assaultIds.map((id) => x!.seats[id].lane))].sort((p, q) => p - q);
+      for (const k of Object.keys(named)) if (!laneIds.includes(Number(k))) delete named[Number(k)];
+      for (const lane of laneIds) {
+        const ms = assaultIds.filter((id) => x!.seats[id].lane === lane);
+        const got = view.nameEnemy(g.owner, { id: lane, members: ms, rank0: ms.find((id) => !x!.seats[id].rank) ?? null, dir: x.dir ?? task.facing }, named[lane]);
+        if (got === undefined) delete named[lane];
+        else named[lane] = got;
+      }
+    }
     // BLOCKED is no headway: pinned again without a seat's depth of ground gained since it was last pinned, or a loss while it is pinned
     const pinned = stuck(body);
     let noHeadway = false;
@@ -902,6 +922,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     const p = x.phase === 'over' || (x.phase === 'stand' && task.kind === 'take') ? view.prize?.(g.owner, task.area) ?? null : null;
     if ((p === null) !== (x.prize == null) || (p && x.prize && dist(p.pos, x.prize.pos) > 1)) { x.prize = p; fresh = true; }
   }
+  if (x.phase !== 'assault' && x.named) delete x.named;
   if (fresh || mustered || x.phase !== before) issue(view, g, x);
 
   // ---- the state that goes up, with its reason
@@ -935,7 +956,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
 // ---------------------------------------------------------------- the real world
 
 /** Is this group cut off from its supply? Set by groups/command6.ts from the pocket and supply code; null: never. */
-export const EXEC_HOOKS: { cut: ((world: World, g: BattleGroup) => boolean) | null } = { cut: null };
+export const EXEC_HOOKS: { cut: ((world: World, g: BattleGroup) => boolean) | null; nameEnemy: ((world: World, owner: number, lane: LaneView, now: number | undefined) => number | undefined) | null } = { cut: null, nameEnemy: null };
 
 export function worldView(world: World): ExecView {
   return {
@@ -993,6 +1014,7 @@ export function worldView(world: World): ExecView {
     },
     rear: (owner, id) => rearCall(world, owner, id),
     unfinished: (owner, area) => raidUnfinished(world, owner, area),
+    nameEnemy: (owner, lane, now) => EXEC_HOOKS.nameEnemy?.(world, owner, lane, now),
     // (a hostile capital first, then the places; the nearest to the middle of the area)
     prize(owner, area) {
       const m = mid(area);
@@ -1031,6 +1053,21 @@ export function stepGroups(world: World, groups: readonly BattleGroup[]): void {
 /** What its group asks of a unit now; null: no group task (or the structure is off). */
 export function unitTaskOf(world: World, unitId: number): UnitTask | null {
   return COMMAND6_AB.on ? world.units.get(unitId)?.order6 ?? null : null;
+}
+
+/** The enemy its own lane holds down now; null: none named, or the unit is in no lane (the base, the support). */
+export function namedOf(world: World, u: Unit): number | null {
+  const gid = u.order6?.groupId;
+  if (!COMMAND6_AB.on || gid === undefined) return null;
+  const x = groupsOf(world, u.owner).find((g) => g.id === gid)?.exec;
+  const seat = x?.seats[u.id];
+  return x?.named && seat?.role === 'assault' ? x.named[seat.lane] ?? null : null;
+}
+
+/** All the enemies a group's lanes have named, in lane order: what its base and its support choose among first. */
+export function namedBy(world: World, owner: number, groupId: number): readonly number[] {
+  const x = COMMAND6_AB.on ? groupsOf(world, owner).find((g) => g.id === groupId)?.exec : undefined;
+  return x?.named ? Object.keys(x.named).map(Number).sort((p, q) => p - q).map((k) => x.named![k]) : [];
 }
 
 /** The phase a group is in, for the panel, the trace and tests. */

@@ -59,6 +59,7 @@ export function localizeParams(world: World, params: Record<string, string | num
   if (typeof params.point === 'string') out.point = objectiveLabel(world, params.point);
   if (typeof params.into === 'string') out.into = objectiveLabel(world, params.into);
   if (typeof params.city === 'number') out.city = factionLabel(world, params.city);
+  out.place = out.city ?? out.point ?? out.place ?? '—'; // (either of the two: the HQ's answer to a directive)
   if (typeof params.f === 'number') out.f = factionLabel(world, params.f);
   if (typeof params.reason === 'string') out.reason = t(`reason.${params.reason}`);
   if (typeof params.feature === 'number') {

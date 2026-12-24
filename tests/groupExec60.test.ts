@@ -708,6 +708,25 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(p.orders.get(pe)!.area.a.x).toBeLessThanOrEqual(0); // (300 m behind the row, which is short of the enemy's ground)
   });
 
+  it('fire order: every lane names one enemy through the view; a changed name changes no task; the names fall with the assault', () => {
+    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
+    let pick = 900;
+    const asked: number[] = [];
+    s.view = { ...s.view, time: 0, member: s.view.member, nameEnemy: (_o, lane, now) => { asked.push(lane.members.length); expect(lane.rank0).not.toBeNull(); return lane.id === 0 ? pick : now; } };
+    attack(s, { go: true });
+    look(s);
+    expect(s.g.exec!.named).toEqual({ 0: 900 });
+    expect(asked).toEqual([2, 2]);
+    const r = revs(s);
+    pick = 901;
+    look(s);
+    expect(s.g.exec!.named).toEqual({ 0: 901 });
+    expect(revs(s)).toBe(r);
+    arrive(s); look(s);
+    expect(groupPhase(s.g)).toBe('over');
+    expect(s.g.exec!.named).toBeUndefined();
+  });
+
   it('exploit waits for go like an attack and gathers short of the objective; it does not march up to it in column', () => {
     const s = scene({ infantry: 6, light_tank: 2 }, { x: -900, z: 0 });
     s.g.task = task('exploit', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], go: false });

@@ -10,7 +10,7 @@ import { isLabourSite, planStructures, PLANS, siteNear } from '../fortplans';
 import { levelNum } from '../orderPriority';
 import { sectorsOf } from '../sectors';
 import { hostileMask } from '../spatial';
-import { assignJob, enemyNear, jobOf, startStructure, STRUCT } from '../structures';
+import { assignJob, enemyNear, jobOf, startStructure, STRUCT, underFire } from '../structures';
 import type { Faction, Fort, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
@@ -184,6 +184,8 @@ export function dealEngineers(world: World, f: Faction): number {
     const s = byId.get(j);
     if (s && !s.asked) busy.set(u, s);
   }
+  /** THE JUDGEMENT THAT TAKES A JOB AWAY IS THE ONE THAT GIVES IT (structures.jobStep): else an engineer under fire is sent out, called back and sent out again. */
+  const could = (u: Unit, s: Site): boolean => { const fort = world.fortById(s.id); return !fort || !underFire(world, u, fort); };
   let n = 0;
   for (const s of sites) {
     const near = (us: Iterable<Unit>, ok: (u: Unit) => boolean): Unit | null => {
@@ -191,7 +193,7 @@ export function dealEngineers(world: World, f: Faction): number {
       let bd: number = ENGINEER_JOBS.reachM;
       for (const u of us) {
         const d = dist(u.pos, s.pos);
-        if ((d < bd || (d === bd && best && u.id < best.id)) && ok(u) && worksAt(u, s.pos, s.asked) && (s.asked || mayBuildAt(groupOf(world, u), s.pos))) { bd = d; best = u; }
+        if ((d < bd || (d === bd && best && u.id < best.id)) && ok(u) && worksAt(u, s.pos, s.asked) && (s.asked || mayBuildAt(groupOf(world, u), s.pos)) && could(u, s)) { bd = d; best = u; }
       }
       return best;
     };
@@ -210,7 +212,7 @@ export function dealEngineers(world: World, f: Faction): number {
   // What is left lies in nobody's area (the capital's line, a zone, a line the group has left): engineers of quiet groups.
   const spare = [...idle].filter((u) => u.order6?.purpose === 'build' && (groupOf(world, u)?.task?.level ?? 0) < 2 && groupOf(world, u)?.state !== 'engaged').sort((a, b) => a.id - b.id);
   for (const s of sites) while ((on.get(s.id) ?? 0) < s.want && spare.length > 0) {
-    const may = spare.filter((u) => mayBuildAt(groupOf(world, u), s.pos));
+    const may = spare.filter((u) => mayBuildAt(groupOf(world, u), s.pos) && could(u, s));
     if (may.length === 0) break;
     const u = may.reduce((b, x) => (dist(x.pos, s.pos) < dist(b.pos, s.pos) ? x : b));
     if (dist(u.pos, s.pos) > PLANS.zone.poolR) break;

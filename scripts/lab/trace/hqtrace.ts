@@ -52,7 +52,7 @@ if (replay) {
     const had = m.op?.option.id;
     const plan = planForce({ ...rec.inp, worth: (g) => (g as { worth?: number }).worth ?? 1 }, m);
     st.n++;
-    if (plan.main) { st.op++; if (plan.main.option.id !== had) { st.begun++; st.first.push(plan.main.first.flat().length); } }
+    if (plan.main) { st.op++; if (plan.main.option.id !== had) { st.begun++; st.first.push(plan.main.first.flat().length); const lim = (mem.get(rec.side) as { op?: { limited?: boolean } } | undefined)?.op?.limited; writeSync(1, `  t=${Math.round(rec.t ?? 0)} side ${rec.side} begins #${plan.main.option.id} ${lim ? 'LIMITED' : 'whole'} first ${plan.main.first.flat().length} second ${plan.main.second.length} refused ${JSON.stringify(plan.refused).slice(0, 300)}\n`); } }
     else st.idle[plan.idle || '-'] = (st.idle[plan.idle || '-'] ?? 0) + 1;
     if (process.argv.includes('--account') && [200, 400, 600].some((x) => Math.abs(rec.t - x) <= 1)) writeSync(1, `t=${rec.t} side ${rec.side}: stretches ${rec.inp.stretches.length} attacked ${rec.inp.stretches.filter((x) => x.attacked).length} | ${Object.entries(plan.account).map(([k, v]) => `${k} ${v}`).join(' ')}\n`);
     if (!plan.main && process.argv.includes('--why')) writeSync(1, `t=${rec.t} side ${rec.side}: ${plan.refused.join(' | ').slice(0, 400)}\n`);
@@ -193,6 +193,7 @@ while (w.time < until && !w.result) {
       say(`  side ${f.id}: places ${held(f.id)} | groups ${gs.length} (${gs.reduce((n, g) => n + g.members.length, 0)}u) no task ${by.NONE ?? 0} in contact ${gs.filter(near).length} | tasks ${Object.entries(by).map(([k, v]) => `${k}:${v}`).join(' ')} | states ${Object.entries(st).map(([k, v]) => `${k}:${v}`).join(' ')}`);
       say(`    plan: stretches ${plan?.risk.size ?? 0}, at risk ${risk.filter((r) => r > 0).length} (worth ${Math.round(risk.reduce((a, b) => a + b, 0))}) | operation ${m?.op ? `${m.op.option.kind}#${m.op.option.id} ${m.op.phase} age ${Math.round(w.time - m.op.since)} s ratio ${plan?.main?.ratio.map((r) => r.toFixed(1)).join('/')} first ${plan?.main?.first.map((a) => a.length).join('+')} second ${plan?.main?.second.length}` : `none (${plan?.idle || '-'})`} | reserve ${plan?.reserve.length ?? 0} | out ${JSON.stringify(m?.out ?? {})} wish ${JSON.stringify(m?.wish ?? {})}`);
       say(`    counter: ${m?.counterLooks ?? 0} looks with the enemy inside, struck ${m?.counterStruck ?? 0}; last: ${(m?.counterLog ?? []).slice(-2).map((c) => `t=${Math.round(c.at)} enemy ${c.enemy} reserve ${c.reserve} ${c.why}`).join(' | ') || '-'} | stretches attacked ${forceStretch(f, 'attacked')} threatened ${forceStretch(f, 'threatened')}`);
+      { const c = m?.churn; const um = Math.max(1, c?.unitLooks ?? 0) / 60; say(`    task changes per unit-minute ${(Object.values(c?.by ?? {}).reduce((x, y) => x + y, 0) / um).toFixed(2)}: ${Object.entries(c?.by ?? {}).sort((p, q) => q[1] - p[1]).slice(0, 14).map(([k, v]) => `${k} ${(v / um).toFixed(3)}`).join(' | ')}`); }
       say(`    ended: ${(m?.ended ?? []).map((e) => `${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at)} after ${Math.round(e.age)} s`).join('; ') || '-'}`);
       for (const g of gs) {
         const t = g.task;

@@ -12,6 +12,7 @@ import { EXEC_HOOKS, stepGroups } from './groupExec';
 import { thinkCommanders } from './groupCommanders';
 import { thinkGroupFires } from './groupFires';
 import { thinkGroupWorks } from './groupWorks';
+import { stepRaids } from './raidInput';
 
 /**
  * 6.0 THE ONE ENTRY OF THE COMMAND STRUCTURE FOR A SIDE (docs/ARCHITECTURE_6.md, sections 5 and 6).
@@ -39,6 +40,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   thinkForce(world, f);
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
+  stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a depot, a zone, a track: raidInput.ts)
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);
   // (kept of the old high command: the transport jobs of the side — trucks and trains are not in groups)

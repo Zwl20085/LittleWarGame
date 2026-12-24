@@ -49,6 +49,8 @@ export interface Mission {
   count: number;
   mid: V2;
   needy: V2 | null;
+  /** 6.0 battle groups: what its units hold when all are full (cargo): the reserve standing at it is never more (convoy.pickMission). */
+  capacity?: number;
   /** 6.0 battle groups: the level (0..3) of the most urgent task among the mission's groups; absent: none has a task, or the old structure. */
   level?: number;
   /** Half the width of the body across the way home (m). */
@@ -356,7 +358,7 @@ function build(world: World, c: Cache): void {
         k.point = { x: point.x, z: point.z };
         k.dir = dir;
       }
-      c.byFaction[fac.id].set(a.key, { ...(a.lead && a.lead.level >= 0 ? { level: a.lead.level } : {}), key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, givenRate: k.givenRate, meanAmmo: ammo / n, goal, point, dir, routeM, fireM, fed, railhead, route, trace });
+      c.byFaction[fac.id].set(a.key, { ...(a.lead && a.lead.level >= 0 ? { level: a.lead.level } : {}), ...(a.lead ? { capacity: a.units.reduce((q, u) => q + u.def.supplyDemand, 0) } : {}), key: a.key, kind: a.kind, frontId: a.frontId, need, count: n, mid, needy, halfWidthM: Math.min(400, half), useRate: k.useRate, givenRate: k.givenRate, meanAmmo: ammo / n, goal, point, dir, routeM, fireM, fed, railhead, route, trace });
     }
     // forget missions that are gone
     for (const [key, k] of kept) if (now - k.seenAt > SUPPLY_FEED.dumpKeepS) kept.delete(key);

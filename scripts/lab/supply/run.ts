@@ -25,8 +25,9 @@ import { reach } from '../../../src/sim/supplyNet';
 import { transfer } from '../../../src/sim/unitIntent';
 import { supplyGivesUp, supplyStateSecond, supplyVerdict } from '../../../src/sim/supplyState';
 import { openTask, type Task } from '../../../src/sim/tasks';
-import { groupsOf, thinkGroups } from '../../../src/sim/groups/battleGroups';
+import { groupsOf, setTask as setGroupTask, thinkGroups } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB } from '../../../src/sim/groups/contracts';
+import { stepGroups } from '../../../src/sim/groups/groupExec';
 
 /** LAB_SUPPLY_DEBUG=<file>: one line per mission and the trucks' states every 60 s, appended to the file. */
 const DEBUG = process.env.LAB_SUPPLY_DEBUG ?? '';
@@ -290,6 +291,7 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
       f.moved = Math.min(f.spec.advanceM, f.moved + f.spec.advanceSpeed);
       const mid = { x: f.mid0.x + f.moved, z: f.mid0.z };
       Object.assign(f.front, { targetPos: { ...mid }, front: { ...mid } });
+      if (COMMAND6_AB.on && f.task) continue;
       f.units.forEach((u, k) => {
         if (u.hp <= 0) return;
         const p = { x: f.at[k].x + f.moved, z: f.at[k].z };
@@ -300,7 +302,22 @@ export function runSupply(sc: Scenario, data: GameData, seed: number): SupplyRes
     // what the weapons used since the last second (the fall of each live unit's ammunition)
     for (const u of all) { if (u.hp <= 0) continue; const la = lastAmmo.get(u.id); if (la !== undefined && la > u.ammo) burned += (la - u.ammo) * u.def.supplyDemand; }
     // (6.0 command structure, --ab COMMAND6_AB.on=on: the register of battle groups is kept as the sim keeps it; supply is then per group)
-    if (COMMAND6_AB.on) { thinkGroups(w, me); thinkGroups(w, foe); }
+    if (COMMAND6_AB.on) {
+      thinkGroups(w, me);
+      thinkGroups(w, foe);
+      // a party: its groups carry an `attack` task to the party's objective, by hand as the force plan would give it (supply then feeds them as a party)
+      for (const f of fronts) {
+        if (!f.task?.pos || t < f.spec.advanceFromS) continue;
+        const ids = new Set(f.units.map((u) => u.id));
+        const obj = f.task.pos;
+        for (const g of groupsOf(w, 0)) {
+          if (g.task?.opId === f.task.id || g.members.filter((id) => ids.has(id)).length * 2 < g.members.length) continue;
+          setGroupTask(w, g, { kind: 'attack', area: { a: { ...obj }, b: { ...obj }, depthM: 250 }, facing: 0, axis: [{ ...g.centre }, { ...obj }], opId: f.task.id, echelon: 0, level: 1 });
+        }
+      }
+      // (and the real executor moves them: groupExec.stepGroups; the lab's own march below is not used for them)
+      if (fronts.some((f) => f.task)) stepGroups(w, groupsOf(w, 0));
+    }
     supplyStateSecond(w);
     const before = all.reduce((a, u) => a + (u.hp > 0 ? u.ammo * u.def.supplyDemand : 0), 0);
     convoySecond(w, me);

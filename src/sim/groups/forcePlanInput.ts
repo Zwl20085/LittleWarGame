@@ -289,6 +289,10 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   }
   options.sort((p, q) => q.worth - p.worth || p.id - q.id);
   const offered = options.slice(0, FORCE_IN.options);
+  // (the one the player named is on the table whatever its rank)
+  const wanted = f.directive.manual ? directivePrefer(f.directive, options, stretches)?.option : undefined;
+  const byName = options.find((o) => o.id === wanted);
+  if (byName && !offered.includes(byName)) offered.push(byName);
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
   const cur = m.op?.option;
   // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not

@@ -50,9 +50,11 @@ describe('two sides are left', () => {
     thinkCommand6(w, f);
     expect(f.command.finishTarget).toBe(1);
     expect(kinds(w, 0)).toContain('attack');
+    // (the enemy stands before his capital: no group is laid round it before the first echelon is through him)
+    expect(kinds(w, 0)).not.toContain('block');
     const told = (): string => groupsOf(w, 0).map((g) => `${g.id}:${g.task?.id}:${g.task?.revision}`).join(' ');
     const before = told();
-    for (let i = 0; i < 5; i++) { second(w); thinkCommand6(w, f); expect(f.command.finishTarget).toBe(1); }
+    for (let i = 0; i < 5; i++) { second(w); thinkCommand6(w, f); expect(f.command.finishTarget).toBe(1); expect(kinds(w, 0)).not.toContain('block'); }
     expect(told()).toBe(before);
     // (the ring is closed once the first echelon is through the ground before the capital: ARCHITECTURE_6.md 6.10)
     for (const g of groupsOf(w, 0)) if (g.task?.kind === 'attack') g.state = 'done';

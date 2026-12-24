@@ -145,7 +145,9 @@ export interface PlanMemory {
   /** An option whose first echelon could not: what the defender could bring to it then. */
   failed: Record<number, number>;
   /** What each group was given at the last look (need key, part key, plan task number): a state counts for a need only when the group's CURRENT task is that one. */
-  on?: Record<number, { key: string; part: string; id: number; i?: number; k?: number }>;
+  on?: Record<number, { key: string; part: string; id: number; i?: number; k?: number; rev?: number }>;
+  /** WHY TASKS CHANGE, for the trace: units x looks under the plan, and units given a changed task, by cause (`need`: another row; `part`: another part of the row's ground; `revision`: the same task, its area or kind changed) and by the rows it went from and to. */
+  churn?: { unitLooks: number; by: Record<string, number> };
   /** THE BREAK-IN and the one answer to it: strike with the reserve, or go back to the fallback line and stand there. Decided once; judged again when the blow is blocked or spent, or the break-in is at another stretch. */
   breakIn?: { stretch: number; answer: 'strike' | 'fallback'; at: number } | null;
   /** Raids and escorts (raidInput.ts), and the line a contracted side holds (contractLine.ts): their own memories. */
@@ -596,14 +598,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     return best;
   };
   /** Fills `n` up to `target`: from the free groups, and for `hard` needs from the reserve, the second echelon, the quiet stretches above their floor. */
-  const fill = (n: Need, target: number, hard: boolean, exact = false): void => {
+  const fill = (n: Need, target: number, hard: boolean, exact = false, ranks: readonly number[] = [1, 2, 3, 4]): void => {
     for (;;) {
       const short = n.groups.length === 0 ? target > (isOp(n) || n.kind === 'block' ? 0 : slack) : n.got < target - (exact ? 0 : slack);
       if (!short) return;
       let g = cheapest(left, n);
       if (g) left.splice(left.indexOf(g), 1);
       else if (hard) {
-        for (const rank of [1, 2, 3, 4]) {
+        for (const rank of ranks) {
           const from = needs.filter((d) => d !== n && d.donor === rank).flatMap((d) => d.groups.filter((x) => rank !== 3 || (d.groups.length > 1 ? d.got - w(x) >= d.floor - slack : spare(d))));
           g = cheapest(from, n);
           if (g) {
@@ -681,8 +683,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       n.axis = [{ ...o.axis[0] }, p(half)];
     });
   }
-  for (const n of shoulders) { if (n.groups.length === 0 && second && second.groups.length > 1) { const g = cheapest(second.groups, n); if (g) { takeFrom(second, g); give(n, g); } } fill(n, n.want, false); }
-  if (second) fill(second, second.want, false);
+  for (const n of shoulders) { if (n.groups.length === 0 && second && second.groups.length > 1) { const g = cheapest(second.groups, n); if (g) { takeFrom(second, g); give(n, g); } } fill(n, n.want, true, false, [3]); }
+  // (ECONOMY OF FORCE: the second echelon and the shoulders are paid from the quiet stretches too: one that a held
+  // neighbour watches stands empty for them; never from the reserve, never under a floor that has no watcher)
+  if (second) fill(second, second.want, true, false, [3]);
   for (const n of holds) if (!n.hot) fill(n, n.want, false);
   // (raids and escorts: only what the economy of force leaves over; hard needs may take them back first)
   for (const n of [...escorts, ...raids]) fill(n, n.want, false);
@@ -768,7 +772,16 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // SEVERAL GROUPS ON ONE NEED each get a part of its ground, by width. An attack's ground is as wide as the force on it
   // (each group the lanes it can fill, side by side across the axis), not as wide as the stretch it starts from.
   const front = (g: BattleGroup): number => Math.max(1, inp.frontage?.(g) ?? 200);
-  const told = new Map<number, { key: string; part: string; id: number; i?: number; k?: number }>();
+  const told = new Map<number, { key: string; part: string; id: number; i?: number; k?: number; rev?: number }>();
+  const churn = (m.churn ??= { unitLooks: 0, by: {} });
+  const row = (key: string): string => key.split(':')[0];
+  const note = (g: BattleGroup, key: string, part: string, t: GroupTask, whyKey: string): void => {
+    const was = onRec[g.id];
+    const u = g.members.length;
+    churn.unitLooks += u;
+    const cause = !was ? 'first' : was.key !== key ? `need ${row(was.key)}>${row(key)}` : was.part !== part ? `part ${row(key)}` : was.id !== t.id ? `id ${row(key)}` : was.rev !== t.revision ? `revision ${row(key)}` : '';
+    if (cause) { const c = `${cause} (${whyKey})`; churn.by[c] = (churn.by[c] ?? 0) + u; }
+  };
   for (const n of needs) {
     if (n.groups.length === 0) continue;
     const wide = widened.get(n);
@@ -802,7 +815,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       const t = taskOf(m, part, { ...whole, area, ...(whole.go !== undefined ? { go: whole.go && had } : {}) });
       tasks.set(g.id, t);
       m.given[g.id] = n.key;
-      told.set(g.id, { key: n.key, part, id: t.id, ...(i !== undefined ? { i, k } : {}) });
+      note(g, n.key, part, t, n.why);
+      told.set(g.id, { key: n.key, part, id: t.id, rev: t.revision, ...(i !== undefined ? { i, k } : {}) });
       why.set(g.id, wide ? 'plan.screen' : n.why);
     }
   }
@@ -821,7 +835,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const area = supported && inp.firingArea ? inp.firingArea(supported, g) : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 };
     keyed.push([g, what ? `support:${g.id}:${what.key}` : `support:${g.id}`, need({ key: '', kind: 'support', area, facing: what?.facing ?? 0, level: what?.level ?? 0, opId: what?.opId, supports: what ? ids(what)[0] : undefined, why: 'plan.support' })]);
   }
-  for (const [g, key, n] of keyed) { const t = taskOf(m, key, n); tasks.set(g.id, t); m.given[g.id] = key; told.set(g.id, { key, part: key, id: t.id }); why.set(g.id, n.why); }
+  for (const [g, key, n] of keyed) { const t = taskOf(m, key, n); tasks.set(g.id, t); m.given[g.id] = key; note(g, key, key, t, n.why); told.set(g.id, { key, part: key, id: t.id, rev: t.revision }); why.set(g.id, n.why); }
   for (const k of Object.keys(onRec)) delete onRec[Number(k)];
   for (const [id, r] of told) onRec[id] = r;
   for (const id of Object.keys(m.given).map(Number)) if (!tasks.has(id) || tasks.get(id)!.byPlayer) delete m.given[id];

@@ -192,7 +192,7 @@ export function raidInput(world: World, f: Faction, m: RaidMemory, groups: reado
     const strongest = Math.max(...fit.map(worth));
     let best: (Pick & { guard: number; from: V2; score: number })[] = [];
     for (const t of targets(world, f, m, due, beyond)) {
-      const u = t.what === 'gun' ? world.unitAlive(t.target) : null;
+      const u = t.what === 'gun' || t.what === 'truck' ? world.unitAlive(t.target) : null; // (it does not guard itself)
       const guard = Math.max(0, strengthAt(world, f.id, t.pos, RAID.guardR) - (u ? unitValue(u) : 0));
       if (guard * FORCE.counterRatio > strongest) continue;
       const a = from(t.pos);

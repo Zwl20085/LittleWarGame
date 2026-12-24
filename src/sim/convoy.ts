@@ -205,12 +205,16 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { front
       if (!out) outs.set(m.key, (out = outFor(trucks, m.key, u)));
       const dFactor = 1 + dist(u.pos, m.point) / 1400;
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
-      const room = (m.need + SUPPLY_PLAN.reserveLoads * load + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
+      // (6.0 a mission of battle groups: the reserve standing at it is never more than its units hold when full. A
+      // front had one reserve of reserveLoads; its ground is now several missions, and each, even one of 9 squads,
+      // drew the whole reserve: 3 full trucks stood by 9 squads that needed nothing, lab supply-two-fronts.)
+      const reserve = Math.min(SUPPLY_PLAN.reserveLoads * load, m.capacity ?? Infinity);
+      const room = (m.need + reserve + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
       // (orderPriority.ts: of two parties the one on the command of the higher level is filled first)
       const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(f, m) : 0;
       if (score > bestScore) {
         bestScore = score;
-        const safe = missionPoint(world, f, m, u);
+        const safe = missionPoint(world, f, m, u, true);
         best = { frontId: m.frontId, key: m.key, pos: world.nav(true, 22).nearestPassable(safe, 60) ?? safe };
       }
     }
@@ -234,13 +238,38 @@ export function missionTruckLimit(world: World, f: Faction, m: Mission): number 
  * supplyMission.ts), in one of five lanes across the route as wide as the body it feeds, then the rules that were
  * there before: away from the known enemy, outside the capital's streets, clear of crossing mouths.
  */
-function missionPoint(world: World, f: Faction, m: Mission, u?: Unit): V2 {
+/**
+ * Which of the five lanes truck `u` of mission `m` stands in. A front's trucks: by the truck's number, as before.
+ * 6.0 a mission of battle groups: the lane with the fewest of the mission's trucks out (chosen when the truck takes
+ * the mission, kept while it has it). By number four of six trucks of one body had the same lane and stood on one
+ * spot at its end, 80 to 130 m from the units in its middle that were short: lab supply-sustained-mixed.
+ */
+const LANE = new WeakMap<Unit, { key: string; lane: number }>();
+function laneOf(world: World, m: Mission, u: Unit, choose: boolean): number {
+  const own = u.id % 5;
+  if (m.key[0] !== 'g') return own;
+  const kept = LANE.get(u);
+  // (a truck that is out for this mission keeps its lane when it asks again: an idle truck asks every few seconds)
+  if (kept && kept.key === m.key && (!choose || ((u.truckState === 'out' || u.truckState === 'unload') && truckMission(u) === m.key))) return kept.lane;
+  const n = [0, 0, 0, 0, 0];
+  for (const t of trucksOf(world, u.owner)) {
+    if (t === u || t.hp <= 0 || (t.truckState !== 'out' && t.truckState !== 'unload') || truckMission(t) !== m.key) continue;
+    const l = LANE.get(t);
+    if (l && l.key === m.key) n[l.lane]++;
+  }
+  let best = own;
+  for (let k = 0; k < 5; k++) if (n[k] < n[best] || (n[k] === n[best] && Math.abs(k - own) < Math.abs(best - own))) best = k;
+  LANE.set(u, { key: m.key, lane: best });
+  return best;
+}
+
+function missionPoint(world: World, f: Faction, m: Mission, u?: Unit, choose = false): V2 {
   const home = world.hqPos(f.id);
   let p: V2 = m.point;
   // (a party's trucks all drive to its dump: no lanes)
   if (u && !laysDump(m)) {
     const lane = Math.min(SUPPLY_PLAN.laneMaxM, Math.max(SUPPLY_PLAN.laneMinM, (m.halfWidthM * 2) / 5));
-    const lat = ((u.id % 5) - 2) * lane;
+    const lat = (laneOf(world, m, u, choose) - 2) * lane;
     // (6.0 battle groups: the lanes lie across the line capital - middle, the line the body's width (halfWidthM) is
     // measured on. Across the feed route's last leg, as for a front, the trucks of a body the route reaches from its
     // side stood in a row leading away from it: 30 % of the units fed against 99 %, lab supply-sustained-mixed.)

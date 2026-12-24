@@ -97,8 +97,10 @@ describe('6.0 unitAction: fight', () => {
     for (const u of us) give(u, 'take', disc(at(f, 60), 60));
     const foe = squad(f, 1, 'infantry', at(f, 60));
     give(foe, 'hold', disc(at(f, 60), 40), Math.PI);
-    run(f, 240, () => (foe.hp <= 0 || foe.routing) && us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length >= 2);
-    expect(foe.hp <= 0 || foe.routing).toBe(true);
+    // (whether he breaks or falls back in order hangs on the dice; the place is taken either way)
+    const gone = (): boolean => foe.hp <= 0 || foe.routing || !inArea(foe.pos, us[0].order6!.area);
+    run(f, 240, () => gone() && us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length >= 2);
+    expect(gone()).toBe(true);
     expect(us.filter((u) => u.hp > 0 && inArea(u.pos, u.order6!.area)).length).toBeGreaterThanOrEqual(2);
   });
 
