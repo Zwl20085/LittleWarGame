@@ -11,6 +11,7 @@ import { availableM } from './production';
 import { thinkBridgeBuilder } from './engineering';
 import { enemyDistance, safeRear } from './frontai';
 import { EAGER, eagerOn, stormOn } from './strategyai';
+import { betterSpot, holdsGun, noteTarget, sightedTarget } from './crewHold';
 import { crewPost, gunPost, holdAfterFire, shiftPost } from './crewai';
 import { behind, homeFor, siegeDig, slotCover, spread } from './behaviorUtil';
 import { crewReact, setupHeightFor, toLocalHeight, toSetupHeight, walkToHeight } from './tacticsCrew';
@@ -18,6 +19,7 @@ import { adoptGunPost, gunHeightNear, gunHeightPost, gunLocalHeight, gunPostOf }
 import { sense } from './tacticsSense';
 import { atHoldsFire } from './tacticsThreat';
 import { waitsForSide } from './armourFacing';
+import { hidden } from './rocketTeam';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
 import { LADDER_AB } from './squadTable';
@@ -135,9 +137,11 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
     return;
   }
   selectTarget(world, u, s.targetPos);
-  const t = world.unitAlive(u.targetId);
+  const t = sightedTarget(world, u, world.unitAlive(u.targetId)); // 6.0: a packed crew sets up for an enemy it sees (crewHold.ts)
+  u.targetId = t ? t.id : null;
+  if (t) noteTarget(world, u);
   // 5.1: an AT gun holds fire until the shot is worth giving the gun away (tacticsThreat.atHoldsFire).
-  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || waitsForSide(world, u, t, sn.underFire))) { // stage E: or waits for a side shot (armourFacing.ts, off by default)
+  if (sn && t && (atHoldsFire(u, t, sn.tank !== null) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire)))) { // stage E: or, set up and hidden, waits for a side shot (armourFacing.ts, off by default)
     u.targetId = null;
     stop(u);
     u.status = 'status.holdFire';
@@ -151,6 +155,20 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   if (t && u.setup === 'set') {
     u.status = 'status.firing';
     stop(u);
+    return;
+  }
+  // 6.0: enemies in range and none in sight: a few metres to where the gun sees them (crewHold.ts).
+  const spot = t ? null : betterSpot(world, u);
+  if (spot) {
+    shiftPost(world, u, spot);
+    moveTo(world, u, spot);
+    u.status = 'status.positioning';
+    return;
+  }
+  // 6.0: it does not leave the gun it has just set up because the target is out of sight for a moment (crewHold.ts).
+  if (!t && holdsGun(world, u)) {
+    stop(u);
+    u.status = u.setup === 'set' ? 'status.covering' : 'status.settingUp';
     return;
   }
   // Has a target but packed: set up here instead of walking into fire.

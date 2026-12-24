@@ -87,3 +87,12 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   }
   return OK;
 }
+
+/** Hold or free the rocket launcher of the squads named (a standing choice, not an order: whatever they do goes on). Units without one are passed over. */
+export function applyHoldRockets(match: Match, c: Extract<Command, { type: 'holdRockets' }>, actor: number): CommandOutcome {
+  if (!validUnitIds(c.unitIds) || typeof c.on !== 'boolean') return fail('BAD_VALUE');
+  const units = ownedUnits(match, actor, c.unitIds);
+  if (units.length === 0) return fail('NOT_OWNER');
+  for (const u of units) if (u.launcher) u.holdRockets = c.on;
+  return OK;
+}

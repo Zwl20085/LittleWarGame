@@ -206,16 +206,28 @@ export const ENFILADE = { deg: 65, share: 0.4 } as const;
 
 /** Close assault (closeAssault.ts). */
 export const ASSAULT = {
-  /** It starts this near a suppressed defender; grenades from throwM. */
-  startM: 32,
-  throwM: 13,
+  /** It starts this near a suppressed defender; grenades from throwM (6.0 stage E: a squad carries few, rounds.ts; 5.2 threw without end from 13 m). */
+  startM: 40,
+  throwM: 28,
+  /** Full effect up to fullM, falling evenly to farShare at throwM; no throw with own foot (other than the thrower) within safeM of the target. */
+  fullM: 15,
+  farShare: 0.6,
+  safeM: 12,
+  /** Out of grenades, or against a work in a trench line: this near, and there it fights with its rifles at closeRifles x their damage. */
+  closeM: 13,
+  closeRifles: 1.3,
   /** One throw per squad every throwS: damage, suppression and morale at full strength; `through`: share of the defender's protection grenades ignore. */
-  throwS: 1.3,
+  throwS: 2.5,
   damage: 105,
   suppression: 30,
   morale: 14,
   through: 0.8,
+  /** The same for troops in a house, and in a pillbox or bunker (there only from fullM: through the slit). */
+  throughHouse: 0.7,
+  throughWork: 0.5,
+  /** The 5.2 rules (ROUNDS_AB.on off): magazine share a throw cost, and their distances and interval. */
   ammo: 0.01,
+  old: { startM: 32, throwM: 13, throwS: 1.3 },
   /** Share that reaches the crew of a fixed strongpoint. Works built into a trench line: beltWorks.closeCombat alone resolves them. */
   fixedMul: 0.5,
   /** Not over by then: beaten off, back by backM, no new one for coolS. */
@@ -228,6 +240,18 @@ export const ASSAULT = {
   chargeM: 32,
   chargeHit: 1.25,
   chargeDamage: 1.3,
+  /**
+   * Close defence (stage E): a squad in position throws at a known foot enemy within throwM: every defenceS at most, at one
+   * coming at it or within defenceNearM; the last defenceKeep throws are kept for enemies within fullM.
+   */
+  defenceS: 5,
+  /** Effect of such a throw (snatched, at men on the move), x a throw of the assault. */
+  defenceShare: 0.6,
+  defenceNearM: 20,
+  defenceKeep: 2,
+  /** Works in a trench line (beltWorks.closeCombat): a squad at them uses one throw every workS; without grenades it does workBare of the damage. */
+  workS: 5,
+  workBare: 0.5,
 } as const;
 
 /** Tanks and the gun casemates of a trench line (beltTactics.ts). */

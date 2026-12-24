@@ -204,7 +204,7 @@ export class FiresMeter {
 
 // ------------------------------------------------------------------ numbers and tables
 
-export const ARMS: Readonly<Record<string, readonly string[]>> = { rifle: ['rifle'], MG: ['mg'], tank: ['tankGun'], AT: ['atGun'], mortar: ['mortar'], howitzer: ['howitzer'], other: ['assault', 'fortGun', 'mine', 'collapse', 'other'] };
+export const ARMS: Readonly<Record<string, readonly string[]>> = { rifle: ['rifle'], MG: ['mg'], tank: ['tankGun'], AT: ['atGun', 'rocket'], mortar: ['mortar'], howitzer: ['howitzer'], other: ['assault', 'fortGun', 'mine', 'collapse', 'other'] };
 const total = (r: Readonly<Record<string, number>>, keys: readonly string[]): number => keys.reduce((n, k) => n + (r[k] ?? 0), 0);
 
 /** Runs pooled: shares are of all runs' kills together (a run has too few kills for a mean of shares). */

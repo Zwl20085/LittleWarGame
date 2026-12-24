@@ -1,6 +1,7 @@
 import type { UpgradeEffectRules } from '../data/upgradeRules';
 import { resolveDirectHit } from './damage';
 import { firepowerScale } from './formulas';
+import { nadesLeft, ROUNDS_AB, spendRound } from './rounds';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
 import { KIT_BITS, UPG } from './upgradestats';
@@ -19,7 +20,8 @@ const SC_NADE: Unit[] = [];
 
 function throwGrenade(world: World, u: Unit, fx: UpgradeEffectRules): boolean {
   const g = fx.ap_grenade;
-  if (u.ammo + 1e-9 < g.ammo_cost) return false;
+  // 6.0 stage E: one throw is one of the squad's grenades (rounds.ts), not a share of its magazine.
+  if (ROUNDS_AB.on ? nadesLeft(u) <= 0 : u.ammo + 1e-9 < g.ammo_cost) return false;
   let best: Unit | null = null;
   let bd = g.range_m;
   for (const t of world.spatial.queryOwners(u.pos.x, u.pos.z, g.range_m, hostileMask(world, u.owner), SC_NADE)) {
@@ -39,7 +41,8 @@ function throwGrenade(world: World, u: Unit, fx: UpgradeEffectRules): boolean {
   // Resolved with the other hits of this tick (order-independent, like combat.fireHitscan).
   world.deferred.push(() => resolveDirectHit(world, t, from, owner, hit, fp, u.def.id));
   world.emit({ t: 'explosion', pos: { x: t.pos.x, y: t.y + 1, z: t.pos.z }, radius: 2, kind: 'he' });
-  u.ammo = Math.max(0, u.ammo - g.ammo_cost);
+  if (ROUNDS_AB.on) spendRound(u, 'grenades');
+  else u.ammo = Math.max(0, u.ammo - g.ammo_cost);
   return true;
 }
 

@@ -53,6 +53,11 @@ export interface Unit {
   wavering: boolean;
   moraleState: MoraleState;
   ammo: number;
+  /** 6.0 stage E (rounds.ts; in the snapshot): grenade volleys and rockets left, a rocket launcher in the squad, the player's "hold the rockets". */
+  nades: number;
+  rockets: number;
+  launcher: boolean;
+  holdRockets: boolean;
   supplyRatio: number;
   /** 6.0 stage D, for the eye only (convoy.convoySecond writes, the counters read): bits 0-1 the supply state (1 STRETCHED, 2 CUT), bit 2 DRY: the magazine is low and no truck, dump or stock has reached the unit lately (or it is cut off). */
   supplyMark?: number;

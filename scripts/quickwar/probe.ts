@@ -44,7 +44,7 @@ export interface WarResult {
   readonly eliminatedAt: readonly (number | null)[];
   readonly captures300: number;
   readonly captures: number;
-  /** Unit type -> kills made, units lost (all sides). */
+  /** Class -> units destroyed, units lost (all sides): from the war recorder (war.killsOf); with --norecord from stats.ts, where a fixed crew's kills count for its unit type. */
   readonly kills: Readonly<Record<string, readonly [number, number]>>;
   readonly disc: { readonly n: number; readonly t: number; readonly at: V2 | null };
   /** Shooting events of foot squads, and those on the move. */

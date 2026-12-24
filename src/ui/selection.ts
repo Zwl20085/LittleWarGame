@@ -1,4 +1,5 @@
 import { aliveMembers } from '../sim/formulas';
+import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
@@ -32,6 +33,19 @@ export class SelectionPanel {
       h('span', { class: 'num small' }, String(Math.round(v))));
   }
 
+  /** 6.0 stage E (sim/rounds.ts): grenades and rockets left, one pip a round for one squad, sums for several; nothing for units that carry none. */
+  private rounds(units: Unit[]): HTMLElement[] {
+    const row = (kind: RoundKind, label: string, left: (u: Unit) => number): HTMLElement | null => {
+      const max = units.reduce((n, u) => n + roundsMax(u, kind), 0);
+      if (max === 0) return null;
+      const have = units.reduce((n, u) => n + (roundsMax(u, kind) > 0 ? left(u) : 0), 0);
+      const held = kind === 'rockets' && units.every((u) => !u.launcher || u.holdRockets) ? ` · ${t('sel.rocketsHeld')}` : '';
+      const pips = units.length === 1 ? h('span', { class: 'pips', 'aria-hidden': 'true' }, '●'.repeat(have) + '○'.repeat(Math.max(0, max - have))) : null;
+      return h('div', { class: 'kv' }, h('span', {}, label), h('b', {}, pips, ` ${have}/${max}${held}`));
+    };
+    return [row('grenades', t('sel.grenades'), (u) => u.nades), row('rockets', t('sel.rockets'), (u) => u.rockets)].filter((e): e is HTMLElement => e !== null);
+  }
+
   private moraleText(u: Unit): string {
     if (u.routing) return t('morale.routing');
     if (u.moraleState !== 'normal') return t(`morale.${u.moraleState}`);
@@ -50,7 +64,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.routing, u.moraleState]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.routing, u.moraleState, packRounds(u)]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -73,6 +87,7 @@ export class SelectionPanel {
       this.meter(t('sel.morale'), u.morale, 100, u.morale < 40 ? 'danger' : ''),
       this.meter(t('sel.supp'), u.suppression, 100, 'supp'),
       this.meter(t('sel.ammo'), u.ammo * 100, 100, u.ammo < 0.3 ? 'danger' : ''),
+      ...this.rounds([u]),
       h('div', { class: 'kv' }, h('span', {}, t('sel.morale')), h('b', {}, this.moraleText(u))),
     );
     // 3.0: upgrades this unit has been fitted with.
@@ -95,9 +110,19 @@ export class SelectionPanel {
     this.el.append(
       h('div', { class: 'title stencil-head' }, t('sel.multi', { n: units.length })),
       h('div', { class: 'chips' }, ...[...counts].map(([id, n]) => h('span', { class: 'chip' }, natoSymbol(id), `${unitShortName(id)} ×${n}`))),
+      ...this.rounds(units),
       h('div', { class: 'kv' }, h('span', {}, t('sel.lowestMorale')), h('b', {}, String(Math.round(lowest)))),
       h('div', { class: 'kv' }, h('span', {}, t('sel.unsupplied')), h('b', {}, String(unsupplied))),
     );
+  }
+
+  /** Squads with a launcher among those selected: keep the rockets, or let them be fired again. */
+  private holdButton(ids: number[]): HTMLElement[] {
+    const w = this.ctx.match.world;
+    const own = ids.map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u && u.launcher);
+    if (own.length === 0) return [];
+    const on = !own.every((u) => u.holdRockets);
+    return [h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'holdRockets', unitIds: own.map((u) => u.id), on }) }, t(on ? 'cmd.holdRockets' : 'cmd.freeRockets'))];
   }
 
   private commands(): void {
@@ -109,6 +134,7 @@ export class SelectionPanel {
         h('button', { class: 'btn', onclick: () => order('hold') }, t('cmd.hold')),
         h('button', { class: 'btn danger', onclick: () => order('retreat') }, t('cmd.retreat')),
         h('button', { class: 'btn primary', onclick: () => order('resume') }, t('cmd.resume'))),
+      ...this.holdButton(ids),
       h('div', { class: 'hint' }, t('cmd.hint')),
     );
   }

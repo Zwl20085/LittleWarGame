@@ -13,15 +13,17 @@ import { isCommander } from './formulas';
 import { HOME } from './homeguard';
 import { assaultBound, boundLine } from './frontref';
 import { moveTo, stop } from './movement';
+import { facesTank, inAmbush, rocketTarget } from './rocketTeam';
 import { housedIn, leaveHouse, markShot, takeShelter } from './shelter';
 import { mindOf, type Mind } from './squadMind';
 import { dropPosition, takePosition } from './squadPosition';
 import { ASSAULT, REFLEX, ROLES, type Aggression } from './squadTable';
 import { garrisonCover } from './structures';
-import { inOpen } from './tacticsCover';
+import { coverNear, inOpen } from './tacticsCover';
+import { keepsFiring } from './crewHold';
 import { crewReact } from './tacticsCrew';
 import { boundBack, fallBack } from './tacticsFallback';
-import { burstsNear, disperse } from './tacticsFire';
+import { burstsNear, disperse, goToGround } from './tacticsFire';
 import { applyPosture } from './tacticsMarch';
 import { sense, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
@@ -35,7 +37,7 @@ import type { World } from './world';
  * (behavior.decide, before the roles). First rung that acts wins; none: the role goes on with its errand.
  *   1 breakContact  losing badly: back one bound
  *   2 beatenZone    shells: into a house, else out of the beaten zone
- *   3 tank          a tank it cannot hurt: cover, else out of its reach (never lies down in its open ground)
+ *   3 tank          a tank it cannot hurt: cover, else out of its reach (never lies down in its open ground); with a rocket: it stays, and fires it
  *   4 assault       its turn to go, the target held down: forward, and in with grenades
  *   5 cover         shot at in the open: house or cover within reach
  *   6 beatenOff     shot at in the open with no answer, or the group gave up: back out of it
@@ -130,12 +132,30 @@ function beatenZone(world: World, u: Unit, c: Ctx): boolean {
 }
 
 function tank(world: World, u: Unit, c: Ctx): boolean {
-  if (!c.sn.tank || closesIn(world, world.factions[u.owner], c.s)) return false;
+  if (!c.sn.tank) return false;
+  // 6.0 stage E: a squad with a rocket for it does not run (rocketTeam.ts).
+  const stays = facesTank(u, c.sn.tankD);
+  if (stays && rocketTarget(world, u)) return standHere(u, c, inOpen(world, u));
+  if (closesIn(world, world.factions[u.owner], c.s)) return false;
   if (c.circle) {
     if (!inOpen(world, u)) return false;
     return runTo(world, u, c.m, takePosition(world, u, { anchor: u.pos, leashM: REFLEX.coverReachM, threat: c.threat, target: null, reachM: REFLEX.coverReachM, keepIn: c.circle }));
   }
+  if (stays) return meetTank(world, u, c, c.sn.tank);
   return avoidTank(world, u, c.sn, boundLine(c.s), assaultBound(c.s), u.opRole === 'line' ? c.s.slots[u.id] ?? null : null);
+}
+
+/** Launcher squad, a tank within its reach but no shot worth a rocket yet: still, if nobody has seen it; else into cover near by; else on with the fight. */
+function meetTank(world: World, u: Unit, c: Ctx, t: Unit): boolean {
+  if (inAmbush(world, u, t, c.sn.underFire)) {
+    stop(u);
+    u.targetId = null;
+    u.status = 'status.holdFire';
+    return true;
+  }
+  if (!inOpen(world, u)) return false;
+  const p = coverNear(world, u, u.pos, TACTICS.coverReachM, t.pos);
+  return p !== null && dist(p, t.pos) > TACTICS.coverHereM && runTo(world, u, c.m, p);
 }
 
 /** Is it this squad's turn to go forward? */
@@ -253,8 +273,12 @@ function crewLadder(world: World, u: Unit, s: Front, m: Mind): Rung | null {
     u.targetId = null;
     return 'breakContact';
   }
-  if (takeShelter(world, u)) return 'beatenZone';
-  if (crewReact(world, u, s, sn)) {
+  // 6.0: with an enemy in its sights it stays on the gun, down on the ground, until the shells come thick (crewHold.ts).
+  if (keepsFiring(world, u)) {
+    applyPosture(u, sn);
+    goToGround(world, u, sn, threat);
+  } else if (takeShelter(world, u)) return 'beatenZone';
+  else if (crewReact(world, u, s, sn)) {
     m.want = 'withdraw';
     u.targetId = null;
     return 'beatenZone';

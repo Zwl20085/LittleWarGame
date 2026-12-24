@@ -13,6 +13,7 @@ import { enemyDistance } from './frontai';
 import { roadFile } from './roadFile';
 import { FORMATION } from './formationTable';
 import { consumptionAhead, missionOf, missionsOf, missionsOn, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
+import { giveRounds, wantsRounds } from './rounds';
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
 import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
@@ -681,6 +682,7 @@ const fireLeft = (u: Unit): number => (SUPPLY_AB.byBurn && burnOf(u) > 0 ? u.amm
 /** Share of a load a second `u` is handed: the flat rate, or burnMul x its weapon's use when that is more (SUPPLY_AB.byBurn). */
 const handRate = (l: ReturnType<typeof logisticsRules>, u: Unit): number => Math.max(rearmRate(l, u), SUPPLY_AB.byBurn ? SUPPLY_FEED.burnMul * burnOf(u) : 0);
 
+const SC_ROUNDS: Unit[] = [];
 function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>, at: V2, budget0: number, areaCap: number, areaUsed: Map<number, number>, got: Map<number, number>): number {
   const key = cellKey(at, l.convoy_area_cell_m);
   const used = areaUsed.get(key) ?? 0;
@@ -696,6 +698,7 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
   const eff = SUPPLY_AB.handover ? 1 : crowdEfficiency(l, near.filter((u) => u.ammo < 0.999 && !inContact(world, u) && dist(u.pos, at) <= reach).length);
   let budget = Math.min(budget0, Math.max(0, areaCap - used));
   let given = 0;
+  SC_ROUNDS.length = 0;
   for (const u of near) {
     const fighting = inContact(world, u);
     const here = dist(u.pos, at) <= reach;
@@ -707,6 +710,7 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
       if (share < 1 && SUPPLY_AB.batteries && isBatteryGun(u) && !heldDown) share = 1; // a battery's crews draw from the dump beside them
     } else if (fighting || !here) continue; // 2.2 supply round: a unit in a firefight takes nothing from the truck (it must pull back to rearm)
     u.lastSuppliedAt = world.time;
+    if (here && wantsRounds(u, 'truck')) SC_ROUNDS.push(u);
     const need = ammoNeed(u);
     if (need <= 0 || budget <= 1e-9) continue;
     // (its own rate once a second, however many trucks and dumps stand round it)
@@ -719,6 +723,15 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
     noteFlow(world, at, u, give);
     budget -= give;
     given += give;
+  }
+  // 6.0 stage E: grenades out of what is left of the second's budget, when everybody has had his ammunition (rounds.ts). It is
+  // cargo handed over (flow, tally); `noteGiven` is not told: a mission's use is counted from the magazine alone.
+  for (const u of SC_ROUNDS) {
+    const took = giveRounds(world, u, 'truck', budget);
+    if (took <= 0) continue;
+    noteFlow(world, at, u, took);
+    budget -= took;
+    given += took;
   }
   if (given > 0) areaUsed.set(key, used + given);
   return given;

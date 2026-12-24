@@ -166,7 +166,7 @@ function records(items: readonly Item[], ran: Ran, variants: readonly Variant[],
     if (sets.some((s) => s.rs.length === 0)) return;
     const dir = outDir(out && items.length > 1 ? `${out}/${x.sc.id}` : out, x.sc.id);
     writeWars(dir, `实验记录：${x.sc.id}`, sets);
-    say(`\n== ${x.sc.id} ==\n${warText(sets, shown)}`);
+    say(`\n== ${x.sc.id} ==\n${warText(sets.slice(0, 1), shown)}`);
     for (const s of sets.slice(1)) say(`\n${compareText(sets[0], s, shown)}`);
     say(`written: ${dir}/report.html`);
   });

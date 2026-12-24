@@ -24,6 +24,7 @@ import type { Fort, ProjectileKind, Unit, V3 } from './types';
 import { angleDiff, DEG, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { FRONTAGE } from './sectorTable';
+import { crewBlastMul } from './artilleryAim';
 import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
 
@@ -260,9 +261,10 @@ export function resolveBlast(
     // Inside a building (shelter.ts): reduced blast, the walls take part of it; no double count with the blocked ray.
     const inside = garrisonBlastMul(u) === null ? insideBlastMul(world, u, damage * fall * heTargetMul(u.def)) : null;
     const dmg = damage * fall * (garrisonBlastMul(u, d) ?? inside ?? kept.blast) * heTargetMul(u.def) * (inside !== null ? 1 : blockMul);
+    const crew = kind === 'shell' ? crewBlastMul(u) : 1; // 6.0: half the men, half the harm (artilleryAim.ts)
     const supMul = armorSuppressionMul(u.def) * (blocked ? 0.5 : 1) * crowdMul * exposureSuppressionMul(world, u);
     addSuppression(world, u, suppression * fall * kept.supp * supMul);
-    applyDamage(world, u, dmg, attackerOwner, weaponId, src);
+    applyDamage(world, u, dmg * crew, attackerOwner, weaponId, src);
   }
   for (const f of world.forts) damageFort(world, f, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);
   // 2.2 economic buildings (econ.ts): shellfire wrecks factories, offices and depots.

@@ -4,7 +4,7 @@ import { placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
 import { coverNear, inOpen } from './tacticsCover';
-import { armoured, flankShot, hasAntiTank, type Sense } from './tacticsSense';
+import { armoured, flankShot, antiTankAt, hasAntiTank, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
 import { holdTerrainScore } from './terrainai';
 import { heightAdvantageAt } from './tacticsHeight';
@@ -64,7 +64,7 @@ export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, a
 
 /** A friendly AT gun or tank (not routing) within TACTICS.attackTankEscortM. */
 export function antiTankNear(world: World, u: Unit): boolean {
-  return world.spatial.findOwner(u.pos.x, u.pos.z, TACTICS.attackTankEscortM, 1 << u.owner, (o) => o.hp > 0 && !o.routing && o.id !== u.id && hasAntiTank(o)) !== null;
+  return world.spatial.findOwner(u.pos.x, u.pos.z, TACTICS.attackTankEscortM, 1 << u.owner, (o) => o.hp > 0 && !o.routing && o.id !== u.id && antiTankAt(world, o, dist(o.pos, u.pos))) !== null;
 }
 
 /**

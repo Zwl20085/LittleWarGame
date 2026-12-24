@@ -2,6 +2,7 @@ import type { UnitDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { armorFacing, armorValue, penetrationProbability, type ArmorFacing } from './formulas';
 import { enemyDistance } from './frontai';
+import { rocketReady } from './rounds';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
@@ -27,7 +28,7 @@ export const ARMOUR_FACING = {
    * The towed gun loses most: at 120 m it still gets through a heavy tank's front now and then, from about 150 m hardly ever (lab `*-heavy-front-*`).
    * Tank guns lose little: none but the heavy's gets through that front anyway, and more loss only spoils their flank shots.
    */
-  penRangeLoss: { at_cannon: 0.25, light_cannon: 0.1, medium_cannon: 0.05, heavy_cannon: 0.1 } as Record<string, number>,
+  penRangeLoss: { at_cannon: 0.25, light_cannon: 0.1, medium_cannon: 0.05, heavy_cannon: 0.1, rocket_launcher: 0.2 } as Record<string, number>,
   /**
    * Damage of a round that defeated the plate, by plate (ammunition behind the side, engine and fuel at the back). The chance
    * itself is formulas.penetrationProbability. 1.5 / 1.75: with 1 / 1.25 the range loss left a medium platoon's flank attack
@@ -187,10 +188,12 @@ const DS: Danger[] = [];
 export function dangersTo(world: World, u: Unit): Danger[] {
   DS.length = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, ARMOUR_FACING.dangerR, hostileMask(world, u.owner), SC)) {
-    if (e.hp <= 0 || e.routing || !antiArmour(e.primary) || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
+    // (a squad with a loaded launcher is an anti-armour weapon as far as that reaches: rocketTeam.ts)
+    const w = antiArmour(e.primary) ? e.primary : rocketReady(e) ? world.data.weapons.get('rocket_launcher') : undefined;
+    if (e.hp <= 0 || e.routing || !w || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
     const d = dist(u.pos, e.pos);
-    if (d > e.primary.range * ARMOUR_FACING.reachK) continue;
-    DS.push({ pos: e.pos, w: e.primary, d, id: e.id });
+    if (d > w.range * ARMOUR_FACING.reachK) continue;
+    DS.push({ pos: e.pos, w, d, id: e.id });
   }
   if (DS.length > ARMOUR_FACING.dangerMax) {
     DS.sort((a, b) => menace(u.def, b) - menace(u.def, a));
@@ -243,10 +246,10 @@ const waitSince = new WeakMap<Unit, { id: number; at: number }>();
 /**
  * "Wait for a side shot" (off by default): a halted anti-armour unit that nobody is shooting at holds its fire on
  * a plated vehicle that shows it a plate it will hardly defeat, while that vehicle is still far, for at most
- * waitMaxS a target. `underFire`: shot at in the last seconds.
+ * waitMaxS a target. `underFire`: shot at in the last seconds. Crews only: a tank that waits stands still, and rockets have their own rule (rocketTeam.ts).
  */
 export function waitsForSide(world: World, u: Unit, t: Unit, underFire: boolean): boolean {
-  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.waitSide || underFire || u.moving || !antiArmour(u.primary) || !plated(t.def)) return false;
+  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.waitSide || u.def.kind !== 'crew' || underFire || u.moving || !antiArmour(u.primary) || !plated(t.def)) return false;
   const w = u.primary;
   if (dist(u.pos, t.pos) <= w.range * ARMOUR_FACING.waitNearK || chanceFrom(w, u.pos, t) >= ARMOUR_FACING.waitPen) {
     waitSince.delete(u);

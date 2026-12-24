@@ -1,5 +1,6 @@
 import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
 import { enemyDistance } from './frontai';
+import { rocketReady } from './rounds';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
@@ -37,6 +38,9 @@ export const armoured = (u: Unit): boolean => u.def.kind === 'vehicle' && u.def.
 
 /** Does weapon of `u` hurt armour? */
 export const hasAntiTank = (u: Unit): boolean => (u.primary?.penetration ?? 0) >= TACTICS.atPenetration;
+
+/** The same at a tank `d` m away: a rifle squad with a loaded rocket launcher hurts one as far as that reaches (rocketTeam.ts). */
+export const antiTankAt = (world: World, u: Unit, d: number): boolean => hasAntiTank(u) || (rocketReady(u) && d <= (world.data.weapons.get('rocket_launcher')?.range ?? 0));
 
 /** Is a shot from `from` on `t`'s flank or rear? Stage E: by the arcs of the hit rule (ARMOUR_FACING); with that off, the 5.1 aspect (flankDeg). */
 export function flankShot(from: V2, t: Unit): boolean {

@@ -53,7 +53,7 @@ export interface WarRecord {
   readonly victims: Sums;
   /** attacker side | attacker class | weapon | victim class | plate -> [hits, bounced, damage done by the round itself] */
   readonly plates: Sums;
-  /** bin | side | class -> [unit-seconds, sum of ammunition x s, seconds with an enemy in range, unit-seconds of each of STATES ...] */
+  /** bin | side | class -> [unit-seconds, sum of ammunition x s, seconds with an enemy in range, unit-seconds of each of STATES ..., the same of the seconds with an enemy in range ...] */
   readonly alive: Sums;
   /** side | class | place | motion -> [unit-seconds] */
   readonly where: Sums;

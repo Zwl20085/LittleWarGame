@@ -139,8 +139,11 @@ export class WarRecorder implements WarTap {
     const round = this.hit ?? (this.shell?.weapon === weaponId ? this.shell : null);
     const plate = this.hit ? this.plate : null;
     this.hit = null;
+    // A thrower that named itself without a direct hit (closeAssault.ts): its class, no round.
+    const thrower = this.shooter?.owner === by ? this.shooter : null;
+    this.shooter = null;
     const v = this.meet(u);
-    const cls = round?.cls || (src === '?' || !src ? OTHER : src);
+    const cls = round?.cls || (thrower ? classOf(thrower) : src === '?' || !src ? OTHER : src);
     const killed = u.hp <= 0 ? 1 : 0;
     const raw = round?.raw ?? dmg;
     bump(this.hits, `${this.bin()}|${by}|${cls}|${weaponId}|${u.owner}|${v.cls}`, [1, raw, lost, dmg - lost, killed]);
@@ -207,11 +210,12 @@ export class WarRecorder implements WarTap {
       here.add(u.id);
       const cls = this.meet(u).cls;
       const foe = this.foe(u);
-      const row = new Array<number>(3 + STATES.length).fill(0);
+      const row = new Array<number>(3 + 2 * STATES.length).fill(0);
       row[0] = dt;
       row[1] = u.ammo * dt;
-      row[2] = foe <= (weaponOf(u)?.range ?? -1) ? dt : 0;
-      row[3 + STATES.indexOf(this.stateOf(u, foe))] = dt;
+      const state = STATES.indexOf(this.stateOf(u, foe));
+      row[3 + state] = dt;
+      if (foe <= (weaponOf(u)?.range ?? -1)) { row[2] = dt; row[3 + STATES.length + state] = dt; }
       bump(this.alive, `${b}|${u.owner}|${cls}`, row);
       bump(this.where, `${u.owner}|${cls}|${placeOf(w, u)}|${motionOf(w, u)}`, [dt]);
     }

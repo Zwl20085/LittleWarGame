@@ -37,6 +37,7 @@ import { tankHalt } from './tacticsThreat';
 import { slotLeash } from './tacticsCover';
 import { marchIfSafe } from './tacticsMarch';
 import { bayToHold, holdBay } from './bayHold';
+import { holdsGun } from './crewHold';
 import { thinkArtillery, thinkCommander, thinkCrewWeapon, thinkEngineer, thinkRecon } from './behaviorCrew';
 import { stormBound } from './duelStorm';
 import { waitsAtAssembly } from './frontAssembly';
@@ -182,8 +183,9 @@ function decide(world: World, u: Unit): void {
   if (u.opRole === 'raid' && thinkOpRaid(world, u)) return;
   if (u.opRole === 'rearguard' && thinkRearGuard(world, u)) return;
   const storming = stormBound(world, u); // 5.1 press: a squad of a storm wave takes no side job (duelStorm.ts)
-  if (roamHuntDuty(world, u) || exitBlockDuty(world, u)) return; // 5.1 hunt of roaming forces, exit blocks
-  if (!storming && infiltrationDuty(world, u)) return; // 3.0 hunt / rear screen / zone-of-control chase
+  const onGun = holdsGun(world, u); // 6.0: a crew at its gun in a fight is not sent after somebody else (crewHold.ts)
+  if (!onGun && (roamHuntDuty(world, u) || exitBlockDuty(world, u))) return; // 5.1 hunt of roaming forces, exit blocks
+  if (!storming && !onGun && infiltrationDuty(world, u)) return; // 3.0 hunt / rear screen / zone-of-control chase
   // 2.1: a unit on a binding line order keeps its place on the line (no truck hunts / escorts away from it).
   const onLine = boundLine(s);
   // 2.2 (V22_SPEC §7): light tanks stay with their armour group; recon hunts the trucks.

@@ -219,7 +219,7 @@ export interface CapitalDefenceRules {
   readonly crew_respawn_seconds: number;
   readonly crew_min_hp_ratio: number;
   /**
-   * A faction holding less than this share of the living factions' mean settlements is beaten: its
+   * A faction holding less than this share of the living factions' mean settlements, and of the most it ever held, is beaten: its
    * ring is no longer manned anew or repaired, and its zones pay `econ_zones.beaten_output` (absent = never).
    */
   readonly min_held_share?: number;

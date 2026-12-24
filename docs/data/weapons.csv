@@ -14,3 +14,4 @@ howitzer_shell,榴弹炮弹,ballistic,560,120,9,180,35,0,18,50,false,0.040,100,4
 commander_pistols,指挥部警卫火力,hitscan,70,0,2.5,18,8,0.55,0,3,true,0.006,0,0,0
 nest_mg,机枪巢机枪,hitscan,190,0,1.0,80,10,0.72,0,22,false,0.014,0,0,0
 casemate_gun,暗堡火炮,direct_projectile,210,10,6,520,130,0.82,3,12,false,0.030,180,-8,20
+rocket_launcher,火箭筒,direct_projectile,80,10,8,420,100,0.55,3,12,false,0,90,-20,30

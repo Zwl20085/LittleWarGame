@@ -8,6 +8,8 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
 import { refitAtTown } from './upgradestats';
+import { fetchRockets, issueLauncher, launcherSecond } from './rocketTeam';
+import { giveRounds, wantsRounds } from './rounds';
 import { dumpNear } from './supplyDumps';
 import { SUPPLY_AB, SUPPLY_ECON } from './supplyTable';
 import { availableM } from './production';
@@ -239,6 +241,7 @@ export function drawsAmmo(u: Unit): boolean {
 
 const SC_DRAW: Unit[] = [];
 const SC_NEEDY: Unit[] = [];
+const SC_ROUNDS: Unit[] = [];
 
 /**
  * Once per second: units near an own stock draw from it — a gradual rate (rearm_per_second of a
@@ -246,6 +249,7 @@ const SC_NEEDY: Unit[] = [];
  * supplied (lastSuppliedAt) even when full.
  */
 export function drawSecond(world: World): void {
+  launcherSecond(world);
   const l = logisticsRules(world);
   const k = armyScale(world);
   for (const p of world.places) {
@@ -254,6 +258,8 @@ export function drawSecond(world: World): void {
     const r = drawRadius(world, p);
     const near = world.spatial.query(p.pos.x, p.pos.z, r, SC_DRAW);
     SC_NEEDY.length = 0;
+    SC_ROUNDS.length = 0;
+    const open = !placeContested(world, p);
     const core = coreRadius(world, p);
     for (const u of near) {
       if (u.owner !== owner || !drawsAmmo(u) || dist(u.pos, p.pos) > r) continue;
@@ -263,8 +269,13 @@ export function drawSecond(world: World): void {
       if (inContact(world, u) && dist(u.pos, p.pos) > core) continue;
       if (p.stock > 0.5) u.lastSuppliedAt = world.time;
       if (u.ammo < 0.999) SC_NEEDY.push(u);
+      // 6.0 stage E: a rocket launcher for one rifle squad in three (rocketTeam.ts), then grenades and rockets (rounds.ts).
+      if (open) {
+        issueLauncher(world, u);
+        if (wantsRounds(u, 'town')) SC_ROUNDS.push(u);
+      }
     }
-    if (SC_NEEDY.length === 0 || p.stock <= 0) continue;
+    if ((SC_NEEDY.length === 0 && SC_ROUNDS.length === 0) || p.stock <= 0) continue;
     SC_NEEDY.sort((a, b) => a.ammo - b.ammo || a.id - b.id);
     const eff = crowdEfficiency(l, SC_NEEDY.length);
     let budget = Math.min(p.stock, l.place_handover_per_second_k * k);
@@ -274,6 +285,11 @@ export function drawSecond(world: World): void {
       u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
       budget -= give;
       p.stock -= give;
+    }
+    for (const u of SC_ROUNDS) {
+      const took = giveRounds(world, u, 'town', budget);
+      budget -= took;
+      p.stock -= took;
     }
   }
 }
@@ -382,6 +398,7 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
   }
   const l = logisticsRules(world);
   if (!u.rearming) {
+    if (fetchRockets(world, u, moveTo, stop)) return true; // 6.0 stage E: a launcher squad out of rockets, in reserve, a town near (rocketTeam.ts)
     if (world.time < u.rearmAt) return false;
     // 3.0: a unit that cannot fire one round of its main weapon is empty, whatever rearm_below says
     // (a heavy tank's shell costs more than rearm_below: it sat at 0.09 forever, unable to fire).

@@ -85,24 +85,43 @@ export function initCapitalDefence(world: World): void {
   posts.set(world, list);
 }
 
+/** Places (towns, cities, capitals; no resource points) each side holds. */
+function heldPlaces(world: World): Map<number, number> {
+  const held = new Map<number, number>();
+  for (const o of world.objectives) if (o.owner >= 0 && o.kind !== 'point') held.set(o.owner, (held.get(o.owner) ?? 0) + 1);
+  return held;
+}
+
+/** The most places each side has held so far (capitalDefenceSecond). */
+const peaks = new WeakMap<World, Map<number, number>>();
+
+function notePeaks(world: World): void {
+  let m = peaks.get(world);
+  if (!m) peaks.set(world, (m = new Map()));
+  for (const [f, n] of heldPlaces(world)) if (n > (m.get(f) ?? 0)) m.set(f, n);
+}
+
 /**
- * Is the faction still holding enough ground to keep its ring up (`min_held_share` of the living
- * factions' mean settlements)? A beaten
+ * Is the faction still holding enough ground to keep its ring up? Beaten = both below `min_held_share` of
+ * the living factions' mean settlements and below that share of the most it ever held itself. A beaten
  * side reduced to its capital gets no new crews or repairs — the ring is against cheap wins, not
- * against the end of a lost war.
+ * against the end of a lost war. (6.0: the second half. A side that has lost nothing and is only slower to
+ * take empty towns in the opening is not beaten: it used to lose its whole ring in the first minute.)
  */
 export function ringSupported(world: World, owner: number): boolean {
   const share = defenceRules(world)?.min_held_share ?? 0;
   if (share <= 0) return true;
-  const held = new Map<number, number>();
-  for (const o of world.objectives) if (o.owner >= 0 && o.kind !== 'point') held.set(o.owner, (held.get(o.owner) ?? 0) + 1);
+  const held = heldPlaces(world);
+  const mine = held.get(owner) ?? 0;
+  if (mine >= share * (peaks.get(world)?.get(owner) ?? mine)) return true;
   const alive = world.factions.filter((f) => f.alive);
   const mean = alive.reduce((s, f) => s + (held.get(f.id) ?? 0), 0) / Math.max(1, alive.length);
-  return (held.get(owner) ?? 0) >= share * mean;
+  return mine >= share * mean;
 }
 
 /** Once per second: replace dead crews, re-seat crews in repaired strongpoints. */
 export function capitalDefenceSecond(world: World): void {
+  notePeaks(world);
   const r = perimeterOn(world);
   const list = posts.get(world);
   if (!r || !list) return;

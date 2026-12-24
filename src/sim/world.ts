@@ -22,6 +22,7 @@ import type {
 import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
+import { fillRounds } from './rounds';
 import { MARCH, TRENCH_NAV } from './formationTable';
 import { isSupplyTruck } from './formulas';
 
@@ -267,6 +268,10 @@ export class World {
       wavering: false,
       moraleState: 'normal',
       ammo: 1,
+      nades: 0,
+      rockets: 0,
+      launcher: false,
+      holdRockets: false,
       supplyRatio: 1,
       supplied: true,
       setup: opts.fixed ? 'set' : 'packed',
@@ -340,6 +345,7 @@ export class World {
       upg: 0,
       upgNadeAt: 0,
     };
+    fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).
     if (!opts.fixed) refitOnSpawn(this, u);
     this.units.set(u.id, u);

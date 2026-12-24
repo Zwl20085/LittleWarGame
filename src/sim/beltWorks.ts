@@ -1,6 +1,8 @@
 import type { BeltRules, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { beltFire, beltRules, beltSupplied, isBuiltIn, levelOf, levelRule, type Connected } from './beltTable';
+import { nadesLeft, ROUNDS_AB, spendRound } from './rounds';
 import { hostileMask } from './spatial';
+import { ASSAULT } from './squadTable';
 import { bindOccupant, damageStructure, enemyNear, leaveStructure, refreshGarrison, structureDef, type StructureKind } from './structures';
 import { isCommTrench } from './trenchSlots';
 import { workById } from './beltSites';
@@ -118,6 +120,16 @@ function defended(world: World, work: Fort, r: number): boolean {
   return false;
 }
 
+/** Stage E: a squad at a work uses a grenade every ASSAULT.workS (rounds.ts); one without any does workBare of the damage. */
+const workThrowAt = new WeakMap<Unit, number>();
+function workGrenades(world: World, u: Unit): number {
+  if (!ROUNDS_AB.on) return 1;
+  if (world.time < (workThrowAt.get(u) ?? -1e9)) return 1;
+  if (nadesLeft(u) <= 0 || !spendRound(u, 'grenades')) return ASSAULT.workBare;
+  workThrowAt.set(u, world.time + ASSAULT.workS - 0.01);
+  return 1;
+}
+
 /** Hostile foot at the work: grenades and charges wear it down; ground held only by them takes it. */
 function closeCombat(world: World, r: BeltRules, work: Fort, def: DefensiveStructureDef, crew: Unit | undefined): void {
   const a = r.assault;
@@ -131,7 +143,7 @@ function closeCombat(world: World, r: BeltRules, work: Fort, def: DefensiveStruc
     if (d <= r.capture.radius_m) holding = u.owner;
     if (d > a.radius_m || u.moraleState === 'pinned') continue;
     const open = !crew || crew.moraleState !== 'normal' || blindTo(work, def, u.pos);
-    hp += a.hp_per_second * (open ? 1 : a.front_mul) * (u.def.id === 'engineer' ? a.engineer_mul : 1);
+    hp += a.hp_per_second * (open ? 1 : a.front_mul) * (u.def.id === 'engineer' ? a.engineer_mul : 1) * workGrenades(world, u);
     by = u.owner;
   }
   if (hp > 0) damageStructure(world, work, hp * (guarded ? a.defended_mul : 1), by);

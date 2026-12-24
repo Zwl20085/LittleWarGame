@@ -23,6 +23,17 @@ export const ARTY_AIM = {
    */
   massR: 1,
   massShiftM: 12,
+  /**
+   * 6.0 a broken unit is running: a shell at it is worth this share (combat.shellWorth). Guns finished off squads the
+   * rifles had already broken (21 of the 25 mortar kills of the first 5 minutes); now their rounds go to troops that stand.
+   */
+  brokenWorth: 0,
+  /**
+   * 6.0 a gun crew (MG, AT gun, mortar, howitzer) has half the men of a rifle squad, so a burst finds half as many of
+   * them: share of a shell's blast it takes. It took the whole of it (a rifle squad deployed on its frontage takes about
+   * a third, squadFrontage.ts), and howitzers killed next to nothing but MG and AT crews.
+   */
+  crewBlast: 0.4,
   /** Flight time used while choosing (s): mortar and howitzer shells take 8-14 s. */
   flightS: 10,
 } as const;
@@ -84,6 +95,12 @@ export function massAim(world: World, owner: number, t: Unit, blastM: number): V
   const k = d > ARTY_AIM.massShiftM ? ARTY_AIM.massShiftM / d : 1;
   return { x: t.pos.x + dx * k, z: t.pos.z + dz * k };
 }
+
+/** 6.0: factor on what a shell at `t` is worth (brokenWorth). */
+export const steadyWorth = (t: Unit): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : 1);
+
+/** 6.0: factor on a shell's blast at `u` (crewBlast). */
+export const crewBlastMul = (u: Unit): number => (u.def.kind === 'crew' && !u.fixed ? ARTY_AIM.crewBlast : 1);
 
 /** Score of `t` as an indirect-fire target for how predictable it is (combat.selectTarget). 0 at movement scale 1. */
 export function standScore(world: World, t: Unit): number {

@@ -81,7 +81,7 @@ async function main(argv: readonly string[]): Promise<void> {
   if (setup.record) {
     const dir = outDir(a.opts.get('out')?.at(-1), a.words[0] ?? 'quick');
     writeWars(dir, `战争记录：${a.words[0] ?? 'quick'}`, sets);
-    say(`\n${warText(sets, shown)}`);
+    say(`\n${warText(sets.slice(0, 1), shown)}`);
     for (const s of sets.slice(1)) say(`\n${compareText(sets[0], s, shown)}`);
     say(`\nwritten: ${dir}/report.html, records.json, csv${sets.length > 1 ? '-*/, compare-*/compare.html' : '/'}`);
   }

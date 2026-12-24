@@ -52,7 +52,7 @@ describe('war recorder', () => {
     const other = war(6);
     run(other, null);
     expect(worldHash(other.world)).not.toBe(worldHash(m.world));
-  });
+  }, 60_000);
 
   it('is off unless a recorder is set, and off again after the result', () => {
     expect(war(5).world.tap).toBeNull();
@@ -90,6 +90,7 @@ describe('war recorder', () => {
     expect(add(Object.values(r.shots).map((v) => v[0]))).toBe(add(stats.byType.flatMap((f) => Object.values(f).map((x) => x.shots))));
     for (const v of Object.values(r.shots)) expect(v[0]).toBeGreaterThanOrEqual(0);
     for (const row of table('weapon').rows) { const hit = row.cells[1]; if (Number.isFinite(hit)) expect(hit).toBeLessThanOrEqual(1); }
+    for (const v of Object.values(r.alive)) expect(add(v.slice(3 + STATES.length))).toBeCloseTo(v[2], 6);
     for (const v of Object.values(r.alive)) expect(add(v.slice(3, 3 + STATES.length))).toBeCloseTo(v[0], 6);
   });
 

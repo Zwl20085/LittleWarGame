@@ -31,6 +31,11 @@ export interface SideDef {
   readonly flankDeg: number;
   /** Stage E: crew-served weapons are set up at the start (a prepared position), not packed. */
   readonly ready: boolean;
+  /** Stage E: how many of the side's rifle squads carry a rocket launcher (0; -1: one in three, ROCKET.share), and grenades at the start (-1: a full load). */
+  readonly launchers: number;
+  readonly nades: number;
+  /** Suppression of the line units at the start (0-100): held down by a barrage that has just lifted. */
+  readonly suppressed: number;
   /** Front width per line unit (m): LAYOUT.spacingM unless given (spreading out is the counter to shells). */
   readonly spacingM: number;
 }
@@ -56,7 +61,7 @@ export interface Scenario extends BaseScenario {
 export const LAYOUT = { spacingM: 22, maxUnits: 60 } as const;
 const DEFAULTS = { terrain: 'flat', range: 200, gunsBack: 250, durationS: 240, mode: 'battle' } as const;
 const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'fires', 'record', 'a', 'b']);
-const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'spacingM']);
+const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'launchers', 'nades', 'suppressed', 'spacingM']);
 
 function counts(o: Obj, key: string, data: GameData, at: string): Record<string, number> {
   const out: Record<string, number> = {};
@@ -95,7 +100,7 @@ function side(v: unknown, data: GameData, posture: Posture, at: string): SideDef
   return {
     units, mix, budget, buildings: list, posture: choice(o, 'posture', posture, POSTURES, at), cover: choice(o, 'cover', 'open', COVERS, at),
     level: numberOf(o, 'level', 0, 0, 10, at), ammo: numberOf(o, 'ammo', 1, 0, 1, at),
-    facing: numberOf(o, 'facing', 0, -180, 180, at), flankN: numberOf(o, 'flankN', 0, 0, 60, at), flankDeg: numberOf(o, 'flankDeg', 90, -180, 180, at), ready: o.ready === true, spacingM: numberOf(o, 'spacingM', LAYOUT.spacingM, 5, 120, at),
+    facing: numberOf(o, 'facing', 0, -180, 180, at), flankN: numberOf(o, 'flankN', 0, 0, 60, at), flankDeg: numberOf(o, 'flankDeg', 90, -180, 180, at), ready: o.ready === true, launchers: numberOf(o, 'launchers', 0, -1, 60, at), nades: numberOf(o, 'nades', -1, -1, 15, at), suppressed: numberOf(o, 'suppressed', 0, 0, 100, at), spacingM: numberOf(o, 'spacingM', LAYOUT.spacingM, 5, 120, at),
   };
 }
 

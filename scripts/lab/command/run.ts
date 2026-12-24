@@ -12,6 +12,7 @@ import { frontById } from '../../../src/sim/frontref';
 import { updateHeight } from '../../../src/sim/movement';
 import { openPincer, openSingle, splitArms } from '../../../src/sim/sectorAxis';
 import { attackForce, frontCoverage, sectorsOf } from '../../../src/sim/sectors';
+import { fillRounds } from '../../../src/sim/rounds';
 import { step, type Match } from '../../../src/sim/sim';
 import type { Faction, Unit } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
@@ -137,6 +138,61 @@ function joinFront(f: Faction, counts: Map<number, number>, total: number): numb
 }
 
 const passiveUnits = new Set<Unit>();
+/**
+ * LAB_ARM_TRACE=1: the main effort of West (its largest live axis that is neither a shoulder nor a holding attack),
+ * squad by squad, once a second: what each squad does (status, combat state, moving, fired in the last 3 s, morale,
+ * on its slot or not), summed per task state and party mode; every 20 s the body's and the party front's distance to
+ * the objective, how many squads fired in the window, and the spread of the body along and across its way.
+ */
+const armAcc: { shares: Map<string, Map<string, number>>; fired: Set<number>; lines: string[]; id: number } = { shares: new Map(), fired: new Set(), lines: [], id: -1 };
+function armTrace(w: World, t: number, last: boolean): void {
+  const f = w.factions[0];
+  const tasks = f.command.tasks.list.filter((x) => x.kind === 'axis' && !taskOver(x) && x.shoulderOf === undefined && !x.holding && x.party && x.pocketId === undefined);
+  const task = tasks.find((x) => x.id === armAcc.id) ?? tasks.sort((p, q) => q.assigned - p.assigned)[0];
+  if (task && task.party && task.axis) {
+    armAcc.id = task.id;
+    const s = task.party;
+    const obj = task.axis[task.axis.length - 1];
+    const us = (task.force ?? []).map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u);
+    const phase = `${task.state}${task.state === 'forming' ? '' : `/${s.mode}`}`;
+    const acc = armAcc.shares.get(phase) ?? armAcc.shares.set(phase, new Map()).get(phase)!;
+    const add = (k: string): void => { acc.set(k, (acc.get(k) ?? 0) + 1); };
+    for (const u of us) {
+      const slot = s.slots[u.id];
+      const off = slot ? Math.hypot(u.pos.x - slot.x, u.pos.z - slot.z) : -1;
+      const fired = w.time - u.lastFiredAt <= 3;
+      if (fired) armAcc.fired.add(u.id);
+      add('n');
+      add(`status:${u.status.replace('status.', '')}`);
+      add(`combat:${u.combat ?? '-'}`);
+      add(`morale:${u.moraleState}`);
+      add(u.moving ? 'moving' : fired ? 'still+firing' : off > 45 ? 'still, off slot, not firing' : 'still, on slot, not firing');
+      add(`slot:${off < 0 ? 'none' : off <= 45 ? 'on' : off <= 150 ? '45-150' : '>150'}`);
+      add(`target:${u.targetId !== null ? 'yes' : 'no'}`);
+      add(`intent:${u.intent?.stance ?? '-'}/${u.intent?.mayHalt ?? '-'}`);
+    }
+    if (Math.round(t) % 20 === 0 && us.length > 0) {
+      const c = { x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length };
+      const len = Math.max(1, Math.hypot(obj.x - c.x, obj.z - c.z));
+      const dx = (obj.x - c.x) / len;
+      const dz = (obj.z - c.z) / len;
+      const along = us.map((u) => (u.pos.x - c.x) * dx + (u.pos.z - c.z) * dz);
+      const across = us.map((u) => (u.pos.x - c.x) * dz - (u.pos.z - c.z) * dx);
+      const sp = (a: number[]): string => `${Math.round(Math.min(...a))}..${Math.round(Math.max(...a))}`;
+      armAcc.lines.push(`arm t=${Math.round(t)} #${task.id} ${phase} ${us.length}u body->obj ${Math.round(len)} front->obj ${Math.round(Math.hypot(obj.x - s.front.x, obj.z - s.front.z))} fired in 20s ${armAcc.fired.size} along ${sp(along)} across ${sp(across)} reason ${s.reason.replace('reason.', '')}`);
+      armAcc.fired.clear();
+    }
+  }
+  if (last) {
+    for (const l of armAcc.lines) writeSync(2, `${l}\n`);
+    for (const [phase, acc] of armAcc.shares) {
+      const n = acc.get('n') ?? 1;
+      writeSync(2, `arm ${phase} (${n} squad-seconds): ${[...acc].filter(([k]) => k !== 'n').sort((p, q) => p[0].localeCompare(q[0])).map(([k, v]) => `${k} ${Math.round((v / n) * 100)}`).join(', ')}\n`);
+    }
+    armAcc.shares.clear(); armAcc.lines = []; armAcc.fired.clear(); armAcc.id = -1;
+  }
+}
+
 function placeArmy(m: Match, a: Army, counts: Map<number, number>): void {
   const w = m.world;
   const c = CMD_MAP.centre;
@@ -400,7 +456,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     }
     for (const u of w.aliveUnits) {
       if (u.hp <= 0) continue;
-      if (!sc.realSupply) u.ammo = 1;
+      if (!sc.realSupply) { u.ammo = 1; fillRounds(u); }
       if (!(u.pos.x >= 0 && u.pos.x <= w.terrain.width && u.pos.z >= 0 && u.pos.z <= w.terrain.depth)) offMap++;
       const k = watch.get(u.id);
       if (!k || u.owner > 1) continue;
@@ -471,6 +527,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       }
       if (Math.abs(t - sc.durationS) < 0.6) { writeSync(2, `attack share F${f.id}: party or pushing ${(acc[1] / acc[0]).toFixed(2)}, sector ${(acc[2] / acc[0]).toFixed(2)}, reserve ${(acc[3] / acc[0]).toFixed(2)}, other ${(1 - (acc[1] + acc[2] + acc[3]) / acc[0]).toFixed(2)}\n`); acc.fill(0); }
     }
+    if (process.env.LAB_ARM_TRACE && Math.abs(t - Math.round(t)) < 0.03) armTrace(w, t, Math.abs(t - sc.durationS) < 0.6);
     if (process.env.LAB_CMD_DEBUG && Math.round(t) % 20 === 0) for (const f of w.factions) writeSync(2, opsLine(w, f, t));
     if (Math.round(t) % CMD.sampleS !== 0) continue;
     const line = contactLine(m);

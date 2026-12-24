@@ -5,6 +5,7 @@
 //   SIZE=large npx tsx scripts/simhash.ts [seconds=1800] [seed=7]
 import { readFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
+import { packRounds } from '../src/sim/rounds';
 import { createMatch, step } from '../src/sim/sim';
 
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
@@ -29,7 +30,7 @@ for (let i = 1; i <= secs * w.tickHz; i++) {
   w.fx.length = 0;
   if (i % (10 * w.tickHz) !== 0) continue;
   for (const u of w.units.values()) {
-    mix(u.id); mix(u.pos.x); mix(u.pos.z); mix(u.hp); mix(u.morale); mix(u.ammo); mix(u.targetId ?? -1);
+    mix(u.id); mix(u.pos.x); mix(u.pos.z); mix(u.hp); mix(u.morale); mix(u.ammo); mix(packRounds(u)); mix(u.targetId ?? -1);
   }
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); }
   for (const o of w.objectives) mix(o.owner);

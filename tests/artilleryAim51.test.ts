@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildGameData } from '../src/data/loader';
-import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, massAim, standScore } from '../src/sim/artilleryAim';
+import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, crewBlastMul, massAim, standScore, steadyWorth } from '../src/sim/artilleryAim';
 import { DISPERSION } from '../src/sim/config';
 import { createMatch } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -74,6 +74,17 @@ describe('artillery aim', () => {
   it('6.0: a target seen a moment ago scatters less than one never seen', () => {
     expect(DISPERSION.staleIntelMul).toBeGreaterThan(1);
     expect(DISPERSION.staleIntelMul).toBeLessThan(DISPERSION.noObserverMul);
+  });
+
+  it('6.0: no shells for a broken or retreating unit; a crew takes less of a burst than a rifle squad, in a pit or on the march', () => {
+    const w = worldAt(1);
+    const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
+    expect(steadyWorth(squad)).toBe(1);
+    expect(steadyWorth({ ...squad, routing: true })).toBe(ARTY_AIM.brokenWorth);
+    expect(steadyWorth({ ...squad, behavior: 'retreat' })).toBe(ARTY_AIM.brokenWorth);
+    expect(crewBlastMul(squad)).toBe(1);
+    for (const id of ['mg', 'at_gun', 'mortar', 'howitzer']) expect(crewBlastMul(w.spawnUnit(1, id, { x: 1000, z: 1000 }, 0)), id).toBe(ARTY_AIM.crewBlast);
+    expect(crewBlastMul(w.spawnUnit(1, 'light_tank', { x: 1000, z: 1000 }, 0))).toBe(1);
   });
 
   it('leaves the choice of targets alone at movement scale 1', () => {

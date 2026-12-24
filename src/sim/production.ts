@@ -12,6 +12,7 @@ import { frontById } from './frontref';
 import { armourFront, isTankId } from './armour';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
+import { fillRounds } from './rounds';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -462,7 +463,10 @@ function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2, frontI
   const u = world.spawnUnit(f.id, o.unitId, at, frontId);
   u.behavior = 'rally';
   // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
-  if (world.data.rules.logistics && u.primary !== null && !isSupplyTruck(u.def)) u.ammo = 0;
+  if (world.data.rules.logistics && u.primary !== null && !isSupplyTruck(u.def)) {
+    u.ammo = 0;
+    fillRounds(u, false); // grenades too (rounds.ts)
+  }
   recordBuilt(world.stats, u);
   f.producedUnits++;
   return u;

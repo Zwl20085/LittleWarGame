@@ -8,7 +8,7 @@ import {
   applySetCap, applySetLock, applySetWeight, applyTogglePause,
 } from './commands/production';
 import { applyCancelZone, applySetDirective } from './commands/directive';
-import { applyFocus, applyUnitOrder } from './commands/units';
+import { applyFocus, applyHoldRockets, applyUnitOrder } from './commands/units';
 import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/transport';
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
@@ -60,6 +60,8 @@ export type Command =
   | { type: 'layMines'; pos: V2; facing: number }
   | { type: 'unitOrder'; unitIds: number[]; order: 'move' | 'moveHold' | 'attackMove' | 'retreat' | 'hold' | 'resume'; pos?: V2; queue?: boolean }
   | { type: 'focus'; unitIds: number[]; targetId: number }
+  /** 6.0 stage E: the squads named keep their rockets (on) or fire them by themselves again (off). */
+  | { type: 'holdRockets'; unitIds: number[]; on: boolean }
   /** 3.0 unit upgrades: pay for and start researching an item at the capital; cancel the research under way. */
   | { type: 'research'; upgradeId: string }
   | { type: 'cancelResearch' }
@@ -170,6 +172,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'repairRail': return applyRepairRail(match, c, actor);
     case 'extendRail': return applyExtendRail(match, c, actor);
     case 'focus': return applyFocus(match, c, actor);
+    case 'holdRockets': return applyHoldRockets(match, c, actor);
     case 'drawDefenceLine':
     case 'cancelDefenceLine':
     case 'assignLineEngineers':

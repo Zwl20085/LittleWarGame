@@ -66,17 +66,22 @@ const put = (m: Cells, row: string, c: string, v: number): void => {
   m.set(row, r);
 };
 
+const NOT_FIRE: ReadonlySet<string> = new Set(['friendly', 'surrendered', 'evacuated']);
+
 function matrix(id: string, en: string, zh: string, m: Cells): Table {
   const rows = [...m.keys()].filter((k) => total([...m.get(k)!.values()]) > 0).sort(byOrder(CLASS_ORDER));
   const cols = [...new Set(rows.flatMap((r) => [...m.get(r)!.keys()].filter((c) => m.get(r)!.get(c)! > 0)))].sort(byOrder(CLASS_ORDER));
   const line = (r: string): number[] => cols.map((c) => m.get(r)!.get(c) ?? 0);
   const lines = rows.map(line);
+  // The share is of what fire did: own fire, prisoners and evacuations are listed, not shared out.
+  const byFire = (r: string): boolean => !NOT_FIRE.has(r);
   const all = total(lines.map(total));
+  const fired = total(lines.filter((_, i) => byFire(rows[i])).map(total));
   const sums = cols.map((_, i) => total(lines.map((l) => l[i])));
   return {
     id, en, zh, keys: ['killer'], heat: true,
-    cols: [...cols.map((c) => col(c, c, c, 0, { sum: true, of: 'class' })), sum('total', 'total', '合计'), pc('share', '%', '占比 %', 1)],
-    rows: [...rows.map((r, i) => ({ key: [r], cells: [...lines[i], total(lines[i]), div(total(lines[i]), all)] })), { key: ['total'], cells: [...sums, all, all > 0 ? 1 : NaN] }],
+    cols: [...cols.map((c) => col(c, c, c, 0, { sum: true, of: 'class' })), sum('total', 'total', '合计'), pc('share', '% of fire', '火力占比 %', 1)],
+    rows: [...rows.map((r, i) => ({ key: [r], cells: [...lines[i], total(lines[i]), byFire(r) ? div(total(lines[i]), fired) : NaN] })), { key: ['total'], cells: [...sums, all, fired > 0 ? 1 : NaN] }],
   };
 }
 
@@ -111,7 +116,9 @@ export function tablesOf(rs: readonly WarRecord[], side: number | null = null): 
   const units = group(r.units, ([s, c]) => (mine(s) ? c : ''));
   const did = group(r.hits, ([, a, ac, , vs]) => (mine(a) && enemy(a, vs) ? ac : ''));
   const got = group(r.hits, ([, , , , vs, vc]) => (mine(vs) ? vc : ''));
-  const shot = group(r.shots, ([, s, c]) => (mine(s) ? c : ''));
+  // Grenades strike without a round of their own: they stay out of the hit rate.
+  const fires = new Set(Object.entries(r.shots).filter(([, v]) => v[0] > 0).map(([k]) => k.split('|')[3]));
+  const shot = group(r.shots, ([, s, c, w]) => (mine(s) && fires.has(w) ? c : ''));
   const live = group(r.alive, ([, s, c]) => (mine(s) ? c : ''));
   const cost = (c: string): number => (c === WORKS ? 0 : r.classes[c]?.cost ?? 0);
   const paid = new Map<string, number>();
@@ -134,12 +141,12 @@ export function tablesOf(rs: readonly WarRecord[], side: number | null = null): 
       sum('dmg', 'dmg done', '造成伤害'), sum('taken', 'dmg taken', '承受伤害'), sum('shots', 'rounds', '射击次数'), pc('hit', 'hit %', '命中 %'), col('perShot', 'dmg/round', '每发伤害', 1), pc('over', 'overkill %', '溢出 %'),
       sum('costLost', 'cost lost', '损失造价'), sum('costKilled', 'cost killed', '击毁造价'), col('perCost', 'dmg/cost', '伤害/造价', 2), col('life', 'life s', '阵亡者寿命 s'), pc('ammo', 'ammo %', '平均弹药 %'),
     ],
-    rows: [...ids.map(rowOf), classRow('total', uAll, add(did, 5), add(got, 5), add(shot, 4), add(live, 3 + STATES.length), total([...paid.values()]), total(ids.map((c) => (units.get(c)?.[5] ?? 0) * cost(c))), total(ids.map((c) => ((units.get(c)?.[0] ?? 0) + (units.get(c)?.[1] ?? 0)) * cost(c))))],
+    rows: [...ids.map(rowOf), classRow('total', uAll, add(did, 5), add(got, 5), add(shot, 4), add(live, 3), total([...paid.values()]), total(ids.map((c) => (units.get(c)?.[5] ?? 0) * cost(c))), total(ids.map((c) => ((units.get(c)?.[0] ?? 0) + (units.get(c)?.[1] ?? 0)) * cost(c))))],
   });
   const armed = ids.filter((c) => (live.get(c)?.[0] ?? 0) > 0 && (c === WORKS || (r.classes[c]?.nominal ?? 0) > 0));
   out.push({
     id: 'dps', en: 'damage per second', zh: '每秒伤害 DPS', keys: ['class'],
-    cols: [col('alive', 'dmg / unit-s alive', '在场 DPS', 2), col('firing', 'dmg / s firing', '开火 DPS', 1), col('nominal', 'nominal', '面板 DPS', 1), pc('ofNominal', 'firing/nominal %', '开火/面板 %'), pc('aliveOf', 'alive/nominal %', '在场/面板 %', 1), pc('time', 'time firing %', '开火时间 %'), pc('hit', 'hit %', '命中 %'), col('perHit', 'dmg / round that hit', '命中每发伤害', 1), pc('kept', 'effect %: damage / what the rounds carry', '生效 %')],
+    cols: [col('alive', 'dmg / unit-s alive', '在场 DPS', 2), col('firing', 'dmg / s firing', '开火 DPS', 1), col('nominal', 'nominal', '面板 DPS', 1), pc('ofNominal', 'firing/nominal %', '开火/面板 %'), pc('aliveOf', 'alive/nominal %', '在场/面板 %', 1), pc('time', 'time firing %', '开火时间 %', 1), pc('hit', 'hit %', '命中 %'), col('perHit', 'dmg / round that hit', '命中每发伤害', 1), pc('kept', 'effect %: damage / what the rounds carry', '生效 %')],
     rows: armed.map((c) => {
       const l = live.get(c)!;
       const d = did.get(c) ?? z5;
@@ -151,11 +158,21 @@ export function tablesOf(rs: readonly WarRecord[], side: number | null = null): 
   });
   out.push({
     id: 'time', en: 'time budget (% of unit-seconds)', zh: '时间分配（占在场时间 %）', keys: ['class'],
-    cols: [pc('firing', 'firing', '开火/装填'), pc('moving', 'moving', '移动'), pc('setup', 'setting up', '架设'), pc('aiming', 'target, not firing', '有目标未开火'), pc('noTarget', 'no target', '附近有敌无目标'), pc('dry', 'no ammo', '无弹药'), pc('supp', 'suppressed', '压制/溃散'), pc('reserve', 'reserve', '后方待命'), pc('inRange', 'enemy in range', '射程内有敌'), pc('used', 'firing / in range', '有敌时开火率'), col('hours', 'unit-min', '单位·分钟', 1)],
+    cols: [pc('firing', 'firing', '开火/装填', 1), pc('moving', 'moving', '移动'), pc('setup', 'setting up', '架设'), pc('aiming', 'target, not firing', '有目标未开火'), pc('noTarget', 'no target', '附近有敌无目标'), pc('dry', 'no ammo', '无弹药'), pc('supp', 'suppressed', '压制/溃散'), pc('reserve', 'reserve', '后方待命'), pc('inRange', 'enemy in range', '射程内有敌'), pc('used', 'firing / in range', '有敌时开火率'), col('hours', 'unit-min', '单位·分钟', 1)],
     rows: armed.map((c) => {
       const l = live.get(c)!;
       const p = (...s: State[]): number => div(total(s.map((x) => st(l, x))), l[0]);
-      return { key: [c], cells: [p('firing'), p('moving'), p('setup'), p('aiming'), p('noTarget'), p('dry'), p('broken', 'pinned'), p('reserve', 'unarmed'), div(l[2], l[0]), div(st(l, 'firing'), l[2]), l[0] / 60] };
+      return { key: [c], cells: [p('firing'), p('moving'), p('setup'), p('aiming'), p('noTarget'), p('dry'), p('broken', 'pinned'), p('reserve', 'unarmed'), div(l[2], l[0]), div(l[3 + STATES.length + STATES.indexOf('firing')] ?? NaN, l[2]), l[0] / 60] };
+    }),
+  });
+  const chance = armed.filter((c) => { const l = live.get(c)!; return l[2] > 0 && l.length > 3 + STATES.length; });
+  if (chance.length) out.push({
+    id: 'chance', en: 'what it does while an enemy it can hurt is in range (% of those seconds)', zh: '射程内有敌时在做什么（占该时间 %）', keys: ['class'],
+    cols: [sum('sec', 'unit-s', '单位·秒'), pc('firing', 'firing', '开火/装填'), pc('moving', 'moving', '移动'), pc('setup', 'setting up', '架设'), pc('aiming', 'target, not firing', '有目标未开火'), pc('noTarget', 'no target taken', '未选目标'), pc('dry', 'no ammo', '无弹药'), pc('supp', 'suppressed', '压制/溃散')],
+    rows: chance.map((c) => {
+      const l = live.get(c)!;
+      const p = (...s: State[]): number => div(total(s.map((x) => l[3 + STATES.length + STATES.indexOf(x)])), l[2]);
+      return { key: [c], cells: [l[2], p('firing'), p('moving'), p('setup'), p('aiming'), p('noTarget'), p('dry'), p('broken', 'pinned')] };
     }),
   });
 
@@ -193,7 +210,7 @@ export function tablesOf(rs: readonly WarRecord[], side: number | null = null): 
   out.push({
     id: 'victim', en: 'victims by shelter and motion', zh: '受害者状态与掩护', keys: ['class', 'place', 'motion'],
     cols: [pc('time', '% of its time', '占在场时间 %'), pc('taken', '% of damage taken', '占承受伤害 %'), col('rate', 'dmg / 100 unit-s', '每百秒承伤', 1), sum('hits', 'hits', '受击次数'), pc('kept', 'effect %', '生效 %'), sum('kills', 'killed', '被毁')],
-    rows: [...new Set([...vs.keys(), ...wh.keys()])].sort(three).map((k) => { const c = k.split('|')[0]; const v = vs.get(k) ?? z5; const t = wh.get(k)?.[0] ?? 0; return { key: k.split('|'), cells: [div(t, wAll.get(c)?.[0] ?? 0), div(v[2], vAll.get(c)?.[2] ?? 0), t > 0 ? (100 * v[2]) / t : NaN, v[0], div(v[2], v[1]), v[3]] }; }),
+    rows: [...new Set([...vs.keys(), ...wh.keys()])].sort(three).map((k) => { const c = k.split('|')[0]; const v = vs.get(k) ?? z5; const t = wh.get(k)?.[0] ?? 0; return { key: k.split('|'), cells: [div(t, wAll.get(c)?.[0] ?? 0), div(v[2], vAll.get(c)?.[2] ?? 0), t >= 30 ? (100 * v[2]) / t : NaN, v[0], div(v[2], v[1]), v[3]] }; }),
   });
   const wp = group(r.victims, ([s, c, p, , w]) => (S === null || s !== S) && r.classes[c]?.cost !== undefined ? `${w}|${p}` : '');
   if (S === null) out.push({

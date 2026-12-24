@@ -4,6 +4,8 @@ import { disperseSlots, type DisperseEnv } from './formation';
 import { frontById } from './frontref';
 import { offerLift } from './liftRide';
 import { armyScale, crowdEfficiency, drawsAmmo, inContact, logisticsRules, placeOwner, rearmRate } from './settlements';
+import { issueLauncher } from './rocketTeam';
+import { giveRounds, wantsRounds } from './rounds';
 import { hostileMask } from './spatial';
 import type { Faction, MusterGateState, Place, ProductionOrder, Unit } from './types';
 import { refitAtTown } from './upgradestats';
@@ -273,8 +275,10 @@ export function musterSecond(world: World): void {
       continue;
     }
     // Issued on the way out too (5.1 tempo: slow towed guns walked 150 s+ to the slot before drawing).
-    if (!m || !l || !drawsAmmo(u) || u.ammo >= 0.999 || dist(u.pos, e.slot) > m.field_max_m) continue;
-    perField.set(fieldKey(u), (perField.get(fieldKey(u)) ?? 0) + 1);
+    if (!m || !l || !drawsAmmo(u) || dist(u.pos, e.slot) > m.field_max_m) continue;
+    issueLauncher(world, u); // 6.0 stage E (rocketTeam.ts)
+    if (u.ammo >= 0.999 && !wantsRounds(u, 'town')) continue;
+    if (u.ammo < 0.999) perField.set(fieldKey(u), (perField.get(fieldKey(u)) ?? 0) + 1);
     const list = byOwner.get(u.owner);
     if (list) list.push(u);
     else byOwner.set(u.owner, [u]);
@@ -294,6 +298,12 @@ export function musterSecond(world: World): void {
       u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
       budget -= give;
       cap.stock -= give;
+    }
+    // Grenades and rockets out of what is left, when everybody has had his ammunition (rounds.ts).
+    for (const u of units) {
+      const took = giveRounds(world, u, 'town', Math.min(budget, cap.stock));
+      budget -= took;
+      cap.stock -= took;
     }
   }
 }

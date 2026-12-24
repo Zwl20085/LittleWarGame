@@ -32,7 +32,7 @@ export function personalityWeights(world: World, p: Personality): Record<string,
   return out;
 }
 
-function knownEnemyMix(world: World, f: number): { armor: number; total: number } {
+export function knownEnemyMix(world: World, f: number): { armor: number; total: number } {
   let armor = 0;
   let total = 0;
   for (const u of world.aliveUnits) {

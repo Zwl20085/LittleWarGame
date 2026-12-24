@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import type { GameData } from '../src/data/types';
 import { BELT_AB } from '../src/sim/beltTable';
 import { createMatch, updateVisibility } from '../src/sim/sim';
-import { capitalDefenceSecond, observationRadius, perimeterOf, perimeterPosts } from '../src/sim/capitalDefence';
+import { capitalDefenceSecond, observationRadius, perimeterOf, perimeterPosts, ringSupported } from '../src/sim/capitalDefence';
 import { inMinefield, minefieldSecond, mineSpeedMul, startMinefield } from '../src/sim/minefields';
 import { garrisonOf, startStructure, structureDef, structureSiteOk } from '../src/sim/structures';
 import { needsWork, startUpgrade, tierStep } from '../src/sim/worksTiers';
@@ -164,6 +164,26 @@ describe('absolute defence perimeter and observation ring', () => {
     const back = w.unitAlive(post.crewId);
     expect(back).toBeTruthy();
     expect(back!.fortId).toBe(sp.id);
+  });
+
+  it('a side that is only slower to take towns keeps its ring; one that lost its ground does not', () => {
+    const w = world();
+    const towns = w.objectives.filter((o) => o.kind !== 'point' && o.owner !== 0 && o.owner !== 1);
+    const own = w.objectives.filter((o) => o.kind !== 'point' && o.owner === 0);
+    const crewsOf = (f: number): string[] => perimeterPosts(w).filter((p) => p.owner === f).map((p) => w.unitAlive(p.crewId)!.behavior);
+    capitalDefenceSecond(w);
+    for (const o of towns) o.owner = 1; // the other side takes every empty town
+    capitalDefenceSecond(w);
+    expect(ringSupported(w, 0)).toBe(true);
+    expect(crewsOf(0)).not.toContain('evacuate');
+    // It takes them itself, then loses them all: beaten.
+    for (const o of towns) o.owner = 0;
+    capitalDefenceSecond(w);
+    for (const o of towns) o.owner = 1;
+    capitalDefenceSecond(w);
+    expect(own.length).toBeLessThan(towns.length);
+    expect(ringSupported(w, 0)).toBe(false);
+    expect(new Set(crewsOf(0))).toEqual(new Set(['evacuate']));
   });
 
   it('switched off by its flag', () => {

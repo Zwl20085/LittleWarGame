@@ -20,7 +20,7 @@ import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
 import { artilleryObserves } from './visionArtillery';
-import { aimAhead, ARTY_AIM_AB, massAim, standScore } from './artilleryAim';
+import { aimAhead, ARTY_AIM_AB, massAim, standScore, steadyWorth } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
@@ -28,7 +28,8 @@ import { flankRow, footHitMul } from './protection';
 import { heldDown, sustainMul } from './squadMorale';
 import { supplyIntervalMul } from './supplyState';
 import { PROTECT_AB } from './squadTable';
-import { chargeMul } from './closeAssault';
+import { chargeMul, closeDefence } from './closeAssault';
+import { rocketFire } from './rocketTeam';
 import { beltShellBonus } from './beltWorks';
 
 /**
@@ -150,7 +151,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
-      if (shellWorth(suit, housed, cluster) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
+      if (shellWorth(suit, housed, cluster) * steadyWorth(t) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
       score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t) + beltShellBonus(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
@@ -287,6 +288,9 @@ export function updateWeapons(world: World, u: Unit): void {
   }
   // 3.0 squad kit upgrade: AP grenades (upgradekit.ts).
   kitFire(world, u);
+  // 6.0 stage E: a squad in position throws grenades back (closeAssault.ts); its rocket launcher (rocketTeam.ts).
+  if (u.nades > 0) closeDefence(world, u);
+  if (u.launcher) rocketFire(world, u);
 }
 
 function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
@@ -374,7 +378,8 @@ function directLead(world: World, w: WeaponDef, t: Unit, range: number): number 
   return scaledLead((t.speedNow * range) / w.muzzleSpeed, moveScale(world), () => 0);
 }
 
-function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
+/** `fp`: share of full damage (the squad's strength; one man with a launcher fires at full: rocketTeam.ts). */
+export function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp)): void { // (a fixed crew has 1400 hp: world.spawnUnit)
   const d = dist(u.pos, t.pos);
   const on = aimOn(world, u, w, t, false);
   const held = heldDown(u);
@@ -399,7 +404,6 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const dd = Math.hypot(aimPt.x - m.x, aimPt.y - m.y, aimPt.z - m.z);
   const tf = Math.max(0.05, dd / w.muzzleSpeed);
   const vel: V3 = { x: (aimPt.x - m.x) / tf, y: (aimPt.y - m.y) / tf + 0.5 * g * tf, z: (aimPt.z - m.z) / tf };
-  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp); // a fixed crew has 1400 hp (world.spawnUnit)
   spawnProjectile(world, {
     owner: u.owner, weapon: w, kind: 'ap', pos: m, vel, targetId: t.id, intendedHit: hit, sourceId: u.id, srcType: u.def.id,
     damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: penAtRange(w, d), // stage E: less at range (armourFacing.ts)

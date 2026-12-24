@@ -109,12 +109,13 @@ const block = (title: string, body: string, note = ''): string => `<section><h2>
 const more = (title: string, body: string): string => `<details><summary>${esc(title)}</summary>${body}</details>`;
 
 const NOTES: Readonly<Record<string, string>> = {
-  casualty: '每格为单位数，颜色越深越多。“地雷/坍塌”没有击毁兵种；投降、撤离不是火力造成的损失。固定工事的守军单列，不计入单位损失。',
+  casualty: '每格为单位数，颜色越深越多。“地雷/坍塌”没有击毁兵种；投降、撤离不是火力造成的损失。火力占比不含误伤、投降、撤离。固定工事的守军单列。',
   damage: '只计实际扣除的生命值，溢出不计；友军误伤单列一行。',
   class: '投入 = 开局以后上场的单位（生产、任命、工事守军）；命中 % = 打到敌人的发数 / 发数（炮弹：伤到至少一个敌人）；溢出 % = 超出目标剩余生命的部分；伤害/造价 = 伤害 ÷ 开局与投入单位的总造价。',
   dps: '在场 DPS = 伤害 ÷ 单位在场秒数；开火 DPS = 伤害 ÷ 开火（含装填间隔）秒数；面板 DPS = 伤害 × 节奏系数 ÷ 间隔，主副武器相加，每发必中、目标无掩护；“生效 %”= 命中的弹药实际造成的伤害 ÷ 面板伤害。火炮一发可伤多个目标，所以可以超过 100 %。',
   time: '每秒取样一次，各状态互斥，相加为 100 %。“射程内有敌”单独统计；“有敌时开火率”= 开火时间 ÷ 射程内有敌的时间。',
-  victim: '“每百秒承伤”= 该状态下每个单位每 100 秒承受的伤害：越高越危险。“生效 %”= 实际造成的伤害 ÷ 弹药面板伤害：低于 100 % 是掩护、护甲、爆炸衰减、射手减员所致，步枪机枪打开阔地可高于 100 %。',
+  chance: '只统计射程内有可伤害敌人的时间：机枪、火炮在此处“移动”“架设”的比例，就是到了射程却打不出去的时间。',
+  victim: '“每百秒承伤”= 该状态下每个单位每 100 秒承受的伤害：越高越危险；“卧倒”是中弹后的反应，数值自然偏高；不足 30 秒的状态不列。“生效 %”= 实际造成的伤害 ÷ 弹药面板伤害：低于 100 % 是掩护、护甲、爆炸衰减、射手减员所致，步枪机枪打开阔地可高于 100 %。',
 };
 
 function scope(set: WarSet, side: number | null): string {
@@ -138,7 +139,7 @@ function scope(set: WarSet, side: number | null): string {
 ${tab('casualty')}${tab('losses')}${tab('class')}
 ${block('随时间变化', `<div class="charts">${draw('tSize', true)}${draw('tKills', true)}${draw('tLost', true)}${draw('tDamage')}${draw('tShare')}${draw('tDps')}${draw('tFire')}${draw('tFiring')}${draw('tAmmo')}${draw('tBuilt', true)}</div>${more('各兵种逐时段数据表', curveTables)}`, `每段 ${r.binS} 秒。图中步兵、工兵合为“步兵类”，三种坦克合为“坦克”；分兵种数值见下方数据表。`)}
 ${side === null ? block('各方对比', `<div class="charts">${['sSize', 'sPlaces', 'sKills', 'sLost', 'sDamage', 'sIncome'].map((id) => draw(id)).join('')}</div>`) : ''}
-${tab('dps')}${tab('time')}${tab('damage')}${tab('taken')}${tab('weapon')}${tab('range')}${tab('victim')}${tab('cover')}${tab('plate')}${tab('removal')}${tab('first')}`;
+${tab('dps')}${tab('time')}${tab('chance')}${tab('damage')}${tab('taken')}${tab('weapon')}${tab('range')}${tab('victim')}${tab('cover')}${tab('plate')}${tab('removal')}${tab('first')}`;
 }
 
 export function reportHtml(title: string, sets: readonly WarSet[]): string {
@@ -184,7 +185,7 @@ export function compareHtml(a: WarSet, b: WarSet): string {
   const charts = same ? `<div class="charts">${pair('tSize', 'total', '在场单位总数')}${pair('tKills', 'total', '击毁总数')}${classes.map((c) => pair('tDamage', c, `${l(c, 'class')}：造成伤害`)).join('')}</div>` : '<p class="note">两组的时间分段不同，曲线无法并列。</p>';
   const list = (s: WarSet): string => `${s.name}（${s.rs.length} 局，种子 ${s.rs.map((x) => x.seed).join(', ')}）`;
   return page(`对比：${a.name} → ${b.name}`, `<p class="note">A = ${esc(list(a))}；B = ${esc(list(b))}。每格为 A → B 与差值。★ 表示差异超出噪声（多局：两组平均的 95 % t 检验；单局：仅计数类，按计数误差估计）；? 表示只有一局，无法判断；其余差异在噪声之内。表格格数多，每 20 格约有 1 格会偶然出现 ★。悬停可看标准差。</p>
-${show('casualty')}${show('class')}${show('dps')}${show('time')}${show('damage')}${block('随时间变化', charts)}${show('weapon')}${more('射击距离、状态与掩护', `${show('range')}${show('cover')}${show('victim')}`)}`);
+${show('casualty')}${show('class')}${show('dps')}${show('time')}${show('chance')}${show('damage')}${block('随时间变化', charts)}${show('weapon')}${more('射击距离、状态与掩护', `${show('range')}${show('cover')}${show('victim')}`)}`);
 }
 
 function page(title: string, body: string): string {

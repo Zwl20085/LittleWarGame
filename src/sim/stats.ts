@@ -49,7 +49,7 @@ export const REPORT_MAX_CAPTURES = 300;
  * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
  * pillbox or a bridge span coming down with the unit in or on it.
  */
-export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'fortGun', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'tankGun', 'atGun', 'rocket', 'fortGun', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
 export type ReportCause = (typeof REPORT_CAUSES)[number];
 
 const CAUSE_OF: Record<string, ReportCause> = {
@@ -58,7 +58,7 @@ const CAUSE_OF: Record<string, ReportCause> = {
   grenade: 'assault',
   mortar_shell: 'mortar', howitzer_shell: 'howitzer',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
-  at_cannon: 'atGun', casemate_gun: 'fortGun',
+  at_cannon: 'atGun', rocket_launcher: 'rocket', casemate_gun: 'fortGun',
   mine: 'mine', collapse: 'collapse',
 };
 
@@ -196,7 +196,13 @@ export function recordRemoval(s: MatchStats, victim: Unit, cause: RemovalCause, 
   const a = by >= 0 && by !== victim.owner ? r.f[by] : undefined;
   const arm = victim.def.id;
   const value = victim.def.costP + victim.def.costM;
-  row(s, victim.owner, arm).lost++;
+  row(s, victim.owner, victim.fixed ? 'fixed' : arm).lost++;
+  if (victim.fixed) {
+    // The crew of an emplacement: outside the unit totals, as in recordLoss.
+    if (v) v.worksLost++;
+    if (a) a.worksKilled++;
+    return;
+  }
   if (v) {
     bump(v.lost, arm);
     bump(v.lostByCause, cause);
@@ -276,9 +282,10 @@ export function recordDamage(s: MatchStats, srcOwner: number, src: string, victi
   if (!killed) return;
   recordLoss(s.report, srcOwner, src, victim, weaponId, t);
   m.kills++;
+  v.lost++;
+  if (srcOwner === victim.owner) return; // its own shells: a loss, nobody's kill
   a.kills++;
   a.killValue += victim.def.costP + victim.def.costM;
-  v.lost++;
 }
 
 /** Once per STATS_SAMPLE_SECONDS: alive time per type plus the economy snapshot. */

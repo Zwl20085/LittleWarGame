@@ -9,7 +9,7 @@ export const REPORT_ZH: Record<string, string> = {
   'rep.timeline': '伤亡时间线', 'rep.perBucket': '每 {s} 秒', 'rep.cumulative': '累计', 'rep.lineLost': '损失', 'rep.lineKills': '歼敌',
   'rep.captures': '据点易手', 'rep.noCaptures': '尚无据点易手', 'rep.neutral': '无主', 'rep.more': '（仅列最近 {n} 条）',
   'rep.cause.rifle': '步枪火力', 'rep.cause.mg': '机枪', 'rep.cause.assault': '近战突击（手榴弹）', 'rep.cause.mortar': '迫击炮', 'rep.cause.howitzer': '榴弹炮',
-  'rep.cause.tankGun': '坦克炮', 'rep.cause.atGun': '反坦克炮', 'rep.cause.fortGun': '暗堡火炮', 'rep.cause.mine': '地雷', 'rep.cause.collapse': '工事 / 桥梁垮塌', 'rep.cause.surrendered': '被围投降', 'rep.cause.evacuated': '败退撤离', 'rep.prisoners': '俘虏 获/失', 'rep.prisonersTip': '在被封闭的包围圈中溃散后投降的部队：我方俘获 / 我方被俘', 'rep.supply': '补给 送达/损失', 'rep.supplyTip': '卡车与前进补给点交到部队手中的弹药 / 随卡车被毁或补给点被夺而损失的弹药', 'rep.cause.other': '其他',
+  'rep.cause.tankGun': '坦克炮', 'rep.cause.atGun': '反坦克炮', 'rep.cause.rocket': '火箭筒', 'rep.cause.fortGun': '暗堡火炮', 'rep.cause.mine': '地雷', 'rep.cause.collapse': '工事 / 桥梁垮塌', 'rep.cause.surrendered': '被围投降', 'rep.cause.evacuated': '败退撤离', 'rep.prisoners': '俘虏 获/失', 'rep.prisonersTip': '在被封闭的包围圈中溃散后投降的部队：我方俘获 / 我方被俘', 'rep.supply': '补给 送达/损失', 'rep.supplyTip': '卡车与前进补给点交到部队手中的弹药 / 随卡车被毁或补给点被夺而损失的弹药', 'rep.cause.other': '其他',
   'rep.kind.point': '要点', 'rep.kind.village': '村庄', 'rep.kind.town': '城镇', 'rep.kind.city': '城市',
 };
 
@@ -23,6 +23,6 @@ export const REPORT_EN: Record<string, string> = {
   'rep.timeline': 'Casualty timeline', 'rep.perBucket': 'Per {s} s', 'rep.cumulative': 'Cumulative', 'rep.lineLost': 'lost', 'rep.lineKills': 'destroyed',
   'rep.captures': 'Places changing hands', 'rep.noCaptures': 'No place has changed hands yet', 'rep.neutral': 'unheld', 'rep.more': '(latest {n} shown)',
   'rep.cause.rifle': 'Rifle fire', 'rep.cause.mg': 'Machine guns', 'rep.cause.assault': 'Close assault (grenades)', 'rep.cause.mortar': 'Mortars', 'rep.cause.howitzer': 'Howitzers',
-  'rep.cause.tankGun': 'Tank guns', 'rep.cause.atGun': 'AT guns', 'rep.cause.fortGun': 'Casemate guns', 'rep.cause.mine': 'Mines', 'rep.cause.collapse': 'Collapse (works / bridge)', 'rep.cause.surrendered': 'Surrendered (encircled)', 'rep.cause.evacuated': 'Left the map (eliminated)', 'rep.prisoners': 'Prisoners taken / lost', 'rep.prisonersTip': 'Squads that broke inside a sealed pocket and surrendered: taken by this side / lost by it', 'rep.supply': 'Supply delivered / lost', 'rep.supplyTip': 'Ammunition handed to units by trucks and forward dumps / lost with trucks destroyed loaded and dumps overrun', 'rep.cause.other': 'Other',
+  'rep.cause.tankGun': 'Tank guns', 'rep.cause.atGun': 'AT guns', 'rep.cause.rocket': 'Rocket launchers', 'rep.cause.fortGun': 'Casemate guns', 'rep.cause.mine': 'Mines', 'rep.cause.collapse': 'Collapse (works / bridge)', 'rep.cause.surrendered': 'Surrendered (encircled)', 'rep.cause.evacuated': 'Left the map (eliminated)', 'rep.prisoners': 'Prisoners taken / lost', 'rep.prisonersTip': 'Squads that broke inside a sealed pocket and surrendered: taken by this side / lost by it', 'rep.supply': 'Supply delivered / lost', 'rep.supplyTip': 'Ammunition handed to units by trucks and forward dumps / lost with trucks destroyed loaded and dumps overrun', 'rep.cause.other': 'Other',
   'rep.kind.point': 'point', 'rep.kind.village': 'village', 'rep.kind.town': 'town', 'rep.kind.city': 'city',
 };

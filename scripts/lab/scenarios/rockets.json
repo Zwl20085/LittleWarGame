@@ -1,0 +1,10 @@
+[
+  {"id": "rocket-medium-side", "mode": "range", "range": 40, "durationS": 40, "note": "3 launcher squads, two rockets each, at a medium tank side on, 40 m (it stays put)", "a": {"units": {"infantry": 3}, "launchers": 3}, "b": {"units": {"medium_tank": 1}, "facing": 90}},
+  {"id": "rocket-medium-front", "mode": "range", "range": 40, "durationS": 40, "note": "the same, nose on", "a": {"units": {"infantry": 3}, "launchers": 3}, "b": {"units": {"medium_tank": 1}}},
+  {"id": "rocket-heavy-front", "mode": "range", "range": 34, "durationS": 40, "note": "the same at a heavy tank's front, 34 m", "a": {"units": {"infantry": 3}, "launchers": 3}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "rocket-heavy-rear", "mode": "range", "range": 40, "durationS": 40, "note": "the same at a heavy tank's tail, 40 m", "a": {"units": {"infantry": 3}, "launchers": 3}, "b": {"units": {"heavy_tank": 1}, "facing": 180}},
+  {"id": "rocket-ambush", "note": "2 medium tanks alone attack 6 rifle squads in a trench, 2 with launchers", "range": 220, "a": {"units": {"medium_tank": 2}}, "b": {"units": {"infantry": 6}, "launchers": 2, "cover": "trench"}},
+  {"id": "rocket-ambush-escort", "note": "the same with 4 rifle squads beside the tanks", "range": 220, "a": {"units": {"medium_tank": 2, "infantry": 4}}, "b": {"units": {"infantry": 6}, "launchers": 2, "cover": "trench"}},
+  {"id": "rocket-rifle-at-v-medium", "note": "tri-rifle-at-v-medium with a launcher in every third rifle squad", "range": 260, "a": {"budget": 1050, "mix": {"medium_tank": 1}}, "b": {"budget": 1050, "mix": {"infantry": 1, "at_gun": 1}, "launchers": -1}},
+  {"id": "rocket-rifle-v-medium", "note": "tri-rifle-v-medium with a launcher in every third rifle squad", "range": 260, "a": {"budget": 1050, "mix": {"medium_tank": 1}}, "b": {"budget": 1050, "mix": {"infantry": 1}, "launchers": -1}}
+]
