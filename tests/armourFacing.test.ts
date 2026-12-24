@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { ARMOUR_FACING, ARMOUR_FACING_AB, arcHit, bestHull, chanceFrom, expectedHarm, faceDanger, hitOn, penAtRange, pivotRate, sideShotBias, waitsForSide, type Danger } from '../src/sim/armourFacing';
+import { ARMOUR_FACING, ARMOUR_FACING_AB, arcHit, bestHull, chanceFrom, expectedHarm, faceDanger, hitOn, penAtRange, pickThreat, pivotRate, sideShotBias, waitsForSide, type Danger } from '../src/sim/armourFacing';
 import { thinkUnit } from '../src/sim/behavior';
-import { selectTarget } from '../src/sim/combat';
+import { selectTarget, updateWeapons } from '../src/sim/combat';
 import { resolveDirectHit } from '../src/sim/damage';
+import { friendInLane, LINE_OF_FIRE_AB } from '../src/sim/lineOfFire';
 import { updateMovement } from '../src/sim/movement';
+import { flankShot, sense } from '../src/sim/tacticsSense';
+import { atHoldsFire, movesUp } from '../src/sim/tacticsThreat';
 import { TACTICS } from '../src/sim/tacticsTable';
 import { targetBias } from '../src/sim/tacticsTarget';
 import { angleDiff, DEG, headingTo } from '../src/sim/vec';
@@ -21,7 +24,7 @@ const SHIPPED = { ...ARMOUR_FACING_AB };
 /** One bare field for the whole file (building it takes seconds); emptied after every test. */
 const f = openField(data);
 
-afterEach(() => { Object.assign(ARMOUR_FACING_AB, SHIPPED); clear(f); });
+afterEach(() => { LINE_OF_FIRE_AB.on = true; Object.assign(ARMOUR_FACING_AB, SHIPPED); clear(f); });
 
 describe('stage E: arcs', () => {
   it('front, side and rear by the angle between the hull and the bearing of the shooter', () => {
@@ -154,6 +157,70 @@ describe('stage E: the reflex under a direct order', () => {
     for (let i = 0; i < 10; i++) updateMovement(w, tank);
     expect(tank.faceHeading).toBeUndefined();
     expect(tank.pos.x).toBeGreaterThan(at(f, 0).x);
+  });
+});
+
+describe('stage E: one front', () => {
+  const tankAt = (deg: number, d: number, id: number): Danger => ({ pos: { x: d * Math.cos(deg * DEG), z: d * Math.sin(deg * DEG) }, w: mediumCannon, d, id });
+  const O = { x: 0, z: 0 };
+  it('stays with the threat it faces while more of the same come up on the flank, and turns to a clearly worse one', () => {
+    const ds = [tankAt(0, 150, 1), tankAt(110, 150, 2), tankAt(105, 145, 3), tankAt(115, 145, 4)];
+    const p = pickThreat(heavy, O, 0, ds);
+    expect(p.id).toBe(1);
+    expect(bestHull(heavy, O, 0, ds, p)).toBeNull();
+    const gun: Danger = { ...tankAt(110, 150, 5), w: atCannon };
+    expect(pickThreat(heavy, O, 0, [...ds, gun], 1).id).toBe(5);
+    // the one it faced is gone: the worst of the rest (the nearest of the like)
+    expect(pickThreat(heavy, O, 0, ds.slice(1), 1).id).toBe(3);
+  });
+  it('an anti-tank gun at long range shoots by the same arcs', () => {
+    const g = squad(f, 0, 'at_gun', at(f, -95));
+    const tank = squad(f, 1, 'heavy_tank', at(f, 95));
+    const to = headingTo(tank.pos, g.pos);
+    for (const [deg, side] of [[ARMOUR_FACING.frontArcDeg - 2, false], [ARMOUR_FACING.frontArcDeg + 2, true]] as const) {
+      tank.heading = to + deg * DEG;
+      expect(flankShot(g.pos, tank)).toBe(side);
+      expect(atHoldsFire(g, tank, true)).toBe(!side);
+    }
+  });
+  it('a tank just out of its own range moves up on a side or a hurt tank, not on a sound front', () => {
+    const w = f.world;
+    const me = squad(f, 0, 'medium_tank', at(f, -115));
+    const foe = squad(f, 1, 'heavy_tank', at(f, 115));
+    foe.heading = headingTo(foe.pos, me.pos);
+    w.spatial.rebuild(w.aliveUnits);
+    expect(movesUp(w, me, null, sense(w, me), me.pos)).toBe(false);
+    foe.hp = foe.def.maxHp * 0.4;
+    expect(movesUp(w, me, null, sense(w, me), me.pos)).toBe(true);
+    foe.hp = foe.def.maxHp;
+    foe.heading += Math.PI / 2;
+    expect(movesUp(w, me, null, sense(w, me), me.pos)).toBe(true);
+    expect(movesUp(w, me, null, sense(w, me), at(f, -115, 200))).toBe(false); // off its leash
+  });
+});
+
+describe('stage E: no round through a friendly hull', () => {
+  it('a masked gun keeps its round and fires when the lane is clear; foot in the lane does not matter', () => {
+    const w = f.world;
+    const gun = squad(f, 0, 'medium_tank', at(f, -60));
+    const mate = squad(f, 0, 'medium_tank', at(f, 0, 2));
+    squad(f, 0, 'infantry', at(f, 20));
+    const foe = squad(f, 1, 'heavy_tank', at(f, 60));
+    w.spatial.rebuild(w.aliveUnits);
+    gun.targetId = foe.id;
+    gun.turret = headingTo(gun.pos, foe.pos);
+    expect(friendInLane(w, gun, foe)).toBe(mate);
+    const free = targetBias(w, gun, gun.primary!, foe);
+    updateWeapons(w, gun);
+    expect(w.projectiles.length).toBe(0);
+    expect(gun.cooldown1).toBeGreaterThan(0);
+    expect(targetBias(w, gun, gun.primary!, foe)).toBeLessThan(free);
+    mate.pos.z += 12;
+    w.spatial.rebuild(w.aliveUnits);
+    gun.cooldown1 = 0;
+    expect(friendInLane(w, gun, foe)).toBeNull();
+    updateWeapons(w, gun);
+    expect(w.projectiles.length).toBe(1);
   });
 });
 

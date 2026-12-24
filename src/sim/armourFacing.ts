@@ -27,7 +27,7 @@ export const ARMOUR_FACING = {
    * The towed gun loses most: at 120 m it still gets through a heavy tank's front now and then, from about 150 m hardly ever (lab `*-heavy-front-*`).
    * Tank guns lose little: none but the heavy's gets through that front anyway, and more loss only spoils their flank shots.
    */
-  penRangeLoss: { at_cannon: 0.25, light_cannon: 0.1, medium_cannon: 0.1, heavy_cannon: 0.1 } as Record<string, number>,
+  penRangeLoss: { at_cannon: 0.25, light_cannon: 0.1, medium_cannon: 0.05, heavy_cannon: 0.1 } as Record<string, number>,
   /**
    * Damage of a round that defeated the plate, by plate (ammunition behind the side, engine and fuel at the back). The chance
    * itself is formulas.penetrationProbability. 1.5 / 1.75: with 1 / 1.25 the range loss left a medium platoon's flank attack
@@ -48,6 +48,8 @@ export const ARMOUR_FACING = {
   faceGain: 0.1,
   /** ... with both weapons at least this far inside the edge of the front arc. */
   arcMarginDeg: 5,
+  /** The threats to a halted hull are weighed this often (s); the heading is held between. */
+  weighS: 1,
   /** Turns smaller than this are not made. */
   faceMinDeg: 6,
   // ---- moving up for the shot (tacticsThreat.movesUp) ----
@@ -176,7 +178,8 @@ export function bestHull(def: UnitDef, at: V2, hull: number, ds: readonly Danger
   return Math.abs(angleDiff(hull, best)) < ARMOUR_FACING.faceMinDeg * DEG ? null : best;
 }
 
-const facing = new WeakMap<Unit, number>();
+/** The weapon a hull is kept to, when that was last weighed, and the heading asked for then (null: it stood right). */
+const facing = new WeakMap<Unit, { id: number; at: number; h: number | null }>();
 const SC: Unit[] = [];
 const DS: Danger[] = [];
 
@@ -203,15 +206,25 @@ export function dangersTo(world: World, u: Unit): Danger[] {
  * an order. False: nothing known, and tacticsThreat.faceThreat's heading (toward the target) stands.
  */
 export function faceDanger(world: World, u: Unit): boolean {
-  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.face || u.moving || u.routing || u.hp <= 0 || !plated(u.def)) return false;
+  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.face || u.routing || u.hp <= 0 || !plated(u.def)) return false;
+  const m = facing.get(u);
+  if (u.moving) {
+    if (m) m.at = -Infinity;
+    return false;
+  }
+  if (m && world.time - m.at < ARMOUR_FACING.weighS) {
+    u.faceHeading = m.h ?? undefined;
+    return true;
+  }
   // Far behind the line (as tacticsSense.sense): nothing to weigh.
   if (world.frontInfo[u.owner] && enemyDistance(world, u.owner, u.pos) > ARMOUR_FACING.dangerR + TACTICS.senseGridSlackM) return false;
   const ds = dangersTo(world, u);
   if (ds.length === 0) return false;
-  const faced = pickThreat(u.def, u.pos, u.heading, ds, facing.get(u));
-  if (faced.id !== undefined) facing.set(u, faced.id);
+  const faced = pickThreat(u.def, u.pos, u.heading, ds, m?.id);
   // (It has the last word: tacticsThreat.faceThreat may have asked for the way to the gun's target a moment ago.)
-  u.faceHeading = bestHull(u.def, u.pos, u.heading, ds, faced) ?? undefined;
+  const h = bestHull(u.def, u.pos, u.heading, ds, faced);
+  u.faceHeading = h ?? undefined;
+  facing.set(u, { id: faced.id ?? -1, at: world.time, h });
   return true;
 }
 
