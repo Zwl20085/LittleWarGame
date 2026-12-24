@@ -1,5 +1,5 @@
 import { DRAWN, DRAWN_AB, polyLength } from './drawnOrders';
-import { marching } from './bypassTable';
+import { BYPASS, marching } from './bypassTable';
 import { isCombatant } from './formulas';
 import { groupGoals } from './groupOrder';
 import { enemyNear } from './structures';
@@ -532,10 +532,15 @@ export function planParties(world: World, f: Faction, plan: (world: World, f: Fa
     const holds = s.mode === 'hold';
     if (holds && !t.defensive) { if (!heldSince.has(t)) heldSince.set(t, world.time); } else heldSince.delete(t);
     const last = (t.leg ?? 1) >= (t.axis?.length ?? 2) - 1;
-    const stance = holds ? 'hold' : t.press || (last && dist(s.front, s.targetPos) <= AXIS.doneR * 3) ? 'assault' : 'advance';
+    // (BYPASS.marchThrough: a party on its way to a bypass waypoint MARCHES: its units go to their places and return
+    // fire only (unitIntent.withdrawing, mayHalt never), they do not settle into a fire fight with the body they are
+    // going round — its screen faces that. Lab pocket-held: the northern arm of the pincer, 250 m from the body it
+    // had just left a screen on, stood in that fire fight for 160 s with its party "advancing", 300 m short of its waypoint.)
+    const through = BYPASS.marchThrough && marching.has(s) && !holds;
+    const stance = holds ? 'hold' : through ? 'march' : t.press || (last && dist(s.front, s.targetPos) <= AXIS.doneR * 3) ? 'assault' : 'advance';
     for (const u of units) {
       const goal = s.slots[u.id] ?? s.front;
-      if (u.intent) Object.assign(u.intent, { goal: { x: goal.x, z: goal.z }, stance, mayHalt: holds ? 'free' : 'bounds', successM: AXIS.slotR, facing: s.facing, tempo: t.tempo ?? 'deliberate' });
+      if (u.intent) Object.assign(u.intent, { goal: { x: goal.x, z: goal.z }, stance, mayHalt: holds ? 'free' : through ? 'never' : 'bounds', successM: AXIS.slotR, facing: s.facing, tempo: t.tempo ?? 'deliberate' });
     }
   }
 }

@@ -274,12 +274,15 @@ describe('why a party holds (tasks.setHold): one writer, several reasons', () =>
   });
 
   it('a one-sector dent does not call the HQ\'s operations off; a pocket two sectors wide or pressPocketDepthM deep does', () => {
-    const f = { command: { defence: { threats: [{ confirmedAt: 1, level: 2, pocket: [1], depthM: 150, strength: 100, ownAll: 1000 }] } } } as unknown as Parameters<typeof pressLevel>[0];
+    const f = { command: { defence: { threats: [{ confirmedAt: 1, level: 2, pocket: [1], depthM: 150, strength: 100, ownAll: 1000, inPocket: 100 }] } } } as unknown as Parameters<typeof pressLevel>[0];
     expect(pressLevel(f)).toBe(0);
     threatsOf(f)[0].depthM = DEFENCE.pressPocketDepthM;
     expect(pressLevel(f)).toBe(2);
     Object.assign(threatsOf(f)[0], { depthM: 100, pocket: [1, 2] });
     expect(pressLevel(f)).toBe(2);
+    // (the whole-war round: not when next to nothing stands in it)
+    threatsOf(f)[0].inPocket = 1000 * DEFENCE.pressInShare - 1;
+    expect(pressLevel(f)).toBe(0);
   });
 });
 

@@ -10,7 +10,7 @@ export const LADDER_AB = { on: true };
 /** One protection table and the flank multiplier (protection.ts). */
 export const PROTECT_AB = { on: true };
 /** Suppression that silences, squads that break at about half strength (squadMorale.ts, combat.ts). */
-export const BREAK_AB = { on: true };
+export const BREAK_AB = { on: true, sooner: true };
 
 /** What a squad or crew is doing in the fight; in the snapshot, drawn by render/units/squadView.ts. `march`: no fight (halted or moving). */
 export const COMBAT_STATES = ['march', 'advance', 'fire', 'bound', 'assault', 'pinned', 'withdraw', 'broken'] as const;
@@ -182,6 +182,11 @@ export const BREAK = {
   suppressionLoss: 0.08,
   /** Morale below which a squad breaks, by strength share: linear between the rows (5.1: 20 at any strength). */
   at: [[1, 20], [0.75, 38], [0.5, 60], [0.25, 74], [0, 80]] as readonly (readonly [number, number])[],
+  /**
+   * 6.0 (`BREAK_AB.sooner`): one rifle hit is a quarter of a squad, and a steady one still stood at 45 %; the next hit left
+   * it 20 % and running, which the third one ended. It breaks at 45 % now, with two hits to spare on its way out.
+   */
+  atSooner: [[1, 20], [0.75, 38], [0.5, 66], [0.25, 76], [0, 80]] as readonly (readonly [number, number])[],
   /** Only under fire within this many seconds: a mauled squad resting behind the line does not run. */
   underFireS: 6,
   /** Steady again this much above that value (at least rules.morale.routing_exit), at most `steadyMax`. */

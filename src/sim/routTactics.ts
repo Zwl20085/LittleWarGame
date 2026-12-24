@@ -50,7 +50,7 @@ export const ROUT = {
   /** Straight away: this far at a time. */
   awayM: 70,
   /** A rallied squad sorts itself out at its rally point this long before it goes back into the fight. */
-  restS: 45,
+  restS: 20,
   /** A fire group goes after a broken squad only this near; beyond it turns to who still fights (fireGroups.pickTarget). */
   pursueM: 25,
   /** ... if one is this near. */

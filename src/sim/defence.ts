@@ -205,6 +205,7 @@ export function detect(world: World, f: Faction, b: SectorBoard, dealt: boolean)
   d.threats = d.threats.filter((t) => (t.confirmedAt > 0 ? now - t.seenAt < DEFENCE.clearS : now - t.seenAt <= SECTORS.contactEveryS * 2 + 1));
   const byId = new Map(list.map((s) => [s.id, s]));
   for (const s of list) s.thicken = 0;
+  d.army = world.unitsOf(f.id).reduce((x, u) => (u.hp > 0 ? x + unitValue(u) : x), 0);
   const shouldered = new Map<number, { t: ThreatRecord; refuse: number }>();
   for (const t of d.threats) {
     if (t.confirmedAt === 0 && now - t.since >= DEFENCE.sustainS) {
@@ -344,8 +345,8 @@ function pincer(world: World, f: Faction, d: DefenceBoard, list: readonly Sector
     const ic = at(c);
     if (ia < 0 || ic < 0 || Math.abs(ia - ic) < 2 || Math.floor(list[ia].ord / 1e6) !== Math.floor(list[ic].ord / 1e6)) continue;
     const apart = dist(list[ia].standMid, list[ic].standMid);
-    if (apart < DEFENCE.pincerMinApartM || apart > DEFENCE.pincerMaxApartM) continue;
     const conv = converging(a, c);
+    if (apart < DEFENCE.pincerMinApartM || apart > (conv ? DEFENCE.pincerWideApartM : DEFENCE.pincerMaxApartM)) continue;
     if (!(deep(a) && deep(c)) && !conv) continue;
     if (conv) countSector('pincerSeen:converging');
     pair = ia < ic ? [a, c] : [c, a];

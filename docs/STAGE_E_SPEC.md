@@ -402,8 +402,8 @@ lost to tanks. With it off: 64 % moving, 9 % setting up, in range 8 %, 0 % firin
 they stand with no enemy near. The separate quota sends a gun to every sector with tank ground instead of the two
 nearest, by hand (a trip under 120 m is not towed), and the line falls back under the tanks before the guns are set.
 What keeps a set gun from firing with an enemy in range is on the crew side (`behaviorCrew`, `crewHold`), not in the
-placement. To be settled with the crew side before the quotas are judged: `crewHold.betterSpot` may move a crew off
-the place `supportPosts` chose.
+placement. Settled since: a crew's own place (a sight line, out of shellfire) is kept while its mission keeps the
+post it was taken from (`crewHold.crewStand`, `CREW_HOLD_AB.stand`), and an exposed gun no longer waits for a flank.
 
 ### 4.4 Production and cost
 
@@ -678,8 +678,13 @@ open mode is a different, much larger step and is not part of stage E.
 **This weakens guns in open mode, which is the owner's default.** It is what makes observers, heights and forward posts
 matter. It is owner question 6, and it has its own switch `OBSERVE_AB.guns`.
 
-**As built:** `observation.ts` (`knowledgeOf`, `OBSERVE`), read by `combat.selectTarget` only with `OBSERVE_AB.guns`, which is **off**
-until the owner decides (question 6). The remembered place itself is `ARTY_AIM_AB.memory` (on, artillery engineer).
+**As built: stricter than the table (the owner's answer to question 6, 2026-12-24: only fire at what is seen).** `OBSERVE_AB.guns` is on.
+A gun fires by itself only at an enemy that somebody of its side sees now (`observation.shellable`, one look into `world.visibleTo`, the
+fog-of-war set: units, and the watch of held settlements and the capital), in every information mode. `combat.canEngage` asks when it
+picks the target and before every round, so the gun stops when sight is lost; a round in the air flies on. The HQ's missions,
+counter-battery and preparation included, need somebody to see the place at every round (`eyesNeeded`). The player's barrage goes by the
+map with its wider scatter, and the panel says so. "Remembered" is for planning only; `OBSERVE_AB.memory` brings the row back for
+comparison. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit unless that switch is on.
 
 ### 6.4 Observers and spotting ranges
 
@@ -858,7 +863,7 @@ If no answer comes, the default is built.
 | 3 | Is the tow truck part of the gun (drawn, but one unit), or a truck that can be shot and lost separately? | Part of the gun |
 | 4 | Do howitzers get tow trucks as well? The HQ group cannot move to the main effort without them. | Yes |
 | 5 | May the HQ hold an attack back for a preparation of up to 60 s? | Yes, for main efforts only; the player's own arrow is not delayed |
-| 6 | In open information mode, may guns still aim at enemies nobody sees? | No. Observation counts for guns in both modes; everything else in open mode stays |
+| 6 | In open information mode, may guns still aim at enemies nobody sees? | **Decided by the owner, 2026-12-24: "只打看得见的" (only fire at what is seen).** Strict, in every mode: no fire from memory either; the HQ's missions too. The player's own barrage may go by the map |
 | 7 | May the HQ shell bridges on enemy supply roads, even one we may want later? | Yes, except bridges on the route of a planned attack |
 | 8 | After the player fires a barrage, when does the HQ take the guns back? | After 60 s without a new order; a switch turns the automation off |
 | 9 | Squads of 12: same number of men in fewer squads, or the same number of squads with more men (a bigger army, more to draw)? | Fewer squads, same men |

@@ -21,6 +21,8 @@ import { atHoldsFire } from './tacticsThreat';
 import { waitsForSide } from './armourFacing';
 import { hidden } from './rocketTeam';
 import { thinkFireGun } from './fireMission';
+import { gunStay } from './artilleryAim';
+import { MORTAR_POST, mortarPost, workInReach } from './mortarPost';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
 import { LADDER_AB } from './squadTable';
@@ -42,7 +44,7 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
   const want0 = behind(world, u, s.front, homeFor(world, u), w.range * ratio);
   // Guns stay inside friendly territory, well clear of enemy-held ground.
   // Round 4: deploy within range of the group's fight / the besieged capital, and keep the post (crewai.ts).
-  const hot = stormOn() ? gunPost(world, u, s, safe) : null;
+  const hot = (s.op === 'siege' && dist(u.pos, s.targetPos) < MORTAR_POST.siegeM ? null : mortarPost(world, u, homeFor(world, u), safe)) ?? (stormOn() ? gunPost(world, u, s, safe) : null);
   const usual = hot ?? safeRear(world, u.owner, want0, homeFor(world, u), safe);
   // 5.1: no fight to deploy on (holding front): still take a height post near the line-based post (tacticsHeight).
   const post = hot ?? (TACTICS_AB.on ? gunHeightPost(world, u, usual, s.front, s.front, true) : null);
@@ -60,12 +62,22 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
     u.status = 'status.covering';
     return;
   }
+  // 6.0: somebody seen in range and nobody worth a shell yet: a mortar waits set up (mortarPost.ts).
+  if (!t && workInReach(world, u)) {
+    stop(u);
+    u.status = 'status.covering';
+    return;
+  }
   // 5.1: walk to the height post before setting up (tacticsCrew.walkToHeight); round 2: a gun set up
   // off a near height post (gunSetWalkMaxM) with nothing to shoot packs and goes too (it used to stay
   // where it first set up; a longer walk would cost the battery its fire between targets).
-  if (TACTICS_AB.on && (u.setup !== 'set' || (!t && setNearPost(u))) && walkToHeight(world, u, t)) return;
+  // 6.0: with a target a mortar crew does not walk past `stay.walkM` for it (artilleryAim.ts).
+  const stay = gunStay(u);
+  const height = gunPostOf(u);
+  const walks = !t || !height || dist(u.pos, height) <= stay.walkM;
+  if (TACTICS_AB.on && walks && (u.setup !== 'set' || (!t && setNearPost(u))) && walkToHeight(world, u, t)) return;
   // Shoot and scoot: after a few salvos the battery relocates (it has been sound-ranged).
-  if (u.salvos >= 6 && u.setup === 'set') {
+  if (u.salvos >= stay.salvos && u.setup === 'set') {
     u.salvos = 0;
     moveTo(world, u, scootTo(world, u, pos, t));
     u.status = 'status.relocating';
@@ -77,7 +89,7 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
   if (t && (dist(u.pos, pos) < 140 || fireHere)) {
     // Round 2: before setting up here, a short walk to a local height that keeps the target in range;
     // round 3b: first a >= 6 m spot within gunSetupR when there is one (tacticsCrew.toSetupHeight).
-    if (TACTICS_AB.on && u.setup === 'packed' && (toSetupHeight(world, u, t) || toLocalHeight(world, u, t))) return;
+    if (TACTICS_AB.on && u.setup === 'packed' && stay.walkM > TACTICS.gunLocalR && (toSetupHeight(world, u, t) || toLocalHeight(world, u, t))) return;
     if (u.setup !== 'set' && !u.moving) stop(u);
     if (!hasIndirectSolution(world, u, w, t.pos)) u.status = 'status.noArc';
     else u.status = 'status.firing';

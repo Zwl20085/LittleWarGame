@@ -33,6 +33,8 @@ export const ARTY_AIM = {
    * crowd on the move is (ARTY.minWorth, combat.clusterBonus). Spreading out and moving is the answer to artillery.
    */
   movingWorth: 0.5,
+  /** 6.0 … for a mortar, whose bomb is cheap: it does fire at a lone squad on the move while it has ammunition. */
+  movingWorthMortar: 0.7,
   /**
    * 6.0 a gun crew (MG, AT gun, mortar, howitzer) has half the men of a rifle squad, so a burst finds half as many of
    * them: share of a shell's blast it takes. It took the whole of it (a rifle squad deployed on its frontage takes about
@@ -45,6 +47,13 @@ export const ARTY_AIM = {
    * howitzers killed in the mid-war lab stood alone. 1: off.
    */
   soloInterval: 4,
+  /**
+   * 6.0 a gun with a target sets up where it stands instead of walking on to its height post (tacticsCrew.walkToHeight,
+   * toLocalHeight) when that is farther than walkM; and it moves on after `salvos` rounds from one place. A mortar crew
+   * walks at 1 m/s: on hilly ground it spent 55 % of the time with an enemy in range on its way to a height, target
+   * chosen, and a hop of up to 80 m after every 27 s of fire took longer than the fire. Howitzers: as before.
+   */
+  stay: { mortar: { walkM: 15, salvos: 16 }, howitzer: { walkM: Infinity, salvos: 6 } } as Readonly<Record<string, { readonly walkM: number; readonly salvos: number }>>,
   /** Flight time used while choosing (s): mortar and howitzer shells take 8-14 s. */
   flightS: 10,
 } as const;
@@ -52,9 +61,12 @@ export const ARTY_AIM = {
 /**
  * A/B switches (scripts and tests): `route` leads along the route, `pick` prefers standing targets. 6.0: `memory` lays
  * the guns on the place where a target out of sight was last seen, not on where it really is; `mass` lays them on the
- * middle of the enemies round the target (massAim).
+ * middle of the enemies round the target (massAim); `stay` = ARTY_AIM.stay.
  */
-export const ARTY_AIM_AB = { route: true, pick: true, memory: true, mass: true };
+export const ARTY_AIM_AB = { route: true, pick: true, memory: true, mass: true, stay: true };
+
+/** ARTY_AIM.stay for this gun (the howitzer's row, as every gun before 6.0, with the switch off). */
+export const gunStay = (u: Unit): { readonly walkM: number; readonly salvos: number } => (ARTY_AIM_AB.stay && ARTY_AIM.stay[u.def.id]) || ARTY_AIM.stay.howitzer;
 
 /** Where `t` is after `way` m along its route from here (its end when that comes first). */
 export function alongRoute(t: Unit, way: number): V2 {
@@ -108,7 +120,7 @@ export function massAim(world: World, owner: number, t: Unit, blastM: number): V
 }
 
 /** 6.0: factor on what a shell at `t` is worth (brokenWorth, movingWorth). */
-export const steadyWorth = (t: Unit): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : t.moving ? ARTY_AIM.movingWorth : 1);
+export const steadyWorth = (t: Unit, mortar = false): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : !t.moving ? 1 : mortar ? ARTY_AIM.movingWorthMortar : ARTY_AIM.movingWorth);
 
 /** 6.0: factor on a shell's blast at `u` (crewBlast). */
 export const crewBlastMul = (u: Unit): number => (u.def.kind === 'crew' && !u.fixed ? ARTY_AIM.crewBlast : 1);

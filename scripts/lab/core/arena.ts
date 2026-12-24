@@ -61,13 +61,16 @@ export interface LabMapSpec {
   readonly places: readonly LabPlace[];
   readonly roads: V2[][];
   readonly rivers: MapDef['rivers'];
+  /** Relief (none: level ground). */
+  readonly noiseAmp?: number;
+  readonly hills?: MapDef['hills'];
 }
 
-/** A level map with two capitals, owned settlements, roads and rivers (a road over a river is a bridge). */
+/** A map (level unless the spec gives relief) with two capitals, owned settlements, roads and rivers (a road over a river is a bridge). */
 export function labMap(s: LabMapSpec): MapDef {
   const [a, b] = s.capitals;
   return {
-    id: s.id, name: NAME, width: s.width, depth: s.depth, seed: 11, baseHeight: 10, noiseAmp: 0, hills: [], ridges: [], roads: s.roads, forests: [], mud: [], rivers: s.rivers,
+    id: s.id, name: NAME, width: s.width, depth: s.depth, seed: 11, baseHeight: 10, noiseAmp: s.noiseAmp ?? 0, hills: s.hills ?? [], ridges: [], roads: s.roads, forests: [], mud: [], rivers: s.rivers,
     towns: s.places.filter((p) => (p.buildings ?? 0) > 0).map((p) => ({ x: p.pos.x, z: p.pos.z, r: p.radius ?? 60, buildings: p.buildings!, kind: p.kind })),
     cities: [city(a, a.x < b.x ? 0 : 180), city(b, a.x < b.x ? 180 : 0)],
     objectives: s.places.map((p) => ({ id: p.id, type: 'manpower' as const, pos: p.pos, name: NAME, kind: p.kind, radius: p.radius ?? 60 })),

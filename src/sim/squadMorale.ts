@@ -15,7 +15,7 @@ const breaks = (u: Unit): boolean => BREAK_AB.on && u.def.kind !== 'vehicle' && 
 
 /** Morale below which a squad of strength share `hp` breaks. */
 export function breakAt(hp: number): number {
-  const rows = BREAK.at;
+  const rows = BREAK_AB.sooner ? BREAK.atSooner : BREAK.at;
   for (let i = 1; i < rows.length; i++) {
     const [h1, m1] = rows[i - 1];
     const [h2, m2] = rows[i];

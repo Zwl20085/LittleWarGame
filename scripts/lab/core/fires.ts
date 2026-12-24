@@ -264,5 +264,11 @@ export function firesTable(rows: readonly FiresRow[]): string {
     name, variant, id, num(m[`${id}N`], 1), ...GUN_STATES.map((s) => pct(m[`${id}_${s}`])), num(m[`${id}Shells`], 1), num(m[`${id}Rpm`], 2), pct(m[`${id}Hit`]), num(m[`${id}DmgShell`]), num(m[`${id}KillsPerShell`], 3), num(m[`${id}KillsMin`], 3), num(m[`${id}KillsMinCost`], 2), num(m[`${id}SpMin`], 2),
   ]));
   const b = layout(['gun time %', 'variant', 'gun', 'n/run', ...GUN_STATES, 'shells/run', 'shells/gun/min', 'hit %', 'damage/shell', 'kills/shell', 'kills/gun/min', '.. per 1000 cost', 'SP/gun/min'], lines, [true, true, true]);
-  return `${a}\n\n${b}`;
+  // Side against side: who dies by guns, what the guns lose. West is side 0.
+  const sides = rows.map((r) => {
+    const n = (k: (d: Death) => boolean): string => { const v = [0, 1].map((o) => r.rs.map((x) => x.deaths.filter((d) => d.owner === o && k(d)).length)); const m = v.map((x) => x.reduce((p, q) => p + q, 0) / x.length); const dif = v[0].map((x, i) => x - v[1][i]); const md = m[0] - m[1]; const se = Math.sqrt(dif.reduce((p, q) => p + (q - md) ** 2, 0) / Math.max(1, dif.length - 1) / dif.length); return `${num(m[0], 1)} / ${num(m[1], 1)} (${num(md, 1)} ±${num(se, 1)})`; };
+    return [r.name, r.variant, n(() => true), n((d) => d.weapon.startsWith('howitzer')), n((d) => d.id === 'howitzer'), n((d) => d.id === 'howitzer' && d.weapon.startsWith('howitzer'))];
+  });
+  const c = layout(['west / east per run (difference ±se)', 'variant', 'units lost', 'lost to howitzers', 'howitzers lost', '.. to howitzers'], sides, [true, true]);
+  return `${a}\n\n${b}\n\n${c}`;
 }

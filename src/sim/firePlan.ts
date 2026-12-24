@@ -1,9 +1,10 @@
 import { countFire, FIRE, FIRE_AB, FIRE_COUNT, missionLive, type FireBoard, type FireMission, type FireShape } from './fireTable';
-import { steadyWorth } from './artilleryAim';
-import { hqFires, mainEffort, mayTake, missionOf, onOwnRoute, openMission, placeOf, placeSeen, reaches, shellsOf, stepFire, worthNear } from './fireMission';
+import { aimAhead, steadyWorth } from './artilleryAim';
+import { fixHalfM } from './fireCounter';
+import { bridgeOnOwnRoute, friendWithin, hqFires, mainEffort, mayTake, missionOf, onOwnRoute, openMission, placeOf, placeSeen, placeSigma, reaches, safeM, shellsOf, stepFire, worthNear } from './fireMission';
+import { eyesNeeded } from './observation';
 import { shifted } from './sectorContact';
 import { hostileMask } from './spatial';
-import { unitValue } from './strength';
 import { supplyBinds } from './supplyBudget';
 import { enemyFeedRoute, vulnerablePoints } from './supplyLines';
 import type { Task } from './tasks';
@@ -32,22 +33,66 @@ export function across(c: V2, dir: number, wide: number, halfW: number): FireSha
   return { a: { x: c.x - dx, z: c.z - dz }, b: { x: c.x + dx, z: c.z + dz }, halfW };
 }
 
+// ---------------------------------------------------------------- what a mission is laid on
+
+const SC_AIM: Unit[] = [];
+interface Bin { x: number; z: number; v: number }
+const put = (bins: Map<number, Bin>, at: V2, v: number): void => {
+  const key = Math.floor(at.x / FIRE.binM) * 4096 + Math.floor(at.z / FIRE.binM);
+  const c = bins.get(key) ?? { x: 0, z: 0, v: 0 };
+  c.x += at.x * v; c.z += at.z * v; c.v += v;
+  bins.set(key, c);
+};
+/** The bins worth `min` and more, best first, that at least half of one battery reaches now and that lie clear of our own troops: what cannot be fired is dropped here, not at the gun. */
+function places(world: World, f: Faction, b: FireBoard, bins: Map<number, Bin>, min: number, n: number): V2[] {
+  const out: V2[] = [];
+  for (const [, c] of [...bins].filter(([, x]) => x.v >= min).sort((q, r) => r[1].v - q[1].v || q[0] - r[0])) {
+    const at = { x: c.x / c.v, z: c.z / c.v };
+    if (!b.batteries.some((t) => !t.counter && t.guns.length > 0 && t.guns.filter((id) => { const u = world.unitAlive(id); return !!u && reaches(world, u, at); }).length * 2 >= t.guns.length)) continue;
+    const eyes = placeSeen(world, f.id, at);
+    if (!eyes && eyesNeeded()) continue;
+    if (friendWithin(world, f.id, at, safeM(placeSigma(FIRE.planRangeM, eyes, false, 0))) || bridgeOnOwnRoute(world, f, at)) continue;
+    out.push(at);
+    if (out.length === n) break;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- defensive fire
+
+/** Known enemy foot round the head of a mass; one on the move is met flightS ahead on its way. */
+function defSpots(world: World, f: Faction, b: FireBoard, c: V2): V2[] {
+  const bins = new Map<number, Bin>();
+  for (const u of world.spatial.queryOwners(c.x, c.z, FIRE.defWideM, hostileMask(world, f.id), SC_AIM)) {
+    if (u.hp <= 0 || u.def.kind === 'vehicle') continue;
+    const v = steadyWorth(u);
+    const at = v > 0 ? placeOf(world, f.id, u) : null;
+    if (at) put(bins, u.moving && at === u.pos ? aimAhead(u, u.speedNow * FIRE.flightS) : at, v);
+  }
+  return places(world, f, b, bins, FIRE.massWorth, FIRE.prepSpots);
+}
 
 function planDefensive(world: World, f: Faction, b: FireBoard): void {
   const threats = f.command.defence?.threats ?? [];
   for (const k of Object.keys(b.defended)) if (!threats.some((t) => t.id === Number(k))) delete b.defended[Number(k)];
   for (const t of [...threats].sort((p, q) => q.level - p.level || q.strength - p.strength || p.id - q.id)) {
-    if (t.confirmedAt <= 0 || live(b, 'defensive', t.id)) continue;
-    const s = f.command.sectors?.list.find((x) => x.id === t.centre);
+    if (t.confirmedAt <= 0) continue;
     const lead = t.leadPos ?? t.pos;
+    const m = live(b, 'defensive', t.id);
+    if (m) {
+      // The mass moves: its places are laid again; when there is none left the guns are free.
+      if (world.time - (b.respotAt ?? -1e9) < FIRE.respotS) continue;
+      b.respotAt = world.time;
+      const spots = defSpots(world, f, b, lead);
+      if (spots.length > 0) { m.spots = spots; b.spotsAt = world.time; } else if (world.time - (b.spotsAt ?? m.openedAt) >= FIRE.liftS && world.time - m.openedAt >= FIRE.liftS) m.until = Math.min(m.until, world.time);
+      continue;
+    }
+    const s = f.command.sectors?.list.find((x) => x.id === t.centre);
     if (t.level < 2 && !(t.level === 1 && t.closing > 0 && s && dist(lead, s.standMid) <= FIRE.defNearM)) continue;
-    const go = Math.max(0, t.closing) * FIRE.flightS;
-    const c = { x: lead.x + Math.cos(t.dir) * go, z: lead.z + Math.sin(t.dir) * go };
-    // (at a mass somebody sees or remembers: where nobody has looked, the guns do better at targets of their own)
-    if (worthNear(world, f.id, c, FIRE.defWideM * 0.75) < FIRE.massWorth) continue;
-    if (t.level < 3 && world.time - (b.defended[t.id] ?? -Infinity) < FIRE.kinds.defensive.maxS + FIRE.defRestS && !placeSeen(world, f.id, c)) continue;
-    if (openMission(world, f, { kind: 'defensive', shape: across(c, t.dir, FIRE.defWideM, FIRE.defHalfM), ref: t.id }).ok) b.defended[t.id] = world.time;
+    if (t.level < 3 && world.time - (b.defended[t.id] ?? -Infinity) < FIRE.kinds.defensive.maxS + FIRE.defRestS && !placeSeen(world, f.id, lead)) continue;
+    const spots = defSpots(world, f, b, lead);
+    if (spots.length === 0) continue;
+    if (openMission(world, f, { kind: 'defensive', shape: { a: spots[0], b: spots[0], halfW: FIRE.defHalfM }, spots, ref: t.id }).ok) b.defended[t.id] = world.time;
   }
 }
 
@@ -55,40 +100,45 @@ function planDefensive(world: World, f: Faction, b: FireBoard): void {
 
 const bodyOf = (world: World, t: Task): Unit[] => (t.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u);
 
-const SC_PREP: Unit[] = [];
-/** The best places to prepare: known enemies near the way, in 60 m squares by value. */
-function prepSpots(world: World, f: Faction, t: Task): V2[] {
-  const bins = new Map<number, { x: number; z: number; v: number }>();
+/**
+ * What a preparation is laid on: THE PLACE TO BE TAKEN, not a mass on the road. Enemy foot and guns that stand (dug in, in
+ * houses, in line) round the objective, then those on the way to it, and the enemy's works there, which are on everybody's map.
+ */
+function prepSpots(world: World, f: Faction, b: FireBoard, t: Task): V2[] {
+  const bins = new Map<number, Bin>();
   const seen = new Set<number>();
   const pts = t.axis!;
+  const goal = pts[pts.length - 1];
+  const add = (c: V2, r: number, mul: number): void => {
+    for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC_AIM)) {
+      if (u.hp <= 0 || seen.has(u.id) || u.moving || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
+      const at = placeOf(world, f.id, u);
+      if (!at || dist(at, c) > r) continue;
+      seen.add(u.id);
+      put(bins, at, mul);
+    }
+    for (const w of world.forts) {
+      if (seen.has(-1 - w.id) || w.kind === 'pontoon' || w.progress < 1 || !world.isHostile(f.id, w.owner) || dist(w.pos, c) > r) continue;
+      seen.add(-1 - w.id);
+      put(bins, w.pos, mul * FIRE.prepWorkWorth);
+    }
+  };
+  add(goal, FIRE.prepPlaceM, FIRE.prepPlaceMul);
   for (let i = 1; i < pts.length; i++) {
     const n = Math.max(1, Math.ceil(dist(pts[i - 1], pts[i]) / FIRE.prepNearM));
-    for (let k = 0; k <= n; k++) {
-      const p = { x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / n, z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * k) / n };
-      for (const u of world.spatial.queryOwners(p.x, p.z, FIRE.prepNearM, hostileMask(world, f.id), SC_PREP)) {
-        if (u.hp <= 0 || seen.has(u.id) || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
-        const at = placeOf(world, f.id, u);
-        if (!at || dist(at, p) > FIRE.prepNearM) continue;
-        seen.add(u.id);
-        const v = unitValue(u) * steadyWorth(u);
-        const key = Math.floor(at.x / 60) * 4096 + Math.floor(at.z / 60);
-        const c = bins.get(key) ?? { x: 0, z: 0, v: 0 };
-        c.x += at.x * v; c.z += at.z * v; c.v += v;
-        bins.set(key, c);
-      }
-    }
+    for (let k = 0; k <= n; k++) add({ x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / n, z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * k) / n }, FIRE.prepNearM, 1);
   }
-  return [...bins].filter(([, c]) => c.v > 0).sort((p, q) => q[1].v - p[1].v || p[0] - q[0]).slice(0, FIRE.prepSpots * 3).map(([, c]) => ({ x: c.x / c.v, z: c.z / c.v })).filter((q) => worthNear(world, f.id, q, FIRE.prepMassM) >= FIRE.massWorth);
+  return places(world, f, b, bins, FIRE.prepWorth, FIRE.prepSpots);
 }
 
 function planPreparation(world: World, f: Faction, b: FireBoard): void {
   for (const t of f.command.tasks.list) {
     if (t.state !== 'forming' || t.prepUntil !== undefined || !mainEffort(f, t)) continue;
     const us = bodyOf(world, t);
-    if (us.length === 0 || us.filter((u) => dist(u.pos, t.axis![0]) <= FIRE.prepTailM).length < us.length * FIRE.prepPresent) continue;
+    if (us.length === 0 || (world.time - t.issuedAt < FIRE.prepAfterS && us.filter((u) => dist(u.pos, t.axis![0]) <= FIRE.prepTailM).length < us.length * FIRE.prepPresent)) continue;
     if (!b.batteries.some((x) => { const m = missionOf(b, x.mission); return !m || !missionLive(m) || mayTake(f, 'preparation', m); })) continue; // busy: asked again next second
     if (!spareShells(world, b, FIRE.kinds.preparation.rounds + FIRE.kinds.preparation.reserve)) { countFire(FIRE_COUNT.refused, 'preparation:shells'); continue; }
-    const spots = prepSpots(world, f, t).filter((p) => b.batteries.some((x) => x.guns.length > 0 && x.guns.filter((id) => { const u = world.unitAlive(id); return !!u && reaches(world, u, p); }).length * 2 >= x.guns.length)).slice(0, FIRE.prepSpots);
+    const spots = prepSpots(world, f, b, t);
     if (spots.length === 0) continue;
     const r = openMission(world, f, { kind: 'preparation', shape: { a: spots[0], b: spots[0], halfW: 20 }, spots, ref: t.id });
     if (r.ok) t.prepUntil = world.time + FIRE.prepS;
@@ -150,14 +200,14 @@ const endRoll = (m: FireMission, world: World): void => { m.until = Math.min(m.u
 // ---------------------------------------------------------------- counter-battery and interdiction
 
 function planCounterBattery(world: World, f: Faction, b: FireBoard): void {
-  b.shelled = b.shelled.filter((x) => world.time - x.at < FIRE.cbRestS);
   if (live(b, 'counterBattery')) return;
-  for (const r of world.batteryReveals) {
-    if (r.until <= world.time || !world.isHostile(f.id, r.by) || b.shelled.some((x) => dist(x.p, r.pos) < FIRE.cbR * 3)) continue;
-    const res = openMission(world, f, { kind: 'counterBattery', shape: { a: r.pos, b: r.pos, halfW: FIRE.cbR } });
-    // (one that cannot be fired is asked again after cbAskS, not every second)
-    b.shelled.push({ p: { ...r.pos }, at: res.ok ? world.time : world.time - FIRE.cbRestS + FIRE.cbAskS });
-    if (res.ok) return;
+  for (const x of [...b.fixes].sort((p, q) => q.n - p.n || q.at - p.at)) {
+    // (again only when it has fired since: a battery that has gone is not shelled)
+    if (x.n < FIRE.counter.minFixes || x.at <= x.shelledAt + FIRE.kinds.counterBattery.maxS / 2) continue;
+    if (!b.batteries.some((t) => t.guns.some((id) => { const u = world.unitAlive(id); return !!u && u.setup === 'set' && reaches(world, u, x.p); }))) continue;
+    if (eyesNeeded() && !placeSeen(world, f.id, x.p)) { countFire(FIRE_COUNT.refused, 'counterBattery:unseen'); continue; }
+    const res = openMission(world, f, { kind: 'counterBattery', shape: { a: { ...x.p }, b: { ...x.p }, halfW: fixHalfM(x.n) } });
+    if (res.ok) { x.shelledAt = world.time; return; }
   }
 }
 

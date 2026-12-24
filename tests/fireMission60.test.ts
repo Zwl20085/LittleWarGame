@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { applyDrawn } from '../src/sim/commands/drawn';
-import { updateProjectiles, updateWeapons } from '../src/sim/combat';
+import { selectTarget, updateProjectiles, updateWeapons } from '../src/sim/combat';
 import { DISPERSION } from '../src/sim/config';
 import { bridgeOnOwnRoute, cancelMission, fireBoard, groupSize, onOwnRoute, openMission, placeOf, placeSigma, safeM, shellsOf, stepFire, worthNear } from '../src/sim/fireMission';
 import { across, prepHolds, thinkFire } from '../src/sim/firePlan';
 import { aimPoints, createFireBoard, FIRE, FIRE_AB, resetFireCount, type FireMission } from '../src/sim/fireTable';
 import { knowledgeOf, OBSERVE, OBSERVE_AB } from '../src/sim/observation';
+import { OPS } from '../src/sim/operations';
 import type { Match } from '../src/sim/sim';
 import { SUPPLY_ECON } from '../src/sim/supplyTable';
 import { TACTICS } from '../src/sim/tacticsTable';
@@ -24,10 +25,13 @@ const f = openField(data);
 const w = f.world;
 const me = w.factions[0];
 const AB = { ...FIRE_AB };
+const EYES = { ...OBSERVE_AB };
 beforeEach(() => { FIRE_AB.hq = true; clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
-afterEach(() => { Object.assign(FIRE_AB, AB); OBSERVE_AB.guns = false; });
+afterEach(() => { Object.assign(FIRE_AB, AB); Object.assign(OBSERVE_AB, EYES); });
 
 const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => squad(f, owner, id, at(f, x, z));
+/** A squad of ours that sees the ground at x 110 from outside the safe distance. */
+const eye = (): Unit => put('infantry', 13);
 /** `n` howitzers set up, 40 m apart, in the group. */
 function battery(n: number, x = -110): Unit[] {
   const out = Array.from({ length: n }, (_, i) => put('howitzer', x, (i - (n - 1) / 2) * 25));
@@ -188,6 +192,7 @@ describe('group and missions', () => {
     battery(5);
     const p = at(f, 110);
     const men = [put('infantry', 105, 0, 1), put('infantry', 115, 8, 1)];
+    eye();
     w.spatial.rebuild(w.aliveUnits);
     for (const u of men) w.visibleTo[me.id].add(u.id);
     const worth = (): number => worthNear(w, me.id, p, FIRE.pointM);
@@ -205,6 +210,7 @@ describe('group and missions', () => {
     w.visibleTo[me.id].clear();
   });
   it('a player mission takes the battery from an HQ mission', () => {
+    eye();
     battery(5);
     const p = at(f, 110);
     const low = openMission(w, me, { kind: 'counterBattery', shape: { a: p, b: p, halfW: 60 } });
@@ -234,12 +240,14 @@ describe('group and missions', () => {
   });
   it('with the automatic off the HQ opens nothing', () => {
     battery(5);
-    w.batteryReveals.push({ pos: at(f, 110), until: w.time + 200, by: 1 });
+    eye();
+    w.spatial.rebuild(w.aliveUnits);
+    const heard = (): void => { w.batteryReveals.length = 0; w.batteryReveals.push({ pos: at(f, 110), until: w.time + OPS.batteryRevealSeconds, by: 1 }); };
     fireBoard(me).auto = false;
     for (let i = 0; i < 5; i++) { w.tick += w.tickHz; thinkFire(w, me); }
     expect(fireBoard(me).missions.length).toBe(0);
     fireBoard(me).auto = true;
-    for (let i = 0; i < 5; i++) { w.tick += w.tickHz; thinkFire(w, me); }
+    for (let i = 0; i < 5; i++) { w.tick += w.tickHz; heard(); thinkFire(w, me); }
     expect(fireBoard(me).missions.map((m) => m.kind)).toContain('counterBattery');
     w.batteryReveals.length = 0;
   });
@@ -254,6 +262,7 @@ describe('H-hour', () => {
     return t;
   };
   it('waits while the preparation falls, never more than prepMaxS after the body is ready', () => {
+    eye();
     battery(5);
     const t = axis(false);
     const p = at(f, 110);
@@ -300,8 +309,66 @@ describe('H-hour', () => {
   });
 });
 
-describe('observation (off by default)', () => {
-  it('ships off', () => { expect(OBSERVE_AB.guns).toBe(false); });
+describe('guns fire only at what is seen (the owner, 2026-12-24)', () => {
+  /** A gun of its own aim with an enemy squad in range; one step of its weapon after picking a target. */
+  const gun = (id: string, x: number): Unit => { const u = put(id, x); u.setup = 'set'; u.ammo = 1; u.moving = false; return u; };
+  const mass = (): Unit[] => { const es = [put('infantry', 100, -10, 1), put('infantry', 100, 0, 1), put('infantry', 100, 10, 1)]; w.spatial.rebuild(w.aliveUnits); return es; };
+  const shoot = (u: Unit, s: number): number => { const a = u.ammo; for (let i = 0; i < s * w.tickHz; i++) { w.tick++; updateWeapons(w, u); } return a - u.ammo; };
+  it('ships strict: sight now, the memory variant off', () => { expect(EYES).toEqual({ guns: true, memory: false }); });
+  for (const [id, x] of [['howitzer', -110], ['mortar', -60]] as const) it(`${id}: no target it does not see, in open mode too, however lately it was seen; one it sees; none again when sight is lost`, () => {
+    expect(w.config.infoMode).toBe('open');
+    const u = gun(id, x);
+    const es = mass();
+    w.visibleTo[0].clear();
+    for (const e of es) w.lastSeen[0].set(e.id, { tick: w.tick, pos: { ...e.pos } });
+    selectTarget(w, u, null);
+    expect(u.targetId).toBeNull();
+    for (const e of es) w.visibleTo[0].add(e.id);
+    selectTarget(w, u, null);
+    expect(u.targetId).not.toBeNull();
+    expect(shoot(u, 30)).toBeGreaterThan(0);
+    // The round in the air flies on; the next one is not fired, though the target is still the gun's.
+    const air = w.projectiles.length;
+    expect(air).toBeGreaterThan(0);
+    w.visibleTo[0].clear();
+    expect(shoot(u, 60)).toBe(0);
+    expect(w.projectiles.length).toBe(air);
+    w.projectiles.length = 0;
+  });
+  it('the memory variant fires at what was seen a moment ago', () => {
+    const u = gun('howitzer', -110);
+    const es = mass();
+    w.visibleTo[0].clear();
+    for (const e of es) w.lastSeen[0].set(e.id, { tick: w.tick, pos: { ...e.pos } });
+    OBSERVE_AB.memory = true;
+    selectTarget(w, u, null);
+    expect(u.targetId).not.toBeNull();
+  });
+  it('an HQ mission needs eyes on the place, and stops when they are gone; the player\'s barrage does not', () => {
+    battery(5);
+    const p = at(f, 110);
+    const spec = { kind: 'counterBattery', shape: { a: p, b: p, halfW: 10 } } as const;
+    expect(openMission(w, me, spec)).toEqual({ ok: false, reason: 'UNSEEN' });
+    const o = eye();
+    w.spatial.rebuild(w.aliveUnits);
+    const r = openMission(w, me, spec);
+    if (!r.ok) throw new Error(r.reason);
+    for (let i = 0; i < 40 && r.mission.fired === 0; i++) run(1);
+    expect(r.mission.fired).toBeGreaterThan(0);
+    o.hp = 0;
+    run(1);
+    const n = r.mission.fired;
+    run(20);
+    expect(r.mission.fired).toBe(n);
+    expect(r.mission.state).not.toBe('firing');
+    const m = order(p);
+    run(40);
+    expect(m.observed).toBe(false);
+    expect(m.fired).toBeGreaterThan(0);
+  });
+});
+
+describe('what is remembered (for planning)', () => {
   it('seen, remembered by posture, then nothing', () => {
     const e = put('infantry', 100, 0, 1);
     e.moving = true;

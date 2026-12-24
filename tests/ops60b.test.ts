@@ -64,6 +64,7 @@ const axisStep = (world: World, f: Faction, s = 2): void => { world.tick += s * 
 afterEach(() => {
   Object.assign(SECTOR_AB, { on: true, axes: true, pincer: true, oneChooser: true, shoulders: true, pin: true, rings: true, exploit: true, pockets: true });
   DEFENCE_AB.on = true;
+  DEFENCE.frontsHoldByPress = true;
 });
 
 /** A confirmed threat opposite the sector at `z`, then a penetration: the sector has given way `back` m and the mass stands inside our line. */
@@ -551,6 +552,10 @@ describe('who may attack while a threat stands (group 2 tuning)', () => {
     expect(pressLevel(f)).toBe(0);
     // The fronts do not attack on their own (level frontsHoldLevel), finish offensive included unless the side dwarfs its target.
     const front = f.fronts[0];
+    // (DEFENCE.frontsHoldByPress, the whole-war round: the fronts read the same level as the HQ's operations, so a
+    // line that merely stands opposite holds neither; the rule of group 2 is the switch off)
+    expect(frontMayAttack(world, f, front)).toBe(true);
+    DEFENCE.frontsHoldByPress = false;
     expect(frontMayAttack(world, f, front)).toBe(false);
     f.command.finishTarget = 1;
     f.command.finisher = true;
@@ -560,6 +565,7 @@ describe('who may attack while a threat stands (group 2 tuning)', () => {
     expect(frontMayAttack(world, f, front)).toBe(true);
     f.command.finisher = false;
     f.command.finishTarget = -1;
+    DEFENCE.frontsHoldByPress = true;
     // The HQ may still open an operation of its own.
     f.command.sectors!.axisNextAt = 0;
     thinkAxes(world, f);

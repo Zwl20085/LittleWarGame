@@ -50,6 +50,14 @@ export const HQ_OPS = {
   /** Next look after something was opened (s; AXES.everyS after a refusal). */
   everyS: 12,
   /** THE OPERATIONAL RESERVE TAKES THE REST: a front's fit free units that no operation took stand in its reserve (defence.ts), up to this many; the HQ's operations draw on a reserve that is held. */
+  /**
+   * A HOME ALARM stops the HQ's operations (and recalls every axis) only for a breach of the capital or a forecast
+   * attack worth this share of the side's army (DefenceBoard.army); 0: any alarm, as before. The home guard and the
+   * recalled groups answer the alarm either way. The whole war of 2026-12-24 (scripts/lab/trace, seed 7): with the
+   * threat ladder no longer in the way the alarm was the first reason for an idle HQ (141 of 329 idle looks of the
+   * four sides in 200 - 640 s), raised by a forecast of 150 (two squads) against armies of 300 units.
+   */
+  homeAlarmShare: 0.1,
   restToReserve: true,
   reserveMax: 40,
   /** A shoulder post grows with the known enemy on its wall: units for value x shoulderRatio (neck.ts NECK.shoulderUnits at least, shoulderMax at most), enemy counted within shoulderPressM. */

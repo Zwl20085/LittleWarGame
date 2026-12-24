@@ -90,9 +90,12 @@ export const FIRE = {
   flightS: 10,
   /** PREPARATION: opened when this share of a main effort is within prepTailM of its tail (before drawnAxis calls it ready: AXIS.formBodyShare); known enemies within prepNearM of its way, the prepSpots best of them; H-hour waits prepS, never more than prepMaxS after the body is ready (owner default 5). */
   prepPresent: 0.45,
+  /** ... or it has been gathering this long (s): the body leaves by the clock or by its own slots as well. */
+  prepAfterS: 20,
   prepTailM: 200,
   prepNearM: 150,
   prepSpots: 3,
+  prepForce: 16,
   prepMassM: 60,
   prepS: 45,
   prepMaxS: 60,
@@ -107,6 +110,30 @@ export const FIRE = {
   cbR: 30,
   cbRestS: 60,
   cbAskS: 10,
+  /**
+   * THE COUNTER-BATTERY (fireCounter.ts). Fixes within mergeM are one battery, their mean over the last meanN, forgotten after
+   * keepS; shelled from minFixes on, in a square of the error left (never under minHalfM), again only when it has fired since.
+   * The forward battery: share of the howitzers within guns[0..1], of a side with fromHowitzers; backM behind the stand line of a
+   * manned sector without threat (none level 2 within threatM), sideM off its middle, enemyM from enemy ground; it shifts by shiftM
+   * after shiftRounds, for a fix in reach after moveS, never farther than tripM, and goes forward at all only where it reaches a fix; falls back fallBackM and waits calmS when its sector gives.
+   */
+  counter: {
+    mergeM: 90, meanN: 6, keepS: 60, minFixes: 2, minHalfM: 20,
+    fromHowitzers: 8, share: 0.3, guns: [4, 6] as readonly number[],
+    backM: [110, 150] as readonly number[], sideM: [0, -80, 80, -160, 160] as readonly number[], enemyM: 90, threatM: 400, eyesM: 120,
+    shiftM: 200, shiftRounds: 6, moveS: 40, fallBackM: 250, calmS: 45,
+    fixWorth: 5, hiddenWorth: 4, tripWorth: 0.02, tripM: 700,
+  },
+  /** What a preparation is laid on: enemy positions that stand within prepPlaceM of the place to be taken (worth x prepPlaceMul) or prepNearM of the way to it, and works there. */
+  prepPlaceM: 180,
+  prepPlaceMul: 2,
+  prepWorkWorth: 0.5,
+  prepWorth: 1,
+  /** Places of a defensive mission: the binM squares of worth round the head of the mass; laid again every respotS while it fires. */
+  binM: 60,
+  /** Range the scatter is reckoned for while planning (m). */
+  planRangeM: 420,
+  respotS: 5,
   /** INTERDICTION: after quietS with nothing to shoot at, with more than this share of a load; the enemy's feed route is asked every routeS; a bridge within routeKeepM of a planned way of our own is left alone (owner default 7). */
   quietS: 20,
   quietAmmo: 0.6,
@@ -125,6 +152,9 @@ export const FIRE = {
  */
 export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
 
+/** Lab: the sides (bit f = faction f) whose HQ fires missions of its own, so that one side can be compared with the other. */
+export const FIRE_LAB = { sides: 255 };
+
 /** Lab / test counters (reset by the caller): missions opened, rounds fired and missions refused, by kind or reason. */
 export const FIRE_COUNT = { opened: {} as Record<string, number>, rounds: {} as Record<string, number>, refused: {} as Record<string, number>, tooNear: 0, holdS: 0, holds: 0 };
 export function resetFireCount(): void {
@@ -134,13 +164,13 @@ export const countFire = (m: Record<string, number>, k: string): void => { m[k] 
 
 /** A line a - b, halfW to each side; a = b: a circle (a square of aim points) of radius halfW. */
 export interface FireShape { a: V2; b: V2; halfW: number }
-export type FireFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF';
+export type FireFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'UNSEEN';
 
 export interface FireMission {
   readonly id: number;
   readonly kind: FireKind;
   shape: FireShape;
-  /** Preparation: separate places instead of the shape's own aim points. */
+  /** Preparation, defensive: separate places instead of the shape's own aim points. */
   spots?: V2[];
   /** Rounds a gun, of the whole mission (set when a battery takes it), and fired. */
   readonly perGun: number;
@@ -161,6 +191,9 @@ export interface FireMission {
   readonly ref?: number;
 }
 
+/** An enemy battery located by sound (fireCounter.ts): mean place, shots it is made of (at most FIRE.counter.meanN), last heard, last shelled. */
+export interface Fix { p: V2; n: number; at: number; shelledAt: number }
+
 export interface Battery {
   readonly id: number;
   guns: number[];
@@ -170,9 +203,15 @@ export interface Battery {
   mission: number | null;
   /** Since when none of its guns has had anything to shoot at. */
   quietAt: number;
+  /** The forward battery (fireCounter.ts): the sector it stands behind (undefined: none, it is back or on its way), and not forward again before calmAt. */
+  counter?: boolean;
+  sector?: number;
+  calmAt?: number;
 }
 
 export interface FireBoard {
+  /** The faction. */
+  readonly side: number;
   seq: number;
   missions: FireMission[];
   batteries: Battery[];
@@ -188,11 +227,14 @@ export interface FireBoard {
   routeAt: number;
   /** Threat record -> when its last defensive mission was opened. */
   defended: Record<number, number>;
-  /** Sound-ranged places already shelled. */
-  shelled: { p: V2; at: number }[];
+  respotAt?: number;
+  spotsAt?: number;
+  /** Enemy batteries located by sound, and the last shot taken in. */
+  fixes: Fix[];
+  fixAt: number;
 }
 
-export const createFireBoard = (): FireBoard => ({ seq: 1, missions: [], batteries: [], taskId: 0, auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, routeAt: 0, defended: {}, shelled: [] });
+export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, missions: [], batteries: [], taskId: 0, auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, routeAt: 0, defended: {}, fixes: [], fixAt: -1e9 });
 export const missionLive = (m: FireMission): boolean => m.state === 'waiting' || m.state === 'firing';
 
 /** What a gun of the group is to fire at next (Unit.fireOrder; sim side only). */

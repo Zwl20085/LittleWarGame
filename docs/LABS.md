@@ -296,8 +296,8 @@ The command scenarios take 9 - 25 s of wall time a run, so run one a command wit
 `axis-prepared` (6 howitzers a side, so each HQ has an artillery group) and `defensive-fire` (only the weaker East has guns). The table's
 column "fire missions (rounds)" gives missions opened and rounds fired by kind, both sides together, and how long a ready main effort
 waited for its preparation. The HQ's own missions ship off: `--ab FIRE_AB.hq=on` turns
-them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.guns=on` lets guns
-fire only at what their side sees or remembers. They take 25 s and more a run: start with `--n 4`.
+them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.memory=on` lets guns also
+fire at what their side remembers (as shipped: only at what it sees), `OBSERVE_AB.guns=off` at everything. They take 25 s and more a run: start with `--n 4`.
 
 ### Family "supply"
 
@@ -358,6 +358,54 @@ supply at all; in "supply" no HQ (a front never moves, and nobody deals with an 
 crossing), no fire on the burning fronts (a unit in a firefight takes nothing from a truck in the
 game: the lab's burn does not set that state), no town stocks nearer the front, no losses of trucks
 to raids. Sizes are capped (320 units command, 480 supply) to keep a run in seconds.
+
+### Family "breakthrough": the local breakthrough drill
+
+`scripts/lab/breakthrough/` (scenario.ts, run.ts, report.ts), scenarios `scripts/lab/scenarios/breakthrough/ladder.json`.
+ONE local attack on 1,200 m of front, forces in the class mix of a war at minutes 6 to 10 (30 defending units; 30, 60
+or 90 attacking ones), 300 s, 4 seeds by default. West attacks east. Ground: level, 2800 x 1600 m; each side a column
+of three villages 300 m from the middle, one place 650 m deep, the capital at 1,250 m. The defender's line stands at
+x +100, the attacker's start line at x -200. The run is `sim.step` frozen as the command lab is (nothing produced,
+treasuries and ammunition put back every second; `"realSupply": true` leaves the ammunition alone).
+
+**The ladder** separates the fight from command. Each rung adds one layer; the rung at which the breakthrough dies
+names the layer at fault:
+
+| Rung | Scenario | Adds |
+|---|---|---|
+| 1 | `bt-r1` | the fight alone: the attacker formed in a block 300 m off, one drawn arrow naming every attacking unit (`openAxisTask`, `manual`); the defender a standing line (hold-here orders), no trenches, guns or reserve |
+| 2 | `bt-r2` | finished trench bays under the defender's line (the sites `layoutDefenceLine` gives a `trench1` line) |
+| 3 | `bt-r3` | the defender's mortar and two howitzers |
+| 4 | `bt-r4` | the defender's HQ commands its line (no hold orders), with a local reserve (4 squads, 2 tanks) and its ladder |
+| 5 | `bt-r5` | the attacker's HQ commands instead of the arrow (same block); `bt-r5o`: the HQ's own call ordered at 5 s (`sectorAxis.openSingle`): it executes, it does not choose |
+| 6 | `bt-r6` | the attacker starts where a war has it: 55 % along the line, the rest at its places |
+| 7 | `bt-r7` | the wide ground (3,000 m of line) with both sides' neighbours on both flanks |
+
+Groups: `breakthrough` (1:1), `bt2` (`bt-r1-2to1` ...), `bt3` (3:1). Every layer is also a scenario key (`trenches`,
+`defArty`, `defLive`, `defReserve`, `attacker`: arrow / single / hq, `gather`, `neighbours`, `atkArty`), so one layer can
+be switched by itself; `--ab` / `--set` work as in every family.
+
+**Sensors** (read only; sampled every second, series every 2 s):
+- the funnel per attacking unit, with times: present, assigned, on its way, formed, over the start line, within 400 m,
+  in range, has a target, fires, enters the line, past it, at a place; and for the units that went no further the
+  reason, in unit-seconds;
+- why a unit short of the line is not going forward, first match: routing, pinned, the movement layer's wait
+  (`goalState`: halt, column, queue, setup, stall, stopped, blocked), its task forming, its party's `holds`, on its slot
+  while the party's line stands (posture / mode / reason), its front's state, its status. Before " | ": who owns it;
+- every goal jump over 60 m with who made it (`file:line` of the caller of `moveTo`, by an accessor on `Unit.dest`),
+  changes of owner;
+- lead, median and tail of the attack, its width, units firing at once, the local strength ratio in 100 m cells of the
+  contact line against the nominal one;
+- morale, suppression, rout events with place and cause, damage by class (the war recorder);
+- the defender: threat recognised, reserve moves / fires, units shifted into the lane, the gap in its line (width,
+  seconds open) and who went through; what the second echelon and the HQ did in the 90 s after the gap;
+- the states of the attacker's axis tasks and of the defender's ladder as time lines.
+
+**Output:** the result table, and in `LAB_BT_OUT` (default `.probe/6.0/breakthrough`) `/<LAB_BT_NAME or the first
+scenario>`: `report.html` (Chinese: the ladder table, an automatic summary, per scenario a top-down film strip every
+20 s, the funnel, the stop reasons ranked, the charts, the time lines) and `ladder.csv`, `funnel.csv`, `reasons.csv`,
+`series.csv`, `jumps.csv`, `jumpsBy.csv`, `tasks.csv`, `routs.csv`, `damage.csv`. One run takes 15 - 30 s; a rung of 4
+seeds about a minute on two threads: `LAB_BT_NAME=ladder npm run lab -- breakthrough --nocheck`.
 
 ## Whole wars and the war recorder
 

@@ -654,6 +654,10 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    overlay and ink redraws, draw calls and shader cost of the 6.0 visuals. Measured by short probes,
    not by long games.
 
+9. **Guns fire only at what is seen** (owner, 2026-12-24: "只打看得见的"). Mortars and howitzers, in open and fog mode alike,
+   need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
+   fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3, `OBSERVE_AB`).
+
 ## 9. Risks
 
 - Size: this is several times 5.1. Without stages it cannot be tested under the no-long-runs rule.

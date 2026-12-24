@@ -1,7 +1,7 @@
 import { deckShare } from './crossingTable';
 import { NECK, neckOf, shouldersWanted, depthAffordable } from './neck';
 import { hostileMask } from './spatial';
-import { DEFENCE, DEFENCE_AB, isCounterAxis, pressLevel, threatLevel, threatsOf } from './defenceTable';
+import { DEFENCE, DEFENCE_AB, frontsHoldLevel, isCounterAxis, pressLevel, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask, partyHeldFor, reinforceAxis, rerouteAxis } from './drawnAxis';
 import { BYPASS } from './bypassTable';
 import { envelopHolds, envelopRecalled, openEnvelop, planEnvelop, stepEnvelop } from './envelop';
@@ -9,8 +9,8 @@ import { thinkPockets } from './pocketCommand';
 import { DRAWN_AB } from './drawnOrders';
 import { shifted } from './sectorContact';
 import { countSector, reserveLent, SECTOR_AB, SECTORS } from './sectorTable';
-import { atPost, SUPPORT } from './supportPosts';
-import { attackForce, sectorsOf, type AxisOp, type Sector } from './sectors';
+import { atPost, gunFree, gunHadHolder, gunTaken, SUPPORT } from './supportPosts';
+import { adoptGun, attackForce, sectorsOf, type AxisOp, type Sector } from './sectors';
 import { strengthAt, unitValue } from './strength';
 import { capacityOf, distToRoute, enemyFeedRoute, feedLossAt, feedRoute, type FeedRoute } from './supplyLines';
 import { bold, BOLD, boldnessOf, holdingUnits, massFor, HQ_OPS, opsAllowed } from './hqOps';
@@ -148,7 +148,7 @@ export function frontMayAttack(world: World, f: Faction, s: Front): boolean {
   // (Lab axis-river, equal armies: a two-sided match is a duel, the side a little ahead is the "finisher", and its
   // fronts went over the bridge at the enemy capital while a serious threat stood on their own line: the defender
   // lost 23 of 80 with the ladder on, 14 of them beyond the river, against 14 with it off.)
-  const held = DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && threatLevel(f) >= DEFENCE.frontsHoldLevel;
+  const held = DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && frontsHoldLevel(f) >= DEFENCE.frontsHoldLevel;
   // (envelopTable.frontsWait: while an envelopment is on its way to the junction the fronts wait, the finish offensive too)
   if (fin >= 0 && (s.targetCity === fin || f.command.finisher) && !(held && f.command.finishArmyRatio < DEFENCE.finishHoldRatio) && !envelopHolds(f)) return true;
   if (held) return false;
@@ -182,9 +182,16 @@ const orderedArm = (f: Faction, id: number): boolean => opsOf(f).some((o) => o.o
 const aiAxes = (f: Faction): Task[] => f.command.tasks.list.filter((t) => t.kind === 'axis' && t.manual === false && !taskOver(t) && !isCounterAxis(f, t.id) && !orderedArm(f, t.id) && t.shoulderOf === undefined && t.pocketId === undefined && t.reliefOf === undefined && t.reopen === undefined);
 
 /** May this HQ attack now? Not while it defends, contracts or has the enemy at its capital. */
+/** The home alarm that stops the HQ's own operations (hqOps.homeAlarmShare). */
+function homeStops(f: Faction): boolean {
+  const ht = f.command.homeThreat;
+  if (!ht.active) return false;
+  return !SECTOR_AB.ops || HQ_OPS.homeAlarmShare <= 0 || ht.breach || ht.enemy >= (f.command.defence?.army ?? 0) * HQ_OPS.homeAlarmShare;
+}
+
 function attacking(f: Faction): boolean {
   const k = f.directive.kind;
-  return (k === 'advance' || k === 'offensive') && !f.command.homeThreat.active;
+  return (k === 'advance' || k === 'offensive') && !homeStops(f);
 }
 
 /** The duel's trailer may still strike locally (HQ_OPS.contractCounter): contracting, not clearly the weaker, no alarm at home. */
@@ -1222,7 +1229,8 @@ function axisGuns(world: World, f: Faction): void {
     const t = mains.find((x) => x.id === g.task);
     const mine = !!u && u.intent?.owner === 'axis' && u.intent.missionId === g.task;
     if (!u || !t || !mine || u.routing || u.manual) {
-      if (u && mine) transfer(u, null, 'axisGun');
+      // (SUPPORT.oneHolder: straight to a sector that wants it, never through no holder at all)
+      if (u && mine && !(!u.routing && !u.manual && adoptGun(world, f, u))) transfer(u, null, 'axisGun');
       reg.delete(id);
       continue;
     }
@@ -1233,12 +1241,14 @@ function axisGuns(world: World, f: Faction): void {
     const have = n.get(t.id) ?? 0;
     if (have < SUPPORT.axisGuns) {
       const free = world.unitsOf(f.id).filter((u) => u.def.id === 'at_gun' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && u.fortId === null && u.taskId === undefined && !reg.has(u.id)
-        && (!u.intent || (u.intent.owner === 'reserve' && reserveLent.has(u))) && dist(u.pos, tail) <= SUPPORT.axisReachM)
+        && (!u.intent || (u.intent.owner === 'reserve' && reserveLent.has(u))) && gunFree(world, u, 'axis')
+        && dist(u.pos, tail) <= (SUPPORT.oneHolder && gunHadHolder(u) ? SUPPORT.axisNearM : SUPPORT.axisReachM))
         .sort((p, q) => dist(p.pos, tail) - dist(q.pos, tail) || p.id - q.id);
       for (const u of free.slice(0, SUPPORT.axisGuns - have)) {
         if (u.intent) transfer(u, null, 'axisGun');
         if (!transfer(u, { owner: 'axis', missionId: t.id, goal: { ...u.pos }, stance: 'march', mayHalt: 'free', successM: 20 }, 'axis')) continue;
         reg.set(u.id, { task: t.id, goal: { ...u.pos }, set: false });
+        gunTaken(world, u, 'axis');
         countSector('axisGunJoined');
       }
     }
@@ -1280,7 +1290,7 @@ export function thinkAxes(world: World, f: Faction): void {
   const live = aiAxes(f);
   const local = !attacking(f) && localCounter(world, f);
   if (!SECTOR_AB.on || !SECTOR_AB.axes || !DRAWN_AB.axes || !b || !dealt || (!attacking(f) && !local)) {
-    if (b && dealt) countSector(f.command.homeThreat.active ? 'axisIdle:homeAlarm' : `axisIdle:directive:${f.directive.kind}`);
+    if (b && dealt) countSector(homeStops(f) ? 'axisIdle:homeAlarm' : `axisIdle:directive:${f.directive.kind}`);
     for (const t of live) cancelAxisTask(world, f, t.id);
     return;
   }

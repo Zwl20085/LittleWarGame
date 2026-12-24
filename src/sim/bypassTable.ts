@@ -34,6 +34,13 @@ export const BYPASS = {
   wayRatio: 0.4,
   /** The way by the waypoint is at most this x the straight way from the body to the objective. */
   maxDetour: 1.5,
+  /**
+   * On its way to the waypoint the party's units march: they return fire and do not stop to fight (drawnAxis.planParties).
+   * OFF: measured on pocket-held (3 seeds, West / East lost): off 10 / 21, on 14 / 19, on with aroundM 300 11 / 14 and
+   * no ground gained at all. The way round a body lies within its fire (`aroundM` 170 from its edge): marching through
+   * it costs more than the fire fight it saves, and going round out of range is refused as too far (maxDetour).
+   */
+  marchThrough: false,
   clearM: 60,
   screenShare: 0.25,
   screenMin: 3,

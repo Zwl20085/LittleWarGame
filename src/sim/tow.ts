@@ -42,6 +42,8 @@ export const TOW = {
   pushMaxM: 80,
   /** The same goal while it pushes: within this (m). */
   pushGoalM: 12,
+  /** A gun of the HQ's artillery group on its way to its battery's post (fireCounter.ts: 110-150 m behind the line) stays behind its truck until an enemy is this near (m). */
+  fireGroupEnemyM: 170,
   /** Ticks between looks (as the motorised squad's). */
   lookTicks: 10,
 } as const;
@@ -110,7 +112,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
-  const threat = !back && knownNear(world, u, row.unlimberEnemyM, false);
+  const threat = !back && knownNear(world, u, u.intent?.owner === 'fire' ? Math.min(row.unlimberEnemyM, TOW.fireGroupEnemyM) : row.unlimberEnemyM, false);
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
   // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.

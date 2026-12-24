@@ -8,7 +8,7 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
  * with its HQ and front planners. Places are in metres from the map's middle: x toward faction 1's capital
  * (east), z along the line between the two sides.
  */
-export const MAPS = ['open', 'river', 'village', 'wide'] as const;
+export const MAPS = ['open', 'river', 'village', 'wide', 'hills'] as const;
 export type MapKind = (typeof MAPS)[number];
 export const SHAPES = ['blob', 'line'] as const;
 

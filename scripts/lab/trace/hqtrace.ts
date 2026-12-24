@@ -1,0 +1,118 @@
+import { readFileSync, writeSync } from 'node:fs';
+import { buildGameData } from '../../../src/data/loader';
+import { DEFENCE, pressLevel, threatsOf } from '../../../src/sim/defenceTable';
+import { ENVELOP } from '../../../src/sim/envelopTable';
+import { BOLD, HQ_OPS } from '../../../src/sim/hqOps';
+import { AXES } from '../../../src/sim/sectorAxis';
+import { frontMayAttack } from '../../../src/sim/sectorAxis';
+import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
+import { attackForce, sectorsOf } from '../../../src/sim/sectors';
+import { SECTORS } from '../../../src/sim/sectorTable';
+import { SUPPORT } from '../../../src/sim/supportPosts';
+import { createMatch, step } from '../../../src/sim/sim';
+import { hostileMask } from '../../../src/sim/spatial';
+import { taskOver } from '../../../src/sim/tasks';
+import type { Unit } from '../../../src/sim/types';
+
+/**
+ * HQ TRACE OF A WHOLE WAR (docs/LABS.md): the comparison war (4 AI sides, shipped size, seed 7 unless given) to
+ * `until` s, and from `from` s on, every `every` s, one block per side: what its HQ is doing. Not a lab scenario:
+ *   node scripts/lab/trace/run.mjs [--seed 7] [--from 200] [--until 840] [--every 30] [--side 0]
+ * Per side: units and infantry squads; infantry by who owns it (sector / reserve / axis / none ...) with the share
+ * moving and the share with an enemy within 400 m; the directive, boldness, threat levels; the operations and every
+ * axis task of the HQ (kind, state, units of need, the party's mode, why it holds, age); the fronts (order, posture,
+ * mode, units, may it attack); what the HQ counted since the last sample (SECTOR_COUNT is one table for all sides).
+ */
+const arg = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
+const seed = arg('seed', 7);
+const from = arg('from', 200);
+const until = arg('until', 840);
+const every = arg('every', 30);
+const only = arg('side', -1);
+// --set "DEFENCE.pressInShare=0;HQ_OPS.restToReserve=false": numbers and booleans of these tables
+const TABLES: Record<string, Record<string, unknown>> = { DEFENCE, HQ_OPS, BOLD, ENVELOP, AXES, SECTORS, SUPPORT };
+const setAt = process.argv.indexOf('--set');
+for (const kv of setAt >= 0 ? process.argv[setAt + 1].split(';').filter((x) => x) : []) {
+  const m = /^(\w+)\.(\w+)=(.+)$/.exec(kv.trim());
+  if (!m || !TABLES[m[1]] || !(m[2] in TABLES[m[1]])) throw new Error(`--set: unknown "${kv}"`);
+  TABLES[m[1]][m[2]] = m[3] === 'true' ? true : m[3] === 'false' ? false : Number(m[3]);
+}
+const say = (s: string): void => { writeSync(1, `${s}\n`); };
+
+const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
+const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true });
+const w = match.world;
+const t0 = Date.now();
+let next = from;
+let before: Record<string, number> = {};
+const lastPos = new Map<number, { x: number; z: number }>();
+const lastGoal = new Map<number, { x: number; z: number }>();
+const held = (f: number): number => w.objectives.filter((o) => o.owner === f).length;
+const kindOf = (t: { holding?: string; shoulderOf?: number; screen?: boolean; pin?: boolean; ring?: unknown; reopen?: unknown; reliefOf?: number; pocketId?: number; mission?: string; exploit?: unknown }): string =>
+  t.mission === 'counter' ? 'counter' : t.holding ? t.holding : t.screen ? 'screen' : t.pin ? 'pin' : t.shoulderOf !== undefined ? 'shoulder' : t.ring ? 'ring' : t.reopen ? 'reopen' : t.reliefOf !== undefined ? 'relief' : t.pocketId !== undefined ? 'pocket' : t.exploit ? 'exploit' : 'MAIN';
+const ownerWas = new Map<string, number>();
+let flips = 0;
+let takes = 0;
+while (w.time < until && !w.result) {
+  step(match);
+  w.fx.length = 0;
+  for (const o of w.objectives) {
+    const was = ownerWas.get(o.id);
+    if (was !== undefined && was !== o.owner && o.owner >= 0) { if (was >= 0) flips++; else takes++; }
+    ownerWas.set(o.id, o.owner);
+  }
+  if (w.time < next) continue;
+  next += every;
+  const delta: string[] = [];
+  for (const [k, v] of Object.entries(SECTOR_COUNT)) { const d = v - (before[k] ?? 0); if (d > 0 && /axis|op:|envelop|pincer|main|carry|redirect|probe|holding|counter|bypass|shoulder|reserve|commit|exploit|stuck|massed|recall/i.test(k)) delta.push(`${k}=${d}`); }
+  before = { ...SECTOR_COUNT };
+  say(`\n===== t=${Math.round(w.time)} (wall ${Math.round((Date.now() - t0) / 1000)} s) units ${w.aliveUnits.length} places ${w.factions.map((f) => held(f.id)).join('/')} | since last: ${flips} places changed hands, ${takes} neutral taken`);
+  flips = 0;
+  takes = 0;
+  say(`counts since last (all sides): ${delta.join(', ')}`);
+  for (const f of w.factions) {
+    if (!f.alive || (only >= 0 && f.id !== only)) continue;
+    const us = w.unitsOf(f.id).filter((u) => u.hp > 0);
+    const inf = us.filter((u) => u.def.kind === 'infantry');
+    const table = (label: string, set: readonly Unit[], r: number): string => {
+      const owners = new Map<string, [number, number, number, number, number, number, number]>();
+      for (const u of set) {
+        const k = u.intent?.owner ?? (u.manual ? 'manual' : u.opRole !== 'line' ? `none:${u.opRole}` : u.behavior !== 'advance' ? `none:${u.behavior}` : 'none:front');
+        const a = owners.get(k) ?? owners.set(k, [0, 0, 0, 0, 0, 0, 0]).get(k)!;
+        a[0]++;
+        const p = lastPos.get(u.id);
+        if (p && Math.hypot(p.x - u.pos.x, p.z - u.pos.z) > every * 0.5) a[1]++;
+        if (p) a[3] += Math.hypot(p.x - u.pos.x, p.z - u.pos.z);
+        const g = u.goal?.wanted;
+        const gw = lastGoal.get(u.id);
+        if (g && gw && Math.hypot(g.x - gw.x, g.z - gw.z) > 80) a[4]++;
+        if (u.rail) a[5]++;
+        if (g) a[6] += Math.hypot(g.x - u.pos.x, g.z - u.pos.z);
+        let near = false;
+        for (const e of w.spatial.queryOwners(u.pos.x, u.pos.z, r, hostileMask(w, f.id))) if (e.hp > 0) { near = true; break; }
+        if (near) a[2]++;
+      }
+          return `    ${label} by owner (n | moved % | enemy within ${r} m % | mean metres since last | goal moved over 80 m % | on a rail trip % | mean metres to its goal): ${[...owners].sort((p, q) => q[1][0] - p[1][0]).map(([k, a]) => `${k} ${a[0]} | ${Math.round((a[1] / a[0]) * 100)} | ${Math.round((a[2] / a[0]) * 100)} | ${Math.round(a[3] / a[0])} | ${Math.round((a[4] / a[0]) * 100)} | ${Math.round((a[5] / a[0]) * 100)} | ${Math.round(a[6] / a[0])}`).join('; ')}`;
+    };
+    const rows = [table('infantry', inf, 400), table('mg', us.filter((u) => u.def.id === 'mg'), 400), table('at_gun', us.filter((u) => u.def.id === 'at_gun'), 600)];
+    for (const u of us) { lastPos.set(u.id, { x: u.pos.x, z: u.pos.z }); if (u.goal) lastGoal.set(u.id, { ...u.goal.wanted }); else lastGoal.delete(u.id); }
+    const b = f.command.sectors;
+    const secs = sectorsOf(f);
+    say(`--- F${f.id} units ${us.length} inf ${inf.length} pop ${Math.round(f.popPresent)} | directive ${f.directive.kind} | bold ${(b?.bold ?? 0).toFixed(2)} | press ${pressLevel(f)} threats ${threatsOf(f).map((t) => `L${t.level}:${t.units}u s${Math.round(t.strength)}/own${Math.round(t.ownAll)} pk${t.pocket.length}/d${Math.round(t.depthM)}/in${Math.round(t.inPocket)}`).join(' ') || '-'} | home alarm ${f.command.homeThreat.active} | sectors ${secs.length} (enemy opposite ${secs.filter((s) => s.enemy > 0).length}) | attackForce ${attackForce(w, f).length} | finish ${f.command.finishTarget} | opsWait ${Math.round((b?.axisNextAt ?? 0) - w.time)}`);
+    for (const r of rows) say(r);
+    say(`    ops: ${(b?.ops ?? []).map((o) => `${o.kind}:${o.state}${o.phase ? `:${o.phase}` : ''} age ${Math.round(w.time - o.since)}`).join(', ') || '-'}`);
+    for (const t of f.command.tasks.list) {
+      if (t.kind !== 'axis' || taskOver(t)) continue;
+      const force = (t.force ?? []).map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u);
+      const c = force.length > 0 ? { x: force.reduce((a, u) => a + u.pos.x, 0) / force.length, z: force.reduce((a, u) => a + u.pos.z, 0) / force.length } : null;
+      const head = t.axis?.[t.axis.length - 1];
+      const tail = t.axis?.[0];
+      const s = t.party;
+      say(`    axis #${t.id} ${t.manual === false ? kindOf(t) : 'ARROW'} ${t.state}${t.reason ? `/${t.reason}` : ''} ${force.length}u of ${t.need} bold ${(t.bold ?? 0).toFixed(2)} age ${Math.round(w.time - t.issuedAt)} len ${tail && head ? Math.round(Math.hypot(head.x - tail.x, head.z - tail.z)) : 0} togo ${c && head ? Math.round(Math.hypot(head.x - c.x, head.z - c.z)) : -1} party ${s ? `${s.posture}/${s.mode}/${s.reason.replace('reason.', '')}` : '-'} holds [${(t.holds ?? []).join(',')}] leg ${t.leg ?? 1}/${(t.axis?.length ?? 2) - 1}${t.hold ? ' WAITS' : ''}${t.stay ? ' stay' : ''}${t.reached ? ' reached' : ''}`);
+    }
+    say(`    fronts: ${f.fronts.map((s) => `${s.id}:${s.order.kind}/${s.posture}/${s.mode}/${s.reason.replace('reason.', '')}/${us.filter((u) => u.frontId === s.id).length}u${frontMayAttack(w, f, s) ? '' : ' WAITS'}`).join(' ')}`);
+    const d = f.command.defence;
+    say(`    reserves: ${(d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ') || '-'}`);
+  }
+}
+say(`\nend t=${Math.round(w.time)} wall ${Math.round((Date.now() - t0) / 1000)} s`);

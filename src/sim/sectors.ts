@@ -13,7 +13,7 @@ import { DEFENCE, DEFENCE_AB, threatLevel } from './defenceTable';
 import { cutRun, frontRuns, nearestVertexM, placeMap, pointAlong, polyLen, type FrontRun } from './sectorLine';
 import { BOLD } from './hqOps';
 import { standPoint } from './standPoint';
-import { atPost, atQuota, keeps, SUPPORT, supportClass, type SupportClass } from './supportPosts';
+import { atPost, atQuota, gunFree, gunTaken, keeps, SUPPORT, supportClass, type SupportClass } from './supportPosts';
 import { onRelease, transfer, worksOf } from './unitIntent';
 import { cutAt } from './supplyState';
 import { teamOffsets, undeploy } from './squadFrontage';
@@ -1210,7 +1210,7 @@ function support(world: World, f: Faction, b: SectorBoard): void {
   const order = [...manned.values()].sort((p, q) => q.threat - p.threat || q.enemy - p.enemy || p.id - q.id);
   // (free AT guns stand with the operational reserve while it is held: a sector short of its quota draws on them)
   const lentGun = (u: Unit): boolean => SUPPORT.on && SUPPORT.atReserve && u.def.id === 'at_gun' && u.intent?.owner === 'reserve' && reserveLent.has(u);
-  const freeCrew = world.unitsOf(f.id).filter((u) => u.def.kind === 'crew' && sup[u.id] === undefined && (!u.intent || lentGun(u)) && ok(u));
+  const freeCrew = world.unitsOf(f.id).filter((u) => u.def.kind === 'crew' && sup[u.id] === undefined && (!u.intent || lentGun(u)) && ok(u) && gunFree(world, u, 'sector'));
   const caps = new Map(order.map((s) => [s.id, capOf(s)]));
   for (let round = 0; round < 3 && freeCrew.length > 0; round++) for (const s of order) {
     const c = n.get(s.id) ?? n.set(s.id, [0, 0, 0]).get(s.id)!;
@@ -1224,6 +1224,7 @@ function support(world: World, f: Faction, b: SectorBoard): void {
       const u = freeCrew.splice(best, 1)[0];
       if (u.intent) transfer(u, null, 'support');
       sup[u.id] = s.id;
+      gunTaken(world, u, 'sector');
       c[k]++;
       countSector('supportJoined');
     }
@@ -1278,6 +1279,28 @@ function support(world: World, f: Faction, b: SectorBoard): void {
     screen.delete(u);
     (b.postsOf[u.frontId] ??= {})[u.id] = posts[id];
   }
+}
+
+/**
+ * An axis that ends hands its AT gun straight to a sector (SUPPORT.oneHolder): the nearest manned sector within reach
+ * that is short of its quota takes it where it stands; `support` lays its post at the next look. False: no sector
+ * wants it (the caller lets it go).
+ */
+export function adoptGun(world: World, f: Faction, u: Unit): boolean {
+  const b = f.command.sectors;
+  if (!b || !SUPPORT.on || !SUPPORT.oneHolder || !SECTOR_AB.ops || u.def.id !== 'at_gun') return false;
+  const sup = (b.support ??= {});
+  const have = (s: Sector): number => Object.keys(sup).filter((id) => sup[Number(id)] === s.id && world.unitAlive(Number(id))?.def.id === 'at_gun').length;
+  const s = b.list.filter((x) => x.host === x.id && x.assigned > 0 && x.state !== 'unmanned' && dist(x.standMid, u.pos) <= SECTORS.supportReachM)
+    .sort((p, q) => dist(p.standMid, u.pos) - dist(q.standMid, u.pos) || p.id - q.id).find((x) => have(x) < atQuota(world, f, x));
+  if (!s) return false;
+  if (u.intent) transfer(u, null, 'support');
+  if (!transfer(u, { owner: 'sector', missionId: s.taskId, goal: { ...u.pos }, successM: SECTORS.standM, stance: 'hold', mayHalt: 'free', holdUntil: 0, facing: s.facing }, 'sector')) return false;
+  sup[u.id] = s.id;
+  sideOf.set(u, f);
+  gunTaken(world, u, 'sector');
+  countSector('supportJoined:fromAxis');
+  return true;
 }
 
 /** Sectors whose middle lies within `withinM` of the polyline `pts` (an attack axis's tail, a drawn line). */

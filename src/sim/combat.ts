@@ -31,7 +31,7 @@ import { PROTECT_AB } from './squadTable';
 import { chargeMul, closeDefence } from './closeAssault';
 import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
-import { knowledgeOf, OBSERVE_AB } from './observation';
+import { OBSERVE_AB, shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
 
 /**
@@ -59,7 +59,7 @@ export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' 
 /** Can weapon `w` of `u` legally engage ground unit `t` right now (ignores facing; facing is handled by turning). */
 export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlock | null {
   if (u.routing) return 'ROUTING';
-  if (!world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
+  if (isIndirect(w) && OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
   const d = dist(u.pos, t.pos);
   const range = w.range;
   if (range <= 0) return 'NO_DAMAGE';
@@ -147,13 +147,13 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       const block = canEngage(world, u, w, t);
       if (block !== null && block !== 'NOT_SET' && block !== 'MOVING') continue;
     } else {
-      if (OBSERVE_AB.guns ? knowledgeOf(world, u.owner, t).quality === 'none' : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
+      if (OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
       const cluster = clusterBonus(world, t);
       const housed = housedIn(world, t) >= 0;
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
-      if (shellWorth(suit, housed, cluster) * steadyWorth(t) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
+      if (shellWorth(suit, housed, cluster) * steadyWorth(t, w.id === 'mortar_shell') < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
       score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t) + beltShellBonus(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
@@ -459,7 +459,7 @@ export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, rang
 
 /** 6.0: where a target out of sight was last seen, when it is remembered (ARTY_AIM_AB.memory); null: seen now, or never. */
 function rememberedPlace(world: World, f: number, t: Unit): V2 | null {
-  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !(OBSERVE_AB.guns ? world.lastSeen[f].has(t.id) : recentlySeen(world, f, t.id))) return null;
+  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !(OBSERVE_AB.memory ? world.lastSeen[f].has(t.id) : recentlySeen(world, f, t.id))) return null;
   return observedByAny(world, f, t) || artilleryObserves(world, f, t) ? null : { ...world.lastSeen[f].get(t.id)!.pos };
 }
 

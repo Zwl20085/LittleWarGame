@@ -353,9 +353,9 @@ weapon lost its sector whenever its front's planner read `push` and its seat was
 seats: `supportPosts.keeps`, `SectorBoard.supSeats`); a held reserve laid all its posts again whenever its roll
 changed (`HQ_OPS.reserveKeepsPosts`). Axiom 8 (one table): what holds an assault back reads one figure
 (`hqOps.BOLD`). Axiom 7 (contracts): the contract's classes are the navigation's own (`riverProfile.wadesFords`,
-`tow.ts`), and an `ok` route that stops short is not a way. Stage E 4.3 is built (`supportPosts.ts`). Still open:
-`crewHold.betterSpot` may move a crew off the post `supportPosts` chose (two writers of one place, to be settled
-with the crew side); `homeguard.ts` adds a refused unit to its guards; the grand envelopment. Tests:
+`tow.ts`), and an `ok` route that stops short is not a way. Stage E 4.3 is built (`supportPosts.ts`). Where a
+crew stands has one owner: the mission gives the post, the crew its own place near it (`crewHold.crewStand`). Still
+open: `homeguard.ts` adds a refused unit to its guards; the grand envelopment. Tests:
 `tests/support60.test.ts`, `tests/review60.test.ts`.
 
 ## 8. Order of work

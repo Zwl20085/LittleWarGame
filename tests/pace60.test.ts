@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
-import { DEFENCE, DEFENCE_AB, threatsOf } from '../src/sim/defenceTable';
+import { DEFENCE, DEFENCE_AB, frontsHoldLevel, pressLevel, threatsOf, type ThreatRecord } from '../src/sim/defenceTable';
 import { openAxisTask, stepAxisTasks } from '../src/sim/drawnAxis';
 import { hqParty, PARTY_FORM, partyBlock } from '../src/sim/frontslots';
 import { bold, BOLD, HQ_OPS } from '../src/sim/hqOps';
 import { thinkAxes } from '../src/sim/sectorAxis';
 import { SECTOR_AB, SECTOR_COUNT, SECTORS } from '../src/sim/sectorTable';
 import { sectorsOf, thinkSectors, type Sector } from '../src/sim/sectors';
-import { SUPPORT } from '../src/sim/supportPosts';
+import { gunFree, gunHadHolder, gunTaken, SUPPORT } from '../src/sim/supportPosts';
 import { taskOver } from '../src/sim/tasks';
 import type { Match } from '../src/sim/sim';
 import type { Faction, Front, Unit } from '../src/sim/types';
@@ -59,7 +59,7 @@ const show = (world: World, us: readonly Unit[]): void => { for (const e of us) 
 const count = (k: string): number => SECTOR_COUNT[k] ?? 0;
 
 afterEach(() => {
-  SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.ops = true; DEFENCE_AB.on = true; HQ_OPS.reserveKeepsPosts = true; SUPPORT.on = true; SUPPORT.axisGuns = 2; BOLD.on = true; PARTY_FORM.block = true;
+  SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.ops = true; DEFENCE_AB.on = true; HQ_OPS.reserveKeepsPosts = true; SUPPORT.on = true; SUPPORT.axisGuns = 2; SUPPORT.oneHolder = true; DEFENCE.frontsHoldByPress = true; DEFENCE.pressPocketMaxShare = 0.4; DEFENCE.pressInShare = 0.08; DEFENCE.pressArmyShare = 0.1; BOLD.on = true; PARTY_FORM.block = true;
   for (const k of Object.keys(SECTOR_COUNT)) delete SECTOR_COUNT[k];
 });
 
@@ -172,10 +172,57 @@ describe('AT guns follow a main effort (sectorAxis.axisGuns)', () => {
     expect(taskOver(t)).toBe(false);
     expect(count('axisGunSet')).toBeGreaterThanOrEqual(1);
     for (const g of mine) expect(g.intent!.stance).toBe('hold');
-    // the arm ends: the guns are free again
+    // the arm ends: the guns are the axis's no longer, and (SUPPORT.oneHolder) no other axis takes them far off
     t.state = 'failed';
     thinkAxes(world, f);
     for (const g of mine) expect(g.intent?.owner === 'axis' && g.intent.missionId === t.id).toBe(false);
+  });
+
+  it('one holder at a time: a gun a sector took is not an axis\'s for tenureS, and one that had a holder is taken only near the tail', () => {
+    const { world, f } = field();
+    const [g] = blob(world, 0, { x: 1420, z: 800 }, 1, 'at_gun');
+    expect(gunFree(world, g, 'axis')).toBe(true);
+    expect(gunHadHolder(g)).toBe(false);
+    gunTaken(world, g, 'sector');
+    expect(gunFree(world, g, 'axis')).toBe(false);
+    expect(gunFree(world, g, 'sector')).toBe(true);
+    expect(gunHadHolder(g)).toBe(true);
+    world.tick += (SUPPORT.tenureS + 1) * world.tickHz;
+    expect(gunFree(world, g, 'axis')).toBe(true);
+    gunTaken(world, g, 'axis');
+    SUPPORT.oneHolder = false;
+    expect(gunFree(world, g, 'sector')).toBe(true);
+    void f;
+  });
+});
+
+describe('what stops the HQ\'s own attacks (defenceTable.pressLevel)', () => {
+  const threat = (o: Partial<ThreatRecord>): ThreatRecord => ({ id: 1, sectors: [], centre: 0, place: null, pos: { x: 0, z: 0 }, strength: 3000, units: 30, own: 3000, ownAll: 3000, dir: 0, closing: 0, confidence: 1,
+    since: 0, confirmedAt: 1, seenAt: 1, level: 2, levelAt: 0, contact: true, pocket: [], shoulders: [-1, -1], depthM: 0, inPocket: 0, lead: 0, leadAt: 0, leadPos: null, feedM: Infinity, ...o } as ThreatRecord);
+  const side = (t: ThreatRecord, sectors = 20, army = 20000): Parameters<typeof pressLevel>[0] => ({ command: { defence: { threats: [t], army } as never, sectors: { list: Array.from({ length: sectors }, (_, id) => ({ id, standMid: { x: 0, z: 0 } })) } } });
+
+  it('a line that stands opposite does not press; a dent with a real force in it does; one that outweighs us does', () => {
+    expect(pressLevel(side(threat({})))).toBe(0);
+    expect(pressLevel(side(threat({ pocket: [3, 4, 5], depthM: 250, inPocket: 600 })))).toBe(2);
+    expect(pressLevel(side(threat({ strength: 4000 })))).toBe(2);
+  });
+  it('a "pocket" that is most of the line is no dent, nor is one with next to nothing in it, nor a threat that is a sliver of the army', () => {
+    const wide = threat({ pocket: Array.from({ length: 12 }, (_, i) => i), depthM: 300, inPocket: 2000 });
+    expect(pressLevel(side(wide))).toBe(0);
+    const empty = threat({ pocket: [3, 4], depthM: 250, inPocket: 100 });
+    expect(pressLevel(side(empty))).toBe(0);
+    const sliver = threat({ strength: 850, own: 240, ownAll: 240, pocket: [3, 4], depthM: 250, inPocket: 850 });
+    expect(pressLevel(side(sliver))).toBe(0);
+    // (the fronts' planner reads the same level; with the switch off the highest level of any threat, as before)
+    expect(frontsHoldLevel(side(wide))).toBe(0);
+    DEFENCE.frontsHoldByPress = false;
+    expect(frontsHoldLevel(side(wide))).toBe(2);
+    DEFENCE.pressPocketMaxShare = 0;
+    DEFENCE.pressInShare = 0;
+    DEFENCE.pressArmyShare = 0;
+    expect(pressLevel(side(wide))).toBe(2);
+    expect(pressLevel(side(empty))).toBe(2);
+    expect(pressLevel(side(sliver))).toBe(2);
   });
 });
 

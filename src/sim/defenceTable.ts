@@ -126,6 +126,32 @@ export const DEFENCE = {
   pressPocketSectors: 2,
   pressPocketDepthM: 220,
   /**
+   * … and no wider than this share of the side's sectors (0: any width). A "pocket" that is most of the line is no
+   * dent: the line as a whole stands a step back, and whether that stops our own attacks is a matter of weight
+   * (outweighRatio). The whole war of 2026-12-24 (4 sides, seed 7, scripts/lab/trace): from 200 s on every side
+   * carried ONE threat record of 380 - 500 units (every enemy opposite it) with a "pocket" of 11 - 19 of its 19 - 25
+   * sectors, at level 2 for the whole trace: no HQ opened an operation in minutes 4 - 14 (axisIdle:threat 20 - 30
+   * times per 40 s) and every front waited.
+   */
+  pressPocketMaxShare: 0.4,
+  /**
+   * … and only when the enemy INSIDE it (beyond the shoulders' line: ThreatRecord.inPocket) is worth this share of
+   * what we can bring there (0: any). The same war: the one record of the whole opposing army (400 - 550 units)
+   * also carried dents of 1 - 9 sectors that came and went every 40 s; each of them stopped every operation of the
+   * side and recalled the two pincers that were opened in 10 minutes within 65 s, while still forming. The dent
+   * itself is the reserve's and the counter-stroke's business; the HQ gives up its own attack for it only when
+   * what stands in it is a real part of the enemy's army.
+   */
+  pressInShare: 0.08,
+  /**
+   * … and, dent or weight, only a threat worth this share of the side's WHOLE army (DefenceBoard.army; 0: any).
+   * `ownAll` is what stands round the threat's lanes: in the same war 11 squads opposite a stretch held by 3
+   * (strength 843 against 240) "outweighed" a side of 300 units and stopped its operations for minutes.
+   */
+  pressArmyShare: 0.1,
+  /** The fronts' planner is held by pressLevel, as the HQ's axes are (false: by the highest level of any confirmed threat, as before: a line that merely stands in contact opposite held every front). */
+  frontsHoldByPress: true,
+  /**
    * … and only when the threat is worth this share of what we can bring there (0: any pocket presses).
    * Lab line-3to1-depth: West, 6 to 8 times as strong as the 26 squads left opposite it (strength 2,600 against
    * 20,600), read their standing ground as a pocket 5 sectors wide once its own line had gone forward round them;
@@ -152,6 +178,8 @@ export const DEFENCE = {
   headStepM: 40,
   pincerMinApartM: 400,
   pincerMaxApartM: 2000,
+  /** … and up to this far apart when their heads CONVERGE (a grand envelopment: envelop.ts; two deep penetrations that far apart which do not turn toward each other are two attacks, not one ring). */
+  pincerWideApartM: 6000,
   /** The counter-attack goes in from both shoulders at once (the counter-pincer) with at least this many units a side. */
   counterBothSides: true,
   counterSideMinUnits: 3,
@@ -233,6 +261,8 @@ export interface DefenceBoard {
   /** Sector id -> what was read in its lane last time. */
   lanes: Record<number, { enemy: number; n: number; cp: number; lead: number; at: number; closing: number }>;
   reserves: OpReserve[];
+  /** The worth of the whole army of the side (strength.unitValue of its units, read with the threats): what a threat is weighed against in pressLevel. */
+  army?: number;
   /** Two threats recognised as one pincer: their ids, the sectors of the salient between them, the gap between their leads (m) and how fast it closes (m/s). */
   pincer: { a: number; b: number; salient: number[]; between?: number[]; since: number; gapM: number; closing: number; at: number; withdrawn: boolean } | null;
   /** Bridges on the salient's way out: not to be blown while the salient stands. */
@@ -264,7 +294,16 @@ export const threatLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t)
  * but it is no reason to give up the initiative: on two equal lines both sides read level 2 for the whole game and
  * neither HQ opened an operation (command lab line-equal-lines: 5 % of the armed units attacking, 55 % idle).
  */
-export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => ((t.pocket.length > 0 && (t.pocket.length >= DEFENCE.pressPocketSectors || t.depthM >= DEFENCE.pressPocketDepthM) && t.strength >= Math.max(1, t.ownAll) * DEFENCE.pressMinShare) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio ? Math.max(m, t.level) : m), 0);
+export function pressLevel(f: HasDefence): number {
+  const n = f.command.sectors?.list.length ?? 0;
+  const widest = DEFENCE.pressPocketMaxShare > 0 && n > 0 ? Math.max(DEFENCE.pressPocketSectors, n * DEFENCE.pressPocketMaxShare) : Infinity;
+  const dent = (t: ThreatRecord): boolean => t.pocket.length > 0 && t.pocket.length <= widest && (t.pocket.length >= DEFENCE.pressPocketSectors || t.depthM >= DEFENCE.pressPocketDepthM)
+    && t.strength >= Math.max(1, t.ownAll) * DEFENCE.pressMinShare && t.inPocket >= Math.max(1, t.ownAll) * DEFENCE.pressInShare;
+  const floor = (f.command.defence?.army ?? 0) * DEFENCE.pressArmyShare;
+  return threatsOf(f).reduce((m, t) => (t.strength >= floor && (dent(t) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio) ? Math.max(m, t.level) : m), 0);
+}
+/** The level that holds the fronts' own planner (sectorAxis.frontMayAttack). */
+export const frontsHoldLevel = (f: HasDefence): number => (DEFENCE.frontsHoldByPress ? pressLevel(f) : threatLevel(f));
 
 /** Is task `id` one of the ladder's own counter-attack axes (sectorAxis.ts leaves those alone)? */
 export const isCounterAxis = (f: HasDefence, id: number): boolean => !!f.command.defence?.reserves.some((r) => r.counterTask === id || r.counterTask2 === id);

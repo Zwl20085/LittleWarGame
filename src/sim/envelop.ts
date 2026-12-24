@@ -1,6 +1,7 @@
 import { DEFENCE, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask } from './drawnAxis';
 import { ENVELOP, type EnvelopPhase } from './envelopTable';
+import { BOLD } from './hqOps';
 import { hostileMask } from './spatial';
 import { shifted } from './sectorContact';
 import { countSector } from './sectorTable';
@@ -75,7 +76,7 @@ export function trappedIn(world: World, f: Faction, ring: readonly V2[]): Unit[]
 }
 
 export function planEnvelop(world: World, f: Faction, force: readonly Unit[]): EnvelopPlan | null {
-  if (!ENVELOP.on) return null;
+  if (!ENVELOP.on || !BOLD.on) return null; // (the boldest form of all: with the boldness scale off the HQ plans as before it)
   if (boldTotal(world, f) < ENVELOP.atTotal) { countSector('envelopRefused:ratio'); return null; }
   const t0 = Date.now();
   const list = sectorsOf(f) as readonly Sector[];

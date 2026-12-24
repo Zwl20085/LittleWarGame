@@ -38,7 +38,7 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'orderBarrage': {
       const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
-      return r.ok ? OK : fail(r.reason);
+      return r.ok ? OK : fail(r.reason === 'UNSEEN' ? 'OUT_OF_RANGE' : r.reason);
     }
     case 'cancelBarrage':
       if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');

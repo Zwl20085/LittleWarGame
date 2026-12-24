@@ -60,6 +60,15 @@ export const SUPPORT = {
   axisBehindM: 250,
   axisStepM: 150,
   axisReachM: 900,
+  /**
+   * ONE HOLDER AT A TIME, across the sectors and the axes (`gunTaken`): an AT gun that either of them took is not
+   * taken by the other for `tenureS`, an axis takes a gun that has had a holder only within `axisNearM` of its tail
+   * (a first take: `axisReachM`), and an axis that ends hands its guns straight to the nearest sector short of its
+   * quota (sectors.adoptGun) instead of leaving them without a holder. Before (crew trace, 2026-12-24): a gun's
+   * intent went sector -> axis -> none -> sector within 16 s, with goals 400 - 900 m apart. `false`: as before.
+   */
+  oneHolder: true,
+  axisNearM: 300,
 };
 
 export type SupportClass = 'mg' | 'deep' | 'at';
@@ -172,6 +181,16 @@ export function atPost(world: World, s: Place, i: number, cur: V2 | undefined): 
   }
   return best.at;
 }
+
+/** When an AT gun was last taken by a holder (a sector or an axis), and by which kind. Not data: forgotten, the gun is taken as a new one. */
+const taken = new WeakMap<Unit, { at: number; by: 'sector' | 'axis' }>();
+export function gunTaken(world: World, u: Unit, by: 'sector' | 'axis'): void { if (u.def.id === 'at_gun') taken.set(u, { at: world.time, by }); }
+/** May `by` take this free gun now? Not within `tenureS` of the other's take. */
+export function gunFree(world: World, u: Unit, by: 'sector' | 'axis'): boolean {
+  const t = taken.get(u);
+  return !SUPPORT.on || !SUPPORT.oneHolder || !t || t.by === by || world.time - t.at >= SUPPORT.tenureS;
+}
+export const gunHadHolder = (u: Unit): boolean => taken.has(u);
 
 /** A support weapon seated at `since` on a post laid for the stand middle `mid0`: does it keep its sector and post now? */
 export function keeps(world: World, u: Unit, since: number | undefined, mid0: V2 | undefined, mid: V2): boolean {
