@@ -1,3 +1,4 @@
+import { ARROW6 } from '../sim/groups/playerOrders';
 import { nextLevel, type Level } from '../sim/orderPriority';
 import { AXIS } from '../sim/drawnAxis';
 import { layoutDefenceLine, lineSide, templateAvailable, type LineLayout } from '../sim/drawnLines';
@@ -79,6 +80,9 @@ export function barrageShape(a: V2, b: V2, box: boolean): FireShape {
  * cancels it. Everything goes through the command bus (the sim validates); the tools work while the game is paused
  * (orders are applied on the next tick and drawn as ghosts until then). ui/input.ts feeds the mouse and the keys.
  */
+/** " · 1.2 : 1" for an arrow of battle groups with an enemy known at its tip, with "!" when it is weak. */
+const ratioText = (a: AttackAxisView): string => (a.ratio === undefined ? '' : ` · ${a.ratio.toFixed(1)} : 1${a.ratio < ARROW6.weakBelow ? ` ⚠ ${t('draw.weak')}` : ''}`);
+
 export class DrawTools {
   /** The toolbar strip. */
   readonly el: HTMLElement;
@@ -112,7 +116,8 @@ export class DrawTools {
     const d = ctx.renderer.drawn;
     d.lineLabel = (l) => t('draw.mapLine', { tpl: t(`draw.tpl.${l.template}`), built: l.built, sites: l.sites }) + (l.state === 'blocked' ? ` · ${t(`draw.reason.${l.reason || 'site'}`)}` : l.state === 'done' ? ` · ${t('draw.state.done')}` : '');
     d.fireLabel = (m) => t('draw.mapFire', { kind: t(`draw.fire.${m.kind}`), left: Math.max(0, m.rounds - m.fired), state: t(m.state === 'waiting' ? 'draw.fireWaiting' : 'draw.fireFiring') });
-    d.axisLabel = (a) => t('draw.mapArrow', { units: a.force.length, state: this.axisState(a) });
+    // (6.0 battle groups: the ratio the arrow has at its tip, with a warning when it is weak: the player can name more groups)
+    d.axisLabel = (a) => t('draw.mapArrow', { units: a.force.length, state: this.axisState(a) }) + ratioText(a);
     this.buildBar();
   }
 
@@ -652,7 +657,7 @@ export class DrawTools {
       const over = a.state === 'done' || a.state === 'failed';
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''} s-${a.state}`, onclick: () => { d.selected = { kind: 'arrow', id: a.id }; this.sig = ''; look(a.objective); } },
         h('span', { class: 'dr-name' }, t('draw.rowArrow', { n: a.id, units: a.force.length })),
-        h('span', { class: 'dr-state' }, this.axisState(a)),
+        h('span', { class: `dr-state ${a.ratio !== undefined && a.ratio < ARROW6.weakBelow ? 'dr-weak' : ''}`, title: a.ratio !== undefined ? t('draw.ratioTip') : '' }, this.axisState(a) + ratioText(a)),
         a.manual ? this.levelBtn('arrow', a.id, a.level, over) : h('span', { class: `dr-level lv-${a.level}`, title: t('prio.hqTip') }, t(`prio.${a.level}`)),
         h('button', { class: 'btn dr-btn', title: t('draw.recallTip'), disabled: over, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelAttackArrow', taskId: a.id }); this.sig = ''; } }, t('draw.recall'))));
     }

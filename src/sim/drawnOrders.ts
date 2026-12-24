@@ -196,11 +196,13 @@ export interface AttackAxisView {
   readonly issuedAt: number;
   /** orderPriority.ts: the command's level (the player's: what he set, default normal; the HQ's: `hqLevel`). */
   readonly level: Level;
+  /** 6.0 battle groups: own worth : the enemy known at the tip (absent: no enemy known there, or the old structure). */
+  readonly ratio?: number;
 }
 
 const axisView = (t: Task): AttackAxisView => ({
   id: t.id, points: t.axis ?? [], objective: t.pos ?? t.axis?.[t.axis.length - 1] ?? { x: 0, z: 0 }, force: t.force ?? [], need: t.need,
-  state: t.state, reason: t.reason, manual: !!t.manual, issuedAt: t.issuedAt, level: hqLevel(t),
+  state: t.state, reason: t.reason, manual: !!t.manual, issuedAt: t.issuedAt, level: hqLevel(t), ...(t.ratio !== undefined ? { ratio: t.ratio } : {}),
 });
 
 /**

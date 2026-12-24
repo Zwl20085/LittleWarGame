@@ -1,6 +1,7 @@
 import { AXIS, checkAxis } from '../drawnAxis';
 import { sideNormal, type DrawnLine } from '../drawnOrders';
 import { levelNum, type Level } from '../orderPriority';
+import { strengthAt, unitValue } from '../strength';
 import { openTask, setTask as setBoardTask, type Task } from '../tasks';
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
@@ -83,6 +84,12 @@ function groupsOfUnits(world: World, f: Faction, ids: readonly number[], kinds: 
 // ---------------------------------------------------------------- the arrow
 
 const ARROW_KINDS = ['infantry', 'armour'] as const;
+/**
+ * `maxShare`: the most of the side's infantry and armoured groups an arrow that names nobody takes.
+ * `tipM`: the enemy at the tip is what is known within this (m; forcePlanInput.sizeArrow counts the same).
+ * `weakBelow`: under this ratio the plate warns (the plan asks FORCE.ratio, 2:1, before it begins an operation itself).
+ */
+export const ARROW6 = { maxShare: 0.5, tipM: 600, weakBelow: 1.6 } as const;
 
 function giveArrow(world: World, f: Faction, t: Task, gs: readonly BattleGroup[]): void {
   const axis = t.axis!;
@@ -126,7 +133,10 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   // at the arrow's tip, at least one. Free: not tasked by the player, or on a command of his of a LOWER level (an
   // arrow that names nobody does not take from a command of its own level; one that names units does).
   const want = named ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS) : sizeArrow(world, f, pts[0], pts[pts.length - 1], (g) => freeFor(f, g, level));
-  const gs = want.filter((g) => mayBind(f, g, level));
+  let gs = want.filter((g) => mayBind(f, g, level));
+  // (an arrow that names nobody never takes more than half of the side's infantry and armoured groups, whatever the
+  // enemy at its tip: it must not strip the front. Its plate shows the ratio it has; the player names more himself.)
+  if (!named) gs = gs.slice(0, Math.max(1, Math.floor(groupsOf(world, f.id).filter((g) => (ARROW_KINDS as readonly string[]).includes(g.kind)).length * ARROW6.maxShare)));
   if (gs.length === 0) return { ok: false, reason: 'NO_FORCE' };
   const board = f.command.tasks;
   const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: 0, owner: 'hq' }, world.time);
@@ -146,11 +156,17 @@ const groupsBound = (world: World, f: Faction, kind: Bound['kind'], id: number):
   return groupsOf(world, f.id).filter((g) => m[g.id]?.kind === kind && m[g.id].id === id);
 };
 
-/** The record's force for the lists: the members of its groups. */
+/** The record's force for the lists: the members of its groups; and the ratio it has at its tip. */
 function countArrow(world: World, f: Faction, t: Task): BattleGroup[] {
   const gs = groupsBound(world, f, 'arrow', t.id);
   t.force = gs.flatMap((g) => g.members);
   t.need = t.assigned = t.force.length;
+  const tip = t.axis?.[t.axis.length - 1];
+  const enemy = tip ? strengthAt(world, f.id, tip, ARROW6.tipM) : 0;
+  let own = 0;
+  for (const id of t.force) { const u = world.units.get(id); if (u && u.hp > 0) own += unitValue(u); }
+  if (enemy > 0) t.ratio = Math.round((own / enemy) * 10) / 10;
+  else delete t.ratio;
   return gs;
 }
 

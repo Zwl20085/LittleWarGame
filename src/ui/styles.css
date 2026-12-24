@@ -638,5 +638,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .grp-sec .grp-sec-name { flex: 1; }
 .grp-sec .grp-fold { width: 10px; color: var(--ink-muted); }
 .grp-row { grid-template-columns: 1fr auto; }
+.draw-row .dr-state.dr-weak { color: #e86050; font-weight: 600; }
 .grp-btns { flex-wrap: wrap; gap: 3px; }
 .grp-btns .dr-btn { padding: 1px 5px; }

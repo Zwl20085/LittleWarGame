@@ -65,7 +65,7 @@ describe('two sides are left', () => {
   const noRing = (w: World): void => { for (const u of w.aliveUnits) if (u.owner === 1 && u.fixed) u.hp = 0; w.removeDead(); w.forts.length = 0; };
 
   it('an EMPTY capital falls to a group that stands in it: the command post is stood on until it is taken, and the war is over', () => {
-    const m = match([]);
+    const m = match([town('w', 900, 750, 0)]);
     const w = m.world;
     noRing(w);
     for (const u of body(w, 0, 'infantry', { x: 3000, z: 700 }, 12)) u.ammo = 1;

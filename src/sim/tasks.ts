@@ -50,6 +50,8 @@ export interface Task {
   /** 6.0 axis tasks (drawnAxis.ts): the polyline tail -> objective, the unit ids on it, whether the player drew it. */
   axis?: V2[];
   force?: number[];
+  /** 6.0 battle groups, a player's arrow (groups/playerOrders.ts): its groups' worth : the enemy known at its tip (absent: no enemy known there). */
+  ratio?: number;
   manual?: boolean;
   /** 6.0 operations (sectorAxis.ts): an arm that waits at its tail for the other (`hold`), and says when its body is assembled (`ready`). */
   hold?: boolean;

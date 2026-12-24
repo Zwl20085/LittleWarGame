@@ -71,6 +71,7 @@ let dumpAt = 0;
 const watch = strArg('watch');
 const watchEvery = Number(strArg('watch-every') ?? 10);
 let watchAt = 0;
+let watchId = -1;
 const watchPos = new Map<number, { x: number; z: number }>();
 // --set "DEFENCE.pressInShare=0;HQ_OPS.restToReserve=false": numbers and booleans of these tables
 const TABLES: Record<string, Record<string, unknown>> = { DEFENCE, HQ_OPS, BOLD, ENVELOP, AXES, SECTORS, SUPPORT };
@@ -121,7 +122,8 @@ while (w.time < until && !w.result) {
     if (watch && w.time >= watchAt) {
       watchAt = w.time + watchEvery;
       const [ws, wn] = watch.split('/');
-      const g = groupsOf(w, Number(ws)).find((x) => x.name === wn);
+      if (wn === 'attack' && watchId < 0) watchId = groupsOf(w, Number(ws)).find((x) => x.task?.kind === 'attack' && x.kind === 'infantry')?.id ?? -1;
+      const g = groupsOf(w, Number(ws)).find((x) => (wn === 'attack' ? x.id === watchId : x.name === wn));
       if (g) {
         const x = g.exec as { phase?: string; leg?: number; legs?: { x: number; z: number }[]; with?: Record<number, true>; assembly?: { a: { x: number; z: number }; b: { x: number; z: number } } | null } | undefined;
         const leg = x?.legs?.[x.leg ?? 0];
@@ -136,7 +138,7 @@ while (w.time < until && !w.result) {
           watchPos.set(id, { x: u.pos.x, z: u.pos.z });
           const o = u.order6;
           const om = o ? { x: (o.area.a.x + o.area.b.x) / 2, z: (o.area.a.z + o.area.b.z) / 2 } : null;
-          rows.push(`${u.def.id.slice(0, 6)}${x?.with?.[id] ? '' : '(off)'} v${was ? (d2(was, u.pos) / watchEvery).toFixed(1) : '?'} leg${leg ? d2(u.pos, leg) : '-'} own${om ? d2(u.pos, om) : '-'} ${o?.purpose ?? '-'}${u.pinned ? ' PIN' : ''}${(u as { broken?: boolean }).broken ? ' BROKEN' : ''} ${String((u as { action6?: { kind?: string } }).action6?.kind ?? u.state ?? '')}`);
+          rows.push(`${u.def.id.slice(0, 6)}${x?.with?.[id] ? '' : '(off)'} v${was ? (d2(was, u.pos) / watchEvery).toFixed(1) : '?'} leg${leg ? d2(u.pos, leg) : '-'} own${om ? d2(u.pos, om) : '-'} ${o?.purpose ?? '-'}${u.pinned ? ' PIN' : ''}${(u as { broken?: boolean }).broken ? ' BROKEN' : ''} ${u.act6?.p.by ?? '-'}${u.act6?.p.to ? `>${d2(u.pos, u.act6.p.to)}` : ''} ${u.def.kind !== 'infantry' ? `setup=${u.setup} dest=${u.dest ? d2(u.pos, u.dest) : '-'} path=${u.path?.length ?? 0} goal=${JSON.stringify(u.goal ?? null).slice(0, 80)} st=${u.status}` : ''}`);
         }
         say(`   ${rows.join(' | ')}`);
       }
