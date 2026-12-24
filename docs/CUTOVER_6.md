@@ -14,7 +14,7 @@
 | # | 事情 | 旧代码 | 现状 | 状态 | 归谁 |
 |---|---|---|---|---|---|
 | 1 | 敌方首都：选目标、围城、总攻 | `command.chooseFinishTarget`、`storm`、`doctrine.stepCapitalSiege`、`frontAssembly`、`duelStorm`、`warFocus` | 首都是计划的一个选项：两侧 `block`，正面分梯队 `attack`。只剩两方时“总有一方去结束战争”没有专门规则 | 已写 | 兵力计划 |
-| 2 | 修什么、在哪里修 | `fortplans.planStructures`（只由 `homeguard.fortifyHome` 调用）及其下的 `drawnLines`、`worksTiers`、`beltPlan`、`planWire`、`planZoneJobs` | 见第 5 节 | 部分 | `groups/groupWorks.ts` |
+| 2 | 修什么、在哪里修 | `fortplans.planStructures`（只由 `homeguard.fortifyHome` 调用）及其下的 `drawnLines`、`worksTiers`、`beltPlan`、`planWire`、`planZoneJobs` | 见第 5 节 | 已写 | `groups/groupWorks.ts` |
 | 3 | 施工 | `structures.structureDuty` | `proposeWork` 的 `work.site` 执行派给单位的活 | 已写 | 单位层 |
 | 4 | 中立城镇 | `command.assignOccupations`、`captureTask`、`captureStand` | 计划的 `takes`：由近到远，每处派一个群 | 已写 | 兵力计划 |
 | 5 | 首都防卫：预警、召回、守指挥点 | `homeguard`、`homeguardUnit`、`homeForecast`、`homeSpread` | 首都附近有已知敌人时成为一段要守的地。没有对来袭的预测；平时指挥点没有人；`homeThreat.alert` 永远为假 | 部分 | 兵力计划 |
@@ -24,12 +24,12 @@
 | 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | 群能执行 `raid`，计划从不下达；护送没有 | 部分 | 兵力计划 |
 | 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替；多个群一起后撤没有掩护 | 部分 | 战斗群 |
 | 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有 | 部分 | 兵力计划 |
-| 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 缺 | 见第 6 节 |
+| 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 已写 | `groups/groupCommanders.ts` |
 | 13 | 总部的态势与方针 | `command.assessMood`、`directive.chooseDirective`、`doctrineai` | 计划写出 `forcePlan.out`（态势、进攻性、缺口、首都警报），还没有代码读它；`cityai`、`econai`、`upgrades` 仍读停在初值的旧字段。四种学说对计划没有影响 | 部分 | 兵力计划写，各读者改读 |
 | 14 | 反击 | `defence.thinkReserves`、`theatre.counterStrike` | 预备队胜过突入之敌时向它进攻 | 已写 | 兵力计划 |
-| 15 | 玩家的进攻箭头 | `drawnAxis.stepAxisTasks` | `playerOrders` 在写，尚无调用者。命令返回成功，没有人执行 | 缺 | 玩家命令 |
-| 16 | 玩家画的防线 | `drawnLines.planDrawnLines` | 修：第 5 节。守：`playerOrders` 同上 | 部分 | `groupWorks.ts`、玩家命令 |
-| 17 | 玩家的总方针 | `theatre.applyDirectiveNow` | 写进不再思考的方面军 | 缺 | 玩家命令 |
+| 15 | 玩家的进攻箭头 | `drawnAxis.stepAxisTasks` | `playerOrders`：尾部附近的群沿箭头进攻，按等级决定归属 | 已写 | 玩家命令 |
+| 16 | 玩家画的防线 | `drawnLines.planDrawnLines` | 修：第 5 节。守：`playerOrders` 让附近的步兵群各守一段 | 已写 | `groupWorks.ts`、玩家命令 |
+| 17 | 玩家的总方针 | `theatre.applyDirectiveNow` | 新结构还没有对应的规则；未接通的命令由 `playerOrders` 一侧明确拒绝 | 缺 | 玩家命令 |
 | 18 | 部队规模给的士气与精度加成 | `frontTiers.updateFrontTier` | 加成仍在 `damage`、`combat` 里读取，但不再更新，停在切换时的值 | 缺 | 所有者决定：按战斗群给，或删除 |
 | 19 | 经济区工地未通路时的运输活 | `transportjobs` 的 `unlinkedZoneSites` | `thinkTransport` 从总部调用时没有传入 | 缺 | 接入 |
 
@@ -86,7 +86,6 @@
 | `convoy`、`supplyMission` | 卡车的目的地 | 群的编号（`supplyMission` 已有） |
 | `stormGate` | 渡口放行 | 随 1 |
 | `opening`、`fronts.initFronts` | 开局部署 | 登记的第一次分群 |
-| `fortplans.freeHand` | 工兵是否已在本方面军的桥边干活 | 第 5 节 |
 
 ## 3. 模拟以外的读者
 
@@ -107,7 +106,7 @@
 
 每一步之后都应能编译，并能跑一场开关打开的对局。前一步没完成不做后一步。
 
-1. **补缺口**：先 2，再 5、13、15 至 17。没有接通的玩家命令必须拒绝，不能返回成功。
+1. **补缺口**：先 5、13、17，再 8 至 11。没有接通的玩家命令必须拒绝，不能返回成功。
 2. **开关默认打开**，旧代码仍在，可以对照。跑兼容性审查和 30 分钟对局；第 1 节的“已写”在这里变成“已验证”。
 3. **单位层**：`thinkUnit` 只留补给卡车；删 `squadLadder`、`tacticsUnit`、`tacticsCrew`、`behaviorCrew`、`behaviorOps`、`crewai`、`roleFire`。
 4. **阵位与分派**：`frontslots`、`supportPosts`、`frontAssembly`、`trenchPosts`、`trenchManning`、`frontSpear`，以及 `sectors`、`defence` 中派兵的部分。
@@ -118,11 +117,33 @@
 
 ## 5. 工事需求（缺口 2）
 
-WORKS_SECTION
+`groups/groupWorks.ts`，每秒一次；其中规划按总部原来的 5 秒节奏。
+
+- **修什么。** 守地的群（`hold`、`garrison`、`block`，以及已经拿下据点的 `take`）：900 米内有已知敌人就修一座碉堡；受威胁（2 级以上）时
+  修两座碉堡、一座地堡、一片雷区；敌方有坦克时加一个反坦克炮位。没有已知敌人就只有各班自己挖的战壕。
+  不属于任何群的工程仍由 `fortplans.planStructures` 规划：首都防线、筑垒地域、玩家画的防线、战壕等级、铁丝网、修理、后方劳工。
+- **谁去修。** 所有工地统一分配一次（`dealEngineers`），取代每个规划各自挑人：玩家的工程按等级在前（“低”排在总部的之后），然后按工程种类、
+  所在群的威胁、距离。工兵把手上的活干完才换；只有玩家的工程能把他从总部的活上叫走。工兵在本群区域内干活；区域内没活、
+  本群又不受威胁时，去不属于任何群的工地。
+- **进攻轴线上的桥和障碍。** 浮桥、修桥、破障改读战斗群的轴线（`groups/groupAxes.ts`）。
+- **不需要存档。** 需求按区域里已有的工事现数，被毁的自然再要。首都防线、筑垒地域、画线的施工计划仍在模块内存里，不在 `Faction` 上；
+  现在没有写盘的存档，所以没有影响。
+
+还没有的：经济区工地未通路时的运输活（19）；首都防线的朝向只在 `homeThreat` 有效时跟随威胁，它现在永远无效，所以总是朝出口。
+
+**实测**（一局，种子 21，两方都由总部指挥，10 分钟）：双方完成碉堡 3 座与 4 座、战壕 18/21 段与 17/17 段。接入前一段都不会修。
+期间没有一个守地的群遇到已知敌人，零件库存又常低于起建要求，所以按群修的碉堡、地堡、雷区只在测试里验证过，没有在对局中出现过。
 
 ## 6. 指挥官（缺口 12）
 
-COMMANDER_SECTION
+`groups/groupCommanders.ts`，每秒一次。
+
+- **数量**：与开局相同（`rules.command.fronts_initial`，3 名）。旧规则随方面军增加而增加，新规则不增加。
+- **带哪个群**：先主攻群，再受威胁最大的群，再最强的群；直到其中一方不在了才换。记在 `BattleGroup.commanderId`。
+- **位置**：群后方 200 米、离敌占地至少 200 米的一块区域，作为普通的 `UnitTask` 下达，由单位层行军、找掩体、避炮火。
+- **补缺**：阵亡后过 `commander_respawn_seconds`（90 秒），按原价补一名。
+- **没有接过来的**：“失去指挥官的方面军 60 秒内只守不攻”。现在失去指挥官的群照常执行任务；指挥官的作用只剩给炮兵观察。要不要恢复由所有者决定。
+- 界面 `ui/selection` 仍写“某方面指挥官”，切换时改为群名（`ledBy`）。
 
 ## 7. 测试：删掉哪些，它们保护的是什么
 
@@ -143,10 +164,10 @@ COMMANDER_SECTION
 | `homeguard`、`homeForecast`、`homeSpread51`、`forcedRecall` | 小股偷袭首都会被发现并按比例应对；远处的大军不引起全线召回；指挥点始终有人 | “家里有威胁不召回进攻”在 `forcePlan60`；其余没有 |
 | `secureRear52` | 空据点有人去占；够不着的地方换路再试，之后放一放；损失会补 | 第一条在 `forcePlan60`；其余没有 |
 | `garrisonPosts51` | 一个城镇的守军分散在全镇，不挤在一点 | `groupExec60`（环形防守） |
-| `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 前两条在 `unitAction60`；退钱见第 5 节 |
-| `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | 防线部分保留；箭头随 15 |
+| `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 进战壕在 `unitAction60`，各班挖一次在 `groupWorks60`；没开工的退钱没有 |
+| `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | `playerOrders60`、`groupDemand60`；收费与退款仍由原测试覆盖 |
 | `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；其余没有 |
-| `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 前两条在 `forcePlan60`；指挥官见第 6 节 |
+| `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 前两条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 
 **规则：** 一个旧测试只有在它的保护要求都有新测试、或所有者决定放弃该要求之后才删除。
