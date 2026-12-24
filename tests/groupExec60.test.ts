@@ -597,6 +597,8 @@ describe('6.0 groupExec: an attacking group', () => {
     const s = scene({ infantry: 4, light_tank: 2 }, { x: 0, z: 0 });
     s.g.task = task('raid', { a: { x: 1500, z: 0 }, b: { x: 1500, z: 0 }, depthM: 150 });
     s.enemy.push({ at: { x: 1500, z: 0 }, value: 100 });
+    let depot = true;
+    s.view = { ...s.view, time: 0, member: s.view.member, unfinished: () => depot };
     look(s);
     expect(groupPhase(s.g)).toBe('march');
     for (let k = 0; k < 20 && groupPhase(s.g) === 'march'; k++) { arrive(s); look(s); }
@@ -606,6 +608,13 @@ describe('6.0 groupExec: an attacking group', () => {
     look(s);
     expect(groupPhase(s.g)).toBe('assault'); // the target still stands
     s.enemy.length = 0;
+    look(s);
+    // no enemy unit left, but what it came to destroy still stands: it stays on the target
+    expect(groupPhase(s.g)).toBe('assault');
+    const r0 = revs(s);
+    look(s);
+    expect(revs(s)).toBe(r0);
+    depot = false;
     look(s);
     expect(groupPhase(s.g)).toBe('return');
     expect(s.g.reason).toBe('reason.group.returns');

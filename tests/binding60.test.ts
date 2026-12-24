@@ -37,17 +37,18 @@ beforeEach(() => {
 afterEach(() => { COMMAND6_AB.on = false; });
 
 /** Run `s` seconds; each second: who is off the group's task, and why it is not one of the contract's reasons. */
-function watch(s: number): { off: string[]; samples: number; seconds: number } {
+function watch(s: number, pastX = Infinity): { off: string[]; samples: number; seconds: number; ended: boolean } {
   const id = g.task!.id;
   const men = [...g.members];
   const off: string[] = [];
   let samples = 0;
   let seconds = 0;
+  let ended = false;
   for (let t = 0; t < s && !world.result; t++) {
     for (let k = 0; k < world.tickHz; k++) step(match);
     const now = groupsOf(world, 0).find((x) => x.id === g.id);
     // (the order is over: the arrow at its end is taken off by the player's own rules)
-    if (!now?.task?.byPlayer || now.task.id !== id || now.state === 'done' || now.state === 'spent') break;
+    if (!now?.task?.byPlayer || now.task.id !== id || now.state === 'done' || now.state === 'spent') { ended = true; break; }
     seconds++;
     for (const m of men) {
       const u = world.unitAlive(m);
@@ -56,10 +57,11 @@ function watch(s: number): { off: string[]; samples: number; seconds: number } {
       const o = u.order6;
       if (!now.members.includes(m)) off.push(`${t}s ${m} left the group`);
       else if (!o || o.groupId !== g.id) off.push(`${t}s ${m} has ${o ? `group ${o.groupId}` : 'no task'}`);
+      else if (u.pos.x > pastX) off.push(`${t}s ${m} past the line`);
       else if (u.opRole !== 'line') off.push(`${t}s ${m} role ${u.opRole}`);
     }
   }
-  return { off, samples, seconds };
+  return { off, samples, seconds, ended };
 }
 
 describe('an order of the player binds its group', () => {
@@ -67,21 +69,20 @@ describe('an order of the player binds its group', () => {
     body(1, { x: 2500, z: 420 }, 5);
     expect(applyDrawn(match, world.factions[0], { type: 'drawAttackArrow', points: [{ x: 1600, z: 450 }, { x: 2800, z: 450 }], unitIds: [g.members[0]] })).toEqual({ ok: true });
     expect(g.task!.kind).toBe('attack');
-    const r = watch(180);
+    const r = watch(600);
+    expect(r.ended).toBe(true);
     expect(r.seconds).toBeGreaterThan(60);
     expect(r.samples).toBeGreaterThan(300);
     expect(r.off).toEqual([]);
-  }, 60_000);
+  }, 120_000);
 
   it('a defend order: no member off the task while it is attacked, and nobody goes forward after the enemy', () => {
     body(1, { x: 2300, z: 420 }, 12);
     expect(applyDrawn(match, world.factions[0], { type: 'drawDefenceLine', points: [{ x: 1700, z: 250 }, { x: 1700, z: 650 }], template: 'trench1' })).toEqual({ ok: true });
     g = groupsOf(world, 0).find((x) => x.task?.byPlayer)!;
     expect(g.task!.kind).toBe('hold');
-    const r = watch(180);
+    const r = watch(180, 1700 + g.task!.area.depthM);
     expect(r.seconds).toBe(180);
     expect(r.off).toEqual([]);
-    const depth = g.task!.area.depthM;
-    for (const id of g.members) { const u = world.unitAlive(id); if (u && !u.routing) expect(u.pos.x).toBeLessThan(1700 + depth); }
-  }, 60_000);
+  }, 120_000);
 });

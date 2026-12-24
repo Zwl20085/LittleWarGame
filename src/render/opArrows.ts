@@ -96,6 +96,7 @@ export class OpArrows {
         if (!r || r.length < 2) continue;
         h = mix(h, f.id * 16 + s.id);
         h = mix(h, KIND_CODE[s.op] * 4 + (s.op === 'flank' ? 1 : 0) + (isPlanning(s) ? 8 : 0));
+        h = mix(h, s.part ? s.part.length : 0);
         for (const p of r) h = mix(mix(h, Math.round(p.x)), Math.round(p.z));
       }
     }
@@ -123,6 +124,9 @@ export class OpArrows {
         const plan = isPlanning(s);
         const k = spectator ? SPECTATOR_K : 1;
         // Sieges keep their weight when spectating: the ticked ink line is the only sign of the investment.
+        // (6.0: the pieces of the HQ's operation in thin ink over the arms' washes)
+        if (s.part === 'shoulder') { polyline(b, pts, { half: INK_HALF_PX.siege ?? 1 }, { ink, rim, rimK: SIEGE_RIM_K, alpha: 0.9 }); continue; }
+        if (s.part) { inkArrow(b, pts, (INK_HALF_PX.plan ?? 1) * 1.3, { ink, rim, rimK: 1.8, alpha: 0.9, dash: s.part === 'second' ? 'longDash' : 'solid' }); continue; }
         if (s.op === 'siege') siegeLine(b, pts, INK_HALF_PX.siege ?? 1, { ink, rim, rimK: SIEGE_RIM_K, alpha: plan ? 0.65 : 0.95 });
         else if (s.op === 'infiltrate') inkArrow(b, pts, (INK_HALF_PX.infiltrate ?? 1) * k, { ink, rim, rimK: 1.5, alpha: plan ? 0.7 : 0.95, dash: 'dot' });
         // A plan still forming up is an intent, not a mass on the move: a long-dashed ink line with a head.
@@ -140,18 +144,26 @@ export class OpArrows {
   }
 }
 
-/** What an arrow is drawn from. */
-type Route = Pick<Front, 'id' | 'op' | 'opRoute' | 'opPhase' | 'wing'>;
+/** What an arrow is drawn from. `part` (6.0): a piece of the HQ's operation drawn in thin ink, not as an arm's wash. */
+type Route = Pick<Front, 'id' | 'op' | 'opRoute' | 'opPhase' | 'wing'> & { part?: 'first' | 'second' | 'shoulder' };
+
+/** Positions of a group are rounded to this (m), so that the ink is not rebuilt at every step of a march. */
+const PART_GRID_M = 20;
 
 /**
  * The manoeuvres to draw. Old structure: each front's route. 6.0 battle groups (COMMAND6_AB.on): the HQ's operation
- * as the force plan committed to it (`Faction.forcePlan.op`): one arrow along the way of each arm, from its entry to
- * the objective; the fronts' routes are not drawn (nothing moves along them any more).
+ * as the force plan committed to it (`Faction.forcePlan`), read from its memory and the register only:
+ *   the arms          one broad arrow along the way of each arm, from its entry to the objective (`op.option`)
+ *   first echelon     a thin solid arrow from each group with an `attack:` task of the operation to its ground
+ *   second echelon    a long-dashed arrow from each group with an `exploit:` or `feed:` task to its ground
+ *   shoulders         a line along the ground of each `shoulder:` task
+ * The fronts' routes are not drawn (nothing moves along them any more).
  */
 function routesOf(f: Faction): Route[] {
   if (!COMMAND6_AB.on) return f.fronts;
-  const o = f.forcePlan?.op?.option;
-  if (!o) return [];
+  const m = f.forcePlan;
+  const o = m?.op?.option;
+  if (!m || !o) return [];
   const out: Route[] = [];
   const arm = (id: number, axis: readonly V2[] | undefined, entry: V2 | undefined): void => {
     const pts = [...(entry ? [entry] : []), ...(axis ?? [])];
@@ -159,6 +171,20 @@ function routesOf(f: Faction): Route[] {
   };
   arm(1, o.axis, o.entry);
   arm(2, o.axis2, o.entry2);
+  const grid = (p: V2): V2 => ({ x: Math.round(p.x / PART_GRID_M) * PART_GRID_M, z: Math.round(p.z / PART_GRID_M) * PART_GRID_M });
+  for (const g of f.groups?.list ?? []) {
+    const key = m.given[g.id];
+    const t = g.task;
+    if (!key || !t || t.byPlayer || g.members.length === 0) continue;
+    const [kind, opt] = key.split(':');
+    if (Number(opt) !== o.id) continue;
+    const part: Route['part'] | null = kind === 'attack' ? 'first' : kind === 'exploit' || kind === 'feed' ? 'second' : kind === 'shoulder' ? 'shoulder' : null;
+    if (!part) continue;
+    const mid = { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 };
+    const pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(mid)];
+    if (Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z) < 2 * PART_GRID_M) continue;
+    out.push({ id: 16 + g.id, op: 'frontal', opRoute: pts, opPhase: '', wing: 0, part } as Route);
+  }
   return out;
 }
 

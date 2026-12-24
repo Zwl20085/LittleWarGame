@@ -4,10 +4,11 @@ import { pickJob, worksAt } from '../src/sim/engineerJobs';
 import { groupMates, reportContact } from '../src/sim/fireGroups';
 import { COMMAND6_AB, type Area, type UnitPurpose, type UnitRole } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
+import { dealEngineers } from '../src/sim/groups/groupWorks';
 import { isRoadside } from '../src/sim/roadside';
 import { GROUP } from '../src/sim/squadTable';
 import { housedIn, noteShellBurst, SHELTER, takeShelter } from '../src/sim/shelter';
-import { assignJob, jobOf, STRUCT } from '../src/sim/structures';
+import { assignJob, jobOf, STRUCT, underFire } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
 import { trenchProtection } from '../src/sim/trenchSlots';
 import type { Fort, Unit } from '../src/sim/types';
@@ -44,6 +45,18 @@ describe('building', () => {
     expect(site.progress).toBe(1);
     run(f, 2);
     expect(jobOf(w, u)).toBeNull();
+  });
+  it('a job dropped under fire is not dealt again while the fire lasts: no walking to and fro', () => {
+    const u = squad(f, 0, 'engineer', at(f, -40));
+    u.moraleState = 'pinned';
+    const site = building('bunker', at(f, 0), 0);
+    expect(underFire(w, u, site)).toBe(true);
+    give(u, 'standBy', disc(at(f, -40), 40), 'reserve');
+    dealEngineers(w, w.factions[0]);
+    expect(jobOf(w, u)).toBeNull();
+    u.moraleState = 'normal';
+    dealEngineers(w, w.factions[0]);
+    expect(jobOf(w, u)).toBe(site.id);
   });
   it('only where its group\'s task lets it: inside its area; standing by, anywhere; in an assault or on the march, nowhere', () => {
     const u = squad(f, 0, 'engineer', at(f, -40));

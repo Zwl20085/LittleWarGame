@@ -137,6 +137,27 @@ describe('raids', () => {
     expect(world.log.some((l) => l.key === 'log.raidLaunched')).toBe(true);
     expect(groups.filter((g) => g.task?.kind === 'raid').map((g) => g.id)).toEqual(raiders.map((g) => g.id));
   });
+
+  it('in the game: the raiders go through to a zone behind his line, he loses it, and they come home', () => {
+    const groups = troops(14);
+    for (const u of body(1, 'infantry', { x: 2650, z: 520 }, 10)) u.ammo = 1;
+    const zone = { id: 77, owner: 1, pos: { x: 3300, z: 1500 }, hp: 1500, maxHp: 1500, ruined: false, progress: 1, level: 1, target: 1, kind: 'ezone1', linked: true };
+    world.econZones.push(zone as unknown as World['econZones'][number]);
+    world.tick = RAID.firstS.zone * world.tickHz;
+    let raider = 0;
+    let takenAt = -1;
+    let home = -1;
+    for (let s = 0; s < 420 && home < 0; s++) {
+      for (let k = 0; k < world.tickHz; k++) step(match);
+      const g = groups.find((x) => x.task?.kind === 'raid');
+      if (g && raider === 0) raider = g.id;
+      if ((zone.ruined || zone.owner === 0) && takenAt < 0) takenAt = s;
+      if (takenAt >= 0 && !groups.some((x) => x.id === raider && x.task?.kind === 'raid')) home = s;
+    }
+    expect(raider).toBeGreaterThan(0);
+    expect(takenAt).toBeGreaterThan(0);
+    expect(home).toBeGreaterThan(takenAt);
+  }, 90_000);
 });
 
 describe('escorts', () => {

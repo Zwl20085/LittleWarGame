@@ -18,6 +18,8 @@ import { SUPPORT } from '../../../src/sim/supportPosts';
 import { createMatch, step } from '../../../src/sim/sim';
 import { hostileMask } from '../../../src/sim/spatial';
 import { taskOver } from '../../../src/sim/tasks';
+
+const churnWas = new Map<number, { unitLooks: number; by: Record<string, number> }>();
 import type { Unit } from '../../../src/sim/types';
 
 /**
@@ -193,7 +195,14 @@ while (w.time < until && !w.result) {
       say(`  side ${f.id}: places ${held(f.id)} | groups ${gs.length} (${gs.reduce((n, g) => n + g.members.length, 0)}u) no task ${by.NONE ?? 0} in contact ${gs.filter(near).length} | tasks ${Object.entries(by).map(([k, v]) => `${k}:${v}`).join(' ')} | states ${Object.entries(st).map(([k, v]) => `${k}:${v}`).join(' ')}`);
       say(`    plan: stretches ${plan?.risk.size ?? 0}, at risk ${risk.filter((r) => r > 0).length} (worth ${Math.round(risk.reduce((a, b) => a + b, 0))}) | operation ${m?.op ? `${m.op.option.kind}#${m.op.option.id} ${m.op.phase} age ${Math.round(w.time - m.op.since)} s ratio ${plan?.main?.ratio.map((r) => r.toFixed(1)).join('/')} first ${plan?.main?.first.map((a) => a.length).join('+')} second ${plan?.main?.second.length}` : `none (${plan?.idle || '-'})`} | reserve ${plan?.reserve.length ?? 0} | out ${JSON.stringify(m?.out ?? {})} wish ${JSON.stringify(m?.wish ?? {})}`);
       say(`    counter: ${m?.counterLooks ?? 0} looks with the enemy inside, struck ${m?.counterStruck ?? 0}; last: ${(m?.counterLog ?? []).slice(-2).map((c) => `t=${Math.round(c.at)} enemy ${c.enemy} reserve ${c.reserve} ${c.why}`).join(' | ') || '-'} | stretches attacked ${forceStretch(f, 'attacked')} threatened ${forceStretch(f, 'threatened')}`);
-      { const c = m?.churn; const um = Math.max(1, c?.unitLooks ?? 0) / 60; say(`    task changes per unit-minute ${(Object.values(c?.by ?? {}).reduce((x, y) => x + y, 0) / um).toFixed(2)}: ${Object.entries(c?.by ?? {}).sort((p, q) => q[1] - p[1]).slice(0, 14).map(([k, v]) => `${k} ${(v / um).toFixed(3)}`).join(' | ')}`); }
+      {
+        // (since the last sample: what the plan changed, by cause and reason; a unit-minute is 60 unit-looks)
+        const c = m?.churn; const last = churnWas.get(f.id) ?? { unitLooks: 0, by: {} as Record<string, number> };
+        const um = Math.max(1, (c?.unitLooks ?? 0) - last.unitLooks) / 60;
+        const d = Object.entries(c?.by ?? {}).map(([k, v]) => [k, v - (last.by[k] ?? 0)] as const).filter(([, v]) => v > 0).sort((p, q) => q[1] - p[1]);
+        say(`    task changes per unit-minute since the last sample ${(d.reduce((x, y) => x + y[1], 0) / um).toFixed(2)}: ${d.slice(0, 14).map(([k, v]) => `${k} ${(v / um).toFixed(3)}`).join(' | ')}`);
+        churnWas.set(f.id, { unitLooks: c?.unitLooks ?? 0, by: { ...(c?.by ?? {}) } });
+      }
       say(`    ended: ${(m?.ended ?? []).map((e) => `${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at)} after ${Math.round(e.age)} s`).join('; ') || '-'}`);
       for (const g of gs) {
         const t = g.task;

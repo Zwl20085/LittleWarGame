@@ -13,7 +13,7 @@ import { mayDispatch, mouthNear, trafficHeld, trafficLeave, truckWait } from './
 import { enemyDistance } from './frontai';
 import { roadFile } from './roadFile';
 import { FORMATION } from './formationTable';
-import { consumptionAhead, missionOf, missionsOf, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
+import { consumptionAhead, missionOf, missionOfUnit, missionsOf, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
 import { giveRounds, wantsRounds } from './rounds';
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
@@ -475,6 +475,14 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
       }
       if (idle > (logisticsRules(world).truck_unload_wait_s ?? 12)) {
         if (hasCargo) {
+          // 6.0 a mission of battle groups: nobody draws here, and a unit of the mission that is short stands out of
+          // reach of every loaded truck: the truck goes to it (needyBeyond below).
+          const go = needyBeyond(world, f, u, trucks);
+          if (go) {
+            u.truckDest = go;
+            u.truckState = 'out';
+            return;
+          }
           const dest = pickDestination(world, f, trucks, u);
           if (dest && dist(u.pos, dest.pos) > 95 && !(dest.key === truckMission(u) && atOwnPlace(u, dest.pos, 95))) {
             u.truckState = 'out';
@@ -572,6 +580,37 @@ function fallBack(world: World, u: Unit): boolean {
   HELD_BACK.set(u, world.time + HOLD_S);
   FALLBACK_UNTIL.set(u, world.time + 12);
   return true;
+}
+
+/**
+ * 6.0 (missions of battle groups): where an idle loaded truck goes inside its own mission: beside the nearest unit of
+ * the mission that is short, out of contact, and out of hand-over reach of every loaded truck standing or bound there.
+ * Before, such a truck stood full for good 80 to 130 m from squads at 70 %: a unit takes from a truck beyond reach only
+ * under carryBelow (the carriers), it walks back to rearm only under rearm_below, and the truck kept its lane. Who stood
+ * within 80 m of a lane was full and who did not was not (labs supply-two-fronts, supply-sustained-mixed, 75 to 90 % at
+ * 80 %+ by the luck of the lanes). The place is kept safeM from the known enemy as every supply point is; a unit the
+ * truck cannot reach from such a place is left to the carriers.
+ */
+function needyBeyond(world: World, f: Faction, u: Unit, trucks: readonly Unit[]): V2 | null {
+  const key = truckMission(u);
+  if (key[0] !== 'g') return null;
+  const reach = truckReach(world);
+  const home = world.hqPos(f.id);
+  const loaded = trucks.filter((t) => t.hp > 0 && t.cargo >= 2 && (t.truckState === 'unload' || (t.truckState === 'out' && !!t.truckDest)));
+  let best: V2 | null = null;
+  let near = Infinity;
+  for (const x of world.unitsOf(f.id)) {
+    if (x.hp <= 0 || x.ammo >= 0.999 || !drawsAmmo(x) || inContact(world, x) || missionOfUnit(world, x)?.key !== key) continue;
+    const d = dist(x.pos, u.pos);
+    if (d >= near || d <= reach) continue;
+    if (loaded.some((t) => dist(t.truckState === 'unload' ? t.pos : t.truckDest!, x.pos) <= reach)) continue;
+    const safe = safeRear(world, f.id, x.pos, home, SUPPLY_FEED.safeM);
+    const p = world.navFor(u).nearestPassable(safe, 60) ?? safe;
+    if (dist(p, x.pos) > reach * 0.8) continue;
+    near = d;
+    best = p;
+  }
+  return best;
 }
 
 /** Units this close to an own stock draw from it; a truck does not stop for them there. */

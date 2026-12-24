@@ -197,7 +197,7 @@
 | `garrisonPosts51` | 一个城镇的守军分散在全镇，不挤在一点 | `groupExec60`（环形防守） |
 | `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 进战壕在 `unitAction60`，各班挖一次在 `groupWorks60`；没开工的退钱没有 |
 | `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | `playerOrders60`、`groupDemand60`；收费与退款仍由原测试覆盖 |
-| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`；学说在 `doctrineInput60` |
+| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`（护送没有数量上限，只用剩下的群）；学说在 `doctrineInput60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 

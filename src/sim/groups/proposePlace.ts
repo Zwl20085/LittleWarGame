@@ -8,6 +8,9 @@ import type { Unit } from '../types';
 import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
 import { dist, type V2 } from '../vec';
+import { onRepairDuty } from '../bridgeRepair';
+import { jobOf } from '../structures';
+import { onTransportJob } from '../transportjobs';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
@@ -43,6 +46,9 @@ export const PLACE = {
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
 const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
 
+/** What an anti-tank gun goes to a place for: armour, works, guns and crews. (At a squad it fires when he comes to it.) */
+const forAtGun = (e: Unit): boolean => armoured(e) || e.fixed || e.fortId !== null || e.def.kind === 'crew';
+
 const SC: Unit[] = [];
 /** The known enemies it can hurt that lie within its range of some point of its area, nearest to the area's middle first. */
 export function foesInReachOf(c: Ctx): Unit[] {
@@ -52,7 +58,7 @@ export function foesInReachOf(c: Ctx): Unit[] {
   const mid = middle(area);
   const reach = { ...area, depthM: area.depthM + range };
   return world.spatial.queryOwners(mid.x, mid.z, dist(area.a, area.b) / 2 + reach.depthM, hostileMask(world, u.owner), SC)
-    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && world.knows(u.owner, e))
+    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && (u.def.id !== 'at_gun' || forAtGun(e)) && world.knows(u.owner, e))
     .sort((a, b) => dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
 }
 
@@ -163,9 +169,13 @@ function postOf(c: Ctx): V2 | null {
 const GO = ['arrived', 'blocked', 'taskChanged', 'broken'] as const;
 const free = (c: Ctx): boolean => !c.u.fixed && c.task !== null && !(c.housed && c.inside);
 
+/** An engineer's job is his place while it lasts, wherever it lies: his area calls him back when he has none left. */
+const hasErrand = ({ world, u }: Ctx): boolean => u.def.id === 'engineer' && (jobOf(world, u) !== null || onTransportJob(world, u) || onRepairDuty(world, u));
+
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
+    if (hasErrand(c)) return null;
     if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);

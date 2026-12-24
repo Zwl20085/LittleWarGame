@@ -317,12 +317,13 @@ function build(world: World, c: Cache): void {
         trace = rc < 0 ? 2 : (fd.trace[rc] as 0 | 1 | 2);
         fed = r.ok;
         if (r.ok) {
-          // (with no enemy known near, the trucks stand among the units: within hand-over reach of them; 6.0: a standing
-          // body of battle groups then has its point behind its MIDDLE like a front, not behind its rearmost units: a deep
-          // body's point 110 m and more behind its middle handed nothing to units above carryBelow, lab supply-two-fronts)
+          // (with no enemy known near, the trucks stand among the units: within hand-over reach of them. 6.0: a standing
+          // body of battle groups has its point behind its MIDDLE like a front, not behind its rearmost units: a deep
+          // body's point 110 m and more behind its middle handed nothing to units above carryBelow, lab supply-two-fronts;
+          // the ground the enemy holds under fire and safeM keep it back all the same)
           const quiet = enemyDistance(world, fac.id, fedAt) > SUPPLY_FEED.quietEnemyM && enemyDistance(world, fac.id, centre) > SUPPLY_FEED.quietEnemyM && !threatNear(fac, centre);
           const behind = a.kind === 'battery' ? SUPPLY_FEED.batteryStandoffM
-            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' || (quiet && a.group && a.kind === 'sectors') ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
+            : Math.min(SUPPLY_FEED.backMaxM, (a.kind === 'front' || (a.group && a.kind === 'sectors') ? 0 : Math.min(rear, 250)) + (quiet ? SUPPLY_FEED.quietStandoffM : SUPPLY_FEED.standoffM));
           const w = walkBack(fd, r, fedAt, behind);
           point = w.point;
           dir = w.dir;

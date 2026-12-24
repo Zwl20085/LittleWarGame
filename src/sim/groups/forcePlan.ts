@@ -865,7 +865,9 @@ function taskOf(m: PlanMemory, key: string, n: Need): GroupTask {
   // (the same area: its ends moved little, or — a stretch that follows the cut of the line — the new ground lies along the old for most of its length)
   const lenNew = dist(n.area.a, n.area.b);
   const along = !!old && lenNew > 1 && (n.kind === 'hold' || n.kind === 'screen' || n.kind === 'pin') && shared({ a: n.area.a, b: n.area.b, facing: 0 }, { a: old.a, b: old.b, facing: 0 }) >= lenNew * FORCE.sameShare && dist(old.a, old.b) <= lenNew / FORCE.sameShare;
-  const moved = !old || (!along && (dist(old.a, n.area.a) > FORCE.sameAreaM || dist(old.b, n.area.b) > FORCE.sameAreaM));
+  // (ground that moved by less than its own depth is the same ground for those who stand in it)
+  const same = Math.max(FORCE.sameAreaM, n.area.depthM);
+  const moved = !old || (!along && (dist(old.a, n.area.a) > same || dist(old.b, n.area.b) > same));
   const sig = `${n.kind}:${n.supports ?? ''}`;
   const rec = !old ? { id: m.seq++, revision: 1, a: { ...n.area.a }, b: { ...n.area.b }, sig } : moved || old.sig !== sig ? { id: old.id, revision: old.revision + 1, a: moved ? { ...n.area.a } : old.a, b: moved ? { ...n.area.b } : old.b, sig } : old;
   m.tasks[key] = rec;

@@ -171,7 +171,7 @@ function guardPlace(world: World, u: Unit): string {
  * dealt into bodies of NEIGHBOURS of equal size, not in the order they were made. A gathering (units linked by steps
  * of `gapM`) is cut into equal bodies; the seed of a body is the unit farthest from the capital that has none yet, and
  * its nearest neighbours join it. The attached weapons then go each to the nearest body that lacks one of its sort
- * (the nearest pair first); what is over after that goes by the usual rule.
+ * (the nearest pair first, every body its first before any its second); what is over after that goes by the usual rule.
  */
 function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly Unit[]): Set<number> {
   const dealt = new Set<number>();
@@ -211,12 +211,14 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
     const pairs: { u: Unit; g: BattleGroup; d: number }[] = [];
     for (const u of fresh) if (kindOf(u) === kind && !dealt.has(u.id) && (est[slotOf(u)] ?? 0) > 0) for (const g of made) pairs.push({ u, g, d: d2(u.pos, g.centre) });
     pairs.sort((p, q) => p.d - q.d || p.u.id - q.u.id || p.g.id - q.g.id);
+    // (in rounds: every body its first of a sort before any gets its second, so that each has its share)
     const got = new Map<string, number>();
-    for (const { u, g } of pairs) {
+    const rounds = Math.max(0, ...Object.values(est));
+    for (let r = 1; r <= rounds; r++) for (const { u, g } of pairs) {
       if (dealt.has(u.id)) continue;
       const k = `${g.id}:${slotOf(u)}`;
       const n = got.get(k) ?? 0;
-      if (n >= est[slotOf(u)]) continue;
+      if (n >= Math.min(r, est[slotOf(u)])) continue;
       got.set(k, n + 1);
       join(reg, g, u);
       dealt.add(u.id);

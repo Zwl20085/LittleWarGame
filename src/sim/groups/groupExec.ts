@@ -514,8 +514,15 @@ function bodyIn(view: ExecView, ids: readonly number[], where: (m: Member) => bo
   return fit.filter(where).length >= fit.length - Math.floor(fit.length / GROUP_EXEC.stragglerIn);
 }
 
+/**
+ * A sensor, not state: how many unit tasks were written, by cause. `phase`: the group went to its next phase; `muster`: a
+ * loss or an arrival moved a seat; `event`: a way point, the ground, a base that follows, a lane's second taking over, an aim,
+ * a hunt. Then whether the seat's role or purpose changed or only its area, and the role.
+ */
+export const EXEC_STATS: Record<string, number> = {};
+
 /** Write the members' tasks for the phase the group is in. Only what differs is touched (and counts as a change). */
-function issue(view: ExecView, g: BattleGroup, x: GroupExec): void {
+function issue(view: ExecView, g: BattleGroup, x: GroupExec, cause = 'event'): void {
   const task = g.task!;
   const reach = Math.max(0, ...seatsOf(x).filter(([, s]) => s.kind === 'indirect').map(([id]) => view.member(id)?.rangeM ?? 0));
   for (const [id, seat] of seatsOf(x)) {
@@ -524,6 +531,8 @@ function issue(view: ExecView, g: BattleGroup, x: GroupExec): void {
     // (the width a squad deploys and digs over: its lane of the line it holds)
     const wide = seat.kind === 'squad' && want.purpose === 'hold' && (want.role === 'line' || want.role === 'depth') && lengthOf(want.area) >= 1 ? Math.round(lengthOf(want.area)) : undefined;
     if (old && old.groupId === g.id && old.role === want.role && old.purpose === want.purpose && old.facing === task.facing && old.frontageM === wide && sameArea(old.area, want.area)) continue;
+    const key = `${cause}/${!old || old.groupId !== g.id ? 'first' : old.role === want.role && old.purpose === want.purpose ? 'area' : 'role'}/${want.role}`;
+    EXEC_STATS[key] = (EXEC_STATS[key] ?? 0) + 1;
     const order: UnitTask = { groupId: g.id, role: want.role, purpose: want.purpose, area: want.area, facing: task.facing, revision: ++x.rev };
     if (wide !== undefined) order.frontageM = wide;
     view.setOrder(id, order);
@@ -683,12 +692,14 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   }
   let x = g.exec;
   let fresh = false;
+  let planned = false;
   if (!x || x.taskId !== task.id || x.revision !== task.revision) {
     const was = x;
     x = plan(view, g, x, members);
     if (was && was.seats !== x.seats) for (const [id] of seatsOf(was)) if (!x.seats[id] && view.order(id)?.groupId === g.id) view.setOrder(id, undefined);
     g.exec = x;
     fresh = true;
+    planned = true;
   }
   const mustered = muster(view, g, task, x, members);
   const allIds = seatsOf(x).map(([id]) => id);
@@ -841,7 +852,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         const lane = laneArea(tgt, task.facing, s.lane, s.of, 0, task.area.depthM);
         if (aims[id]) { if (view.enemyOn(g.owner, place(aims[id], GROUP_EXEC.areaMinM), 0) <= 0) { delete aims[id]; fresh = true; } else continue; }
         if (!inArea(m.pos, lane) || view.enemyOn(g.owner, lane, 0) > 0) continue;
-        const p = view.enemyNearest(g.owner, m.pos, tgt, GROUP_EXEC.enemyClearM);
+        // (on the ground it is to clear, not round it: who chases beyond its ground is never back on it, and the task never ends)
+        const p = view.enemyNearest(g.owner, m.pos, tgt, 0);
         // (never behind the squad: what stands there is the business of who follows)
         const fwd = x.dir ?? task.facing;
         if (p && (p.x - m.pos.x) * Math.cos(fwd) + (p.z - m.pos.z) * Math.sin(fwd) >= 0) { aims[id] = { ...p }; fresh = true; }
@@ -912,7 +924,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       const o = mid(task.area);
       const h = { x: (x.front!.b.x - x.front!.a.x) / 2, z: (x.front!.b.z - x.front!.a.z) / 2 };
       x.won = lengthOf(task.area) >= 1 ? { a: { x: o.x - h.x, z: o.z - h.z }, b: { x: o.x + h.x, z: o.z + h.z }, depthM: task.area.depthM } : null;
-    } else if (there && view.enemyOn(g.owner, task.area, 0) <= 0) x.phase = 'over';
+    } else if (task.kind !== 'raid' && there && view.enemyOn(g.owner, task.area, 0) <= 0) x.phase = 'over';
   }
   if (x.phase === 'boundA' && bodyIn(view, ids.filter((id) => { const s = x!.seats[id]; return s.half === 0 || s.role !== 'line'; }), (m) => inArea(m.pos, areaOf(m)))) x.phase = 'boundB';
   else if (x.phase === 'boundB' && bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m)))) x.phase = 'over';
@@ -923,7 +935,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     if ((p === null) !== (x.prize == null) || (p && x.prize && dist(p.pos, x.prize.pos) > 1)) { x.prize = p; fresh = true; }
   }
   if (x.phase !== 'assault' && x.named) delete x.named;
-  if (fresh || mustered || x.phase !== before) issue(view, g, x);
+  if (fresh || mustered || x.phase !== before) issue(view, g, x, planned ? 'task' : x.phase !== before ? 'phase' : mustered ? 'muster' : 'event');
 
   // ---- the state that goes up, with its reason
   const now = view.time;

@@ -11,7 +11,7 @@ import { openSingle } from '../../../src/sim/sectorAxis';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
 import { enemyNear } from '../../../src/sim/theatreq';
-import { groupPhase, inArea } from '../../../src/sim/groups/groupExec';
+import { EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
 import { unitValue } from '../../../src/sim/strength';
@@ -396,6 +396,8 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const budget: Record<string, [number, number]> = {};
   const lastX = new Map<number, number>();
   const squadIds = A.filter((u) => u.def.id === 'infantry');
+  const stats0 = { ...EXEC_STATS };
+  let unitS = 0;
   /** 6.0 sensor, unit-seconds of the attacker's assault seats while their group assaults: all; standing inside their own lane with no known enemy within 150 m of them (the lane is clear) while the enemy still stands on the group's objective; of those, not firing. */
   const idle: Record<string, number> = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0, baseInAreaS: 0, baseInReachS: 0, baseInReachSilentS: 0, baseInReachNoTargetS: 0, baseGapSumM: 0, baseEnemyOnTargetS: 0, baseEnemyOnTargetFireS: 0, baseEnemyOnTargetInReachS: 0 };
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
@@ -410,8 +412,13 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   };
   /** The second echelon, as the plan deals it: an attack that CLEARS (echelon 1) on a shoulder of the entry; it waits for go, which the first echelon's entry gives. */
   const shoulders: BattleGroup[] = [];
-  const shoulderTask = (x: BattleGroup, z0: number, z1: number): void => {
+  const shoulderZ = new Map<number, [number, number]>();
+  const shoulderStage = new Map<number, number>();
+  const shoulderTask = (x: BattleGroup, z0: number, z1: number, stage = 0): void => {
     const zm = (z0 + z1) / 2;
+    shoulderZ.set(x.id, [z0, z1]);
+    shoulderStage.set(x.id, stage);
+    if (stage > 0) { setTask(w, x, { kind: 'attack', echelon: 1, area: { a: { x: c.x + STAGE_X[stage], z: z0 }, b: { x: c.x + STAGE_X[stage], z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: c.x + STAGE_X[stage - 1], z: zm }, { x: c.x + STAGE_X[stage], z: zm }], level: 3, byPlayer: true }); return; }
     setTask(w, x, { kind: 'attack', echelon: 1, go: false, area: { a: { x: c.x + BT.defLineX, z: z0 }, b: { x: c.x + BT.defLineX, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: tail.x, z: zm }, { x: c.x + BT.defLineX, z: zm }], level: 3, byPlayer: true });
   };
   const lanes = new Map<number, [number, number]>();
@@ -513,7 +520,10 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     // (the entry is made: the second echelon goes)
     if (c6 && orderAt < 0 && [...stageOf.values()].some((v) => v >= 1)) for (const x of shoulders) if (x.task && x.task.go === false) x.task.go = true;
+    // (a shoulder is clear: the second echelon follows the enemy to the row he went back to, as wide as before)
+    if (c6 && orderAt < 0) for (const x of shoulders) if (x.state === 'done' && (shoulderStage.get(x.id) ?? 9) < 1) { const z = shoulderZ.get(x.id)!; shoulderTask(x, z[0], z[1], shoulderStage.get(x.id)! + 1); }
     if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 3 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
+    unitS += A.filter(alive).length + D.filter(alive).length;
     for (const u of squadIds) {
       let box: string;
       let dx = 0;
@@ -532,6 +542,13 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         else if (c6) motion = `halt ${u.act6?.p.kind ?? '-'}/${short(u.act6?.p.status)}${u.order6 && u.order6.role === 'assault' && inArea(u.pos, u.order6.area) ? ' in its lane' : ''}`;
         else motion = `halt ${reasonOf(w, fa, u, false).replace(/^[^|]*\| /, '')}`;
         box = `${stage} | ${motion}${fire}`;
+        // (the second echelon's squads apart: where they are, whether an enemy is in reach, whether they fire)
+        if (gx && gx.task?.echelon === 1) {
+          const far = u.pos.x < c.x + BT.defLineX - 300 ? 'short of the line by 300 m+' : u.pos.x < c.x + BT.defLineX - 60 ? 'before the line' : u.pos.x <= c.x + BT.defLineX + 120 ? 'on the line' : 'beyond the line';
+          const reach = u.primary && w.spatial.queryOwners(u.pos.x, u.pos.z, u.primary.range, 1 << 1).some((e) => e.hp > 0) ? 'enemy in reach' : 'no enemy in reach';
+          const sb = (budget[`SH ${groupPhase(gx)}${gx.task.go === false ? '(no go)' : ''} | ${far} | ${reach} | ${u.routing ? 'rout' : dx >= 1 ? 'fwd' : dx <= -1 ? 'back' : `halt ${u.act6?.p.kind ?? '-'}/${short(u.act6?.p.status)}`}${fire}`] ??= [0, 0]);
+          sb[0]++; sb[1] += dx;
+        }
       }
       const b = (budget[box] ??= [0, 0]);
       b[0]++; b[1] += dx;
@@ -721,6 +738,8 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     counts['end: attacking squads past the line'] = liveA.filter((u) => u.pos.x >= c.x + BT.defLineX).length;
     counts['end: attacking squads cut off'] = liveA.filter((u) => isCutOff(w, u)).length;
   }
+  if (c6) for (const [k, v] of Object.entries(EXEC_STATS)) counts[`orders: ${k}`] = v - (stats0[k] ?? 0);
+  counts['orders: attacker and defender unit-minutes'] = Math.round(unitS / 60);
   counts['squads: unit-seconds'] = squads.s; counts['squads: firing within 3 s'] = squads.fire;
   if (retasked > 0) counts['groups: attack given again after blocked'] = retasked;
   if (c6) for (const [k, v] of Object.entries(idle)) counts[`groups: ${k}`] = v;
