@@ -195,13 +195,16 @@ base of fire against field cover, and needs 3:1 or artillery against a trench.
 - **Goal status** (as built, `goalState.ts`): `moving | arrived | blocked | unreachable` with the reason.
 - **Route choice by unit class through cost weights**; march or deployed is a property of the order.
 - **Commitment.** Approach points, lane vias, flank waypoints and group slots change only on a real change.
-- **One crossing model, one arbiter** (to do; axiom 10). A deck (bridge, pontoon or ford) has an
-  approach, one lane per direction, a capacity from `crossingTable.ts` and **one queue**. As built there
-  are five deciders: `crossingGate.ts` (every front's squads; switched off), `stormGate.ts` (capital
-  storms only), `crossingTraffic.ts` (trucks only; waits for fighting units), `corridor.chooseBridge`
-  (each unit by itself, by deck load), `column.ts` (files on the deck). They become one service:
-  `routePlan(group, dest) -> { routes by class, decks, timeToPassS, verdict }` when a mission is issued,
-  and `pass(unit, deck)` on the way.
+- **One crossing model, one arbiter** (built, stage E; axiom 10; `crossingArbiter.ts`). A deck (bridge, pontoon
+  or ford lane) has an approach, lanes (`ARBITER.lanes`: two on a bridge or a ford, one on a pontoon), a capacity
+  from `crossingTable.ts` and **one queue** per bank with rows: player's order, falling back, an operation's party
+  in its order, supply, the rest. `pass(unit, deck)` is `arbiterTick`, asked by the movement step for every unit
+  whatever ordered it. The five deciders of 5.1 became: `crossingGate.ts` deleted (its hold areas live in the
+  arbiter); `stormGate.ts` only says who is storming (the cap and clock are a row of `ARBITER.cap`);
+  `crossingTraffic.ts` keeps the truck passes by need and asks the arbiter for the deck; `corridor.chooseBridge`
+  reads the arbiter's queue; `column.ts` asks `mouthStop`. Planners read `crossingStatus`, `queueLength`,
+  `capacityOf`. Still to do: `routePlan(group, dest) -> { routes by class, decks, timeToPassS, verdict }` when a
+  mission is issued (today a party's order over the deck comes from its units' intents at the door).
 - **Group moves.** An operation's assembly area, start line, route and march order are part of the
   attack mission. Order of march over a crossing: engineers for that crossing, assault infantry, armour,
   guns, supply. The plan is refused when `timeToPassS` exceeds the phase's time, or split over decks.
@@ -234,7 +237,7 @@ work package of section 8.
 | `behavior.ts` decide, `squadLadder.ts`, `squadMind.ts`, `fireGroups.ts`, `closeAssault.ts`, `tactics*.ts`, `crewai.ts` | the ladder and the roles | Unit level. Keep; `runManual` goes under the ladder; role rows become stances | P1 |
 | `fireHalt.ts` timed bounds, `roleFire.ts`, the `!LADDER_AB.on` branches | 5.1 rules beside the ladder; not retired in P1, and `fireHalt` now holds two readers of the intent (`byBounds`, `hurries`) | Retire after those readers move into the ladder | P2 |
 | `movement.ts`, `nav*.ts`, `standPoint.ts`, `goalState.ts`, `reach*.ts`, `groupOrder.ts`, `formation.ts`, `march.ts` | movement | Keep | - |
-| `crossingGate.ts`, `stormGate.ts`, `crossingTraffic.ts`, `corridor.ts` chooseBridge, `column.ts` | five crossing deciders | merge into the one arbiter; `crossingTable.ts` stays the table | P3 |
+| `crossingArbiter.ts` (was `crossingGate.ts`), `stormGate.ts`, `crossingTraffic.ts`, `corridor.ts` chooseBridge, `column.ts` | the one crossing arbiter and its callers | done (stage E): one door per deck, table `ARBITER`; `crossingTable.ts` stays the capacity table; `routePlan` for a group still to do | P3 |
 | `convoy.ts`, `supply.ts`, `settlements.ts`, `capitalCutOff.ts` | trucks by need per front; stocks | Supply network (stage D, built: `supplyField`, `supplyNet`, `supplyMission`, `supplyState`, `supplyBudget`). Supply point per mission, along the route; `supply.rebuildSupply` and the per-front convoy code deleted; capital cut-off is the trace ORed with the 5.1 band rule (SUPPLY_DESIGN 5.10) | D done |
 | `engineering.ts`, `engineerJobs.ts`, `engineerDuty.ts`, `breach.ts`, `pontoon.ts`, `demolition.ts`, `bridgeRepair.ts`, `transportjobs.ts` | one ranked job list | build and route-open missions; jobs of an operation rank above rear work. Keep the list | P1, D |
 | `tankDesant.ts`, `transport*.ts`, `rail*.ts` | lifts | movement services. Keep | - |

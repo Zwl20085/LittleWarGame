@@ -77,7 +77,7 @@ function countsOf(w: World, f: number): Record<string, number> {
 }
 
 /** Unit counts per type per faction at t = 0 before the change (army scale 10, the test default). */
-const COUNTS_10: Record<string, number> = { infantry: 42, supply_truck: 10, engineer: 4, commander: 3, mortar: 2 }; // 6.0: a battery in the starting army (rules economy.initial_units; one more mortar is the capital's)
+const COUNTS_10: Record<string, number> = { infantry: 42, supply_truck: 10, engineer: 4, commander: 3 };
 
 describe('5.1 opening deployment', () => {
   for (const seed of [7, 3, 11]) {

@@ -356,9 +356,12 @@ pincer is switched off.
   teams matter. Renderer already knows hull heading, so axiom 7 holds.
   **As built (stage E, first part):** table `ARMOUR_FACING`, switch `ARMOUR_FACING_AB` in `src/sim/armourFacing.ts`
   (`ARMOUR` / `ARMOUR_AB` are the tank groups of `armour.ts`). The plates in `units.csv` are unchanged. Front and rear
-  arcs 45 degrees each side; a round loses up to 20 % penetration at its longest range; damage x 1.5 through the side,
-  x 1.75 through the rear; a halted heavy hull pivots at 0.6 of its rate. `behavior.thinkUnit` turns every halted tank to the worst known
-  anti-tank weapons, whatever its order. Hull only: the turret turns as before and has no plate. "AT gun waits for a
+  arcs 45 degrees each side; a round loses penetration with range (at its longest: AT gun 25 %, medium gun 5 %, other tank guns 10 %); damage x 1.5 through the side,
+  x 1.75 through the rear; a halted heavy hull pivots at 0.6 of its rate. `behavior.thinkUnit` turns every halted tank to the ONE most
+  dangerous known anti-tank weapon, whatever its order, and keeps it there until another is 1.5 times as dangerous or
+  the first is gone (so a second attacker gets the side). A tank just out of its range moves up on an enemy tank that
+  shows its side or is hurt (`tacticsThreat.movesUp`). Direct-fire guns hold fire while a friendly hull is in the lane
+  (`lineOfFire.ts`). Hull only: the turret turns as before and has no plate. "AT gun waits for a
   side shot" exists behind `ARMOUR_FACING_AB.waitSide`, off (no gain in the lab). Lab: group `facing`.
 - **Slopes:** a slope limit also exists (`max_slope_deg` in `units.csv`, enforced in
   `src/sim/nav.ts`). Stage C retunes it: higher limits for tanks plus a speed penalty by gradient
@@ -451,18 +454,47 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
     graphics tier; computed once per map.
   - *Gun posts:* `tacticsHeight.standable` asks `standPoint.standsAt` (axiom 4): a height the gun cannot reach from
     where it stands is not a post.
+- **The one crossing arbiter (stage E; `crossingArbiter.ts`, table `ARBITER`, switch `ARBITER_AB`).** "May this unit
+  go onto this deck now" is asked at one door per crossing (a bridge deck, an engineer pontoon, a ford lane every
+  80 m) and faction. `arbiterTick` asks it for every unit whose route crosses a deck, whoever ordered it: a front's
+  squads, an operation's party, a towed crew, a break-out, the player's own units.
+  - *Rows of the queue* (`ARBITER.priority`): the player's units; units falling back (routing, retreat, evacuate, an
+    intent of stance `withdraw`); an operation's party (intent owner `axis`, `counter`, `arrow`) in its planned order
+    (`partyOrder`: men, towed pieces, vehicles; a party's vehicle waits while its own men within `partyPhaseM` are
+    still short of the deck, `partyPhaseMaxS` at most); supply trucks; everything else. First come within a row. A
+    request older than `starveS` moves up a row. A row is not a lock: a unit is held for a reason (below), and the
+    rows decide who of the held goes first and who may not go round the queue.
+  - *Reasons to be held:* the one lane of a pontoon is the other bank's (vehicles alternate in batches of `batchN` or
+    `batchMaxS`; men pass in single file both ways); the storm's release clock and count (`cap.storm`,
+    `cap.stormReleaseS` from `crossingTable.ts`: the 5.1 storm gate, now a row of this table; who is under it is
+    still `stormGate.gated`); a party's vehicle before its men; a unit of the same class waiting in the same or a
+    higher row. Ordinary traffic has no count: the column rule and the lanes pace it.
+  - *The far mouth (switch `ARBITER_AB.farBlock`, ships OFF):* with `far.standN` units standing within `far.zoneM`
+    beyond the far end nobody is let on (free again at `far.freeN`; `far.maxHoldS` at most; never an assault or a
+    storm). Off because the lab found no jam it prevents: units go round a standing unit, so traffic passes eight
+    tanks standing two abreast in the mouth and nobody stops on the deck; the rule cost 11-48 s (`docs/LABS.md`).
+  - *Hold areas:* a held unit walks to a slot off the road on its own bank (`ARBITER.stage`, the 5.1 gate's slots),
+    or stands where it is when it is at the mouth already. Its status reads `status.waitCrossing` ("等待过桥").
+    A unit held under the storm's count weighs the other decks again every `stage.reweighS`.
+  - *Trucks:* `crossingTraffic.ts` still rules truck passes by need (its exports are unchanged); its `free` asks the
+    arbiter too (`truckClear`: far mouth, lane), and its passes and holds are entered at the door (`truckPass`,
+    `truckWaits`), so there is one count per deck.
+  - *Deck choice:* `corridor.chooseBridge` weighs decks by load and takes the door's queue from `queuedAt`.
+  - *Column on the deck:* `column.columnMul` asks `mouthStop` (the oncoming-traffic yield of `deckTraffic.ts`, and, with
+    `farBlock` on, the blocked far mouth for a unit short of the water).
+  - *Numbers for planners and UI:* `crossingStatus(world, owner)` (per crossing: waiting and passing per bank, by
+    row, far mouth blocked, lane direction), `queueLength`, `capacityOf(kind)`.
+  - *Retired:* `crossingGate.ts` and its switch `CROSSING_GATE_AB` (the gate of every front, off since 5.1) are
+    deleted with `CROSSING.squad.approachCap`; `tests/crossingGate51` became `tests/crossingArbiter60` (its storm
+    scene kept with the same limits; its scene of the every-front gate has no door left to test).
+  - *Spacing on the deck (was a known regression):* `tests/bridgeLanes51` asks 4.5 m on the deck and 10 m between
+    waiting squads again (measured 5.0 m and 11.9 m; was 3.6 m and 8.7 m). Causes fixed: a squad took the lane of its
+    march file although its route turned off to the other side beyond the deck and so crossed the other file at the
+    far mouth (`deckLane.footLaneSide`, `DECK_EXIT`, switch `DECK_LANE_AB.exitSide`); the stagger between the two
+    files was not kept on the approach (`COLUMN.approachStaggerM`); a leader held up at the far mouth and already
+    turned was not seen by the squad behind it (`COLUMN.deckHeadingRad`, `deckTurn*`; switch `LANE_KEEP_AB`).
+  - *Measured* (movement lab, `scripts/lab/scenarios/movement/arbiter.json`): see `docs/LABS.md`.
 - **Known regressions of the wider rivers (open):**
-  - `tests/crossingGate51`: the squad gate of every front (`CROSSING_GATE_AB`, OFF by default; the storm gate that
-    ships is not affected) lets the last squad across 42 % later than no gate on a 74 m deck (158 s against 111 s;
-    on the 36 m decks of 5.1 it was within 15 %), so the test allows 1.5x (was 1.15x) and 1.4x to the goals. Cause:
-    the cap of 9 squads on the way is held twice as long by each squad on a deck twice as long. A cap in proportion
-    to the deck's length was tried and did not help (153 s). Open: retune in the movement lab before that gate is
-    ever turned on.
-  - `tests/bridgeLanes51`: two foot files on a 61 m deck come as close as 3.6 m at one moment (7.5 m on the 36 m
-    deck of 5.1; 3.6-7.1 m over four builds of the map: it moves with every change of the river beside the deck), so
-    the test asks 3.5 m (and 8.5 m, was 10, between squads waiting on the approach). The files are still closing on their lanes (+-3 m, `COLUMN.footLaneM`) inside the deck's
-    ends, and the stagger between the two files (`COLUMN.footStaggerStopM`) is not kept the whole length of a long
-    deck. Open: hold the lane offset and the stagger from the mouth points on (`column.ts`, `deckLane.ts`).
   - `tests/railApproach` `KNOWN_TURN`: four rail junctions beside bank-side stations turn more than 6 deg per 3 m
     (7.8-11.3 deg; one line, seed 9 large line 9, has a 91 deg corner 84 m from its deck where no fairing stays out
     of the water). The decks themselves are straight on all 18 survey maps. Fix: the router should not cross a river

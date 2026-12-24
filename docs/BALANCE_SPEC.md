@@ -312,7 +312,7 @@ pHit = clamp(baseAccuracy * rangeMul * shooterMoveMul
 
 ```text
 pPen = clamp((penetration - selectedArmor + 30)/60, 0.05, 0.95)
-# 6.0 E (src/sim/armourFacing.ts): penetration * (1 - 0.2 * distance/range) for direct_projectile; damage x1.5 side, x1.75 rear; arcs 45 deg
+# 6.0 E (src/sim/armourFacing.ts): penetration * (1 - loss * distance/range) for direct_projectile, loss 0.25 AT gun, 0.05 medium, 0.1 light and heavy tank gun; damage x1.5 side, x1.75 rear; arcs 45 deg
 ```
 
 仅对真实装甲目标使用穿透抽样，无装甲目标直接按适配伤害结算。穿透成功按基础伤害扣 HP；失败直接伤害为 0，记录未击穿。穿深 ≤ 15 且装甲 > 20 时直接设 pPen=0，步枪不能磨死坦克。
@@ -484,8 +484,14 @@ p(t) = p0 + v0*t + (0,-g,0)*t^2/2
 
 | 炮种 | sigma 基础 | 距离项 | 无观察修正 | 旧情报 |
 |---|---|---|---|---|
-| 迫击炮 | 4 米 | `+.010*R` | ×1.5 | ×1.8 |
-| 榴弹炮 | 6 米 | `+.012*R` | ×1.5 | ×1.8 |
+| 迫击炮 | 4 米 | `+.010*R` | ×1.5 | **×1.4**（原 1.8） |
+| 榴弹炮 | 6 米 | `+.012*R` | ×1.5 | **×1.4**（原 1.8） |
+
+**6.0 炮兵轮（2026-12-24）**。旧表里"刚见过"（×1.8）反而比"从未见过"（×1.5）更散，已改正。瞄准点（`src/sim/artilleryAim.ts`，开关 `ARTY_AIM_AB`）：`memory`——看不见、但还记得的目标，打最后看见的位置，不再打真实位置，也不加提前量；`mass`——目标静止时，瞄准爆炸半径内静止敌人的中心，最多偏 12 米（`ARTY_AIM.massShiftM`），孤立或散开的班不受影响。实验室里这三项对火炮击杀占比**没有可测的影响**（在误差内）。火炮仍可打未被观察的目标。
+
+真正起作用的是**更早到场**：开局 5 分钟内几乎没有火炮。`units.csv`：迫击炮解锁 60→30 秒，榴弹炮解锁 180→90 秒、移速 0.7→0.9。伤害、爆炸半径、射速都没有改。8 种子实验室（占全部击杀）：开局 `fires-hq-opening` 19.8 %→42.9 %（每分钟击杀 +22 %）；全军混编 `fires-hq-full` 52.1 %→49.7 %，真实补给与生产 `fires-hq-supply` 60.5 %→63.8 %（差异都在误差内）。实验室开局两军已相距不远，占比**不等于**整局占比，整局以发布前长跑为准。
+
+备选：`economy.initial_units` 有 mortar 0.12、howitzer 0.03（规模 36 时每方 4 门、1 门），由 `OPENING_GUNS_AB.on` 控制，**默认关**：打开后实验室开局占比 63 %，每分钟击杀 +88 %，过强。
 
 1.1 轮由 5 + .015R / 8 + .020R 收紧：旧值下榴弹炮在 470 米处 sigma≈23 米（多数时间无观察），对 12 米爆炸半径的期望落差系数只有 ≈.05，每发对目标约 7 点原始伤害。
 

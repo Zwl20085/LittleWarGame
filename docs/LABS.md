@@ -48,6 +48,56 @@ npm run lab:list -- command supply
 A scenario's `expect` bands in these two families hold only invariants (no unit off the map, every
 truck accounted for, nobody lost where there is no enemy), not opinions about balance.
 
+### Family "movement"
+
+Columns cross a level map with one crossing at its middle (`scripts/lab/movement/arena.ts`): map `bridge`, `ford`,
+`stretch` (a bridge and a ford stretch), `junction`, and (6.0 stage E) `pontoon`: a river with no road over it and
+one engineer pontoon of one lane. `riverM` sets the river's width (the deck is that + its banks).
+
+A group has `units`, `from`, `to` (m from the middle), and for the crossing arbiter's rows
+(`src/sim/crossingArbiter.ts`): `party` (a mission number: the units carry an axis intent), `player` (under a
+player's move order), `retreat` (falling back), `convoy` (its supply trucks are loaded and ask for a pass as
+`convoy.ts` does), `hold` (stands on `from`, never ordered: a block), `startS` (ordered this late).
+
+Columns added in stage E: `max queue at a door` (the most units waiting at one bank of one crossing,
+`crossingStatus`), `waited s` (unit-seconds held by the arbiter or a truck pass), `stopped on deck s`
+(unit-seconds standing over the water), `closest on deck m` (two men or two vehicles; and any two units: a squad
+beside a tank in the next lane is near by design), `last in s` per row of the queue.
+
+```
+npm run lab -- movement                          # all 15 scenarios, about 35 s
+npm run lab -- arbiter --ab ARBITER_AB=off       # the five arbiter scenarios with and without the door
+npm run lab -- arbiter --ab ARBITER_AB.farBlock=on   # the far-mouth rule (ships off)
+npm run lab -- movement --ab LANE_KEEP_AB=off    # the deck spacing fix of column.ts
+```
+
+Switches: `ARBITER_AB` (`on`, `storm`, `priority`, `farBlock`, `oneLane`, `party`, `legLanes`, `reweigh`),
+`LANE_KEEP_AB.on` (column.ts), `DECK_LANE_AB.exitSide` (deckLane.ts), `STORM_GATE_AB.on`.
+
+Measured (4 runs, mean; "off" = `ARBITER_AB=off`, the state before stage E):
+
+| scenario | all in s, as shipped / off | max queue | waited s | stopped on deck s | closest, one class m, shipped / off | what it shows |
+|---|---|---|---|---|---|---|
+| long-deck-two-way (124 m deck, both ways) | 72 / 72 | 0 | 0 | 0 | 2.0 / 2.0 | two lanes: the door holds nobody |
+| party-then-trucks | 135 / 132 | 20 / 0 | 1396 / 1097 | 0 | 8.7 / 8.7 | the party's men first (first in 72 s against 24 s: its tanks wait for them), trucks behind |
+| retreat-against-advance (pontoon) | 115 / 103 | 18 / 0 | 710 / 0 | 0 | 6.2 / 2.0 | vehicles alternate (never both ways on the one lane; off: two meet 1.1 m apart on it); the advancing trucks wait for the ten retreating vehicles (last truck 115 s against 74 s). Without the rows (`ARBITER_AB.priority=off`) the retreat is over at 131 s, not 91 s |
+
+**The far-mouth rule ships off** (`ARBITER_AB.farBlock`). Two scenes look for a jam it would prevent:
+
+| scenario | all in s, rule off / on | first in s | stopped on deck s | finding |
+|---|---|---|---|---|
+| deck-blocked-far-side (six squads stand in the far mouth 90 s) | 126 / 174 | 26 / 116 | 0 / 0 | off: the column passes the standing squads |
+| deck-jam-two-way (eight tanks two abreast in the far mouth 150 s, columns from both banks) | 175 / 186 | 25 / 25 (median 58 / 146) | 0 / 0 | off: both columns drive round the tanks; nobody is ever stopped on the deck |
+
+In the movement step a unit that stands does not stop the units behind it (they go round it), so a jammed far mouth
+never gridlocks a deck and the rule only costs the time the block lasts. With the rule on, the release is at once and in
+a stream (first unit in 26 s after the block leaves, the same as from a standing start); the 48 s are the walk from
+the hold area, which the units did not make while they were held. The rule is kept behind its switch for the day
+standing units block a road; `tests/crossingArbiter60` tests it switched on.
+
+The ten older scenarios are within 2 % of their times before the arbiter (stretch-foot-120: 244 -> 247 s, from the
+deck spacing fix; the door holds nobody there: queue 0).
+
 ### Family "command"
 
 Ground (`command/arena.ts`): level country 2800 m west-east by 1600 m. Faction 0's capital is on the
@@ -150,6 +200,28 @@ variant doubles the time).
 Each key exists as `<key>0` (west), `<key>1` (east) and `<key>` (their mean) for `expect`, sweeps and
 `--json`. `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1` prints each HQ's directive, home threat
 and every front's order, posture, reason and units at the end of the run.
+
+### Fires: what the artillery does (group `fires`, families combat and command)
+
+`"fires": true` in a scenario adds two tables (`scripts/lab/core/fires.ts`, read only): kills by arm (`artyKills` and
+its error `artyKillsSe`, `kill_mortar`, `kill_howitzer`, `artyDamage`, `gunShare`, `killsPerMin`) and the time
+budget of the mortars and howitzers (`mortar_moving`, `_dry`, `_setup`, `_empty` = no target in range, `_blocked`,
+`_refused` = target too near friends or not worth a shell, `_waiting`, `_reloading`; the same for `howitzer_`), with
+shells, hits, damage and kills a shell, and SP a gun a minute. Other keys: `spacingM` on a combat side (interval of
+the squads on its line), `startS` in a command scenario (match time at the start, default 300: unlock times count).
+`npm run lab -- <scenario> --seed0 4 --n 4` runs seeds 4 - 7: cut a long seed set into pieces under 120 s.
+
+| Scenario | What it is |
+|---|---|
+| `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a trench line; guns on both sides, one, neither |
+| `fires-v-massed`, `-spread`, `-trench`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / dug in / walking |
+| `fires-hq-full` | 58 units a side under their HQs, combined arms, ammunition full |
+| `fires-hq-supply` | the same with trucks, real ammunition and production |
+| `fires-hq-opening` | the first 5 minutes at half scale: rifles only, production, unlock times |
+| `fires-hq-opening-guns` | the same with the guns of `OPENING_GUNS_AB` (off in the game) |
+
+A lab's artillery share is not a match's: the armies start near contact. Use the group for on / off comparisons.
+The command scenarios take 9 - 25 s of wall time a run, so run one a command with `--n 2` to `4`.
 
 ### Family "supply"
 

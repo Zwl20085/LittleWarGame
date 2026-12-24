@@ -47,8 +47,11 @@ export const OPENING = {
   roadClearM: 35,
 } as const;
 
-/** Mortars and howitzers of rules economy.initial_units in the starting army (A/B: off = the 5.1 roster, no guns). */
-export const OPENING_GUNS_AB = { on: true };
+/**
+ * Mortars and howitzers of rules economy.initial_units in the starting army. Off = the 5.1 roster, no guns: the lab
+ * (fires-hq-opening-guns) had 63 % of the kills by artillery and 88 % more kills a minute than before the 6.0 artillery round.
+ */
+export const OPENING_GUNS_AB = { on: false };
 const BATTERY = ['mortar', 'howitzer'] as const;
 
 type Role = 'line' | 'support' | 'battery' | 'armour' | 'truck' | 'command';
