@@ -9,6 +9,7 @@ import { updateHeight } from '../../../src/sim/movement';
 import { fillRounds } from '../../../src/sim/rounds';
 import { openSingle } from '../../../src/sim/sectorAxis';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
+import { firingArea, preparationOf } from '../../../src/sim/groups/groupFires';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
 import { enemyNear } from '../../../src/sim/theatreq';
 import { EXEC_RULES, EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
@@ -129,6 +130,8 @@ export interface BtResult {
   /** After the first gap: attackers past the line 30, 60 and 90 s later; what the second echelon did in that time (reason -> unit-seconds); the HQ's tasks then. */
   readonly follow: { readonly past: readonly number[]; readonly echelon: number; readonly reasons: Readonly<Record<string, number>>; readonly tasks: string } | null;
   readonly film: readonly Frame[];
+  /** LAB_BT_TRACK=1: every second, every living unit of both sides, 10 numbers each: id, class index, owner, x past the defender's line, z, hp %, state (3 routing, 2 pinned, 0), fired within 1 s, its target's x past the line (9999: none; a fire order's place for a gun), 6.0 phase and role (index into trackKeys; -1 none). */
+  readonly track?: readonly number[][]; readonly trackKeys?: readonly string[];
   readonly classes: readonly string[];
   /** Layout for the film: half extents (m), the defender's line, trench bays (x, z pairs), places (x, z, owner at the end). */
   readonly ground: { readonly halfX: number; readonly halfZ: number; readonly trenches: number[]; readonly places: number[] };
@@ -412,7 +415,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     const ox = c.x + STAGE_X[stage];
     const zm = (z0 + z1) / 2;
     stageOf.set(x.id, stage);
-    setTask(w, x, { kind: stage === 0 ? 'attack' : 'exploit', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + STAGE_X[stage - 1], z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true });
+    setTask(w, x, { kind: stage === 0 ? 'attack' : 'exploit', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + STAGE_X[stage - 1], z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true, ...(stage === 0 && !gone ? { go: false } : {}) });
   };
   /** The second echelon, as the plan deals it: an attack that CLEARS (echelon 1) on a shoulder of the entry; it waits for go, which the first echelon's entry gives. */
   const shoulders: BattleGroup[] = [];
@@ -426,12 +429,44 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     setTask(w, x, { kind: 'attack', echelon: 1, go: false, area: { a: { x: c.x + BT.defLineX, z: z0 }, b: { x: c.x + BT.defLineX, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: tail.x, z: zm }, { x: c.x + BT.defLineX, z: zm }], level: 3, byPlayer: true });
   };
   const lanes = new Map<number, [number, number]>();
+  /**
+   * The guns support ONE group, as the plan gives it (forcePlan.ts): the attacker's its leading infantry group nearest the
+   * axis, the defender's the infantry group in the middle of its line, from the area groupFires.firingArea gives for that
+   * group's task. Given again only when the supported group or its ground changed. (Told to support where they stood, with
+   * no group named, the attacker's howitzers were 680 m from the line with a range of 560 and fired nothing.)
+   */
+  const served = new Map<number, string>();
+  const giveGunTasks = (): void => {
+    for (const o of [0, 1]) {
+      const inf = byZ(groupsOf(w, o), 'infantry').filter((x) => x.task && (o === 1 || lanes.has(x.id)) && x.state !== 'spent');
+      const off = (x: BattleGroup): number => Math.abs((x.task!.area.a.z + x.task!.area.b.z) / 2 - c.z);
+      const sup = inf.sort((p, q) => off(p) - off(q) || p.id - q.id)[0];
+      if (!sup) continue;
+      const key = `${sup.id}:${Math.round(sup.task!.area.a.x)}:${Math.round(sup.task!.area.a.z)}`;
+      for (const x of byZ(groupsOf(w, o), 'artillery')) {
+        if (served.get(x.id) === key) continue;
+        served.set(x.id, key);
+        const range = Math.max(0, ...x.members.map((id) => w.units.get(id)?.primary?.range ?? 0));
+        setTask(w, x, { kind: 'support', supports: sup.id, area: firingArea(sup.task!, range), facing: sup.task!.facing, level: 3, byPlayer: true });
+      }
+    }
+  };
+  /** The first echelon's go, as the plan sets it, armour with the infantry: every group of it stands ready (or one is stuck) and the preparation is over. */
+  let gone = false;
+  const giveGo = (): void => {
+    if (gone) return;
+    const first = groupsOf(w, 0).filter((x) => lanes.has(x.id) && x.task && x.members.length > 0);
+    if (first.length === 0) return;
+    if (!first.some((x) => x.state === 'blocked') && !first.every((x) => x.state === 'ready' || x.state === 'engaged')) return;
+    if (first.some((x) => preparationOf(w, x.id) === 'firing')) return;
+    gone = true;
+    for (const x of groupsOf(w, 0)) if (lanes.has(x.id) && x.task?.go === false) x.task.go = true;
+  };
   const giveGroupTasks = (): string => {
     const dg = groupsOf(w, 1);
     const di = byZ(dg, 'infantry');
     di.forEach((x, k) => { const [z0, z1] = split(di, BT.lineHalfM, k); setTask(w, x, { kind: 'hold', area: { a: { x: c.x + BT.defLineX, z: z0 }, b: { x: c.x + BT.defLineX, z: z1 }, depthM: 80 }, fallback: { a: { x: c.x + BT.villageX, z: z0 }, b: { x: c.x + BT.villageX, z: z1 }, depthM: 80 }, facing: Math.PI, level: 3, byPlayer: true }); });
     for (const x of byZ(dg, 'armour')) setTask(w, x, { kind: 'reserve', area: { a: { x: c.x + BT.defLineX + 350, z: c.z }, b: { x: c.x + BT.defLineX + 350, z: c.z }, depthM: 150 }, facing: Math.PI, level: 3, byPlayer: true });
-    for (const x of [...byZ(dg, 'artillery'), ...byZ(groupsOf(w, 0), 'artillery')]) setTask(w, x, { kind: 'support', area: { a: { ...x.centre }, b: { ...x.centre }, depthM: 150 }, facing: x.owner === 0 ? 0 : Math.PI, level: 3, byPlayer: true });
     const ag = groupsOf(w, 0);
     const ai = byZ(ag, 'infantry');
     // (the attack's front: 600 m for the infantry groups together; LAB_BT_HALF sets its half-width, for the frontage experiment)
@@ -446,6 +481,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     const rest = ai.filter((x) => !lead.includes(x));
     rest.forEach((x, k) => { const z = split(rest, halfFront, k); shoulders.push(x); shoulderTask(x, z[0], z[1]); });
     for (const x of byZ(ag, 'armour')) { const h = Math.min(100, halfFront); lanes.set(x.id, [c.z - h, c.z + h]); attackTask(x, c.z - h, c.z + h, 0); }
+    giveGunTasks();
     return `groups: attacker ${ag.map((x) => `${x.kind}(${x.members.length})`).join(' ')} ; defender ${dg.map((x) => `${x.kind}(${x.members.length})`).join(' ')}`;
   };
   const giveOrder = (): string => {
@@ -473,6 +509,9 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const ownerChanges: Record<string, number> = {};
   const series: Sample[] = [];
   const film: Frame[] = [];
+  const track: number[][] = [];
+  const trackKeys: string[] = [];
+  const trackOn = process.env.LAB_BT_TRACK === '1';
   const routs: Rout[] = [];
   const taskLines: string[] = [];
   const defLines: string[] = [];
@@ -521,6 +560,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
     if (!sc.realSupply) for (const u of w.aliveUnits) if (u.hp > 0) { u.ammo = 1; fillRounds(u); }
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
+    if (c6 && orderAt < 0) { giveGo(); giveGunTasks(); }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     // (the entry is made: the second echelon goes)
     // (the shoulders go when the entry has begun: an infantry group of the first echelon is in its assault and in contact, or a stage is taken)
@@ -531,7 +571,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     // it is on, an event; exploitation beyond the infantry is a task the plan gives after the break-through, not the drill)
     const infAt = Math.max(-1, ...groupsOf(w, 0).filter((y) => y.kind === 'infantry' && lanes.has(y.id) && stageOf.has(y.id)).map((y) => stageOf.get(y.id)! + (y.state === 'done' ? 1 : 0)));
     const hasInf = groupsOf(w, 0).some((y) => y.kind === 'infantry' && lanes.has(y.id));
-    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 3 && lanes.has(x.id) && (x.kind === 'infantry' || !hasInf || stageOf.get(x.id)! + 1 <= infAt)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
+    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 3 && lanes.has(x.id) && (!EXEC_RULES.oneBody || x.kind === 'infantry' || !hasInf || stageOf.get(x.id)! + 1 <= infAt)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
     unitS += A.filter(alive).length + D.filter(alive).length;
     for (const u of squadIds) {
       let box: string;
@@ -720,6 +760,21 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         contactX: median((w.frontInfo[0]?.cells ?? []).filter((p) => Math.abs(p.z - c.z) <= BT.laneHalfM).map((p) => p.x)) - c.x - BT.defLineX,
       });
     }
+    if (trackOn) {
+      const row: number[] = [];
+      for (const u of w.aliveUnits) {
+        if (u.hp <= 0 || u.owner > 1) continue;
+        const tg = u.targetId !== null ? w.units.get(u.targetId) : undefined;
+        const fo = (u as { fireOrder?: { pos?: V2; at?: V2 } }).fireOrder;
+        const fp = fo?.pos ?? fo?.at;
+        const gx = c6 && u.owner === 0 ? groupsOf(w, 0).find((x) => x.members.includes(u.id)) : undefined;
+        const key = gx ? `${gx.kind}#${gx.id} ${groupPhase(gx) ?? '-'}${gx.task?.echelon ? ' e1' : ''}${gx.task?.go === false ? ' nogo' : ''} ${gx.state} | ${u.order6?.role ?? '-'} | ${u.act6?.p.by ?? '-'}` : '';
+        let ki = -1;
+        if (key) { ki = trackKeys.indexOf(key); if (ki < 0) { ki = trackKeys.length; trackKeys.push(key); } }
+        row.push(u.id, classes.indexOf(u.def.id), u.owner, Math.round(X(u) - BT.defLineX), Math.round(Z(u)), Math.round((100 * u.hp) / u.def.maxHp), u.routing ? 3 : u.moraleState === 'pinned' ? 2 : 0, w.time - u.lastFiredAt <= 1 ? 1 : 0, fp ? Math.round(fp.x - c.x - BT.defLineX) : tg ? Math.round(X(tg) - BT.defLineX) : 9999, ki);
+      }
+      track.push(row);
+    }
     if (t % BT.filmS === 0 || t === 1) {
       const us: number[] = [];
       for (const u of w.aliveUnits) {
@@ -788,7 +843,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     tasks: segments(taskLines), defence: segments(defLines), taskEnds: [...taskEnds, ...[...seenTasks].filter(([, e]) => !e.ended).map(([id, e]) => ({ id, what: e.what, from: e.from, activeAt: e.activeAt, to: sc.durationS, units0: e.units0, unitsEnd: e.lastUnits, need: e.need, end: `running (${e.last})` }))],
     threatS: dboard && dboard.firstThreatAt > 0 ? Math.round(dboard.firstThreatAt - start) : NaN, reserveStartS, reserveFireS, counters: dboard?.counters ?? 0,
     routs, follow: follow ? { past: follow.past, echelon: follow.echelon.size, reasons: follow.reasons, tasks: follow.tasks } : null,
-    film, classes,
+    film, classes, ...(trackOn ? { track, trackKeys } : {}),
     ground: { halfX: g.halfX, halfZ: g.halfZ, trenches: trenches.flatMap((f) => [Math.round(f.pos.x - c.x), Math.round(f.pos.z - c.z)]), places: w.objectives.flatMap((o, k) => [Math.round(o.pos.x - c.x), Math.round(o.pos.z - c.z), first[k], o.owner]) },
     damage, counts, record: null,
   };

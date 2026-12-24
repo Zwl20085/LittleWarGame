@@ -10,7 +10,7 @@ import { moveClassOf, transportRules } from './transport';
 import type { Faction, Unit } from './types';
 import { isMotorized } from './upgradestats';
 import { hostileMask } from './spatial';
-import { MOTOR, RIDE_ON } from './movement';
+import { MOTOR, motorSpeed, RIDE_ON } from './movement';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { moveScale } from './moveScale';
@@ -147,7 +147,8 @@ export const MOVE_LIFT_AB = { on: true };
 
 /**
  * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
- * whole wars their side held no more places with it. A group on the player's order rides either way.
+ * whole wars their side held no more places with it. A group on the player's order rides either way, and so does one
+ * the plan names (PlanMemory.riders: the closing arm of an envelopment).
  */
 export const GROUP_LIFT_AB = { on: false };
 
@@ -179,13 +180,21 @@ const rideLeft = (world: World, u: Unit): number => (COMMAND6_AB.on ? marchLeft(
  * a trip (MOVE_LIFT.minTripM), nobody known is near any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer) || marchLeft(g) < MOVE_LIFT.minTripM) return;
+  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer && !world.factions[g.owner].forcePlan?.riders?.includes(g.id)) || marchLeft(g) < MOVE_LIFT.minTripM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
   if (body.some((u) => u.routing || foeNear(world, u, MOTOR.safeRadiusM))) return;
   const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
   if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
   for (const u of foot) if (!issue(world, u)) return;
 }
+
+/**
+ * What a ride is worth to who weighs a march (the force plan: which side closes a ring first): trucks free now (one foot
+ * squad each), their pace on the road (m/s, off it the ground slows them), what getting on and off costs together (s), the
+ * least way worth a truck and how near a known enemy it still is taken (m).
+ */
+export const liftOffer = (world: World, owner: number): { trucks: number; mps: number; loadS: number; minTripM: number; clearM: number } =>
+  ({ trucks: LIFT_AB.on && MOVE_LIFT_AB.on ? liftTrucksFree(world, owner) : 0, mps: motorSpeed(world), loadS: 2 * MOTOR.mountSeconds + MOVE_LIFT.scanS, minTripM: MOVE_LIFT.minTripM, clearM: MOTOR.safeRadiusM });
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {

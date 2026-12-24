@@ -10,6 +10,7 @@ import { AXES, axisFed, axisMobile, boldTotal, keepContract, routeContract, valu
 import { sectorsOf, type AxisOp, type Sector } from './sectors';
 import { supplyGivesUp } from './supplyState';
 import { tows } from './tow';
+import { liftOffer } from './liftRide';
 import { heldFor, openTask, setHold, setTask, taskOver, type Task } from './tasks';
 import type { Faction, Unit } from './types';
 import { transfer } from './unitIntent';
@@ -47,6 +48,9 @@ export interface EnvelopPlan {
   cons: [RouteContract, RouteContract];
   /** Known enemy value between the entries, and the share of all that is known opposite the line. */
   inside: number;
+  /** Asked by the force plan: the worth of those inside who cannot be past the junction before the arms close; which part of each arm closes it ('armour' | 'all'). */
+  caught?: number;
+  closers?: [string, string];
   share: number;
   score: number;
 }
@@ -90,7 +94,7 @@ const leads = (u: Unit): boolean => !tows(u) && u.primary?.fireMode !== 'ballist
  * junction at his own pace (straight: in his favour), counted from the moment he can know it, which is the first
  * break-through and not our march (else `bodyOutFirst`).
  */
-export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], local = false): EnvelopPlan | null {
+export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], local = false, rate?: (tails: readonly V2[], breaks: readonly V2[], junction: V2) => number | string): EnvelopPlan | null {
   const force = local ? force0.filter(leads) : force0;
   if (!local && (!ENVELOP.on || !BOLD.on)) return null; // (the boldest form of all: with the boldness scale off the HQ plans as before it)
   if (!local && boldTotal(world, f) < ENVELOP.atTotal) { countSector('envelopRefused:ratio'); return null; }
@@ -98,7 +102,7 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
   const list = sectorsOf(f) as readonly Sector[];
   const armN = Math.floor(force.length * ENVELOP.armShare);
   const armFloor = Math.max(ENVELOP.armMin, Math.ceil(force.length * ENVELOP.armMinShare));
-  if (armN < armFloor || list.length < ENVELOP.minBetween + 2) { countSector('envelopRefused:noForce'); return null; }
+  if ((local ? force.length === 0 : armN < armFloor) || list.length < ENVELOP.minBetween + 2) { countSector('envelopRefused:noForce'); return null; }
   const known = list.reduce((v, s) => v + s.enemy, 0);
   if (known <= 0) { countSector('envelopRefused:nothingKnown'); return null; }
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
@@ -121,7 +125,7 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
           if (!local && estS(apart) > ENVELOP.marchMaxS) why = 'tooWide';
           else if (!local && inside < known * ENVELOP.insideShare) why = 'littleInside';
           // (asked by the force plan: the form has an object — the body between is worth more than the entries face; refused before any way is looked for)
-          else if (local && inside <= L.enemy + R.enemy) why = 'noObject';
+          else if (local && !rate && inside <= L.enemy + R.enemy) why = 'noObject';
           else cands.push({ L, R, inside, apart, score: inside - (L.enemy + R.enemy) * 2 });
         }
       }
@@ -134,18 +138,18 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
   const nav = world.nav(false, 35);
   const terrain = world.terrain;
   let best: EnvelopPlan | null = null;
-  for (const c of cands.slice(0, ENVELOP.contractTop)) {
-    ENVELOP_STAT.contracted++;
+  /** The pair's geometry: tails, break-in points, junction (no way finding). */
+  const geoOf = (c: (typeof cands)[number]): { tails: [V2, V2]; breaks: [V2, V2]; junction: V2 } | null => {
     const { L, R } = c;
     const mid = { x: (L.standMid.x + R.standMid.x) / 2, z: (L.standMid.z + R.standMid.z) / 2 };
     // (the way the stretch faces: the mean of the two entries' facings)
     const fx = Math.cos(L.facing) + Math.cos(R.facing);
     const fz = Math.sin(L.facing) + Math.sin(R.facing);
     const fl = Math.hypot(fx, fz);
-    if (fl < 0.2) { why = 'noJunction'; continue; }
+    if (fl < 0.2) { why = 'noJunction'; return null; }
     const depth = Math.max(ENVELOP.depthMinM, Math.min(ENVELOP.depthMaxM, c.apart * ENVELOP.depthShare));
     const raw = { x: Math.max(40, Math.min(terrain.width - 40, mid.x + (fx / fl) * depth)), z: Math.max(40, Math.min(terrain.depth - 40, mid.z + (fz / fl) * depth)) };
-    if (capitals.some((p) => dist(p, raw) <= AXES.capitalClearM)) { why = 'capital'; continue; }
+    if (capitals.some((p) => dist(p, raw) <= AXES.capitalClearM)) { why = 'capital'; return null; }
     let junction: V2 | null = null;
     let jd = ENVELOP.snapM;
     for (const o of world.objectives) {
@@ -156,17 +160,59 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
       if (d < jd && deep >= depth * ENVELOP.snapDeep) { jd = d; junction = o.pos; }
     }
     junction = junction ? { ...junction } : nav.nearestPassable(raw, 120);
-    if (!junction) { why = 'noJunction'; continue; }
+    if (!junction) { why = 'noJunction'; return null; }
     const tails: [V2, V2] = [shifted(L, L.standMid, -AXES.tailBackM), shifted(R, R.standMid, -AXES.tailBackM)];
     const b0 = nav.nearestPassable(shifted(L, L.standMid, ENVELOP.breakM), 80);
     const b1 = nav.nearestPassable(shifted(R, R.standMid, ENVELOP.breakM), 80);
-    if (!b0 || !b1) { why = 'noBreak'; continue; }
+    if (!b0 || !b1) { why = 'noBreak'; return null; }
     const breaks: [V2, V2] = [b0, b1];
+    return { tails, breaks, junction };
+  };
+  // ASKED BY THE FORCE PLAN: the asker rates each pair on its ring (a number: the higher the better — cut-off worth
+  // per force needed; a word: refused, and why) before any way is looked for; the ways are then looked for in the
+  // order of that rating, and the first pair that stands is the answer.
+  let order = cands;
+  if (rate) {
+    const rated: { c: (typeof cands)[number]; r: number }[] = [];
+    for (const c of cands) {
+      const g = geoOf(c);
+      if (!g) continue;
+      const r = rate(g.tails, g.breaks, g.junction);
+      if (typeof r === 'string') why = r; else rated.push({ c, r });
+    }
+    rated.sort((p, q) => q.r - p.r || p.c.L.id - q.c.L.id || p.c.R.id - q.c.R.id);
+    order = rated.map((x) => x.c);
+    ENVELOP_STAT.pairs = order.length;
+  }
+  for (const c of order.slice(0, ENVELOP.contractTop)) {
+    ENVELOP_STAT.contracted++;
+    const { L, R } = c;
+    const g0 = geoOf(c);
+    if (!g0) continue;
+    const { tails, breaks, junction } = g0;
     if (!axisFed(world, f, tails[0]) || !axisFed(world, f, tails[1])) { why = 'noFeed'; continue; }
     // The force: armour first, each unit to the nearer tail.
     const order = [...force].sort((p, q) => axisMobile(p) - axisMobile(q) || p.id - q.id);
     order.sort((p, q) => (dist(p.pos, tails[0]) - dist(p.pos, tails[1])) - (dist(q.pos, tails[0]) - dist(q.pos, tails[1])) || p.id - q.id);
-    const split: [Unit[], Unit[]] = [order.slice(0, armN), order.slice(order.length - armN)];
+    let split: [Unit[], Unit[]] = [order.slice(0, armN), order.slice(order.length - armN)];
+    if (local) {
+      // THE PLAN DEALS THE ARMS (no arm share, no "nearer tail"): the armour to BOTH, each spearhead up to what
+      // outweighs the known enemy opposite its entry, the arm with the longer way first — so that, when the armour
+      // carries one spearhead only, the arm on foot is the one with the short way. What is over is dealt in turn.
+      // The foot counts for both arms (the groups are dealt by the force plan; here only the ways are measured).
+      const wayM = [0, 1].map((k) => dist(tails[k], breaks[k]) + dist(breaks[k], junction));
+      const ks = wayM[0] >= wayM[1] ? [0, 1] : [1, 0];
+      const need = [L.enemy, R.enemy];
+      const tanks: [Unit[], Unit[]] = [[], []];
+      const all = force.filter((u) => u.def.kind === 'vehicle').sort((p, q) => p.id - q.id);
+      let turn = 0;
+      for (const u of all) {
+        const k = ks.find((x) => valueOfForce(tanks[x]) < need[x]) ?? ks[turn++ % 2];
+        tanks[k].push(u);
+      }
+      const foot = force.filter((u) => u.def.kind !== 'vehicle');
+      split = [[...tanks[0], ...foot], [...tanks[1], ...foot]];
+    }
     // LEG BY LEG: to the breakthrough point, then the run to the junction; who is left out of a leg is left out of the arm.
     const cons: RouteContract[] = [];
     let ok = true;
@@ -190,23 +236,51 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
         const a2 = routeContract(world, breaks[k], junction, tanks, f);
         if (fine(a1) && fine(a2)) { t1 = a1.marchS; t2 = a2.marchS; closers[k] = 'armour'; }
       }
+      // (… or its foot RIDES, when the trucks are there for a party that outweighs the entry: by truck to the last
+      // `clearM` before the enemy, the rest on foot; liftRide.liftOffer. The trucks serve one arm.)
+      if (local && closers[k] === 'all' && !closers.includes('riders')) {
+        const lift = liftOffer(world, f.id);
+        const foot = leg2.units.filter((u) => u.def.kind !== 'vehicle').sort((p, q) => p.id - q.id).slice(0, lift.trucks);
+        const way = leg1.routeM + leg2.routeM;
+        if (foot.length > 0 && way >= lift.minTripM && valueOfForce(foot) >= (k === 0 ? L : R).enemy) {
+          const pace = Math.max(0.5, Math.min(...foot.map((u) => u.def.speed)));
+          const ride = lift.loadS + Math.max(0, way - lift.clearM) / lift.mps + Math.min(way, lift.clearM) / pace;
+          if (ride < t1 + t2) { const share = t1 / Math.max(1, t1 + t2); t1 = ride * share; t2 = ride - t1; closers[k] = 'riders'; }
+        }
+      }
       armS.push(t1 + t2);
       breakS.push(t1);
       cons.push({ ...leg2, route: [...leg1.route, ...leg2.route.slice(1)], routeM: leg1.routeM + leg2.routeM, marchS: leg1.marchS + leg2.marchS, crossS: leg1.crossS + leg2.crossS, later: leg1.later, deckAt: leg1.deckAt, deckS: leg1.deckS });
     }
     if (!ok) continue;
+    let caught = c.inside;
     if (local) {
+      // WHAT LEAVES THE POCKET. The body does not turn and march as one at the break-through: who stands in contact
+      // with our line (one of ours within his own range) has to disengage, and goes back as our own groups do, by
+      // turns, half covering while half moves (handOver.ts): half his pace. Who is free goes at his pace, straight
+      // (in his favour). Each counts from the moment he can know: the first break-through. CAUGHT is who cannot be
+      // past the junction before the arms close; the envelopment stands when the caught are worth more than the
+      // arms' entries face.
       const body = trappedIn(world, f, [tails[0], breaks[0], junction, breaks[1], tails[1]]).filter(leads);
       if (body.length === 0) { why = 'noObject'; continue; }
-      const at = { x: body.reduce((a, e) => a + e.pos.x, 0) / body.length, z: body.reduce((a, e) => a + e.pos.z, 0) / body.length };
-      const outS = Math.min(...breakS) + dist(at, junction) / Math.max(0.5, Math.min(...body.map((e) => e.def.speed)));
-      ENVELOP_STAT.note = `arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(Math.min(...breakS))} s and is ${Math.round(dist(at, junction))} m from the junction at ${Math.min(...body.map((e) => e.def.speed)).toFixed(1)} m/s: out at ${Math.round(outS)} s (${body.length} known inside)`;
-      if (Math.max(...armS) >= outS) { why = 'bodyOutFirst'; continue; }
+      const closeS = Math.max(...armS);
+      const knowS = Math.min(...breakS);
+      const own = 1 << f.id;
+      const held = body.filter((e) => !!world.spatial.findOwner(e.pos.x, e.pos.z, e.primary?.range ?? 0, own, (u) => u.hp > 0 && u.primary !== null && !u.routing));
+      const outOf = (e: Unit): number => knowS + dist(e.pos, junction) / (Math.max(0.5, e.def.speed) * (held.includes(e) ? 0.5 : 1));
+      const stay = body.filter((e) => outOf(e) > closeS);
+      caught = valueOfForce(stay);
+      const free = body.filter((e) => !held.includes(e));
+      ENVELOP_STAT.note = `arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(knowS)} s; inside ${body.length} worth ${Math.round(valueOfForce(body))}: held by our line ${held.length}, free ${free.length} (the last free one out at ${free.length ? Math.round(Math.max(...free.map(outOf))) : '-'} s, the last held one at ${held.length ? Math.round(Math.max(...held.map(outOf))) : '-'} s); caught ${stay.length} worth ${Math.round(caught)} against ${Math.round(L.enemy + R.enemy)} at the entries`;
+      if (caught <= L.enemy + R.enemy) { why = 'bodyOutFirst'; continue; }
+      // (the rating was made on all that is known inside; it must still stand on what is caught)
+      if (rate && typeof rate(tails, breaks, junction) === 'string') { why = 'cannotPay'; continue; }
     }
     const arms: [Unit[], Unit[]] = [cons[0].units, cons[1].units];
-    if (arms[0].length < armFloor || arms[1].length < armFloor) { why = 'noForce'; continue; }
-    if (valueOfForce(arms[0]) < L.enemy * ENVELOP.superiority || valueOfForce(arms[1]) < R.enemy * ENVELOP.superiority) { why = 'noSuperiority'; continue; }
-    const plan: EnvelopPlan = { junction, tails, breaks, arms, cons: [cons[0], cons[1]], inside: c.inside, share: c.inside / known, score: c.score };
+    // (asked by the force plan: it pays each arm by its own ratio; the old arm floor and superiority are not asked)
+    if (!local && (arms[0].length < armFloor || arms[1].length < armFloor)) { why = 'noForce'; continue; }
+    if (!local && (valueOfForce(arms[0]) < L.enemy * ENVELOP.superiority || valueOfForce(arms[1]) < R.enemy * ENVELOP.superiority)) { why = 'noSuperiority'; continue; }
+    const plan: EnvelopPlan = { junction, tails, breaks, arms, cons: [cons[0], cons[1]], inside: c.inside, share: c.inside / known, score: c.score, caught, closers: [closers[0], closers[1]] };
     // (the candidates are in order of score: the first that stands is the best, and no further way is looked for)
     best = plan;
     break;

@@ -8,7 +8,7 @@ import { groupsOf } from './battleGroups';
 import type { Area } from './contracts';
 
 /**
- * 6.0 IS THE POCKET CLOSED? Asked by the force plan at the look of an envelopment in its closing phase (and while it is
+ * 6.0 IS THE POCKET_CLOSED CLOSED? Asked by the force plan at the look of an envelopment in its closing phase (and while it is
  * sealed), never per think. A pocket is not closed because the arms have reported `done`: it is closed when the body in it
  * has no way to its own capital or its own places that nobody of ours stands on.
  *
@@ -16,12 +16,12 @@ import type { Area } from './contracts';
  * where it passes the ring is its GATE; the gate is shut (as wide as one group stands) and the next way is looked for. Twice:
  *   - round what our groups deny where they stand: a way that is left is OPEN;
  *   - without our groups: a way they deny somewhere between the body and its goal (at the gate, at a bridge) is HELD, and by whom.
- * The denial is that of the supply field (supplyField.denyRadii), and only a gap of less than `POCKET.gapM` between what two
+ * The denial is that of the supply field (supplyField.denyRadii), and only a gap of less than `POCKET_CLOSED.gapM` between what two
  * of our units deny is no way out: `closed` here comes close to `cut off` there. (Not that field's table width, 240 m: a way
  * as wide as that is under fire, and a body walks out by it.)
  * The line between the two tails is our own front, not a way out. `pocketWays` is pure; `pocketClosed` reads the world.
  */
-export const POCKET = {
+export const POCKET_CLOSED = {
   /** A group stands across this much of the ring to each side of a gate (m): the next way out is looked for beyond it. */
   gateHalfM: 200,
   /** Open ways looked for at most (what one look can send groups to), and held ones. */
@@ -97,7 +97,7 @@ export function pocketWays(inp: PocketInput): PocketAnswer {
   const sources = [...new Set(inside.map((e) => cellOf(g, e.pos)))];
   for (const k of sources) front[k] = 0;
   const denied = front.slice();
-  for (const o of inp.ours) for (const u of o.at) disc(denied, u.pos, u.r + POCKET.gapM / 2);
+  for (const o of inp.ours) for (const u of o.at) disc(denied, u.pos, u.r + POCKET_CLOSED.gapM / 2);
   // (where the body itself stands it is not denied: it fights there)
   for (const k of sources) denied[k] = 0;
 
@@ -116,7 +116,7 @@ export function pocketWays(inp: PocketInput): PocketAnswer {
   }
   /** Our groups that deny a cell of the way. */
   const heldOn = (cells: readonly number[]): number[] =>
-    inp.ours.filter((o) => o.at.some((u) => cells.some((q) => dist(u.pos, cellPos(g, q)) <= u.r + POCKET.gapM / 2))).map((o) => o.id).sort((p, q) => p - q);
+    inp.ours.filter((o) => o.at.some((u) => cells.some((q) => dist(u.pos, cellPos(g, q)) <= u.r + POCKET_CLOSED.gapM / 2))).map((o) => o.id).sort((p, q) => p - q);
   const back = (k: number, parent: Int32Array): number[] => { const out: number[] = []; for (let q = k; q >= 0; q = parent[q]) out.push(q); return out; };
   /** One flood over the ground outside, from all goals at once; then per way one inside the ring only. */
   const look = (wall: Uint8Array, max: number, holders: boolean): WayOut[] => {
@@ -139,13 +139,13 @@ export function pocketWays(inp: PocketInput): PocketAnswer {
         gate, ...across(ring, gate), goal: { ...to.pos }, capital: !!to.capital, routeM: f.cost[r] + outside.cost[r], ...(s !== undefined ? { marchS: s } : {}),
         heldBy: holders ? heldOn([...back(r, f.parent), ...back(r, outside.parent)]) : [],
       });
-      disc(shut, gate, POCKET.gateHalfM);
+      disc(shut, gate, POCKET_CLOSED.gateHalfM);
       for (const q of sources) if (!wall[q]) shut[q] = 0;
     }
     return found;
   };
-  const open = look(denied, POCKET.maxOpen, false);
-  const held = look(front, POCKET.maxHeld, true).filter((w) => w.heldBy.length > 0);
+  const open = look(denied, POCKET_CLOSED.maxOpen, false);
+  const held = look(front, POCKET_CLOSED.maxHeld, true).filter((w) => w.heldBy.length > 0);
   const first = open[0] ?? null;
   return {
     body, worth, closed: !first, ways: [...open, ...held], open: first,
@@ -165,8 +165,8 @@ function across(ring: readonly V2[], gate: V2): { area: Area; facing: number } {
     const d = dist(gate, { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
     if (d < best) { best = d; dir = { x: (b.x - a.x) / len, z: (b.z - a.z) / len }; }
   }
-  const h = POCKET.gateHalfM;
-  const area: Area = { a: { x: gate.x - dir.x * h, z: gate.z - dir.z * h }, b: { x: gate.x + dir.x * h, z: gate.z + dir.z * h }, depthM: POCKET.depthM };
+  const h = POCKET_CLOSED.gateHalfM;
+  const area: Area = { a: { x: gate.x - dir.x * h, z: gate.z - dir.z * h }, b: { x: gate.x + dir.x * h, z: gate.z + dir.z * h }, depthM: POCKET_CLOSED.depthM };
   const c = { x: ring.reduce((s, p) => s + p.x, 0) / ring.length, z: ring.reduce((s, p) => s + p.z, 0) / ring.length };
   const inward = (c.x - gate.x) * -dir.z + (c.z - gate.z) * dir.x >= 0 ? { x: -dir.z, z: dir.x } : { x: dir.z, z: -dir.x };
   return { area, facing: Math.atan2(inward.z, inward.x) };

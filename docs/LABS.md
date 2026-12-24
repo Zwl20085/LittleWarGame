@@ -399,6 +399,8 @@ force plan OFFERS an envelopment on ground made for one, chooses it, and what be
 is chosen on a formed line. `--probe`: ask the envelopment's planner at every sample, also while an operation is under
 way (the force plan does not). The last lines give the operations begun, how often the planner was asked, the first
 time of each step (arm goes, past its break-in, at the junction, sealed) and how each operation ended.
+`BODY`: every fighting unit that was ever inside the ring, by its true place: lost inside, got out alive (each before and
+after the seal), still inside, ever cut off. Whether a ring is closed is asked by `src/sim/groups/pocketClosed.ts`.
 
 ### Family "breakthrough": the local breakthrough drill
 
@@ -416,7 +418,15 @@ groups their tasks as the plan would and gives them as the player's (`byPlayer`)
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
 at its start, so the rule is measured. Figures per sample and at the end: `infMedian`, `held` (the third foremost infantry
 squad: the ground held; "broke through" = 650 m past the line) and `tankLead`. Seeds in pieces: `--seed0 K` (0 allowed); a
-run that wrote no results for a scenario ends with exit code 2.
+run that wrote no results for a scenario ends with exit code 2. `LAB_BT_TRACK=1` adds `track` to each
+result: every second, every living unit of both sides (id, class, owner, x past the line, z, hp %, state, fired, target's x,
+6.0 phase / role / act as an index into `trackKeys`); about 2 MB a seed, for the split of an attack by step.
+
+HOW A CHANGE IS JUDGED in the drill: on the four establishment cells (bt-e3, bt-e4 and both at 2:1), 12 seeds each, paired by
+seed against the base state: the mean difference with its standard error for ground held, attackers lost and defenders
+lost, plus break-throughs. Clear = more than two errors better in one of them and none clearly worse; a mean of 12 seeds
+on one cell moves by some 30 m by chance and decides nothing. `scripts/lab/breakthrough/judge.py BASE STATE...` prints it
+from the results files (`LAB_JUDGE_ROOT/<STATE>-s<K>/<cell>/r/results.json`, the old structure under `j-old`).
 
 **The ladder** separates the fight from command. Each rung adds one layer; the rung at which the breakthrough dies
 names the layer at fault:

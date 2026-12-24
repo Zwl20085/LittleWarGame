@@ -538,6 +538,7 @@ export class GameRenderer {
     // field smeared the close-up ground; the inked contact line stays).
     this.terrainView.uniforms.uOverlayK.value = Math.min(1, Math.max(0.22, 1.2 - 0.12 * ppm));
     this.terrainView.setGroundDayPhase(this.day.phase);
+    this.terrainView.setGroundLevel(ppm);
     const crowd = w.units.size > 1200;
     this.units.showSoldiers = ppm > (crowd ? 1.35 : 0.7);
     this.units.showBlobs = ppm > (crowd ? 2.2 : 1.2);

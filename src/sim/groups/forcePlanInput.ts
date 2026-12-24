@@ -2,7 +2,8 @@ import { directivePrefer } from './directiveInput';
 import { leading, nameDirective } from './directiveName';
 import { threatsOf } from '../defenceTable';
 import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../envelop';
-import { pocketClosed } from './pocketClosed';
+import { pocketClosed, POCKET_CLOSED } from './pocketClosed';
+import { denyRadii } from '../supplyField';
 import { AXES, boldness } from '../sectorAxis';
 import { shifted } from '../sectorContact';
 import { lookSectors, sectorsOf, type Sector } from '../sectors';
@@ -23,7 +24,7 @@ import { newRaidMemory, raidInput } from './raidInput';
 import { siegeRing } from './siegeRing';
 import { pointSeen } from '../fogview';
 import { FORMATION } from '../formationTable';
-import { FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
+import { envelopNeed, FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
 import { matchStretches, newStretchBook, type StretchEvent } from './stretches';
 
 /**
@@ -138,7 +139,18 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // inside our line) or the contact reads the stretch outmatched: only this raises its hold before an operation.
   // THREATENED: a confirmed body is on its way to it: this moves the reserve closer and nothing else. POSSIBLE: floors.
   const struck = new Set<number>();
-  for (const t of threatsOf(f)) for (const id of t.sectors) { hot.set(id, Math.max(hot.get(id) ?? 0, t.level) as Level); if (t.level >= 2 && (t.inPocket ?? 0) > 0) struck.add(id); }
+  // (ONCE PER ENEMY: a body inside our ground makes ONE stretch attacked, the one it stands at; every other stretch it
+  // could reach is threatened. Marked on all of them, the holds together asked for his whole army on the line and
+  // two sides stood a war long with "no force".)
+  for (const t of threatsOf(f)) {
+    for (const id of t.sectors) hot.set(id, Math.max(hot.get(id) ?? 0, t.level) as Level);
+    if (t.level >= 2 && (t.inPocket ?? 0) > 0) {
+      let at = -1;
+      let bd = Infinity;
+      sectors.forEach((s, i) => { if (!t.sectors.includes(s.id)) return; const d = toSeg(t.pos, areas[i]); if (d < bd - 1e-6) { bd = d; at = i; } });
+      if (at >= 0) struck.add(sectors[at].id);
+    }
+  }
 
   // the enemy ledger: entered, struck and moved by events
   const led = (m.enemyAt ??= {});
@@ -336,22 +348,51 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     else { const o = world.objectives[cur.id - 1]; if (o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
   }
   const bold = boldness(world, f);
-  // THE GROUND'S BEST PAIR OF ENTRIES is asked of envelop.planEnvelop (ways are found there: milliseconds). The answer
-  // depends on the cut of the line, what is known opposite each sector and how many we are: on the same knowledge it
-  // is the same answer, so it is asked again only when one of those has changed.
-  const askEnvelop = (): { e: NonNullable<PlanMemory['envAsk']>['e']; why: string } => {
-    const key = `${force.length}|${world.objectives.map((o) => o.owner).join('.')}|${sectors.map((s) => `${s.id}:${Math.round(s.standMid.x / 30)}:${Math.round(s.standMid.z / 30)}:${Math.round(s.enemy)}:${s.threat}:${s.lineId === null ? 1 : 0}`).join(',')}`;
-    if (m.envAsk?.key !== key) {
-      const before = { ...SECTOR_COUNT };
-      ENVELOP_STAT.note = '';
-      const e = planEnvelop(world, f, force, true);
-      const why = e ? '' : (ENVELOP_STAT.note ? `${ENVELOP_STAT.note}: ` : '') + ( Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries');
-      m.envAsk = { key, e: e ? { tails: [{ ...e.tails[0] }, { ...e.tails[1] }], breaks: [{ ...e.breaks[0] }, { ...e.breaks[1] }], junction: { ...e.junction }, score: e.score } : null, why };
-    }
-    return { e: m.envAsk.e, why: m.envAsk.why };
+  /** What a group holds standing (m): its fighting units two deep, each pair its denied width and the gap that still lets nobody through (a chain one deep would hold twice as much and is what a group does not stand in). */
+  const standM = (g: BattleGroup): number => Math.max(1, g.members.reduce((n, id) => { const u = world.units.get(id); return n + (u && u.hp > 0 && u.primary !== null ? denyRadii(u).deny + POCKET_CLOSED.gapM / 2 : 0); }, 0));
+  // (WHAT AN ARM FACES: what is known at its break-in, and on its run to the junction what stands OUTSIDE the ring.
+  // What stands inside the ring beside the run is the body being cut off — the object, not the price.)
+  const armFacesOf = (tails: readonly V2[], breaks: readonly V2[], junction: V2, k: number): number => {
+    const ringP = [tails[0], breaks[0], junction, breaks[1], tails[1]];
+    return onAxis(tails[k], breaks[k]) + Object.values(led).reduce((n, r) => n + (r.p && toSeg(r.p, { a: breaks[k], b: junction, depthM: 0 }) <= FORCE_IN.entryM && toSeg(r.p, { a: tails[k], b: breaks[k], depthM: 0 }) > FORCE_IN.entryM && !inPoly(r.p, ringP) ? r.v : 0), 0);
   };
   /** What is KNOWN between two arms (worth): the ledger's entries last seen inside the ring. */
   const between = (ring: readonly V2[]): number => Object.values(led).reduce((n, r) => n + (r.p && inPoly(r.p, ring) ? r.v : 0), 0);
+  // THE GROUND'S BEST PAIR OF ENTRIES is asked of envelop.planEnvelop: ways are found there (tens of milliseconds), so
+  // the question belongs to DECISION POINTS only: a choice of operation after one has ended; the entry taken or the
+  // first echelon stopped (`arm`); and, while nothing is under way, when what is known opposite the line or our own
+  // number has changed by the failure lesson's step (FORCE.againShare) since it was last asked. Between those the
+  // last answer stands. A pair without an object (known between the arms against what the arms face) is refused
+  // before any way is looked for.
+  const askEnvelop = (point: 'choice' | 'arm'): { e: NonNullable<PlanMemory['envAsk']>['e']; why: string } => {
+    const known = sectors.reduce((n, s) => n + s.enemy, 0);
+    const ended = m.ended?.length ? m.ended[m.ended.length - 1].at : -1;
+    const a = m.envAsk;
+    const step = !!a && (known * FORCE.againShare > a.known || known < a.known * FORCE.againShare || force.length * FORCE.againShare > a.force || force.length < a.force * FORCE.againShare);
+    if (!a || point === 'arm' || (!m.op && (a.ended !== ended || step))) {
+      const before = { ...SECTOR_COUNT };
+      ENVELOP_STAT.note = '';
+      // (THE RATING of a pair: cut-off worth per force needed, the envelopment priced as a whole — forcePlan.envelopNeed;
+      // refused when it has no object or cannot be paid from what stands above the floors)
+      const fitG2 = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut');
+      const have = fitG2.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0);
+      const meanG = fitG2.length > 0 ? have / fitG2.length : 1;
+      const frontM = fitG2.length > 0 ? fitG2.reduce((n, g) => n + standM(g), 0) / fitG2.length : 800;
+      const spend = have - stretches.reduce((n, x) => n + x.floor, 0);
+      const style2 = planStyle(world, f);
+      const e = planEnvelop(world, f, force, true, (tails, breaks, junction) => {
+        const object = between([tails[0], breaks[0], junction, breaks[1], tails[1]]);
+        const faced = Math.max(1, armFacesOf(tails, breaks, junction, 0)) + Math.max(1, armFacesOf(tails, breaks, junction, 1));
+        if (object <= faced) return 'noObject';
+        const need = envelopNeed({ faced, ringM: dist(tails[0], junction) + dist(junction, tails[1]), object, meanGroup: meanG, frontageM: frontM, minRatio: FORCE.minRatio * style2.ratio });
+        ENVELOP_STAT.note = `the last pair rated needs ${Math.round(need.all)} (spearheads ${Math.round(need.spear)}, ring ${Math.round(need.ring)}, clearing ${Math.round(need.clear)}) of ${Math.round(spend)} above the floors, to cut off ${Math.round(object)}`;
+        return need.all > spend ? 'cannotPay' : object / need.all;
+      });
+      const why = e ? '' : (ENVELOP_STAT.note ? `${ENVELOP_STAT.note}: ` : '') + (Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries');
+      m.envAsk = { key: '', known, force: force.length, ended, at: world.time, e: e ? { tails: [{ ...e.tails[0] }, { ...e.tails[1] }], breaks: [{ ...e.breaks[0] }, { ...e.breaks[1] }], junction: { ...e.junction }, score: e.score, caught: e.caught ?? 0, note: ENVELOP_STAT.note } : null, why };
+    }
+    return { e: m.envAsk!.e, why: m.envAsk!.why };
+  };
   if (cur && cur.kind === 'envelop') {
     // (assault: as it was begun; sealed: while somebody is left in the ring)
     const ring = [cur.entry, cur.axis[1] ?? cur.entry, cur.axis[cur.axis.length - 1], cur.axis2?.[1] ?? cur.entry2!, cur.entry2!];
@@ -360,18 +401,21 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   } else if (force.length > 0) {
     // (offered at every look, whatever the boldness and whether or not a single operation is under way — one may end
     // and the next be chosen in the same look; the ground is asked again only on new knowledge: askEnvelop)
-    const { e } = askEnvelop();
+    const { e } = askEnvelop('choice');
     if (e) {
       const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };
       const i0 = nearest(e.tails[0]);
       const i1 = nearest(e.tails[1]);
       const pocket = { x: (e.tails[0].x + e.tails[1].x + e.junction.x) / 3, z: (e.tails[0].z + e.tails[1].z + e.junction.z) / 3 };
-      const object = between([e.tails[0], e.breaks[0], e.junction, e.breaks[1], e.tails[1]]);
+      const armFaces = (k: 0 | 1): number => armFacesOf(e.tails, e.breaks, e.junction, k);
+      // (the object: of what is known between the arms, the part that cannot be out before they close)
+      const object = Math.min(e.caught, between([e.tails[0], e.breaks[0], e.junction, e.breaks[1], e.tails[1]]));
       if (areas.length > 1 && i0 !== i1) offered.push({
         id: ENVELOP_ID, kind: 'envelop', worth: e.score,
-        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, stretches[i0].enemy, onAxis(e.tails[0], e.junction)) + raisedBy(world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1, e.tails[0]), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
-        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, stretches[i1].enemy, onAxis(e.tails[1], e.junction)),
-        ring: [{ a: { ...e.breaks[0] }, b: { ...e.junction }, depthM: FORCE_IN.ringDepthM }, { a: { ...e.junction }, b: { ...e.breaks[1] }, depthM: FORCE_IN.ringDepthM }],
+        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, stretches[i0].enemy, armFaces(0)) + raisedBy(world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1, e.tails[0]), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
+        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, stretches[i1].enemy, armFaces(1)),
+        // (the ring runs from each ENTRY, not from the break-in: the entry stretch is held by nobody else once the arm is through, and is a way out)
+        ring: [{ a: { ...e.tails[0] }, b: { ...e.junction }, depthM: FORCE_IN.ringDepthM }, { a: { ...e.junction }, b: { ...e.tails[1] }, depthM: FORCE_IN.ringDepthM }],
         pocket, object,
       });
     }
@@ -384,7 +428,18 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const ins = threatsOf(f).filter((t) => t.level >= 2 && (t.inPocket ?? 0) > 0).sort((p, q) => p.inPocket - q.inPocket || p.id - q.id);
   if (ins.length > 0) counter = { pos: { ...ins[0].pos }, enemy: ins[0].inPocket };
   if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
-  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0 || homeAll > 0, homeEnemy: Math.max(home, homeAll) };
+  // THE HOME ALARM ENDS BY AN EVENT, not by a step over the radius: it is raised when a body stands at the capital, and
+  // stands for the units it was raised for (and who joins them there) until each is dead or has left — beyond the
+  // forecast distance, where a body is no longer even a threat to the capital.
+  {
+    const c = world.hqPos(f.id);
+    const was = (m.homeBody ??= []);
+    const keep = was.filter((id) => { const u = world.units.get(id); return !!u && u.hp > 0 && world.isHostile(f.id, u.owner) && dist(u.pos, c) <= FORCE_IN.homeForecastM; });
+    if (homeAll > 0 || keep.length > 0) for (const u of world.units.values()) if (u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u) && dist(u.pos, c) <= FORCE_IN.homeM && !keep.includes(u.id) && (homeAll > 0)) keep.push(u.id);
+    m.homeBody = keep;
+  }
+  const alarmW = (m.homeBody ?? []).reduce((n, id) => { const u = world.units.get(id); return n + (u ? u.def.costP + u.def.costM : 0); }, 0);
+  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: (m.homeBody ?? []).length > 0, homeEnemy: Math.max(home, homeAll, alarmW) };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   // THE SECOND ARM for the single operation under way, asked at its decision points only (op.wantArm): the ground's
   // best pair of entries is taken when one of them is the stretch our operation went in at; the other is the second
@@ -392,7 +447,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   let arm2: PlanInput['arm2'] = null;
   let arm2Why: string | undefined;
   if (m.op?.wantArm && m.op.option.kind === 'single' && force.length > 0) {
-    const { e, why: noPair } = askEnvelop();
+    const { e, why: noPair } = askEnvelop('arm');
     if (!e) arm2Why = noPair;
     else {
       const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };
@@ -474,6 +529,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     style,
     // (the executor's measure, groupExec.frontageOf: lanes two squads deep; a tank a lane)
     frontage,
+    standM,
     shoulderM: GROUP_EXEC.lineSeatM * 3,
     taskIds: m.regIds,
     firingArea: (task, g) => firingArea(task, rangeOf(g)),

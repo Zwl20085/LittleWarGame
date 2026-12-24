@@ -243,6 +243,10 @@ export interface FireBoard {
   fixAt: number;
   /** Command structure 6.0: task of a supported group -> the preparation fired for it (0: looked at, nothing to fire at). */
   prepared?: Record<number, number>;
+  /** ... and when it was first asked for (groupFires.coming: guns on their way are waited for FIRE.prepMaxS at most). */
+  asked?: Record<number, number>;
+  /** ... an attack that guns support is under way: the enemy's batteries are the first target (fireMission.mayTake). */
+  counterFirst?: boolean;
 }
 
 export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, missions: [], batteries: [], taskId: 0, auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, routeAt: 0, defended: {}, fixes: [], fixAt: -1e9 });

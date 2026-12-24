@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { loadGameData } from '../src/data';
 import { COLLAPSE, slabPose, slabsFor } from '../src/render/bridgeCollapse';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -23,6 +23,8 @@ import { fordableStretches } from '../src/sim/riverProfile';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
+import { COMMAND6_AB } from '../src/sim/groups/contracts';
+import type { GroupRegister } from '../src/sim/groups/battleGroups';
 import type { Fort, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import { inWire, startWire, wireBeltSpeedMul, wireSecond, wireSections } from '../src/sim/wire';
@@ -455,9 +457,11 @@ function axisTask(fi: number, pts: V2[], force: number[]): Task {
   const b = w.factions[fi].command.tasks;
   const t = { id: b.seq++, kind: 'axis', target: null, pos: pts[pts.length - 1], value: 1, need: force.length, assigned: force.length, risk: 0, state: 'active', reason: '', owner: 'hq', issuedAt: w.time, reviewAt: w.time, bestM: 0, progressAt: 0, reroutes: 0, standTry: 0, axis: pts, force, manual: false } as Task;
   b.list.push(t);
+  // (6.0 battle groups: the axis is that of a group's attack, groups/groupAxes.ts)
+  if (COMMAND6_AB.on) w.factions[fi].groups = { seq: 2, taskSeq: 2, named: {}, rev: 1, list: [{ id: 1, members: force, state: 'moving', task: { id: 1, kind: 'attack', axis: pts } }] } as unknown as GroupRegister;
   return t;
 }
-const dropTask = (fi: number, t: Task): void => { const l = w.factions[fi].command.tasks.list; l.splice(l.indexOf(t), 1); };
+const dropTask = (fi: number, t: Task): void => { const l = w.factions[fi].command.tasks.list; l.splice(l.indexOf(t), 1); delete w.factions[fi].groups; };
 
 describe('the HQ uses the same orders', () => {
   it('prepares and blows a bridge by its rule, through the engineer', () => {
@@ -536,7 +540,10 @@ describe('the HQ uses the same orders', () => {
     w.spatial.rebuild(w.aliveUnits);
   });
 
-  it('the engineers of an attack go to the wire ahead and cut it', () => {
+  it.each([['of a task board', false], ['of a battle group', true]] as const)('the engineers of an attack (%s) go to the wire ahead and cut it', (_whose, on) => {
+    const was = COMMAND6_AB.on;
+    onTestFinished(() => { COMMAND6_AB.on = was; });
+    COMMAND6_AB.on = on;
     const hq = w.hqPos(1);
     // Open ground near faction 1's capital: its wire, faction 0's axis through it.
     let at: V2 | null = null;

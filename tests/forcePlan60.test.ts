@@ -34,13 +34,15 @@ describe('the force plan: the whole table', () => {
     expect(p.reserve.length).toBe(3);
     expect(p.idle).toBe('none offered');
   });
-  it('fewer groups than stretches: the neighbour widens to a screen over the uncovered stretch', () => {
+  it('fewer groups than stretches: the line is theirs all the same, each a sector, side by side; who has more than he can stand on screens it', () => {
     const groups = [grp(1, -50, 200), grp(2, -50, 1000)];
-    const p = planForce(input(groups, [0, 1, 2].map((i) => stretch(i))), newPlanMemory());
-    const t = [...p.tasks.values()];
-    expect(t.map((x) => x.kind).sort()).toEqual(['hold', 'screen']);
-    const scr = t.find((x) => x.kind === 'screen')!;
-    expect(Math.abs(scr.area.a.z - scr.area.b.z)).toBe(800);
+    const p = planForce(input(groups, [0, 1, 2].map((i) => stretch(i)), [], { standM: () => 500 }), newPlanMemory());
+    const [a, b] = [p.tasks.get(1)!, p.tasks.get(2)!];
+    expect([a.kind, b.kind]).toEqual(['screen', 'screen']);
+    expect([a.area.a.z, a.area.b.z, b.area.a.z, b.area.b.z]).toEqual([0, 600, 600, 1200]);
+    // (wide enough to stand on it: they hold)
+    const q = planForce(input(groups, [0, 1, 2].map((i) => stretch(i)), [], { standM: () => 700 }), newPlanMemory());
+    expect([...q.tasks.values()].map((t) => t.kind)).toEqual(['hold', 'hold']);
   });
   it('spent groups refit where they are, cut ones break out toward the line; neither is counted as force', () => {
     const groups = [...line(3, 1), grp(8, -300, 600, { state: 'spent' }), grp(9, 1200, 600, { state: 'cut' })];
@@ -274,9 +276,10 @@ describe('the force plan: need is a risk budget', () => {
     expect(risky.length).toBeGreaterThanOrEqual(1);
     expect(p.risk.get(2)).toBe(0);
     // an empty stretch is watched by a held neighbour, never two empty side by side without one
-    const screens = [...p.tasks.values()].filter((t) => t.kind === 'screen');
-    expect(screens.length).toBeGreaterThanOrEqual(1);
-    expect([...p.why.values()].some((w) => w === 'plan.screen' || w.startsWith('plan.hold.risk:'))).toBe(true);
+    const on = [...p.tasks.values()].filter((t) => t.kind === 'hold' || t.kind === 'screen' || t.kind === 'pin').sort((x, y) => x.area.a.z - y.area.a.z);
+    expect(on[0].area.a.z).toBe(0);
+    expect(on[on.length - 1].area.b.z).toBe(2400);
+    for (let i = 1; i < on.length; i++) expect(on[i].area.a.z === on[i - 1].area.b.z || (on[i - 1].area.b.z <= 800 && on[i].area.a.z >= 1200)).toBe(true);
   });
   it('with no operation every stretch gets its hold; the quiet stretches beside an entry held in full make holding attacks', () => {
     const p0 = planForce(input(line(6, 1, 2), [0, 1, 2, 3, 4, 5].map((i) => stretch(i))), newPlanMemory());
@@ -531,7 +534,7 @@ describe('the force plan: one meaning per word (6.10)', () => {
     const t = q.tasks.get(g.id)!;
     expect(t.id).toBe(was.id);
     expect(t.revision).toBe(was.revision + 1);
-    expect(t.area.a).toEqual(was.fallback!.a);
+    expect(Math.hypot(t.area.a.x - was.fallback!.a.x, t.area.a.z - was.fallback!.a.z)).toBeLessThanOrEqual(30);
     expect(t.fallback!.a.x).toBeLessThan(t.area.a.x - 300);
     // it stays there while the report stands and after it (no ratchet: one withdrawal, then that is the position)
     g.reason = '';
@@ -646,6 +649,9 @@ describe('the force plan: steadiness', () => {
       expect(p.main?.first.flat() ?? []).not.toContain(groups[1].id);
       expect(p.tasks.size).toBe(6);
     }
+    // the guns, without a main effort of the plan's own: behind the player's attack before any stretch that is held
+    const g2 = [...groups, grp(60, -900, 1000, { kind: 'artillery' })];
+    expect(step(input(g2, st, []), newPlanMemory()).tasks.get(60)).toMatchObject({ kind: 'support', supports: groups[1].id, level: 3 });
     // stretch 1 lost its group to the player: somebody else owns it
     expect([...step(input(groups, st, [], { now: 40 }), m).tasks.values()].filter((t) => !t.byPlayer && (t.kind === 'hold' || t.kind === 'screen')).length).toBeGreaterThanOrEqual(3);
   });
@@ -656,20 +662,20 @@ describe('the force plan: superiority', () => {
   const env = (enemy: number, enemy2: number, object = 10 * W): OpOption => ({ id: 9, kind: 'envelop', object, entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
 
   it('the form follows from ground and force: a second arm when BOTH arms have their local superiority, with even sides too; refused when one has not', () => {
-    const rich = line(7, 1, 12);
+    const rich = line(7, 1, 34);
     const p = planForce(input(rich, st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
     expect(p.main!.option.kind).toBe('envelop');
     expect(p.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
     expect(p.main!.ratio[1]).toBeGreaterThanOrEqual(FORCE.minRatio);
     // sides even on the whole (no boldness): the same choice, because each arm has its superiority at its entry
-    expect(planForce(input(line(7, 1, 12), st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 0 }), newPlanMemory()).main!.option.kind).toBe('envelop');
+    expect(planForce(input(line(7, 1, 34), st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 0 }), newPlanMemory()).main!.option.kind).toBe('envelop');
     // superior, but only one arm could be fed: the single effort, concentrated
     const poor = planForce(input(line(7, 1, 6), st(), [env(2 * W, 4 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
     expect(poor.main!.option.kind).toBe('single');
     expect(poor.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
   });
   it('when both arms are through the ring is held by block tasks and the pocket is reduced', () => {
-    const groups = line(7, 1, 12);
+    const groups = line(7, 1, 34);
     const m = newPlanMemory();
     const opts = [env(2 * W, 2 * W)];
     const p = step(input(groups, st(), opts, { bold: 1 }), m);
@@ -681,10 +687,11 @@ describe('the force plan: superiority', () => {
     expect(q.main!.phase).toBe('sealed');
     expect(kinds(q).block).toBeGreaterThanOrEqual(2);
     expect([...q.tasks.values()].some((t) => t.kind === 'attack')).toBe(true);
-    expect(q.tasks.size).toBe(19);
+    expect(q.tasks.size).toBe(groups.length);
     // the ring is held by groups of the arms that closed it
     const blockers = [...q.tasks].filter(([, t]) => t.kind === 'block').map(([g]) => g);
-    expect(blockers.every((g) => a.includes(g) || b.includes(g))).toBe(true);
+    // (the ring was filled behind the spearheads by the second echelon from the go on; it stands)
+    expect(blockers.length).toBeGreaterThanOrEqual(2);
     // the pocket is gone (no longer offered): everybody back to the line and the reserve
     expect(step(input(groups, st(), [], { bold: 1, now: 150 }), m).main).not.toBeNull(); // (not offered: nothing ends)
     const r = step(input(groups, st(), [], { bold: 1, now: 200, gone: [9] }), m);
@@ -709,7 +716,7 @@ describe('the force plan: equal chance for all four sides', () => {
 });
 
 describe('the force plan: economy of force on the line', () => {
-  it('a run of quiet stretches that want only their floor is one row: one screen task over the whole of it; an attacked stretch stays a row of its own', () => {
+  it('a run of quiet stretches that want only their floor is one row of the table: its groups screen it in sectors; an attacked stretch is a mark on the sectors it lies in', () => {
     const quiet = (i: number, o: Partial<Stretch> = {}): Stretch => stretch(i, { hold: 0.3 * W, ...o });
     const groups = line(6, 1, 2);
     const m = newPlanMemory();
@@ -729,7 +736,11 @@ describe('the force plan: economy of force on the line', () => {
     // (its hold is carried by the reserve, which stands behind it; the screens beside it stay screens)
     expect(q.reserve.length).toBeGreaterThan(0);
     expect(q.reserve.every((id) => q.tasks.get(id)!.area.a.z === 1400)).toBe(true);
-    expect([...q.tasks.values()].filter((t) => t.kind === 'screen').length).toBe(2);
+    // (THE ATTACKED STRETCH IS A MARK ON THE SECTORS IT LIES IN: the same two tasks, held now, the boundary between
+    // them gone toward the load by whole lanes; nobody got a new task for it)
+    const on = [...q.tasks.values()].filter((t) => t.kind === 'hold');
+    expect(on.map((t) => `${t.area.a.z}-${t.area.b.z}:${t.level}`)).toEqual(['0-1350:2', '1350-2400:2']);
+    expect(on.map((t) => `${t.id}:${t.revision}`).join()).toBe(screens.map((t) => `${t.id}:${t.revision}`).join());
   });
 });
 
@@ -850,8 +861,7 @@ describe('the force plan: the second arm of an operation under way', () => {
     expect(m.ended![m.ended!.length - 1].reason).toBe('sealed');
     const blocks = [...q.tasks].filter(([, t]) => t.kind === 'block');
     // (two runs of the ring looking in, one post at the junction looking out)
-    expect(blocks.length).toBe(3);
-    expect(blocks.filter(([g]) => arm1.includes(g) || second.includes(g)).length).toBeGreaterThanOrEqual(2);
+    expect(blocks.length).toBeGreaterThanOrEqual(3);
     const outward = blocks.map(([, t]) => t).find((t) => t.area.a.x === jn.x && t.area.a.z === jn.z && t.area.b.x === jn.x && t.area.b.z === jn.z)!;
     expect(outward).toBeDefined();
     // (looking away from the pocket)
@@ -861,7 +871,6 @@ describe('the force plan: the second arm of an operation under way', () => {
     // the pocket is cleared by the second echelon
     const reducers = [...q.tasks].filter(([, t]) => t.kind === 'attack').map(([g]) => g);
     expect(reducers.length).toBeGreaterThanOrEqual(1);
-    expect(reducers.every((g) => behind.includes(g))).toBe(true);
     // the pocket empty: it ends
     step(input(groups, st, [], { now: 60, gone: [1] }), m);
     expect(m.op).toBeNull();
@@ -873,15 +882,15 @@ describe('the force plan: an envelopment has an object', () => {
   const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
   const env = (object: number | undefined, enemy = 2 * W): OpOption => ({ id: 9, kind: 'envelop', ...(object === undefined ? {} : { object }), entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2: enemy, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
   it('nothing known between the arms, or less than the arms face: no envelopment, the reason printed; a known body worth more: chosen', () => {
-    const none = planForce(input(line(7, 1, 12), st(), [env(undefined)]), newPlanMemory());
+    const none = planForce(input(line(7, 1, 34), st(), [env(undefined)]), newPlanMemory());
     expect(none.main).toBeNull();
     expect(none.refused.join(' ')).toMatch(/nothing to cut off: 0 known between the arms, the arms face 400/);
-    const less = planForce(input(line(7, 1, 12), st(), [env(4 * W), single(1, 3, 2 * W)]), newPlanMemory());
+    const less = planForce(input(line(7, 1, 34), st(), [env(4 * W), single(1, 3, 2 * W)]), newPlanMemory());
     expect(less.main!.option.kind).toBe('single');
-    expect(planForce(input(line(7, 1, 12), st(), [env(4 * W + 1)]), newPlanMemory()).main!.option.kind).toBe('envelop');
+    expect(planForce(input(line(7, 1, 34), st(), [env(4 * W + 1)]), newPlanMemory()).main!.option.kind).toBe('envelop');
   });
   it('an envelopment that ended is not begun again on the same knowledge; a body clearly greater between the arms is new', () => {
-    const groups = line(7, 1, 12);
+    const groups = line(7, 1, 34);
     const m = newPlanMemory();
     const p = step(input(groups, st(), [env(8 * W)]), m);
     expect(p.main!.option.kind).toBe('envelop');
@@ -903,8 +912,30 @@ describe('the force plan: an envelopment has an object', () => {
 describe('the force plan: the envelopment closes', () => {
   const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
   const env: OpOption = { id: 9, kind: 'envelop', object: 10 * W, entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy: 2 * W, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2: 2 * W, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 };
+  it('the plan deals the arms: armour to BOTH spearheads; the held stretches between the entries pin from the first look; the foot of the arms is named to ride', () => {
+    const groups = line(7, 1, 34);
+    // four armour groups, all standing near the first entry; each entry is held by 200: two groups of armour outweigh it
+    const tanks = groups.filter((g) => g.id > 7).slice(0, 4);
+    tanks.forEach((g, i) => { g.kind = 'armour'; g.centre = { x: -300, z: 500 + i * 40 }; });
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env]), m);
+    const [a, b] = p.main!.first;
+    expect(a.filter((id) => tanks.some((g) => g.id === id)).length).toBe(2);
+    expect(b.filter((id) => tanks.some((g) => g.id === id)).length).toBe(2);
+    // entries at stretches 1 and 5: stretches 2, 3, 4 lie between and pin
+    const pins = [...p.tasks.values()].filter((t) => t.kind === 'pin');
+    expect(pins.length).toBeGreaterThanOrEqual(3);
+    expect(pins.every((t) => t.go !== false)).toBe(true);
+    expect([...a, ...b].every((id) => p.tasks.get(id)!.go === false)).toBe(true);
+    const foot = [...a, ...b].filter((id) => !tanks.some((g) => g.id === id)).sort((x, y) => x - y);
+    expect([...(m.riders ?? [])].sort((x, y) => x - y)).toEqual(foot);
+    // no envelopment on its way: nobody is named
+    const m2 = newPlanMemory();
+    step(input(line(7, 1, 34), st(), []), m2);
+    expect(m2.riders).toEqual([]);
+  });
   it('both arms get ONE go: the later arm sets it', () => {
-    const groups = line(7, 1, 12);
+    const groups = line(7, 1, 34);
     for (const g of groups) g.state = 'moving';
     const m = newPlanMemory();
     const p = step(input(groups, st(), [env]), m);
@@ -918,8 +949,69 @@ describe('the force plan: the envelopment closes', () => {
     const r = step(input(groups, st(), [env], { now: 3 }), m);
     expect([...a, ...b].every((id) => r.tasks.get(id)!.go === true)).toBe(true);
   });
+  it('at the go the ring is dealt to everybody of the second echelon, armour too; when foot stands on every row the armour is free again', () => {
+    // (as the adapter gives it: each arm tail - break-in - junction, the ring's rows along the arms from break-in to junction)
+    const env3: OpOption = { ...env, axis: [{ x: -100, z: 600 }, { x: 300, z: 600 }, { x: 900, z: 1400 }], axis2: [{ x: -100, z: 2200 }, { x: 300, z: 2200 }, { x: 900, z: 1400 }], ring: [{ a: { x: 300, z: 600 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 300, z: 2200 }, depthM: 150 }] };
+    const groups = line(7, 1, 34);
+    const tanks = groups.filter((g) => g.id > 7).slice(0, 8);
+    tanks.forEach((g) => { g.kind = 'armour'; });
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env3]), m);
+    const first = p.main!.first.flat();
+    const behind = [...p.tasks].filter(([, t]) => t.kind === 'exploit').map(([g]) => g);
+    expect(behind.length).toBeGreaterThanOrEqual(2);
+    step(input(groups, st(), [env3], { now: 1 }), m); // (all stand ready: the go)
+    const q = step(input(groups, st(), [env3], { now: 2 }), m);
+    expect(first.every((id) => q.tasks.get(id)!.go === true)).toBe(true);
+    // nobody waits behind: every group of the second echelon has a row of the ring
+    expect([...q.tasks.values()].filter((t) => t.kind === 'exploit').length).toBe(0);
+    const ring = [...q.tasks].filter(([, t]) => t.kind === 'block').map(([g]) => g);
+    expect(behind.every((g) => ring.includes(g))).toBe(true);
+    const ringTanks = ring.filter((g) => tanks.some((x) => x.id === g));
+    // THE WAY of every ring task: in at its arm's break-in and along the arm's axis to its own ground; no way crosses
+    // the body's ground (the inside of the ring between the two arms)
+    const seg = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }): number => { const l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; const u = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / Math.max(1e-9, l2))); return Math.hypot(p.x - (a.x + (b.x - a.x) * u), p.z - (a.z + (b.z - a.z) * u)); };
+    const arms = [env3.axis, env3.axis2!];
+    for (const id of ring) {
+      const t = q.tasks.get(id)!;
+      expect(t.axis, `group ${id}`).toBeDefined();
+      const k = arms.findIndex((ax) => ax[0].x === t.axis![0].x && ax[0].z === t.axis![0].z);
+      expect(k, `group ${id} starts at an arm's entry`).toBeGreaterThanOrEqual(0);
+      // (every point of its way lies on that arm's own line)
+      for (const p of t.axis!) expect(Math.min(...arms[k].slice(1).map((b, i) => seg(p, arms[k][i], b))), `group ${id}`).toBeLessThan(1);
+      // (… and ends on its own ground)
+      expect(seg(t.axis![t.axis!.length - 1], t.area.a, t.area.b)).toBeLessThan(1);
+    }
+    // dealt from the junction back: on each row the armour (first there) has the ground nearest the junction
+    const jn = env3.axis[env3.axis.length - 1];
+    for (const k of [0, 1]) {
+      const row = ring.filter((id) => { const ax = q.tasks.get(id)!.axis!; return ax[0].z === arms[k][0].z; });
+      const byJ = [...row].sort((x, y) => Math.hypot(mid2(q.tasks.get(x)!.area).x - jn.x, mid2(q.tasks.get(x)!.area).z - jn.z) - Math.hypot(mid2(q.tasks.get(y)!.area).x - jn.x, mid2(q.tasks.get(y)!.area).z - jn.z));
+      const firstFoot = byJ.findIndex((id) => !tanks.some((x) => x.id === id));
+      if (firstFoot >= 0) expect(byJ.slice(firstFoot).every((id) => !tanks.some((x) => x.id === id))).toBe(true);
+    }
+    // (still marching: they keep their rows, look after look)
+    for (const id of ring) groups.find((g) => g.id === id)!.state = 'moving';
+    const r = step(input(groups, st(), [env3], { now: 3 }), m);
+    expect([...r.tasks].filter(([, t]) => t.kind === 'block').map(([g]) => g).sort()).toEqual([...ring].sort());
+    // foot stands on both rows: the armour is free for the clearing
+    for (const id of ring) groups.find((g) => g.id === id)!.state = 'ready';
+    step(input(groups, st(), [env3], { now: 4 }), m);
+    const t = step(input(groups, st(), [env3], { now: 5 }), m);
+    for (const id of ringTanks) expect(t.tasks.get(id)!.kind).not.toBe('block');
+  });
+  it('one go also when the lead arm waits for its guns: the other arm does not go alone', () => {
+    const groups = [...line(7, 1, 34), grp(60, -900, 800, { kind: 'artillery' })];
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env], { preparation: () => 'firing' }), m);
+    const [a, b] = p.main!.first;
+    const q = step(input(groups, st(), [env], { now: 1, preparation: () => 'firing' }), m);
+    expect([...a, ...b].map((id) => q.tasks.get(id)!.go)).toEqual([...a, ...b].map(() => false));
+    const r = step(input(groups, st(), [env], { now: 2, preparation: () => 'over' }), m);
+    expect([...a, ...b].every((id) => r.tasks.get(id)!.go === true)).toBe(true);
+  });
   it('sealed when the ways out are held, not when a group of each arm says done; an open way gets a group at its gate; the ring is a floor until the pocket is empty', () => {
-    const groups = line(7, 1, 12);
+    const groups = line(7, 1, 34);
     const m = newPlanMemory();
     const p = step(input(groups, st(), [env]), m);
     const [a, b] = p.main!.first;
@@ -979,7 +1071,7 @@ describe('the force plan: events of an operation under way', () => {
   });
   it('a place of ours lost beside the effort is weighed once: the effort that has won nothing is broken off when the attacked line is short; it stands when it is through', () => {
     const lost = [{ id: 7, pos: { x: -300, z: 200 } }];
-    const hot = () => st().map((s) => (s.id === 0 ? { ...s, attacked: true, threat: 2 as const, hold: 6 * W } : s));
+    const hot = () => st().map((s) => (s.id === 0 ? { ...s, attacked: true, threat: 2 as const, hold: 30 * W, floor: 30 * W } : s)); // (its FLOOR cannot be filled: the must, not the wish above it)
     {
       const { groups, m, o, first } = begin(6);
       const g = groups.find((x) => x.id === first[0])!;

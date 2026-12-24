@@ -760,6 +760,25 @@ function telegraph(tiles: Tiles, t: Terrain, ground: Ground3): void {
   }
 }
 
+/** Places everything again (same terrain, same result), for a 4.x fallback asked for after its release. */
+let placeAgain: (() => void) | null = null;
+
+/** The 4.x tiles of the town trees or props, placed again if they were released. */
+export function fallbackTiles(which: 'trees' | 'props'): ReadonlyMap<string, GeoBuilder> {
+  const now = (): ReadonlyMap<string, GeoBuilder> => (which === 'trees' ? lastTrees : lastProps).tiles;
+  if (now().size === 0) placeAgain?.();
+  return now();
+}
+
+/**
+ * Drop the 4.x tiles once their meshes are built. Every vertex sits in them as plain numbers:
+ * kept for the whole match they were 150 MB on a medium map and 460 MB on Two Wings Plain.
+ */
+export function releaseFallbackTiles(): void {
+  lastTrees = { points: lastTrees.points, tiles: new Map() };
+  lastProps = { records: lastProps.records, tiles: new Map() };
+}
+
 /** Tile key shared with the settlements' landmark meshes (900 m tiles). */
 export function tileKey(x: number, z: number): string {
   return `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
@@ -789,6 +808,7 @@ export function buildTownProps(t: Terrain, grids: readonly TownGrid[], ground: G
   telegraph(tiles, t, ground);
   lastTrees = { points: treePoints, tiles: treeTiles.map };
   lastProps = { records: propRecords, tiles: propTiles.map };
+  placeAgain = () => void buildTownProps(t, grids, ground, tile);
   treeTiles = null;
   treePoints = [];
   propTiles = null;

@@ -91,7 +91,8 @@ describe('plan and executor together: one meaning per word', () => {
     expect(going.length).toBeGreaterThan(0);
     for (const s of going) expect(mid(s.task.area).x, `${s.task.kind} t=${s.t}`).toBeGreaterThan(lineX + 50);
     // (… and where the way starts is ours: the assembly stays behind the line)
-    for (const s of going) if (s.task.axis) expect(s.task.axis[0].x).toBeLessThanOrEqual(lineX + 50);
+    // (a pin's way starts on the stretch it holds, by construction: that stretch is not among the holds seen while it pins, so only the attacks are measured against the line)
+    for (const s of going) if (s.task.axis && s.task.kind === 'attack') expect(s.task.axis[0].x, `${s.task.kind} op ${s.task.opId} t=${s.t} axis ${s.task.axis.map((p) => `${Math.round(p.x)},${Math.round(p.z)}`).join(' ')} area ${Math.round(mid(s.task.area).x)},${Math.round(mid(s.task.area).z)}`).toBeLessThanOrEqual(lineX + 50);
   });
 
   it('`go`: given only when a group whose task this already was stood ready for it; never at the look the task is given', () => {

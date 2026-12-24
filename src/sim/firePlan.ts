@@ -2,7 +2,7 @@ import { countFire, FIRE, FIRE_AB, FIRE_COUNT, missionLive, type FireBoard, type
 import { aimAhead, steadyWorth } from './artilleryAim';
 import { fixHalfM } from './fireCounter';
 import { bridgeOnOwnRoute, friendWithin, hqFires, mainEffort, mayTake, missionOf, onOwnRoute, openMission, placeOf, placeSeen, placeSigma, reaches, safeM, shellsOf, stepFire, worthNear } from './fireMission';
-import { eyesNeeded } from './observation';
+import { eyesNeeded, shellable } from './observation';
 import { shifted } from './sectorContact';
 import { hostileMask } from './spatial';
 import { supplyBinds } from './supplyBudget';
@@ -198,14 +198,27 @@ const endRoll = (m: FireMission, world: World): void => { m.until = Math.min(m.u
 
 // ---------------------------------------------------------------- counter-battery and interdiction
 
+/** The enemy howitzer or mortar our side sees now nearest to a fix, within the span of one battery; null: none. */
+function seenGuns(world: World, f: Faction, p: V2): V2 | null {
+  let best: Unit | null = null;
+  for (const u of world.spatial.queryOwners(p.x, p.z, FIRE.counter.mergeM, hostileMask(world, f.id), SC_AIM)) {
+    if (u.hp <= 0 || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || !shellable(world, f.id, u)) continue;
+    if (!best || dist(u.pos, p) < dist(best.pos, p) || (dist(u.pos, p) === dist(best.pos, p) && u.id < best.id)) best = u;
+  }
+  return best && { ...best.pos };
+}
+
 export function planCounterBattery(world: World, f: Faction, b: FireBoard): void {
   if (live(b, 'counterBattery')) return;
   for (const x of [...b.fixes].sort((p, q) => q.n - p.n || q.at - p.at)) {
     // (again only when it has fired since: a battery that has gone is not shelled)
     if (x.n < FIRE.counter.minFixes || x.at <= x.shelledAt + FIRE.kinds.counterBattery.maxS / 2) continue;
     if (!b.batteries.some((t) => t.guns.some((id) => { const u = world.unitAlive(id); return !!u && u.setup === 'set' && reaches(world, u, x.p); }))) continue;
-    if (eyesNeeded() && !placeSeen(world, f.id, x.p)) { countFire(FIRE_COUNT.refused, 'counterBattery:unseen'); continue; }
-    const res = openMission(world, f, { kind: 'counterBattery', shape: { a: { ...x.p }, b: { ...x.p }, halfW: fixHalfM(x.n) } });
+    if (eyesNeeded() && !placeSeen(world, f.id, x.p) && !(b.counterFirst && seenGuns(world, f, x.p))) { countFire(FIRE_COUNT.refused, 'counterBattery:unseen'); continue; }
+    // (6.0 battle groups: with its guns in sight it is laid on them, not on the mean of what was heard)
+    const seen = b.counterFirst ? seenGuns(world, f, x.p) : null;
+    const at = seen ?? x.p;
+    const res = openMission(world, f, { kind: 'counterBattery', shape: { a: { ...at }, b: { ...at }, halfW: seen ? FIRE.counter.minHalfM : fixHalfM(x.n) } });
     if (res.ok) { x.shelledAt = world.time; return; }
   }
 }

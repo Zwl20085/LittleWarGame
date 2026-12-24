@@ -9,6 +9,7 @@ import { noteBurst } from '../src/sim/tacticsFire';
 import { unitFront } from '../src/sim/frontref';
 import { sense } from '../src/sim/tacticsSense';
 import { routPoint } from '../src/sim/tacticsFallback';
+import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import type { Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -115,6 +116,8 @@ describe('a broken squad gets away (routTactics.ts)', () => {
     const s = unitFront(w.factions[0], u)!;
     for (const [posture, mode, rest] of [['hold', 'hold', ROUT.lostGroundS], ['assault', 'push', 0]] as const) {
       Object.assign(s, { posture, mode });
+      // (6.0 command structure: the same two, said by the unit's task)
+      if (COMMAND6_AB.on) u.order6 = { groupId: 1, role: 'line', purpose: posture === 'hold' ? 'hold' : 'take', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: 60 }, facing: 0, revision: 1 };
       runAway(w, u, hq);
       expect(restS(u)).toBe(rest);
       w.tick += 10 * w.tickHz;

@@ -4,7 +4,7 @@ import { emptyMatch } from '../scripts/lab/core/arena';
 import { inPoly } from '../src/sim/envelop';
 import { registerOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB } from '../src/sim/groups/contracts';
-import { POCKET, pocketClosed, pocketWays, ringOfArms, type PocketInput } from '../src/sim/groups/pocketClosed';
+import { POCKET_CLOSED, pocketClosed, pocketWays, ringOfArms, type PocketInput } from '../src/sim/groups/pocketClosed';
 import { MAPS } from '../src/sim/maps';
 import { unfoldForTest } from './fixtures/openGrid';
 import { dist, type V2 } from '../src/sim/vec';
@@ -33,8 +33,8 @@ describe('the ways out of a pocket', () => {
     expect(a.worth).toBe(150);
     expect(a.closed).toBe(false);
     expect(dist(a.open!.gate, { x: 2000, z: 1280 })).toBeLessThan(100);
-    expect(a.ways.length).toBe(POCKET.maxOpen);
-    for (let i = 1; i < a.ways.length; i++) { expect(a.ways[i].routeM).toBeGreaterThanOrEqual(a.ways[i - 1].routeM - 1); for (let j = 0; j < i; j++) expect(dist(a.ways[i].gate, a.ways[j].gate)).toBeGreaterThan(POCKET.gateHalfM - CELL); }
+    expect(a.ways.length).toBe(POCKET_CLOSED.maxOpen);
+    for (let i = 1; i < a.ways.length; i++) { expect(a.ways[i].routeM).toBeGreaterThanOrEqual(a.ways[i - 1].routeM - 1); for (let j = 0; j < i; j++) expect(dist(a.ways[i].gate, a.ways[j].gate)).toBeGreaterThan(POCKET_CLOSED.gateHalfM - CELL); }
   });
 
   it('a group on the junction alone does not close it: held there, open beside it, with ground to send a group to', () => {
@@ -42,7 +42,7 @@ describe('the ways out of a pocket', () => {
     expect(a.closed).toBe(false);
     expect(a.ways.some((w) => w.heldBy.includes(7))).toBe(true);
     expect(a.open!.heldBy).toEqual([]);
-    expect(dist(a.open!.area.a, a.open!.area.b)).toBeCloseTo(2 * POCKET.gateHalfM, 3);
+    expect(dist(a.open!.area.a, a.open!.area.b)).toBeCloseTo(2 * POCKET_CLOSED.gateHalfM, 3);
     // (it faces the pocket)
     const p = { x: a.open!.gate.x + Math.cos(a.open!.facing) * 120, z: a.open!.gate.z + Math.sin(a.open!.facing) * 120 };
     expect(inPoly(p, ringOfArms(ARMS))).toBe(true);

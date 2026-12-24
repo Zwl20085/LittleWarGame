@@ -84,7 +84,7 @@
 | `drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 几乎全部 | 各自挑选工兵的部分 |
 | `drawnAxis`、`drawnOrders` | 画线几何、价格、校验 | `stepAxisTasks` 及其突击群 |
 | `infiltration` | 控制区、接触、后方报告 | `assign`、`infiltrationDuty` 及其调用的分派 |
-| `firePlan` | 阵地与弹药的计算、反炮兵 | `thinkFire`、`planDefensive`、`planInterdiction` |
+| `firePlan` | 阵地与弹药的计算、反炮兵。火炮各自上路，不成队行军；准备射击等正在赶来、60 秒内能就位的炮；计划没有主攻时，炮兵支援玩家自己的进攻 | `thinkFire`、`planDefensive`、`planInterdiction` |
 | `tasks`、`unitIntent`、`orderPriority` | 卡车、铁路、过河的归属；玩家的优先级 | 旧任务的归属表 |
 
 ### 2.3 方面军（`Front`）本身
@@ -257,6 +257,15 @@
 | `roadside`（“shelled squads take cover in buildings”第一个用例） | 挨炮击的班进旁边的房子，炮击期间留在里面；进攻的班要更多炮弹才进 | `shelter60`：守地方、去占无人据点、进攻三种任务 |
 | `routeQueue`、`warRecord`、`fullauto`（警报期间不攒研究经费） | 只是夹具依赖旧结构：手动行军的班会被战斗群带走；没算进投降的班；警报被计划每次重写 | 已改夹具，开关两边都绿，不需要新测试 |
 | `fullauto`（20 分钟不下命令） | 会研究；总方针随战局改变 | `directiveName60`：方针是计划所做之事的名字，见 8.1 |
+| `events`（作战与命令的流水） | 作战的开始、结果和占领都有记录，且可重现 | 交战和占领的记录不变；作战的开始、突破、结束由 `opNews` 记（`opNews60`）。`BattleLog.ops`、`directives`、`responses` 只有旧方面军在写，只有 `scripts/strategy`、`scripts/challenge`、`lab30` 在读，随方面军一起删 |
+| `engineers60c`（进攻的工兵剪铁丝网） | 进攻轴线上的工兵先去清障 | 同一用例现在对两种轴线各跑一次（任务板的、战斗群的） |
+| `infiltration`（反应组、后方清剿） | 越过防线或进入后方的敌人会被发现，并有人去打 | 发现与报警不变（`infiltration` 其余用例）；派谁去由 `rearAnswer` 决定（见第 2 节第 8 行） |
+| `structures`（“a holding front mans every pillbox / bunker”） | 守军进驻自己地段的碉堡和地堡 | `groupWorks60`：区域内的碉堡进一个班，地堡进机枪组 |
+| `muster51`（“a town-built order rolls out at the capital gate nearest its front”） | 新兵从离去处最近的城门出来 | `groupArrivals60`：去处是群，不是方面军 |
+| `movement51`（“a holding squad that walked onto the objective …”） | 守军按自己的位置找掩体，不挤在据点中心 | 守军的位置在 `groupExec60`、`unitAction60` |
+| `supply60`（“a party far ahead of its front …”） | 远离主力的部队有自己的补给点 | 补给任务就是战斗群（`supplyMission.groupMissions`） |
+| `fireMission60`（“ships with the HQ's own missions off …”） | 开关关闭时总部不自己开炮 | 开关打开时炮兵群开火是设计：`groupFires60` |
+| `rout60`（被赶出阵地的班休息更久） | 失去阵地的班休整更久 | 同一用例，任务由 `Unit.order6` 给出 |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 
 ### 7.1 现在就是红的三个旧测试

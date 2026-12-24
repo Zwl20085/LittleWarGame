@@ -413,6 +413,8 @@ const threatLevel = (f: Faction): number => (f.command.defence?.threats ?? []).r
 
 /** May a mission of `kind` take the battery that fires `cur`? By priority; but below threat level 3 a preparation keeps its battery, and takes one from a defensive mission nobody sees fall. */
 export function mayTake(f: Faction, kind: FireKind, cur: FireMission): boolean {
+  // (6.0 battle groups: during our attack the batteries that fire on it come before his line; the player's own mission before both)
+  if (f.command.fire?.counterFirst && kind !== 'player' && cur.kind !== 'player' && (kind === 'counterBattery') !== (cur.kind === 'counterBattery')) return kind === 'counterBattery';
   if (kind === 'defensive' && cur.kind === 'preparation') return threatLevel(f) >= 3;
   if (kind === 'preparation' && cur.kind === 'defensive') return !cur.observed && threatLevel(f) < 3;
   return FIRE.kinds[cur.kind].priority < FIRE.kinds[kind].priority;
@@ -546,7 +548,8 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
     let safe = false;
     us.forEach((u, i) => {
       const o = shellsOf(u) > reserve ? orderFor(world, f, m, u, i, pts, seenAt, spotted) : undefined;
-      if (o) safe = true;
+      // (a gun that is not set up yet gets no word, and says nothing about the place: FIRE.liftS runs only while guns that could fire may not)
+      if (o || (u.setup !== 'set' && shellsOf(u) > reserve)) safe = true;
       u.fireOrder = o && !broke ? o : undefined;
       if (u.fireOrder) any = true;
     });

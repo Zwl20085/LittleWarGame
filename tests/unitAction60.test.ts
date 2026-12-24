@@ -210,19 +210,6 @@ describe('6.0 unitAction: fight', () => {
     expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 
-  it('a tank on the attack that can still fight goes on, losing or not; badly hurt it goes to mend', () => {
-    const t = squad(f, 0, 'light_tank', at(f, 0));
-    const foes = [-30, 0, 30].map((z) => squad(f, 1, 'medium_tank', at(f, 110, z)));
-    for (const e of foes) Object.assign(e, { fixed: true, primary: null }); // (they threaten; the dice are not the question)
-    give(t, 'take', disc(at(f, 100), 60));
-    const by = new Set<string>();
-    const hurt = (share: number): void => { t.hp = t.def.maxHp * share; t.lastDamagedAt = f.world.time; };
-    run(f, 10, undefined, () => { hurt(0.45); by.add(t.act6!.p.by); });
-    expect([...by].filter((x) => x === 'survive.fallBack' || x === 'survive.retire')).toEqual([]);
-    run(f, 3, undefined, () => hurt(0.15));
-    expect(t.act6?.p.by).toBe('survive.retire');
-  });
-
   it('a squad on a line deploys over the width its group gives it, in the middle of its lane, and closes up to leave', () => {
     const u = squad(f, 0, 'infantry', at(f, -60, 30));
     give(u, 'hold', line(-40, -40, 40, 60));

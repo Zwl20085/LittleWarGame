@@ -3,6 +3,7 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type Area, type BattleGroup, type UnitTask } from '../src/sim/groups/contracts';
+import { newPlanMemory } from '../src/sim/groups/forcePlan';
 import { GROUP_LIFT_AB, LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -53,7 +54,7 @@ describe('6.0 lift trucks', () => {
   const riders = (g: BattleGroup): number => g.members.filter((id) => w.unitAlive(id)?.liftRide).length;
 
   it('a group on a long march rides as a body or not at all: not a short one, not near the enemy, not without trucks for it', () => {
-    const run = (n: number, m: number, foe = false, byPlayer = true): number => {
+    const run = (n: number, m: number, foe = false, byPlayer = true, named = false): number => {
       const g = marching(n, m);
       MOVE_LIFT_AB.on = false;
       for (let k = 0; k < w.tickHz * 3; k++) step(match);
@@ -63,6 +64,7 @@ describe('6.0 lift trucks', () => {
       w.spatial.rebuild(w.aliveUnits);
       w.tick = Math.ceil(w.tick / (w.tickHz * MOVE_LIFT.scanS)) * w.tickHz * MOVE_LIFT.scanS;
       if (!byPlayer) g.task!.byPlayer = false;
+      if (named) (w.factions[0].forcePlan ??= newPlanMemory()).riders = [g.id];
       liftSecond(w);
       const got = riders(g);
 
@@ -76,6 +78,7 @@ describe('6.0 lift trucks', () => {
     expect(run(8, 2000, true)).toBe(0);
     // (the plan's own marches: on foot until riding pays, GROUP_LIFT_AB)
     expect(run(8, 2000, false, false)).toBe(0);
+    expect(run(8, 2000, false, false, true)).toBe(8); // (… but for the groups it names)
     GROUP_LIFT_AB.on = true;
     expect(run(8, 2000, false, false)).toBe(8);
     GROUP_LIFT_AB.on = false;

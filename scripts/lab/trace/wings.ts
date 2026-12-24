@@ -7,6 +7,7 @@ import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts
 import { FORCE } from '../../../src/sim/groups/forcePlan';
 import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
 import { groupPhase } from '../../../src/sim/groups/groupExec';
+import { pocketClosed, ringOfArms } from '../../../src/sim/groups/pocketClosed';
 import { MAPS } from '../../../src/sim/maps';
 import { updateHeight } from '../../../src/sim/movement';
 import { fillRounds } from '../../../src/sim/rounds';
@@ -14,6 +15,7 @@ import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { boldness, boldTotal } from '../../../src/sim/sectorAxis';
 import { setDirective } from '../../../src/sim/directive';
 import { step } from '../../../src/sim/sim';
+import { denyRadii } from '../../../src/sim/supplyField';
 import { isCutOff } from '../../../src/sim/supplyState';
 import type { Unit } from '../../../src/sim/types';
 import { dist, type V2 } from '../../../src/sim/vec';
@@ -35,6 +37,7 @@ import { emptyMatch, type LabPlace } from '../core/arena';
  *                     opposite, and the first operation is chosen on a formed line, not in the first second
  *     [--probe]       at every sample, ask the envelopment's planner for the stronger side whether or not an operation
  *                     is under way (the force plan asks only when none is); the answer changes nothing in the match
+ *     [--ways]        each group of a ring: the way its order names, the legs it marches, where a unit of it is sent
  *     [--only]        the operations' lines alone, not every group
  */
 const num = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
@@ -163,6 +166,52 @@ function probe(side: number): string {
   return `${why}; pairs ${ENVELOP_STAT.pairs}, slowest unit ${slow.toFixed(1)} m/s${e ? `; ${e.tails.map(P).join(' and ')} apart ${Math.round(dist(e.tails[0], e.tails[1]))} m, junction ${P(e.junction)}, march ${e.cons.map((c) => Math.round(c.marchS)).join(' / ')} s, inside ${Math.round(100 * e.share)} %, arms ${e.arms.map((a) => a.length).join(' / ')}` : ''}`;
 }
 
+/**
+ * WHY THE POCKET IS NOT CLOSED: pocketClosed's own answer for the envelopment under way, each open way with the nearest
+ * unit of the ring and why it denies nothing there; and the same question if the units on the march counted where they
+ * are, and if every group stood along the ground its task names. The state is put back: the match is not changed.
+ */
+let pocketLast: string[] = [];
+function pocketLook(t: number): string | null {
+  for (const f of w.factions) {
+    const m = f.forcePlan;
+    const o = m?.op?.option;
+    if (!m || !o || o.kind !== 'envelop' || !o.axis2) continue;
+    const arms: [V2[], V2[]] = [o.axis, o.axis2];
+    const ask = () => pocketClosed(w, f, arms, () => 1);
+    const a = ask();
+    const poly = ringOfArms(arms);
+    const inside = w.aliveUnits.filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && w.isHostile(f.id, u.owner) && inPoly(u.pos, poly));
+    const gs = groupsOf(w, f.id).filter((g) => (m.given[g.id] ?? '').includes(`:${o.id}:`));
+    const moving = (u: Unit): boolean => u.order6?.purpose === 'move';
+    const us = gs.flatMap(alive).filter((u) => u.primary !== null);
+    const [marching, routing] = [us.filter((u) => moving(u) && !u.routing), us.filter((u) => u.routing)];
+    const keep = us.map((u) => ({ u, x: u.pos.x, z: u.pos.z, o: u.order6 }));
+    for (const u of marching) u.order6 = undefined;
+    const b = ask();
+    for (const g of gs.filter((x) => (m.given[x.id] ?? '').startsWith('block:') && x.task)) {
+      const area = g.task!.area;
+      const own = alive(g).filter((u) => !u.routing);
+      own.forEach((u, k) => { const s = own.length > 1 ? k / (own.length - 1) : 0.5; u.pos.x = area.a.x + (area.b.x - area.a.x) * s; u.pos.z = area.a.z + (area.b.z - area.a.z) * s; });
+    }
+    const c = ask();
+    for (const q of keep) { q.u.pos.x = q.x; q.u.pos.z = q.z; q.u.order6 = q.o; }
+    const line = `POCKET t=${t} side ${f.id} #${o.id} ${m.op!.phase}: ${a.closed ? 'CLOSED' : 'open'} (${a.why}); inside ${inside.length} (known ${a.body.length}), cut off ${inside.filter((u) => isCutOff(w, u)).length}; the operation's units: standing ${us.length - marching.length - routing.length}, marching ${marching.length}, routing ${routing.length}; if the marching counted: ${b.closed ? 'closed' : b.why}; if every ring group stood on its ground: ${c.closed ? 'closed' : c.why}`;
+    pocketLast = [line];
+    for (const x of a.ways) {
+      const near = (list: readonly Unit[]): string => { const u = [...list].sort((p, q) => dist(p.pos, x.gate) - dist(q.pos, x.gate))[0]; return u ? `${u.def.id} at ${Math.round(dist(u.pos, x.gate))} m (denies ${Math.round(denyRadii(u).deny)}${u.routing ? ', routing' : moving(u) ? ', marching' : ''})` : 'none'; };
+      pocketLast.push(`   ${x.heldBy.length ? `held by ${x.heldBy.join(',')}` : 'OPEN'} way at ${P(x.gate)} to ${x.capital ? 'the capital' : P(x.goal)}, ${Math.round(x.routeM)} m; nearest unit of ours ${near(w.unitsOf(f.id).filter((u) => u.hp > 0 && u.primary !== null))}, standing ${near(w.unitsOf(f.id).filter((u) => u.hp > 0 && u.primary !== null && !moving(u) && !u.routing))}`);
+    }
+    for (const g of gs) {
+      const own = alive(g).filter((u) => u.primary !== null);
+      const mid = g.task ? { x: (g.task.area.a.x + g.task.area.b.x) / 2, z: (g.task.area.a.z + g.task.area.b.z) / 2 } : null;
+      pocketLast.push(`   ${g.name} ${m.given[g.id]} ${g.state}: ${own.length} units, standing ${own.filter((u) => !moving(u) && !u.routing).length}; ${mid && own.length ? `its middle ${Math.round(dist({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }, mid))} m from its ground of ${Math.round(dist(g.task!.area.a, g.task!.area.b))} m` : ''}`);
+    }
+    return line;
+  }
+  return null;
+}
+
 // (as a player's directive: it alone binds the plan; `advance` hands the side back to its HQ)
 const order = (kind: 'defend' | 'advance'): void => { for (const f of w.factions) if (f.directive.kind !== kind || !f.directive.manual) setDirective(w, f, kind, null, null, true, kind === 'defend'); };
 if (settle > 0) order('defend');
@@ -203,6 +252,15 @@ while (w.time - t0 < until && !w.result) {
     }
   }
   if (t % every !== 0) continue;
+  if (flag('ways')) for (const f of w.factions) for (const g of groupsOf(w, f.id)) {
+    const given = f.forcePlan?.given[g.id] ?? '';
+    if (!given.startsWith('block:') || !g.task) continue;
+    const own = alive(g);
+    const move = own.find((u) => u.order6?.purpose === 'move')?.order6;
+    say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg}); a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}`);
+  }
+  const pocket = pocketLook(t);
+  if (pocket) say(pocket);
   for (const f of w.factions) {
     const plan = forcePlanOf(f);
     const gs = groupsOf(w, f.id);
@@ -227,6 +285,7 @@ const c = process.cpuUsage(cpu0);
 say(`operations begun ${JSON.stringify(begun)}; the planner of envelopments was asked ${ENVELOP_STAT.plans - probes} times (superiority enough)`);
 say(`END t=${Math.round(w.time - t0)}: first times ${JSON.stringify(first)}; most cut off ${cutMax.join(' / ')}; units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}; CPU ${Math.round((c.user + c.system) / 1e6)} s`);
 if (flag('probe')) say(`probe, side ${strong}, all samples: ${JSON.stringify(probeCount)}`);
+for (const x of pocketLast) say(x);
 for (const x of fates) say(`BODY ${fateLine(x)}`);
 for (const f of w.factions) for (const e of f.forcePlan?.ended ?? []) say(`ended: side ${f.id} ${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at - t0)} after ${Math.round(e.age)} s. ${e.detail ?? ''}`);
 for (const f of w.factions) say(`side ${f.id} operations: ${(f.forcePlan?.ended ?? []).map((e) => `#${e.id} ${e.kind} ${e.reason} at ${Math.round(e.at - t0)} (${Math.round(e.age)} s)`).join('; ') || 'none ended'}; break-ins answered: ${(f.forcePlan?.counterLog ?? []).map((x) => `${Math.round(x.at - t0)} ${x.why}`).join('; ') || 'none'}`);

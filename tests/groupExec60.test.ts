@@ -183,9 +183,9 @@ describe('6.0 groupExec: an attacking group', () => {
     look(s);
     expect(groupPhase(s.g)).toBe('gather');
     expect(s.g.state).toBe('gathering');
-    // everyone has the same assembly area, and nobody is told to go on yet
-    expect(new Set([...tasks(s).values()].map((t) => JSON.stringify(t.area))).size).toBe(1);
-    expect(new Set([...tasks(s).values()].map((t) => t.purpose))).toEqual(new Set(['standBy']));
+    // everyone has the same assembly area, and nobody is told to go on yet (the mortar, if it reaches the objective from where it is, stays there)
+    expect(new Set([...tasks(s)].filter(([id]) => s.ms.get(id)!.cls !== 'mortar').map(([, t]) => JSON.stringify(t.area))).size).toBe(1);
+    expect(new Set([...tasks(s)].filter(([id]) => s.ms.get(id)!.cls !== 'mortar').map(([, t]) => t.purpose))).toEqual(new Set(['standBy']));
     arrive(s);
     look(s);
     expect(groupPhase(s.g)).toBe('assault');
@@ -207,9 +207,9 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(new Set(lanes.map((t) => Math.round(t.area.a.x)))).toEqual(new Set([700, 580]));
     expect(lanes.filter((t) => Math.round(t.area.a.x) === 700).length).toBe(4);
     expect(Math.max(...lanes.map((t) => Math.abs(t.area.a.z)))).toBeLessThanOrEqual(60);
-    // the mortar reaches from where it gathered: it stays
+    // the mortar reaches from where it stood when the task came: it stays there
     const mortar = [...tasks(s)].find(([id]) => s.ms.get(id)!.cls === 'mortar')![1];
-    expect(mortar.area.a.x).toBeCloseTo(0);
+    expect(mortar.area.a.x).toBeCloseTo(-100);
     // half way: not done, and no task changes while nothing happens
     for (const [id, t] of tasks(s)) if (t.role === 'assault') s.ms.get(id)!.pos = { x: 400, z: t.area.a.z };
     look(s);
@@ -259,14 +259,28 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(groupPhase(u.g)).toBe('assault');
   });
 
-  it('gathers out of the enemy\'s fire: the assembly moves back from a start line the enemy stands near', () => {
-    const s = scene({ infantry: 6 }, { x: -100, z: 0 });
+  it('gathers out of the enemy\'s fire when it has yet to come up: the assembly moves back from a start line the enemy stands near; a group that stands there already does not walk back to begin', () => {
+    const s = scene({ infantry: 6 }, { x: -700, z: 0 });
     s.enemy.push({ at: { x: 250, z: 0 }, value: 100 });
     attack(s);
     look(s);
-    const asm = [...tasks(s).values()][0].area;
+    const asm = s.g.exec!.assembly!;
     expect(asm.a.x).toBeLessThanOrEqual(-150);
     expect(s.view.enemyOn(0, asm, GROUP_EXEC.enemyClearM)).toBe(0);
+    // at the start line, the enemy 350 m off: it assembles where it stands, never further back
+    EXEC_RULES.noWalkBack = true; // (switched off in the game: see EXEC_RULES)
+    const n = scene({ infantry: 6 }, { x: -100, z: 0 });
+    n.enemy.push({ at: { x: 250, z: 0 }, value: 100 });
+    attack(n);
+    look(n);
+    expect(n.g.exec!.assembly!.a.x).toBeGreaterThanOrEqual([...n.ms.values()].reduce((q, m) => q + m.pos.x, 0) / n.ms.size - 1);
+    // and so does a later echelon
+    const e = scene({ infantry: 6 }, { x: -100, z: 0 });
+    e.enemy.push({ at: { x: 250, z: 0 }, value: 100 });
+    attack(e, { echelon: 1, go: false });
+    look(e);
+    expect(e.g.exec!.assembly!.a.x).toBeGreaterThanOrEqual([...e.ms.values()].reduce((q, m) => q + m.pos.x, 0) / e.ms.size - 1);
+    EXEC_RULES.noWalkBack = false;
   });
 
   it('blocked (half the assault pinned) or spent (half of it lost): it goes over to holding the ground it has and stays so', () => {
@@ -781,7 +795,57 @@ describe('6.0 groupExec: an attacking group', () => {
     }
   });
 
+  it('the base of fire is laid by reach: in front of the lanes, 430 m short of nothing; a weapon standing out of reach where it gathered does not let the lanes go; a mortar that reaches stays', () => {
+    const s = scene({ infantry: 6, mg: 2, mortar: 1 }, { x: -100, z: 0 });
+    const inner = s.view.member;
+    const mortarId = [...s.ms].find(([, m]) => m.cls === 'mortar')![0];
+    const at0 = { ...s.ms.get(mortarId)!.pos };
+    // (every weapon says it stands, as a crew set up at the assembly does; none reaches from there)
+    s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); return m ? { ...m, set: true, reach: false, rangeM: m.cls === 'mortar' ? 2000 : m.rangeM } : null; } };
+    attack(s);
+    look(s);
+    // the mortar reaches the objective from where it is: it does not gather, it stays
+    expect(Math.hypot(tasks(s).get(mortarId)!.area.a.x - at0.x, tasks(s).get(mortarId)!.area.a.z - at0.z)).toBeLessThan(1);
+    arrive(s, (id) => id !== mortarId); look(s); look(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    const x = s.g.exec!;
+    const mgs = [...tasks(s)].filter(([, t]) => t.role === 'base');
+    expect(mgs.length).toBe(2);
+    const range = Math.min(...mgs.map(([id]) => s.ms.get(id)!.rangeM));
+    // the strip: within the weapons' reach of the objective, ahead of the assembly the lanes wait in
+    for (const [, t] of mgs) { expect(600 - t.area.a.x).toBeLessThanOrEqual(range); expect(t.area.a.x).toBeGreaterThan(x.assembly!.a.x + GROUP_EXEC.areaMinM); }
+    expect(x.baseUp).toBe(false); // (they stand, but where they gathered: out of reach)
+    for (const t of [...tasks(s).values()].filter((o) => o.role === 'assault')) expect(t.purpose).toBe('standBy');
+    arrive(s, (id) => s.orders.get(id)!.role === 'base');
+    look(s);
+    expect(x.baseUp).toBe(true); // (on their seats of the strip)
+    for (const t of [...tasks(s).values()].filter((o) => o.role === 'assault')) expect(t.purpose).not.toBe('standBy');
+    expect(Math.hypot(tasks(s).get(mortarId)!.area.a.x - at0.x, tasks(s).get(mortarId)!.area.a.z - at0.z)).toBeLessThan(1);
+  });
+
+  it('the strip is laid by sight within range: the farthest strip from which its seats see a known enemy; a weapon on a seat that sees waits until it can fire', () => {
+    const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 10 });
+    const inner = s.view.member;
+    let reach = false;
+    // (the ground hides him from farther than 150 m)
+    s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); return m ? { ...m, set: true, reach } : null; }, sees: (_o, from) => from.x >= 450, enemyNearest: (_o, _from, area, margin) => s.enemy.find((e) => inArea(e.at, { ...area, depthM: area.depthM + margin }))?.at ?? null };
+    attack(s);
+    look(s); arrive(s); look(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    const mgs = [...tasks(s)].filter(([, t]) => t.role === 'base');
+    for (const [, t] of mgs) { expect(t.area.a.x).toBeGreaterThanOrEqual(450); expect(t.area.a.x).toBeLessThan(450 + GROUP_EXEC.areaMinM); }
+    expect(s.g.exec!.baseUp).toBe(false);
+    arrive(s, (id) => s.orders.get(id)!.role === 'base');
+    look(s);
+    expect(s.g.exec!.baseUp).toBe(false); // (on its seat, the seat sees him, but the weapon cannot fire yet)
+    reach = true;
+    look(s);
+    expect(s.g.exec!.baseUp).toBe(true);
+  });
+
   it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up; a group without rifles goes at the pace of the infantry on its strip', () => {
+    EXEC_RULES.oneBody = true; // (switched off in the game until the base of fire is right: see EXEC_RULES)
     for (const how of ['stuck', 'unfit', 'away'] as const) {
       const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
       const inner = s.view.member;
@@ -813,6 +877,7 @@ describe('6.0 groupExec: an attacking group', () => {
       if (kind === 'attack') for (const q of xs) expect(q).toBeLessThanOrEqual(100 + GROUP_EXEC.areaMaxM + GROUP_EXEC.areaMinM);
       else for (const q of xs) expect(q).toBeGreaterThan(600);
     }
+    EXEC_RULES.oneBody = false;
   });
 
   it('the player may override: his own attack is not outmatched; the warning stands on its plate and the group presses on until it is spent', () => {
