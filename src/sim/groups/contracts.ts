@@ -33,7 +33,13 @@ export interface GroupTask {
   /** The operation it belongs to (tasks.ts), and its place in it: echelon 0 goes first. */
   opId?: number;
   echelon?: number;
-  /** An assault waits for this game time or for `go`, whichever comes first. */
+  /** `support`: the battle group it supports. Its own `area` is where the guns stand, not the ground they fire on. */
+  supports?: number;
+  /**
+   * An assault with `go` undefined starts as soon as it is ready. With `go` false it waits for the force plan, which sets
+   * `go` when the preparation has fallen (groupFires.preparationOf), or for `startAt`: the latest time, so that guns
+   * without shells do not hold it for ever.
+   */
   startAt?: number;
   go?: boolean;
   level: Level;
