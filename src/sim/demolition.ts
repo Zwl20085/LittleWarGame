@@ -1,3 +1,4 @@
+import { COMMAND6_AB, type GroupTaskKind } from './groups/contracts';
 import { freeForWorks, takeNamed } from './unitIntent';
 import { threatAsksDemolition } from './defenceTable';
 import { destroyBridge } from './bridgeDamage';
@@ -327,10 +328,30 @@ export function bridgeThreat(world: World, f: number, s: BridgeSite, near: V2, f
   return { enemy, enemyN, own, ratio: enemy / Math.max(1, own), atSpan: enemyNear(world, f, s, s.length / 2 + A.blowM) };
 }
 
+/** 6.0 battle groups: does the plan's operation go over this span (its axis, a second arm's too), or a group on its way to take or strike something? */
+function planOver(f: Faction, s: BridgeSite, near: V2, far: V2): boolean {
+  const A = DEMOLITION.ai;
+  const o = f.forcePlan?.op?.option;
+  // (an axis is a handful of points: over the span, or past it at the distance of a front's attack and on to the far side)
+  for (const way of o ? [o.axis, o.axis2 ?? []] : []) {
+    if (way.length < 2 || polyDist(s, way) > A.attackM) continue;
+    const goal = way[way.length - 1];
+    if (dist(goal, far) < dist(goal, near)) return true;
+  }
+  for (const g of f.groups?.list ?? []) {
+    const x = g.exec;
+    if (!g.task || !FORWARD.has(g.task.kind) || !x || x.legs.length === 0) continue;
+    if (polyDist(s, [g.centre, ...x.legs.slice(x.leg)]) <= s.length / 2 + A.routeM) return true;
+  }
+  return false;
+}
+const FORWARD: ReadonlySet<GroupTaskKind> = new Set<GroupTaskKind>(['attack', 'exploit', 'take', 'raid', 'breakout']);
+
 /** Does an own attack run over (or at) this bridge: an attacking front aimed beyond it, or a live axis task near it? */
 export function attackOver(f: Faction, s: BridgeSite, near: V2, far: V2): boolean {
   const A = DEMOLITION.ai;
-  for (const fr of f.fronts) {
+  if (COMMAND6_AB.on) { if (planOver(f, s, near, far)) return true; }
+  else for (const fr of f.fronts) {
     if (fr.posture !== 'assault' && fr.posture !== 'cautious') continue;
     if (dist(fr.front, s) > A.attackM) continue;
     if (dist(fr.targetPos, far) < dist(fr.targetPos, near)) return true;

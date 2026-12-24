@@ -1,5 +1,5 @@
 import { HQ } from '../commandTable';
-import { autoCommandActive, chooseDirective } from '../directive';
+import { AI_DIRECTIVE, autoCommandActive, directiveChoice, initialDirective } from '../directive';
 import { DOCTRINE_IDS, doctrinesOn, profileById, profileOf, type DoctrineProfile } from '../doctrines';
 import { populationCap } from '../production';
 import type { Faction } from '../types';
@@ -37,9 +37,15 @@ export function planStyle(world: World, f: Faction): PlanStyle {
   return { ratio: p.attack_ratio / (all.reduce((a, b) => a + b, 0) / all.length), reserve: 1 / p.main_share };
 }
 
-/** Before the plan, at the HQ's rhythm (command6.ts): what the choice reads, then the choice. A player's directive stands. */
+/** Before the plan, at the HQ's rhythm (command6.ts): the side's STANCE (Faction.stance), which the plan reads while no directive of the player stands (directiveName.leading). The directive itself is the plan's name. */
 export function thinkDirective(world: World, f: Faction): void {
   if (Math.floor(world.time) % HQ.everySeconds !== 0) return;
   f.command.fullness = (f.popPresent + f.popReserved) / Math.max(1, populationCap(world, f));
-  chooseDirective(world, f);
+  // the player's directive goes back to his HQ when its time is up (an `advance`, the hand-back order: at once; with a point named, after the time any directive stands)
+  const d = f.directive;
+  if (d.manual && autoCommandActive(world, f) && (d.kind !== 'advance' || !d.axis || world.time - d.issuedAt >= AI_DIRECTIVE.keepS)) f.directive = { ...d, manual: false, forced: false };
+  if (f.isPlayer && !autoCommandActive(world, f)) { delete f.stance; return; }
+  const cur = (f.stance ??= initialDirective(false));
+  const next = directiveChoice(world, f, cur);
+  if (next && next !== 'same') f.stance = { kind: next.kind, axis: next.axis && { ...next.axis }, line: null, issuedAt: world.time, manual: false };
 }

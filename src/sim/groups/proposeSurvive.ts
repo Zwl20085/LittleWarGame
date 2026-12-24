@@ -59,8 +59,8 @@ const safeAt = (c: Ctx, p: V2): boolean => enemyDistance(c.world, c.u.owner, p) 
 
 /**
  * A group mends its hurt on its own ground while it is supplied (supply.supplyTick gives the strength there): a hurt unit
- * goes straight back, by bounds, to the first cover out of the enemy's reach, at most to the group's rear (its start line
- * in an attack, the ground it would go back to, else behind its depth). Null: no group, it is cut off, or the enemy
+ * goes straight back, by bounds, to the first cover out of the enemy's reach, at most to the rear of the ground its group
+ * comes from (in an attack its start line or the last ground it took, which may still be under fire; else its area). Null: no group, it is cut off, or the enemy
  * stands even there; then as before, to the recovery zone.
  */
 function mendsAt(c: Ctx): V2 | null {
@@ -70,7 +70,7 @@ function mendsAt(c: Ctx): V2 | null {
   const f = c.task.facing;
   const ground = g.task.axis?.[0] ?? (g.task.fallback ? middle(g.task.fallback) : null);
   const from = ground ?? middle(c.area);
-  const farthest = (u.pos.x - from.x) * Math.cos(f) + (u.pos.z - from.z) * Math.sin(f) + (ground ? 0 : GROUP_EXEC.rearBackM);
+  const farthest = (u.pos.x - from.x) * Math.cos(f) + (u.pos.z - from.z) * Math.sin(f) + GROUP_EXEC.rearBackM;
   for (let m = Math.min(TACTICS.fallbackBoundM, Math.max(0, farthest)); ; m = Math.min(farthest, m + TACTICS.fallbackBoundM)) {
     const p = { x: u.pos.x - Math.cos(f) * m, z: u.pos.z - Math.sin(f) * m };
     if (world.terrain.inBounds(p.x, p.z) && safeAt(c, p)) return findCover(world, u, p, TACTICS.fallbackCoverR, c.threat) ?? placeFor(world, u, p, 40);
@@ -109,9 +109,12 @@ function boundOut(c: Ctx, m: number, worth: number): Want {
   return want(findCover(c.world, c.u, p, TACTICS.fallbackCoverR, c.threat) ?? placeFor(c.world, c.u, p, 40), 'status.fallingBackBound', worth);
 }
 
+/** A tank on the attack that can still fight stays with it, losing or not: a bound back in the middle of a break-in costs more than it saves. (Badly hurt it goes to mend: `retire`.) */
+const leadsOn = (c: Ctx): boolean => isTank(c.u) && c.task?.purpose === 'take' && !needsRetreat(c.world, c.u);
+
 const fallBack: Proposer = {
   by: 'survive.fallBack', kind: 'survive',
-  propose: (c) => (mayRun(c) && enemyDistance(c.world, c.u.owner, c.u.pos) < TACTICS.fallbackSafeM && losing(c.world, c.u, c.sn, c.role.losingK) ? boundOut(c, TACTICS.fallbackBoundM, 8) : null),
+  propose: (c) => (!leadsOn(c) && mayRun(c) && enemyDistance(c.world, c.u.owner, c.u.pos) < TACTICS.fallbackSafeM && losing(c.world, c.u, c.sn, c.role.losingK) ? boundOut(c, TACTICS.fallbackBoundM, 8) : null),
 };
 
 const SC: Unit[] = [];

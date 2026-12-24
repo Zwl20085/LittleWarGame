@@ -500,6 +500,8 @@ export interface Faction {
   fronts: Front[];
   /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: directive.chooseDirective). */
   directive: Directive;
+  /** 6.0 battle groups: what the side's own doctrine asks of the force plan (groups/doctrineInput.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
+  stance?: Directive;
   mainFront: number;
   /** Next front id (fronts are created and dissolved during the match). */
   frontSeq: number;

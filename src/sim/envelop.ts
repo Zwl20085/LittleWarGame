@@ -9,6 +9,7 @@ import { countSector } from './sectorTable';
 import { AXES, axisFed, axisMobile, boldTotal, keepContract, routeContract, valueOfForce, type RouteContract } from './sectorAxis';
 import { sectorsOf, type AxisOp, type Sector } from './sectors';
 import { supplyGivesUp } from './supplyState';
+import { tows } from './tow';
 import { heldFor, openTask, setHold, setTask, taskOver, type Task } from './tasks';
 import type { Faction, Unit } from './types';
 import { transfer } from './unitIntent';
@@ -56,7 +57,7 @@ export const ENVELOP_STAT = { plans: 0, planMs: 0, pairs: 0, contracted: 0 };
 // (6.0 command structure: no front holds a sector, the force plan's groups do)
 const usable = (s: Sector): boolean => s.threat < 2 && s.lineId === null && (COMMAND6_AB.on || (s.state !== 'unmanned' && s.frontId !== null));
 
-function inPoly(p: V2, poly: readonly V2[]): boolean {
+export function inPoly(p: V2, poly: readonly V2[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];
@@ -77,9 +78,22 @@ export function trappedIn(world: World, f: Faction, ring: readonly V2[]): Unit[]
   return out;
 }
 
-export function planEnvelop(world: World, f: Faction, force: readonly Unit[]): EnvelopPlan | null {
-  if (!ENVELOP.on || !BOLD.on) return null; // (the boldest form of all: with the boldness scale off the HQ plans as before it)
-  if (boldTotal(world, f) < ENVELOP.atTotal) { countSector('envelopRefused:ratio'); return null; }
+/** `local`: asked by the force plan (groups/forcePlanInput.ts), which decides by each arm's own superiority at its entry: the side's ratio on the whole is no gate then. */
+/** Who makes an arm's time: its armour and its infantry. Guns and mortars follow with the second echelon. */
+const leads = (u: Unit): boolean => !tows(u) && u.primary?.fireMode !== 'ballistic';
+
+/**
+ * `local` (the force plan asks): no `marchMaxS`, no `insideShare`. What they stood for is asked directly.
+ * THE OBJECT: the body known between the entries is worth more than the entries face (else `noObject`).
+ * WHO IS FIRST: the arms close (the slower arm's own armour and infantry over both legs, both arms going at one
+ * time) BEFORE the body between them can be out past the junction: his way from where he is known to stand to the
+ * junction at his own pace (straight: in his favour), counted from the moment he can know it, which is the first
+ * break-through and not our march (else `bodyOutFirst`).
+ */
+export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], local = false): EnvelopPlan | null {
+  const force = local ? force0.filter(leads) : force0;
+  if (!local && (!ENVELOP.on || !BOLD.on)) return null; // (the boldest form of all: with the boldness scale off the HQ plans as before it)
+  if (!local && boldTotal(world, f) < ENVELOP.atTotal) { countSector('envelopRefused:ratio'); return null; }
   const t0 = Date.now();
   const list = sectorsOf(f) as readonly Sector[];
   const armN = Math.floor(force.length * ENVELOP.armShare);
@@ -104,8 +118,10 @@ export function planEnvelop(world: World, f: Faction, force: readonly Unit[]): E
       if (j - i - 1 >= ENVELOP.minBetween && usable(R)) {
         const apart = dist(L.standMid, R.standMid);
         if (apart >= ENVELOP.minApartM && apart <= ENVELOP.maxApartM) {
-          if (estS(apart) > ENVELOP.marchMaxS) why = 'tooWide';
-          else if (inside < known * ENVELOP.insideShare) why = 'littleInside';
+          if (!local && estS(apart) > ENVELOP.marchMaxS) why = 'tooWide';
+          else if (!local && inside < known * ENVELOP.insideShare) why = 'littleInside';
+          // (asked by the force plan: the form has an object — the body between is worth more than the entries face; refused before any way is looked for)
+          else if (local && inside <= L.enemy + R.enemy) why = 'noObject';
           else cands.push({ L, R, inside, apart, score: inside - (L.enemy + R.enemy) * 2 });
         }
       }
@@ -154,19 +170,32 @@ export function planEnvelop(world: World, f: Faction, force: readonly Unit[]): E
     // LEG BY LEG: to the breakthrough point, then the run to the junction; who is left out of a leg is left out of the arm.
     const cons: RouteContract[] = [];
     let ok = true;
+    const armS: number[] = [];
+    const breakS: number[] = [];
     for (const k of [0, 1] as const) {
       const leg1 = routeContract(world, tails[k], breaks[k], split[k], f);
       const leg2 = leg1.ok ? routeContract(world, breaks[k], junction, leg1.units, f) : leg1;
       if (!leg2.ok) { why = leg2.reason; ok = false; break; }
-      if (leg1.marchS + leg2.marchS > ENVELOP.marchMaxS) { why = 'tooFar'; ok = false; break; }
+      if (!local && leg1.marchS + leg2.marchS > ENVELOP.marchMaxS) { why = 'tooFar'; ok = false; break; }
+      armS.push(leg1.marchS + leg2.marchS);
+      breakS.push(leg1.marchS);
       cons.push({ ...leg2, route: [...leg1.route, ...leg2.route.slice(1)], routeM: leg1.routeM + leg2.routeM, marchS: leg1.marchS + leg2.marchS, crossS: leg1.crossS + leg2.crossS, later: leg1.later, deckAt: leg1.deckAt, deckS: leg1.deckS });
     }
     if (!ok) continue;
+    if (local) {
+      const body = trappedIn(world, f, [tails[0], breaks[0], junction, breaks[1], tails[1]]).filter(leads);
+      if (body.length === 0) { why = 'noObject'; continue; }
+      const at = { x: body.reduce((a, e) => a + e.pos.x, 0) / body.length, z: body.reduce((a, e) => a + e.pos.z, 0) / body.length };
+      const outS = Math.min(...breakS) + dist(at, junction) / Math.max(0.5, Math.min(...body.map((e) => e.def.speed)));
+      if (Math.max(...armS) >= outS) { why = 'bodyOutFirst'; continue; }
+    }
     const arms: [Unit[], Unit[]] = [cons[0].units, cons[1].units];
     if (arms[0].length < armFloor || arms[1].length < armFloor) { why = 'noForce'; continue; }
     if (valueOfForce(arms[0]) < L.enemy * ENVELOP.superiority || valueOfForce(arms[1]) < R.enemy * ENVELOP.superiority) { why = 'noSuperiority'; continue; }
     const plan: EnvelopPlan = { junction, tails, breaks, arms, cons: [cons[0], cons[1]], inside: c.inside, share: c.inside / known, score: c.score };
-    if (!best || plan.score > best.score) best = plan;
+    // (the candidates are in order of score: the first that stands is the best, and no further way is looked for)
+    best = plan;
+    break;
   }
   ENVELOP_STAT.plans++;
   ENVELOP_STAT.planMs += Date.now() - t0;

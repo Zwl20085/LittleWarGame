@@ -10,8 +10,7 @@ import type { Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
 import type { ActionEnd, Area, Proposal, UnitTask } from './contracts';
-import { naming, orderedTarget } from './fireOrder';
-import { inArea, namedBy, namedOf } from './groupExec';
+import { inArea } from './groupExec';
 
 /** What a unit is doing (Unit.act6): the proposal it carries out, since when, and what it knows of its place. Plain data. */
 export interface Act6 {
@@ -78,7 +77,6 @@ export interface Proposer {
 }
 export interface Want { readonly to: V2 | null; readonly status: string; readonly worth: number; readonly endsOn: readonly ActionEnd[]; /** null: it holds its fire; undefined: the target it has. */ readonly targetId?: number | null }
 
-const NOBODY: readonly number[] = [];
 const AHEAD_M = 250;
 export const middle = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
 export const isFoot = (o: Unit | null): o is Unit => o !== null && o.def.kind !== 'vehicle';
@@ -100,11 +98,6 @@ export function look(world: World, u: Unit): Ctx {
   const purpose = task?.purpose ?? 'hold';
   if (u.routing || u.mounted || (!sn.contact && !isGun(u))) u.targetId = null;
   else selectTarget(world, u, purpose === 'take' ? mid : null);
-  // (an order of its lane, or for its group's weapons, goes before its own choice: fireOrder.ts)
-  if (naming() && (u.def.kind === 'infantry' || u.def.id === 'mg' || u.def.id === 'mortar')) {
-    const named = orderedTarget(world, u, namedOf(world, u), task && (task.role === 'base' || task.role === 'support') ? namedBy(world, u.owner, task.groupId) : NOBODY);
-    if (named && named.id !== u.targetId) { u.targetId = named.id; u.targetSince = world.time; }
-  }
   const target = world.unitAlive(u.targetId);
   const role = purpose === 'take' ? ROLES.spearhead : ROLES.hold;
   const hit = sn.underFire && (u.suppression >= TACTICS.groundSuppression || u.moraleState !== 'normal');

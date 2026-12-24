@@ -145,6 +145,12 @@ export const MOVE_LIFT = {
 /** A/B switch (scripts and tests): off = only fresh units leaving muster ride. */
 export const MOVE_LIFT_AB = { on: true };
 
+/**
+ * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
+ * whole wars their side held no more places with it. A group on the player's order rides either way.
+ */
+export const GROUP_LIFT_AB = { on: false };
+
 const foeNear = (world: World, u: Unit, r: number): boolean =>
   !!world.spatial.findOwner(u.pos.x, u.pos.z, r, hostileMask(world, u.owner), (o) => o.hp > 0 && world.knows(u.owner, o));
 
@@ -173,7 +179,7 @@ const rideLeft = (world: World, u: Unit): number => (COMMAND6_AB.on ? marchLeft(
  * a trip (MOVE_LIFT.minTripM), nobody known is near any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  if (marchLeft(g) < MOVE_LIFT.minTripM) return;
+  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer) || marchLeft(g) < MOVE_LIFT.minTripM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
   if (body.some((u) => u.routing || foeNear(world, u, MOTOR.safeRadiusM))) return;
   const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');

@@ -81,7 +81,7 @@ export const COLUMN = {
    * two lanes waited 6.5-9 m apart (tests/bridgeLanes51 asks 10 m).
    */
   approachStaggerM: 10.5,
-  approachStaggerEaseM: 2,
+  approachStaggerEaseM: 1.25,
   /** At or below this share of the gap the follower stops; it is at full speed at fullShare x the gap. */
   stopShare: 0.55,
   /**

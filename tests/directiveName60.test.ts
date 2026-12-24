@@ -1,0 +1,53 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadGameData } from '../src/data';
+import { applySetDirective } from '../src/sim/commands/directive';
+import { COMMAND6_AB } from '../src/sim/groups/contracts';
+import { leading, planName } from '../src/sim/groups/directiveName';
+import type { ForcePlan, OpOption, PlanMemory } from '../src/sim/groups/forcePlan';
+import { newPlanMemory } from '../src/sim/groups/forcePlan';
+import { createMatch, step } from '../src/sim/sim';
+
+/** 6.0: with automatic command the directive is the name of what the force plan does (groups/directiveName.ts). */
+const option = { id: 4, kind: 'single', entry: { x: 0, z: 0 }, axis: [{ x: 0, z: 0 }, { x: 900, z: 0 }], enemy: 1, worth: 1 } as OpOption;
+const memory = (over: Partial<PlanMemory>): PlanMemory => ({ ...newPlanMemory(), ...over });
+const op = (over: Partial<NonNullable<PlanMemory['op']>> = {}): Partial<PlanMemory> => ({ op: { option, phase: 'assault', since: 0, ...over } as PlanMemory['op'] });
+const plan = (go: boolean | null): Pick<ForcePlan, 'main' | 'tasks'> => (go === null ? { main: null, tasks: new Map() }
+  : { main: { option, phase: 'assault', ratio: [1], first: [[7]], second: [], entries: [1] }, tasks: new Map([[7, { go }]]) as unknown as ForcePlan['tasks'] });
+const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, mood: 'hold', aggression: 0, need: 0, homeAlert, homeEnemy: 0 } });
+
+describe('the name of what the plan does', () => {
+  it('an operation is an offensive from its go on, with its objective, also while a later step waits for its own go', () => {
+    expect(planName('advance', memory(op()), plan(false))).toEqual({ kind: 'advance', axis: null });
+    expect(planName('advance', memory(op()), plan(true))).toEqual({ kind: 'offensive', axis: { x: 900, z: 0 } });
+    expect(planName('advance', memory(op({ through: true })), plan(false)).kind).toBe('offensive');
+    expect(planName('advance', memory(op({ again: 1 })), plan(false)).kind).toBe('offensive');
+    expect(planName('advance', memory({ ...op(), ...out(true) }), plan(true)).kind).toBe('offensive');
+  });
+
+  it('no operation: advance; the enemy inside the line or at the capital: defend; the shortened line: contract; attacks forbidden by the doctrine: its own word', () => {
+    expect(planName('advance', memory({}), plan(null)).kind).toBe('advance');
+    expect(planName('offensive', memory({}), plan(null)).kind).toBe('advance'); // (it wants to, and does not)
+    expect(planName('advance', memory({ breakIn: { stretch: 1, answer: 'fallback', at: 0 } }), plan(null)).kind).toBe('defend');
+    expect(planName('advance', memory(out(true)), plan(null)).kind).toBe('defend');
+    expect(planName('contract', memory({ line: {} as PlanMemory['line'], breakIn: { stretch: 1, answer: 'fallback', at: 0 } }), plan(null)).kind).toBe('contract');
+    expect(planName('fortify', memory({}), plan(null)).kind).toBe('fortify');
+  });
+});
+
+describe('in the game', () => {
+  beforeAll(() => { COMMAND6_AB.on = true; });
+  afterAll(() => { COMMAND6_AB.on = false; });
+
+  it('a directive of the player leads and is not written over; without one the plan names itself', () => {
+    const m = createMatch(loadGameData(), { mapId: 'generated', factions: 2, infoMode: 'open', seed: 8, difficulty: 'normal', playerSlot: 0, spectate: false });
+    const w = m.world;
+    const [f, e] = w.factions;
+    const go = (s: number): void => { for (let i = 0; i < s * w.tickHz; i++) { step(m); w.fx.length = 0; } };
+    go(12);
+    expect([f.directive.kind, f.directive.manual, e.directive.kind]).toEqual(['advance', false, 'advance']);
+    expect(applySetDirective(m, f, { type: 'setDirective', kind: 'fortify' })).toEqual({ ok: true });
+    go(12);
+    expect([f.directive.kind, f.directive.manual, leading(f).kind]).toEqual(['fortify', true, 'fortify']);
+    expect(e.stance?.kind).toBe('advance');
+  }, 120_000);
+});

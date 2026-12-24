@@ -86,7 +86,7 @@ function pickKind(rng: Rng): RuralKind {
 /** The terrain queries the layout needs (Terrain implements them; tests may stub them). */
 export interface RoadsideGround {
   readonly def: MapDef;
-  readonly bridges: ReadonlyArray<{ readonly x: number; readonly z: number }>;
+  readonly bridges: ReadonlyArray<{ readonly x: number; readonly z: number; readonly length: number }>;
   readonly buildings: ReadonlyArray<Building>;
   readonly width: number;
   readonly depth: number;

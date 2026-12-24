@@ -1,3 +1,4 @@
+import { leading } from './groups/directiveName';
 import { COMMAND6_AB } from './groups/contracts';
 import { FORCE } from './groups/forcePlan';
 import type { Faction, Front } from './types';
@@ -109,7 +110,7 @@ export function duelTrailer(world: World, f: Faction): boolean {
   const e = soleEnemy(world, f);
   // (6.0 command structure: no finisher; clearly weaker is the plan's own measure, over the whole of both sides: he can carry
   // a main effort against everything we have. It is over when he no longer could begin one.)
-  if (COMMAND6_AB.on) return !!e && e.popPresent >= Math.max(1, f.popPresent) * (f.directive.kind === 'contract' && !f.directive.manual ? FORCE.minRatio : FORCE.ratio);
+  if (COMMAND6_AB.on) return !!e && e.popPresent >= Math.max(1, f.popPresent) * (leading(f).kind === 'contract' && !f.directive.manual ? FORCE.minRatio : FORCE.ratio);
   return !!e && finishing(e, f);
 }
 

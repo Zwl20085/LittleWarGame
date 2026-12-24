@@ -1,3 +1,4 @@
+import { leading } from './groups/directiveName';
 import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
 import { buildCost, buildingsAt, canBuild, econCounts, econRules, freeEconSlot, startBuilding } from './econ';
@@ -57,7 +58,7 @@ export const APPETITE = {
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
 export function investAppetite(world: World, f: Faction): { appetite: number; safe: number } {
-  if (f.command.homeThreat.alert || f.directive.kind === 'defend' || f.directive.kind === 'contract') return { appetite: 0, safe: 0 };
+  if (f.command.homeThreat.alert || leading(f).kind === 'defend' || leading(f).kind === 'contract') return { appetite: 0, safe: 0 };
   const held = new Map<number, number>();
   for (const o of world.objectives) if (o.owner >= 0 && o.kind !== 'point') held.set(o.owner, (held.get(o.owner) ?? 0) + (o.kind === 'city' ? 3 : o.kind === 'town' ? 2 : 1));
   const alive = world.factions.filter((x) => x.alive);

@@ -3,7 +3,7 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type Area, type BattleGroup, type UnitTask } from '../src/sim/groups/contracts';
-import { LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
+import { GROUP_LIFT_AB, LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -26,7 +26,7 @@ beforeEach(() => {
   match = emptyMatch(data, map, places, SCALE, 900, 1);
   w = match.world;
 });
-afterEach(() => { COMMAND6_AB.on = false; MOVE_LIFT_AB.on = true; });
+afterEach(() => { COMMAND6_AB.on = false; MOVE_LIFT_AB.on = true; GROUP_LIFT_AB.on = false; });
 
 describe('6.0 lift trucks', () => {
   it('a fresh squad rides when the ground its group gives it is far, wherever the middle of the group is; not when it is near', () => {
@@ -53,7 +53,7 @@ describe('6.0 lift trucks', () => {
   const riders = (g: BattleGroup): number => g.members.filter((id) => w.unitAlive(id)?.liftRide).length;
 
   it('a group on a long march rides as a body or not at all: not a short one, not near the enemy, not without trucks for it', () => {
-    const run = (n: number, m: number, foe = false): number => {
+    const run = (n: number, m: number, foe = false, byPlayer = true): number => {
       const g = marching(n, m);
       MOVE_LIFT_AB.on = false;
       for (let k = 0; k < w.tickHz * 3; k++) step(match);
@@ -62,8 +62,10 @@ describe('6.0 lift trucks', () => {
       if (foe) body(1, 'infantry', { x: 1200, z: 1500 }, 1);
       w.spatial.rebuild(w.aliveUnits);
       w.tick = Math.ceil(w.tick / (w.tickHz * MOVE_LIFT.scanS)) * w.tickHz * MOVE_LIFT.scanS;
+      if (!byPlayer) g.task!.byPlayer = false;
       liftSecond(w);
       const got = riders(g);
+
       match = emptyMatch(data, map, places, SCALE, 900, 1);
       w = match.world;
       return got;
@@ -72,6 +74,11 @@ describe('6.0 lift trucks', () => {
     expect(run(8, 2000)).toBe(8);
     expect(run(8, MOVE_LIFT.minTripM - 200)).toBe(0);
     expect(run(8, 2000, true)).toBe(0);
+    // (the plan's own marches: on foot until riding pays, GROUP_LIFT_AB)
+    expect(run(8, 2000, false, false)).toBe(0);
+    GROUP_LIFT_AB.on = true;
+    expect(run(8, 2000, false, false)).toBe(8);
+    GROUP_LIFT_AB.on = false;
     expect(cap).toBeGreaterThanOrEqual(8);
   });
 

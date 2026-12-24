@@ -1,6 +1,7 @@
 import { directivePrefer } from './directiveInput';
+import { leading, nameDirective } from './directiveName';
 import { threatsOf } from '../defenceTable';
-import { planEnvelop, trappedIn } from '../envelop';
+import { inPoly, planEnvelop, trappedIn } from '../envelop';
 import { AXES, boldness } from '../sectorAxis';
 import { shifted } from '../sectorContact';
 import { lookSectors, sectorsOf, type Sector } from '../sectors';
@@ -13,6 +14,7 @@ import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask, type Level } 
 import { firingArea, preparationOf } from './groupFires';
 import { GROUP_EXEC } from './groupExec';
 import { planStyle } from './doctrineInput';
+import { SECTOR_COUNT } from '../sectorTable';
 import { contractLine, insideLine, layOnLine } from './contractLine';
 import { answerDirective } from './directiveAnswer';
 import { handOver } from './handOver';
@@ -333,6 +335,21 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     else { const o = world.objectives[cur.id - 1]; if (o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
   }
   const bold = boldness(world, f);
+  // THE GROUND'S BEST PAIR OF ENTRIES is asked of envelop.planEnvelop (ways are found there: milliseconds). The answer
+  // depends on the cut of the line, what is known opposite each sector and how many we are: on the same knowledge it
+  // is the same answer, so it is asked again only when one of those has changed.
+  const askEnvelop = (): { e: NonNullable<PlanMemory['envAsk']>['e']; why: string } => {
+    const key = `${force.length}|${world.objectives.map((o) => o.owner).join('.')}|${sectors.map((s) => `${s.id}:${Math.round(s.standMid.x / 30)}:${Math.round(s.standMid.z / 30)}:${Math.round(s.enemy)}:${s.threat}:${s.lineId === null ? 1 : 0}`).join(',')}`;
+    if (m.envAsk?.key !== key) {
+      const before = { ...SECTOR_COUNT };
+      const e = planEnvelop(world, f, force, true);
+      const why = e ? '' : Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries';
+      m.envAsk = { key, e: e ? { tails: [{ ...e.tails[0] }, { ...e.tails[1] }], breaks: [{ ...e.breaks[0] }, { ...e.breaks[1] }], junction: { ...e.junction }, score: e.score } : null, why };
+    }
+    return { e: m.envAsk.e, why: m.envAsk.why };
+  };
+  /** What is KNOWN between two arms (worth): the ledger's entries last seen inside the ring. */
+  const between = (ring: readonly V2[]): number => Object.values(led).reduce((n, r) => n + (r.p && inPoly(r.p, ring) ? r.v : 0), 0);
   if (cur && cur.kind === 'envelop') {
     // (assault: as it was begun; sealed: while somebody is left in the ring)
     const ring = [cur.entry, cur.axis[1] ?? cur.entry, cur.axis[cur.axis.length - 1], cur.axis2?.[1] ?? cur.entry2!, cur.entry2!];
@@ -340,18 +357,19 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     else gone.push(cur.id);
   } else if (!m.op && force.length > 0) {
     // (asked at every choice, whatever the boldness: the plan decides by each arm's superiority)
-    const e = planEnvelop(world, f, force);
+    const { e } = askEnvelop();
     if (e) {
       const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };
       const i0 = nearest(e.tails[0]);
       const i1 = nearest(e.tails[1]);
       const pocket = { x: (e.tails[0].x + e.tails[1].x + e.junction.x) / 3, z: (e.tails[0].z + e.tails[1].z + e.junction.z) / 3 };
+      const object = between([e.tails[0], e.breaks[0], e.junction, e.breaks[1], e.tails[1]]);
       if (areas.length > 1 && i0 !== i1) offered.push({
         id: ENVELOP_ID, kind: 'envelop', worth: e.score,
-        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, stretches[i0].enemy), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
-        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, stretches[i1].enemy),
+        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, stretches[i0].enemy, onAxis(e.tails[0], e.junction)) + raisedBy(world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1, e.tails[0]), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
+        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, stretches[i1].enemy, onAxis(e.tails[1], e.junction)),
         ring: [{ a: { ...e.breaks[0] }, b: { ...e.junction }, depthM: FORCE_IN.ringDepthM }, { a: { ...e.junction }, b: { ...e.breaks[1] }, depthM: FORCE_IN.ringDepthM }],
-        pocket,
+        pocket, object,
       });
     }
   }
@@ -365,23 +383,62 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
   m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0 || homeAll > 0, homeEnemy: Math.max(home, homeAll) };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
+  // THE SECOND ARM for the single operation under way, asked at its decision points only (op.wantArm): the ground's
+  // best pair of entries is taken when one of them is the stretch our operation went in at; the other is the second
+  // entry, its way to the junction the second axis.
+  let arm2: PlanInput['arm2'] = null;
+  let arm2Why: string | undefined;
+  if (m.op?.wantArm && m.op.option.kind === 'single' && force.length > 0) {
+    const { e, why: noPair } = askEnvelop();
+    if (!e) arm2Why = noPair;
+    else {
+      const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };
+      const mine = nearest(m.op.option.entry);
+      const hit = nearest(e.tails[0]) === mine ? 1 : nearest(e.tails[1]) === mine ? 0 : -1;
+      const k: 0 | 1 = hit === 1 ? 1 : 0;
+      if (areas.length < 2 || hit < 0) arm2Why = 'the best pair of entries does not include the stretch this operation went in at';
+      else if (nearest(e.tails[k]) === mine) arm2Why = 'both entries on one stretch';
+      else {
+        // (THE JUNCTION IS THE OPERATION'S OBJECTIVE: the second arm goes in at the pair's other entry and closes on the
+        // place the first arm goes for; the ring runs from each arm's way in to that place, the pocket lies between)
+        const o1 = m.op.option;
+        const jn = o1.axis[o1.axis.length - 1];
+        const in1 = o1.ground ?? o1.entry;
+        arm2 = {
+          id: o1.id, entry: { ...e.tails[k] }, axis: [e.tails[k], e.breaks[k], jn].map((q) => ({ ...q })),
+          enemy: Math.max(onAxis(e.tails[k], jn), stretches[nearest(e.tails[k])]?.enemy ?? 0),
+          object: between([o1.entry, in1, jn, e.breaks[k], e.tails[k]]),
+          ring: [{ a: { ...in1 }, b: { ...jn }, depthM: FORCE_IN.ringDepthM }, { a: { ...jn }, b: { ...e.breaks[k] }, depthM: FORCE_IN.ringDepthM }],
+          pocket: { x: (o1.entry.x + e.tails[k].x + jn.x) / 3, z: (o1.entry.z + e.tails[k].z + jn.z) / 3 },
+        };
+      }
+    }
+  }
   const style = planStyle(world, f);
   const frontage = (g: BattleGroup): number => { const sq = g.have?.infantry ?? 0; return Math.max(Math.ceil(sq / 2) * FORMATION.infantry.lateralM, sq > 0 ? 0 : (g.have?.tank ?? 0) * FORMATION.tank.lateralM, FORMATION.infantry.lateralM); };
   // (a side that contracts holds the line its force can fill, nearer home; what lies outside is not wanted)
   let held = stretches;
-  if (f.directive.kind === 'contract') {
+  const lead = leading(f);
+  if (lead.kind === 'contract') {
     const width = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut').reduce((n, g) => n + frontage(g), 0);
     m.line = contractLine(stretches, hq, width, FORCE.reserveShare * style.reserve, m.line);
     held = layOnLine(stretches, m.line, hq);
   } else delete m.line;
   const line = m.line;
   const raid = raidInput(world, f, (m.raids ??= newRaidMemory()), groups, held, (g) => worthOf.get(g.id) ?? 1);
+  // PLACES OF OURS LOST since the last look: an event for the operation under way (forcePlan: weighed once)
+  const oursNow = world.objectives.map((o, k) => (o.owner === f.id ? k + 1 : 0)).filter((k) => k > 0);
+  const lost = (m.ours ?? []).filter((k) => { const o = world.objectives[k - 1]; return !!o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner); }).map((k) => ({ id: k, pos: { ...world.objectives[k - 1].pos } }));
+  m.ours = oursNow;
   return {
     owner: f.id,
     now: world.time,
+    lost,
     groups,
     stretches: held,
     opAxis: m.op ? { id: m.op.option.id, enemy: onAxis(m.op.option.entry, m.op.through ? m.op.option.axis[m.op.option.axis.length - 1] : m.op.option.ground ?? m.op.option.axis[m.op.option.axis.length - 1]), ...(m.op.option.entry2 && m.op.option.axis2 ? { enemy2: onAxis(m.op.option.entry2, m.op.option.axis2[m.op.option.axis2.length - 1]) } : {}) } : undefined,
+    arm2,
+    arm2Why,
     raids: raid.raids,
     escorts: raid.escorts,
     events,
@@ -389,8 +446,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     options: offered,
     takes: line ? takes.filter((t) => insideLine(line, hq, t.pos)) : takes,
     counter,
-    noAttack: f.directive.kind === 'defend' || f.directive.kind === 'fortify' || f.directive.kind === 'contract',
-    prefer: directivePrefer(f.directive, offered, stretches),
+    noAttack: lead.kind === 'defend' || lead.kind === 'fortify' || lead.kind === 'contract',
+    prefer: directivePrefer(lead, offered, stretches),
     bold,
     worth: (g) => worthOf.get(g.id) ?? 1,
     style,
@@ -432,6 +489,7 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     f.command.homeThreat.enemy = m.out.homeEnemy;
     if (m.out.homeAlert) f.command.homeThreat.bearing = homeBearing(world, f) ?? f.command.homeThreat.bearing;
   }
+  nameDirective(world, f, m, plan);
   const alive = new Set<number>();
   // (a270's hand-over: a line that goes back goes by turns; a group replaced on its stretch stays until it is relieved)
   const table = handOver(inp.groups, plan.tasks, m);

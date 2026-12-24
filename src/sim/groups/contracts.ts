@@ -42,6 +42,10 @@ export interface GroupTask {
    * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
    * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
    * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
+   * ONE BODY: a point of the way is taken by the group's rifle squads when it has any; its tanks go on to the next when the
+   * infantry holds this one. A group without rifles (armour) with attack / breakout keeps its lanes at most one ground ahead
+   * of the foremost own infantry squad on its strip, from the go on, and is not held when no infantry is on its strip;
+   * beyond the infantry it goes only with an `exploit` task, which the plan gives after the break-through.
    */
   axis?: V2[];
   /** The operation it belongs to (tasks.ts), and its place in it: echelon 0 goes first. */

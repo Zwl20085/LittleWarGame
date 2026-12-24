@@ -9,8 +9,7 @@ import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
 import { dist, type V2 } from '../vec';
 import { proposeGun } from './groupFires';
-import { naming } from './fireOrder';
-import { inArea, namedBy } from './groupExec';
+import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
 import { FRONTAGE } from '../sectorTable';
 import { refreshTrenchSlot } from '../trenchSlots';
@@ -44,12 +43,6 @@ export const PLACE = {
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
 const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
 
-/** Rules whose own measurement is not in yet: off. `atWorks`: an anti-tank gun looks for a place against armour, works and guns only. */
-export const PLACE_AB = { atWorks: false };
-
-/** What an anti-tank gun goes to a place for: armour, works, guns and crews. (At a squad it fires when he comes to it.) */
-const forAtGun = (e: Unit): boolean => armoured(e) || e.fixed || e.fortId !== null || e.def.kind === 'crew';
-
 const SC: Unit[] = [];
 /** The known enemies it can hurt that lie within its range of some point of its area, nearest to the area's middle first. */
 export function foesInReachOf(c: Ctx): Unit[] {
@@ -58,11 +51,9 @@ export function foesInReachOf(c: Ctx): Unit[] {
   if (range <= 0) return [];
   const mid = middle(area);
   const reach = { ...area, depthM: area.depthM + range };
-  // (a weapon of the group looks first at the enemies its lanes want held down: fireOrder.ts)
-  const named = naming() && (c.task?.role === 'base' || c.task?.role === 'support') && u.def.id !== 'at_gun' ? namedBy(world, u.owner, c.task.groupId) : [];
   return world.spatial.queryOwners(mid.x, mid.z, dist(area.a, area.b) / 2 + reach.depthM, hostileMask(world, u.owner), SC)
-    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && (!PLACE_AB.atWorks || u.def.id !== 'at_gun' || forAtGun(e)) && world.knows(u.owner, e))
-    .sort((a, b) => Number(named.includes(b.id)) - Number(named.includes(a.id)) || dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
+    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && world.knows(u.owner, e))
+    .sort((a, b) => dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
 }
 
 /** No enemy known: what the base of fire is to fire at is its group's objective. */

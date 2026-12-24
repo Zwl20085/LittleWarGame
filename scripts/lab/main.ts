@@ -99,6 +99,15 @@ function load(words: readonly string[], data: GameData): Item[] {
 
 interface Ran { /** [scenario][variant] -> runs in seed order */ readonly res: unknown[][][]; /** [scenario][variant] -> summed run time of the worker threads (s) */ readonly busy: number[][]; readonly workers: number; readonly n: readonly number[] }
 
+/** --seed0 K: the first seed of a piece; 0 is the first piece and is accepted like any other. */
+function seed0Of(a: { readonly opts: ReadonlyMap<string, readonly string[]> }): number {
+  const v = a.opts.get('seed0')?.at(-1);
+  if (v === undefined) return 0;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`--seed0 needs a whole number from 0 up, not "${v}"`);
+  return n;
+}
+
 async function runAll(items: readonly Item[], text: DataText, variants: readonly Variant[], nOpt: number | null, jobs: number, seed0 = 0): Promise<Ran> {
   const n = items.map((x) => nOpt ?? x.family.defaultN);
   const tasks: Task[] = items.flatMap((_, sc) => variants.flatMap((__, variant) => Array.from({ length: n[sc] }, (___, k) => ({ sc, variant, seed: seed0 + k }))));
@@ -187,7 +196,7 @@ async function main(argv: readonly string[]): Promise<void> {
   const shown = shownOf(a.opts);
   const items = load(words, dataOf(text)).map((x) => (recorded && RECORDED.includes(x.family.name) ? { ...x, raw: { ...(x.raw as object), record: true } } : x));
   if (cmd === 'list' || a.opts.has('list')) { say(items.map((x) => `${x.sc.family.padEnd(9)} ${x.sc.group.padEnd(12)} ${x.sc.id.padEnd(30)} ${x.sc.note}`).join('\n')); return; }
-  const ran = await runAll(items, text, variants, a.opts.has('n') ? countOpt(a, 'n', 1) : null, countOpt(a, 'jobs', defaultJobs()), a.opts.has('seed0') ? countOpt(a, 'seed0', 1) : 0);
+  const ran = await runAll(items, text, variants, a.opts.has('n') ? countOpt(a, 'n', 1) : null, countOpt(a, 'jobs', defaultJobs()), seed0Of(a));
   const set = a.opts.get('set') ?? [];
   if (sweep) say(`sweep of ${a.words[0]}${set.length ? `, with ${set.join('; ')}` : ''}\n`);
   else if (set.length) say(`with ${set.join('; ')}\n`);
@@ -202,6 +211,9 @@ async function main(argv: readonly string[]): Promise<void> {
     })), null, 1));
   }
   const runs = ran.n.reduce((s, n) => s + n * variants.length, 0);
+  // (a piece that wrote no results is a failure whatever --nocheck says: a caller that only reads the table must not take silence for a run)
+  const empty = items.filter((_, i) => ran.res[i].some((v) => v.length === 0)).map((x) => x.sc.id);
+  if (runs === 0 || empty.length > 0) { process.stderr.write(`lab: no results for ${empty.join(', ') || 'any scenario'}\n`); process.exitCode = 2; }
   process.stderr.write(`${items.length} scenarios x ${variants.length} variants, ${runs} runs in ${((performance.now() - t0) / 1000).toFixed(1)} s\n`);
   if (bad > 0) {
     process.stderr.write(`lab: ${bad} scenario${bad > 1 ? 's' : ''} over budget or outside the expected band${a.opts.has('nocheck') ? ' (--nocheck: not an error)' : ''}\n`);

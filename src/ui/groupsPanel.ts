@@ -1,5 +1,6 @@
 import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
 import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
+import { inArea } from '../sim/groups/groupExec';
 import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard } from './dom';
@@ -35,6 +36,9 @@ export class GroupsPanel {
     this.el.style.display = 'none';
     this.guard = new PressGuard(this.el);
   }
+
+  /** Groups seen with a commander (so that 'no commander' is said only of a group that lost one). */
+  private readonly led = new Set<number>();
 
   dispose(): void { this.guard.dispose(); }
 
@@ -89,7 +93,8 @@ export class GroupsPanel {
       .map((g) => ({ label: groupName(g), at: g.centre, color: g.task?.byPlayer ? '#ffd76a' : rank(g) === 1 ? '#ffb38a' : '#f1e6c8' })));
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
-    const sig = JSON.stringify([lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
+    const sel = this.selected !== null ? gs.find((g) => g.id === this.selected) : undefined;
+    const sig = JSON.stringify([sel ? this.facts(sel) : '', lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -130,11 +135,41 @@ export class GroupsPanel {
     const w = this.ctx.match.world;
     const c = g.commanderId !== undefined && g.commanderId !== null ? w.unitAlive(g.commanderId) : null;
     const area = g.task?.area;
+    // (the commander's line only for a group that HAS one or has lost the one it had: the side has a few, by design)
+    if (c) this.led.add(g.id);
+    const lost = !c && this.led.has(g.id);
     // (the side has a few commanders, each with the group where it counts; one who fell is replaced at the earliest `due`)
     const due = registerOf(w.factions[this.ctx.playerId]).staff?.due.slice().sort((p, q) => p - q)[0];
     this.el.append(h('div', { class: 'row grp-btns' },
       h('button', { class: 'btn dr-btn', disabled: !area, onclick: (e: Event) => { e.stopPropagation(); if (area) this.ctx.renderer.rig.lookAt((area.a.x + area.b.x) / 2, (area.a.z + area.b.z) / 2); } }, t('group.gotoTask')),
-      h('span', { class: 'small' }, `${t('group.size', { n: g.members.length, full: establishmentOf(g.kind) })} · ${c ? t('group.commander', { hp: Math.round((c.hp / c.def.maxHp) * 100) }) : due !== undefined ? t('group.commanderDue', { t: fmtTime(Math.max(0, due - w.time)) }) : t('group.noCommander')}`)));
-    if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
+      h('span', { class: 'small' }, `${t('group.size', { n: g.members.length, full: establishmentOf(g.kind) })}${c ? ` · ${t('group.commander', { hp: Math.round((c.hp / c.def.maxHp) * 100) })}` : lost ? ` · ${due !== undefined ? t('group.commanderDue', { t: fmtTime(Math.max(0, due - w.time)) }) : t('group.noCommander')}` : ''}`)));
+    const facts = this.facts(g);
+    if (g.reason || facts) this.el.append(h('div', { class: 'small' }, `${g.reason ? t(g.reason) : ''}${facts}`));
+  }
+
+  /**
+   * Facts of the group for its reason line, each the group's own (no new measure): its members standing in the area of
+   * their order (groupExec.inArea) of those that have one, how long it has been in its state (stateAt), and for a
+   * group that holds, its strip against what its squads fill (the frontage of their orders) when the strip is longer.
+   */
+  private facts(g: BattleGroup): string {
+    const w = this.ctx.match.world;
+    let at = 0;
+    let n = 0;
+    let fill = 0;
+    for (const id of g.members) {
+      const u = w.unitAlive(id);
+      const o = u?.order6;
+      if (!u || !o || o.groupId !== g.id) continue;
+      n++;
+      if (inArea(u.pos, o.area)) at++;
+      if (o.role === 'line') fill += o.frontageM ?? 0;
+    }
+    const out: string[] = [];
+    if (n > 0) out.push(`${at}/${n}`);
+    out.push(fmtTime(Math.max(0, w.time - g.stateAt)));
+    const strip = g.task && (g.task.kind === 'hold' || g.task.kind === 'block' || g.task.kind === 'screen') ? Math.hypot(g.task.area.b.x - g.task.area.a.x, g.task.area.b.z - g.task.area.a.z) : 0;
+    if (fill > 0 && strip > fill) out.push(t('group.stretched', { strip: Math.round(strip), fill: Math.round(fill) }));
+    return ` ${out.join(' · ')}`;
   }
 }

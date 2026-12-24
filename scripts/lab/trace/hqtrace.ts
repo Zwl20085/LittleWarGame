@@ -7,6 +7,7 @@ import { readFileSync, writeSync } from 'node:fs';
 import { buildGameData } from '../../../src/data/loader';
 import { DEFENCE, pressLevel, threatsOf } from '../../../src/sim/defenceTable';
 import { ENVELOP } from '../../../src/sim/envelopTable';
+import { ENVELOP_STAT } from '../../../src/sim/envelop';
 import { BOLD, HQ_OPS } from '../../../src/sim/hqOps';
 import { AXES } from '../../../src/sim/sectorAxis';
 import { concEnemy, frontMayAttack } from '../../../src/sim/sectorAxis';
@@ -269,6 +270,16 @@ while (w.time < until && !w.result) {
         const env = (li?.options ?? []).filter((o) => o.kind === 'envelop');
         const why = m?.op ? 'an operation is under way: not looked for' : env.length === 0 ? 'looked for, the ground gave none (two entries apart, depth, junction)' : `offered ${env.map((o) => `#${o.id}`).join(',')}; refused: ${(plan?.refused ?? []).filter((r) => env.some((o) => r.startsWith(`#${o.id} `))).join(' | ') || 'no (chosen or not first)'}`;
         say(`    envelopment: ${m?.op?.option.kind === 'envelop' ? 'UNDER WAY' : why}`);
+        for (const x of (m?.lostLog ?? []).slice(-3)) say(`      place #${x.place} lost at t=${Math.round(x.at)} during #${x.op}: ${x.answer}`);
+        // (the groups that stand outmatched now: the executor's own reading — its strip to the next way-point)
+        for (const g of groupsOf(w, f.id)) {
+          const x = g.exec as { own?: number; foe?: number; odds?: number; odds0?: number; resume?: string; side?: number } | undefined;
+          // (odds and odds0 are written in the assault only: before it, own and foe alone; odds0 = the odds at commitment; side = metres left of its direction, negative right; resume = the phase it takes up)
+          const inAssault = x?.resume === undefined || x.resume === 'assault';
+          if (g.state === 'blocked' && g.reason === 'reason.group.outmatched') say(`      OUTMATCHED ${g.name} ${g.task?.kind}#${g.task?.id}r${g.task?.revision} since t=${Math.round(g.stateAt)}: own ${x?.own === undefined ? '-' : Math.round(x.own)} foe ${x?.foe === undefined ? '-' : Math.round(x.foe)}${inAssault ? ` odds ${x?.odds === undefined ? '-' : x.odds.toFixed(2)} (at commitment ${x?.odds0 === undefined ? '-' : x.odds0.toFixed(2)})` : ''}${x?.side ? ` moved its lanes ${Math.abs(Math.round(x.side))} m ${x.side > 0 ? 'left' : 'right'}` : ''}${x?.resume ? ` will resume ${x.resume}` : ''}`);
+        }
+        for (const x of (m?.armLog ?? []).slice(-3)) say(`      second arm asked at t=${Math.round(x.at)} for #${x.id} (${x.on}): ${x.why}`);
+        if (f.id === 0) say(`    planEnvelop: ${ENVELOP_STAT.plans} plans found, ${ENVELOP_STAT.plans ? (ENVELOP_STAT.planMs / ENVELOP_STAT.plans).toFixed(1) : '-'} ms each (${ENVELOP_STAT.planMs} ms in all, the calls that found a pair); refused so far: ${Object.entries(SECTOR_COUNT).filter(([k]) => k.startsWith('envelopRefused:')).map(([k, v]) => `${k.slice(15)} ${v}`).join(', ') || '-'}`);
       }
       say(`    ended: ${(m?.ended ?? []).map((e) => `${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at)} after ${Math.round(e.age)} s`).join('; ') || '-'}`);
       for (const e of (m?.ended ?? []).slice(-4)) if (e.detail) say(`      #${e.id} ${e.reason}: ${e.detail}`);

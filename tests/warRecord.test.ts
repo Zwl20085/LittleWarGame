@@ -37,6 +37,9 @@ function run(m: Match, rec: WarRecorder | null, s = SECONDS): void {
 const m = war(5);
 const hp0 = m.world.aliveUnits.filter((u) => !u.fixed).reduce((n, u) => n + u.hp, 0);
 const rec = new WarRecorder(m.world, SECONDS, 10);
+/** Health that left the field with squads that gave themselves up: gone, but no damage. */
+let surrendered = 0;
+{ const tap = m.world.tap!; const removed = tap.removed.bind(tap); tap.removed = (u, cause, by) => { surrendered += u.hp; removed(u, cause, by); }; }
 run(m, rec);
 const r = rec.result(5);
 const stats = m.world.stats;
@@ -83,7 +86,7 @@ describe('war recorder', () => {
     const born = Object.entries(r.units).reduce((n, [k, v]) => n + (k.endsWith(WORKS) ? 0 : v[1] * data.units.get(k.split('|')[1])!.maxHp), 0);
     const gone = Object.entries(r.units).reduce((n, [k, v]) => n + (k.endsWith(WORKS) ? 0 : v[2]), 0);
     expect(gone).toBe(0);
-    expect(all - crews).toBeCloseTo(hp0 + born - left, 1);
+    expect(all - crews).toBeCloseTo(hp0 + born - left - surrendered, 1);
   });
 
   it('units balance: start + came = lost + vanished + alive; rounds are those of stats.ts', () => {

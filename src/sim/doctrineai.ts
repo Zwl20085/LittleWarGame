@@ -87,13 +87,13 @@ export function armies(world: World, f: Faction): Armies {
 export interface DoctrineChoice { readonly kind: DirectiveKind; readonly axis: V2 | null }
 
 /** The doctrine's directive this think, or null (no doctrine: the 2.2 choice). */
-export function doctrineDirective(world: World, f: Faction): DoctrineChoice | null {
+export function doctrineDirective(world: World, f: Faction, cur: DirectiveKind = f.directive.kind): DoctrineChoice | null {
   const p = profileOf(world, f);
-  return p ? doctrineChoice(world, f, p) : null;
+  return p ? doctrineChoice(world, f, p, cur) : null;
 }
 
 /** The directive profile `p` asks of faction `f` now (also used by the challenge lab's doctrine_* strategies). */
-export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile): DoctrineChoice {
+export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile, cur: DirectiveKind = f.directive.kind): DoctrineChoice {
   const a = armies(world, f);
   const ratio = a.top > 0 ? a.mine / a.top : Infinity;
   setEnemyBroken(f, a.top < p.broken_ratio * a.mine);
@@ -102,7 +102,6 @@ export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile): Do
     const going = continueOffensive(world, f, p, st, a);
     if (going) return going;
   }
-  const cur = f.directive.kind;
   if (p.contract_below > 0 && ratio < p.contract_below) return { kind: 'contract', axis: null };
   if (ratio < p.defend_below || ((cur === p.defend_kind || cur === 'contract') && ratio < p.defend_exit)) return { kind: p.defend_kind, axis: null };
   const o = p.offensive;

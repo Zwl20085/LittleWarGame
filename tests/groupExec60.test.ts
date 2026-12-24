@@ -712,6 +712,107 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const a of asked) expect(Math.max(a.a.x, a.b.x)).toBeLessThanOrEqual(1000);
   });
 
+  it('outmatched is a fact of the moment: it holds while its strip is too strong and goes on by itself when the comparison turns; with a gap beside, its lanes move there', () => {
+    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
+    let friends = 0;
+    s.view = { ...s.view, time: 0, member: s.view.member, strength: (_o, area) => ({ foe: s.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: friends }) };
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 300 });
+    attack(s, { go: true });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    s.enemy.push({ at: { x: 450, z: -20 }, value: 400 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('held');
+    expect(s.g.state).toBe('blocked');
+    expect(s.g.exec!.own).toBe(400);
+    expect(s.g.exec!.foe).toBe(700);
+    look(s); look(s);
+    expect(groupPhase(s.g)).toBe('held');
+    // a neighbour comes up on its strip: same task, same revision, it goes on
+    friends = 900;
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    expect(s.g.state).not.toBe('blocked');
+    // the gap beside: a way-point before the objective, the strip in front too strong, nothing known beside it
+    const t = scene({ infantry: 4 }, { x: -50, z: 0 });
+    t.view = { ...t.view, time: 0, member: t.view.member, strength: (_o, area) => ({ foe: t.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: 0 }) };
+    t.g.task = task('attack', line(1200, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 500, z: 0 }, { x: 1200, z: 0 }], go: true });
+    look(t);
+    expect(groupPhase(t.g)).toBe('assault');
+    t.enemy.push({ at: { x: 300, z: 0 }, value: 900 });
+    look(t);
+    expect(groupPhase(t.g)).toBe('held');
+    look(t);
+    expect(groupPhase(t.g)).toBe('assault');
+    expect(Math.abs(t.g.exec!.side ?? 0)).toBeGreaterThan(0);
+    const zs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.z + o.area.b.z) / 2);
+    expect(Math.abs(zs.reduce((n, z) => n + z, 0) / zs.length)).toBeGreaterThan(100);
+  });
+
+  it('the lanes go when the base STANDS; the strip then moves only when none of its weapons has an enemy in reach, one half at a time', () => {
+    const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+    let set = false;
+    let reach = true;
+    const inner = s.view.member;
+    s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); return m ? { ...m, set, reach } : null; } };
+    attack(s);
+    look(s); arrive(s); look(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    expect(s.g.exec!.baseUp).toBe(false);
+    const lanes = (): UnitTask[] => [...tasks(s).values()].filter((t) => t.role === 'assault');
+    for (const t of lanes()) expect(t.purpose).toBe('standBy'); // the lanes wait at the assembly
+    set = true;
+    look(s);
+    expect(s.g.exec!.baseUp).toBe(true);
+    for (const t of lanes()) expect(t.purpose).not.toBe('standBy');
+    // the lanes go on; the base has enemies in reach: the strip stays
+    const strip = JSON.stringify(s.g.exec!.base);
+    for (let k = 0; k < 4; k++) { arrive(s, (id) => s.orders.get(id)!.role === 'assault'); look(s); }
+    expect(JSON.stringify(s.g.exec!.base)).toBe(strip);
+    // nobody in reach any more: it moves, the even seats first, the odd ones fire from the old strip until those stand
+    reach = false;
+    look(s);
+    if (JSON.stringify(s.g.exec!.base) !== strip) {
+      expect(JSON.stringify(s.g.exec!.baseOld)).toBe(strip);
+      look(s);
+      expect(s.g.exec!.baseOld).toBeUndefined();
+    }
+  });
+
+  it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up; a group without rifles goes at the pace of the infantry on its strip', () => {
+    for (const how of ['stuck', 'unfit', 'away'] as const) {
+      const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+      const inner = s.view.member;
+      let never = -1;
+      let gone = false;
+      s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); if (!m) return null; const bad = id === never; return { ...m, set: !bad, reach: true, stuck: bad && gone && how === 'stuck' ? true : m.stuck, fit: bad && gone && how === 'unfit' ? false : m.fit, away: bad && gone && how === 'away' }; } };
+      attack(s);
+      look(s);
+      never = [...Object.entries(s.g.exec!.seats)].find(([, st]) => st.role === 'base')![0] as unknown as number;
+      never = Number(never);
+      arrive(s); look(s); look(s);
+      expect(groupPhase(s.g), how).toBe('assault');
+      expect(s.g.exec!.baseUp, how).toBe(false);
+      look(s); look(s);
+      expect(s.g.exec!.baseUp, how).toBe(false); // it waits for the weapon that is still coming
+      gone = true;
+      look(s);
+      expect(s.g.exec!.baseUp, how).toBe(true);
+    }
+    // armour with an attack: its lanes at most one ground ahead of the foremost squad on its strip; with an exploit it runs
+    for (const kind of ['attack', 'exploit'] as const) {
+      const t = scene({ light_tank: 4 }, { x: -50, z: 0 });
+      t.view = { ...t.view, time: 0, member: t.view.member, footOn: () => ({ x: 100, z: 0 }) };
+      t.g.task = task(kind, line(1200, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 1200, z: 0 }], go: true });
+      look(t); look(t);
+      expect(groupPhase(t.g)).toBe('assault');
+      const xs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.x + o.area.b.x) / 2);
+      expect(xs.length).toBeGreaterThan(0);
+      if (kind === 'attack') for (const q of xs) expect(q).toBeLessThanOrEqual(100 + GROUP_EXEC.areaMaxM + GROUP_EXEC.areaMinM);
+      else for (const q of xs) expect(q).toBeGreaterThan(600);
+    }
+  });
+
   it('head-on before the assault: an attack that meets more than itself on its way holds where it is and reports outmatched; a holder sends its detachments before it stands', () => {
     const s = scene({ infantry: 4 }, { x: -1500, z: 0 });
     attack(s, { go: true });
@@ -785,25 +886,6 @@ describe('6.0 groupExec: an attacking group', () => {
     const pe = [...p.ms.values()].find((m) => m.cls === 'engineer')!.id;
     expect(p.orders.get(pe)!.purpose).toBe('build');
     expect(p.orders.get(pe)!.area.a.x).toBeLessThanOrEqual(0); // (300 m behind the row, which is short of the enemy's ground)
-  });
-
-  it('fire order: every lane names one enemy through the view; a changed name changes no task; the names fall with the assault', () => {
-    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
-    let pick = 900;
-    const asked: number[] = [];
-    s.view = { ...s.view, time: 0, member: s.view.member, nameEnemy: (_o, lane, now) => { asked.push(lane.members.length); expect(lane.rank0).not.toBeNull(); return lane.id === 0 ? pick : now; } };
-    attack(s, { go: true });
-    look(s);
-    expect(s.g.exec!.named).toEqual({ 0: 900 });
-    expect(asked).toEqual([2, 2]);
-    const r = revs(s);
-    pick = 901;
-    look(s);
-    expect(s.g.exec!.named).toEqual({ 0: 901 });
-    expect(revs(s)).toBe(r);
-    arrive(s); look(s);
-    expect(groupPhase(s.g)).toBe('over');
-    expect(s.g.exec!.named).toBeUndefined();
   });
 
   it('detachments to places: one squad to each undefended place on its ground, back when it is ours; the body is judged and marches without them; a take over a run of places deals one squad each', () => {

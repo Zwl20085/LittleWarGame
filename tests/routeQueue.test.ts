@@ -122,6 +122,7 @@ describe('route queue', () => {
     const w = m.world;
     const s = bridgeSites(w.terrain)[0];
     const us = crossers(w, 8);
+    for (const u of us) u.manual = { type: 'move', dest: { ...u.dest! }, arrivedAt: null, hold: false }; // (by hand: a battle group would march them off to its own place, groups/groupExec.ts)
     // Walk them up to the bridge first, then drop it under their noses.
     for (let i = 0; i < (20 * 25) / (w.data.moveScale ?? 1); i++) { step(m); w.fx.length = 0; } // 25 s of march at scale 1
     destroy0(w);

@@ -75,8 +75,9 @@ describe('3.0.1 full auto: a hands-off player', () => {
     const f = w.factions[0];
     const { start_s, think_seconds } = data.rules.upgrades!.ai;
     let sieged = 0;
+    // (held: whoever judges the capital, the home guard or the plan of the battle groups, writes it again at every think)
+    Object.defineProperty(f.command.homeThreat, 'alert', { get: () => true, set: () => {}, configurable: true, enumerable: true });
     run(m, start_s + 60, [], () => {
-      f.command.homeThreat.alert = true;
       f.command.homeThreat.alertAt = w.time;
       if (w.time < start_s + think_seconds) return;
       sieged++;
@@ -85,7 +86,7 @@ describe('3.0.1 full auto: a hands-off player', () => {
     });
     expect(sieged).toBeGreaterThan(30);
     expect(researched(f)).toBe(false);
-    f.command.homeThreat.alert = false;
+    Object.defineProperty(f.command.homeThreat, 'alert', { value: false, writable: true, configurable: true, enumerable: true });
     f.command.homeThreat.alertAt = -1e9;
     run(m, think_seconds + 1);
     expect(f.command.homeThreat.alert).toBe(false);

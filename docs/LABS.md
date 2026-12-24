@@ -390,6 +390,16 @@ near, metres moved, % whose goal jumped over 80 m, % on a rail trip, metres to t
 axis task (kind, state, units of need, age, party mode and reason, holds); the fronts and whether each may attack;
 the reserves.
 
+**The prepared front on Two Wings Plain** (`scripts/lab/trace/wings.ts`, not a lab scenario: 80 to 140 s of CPU for
+420 to 600 s of game): two armies along the formed line of the map `two_wings`, one side `--ratio` times the other,
+both in battle groups under their own HQ (`COMMAND6_AB.on`), nothing ordered, nothing produced. It answers whether the
+force plan OFFERS an envelopment on ground made for one, chooses it, and what becomes of the arms and of the defender:
+`node scripts/lab/trace/wings.mjs [--ratio 2] [--until 600] [--every 20] [--seed 0] [--strong 0] [--settle 60] [--probe]`
+`[--noguns] [--march S] [--bold X] [--only]`. `--settle S`: both sides under `defend` first, so that the first operation
+is chosen on a formed line. `--probe`: ask the envelopment's planner at every sample, also while an operation is under
+way (the force plan does not). The last lines give the operations begun, how often the planner was asked, the first
+time of each step (arm goes, past its break-in, at the junction, sealed) and how each operation ended.
+
 ### Family "breakthrough": the local breakthrough drill
 
 `scripts/lab/breakthrough/` (scenario.ts, run.ts, report.ts), scenarios `scripts/lab/scenarios/breakthrough/ladder.json`.

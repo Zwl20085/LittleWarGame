@@ -63,6 +63,19 @@ function armyRatio(world: World, f: Faction): number {
 export function chooseDirective(world: World, f: Faction): boolean {
   if (!f.alive || (f.isPlayer && !autoCommandActive(world, f))) return false;
   const cur = f.directive;
+  const next = directiveChoice(world, f, cur);
+  if (next === 'same') {
+    // 3.0.1: the auto HQ adopts a matching manual directive (it is the staff's order from now on).
+    if (cur.manual) f.directive = { ...cur, manual: false, forced: false };
+    return false;
+  }
+  if (!next) return false;
+  setDirective(world, f, next.kind, next.axis, null, false);
+  return true;
+}
+
+/** The choice alone, from `cur`: another kind or point, 'same', or null (another one, but `cur` has not stood long enough). */
+export function directiveChoice(world: World, f: Faction, cur: Directive): { kind: DirectiveKind; axis: V2 | null } | 'same' | null {
   const fin = f.command.finishTarget;
   let kind: DirectiveKind = 'advance';
   let axis: V2 | null = null;
@@ -74,7 +87,7 @@ export function chooseDirective(world: World, f: Faction): boolean {
     kind = 'contract';
   } else {
     // 3.0: the doctrine decides (doctrineai.ts); without one, the 2.2 rule.
-    const d = f.isPlayer ? playerDoctrineDirective(world, f) : doctrineDirective(world, f);
+    const d = f.isPlayer ? playerDoctrineDirective(world, f, cur.kind) : doctrineDirective(world, f, cur.kind);
     if (d) {
       kind = d.kind;
       axis = d.axis;
@@ -84,15 +97,10 @@ export function chooseDirective(world: World, f: Faction): boolean {
     }
   }
   const same = cur.kind === kind && ((cur.axis === null && axis === null) || (!!cur.axis && !!axis && dist(cur.axis, axis) < 1));
-  if (same) {
-    // 3.0.1: the auto HQ adopts a matching manual directive (it is the staff's order from now on).
-    if (cur.manual) f.directive = { ...cur, manual: false, forced: false };
-    return false;
-  }
+  if (same) return 'same';
   const finisherSwitch = kind === 'offensive' || cur.kind === 'offensive' || (kind === 'contract' && duelTrailer(world, f));
-  if (!finisherSwitch && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return false;
-  setDirective(world, f, kind, axis, null, false);
-  return true;
+  if (!finisherSwitch && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return null;
+  return { kind, axis };
 }
 
 /** 3.0.1: seconds a manual directive pauses the player's auto HQ (rules `command.auto_resume_s`). */
@@ -116,8 +124,8 @@ export function autoResumeAt(world: World, f: Faction): number {
 }
 
 /** The player's doctrine (Quick Battle draw / custom pick) asked as an AI's would be; null when doctrines are off. */
-function playerDoctrineDirective(world: World, f: Faction): { kind: DirectiveKind; axis: V2 | null } | null {
+function playerDoctrineDirective(world: World, f: Faction, cur: DirectiveKind): { kind: DirectiveKind; axis: V2 | null } | null {
   if (!doctrinesOn(world)) return null;
   const p = profileById(world, f.doctrine);
-  return p ? doctrineChoice(world, f, p) : null;
+  return p ? doctrineChoice(world, f, p, cur) : null;
 }

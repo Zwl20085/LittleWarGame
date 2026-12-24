@@ -1,3 +1,4 @@
+import { leading } from './directiveName';
 import type { RaidKind } from '../doctrines';
 import { damageEcon, econRules } from '../econ';
 import { damageZone } from '../econZones';
@@ -143,7 +144,7 @@ function targets(world: World, f: Faction, m: RaidMemory, kinds: ReadonlySet<Rai
 function dueKinds(world: World, f: Faction, m: RaidMemory): Set<RaidKind> {
   const due = new Set<RaidKind>();
   const p = profileNow(world, f);
-  const k = f.directive.kind;
+  const k = leading(f).kind;
   if ((f.isPlayer && !p) || k === 'contract' || ((k === 'defend' || k === 'fortify') && !p?.raid_on_defence) || f.command.homeThreat.alert) return due;
   for (const kind of ['econ', 'zone', 'convoy', 'rail'] as const) {
     if (p && !(p.raid_rate * p.raid_targets[kind] > 0)) continue;

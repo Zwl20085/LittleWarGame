@@ -1,6 +1,6 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { buildGameData } from '../../../src/data/loader';
-import { ENVELOP_STAT, planEnvelop, trappedIn } from '../../../src/sim/envelop';
+import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../../../src/sim/envelop';
 import { ENVELOP } from '../../../src/sim/envelopTable';
 import { groupsOf } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
@@ -115,6 +115,38 @@ const cutMax = [0, 0];
 const begun: Record<string, number> = {};
 let probes = 0;
 
+/**
+ * THE FATE OF THE BODY: from the start of an envelopment, every fighting unit of the other side that was ever inside its
+ * ring (tails, break-ins, junction), as it truly is, not as it is known. `lost`: gone from the field, last seen inside or
+ * outside; `out`: alive and outside at the end of the run; before or after the ring was sealed.
+ */
+interface Fate { side: number; id: number; ring: V2[]; sealedAt: number | null; atSeal: number; body: Map<number, { inside: boolean; lost: boolean; at: number; cut: boolean }> }
+const fates: Fate[] = [];
+const fighting = (u: Unit): boolean => u.hp > 0 && u.def.role === 'combat' && !u.fixed;
+function track(t: number): void {
+  for (const f of w.factions) {
+    const op = f.forcePlan?.op;
+    if (op?.option.kind !== 'envelop') continue;
+    let x = fates.find((y) => y.side === f.id && y.id === op.option.id && y.ring.length > 0 && dist(y.ring[2], op.option.axis[op.option.axis.length - 1]) < 1);
+    if (!x) { const o = op.option; fates.push((x = { side: f.id, id: o.id, ring: [o.entry, o.axis[1] ?? o.entry, o.axis[o.axis.length - 1], o.axis2?.[1] ?? o.entry2!, o.entry2!].map((p) => ({ ...p })), sealedAt: null, atSeal: 0, body: new Map() })); }
+    if (op.phase === 'sealed' && x.sealedAt === null) { x.sealedAt = t; x.atSeal = w.aliveUnits.filter((u) => u.owner !== f.id && fighting(u) && inPoly(u.pos, x!.ring)).length; }
+  }
+  for (const x of fates) {
+    for (const u of w.unitsOf(1 - x.side)) if (fighting(u)) {
+      const inside = inPoly(u.pos, x.ring);
+      const b = x.body.get(u.id);
+      if (b) { if (b.inside !== inside) b.at = t; b.inside = inside; b.cut ||= isCutOff(w, u); } else if (inside) x.body.set(u.id, { inside, lost: false, at: t, cut: isCutOff(w, u) });
+    }
+    for (const [id, b] of x.body) if (!b.lost) { const u = w.units.get(id); if (!u || u.hp <= 0) { b.lost = true; b.at = t; } }
+  }
+}
+function fateLine(x: Fate): string {
+  const all = [...x.body.values()];
+  const n = (g: (b: { inside: boolean; lost: boolean; at: number; cut: boolean }) => boolean): number => all.filter(g).length;
+  const late = (b: { at: number }): boolean => x.sealedAt !== null && b.at >= x.sealedAt;
+  return `side ${x.side} #${x.id} ring ${x.ring.map(P).join(' ')}: ${x.sealedAt === null ? 'never sealed' : `sealed at ${x.sealedAt} with ${x.atSeal} inside`}; ever inside ${all.length}: lost inside ${n((b) => b.lost && b.inside && !late(b))} before / ${n((b) => b.lost && b.inside && late(b))} after the seal, got out alive ${n((b) => !b.lost && !b.inside && !late(b))} / ${n((b) => !b.lost && !b.inside && late(b))}, got out and lost later ${n((b) => b.lost && !b.inside)}, still inside ${n((b) => !b.lost && b.inside)}; ever cut off ${n((b) => b.cut)}`;
+}
+
 const probeCount: Record<string, number> = {};
 /** What the planner says now, with the force the plan gives it (the members of the infantry and armour groups). */
 function probe(side: number): string {
@@ -122,7 +154,7 @@ function probe(side: number): string {
   const force = groupsOf(w, side).filter((g) => g.kind === 'infantry' || g.kind === 'armour').flatMap(alive);
   const before = { ...SECTOR_COUNT };
   const asked = ENVELOP_STAT.plans;
-  const e = planEnvelop(w, f, force);
+  const e = planEnvelop(w, f, force, true);
   probes += ENVELOP_STAT.plans - asked;
   const why = e ? 'OFFERED' : Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused') && SECTOR_COUNT[k] > (before[k] ?? 0)).map((k) => k.slice(15)).join(',');
   for (const k of Object.keys(SECTOR_COUNT)) SECTOR_COUNT[k] = before[k] ?? 0;
@@ -131,7 +163,8 @@ function probe(side: number): string {
   return `${why}; pairs ${ENVELOP_STAT.pairs}, slowest unit ${slow.toFixed(1)} m/s${e ? `; ${e.tails.map(P).join(' and ')} apart ${Math.round(dist(e.tails[0], e.tails[1]))} m, junction ${P(e.junction)}, march ${e.cons.map((c) => Math.round(c.marchS)).join(' / ')} s, inside ${Math.round(100 * e.share)} %, arms ${e.arms.map((a) => a.length).join(' / ')}` : ''}`;
 }
 
-const order = (kind: 'defend' | 'advance'): void => { for (const f of w.factions) if (f.directive.kind !== kind) setDirective(w, f, kind, null, null, false); };
+// (as a player's directive: it alone binds the plan; `advance` hands the side back to its HQ)
+const order = (kind: 'defend' | 'advance'): void => { for (const f of w.factions) if (f.directive.kind !== kind || !f.directive.manual) setDirective(w, f, kind, null, null, true, kind === 'defend'); };
 if (settle > 0) order('defend');
 const cpu0 = process.cpuUsage();
 while (w.time - t0 < until && !w.result) {
@@ -145,6 +178,7 @@ while (w.time - t0 < until && !w.result) {
   const cut = [0, 0];
   for (const u of w.aliveUnits) if (u.hp > 0) { if (isCutOff(w, u)) cut[u.owner]++; else { u.ammo = 1; fillRounds(u); } }
   for (const s of [0, 1]) cutMax[s] = Math.max(cutMax[s], cut[s]);
+  track(t);
   // what changes between two samples: an operation begun, its phase, its end
   for (const f of w.factions) {
     const m = f.forcePlan;
@@ -156,7 +190,7 @@ while (w.time - t0 < until && !w.result) {
       mark(`side ${f.id} ${o.kind} ${op.phase}`);
       if (was?.phase !== 'assault' || op.phase === 'assault') { const k = `side ${f.id} ${o.kind}`; begun[k] = (begun[k] ?? 0) + 1; }
     }
-    if (was && (!op || op.option.id !== was.id)) { const e = m?.ended?.[m.ended.length - 1]; say(`t=${t} side ${f.id} ENDS #${was.id}: ${e ? `${e.kind} ${e.reason} after ${Math.round(e.age)} s. ${e.detail ?? ''}` : '?'}`); }
+    if (was && (!op || op.option.id !== was.id || op.since !== was.since && op.phase === 'assault')) { const e = m?.ended?.[m.ended.length - 1]; say(`t=${t} side ${f.id} ENDS #${was.id}: ${e ? `${e.kind} ${e.reason} after ${Math.round(e.age)} s. ${e.detail ?? ''}` : '?'}`); }
     seen[f.id] = op ? { id: op.option.id, phase: op.phase, since: op.since } : null;
     // (the arms of an envelopment: when each goes, when each is through, when they meet)
     if (op?.option.kind === 'envelop') {
@@ -179,6 +213,11 @@ while (w.time - t0 < until && !w.result) {
     say(`      groups ${Object.entries(kinds).sort().map(([k, v]) => `${k} ${v}`).join(', ')}${plan?.refused.length ? `; refused ${plan.refused.slice(0, 4).join(' ; ')}` : ''}`);
     if (!flag('only')) for (const g of gs) if (g.task && !['hold', 'garrison', 'screen', 'support'].includes(g.task.kind)) say(`        ${g.name} ${g.task.kind}${g.task.go === false ? ' (no go)' : ''} e${g.task.echelon ?? '-'} ${g.state}/${groupPhase(g) ?? '-'} ${g.reason.replace('reason.group.', '')} ${alive(g).length}u ${P(g.centre)} -> ${P(g.task.area.a)}-${P(g.task.area.b)}`);
   }
+  for (const f of w.factions) {
+    const m = f.forcePlan;
+    if (m?.envAsk && !m.op?.option.kind.startsWith('env')) say(`      side ${f.id} envelopment: ${m.envAsk.why || 'the ground offers one'}`);
+    for (const x of (m?.armLog ?? []).filter((y) => y.at - t0 > t - every)) say(`      side ${f.id} second arm asked at t=${Math.round(x.at - t0)} for #${x.id} (${x.on}): ${x.why}`);
+  }
   if (flag('probe')) say(`      probe, side ${strong}: ${probe(strong)}`);
   const r = refusals(count);
   if (r) say(`      no envelopment (both sides, since the last sample): ${r}`);
@@ -188,4 +227,6 @@ const c = process.cpuUsage(cpu0);
 say(`operations begun ${JSON.stringify(begun)}; the planner of envelopments was asked ${ENVELOP_STAT.plans - probes} times (superiority enough)`);
 say(`END t=${Math.round(w.time - t0)}: first times ${JSON.stringify(first)}; most cut off ${cutMax.join(' / ')}; units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}; CPU ${Math.round((c.user + c.system) / 1e6)} s`);
 if (flag('probe')) say(`probe, side ${strong}, all samples: ${JSON.stringify(probeCount)}`);
+for (const x of fates) say(`BODY ${fateLine(x)}`);
+for (const f of w.factions) for (const e of f.forcePlan?.ended ?? []) say(`ended: side ${f.id} ${e.kind}#${e.id} ${e.reason} at ${Math.round(e.at - t0)} after ${Math.round(e.age)} s. ${e.detail ?? ''}`);
 for (const f of w.factions) say(`side ${f.id} operations: ${(f.forcePlan?.ended ?? []).map((e) => `#${e.id} ${e.kind} ${e.reason} at ${Math.round(e.at - t0)} (${Math.round(e.age)} s)`).join('; ') || 'none ended'}; break-ins answered: ${(f.forcePlan?.counterLog ?? []).map((x) => `${Math.round(x.at - t0)} ${x.why}`).join('; ') || 'none'}`);

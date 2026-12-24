@@ -2,9 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
-import { nameEnemy, orderedTarget } from '../src/sim/groups/fireOrder';
-import { foesInReachOf, PLACE_AB } from '../src/sim/groups/proposePlace';
-import { look } from '../src/sim/groups/unitContext';
 import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -14,7 +11,7 @@ import { at, clear, openField, run, squad, work, type Field } from './fixtures/f
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData());
 beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; PLACE_AB.atWorks = false; });
+afterEach(() => { COMMAND6_AB.on = false; });
 
 let rev = 1;
 const give = (u: Unit, purpose: UnitPurpose, area: Area, facing = 0): void => { u.order6 = { groupId: 1, role: purpose === 'take' ? 'assault' : 'line', purpose, area, facing, revision: rev++ }; };
@@ -131,22 +128,6 @@ describe('6.0 unitAction: fight', () => {
     }
   });
 
-  it('an anti-tank gun without armour to shoot at goes for guns and works, not for foot far off', () => {
-    PLACE_AB.atWorks = true;
-    const g = squad(f, 0, 'at_gun', at(f, -100));
-    give(g, 'fireSupport', line(-60, -50, 50, 60));
-    const foot = squad(f, 1, 'infantry', at(f, 30, 30));
-    const mg = squad(f, 1, 'mg', at(f, 30, -30));
-    foot.ammo = 0;
-    mg.ammo = 0;
-    Object.assign(mg, { fixed: true }); // (or it goes back for ammunition)
-    run(f, 2);
-    const seen = foesInReachOf(look(f.world, g));
-    expect(seen.map((e) => e.id)).toEqual([mg.id]);
-    run(f, 120, () => f.shots.some((s) => s.u === g));
-    expect(f.shots.some((s) => s.u === g)).toBe(true);
-  });
-
   it('an anti-tank gun in a duel: it stays on the gun and shoots; only losing badly takes it off', () => {
     let hits = 0;
     let fled = 0;
@@ -229,6 +210,19 @@ describe('6.0 unitAction: fight', () => {
     expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 
+  it('a tank on the attack that can still fight goes on, losing or not; badly hurt it goes to mend', () => {
+    const t = squad(f, 0, 'light_tank', at(f, 0));
+    const foes = [-30, 0, 30].map((z) => squad(f, 1, 'medium_tank', at(f, 110, z)));
+    for (const e of foes) Object.assign(e, { fixed: true, primary: null }); // (they threaten; the dice are not the question)
+    give(t, 'take', disc(at(f, 100), 60));
+    const by = new Set<string>();
+    const hurt = (share: number): void => { t.hp = t.def.maxHp * share; t.lastDamagedAt = f.world.time; };
+    run(f, 10, undefined, () => { hurt(0.45); by.add(t.act6!.p.by); });
+    expect([...by].filter((x) => x === 'survive.fallBack' || x === 'survive.retire')).toEqual([]);
+    run(f, 3, undefined, () => hurt(0.15));
+    expect(t.act6?.p.by).toBe('survive.retire');
+  });
+
   it('a squad on a line deploys over the width its group gives it, in the middle of its lane, and closes up to leave', () => {
     const u = squad(f, 0, 'infantry', at(f, -60, 30));
     give(u, 'hold', line(-40, -40, 40, 60));
@@ -250,46 +244,6 @@ describe('6.0 unitAction: fight', () => {
     run(f, 60, undefined, () => { if (u.act6?.p.kind === 'fight') stops++; });
     expect(stops).toBe(0);
     expect(dist(u.pos, at(f, 60, -40))).toBeLessThan(120);
-  });
-});
-
-describe('6.0 fire orders (groups/fireOrder.ts)', () => {
-  it('a lane names the enemy most of its squads can fire at, and keeps the name while he is pinned', () => {
-    const a = squad(f, 0, 'infantry', at(f, 0, 0));
-    const b = squad(f, 0, 'infantry', at(f, 0, 30));
-    const both = squad(f, 1, 'infantry', at(f, 80, 15));
-    squad(f, 1, 'infantry', at(f, 20, -100)); // (nearer to the first, out of range of the second)
-    const lane = { members: [a.id, b.id], dir: 0 };
-    run(f, 2);
-    expect(nameEnemy(f.world, 0, lane, undefined)).toBe(both.id);
-    both.suppression = 100;
-    both.moraleState = 'pinned';
-    expect(nameEnemy(f.world, 0, lane, both.id)).toBe(both.id);
-  });
-
-  it('the name ends when he breaks, or when the whole lane is beyond him; one of two squads beyond is not enough', () => {
-    const a = squad(f, 0, 'infantry', at(f, 0));
-    const b = squad(f, 0, 'infantry', at(f, 60));
-    const foe = squad(f, 1, 'infantry', at(f, 30, 20));
-    run(f, 1);
-    a.pos = { ...a.pos, ...at(f, 0) };
-    const lane = { members: [a.id, b.id], dir: 0 };
-    expect(nameEnemy(f.world, 0, lane, foe.id)).toBe(foe.id);
-    expect(nameEnemy(f.world, 0, { members: [b.id], dir: 0 }, foe.id)).toBe(undefined);
-    foe.routing = true;
-    expect(nameEnemy(f.world, 0, lane, foe.id)).toBe(undefined);
-  });
-
-  it('a weapon takes a named enemy that is not held down before one that is', () => {
-    const mg = squad(f, 0, 'mg', at(f, 0));
-    const near = squad(f, 1, 'infantry', at(f, 60, -10));
-    const far = squad(f, 1, 'infantry', at(f, 90, 10));
-    run(f, 1);
-    near.moraleState = 'normal'; far.moraleState = 'normal';
-    expect(orderedTarget(f.world, mg, null, [near.id, far.id])?.id).toBe(near.id);
-    near.moraleState = 'pinned';
-    expect(orderedTarget(f.world, mg, null, [near.id, far.id])?.id).toBe(far.id);
-    expect(orderedTarget(f.world, mg, null, [])).toBe(null);
   });
 });
 

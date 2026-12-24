@@ -525,7 +525,11 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (c6 && orderAt < 0 && [...stageOf.values()].some((v) => v >= 1)) for (const x of shoulders) if (x.task && x.task.go === false) x.task.go = true;
     // (a shoulder is clear: the second echelon follows the enemy to the row he went back to, as wide as before)
     if (c6 && orderAt < 0) for (const x of shoulders) if (x.state === 'done' && (shoulderStage.get(x.id) ?? 9) < 1) { const z = shoulderZ.get(x.id)!; shoulderTask(x, z[0], z[1], shoulderStage.get(x.id)! + 1); }
-    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 3 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
+    // (the arms go together, as the plan gives it: a tank group gets the next stage only when the infantry of the first echelon holds the one
+    // it is on, an event; exploitation beyond the infantry is a task the plan gives after the break-through, not the drill)
+    const infAt = Math.max(-1, ...groupsOf(w, 0).filter((y) => y.kind === 'infantry' && lanes.has(y.id) && stageOf.has(y.id)).map((y) => stageOf.get(y.id)! + (y.state === 'done' ? 1 : 0)));
+    const hasInf = groupsOf(w, 0).some((y) => y.kind === 'infantry' && lanes.has(y.id));
+    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 3 && lanes.has(x.id) && (x.kind === 'infantry' || !hasInf || stageOf.get(x.id)! + 1 <= infAt)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
     unitS += A.filter(alive).length + D.filter(alive).length;
     for (const u of squadIds) {
       let box: string;

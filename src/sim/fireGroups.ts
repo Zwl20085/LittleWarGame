@@ -2,8 +2,6 @@ import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
 import { letsRun, letsRunOn, ROUT } from './routTactics';
 import { COMMAND6_AB } from './groups/contracts';
-import { naming } from './groups/fireOrder';
-import { namedOf } from './groups/groupExec';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
 import type { Unit } from './types';
@@ -48,13 +46,7 @@ function stateOf(world: World): State {
 }
 
 /** What a fire group is formed within: the battle group, before 6.0's command structure the front. */
-const bodyOf = (world: World, u: Unit): number => {
-  if (!COMMAND6_AB.on) return u.frontId;
-  // (the squads of an assault that hold down one named enemy are one fire group, whichever lane they are in: groups/fireOrder.ts)
-  const named = naming() ? namedOf(world, u) : null;
-  return named !== null ? NAMED - named : u.order6?.groupId ?? -1;
-};
-const NAMED = -10;
+const bodyOf = (u: Unit): number => (COMMAND6_AB.on ? u.order6?.groupId ?? -1 : u.frontId);
 const isMg = (u: Unit): boolean => u.def.kind === 'crew';
 const strength = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
@@ -105,11 +97,11 @@ function prune(world: World, st: State): void {
   for (const [id, m] of st.members) if (!inContact(world, m)) { m.group?.members.splice(m.group.members.indexOf(m), 1); st.members.delete(id); }
   for (const g of st.groups) {
     // A lone squad moved to another front or battle group starts afresh there.
-    if (g.members.length === 1 && bodyOf(world, g.members[0].u) !== g.body) g.members.pop()!.group = null;
+    if (g.members.length === 1 && bodyOf(g.members[0].u) !== g.body) g.members.pop()!.group = null;
     if (g.members.length < 2) continue;
     const c = centre(g);
     for (const m of [...g.members]) {
-      if (g.members.length < 2 || (bodyOf(world, m.u) === g.body && dist(m.u.pos, c) <= GROUP.leaveM)) continue;
+      if (g.members.length < 2 || (bodyOf(m.u) === g.body && dist(m.u.pos, c) <= GROUP.leaveM)) continue;
       g.members.splice(g.members.indexOf(m), 1);
       m.group = null;
     }
@@ -118,7 +110,7 @@ function prune(world: World, st: State): void {
 }
 
 function fits(world: World, g: Group, m: Member): boolean {
-  if (g === m.group || g.owner !== m.u.owner || g.body !== bodyOf(world, m.u) || g.members.length >= GROUP.size) return false;
+  if (g === m.group || g.owner !== m.u.owner || g.body !== bodyOf(m.u) || g.members.length >= GROUP.size) return false;
   if (isMg(m.u) && g.members.filter((x) => isMg(x.u)).length >= GROUP.mgs) return false;
   const a = world.unitAlive(g.target);
   const b = world.unitAlive(m.foe);
@@ -146,7 +138,7 @@ function join(world: World, st: State): void {
       m.role = 'base';
       m.roleAt = -1e9;
     } else if (!m.group) {
-      m.group = { id: st.nextId++, owner: m.u.owner, body: bodyOf(world, m.u), members: [m], target: m.foe, go: false, waitSince: null, coolUntil: -1e9 };
+      m.group = { id: st.nextId++, owner: m.u.owner, body: bodyOf(m.u), members: [m], target: m.foe, go: false, waitSince: null, coolUntil: -1e9 };
       st.groups.push(m.group);
     }
   }
@@ -177,7 +169,6 @@ const worthIt = (g: Group, t: Unit | null): boolean => !t || !letsRun(t) || dist
 
 /** The group's target: kept while it lives, is known and somebody still reports it or its neighbourhood; else the enemy most members report. */
 function pickTarget(world: World, g: Group): Unit | null {
-  if (g.body <= NAMED) return world.unitAlive(NAMED - g.body);
   const cur = world.unitAlive(g.target);
   const near = (id: number): boolean => { const e = world.unitAlive(id); return !!e && !!cur && dist(e.pos, cur.pos) <= GROUP.sameEnemyM; };
   if (cur && worthIt(g, cur) && world.knows(g.owner, cur) && g.members.some((m) => m.foe === cur.id || near(m.foe))) return cur;

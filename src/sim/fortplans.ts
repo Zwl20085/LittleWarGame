@@ -794,8 +794,9 @@ export function freeHand(f: Faction, u: Unit, world: World): boolean {
   return !(u.def.id === 'engineer' && s?.bridgeSite && dist(u.pos, s.bridgeSite.mid) < PLANS.bridgeKeepM);
 }
 
-/** A rifleman's front is not attacking or in an operation (it can spare a digger). */
+/** A rifleman's front (6.0: his group) is not attacking or in an operation (it can spare a digger). */
 function quietFront(f: Faction, u: Unit): boolean {
+  if (COMMAND6_AB.on) return !u.order6 || u.order6.purpose === 'hold';
   const s = f.fronts.find((x) => x.id === u.frontId);
   return !!s && s.posture !== 'assault' && s.opPhase === '';
 }

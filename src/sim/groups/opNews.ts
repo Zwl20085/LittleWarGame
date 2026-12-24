@@ -20,10 +20,14 @@ interface Told { since: number; through: boolean; endedAt: number; at: { x: numb
 const TOLD = new WeakMap<World, Map<number, Told>>();
 
 const DONE = new Set(['reached', 'taken', 'pocket empty']);
-const WHY = new Set(['stopped', 'outweighed', 'recalled', 'blocked', 'reinforced', 'directive', 'objective gone']);
+const WHY = new Set(['stopped', 'outweighed', 'recalled', 'blocked', 'reinforced', 'directive', 'objective gone', 'line']);
 const keyOf = (reason: string): string => reason.replace(/ (\w)/g, (_, c: string) => c.toUpperCase());
 
+/** Off: nothing is told (the determinism check runs once without, to show the messages change nothing else). */
+export const OP_NEWS = { on: true };
+
 export function opNews(world: World, f: Faction): void {
+  if (!OP_NEWS.on) return;
   const m = (f as { forcePlan?: PlanMemory }).forcePlan;
   if (!m) return;
   let by = TOLD.get(world);

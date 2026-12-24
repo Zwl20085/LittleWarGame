@@ -248,7 +248,8 @@ describe('the force plan: the main effort', () => {
     for (const g of groups) if ((m.given[g.id] ?? '').startsWith('exploit:') || (m.given[g.id] ?? '').startsWith('shoulder:')) g.state = 'spent';
     // stopped again after the common go: it has gained no ground and ends as stopped
     for (const id of p.main!.first[0]) groups.find((g) => g.id === id)!.stateAt = 55;
-    const q = step(input(groups, stretches, [], { now: 56 }), m);
+    step(input(groups, stretches, [], { now: 56 }), m); // (stopped for good: a second arm is asked for, the ground gives none)
+    const q = step(input(groups, stretches, [], { now: 57 }), m);
     expect(q.main).toBeNull();
     expect(m.ended![m.ended!.length - 1]).toMatchObject({ id: 1, reason: 'stopped' });
     expect(m.ended![m.ended!.length - 1].detail).toMatch(/^ours \d+ of \d+ groups/);
@@ -508,7 +509,8 @@ describe('the force plan: what a failure teaches', () => {
     for (const id of p2.main!.first[0]) few.find((g) => g.id === id)!.state = 'blocked';
     expect(step(input(few, st2, [single(1, 1, 0.5 * W)], { now: 50 }), m2).main).not.toBeNull(); // (once more, together)
     for (const id of p2.main!.first[0]) few.find((g) => g.id === id)!.stateAt = 55;
-    const r = step(input(few, st2, [single(1, 1, 0.5 * W)], { now: 56 }), m2);
+    step(input(few, st2, [single(1, 1, 0.5 * W)], { now: 56 }), m2);
+    const r = step(input(few, st2, [single(1, 1, 0.5 * W)], { now: 57 }), m2);
     expect(r.main).toBeNull();
     expect(r.refused.join(' ')).toMatch(/failed with|cannot be found/);
   });
@@ -651,7 +653,7 @@ describe('the force plan: steadiness', () => {
 
 describe('the force plan: superiority', () => {
   const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
-  const env = (enemy: number, enemy2: number): OpOption => ({ id: 9, kind: 'envelop', entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
+  const env = (enemy: number, enemy2: number, object = 10 * W): OpOption => ({ id: 9, kind: 'envelop', object, entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
 
   it('the form follows from ground and force: a second arm when BOTH arms have their local superiority, with even sides too; refused when one has not', () => {
     const rich = line(7, 1, 12);
@@ -773,5 +775,226 @@ describe('the force plan: the player insists (强制执行)', () => {
     for (const id of p.main!.first[0]) groups.find((x) => x.id === id)!.stateAt = 9.5;
     step(input(groups, st, [big], { now: 10, opAxis: { id: 1, enemy: 50 * W } }), m);
     expect(m.ended![m.ended!.length - 1].reason).toMatch(/outweighed|stopped/);
+  });
+});
+
+describe('the force plan: the second arm of an operation under way', () => {
+  it('when the entry is taken a second arm is asked for once: given a second entry that can be paid, the operation becomes a pincer; without one it goes on as it is', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const run = (arm: boolean): { m: PlanMemory; kinds: string[]; second: number } => {
+      const groups = line(6, 1, 10);
+      const m = newPlanMemory();
+      const o = single(1, 2, W);
+      const p = step(input(groups, st, [o]), m);
+      step(input(groups, st, [o], { now: 1 }), m);
+      for (const id of p.main!.first[0]) groups.find((g) => g.id === id)!.state = 'done';
+      step(input(groups, st, [o], { now: 2 }), m); // (the entry is taken: through, and the second arm is asked for)
+      expect(m.op!.through).toBe(true);
+      expect(m.op!.wantArm).toBe('through');
+      for (const g of groups) g.state = 'ready';
+      const arm2 = arm ? { id: 1, entry: { x: 0, z: 2200 }, axis: [{ x: -100, z: 2200 }, { x: 500, z: 2200 }, { x: 900, z: 1000 }], enemy: W, object: 6 * W, ring: [{ a: { x: 300, z: 1000 }, b: { x: 900, z: 1000 }, depthM: 150 }, { a: { x: 900, z: 1000 }, b: { x: 500, z: 2200 }, depthM: 150 }], pocket: { x: 300, z: 1600 } } : null;
+      const q = step(input(groups, st, [o], { now: 3, arm2, arm2Why: arm ? undefined : 'noEntries' }), m);
+      const r = step(input(groups, st, [o], { now: 4 }), m);
+      expect(m.op!.wantArm).toBeUndefined();
+      return { m, kinds: [m.op!.option.kind, q.main!.option.kind], second: r.main!.first[1]?.length ?? 0 };
+    };
+    const with2 = run(true);
+    expect(with2.kinds[0]).toBe('envelop');
+    expect(with2.second).toBeGreaterThanOrEqual(1);
+    expect(with2.m.armLog![0]).toMatchObject({ id: 1, on: 'through' });
+    expect(with2.m.armLog![0].why).toMatch(/^second arm: /);
+    const without = run(false);
+    expect(without.kinds[0]).toBe('single');
+    expect(without.m.armLog![0].why).toBe('no second entry: noEntries');
+  });
+  it('a second arm has an object too: with nothing known between the arms worth more than they face, the operation stays single', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const groups = line(6, 1, 10);
+    const m = newPlanMemory();
+    const o = single(1, 2, W);
+    const p = step(input(groups, st, [o]), m);
+    step(input(groups, st, [o], { now: 1 }), m);
+    for (const id of p.main!.first[0]) groups.find((g) => g.id === id)!.state = 'done';
+    step(input(groups, st, [o], { now: 2 }), m);
+    for (const g of groups) g.state = 'ready';
+    step(input(groups, st, [o], { now: 3, arm2: { id: 1, entry: { x: 0, z: 2200 }, axis: [{ x: -100, z: 2200 }, { x: 900, z: 1000 }], enemy: W, object: 1.5 * W } }), m);
+    expect(m.op!.option.kind).toBe('single');
+    expect(m.armLog![0].why).toMatch(/^nothing to cut off: 150 known between the arms, the arms face 200/);
+  });
+  it('a pincer made by a second arm is sealed when BOTH arms are at the junction: ring inward and outward, the pocket cleared by the second echelon', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const groups = line(6, 1, 12);
+    const m = newPlanMemory();
+    const o = single(1, 2, W);
+    const p = step(input(groups, st, [o]), m);
+    step(input(groups, st, [o], { now: 1 }), m);
+    const arm1 = p.main!.first[0];
+    for (const id of arm1) groups.find((g) => g.id === id)!.state = 'done';
+    step(input(groups, st, [o], { now: 2 }), m); // (through; the second arm is asked for)
+    for (const g of groups) g.state = 'ready';
+    const jn = { x: 900, z: 1000 };
+    const arm2 = { id: 1, entry: { x: 0, z: 2200 }, axis: [{ x: -100, z: 2200 }, { x: 500, z: 2200 }, jn], enemy: W, object: 6 * W, ring: [{ a: { x: 300, z: 1000 }, b: jn, depthM: 150 }, { a: jn, b: { x: 500, z: 2200 }, depthM: 150 }], pocket: { x: 300, z: 1600 } };
+    step(input(groups, st, [o], { now: 3, arm2 }), m);
+    const r = step(input(groups, st, [o], { now: 4 }), m);
+    const second = r.main!.first[1];
+    expect(second.length).toBeGreaterThanOrEqual(1);
+    const behind = [...r.tasks].filter(([, t]) => t.kind === 'exploit').map(([g]) => g);
+    expect(behind.length).toBeGreaterThanOrEqual(1);
+    // the first arm alone at the junction: half a pincer, not sealed
+    for (const id of arm1) groups.find((g) => g.id === id)!.state = 'done';
+    expect(step(input(groups, st, [o], { now: 5 }), m).main!.phase).toBe('assault');
+    // both arms there: sealed
+    for (const id of second) groups.find((g) => g.id === id)!.state = 'done';
+    const q = step(input(groups, st, [o], { now: 6 }), m);
+    expect(q.main!.phase).toBe('sealed');
+    expect(m.ended![m.ended!.length - 1].reason).toBe('sealed');
+    const blocks = [...q.tasks].filter(([, t]) => t.kind === 'block');
+    // (two runs of the ring looking in, one post at the junction looking out)
+    expect(blocks.length).toBe(3);
+    expect(blocks.filter(([g]) => arm1.includes(g) || second.includes(g)).length).toBeGreaterThanOrEqual(2);
+    const outward = blocks.map(([, t]) => t).find((t) => t.area.a.x === jn.x && t.area.a.z === jn.z && t.area.b.x === jn.x && t.area.b.z === jn.z)!;
+    expect(outward).toBeDefined();
+    // (looking away from the pocket)
+    expect(Math.cos(outward.facing) * (jn.x - 300) + Math.sin(outward.facing) * (jn.z - 1600)).toBeGreaterThan(0);
+    const inward = blocks.map(([, t]) => t).filter((t) => t !== outward);
+    for (const t of inward) { const c = mid2(t.area); expect(Math.cos(t.facing) * (300 - c.x) + Math.sin(t.facing) * (1600 - c.z)).toBeGreaterThan(0); }
+    // the pocket is cleared by the second echelon
+    const reducers = [...q.tasks].filter(([, t]) => t.kind === 'attack').map(([g]) => g);
+    expect(reducers.length).toBeGreaterThanOrEqual(1);
+    expect(reducers.every((g) => behind.includes(g))).toBe(true);
+    // the pocket empty: it ends
+    step(input(groups, st, [], { now: 60, gone: [1] }), m);
+    expect(m.op).toBeNull();
+    expect(m.ended![m.ended!.length - 1].reason).toBe('pocket empty');
+  });
+});
+
+describe('the force plan: an envelopment has an object', () => {
+  const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
+  const env = (object: number | undefined, enemy = 2 * W): OpOption => ({ id: 9, kind: 'envelop', ...(object === undefined ? {} : { object }), entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2: enemy, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
+  it('nothing known between the arms, or less than the arms face: no envelopment, the reason printed; a known body worth more: chosen', () => {
+    const none = planForce(input(line(7, 1, 12), st(), [env(undefined)]), newPlanMemory());
+    expect(none.main).toBeNull();
+    expect(none.refused.join(' ')).toMatch(/nothing to cut off: 0 known between the arms, the arms face 400/);
+    const less = planForce(input(line(7, 1, 12), st(), [env(4 * W), single(1, 3, 2 * W)]), newPlanMemory());
+    expect(less.main!.option.kind).toBe('single');
+    expect(planForce(input(line(7, 1, 12), st(), [env(4 * W + 1)]), newPlanMemory()).main!.option.kind).toBe('envelop');
+  });
+  it('an envelopment that ended is not begun again on the same knowledge; a body clearly greater between the arms is new', () => {
+    const groups = line(7, 1, 12);
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env(8 * W)]), m);
+    expect(p.main!.option.kind).toBe('envelop');
+    step(input(groups, st(), [env(8 * W)], { now: 1 }), m);
+    // it is taken back (the directive forbids attacks for a look)
+    step(input(groups, st(), [env(8 * W)], { now: 2, noAttack: true }), m);
+    expect(m.op).toBeNull();
+    expect(m.envSeen).toMatchObject({ object: 8 * W, faced: 4 * W });
+    const again = step(input(groups, st(), [env(8 * W)], { now: 3 }), m);
+    expect(again.main).toBeNull();
+    expect(again.refused.join(' ')).toMatch(/nothing new since the envelopment that ended at 2 s/);
+    // a little more is not new
+    expect(step(input(groups, st(), [env(9 * W)], { now: 4 }), m).main).toBeNull();
+    // clearly more known between the arms: new
+    expect(step(input(groups, st(), [env(11 * W)], { now: 5 }), m).main!.option.kind).toBe('envelop');
+  });
+});
+
+describe('the force plan: events of an operation under way', () => {
+  const st = () => [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+  const begin = (n = 10) => {
+    const groups = line(6, 1, n);
+    const m = newPlanMemory();
+    const o = single(1, 2, W);
+    const p = step(input(groups, st(), [o]), m);
+    step(input(groups, st(), [o], { now: 1 }), m);
+    return { groups, m, o, first: p.main!.first[0] };
+  };
+  it('a group that went on after its report and is stopped again is news again', () => {
+    const { groups, m, o, first } = begin();
+    const g = groups.find((x) => x.id === first[0])!;
+    const others = first.slice(1).map((id) => groups.find((x) => x.id === id)!);
+    const look = (now: number) => step(input(groups, st(), [o], { now, opAxis: { id: 1, enemy: W } }), m);
+    g.state = 'blocked'; g.reason = 'reason.group.outmatched'; g.stateAt = 2;
+    look(3);
+    expect(m.op!.reported).toContain(g.id);
+    // it resumes of itself: the report is struck
+    g.state = 'engaged'; g.reason = ''; g.stateAt = 4;
+    look(5);
+    expect(m.op!.reported ?? []).not.toContain(g.id);
+    // stopped again, and the others with it: judged again (once more together), not passed over as already reported
+    g.state = 'blocked'; g.reason = 'reason.group.outmatched'; g.stateAt = 6;
+    for (const x of others) { x.state = 'blocked'; x.reason = 'reason.group.outmatched'; x.stateAt = 6; }
+    look(7);
+    expect(m.op === null || (m.op.again ?? 0) === 1 || m.op.fed === true).toBe(true);
+    if (others.length === 0 && m.op) expect(m.op.reported).toContain(g.id);
+  });
+  it('a place of ours lost beside the effort is weighed once: the effort that has won nothing is broken off when the attacked line is short; it stands when it is through', () => {
+    const lost = [{ id: 7, pos: { x: -300, z: 200 } }];
+    const hot = () => st().map((s) => (s.id === 0 ? { ...s, attacked: true, threat: 2 as const, hold: 6 * W } : s));
+    {
+      const { groups, m, o, first } = begin(6);
+      const g = groups.find((x) => x.id === first[0])!;
+      g.state = 'blocked'; g.reason = 'reason.group.outmatched'; g.stateAt = 2;
+      step(input(groups, hot(), [o], { now: 3, opAxis: { id: 1, enemy: W } }), m);
+      const had = m.op !== null;
+      step(input(groups, hot(), [o], { now: 4, opAxis: { id: 1, enemy: W }, lost }), m);
+      if (had) {
+        expect(m.lostLog![0]).toMatchObject({ place: 7, op: 1 });
+        expect(m.lostLog![0].answer).toMatch(/broken off for the line$/);
+        expect(m.ended!.some((e) => e.reason === 'line')).toBe(true);
+      }
+      // the same loss is not weighed again: no further entry without a new event
+      const n = m.lostLog?.length ?? 0;
+      step(input(groups, hot(), [o], { now: 5 }), m);
+      expect(m.lostLog?.length ?? 0).toBe(n);
+    }
+    {
+      const { groups, m, o, first } = begin(6);
+      for (const id of first) groups.find((x) => x.id === id)!.state = 'done';
+      step(input(groups, st(), [o], { now: 2 }), m);
+      expect(m.op!.through).toBe(true);
+      step(input(groups, hot(), [o], { now: 3, lost }), m);
+      expect(m.op).not.toBeNull();
+      expect(m.lostLog![0].answer).toMatch(/through its entry: it stands$/);
+    }
+    {
+      // a place on the effort's own ground is the effort's business, reported by its groups: no judgement
+      const { groups, m, o } = begin(6);
+      step(input(groups, hot(), [o], { now: 3, lost: [{ id: 8, pos: { x: 300, z: 1000 } }] }), m);
+      expect(m.lostLog).toBeUndefined();
+    }
+  });
+  it('the go is judged again when what is known on the axis changes: down, those that stand ready go; up, it is given up', () => {
+    const mk = () => {
+      const groups = line(6, 1, 10);
+      const m = newPlanMemory();
+      const o = single(1, 2, 2 * W);
+      for (const g of groups) g.state = 'moving';
+      const p = step(input(groups, st(), [o]), m);
+      const first = p.main!.first[0];
+      step(input(groups, st(), [o], { now: 1, opAxis: { id: 1, enemy: 2 * W } }), m);
+      // one of the first echelon stands ready: alone it does not carry the least against 200
+      groups.find((x) => x.id === first[0])!.state = 'ready';
+      step(input(groups, st(), [o], { now: 2, opAxis: { id: 1, enemy: 2 * W } }), m);
+      return { groups, m, o, first };
+    };
+    {
+      const { groups, m, o, first } = mk();
+      expect(first.length).toBeGreaterThan(1);
+      expect(m.op!.judgedReady).toBeFalsy();
+      // nothing changes: not judged again
+      step(input(groups, st(), [o], { now: 3, opAxis: { id: 1, enemy: 2 * W } }), m);
+      expect(m.op!.judgedReady).toBeFalsy();
+      // the reading falls: the one that stands carries it
+      step(input(groups, st(), [o], { now: 4, opAxis: { id: 1, enemy: 0.5 * W } }), m);
+      expect(m.op!.judgedReady).toBe(true);
+    }
+    {
+      const { groups, m, o } = mk();
+      step(input(groups, st(), [o], { now: 4, opAxis: { id: 1, enemy: 30 * W } }), m);
+      // (given up at that look; the option as it is OFFERED still reads 200, so it may be chosen anew: that is a new choice)
+      expect(m.ended![m.ended!.length - 1]).toMatchObject({ reason: 'outweighed', at: 4 });
+    }
   });
 });

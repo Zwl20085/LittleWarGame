@@ -124,6 +124,8 @@ export interface OpOption {
   enemy2?: number;
   ring?: Area[];
   pocket?: V2;
+  /** THE OBJECT of an envelopment: the worth of the enemy body KNOWN between the two arms (seen, by value). The form is offered for what it cuts off: without a known body worth more than the two arms face there is nothing to envelop. */
+  object?: number;
   /** The higher the better. */
   worth: number;
 }
@@ -138,12 +140,12 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** A SECOND ARM is asked for at this decision point (the entry taken; the first echelon stopped for good): the input answers at the next look with `arm2`, or with none. Asked once. */ /** What was known on the axis when the go was last judged: it is judged again when that reading changes. */ readAt?: number; wantArm?: 'through' | 'stopped'; armAsked?: boolean; /** The second arm was added at this look and is filled now (its first echelon is then fixed like the other's). */ armNew?: boolean; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
   counterStruck?: number;
-  /** How the last operations ended, newest last: 'reached' | 'sealed' | 'blocked' | 'reinforced' | 'objective gone' | 'directive' | 'pocket empty'. */
+  /** How the last operations ended, newest last: 'reached' | 'taken' | 'sealed' | 'stopped' | 'outweighed' | 'recalled' | 'line' (broken off for the line after a place of ours was lost) | 'ring broken off' (a sealed ring given up: the enemy at our capital) | 'objective gone' | 'directive' | 'pocket empty'. */
   ended?: { id: number; kind: string; reason: string; at: number; age: number; /** The scale at the end: our worth on the axis, what is known there, and each first-echelon group's state. */ detail?: string }[];
   /** Places a group has taken and reported: its group is free even while the place's flag is not yet ours. */
   taken?: Record<string, boolean>;
@@ -164,6 +166,12 @@ export interface PlanMemory {
   takeRuns?: { seq: number; runs: Record<number, number[]>; /** Places judged defended: from the look a body is known at them until nobody is known there (an event, not a count that trembles). */ defended?: Record<number, true> };
   /** Our worth at the first look, and when: what we have grown by since is the measure of what a side raises (forcePlanInput, the price of an entry). */
   grown?: { at: number; worth: number };
+  /** The decisions on a second arm (when, for which operation, at which point, and why): for the trace. */
+  armLog?: { at: number; id: number; on: string; why: string }[];
+  /** WHAT WAS KNOWN when the last envelopment ended without its pocket: the body between the arms, what the arms faced, our own worth. The form is not begun again on the same knowledge. */
+  envSeen?: { object: number; faced: number; own: number; at: number };
+  /** Places of ours lost behind or beside the effort, and the one judgement each got (for the trace). */
+  lostLog?: { at: number; place: number; op: number; answer: string }[];
   /** Groups refitting: from `spent` until their strength is back (not until they stand somewhere). */
   refit?: Record<number, true>;
   /** Stretches whose group fell back: the line it holds now (the stretch is no longer held in its old place). */
@@ -178,6 +186,10 @@ export interface PlanMemory {
   book?: StretchBook;
   enemyAt?: Record<number, { s: number; v: number; armour: boolean; /** Where it was last seen. */ p?: V2 }>;
   told?: Record<number, string>;
+  /** The last answer of the ground to "which pair of entries" (envelop.planEnvelop) and the knowledge it was given on: asked again only when that has changed. */
+  envAsk?: { key: string; e: { tails: [V2, V2]; breaks: [V2, V2]; junction: V2; score: number } | null; why: string };
+  /** The places that were ours at the last look (their numbers): what is missing now and the enemy's was lost. */
+  ours?: number[];
   regIds?: Record<number, number>;
   /** What the city, production and investment code reads of the plan (forcePlanInput.ts writes it). */
   out?: { finishTarget: number | null; mood: 'attack' | 'hold' | 'defend'; aggression: number; need: number; homeAlert: boolean; homeEnemy: number };
@@ -200,6 +212,13 @@ export interface PlanInput {
   counter?: { pos: V2; enemy: number; relief?: boolean } | null;
   /** THE OPERATION UNDER WAY: what is known on its axis now (entry to ground, each arm), given whether or not its option is still offered. Go, feed and give up read this. */
   opAxis?: { id: number; enemy: number; enemy2?: number };
+  /** THE SECOND ARM for the single operation under way, when it asked for one (`op.wantArm`): a second entry whose way closes with ours behind the enemy between; or why the ground gave none. */
+  arm2?: { id: number; entry: V2; axis: V2[]; enemy: number; /** What is known between the two arms (worth), the ring the arms stand on once they meet, the middle of the pocket. */ object?: number; ring?: Area[]; pocket?: V2 } | null;
+  /** PLACES OF OURS LOST since the last look (an event): one behind or beside the effort is a decision point of the operation under way. */
+  lost?: readonly { id: number; pos: V2 }[];
+  arm2Why?: string;
+  /** THE WAYS OUT OF THE POCKET ARE HELD (groups/pocketClosed.ts), for the operation under way: this, not a group's `done`, seals an envelopment. Absent (no reading): both arms done at the junction. */
+  closed?: { id: number; closed: boolean; why?: string };
   /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
   raids?: readonly import('./raidInput').RaidOffer[];
   escorts?: readonly import('./raidInput').EscortOffer[];
@@ -368,8 +387,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const detail = `ours ${Math.round(mine.reduce((n, g) => n + (g.state === 'spent' || g.state === 'cut' ? 0 : w(g)), 0))} of ${mine.length} groups (committed ${Math.round(cur.force ?? 0)}), known on the axis ${Math.round(cur.option.enemy + (cur.option.kind === 'envelop' ? cur.option.enemy2 ?? 0 : 0))}, again ${cur.again ?? 0}; ${mine.map((g) => `g${g.id} ${sOf(g, m.given[g.id] ?? '')}${g.reason ? `/${g.reason.replace('reason.group.', '')}` : ''} ${Math.round(w(g))}`).join(', ')}`;
     (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since, detail });
     if (m.ended.length > 12) m.ended.shift();
-    if (reason === 'stopped' || reason === 'outweighed') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
+    if (reason === 'stopped' || reason === 'outweighed' || reason === 'line') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
     else { delete m.failed[cur.option.id]; delete m.failedForce?.[cur.option.id]; }
+    // (an envelopment that ended without its pocket: what was known then; not again on the same knowledge)
+    if (cur.option.kind === 'envelop') { if (reason === 'pocket empty') delete m.envSeen; else m.envSeen = { object: cur.option.object ?? 0, faced: allEnemy(cur.option), own: total, at: inp.now }; }
     for (const k of Object.keys(m.went)) if (k.startsWith(`exploit:${cur.option.id}`) || k.startsWith(`shoulder:${cur.option.id}`) || k.startsWith(`feed:${cur.option.id}`) || k.startsWith(`attack:${cur.option.id}:`)) delete m.went[k];
     m.op = null;
   };
@@ -390,22 +411,60 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const worthOf = (a: BattleGroup[]): number => a.reduce((n, g) => n + (out(g) ? 0 : w(g)), 0);
     const insisted = !!inp.prefer?.force && inp.prefer.option === cur.option.id;
     const outweighed = (): boolean => !insisted && arms.some((a, k) => worthOf(a) < enemyOf(cur.option, k) * FORCE.loseRatio);
-    if (cur.phase === 'sealed') {
+    // THE SECOND ARM, at its decision point: the ground offers a second entry and it can be paid from the reserve and
+    // the second echelon at its own superiority: the operation becomes a pincer (the first arm goes on as it is). No
+    // arm, and the first echelon was stopped for good: it ends as stopped.
+    let armLook = false;
+    if (cur.wantArm && cur.option.kind === 'single') {
+      const a2 = inp.arm2 && inp.arm2.id === cur.option.id ? inp.arm2 : null;
+      const spare = groups.reduce((n, g) => n + (!out(g) && (m.given[g.id] === 'reserve' || (m.given[g.id] ?? '').startsWith(`exploit:${cur.option.id}`)) ? w(g) : 0), 0);
+      const paid = !!a2 && spare >= Math.max(1, a2.enemy) * minRatio;
+      // (the form's object: the body known between the two arms is worth more than the arms face)
+      const faced2 = a2 ? Math.max(1, a2.enemy) + enemyOf(cur.option, 0) : 0;
+      const cuts = !!a2 && (a2.object ?? 0) > faced2;
+      (m.armLog ??= []).push({ at: inp.now, id: cur.option.id, on: cur.wantArm, why: !a2 ? `no second entry: ${inp.arm2Why ?? 'not answered'}` : !cuts ? `nothing to cut off: ${Math.round(a2.object ?? 0)} known between the arms, the arms face ${Math.round(faced2)}` : paid ? `second arm: ${Math.round(spare)} against ${Math.round(a2.enemy)}` : `cannot be paid: ${Math.round(spare)} of ${Math.round(Math.max(1, a2.enemy) * minRatio)}` });
+      if (m.armLog.length > 8) m.armLog.shift();
+      if (a2 && paid && cuts) {
+        cur.option = { ...cur.option, kind: 'envelop', entry2: { ...a2.entry }, axis2: a2.axis.map((q) => ({ ...q })), enemy2: Math.max(1, a2.enemy), object: a2.object, ...(a2.ring ? { ring: a2.ring.map((r) => ({ a: { ...r.a }, b: { ...r.b }, depthM: r.depthM })) } : {}), ...(a2.pocket ? { pocket: { ...a2.pocket } } : {}) };
+        const firstArea = cur.areas?.[0] ?? (cur.option.ground && !cur.through ? { a: { ...cur.option.ground }, b: { ...cur.option.ground }, depthM: FORCE.attackDepthM } : objArea(cur.option.axis));
+        cur.areas = [firstArea, objArea(a2.axis)];
+        if (cur.first) cur.first = [cur.first[0] ?? [], []];
+        cur.armNew = true;
+        cur.limited = false;
+        if (cur.wantArm === 'stopped') { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
+        armLook = true;
+      } else if (cur.wantArm === 'stopped') { end('stopped'); armLook = true; }
+      if (m.op) m.op.wantArm = undefined;
+    }
+    const made = cur.option.kind === 'envelop' && !!cur.option.ground;
+    const allDone = (): boolean => arms.every((a) => a.some((g) => sA(g) === 'done'));
+    const shut = (): boolean => (inp.closed && inp.closed.id === cur.option.id ? inp.closed.closed : allDone());
+    const seal = (): void => { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since }); cur.phase = 'sealed'; cur.since = inp.now; };
+    if (armLook) { /* decided at this look */ }
+    else if (cur.phase === 'sealed') {
       if (offered) cur.option = { ...cur.option, ring: offered.ring ?? cur.option.ring };
       if (inp.gone?.includes(cur.option.id)) end('pocket empty');
+      // (THE RING IS A FLOOR of the plan, like the capital's: its groups keep their tasks until the pocket is empty.
+      // The plan breaks it off for one named event: the enemy stands at our capital.)
+      else if (stretches.some((x) => x.id < 0 && (x.attacked ?? x.threat >= 2))) end('ring broken off');
     } else if (inp.noAttack) end('directive');
     // (d) the objective is no longer the enemy's: reached when the effort was through its entry, else it went without us
     else if (inp.gone?.includes(cur.option.id)) end(cur.through || arms.some((a) => a.some((g) => sA(g) === 'done')) ? 'reached' : 'objective gone');
-    else if (cur.limited && !cur.through && arms.every((a) => a.some((g) => sA(g) === 'done'))) end('taken');
-    else if (!cur.through && arms.every((a) => a.some((g) => sA(g) === 'done'))) {
-      if (cur.option.kind === 'envelop' && cur.option.ring?.length) { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since }); cur.phase = 'sealed'; cur.since = inp.now; } else {
+    // (a pincer made by a second arm: its first arm goes on from the enemy's ground to the junction as a single would;
+    // BOTH ARMS AT THE JUNCTION seal it, as a planned envelopment is sealed)
+    else if (made && cur.through && cur.option.ring?.length && shut()) seal();
+    else if (cur.limited && !cur.through && allDone()) end('taken');
+    else if (!made && cur.option.kind === 'envelop' && cur.option.ring?.length && !cur.through) { if (shut()) seal(); }
+    else if (!cur.through && (made ? arms[0].some((g) => sA(g) === 'done') : allDone())) {
+      {
         // THE ENTRY IS TAKEN: a step of the operation, not its end. The first echelon gets the objective itself as its
         // ground (a new task: it goes on up its axis), the second passes through; only the objective fallen ends it.
         const was = arms.map((a, k) => ({ a: a.filter((g) => m.given[g.id] === armKey(k)), fed: a.filter((g) => m.given[g.id] === feedKey(k)), k }));
         cur.through = true;
+        if (cur.option.kind === 'single' && !cur.armAsked) { cur.wantArm = 'through'; cur.armAsked = true; }
         cur.areas = (cur.option.kind === 'envelop' ? [cur.option.axis, cur.option.axis2!] : [cur.option.axis]).map((ax) => objArea(ax));
         // (a new task: it is judged anew — ready, the preparation, go)
-        cur.judgedReady = false; cur.readyN = 0; cur.reported = [];
+        cur.judgedReady = false; cur.readyN = 0; cur.readAt = undefined; cur.reported = [];
         for (const { a, fed, k } of was) { for (const g of a) m.given[g.id] = armKey(k); for (const g of fed) m.given[g.id] = feedKey(k); }
         for (const g of groups) if (m.given[g.id] === `exploit:${cur.option.id}`) m.given[g.id] = `exploit:${cur.option.id}:on`;
       }
@@ -416,12 +475,30 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       // (only a group that has this task reports on it: a fresh operation is not judged on states from before it)
       const onIt = (g: BattleGroup): boolean => { const r = m.on?.[g.id]; return !!r && r.key === (m.given[g.id] ?? '') && g.task?.id === (inp.taskIds?.[r.id] ?? r.id); };
       const since = (g: BattleGroup): boolean => cur.againAt === undefined || g.stateAt > cur.againAt;
+      // (a group that went on after its report and is stopped again is news again: its report is struck when it resumes)
+      if (!insisted && cur.reported?.length) cur.reported = cur.reported.filter((id) => { const g = all.find((x) => x.id === id); return !g || sA(g) === 'blocked' || out(g); });
       const news = all.filter((g) => onIt(g) && since(g) && (sA(g) === 'blocked' || out(g)) && !(cur.reported ?? []).includes(g.id));
+      // A PLACE OF OURS LOST BEHIND OR BESIDE THE EFFORT (not on the effort's own ground) is a decision point: the
+      // effort is weighed against the line ONCE for that loss. It stands when it is through its entry, or is going and
+      // nobody of it stands stopped, or the line is not short where it is attacked; else it is broken off for the line
+      // (and not begun again with as little: the failure lesson).
+      const ground = cur.areas ?? [];
+      const lostBy = insisted ? [] : (inp.lost ?? []).filter((l) => !ground.some((a) => toSeg(l.pos, a) <= a.depthM));
+      let forLine = false;
+      if (lostBy.length > 0) {
+        const short = stretches.reduce((n, x) => n + ((x.attacked ?? x.threat >= 2) ? Math.max(0, Math.max(x.hold, x.floor) - groups.reduce((v, g) => v + (!out(g) && m.given[g.id] === `hold:${x.id}` ? w(g) : 0), 0)) : 0), 0);
+        const stoppedSome = all.some((g) => sA(g) === 'blocked' || out(g));
+        const answer = cur.through ? 'the effort is through its entry: it stands' : short <= slack ? `the line is not short where it is attacked (${Math.round(short)}): the effort stands` : cur.judgedReady && !stoppedSome ? 'the effort is going and nobody of it is stopped: it stands' : `the line is short by ${Math.round(short)} and the effort has won nothing: broken off for the line`;
+        forLine = answer.endsWith('for the line');
+        for (const l of lostBy) (m.lostLog ??= []).push({ at: inp.now, place: l.id, op: cur.option.id, answer });
+        while (m.lostLog!.length > 8) m.lostLog!.shift();
+      }
       // (c) a group reports blocked, outmatched or spent. ONE decision: the second echelon feeds the first when there
       // is one; else, with nobody left or outweighed by what he has there now, it is broken off; else those that
       // stand hold what they have (the executor holds its ground of itself: a pin in effect) and the rest go on.
       const behindIt = groups.filter((g) => (m.given[g.id] ?? '').startsWith(`exploit:${cur.option.id}`) && !out(g));
       if (insisted) { /* the order stands: reports are neither judged nor used up; they are read when it is taken back */ }
+      else if (forLine) { now(); cur.force = Math.max(cur.force ?? 0, arms.reduce((n, a) => n + worthOf(a), 0)); end('line'); }
       else if (news.length > 0) {
         cur.reported = [...(cur.reported ?? []), ...news.map((g) => g.id)];
         now();
@@ -435,7 +512,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         // (stopped one after the other, and the whole still outweighs what is known there: once more, TOGETHER — a new
         // revision for all, one go; stopped again after that, it has gained no ground and ends)
         else if (stoppedAll && (cur.again ?? 0) === 0) { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
-        else if (stoppedAll && !insisted) end('stopped');
+        else if (stoppedAll && !insisted) { if (cur.option.kind === 'single' && !cur.armAsked) { cur.wantArm = 'stopped'; cur.armAsked = true; } else end('stopped'); }
       } else if (arms.some((a) => a.length === 0)) end('recalled');
       // (b) the first echelon stands ready: go, or give up
       else if (!cur.judgedReady) {
@@ -443,8 +520,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         // the least against what he has there now, or wait for the others (the trace names them by their state)
         const rdy = (g: BattleGroup): boolean => { const x = sA(g); return x === 'ready' || x === 'engaged' || x === 'done'; };
         const nReady = all.filter(rdy).length;
-        if (nReady > (cur.readyN ?? 0)) {
+        // (… and judged again, with those that stand ready, when what is known on its axis changes, up or down: an event of knowledge)
+        const reading = inp.opAxis?.id === cur.option.id ? inp.opAxis.enemy + (inp.opAxis.enemy2 ?? 0) : undefined;
+        if (nReady > (cur.readyN ?? 0) || (nReady > 0 && reading !== undefined && cur.readAt !== undefined && reading !== cur.readAt)) {
           cur.readyN = nReady;
+          cur.readAt = reading;
           now();
           if (outweighed()) end('outweighed');
           else if (arms.every((a, k) => a.every(rdy) || a.filter(rdy).reduce((n, g) => n + w(g), 0) >= enemyOf(cur.option, k) * minRatio * (cur.option.river ? FORCE.riverMul : 1))) cur.judgedReady = true;
@@ -473,12 +553,19 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // (the form follows from ground and force: an envelopment is chosen when EACH arm has its superiority at its entry, whatever the sides are on the whole)
     // (强制执行: the option the player insists on is begun under the minimum too, with what stands above the floors)
     const forcedId = inp.prefer?.force ? inp.prefer.option : undefined;
-    const ok = inp.options.filter((o) => sound(o) && ((o.id === forcedId && can(o) > 0) || (fresh(o) && can(o) >= least(o))));
+    // AN ENVELOPMENT HAS AN OBJECT: the enemy body between its arms. It is worth what it cuts off, so it is a choice
+    // only when that body is KNOWN (by value) and is worth more than the two arms face. Nothing known: nothing to envelop.
+    const cutsOff = (o: OpOption): boolean => o.kind !== 'envelop' || (o.object ?? 0) > allEnemy(o);
+    // (… and one that ended without its pocket is not begun again on the same knowledge: the body known between the
+    // arms clearly more, what the arms face clearly less, or we clearly stronger — the failure lesson's step)
+    const seen = m.envSeen;
+    const isNew = (o: OpOption): boolean => o.kind !== 'envelop' || !seen || (o.object ?? 0) * FORCE.againShare > seen.object || allEnemy(o) < seen.faced * FORCE.againShare || total * FORCE.againShare > seen.own;
+    const ok = inp.options.filter((o) => sound(o) && cutsOff(o) && isNew(o) && ((o.id === forcedId && can(o) > 0) || (fresh(o) && can(o) >= least(o))));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     // (the direction the player named goes before all of it)
     const named = inp.prefer?.option;
     ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (full(q) ? 1 : 0) - (full(p) ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
-    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
+    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : !cutsOff(o) ? `nothing to cut off: ${Math.round(o.object ?? 0)} known between the arms, the arms face ${Math.round(allEnemy(o))}` : !isNew(o) ? `nothing new since the envelopment that ended at ${Math.round(seen!.at)} s (between the arms ${Math.round(seen!.object)} then, ${Math.round(o.object ?? 0)} now; the arms faced ${Math.round(seen!.faced)}, ${Math.round(allEnemy(o))} now)` : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now, ...(ok[0].kind === 'single' && !ok[0].ground ? { through: true } : {}), ...(ok[0].kind === 'single' && !full(ok[0]) ? { limited: true } : {}) };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
@@ -583,7 +670,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (op && assault) {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((axis, k) => {
-      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, again: op.again ?? 0, kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first, axis, want: Math.max(enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
+      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, again: op.again ?? 0, kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first && !(op.first[k] && op.first[k].length === 0 && op.armNew), axis, want: Math.max(enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     // (once the entry is taken the second echelon's ground is the objective too: a new task, up the axis; it goes
     // with the first echelon's `go`, never before)
@@ -607,7 +694,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   } else if (op) {
     const o = op.option;
     const inside = o.pocket ?? o.axis[o.axis.length - 1];
-    (o.ring ?? []).forEach((a, k) => blocks.push(need({ key: `block:${o.id}:${k}`, kind: 'block', area: a, facing: Math.atan2(inside.z - mid(a).z, inside.x - mid(a).x), want: meanGroup, level: 2, opId: o.id, why: 'plan.block' })));
+    (o.ring ?? []).forEach((a, k) => blocks.push(need({ key: `block:${o.id}:${k}`, kind: 'block', area: a, facing: Math.atan2(inside.z - mid(a).z, inside.x - mid(a).x), want: meanGroup, level: 2, opId: o.id, fixed: true, why: 'plan.block' })));
+    // (THE RING FACES BOTH WAYS: the blocks look inward at the pocket; one post at the junction looks outward, at what may come to relieve it)
+    const jn = o.axis[o.axis.length - 1];
+    if (o.kind === 'envelop' && o.ring?.length) blocks.push(need({ key: `block:${o.id}:out`, kind: 'block', area: { a: { ...jn }, b: { ...jn }, depthM: 150 }, facing: Math.atan2(jn.z - inside.z, jn.x - inside.x), want: slack + 1, level: 1, opId: o.id, fixed: true, why: 'plan.block.out' }));
     reduce = need({ key: `reduce:${o.id}`, kind: 'attack', area: { a: { ...inside }, b: { ...inside }, depthM: 300 }, facing: Math.atan2(inside.z - o.axis[0].z, inside.x - o.axis[0].x), axis: [o.axis[0], inside], want: enemyOf(o, 0) * ratio, level: 2, opId: o.id, echelon: 0, why: 'plan.reduce' });
   }
   // (the reserve stands behind the most threatened stretch, and stays behind it while no other is more threatened)
@@ -676,7 +766,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const g of fit) {
     const key = m.given[g.id];
     // (the arms of a sealed envelopment hold the ring where they arrived)
-    const n = !key ? undefined : byKey.get(key) ?? (op?.phase === 'sealed' && key.startsWith(`attack:${op.option.id}:`) ? blocks.find((x) => x.groups.length === 0) : undefined);
+    const n = !key ? undefined : byKey.get(key) ?? (op?.phase === 'sealed' && (key.startsWith(`attack:${op.option.id}:`) || key.startsWith(`feed:${op.option.id}:`)) ? blocks.find((x) => x.groups.length === 0) : op?.phase === 'sealed' && key.startsWith(`exploit:${op.option.id}`) ? reduce ?? undefined : undefined);
     if (n?.fixed) give(n, g); // (the first echelon is the commitment: its groups stay, blocked or not, until the operation ends)
     else if (n && !(sOf(g, key!) === 'blocked' && isOp(n)) && (n.open || n.groups.length === 0 || n.got < n.want + slack)) give(n, g);
     else left.push(g);
@@ -821,6 +911,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const mine = `#${op.option.id} its first echelon cannot be found: ${firstNeeds.map((n) => `${Math.round(n.got)} of ${Math.round(n.least!)}`).join(', ')}`;
     return { ...again, refused: [...refused, mine, ...again.refused], idle: again.main ? '' : 'no force' };
   }
+  if (op?.armNew && firstNeeds[1]) { op.armNew = false; if (op.first) op.first[1] = ids(firstNeeds[1]); op.force = (op.force ?? 0) + firstNeeds[1].got; if (op.facings) op.facings[1] = firstNeeds[1].facing; }
   if (op && assault && !op.first) { op.force = firstNeeds.reduce((x, n) => x + n.got, 0); op.first = firstNeeds.map((n) => ids(n)); op.areas = firstNeeds.map((n) => n.area); op.facings = firstNeeds.map((n) => n.facing); for (const n of firstNeeds) n.fixed = true; }
 
   // WHEN THE ASSAULT GOES: one flag for the groups that attack side by side. It is given when all of them stand ready,
@@ -830,7 +921,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const n of [...firstNeeds, ...feeds]) {
     if (n.groups.length === 0) continue;
     const sN = (g: BattleGroup): BattleGroup['state'] => sOf(g, n.key);
-    const up = (!!op?.judgedReady && !feeds.includes(n)) || n.groups.every((g) => sN(g) === 'ready' || sN(g) === 'engaged' || sN(g) === 'done') || n.groups.some((g) => sN(g) === 'blocked');
+    const upOf = (x: Need): boolean => x.groups.length > 0 && (x.groups.every((g) => { const st = sOf(g, x.key); return st === 'ready' || st === 'engaged' || st === 'done'; }) || x.groups.some((g) => sOf(g, x.key) === 'blocked'));
+    // (THE ARMS OF AN ENVELOPMENT GET ONE GO: the later arm sets it; an arm that already went — a pincer made by a second arm — stays gone)
+    const pair = op?.option.kind === 'envelop' && firstNeeds.includes(n) && !op.option.ground;
+    void sN;
+    const up = (!!op?.judgedReady && !feeds.includes(n)) || (pair ? firstNeeds.every(upOf) : upOf(n));
     let fired = true;
     if (n === lead && guns.length > 0) {
       const prep = inp.preparation?.(ids(n)[0]) ?? 'none';

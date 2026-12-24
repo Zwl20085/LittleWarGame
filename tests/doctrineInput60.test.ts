@@ -52,19 +52,19 @@ describe('the doctrine in the plan', () => {
   });
 });
 
-describe('the HQ\'s own directive', () => {
+describe('the stance of the HQ\'s doctrine', () => {
   it('clearly outmatched it defends: the plan begins nothing and nothing is invested', () => {
     const w = make();
     const f = w.factions[1];
     own(f).doctrine = 'blitz';
     at(w, 300);
     thinkDirective(w, f);
-    expect(f.directive.kind).toBe('advance');
+    expect(f.stance?.kind).toBe('advance');
     expect(forceInput(w, f).noAttack).toBe(false);
     army(w, 0, 120);
     at(w, 310);
     thinkDirective(w, f);
-    expect(f.directive.kind).toBe('defend');
+    expect(f.stance?.kind).toBe('defend');
     expect(forceInput(w, f).noAttack).toBe(true);
     expect(investAppetite(w, f).appetite).toBe(0);
   });
@@ -83,8 +83,8 @@ describe('the HQ\'s own directive', () => {
       f.popPresent = 1e4;
       at(w, 610);
       thinkDirective(w, f);
-      expect(f.directive).toMatchObject({ kind: 'offensive', manual: false });
-      expect(dist(f.directive.axis!, goal)).toBeLessThan(id === 'blitz' ? 1 : 460);
+      expect(f.stance).toMatchObject({ kind: 'offensive', manual: false });
+      expect(dist(f.stance!.axis!, goal)).toBeLessThan(id === 'blitz' ? 1 : 460);
     }
   });
 
