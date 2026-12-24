@@ -1,4 +1,3 @@
-import { appendFileSync } from 'node:fs';
 import type { GameData } from '../../../src/data/types';
 import { atCrossing, crossingStatus } from '../../../src/sim/crossingArbiter';
 import { trafficHeld, truckWait } from '../../../src/sim/crossingTraffic';
@@ -179,7 +178,6 @@ export function runMove(sc: Scenario, data: GameData, seed: number): MoveResult 
         }
       }
     }
-    if (second && process.env.LAB_MOVE_DEBUG && Math.round(t) % 10 === 0) appendFileSync(process.env.LAB_MOVE_DEBUG, `t ${t.toFixed(0)} ` + JSON.stringify(crossingStatus(w).map((c) => [c.waitingByRow, c.passing, c.farBlocked, c.vehDir])) + ' ' + movers.filter((m) => m.arrivedAt < 0).map((m) => `${m.u.def.id.slice(0, 2)}${m.row}:${(m.u.pos.x - f.c.x).toFixed(0)}${atCrossing(m.u) ? 'w' : ''}`).join(' ') + '\n');
     if (second) {
       for (const c of crossingStatus(w)) maxQueue = Math.max(maxQueue, c.waiting[0] + c.waiting[1]);
       for (const p of watch) {

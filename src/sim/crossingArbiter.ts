@@ -123,6 +123,8 @@ export const ARBITER = {
     /** A released unit's direct leg ends this far past the deck's far end (m); its A* budget (nav cells). */
     legPastM: 30,
     legSearchCells: 6000,
+    /** A unit held under the storm's count weighs the other decks again this often (s of march time; corridor's BRIDGE_CHOICE.requeueS is 15: 8-30 measured 189-200 s in tests/fordDecks51, 25 the best). */
+    reweighS: 25,
     /** Water-free check of a slot's line to the deck end: sample step (m). */
     lineStepM: 8,
   },
@@ -131,9 +133,9 @@ export const ARBITER = {
 /**
  * A/B switches (scripts and tests). `on` off = nobody is held anywhere but by the truck passes and the column (6.0
  * before the arbiter, without the storm gate); `storm` off = a storm is ordinary traffic; `priority` off = one row;
- * `farBlock`, `oneLane`, `party` off = that rule is not applied; `legLanes` off = a released unit's leg over the deck is the bare route (5.1).
+ * `farBlock`, `oneLane`, `party` off = that rule is not applied; `legLanes` off = a released unit's leg over the deck is the bare route (5.1); `reweigh` off = a held unit never weighs the other decks again.
  */
-export const ARBITER_AB = { on: true, storm: true, priority: true, farBlock: true, oneLane: true, party: true, legLanes: true };
+export const ARBITER_AB = { on: true, storm: true, priority: true, farBlock: true, oneLane: true, party: true, legLanes: true, reweigh: true };
 
 /** The status key of a unit waiting at a crossing (src/ui/i18n.ts). */
 export const WAIT_STATUS = 'status.waitCrossing';
@@ -173,7 +175,7 @@ interface Door {
   batchSince: number;
 }
 /** A staged unit: its door and bank, slot (-1 = none: it stands at `at`), the spot it waits at, its order's goal and why it was held. */
-interface Hold { readonly deck: number; readonly side: number; readonly slot: number; readonly at: V2; readonly goal: V2; readonly why: Refusal }
+interface Hold { readonly deck: number; readonly side: number; readonly slot: number; readonly at: V2; readonly goal: V2; readonly why: Refusal; /** When it last weighed the other decks (world time). */ weighedAt: number }
 interface DeckRef { readonly deck: number; readonly side: number }
 
 const doorsOf = new WeakMap<World, Map<number, Door>>();
@@ -354,7 +356,7 @@ function pruneBank(world: World, d: Door, side: number, b: Deck): void {
   const reach = b.length / 2 + ARBITER.reachM;
   for (const [id, p] of k.transit) {
     const u = world.units.get(id);
-    const lapsed = !!u && clock(world, world.time - p.at) > ARBITER.transitMaxS;
+    const lapsed = !!u && clock(world, world.time - p.at) > ARBITER.transitMaxS && dist(u.pos, b) > reach;
     if (!u || u.hp <= 0 || lapsed || along(b, u.pos) * side <= -b.length / 2) k.transit.delete(id);
   }
   for (const id of k.bound.keys()) {
@@ -375,7 +377,10 @@ function stormLoad(world: World, d: Door, b: Deck, side: number): number {
     if (o.owner !== d.owner || o.hp <= 0 || o.fixed || dist(o.pos, b) > r || along(b, o.pos) * side < -b.length / 2) continue;
     n++;
   }
-  return Math.max(n, bankOf(d, side).transit.size);
+  // A pass counts for transitMaxS of march time (the 5.1 gate's measure: a wave still on a long approach does not close the door for good).
+  let passes = 0;
+  for (const p of bankOf(d, side).transit.values()) if (clock(world, world.time - p.at) <= ARBITER.transitMaxS) passes++;
+  return Math.max(n, passes);
 }
 
 const deckShareOf = (kind: DeckKind): number => (kind === 'pontoon' ? deckShare('pontoon') : 1);
@@ -635,7 +640,7 @@ function stage(world: World, d: Door, u: Unit, b: Deck, side: number, goal: V2, 
   }
   const spot = here ? null : best >= 0 ? k.slots[best] : roomFor(world, k, u, endOf(b, side));
   if (!here && !spot && overflowNear(world, k, u.pos) >= ARBITER.stage.overflowN) return false;
-  holds.set(u, { deck: d.deck, side, slot: best, at: { ...(spot ?? u.pos) }, goal: { ...goal }, why });
+  holds.set(u, { deck: d.deck, side, slot: best, at: { ...(spot ?? u.pos) }, goal: { ...goal }, why, weighedAt: world.time });
   if (here) atMouth.add(u);
   else atMouth.delete(u);
   k.queue.set(u.id, r);
@@ -684,6 +689,8 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
       return;
     }
     u.status = WAIT_STATUS;
+    const r0 = k.queue.get(u.id)!;
+    const atMouthWas = atMouth.has(u);
     // Keep it at its spot whatever re-routed it meanwhile.
     if (!u.dest || dist(u.dest, h.at) > ARBITER.stage.holdDriftM) walkToSlot(world, u, h.at);
     // 5.2: held for GOAL.waitS.gate without being served, its goal is reported blocked and it goes on by itself. A unit that breaks never waits.
@@ -694,6 +701,24 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
       return;
     }
     release(world, d, b, h.side);
+    // Still held, under the storm's count: every stage.reweighS it weighs the other decks again (the 5.1 queue re-choice,
+    // corridor.rechooseBridge, for a unit in the hold area: one deck's queue does not stand while the next deck is free).
+    if (ARBITER_AB.reweigh && holds.get(u) === h && (h.why === 'cap' || h.why === 'flow') && clock(world, world.time - h.weighedAt) >= ARBITER.stage.reweighS) {
+      h.weighedAt = world.time;
+      dropHold(world, u, h);
+      // Standing at its slot it has no route: the choice is made for the way over its own deck to its goal.
+      const path = u.path;
+      const idx = u.pathIdx;
+      u.path = [endOf(b, h.side), endOf(b, -h.side), h.goal];
+      u.pathIdx = 0;
+      if (!rechoose()) {
+        u.path = path;
+        u.pathIdx = idx;
+        holds.set(u, h);
+        k.queue.set(u.id, r0);
+        if (h.why && atMouthWas) atMouth.add(u);
+      }
+    }
     return;
   }
   if ((world.tick + u.id) % ARBITER.checkTicks !== 0 || !goal) return;
@@ -725,7 +750,7 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
   if (!why && firstRowBehind(world, k, b, ref.side, u, r)) why = 'order';
   // Nothing in its way; a unit that breaks; one already at the deck's mouth with only the count against it (not pulled back).
   if (!why || u.routing || (here && why !== 'far' && why !== 'direction')) {
-    book(world, d, b, ref.side, u, r, !why);
+    book(world, d, b, ref.side, u, r, !here);
     return;
   }
   if (!here && tried.get(u) !== ref.deck) {
