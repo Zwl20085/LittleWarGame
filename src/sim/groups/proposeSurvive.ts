@@ -129,7 +129,9 @@ function foesThere(c: Ctx): number {
 function tankInTheWay(c: Ctx): boolean {
   const { world, u, act } = c;
   const t = act?.tankId === undefined ? null : world.unitAlive(act.tankId);
-  if (!t || t.routing || !t.primary || !world.knows(u.owner, t) || antiTankNear(world, u)) return false;
+  if (!t || t.routing || !t.primary || !world.knows(u.owner, t)) return false;
+  // (help near counts only for him it keeps from running in the first place, an attacker: see avoidTank. Else he goes back and runs again)
+  if (c.task?.purpose === 'take' && antiTankNear(world, u)) return false;
   return segDist(t.pos, u.pos, act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
 }
 

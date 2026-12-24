@@ -46,10 +46,12 @@ describe('6.0 command6: the entry of a side', () => {
     setTask(w, g, { kind: 'hold', area: { a: { x: c.x + 1500, z: c.z - 200 }, b: { x: c.x + 1500, z: c.z + 200 }, depthM: 80 }, facing: 0, level: 3, byPlayer: true });
     for (let i = 0; i < 2 * w.tickHz; i++) step(m);
     if (groupPhase(g) === 'march') {
-      const legs = new Set(live.filter((id) => (w.units.get(id)?.hp ?? 0) > 0).map((id) => JSON.stringify(unitTaskOf(w, id)!.area)));
+      const legs = new Set(live.filter((id) => (w.units.get(id)?.hp ?? 0) > 0 && !g.exec?.detach?.[id]).map((id) => JSON.stringify(unitTaskOf(w, id)!.area)));
       expect(legs.size).toBe(1);
-      expect(unitTaskOf(w, live[0])!.purpose).toBe('move');
-      expect(inArea(c, unitTaskOf(w, live[0])!.area)).toBe(false);
+      // (who is out for a place finishes it and is not part of the column)
+      const first = live.find((id) => (w.units.get(id)?.hp ?? 0) > 0 && !g.exec?.detach?.[id])!;
+      expect(unitTaskOf(w, first)!.purpose).toBe('move');
+      expect(inArea(c, unitTaskOf(w, first)!.area)).toBe(false);
     }
     expect(GROUP_PARTY.of?.(w.units.get(live[0])!)).toBe(g.id);
     expect(groupCut(w, g)).toBe(false);

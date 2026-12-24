@@ -58,6 +58,8 @@ export const FORCE_IN = {
   /** A place a third hostile side is as near to as we are costs this much way (m) per such side; what an owner has opposite us counts this share of the entry's own enemy cost. */
   contestCostM: 1500,
   ownerShare: 0.25,
+  /** A place is defended by what is known to stand AT it: within this (m), the ground of a take task. Men passing by, or racing for it, do not defend it. */
+  takeAtM: 150,
   homeM: 900,
   /** So many known enemy units near the capital are a body. */
   homeBodyUnits: 4,
@@ -167,9 +169,14 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // HOME: the capital is a stretch of its own. What is known of the enemy near it is its hold, in full (nothing behind it).
   // (a BODY, not a sighting: a confirmed threat near it, or at least homeBodyUnits known within homeM. One scout takes no group and stops no economy.)
   let homeN = 0;
-  for (const u of world.units.values()) if (u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u) && dist(u.pos, world.hqPos(f.id)) <= FORCE_IN.homeM) homeN++;
+  let homeW = 0;
+  for (const u of world.units.values()) if (u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u) && dist(u.pos, world.hqPos(f.id)) <= FORCE_IN.homeM) { homeN++; homeW += u.def.costP + u.def.costM; }
   const homeBody = homeN >= FORCE_IN.homeBodyUnits || threatsOf(f).some((t) => dist(t.pos, world.hqPos(f.id)) <= FORCE_IN.homeM);
-  let home = homeBody ? strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM) : 0;
+  // (THE SAME ECONOMY AT HOME: what the body at the capital weighs, in the table's own measure, and not more; the
+  // capital's own garrison counts first, so only what it cannot carry is asked of the field force)
+  const garrison = groups.reduce((n, g) => n + (g.task?.kind === 'garrison' && dist(g.centre, world.hqPos(f.id)) <= FORCE_IN.homeM ? worthOf.get(g.id) ?? 0 : 0), 0);
+  const homeAll = homeBody ? homeW : 0;
+  let home = Math.max(0, homeAll - garrison);
   // (the forecast: a confirmed body within homeForecastM whose head points at the capital)
   for (const t of threatsOf(f)) {
     const c = world.hqPos(f.id);
@@ -328,14 +335,14 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     }
   }
   // places nobody holds, nearest to the capital first: as many as there are groups
-  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).slice(0, groups.length);
+  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, enemy: Object.values(led).reduce((n, r) => n + (r.p && dist(r.p, t.pos) <= FORCE_IN.takeAtM ? r.v : 0), 0) }));
   // a break-in: the confirmed threat that has gone deepest into our line; else a cut group to relieve
   let counter: PlanInput['counter'] = null;
   // (two arms closing: strike the WEAKER arm; one break-in: that one)
   const ins = threatsOf(f).filter((t) => t.level >= 2 && (t.inPocket ?? 0) > 0).sort((p, q) => p.inPocket - q.inPocket || p.id - q.id);
   if (ins.length > 0) counter = { pos: { ...ins[0].pos }, enemy: ins[0].inPocket };
   if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
-  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0, homeEnemy: home };
+  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0 || homeAll > 0, homeEnemy: Math.max(home, homeAll) };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   const style = planStyle(world, f);
   const frontage = (g: BattleGroup): number => { const sq = g.have?.infantry ?? 0; return Math.max(Math.ceil(sq / 2) * FORMATION.infantry.lateralM, sq > 0 ? 0 : (g.have?.tank ?? 0) * FORMATION.tank.lateralM, FORMATION.infantry.lateralM); };
@@ -417,6 +424,7 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
       if (g.task.go !== t.go) g.task.go = t.go; // (a flag, not a new task)
       // (what the task says besides its ground reaches the group too: how hard it is pressed, where it faces, where it may go back to; a changed way is a new revision)
       if (g.task.level !== t.level) g.task.level = t.level;
+      if (g.task.kind !== t.kind) g.task.kind = t.kind; // (hold / screen / pin on the same ground: the same task)
       if (g.task.facing !== t.facing) g.task.facing = t.facing;
       if (t.fallback) g.task.fallback = t.fallback; else delete g.task.fallback;
       continue;

@@ -71,6 +71,9 @@ export const FORCE = {
   slack: 0.5,
   /** An area is the same area while its ends moved less than this (m): the task's revision does not count up. */
   sameAreaM: 60,
+  /** Places no farther apart than this are one run for one `take` task, up to `takeRunMax` places (a squad each). */
+  takeLinkM: 600,
+  takeRunMax: 6,
   sameShare: 0.6,
   /** Armour on a hold costs this much more, on an attack this much less (m of way). */
   armourHoldM: 600,
@@ -155,6 +158,8 @@ export interface PlanMemory {
   /** Rear guard by turns and relief in place (handOver.ts), between the table and the register. */
   back?: import('./handOver').BackMemory;
   line?: import('./contractLine').HeldLine;
+  /** RUNS OF PLACES to occupy: neighbouring unowned places nobody is known to defend are one `take` row (its group goes in detachments, a squad a place). A run lives until its last place is ours. */
+  takeRuns?: { seq: number; runs: Record<number, number[]>; /** Places judged defended: from the look a body is known at them until nobody is known there (an event, not a count that trembles). */ defended?: Record<number, true> };
   /** Groups refitting: from `spent` until their strength is back (not until they stand somewhere). */
   refit?: Record<number, true>;
   /** Stretches whose group fell back: the line it holds now (the stretch is no longer held in its old place). */
@@ -163,6 +168,8 @@ export interface PlanMemory {
   failedForce?: Record<number, number>;
   /** The stretch the reserve stands behind. */
   resStretch: number | null;
+  /** Where the reserve stands, and the event that put it there (the stretch it stands behind, a break-in, a fallback): it moves on an event only, not with each recut of the line. */
+  resAt?: { key: string; p: V2 };
   /** The adapter's (forcePlanInput.ts): the stretches, the enemy seen per stretch, what each group was last told. */
   book?: StretchBook;
   enemyAt?: Record<number, { s: number; v: number; armour: boolean; /** Where it was last seen. */ p?: V2 }>;
@@ -184,7 +191,7 @@ export interface PlanInput {
   events?: readonly StretchEvent[];
   options: readonly OpOption[];
   /** Places nobody holds, nearest first: one group each. */
-  takes?: readonly { id: number; pos: V2 }[];
+  takes?: readonly { id: number; pos: V2; /** What is known to stand at it (worth): a defended place needs a body, an empty one a squad. */ enemy?: number }[];
   /** A break-in to strike (pos, the enemy inside), or a cut group to relieve. */
   counter?: { pos: V2; enemy: number; relief?: boolean } | null;
   /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
@@ -490,9 +497,52 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (st && !fell[sid]) fell[sid] = back(st.area, st.facing);
   }
   for (const k of Object.keys(fell).map(Number)) { const st = byStretch.get(k); if (!st || (dist(st.area.a, fell[k].a) <= FORCE.sameAreaM && dist(st.area.b, fell[k].b) <= FORCE.sameAreaM)) delete fell[k]; }
-  for (const s0 of stretches) {
+  // ONE SCREEN OVER A RUN OF QUIET STRETCHES. Adjacent stretches that want only their floor, in the same state (quiet,
+  // or threatened), that lie in one line (the joint no farther off the chord than the ground is deep) are ONE row of
+  // the table: one task, one area, the floors added. An attacked stretch, a shoulder, the home, the stretch of a
+  // break-in or of a fallback, and the entry of the operation with the stretches beside it stay rows of their own.
+  const runLead = new Map<number, number>();
+  const runOf = new Map<number, number[]>();
+  const rows: Stretch[] = [];
+  {
+    const cls = (s: Stretch): number => (s.threatened ? 1 : 0);
+    const ent = entries.filter((e): e is Stretch => !!e);
+    const nearEnd = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
+    const own = (s: Stretch): boolean => s.id < 0 || (s.attacked ?? s.threat >= 2) || !!s.shoulder || !!fell[s.id] || m.breakIn?.stretch === s.id || s.hold > s.floor + 1e-9 || dist(s.area.a, s.area.b) < 1 || ent.some((e) => e === s || nearEnd(e.area, s.area));
+    const used = new Set<number>();
+    for (const s of stretches) {
+      if (used.has(s.id)) continue;
+      used.add(s.id);
+      if (own(s)) { rows.push(s); continue; }
+      let a = s.area.a, b = s.area.b;
+      const idsRun = [s.id];
+      let floor = s.floor, enemy = s.enemy, depth = s.area.depthM;
+      for (;;) {
+        let ja = false;
+        const t = stretches.find((x) => {
+          if (used.has(x.id) || own(x) || cls(x) !== cls(s)) return false;
+          // (it joins at one end, and the new chord passes the joint within the depth of the ground)
+          for (const [end, far, atA] of [[a, b, true], [b, a, false]] as const) for (const [j, o] of [[x.area.a, x.area.b], [x.area.b, x.area.a]] as const) {
+            if (dist(end, j) <= FORCE.besideM && toSeg(end, { a: far, b: o, depthM: 0 }) <= Math.min(depth, x.area.depthM) && dist(far, o) > dist(far, end)) { ja = atA; return true; }
+          }
+          return false;
+        });
+        if (!t) break;
+        used.add(t.id);
+        idsRun.push(t.id);
+        const end = ja ? a : b;
+        const o = dist(end, t.area.a) <= dist(end, t.area.b) ? t.area.b : t.area.a;
+        if (ja) a = o; else b = o;
+        floor += t.floor; enemy += t.enemy; depth = Math.max(depth, t.area.depthM);
+      }
+      for (const id of idsRun) runLead.set(id, s.id);
+      if (idsRun.length > 1) runOf.set(s.id, idsRun);
+      rows.push(idsRun.length === 1 ? s : { ...s, area: { a: { ...a }, b: { ...b }, depthM: depth }, floor, hold: floor, enemy });
+    }
+  }
+  for (const s0 of rows) {
     const s = fell[s0.id] ? { ...s0, area: fell[s0.id] } : s0;
-    if (assault && entries.includes(s0)) continue; // (the entry stretch is held by the effort that goes through it)
+    if (assault && entries.some((e) => e?.id === s0.id)) continue; // (the entry stretch is held by the effort that goes through it)
     const hot = s.attacked ?? s.threat >= 2;
     holds.push(need({ key: `hold:${s.id}`, kind: 'hold', area: s.area, facing: s.facing, want: Math.max(s.hold, s.floor), floor: s.floor, level: hot ? 2 : 1, stretch: s.id, hot, why: s.shoulder ? 'plan.shoulder' : 'plan.hold', fallback: back(s.area, s.facing), ...(hot || s.shoulder ? {} : { donor: 3 }) }));
     if (s.shoulder) { const h = holds[holds.length - 1]; h.want = Math.max(h.want, slack + 1); h.floor = Math.max(h.floor, slack + 1); }
@@ -544,11 +594,45 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const behind = drawn ? drawn : kept && danger(kept) === worst ? kept : stretches.length > 0 ? [...stretches].sort((p, q) => danger(q) - danger(p) || q.enemy - p.enemy || p.id - q.id)[0] : null;
   m.resStretch = behind?.id ?? null;
   // (behind the capital there is nothing, often not even the map: its reserve stands at it)
-  const resAt: V2 = behind && behind.id < 0 ? mid(behind.area) : behind ? { x: mid(fell[behind.id] ?? behind.area).x - Math.cos(behind.facing) * 500, z: mid(fell[behind.id] ?? behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
+  const resNew: V2 = behind && behind.id < 0 ? mid(behind.area) : behind ? { x: mid(fell[behind.id] ?? behind.area).x - Math.cos(behind.facing) * 500, z: mid(fell[behind.id] ?? behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
+  const resKey = `${behind?.id ?? '-'}|${m.breakIn ? `${m.breakIn.stretch}${m.breakIn.answer}` : ''}|${behind && fell[behind.id] ? 'fell' : ''}`;
+  if (!m.resAt || m.resAt.key !== resKey) m.resAt = { key: resKey, p: resNew };
+  const resAt: V2 = m.resAt.p;
   const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 ? total * reserveShare : 0, level: 0, open: !second, why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
   // (a place is taken when it is ours: then it is no longer offered. Until then its group stays, and so does the need)
-  const takes = (inp.takes ?? []).map((t) => need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, donor: 4, why: 'plan.take' }));
+  // OCCUPYING A PLACE NOBODY DEFENDS IS A DETACHMENT'S JOB. Neighbouring unowned places with no known defender are ONE
+  // `take` row: one task, its area over all of them; the group that has it deals a squad to each. Only a place with a
+  // known defender is a row of its own and wants a body. While nothing is attacked or threatened anywhere (the start
+  // of a war) the takes are filled before the main effort and give nothing back: the army takes ground first.
+  const calm = !stretches.some((s) => (s.attacked ?? s.threat >= 2) || s.threatened);
+  const takes: Need[] = [];
+  {
+    const tr = (m.takeRuns ??= { seq: 1, runs: {} });
+    const all = new Map((inp.takes ?? []).map((t) => [t.id, t]));
+    const def = (tr.defended ??= {});
+    for (const t of inp.takes ?? []) { if ((t.enemy ?? 0) > slack) def[t.id] = true; else if ((t.enemy ?? 0) <= 0) delete def[t.id]; }
+    for (const k of Object.keys(def).map(Number)) if (!all.has(k)) delete def[k];
+    const defended = (t: { id: number }): boolean => !!def[t.id];
+    const inRun = new Set<number>();
+    for (const k of Object.keys(tr.runs).map(Number)) {
+      tr.runs[k] = tr.runs[k].filter((id) => all.has(id) && !defended(all.get(id)!));
+      if (tr.runs[k].length === 0) delete tr.runs[k]; else for (const id of tr.runs[k]) inRun.add(id);
+    }
+    for (const t of inp.takes ?? []) {
+      if (inRun.has(t.id)) continue;
+      if (defended(t)) { takes.push(need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: Math.max(slack + 1, (t.enemy ?? 0) * minRatio), level: 1, donor: 4, why: 'plan.take.defended' })); continue; }
+      const k = Object.keys(tr.runs).map(Number).find((r) => tr.runs[r].length < FORCE.takeRunMax && tr.runs[r].some((id) => dist(all.get(id)!.pos, t.pos) <= FORCE.takeLinkM));
+      if (k !== undefined) tr.runs[k].push(t.id); else tr.runs[tr.seq++] = [t.id];
+    }
+    for (const k of Object.keys(tr.runs).map(Number).sort((p, q) => p - q)) {
+      const ps = tr.runs[k].map((id) => all.get(id)!.pos);
+      let a = ps[0], b = ps[0];
+      for (const p of ps) for (const q of ps) if (dist(p, q) > dist(a, b)) { a = p; b = q; }
+      const depth = 150 + Math.max(0, ...ps.map((p) => toSeg(p, { a, b, depthM: 0 })));
+      takes.push(need({ key: `take:r${k}`, kind: 'take', area: { a: { ...a }, b: { ...b }, depthM: depth }, facing: 0, want: slack + 1, level: 1, ...(calm ? {} : { donor: 4 }), why: 'plan.take' }));
+    }
+  }
   const escorts = (inp.escorts ?? []).map((e) => need({ key: `escort:${e.id}`, kind: 'block', area: e.area, facing: e.facing, want: slack + 1, level: 1, donor: 1, why: 'plan.escort' }));
   const raids = (inp.raids ?? []).map((r) => need({ key: `raid:${r.id}`, kind: 'raid', area: r.area, facing: r.facing, want: slack + 1, level: 1, donor: 1, by: r.by, why: 'plan.raid' }));
   // THE COUNTER-ATTACK is a row of the table like any other: on a break-in the reserve attacks into it when it is
@@ -629,6 +713,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const spare = (d: Need): boolean => d.floor <= slack && !leaned.has(d) && !!watcher(d);
   // the order in which force is found
   for (const n of holds) if (n.hot) fill(n, Math.max(n.floor, slack + 1), false);
+  // (GROUND BEFORE THE LINE: after the attacked stretches the places are filled, then the quiet floors: at the start
+  // of a war nearly the whole army takes ground, and the line forms behind it)
+  for (const n of takes) fill(n, n.want, false);
   for (const n of holds) {
     if (n.hot || n.groups.length > 0) continue;
     const by = n.floor <= slack ? watcher(n) : undefined;
@@ -657,7 +744,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const attackFirst = leastAll > 0 && spareNow < mustAll + leastAll && spareNow >= leastAll && firstNeeds.reduce((x, n) => x + (n.least ?? 0) / minRatio, 0) * FORCE.pinValue + meanGroup * FORCE.initiative >= mustAll - (spareNow - leastAll);
   const hotMust = (): void => { for (const n of holds) if (n.hot) fill(n, must(n), true, true); };
   if (!attackFirst) hotMust();
-  for (const n of firstNeeds) if (!n.fixed) fill(n, n.want, true);
+  // (in the calm a defended place may have its body from the reserve; nothing else gives for a place)
+  // (GROUND BEFORE THE EFFORT: the places are filled first, and the main effort does not take their groups: only an
+  // attacked stretch does. In the calm a defended place may have its body from the reserve.)
+  for (const n of takes) fill(n, n.want, calm && n.why === 'plan.take.defended', false, [1]);
+  for (const n of firstNeeds) if (!n.fixed) fill(n, n.want, true, false, [1, 2, 3]);
   // (decision c: the second echelon makes the first whole again, in a row of its own)
   for (const n of feeds) fill(n, n.want, true);
   if (op) op.feed = false;
@@ -666,7 +757,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (reduce) fill(reduce, reduce.want, false);
   for (const n of holds) if (n.hot) fill(n, n.want, false, true);
   // (the stretches the player named are held in full before risk is taken elsewhere, nearest first)
-  for (const id of inp.prefer?.stretches ?? []) { const n = holds.find((h) => h.stretch === id); if (n && !n.hot) fill(n, n.want, true, true); }
+  for (const id of inp.prefer?.stretches ?? []) { const n = holds.find((h) => h.stretch === (runLead.get(id) ?? id)); if (n && !n.hot) fill(n, n.want, true, true); }
   // (a siege's ring, once the entry is taken: from what is free, the second echelon, the takes, the quiet stretches)
   if (assault) for (const n of blocks) fill(n, n.want, true);
   for (const n of takes) fill(n, n.want, false);
@@ -787,7 +878,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const n of needs) {
     if (n.groups.length === 0) continue;
     const wide = widened.get(n);
-    const whole: Need = wide ? { ...n, kind: 'screen', area: wide } : n;
+    // (a run of quiet stretches is screened: one task over the whole of it)
+    const whole: Need = wide ? { ...n, kind: 'screen', area: wide } : n.kind === 'hold' && n.stretch !== undefined && runOf.has(n.stretch) ? { ...n, kind: 'screen' } : n;
     const k = n.groups.length;
     const len = dist(whole.area.a, whole.area.b);
     const across = isOp(n) && n.key !== 'counter' && n.key !== 'relief' && len < 1 && n.echelon === 0;
@@ -870,7 +962,8 @@ function taskOf(m: PlanMemory, key: string, n: Need): GroupTask {
   // (ground that moved by less than its own depth is the same ground for those who stand in it)
   const same = Math.max(FORCE.sameAreaM, n.area.depthM);
   const moved = !old || (!along && (dist(old.a, n.area.a) > same || dist(old.b, n.area.b) > same));
-  const sig = `${n.kind}:${n.supports ?? ''}`;
+  // (hold, screen and pin are one standing on the same ground: the kind is read live by those who stand there, like the level)
+  const sig = `${n.kind === 'hold' || n.kind === 'screen' || n.kind === 'pin' ? 'line' : n.kind}:${n.supports ?? ''}`;
   const rec = !old ? { id: m.seq++, revision: 1, a: { ...n.area.a }, b: { ...n.area.b }, sig } : moved || old.sig !== sig ? { id: old.id, revision: old.revision + 1, a: moved ? { ...n.area.a } : old.a, b: moved ? { ...n.area.b } : old.b, sig } : old;
   m.tasks[key] = rec;
   // (an area that only trembled is given as it was: those below compare revisions, not coordinates)

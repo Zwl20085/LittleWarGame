@@ -712,23 +712,32 @@ the group's states and the force plan answers them.
 **One mission is the groups one supply point reaches** (`supplyMission.groupMissions`): groups fed the same way
 (for a party: of the same operation) whose middles stand within `SUPPLY_FEED.carryM` (240 m) of the first of them
 (the lowest id) are one mission, key `g<that id>`. With one mission per group every group of 11 on a massed front
-got two trucks of its own, which stood full beside each other. Two more rules for these missions: with no enemy
-near, a standing body's point is behind its MIDDLE (as a front's), not behind its rearmost units; and the trucks'
-lanes lie across the line capital - middle (the line the body's width is measured on), not across the last leg
-of the feed route.
+got two trucks of its own, which stood full beside each other. The mission's level (the share of trucks,
+`convoy.partyShare`) is that of the most urgent task among its groups.
 
-Lab, one run each, `--ab COMMAND6_AB.on=on` (old structure : groups; the supply lab keeps the register itself):
+What the labs showed, layer by layer (each was a cause of units left at 70 % beside full trucks):
 
-| Scene | trucks out, mean | delivered | units at 80 %+ at the end | mean ammunition at the end | worst group |
-|---|---|---|---|---|---|
-| supply-two-fronts (300 squads, 16 trucks) | 10.8 : 13.6 | 149 : 143 | 82 % : 75 % | 95 % : 93 % | 71 % |
-| supply-sustained-mixed (212 units, 40 trucks) | 11.0 : 14.1 | 509 : 490 | 99 % : 81 % | 99 % : 94 % | 70 % |
-| supply-in-contact (110 units, 20 trucks) | 5.7 : 6.8 | 79 : 62 | 91 % : 80 % | 96 % : 94 % | 80 % |
+| Layer | Fault | Rule now (missions of groups only) |
+|---|---|---|
+| register, first deal (`battleGroups.firstDeal`) | attached weapons went unit by unit to the largest gap: the last machine gun of a long line joined a group 510 m away, and that group's mission was 400 m wide | each weapon to the nearest group that lacks one of its sort, nearest pair first, every group its first before any its second |
+| mission's point (`supplyMission`) | behind the rearmost units of a deep body | behind its middle, as a front's |
+| trucks' lanes (`convoy.missionPoint`, `laneOf`) | across the last leg of the feed route, lane by truck number: four of six trucks on one spot | across the line capital - middle; the lane with the fewest trucks of the mission, kept while the truck has the mission |
+| reserve (`convoy.pickMission`) | every mission, even of 9 squads, drew the whole reserve of 4 loads | at most `SUPPLY_PLAN.reserveFills` (2) refills of its units (`Mission.capacity`) |
+| idle truck (`convoy.needyBeyond`) | stood full for good 80 to 130 m from squads at 70 %: beyond hand-over reach a unit takes only under `carryBelow`, and walks back only under `rearm_below` | an idle loaded truck goes beside the nearest unit of its mission that is short, out of contact and out of reach of every loaded truck, `safeM` from the known enemy |
 
-(One mission per group, before: 15.7 of 16 and 39.4 of 40 trucks out, 68 % and 73 % at 80 %+.) Every group has a
-mission in all three; trucks standing with cargo and handing nothing over: 0.0 to 0.1 on the mean in both
-structures. The groups still feed a little worse than the old front mission; the worst group in each scene is
-not examined yet.
+Lab (old structure : groups; `--ab COMMAND6_AB.on=on`; the supply lab keeps the register itself, gives a party's
+groups an `attack` task by hand and lets the real executor move them). The first two scenes have no fight and no
+random draw: their runs are identical whatever the seed; supply-in-contact is the mean of 3 seeds.
+
+| Scene | trucks out, mean | delivered | units at 80 %+ at the end | mean ammunition at the end |
+|---|---|---|---|---|
+| supply-two-fronts (300 squads, 16 trucks) | 10.8 : 11.8 | 149 : 165 | 82 % : 100 % | 95 % : 100 % |
+| supply-sustained-mixed (212 units, 40 trucks) | 11.0 : 14.7 | 509 : 510 | 99 % : 100 % | 99 % : 100 % |
+| supply-in-contact (110 units, 20 trucks, 3 seeds) | 6.2 : 6.0 | 83 : 69 | 96 % : 92 % | 98 % : 97 % |
+| supply-arm-advance (a party of 120 squads, 24 trucks; one run, measured before the last three rules) | 6.8 : 6.1 | 156 : 173 | 0 % : 13 % | 50 % : 65 % |
+
+Every group has a mission in all four. Open: in supply-arm-advance 8 % of the party's units stood at 0 % at the
+end, 240 to 320 m ahead of the nearest truck and not going back (the unit layer under `order6`).
 
 Test: tests/supply60.test.ts, "6.0 battle groups". Not measured in a war.
 

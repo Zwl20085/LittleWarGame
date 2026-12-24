@@ -46,6 +46,9 @@ export const PLACE = {
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
 const isFireTask = (c: Ctx): boolean => !isGun(c.u) && (c.task?.purpose === 'fireSupport' || c.task?.purpose === 'denyFoot' || c.task?.purpose === 'denyArmour');
 
+/** Rules whose own measurement is not in yet: off. `atWorks`: an anti-tank gun looks for a place against armour, works and guns only; `errand`: an engineer's job outside his area is his place while it lasts. */
+export const PLACE_AB = { atWorks: false, errand: false };
+
 /** What an anti-tank gun goes to a place for: armour, works, guns and crews. (At a squad it fires when he comes to it.) */
 const forAtGun = (e: Unit): boolean => armoured(e) || e.fixed || e.fortId !== null || e.def.kind === 'crew';
 
@@ -60,7 +63,7 @@ export function foesInReachOf(c: Ctx): Unit[] {
   // (a weapon of the group looks first at the enemies its lanes want held down: fireOrder.ts)
   const named = (c.task?.role === 'base' || c.task?.role === 'support') && u.def.id !== 'at_gun' ? namedBy(world, u.owner, c.task.groupId) : [];
   return world.spatial.queryOwners(mid.x, mid.z, dist(area.a, area.b) / 2 + reach.depthM, hostileMask(world, u.owner), SC)
-    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && (u.def.id !== 'at_gun' || forAtGun(e)) && world.knows(u.owner, e))
+    .filter((e) => e.hp > 0 && !yields(e) && e.rail?.stage !== 'aboard' && inArea(e.pos, reach) && (!armoured(e) || hasAntiTank(u)) && (!PLACE_AB.atWorks || u.def.id !== 'at_gun' || forAtGun(e)) && world.knows(u.owner, e))
     .sort((a, b) => Number(named.includes(b.id)) - Number(named.includes(a.id)) || dist(a.pos, mid) - dist(b.pos, mid) || a.id - b.id).slice(0, PLACE.foes);
 }
 
@@ -177,7 +180,7 @@ const hasErrand = ({ world, u }: Ctx): boolean => u.def.id === 'engineer' && (jo
 const place: Proposer = {
   by: 'place.area', kind: 'place',
   propose: (c) => {
-    if (hasErrand(c)) return null;
+    if (PLACE_AB.errand && hasErrand(c)) return null;
     if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);

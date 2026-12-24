@@ -19,6 +19,9 @@ import { createMatch, step } from '../../../src/sim/sim';
 import { hostileMask } from '../../../src/sim/spatial';
 import { taskOver } from '../../../src/sim/tasks';
 
+/** The corridor of an operation for the measure of its enemy: this far each side of the line from its entry to its ground (the plan's entry radius). */
+const AXIS_R = 400;
+const axisRec = new Map<number, { id: number; t0: number; a: { x: number; z: number }; b: { x: number; z: number }; priced: number; force: number; choice: string; go: string; goAt: number; contact: string; contactAt: number; in0: Set<number>; all0: Map<number, { d: number; task: string; v: number }> }>();
 const churnWas = new Map<number, { unitLooks: number; by: Record<string, number> }>();
 import type { Unit } from '../../../src/sim/types';
 
@@ -158,6 +161,53 @@ while (w.time < until && !w.result) {
     for (const f of w.factions) {
       if (f.alive && w.time >= next - 1) lastIn.set(f.id, forceInput(w, f));
       const op = f.forcePlan?.op;
+      // THE ENEMY ON THE AXIS, known and true, at the choice, at go, at first contact and at the end; and who came between.
+      // (the trace reads the truth; the plan does not)
+      {
+        const led = f.forcePlan?.enemyAt ?? {};
+        const val = (u: { def: { costP: number; costM: number } }): number => u.def.costP + u.def.costM;
+        const seg = (p: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }): number => { const dx = b.x - a.x, dz = b.z - a.z; const l2 = dx * dx + dz * dz; const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0; return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t); };
+        const taskNow = (owner: number, id: number): string => { const g = groupsOf(w, owner).find((x) => x.members.includes(id)); return g ? `${g.task?.kind ?? 'none'}${g.task?.opId !== undefined ? '(op)' : ''}` : 'no group'; };
+        const cur = axisRec.get(f.id);
+        const measure = (r: NonNullable<typeof cur>): { known: number; truth: number; in: Set<number> } => {
+          let known = 0, truth = 0; const inside = new Set<number>();
+          for (const u of w.units.values()) if (u.hp > 0 && w.isHostile(f.id, u.owner) && seg(u.pos, r.a, r.b) <= AXIS_R) { truth += val(u); inside.add(u.id); }
+          for (const [k, e] of Object.entries(led)) if (e.p && seg(e.p, r.a, r.b) <= AXIS_R && w.units.get(Number(k))) known += e.v;
+          return { known, truth, in: inside };
+        };
+        const fmt = (x: { known: number; truth: number }): string => `known ${Math.round(x.known)} true ${Math.round(x.truth)}`;
+        if (cur && (!op || op.option.id !== cur.id)) {
+          const end = measure(cur);
+          const ended = (f.forcePlan?.ended ?? []).slice(-1)[0];
+          const came: Record<string, number> = {};
+          for (const id of end.in) {
+            if (cur.in0.has(id)) continue;
+            const u = w.units.get(id)!;
+            const was = cur.all0.get(id);
+            const k = !was ? `side ${u.owner}: NEW since the choice (replacement), now ${taskNow(u.owner, id)}` : `side ${u.owner}: was ${was.task} ${Math.round(was.d / 100) * 100} m off, now ${taskNow(u.owner, id)}`;
+            came[k] = (came[k] ?? 0) + val(u);
+          }
+          let left = 0; for (const id of cur.in0) { const u = w.units.get(id); if (!u || u.hp <= 0) left += cur.all0.get(id)?.v ?? 0; }
+          say(`  AXIS side ${f.id} #${cur.id} ${ended?.id === cur.id ? ended.reason : 'changed'} after ${Math.round(w.time - cur.t0)} s | priced ${Math.round(cur.priced)} first echelon ${Math.round(cur.force)} | choice: ${cur.choice} | go${cur.go ? ` t+${cur.goAt}: ${cur.go}` : ': never'} | contact${cur.contact ? ` t+${cur.contactAt}: ${cur.contact}` : ': never'} | end: ${fmt(end)} | of those there at the choice, dead ${Math.round(left)}`);
+          say(`       came between: ${Object.entries(came).sort((p, q) => q[1] - p[1]).slice(0, 8).map(([k, v]) => `${Math.round(v)} ${k}`).join(' ; ') || 'nobody'}`);
+          axisRec.delete(f.id);
+        }
+        if (op && !axisRec.has(f.id)) {
+          const o = op.option;
+          const r = { id: o.id, t0: w.time, a: { ...o.entry }, b: { ...(o.ground ?? o.axis[o.axis.length - 1]) }, priced: o.enemy, force: op.force ?? 0, choice: '', go: '', goAt: 0, contact: '', contactAt: 0, in0: new Set<number>(), all0: new Map<number, { d: number; task: string; v: number }>() };
+          const m0 = measure(r);
+          r.choice = fmt(m0); r.in0 = m0.in;
+          for (const u of w.units.values()) if (u.hp > 0 && w.isHostile(f.id, u.owner)) r.all0.set(u.id, { d: seg(u.pos, r.a, r.b), task: taskNow(u.owner, u.id), v: val(u) });
+          axisRec.set(f.id, r);
+        }
+        const r = axisRec.get(f.id);
+        if (r && op) {
+          const mine = groupsOf(w, f.id).filter((g) => g.task?.opId === r.id && g.task.kind === 'attack' && (g.task.echelon ?? 0) === 0);
+          if (!r.force && op.force) r.force = op.force;
+          if (!r.go && mine.some((g) => g.task?.go)) { r.go = fmt(measure(r)); r.goAt = Math.round(w.time - r.t0); }
+          if (!r.contact && mine.some((g) => g.state === 'engaged')) { r.contact = fmt(measure(r)); r.contactAt = Math.round(w.time - r.t0); }
+        }
+      }
       const sig = op ? `${op.option.kind}#${op.option.id}/${op.phase}` : '-';
       if ((opSeen.get(f.id) ?? '-') !== sig) { say(`  [t=${w.time.toFixed(0)}] side ${f.id} operation: ${opSeen.get(f.id) ?? '-'} -> ${sig}${!op && f.forcePlan?.failed ? ` (failed: ${Object.keys(f.forcePlan.failed).join(',') || '-'})` : ''}`); opSeen.set(f.id, sig); }
     }

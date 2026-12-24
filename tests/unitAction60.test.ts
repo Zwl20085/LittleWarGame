@@ -3,7 +3,7 @@ import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/cont
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
 import { nameEnemy, orderedTarget } from '../src/sim/groups/fireOrder';
-import { foesInReachOf } from '../src/sim/groups/proposePlace';
+import { foesInReachOf, PLACE_AB } from '../src/sim/groups/proposePlace';
 import { look } from '../src/sim/groups/unitContext';
 import { assignJob, dropJob } from '../src/sim/structures';
 import { supplyTick } from '../src/sim/supply';
@@ -15,7 +15,7 @@ import { at, clear, openField, run, squad, work, type Field } from './fixtures/f
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData());
 beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
+afterEach(() => { COMMAND6_AB.on = false; Object.assign(PLACE_AB, { atWorks: false, errand: false }); });
 
 let rev = 1;
 const give = (u: Unit, purpose: UnitPurpose, area: Area, facing = 0): void => { u.order6 = { groupId: 1, role: purpose === 'take' ? 'assault' : 'line', purpose, area, facing, revision: rev++ }; };
@@ -132,6 +132,7 @@ describe('6.0 unitAction: fight', () => {
   });
 
   it('an anti-tank gun without armour to shoot at goes for guns and works, not for foot far off', () => {
+    PLACE_AB.atWorks = true;
     const g = squad(f, 0, 'at_gun', at(f, -100));
     give(g, 'fireSupport', line(-60, -50, 50, 60));
     const foot = squad(f, 1, 'infantry', at(f, 30, 30));
@@ -294,6 +295,7 @@ describe('6.0 fire orders (groups/fireOrder.ts)', () => {
 
 describe('6.0 unitAction: engineers', () => {
   it("an engineer's job outside his area is his place while it lasts; then his area calls him back", () => {
+    PLACE_AB.errand = true;
     const u = squad(f, 0, 'engineer', at(f, 60));
     give(u, 'standBy', disc(at(f, -60), 30));
     const fort = work(f, 0, 'trench', at(f, 62), 0);

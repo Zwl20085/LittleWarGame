@@ -444,31 +444,38 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.state).toBe('done');
   });
 
-  it('an echelon that clears, enemy met before the objective: base and lanes are laid on him, then on the objective when he is gone', () => {
-    const s = scene({ infantry: 9, mg: 1 }, { x: -50, z: 0 });
-    const foe = { at: { x: 250, z: 30 }, value: 100 };
-    s.enemy.push(foe);
-    const near = (from: V2): V2 | null => (s.enemy.length ? [...s.enemy].sort((p, q) => Math.hypot(p.at.x - from.x, p.at.z - from.z) - Math.hypot(q.at.x - from.x, q.at.z - from.z))[0].at : null);
-    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: (_o, from) => near(from) };
+  it('an echelon that clears SWEEPS its area: the base is laid on an enemy met before it, the lanes stay on the area; every known enemy on it is an objective, one lane each, the nearest first; none left is done', () => {
+    const s = scene({ infantry: 6, mg: 1 }, { x: -50, z: 0 });
+    const before = { at: { x: 250, z: 30 }, value: 100 };
+    s.enemy.push(before);
+    const on = (area: Area, margin = 0): V2[] => s.enemy.filter((e) => inArea(e.at, { ...area, depthM: area.depthM + margin })).map((e) => e.at);
+    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: (_o, from, area, margin) => on(area, margin).sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0] ?? null, enemiesOn: (_o, area) => on(area) };
     attack(s, { go: true, echelon: 1 });
-    for (const m of s.ms.values()) m.contact = true;
     look(s);
-    // the assault's lanes lie across the axis through the enemy, 350 m short of the objective; the base within the MG's reach of HIM
-    for (const t of tasks(s).values()) if (t.role === 'assault') expect(t.area.a.x).toBeCloseTo(250);
+    for (let k = 0; k < 6 && groupPhase(s.g) !== 'assault'; k++) { arrive(s); look(s); }
+    for (const t of tasks(s).values()) if (t.role === 'assault') expect(t.area.a.x).toBeCloseTo(600);
     for (const t of tasks(s).values()) if (t.role === 'base') expect(t.area.a.x).toBeLessThan(250);
-    const lanesBefore = new Map([...tasks(s)].filter(([, t]) => t.role === 'assault').map(([id, t]) => [id, t.area.a.z]));
-    for (const m of s.ms.values()) m.pos = { x: 250, z: m.pos.z };
-    look(s);
-    expect(s.g.state).toBe('engaged'); // not done: the objective is further on
-    // he is gone: the same seats in the same lanes, now on the objective
+    // two enemies are known on the area: two squads go for them, each for the one nearest to it; the others keep their lanes
     s.enemy.length = 0;
+    const e1 = { at: { x: 600, z: -140 }, value: 100 };
+    const e2 = { at: { x: 640, z: 120 }, value: 100 };
+    s.enemy.push(e1, e2);
+    arrive(s, (id) => s.orders.get(id)!.role === 'assault');
     look(s);
-    for (const [id, t] of tasks(s)) if (t.role === 'assault') { expect(t.area.a.x).toBeCloseTo(600); expect(t.area.a.z).toBeCloseTo(lanesBefore.get(id)!); }
-    // (the base is never ahead of the lanes, and moves up when they have passed its reach)
-    for (const m of s.ms.values()) m.pos = { x: 590, z: m.pos.z };
-    s.enemy.push({ at: { x: 600, z: 0 }, value: 100 });
+    const hunters = [...tasks(s)].filter(([, t]) => t.role === 'assault' && t.area.depthM === GROUP_EXEC.areaMinM && t.area.a.x === t.area.b.x && t.area.a.z === t.area.b.z && (Math.hypot(t.area.a.x - 600, t.area.a.z + 140) < 1 || Math.hypot(t.area.a.x - 640, t.area.a.z - 120) < 1));
+    expect(hunters.length).toBe(2);
+    expect(new Set(hunters.map(([, t]) => t.area.a.z)).size).toBe(2);
+    expect(s.g.state).not.toBe('done');
+    const r = revs(s);
     look(s);
-    for (const t of tasks(s).values()) if (t.role === 'base') { expect(t.area.a.x).toBeLessThan(590); expect(600 - t.area.a.x).toBeLessThanOrEqual(320); }
+    expect(revs(s)).toBe(r);
+    // one is gone: its hunter goes back to its lane; both gone: swept, done
+    s.enemy.splice(0, 1);
+    look(s);
+    expect([...tasks(s).values()].filter((t) => t.role === 'assault' && Math.hypot(t.area.a.x - 600, t.area.a.z + 140) < 1 && t.area.a.z === t.area.b.z).length).toBe(0);
+    s.enemy.length = 0;
+    look(s); arrive(s); look(s);
+    expect(s.g.state).toBe('done');
   });
 
   it('a new revision of the area does not send an assaulting group back to gather', () => {
@@ -736,6 +743,46 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.exec!.named).toBeUndefined();
   });
 
+  it('detachments to places: one squad to each undefended place on its ground, back when it is ours; the body is judged and marches without them; a take over a run of places deals one squad each', () => {
+    const s = scene({ infantry: 8, mg: 1 });
+    const open = [{ pos: { x: -100, z: 200 }, r: 80 }, { pos: { x: 50, z: -250 }, r: 80 }];
+    s.view = { ...s.view, time: 0, member: s.view.member, prizes: (_o, area) => open.filter((p) => inArea(p.pos, area)) };
+    s.g.task = task('hold', line(0, 300, 250));
+    look(s); arrive(s); look(s);
+    const out = (): [number, UnitTask][] => [...tasks(s)].filter(([, t]) => t.purpose === 'take' && t.area.depthM === 80);
+    expect(out().length).toBe(2);
+    expect(new Set(out().map(([, t]) => t.area.a.z))).toEqual(new Set([200, -250]));
+    // (the depth and the reserve go first, the line stays)
+    for (const [id] of out()) expect(['depth', 'reserve']).toContain(s.g.exec!.seats[id].role);
+    arrive(s); look(s);
+    expect(s.g.state).toBe('ready'); // in place, though two are out
+    // a new task far away: the body marches and arrives without them; they finish their places
+    const away = out().map(([id]) => id);
+    s.g.task = task('hold', line(2000, 300, 100));
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    for (const id of away) expect(s.orders.get(id)!.purpose).toBe('take');
+    for (let k = 0; k < 12 && groupPhase(s.g) === 'march'; k++) { arrive(s, (id) => !away.includes(id)); look(s); }
+    expect(groupPhase(s.g)).toBe('stand');
+    // the places are ours: they come back to their seats
+    open.length = 0;
+    look(s);
+    for (const id of away) { expect(s.orders.get(id)!.purpose).not.toBe('take'); expect(s.orders.get(id)!.area.a.x).toBeGreaterThan(1500); }
+    // take over a run of three places: one squad each, done when none is left
+    const t = scene({ infantry: 5 });
+    const run = [{ pos: { x: 500, z: -300 }, r: 80 }, { pos: { x: 500, z: 0 }, r: 80 }, { pos: { x: 500, z: 300 }, r: 80 }];
+    t.view = { ...t.view, time: 0, member: t.view.member, prizes: (_o, area) => run.filter((p) => inArea(p.pos, area)), prize: (_o, area) => run.find((p) => inArea(p.pos, area)) ?? null };
+    t.g.task = task('take', { a: { x: 500, z: -300 }, b: { x: 500, z: 300 }, depthM: 150 });
+    look(t);
+    for (let k = 0; k < 8; k++) { arrive(t); look(t); }
+    expect([...tasks(t).values()].filter((o) => o.purpose === 'take' && o.area.depthM === 80).length).toBe(3);
+    expect(t.g.state).toBe('ready');
+    expect(t.g.reason).toBe('reason.group.taking');
+    run.length = 0;
+    look(t); arrive(t); look(t);
+    expect(t.g.state).toBe('done');
+  });
+
   it('exploit waits for go like an attack and gathers short of the objective; it does not march up to it in column', () => {
     const s = scene({ infantry: 6, light_tank: 2 }, { x: -900, z: 0 });
     s.g.task = task('exploit', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], go: false });
@@ -779,7 +826,7 @@ describe('6.0 groupExec: an attacking group', () => {
       expect(set.size).toBe(1);
       const t = [...tasks(second).values()][0];
       expect(t.purpose).toBe('move');
-      expect(t.area.a.z).toBeCloseTo(0);
+      expect(Math.abs(t.area.a.z)).toBeLessThan(20); // (from where it stands onto the axis)
       expect(t.area.depthM).toBeLessThanOrEqual(GROUP_EXEC.legR);
       if (Math.abs(t.area.a.x - 600) < 1) passed = true;
       arrive(second);
