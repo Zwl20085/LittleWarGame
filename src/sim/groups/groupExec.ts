@@ -2,6 +2,7 @@ import { CAPTURE_TASK } from '../rearTable';
 import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
 import { firstCrossing } from '../terrainai';
+import { raidUnfinished } from './raidInput';
 import { rearCall } from './rearAnswer';
 import { unitValue } from '../strength';
 import { enemyNear } from '../theatreq';
@@ -991,6 +992,7 @@ export function worldView(world: World): ExecView {
       return out.sort((p, q) => p.r - q.r || p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
     rear: (owner, id) => rearCall(world, owner, id),
+    unfinished: (owner, area) => raidUnfinished(world, owner, area),
     // (a hostile capital first, then the places; the nearest to the middle of the area)
     prize(owner, area) {
       const m = mid(area);
