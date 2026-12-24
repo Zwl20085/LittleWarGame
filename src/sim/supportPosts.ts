@@ -27,6 +27,8 @@ export const SUPPORT = {
   mg: 2,
   at: 1,
   atArmour: 2,
+  /** The AT gun's place is chosen by what it sees (`atPost`). False: the quotas stand, the gun takes the support place of the line as before stage E 4.3. */
+  atPlace: true,
   /** Enemy armour the side knows of within this of the sector's middle, in front of it (m). */
   armourM: 700,
   /** Tank ground: these bearings off the facing (deg) at these distances (m); a sample counts when a medium tank can stand there and it is seen from the place. */
@@ -155,6 +157,7 @@ export function atCandidates(world: World, s: Place): readonly { at: V2; score: 
  * `cur` when the gun is set there and the best is not better by `betterBy`. Null: no candidate (the caller's own rule).
  */
 export function atPost(world: World, s: Place, i: number, cur: V2 | undefined): V2 | null {
+  if (!SUPPORT.atPlace) return null;
   const list = atCandidates(world, s);
   if (list.length === 0) return null;
   const picked: { at: V2; score: number }[] = [];

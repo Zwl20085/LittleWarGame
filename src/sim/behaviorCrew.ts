@@ -129,7 +129,8 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   // Round 4: on the axis of the group's fight, inside range of the enemy mass (crewai.ts).
   // 2.1: on a binding line order the crew takes its slot on the ordered line.
   // 6.0: a mission's crew stands where its mission says, or at the place near by it took itself (crewHold.crewStand).
-  const post = crewStand(u) ?? (stormOn() && !boundLine(s) ? crewPost(world, u, s) : null);
+  const hot = stormOn() && !boundLine(s) ? crewPost(world, u, s) : null;
+  const post = crewStand(u, hot) ?? hot;
   const want = post ?? slot ?? behind(world, u, front, homeFor(world, u), back);
   const off = post || slot ? { x: 0, z: 0 } : spread(u, 25);
   const pos = { x: want.x + off.x, z: want.z + off.z };

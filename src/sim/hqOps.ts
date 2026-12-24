@@ -141,11 +141,15 @@ export const HQ_OPS = {
  *   mainShare, mainMaxUnits, massWithinM   the size of the main effort and how far its force is fetched from
  *   extraOps, extraMains                    operations and main efforts above the table (hqOps.maxByForce, AXES.max)
  *   formMaxS                                the longest an arm assembles (drawnAxis)
+ *   formShare                               x AXIS.formBodyShare: the share of the arm that must be gathered before it starts; the rest
+ *                                           follows in echelons as it arrives (drawnAxis)
+ *   cols                                    the widest block of a party, in columns (frontslots.partyBlock): a larger arm fights on a wider front
  *   goRatio                                 the local ratio at which a party goes in (frontslots.partyPush)
  *   lostShare                               the arm is given up when fewer than this share of its need are left (drawnAxis)
  *   targetMaxM, exploitM, carryMax          how deep the objective lies, and how often the effort carries on
  *   blockedCancelS                          how long a blocked arm is left before it is recalled
  *   quietAt                                 from this boldness the quiet blocks of the line keep no local reserve
+ *   frontsGoAt                              from this boldness the ordinary fronts attack beside the operations
  * Off (`on` false) or at parity every reader has its old value.
  */
 export const BOLD = {
@@ -160,6 +164,8 @@ export const BOLD = {
   extraOps: [0, 2] as [number, number],
   extraMains: [0, 2] as [number, number],
   formMaxS: [90, 45] as [number, number],
+  formShare: [1, 0.5] as [number, number],
+  cols: [12, 24] as [number, number],
   goRatio: [1.1, 0.9] as [number, number],
   lostShare: [0.25, 0.1] as [number, number],
   targetMaxM: [1300, 3000] as [number, number],
@@ -167,8 +173,15 @@ export const BOLD = {
   carryMax: [2, 6] as [number, number],
   blockedCancelS: [60, 150] as [number, number],
   quietAt: 0.4,
+  /**
+   * From this boldness (2.5 : 1 is 0.72) THE WHOLE ARMY MOVES: the ordinary fronts attack beside the HQ's operations
+   * instead of waiting in depth for them (sectorAxis.frontMayAttack; an envelopment still makes them wait until it
+   * is sealed: envelopTable.ts). 9: never. Lab line-3to1-depth, 8 seeds: with the HQ's operations running and the
+   * fronts waiting, West was 462 m deep at 180 s; with the HQ idle "for a threat" and its fronts attacking, 795 m.
+   */
+  frontsGoAt: 0.7,
 };
-export type BoldKey = 'mainShare' | 'mainMaxUnits' | 'massWithinM' | 'extraOps' | 'extraMains' | 'formMaxS' | 'goRatio' | 'lostShare' | 'targetMaxM' | 'exploitM' | 'carryMax' | 'blockedCancelS';
+export type BoldKey = 'mainShare' | 'mainMaxUnits' | 'massWithinM' | 'extraOps' | 'extraMains' | 'formMaxS' | 'formShare' | 'cols' | 'goRatio' | 'lostShare' | 'targetMaxM' | 'exploitM' | 'carryMax' | 'blockedCancelS';
 /** Boldness 0..1 for the figure own / enemy. */
 export function boldnessOf(total: number): number {
   if (!BOLD.on) return 0;

@@ -24,7 +24,7 @@ export const FIRE = {
     defensive: { priority: 80, rounds: 4, everyS: 0, maxS: 60, reserve: 0 },
     rolling: { priority: 70, rounds: 12, everyS: 12, maxS: 180, reserve: 3 },
     preparation: { priority: 60, rounds: 6, everyS: 0, maxS: 75, reserve: 3 },
-    counterBattery: { priority: 50, rounds: 3, everyS: 0, maxS: 60, reserve: 2 },
+    counterBattery: { priority: 50, rounds: 6, everyS: 0, maxS: 60, reserve: 2 },
     interdiction: { priority: 20, rounds: 4, everyS: 25, maxS: 90, reserve: 3 },
   } as Record<FireKind, FireRow>,
   /** The board is looked at every stepS, the group is made up and its posts are laid again every groupS. */
@@ -37,7 +37,7 @@ export const FIRE = {
   twoFrom: 6,
   playerGuns: 4,
   gunGapM: 40,
-  /** A battery's post (it must reach the ground 150 m before its sector, the first one's that entryM before the tail of our main effort): this far behind the stand line of its sector (m), off it by up to sideM, so far from ground the enemy holds, from the other battery and from a road (a wish). It moves at most every moveS and only when its task is out of reach x range, and away from targets of its own only for a main effort of ours. */
+  /** A battery's post (it must reach the ground 150 m before its sector, the first one's that entryM before the tail of our main effort): this far behind the stand line of its sector (m), off it by up to sideM, so far from ground the enemy holds, from the other battery and from a road (a wish). It moves at most every moveS and only when its task is out of reach x range, and only when none of its guns has had a target for quietS. */
   backM: [200, 260, 320] as readonly number[],
   sideM: [0, -120, 120, -240, 240] as readonly number[],
   enemyM: 150,
@@ -79,12 +79,21 @@ export const FIRE = {
   defHalfM: 20,
   defNearM: 300,
   defRestS: 45,
+  /**
+   * WHAT IS WORTH A MISSION (the HQ's; the player may shell what he likes). The rules of a gun's own aim hold (artilleryAim.steadyWorth):
+   * a broken or withdrawing squad counts nothing, one on the move half; vehicles count nothing. A defensive, preparing or rolling
+   * mission opens at massWorth of them, and no round of the first two is laid where less than pointWorth is known within pointM.
+   */
+  massWorth: 2,
+  pointWorth: 1,
+  pointM: 45,
   flightS: 10,
   /** PREPARATION: opened when this share of a main effort is within prepTailM of its tail (before drawnAxis calls it ready: AXIS.formBodyShare); known enemies within prepNearM of its way, the prepSpots best of them; H-hour waits prepS, never more than prepMaxS after the body is ready (owner default 5). */
   prepPresent: 0.45,
   prepTailM: 200,
   prepNearM: 150,
   prepSpots: 3,
+  prepMassM: 60,
   prepS: 45,
   prepMaxS: 60,
   /** ROLLING: a line rollWideM wide this far ahead of the foremost squad (seen / map fire), only where a known enemy is within rollEnemyM of it; it ends rollStopM before the far side of the objective, or when the party halts for rollHaltS. */
@@ -94,8 +103,8 @@ export const FIRE = {
   rollEnemyM: 150,
   rollStopM: 80,
   rollHaltS: 30,
-  /** COUNTER-BATTERY: a circle of the fix's own error; one fix is not shelled again for cbRestS. */
-  cbR: 60,
+  /** COUNTER-BATTERY: a circle round the fix (its error is up to 60 m each way); one fix is not shelled again for cbRestS. Four guns at three, 40 missions each: 6 rounds in 30 m kill 0.50 of a gun and take 36 % of their strength, 3 rounds in 60 m 0.07 and 20 %. */
+  cbR: 30,
   cbRestS: 60,
   cbAskS: 10,
   /** INTERDICTION: after quietS with nothing to shoot at, with more than this share of a load; the enemy's feed route is asked every routeS; a bridge within routeKeepM of a planned way of our own is left alone (owner default 7). */
@@ -109,8 +118,12 @@ export const FIRE = {
   beatenS: 20,
 } as const;
 
-/** A/B switches (lab: `--ab FIRE_AB=off`, `--ab FIRE_AB.preparation=off` ...). `on` off: no group, no missions at all, the player's included. */
-export const FIRE_AB = { on: true, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
+/** A/B switches (lab: `--ab FIRE_AB=off`, `--ab FIRE_AB.preparation=off` ...). `on` off: no group, no missions at all, the player's included.
+ * `hq`: the standing group and the missions the HQ opens by itself. SHIPS OFF: with the guns' own rules of aim (2026-12-24) such a
+ * mission rarely finds a mass, and a counter-battery one never a gun in range; it does no harm and no good yet (docs/STAGE_E_SPEC.md 5.10).
+ * Off, the guns pick their targets as ever and a battery is made up only for the player's barrage.
+ */
+export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
 
 /** Lab / test counters (reset by the caller): missions opened, rounds fired and missions refused, by kind or reason. */
 export const FIRE_COUNT = { opened: {} as Record<string, number>, rounds: {} as Record<string, number>, refused: {} as Record<string, number>, tooNear: 0, holdS: 0, holds: 0 };

@@ -1,3 +1,4 @@
+import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution, selectTarget } from './combat';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
@@ -69,6 +70,19 @@ export function placeSigma(range: number, seen: boolean, spotted: boolean, n: nu
   return base * FIRE.repeatSigma[Math.min(n, FIRE.repeatSigma.length - 1)] * (spotted ? DISPERSION.reconMul : 1);
 }
 
+const SC_WORTH: Unit[] = [];
+/** Enemy foot known to side `f` within `r` of `p`, as targets for shells: standing 1, moving ARTY_AIM.movingWorth, broken or withdrawing 0. */
+export function worthNear(world: World, f: number, p: V2, r: number): number {
+  let n = 0;
+  for (const o of world.spatial.queryOwners(p.x, p.z, r * 1.5, hostileMask(world, f), SC_WORTH)) {
+    if (o.hp <= 0 || o.def.kind === 'vehicle') continue;
+    const k = steadyWorth(o);
+    const at = k > 0 ? placeOf(world, f, o) : null;
+    if (at && dist(at, p) <= r) n += k;
+  }
+  return n;
+}
+
 /** Metres to be kept from own troops (howitzerSafeM + the 95 % ring of the scatter). */
 export const safeM = (sigma: number): number => TACTICS.howitzerSafeM + DISPERSION.ninetyFiveFactor * sigma;
 const friendMask = (world: World, f: number): number => ((1 << world.factions.length) - 1) & ~hostileMask(world, f);
@@ -104,7 +118,7 @@ export function clearOfOwn(world: World, f: number, s: FireShape, r: number): Fi
 /** A howitzer the group may have. */
 const eligible = (u: Unit): boolean => u.def.id === 'howitzer' && u.hp > 0 && !u.fixed && !u.routing && !u.manual && !u.spearhead && u.opRole === 'line' && u.fortId === null && !u.rail && u.behavior !== 'evacuate';
 
-/** Guns in the group of a side with `n` howitzers; `asked`: the player has a mission, so a small one will do. */
+/** Guns in the group of a side with `n` howitzers; `asked`: the player has a mission, so a small one will do. With FIRE_AB.hq off there is a group only then. */
 export function groupSize(n: number, asked: boolean): number {
   const g = Math.min(FIRE.groupMax, Math.round(n * FIRE.share));
   if (g >= FIRE.groupMin) return g;
@@ -113,7 +127,7 @@ export function groupSize(n: number, asked: boolean): number {
 
 const playersNow = (world: World, b: FireBoard): boolean => world.time < b.playerUntil || b.missions.some((m) => m.kind === 'player' && missionLive(m));
 /** May the HQ open missions of its own now? */
-export const hqFires = (world: World, b: FireBoard): boolean => b.auto && !playersNow(world, b);
+export const hqFires = (world: World, b: FireBoard): boolean => FIRE_AB.hq && b.auto && !playersNow(world, b);
 
 const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length });
 
@@ -121,7 +135,7 @@ const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.
 function formGroup(world: World, f: Faction, b: FireBoard): void {
   const pool = world.unitsOf(f.id).filter((u) => eligible(u) && (!u.intent || u.intent.owner === 'sector' || u.intent.owner === 'reserve' || u.intent.owner === 'fire'));
   const asked = playersNow(world, b);
-  let want = groupSize(pool.length, asked);
+  let want = FIRE_AB.hq || asked ? groupSize(pool.length, asked) : 0;
   const have = (): number => b.batteries.reduce((n, t) => n + t.guns.length, 0);
   for (const t of b.batteries) {
     for (const u of alive(world, t.guns)) if (!eligible(u) && ownedBy(u, 'fire')) transfer(u, null, 'unfit');
@@ -244,13 +258,12 @@ function layPosts(world: World, f: Faction, b: FireBoard): void {
       // (a gun is moved for a target the battery's place reaches; until the battery may move, each stays where it is)
       aimOf = target;
       const d = dist(at, target);
-      const due = !t.post || (overrun && world.time - t.movedAt >= FIRE.groupS * 4) || (world.time - t.movedAt >= FIRE.moveS && (d > range * FIRE.reach || d < us[0].primary!.minRange) && (entry !== null || world.time - t.quietAt >= FIRE.quietS) && !missionOf(b, t.mission) && !b.batteries.some((o) => o !== t && moving(world, o)));
+      const due = !t.post || (overrun && world.time - t.movedAt >= FIRE.groupS * 4) || (world.time - t.movedAt >= FIRE.moveS && (d > range * FIRE.reach || d < us[0].primary!.minRange) && world.time - t.quietAt >= FIRE.quietS && !missionOf(b, t.mission) && !b.batteries.some((o) => o !== t && moving(world, o)));
       if (due) {
         const other = b.batteries.find((o) => o !== t)?.post ?? null;
-        // (guns that already reach it from sound ground stay where they are)
-        const stay = !t.post && d <= range * FIRE.reach && d >= us[0].primary!.minRange ? standsAt(world, f, at, other) : null;
-        const p = stay ?? postBehind(world, f, s, other, at);
-        if (p) { if (t.post) t.movedAt = world.time; t.post = p; } // (the first place is not a move)
+        // (a new battery is its guns where they stand: it moves for a task, not to form up)
+        const p = (!t.post && !overrun ? standsAt(world, f, at, other) : null) ?? postBehind(world, f, s, other, at);
+        if (p) { t.movedAt = t.post ? world.time : world.time - FIRE.moveS; t.post = p; }
       }
       t.facing = headingTo(t.post ?? at, target);
     }
@@ -269,6 +282,7 @@ function seat(world: World, f: Faction, t: Battery, us: readonly Unit[], aim: V2
     const g = u.intent.goal;
     const w = u.primary!;
     if (enemyDistance(world, f.id, g) >= FIRE.enemyM * 0.6) {
+      if (world.time - t.movedAt > FIRE.groupS) return; // seats are dealt when the battery moves
       const own = aim ? dist(g, aim) : 0;
       const post = aim ? dist(t.post!, aim) : 0;
       if (own <= w.range * FIRE.reach && own >= w.minRange) return;
@@ -390,7 +404,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
         if (!mayTake(f, m.kind, cur)) continue;
       }
       const us = alive(world, t.guns).filter((u) => shellsOf(u) >= (row.reserve > 0 ? row.reserve + 1 : 1) && reaches(world, u, c));
-      if (us.length === 0 || us.length * 2 < t.guns.length) continue;
+      if (us.length === 0 || (m.kind !== 'counterBattery' && us.length * 2 < t.guns.length)) continue; // (a battery that fires at us is answered by whichever guns reach it)
       const score = us.length - (cur ? 2 : 0) - dist(t.post ?? us[0].pos, c) / 1000;
       if (score > bs) { bs = score; best = { t, us }; }
     }
@@ -430,6 +444,7 @@ function orderFor(world: World, f: Faction, m: FireMission, u: Unit, i: number, 
     const p = pts[(shots.n * m.guns.length + i + k) % pts.length];
     const d = dist(u.pos, p);
     if (d > w.range || d < w.minRange || (m.kind !== 'player' && bridgeOnOwnRoute(world, f, p))) continue;
+    if ((m.kind === 'defensive' || m.kind === 'preparation') && worthNear(world, f.id, p, FIRE.pointM) < FIRE.pointWorth) continue;
     const high = m.observed && placeHigh(world, f.id, p);
     const sigma = placeSigma(d, m.observed, spotted, m.kind === 'rolling' ? 0 : shots.n) * (high ? TERRAIN_COMBAT.highObserverSigmaMul : 1);
     if (friendWithin(world, f.id, p, safeM(sigma)) || !hasIndirectSolution(world, u, w, p)) continue;
@@ -578,6 +593,16 @@ export function thinkFireGun(world: World, u: Unit): boolean {
     return true;
   }
   if (dist(u.pos, goal) > FIRE.seatM) {
+    // On its wheels with something to shoot at, on sound ground: it fires from here (by hand it would be minutes on the way, and silent).
+    if (!u.mounted && world.time >= u.mountUntil && enemyDistance(world, u.owner, u.pos) >= FIRE.enemyM * 0.6) {
+      selectTarget(world, u, null);
+      if (u.targetId !== null) {
+        u.intent!.goal = { ...u.pos };
+        stop(u);
+        u.status = u.setup === 'set' ? 'status.firing' : 'status.settingUp';
+        return true;
+      }
+    }
     u.targetId = null;
     moveTo(world, u, goal);
     u.status = 'status.positioning';

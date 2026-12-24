@@ -22,6 +22,7 @@ import { FiresMeter, type Fires } from '../core/fires';
 import type { WarRecord } from '../record/record';
 import { WarRecorder } from '../record/recorder';
 import { CMD_MAP, makeArena } from './arena';
+import { ENVELOP_STAT } from '../../../src/sim/envelop';
 import { countOf, type Army, type Order, type Scenario } from './scenario';
 
 /** Per side [faction 0, faction 1]. */
@@ -88,6 +89,13 @@ export interface CmdResult {
   /** When this side first held a place that was not its own (s; NaN: never), and how many it held at 180 s. */
   readonly takenS: Pair;
   readonly taken180: Pair;
+  /** The grand envelopment (envelop.ts) of this side: opened, sealed at s (NaN: never), enemy units known inside when sealed (the most), inside at the end, how it ended (the last phase seen), and the planner's cost (ms a plan, mean; pairs looked at). */
+  readonly envOpened: Pair;
+  readonly envSealedS: Pair;
+  readonly envTrapped: Pair;
+  readonly envLeft: Pair;
+  readonly envPhase: [string, string];
+  readonly envPlanMs: number;
   /** Units this side lost beyond the middle line (an attacker's losses in the pocket). */
   readonly lostOver: Pair;
   /** Enemy combat units behind this side's sector lines at the end; sealed: none to speak of (<= CMD.sealUnits) and no sector open. */
@@ -344,7 +352,7 @@ function opsLine(w: World, f: Faction, t: number): string {
   const d = f.command.defence;
   const res = (d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ');
   const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `T${x.id}:L${x.level}${x.contact ? 'c' : ''} ${x.units}u s${Math.round(x.strength)}:own${Math.round(x.own)}:all${Math.round(x.ownAll)} sec${x.sectors.length} pocket ${x.pocket.length} depth ${Math.round(x.depthM)}`).join(' ');
-  const ops = (f.command.sectors?.ops ?? []).map((o) => `${o.kind}:${o.state}`).join(' ');
+  const ops = (f.command.sectors?.ops ?? []).map((o) => `${o.kind}:${o.state}${o.ring ? `:${o.phase}:in${o.trapped}/${o.trapped0}` : ''}`).join(' ');
   // Units on the enemy's half that no mission sent there: who are they and where is their front's line?
   const over = w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.intent && u.primary !== null && (f.id === 0 ? 1 : -1) * (u.pos.x - CMD_MAP.centre.x) > 40);
   const o0 = over[0];
@@ -443,6 +451,12 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const pen120 = [0, 0];
   const pen180 = [0, 0];
   const takenS = [NaN, NaN];
+  const envSeen: Set<number>[] = [new Set(), new Set()];
+  const envSealedS = [NaN, NaN];
+  const envTrapped = [0, 0];
+  const envLeft = [0, 0];
+  const envPhase: [string, string] = ['', ''];
+  ENVELOP_STAT.plans = 0; ENVELOP_STAT.planMs = 0;
   const taken180 = [0, 0];
   const pen = (f: number): number => {
     // The other side's third most forward unit over the middle line.
@@ -482,6 +496,14 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       const has = w.objectives.filter((o, k) => o.owner === f && first[k] !== f).length;
       if (has > 0 && Number.isNaN(takenS[f])) takenS[f] = t;
       if (t <= 180) taken180[f] = has;
+      for (const o of w.factions[f].command.sectors?.ops ?? []) {
+        if (!o.ring) continue;
+        envSeen[f].add(o.id);
+        envPhase[f] = o.kind === 'envelop' ? (o.phase ?? '') : `single:${o.state}`;
+        if (o.closedAt > 0 && Number.isNaN(envSealedS[f])) envSealedS[f] = o.closedAt - start;
+        envTrapped[f] = Math.max(envTrapped[f], o.trapped0 ?? 0);
+        envLeft[f] = o.trapped ?? 0;
+      }
       // The side's pincer (ordered here or planned by its HQ): when it closed, who was in the triangle.
       const op = w.factions[f].command.sectors?.ops.find((x) => x.closedAt > 0);
       if (op && Number.isNaN(closedS[f])) {
@@ -608,7 +630,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     }
     writeSync(2, `front writers: ${[...frontWriters].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
     writeSync(2, `owners: ${Object.entries(OWN_COUNT).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
-    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck|relief|holding|probe|support|dealt|commit|byp|main|carry|redirect|local|reopen/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|envelop|pincer|pin|ring|exploit|pocket|counter|shoulder|deck|relief|holding|probe|support|dealt|commit|byp|main|carry|redirect|local|reopen/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
     writeSync(2, `lost over: ${[...how].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x} =${n}`).join('; ')}\n`);
   }
   const lostOver = pair((f) => dead.filter((u) => u.owner === f && (f === 0 ? 1 : -1) * ((watch.get(u.id)?.last.x ?? 0) - CMD_MAP.centre.x) > 0).length);
@@ -649,7 +671,8 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     stockEnd: w.factions.slice(0, 2).reduce((a, f) => a + totalStock(w, f.id), 0) / 2,
     treasuryM: w.factions.slice(0, 2).reduce((a, f) => a + f.m, 0) / 2,
     captured: pair((f) => w.objectives.filter((o, i) => o.owner === f && first[i] !== f).length), fronts: pair((f) => w.factions[f].fronts.length), offMap, ranS,
-    penMax: [penMax[0], penMax[1]], penEnd: pair(pen), pen120: [pen120[0], pen120[1]], pen180: [pen180[0], pen180[1]], takenS: [takenS[0], takenS[1]], taken180: [taken180[0], taken180[1]], lostOver, behindEnd: pair(behind),
+    penMax: [penMax[0], penMax[1]], penEnd: pair(pen), pen120: [pen120[0], pen120[1]], pen180: [pen180[0], pen180[1]], takenS: [takenS[0], takenS[1]], taken180: [taken180[0], taken180[1]],
+    envOpened: [envSeen[0].size, envSeen[1].size], envSealedS: [envSealedS[0], envSealedS[1]], envTrapped: [envTrapped[0], envTrapped[1]], envLeft: [envLeft[0], envLeft[1]], envPhase, envPlanMs: ENVELOP_STAT.plans > 0 ? ENVELOP_STAT.planMs / ENVELOP_STAT.plans : 0, lostOver, behindEnd: pair(behind),
     sealed: pair((f) => (behind(f) <= CMD.sealUnits && sectorsOf(w.factions[f]).every((s) => s.state !== 'unmanned' && s.state !== 'thin') ? 1 : 0)),
     threatS: pair((f) => ((dOf(f)?.firstThreatAt ?? 0) > 0 ? dOf(f)!.firstThreatAt - start : NaN)), reserveS: pair(reserveS),
     counters: pair((f) => dOf(f)?.counters ?? 0), counterPincers: pair((f) => dOf(f)?.counterPincers ?? 0), countersDone: pair((f) => dOf(f)?.countersDone ?? 0),

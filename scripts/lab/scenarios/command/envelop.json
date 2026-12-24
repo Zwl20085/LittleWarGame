@@ -1,0 +1,11 @@
+[
+  {"id": "envelop-3to1", "note": "the grand envelopment on the small map: west 120 against 40 in one line (3 : 1). Does the HQ plan one, do the arms meet behind the line, what is inside the ring (envOpened, envSealedS, envTrapped)? Group `envelop`: not in the default groups", "map": "open", "durationS": 360, "midWar": true, "budgetS": 30, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 90, "mg": 14, "medium_tank": 10, "mortar": 6}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 30, "mg": 5, "medium_tank": 3, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
+  {"id": "envelop-wide-25", "note": "the grand envelopment on a wide front: 3000 m of line, west 150 against 60 (2.5 : 1), 480 s. Target: a ring of 40 and more in most runs", "map": "wide", "durationS": 480, "midWar": true, "budgetS": 30, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 112, "mg": 16, "medium_tank": 14, "mortar": 8}, "shape": "line", "lengthM": 2900, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 44, "mg": 8, "medium_tank": 4, "mortar": 4}, "shape": "line", "lengthM": 2900, "at": {"x": 200, "z": 0}}]},
+  {"id": "envelop-wide-parity", "note": "the same front at parity (90 a side): no envelopment is ever planned (envOpened 0)", "map": "wide", "durationS": 300, "midWar": true, "budgetS": 30, "expect": {"offMap": [0, 0]},
+   "armies": [{"side": 0, "units": {"infantry": 66, "mg": 10, "medium_tank": 8, "mortar": 6}, "shape": "line", "lengthM": 2900, "at": {"x": -200, "z": 0}},
+              {"side": 1, "units": {"infantry": 66, "mg": 10, "medium_tank": 8, "mortar": 6}, "shape": "line", "lengthM": 2900, "at": {"x": 200, "z": 0}}]}
+]

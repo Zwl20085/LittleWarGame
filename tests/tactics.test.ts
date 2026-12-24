@@ -1,3 +1,4 @@
+import { ROUT } from '../src/sim/routTactics';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
@@ -321,6 +322,8 @@ describe('5.1 tactics 5: self-preservation', () => {
     expect(regroup(w, sq)).toBe(true);
     expect(sq.status).toBe('status.regrouping');
     sq.morale = 60;
+    expect(regroup(w, sq)).toBe(true); // steady again, but it sorts itself out first (routTactics.ts)
+    w.tick += (ROUT.restS + 1) * w.tickHz;
     expect(regroup(w, sq)).toBe(false);
   });
 });

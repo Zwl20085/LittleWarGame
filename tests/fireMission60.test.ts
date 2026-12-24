@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { updateProjectiles, updateWeapons } from '../src/sim/combat';
 import { DISPERSION } from '../src/sim/config';
-import { bridgeOnOwnRoute, cancelMission, fireBoard, groupSize, onOwnRoute, openMission, placeOf, placeSigma, safeM, shellsOf, stepFire } from '../src/sim/fireMission';
+import { bridgeOnOwnRoute, cancelMission, fireBoard, groupSize, onOwnRoute, openMission, placeOf, placeSigma, safeM, shellsOf, stepFire, worthNear } from '../src/sim/fireMission';
 import { across, prepHolds, thinkFire } from '../src/sim/firePlan';
 import { aimPoints, createFireBoard, FIRE, FIRE_AB, resetFireCount, type FireMission } from '../src/sim/fireTable';
 import { knowledgeOf, OBSERVE, OBSERVE_AB } from '../src/sim/observation';
@@ -24,7 +24,7 @@ const f = openField(data);
 const w = f.world;
 const me = w.factions[0];
 const AB = { ...FIRE_AB };
-beforeEach(() => { clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
+beforeEach(() => { FIRE_AB.hq = true; clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
 afterEach(() => { Object.assign(FIRE_AB, AB); OBSERVE_AB.guns = false; });
 
 const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => squad(f, owner, id, at(f, x, z));
@@ -184,6 +184,26 @@ describe('group and missions', () => {
     w.lastSeen[0].set(e.id, { tick: w.tick, pos: at(f, 80) });
     expect(placeOf(w, 0, e)).toEqual(at(f, 80));
   });
+  it('the HQ shells no broken squad and no lone one: what the guns\' own aim holds for (artilleryAim.steadyWorth)', () => {
+    battery(5);
+    const p = at(f, 110);
+    const men = [put('infantry', 105, 0, 1), put('infantry', 115, 8, 1)];
+    w.spatial.rebuild(w.aliveUnits);
+    for (const u of men) w.visibleTo[me.id].add(u.id);
+    const worth = (): number => worthNear(w, me.id, p, FIRE.pointM);
+    expect(worth()).toBe(2);
+    men[0].moving = true;
+    expect(worth()).toBe(1.5);
+    men[0].moving = false;
+    for (const u of men) u.routing = true;
+    expect(worth()).toBe(0);
+    const r = openMission(w, me, { kind: 'defensive', shape: { a: p, b: p, halfW: 20 } });
+    if (!r.ok) throw new Error(r.reason);
+    run(20);
+    expect(r.mission.fired).toBe(0);
+    expect(r.mission.state).toBe('cancelled');
+    w.visibleTo[me.id].clear();
+  });
   it('a player mission takes the battery from an HQ mission', () => {
     battery(5);
     const p = at(f, 110);
@@ -195,6 +215,22 @@ describe('group and missions', () => {
     run(2);
     expect(low.mission.state).toBe('cancelled');
     expect(m.state).toBe('firing');
+  });
+  it('ships with the HQ\'s own missions off: no standing group, and the player\'s barrage still calls one', () => {
+    expect(AB.hq).toBe(false);
+    FIRE_AB.hq = false;
+    battery(5);
+    w.batteryReveals.push({ pos: at(f, 110), until: w.time + 200, by: 1 });
+    for (let i = 0; i < 5; i++) { w.tick += w.tickHz; thinkFire(w, me); }
+    expect([fireBoard(me).batteries.length, fireBoard(me).missions.length]).toEqual([0, 0]);
+    w.batteryReveals.length = 0;
+    const m = order(at(f, 110));
+    run(40);
+    expect(m.fired).toBeGreaterThan(0);
+    w.tick += (FIRE.playerS + 200) * w.tickHz;
+    for (let i = 0; i < 10; i++) { w.tick += w.tickHz; stepFire(w, me); }
+    expect(fireBoard(me).batteries.length).toBe(0);
+    expect(w.unitsOf(me.id).some((u) => u.intent?.owner === 'fire')).toBe(false);
   });
   it('with the automatic off the HQ opens nothing', () => {
     battery(5);

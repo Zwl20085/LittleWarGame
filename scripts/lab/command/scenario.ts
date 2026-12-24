@@ -8,7 +8,7 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
  * with its HQ and front planners. Places are in metres from the map's middle: x toward faction 1's capital
  * (east), z along the line between the two sides.
  */
-export const MAPS = ['open', 'river', 'village'] as const;
+export const MAPS = ['open', 'river', 'village', 'wide'] as const;
 export type MapKind = (typeof MAPS)[number];
 export const SHAPES = ['blob', 'line'] as const;
 
@@ -69,7 +69,8 @@ export interface Order {
   readonly share: number;
 }
 
-export const LIMITS = { maxUnits: 320, halfX: 900, halfZ: 700 } as const;
+/** (halfZ: of the `wide` map; a scenario on the 1600 m maps keeps within 700) */
+export const LIMITS = { maxUnits: 320, halfX: 900, halfZ: 1500 } as const;
 const DEFAULTS = { map: 'open', riverM: 40, fordZ: 400, durationS: 180, startS: 300, armyScale: 0, shape: 'blob', lengthM: 1200 } as const;
 const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders', 'realSupply', 'startAmmo', 'production', 'midWar', 'startStock', 'startS', 'fires', 'record']);
 const ORDER_KEYS = new Set(['side', 'atS', 'kind', 'from', 'from2', 'to', 'share']);

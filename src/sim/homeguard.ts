@@ -484,11 +484,12 @@ function convergeOnPoint(world: World, f: Faction, guards: Unit[]): void {
     if (u.def.kind === 'crew' || isSupplyTruck(u.def) || (u.opRole === 'garrison' && u.opObjective === key)) continue;
     const d = dist(u.pos, hq);
     if (d > HQ_POINT.convergeM && !(recalled.has(u.frontId) && d <= HQ_POINT.recalledM)) continue;
-    u.spearhead = null;
+    // (a unit the home guard may not take, e.g. the player's arrow, is left as it is and not counted)
     // WP-Y: a unit recovering at home (pulled back by a doctrine's higher retreat_hp) rejoins once it
     // is above the rules' retreat threshold — a breach is all hands (it re-retreats below it).
+    if (!toGuard(world, u, f.id)) continue;
+    u.spearhead = null;
     if ((u.behavior === 'retreat' || u.behavior === 'recover') && u.hp > u.def.maxHp * world.data.rules.morale.auto_retreat_hp_ratio) u.behavior = 'advance';
-    toGuard(world, u, f.id);
     guards.push(u);
   }
 }
@@ -520,14 +521,16 @@ function homeGuards(world: World, f: number): Unit[] {
 /** Cut off (the supply layer's state) or standing in a pocket: it cannot march home, and its pocket's party is not robbed for the capital. */
 const cutOffFromHome = (world: World, u: Unit): boolean => isCutOff(world, u) || pocketOf(world, u) !== null;
 
-function toGuard(world: World, u: Unit, f: number): void {
-  if (cutOffFromHome(world, u) || !claim(u, 'home')) return;
+/** False when the unit was not taken (cut off from home, or its owner outranks the home guard): the caller must not count it as a guard. */
+function toGuard(world: World, u: Unit, f: number): boolean {
+  if (cutOffFromHome(world, u) || !claim(u, 'home')) return false;
   traceSquad(world, u, 'homeGuard');
   leaveTask(world.factions[f], u, 'capitalAssault');
   u.opRole = 'garrison';
   u.opObjective = hqKey(f);
   u.opTarget = null;
   u.opUntil = 0;
+  return true;
 }
 
 function toLine(u: Unit): void {
@@ -595,7 +598,7 @@ function recall(world: World, f: Faction, groups: Map<number, GroupInfo>, guards
   if (have < want) {
     for (const u of guardPool(world, f, false, HOME.garrisonM)) {
       if (have >= want || guards.length + sent >= HOME.guardMax) break;
-      toGuard(world, u, f.id);
+      if (!toGuard(world, u, f.id)) continue;
       have += valueOf(u);
       sent++;
     }
@@ -719,9 +722,12 @@ function keepStanding(world: World, f: Faction, guards: Unit[]): void {
   if (missing <= 0) return;
   // Squads only (rifle / engineer / motorised): crews posted by the standing garrison sat 'unreachable' (soak seed 13).
   const pool = rankStanding(world, f, guardPool(world, f, false, 0, true).filter((u) => u.def.kind === 'infantry'));
-  for (const u of pool.slice(0, missing)) {
-    toGuard(world, u, f.id);
+  let got = 0;
+  for (const u of pool) {
+    if (got >= missing) break;
+    if (!toGuard(world, u, f.id)) continue;
     guards.push(u);
+    got++;
   }
 }
 
@@ -743,7 +749,7 @@ function ensureDiggers(world: World, f: Faction, guards: Unit[]): void {
     for (const u of pool) {
       if (diggers >= want || guards.length >= HOME.guardMax) return;
       if (u.def.kind !== 'infantry' || (u.opRole === 'garrison' && u.opObjective === hqKey(f.id))) continue;
-      toGuard(world, u, f.id);
+      if (!toGuard(world, u, f.id)) continue;
       guards.push(u);
       diggers++;
     }

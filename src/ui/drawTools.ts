@@ -2,7 +2,7 @@ import { AXIS } from '../sim/drawnAxis';
 import { layoutDefenceLine, lineSide, templateAvailable, type LineLayout } from '../sim/drawnLines';
 import { attackAxes, DEFENCE_TEMPLATES, DRAWN, polyDist, polyLength, type AttackAxisView, type DefenceTemplate, type DrawnLine } from '../sim/drawnOrders';
 import { barrageForecast, type BarrageForecast } from '../sim/fireMission';
-import { FIRE, missionLive, type FireMission, type FireShape } from '../sim/fireTable';
+import { FIRE, FIRE_AB, missionLive, type FireMission, type FireShape } from '../sim/fireTable';
 import { DISPERSION } from '../sim/config';
 import type { V2 } from '../sim/vec';
 import type { GameContext } from './context';
@@ -605,7 +605,7 @@ export class DrawTools {
         h('span', { class: 'dr-state' }, m.state === 'waiting' ? t('draw.fireWaiting') : t('draw.fireLeft', { n: Math.max(0, m.rounds - m.fired) })),
         h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: m.id }); this.sig = ''; } }, t('draw.cancel'))));
     }
-    out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));
+    if (FIRE_AB.hq) out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));
     return out;
   }
 

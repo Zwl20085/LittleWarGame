@@ -1,7 +1,7 @@
 # Stage E specification: ammunition, grenades, rocket launchers, towed guns, artillery, observation, headcount
 
 Status: specification with notes **as built**. Built: sections 1 to 3 (rounds, grenades, rocket launchers), 4.1 to 4.3 and 4.5
-(towed guns, placement, role flag), 5 (fire missions) and the switch of 6.3 (off). Not built: 4.4, the rest of 6, 7. Written 2026-12-24 against the working tree on top of `2fd560a`.
+(towed guns, placement, role flag), 5 (fire missions: the player's barrage; the HQ's own are built but off) and the switch of 6.3 (off). Not built: 4.4, the rest of 6, 7. Written 2026-12-24 against the working tree on top of `2fd560a`.
 It covers the rest of stage E of `V6_DESIGN.md`. Tank facings are being built separately
 (`src/sim/armourFacing.ts`, table `ARMOUR_FACING`).
 
@@ -604,11 +604,24 @@ section 6.3).
 
 ### 5.10 As built
 
+**Shipped: the player's barrage (tool M). Built but OFF (`FIRE_AB.hq`): the standing group and everything the HQ opens by itself.**
+Reason, lab 2026-12-24 after the artillery retune (8 seeds, `FIRE_AB` with `hq` on against off): `axis-prepared` 64.3 +-2.8 % of kills by
+mortars and howitzers against 60.4 +-3.0, but with 7 missions and 9 rounds a run: they neither harm nor help, they hardly fire. No
+preparation opened (once the body is gathered no mass is known on its way), counter-battery is refused as out of range about 200 times a
+run (batteries stand 200 to 320 m behind each line, the range is 560 m). `fires-hq-late`, `-full` and `-opening` have too few howitzers
+for a group (5) and cannot show anything. Before this the missions fired more, held guns from better targets and cost the howitzers a
+quarter to a third of their share. To pass, the HQ needs targets it knows of (section 6) and a battery placed forward for counter-battery.
+
 `fireTable.ts` (table `FIRE`, switches `FIRE_AB`), `fireMission.ts` (group, batteries, missions), `firePlan.ts` (what the HQ opens, H-hour),
 `combat.fireAtPlace`, tool M in `drawTools.ts`; `tests/fireMission60`, lab `axis-prepared`, `defensive-fire`. Differences:
+- **What is worth a mission** (`FIRE.massWorth`, `pointWorth`): the guns' own rules, `artilleryAim.steadyWorth`: broken squads 0, moving ones
+  a half, vehicles 0. The player may shell what he likes.
+- **Player's barrage**, 4 guns, 12 rounds, 4 squads (60 runs): 2840 +-51 damage where it is seen, 2118 +-80 by the map (x1.34; wanted 1.6).
+- **Counter-battery**, 4 guns at 3, 40 missions in range: 6 rounds a gun in 30 m kill 0.50 of a gun and take 36 % of their strength.
 - **The group** needs 5 howitzers (0.6 x 5 = 3). With fewer, the player's barrage calls up to 4 of the free ones.
 - **Clock:** one call a second at the head of `thinkHighCommand`, not in the 5 s think: a preparation must see the body gather.
-- **First post** by the ground 200 m before the tail of our largest main effort, else the main sector. Guns that reach it stay put.
+- **First post** is where its guns stand; it moves for a task out of reach (the ground 200 m before the tail of our largest main effort,
+  else the main sector), and only after 20 s without a target. A gun that reaches the task stays where it is.
 - **Defensive** missions open only at a mass somebody sees or remembers. Below level 3 an unseen place is repeated after 45 s, not at
   once: a standing contact kept the group from everything else. Below level 3 a preparation takes the battery of an unseen one.
 - **Preparation** opens at 45 % within 200 m of the tail (the axis now leaves at 60 % within 160 m).

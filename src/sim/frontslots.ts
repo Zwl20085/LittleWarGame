@@ -311,12 +311,13 @@ export const PARTY_FORM = {
    */
   pushRule: true, goRatio: 1.1, goRatioCautious: 1.3, stayRatio: 0.8, fireShare: 0.3,
 };
-const hqParties = new WeakMap<Front, { in: boolean; go: number }>();
-/** drawnAxis: the party of a task of the HQ (not the player's arrow) attacks by `partyPush`; `go`: the ratio it goes in at when told to press (hqOps.BOLD lowers it with superiority; 0: the table's). */
-export function hqParty(s: Front, on: boolean, go = 0): void {
+const hqParties = new WeakMap<Front, { in: boolean; go: number; cols: number }>();
+/** drawnAxis: the party of a task of the HQ (not the player's arrow) attacks by `partyPush`; `go`: the ratio it goes in at when told to press (hqOps.BOLD lowers it with superiority; 0: the table's); `cols`: the widest its block may be (0: PARTY_FORM.cols). */
+export function hqParty(s: Front, on: boolean, go = 0, cols = 0): void {
   if (!on) { hqParties.delete(s); return; }
-  const st = hqParties.get(s) ?? hqParties.set(s, { in: false, go: 0 }).get(s)!;
+  const st = hqParties.get(s) ?? hqParties.set(s, { in: false, go: 0, cols: 0 }).get(s)!;
   st.go = go;
+  st.cols = cols;
 }
 /** The decision for a party of the HQ, or null (not one, rule off: the front's own rule). `suppressed`: share of the enemy's value at the contact line that is suppressed, pinned or broken. */
 export function partyPush(s: Front, ratio: number, suppressed: number, wantsPush: boolean): boolean | null {
@@ -333,7 +334,7 @@ export function partyBlock(s: Front, units: readonly Unit[], front: V2, facing: 
   const fx = Math.cos(facing);
   const fz = Math.sin(facing);
   let b = blocks.get(s);
-  if (!b) blocks.set(s, (b = { at: new Map(), cols: Math.max(1, Math.min(PARTY_FORM.cols, Math.ceil(Math.sqrt(units.length * 4)))) }));
+  if (!b) blocks.set(s, (b = { at: new Map(), cols: Math.max(1, Math.min(Math.max(PARTY_FORM.cols, hqParties.get(s)?.cols ?? 0), Math.ceil(Math.sqrt(units.length * 4)))) }));
   const cols = b.cols;
   const lat = (u: Unit): number => -(u.pos.x - front.x) * fz + (u.pos.z - front.z) * fx;
   // A squad keeps its place while it is on the roll (one that broke and comes back within `keepS` too); a new one
@@ -351,7 +352,8 @@ export function partyBlock(s: Front, units: readonly Unit[], front: V2, facing: 
     const want = Math.max(0, Math.min(cols - 1, Math.round(lat(u) / PARTY_FORM.colM + (cols - 1) / 2)));
     let best: { col: number; row: number } | null = null;
     for (let row = 0; !best && row < 64; row++) {
-      for (let k = 0; k < cols; k++) {
+      // (2 x cols steps: from a column at the edge every column of the row is still reached)
+      for (let k = 0; k < cols * 2; k++) {
         const col = want + (k % 2 === 1 ? (k + 1) / 2 : -k / 2);
         if (col < 0 || col >= cols || taken.has(`${col},${row}`)) continue;
         best = { col, row };

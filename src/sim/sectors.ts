@@ -1,3 +1,4 @@
+import type { EnvelopPhase } from './envelopTable';
 import { fetching } from './rocketTeam';
 import { defenceLines, onDrawnLine, polyDist } from './drawnOrders';
 import { addBay, bayExists, bayWorkSeconds, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
@@ -112,7 +113,7 @@ export interface Sector {
 export interface AxisOp {
   readonly id: number;
   readonly taskId: number;
-  kind: 'single' | 'pincer';
+  kind: 'single' | 'pincer' | 'envelop';
   arms: number[];
   junction: V2;
   state: 'forming' | 'breaking' | 'closing' | 'closed' | 'reducing' | 'done' | 'failed';
@@ -121,6 +122,18 @@ export interface AxisOp {
   startedAt: number;
   closedAt: number;
   readonly ordered: boolean;
+  /**
+   * The grand envelopment (envelop.ts): its phase (for the player's view), the ring tail - breakthrough - junction -
+   * breakthrough - tail, the enemy units known inside (now, at most since it was sealed, when the number last fell),
+   * the standing parties of the ring, where the inner arms are aimed.
+   */
+  phase?: EnvelopPhase;
+  ring?: V2[];
+  trapped?: number;
+  trapped0?: number;
+  trappedAt?: number;
+  posts?: number[];
+  aim?: V2;
 }
 
 export interface SectorBoard {

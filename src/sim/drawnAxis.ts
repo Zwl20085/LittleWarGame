@@ -424,7 +424,7 @@ function stepTask(world: World, f: Faction, t: Task): void {
   if (t.state === 'forming') {
     const present = live.filter((u) => dist(u.pos, recs.get(u)!.slot) <= AXIS.formR).length;
     const tail = t.axis?.[0];
-    const gathered = AXIS.formBodyShare > 0 && t.manual === false && !!tail && !t.ring && live.filter((u) => dist(u.pos, tail) <= AXIS.formBodyR).length >= live.length * AXIS.formBodyShare;
+    const gathered = AXIS.formBodyShare > 0 && t.manual === false && !!tail && !t.ring && live.filter((u) => dist(u.pos, tail) <= AXIS.formBodyR).length >= live.length * AXIS.formBodyShare * (t.bold ? bold('formShare', t.bold) : 1);
     const ready = present >= live.length * AXIS.formShare || gathered || world.time - t.issuedAt >= (t.bold ? bold('formMaxS', t.bold) : AXIS.formMaxS);
     // An arm of an operation waits for the word (sectorAxis.ts): it reports ready and stays at its tail.
     t.ready = ready;
@@ -527,7 +527,7 @@ export function planParties(world: World, f: Faction, plan: (world: World, f: Fa
     if (s.posture !== 'withdraw') s.posture = t.defensive ? 'hold' : t.press ? 'assault' : 'cautious';
     // (the planner writes the mode only in contact: a party that has no contact on its way marches, it does not keep the `hold` of its last contact)
     s.mode = t.defensive ? 'hold' : 'advance';
-    hqParty(s, t.manual === false, t.bold ? bold('goRatio', t.bold) : 0);
+    hqParty(s, t.manual === false, t.bold ? bold('goRatio', t.bold) : 0, t.bold ? Math.round(bold('cols', t.bold)) : 0);
     plan(world, f, s, units, !!t.defensive);
     const holds = s.mode === 'hold';
     if (holds && !t.defensive) { if (!heldSince.has(t)) heldSince.set(t, world.time); } else heldSince.delete(t);

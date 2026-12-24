@@ -4,6 +4,7 @@ import { hostileMask } from './spatial';
 import { DEFENCE, DEFENCE_AB, isCounterAxis, pressLevel, threatLevel, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask, partyHeldFor, reinforceAxis, rerouteAxis } from './drawnAxis';
 import { BYPASS } from './bypassTable';
+import { envelopHolds, envelopRecalled, openEnvelop, planEnvelop, stepEnvelop } from './envelop';
 import { thinkPockets } from './pocketCommand';
 import { DRAWN_AB } from './drawnOrders';
 import { shifted } from './sectorContact';
@@ -148,8 +149,11 @@ export function frontMayAttack(world: World, f: Faction, s: Front): boolean {
   // fronts went over the bridge at the enemy capital while a serious threat stood on their own line: the defender
   // lost 23 of 80 with the ladder on, 14 of them beyond the river, against 14 with it off.)
   const held = DEFENCE_AB.on && DEFENCE.frontsHoldLevel > 0 && threatLevel(f) >= DEFENCE.frontsHoldLevel;
-  if (fin >= 0 && (s.targetCity === fin || f.command.finisher) && !(held && f.command.finishArmyRatio < DEFENCE.finishHoldRatio)) return true;
+  // (envelopTable.frontsWait: while an envelopment is on its way to the junction the fronts wait, the finish offensive too)
+  if (fin >= 0 && (s.targetCity === fin || f.command.finisher) && !(held && f.command.finishArmyRatio < DEFENCE.finishHoldRatio) && !envelopHolds(f)) return true;
   if (held) return false;
+  // (hqOps.BOLD.frontsGoAt: at great superiority the whole army moves; not while an envelopment is still closing)
+  if (BOLD.on && (b.bold ?? 0) >= BOLD.frontsGoAt && !envelopHolds(f)) return true;
   // (HQ_OPS.frontsWaitForMains: only a main effort or the arms of a pincer make the fronts wait. Before, every axis
   // task of the HQ did — a probe, a holding attack, a shoulder, a screen, a relief, a reopen party, a pocket's party,
   // a counter-stroke —, so that one 3-unit probe stopped every ordinary front for its life and holdAfterS more.)
@@ -185,7 +189,7 @@ function attacking(f: Faction): boolean {
 
 /** The duel's trailer may still strike locally (HQ_OPS.contractCounter): contracting, not clearly the weaker, no alarm at home. */
 /** The side's boldness now (hqOps.BOLD): its population present against the strongest enemy it is at war with. Kept on the sector board for the readers. */
-function boldTotal(world: World, f: Faction): number {
+export function boldTotal(world: World, f: Faction): number {
   let e = 0;
   for (const g of world.factions) if (g.alive && g.id !== f.id && world.isHostile(f.id, g.id)) e = Math.max(e, g.popPresent);
   return e > 0 ? f.popPresent / e : 0; // (no enemy counted: no figure, the old values)
@@ -536,7 +540,7 @@ function exploit(world: World, f: Faction): void {
     // (only a main effort is exploited: not a probe or a holding attack, a reopen or relief party, a pocket's party, a screen, or an exploitation itself)
     if (t.holding || t.reopen || t.reliefOf !== undefined || t.pocketId !== undefined || t.exploit || t.screen) continue;
     // (an arm of a pincer has its own sequel: the rings)
-    if (f.command.sectors?.ops.some((o) => o.kind === 'pincer' && o.arms.includes(t.id))) continue;
+    if (f.command.sectors?.ops.some((o) => o.kind !== 'single' && o.arms.includes(t.id))) continue;
     const from = t.pos;
     const units = attackForce(world, f, from, AXES.exploitPickM).filter((u) => fit(u) && mobile(u) <= 1).slice(0, AXES.maxUnits);
     if (units.length < AXES.exploitMin) { countSector('exploitRefused:noMobile'); continue; }
@@ -635,6 +639,7 @@ function stepOps(world: World, f: Faction): void {
     const there = arms.filter((t) => !!t && (t.state === 'done' || (t.reached && !taskOver(t)))).length;
     const bad = (t: Task | undefined): boolean => !t || t.state === 'failed' || (t.state === 'blocked' && now - t.progressAt >= PINCER.armStallS + 120) || supplyGivesUp(world, t); // (stage D hook: an arm blocked by supply for SUPPLY_STATE.giveUpS is given up: supplyState.ts)
     if (op.kind === 'single' && op.state === 'forming' && live.some((t) => t.state !== 'forming')) set(op, 'breaking');
+    if (op.kind === 'envelop') stepEnvelop(world, f, op, arms, (st0) => set(op, st0));
     if (op.kind === 'pincer') {
       if (op.state === 'forming') {
         const ready = live.length === 2 && live.every((t) => t.ready);
@@ -1132,6 +1137,11 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
   let weak = false;
   // 1. A MAIN EFFORT: a pincer when there is force for two arms and a junction; else one axis massed to superiority.
   if (mains.length < mainMax && force.length >= AXES.minUnits) {
+    // (with great superiority: the grand envelopment before anything smaller — envelop.ts)
+    if (!local && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
+      const big = planEnvelop(world, f, force);
+      if (big && openEnvelop(world, f, big)) { opened(); return; }
+    }
     if (!local && SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
       const plan = planPincer(world, f, force);
       if (plan && openPincer(world, f, plan)) { opened(); return; }
@@ -1283,7 +1293,9 @@ export function thinkAxes(world: World, f: Faction): void {
     const drop = level >= DEFENCE.axisRecallLevel ? old : [...forming, ...(live.length - forming.length >= 2 ? active.slice(0, 1) : [])];
     for (const t of drop) {
       const op = b.ops.find((o) => o.arms.includes(t.id));
-      if (op && op.kind === 'pincer') recallOp(world, f, op);
+      // (a grand envelopment under way is recalled only for a threat of weight outside its ring: envelop.envelopRecalled)
+      if (op && op.kind === 'envelop' && !envelopRecalled(f, op)) continue;
+      if (op && op.kind !== 'single') recallOp(world, f, op);
       else cancelAxisTask(world, f, t.id);
       countSector('axisRecalledForThreat');
       if (live.includes(t)) live.splice(live.indexOf(t), 1);
@@ -1301,7 +1313,7 @@ export function thinkAxes(world: World, f: Faction): void {
   }
   if (level < DEFENCE.axisReduceLevel) exploit(world, f);
   for (const t of [...live]) {
-    if (b.ops.some((o) => o.arms.includes(t.id) && o.kind === 'pincer') || t.holding) continue;
+    if (b.ops.some((o) => o.arms.includes(t.id) && o.kind !== 'single') || t.holding) continue;
     if (t.stay && t.reached) {
       // (hqOps: the main effort is in; it goes on to the place beyond, or ends and the sectors follow)
       if (level >= DEFENCE.axisReduceLevel || local || !carryOn(world, f, t)) t.stay = false;
@@ -1346,3 +1358,6 @@ export function thinkAxes(world: World, f: Faction): void {
   countSector(r.ok ? 'axisOpened' : `axisRefused:${r.reason}`);
   if (r.ok) keepContract(world, f, r.task, con);
 }
+
+// (for envelop.ts, which is one module with this one in all but the file)
+export { fed as axisFed, mobile as axisMobile, keepContract, valueOfForce };

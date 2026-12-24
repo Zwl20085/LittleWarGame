@@ -295,7 +295,8 @@ The command scenarios take 9 - 25 s of wall time a run, so run one a command wit
 
 `axis-prepared` (6 howitzers a side, so each HQ has an artillery group) and `defensive-fire` (only the weaker East has guns). The table's
 column "fire missions (rounds)" gives missions opened and rounds fired by kind, both sides together, and how long a ready main effort
-waited for its preparation. Switches: `--ab FIRE_AB=off` (no group), `FIRE_AB.preparation=off` and so on; `OBSERVE_AB.guns=on` lets guns
+waited for its preparation. The HQ's own missions ship off: `--ab FIRE_AB.hq=on` turns
+them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.guns=on` lets guns
 fire only at what their side sees or remembers. They take 25 s and more a run: start with `--n 4`.
 
 ### Family "supply"

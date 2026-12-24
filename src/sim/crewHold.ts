@@ -29,15 +29,16 @@ import type { World } from './world';
  *   shells a crew with an enemy in its sights stays on the gun, flat on the ground, until the shells come as thick as shellBursts.
  *   stand  ONE owner of where the crew stands (`crewStand`): the post its mission gives it (Unit.intent: sectors.support, the
  *          reserve, the guns of an axis), and near that post the place it took itself for a sight line (`spot`) or out of shellfire
- *          (tacticsCrew.crewReact), kept until the mission sends it somewhere else. Before, crewai.crewPost sent it to the
- *          nearest hot spot of the front whatever its sector said, the front's fall-back order called it back 43 m later, and
+ *          (tacticsCrew.crewReact), kept until the mission sends it somewhere else; else the hot spot of the front
+ *          (crewai.crewPost) within hotReachM of its post, where the fight in its sector is. Before, crewPost sent it to the
+ *          nearest hot spot of the front however far from its sector, the front's fall-back order called it back 43 m later, and
  *          so on twice a second; the places chosen by supportPosts.atPost were never reached.
  *   open   an anti-tank gun waits for a flank (tacticsThreat.atHoldsFire) only hidden and not shot at: it was shot to pieces
  *          at 150-180 m with its sights on the tank.
  *   home   the home guard takes no gun that has an enemy within homeNearM (homeguard.guardPool): a crew pushes it by hand at walking pace.
  */
 export const CREW_HOLD = {
-  standKeepM: 25, standMaxM: 70, homeNearM: 320,
+  standKeepM: 25, standMaxM: 70, hotReachM: 300, homeNearM: 320,
   quietS: 10, nearS: 30, nearK: 1.1,
   blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
   shellBursts: 3,
@@ -152,14 +153,14 @@ export function takeStand(u: Unit, at: V2): void {
   if (post) gunOf(u).stand = { at: { x: at.x, z: at.z }, post: { x: post.x, z: post.z } };
 }
 
-/** Where a crew on a mission stands: its own place near the post while the mission keeps it there, else the post. */
-export function crewStand(u: Unit): V2 | null {
+/** Where a crew on a mission stands: its own place near the post while the mission keeps it there, else the fight near by (`hot`), else the post. */
+export function crewStand(u: Unit, hot: V2 | null = null): V2 | null {
   const post = missionPost(u);
   if (!post) return null;
   const g = gunOf(u);
   if (g.stand && dist(g.stand.post, post) <= CREW_HOLD.standKeepM && dist(g.stand.at, post) <= CREW_HOLD.standMaxM) return g.stand.at;
   g.stand = null;
-  return post;
+  return hot && dist(hot, post) <= CREW_HOLD.hotReachM ? hot : post;
 }
 
 /** Is a gun too near the enemy to be sent home (homeguard.guardPool)? */

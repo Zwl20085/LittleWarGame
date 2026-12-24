@@ -14,9 +14,9 @@ import { loadGameData } from '../src/data';
 /** The labs' war recorder (scripts/lab/record, src/sim/warTap.ts): it changes nothing, and its tables add up to stats.ts. */
 const data = loadGameData();
 const MIX = { infantry: 6, mg: 2, mortar: 2, howitzer: 1, at_gun: 1, medium_tank: 2, light_tank: 1 };
-const SECONDS = 45;
+const SECONDS = 75;
 
-/** Two mixed forces 160 m apart under the whole sim (sim.step). */
+/** Two mixed forces 110 m apart, long enough for a good number of losses under the whole sim (sim.step). */
 function war(seed: number): Match {
   const army = (side: number) => ({ side, units: MIX, shape: 'line', at: { x: 0, z: 0 } });
   const m = makeArena(data, parseScenario({ id: 'rec', armies: [army(0), army(1)], armyScale: 6 }, data, 'test'), seed);
@@ -25,7 +25,7 @@ function war(seed: number): Match {
     let i = 0;
     for (const [id, n] of Object.entries(MIX)) for (let k = 0; k < n; k++) {
       const back = id === 'mortar' || id === 'howitzer' ? 90 : 0;
-      w.spawnUnit(side, id, { x: 1400 + (side ? 1 : -1) * (80 + back), z: 700 + 14 * i++ }, w.factions[side].mainFront);
+      w.spawnUnit(side, id, { x: 1400 + (side ? 1 : -1) * (55 + back), z: 700 + 14 * i++ }, w.factions[side].mainFront);
     }
   }
   return m;

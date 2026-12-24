@@ -1,5 +1,6 @@
 import { countFire, FIRE, FIRE_AB, FIRE_COUNT, missionLive, type FireBoard, type FireMission, type FireShape } from './fireTable';
-import { hqFires, mainEffort, mayTake, missionOf, onOwnRoute, openMission, placeOf, placeSeen, reaches, shellsOf, stepFire } from './fireMission';
+import { steadyWorth } from './artilleryAim';
+import { hqFires, mainEffort, mayTake, missionOf, onOwnRoute, openMission, placeOf, placeSeen, reaches, shellsOf, stepFire, worthNear } from './fireMission';
 import { shifted } from './sectorContact';
 import { hostileMask } from './spatial';
 import { unitValue } from './strength';
@@ -44,7 +45,7 @@ function planDefensive(world: World, f: Faction, b: FireBoard): void {
     const go = Math.max(0, t.closing) * FIRE.flightS;
     const c = { x: lead.x + Math.cos(t.dir) * go, z: lead.z + Math.sin(t.dir) * go };
     // (at a mass somebody sees or remembers: where nobody has looked, the guns do better at targets of their own)
-    if (!world.spatial.findOwner(c.x, c.z, FIRE.defWideM, hostileMask(world, f.id), (o) => { const at = o.hp > 0 && !o.routing ? placeOf(world, f.id, o) : null; return !!at && dist(at, c) <= FIRE.defWideM * 0.75; })) continue;
+    if (worthNear(world, f.id, c, FIRE.defWideM * 0.75) < FIRE.massWorth) continue;
     if (t.level < 3 && world.time - (b.defended[t.id] ?? -Infinity) < FIRE.kinds.defensive.maxS + FIRE.defRestS && !placeSeen(world, f.id, c)) continue;
     if (openMission(world, f, { kind: 'defensive', shape: across(c, t.dir, FIRE.defWideM, FIRE.defHalfM), ref: t.id }).ok) b.defended[t.id] = world.time;
   }
@@ -65,11 +66,11 @@ function prepSpots(world: World, f: Faction, t: Task): V2[] {
     for (let k = 0; k <= n; k++) {
       const p = { x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / n, z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * k) / n };
       for (const u of world.spatial.queryOwners(p.x, p.z, FIRE.prepNearM, hostileMask(world, f.id), SC_PREP)) {
-        if (u.hp <= 0 || seen.has(u.id) || u.routing) continue;
+        if (u.hp <= 0 || seen.has(u.id) || u.def.kind === 'vehicle' || steadyWorth(u) === 0) continue;
         const at = placeOf(world, f.id, u);
         if (!at || dist(at, p) > FIRE.prepNearM) continue;
         seen.add(u.id);
-        const v = unitValue(u);
+        const v = unitValue(u) * steadyWorth(u);
         const key = Math.floor(at.x / 60) * 4096 + Math.floor(at.z / 60);
         const c = bins.get(key) ?? { x: 0, z: 0, v: 0 };
         c.x += at.x * v; c.z += at.z * v; c.v += v;
@@ -77,7 +78,7 @@ function prepSpots(world: World, f: Faction, t: Task): V2[] {
       }
     }
   }
-  return [...bins].filter(([, c]) => c.v > 0).sort((p, q) => q[1].v - p[1].v || p[0] - q[0]).slice(0, FIRE.prepSpots * 3).map(([, c]) => ({ x: c.x / c.v, z: c.z / c.v }));
+  return [...bins].filter(([, c]) => c.v > 0).sort((p, q) => q[1].v - p[1].v || p[0] - q[0]).slice(0, FIRE.prepSpots * 3).map(([, c]) => ({ x: c.x / c.v, z: c.z / c.v })).filter((q) => worthNear(world, f.id, q, FIRE.prepMassM) >= FIRE.massWorth);
 }
 
 function planPreparation(world: World, f: Faction, b: FireBoard): void {
@@ -133,7 +134,7 @@ function stepRolling(world: World, f: Faction, b: FireBoard): void {
     if (st && front > st.front + 5) { st.front = front; st.at = world.time; }
     if (st && world.time - st.at > FIRE.rollHaltS) { endRoll(m!, world); continue; }
     const c = at(line);
-    const foe = world.spatial.findOwner(c.x, c.z, FIRE.rollEnemyM, hostileMask(world, f.id), (o) => o.hp > 0 && !o.routing && placeOf(world, f.id, o) !== null);
+    const foe = !m && !t.rolled && worthNear(world, f.id, c, FIRE.rollEnemyM) >= FIRE.massWorth;
     if (!m) {
       // (one rolling barrage a task: after a halt the guns pick their targets themselves)
       if (!foe || t.rolled || !spareShells(world, b, FIRE.kinds.rolling.reserve + 1)) continue;
@@ -152,7 +153,7 @@ function planCounterBattery(world: World, f: Faction, b: FireBoard): void {
   b.shelled = b.shelled.filter((x) => world.time - x.at < FIRE.cbRestS);
   if (live(b, 'counterBattery')) return;
   for (const r of world.batteryReveals) {
-    if (r.until <= world.time || !world.isHostile(f.id, r.by) || b.shelled.some((x) => dist(x.p, r.pos) < FIRE.cbR * 1.5)) continue;
+    if (r.until <= world.time || !world.isHostile(f.id, r.by) || b.shelled.some((x) => dist(x.p, r.pos) < FIRE.cbR * 3)) continue;
     const res = openMission(world, f, { kind: 'counterBattery', shape: { a: r.pos, b: r.pos, halfW: FIRE.cbR } });
     // (one that cannot be fired is asked again after cbAskS, not every second)
     b.shelled.push({ p: { ...r.pos }, at: res.ok ? world.time : world.time - FIRE.cbRestS + FIRE.cbAskS });

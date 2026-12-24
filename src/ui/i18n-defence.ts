@@ -13,6 +13,14 @@ export const DEFENCE_ZH: Record<string, string> = {
   'log.pocketRelief': '解围行动：{n} 支部队向包围圈突击',
   'log.axisBypass': '进攻箭头 {n}：绕过当面之敌，留下掩护部队',
   'log.routeReopen': '补给线被切断：{n} 支部队前去打通',
+  'log.envelopOrdered': '大包围：两路突击集群共 {n} 支部队开始集结',
+  'log.envelopBreak': '大包围：两路突击集群开始突破',
+  'log.envelopSealed': '大包围：两路会师，合围圈封闭，圈内敌军约 {n} 支',
+  'log.envelopDone': '大包围：包围圈肃清，歼敌约 {n} 支',
+  'op.envelop': '大包围',
+  'envelop.phase.forming': '集结', 'envelop.phase.breakthrough': '突破', 'envelop.phase.run': '纵深穿插', 'envelop.phase.junction': '会师在即',
+  'envelop.phase.sealed': '合围', 'envelop.phase.reduction': '围歼', 'envelop.phase.standDown': '结束',
+  'envelop.trapped': '被围敌军：{n} 支',
 };
 export const DEFENCE_EN: Record<string, string> = {
   'log.enemyMassing': 'Enemy massing opposite {point} ({n} units seen)',
@@ -28,4 +36,12 @@ export const DEFENCE_EN: Record<string, string> = {
   'log.pocketRelief': 'Relief operation: {n} units strike toward the pocket',
   'log.axisBypass': 'Attack arrow {n}: bypassing the enemy in its way, a screen stays on it',
   'log.routeReopen': 'Supply line cut: {n} units go to reopen it',
+  'log.envelopOrdered': 'Envelopment: two arms, {n} units, assembling',
+  'log.envelopBreak': 'Envelopment: both arms are breaking through',
+  'log.envelopSealed': 'Envelopment: the arms have met, the ring is sealed with about {n} enemy units inside',
+  'log.envelopDone': 'Envelopment: the pocket is reduced, about {n} enemy units destroyed or taken',
+  'op.envelop': 'Envelopment',
+  'envelop.phase.forming': 'Assembling', 'envelop.phase.breakthrough': 'Breakthrough', 'envelop.phase.run': 'Run', 'envelop.phase.junction': 'Junction',
+  'envelop.phase.sealed': 'Ring sealed', 'envelop.phase.reduction': 'Reduction', 'envelop.phase.standDown': 'Stand-down',
+  'envelop.trapped': 'Trapped: {n} units',
 };

@@ -125,6 +125,16 @@ export const DEFENCE = {
   /** … a pocket presses when it is this many sectors wide or this deep (m): a one-sector dent of a fall-back step does not call the HQ's operations off. */
   pressPocketSectors: 2,
   pressPocketDepthM: 220,
+  /**
+   * … and only when the threat is worth this share of what we can bring there (0: any pocket presses).
+   * Lab line-3to1-depth: West, 6 to 8 times as strong as the 26 squads left opposite it (strength 2,600 against
+   * 20,600), read their standing ground as a pocket 5 sectors wide once its own line had gone forward round them;
+   * its HQ sat idle for "threat" 37 times in 300 s and recalled its pincer for it. Measured at 0.35 (8 seeds):
+   * the HQ then kept its operations going and its fronts waited for them, and the side did WORSE (2 : 1: lost 6.1
+   * against 3.1, deepest 631 m against 896; 3 : 1: 462 m deep at 180 s against 795; parity: no difference). So it
+   * is 0 for the HQ's ordinary operations; a grand envelopment under way has its own rule (envelop.envelopRecalled).
+   */
+  pressMinShare: 0,
   /** ... the finish offensive too, unless the side's army is this many times the finish target's known army. */
   finishHoldRatio: 1.5,
   axisRecallLevel: 3,
@@ -254,7 +264,7 @@ export const threatLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t)
  * but it is no reason to give up the initiative: on two equal lines both sides read level 2 for the whole game and
  * neither HQ opened an operation (command lab line-equal-lines: 5 % of the armed units attacking, 55 % idle).
  */
-export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => ((t.pocket.length > 0 && (t.pocket.length >= DEFENCE.pressPocketSectors || t.depthM >= DEFENCE.pressPocketDepthM)) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio ? Math.max(m, t.level) : m), 0);
+export const pressLevel = (f: HasDefence): number => threatsOf(f).reduce((m, t) => ((t.pocket.length > 0 && (t.pocket.length >= DEFENCE.pressPocketSectors || t.depthM >= DEFENCE.pressPocketDepthM) && t.strength >= Math.max(1, t.ownAll) * DEFENCE.pressMinShare) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio ? Math.max(m, t.level) : m), 0);
 
 /** Is task `id` one of the ladder's own counter-attack axes (sectorAxis.ts leaves those alone)? */
 export const isCounterAxis = (f: HasDefence, id: number): boolean => !!f.command.defence?.reserves.some((r) => r.counterTask === id || r.counterTask2 === id);
