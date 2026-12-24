@@ -1,4 +1,4 @@
-import { hqLevel, ORDER_AB, ORDER_PRIORITY } from './orderPriority';
+import { hqLevel, LEVELS, ORDER_AB, ORDER_PRIORITY } from './orderPriority';
 import { moveTo, stop } from './movement';
 import { frontById } from './frontref';
 import { safeRear } from './frontai';
@@ -147,7 +147,10 @@ function pickDestination(world: World, f: Faction, trucks: Unit[], u: Unit): { f
 
 /** orderPriority.ts: the share of a party's mission by the level of its command (1 for every other mission). */
 function partyShare(f: Faction, key: string): number {
-  if (!ORDER_AB.on || key[0] !== 'p') return 1;
+  if (!ORDER_AB.on) return 1;
+  // (6.0: a battle group's mission: the level of the group's task)
+  if (key[0] === 'g') { const id = Number(key.slice(1)); const g = f.groups?.list.find((x) => x.id === id); return g?.task ? ORDER_PRIORITY.supplyShare[LEVELS[g.task.level]] : 1; }
+  if (key[0] !== 'p') return 1;
   const t = f.command.tasks.list.find((x) => x.id === Number(key.slice(1)));
   return t ? ORDER_PRIORITY.supplyShare[hqLevel(t)] : 1;
 }

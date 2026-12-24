@@ -142,6 +142,7 @@
 | 战斗群登记：编制、补充、合并、命名、玩家面板 | `groups/battleGroups.ts` | `frontId`，支援武器的分发与席位，`opRole` |
 | 战斗群执行：任务 → 成员的角色与区域，行军、集结、突击、第二梯队 | `groups/groupExec.ts` | `frontslots`，`supportPosts`，`axisGuns`，`postsOf` 写回，`Unit.slots` |
 | 兵力计划：整张分配表，战役与防区的需求 | `groups/forcePlan.ts` | `attackForce`、预备队与防区的抓取，平级排名，`theatre` 的派兵 |
+| 生产：各战斗群缺什么就造什么（仅 AI 方；榴弹炮随装甲群增加，每 4 个装甲群一个 4 门炮连） | `groups/groupProduction.ts` | AI 方的固定生产比例（`production.normalizedWeights` 里的一处接口） |
 
 规则：
 1. 上级不得给坐标，下级不得改任务。违反契约的捷径不合入。
@@ -149,3 +150,57 @@
 3. 不新增防抖时间常数。若某处看似需要，先指出它缺少的事件。
 4. 已验证的战斗知识（掩体、压制、溃退、坦克朝向、机枪视野、渡口、牵引、补给）作为**提议者**或移动服务保留，不重写。
 5. 玩家的命令直接成为战斗群任务；对单个单位的直接命令是临时的，结束后单位回到原战斗群。
+
+## 6. 接入：一方的唯一入口，以及新旧并存的清单
+
+入口是 `src/sim/groups/command6.ts` 的 `thinkCommand6(world, f)`，每方每秒一次，顺序固定，后一步读前一步写下的结果：
+
+| 序 | 调用 | 做什么 | 文件 |
+|---|---|---|---|
+| 1 | `thinkGroups` | 登记：谁在哪个战斗群（到达、损失、合并） | `battleGroups.ts` |
+| 2 | `thinkForce` | 兵力计划：哪个群做哪个任务 | `forcePlanInput.ts` / `forcePlan.ts` |
+| 3 | `thinkGroupFires` | 炮兵群：打什么，突击前的火力准备 | `groupFires.ts` |
+| 4 | `stepGroups` | 每个群：任务 → 每个成员的 `UnitTask`（写在 `Unit.order6`），状态与原因向上 | `groupExec.ts` |
+
+单位层（`unitAction.ts`）在单位自己的思考时刻读 `Unit.order6`。
+
+`sim.step` 在 `COMMAND6_AB.on` 时用它**取代**旧的五个调用；开关关闭时这一段不执行，其余代码一字未改
+（核对：生成地图、2 方、种子 11、240 秒，改动前后状态哈希同为 `f6e00a9a`）。
+
+**存档。** 群的计划（席位、阶段、行军路段、集结地、火力基地）是 `BattleGroup.exec` 上的普通数据，成员任务在
+`Unit.order6`，模块里不存任何东西。`tests/groupExec60.test.ts` 在集结中、突击中、占领后三个时刻把群和任务经 JSON
+存取一次，之后的每一步与不存取的对照完全相同。
+
+### 6.1 开关打开时不再运行的（被取代）
+
+| 旧调用 | 内容 | 由谁取代 |
+|---|---|---|
+| `thinkHighCommand` | 指令与服从、情绪、后方清剿、首都防卫的调兵、`thinkAxes`（战役、钳形、口袋、解围）、驻军与占领分派、`thinkTheatre` | 兵力计划 |
+| `stepAxisTasks` | 画出的进攻轴及其突击群 | 群的 `attack` 任务 |
+| `thinkRoamHunt`、`thinkExitBlock` | 追剿游荡之敌、封堵出口 | 兵力计划的 `block` / `screen` 任务 |
+| `thinkFronts` | 方面军的目标、姿态、阵位；其中还调用 `thinkSectors`（切防线、发岗位）与兵力预算 | 兵力计划 + 群执行 |
+| `thinkFire` | 旧的炮兵火力计划 | `thinkGroupFires` |
+
+### 6.2 开关打开时照常运行的（不属于指挥结构）
+
+生产与经济（`thinkCity`、`economySecond`）；单位自己的思考（在 `unitAction` 接管之前仍是旧的 `thinkUnit`）；士气、移动、
+渡口仲裁、牵引；视野与渗透；补给（`supplyFieldTick`、`supplyBudgetSecond`、`supplyStateSecond`、车队节点）；武器与弹道；
+铁路、桥梁、工兵的工程清单（`engineerSecond`）、运输（`transportSecond`，以及入口里保留的 `thinkTransport`）；战斗记录；
+控制图与各方的前线信息（`match.front`、`world.frontInfo`：它是地图上的事实，不是旧方面军）。
+
+### 6.3 还缺的（开关打开后会出问题的地方，按影响排序）
+
+1. **单位层。** `unitAction.ts` 尚未接入。没有它，单位仍按旧的 `thinkUnit` 行动，而旧方面军已经不再思考：单位会
+   停在原地。开关目前不能用于对局。
+2. **防线与威胁的“看”。** 兵力计划读 `sectorsOf(f)`、`threatsOf(f)`，这两样由 `thinkSectors` 和防御阶梯产生，而它们
+   现在跟着 `thinkFronts` / `thinkHighCommand` 一起停了。需要把“看”（切线、对面敌情、威胁识别）与“派”（发岗位、调预备队）
+   分开，入口在第 2 步之前只调用“看”。
+3. **首都。** `thinkHomeDefence` 的预警（`homeThreat.alert`）仍被经济读取（`econai`、`econwar`、`doctrines`）；固定的首都守备
+   应成为 `guard` 群的 `garrison` 任务。预警的计算要保留为一次“看”。
+4. **指令与情绪。** `assessMood`、`chooseDirective` 写的 `aggression`、`need`、`directive` 仍被生产配比读取；它们应改为读
+   兵力计划的结果。
+5. **工事。** 战壕与工事原由防区下令（`digIn`）；新结构里是 `work` / `build` 角色，单位层需要对应的提议者。
+6. **被围。** `cut` 状态已由 `command6.groupCut` 提供（半数以上成员被 `supplyState.isCutOff` 判为断补）；被围后做什么
+   （突围、固守、投降）是兵力计划的 `breakout` 任务，`pocketCommand.ts` 的旧逻辑不再运行。
+7. **玩家。** 旧的方面军命令与画箭头不再有执行者；玩家的命令经 `commands/groups.ts` 成为群任务。
+8. **运输。** 入口里的 `thinkTransport` 没有带上“未连通经济区”的修路地点（`unlinkedZoneSites` 是 `command.ts` 的私有函数）。

@@ -72,11 +72,6 @@ describe('artillery aim', () => {
     expect(massAim(w, 0, t, 27)).toEqual({ x: 1000, z: 1000 });
   });
 
-  it('6.0: a target seen a moment ago scatters less than one never seen', () => {
-    expect(DISPERSION.staleIntelMul).toBeGreaterThan(1);
-    expect(DISPERSION.staleIntelMul).toBeLessThan(DISPERSION.noObserverMul);
-  });
-
   it('6.0: no shells for a broken or retreating unit; a crew takes less of a burst than a rifle squad, in a pit or on the march', () => {
     const w = worldAt(1);
     const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);

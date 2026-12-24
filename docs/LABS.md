@@ -298,8 +298,8 @@ The command scenarios take 9 - 25 s of wall time a run, so run one a command wit
 `axis-prepared` (6 howitzers a side, so each HQ has an artillery group) and `defensive-fire` (only the weaker East has guns). The table's
 column "fire missions (rounds)" gives missions opened and rounds fired by kind, both sides together, and how long a ready main effort
 waited for its preparation. The HQ's own missions ship off: `--ab FIRE_AB.hq=on` turns
-them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.memory=on` lets guns also
-fire at what their side remembers (as shipped: only at what it sees), `OBSERVE_AB.guns=off` at everything. They take 25 s and more a run: start with `--n 4`.
+them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.guns=off` lets guns
+fire at everything (as shipped: only at what their side sees). They take 25 s and more a run: start with `--n 4`.
 `FIRE_LAB.sides=1` gives only the west an HQ artillery group (2: the east), `FIRE_LAB.eyes=on` a perfect observer; the table
 "west / east per run" compares the sides. `guns-wide` (group `gunwar`, about a minute a run) has 16 howitzers a side.
 

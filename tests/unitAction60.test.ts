@@ -3,11 +3,11 @@ import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/cont
 import { inArea } from '../src/sim/groups/groupExec';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
-import { testData } from './fixtures/data';
+import { loadGameData } from '../src/data';
 import { at, clear, openField, run, squad, work, type Field } from './fixtures/firefight';
 
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
-const f: Field = openField(testData());
+const f: Field = openField(loadGameData());
 beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
 afterEach(() => { COMMAND6_AB.on = false; });
 
@@ -26,6 +26,7 @@ function trace(us: readonly Unit[]): { jumps: number; back: number; outside: num
       const l = last.get(u.id);
       if (!l) { last.set(u.id, { p: { ...p }, prev: null, at: f.world.time }); continue; }
       if (dist(p, l.p) <= 60) continue;
+      if (['rout', 'survive'].includes(u.act6!.p.kind)) { last.set(u.id, { p: { ...p }, prev: l.p, at: f.world.time }); continue; }
       r.jumps++;
       if (l.prev && dist(p, l.prev) <= 60 && f.world.time - l.at < 60) r.back++;
       if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive'].includes(u.act6!.p.kind)) r.outside++;
@@ -107,10 +108,11 @@ describe('6.0 unitAction: fight', () => {
     expect(g.setup).toBe('set');
     const p = { ...g.pos };
     const t = squad(f, 1, 'light_tank', at(f, 115, 10));
+    t.primary = null; // (the gun's place is the question, not the duel)
     give(t, 'take', disc(at(f, -60), 60), Math.PI);
     run(f, 60, () => t.hp <= 0, tr.each);
     expect(f.shots.some((s) => s.u === g && s.target === t)).toBe(true);
-    expect(dist(g.pos, p)).toBeLessThan(60);
+    expect(dist(g.pos, p)).toBeLessThan(5);
     expect(tr.jumps).toBeLessThanOrEqual(1);
   });
 

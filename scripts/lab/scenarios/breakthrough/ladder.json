@@ -25,5 +25,9 @@
   {"id": "bt-r5-3to1", "group": "bt3", "note": "rung 5 at 3:1: the attacker's HQ commands instead of the arrow (same formed block)", "rung": 5, "ratio": 3},
   {"id": "bt-r6-3to1", "group": "bt3", "note": "rung 6 at 3:1: the attacker's HQ also gathers the force from the line's sectors and its places", "rung": 6, "ratio": 3},
   {"id": "bt-r7-3to1", "group": "bt3", "note": "rung 7 at 3:1: the same with live neighbours on both flanks (wide map)", "rung": 7, "ratio": 3},
-  {"id": "bt-r5o-3to1", "group": "bt3", "note": "rung 5 at 3:1 with the HQ's own call ordered at 5 s (sectorAxis.openSingle): the HQ executes, it does not choose", "rung": 5, "ratio": 3, "attacker": "single"}
+  {"id": "bt-r5o-3to1", "group": "bt3", "note": "rung 5 at 3:1 with the HQ's own call ordered at 5 s (sectorAxis.openSingle): the HQ executes, it does not choose", "rung": 5, "ratio": 3, "attacker": "single"},
+  {"id": "bt-g3", "group": "btg", "note": "6.0 command structure (COMMAND6_AB on for the run) on rung 3 at 1:1: both sides in battle groups, tasks by hand as the force plan would give them; compare with bt-r3", "rung": 3, "ratio": 1, "attacker": "groups"},
+  {"id": "bt-g3-2to1", "group": "btg", "note": "6.0 command structure (COMMAND6_AB on for the run) on rung 3 at 2:1: both sides in battle groups, tasks by hand as the force plan would give them; compare with bt-r3-2to1", "rung": 3, "ratio": 2, "attacker": "groups"},
+  {"id": "bt-g4", "group": "btg", "note": "6.0 command structure (COMMAND6_AB on for the run) on rung 4 at 1:1: both sides in battle groups, tasks by hand as the force plan would give them; compare with bt-r4", "rung": 4, "ratio": 1, "attacker": "groups"},
+  {"id": "bt-g4-2to1", "group": "btg", "note": "6.0 command structure (COMMAND6_AB on for the run) on rung 4 at 2:1: both sides in battle groups, tasks by hand as the force plan would give them; compare with bt-r4-2to1", "rung": 4, "ratio": 2, "attacker": "groups"}
 ]

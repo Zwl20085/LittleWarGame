@@ -1079,6 +1079,35 @@ export function thinkSectors(world: World, f: Faction): void {
   report(world, f, b);
 }
 
+/**
+ * 6.0 command structure (groups/forcePlanInput.ts; COMMAND6_AB.on): THE LOOK WITHOUT THE DEALING. The line is cut, the
+ * contact and the known enemy opposite each sector are read, the threats are detected and levelled (records only).
+ * No post is dealt, no unit is touched, no reserve moves, no Front is read (so no ordered line of a front covers a
+ * sector here, and `frontId` stays as it was).
+ */
+export function lookSectors(world: World, f: Faction): void {
+  if (!f.alive) return;
+  const b = boardOf(f);
+  if (world.time >= b.cutAt) {
+    const runs = frontRuns(world, f.id);
+    recut(world, f, b, runs);
+    b.cutAt = world.time + SECTORS.recutEveryS;
+    let value = 0;
+    let n = 0;
+    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && SECTORS.screenKinds.includes(u.def.id)) { value += u.def.costP + u.def.costM; n++; }
+    contact(world, f, b.list, false);
+    detect(world, f, b, false);
+    b.contactAt = world.time + SECTORS.contactEveryS;
+    readThreat(b, n > 0 ? value / n : 100);
+    b.coverage = standCoverage(world, f.id, b.list);
+    b.lengthM = runs.reduce((m, r) => m + r.lengthM, 0);
+  } else if (world.time >= b.contactAt) {
+    contact(world, f, b.list, false);
+    detect(world, f, b, false);
+    b.contactAt = world.time + SECTORS.contactEveryS;
+  }
+}
+
 // ---------------------------------------------------------------- what the fronts and other planners call
 
 /** The posts of front `s`'s sector squads, laid over the slots its planner made (fronts.planFront). */

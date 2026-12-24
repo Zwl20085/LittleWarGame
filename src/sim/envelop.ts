@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './groups/contracts';
 import { DEFENCE, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask } from './drawnAxis';
 import { ENVELOP, type EnvelopPhase } from './envelopTable';
@@ -52,7 +53,8 @@ export interface EnvelopPlan {
 /** What the lab and the HUD read of the last plan: how long it took (ms), how many pairs were looked at and contracted. */
 export const ENVELOP_STAT = { plans: 0, planMs: 0, pairs: 0, contracted: 0 };
 
-const usable = (s: Sector): boolean => s.threat < 2 && s.lineId === null && s.state !== 'unmanned' && s.frontId !== null;
+// (6.0 command structure: no front holds a sector, the force plan's groups do)
+const usable = (s: Sector): boolean => s.threat < 2 && s.lineId === null && (COMMAND6_AB.on || (s.state !== 'unmanned' && s.frontId !== null));
 
 function inPoly(p: V2, poly: readonly V2[]): boolean {
   let inside = false;

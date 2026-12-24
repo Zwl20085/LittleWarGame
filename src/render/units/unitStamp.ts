@@ -20,7 +20,7 @@ import { trenchToken } from '../trenchPose';
 export const STAMP_UNIT_KEYS = [
   'pos', 'prev', 'heading', 'turret', 'hp', 'moving', 'speedNow', 'targetId', 'moraleState', 'lastFiredAt',
   'behavior', 'buildTargetId', 'setup', 'setupTimer', 'upg', 'mounted', 'ridingTankId', 'rail',
-  'combat', 'coverKind', 'face', 'launcher',
+  'combat', 'coverKind', 'face', 'launcher', 'frontageM', 'frontDir',
 ] as const;
 /** Unit fields that never change for a given unit (identity, type, look seed), or read only once when its view is created (y). */
 export const CONSTANT_UNIT_KEYS = ['id', 'def', 'owner', 'vseed', 'fixed', 'y'] as const;
@@ -43,7 +43,7 @@ export interface StampFrame {
 }
 
 /** Numbers per stamp (see stampUnit). */
-export const STAMP_SIZE = 37;
+export const STAMP_SIZE = 39;
 
 /**
  * Write unit u's stamp into `out`. `level` is the unit's level of detail this frame (squad or
@@ -70,6 +70,8 @@ export function stampUnit(v: UnitView, u: Unit, w: World, f: StampFrame, level: 
   out[33] = !u.moving && v.spec.body === null && v.spec.turret === null ? trenchToken(w) : 0;
   // 5.2: combat state, cover object and facing (squadCover.ts).
   out[34] = u.combat ? COMBAT_STATES.indexOf(u.combat) : -1; out[35] = u.coverKind ? COVER_KINDS.indexOf(u.coverKind) : -1; out[36] = u.face ?? 0;
+  // 6.0: deployed in fire teams along a line (squadFrontage.ts): its width, and the way it faces.
+  out[37] = u.frontageM ?? 0; out[38] = u.frontageM ? u.frontDir ?? 0 : 0;
 }
 
 /** Same stamp (exact: any change, however small, redraws). */

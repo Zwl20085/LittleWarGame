@@ -2,6 +2,7 @@ import { faceDanger } from '../armourFacing';
 import { goalLost } from '../behaviorUtil';
 import { goalState } from '../goalState';
 import { moveTo, stop } from '../movement';
+import { mindOf } from '../squadMind';
 import { updateState } from '../squadState';
 import { ASSAULT, type CombatState } from '../squadTable';
 import { burstsNear } from '../tacticsFire';
@@ -81,7 +82,11 @@ function happened(c: Ctx, act: Act6): ActionEnd | null {
 /** What follows from the end of an action for the ones after it. */
 function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
   const own = act.p.kind === 'place' || act.p.kind === 'march';
-  if (why === 'arrived') {
+  if (why === 'arrived' && own && !c.inside && act.p.to) {
+    // (the ground moved its place out of the area: its group waits for it inside, so it takes another)
+    act.lost.push(act.p.to);
+    act.post = null;
+  } else if (why === 'arrived') {
     if (own || c.inside) act.settled = true;
     if (act.p.by === 'survive.fallBack' || act.p.by === 'survive.out') act.driven = true;
   } else if (why === 'blocked' && own && act.p.to) {
@@ -126,6 +131,7 @@ function carryOut(c: Ctx, act: Act6): void {
   u.status = p.status;
   u.fireHalt = false;
   u.fireMove = c.crossing || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
+  if (c.target || c.sn.underFire) mindOf(u).lastContact = world.time; // (closeAssault.closeDefence)
   if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
   if (!p.to && u.setup === 'set' && u.targetId === null && u.def.kind === 'crew') u.turret = c.facing;
   if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);

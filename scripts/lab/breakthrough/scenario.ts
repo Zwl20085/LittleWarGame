@@ -17,7 +17,8 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
  *   7  the same with live neighbours on both flanks (the wide map, 3000 m of line)
  * Every layer can also be set by itself in a scenario (the keys below), for the experiment that proves a cause.
  */
-export const ATTACKERS = ['arrow', 'single', 'hq'] as const;
+/** `groups`: the 6.0 command structure (COMMAND6_AB.on for the run): both sides in battle groups, tasks given by hand as the force plan would (run.ts giveGroupTasks). */
+export const ATTACKERS = ['arrow', 'single', 'hq', 'groups'] as const;
 export interface Layers {
   /** Finished trench bays under the defender's line, as a drawn `trench1` line lays them. */
   readonly trenches: boolean;

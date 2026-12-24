@@ -393,15 +393,6 @@ describe('guns fire only at what is seen (the owner, 2026-12-24)', () => {
     expect(w.projectiles.length).toBe(air);
     w.projectiles.length = 0;
   });
-  it('the memory variant fires at what was seen a moment ago', () => {
-    const u = gun('howitzer', -110);
-    const es = mass();
-    w.visibleTo[0].clear();
-    for (const e of es) w.lastSeen[0].set(e.id, { tick: w.tick, pos: { ...e.pos } });
-    OBSERVE_AB.memory = true;
-    selectTarget(w, u, null);
-    expect(u.targetId).not.toBeNull();
-  });
   it('an HQ mission needs eyes on the place, and stops when they are gone; the player\'s barrage does not', () => {
     battery(5);
     const p = at(f, 110);

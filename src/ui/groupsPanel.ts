@@ -40,12 +40,23 @@ export class GroupsPanel {
     this.sig = '';
   }
 
+  /** The map mark of the selected group: a ring round its units and the outline of its task area. */
+  private mark(gs: readonly BattleGroup[]): void {
+    const g = this.selected === null ? undefined : gs.find((x) => x.id === this.selected);
+    if (!g) { this.ctx.renderer.groupMark.set(null); return; }
+    const w = this.ctx.match.world;
+    let r = 60;
+    for (const id of g.members) { const u = w.units.get(id); if (u) r = Math.max(r, Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z) + 30); }
+    this.ctx.renderer.groupMark.set({ centre: g.centre, r, area: g.task?.area ?? null, color: g.task?.byPlayer ? '#ffd76a' : '#f1e6c8' });
+  }
+
   refresh(): void {
-    if (!COMMAND6_AB.on || this.ctx.spectator) { this.el.style.display = 'none'; return; }
+    if (!COMMAND6_AB.on || this.ctx.spectator) { this.el.style.display = 'none'; this.ctx.renderer.groupMark.set(null); return; }
     this.el.style.display = '';
     const w = this.ctx.match.world;
     const gs = groupsOf(w, this.ctx.playerId);
     if (this.selected !== null && !gs.some((g) => g.id === this.selected)) this.selected = null;
+    this.mark(gs);
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
     const sig = JSON.stringify([lang(), this.selected, picking, gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision])]);

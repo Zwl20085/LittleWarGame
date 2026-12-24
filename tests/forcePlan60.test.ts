@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleGroup, GroupKind, GroupState, GroupTask } from '../src/sim/groups/contracts';
 import { applyPlan, FORCE, newPlanMemory, planForce, type OpOption, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
+import { matchStretches, newStretchBook } from '../src/sim/groups/stretches';
 
 /**
  * 6.0 the HQ's force plan (docs/ARCHITECTURE_6.md 3.2): hand-made groups, no World.
@@ -8,8 +9,8 @@ import { applyPlan, FORCE, newPlanMemory, planForce, type OpOption, type PlanInp
  */
 const W = 100; // a group's worth
 const grp = (id: number, x: number, z: number, o: Partial<BattleGroup> = {}): BattleGroup => ({ id, owner: 0, kind: 'infantry' as GroupKind, name: `g${id}`, members: [id], task: null, state: 'ready' as GroupState, reason: '', stateAt: 0, centre: { x, z }, strength: 1, have: {}, refill: 1, merged: [], ...o });
-const stretch = (id: number, o: Partial<Stretch> = {}): Stretch => ({ id, area: { a: { x: 0, z: id * 400 }, b: { x: 0, z: id * 400 + 400 }, depthM: 200 }, facing: 0, need: W, enemy: W, threat: 0, ...o });
-const single = (id: number, s: number, enemy: number, worth = 1): OpOption => ({ id, kind: 'single', stretch: s, axis: [{ x: -100, z: s * 400 + 200 }, { x: 900, z: s * 400 + 200 }], enemy, worth });
+const stretch = (id: number, o: Partial<Stretch> = {}): Stretch => ({ id, area: { a: { x: 0, z: id * 400 }, b: { x: 0, z: id * 400 + 400 }, depthM: 200 }, facing: 0, floor: 0.3 * W, hold: W, enemy: W, threat: 0, ...o });
+const single = (id: number, s: number, enemy: number, worth = 1): OpOption => ({ id, kind: 'single', entry: { x: 0, z: s * 400 + 200 }, axis: [{ x: -100, z: s * 400 + 200 }, { x: 900, z: s * 400 + 200 }], enemy, worth });
 const line = (n: number, perStretch = 1, extra = 0): BattleGroup[] => {
   const out: BattleGroup[] = [];
   let id = 1;
@@ -101,7 +102,7 @@ describe('the force plan: the main effort', () => {
     const p = step(input(groups, stretches, opts, { ...o, now: 10 }), m);
     const lead = p.main!.first[0][0];
     expect(p.tasks.get(lead)!.go).toBe(false);
-    expect(p.tasks.get(lead)!.startAt).toBe(10 + FORCE.prepMaxS);
+    expect(p.tasks.get(lead)!.startAt).toBeUndefined();
     const gt = p.tasks.get(40)!;
     expect(gt.kind).toBe('support');
     expect(gt.supports).toBe(lead);
@@ -112,7 +113,7 @@ describe('the force plan: the main effort', () => {
     const q = step(input(groups, stretches, opts, { ...o, now: 40 }), m);
     expect(q.tasks.get(lead)!.go).toBe(true);
     expect(q.tasks.get(lead)!.id).toBe(p.tasks.get(lead)!.id);
-    expect(q.tasks.get(lead)!.revision).toBe(p.tasks.get(lead)!.revision + 1);
+    expect(q.tasks.get(lead)!.revision).toBe(p.tasks.get(lead)!.revision); // go is a flag, not a new task
     prep = 'firing';
     expect(step(input(groups, stretches, opts, { ...o, now: 50 }), m).tasks.get(lead)!.go).toBe(true); // gone stays gone
     // guns that fire nothing ('none' once they have been told) do not hold it
@@ -128,12 +129,12 @@ describe('the force plan: the main effort', () => {
     const opts = [single(1, 2, 2 * W)];
     const p = step(input(groups, stretches, opts), m);
     const firsts = [...p.main!.first[0]];
-    const hot = stretches.map((s) => (s.id === 5 ? { ...s, threat: 3 as const, enemy: 3 * W } : s));
+    const hot = stretches.map((s) => (s.id === 5 ? { ...s, threat: 3 as const, enemy: 3 * W, hold: 2 * W } : s));
     const q = step(input(groups, hot, opts, { now: 30 }), m);
     expect(q.main).not.toBeNull();
     expect(q.main!.first[0]).toEqual(firsts);
     const on5 = [...q.tasks].filter(([, t]) => t.kind === 'hold' && t.area.a.z === 2000).map(([g]) => g);
-    expect(on5.length).toBe(2); // need 100 x threatMul 1.5: a second group
+    expect(on5.length).toBe(2); // its hold is 200 now: a second group
     const added = on5.find((g) => !firsts.includes(g) && p.tasks.get(g)!.kind !== 'hold')!;
     expect(['reserve', 'exploit']).toContain(p.tasks.get(added)!.kind);
   });
@@ -154,6 +155,90 @@ describe('the force plan: the main effort', () => {
   });
 });
 
+describe('the force plan: need is a risk budget', () => {
+  it('at parity a side can attack by taking risk elsewhere: floors first, the risk written down per stretch and in the reason', () => {
+    // 6 stretches (floor 30, hold 100), 8 groups, the defender can bring 200 to stretch 2: 4 groups go, 4 are left for 5 stretches
+    const groups = line(6, 1, 2);
+    const p = planForce(input(groups, [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [single(1, 2, 2 * W)]), newPlanMemory());
+    expect(p.main).not.toBeNull();
+    expect(p.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.ratio - 0.01);
+    expect(p.tasks.size).toBe(8);
+    const risky = [...p.risk].filter(([, r]) => r > 0);
+    expect(risky.length).toBeGreaterThanOrEqual(1);
+    expect(p.risk.get(2)).toBe(0);
+    // an empty stretch is watched by a held neighbour, never two empty side by side without one
+    const screens = [...p.tasks.values()].filter((t) => t.kind === 'screen');
+    expect(screens.length).toBeGreaterThanOrEqual(1);
+    expect([...p.why.values()].some((w) => w === 'plan.screen' || w.startsWith('plan.hold.risk:'))).toBe(true);
+  });
+  it('with no operation every stretch gets its hold; the quiet stretches beside an entry held in full make holding attacks', () => {
+    const p0 = planForce(input(line(6, 1, 2), [0, 1, 2, 3, 4, 5].map((i) => stretch(i))), newPlanMemory());
+    expect([...p0.risk.values()].every((r) => r === 0)).toBe(true);
+    const p = planForce(input(line(6, 1, 8), [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [single(1, 2, 2 * W)]), newPlanMemory());
+    const pins = [...p.tasks.values()].filter((t) => t.kind === 'attack' && t.level === 0);
+    expect(pins.length).toBe(2);
+    expect(pins.every((t) => t.opId === 1 && t.axis!.length === 2)).toBe(true);
+  });
+  it('against known armour no infantry group without anti-tank weapons goes first; over a river the effort is stronger', () => {
+    const groups = line(6, 1, 6);
+    for (const g of groups) g.have = { squads: 8, at: g.id % 2 };
+    const p = planForce(input(groups, [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [{ ...single(1, 2, 1.5 * W), armour: true }]), newPlanMemory());
+    expect(p.main!.first[0].length).toBeGreaterThanOrEqual(3);
+    for (const id of p.main!.first[0]) expect(id % 2).toBe(1);
+    const dry = planForce(input(line(6, 1, 6), [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [single(1, 2, 1.6 * W)]), newPlanMemory());
+    const wet = planForce(input(line(6, 1, 6), [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [{ ...single(1, 2, 1.6 * W), river: true }]), newPlanMemory());
+    expect(wet.main!.first[0].length).toBeGreaterThan(dry.main!.first[0].length);
+  });
+});
+
+describe('the force plan: lasting stretches and the save', () => {
+  it('a new cut of the line keeps the ids by the ground shared; split and merge are told; the operation keeps its entry as a place', () => {
+    const book = newStretchBook();
+    const cut = (z0: number, z1: number) => ({ a: { x: 0, z: z0 }, b: { x: 0, z: z1 }, facing: 0 });
+    const first = matchStretches(book, [cut(0, 400), cut(400, 800), cut(800, 1200)]);
+    expect(first.ids).toEqual([1, 2, 3]);
+    // the same line cut a little differently, and moved 40 m forward: the same stretches
+    const again = matchStretches(book, [{ ...cut(0, 430), a: { x: 40, z: 0 }, b: { x: 40, z: 430 } }, cut(430, 790), cut(790, 1200)]);
+    expect(again.ids).toEqual([1, 2, 3]);
+    expect(again.events).toEqual([]);
+    // the middle one is split, then two are merged
+    const split = matchStretches(book, [cut(0, 430), cut(430, 640), cut(640, 790), cut(790, 1200)]);
+    expect(split.ids.slice(0, 2)).toEqual([1, 2]);
+    expect(split.ids[3]).toBe(3);
+    expect(split.events).toEqual([{ kind: 'split', from: 2, to: split.ids[2] }]);
+    const merged = matchStretches(book, [cut(0, 640), cut(640, 790), cut(790, 1200)]);
+    expect(merged.events).toEqual([{ kind: 'merge', from: 2, into: 1 }]);
+    // the plan: the group of the merged stretch stays with the ground, and the operation lives through a re-cut
+    const groups = line(6, 1, 6);
+    const m = newPlanMemory();
+    const opts = [single(1, 2, 2 * W)];
+    const p = step(input(groups, [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), opts), m);
+    const firsts = p.main!.first[0];
+    const recut = [0, 1, 2, 3, 4, 5].map((i) => ({ ...stretch(i), id: i + 10 })); // every id new, the ground the same
+    const q = step(input(groups, recut, opts, { now: 10 }), m);
+    expect(q.main!.first[0]).toEqual(firsts);
+    expect(q.main!.entries).toEqual([12]);
+    expect(q.tasks.get(firsts[0])!.id).toBe(p.tasks.get(firsts[0])!.id);
+  });
+  it('the memory is plain data: saved in the middle of an operation and loaded, the plan goes on as if nothing had happened', () => {
+    const mk = () => [...line(6, 1, 6), grp(40, -900, 1000, { kind: 'artillery' })];
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const opts = [single(1, 2, 2 * W), single(2, 4, 2 * W, 3)];
+    const a = mk();
+    const ma = newPlanMemory();
+    step(input(a, st, opts, { preparation: () => 'firing' }), ma);
+    step(input(a, st, opts, { now: 10, preparation: () => 'over' }), ma);
+    const saved = JSON.parse(JSON.stringify({ m: ma, groups: a })) as { m: PlanMemory; groups: BattleGroup[] };
+    const live = step(input(a, st, opts, { now: 20, preparation: () => 'firing' }), ma);
+    const loaded = planForce(input(saved.groups, st, opts, { now: 20, preparation: () => 'firing' }), saved.m);
+    expect(applyPlan(saved.groups, loaded)).toBe(0);
+    expect(table(loaded)).toBe(table(live));
+    expect(loaded.main!.option.id).toBe(live.main!.option.id);
+    expect(loaded.tasks.get(loaded.main!.first[0][0])!.go).toBe(true);
+    expect(JSON.stringify(saved.m)).toBe(JSON.stringify(ma));
+  });
+});
+
 describe('the force plan: steadiness', () => {
   it('the same situation with small noise gives the same table: no task changes, no revision counts up', () => {
     const groups = line(6, 1, 6);
@@ -164,7 +249,7 @@ describe('the force plan: steadiness', () => {
     const rnd = (): number => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
     for (let k = 1; k <= 30; k++) {
       for (const g of groups) { g.centre = { x: g.centre.x + rnd() * 15, z: g.centre.z + rnd() * 15 }; g.state = rnd() > 0.3 ? 'engaged' : 'ready'; }
-      const st = base.map((s) => ({ ...s, need: s.need * (1 + rnd() * 0.1), enemy: s.enemy * (1 + rnd() * 0.1), area: { ...s.area, a: { x: rnd() * 20, z: s.area.a.z + rnd() * 20 } } }));
+      const st = base.map((s) => ({ ...s, hold: s.hold * (1 + rnd() * 0.1), enemy: s.enemy * (1 + rnd() * 0.1), area: { ...s.area, a: { x: rnd() * 20, z: s.area.a.z + rnd() * 20 } } }));
       // (the other option is now the better one by a little: the operation under way goes on)
       const opts = [single(1, 2, 2 * W * (1 + rnd() * 0.1), 1), single(2, 4, 2 * W, 1.2)];
       const p = planForce(input(groups, st, opts, { now: k * 5, worth: () => W * (1 + rnd() * 0.05) }), m);
@@ -194,7 +279,7 @@ describe('the force plan: steadiness', () => {
 
 describe('the force plan: superiority', () => {
   const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
-  const env = (enemy: number, enemy2: number): OpOption => ({ id: 9, kind: 'envelop', stretch: 1, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, stretch2: 5, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
+  const env = (enemy: number, enemy2: number): OpOption => ({ id: 9, kind: 'envelop', entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 });
 
   it('a second arm only when BOTH arms have their local superiority, and only when superior in total', () => {
     const rich = line(7, 1, 12);
@@ -240,7 +325,7 @@ describe('the force plan: equal chance for all four sides', () => {
     for (let q = 0; q < 4; q++) {
       const groups = line(6, 1, 6).map((g) => ({ ...g, owner: q, id: g.id + q * 100, centre: turn(g.centre, q) }));
       const stretches = [0, 1, 2, 3, 4, 5].map((i) => stretch(i)).map((s) => ({ ...s, facing: s.facing + (q * Math.PI) / 2, area: { a: turn(s.area.a, q), b: turn(s.area.b, q), depthM: s.area.depthM } }));
-      const opts = [single(1, 2, 2 * W), single(2, 4, 2 * W)].map((o) => ({ ...o, axis: o.axis.map((v) => turn(v, q)) }));
+      const opts = [single(1, 2, 2 * W), single(2, 4, 2 * W)].map((o) => ({ ...o, entry: turn(o.entry, q), axis: o.axis.map((v) => turn(v, q)) }));
       const p = planForce(input(groups, stretches, opts, { owner: q }), newPlanMemory());
       shapes.push([...p.tasks].sort((a, b) => a[0] - b[0]).map(([g, t]) => `${g - q * 100}:${t.kind}${t.go === false ? '-' : ''}`).join(' ') + ` | ${p.main!.option.id} ${p.main!.ratio[0].toFixed(2)}`);
     }

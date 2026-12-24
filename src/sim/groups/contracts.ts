@@ -109,5 +109,5 @@ export interface Proposal {
   status: string;
 }
 
-/** Earlier wins. `orders`: the player's direct order. */
-export const ACTION_ORDER: readonly ActionKind[] = ['surrender', 'rout', 'orders', 'survive', 'fight', 'place', 'refit', 'work', 'march', 'idle'];
+/** Earlier wins. `orders`: the player's direct order. `refit` and `work` go before `place`: a squad without ammunition refills before it takes its post. */
+export const ACTION_ORDER: readonly ActionKind[] = ['surrender', 'rout', 'orders', 'survive', 'fight', 'refit', 'work', 'place', 'march', 'idle'];

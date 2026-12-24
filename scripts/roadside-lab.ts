@@ -26,7 +26,7 @@ const trials = Number(process.argv[3] ?? 16);
 const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true });
 const w = m.world;
 const t = w.terrain;
-/** Dispersion at ≈450 / 250 m without a spotter (DISPERSION × noObserverMul 1.5); one shell every EVERY_S seconds. */
+/** Dispersion at ≈450 / 250 m without a spotter (DISPERSION × 1.5); one shell every EVERY_S seconds. */
 const SHELLS = [{ id: 'howitzer_shell', sigma: 17, src: 'howitzer' }, { id: 'mortar_shell', sigma: 10, src: 'mortar' }];
 const EVERY_S = 10;
 

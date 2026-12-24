@@ -431,6 +431,8 @@ export interface Faction {
   readonly id: number;
   /** 6.0 the register of battle groups (groups/battleGroups.ts; only with COMMAND6_AB.on). Plain data: it travels in the snapshot. */
   groups?: import('./groups/battleGroups').GroupRegister;
+  /** 6.0 the memory of the force plan (groups/forcePlan.ts; only with COMMAND6_AB.on). Plain data: it travels in the snapshot. */
+  forcePlan?: import('./groups/forcePlan').PlanMemory;
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;

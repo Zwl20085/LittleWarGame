@@ -59,7 +59,6 @@ import { EMPTY_SUPPLY_VIEW, supplyViewOf, type SupplyView } from './supplyView';
 import { linkedAt, supplyFieldTick } from './supplyField';
 import { SUPPLY_AB } from './supplyTable';
 import { isSupplyTruck } from './formulas';
-import { OBSERVE, OBSERVE_AB } from './observation';
 
 export interface Match {
   readonly world: World;
@@ -229,7 +228,7 @@ export function updateVisibility(world: World): void {
         s.pos.z = t.pos.z;
       } else seen.set(id, { tick: world.tick, pos: { x: t.pos.x, z: t.pos.z } });
     }
-    for (const [id, s] of seen) if (world.tick - s.tick > (OBSERVE_AB.memory ? Math.max(mem, OBSERVE.memoryFixedS * world.tickHz) : mem) || !world.unitAlive(id)) seen.delete(id);
+    for (const [id, s] of seen) if (world.tick - s.tick > mem || !world.unitAlive(id)) seen.delete(id);
   }
   // 2v2 Coalition mode: allied factions share live spotted enemies and recent intel.
   if (world.config.teams === '2v2') {

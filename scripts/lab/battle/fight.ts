@@ -2,6 +2,8 @@ import type { GameData } from '../../../src/data/types';
 import { bindOccupant, placeStructure, type StructureKind } from '../../../src/sim/structures';
 import { fillRounds } from '../../../src/sim/rounds';
 import { ROCKET } from '../../../src/sim/rocketTeam';
+import { COMMAND6_AB, type Area } from '../../../src/sim/groups/contracts';
+import { dist, type V2 } from '../../../src/sim/vec';
 import type { Unit } from '../../../src/sim/types';
 import { at, setFront, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
 import { FiresMeter, type Fires } from '../core/fires';
@@ -37,7 +39,7 @@ export interface FightResult {
 }
 
 /** When a unit or a fight is out: strength share, seconds without a shot, seconds between front-info refreshes, placement scatter (m). */
-export const FIGHT = { brokenHp: 0.2, quietS: 60, infoEveryS: 2, jitterM: 3, rowBackM: 25, maxHalfWidthM: 240, mortarBackM: 90, settleS: 2, trenchM: 12, groundAtSuppression: 15 } as const;
+export const FIGHT = { brokenHp: 0.2, quietS: 60, infoEveryS: 2, jitterM: 3, rowBackM: 25, maxHalfWidthM: 240, mortarBackM: 90, settleS: 2, trenchM: 12, groundAtSuppression: 15, areaM: 60 } as const;
 const GUNS: ReadonlySet<string> = new Set(['howitzer', 'mortar']);
 const isGun = (id: string): boolean => GUNS.has(id);
 
@@ -128,6 +130,25 @@ function chase(f: Field, owner: 0 | 1, own: Placed, foe: Placed): void {
   s.targetPos = mid;
   s.front = { ...mid };
   for (const [id, z] of own.across) s.slots[id] = { x: mid.x, z: mid.z + z };
+  if (COMMAND6_AB.on) takeTasks(own, live.length > 0 ? live : marks, mid, owner === 0 ? 0 : Math.PI);
+}
+
+/** 6.0 command structure (COMMAND6_AB.on): what a battle group would give these units. The defender's area is round where it was put. */
+function holdTasks(own: Placed, facing: number): void {
+  for (const u of own.units) u.order6 = { groupId: 1, role: isGun(u.def.id) ? 'support' : 'line', purpose: isGun(u.def.id) ? 'fireSupport' : 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: FIGHT.areaM }, facing, revision: 1 };
+}
+
+/** The attacker's lanes over the enemy's line; a squad whose lane is clear gets the ground of the nearest enemy who still fights. */
+function takeTasks(own: Placed, foes: readonly Unit[], mid: V2, facing: number): void {
+  const near = (p: V2, area: Area): boolean => Math.abs(p.x - area.a.x) <= area.depthM && p.z >= area.a.z - area.depthM && p.z <= area.b.z + area.depthM;
+  for (const u of own.units) {
+    const z = own.across?.get(u.id);
+    const old = u.order6?.purpose === 'take' ? u.order6 : null;
+    if (z === undefined || u.hp <= 0 || (old && foes.some((e) => near(e.pos, old.area)))) continue;
+    const foe = foes.reduce((m, e) => (dist(e.pos, u.pos) < dist(m.pos, u.pos) ? e : m));
+    const c = old ? foe.pos : { x: mid.x, z: mid.z + z };
+    u.order6 = { groupId: 1, role: 'assault', purpose: 'take', area: { a: { x: c.x, z: c.z - 20 }, b: { x: c.x, z: c.z + 20 }, depthM: FIGHT.areaM }, facing, revision: (old?.revision ?? 0) + 1 };
+  }
 }
 
 /** A side is out when every unit of its line is broken; a battery behind it counts only when it is all there is. */
@@ -199,6 +220,12 @@ function battle(f: Field, sc: Scenario, a: Placed, b: Placed, each: () => void =
   const w = f.world;
   const c = new Counter([...a.units, ...b.units], new Map([...a.started, ...b.started]));
   const start = w.time;
+  if (COMMAND6_AB.on) {
+    holdTasks(a, 0);
+    holdTasks(b, Math.PI);
+    chase(f, 0, a, b);
+    chase(f, 1, b, a);
+  }
   const every = Math.round(FIGHT.infoEveryS * w.tickHz);
   while (w.time - start < sc.durationS) {
     const now = w.time;

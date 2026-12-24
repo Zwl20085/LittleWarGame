@@ -11,10 +11,10 @@ import type { World } from './world';
  * GUNS FIRE ONLY AT WHAT IS SEEN (the owner, 2026-12-24: question 6). `guns`: a mortar or howitzer fires by itself only at
  * an enemy that somebody of its side sees NOW, in every information mode (`shellable`, asked by combat.canEngage when it picks
  * a target and again before every round), and the HQ's fire missions only at a place somebody sees (fireMission.ts). A round in
- * the air flies on. The memory is for planning (where to look, where to go), not for fire. `memory`: the variant that also
- * fires at what is remembered, for comparison. Both off: as before 6.0 stage E (open mode: at everything).
+ * the air flies on. The memory is for planning (where to look, where to go), not for fire. Off: at everything the side knows,
+ * in open mode the whole map (for comparison; an unseen target then scatters no more than a seen one).
  */
-export const OBSERVE_AB = { guns: true, memory: false };
+export const OBSERVE_AB = { guns: true };
 
 export const OBSERVE = {
   /** Memory (s): a unit that was moving or may have; a set gun or a dug-in squad; a fixed work. */
@@ -46,12 +46,12 @@ export function knowledgeOf(world: World, f: number, u: Unit): Knowledge {
 }
 
 /** Must somebody see the place an HQ fire mission is laid on when it is fired at? (The player's own barrage may go by the map.) */
-export const eyesNeeded = (): boolean => OBSERVE_AB.guns && !OBSERVE_AB.memory;
+export const eyesNeeded = (): boolean => OBSERVE_AB.guns;
 
 /**
  * May a gun of side `f` fire at `u` by itself? One look into the side's shared visibility (sim.updateVisibility: every own
  * unit's sight, the settlements' and the capital's watch), never a sight line of its own.
  */
 export function shellable(world: World, f: number, u: Unit): boolean {
-  return !OBSERVE_AB.guns || world.visibleTo[f].has(u.id) || (OBSERVE_AB.memory && knowledgeOf(world, f, u).quality !== 'none');
+  return !OBSERVE_AB.guns || world.visibleTo[f].has(u.id);
 }

@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './sim/groups/contracts';
 import './ui/styles.css';
 import { loadGameData } from './data';
 import type { GameData } from './data/types';
@@ -71,6 +72,8 @@ function start(cfg: MatchConfig): void {
 // It stays all-seeing unless `&fog` is given (the media/perf scripts rely on that); the menu's
 // Quick Battle itself is fought under fog of war.
 const params = new URLSearchParams(location.search);
+// `?command6` (with or without `?quick`): the 6.0 command structure of battle groups for this page (sim/groups/contracts.ts COMMAND6_AB).
+if (params.has('command6')) COMMAND6_AB.on = true;
 if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === 'units') {
   const m = params.get('map');
   const mapId: MatchConfig['mapId'] = m === '1v1' ? 'greystone_pinecreek' : m === 'gen' ? 'generated' : 'four_cities';

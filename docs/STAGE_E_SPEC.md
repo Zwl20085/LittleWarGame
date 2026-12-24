@@ -580,6 +580,9 @@ snapshot with the rest of the command (every 4th snapshot).
 | Observer on height, tower or manned work | x.85 | x.85 |
 | Repeated fire on one place, observed: salvo 2, 3 and later | none | x.85, x.7 |
 
+**As built:** the rows "stale" and "never seen" are gone from `DISPERSION`: guns choose only seen targets (6.3). Map fire (the player's
+barrage) has `FIRE.mapSigma`.
+
 The present order is backwards: a target seen five seconds ago scatters more than one never seen
 (`combat.ts:413`). The memory's position must also be used: today a stale target is aimed at its **true** place (`leadPoint` reads `t.pos`;
 section 6.3).
@@ -716,8 +719,8 @@ A gun fires by itself only at an enemy that somebody of its side sees now (`obse
 fog-of-war set: units, and the watch of held settlements and the capital), in every information mode. `combat.canEngage` asks when it
 picks the target and before every round, so the gun stops when sight is lost; a round in the air flies on. The HQ's missions,
 counter-battery and preparation included, need somebody to see the place at every round (`eyesNeeded`). The player's barrage goes by the
-map with its wider scatter, and the panel says so. "Remembered" is for planning only; `OBSERVE_AB.memory` brings the row back for
-comparison. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit unless that switch is on.
+map with its wider scatter, and the panel says so. "Remembered" is for planning only: the variant that
+fired from memory is removed. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit.
 
 ### 6.4 Observers and spotting ranges
 

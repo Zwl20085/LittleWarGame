@@ -20,7 +20,7 @@ import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
 import { artilleryObserves } from './visionArtillery';
-import { aimAhead, ARTY_AIM, ARTY_AIM_AB, massAim, standScore, steadyWorth } from './artilleryAim';
+import { aimAhead, ARTY_AIM, massAim, standScore, steadyWorth } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
@@ -42,7 +42,6 @@ const SC_CANDS: Unit[] = [];
 const SC_CLUSTER: Unit[] = [];
 const SC_RISK: Unit[] = [];
 const SC_SECONDARY: Unit[] = [];
-const SC_OBSERVER: Unit[] = [];
 const SC_RECON: Unit[] = [];
 const SC_AP: Unit[] = [];
 
@@ -443,32 +442,15 @@ export function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, 
   });
 }
 
-/** Dispersion sigma for indirect fire (§8.2). */
+/** Dispersion sigma for aimed indirect fire (§8.2): the target is seen (observation.shellable). A place on the map: fireMission.placeSigma. */
 export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, range: number): number {
   const base = w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell;
   let sigma = base.base + base.perRange * range;
-  // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): observed, with a spotter.
-  const artySpot = artilleryObserves(world, u.owner, t);
-  const observed = artySpot || world.visibleTo[u.owner].has(t.id) || observedByAny(world, u.owner, t);
-  if (!observed) sigma *= recentlySeen(world, u.owner, t.id) ? DISPERSION.staleIntelMul : DISPERSION.noObserverMul;
-  if (artySpot || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
+  // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): with a spotter.
+  if (artilleryObserves(world, u.owner, t) || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
-  if (observed && hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
+  if (hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
   return sigma;
-}
-
-/** 6.0: where a target out of sight was last seen, when it is remembered (ARTY_AIM_AB.memory); null: seen now, or never. */
-function rememberedPlace(world: World, f: number, t: Unit): V2 | null {
-  if (!ARTY_AIM_AB.memory || world.visibleTo[f].has(t.id) || !(OBSERVE_AB.memory ? world.lastSeen[f].has(t.id) : recentlySeen(world, f, t.id))) return null;
-  return observedByAny(world, f, t) || artilleryObserves(world, f, t) ? null : { ...world.lastSeen[f].get(t.id)!.pos };
-}
-
-function observedByAny(world: World, f: number, t: Unit): boolean {
-  for (const o of world.spatial.query(t.pos.x, t.pos.z, 220, SC_OBSERVER)) {
-    if (o.owner !== f || o.hp <= 0) continue;
-    if (dist(o.pos, t.pos) <= o.def.vision && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, t.pos.x, t.y + 1, t.pos.z)) return true;
-  }
-  return false;
 }
 
 /**
@@ -490,8 +472,6 @@ function hasReconSpotter(world: World, f: number, t: Unit): boolean {
  * along its heading (observers call the correction; BALANCE_SPEC §8.2). Stationary targets: as is.
  */
 function leadPoint(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, g: number, preferHigh: boolean): V2 {
-  const old = rememberedPlace(world, u.owner, t);
-  if (old) return old; // no lead on a place
   if (!t.moving || t.speedNow <= 0.05) return massAim(world, u.owner, t, w.blastRadius);
   const res = solveArc(m, { x: t.pos.x, y: world.terrain.heightAt(t.pos.x, t.pos.z), z: t.pos.z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
   if (!res.ok) return t.pos;

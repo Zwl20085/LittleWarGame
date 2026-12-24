@@ -30,6 +30,7 @@ import { MapLabels } from './mapLabels';
 import { ObjectiveMarkers } from './objectiveMarkers';
 import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
+import { GroupMark } from './groupMark';
 import { OrderLines } from './orderLines';
 import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
 import { DrawnInk } from './drawnInk';
@@ -139,6 +140,8 @@ export class GameRenderer {
   private readonly opArrows: OpArrows;
   /** Supreme-HQ standing orders and the order being placed (2.0). */
   readonly orderLines: OrderLines;
+  /** 6.0 the mark of the battle group selected in the groups panel. */
+  readonly groupMark: GroupMark;
   /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
   private readonly supplyFlows = new SupplyFlowMarks();
   /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
@@ -351,6 +354,8 @@ export class GameRenderer {
     this.ink.add(this.opArrows.mesh);
     this.orderLines = new OrderLines((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.orderLines.group);
+    this.groupMark = new GroupMark((x, z) => w.terrain.heightAt(x, z));
+    this.ink.add(this.groupMark.group);
     this.drawn = new DrawnInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.drawn.group);
     this.sectorInk = new SectorInk((x, z) => w.terrain.heightAt(x, z));

@@ -1,3 +1,5 @@
+import { groupOf } from './groups/battleGroups';
+import { COMMAND6_AB, type BattleGroup } from './groups/contracts';
 import { enemyDistance } from './frontai';
 import { frontById } from './frontref';
 import { logisticsRules, nearestStock } from './settlements';
@@ -21,6 +23,7 @@ import { isSupplyTruck } from './formulas';
  *   sectors    a group of SUPPLY_FEED.sectorGroup neighbouring sectors of a front (`<frontId>s<group>`)
  *   party      the force of an axis task: an arm of an operation, a counter-stroke, the player's arrow (`p<taskId>`)
  *   reserve    an operational reserve (`r<taskId>`)
+ *   6.0 with COMMAND6_AB.on: ONE key, the battle group (`g<groupId>`): see groupKey below
  * read from the unit's intent (unitIntent.ts: owner and mission id), so no planner is asked. A body smaller than
  * SUPPLY_FEED.minUnits is fed with its home front. Per mission, once a second: outstanding need, units in the field,
  * where they are, what they used (the consumption term of the dispatch cap), and its SUPPLY POINT: walked back from
@@ -91,6 +94,22 @@ function rawKey(u: Unit, sectorGroup: Map<number, number> | undefined): { key: s
   return { key: `${u.frontId}`, kind: 'front' };
 }
 
+/** 6.0 battle groups: the tasks under which a group moves forward (its supply point leads it and leaves dumps behind). */
+const GROUP_ADVANCES: readonly string[] = ['attack', 'exploit', 'breakout'];
+
+/**
+ * 6.0 SUPPLY PER BATTLE GROUP (COMMAND6_AB.on; docs/ARCHITECTURE_6.md): the group IS the supply mission, key
+ * `g<groupId>`, in the place of the front / sectors / party / reserve / battery keys read from the old command's
+ * marks. An artillery group is fed as a battery; a group with a task that takes it forward as a party (point ahead of
+ * need toward its task area, dumps behind); every other group as a standing body. No group is folded into a front.
+ */
+function groupKey(world: World, u: Unit): { key: string; kind: MissionKind; group: BattleGroup } | null {
+  const g = groupOf(world, u);
+  if (!g) return null;
+  const kind: MissionKind = g.kind === 'artillery' ? 'battery' : g.task && GROUP_ADVANCES.includes(g.task.kind) ? 'party' : 'sectors';
+  return { key: `g${g.id}`, kind, group: g };
+}
+
 /** Sector task id -> group number along the front that holds it. */
 function sectorGroups(f: Faction): Map<number, number> | undefined {
   const list = f.command.sectors?.list;
@@ -157,7 +176,9 @@ function build(world: World, c: Cache): void {
   const below = logisticsRules(world).truck_meet_below ?? 0;
   const cityR = world.data.rules.supply.city_local_radius_m;
   const groups = world.factions.map((f) => (f.alive ? sectorGroups(f) : undefined));
-  interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[] }
+  interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[]; group?: BattleGroup }
+  const six = COMMAND6_AB.on;
+  const loose: Unit[] = [];
   const acc = world.factions.map(() => new Map<string, Acc>());
   for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
@@ -166,11 +187,20 @@ function build(world: World, c: Cache): void {
     if (dist(u.pos, world.hqPos(u.owner)) < cityR) continue;
     // Units already standing at an own settlement stock draw from that stock, not from front convoys.
     if (nearestStock(world, u.owner, u.pos, 1, 240) !== null) continue;
-    const rk = rawKey(u, groups[u.owner]);
     const m = acc[u.owner];
+    const gk = six ? groupKey(world, u) : null;
+    // (6.0: a unit of no group, a commander, a recon car in transit: fed with the group nearest to it, below)
+    if (six && !gk) { loose.push(u); continue; }
+    const rk = gk ?? rawKey(u, groups[u.owner]);
     const a = m.get(rk.key);
     if (a) a.units.push(u);
-    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: u.frontId, units: [u] });
+    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: u.frontId, units: [u], group: gk?.group });
+  }
+  for (const u of loose) {
+    let best: Acc | null = null;
+    let near = Infinity;
+    for (const a of acc[u.owner].values()) { const d = a.group ? dist(a.group.centre, u.pos) : Infinity; if (d < near) { near = d; best = a; } }
+    if (best) best.units.push(u);
   }
   const now = world.time;
   c.byFaction = world.factions.map(() => new Map<string, Mission>());
@@ -178,7 +208,7 @@ function build(world: World, c: Cache): void {
     if (!fac.alive) continue;
     const m = acc[fac.id];
     // small bodies are fed with their home front
-    for (const a of [...m.values()]) {
+    for (const a of six ? [] : [...m.values()]) {
       if (a.kind === 'front' || a.units.length >= (a.kind === 'battery' ? SUPPLY_FEED.batteryMinUnits : SUPPLY_FEED.minUnits)) continue;
       m.delete(a.key);
       for (const u of a.units) {
@@ -237,7 +267,10 @@ function build(world: World, c: Cache): void {
       const dt = Math.max(1e-3, Math.min(5, now - k.lastAt));
       k.useRate += (used / dt - k.useRate) * Math.min(1, dt / SUPPLY_FEED.useWindowS);
       k.givenRate += (given / dt - k.givenRate) * Math.min(1, dt / SUPPLY_FEED.useWindowS);
-      const goal: V2 | null = a.kind === 'party' && gn * 2 >= n ? { x: gx / gn, z: gz / gn } : null;
+      // (6.0: where a group is going is the middle of its task area, not its units' old goals)
+      const ta = a.group?.task?.area;
+      const tm = ta ? { x: (ta.a.x + ta.b.x) / 2, z: (ta.a.z + ta.b.z) / 2 } : null;
+      const goal: V2 | null = a.kind !== 'party' ? null : a.group ? (tm && dist(tm, centre) > 60 ? tm : null) : gn * 2 >= n ? { x: gx / gn, z: gz / gn } : null;
       k.lastAt = now;
       k.seenAt = now;
       const needy = nn > 0 ? { x: nx / nn, z: nz / nn } : null;
