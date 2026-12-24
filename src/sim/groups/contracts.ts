@@ -1,0 +1,97 @@
+import type { V2 } from '../vec';
+
+/**
+ * 6.0 THE CONTRACTS OF THE COMMAND STRUCTURE (docs/ARCHITECTURE_6.md, sections 3 and 5). Types only.
+ *
+ *   HQ            the force plan      which battle group does which task           forcePlan.ts
+ *   Battle group  a standing body     how: who of it does what, in which area      groupExec.ts   (register: battleGroups.ts)
+ *   Unit          one action          where in its area it stands, whom it fights  unitAction.ts  (the only writer of moves)
+ *   Movement      the way             movement.ts, crossingArbiter.ts
+ *
+ * Down goes a task with an AREA, never a point. Up goes a state with a reason. A level decides again only when an
+ * event ends the reason for its last decision, not because time has passed.
+ */
+
+/** The one switch while the structure is being built. It goes, with everything it replaces, when the structure is in. */
+export const COMMAND6_AB = { on: false };
+
+/** Ground a task covers: a stretch a - b with `depthM` behind it (a = b: a place of radius depthM). */
+export interface Area { a: V2; b: V2; depthM: number }
+
+export type GroupKind = 'infantry' | 'armour' | 'artillery' | 'guard';
+export type GroupTaskKind = 'hold' | 'attack' | 'exploit' | 'block' | 'screen' | 'garrison' | 'reserve' | 'support' | 'withdraw' | 'breakout';
+export type Level = 0 | 1 | 2 | 3;
+
+export interface GroupTask {
+  id: number;
+  kind: GroupTaskKind;
+  area: Area;
+  /** Toward the enemy (rad). */
+  facing: number;
+  /** An attack: the way, from the start line to the objective. */
+  axis?: V2[];
+  /** The operation it belongs to (tasks.ts), and its place in it: echelon 0 goes first. */
+  opId?: number;
+  echelon?: number;
+  /** An assault waits for this game time or for `go`, whichever comes first. */
+  startAt?: number;
+  go?: boolean;
+  level: Level;
+  byPlayer: boolean;
+  /** Counts up when the task itself changes; units and executors compare it, they do not compare coordinates. */
+  revision: number;
+}
+
+export type GroupState = 'gathering' | 'moving' | 'ready' | 'engaged' | 'done' | 'blocked' | 'spent' | 'cut';
+
+export interface BattleGroup {
+  id: number;
+  owner: number;
+  kind: GroupKind;
+  name: string;
+  /** Every living field unit is in exactly one group, from its arrival to its end. */
+  members: number[];
+  task: GroupTask | null;
+  state: GroupState;
+  /** Why it is in that state, for the HQ and the player (i18n key). */
+  reason: string;
+  stateAt: number;
+  centre: V2;
+  /** Strength now / at full establishment. */
+  strength: number;
+}
+
+export type UnitRole = 'assault' | 'base' | 'line' | 'depth' | 'support' | 'reserve' | 'work';
+export type UnitPurpose = 'hold' | 'take' | 'denyArmour' | 'denyFoot' | 'fireSupport' | 'standBy' | 'build' | 'withdraw';
+
+/** What a group gives a member. Inside `area` the unit is free; standing elsewhere than its middle is not disobedience. */
+export interface UnitTask {
+  groupId: number;
+  role: UnitRole;
+  purpose: UnitPurpose;
+  area: Area;
+  facing: number;
+  revision: number;
+}
+
+export type ActionKind = 'surrender' | 'rout' | 'orders' | 'survive' | 'fight' | 'place' | 'march' | 'refit' | 'work' | 'idle';
+
+/** Why an action ends. None of them is "some seconds have passed" alone. */
+export type ActionEnd = 'arrived' | 'targetGone' | 'targetSeen' | 'shelled' | 'closeEnemy' | 'taskChanged' | 'blocked' | 'broken' | 'refilled' | 'jobDone';
+
+/** A behaviour proposes; `unitAction` chooses one, and it alone moves the unit. */
+export interface Proposal {
+  kind: ActionKind;
+  /** The module that proposes (trace, tests, the unit panel). */
+  by: string;
+  /** Where to; null: stay. */
+  to: V2 | null;
+  targetId: number | null;
+  /** Within its kind: the higher goes first. Between kinds the order of `ACTION_ORDER` rules. */
+  worth: number;
+  endsOn: readonly ActionEnd[];
+  status: string;
+}
+
+/** Earlier wins. `orders`: the player's direct order. */
+export const ACTION_ORDER: readonly ActionKind[] = ['surrender', 'rout', 'orders', 'survive', 'fight', 'place', 'refit', 'work', 'march', 'idle'];
