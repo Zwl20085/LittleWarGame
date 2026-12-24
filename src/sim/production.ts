@@ -11,6 +11,7 @@ import { hostileMask } from './spatial';
 import { frontById } from './frontref';
 import { armourFront, isTankId } from './armour';
 import { gateRollOut, musterRules, registerMuster } from './muster';
+import { isSupplyTruck } from './formulas';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -345,7 +346,7 @@ function reserveFor(world: World, unitId: string): { p: number; m: number } {
 /** Any live hostile combat unit (armed, not a truck) within r of the capital. */
 function capitalBesieged(world: World, f: number, r: number): boolean {
   const hq = world.hqPos(f);
-  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner);
+  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && world.isHostile(f, u.owner);
   if (world.spatial.findOwner(hq.x, hq.z, r, hostileMask(world, f), armed) !== null) return true;
   return armyAtGates(world, f, armed);
 }
@@ -461,7 +462,7 @@ function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2, frontI
   const u = world.spawnUnit(f.id, o.unitId, at, frontId);
   u.behavior = 'rally';
   // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
-  if (world.data.rules.logistics && u.primary !== null && u.def.id !== 'supply_truck') u.ammo = 0;
+  if (world.data.rules.logistics && u.primary !== null && !isSupplyTruck(u.def)) u.ammo = 0;
   recordBuilt(world.stats, u);
   f.producedUnits++;
   return u;

@@ -11,6 +11,7 @@ import { refitAtTown } from './upgradestats';
 import { dumpNear } from './supplyDumps';
 import { SUPPLY_AB, SUPPLY_ECON } from './supplyTable';
 import { availableM } from './production';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 2.2 settlement logistics (V22_SPEC §3): every owned capital / city / town holds a supply stock
@@ -233,7 +234,7 @@ export function logisticsDemand(world: World, f: Faction, logistics: number, fal
 
 /** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck)? */
 export function drawsAmmo(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck';
+  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def);
 }
 
 const SC_DRAW: Unit[] = [];
@@ -310,7 +311,7 @@ function factionTrucks(world: World, f: number): Unit[] {
   let c = truckLists.get(world);
   if (!c || world.tick - c.tick >= world.tickHz) {
     const byFaction: Unit[][] = world.factions.map(() => []);
-    for (const t of world.aliveUnits) if (t.def.id === 'supply_truck' && t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload')) byFaction[t.owner]?.push(t);
+    for (const t of world.aliveUnits) if (isSupplyTruck(t.def) && t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload')) byFaction[t.owner]?.push(t);
     c = { tick: world.tick, byFaction };
     truckLists.set(world, c);
   }

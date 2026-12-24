@@ -14,6 +14,7 @@ import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage E: THE crossing arbiter (docs/AI_DESIGN.md axiom 10, "one movement arbiter"; docs/V6_DESIGN.md 5.1).
@@ -199,7 +200,7 @@ const bankOf = (d: Door, side: number): Bank => d.banks[side > 0 ? 1 : 0];
 /** The deck's end on bank `side`. */
 const endOf = (b: Deck, side: number): V2 => ({ x: b.x + Math.cos(b.angle) * side * (b.length / 2), z: b.z + Math.sin(b.angle) * side * (b.length / 2) });
 const kindOf = (deck: number, b: Deck): DeckKind => (isFord(deck) ? 'ford' : (b as AnyDeck).kind === 'pontoon' ? 'pontoon' : 'bridge');
-const isTruck = (u: Unit): boolean => u.def.id === 'supply_truck';
+const isTruck = (u: Unit): boolean => isSupplyTruck(u.def);
 /** A vehicle for the lanes (a squad riding its trucks too). */
 const isVeh = (u: Unit): boolean => u.def.kind === 'vehicle' || u.mounted;
 const clock = (world: World, s: number): number => s * moveScale(world);

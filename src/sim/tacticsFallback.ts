@@ -10,6 +10,7 @@ import { TACTICS } from './tacticsTable';
 import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 item 5, self-preservation. A squad losing badly (under fire, hurt / pinned / wavering, and
@@ -34,7 +35,7 @@ export function friendlyValue(world: World, u: Unit): number {
   const hostile = hostileMask(world, u.owner);
   let v = 0;
   for (const o of world.spatial.query(u.pos.x, u.pos.z, TACTICS.friendR, SC)) {
-    if (o.hp <= 0 || !o.primary || o.routing || (hostile & (1 << o.owner)) !== 0 || o.def.id === 'supply_truck') continue;
+    if (o.hp <= 0 || !o.primary || o.routing || (hostile & (1 << o.owner)) !== 0 || isSupplyTruck(o.def)) continue;
     if (dist(o.pos, u.pos) > TACTICS.friendR) continue;
     v += (o.def.costP + o.def.costM) * (o.hp / o.def.maxHp);
   }

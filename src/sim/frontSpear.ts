@@ -12,6 +12,7 @@ import { isTank } from './armour';
 import { pairSpearheadDesant } from './tankDesant';
 import { isMotorized } from './upgradestats';
 import { marchClock } from './moveScale';
+import { isSupplyTruck } from './formulas';
 
 /** 5.1: fronts.ts imports the formation dispersal from here (fronts.ts is at its 800-line limit). */
 export { disperseFront } from './formation';
@@ -151,7 +152,7 @@ export function launchSpearhead(world: World, f: Faction, s: Front, units: Unit[
   if (!target || !tpos) return;
   const pool = units
     .filter((u) => spearReady(u)
-      && (u.def.kind === 'vehicle' ? u.def.id !== 'supply_truck' : u.def.id === 'infantry' || u.def.id === 'engineer' || u.def.id === 'motor_inf'))
+      && (u.def.kind === 'vehicle' ? !isSupplyTruck(u.def) : u.def.id === 'infantry' || u.def.id === 'engineer' || u.def.id === 'motor_inf'))
     .sort((a, b) => spearRank(a) - spearRank(b) || dist(a.pos, anchor) - dist(b.pos, anchor));
   const size = Math.max(4, Math.round(units.length * EAGER.spearShare));
   const head = pool.slice(0, size);

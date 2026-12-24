@@ -3,6 +3,7 @@ import type { Unit } from './types';
 import { hostileMask } from './spatial';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /** Query scratch arrays (the engineer check nests inside the truck loop, so they differ). */
 const SC_TRUCKS: Unit[] = [];
@@ -60,7 +61,7 @@ export function supplyTick(world: World, u: Unit, seconds: number): void {
   let canRecover = dist(u.pos, hq) <= s.city_recovery_radius_m;
   if (!canRecover && u.supplied) {
     for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m, SC_TRUCKS)) {
-      if (o.owner === u.owner && o.def.id === 'supply_truck' && o.hp > 0 && o.supplied) {
+      if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) {
         canRecover = world.spatial.query(u.pos.x, u.pos.z, 15, SC_ENGINEERS).some((e) => e.owner === u.owner && e.def.id === 'engineer' && e.hp > 0);
         if (canRecover) break;
       }

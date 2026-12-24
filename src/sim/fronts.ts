@@ -3,7 +3,7 @@ import { setOwnClock } from './unitIntent';
 import { AI, FRONTLINE } from './config';
 import { hostileMask } from './spatial';
 import { crossings, defensivePosition, firstCrossing, lineSlot, nearestFeature, threatCentre, unitDepthRank } from './terrainai';
-import { frontAnchor } from './frontai';
+import { frontAnchor, partyAnchor } from './frontai';
 import { ADAPT, adaptive, EAGER, eagerOn } from './strategyai';
 import { massesOn } from './press'; // 5.1: no spearheads out of a massed storm
 import { deadCapital, maneuvering, planPincer, resetOperation, runOperation, siegeSlots as siegeRingSlots } from './doctrine';
@@ -18,7 +18,7 @@ import { captureDue, captureSlots } from './frontCapture';
 import { traceSquad } from './rearTrace';
 import { rearSquad } from './tasks';
 import type { World } from './world';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, stableAlong, terrainLine } from './frontslots';
 import { boundLine, boundOrder, frontById, isParty, partyOf } from './frontref';
 import { armourSlots } from './armour';
@@ -185,7 +185,7 @@ export function issueFrontOrder(world: World, f: Faction, s: Front, order: Front
     // town garrisons come back too (only the capital's guards stay) — 2.2: not under Contract, which keeps its towns garrisoned.
     const keepGarrisons = f.directive.kind === 'contract';
     for (const u of all()) {
-      if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def) || rearSquad(f, u)) continue; // 5.2: SECURE-REAR keeps its squads (tasks.ts)
+      if (u.manual || !isCombatant(u.def) || rearSquad(f, u)) continue; // 5.2: SECURE-REAR keeps its squads (tasks.ts)
       u.spearhead = null;
       if (u.opRole !== 'garrison' || (order.manual && !capitalGuard(u) && !keepGarrisons)) { traceSquad(world, u, 'interrupted'); u.opRole = 'line'; u.opTarget = null; u.opObjective = null; }
       u.behavior = 'advance';
@@ -217,7 +217,7 @@ export function recallDetachments(s: Front, units: readonly Unit[], keepGarrison
   const line = boundLine(s);
   const keep = typeof keepGarrison === 'function' ? keepGarrison : (): boolean => keepGarrison;
   for (const u of units) {
-    if (u.manual || u.def.id === 'supply_truck' || isCommander(u.def) || capitalGuard(u) || (world && rearSquad(world.factions[u.owner], u))) continue;
+    if (u.manual || !isCombatant(u.def) || capitalGuard(u) || (world && rearSquad(world.factions[u.owner], u))) continue;
     const r = u.opRole;
     if ((r === 'garrison' && !keep(u)) || r === 'occupy' || r === 'raid' || r === 'rearguard' || (line && (r === 'maneuver' || r === 'infiltrate' || r === 'siege'))) {
       if (world) traceSquad(world, u, 'interrupted');
@@ -579,7 +579,8 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
   let front = s.targetPos;
   let facing = headingTo(centroid, s.targetPos);
   // After first contact the group fights along the real battle front (from the control map).
-  const rawAnchor = defendingHome(s) ? null : frontAnchor(world, f.id, s.targetPos);
+  // (a party fights the contact on its way, not whatever contact is nearest its objective: bypassTable.ts)
+  const rawAnchor = defendingHome(s) ? null : isParty(s) ? partyAnchor(world, f.id, s, centroid, s.targetPos) : frontAnchor(world, f.id, s.targetPos);
   const anchor = rawAnchor && asm && !asm.gathering ? bodyAnchor(s, units.filter((u) => asm.wave.has(u.id)), rawAnchor) : rawAnchor;
   const contact = !!anchor && s.posture !== 'withdraw';
   if (asm?.gathering) {

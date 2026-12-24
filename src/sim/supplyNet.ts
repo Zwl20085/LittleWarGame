@@ -7,6 +7,7 @@ import { crossings, type Crossing } from './terrainai';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage D, step 1c: THE NETWORK the planners ask (through supplyLines.ts, their one door). Its links are the
@@ -337,7 +338,7 @@ export function reach(world: World, f: number, from: V2, to: V2, force: readonly
     let field = 0;
     for (const u of world.unitsOf(f)) {
       if (u.hp <= 0) continue;
-      if (u.def.id === 'supply_truck') all++;
+      if (isSupplyTruck(u.def)) all++;
       else if (!u.fixed && u.primary) field++;
     }
     fleet = field > 0 ? (all * force.length) / field : all;

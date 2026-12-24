@@ -38,7 +38,32 @@ export interface GunLedger {
   /** Ammunition spent, in cargo units (SP): share of a load x supply_demand. */
   sp: number;
 }
+/** One unit lost, as it stood when it died. */
+export interface Death {
+  readonly t: number;
+  readonly by: number;
+  readonly weapon: string;
+  readonly owner: number;
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly moving: boolean;
+  /** What it was doing: the unit's status line, its operational role, the owner and stance of its intent ("-": none). */
+  readonly status: string;
+  readonly role: string;
+  readonly intent: string;
+  /** Own units within 20 m and 45 m of it (itself left out), and metres to the nearest enemy that is not a gun. */
+  readonly near20: number;
+  readonly near45: number;
+  readonly foeM: number;
+}
+/** Every COUNT_S seconds: living units by type (all sides); mean metres from a mortar to the nearest enemy of any kind. */
+export interface Count { readonly t: number; readonly n: Readonly<Record<string, number>>; readonly mortarFoeM: number }
+const COUNT_S = 30;
+
 export interface Fires {
+  readonly deaths: readonly Death[];
+  readonly counts: readonly Count[];
   readonly guns: Readonly<Record<GunId, GunLedger>>;
   /** Kills of both sides by the cause classes of the battle report; damage by the shooter's unit type. */
   readonly kills: Readonly<Record<string, number>>;
@@ -76,6 +101,9 @@ export class FiresMeter {
   private readonly seen = new Set<number>();
   private readonly mix: Record<string, number> = {};
   private readonly start: number;
+  private readonly deaths: Death[] = [];
+  private readonly counts: Count[] = [];
+  private dying: Unit | null = null;
   private open: { id: GunId; before: number } | null = null;
 
   constructor(private readonly w: World) {
@@ -88,8 +116,42 @@ export class FiresMeter {
         const p = w.projectiles.find((x) => x.kind === 'shell' && x.done && Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) < 3) ?? w.projectiles.find((x) => x.kind === 'shell' && Math.hypot(x.pos.x - e.pos.x, x.pos.z - e.pos.z) < 3);
         if (p?.srcType && isGun(p.srcType)) this.open = { id: p.srcType, before: this.dealt(p.srcType) };
       }
+      // applyDamage: the death first, then the note that names the weapon.
+      if (e.t === 'death') this.dying = [...w.units.values()].find((u) => u.hp === 0 && u.def.id === e.unitType && u.pos.x === e.pos.x && u.pos.z === e.pos.z) ?? null;
       emit(e);
     };
+    const note = w.note.bind(w);
+    (w as { note: World['note'] }).note = (owner, key, params, level) => {
+      if (key === 'log.unitLost' && this.dying) this.deaths.push(this.death(this.dying, Number(params?.by), String(params?.weapon)));
+      if (key === 'log.unitLost') this.dying = null;
+      note(owner, key, params, level);
+    };
+  }
+
+  /** Metres from `u` to the nearest living enemy (`guns`: mortars and howitzers count too). */
+  private foe(u: Unit, guns: boolean): number {
+    let d = Infinity;
+    for (const e of this.w.aliveUnits) if (e.hp > 0 && (guns || !isGun(e.def.id)) && this.w.isHostile(u.owner, e.owner)) d = Math.min(d, dist(u.pos, e.pos));
+    return d;
+  }
+
+  private death(u: Unit, by: number, weapon: string): Death {
+    const near = (r: number): number => this.w.aliveUnits.reduce((n, o) => n + (o !== u && o.hp > 0 && o.owner === u.owner && dist(o.pos, u.pos) <= r ? 1 : 0), 0);
+    return {
+      t: Math.round(this.w.time), by, weapon, owner: u.owner, id: u.def.id, x: Math.round(u.pos.x), z: Math.round(u.pos.z), moving: u.moving, status: u.status, role: u.opRole,
+      intent: u.intent ? `${u.intent.owner}/${u.intent.stance}` : '-', near20: near(20), near45: near(45), foeM: Math.round(this.foe(u, false)),
+    };
+  }
+
+  private count(): void {
+    const n: Record<string, number> = {};
+    const ds: number[] = [];
+    for (const u of this.w.aliveUnits) {
+      if (u.hp <= 0 || u.fixed) continue;
+      n[u.def.id] = (n[u.def.id] ?? 0) + 1;
+      if (u.def.id === 'mortar') ds.push(this.foe(u, true));
+    }
+    this.counts.push({ t: Math.round(this.w.time), n, mortarFoeM: Math.round(ds.reduce((a, b) => a + b, 0) / ds.length) });
   }
 
   private dealt(id: string): number {
@@ -107,6 +169,7 @@ export class FiresMeter {
   /** After every tick. */
   tick(): void {
     this.close();
+    if (this.w.tick % (COUNT_S * this.w.tickHz) === 0) this.count();
     if (this.w.tick % SAMPLE_TICKS !== 0) return;
     const dt = SAMPLE_TICKS / this.w.tickHz;
     for (const u of this.w.aliveUnits) {
@@ -135,7 +198,7 @@ export class FiresMeter {
       const d = data.units.get(id)!;
       g.sp = g.shells * data.weapons.get(d.primaryWeapon!)!.ammoCost * d.supplyDemand;
     }
-    return { guns: this.guns, kills, damage, mix: this.mix, seconds: time - this.start };
+    return { deaths: this.deaths, counts: this.counts, guns: this.guns, kills, damage, mix: this.mix, seconds: time - this.start };
   }
 }
 

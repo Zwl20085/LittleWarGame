@@ -8,6 +8,7 @@ import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage D, step 2: FEEDING BY MISSION (docs/SUPPLY_DESIGN.md 5.4 "the supply point belongs to the mission";
@@ -162,7 +163,7 @@ function build(world: World, c: Cache): void {
   interface Acc { key: string; kind: MissionKind; frontId: number; units: Unit[] }
   const acc = world.factions.map(() => new Map<string, Acc>());
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     const fac = world.factions[u.owner];
     if (!fac || !fac.alive) continue;
     if (dist(u.pos, world.hqPos(u.owner)) < cityR) continue;

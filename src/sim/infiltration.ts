@@ -5,7 +5,7 @@ import { exitBlocker } from './exitBlock';
 import { roamHunter } from './roamHunt';
 import type { InfiltrationRules } from '../data/infiltrationRules';
 import { selectTarget } from './combat';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { onBoundFront, frontById } from './frontref';
 import { moveTo, stop } from './movement';
 import { reactionGroup } from './pickets';
@@ -81,7 +81,7 @@ const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def
 
 /** Enemy kinds that count as infiltrators: fighting units (no trucks, commanders, fixed works). */
 const infiltratorKind = (u: Unit): boolean =>
-  u.hp > 0 && !u.fixed && !u.routing && u.behavior !== 'evacuate' && u.def.id !== 'supply_truck' && !isCommander(u.def) && u.primary !== null;
+  u.hp > 0 && !u.fixed && !u.routing && u.behavior !== 'evacuate' && isCombatant(u.def) && u.primary !== null;
 
 // ---------------------------------------------------------------- per-tick entry
 
@@ -434,7 +434,7 @@ function responseBudget(world: World, f: Faction, r: InfiltrationRules): number 
   let combat = 0;
   let busy = 0;
   for (const u of world.unitsOf(f.id)) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     combat++;
     if ((u.opRole === 'hunt' || u.opRole === 'screen') && !roamHunter(u) && !exitBlocker(u)) busy++;
   }
@@ -465,7 +465,7 @@ const onTask = (world: World, id: number, reportId: number, kind: Task['kind']):
 /** A unit the HQ may take for a screen or a hunt: a line unit not fighting, not on a binding order. */
 function canDetach(world: World, f: Faction, u: Unit): boolean {
   return u.opRole === 'line' && takeable(u, 'detach') && !u.manual && !u.spearhead && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !u.fixed && u.primary !== null
-    && (u.def.kind === 'infantry' || u.def.kind === 'vehicle') && u.def.id !== 'engineer' && u.def.id !== 'supply_truck' && !isCommander(u.def)
+    && (u.def.kind === 'infantry' || u.def.kind === 'vehicle') && u.def.id !== 'engineer' && isCombatant(u.def)
     && u.hp > u.def.maxHp * 0.5 && world.time - u.lastFiredAt > 10 && !onBoundFront(f, u.frontId) && !engaged.has(u) && !onScreen(u); // 6.0: not a sector's screen
 }
 

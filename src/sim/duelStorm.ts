@@ -6,6 +6,7 @@ import { marchClock } from './moveScale';
 import { dist } from './vec';
 import { massesOn, massFormed, PRESS, PRESS_AB, pressTarget } from './press';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 duel storm (.probe/5.1/duel): the duel trailer holds a crowd of 40-55 k value 150-900 m round its
@@ -77,7 +78,7 @@ export function perimeterOf(world: World, f: Faction, city: number): { r: number
   const ds: { d: number; v: number }[] = [];
   let value = 0;
   for (const u of world.spatial.queryOwners(hq.x, hq.z, DUEL_STORM.scanM, hostileMask(world, f.id))) {
-    if (u.hp <= 0 || u.fixed || u.owner !== city || u.primary === null || u.def.id === 'supply_truck' || !world.knows(f.id, u)) continue;
+    if (u.hp <= 0 || u.fixed || u.owner !== city || u.primary === null || isSupplyTruck(u.def) || !world.knows(f.id, u)) continue;
     ds.push({ d: dist(u.pos, hq), v: valueOf(u) });
     value += valueOf(u);
   }
@@ -120,7 +121,7 @@ function valueRound(world: World, f: Faction, owner: number, city: number): numb
   const hq = world.hqPos(city);
   let v = 0;
   for (const u of world.spatial.queryOwners(hq.x, hq.z, PRESS.commitR, 1 << owner)) {
-    if (u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck' && (owner === f.id || world.knows(f.id, u))) v += valueOf(u);
+    if (u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && (owner === f.id || world.knows(f.id, u))) v += valueOf(u);
   }
   return v;
 }

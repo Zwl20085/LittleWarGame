@@ -15,6 +15,7 @@ import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /** 5.2 a truck a raider cannot get at is left alone this long (s). */
 const BARRED_S = 60;
@@ -50,7 +51,7 @@ export function thinkRaid(world: World, u: Unit): boolean {
     if (engaged) return false;
     let bd = 450;
     for (const o of world.spatial.queryOwners(u.pos.x, u.pos.z, 450, foes)) {
-      if (o.hp > 0 && o.def.id === 'supply_truck' && world.knows(u.owner, o) && !isBarred(world, u, o)) {
+      if (o.hp > 0 && isSupplyTruck(o.def) && world.knows(u.owner, o) && !isBarred(world, u, o)) {
         const d = dist(o.pos, u.pos);
         if (d < bd) { bd = d; t = o; }
       }
@@ -71,7 +72,7 @@ export function thinkRaid(world: World, u: Unit): boolean {
 
 /** Combat units near a friendly truck that is under fire move to protect the supply line (at most ESCORT_CAP.max per convoy, escortCap.ts). */
 export function thinkEscort(world: World, u: Unit): boolean {
-  if (u.manual || u.behavior !== 'advance' || u.routing || u.def.id === 'supply_truck' || !u.primary) return false;
+  if (u.manual || u.behavior !== 'advance' || u.routing || isSupplyTruck(u.def) || !u.primary) return false;
   if (world.unitAlive(u.targetId)) return false;
   // Trucks under fire are listed by the damage code; no 300 m scan of all friendlies per unit.
   const hits = world.factions[u.owner].trucksUnderFire;
@@ -176,7 +177,7 @@ export function thinkOpRaid(world: World, u: Unit): boolean {
   // does): re-picking "nearest within 450 m" every think flipped the goal between a truck at the
   // edge of that radius and the raid point behind, and the squad jittered on a slope for minutes.
   let truck = world.unitAlive(u.raidTargetId);
-  if (truck && (truck.def.id !== 'supply_truck' || !world.knows(u.owner, truck) || dist(truck.pos, u.pos) > 650)) truck = null;
+  if (truck && (!isSupplyTruck(truck.def) || !world.knows(u.owner, truck) || dist(truck.pos, u.pos) > 650)) truck = null;
   truck = reachable(world, u, truck);
   if (!truck) truck = enemyConvoyTargets(world, u.owner, u.pos, 450).filter((o) => !isBarred(world, u, o)).sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0] ?? null;
   u.raidTargetId = truck ? truck.id : null;

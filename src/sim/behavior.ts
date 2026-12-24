@@ -16,7 +16,7 @@ import { engineerDuty } from './engineerJobs';
 import { eagerOn, stormOn } from './strategyai';
 import { rearmDuty } from './settlements';
 import { musterDuty } from './muster';
-import { isCommander } from './formulas';
+import { isCommander, isSupplyTruck } from './formulas';
 import { takeShelter } from './shelter';
 import type { Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -53,13 +53,13 @@ import { LADDER_AB } from './squadTable';
 function nearRepairPoint(world: World, u: Unit): boolean {
   const s = world.data.rules.supply;
   for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m)) {
-    if (o.owner === u.owner && o.def.id === 'supply_truck' && o.hp > 0 && o.supplied) return true;
+    if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) return true;
   }
   return false;
 }
 
 function needsRetreat(world: World, u: Unit): boolean {
-  if (u.def.id === 'supply_truck') return u.hp <= u.def.maxHp * 0.3;
+  if (isSupplyTruck(u.def)) return u.hp <= u.def.maxHp * 0.3;
   // 3.0: attrition preserves its force (doctrines.retreatHp); others, and every capital guard, the rules default.
   if (u.hp <= u.def.maxHp * retreatHpOf(world, u)) return true;
   return false;
@@ -159,7 +159,7 @@ function decide(world: World, u: Unit): void {
     return;
   }
   if (u.opRole === 'garrison' && hqDuty(world, u)) return;
-  if (u.def.id !== 'supply_truck' && structureDuty(world, u, s)) return;
+  if (!isSupplyTruck(u.def) && structureDuty(world, u, s)) return;
   // 3.0: an engineer assigned to a road / rail job (transportjobs.ts).
   if (transportDuty(world, u)) { holdWorks(u, 'works', world.time + WORKS_HOLD_S); return; }
   // 5.0: an engineer the HQ sent to repair a fallen bridge (bridgeRepair.ts).
@@ -171,7 +171,7 @@ function decide(world: World, u: Unit): void {
   // 2.2: shelled in the open → the nearest free building's lee wall until the shelling stops (shelter.ts).
   // (2.2 wave 2: a raid party keeps moving under fire — getting through is its job.)
   if (!LADDER_AB.on && u.opRole !== 'raid' && takeShelter(world, u)) return;
-  if (u.def.id === 'supply_truck') return thinkConvoyTruck(world, u);
+  if (isSupplyTruck(u.def)) return thinkConvoyTruck(world, u);
   if (!LADDER_AB.on && roleFire(world, u)) return; // 5.1: a squad on an errand halts to fire too, in cover when close (roleFire.ts)
   if (u.spearhead && thinkSpearhead(world, u)) return;
   if (u.opRole === 'garrison' && thinkGarrison(world, u)) return;

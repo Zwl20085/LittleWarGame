@@ -306,6 +306,35 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
 - **The trace in the line (stage D review).** No new squad is dealt into a sector whose stand line and the ground
   behind it are cut off (`supplyState.cutAt`), no block reserve is kept there, and a reserve does not go to stand
   on cut ground; the answers there are the counter-stroke and the relief.
+- **A party goes round what it need not fight (`bypassTable.ts`, switch `BYPASS.on`).** (1) A party's contact line
+  is the contact ON ITS WAY (`frontai.partyAnchor`): the contact cells within `corridorM` (150) of the straight line
+  from its body to the point it is bound for and ahead of the body, and any contact round that point itself. A body
+  off to a side is not its fight: it marches past (mode `advance`; before this a party kept the `hold` of its last
+  contact for ever once the contact was gone, because the planner writes the mode only in contact). (2) A party
+  whose planner has held for `afterS` (20 s) with a body worth at least `bodyRatio` (0.5) of it in the way looks for
+  a way round (`sectorAxis.bypasses`): a waypoint abeam of the body, `aroundM` (170) clear of its edge (the radius
+  four in five of it stand within), on the shorter side, where the known enemy is worth at most `wayRatio` x the
+  party and the plan-time contract passes the whole force. It leaves a SCREEN on the body (`screenShare` of the
+  party, 3 - 8, a standing party that ends with its arm; `Task.screen`) and marches to the waypoint without taking
+  up the contact it leaves (`marching`). Not when the body sits on the objective, not for the player's own arrow, at
+  most `max` (2) times a party. Arms of an operation the player ordered do bypass (as they get shoulders).
+- **The war takes ground (`hqOps.ts`).** *Carry on* (`HQ_OPS.carryOn`): a main effort does not end on its objective
+  (`Task.stay`); made up from the free force and the lent reserve it goes on to the nearest enemy place beyond
+  (`AXES.exploitM`, within 60 deg ahead) that it outweighs by `carryRatio`, at most `carryMax` times, else it ends
+  and the sectors follow. *Not head on* (`headOn`): a main effort still assembling whose entry sector the enemy is
+  seen to mass on (a confirmed threat of `headOnUnits` known units) is re-aimed, with its own units, at an entry he
+  is not massing on where it is `massRatio` x the known enemy; new picks avoid those sectors too. *Held at the
+  contact line* (`redirect`): after `stuckS` the main effort is first made up from the reserve to `massRatio` x
+  what stands there, then re-aimed in the same way, at most `redirectMax` times. *The trailer's local
+  counter-attack* (`contractCounter`): see the numbers below for why its default is what it is. A main effort
+  still assembling is made up only for `formTopUpS` (later squads kept it at its tail until `AXIS.formMaxS`).
+- **Reopen the route (`sectorAxis.reopens`, switch `HQ_OPS.reopen`).** The consumer of
+  `supplyState.feedThreats`: for the worst hit on a line of communication that no party is on (a cut, or an
+  interdiction with `reopenUnits` of ours behind it) ONE party of the free force goes there as an assault at speed,
+  `reopenRatio` x the enemy known at the hit (`reopenMin`..`reopenMax`), from a tail `reopenTailM` nearer the
+  capital. Outside the operations budget and not under the attack gate (a defending side reopens its roads too), as
+  the relief of a pocket; it ends when the hit is gone, or after `AXES.blockedCancelS` blocked, and that stretch then
+  rests `PINCER.restS`. `Task.reopen` marks it.
 - **Operations group 3 (as built; switches `SECTOR_AB.pin`, `rings`, `exploit`, `pockets`).**
   *Pinning attack:* with a pincer, `PINCER.pinUnits` foot from the free force go `pinFwdM` forward on the face
   between the two entries and hold there in contact (a standing party of the first arm; it ends with it).
@@ -323,10 +352,9 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   round its centre, every unit facing outward); it breaks out as one assault through `gapAt` to `reliefFrom` after
   `waitS` when no own axis or counter-stroke is aimed near it (`waitMaxS` anyway, `starveS` without stock), goes
   back to the ring when it makes no ground for `stuckS`, and ends when the pocket is gone.
-- Not built: the rings as sectors of their own (they are parties); a relief operation planned FOR a pocket (relief
-  is whatever counter-stroke or axis happens to be aimed there); the rearguard as a mission of its own for a
-  salient; shoulders sized by the strength pressing on the wall (a fixed number of units per wall); exploitation
-  by the player's own arrow. The pinning party does not assault: it holds in contact.
+- Not built: the rings as sectors of their own (they are parties); the rearguard as a mission of its own for a
+  salient; exploitation by the player's own arrow; a bypass for the player's own arrow. The pinning party does not
+  assault: it holds in contact. (The relief of a pocket and shoulders sized by pressure are built: `hqOps.ts`.)
 
 **Supply lines (`supplyLines.ts`), the interface stage D replaces the inside of.** `feedRoute(world, faction, point)`
 (wheeled road route from the capital, its crossings and junctions), `enemyFeedRoute` (the same from map knowledge

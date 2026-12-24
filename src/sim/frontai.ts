@@ -1,6 +1,8 @@
 import { CONTESTED, NEUTRAL, type FrontlineField } from './frontline';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import type { Front } from './types';
+import { BYPASS, marching } from './bypassTable';
 
 /**
  * Per-faction view of the battle front, rebuilt every 2 s from the ground-control field:
@@ -156,6 +158,35 @@ export function frontAnchor(world: World, f: number, toward: V2, maxDist = 900):
       bd = d;
       best = c;
     }
+  }
+  return best;
+}
+
+/**
+ * A PARTY's contact line (bypassTable.ts): the contact cell nearest `toward` among those ON THE WAY of the party, i.e.
+ * within BYPASS.corridorM of the straight line from its body (`from`) to `toward` and at least BYPASS.aheadM ahead of
+ * the body. Null when there is none, and while the party marches to a bypass waypoint.
+ */
+export function partyAnchor(world: World, f: number, s: Front, from: V2, toward: V2, maxDist = 900): V2 | null {
+  if (!BYPASS.on) return frontAnchor(world, f, toward, maxDist);
+  if (marching.has(s)) return null;
+  const info = world.frontInfo[f];
+  if (!info || info.cells.length === 0) return null;
+  const len = dist(from, toward);
+  if (len < 1) return frontAnchor(world, f, toward, maxDist);
+  const dx = (toward.x - from.x) / len;
+  const dz = (toward.z - from.z) / len;
+  let best: V2 | null = null;
+  let bd = maxDist;
+  for (const c of info.cells) {
+    const d = dist(c, toward);
+    if (d >= bd) continue;
+    const along = (c.x - from.x) * dx + (c.z - from.z) * dz;
+    const side = Math.abs((c.x - from.x) * dz - (c.z - from.z) * dx);
+    // (round the objective itself every contact counts: the party was sent to take it)
+    if (d > BYPASS.corridorM && (along < BYPASS.aheadM || side > BYPASS.corridorM)) continue;
+    bd = d;
+    best = c;
   }
   return best;
 }

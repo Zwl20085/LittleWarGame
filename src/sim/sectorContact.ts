@@ -1,4 +1,4 @@
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { DEFENCE, DEFENCE_AB } from './defenceTable';
 import { countSector, SECTORS, sectorHeld } from './sectorTable';
 import type { Sector } from './sectors';
@@ -28,7 +28,7 @@ import type { World } from './world';
  * A sector on a player-drawn or ordered defence line is not moved (the player's line is the line).
  */
 
-const fighting = (u: Unit): boolean => u.hp > 0 && !u.routing && u.primary !== null && u.def.id !== 'supply_truck' && !isCommander(u.def);
+const fighting = (u: Unit): boolean => u.hp > 0 && !u.routing && u.primary !== null && isCombatant(u.def);
 
 export const shifted = (s: Sector, p: V2, m: number = s.shiftM): V2 => ({ x: p.x + Math.cos(s.facing) * m, z: p.z + Math.sin(s.facing) * m });
 

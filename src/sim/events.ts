@@ -5,6 +5,7 @@ import { frontById } from './frontref';
 import { markContact } from './doctrines';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * Battle-event log (user request: "a mechanism for the battle event, strategy choice, analysis").
@@ -419,7 +420,7 @@ function sample(world: World): void {
   const out: FactionSample[] = world.factions.map(() => ({ units: 0, stuck: 0, idle: 0, fighting: 0, modes: {}, reasons: {} }));
   const seen = new Map<number, V2>();
   for (const u of world.units.values()) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     const s = out[u.owner];
     if (!s) continue;
     s.units++;

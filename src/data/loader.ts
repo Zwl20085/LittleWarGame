@@ -5,10 +5,11 @@ import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
-import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility } from './types';
+import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility, UnitRole } from './types';
 
 const KINDS: readonly UnitKind[] = ['infantry', 'crew', 'vehicle'];
 const FACILITIES: readonly Facility[] = ['barracks', 'vehicle', 'support'];
+const ROLES: readonly UnitRole[] = ['combat', 'supply', 'command', 'transport'];
 const FIRE_MODES: readonly FireMode[] = ['hitscan', 'direct_projectile', 'ballistic'];
 
 function oneOf<T extends string>(row: CsvRow, field: string, allowed: readonly T[]): T {
@@ -74,6 +75,8 @@ function parseUnit(row: CsvRow): UnitDef {
     packSeconds: num(row, 'pack_seconds'),
     // 3.0: optional column; false = never bought (the commander is appointed, the train is rail stock).
     producible: row.producible === undefined || row.producible === '' ? true : bool(row, 'producible'),
+    // 6.0 stage E: required column (no default: a new truck must say what it is).
+    role: oneOf(row, 'role', ROLES),
   };
   if (u.costP < 0 || u.costM < 0) throw new Error(`units line ${row.__line}: negative cost`);
   if (u.maxHp <= 0) throw new Error(`units line ${row.__line}: max_hp must be > 0`);

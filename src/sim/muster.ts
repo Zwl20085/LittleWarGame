@@ -9,6 +9,7 @@ import type { Faction, MusterGateState, Place, ProductionOrder, Unit } from './t
 import { refitAtTown } from './upgradestats';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 owner rule: "all units should come out from the capital".
@@ -97,7 +98,7 @@ function towardOf(world: World, f: Faction, frontId: number): V2 {
 }
 
 function enemyNear(world: World, f: number, p: V2, r: number): boolean {
-  return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, f), (u) => u.hp > 0 && u.primary !== null && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner)) !== null;
+  return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, f), (u) => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && world.isHostile(f, u.owner)) !== null;
 }
 
 /**

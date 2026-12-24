@@ -20,6 +20,7 @@ import type { Faction, Unit } from './types';
 import { workMul } from './upgradestats';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage C bridge demolition (docs/V6_DESIGN.md 4.5): engineers lay charges on a bridge ("prepare"), the charges
@@ -322,7 +323,7 @@ export function bridgeThreat(world: World, f: number, s: BridgeSite, near: V2, f
     }
   }
   let own = 0;
-  for (const u of world.spatial.queryOwners(near.x, near.z, A.threatM, 1 << f, SC)) if (u.hp > 0 && !u.routing && u.primary !== null && u.def.id !== 'supply_truck') own += unitValue(u);
+  for (const u of world.spatial.queryOwners(near.x, near.z, A.threatM, 1 << f, SC)) if (u.hp > 0 && !u.routing && u.primary !== null && !isSupplyTruck(u.def)) own += unitValue(u);
   return { enemy, enemyN, own, ratio: enemy / Math.max(1, own), atSpan: enemyNear(world, f, s, s.length / 2 + A.blowM) };
 }
 
@@ -359,7 +360,7 @@ export const SUPPLY_ROUTE = {
 export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V2, far: V2): boolean {
   let used = false;
   for (const u of world.unitsOf(f.id)) {
-    if (u.def.id === 'supply_truck' && u.hp > 0 && u.dest && u.path.length > u.pathIdx && routeUsesSpan(u, s)) { used = true; break; }
+    if (isSupplyTruck(u.def) && u.hp > 0 && u.dest && u.path.length > u.pathIdx && routeUsesSpan(u, s)) { used = true; break; }
   }
   if (!used) {
     // The one supply-line interface (supplyLines.feedRoute): an own place, or the head of a live operation, whose

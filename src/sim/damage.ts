@@ -9,7 +9,7 @@ import { absorbHit, damageStructure, garrisonBlastMul, garrisonCover, isStructur
 import { MOTOR } from './movement';
 import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
-import { armorSuppressionMul, blastFalloff, heTargetMul } from './formulas';
+import { armorSuppressionMul, blastFalloff, heTargetMul, isSupplyTruck, type ArmorFacing } from './formulas';
 import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
 import { unitFront } from './frontref';
@@ -89,9 +89,10 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   const lost = Math.min(u.hp, dmg);
   u.hp -= lost;
   u.lastDamagedAt = world.time;
-  if (u.def.id === 'supply_truck') noteTruckHit(world, u);
+  if (isSupplyTruck(u.def)) noteTruckHit(world, u);
   u.morale = Math.max(0, u.morale - moraleHpLoss(u) * (lost / maxHp) * frontMoraleLossMul(world, u));
   recordDamage(world.stats, attackerOwner, src, u, lost, u.hp <= 0, weaponId, world.time);
+  world.tap?.damage(u, dmg, lost, attackerOwner, weaponId, src);
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
   if (u.hp > 0) return;
   u.hp = 0;
@@ -108,7 +109,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
  * rules that watch for a dead carrier, whatever killed it.
  */
 function goneFromField(world: World, u: Unit, loss: boolean): void {
-  if (u.def.id === 'supply_truck' && u.cargo > 0) tallyOf(world, u.owner).lost += u.cargo; // 6.0 stage D: the battle report's supply lost
+  if (isSupplyTruck(u.def) && u.cargo > 0) tallyOf(world, u.owner).lost += u.cargo; // 6.0 stage D: the battle report's supply lost
   const f = world.factions[u.owner];
   if (loss && !u.fixed && f.alive) {
     if (world.data.rules.victory.resolve_enabled) f.resolve = Math.max(0, f.resolve - u.def.population * world.data.rules.victory.destroyed_population_resolve_multiplier);
@@ -138,6 +139,7 @@ function goneFromField(world: World, u: Unit, loss: boolean): void {
 export function removeUnit(world: World, u: Unit, cause: 'surrendered' | 'evacuated', by: number): void {
   if (u.hp <= 0) return;
   recordRemoval(world.stats, u, cause, by, world.time);
+  world.tap?.removed(u, cause, by);
   u.hp = 0;
   goneFromField(world, u, cause === 'surrendered');
 }
@@ -176,6 +178,7 @@ export function resolveDirectHit(
   const def = target.def;
   const armored = def.armorFront > 0 || def.armorSide > 0;
   let penetrated = true;
+  let arc: ArmorFacing | null = null;
   let dmg = w.damage * firepower;
   const cover0 = coverAgainst(world, target, from);
   const row = footRow(world, target, from, cover0);
@@ -183,6 +186,7 @@ export function resolveDirectHit(
   if (armored) {
     // 6.0 stage E (armourFacing.ts): the plate the round meets, the chance to defeat it, damage by plate.
     const plate = hitOn(def, target.heading, headingTo(target.pos, from), w.penetration);
+    arc = plate.arc;
     penetrated = world.rngCombat.chance(plate.chance);
     if (!penetrated) {
       dmg = 0;
@@ -203,6 +207,7 @@ export function resolveDirectHit(
   const supp = w.suppression * (row ? row.supp * flank.suppression : COVER[cover].supp) * armorSuppressionMul(def) * exposureSuppressionMul(world, target);
   if (dmg > 0 || !armored) addSuppression(world, target, supp);
   const before = target.hp;
+  world.tap?.direct(target, from, attackerOwner, src, w.id, w.damage * firepower, dmg, arc, penetrated);
   applyDamage(world, target, dmg, attackerOwner, w.id, src);
   if (flank.morale > 0) target.morale = Math.max(0, target.morale - (flank.morale * (before - target.hp)) / target.def.maxHp);
   return penetrated;

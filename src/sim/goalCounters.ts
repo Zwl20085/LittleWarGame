@@ -2,6 +2,7 @@ import type { GoalRecord } from './goalState';
 import type { Unit } from './types';
 import { dist } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /** 5.2 what became of the movement goals of one role (goalState.ts); each goal counts once, by what it ended as. */
 export interface GoalCount {
@@ -26,7 +27,7 @@ const counts = new WeakMap<World, Map<string, GoalCount>>();
 
 /** The role a goal is counted under. */
 export const goalRole = (u: Unit): string =>
-  u.manual ? 'manual' : u.def.id === 'supply_truck' ? 'truck' : u.opRole === 'line' && u.spearhead ? 'spearhead' : u.opRole;
+  u.manual ? 'manual' : isSupplyTruck(u.def) ? 'truck' : u.opRole === 'line' && u.spearhead ? 'spearhead' : u.opRole;
 
 function add(to: GoalCount, g: GoalRecord, u: Unit): void {
   if (g.verdict === 'unreachable') {

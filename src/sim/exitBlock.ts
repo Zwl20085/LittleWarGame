@@ -2,7 +2,7 @@ import { claim, takeable } from './unitIntent';
 import { selectTarget } from './combat';
 import { fortifyPost } from './command';
 import { duelPerimeter } from './duelStorm';
-import { isCommander } from './formulas';
+import { isCommander, isSupplyTruck } from './formulas';
 import { inWave } from './frontAssembly';
 import { boundOrder, frontById } from './frontref';
 import { moveTo, stop } from './movement';
@@ -124,7 +124,7 @@ function readPosts(world: World, f: Faction, enemy: number, b: Book): void {
 
 function free(world: World, f: Faction, u: Unit): boolean {
   if (u.hp <= u.def.maxHp * 0.6 || u.fixed || u.opRole !== 'line' || !takeable(u, 'detach') || u.behavior !== 'advance' || u.manual || u.spearhead || u.routing || u.rearming || u.rail) return false;
-  if ((u.def.id !== 'infantry' && u.def.kind !== 'vehicle') || u.def.id === 'supply_truck' || u.def.id === 'recon' || isCommander(u.def) || !u.primary || world.time - u.lastFiredAt <= 10) return false;
+  if ((u.def.id !== 'infantry' && u.def.kind !== 'vehicle') || isSupplyTruck(u.def) || u.def.id === 'recon' || isCommander(u.def) || !u.primary || world.time - u.lastFiredAt <= 10) return false;
   const s = frontById(f, u.frontId);
   return !!s && !boundOrder(s) && !inWave(s, u);
 }

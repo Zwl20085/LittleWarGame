@@ -11,6 +11,7 @@ import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage A: supply traffic at crossings (docs/V6_DESIGN.md 3.3; the screenshot: ~150 trucks jammed solid on one
@@ -120,7 +121,7 @@ const scratch: Unit[] = [];
 
 const along = (b: Deck, p: V2): number => (p.x - b.x) * Math.cos(b.angle) + (p.z - b.z) * Math.sin(b.angle);
 const keyOf = (owner: number, deck: number, side: number): string => `${owner}:${deck}:${side}`;
-const isTruck = (u: Unit): boolean => u.def.id === 'supply_truck';
+const isTruck = (u: Unit): boolean => isSupplyTruck(u.def);
 
 function gateOf(world: World, owner: number, deck: number, side: number): Gate {
   let m = gatesOf.get(world);

@@ -8,6 +8,8 @@ import type { GameData } from '../../src/data/types';
 import { countOpt, parseArgs, type Args } from './core/args';
 import { bandBreaks, familyName, type BaseScenario, type Family, type FamilyRow } from './core/family';
 import type { DataText } from './core/overrides';
+import { compareText, outDir, shownOf, warText, writeWars } from './record/files';
+import type { WarRecord } from './record/record';
 import { defaultJobs, runPool, serve } from './core/pool';
 import { layout } from './core/table';
 import { applyTables, parseTweaks, tweakData } from './core/tweaks';
@@ -17,6 +19,7 @@ import { DEFAULT_FAMILY, FAMILIES, familyOf } from './families';
  * The lab: `npm run lab`, `npm run lab:sweep`, `node scripts/lab/start.mjs <run|sweep|list>`.
  *
  *   run   [scenario | group | family | file.json ...] [--n N] [--seed0 K (first seed: long sets in pieces)] [--set X] [--ab X] [--jobs J] [--json FILE] [--list] [--nocheck]
+ *         [--record [--show TABLES] [--side N] [--out DIR]] (combat and command: the war recorder, record/)
  *   sweep KEY --values v1,v2[,...] [scenario ...]
  *   list  [scenario ...]
  *
@@ -153,24 +156,43 @@ function check(items: readonly Item[], ran: Ran, shippedData: boolean): number {
   return bad;
 }
 
+/** Families whose runs can be recorded (--record). */
+const RECORDED: readonly string[] = ['combat', 'command'];
+
+/** --record: the war recorder's tables and files of every scenario that kept a record (record/files.ts). */
+function records(items: readonly Item[], ran: Ran, variants: readonly Variant[], shown: ReturnType<typeof shownOf>, out: string | undefined): void {
+  items.forEach((x, i) => {
+    const sets = variants.map((v, k) => ({ name: v.name || 'as is', rs: ran.res[i][k].flatMap((r) => { const w = (r as { record?: WarRecord }).record; return w ? [w] : []; }) }));
+    if (sets.some((s) => s.rs.length === 0)) return;
+    const dir = outDir(out && items.length > 1 ? `${out}/${x.sc.id}` : out, x.sc.id);
+    writeWars(dir, `实验记录：${x.sc.id}`, sets);
+    say(`\n== ${x.sc.id} ==\n${warText(sets, shown)}`);
+    for (const s of sets.slice(1)) say(`\n${compareText(sets[0], s, shown)}`);
+    say(`written: ${dir}/report.html`);
+  });
+}
+
 async function main(argv: readonly string[]): Promise<void> {
   const t0 = performance.now();
   const cmd = argv[0];
   if (cmd !== 'run' && cmd !== 'sweep' && cmd !== 'list') throw new Error('lab <run|sweep|list> ... (npm run lab, npm run lab:sweep)');
   const sweep = cmd === 'sweep';
-  const a = parseArgs(argv.slice(1), ['n', 'set', 'ab', 'jobs', 'json', 'values', 'seed0'], ['list', 'nocheck']);
+  const a = parseArgs(argv.slice(1), ['n', 'set', 'ab', 'jobs', 'json', 'values', 'seed0', 'show', 'side', 'out'], ['list', 'nocheck', 'record']);
   const text = readText();
   const words = sweep ? a.words.slice(1) : a.words;
   if (sweep && !a.words[0]) throw new Error('lab:sweep KEY --values v1,v2[,...] [scenario ...]');
   const variants = sweep ? sweepVariants(a, a.words[0]) : variantsOf(a);
   for (const v of variants) tweakData(text, parseTweaks(v.tweaks, TABLES)); // a typo stops here, not in a worker
-  const items = load(words, dataOf(text));
+  const recorded = a.opts.has('record');
+  const shown = shownOf(a.opts);
+  const items = load(words, dataOf(text)).map((x) => (recorded && RECORDED.includes(x.family.name) ? { ...x, raw: { ...(x.raw as object), record: true } } : x));
   if (cmd === 'list' || a.opts.has('list')) { say(items.map((x) => `${x.sc.family.padEnd(9)} ${x.sc.group.padEnd(12)} ${x.sc.id.padEnd(30)} ${x.sc.note}`).join('\n')); return; }
   const ran = await runAll(items, text, variants, a.opts.has('n') ? countOpt(a, 'n', 1) : null, countOpt(a, 'jobs', defaultJobs()), a.opts.has('seed0') ? countOpt(a, 'seed0', 1) : 0);
   const set = a.opts.get('set') ?? [];
   if (sweep) say(`sweep of ${a.words[0]}${set.length ? `, with ${set.join('; ')}` : ''}\n`);
   else if (set.length) say(`with ${set.join('; ')}\n`);
   report(items, ran, variants, sweep);
+  if (recorded) records(items, ran, variants, shown, a.opts.get('out')?.at(-1));
   const bad = check(items, ran, !sweep && set.length === 0);
   const file = a.opts.get('json')?.at(-1);
   if (file) {

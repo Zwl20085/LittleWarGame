@@ -1,5 +1,6 @@
 import { DRAWN, DRAWN_AB, polyLength } from './drawnOrders';
-import { isCommander } from './formulas';
+import { marching } from './bypassTable';
+import { isCombatant } from './formulas';
 import { groupGoals } from './groupOrder';
 import { enemyNear } from './structures';
 import { openTask, setHold, setTask, taskOver, unblock, type Task, type TaskReason } from './tasks';
@@ -106,7 +107,7 @@ function ours(u: Unit, t: Task): boolean {
 
 /** Units that can go on an axis: own, alive, mobile, armed or engineers; no trucks, no commanders, nobody routing. */
 const eligible = (f: Faction, u: Unit | null | undefined): u is Unit =>
-  !!u && u.owner === f.id && u.hp > 0 && !u.fixed && !u.routing && !u.rail && u.def.id !== 'supply_truck' && !isCommander(u.def) && (u.primary !== null || u.def.id === 'engineer');
+  !!u && u.owner === f.id && u.hp > 0 && !u.fixed && !u.routing && !u.rail && isCombatant(u.def) && (u.primary !== null || u.def.id === 'engineer');
 
 /** A front's line unit free to be taken (as frontAssembly.assemblyLiner, and those still marching up): no guns, no scouts. */
 const NOT_ASSAULT = new Set(['howitzer', 'mortar', 'recon']);
@@ -303,6 +304,31 @@ export function extendAxis(world: World, f: Faction, taskId: number, point: V2, 
   return true;
 }
 
+/** How long the planner of this party has held at the contact line instead of pushing (s; 0 when it pushes). */
+export const partyHeldFor = (t: Task, now: number): number => (heldSince.has(t) ? now - heldSince.get(t)! : 0);
+
+/**
+ * BYPASS (bypassTable.ts): the party goes by `via` to the point it was bound for. The waypoint goes into its axis
+ * before the current point; until its body is there it marches (takes up no contact on the way).
+ */
+export function rerouteAxis(world: World, f: Faction, taskId: number, via: V2): boolean {
+  const t = f.command.tasks.list.find((x) => x.id === taskId && x.kind === 'axis');
+  if (!t || taskOver(t) || !t.party || !t.axis || t.state === 'forming' || t.ring) return false;
+  const p = world.nav(false, 35).nearestPassable(via, 80);
+  if (!p) return false;
+  const leg = Math.min(t.axis.length - 1, t.leg ?? 1);
+  t.axis = [...t.axis.slice(0, leg), { x: p.x, z: p.z }, ...t.axis.slice(leg)];
+  t.leg = leg;
+  t.bestM = 1e9;
+  t.progressAt = world.time;
+  heldSince.delete(t);
+  marching.add(t.party);
+  const live = forceOf(world, t).filter((u) => ours(u, t));
+  aimParty(world, f, t, live);
+  unblock(t, 'march');
+  return true;
+}
+
 /**
  * ALL-ROUND DEFENCE (a pocket: pocketCommand.ts). The party of `taskId` stands in a ring round `centre`, every unit
  * facing outward, from now on (no assembly: they are where they are); `null` ends the ring (the party is planned as
@@ -403,6 +429,7 @@ function stepTask(world: World, f: Faction, t: Task): void {
     const at = pts[t.leg ?? 1];
     if (live.filter((u) => dist(u.pos, at) <= AXIS.doneR + 12 * Math.sqrt(live.length)).length >= live.length * AXIS.doneShare) {
       t.leg = (t.leg ?? 1) + 1;
+      marching.delete(t.party); // (the bypass waypoint is reached: from here the party takes up the contact on its way again)
       aimParty(world, f, t, live);
     }
   }
@@ -482,6 +509,8 @@ export function planParties(world: World, f: Faction, plan: (world: World, f: Fa
     }
     if (units.length === 0) continue;
     if (s.posture !== 'withdraw') s.posture = t.defensive ? 'hold' : t.press ? 'assault' : 'cautious';
+    // (the planner writes the mode only in contact: a party that has no contact on its way marches, it does not keep the `hold` of its last contact)
+    s.mode = t.defensive ? 'hold' : 'advance';
     plan(world, f, s, units, !!t.defensive);
     const holds = s.mode === 'hold';
     if (holds && !t.defensive) { if (!heldSince.has(t)) heldSince.set(t, world.time); } else heldSince.delete(t);

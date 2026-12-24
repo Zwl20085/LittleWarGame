@@ -9,6 +9,7 @@ import { setHold, setTask, taskOver, unblock, type Task, type TaskReason } from 
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage D, step 3: THE STATES DRIVE BEHAVIOUR (docs/SUPPLY_DESIGN.md 2.5, 5.2, 5.6). One reader of the trace for
@@ -107,7 +108,7 @@ export function supplyMoveMul(world: World, u: Unit): number {
   const s = states.get(u);
   if (!s || s.level !== 2 || world.time - s.since < SUPPLY_STATE.graceS) return 1;
   if (u.def.kind !== 'vehicle') return SUPPLY_STATE.cutMoveFoot;
-  if (u.def.id !== 'supply_truck' && world.time - s.since >= SUPPLY_STATE.vehicleFuelS && s.pocket < 0) return 0;
+  if (!isSupplyTruck(u.def) && world.time - s.since >= SUPPLY_STATE.vehicleFuelS && s.pocket < 0) return 0;
   return SUPPLY_STATE.cutMoveVehicle;
 }
 /** A vehicle that stands for want of fuel. */
@@ -224,7 +225,7 @@ export function supplyStateSecond(world: World): void {
     s.caught = !!p && p.sealed && p.captor >= 0 && p.sealQuality >= SUPPLY_STATE.surrenderSeal;
     s.routSince = u.routing ? (s.routSince < 0 ? now : s.routSince) : -1;
     if (SUPPLY_AB.surrender && p && s.level === 2 && u.routing && s.caught
-      && now - s.since >= SUPPLY_STATE.graceS && now - s.routSince >= SUPPLY_STATE.surrenderAfterS && u.morale < SUPPLY_STATE.surrenderMorale && u.def.id !== 'supply_truck') surrender(world, u, p);
+      && now - s.since >= SUPPLY_STATE.graceS && now - s.routSince >= SUPPLY_STATE.surrenderAfterS && u.morale < SUPPLY_STATE.surrenderMorale && !isSupplyTruck(u.def)) surrender(world, u, p);
   }
   for (const f of world.factions) {
     if (!f.alive) continue;
@@ -302,7 +303,7 @@ function postureOf(world: World, f: Faction): Posture {
   const all = new Map<number, number>();
   const cutN = new Map<number, number>();
   for (const u of world.unitsOf(f.id)) {
-    if (u.hp <= 0 || u.fixed || u.primary === null || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || u.primary === null || isSupplyTruck(u.def)) continue;
     n++;
     const lv = supplyLevel(u);
     if (lv === 1) stretched++;

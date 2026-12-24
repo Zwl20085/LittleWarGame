@@ -5,7 +5,7 @@ import { econRules } from './econ';
 import { boundOrder } from './frontref';
 import { selectTarget } from './combat';
 import { moveTo, stop } from './movement';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { raidIntervalMul, raidsHeld, raidsOnDefence } from './doctrines';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -91,7 +91,7 @@ const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def
 export function knownDefence(world: World, f: number, p: V2, r: number): number {
   let v = 0;
   for (const u of world.spatial.query(p.x, p.z, r)) {
-    if (u.hp > 0 && u.primary && !isCommander(u.def) && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner) && world.knows(f, u)) v += valueOf(u);
+    if (u.hp > 0 && u.primary && isCombatant(u.def) && world.isHostile(f, u.owner) && world.knows(f, u)) v += valueOf(u);
   }
   return v;
 }

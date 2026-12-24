@@ -3,7 +3,7 @@ import { countSector, SECTOR_AB } from './sectorTable';
 import { pocketsOf, type Pocket } from './supplyField';
 import { taskOver, type Task } from './tasks';
 import type { Faction, Unit } from './types';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -53,7 +53,7 @@ export const POCKET_CMD = {
 const thoughtAt = new WeakMap<Faction, number>();
 
 const fit = (f: Faction, u: Unit | null): u is Unit =>
-  !!u && u.owner === f.id && u.hp > 0 && !u.fixed && !u.routing && !u.rail && !u.manual && u.def.id !== 'supply_truck' && !isCommander(u.def) && u.primary !== null &&
+  !!u && u.owner === f.id && u.hp > 0 && !u.fixed && !u.routing && !u.rail && !u.manual && isCombatant(u.def) && u.primary !== null &&
   // (the player's arrow is the player's: its units are not taken for the ring)
   u.intent?.owner !== 'arrow';
 

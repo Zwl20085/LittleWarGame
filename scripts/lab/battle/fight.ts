@@ -3,6 +3,8 @@ import { bindOccupant, placeStructure, type StructureKind } from '../../../src/s
 import type { Unit } from '../../../src/sim/types';
 import { at, setFront, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
 import { FiresMeter, type Fires } from '../core/fires';
+import type { WarRecord } from '../record/record';
+import { WarRecorder } from '../record/recorder';
 import { makeArena, refreshFrontInfo } from './arena';
 import { costOf, LAYOUT, roster, type Scenario, type SideDef } from './scenario';
 
@@ -28,6 +30,8 @@ export interface FightResult {
   readonly veh: readonly [number, number];
   /** Kills by arm and the guns' time (scenario key `fires`). */
   readonly fires?: Fires;
+  /** What the war recorder kept (scenario key `record`, or --record). */
+  readonly record?: WarRecord;
 }
 
 /** When a unit or a fight is out: strength share, seconds without a shot, seconds between front-info refreshes, placement scatter (m). */
@@ -166,9 +170,11 @@ export function fight(sc: Scenario, data: GameData, seed: number): FightResult {
   const a = placeSide(f, sc, 0, data);
   const b = placeSide(f, sc, 1, data);
   refreshFrontInfo(f.world);
-  if (sc.fires) {
-    const meter = new FiresMeter(f.world);
-    return { ...battle(f, sc, a, b, () => meter.tick()), fires: meter.result() };
+  if (sc.fires || (sc.record && sc.mode !== 'range')) {
+    const meter = sc.fires ? new FiresMeter(f.world) : null;
+    const rec = sc.record ? new WarRecorder(f.world, sc.durationS) : null;
+    const r = battle(f, sc, a, b, () => { meter?.tick(); rec?.tick(); });
+    return { ...r, ...(meter ? { fires: meter.result() } : {}), ...(rec ? { record: rec.result(seed) } : {}) };
   }
   return sc.mode === 'range' ? shootingRange(f, sc, a, b) : battle(f, sc, a, b);
 }

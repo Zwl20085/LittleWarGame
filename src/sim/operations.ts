@@ -9,6 +9,7 @@ import { boundOrder } from './frontref';
 import { raidIntervalMul, raidsHeld } from './doctrines';
 import type { World } from './world';
 import { segmentsByProximity } from './pickets';
+import { isCombatant, isSupplyTruck } from './formulas';
 
 /** Query scratch for crowding() (called per blast victim). */
 const SC_CROWD: Unit[] = [];
@@ -89,7 +90,7 @@ export function weakestPoint(world: World, f: number, segment: V2[]): V2 | null 
 export function enemyConvoyTargets(world: World, f: number, near: V2, radius: number): Unit[] {
   const out: Unit[] = [];
   for (const u of world.spatial.query(near.x, near.z, radius)) {
-    if (u.hp > 0 && u.def.id === 'supply_truck' && world.isHostile(f, u.owner) && world.knows(f, u)) out.push(u);
+    if (u.hp > 0 && isSupplyTruck(u.def) && world.isHostile(f, u.owner) && world.knows(f, u)) out.push(u);
   }
   return out;
 }
@@ -99,7 +100,7 @@ export function ownConvoyRoute(world: World, f: Faction): V2[] {
   const depot = world.cityOf(f.id).exit;
   const pts: V2[] = [];
   for (const t of world.unitsOf(f.id)) {
-    if (t.def.id !== 'supply_truck' || t.hp <= 0 || !t.truckDest) continue;
+    if (!isSupplyTruck(t.def) || t.hp <= 0 || !t.truckDest) continue;
     const d = t.truckDest;
     for (const k of [0.35, 0.6, 0.85]) pts.push({ x: depot.x + (d.x - depot.x) * k, z: depot.z + (d.z - depot.z) * k });
   }
@@ -143,7 +144,7 @@ const isGuard = (u: Unit): boolean => u.def.id === 'infantry' || u.def.id === 'm
  */
 export function planOperations(world: World, f: Faction): void {
   const mine: Unit[] = [];
-  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && u.def.id !== 'supply_truck' && u.def.id !== 'commander') mine.push(u);
+  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed && isCombatant(u.def)) mine.push(u);
   if (mine.length < 20) return;
   const contact = (world.frontInfo[f.id]?.cells.length ?? 0) > 0;
   // Rear guard: posts along our own convoy routes, filled from units far from the front.

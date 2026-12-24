@@ -1,5 +1,5 @@
 import { unitValue } from './strength';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
 import type { V2 } from './vec';
@@ -14,7 +14,7 @@ import type { World } from './world';
 export const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
 
 /** Fighting units of a group: no commanders, no trucks. */
-export const combatOf = (units: Unit[]): Unit[] => units.filter((u) => !isCommander(u.def) && u.def.id !== 'supply_truck');
+export const combatOf = (units: Unit[]): Unit[] => units.filter((u) => isCombatant(u.def));
 
 export const sumValue = (units: Unit[]): number => units.reduce((a, u) => a + valueOf(u), 0);
 

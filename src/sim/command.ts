@@ -18,7 +18,7 @@ import { garrisonPost } from './garrisonPosts';
 import { garrisonCharges } from './crowdLimits';
 import { assessFinisher, ENDGAME, ENDGAME_ROLES, FINISH, pileOn, sideRolesCut } from './storm';
 import { populationCap } from './production';
-import { isCommander } from './formulas';
+import { isCommander, isCombatant } from './formulas';
 import { createHomeThreat, fortifyPlace, homeOn, thinkHomeDefence, thinkHomeGuard, type HomeThreat } from './homeguard';
 import { reassignStale } from './frontops';
 import { boundOrder, lendsGarrisons } from './frontref';
@@ -138,7 +138,7 @@ function assessMood(world: World, f: Faction): void {
   let idle = 0;
   const known = new Map<number, number>();
   for (const u of world.unitsOf(f.id)) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     army += u.def.costP + u.def.costM;
     if (u.opRole === 'line') {
       line++;
@@ -149,7 +149,7 @@ function assessMood(world: World, f: Faction): void {
     if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id)) continue;
     let kVal = 0;
     for (const u of world.unitsOf(e.id)) {
-      if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+      if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
       if (world.knows(f.id, u)) kVal += u.def.costP + u.def.costM;
     }
     if (kVal > 0) known.set(e.id, kVal);
@@ -375,12 +375,12 @@ function freeLine(u: Unit): boolean {
 }
 
 /** Defend directives: send the nearest line troops until the garrison outweighs the threat. */
-function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
+export function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
   const mine: Unit[] = [];
   let army = 0;
   let tied = 0;
   for (const u of world.unitsOf(f.id)) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     mine.push(u);
     army += valueOf(u);
     if (u.opRole === 'garrison') tied += valueOf(u);

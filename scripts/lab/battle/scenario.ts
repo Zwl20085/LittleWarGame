@@ -46,6 +46,8 @@ export interface Scenario extends BaseScenario {
   readonly durationS: number;
   /** Meter the artillery: kills by arm, the guns' time (core/fires.ts). */
   readonly fires: boolean;
+  /** Keep a war record (scripts/lab/record); --record sets it. */
+  readonly record: boolean;
   readonly a: SideDef;
   readonly b: SideDef;
 }
@@ -53,7 +55,7 @@ export interface Scenario extends BaseScenario {
 /** Front width one squad or vehicle gets (m), and the numbers a scenario may leave out. */
 export const LAYOUT = { spacingM: 22, maxUnits: 60 } as const;
 const DEFAULTS = { terrain: 'flat', range: 200, gunsBack: 250, durationS: 240, mode: 'battle' } as const;
-const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'fires', 'a', 'b']);
+const SCENARIO_KEYS = new Set([...BASE_KEYS, 'mode', 'terrain', 'range', 'gunsBack', 'durationS', 'fires', 'record', 'a', 'b']);
 const SIDE_KEYS = new Set(['units', 'budget', 'mix', 'posture', 'cover', 'level', 'buildings', 'ammo', 'facing', 'flankN', 'flankDeg', 'ready', 'spacingM']);
 
 function counts(o: Obj, key: string, data: GameData, at: string): Record<string, number> {
@@ -104,7 +106,7 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
   const sc: Scenario = {
     ...base, mode: choice(o, 'mode', DEFAULTS.mode, ['battle', 'range'] as const, base.id),
     terrain: choice(o, 'terrain', DEFAULTS.terrain, TERRAINS, base.id), range: numberOf(o, 'range', DEFAULTS.range, 5, 600, base.id),
-    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, base.id), fires: o.fires === true,
+    gunsBack: numberOf(o, 'gunsBack', DEFAULTS.gunsBack, 0, 400, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 5, 3600, base.id), fires: o.fires === true, record: o.record === true,
     a: side(o.a, data, 'attack', `${base.id}.a`), b: side(o.b, data, 'hold', `${base.id}.b`),
   };
   if (sc.mode === 'range' && roster(sc.b, data).length !== 1) throw new Error(`${sc.id}: mode "range" needs exactly one unit on side b`);

@@ -10,6 +10,11 @@ import { angleDiff, clamp, DEG } from './vec';
 export const COMMANDER_ID = 'commander';
 export const isCommander = (def: UnitDef): boolean => def.id === COMMANDER_ID;
 
+/** 6.0 stage E: the logistics vehicle (column `role` of units.csv is `supply`). Asked instead of the id `supply_truck`. */
+export const isSupplyTruck = (def: UnitDef): boolean => def.role === 'supply';
+/** 6.0 stage E: a fighting unit (role `combat`): not the supply truck, not the commander, not rail stock. */
+export const isCombatant = (def: UnitDef): boolean => def.role === 'combat';
+
 /** Direct-fire hit probability (BALANCE_SPEC §4.1). */
 export function hitProbability(args: {
   baseAccuracy: number;
@@ -70,7 +75,7 @@ export function heTargetMul(def: UnitDef): number {
 }
 
 export function armorSuppressionMul(def: UnitDef): number {
-  if (def.id === 'supply_truck') return COMBAT.armorSuppressionMul.truck;
+  if (isSupplyTruck(def)) return COMBAT.armorSuppressionMul.truck;
   if (def.kind === 'vehicle') return COMBAT.armorSuppressionMul.tank;
   return COMBAT.armorSuppressionMul.none;
 }

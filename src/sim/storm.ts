@@ -9,6 +9,7 @@ import { duelLead, duelLeader, FOCUS_AB } from './warFocus';
 import type { Faction, Fort, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * Round 4 (lead: "wars must end again"): the decisive offensive against a fortified, garrisoned
@@ -261,7 +262,7 @@ function mannedShare(world: World, w: Fort): number {
 export function stormMass(world: World, f: number, at: V2, city = -1): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, STORM.massR)) {
-    if (u.owner === f && u.hp > 0 && !u.fixed && u.def.id !== 'supply_truck') v += value(u);
+    if (u.owner === f && u.hp > 0 && !u.fixed && !isSupplyTruck(u.def)) v += value(u);
   }
   return city >= 0 ? v + encircleMass(world, f, at, city) : v;
 }
@@ -274,7 +275,7 @@ export function encircleMass(world: World, f: number, at: V2, city: number): num
   const m2 = STORM.massR * STORM.massR;
   let v = 0;
   for (const u of world.unitsOf(f)) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     if ((u.pos.x - at.x) ** 2 + (u.pos.z - at.z) ** 2 <= m2) continue;
     if (held.some((o) => (u.pos.x - o.pos.x) ** 2 + (u.pos.z - o.pos.z) ** 2 <= r2)) v += value(u);
   }

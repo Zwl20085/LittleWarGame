@@ -49,6 +49,8 @@ export interface Scenario extends BaseScenario {
   readonly doctrines: readonly [string, string];
   /** Meter the artillery: kills by arm, the guns' time (core/fires.ts). */
   readonly fires: boolean;
+  /** Keep a war record (scripts/lab/record); --record sets it. */
+  readonly record: boolean;
   readonly armies: readonly Army[];
   /** Places whose owner differs from the arena's (place id -> side): a salient. Ids: v<side>_<0..4> north to south. */
   readonly placeOwners: Readonly<Record<string, number>>;
@@ -69,7 +71,7 @@ export interface Order {
 
 export const LIMITS = { maxUnits: 320, halfX: 900, halfZ: 700 } as const;
 const DEFAULTS = { map: 'open', riverM: 40, fordZ: 400, durationS: 180, startS: 300, armyScale: 0, shape: 'blob', lengthM: 1200 } as const;
-const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders', 'realSupply', 'startAmmo', 'production', 'midWar', 'startStock', 'startS', 'fires']);
+const KEYS = new Set([...BASE_KEYS, 'map', 'riverM', 'fordZ', 'durationS', 'armyScale', 'doctrines', 'armies', 'placeOwners', 'orders', 'realSupply', 'startAmmo', 'production', 'midWar', 'startStock', 'startS', 'fires', 'record']);
 const ORDER_KEYS = new Set(['side', 'atS', 'kind', 'from', 'from2', 'to', 'share']);
 const ARMY_KEYS = new Set(['side', 'units', 'shape', 'at', 'lengthM', 'passive']);
 
@@ -128,9 +130,9 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
   if (!Array.isArray(o.armies) || o.armies.length === 0) throw new Error(`${base.id}.armies: expected a list of armies`);
   const sc: Scenario = {
     ...base, map: choice(o, 'map', DEFAULTS.map, MAPS, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
-    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 20, 300, base.id), realSupply: o.realSupply === true, production: o.production === true, midWar: o.midWar === true, startAmmo: numberOf(o, 'startAmmo', 1, 0, 1, base.id), startStock: numberOf(o, 'startStock', -1, -1, 1, base.id), startS: numberOf(o, 'startS', DEFAULTS.startS, 0, 3600, base.id),
+    fordZ: numberOf(o, 'fordZ', DEFAULTS.fordZ, -LIMITS.halfZ + 60, LIMITS.halfZ - 60, base.id), durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 20, 480, base.id), realSupply: o.realSupply === true, production: o.production === true, midWar: o.midWar === true, startAmmo: numberOf(o, 'startAmmo', 1, 0, 1, base.id), startStock: numberOf(o, 'startStock', -1, -1, 1, base.id), startS: numberOf(o, 'startS', DEFAULTS.startS, 0, 3600, base.id),
     armyScale: numberOf(o, 'armyScale', DEFAULTS.armyScale, 0, 100, base.id), doctrines: doctrinesOf(o.doctrines, base.id), armies: o.armies.map((a, i) => army(a, data, `${base.id}.armies[${i}]`)),
-    fires: o.fires === true, placeOwners: owners(o.placeOwners, `${base.id}.placeOwners`), orders: Array.isArray(o.orders) ? o.orders.map((x, i) => order(x, `${base.id}.orders[${i}]`)) : [],
+    fires: o.fires === true, record: o.record === true, placeOwners: owners(o.placeOwners, `${base.id}.placeOwners`), orders: Array.isArray(o.orders) ? o.orders.map((x, i) => order(x, `${base.id}.orders[${i}]`)) : [],
   };
   const n = sc.armies.reduce((a, g) => a + countOf(g), 0);
   if (n > LIMITS.maxUnits) throw new Error(`${sc.id}: ${n} units, the command lab takes ${LIMITS.maxUnits} (it must stay a run of seconds)`);

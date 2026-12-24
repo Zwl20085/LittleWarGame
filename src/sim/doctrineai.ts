@@ -1,5 +1,5 @@
 import { profileOf, setEnemyBroken, type DoctrineProfile } from './doctrines';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import type { DirectiveKind, Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -75,7 +75,7 @@ export function armies(world: World, f: Faction): Armies {
   let mine = 0;
   const theirs = new Map<number, number>();
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     const v = u.def.costP + u.def.costM;
     if (u.owner === f.id) mine += v;
     else if (world.isHostile(f.id, u.owner) && world.knows(f.id, u)) theirs.set(u.owner, (theirs.get(u.owner) ?? 0) + v);
@@ -176,7 +176,7 @@ function brokenTarget(world: World, f: Faction, a: Armies): { target: number; ax
 function enemyAt(world: World, f: Faction, p: V2, r: number): number {
   let v = 0;
   for (const u of world.spatial.query(p.x, p.z, r)) {
-    if (u.hp <= 0 || u.fixed || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u) || isCommander(u.def) || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u) || !isCombatant(u.def)) continue;
     v += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
   }
   return v;

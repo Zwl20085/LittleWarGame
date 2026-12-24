@@ -5,6 +5,7 @@ import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 contact sensing for one unit think: what a trained soldier knows about the fight around
@@ -77,7 +78,7 @@ export function sense(world: World, u: Unit): Sense {
     }
     const reach = e.primary.range * TACTICS.contactRangeK;
     if (d <= reach || d <= myRange) S.contact = true;
-    if (armoured(e) && e.def.id !== 'supply_truck' && e.primary.penetration > 0 && d <= e.primary.range * TACTICS.tankDangerK && d < S.tankD) {
+    if (armoured(e) && !isSupplyTruck(e.def) && e.primary.penetration > 0 && d <= e.primary.range * TACTICS.tankDangerK && d < S.tankD) {
       S.tankD = d;
       S.tank = e;
     }

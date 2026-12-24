@@ -71,6 +71,9 @@ npm run lab -- arbiter --ab ARBITER_AB.farBlock=on   # the far-mouth rule (ships
 npm run lab -- movement --ab LANE_KEEP_AB=off    # the deck spacing fix of column.ts
 ```
 
+Towed guns (6.0 stage E step 2, `src/sim/tow.ts`; `scripts/lab/scenarios/movement/tow.json`): `tow-move` (six anti-tank
+guns, 1,200 m of road: 87 s limbered, 431 s with `--ab TOW_AB=off`, by hand), `tow-howitzers` (98 s against 371 s).
+
 Switches: `ARBITER_AB` (`on`, `storm`, `priority`, `farBlock`, `oneLane`, `party`, `legLanes`, `reweigh`),
 `LANE_KEEP_AB.on` (column.ts), `DECK_LANE_AB.exitSide` (deckLane.ts), `STORM_GATE_AB.on`.
 

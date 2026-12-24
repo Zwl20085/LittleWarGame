@@ -1,5 +1,5 @@
 import type { FrontRules } from '../data/frontRules';
-import { isCommander } from './formulas';
+import { isCommander, isCombatant } from './formulas';
 import { frontById as frontIndexed, partyOf } from './frontref';
 import { hostileMask } from './spatial';
 import type { Faction, Front, Unit } from './types';
@@ -26,7 +26,7 @@ const tiersOn = (world: World): boolean => FRONT_TIERS_AB.on && rulesOf(world).t
 /** Fighting units of a front (no commander, no trucks). */
 export const combatCount = (units: readonly Unit[]): number => {
   let n = 0;
-  for (const u of units) if (!isCommander(u.def) && u.def.id !== 'supply_truck') n++;
+  for (const u of units) if (isCombatant(u.def)) n++;
   return n;
 };
 

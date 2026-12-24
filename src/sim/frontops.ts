@@ -2,7 +2,7 @@ import { onSector } from './sectorTable';
 import { appointCommander, frontUnits, nearestFront, newFront, rallyPoint } from './fronts';
 import { frontById, onBoundFront } from './frontref';
 import { resetOperation } from './doctrine';
-import { isCommander } from './formulas';
+import { isCommander, isCombatant } from './formulas';
 import type { Faction, Front, Objective, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -21,7 +21,7 @@ export const FRONT_OPS = {
 
 /** Units a front may hand over: line troops that are not on a task (no commanders, trucks, guns in action). */
 export function transferable(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && !isCommander(u.def) && u.def.id !== 'supply_truck' && u.opRole === 'line'
+  return u.hp > 0 && !u.fixed && isCombatant(u.def) && u.opRole === 'line'
     && !u.spearhead && !u.manual && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !onSector(u); // 6.0: a sector's squads stay with the front that holds it
 }
 

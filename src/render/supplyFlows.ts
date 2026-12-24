@@ -1,3 +1,4 @@
+import { isSupplyTruck } from '../sim/formulas';
 import type { Match } from '../sim/sim';
 import type { ScreenOverlay } from './screenOverlay';
 
@@ -161,7 +162,7 @@ export const supplyDemoOn = (search: string = typeof location === 'undefined' ? 
  */
 export function supplyDemo(match: Match, playerId: number, now: number, look: { x: number; z: number } | null): void {
   const w = match.world;
-  const us = w.unitsOf(playerId).filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck')
+  const us = w.unitsOf(playerId).filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def))
     .sort((a, b) => (look ? Math.hypot(a.pos.x - look.x, a.pos.z - look.z) - Math.hypot(b.pos.x - look.x, b.pos.z - look.z) : 0) || a.id - b.id).slice(0, 12);
   if (us.length === 0) return;
   const hq = w.hqPos(playerId);

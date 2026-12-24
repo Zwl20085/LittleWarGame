@@ -2,6 +2,7 @@ import { hostileMask } from './spatial';
 import type { Faction, Front, FrontOrder, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * A front is holding by its STATE, whatever its order (coordinator 5.1: the theatre gives nearly
@@ -100,7 +101,7 @@ export function holdLineIntruders(world: World, f: Faction, line: { a: V2; b: V2
   const r = Math.hypot(half + HOLD_LINE.flankM, HOLD_LINE.breachReachM);
   let n = 0;
   for (const u of world.spatial.queryOwners(c.x, c.z, r, hostileMask(world, f.id), SC)) {
-    if (u.hp <= 0 || u.primary === null || u.def.id === 'supply_truck' || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
+    if (u.hp <= 0 || u.primary === null || isSupplyTruck(u.def) || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
     const dx = u.pos.x - c.x;
     const dz = u.pos.z - c.z;
     const v = dx * nx + dz * nz;

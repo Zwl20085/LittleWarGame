@@ -17,6 +17,7 @@ import { stockCap, totalStock } from './settlements';
 import { SUPPLY_AB } from './supplyTable';
 import type { Faction } from './types';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 export const SUPPLY_BUDGET = {
   /** Seconds of the current supply spend the stewards leave in the treasury. */
@@ -49,7 +50,7 @@ export function supplyBudgetSecond(world: World): void {
     let sum = 0;
     let n = 0;
     for (const u of world.unitsOf(f.id)) {
-      if (u.hp <= 0 || u.fixed || u.primary === null || u.def.id === 'supply_truck') continue;
+      if (u.hp <= 0 || u.fixed || u.primary === null || isSupplyTruck(u.def)) continue;
       sum += u.ammo;
       n++;
     }

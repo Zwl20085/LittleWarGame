@@ -17,6 +17,8 @@ import type { Faction, Unit } from '../../../src/sim/types';
 import type { V2 } from '../../../src/sim/vec';
 import type { World } from '../../../src/sim/world';
 import { FiresMeter, type Fires } from '../core/fires';
+import type { WarRecord } from '../record/record';
+import { WarRecorder } from '../record/recorder';
 import { CMD_MAP, makeArena } from './arena';
 import { countOf, type Army, type Order, type Scenario } from './scenario';
 
@@ -107,6 +109,8 @@ export interface CmdResult {
   readonly treasuryM: number;
   /** Kills by arm and the guns' time (scenario key `fires`). */
   readonly fires: Fires | null;
+  /** What the war recorder kept (scenario key `record`, or --record). */
+  readonly record: WarRecord | null;
   /** Game seconds run (shorter than the scenario's when a capital fell). */
   readonly ranS: number;
 }
@@ -352,10 +356,12 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const caught = [NaN, NaN];
   const escaped = [NaN, NaN];
   const meter = sc.fires ? new FiresMeter(w) : null;
+  const rec = sc.record ? new WarRecorder(w, sc.durationS) : null;
   const ticks = sc.durationS * w.tickHz;
   for (let i = 0; i < ticks && !w.result; i++) {
     step(m);
     meter?.tick();
+    rec?.tick();
     w.fx.length = 0;
     if (w.tick % w.tickHz !== 0) continue;
     const t = w.time - start;
@@ -496,7 +502,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     }
     writeSync(2, `front writers: ${[...frontWriters].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
     writeSync(2, `owners: ${Object.entries(OWN_COUNT).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
-    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck|relief|holding|probe|support|dealt|commit/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
+    writeSync(2, `counts: ${Object.entries(SECTOR_COUNT).filter(([k]) => /axis|op:|pincer|pin|ring|exploit|pocket|counter|shoulder|deck|relief|holding|probe|support|dealt|commit|byp|main|carry|redirect|local|reopen/i.test(k)).map(([k, n]) => `${k}=${n}`).join(', ')}\n`);
     writeSync(2, `lost over: ${[...how].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x} =${n}`).join('; ')}\n`);
   }
   const lostOver = pair((f) => dead.filter((u) => u.owner === f && (f === 0 ? 1 : -1) * ((watch.get(u.id)?.last.x ?? 0) - CMD_MAP.centre.x) > 0).length);
@@ -528,7 +534,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
     mainsOpened: cnt('axisOpened') + cnt('axisOpened:cautious') + cnt('pincerOpened'), holdingsOpened: cnt('holdingOpened'), probesOpened: cnt('probeOpened'),
     attackShare: pair((f) => share[f][1] / Math.max(1, share[f][0])), guardShare: pair((f) => share[f][2] / Math.max(1, share[f][0])), idleShare: pair((f) => share[f][3] / Math.max(1, share[f][0])),
     reassign: pair((f) => (reassign[f] * 60) / Math.max(1, unitS[f])), slotJumps: pair((f) => (jumps[f] * 60) / Math.max(1, unitS[f])), stuck: pair(stuck),
-    supplyBlockedS, supplyRecalled, fires: meter ? meter.result() : null,
+    supplyBlockedS, supplyRecalled, fires: meter ? meter.result() : null, record: rec ? rec.result(seed) : null,
     incomeM: incomeN > 0 ? incomeSum / incomeN : 0,
     supplyPerMin: (w.factions.slice(0, 2).reduce((a, f) => a + (f.supplyPaid ?? 0), 0) / 2) / Math.max(1, ranS / 60),
     produced: w.factions.slice(0, 2).reduce((a, f) => a + (w.stats.report.f[f.id]?.producedTotal ?? 0), 0) / 2,

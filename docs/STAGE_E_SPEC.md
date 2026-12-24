@@ -301,6 +301,15 @@ Table `TOW` in a new `src/sim/tow.ts`:
   crew pushes the gun the rest (foot grid without fords), at most 80 m. The placement (4.3) must respect that.
 - **Fords:** `FORD_RULES.towed` stays: neither state wades. A gun never unhitches within 25 m of a deck.
 
+**Built (step 2, first part; `src/sim/tow.ts`, `tests/tow60`, lab `tow-move`, `tow-howitzers`):** the limbered state on
+`Unit.mounted` (`movement.handleMount` -> `tow.towStep`), table `TOW`, switch `TOW_AB`, the truck's grid in `world.navFor`,
+the towed speed, hitch before set-up. Differences from the table above: a gun limbers only where a truck can stand at
+both ends of the move (else by hand, as before; the "last stretch" push is not built); one radius both ways (it neither
+limbers nor stays limbered with a known enemy within `unlimberEnemyM`; the separate 120 m rule is inside it). Lab:
+six anti-tank guns over 1,200 m of road in 87 s against 431 s by hand. **Open:** damage x1.4 while limbered
+(`damage.ts` multiplies by `MOTOR.mountedDamageMul` 1.15 today; `tow.towDamageMul` is ready for it), placement by
+sectors (4.3), cost (4.4), the drawn gun behind the truck (a limbered gun is drawn as the squad's trucks today).
+
 ### 4.3 Placement by sectors
 
 Now `sectors.support` [moving] gives a manned sector up to `supportLine` (2) direct-fire crews 18 m
@@ -339,6 +348,14 @@ today. The flag is still worth it: stage F adds a rocket truck and an anti-aircr
 
 `UnitDef.role: 'combat' | 'supply' | 'command' | 'transport'`, a new column in `units.csv`, checked by the loader. Two helpers
 in `formulas.ts`: `isSupplyTruck(def)` (role `supply`) and `isCombatant(def)` (role `combat`).
+
+**Built (step 0; `tests/roleFlag60`):** column `role` in `units.csv` (`supply_truck` supply, `commander` command, `train`
+transport, the rest combat), required by the loader; `formulas.isSupplyTruck(def)`, `isCombatant(def)`. In `src/sim`
+every test of the id became `isSupplyTruck`; where the truck and the commander were shut out side by side it became
+`isCombatant` (31 sites). Sites that shut out the truck only still do (`!isSupplyTruck`): there the commander counts
+today, and `isCombatant` would change behaviour. The id is still named in `scale.ts` and `formationTable.ts` (tables
+keyed by id) and where a truck is spawned or looked up. No effect: lab `bridge-mixed-56`, `supply-in-contact`,
+`pincer-vs-counter` identical on the same seeds, `simhash` identical for 3 game minutes on seeds 7 and 11.
 
 **A. Means "the logistics vehicle" -> `isSupplyTruck`:**
 `behavior.ts` 55, 61, 160, 172 · `behaviorOps.ts` 53, 179 · `cityai.ts` 20, 24 (weights by id: stay) ·

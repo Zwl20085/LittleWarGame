@@ -2,6 +2,7 @@ import type { DoctrineProfileRules } from '../data/doctrineRules';
 import { Rng } from './rng';
 import type { DoctrineId, Faction, Unit } from './types';
 import type { World } from './world';
+import { isCombatant } from './formulas';
 
 /**
  * 3.0 AI doctrines — 作战风格 (docs/V30_SPEC.md §1, docs/DOCTRINES.md). Every faction has a
@@ -115,7 +116,7 @@ export function raidsHeld(world: World, f: Faction): boolean {
   let units = 0;
   let raiding = 0;
   for (const u of world.aliveUnits) {
-    if (u.owner !== f.id || u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || u.def.id === 'commander') continue;
+    if (u.owner !== f.id || u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     units++;
     if (u.opRole === 'raid') raiding++;
   }

@@ -31,6 +31,7 @@ import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
 import { arbiterHeld, arbiterTick, atCrossing, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
+import { rideSpeedShare, tows, towStep } from './tow';
 import { slopeSpeedMul } from './slopeTable';
 
 export { reachableDest };
@@ -239,7 +240,7 @@ export function stop(u: Unit): void {
 }
 
 /** Need to pack a crew weapon before moving (MG 2 s, AT 4 s …). Returns true while busy. */
-function handleSetupBeforeMove(u: Unit, wantsMove: boolean, dt: number): boolean {
+function handleSetupBeforeMove(u: Unit, wantsMove: boolean, dt: number, now: number): boolean {
   if (u.def.setupSeconds <= 0) return false;
   if (u.setup === 'setting' || u.setup === 'packing') {
     u.setupTimer -= dt;
@@ -251,7 +252,8 @@ function handleSetupBeforeMove(u: Unit, wantsMove: boolean, dt: number): boolean
     u.setupTimer = u.def.packSeconds;
     return true;
   }
-  if (!wantsMove && u.setup === 'packed' && !u.routing) {
+  // 6.0 stage E (tow.ts): a towed gun unhitches before it sets up.
+  if (!wantsMove && u.setup === 'packed' && !u.routing && !u.mounted && now >= u.mountUntil) {
     u.setup = 'setting';
     u.setupTimer = u.def.setupSeconds;
     return true;
@@ -286,8 +288,10 @@ const knownHostile = (o: Unit): boolean => {
 
 /** Mount/dismount state machine; true while the squad is getting on or off its trucks. */
 function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
-  if (!isMotorized(u)) return false;
+  const towed = tows(u);
+  if (!towed && !isMotorized(u)) return false;
   if (world.time < u.mountUntil) return true;
+  if (towed) return towStep(world, u, wantsMove); // 6.0 stage E: a towed gun limbers and unlimbers by its own rule (tow.ts)
   // Re-evaluated every ~0.5 s per unit (spatial query), not every tick.
   if ((world.tick + u.id) % 10 !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   const trip = u.dest ? dist(u.pos, u.dest) : 0;
@@ -311,7 +315,7 @@ export function speedOf(world: World, u: Unit, heading: number): number {
   if (u.mounted) {
     const g = world.terrain.groundAt(u.pos.x, u.pos.z);
     // 3.0: riding its trucks = wheeled off road (transport.ts); 2.2 vehicle table when transport is off.
-    return motorSpeed(world) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * mineSpeedMul(world, u) * zocMul(world, u);
+    return motorSpeed(world) * rideSpeedShare(u) * groundMul(transportRules(world.data.rules), g, 'wheeled') * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * mineSpeedMul(world, u) * zocMul(world, u);
   }
   const veh = u.def.kind === 'vehicle';
   // Ground type and grade change slowly along a path: sample them every few ticks (perf).
@@ -349,7 +353,7 @@ export function updateMovement(world: World, u: Unit): void {
   u.prev.x = u.pos.x;
   u.prev.z = u.pos.z;
   // Its road speed, not its last speed: a unit starts, or leaves a waypoint, at full speed within a tick.
-  const top = (u.mounted ? motorSpeed(world) : u.def.speed) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
+  const top = (u.mounted ? motorSpeed(world) * rideSpeedShare(u) : u.def.speed) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1);
   const n = Math.max(1, Math.ceil((top * world.dt) / MAX_STEP_M));
   for (let i = 1; i <= n; i++) {
     const { x, z } = u.pos;
@@ -374,7 +378,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   if (noFuelStop(world, u, wantsMove)) { u.movedAt = world.time; u.progressAt = world.time; return; }
   // Not trying to walk this tick (idle, packing a gun, mounting): the displacement watchdog only
   // counts time spent trying.
-  if (handleSetupBeforeMove(u, wantsMove, dt) || handleMount(world, u, wantsMove)) {
+  if (handleSetupBeforeMove(u, wantsMove, dt, world.time) || handleMount(world, u, wantsMove)) {
     u.movedAt = world.time;
     return;
   }

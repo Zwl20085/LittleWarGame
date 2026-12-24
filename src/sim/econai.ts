@@ -10,6 +10,7 @@ import { investWeight, profileOf } from './doctrines';
 import { setInvestStyle, thinkZones } from './econZoneAi';
 import { dist } from './vec';
 import type { World } from './world';
+import { isCombatant } from './formulas';
 
 /**
  * Wave-1 AI investment policy (V22_SPEC §5; the full investment / raid logic is wave 2): the AI
@@ -65,7 +66,7 @@ export function investAppetite(world: World, f: Faction): { appetite: number; sa
   let mine = 0;
   const theirs = new Map<number, number>();
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || u.def.id === 'commander') continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
     const v = u.def.costP + u.def.costM;
     if (u.owner === f.id) mine += v;
     else if (world.isHostile(f.id, u.owner) && world.knows(f.id, u)) theirs.set(u.owner, (theirs.get(u.owner) ?? 0) + v);

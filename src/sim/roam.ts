@@ -1,4 +1,4 @@
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -37,7 +37,7 @@ export interface RoamBody {
 export const unitValue = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
 
 const fighter = (u: Unit): boolean =>
-  u.hp > 0 && !u.fixed && !u.routing && u.behavior !== 'evacuate' && u.def.id !== 'supply_truck' && !isCommander(u.def) && u.primary !== null;
+  u.hp > 0 && !u.fixed && !u.routing && u.behavior !== 'evacuate' && isCombatant(u.def) && u.primary !== null;
 
 /** Known fighting units of `enemy` farther than `homeR` from its capital. */
 export function roamers(world: World, f: number, enemy: number, homeR: number): Unit[] {

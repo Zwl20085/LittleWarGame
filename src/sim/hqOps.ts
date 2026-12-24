@@ -63,6 +63,53 @@ export const HQ_OPS = {
   /** … this share of the pocket's armed units, opened once the pocket has been sealed this long (s). */
   reliefShare: 0.8,
   reliefAfterS: 12,
+  /**
+   * THE WAR TAKES GROUND. (a) A main effort that took its objective GOES ON (`carryOn`): made up to its strength from
+   * the free force and the lent reserve near it, it is sent on to the nearest enemy place beyond (AXES.exploitM, ahead
+   * within 60 deg) where the known enemy is worth at most its own value / `carryRatio`, at most `carryMax` times;
+   * else it ends and the sectors follow. (b) A main effort whose planner has held at the contact line for
+   * `stuckS` (the enemy there outweighs it: both HQs massed on the same road) is first made up from the reserve
+   * (`massRatio` x what stands at its contact line, mainMaxUnits at most); when that is not to be had it is RE-AIMED
+   * (`redirect`) at the entry where its strength is `massRatio` x the known enemy, at most `redirectMax` times;
+   * when there is none it stays where it is, facing his mass. Looked at every `stuckEveryS`.
+   */
+  carryOn: true,
+  carryRatio: 1.2,
+  carryMax: 2,
+  redirect: true,
+  stuckS: 35,
+  stuckEveryS: 25,
+  redirectMax: 2,
+  stuckR: 380,
+  /** NOT HEAD ON: a main effort still assembling is re-aimed when a confirmed mass of at least `headOnUnits` known enemy units stands on its entry sector, from `headOnAfterS` after it was ordered. */
+  headOn: true,
+  headOnUnits: 12,
+  headOnAfterS: 15,
+  /** A main effort still assembling is made up only this long after it was ordered (later squads would keep it at its tail). */
+  formTopUpS: 30,
+  /**
+   * The duel's trailer (directive `contract`, warFocus.ts) still strikes locally while it is not clearly the weaker:
+   * with at least `contractRatio` x its enemy's population present and no threat that holds the axes, ONE operation
+   * (no pincer) on a place within `contractReachM` of its own line.
+   */
+  contractCounter: true,
+  contractRatio: 0.85,
+  contractReachM: 700,
+  /**
+   * REOPEN THE ROUTE (sectorAxis.reopens; the supply layer's supplyState.feedThreats): where a line of communication
+   * of ours is cut or under fire by an enemy the ladder has no threat record for, ONE party of the free force goes
+   * there as an assault: `reopenRatio` x the enemy known at the hit (reopenMin..reopenMax units), from a tail
+   * `reopenTailM` nearer home along the line. Outside the operations budget, as the relief is; it ends when the hit
+   * is no more, or after AXES.blockedCancelS blocked (then that stretch rests PINCER.restS). A hit that only
+   * interdicts and has fewer than `reopenUnits` of ours behind it is left to the convoys' detour.
+   */
+  reopen: true,
+  reopenRatio: 1.3,
+  reopenMin: 4,
+  reopenMax: 16,
+  reopenTailM: 260,
+  reopenUnits: 6,
+  reopenNearM: 260,
 };
 
 /** How many operations the HQ may run with `units` fit units free or in its operations. */

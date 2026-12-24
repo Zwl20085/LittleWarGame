@@ -1,7 +1,7 @@
 import { DEFENCE, DEFENCE_AB, pressLevel } from './defenceTable';
 import { deadCapital, maneuvering } from './doctrine';
 import { frontMayAttack } from './sectorAxis';
-import { isCommander } from './formulas';
+import { isCommander, isCombatant } from './formulas';
 import { directiveContext, givenByDirective, respondToDirective, setResponse, type DirectiveCtx } from './frontresponse';
 import { counterStrikes } from './frontref';
 import { assignWings, createFront, dissolveFront, transferable } from './frontops';
@@ -323,7 +323,7 @@ const zoneGarrisons = new WeakSet<Front>();
 export const garrisonsZone = (s: Front): boolean => zoneGarrisons.has(s);
 
 /** Not in the middle of something a merge would break. */
-function mergeable(world: World, f: Faction, s: Front): boolean {
+export function mergeable(world: World, f: Faction, s: Front): boolean {
   return !zoneGarrisons.has(s) && world.time - metaOf(world, s).createdAt >= THEATRE.minAgeS && !maneuvering(s) && s.opPhase !== 'assault'
     && !(s.op === 'siege' && s.opPhase !== '') && !isRecalled(f, s) && !defendingHome(s) && !counterStrikes.has(s)
     // 6.0: not while the defender's ladder answers a serious threat: a merge takes every unit of a front, and its
@@ -739,7 +739,7 @@ function committedEnemy(world: World, f: Faction): number {
   const army = new Map<number, number>();
   const near = new Map<number, number>();
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || u.owner === f.id || isCommander(u.def) || u.def.id === 'supply_truck') continue;
+    if (u.hp <= 0 || u.fixed || u.owner === f.id || !isCombatant(u.def)) continue;
     if (!world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
     const v = valueOf(u);
     army.set(u.owner, (army.get(u.owner) ?? 0) + v);

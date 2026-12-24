@@ -28,6 +28,6 @@
    "placeOwners": {"v0_2": 1},
    "orders": [{"side": 0, "atS": 5, "kind": "pincer", "from": {"x": -380, "z": -400}, "from2": {"x": -380, "z": 400}, "to": {"x": 80, "z": 0}, "share": 0.9}],
    "armies": [{"side": 0, "units": {"infantry": 70, "mg": 10, "medium_tank": 8, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -560, "z": 0}},
-              {"side": 1, "units": {"infantry": 44, "mg": 4, "medium_tank": 6, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 450, "z": 0}},
+              {"side": 1, "units": {"infantry": 44, "mg": 4, "medium_tank": 6, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 850, "z": 0}},
               {"side": 1, "units": {"infantry": 22, "mg": 4, "medium_tank": 2}, "at": {"x": -220, "z": 0}, "passive": true}]}
 ]

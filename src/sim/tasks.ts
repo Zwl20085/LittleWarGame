@@ -79,6 +79,10 @@ export interface Task {
   laterAt?: number;
   /** No new shoulder is asked for this arm before this (a refused one costs a contract). */
   shoulderAt?: number;
+  /** Bypasses this party has made (bypassTable.ts), when it may look for the next, and whether this standing party is the screen one left. */
+  bypassed?: number;
+  bypassAt?: number;
+  screen?: boolean;
   /** Group 3 marks: the pinning party of a pincer; an arm that was already followed by an exploitation; an exploitation. */
   pin?: boolean;
   /** hqOps.ts: a holding attack or a probe of the HQ (it fixes by fire and ends at `holdUntil`), the sector it stands before; the main effort's wanted strength; a pocket's relief (the pocket's id). */
@@ -86,7 +90,13 @@ export interface Task {
   holdUntil?: number;
   sectorId?: number;
   reliefOf?: number;
+  /** hqOps.ts: the party that reopens a line of communication (the hit it goes for). */
+  reopen?: V2;
   exploited?: boolean;
+  /** hqOps.ts: how often this main effort went on to a place beyond the one it took; how often it was re-aimed, and when the HQ next looks at it. */
+  carried?: number;
+  redirected?: number;
+  redirectAt?: number;
   exploit?: boolean;
   /** An arm that does not end on its objective (its operation has a sequel: the rings of a pincer); it reports `reached` instead. */
   stay?: boolean;

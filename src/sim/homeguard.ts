@@ -8,7 +8,7 @@ import { eagerOn, stormOn, STRATEGY_AI } from './strategyai';
 import { Ground } from './terrain';
 import { startLine, WORKS } from './works';
 import { startTracedLine } from './fieldworks';
-import { isCommander } from './formulas';
+import { isCommander, isCombatant, isSupplyTruck } from './formulas';
 import { planPlaceStructure, planStructures } from './fortplans';
 import { eligibleCapturer } from './capture';
 import { capitalBuildingSlots } from './structures';
@@ -257,7 +257,7 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
   const acc = new Map<number, { dv: number; v: number }>();
   beginThreats(f);
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+    if (u.hp <= 0 || !isCombatant(u.def)) continue;
     const d = dist(u.pos, hq);
     if (u.owner === f.id) {
       const v = valueOf(u);
@@ -454,7 +454,7 @@ function assignHolders(world: World, f: Faction, guards: Unit[]): void {
 function knownArmy(world: World, f: number, e: number): number {
   let v = 0;
   for (const u of world.unitsOf(e)) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def) || !world.knows(f, u)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def) || !world.knows(f, u)) continue;
     v += valueOf(u);
   }
   return v;
@@ -480,7 +480,7 @@ function convergeOnPoint(world: World, f: Faction, guards: Unit[]): void {
   const recalled = new Set(ht.hopeless ? [] : ht.recall);
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.fixed || u.manual || u.routing || isCommander(u.def)) continue;
-    if (u.def.kind === 'crew' || u.def.id === 'supply_truck' || (u.opRole === 'garrison' && u.opObjective === key)) continue;
+    if (u.def.kind === 'crew' || isSupplyTruck(u.def) || (u.opRole === 'garrison' && u.opObjective === key)) continue;
     const d = dist(u.pos, hq);
     if (d > HQ_POINT.convergeM && !(recalled.has(u.frontId) && d <= HQ_POINT.recalledM)) continue;
     u.spearhead = null;
@@ -547,7 +547,7 @@ function guardPool(world: World, f: Faction, engineersOnly: boolean, minD: numbe
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.spearhead || onScreen(u)) continue; // 6.0: a sector's screen stays on the line (sectors.ts)
     if (u.behavior !== 'advance' && u.behavior !== 'rally') continue;
-    if (u.def.id === 'supply_truck' || u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'recon' || isCommander(u.def)) continue;
+    if (isSupplyTruck(u.def) || u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'recon' || isCommander(u.def)) continue;
     if (engineersOnly && u.def.id !== 'engineer') continue;
     const d = dist(u.pos, hq);
     if (d > HOME.guardRadiusM || d < minD || cutOffFromHome(world, u)) continue;

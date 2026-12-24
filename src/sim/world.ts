@@ -1,4 +1,5 @@
 import { wadesFords } from './riverProfile';
+import { limbered, TOW } from './tow';
 import type { GameData, UnitDef } from '../data/types';
 import { NavGrid } from './nav';
 import { navCostFns, wheeledNav } from './transport';
@@ -13,6 +14,7 @@ import type { FrontInfo } from './frontai';
 import type { EconZone } from './econZones';
 import type { BatteryReveal } from './operations';
 import { createStats, type MatchStats } from './stats';
+import type { WarTap } from './warTap';
 import { createBattleLog, type BattleLog } from './events';
 import type {
   EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit, Personality,
@@ -21,6 +23,7 @@ import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
 import { MARCH, TRENCH_NAV } from './formationTable';
+import { isSupplyTruck } from './formulas';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -99,6 +102,8 @@ export class World {
   result: MatchResult | null = null;
   /** Numeric analysis ledger (never read by the AI). */
   stats: MatchStats = createStats(0);
+  /** 6.0: the labs' war recorder (warTap.ts); null in the game. */
+  tap: WarTap | null = null;
   /** Battle-event log: decisions, engagements, captures (never read by the AI; see events.ts). */
   readonly battle: BattleLog = createBattleLog();
   private nextId = 1;
@@ -166,6 +171,8 @@ export class World {
     // upgrade variant def) instead of re-deriving it from the transport rules on every call.
     // 6.0: men on foot wade a fordable stretch; a squad riding its trucks and the crew of a towed gun do not
     // (riverProfile.wadesFords): the same foot grid without the fords.
+    // 6.0 stage E (tow.ts): a towed gun behind its truck goes where a truck goes (before the caches by unit type: the same gun by hand is on foot).
+    if (u.mounted && limbered(u)) return this.nav(true, TOW.slopeDeg, true);
     if (u.def.kind !== 'vehicle' && !wadesFords(u)) {
       let d = this.dryNavOfDef.get(u.def);
       if (!d) this.dryNavOfDef.set(u.def, (d = this.nav(false, u.def.maxSlopeDeg, false, false, true)));
@@ -293,7 +300,7 @@ export class World {
       lastMoraleWipeAt: -1e9,
       buildTargetId: null,
       status: '',
-      cargo: def.id === 'supply_truck' ? 20 : 0,
+      cargo: isSupplyTruck(def) ? 20 : 0,
       truckState: 'load',
       truckDest: null,
       truckIdleSince: 0,

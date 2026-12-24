@@ -12,6 +12,7 @@ import type { Front, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { moveScale } from './moveScale';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 crowding round 4 (C2): separate approach corridors for fronts sharing a target. Diagnosis
@@ -67,7 +68,7 @@ export function corridorVia(world: World, u: Unit, dest: V2): V2 | null {
 
 /** The via point, by the enter limits or (`held`: true on the lane, false having left it, null neither) by the ones that go with it. */
 function laneVia(world: World, u: Unit, dest: V2, held: boolean | null): V2 | null {
-  if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
+  if (!CORRIDOR_AB.on || isSupplyTruck(u.def) || u.fixed) return null;
   const f = world.factions[u.owner];
   const s = f ? frontById(f, u.frontId) : undefined;
   if (!s || (s.targetCity === null && s.targetObjective === null)) return null;
@@ -250,7 +251,7 @@ function deckVia(world: World, u: Unit, id: number, b: Deck, dest: V2): V2 {
  * (1 - margin) x the route's own (0 on a fresh plan; BRIDGE_CHOICE.requeueMargin for a re-choice).
  */
 export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2, margin = 0): V2 | null {
-  if (!CORRIDOR_AB.on || u.def.id === 'supply_truck' || u.fixed) return null;
+  if (!CORRIDOR_AB.on || isSupplyTruck(u.def) || u.fixed) return null;
   const bs = world.terrain.bridges;
   const fs = wades(u) ? fordDecks(world) : NO_DECKS;
   if (bs.length + fs.length < 2) return null;

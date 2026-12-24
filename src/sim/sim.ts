@@ -56,6 +56,7 @@ import { supplyStateSecond } from './supplyState';
 import { EMPTY_SUPPLY_VIEW, supplyViewOf, type SupplyView } from './supplyView';
 import { linkedAt, supplyFieldTick } from './supplyField';
 import { SUPPLY_AB } from './supplyTable';
+import { isSupplyTruck } from './formulas';
 
 export interface Match {
   readonly world: World;
@@ -392,7 +393,7 @@ function convoyNodes(world: World, f: number): SupplyNode[] {
   const depot = world.cityOf(f).exit;
   const out: SupplyNode[] = [{ pos: depot, radius: world.data.rules.supply.city_local_radius_m, parent: null, cut: false }];
   for (const t of world.unitsOf(f)) {
-    if (t.def.id !== 'supply_truck' || t.hp <= 0) continue;
+    if (!isSupplyTruck(t.def) || t.hp <= 0) continue;
     const parent = t.truckState === 'out' && t.truckDest ? t.truckDest : depot;
     out.push({ pos: { ...t.pos }, radius: t.truckState === 'unload' ? 190 : 0, parent, cut: t.truckState === 'return' && t.cargo > 1 });
   }

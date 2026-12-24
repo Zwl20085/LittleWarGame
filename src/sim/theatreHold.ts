@@ -1,4 +1,4 @@
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { hostileMask } from './spatial';
 import { centroid, segDist } from './theatreq';
 import type { Front, Unit } from './types';
@@ -57,7 +57,7 @@ export function hostileBetween(world: World, f: number, from: V2, to: V2): boole
   const end = { x: from.x + ((to.x - from.x) / len) * reach, z: from.z + ((to.z - from.z) / len) * reach };
   let n = 0;
   for (const u of world.spatial.queryOwners(mid.x, mid.z, len / 2 + LINE_HOLD.corridorM, hostileMask(world, f))) {
-    if (u.hp <= 0 || u.fixed || isCommander(u.def) || u.def.id === 'supply_truck' || !world.knows(f, u)) continue;
+    if (u.hp <= 0 || u.fixed || !isCombatant(u.def) || !world.knows(f, u)) continue;
     if (segDist(u.pos, from, end) <= LINE_HOLD.corridorM && ++n >= LINE_HOLD.blockUnits) return true;
   }
   return false;

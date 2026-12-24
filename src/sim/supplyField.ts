@@ -1,5 +1,5 @@
 import { bridgeCutVersion } from './bridgeLedger';
-import { isCommander } from './formulas';
+import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
 import { placeMap } from './sectorLine';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
@@ -286,7 +286,7 @@ export const truckPos = (g: StaticGrid, k: number): V2 => ({ x: g.tx[k], z: g.tz
 /** Does `u` deny ground: armed, in the fight, with a round to fire? (zoc.holdsLine leaves out garrisons, detachments and fixed weapons: as a denial stamp they deny.) */
 export function deniesGround(u: Unit): boolean {
   if (u.hp <= 0 || u.primary === null || u.routing || u.mounted || u.behavior === 'evacuate' || u.rail?.stage === 'aboard') return false;
-  if (u.def.id === 'supply_truck' || isCommander(u.def)) return false;
+  if (!isCombatant(u.def)) return false;
   if (SUPPLY_NET.dryDeniesNothing && !u.fixed && u.ammo + 1e-9 < u.primary.ammoCost) return false;
   return true;
 }
@@ -591,7 +591,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   stamp(g, hq.x, hq.z, SUPPLY_NET.capitalHoldM, own, 1, null, -1);
   done.clear();
   for (const u of mine) {
-    if (u.primary === null || u.routing || u.def.id === 'supply_truck') continue;
+    if (u.primary === null || u.routing || isSupplyTruck(u.def)) continue;
     const k = cellOf(g, u.pos);
     own[k] = 1;
     const key = Math.round(u.pos.z / STAMP_SNAP_M) * 2048 + Math.round(u.pos.x / STAMP_SNAP_M);

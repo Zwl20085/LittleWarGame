@@ -5,7 +5,7 @@ import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
 import { penAtRange } from './armourFacing';
 import { holdsForFriend, LINE_OF_FIRE } from './lineOfFire';
-import { firepowerScale, hitProbability } from './formulas';
+import { firepowerScale, hitProbability, isSupplyTruck } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
 import { revealBattery } from './operations';
 import { recordShot } from './stats';
@@ -133,7 +133,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     const d = dist(u.pos, t.pos);
     if (d > radius || d < w.minRange) continue;
     const objRel = objective ? Math.max(0, 1 - dist(t.pos, objective) / 300) : 0.5;
-    const convoyBonus = t.def.id === 'supply_truck' ? 0.15 : 0;
+    const convoyBonus = isSupplyTruck(t.def) ? 0.15 : 0;
     let score = convoyBonus + 0.3 * threatOf(t, u) + 0.25 * suit + 0.2 * objRel + 0.15 * (1 - d / radius) + (t.id === u.targetId ? 0.1 : 0);
     // 5.1 tactics hook (tacticsTarget.targetBias): over-kill, flank shots, revealed crews, indirect-fire safe distance.
     const bias = targetBias(world, u, w, t);
@@ -319,6 +319,7 @@ function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.lastFiredAt = world.time;
   recordShot(world.stats, u);
+  world.tap?.shot(u, w, t);
   if (w.fireMode === 'ballistic') {
     // Sound ranging: the enemy gets a rough fix on a firing battery (counter-battery intel).
     revealBattery(world, u, world.batteryReveals);
@@ -359,7 +360,7 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   const from = { ...u.pos };
   const owner = u.owner;
   const src = u.def.id;
-  if (hit) world.deferred.push(() => resolveDirectHit(world, t, from, owner, w, fp, src));
+  if (hit) world.deferred.push(() => { world.tap?.source(u); resolveDirectHit(world, t, from, owner, w, fp, src); });
   else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp * flankRow(world, t, from).suppression));
 }
 
@@ -546,6 +547,7 @@ export function updateProjectiles(world: World): void {
     if (!impact) continue;
     pr.done = true;
     const wid = pr.weapon?.id ?? pr.kind;
+    world.tap?.impact(pr);
     if (hitUnit) {
       const wentIn = resolveDirectHit(world, hitUnit, { x: pr.prev.x, z: pr.prev.z }, pr.owner,
         { id: wid, damage: pr.damage, penetration: pr.penetration, suppression: pr.suppression }, 1, pr.srcType);
@@ -553,6 +555,7 @@ export function updateProjectiles(world: World): void {
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }
+    world.tap?.impact(null);
   }
   for (let i = world.projectiles.length - 1; i >= 0; i--) if (world.projectiles[i].done) world.projectiles.splice(i, 1);
 }

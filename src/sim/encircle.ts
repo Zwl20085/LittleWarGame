@@ -3,6 +3,7 @@ import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import { everybodyIn, gatherStalled } from './duelStorm';
 import { massesOn, PRESS } from './press';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 crowding round 4 (Lead decision): the finisher keeps its finish, but at most
@@ -31,7 +32,7 @@ export const ENCIRCLE_AB = { on: true };
 function fieldUnits(world: World, f: Faction): Map<number, number> {
   const n = new Map<number, number>();
   for (const u of world.aliveUnits) {
-    if (u.owner !== f.id || u.hp <= 0 || u.fixed || u.def.id === 'supply_truck') continue;
+    if (u.owner !== f.id || u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     n.set(u.frontId, (n.get(u.frontId) ?? 0) + 1);
   }
   return n;

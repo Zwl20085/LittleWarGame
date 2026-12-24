@@ -5,7 +5,7 @@ import type { Faction, Front, Personality, Posture, Unit } from './types';
 import { hostileMask } from './spatial';
 import { EAGER, eagerOn } from './strategyai';
 import { defendingHome } from './homeguard';
-import { isCommander } from './formulas';
+import { isCommander, isSupplyTruck } from './formulas';
 import { garrisonsZone, THEATRE } from './theatre';
 import { boundOrder } from './frontref';
 import { directiveMain, RESPONSE } from './frontresponse';
@@ -161,7 +161,7 @@ function balanceReserves(world: World, f: Faction, strength: ReadonlyMap<number,
   const movable: Unit[] = [];
   for (const u of world.unitsOf(f.id)) {
     if (u.frontId === calm.id && u.hp > 0 && !u.fixed && !u.manual && !u.spearhead && u.opRole === 'line'
-      && u.behavior === 'advance' && u.def.id !== 'supply_truck' && u.def.id !== 'howitzer' && !isCommander(u.def) && !onSector(u) && !u.intent) movable.push(u); // 6.0: not a sector's squads
+      && u.behavior === 'advance' && !isSupplyTruck(u.def) && u.def.id !== 'howitzer' && !isCommander(u.def) && !onSector(u) && !u.intent) movable.push(u); // 6.0: not a sector's squads
   }
   const n = Math.floor(movable.length * 0.1);
   movable.sort((a, b) => a.id - b.id);

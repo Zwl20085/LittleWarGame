@@ -281,7 +281,8 @@ describe('the party: one attack machine (drawnAxis.ts, fronts.planParty)', () =>
     expect(s.order.kind).toBe('attack');
     expect(dist(s.targetPos, head)).toBeLessThan(1);
     expect(s.posture).toBe('assault');
-    expect(['push', 'hold']).toContain(s.mode);
+    // (advance: no contact on its way, the party marches; bypassTable.ts)
+    expect(['push', 'hold', 'advance']).toContain(s.mode);
     for (const u of live) {
       expect(u.frontId).toBe(homes[force.indexOf(u)]);
       const slot = s.slots[u.id];

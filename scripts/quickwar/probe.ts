@@ -1,6 +1,9 @@
 import type { Unit } from '../../src/sim/types';
 import { dist, type V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
+import type { Fires } from '../lab/core/fires';
+import type { WarRecord } from '../lab/record/record';
+import { worldHash } from '../lab/record/recorder';
 
 /** Read-only observer of a war: everything the 5.1 gates looked at, and who holds the resource points behind each capital. */
 export const PROBE = { discM: 40, discEveryS: 20, homeEveryS: 60, capturesAtS: 300 } as const;
@@ -48,6 +51,12 @@ export interface WarResult {
   readonly foot: readonly [number, number];
   readonly homeOf: readonly { readonly home: number; readonly rear: number }[];
   readonly samples: readonly HomeSample[];
+  /** With --fires: kills by arm, the guns' time, every loss (scripts/lab/core/fires.ts). */
+  readonly fires?: Fires;
+  /** Hash of the end state (recorder.worldHash): the same war has the same one. */
+  readonly hash?: string;
+  /** What the war recorder kept (scripts/lab/record); absent with --norecord. */
+  readonly record?: WarRecord;
 }
 
 const onField = (u: Unit): boolean => u.hp > 0 && !u.rail && !u.mounted && u.ridingTankId == null;
@@ -98,7 +107,7 @@ export class WarProbe {
     for (const side of w.stats.byType) for (const [id, r] of Object.entries(side)) { const k = (kills[id] ??= [0, 0]); k[0] += r.kills; k[1] += r.lost; }
     return {
       seed, endS: Math.round(w.time), wallS, winner: w.result ? w.result.winners : null, eliminatedAt: w.factions.map((f) => (f.eliminatedAt === null ? null : Math.round(f.eliminatedAt))),
-      captures300: this.captures300, captures: this.captures, kills, disc: this.disc, foot: this.foot, homeOf: this.lands.map((l) => ({ home: l.home.size, rear: l.rear.size })), samples: this.samples,
+      captures300: this.captures300, captures: this.captures, kills, disc: this.disc, foot: this.foot, homeOf: this.lands.map((l) => ({ home: l.home.size, rear: l.rear.size })), samples: this.samples, hash: worldHash(w),
     };
   }
 }

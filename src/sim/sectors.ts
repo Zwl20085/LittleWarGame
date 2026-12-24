@@ -1,6 +1,6 @@
 import { defenceLines, onDrawnLine, polyDist } from './drawnOrders';
 import { addBay, bayExists, bayWorkSeconds, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
-import { isCommander } from './formulas';
+import { isCombatant } from './formulas';
 import { enemyDistance } from './frontai';
 import { boundOrder } from './frontref';
 import { trySpend } from './economy';
@@ -147,6 +147,8 @@ export interface SectorBoard {
   dugAt: number;
   /** No new HQ attack axis before this (sectorAxis.ts). */
   axisNextAt: number;
+  /** hqOps: when the HQ next looks for a line of communication to reopen. */
+  reopenAt?: number;
   /** The fronts hold for the HQ's operations until this (sectorAxis.frontMayAttack). */
   opsUntil?: number;
   /** hqOps.ts: the entry sector of the live main effort (economy of force on the quiet blocks away from it), and what the probes saw. */
@@ -193,7 +195,7 @@ export const sectorsOf = (f: Faction): readonly Sector[] => f.command.sectors?.l
 /** Does the budget deal this side's squads? An AI always; the player's while the auto-HQ is on. Sectors are cut and reported either way. */
 const dealsFor = (f: Faction): boolean => !f.isPlayer || f.autoCommand;
 
-const combat = (u: Unit): boolean => u.hp > 0 && !u.routing && u.primary !== null && u.def.id !== 'supply_truck' && !isCommander(u.def);
+const combat = (u: Unit): boolean => u.hp > 0 && !u.routing && u.primary !== null && isCombatant(u.def);
 
 // ---------------------------------------------------------------- coverage
 
@@ -1217,7 +1219,7 @@ export function attackForce(world: World, f: Faction, near?: V2, withinM = Infin
   // (hqOps: the units of a held operational reserve are the HQ's to draw on: reserveLent)
   const lent = (u: Unit): boolean => !!u.intent && u.intent.owner === 'reserve' && reserveLent.has(u);
   const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && (!(u.intent && u.intent.owner !== 'sector') || lent(u)) && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
-    && u.def.id !== 'supply_truck' && !isCommander(u.def) && (!onScreen(u) || lent(u)) && !worksOf(u, world.time) && (!near || dist(u.pos, near) <= withinM));
+    && isCombatant(u.def) && (!onScreen(u) || lent(u)) && !worksOf(u, world.time) && (!near || dist(u.pos, near) <= withinM));
   return near ? out.sort((p, q) => dist(p.pos, near) - dist(q.pos, near) || p.id - q.id) : out;
 }
 

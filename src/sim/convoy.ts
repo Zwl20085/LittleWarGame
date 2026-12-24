@@ -17,6 +17,7 @@ import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
 import { readCell, supplyField } from './supplyField';
 import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
 import { stateRatio, supplyRefillMul, SUPPLY_STATE, supplyLevel, statesOn } from './supplyState';
+import { isSupplyTruck } from './formulas';
 
 /**
  * Physical supply convoys (user decision 2026-10-02, replaces the abstract relay network):
@@ -545,7 +546,7 @@ function trucksOf(world: World, f: number): Unit[] {
   let c = truckCache.get(world);
   if (!c || world.tick - c.tick >= world.tickHz) {
     const byFaction: Unit[][] = world.factions.map(() => []);
-    for (const t of world.aliveUnits) if (t.def.id === 'supply_truck' && t.hp > 0) byFaction[t.owner].push(t);
+    for (const t of world.aliveUnits) if (isSupplyTruck(t.def) && t.hp > 0) byFaction[t.owner].push(t);
     c = { tick: world.tick, byFaction };
     truckCache.set(world, c);
   }
@@ -649,13 +650,13 @@ export function convoySecond(world: World, f: Faction): void {
   let demand = 0;
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0) continue;
-    u.supplied = u.fixed || u.def.id === 'supply_truck' || world.time - u.lastSuppliedAt < CONVOY.suppliedMemorySeconds;
+    u.supplied = u.fixed || isSupplyTruck(u.def) || world.time - u.lastSuppliedAt < CONVOY.suppliedMemorySeconds;
     // B4: ONE definition of "cut off": supplyRatio is the supply STATE of the unit's ground (FULL 1, STRETCHED 0.5, CUT 0),
     // whatever trucks did lately; `supplied` (a truck or stock reached it within the memory) is kept for the ammunition
     // text and the DRY mark. With the states off it is the old flag.
     u.supplyRatio = statesOn() ? stateRatio(u) : u.supplied ? 1 : 0;
     const lv = supplyLevel(u);
-    u.supplyMark = lv | (!u.fixed && u.primary !== null && u.def.id !== 'supply_truck' && u.ammo < SUPPLY_STATE.dryAmmo && (!u.supplied || lv === 2) ? 4 : 0);
+    u.supplyMark = lv | (!u.fixed && u.primary !== null && !isSupplyTruck(u.def) && u.ammo < SUPPLY_STATE.dryAmmo && (!u.supplied || lv === 2) ? 4 : 0);
     if (!u.fixed) demand += u.def.supplyDemand;
   }
   f.supplyDemand = demand;

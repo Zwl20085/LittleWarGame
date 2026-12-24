@@ -11,6 +11,8 @@ export const DEFENCE_ZH: Record<string, string> = {
   'log.pocketRing': '我军 {n} 支部队被合围：转入环形防御',
   'log.pocketBreakout': '被围部队（{n} 支）向接应方向突围',
   'log.pocketRelief': '解围行动：{n} 支部队向包围圈突击',
+  'log.axisBypass': '进攻箭头 {n}：绕过当面之敌，留下掩护部队',
+  'log.routeReopen': '补给线被切断：{n} 支部队前去打通',
 };
 export const DEFENCE_EN: Record<string, string> = {
   'log.enemyMassing': 'Enemy massing opposite {point} ({n} units seen)',
@@ -24,4 +26,6 @@ export const DEFENCE_EN: Record<string, string> = {
   'log.pocketRing': '{n} of our units are cut off: all-round defence',
   'log.pocketBreakout': 'The cut-off force ({n} units) breaks out toward relief',
   'log.pocketRelief': 'Relief operation: {n} units strike toward the pocket',
+  'log.axisBypass': 'Attack arrow {n}: bypassing the enemy in its way, a screen stays on it',
+  'log.routeReopen': 'Supply line cut: {n} units go to reopen it',
 };

@@ -332,6 +332,19 @@ the home guard is a claimant with a role, not a mission with an intent; a pushin
 record; counter-strokes still form at far tails; the party planner fights what stands in its way (an arm does not
 pass a body to close behind it); no operation reopens a cut feed route. Tests: `tests/ops60c.test.ts`.
 
+**After the ground-taking round (2026-12-24, later).** Closed from the list above: the party planner fought what
+stood in its way (now `frontai.partyAnchor`: the contact on its way only, and `sectorAxis.bypasses`: a waypoint round
+a body under the plan-time contract, a screen left on it; `bypassTable.ts`), and no operation reopened a cut feed
+route (now `sectorAxis.reopens`, the one consumer of `supplyState.feedThreats`). Axiom 2 (one chooser): the bypass,
+the screen, the carry-on of a main effort, its re-aiming and the reopen party are all opened by `thinkAxes`; none
+of them takes a unit except through `transfer` (the screen's units are released by their arm first, because one
+mission does not take from another of its own rank). Axiom 7 (contracts): the waypoint, the carry-on and the
+re-aimed axis go through `routeContract`. A fix to a rule that was never written down: the front planner writes a
+party's `mode` only in contact, so a party kept `hold` after its contact was gone; `planParties` now sets it before
+each plan (`advance` when there is no contact). Still open: the home guard is a claimant with a role; a pushing
+front's units have no mission record; counter-strokes form at far tails; the trailer of a duel has no operation of
+its own by default (see docs/LABS.md for the numbers). Tests: `tests/ops60d.test.ts`.
+
 ## 8. Order of work
 
 Round 5.2 part 1 (done): reachability service and goal status; slots on reachable ground; occupy and
