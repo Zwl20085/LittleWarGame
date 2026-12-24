@@ -53,6 +53,8 @@ const retire: Proposer = {
   propose: (c) => {
     const { world, u } = c;
     const going = c.act?.p.by === 'survive.retire';
+    // (its group is going back: its own area behind is where it goes, hurt or not, and there the group finds it)
+    if (c.task?.purpose === 'withdraw') return null;
     if (u.fixed || c.housed || (going ? readyToReturn(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m || nearRepairPoint(world, u)) return want(null, 'status.recovering', 9, []);

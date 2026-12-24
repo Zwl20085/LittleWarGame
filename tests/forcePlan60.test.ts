@@ -127,8 +127,21 @@ describe('the force plan: the main effort', () => {
     expect(step(input(groups, stretches, [single(1, 2, 2 * W)], { now: 110 }), m).main).not.toBeNull(); // (clearly less than 500 again)
     // objective reached
     groups.find((g) => g.id === m.op!.first![0][0])!.state = 'done';
-    step(input(groups, stretches, [single(1, 2, 2 * W)], { now: 150 }), m);
-    expect(m.ended![m.ended!.length - 1].reason).toBe('reached');
+    // the entry is taken: a step, not the end. The first echelon gets the objective as its ground in a NEW task and goes
+    const lead = m.op!.first![0][0];
+    const before = m.tasks[`attack:1:0`]?.id;
+    const on = step(input(groups, stretches, [single(1, 2, 2 * W)], { now: 150 }), m);
+    expect(on.main).not.toBeNull();
+    expect(m.op!.through).toBe(true);
+    const t = on.tasks.get(lead)!;
+    expect(t.kind).toBe('attack');
+    expect(t.id).not.toBe(before);
+    expect(t.go).toBe(true);
+    expect(t.area.a).toEqual(m.op!.option.axis[m.op!.option.axis.length - 1]);
+    // standing done at the objective does not end it either; the objective fallen does
+    expect(step(input(groups, stretches, [single(1, 2, 2 * W)], { now: 155 }), m).main).not.toBeNull();
+    step(input(groups, stretches, [], { now: 158, gone: [1] }), m);
+    expect(m.ended![m.ended!.length - 1]).toMatchObject({ reason: 'reached', at: 158 });
     // the directive forbids attacks
     for (const g of groups) g.state = 'ready';
     step(input(groups, stretches, [single(2, 4, 2 * W)], { now: 160 }), m);

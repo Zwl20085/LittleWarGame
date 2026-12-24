@@ -127,7 +127,7 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; readyN?: number; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
@@ -298,7 +298,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (m.ended.length > 12) m.ended.shift();
     if (reason === 'blocked' || reason === 'reinforced') m.failed[cur.option.id] = allEnemy(cur.option);
     else delete m.failed[cur.option.id];
-    for (const k of Object.keys(m.went)) if (k === `exploit:${cur.option.id}` || k.startsWith(`attack:${cur.option.id}:`)) delete m.went[k];
+    for (const k of Object.keys(m.went)) if (k.startsWith(`exploit:${cur.option.id}`) || k.startsWith(`attack:${cur.option.id}:`)) delete m.went[k];
     m.op = null;
   };
   // AN OPERATION IS JUDGED AT FOUR MOMENTS ONLY, and between them no estimate is looked at:
@@ -309,17 +309,27 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const cur = m.op;
     const offered = inp.options.find((o) => o.id === cur.option.id);
     const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
-    const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === `attack:${cur.option.id}:${k}`));
+    const armKey = (k: number): string => `attack:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
+    const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k)));
     const worthOf = (a: BattleGroup[]): number => a.reduce((n, g) => n + (out(g) || g.state === 'blocked' ? 0 : w(g)), 0);
     const outweighed = (): boolean => arms.some((a, k) => worthOf(a) < enemyOf(cur.option, k) * FORCE.loseRatio);
     if (cur.phase === 'sealed') {
       if (offered) cur.option = { ...cur.option, ring: offered.ring ?? cur.option.ring };
       if (inp.gone?.includes(cur.option.id)) end('pocket empty');
     } else if (inp.noAttack) end('directive');
-    else if (arms.every((a) => a.some((g) => g.state === 'done'))) {
-      // (d) the objective has fallen
-      if (cur.option.kind === 'envelop' && cur.option.ring?.length) { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since }); cur.phase = 'sealed'; cur.since = inp.now; } else end('reached');
-    } else if (inp.gone?.includes(cur.option.id)) end('objective gone');
+    // (d) the objective is no longer the enemy's: reached when the effort was through its entry, else it went without us
+    else if (inp.gone?.includes(cur.option.id)) end(cur.through || arms.some((a) => a.some((g) => g.state === 'done')) ? 'reached' : 'objective gone');
+    else if (!cur.through && arms.every((a) => a.some((g) => g.state === 'done'))) {
+      if (cur.option.kind === 'envelop' && cur.option.ring?.length) { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since }); cur.phase = 'sealed'; cur.since = inp.now; } else {
+        // THE ENTRY IS TAKEN: a step of the operation, not its end. The first echelon gets the objective itself as its
+        // ground (a new task: it goes on up its axis), the second passes through; only the objective fallen ends it.
+        const was = arms.map((a, k) => ({ a, k }));
+        cur.through = true;
+        cur.areas = (cur.option.kind === 'envelop' ? [cur.option.axis, cur.option.axis2!] : [cur.option.axis]).map((ax) => ({ a: { ...ax[ax.length - 1] }, b: { ...ax[ax.length - 1] }, depthM: 250 }));
+        for (const { a, k } of was) { for (const g of a) m.given[g.id] = armKey(k); m.went[armKey(k)] = true; }
+        for (const g of groups) if (m.given[g.id] === `exploit:${cur.option.id}`) m.given[g.id] = `exploit:${cur.option.id}:on`;
+      }
+    }
     else if (cur.first) {
       const all = arms.flat();
       // (c) a group reports blocked or spent: with nobody left it is blocked; else the rest is weighed once
@@ -379,11 +389,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((axis, k) => {
       const s = entryS[k] ?? { area: { a: { ...axis[0] }, b: { ...axis[0] }, depthM: 250 }, facing: Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x) };
-      firstNeeds.push(need({ key: `attack:${o.id}:${k}`, kind: 'attack', area: op.areas?.[k] ?? s.area, facing: op.facings?.[k] ?? s.facing, fixed: !!op.first, axis, want: enemyOf(o, k) * FORCE.ratio * mul(o), least: enemyOf(o, k) * FORCE.minRatio * mul(o), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
+      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, kind: 'attack', area: op.areas?.[k] ?? s.area, facing: op.facings?.[k] ?? s.facing, fixed: !!op.first, axis, want: enemyOf(o, k) * FORCE.ratio * mul(o), least: enemyOf(o, k) * FORCE.minRatio * mul(o), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     const through = groups.some((g) => (m.given[g.id] ?? '').startsWith(`attack:${o.id}:`) && g.state === 'done');
-    if (through) m.went[`exploit:${o.id}`] = true;
-    second = need({ key: `exploit:${o.id}`, kind: 'exploit', area: { a: { ...o.axis[0] }, b: { ...o.axis[0] }, depthM: 250 }, facing: firstNeeds[0].facing, axis: o.axis, want: firstNeeds[0].want * FORCE.echelonShare, level: 1, opId: o.id, echelon: 1, go: !!m.went[`exploit:${o.id}`], open: true, donor: 2, why: 'plan.second' });
+    // (once the entry is taken the second echelon's ground is the objective too: a new task, up the axis)
+    const exKey = `exploit:${o.id}${op.through ? ':on' : ''}`;
+    const exAt = op.through ? o.axis[o.axis.length - 1] : o.axis[0];
+    if (through || op.through) m.went[exKey] = true;
+    second = need({ key: exKey, kind: 'exploit', area: { a: { ...exAt }, b: { ...exAt }, depthM: 250 }, facing: firstNeeds[0].facing, axis: o.axis, want: firstNeeds[0].want * FORCE.echelonShare, level: 1, opId: o.id, echelon: 1, go: !!m.went[exKey], open: true, donor: 2, why: 'plan.second' });
     // (a siege: the ring round the objective is held while the storm goes in, by what is left after the line's threats)
     if (o.kind === 'single') (o.ring ?? []).forEach((a, k) => blocks.push(need({ key: `block:${o.id}:${k}`, kind: 'block', area: a, facing: Math.atan2(o.axis[o.axis.length - 1].z - mid(a).z, o.axis[o.axis.length - 1].x - mid(a).x), want: slack + 1, level: 1, opId: o.id, why: 'plan.ring' })));
   } else if (op) {

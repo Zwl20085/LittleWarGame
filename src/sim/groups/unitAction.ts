@@ -2,6 +2,8 @@ import { faceDanger } from '../armourFacing';
 import { goalLost } from '../behaviorUtil';
 import { goalState } from '../goalState';
 import { moveTo, stop } from '../movement';
+import { FRONTAGE } from '../sectorTable';
+import { undeploy } from '../squadFrontage';
 import { mindOf } from '../squadMind';
 import { updateState } from '../squadState';
 import { ASSAULT, type CombatState } from '../squadTable';
@@ -140,13 +142,24 @@ function carryOut(c: Ctx, act: Act6): void {
   if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);
 }
 
+/** At its place on a line the squad deploys over the width its group gives it; it closes up to leave it. */
+function deploy(c: Ctx, act: Act6): void {
+  const { u, task } = c;
+  const { kind, to } = act.p;
+  const stands = (kind === 'fight' || kind === 'refit' || kind === 'work' || kind === 'idle') && (to === null || dist(u.pos, to) <= FRONTAGE.deployWithinM);
+  if (u.def.kind === 'infantry' && task?.frontageM && act.settled && c.inside && !u.routing && !c.housed && stands) {
+    u.frontageM = Math.min(task.frontageM, FRONTAGE.frontageM);
+    u.frontDir = task.facing;
+  } else undeploy(u);
+}
+
 /** One think of a unit under the new command structure (COMMAND6_AB.on), in place of behavior.thinkUnit. */
 export function thinkUnit6(world: World, u: Unit): void {
   if (u.hp <= 0) return;
   setOwnClock(world.time);
   const c = look(world, u);
   if (u.fixed) return;
-  if (u.behavior === 'evacuate') return stop(u);
+  if (u.behavior === 'evacuate') { undeploy(u); return stop(u); }
   let act = u.act6;
   if (!act) {
     act = newAct(c);
@@ -162,6 +175,7 @@ export function thinkUnit6(world: World, u: Unit): void {
   } else if (act.p.targetId !== null) act.p.targetId = c.target?.id ?? null;
   act.revision = c.task?.revision ?? -1;
   carryOut(mine, act);
+  deploy(mine, act);
   const t = c.order.target;
   updateState(world, u, combatOf(act.p, t !== null && dist(u.pos, t.pos) <= ASSAULT.startM));
   faceDanger(world, u);

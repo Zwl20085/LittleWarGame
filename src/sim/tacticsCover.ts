@@ -70,25 +70,39 @@ export function coverGap(world: World, u: Unit, p: V2): number {
   return world.terrain.groundAt(p.x, p.z) === Ground.Town ? g * DISPERSE.townGapShare : g;
 }
 
-interface Claim { owner: number; x: number; z: number; t: number }
-const claims = new WeakMap<World, Map<number, Claim>>();
+interface Claim { readonly id: number; owner: number; x: number; z: number; t: number; cell: number }
+/** Claims by unit, and by CELL_M squares of the map (spotTaken asks tens of times in one search for a place). */
+interface Claims { readonly of: Map<number, Claim>; readonly at: Map<number, Set<Claim>> }
+const claims = new WeakMap<World, Claims>();
+const CELL_M = 32;
+const COLS = 4096;
+const cellOf = (x: number, z: number): number => Math.floor(x / CELL_M) + Math.floor(z / CELL_M) * COLS;
 
-function claimsOf(world: World): Map<number, Claim> {
-  let m = claims.get(world);
-  if (!m) claims.set(world, (m = new Map()));
-  return m;
+function file(m: Claims, c: Claim): void {
+  c.cell = cellOf(c.x, c.z);
+  const set = m.at.get(c.cell);
+  if (set) set.add(c);
+  else m.at.set(c.cell, new Set([c]));
+}
+function unfile(m: Claims, c: Claim): void {
+  const set = m.at.get(c.cell);
+  set?.delete(c);
+  if (set?.size === 0) m.at.delete(c.cell);
 }
 
 /** Record that `u` chose the cover spot p (friends choosing later keep their distance from it). */
 export function claimSpot(world: World, u: Unit, p: V2): void {
-  const m = claimsOf(world);
-  if (m.size > 2048) for (const [id, c] of m) if (world.time - c.t > TACTICS.claimS) m.delete(id);
-  const c = m.get(u.id);
+  let m = claims.get(world);
+  if (!m) claims.set(world, (m = { of: new Map(), at: new Map() }));
+  if (m.of.size > 2048) for (const [id, c] of m.of) if (world.time - c.t > TACTICS.claimS) { unfile(m, c); m.of.delete(id); }
+  let c = m.of.get(u.id);
   if (c) {
+    unfile(m, c);
     c.x = p.x;
     c.z = p.z;
     c.t = world.time;
-  } else m.set(u.id, { owner: u.owner, x: p.x, z: p.z, t: world.time });
+  } else m.of.set(u.id, (c = { id: u.id, owner: u.owner, x: p.x, z: p.z, t: world.time, cell: 0 }));
+  file(m, c);
 }
 
 /**
@@ -100,9 +114,15 @@ export function spotTaken(world: World, u: Unit, p: V2): boolean {
   if (world.spatial.findOwner(p.x, p.z, r, 1 << u.owner, (o) => o.id !== u.id && o.hp > 0) !== null) return true;
   const m = claims.get(world);
   if (!m) return false;
-  for (const [id, c] of m) {
-    if (id === u.id || c.owner !== u.owner || world.time - c.t > TACTICS.claimS) continue;
-    if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < r * r) return true;
+  const x1 = Math.floor((p.x + r) / CELL_M);
+  const z1 = Math.floor((p.z + r) / CELL_M);
+  for (let z = Math.floor((p.z - r) / CELL_M); z <= z1; z++) for (let x = Math.floor((p.x - r) / CELL_M); x <= x1; x++) {
+    const set = m.at.get(x + z * COLS);
+    if (!set) continue;
+    for (const c of set) {
+      if (c.id === u.id || c.owner !== u.owner || world.time - c.t > TACTICS.claimS) continue;
+      if ((c.x - p.x) ** 2 + (c.z - p.z) ** 2 < r * r) return true;
+    }
   }
   return false;
 }

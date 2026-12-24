@@ -12,7 +12,9 @@ import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { applyFocus, applyUnitOrder } from '../src/sim/commands/units';
 import { step, type Match } from '../src/sim/sim';
 import { jobOf } from '../src/sim/structures';
-import type { Unit } from '../src/sim/types';
+import { directivePrefer } from '../src/sim/groups/directiveInput';
+import type { OpOption, Stretch } from '../src/sim/groups/forcePlan';
+import type { Directive, Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -208,6 +210,22 @@ describe('the player\'s drawn commands and the battle groups', () => {
     const r = applyFocus(match, { type: 'focus', unitIds: [u.id], targetId: foe.id }, 0);
     if (r.ok) { run(3); expect(u.act6?.p.kind).toBe('orders'); expect(groupOf(world, u)).toBe(gA); }
     else expect(r).toEqual({ ok: false, reason: 'STALE_TARGET' });
+  });
+
+  it('the direction named with a directive: the operation whose way in passes nearest (offensive), or the stretches there (defend); none without a direction or from the HQ', () => {
+    const st = (id: number, z: number): Stretch => ({ id, area: { a: { x: 2000, z }, b: { x: 2000, z: z + 400 }, depthM: 200 }, facing: 0, floor: 0, hold: 1, enemy: 0, threat: 0 } as Stretch);
+    const stretches = [st(1, 0), st(2, 400), st(3, 800), st(4, 1200)];
+    const op = (id: number, z: number): OpOption => ({ id, kind: 'single', entry: { x: 2100, z }, axis: [{ x: 1900, z }, { x: 3000, z }], enemy: 1, worth: 1 } as OpOption);
+    const options = [op(5, 200), op(6, 1000), { ...op(7, 2600), axis2: [{ x: 1900, z: 1500 }, { x: 3000, z: 1500 }] } as OpOption];
+    const dir = (kind: Directive['kind'], axis: V2 | null, line: Directive['line'] = null, manual = true): Directive => ({ kind, axis, line, issuedAt: 0, manual });
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), options, stretches)).toEqual({ option: 6 });
+    expect(directivePrefer(dir('advance', { x: 2500, z: 1550 }), options, stretches)).toEqual({ option: 7 }); // its second arm
+    expect(directivePrefer(dir('defend', { x: 2000, z: 650 }), options, stretches)).toEqual({ stretches: [2, 3] }); // 50 m and 350 m from their middles
+    expect(directivePrefer(dir('fortify', null, { a: { x: 2050, z: 900 }, b: { x: 2050, z: 1500 } }), options, stretches)).toEqual({ stretches: [3, 4, 2] });
+    expect(directivePrefer(dir('defend', { x: 2000, z: 5000 }), options, stretches)).toEqual({ stretches: [4] }); // far from all: the nearest
+    expect(directivePrefer(dir('offensive', null), options, stretches)).toBeUndefined();
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }, null, false), options, stretches)).toBeUndefined();
+    expect(directivePrefer(dir('offensive', { x: 2500, z: 950 }), [], stretches)).toBeUndefined();
   });
 
   it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works; with the switch off everything is as before', () => {

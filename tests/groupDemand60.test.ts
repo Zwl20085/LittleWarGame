@@ -3,10 +3,11 @@ import { loadGameData } from '../src/data';
 import { openDefenceLine } from '../src/sim/drawnLines';
 import { DRAWN } from '../src/sim/drawnOrders';
 import { isCommander } from '../src/sim/formulas';
+import { frontAccuracyMul, frontMoraleLossMul, updateFrontTier } from '../src/sim/frontTiers';
 import { setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { liveAxes } from '../src/sim/groups/groupAxes';
-import { ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
+import { COMMANDERS6, commanderBonus, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { inArea } from '../src/sim/groups/groupExec';
 import { dealEngineers, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
 import { createMatch } from '../src/sim/sim';
@@ -189,5 +190,66 @@ describe('commanders', () => {
     expect(men().length).toBe(rules.fronts_initial);
     expect(1e4 - f.p).toBe(data.units.get(rules.commander_unit)!.costP);
     expect(structuredClone(f.groups)).toEqual(f.groups);
+  });
+
+  /** The commanders stand at their places. */
+  const settle = (x: World): void => { for (const u of x.unitsOf(0)) if (isCommander(u.def) && u.order6) { u.pos.x = u.order6.area.a.x; u.pos.z = u.order6.area.a.z; } };
+
+  it('his men near him shoot straighter and lose less morale; he falls: it is gone; his successor there: it is back', () => {
+    const x = make();
+    const f = x.factions[0];
+    thinkGroups(x, f);
+    thinkCommanders(x, f);
+    settle(x);
+    const led = f.groups!.list.find((g) => g.commanderId !== undefined && g.kind === 'infantry')!;
+    const chief = x.unitAlive(led.commanderId!)!;
+    const u = x.unitAlive(led.members[0])!;
+    u.order6 = { groupId: led.id, role: 'line', purpose: 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: 50 }, facing: 0, revision: 1 };
+    u.pos.x = chief.pos.x + COMMANDERS6.nearM - 1;
+    u.pos.z = chief.pos.z;
+    expect(frontAccuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
+    expect(frontMoraleLossMul(x, u)).toBeCloseTo(1 - COMMANDERS6.bonus);
+    u.pos.x += 2;
+    expect(frontAccuracyMul(x, u)).toBe(1);
+    u.pos.x -= 2;
+    chief.hp = 0;
+    x.removeDead();
+    thinkGroups(x, f);
+    expect([frontAccuracyMul(x, u), frontMoraleLossMul(x, u)]).toEqual([1, 1]);
+    f.p = 1e4;
+    for (const g of f.groups!.list) if (g !== led && g.commanderId === undefined) g.task = null;
+    thinkCommanders(x, f);
+    x.tick += (data.rules.command.commander_respawn_seconds + 1) * x.tickHz;
+    led.commanderId = undefined;
+    led.strength = 1e9;
+    thinkCommanders(x, f);
+    settle(x);
+    const next = x.unitAlive(led.commanderId!)!;
+    expect(next.id).not.toBe(chief.id);
+    u.pos.x = next.pos.x;
+    u.pos.z = next.pos.z;
+    expect(frontAccuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
+  });
+
+  it('all commanders of a side together give no more than the old front tiers gave the same army', () => {
+    const x = make();
+    const f = x.factions[0];
+    // (an army of the size a side has from the second minute on: about 200 units)
+    for (let i = 0; i < 150; i++) x.spawnUnit(0, 'infantry', { ...x.hqPos(0) }, f.fronts[i % f.fronts.length].id);
+    x.spatial.rebuild(x.aliveUnits);
+    const men = [...x.unitsOf(0)].filter((u) => u.hp > 0 && !u.fixed && !isCommander(u.def));
+    COMMAND6_AB.on = false;
+    for (const s of f.fronts) updateFrontTier(x, f, s, men.filter((u) => u.frontId === s.id));
+    const total = (): number => men.reduce((n, u) => n + frontAccuracyMul(x, u) - 1, 0);
+    const old = total();
+    COMMAND6_AB.on = true;
+    thinkGroups(x, f);
+    for (const g of f.groups!.list) for (const id of g.members) { const u = x.unitAlive(id)!; u.order6 = { groupId: g.id, role: 'line', purpose: 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: 50 }, facing: 0, revision: 1 }; }
+    thinkCommanders(x, f);
+    settle(x);
+    const now = total();
+    expect(men.filter((u) => commanderBonus(x, u) > 0).length).toBeGreaterThan(0);
+    expect(now).toBeGreaterThan(0);
+    expect(now).toBeLessThanOrEqual(old);
   });
 });

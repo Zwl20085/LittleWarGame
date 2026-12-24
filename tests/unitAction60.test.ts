@@ -169,6 +169,31 @@ describe('6.0 unitAction: fight', () => {
     expect(inArea(u.pos, u.order6!.area)).toBe(true);
   });
 
+  it('a badly hurt squad of a group that goes back goes to its area behind, not home', () => {
+    const u = squad(f, 0, 'infantry', at(f, 60));
+    u.hp = u.def.maxHp * 0.15;
+    give(u, 'withdraw', disc(at(f, -60), 40));
+    run(f, 120, () => u.act6?.settled === true);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
+    run(f, 10);
+    expect(inArea(u.pos, u.order6!.area)).toBe(true);
+    give(u, 'hold', disc(at(f, -60), 40));
+    run(f, 2);
+    expect(u.act6?.p.by).toBe('survive.retire'); // (once it is over it goes to be mended)
+  });
+
+  it('a squad on a line deploys over the width its group gives it, in the middle of its lane, and closes up to leave', () => {
+    const u = squad(f, 0, 'infantry', at(f, -60, 30));
+    give(u, 'hold', line(-40, -40, 40, 60));
+    u.order6!.frontageM = 80;
+    run(f, 90, () => u.frontageM !== undefined);
+    expect(u.frontageM).toBe(80);
+    expect(Math.abs(u.pos.z - at(f, 0).z)).toBeLessThan(35);
+    give(u, 'move', disc(at(f, -100), 20));
+    run(f, 2);
+    expect(u.frontageM).toBeUndefined();
+  });
+
   it('a body on the march does not stop for an enemy that does not shoot at it', () => {
     const u = squad(f, 0, 'infantry', at(f, -100));
     const foe = squad(f, 1, 'infantry', at(f, 40, 55));

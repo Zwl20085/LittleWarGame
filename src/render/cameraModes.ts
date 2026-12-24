@@ -253,7 +253,7 @@ export class CameraModes {
     }
     if (ref.kind === 'group') {
       const g = this.world.factions[ref.faction]?.groups?.list.find((x) => x.id === ref.id);
-      return g ? { x: g.centre.x, z: g.centre.z, heading: g.task?.facing ?? this.lastHeading } : null;
+      return g ? { x: g.centre.x, z: g.centre.z, heading: g.task?.facing ?? 0 } : null;
     }
     const s = this.world.factions[ref.faction]?.fronts.find((f) => f.id === ref.id);
     return s ? { x: s.front.x, z: s.front.z, heading: s.facing } : null;

@@ -68,6 +68,10 @@ if (replay) {
 }
 if (dump) writeFileSync(dump, '');
 let dumpAt = 0;
+const watch = strArg('watch');
+const watchEvery = Number(strArg('watch-every') ?? 10);
+let watchAt = 0;
+const watchPos = new Map<number, { x: number; z: number }>();
 // --set "DEFENCE.pressInShare=0;HQ_OPS.restToReserve=false": numbers and booleans of these tables
 const TABLES: Record<string, Record<string, unknown>> = { DEFENCE, HQ_OPS, BOLD, ENVELOP, AXES, SECTORS, SUPPORT };
 const setAt = process.argv.indexOf('--set');
@@ -114,6 +118,29 @@ while (w.time < until && !w.result) {
       if (g) jumpGoal.set(u.id, { x: g.x, z: g.z });
     }
     lastT = w.time;
+    if (watch && w.time >= watchAt) {
+      watchAt = w.time + watchEvery;
+      const [ws, wn] = watch.split('/');
+      const g = groupsOf(w, Number(ws)).find((x) => x.name === wn);
+      if (g) {
+        const x = g.exec as { phase?: string; leg?: number; legs?: { x: number; z: number }[]; with?: Record<number, true>; assembly?: { a: { x: number; z: number }; b: { x: number; z: number } } | null } | undefined;
+        const leg = x?.legs?.[x.leg ?? 0];
+        const d2 = (p: { x: number; z: number }, q: { x: number; z: number }): number => Math.round(Math.hypot(p.x - q.x, p.z - q.z));
+        const tm = g.task ? { x: (g.task.area.a.x + g.task.area.b.x) / 2, z: (g.task.area.a.z + g.task.area.b.z) / 2 } : g.centre;
+        say(`W t=${Math.round(w.time)} ${g.name} ${g.task?.kind}#${g.task?.id}r${g.task?.revision} go=${g.task?.go} ${g.state}/${x?.phase} leg ${x?.leg}/${(x?.legs?.length ?? 0) - 1}${leg ? ` @${Math.round(leg.x)},${Math.round(leg.z)}` : ''} centre ${Math.round(g.centre.x)},${Math.round(g.centre.z)} to area ${d2(g.centre, tm)} | members ${g.members.length} with ${Object.keys(x?.with ?? {}).length}`);
+        const rows: string[] = [];
+        for (const id of g.members) {
+          const u = w.units.get(id);
+          if (!u) continue;
+          const was = watchPos.get(id);
+          watchPos.set(id, { x: u.pos.x, z: u.pos.z });
+          const o = u.order6;
+          const om = o ? { x: (o.area.a.x + o.area.b.x) / 2, z: (o.area.a.z + o.area.b.z) / 2 } : null;
+          rows.push(`${u.def.id.slice(0, 6)}${x?.with?.[id] ? '' : '(off)'} v${was ? (d2(was, u.pos) / watchEvery).toFixed(1) : '?'} leg${leg ? d2(u.pos, leg) : '-'} own${om ? d2(u.pos, om) : '-'} ${o?.purpose ?? '-'}${u.pinned ? ' PIN' : ''}${(u as { broken?: boolean }).broken ? ' BROKEN' : ''} ${String((u as { action6?: { kind?: string } }).action6?.kind ?? u.state ?? '')}`);
+        }
+        say(`   ${rows.join(' | ')}`);
+      }
+    }
     if (dump && w.time >= dumpAt) { dumpAt = w.time + 20; for (const f of w.factions) if (f.alive) appendFileSync(dump, `${JSON.stringify({ t: Math.round(w.time), side: f.id, inp: plainInput(forceInput(w, f)) })}\n`); }
     for (const f of w.factions) {
       if (f.alive && w.time >= next - 1) lastIn.set(f.id, forceInput(w, f));

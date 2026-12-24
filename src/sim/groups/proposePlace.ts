@@ -11,6 +11,7 @@ import { dist, type V2 } from '../vec';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
+import { FRONTAGE } from '../sectorTable';
 import { refreshTrenchSlot } from '../trenchSlots';
 import { hostileMask } from '../spatial';
 
@@ -102,10 +103,13 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   const guns = isGun(u);
   const foes = guns ? [] : foesInReachOf(c);
   const pts: { p: V2; worth: number }[] = [];
+  const wide = c.task?.frontageM;
+  const slack = wide && long >= 1 ? Math.max(0, 1 - Math.min(wide, FRONTAGE.frontageM) / long) : 1;
   // (who attacks by fire may stand before the line of its area, where the enemy is in reach only from there)
   const back = c.task?.role === 'base' && foes.length > 0 ? [...PLACE.back, ...PLACE.ahead] : PLACE.back;
   for (let i = 0; i < PLACE.along; i++) for (const b of back) {
-    const t = PLACE.along > 1 ? i / (PLACE.along - 1) : 0.5;
+    // (a squad that deploys covers its lane only from the middle of it: the farther it may stand from there, the narrower it is)
+    const t = 0.5 + (i / (PLACE.along - 1) - 0.5) * slack;
     // (a place without a stretch: a row across the facing, back from its forward edge)
     const base = long >= 1 ? { x: area.a.x + (area.b.x - area.a.x) * t, z: area.a.z + (area.b.z - area.a.z) * t }
       : { x: area.a.x - fz * (t - 0.5) * area.depthM * 1.2 + fx * area.depthM * 0.4, z: area.a.z + fx * (t - 0.5) * area.depthM * 1.2 + fz * area.depthM * 0.4 };
