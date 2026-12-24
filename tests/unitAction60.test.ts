@@ -110,9 +110,10 @@ describe('6.0 unitAction: fight', () => {
     const t = squad(f, 1, 'light_tank', at(f, 115, 10));
     t.primary = null; // (the gun's place is the question, not the duel)
     give(t, 'take', disc(at(f, -60), 60), Math.PI);
-    run(f, 60, () => t.hp <= 0, tr.each);
+    let moved = 0; // (how the fight ends hangs on the dice: a gun that is overrun may break and run)
+    run(f, 60, () => t.hp <= 0 || g.routing || g.hp <= 0, () => { tr.each(); if (!g.routing && g.hp > 0) moved = Math.max(moved, dist(g.pos, p)); });
     expect(f.shots.some((s) => s.u === g && s.target === t)).toBe(true);
-    expect(dist(g.pos, p)).toBeLessThan(5);
+    expect(moved).toBeLessThan(5);
     expect(tr.jumps).toBeLessThanOrEqual(1);
   });
 

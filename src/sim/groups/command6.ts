@@ -7,7 +7,9 @@ import { COMMAND6_AB, type BattleGroup } from './contracts';
 import { thinkForce } from './forcePlanInput';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
+import { thinkCommanders } from './groupCommanders';
 import { thinkGroupFires } from './groupFires';
+import { thinkGroupWorks } from './groupWorks';
 
 /**
  * 6.0 THE ONE ENTRY OF THE COMMAND STRUCTURE FOR A SIDE (docs/ARCHITECTURE_6.md, sections 5 and 6).
@@ -17,6 +19,8 @@ import { thinkGroupFires } from './groupFires';
  *   2. thinkForce       the force plan: which group does which task                                forcePlanInput.ts / forcePlan.ts
  *   3. thinkGroupFires  the artillery groups: what they fire on, the preparation of an assault     groupFires.ts
  *   4. stepGroups       every group: its task -> a UnitTask for each member, its state upward       groupExec.ts
+ *   5. thinkCommanders  who leads which group, his place behind it, his replacement                 groupCommanders.ts
+ *   6. thinkGroupWorks  what is built where the groups hold, and which engineer builds what       groupWorks.ts
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
  *
  * sim.step calls this IN THE PLACE OF the old thinking of the high command, the drawn axes, the roam hunt, the exit
@@ -31,6 +35,8 @@ export function thinkCommand6(world: World, f: Faction): void {
   thinkForce(world, f);
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
+  thinkCommanders(world, f);
+  thinkGroupWorks(world, f);
   // (kept of the old high command: the transport jobs of the side — trucks and trains are not in groups)
   thinkTransport(world, f);
 }

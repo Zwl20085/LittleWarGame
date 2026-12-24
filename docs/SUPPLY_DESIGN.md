@@ -689,6 +689,27 @@ arenas have no stocks: nothing to measure), hence the rate taken back to today's
 | three truck "safe" rules: `walkBack` (not on denied ground), `safeRear` 170 m, `fleeRadius` 130 m | where a truck may stand / when it runs | three questions (where the point is planned, where a truck parks, when a truck in motion turns back); the numbers differ on purpose; one table would be tidier |
 | `nearestStock` per unit per second in `supplyMission.build` | is a unit standing at a stock | 20 places x units: about 40,000 distance tests a second at 2,000 units; measured small beside the field; left |
 
+### 5.11 Supply per battle group (2026-12-24; only with `COMMAND6_AB.on`)
+
+With the command structure of battle groups (docs/ARCHITECTURE_6.md) the group IS the supply mission
+(`supplyMission.groupKey`): one key, `g<groupId>`, in the place of the front / sectors / party / reserve /
+battery keys that were read from the old command's marks.
+
+| Group | Fed as | What follows |
+|---|---|---|
+| artillery | `battery` | the battery standoff and hand-over, the forward dump |
+| infantry or armour with an `attack`, `exploit` or `breakout` task | `party` | the supply point leads toward the middle of the task area, dumps stay behind at each stand |
+| every other group | `sectors` (a standing body) | the point behind its rear units on its feed route |
+
+No group is folded into a front (the `minUnits` rule does not apply), and the old `Front.front` is not read.
+A unit of no group (a commander) is fed with the group nearest to it. The share of trucks by the level of
+the command (`convoy.partyShare`) reads the level of the group's task. Pocket and surrender stay per unit
+(`supplyState`); the group reports them upward as its state `cut` (`command6.groupCut`: half its members cut
+off). The culmination watch of the old axis tasks does not run for groups: `cut`, `spent` and `blocked` are
+the group's states and the force plan answers them.
+
+Test: tests/supply60.test.ts, "6.0 battle groups". Not measured in a war.
+
 ## 6. Owner questions
 
 Settled 2026-12-23: the owner left these to the designer, so the defaults below stand ((a) slower fire

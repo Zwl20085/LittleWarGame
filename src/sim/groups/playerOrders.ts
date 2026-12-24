@@ -1,5 +1,5 @@
 import { AXIS, checkAxis } from '../drawnAxis';
-import type { DrawnLine } from '../drawnOrders';
+import { sideNormal, type DrawnLine } from '../drawnOrders';
 import { levelNum, type Level } from '../orderPriority';
 import { openTask, setTask as setBoardTask, type Task } from '../tasks';
 import type { Faction, Unit } from '../types';
@@ -16,7 +16,7 @@ import { GROUP_EXEC } from './groupExec';
  * DrawnLine. Those records are what the lists, the ink, the level button and the recall button know. What is new is
  * who obeys: not units picked one by one, but BATTLE GROUPS, each with a task of the player's (`byPlayer`), which the
  * force plan leaves alone:
- *   arrow   the infantry and armoured groups near its tail (or the groups of the units he named): `attack` with the
+ *   arrow   the nearest half of the infantry and armoured groups near its tail (or the groups of the units he named): `attack` with the
  *           arrow as axis, the group nearest the tail as echelon 0, the others behind it
  *   line    the infantry groups near it (or the nearest one): `hold`, each on its own part of the line
  * The register keeps who is bound to what (`bound`: group id -> the command), plain data in the save.
@@ -115,10 +115,14 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
     else if (i === 0 || i === spec.points.length - 1) return { ok: false, reason: 'UNREACHABLE' };
   }
   const level = taskLevel(spec.level);
-  const want = spec.unitIds && spec.unitIds.length > 0
-    ? groupsOfUnits(world, f, spec.unitIds, ARROW_KINDS)
+  const named = !!spec.unitIds && spec.unitIds.length > 0;
+  const want = named
+    ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS)
     : groupsOf(world, f.id).filter((g) => (ARROW_KINDS as readonly string[]).includes(g.kind) && d2(g.centre, pts[0]) <= AXIS.tailFrontM);
-  const gs = want.filter((g) => mayBind(f, g, level));
+  let gs = want.filter((g) => mayBind(f, g, level));
+  // (no units named: the nearest share of them, as the arrow took of the line units before: one arrow does not strip a
+  // whole army that stands together)
+  if (!named) gs = gs.sort((a, b) => d2(a.centre, pts[0]) - d2(b.centre, pts[0]) || a.id - b.id).slice(0, Math.ceil(gs.length * AXIS.frontShare));
   if (gs.length === 0) return { ok: false, reason: 'NO_FORCE' };
   const board = f.command.tasks;
   const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: 0, owner: 'hq' }, world.time);
@@ -190,7 +194,8 @@ function giveLine(world: World, f: Faction, line: DrawnLine, gs: readonly Battle
   order.forEach((g, i) => {
     const part = partOf(pts, (len * i) / order.length, (len * (i + 1)) / order.length);
     // toward the enemy: square to its part, on the side the line was drawn for
-    const facing = Math.atan2(part.b.z - part.a.z, part.b.x - part.a.x) - (line.side * Math.PI) / 2;
+    const n = sideNormal(part.a, part.b, line.side);
+    const facing = Math.atan2(n.z, n.x);
     const same = g.task?.byPlayer && g.task.kind === 'hold' && boundOf(f)[g.id]?.kind === 'line' && boundOf(f)[g.id].id === line.id;
     setTask(world, g, { ...(same ? { id: g.task!.id } : {}), kind: 'hold', area: { a: part.a, b: part.b, depthM: GROUP_EXEC.areaMaxM }, facing, level, byPlayer: true });
     bind(f, g, { kind: 'line', id: line.id, level });

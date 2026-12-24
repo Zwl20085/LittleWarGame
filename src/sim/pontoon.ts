@@ -4,7 +4,7 @@ import { ledger } from './bridgeLedger';
 import { BRIDGE_REPAIR, onRepairDuty, repairFortOf, startRepair } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
 import { addSuppression, applyDamage, lastFortAttacker } from './damage';
-import { attackAxes } from './drawnOrders';
+import { liveAxes } from './groups/groupAxes';
 import { refund, trySpend } from './economy';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import { ENGINEER_AB, PONTOON_ORDER } from './engineerTable';
@@ -287,8 +287,7 @@ export function bestPontoonSite(world: World, f: Faction, at: V2, ownerAt: ((p: 
  */
 export function planAxisPontoons(world: World, f: Faction, ownerAt: (p: V2) => number): void {
   let tried = axisTried.get(f);
-  for (const a of attackAxes(f)) {
-    if (a.state === 'done' || a.state === 'failed' || a.points.length < 2) continue;
+  for (const a of liveAxes(f)) {
     if (world.time < (tried?.get(a.id) ?? -Infinity)) continue;
     const at = axisRiverEntry(world, a.points);
     if (!at) continue;

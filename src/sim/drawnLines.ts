@@ -527,7 +527,7 @@ export function planDrawnLines(world: World, f: Faction): void {
       const u = world.unitAlive(id);
       if (!u || u.manual || u.routing || open.length === 0 || jobOf(world, u) !== null) continue;
       const site = open.reduce((b, x) => (dist(x.pos, u.pos) < dist(b.pos, u.pos) ? x : b));
-      assignJob(world, u, site, 'front');
+      assignJob(world, u, site, 'front', true);
       hands++;
     }
     line.sites = plan.length;
@@ -571,5 +571,13 @@ export function drawnOpenSites(world: World, f: Faction): Set<number> {
       if (fort && fort.hp > 0 && !siteDone(s, fort)) out.add(fort.id);
     }
   }
+  return out;
+}
+
+/** 6.0 (groups/groupWorks.ts): the same open sites with the level of the line each belongs to. */
+export function drawnSiteLevels(world: World, f: Faction): Map<number, DrawnLine['level']> {
+  const out = new Map<number, DrawnLine['level']>();
+  const open = drawnOpenSites(world, f);
+  if (open.size > 0) for (const line of f.drawn?.lines ?? []) for (const s of plans.get(f)?.get(line.id) ?? []) if (s.fortId !== null && open.has(s.fortId)) out.set(s.fortId, line.level);
   return out;
 }

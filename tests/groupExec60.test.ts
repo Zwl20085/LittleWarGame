@@ -334,6 +334,56 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const t of tasks(s).values()) expect(t.area.a.x).toBeGreaterThan(250);
   });
 
+  it('take: walks into an empty place and stays; a held one is reported blocked. pin: a row of fire, nobody assaults', () => {
+    const s = scene({ infantry: 5, mg: 1 }, { x: 0, z: 0 });
+    s.g.task = task('take', { a: { x: 300, z: 0 }, b: { x: 300, z: 0 }, depthM: 150 });
+    look(s);
+    expect([...tasks(s).values()].some((t) => t.role === 'assault')).toBe(false);
+    arrive(s);
+    look(s);
+    expect(s.g.state).toBe('done');
+    s.enemy.push({ at: { x: 320, z: 0 }, value: 100 });
+    look(s);
+    expect(s.g.state).toBe('blocked');
+    expect(s.g.reason).toBe('reason.group.placeHeld');
+
+    const p = scene({ infantry: 6, mg: 1, mortar: 1, light_tank: 1 }, { x: 0, z: 0 });
+    p.enemy.push({ at: { x: 400, z: 0 }, value: 100 });
+    p.g.task = task('pin', line(400, 200, 100));
+    look(p);
+    expect([...tasks(p).values()].some((t) => t.role === 'assault' || t.purpose === 'take')).toBe(false);
+    expect(count(roles(p, 'infantry'), 'base/fireSupport')).toBe(6);
+    // short of the enemy, in reach of the shortest direct weapon (the squads' 180 m)
+    for (const [id, t] of tasks(p)) if (t.role === 'base') { expect(t.area.a.x).toBeLessThan(400 - 100); expect(400 - t.area.a.x, `unit ${id}`).toBeLessThanOrEqual(180); }
+    arrive(p);
+    look(p);
+    expect(p.g.state).toBe('engaged');
+    expect(p.g.reason).toBe('reason.group.pins');
+  });
+
+  it('lane clear: a squad whose lane is empty goes for the nearest enemy still on the objective; the others keep their lanes', () => {
+    const s = scene({ infantry: 6 }, { x: -50, z: 0 });
+    const foe = { at: { x: 600, z: -120 }, value: 100 };
+    s.enemy.push(foe);
+    s.view = { ...s.view, time: 0, member: s.view.member, enemyNearest: () => (s.enemy[0] ? s.enemy[0].at : null) };
+    attack(s, { go: true });
+    look(s);
+    const before = new Map([...tasks(s)].map(([id, t]) => [id, JSON.stringify(t.area)]));
+    arrive(s);
+    look(s);
+    const moved = [...tasks(s)].filter(([id, t]) => JSON.stringify(t.area) !== before.get(id));
+    const kept = [...tasks(s)].filter(([id, t]) => JSON.stringify(t.area) === before.get(id));
+    expect(moved.length).toBeGreaterThanOrEqual(1);
+    expect(kept.length).toBeGreaterThanOrEqual(1); // (the squad whose lane the enemy stands in, and the base of fire)
+    for (const [, t] of moved) { expect(t.area.a).toEqual(foe.at); expect(t.purpose).toBe('take'); }
+    const r0 = revs(s);
+    look(s);
+    expect(revs(s)).toBe(r0);
+    s.enemy.length = 0;
+    look(s);
+    expect(s.g.state).toBe('done');
+  });
+
   it('raid: there as a body, on the target, and back the way it came; it holds nothing', () => {
     const s = scene({ infantry: 4, light_tank: 2 }, { x: 0, z: 0 });
     s.g.task = task('raid', { a: { x: 1500, z: 0 }, b: { x: 1500, z: 0 }, depthM: 150 });

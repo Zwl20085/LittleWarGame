@@ -196,7 +196,7 @@ function tryUpgrade(world: World, f: Faction, w: Fort): boolean {
   return startUpgrade(world, f, w) === null;
 }
 
-function tryMines(world: World, f: Faction, p: V2, facing: number): boolean {
+export function tryMines(world: World, f: Faction, p: V2, facing: number): boolean {
   const m = tierRules(world)!.minefield;
   if (!affordable(world, f, m.cost_p, m.cost_m) || enemyNear(world, f.id, p, STRUCT.noBuildEnemyM)) return false;
   for (const w of world.forts) if (w.kind === 'minefield' && w.hp > 0 && dist(w.pos, p) < m.length_m) return false;
@@ -204,7 +204,7 @@ function tryMines(world: World, f: Faction, p: V2, facing: number): boolean {
 }
 
 /** An AT emplacement at p unless one stands within `atSpacingM`. */
-function tryEmplacement(world: World, f: Faction, p: V2, facing: number): boolean {
+export function tryEmplacement(world: World, f: Faction, p: V2, facing: number): boolean {
   for (const w of world.forts) if (w.kind === 'at_emplacement' && w.owner === f.id && w.hp > 0 && dist(w.pos, p) < TIERS.atSpacingM) return false;
   if (!canAfford(world, f, 'at_emplacement', TIERS.spareMul - 1) || enemyNear(world, f.id, p, STRUCT.noBuildEnemyM)) return false;
   for (const [dx, dz] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]] as const) {

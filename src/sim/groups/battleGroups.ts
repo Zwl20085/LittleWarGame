@@ -31,6 +31,8 @@ export interface GroupRegister {
   guardOf?: Record<string, number>;
   /** The player's drawn command each group is bound to (group id -> arrow or line): groups/playerOrders.ts. */
   bound?: Record<number, { kind: 'arrow' | 'line'; id: number; level: 0 | 1 | 2 | 3 }>;
+  /** The commanders (groupCommanders.ts): how many were alive at the last look, and when the replacements are due. */
+  staff?: { seen: number; due: number[] };
   list: BattleGroup[];
 }
 
@@ -179,8 +181,8 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
       let pool: Unit[] = [first!];
       left.delete(first!);
       for (let i = 0; i < pool.length; i++) for (const u of left) if (d2(u.pos, pool[i].pos) <= GROUPS.gapM) { pool.push(u); left.delete(u); }
-      // (as many bodies as the merging rule would leave alone: none above establishment x mergeRoom)
-      let bodies = Math.max(1, Math.ceil(pool.length / (size * GROUPS.mergeRoom)));
+      // (as many bodies as establishments it fills, and none above establishment x mergeRoom: the merging rule would not make one)
+      let bodies = Math.max(1, Math.round(pool.length / size), Math.ceil(pool.length / (size * GROUPS.mergeRoom)));
       while (pool.length > 0) {
         const want = Math.ceil(pool.length / bodies);
         let seed = pool[0];

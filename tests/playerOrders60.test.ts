@@ -147,11 +147,11 @@ describe('the player\'s drawn commands and the battle groups', () => {
 
   it('never OK and nothing: what the new structure does not obey yet is refused; with the switch off everything is as before', () => {
     const f = world.factions[0];
-    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'attack', axis: { x: 3000, z: 1500 } })).toEqual({ ok: false, reason: 'NOT_CONNECTED' });
+    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } })).toEqual({ ok: false, reason: 'NOT_CONNECTED' });
     expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 800 }], template: 'trench1' })).toEqual({ ok: true });
     expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NOT_CONNECTED' });
     COMMAND6_AB.on = false;
-    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'attack', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
+    expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
     expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });
   });
 });

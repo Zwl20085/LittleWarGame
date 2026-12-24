@@ -355,7 +355,6 @@ export class GameRenderer {
     this.orderLines = new OrderLines((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.orderLines.group);
     this.groupMark = new GroupMark((x, z) => w.terrain.heightAt(x, z));
-    this.ink.add(this.groupMark.group);
     this.drawn = new DrawnInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.drawn.group);
     this.sectorInk = new SectorInk((x, z) => w.terrain.heightAt(x, z));
@@ -605,6 +604,7 @@ export class GameRenderer {
     unitWarm?.();
     this.overlay.begin(this.rig.camera);
     if (this.diorama) return;
+    this.groupMark.draw(this.overlay);
     this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).

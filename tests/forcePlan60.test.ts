@@ -175,7 +175,7 @@ describe('the force plan: need is a risk budget', () => {
     const p0 = planForce(input(line(6, 1, 2), [0, 1, 2, 3, 4, 5].map((i) => stretch(i))), newPlanMemory());
     expect([...p0.risk.values()].every((r) => r === 0)).toBe(true);
     const p = planForce(input(line(6, 1, 8), [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [single(1, 2, 2 * W)]), newPlanMemory());
-    const pins = [...p.tasks.values()].filter((t) => t.kind === 'attack' && t.level === 0);
+    const pins = [...p.tasks.values()].filter((t) => t.kind === 'pin');
     expect(pins.length).toBe(2);
     expect(pins.every((t) => t.opId === 1 && t.axis!.length === 2)).toBe(true);
   });
@@ -246,13 +246,13 @@ describe('the force plan: places, the siege, the counter-attack', () => {
     const m = newPlanMemory();
     const p = step(input(groups, [], [], { takes }), m);
     expect(p.tasks.size).toBe(5);
-    const on = [...p.tasks].filter(([, t]) => t.kind === 'attack');
+    const on = [...p.tasks].filter(([, t]) => t.kind === 'take');
     expect(on.length).toBe(3);
     expect(new Set(on.map(([, t]) => t.id)).size).toBe(3);
     expect(p.why.get(on[0][0])).toBe('plan.take');
     expect(step(input(groups, [], [], { takes, now: 5 }), m).tasks.get(on[0][0])!.id).toBe(on[0][1].id);
     const q = step(input(groups, [], [], { takes: takes.slice(1), now: 30 }), m);
-    expect([...q.tasks.values()].filter((t) => t.kind === 'attack').length).toBe(2);
+    expect([...q.tasks.values()].filter((t) => t.kind === 'take').length).toBe(2);
     // and an operation can be begun with no line at all
     const o: OpOption = { id: 7, kind: 'single', entry: { x: 0, z: 200 }, axis: [{ x: 0, z: 200 }, { x: 900, z: 200 }], enemy: W, worth: 1 };
     expect(planForce(input([1, 2, 3, 4, 5].map((i) => grp(i, 0, i * 100)), [], [o]), newPlanMemory()).main!.first[0].length).toBe(2);

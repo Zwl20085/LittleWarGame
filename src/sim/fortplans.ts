@@ -1,4 +1,5 @@
 import { refund, trySpend } from './economy';
+import { COMMAND6_AB } from './groups/contracts';
 import { HOME } from './homeguard';
 import { assignJob, labourBuild, canAfford, enemyNear, isStructure, jobOf, jobRank, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { Ground } from './terrain';
@@ -147,13 +148,13 @@ export function planStructures(world: World, f: Faction): void {
   labourStep(world, f);
   planZones(world, f);
   planDrawnLines(world, f); // 6.0: drawn defence lines (drawnLines.ts)
-  planFrontLines(world, f);
+  if (!COMMAND6_AB.on) planFrontLines(world, f); // (6.0 command structure: the squads that hold dig, groups/proposeWork.ts)
   // 3.0: works upgrades / minefields / perimeter repairs, and economic-zone jobs.
   planWorksTiers(world, f);
   planEngineerWorks(world, f); // 6.0 stage C: the HQ's wire (engineerJobs.ts)
   planCapitalLine(world, f);
   planPerimeterRepair(world, f);
-  planZoneJobs(world, f);
+  if (!COMMAND6_AB.on) planZoneJobs(world, f); // (groups/groupWorks.ts deals the engineers)
   requestEngineers(world, f);
 }
 
@@ -626,6 +627,7 @@ function interleave<T>(a: T[], b: T[]): T[] {
 }
 
 /** First nudge of `p` (radial along `facing`, then lateral) where the work can stand. */
+export const siteNear = (world: World, kind: StructureKind, p: V2, facing: number): V2 | null => resolve(world, kind, p, facing);
 function resolve(world: World, kind: ItemKind, p: V2, facing: number): V2 | null {
   const cx = Math.cos(facing);
   const cz = Math.sin(facing);
@@ -747,6 +749,8 @@ export function assignBuilders(world: World, sites: Fort[], pool: () => Unit[], 
   for (const site of sites) {
     // 5.1: labour builds it (rear, quiet): no engineers.
     if (isLabourSite(world, site) || admitLabour(world, site)) continue;
+    // 6.0 command structure: the planners only start sites, one deal over all of them says who builds (groups/groupWorks.ts).
+    if (COMMAND6_AB.on) continue;
     // 3.0: upgrades, minefields and perimeter repairs are engineer work too (worksTiers.ts).
     const engineersOnly = isStructure(site.kind) || !!site.upgrade || repairable(site) || site.kind === 'minefield' || site.kind === 'wire' || !!site.permanent;
     const want = engineersOnly ? PLANS.buildersPerSite : PLANS.diggersPerTrench;
@@ -782,6 +786,7 @@ function canDig(u: Unit, site: Fort): boolean {
 export function freeHand(f: Faction, u: Unit, world: World): boolean {
   if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.spearhead || u.fortId !== null || u.mounted) return false;
   if (u.behavior !== 'advance' && u.behavior !== 'rally') return false;
+  if (COMMAND6_AB.on) return !(u.def.id === 'engineer' && (onTransportJob(world, u) || onRepairDuty(world, u))); // (its group's task says the rest: engineerJobs.worksAt)
   if (u.opRole !== 'line' && !(u.opRole === 'garrison' && u.opObjective === `hq:${f.id}`)) return false;
   if (u.def.id === 'engineer' && (onTransportJob(world, u) || onRepairDuty(world, u))) return false;
   // Engineers at (or near) their front's river crossing stay on the bridge.

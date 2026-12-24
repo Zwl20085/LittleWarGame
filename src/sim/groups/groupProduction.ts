@@ -98,9 +98,15 @@ function less(missing: number, weighted: number, fresh: number, growth: number, 
 }
 function add(m: Map<string, number>, slot: string, n: number): void { if (n > 1e-6) m.set(slot, n); }
 
-const wishes = new WeakMap<Faction, Partial<Record<GroupKind, number>>>();
-/** The force plan's wish for new groups (beyond refilling and the balance of the kinds). Stands until it is set again; not in the save. */
-export function setGroupWish(f: Faction, wish: Partial<Record<GroupKind, number>>): void { wishes.set(f, { ...wish }); }
+/**
+ * New groups the force plan is short of: the groups it needs in all (`forcePlan.wish`, a total per kind) less those there are.
+ * Only the infantry: how many armour groups and batteries go with it is the balance of the kinds above, which the plan does
+ * not know.
+ */
+export function newGroups(f: Faction, groups: readonly Pick<BattleGroup, 'kind'>[]): Partial<Record<GroupKind, number>> {
+  const w = f.forcePlan?.wish;
+  return w?.infantry === undefined ? {} : { infantry: Math.max(0, w.infantry - groups.filter((g) => g.kind === 'infantry').length) };
+}
 
 /** The slot a unit type fills when it is built. */
 const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
@@ -118,7 +124,7 @@ export function groupShares(world: World, f: Faction, weights: ReadonlyMap<strin
   if (groups.length === 0) return null;
   const ordered: Record<string, number> = {};
   for (const o of f.orders) { const s = slotOfType(o.unitId); ordered[s] = (ordered[s] ?? 0) + 1; }
-  const demand = groupDemand({ groups, ordered, wish: wishes.get(f) });
+  const demand = groupDemand({ groups, ordered, wish: newGroups(f, groups) });
   let all = 0;
   let outside = 0;
   const inSlot = new Map<string, number>();

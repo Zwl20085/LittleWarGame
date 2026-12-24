@@ -1,3 +1,5 @@
+import { COMMAND6_AB } from './groups/contracts';
+import { inArea } from './groups/groupExec';
 import type { BeltClass, BeltRules } from '../data/types';
 import { beltLines, type BeltLine } from './beltLines';
 import { sectionJob, type Taken } from './beltSites';
@@ -64,7 +66,10 @@ export function beltClass(world: World, f: Faction, r: BeltRules, line: BeltLine
   if (line.lengthM < r.ai.min_line_m) return null;
   if (dist(line.mid, world.hqPos(f.id)) <= HOME.worksRadiusM + 100) return 'capital';
   if (f.zones.some((z) => !z.cancelled && segDist(line.mid, z.a, z.b) <= TIERS.zoneWorkM)) return 'zone';
-  if (!f.fronts.some((s) => dist(s.front, line.mid) <= r.ai.active_front_m)) return null;
+  // (6.0 command structure: a line some group holds; before it, one near a front)
+  const held = COMMAND6_AB.on ? (f.groups?.list ?? []).some((g) => g.task && (g.task.kind === 'hold' || g.task.kind === 'block') && inArea(line.mid, g.task.area))
+    : f.fronts.some((s) => dist(s.front, line.mid) <= r.ai.active_front_m);
+  if (!held) return null;
   return facesWater(world, r, line) ? 'crossing' : 'front';
 }
 

@@ -1,49 +1,41 @@
-import * as THREE from 'three';
 import type { V2 } from '../sim/vec';
+import type { ScreenOverlay } from './screenOverlay';
 
 /** What the mark shows: the group's centre and spread, and the area of its task (a segment with a depth), if it has one. */
 export interface GroupMarkSpec { centre: V2; r: number; area: { a: V2; b: V2; depthM: number } | null; color: string }
 
-const LIFT = 4;
-const RING_STEPS = 40;
+const LIFT = 2;
+const RING_STEPS = 48;
 const EDGE_STEP_M = 40;
+const WIDTH_PX = 2.5;
 
 /**
  * 6.0 battle groups: the map mark of the group the player has selected in the groups panel (ui/groupsPanel.ts) —
- * a ring round its units, the outline of its task area, and a line from one to the other. Plain lines draped over
- * the ground, drawn over everything; rebuilt only when the spec changes.
+ * a ring round its units, the outline of its task area, and a dashed line from one to the other. Draped over the
+ * ground and stroked on the 2D overlay (over the map, under the panels); the points are rebuilt only when the spec changes.
  */
 export class GroupMark {
-  readonly group = new THREE.Group();
   private sig = '';
-  private readonly mat = new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, opacity: 0.9 });
+  private color = '#fff';
+  /** Polylines in world space (x, y, z triples); `dashed` for the link. */
+  private lines: { pts: number[]; dashed: boolean }[] = [];
+  private readonly tmp = { x: 0, y: 0 };
 
-  constructor(private readonly heightAt: (x: number, z: number) => number) {
-    this.group.renderOrder = 60;
-    this.group.frustumCulled = false;
-  }
+  constructor(private readonly heightAt: (x: number, z: number) => number) {}
 
-  private line(pts: readonly V2[], closed: boolean): void {
-    const pos: number[] = [];
+  private line(pts: readonly V2[], closed: boolean, dashed = false): void {
+    const out: number[] = [];
     const n = pts.length;
+    const push = (x: number, z: number): void => { out.push(x, this.heightAt(x, z) + LIFT, z); };
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const a = pts[i];
       const b = pts[(i + 1) % n];
       const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / EDGE_STEP_M));
-      for (let k = 0; k < steps; k++) {
-        for (const t of [k / steps, (k + 1) / steps]) {
-          const x = a.x + (b.x - a.x) * t;
-          const z = a.z + (b.z - a.z) * t;
-          pos.push(x, this.heightAt(x, z) + LIFT, z);
-        }
-      }
+      for (let k = 0; k < steps; k++) push(a.x + ((b.x - a.x) * k) / steps, a.z + ((b.z - a.z) * k) / steps);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const l = new THREE.LineSegments(geo, this.mat);
-    l.frustumCulled = false;
-    l.renderOrder = 60;
-    this.group.add(l);
+    const last = closed ? pts[0] : pts[n - 1];
+    push(last.x, last.z);
+    this.lines.push({ pts: out, dashed });
   }
 
   set(spec: GroupMarkSpec | null): void {
@@ -51,25 +43,53 @@ export class GroupMark {
     const sig = spec ? `${r(spec.centre)}|${Math.round(spec.r / 5)}|${spec.area ? `${r(spec.area.a)}|${r(spec.area.b)}|${spec.area.depthM}` : '-'}|${spec.color}` : '';
     if (sig === this.sig) return;
     this.sig = sig;
-    for (const c of [...this.group.children]) { (c as THREE.LineSegments).geometry.dispose(); this.group.remove(c); }
+    this.lines = [];
     if (!spec) return;
-    this.mat.color.set(spec.color);
+    this.color = spec.color;
     const ring: V2[] = [];
     for (let i = 0; i < RING_STEPS; i++) { const a = (i / RING_STEPS) * Math.PI * 2; ring.push({ x: spec.centre.x + Math.cos(a) * spec.r, z: spec.centre.z + Math.sin(a) * spec.r }); }
     this.line(ring, true);
     const ar = spec.area;
     if (!ar) return;
-    // the area: the segment a - b widened by half its depth to both sides
+    // the area: the segment a - b widened by half its depth all round (a point: a square of its depth)
     const dx = ar.b.x - ar.a.x;
     const dz = ar.b.z - ar.a.z;
-    const len = Math.hypot(dx, dz) || 1;
-    const nx = (-dz / len) * ar.depthM * 0.5;
-    const nz = (dx / len) * ar.depthM * 0.5;
-    this.line([{ x: ar.a.x + nx, z: ar.a.z + nz }, { x: ar.b.x + nx, z: ar.b.z + nz }, { x: ar.b.x - nx, z: ar.b.z - nz }, { x: ar.a.x - nx, z: ar.a.z - nz }], true);
+    const len = Math.hypot(dx, dz);
+    const ux = len > 1 ? dx / len : 1;
+    const uz = len > 1 ? dz / len : 0;
+    const h = ar.depthM * 0.5;
+    const c = (p: V2, along: number, across: number): V2 => ({ x: p.x + ux * along * h - uz * across * h, z: p.z + uz * along * h + ux * across * h });
+    this.line([c(ar.a, -1, 1), c(ar.b, 1, 1), c(ar.b, 1, -1), c(ar.a, -1, -1)], true);
     const mid = { x: (ar.a.x + ar.b.x) / 2, z: (ar.a.z + ar.b.z) / 2 };
     const d = Math.hypot(mid.x - spec.centre.x, mid.z - spec.centre.z);
-    if (d > spec.r) this.line([{ x: spec.centre.x + ((mid.x - spec.centre.x) / d) * spec.r, z: spec.centre.z + ((mid.z - spec.centre.z) / d) * spec.r }, mid], false);
+    if (d > spec.r) this.line([{ x: spec.centre.x + ((mid.x - spec.centre.x) / d) * spec.r, z: spec.centre.z + ((mid.z - spec.centre.z) / d) * spec.r }, mid], false, true);
   }
 
-  dispose(): void { this.set(null); this.mat.dispose(); }
+  /** Stroke the mark (call between the overlay's begin and the labels). */
+  draw(o: ScreenOverlay): void {
+    if (this.lines.length === 0) return;
+    const g = o.ctx;
+    g.save();
+    g.lineJoin = 'round';
+    for (const pass of [0, 1]) {
+      g.strokeStyle = pass === 0 ? 'rgba(20,16,10,0.55)' : this.color;
+      g.lineWidth = pass === 0 ? WIDTH_PX + 2 : WIDTH_PX;
+      for (const l of this.lines) {
+        g.setLineDash(l.dashed ? [8, 6] : []);
+        g.beginPath();
+        let pen = false;
+        for (let i = 0; i < l.pts.length; i += 3) {
+          // (a point behind the camera breaks the stroke)
+          if (!o.project(l.pts[i], l.pts[i + 1], l.pts[i + 2], this.tmp)) { pen = false; continue; }
+          if (pen) g.lineTo(this.tmp.x, this.tmp.y);
+          else g.moveTo(this.tmp.x, this.tmp.y);
+          pen = true;
+        }
+        g.stroke();
+      }
+    }
+    g.restore();
+  }
+
+  dispose(): void { this.set(null); }
 }

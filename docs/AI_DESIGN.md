@@ -122,6 +122,26 @@ field: force ratio (`strengthAt`), route (reachable for every class in the force
   with a reason. `noSupply`, `culminated`, `cutOff` are set by `supplyState.judgeParties` (stage D: an HQ's party
   halts and holds, the player's arrow is only warned); `noCrossing` is still a lab counter of the route contract.
 
+### 1.2 The player's drawn commands and the battle groups (`src/sim/groups/playerOrders.ts`, only with `COMMAND6_AB.on`)
+
+The command stays what the player drew (the arrow is a record on the task board, the line a `DrawnLine`:
+lists, ink, level button and recall work on those). Who obeys is new: battle groups, each with a task of
+the player's (`byPlayer`), which the force plan leaves alone.
+
+| Command | Groups | Task |
+|---|---|---|
+| attack arrow | the nearest half (`AXIS.frontShare`) of the infantry and armoured groups within `AXIS.tailFrontM` of its tail, or the groups of the units he named (a group goes as a whole) | `attack`, axis = the arrow, `opId` = the arrow's id, echelon 0 = nearest the tail |
+| defence line (not wire alone) | one infantry group per 900 m (squads of the establishment x `lineSeatM`), the nearest first, at least the nearest one | `hold` on its own part of the line, facing the side it was drawn for |
+| task in the groups panel | that group | as given; it ends a binding to an arrow or line |
+| recall / cancel | the command's groups | task taken away; the force plan plans them again |
+
+Two commands of the player want the same group: the one of the higher level keeps it; at the same level the
+newer one gets it. The level button changes the level of the tasks (same task, new revision). An arrow is
+done when all its groups report `done`, failed (`gone`) when it has no group left, `blocked` when all of
+them are blocked, spent or cut. Refused with `NOT_CONNECTED` until the new structure obeys them: the
+directive (to become an input of the force plan) and naming engineers to a line (to become a demand of the
+groups' works). The works of a line are still built from its `DrawnLine` record.
+
 ## 2. Axioms
 
 1. **One owner per unit.** A unit belongs to exactly one mission; a mission to one operation; the HQ

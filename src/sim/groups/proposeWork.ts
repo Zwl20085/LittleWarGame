@@ -5,7 +5,7 @@ import { bayWorkSeconds, digMoraleMul, digSlotReachM } from '../fieldworks';
 import { SECTORS } from '../sectorTable';
 import { housedIn, occupyHouse } from '../shelter';
 import { teamOffsets } from '../squadFrontage';
-import { atDoor, claimBuilding, enemyNear, jobStep, renewJob } from '../structures';
+import { atDoor, claimBuilding, enemyNear, jobSent, jobStep, renewJob } from '../structures';
 import { beginTeamBays, ownBay } from '../teamBays';
 import { transportDuty } from '../transportjobs';
 import { nearestTrenchSlot, trenchProtection } from '../trenchSlots';
@@ -16,7 +16,7 @@ import { asked } from './ask';
 import type { UnitPurpose } from './contracts';
 import { inArea } from './groupExec';
 import { PLACE } from './proposePlace';
-import type { Ctx, Proposer } from './unitContext';
+import type { Ctx, Proposer, Want } from './unitContext';
 
 /**
  * 6.0 WORKS UNDER THE COMMAND STRUCTURE: building, manning, digging in (docs/ARCHITECTURE_6.md). Each does its job step by
@@ -51,7 +51,7 @@ const site: Proposer = {
   by: 'work.site', kind: 'work', live: true,
   propose: ({ world, u }) => {
     if (u.mounted || u.fixed) return null;
-    const a = asked(u, () => jobStep(world, u, (fort) => worksAt(u, fort.pos)));
+    const a = asked(u, () => jobStep(world, u, (fort) => worksAt(u, fort.pos, jobSent(u))));
     if (!a) return null;
     renewJob(world, u);
     return { to: a.to, status: a.status, worth: 1, endsOn: ['broken'], targetId: null };
@@ -126,4 +126,22 @@ const dig: Proposer = {
 /** Seconds of work in one think of a unit (as structures.buildStep and fieldworks.digBay count it). */
 const THINK_S = 0.4;
 
-export const WORK: readonly Proposer[] = [engineer, man, house, site, dig];
+/**
+ * In this order, and the first that has something to do is the only one asked: each does its work in the asking (a bay
+ * begun, a step built), so one that would lose must not be asked at all. unitAction.ts sees them as proposers of their own.
+ */
+const ORDER: readonly Proposer[] = [engineer, man, house, site, dig];
+const answers = new WeakMap<Ctx, { by: string; want: Want | null }>();
+function firstOf(c: Ctx): { by: string; want: Want | null } {
+  let a = answers.get(c);
+  if (!a) {
+    a = { by: '', want: null };
+    for (const p of ORDER) {
+      const want = p.propose(c);
+      if (want) { a = { by: p.by, want }; break; }
+    }
+    answers.set(c, a);
+  }
+  return a;
+}
+export const WORK: readonly Proposer[] = ORDER.map((p) => ({ ...p, propose: (c) => { const a = firstOf(c); return a.by === p.by ? a.want : null; } }));

@@ -390,10 +390,11 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
   const byZ = (gs: readonly BattleGroup[], kind: string): BattleGroup[] => gs.filter((x) => x.kind === kind && x.members.length > 0).sort((p, q) => p.centre.z - q.centre.z || p.id - q.id);
   const attackTask = (x: BattleGroup, z0: number, z1: number, stage: number): void => {
-    const ox = c.x + (stage === 0 ? BT.villageX : BT.deepX);
+    // (stage 0: the enemy's line; 1: the first row of places behind it; 2: the place in depth)
+    const ox = c.x + (stage === 0 ? BT.defLineX : stage === 1 ? BT.villageX : BT.deepX);
     const zm = (z0 + z1) / 2;
     stageOf.set(x.id, stage);
-    setTask(w, x, { kind: stage === 0 ? 'attack' : 'exploit', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + BT.villageX, z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true });
+    setTask(w, x, { kind: stage === 0 ? 'attack' : 'exploit', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + (stage === 1 ? BT.defLineX : BT.villageX), z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true });
   };
   const lanes = new Map<number, [number, number]>();
   const giveGroupTasks = (): string => {
@@ -462,7 +463,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const taskLine = (): string => fa.command.tasks.list.filter((t) => t.kind === 'axis' && t.state !== 'done' && t.state !== 'failed').map((t) => {
     const p = t.party;
     return `#${t.id} ${t.mission ?? 'axis'}${t.shoulderOf !== undefined ? '(shoulder)' : ''}${t.holding ? `(${t.holding})` : ''} ${t.state}${t.reason ? `/${t.reason}` : ''} ${t.force?.length ?? t.assigned}u${t.holds?.length ? ` holds ${t.holds.join('+')}` : ''}${p ? ` party ${p.posture}/${p.mode}: ${short(p.reason)}` : ''}`;
-  }).join(' ; ') || (c6 ? groupsOf(w, 0).map((x) => `${x.name} ${x.kind}(${x.members.length}) ${x.task?.kind ?? 'no task'}${stageOf.has(x.id) ? ` stage ${stageOf.get(x.id)}` : ''}: ${x.state} / ${groupPhase(x) ?? '-'} (${short(x.reason)})`).join(' ; ') : '') || `no axis task (directive ${fa.directive.kind}; own threat L${threatLevel(fa)}, press L${pressLevel(fa)}${fa.command.homeThreat.active ? ', home alarm' : ''})`;
+  }).join(' ; ') || (c6 ? [0, 1].map((o) => groupsOf(w, o).map((x) => `${o === 1 ? 'D:' : ''}${x.name} ${x.kind}(${x.members.length}) ${x.task?.kind ?? 'no task'}${stageOf.has(x.id) ? ` stage ${stageOf.get(x.id)}` : ''}: ${x.state} / ${groupPhase(x) ?? '-'} (${short(x.reason)})${o === 1 ? ` x${Math.round(x.centre.x - c.x)}` : ''}`).join(' ; ')).join(' ; ') : '') || `no axis task (directive ${fa.directive.kind}; own threat L${threatLevel(fa)}, press L${pressLevel(fa)}${fa.command.homeThreat.active ? ', home alarm' : ''})`;
   const defLine = (): string => {
     const d = fd.command.defence;
     const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `threat L${x.level}${x.contact ? ' in contact' : ''} ${x.units}u`).join(', ');
@@ -482,7 +483,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (!sc.realSupply) for (const u of w.aliveUnits) if (u.hp > 0) { u.ammo = 1; fillRounds(u); }
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
-    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && stageOf.get(x.id) === 0 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], 1); }
+    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && (stageOf.get(x.id) ?? 9) < 2 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id)! + 1); }
     if (c6) for (const x of groupsOf(w, 0)) {
       if (groupPhase(x) !== 'assault' || !x.task) continue;
       const still = enemyNear(w, 0, { x: (x.task.area.a.x + x.task.area.b.x) / 2, z: (x.task.area.a.z + x.task.area.b.z) / 2 }, 500) > 0; // (known enemy within 500 m of the objective's middle: the line before it included)

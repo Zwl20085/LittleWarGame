@@ -1,5 +1,6 @@
 import { freeForWorks } from './unitIntent';
-import { attackAxes, polyDist } from './drawnOrders';
+import { polyDist } from './drawnOrders';
+import { liveAxes } from './groups/groupAxes';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import { BREACH, ENGINEER_AB } from './engineerTable';
 import { onRepairDuty } from './bridgeRepair';
@@ -52,10 +53,7 @@ export function breachSecond(world: World): void {
   if (!ENGINEER_AB.breach) return;
   for (const f of world.factions) {
     if (!f.alive) continue;
-    for (const a of attackAxes(f)) {
-      if (a.state === 'done' || a.state === 'failed' || a.points.length < 2) continue;
-      planAxis(world, f, a.points, a.force);
-    }
+    for (const a of liveAxes(f)) planAxis(world, f, a.points, a.force);
   }
 }
 

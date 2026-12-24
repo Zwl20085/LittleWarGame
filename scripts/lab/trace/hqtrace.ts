@@ -1,3 +1,6 @@
+import { groupsOf } from '../../../src/sim/groups/battleGroups';
+import { COMMAND6_AB } from '../../../src/sim/groups/contracts';
+import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
 import { readFileSync, writeSync } from 'node:fs';
 import { buildGameData } from '../../../src/data/loader';
 import { DEFENCE, pressLevel, threatsOf } from '../../../src/sim/defenceTable';
@@ -30,6 +33,9 @@ const from = arg('from', 200);
 const until = arg('until', 840);
 const every = arg('every', 30);
 const only = arg('side', -1);
+// --command6: the war under the new command structure (groups/command6.ts); the columns are the force plan's
+const c6 = process.argv.includes('--command6');
+COMMAND6_AB.on = c6;
 // --set "DEFENCE.pressInShare=0;HQ_OPS.restToReserve=false": numbers and booleans of these tables
 const TABLES: Record<string, Record<string, unknown>> = { DEFENCE, HQ_OPS, BOLD, ENVELOP, AXES, SECTORS, SUPPORT };
 const setAt = process.argv.indexOf('--set');
@@ -56,8 +62,30 @@ const kindOf = (t: { holding?: string; shoulderOf?: number; screen?: boolean; pi
 const ownerWas = new Map<string, number>();
 let flips = 0;
 let takes = 0;
+const jumpGoal = new Map<number, { x: number; z: number }>();
+let jumps = 0;
+let unitS = 0;
+let lastT = 0;
+const opSeen = new Map<number, string>();
 while (w.time < until && !w.result) {
   step(match);
+  if (c6 && w.time - lastT >= 0.5) {
+    // goal jumps: a unit's wanted place moved more than 60 m (per unit-minute, all sides)
+    for (const u of w.aliveUnits) {
+      if (u.def.role !== 'combat') continue;
+      unitS += w.time - lastT;
+      const g = u.goal?.wanted;
+      const o = jumpGoal.get(u.id);
+      if (g && o && Math.hypot(g.x - o.x, g.z - o.z) > 60) jumps++;
+      if (g) jumpGoal.set(u.id, { x: g.x, z: g.z });
+    }
+    lastT = w.time;
+    for (const f of w.factions) {
+      const op = f.forcePlan?.op;
+      const sig = op ? `${op.option.kind}#${op.option.id}/${op.phase}` : '-';
+      if ((opSeen.get(f.id) ?? '-') !== sig) { say(`  [t=${w.time.toFixed(0)}] side ${f.id} operation: ${opSeen.get(f.id) ?? '-'} -> ${sig}${!op && f.forcePlan?.failed ? ` (failed: ${Object.keys(f.forcePlan.failed).join(',') || '-'})` : ''}`); opSeen.set(f.id, sig); }
+    }
+  }
   w.fx.length = 0;
   for (const o of w.objectives) {
     const was = ownerWas.get(o.id);
@@ -73,6 +101,31 @@ while (w.time < until && !w.result) {
   flips = 0;
   takes = 0;
   say(`counts since last (all sides): ${delta.join(', ')}`);
+  if (c6) {
+    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last)`);
+    jumps = 0;
+    unitS = 0;
+    for (const f of w.factions) {
+      if (!f.alive || (only >= 0 && f.id !== only)) continue;
+      const gs = groupsOf(w, f.id);
+      const plan = forcePlanOf(f);
+      const m = f.forcePlan;
+      const near = (g: { members: number[] }): boolean => g.members.some((id) => { const u = w.units.get(id); return !!u && u.hp > 0 && w.spatial.queryOwners(u.pos.x, u.pos.z, 400, hostileMask(w, f.id)).some((e) => e.hp > 0 && e.primary !== null); });
+      const by: Record<string, number> = {};
+      const st: Record<string, number> = {};
+      for (const g of gs) { by[g.task?.kind ?? 'NONE'] = (by[g.task?.kind ?? 'NONE'] ?? 0) + 1; st[g.state] = (st[g.state] ?? 0) + 1; }
+      const risk = plan ? [...plan.risk.values()] : [];
+      say(`  side ${f.id}: places ${held(f.id)} | groups ${gs.length} (${gs.reduce((n, g) => n + g.members.length, 0)}u) no task ${by.NONE ?? 0} in contact ${gs.filter(near).length} | tasks ${Object.entries(by).map(([k, v]) => `${k}:${v}`).join(' ')} | states ${Object.entries(st).map(([k, v]) => `${k}:${v}`).join(' ')}`);
+      say(`    plan: stretches ${plan?.risk.size ?? 0}, at risk ${risk.filter((r) => r > 0).length} (worth ${Math.round(risk.reduce((a, b) => a + b, 0))}) | operation ${m?.op ? `${m.op.option.kind}#${m.op.option.id} ${m.op.phase} age ${Math.round(w.time - m.op.since)} s ratio ${plan?.main?.ratio.map((r) => r.toFixed(1)).join('/')} first ${plan?.main?.first.map((a) => a.length).join('+')} second ${plan?.main?.second.length}` : `none (${plan?.idle || '-'})`} | reserve ${plan?.reserve.length ?? 0} | out ${JSON.stringify(m?.out ?? {})} wish ${JSON.stringify(m?.wish ?? {})}`);
+      for (const g of gs) {
+        const t = g.task;
+        const why = plan?.why.get(g.id) ?? '';
+        const d = t ? Math.round(Math.hypot(g.centre.x - (t.area.a.x + t.area.b.x) / 2, g.centre.z - (t.area.a.z + t.area.b.z) / 2)) : 0;
+        say(`    ${g.name.padEnd(13)} ${String(g.members.length).padStart(3)}u ${(t ? `${t.kind}#${t.id}r${t.revision}${t.go === undefined ? '' : t.go ? ' go' : ' wait'}${t.byPlayer ? ' PLAYER' : ''}` : 'NO TASK').padEnd(22)} ${g.state.padEnd(9)} ${g.reason.padEnd(24)} ${why.padEnd(20)} ${d} m from its area${near(g) ? ' CONTACT' : ''}`);
+      }
+    }
+    continue;
+  }
   for (const f of w.factions) {
     if (!f.alive || (only >= 0 && f.id !== only)) continue;
     const us = w.unitsOf(f.id).filter((u) => u.hp > 0);

@@ -3,7 +3,8 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { GROUPS, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup, type GroupKind } from '../src/sim/groups/contracts';
-import { groupDemand, PRODUCTION6, setGroupWish } from '../src/sim/groups/groupProduction';
+import { newPlanMemory } from '../src/sim/groups/forcePlan';
+import { groupDemand, newGroups, PRODUCTION6 } from '../src/sim/groups/groupProduction';
 import { normalizedWeights } from '../src/sim/production';
 import type { Faction } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -110,12 +111,19 @@ describe('the hook in production.normalizedWeights', () => {
   it('caps, pauses and locks still hold; the wish reaches the scheduler', () => {
     const { world, f } = side();
     thinkGroups(world, f);
-    setGroupWish(f, { artillery: 1 });
-    expect(normalizedWeights(world, f).get('howitzer')!).toBeGreaterThan(0);
-    f.paused.howitzer = true;
+    const before = normalizedWeights(world, f).get('infantry') ?? 0;
+    const have = f.groups!.list.filter((g) => g.kind === 'infantry').length;
+    // (the plan's wish is a total: what there is already is not built again; saved with the faction)
+    f.forcePlan = { ...newPlanMemory(), wish: { infantry: have, armour: 5, artillery: 1 } };
+    expect(newGroups(f, f.groups!.list)).toEqual({ infantry: 0 });
+    expect(normalizedWeights(world, f).get('infantry') ?? 0).toBeCloseTo(before, 9);
+    f.forcePlan = structuredClone({ ...f.forcePlan, wish: { infantry: have + 4 } });
+    expect(newGroups(f, f.groups!.list)).toEqual({ infantry: 4 });
+    expect(normalizedWeights(world, f).get('infantry')!).toBeGreaterThan(before);
+    f.paused.mortar = true;
     f.caps.light_tank = 0;
     const w = normalizedWeights(world, f);
-    expect(w.has('howitzer')).toBe(false);
+    expect(w.has('mortar')).toBe(false);
     expect(w.has('light_tank')).toBe(false);
     expect(w.has('heavy_tank')).toBe(false); // (locked until minute 10)
     expect(shares(w)).toBeCloseTo(1, 9);

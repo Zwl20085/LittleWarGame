@@ -36,7 +36,7 @@ import type { StretchBook, StretchEvent } from './stretches';
  *    are short take from the reserve, then the second echelon, then quiet stretches down to their floor; never from
  *    a first echelon.
  *  - A stretch nobody stands on is added to the area of the nearest held one, as a screen.
- *  - The quiet stretches beside the entry that are held in full make HOLDING ATTACKS (attack, level 0): they pin.
+ *  - The quiet stretches beside the entry that are held in full make HOLDING ATTACKS (`pin`): they pin.
  *  - PLACES NOBODY HOLDS are taken by one group each, many at once, with what is left after the line's threats.
  *  - A SIEGE is a single effort whose option has a ring: `block` tasks round the objective while the storm goes in
  *    in echelons. On a BREAK-IN the reserve attacks into it when it outweighs it; else it relieves a cut group.
@@ -329,7 +329,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const resAt: V2 = behind ? { x: mid(behind.area).x - Math.cos(behind.facing) * 500, z: mid(behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
   const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 ? total * FORCE.reserveShare : 0, level: 0, open: !second, donor: 1, why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
-  const takes = (inp.takes ?? []).map((t) => need({ key: `take:${t.id}`, kind: 'attack', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, why: 'plan.take' }));
+  const takes = (inp.takes ?? []).map((t) => need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, why: 'plan.take' }));
   const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), ...takes, reserve, ...(second ? [second] : [])];
   const byKey = new Map(needs.map((n) => [n.key, n]));
 
@@ -462,7 +462,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     for (const n of holds) {
       if (n.hot || n.groups.length === 0 || n.got < n.want - slack || !entries.some((s) => beside(s.area, n.area))) continue;
       const c = mid(n.area);
-      n.kind = 'attack';
+      n.kind = 'pin';
       n.level = 0;
       n.opId = op.option.id;
       n.axis = [c, { x: c.x + Math.cos(n.facing) * FORCE.pinM, z: c.z + Math.sin(n.facing) * FORCE.pinM }];

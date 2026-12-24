@@ -71,7 +71,8 @@ export function engineerSecond(world: World, ownerAt: (p: V2) => number): void {
     if (!f.alive) continue;
     const jobs = collectJobs(world, f);
     f.engJobs = jobs.list.slice(0, ENGINEER_JOBS.listMax);
-    if (ENGINEER_AB.dispatch && !(f.isPlayer && !f.autoEngineering)) dispatch(world, f, jobs.forts);
+    // (6.0 command structure: one deal for all sites, groups/groupWorks.ts)
+    if (!COMMAND6_AB.on && ENGINEER_AB.dispatch && !(f.isPlayer && !f.autoEngineering)) dispatch(world, f, jobs.forts);
   }
 }
 
@@ -163,12 +164,13 @@ export function idleEngineer(world: World, f: Faction, u: Unit): boolean {
 
 /**
  * 6.0 command structure: may `u` work at p under its group's task? One that builds or holds: inside its area. An engineer
- * standing by: anywhere (nobody else builds the rear works). On any other purpose it gives the job up.
+ * standing by: anywhere (nobody else builds the rear works), and so any of them on a site the deal sent it to (`sent`: groups/groupWorks.ts).
+ * On any other purpose it gives the job up.
  */
-export function worksAt(u: Unit, p: V2): boolean {
+export function worksAt(u: Unit, p: V2, sent = false): boolean {
   const o = COMMAND6_AB.on ? u.order6 : undefined;
   if (!o) return true;
-  return o.purpose === 'build' || o.purpose === 'hold' ? inArea(p, o.area) : o.purpose === 'standBy' && u.def.id === 'engineer';
+  return o.purpose === 'build' || o.purpose === 'hold' ? (sent && u.def.id === 'engineer') || inArea(p, o.area) : o.purpose === 'standBy' && u.def.id === 'engineer';
 }
 
 /** The job `u` would take: the best rank within reach that still wants a hand, the nearest among equals. Pure. */

@@ -45,8 +45,11 @@ export class GroupsPanel {
     const g = this.selected === null ? undefined : gs.find((x) => x.id === this.selected);
     if (!g) { this.ctx.renderer.groupMark.set(null); return; }
     const w = this.ctx.match.world;
-    let r = 60;
-    for (const id of g.members) { const u = w.units.get(id); if (u) r = Math.max(r, Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z) + 30); }
+    // (the ring goes round the body: four in five of its members, so that one straggler does not blow it up)
+    const ds: number[] = [];
+    for (const id of g.members) { const u = w.units.get(id); if (u) ds.push(Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z)); }
+    ds.sort((x, y) => x - y);
+    const r = Math.max(60, (ds[Math.floor((ds.length - 1) * 0.8)] ?? 0) + 30);
     this.ctx.renderer.groupMark.set({ centre: g.centre, r, area: g.task?.area ?? null, color: g.task?.byPlayer ? '#ffd76a' : '#f1e6c8' });
   }
 

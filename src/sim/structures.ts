@@ -466,7 +466,7 @@ function completeStructure(world: World, fort: Fort): void {
 
 // ---------------------------------------------------------------- jobs and claims
 
-interface Job { readonly fortId: number; readonly until: number; readonly rank: number }
+interface Job { readonly fortId: number; readonly until: number; readonly rank: number; readonly sent?: boolean }
 
 /** Builder assignments made by the planners (fortplans.ts), renewed every HQ think. */
 const jobs = new WeakMap<Unit, Job>();
@@ -475,8 +475,8 @@ const jobs = new WeakMap<Unit, Job>();
  * Assign a builder to a site: a work (fort) or — 3.0 — an economic zone (ids are world-unique).
  * 5.1: `cls` is the job's priority class (FIELDWORKS_TABLE.engineerRank; default rear work).
  */
-export function assignJob(world: World, u: Unit, site: { readonly id: number }, cls: EngineerJobClass = 'rear'): void {
-  jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds, rank: FIELDWORKS_TABLE.engineerRank[cls] });
+export function assignJob(world: World, u: Unit, site: { readonly id: number }, cls: EngineerJobClass = 'rear', sent = false): void {
+  jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds, rank: FIELDWORKS_TABLE.engineerRank[cls], sent });
   // One owner per unit (unitIntent.ts): a free engineer on a works job is held as `works` (rifle squads that dig stay their front's or their sector's).
   if (u.def.id === 'engineer' && !u.intent && !u.spearhead && (u.opRole === 'line' || u.opRole === 'garrison')) holdWorks(u, 'works', world.time + STRUCT.jobSeconds);
 }
@@ -494,6 +494,9 @@ export function jobOf(world: World, u: Unit): number | null {
   if (!j || world.time > j.until) return null;
   return j.fortId;
 }
+
+/** Was the unit sent to its job from outside its group's area (groups/groupWorks.ts: a work of the player's, or one in nobody's area)? */
+export const jobSent = (u: Unit): boolean => jobs.get(u)?.sent === true;
 
 export function dropJob(u: Unit): void {
   jobs.delete(u);

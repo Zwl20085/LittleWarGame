@@ -236,7 +236,12 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
   if (m.out) {
     const holdAll = inp.stretches.reduce((n, s) => n + s.hold, 0);
     m.out.mood = plan.main ? 'attack' : inp.stretches.some((s) => s.threat >= 2) ? 'defend' : 'hold';
-    m.out.need = holdAll > 0 ? Math.min(1, [...plan.risk.values()].reduce((a, b) => a + b, 0) / holdAll) : 0;
+    m.out.need = holdAll > 0 ? Math.min(1, [...plan.risk.values()].reduce((a, b) => a + b, 0) / holdAll) : 0;    // THE BRIDGE to the city, production and investment code: with the switch on nobody else writes these fields of
+    // the old high command, so the plan's outputs are written into them and every reader reads as before.
+    f.command.finishTarget = m.out.finishTarget ?? -1;
+    f.command.aggression = m.out.aggression;
+    f.command.need = m.out.need;
+    f.command.homeThreat.alert = m.out.homeAlert;
   }
   const alive = new Set<number>();
   for (const g of inp.groups) {
@@ -270,4 +275,12 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     m.wish = { infantry: Math.max(1, all - armour), armour, artillery: effort > 0 ? 1 : 0 };
   }
   return plan;
+}
+
+/** What the plan tells the rest of the game (city, production, investment). Switch off: the old high command's values. */
+export function planOutputs(f: Faction): { finishTarget: number; mood: 'attack' | 'hold' | 'defend'; aggression: number; need: number; homeAlert: boolean; wish: PlanMemory['wish'] } {
+  const o = COMMAND6_AB.on ? f.forcePlan?.out : undefined;
+  if (o) return { finishTarget: o.finishTarget ?? -1, mood: o.mood, aggression: o.aggression, need: o.need, homeAlert: o.homeAlert, wish: f.forcePlan?.wish };
+  const c = f.command;
+  return { finishTarget: c.finishTarget, mood: c.homeThreat.alert ? 'defend' : c.aggression >= 0.5 ? 'attack' : 'hold', aggression: c.aggression, need: c.need, homeAlert: c.homeThreat.alert, wish: undefined };
 }

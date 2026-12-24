@@ -76,6 +76,8 @@ export interface BattleGroup {
   have: Record<string, number>;
   /** Share of the replacements the force plan wants it to have (1 = usual, 0 = none): the main effort is filled up first. */
   refill: number;
+  /** The commander who leads it (groups/groupCommanders.ts); a side has few of them, most groups none. */
+  commanderId?: number;
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
 }
