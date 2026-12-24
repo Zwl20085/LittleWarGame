@@ -1,6 +1,6 @@
 import type { GameData } from '../../../src/data/types';
 import { atCrossing } from '../../../src/sim/crossingArbiter';
-import { DEFENCE_AB } from '../../../src/sim/defenceTable';
+import { DEFENCE_AB, pressLevel, threatLevel } from '../../../src/sim/defenceTable';
 import { layoutDefenceLine } from '../../../src/sim/drawnLines';
 import { openAxisTask } from '../../../src/sim/drawnAxis';
 import { isCommander } from '../../../src/sim/formulas';
@@ -54,6 +54,9 @@ export const BT = {
 
 export const STAGES = ['present', 'assigned', 'onWay', 'formed', 'overStart', 'within400', 'inRange', 'seesTarget', 'fires', 'entersLine', 'pastLine', 'objective'] as const;
 export type Stage = (typeof STAGES)[number];
+
+/** One axis task of the attacker from its order to its end. */
+export interface TaskEnd { id: number; what: string; from: number; activeAt: number; to: number; units0: number; unitsEnd: number; need: number; end: string }
 
 export interface Sample {
   readonly t: number;
@@ -111,6 +114,7 @@ export interface BtResult {
   readonly ownerChanges: Readonly<Record<string, number>>;
   /** The attacker's axis tasks and the defender's ladder over time. */
   readonly tasks: readonly Segment[];
+  readonly taskEnds: readonly TaskEnd[];
   readonly defence: readonly Segment[];
   readonly threatS: number; readonly reserveStartS: number; readonly reserveFireS: number; readonly counters: number;
   readonly routs: readonly Rout[];
@@ -409,10 +413,17 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const reserveAt0 = new Map<number, V2>(def.filter((u) => reserveIds.has(u.id)).map((u) => [u.id, { ...u.pos }]));
   let reserveFireS = NaN;
 
+  const seenTasks = new Map<number, { from: number; units0: number; need: number; what: string; last: string; lastUnits: number; activeAt: number; ended: boolean }>();
+  const taskEnds: TaskEnd[] = [];
+  /** How the HQ's log says the task ended (drawnAxis.end notes it): 'failed/recalled', 'done' ... */
+  const logEnd = (id: number): string | null => {
+    for (let k = w.log.length - 1; k >= 0; k--) { const l = w.log[k]; if (l.faction === 0 && (l.key === 'log.axisFailed' || l.key === 'log.axisDone') && l.params.n === id) return l.key === 'log.axisDone' ? 'done' : `failed/${String(l.params.why ?? '')}`; }
+    return null;
+  };
   const taskLine = (): string => fa.command.tasks.list.filter((t) => t.kind === 'axis' && t.state !== 'done' && t.state !== 'failed').map((t) => {
     const p = t.party;
     return `#${t.id} ${t.mission ?? 'axis'}${t.shoulderOf !== undefined ? '(shoulder)' : ''}${t.holding ? `(${t.holding})` : ''} ${t.state}${t.reason ? `/${t.reason}` : ''} ${t.force?.length ?? t.assigned}u${t.holds?.length ? ` holds ${t.holds.join('+')}` : ''}${p ? ` party ${p.posture}/${p.mode}: ${short(p.reason)}` : ''}`;
-  }).join(' ; ') || `no axis task (directive ${fa.directive.kind})`;
+  }).join(' ; ') || `no axis task (directive ${fa.directive.kind}; own threat L${threatLevel(fa)}, press L${pressLevel(fa)}${fa.command.homeThreat.active ? ', home alarm' : ''})`;
   const defLine = (): string => {
     const d = fd.command.defence;
     const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `threat L${x.level}${x.contact ? ' in contact' : ''} ${x.units}u`).join(', ');
@@ -484,6 +495,17 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
       wasRouting.set(u.id, now);
     }
     taskLines.push(taskLine());
+    // How each of the attacker's axis tasks ended (a task leaves the list or is done / failed).
+    for (const x of fa.command.tasks.list) {
+      if (x.kind !== 'axis') continue;
+      const over = x.state === 'done' || x.state === 'failed';
+      const e = seenTasks.get(x.id);
+      if (!e) { if (!over) seenTasks.set(x.id, { from: t, units0: x.force?.length ?? x.assigned, need: x.need, what: `${x.mission ?? 'axis'}${x.shoulderOf !== undefined ? '(shoulder)' : ''}${x.holding ? `(${x.holding})` : ''}`, last: x.state, lastUnits: x.force?.length ?? x.assigned, activeAt: x.state === 'active' ? t : NaN, ended: false }); continue; }
+      if (e.ended) continue;
+      if (Number.isNaN(e.activeAt) && x.state === 'active') e.activeAt = t;
+      if (over) { e.ended = true; taskEnds.push({ id: x.id, what: e.what, from: e.from, activeAt: e.activeAt, to: t, units0: e.units0, unitsEnd: e.lastUnits, need: e.need, end: `${x.state}${x.reason ? `/${x.reason}` : ''}` }); } else { e.last = x.state; e.lastUnits = x.force?.length ?? x.assigned; }
+    }
+    for (const [id, e] of seenTasks) if (!e.ended && !fa.command.tasks.list.some((x) => x.id === id)) { e.ended = true; taskEnds.push({ id, what: e.what, from: e.from, activeAt: e.activeAt, to: t, units0: e.units0, unitsEnd: e.lastUnits, need: e.need, end: `${logEnd(id) ?? 'gone'} (last ${e.last})` }); }
     defLines.push(defLine());
     if (Number.isNaN(reserveStartS) && [...reserveIds].some((id) => { const u = w.unitAlive(id); const p = reserveAt0.get(id)!; return !!u && Math.hypot(u.pos.x - p.x, u.pos.z - p.z) > 40; })) reserveStartS = t;
     if (Number.isNaN(reserveFireS) && [...reserveIds].some((id) => { const u = w.unitAlive(id); return !!u && w.time - u.lastFiredAt <= 1; })) reserveFireS = t;
@@ -576,7 +598,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     taken: w.objectives.filter((o, k) => o.owner === 0 && first[k] !== 0).length, takenS,
     gapS, gapOpenS, gapMax, pastEnd: last?.past ?? 0, pastMax,
     goalChanges, jumps, jumpsPerUnitMin: (jumps * 60) / Math.max(1, A.length * ranS), jumpsBy, jumpList: jumpList.sort((p, q) => q.m - p.m).slice(0, 60), ownerChanges,
-    tasks: segments(taskLines), defence: segments(defLines),
+    tasks: segments(taskLines), defence: segments(defLines), taskEnds: [...taskEnds, ...[...seenTasks].filter(([, e]) => !e.ended).map(([id, e]) => ({ id, what: e.what, from: e.from, activeAt: e.activeAt, to: sc.durationS, units0: e.units0, unitsEnd: e.lastUnits, need: e.need, end: `running (${e.last})` }))],
     threatS: dboard && dboard.firstThreatAt > 0 ? Math.round(dboard.firstThreatAt - start) : NaN, reserveStartS, reserveFireS, counters: dboard?.counters ?? 0,
     routs, follow: follow ? { past: follow.past, echelon: follow.echelon.size, reasons: follow.reasons, tasks: follow.tasks } : null,
     film, classes,

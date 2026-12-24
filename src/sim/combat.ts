@@ -153,7 +153,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
-      if (shellWorth(suit, housed, cluster) * steadyWorth(t, w.id === 'mortar_shell') < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
+      if (shellWorth(suit, housed, cluster) * steadyWorth(t) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
       score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t) + beltShellBonus(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;

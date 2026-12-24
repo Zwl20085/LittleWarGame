@@ -1,3 +1,4 @@
+import type { Level } from './orderPriority';
 import type { EconKind } from '../data/types';
 import type { Match } from './sim';
 import { applyWorks } from './worksCommands';
@@ -81,8 +82,10 @@ export type Command =
   | { type: 'cancelDefenceLine'; lineId: number }
   | { type: 'assignLineEngineers'; lineId: number; unitIds: number[] }
   /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
-  | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[] }
+  | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[]; level?: Level }
   | { type: 'cancelAttackArrow'; taskId: number }
+  /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id). */
+  | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage'; id: number; level: Level }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
   | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number }
   | { type: 'cancelBarrage'; missionId: number }
@@ -189,6 +192,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'orderBarrage':
     case 'cancelBarrage':
     case 'setAutoArtillery':
+    case 'setPriority':
       return applyDrawn(match, f, c);
     case 'prepareDemolition':
     case 'blowBridge':

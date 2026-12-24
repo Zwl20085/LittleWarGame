@@ -1,5 +1,6 @@
 import { COMBAT } from './config';
-import { applyDamage } from './damage';
+import { applyDamage, removeUnit } from './damage';
+import { captorOf, ROUT_AB } from './routTactics';
 import { hostileMask } from './spatial';
 import { BREAK, BREAK_AB, SUPPRESSED, SUSTAIN } from './squadTable';
 import type { Unit } from './types';
@@ -44,9 +45,18 @@ export const brokenSuppression = (u: Unit): number => (breaks(u) && u.routing ? 
 export const moraleHpLoss = (u: Unit): number => (breaks(u) ? BREAK.hpLoss : COMBAT.moraleHpLossFactor);
 export const moraleSuppressionLoss = (u: Unit): number => (breaks(u) ? BREAK.suppressionLoss : COMBAT.moraleSuppressionFactor);
 
-/** Once a second: a broken squad reached by steady hostile foot is cut down. */
+/** Once a second: a broken squad reached by steady hostile foot surrenders (6.0, routTactics.captorOf); before, it was cut down. */
 export function caughtBroken(world: World, u: Unit): void {
   if (!breaks(u) || !u.routing || u.hp <= 0) return;
+  if (ROUT_AB.on && ROUT_AB.surrender) {
+    const captor = captorOf(world, u);
+    if (!captor) return;
+    removeUnit(world, u, 'surrendered', captor.owner);
+    const at = { x: Math.round(u.pos.x), z: Math.round(u.pos.z) };
+    world.note(u.owner, 'log.squadSurrendered', at, 'warn');
+    world.note(captor.owner, 'log.squadCaptured', at, 'info');
+    return;
+  }
   const by = world.spatial.findOwner(u.pos.x, u.pos.z, BREAK.caughtM, hostileMask(world, u.owner),
     (o) => o.hp > 0 && o.def.kind === 'infantry' && !o.routing && o.moraleState === 'normal' && o.primary !== null);
   if (!by) return;

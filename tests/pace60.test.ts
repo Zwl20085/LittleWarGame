@@ -20,6 +20,8 @@ import type { World } from '../src/sim/world';
  * effort (sectorAxis.axisGuns), and what boldness does to an arm's block and to its start (hqOps.BOLD cols, formShare).
  */
 const data = loadGameData();
+/** (the table is read-only to the compiler; the lab's --set writes it the same way) */
+const TUNE = DEFENCE as { frontsHoldByPress: boolean; pressPocketMaxShare: number; pressInShare: number; pressArmyShare: number };
 const W = 4000;
 const D = 1600;
 const ZS = [200, 600, 1000, 1400];
@@ -59,7 +61,7 @@ const show = (world: World, us: readonly Unit[]): void => { for (const e of us) 
 const count = (k: string): number => SECTOR_COUNT[k] ?? 0;
 
 afterEach(() => {
-  SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.ops = true; DEFENCE_AB.on = true; HQ_OPS.reserveKeepsPosts = true; SUPPORT.on = true; SUPPORT.axisGuns = 2; SUPPORT.oneHolder = true; DEFENCE.frontsHoldByPress = true; DEFENCE.pressPocketMaxShare = 0.4; DEFENCE.pressInShare = 0.08; DEFENCE.pressArmyShare = 0.1; BOLD.on = true; PARTY_FORM.block = true;
+  SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.ops = true; DEFENCE_AB.on = true; HQ_OPS.reserveKeepsPosts = true; SUPPORT.on = true; SUPPORT.axisGuns = 2; SUPPORT.oneHolder = true; TUNE.frontsHoldByPress = true; TUNE.pressPocketMaxShare = 0.4; TUNE.pressInShare = 0.08; TUNE.pressArmyShare = 0.1; BOLD.on = true; PARTY_FORM.block = true;
   for (const k of Object.keys(SECTOR_COUNT)) delete SECTOR_COUNT[k];
 });
 
@@ -178,12 +180,14 @@ describe('AT guns follow a main effort (sectorAxis.axisGuns)', () => {
     for (const g of mine) expect(g.intent?.owner === 'axis' && g.intent.missionId === t.id).toBe(false);
   });
 
-  it('one holder at a time: a gun a sector took is not an axis\'s for tenureS, and one that had a holder is taken only near the tail', () => {
+  it('one holder at a time: with holderTenure a gun a sector took is not an axis\'s for tenureS; a gun that had a holder is known as such', () => {
     const { world, f } = field();
     const [g] = blob(world, 0, { x: 1420, z: 800 }, 1, 'at_gun');
     expect(gunFree(world, g, 'axis')).toBe(true);
     expect(gunHadHolder(g)).toBe(false);
     gunTaken(world, g, 'sector');
+    expect(gunFree(world, g, 'axis')).toBe(true); // (the tenure half is off: the command priority mechanism's)
+    SUPPORT.holderTenure = true;
     expect(gunFree(world, g, 'axis')).toBe(false);
     expect(gunFree(world, g, 'sector')).toBe(true);
     expect(gunHadHolder(g)).toBe(true);
@@ -215,11 +219,11 @@ describe('what stops the HQ\'s own attacks (defenceTable.pressLevel)', () => {
     expect(pressLevel(side(sliver))).toBe(0);
     // (the fronts' planner reads the same level; with the switch off the highest level of any threat, as before)
     expect(frontsHoldLevel(side(wide))).toBe(0);
-    DEFENCE.frontsHoldByPress = false;
+    TUNE.frontsHoldByPress = false;
     expect(frontsHoldLevel(side(wide))).toBe(2);
-    DEFENCE.pressPocketMaxShare = 0;
-    DEFENCE.pressInShare = 0;
-    DEFENCE.pressArmyShare = 0;
+    TUNE.pressPocketMaxShare = 0;
+    TUNE.pressInShare = 0;
+    TUNE.pressArmyShare = 0;
     expect(pressLevel(side(wide))).toBe(2);
     expect(pressLevel(side(empty))).toBe(2);
     expect(pressLevel(side(sliver))).toBe(2);

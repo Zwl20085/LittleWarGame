@@ -3,11 +3,13 @@ import { loadGameData } from '../src/data';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { selectTarget, updateProjectiles, updateWeapons } from '../src/sim/combat';
 import { DISPERSION } from '../src/sim/config';
+import { counterSize, fixHalfM, layCounter, stepFixes } from '../src/sim/fireCounter';
 import { bridgeOnOwnRoute, cancelMission, fireBoard, groupSize, onOwnRoute, openMission, placeOf, placeSigma, safeM, shellsOf, stepFire, worthNear } from '../src/sim/fireMission';
 import { across, prepHolds, thinkFire } from '../src/sim/firePlan';
-import { aimPoints, createFireBoard, FIRE, FIRE_AB, resetFireCount, type FireMission } from '../src/sim/fireTable';
+import { aimPoints, createFireBoard, FIRE, FIRE_AB, resetFireCount, type Battery, type FireMission } from '../src/sim/fireTable';
 import { knowledgeOf, OBSERVE, OBSERVE_AB } from '../src/sim/observation';
 import { OPS } from '../src/sim/operations';
+import type { Sector } from '../src/sim/sectors';
 import type { Match } from '../src/sim/sim';
 import { SUPPLY_ECON } from '../src/sim/supplyTable';
 import { TACTICS } from '../src/sim/tacticsTable';
@@ -250,6 +252,62 @@ describe('group and missions', () => {
     for (let i = 0; i < 5; i++) { w.tick += w.tickHz; heard(); thinkFire(w, me); }
     expect(fireBoard(me).missions.map((m) => m.kind)).toContain('counterBattery');
     w.batteryReveals.length = 0;
+  });
+});
+
+describe('counter-battery (fireCounter.ts)', () => {
+  const C = FIRE.counter;
+  const hear = (x: number, z: number): void => {
+    w.tick += w.tickHz;
+    w.batteryReveals.length = 0;
+    w.batteryReveals.push({ pos: at(f, x, z), until: w.time + OPS.batteryRevealSeconds, by: 1 });
+    stepFixes(w, me, fireBoard(me));
+  };
+  afterEach(() => { w.batteryReveals.length = 0; });
+  it('shots of one battery make one fix, the better the more there are; a battery that shifts makes a new one', () => {
+    for (const [x, z] of [[100, 0], [140, 30], [60, -30], [140, -30], [60, 30]] as const) hear(x, z);
+    const b = fireBoard(me);
+    expect(b.fixes.length).toBe(1);
+    expect(b.fixes[0].n).toBe(5);
+    expect(dist(b.fixes[0].p, at(f, 100))).toBeLessThan(10);
+    expect(fixHalfM(5)).toBeLessThan(fixHalfM(2));
+    stepFixes(w, me, b); // the same shot is taken in once
+    expect(b.fixes[0].n).toBe(5);
+    hear(100, 200);
+    expect(b.fixes.length).toBe(2);
+    w.tick += (C.keepS + 1) * w.tickHz;
+    stepFixes(w, me, b);
+    expect(b.fixes.length).toBe(0);
+  });
+  it('size: none for a small side, then four to six', () => { expect([7, 8, 16, 40].map(counterSize)).toEqual([0, 4, 5, 6]); });
+  it('goes forward behind a held sector for a battery it can reach and somebody sees; back when the sector gives', () => {
+    const sector = { id: 1, state: 'manned', threat: 0, fellAt: -1e9, shiftM: 0, facing: Math.atan2(at(f, 1).z - at(f, 0).z, at(f, 1).x - at(f, 0).x), standMid: at(f, 0), lengthM: 250 } as unknown as Sector;
+    const old = me.command.sectors;
+    const far = w.frontInfo[0].enemyDist[0]; // (the fixture says enemy ground is 100 m away everywhere)
+    w.frontInfo[0].enemyDist[0] = 400;
+    me.command.sectors = { list: [sector], ops: [], mainSector: 1 } as unknown as typeof old;
+    const us = [put('howitzer', -260), put('howitzer', -260, 30)];
+    w.spatial.rebuild(w.aliveUnits);
+    const b = fireBoard(me);
+    const t: Battery = { id: 9, guns: us.map((u) => u.id), post: null, facing: 0, movedAt: -1e9, mission: null, quietAt: 0, counter: true };
+    for (const u of us) u.intent = { owner: 'fire', missionId: 1, goal: { ...u.pos }, successM: 40, stance: 'hold', mayHalt: 'free' } as unknown as typeof u.intent;
+    b.fixes = [{ p: at(f, 110), n: 3, at: w.time, shelledAt: -1e9 }];
+    layCounter(w, me, b, t, us);
+    expect(t.post).toBeNull(); // nobody sees it
+    eye();
+    w.spatial.rebuild(w.aliveUnits);
+    layCounter(w, me, b, t, us);
+    expect(t.sector).toBe(1);
+    const back = dist(t.post!, sector.standMid);
+    expect(back).toBeGreaterThan(C.backM[0] - 45);
+    expect(back).toBeLessThan(260);
+    sector.threat = 2;
+    layCounter(w, me, b, t, us);
+    expect(t.sector).toBeUndefined();
+    expect(dist(t.post!, sector.standMid)).toBeGreaterThan(back + 60);
+    expect(us[0].intent!.stance).toBe('withdraw');
+    me.command.sectors = old;
+    w.frontInfo[0].enemyDist[0] = far;
   });
 });
 

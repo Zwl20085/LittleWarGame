@@ -8,6 +8,7 @@ import type { Faction, Front, ManualTask, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { onRelease, ownedBy, playerTakes, transfer } from './unitIntent';
+import { drawnMayTake, hqLevel, levelNum, ORDER_AB, ORDER_COUNT, type Level } from './orderPriority';
 import { setParty } from './frontref';
 import { hqParty } from './frontslots';
 import { bold } from './hqOps';
@@ -83,6 +84,8 @@ export interface AxisSpec {
   /** The force (unit ids); none = from the fronts under the tail. */
   readonly unitIds?: readonly number[];
   readonly manual: boolean;
+  /** orderPriority.ts: the command's level (default: normal for the player's, `hqLevel` for the HQ's). */
+  readonly level?: Level;
   /** Who owns the force of an intent-mode axis (unitIntent.OWNER_PRIORITY): an arm of an operation, or a counter-stroke of the defender's ladder. */
   readonly mission?: 'axis' | 'counter';
   /** The party goes in as an assault (it pushes at even odds); else it is cautious. */
@@ -171,6 +174,19 @@ function leaveAxis(f: Faction, u: Unit): void {
   recs.delete(u);
 }
 
+/**
+ * orderPriority.ts: a unit the player named for a new arrow stays on the arrow it is on when that one's level is HIGHER
+ * (the newer of two arrows of the same level gets the units he names for it: naming them is his newer word).
+ */
+function staysOnArrow(f: Faction, u: Unit, level: Level | undefined): boolean {
+  if (!ORDER_AB.on) return false;
+  const r = recs.get(u);
+  const old = r ? f.command.tasks.list.find((x) => x.id === r.taskId) : undefined;
+  if (!old || !old.manual || taskOver(old) || levelNum(old.level) <= levelNum(level)) return false;
+  ORDER_COUNT.keptByLevel++;
+  return true;
+}
+
 /** Send `units` to assemble at the tail (group slots). Returns those that can get there. */
 function assemble(world: World, t: Task, units: readonly Unit[], tail: V2, by?: string): Unit[] {
   const g = groupGoals(world, units, tail);
@@ -181,8 +197,10 @@ function assemble(world: World, t: Task, units: readonly Unit[], tail: V2, by?: 
     if (byIntent(t)) {
       // A mission's unit: an intent, not an order. One that a mission of higher priority holds does not come.
       // (the player's arrow is the player's new order to it: its direct order ends and whatever mission held it is told)
+      // (orderPriority.ts: an arrow under `high` leaves the capital's last guard; a unit of another arrow of a HIGHER level was struck off the list by `staysOnArrow`)
+      if (t.manual && !drawnMayTake(u, t.level)) continue;
       if (t.manual) { playerTakes(u); u.manual = null; u.queue = []; }
-      if (!transfer(u, { owner: ownerOf(t), missionId: t.id, goal: slot, stance: 'march', mayHalt: 'bounds', successM: AXIS.formR }, by ?? ownerOf(t))) continue;
+      if (!transfer(u, { owner: ownerOf(t), missionId: t.id, goal: slot, stance: 'march', mayHalt: 'bounds', successM: AXIS.formR, level: hqLevel(t), orderAt: t.issuedAt }, by ?? ownerOf(t))) continue;
       recs.set(u, { taskId: t.id, slot, legs: [], arrived: false });
       if (u.behavior === 'rally') u.behavior = 'advance';
       if (t.party) { setParty(u, t.party); t.party.slots[u.id] = slot; }
@@ -191,6 +209,7 @@ function assemble(world: World, t: Task, units: readonly Unit[], tail: V2, by?: 
       continue;
     }
     // The player's own axis: a direct order, which beats every mission (unitIntent.ts).
+    if (!drawnMayTake(u, t.level)) continue;
     playerTakes(u);
     recs.set(u, { taskId: t.id, slot, legs: [], arrived: false });
     u.manual = { type: 'move', dest: slot, arrivedAt: null, hold: true };
@@ -218,13 +237,14 @@ export function openAxisTask(world: World, f: Faction, spec: AxisSpec): { ok: tr
     else if (i === 0 || i === spec.points.length - 1) return { ok: false, reason: 'UNREACHABLE' };
   }
   const named = spec.unitIds ? [...new Set(spec.unitIds)].map((id) => world.unitAlive(id)) : null;
-  const units = named ? named.filter((u): u is Unit => eligible(f, u)) : forceUnderTail(world, f, pts[0]);
+  const units = (named ? named.filter((u): u is Unit => eligible(f, u)) : forceUnderTail(world, f, pts[0])).filter((u) => !(spec.manual && staysOnArrow(f, u, spec.level)));
   if (units.length === 0) return { ok: false, reason: 'NO_FORCE' };
   for (const u of units) leaveAxis(f, u);
   const board = f.command.tasks;
   const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: units.length, owner: 'hq' }, world.time);
   t.axis = pts;
   t.manual = spec.manual;
+  if (spec.level) t.level = spec.level;
   if (!spec.manual || DRAWN_AB.arrowParty) {
     // (the player's arrow: owner `arrow`, above every planner and below a direct order; it goes in as an assault)
     t.mission = spec.manual ? 'arrow' : spec.mission ?? 'axis';
@@ -250,7 +270,7 @@ export function reinforceAxis(world: World, f: Faction, taskId: number, ids: rea
   const t = f.command.tasks.list.find((x) => x.id === taskId && x.kind === 'axis');
   if (!t || taskOver(t) || !t.axis) return -1;
   const have = new Set(t.force ?? []);
-  const units = [...new Set(ids)].map((id) => world.unitAlive(id)).filter((u): u is Unit => eligible(f, u) && !have.has(u!.id));
+  const units = [...new Set(ids)].map((id) => world.unitAlive(id)).filter((u): u is Unit => eligible(f, u) && !have.has(u!.id) && !(t.manual && staysOnArrow(f, u, t.level)));
   for (const u of units) leaveAxis(f, u);
   const going = assemble(world, t, units, t.axis[0]);
   if (t.state !== 'forming') advance(world, t, going);

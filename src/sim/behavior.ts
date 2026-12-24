@@ -1,3 +1,4 @@
+import { reflex } from './orderPriority';
 import { rearOf } from './supplyState';
 import { auditOwned, holdWorks, setOwnClock, withdrawing } from './unitIntent';
 import { onSector } from './sectorTable';
@@ -404,7 +405,7 @@ export function isFallingBack(world: World, u: Unit, s: Front): boolean {
 
 /** Marching back on a fall-back order: no new fights forward, return fire only (true = handled). */
 function fallingBack(world: World, u: Unit, s: Front): boolean {
-  if (!isFallingBack(world, u, s)) return false;
+  if (!isFallingBack(world, u, s) || !reflex(u, 'fallBack', world.time)) return false; // (orderPriority.ts: the one reflex slot)
   moveTo(world, u, s.slots[u.id] ?? s.front);
   selectTarget(world, u, null);
   u.status = 'status.fallingBack';

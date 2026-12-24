@@ -1,3 +1,4 @@
+import type { Level } from './orderPriority';
 import type { V2 } from './vec';
 
 /**
@@ -169,6 +170,8 @@ export type FireFail = 'BAD_VALUE' | 'OUT_OF_BOUNDS' | 'NO_GUNS' | 'OUT_OF_RANGE
 export interface FireMission {
   readonly id: number;
   readonly kind: FireKind;
+  /** orderPriority.ts: the command's level (absent: normal); of two waiting missions of one kind the higher gets a battery first. */
+  level?: Level;
   shape: FireShape;
   /** Preparation, defensive: separate places instead of the shape's own aim points. */
   spots?: V2[];

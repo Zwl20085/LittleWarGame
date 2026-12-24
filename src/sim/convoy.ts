@@ -1,3 +1,4 @@
+import { hqLevel, ORDER_AB, ORDER_PRIORITY } from './orderPriority';
 import { moveTo, stop } from './movement';
 import { frontById } from './frontref';
 import { safeRear } from './frontai';
@@ -144,6 +145,13 @@ function pickDestination(world: World, f: Faction, trucks: Unit[], u: Unit): { f
   return pickMission(world, f, trucks, u);
 }
 
+/** orderPriority.ts: the share of a party's mission by the level of its command (1 for every other mission). */
+function partyShare(f: Faction, key: string): number {
+  if (!ORDER_AB.on || key[0] !== 'p') return 1;
+  const t = f.command.tasks.list.find((x) => x.id === Number(key.slice(1)));
+  return t ? ORDER_PRIORITY.supplyShare[hqLevel(t)] : 1;
+}
+
 /** The mission each truck is out for (not in the snapshot: a loaded game's trucks are out for their front until they turn round). */
 const TRUCK_KEY = new WeakMap<Unit, string>();
 /** The key of the mission truck `t` is out for. */
@@ -194,7 +202,8 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { front
       const dFactor = 1 + dist(u.pos, m.point) / 1400;
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
       const room = (m.need + SUPPLY_PLAN.reserveLoads * load + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
-      const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? 0.25 + room / dFactor : 0;
+      // (orderPriority.ts: of two parties the one on the command of the higher level is filled first)
+      const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(f, m.key) : 0;
       if (score > bestScore) {
         bestScore = score;
         const safe = missionPoint(world, f, m, u);

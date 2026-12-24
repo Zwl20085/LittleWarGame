@@ -33,8 +33,6 @@ export const ARTY_AIM = {
    * crowd on the move is (ARTY.minWorth, combat.clusterBonus). Spreading out and moving is the answer to artillery.
    */
   movingWorth: 0.5,
-  /** 6.0 … for a mortar, whose bomb is cheap: it does fire at a lone squad on the move while it has ammunition. */
-  movingWorthMortar: 0.7,
   /**
    * 6.0 a gun crew (MG, AT gun, mortar, howitzer) has half the men of a rifle squad, so a burst finds half as many of
    * them: share of a shell's blast it takes. It took the whole of it (a rifle squad deployed on its frontage takes about
@@ -120,7 +118,7 @@ export function massAim(world: World, owner: number, t: Unit, blastM: number): V
 }
 
 /** 6.0: factor on what a shell at `t` is worth (brokenWorth, movingWorth). */
-export const steadyWorth = (t: Unit, mortar = false): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : !t.moving ? 1 : mortar ? ARTY_AIM.movingWorthMortar : ARTY_AIM.movingWorth);
+export const steadyWorth = (t: Unit): number => (t.routing || t.behavior === 'retreat' ? ARTY_AIM.brokenWorth : t.moving ? ARTY_AIM.movingWorth : 1);
 
 /** 6.0: factor on a shell's blast at `u` (crewBlast). */
 export const crewBlastMul = (u: Unit): number => (u.def.kind === 'crew' && !u.fixed ? ARTY_AIM.crewBlast : 1);

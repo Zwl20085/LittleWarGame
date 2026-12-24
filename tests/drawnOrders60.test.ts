@@ -468,3 +468,33 @@ describe('drawn orders: plain data', () => {
     expect(JSON.parse(JSON.stringify(f.drawn))).toEqual(f.drawn);
   });
 });
+
+/** Command priority (src/sim/orderPriority.ts): the player's side. */
+describe('command priority: setPriority and the arrows', () => {
+  it('setPriority changes the level of an arrow, a line; its units carry it; a named unit stays on an arrow of a higher level', () => {
+    const f = w.factions[0];
+    const a = spawn('infantry', at(-40, -30));
+    const b = spawn('infantry', at(-20, -30));
+    expect(run({ type: 'drawAttackArrow', points: [at(-40, 0), at(-40, 200)], unitIds: [a.id, b.id] })).toEqual({ ok: true });
+    const first = attackAxes(f).find((x) => x.manual)!;
+    expect(first.level).toBe('normal');
+    fails({ type: 'setPriority', target: 'arrow', id: first.id, level: 'top' }, 'BAD_VALUE');
+    fails({ type: 'setPriority', target: 'arrow', id: 9999, level: 'high' }, 'NO_ORDER');
+    expect(run({ type: 'setPriority', target: 'arrow', id: first.id, level: 'high' })).toEqual({ ok: true });
+    expect(attackAxes(f).find((x) => x.id === first.id)!.level).toBe('high');
+    expect(a.intent?.level).toBe('high');
+    // a second arrow of the default level naming both: they stay on the one of the higher level
+    fails({ type: 'drawAttackArrow', points: [at(20, 0), at(20, 200)], unitIds: [a.id, b.id] }, 'NO_FORCE');
+    expect(a.intent?.missionId).toBe(first.id);
+    // an urgent one takes them
+    expect(run({ type: 'drawAttackArrow', points: [at(20, 0), at(20, 200)], unitIds: [a.id, b.id], level: 'urgent' })).toEqual({ ok: true });
+    expect(a.intent?.missionId).not.toBe(first.id);
+    expect(a.intent?.level).toBe('urgent');
+    // a line
+    expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine' })).toEqual({ ok: true });
+    const l = f.drawn!.lines[0];
+    expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'urgent' })).toEqual({ ok: true });
+    expect(f.drawn!.lines[0].level).toBe('urgent');
+    expect(JSON.parse(JSON.stringify(f.drawn))).toEqual(f.drawn);
+  });
+});

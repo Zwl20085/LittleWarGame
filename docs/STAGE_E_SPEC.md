@@ -391,6 +391,14 @@ behind its stand line and `supportDeep` (1) indirect one, by distance alone. MGs
   towed (`tow.ts` limbers by its own rule; nothing here forces the state). When the party's planner holds or its line
   is within 90 m of the objective they get the best AT place at the head and stand (`hold`). They are released when
   the arm ends. Their intent is the axis's; they are not on its roll.
+- **One holder at a time (`SUPPORT.oneHolder`, `supportPosts.gunTaken / gunFree`).** Planning only (which post): an axis takes a gun that has had a holder only within `axisNearM`
+  300 m of its tail (a first take: 900 m); an axis that ends hands its guns straight to the nearest manned sector
+  short of its quota (`sectors.adoptGun`, counted `supportJoined:fromAxis`), which lays the post at its next look.
+  The tenure half (not taken by the other holder for `tenureS`) is built but OFF (`SUPPORT.holderTenure`): whether a
+  unit may leave a command is the command priority mechanism's (`unitIntent.transfer`).
+  Before (crew trace): sector -> axis -> none -> sector within 16 s, goals 400 - 900 m apart. Tested by unit only
+  (`tests/pace60`); not yet measured on `at-placement`.
+- **`SUPPORT.atPlace`** (true): `false` keeps the quotas and seats and gives the old place behind the stand line.
 - **The anti-tank reserve (5):** `defence.fitReserve` lets a free `at_gun` into the operational reserve (the other crew
   weapons stay out). It ranks last, is never of the core and goes on no counter-stroke. The sectors' support is dealt
   first; a sector that later comes short of its AT quota draws a gun from a held reserve. The guns stand at the

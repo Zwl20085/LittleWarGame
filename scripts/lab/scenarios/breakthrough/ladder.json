@@ -1,4 +1,7 @@
 [
+  {"id": "bt-r4-noarty", "group": "btx", "note": "experiment: rung 4 at 1:1 without the defender's mortar and howitzers", "rung": 4, "ratio": 1, "defArty": false},
+  {"id": "bt-r4-nores", "group": "btx", "note": "experiment: rung 4 at 1:1 without the defender's local reserve (4 squads, 2 tanks)", "rung": 4, "ratio": 1, "defReserve": false},
+  {"id": "bt-r4-noguns", "group": "btx", "note": "experiment: rung 4 at 1:1, the attacker without its own mortar and howitzers", "rung": 4, "ratio": 1, "atkArty": false},
   {"id": "bt-r1", "group": "breakthrough", "note": "rung 1 at 1:1: the fight alone: formed attacker, one drawn arrow; the defender a standing line, no trenches, guns or reserve", "rung": 1, "ratio": 1},
   {"id": "bt-r2", "group": "breakthrough", "note": "rung 2 at 1:1: + trenches under the defender's line", "rung": 2, "ratio": 1},
   {"id": "bt-r3", "group": "breakthrough", "note": "rung 3 at 1:1: + the defender's mortar and howitzers", "rung": 3, "ratio": 1},

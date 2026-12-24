@@ -1,3 +1,4 @@
+import { reflex } from './orderPriority';
 import { selectTarget, hasIndirectSolution } from './combat';
 import { FORT } from './config';
 import { MOVE_CONTRACT_AB } from './goalTable';
@@ -22,7 +23,6 @@ import { waitsForSide } from './armourFacing';
 import { hidden } from './rocketTeam';
 import { thinkFireGun } from './fireMission';
 import { gunStay } from './artilleryAim';
-import { MORTAR_POST, mortarPost, workInReach } from './mortarPost';
 import { TACTICS_AB } from './tacticsUnit';
 import { observationPost } from './tacticsHeight';
 import { LADDER_AB } from './squadTable';
@@ -44,7 +44,7 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
   const want0 = behind(world, u, s.front, homeFor(world, u), w.range * ratio);
   // Guns stay inside friendly territory, well clear of enemy-held ground.
   // Round 4: deploy within range of the group's fight / the besieged capital, and keep the post (crewai.ts).
-  const hot = (s.op === 'siege' && dist(u.pos, s.targetPos) < MORTAR_POST.siegeM ? null : mortarPost(world, u, homeFor(world, u), safe)) ?? (stormOn() ? gunPost(world, u, s, safe) : null);
+  const hot = stormOn() ? gunPost(world, u, s, safe) : null;
   const usual = hot ?? safeRear(world, u.owner, want0, homeFor(world, u), safe);
   // 5.1: no fight to deploy on (holding front): still take a height post near the line-based post (tacticsHeight).
   const post = hot ?? (TACTICS_AB.on ? gunHeightPost(world, u, usual, s.front, s.front, true) : null);
@@ -59,12 +59,6 @@ export function thinkArtillery(world: World, u: Unit, s: Front): void {
   selectTarget(world, u, s.targetPos);
   const t = world.unitAlive(u.targetId);
   if (stormOn() && !t && !u.moving && holdAfterFire(world, u, true)) {
-    u.status = 'status.covering';
-    return;
-  }
-  // 6.0: somebody seen in range and nobody worth a shell yet: a mortar waits set up (mortarPost.ts).
-  if (!t && workInReach(world, u)) {
-    stop(u);
     u.status = 'status.covering';
     return;
   }
@@ -141,7 +135,8 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
   // Round 4: on the axis of the group's fight, inside range of the enemy mass (crewai.ts).
   // 2.1: on a binding line order the crew takes its slot on the ordered line.
   // 6.0: a mission's crew stands where its mission says, or at the place near by it took itself (crewHold.crewStand).
-  const hot = stormOn() && !boundLine(s) ? crewPost(world, u, s) : null;
+  const hot0 = stormOn() && !boundLine(s) ? crewPost(world, u, s) : null;
+  const hot = hot0 && reflex(u, 'hotSpot', world.time) ? hot0 : null; // (orderPriority.ts: not while a fall-back or a displacement runs)
   const post = crewStand(u, hot) ?? hot;
   const want = post ?? slot ?? behind(world, u, front, homeFor(world, u), back);
   const off = post || slot ? { x: 0, z: 0 } : spread(u, 25);

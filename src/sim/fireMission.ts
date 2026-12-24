@@ -1,3 +1,4 @@
+import { levelNum } from './orderPriority';
 import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution, selectTarget } from './combat';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
@@ -413,7 +414,7 @@ export function mayTake(f: Faction, kind: FireKind, cur: FireMission): boolean {
 /** Waiting missions get a battery: the best kind first; a battery that is free, or busy with a lower kind. */
 function deal(world: World, f: Faction, b: FireBoard): void {
   const wait = b.missions.filter((m) => m.state === 'waiting' && m.guns.length === 0 && world.time >= m.notBefore)
-    .sort((p, q) => FIRE.kinds[q.kind].priority - FIRE.kinds[p.kind].priority || p.id - q.id);
+    .sort((p, q) => FIRE.kinds[q.kind].priority - FIRE.kinds[p.kind].priority || levelNum(q.level) - levelNum(p.level) || p.id - q.id); // (orderPriority.ts: kind, then level, then the older)
   for (const m of wait) {
     const row = FIRE.kinds[m.kind];
     const c = m.spots?.[0] ?? centreOf(m.shape);

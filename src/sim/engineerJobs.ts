@@ -1,3 +1,4 @@
+import { levelNum, type Level } from './orderPriority';
 import { setOwnClock } from './unitIntent';
 import { beltRules, levelOf, levelRule } from './beltTable';
 import { ledger } from './bridgeLedger';
@@ -44,6 +45,8 @@ export interface EngineerJobView {
   readonly progress: number;
   /** Engineers on it now. */
   readonly workers: number;
+  /** orderPriority.ts: the level of the command behind the job (a drawn line's; absent: normal). */
+  readonly level?: Level;
   /** Demolition: the charges are ready. */
   readonly ready?: boolean;
 }
@@ -138,10 +141,10 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
   for (const line of f.drawn?.lines ?? []) {
     if (line.state === 'done' || line.sites === 0) continue;
     const mid = line.points[Math.floor(line.points.length / 2)];
-    list.push({ kind: 'drawn', id: line.id, x: mid.x, z: mid.z, progress: line.built / line.sites, workers: line.engineers.length });
+    list.push({ kind: 'drawn', id: line.id, x: mid.x, z: mid.z, progress: line.built / line.sites, workers: line.engineers.length, level: line.level });
   }
   const R = ENGINEER_JOBS.rank;
-  list.sort((a, b) => R[a.kind] - R[b.kind] || a.id - b.id);
+  list.sort((a, b) => R[a.kind] - R[b.kind] || levelNum(b.level) - levelNum(a.level) || a.id - b.id); // (orderPriority.ts: kind, then level, then the older)
   forts.sort((a, b) => R[a.kind] - R[b.kind] || a.fort.id - b.fort.id);
   return { list, forts };
 }

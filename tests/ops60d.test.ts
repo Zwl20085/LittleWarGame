@@ -76,7 +76,7 @@ describe('the merge freeze of the defender\'s ladder (theatre.mergeable)', () =>
     world.tick += Math.round((THEATRE.minAgeS + 5) * world.tickHz);
     expect(mergeable(world, f, s)).toBe(true);
     // a penetration two sectors wide: pressLevel reads the threat's own level
-    f.command.defence = { ...(f.command.defence ?? {}), threats: [threat({ level: 2, pocket: [0, 1], depthM: 100 })], reserves: f.command.defence?.reserves ?? [], noBlow: f.command.defence?.noBlow ?? [] } as Faction['command']['defence'];
+    f.command.defence = { ...(f.command.defence ?? {}), threats: [threat({ level: 2, pocket: [0, 1], depthM: 100, inPocket: 500 })], reserves: f.command.defence?.reserves ?? [], noBlow: f.command.defence?.noBlow ?? [] } as Faction['command']['defence'];
     expect(pressLevel(f)).toBeGreaterThanOrEqual(DEFENCE.frontsHoldLevel);
     expect(mergeable(world, f, s)).toBe(false);
     // an enemy line that only stands opposite (no pocket, not outweighing) is no reason to freeze

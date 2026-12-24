@@ -1,6 +1,7 @@
 import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
 import { enemyDistance } from './frontai';
 import { rocketReady } from './rounds';
+import { yields } from './routTactics';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
@@ -69,7 +70,7 @@ export function sense(world: World, u: Unit): Sense {
   let sx = 0;
   let sz = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, TACTICS.senseR, hostileMask(world, u.owner), SC)) {
-    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
+    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e) || yields(e)) continue; // (6.0: a broken squad stops nobody, routTactics.ts)
     const d = dist(u.pos, e.pos);
     if (d > TACTICS.senseR) continue;
     const v = e.def.costP + e.def.costM;

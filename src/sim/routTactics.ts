@@ -7,8 +7,11 @@ import { claimSpot, coverNear, inOpen, spotTaken } from './tacticsCover';
 import { sense, underFire } from './tacticsSense';
 import { burstsNear } from './tacticsFire';
 import { TACTICS } from './tacticsTable';
+import { trenchProtection } from './trenchSlots';
+import { garrisonCover } from './structures';
+import { unitFront } from './frontref';
 import type { Unit } from './types';
-import { dist, headingTo, type V2 } from './vec';
+import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -19,12 +22,21 @@ import type { World } from './world';
  *   2 in the open: to the nearest place within reach that hides or covers it (away from the enemy, never toward him);
  *   3 nothing within reach: straight away from the enemy until it is out of his reach;
  *   4 not shot at any more: to the rally point (tacticsFallback.routPoint), as before.
- * It is still broken all the way: no shot fired, no order taken; steady enemy foot that gets to it destroys it
- * (squadMorale.caughtBroken), and in a sealed pocket it surrenders (supplyState.ts).
+ * It is still broken all the way: no shot fired, no order taken. It is out of the fight and has lost its ground: it
+ * holds, denies and stops nothing (`yields`), rests for long if it was driven off a place it held (`ground`), and lays
+ * down its arms before steady enemy foot that gets to it (`captorOf`, squadMorale.caughtBroken); in a sealed pocket it surrenders (supplyState.ts).
  * And the enemy shoots at who still fights (`steadyFirst`: tacticsTarget.targetBias), and the few men left of a broken
  * squad run each for himself: a burst meets a third of a squad, not a squad (`scatter`: damage.ts).
  */
-export const ROUT_AB = { on: true, lie: true, hide: true, away: true, steadyFirst: true, scatter: true, rest: true, pursuit: true };
+export const ROUT_AB = { on: true, lie: true, hide: true, away: true, steadyFirst: true, scatter: true, rest: true, pursuit: true,
+  /** It holds and denies nothing: no enemy to whom it is near counts it (tacticsSense.sense, frontline). */
+  yields: true,
+  /** Only a squad driven off the ground it held lies low there; one that broke going forward gets out of the attack's way. */
+  lieHeld: true,
+  /** Caught by steady enemy foot it lays down its arms (squadMorale.caughtBroken); off: it is cut down. */
+  surrender: true,
+  /** Broken out of a place it held, it has lost that ground: it rests much longer than one that broke going forward. */
+  ground: true };
 
 export const ROUT = {
   /** Lies in its cover until it has not been shot at for quietS, at most lieS; gets up at once when enemy foot is within closeM. */
@@ -51,6 +63,13 @@ export const ROUT = {
   awayM: 70,
   /** A rallied squad sorts itself out at its rally point this long before it goes back into the fight. */
   restS: 20,
+  /** ... and one that was driven off the ground it held. */
+  lostGroundS: 60,
+  /** It surrenders to steady enemy foot this near; in a trench, a house or a pit; and this near when he stands across its way out (within cutDeg of it). */
+  overrunM: 12,
+  workM: 20,
+  cutM: 40,
+  cutDeg: 60,
   /** A fire group goes after a broken squad only this near; beyond it turns to who still fights (fireGroups.pickTarget). */
   pursueM: 25,
   /** ... if one is this near. */
@@ -61,16 +80,22 @@ export const ROUT = {
   scatterMin: 0.35,
 } as const;
 
-interface Memo { tick: number; to: V2 | null; until: number; hides: number; lieFrom: number }
+interface Memo { tick: number; to: V2 | null; until: number; hides: number; lieFrom: number; /** It held ground when it broke. */ held: boolean }
 const memos = new WeakMap<Unit, Memo>();
 const SC: Unit[] = [];
 const EYES: Unit[] = [];
 const BURST = { x: 0, z: 0 };
 
+/** Did it stand on the defence (its front does not press an attack)? */
+function heldGround(world: World, u: Unit): boolean {
+  const s = unitFront(world.factions[u.owner], u);
+  return !!s && s.posture !== 'assault' && s.mode !== 'push' && s.mode !== 'breakthrough';
+}
+
 /** This rout's memory (a new one when the squad was not on the run a second ago). */
 function memoOf(world: World, u: Unit): Memo {
   let m = memos.get(u);
-  if (!m || world.tick - m.tick > 2 * world.tickHz) memos.set(u, (m = { tick: world.tick, to: null, until: -1e9, hides: 0, lieFrom: -1 }));
+  if (!m || world.tick - m.tick > 2 * world.tickHz) memos.set(u, (m = { tick: world.tick, to: null, until: -1e9, hides: 0, lieFrom: -1, held: heldGround(world, u) }));
   m.tick = world.tick;
   return m;
 }
@@ -147,7 +172,7 @@ export function runAway(world: World, u: Unit, hq: V2): void {
   const chased = eyes.some((e) => e.def.kind === 'infantry' && dist(e.pos, u.pos) <= ROUT.closeM);
   // Bombs coming down on it: the ground keeps nothing off, it goes on.
   const shelled = burstsNear(world, u.pos, ROUT.shellM, ROUT.shellS, BURST) > 0;
-  if (ROUT_AB.lie && !chased && !shelled && sheltered(world, u, threat, eyes) && lies(world, u, m)) return;
+  if (ROUT_AB.lie && (m.held || !ROUT_AB.lieHeld) && !chased && !shelled && sheltered(world, u, threat, eyes) && lies(world, u, m)) return;
   if (m.to && world.time < m.until && dist(m.to, u.pos) > 4) return moveTo(world, u, m.to);
   m.to = null;
   if (ROUT_AB.hide && !chased && !shelled && m.hides < ROUT.hides) m.to = hidingPlace(world, u, threat, eyes);
@@ -166,7 +191,25 @@ export const brokenPenalty = (t: Unit): number => (ROUT_AB.on && ROUT_AB.steadyF
 export const scatterMul = (u: Unit): number => (ROUT_AB.on && ROUT_AB.scatter && u.routing && u.def.kind === 'infantry' ? Math.max(ROUT.scatterMin, u.hp / u.def.maxHp) : 1);
 
 /** Time a rallied foot squad regroups before it fights again (tacticsFallback.regroup). */
-export const restS = (u: Unit): number => (ROUT_AB.on && ROUT_AB.rest && u.def.kind === 'infantry' ? ROUT.restS : 0);
+export const restS = (u: Unit): number => (!ROUT_AB.on || !ROUT_AB.rest || u.def.kind !== 'infantry' ? 0 : ROUT_AB.ground && memos.get(u)?.held ? ROUT.lostGroundS : ROUT.restS);
+
+/** Is `u` a broken foot unit that holds and denies nothing? */
+export const yields = (u: Unit): boolean => ROUT_AB.on && ROUT_AB.yields && u.routing && u.def.kind !== 'vehicle';
+
+/** The steady enemy foot unit a broken squad surrenders to; null: none is near enough, it runs. */
+export function captorOf(world: World, u: Unit): Unit | null {
+  const inWork = trenchProtection(u) !== null || garrisonCover(u) !== null || coverWorth(world, u, u.pos, u.pos, true) > 0.5;
+  const out = headingTo(u.pos, routPoint(world, u, world.hqPos(u.owner)));
+  let best: Unit | null = null;
+  let bd = Infinity;
+  for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, ROUT.cutM, hostileMask(world, u.owner), SC)) {
+    if (e.hp <= 0 || e.def.kind !== 'infantry' || e.routing || e.moraleState !== 'normal' || !e.primary || e.mounted) continue;
+    const d = dist(e.pos, u.pos);
+    const reach = Math.abs(angleDiff(out, headingTo(u.pos, e.pos))) < (ROUT.cutDeg * Math.PI) / 180 ? ROUT.cutM : inWork ? ROUT.workM : ROUT.overrunM;
+    if (d <= reach && (d < bd || (d === bd && best && e.id < best.id))) { best = e; bd = d; }
+  }
+  return best;
+}
 
 export const letsRunOn = (): boolean => ROUT_AB.on && ROUT_AB.pursuit;
 /** Is `t` a broken squad that is let go once it is out of reach (fireGroups.ts)? */

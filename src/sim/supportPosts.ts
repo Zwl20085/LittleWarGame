@@ -68,6 +68,8 @@ export const SUPPORT = {
    * intent went sector -> axis -> none -> sector within 16 s, with goals 400 - 900 m apart. `false`: as before.
    */
   oneHolder: true,
+  /** The tenure half of it (not taken by the other holder for `tenureS`). OFF: tenure and handover between commands are the command priority mechanism's (unitIntent.transfer); this stays only as the switch to compare with. */
+  holderTenure: false,
   axisNearM: 300,
 };
 
@@ -188,7 +190,7 @@ export function gunTaken(world: World, u: Unit, by: 'sector' | 'axis'): void { i
 /** May `by` take this free gun now? Not within `tenureS` of the other's take. */
 export function gunFree(world: World, u: Unit, by: 'sector' | 'axis'): boolean {
   const t = taken.get(u);
-  return !SUPPORT.on || !SUPPORT.oneHolder || !t || t.by === by || world.time - t.at >= SUPPORT.tenureS;
+  return !SUPPORT.on || !SUPPORT.oneHolder || !SUPPORT.holderTenure || !t || t.by === by || world.time - t.at >= SUPPORT.tenureS;
 }
 export const gunHadHolder = (u: Unit): boolean => taken.has(u);
 

@@ -217,9 +217,21 @@ the only offensive.
   `withdrawSafety` x the time to walk out, or its feed route (`supplyLines.feedRoute`) is within `feedCutM` of an
   arm's head (`log.salientWithdraws`).
 
-**Who may attack while a threat stands (group 2 tuning, 8 seeds a scenario).** `threatLevel` (any confirmed
-threat) holds the fronts' own planner from `DEFENCE.frontsHoldLevel` (2) on, the finish offensive included unless
-the side's army is `finishHoldRatio` (1.5) x its target's (`sectorAxis.frontMayAttack`). The merging of fronts
+**Who may attack while a threat stands.** Group 2 tuning (8 seeds a scenario): `threatLevel` (any confirmed
+threat) held the fronts' own planner from `DEFENCE.frontsHoldLevel` (2) on, the finish offensive included unless
+the side's army is `finishHoldRatio` (1.5) x its target's (`sectorAxis.frontMayAttack`). **Changed in the whole-war
+round (2026-12-24, one war, seed 7, traced with `scripts/lab/trace`; the lab scenes have not been run again on it,
+`axis-river` above all):** in the war every side carried ONE threat record of the whole opposing army (380 - 550
+units) at level 2 for minutes 4 - 14, with a "pocket" of up to 19 of its 19 - 25 sectors; `pressLevel` was 2 or more in
+45 of 48 looks, an operation was alive in 3, no main arm was ever active and 182 of 184 fronts waited. Now the fronts
+read `pressLevel` as the operations do (`DEFENCE.frontsHoldByPress`), and a threat presses only when it is worth
+`pressArmyShare` 0.1 of the side's whole army (`DefenceBoard.army`) AND either outweighs what stands round it
+(`outweighRatio`) or is a dent: 2 sectors wide or 220 m deep as before, at most `pressPocketMaxShare` 0.4 of the
+line, with `pressInShare` 0.08 of `ownAll` standing inside it. A home alarm stops the HQ's operations only for a
+breach or a forecast of `HQ_OPS.homeAlarmShare` 0.1 of the army (`sectorAxis.homeStops`). Same war, 200 - 640 s, with
+the first three rules: `pressLevel` 0 in 36 of 48 looks, a main arm active in 28, 97 of 194 fronts waiting, 11 places
+changed hands. The threat RECORDS, their levels, the reserve and the counter-stroke are unchanged; the merge freeze
+also holds while a reserve is out (`defenceTable.ladderAnswers`). The merging of fronts
 (`theatre.mergeable`) is frozen by `pressLevel`, and the HQ's own operations read `pressLevel` too: only threats that have broken in
 (a pocket) or outweigh what we can bring there by `DEFENCE.outweighRatio` (1.2; not `AXES.pressRatio`, the assault odds of an HQ axis) hold, reduce or recall them; an enemy line that
 merely stands in contact does not. The operational reserve is `opShare` of the free force always
@@ -402,7 +414,23 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   below 0.25 -> 0.10 of its need; the objective up to 1,300 -> 3,000 m deep, carry-on up to 1,000 -> 2,500 m and
   2 -> 6 times; a blocked arm is left 60 -> 150 s (+120) before it is recalled; from 0.4 the quiet blocks of the
   line keep no local reserve. `Task.bold` carries it to the arm. Not scaled: the screens of the sectors themselves,
-  the pincer's table (junction depth, arm share, 240 s): the grand envelopment is its own operation, not built.
+  the pincer's table (junction depth, arm share, 240 s). Also by boldness: the block's width 12 -> 24 columns
+  (`cols`), the share of the body that must be formed before the start 1 -> 0.5 of `AXIS.formBodyShare` (`formShare`:
+  the rest follows as it arrives), and from `frontsGoAt` 0.7 the fronts attack beside the HQ's operations.
+- **The grand envelopment (`envelop.ts`, table `ENVELOP`, first version; off with `BOLD.on` off).** Its own operation
+  class (`AxisOp.kind 'envelop'`), tried before the pincer when the side is `atTotal` 1.8 x its strongest enemy: two
+  entries `minApartM` 700 to `maxApartM` 6,000 m apart on one line, a junction behind the stretch between them
+  (snapped to an enemy place deep enough), each arm `armShare` 0.4 of the free force, contracted leg by leg
+  (tail -> break-in -> junction), both fed. Phases forming, breakthrough, run, junction, sealed, reduction, stand-down
+  (`op.phase`; notes `log.envelop*`, zh and en). At the seal `trappedIn` counts the known enemy in the ring; ring posts
+  and an outer guard stand as shoulder parties; the arms turn inward. One arm lost: the other goes on as a single
+  effort. The threat ladder recalls it only for a threat of `recallMinShare` 0.5 outside the ring
+  (`envelopRecalled`). The defender sees two CONVERGING heads as one pincer up to `DEFENCE.pincerWideApartM` 6,000 m
+  apart. **Measured (lab group `envelop`, single seeds, and 8 seeds at 2 : 1):** it seals (215 s at 3 : 1 on the
+  small map, 370 s at 2.5 : 1 on the wide one) but the ring is nearly EMPTY (0 - 7 trapped; target 40+): the defender
+  goes back or is destroyed frontally first. At 2 : 1 it takes more places (3.9 against 3.1) for fewer losses (4.0
+  against 6.3) and goes less deep (323 against 407 m at 180 s). **Not built:** echelons of its own, asymmetric
+  forms, supply points on the way, the picture for the player (the notes and the fields are there, nothing is drawn).
 - **Compatibility review of 49bad4a (fixed, `tests/review60`).** The plan-time contract prices each class on its own
   grid and speed: each vehicle type, men who wade, men and crews who do not, a towed gun on the truck's grid at the
   towed speed (by hand where no truck has a way or the trip is too short to limber); a route that stops short of the

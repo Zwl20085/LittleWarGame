@@ -624,3 +624,8 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .draw-row .dr-bar i { display: block; height: 100%; background: var(--olive); }
 .draw-row .dr-state { color: var(--ink-muted); white-space: nowrap; }
 .draw-row .dr-btn { padding: 1px 6px; min-height: 0; font-size: var(--fs-s); letter-spacing: 0; }
+/* command priority (orderPriority.ts): low dim, normal plain, high amber, urgent red */
+.draw-row .dr-level { padding: 1px 6px; font-size: var(--fs-s); }
+.draw-row .dr-level.lv-low { opacity: 0.6; }
+.draw-row .dr-level.lv-high { color: #e0b040; border-color: #e0b040; }
+.draw-row .dr-level.lv-urgent { color: #e86050; border-color: #e86050; font-weight: 600; }

@@ -1,3 +1,4 @@
+import { hqLevel, type Level } from './orderPriority';
 import type { Faction, FortKind, Unit } from './types';
 import type { Task, TaskReason, TaskState } from './tasks';
 import type { V2 } from './vec';
@@ -100,6 +101,8 @@ export interface DrawnLine {
   /** Drawn by the player (false: an AI planner's). */
   readonly manual: boolean;
   readonly createdAt: number;
+  /** orderPriority.ts: the command's level (absent: normal); engineers go to the line of the higher level first. */
+  level?: Level;
   state: DrawnLineState;
   reason: DrawnLineReason;
   /** Sites of the template that can be built, and how many are finished. */
@@ -191,11 +194,13 @@ export interface AttackAxisView {
   readonly reason: TaskReason;
   readonly manual: boolean;
   readonly issuedAt: number;
+  /** orderPriority.ts: the command's level (the player's: what he set, default normal; the HQ's: `hqLevel`). */
+  readonly level: Level;
 }
 
 const axisView = (t: Task): AttackAxisView => ({
   id: t.id, points: t.axis ?? [], objective: t.pos ?? t.axis?.[t.axis.length - 1] ?? { x: 0, z: 0 }, force: t.force ?? [], need: t.need,
-  state: t.state, reason: t.reason, manual: !!t.manual, issuedAt: t.issuedAt,
+  state: t.state, reason: t.reason, manual: !!t.manual, issuedAt: t.issuedAt, level: hqLevel(t),
 });
 
 /**

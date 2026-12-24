@@ -22,6 +22,8 @@ import type { World } from '../src/sim/world';
  * converging direction, the pocket's all-round defence and break-out). The map of ops60.test.ts.
  */
 const data = loadGameData();
+/** (the table is read-only to the compiler; the lab's --set writes it the same way) */
+const TUNE = DEFENCE as { frontsHoldByPress: boolean; pressPocketMaxShare: number; pressInShare: number; pressArmyShare: number };
 const W = 4000;
 const D = 1600;
 const ZS = [200, 600, 1000, 1400];
@@ -64,7 +66,7 @@ const axisStep = (world: World, f: Faction, s = 2): void => { world.tick += s * 
 afterEach(() => {
   Object.assign(SECTOR_AB, { on: true, axes: true, pincer: true, oneChooser: true, shoulders: true, pin: true, rings: true, exploit: true, pockets: true });
   DEFENCE_AB.on = true;
-  DEFENCE.frontsHoldByPress = true;
+  TUNE.frontsHoldByPress = true;
 });
 
 /** A confirmed threat opposite the sector at `z`, then a penetration: the sector has given way `back` m and the mass stands inside our line. */
@@ -555,7 +557,7 @@ describe('who may attack while a threat stands (group 2 tuning)', () => {
     // (DEFENCE.frontsHoldByPress, the whole-war round: the fronts read the same level as the HQ's operations, so a
     // line that merely stands opposite holds neither; the rule of group 2 is the switch off)
     expect(frontMayAttack(world, f, front)).toBe(true);
-    DEFENCE.frontsHoldByPress = false;
+    TUNE.frontsHoldByPress = false;
     expect(frontMayAttack(world, f, front)).toBe(false);
     f.command.finishTarget = 1;
     f.command.finisher = true;
@@ -565,14 +567,14 @@ describe('who may attack while a threat stands (group 2 tuning)', () => {
     expect(frontMayAttack(world, f, front)).toBe(true);
     f.command.finisher = false;
     f.command.finishTarget = -1;
-    DEFENCE.frontsHoldByPress = true;
+    TUNE.frontsHoldByPress = true;
     // The HQ may still open an operation of its own.
     f.command.sectors!.axisNextAt = 0;
     thinkAxes(world, f);
     expect(f.command.tasks.list.some((t) => t.kind === 'axis' && t.manual === false && t.mission !== 'counter')).toBe(true);
     // The mass breaks in: now the HQ's own axes are held / recalled too.
-    put(world, foe, { x: s.mid.x - 60, z: s.mid.z });
-    s.shiftM = -225; s.fellAt = world.time; s.holdUntil = world.time + 300;
+    put(world, foe, { x: s.mid.x - 420, z: s.mid.z });
+    s.shiftM = -300; s.fellAt = world.time; s.holdUntil = world.time + 300;
     again(world, f);
     expect(threatsOf(f)[0].pocket.length).toBeGreaterThan(0);
     expect(pressLevel(f)).toBeGreaterThanOrEqual(2);

@@ -27,6 +27,31 @@ export const HQ_OPS = {
   massWithinM: 2000,
   mainShare: 0.6,
   mainMaxUnits: 36,
+  /**
+   * CONCENTRATION (whole-war round 2). While the side is not clearly superior in total (boldness below `concBelowBold`)
+   * the HQ makes ONE main effort instead of a pincer, sized to `concRatio` x EVERYTHING the defender can bring in time:
+   * the known enemy within `concRadiusM` of the entry plus `concReserveShare` of what is known between that and
+   * `concReachM` (his reserve and his neighbours' depth). It may take `concShare` of the free force, `concMaxUnits` at
+   * most, fetched from `concWithinM`; below `concMinRatio` it is not made (a probe instead). The entry is the stretch
+   * where that sum is least (pickAxis). The effort is `concBold` bold (wider block, echelon start, lower go ratio).
+   * Evidence: the breakthrough drill (LABS.md): at 1 : 1 on 1,200 m no attack breaks a commanded defender with a
+   * reserve, the player's arrow included (103 m, 0.25 places); at 2 : 1 the arrow, the ordered single effort and
+   * the HQ's own choice all do (556 - 700 m, 1.75 - 2 places). In the war the HQ sent 2 x 30 at two places, or 36
+   * sized at 1.5 x the enemy known on ONE sector. `concentrate: false`: as before.
+   */
+  concentrate: true,
+  concBelowBold: 0.5,
+  concRatio: 2.2,
+  concMinRatio: 1.6,
+  concRadiusM: 600,
+  concReachM: 1200,
+  concReserveShare: 0.5,
+  concShare: 0.8,
+  concMaxUnits: 90,
+  concWithinM: 3000,
+  concBold: 0.5,
+  /** In the choice of the entry the stretch's sum counts at this share of a sector's known enemy (it is several sectors' worth). */
+  concCostShare: 0.4,
   /** A holding attack: this share of the free force (min / max units), this far forward of its sector's stand line (m), for this long (s). */
   holdingShare: 0.12,
   holdingMin: 3,

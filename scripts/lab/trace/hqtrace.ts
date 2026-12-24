@@ -47,6 +47,8 @@ let next = from;
 let before: Record<string, number> = {};
 const lastPos = new Map<number, { x: number; z: number }>();
 const lastGoal = new Map<number, { x: number; z: number }>();
+const lastSectors = new Map<number, Map<number, { x: number; z: number }>>();
+const lastSector = new Map<number, number>();
 const held = (f: number): number => w.objectives.filter((o) => o.owner === f).length;
 const kindOf = (t: { holding?: string; shoulderOf?: number; screen?: boolean; pin?: boolean; ring?: unknown; reopen?: unknown; reliefOf?: number; pocketId?: number; mission?: string; exploit?: unknown }): string =>
   t.mission === 'counter' ? 'counter' : t.holding ? t.holding : t.screen ? 'screen' : t.pin ? 'pin' : t.shoulderOf !== undefined ? 'shoulder' : t.ring ? 'ring' : t.reopen ? 'reopen' : t.reliefOf !== undefined ? 'relief' : t.pocketId !== undefined ? 'pocket' : t.exploit ? 'exploit' : 'MAIN';
@@ -111,6 +113,18 @@ while (w.time < until && !w.result) {
       say(`    axis #${t.id} ${t.manual === false ? kindOf(t) : 'ARROW'} ${t.state}${t.reason ? `/${t.reason}` : ''} ${force.length}u of ${t.need} bold ${(t.bold ?? 0).toFixed(2)} age ${Math.round(w.time - t.issuedAt)} len ${tail && head ? Math.round(Math.hypot(head.x - tail.x, head.z - tail.z)) : 0} togo ${c && head ? Math.round(Math.hypot(head.x - c.x, head.z - c.z)) : -1} party ${s ? `${s.posture}/${s.mode}/${s.reason.replace('reason.', '')}` : '-'} holds [${(t.holds ?? []).join(',')}] leg ${t.leg ?? 1}/${(t.axis?.length ?? 2) - 1}${t.hold ? ' WAITS' : ''}${t.stay ? ' stay' : ''}${t.reached ? ' reached' : ''}`);
     }
     say(`    fronts: ${f.fronts.map((s) => `${s.id}:${s.order.kind}/${s.posture}/${s.mode}/${s.reason.replace('reason.', '')}/${us.filter((u) => u.frontId === s.id).length}u${frontMayAttack(w, f, s) ? '' : ' WAITS'}`).join(' ')}`);
+    // the sector line since the last sample: sectors new / gone, stand middles moved over 80 m, mean move, units that changed sector
+    const was = lastSectors.get(f.id) ?? new Map<number, { x: number; z: number }>();
+    const nowS = new Map(secs.map((x) => [x.id, { ...x.standMid }]));
+    let moved = 0;
+    let sum = 0;
+    for (const [id, p] of nowS) { const q = was.get(id); if (!q) continue; const dd = Math.hypot(p.x - q.x, p.z - q.z); sum += dd; if (dd > 80) moved++; }
+    const kept = [...nowS.keys()].filter((id) => was.has(id)).length;
+    let changed = 0;
+    let had = 0;
+    for (const u of inf) { const sid = u.intent?.owner === 'sector' ? u.intent.missionId : -1; const o = lastSector.get(u.id); if (o !== undefined && o >= 0) { had++; if (sid !== o) changed++; } lastSector.set(u.id, sid ?? -1); }
+    lastSectors.set(f.id, nowS);
+    say(`    sector line: ${secs.length} sectors, ${nowS.size - kept} new, ${was.size - kept} gone, ${moved} moved over 80 m (mean ${Math.round(sum / Math.max(1, kept))} m); of ${had} squads a sector held ${changed} are no longer in the same one`);
     const d = f.command.defence;
     say(`    reserves: ${(d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ') || '-'}`);
   }

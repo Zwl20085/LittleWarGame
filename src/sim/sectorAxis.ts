@@ -1,3 +1,4 @@
+import { hqLevel } from './orderPriority';
 import { deckShare } from './crossingTable';
 import { NECK, neckOf, shouldersWanted, depthAffordable } from './neck';
 import { hostileMask } from './spatial';
@@ -357,7 +358,14 @@ const fed = (world: World, f: Faction, tail: V2): boolean => world.map.roads.len
 
 interface AxisPick { tail: V2; head: V2; score: number; sector: Sector; enemy: number; owner: number }
 
-function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: number = AXES.targetMaxM, not?: ReadonlySet<number>): AxisPick | null {
+/** What the defender can bring against an entry at sector `s` in time (HQ_OPS.concentrate): the known enemy within concRadiusM of the ground before it, and a share of what is known beyond that out to concReachM. */
+export function concEnemy(world: World, f: Faction, s: Sector): number {
+  const at = shifted(s, s.standMid, 250);
+  const near = strengthAt(world, f.id, at, HQ_OPS.concRadiusM);
+  return near + Math.max(0, strengthAt(world, f.id, at, HQ_OPS.concReachM) - near) * HQ_OPS.concReserveShare;
+}
+
+function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: number = AXES.targetMaxM, not?: ReadonlySet<number>, wide = false): AxisPick | null {
   const heads: { pos: V2; owner: number }[] = [];
   // (not an enemy capital, nor a place in its siege ring: a capital is taken by the fronts' siege, which counts fronts)
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
@@ -375,6 +383,7 @@ function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: numbe
   const all = sectorsOf(f) as readonly Sector[];
   const meanEnemy = all.reduce((n, s) => n + s.enemy, 0) / Math.max(1, all.length);
   const feeds = new Map<string, FeedRoute>();
+  const wideOf = new Map<number, number>();
   for (const s of all) {
     if (s.threat === 2 || s.lineId !== null || s.state === 'unmanned' || not?.has(s.id)) continue;
     const tail = shifted(s, s.standMid, -AXES.tailBackM);
@@ -389,7 +398,9 @@ function pickAxis(world: World, f: Faction, live: readonly Task[], reachM: numbe
         // The weak sector: the known enemy opposite the entry costs as the enemy at the head does; a sector a probe
         // found weak, a head on the road that feeds the enemy opposite, and an entry with a crossing (a flank over
         // the river where he does not expect the weight) count nearer.
-        score += s.enemy * AXES.enemyCostM;
+        // (concentration: the stretch, not the one sector — everything he can bring to it)
+        if (wide) { let w = wideOf.get(s.id); if (w === undefined) wideOf.set(s.id, (w = concEnemy(world, f, s))); score += w * AXES.enemyCostM * HQ_OPS.concCostShare; }
+        else score += s.enemy * AXES.enemyCostM;
         const pr = b?.probes?.[s.id];
         if (pr && world.time - pr.at <= HQ_OPS.probeFreshS && pr.enemy <= meanEnemy * HQ_OPS.probeWeakRatio) score -= HQ_OPS.probeBonusM;
         if (s.river === 'crossing') score -= HQ_OPS.flankBonusM;
@@ -1060,6 +1071,13 @@ function stuck(world: World, f: Faction, b: NonNullable<Faction['command']['sect
   return reaim(world, f, b, t, live, us, new Set(t.sectorId === undefined ? [] : [t.sectorId]), enemy, 'mainRedirected');
 }
 
+/** The concentrated effort: units for concRatio x what the defender can bring, `cap` at most; null below concMinRatio. */
+function concFor(enemyV: number, unitV: number, cap: number): { units: number; ratio: number } | null {
+  const units = Math.max(AXES.minUnits, Math.min(cap, Math.ceil((enemyV * HQ_OPS.concRatio) / Math.max(1, unitV))));
+  const ratio = enemyV > 0 ? (units * unitV) / enemyV : Infinity;
+  return ratio >= HQ_OPS.concMinRatio ? { units, ratio } : null;
+}
+
 /** Sectors on which a confirmed mass of the enemy stands (a threat of the ladder with at least HQ_OPS.headOnUnits known units). */
 function massedOn(f: Faction): Set<number> {
   const out = new Set<number>();
@@ -1149,22 +1167,28 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
       const big = planEnvelop(world, f, force);
       if (big && openEnvelop(world, f, big)) { opened(); return; }
     }
-    if (!local && SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
+    // (HQ_OPS.concentrate: not clearly superior in total, ONE effort at 2 : 1 on its stretch, no pincer of two arms at 1 : 1)
+    const conc = HQ_OPS.concentrate && !local && mains.length === 0 && B < HQ_OPS.concBelowBold;
+    if (!conc && !local && SECTOR_AB.pincer && mains.length === 0 && !b.ops.some((o) => o.state !== 'done' && o.state !== 'failed')) {
       const plan = planPincer(world, f, force);
       if (plan && openPincer(world, f, plan)) { opened(); return; }
     }
     // (not where he is seen to mass: HQ_OPS.headOn)
-    const p = pickAxis(world, f, mains, local ? HQ_OPS.contractReachM : bold('targetMaxM', B), HQ_OPS.headOn ? massedOn(f) : undefined);
+    const p = pickAxis(world, f, mains, local ? HQ_OPS.contractReachM : bold('targetMaxM', B), HQ_OPS.headOn ? massedOn(f) : undefined, conc);
     if (!p) countSector('axisIdle:noPick');
     else {
-      const pool = force.filter((u) => dist(u.pos, p.tail) <= bold('massWithinM', B)).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
+      const pool = force.filter((u) => dist(u.pos, p.tail) <= (conc ? Math.max(HQ_OPS.concWithinM, bold('massWithinM', B)) : bold('massWithinM', B))).sort((x, y) => dist(x.pos, p.tail) - dist(y.pos, p.tail) || x.id - y.id);
       // (a decided flank: the force at hand is flankRatio x what is known on the stretch)
       // (nothing known on the stretch is not a flank: unknown is not empty)
       const stretch = p.enemy > 0 ? valueOfForce(pool) / p.enemy : 0;
-      const Bm = BOLD.on && stretch >= BOLD.flankRatio && boldTotal(world, f) >= 1 ? Math.max(B, BOLD.flankBold) : B;
-      const cap = Math.min(Math.round(bold('mainMaxUnits', Bm)), Math.ceil(force.length * bold('mainShare', Bm)), pool.length);
+      const Bf = BOLD.on && stretch >= BOLD.flankRatio && boldTotal(world, f) >= 1 ? Math.max(B, BOLD.flankBold) : B;
+      const Bm = conc ? Math.max(Bf, HQ_OPS.concBold) : Bf;
+      const cap = conc ? Math.min(HQ_OPS.concMaxUnits, Math.ceil(force.length * HQ_OPS.concShare), pool.length)
+        : Math.min(Math.round(bold('mainMaxUnits', Bm)), Math.ceil(force.length * bold('mainShare', Bm)), pool.length);
       const unitV = valueOfForce(pool.slice(0, Math.max(1, cap))) / Math.max(1, Math.min(cap, pool.length));
-      const m = cap >= AXES.minUnits ? massFor(p.enemy, unitV, cap, cap) : null;
+      const stretchEnemy = conc ? Math.max(p.enemy, concEnemy(world, f, p.sector)) : p.enemy;
+      const m = cap < AXES.minUnits ? null : conc ? concFor(stretchEnemy, unitV, cap) : massFor(p.enemy, unitV, cap, cap);
+      if (conc) countSector(m ? 'concentrated' : 'concRefused');
       if (!m) { countSector('axisRefused:noSuperiority'); weak = true; }
       else {
         const con = routeContract(world, p.tail, p.head, pool.slice(0, m.units), f);
@@ -1246,7 +1270,7 @@ function axisGuns(world: World, f: Faction): void {
         .sort((p, q) => dist(p.pos, tail) - dist(q.pos, tail) || p.id - q.id);
       for (const u of free.slice(0, SUPPORT.axisGuns - have)) {
         if (u.intent) transfer(u, null, 'axisGun');
-        if (!transfer(u, { owner: 'axis', missionId: t.id, goal: { ...u.pos }, stance: 'march', mayHalt: 'free', successM: 20 }, 'axis')) continue;
+        if (!transfer(u, { owner: 'axis', missionId: t.id, goal: { ...u.pos }, stance: 'march', mayHalt: 'free', successM: 20, level: hqLevel(t), orderAt: t.issuedAt }, 'axis')) continue;
         reg.set(u.id, { task: t.id, goal: { ...u.pos }, set: false });
         gunTaken(world, u, 'axis');
         countSector('axisGunJoined');

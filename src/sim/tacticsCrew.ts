@@ -1,3 +1,4 @@
+import { reflex } from './orderPriority';
 import { shiftPost } from './crewai';
 import { moveTo } from './movement';
 import { goToGround, displacement } from './tacticsFire';
@@ -26,14 +27,15 @@ export function crewReact(world: World, u: Unit, s: Front, sn: Sense): boolean {
   applyPosture(u, sn);
   goToGround(world, u, sn, threat);
   const m = moves.get(u);
-  if (m && world.time < m.until && dist(u.pos, m.dest) > 6) {
+  // (orderPriority.ts: one reflex at a time; a crew marching back on an order is not sent sideways and back again)
+  if (m && world.time < m.until && dist(u.pos, m.dest) > 6 && reflex(u, 'shellfire', world.time)) {
     moveTo(world, u, m.dest);
     u.status = 'status.displacing';
     return true;
   }
   if (m) moves.delete(u); // there (or given up): another order may take it on, it is not called back
   const p0 = displacement(world, u, threat);
-  if (!p0) return false;
+  if (!p0 || !reflex(u, 'shellfire', world.time)) return false;
   const p = heightKept(world, u, p0);
   shiftPost(world, u, p);
   moves.set(u, { dest: p, until: world.time + DISPLACE_MAX_S });

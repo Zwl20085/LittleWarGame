@@ -108,9 +108,10 @@ export function layCounter(world: World, f: Faction, b: FireBoard, t: Battery, u
     if (m) m.until = Math.min(m.until, now);
     const home = world.hqPos(f.id);
     const h = headingTo(here, home);
-    const p = standsAt(world, f, { x: here.x + Math.cos(h) * C.fallBackM, z: here.z + Math.sin(h) * C.fallBackM }, null) ?? here;
+    let p: V2 | null = null;
+    for (const k of [1, 0.75, 0.5]) p ??= standsAt(world, f, { x: here.x + Math.cos(h) * C.fallBackM * k, z: here.z + Math.sin(h) * C.fallBackM * k }, null);
     t.calmAt = now + C.calmS;
-    go(p, undefined, 'withdraw');
+    go(p ?? here, undefined, 'withdraw');
     return;
   }
   if (now < (t.calmAt ?? 0) || missionOf(b, t.mission)) return;

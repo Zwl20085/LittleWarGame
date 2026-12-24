@@ -302,6 +302,8 @@ export function pressLevel(f: HasDefence): number {
   const floor = (f.command.defence?.army ?? 0) * DEFENCE.pressArmyShare;
   return threatsOf(f).reduce((m, t) => (t.strength >= floor && (dent(t) || t.strength >= Math.max(1, t.ownAll) * DEFENCE.outweighRatio) ? Math.max(m, t.level) : m), 0);
 }
+/** Is an operational reserve of the side out answering a threat (committed behind it, or on a counter-stroke)? theatre.mergeable: no front is merged then, whatever pressLevel reads. */
+export const ladderAnswers = (f: HasDefence): boolean => !!f.command.defence?.reserves.some((r) => r.units.length > 0 && (r.state === 'committed' || r.state === 'counter'));
 /** The level that holds the fronts' own planner (sectorAxis.frontMayAttack). */
 export const frontsHoldLevel = (f: HasDefence): number => (DEFENCE.frontsHoldByPress ? pressLevel(f) : threatLevel(f));
 

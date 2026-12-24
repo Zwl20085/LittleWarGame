@@ -1,3 +1,4 @@
+import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
 import { cancelAxisTask, openAxisTask } from '../drawnAxis';
 import { assignLineEngineers, cancelDefenceLine, openDefenceLine } from '../drawnLines';
@@ -6,7 +7,7 @@ import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, validUnitIds } from './shared';
 
-type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' }>;
+type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' | 'setPriority' }>;
 
 /**
  * 6.0 drawn orders (docs/V6_DESIGN.md 3.2): the player's side of drawnLines.ts / drawnAxis.ts. The handlers only check
@@ -32,7 +33,8 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'drawAttackArrow': {
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
-      const r = openAxisTask(w, f, { points: c.points, unitIds: c.unitIds && c.unitIds.length > 0 ? c.unitIds : undefined, manual: true });
+      if (c.level !== undefined && !isLevel(c.level)) return fail('BAD_VALUE');
+      const r = openAxisTask(w, f, { points: c.points, unitIds: c.unitIds && c.unitIds.length > 0 ? c.unitIds : undefined, manual: true, level: c.level });
       if (!r.ok) return fail(r.reason);
       return r.skipped > 0 ? { ok: true, skipped: { of: r.task.need + r.skipped, routing: 0, unreachable: r.skipped } } : OK;
     }
@@ -48,6 +50,31 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
       fireBoard(f).auto = c.on;
       if (!c.on) for (const m of fireBoard(f).missions) if (m.kind !== 'player') cancelMission(w, f, m.id);
       return OK;
+    case 'setPriority': {
+      // (the player's own commands only: the HQ sets the levels of its operations itself)
+      if (!Number.isInteger(c.id) || !isLevel(c.level)) return fail('BAD_VALUE');
+      if (c.target === 'arrow') {
+        const t = f.command.tasks.list.find((x) => x.id === c.id && x.kind === 'axis' && x.manual);
+        if (!t) return fail('NO_ORDER');
+        t.level = c.level;
+        // (its units carry the level: the door compares it when another command asks for them)
+        for (const id of t.force ?? []) { const u = w.unitAlive(id); if (u?.intent && u.intent.missionId === t.id) u.intent.level = c.level; }
+        return OK;
+      }
+      if (c.target === 'line') {
+        const l = f.drawn?.lines.find((x) => x.id === c.id && x.manual);
+        if (!l) return fail('NO_ORDER');
+        l.level = c.level;
+        return OK;
+      }
+      if (c.target === 'barrage') {
+        const m = f.command.fire?.missions.find((x) => x.id === c.id && x.kind === 'player');
+        if (!m) return fail('NO_ORDER');
+        m.level = c.level;
+        return OK;
+      }
+      return fail('BAD_VALUE');
+    }
     case 'cancelAttackArrow':
       if (!Number.isInteger(c.taskId)) return fail('BAD_VALUE');
       return cancelAxisTask(w, f, c.taskId) ? OK : fail('NO_ORDER');

@@ -1,3 +1,4 @@
+import { nextLevel, type Level } from '../sim/orderPriority';
 import { AXIS } from '../sim/drawnAxis';
 import { layoutDefenceLine, lineSide, templateAvailable, type LineLayout } from '../sim/drawnLines';
 import { attackAxes, DEFENCE_TEMPLATES, DRAWN, polyDist, polyLength, type AttackAxisView, type DefenceTemplate, type DrawnLine } from '../sim/drawnOrders';
@@ -594,6 +595,12 @@ export class DrawTools {
     ];
   }
 
+  /** Command priority (orderPriority.ts): the level of one of the player's commands; one click takes it to the next (low, normal, high, urgent, low ...). */
+  private levelBtn(target: 'arrow' | 'line' | 'barrage', id: number, level: Level | undefined, disabled = false): HTMLElement {
+    const lv = level ?? 'normal';
+    return h('button', { class: `btn dr-btn dr-level lv-${lv}`, title: t('prio.tip'), disabled, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'setPriority', target, id, level: nextLevel(lv) }); this.sig = ''; } }, t(`prio.${lv}`));
+  }
+
   private fireRows(fires: readonly FireMission[], auto: boolean): HTMLElement[] {
     const d = this.ctx.renderer.drawn;
     const out: HTMLElement[] = [h('div', { class: 'title small' }, t('draw.fires'), h('span', { class: 'num draw-n' }, String(fires.length)))];
@@ -603,6 +610,7 @@ export class DrawTools {
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''}`, onclick: () => { d.selected = { kind: 'barrage', id: m.id }; this.sig = ''; this.ctx.renderer.rig.lookAt((m.shape.a.x + m.shape.b.x) / 2, (m.shape.a.z + m.shape.b.z) / 2); } },
         h('span', { class: 'dr-name' }, t(`draw.fire.${m.kind}`)),
         h('span', { class: 'dr-state' }, m.state === 'waiting' ? t('draw.fireWaiting') : t('draw.fireLeft', { n: Math.max(0, m.rounds - m.fired) })),
+        ...(m.kind === 'player' ? [this.levelBtn('barrage', m.id, m.level)] : []),
         h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: m.id }); this.sig = ''; } }, t('draw.cancel'))));
     }
     if (FIRE_AB.hq) out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));
@@ -622,6 +630,7 @@ export class DrawTools {
         h('span', { class: 'dr-name' }, `#${l.id} ${t('draw.rowLine', { tpl: t(`draw.tpl.${l.template}`), built: l.built, sites: l.sites })}`),
         h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round((l.built / Math.max(1, l.sites)) * 100)}%` })),
         h('span', { class: 'dr-state' }, state),
+        ...(l.manual ? [this.levelBtn('line', l.id, l.level)] : []),
         h('button', { class: 'btn dr-btn', title: t('draw.assignTip'), disabled: eng.length === 0 || l.state === 'done', onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'assignLineEngineers', lineId: l.id, unitIds: eng }); } }, t('draw.assign')),
         h('button', { class: 'btn dr-btn', title: t('draw.cancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelDefenceLine', lineId: l.id }); this.sig = ''; } }, t('draw.cancel'))));
     }
@@ -633,6 +642,7 @@ export class DrawTools {
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''} s-${a.state}`, onclick: () => { d.selected = { kind: 'arrow', id: a.id }; this.sig = ''; look(a.objective); } },
         h('span', { class: 'dr-name' }, t('draw.rowArrow', { n: a.id, units: a.force.length })),
         h('span', { class: 'dr-state' }, this.axisState(a)),
+        a.manual ? this.levelBtn('arrow', a.id, a.level, over) : h('span', { class: `dr-level lv-${a.level}`, title: t('prio.hqTip') }, t(`prio.${a.level}`)),
         h('button', { class: 'btn dr-btn', title: t('draw.recallTip'), disabled: over, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelAttackArrow', taskId: a.id }); this.sig = ''; } }, t('draw.recall'))));
     }
     if (d.pending.length > 0) out.push(h('div', { class: 'small' }, t('draw.pending')));

@@ -1,4 +1,5 @@
 import { claim } from './unitIntent';
+import type { Level } from './orderPriority';
 import { REAR_FORCE } from './rearTable';
 import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -34,6 +35,8 @@ export interface Task {
   risk: number;
   state: TaskState;
   reason: TaskReason;
+  /** orderPriority.ts: the command's level when somebody set it (the player with `setPriority`, an HQ planner); absent: `hqLevel(t)` says (the player's: normal). */
+  level?: Level;
   /** Who runs it: the HQ's ordinary planners, or the standing SECURE-REAR task. */
   owner: 'hq' | 'rear' | 'front';
   readonly issuedAt: number;

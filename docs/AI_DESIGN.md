@@ -353,7 +353,10 @@ weapon lost its sector whenever its front's planner read `push` and its seat was
 seats: `supportPosts.keeps`, `SectorBoard.supSeats`); a held reserve laid all its posts again whenever its roll
 changed (`HQ_OPS.reserveKeepsPosts`). Axiom 8 (one table): what holds an assault back reads one figure
 (`hqOps.BOLD`). Axiom 7 (contracts): the contract's classes are the navigation's own (`riverProfile.wadesFords`,
-`tow.ts`), and an `ok` route that stops short is not a way. Stage E 4.3 is built (`supportPosts.ts`). Where a
+`tow.ts`), and an `ok` route that stops short is not a way. Stage E 4.3 is built (`supportPosts.ts`). Whole-war round
+(2026-12-24): what stops a side's own attacks is weighed against its whole army (`defenceTable.pressLevel`, the
+fronts read it too; `HQ_OPS.homeAlarmShare`), an AT gun has one holder at a time across sectors and axes
+(`SUPPORT.oneHolder`), the grand envelopment is a first version (`envelop.ts`; V6_DESIGN 3.5). Where a
 crew stands has one owner: the mission gives the post, the crew its own place near it (`crewHold.crewStand`). Still
 open: `homeguard.ts` adds a refused unit to its guards; the grand envelopment. Tests:
 `tests/support60.test.ts`, `tests/review60.test.ts`.

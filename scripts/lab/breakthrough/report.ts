@@ -154,6 +154,7 @@ ${chart('溃逃 / 被压制(pinned) / 侧翼调入突破口的守军 / 战壕内
 <p>目标变化 ${f0(avg(rs.map((r) => r.goalChanges)))} 次，其中跳变 &gt;${BT.jumpM} m：${f0(avg(rs.map((r) => r.jumps)))} 次（${f0(avg(rs.map((r) => r.jumpsPerUnitMin)), 2)} 次/单位/分钟）。归属变化：${sumMaps(rs.map((r) => r.ownerChanges)).slice(0, 8).map(([k, v]) => `${esc(k)} ${f0(v, 1)}`).join('，') || '无'}。</p>
 ${jumps.length ? tableHtml(['谁下的跳变（归属 | 调用处 file:line）', '次/局'], jumps.map(([k, v]) => [esc(k), f0(v, 1)])) : ''}
 ${seg(`进攻方轴线任务状态（种子 ${r0.seed}）`, r0.tasks)}
+<table><tr><th>任务</th><th>类型</th><th>下达 s</th><th>展开(active) s</th><th>结束 s</th><th>下达时兵力</th><th>结束时兵力</th><th>结局</th></tr>${(r0.taskEnds ?? []).map((e) => `<tr><td>#${e.id}</td><td>${esc(e.what)}</td><td>${e.from}</td><td>${Number.isNaN(e.activeAt) ? '-' : e.activeAt}</td><td>${e.to}</td><td>${e.units0}</td><td>${e.unitsEnd}</td><td>${esc(e.end)}</td></tr>`).join('')}</table>
 <h4>防守方</h4>
 <p>识别威胁：第 ${f0(avg(rs.map((r) => r.threatS)))} s；预备队开始移动：${f0(avg(rs.map((r) => r.reserveStartS)))} s；预备队开火：${f0(avg(rs.map((r) => r.reserveFireS)))} s；反击次数 ${f0(avg(rs.map((r) => r.counters)), 1)}。溃逃事件/局：守方 ${routBy(1)}；攻方 ${routBy(0)}。</p>
 ${seg(`防守方阶梯（种子 ${r0.seed}）`, r0.defence)}
@@ -220,10 +221,11 @@ ${rows.map(block).join('\n')}</html>`;
     ...Object.entries(x.stuckAt).flatMap(([st, mm]) => Object.entries(mm).map(([k, v]) => [r.name, x.seed, `stuck at ${st}`, k, v])),
     ...(x.follow ? Object.entries(x.follow.reasons).map(([k, v]) => [r.name, x.seed, 'second echelon after the gap', k, v]) : []),
   ]))));
-  const sk = Object.keys(rows[0].rs[0].series[0] ?? { t: 0 });
+  const sk = [...new Set(rows.flatMap((r) => Object.keys(r.rs[0]?.series[0] ?? { t: 0 })))];
   writeFileSync(`${dir}/series.csv`, csv(['scenario', 'seed', ...sk], rows.flatMap((r) => r.rs.flatMap((x) => x.series.map((s) => [r.name, x.seed, ...sk.map((k) => (s as unknown as Record<string, number>)[k])])))));
   writeFileSync(`${dir}/jumps.csv`, csv(['scenario', 'seed', 't', 'unit', 'class', 'owner', 'fromX', 'fromZ', 'toX', 'toZ', 'm', 'by'], rows.flatMap((r) => r.rs.flatMap((x) => x.jumpList.map((j) => [r.name, x.seed, j.t, j.unit, j.cls, j.owner, j.from[0], j.from[1], j.to[0], j.to[1], j.m, j.by])))));
   writeFileSync(`${dir}/jumpsBy.csv`, csv(['scenario', 'seed', 'ownerAndCaller', 'jumps'], rows.flatMap((r) => r.rs.flatMap((x) => Object.entries(x.jumpsBy).map(([k, v]) => [r.name, x.seed, k, v])))));
+  writeFileSync(`${dir}/taskEnds.csv`, csv(['scenario', 'seed', 'task', 'what', 'orderedS', 'activeS', 'endS', 'unitsAtOrder', 'unitsAtEnd', 'need', 'end'], rows.flatMap((r) => r.rs.flatMap((x) => (x.taskEnds ?? []).map((e) => [r.name, x.seed, e.id, e.what, e.from, e.activeAt, e.to, e.units0, e.unitsEnd, e.need, e.end])))));
   writeFileSync(`${dir}/tasks.csv`, csv(['scenario', 'seed', 'who', 'fromS', 'toS', 'state'], rows.flatMap((r) => r.rs.flatMap((x) => [...x.tasks.map((s) => [r.name, x.seed, 'attacker axis tasks', s.from, s.to, s.label]), ...x.defence.map((s) => [r.name, x.seed, 'defender ladder', s.from, s.to, s.label])]))));
   writeFileSync(`${dir}/routs.csv`, csv(['scenario', 'seed', 't', 'side', 'class', 'x', 'z', 'cause'], rows.flatMap((r) => r.rs.flatMap((x) => x.routs.map((o) => [r.name, x.seed, o.t, o.side, o.cls, o.x, o.z, o.cause])))));
   writeFileSync(`${dir}/damage.csv`, csv(['scenario', 'seed', 'side', 'class', 'victimClass', 'damage', 'kills'], rows.flatMap((r) => r.rs.flatMap((x) => Object.entries(x.damage).map(([k, v]) => { const [a, b, c] = k.split('|'); return [r.name, x.seed, a, b, c, v[0], v[1]]; })))));

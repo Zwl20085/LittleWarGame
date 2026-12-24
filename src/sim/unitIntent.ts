@@ -1,3 +1,4 @@
+import { clearReflex, mayTake, ORDER_COUNT, ORDER_PRIORITY, tenureHolds, type Level } from './orderPriority';
 import { sectorHeld, sectorScreen } from './sectorTable';
 import type { V2 } from './vec';
 
@@ -31,6 +32,11 @@ export interface UnitIntent {
   facing: number | null;
   /** deliberate: it waits for support and for its group (the default); fast: it does not wait after a check and marches in column when no enemy is near (a pursuit, an exploitation, a reserve on its way). */
   tempo: 'deliberate' | 'fast';
+  /** orderPriority.ts: the level of the command this unit is on (absent: normal), since when the mission has it (game s), when that command was given, and whom it was taken from (`owner#mission`; absent: from nobody). */
+  level?: Level;
+  since?: number;
+  orderAt?: number;
+  from?: string;
 }
 
 /** Who may take a unit from whom: the higher number wins; equal does not. The player's direct order beats all: a unit under one is struck off by its mission at that mission's next look. */
@@ -107,7 +113,15 @@ export function transfer<U extends Owned>(u: U, to: Omit<UnitIntent, 'holdUntil'
   const cur = u.intent;
   if (to) {
     if (u.manual || u.hp <= 0) return false;
-    if (cur && (cur.owner !== to.owner || cur.missionId !== to.missionId) && OWNER_PRIORITY[cur.owner] >= OWNER_PRIORITY[to.owner]) return false;
+    if (cur && (cur.owner !== to.owner || cur.missionId !== to.missionId)) {
+      // orderPriority.ts, THE comparison: band, then level, then the older command keeps the unit; and tenure
+      if (!mayTake({ band: OWNER_PRIORITY[to.owner], level: to.level, at: to.orderAt }, { band: OWNER_PRIORITY[cur.owner], level: cur.level, at: cur.orderAt })) return false;
+      // (a higher BAND takes at once; tenure holds only against a command of the same band that wins by its level)
+      if (OWNER_PRIORITY[cur.owner] === OWNER_PRIORITY[to.owner]) {
+        if (tenureHolds(to.owner, to.level, cur.since ?? -1e9, ownNow)) { ORDER_COUNT.tenureRefused++; return false; }
+        ORDER_COUNT.levelTakes++;
+      }
+    }
     // An engineer at work: a mission of the same or a lower priority does not get it; a higher one has the job dropped.
     // (a mission's own engineer given an errand by that mission keeps both: the mission's renewals pass)
     const w = worksOf(u);
@@ -118,6 +132,7 @@ export function transfer<U extends Owned>(u: U, to: Omit<UnitIntent, 'holdUntil'
   }
   const changes = !!cur && (!to || cur.owner !== to.owner || cur.missionId !== to.missionId);
   if (changes) {
+    if (ownNow - (cur!.since ?? -1e9) < ORDER_PRIORITY.tenureS) ORDER_COUNT.shortStays++;
     // (the intent is gone before the loser is told: its own clean-up may ask who owns the unit)
     u.intent = undefined;
     OWN_COUNT.released++;
@@ -130,7 +145,12 @@ export function transfer<U extends Owned>(u: U, to: Omit<UnitIntent, 'holdUntil'
     return true;
   }
   if (!cur || changes) OWN_COUNT.transfers++;
-  u.intent = { successM: 30, mayHalt: 'free', holdUntil: 0, facing: null, tempo: 'deliberate', ...to, goal: { ...to.goal } };
+  // (a renewal by the unit's own mission keeps since when it has it and from whom; a handover goes from owner to owner)
+  const kept = cur && !changes;
+  u.intent = {
+    successM: 30, mayHalt: 'free', holdUntil: 0, facing: null, tempo: 'deliberate', ...to, goal: { ...to.goal },
+    since: kept ? cur.since ?? ownNow : ownNow, from: kept ? cur.from : changes ? `${cur!.owner}#${cur!.missionId}` : undefined,
+  };
   sectorHeld.add(u);
   // (a sector keeps its own roll of who is its SCREEN: squads above the screen may be drawn on by the attack force)
   if (to.owner !== 'sector') sectorScreen.add(u);
@@ -164,6 +184,7 @@ export function takeNamed<U extends Owned>(u: U): void {
 
 /** The player gives `u` a direct order: whatever mission holds it is told at once (commands/units.ts). */
 export function playerTakes<U extends Owned>(u: U): void {
+  clearReflex(u);
   if (u.intent) transfer(u, null, 'player');
   releaseWorks(u, 'player');
 }
@@ -183,6 +204,22 @@ export function auditOwned<U extends Owned & { opRole: string; spearhead: unknow
   OWN_COUNT.takenWithoutTransfer++;
   transfer(u, null, 'takenWithoutTransfer');
 }
+
+/**
+ * What the unit panel shows of the door (snapshot.ts packs it into one number and two more): the band of who commands the
+ * unit now (0: its front), the level, the mission, since when, and the band it was taken from (0: nobody).
+ */
+export interface OrderView { band: number; level: number; mission: number; since: number; from: number }
+export const bandName = (band: number): string => (Object.keys(OWNER_PRIORITY) as (keyof typeof OWNER_PRIORITY)[]).find((k) => OWNER_PRIORITY[k] === band) ?? 'front';
+export function orderView(u: Owned): OrderView {
+  if (u.manual) return { band: OWNER_PRIORITY.player, level: 1, mission: -1, since: -1, from: 0 };
+  const i = u.intent;
+  if (!i) { const w = worksOf(u); return { band: w ? OWNER_PRIORITY[w] : 0, level: 1, mission: -1, since: -1, from: 0 }; }
+  const from = i.from ? OWNER_PRIORITY[i.from.split('#')[0] as MissionOwner] ?? 0 : 0;
+  return { band: OWNER_PRIORITY[i.owner], level: ORDER_PRIORITY.level[i.level ?? 'normal'], mission: i.missionId, since: i.since ?? -1, from };
+}
+export const packOrder = (v: OrderView): number => v.band + 1000 * v.level + 10000 * v.from;
+export const unpackOrder = (n: number, mission: number, since: number): OrderView => ({ band: n % 1000, level: Math.floor(n / 1000) % 10, from: Math.floor(n / 10000), mission, since });
 
 /** The owner as a number, for state hashes (0: none). */
 export const ownerCode = (u: { intent?: UnitIntent }): number => (u.intent ? OWNER_PRIORITY[u.intent.owner] : 0);

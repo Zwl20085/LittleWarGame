@@ -359,6 +359,26 @@ crossing), no fire on the burning fronts (a unit in a firefight takes nothing fr
 game: the lab's burn does not set that state), no town stocks nearer the front, no losses of trucks
 to raids. Sizes are capped (320 units command, 480 supply) to keep a run in seconds.
 
+**Added in the whole-war round.** Switches: `BOLD.cols`, `BOLD.formShare`, `BOLD.frontsGoAt=9` (the fronts never
+go beside the operations), `SUPPORT.atPlace`, `SUPPORT.oneHolder`, `BYPASS.marchThrough` (off: measured worse),
+`ENVELOP.on`, `ENVELOP.atTotal`, `DEFENCE.pressPocketMaxShare=0`, `DEFENCE.pressInShare=0`, `DEFENCE.pressArmyShare=0`,
+`DEFENCE.frontsHoldByPress`, `HQ_OPS.homeAlarmShare=0` (each of the last five: as before the round). Scenarios:
+`line-3to1-depth` (file `long.json`: 120 against 30 forward and 10 in a second position), group `envelop`
+(`envelop.json`: `envelop-3to1`, `envelop-wide-25` on the map `wide` 4,400 x 3,200 m with 11 villages a side,
+`envelop-wide-parity`, which must show `envOpened 0`). Result fields: `pen120`, `pen180`, `takenS`, `taken180`,
+`envOpened`, `envSealedS`, `envTrapped`, `envLeft`, `envPhase`, `envPlanMs`.
+
+**The HQ trace of a whole war** (`scripts/lab/trace/`, not a lab scenario: it plays the comparison war itself, about
+one wall second per game second on a busy machine, so use it for a question only a whole side can answer):
+`node scripts/lab/trace/run.mjs [--seed 7] [--from 200] [--until 640] [--every 40] [--side N] [--set "DEFENCE.x=0;HQ_OPS.y=false"]`
+(`--set`: tables `DEFENCE`, `HQ_OPS`, `BOLD`, `ENVELOP`, `AXES`, `SECTORS`, `SUPPORT`). Every sample: places per side
+and how many changed hands; the HQ's counters since the last sample (all sides); per side the directive, boldness,
+`pressLevel` and every threat record (level, units, strength / own, pocket sectors / depth / value inside), home
+alarm, free force; infantry, MGs and AT guns by the owner of their intent (number, % that moved, % with an enemy
+near, metres moved, % whose goal jumped over 80 m, % on a rail trip, metres to the goal); the operations and every
+axis task (kind, state, units of need, age, party mode and reason, holds); the fronts and whether each may attack;
+the reserves.
+
 ### Family "breakthrough": the local breakthrough drill
 
 `scripts/lab/breakthrough/` (scenario.ts, run.ts, report.ts), scenarios `scripts/lab/scenarios/breakthrough/ladder.json`.

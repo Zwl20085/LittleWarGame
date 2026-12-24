@@ -1,3 +1,4 @@
+import { reflex } from './orderPriority';
 import { selectTarget } from './combat';
 import { moveTo, stop } from './movement';
 import { hostileMask } from './spatial';
@@ -166,6 +167,7 @@ export function fallBackHome(world: World, u: Unit, s: Front): boolean {
   if (s.reason !== 'reason.homeDefence' || u.def.id === 'howitzer' || u.def.id === 'mortar' || isCommander(u.def)) return false;
   const hq = world.hqPos(u.owner);
   if (dist(u.pos, hq) < HOME.contactM) return false;
+  if (!reflex(u, 'recallHome', world.time)) return false; // (orderPriority.ts: the one reflex slot)
   const slot = s.slots[u.id] ?? s.front;
   moveTo(world, u, slot);
   selectTarget(world, u, null);
