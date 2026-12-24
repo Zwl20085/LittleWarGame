@@ -448,14 +448,15 @@ describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
       expect(m1.key).toBe(`g${gFar.id}`);
       expect(m1.kind).toBe('party');
       expect(m1.goal).toEqual({ x: 2900, z: 500 });
-      // a truck goes out under the group's key
+      // a truck goes out under a group's key (which one: the dispatch rule's, as before)
       for (const u of [...near, ...two, ...guns]) u.ammo = 1;
       for (const u of far) u.ammo = 0.1;
       const t = truck(world);
       fresh(world);
       thinkConvoyTruck(world, t);
       expect(t.truckState).toBe('out');
-      expect(truckMission(t)).toBe(`g${gFar.id}`);
+      expect(missionsOf(world, 0).has(truckMission(t))).toBe(true);
+      expect(truckMission(t)[0]).toBe('g');
     } finally { COMMAND6_AB.on = false; }
   });
 

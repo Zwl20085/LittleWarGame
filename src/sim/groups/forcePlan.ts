@@ -37,6 +37,9 @@ import type { StretchBook, StretchEvent } from './stretches';
  *    a first echelon.
  *  - A stretch nobody stands on is added to the area of the nearest held one, as a screen.
  *  - The quiet stretches beside the entry that are held in full make HOLDING ATTACKS (attack, level 0): they pin.
+ *  - PLACES NOBODY HOLDS are taken by one group each, many at once, with what is left after the line's threats.
+ *  - A SIEGE is a single effort whose option has a ring: `block` tasks round the objective while the storm goes in
+ *    in echelons. On a BREAK-IN the reserve attacks into it when it outweighs it; else it relieves a cut group.
  *  - `go` is a flag of the task, not a new task: the revision does not count up. Without guns it is undefined (a
  *    ready group starts at once: drill, 75 s from order to start for a force already formed); with guns behind it
  *    it is false until the preparation is over, or the guns fire nothing for it. The second echelon goes when a
@@ -71,6 +74,8 @@ export const FORCE = {
   /** Armour on a hold costs this much more, on an attack this much less (m of way). */
   armourHoldM: 600,
   armourAttackM: 400,
+  /** The reserve counter-attacks a break-in it outweighs by this. */
+  counterRatio: 1.2,
   /** A holding attack goes this far before its stretch (m). */
   pinM: 300,
   /** Two stretches are neighbours when their ends are this near (m). */
@@ -123,6 +128,8 @@ export interface PlanMemory {
   enemyAt?: Record<number, { s: number; v: number; armour: boolean }>;
   told?: Record<number, string>;
   regIds?: Record<number, number>;
+  /** What the city, production and investment code reads of the plan (forcePlanInput.ts writes it). */
+  out?: { finishTarget: number | null; mood: 'attack' | 'hold' | 'defend'; aggression: number; need: number; homeAlert: boolean; homeEnemy: number };
   /** How many groups of each kind the plan wants (production reads it: groupProduction.ts). */
   wish?: Partial<Record<GroupKind, number>>;
 }
@@ -136,6 +143,10 @@ export interface PlanInput {
   /** What happened to the stretches since the last plan (stretches.matchStretches). */
   events?: readonly StretchEvent[];
   options: readonly OpOption[];
+  /** Places nobody holds, nearest first: one group each. */
+  takes?: readonly { id: number; pos: V2 }[];
+  /** A break-in to strike (pos, the enemy inside), or a cut group to relieve. */
+  counter?: { pos: V2; enemy: number; relief?: boolean } | null;
   /** Superiority, 0 … 1 (hqOps.BOLD). */
   bold: number;
   /** A group's worth (strength.unitValue of its members). */
@@ -238,7 +249,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (!p) return null;
     let best: Stretch | null = null;
     let bd = Infinity;
-    for (const s of stretches) { const d = toSeg(p, s.area); if (d < bd - 1e-6) { bd = d; best = s; } }
+    for (const s of stretches) { if (s.id < 0) continue; const d = toSeg(p, s.area); if (d < bd - 1e-6) { bd = d; best = s; } }
     return best;
   };
   const entriesOf = (o: OpOption): (Stretch | null)[] => (o.kind === 'envelop' ? [at(o.entry), at(o.entry2)] : [at(o.entry)]);
@@ -246,7 +257,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const allEnemy = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k), 0);
   const sound = (o: OpOption): boolean => {
     const e = entriesOf(o);
-    return e.every((s) => !!s) && o.axis.length >= 2 && (o.kind === 'single' || (e[0] !== e[1] && (o.axis2?.length ?? 0) >= 2));
+    // (a side with no line yet, the first minutes: a single effort goes from where its way starts)
+    return (e.every((s) => !!s) || (o.kind === 'single' && !stretches.some((s) => s.id >= 0))) && o.axis.length >= 2 && (o.kind === 'single' || (e[0] !== e[1] && (o.axis2?.length ?? 0) >= 2));
   };
 
   // the operation under way: only a reason in itself ends it
@@ -277,7 +289,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
   const op = m.op;
-  const entries = op ? (entriesOf(op.option) as Stretch[]) : [];
+  const entryS = op ? entriesOf(op.option) : [];
+  const entries = entryS.filter((s): s is Stretch => !!s);
   const assault = !!op && op.phase === 'assault';
 
   // the needs
@@ -294,12 +307,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (op && assault) {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((axis, k) => {
-      const s = entries[k];
+      const s = entryS[k] ?? { area: { a: { ...axis[0] }, b: { ...axis[0] }, depthM: 250 }, facing: Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x) };
       firstNeeds.push(need({ key: `attack:${o.id}:${k}`, kind: 'attack', area: s.area, facing: s.facing, axis, want: enemyOf(o, k) * FORCE.ratio * mul(o), least: enemyOf(o, k) * FORCE.minRatio * mul(o), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     const through = groups.some((g) => (m.given[g.id] ?? '').startsWith(`attack:${o.id}:`) && g.state === 'done');
     if (through) m.went[`exploit:${o.id}`] = true;
-    second = need({ key: `exploit:${o.id}`, kind: 'exploit', area: { a: { ...o.axis[0] }, b: { ...o.axis[0] }, depthM: 250 }, facing: entries[0].facing, axis: o.axis, want: firstNeeds[0].want * FORCE.echelonShare, level: 1, opId: o.id, echelon: 1, go: !!m.went[`exploit:${o.id}`], open: true, donor: 2, why: 'plan.second' });
+    second = need({ key: `exploit:${o.id}`, kind: 'exploit', area: { a: { ...o.axis[0] }, b: { ...o.axis[0] }, depthM: 250 }, facing: firstNeeds[0].facing, axis: o.axis, want: firstNeeds[0].want * FORCE.echelonShare, level: 1, opId: o.id, echelon: 1, go: !!m.went[`exploit:${o.id}`], open: true, donor: 2, why: 'plan.second' });
+    // (a siege: the ring round the objective is held while the storm goes in, by what is left after the line's threats)
+    if (o.kind === 'single') (o.ring ?? []).forEach((a, k) => blocks.push(need({ key: `block:${o.id}:${k}`, kind: 'block', area: a, facing: Math.atan2(o.axis[o.axis.length - 1].z - mid(a).z, o.axis[o.axis.length - 1].x - mid(a).x), want: slack + 1, level: 1, opId: o.id, why: 'plan.ring' })));
   } else if (op) {
     const o = op.option;
     const inside = o.pocket ?? o.axis[o.axis.length - 1];
@@ -313,7 +328,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   m.resStretch = behind?.id ?? null;
   const resAt: V2 = behind ? { x: mid(behind.area).x - Math.cos(behind.facing) * 500, z: mid(behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
   const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 ? total * FORCE.reserveShare : 0, level: 0, open: !second, donor: 1, why: 'plan.reserve' });
-  const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), reserve, ...(second ? [second] : [])];
+  // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
+  const takes = (inp.takes ?? []).map((t) => need({ key: `take:${t.id}`, kind: 'attack', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, why: 'plan.take' }));
+  const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), ...takes, reserve, ...(second ? [second] : [])];
   const byKey = new Map(needs.map((n) => [n.key, n]));
 
   // who keeps its task
@@ -343,7 +360,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (g.state === 'blocked' && was === n.key && isOp(n)) return Infinity; // (it could not: not the same again)
     // (against known armour no infantry group without anti-tank weapons goes first)
     if (n.armour && n.echelon === 0 && g.kind === 'infantry' && !((g.have?.at_gun ?? 0) > 0)) return Infinity;
-    let c = dist(g.centre, n.axis && isOp(n) ? n.axis[0] : mid(n.area));
+    let c = dist(g.centre, n.axis && isOp(n) && n.opId !== undefined ? n.axis[0] : mid(n.area));
     if (g.state === 'engaged') c += FORCE.engagedCostM;
     if (op && g.state !== 'blocked' && (was.startsWith(`attack:${op.option.id}`) || was.startsWith(`exploit:${op.option.id}`))) c += FORCE.opCostM;
     if (g.kind === 'armour') c += n.kind === 'hold' || n.kind === 'block' ? FORCE.armourHoldM : isOp(n) ? -FORCE.armourAttackM : 0;
@@ -393,9 +410,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   }
   for (const n of holds) if (!n.hot && n.groups.length > 0) fill(n, n.floor, false);
   for (const n of firstNeeds) fill(n, n.want, true);
-  for (const n of blocks) fill(n, n.want, true);
+  if (!assault) for (const n of blocks) fill(n, n.want, true);
   if (reduce) fill(reduce, reduce.want, false);
   for (const n of holds) if (n.hot) fill(n, n.want, true, true);
+  if (assault) for (const n of blocks) fill(n, n.want, false);
+  for (const n of takes) fill(n, n.want, false);
   fill(reserve, reserve.want, false);
   if (second) fill(second, second.want, false);
   for (const n of holds) if (!n.hot) fill(n, n.want, false);
@@ -418,6 +437,17 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const told = guns.some((g) => (m.given[g.id] ?? '') === `support:${g.id}:${lead.key}`);
     if (prep === 'over' || (prep === 'none' && told && first.state !== 'gathering' && first.state !== 'moving')) m.went[lead.key] = true;
     lead.go = !!m.went[lead.key];
+  }
+
+  // THE COUNTER-ATTACK: on a break-in the reserve attacks into it when it is strong enough; else it relieves a cut group
+  if (inp.counter && reserve.groups.length > 0 && reserve.got >= inp.counter.enemy * FORCE.counterRatio) {
+    const c = inp.counter;
+    reserve.kind = 'attack';
+    reserve.level = 2;
+    reserve.axis = [{ ...resAt }, { ...c.pos }];
+    reserve.area = { a: { ...c.pos }, b: { ...c.pos }, depthM: 300 };
+    reserve.facing = Math.atan2(c.pos.z - resAt.z, c.pos.x - resAt.x);
+    reserve.why = c.relief ? 'plan.relief' : 'plan.counter';
   }
 
   // the risk taken, and the holding attacks beside the entry

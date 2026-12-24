@@ -1,6 +1,7 @@
 import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
 import { letsRun, letsRunOn, ROUT } from './routTactics';
+import { COMMAND6_AB } from './groups/contracts';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
 import type { Unit } from './types';
@@ -8,7 +9,7 @@ import { dist, dist2, type V2 } from './vec';
 import type { World } from './world';
 
 /**
- * 5.2 fire groups: squads of one front in contact with the same enemy, 3-4 with an MG when one is near. The base of
+ * 5.2 fire groups: squads of one front (6.0 command structure: of one battle group) in contact with the same enemy, 3-4 with an MG when one is near. The base of
  * fire stays and suppresses; the assault element moves while, and only while, the target is held down. A group that
  * cannot get its target down reports `blocked` (blockedGroups: a call for guns or tanks), then goes back.
  * Squads report themselves each think (reportContact); groups are looked over once a second.
@@ -19,7 +20,8 @@ interface Member { readonly u: Unit; seenAt: number; foe: number; presses: boole
 interface Group {
   readonly id: number;
   readonly owner: number;
-  readonly frontId: number;
+  /** The front or battle group its squads belong to (bodyOf). */
+  readonly body: number;
   readonly members: Member[];
   target: number;
   go: boolean;
@@ -31,7 +33,7 @@ interface Group {
 /** What a squad's group asks of it now. */
 export interface GroupOrder { readonly role: GroupRole; readonly go: boolean; readonly blocked: boolean; readonly cooling: boolean; readonly target: Unit | null; readonly rank: number }
 /** A group that cannot get on: where, against whom, since when (for artillery, tanks and the command layer). */
-export interface BlockedGroup { readonly owner: number; readonly frontId: number; readonly pos: V2; readonly target: Unit; readonly since: number }
+export interface BlockedGroup { readonly owner: number; readonly body: number; readonly pos: V2; readonly target: Unit; readonly since: number }
 
 interface State { at: number; nextId: number; readonly members: Map<number, Member>; groups: Group[]; blocked: readonly BlockedGroup[] }
 const states = new WeakMap<World, State>();
@@ -43,6 +45,8 @@ function stateOf(world: World): State {
   return s;
 }
 
+/** What a fire group is formed within: the battle group, before 6.0's command structure the front. */
+const bodyOf = (u: Unit): number => (COMMAND6_AB.on ? u.order6?.groupId ?? -1 : u.frontId);
 const isMg = (u: Unit): boolean => u.def.kind === 'crew';
 const strength = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 
@@ -92,12 +96,12 @@ const inContact = (world: World, m: Member): boolean => m.u.hp > 0 && !m.u.routi
 function prune(world: World, st: State): void {
   for (const [id, m] of st.members) if (!inContact(world, m)) { m.group?.members.splice(m.group.members.indexOf(m), 1); st.members.delete(id); }
   for (const g of st.groups) {
-    // A lone squad moved to another front starts afresh there.
-    if (g.members.length === 1 && g.members[0].u.frontId !== g.frontId) g.members.pop()!.group = null;
+    // A lone squad moved to another front or battle group starts afresh there.
+    if (g.members.length === 1 && bodyOf(g.members[0].u) !== g.body) g.members.pop()!.group = null;
     if (g.members.length < 2) continue;
     const c = centre(g);
     for (const m of [...g.members]) {
-      if (g.members.length < 2 || (m.u.frontId === g.frontId && dist(m.u.pos, c) <= GROUP.leaveM)) continue;
+      if (g.members.length < 2 || (bodyOf(m.u) === g.body && dist(m.u.pos, c) <= GROUP.leaveM)) continue;
       g.members.splice(g.members.indexOf(m), 1);
       m.group = null;
     }
@@ -106,7 +110,7 @@ function prune(world: World, st: State): void {
 }
 
 function fits(world: World, g: Group, m: Member): boolean {
-  if (g === m.group || g.owner !== m.u.owner || g.frontId !== m.u.frontId || g.members.length >= GROUP.size) return false;
+  if (g === m.group || g.owner !== m.u.owner || g.body !== bodyOf(m.u) || g.members.length >= GROUP.size) return false;
   if (isMg(m.u) && g.members.filter((x) => isMg(x.u)).length >= GROUP.mgs) return false;
   const a = world.unitAlive(g.target);
   const b = world.unitAlive(m.foe);
@@ -134,7 +138,7 @@ function join(world: World, st: State): void {
       m.role = 'base';
       m.roleAt = -1e9;
     } else if (!m.group) {
-      m.group = { id: st.nextId++, owner: m.u.owner, frontId: m.u.frontId, members: [m], target: m.foe, go: false, waitSince: null, coolUntil: -1e9 };
+      m.group = { id: st.nextId++, owner: m.u.owner, body: bodyOf(m.u), members: [m], target: m.foe, go: false, waitSince: null, coolUntil: -1e9 };
       st.groups.push(m.group);
     }
   }
@@ -209,7 +213,7 @@ function update(world: World, st: State): void {
   for (const g of st.groups) command(world, g);
   st.blocked = st.groups.filter((g) => isBlocked(world, g)).flatMap((g) => {
     const target = world.unitAlive(g.target);
-    return target ? [{ owner: g.owner, frontId: g.frontId, pos: centre(g), target, since: g.waitSince ?? g.coolUntil - GROUP.coolS - GROUP.giveUpS }] : [];
+    return target ? [{ owner: g.owner, body: g.body, pos: centre(g), target, since: g.waitSince ?? g.coolUntil - GROUP.coolS - GROUP.giveUpS }] : [];
   });
 }
 

@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './sim/groups/contracts';
 import type { Command, CommandEnvelope, CommandOutcome } from './sim/commands';
 import type { Match } from './sim/sim';
 import { applySnapshot, type Snapshot } from './sim/snapshot';
@@ -30,7 +31,7 @@ export class SimHost {
     this.worker = new Worker(new URL('./sim/sim.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent) => this.onMessage(e.data);
     this.worker.onerror = (e) => this.onError?.(e.message);
-    this.post({ t: 'init', config });
+    this.post({ t: 'init', config, command6: COMMAND6_AB.on });
   }
 
   private post(msg: ToWorker): void {

@@ -1,11 +1,10 @@
 import type { EnvelopPhase } from './envelopTable';
 import { fetching } from './rocketTeam';
 import { defenceLines, onDrawnLine, polyDist } from './drawnOrders';
-import { addBay, bayExists, bayWorkSeconds, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
+import { bayWorkSeconds, digSlotReachM } from './fieldworks';
 import { isCombatant } from './formulas';
 import { enemyDistance } from './frontai';
 import { boundOrder } from './frontref';
-import { trySpend } from './economy';
 import { countSector, FRONTAGE, onScreen, onSector, reserveLent, SECTOR_AB, sectorHeld, sectorScreen, SECTORS } from './sectorTable';
 import { contact, restand, shifted } from './sectorContact';
 import { clearDefence, detect, reservePosts, thinkReserves } from './defence';
@@ -18,13 +17,12 @@ import { onRelease, transfer, worksOf } from './unitIntent';
 import { cutAt } from './supplyState';
 import { teamOffsets, undeploy } from './squadFrontage';
 import { enemyNear, jobOf } from './structures';
+import { beginTeamBays, ownBay } from './teamBays';
 import { joinTask, leaveTask, openTask, setTask, taskOf, type Task, type TaskBoard, type TaskReason } from './tasks';
 import { Ground } from './terrain';
 import { crossings } from './terrainai';
-import { bayPoints, trenchPieces } from './trenchSlots';
 import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
-import { WORKS } from './works';
 import type { World } from './world';
 
 /**
@@ -765,20 +763,6 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
 
 // ---------------------------------------------------------------- posts
 
-/** An own finished trench bay point within `r` of `p`, or null. */
-function ownBay(world: World, owner: number, p: V2, r: number): V2 | null {
-  let best: V2 | null = null;
-  let bd = r;
-  for (const w of trenchPieces(world)) {
-    if (w.owner !== owner || w.progress < 1 || Math.abs(w.pos.x - p.x) > r + 30 || Math.abs(w.pos.z - p.z) > r + 30) continue;
-    for (const q of bayPoints(w)) {
-      const d = dist(q, p);
-      if (d < bd) { bd = d; best = q; }
-    }
-  }
-  return best;
-}
-
 const EDGE_M = 12;
 
 /** Where a squad stands for the ideal point `at`: an own bay, else the best of a few spots by cover and height, where it can stand. */
@@ -921,26 +905,7 @@ function digIn(world: World, f: Faction, b: SectorBoard): void {
       }
       if (starts >= SECTORS.digStartsPerThink || enemyNear(world, f.id, post, SECTORS.digEnemyM)) continue;
       // One short bay per fire team, at the team's place along the squad's frontage (squadFrontage.ts).
-      const tx = -Math.sin(s.facing);
-      const tz = Math.cos(s.facing);
-      const h = FRONTAGE.teamBayM / 2;
-      const ids: number[] = [];
-      let centre: ReturnType<typeof addBay> | null = null;
-      let have = 0;
-      for (const o of teamOffsets(FRONTAGE.frontageM)) {
-        const c = { x: post.x + tx * o, z: post.z + tz * o };
-        if (ownBay(world, f.id, c, digSlotReachM())) { have++; continue; }
-        const segs = traceOnWorld(world, { x: c.x - tx * h, z: c.z - tz * h }, { x: c.x + tx * h, z: c.z + tz * h }, s.facing)
-          .flatMap((r) => r.slice(1).map((e, i) => [r[i], e] as const)).filter(([p, q]) => !bayExists(world, p, q));
-        const cost = segs.reduce((sum, [p, q]) => sum + SECTORS.autoDigCostP * (dist(p, q) / WORKS.trench.length), 0) * (world.data.rules.proposed_defaults.army_scale ?? 1);
-        if (cost > 0 && (f.p < cost || !trySpend(f, cost, 0).ok)) continue;
-        for (const [p, q] of segs) {
-          const fort = addBay(world, f.id, p, q, s.facing);
-          markDigIn(world, fort);
-          ids.push(fort.id);
-          if (!centre || dist(fort.pos, post) < dist(centre.pos, post)) centre = fort;
-        }
-      }
+      const { ids, centre, have } = beginTeamBays(world, f, post, s.facing, teamOffsets(FRONTAGE.frontageM));
       // No ground for a trench here: looked at again after another `digAfterS`.
       b.stood[u.id] = world.time;
       if (ids.length === 0) { if (have >= FRONTAGE.teams) b.bays[u.id] = []; continue; }

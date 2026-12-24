@@ -80,9 +80,13 @@ export interface ExecView {
   crossing(from: V2, to: V2): { near: V2; far: V2 } | null;
   /** Is the group cut off from its supply? */
   cut(g: BattleGroup): boolean;
+  /** Towns and works of its own inside the area, to be manned (optional: none). */
+  sites?(owner: number, area: Area): { pos: V2; r: number }[];
+  /** A known enemy inside the area that is behind the group's line, to be hunted (optional: none). */
+  intruder?(owner: number, area: Area, facing: number): V2 | null;
 }
 
-type Phase = 'march' | 'gather' | 'approach' | 'assault' | 'held' | 'stand' | 'boundA' | 'boundB' | 'over';
+type Phase = 'march' | 'gather' | 'approach' | 'assault' | 'return' | 'held' | 'stand' | 'boundA' | 'boundB' | 'over';
 type Kind = 'squad' | 'engineer' | 'mg' | 'at' | 'indirect' | 'tank' | 'tail';
 
 interface Seat { role: UnitRole; purpose: UnitPurpose; lane: number; of: number; half: 0 | 1; kind: Kind }
@@ -91,6 +95,8 @@ interface Seat { role: UnitRole; purpose: UnitPurpose; lane: number; of: number;
 export interface GroupExec {
   taskId: number;
   revision: number;
+  /** The task's kind when the seats were dealt: a task that changes its kind (a reserve sent to counter-attack) is dealt anew. */
+  kind?: GroupTask['kind'];
   phase: Phase;
   /** By member id. */
   seats: Record<number, Seat>;
@@ -104,6 +110,11 @@ export interface GroupExec {
   assault0: number;
   /** Where each half stood when a withdrawal began; the ground a spent or blocked assault holds. */
   from: Area | null;
+  /** Where a raid set out from, and goes back to. */
+  home?: V2 | null;
+  /** DETACHMENTS of a group that holds or stands by: the towns and works inside its area that its depth mans (fixed at the plan), and what its reserve hunts now. */
+  posts?: { pos: V2; r: number }[];
+  hunt?: V2 | null;
   /** Why the assault went over to holding ('reason.group.losses' / 'reason.group.pinned'). */
   why: string;
   /** Seats whose member is gone and that nobody has taken yet (an arrival takes one of its kind). */
@@ -187,7 +198,9 @@ const sameArea = (p: Area, q: Area): boolean => p.depthM === q.depthM && p.a.x =
 
 // ---------------------------------------------------------------- the deal
 
-const GOING = new Set<GroupTask['kind']>(['attack', 'exploit', 'breakout']);
+const GOING = new Set<GroupTask['kind']>(['attack', 'exploit', 'breakout', 'raid']);
+/** Kinds that answer for all of their area with detachments. */
+const ANSWERS = new Set<GroupTask['kind']>(['hold', 'garrison', 'block', 'reserve']);
 
 /**
  * Seats for the members, in the order they stand along the task's stretch (id breaks ties): the deal for a task.
@@ -267,7 +280,7 @@ function holdArea(seat: Seat, area: Area, facing: number): Area {
 
 function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number): { area: Area; role: UnitRole; purpose: UnitPurpose } {
   const same = { role: seat.role, purpose: seat.purpose };
-  if (x.phase === 'march' || x.phase === 'approach') return { area: place(x.legs[x.leg], GROUP_EXEC.legR), role: seat.role, purpose: 'move' };
+  if (x.phase === 'march' || x.phase === 'approach' || x.phase === 'return') return { area: place(x.legs[x.leg], GROUP_EXEC.legR), role: seat.role, purpose: 'move' };
   if (x.phase === 'gather') return { area: x.assembly!, role: seat.role, purpose: 'standBy' };
   if (x.phase === 'assault') {
     if (seat.role === 'assault') return { area: laneArea(task.area, task.facing, seat.lane, seat.of, 0, task.area.depthM), ...same };
@@ -284,9 +297,12 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number): { ar
     return { area: holdArea(seat, task.area, task.facing), role: seat.role, purpose: x.phase === 'boundB' && seat.half === 0 && seat.role === 'line' ? 'hold' : 'withdraw' };
   }
   // stand, over, held: the holding layout (an attack that is over holds what it took, one that is spent or blocked the ground it has; a withdrawal that is over holds where it went)
+  // (detachments: the reserve hunts what has slipped through; the depth mans the towns and works inside the area)
+  if (x.phase === 'stand' && x.hunt && seat.role === 'reserve' && (seat.kind === 'squad' || seat.kind === 'tank')) return { area: place(x.hunt, GROUP_EXEC.areaMinM), role: 'reserve', purpose: 'take' };
+  if (x.phase === 'stand' && seat.role === 'depth' && seat.kind === 'squad' && x.posts && x.posts[seat.lane]) return { area: place(x.posts[seat.lane].pos, depthOf(x.posts[seat.lane].r)), role: 'depth', purpose: 'hold' };
   if (task.kind === 'reserve' || task.kind === 'support') return { area: { ...task.area, depthM: Math.max(task.area.depthM, GROUP_EXEC.areaMinM) }, ...same };
   const over = x.phase === 'over' || x.phase === 'held';
-  const ground = x.phase === 'held' ? x.from! : task.area;
+  const ground = (x.phase === 'held' || task.kind === 'raid') && x.from ? x.from : task.area;
   const role: UnitRole = over && seat.role === 'assault' ? (seat.kind === 'tank' ? 'reserve' : 'line') : over && seat.role === 'base' ? 'support' : seat.role;
   const purpose: UnitPurpose = over ? (seat.kind === 'mg' ? 'denyFoot' : seat.kind === 'at' ? 'denyArmour' : seat.kind === 'indirect' ? 'fireSupport' : role === 'reserve' ? 'standBy' : role === 'work' ? 'build' : 'hold') : seat.purpose;
   return { area: holdArea({ ...seat, role }, ground, task.facing), role, purpose };
@@ -341,8 +357,8 @@ function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[]
 /** A new task (or a new revision of it): the plan of the group for it. Seats are kept through a revision of the same kind of task. */
 function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, members: readonly Member[]): GroupExec {
   const task = g.task!;
-  const keep = !!old && old.taskId === task.id && seatsOf(old).some(([id]) => members.some((m) => m.id === id));
-  const x: GroupExec = { taskId: task.id, revision: task.revision, phase: 'stand', seats: keep ? old!.seats : deal(task, members), legs: [], leg: 0, assembly: null, base: null, assault0: 0, from: null, why: '', vacant: keep ? old!.vacant : [], rev: old?.rev ?? 0 };
+  const keep = !!old && old.taskId === task.id && (old.kind ?? task.kind) === task.kind && seatsOf(old).some(([id]) => members.some((m) => m.id === id));
+  const x: GroupExec = { taskId: task.id, revision: task.revision, kind: task.kind, phase: 'stand', seats: keep ? old!.seats : deal(task, members), legs: [], leg: 0, assembly: null, base: null, assault0: 0, from: null, why: '', vacant: keep ? old!.vacant : [], rev: old?.rev ?? 0 };
   x.assault0 = seatsOf(x).filter(([, s]) => s.role === 'assault').length;
   const centre = centreOf(members) ?? g.centre;
   if (GOING.has(task.kind)) {
@@ -353,13 +369,17 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     // (a later echelon gathers behind the one before it: an assembly's width and a gap per step, so they never share one)
     let asm = back(place(start, GROUP_EXEC.areaMaxM), dir, (task.echelon ?? 0) * 3 * GROUP_EXEC.areaMaxM, GROUP_EXEC.areaMaxM);
     for (let k = 0; k < GROUP_EXEC.backSteps && view.enemyOn(g.owner, asm, GROUP_EXEC.enemyClearM) > 0; k++) asm = back(asm, dir, GROUP_EXEC.backStepM, GROUP_EXEC.areaMaxM);
+    // (a group that stands beyond its start line gathers where it stands: it does not go back to go forward)
+    if ((task.echelon ?? 0) === 0 && dist(centre, obj) < dist(start, obj)) asm = place(centre, GROUP_EXEC.areaMaxM);
     if (task.kind === 'attack') x.assembly = asm;
+    if (task.kind === 'raid') { x.home = { ...centre }; x.from = place(centre, GROUP_EXEC.areaMaxM); }
     // (the base of fire: its shortest direct weapon reaches the objective from there, and it is not behind the assembly)
     const ranges = members.filter((m) => x.seats[m.id]?.role === 'base' && m.rangeM > 0).map((m) => m.rangeM);
     const off = Math.min(ranges.length > 0 ? Math.min(...ranges) * GROUP_EXEC.baseRangeShare : GROUP_EXEC.enemyClearM, Math.max(0, dist(mid(asm), obj) - task.area.depthM));
     x.base = back({ ...stretchOf(task.area, task.facing), depthM: GROUP_EXEC.areaMaxM }, dir, off, GROUP_EXEC.areaMaxM);
   }
   if (task.kind === 'withdraw') x.from = place(centre, GROUP_EXEC.areaMaxM);
+  if (ANSWERS.has(task.kind)) x.posts = (view.sites?.(g.owner, task.area) ?? []).map((p) => ({ pos: { ...p.pos }, r: p.r }));
   // (a group already inside its ground does not march; a withdrawal goes by bounds, never as a column)
   const to = beginsAt(x, task);
   const far = dist(centre, to) > GROUP_EXEC.marchM && !inArea(centre, task.area);
@@ -370,7 +390,7 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   return x;
 }
 
-const first = (task: GroupTask): Phase => (task.kind === 'attack' ? 'gather' : task.kind === 'exploit' || task.kind === 'breakout' ? 'assault' : task.kind === 'withdraw' ? 'boundA' : 'stand');
+const first = (task: GroupTask): Phase => (task.kind === 'attack' ? 'gather' : task.kind === 'exploit' || task.kind === 'breakout' || task.kind === 'raid' ? 'assault' : task.kind === 'withdraw' ? 'boundA' : 'stand');
 
 function centreOf(members: readonly Member[]): V2 | null {
   const fit = members.filter((m) => m.fit);
@@ -449,6 +469,14 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     while (x.leg < x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.leg]) <= GROUP_EXEC.legR)) { x.leg++; fresh = true; }
     const last = x.legs[x.legs.length - 1];
     if (x.leg >= x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, last) <= GROUP_EXEC.legR + (x!.phase === 'march' ? GROUP_EXEC.areaMaxM : 0))) x.phase = x.phase === 'approach' ? 'assault' : first(task);
+  } else if (x.phase === 'return') {
+    while (x.leg < x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.leg]) <= GROUP_EXEC.legR)) { x.leg++; fresh = true; }
+    if (x.leg >= x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.legs.length - 1]) <= GROUP_EXEC.legR + GROUP_EXEC.areaMaxM)) x.phase = 'over';
+  }
+  // (a detachment of the reserve hunts what has slipped through, until nothing known stands there)
+  if (x.phase === 'stand' && ANSWERS.has(task.kind)) {
+    if (x.hunt && view.enemyOn(g.owner, place(x.hunt, GROUP_EXEC.areaMinM), 0) <= 0) { x.hunt = null; fresh = true; }
+    if (!x.hunt) { const p = view.intruder?.(g.owner, task.area, task.facing) ?? null; if (p) { x.hunt = { ...p }; fresh = true; } }
   }
   const assaultIds = ids.filter((id) => x!.seats[id].role === 'assault');
   const gathered = x.phase === 'gather' && bodyIn(view, ids, (m) => inArea(m.pos, x!.assembly!));
@@ -465,12 +493,19 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if (x.phase === 'assault') {
     const lost = x.assault0 > 0 && assaultIds.length * 2 < x.assault0;
     const body = assaultIds.length > 0 ? assaultIds : ids;
-    if (lost || stuck(body)) {
+    const there = bodyIn(view, body, (m) => inArea(m.pos, task.area));
+    if (task.kind === 'raid' && (lost || stuck(body) || (there && view.enemyOn(g.owner, task.area, 0) <= 0))) {
+      // a raid holds nothing: done, or spent, it goes back as a body the way it came
+      x.phase = 'return';
+      x.why = lost ? 'reason.group.losses' : '';
+      x.legs = legsOf(view, c ?? g.centre, x.home ?? g.centre);
+      x.leg = 0;
+    } else if (lost || stuck(body)) {
       // spent or blocked: over to holding the ground it has; the force plan gives the next task
       x.phase = 'held';
       x.why = lost ? 'reason.group.losses' : 'reason.group.pinned';
       x.from = place(c ?? g.centre, GROUP_EXEC.areaMaxM);
-    } else if (bodyIn(view, body, (m) => inArea(m.pos, task.area)) && view.enemyOn(g.owner, task.area, 0) <= 0) x.phase = 'over';
+    } else if (there && view.enemyOn(g.owner, task.area, 0) <= 0) x.phase = 'over';
   }
   if (x.phase === 'boundA' && bodyIn(view, ids.filter((id) => { const s = x!.seats[id]; return s.half === 0 || s.role !== 'line'; }), (m) => inArea(m.pos, areaOf(m)))) x.phase = 'boundB';
   else if (x.phase === 'boundB' && bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m)))) x.phase = 'over';
@@ -486,9 +521,11 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   else if (x.phase === 'gather') setState(g, gathered ? 'ready' : 'gathering', gathered ? ((task.echelon ?? 0) > 0 ? 'reason.group.waitsEchelon' : 'reason.group.waitsGo') : 'reason.group.gathers', now);
   else if (x.phase === 'approach') setState(g, 'moving', 'reason.group.passes', now);
   else if (x.phase === 'assault') setState(g, 'engaged', 'reason.group.assault', now);
+  else if (x.phase === 'return') setState(g, 'moving', 'reason.group.returns', now);
   else if (x.phase === 'held') setState(g, x.why === 'reason.group.losses' ? 'spent' : 'blocked', x.why, now);
   else if (x.phase === 'boundA' || x.phase === 'boundB') setState(g, 'moving', 'reason.group.bounds', now);
-  else if (x.phase === 'over') setState(g, 'done', task.kind === 'withdraw' ? 'reason.group.withdrawn' : 'reason.group.taken', now);
+  else if (x.phase === 'over') setState(g, task.kind === 'raid' && x.why ? 'spent' : 'done', task.kind === 'withdraw' ? 'reason.group.withdrawn' : task.kind === 'raid' ? (x.why || 'reason.group.raidBack') : 'reason.group.taken', now);
+  else if (x.hunt) setState(g, 'engaged', 'reason.group.hunts', now);
   else if (view.enemyOn(g.owner, task.area, GROUP_EXEC.enemyClearM) > 0) setState(g, stuck(ids) ? 'blocked' : 'engaged', stuck(ids) ? 'reason.group.pinned' : 'reason.group.contact', now);
   else if (bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m)))) setState(g, 'ready', 'reason.group.inPlace', now);
   else setState(g, 'moving', 'reason.group.takesPlace', now);
@@ -524,6 +561,25 @@ export function worldView(world: World): ExecView {
       return { near: c.staging, far: { x: 2 * c.crossing.pos.x - c.staging.x, z: 2 * c.crossing.pos.z - c.staging.z } };
     },
     cut: (g) => EXEC_HOOKS.cut?.(world, g) ?? false,
+    // (its own towns inside the area, and its standing works that hold men: bunkers and the like, not lines or bridges)
+    sites(owner, area) {
+      const out: { pos: V2; r: number }[] = [];
+      for (const o of world.objectives) if (o.owner === owner && inArea(o.pos, area)) out.push({ pos: o.pos, r: GROUP_EXEC.areaMinM });
+      return out.sort((p, q) => p.pos.x - q.pos.x || p.pos.z - q.pos.z);
+    },
+    // (only what the side sees: a spotted enemy inside the area and behind the line's own stretch)
+    intruder(owner, area, facing) {
+      let best: V2 | null = null;
+      let bestId = Infinity;
+      const m = mid(area);
+      for (const u of world.aliveUnits) {
+        if (u.hp <= 0 || !world.hostile[owner]?.[u.owner] || !inArea(u.pos, area)) continue;
+        if ((u.pos.x - m.x) * Math.cos(facing) + (u.pos.z - m.z) * Math.sin(facing) >= 0) continue;
+        if (!world.knows(owner, u)) continue;
+        if (u.id < bestId) { bestId = u.id; best = u.pos; }
+      }
+      return best;
+    },
   };
 }
 

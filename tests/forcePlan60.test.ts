@@ -239,6 +239,48 @@ describe('the force plan: lasting stretches and the save', () => {
   });
 });
 
+describe('the force plan: places, the siege, the counter-attack', () => {
+  it('places nobody holds are taken by one group each, many at once, from the first minute (no line yet); taken, the group is free again', () => {
+    const groups = [1, 2, 3, 4, 5].map((i) => grp(i, 0, i * 100));
+    const takes = [{ id: 1, pos: { x: 500, z: 100 } }, { id: 2, pos: { x: 500, z: 300 } }, { id: 3, pos: { x: 500, z: 500 } }];
+    const m = newPlanMemory();
+    const p = step(input(groups, [], [], { takes }), m);
+    expect(p.tasks.size).toBe(5);
+    const on = [...p.tasks].filter(([, t]) => t.kind === 'attack');
+    expect(on.length).toBe(3);
+    expect(new Set(on.map(([, t]) => t.id)).size).toBe(3);
+    expect(p.why.get(on[0][0])).toBe('plan.take');
+    expect(step(input(groups, [], [], { takes, now: 5 }), m).tasks.get(on[0][0])!.id).toBe(on[0][1].id);
+    const q = step(input(groups, [], [], { takes: takes.slice(1), now: 30 }), m);
+    expect([...q.tasks.values()].filter((t) => t.kind === 'attack').length).toBe(2);
+    // and an operation can be begun with no line at all
+    const o: OpOption = { id: 7, kind: 'single', entry: { x: 0, z: 200 }, axis: [{ x: 0, z: 200 }, { x: 900, z: 200 }], enemy: W, worth: 1 };
+    expect(planForce(input([1, 2, 3, 4, 5].map((i) => grp(i, 0, i * 100)), [], [o]), newPlanMemory()).main!.first[0].length).toBe(2);
+  });
+  it('a siege: the storm in echelons, and block tasks on the ring from what is left', () => {
+    const ring = [{ a: { x: 1200, z: 700 }, b: { x: 1200, z: 700 }, depthM: 150 }, { a: { x: 1200, z: 1300 }, b: { x: 1200, z: 1300 }, depthM: 150 }];
+    const p = planForce(input(line(6, 1, 8), [0, 1, 2, 3, 4, 5].map((i) => stretch(i)), [{ ...single(1, 2, 2 * W), ring }]), newPlanMemory());
+    expect(p.main!.first[0].length).toBe(4);
+    expect(p.main!.second.length).toBeGreaterThanOrEqual(1);
+    expect(kinds(p).block).toBe(2);
+  });
+  it('on a break-in the reserve attacks into it when it outweighs it, else it stays; a cut group is relieved', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const m = newPlanMemory();
+    const groups = line(6, 1, 3);
+    const p = step(input(groups, st), m);
+    expect(p.reserve.length).toBe(3);
+    const q = step(input(groups, st, [], { now: 10, counter: { pos: { x: -200, z: 1000 }, enemy: 2 * W } }), m);
+    const t = q.tasks.get(p.reserve[0])!;
+    expect(t.kind).toBe('attack');
+    expect(t.id).toBe(p.tasks.get(p.reserve[0])!.id);
+    expect(q.why.get(p.reserve[0])).toBe('plan.counter');
+    const weak = step(input(groups, st, [], { now: 20, counter: { pos: { x: -200, z: 1000 }, enemy: 5 * W } }), m);
+    expect(weak.tasks.get(p.reserve[0])!.kind).toBe('reserve');
+    expect(step(input(groups, st, [], { now: 30, counter: { pos: { x: 900, z: 1000 }, enemy: W, relief: true } }), m).why.get(p.reserve[0])).toBe('plan.relief');
+  });
+});
+
 describe('the force plan: steadiness', () => {
   it('the same situation with small noise gives the same table: no task changes, no revision counts up', () => {
     const groups = line(6, 1, 6);

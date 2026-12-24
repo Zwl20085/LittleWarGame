@@ -1,0 +1,152 @@
+# 6.0 切换清单：旧指挥结构里什么可以删，什么还不能删
+
+本文是删除旧结构的依据，与 `ARCHITECTURE_6.md` 第 6 节配套：那里写接入和缺口归哪一层，这里写每个旧文件的去向、谁还在读它、
+按什么顺序删、哪些测试随之消失。缺口补上一项，就在第 1 节改一项。
+
+**怎么得出的。** `node scripts/cutover-reach.mjs` 用类型检查器解析 `src/sim` 的函数引用图，比较开关关闭与打开时从 `sim.step`、
+玩家命令和界面能走到的函数。它是静态分析，没有跑对局：说“停止运行”可靠，说“仍运行”只表示仍有代码引用它。
+2026-12-24 的结果：126 个文件里共 12,613 行停止运行，10,708 行仍运行。加 `--tests` 列出各测试用到的停止函数，加函数名列出谁引用它。
+
+## 1. 缺口：旧结构在做、新结构还没有完全接手的事
+
+状态：**缺** 没有人做；**部分** 做了一部分；**已写** 代码在，尚未在整场对局里看过。状态按代码核对（2026-12-24），不表示效果已验证。
+
+| # | 事情 | 旧代码 | 现状 | 状态 | 归谁 |
+|---|---|---|---|---|---|
+| 1 | 敌方首都：选目标、围城、总攻 | `command.chooseFinishTarget`、`storm`、`doctrine.stepCapitalSiege`、`frontAssembly`、`duelStorm`、`warFocus` | 首都是计划的一个选项：两侧 `block`，正面分梯队 `attack`。只剩两方时“总有一方去结束战争”没有专门规则 | 已写 | 兵力计划 |
+| 2 | 修什么、在哪里修 | `fortplans.planStructures`（只由 `homeguard.fortifyHome` 调用）及其下的 `drawnLines`、`worksTiers`、`beltPlan`、`planWire`、`planZoneJobs` | 见第 5 节 | 部分 | `groups/groupWorks.ts` |
+| 3 | 施工 | `structures.structureDuty` | `proposeWork` 的 `work.site` 执行派给单位的活 | 已写 | 单位层 |
+| 4 | 中立城镇 | `command.assignOccupations`、`captureTask`、`captureStand` | 计划的 `takes`：由近到远，每处派一个群 | 已写 | 兵力计划 |
+| 5 | 首都防卫：预警、召回、守指挥点 | `homeguard`、`homeguardUnit`、`homeForecast`、`homeSpread` | 首都附近有已知敌人时成为一段要守的地。没有对来袭的预测；平时指挥点没有人；`homeThreat.alert` 永远为假 | 部分 | 兵力计划 |
+| 6 | 城镇驻军；进驻工事 | `command.assignGarrisons`、`structures.seekGarrison`、`trenchManning` | 群派出分遣队守区域内的城镇；`work.man` 进驻碉堡、地堡；战壕是普通阵位 | 已写 | 战斗群、单位层 |
+| 7 | 就地挖掘 | `sectors.digIn`、`fortplans.planFrontLines` | `work.dig`：守地的班到位后挖一次 | 已写 | 单位层 |
+| 8 | 后方：清剿、追剿、封堵出口、渗透 | `rearTask`、`roamHunt`、`exitBlock`、`infiltration.infiltrationDuty` | 群的预备队清剿自己区域内的敌人；所有区域之外没有人管。`infiltration.assign` 仍给部队标 `hunt`、`screen`，无人执行也无人解除 | 部分 | 战斗群、兵力计划 |
+| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | 群能执行 `raid`，计划从不下达；护送没有 | 部分 | 兵力计划 |
+| 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替；多个群一起后撤没有掩护 | 部分 | 战斗群 |
+| 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有 | 部分 | 兵力计划 |
+| 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 缺 | 见第 6 节 |
+| 13 | 总部的态势与方针 | `command.assessMood`、`directive.chooseDirective`、`doctrineai` | 计划写出 `forcePlan.out`（态势、进攻性、缺口、首都警报），还没有代码读它；`cityai`、`econai`、`upgrades` 仍读停在初值的旧字段。四种学说对计划没有影响 | 部分 | 兵力计划写，各读者改读 |
+| 14 | 反击 | `defence.thinkReserves`、`theatre.counterStrike` | 预备队胜过突入之敌时向它进攻 | 已写 | 兵力计划 |
+| 15 | 玩家的进攻箭头 | `drawnAxis.stepAxisTasks` | `playerOrders` 在写，尚无调用者。命令返回成功，没有人执行 | 缺 | 玩家命令 |
+| 16 | 玩家画的防线 | `drawnLines.planDrawnLines` | 修：第 5 节。守：`playerOrders` 同上 | 部分 | `groupWorks.ts`、玩家命令 |
+| 17 | 玩家的总方针 | `theatre.applyDirectiveNow` | 写进不再思考的方面军 | 缺 | 玩家命令 |
+| 18 | 部队规模给的士气与精度加成 | `frontTiers.updateFrontTier` | 加成仍在 `damage`、`combat` 里读取，但不再更新，停在切换时的值 | 缺 | 所有者决定：按战斗群给，或删除 |
+| 19 | 经济区工地未通路时的运输活 | `transportjobs` 的 `unlinkedZoneSites` | `thinkTransport` 从总部调用时没有传入 | 缺 | 接入 |
+
+## 2. 每个旧文件的去向
+
+“整个删除”的前提是对应缺口已补。“留下判断”指新结构调用或应当调用的函数，留在原处或移到新文件，其余删除。
+
+### 2.1 整个删除
+
+| 文件 | 先补缺口 | 连带处理 |
+|---|---|---|
+| `frontslots`、`supportPosts`、`crewai`、`bypassTable`、`tacticsGroup`、`roleFire`、`frontSpear`、`trenchPosts`、`trenchManning`、`garrisonPosts` | — | 跟踪脚本 `hqtrace` 读 `supportPosts` |
+| `squadLadder`、`tacticsUnit`、`tacticsCrew`、`behaviorCrew` | 12（`thinkCommander`） | 下层判断已由各 `propose*` 直接调用 |
+| `behaviorOps` | 9、10 | 八个旧角色一起消失 |
+| `frontAssembly`、`ringSlots`、`duelStorm`、`duelSweep`、`encircle`、`press` | 1 | `ringSlots.sharedTargetShare` 与 `press` 仍有调用者，先改 |
+| `rearTask`、`rearSet`、`rearTrace`、`captureTask`、`captureStand`、`frontCapture` | 8 | |
+| `econwar`、`railraid`、`escortCap`、`operations` | 9 | `econwar.econWorth`、`operations.crowding` 与 `revealBattery` 留下 |
+| `homeguardUnit`、`homeSpread`、`homeSlots`、`homeOrders`、`homeGarrison` | 5 | |
+| `frontops`、`frontresponse`、`frontCommander`、`frontLineHold`、`theatre`、`theatreHold`、`compliance`、`doctrineai` | 12、13、17 | 界面的方面军卡片 `ui/fronts` |
+| `pickets`、`roam`、`roamHunt`、`exitBlock` | 8 | `liftRide` 读 `blockRide`、`huntRide` |
+| `pocketCommand` | 11 | |
+
+### 2.2 留下判断，其余删除
+
+| 文件 | 留下 | 删除 |
+|---|---|---|
+| `sectors`、`sectorLine`、`sectorContact` | `lookSectors` 及切线、接触、威胁的读取 | 发岗位、预算、挖掘、预备队 |
+| `defence`、`defenceTable` | `detect`、`threatsOf` | `thinkReserves` 与各种派兵 |
+| `sectorAxis` | `boldness`、`AXES`、路线能否按时走通 | `thinkAxes` 及全部分支 |
+| `envelop` | `planEnvelop`、`trappedIn` | `openEnvelop`、`stepEnvelop`、岗位 |
+| `hqOps`、`neck` | `boldnessOf`、`neckOf`、两肩的计算 | 许可与编组 |
+| `storm`、`warFocus` | 首都守军的估算；“只剩两方时谁领头” | 终结者状态 |
+| `homeguard`、`homeForecast` | 来袭预测，作为一次“看”，供 5 | 召回、常备守军、分配 |
+| `command` | 据点价值 | 指令、驻军、占领的分派 |
+| `doctrines`、`doctrine` | 四种学说的数值 | 机动、渗透、围城的步骤 |
+| `behavior` | `runManual`、`needsRetreat`、`readyToReturn`、`nearRepairPoint`、补给卡车分支 | `decide` 的其余部分、`thinkAssault`、`advance` |
+| `structures` | 工事规则、`jobStep`、`claimBuilding`、`buildStep` | `structureDuty`、`mayHold`、`seekGarrison` |
+| `fortplans` | 布置与施工顺序：`bayItems`、`supportItems`、`layoutZone`、`layoutCapital`、`advancePlan`、`labourStep` | `planFrontLines`、`frontDigPool`、`quietFront` |
+| `drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 几乎全部 | 各自挑选工兵的部分 |
+| `drawnAxis`、`drawnOrders` | 画线几何、价格、校验 | `stepAxisTasks` 及其突击群 |
+| `infiltration` | 控制区、接触、后方报告 | `assign`、`infiltrationDuty` 及其调用的分派 |
+| `firePlan` | 阵地与弹药的计算、反炮兵 | `thinkFire`、`planDefensive`、`planInterdiction` |
+| `tasks`、`unitIntent`、`orderPriority` | 卡车、铁路、过河的归属；玩家的优先级 | 旧任务的归属表 |
+
+### 2.3 方面军（`Front`）本身
+
+`Front` 最后删除，因为读它的代码最多：开关打开时仍有 46 个 `src/sim` 函数读 `Unit.frontId`。
+
+| 谁在读 | 读什么 | 换成什么 |
+|---|---|---|
+| `production`、`muster`、`liftRide`（新兵的去向） | 目的地 | **已接**：`arrivals`；方面军编号只作标签 |
+| `cityai`、`armour.concentrateArmour` | 姿态、主攻、补充份额 | `BattleGroup.refill` 与 `forcePlan.out` |
+| `frontTiers`（经 `damage`、`combat`） | 士气与精度加成 | 缺口 18 |
+| `convoy`、`supplyMission` | 卡车的目的地 | 群的编号（`supplyMission` 已有） |
+| `stormGate` | 渡口放行 | 随 1 |
+| `opening`、`fronts.initFronts` | 开局部署 | 登记的第一次分群 |
+| `fortplans.freeHand` | 工兵是否已在本方面军的桥边干活 | 第 5 节 |
+
+## 3. 模拟以外的读者
+
+| 哪里 | 读什么 | 切换时 |
+|---|---|---|
+| `ui/fronts`（卡片、总方针、预警）、`ui/hud`、`ui/input`（数字键选方面军）、`game`（镜头跟随） | `f.fronts`、`directive`、`directives`、`homeThreat` | `ui/groupsPanel` 接替；总方针随 17 |
+| `ui/labels`、`ui/selection`、`ui/zones`、`ui/trenchLines`、`ui/minimap` | 方面军名称与位置 | 群的名字 |
+| `render/orderLines`、`render/opArrows`、`render/selectionOverlays`、`render/cameraModes` | 目标、行动箭头 | 群的任务区与轴线；`render/groupMark` 是开头 |
+| `render/sectorInk` | `command.sectors` | 可保留：切线仍在运行 |
+| `render/drawnInk`、`ui/drawTools` | 箭头任务、炮击 | 随 15 |
+| `audio/director`、`audio/score` | `homeThreat` | 随 5、13，否则首都遇袭没有音乐变化 |
+| `snapshot` | 整个 `Faction`，另对 `fronts`、`command` 逐项裁剪 | 删字段时去掉裁剪；`groups`、`forcePlan` 是普通数据，已随之传送 |
+| 存档 | `src` 中没有写到磁盘的存档，快照只在线程间传送 | 不需要转换旧存档 |
+| `docs` | `AI_DESIGN`、`COMMAND_V2`、`V6_DESIGN` 主要描述旧结构；`SUPPLY_DESIGN`、`STAGE_E_SPEC`、`LABS`、`DOCTRINES`、`BALANCE_SPEC` 有引用 | 前三份归档，其余逐处改 |
+| `scripts` | 约 19 个脚本读方面军，主要在 `lab/command`、`lab/trace`、`lab/breakthrough` | `lab/command` 与 `hqtrace` 测的就是旧结构，重写或删除；其余只读标签 |
+
+## 4. 删除顺序
+
+每一步之后都应能编译，并能跑一场开关打开的对局。前一步没完成不做后一步。
+
+1. **补缺口**：先 2，再 5、13、15 至 17。没有接通的玩家命令必须拒绝，不能返回成功。
+2. **开关默认打开**，旧代码仍在，可以对照。跑兼容性审查和 30 分钟对局；第 1 节的“已写”在这里变成“已验证”。
+3. **单位层**：`thinkUnit` 只留补给卡车；删 `squadLadder`、`tacticsUnit`、`tacticsCrew`、`behaviorCrew`、`behaviorOps`、`crewai`、`roleFire`。
+4. **阵位与分派**：`frontslots`、`supportPosts`、`frontAssembly`、`trenchPosts`、`trenchManning`、`frontSpear`，以及 `sectors`、`defence` 中派兵的部分。
+5. **总部**：`command`、`sectorAxis`、`envelop` 的分派部分、`pocketCommand`、`rearTask`、袭扰各文件、首都防卫各文件、`doctrine` 的步骤。
+6. **方面军**：先换掉第 2.3、3 节的读者，再删 `fronts`、`frontops`、`theatre`、`frontresponse`、`compliance`、`directive` 的旧部分，
+   最后删 `Faction.fronts`、`Unit.frontId`、`opRole`、`spearhead` 字段。
+7. **收尾**：删开关本身、只服务旧代码的 A/B 开关、数值表和 `rules.json` 条目；重跑 `cutover-reach`，逐个确认剩下的函数有人用。
+
+## 5. 工事需求（缺口 2）
+
+WORKS_SECTION
+
+## 6. 指挥官（缺口 12）
+
+COMMANDER_SECTION
+
+## 7. 测试：删掉哪些，它们保护的是什么
+
+71 个测试文件至少用到一个停止运行的函数。大多数只是借用一个辅助函数，改一行即可。下面是真正检验旧行为的。
+“保护要求”与实现无关，是新结构也必须满足的那一句；“新测试”按用例标题核对。
+
+| 旧测试 | 保护要求 | 新测试 |
+|---|---|---|
+| `sectors60` | 防线处处有主；人不够时加宽并报告，没有悄悄空出的地段；失守时邻段弯回而不离线 | `forcePlan60` 有前两条；弯回没有 |
+| `defence60`、`ops60b` | 威胁持续一段时间才算，看不见的不算；突破口遭反击；被围先环形防御再突围 | 识别仍由原测试覆盖（`detect` 保留）；反击在 `forcePlan60`；突围时机没有 |
+| `ops60` | 一个单位只有一个主人；玩家的命令总能取走单位；不能按时走通的路线不走；不炸自己进攻路线上的桥 | 归属在 `battleGroups60`；路线与桥没有 |
+| `ops60c`、`pace60` | 按优势决定行动规模；势均力敌时至多一个主攻；敌重兵当面的部队不抽走 | `forcePlan60` |
+| `ops60d` | 警报不召回口袋里的部队；守军不反复派出又撤回；行军绕开路边之敌 | 前两条部分在 `forcePlan60`；绕行没有 |
+| `envelop60` | 势均力敌不做大包围；两翼都有优势才做；一翼失败另一翼继续 | `forcePlan60` 有前两条；第三条没有 |
+| `support60` | 反坦克炮有自己的位置，只为明显更好的位置移动 | `unitAction60` |
+| `frontAssembly51`、`duelStorm51`、`storm`、`crowd51` | 攻首都先集结再一起上，不零星送死；各部分占不同弧段 | 集结在 `groupExec60`；围城任务在 `forcePlan60`；首都战斗本身没有 |
+| `endgame51`、`warFocus51`、`press51`、`duelSweep51` | 只剩两方时总有一方去结束战争，且不来回换；优势方封堵出口、清空地 | 没有 |
+| `homeguard`、`homeForecast`、`homeSpread51`、`forcedRecall` | 小股偷袭首都会被发现并按比例应对；远处的大军不引起全线召回；指挥点始终有人 | “家里有威胁不召回进攻”在 `forcePlan60`；其余没有 |
+| `secureRear52` | 空据点有人去占；够不着的地方换路再试，之后放一放；损失会补 | 第一条在 `forcePlan60`；其余没有 |
+| `garrisonPosts51` | 一个城镇的守军分散在全镇，不挤在一点 | `groupExec60`（环形防守） |
+| `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 前两条在 `unitAction60`；退钱见第 5 节 |
+| `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | 防线部分保留；箭头随 15 |
+| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；其余没有 |
+| `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 前两条在 `forcePlan60`；指挥官见第 6 节 |
+| `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
+
+**规则：** 一个旧测试只有在它的保护要求都有新测试、或所有者决定放弃该要求之后才删除。

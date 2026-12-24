@@ -23,9 +23,9 @@ export type GroupKind = 'infantry' | 'armour' | 'artillery' | 'guard';
  * No kind for small jobs: a group that holds or stands in reserve answers for ALL of its area. It mans the works and towns
  * inside it, digs in, and hunts what has slipped through, with detachments of its own members (UnitTask). A siege is an
  * operation of `block` tasks (the ring) and `attack` tasks in echelons (the storm); relief of a pocket is an `attack`
- * toward it. `raid`: against convoys, rails and economy behind the enemy's line, and back.
+ * toward it. `raid`: against convoys, rails and economy behind the enemy's line, and back. `take`: walk into a place nobody holds and stay. `pin`: attack by fire only, to hold the enemy opposite where he is.
  */
-export type GroupTaskKind = 'hold' | 'attack' | 'exploit' | 'block' | 'screen' | 'garrison' | 'reserve' | 'support' | 'withdraw' | 'breakout' | 'raid';
+export type GroupTaskKind = 'hold' | 'attack' | 'exploit' | 'block' | 'screen' | 'garrison' | 'reserve' | 'support' | 'withdraw' | 'breakout' | 'raid' | 'take' | 'pin';
 export type Level = 0 | 1 | 2 | 3;
 
 export interface GroupTask {

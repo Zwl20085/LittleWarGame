@@ -42,12 +42,18 @@ export const FORCE_IN = {
   holdShare: 0.5,
   /** A river on the way: the option is worth this much less (m of way). */
   riverCostM: 400,
+  /** The enemy's capital with no place of his left before it is worth this much more (m of way). */
+  capitalBonusM: 2000,
+  /** Home: the enemy known within this of the capital is its threat (m); the capital's own ground. */
+  homeM: 900,
+  homeDepthM: 300,
   /** The ring's ground (m). */
   ringDepthM: 150,
   /** The wish for production: one armour group in this many groups. */
   armourPer: 5,
 };
 const ENVELOP_ID = 100000;
+const CAPITAL_ID = 200000;
 
 const last = new WeakMap<Faction, ForcePlan>();
 /** The last table of the side (traces, the HUD). Derived: not saved. */
@@ -108,17 +114,24 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   for (const r of Object.values(led)) { entered.set(r.s, (entered.get(r.s) ?? 0) + r.v); if (r.armour) armour.add(r.s); }
   const beside = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
   const enemyAt = (i: number): number => (entered.get(ids[i]) ?? 0) + areas.reduce((n, a, k) => n + (k !== i && beside(a, areas[i]) ? (entered.get(ids[k]) ?? 0) * FORCE_IN.nearShare : 0), 0);
+  // HOME: the capital is a stretch of its own. What is known of the enemy near it is its hold, in full (nothing behind it).
+  const home = strengthAt(world, f.id, world.hqPos(f.id), FORCE_IN.homeM);
   const stretches: Stretch[] = sectors.map((s, i) => {
     const enemy = enemyAt(i);
     const floor = s.required * mean;
     return { id: ids[i], area: areas[i], facing: s.facing, floor, hold: Math.max(floor, enemy * FORCE_IN.holdShare), enemy, threat: Math.max(hot.get(s.id) ?? 0, s.threat) as Level };
   });
 
+  if (home > 0 || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: 0, hold: home, enemy: home, threat: (home > 0 ? 3 : 0) as Level });
+
   // the options
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
   const options: OpOption[] = [];
+  const placesOf = new Map<number, number>();
+  const hq = world.hqPos(f.id);
   world.objectives.forEach((o, k) => {
     if (o.owner < 0 || o.owner === f.id || !world.isHostile(f.id, o.owner) || capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)) return;
+    placesOf.set(o.owner, (placesOf.get(o.owner) ?? 0) + 1);
     let best = -1;
     sectors.forEach((s, i) => {
       const d = dist(s.standMid, o.pos);
@@ -132,6 +145,30 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // (worth: near and weakly held first, a river costs; the same measure for every side)
     options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], enemy, armour: armour.has(ids[best]), river, worth: -(dist(s.standMid, o.pos) + enemy * AXES.enemyCostM + (river ? FORCE_IN.riverCostM : 0)) });
   });
+  // THE ENEMY CAPITAL, the objective that ends a war: a siege. Offered for the FINISH TARGET: the hostile side with
+  // the fewest places left whose capital is within reach of the line (ties: the nearer, then the lower number).
+  let finish: { e: Faction; d: number; i: number } | null = null;
+  for (const e of world.factions) {
+    if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id)) continue;
+    const c = world.hqPos(e.id);
+    let best = -1;
+    sectors.forEach((s, i) => { if (stretches[i].threat < 2 && (best < 0 || dist(s.standMid, c) < dist(sectors[best].standMid, c) - 1e-6)) best = i; });
+    if (best < 0 || dist(sectors[best].standMid, c) > AXES.targetMaxM) continue;
+    const d = dist(sectors[best].standMid, c);
+    // (a siege under way keeps its target: the choice changes when that side is gone or out of reach)
+    const rank = (x: { e: Faction; d: number }): number => (m.op?.option.id === CAPITAL_ID + x.e.id ? -1e9 : 0) + (placesOf.get(x.e.id) ?? 0) * 1e6 + x.d;
+    if (!finish || rank({ e, d }) < rank(finish) - 1e-6) finish = { e, d, i: best };
+  }
+  if (finish) {
+    const c = world.hqPos(finish.e.id);
+    const s = sectors[finish.i];
+    const enemy = Math.max(stretches[finish.i].enemy, strengthAt(world, f.id, c, AXES.capitalClearM));
+    const from = Math.atan2(s.standMid.z - c.z, s.standMid.x - c.x);
+    // (the ring: the two far sides, so that nothing comes in or out while the storm goes in from ours)
+    const ring: Area[] = [2.1, -2.1].map((a) => { const p = { x: c.x + Math.cos(from + a) * AXES.capitalClearM, z: c.z + Math.sin(from + a) * AXES.capitalClearM }; return { a: p, b: { ...p }, depthM: FORCE_IN.ringDepthM }; });
+    // (worth: the war's end is worth the way to it once the places before it are gone)
+    options.push({ id: CAPITAL_ID + finish.e.id, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...c }], enemy, armour: armour.has(ids[finish.i]), river: s.river === 'crossing', ring, worth: -(finish.d + enemy * AXES.enemyCostM) + (placesOf.get(finish.e.id) ? 0 : FORCE_IN.capitalBonusM) });
+  }
   options.sort((p, q) => q.worth - p.worth || p.id - q.id);
   const offered = options.slice(0, FORCE_IN.options);
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
@@ -158,6 +195,13 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       });
     }
   }
+  // places nobody holds, nearest to the capital first: as many as there are groups
+  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).slice(0, groups.length).map((o) => ({ id: o.id, pos: { ...o.pos } }));
+  // a break-in: the confirmed threat that has gone deepest into our line; else a cut group to relieve
+  let counter: PlanInput['counter'] = null;
+  for (const t of threatsOf(f)) if (t.level >= 2 && (t.inPocket ?? 0) > 0 && (!counter || t.inPocket > counter.enemy)) counter = { pos: { ...t.pos }, enemy: t.inPocket };
+  if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
+  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: home > 0, homeEnemy: home };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   return {
     owner: f.id,
@@ -166,6 +210,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     stretches,
     events,
     options: offered,
+    takes,
+    counter,
     bold,
     worth: (g) => worthOf.get(g.id) ?? 1,
     firingArea: (task, g) => firingArea(task, rangeOf(g)),
@@ -187,6 +233,11 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
   const inp = forceInput(world, f, m);
   const plan = planForce(inp, m);
   last.set(f, plan);
+  if (m.out) {
+    const holdAll = inp.stretches.reduce((n, s) => n + s.hold, 0);
+    m.out.mood = plan.main ? 'attack' : inp.stretches.some((s) => s.threat >= 2) ? 'defend' : 'hold';
+    m.out.need = holdAll > 0 ? Math.min(1, [...plan.risk.values()].reduce((a, b) => a + b, 0) / holdAll) : 0;
+  }
   const alive = new Set<number>();
   for (const g of inp.groups) {
     alive.add(g.id);

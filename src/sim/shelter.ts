@@ -2,6 +2,7 @@ import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buil
 import { inCircle, type Circle } from './captureHold';
 import { selectTarget } from './combat';
 import { assaultBound, unitFront } from './frontref';
+import { COMMAND6_AB } from './groups/contracts';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
 import { trenchProtection } from './trenchSlots';
@@ -74,6 +75,8 @@ interface Mark {
   k: number;
   from: V2 | null;
   checkedAt: number;
+  /** Taken to hold it, not only to sit a shelling out (occupyHouse): it lasts for as long as the squad stands there. */
+  held?: boolean;
 }
 
 interface State {
@@ -92,6 +95,14 @@ function state(world: World): State {
 
 const SC: Unit[] = [];
 
+const within = (u: Unit, p: V2): boolean => Math.abs(u.pos.x - p.x) <= SHELTER.insideM && Math.abs(u.pos.z - p.z) <= SHELTER.insideM;
+/** Does the mark still count: a burst within holdS, or a house its squad holds and stands in? */
+function counts(world: World, id: number, m: Mark): boolean {
+  if (world.time - m.at <= SHELTER.holdS) return true;
+  const u = m.held && m.spot ? world.unitAlive(id) : null;
+  return !!u && within(u, m.spot!);
+}
+
 /** A shell burst at `at` (resolveBlast, kind 'shell'): mark the foot squads around it. */
 export function noteShellBurst(world: World, at: V2): void {
   // 5.1: the beaten-zone ring (tacticsFire: squads disperse, crews displace).
@@ -102,7 +113,7 @@ export function noteShellBurst(world: World, at: V2): void {
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z);
     if (d > SHELTER.rangingR) continue;
     let m = st.marks.get(u.id);
-    if (!m || world.time - m.at > SHELTER.holdS) {
+    if (!m || !counts(world, u.id, m)) {
       if (m) release(st, u.id, m);
       m = { at: world.time, close: 0, ranging: 0, x: at.x, z: at.z, spot: null, k: -1, from: null, checkedAt: -1e9 };
       st.marks.set(u.id, m);
@@ -115,7 +126,7 @@ export function noteShellBurst(world: World, at: V2): void {
     } else m.ranging++;
   }
   if (st.marks.size > 4096) {
-    for (const [id, m] of st.marks) if (world.time - m.at > SHELTER.holdS || !world.unitAlive(id)) { release(st, id, m); st.marks.delete(id); }
+    for (const [id, m] of st.marks) if (!counts(world, id, m) || !world.unitAlive(id)) { release(st, id, m); st.marks.delete(id); }
   }
 }
 
@@ -127,7 +138,7 @@ export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: 
   if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
   const st = state(world);
   const m = st.marks.get(u.id);
-  if (m && m.k >= 0 && world.time - m.at <= SHELTER.holdS) {
+  if (m && m.k >= 0 && counts(world, u.id, m)) {
     m.at = world.time;
     return true;
   }
@@ -138,6 +149,29 @@ export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: 
   reserve(st, u.id, got.k);
   claimSpot(world, u, got.p);
   return true;
+}
+
+/**
+ * 6.0 command structure (groups/proposeWork.ts): a squad that holds ground takes a house with room within maxM, at a place
+ * `ok` allows, and stands at the windows toward `facing`. Where to; null: no such house. Call it until the squad is in.
+ */
+export function occupyHouse(world: World, u: Unit, facing: number, maxM: number, ok: (p: V2) => boolean): V2 | null {
+  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed) return null;
+  const st = state(world);
+  const m = st.marks.get(u.id);
+  if (m && m.k >= 0 && m.spot && m.held && !isCollapsed(world, m.k) && ok(m.spot)) {
+    m.at = Math.max(m.at, world.time); // (on its way)
+    return m.spot;
+  }
+  // (spotsOf looks for the side away from a point: here the point lies behind the squad)
+  const rear = { x: u.pos.x - Math.cos(facing) * SHELTER.threatR, z: u.pos.z - Math.sin(facing) * SHELTER.threatR };
+  const got = shelterSpot(world, u, rear, null, ok);
+  if (!got || dist(got.p, u.pos) > maxM) return null;
+  if (m) release(st, u.id, m);
+  st.marks.set(u.id, { at: world.time, close: 0, ranging: 0, x: rear.x, z: rear.z, spot: got.p, k: got.k, from: rear, checkedAt: world.time, held: true });
+  reserve(st, u.id, got.k);
+  claimSpot(world, u, got.p);
+  return got.p;
 }
 
 /** Leaves its house: the squad goes forward (squadLadder.ts). */
@@ -172,7 +206,7 @@ function hasRoom(world: World, st: State, k: number, id: number): boolean {
   for (let i = list.length - 1; i >= 0; i--) {
     const o = list[i];
     const m = st.marks.get(o);
-    if (!m || m.k !== k || world.time - m.at > SHELTER.holdS || !world.unitAlive(o)) list.splice(i, 1);
+    if (!m || m.k !== k || !counts(world, o, m) || !world.unitAlive(o)) list.splice(i, 1);
   }
   return list.filter((o) => o !== id).length < capacityOf(world.terrain.buildings[k]);
 }
@@ -180,8 +214,7 @@ function hasRoom(world: World, st: State, k: number, id: number): boolean {
 /** Building index a squad is sheltering inside (intact, at its spot), or -1. */
 export function housedIn(world: World, u: Unit): number {
   const m = states.get(world)?.marks.get(u.id);
-  if (!m || m.k < 0 || !m.spot || world.time - m.at > SHELTER.holdS) return -1;
-  if (Math.abs(u.pos.x - m.spot.x) > SHELTER.insideM || Math.abs(u.pos.z - m.spot.z) > SHELTER.insideM) return -1;
+  if (!m || m.k < 0 || !m.spot || !counts(world, u.id, m) || !within(u, m.spot)) return -1;
   return isCollapsed(world, m.k) ? -1 : m.k;
 }
 
@@ -231,7 +264,7 @@ function openAround(world: World, u: Unit, b: Building, p: V2): boolean {
 }
 
 /** Nearest building with room (and a reachable spot at its walls) for squad `u`. */
-export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | null = null): { p: V2; k: number } | null {
+export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | null = null, allowed?: (p: V2) => boolean): { p: V2; k: number } | null {
   const t = world.terrain;
   const nav = world.navFor(u);
   const st = state(world);
@@ -245,7 +278,7 @@ export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | nu
     for (const c of spotsOf(b, from)) {
       const d = dist(c.p, u.pos) + c.pen;
       if (d >= bd || !t.inBounds(c.p.x, c.p.z) || t.buildingH(c.p.x, c.p.z) > 0 || !nav.passable(c.p)) continue;
-      if (!inCircle(keepIn, c.p)) continue;
+      if (!inCircle(keepIn, c.p) || (allowed && !allowed(c.p))) continue;
       if (d > SHELTER.searchR && !t.wallFree(u.pos, c.p)) continue;
       if (!openAround(world, u, b, c.p)) continue;
       // 5.1 (TACTICS): not at a wall spot a friend stands at or chose (cover gap; half on town ground).
@@ -265,6 +298,13 @@ function reserve(st: State, id: number, k: number): void {
   else if (!list.includes(id)) list.push(id);
 }
 
+/** On an assault it goes in later and comes out sooner. */
+function attacks(world: World, u: Unit): boolean {
+  if (COMMAND6_AB.on) return u.order6?.purpose === 'take';
+  const front = unitFront(world.factions[u.owner], u);
+  return !!front && assaultBound(front);
+}
+
 /**
  * Behaviour hook (behavior.thinkUnit): a shelled foot squad with no works / bunker of its own
  * goes into a building and fights from there. Returns false (normal task) when the squad is not
@@ -275,9 +315,9 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
   const st = states.get(world);
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;
-  const front = unitFront(world.factions[u.owner], u);
-  const attack = !!front && assaultBound(front);
+  const attack = attacks(world, u);
   if (world.time - m.at > (attack ? SHELTER.attackHoldS : SHELTER.holdS)) {
+    if (!attack && counts(world, u.id, m)) return false; // (it holds the house)
     release(st, u.id, m);
     st.marks.delete(u.id);
     return false;

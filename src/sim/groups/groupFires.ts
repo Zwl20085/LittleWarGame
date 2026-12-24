@@ -185,15 +185,21 @@ export function thinkGroupFires(world: World, f: Faction): void {
 
 /**
  * How is the preparation for the attack of group `id`? The HQ asks when the group is ready, before it sets `go`:
- *   none     no artillery group supports it, or it was not looked at yet (looked at within FIRE.stepS of `ready`)
- *   firing   it falls: wait
- *   over     it has been fired, or there is nothing in sight to fire at: do not wait
+ *   none     there will be none: no guns support it, or the HQ's fires (or this kind) are off, or supply forbids it
+ *   firing   it falls, or the guns look at it within FIRE.stepS: wait
+ *   over     it has been fired, or there was nothing to do: no target in sight or in range, no shells to spare. Do not wait
+ * `firing` always ends: a mission whose guns get no round away for FIRE.liftS is over.
  */
 export function preparationOf(world: World, id: number): 'none' | 'firing' | 'over' {
   const g = groupById(world, id);
-  const b = g ? world.factions[g.owner].command.fire : undefined;
-  const n = g?.task ? b?.prepared?.[g.task.id] : undefined;
-  if (!b || n === undefined) return 'none';
+  const f = g ? world.factions[g.owner] : undefined;
+  const b = f?.command.fire;
+  if (!g?.task || !f || !b) return 'none';
+  const n = b.prepared?.[g.task.id];
+  if (n === undefined) {
+    const soon = waits(g) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0);
+    return soon ? 'firing' : 'none';
+  }
   const m = missionOf(b, n);
   return m && missionLive(m) ? 'firing' : 'over';
 }

@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../groups/contracts';
 import { DIRECTIVE_KINDS, DIRECTIVE_LINE_MIN_M, setDirective } from '../directive';
 import { insisted } from '../compliance';
 import { applyDirectiveNow } from '../theatre';
@@ -9,6 +10,9 @@ import { OK, fail, finiteV2 } from './shared';
 
 export function applySetDirective(match: Match, f: Faction, c: Extract<Command, { type: 'setDirective' }>): CommandOutcome {
   const w = match.world;
+  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts), which does not read it
+  // yet; until it does the command is refused: it must never answer OK and do nothing.
+  if (COMMAND6_AB.on) return fail('NOT_CONNECTED');
   if (!DIRECTIVE_KINDS.includes(c.kind)) return fail('BAD_VALUE');
   if (c.force !== undefined && typeof c.force !== 'boolean') return fail('BAD_VALUE');
   if ((c.axis !== undefined && !finiteV2(c.axis)) || (c.line !== undefined && (!finiteV2(c.line?.a) || !finiteV2(c.line?.b)))) return fail('BAD_VALUE');

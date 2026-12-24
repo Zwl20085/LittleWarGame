@@ -1,4 +1,4 @@
-import { endWorks, holdWorks, onWorksRelease } from './unitIntent';
+import { endWorks, holdWorks, onWorksRelease, worksOf } from './unitIntent';
 import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { selectTarget } from './combat';
 import { COMBAT } from './config';
@@ -569,7 +569,7 @@ function seekGarrison(world: World, u: Unit, s: Front): boolean {
     if (world.time < (nextSeek.get(u) ?? -1)) return false;
     nextSeek.set(u, world.time + STRUCT.seekEverySeconds);
     if (u.spearhead || (u.opRole !== 'garrison' && !(u.opRole === 'line' && steadyFront(s))) || digsFirst(world, u)) return false;
-    fort = pickBuilding(world, u, s);
+    fort = pickBuilding(world, u, (x) => mayHold(world, u, s, x));
     if (!fort) return false;
     claims.set(u, { fortId: fort.id, until: world.time + STRUCT.claimSeconds });
   }
@@ -585,7 +585,25 @@ function seekGarrison(world: World, u: Unit, s: Front): boolean {
   return true;
 }
 
-function pickBuilding(world: World, u: Unit, s: Front): Fort | null {
+/**
+ * 6.0 command structure (groups/proposeWork.ts): the finished building `u` goes to man, nearest first, among those `ok`
+ * lets it (its area), with a claim so that two squads do not race for one slot. Null: none, or no room any more.
+ */
+export function claimBuilding(world: World, u: Unit, ok: (fort: Fort) => boolean): Fort | null {
+  const c = claims.get(u);
+  if (c && world.time <= c.until) {
+    const fort = structuresOf(world).find((x) => x.id === c.fortId);
+    if (fort && ok(fort) && hasRoom(world, fort, structureDef(world, fort.kind as StructureKind), u)) return fort;
+  }
+  claims.delete(u);
+  const fort = pickBuilding(world, u, ok);
+  if (fort) claims.set(u, { fortId: fort.id, until: world.time + STRUCT.claimSeconds });
+  return fort;
+}
+/** From here a stopped squad enters `fort` by itself (updateStructureGarrison). */
+export const atDoor = (world: World, u: Unit, fort: Fort): boolean => dist(u.pos, fort.pos) <= garrisonRules(world).enter_radius_m * 0.6;
+
+function pickBuilding(world: World, u: Unit, ok: (fort: Fort) => boolean): Fort | null {
   const seekR = garrisonRules(world).seek_radius_m;
   let best: Fort | null = null;
   let bd = seekR;
@@ -594,7 +612,7 @@ function pickBuilding(world: World, u: Unit, s: Front): Fort | null {
     const d = dist(fort.pos, u.pos);
     if (d >= bd) continue;
     const def = structureDef(world, fort.kind as StructureKind);
-    if (!accepts(def, u) || !mayHold(world, u, s, fort) || !hasRoom(world, fort, def, u, pendingFor(world, fort))) continue;
+    if (!accepts(def, u) || !ok(fort) || !hasRoom(world, fort, def, u, pendingFor(world, fort))) continue;
     bd = d;
     best = fort;
   }
@@ -628,6 +646,29 @@ function work(world: World, u: Unit, fort: Fort): boolean {
 }
 
 /**
+ * One step on the unit's job (assignJob): walk there, build, dig. False, and the job is dropped, when it is finished, gone,
+ * too near the enemy, or not for this unit (`may`).
+ */
+export function jobStep(world: World, u: Unit, may: (fort: Fort) => boolean): boolean {
+  const id = jobOf(world, u);
+  if (id === null) return false;
+  const fort = world.fortById(id);
+  // 3.0: an economic-zone job (econZones.ts).
+  if (!fort ? zoneStep(world, u, id)
+    : needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && may(fort) && work(world, u, fort)) return true;
+  dropJob(u);
+  return false;
+}
+
+/** The job goes on for another STRUCT.jobSeconds (it is being worked on). */
+export function renewJob(world: World, u: Unit): void {
+  const j = jobs.get(u);
+  if (!j || world.time > j.until) return;
+  jobs.set(u, { ...j, until: world.time + STRUCT.jobSeconds });
+  if (worksOf(u) === 'works') holdWorks(u, 'works', world.time + STRUCT.jobSeconds);
+}
+
+/**
  * Unit-executor hook (behavior.thinkUnit, before roles and rally): man a building, work an
  * assigned building / trench site, or walk into a free building near the post.
  */
@@ -645,20 +686,10 @@ export function structureDuty(world: World, u: Unit, s: Front): boolean {
   const onCall = u.opRole === 'line' || (u.opRole === 'garrison' && u.opObjective === `hq:${u.owner}`);
   if (jobId !== null && !onCall) dropJob(u);
   else if (jobId !== null && !u.routing && !u.spearhead && !u.manual) {
-    const fort = world.fortById(jobId);
-    if (!fort) {
-      // 3.0: an economic-zone job (econZones.ts).
-      if (zoneStep(world, u, jobId)) {
-        selectTarget(world, u, null);
-        return true;
-      }
-      dropJob(u);
-    } else if (!needsWork(fort) || enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) || underFire(world, u, fort)
-      || (isDigInBay(world, fort) && !digsFromSlot(u, s.slots[u.id], fort, false))) dropJob(u);
-    else if (work(world, u, fort)) {
+    if (jobStep(world, u, (fort) => !isDigInBay(world, fort) || digsFromSlot(u, s.slots[u.id], fort, false))) {
       selectTarget(world, u, null);
       return true;
-    } else dropJob(u);
+    }
   }
   return seekGarrison(world, u, s);
 }

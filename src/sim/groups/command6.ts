@@ -5,6 +5,7 @@ import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import { COMMAND6_AB, type BattleGroup } from './contracts';
 import { thinkForce } from './forcePlanInput';
+import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
 import { thinkGroupFires } from './groupFires';
 
@@ -26,6 +27,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   if (!COMMAND6_AB.on || !f.alive) return;
   EXEC_HOOKS.cut = groupCut;
   thinkGroups(world, f);
+  thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkForce(world, f);
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));

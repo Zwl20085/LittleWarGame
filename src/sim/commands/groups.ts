@@ -1,4 +1,5 @@
 import { groupById, setTask } from '../groups/battleGroups';
+import { unbind } from '../groups/playerOrders';
 import { COMMAND6_AB, type GroupTaskKind, type Level as TaskLevel } from '../groups/contracts';
 import { isLevel, ORDER_PRIORITY } from '../orderPriority';
 import type { Match } from '../sim';
@@ -24,6 +25,8 @@ export function applyGroupTask(match: Match, f: Faction, c: GroupCommand): Comma
   if (!Number.isInteger(c.groupId)) return fail('BAD_VALUE');
   const g = groupById(w, c.groupId);
   if (!g || g.owner !== f.id) return fail('STALE_TARGET');
+  // (a task from the panel is the group's own: it leaves the arrow or the line it was bound to)
+  unbind(f, g.id);
   if (c.task === 'none') { setTask(w, g, null); return OK; }
   if (!(PLAYER_GROUP_TASKS as readonly string[]).includes(c.task) || !c.pos || !Number.isFinite(c.pos.x) || !Number.isFinite(c.pos.z)) return fail('BAD_VALUE');
   if (!w.terrain.inBounds(c.pos.x, c.pos.z)) return fail('OUT_OF_BOUNDS');

@@ -11,6 +11,8 @@ import { dutyOf } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB, ENGINEER_JOBS, WIRE, type EngineerJobKind } from './engineerTable';
 import type { EngineerJobClass } from './fieldworksTable';
 import { assignBuilders, freeHand, isLabourSite } from './fortplans';
+import { COMMAND6_AB } from './groups/contracts';
+import { inArea } from './groups/groupExec';
 import { HOME } from './homeguard';
 import { pontoonDuty, pontoonSecond } from './pontoon';
 import { availableM } from './production';
@@ -159,6 +161,16 @@ export function idleEngineer(world: World, f: Faction, u: Unit): boolean {
   return u.def.id === 'engineer' && !u.intent && freeHand(f, u, world) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
 }
 
+/**
+ * 6.0 command structure: may `u` work at p under its group's task? One that builds or holds: inside its area. An engineer
+ * standing by: anywhere (nobody else builds the rear works). On any other purpose it gives the job up.
+ */
+export function worksAt(u: Unit, p: V2): boolean {
+  const o = COMMAND6_AB.on ? u.order6 : undefined;
+  if (!o) return true;
+  return o.purpose === 'build' || o.purpose === 'hold' ? inArea(p, o.area) : o.purpose === 'standBy' && u.def.id === 'engineer';
+}
+
 /** The job `u` would take: the best rank within reach that still wants a hand, the nearest among equals. Pure. */
 export function pickJob(world: World, u: Unit, jobs: readonly FortJob[], taken: ReadonlyMap<number, number>): FortJob | null {
   const R = ENGINEER_JOBS.rank;
@@ -169,7 +181,7 @@ export function pickJob(world: World, u: Unit, jobs: readonly FortJob[], taken: 
     const r = R[j.kind];
     if (r > br) continue;
     const d = dist(u.pos, j.fort.pos);
-    if (d > ENGINEER_JOBS.reachM || (r === br && d >= bd)) continue;
+    if (d > ENGINEER_JOBS.reachM || (r === br && d >= bd) || !worksAt(u, j.fort.pos)) continue;
     if ((taken.get(j.fort.id) ?? 0) >= 2) continue;
     if (isLabourSite(world, j.fort) || enemyNear(world, u.owner, j.fort.pos, STRUCT.noBuildEnemyM)) continue;
     best = j;

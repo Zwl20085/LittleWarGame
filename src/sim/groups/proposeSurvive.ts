@@ -3,7 +3,8 @@ import { findCover, homeFor, placeFor, spread } from '../behaviorUtil';
 import { keepsFiring } from '../crewHold';
 import { enemyDistance } from '../frontai';
 import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
-import { runAway } from '../routTactics';
+import { hostileMask } from '../spatial';
+import { runAway, yields } from '../routTactics';
 import { housedIn, markShot, takeShelter } from '../shelter';
 import { bestPosition } from '../squadPosition';
 import { REFLEX } from '../squadTable';
@@ -13,10 +14,11 @@ import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tact
 import { disperse, displacement } from '../tacticsFire';
 import { TACTICS } from '../tacticsTable';
 import { avoidTank } from '../tacticsThreat';
+import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import { asked } from './ask';
 import { inArea } from './groupExec';
-import { isCrew, isGun, isTank, type Ctx, type Proposer, type Want } from './unitContext';
+import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
 /** Rout and survival: the only proposals that may lead out of the task's area. */
 
@@ -73,9 +75,23 @@ const fallBack: Proposer = {
   propose: (c) => (mayRun(c) && enemyDistance(c.world, c.u.owner, c.u.pos) < TACTICS.fallbackSafeM && losing(c.world, c.u, c.sn, c.role.losingK) ? boundOut(c, TACTICS.fallbackBoundM, 8) : null),
 };
 
-/** Driven back, it stays down until it is itself again and no longer hopelessly outweighed. */
-export const stillDriven = (c: Ctx): boolean =>
-  c.u.suppression > 0 || c.u.moraleState !== 'normal' || (c.sn.enemyValue > 0 && c.u.wavering && friendlyValue(c.world, c.u) / c.sn.enemyValue < TACTICS.losingRatio);
+const SC: Unit[] = [];
+/** Known steady enemy value within reach of the place it was driven from. */
+function foesThere(c: Ctx): number {
+  const p = c.act?.post ?? middle(c.area);
+  let v = 0;
+  for (const e of c.world.spatial.queryOwners(p.x, p.z, TACTICS.friendR, hostileMask(c.world, c.u.owner), SC)) {
+    if (e.hp > 0 && e.primary && !yields(e) && dist(e.pos, p) <= TACTICS.friendR && c.world.knows(c.u.owner, e)) v += (e.def.costP + e.def.costM) * (e.hp / e.def.maxHp);
+  }
+  return v;
+}
+
+/** Driven back, it does not go again until it is itself again and what drove it out is gone, or it has help enough. */
+export function stillDriven(c: Ctx): boolean {
+  if (c.u.suppression > 0 || c.u.moraleState !== 'normal') return true;
+  const foes = foesThere(c);
+  return foes > 0 && friendlyValue(c.world, c.u) / foes < TACTICS.losingRatio * c.role.losingK;
+}
 const lieLow: Proposer = {
   by: 'survive.lieLow', kind: 'survive', live: true,
   propose: (c) => (c.act?.driven && mayRun(c) && stillDriven(c) ? want(null, 'status.holding', 1, ['taskChanged', 'broken', 'closeEnemy']) : null),

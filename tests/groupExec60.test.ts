@@ -325,6 +325,63 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(run(8)).toBe(plain); // saved after the objective fell
   });
 
+  it('a group that stands nearer its objective than the assembly gathers where it stands', () => {
+    const s = scene({ infantry: 6, mg: 1 }, { x: 400, z: 0 });
+    attack(s);
+    look(s);
+    // (no march back to the start line at x = 0: it is together already, so it goes at once)
+    expect(groupPhase(s.g)).toBe('assault');
+    for (const t of tasks(s).values()) expect(t.area.a.x).toBeGreaterThan(250);
+  });
+
+  it('raid: there as a body, on the target, and back the way it came; it holds nothing', () => {
+    const s = scene({ infantry: 4, light_tank: 2 }, { x: 0, z: 0 });
+    s.g.task = task('raid', { a: { x: 1500, z: 0 }, b: { x: 1500, z: 0 }, depthM: 150 });
+    s.enemy.push({ at: { x: 1500, z: 0 }, value: 100 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    for (let k = 0; k < 20 && groupPhase(s.g) === 'march'; k++) { arrive(s); look(s); }
+    expect(groupPhase(s.g)).toBe('assault');
+    expect(new Set([...tasks(s).values()].map((t) => t.purpose))).toEqual(new Set(['take']));
+    arrive(s);
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault'); // the target still stands
+    s.enemy.length = 0;
+    look(s);
+    expect(groupPhase(s.g)).toBe('return');
+    expect(s.g.reason).toBe('reason.group.returns');
+    for (let k = 0; k < 20 && groupPhase(s.g) === 'return'; k++) { expect([...tasks(s).values()][0].purpose).toBe('move'); arrive(s); look(s); }
+    expect(s.g.state).toBe('done');
+    expect(s.g.reason).toBe('reason.group.raidBack');
+    for (const t of tasks(s).values()) expect(Math.hypot(t.area.a.x, t.area.a.z)).toBeLessThan(500);
+  });
+
+  it('detachments: the depth mans the towns inside the area; the reserve hunts what slipped through, and comes back', () => {
+    const s = scene({ infantry: 10, mg: 1 });
+    const town = { x: -120, z: 60 };
+    let intruder: { x: number; z: number } | null = null;
+    s.view = { ...s.view, time: 0, member: s.view.member, sites: () => [{ pos: town, r: 60 }], intruder: () => intruder, enemyOn: (_o, a) => (intruder && inArea(intruder, a) ? 1 : 0) };
+    s.g.task = task('hold', line(0, 300, 250));
+    look(s);
+    const depth = [...tasks(s).values()].filter((t) => t.role === 'depth');
+    expect(depth.length).toBeGreaterThanOrEqual(1);
+    expect(depth.some((t) => t.area.a.x === town.x && t.area.a.z === town.z && t.purpose === 'hold')).toBe(true);
+    const r0 = revs(s);
+    look(s);
+    expect(revs(s)).toBe(r0);
+    intruder = { x: -150, z: -100 };
+    look(s);
+    const hunters = [...tasks(s).values()].filter((t) => t.purpose === 'take');
+    expect(hunters.length).toBe(1);
+    expect(hunters[0].role).toBe('reserve');
+    expect(hunters[0].area.a).toEqual(intruder);
+    expect(s.g.reason).toBe('reason.group.hunts');
+    expect([...tasks(s).values()].filter((t) => t.role === 'line').length).toBeGreaterThanOrEqual(3); // the line stays
+    intruder = null;
+    look(s);
+    expect([...tasks(s).values()].filter((t) => t.purpose === 'take').length).toBe(0);
+  });
+
   it('second echelon: gathers behind the first, passes up the axis as one body, opens into lanes only beyond', () => {
     const first = scene({ infantry: 6, mg: 1 }, { x: -100, z: 0 });
     first.g.task = task('attack', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], opId: 3, echelon: 0 });

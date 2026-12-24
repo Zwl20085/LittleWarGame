@@ -156,6 +156,7 @@ describe('fires for the supported group', () => {
     expect(live('preparation')).toBeUndefined();
     expect(preparationOf(w, s.id)).toBe('none');
     s.state = 'ready';
+    expect(preparationOf(w, s.id)).toBe('firing'); // not looked at yet: the HQ waits for the answer
     run(12);
     const m = live('preparation')!;
     expect(m.fired).toBeGreaterThan(0);
@@ -169,6 +170,19 @@ describe('fires for the supported group', () => {
     s.task = { ...s.task!, go: false, revision: 2 };
     run(3);
     expect(FIRE_COUNT.opened.preparation).toBe(1);
+  });
+  it('the HQ never waits for guns that cannot fire: none with the kind off, over without shells', () => {
+    enemies();
+    const s = attack();
+    s.state = 'ready';
+    const { us } = guns(s);
+    for (const u of us) u.ammo = 0;
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('over');
+    FIRE_AB.preparation = false;
+    s.task = { ...s.task!, id: seq++ };
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('none');
   });
   it('nothing in sight to fire at: over at once, so the attack does not wait', () => {
     put('infantry', 100, 0, 1);

@@ -31,6 +31,8 @@ export interface Act6 {
   bareAt: V2 | null;
   /** Driven back by fire, and not itself again yet. */
   driven: boolean;
+  /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
+  dugAt?: V2;
 }
 
 /** What one think knows. */

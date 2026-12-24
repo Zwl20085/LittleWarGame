@@ -10,7 +10,8 @@ import { fillRounds } from '../../../src/sim/rounds';
 import { openSingle } from '../../../src/sim/sectorAxis';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
-import { groupPhase } from '../../../src/sim/groups/groupExec';
+import { enemyNear } from '../../../src/sim/theatreq';
+import { groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
 import { unitValue } from '../../../src/sim/strength';
@@ -383,13 +384,16 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
    * (`stage` 0), then to the place in depth (stage 1, given when a group reports done); armour attacks in the middle; guns support.
    */
   const stageOf = new Map<number, number>();
+  let retasked = 0;
+  /** 6.0 sensor, unit-seconds of the attacker's assault seats while their group assaults: all; standing inside their own lane with no known enemy within 150 m of them (the lane is clear) while the enemy still stands on the group's objective; of those, not firing. */
+  const idle = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0 };
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
   const byZ = (gs: readonly BattleGroup[], kind: string): BattleGroup[] => gs.filter((x) => x.kind === kind && x.members.length > 0).sort((p, q) => p.centre.z - q.centre.z || p.id - q.id);
   const attackTask = (x: BattleGroup, z0: number, z1: number, stage: number): void => {
     const ox = c.x + (stage === 0 ? BT.villageX : BT.deepX);
     const zm = (z0 + z1) / 2;
     stageOf.set(x.id, stage);
-    setTask(w, x, { kind: 'attack', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + BT.villageX, z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true });
+    setTask(w, x, { kind: stage === 0 ? 'attack' : 'exploit', area: { a: { x: ox, z: z0 }, b: { x: ox, z: z1 }, depthM: 120 }, facing: 0, axis: [{ x: stage === 0 ? tail.x : c.x + BT.villageX, z: zm }, { x: ox, z: zm }], level: 3, byPlayer: true });
   };
   const lanes = new Map<number, [number, number]>();
   const giveGroupTasks = (): string => {
@@ -479,6 +483,21 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'done' && stageOf.get(x.id) === 0 && lanes.has(x.id)) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], 1); }
+    if (c6) for (const x of groupsOf(w, 0)) {
+      if (groupPhase(x) !== 'assault' || !x.task) continue;
+      const still = enemyNear(w, 0, { x: (x.task.area.a.x + x.task.area.b.x) / 2, z: (x.task.area.a.z + x.task.area.b.z) / 2 }, 500) > 0; // (known enemy within 500 m of the objective's middle: the line before it included)
+      for (const id of x.members) {
+        const u = w.units.get(id);
+        if (!u || u.hp <= 0 || !u.order6) continue;
+        const fired = w.time - (u.lastFiredAt ?? -99) <= 3;
+        if (u.order6.role === 'base') { idle.baseS++; if (!fired) idle.baseSilentS++; }
+        if (u.order6.role !== 'assault') continue;
+        idle.assaultS++;
+        if (still && inArea(u.pos, u.order6.area) && enemyNear(w, 0, u.pos, 150) <= 0) { idle.clearS++; if (!fired) idle.clearSilentS++; }
+      }
+    }
+    // (and a blocked group gets its attack again once none of it is pinned or broken: the force plan's next task)
+    if (c6 && orderAt < 0) for (const x of groupsOf(w, 0)) if (x.state === 'blocked' && lanes.has(x.id) && !x.members.some((id) => { const u = w.units.get(id); return !!u && u.hp > 0 && (u.routing || u.moraleState === 'pinned'); })) { const z = lanes.get(x.id)!; attackTask(x, z[0], z[1], stageOf.get(x.id) ?? 0); retasked++; }
 
     const liveA = A.filter(alive);
     const liveD = D.filter(alive);
@@ -624,6 +643,8 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const counts: Record<string, number> = {};
   for (const [k, v] of Object.entries(SECTOR_COUNT)) { const d = v - (count0[k] ?? 0); if (d !== 0) counts[k] = d; }
   counts[`order: ${orderSaid || 'none'}`] = 1;
+  if (retasked > 0) counts['groups: attack given again after blocked'] = retasked;
+  if (c6) for (const [k, v] of Object.entries(idle)) counts[`groups: ${k}`] = v;
   const dboard = fd.command.defence;
   Object.assign(FOCUS_AB, focus0);
   DEFENCE_AB.on = defence0;

@@ -29,6 +29,8 @@ export interface GroupRegister {
   rev: number;
   /** The guard group of each place (place id -> group id). */
   guardOf?: Record<string, number>;
+  /** The player's drawn command each group is bound to (group id -> arrow or line): groups/playerOrders.ts. */
+  bound?: Record<number, { kind: 'arrow' | 'line'; id: number; level: 0 | 1 | 2 | 3 }>;
   list: BattleGroup[];
 }
 
@@ -71,7 +73,7 @@ export function kindOf(u: Unit): GroupKind {
 }
 const full = (kind: GroupKind): number => Object.values(GROUPS.establishment[kind]).reduce((a, b) => a + b, 0);
 
-function registerOf(f: Faction): GroupRegister {
+export function registerOf(f: Faction): GroupRegister {
   return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, artillery: 0, guard: 0 }, rev: 0, list: [] });
 }
 
