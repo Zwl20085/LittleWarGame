@@ -215,7 +215,7 @@ function build(world: World, c: Cache): void {
     const rk = gk ?? rawKey(u, groups[u.owner]);
     const a = m.get(rk.key);
     if (a) a.units.push(u);
-    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: u.frontId, units: [u], group: gk?.group, lead: gk ?? undefined });
+    else m.set(rk.key, { key: rk.key, kind: rk.kind, frontId: six ? -1 : u.frontId, units: [u], group: gk?.group, lead: gk ?? undefined }); // (a mission of groups belongs to no front)
   }
   for (const u of loose) {
     let best: Acc | null = null;
@@ -268,7 +268,7 @@ function build(world: World, c: Cache): void {
       }
       const n = a.units.length;
       // A front's middle is its line (Front.front), as before; every other mission's is the middle of its units.
-      const s = a.kind === 'front' ? frontById(fac, a.frontId) : undefined;
+      const s = !six && a.kind === 'front' ? frontById(fac, a.frontId) : undefined;
       const centre = { x: x / n, z: z / n };
       const mid: V2 = s ? { x: s.front.x, z: s.front.z } : centre;
       let nx = 0;

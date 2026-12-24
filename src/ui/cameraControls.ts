@@ -77,6 +77,11 @@ export class CameraControls {
     this.ctx.toast(t('cam.noFollow'), 'info');
   }
 
+  /** 6.0: follow a battle group as a body (double-click on its row in the groups list). */
+  followGroup(groupId: number): void {
+    if (!this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: groupId })) this.ctx.toast(t('cam.followLost'), 'warn');
+  }
+
   followFront(frontId: number): void {
     if (!this.modes.follow({ kind: 'front', faction: this.ctx.playerId, id: frontId })) this.ctx.toast(t('cam.followLost'), 'warn');
   }

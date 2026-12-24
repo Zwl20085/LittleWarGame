@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './groups/contracts';
 import { hqLevel, LEVELS, ORDER_AB, ORDER_PRIORITY } from './orderPriority';
 import { moveTo, stop } from './movement';
 import { frontById } from './frontref';
@@ -161,7 +162,8 @@ function partyShare(f: Faction, m: Mission): number {
 /** The mission each truck is out for (not in the snapshot: a loaded game's trucks are out for their front until they turn round). */
 const TRUCK_KEY = new WeakMap<Unit, string>();
 /** The key of the mission truck `t` is out for. */
-export const truckMission = (t: Unit): string => TRUCK_KEY.get(t) ?? `${t.frontId}`;
+// (6.0 battle groups: no front to fall back on; such a truck has no mission until it is next sent)
+export const truckMission = (t: Unit): string => TRUCK_KEY.get(t) ?? (COMMAND6_AB.on ? '' : `${t.frontId}`);
 
 /** How many trucks of `f` are out for mission `key` now (the overlay's flow). */
 export const trucksOutFor = (world: World, f: number, key: string): number => trucksOf(world, f).filter((t) => t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload') && truckMission(t) === key).length;
@@ -285,7 +287,7 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit, choose = f
 
 /** The supply point of truck `u`'s mission for it now (null: the mission is gone). */
 function pointOfTruck(world: World, f: Faction, u: Unit): V2 | null {
-  const m = missionOf(world, f.id, truckMission(u)) ?? missionOf(world, f.id, `${u.frontId}`);
+  const m = missionOf(world, f.id, truckMission(u)) ?? (COMMAND6_AB.on ? null : missionOf(world, f.id, `${u.frontId}`));
   return m ? missionPoint(world, f, m, u) : null;
 }
 
@@ -360,7 +362,7 @@ function knownThreatNear(world: World, u: Unit, r: number): boolean {
 export function thinkConvoyTruck(world: World, u: Unit): void {
   const f = world.factions[u.owner];
   // Reload at the stock best placed for this truck's group (capital or a held town/city).
-  const group = frontById(f, u.frontId);
+  const group = COMMAND6_AB.on ? undefined : frontById(f, u.frontId);
   // (the stock best placed for the mission it was last out for, else for its front)
   const fedAt = missionOf(world, f.id, truckMission(u))?.point ?? null;
   const stockAt = bestStock(world, u, fedAt ?? (group ? group.front : world.hqPos(u.owner)));
@@ -399,7 +401,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
         if (dest) {
           u.truckState = 'out';
           u.truckDest = spreadDest(world, u, dest.pos);
-          u.frontId = dest.frontId;
+          if (!COMMAND6_AB.on) u.frontId = dest.frontId; // (the old mark of whom the truck serves; with the groups TRUCK_KEY alone)
           TRUCK_KEY.set(u, dest.key);
         }
       }
@@ -490,7 +492,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
           if (dest && dist(u.pos, dest.pos) > 95 && !(dest.key === truckMission(u) && atOwnPlace(u, dest.pos, 95))) {
             u.truckState = 'out';
             u.truckDest = spreadDest(world, u, dest.pos);
-            u.frontId = dest.frontId;
+            if (!COMMAND6_AB.on) u.frontId = dest.frontId; // (the old mark of whom the truck serves; with the groups TRUCK_KEY alone)
             TRUCK_KEY.set(u, dest.key);
           } else if (!dest && SUPPLY_PLAN_AB.needCap && SUPPLY_PLAN_AB.rearPark) {
             // 6.0: no front wants its cargo now (the others out for its front cover the need): back to its stock's park, not standing at the front.

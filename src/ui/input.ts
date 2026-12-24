@@ -7,7 +7,7 @@ import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { GameContext } from './context';
-import { DIRECTIVE_TONE } from './fronts';
+import { DIRECTIVE_TONE } from './hqPanel';
 import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
@@ -149,13 +149,13 @@ export class InputController {
       this.ctx.toast(t('fail.noGround'), 'warn');
       return;
     }
-    const force = this.hud.fronts.forceFlag();
+    const force = this.hud.hq.forceFlag();
     if (b) this.ctx.issue({ type: 'setDirective', kind: m.directive, line: { a: drag.a, b }, ...force });
     else this.ctx.issue({ type: 'setDirective', kind: m.directive, axis: drag.a, ...force });
     const col = ORDER_COLOR[DIRECTIVE_TONE[m.directive]];
     this.ctx.renderer.orderMarker(drag.a, col);
     if (b) this.ctx.renderer.orderMarker(b, col);
-    this.hud.fronts.placed(m.directive, b ? { x: (drag.a.x + b.x) / 2, z: (drag.a.z + b.z) / 2 } : drag.a, !!b);
+    this.hud.hq.placed(m.directive, b ? { x: (drag.a.x + b.x) / 2, z: (drag.a.z + b.z) / 2 } : drag.a, !!b);
     if (!e.shiftKey) this.ctx.mode = { kind: 'normal' };
     this.clearPreview();
   }
@@ -167,7 +167,8 @@ export class InputController {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
     if (!f) return;
-    const s = nearestFront(f, b ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : a);
+    // (the old fronts: the ghost starts at the front that would take the place; with the battle groups the plan decides, the ghost starts at the capital)
+    const s = COMMAND6_AB.on ? null : nearestFront(f, b ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : a);
     this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: s?.front ?? null, home: w.hqPos(f.id), color: f.color });
     this.previewOn = true;
     this.hud.fronts.previewTarget = s?.id ?? null;
@@ -458,7 +459,7 @@ export class InputController {
       case 'z': case 'x': case 'c': case 'v': case 'b':
         if (!this.ctx.spectator) {
           this.clearPreview();
-          this.hud.fronts.pickDirective(DIRECTIVE_KEYS[k]);
+          this.hud.hq.pickDirective(DIRECTIVE_KEYS[k]);
         }
         break;
       case 'escape':

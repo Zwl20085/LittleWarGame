@@ -14,8 +14,8 @@ export function groupLabel(g: BattleGroup): string {
  * What a unit belongs to, for the panels: with the 6.0 battle groups its group (or "-": a truck, a commander who leads
  * none), else its front.
  */
-export function bodyLabel(world: World, u: { id: number; owner: number; frontId: number }): string {
-  if (!COMMAND6_AB.on) return frontLabel(world, u.owner, u.frontId);
+export function bodyLabel(world: World, u: { id: number; owner: number; frontId?: number }): string {
+  if (!COMMAND6_AB.on) return frontLabel(world, u.owner, u.frontId ?? -1);
   const g = groupOf(world, u.id) ?? groupsOf(world, u.owner).find((x) => x.commanderId === u.id);
   return g ? groupLabel(g) : '—';
 }
@@ -102,7 +102,8 @@ export function logPosition(world: World, faction: number, params: Record<string
     if (feat) return feat.pos;
   }
   if (typeof params.city === 'number' && world.factions[params.city]) return world.hqPos(params.city);
-  const fronts = world.factions[faction]?.fronts ?? [];
+  // (a `front` in a message is the old fronts'; no message of the battle groups carries one)
+  const fronts = COMMAND6_AB.on ? [] : world.factions[faction]?.fronts ?? [];
   if (typeof params.front === 'number') {
     const s = fronts.find((x) => x.id === params.front);
     if (s) return s.front;

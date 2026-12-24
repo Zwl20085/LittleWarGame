@@ -99,7 +99,7 @@ export class ZonesSection {
     const f = w.factions[this.ctx.playerId];
     const zones = (f?.zones ?? []).filter((z) => !z.cancelled);
     const rows = zones.map((z) => ({ z, k: zoneWorks(w, f, z) }));
-    const sig = JSON.stringify([this.open, rows.map(({ z, k }) => [z.id, z.frontId, z.frontId !== null ? frontLabel(w, f.id, z.frontId) : '', k.standing, k.building, k.planned, Math.round(k.frac * 40)])]);
+    const sig = JSON.stringify([this.open, rows.map(({ z, k }) => [z.id, ...(COMMAND6_AB.on ? [nearestBodyLabel(w, f.id, { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 })] : [z.frontId, z.frontId !== null ? frontLabel(w, f.id, z.frontId) : '']), k.standing, k.building, k.planned, Math.round(k.frac * 40)])]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';

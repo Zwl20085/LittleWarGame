@@ -1,3 +1,5 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
+import { GROUPS_EN, GROUPS_ZH } from './i18n-groups';
 import { COMMAND_EN, COMMAND_ZH } from './i18n-command';
 import { WORKS_EN, WORKS_ZH } from './i18n-works';
 import { UPGRADE_EN, UPGRADE_ZH } from './i18n-upgrades';
@@ -32,6 +34,7 @@ const zh: Dict = {
   'info.open': '公开沙盘', 'info.fog': '战争迷雾',
   'map.greystone_pinecreek': '灰石市—松溪市（1v1）',
   'map.four_cities': '四城混战（4 方）',
+  'map.two_wings': '双翼平原（1v1）',
   // top bar
   'hud.p': '兵员', 'hud.m': '军需', 'hud.pop': '人口', 'hud.log': '后勤', 'hud.resolve': '战役意志',
   'hud.perMin': '/分', 'hud.auto': '托管', 'hud.manual': '手动', 'hud.paused': '已暂停', 'hud.simSlow': '模拟负载过高：实际速度低于设定',
@@ -91,7 +94,7 @@ const zh: Dict = {
   'group.title': '战斗群', 'group.none': '还没有战斗群', 'group.name.infantry': '第 {n} 步兵群', 'group.name.armour': '第 {n} 装甲群', 'group.name.artillery': '第 {n} 炮兵群', 'group.name.guard': '第 {n} 守备群',
   'group.state.gathering': '集结', 'group.state.moving': '行军', 'group.state.ready': '就绪', 'group.state.engaged': '交战', 'group.state.done': '完成', 'group.state.blocked': '受阻', 'group.state.spent': '力竭', 'group.state.cut': '被切断',
   'group.sec.own': '你的命令', 'group.task.raid': '袭扰', 'group.task.none': '无任务', 'group.task.hold': '防守', 'group.task.attack': '进攻', 'group.task.exploit': '扩张战果', 'group.task.block': '阻击', 'group.task.screen': '警戒', 'group.task.garrison': '驻守', 'group.task.reserve': '预备队', 'group.task.support': '支援', 'group.task.withdraw': '后撤', 'group.task.breakout': '突围',
-  'group.taskTip': '选择任务后在地图上点击地点（★ = 你下达的任务）', 'group.free': '交还', 'group.freeTip': '取消你的任务，由统帅部重新安排', 'group.pick': '在地图上点击该战斗群任务的地点',
+  'group.taskTip': '选择任务后在地图上点击地点（★ = 你下达的任务）', 'group.free': '交还', 'group.freeTip': '取消你的任务，由统帅部重新安排', 'group.pick': '在地图上点击该战斗群任务的地点', 'group.gotoTask': '到任务区', 'group.commander': '指挥官 {hp}%', 'group.noCommander': '无指挥官',
   'reason.group.march': '整群行军中', 'reason.group.takesPlace': '正在进入阵位', 'reason.group.inPlace': '已就位', 'reason.group.contact': '与敌接触', 'reason.group.gathers': '在集结地集结', 'reason.group.waitsGo': '集结完毕，等待炮火准备或进攻时刻', 'reason.group.waitsEchelon': '第二梯队待命，等待前一梯队', 'reason.group.passes': '沿轴线超越前一梯队', 'reason.group.assault': '突击中', 'reason.group.pinned': '突击再无进展，就地转入防御', 'reason.group.losses': '突击力量损失过半，就地转入防御', 'reason.group.broken': '全群溃散', 'reason.group.cut': '补给被切断', 'reason.group.bounds': '交替掩护后撤', 'reason.group.withdrawn': '已撤至新阵地', 'reason.group.taken': '已占领目标，正在整顿', 'reason.group.taking': '已进占，等待该地易手', 'reason.group.outmatched': '轴线上已知之敌强于突击力量，就地转入防御，等待决定', 'reason.group.returns': '袭击结束，整群返回', 'reason.group.raidBack': '袭击归来', 'reason.group.hunts': '预备队正在清剿渗入之敌', 'reason.group.placeHeld': '该地有敌人据守，无法直接进占', 'reason.group.pins': '以火力牵制当面之敌', 'reason.group.outweighed': '防线半数失守，交替掩护退往后备阵地', 'reason.group.turned': '侧后出现敌人且无预备队，交替掩护退往后备阵地', 'reason.group.fellBack': '已退至后备阵地',
   'group.formed': '刚组建', 'group.newTask': '接到新任务', 'group.noTask': '等待任务',
   'sel.hp': '兵力', 'sel.morale': '士气', 'sel.supp': '压制', 'sel.ammo': '弹药', 'sel.supply': '补给',
@@ -154,7 +157,7 @@ const zh: Dict = {
   'set.checkUpdates': '启动时检查更新', 'update.kicker': '新版本 {v} 已发布 · 当前 {cur}', 'update.download': '前往下载', 'update.version': '当前版本',
   'set.autoDownload': '自动下载更新', 'update.checking': '正在检查更新……', 'update.upToDate': '已是最新版本 {cur}', 'update.downloading': '正在下载 {v} · {p}%', 'update.ready': '{v} 已下载并校验', 'update.restart': '立即重启更新', 'update.installerDownloading': '{v} 需要新的安装包 · 正在下载 {p}%', 'update.installerReady': '{v} 安装包已下载到“下载”文件夹', 'update.openFolder': '打开文件夹', 'update.installerHint': '请退出游戏后手动运行安装包',
   'setup.factions': '参战方', 'setup.teams': '对战模式', 'teams.ffa': '各自为战', 'teams.2v2': '2v2 同盟（I·III 对 II·IV）', 'setup.mapSize': '地图尺寸', 'size.medium': '中型', 'size.large': '大型', 'setup.random': '随机',
-  'map.generated': '随机生成', 'map.four_cities.short': '四城（测试）', 'map.greystone_pinecreek.short': '灰石—松溪（测试）',
+  'map.generated': '随机生成', 'map.four_cities.short': '四城（测试）', 'map.two_wings.short': '双翼平原（1v1）', 'map.greystone_pinecreek.short': '灰石—松溪（测试）',
   'err.start': '无法开始对局', 'err.reload': '重新载入',
   // unit tooltip
   'tip.hp': '兵力', 'tip.speed': '速度', 'tip.range': '射程', 'tip.armor': '装甲 前/侧/后', 'tip.pop': '人口', 'tip.build': '工时',
@@ -222,6 +225,7 @@ const en: Dict = {
   'info.open': 'Open table', 'info.fog': 'Fog of war',
   'map.greystone_pinecreek': 'Greystone – Pinecreek (1v1)',
   'map.four_cities': 'Four Cities (4-way FFA)',
+  'map.two_wings': 'Two Wings Plain (1v1)',
   'hud.p': 'Manpower', 'hud.m': 'Munitions', 'hud.pop': 'Pop', 'hud.log': 'Logistics', 'hud.resolve': 'Resolve',
   'hud.perMin': '/min', 'hud.auto': 'Auto', 'hud.manual': 'Manual', 'hud.paused': 'PAUSED', 'hud.simSlow': 'Simulation overloaded — running below set speed',
   'hud.speed': 'Speed', 'hud.time': 'Time',
@@ -276,7 +280,7 @@ const en: Dict = {
   'group.title': 'Battle groups', 'group.none': 'No battle groups yet', 'group.name.infantry': 'Infantry Group {n}', 'group.name.armour': 'Armoured Group {n}', 'group.name.artillery': 'Artillery Group {n}', 'group.name.guard': 'Guard Group {n}',
   'group.state.gathering': 'gathering', 'group.state.moving': 'moving', 'group.state.ready': 'ready', 'group.state.engaged': 'engaged', 'group.state.done': 'done', 'group.state.blocked': 'blocked', 'group.state.spent': 'spent', 'group.state.cut': 'cut off',
   'group.sec.own': 'Your orders', 'group.task.raid': 'Raid', 'group.task.none': 'no task', 'group.task.hold': 'Hold', 'group.task.attack': 'Attack', 'group.task.exploit': 'Exploit', 'group.task.block': 'Block', 'group.task.screen': 'Screen', 'group.task.garrison': 'Garrison', 'group.task.reserve': 'Reserve', 'group.task.support': 'Support', 'group.task.withdraw': 'Withdraw', 'group.task.breakout': 'Break out',
-  'group.taskTip': 'Pick a task, then click its place on the map (★ = a task you gave)', 'group.free': 'Release', 'group.freeTip': 'Take your task away; the HQ plans the group again', 'group.pick': "Click the place of the group's task on the map",
+  'group.taskTip': 'Pick a task, then click its place on the map (★ = a task you gave)', 'group.free': 'Release', 'group.freeTip': 'Take your task away; the HQ plans the group again', 'group.pick': "Click the place of the group's task on the map", 'group.gotoTask': 'To task area', 'group.commander': 'Commander {hp}%', 'group.noCommander': 'No commander',
   'reason.group.march': 'marching as a body', 'reason.group.takesPlace': 'taking up its ground', 'reason.group.inPlace': 'in place', 'reason.group.contact': 'in contact', 'reason.group.gathers': 'gathering at its assembly', 'reason.group.waitsGo': 'gathered; waiting for the preparation or the hour', 'reason.group.waitsEchelon': 'second echelon standing by for the one ahead', 'reason.group.passes': 'passing up the axis through the echelon ahead', 'reason.group.assault': 'assaulting', 'reason.group.pinned': 'the assault makes no headway; holding the ground it has', 'reason.group.losses': 'half the assault lost; holding the ground it has', 'reason.group.broken': 'the whole group is broken', 'reason.group.cut': 'cut off from supply', 'reason.group.bounds': 'withdrawing by bounds', 'reason.group.withdrawn': 'back on its new ground', 'reason.group.taken': 'objective taken; reorganising', 'reason.group.taking': 'standing on the place until it changes hands', 'reason.group.outmatched': 'the enemy known on its axis outweighs the assault; holding the ground it has for a decision', 'reason.group.returns': 'raid over; going back as a body', 'reason.group.raidBack': 'back from the raid', 'reason.group.hunts': 'its reserve hunts what slipped through', 'reason.group.placeHeld': 'the place turned out to be held', 'reason.group.pins': 'pinning the enemy opposite by fire', 'reason.group.outweighed': 'half its line is gone; going back by bounds to the fallback', 'reason.group.turned': 'turned, with no reserve left; going back by bounds to the fallback', 'reason.group.fellBack': 'on its fallback ground',
   'group.formed': 'just formed', 'group.newTask': 'has a new task', 'group.noTask': 'waiting for a task',
   'sel.hp': 'Strength', 'sel.morale': 'Morale', 'sel.supp': 'Suppression', 'sel.ammo': 'Ammo', 'sel.supply': 'Supply',
@@ -336,7 +340,7 @@ const en: Dict = {
   'set.checkUpdates': 'Check for updates on start', 'update.kicker': 'New version {v} released · you have {cur}', 'update.download': 'Download', 'update.version': 'Current version',
   'set.autoDownload': 'Auto-download updates', 'update.checking': 'Checking for updates…', 'update.upToDate': 'Up to date · {cur}', 'update.downloading': 'Downloading {v} · {p}%', 'update.ready': '{v} downloaded and verified', 'update.restart': 'Restart now', 'update.installerDownloading': '{v} needs a new installer · downloading {p}%', 'update.installerReady': '{v} installer saved to Downloads', 'update.openFolder': 'Open folder', 'update.installerHint': 'Quit the game, then run the installer yourself',
   'setup.factions': 'Factions', 'setup.teams': 'Mode', 'teams.ffa': 'Free-for-All', 'teams.2v2': '2v2 Coalition (I·III vs II·IV)', 'setup.mapSize': 'Map size', 'size.medium': 'Medium', 'size.large': 'Large', 'setup.random': 'Random',
-  'map.generated': 'Generated', 'map.four_cities.short': 'Four Cities (test)', 'map.greystone_pinecreek.short': 'Greystone 1v1 (test)',
+  'map.generated': 'Generated', 'map.four_cities.short': 'Four Cities (test)', 'map.two_wings.short': 'Two Wings 1v1', 'map.greystone_pinecreek.short': 'Greystone 1v1 (test)',
   'err.start': 'Failed to start match', 'err.reload': 'Reload',
   'tip.hp': 'Strength', 'tip.speed': 'Speed', 'tip.range': 'Range', 'tip.armor': 'Armour F/S/R', 'tip.pop': 'Pop', 'tip.build': 'Build',
   'tip.weapon': 'Main weapon', 'tip.vision': 'Vision', 'tip.setup': 'Setup', 'tip.click': 'Click: weight, cap, front and add one',
@@ -447,7 +451,9 @@ export function t(key: string, params: Record<string, string | number> = {}): st
   const dict = current === 'zh' ? zh : en;
   // 2.2 command strings first (they also replace the 2.1 per-front order texts).
   const cmd = current === 'zh' ? COMMAND_ZH : COMMAND_EN;
-  const raw = cmd[key] ?? dict[key] ?? (current === 'zh' ? WORKS_ZH : WORKS_EN)[key] ?? COMMAND_EN[key] ?? en[key] ?? WORKS_EN[key] ?? key;
+  // (6.0 battle groups: the texts that explained the old fronts, as they read with the groups: i18n-groups.ts)
+  const six = COMMAND6_AB.on ? (current === 'zh' ? GROUPS_ZH : GROUPS_EN)[key] : undefined;
+  const raw = six ?? cmd[key] ?? dict[key] ?? (current === 'zh' ? WORKS_ZH : WORKS_EN)[key] ?? COMMAND_EN[key] ?? en[key] ?? WORKS_EN[key] ?? key;
   return raw.replace(/\{(\w+)\}/g, (_, k: string) => String(params[k] ?? `{${k}}`));
 }
 

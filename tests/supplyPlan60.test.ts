@@ -128,6 +128,8 @@ describe('6.0 convoy planner by need', () => {
     expect(maxOut).toBeLessThan(53);
     expect(maxOver).toBeLessThanOrEqual(0);
     expect(nearMouth).toBe(0);
+    // (trucks waiting for their pass are not counted as parked above; they are bounded here: seen 0 with the fronts, 1 with the groups)
+    expect(maxWaiting).toBeLessThanOrEqual(3);
     if (!six) expect(moved).not.toBeNull();
     expect(fed).toBeGreaterThan(0);
     COMMAND6_AB.on = false;

@@ -115,6 +115,55 @@
 | `docs` | `AI_DESIGN`、`COMMAND_V2`、`V6_DESIGN` 主要描述旧结构；`SUPPLY_DESIGN`、`STAGE_E_SPEC`、`LABS`、`DOCTRINES`、`BALANCE_SPEC` 有引用 | 前三份归档，其余逐处改 |
 | `scripts` | 约 19 个脚本读方面军，主要在 `lab/command`、`lab/trace`、`lab/breakthrough` | `lab/command` 与 `hqtrace` 测的就是旧结构，重写或删除；其余只读标签 |
 
+
+### 3.1 界面、绘制、补给的读者：逐个清点（2026-12-24）
+
+开关打开时，下列读者都不再读 `fronts`、`frontId` 或方面军类型；删除方面军时每一行都是“删掉旧分支”，不是改写。
+
+| 读者 | 开关打开时 | 删除方面军时 |
+|---|---|---|
+| `ui/fronts.ts` | 只剩旧的方面卡（`FrontCards`），隐藏且不刷新 | 整个文件删除；`ui/hud` 的 `fronts` 字段与 4 行、`game.ts` 的 `expandedFront`、`ui/context` 的 `followFront` 一起删 |
+| `ui/hqPanel.ts`（新） | 统帅部卡、总方针、简报、战报流水；不读方面军。旧统帅部的参谋记事（`command.directives`）、预警的到达时间与回防数不显示；“强制执行”按钮不显示（没有哪个群会拒绝） | 删去三个 `COMMAND6_AB.on` 判断的旧支 |
+| `ui/groupsPanel.ts` | 接替方面卡：按任务分栏的群清单、状态与原因、下任务、交还 | 不变 |
+| `ui/input.ts` | 数字键选群；总方针落点的虚影从首都出发（不再找最近的方面军） | 删旧分支与 `nearestFront` |
+| `ui/labels.ts` | `bodyLabel`、`nearestBodyLabel` 给群名；战报定位不查方面军 | 删 `frontLabel` 与两处旧分支 |
+| `ui/selection.ts`、`ui/zones.ts`、`ui/trenchLines.ts` | 所属战斗群；工事与地带写最近的群 | 删 `inPosition`（只有方面卡用）与旧分支 |
+| `ui/minimap.ts` | 不画方面军命令与名字 | 删 `drawOrders` 中的循环 |
+| `ui/cameraControls.ts`、`render/cameraModes.ts` | 跟随选中的群（`kind: 'group'`） | 删 `kind: 'front'` |
+| `render/orderLines.ts` | 不同步、不画（筑垒地域的标注仍由它画，见下） | 方面军部分删除，保留地带线 |
+| `render/opArrows.ts` | 画兵力计划的行动：各臂空心箭头、一二梯队、肩部括线 | 删 `f.fronts` 分支，`Route` 不再借用 `Front` 的字段 |
+| `render/selectionOverlays.ts` | 不画集结路线 | 删该段 |
+| `render/groupMark.ts` | 选中群的标记；远景写各群名字 | 不变 |
+| `sim/supplyMission.ts` | 只有群的任务（键 `g<群号>`），`Mission.frontId` 为 -1 | 删 `rawKey`、`sectorGroups`、“小部队并入本方面”一段和 `frontId` 字段 |
+| `sim/convoy.ts` | 卡车为谁出车只记在 `TRUCK_KEY`；不写 `u.frontId`，不查方面军 | 删四处旧分支 |
+| `sim/supplyState.ts` | `cutByFront`、`supplyHoldsFront` 只有 `frontSpear` 读 | 随 `frontSpear` 删除 |
+| `ui/battleReport.ts`、`ui/results.ts`、`ui/statsOverlay.ts`、`sim/stats.ts` | 不读方面军（战报与终局统计按阵营、兵种、地点） | 不变 |
+| `ui/musicCues.ts`、`audio/*` | 不读方面军；只读 `homeThreat`（兵力计划仍在写 `alert`、`active`） | 不变 |
+| 通知 | `log.frontOpened`、`frontMerged`、`frontFallBack`、`frontFromCluster`、`frontTierUp`、`frontDeclined`、`frontWithdraws` 由旧模块发出，开关打开时无人发 | 连同文字一起删。群没有“开设、合并”；行动的开始与结束目前没有通知（见下表“没有对应”） |
+| 文字 | `ui/i18n-groups.ts`：讲方面军的句子在开关打开时的写法（总方针五条说明、`dir.how`、帮助、简报 `brief.body6`、镜头提示、`zone.unheld`、`draw.forceAuto` 等），`t()` 先取它 | 用它替换同名条目，删 `front.*`、`order.*`、`resp.*`、`log.front*` |
+
+### 3.2 玩家的命令：旧 → 新
+
+| 今天（方面军） | 战斗群下 | 备注 |
+|---|---|---|
+| 总方针 Z X C V B，可点选方向 / 重点，筑垒可拖线 | 相同；兵力计划按它取舍（`directiveInput`） | |
+| 强制执行（方面军不得拒绝） | **取消**：群不拒绝命令，按钮不显示 | 不是损失 |
+| 自动统帅开关 | 相同 | |
+| 数字键 1–8 展开方面卡 | 1–8 选清单里的第 n 个群，再按一次放开 | |
+| 点方面卡：定位指挥官 | 点清单里的群：镜头移到群中心 | |
+| 双击方面卡 / F：镜头跟随方面军 | 清单上双击该群，或选中后按 F | |
+| 方面卡“前往目标” | 选中群后的“到任务区”按钮 | |
+| 方面卡档案：战法、阶段、姿态、到位人数、命令已下多久 | 清单写任务、状态、原因；行动的阶段由地图上的箭头表示 | 到位人数、已下多久 **没有对应** |
+| 方面卡上的指挥官：血量、状态、阵亡后补任倒计时 | 选中群后一行写指挥官血量，或“无指挥官”；补任倒计时 **没有对应** | |
+| 方面军规模等级与“战线过长”标记 | 规模加成归指挥官（`groupCommanders`）；清单上 **没有** 显示 | 待补或作罢 |
+| ★ 主攻方面 | ★ 改指“你下达的任务”；统帅部的主攻由行动箭头表示 | 含义变了 |
+| 划进攻箭头（T）、防御线（L）、炮击、优先级 | 相同；不选部队时就近抽群，至多一半，标牌写兵力比 | |
+| 给一个群直接下任务：防守、进攻、预备队、后撤、交还 | 新增 | |
+| 部队命令：移动、攻击移动、固守、撤退、归建（G） | 相同；归建回到所属的群 | |
+| 出兵时指定方面（`queueUnit.frontId`） | 界面一直传 -1（由统帅部安排），没有损失 | 字段归 a270 删 |
+| 地图上的方面军命令线与名字、小地图上的方面军名 | 行动箭头、群的标记与名字 | |
+| 通知：方面开设、合并、回防、拒绝、扩编 | **没有对应**：行动发起、成功、受阻目前不发通知 | 待补，归兵力计划 |
+
 ## 4. 删除顺序
 
 每一步之后都应能编译，并能跑一场开关打开的对局。前一步没完成不做后一步。

@@ -27,7 +27,11 @@ export class GroupsPanel {
   private readonly open = new Map<string, boolean>();
 
   constructor(private readonly ctx: GameContext) {
-    this.el = h('div', { class: 'groups-panel panel' });
+    // (double-click a row: the camera follows that group; rows are rebuilt, so the list listens)
+    this.el = h('div', { class: 'groups-panel panel', ondblclick: (e: Event) => {
+      const at = (e.target as HTMLElement | null)?.closest?.('[data-group]')?.getAttribute('data-group');
+      if (at !== null && at !== undefined) this.ctx.camera?.followGroup(Number(at));
+    } });
     this.el.style.display = 'none';
     this.guard = new PressGuard(this.el);
   }
@@ -114,7 +118,7 @@ export class GroupsPanel {
 
   private row(g: BattleGroup, picking: string): void {
     const on = g.id === this.selected;
-    this.el.append(h('div', { class: `draw-row grp-row ${on ? 'on' : ''}`, onclick: () => this.select(g) },
+    this.el.append(h('div', { class: `draw-row grp-row ${on ? 'on' : ''}`, 'data-group': g.id, onclick: () => this.select(g) },
       h('span', { class: 'dr-name' }, `${groupName(g)} · ${g.members.length}`),
       h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round(Math.min(1, g.strength) * 100)}%` })),
       h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
@@ -122,6 +126,13 @@ export class GroupsPanel {
     this.el.append(h('div', { class: 'row grp-btns' },
       ...PLAYER_GROUP_TASKS.map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t('group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
       h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task?.byPlayer, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
+    // (what the old front card showed and the list did not: the way to the task's place, and the commander)
+    const w = this.ctx.match.world;
+    const c = g.commanderId !== undefined && g.commanderId !== null ? w.unitAlive(g.commanderId) : null;
+    const area = g.task?.area;
+    this.el.append(h('div', { class: 'row grp-btns' },
+      h('button', { class: 'btn dr-btn', disabled: !area, onclick: (e: Event) => { e.stopPropagation(); if (area) this.ctx.renderer.rig.lookAt((area.a.x + area.b.x) / 2, (area.a.z + area.b.z) / 2); } }, t('group.gotoTask')),
+      h('span', { class: 'small' }, c ? t('group.commander', { hp: Math.round((c.hp / c.def.maxHp) * 100) }) : t('group.noCommander'))));
     if (g.reason) this.el.append(h('div', { class: 'small' }, t(g.reason)));
   }
 }

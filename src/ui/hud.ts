@@ -8,7 +8,8 @@ import { h } from './dom';
 import { onLangChange, t } from './i18n';
 import { MinimapPanel } from './minimap';
 import { ProductionBar } from './production';
-import { DIRECTIVE_TONE, FrontsPanel } from './fronts';
+import { FrontCards } from './fronts';
+import { DIRECTIVE_TONE, HqPanel } from './hqPanel';
 import { frontLabel } from './labels';
 import { SelectionPanel } from './selection';
 import { TopBar } from './topbar';
@@ -21,7 +22,10 @@ import { BattleReportPanel } from './battleReport';
 export class Hud {
   readonly root: HTMLElement;
   readonly top: TopBar;
-  readonly fronts: FrontsPanel;
+  /** The supreme-HQ card, the briefing and the log (no fronts in it). */
+  readonly hq: HqPanel;
+  /** The OLD fronts' cards, in the HQ panel's slot; hidden and not refreshed with the 6.0 battle groups. Goes with the fronts. */
+  readonly fronts: FrontCards;
   readonly production: ProductionBar;
   readonly selection: SelectionPanel;
   readonly minimap: MinimapPanel;
@@ -30,7 +34,6 @@ export class Hud {
   /** 6.0 drawn orders: defence lines and attack arrows (toolbar strip + panel). */
   readonly draw: DrawTools;
   readonly groups: GroupsPanel;
-  private frontCards: HTMLElement | null = null;
   /** 2.2 town panel (stock, queue, economic buildings) for the place clicked on the map. */
   readonly town: TownPanel;
   /** 3.0 economic-zone panel (level, output, level-up) for the zone clicked on the map. */
@@ -59,7 +62,8 @@ export class Hud {
     this.help = h('div', { class: 'help panel paper-stack' });
     this.help.style.display = 'none';
     this.top = new TopBar(ctx, () => this.economy.toggle(), () => this.toggleHelp(), () => this.report.toggle());
-    this.fronts = new FrontsPanel(ctx);
+    this.hq = new HqPanel(ctx);
+    this.fronts = new FrontCards(ctx, this.hq);
     this.production = new ProductionBar(ctx);
     this.selection = new SelectionPanel(ctx);
     this.minimap = new MinimapPanel(ctx);
@@ -68,17 +72,15 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.top.el, this.fronts.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
+      this.top.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
-      this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.fronts.briefing);
+      this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.hq.briefing);
     // 6.0 battle groups: the groups panel stands in the left column in the place of the front cards (which command
     // nothing while COMMAND6_AB.on: refresh hides them), so the middle of the map stays free.
-    this.frontCards = this.fronts.el.querySelector<HTMLElement>('.front-cards');
-    if (this.frontCards) this.frontCards.after(this.groups.el);
-    else this.root.append(this.groups.el);
+    this.hq.mount(this.groups.el);
     parent.append(this.root, this.hiddenHint);
     this.offLang = onLangChange(() => this.relabel());
-    // Map stamps on the standing order lines: "<front> · <order>".
+    // Map stamps on the standing order lines: "<front> · <order>" (the old fronts' lines: not drawn with the battle groups).
     ctx.renderer.orderLines.label = (fid, id) => {
       const s = ctx.match.world.factions[fid]?.fronts.find((x) => x.id === id);
       return s ? `${frontLabel(ctx.match.world, fid, id)} · ${t(`order.${s.order.kind}`)}` : '';
@@ -111,6 +113,7 @@ export class Hud {
 
   private relabel(): void {
     this.top.relabel();
+    this.hq.relabel();
     this.fronts.relabel();
     this.production.relabel();
     this.selection.relabel();
@@ -142,7 +145,9 @@ export class Hud {
     // The pause menu carries its own stamp; only show the HUD badge for a plain (Space) pause.
     this.pausedBadge.style.display = this.ctx.paused && !document.querySelector('.pause-menu, .pause') ? '' : 'none';
     this.top.refresh();
-    this.fronts.refresh();
+    this.hq.refresh();
+    if (COMMAND6_AB.on) this.fronts.el.style.display = 'none';
+    else this.fronts.refresh();
     this.production.refresh();
     this.selection.refresh();
     this.minimap.refresh();
@@ -150,7 +155,6 @@ export class Hud {
     this.engineering.refresh();
     this.draw.refresh();
     this.groups.refresh();
-    if (this.frontCards) this.frontCards.style.display = COMMAND6_AB.on && !this.ctx.spectator ? 'none' : '';
     this.town.refresh();
     this.zone.refresh();
     this.upgrades.refresh();
@@ -159,7 +163,7 @@ export class Hud {
     // Without ResizeObserver, measure here (forces a synchronous layout after the DOM writes).
     if (!this.sizeObserver) this.syncStackHeights();
     const m = this.ctx.mode;
-    const hint = m.kind === 'groupTask' ? t('group.pick') : m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'draw' ? this.draw.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : this.fronts.modeHint();
+    const hint = m.kind === 'groupTask' ? t('group.pick') : m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'draw' ? this.draw.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : this.hq.modeHint();
     if (this.modeHint.textContent !== hint) this.modeHint.textContent = hint;
     this.modeHint.style.display = hint ? '' : 'none';
     this.modeHint.className = `mode-hint ${m.kind === 'directive' ? `order k-${DIRECTIVE_TONE[m.directive]}` : ''}`;
@@ -168,7 +172,7 @@ export class Hud {
   dispose(): void {
     this.sizeObserver?.disconnect();
     this.offLang();
-    this.fronts.dispose();
+    this.hq.dispose();
     this.economy.dispose();
     this.engineering.dispose();
     this.draw.dispose();
