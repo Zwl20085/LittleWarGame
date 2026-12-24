@@ -409,6 +409,15 @@ of three villages 300 m from the middle, one place 650 m deep, the capital at 1,
 x +100, the attacker's start line at x -200. The run is `sim.step` frozen as the command lab is (nothing produced,
 treasuries and ammunition put back every second; `"realSupply": true` leaves the ammunition alone).
 
+**Cells of the 6.0 structure** (`attacker: "groups"`): `bt-g3`, `bt-g4` and their `-2to1` (forces as the ladder), and the
+establishment cells `bt-e3`, `bt-e4` and `-2to1`, with `-old` for the old structure (`establishment: true`: crew weapons per
+battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g / bt-r figures). The drill hands the
+groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
+alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
+at its start, so the rule is measured. Figures per sample and at the end: `infMedian`, `held` (the third foremost infantry
+squad: the ground held; "broke through" = 650 m past the line) and `tankLead`. Seeds in pieces: `--seed0 K` (0 allowed); a
+run that wrote no results for a scenario ends with exit code 2.
+
 **The ladder** separates the fight from command. Each rung adds one layer; the rung at which the breakthrough dies
 names the layer at fault:
 

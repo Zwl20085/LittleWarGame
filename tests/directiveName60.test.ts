@@ -22,6 +22,7 @@ describe('the name of what the plan does', () => {
     expect(planName('advance', memory(op({ through: true })), plan(false)).kind).toBe('offensive');
     expect(planName('advance', memory(op({ again: 1 })), plan(false)).kind).toBe('offensive');
     expect(planName('advance', memory({ ...op(), ...out(true) }), plan(true)).kind).toBe('offensive');
+    expect(planName('advance', memory({ ...op(), ...out(true) }), plan(false)).kind).toBe('defend'); // (one that only gathers does not hide the alarm)
   });
 
   it('no operation: advance; the enemy inside the line or at the capital: defend; the shortened line: contract; attacks forbidden by the doctrine: its own word', () => {

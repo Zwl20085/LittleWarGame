@@ -188,6 +188,8 @@ export interface PlanMemory {
   told?: Record<number, string>;
   /** The last answer of the ground to "which pair of entries" (envelop.planEnvelop) and the knowledge it was given on: asked again only when that has changed. */
   envAsk?: { key: string; e: { tails: [V2, V2]; breaks: [V2, V2]; junction: V2; score: number } | null; why: string };
+  /** The last reading of the pocket's ways out and the state of our groups it was taken on. */
+  pocketAsk?: { key: string; answer: NonNullable<PlanInput['closed']> };
   /** The places that were ours at the last look (their numbers): what is missing now and the enemy's was lost. */
   ours?: number[];
   regIds?: Record<number, number>;
@@ -218,7 +220,7 @@ export interface PlanInput {
   lost?: readonly { id: number; pos: V2 }[];
   arm2Why?: string;
   /** THE WAYS OUT OF THE POCKET ARE HELD (groups/pocketClosed.ts), for the operation under way: this, not a group's `done`, seals an envelopment. Absent (no reading): both arms done at the junction. */
-  closed?: { id: number; closed: boolean; why?: string };
+  closed?: { id: number; closed: boolean; why?: string; /** The worth of the body inside. */ body?: number; /** A way out nobody holds: the ground at its gate, for a group to shut it. */ open?: { area: Area; facing: number } };
   /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
   raids?: readonly import('./raidInput').RaidOffer[];
   escorts?: readonly import('./raidInput').EscortOffer[];
@@ -439,7 +441,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const made = cur.option.kind === 'envelop' && !!cur.option.ground;
     const allDone = (): boolean => arms.every((a) => a.some((g) => sA(g) === 'done'));
     const shut = (): boolean => (inp.closed && inp.closed.id === cur.option.id ? inp.closed.closed : allDone());
-    const seal = (): void => { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since }); cur.phase = 'sealed'; cur.since = inp.now; };
+    const seal = (): void => { (m.ended ??= []).push({ id: cur.option.id, kind: 'envelop', reason: 'sealed', at: inp.now, age: inp.now - cur.since, detail: inp.closed?.id === cur.option.id ? `${inp.closed.why ?? ''}; inside ${Math.round(inp.closed.body ?? 0)}` : 'both arms done at the junction (no reading of the ways out)' }); cur.phase = 'sealed'; cur.since = inp.now; };
     if (armLook) { /* decided at this look */ }
     else if (cur.phase === 'sealed') {
       if (offered) cur.option = { ...cur.option, ring: offered.ring ?? cur.option.ring };
@@ -700,6 +702,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (o.kind === 'envelop' && o.ring?.length) blocks.push(need({ key: `block:${o.id}:out`, kind: 'block', area: { a: { ...jn }, b: { ...jn }, depthM: 150 }, facing: Math.atan2(jn.z - inside.z, jn.x - inside.x), want: slack + 1, level: 1, opId: o.id, fixed: true, why: 'plan.block.out' }));
     reduce = need({ key: `reduce:${o.id}`, kind: 'attack', area: { a: { ...inside }, b: { ...inside }, depthM: 300 }, facing: Math.atan2(inside.z - o.axis[0].z, inside.x - o.axis[0].x), axis: [o.axis[0], inside], want: enemyOf(o, 0) * ratio, level: 2, opId: o.id, echelon: 0, why: 'plan.reduce' });
   }
+  // (A WAY OUT OF THE POCKET THAT NOBODY HOLDS: one group is sent to its gate, from the second echelon and what is free)
+  if (op && op.option.kind === 'envelop' && inp.closed?.id === op.option.id && inp.closed.open) blocks.push(need({ key: `block:${op.option.id}:gate`, kind: 'block', area: inp.closed.open.area, facing: inp.closed.open.facing, want: slack + 1, level: 2, opId: op.option.id, why: 'plan.block.gate' }));
   // (the reserve stands behind the most threatened stretch, and stays behind it while no other is more threatened)
   // (attacked before threatened before the rest: a body on its way moves the reserve closer, and nothing else)
   const danger = (s: Stretch): number => ((s.attacked ?? s.threat >= 2) ? 2 : s.threatened ? 1 : 0);
@@ -920,11 +924,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const lead = firstNeeds.find((n) => n.groups.length > 0);
   for (const n of [...firstNeeds, ...feeds]) {
     if (n.groups.length === 0) continue;
-    const sN = (g: BattleGroup): BattleGroup['state'] => sOf(g, n.key);
     const upOf = (x: Need): boolean => x.groups.length > 0 && (x.groups.every((g) => { const st = sOf(g, x.key); return st === 'ready' || st === 'engaged' || st === 'done'; }) || x.groups.some((g) => sOf(g, x.key) === 'blocked'));
     // (THE ARMS OF AN ENVELOPMENT GET ONE GO: the later arm sets it; an arm that already went — a pincer made by a second arm — stays gone)
     const pair = op?.option.kind === 'envelop' && firstNeeds.includes(n) && !op.option.ground;
-    void sN;
     const up = (!!op?.judgedReady && !feeds.includes(n)) || (pair ? firstNeeds.every(upOf) : upOf(n));
     let fired = true;
     if (n === lead && guns.length > 0) {

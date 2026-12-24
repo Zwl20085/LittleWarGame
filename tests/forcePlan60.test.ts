@@ -900,6 +900,54 @@ describe('the force plan: an envelopment has an object', () => {
   });
 });
 
+describe('the force plan: the envelopment closes', () => {
+  const st = () => [0, 1, 2, 3, 4, 5, 6].map((i) => stretch(i));
+  const env: OpOption = { id: 9, kind: 'envelop', object: 10 * W, entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 900, z: 1400 }], enemy: 2 * W, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 900, z: 1400 }], enemy2: 2 * W, ring: [{ a: { x: 900, z: 1000 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 900, z: 1800 }, depthM: 150 }], worth: 3 };
+  it('both arms get ONE go: the later arm sets it', () => {
+    const groups = line(7, 1, 12);
+    for (const g of groups) g.state = 'moving';
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env]), m);
+    const [a, b] = p.main!.first;
+    step(input(groups, st(), [env], { now: 1 }), m);
+    for (const id of a) groups.find((g) => g.id === id)!.state = 'ready';
+    const q = step(input(groups, st(), [env], { now: 2 }), m);
+    // arm 0 stands ready, arm 1 is still on its way: nobody goes
+    expect([...a, ...b].map((id) => q.tasks.get(id)!.go)).toEqual([...a, ...b].map(() => false));
+    for (const id of b) groups.find((g) => g.id === id)!.state = 'ready';
+    const r = step(input(groups, st(), [env], { now: 3 }), m);
+    expect([...a, ...b].every((id) => r.tasks.get(id)!.go === true)).toBe(true);
+  });
+  it('sealed when the ways out are held, not when a group of each arm says done; an open way gets a group at its gate; the ring is a floor until the pocket is empty', () => {
+    const groups = line(7, 1, 12);
+    const m = newPlanMemory();
+    const p = step(input(groups, st(), [env]), m);
+    const [a, b] = p.main!.first;
+    step(input(groups, st(), [env], { now: 1 }), m);
+    for (const id of [...a, ...b]) groups.find((g) => g.id === id)!.state = 'done';
+    const gate = { area: { a: { x: 1000, z: 1300 }, b: { x: 1000, z: 1500 }, depthM: 150 }, facing: Math.PI };
+    const q = step(input(groups, st(), [env], { now: 2, closed: { id: 9, closed: false, why: 'one way open', open: gate } }), m);
+    expect(q.main!.phase).toBe('assault');
+    const atGate = [...q.tasks].filter(([, t]) => t.kind === 'block' && t.area.a.x === 1000);
+    expect(atGate.length).toBe(1);
+    // (the arms stay where they are: the gate is shut by somebody else)
+    expect([...a, ...b]).not.toContain(atGate[0][0]);
+    const r = step(input(groups, st(), [env], { now: 3, closed: { id: 9, closed: true, why: 'no way open', body: 500 } }), m);
+    expect(r.main!.phase).toBe('sealed');
+    expect(m.ended![m.ended!.length - 1]).toMatchObject({ reason: 'sealed', detail: 'no way open; inside 500' });
+    const ring = [...r.tasks].filter(([, t]) => t.kind === 'block').map(([g, t]) => `${g}:${t.id}`).sort();
+    expect(ring.length).toBeGreaterThanOrEqual(3);
+    // a stretch is attacked hard: the ring's groups keep their tasks all the same
+    const hot = st().map((s) => (s.id === 5 ? { ...s, attacked: true, threat: 2 as const, hold: 8 * W, enemy: 8 * W } : s));
+    const t = step(input(groups, hot, [env], { now: 4, closed: { id: 9, closed: true } }), m);
+    expect([...t.tasks].filter(([, x]) => x.kind === 'block').map(([g, x]) => `${g}:${x.id}`).sort()).toEqual(ring);
+    // the one named event: the enemy stands at our capital
+    const home = [...st(), stretch(-1, { area: { a: { x: -1500, z: 1200 }, b: { x: -1500, z: 1400 }, depthM: 200 }, attacked: true, threat: 2 as const, hold: 3 * W })];
+    step(input(groups, home, [env], { now: 5, closed: { id: 9, closed: true } }), m);
+    expect(m.ended![m.ended!.length - 1].reason).toBe('ring broken off');
+  });
+});
+
 describe('the force plan: events of an operation under way', () => {
   const st = () => [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
   const begin = (n = 10) => {

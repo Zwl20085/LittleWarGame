@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { GROUP_PARTY, rowOf } from '../src/sim/crossingArbiter';
 import type { Area, BattleGroup, GroupTask, GroupTaskKind, UnitTask } from '../src/sim/groups/contracts';
-import { execGroup, GROUP_EXEC, groupPhase, inArea, type ExecView, type Member } from '../src/sim/groups/groupExec';
+import { EXEC_RULES, execGroup, GROUP_EXEC, groupPhase, inArea, type ExecView, type Member } from '../src/sim/groups/groupExec';
 import type { Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 
@@ -713,6 +713,7 @@ describe('6.0 groupExec: an attacking group', () => {
   });
 
   it('outmatched is a fact of the moment: it holds while its strip is too strong and goes on by itself when the comparison turns; with a gap beside, its lanes move there', () => {
+    EXEC_RULES.resumes = true; // (the rule is switched off in the game until its cost on bt-e4 is understood: see EXEC_RULES)
     const s = scene({ infantry: 4 }, { x: -50, z: 0 });
     let friends = 0;
     s.view = { ...s.view, time: 0, member: s.view.member, strength: (_o, area) => ({ foe: s.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: friends }) };
@@ -747,6 +748,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(Math.abs(t.g.exec!.side ?? 0)).toBeGreaterThan(0);
     const zs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.z + o.area.b.z) / 2);
     expect(Math.abs(zs.reduce((n, z) => n + z, 0) / zs.length)).toBeGreaterThan(100);
+    EXEC_RULES.resumes = false;
   });
 
   it('the lanes go when the base STANDS; the strip then moves only when none of its weapons has an enemy in reach, one half at a time', () => {
@@ -811,6 +813,19 @@ describe('6.0 groupExec: an attacking group', () => {
       if (kind === 'attack') for (const q of xs) expect(q).toBeLessThanOrEqual(100 + GROUP_EXEC.areaMaxM + GROUP_EXEC.areaMinM);
       else for (const q of xs) expect(q).toBeGreaterThan(600);
     }
+  });
+
+  it('the player may override: his own attack is not outmatched; the warning stands on its plate and the group presses on until it is spent', () => {
+    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 300 });
+    attack(s, { go: true, byPlayer: true });
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    s.enemy.push({ at: { x: 450, z: -20 }, value: 4000 });
+    look(s); look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    expect(s.g.state).not.toBe('blocked');
+    expect(s.g.reason).toBe('reason.group.outmatched');
   });
 
   it('head-on before the assault: an attack that meets more than itself on its way holds where it is and reports outmatched; a holder sends its detachments before it stands', () => {

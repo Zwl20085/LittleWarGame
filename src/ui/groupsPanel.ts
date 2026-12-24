@@ -1,7 +1,7 @@
 import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
 import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
 import { inArea } from '../sim/groups/groupExec';
-import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
+import { COMMAND6_AB, type BattleGroup, type GroupTaskKind } from '../sim/groups/contracts';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard } from './dom';
 import { lang, t } from './i18n';
@@ -10,8 +10,15 @@ import { groupLabel as groupName } from './labels';
 export { groupLabel as groupName } from './labels';
 
 /** The parts of the list, in this order: the player's own commands, then the HQ's by task; `none` last. */
-const SECTIONS = ['own', 'attack', 'exploit', 'breakout', 'raid', 'hold', 'block', 'screen', 'garrison', 'support', 'reserve', 'withdraw', 'none'] as const;
-const sectionOf = (g: BattleGroup): string => (g.task?.byPlayer ? 'own' : g.task?.kind ?? 'none');
+/**
+ * The sections of the list, in their order: the player's own commands, every kind of task, and the groups without a
+ * task. The record is over GroupTaskKind, so a new kind does not compile until it has its place; a kind the list does
+ * not know at run time goes under `none`: EVERY group is in a section (15 of 17 were in none at the start of a game on
+ * the generated map: their task was `take`, which had no section).
+ */
+const ORDER: Record<GroupTaskKind | 'own' | 'none', number> = { own: 0, attack: 1, exploit: 2, breakout: 3, take: 4, raid: 5, pin: 6, hold: 7, block: 8, screen: 9, garrison: 10, support: 11, reserve: 12, withdraw: 13, none: 14 };
+export const SECTIONS = (Object.keys(ORDER) as (keyof typeof ORDER)[]).sort((a, b) => ORDER[a] - ORDER[b]);
+export const sectionOf = (g: Pick<BattleGroup, 'task'>): string => (g.task?.byPlayer ? 'own' : g.task && g.task.kind in ORDER ? g.task.kind : 'none');
 
 /**
  * 6.0 battle groups, the player's side (docs/ARCHITECTURE_6.md section 5): the list of his groups with strength, state

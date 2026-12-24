@@ -9,7 +9,7 @@ export const AUTO_ZH: Record<string, string> = {
   'eng.why.road': '工兵：正在修筑连接公路', 'eng.why.funds': '工兵：军需不足，暂缓修路', 'eng.why.linked': '工兵：城镇均已通路', 'eng.why.none': '工兵：无可做的工程',
   'auto.cmdOn': '自动统帅：开', 'auto.cmdOff': '自动统帅：关',
   'auto.cmdTip': '开启时由统帅部按你的作战风格自行选择总方针。你下达的总方针优先；下达「推进」或最后一次命令 {min} 分钟后交还统帅部。',
-  'auto.cmdNow': '统帅部：{dir}', 'auto.cmdPaused': '执行你的命令，{t} 后交还统帅部',
+  'auto.cmdNow': '统帅部：{dir}', 'auto.cmdPaused': '执行你的命令，{t} 后交还统帅部', 'auto.cmdPausedForced': '强制命令，{t} 后交还统帅部；关闭自动统帅则一直有效',
   'setup.playerDoctrine': '玩家作风', 'setup.playerDoctrineTip': '自动统帅与自动研究按此作风行事（随机 = 由种子决定）。',
 };
 
@@ -23,6 +23,6 @@ export const AUTO_EN: Record<string, string> = {
   'eng.why.road': 'Engineers: laying a road link', 'eng.why.funds': 'Engineers: short of M, road deferred', 'eng.why.linked': 'Engineers: every town is linked', 'eng.why.none': 'Engineers: nothing to build',
   'auto.cmdOn': 'Auto HQ: on', 'auto.cmdOff': 'Auto HQ: off',
   'auto.cmdTip': 'When on, the HQ picks the directive by your doctrine. A directive you issue comes first; issuing Advance, or {min} min after your last order, hands it back.',
-  'auto.cmdNow': 'HQ: {dir}', 'auto.cmdPaused': 'Your order stands; back to the HQ in {t}',
+  'auto.cmdNow': 'HQ: {dir}', 'auto.cmdPaused': 'Your order stands; back to the HQ in {t}', 'auto.cmdPausedForced': 'Forced order; back to the HQ in {t}. With Auto HQ off it stands until you change it',
   'setup.playerDoctrine': 'Your doctrine', 'setup.playerDoctrineTip': 'Auto HQ and auto research follow this doctrine (Random = drawn from the seed).',
 };

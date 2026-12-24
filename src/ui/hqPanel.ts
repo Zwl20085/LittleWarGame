@@ -173,7 +173,7 @@ export class HqPanel {
     const on = f.autoCommand;
     const active = autoCommandActive(w, f);
     const status = !on ? '' : active ? t('auto.cmdNow', { dir: t(`dir.${f.directive.kind}`) })
-      : t('auto.cmdPaused', { t: fmtTime(Math.ceil(Math.max(0, autoResumeAt(w, f) - w.time) / 10) * 10) });
+      : t(f.directive.forced ? 'auto.cmdPausedForced' : 'auto.cmdPaused', { t: fmtTime(Math.ceil(Math.max(0, autoResumeAt(w, f) - w.time) / 10) * 10) });
     return h('div', { class: 'row auto-hq' },
       h('button', {
         class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }),

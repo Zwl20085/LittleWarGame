@@ -466,7 +466,7 @@ function stripOdds(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec
 
 /** The same before the assault: all of its side that stands with the body against what it meets there. */
 function bodyOdds(view: ExecView, g: BattleGroup, x: GroupExec, ids: readonly number[], c: V2): { own: number; foe: number } {
-  const seen = view.strength?.(g.owner, place(c, GROUP_EXEC.areaMaxM));
+  const seen = view.strength?.(g.owner, place(c, GROUP_EXEC.areaMaxM + (EXEC_RULES.resumes ? 0 : GROUP_EXEC.enemyClearM)));
   const mine = ids.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit && x.seats[id]?.kind === 'squad' ? m.value ?? 1 : 0); }, 0);
   return { own: Math.max(seen?.own ?? 0, mine), foe: seen ? seen.foe : view.enemyOn(g.owner, place(c, GROUP_EXEC.areaMaxM), 0) };
 }
@@ -673,6 +673,7 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   x.seats0 = Math.max(old?.seats0 ?? 0, seatsOf(x).length);
   // (given its attack again after it reported outmatched: it was committed at the odds it reported, and is outmatched anew only under those)
   if (rolling && old!.phase === 'held' && old!.why === 'reason.group.outmatched' && old!.odds !== undefined) x.odds0 = old!.odds;
+  if (rolling) x.baseUp = true;
   // (who is out for a place finishes it, whatever the group is told next)
   if (old?.detach) { x.detach = {}; for (const k of Object.keys(old.detach)) if (x.seats[Number(k)]) x.detach[Number(k)] = old.detach[Number(k)]; }
   x.line0 = keep && old!.line0 !== undefined ? old!.line0 : seatsOf(x).filter(([, s]) => s.role === 'line').length;
@@ -831,8 +832,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if ((x.phase === 'march' || x.phase === 'gather' || x.phase === 'approach') && GOING.has(task.kind) && task.kind !== 'raid' && c) {
     const v = bodyOdds(view, g, x, withIds, c);
     x.own = v.own; x.foe = v.foe;
-    if (v.foe > v.own && v.own > 0) {
-      x.resume = x.phase;
+    if (v.foe > v.own && v.own > 0 && !(task.byPlayer && EXEC_RULES.playerPresses)) {
+      if (EXEC_RULES.resumes) x.resume = x.phase;
       x.phase = 'held';
       x.why = 'reason.group.outmatched';
       x.from = place(c, GROUP_EXEC.areaMaxM);
@@ -865,7 +866,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if (x.phase === 'march' || x.phase === 'approach') {
     while (x.leg < x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.leg]) <= GROUP_EXEC.legR)) { x.leg++; fresh = true; }
     const last = x.legs[x.legs.length - 1];
-    if (x.leg >= x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, last) <= GROUP_EXEC.legR + (x!.phase === 'march' ? GROUP_EXEC.areaMaxM : 0))) x.phase = x.phase === 'approach' ? 'assault' : first(task);
+    if (x.leg >= x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, last) <= GROUP_EXEC.legR + (x!.phase === 'march' ? GROUP_EXEC.areaMaxM : 0))) { if (x.phase === 'approach') { x.phase = 'assault'; x.baseUp = true; /* (come up by its legs: it does not walk back to an assembly to wait for its base) */ } else x.phase = first(task); }
   } else if (x.phase === 'return') {
     while (x.leg < x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.leg]) <= GROUP_EXEC.legR)) { x.leg++; fresh = true; }
     if (x.leg >= x.legs.length - 1 && bodyIn(view, ids, (m) => dist(m.pos, x!.legs[x!.legs.length - 1]) <= GROUP_EXEC.legR + GROUP_EXEC.areaMaxM)) x.phase = 'over';
@@ -943,7 +944,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       if (first || !told) {
         layBase(view, task, x, ac);
         if (first || dist(mid(was), mid(x.base)) >= GROUP_EXEC.areaMaxM) { x.baseLaid = true; fresh = true; } else x.base = was;
-        if (first) x.baseUp = !told;
+        // (an attack given on the move, from where it stands, does not stop to wait for its base)
+        if (first && x.baseUp === undefined) x.baseUp = !told;
       } else {
         // (a weapon driven to ground has given up for this: the attack is not held for it)
         const stands = (m: Member): boolean => m.set === true || m.stuck;
@@ -1063,7 +1065,9 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       x.own = v.own; x.foe = v.foe;
       x.odds = v.foe > 0 ? v.own / v.foe : Infinity;
       if (x.odds0 === undefined) x.odds0 = x.odds;
-      outmatched = x.odds < 1 && x.odds < x.odds0;
+      // (the player's own task is not outmatched: the warning stands on its plate and the group presses on until it is spent or he takes
+      // it back; the units still save themselves by their own rules)
+      outmatched = x.odds < 1 && x.odds < x.odds0 && !(task.byPlayer && EXEC_RULES.playerPresses);
     }
     // the assault's own reserve takes the lane that is stuck, once, before the group calls itself blocked
     if (noHeadway && !lost && !x.committed) {
@@ -1087,7 +1091,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       // spent, blocked or outmatched: over to holding the ground it has; the force plan gives the next task
       x.phase = 'held';
       x.why = lost ? 'reason.group.losses' : noHeadway ? 'reason.group.pinned' : 'reason.group.outmatched';
-      if (!lost && !noHeadway) x.resume = 'assault'; else delete x.resume;
+      if (!lost && !noHeadway && EXEC_RULES.resumes) x.resume = 'assault'; else delete x.resume;
       // (outmatched: the lanes hold where THEY stand, so the strip compared stays the same while it waits)
       x.from = place((!lost && !noHeadway ? ac : null) ?? c ?? g.centre, GROUP_EXEC.areaMaxM);
     } else if (through && there) {
@@ -1119,7 +1123,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   else if (x.phase === 'gather') setState(g, gathered ? 'ready' : 'gathering', gathered ? ((task.echelon ?? 0) > 0 ? 'reason.group.waitsEchelon' : 'reason.group.waitsGo') : 'reason.group.gathers', now);
   else if (x.phase === 'approach') setState(g, 'moving', 'reason.group.passes', now);
   // (engaged: fire is exchanged; an assault that only walks is moving)
-  else if (x.phase === 'assault') setState(g, members.some((m) => m.contact) ? 'engaged' : 'moving', 'reason.group.assault', now);
+  else if (x.phase === 'assault') setState(g, members.some((m) => m.contact) ? 'engaged' : 'moving', task.byPlayer && EXEC_RULES.playerPresses && x.odds !== undefined && x.odds < 1 ? 'reason.group.outmatched' : 'reason.group.assault', now);
   else if (x.phase === 'return') setState(g, 'moving', 'reason.group.returns', now);
   else if (x.phase === 'held') setState(g, x.why === 'reason.group.losses' ? 'spent' : 'blocked', x.why, now);
   else if (x.phase === 'boundA' || x.phase === 'boundB') setState(g, 'moving', x.back ? x.why : 'reason.group.bounds', now);
@@ -1141,6 +1145,19 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
 // ---------------------------------------------------------------- the real world
 
 /** Is this group cut off from its supply? Set by groups/command6.ts from the pocket and supply code; null: never. */
+/** The player's own task is never outmatched (he may override). The drill gives its hand tasks as the player's so that the plan leaves them
+ *  alone, and switches this off to measure the rule. */
+export const EXEC_RULES = {
+  playerPresses: true,
+  /**
+   * Outmatched as a fact of the moment (the group goes on by itself when the comparison turns, compares within 150 m before the assault,
+   * moves its lanes beside). OFF: alone on bt-e4 (12 seeds, a2abd43) it cost ground, 94 -> 58 m held, worse in 7 seeds and better in 1,
+   * one attacker more lost; out until the cause is understood (.probe/6.0/breakthrough/one-at-a-time). Off, outmatched holds until the
+   * plan gives the task again.
+   */
+  resumes: false,
+};
+
 export const EXEC_HOOKS: { cut: ((world: World, g: BattleGroup) => boolean) | null } = { cut: null };
 
 export function worldView(world: World): ExecView {

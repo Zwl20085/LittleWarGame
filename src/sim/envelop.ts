@@ -52,7 +52,7 @@ export interface EnvelopPlan {
 }
 
 /** What the lab and the HUD read of the last plan: how long it took (ms), how many pairs were looked at and contracted. */
-export const ENVELOP_STAT = { plans: 0, planMs: 0, pairs: 0, contracted: 0 };
+export const ENVELOP_STAT = { plans: 0, planMs: 0, pairs: 0, contracted: 0, /** The last comparison of who is first (for the trace). */ note: '' };
 
 // (6.0 command structure: no front holds a sector, the force plan's groups do)
 const usable = (s: Sector): boolean => s.threat < 2 && s.lineId === null && (COMMAND6_AB.on || (s.state !== 'unmanned' && s.frontId !== null));
@@ -171,14 +171,27 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
     const cons: RouteContract[] = [];
     let ok = true;
     const armS: number[] = [];
+    const closers = ['all', 'all'];
     const breakS: number[] = [];
     for (const k of [0, 1] as const) {
       const leg1 = routeContract(world, tails[k], breaks[k], split[k], f);
-      const leg2 = leg1.ok ? routeContract(world, breaks[k], junction, leg1.units, f) : leg1;
-      if (!leg2.ok) { why = leg2.reason; ok = false; break; }
+      // (asked by the force plan: a long way is no refusal in itself — who is first decides)
+      const fine = (c: RouteContract): boolean => c.ok || (local && c.reason === 'tooFar' && c.units.length > 0);
+      const leg2 = fine(leg1) ? routeContract(world, breaks[k], junction, leg1.units, f) : leg1;
+      if (!fine(leg1) || !fine(leg2)) { why = leg2.reason; ok = false; break; }
       if (!local && leg1.marchS + leg2.marchS > ENVELOP.marchMaxS) { why = 'tooFar'; ok = false; break; }
-      armS.push(leg1.marchS + leg2.marchS);
-      breakS.push(leg1.marchS);
+      // WHO CLOSES: the arm's armour, when it alone outweighs what is known opposite its entry (it breaks in and can
+      // stand on the way out; the foot fills the ring behind it); else the arm as a whole, at the pace of its foot.
+      const tanks = leg2.units.filter((u) => u.def.kind === 'vehicle');
+      let t1 = leg1.marchS;
+      let t2 = leg2.marchS;
+      if (local && tanks.length > 0 && tanks.length < leg2.units.length && valueOfForce(tanks) >= (k === 0 ? L : R).enemy) {
+        const a1 = routeContract(world, tails[k], breaks[k], tanks, f);
+        const a2 = routeContract(world, breaks[k], junction, tanks, f);
+        if (fine(a1) && fine(a2)) { t1 = a1.marchS; t2 = a2.marchS; closers[k] = 'armour'; }
+      }
+      armS.push(t1 + t2);
+      breakS.push(t1);
       cons.push({ ...leg2, route: [...leg1.route, ...leg2.route.slice(1)], routeM: leg1.routeM + leg2.routeM, marchS: leg1.marchS + leg2.marchS, crossS: leg1.crossS + leg2.crossS, later: leg1.later, deckAt: leg1.deckAt, deckS: leg1.deckS });
     }
     if (!ok) continue;
@@ -187,6 +200,7 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
       if (body.length === 0) { why = 'noObject'; continue; }
       const at = { x: body.reduce((a, e) => a + e.pos.x, 0) / body.length, z: body.reduce((a, e) => a + e.pos.z, 0) / body.length };
       const outS = Math.min(...breakS) + dist(at, junction) / Math.max(0.5, Math.min(...body.map((e) => e.def.speed)));
+      ENVELOP_STAT.note = `arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(Math.min(...breakS))} s and is ${Math.round(dist(at, junction))} m from the junction at ${Math.min(...body.map((e) => e.def.speed)).toFixed(1)} m/s: out at ${Math.round(outS)} s (${body.length} known inside)`;
       if (Math.max(...armS) >= outS) { why = 'bodyOutFirst'; continue; }
     }
     const arms: [Unit[], Unit[]] = [cons[0].units, cons[1].units];

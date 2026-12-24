@@ -23,8 +23,8 @@ export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForceP
   const gone = !!op && (op.phase === 'sealed' || !!op.through || (op.again ?? 0) > 0 || (plan.main?.first ?? []).some((a) => a.some((g) => plan.tasks.get(g)?.go === true)));
   if (op && gone) return { kind: 'offensive', axis: goal(op.option) };
   if (m.line) return { kind: 'contract', axis: null };
-  if (op) return { kind: 'advance', axis: null };
   if (m.breakIn || m.out?.homeAlert) return { kind: 'defend', axis: null };
+  if (op) return { kind: 'advance', axis: null }; // (still gathering for it)
   // (no operation because none is allowed: the side holds, as its doctrine says it)
   return { kind: stance === 'offensive' ? 'advance' : stance, axis: null };
 }

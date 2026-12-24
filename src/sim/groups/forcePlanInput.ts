@@ -1,7 +1,8 @@
 import { directivePrefer } from './directiveInput';
 import { leading, nameDirective } from './directiveName';
 import { threatsOf } from '../defenceTable';
-import { inPoly, planEnvelop, trappedIn } from '../envelop';
+import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../envelop';
+import { pocketClosed } from './pocketClosed';
 import { AXES, boldness } from '../sectorAxis';
 import { shifted } from '../sectorContact';
 import { lookSectors, sectorsOf, type Sector } from '../sectors';
@@ -342,8 +343,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const key = `${force.length}|${world.objectives.map((o) => o.owner).join('.')}|${sectors.map((s) => `${s.id}:${Math.round(s.standMid.x / 30)}:${Math.round(s.standMid.z / 30)}:${Math.round(s.enemy)}:${s.threat}:${s.lineId === null ? 1 : 0}`).join(',')}`;
     if (m.envAsk?.key !== key) {
       const before = { ...SECTOR_COUNT };
+      ENVELOP_STAT.note = '';
       const e = planEnvelop(world, f, force, true);
-      const why = e ? '' : Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries';
+      const why = e ? '' : (ENVELOP_STAT.note ? `${ENVELOP_STAT.note}: ` : '') + ( Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries');
       m.envAsk = { key, e: e ? { tails: [{ ...e.tails[0] }, { ...e.tails[1] }], breaks: [{ ...e.breaks[0] }, { ...e.breaks[1] }], junction: { ...e.junction }, score: e.score } : null, why };
     }
     return { e: m.envAsk.e, why: m.envAsk.why };
@@ -355,8 +357,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const ring = [cur.entry, cur.axis[1] ?? cur.entry, cur.axis[cur.axis.length - 1], cur.axis2?.[1] ?? cur.entry2!, cur.entry2!];
     if (m.op!.phase === 'assault' || trappedIn(world, f, ring).length > 0) offered.push(cur);
     else gone.push(cur.id);
-  } else if (!m.op && force.length > 0) {
-    // (asked at every choice, whatever the boldness: the plan decides by each arm's superiority)
+  } else if (force.length > 0) {
+    // (offered at every look, whatever the boldness and whether or not a single operation is under way — one may end
+    // and the next be chosen in the same look; the ground is asked again only on new knowledge: askEnvelop)
     const { e } = askEnvelop();
     if (e) {
       const nearest = (p: V2): number => { let b = 0; areas.forEach((a, i) => { if (toSeg(p, a) < toSeg(p, areas[b]) - 1e-6) b = i; }); return b; };
@@ -426,6 +429,23 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   } else delete m.line;
   const line = m.line;
   const raid = raidInput(world, f, (m.raids ??= newRaidMemory()), groups, held, (g) => worthOf.get(g.id) ?? 1);
+  // ARE THE WAYS OUT OF THE POCKET HELD (pocketClosed.ts: ways are found, so it is asked only from the look a group
+  // of the envelopment stands done on its ground, and while the ring stands)? The open way, if any, is where a group is sent.
+  let closed: PlanInput['closed'];
+  const ax2 = m.op?.option.axis2;
+  if (m.op && m.op.option.kind === 'envelop' && ax2) {
+    const o = m.op.option;
+    const arrived = groups.some((g) => g.state === 'done' && (m.given[g.id] ?? '').startsWith(`attack:${o.id}:`));
+    if (m.op.phase === 'sealed' || arrived) {
+      // (asked again on an event only: a group of ours arrives, leaves, is stopped or spent — its state or its task changes)
+      const key = `${o.id}|${groups.filter((g) => g.task?.opId === o.id).map((g) => `${g.id}:${g.state}:${m.given[g.id] ?? ''}`).join(',')}`;
+      if (m.pocketAsk?.key !== key) {
+        const a = pocketClosed(world, f, [o.axis, ax2], unitValue);
+        m.pocketAsk = { key, answer: { id: o.id, closed: a.closed, why: a.why, body: a.worth, ...(a.open ? { open: { area: a.open.area, facing: a.open.facing } } : {}) } };
+      }
+      closed = m.pocketAsk.answer;
+    } else closed = { id: o.id, closed: false, why: 'no group of an arm stands on its ground yet' };
+  }
   // PLACES OF OURS LOST since the last look: an event for the operation under way (forcePlan: weighed once)
   const oursNow = world.objectives.map((o, k) => (o.owner === f.id ? k + 1 : 0)).filter((k) => k > 0);
   const lost = (m.ours ?? []).filter((k) => { const o = world.objectives[k - 1]; return !!o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner); }).map((k) => ({ id: k, pos: { ...world.objectives[k - 1].pos } }));
@@ -434,6 +454,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     owner: f.id,
     now: world.time,
     lost,
+    closed,
     groups,
     stretches: held,
     opAxis: m.op ? { id: m.op.option.id, enemy: onAxis(m.op.option.entry, m.op.through ? m.op.option.axis[m.op.option.axis.length - 1] : m.op.option.ground ?? m.op.option.axis[m.op.option.axis.length - 1]), ...(m.op.option.entry2 && m.op.option.axis2 ? { enemy2: onAxis(m.op.option.entry2, m.op.option.axis2[m.op.option.axis2.length - 1]) } : {}) } : undefined,

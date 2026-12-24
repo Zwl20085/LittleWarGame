@@ -11,7 +11,7 @@ import { openSingle } from '../../../src/sim/sectorAxis';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
 import { enemyNear } from '../../../src/sim/theatreq';
-import { EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
+import { EXEC_RULES, EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
 import { step, type Match } from '../../../src/sim/sim';
 import { unitValue } from '../../../src/sim/strength';
@@ -332,6 +332,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const defence0 = DEFENCE_AB.on;
   FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
   const c6 = sc.attacker === 'groups';
+  EXEC_RULES.playerPresses = false; // (hand tasks are the player's only so that the plan leaves them: the drill measures the rule)
   const c60 = COMMAND6_AB.on;
   COMMAND6_AB.on = c6;
   const count0 = { ...SECTOR_COUNT };
@@ -522,7 +523,8 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     // (the entry is made: the second echelon goes)
-    if (c6 && orderAt < 0 && [...stageOf.values()].some((v) => v >= 1)) for (const x of shoulders) if (x.task && x.task.go === false) x.task.go = true;
+    // (the shoulders go when the entry has begun: an infantry group of the first echelon is in its assault and in contact, or a stage is taken)
+    if (c6 && orderAt < 0 && ([...stageOf.values()].some((v) => v >= 1) || groupsOf(w, 0).some((y) => y.kind === 'infantry' && lanes.has(y.id) && groupPhase(y) === 'assault' && y.state === 'engaged'))) for (const x of shoulders) if (x.task && x.task.go === false) x.task.go = true;
     // (a shoulder is clear: the second echelon follows the enemy to the row he went back to, as wide as before)
     if (c6 && orderAt < 0) for (const x of shoulders) if (x.state === 'done' && (shoulderStage.get(x.id) ?? 9) < 1) { const z = shoulderZ.get(x.id)!; shoulderTask(x, z[0], z[1], shoulderStage.get(x.id)! + 1); }
     // (the arms go together, as the plan gives it: a tank group gets the next stage only when the infantry of the first echelon holds the one

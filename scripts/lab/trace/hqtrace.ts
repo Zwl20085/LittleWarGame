@@ -268,7 +268,7 @@ while (w.time < until && !w.result) {
         // (4) offered but refused by the plan, with its reason.
         const li = lastIn.get(f.id);
         const env = (li?.options ?? []).filter((o) => o.kind === 'envelop');
-        const why = m?.op ? 'an operation is under way: not looked for' : env.length === 0 ? 'looked for, the ground gave none (two entries apart, depth, junction)' : `offered ${env.map((o) => `#${o.id}`).join(',')}; refused: ${(plan?.refused ?? []).filter((r) => env.some((o) => r.startsWith(`#${o.id} `))).join(' | ') || 'no (chosen or not first)'}`;
+        const why = env.length === 0 ? `the ground gave none: ${m?.envAsk?.why || 'not asked'}` : m?.op ? `offered ${env.map((o) => `#${o.id} (between the arms ${Math.round(o.object ?? 0)}, the arms face ${Math.round(o.enemy + (o.enemy2 ?? 0))})`).join(',')} while #${m.op.option.id} is under way` : false ? 'looked for, the ground gave none (two entries apart, depth, junction)' : `offered ${env.map((o) => `#${o.id}`).join(',')}; refused: ${(plan?.refused ?? []).filter((r) => env.some((o) => r.startsWith(`#${o.id} `))).join(' | ') || 'no (chosen or not first)'}`;
         say(`    envelopment: ${m?.op?.option.kind === 'envelop' ? 'UNDER WAY' : why}`);
         for (const x of (m?.lostLog ?? []).slice(-3)) say(`      place #${x.place} lost at t=${Math.round(x.at)} during #${x.op}: ${x.answer}`);
         // (the groups that stand outmatched now: the executor's own reading — its strip to the next way-point)
