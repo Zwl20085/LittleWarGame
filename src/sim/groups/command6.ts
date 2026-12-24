@@ -1,3 +1,4 @@
+import { unlinkedZoneSites } from '../econZones';
 import { isCutOff } from '../supplyState';
 import { thinkTransport } from '../transportjobs';
 import type { Faction } from '../types';
@@ -38,7 +39,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);
   // (kept of the old high command: the transport jobs of the side — trucks and trains are not in groups)
-  thinkTransport(world, f);
+  thinkTransport(world, f, unlinkedZoneSites(world, f.id)); // (and to economic sites no road reaches yet)
 }
 
 /**

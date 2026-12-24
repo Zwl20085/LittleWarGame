@@ -17,12 +17,22 @@ import { GROUP_EXEC, inArea } from './groupExec';
  * layer walks him there, puts him in cover and takes him out of fire by the rules of every other unit. It is given anew
  * when the group has a new task, or has moved so far that the area no longer lies behind it.
  *
+ * What he gives: the members of his group within `nearM` of him shoot straighter and lose less morale by `bonus`
+ * (`commanderBonus`, read by frontTiers.ts per shot and per hit). When he falls it is gone until his successor stands there.
+ *
  * One who falls is replaced after rules.command.commander_respawn_seconds, for his price.
  */
 export const COMMANDERS6 = {
   /** Behind the group's centre, away from the enemy (m); at least this far from ground the enemy holds. */
   behindM: 200,
   safeM: 200,
+  /** Members this near him have his bonus (m): his distance behind the group and half the ground a group holds. */
+  nearM: 500,
+  /**
+   * Accuracy, and morale spared. The size of what the old front tiers gave a unit on average (rules fronts.tiers less the
+   * stretched penalty, over all combat units of both sides: 0.11; measured from minute 1 to 14 of a generated map).
+   */
+  bonus: 0.11,
 } as const;
 
 /** The place the log names a group by: the nearest objective. */
@@ -69,6 +79,18 @@ export function thinkCommanders(world: World, f: Faction): void {
   }
   staff.seen = men.length;
   for (const u of men) { const g = led.get(u.id); if (g) station(world, f, u, g); else delete u.order6; }
+}
+
+/** The bonus `u` has now from its group's commander (0: no group, nobody leads it, or he is not near). */
+export function commanderBonus(world: World, u: Unit): number {
+  const id = u.order6?.groupId;
+  if (id === undefined || u.fixed) return 0;
+  for (const g of groupsOf(world, u.owner)) {
+    if (g.id !== id) continue;
+    const c = g.commanderId === undefined ? undefined : world.unitAlive(g.commanderId);
+    return c && dist(c.pos, u.pos) <= COMMANDERS6.nearM ? COMMANDERS6.bonus : 0;
+  }
+  return 0;
 }
 
 /** The group a commander leads. */

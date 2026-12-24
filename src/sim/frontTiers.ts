@@ -1,5 +1,7 @@
 import type { FrontRules } from '../data/frontRules';
 import { isCommander, isCombatant } from './formulas';
+import { COMMAND6_AB } from './groups/contracts';
+import { commanderBonus } from './groups/groupCommanders';
 import { frontById as frontIndexed, partyOf } from './frontref';
 import { hostileMask } from './spatial';
 import type { Faction, Front, Unit } from './types';
@@ -94,8 +96,9 @@ function unitFront(world: World, u: Unit): Front | undefined {
   return f ? partyOf(u) ?? frontIndexed(f, u.frontId) : undefined;
 }
 
-/** Hit-probability multiplier from the shooter's front (tier bonus, stretched penalty). */
+/** Hit-probability multiplier from the shooter's front (tier bonus, stretched penalty); 6.0 battle groups: from its commander. */
 export function frontAccuracyMul(world: World, u: Unit): number {
+  if (COMMAND6_AB.on) return 1 + commanderBonus(world, u);
   if (!tiersOn(world) || u.fixed) return 1;
   const s = unitFront(world, u);
   if (!s) return 1;
@@ -103,8 +106,9 @@ export function frontAccuracyMul(world: World, u: Unit): number {
   return 1 + (s.tier > 0 ? r.tiers[s.tier - 1].accuracy : 0) - (s.stretched ? r.stretched_accuracy : 0);
 }
 
-/** Morale-loss multiplier from the unit's front (tier bonus, stretched penalty). */
+/** Morale-loss multiplier from the unit's front (tier bonus, stretched penalty); 6.0 battle groups: from its commander. */
 export function frontMoraleLossMul(world: World, u: Unit): number {
+  if (COMMAND6_AB.on) return 1 - commanderBonus(world, u);
   if (!tiersOn(world) || u.fixed) return 1;
   const s = unitFront(world, u);
   if (!s) return 1;

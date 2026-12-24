@@ -386,7 +386,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const stageOf = new Map<number, number>();
   let retasked = 0;
   /** 6.0 sensor, unit-seconds of the attacker's assault seats while their group assaults: all; standing inside their own lane with no known enemy within 150 m of them (the lane is clear) while the enemy still stands on the group's objective; of those, not firing. */
-  const idle: Record<string, number> = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0, baseInAreaS: 0, baseInReachS: 0, baseInReachSilentS: 0, baseInReachNoTargetS: 0, baseGapSumM: 0 };
+  const idle: Record<string, number> = { assaultS: 0, clearS: 0, clearSilentS: 0, baseS: 0, baseSilentS: 0, baseInAreaS: 0, baseInReachS: 0, baseInReachSilentS: 0, baseInReachNoTargetS: 0, baseGapSumM: 0, baseEnemyOnTargetS: 0, baseEnemyOnTargetFireS: 0, baseEnemyOnTargetInReachS: 0 };
   const split = (gs: readonly BattleGroup[], half: number, k: number): [number, number] => [c.z - half + (2 * half * k) / gs.length, c.z - half + (2 * half * (k + 1)) / gs.length];
   const byZ = (gs: readonly BattleGroup[], kind: string): BattleGroup[] => gs.filter((x) => x.kind === kind && x.members.length > 0).sort((p, q) => p.centre.z - q.centre.z || p.id - q.id);
   const attackTask = (x: BattleGroup, z0: number, z1: number, stage: number): void => {
@@ -498,6 +498,9 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
           let near = Infinity;
           for (const e of D) if (alive(e)) near = Math.min(near, Math.hypot(e.pos.x - u.pos.x, e.pos.z - u.pos.z));
           const reach = u.primary?.range ?? 0;
+          // (the honest share: only while a living enemy stands on the ground the group goes for now)
+          const tg = x.exec?.ground ?? x.task.area;
+          if (D.some((e) => alive(e) && inArea(e.pos, tg))) { idle.baseEnemyOnTargetS++; if (fired) idle.baseEnemyOnTargetFireS++; if (near <= reach) idle.baseEnemyOnTargetInReachS++; }
           if (near <= reach) { idle.baseInReachS++; if (!fired) idle.baseInReachSilentS++; if (u.targetId == null) idle.baseInReachNoTargetS++; }
           else if (near < Infinity) idle.baseGapSumM += near - reach;
         }

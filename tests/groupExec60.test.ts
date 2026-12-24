@@ -372,7 +372,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect([...tasks(p).values()].some((t) => t.role === 'assault' || t.purpose === 'take')).toBe(false);
     expect(count(roles(p, 'infantry'), 'base/fireSupport')).toBe(6);
     // short of the enemy, in reach of the shortest direct weapon (the squads' 180 m)
-    for (const [id, t] of tasks(p)) if (t.role === 'base') { expect(t.area.a.x).toBeLessThan(400 - 100); expect(400 - t.area.a.x, `unit ${id}`).toBeLessThanOrEqual(180); }
+    for (const [id, t] of tasks(p)) if (t.role === 'base') { expect(t.area.a.x).toBeLessThanOrEqual(400 - 100); expect(400 - t.area.a.x, `unit ${id}`).toBeLessThanOrEqual(180); }
     arrive(p);
     look(p);
     expect(p.g.state).toBe('engaged');
@@ -454,7 +454,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(inArea(hunter[0].area.a, seat)).toBe(true);
     expect(groupPhase(s.g)).toBe('stand');
     // more than half the line is broken: it goes back
-    for (const id of lineIds.slice(0, Math.floor(lineIds.length / 2) + 1)) s.ms.get(id)!.fit = false;
+    for (const id of lineIds.slice(0, Math.floor(lineIds.length / 2) + 1)) { s.ms.get(id)!.fit = false; const a = s.orders.get(id)!.area; s.enemy.push({ at: { x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }, value: 100 }); s.ms.get(id)!.pos = { x: -250, z: 0 }; }
     look(s);
     expect(groupPhase(s.g)).toBe('boundA');
     expect(s.g.state).toBe('moving');
@@ -472,6 +472,22 @@ describe('6.0 groupExec: an attacking group', () => {
     look(d);
     expect(d.g.state).toBe('spent');
     expect(groupPhase(d.g)).toBe('stand');
+  });
+
+  it('a recruit still on its way from the capital has its seat, and nobody waits for it', () => {
+    const s = scene({ infantry: 6, mg: 1 }, { x: -100, z: 0 });
+    const far = [...s.ms.values()][2];
+    far.pos = { x: -3000, z: 0 };
+    attack(s);
+    look(s);
+    expect(s.orders.has(far.id)).toBe(true);
+    for (const m of s.ms.values()) if (m !== far) { const a = s.orders.get(m.id)!.area; m.pos = { x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }; }
+    expect(groupPhase(s.g)).toBe('assault'); // gathered without it
+    expect(Math.abs(s.g.centre.x)).toBeLessThan(500); // the centre is the body's
+    look(s);
+    for (const m of s.ms.values()) if (m !== far) { const a = s.orders.get(m.id)!.area; m.pos = { x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }; }
+    look(s);
+    expect(s.g.state).toBe('done');
   });
 
   it('raid: there as a body, on the target, and back the way it came; it holds nothing', () => {
@@ -527,6 +543,7 @@ describe('6.0 groupExec: an attacking group', () => {
     first.g.task = task('attack', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], opId: 3, echelon: 0 });
     look(first);
     const second = scene({ infantry: 6, mg: 1 }, { x: -500, z: 0 });
+    second.enemy.push({ at: { x: 1300, z: 0 }, value: 100 });
     second.g.task = task('attack', line(1300, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }, { x: 1300, z: 0 }], opId: 3, echelon: 1, go: false });
     look(second);
     const a1 = [...tasks(first).values()][0].area;

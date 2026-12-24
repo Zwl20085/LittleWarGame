@@ -1,3 +1,4 @@
+import { directivePrefer } from './directiveInput';
 import { threatsOf } from '../defenceTable';
 import { planEnvelop, trappedIn } from '../envelop';
 import { AXES, boldness } from '../sectorAxis';
@@ -48,6 +49,10 @@ export const FORCE_IN = {
   homeM: 900,
   homeDepthM: 300,
   homeForecastM: 2000,
+  /** The price of an entry (see `price`). */
+  entryM: 400,
+  reachShare: 0.5,
+  approachMaxM: 1500,
   homeConeRad: 0.5,
   /** An enemy place with less than this share of a mean group's worth near it is not an operation: one group takes it. */
   emptyShare: 0.5,
@@ -96,7 +101,11 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const areas = sectors.map((s) => ({ a: shifted(s, s.a), b: shifted(s, s.b), depthM: FORCE_IN.depthM }));
   const hot = new Map<number, Level>();
   // (the forecast: a confirmed body on the march toward the line threatens its stretches before it is there)
-  for (const t of threatsOf(f)) for (const id of t.sectors) hot.set(id, Math.max(hot.get(id) ?? 0, t.level, t.level >= 1 && t.closing > 0 ? 2 : 0) as Level);
+  // THREE DIFFERENT THINGS. ATTACKED: the enemy stands inside the stretch's ground (a confirmed threat with a force
+  // inside our line) or the contact reads the stretch outmatched: only this raises its hold before an operation.
+  // THREATENED: a confirmed body is on its way to it: this moves the reserve closer and nothing else. POSSIBLE: floors.
+  const struck = new Set<number>();
+  for (const t of threatsOf(f)) for (const id of t.sectors) { hot.set(id, Math.max(hot.get(id) ?? 0, t.level) as Level); if (t.level >= 2 && (t.inPocket ?? 0) > 0) struck.add(id); }
 
   // the enemy ledger: entered, struck and moved by events
   const led = (m.enemyAt ??= {});
@@ -134,7 +143,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const stretches: Stretch[] = sectors.map((s, i) => {
     const enemy = enemyAt(i);
     const floor = s.required * mean;
-    return { id: ids[i], area: areas[i], facing: s.facing, floor, hold: Math.max(floor, enemy * FORCE_IN.holdShare), enemy, threat: Math.max(hot.get(s.id) ?? 0, s.threat) as Level };
+    const attacked = struck.has(s.id) || s.threat === 2;
+    const threatened = !attacked && (hot.get(s.id) ?? 0) >= 1;
+    return { id: ids[i], area: areas[i], facing: s.facing, floor, hold: Math.max(floor, enemy * FORCE_IN.holdShare), enemy, threat: (attacked ? 3 : threatened ? 1 : 0) as Level, attacked, threatened };
   });
 
   // (the shoulders of a break-in: the stretches beside a threatened one are held in full and give nothing away)
@@ -145,6 +156,28 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
   const options: OpOption[] = [];
   const placesOf = new Map<number, number>();
+  // (a) THE PRICE OF AN ENTRY: what the defender can bring to it in the time our approach takes — the enemy known
+  // within `entryM` of the ground before it, widened by `reachShare` of the way our nearest groups have to it.
+  const freeG = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer);
+  // His units entered at ANOTHER stretch of ours are needed there (what our line holds cannot come), so they are not in
+  // the price unless they stand within `entryM` already.
+  const price = (entry: V2, facing: number): number => {
+    const ds = freeG.map((g) => dist(g.centre, entry)).sort((p, q) => p - q).slice(0, 4);
+    const approach = ds.length > 0 ? Math.min(FORCE_IN.approachMaxM, ds.reduce((p, q) => p + q, 0) / ds.length) : 0;
+    const c = { x: entry.x + Math.cos(facing) * 250, z: entry.z + Math.sin(facing) * 250 };
+    let own = -1;
+    let bd = Infinity;
+    areas.forEach((a, i) => { const d = toSeg(entry, a); if (d < bd - 1e-6) { bd = d; own = ids[i]; } });
+    let sum = 0;
+    for (const u of world.units.values()) {
+      if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
+      const d = dist(u.pos, c);
+      if (d > FORCE_IN.entryM + approach * FORCE_IN.reachShare) continue;
+      const rec = led[u.id];
+      if (d <= FORCE_IN.entryM || !rec || rec.s === own) sum += u.def.costP + u.def.costM;
+    }
+    return sum;
+  };
   const walkIns: { id: number; pos: V2 }[] = [];
   const fitG = groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
   const meanGroup = fitG.length > 0 ? fitG.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0) / fitG.length : 0;
@@ -160,7 +193,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     });
     if (best < 0) return;
     const s = sectors[best];
-    const enemy = Math.max(stretches[best].enemy, strengthAt(world, f.id, o.pos, 250));
+    const enemy = Math.max(price(s.standMid, s.facing), strengthAt(world, f.id, o.pos, 250));
     const river = s.river === 'crossing';
     // (an approach march is not a main effort: a place with next to nothing near it is taken by one group)
     if (enemy < meanGroup * FORCE_IN.emptyShare) { walkIns.push({ id: k + 1, pos: { ...o.pos } }); return; }
@@ -195,12 +228,21 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const offered = options.slice(0, FORCE_IN.options);
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
   const cur = m.op?.option;
-  if (cur && cur.kind === 'single' && !offered.some((o) => o.id === cur.id)) { const still = options.find((o) => o.id === cur.id); if (still) offered.push(still); }
+  // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not
+  const gone: number[] = [];
+  if (cur && cur.kind === 'single' && !offered.some((o) => o.id === cur.id)) {
+    const still = options.find((o) => o.id === cur.id);
+    const facing = Math.atan2(cur.axis[cur.axis.length - 1].z - cur.entry.z, cur.axis[cur.axis.length - 1].x - cur.entry.x);
+    if (still) offered.push(still);
+    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)) }); else gone.push(cur.id); }
+    else { const o = world.objectives[cur.id - 1]; if (o && o.owner >= 0 && o.owner !== f.id && world.isHostile(f.id, o.owner)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, facing)) }); else gone.push(cur.id); }
+  }
   const bold = boldness(world, f);
   if (cur && cur.kind === 'envelop') {
     // (assault: as it was begun; sealed: while somebody is left in the ring)
     const ring = [cur.entry, cur.axis[1] ?? cur.entry, cur.axis[cur.axis.length - 1], cur.axis2?.[1] ?? cur.entry2!, cur.entry2!];
     if (m.op!.phase === 'assault' || trappedIn(world, f, ring).length > 0) offered.push(cur);
+    else gone.push(cur.id);
   } else if (!m.op && bold >= FORCE.envelopBold && force.length > 0) {
     const e = planEnvelop(world, f, force);
     if (e) {
@@ -233,10 +275,12 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     groups,
     stretches,
     events,
+    gone,
     options: offered,
     takes,
     counter,
     noAttack: f.directive.kind === 'defend' || f.directive.kind === 'fortify' || f.directive.kind === 'contract',
+    prefer: directivePrefer(f.directive, offered, stretches),
     bold,
     worth: (g) => worthOf.get(g.id) ?? 1,
     firingArea: (task, g) => firingArea(task, rangeOf(g)),
@@ -326,4 +370,10 @@ export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2): BattleGr
     for (const id of g.members) { const u = world.units.get(id); if (u && u.hp > 0) got += unitValue(u); }
   }
   return out;
+}
+
+/** A PlanInput as plain data (the trace saves it; `scripts/lab/trace` replays planForce over the file offline). */
+export function plainInput(inp: PlanInput): Record<string, unknown> {
+  const { worth, firingArea: _f, preparation: _p, groups, ...rest } = inp;
+  return { ...rest, groups: groups.map((g) => ({ ...g, task: g.task ? { id: g.task.id, kind: g.task.kind, byPlayer: g.task.byPlayer } : null, worth: worth(g) })) };
 }

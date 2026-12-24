@@ -1,3 +1,5 @@
+import { COMMAND6_AB } from './groups/contracts';
+import { throughLine } from './groups/rearAnswer';
 import { claim, takeable } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { ENDGAME_ROLES, ENDGAME_ROLES_AB, sideRolesCut } from './storm';
@@ -92,7 +94,8 @@ export function updateInfiltration(world: World): void {
   if (!infilOn(world)) return;
   if (INFILTRATION_AB.zoc) updateZoc(world, CONTACTS);
   const perIntruder = new Map<number, number>();
-  if (INFILTRATION_AB.engage) for (const c of CONTACTS) onContact(world, c, perIntruder);
+  // (6.0 battle groups: contacts are the unit's own; the reports stay and are answered by groups: groups/rearAnswer.ts)
+  if (INFILTRATION_AB.engage && !COMMAND6_AB.on) for (const c of CONTACTS) onContact(world, c, perIntruder);
   if (INFILTRATION_AB.rear && world.tick % world.tickHz === 0) reportInfiltrators(world);
 }
 
@@ -322,6 +325,8 @@ export function reportInfiltrators(world: World): void {
       }
       const deep = deepGround || bookOf(f).list.some((rep) => dist(rep.pos, m.pos) < r.report_match_m);
       if (!deep) continue;
+      // (6.0 battle groups: every unit is a line unit by the old marks; who is through is read from where our groups hold)
+      if (COMMAND6_AB.on) { if (throughLine(world, f.id, m.pos)) seen[f.id].push(m); continue; }
       isolated ??= !world.spatial.findOwner(m.pos.x, m.pos.z, r.report_isolated_m, 1 << m.owner, holdsLine);
       if (isolated) seen[f.id].push(m);
     }
@@ -416,7 +421,7 @@ function updateReports(world: World, f: Faction, r: InfiltrationRules, units: re
   }
   const b = bookOf(f);
   b.list = b.list.filter((rep) => now - rep.lastAt <= r.report_forget_s);
-  if (!b.list.some((rep) => rep.noted || rep.crossed)) return;
+  if (COMMAND6_AB.on || !b.list.some((rep) => rep.noted || rep.crossed)) return; // (no hunt or screen marks on the units of a group)
   const budget = { left: responseBudget(world, f, r) };
   for (const rep of b.list) {
     if (!rep.noted && !rep.crossed) continue;

@@ -127,7 +127,7 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
@@ -168,6 +168,8 @@ export interface PlanInput {
   gone?: readonly number[];
   /** The directive forbids attacks (defend, fortify, contract): no operation is begun, one under way ends. */
   noAttack?: boolean;
+  /** The direction the player named with his directive (directiveInput.ts): the operation to begin first, or the stretches to hold best. */
+  prefer?: import('./directiveInput').PlanPrefer;
   /** Superiority, 0 … 1 (hqOps.BOLD). */
   bold: number;
   /** A group's worth (strength.unitValue of its members). */
@@ -189,6 +191,8 @@ export interface ForcePlan {
   why: Map<number, string>;
   /** Group -> its share of the replacements (BattleGroup.refill). */
   refill: Map<number, number>;
+  /** The options not begun at this look, each with its reason (decision a). */
+  refused: string[];
   /** Why no operation: 'none offered', 'no force', or ''. */
   idle: string;
 }
@@ -287,6 +291,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
 
   // the operation under way: only a reason in itself ends it
   let idle = '';
+  const refused: string[] = [];
   const end = (reason: string): void => {
     const cur = m.op!;
     (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since });
@@ -322,7 +327,18 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       if (arms.some((a) => a.length === 0 || a.every((g) => g.state === 'blocked' || out(g)))) end('blocked');
       else if (news.length > 0) { cur.reported = [...(cur.reported ?? []), ...news.map((g) => g.id)]; now(); if (outweighed()) end('reinforced'); }
       // (b) the first echelon stands ready: go, or give up
-      else if (!cur.judgedReady && all.every((g) => g.state === 'ready' || g.state === 'engaged' || g.state === 'done')) { cur.judgedReady = true; now(); if (outweighed()) end('reinforced'); }
+      else if (!cur.judgedReady) {
+        // (b) a group of the first echelon stands ready: give up, GO with those that stand when they alone carry
+        // the least against what he has there now, or wait for the others (the trace names them by their state)
+        const rdy = (g: BattleGroup): boolean => g.state === 'ready' || g.state === 'engaged' || g.state === 'done';
+        const nReady = all.filter(rdy).length;
+        if (nReady > (cur.readyN ?? 0)) {
+          cur.readyN = nReady;
+          now();
+          if (outweighed()) end('reinforced');
+          else if (arms.every((a, k) => a.every(rdy) || a.filter(rdy).reduce((n, g) => n + w(g), 0) >= enemyOf(cur.option, k) * FORCE.minRatio * (cur.option.river ? FORCE.riverMul : 1))) cur.judgedReady = true;
+        }
+      }
     }
   }
   const mul = (o: OpOption): number => (o.river ? FORCE.riverMul : 1);
@@ -336,6 +352,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const ok = inp.options.filter((o) => sound(o) && (o.kind === 'single' || inp.bold >= FORCE.envelopBold) && fresh(o) && can(o) >= least(o));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     ok.sort((p, q) => (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
+    for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : o.kind === 'envelop' && inp.bold < FORCE.envelopBold ? 'not bold' : !fresh(o) ? `failed against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
@@ -386,7 +403,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (a group that reports its place taken is free, whatever the place's flag says)
   for (const g of fit) { const key = m.given[g.id]; if (key?.startsWith('take:') && g.state === 'done') { (m.taken ??= {})[key] = true; delete m.given[g.id]; } }
   for (const k of Object.keys(m.taken ?? {})) if (!(inp.takes ?? []).some((t) => `take:${t.id}` === k)) delete m.taken![k];
-  const takes = (inp.takes ?? []).filter((t) => !m.taken?.[`take:${t.id}`]).map((t) => need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, why: 'plan.take' }));
+  const takes = (inp.takes ?? []).filter((t) => !m.taken?.[`take:${t.id}`]).map((t) => need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: slack + 1, level: 1, donor: 2, why: 'plan.take' }));
   const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), ...takes, reserve, ...(second ? [second] : [])];
   const byKey = new Map(needs.map((n) => [n.key, n]));
 
@@ -496,7 +513,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (op && assault && op.since === inp.now && firstNeeds.some((n) => n.got < n.least!)) {
     m.op = null;
     const again = planForce({ ...inp, events: [], options: inp.options.filter((o) => o.id !== op.option.id) }, m);
-    return again.main ? again : { ...again, idle: 'no force' };
+    const mine = `#${op.option.id} its first echelon cannot be found: ${firstNeeds.map((n) => `${Math.round(n.got)} of ${Math.round(n.least!)}`).join(', ')}`;
+    return { ...again, refused: [...refused, mine, ...again.refused], idle: again.main ? '' : 'no force' };
   }
   if (op && assault && !op.first) { op.first = firstNeeds.map((n) => ids(n)); op.areas = firstNeeds.map((n) => n.area); op.facings = firstNeeds.map((n) => n.facing); for (const n of firstNeeds) n.fixed = true; }
 
@@ -506,7 +524,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const lead = firstNeeds.find((n) => n.groups.length > 0);
   for (const n of firstNeeds) {
     if (n.groups.length === 0) continue;
-    const up = n.groups.every((g) => g.state === 'ready' || g.state === 'engaged' || g.state === 'done') || n.groups.some((g) => g.state === 'blocked');
+    const up = !!op?.judgedReady || n.groups.every((g) => g.state === 'ready' || g.state === 'engaged' || g.state === 'done') || n.groups.some((g) => g.state === 'blocked');
     let fired = true;
     if (n === lead && guns.length > 0) {
       const prep = inp.preparation?.(ids(n)[0]) ?? 'none';
@@ -528,12 +546,19 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   }
   if (inp.counter && reserve.groups.length > 0 && reserve.got >= inp.counter.enemy * FORCE.counterRatio) {
     const c = inp.counter;
-    reserve.kind = 'attack';
-    reserve.level = 2;
-    reserve.axis = [{ ...resAt }, { ...c.pos }];
-    reserve.area = { a: { ...c.pos }, b: { ...c.pos }, depthM: 300 };
-    reserve.facing = Math.atan2(c.pos.z - resAt.z, c.pos.x - resAt.x);
-    reserve.why = c.relief ? 'plan.relief' : 'plan.counter';
+    // (as much of the reserve as the blow needs, the nearest first; the rest stays the reserve)
+    const near = [...reserve.groups].sort((p, q) => dist(p.centre, c.pos) - dist(q.centre, c.pos) || p.id - q.id);
+    const strike: BattleGroup[] = [];
+    let sum = 0;
+    for (const g of near) { if (sum >= c.enemy * FORCE.counterRatio) break; strike.push(g); sum += w(g); }
+    const blow: Need = strike.length === reserve.groups.length ? reserve : { ...reserve, key: 'counter', groups: strike, got: sum, want: sum, open: false };
+    if (blow !== reserve) { reserve.groups = reserve.groups.filter((g) => !strike.includes(g)); reserve.got -= sum; needs.push(blow); }
+    blow.kind = 'attack';
+    blow.level = 2;
+    blow.axis = [{ ...resAt }, { ...c.pos }];
+    blow.area = { a: { ...c.pos }, b: { ...c.pos }, depthM: 300 };
+    blow.facing = Math.atan2(c.pos.z - resAt.z, c.pos.x - resAt.x);
+    blow.why = c.relief ? 'plan.relief' : 'plan.counter';
   }
 
   // the risk taken, and the holding attacks beside the entry
@@ -604,7 +629,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const refill = new Map<number, number>();
   for (const [id, t] of tasks) refill.set(id, t.byPlayer ? 1 : t.kind === 'attack' && t.level >= 2 ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
   const main = op ? { option: op.option, phase: op.phase, ratio: firstNeeds.map((n, k) => n.got / (enemyOf(op.option, k) * mul(op.option))), first: firstNeeds.map((n) => ids(n)), second: second ? ids(second) : [], entries: entries.map((s) => s.id) } : null;
-  return { tasks, main, reserve: ids(reserve), risk, why, refill, idle: main ? '' : idle };
+  return { tasks, main, reserve: ids(reserve), risk, why, refill, refused, idle: main ? '' : idle };
 }
 
 /** The task of a need: the same number while it is the same task; its revision counts up when its area, kind or supported group changed. `go` is a flag: it does not. */
