@@ -355,7 +355,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     }
   }
   // places nobody holds, nearest to the capital first: as many as there are groups
-  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, enemy: Object.values(led).reduce((n, r) => n + (r.p && dist(r.p, t.pos) <= FORCE_IN.takeAtM ? r.v : 0), 0) }));
+  const takes = world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner })).filter((o) => o.owner < 0).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((o) => ({ id: o.id, pos: { ...o.pos } })).concat(walkIns).sort((p, q) => dist(p.pos, hq) - dist(q.pos, hq) || p.id - q.id).map((t) => ({ ...t, far: world.factions.some((e) => e.alive && e.id !== f.id && world.isHostile(f.id, e.id) && dist(world.hqPos(e.id), t.pos) < dist(hq, t.pos)), enemy: Object.values(led).reduce((n, r) => n + (r.p && dist(r.p, t.pos) <= FORCE_IN.takeAtM ? r.v : 0), 0) }));
   // a break-in: the confirmed threat that has gone deepest into our line; else a cut group to relieve
   let counter: PlanInput['counter'] = null;
   // (two arms closing: strike the WEAKER arm; one break-in: that one)

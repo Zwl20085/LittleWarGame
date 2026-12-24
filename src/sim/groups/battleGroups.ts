@@ -237,8 +237,8 @@ export function thinkGroups(world: World, f: Faction): void {
   const reg = registerOf(f);
   const mine = world.unitsOf(f.id);
   const alive = new Map<number, Unit>();
-  // (the world's roll of the side, and the unit's own word: one that changed sides is no longer ours even while the roll still has it)
-  for (const u of mine) if (fieldUnit(u) && u.owner === f.id) alive.set(u.id, u);
+  // (the world's roll of the side, and the unit's own word: one that changed sides is no longer ours even while the roll still has it; nor is one taken off the map)
+  for (const u of mine) if (fieldUnit(u) && u.owner === f.id && world.units.get(u.id) === u) alive.set(u.id, u);
   // 1. who is still there (dead, surrendered, evacuated, captured: gone from the roll), and who has no group
   const grouped = new Set<number>();
   for (const g of reg.list) {

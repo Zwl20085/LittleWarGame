@@ -5,7 +5,7 @@ import { enemyDistance } from '../frontai';
 import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
 import { hostileMask } from '../spatial';
 import { runAway, yields } from '../routTactics';
-import { housedIn, markShot, takeShelter } from '../shelter';
+import { forgetShelling, housedIn, markShot, takeShelter } from '../shelter';
 import { bestPosition } from '../squadPosition';
 import { REFLEX } from '../squadTable';
 import { rearOf } from '../supplyState';
@@ -150,6 +150,7 @@ const lieLow: Proposer = {
 const shelter: Proposer = {
   by: 'survive.shelter', kind: 'survive', live: true,
   propose: (c) => {
+    if (c.crossing && c.passing) forgetShelling(c.world, c.u);
     if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u))) return null;
     if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, null);
     const a = asked(c.u, () => takeShelter(c.world, c.u));

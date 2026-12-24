@@ -204,7 +204,8 @@
 | `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`；学说在 `doctrineInput60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `fireHalt51`（“halt to fire”一组，7 个用例） | 步兵停下射击，不边走边打；进攻时轮流前进，不冻结；后撤时不停下射击 | `fireHalt60`：同一片空地、同样的战斗，班由 `Unit.order6` 派出。旧用例的班由方面军的岗位派出，开关打开时没有任务，所以不动 |
-| `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐。车辆的归还与损失由同一段代码处理 |
+| `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐，中途各段不下车。车辆的归还与损失由同一段代码处理 |
+| `roadside`（“shelled squads take cover in buildings”第一个用例） | 挨炮击的班进旁边的房子，炮击期间留在里面；进攻的班要更多炮弹才进 | `shelter60`：守地方、去占无人据点、进攻三种任务 |
 | `squadLadder52`、`tactics`、`armour` | 先找掩体再趴下；不攻击未被压制的敌人；重火力下会溃退也会重整；少数坦克不单独进攻 | 溃退重整在 `unitAction60`；坦克数量没有 |
 
 ### 7.1 现在就是红的三个旧测试

@@ -13,6 +13,8 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const places: LabPlace[] = [{ id: 'west', pos: { x: 700, z: 1500 }, kind: 'town', owner: 0 }, { id: 'east', pos: { x: 5300, z: 1500 }, kind: 'town', owner: 1 }];
 const map = labMap({ id: 'lab_lift60', width: 6000, depth: 3000, capitals: [{ x: 60, z: 1500 }, { x: 5940, z: 1500 }], places, roads: [[{ x: 60, z: 1500 }, { x: 5940, z: 1500 }]], rivers: [] });
+/** (Enough for a group: 13 trucks.) */
+const SCALE = 10;
 let match: Match;
 let w: World;
 const body = (owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, w.factions[owner].fronts[0].id, {}); u.ammo = 1; return u; });
@@ -21,7 +23,7 @@ const order = (u: Unit, x: number): void => { u.order6 = { groupId: 9001, role: 
 
 beforeEach(() => {
   COMMAND6_AB.on = true;
-  match = emptyMatch(data, map, places, 1, 900, 1);
+  match = emptyMatch(data, map, places, SCALE, 900, 1);
   w = match.world;
 });
 afterEach(() => { COMMAND6_AB.on = false; MOVE_LIFT_AB.on = true; });
@@ -62,7 +64,7 @@ describe('6.0 lift trucks', () => {
       w.tick = Math.ceil(w.tick / (w.tickHz * MOVE_LIFT.scanS)) * w.tickHz * MOVE_LIFT.scanS;
       liftSecond(w);
       const got = riders(g);
-      match = emptyMatch(data, map, places, 1, 900, 1);
+      match = emptyMatch(data, map, places, SCALE, 900, 1);
       w = match.world;
       return got;
     };
@@ -78,18 +80,22 @@ describe('6.0 lift trucks', () => {
       MOVE_LIFT_AB.on = ride;
       const g = marching(6, 2000);
       const n = liftTrucksFree(w, 0);
+      const first = [...g.members]; // (who is made meanwhile and joins it rides or walks for himself)
+      const aboard = (): number => first.filter((id) => w.unitAlive(id)?.liftRide).length;
       let most = 0;
       let at = -1;
       for (let s = 0; s < 1500 && at < 0; s++) {
         for (let k = 0; k < w.tickHz; k++) step(match);
-        most = Math.max(most, riders(g));
+        most = Math.max(most, aboard());
         if (g.exec?.phase === 'stand') at = s;
       }
       expect(most).toBe(ride ? 6 : 0);
       expect(at).toBeGreaterThan(0);
+      for (let k = 0; k < 90 * w.tickHz; k++) step(match); // (the last of them)
       for (let s = 0; s < 700; s++) { w.tick += w.tickHz; w.spatial.rebuild(w.aliveUnits); liftSecond(w); }
-      expect([riders(g), liftTrucksFree(w, 0)]).toEqual([0, n]);
-      match = emptyMatch(data, map, places, 1, 900, 1);
+      const others = w.unitsOf(0).filter((u) => u.hp > 0 && u.liftRide).length;
+      expect([aboard(), liftTrucksFree(w, 0) + others]).toEqual([0, n]);
+      match = emptyMatch(data, map, places, SCALE, 900, 1);
       w = match.world;
       return at;
     };

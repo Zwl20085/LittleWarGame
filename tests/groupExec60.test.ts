@@ -463,7 +463,8 @@ describe('6.0 groupExec: an attacking group', () => {
     arrive(s, (id) => s.orders.get(id)!.role === 'assault');
     look(s);
     const hunters = [...tasks(s)].filter(([, t]) => t.role === 'assault' && t.area.depthM === GROUP_EXEC.areaMinM && t.area.a.x === t.area.b.x && t.area.a.z === t.area.b.z && (Math.hypot(t.area.a.x - 600, t.area.a.z + 140) < 1 || Math.hypot(t.area.a.x - 640, t.area.a.z - 120) < 1));
-    expect(hunters.length).toBe(2);
+    // (every assault squad hunts: each enemy has its lane, the others go with the nearest)
+    expect(hunters.length).toBeGreaterThanOrEqual(2);
     expect(new Set(hunters.map(([, t]) => t.area.a.z)).size).toBe(2);
     expect(s.g.state).not.toBe('done');
     const r = revs(s);
@@ -674,6 +675,31 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(s.g.exec!.seats[firstId].rank).toBe(1);
   });
 
+  it('head-on before the assault: an attack that meets more than itself on its way holds where it is and reports outmatched; a holder sends its detachments before it stands', () => {
+    const s = scene({ infantry: 4 }, { x: -1500, z: 0 });
+    attack(s, { go: true });
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    // a weaker enemy beside the column: it marches on
+    s.enemy.push({ at: { x: -1450, z: 60 }, value: 300 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    s.enemy.push({ at: { x: -1480, z: -60 }, value: 200 });
+    look(s);
+    expect(groupPhase(s.g)).toBe('held');
+    expect(s.g.state).toBe('blocked');
+    expect(s.g.reason).toBe('reason.group.outmatched');
+    for (const t of tasks(s).values()) expect(Math.abs(t.area.a.x + 1500)).toBeLessThan(400);
+    // a holder far from its line: the squad for the place leaves at the first look
+    const h = scene({ infantry: 8 }, { x: -1500, z: 0 });
+    const open = [{ pos: { x: 0, z: 200 }, r: 80 }];
+    h.view = { ...h.view, time: 0, member: h.view.member, prizes: (_o, area) => open.filter((q) => inArea(q.pos, area)) };
+    h.g.task = task('hold', line(0, 300, 250));
+    look(h);
+    expect(groupPhase(h.g)).toBe('march');
+    expect([...tasks(h).values()].filter((t) => t.purpose === 'take' && t.area.a.z === 200).length).toBe(1);
+  });
+
   it('outmatched: what it now knows on its axis outweighs its lanes and the odds are worse than at commitment; it holds and says so', () => {
     const s = scene({ infantry: 4 }, { x: -50, z: 0 });
     s.enemy.push({ at: { x: 600, z: 0 }, value: 300 });
@@ -764,6 +790,14 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const id of away) expect(s.orders.get(id)!.purpose).toBe('take');
     for (let k = 0; k < 12 && groupPhase(s.g) === 'march'; k++) { arrive(s, (id) => !away.includes(id)); look(s); }
     expect(groupPhase(s.g)).toBe('stand');
+    // an enemy no stronger than the squad on its place: a small fight, it stays; more: it is called back
+    s.enemy.push({ at: { ...open[0].pos }, value: 100 });
+    look(s);
+    expect([...tasks(s).values()].filter((t) => t.purpose === 'take' && t.area.depthM === 80).length).toBe(2);
+    s.enemy.push({ at: { x: open[0].pos.x + 10, z: open[0].pos.z }, value: 100 });
+    look(s);
+    expect([...tasks(s).values()].filter((t) => t.purpose === 'take' && t.area.depthM === 80).length).toBe(1);
+    s.enemy.length = 0;
     // the places are ours: they come back to their seats
     open.length = 0;
     look(s);

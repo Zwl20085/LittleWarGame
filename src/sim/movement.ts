@@ -278,6 +278,9 @@ export const MOTOR = {
   spearSafeRadiusM: 220,
 } as const;
 
+/** 6.0 battle groups: what is left of the march of the group whose trucks `u` rides (m; liftRide.ts sets it). A leg's end is no trip's end. */
+export const RIDE_ON: { left: ((world: World, u: Unit) => number) | null } = { left: null };
+
 /** Speed of a squad riding its trucks (m/s) at the movement-speed scale in force. */
 export const motorSpeed = (world: World): number => MOTOR.speed * moveScale(world);
 
@@ -310,8 +313,9 @@ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   if (world.time < u.mountUntil) return true;
   // Re-evaluated every ~0.5 s per unit (spatial query), not every tick.
   if ((world.tick + u.id) % 10 !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
+  const on = u.liftRide && RIDE_ON.left ? RIDE_ON.left(world, u) > MOTOR.minTripM : false;
   const trip = u.dest ? dist(u.pos, u.dest) : 0;
-  let want = wantsMove && trip > MOTOR.minTripM && world.time - u.lastDamagedAt > 8 && !u.routing;
+  let want = (on || (wantsMove && trip > MOTOR.minTripM)) && world.time - u.lastDamagedAt > 8 && !u.routing;
   if (want) {
     // Any known enemy within the safety radius keeps the squad on foot (early-exit search).
     mountCtx.world = world;

@@ -197,7 +197,7 @@ function routesOf(f: Faction): Route[] {
       if ((o.entry.x - mid.x) * n.x + (o.entry.z - mid.z) * n.z < 0) n = { x: -n.x, z: -n.z };
       pts = [{ x: p.x + n.x * BRACKET_M, z: p.z + n.z * BRACKET_M }, p, q, { x: q.x + n.x * BRACKET_M, z: q.z + n.z * BRACKET_M }];
     }
-    if (Math.hypot(pts[pts.length - 2].x - pts[1 % (pts.length - 1)].x, pts[pts.length - 2].z - pts[1 % (pts.length - 1)].z) < 2 * PART_GRID_M && pts.length === 2) continue;
+    if (part !== 'shoulder' && Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z) < 2 * PART_GRID_M) continue;
     out.push({ id: 16 + g.id, op: 'frontal', opRoute: pts, opPhase: '', wing: 0, part } as Route);
   }
   return out;

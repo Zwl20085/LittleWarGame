@@ -195,7 +195,7 @@ export interface PlanInput {
   events?: readonly StretchEvent[];
   options: readonly OpOption[];
   /** Places nobody holds, nearest first: one group each. */
-  takes?: readonly { id: number; pos: V2; /** What is known to stand at it (worth): a defended place needs a body, an empty one a squad. */ enemy?: number }[];
+  takes?: readonly { id: number; pos: V2; /** What is known to stand at it (worth): a defended place needs a body, an empty one a squad. */ enemy?: number; /** A hostile side is nearer to it than we are: his to race for; ours only while nothing threatens. */ far?: boolean }[];
   /** A break-in to strike (pos, the enemy inside), or a cut group to relieve. */
   counter?: { pos: V2; enemy: number; relief?: boolean } | null;
   /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
@@ -373,7 +373,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (m.op) {
     const cur = m.op;
     const offered = inp.options.find((o) => o.id === cur.option.id);
-    const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
+    const now = (): void => { if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined && !process.env.OFF_AXIS ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
     const armKey = (k: number): string => `attack:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const feedKey = (k: number): string => `feed:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k) || m.given[g.id] === feedKey(k)));
@@ -609,7 +609,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // `take` row: one task, its area over all of them; the group that has it deals a squad to each. Only a place with a
   // known defender is a row of its own and wants a body. While nothing is attacked or threatened anywhere (the start
   // of a war) the takes are filled before the main effort and give nothing back: the army takes ground first.
-  const calm = !stretches.some((s) => (s.attacked ?? s.threat >= 2) || s.threatened);
+  const calm = !!process.env.OFF_CALM || !stretches.some((s) => (s.attacked ?? s.threat >= 2) || s.threatened);
   const takes: Need[] = [];
   {
     const tr = (m.takeRuns ??= { seq: 1, runs: {} });
@@ -620,11 +620,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const defended = (t: { id: number }): boolean => !!def[t.id];
     const inRun = new Set<number>();
     for (const k of Object.keys(tr.runs).map(Number)) {
-      tr.runs[k] = tr.runs[k].filter((id) => all.has(id) && !defended(all.get(id)!));
+      tr.runs[k] = tr.runs[k].filter((id) => all.has(id) && !defended(all.get(id)!) && !(all.get(id)!.far && !calm));
       if (tr.runs[k].length === 0) delete tr.runs[k]; else for (const id of tr.runs[k]) inRun.add(id);
     }
     for (const t of inp.takes ?? []) {
-      if (inRun.has(t.id)) continue;
+      if (inRun.has(t.id) || (t.far && !calm)) continue;
       if (defended(t)) { takes.push(need({ key: `take:${t.id}`, kind: 'take', area: { a: { ...t.pos }, b: { ...t.pos }, depthM: 150 }, facing: 0, want: Math.max(slack + 1, (t.enemy ?? 0) * minRatio), level: 1, donor: 4, why: 'plan.take.defended' })); continue; }
       const k = Object.keys(tr.runs).map(Number).find((r) => tr.runs[r].length < FORCE.takeRunMax && tr.runs[r].some((id) => dist(all.get(id)!.pos, t.pos) <= FORCE.takeLinkM));
       if (k !== undefined) tr.runs[k].push(t.id); else tr.runs[tr.seq++] = [t.id];
@@ -719,7 +719,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const n of holds) if (n.hot) fill(n, Math.max(n.floor, slack + 1), false);
   // (GROUND BEFORE THE LINE: after the attacked stretches the places are filled, then the quiet floors: at the start
   // of a war nearly the whole army takes ground, and the line forms behind it)
-  for (const n of takes) fill(n, n.want, false);
+  if (calm) for (const n of takes) fill(n, n.want, false);
   for (const n of holds) {
     if (n.hot || n.groups.length > 0) continue;
     const by = n.floor <= slack ? watcher(n) : undefined;
@@ -729,6 +729,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const n of holds) if (!n.hot && n.groups.length > 0) fill(n, n.floor, false);
   // (the reserve carries the uncertainty: it is set aside before anything is raised above its floor, and gives to nobody)
   fill(reserve, reserve.want, false);
+  // (once something threatens, the reserve is set aside before the places, and the main effort may take their groups)
+  if (!calm) for (const n of takes) fill(n, n.want, false);
   if (counter && cIn) {
     // (as much of the reserve as the blow needs, the nearest first; too weak for it, nobody goes)
     const can = counter.got + reserve.got >= counter.want;
@@ -752,7 +754,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (GROUND BEFORE THE EFFORT: the places are filled first, and the main effort does not take their groups: only an
   // attacked stretch does. In the calm a defended place may have its body from the reserve.)
   for (const n of takes) fill(n, n.want, calm && n.why === 'plan.take.defended', false, [1]);
-  for (const n of firstNeeds) if (!n.fixed) fill(n, n.want, true, false, [1, 2, 3]);
+  for (const n of firstNeeds) if (!n.fixed) fill(n, n.want, true, false, calm ? [1, 2, 3] : [1, 2, 3, 4]);
   // (decision c: the second echelon makes the first whole again, in a row of its own)
   for (const n of feeds) fill(n, n.want, true);
   if (op) op.feed = false;

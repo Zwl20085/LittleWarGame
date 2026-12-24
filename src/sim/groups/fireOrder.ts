@@ -7,7 +7,7 @@ import { VETO, targetBias } from '../tacticsTarget';
 import type { Unit } from '../types';
 import { dist } from '../vec';
 import type { World } from '../world';
-import { namedBy } from './groupExec';
+import { EXEC_HOOKS, namedBy } from './groupExec';
 
 /**
  * 6.0 FIRE ORDERS (docs/ARCHITECTURE_6.md): a lane of an assault names ONE enemy to be held down until he is pinned; then
@@ -21,6 +21,9 @@ import { namedBy } from './groupExec';
 
 /** A lane as its executor sees it: its living squads, the foremost first; `dir`: the way it goes. */
 export interface Lane { readonly members: readonly number[]; readonly dir: number }
+
+/** Are enemies named at all? (Off: nobody asks for names, and all choose as before.) */
+export const naming = (): boolean => EXEC_HOOKS.nameEnemy !== null;
 
 const SC: Unit[] = [];
 /** Can `u` shoot at `t` from here (set up, and halted, if need be)? */

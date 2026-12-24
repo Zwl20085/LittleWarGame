@@ -10,7 +10,7 @@ import type { Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
 import type { ActionEnd, Area, Proposal, UnitTask } from './contracts';
-import { orderedTarget } from './fireOrder';
+import { naming, orderedTarget } from './fireOrder';
 import { inArea, namedBy, namedOf } from './groupExec';
 
 /** What a unit is doing (Unit.act6): the proposal it carries out, since when, and what it knows of its place. Plain data. */
@@ -101,7 +101,7 @@ export function look(world: World, u: Unit): Ctx {
   if (u.routing || u.mounted || (!sn.contact && !isGun(u))) u.targetId = null;
   else selectTarget(world, u, purpose === 'take' ? mid : null);
   // (an order of its lane, or for its group's weapons, goes before its own choice: fireOrder.ts)
-  if (u.def.kind === 'infantry' || u.def.id === 'mg' || u.def.id === 'mortar') {
+  if (naming() && (u.def.kind === 'infantry' || u.def.id === 'mg' || u.def.id === 'mortar')) {
     const named = orderedTarget(world, u, namedOf(world, u), task && (task.role === 'base' || task.role === 'support') ? namedBy(world, u.owner, task.groupId) : NOBODY);
     if (named && named.id !== u.targetId) { u.targetId = named.id; u.targetSince = world.time; }
   }

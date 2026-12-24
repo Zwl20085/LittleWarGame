@@ -2,6 +2,7 @@ import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
 import { letsRun, letsRunOn, ROUT } from './routTactics';
 import { COMMAND6_AB } from './groups/contracts';
+import { naming } from './groups/fireOrder';
 import { namedOf } from './groups/groupExec';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
@@ -50,7 +51,7 @@ function stateOf(world: World): State {
 const bodyOf = (world: World, u: Unit): number => {
   if (!COMMAND6_AB.on) return u.frontId;
   // (the squads of an assault that hold down one named enemy are one fire group, whichever lane they are in: groups/fireOrder.ts)
-  const named = namedOf(world, u);
+  const named = naming() ? namedOf(world, u) : null;
   return named !== null ? NAMED - named : u.order6?.groupId ?? -1;
 };
 const NAMED = -10;

@@ -35,7 +35,8 @@ function trace(us: readonly Unit[], on: Field = f): { jumps: number; back: numbe
       if (['rout', 'survive'].includes(u.act6!.p.kind)) { last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time }); continue; }
       r.jumps++;
       if (l.prev && dist(p, l.prev) <= 60 && on.world.time - l.at < 60) r.back++;
-      if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive'].includes(u.act6!.p.kind)) r.outside++;
+      // (going for ammunition may lead out of the area too)
+      if (u.order6 && !inArea(p, u.order6.area) && !['rout', 'survive', 'refit'].includes(u.act6!.p.kind)) r.outside++;
       last.set(u.id, { p: { ...p }, prev: l.p, at: on.world.time });
     }
   } };

@@ -28,6 +28,17 @@ describe('6.0 command6: the entry of a side', () => {
     for (let i = 0; i < 2 * w.tickHz; i++) step(m);
     expect(g.task?.byPlayer).toBe(true); // the force plan left the player's task alone
     expect(groupPhase(g)).toBe('stand');
+    // detachments to places (whole step): every squad out for a place has that place as its area, the place is not ours and no two go to the same one
+    const out = Object.entries(g.exec?.detach ?? {});
+    for (const [id, p] of out) {
+      const o = w.objectives.find((q) => Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 1);
+      expect(o, `place of ${id}`).toBeDefined();
+      expect(o!.owner).not.toBe(0);
+      expect(unitTaskOf(w, Number(id))!.purpose).toBe('take');
+      expect(Math.hypot(unitTaskOf(w, Number(id))!.area.a.x - p.pos.x, unitTaskOf(w, Number(id))!.area.a.z - p.pos.z)).toBeLessThan(1);
+    }
+    expect(new Set(out.map(([, p]) => `${p.pos.x}|${p.pos.z}`)).size).toBe(out.length);
+    expect(out.length).toBeLessThan(g.members.length);
     const live = g.members.filter((id) => (w.units.get(id)?.hp ?? 0) > 0);
     expect(live.length).toBeGreaterThan(0);
     for (const id of live) {

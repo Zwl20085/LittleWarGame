@@ -298,9 +298,19 @@ function reserve(st: State, id: number, k: number): void {
   else if (!list.includes(id)) list.push(id);
 }
 
+/** 6.0: the unit is on a deck or in a ford and goes on: what shelled it on this bank is no reason to turn round on the other. */
+export function forgetShelling(world: World, u: Unit): void {
+  const st = states.get(world);
+  const m = st?.marks.get(u.id);
+  if (!st || !m) return;
+  release(st, u.id, m);
+  st.marks.delete(u.id);
+}
+
 /** On an assault it goes in later and comes out sooner. */
 function attacks(world: World, u: Unit): boolean {
-  if (COMMAND6_AB.on) return u.order6?.purpose === 'take';
+  // (a squad of the line sent to stand on an undefended place assaults nobody: it takes cover like any other)
+  if (COMMAND6_AB.on) return u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve');
   const front = unitFront(world.factions[u.owner], u);
   return !!front && assaultBound(front);
 }

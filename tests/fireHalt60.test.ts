@@ -42,14 +42,17 @@ describe('6.0 halt to fire', () => {
   it('an assault goes in by bounds: some move under the fire of the others, and it arrives', () => {
     const as = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -110, (i - 1) * 22)));
     const b = dummy(60);
-    b.hp = 1e6;
+    // (held down, but he does not break: a steady enemy is not gone in on, a broken one needs no bounds)
+    const down = (): void => { Object.assign(b, { hp: b.def.maxHp, suppression: 0.9, morale: 60, moraleState: 'pinned', routing: false }); };
     as.forEach((u, i) => send(u, at(f, 60, (i - 1) * 22), 'take', 40));
     let both = 0;
     let near = false;
     run(f, 150, () => near, () => {
+      down();
       if (as.some((u) => u.moving) && as.some((u) => !u.moving && w.time - u.lastFiredAt < 2)) both++;
       near = as.some((u) => dist(u.pos, b.pos) < 30);
     });
+    process.stdout.write(`HALT60 bounds under fire ${(both / 20).toFixed(1)} s\n`);
     expect(both).toBeGreaterThan(20 * 3);
     expect(near).toBe(true);
     for (const u of as) expect(walking(u)).toBe(0);

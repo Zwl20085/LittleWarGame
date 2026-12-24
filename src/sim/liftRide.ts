@@ -10,7 +10,7 @@ import { moveClassOf, transportRules } from './transport';
 import type { Faction, Unit } from './types';
 import { isMotorized } from './upgradestats';
 import { hostileMask } from './spatial';
-import { MOTOR } from './movement';
+import { MOTOR, RIDE_ON } from './movement';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { moveScale } from './moveScale';
@@ -165,6 +165,8 @@ function marchLeft(g: BattleGroup | undefined): number {
   return m;
 }
 
+const rideLeft = (world: World, u: Unit): number => (COMMAND6_AB.on ? marchLeft(groupOf(world, u)) : 0);
+
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
  * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
@@ -211,6 +213,7 @@ function endTicket(world: World, id: number, t: Ticket, freeAt: number): void {
  * drives back empty. A ticket never ends while the squad is aboard or getting off.
  */
 export function liftSecond(world: World): void {
+  RIDE_ON.left = rideLeft; // (here, not at load: the modules import each other)
   if (LIFT_AB.on) for (const f of world.factions) buyTrucks(world, f);
   scanMoves(world);
   const s = states.get(world);
