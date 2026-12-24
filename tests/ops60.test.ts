@@ -11,9 +11,19 @@ import { SECTOR_AB, SECTOR_COUNT, SECTORS } from '../src/sim/sectorTable';
 const countsOf = (): Record<string, number> => SECTOR_COUNT;
 import { attackForce, sectorsOf, thinkSectors, type Sector } from '../src/sim/sectors';
 import { capacityOf, feedLossAt } from '../src/sim/supplyLines';
+import { inOwnObstacle, standPoint } from '../src/sim/standPoint';
+import { longRouteSlopeDeg } from '../src/sim/march';
+import { roleOf } from '../src/sim/squadLadder';
+import { ROLES } from '../src/sim/squadTable';
+import { sectorHolds } from '../src/sim/sectors';
+import { attackOver } from '../src/sim/demolition';
+import { NECK as _N } from '../src/sim/neck';
+void _N;
 import { step, type Match } from '../src/sim/sim';
 import type { Faction, Unit } from '../src/sim/types';
-import { OWN_COUNT, OWNER_PRIORITY, auditOwned, byBounds, claim, hurries, playerTakes, standsFast, takeable, transfer, withdrawing } from '../src/sim/unitIntent';
+import { OWN_COUNT, OWNER_PRIORITY, auditOwned, byBounds, claim, freeForWorks, hurries, playerTakes, setOwnClock, standsFast, takeable, transfer, withdrawing, worksOf } from '../src/sim/unitIntent';
+import { dutyOf, setDuty } from '../src/sim/engineerDuty';
+import { assignJob, jobOf } from '../src/sim/structures';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -55,7 +65,7 @@ const look = (world: World, f: Faction): readonly Sector[] => {
 const run = (match: Match, s: number): void => { for (let i = 0; i < s * match.world.tickHz; i++) step(match); };
 const intent = (goal: V2, over: Partial<NonNullable<Unit['intent']>> = {}): Parameters<typeof transfer>[1] => ({ owner: 'sector', missionId: 1, goal, stance: 'hold', ...over });
 
-afterEach(() => { SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.pincer = true; SECTOR_AB.oneChooser = true; SECTOR_AB.shoulders = true; DEFENCE_AB.on = true; });
+afterEach(() => { SECTOR_AB.ownsPlaces = true; SECTOR_AB.on = true; SECTOR_AB.axes = true; SECTOR_AB.pincer = true; SECTOR_AB.oneChooser = true; SECTOR_AB.shoulders = true; DEFENCE_AB.on = true; });
 
 describe('ownership: one door, one priority table (unitIntent.ts)', () => {
   it('takeable / claim follow the table: a detachment takes a free unit, not a mission\'s; the home guard takes a sector\'s and the sector is told', () => {
@@ -116,6 +126,8 @@ describe('ownership: one door, one priority table (unitIntent.ts)', () => {
     blob(world, 0, { x: 1500, z: 500 }, 4, 'medium_tank');
     blob(world, 1, { x: 2450, z: 800 }, 30);
     blob(world, 1, { x: 2500, z: 500 }, 4, 'medium_tank');
+    blob(world, 0, { x: 1450, z: 900 }, 4, 'engineer');
+    blob(world, 1, { x: 2550, z: 900 }, 4, 'engineer');
     const before = { ...OWN_COUNT };
     run(match, 180);
     expect(OWN_COUNT.transfers).toBeGreaterThan(before.transfers + 20);
@@ -123,6 +135,68 @@ describe('ownership: one door, one priority table (unitIntent.ts)', () => {
     // Every unit with an intent is on exactly one mission's roll and has no direct order.
     for (const u of world.aliveUnits) if (u.intent) expect(u.manual).toBeNull();
   }, 60000);
+});
+
+describe('engineers at work are inside the door (unitIntent.holdWorks)', () => {
+  it('an engineer on a crossing errand: no detachment, sector, reserve or axis gets it; the home guard does, and the errand is dropped', () => {
+    const { world, f } = field();
+    const [e] = blob(world, 0, { x: 1500, z: 800 }, 1, 'engineer');
+    setOwnClock(world.time);
+    expect([takeable(e, 'detach'), freeForWorks(e)]).toEqual([true, true]);
+    setDuty(e, 'demolition', 7, world.time);
+    expect(worksOf(e)).toBe('crossing');
+    expect([takeable(e, 'detach'), freeForWorks(e)]).toEqual([false, false]);
+    const refused = OWN_COUNT.worksRefused;
+    expect(claim(e, 'detach')).toBe(false);
+    expect(transfer(e, { owner: 'axis', missionId: 3, goal: { x: 1600, z: 800 }, stance: 'march' }, 'test')).toBe(false);
+    expect(transfer(e, { owner: 'reserve', missionId: 3, goal: { x: 1600, z: 800 }, stance: 'hold' }, 'test')).toBe(false);
+    expect(OWN_COUNT.worksRefused).toBe(refused + 3);
+    expect(e.intent).toBeUndefined();
+    expect(dutyOf(e, world.time)?.target).toBe(7);
+    // It is not in the attack force the axes, reserves and shoulders are picked from.
+    look(world, f);
+    expect(attackForce(world, f).includes(e)).toBe(false);
+    // The home guard takes it: the errand is over at once.
+    expect(claim(e, 'home')).toBe(true);
+    expect([dutyOf(e, world.time), worksOf(e)]).toEqual([null, null]);
+    // The hold lapses with the duty (4 s without renewal).
+    setDuty(e, 'pontoon', 9, world.time);
+    setOwnClock(world.time + 5);
+    expect([worksOf(e), takeable(e, 'detach')]).toEqual([null, true]);
+  });
+
+  it('an engineer on a works job: a detachment does not get it; an axis does and the job is dropped; a rifle squad that digs is not held', () => {
+    const { world } = field();
+    const [e] = blob(world, 0, { x: 1500, z: 800 }, 1, 'engineer');
+    const [r] = blob(world, 0, { x: 1500, z: 700 }, 1);
+    setOwnClock(world.time);
+    assignJob(world, e, { id: 41 });
+    assignJob(world, r, { id: 42 });
+    expect([worksOf(e), worksOf(r)]).toEqual(['works', null]);
+    expect([takeable(e, 'detach'), takeable(r, 'detach')]).toEqual([false, true]);
+    expect(OWNER_PRIORITY.works).toBeGreaterThan(OWNER_PRIORITY.reserve);
+    expect(OWNER_PRIORITY.crossing).toBeGreaterThan(OWNER_PRIORITY.axis);
+    expect(transfer(e, { owner: 'axis', missionId: 3, goal: { x: 1600, z: 800 }, stance: 'march' }, 'test')).toBe(true);
+    expect([jobOf(world, e), worksOf(e), e.intent?.owner]).toEqual([null, null, 'axis']);
+    // A mission's engineer is not free for anybody's works; nor is one on an errand role.
+    expect(freeForWorks(e)).toBe(false);
+    transfer(e, null, 'test');
+    e.opRole = 'raid';
+    expect(freeForWorks(e)).toBe(false);
+    // Somebody writes a role on an engineer at work without asking: the audit counts it and the job is dropped.
+    e.opRole = 'line';
+    assignJob(world, e, { id: 43 });
+    const n = OWN_COUNT.takenWithoutTransfer;
+    e.opRole = 'raid';
+    auditOwned(e);
+    expect(OWN_COUNT.takenWithoutTransfer).toBe(n + 1);
+    expect(jobOf(world, e)).toBeNull();
+    // The player's direct order ends the job too.
+    e.opRole = 'line';
+    assignJob(world, e, { id: 44 });
+    playerTakes(e);
+    expect([jobOf(world, e), worksOf(e)]).toEqual([null, null]);
+  });
 });
 
 describe('every intent field has a reader (unitIntent.ts)', () => {
@@ -383,5 +457,103 @@ describe('shoulders of an arm (sectorAxis.shoulders)', () => {
     world.spatial.rebuild(world.aliveUnits);
     thinkAxes(world, f);
     expect([t.defensive, t.neckHeld]).toEqual([false, false]);
+  });
+});
+
+describe('compatibility review, items 2-11', () => {
+  it('a ford is priced by its decks, a pontoon as a share of one; trucks never over a ford (supplyLines.capacityOf)', () => {
+    const one = capacityOf([{ kind: 'ford' }]);
+    const four = capacityOf([{ kind: 'ford', decks: 4 } as never]);
+    expect(four.squadsPerMin).toBeCloseTo(one.squadsPerMin * 4, 5);
+    expect(four.secondsFor(40)).toBeCloseTo(one.secondsFor(40) / 4, 5);
+    expect(four.trucksPerMin).toBe(0);
+    expect(capacityOf([{ kind: 'bridge', decks: 0.5 } as never]).secondsFor(10)).toBeCloseTo(capacityOf([{ kind: 'bridge' }]).secondsFor(10) * 2, 5);
+  });
+
+  it('the contract keeps the route it was made for; on open ground nothing waits for a deck', () => {
+    const { world, f } = field();
+    const us = [...blob(world, 0, { x: 1550, z: 800 }, 6), ...blob(world, 0, { x: 1550, z: 700 }, 2, 'medium_tank')];
+    const c = routeContract(world, { x: 1600, z: 800 }, { x: 2300, z: 800 }, us, f);
+    expect([c.ok, c.later.length, c.deckAt, c.deckS]).toEqual([true, 0, null, 0]);
+    expect(c.route.length).toBeGreaterThanOrEqual(2);
+    expect(dist(c.route[0], { x: 1600, z: 800 })).toBeLessThan(1);
+    expect(dist(c.route[c.route.length - 1], { x: 2300, z: 800 })).toBeLessThan(45);
+  });
+
+  it('the side does not blow a bridge its own axis is contracted over: attackOver reads the task\'s route, not the straight line', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1550, z: 800 }, 20);
+    look(world, f);
+    const op = openSingle(world, f, { x: 1800, z: 600 }, { x: 2300, z: 600 }, attackForce(world, f).slice(0, 8))!;
+    const t = f.command.tasks.list.find((x) => x.id === op.arms[0])!;
+    const span = (x: number, z: number) => ({ x, z, length: 30, angle: 0 }) as never;
+    // No contracted route: the drawn line within attackM (500).
+    expect(attackOver(f, span(2000, 900), { x: 1985, z: 900 }, { x: 2015, z: 900 })).toBe(true);
+    // A contracted route that goes round by z 1200: the bridge on the straight line is not on the way, the one on the route is.
+    t.route = [{ x: 1800, z: 600 }, { x: 1900, z: 1200 }, { x: 2200, z: 1200 }, { x: 2300, z: 600 }];
+    expect(attackOver(f, span(2050, 600), { x: 2035, z: 600 }, { x: 2065, z: 600 })).toBe(false);
+    expect(attackOver(f, span(2050, 1200), { x: 2035, z: 1200 }, { x: 2065, z: 1200 })).toBe(true);
+  });
+
+  it('the HQ plans no axis at an enemy capital or inside its siege ring (the siege is the fronts\')', () => {
+    const { world, f } = field();
+    DEFENCE_AB.on = false;
+    SECTOR_AB.pincer = false;
+    blob(world, 0, { x: 1550, z: 800 }, 30);
+    look(world, f);
+    // Every enemy town is moved into the ring round the enemy capital: nothing is left to aim at.
+    const cap = world.hqPos(1);
+    const was = world.objectives.map((o) => ({ ...o.pos }));
+    world.objectives.forEach((o, i) => { if (o.owner === 1) { (o.pos as V2).x = cap.x - 100 - i * 5; (o.pos as V2).z = cap.z; } });
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.filter((t) => t.kind === 'axis').length).toBe(0);
+    world.objectives.forEach((o, i) => { (o.pos as V2).x = was[i].x; (o.pos as V2).z = was[i].z; });
+    // (the control: with the towns where they were, the same call opens one)
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    expect(f.command.tasks.list.filter((t) => t.kind === 'axis').length).toBeGreaterThan(0);
+  });
+
+  it('a town a manned sector holds is the sector\'s: sectorHolds (no garrison is taken off the line for it)', () => {
+    const { world, f } = field();
+    blob(world, 0, { x: 1900, z: 800 }, 14);
+    const list = look(world, f);
+    const s = list.find((x) => x.assigned > 0)!;
+    expect(sectorHolds(f, s.standMid)).toBe(true);
+    expect(sectorHolds(f, { x: 300, z: 800 })).toBe(false);
+    SECTOR_AB.ownsPlaces = false;
+    expect(sectorHolds(f, s.standMid)).toBe(false);
+    SECTOR_AB.ownsPlaces = true;
+  });
+
+  it('a mission on the march climbs the line row, as the intent table says; a holding one the hold row', () => {
+    const { world, f } = field();
+    const [a] = blob(world, 0, { x: 1500, z: 800 }, 1);
+    transfer(a, { owner: 'axis', missionId: 1, goal: { x: 1900, z: 800 }, stance: 'march' }, 'test');
+    expect(roleOf(a, f.fronts[0])).toBe(ROLES.line);
+    transfer(a, null, 'test');
+    transfer(a, { owner: 'sector', missionId: 1, goal: { x: 1900, z: 800 }, stance: 'hold' }, 'test');
+    expect(roleOf(a, f.fronts[0])).toBe(ROLES.hold);
+  });
+
+  it('nobody is told to stand in its own wire or minefield (standPoint)', () => {
+    const { world } = field();
+    const [a] = blob(world, 0, { x: 1500, z: 800 }, 1);
+    const at = { x: 1560, z: 800 };
+    expect(inOwnObstacle(world, 0, at)).toBe(false);
+    world.forts.push({ id: world.newId(), owner: 0, kind: 'wire', pos: { ...at }, facing: 0, hp: 100, maxHp: 100, progress: 1, occupant: null, length: 60, start: { x: 1560, z: 770 }, end: { x: 1560, z: 830 } } as never);
+    world.tick += world.tickHz * 2;
+    expect([inOwnObstacle(world, 0, at), inOwnObstacle(world, 1, at), inOwnObstacle(world, 0, { x: 1600, z: 800 })]).toEqual([true, false, false]);
+    const sp = standPoint(world, a, at, { withinM: 60 });
+    expect(sp.point).not.toBeNull();
+    expect(inOwnObstacle(world, 0, sp.point!)).toBe(false);
+    expect(dist(sp.point!, at)).toBeLessThan(60);
+  });
+
+  it('the shared long-route grid of the tracked classes is the least any of them climbs, read from the unit table', () => {
+    const { world } = field();
+    const tracked = ['light_tank', 'medium_tank', 'heavy_tank'].map((id) => world.data.units.get(id)!.maxSlopeDeg);
+    expect(longRouteSlopeDeg(world)).toBe(Math.min(...tracked));
   });
 });

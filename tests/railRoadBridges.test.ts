@@ -43,10 +43,9 @@ const LARGE: Cfg[] = [2, 9].map((seed) => ({ seed, factions: 4, size: 'large' })
 
 /** Pairs allowed to stay closer than 30 m (centre to centre): no other crossing within the router's limit. */
 const KNOWN_CLOSE: Record<string, readonly string[]> = {
-  // The line to the river-side town ends at its station 5 m from the water: its last 10 m are a
-  // short rail bridge 18 m from the town's road bridge (decks 12 m apart, no overlap). Stations
-  // are placed before routing, so the router has no other place to cross.
-  '12/4/medium': ['rail 16/road 12'],
+  // None since 6.0. (5.x listed 12/4/medium 'rail 16/road 12': the line to the river-side town ended at its station
+  // 5 m from the water, its last 10 m a short rail bridge 18 m from the town's road bridge. 6.0 draws the river in
+  // beside a station that would stand in or at the water, mapgen RIVER.stationClearM: that line has no bridge now.)
 };
 
 /** Lines that come within 48 m of the map border away from their own stations. */

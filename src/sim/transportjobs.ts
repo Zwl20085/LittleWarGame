@@ -1,3 +1,4 @@
+import { freeForWorks } from './unitIntent';
 import { refund, trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { availableM } from './production';
@@ -279,7 +280,7 @@ function assignWorkers(world: World): void {
     for (const u of world.aliveUnits) {
       if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
       // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
-      if (jobOf(world, u) !== null) continue;
+      if (jobOf(world, u) !== null || !freeForWorks(u)) continue;
       const d = dist(u.pos, at);
       if (d < bd) { bd = d; best = u; }
     }

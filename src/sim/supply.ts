@@ -1,6 +1,5 @@
 import type { Unit } from './types';
 import { hostileMask } from './spatial';
-import { frontSupplyWeight } from './frontTiers';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -44,73 +43,7 @@ export interface SupplyNode {
   readonly cut: boolean;
 }
 
-/** Is the segment a→b cut by ≥40 m of continuous hostile ground control? */
-function segmentCut(world: World, f: number, a: V2, b: V2, owner: (p: V2) => number): boolean {
-  const len = dist(a, b);
-  const n = Math.max(1, Math.ceil(len / 20));
-  let run = 0;
-  for (let k = 0; k <= n; k++) {
-    const t = k / n;
-    const o = owner({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-    if (o >= 0 && world.isHostile(f, o)) {
-      run += len / n;
-      if (run >= 40) return true;
-    } else run = 0;
-  }
-  return false;
-}
-
-/** Rebuild one faction's supply network and distribute logistics (every 2 s). */
-export function rebuildSupply(world: World, f: number, owner: (p: V2) => number): SupplyNode[] {
-  const s = world.data.rules.supply;
-  const hq = world.hqPos(f);
-  const nodes: SupplyNode[] = [{ pos: hq, radius: s.city_local_radius_m, parent: null, cut: false }];
-  const trucks: Unit[] = [];
-  const mine: Unit[] = [];
-  for (const u of world.unitsOf(f)) {
-    if (u.hp <= 0) continue;
-    if (u.def.id === 'supply_truck') trucks.push(u);
-    if (!u.fixed) mine.push(u);
-  }
-  // BFS from root through trucks within relay path length (path ≈ 1.15 × straight line).
-  const connected = new Set<number>();
-  const frontier: V2[] = [hq];
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const t of trucks) {
-      if (connected.has(t.id)) continue;
-      for (const p of frontier) {
-        if (dist(p, t.pos) * 1.15 > s.relay_max_path_m) continue;
-        const cut = segmentCut(world, f, p, t.pos, owner);
-        if (cut) {
-          if (!nodes.some((n) => n.cut && n.pos.x === t.pos.x && n.pos.z === t.pos.z && n.parent === p)) nodes.push({ pos: { ...t.pos }, radius: 0, parent: p, cut: true });
-          continue;
-        }
-        connected.add(t.id);
-        frontier.push(t.pos);
-        nodes.push({ pos: { ...t.pos }, radius: s.truck_local_radius_m, parent: p, cut: false });
-        changed = true;
-        break;
-      }
-    }
-  }
-  const eligible: Unit[] = [];
-  for (const u of mine) {
-    u.supplied = false;
-    if (dist(u.pos, hq) <= s.city_local_radius_m || connected.has(u.id)) u.supplied = true;
-    else for (const t of trucks) if (connected.has(t.id) && dist(t.pos, u.pos) <= s.truck_local_radius_m) { u.supplied = true; break; }
-    if (u.supplied) eligible.push(u);
-    else u.supplyRatio = 0;
-  }
-  const fac = world.factions[f];
-  const needs = eligible.map((u) => u.def.supplyDemand);
-  const pri = eligible.map((u) => (u.frontId === fac.mainFront ? s.main_sector_priority : 1) * frontSupplyWeight(world, fac, u.frontId));
-  const alloc = allocateSupply(needs, pri, fac.logistics);
-  eligible.forEach((u, i) => (u.supplyRatio = needs[i] > 0 ? alloc[i] / needs[i] : 1));
-  fac.supplyDemand = mine.reduce((a, u) => a + u.def.supplyDemand, 0);
-  return nodes;
-}
+// (6.0 stage D: `rebuildSupply`, the 2.x relay network and the second writer of `Unit.supplied`, had no caller and is deleted: docs/SUPPLY_DESIGN.md section 4. The one writer is convoy.convoySecond.)
 
 /** Ammo regeneration and paid recovery (§6.3–6.4); called once per second. */
 export function supplyTick(world: World, u: Unit, seconds: number): void {

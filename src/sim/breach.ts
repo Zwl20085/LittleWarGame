@@ -1,3 +1,4 @@
+import { freeForWorks } from './unitIntent';
 import { attackAxes, polyDist } from './drawnOrders';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import { BREACH, ENGINEER_AB } from './engineerTable';
@@ -69,7 +70,7 @@ function planAxis(world: World, f: Faction, points: readonly V2[], forceIds: rea
   if (hands.length === 0) {
     const first = obstacles[0];
     hands = world.unitsOf(f.id)
-      .filter((u) => fit(world, u) && (dutyOf(u, world.time)?.kind === 'breach' || !onRepairDuty(world, u)) && dist(u.pos, first.pos) <= BREACH.poolM && (u.opRole === 'line' || dutyOf(u, world.time)?.kind === 'breach'))
+      .filter((u) => fit(world, u) && (dutyOf(u, world.time)?.kind === 'breach' || !onRepairDuty(world, u)) && dist(u.pos, first.pos) <= BREACH.poolM && (dutyOf(u, world.time)?.kind === 'breach' || freeForWorks(u)))
       .sort((x, y) => dist(x.pos, first.pos) - dist(y.pos, first.pos) || x.id - y.id);
   }
   hands = hands.slice(0, BREACH.max);

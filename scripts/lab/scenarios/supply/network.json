@@ -1,0 +1,19 @@
+[
+  {"id": "supply-cut-road", "note": "6.0 stage D: a front 1,400 m out is fed along the only road; at 150 s an enemy line of 60 squads and 8 machine guns stands across the whole map 700 m out: the trace goes cut, no truck is sent into it, the trucks on the road turn back", "durationS": 360, "trucks": 24,
+   "expect": {"trucksAstray": [0, 0], "cutS": [40, 215], "sentCutPeak": [0, 2]},
+   "fronts": [{"units": {"infantry": 120}, "x": 1400, "widthM": 400, "ammo": 0.5, "burnPerMin": 0.1}],
+   "enemy": [{"units": {"infantry": 60, "mg": 8}, "x": 700, "atS": 150, "lineM": 1040}]},
+  {"id": "supply-pocket", "note": "6.0 stage D: 80 squads 1,000 m out, 120 enemy squads on a ring of 300 m round them with a gap of 60 degrees toward the capital that closes at 180 s: a leaky pocket, then a sealed one", "durationS": 300, "trucks": 12,
+   "expect": {"trucksAstray": [0, 0], "pocketUnits": [60, 92], "sealedAtS": [180, 200]},
+   "fronts": [{"units": {"infantry": 80}, "x": 1000, "widthM": 120, "ammo": 0.6}],
+   "enemy": [{"units": {"infantry": 120}, "x": 1050, "ringM": 300, "gapDeg": 60, "closeAtS": 180}]},
+  {"id": "supply-arm-advance", "note": "6.0 stage D: an arm of 120 squads (a party) sets out from 500 m at 30 s and goes 1,200 m east at 4 m/s (there at about 330 s), then stands using 15 % of a load a minute, 24 trucks: its supply point follows along its feed route and leaves forward dumps", "durationS": 600, "trucks": 24,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0], "dumps": [2, 12]},
+   "fronts": [{"units": {"infantry": 120}, "x": 500, "widthM": 300, "ammo": 0.7, "burnPerMin": 0.15, "advanceM": 1200, "advanceFromS": 30, "advanceSpeed": 4}]},
+  {"id": "supply-arm-culminates", "note": "6.0 stage D: the same arm with 2 trucks: what they can bring is less than it uses (reach below 1): it runs down and stays down", "durationS": 600, "trucks": 2,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0], "reachEnd": [0.2, 0.99]},
+   "fronts": [{"units": {"infantry": 120}, "x": 500, "widthM": 300, "ammo": 0.7, "burnPerMin": 0.15, "advanceM": 1200, "advanceFromS": 30, "advanceSpeed": 4}]},
+  {"id": "supply-detour", "note": "6.0 stage D: a front 600 m beyond a river is fed over the main road's bridge; the bridge is blown at 180 s and the feed goes round by the second bridge 400 m to the side", "durationS": 540, "trucks": 30, "river": "two-bridges", "riverX": 700, "blowAtS": 180,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 160}, "x": 1300, "widthM": 400, "ammo": 0.6, "burnPerMin": 0.12}]}
+]

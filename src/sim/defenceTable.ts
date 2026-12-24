@@ -127,6 +127,10 @@ export const DEFENCE = {
   // ---- the pincer: two threats seen as one
   /** Two confirmed threats on one line, each a penetration at least pincerArmDepthM deep, whose middles are pincerMinApartM … pincerMaxApartM apart, are a pincer. */
   pincerArmDepthM: 120,
+  /** … or, by CONVERGING DIRECTION: each at least convergeDepthShare of that deep, their heads (tracked every headStepM of advance) going toward each other by at least convergeCos. */
+  convergeDepthShare: 0.5,
+  convergeCos: 0.35,
+  headStepM: 40,
   pincerMinApartM: 400,
   pincerMaxApartM: 2000,
   /** The counter-attack goes in from both shoulders at once (the counter-pincer) with at least this many units a side. */
@@ -155,6 +159,9 @@ export interface ThreatRecord {
   /** Heading of the mass toward our line (rad) and its speed toward it (m/s; < 0: going away). */
   dir: number;
   closing: number;
+  /** The way its head is going (rad; undefined until it has advanced headStepM) and where it was measured from. */
+  headDir?: number;
+  headFrom?: V2;
   /** 0 … 1: how long it has been seen and how much of it. */
   confidence: number;
   since: number;

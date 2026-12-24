@@ -1,3 +1,4 @@
+import { playerTakes } from './unitIntent';
 import { beltRules, levelOf } from './beltTable';
 import {
   DRAWN, DRAWN_AB, DEFENCE_TEMPLATES, TEMPLATE_RULES, drawnOf, holdForLine, polyLength, sideNormal,
@@ -342,7 +343,9 @@ export function openDefenceLine(world: World, f: Faction, spec: LineSpec): { ok:
   const line: DrawnLine = {
     id: d.seq++, points, template: spec.template, side: layout.side, manual: spec.manual, createdAt: world.time,
     state: 'planned', reason: '', sites: layout.okSites, built: 0,
-    costP: layout.costP, costM: layout.costM, escrowP: layout.costP, escrowM: layout.costM, engineers: [], man: true,
+    costP: layout.costP, costM: layout.costM, escrowP: layout.costP, escrowM: layout.costM, engineers: [],
+    // (a belt of wire alone is an obstacle in front of a line, not a line to stand on: its sector would stand ON the wire)
+    man: spec.template !== 'wire',
   };
   d.lines = [...d.lines, line];
   let m = plans.get(f);
@@ -361,6 +364,8 @@ export function assignLineEngineers(world: World, f: Faction, lineId: number, id
   for (const id of new Set(ids)) {
     const u = world.unitAlive(id);
     if (!u || u.owner !== f.id || u.def.id !== 'engineer' || u.fixed) continue;
+    // (the player's order: whatever mission or works job held it is told at once, unitIntent.ts)
+    playerTakes(u);
     u.manual = null;
     u.queue = [];
     if (u.behavior !== 'advance' && u.behavior !== 'rally') u.behavior = 'advance';

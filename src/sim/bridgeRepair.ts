@@ -1,3 +1,4 @@
+import { freeForWorks } from './unitIntent';
 import { onBridgeRepaired, setWreck } from './bridgeCut';
 import { onEngineerDuty } from './engineerDuty';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
@@ -129,6 +130,7 @@ function assignWorkers(world: World): void {
     for (const u of world.aliveUnits) {
       if (u.owner !== fort.owner || u.def.id !== 'engineer' || !fitWorker(u, fort)) continue;
       if (onTransportJob(world, u) || onRepairDuty(world, u)) continue;
+      if (!freeForWorks(u)) continue; // one owner (unitIntent.ts): only a free engineer
       const d = dist(u.pos, fort.pos);
       if (jobOf(world, u) !== null) {
         if (d < busyD) { busyD = d; busy = u; }

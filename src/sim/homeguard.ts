@@ -259,6 +259,8 @@ function forecast(world: World, f: Faction, groups: Map<number, GroupInfo>): num
         guardAway += v;
         continue;
       }
+      // (6.0: a mission's unit — a sector's squad, a reserve, an arm's party — is not its front's to recall: not counted in what the front can bring)
+      if (u.intent) continue;
       const g = groups.get(u.frontId);
       if (!g) continue;
       g.value += v;

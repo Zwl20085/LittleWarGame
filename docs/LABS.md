@@ -90,7 +90,9 @@ the last 30 s, "lowest" is taken from second 60 on):
 
 Switches for `--ab` in this family: `SECTOR_AB=off` (sectors and all above), `SECTOR_AB.axes`, `SECTOR_AB.pincer`,
 `SECTOR_AB.oneChooser` (fronts hold while the HQ runs an operation), `SECTOR_AB.shoulders` (shoulder parties and the
-neck halt), `DEFENCE_AB=off` (the defender's ladder), `DEFENCE.opByThreat=off` (reserve at `opShare` always). An
+neck halt), `SECTOR_AB.pin` (pinning party of a pincer), `SECTOR_AB.rings` (inner / outer ring on closure),
+`SECTOR_AB.exploit`, `SECTOR_AB.pockets` (all-round defence and break-out of a cut-off body), `SECTOR_AB.ownsPlaces`
+(no garrison for a town a sector holds), `DRAWN_AB.arrowParty` (the player's arrow as a party), `DEFENCE_AB=off` (the defender's ladder), `DEFENCE.opByThreat=off` (reserve at `opShare` always). An
 ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
 writes to stderr, every 20 s and per side, its operations, axis tasks with their party (posture / mode / reason,
 where its line is), reserves, confirmed threats and free force, and at the end the reassignments by cause
@@ -135,6 +137,19 @@ scale with it.
 | idle with cargo mean / end | `idleMean`, `idleEnd` | trucks unloading with cargo that handed nothing over for 30 s |
 | first hand-over s | `firstS` | game second of the first hand-over |
 | trucks lost / astray, units lost | `trucksLost`, `trucksAstray`, `unitsLost` | `trucksAstray` (neither alive on the map nor lost) must be 0 |
+
+6.0 stage D adds a second table per run, "the supply network": `cutS` / `interdictedS` (seconds the worst-off
+mission's ground was cut / interdicted), `sentCutPeak` (trucks on the way to a mission no route reaches),
+`pocketUnits` / `seal` / `sealedAtS`, `dumps` / `dumped` / `lostCargo`, `reachStart` / `reachEnd`
+(`supplyNet.reach`: what can be brought / what the party uses in contact), `routeEndM` (the feed route's length
+at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New scenario keys: `river:
+"two-bridges"` + `bridge2Z`, `blowAtS` (the main road's bridge is blown), fronts `party`, `advanceM`,
+`advanceFromS`, `advanceSpeed` (an arm that moves; its units carry an axis intent), enemy `atS`, `lineM`,
+`ringM`, `gapDeg`, `closeAtS`. Scenarios (`scenarios/supply/network.json`): `supply-cut-road`, `supply-pocket`,
+`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.byMission`, `.dumps`,
+`.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply`, `.network`; tables `SUPPLY_NET`,
+`SUPPLY_FEED`, `SUPPLY_PLAN`. `LAB_SUPPLY_DEBUG=<file>` appends one line per mission and the trucks' states
+every 60 s. The lab's enemy is the sim's own: a line or ring put by a scenario shoots at trucks and shifts.
 
 In a fight that goes on, units go to rearm only below `rearm_below` (8 %) and leave at `rearm_until`
 (45 %), so the share at 80 % is low by design there: read `empty %`, the mean ammunition and

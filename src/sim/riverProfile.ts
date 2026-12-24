@@ -66,6 +66,9 @@ export const RIVER = {
   railWeaveMul: 8,
   /** Routings of the rail net at most, each on the rivers as the last one's crossings left them. */
   railRounds: 4,
+  /** A station keeps stationClearM from the water: the river is drawn in beside one that would not, to stationMinM at the least. */
+  stationClearM: 8,
+  stationMinM: 16,
   /**
    * Dry land cut off from the first capital's land by water alone (a strip between a river and the map edge, land
    * between two rivers) of pocketMinHa or more gets a road over the water (mapgen): land counts as dry pocketBankM

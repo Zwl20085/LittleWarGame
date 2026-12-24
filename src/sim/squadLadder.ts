@@ -54,7 +54,7 @@ export function roleOf(u: Unit, s: Front): Aggression {
   if (u.spearhead) return ROLES.spearhead;
   if (u.opRole !== 'line') return ROLES[u.opRole];
   // 6.0: a mission's unit follows its intent, not its front's posture (unitIntent.ts): a screen squad of a pushing front holds.
-  if (u.intent) return u.intent.stance === 'assault' ? ROLES.spearhead : u.intent.stance === 'advance' ? ROLES.line : ROLES.hold;
+  if (u.intent) return u.intent.stance === 'assault' ? ROLES.spearhead : u.intent.stance === 'advance' || u.intent.stance === 'march' ? ROLES.line : ROLES.hold;
   return s.posture === 'hold' || s.posture === 'fortify' || s.posture === 'withdraw' || s.mode === 'hold' ? ROLES.hold : ROLES.line;
 }
 

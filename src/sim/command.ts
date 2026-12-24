@@ -1,3 +1,5 @@
+import { sectorHolds } from './sectors';
+import { setOwnClock } from './unitIntent';
 import { claim, takeable } from './unitIntent';
 import { spreadPoint } from './formation';
 import { TACTICS_AB } from './tacticsTable';
@@ -255,6 +257,7 @@ function strengthNear(world: World, f: number, at: V2, r: number): { mine: numbe
 
 /** Theatre planning pass (every HQ.everySeconds). */
 export function thinkHighCommand(world: World, f: Faction): void {
+  setOwnClock(world.time);
   // 3.0: a front that accepted the directive moves when its delay is over, not at the next HQ think (compliance.ts).
   if (f.alive && world.time < f.command.nextAt && complianceDue(world, f)) applyDirectiveNow(world, f);
   if (!f.alive || world.time < f.command.nextAt) return;
@@ -406,6 +409,9 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
     for (const u of mine) if (u.opRole === 'garrison' && u.opObjective === d.obj) { have += valueOf(u); count++; }
     const want = s.theirs * HQ.overmatch;
     const before = count;
+    // 6.0: a town on the line that a manned sector holds is that sector's (thickening, the reserve and the fall-back
+    // are the defender's ladder's): no garrison is taken off the line for it.
+    if (sectorHolds(f, d.pos)) { d.assigned = count; continue; }
     if ((have >= want && count >= HQ.minGarrison) || tied >= budget) {
       d.assigned = count;
       continue;

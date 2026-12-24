@@ -14,7 +14,7 @@ import type { V2 } from './vec';
  * already asks through onScreen()). A mission of higher priority may take it; the loser is told (`onRelease`).
  */
 export type Stance = 'march' | 'advance' | 'assault' | 'hold' | 'delay' | 'withdraw';
-export type MissionOwner = 'sector' | 'reserve' | 'axis' | 'counter';
+export type MissionOwner = 'sector' | 'reserve' | 'axis' | 'counter' | 'arrow';
 
 export interface UnitIntent {
   owner: MissionOwner;
@@ -34,7 +34,7 @@ export interface UnitIntent {
 }
 
 /** Who may take a unit from whom: the higher number wins; equal does not. The player's direct order beats all: a unit under one is struck off by its mission at that mission's next look. */
-export const OWNER_PRIORITY: Record<MissionOwner | Claimant | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, reserve: 50, axis: 60, counter: 70, home: 80, player: 100 };
+export const OWNER_PRIORITY: Record<MissionOwner | Claimant | WorksKind | 'front' | 'player', number> = { front: 0, detach: 30, sector: 40, reserve: 50, works: 55, axis: 60, crossing: 65, counter: 70, home: 80, arrow: 90, player: 100 };
 
 /**
  * Planners that take units WITHOUT a mission intent of their own (they write `opRole`, `spearhead` or a task): `detach`
@@ -43,8 +43,51 @@ export const OWNER_PRIORITY: Record<MissionOwner | Claimant | 'front' | 'player'
  */
 export type Claimant = 'detach' | 'home';
 
+/**
+ * ENGINEERS AT WORK are inside the door too. An engineer on a live works job (structures.assignJob, a road / rail job)
+ * is held as `works`; one on a crossing errand (charges on a bridge, an ordered pontoon, a breach for an attack, the
+ * repair of a fallen bridge) as `crossing`. The registries that give those jobs call `holdWorks` when they assign and
+ * renew; the hold lapses with the job. `takeable` and `transfer` refuse a taker of the same or a lower priority
+ * (a detachment, a sector, a reserve never get an engineer at work; an axis gets one off a works job, not off a
+ * crossing; a counter-stroke, the home guard and the player get any), and a taker that wins has the job dropped
+ * (`onWorksRelease`). The job-givers themselves take only FREE engineers (`freeForWorks`) unless the order named one.
+ */
+export type WorksKind = 'works' | 'crossing';
+interface WorksHold { kind: WorksKind; until: number }
+const worksHolds = new WeakMap<object, WorksHold>();
+/** The sim time the door reads holds by: set at every planner entry and unit think (the world being stepped). */
+let ownNow = 0;
+export const setOwnClock = (now: number): void => { ownNow = now; };
+export function holdWorks(u: object, kind: WorksKind, until: number): void {
+  const h = worksHolds.get(u);
+  // (a crossing errand is not downgraded by a works job renewed beside it)
+  if (h && h.kind === 'crossing' && kind === 'works' && h.until >= ownNow) return;
+  worksHolds.set(u, { kind, until });
+}
+/** The registry's own end of a job (no one is told). `kind`: only a hold of that kind. */
+export function endWorks(u: object, kind?: WorksKind): void {
+  if (!kind || worksHolds.get(u)?.kind === kind) worksHolds.delete(u);
+}
+export function worksOf(u: object, now: number = ownNow): WorksKind | null {
+  const h = worksHolds.get(u);
+  return h && now <= h.until ? h.kind : null;
+}
+const worksReleases: ((u: never, reason: string) => void)[] = [];
+/** A job registry says how it is told that a higher owner took its engineer. */
+export function onWorksRelease<U>(fn: (u: U, reason: string) => void): void {
+  worksReleases.push(fn as (u: never, reason: string) => void);
+}
+function releaseWorks(u: object, reason: string): void {
+  if (!worksHolds.delete(u)) return;
+  OWN_COUNT.worksReleased++;
+  for (const fn of worksReleases) fn(u as never, reason);
+}
+/** May a job-giver take `u` for works: nobody's (no mission, no role, no spearhead, no direct order, no crossing errand)? */
+export const freeForWorks = (u: Owned & { opRole: string; spearhead: unknown }): boolean =>
+  !u.manual && !u.intent && u.opRole === 'line' && !u.spearhead && worksOf(u) !== 'crossing';
+
 /** Lab / test counters of the ownership door (reset by the caller). `takenWithoutTransfer` must stay 0. */
-export const OWN_COUNT = { takenWithoutTransfer: 0, claimRefused: 0, claimed: 0, transfers: 0, released: 0 };
+export const OWN_COUNT = { takenWithoutTransfer: 0, claimRefused: 0, claimed: 0, transfers: 0, released: 0, worksRefused: 0, worksReleased: 0 };
 
 interface Owned { intent?: UnitIntent; manual: unknown; hp: number }
 
@@ -64,6 +107,13 @@ export function transfer<U extends Owned>(u: U, to: Omit<UnitIntent, 'holdUntil'
   if (to) {
     if (u.manual || u.hp <= 0) return false;
     if (cur && (cur.owner !== to.owner || cur.missionId !== to.missionId) && OWNER_PRIORITY[cur.owner] >= OWNER_PRIORITY[to.owner]) return false;
+    // An engineer at work: a mission of the same or a lower priority does not get it; a higher one has the job dropped.
+    // (a mission's own engineer given an errand by that mission keeps both: the mission's renewals pass)
+    const w = worksOf(u);
+    if (w && !(cur && cur.owner === to.owner && cur.missionId === to.missionId)) {
+      if (OWNER_PRIORITY[w] >= OWNER_PRIORITY[to.owner]) { OWN_COUNT.worksRefused++; return false; }
+      releaseWorks(u, reason);
+    }
   }
   const changes = !!cur && (!to || cur.owner !== to.owner || cur.missionId !== to.missionId);
   if (changes) {
@@ -93,19 +143,28 @@ export function transfer<U extends Owned>(u: U, to: Omit<UnitIntent, 'holdUntil'
  */
 export function takeable(u: Owned, by: Claimant): boolean {
   if (u.manual) return false;
+  const w = worksOf(u);
+  if (w && OWNER_PRIORITY[w] >= OWNER_PRIORITY[by]) return false;
   return !u.intent || OWNER_PRIORITY[u.intent.owner] < OWNER_PRIORITY[by];
 }
 
 /** `takeable`, and the mission the unit leaves is told (transfer). Call it where the unit is taken. */
 export function claim<U extends Owned>(u: U, by: Claimant): boolean {
-  if (!takeable(u, by)) { if (u.intent) OWN_COUNT.claimRefused++; return false; }
+  if (!takeable(u, by)) { if (u.intent) OWN_COUNT.claimRefused++; else if (worksOf(u)) OWN_COUNT.worksRefused++; return false; }
   if (u.intent) { OWN_COUNT.claimed++; transfer(u, null, by); }
+  releaseWorks(u, by);
   return true;
+}
+
+/** An order NAMED `u` for an errand (the engineers of a demolition or pontoon order): its mission, if it has one, is told. */
+export function takeNamed<U extends Owned>(u: U): void {
+  if (u.intent) transfer(u, null, 'named');
 }
 
 /** The player gives `u` a direct order: whatever mission holds it is told at once (commands/units.ts). */
 export function playerTakes<U extends Owned>(u: U): void {
   if (u.intent) transfer(u, null, 'player');
+  releaseWorks(u, 'player');
 }
 
 /**
@@ -114,6 +173,11 @@ export function playerTakes<U extends Owned>(u: U): void {
  * so that the state is whole again.
  */
 export function auditOwned<U extends Owned & { opRole: string; spearhead: unknown }>(u: U): void {
+  // (an engineer at work that somebody gave a spearhead target or an errand role past the door: the same fault)
+  if (worksOf(u) && (u.spearhead || (u.opRole !== 'line' && u.opRole !== 'garrison'))) {
+    OWN_COUNT.takenWithoutTransfer++;
+    releaseWorks(u, 'takenWithoutTransfer');
+  }
   if (!u.intent || (u.opRole === 'line' && !u.spearhead)) return;
   OWN_COUNT.takenWithoutTransfer++;
   transfer(u, null, 'takenWithoutTransfer');

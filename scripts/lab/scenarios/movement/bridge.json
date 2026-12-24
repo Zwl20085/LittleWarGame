@@ -17,6 +17,6 @@
   {"id": "stretch-spread-56", "note": "the same river: trucks and tanks on the road, the 12 squads over the fields level with the fordable stretch", "map": "stretch", "riverM": 50, "wideM": 110, "fordZ": 220, "fordLenM": 250, "durationS": 600, "expect": {"arrived": [1, 1], "lost": [0, 0]},
    "groups": [{"units": {"medium_tank": 4, "supply_truck": 40}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}},
               {"units": {"infantry": 12}, "from": {"x": -200, "z": 200}, "to": {"x": 300, "z": 200}, "abreast": 4}]},
-  {"id": "stretch-foot-60", "note": "the same river, a column the bridge cannot pass at once: 48 squads and 12 trucks up the road (do the squads at the tail of the queue take the ford?)", "map": "stretch", "riverM": 50, "wideM": 110, "fordZ": 220, "fordLenM": 250, "durationS": 600, "expect": {"arrived": [1, 1], "lost": [0, 0]},
-   "groups": [{"units": {"supply_truck": 12, "infantry": 48}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]}
+  {"id": "stretch-foot-120", "note": "the same river, a column the bridge cannot pass at once: 108 squads and 12 trucks up the road (the squads at the tail of the queue take the ford when the wait is longer than the wading)", "map": "stretch", "riverM": 50, "wideM": 110, "fordZ": 220, "fordLenM": 250, "durationS": 600, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"supply_truck": 12, "infantry": 108}, "from": {"x": -150, "z": 0}, "to": {"x": 300, "z": 0}}]}
 ]

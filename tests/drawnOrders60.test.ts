@@ -362,23 +362,25 @@ describe('drawn attack arrow', () => {
     expect([...t.force!].sort()).toEqual(us.map((u) => u.id).sort());
     expect(t.axis).toHaveLength(2);
     expect(t.pos).toEqual(t.axis![1]);
-    // Forming: every unit has a move-and-hold order to its own slot at the tail.
-    for (const u of us) expect(u.manual).toMatchObject({ type: 'move', hold: true });
-    expect(new Set(us.map((u) => `${(u.manual as { dest: V2 }).dest.x.toFixed(1)},${(u.manual as { dest: V2 }).dest.z.toFixed(1)}`)).size).toBe(4);
-    expect(other.manual).toBeNull();
+    // Forming: the arrow is a party (6.0 P1): every unit carries the arrow's intent to its own slot at the tail, no manual order.
+    expect(t.party).toBeTruthy();
+    expect(t.mission).toBe('arrow');
+    for (const u of us) { expect(u.manual).toBeNull(); expect(u.intent).toMatchObject({ owner: 'arrow', missionId: t.id, stance: 'march' }); }
+    expect(new Set(us.map((u) => `${u.intent!.goal.x.toFixed(1)},${u.intent!.goal.z.toFixed(1)}`)).size).toBe(4);
+    expect(other.intent).toBeUndefined();
     const view = attackAxes(f)[0];
     expect(view).toMatchObject({ id: t.id, state: 'forming', need: 4, manual: true });
     expect(view.points[0]).toEqual(t.axis![0]);
     tick(2);
     expect(t.state).toBe('forming');
-    // The body is at the tail: it goes, by attack-move legs to slots at the objective.
-    for (const u of us) { const d = (u.manual as { dest: V2 }).dest; u.pos.x = d.x; u.pos.z = d.z; }
+    // The body is at the tail: it goes; its party is aimed at the objective as an assault (the front planner plans it from here: ops60.test.ts).
+    for (const u of us) { const d = u.intent!.goal; u.pos.x = d.x; u.pos.z = d.z; }
     tick(2);
     expect(t.state).toBe('active');
-    for (const u of us) {
-      expect(u.manual).toMatchObject({ type: 'attackMove' });
-      expect(Math.hypot((u.manual as { dest: V2 }).dest.x - t.pos!.x, (u.manual as { dest: V2 }).dest.z - t.pos!.z)).toBeLessThan(60);
-    }
+    expect(t.party!.order.kind).toBe('attack');
+    expect(t.party!.posture).toBe('assault');
+    expect(Math.hypot(t.party!.targetPos.x - t.pos!.x, t.party!.targetPos.z - t.pos!.z)).toBeLessThan(1);
+    for (const u of us) expect(u.intent?.owner).toBe('arrow');
     // No progress for long: blocked, reported; it goes on when the advance moves again.
     tick(2);
     tick(AXIS.stallS + 2);
@@ -387,10 +389,10 @@ describe('drawn attack arrow', () => {
     tick(2);
     expect(t.state).toBe('active');
     // On the objective, no enemy there: done, the units are their owners' again.
-    for (const u of us) { const d = (u.manual as { dest: V2 }).dest; u.pos.x = d.x; u.pos.z = d.z; }
+    us.forEach((u, k) => { u.pos.x = t.pos!.x + k * 6; u.pos.z = t.pos!.z; });
     tick(2);
     expect(t.state).toBe('done');
-    for (const u of us) expect(u.manual).toBeNull();
+    for (const u of us) { expect(u.manual).toBeNull(); expect(u.intent).toBeUndefined(); }
     expect(us[0].taskId).toBe(42);
     // It stays on the board a while (the map shows how it ended), then leaves.
     expect(f.command.tasks.list).toContain(t);

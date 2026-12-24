@@ -272,6 +272,14 @@ the one point); a unit no truck reached for 90 s has `supplyRatio` 0 and regains
 (`convoy.ts`, `morale.ts`). `pocket.ts` is about closed yards between houses, not encirclement. There is
 no surrender rule; a broken squad reached by steady hostile foot is cut down (`squadMorale.caughtBroken`).
 
+**Corrections of 2026-12-24 (stage D, steps 1 and 2 built).** Three statements of the table below were false when
+written and are struck here: (1) an axis force DOES rearm (the "returns before `rearmDuty`" row: AI parties do go
+back to a truck or stock); (2) `tasks.TaskReason` HAS `noSupply`, `culminated` and `cutOff` (nobody sets them yet:
+step 3); (3) own-feed checks partly exist (`supplyLines.feedLossAt`, `distToRoute` on `enemyFeedRoute` in
+`sectorAxis.ts`, `defence.ts`). And rows that steps 1 and 2 changed: convoy destinations are now MISSIONS (front,
+sector group, party, reserve: section 5.7); `sim.inSupply` is the trace (a town inside a pocket takes no intake);
+there is one writer of `supplied`.
+
 | Where the two should exchange data | Today |
 |---|---|
 | Convoy destinations | per Front only; a sector, a reserve or an axis force is not a destination, and an axis force keeps its old front's supply point up to 1,300 m behind it |
@@ -446,6 +454,50 @@ HQ artillery and the howitzers move up with the railhead (section 3): a prepared
 
 **What the player can do.** Nothing is required. The directive's axis raises that front's supply priority.
 There are no manual depots in step 1.
+
+### 5.7 As built: steps 1 and 2 (2026-12-24)
+
+Files: `supplyTable.ts` (switches `SUPPLY_AB`, numbers `SUPPLY_NET`, `SUPPLY_FEED`), `supplyField.ts` (denial
+field, trace, pockets), `supplyNet.ts` (routes, alternatives, closure, `reach`, `corridorOf`), `supplyLines.ts`
+(the planners' door, same exports, answered by the network), `supplyMission.ts` (feeding by mission),
+`supplyDumps.ts` (forward dumps, tally). The names of section 5 (`supplyState.ts`) are not built yet (step 3).
+
+**Step 1, field and trace.** On the 32 m holdings grid, per faction, every `SUPPLY_NET.periodS` (2 s; one
+faction per slot, `sim.step` -> `supplyFieldTick`; a reader of a stale field rebuilds it). Known armed hostile
+units stamp `denied` within clamp(range x 0.5, 48, 110) m and `under fire` within min(range x 0.8, 260) m
+(ballistic weapons no fire stamp; a unit with no ammunition denies nothing); own armed units keep their own cell
+passable. Trace of a cell: `cut` = no way to the capital over ground that is not denied; `interdicted` = the way
+is narrower than `openNeckM` (= `NECK.minWidthM`, 240 m) somewhere, or trucks reach it only under fire, or it is
+a leaky pocket; else `open`. Deviations from 5.2 as designed: ground that is linked on foot but has no truck route
+is `interdicted`, not `cut`; a screen thinner than its denial radius does not seal. Pockets: `pocketsOf(world, f)`,
+`pocketOf(world, u)`, `enemyPocketsOf` with id, since, sealed, seal quality, cells, outline, units, centre, stock
+inside, `gapAt`, `reliefFrom`, captor. `sim.inSupply` = `linkedAt` (switch `SUPPLY_AB.inSupply`);
+`capitalCutOff.ts` is unchanged and fed by it. `neck.ts` was NOT replaced: `supplyNet.corridorOf` feeds it the
+field's walls and the same table width, so there is one corridor model.
+
+**Step 2, feeding by mission.** `supplyMission.ts` groups the field units once a second: a party (units whose
+intent is owned by `axis`, `counter` or `arrow`: key `p<task>`), a reserve (`r<task>`), a group of
+`sectorGroup` neighbouring sectors (`<front>s<n>`), else the front; bodies under `minUnits` go with their front.
+Per mission: need, count, middle, use (fall of ammunition + what it was handed, mean over `useWindowS`), trace,
+and the supply point: the truck route from the nearest stocked source to its middle, walked back `standoffM`
+(110 m) behind its rear, further while the ground is under fire; `quietStandoffM` (50 m, inside hand-over reach)
+when no enemy is known within `quietEnemyM`. `convoy.ts` sends trucks by mission (`pickMission`): cargo out for a
+mission <= need + reserve + use x (look-ahead + trip time); nothing to a mission without a truck route or beyond
+denied ground from the truck, half over a route under fire; a truck on the way to ground that became cut turns
+back. A party's point moves in steps of `dumpEveryM` / 2; trucks there unload onto the ground (a forward dump,
+`supplyDumps.ts`) and turn round; the dump hands over as a truck does and is lost to an enemy standing on it.
+Hand-over: the crowd factor no longer divides a truck's hand-over (it capped it at about 0.08 loads a second for
+any number of takers); it stays at stocks. `supply.rebuildSupply` (no caller) is deleted; `convoy.convoySecond`
+is the one writer of `supplied`.
+
+What the lab showed about "delivered / used below 1": neither the dispatch cap nor the crowd factor was the main
+cause. Trucks stood 110 m behind a line whose hand-over reach is 80 m, so only units that had fallen to
+`rearm_below` and walked back were fed, and the level sank to the rearm band (8 to 45 %). With the quiet standoff
+the same fights end at 78 to 94 % mean ammunition; with an enemy near the standoff stays 110 m and the level is
+the rearm band, as before.
+
+Not built: steps 3 to 5 (states that change behaviour, surrender, rout toward a source, the economy side, the
+overlay). No truck is lost "by rule" on an interdicted link: fire does that.
 
 ## 6. Owner questions
 

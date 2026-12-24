@@ -10,7 +10,7 @@ import { clearDefence, detect, reservePosts, thinkReserves } from './defence';
 import { DEFENCE, DEFENCE_AB, threatLevel } from './defenceTable';
 import { cutRun, frontRuns, nearestVertexM, placeMap, pointAlong, polyLen, type FrontRun } from './sectorLine';
 import { standPoint } from './standPoint';
-import { onRelease, transfer } from './unitIntent';
+import { onRelease, transfer, worksOf } from './unitIntent';
 import { teamOffsets, undeploy } from './squadFrontage';
 import { enemyNear, jobOf } from './structures';
 import { joinTask, leaveTask, openTask, setTask, taskOf, type Task, type TaskBoard, type TaskReason } from './tasks';
@@ -262,12 +262,18 @@ function facingOf(world: World, f: Faction, a: V2, b: V2, mid: V2): number {
 function riverClass(world: World, pts: readonly V2[], mid: V2, facing: number): Sector['river'] {
   const t = world.terrain;
   let water = false;
-  for (let d = 0; d <= SECTORS.riverLookM && !water; d += 20) {
-    const x = mid.x + Math.cos(facing) * d;
-    const z = mid.z + Math.sin(facing) * d;
-    if (!t.inBounds(x, z)) break;
-    const g = t.groundAt(x, z);
-    water = g === Ground.Water || g === Ground.Ford;
+  // The water in front, looked for from the middle and from both ends (a ford off the middle is a ford all the same).
+  // FORDABLE water (Ground.Ford) is a way over for infantry: the stretch needs a real screen (`crossing`); deep
+  // water only a thin watch. (The ford watch points of terrainai.crossings say the same; this is the ground itself.)
+  for (const from of [mid, pts[0], pts[pts.length - 1]]) {
+    for (let d = 0; d <= SECTORS.riverLookM; d += 20) {
+      const x = from.x + Math.cos(facing) * d;
+      const z = from.z + Math.sin(facing) * d;
+      if (!t.inBounds(x, z)) break;
+      const g = t.groundAt(x, z);
+      if (g === Ground.Ford) return 'crossing';
+      if (g === Ground.Water) { water = true; break; }
+    }
   }
   if (!water) return 'none';
   for (const c of crossings(world)) if (c.kind !== 'pass' && nearestVertexM(c.pos, pts) <= SECTORS.crossingNearM) return 'crossing';
@@ -991,7 +997,7 @@ export function thinkSectors(world: World, f: Faction): void {
     thinkReserves(world, f, b, () => attackForce(world, f));
     reservePosts(f, b.postsOf);
     // A mission's units (an arm of an operation, a counter-stroke) go where their intent says: laid over their front's slots (unitIntent.ts).
-    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.intent && (u.intent.owner === 'axis' || u.intent.owner === 'counter')) (b.postsOf[u.frontId] ??= {})[u.id] = u.intent.goal;
+    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.intent && (u.intent.owner === 'axis' || u.intent.owner === 'counter' || u.intent.owner === 'arrow')) (b.postsOf[u.frontId] ??= {})[u.id] = u.intent.goal;
     // A rifle squad on its post is deployed over its frontage, facing the enemy (squadFrontage.ts); off it, it closes up.
     b.list.forEach((s, i) => nameRearguard(world, f, s, i, b.list));
     for (const s of b.list) for (const u of sectorUnitsOf(world, f, s)) {
@@ -1069,6 +1075,12 @@ export function frontDepthPoint(f: Faction, s: Front): V2 | null {
   return shifted(m, m.standMid, -SECTORS.depthBackM);
 }
 
+/** Does a manned sector of `f` hold the ground at `p` (its stand line within SECTORS.holdsPlaceM)? Then a garrison there would do the sector's job twice (command.assignGarrisons). */
+export function sectorHolds(f: Faction, p: V2): boolean {
+  if (!SECTOR_AB.on || !SECTOR_AB.ownsPlaces) return false;
+  return sectorsOf(f).some((s) => s.assigned > 0 && s.state !== 'unmanned' && dist(s.standMid, p) <= SECTORS.holdsPlaceM);
+}
+
 /** The sector `u` stands on, if any. */
 export function sectorOf(f: Faction, u: Unit): Sector | undefined {
   if (!SECTOR_AB.on || u.taskId === undefined || u.opRole !== 'line') return undefined;
@@ -1108,7 +1120,7 @@ export function sectorsNear(f: Faction, pts: readonly V2[], withinM: number): Se
  */
 export function attackForce(world: World, f: Faction, near?: V2, withinM = Infinity): Unit[] {
   const out = world.unitsOf(f.id).filter((u) => u.hp > 0 && !(u.intent && u.intent.owner !== 'sector') && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && u.primary !== null
-    && u.def.id !== 'supply_truck' && !isCommander(u.def) && !onScreen(u) && (!near || dist(u.pos, near) <= withinM));
+    && u.def.id !== 'supply_truck' && !isCommander(u.def) && !onScreen(u) && !worksOf(u, world.time) && (!near || dist(u.pos, near) <= withinM));
   return near ? out.sort((p, q) => dist(p.pos, near) - dist(q.pos, near) || p.id - q.id) : out;
 }
 

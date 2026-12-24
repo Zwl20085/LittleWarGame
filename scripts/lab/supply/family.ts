@@ -13,6 +13,9 @@ function metrics(rs: readonly SupplyResult[]): Record<string, number> {
     delivered: m((r) => r.delivered), burned: m((r) => r.burned), loads: m((r) => r.delivered / r.truckLoad), supplyRatio: m((r) => (r.burned > 0 ? r.delivered / r.burned : NaN)),
     fedEnd: m((r) => r.fedEnd), fedMin: m((r) => r.fedMin), ammoEnd: m((r) => r.ammoEnd), ammoMin: m((r) => r.ammoMin), emptyEnd: m((r) => r.emptyEnd), worstFrontAmmoEnd: m((r) => r.worstFrontAmmoEnd),
     mouthPeak: m((r) => r.mouthPeak), mouthPeakMax: worst((r) => r.mouthPeak), idleMean: m((r) => r.idleMean), idleEnd: m((r) => r.idleEnd), firstS: m((r) => r.firstS),
+    cutS: m((r) => r.cutS), interdictedS: m((r) => r.interdictedS), sentCutPeak: worst((r) => r.sentCutPeak), pocketUnits: m((r) => r.pocketUnits), seal: m((r) => r.seal), sealedAtS: m((r) => r.sealedAtS),
+    dumps: m((r) => r.dumps), dumped: m((r) => r.dumped), lostCargo: m((r) => r.lostCargo), reachStart: m((r) => r.reachStart), reachEnd: m((r) => r.reachEnd), routeEndM: m((r) => r.routeEndM),
+    ratioHalf1: m((r) => r.ratioHalf1), ratioHalf2: m((r) => r.ratioHalf2),
     trucksLost: m((r) => r.trucksLost), trucksAstray: worst((r) => r.trucksAstray), unitsLost: m((r) => r.unitsLost),
   };
 }
@@ -35,11 +38,25 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'units lost', cell: (m) => num(m.unitsLost, 1) },
 ];
 
+/** 6.0 stage D: the network's side of the same runs (trace, pockets, dumps, reach). */
+const NET: readonly { readonly head: string; readonly cell: (m: M) => string }[] = [
+  { head: 'cut s / interdicted s', cell: (m) => `${num(m.cutS)} / ${num(m.interdictedS)}` },
+  { head: 'trucks toward cut peak', cell: (m) => num(m.sentCutPeak) },
+  { head: 'pocket units / seal % / sealed at s', cell: (m) => `${num(m.pocketUnits)} / ${pct(m.seal)} / ${num(m.sealedAtS)}` },
+  { head: 'dumps / cargo dumped / lost', cell: (m) => `${num(m.dumps)} / ${num(m.dumped)} / ${num(m.lostCargo)}` },
+  { head: 'reach at start / at end', cell: (m) => `${num(m.reachStart, 2)} / ${num(m.reachEnd, 2)}` },
+  { head: 'feed route end m', cell: (m) => num(m.routeEndM) },
+  { head: 'deliv./used 1st / 2nd half', cell: (m) => `${num(m.ratioHalf1, 2)} / ${num(m.ratioHalf2, 2)}` },
+];
+
 function table(rows: readonly FamilyRow<SupplyResult>[]): string {
   const compared = rows.some((r) => r.variant !== '');
-  const head = ['scenario', ...(compared ? ['variant'] : []), ...COLUMNS.map((c) => c.head)];
-  const body = rows.map((r) => { const m = metrics(r.results); return [r.name, ...(compared ? [r.variant] : []), ...COLUMNS.map((c) => c.cell(m))]; });
-  return layout(head, body, head.map((_, i) => i < (compared ? 2 : 1)));
+  const one = (cols: typeof COLUMNS): string => {
+    const head = ['scenario', ...(compared ? ['variant'] : []), ...cols.map((c) => c.head)];
+    const body = rows.map((r) => { const m = metrics(r.results); return [r.name, ...(compared ? [r.variant] : []), ...cols.map((c) => c.cell(m))]; });
+    return layout(head, body, head.map((_, i) => i < (compared ? 2 : 1)));
+  };
+  return `${one(COLUMNS)}\n\nthe supply network (6.0 stage D)\n${one(NET)}`;
 }
 
 const SWEEP: readonly { readonly name: string; readonly key: string; readonly f: (x: number) => string }[] = [

@@ -28,10 +28,13 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     world.removeDead();
     const nav = world.navFor(world.spawnUnit(2, 'infantry', { x: 1720, z: 2800 }, world.factions[2].mainFront));
     world.removeDead();
-    const goal = nav.nearestPassable({ x: 2300, z: 2310 }, 60)!;
+    // 6.0 map (wider rivers): the two decks stand at (1792, 2681) and (1640, 2736), 162 m apart (5.x: 100 m), so for the
+    // old goal to the north-east deck B was over CORRIDOR.maxDetour and no choice at all. The goal is north of both
+    // (B within the detour limit) and the queue starts south of deck A, as it did.
+    const goal = nav.nearestPassable({ x: 1750, z: 2300 }, 60)!;
     const units: Unit[] = [];
     for (let k = 0; k < 32; k++) {
-      const p = nav.nearestPassable({ x: 1700 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
+      const p = nav.nearestPassable({ x: 1755 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
       units.push(world.spawnUnit(2, 'infantry', p, world.factions[2].mainFront));
     }
     world.spatial.rebuild(world.aliveUnits);

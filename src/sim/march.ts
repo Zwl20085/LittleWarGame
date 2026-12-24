@@ -46,8 +46,22 @@ export function isMarching(world: World, u: Unit): boolean {
   return near === null;
 }
 
-/** Slope limit of the shared long-route vehicle grids: the heavy tank's (legal for every tracked class). */
-const LONG_ROUTE_SLOPE_DEG = 15;
+/**
+ * Slope limit of the shared long-route vehicle grid: the least any tracked class climbs (units.csv max_slope_deg), so
+ * a route on it is legal for every one of them. Read from the class table (it was a fixed 15 deg from the time the
+ * heavy tank climbed no more; the heavy tank climbs more now and the grid followed nobody).
+ */
+const trackedSlope = new WeakMap<object, number>();
+export function longRouteSlopeDeg(world: World): number {
+  let d = trackedSlope.get(world.data);
+  if (d === undefined) {
+    d = Infinity;
+    for (const def of world.data.units.values()) if (def.kind === 'vehicle' && def.id !== 'train' && !wheeledNav(world.data.rules, def) && def.maxSlopeDeg > 0) d = Math.min(d, def.maxSlopeDeg); // (rail stock runs on the rails, not on a grid)
+    if (!Number.isFinite(d)) d = 15;
+    trackedSlope.set(world.data, d);
+  }
+  return d;
+}
 
 /**
  * Grid for a long route (> 120 m, flow field). Tracked vehicles share the most conservative vehicle
@@ -60,7 +74,7 @@ export function longRouteNav(world: World, u: Unit, own: NavGrid, tripM = 0): Na
   // 5.1 soak: trucks too, on their own wheeled march grid (MARCH.wheeledOffRoadCost), always marching
   // unless explicitly deployed.
   if (wheeledNav(world.data.rules, u.def)) return u.movePosture === 'deployed' ? own : world.nav(true, u.def.maxSlopeDeg, true, true);
-  return world.nav(true, LONG_ROUTE_SLOPE_DEG, false, isMarching(world, u));
+  return world.nav(true, longRouteSlopeDeg(world), false, isMarching(world, u));
 }
 
 /** Slope limit of the supply trucks (units.csv): a squad's own trucks share their grid and its flow fields. */

@@ -3,6 +3,9 @@
  * goal (goalState.ts). Distances in m, times in sim seconds.
  */
 export const STAND = {
+  /** A stand point keeps out of the side's own wire and minefields: half the depth of a belt (m) and the margin round it. */
+  obstacleHalfM: 5,
+  obstaclePadM: 3,
   /** A goal moved farther than this from the wanted point is out of tolerance, when the caller names no `withinM`. */
   withinM: 96,
   /** Own ground is looked for this far round the wanted point … */

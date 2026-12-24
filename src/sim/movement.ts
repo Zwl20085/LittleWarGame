@@ -297,6 +297,8 @@ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
     if (world.spatial.findOwner(u.pos.x, u.pos.z, u.spearhead ? MOTOR.spearSafeRadiusM : MOTOR.safeRadiusM, hostileMask(world, u.owner), knownHostile)) want = false;
     mountCtx.world = null;
   }
+  // 6.0: nobody gets on the trucks in the water of a ford (mounted squads do not wade: riverProfile.wadesFords).
+  if (want && !u.mounted && world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Ford) want = false;
   if (want === u.mounted) return false;
   u.mounted = want;
   u.mountUntil = world.time + MOTOR.mountSeconds;

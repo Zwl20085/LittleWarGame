@@ -1,3 +1,4 @@
+import { setOwnClock } from './unitIntent';
 import { beltRules, levelOf, levelRule } from './beltTable';
 import { ledger } from './bridgeLedger';
 import { onRepairDuty } from './bridgeRepair';
@@ -55,6 +56,7 @@ export function engineerDuty(world: World, u: Unit): boolean {
 
 /** Once per game second (sim.ts): wire, pontoons, charges, breaches, then the job list and the idle engineers. */
 export function engineerSecond(world: World, ownerAt: (p: V2) => number): void {
+  setOwnClock(world.time);
   wireSecond(world);
   pontoonSecond(world, ownerAt);
   demolitionSecond(world, ownerAt);
@@ -148,7 +150,7 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
 
 /** Is `u` an engineer with nothing to do (no job, no duty, no errand)? */
 export function idleEngineer(world: World, f: Faction, u: Unit): boolean {
-  return u.def.id === 'engineer' && freeHand(f, u, world) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
+  return u.def.id === 'engineer' && !u.intent && freeHand(f, u, world) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
 }
 
 /** The job `u` would take: the best rank within reach that still wants a hand, the nearest among equals. Pure. */

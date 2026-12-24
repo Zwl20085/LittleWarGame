@@ -1,18 +1,23 @@
 import { CROSSING, truckFlowPerMin } from './crossingTable';
 import { crossings, type Crossing } from './terrainai';
+import { capitalRoute, capitalRoutes, crossingsOn, fieldFor, lossIfClosed, routeDist, trucksPerMin, type NetRoute } from './supplyNet';
+import { traceIn, type Trace } from './supplyField';
+import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
  * 6.0 SUPPLY LINES as the operations layer sees them: ONE small interface (docs/V6_DESIGN.md section 3.5). The
- * planners of attack axes, pincers and the defender's ladder ask these four questions and nothing else about supply,
- * so that the supply network of stage D (links, depots, throughput) can replace the inside of this file without
- * touching a planner.
+ * planners of attack axes, pincers and the defender's ladder ask these questions and nothing else about supply.
  *
- * Today's inside: a feed route is the wheeled road route (the trucks' own nav grid) from the side's capital (its
- * stock) to the point; its crossings are the standing bridges it passes; its junctions are the road crossings and the
- * places on it; its capacity is the lowest crossing flow on it (crossingTable.ts). An ENEMY's feed route uses only
- * what any side knows from the map: where the enemy capital is, the roads, and which bridges stand.
+ * Stage D (docs/SUPPLY_DESIGN.md section 5): the inside is the supply network (supplyNet.ts over the denial field and
+ * the trace of supplyField.ts). A feed route is the line of communication from the side's capital to the point over
+ * the truck grid: roads first, bridges and pontoons the only doors over a river, ground the enemy is KNOWN to deny
+ * shut, ground under his fire dear. It carries its trace (open / interdicted / cut), its neck, its alternatives
+ * (detours) and what it can pass. An ENEMY's feed route is the same over what the asking side knows of the ground
+ * (its own units deny; the enemy's stocks and orders are never read). `feedLossAt` closes the network at a point and
+ * traces again. With `SUPPLY_AB.network` (or `.field`) off the inside is stage C's: one wheeled nav path from the
+ * capital, cached SUPPLY_LINES.cacheS, no ownership or denial test.
  */
 export const SUPPLY_LINES = {
   /** A crossing, a road junction or a place within this of the route is on it (m). */
@@ -37,6 +42,16 @@ export interface FeedRoute {
   readonly crossings: readonly Crossing[];
   /** Road junctions and places on it, in order from the source. */
   readonly junctions: readonly { readonly pos: V2; readonly place: string | null }[];
+  // ---- stage D (absent with the network switched off)
+  /** The trace of the fed ground (docs/SUPPLY_DESIGN.md 5.2), the neck of the widest way to it (m) and where that is. */
+  readonly trace?: Trace;
+  readonly neckM?: number;
+  readonly neckAt?: V2 | null;
+  /** Metres of the route under known enemy fire; trucks a minute it passes (Infinity: nothing limits it). */
+  readonly fireM?: number;
+  readonly trucksPerMin?: number;
+  /** How many alternative routes (detours) exist beside it, and their lengths (m). */
+  readonly detoursM?: readonly number[];
 }
 
 export interface RouteCapacity {
@@ -87,7 +102,7 @@ function roadJunctions(world: World): V2[] {
 
 const routeCache = new WeakMap<World, Map<string, { at: number; route: FeedRoute }>>();
 
-function route(world: World, from: V2, to: V2): FeedRoute {
+function legacyRoute(world: World, from: V2, to: V2): FeedRoute {
   let m = routeCache.get(world);
   if (!m) routeCache.set(world, (m = new Map()));
   const key = `${Math.round(from.x / 40)},${Math.round(from.z / 40)}>${Math.round(to.x / 40)},${Math.round(to.z / 40)}`;
@@ -131,18 +146,65 @@ function route(world: World, from: V2, to: V2): FeedRoute {
   return out;
 }
 
-/** The road route that feeds `point` from `faction`'s capital (its stock). */
+const networkOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.network;
+
+/** Road junctions and places on a path, in order from its start (as stage C listed them). */
+function junctionsOn(world: World, path: readonly V2[]): { pos: V2; place: string | null }[] {
+  const along = (p: V2, within: number): number => {
+    let bi = -1;
+    let bd = within;
+    for (let i = 0; i < path.length; i++) { const d = dist(p, path[i]); if (d <= bd) { bd = d; bi = i; } }
+    return bi;
+  };
+  const js: { pos: V2; place: string | null; i: number }[] = [];
+  for (const j of roadJunctions(world)) { const i = along(j, SUPPLY_NET.onRouteM + SUPPLY_NET.stepM / 2); if (i >= 0) js.push({ pos: j, place: null, i }); }
+  for (const o of world.objectives) {
+    const i = along(o.pos, SUPPLY_NET.placeOnRouteM);
+    if (i < 0) continue;
+    const near = js.find((j) => dist(j.pos, o.pos) <= SUPPLY_NET.placeOnRouteM);
+    if (near) near.place = o.id;
+    else js.push({ pos: o.pos, place: o.id, i });
+  }
+  js.sort((p, q) => p.i - q.i);
+  return js.map((j) => ({ pos: j.pos, place: j.place }));
+}
+
+/** A network route in the planners' shape. */
+function shaped(world: World, subject: number, viewer: number, from: V2, to: V2, r: NetRoute, alts: readonly NetRoute[]): FeedRoute {
+  if (!r.ok) return NO_ROUTE(from, to);
+  const fd = fieldFor(world, subject, viewer);
+  const t = fd ? traceIn(fd, to) : null;
+  return {
+    ok: true, from, to, path: r.path, lengthM: r.lengthM, crossings: crossingsOn(world, r.path), junctions: junctionsOn(world, r.path),
+    trace: t ? t.trace : 'open', neckM: t ? t.neckM : SUPPLY_NET.clearCapM * 2, neckAt: t ? t.neckAt : null, fireM: r.fireM, trucksPerMin: trucksPerMin(world, r),
+    detoursM: alts.slice(1).map((a) => a.lengthM),
+  };
+}
+
+/** The line of communication that feeds `point` from `faction`'s capital. */
 export function feedRoute(world: World, faction: number, point: V2): FeedRoute {
-  return route(world, world.hqPos(faction), point);
+  if (!networkOn()) return legacyRoute(world, world.hqPos(faction), point);
+  const fd = fieldFor(world, faction, faction);
+  return shaped(world, faction, faction, world.hqPos(faction), point, capitalRoute(world, faction, fd, point), []);
+}
+
+/** The same with its detours counted (`detoursM`): up to SUPPLY_NET.altMax routes are traced (a few floods, kept with the field). */
+export function feedRoutes(world: World, faction: number, point: V2): FeedRoute[] {
+  if (!networkOn()) return [legacyRoute(world, world.hqPos(faction), point)];
+  const fd = fieldFor(world, faction, faction);
+  const rs = capitalRoutes(world, faction, fd, point);
+  return rs.length === 0 ? [NO_ROUTE(world.hqPos(faction), point)] : rs.map((r, i) => shaped(world, faction, faction, world.hqPos(faction), point, r, i === 0 ? rs : []));
 }
 
 /**
- * The route that feeds the stretch of `enemy`'s line round `point`, as `faction` can work it out from the map (the
- * enemy capital, the roads, the standing bridges). `faction` is taken so that a later inside can use what that side
- * has seen (depots, convoys).
+ * The route that feeds the stretch of `enemy`'s line round `point`, as `faction` can work it out: the map (the enemy
+ * capital, the roads, the standing bridges) and the ground `faction` knows to be denied to him (its own units and
+ * its friends'). It never reads the enemy's stocks or orders.
  */
-export function enemyFeedRoute(world: World, _faction: number, enemy: number, point: V2): FeedRoute {
-  return route(world, world.hqPos(enemy), point);
+export function enemyFeedRoute(world: World, faction: number, enemy: number, point: V2): FeedRoute {
+  if (!networkOn()) return legacyRoute(world, world.hqPos(enemy), point);
+  const fd = fieldFor(world, enemy, faction);
+  return shaped(world, enemy, faction, world.hqPos(enemy), point, capitalRoute(world, enemy, fd, point), []);
 }
 
 /** What the route can pass: its narrowest crossing sets it (crossingTable.ts); a ford passes no trucks. */
@@ -156,24 +218,33 @@ export function capacityOf(crossings: readonly Pick<Crossing, 'kind'>[]): RouteC
   let squads = Infinity;
   for (const c of crossings) {
     trucks = Math.min(trucks, c.kind === 'ford' ? 0 : truckFlowPerMin());
-    squads = Math.min(squads, 60 / CROSSING.squad.releaseS);
+    // A crossing may say how many decks it is (`decks`: a fordable stretch has one every RIVER.fordLaneM, fordDecks.ts;
+    // a pontoon is a share of one): each passes the table's squad flow. Without it: one deck. Trucks: no ford, as before.
+    const decks = Math.max(0.1, (c as { decks?: number }).decks ?? 1);
+    squads = Math.min(squads, (decks * 60) / CROSSING.squad.releaseS);
   }
   return { trucksPerMin: trucks, squadsPerMin: squads, secondsFor: (n) => (squads === Infinity ? 0 : (n / squads) * 60) };
 }
 
 /**
- * What closing the road at `at` costs the side fed along it: the summed weight of the `fed` points whose feed route
- * from `source` passes within SUPPLY_LINES.placeOnRouteM x 1.5 of `at` (a junction is worth what loses its feed
- * route if it is closed there). 0 on a map without roads.
+ * What closing the network at `at` costs the side fed from `source` (a capital): the summed weight of the `fed`
+ * points that lose their line of communication when the truck grid is shut within SUPPLY_NET.closeM of `at` and
+ * traced again (none left, or the best detour costs more than detourRatio x the route + detourSlackM). Where no road
+ * passes `at` a route simply bends round a point, so there the test is stage C's: the point's route passes within
+ * placeOnRouteM x 1.5 of `at`. `viewer`: the side that asks (what it knows of the ground is used); -1: the bare map.
  */
-export function feedLossAt(world: World, source: V2, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[]): number {
-  let lost = 0;
-  for (const p of fed) {
-    if (p.weight <= 0) continue;
-    const r = route(world, source, p.pos);
-    if (r.ok && distToRoute(r, at) <= SUPPLY_LINES.placeOnRouteM * 1.5) lost += p.weight;
+export function feedLossAt(world: World, source: V2, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[], viewer = -1): number {
+  const subject = networkOn() ? world.factions.findIndex((f) => dist(world.hqPos(f.id), source) < 1) : -1;
+  if (subject < 0) {
+    let lost = 0;
+    for (const p of fed) {
+      if (p.weight <= 0) continue;
+      const r = legacyRoute(world, source, p.pos);
+      if (r.ok && distToRoute(r, at) <= SUPPLY_LINES.placeOnRouteM * 1.5) lost += p.weight;
+    }
+    return lost;
   }
-  return lost;
+  return lossIfClosed(world, subject, fieldFor(world, subject, viewer), at, fed);
 }
 
 /** Where the route can be cut: its crossings, junctions and places, nearest the fed point first. */
@@ -196,7 +267,5 @@ export function vulnerablePoints(r: FeedRoute): VulnerablePoint[] {
 
 /** Distance from `p` to the route (Infinity when there is none). */
 export function distToRoute(r: FeedRoute, p: V2): number {
-  let bd = Infinity;
-  for (const q of r.path) bd = Math.min(bd, dist(p, q));
-  return bd;
+  return routeDist(r.path, p);
 }

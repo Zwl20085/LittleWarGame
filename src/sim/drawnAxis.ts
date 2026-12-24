@@ -18,10 +18,12 @@ import { issueFrontOrder, newFront } from './fronts';
  *   blocked  no progress for `stallS` (reason `stalled`); it goes on when the advance moves again;
  *   done     the body stands on the objective and no known enemy is on it; the units go back to their owners;
  *   failed   the force is spent (`lost`), none could reach the axis (`unreachable`), or it was recalled.
- * No new attack AI: the units carry the binding manual orders the player's own attack-move gives (behavior.runManual:
- * move-and-hold to assemble, attack-move legs to advance), so the one reflex ladder, fire groups and close assault
- * apply unchanged. A binding order does not change a unit's owner: its front / task keeps it on its roll and gets it
- * back when the axis ends (`release`). The same `openAxisTask` serves the player's command and an AI planner.
+ * Two modes, one task shape (`openAxisTask` serves both):
+ *   the PLAYER's arrow (`manual: true`)  a party too (owner `arrow`, DRAWN_AB.arrowParty), under the one ladder;
+ *     with the switch off, the 6.0 stage B way: binding manual orders (behavior.runManual: move-and-hold to assemble,
+ *     attack-move legs to advance), which return before the reflex ladder (no fire groups, close assault, breach);
+ *   every planner's axis (`manual: false`)  the party described below.
+ * Neither changes a unit's home front: it gets the unit back when the axis ends (`release`).
  * 6.0 P1 (docs/AI_DESIGN.md): an axis that is NOT the player's (`manual: false`: the HQ's axes, the arms of a pincer,
  * a counter-stroke) gives no manual orders. Its force is a PARTY (frontref.ts): the task carries a Front object of its
  * own (`Task.party`, not on the faction's roll) and the ONE front planner plans it (fronts.planParty, every front
@@ -80,9 +82,11 @@ export interface AxisSpec {
 
 /** What the axis ordered of a unit: its slot at the tail and its legs. Sim-side; a unit carries one at most. */
 interface Rec { readonly taskId: number; slot: V2; legs: V2[]; arrived: boolean }
-const byIntent = (t: Task): boolean => t.manual === false;
-const ownerOf = (t: Task): 'axis' | 'counter' => t.mission ?? 'axis';
+/** Carried out by intents and a party (every planner's axis; the player's arrow too, DRAWN_AB.arrowParty), not by manual orders. */
+const byIntent = (t: Task): boolean => t.manual === false || !!t.party;
+const ownerOf = (t: Task): 'axis' | 'counter' | 'arrow' => t.mission ?? 'axis';
 onRelease('axis', (u: Unit) => { recs.delete(u); setParty(u, null); });
+onRelease('arrow', (u: Unit) => { recs.delete(u); setParty(u, null); });
 onRelease('counter', (u: Unit) => { recs.delete(u); setParty(u, null); });
 const recs = new WeakMap<Unit, Rec>();
 
@@ -163,6 +167,8 @@ function assemble(world: World, t: Task, units: readonly Unit[], tail: V2): Unit
     if (!slot) continue;
     if (byIntent(t)) {
       // A mission's unit: an intent, not an order. One that a mission of higher priority holds does not come.
+      // (the player's arrow is the player's new order to it: its direct order ends and whatever mission held it is told)
+      if (t.manual) { playerTakes(u); u.manual = null; u.queue = []; }
       if (!transfer(u, { owner: ownerOf(t), missionId: t.id, goal: slot, stance: 'march', mayHalt: 'bounds', successM: AXIS.formR }, ownerOf(t))) continue;
       recs.set(u, { taskId: t.id, slot, legs: [], arrived: false });
       if (u.behavior === 'rally') u.behavior = 'advance';
@@ -206,9 +212,10 @@ export function openAxisTask(world: World, f: Faction, spec: AxisSpec): { ok: tr
   const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: units.length, owner: 'hq' }, world.time);
   t.axis = pts;
   t.manual = spec.manual;
-  if (!spec.manual) {
-    t.mission = spec.mission ?? 'axis';
-    t.press = !!spec.press;
+  if (!spec.manual || DRAWN_AB.arrowParty) {
+    // (the player's arrow: owner `arrow`, above every planner and below a direct order; it goes in as an assault)
+    t.mission = spec.manual ? 'arrow' : spec.mission ?? 'axis';
+    t.press = spec.manual ? true : !!spec.press;
     if (spec.shoulderOf !== undefined) { t.shoulderOf = spec.shoulderOf; t.defensive = true; }
     t.leg = 1;
     t.party = makeParty(world, f, t, pts[0], pts[1]);
@@ -266,6 +273,72 @@ function end(world: World, f: Faction, t: Task, state: 'done' | 'failed', reason
   t.reviewAt = world.time + AXIS.keepS;
   setTask(t, state, reason);
   world.note(f.id, state === 'done' ? 'log.axisDone' : 'log.axisFailed', { n: t.id, why: reason }, state === 'done' ? 'info' : 'warn');
+}
+
+/**
+ * The operation gives a live party a new last point (the inner ring of a closed pincer turns on the pocket; an
+ * exploitation goes on): the axis is lengthened and the party aimed at it. False: no such live intent-mode axis.
+ */
+export function extendAxis(world: World, f: Faction, taskId: number, point: V2, opts: { press?: boolean; tempo?: 'deliberate' | 'fast'; via?: V2 | null } = {}): boolean {
+  const t = f.command.tasks.list.find((x) => x.id === taskId && x.kind === 'axis');
+  if (!t || taskOver(t) || !t.party || !t.axis || t.state === 'forming') return false;
+  const nav = world.nav(false, 35);
+  const p = nav.nearestPassable(point, 80);
+  if (!p) return false;
+  const via = opts.via ? nav.nearestPassable(opts.via, 80) : null;
+  const from = t.axis.length;
+  t.axis = [...t.axis, ...(via ? [{ x: via.x, z: via.z }] : []), { x: p.x, z: p.z }];
+  (t as { pos: V2 | null }).pos = { x: p.x, z: p.z };
+  t.leg = from;
+  if (opts.press !== undefined) t.press = opts.press;
+  if (opts.tempo) t.tempo = opts.tempo;
+  t.bestM = 1e9;
+  t.progressAt = world.time;
+  const live = forceOf(world, t).filter((u) => ours(u, t));
+  for (const u of live) { const r = recs.get(u); if (r) r.arrived = false; }
+  aimParty(world, f, t, live);
+  if (t.state === 'blocked') setTask(t, 'active');
+  return true;
+}
+
+/**
+ * ALL-ROUND DEFENCE (a pocket: pocketCommand.ts). The party of `taskId` stands in a ring round `centre`, every unit
+ * facing outward, from now on (no assembly: they are where they are); `null` ends the ring (the party is planned as
+ * any other again). A ring is a standing party: never done, never stalled; its operation ends it.
+ */
+export function standRing(world: World, f: Faction, taskId: number, ring: { centre: V2; r: number } | null): boolean {
+  const t = f.command.tasks.list.find((x) => x.id === taskId && x.kind === 'axis');
+  if (!t || taskOver(t) || !t.party) return false;
+  t.ring = ring ? { centre: { ...ring.centre }, r: ring.r } : undefined;
+  t.defensive = !!ring;
+  if (ring && t.state === 'forming') {
+    t.hold = false;
+    startParty(world, f, t, forceOf(world, t).filter((u) => ours(u, t)));
+    t.progressAt = world.time;
+    setTask(t, 'active');
+  }
+  return true;
+}
+
+/** The ring's places: the units in the order of their bearing from the centre, evenly round it, each on ground it can stand on. */
+function planRing(world: World, t: Task, s: Front, units: readonly Unit[]): void {
+  const ring = t.ring!;
+  const nav = world.nav(false, 35);
+  const by = [...units].sort((a, b) => Math.atan2(a.pos.z - ring.centre.z, a.pos.x - ring.centre.x) - Math.atan2(b.pos.z - ring.centre.z, b.pos.x - ring.centre.x) || a.id - b.id);
+  const a0 = by.length > 0 ? Math.atan2(by[0].pos.z - ring.centre.z, by[0].pos.x - ring.centre.x) : 0;
+  s.mode = 'hold';
+  s.posture = 'hold';
+  s.front = { ...ring.centre };
+  by.forEach((u, i) => {
+    const a = a0 + (i / by.length) * Math.PI * 2;
+    const want = { x: ring.centre.x + Math.cos(a) * ring.r, z: ring.centre.z + Math.sin(a) * ring.r };
+    const p = nav.nearestPassable(want, 40) ?? ring.centre;
+    const goal = { x: p.x, z: p.z };
+    s.slots[u.id] = goal;
+    const r = recs.get(u);
+    if (r) r.slot = goal;
+    if (u.intent) Object.assign(u.intent, { goal, stance: 'hold', mayHalt: 'free', successM: AXIS.slotR, facing: a, tempo: 'deliberate' });
+  });
 }
 
 /** The body goes: attack-move legs along the axis, group slots at every point (the block keeps its shape). */
@@ -332,9 +405,14 @@ function stepTask(world: World, f: Faction, t: Task): void {
     }
   }
   // A standing party (a shoulder, a block: `shoulderOf`) is never done: its operation ends it. It does not stall either.
-  if (t.shoulderOf !== undefined) { if (t.state === 'blocked') setTask(t, 'active'); t.progressAt = world.time; return; }
+  if (t.shoulderOf !== undefined || t.ring) { if (t.state === 'blocked') setTask(t, 'active'); t.progressAt = world.time; return; }
   const near = live.filter((u) => recs.get(u)!.arrived || dist(u.pos, obj) <= AXIS.doneR + 12 * Math.sqrt(live.length)).length;
-  if (near >= live.length * AXIS.doneShare && !enemyNear(world, f.id, obj, AXIS.clearR)) return end(world, f, t, 'done', '');
+  if (near >= live.length * AXIS.doneShare && !enemyNear(world, f.id, obj, AXIS.clearR)) {
+    // (an arm its operation has a sequel for stays on its objective and says so: `stay`, `reached`)
+    if (t.stay) { t.reached = true; t.progressAt = world.time; return; }
+    return end(world, f, t, 'done', '');
+  }
+  t.reached = false;
   // (an arm its operation has halted to consolidate is not stalled)
   if (t.defensive) { t.progressAt = world.time; return; }
   const mean = live.reduce((s, u) => s + dist(u.pos, obj), 0) / live.length;
@@ -394,6 +472,7 @@ export function planParties(world: World, f: Faction, plan: (world: World, f: Fa
     if (taskOver(t)) continue;
     const units = forceOf(world, t).filter((u) => ours(u, t));
     for (const u of units) { setParty(u, s); if (u.behavior === 'rally') u.behavior = 'advance'; }
+    if (t.ring) { planRing(world, t, s, units); continue; }
     if (t.state === 'forming') {
       // Assembling: every unit on its slot at the tail (the block the body sets out in).
       for (const u of units) { const r = recs.get(u); if (r) s.slots[u.id] = r.slot; }

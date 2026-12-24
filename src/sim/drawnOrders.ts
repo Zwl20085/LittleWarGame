@@ -15,7 +15,8 @@ import type { V2 } from './vec';
  */
 
 /** Switches: the works planner, manning of drawn lines through the zone rule (structures.inFrontZone), the axis tasks. */
-export const DRAWN_AB = { lines: true, man: true, axes: true };
+/** `arrowParty`: the player's drawn arrow is carried out as a party under the one ladder (drawnAxis.ts); off: by manual orders, as in 6.0 stage B. */
+export const DRAWN_AB = { lines: true, man: true, axes: true, arrowParty: true };
 
 export const DRAWN = {
   /** A drawn line: shortest and longest (m, along the polyline), most vertices. */

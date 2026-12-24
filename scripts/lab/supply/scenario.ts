@@ -7,7 +7,7 @@ import { choice, known, numberOf, obj, type Obj } from '../core/parse';
  * truck fleet and the sim's own convoy logic. Places are in metres from the capital: x east along the main road,
  * z across it.
  */
-export const RIVERS = ['none', 'bridge'] as const;
+export const RIVERS = ['none', 'bridge', 'two-bridges'] as const;
 
 export interface FrontSpec {
   /** Unit id -> how many. They stand in a block `widthM` wide (z) whose rear rank is at `x`, `gapM` apart. */
@@ -20,16 +20,28 @@ export interface FrontSpec {
   readonly ammo: number;
   /** Share of a full load every unit of the front uses up per minute (a fight that goes on), 0: none. */
   readonly burnPerMin: number;
+  /** 6.0 stage D: the front is a PARTY (an arm of an operation: its units carry an axis intent, so supply feeds it as its own mission); from `advanceFromS` it goes east `advanceM` at `advanceSpeed` m/s. */
+  readonly party: boolean;
+  readonly advanceM: number;
+  readonly advanceFromS: number;
+  readonly advanceSpeed: number;
 }
 
 /** Enemy units standing in a block round a point (for a contested crossing). */
-export interface EnemySpec { readonly units: Readonly<Record<string, number>>; readonly x: number; readonly z: number }
+export interface EnemySpec {
+  readonly units: Readonly<Record<string, number>>; readonly x: number; readonly z: number;
+  /** 6.0 stage D: they appear at `atS` (0: from the start); in a north-south line `lineM` long (0: a block), or on a ring of radius `ringM` round the point with a gap of `gapDeg` degrees toward the capital (closed at `closeAtS`, 0: never). */
+  readonly atS: number; readonly lineM: number; readonly ringM: number; readonly gapDeg: number; readonly closeAtS: number;
+}
 
 export interface Scenario extends BaseScenario {
-  /** bridge: a river crosses the main road `riverX` m from the capital, `riverM` wide; the road's bridge is the only way over. */
+  /** bridge: a river crosses the main road `riverX` m from the capital, `riverM` wide; the road's bridge is the only way over. two-bridges: a second road leaves the main road 300 m before the river, crosses it `bridge2Z` m to the side and joins it again 300 m beyond. */
   readonly river: (typeof RIVERS)[number];
   readonly riverX: number;
   readonly riverM: number;
+  readonly bridge2Z: number;
+  /** The main road's bridge is blown at this second (0: never). */
+  readonly blowAtS: number;
   readonly durationS: number;
   /** Army scale of the match (truck load, hand-over rates and area caps scale with it); 0: as shipped. */
   readonly armyScale: number;
@@ -40,10 +52,10 @@ export interface Scenario extends BaseScenario {
 }
 
 export const LIMITS = { maxUnits: 480, maxX: 3400, maxZ: 800 } as const;
-const DEFAULTS = { river: 'none', riverX: 600, riverM: 40, durationS: 420, armyScale: 0, widthM: 200, gapM: 10, ammo: 0.6, burnPerMin: 0 } as const;
-const KEYS = new Set([...BASE_KEYS, 'river', 'riverX', 'riverM', 'durationS', 'armyScale', 'trucks', 'fronts', 'enemy']);
-const FRONT_KEYS = new Set(['units', 'x', 'z', 'widthM', 'gapM', 'ammo', 'burnPerMin']);
-const ENEMY_KEYS = new Set(['units', 'x', 'z']);
+const DEFAULTS = { river: 'none', riverX: 600, riverM: 40, bridge2Z: 400, durationS: 420, armyScale: 0, widthM: 200, gapM: 10, ammo: 0.6, burnPerMin: 0 } as const;
+const KEYS = new Set([...BASE_KEYS, 'river', 'riverX', 'riverM', 'bridge2Z', 'blowAtS', 'durationS', 'armyScale', 'trucks', 'fronts', 'enemy']);
+const FRONT_KEYS = new Set(['units', 'x', 'z', 'widthM', 'gapM', 'ammo', 'burnPerMin', 'party', 'advanceM', 'advanceFromS', 'advanceSpeed']);
+const ENEMY_KEYS = new Set(['units', 'x', 'z', 'atS', 'lineM', 'ringM', 'gapDeg', 'closeAtS']);
 
 function unitsOf(v: unknown, data: GameData, at: string): Record<string, number> {
   const units: Record<string, number> = {};
@@ -63,13 +75,17 @@ function front(v: unknown, data: GameData, at: string): FrontSpec {
     units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at),
     widthM: numberOf(o, 'widthM', DEFAULTS.widthM, 20, 1400, at), gapM: numberOf(o, 'gapM', DEFAULTS.gapM, 4, 60, at),
     ammo: numberOf(o, 'ammo', DEFAULTS.ammo, 0, 1, at), burnPerMin: numberOf(o, 'burnPerMin', DEFAULTS.burnPerMin, 0, 2, at),
+    party: o.party === true || numberOf(o, 'advanceM', 0, 0, 3000, at) > 0, advanceM: numberOf(o, 'advanceM', 0, 0, 3000, at), advanceFromS: numberOf(o, 'advanceFromS', 0, 0, 1200, at), advanceSpeed: numberOf(o, 'advanceSpeed', 1.2, 0.2, 10, at),
   };
 }
 
 function enemy(v: unknown, data: GameData, at: string): EnemySpec {
   const o = obj(v, at);
   known(o, ENEMY_KEYS, at);
-  return { units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at) };
+  return {
+    units: unitsOf(o.units, data, at), x: numberOf(o, 'x', NaN, 300, LIMITS.maxX, at), z: numberOf(o, 'z', 0, -LIMITS.maxZ, LIMITS.maxZ, at),
+    atS: numberOf(o, 'atS', 0, 0, 1200, at), lineM: numberOf(o, 'lineM', 0, 0, 2000, at), ringM: numberOf(o, 'ringM', 0, 0, 800, at), gapDeg: numberOf(o, 'gapDeg', 0, 0, 180, at), closeAtS: numberOf(o, 'closeAtS', 0, 0, 1200, at),
+  };
 }
 
 export const countOf = (u: Readonly<Record<string, number>>): number => Object.values(u).reduce((a, b) => a + b, 0);
@@ -81,7 +97,7 @@ export function parseScenario(raw: unknown, data: GameData, group = 'file'): Sce
   if (!Array.isArray(o.fronts) || o.fronts.length === 0) throw new Error(`${base.id}.fronts: expected a list of fronts`);
   if (o.enemy !== undefined && !Array.isArray(o.enemy)) throw new Error(`${base.id}.enemy: expected a list`);
   const sc: Scenario = {
-    ...base, river: choice(o, 'river', DEFAULTS.river, RIVERS, base.id), riverX: numberOf(o, 'riverX', DEFAULTS.riverX, 350, LIMITS.maxX, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id),
+    ...base, river: choice(o, 'river', DEFAULTS.river, RIVERS, base.id), riverX: numberOf(o, 'riverX', DEFAULTS.riverX, 350, LIMITS.maxX, base.id), riverM: numberOf(o, 'riverM', DEFAULTS.riverM, 12, 120, base.id), bridge2Z: numberOf(o, 'bridge2Z', DEFAULTS.bridge2Z, -700, 700, base.id), blowAtS: numberOf(o, 'blowAtS', 0, 0, 1200, base.id),
     durationS: numberOf(o, 'durationS', DEFAULTS.durationS, 30, 1200, base.id), armyScale: numberOf(o, 'armyScale', DEFAULTS.armyScale, 0, 100, base.id), trucks: numberOf(o, 'trucks', NaN, 1, 120, base.id),
     fronts: o.fronts.map((f, i) => front(f, data, `${base.id}.fronts[${i}]`)), enemy: ((o.enemy as unknown[] | undefined) ?? []).map((e, i) => enemy(e, data, `${base.id}.enemy[${i}]`)),
   };

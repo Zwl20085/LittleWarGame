@@ -1,10 +1,12 @@
+import { freeForWorks, takeNamed } from './unitIntent';
 import { threatAsksDemolition } from './defenceTable';
 import { destroyBridge } from './bridgeDamage';
 import { routeUsesSpan } from './bridgeCut';
 import { bridgesBlockMovement, isDown, ledger } from './bridgeLedger';
 import { onRepairDuty } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
-import { attackAxes, polyDist } from './drawnOrders';
+import { polyDist } from './drawnOrders';
+import { distToRoute, feedRoute, SUPPLY_LINES } from './supplyLines';
 import { trySpend } from './economy';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB } from './engineerTable';
@@ -215,11 +217,14 @@ function assignWorker(world: World, i: number, c: Charge, at: V2): void {
   let bd = Infinity;
   for (const u of world.unitsOf(c.owner)) {
     if (!fit(u, c.owner, at) || onTransportJob(world, u) || onRepairDuty(world, u)) continue;
+    // One owner (unitIntent.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
+    if (!c.hands.includes(u.id) && !freeForWorks(u)) continue;
     // Named engineers first, then free ones, then those on a works job.
     const d = dist(u.pos, at) + (c.hands.includes(u.id) ? 0 : 1e6) + (jobOf(world, u) !== null ? 1e5 : 0);
     if (d < bd) { bd = d; best = u; }
   }
   if (!best) return;
+  takeNamed(best);
   dropJob(best);
   c.worker = best.id;
   setDuty(best, 'demolition', i, world.time);
@@ -329,9 +334,12 @@ export function attackOver(f: Faction, s: BridgeSite, near: V2, far: V2): boolea
     if (dist(fr.front, s) > A.attackM) continue;
     if (dist(fr.targetPos, far) < dist(fr.targetPos, near)) return true;
   }
-  for (const a of attackAxes(f)) {
-    if (a.state === 'done' || a.state === 'failed' || a.points.length < 2) continue;
-    if (polyDist(s, a.points) <= A.attackM) return true;
+  // A live axis: the way its plan was contracted for goes over this span (sectorAxis.routeContract keeps it on the
+  // task; the deck its vehicles wait for counts too); an axis with no contracted route (the player's arrow): its drawn line near it.
+  for (const t of f.command.tasks.list) {
+    if (t.kind !== 'axis' || t.state === 'done' || t.state === 'failed' || !t.axis || t.axis.length < 2) continue;
+    if (t.route && t.route.length >= 2) { if (polyDist(s, t.route) <= s.length / 2 + A.routeM) return true; }
+    else if (polyDist(s, t.axis) <= A.attackM) return true;
   }
   return false;
 }
@@ -354,9 +362,18 @@ export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V
     if (u.def.id === 'supply_truck' && u.hp > 0 && u.dest && u.path.length > u.pathIdx && routeUsesSpan(u, s)) { used = true; break; }
   }
   if (!used) {
+    // The one supply-line interface (supplyLines.feedRoute): an own place, or the head of a live operation, whose
+    // feed route from the capital passes this span. (Places within farHoldM beyond it on a map without roads, as before.)
+    const roads = world.map.roads.length > 0;
+    const beyond = (p: V2): boolean => dist(p, s) <= SUPPLY_ROUTE.farHoldM && dist(p, far) < dist(p, near);
+    // (a place no road route reaches is judged by where it lies, as on a map without roads)
+    const fedOver = (p: V2): boolean => { const r = feedRoute(world, f.id, p); return r.ok ? distToRoute(r, s) <= s.length / 2 + SUPPLY_LINES.onRouteM : beyond(p); };
     for (const o of world.objectives) {
-      if (o.owner !== f.id || dist(o.pos, s) > SUPPLY_ROUTE.farHoldM) continue;
-      if (dist(o.pos, far) < dist(o.pos, near)) { used = true; break; }
+      if (o.owner !== f.id) continue;
+      if (roads ? fedOver(o.pos) : beyond(o.pos)) { used = true; break; }
+    }
+    if (!used && roads) for (const t of f.command.tasks.list) {
+      if (t.kind === 'axis' && t.state !== 'done' && t.state !== 'failed' && t.pos && fedOver(t.pos)) { used = true; break; }
     }
   }
   if (!used) return false;

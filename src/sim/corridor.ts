@@ -128,6 +128,8 @@ export const BRIDGE_CHOICE = {
   fordExposure: 1.25,
   /** A ford's deck may cost up to this x the way over the route's own deck (CORRIDOR.maxDetour for a bridge): a wide ford down the river takes the foot off a loaded bridge. */
   fordMaxDetour: 1.5,
+  /** The queue before a unit at its deck is counted this far back from the deck (m). */
+  aheadMaxM: 400,
   /** The way to a ford's deck goes by the bank fordBankM short of its near end; within fordNearM of that point the unit is sent over. */
   fordBankM: 12,
   fordNearM: 30,
@@ -192,6 +194,21 @@ function deckLoad(world: World, u: Unit, bi: number): number {
   return n + gateQueued(world, u.owner, bi, alongDeck(b, u.pos) >= 0 ? 1 : -1);
 }
 
+/** Friendly movers of `u`'s class nearer deck `bi` than `u` is (within BRIDGE_CHOICE.aheadMaxM) and bound for it: the queue `u` stands in. */
+function queueAhead(world: World, u: Unit, bi: number, b: Deck): number {
+  const own = dist(u.pos, b);
+  const veh = u.def.kind === 'vehicle';
+  const near = world.spatial.queryOwners(b.x, b.z, Math.min(own, BRIDGE_CHOICE.aheadMaxM), 1 << u.owner, scratch);
+  let n = 0;
+  for (let i = 0; i < near.length; i++) {
+    const o = near[i];
+    if (o.id === u.id || o.hp <= 0 || (o.def.kind === 'vehicle') !== veh || o.path.length <= o.pathIdx || dist(o.pos, b) >= own) continue;
+    const rd = routeDeck.get(o);
+    if (rd === undefined || (rd === bi && !!o.dest && opposite(b, o.pos, o.dest))) n++;
+  }
+  return n;
+}
+
 /** Via point past the far end of deck `b` on the goal's side. */
 function pastDeck(b: Deck, dest: V2): V2 {
   const s = Math.sign(alongDeck(b, dest)) || 1;
@@ -218,7 +235,9 @@ export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
  * from (lab stretch-foot-60: squads chose the ford and none waded).
  */
 function deckVia(world: World, u: Unit, id: number, b: Deck, dest: V2): V2 {
-  if (!isFord(id)) return pastDeck(b, dest);
+  // Not under a crossing gate: the gate stages the unit on the bank itself and sends it over (fordDecks51: the bank
+  // point drew the whole storm to one spot before its slots, last across 188 -> 227 s).
+  if (!isFord(id) || gated(world, u)) return pastDeck(b, dest);
   const s = Math.sign(alongDeck(b, dest)) || 1;
   const r = b.length / 2 + BRIDGE_CHOICE.fordBankM;
   const near = { x: b.x - Math.cos(b.angle) * r * s, z: b.z - Math.sin(b.angle) * r * s };
@@ -248,12 +267,18 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
   const base = proxy(usedDeck, used);
   let best = used;
   let bestScore = scoreOf(base, deckLoad(world, u, used)) * (1 - margin);
+  // The queue before `u` at its own deck, whatever its length (deckLoad looks loadR round the deck: a column's tail is not in it).
+  let aheadN = -1;
+  const ahead = (): number => (aheadN >= 0 ? aheadN : (aheadN = queueAhead(world, u, used, usedDeck)));
   for (let k = 0; k < bs.length + fs.length; k++) {
     const i = k < bs.length ? k : FORD_DECKS.idBase + k - bs.length;
     const b = k < bs.length ? bs[k] : fs[k - bs.length];
     if (i === used || !opposite(b, u.pos, dest) || !nav.walkableXZ(b.x, b.z)) continue;
     const c = proxy(b, i);
     if (c > (timed ? BRIDGE_CHOICE.gateMaxDetour : isFord(i) ? BRIDGE_CHOICE.fordMaxDetour : CORRIDOR.maxDetour) * base) continue;
+    // 6.0: a ford is taken off a bridge only when the wait there is longer than the wading costs (way and water at the
+    // unit's speed against the queue ahead at deckFlowS a squad; lab stretch-foot-120 measured 2.1 s a unit at scale 3); the weighting below then picks among what is left.
+    if (isFord(i) && !isFord(used) && c / speed >= (base / speed + (ahead() * BRIDGE_CHOICE.deckFlowS) / moveScale(world)) * (1 - margin)) continue;
     const score = scoreOf(c, deckLoad(world, u, i));
     if (score < bestScore) { best = i; bestScore = score; }
   }

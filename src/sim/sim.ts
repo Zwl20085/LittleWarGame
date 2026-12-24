@@ -49,6 +49,8 @@ import { tankDesantTick } from './tankDesant';
 import { transportSecond } from './transportjobs';
 import { canSpot, observerOf } from './terrainrules';
 import { newUpgradeState, upgradeSecond } from './upgrades';
+import { linkedAt, supplyFieldTick } from './supplyField';
+import { SUPPLY_AB } from './supplyTable';
 
 export interface Match {
   readonly world: World;
@@ -360,9 +362,17 @@ function economySecond(match: Match): void {
   }
 }
 
-/** A node pays only if it is inside our own ground control (or next to the city) — a cut-off point earns nothing. */
+/**
+ * A node pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
+ * connected = the supply trace reaches it: a way from the capital over ground the enemy is not known to deny
+ * (supplyField.linkedAt). The capital's cut-off ring (capitalCutOff.ts) asks the same question of its exits, so an
+ * encircled capital is a case of the trace. With `SUPPLY_AB.inSupply` off: the 5.x test of the one cell of the
+ * ground-control field.
+ */
 function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean {
-  return match.front.ownerAt(p) === f || dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m;
+  if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m) return true;
+  if (SUPPLY_AB.field && SUPPLY_AB.inSupply) return linkedAt(match.world, f, p);
+  return match.front.ownerAt(p) === f;
 }
 
 /** Convoy chains for display: each truck links back to its depot or forward to its supply point. */
@@ -468,6 +478,7 @@ export function step(match: Match): void {
     updateVisibility(world);
     updateInfiltration(world); // 3.0 zone of control, contacts, rear reports (infiltration.ts)
   }
+  supplyFieldTick(world); // 6.0 stage D: the denial field and the supply trace, one faction per slot (supplyField.ts)
   if (world.tick % (2 * hz) === 0) {
     match.supplyNodes = world.factions.map((f) => (f.alive ? convoyNodes(world, f.id) : []));
   }

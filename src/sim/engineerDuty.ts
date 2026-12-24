@@ -1,5 +1,6 @@
 import type { EngineerJobKind } from './engineerTable';
 import type { Unit } from './types';
+import { endWorks, holdWorks, onWorksRelease } from './unitIntent';
 
 /**
  * 6.0 stage C: the errands an engineer holds outside the works planners' job list (structures.ts jobs): laying
@@ -22,11 +23,16 @@ export const DUTY_HOLD_S = 4;
 
 export function setDuty(u: Unit, kind: EngineerDuty['kind'], target: number, now: number): void {
   duties.set(u, { kind, target, until: now + DUTY_HOLD_S });
+  // One owner per unit (unitIntent.ts): an engineer on a crossing errand is nobody's to take but a counter-stroke's, the home guard's or the player's.
+  holdWorks(u, 'crossing', now + DUTY_HOLD_S);
 }
 
 export function clearDuty(u: Unit): void {
   duties.delete(u);
+  endWorks(u, 'crossing');
 }
+// A higher owner took the engineer: its errand is over at once (its planner names another at its next look).
+onWorksRelease((u: Unit) => { duties.delete(u); });
 
 /** The unit's live duty (null: none, or lapsed). */
 export function dutyOf(u: Unit, now: number): EngineerDuty | null {

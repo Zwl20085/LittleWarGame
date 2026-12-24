@@ -1,3 +1,5 @@
+import { longRouteSlopeDeg } from './march';
+import { setOwnClock } from './unitIntent';
 import { AI, FRONTLINE } from './config';
 import { hostileMask } from './spatial';
 import { crossings, defensivePosition, firstCrossing, lineSlot, nearestFeature, threatCentre, unitDepthRank } from './terrainai';
@@ -308,7 +310,7 @@ function orderedAssault(world: World, f: Faction, s: Front, units: Unit[]): void
 export const orderedTarget = (s: Front): boolean => s.order.kind !== 'auto';
 
 /** 3.0 (soak: a tank sat 3 min on a rally point on a 23° forest slope): rally points stand on ground vehicles can reach. */
-export const rallyPoint = (world: World, p: V2): V2 => world.nav(true, 15).nearestPassable(p, 150) ?? p;
+export const rallyPoint = (world: World, p: V2): V2 => world.nav(true, longRouteSlopeDeg(world)).nearestPassable(p, 150) ?? p;
 
 
 function knownEnemyStrength(world: World, f: number, at: V2, r: number): number {
@@ -423,6 +425,7 @@ export function frontGroups(world: World, f: Faction): Map<number, Unit[]> {
  * faction-wide passes run with chunk 0; no chunk = every front now (tests, tools).
  */
 export function thinkFronts(world: World, f: Faction, chunk?: number): void {
+  setOwnClock(world.time);
   const per = world.data.rules.fronts.fronts_per_think_tick;
   if (chunk !== undefined && chunk > 0 && chunk * per >= f.fronts.length) return;
   const hq = world.hqPos(f.id);

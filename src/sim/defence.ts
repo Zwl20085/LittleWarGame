@@ -1,3 +1,4 @@
+import { routeContract } from './sectorAxis';
 import { cancelAxisTask, openAxisTask } from './drawnAxis';
 import { createDefenceBoard, DEFENCE, DEFENCE_AB, type DefenceBoard, type OpReserve, type ThreatRecord } from './defenceTable';
 import { groupGoals } from './groupOrder';
@@ -227,6 +228,11 @@ export function detect(world: World, f: Faction, b: SectorBoard, dealt: boolean)
     for (const s of ss) if (lanes.get(s.id)!.lead < lanes.get(leadS.id)!.lead) leadS = s;
     const lead = lanes.get(leadS.id)!.lead;
     t.leadPos = lanes.get(leadS.id)!.leadPos;
+    // The way its head is going (for the pincer's converging test): from where the head was headStepM ago.
+    if (t.leadPos) {
+      if (!t.headFrom) t.headFrom = { ...t.leadPos };
+      else if (dist(t.headFrom, t.leadPos) >= DEFENCE.headStepM) { t.headDir = Math.atan2(t.leadPos.z - t.headFrom.z, t.leadPos.x - t.headFrom.x); t.headFrom = { ...t.leadPos }; }
+    }
     if (lead < t.lead - DEFENCE.counterStallM) { t.lead = lead; t.leadAt = now; }
     if (p0 >= 0) {
       // (contiguous: everything between the first and the last that gave way)
@@ -299,11 +305,24 @@ const lowSince = new WeakMap<ThreatRecord, number>();
 
 // ---------------------------------------------------------------- the pincer
 
+/** Do the heads of two penetrations go toward each other (each at least DEFENCE.convergeCos along the line to the other's head)? */
+export function converging(a: Pick<ThreatRecord, 'leadPos' | 'headDir'>, c: Pick<ThreatRecord, 'leadPos' | 'headDir'>): boolean {
+  if (!a.leadPos || !c.leadPos || a.headDir === undefined || c.headDir === undefined) return false;
+  const d = dist(a.leadPos, c.leadPos);
+  if (d < 1) return true;
+  const vx = (c.leadPos.x - a.leadPos.x) / d;
+  const vz = (c.leadPos.z - a.leadPos.z) / d;
+  return Math.cos(a.headDir) * vx + Math.sin(a.headDir) * vz >= DEFENCE.convergeCos && -(Math.cos(c.headDir) * vx + Math.sin(c.headDir) * vz) >= DEFENCE.convergeCos;
+}
+
 /** Two confirmed threats on one line are one pincer: warn, and take the salient between them back before the neck closes. */
 function pincer(world: World, f: Faction, d: DefenceBoard, list: readonly Sector[], dealt: boolean): void {
   const now = world.time;
   // (each a penetration: a mass that only stands opposite is not an arm)
-  const live = d.threats.filter((t) => t.confirmedAt > 0 && t.pocket.length > 0 && t.depthM >= DEFENCE.pincerArmDepthM);
+  // BY CONVERGING DIRECTION too: two shallower penetrations (convergeDepthShare of the depth) whose heads turn toward
+  // each other are a pincer before either is deep.
+  const live = d.threats.filter((t) => t.confirmedAt > 0 && t.pocket.length > 0 && t.depthM >= DEFENCE.pincerArmDepthM * DEFENCE.convergeDepthShare);
+  const deep = (t: ThreatRecord): boolean => t.depthM >= DEFENCE.pincerArmDepthM;
   const at = (t: ThreatRecord): number => list.findIndex((s) => s.id === t.centre);
   let pair: [ThreatRecord, ThreatRecord] | null = null;
   const cur = d.pincer;
@@ -319,7 +338,11 @@ function pincer(world: World, f: Faction, d: DefenceBoard, list: readonly Sector
     const ic = at(c);
     if (ia < 0 || ic < 0 || Math.abs(ia - ic) < 2 || Math.floor(list[ia].ord / 1e6) !== Math.floor(list[ic].ord / 1e6)) continue;
     const apart = dist(list[ia].standMid, list[ic].standMid);
-    if (apart >= DEFENCE.pincerMinApartM && apart <= DEFENCE.pincerMaxApartM) pair = ia < ic ? [a, c] : [c, a];
+    if (apart < DEFENCE.pincerMinApartM || apart > DEFENCE.pincerMaxApartM) continue;
+    const conv = converging(a, c);
+    if (!(deep(a) && deep(c)) && !conv) continue;
+    if (conv) countSector('pincerSeen:converging');
+    pair = ia < ic ? [a, c] : [c, a];
   }
   if (!pair) { d.pincer = null; d.noBlow = []; return; }
   const [a, c] = pair;
@@ -668,10 +691,13 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
       const opened: number[] = [];
       for (const s of strokes) {
         // (its own units go over to its own stroke: not a take)
+        // The plan-time contract (sectorAxis.routeContract): only the units that have a way to the stroke's end, there in time.
+        const con = routeContract(world, s.points[0], s.points[s.points.length - 1], s.units);
+        if (!con.ok || con.units.length < Math.min(s.units.length, DEFENCE.counterSideMinUnits)) { countSector(`counterRefused:${con.ok ? 'unreachable' : con.reason}`); continue; }
         ownWrite = true;
-        const o = openAxisTask(world, f, { points: s.points, unitIds: s.units.map((u) => u.id), manual: false, mission: 'counter', press: true });
+        const o = openAxisTask(world, f, { points: s.points, unitIds: con.units.map((u) => u.id), manual: false, mission: 'counter', press: true });
         ownWrite = false;
-        if (o.ok) opened.push(o.task.id);
+        if (o.ok) { o.task.route = con.route; opened.push(o.task.id); }
         else countSector(`counterRefused:${o.reason}`);
       }
       if (opened.length > 0) {

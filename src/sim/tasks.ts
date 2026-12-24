@@ -56,7 +56,7 @@ export interface Task {
    * operation asks of the party: `press` (it goes in as an assault), `defensive` (it holds where it is: a consolidation,
    * a block, a ring), `tempo`.
    */
-  mission?: 'axis' | 'counter';
+  mission?: 'axis' | 'counter' | 'arrow';
   party?: Front;
   leg?: number;
   press?: boolean;
@@ -65,6 +65,26 @@ export interface Task {
   /** A shoulder party of the arm with this task id (sectorAxis.shoulders): it stands on a wall of that arm's corridor. `neckHeld`: this arm was halted because its neck could not be kept open. */
   shoulderOf?: number;
   neckHeld?: boolean;
+  /** The way the plan was contracted for (sectorAxis.routeContract; thinned), read by the side's own demolition verdict. */
+  route?: V2[];
+  /** Vehicles phased behind the deck ordered at `deckAt` (they join when their grid has a way); asked again at `laterAt`. */
+  later?: number[];
+  deckAt?: V2;
+  laterAt?: number;
+  /** No new shoulder is asked for this arm before this (a refused one costs a contract). */
+  shoulderAt?: number;
+  /** Group 3 marks: the pinning party of a pincer; an arm that was already followed by an exploitation; an exploitation. */
+  pin?: boolean;
+  exploited?: boolean;
+  exploit?: boolean;
+  /** An arm that does not end on its objective (its operation has a sequel: the rings of a pincer); it reports `reached` instead. */
+  stay?: boolean;
+  reached?: boolean;
+  /** A pocket's party (pocketCommand.ts): the pocket it is of (supplyField Pocket.id), its ring (all-round defence) and since when, and its break-out. */
+  pocketId?: number;
+  ring?: { centre: V2; r: number };
+  ringSince?: number;
+  breakout?: boolean;
 }
 
 export interface TaskBoard {

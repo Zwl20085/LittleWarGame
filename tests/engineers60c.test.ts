@@ -215,8 +215,9 @@ describe('the HQ blows a bridge', () => {
     const o = w.objectives.reduce((b, x) => (dist(x.pos, ends.far) < dist(b.pos, ends.far) ? x : b));
     const was = { owner: o.owner, x: o.pos.x, z: o.pos.z };
     o.owner = 0;
-    (o.pos as V2).x = ends.far.x + (ends.far.x - ends.near.x) * 2;
-    (o.pos as V2).z = ends.far.z + (ends.far.z - ends.near.z) * 2;
+    // (6.0 P1: "fed over it" is supplyLines.feedRoute's answer: the place stands at the far end of the span, on its road)
+    (o.pos as V2).x = ends.far.x + (ends.far.x - ends.near.x) * 0.15;
+    (o.pos as V2).z = ends.far.z + (ends.far.z - ends.near.z) * 0.15;
     // With another crossing in reach it is not the only route; with none (the table's reach cut down for the case) it is.
     const table = SUPPLY_ROUTE as { altRouteM: number };
     const alt = table.altRouteM;

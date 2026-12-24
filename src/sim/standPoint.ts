@@ -3,8 +3,9 @@ import { STAND } from './goalTable';
 import type { NavGrid } from './nav';
 import { Ground } from './terrain';
 import { offTrench, onTrenchCell } from './navWorks';
-import type { Unit } from './types';
+import type { Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
+import { segDist } from './works';
 import type { World } from './world';
 
 export { goalState, type GoalStatus } from './goalState';
@@ -45,7 +46,31 @@ function stands(world: World, u: Unit, nav: NavGrid, region: number, p: V2): boo
   if (u.def.kind === 'vehicle' && onTrenchCell(world.terrain, p)) return false;
   // 6.0: nobody is told to stand in a ford (riverProfile.ts): it is waded through, slow and exposed.
   if (world.terrain.groundAt(p.x, p.z) === Ground.Ford) return false;
+  // 6.0: nobody is told to stand in its own side's wire or minefield (a post, a slot, an assembly place).
+  if (inOwnObstacle(world, u.owner, p)) return false;
   return deckDest(world, u, p) === p;
+}
+
+/** The finished or planned wire sections and minefields of each side (looked up once a game second). */
+const obstacleCache = new WeakMap<World, { at: number; n: number; by: Map<number, Fort[]> }>();
+/** Is `p` in a wire belt or a minefield of `owner`'s own (STAND.obstaclePadM round it)? */
+export function inOwnObstacle(world: World, owner: number, p: V2): boolean {
+  let c = obstacleCache.get(world);
+  if (!c || c.at !== Math.floor(world.time) || c.n !== world.forts.length) {
+    const by = new Map<number, Fort[]>();
+    for (const w of world.forts) if ((w.kind === 'wire' || w.kind === 'minefield') && w.hp > 0) { const l = by.get(w.owner); if (l) l.push(w); else by.set(w.owner, [w]); }
+    obstacleCache.set(world, (c = { at: Math.floor(world.time), n: world.forts.length, by }));
+  }
+  const list = c.by.get(owner);
+  if (!list) return false;
+  for (const w of list) {
+    const a = w.start ?? w.pos;
+    const b = w.end ?? w.pos;
+    // (a belt is a strip start -> end; a field without ends a disc of its length)
+    const half = w.start && w.end ? STAND.obstacleHalfM : Math.max(STAND.obstacleHalfM, (w.length ?? 0) / 2);
+    if (segDist(p, a, b) <= half + STAND.obstaclePadM) return true;
+  }
+  return false;
 }
 
 /** The snaps one after another: own ground, out of a house, off a trench band, onto the deck (the answer is tested again as a whole). */

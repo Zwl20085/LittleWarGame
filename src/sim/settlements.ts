@@ -7,6 +7,7 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
 import { refitAtTown } from './upgradestats';
+import { dumpNear } from './supplyDumps';
 
 /**
  * 2.2 settlement logistics (V22_SPEC §3): every owned capital / city / town holds a supply stock
@@ -341,6 +342,7 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
   const below = l.truck_meet_below ?? 0;
   if (u.ammo >= below || u.targetId !== null || inContact(world, u)) return false;
   if (truckNear(world, u, l.truck_seek_radius_m, true)) return true;
+  if (dumpNear(world, u.owner, u.pos, l.truck_seek_radius_m)) return true; // 6.0 stage D: a forward dump serves as a truck does
   u.rearmAt = world.time + TOPUP_RECHECK_S;
   return false;
 }
@@ -376,7 +378,10 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
   const need = (l.rearm_until - u.ammo) * u.def.supplyDemand;
   let place = nearestStock(world, u.owner, u.pos, need, l.stock_seek_radius_m);
   const atStock = place !== null && dist(u.pos, place.pos) <= drawRadius(world, place) * 1.3;
-  const truck = atStock ? null : truckNear(world, u, l.truck_seek_radius_m, place !== null);
+  const realTruck = atStock ? null : truckNear(world, u, l.truck_seek_radius_m, place !== null);
+  // 6.0 stage D: a forward dump (supplyDumps.ts) is a standing hand-over point; the nearer of it and a truck is taken.
+  const dump = atStock ? null : dumpNear(world, u.owner, u.pos, l.truck_seek_radius_m, Math.min(need, 1));
+  const truck: { readonly pos: V2 } | null = dump && (!realTruck || dist(u.pos, dump.pos) < dist(u.pos, realTruck.pos)) ? dump : realTruck;
   // A top-up (started above empty) is only worth a short walk to a truck, never a trip to a far stock.
   if (!truck && TOPPING.has(u)) {
     TOPPING.delete(u);

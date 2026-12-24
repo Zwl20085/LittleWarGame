@@ -20,6 +20,14 @@ export const SECTOR_AB = {
   oneChooser: true,
   /** The attacker's shoulders on the walls of each arm's corridor, and the halt of an arm whose neck cannot be kept open (sectorAxis.shoulders, neck.ts). */
   shoulders: true,
+  /** A threatened town a manned sector holds gets no garrison of its own (sectors.sectorHolds). */
+  ownsPlaces: true,
+  /** Operations of the third group (sectorAxis.ts): the pinning attack on a salient's face, the inner / outer ring of a closed pincer, the exploitation of a taken objective. */
+  pin: true,
+  rings: true,
+  exploit: true,
+  /** A sealed pocket of ours stands in all-round defence and breaks out toward relief (pocketCommand.ts). */
+  pockets: true,
   /** The force of an HQ axis is a party planned by the front planner (drawnAxis.ts). (No off state is kept: the phase-line machine is gone.) */
 };
 
@@ -146,6 +154,8 @@ export const SECTORS = {
   reserveGapM: 50,
   /** While the HQ runs an operation a front's free force waits this far behind the middle of its sectors (m). */
   depthBackM: 260,
+  /** A place within this of a manned sector's stand line is held by that sector: no garrison for it (m). */
+  holdsPlaceM: 220,
   /** A reserve that went to a threatened sector stays behind it this long after the threat is gone (s). */
   reserveHoldS: 45,
   /** Desired strength of a sector: this × the enemy strength known opposite, in squads, at most `maxSquads` … */

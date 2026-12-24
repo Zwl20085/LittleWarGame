@@ -1,4 +1,4 @@
-import { auditOwned, withdrawing } from './unitIntent';
+import { auditOwned, holdWorks, setOwnClock, withdrawing } from './unitIntent';
 import { onSector } from './sectorTable';
 import { selectTarget } from './combat';
 import { thinkGarrison, thinkOccupy } from './command';
@@ -69,7 +69,11 @@ function readyToReturn(world: World, u: Unit): boolean {
 }
 
 /** Unit executor (≈0.4 s): choose behaviour + destination, then pick targets. */
+/** A road / rail job or a bridge repair holds its engineer (unitIntent.holdWorks) this long past its last think on the job (s). */
+const WORKS_HOLD_S = 6;
+
 export function thinkUnit(world: World, u: Unit): void {
+  setOwnClock(world.time);
   auditOwned(u); // 6.0 P1: a mission's unit somebody took without asking is counted and its mission told (unitIntent.ts)
   decide(world, u);
   applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
@@ -154,9 +158,9 @@ function decide(world: World, u: Unit): void {
   if (u.opRole === 'garrison' && hqDuty(world, u)) return;
   if (u.def.id !== 'supply_truck' && structureDuty(world, u, s)) return;
   // 3.0: an engineer assigned to a road / rail job (transportjobs.ts).
-  if (transportDuty(world, u)) return;
+  if (transportDuty(world, u)) { holdWorks(u, 'works', world.time + WORKS_HOLD_S); return; }
   // 5.0: an engineer the HQ sent to repair a fallen bridge (bridgeRepair.ts).
-  if (repairDuty(world, u)) return;
+  if (repairDuty(world, u)) { holdWorks(u, 'crossing', world.time + WORKS_HOLD_S); return; }
   // 6.0 stage C: an engineer laying charges, floating an ordered pontoon or breaching for an attack (engineerJobs.ts).
   if (engineerDuty(world, u)) return;
   // 5.2: one ladder of reflexes for every foot squad and crew, whatever its role (squadLadder.ts).

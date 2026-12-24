@@ -1,3 +1,4 @@
+import { endWorks, holdWorks, onWorksRelease } from './unitIntent';
 import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { selectTarget } from './combat';
 import { COMBAT } from './config';
@@ -476,7 +477,10 @@ const jobs = new WeakMap<Unit, Job>();
  */
 export function assignJob(world: World, u: Unit, site: { readonly id: number }, cls: EngineerJobClass = 'rear'): void {
   jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds, rank: FIELDWORKS_TABLE.engineerRank[cls] });
+  // One owner per unit (unitIntent.ts): a free engineer on a works job is held as `works` (rifle squads that dig stay their front's or their sector's).
+  if (u.def.id === 'engineer' && !u.intent && !u.spearhead && (u.opRole === 'line' || u.opRole === 'garrison')) holdWorks(u, 'works', world.time + STRUCT.jobSeconds);
 }
+onWorksRelease((u: Unit) => { jobs.delete(u); });
 
 /** Priority rank of a unit's current job (lower first; Infinity when it has none). */
 export function jobRank(world: World, u: Unit): number {
@@ -493,6 +497,7 @@ export function jobOf(world: World, u: Unit): number | null {
 
 export function dropJob(u: Unit): void {
   jobs.delete(u);
+  endWorks(u, 'works');
 }
 
 interface Claim { readonly fortId: number; readonly until: number }

@@ -8,6 +8,8 @@ export const DEFENCE_ZH: Record<string, string> = {
   'log.salientWithdraws': '{point} 突出部（{n} 个地段）在合围前撤出',
   'log.pincerOrdered': '钳形攻势：两路共 {n} 支部队开始集结',
   'log.pincerClosed': '钳形攻势：两路会师，合围完成',
+  'log.pocketRing': '我军 {n} 支部队被合围：转入环形防御',
+  'log.pocketBreakout': '被围部队（{n} 支）向接应方向突围',
 };
 export const DEFENCE_EN: Record<string, string> = {
   'log.enemyMassing': 'Enemy massing opposite {point} ({n} units seen)',
@@ -18,4 +20,6 @@ export const DEFENCE_EN: Record<string, string> = {
   'log.salientWithdraws': 'The salient at {point} ({n} sector(s)) pulls out before it is cut off',
   'log.pincerOrdered': 'Pincer: two arms, {n} units, assembling',
   'log.pincerClosed': 'Pincer: the arms have met, the pocket is closed',
+  'log.pocketRing': '{n} of our units are cut off: all-round defence',
+  'log.pocketBreakout': 'The cut-off force ({n} units) breaks out toward relief',
 };

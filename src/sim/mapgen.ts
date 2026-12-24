@@ -585,10 +585,11 @@ export function generateMap(opt: GenOptions): MapDef {
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
   // The rail router and its approaches ask for the distance to water: the bank's, now that the channel has a width.
   const weaves: V2[] = [];
-  const rails = (notes: boolean): ReturnType<typeof generateRails> => generateRails({
+  // `last`: the routing the map keeps (the rounds before it prepare the rivers, the same whatever opt.railApproach says).
+  const rails = (last: boolean): ReturnType<typeof generateRails> => generateRails({
     width: W, depth: D, capitals, towns, slopeAt, nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
     riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
-    roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: opt.railApproach, onApproach: notes ? opt.onRailApproach : undefined,
+    roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: last ? opt.railApproach : undefined, onApproach: last ? opt.onRailApproach : undefined,
   });
   // 6.0 a railway crosses narrow water: the lines are routed once to learn where they cross, the rivers are narrowed
   // there (RIVER.railCrossM for railReachM either side), and the lines are routed again on the rivers as they now are,
@@ -598,6 +599,7 @@ export function generateMap(opt: GenOptions): MapDef {
   // routing pays for the water round the middle of the two and crosses once elsewhere or keeps to a bank.
   const crossed = (pts: readonly V2[]): { ri: number; s: number; p: V2 }[] => rivers.flatMap((r, ri) => crossingsS(r, [pts]).map((s) => ({ ri, s, p: pointAtS(r, s) as V2 })));
   const prepared: { ri: number; s: number }[] = [];
+  const stationDry = new Set<number>();
   const railReach = RIVER.railReachM + RIVER.transitionM;
   // A routing may cross somewhere new once the rivers changed: a few rounds, until every crossing is on prepared water.
   for (let round = 0; round < RIVER.railRounds; round++) {
@@ -629,14 +631,27 @@ export function generateMap(opt: GenOptions): MapDef {
         const k1 = k1e < 0 ? arc.length - 1 : k1e;
         if (k1 > k0) carveValley(r.points.slice(k0, k1 + 1), riverSurf[ri].slice(k0, k1 + 1), () => RIVER.railCrossM / 2, RIVER.railCrossM / 2, RIVER.railValleyFadeM);
       }
+      // A station in or at the water (stations stand at their settlement's edge toward the line, placed before the
+      // routing): the river is drawn in there until the station is stationClearM from it (seed 12: a station in a 45 m
+      // river, its line's last 22 m a rail bridge laid over the town's road bridge).
+      railNet.stations.forEach((st, si) => {
+        if (stationDry.has(si) || nearWater(st.pos) >= RIVER.stationClearM) return;
+        const h = projectOnRiver(r, st.pos);
+        const allowed = Math.max(RIVER.stationMinM, Math.floor(2 * (h.d - RIVER.stationClearM)));
+        if (h.d > RIVER.wideM[1] / 2 + RIVER.stationClearM || widthAtS({ ...r, profile }, h.s) <= allowed) return;
+        stationDry.add(si);
+        fresh++;
+        profile = narrowed(profile, Math.max(0, h.s - railReach), Math.min(L, h.s + railReach), allowed);
+      });
       rivers[ri] = { ...r, profile, width: profile.reduce((m, st) => Math.min(m, st.width), Infinity) };
     });
     if (fresh === 0) break;
     rasterRivers(riverEdge, true);
     railNet = rails(false);
   }
-  // The notes of the approaches as they ended (one more routing of the same input: no RNG, the same lines).
-  if (opt.onRailApproach) railNet = rails(true);
+  // The notes of the approaches as they ended, or the lines as routed (opt.railApproach false: tests): one more
+  // routing of the same input (no RNG: the same lines, on the same rivers).
+  if (opt.onRailApproach || opt.railApproach === false) railNet = rails(true);
   // 6.0 fordable stretches, now that every crossing is known: narrow water away from bridges and capitals, and at
   // least one per RIVER.fordEveryM of river (riverProfile.withFords).
   const railLines = railNet.rails.map((l) => l.pts);
