@@ -783,7 +783,7 @@ function bypasses(world: World, f: Faction): void {
     if (sc.ok) { sc.task.screen = true; t.need = Math.max(1, t.need - sc.task.assigned); }
     if (!rerouteAxis(world, f, t.id, best.via)) { if (sc.ok) cancelAxisTask(world, f, sc.task.id); countSector('bypassRefused:noWay'); continue; }
     t.bypassed = (t.bypassed ?? 0) + 1;
-    countSector(sc.ok ? 'bypassOpened' : 'bypassOpened:noScreen');
+    countSector(sc.ok ? 'bypassOpened' : `bypassOpened:noScreen:${sc.reason}`);
     world.note(f.id, 'log.axisBypass', { n: t.id }, 'info');
   }
 }
@@ -1015,7 +1015,7 @@ function reaim(world: World, f: Faction, b: NonNullable<Faction['command']['sect
  * THE OPERATIONS BUDGET (hqOps.ts), the HQ's planning step with SECTOR_AB.ops: main efforts massed to superiority,
  * holding attacks beside them, a probe when no sector offers superiority. `live`: its own axes (holding ones included).
  */
-function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['sectors']>, live: Task[], level: number, local = false): void {
+function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['sectors']>, live: Task[], level: number, local = false, massed = false): void {
   const now = world.time;
   const list = b.list;
   const holds = live.filter((t) => t.holding);
@@ -1034,6 +1034,7 @@ function planOps(world: World, f: Faction, b: NonNullable<Faction['command']['se
   const near = (t: Task): Sector | undefined => list.find((s) => s.id === t.sectorId) ?? (t.axis ? [...list].sort((p, q) => dist(p.standMid, t.axis![0]) - dist(q.standMid, t.axis![0]))[0] : undefined);
   b.mainSector = main0 ? near(main0)?.id : undefined;
   if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
+  if (massed) { countSector('axisIdle:massed'); return; }
   if (now < b.axisNextAt) return;
   const force = attackForce(world, f).filter(fit);
   const engaged = live.reduce((n, t) => n + t.assigned, 0);
@@ -1130,6 +1131,16 @@ export function thinkAxes(world: World, f: Faction): void {
       if (live.includes(t)) live.splice(live.indexOf(t), 1);
     }
   }
+  // (hqOps: what faces a mass stays: no new operation, and a main effort assembling elsewhere is called off)
+  const facing = SECTOR_AB.ops && HQ_OPS.keepFacing ? threatsOf(f).filter((th) => th.level >= 1 && th.units >= HQ_OPS.headOnUnits && th.strength > th.own * HQ_OPS.keepRatio) : [];
+  if (facing.length > 0) {
+    for (const t of [...live]) {
+      if (t.state !== 'forming' || t.holding || b.ops.some((o) => o.arms.includes(t.id)) || (t.sectorId !== undefined && facing.some((th) => th.sectors.includes(t.sectorId!)))) continue;
+      cancelAxisTask(world, f, t.id);
+      countSector('mainRecalled:massed');
+      live.splice(live.indexOf(t), 1);
+    }
+  }
   if (level < DEFENCE.axisReduceLevel) exploit(world, f);
   for (const t of [...live]) {
     if (b.ops.some((o) => o.arms.includes(t.id) && o.kind === 'pincer') || t.holding) continue;
@@ -1149,7 +1160,7 @@ export function thinkAxes(world: World, f: Faction): void {
       if (more.length > 0) reinforceAxis(world, f, t.id, more.map((u) => u.id));
     }
   }
-  if (SECTOR_AB.ops) { planOps(world, f, b, live, level, local); return; }
+  if (SECTOR_AB.ops) { planOps(world, f, b, live, level, local, facing.length > 0); return; }
   if (level >= DEFENCE.axisHoldLevel) { countSector('axisIdle:threat'); return; }
   if (world.time < b.axisNextAt) return;
   const force = attackForce(world, f).filter(fit);

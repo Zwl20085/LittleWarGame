@@ -59,7 +59,7 @@ const axes = (f: Faction) => f.command.tasks.list.filter((t) => t.kind === 'axis
 const see = (world: World, us: readonly Unit[]): void => { for (const u of us) world.visibleTo[0]?.add(u.id); };
 
 afterEach(() => {
-  SECTOR_AB.ops = true; SECTOR_AB.pincer = true; SECTOR_AB.on = true; DEFENCE_AB.on = true; HQ_OPS.restToReserve = true;
+  SECTOR_AB.ops = true; SECTOR_AB.pincer = true; SECTOR_AB.on = true; DEFENCE_AB.on = true; HQ_OPS.restToReserve = true; HQ_OPS.keepFacing = true; HQ_OPS.contractCounter = true;
   for (const k of Object.keys(SECTOR_COUNT)) delete SECTOR_COUNT[k];
 });
 
@@ -108,6 +108,72 @@ describe('the operations budget (hqOps.ts)', () => {
     thinkAxes(world, f);
     expect(axes(f).some((t) => t.id === hold[0].id)).toBe(false);
     expect(SECTOR_COUNT.holdingEnded).toBe(1);
+  });
+
+  it('what faces a mass stays: no new operation while a mass outweighs what stands round its sectors, and a main effort assembling elsewhere is called off; one assembling there stays', () => {
+    const { world, f } = field();
+    SECTOR_AB.pincer = false;
+    blob(world, 0, { x: 1550, z: 800 }, 50);
+    const list = look(world, f);
+    for (const z of ZS) see(world, blob(world, 1, { x: 2250, z }, 2));
+    again(world, f);
+    const threat = (sectors: number[], strength: number, own: number): void => {
+      f.command.defence = { ...(f.command.defence ?? {}), reserves: f.command.defence?.reserves ?? [], noBlow: f.command.defence?.noBlow ?? [], threats: [{
+        id: 9, sectors, centre: sectors[0], place: null, pos: { x: 2300, z: 800 }, strength, units: HQ_OPS.headOnUnits + 2, own, ownAll: strength * 3, dir: 0, closing: 0, confidence: 1, since: 0,
+        confirmedAt: 1, seenAt: 0, level: 1, levelAt: 0, contact: false, pocket: [], shoulders: [-1, -1], depthM: 0, inPocket: 0, lead: 0, leadAt: 0, leadPos: null, feedM: 1e9,
+      }] } as unknown as Faction['command']['defence'];
+    };
+    // a mass that what we have there does not hold: nothing is opened
+    threat([list[0].id], 3000, 1000);
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    expect(axes(f).length).toBe(0);
+    expect(SECTOR_COUNT['axisIdle:massed']).toBeGreaterThanOrEqual(1);
+    // one that we outweigh there is no reason
+    threat([list[0].id], 1000, 1000);
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    const main = axes(f).filter((t) => !t.holding);
+    expect(main.length).toBe(1);
+    expect(main[0].state).toBe('forming');
+    // the mass grows on ANOTHER sector: the main effort still assembling is called off
+    const other = list.find((x) => x.id !== main[0].sectorId)!.id;
+    threat([other], 3000, 1000);
+    thinkAxes(world, f);
+    expect(axes(f).filter((t) => !t.holding).length).toBe(0);
+    expect(SECTOR_COUNT['mainRecalled:massed']).toBe(1);
+    // switched off: the HQ attacks whatever stands elsewhere (the ladder's own levels still apply)
+    HQ_OPS.keepFacing = false;
+    f.command.sectors!.axisNextAt = 0;
+    thinkAxes(world, f);
+    expect(axes(f).filter((t) => !t.holding).length).toBe(1);
+  });
+
+  it('the trailer of a duel (directive contract) that is not clearly the weaker keeps ONE local counter-attack; the clearly weaker one, or the switch off, none', () => {
+    const run = (ours: number, theirs: number, on: boolean): { n: number; holding: number; reach: number } => {
+      const { world, f } = field();
+      SECTOR_AB.pincer = false;
+      DEFENCE_AB.on = false;
+      HQ_OPS.contractCounter = on;
+      blob(world, 0, { x: 1550, z: 800 }, 50);
+      look(world, f);
+      for (const z of ZS) see(world, blob(world, 1, { x: 2250, z }, 2));
+      again(world, f);
+      f.directive = { ...f.directive, kind: 'contract' };
+      f.popPresent = ours;
+      world.factions[1].popPresent = theirs;
+      for (let i = 0; i < 4; i++) { f.command.sectors!.axisNextAt = 0; thinkAxes(world, f); }
+      const live = axes(f);
+      const main = live.find((t) => !t.holding);
+      return { n: live.filter((t) => !t.holding).length, holding: live.filter((t) => t.holding).length, reach: main ? dist(main.axis![0], main.pos!) : 0 };
+    };
+    const a = run(100, 110, true);
+    expect(a.n).toBe(1);
+    expect(a.holding).toBe(0);
+    expect(a.reach).toBeLessThanOrEqual(HQ_OPS.contractReachM + AXES.tailBackM + 50);
+    expect(SECTOR_COUNT['localCounterOpened']).toBe(1);
+    expect(run(100, 130, true).n).toBe(0);
+    expect(run(100, 110, false).n).toBe(0);
   });
 
   it('no sector offers superiority: no main effort; a probe goes at the sector with the least known enemy, and what it sees is that sector\'s strength', () => {

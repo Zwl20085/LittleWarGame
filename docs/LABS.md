@@ -16,8 +16,8 @@ code is the authority: `package.json` scripts, `scripts/lab/start.mjs` and `scri
 | `npm run test:fast` | Unit tests without the files named in `tests/slowFiles.json`. |
 | `npm run typecheck` | `tsc --noEmit`. |
 
-`npm run quickwar` plays whole wars at reduced size (`scripts/quickwar`). It is not part of the lab
-and is not needed for day-to-day work.
+`npm run quickwar` plays whole wars at reduced size (`scripts/quickwar`): see "Whole wars and the war recorder". It is
+not part of the lab and is not needed for day-to-day work.
 
 ## Scenario families
 
@@ -47,6 +47,19 @@ npm run lab:list -- command supply
 
 A scenario's `expect` bands in these two families hold only invariants (no unit off the map, every
 truck accounted for, nobody lost where there is no enemy), not opinions about balance.
+
+### Grenades and rocket launchers (family "combat", 6.0 stage E)
+
+Files `scenarios/grenades.json`, `scenarios/rockets.json`; code `src/sim/rounds.ts`, `closeAssault.ts`, `rocketTeam.ts`. Side keys:
+`launchers` (rifle squads with a launcher; -1: one in three), `nades` (grenades at the start; -1: full), `suppressed` (0-100 at the start).
+Switches: `ROUNDS_AB` (`on`, `grenades`, `rockets`, `closeDefence`), `ROCKET_AB` (`ambush`, `stay`, `fetch`, `works`). The open-field `infantry`
+scenarios hardly ever reach grenade range (switching grenades off changes nothing there), so the two `nade-*` scenarios start 45 m apart.
+
+```
+npm run lab -- nade-trench --n 48 --ab ROUNDS_AB.grenades=off
+npm run lab -- nade-defence --n 48 --ab ROUNDS_AB.closeDefence=off
+npm run lab -- rockets --ab ROUNDS_AB.rockets=off
+```
 
 ### Family "movement"
 
@@ -172,14 +185,33 @@ run). For 8 seeds run one scenario a command: `npm run lab -- axis-vs-line --n 8
 
 **What the arena does to the numbers.** A match of two sides is a duel for the endgame rules: the side a little
 ahead is the "finisher" and its fronts go for the enemy capital, and the trailer's directive is `contract` (it
-opens no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`). That, and
+opened no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`; since
+`HQ_OPS.contractCounter` a trailer that is not clearly the weaker keeps one local counter-attack). That, and
 not a want of superiority, was most of the "15 % attacking" of that scenario; `line-equal-war` is the same armies
 with `midWar`. The capitals stand 1,050 m behind the lines: the home guard held 12 - 19 of 80 units (every MG)
 until 6.0's rule (an enemy our manned line stands in front of is not the capital's threat; mission units only on
 the alert; a third of the crew weapons at most): now 4 - 9 % of unit-time, the standing garrison and the diggers.
-`pincer-pocket` and `pocket-held` are the scenarios with a real pocket. `pocket-held` gives the larger one only in
-some seeds (a sealed pocket of 15 - 16 in 1 of 6; 0 - 3 in the others): West's arms are parties that fight the
-body in their way instead of passing it, so the pincer closes late or not at all.
+`pincer-pocket` and `pocket-held` are the scenarios with a real pocket. `pocket-held` (East's main line now starts
+at x 850, 400 m further back, so that it does not walk up to the detachment before the arms have formed) still
+gives no large pocket: East's largest sealed pocket was 2 - 3 squads on average over 4 - 6 seeds, with the bypass
+on or off. What changed: the arms no longer stand in front of the body (a party fights the contact on its way
+only; one debug seed: the southern arm went round by its waypoint and stood 150 m from the junction with 10 of 19
+squads). What still stops the pocket: each arm is 19 squads and leaves 5 as a screen, the shoulders are refused
+for want of force, East's HQ strikes at the necks, and the northern arm stalled at its tail under that attack.
+The scenario needs an attacker with force for two arms, two screens and four shoulders, or a smaller body.
+
+Switches of the ground-taking round, all single numbers for `--set`: `BYPASS.on=false` (the party fights the
+contact nearest its objective, as before), `HQ_OPS.carryOn`, `HQ_OPS.headOn`, `HQ_OPS.redirect`,
+`HQ_OPS.contractCounter`, `HQ_OPS.keepFacing`, `HQ_OPS.reopen` (each `=false`), `HQ_OPS.formTopUpS=9999` (a forming
+main effort is made up for ever, as before). Several at once: `--set "A.x=1;B.y=false"`. `counts:` of
+`LAB_CMD_DEBUG=1` shows `bypassOpened / bypassRefused:*`, `mainCarriedOn`, `mainRedirected[:headOn]`,
+`mainRecalled:massed`, `axisIdle:massed`, `localCounterOpened`, `reopenOpened / reopenRefused:*`.
+`line-equal-long` (group `long`, its own file) is `line-equal-war` for 480 s (the schema allows 480 s now): run it
+one seed a command (`--n 1 --seed0 K`), 50 - 110 s each on a loaded machine.
+
+The other engineers' sources change under a running lab (it builds from `src` at every command), so a set of
+commands compared with each other must run from ONE frozen copy of `src`, `scripts`, `docs/data` and
+`tests/fixtures` (node_modules linked), not from the working tree.
 
 The machine: wall times and budgets were measured at a load average of 2 - 3; with other labs running beside it
 (load 12 - 14) the same scenario takes 2 - 3 x as long and reports OVER BUDGET. Compare a switch on / off in two
@@ -285,6 +317,55 @@ supply at all; in "supply" no HQ (a front never moves, and nobody deals with an 
 crossing), no fire on the burning fronts (a unit in a firefight takes nothing from a truck in the
 game: the lab's burn does not set that state), no town stocks nearer the front, no losses of trucks
 to raids. Sizes are capped (320 units command, 480 supply) to keep a run in seconds.
+
+## Whole wars and the war recorder
+
+`npm run quickwar -- [preset]` plays whole wars at the size of a preset (`scripts/quickwar/presets.ts`: `smoke` one shipped
+game to 300 s, `quick`, `full`). Since 6.0 every quick war is **recorded** (`scripts/lab/record/`), and so are combat and
+command scenarios on request (`npm run lab -- <scenario> --record`, or `"record": true` in the scenario; not `mode: range`).
+
+The recorder listens where damage is applied (`World.tap`, `src/sim/warTap.ts`: null in the game, one check a call) and
+samples every unit once a second. It only reads: a war with and without it ends in the same state
+(`tests/warRecord.test.ts`; `hash` in `--json` is the end state's hash). Cost: 2 to 3 % of a war's time.
+
+```
+npm run quickwar -- smoke                             # summary, casualty matrix, table per class; files
+npm run quickwar -- smoke --show dps,time,chance      # other tables in the terminal
+npm run quickwar -- quick --seeds 3,5,7 --ab "weapon.mortar_shell.damage*=0.8"   # A/B: tables of A, then A > B; compare.html
+npm run quickwar -- compare RUN_A RUN_B [--show ..]   # two earlier runs (their folders; RUN#1: the second variant of a run)
+npm run lab -- fires-hq-full --record --show range,cover
+```
+
+| Flag | Meaning |
+|---|---|
+| `--show a,b` | tables to print (default `casualty,class`); `curves`: all time tables, `sides`: the curves by side, `all` |
+| `--side n` | one side only: `casualty` is then what it killed, `losses` and `taken` what it suffered |
+| `--bin S` | seconds per time bin (default 10 up to 120 s planned, 30 up to 300 s, else 60; quickwar only) |
+| `--out DIR` | where the files go (default `.probe/6.0/war/<preset or scenario>-<UTC stamp>/`) |
+| `--norecord` | quickwar without the recorder |
+
+Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top), `records.json` (raw records,
+what `compare` reads), `csv/` (one file a table; `csv/side0/` ...; shares as 0..1), and with `--ab` `compare-*/`
+(`compare.html`, CSV with mean, standard deviation, difference, noise). Several seeds: all numbers are means per war.
+
+| Table | Content |
+|---|---|
+| `casualty`, `damage` | killer (down) x victim. Rows `other` (mine, collapse), `friendly` (own fire), `surrendered`, `evacuated`; `works`: crews of fixed works, kept apart from the class. `% of fire` leaves out the last three rows' losses |
+| `class` | start, came (after the start: produced, appointed, crews of new works), lost, alive, avg n, kills, K/L, damage done to enemies / taken (own fire too), rounds, hit % (rounds that struck an enemy, bounces included; a shell: hurt at least one), dmg/round, overkill % (of damage dealt + wasted beyond the victim's last hit points), cost lost / killed, dmg/cost (of all fielded), life s of the lost, mean ammo % |
+| `dps` | **alive**: damage / unit-seconds on the field. **firing**: damage / unit-seconds in state firing. **nominal**: damage x tempo / interval of both weapons in weapons.csv, every round a hit, open target, no upgrades. `effect %`: damage (with overkill) / what the rounds that hit carry: under 100 plate, cover, blast falloff, weakened shooters; over 100 small arms on troops in the open. A shell can hurt several units |
+| `time` | % of unit-seconds, one state at a time: firing (between rounds too), moving, setting up, target but not firing, no target (enemy near), no ammo, suppressed (pinned or routing), reserve (no enemy within 1.5 ranges, at least 300 m); beside them: enemy in range %, and how much of that time it fires |
+| `chance` | the same states counted only while an enemy the weapon can hurt is in range |
+| `weapon`, `range`, `plate` | per weapon; per distance band when fired; hits, bounces and damage per plate |
+| `victim`, `cover` | per class, shelter and motion: share of its time, of its damage taken, damage per 100 unit-seconds there; what each shelter leaves of each weapon |
+| `removal`, `first` | losses not by fire (surrender, evacuation, collapse, mine); first seen / fired / killed |
+| `tSize tKills tShare tLost tDamage tDps tFire tFiring tAmmo tBuilt` | the same per time bin and class |
+| `sSize sPlaces sKills sLost sDamage sIncome` | per time bin and side |
+
+Comparison marks: `*` (★ in the HTML) beyond noise: 95 % t interval over the seeds, a count's spread being at least its
+square root. With one seed a side only counts can be judged; `?`: cannot be told. One cell in twenty is marked by chance.
+
+For guns: `--show range,cover,chance,dps`; `--fires` (core/fires.ts) adds why a gun without a target has none
+(empty, blocked, refused). Both can run together.
 
 ## The one long run
 

@@ -85,6 +85,15 @@ export const HQ_OPS = {
   headOn: true,
   headOnUnits: 12,
   headOnAfterS: 15,
+  /**
+   * WHAT FACES A MASS STAYS (`keepFacing`). While a confirmed mass of the enemy (headOnUnits known units) is worth
+   * more than `keepRatio` x what we have round the sectors it stands on (ThreatRecord.own: without the reserves that
+   * could come), the HQ opens no new operation and a main effort still assembling AWAY from those sectors is called
+   * off: its squads are the free force and the reserve the ladder answers with. (Lab axis-river: the defender's HQ
+   * massed 30 squads for an attack of its own while the scripted axis of 45 came over the river elsewhere.)
+   */
+  keepFacing: true,
+  keepRatio: 1.3,
   /** A main effort still assembling is made up only this long after it was ordered (later squads would keep it at its tail). */
   formTopUpS: 30,
   /**

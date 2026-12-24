@@ -455,7 +455,8 @@ describe("the HQ's attacks are axis tasks (sectorAxis.ts)", () => {
     expect(f.command.tasks.list.filter((x) => x.kind === 'axis').length).toBe(1);
     expect(mine.filter((u) => force.has(u.id)).every((u) => onScreen(u) && u.intent?.owner === 'axis')).toBe(true);
     // The HQ goes over to the defence: the axis is recalled, its units are their fronts' again.
-    f.directive = { ...f.directive, kind: 'contract' };
+    // (defend: under contract a side that is not clearly the weaker keeps ONE local counter-attack, HQ_OPS.contractCounter)
+    f.directive = { ...f.directive, kind: 'defend' };
     thinkAxes(world, f);
     expect(f.command.tasks.list.some((x) => x.kind === 'axis')).toBe(false);
     expect(mine.every((u) => u.manual === null && u.intent?.owner !== 'axis')).toBe(true);
