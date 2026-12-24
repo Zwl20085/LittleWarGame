@@ -6,6 +6,7 @@ import { CROSSING } from './crossingTable';
 import { gateQueued } from './crossingGate';
 import { gated } from './stormGate';
 import { deckAt, FORD_DECKS, fordDecks, isFord } from './fordDecks';
+import { wadesFords } from './riverProfile';
 import { TERRAIN_MOVE } from './config';
 import { laneAcrossRiver, laneEndM } from './crowdLimits';
 import type { Front, Unit } from './types';
@@ -127,6 +128,9 @@ export const BRIDGE_CHOICE = {
   fordExposure: 1.25,
   /** A ford's deck may cost up to this x the way over the route's own deck (CORRIDOR.maxDetour for a bridge): a wide ford down the river takes the foot off a loaded bridge. */
   fordMaxDetour: 1.5,
+  /** The way to a ford's deck goes by the bank fordBankM short of its near end; within fordNearM of that point the unit is sent over. */
+  fordBankM: 12,
+  fordNearM: 30,
 } as const;
 
 interface HeldBridge { readonly b: number; readonly gx: number; readonly gz: number }
@@ -164,7 +168,7 @@ function bridgeOnRoute(world: World, from: V2, pts: readonly V2[], fords = false
 }
 const NO_DECKS: readonly Deck[] = [];
 /** Foot troops weigh the fords with the bridges (6.0); vehicles cannot wade. */
-const wades = (u: Unit): boolean => u.def.kind !== 'vehicle';
+const wades = (u: Unit): boolean => wadesFords(u);
 /** Extra way (m) a ford deck costs a wader over dry ground of the same length. */
 const fordExtraM = (b: Deck): number => b.length * (BRIDGE_CHOICE.fordExposure * (TERRAIN_MOVE.open[0] / TERRAIN_MOVE.ford[0]) - 1);
 
@@ -204,7 +208,22 @@ export function heldBridgeVia(world: World, u: Unit, dest: V2): V2 | null {
     heldBridge.delete(u);
     return null;
   }
-  return pastDeck(b, dest);
+  return deckVia(world, u, h.b, b, dest);
+}
+
+/**
+ * Where a unit bound over deck `b` is sent next. A bridge: past its far end (the deck is the cheapest way there). A
+ * ford's deck (6.0): first the bank at its near end, then past the far end. The water costs a wader more than the dry
+ * way round by a bridge near by, so a route straight to the far end went over the bridge the unit had just turned
+ * from (lab stretch-foot-60: squads chose the ford and none waded).
+ */
+function deckVia(world: World, u: Unit, id: number, b: Deck, dest: V2): V2 {
+  if (!isFord(id)) return pastDeck(b, dest);
+  const s = Math.sign(alongDeck(b, dest)) || 1;
+  const r = b.length / 2 + BRIDGE_CHOICE.fordBankM;
+  const near = { x: b.x - Math.cos(b.angle) * r * s, z: b.z - Math.sin(b.angle) * r * s };
+  const bank = world.navFor(u).nearestPassable(near, BRIDGE_CHOICE.fordBankM) ?? near;
+  return alongDeck(b, u.pos) * s > -b.length / 2 || dist(u.pos, bank) <= BRIDGE_CHOICE.fordNearM ? pastDeck(b, dest) : bank;
 }
 
 /**
@@ -241,7 +260,7 @@ export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2
   if (best === used) return null;
   heldBridge.set(u, { b: best, gx: dest.x, gz: dest.z });
   routeDeck.set(u, best);
-  return pastDeck(deckAt(world, best)!, dest);
+  return deckVia(world, u, best, deckAt(world, best)!, dest);
 }
 
 /**

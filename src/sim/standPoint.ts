@@ -106,6 +106,16 @@ export function standPoint(world: World, u: Unit, wanted: V2, opts?: StandOpts):
   return result(best ?? walkBack(u.pos, wanted, ok) ?? u.pos, wanted, within);
 }
 
+/**
+ * Can `u` stand at exactly `p`, and get there from where it is (standPoint's verdict 'ok', without the search for
+ * another point)? For searches over many candidate spots (tacticsHeight.standable): a few cell lookups each.
+ */
+export function standsAt(world: World, u: Unit, p: V2): boolean {
+  if (u.fixed) return false;
+  const nav = world.navFor(u);
+  return stands(world, u, nav, groundOf(nav, u.pos), p);
+}
+
 function result(p: V2, wanted: V2, within: number): StandPoint {
   const movedM = dist(p, wanted);
   return { point: { x: p.x, z: p.z }, verdict: movedM < 1e-6 ? 'ok' : movedM <= within ? 'moved' : 'unreachable', movedM };

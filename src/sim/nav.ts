@@ -43,6 +43,8 @@ function settledMin(f: FlowField, nx: number, i0: number, i1: number, j0: number
 export interface NavClass {
   readonly vehicle: boolean;
   readonly maxSlopeDeg: number;
+  /** 6.0: a foot class that does not wade (a squad riding its trucks, the crew of a towed gun: riverProfile.wadesFords). */
+  readonly noFord?: boolean;
   /** 3.0 (transport.ts): speed multiplier per ground type; default the 2.2 table. */
   readonly mul?: (g: Ground) => number;
   /** 3.0: extra travel cost (×) of a ford cell (routes prefer bridges). */
@@ -155,7 +157,7 @@ export class NavGrid {
     const g = base.ground[k] as Ground;
     this.walk[k] = 0;
     // 6.0 (riverProfile.ts): a ford carries foot troops only; a vehicle needs a deck (a bridge, a pontoon: road cells).
-    if (g === Ground.Water || (g === Ground.Ford && this.cls.vehicle && !FORD_RULES.vehiclesWade)) return 0;
+    if (g === Ground.Water || (g === Ground.Ford && (this.cls.vehicle || this.cls.noFord) && !FORD_RULES.vehiclesWade)) return 0;
     const slope = base.slope[k];
     if (slope > this.cls.maxSlopeDeg) return 0;
     const mul = this.cls.mul ? this.cls.mul(g) : groundSpeedMul(g, this.cls.vehicle);

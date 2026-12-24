@@ -8,6 +8,8 @@ import { hostileMask } from './spatial';
 import { unitValue } from './strength';
 import { distToRoute, feedRoute } from './supplyLines';
 import { openTask, setTask, taskOver, type Task } from './tasks';
+import { onRelease, transfer } from './unitIntent';
+import { NECK, neckOf } from './neck';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -453,13 +455,33 @@ function onRoad(world: World, p: V2, withinM: number): V2 {
   return best;
 }
 
+// A mission of higher priority, a detachment's planner or the player took a reserve's unit (unitIntent.transfer): it is
+// off the reserve's roll at once; the reserve's next look makes its number up.
+let ownWrite = false;
+const reserveOf = new WeakMap<Unit, OpReserve>();
+onRelease('reserve', (u: Unit, reason: string) => {
+  if (ownWrite) return;
+  countSector(`reserveTaken:${reason}`);
+  const r = reserveOf.get(u);
+  if (r) { r.units = r.units.filter((id) => id !== u.id); delete r.posts[u.id]; if (u.taskId === r.taskId) u.taskId = undefined; }
+});
+/** The reserve's own writes of its units' intents (nobody is to be told). */
+function give(u: Unit, to: Parameters<typeof transfer>[1]): void {
+  ownWrite = true;
+  transfer(u, to, 'reserve');
+  ownWrite = false;
+}
+function dropIntent(u: Unit): void {
+  if (u.intent?.owner === 'reserve') give(u, null);
+}
+
 function dropReserve(world: World, f: Faction, r: OpReserve): void {
   for (const id of [r.counterTask, r.counterTask2]) if (id) cancelAxisTask(world, f, id);
   for (const id of r.units) {
     const u = world.unitAlive(id);
     if (!u) continue;
     if (u.taskId === r.taskId) u.taskId = undefined;
-    if (u.intent?.owner === 'reserve') u.intent = undefined;
+    dropIntent(u);
     sectorHeld.delete(u);
     sectorScreen.delete(u);
   }
@@ -489,13 +511,17 @@ function counterWanted(world: World, r: OpReserve, t: ThreatRecord, units: reado
   const sh = t.shoulders.map((id) => list.find((s) => s.id === id));
   const pk = t.pocket.map((id) => list.find((s) => s.id === id)).filter((s): s is Sector => !!s);
   if (pk.length === 0 || (!sh[0] && !sh[1])) return [];
+  // THE NECK (neck.ts, the one corridor model): the stroke aims where the penetration's corridor is narrowest between
+  // our own troops, when that is narrower than the base of the pocket; else across the base as before.
+  const neckAt = counterNeck(world, t, pk, units[0].owner);
   const stroke = (left: boolean, us: Unit[]): Stroke => {
     const from = (left ? sh[0] : sh[1])!;
     const nearP = left ? pk[0] : pk[pk.length - 1];
     const farP = left ? pk[pk.length - 1] : pk[0];
     // (both sides: each goes to the middle of the base, where they meet)
     const end = both ? pointMid(pk[0].a, pk[pk.length - 1].b) : left ? farP.b : farP.a;
-    return { points: [shifted(from, from.standMid, -DEFENCE.counterTailBackM), shifted(nearP, left ? nearP.a : nearP.b, from.shiftM), shifted(farP, end, from.shiftM)], units: us };
+    const last = neckAt ?? shifted(farP, end, from.shiftM);
+    return { points: [shifted(from, from.standMid, -DEFENCE.counterTailBackM), shifted(nearP, left ? nearP.a : nearP.b, from.shiftM), last], units: us };
   };
   const dl = (u: Unit): number => (sh[0] ? dist(u.pos, sh[0].standMid) : Infinity) - (sh[1] ? dist(u.pos, sh[1].standMid) : Infinity);
   const both = DEFENCE.counterBothSides && !!sh[0] && !!sh[1] && units.length >= DEFENCE.counterSideMinUnits * 2;
@@ -509,6 +535,20 @@ function counterWanted(world: World, r: OpReserve, t: ThreatRecord, units: reado
 }
 
 const pointMid = (a: V2, b: V2): V2 => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+
+/** Where the corridor of threat `t` is narrowest between our troops, if that is narrower than the pocket's base (else null: the stroke goes across the base). */
+export function counterNeck(world: World, t: ThreatRecord, pk: readonly Sector[], owner: number): V2 | null {
+  if (!t.leadPos || pk.length === 0) return null;
+  const a = pk[0].a;
+  const b = pk[pk.length - 1].b;
+  const base = pointMid(a, b);
+  const r = dist(base, t.leadPos) + NECK.openM;
+  const walls = world.unitsOf(owner).filter((u) => u.hp > 0 && !u.routing && u.primary !== null && dist(u.pos, base) <= r).map((u) => u.pos);
+  const c = neckOf(base, t.leadPos, walls);
+  if (!c.neck || c.widthM >= Math.min(dist(a, b), NECK.openM * 2 - 1)) return null;
+  countSector('counterAtNeck');
+  return { ...c.neck.at };
+}
 
 /**
  * b / d: the operational reserves and their counter-attacks. Every look of the sectors, after the budget. `free`: the
@@ -528,7 +568,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     r.units = r.units.filter((id) => {
       const u = world.unitAlive(id);
       const ok = !!u && u.hp > 0 && !u.routing && !u.fixed && u.opRole === 'line' && u.frontId === r.frontId && u.taskId === r.taskId && (onAxis || !u.manual) && !u.spearhead;
-      if (!ok && u) { if (u.taskId === r.taskId) u.taskId = undefined; if (u.intent?.owner === 'reserve') u.intent = undefined; delete r.posts[id]; }
+      if (!ok && u) { if (u.taskId === r.taskId) u.taskId = undefined; dropIntent(u); delete r.posts[id]; }
       return ok;
     });
     for (const id of r.units) { const u = world.unitAlive(id)!; sectorHeld.add(u); sectorScreen.add(u); }
@@ -560,13 +600,18 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     // Strength: a share of the front's free force; members change only when the number is clearly off.
     const mineFree = pool.filter((u) => u.frontId === frontId);
     const all = mineFree.length + units.length;
-    const want = all >= DEFENCE.opMinFree ? Math.max(DEFENCE.opMin, Math.min(DEFENCE.opMax, Math.round(all * DEFENCE.opShare))) : 0;
+    // SIZED BY THE THREAT: a small standing reserve; it grows when a threat is detected on (or within reach of) its front, and again when that threat is serious.
+    const seen = threats.filter((t) => t.confirmedAt > 0 && (own(t) > 0 || dist(t.pos, at0) <= DEFENCE.commitReachM)).reduce((m, t) => Math.max(m, t.level), 0);
+    const share = !DEFENCE.opByThreat ? DEFENCE.opShare : seen >= DEFENCE.commitLevel ? DEFENCE.opShareSerious : seen >= 1 ? DEFENCE.opShare : DEFENCE.opShareStanding;
+    const want = all >= DEFENCE.opMinFree ? Math.max(DEFENCE.opMin, Math.min(DEFENCE.opMax, Math.round(all * share))) : 0;
     let changed = false;
     if (res.state !== 'counter') {
       if (units.length < want - DEFENCE.opSlack || (units.length < want && (!!threat || units.length === 0))) {
         mineFree.sort((p, q) => rank(p) - rank(q) || dist(p.pos, at0) - dist(q.pos, at0) || p.id - q.id);
         for (const u of mineFree.slice(0, want - units.length)) {
           u.taskId = res.taskId;
+          reserveOf.set(u, res);
+          give(u, { owner: 'reserve', missionId: res.taskId, goal: res.posts[u.id] ?? u.pos, stance: 'hold' });
           if (u.behavior === 'rally') u.behavior = 'advance';
           sectorHeld.add(u);
           sectorScreen.add(u);
@@ -579,7 +624,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
         units.sort((p, q) => rank(p) - rank(q) || p.id - q.id);
         for (const u of units.splice(want)) {
           u.taskId = undefined;
-          u.intent = undefined;
+          dropIntent(u);
           sectorHeld.delete(u);
           sectorScreen.delete(u);
           delete res.posts[u.id];
@@ -622,7 +667,10 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
       const strokes = threat && res.state === 'committed' ? counterWanted(world, res, threat, units, b.list) : [];
       const opened: number[] = [];
       for (const s of strokes) {
-        const o = openAxisTask(world, f, { points: s.points, unitIds: s.units.map((u) => u.id), manual: false });
+        // (its own units go over to its own stroke: not a take)
+        ownWrite = true;
+        const o = openAxisTask(world, f, { points: s.points, unitIds: s.units.map((u) => u.id), manual: false, mission: 'counter', press: true });
+        ownWrite = false;
         if (o.ok) opened.push(o.task.id);
         else countSector(`counterRefused:${o.reason}`);
       }
@@ -660,7 +708,7 @@ export function thinkReserves(world: World, f: Faction, b: SectorBoard, free: ()
     // The reserve's intent reaches its units (unitIntent.ts): wait at the place; committed: go there ready to fight. (On a counter-stroke they are the axis's.)
     if (res.state !== 'counter') for (const u of units) {
       const p = res.posts[u.id];
-      if (p && (!u.intent || u.intent.owner === 'reserve')) u.intent = { owner: 'reserve', missionId: res.taskId, goal: p, successM: 40, stance: res.state === 'committed' ? 'advance' : 'hold', mayHalt: 'free', holdUntil: 0, facing: null };
+      if (p && (!u.intent || u.intent.owner === 'reserve')) give(u, { owner: 'reserve', missionId: res.taskId, goal: p, successM: 40, stance: res.state === 'committed' ? 'advance' : 'hold', tempo: res.state === 'committed' ? 'fast' : 'deliberate' });
     }
     if (res.state !== 'held' && res.engagedAt === 0 && units.some((u) => u.lastFiredAt > res.committedAt)) res.engagedAt = now;
     Object.assign(task, { pos: { ...(res.anchor ?? mid.standMid) } });

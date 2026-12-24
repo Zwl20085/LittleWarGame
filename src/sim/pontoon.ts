@@ -10,7 +10,7 @@ import { ENGINEER_AB, PONTOON_ORDER } from './engineerTable';
 import { completeBridge, PONTOON } from './engineering';
 import { moveTo, stop } from './movement';
 import { hasDeck, liftDeck } from './pontoonDeck';
-import { deckSiteAt, pointAtS, riverAt, riverLength } from './riverProfile';
+import { deckSiteAt, pointAtS, riverAt, riverLength, wadesFords } from './riverProfile';
 import { dropJob, enemyNear, jobOf } from './structures';
 import { Ground } from './terrain';
 import { crossings } from './terrainai';
@@ -291,8 +291,9 @@ export function planAxisPontoons(world: World, f: Faction, ownerAt: (p: V2) => n
     if (!tried) axisTried.set(f, (tried = new Map()));
     tried.set(a.id, world.time + PONTOON_ORDER.axisRetryS);
     let standing = Infinity;
-    // Vehicles need a deck; a force of foot alone may wade a ford (docs/V6_DESIGN.md 5.1).
-    const wheels = a.force.some((id) => { const u = world.unitAlive(id); return !!u && u.def.kind !== 'infantry'; });
+    // Vehicles, towed guns and squads on their trucks need a deck; a force of men on foot alone may wade a ford
+    // (docs/V6_DESIGN.md 5.1; the one rule: riverProfile.wadesFords).
+    const wheels = a.force.some((id) => { const u = world.unitAlive(id); return !!u && !wadesFords(u); });
     for (const c of crossings(world)) if (c.kind === 'bridge' || (c.kind === 'ford' && !wheels)) standing = Math.min(standing, dist(c.pos, at));
     for (const w of world.forts) if (w.owner === f.id && livePontoon(w)) standing = Math.min(standing, dist(w.pos, at));
     if (standing <= PONTOON_ORDER.axisDetourM) continue;

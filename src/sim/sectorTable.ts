@@ -12,6 +12,15 @@ export const SECTOR_AB = {
   axes: true,
   /** … and, with force for two arms and a junction to close on, as a pincer. */
   pincer: true,
+  /**
+   * 6.0 P1 ONE attack machine: while the HQ has an operation under way, its fronts neither choose an objective of their
+   * own nor push for one; their free force waits in depth (sectorAxis.frontMayAttack). Off: the fronts attack beside
+   * the HQ's operations as before.
+   */
+  oneChooser: true,
+  /** The attacker's shoulders on the walls of each arm's corridor, and the halt of an arm whose neck cannot be kept open (sectorAxis.shoulders, neck.ts). */
+  shoulders: true,
+  /** The force of an HQ axis is a party planned by the front planner (drawnAxis.ts). (No off state is kept: the phase-line machine is gone.) */
 };
 
 /**
@@ -124,6 +133,8 @@ export const SECTORS = {
   fallBackStepsM: [200, 250, 300],
   fallEveryS: 30,
   fallHoldS: 90,
+  /** A sector that falls back leaves one squad standing for this long as its rearguard (s; 0: none). */
+  rearguardS: 20,
   // ---- depth: local reserves
   /** One reserve per block of this many adjacent sectors; at most reserveMaxPerBlock squads, reserveShareMax of the screen-kind squads in all. */
   reserveSpan: 3,
@@ -133,6 +144,8 @@ export const SECTORS = {
   reserveBackM: 220,
   reserveCloseM: 50,
   reserveGapM: 50,
+  /** While the HQ runs an operation a front's free force waits this far behind the middle of its sectors (m). */
+  depthBackM: 260,
   /** A reserve that went to a threatened sector stays behind it this long after the threat is gone (s). */
   reserveHoldS: 45,
   /** Desired strength of a sector: this × the enemy strength known opposite, in squads, at most `maxSquads` … */

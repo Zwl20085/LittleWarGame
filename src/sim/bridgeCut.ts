@@ -4,6 +4,7 @@ import { DEMOLITION, ENGINEER_AB } from './engineerTable';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { haltTrainsAt } from './rail';
+import { arcOf, widthAtS } from './riverProfile';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import type { V2 } from './vec';
@@ -64,6 +65,8 @@ function channelDepth(world: World, x: number, z: number, near: V2, r: number): 
   let best = Infinity;
   for (const river of world.map.rivers) {
     const pts = river.points;
+    // 6.0: the channel's own width where the point is (a river varies along its length, riverProfile.ts).
+    const arc = river.profile ? arcOf(pts) : null;
     for (let k = 1; k < pts.length; k++) {
       const a = pts[k - 1];
       const b = pts[k];
@@ -72,7 +75,8 @@ function channelDepth(world: World, x: number, z: number, near: V2, r: number): 
       const vz = b.z - a.z;
       const l2 = vx * vx + vz * vz;
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / l2)) : 0;
-      best = Math.min(best, Math.hypot(a.x + vx * t - x, a.z + vz * t - z) - river.width / 2);
+      const width = arc ? widthAtS(river, arc[k - 1] + (arc[k] - arc[k - 1]) * t) : river.width;
+      best = Math.min(best, Math.hypot(a.x + vx * t - x, a.z + vz * t - z) - width / 2);
     }
   }
   return best;

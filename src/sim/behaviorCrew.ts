@@ -143,7 +143,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
     return;
   }
   if (stormOn() && !t && !u.moving && holdAfterFire(world, u, false)) {
-    if (u.setup === 'set') u.turret = s.facing;
+    if (u.setup === 'set') u.turret = u.intent?.facing ?? s.facing; // (6.0: a mission's gun faces as its mission says)
     u.status = 'status.covering';
     return;
   }
@@ -163,7 +163,7 @@ export function thinkCrewWeapon(world: World, u: Unit, s: Front): void {
     moveTo(world, u, pos);
   } else {
     stop(u);
-    if (u.setup === 'set') u.turret = s.facing;
+    if (u.setup === 'set') u.turret = u.intent?.facing ?? s.facing; // (6.0: a mission's gun faces as its mission says)
     u.status = u.setup === 'set' ? 'status.covering' : 'status.settingUp';
   }
 }

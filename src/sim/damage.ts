@@ -10,7 +10,7 @@ import { COMBAT, COVER, type CoverLevel } from './config';
 import { crowding, OPS } from './operations';
 import { armorFacing, armorSuppressionMul, armorValue, blastFalloff, heTargetMul, penetrationProbability } from './formulas';
 import { recordDamage } from './stats';
-import { frontById } from './frontref';
+import { unitFront } from './frontref';
 import { frontMoraleLossMul } from './frontTiers';
 import { noteHit } from './events';
 import { noteBuildingHit, shieldBuilding } from './buildings';
@@ -212,7 +212,7 @@ export function resolveBlast(
     const blockMul = blocked ? 0.25 : 1;
     if (kind === 'shell') {
       const fac = world.factions[u.owner];
-      const grp = fac ? frontById(fac, u.frontId) : undefined;
+      const grp = fac ? unitFront(fac, u) : undefined;
       if (grp) grp.shelledAt = world.time;
     }
     // Crowded troops suffer more under shellfire (shock + no room to go to ground).

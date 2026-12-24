@@ -188,6 +188,24 @@ function hqLine(w: World, f: Faction): string {
   return `HQ ${f.id}: directive ${f.directive.kind}, aggression ${c.aggression.toFixed(2)}, need ${c.need.toFixed(2)}, home threat ${c.homeThreat.level.toFixed(2)} (active ${c.homeThreat.active}); fronts ${fronts}; directives ${c.directives.map((d) => `${d.kind}:${d.obj}`).join(',')}\n`;
 }
 
+/** LAB_CMD_DEBUG=1: every 20 s, one line per side: its operations, axis tasks and their parties, its reserves and threats. */
+function opsLine(w: World, f: Faction, t: number): string {
+  const c = CMD_MAP.centre;
+  const at = (p: V2 | null | undefined): string => (p ? `(${Math.round(p.x - c.x)},${Math.round(p.z - c.z)})` : '-');
+  const axes = f.command.tasks.list.filter((x) => x.kind === 'axis').map((x) => {
+    const s = x.party;
+    const us = (x.force ?? []).map((id) => w.unitAlive(id)).filter((u): u is Unit => !!u);
+    const cx = us.reduce((a, u) => a + u.pos.x, 0) / Math.max(1, us.length);
+    const cz = us.reduce((a, u) => a + u.pos.z, 0) / Math.max(1, us.length);
+    return `#${x.id}${x.mission === 'counter' ? 'C' : ''}:${x.state}${x.reason ? `/${x.reason}` : ''} ${us.length}u at ${at({ x: cx, z: cz })} -> ${at(x.pos)}${s ? ` party ${s.posture}/${s.mode}/${s.reason.replace('reason.', '')} front ${at(s.front)}` : ''}`;
+  });
+  const d = f.command.defence;
+  const res = (d?.reserves ?? []).map((r) => `R${r.frontId}:${r.state}/${r.units.length}u`).join(' ');
+  const thr = (d?.threats ?? []).filter((x) => x.confirmedAt > 0).map((x) => `T${x.id}:L${x.level}${x.contact ? 'c' : ''} ${x.units}u pocket ${x.pocket.length} depth ${Math.round(x.depthM)}`).join(' ');
+  const ops = (f.command.sectors?.ops ?? []).map((o) => `${o.kind}:${o.state}`).join(' ');
+  return `t=${Math.round(t)} F${f.id} ops[${ops}] axes[${axes.join(' | ')}] res[${res}] thr[${thr}] free ${attackForce(w, f).length}\n`;
+}
+
 const NOT_ARMS = new Set(['howitzer', 'mortar', 'supply_truck', 'commander']);
 
 /** A scripted operation: the calls the HQ's own planner makes (sectorAxis.ts), with `share` of the side's attack force. */
@@ -238,6 +256,7 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
   const slotOf = (u: Unit): V2 | null => frontById(w.factions[u.owner], u.frontId)?.slots[u.id] ?? null;
   for (const u of w.aliveUnits) watch.set(u.id, { last: { ...u.pos }, front: u.frontId, task: u.taskId, role: u.opRole, place: u.opObjective, slot: slotOf(u), ref: { ...u.pos }, refAt: w.time });
   const reassign = [0, 0];
+  const whyCount = new Map<string, number>();
   const jumps = [0, 0];
   const unitS = [0, 0];
   const series: Sample[][] = [[], []];
@@ -288,12 +307,22 @@ export function runCommand(sc: Scenario, data: GameData, seed: number): CmdResul
       if (!k || u.owner > 1) continue;
       k.last = { x: u.pos.x, z: u.pos.z };
       unitS[u.owner]++;
-      if (k.front !== u.frontId || k.task !== u.taskId || k.role !== u.opRole || k.place !== u.opObjective) reassign[u.owner]++;
+      if (k.front !== u.frontId || k.task !== u.taskId || k.role !== u.opRole || k.place !== u.opObjective) {
+        reassign[u.owner]++;
+        if (process.env.LAB_CMD_DEBUG) {
+          const kind = (id: number | undefined): string => (id === undefined ? 'none' : w.factions[u.owner].command.tasks.list.find((x) => x.id === id)?.kind ?? 'gone');
+          const why = k.front !== u.frontId ? 'front' : k.task !== u.taskId ? `task ${kind(k.task as number | undefined)}>${kind(u.taskId)}` : k.role !== u.opRole ? `role ${String(k.role)}>${u.opRole}` : 'place';
+          const key = `${u.owner} ${why}`;
+          whyCount.set(key, (whyCount.get(key) ?? 0) + 1);
+        }
+      }
       const s = slotOf(u);
       if (s && k.slot && k.front === u.frontId && Math.hypot(s.x - k.slot.x, s.z - k.slot.z) > CMD.slotJumpM) jumps[u.owner]++;
       Object.assign(k, { front: u.frontId, task: u.taskId, role: u.opRole, place: u.opObjective, slot: s ? { ...s } : null });
       if (Math.hypot(u.pos.x - k.ref.x, u.pos.z - k.ref.z) > CMD.stuckMoveM) { k.ref = { x: u.pos.x, z: u.pos.z }; k.refAt = w.time; }
     }
+    if (process.env.LAB_CMD_DEBUG && Math.abs(t - sc.durationS) < 0.6) writeSync(2, `reassign why: ${[...whyCount].sort((p, q) => q[1] - p[1]).map(([x, n]) => `${x}=${n}`).join(', ')}\n`);
+    if (process.env.LAB_CMD_DEBUG && Math.round(t) % 20 === 0) for (const f of w.factions) writeSync(2, opsLine(w, f, t));
     if (Math.round(t) % CMD.sampleS !== 0) continue;
     const line = contactLine(m);
     for (const f of [0, 1]) {

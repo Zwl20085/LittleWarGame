@@ -49,10 +49,47 @@ export const RIVER = {
   roadCrossRefM: 55,
   /** Rail router cost of a cell in or within 16 m of the water (railgen; as before 6.0, when only the two cells at the centre line cost): a line never follows the channel, and crosses where it is narrow. */
   railCellCost: 20,
+  /**
+   * A river is at most this wide where a railway crosses it, for railReachM of river either side plus the transition
+   * (m): the straight approach of a rail bridge (railApproach.ts) has to fit its chord across the deck, and may move
+   * the crossing that far along the river.
+   */
+  railCrossM: 45,
+  railReachM: 150,
+  /** ...and the valley is opened there with this fade (m): the line's approach curves need ground under the rail grade limit beside the banks. */
+  railValleyFadeM: 240,
+  /**
+   * A line that crosses one river twice within railWeaveM of river weaves along it (two oblique decks in a bend): the
+   * second routing pays railWeaveMul x the river cost within railWeaveM of the middle of the two, and keeps to a bank.
+   */
+  railWeaveM: 450,
+  railWeaveMul: 8,
+  /** Routings of the rail net at most, each on the rivers as the last one's crossings left them. */
+  railRounds: 4,
+  /**
+   * Dry land cut off from the first capital's land by water alone (a strip between a river and the map edge, land
+   * between two rivers) of pocketMinHa or more gets a road over the water (mapgen): land counts as dry pocketBankM
+   * from the water, the road runs pocketRoadM past each bank, at most pocketRounds bridges a map.
+   */
+  pocketMinHa: 1.5,
+  pocketBankM: 6,
+  pocketRoadM: 40,
+  pocketRounds: 6,
 } as const;
 
 /** A/B switch (scripts and tests; set before the world is built: the nav grids read it once): true = vehicles wade fords as before 6.0. */
-export const FORD_RULES = { vehiclesWade: false };
+export const FORD_RULES = {
+  vehiclesWade: false,
+  /** Crews whose gun is towed: they cross on a deck like a vehicle (a machine gun or a mortar is carried: its crew wades). */
+  towed: ['at_gun', 'howitzer'] as readonly string[],
+};
+
+/**
+ * May this unit wade a fordable stretch? Men on foot only: no vehicle, no squad riding its trucks, no towed gun.
+ * The one rule for navigation (World.navFor), the bridge choice (corridor.ts) and whoever asks.
+ */
+export const wadesFords = (u: { readonly mounted?: boolean; readonly def: { readonly id: string; readonly kind: string } }): boolean =>
+  FORD_RULES.vehiclesWade || (u.def.kind !== 'vehicle' && !u.mounted && !FORD_RULES.towed.includes(u.def.id));
 
 export type RiverClass = 'ford' | 'deep';
 

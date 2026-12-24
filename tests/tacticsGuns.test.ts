@@ -22,16 +22,8 @@ w.tick = 20 * 200; // t = 200 s: timers start well clear of zero
 const crewNav = w.nav(false, data.units.get('howitzer')!.maxSlopeDeg);
 const crewHome = crewNav.regionFrom(w.cityOf(0).exit);
 const crewGround = (x: number, z: number): boolean => crewNav.regionAt({ x, z }) === crewHome;
-/**
- * Where an order to `post` sends the gun: the post, or the nearest ground the crew can reach when the post is a top
- * cut off by its own slopes. KNOWN (6.0 map, seed 7): tacticsHeight.standable takes a post that is passable and not
- * reachable, so the gun stops below it (49 m and 80 m off in two cases here); the post search should ask the region.
- */
-const walkGoal = (u: Unit, post: V2): V2 => {
-  const nav = w.navFor(u);
-  const region = nav.regionFrom(u.pos);
-  return nav.regionAt(post) === region ? post : nav.reachableNear(post, region, 120) ?? post;
-};
+/** 6.0: a post is ground the gun can reach from where it stands (tacticsHeight.standable asks standPoint): the order goes to the post itself. */
+const walkGoal = (_u: Unit, post: V2): V2 => post;
 
 const mine: Unit[] = [];
 function place(u: Unit, p: V2): Unit {
@@ -319,7 +311,11 @@ describe('5.1 tactics: guns use their height posts', () => {
 
   it('a gun set up off its height post with nothing to shoot packs and walks to the post', async () => {
     const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { base, enemy, how } = await hillCase();
+    const { base, enemy, how, p } = await hillCase();
+    // 6.0: posts are ground the gun can reach (standable asks standPoint; the nearest height here was a cut-off top),
+    // so the post lies farther from `base`: the gun is set up within gunSetWalkMaxM of it, on the way there.
+    const k = Math.min(1, (TACTICS.gunSetWalkMaxM - 20) / dist(base, p));
+    place(how, w.navFor(how).reachableNear({ x: p.x + (base.x - p.x) * k, z: p.z + (base.z - p.z) * k }, crewHome, 40)!);
     how.setup = 'set';
     const s = front({ front: base, targetPos: enemy, op: '' as Front['op'] });
     thinkArtillery(w, how, s);
@@ -369,7 +365,7 @@ describe('5.1 tactics: guns use their height posts', () => {
         const aim = { x: H.x - ux * 350, z: H.z - uz * 350 };
         if (!t.inBounds(low.x, low.z) || !t.inBounds(aim.x, aim.z) || artilleryOpticsR(v, 'howitzer', heightAdvantageAt(w, low.x, low.z, 230)) > 0) continue;
         const g = spawn(0, 'howitzer', low);
-        if (!w.navFor(g).passable(low)) continue;
+        if (!w.navFor(g).passable(low) || !crewGround(low.x, low.z)) continue;
         const q = gunLocalHeight(w, g, aim);
         g.hp = 0;
         if (q && Math.abs(q.x - low.x) > 20) return { low, aim, q };
@@ -471,7 +467,7 @@ describe('5.1 tactics round 3: howitzers may take a height nearer the enemy (own
       const a = (i * Math.PI) / 8;
       const base = { x: H.x - Math.cos(a) * 300, z: H.z - Math.sin(a) * 300 };
       const enemy = { x: H.x + Math.cos(a) * 420, z: H.z + Math.sin(a) * 420 };
-      if (!t.inBounds(base.x, base.z) || !t.inBounds(enemy.x, enemy.z)) continue;
+      if (!t.inBounds(base.x, base.z) || !t.inBounds(enemy.x, enemy.z) || !crewGround(base.x, base.z)) continue;
       gradFrontInfo(0, enemy);
       return { H, base, enemy, how: spawn(0, 'howitzer', base) };
     }
@@ -573,7 +569,12 @@ describe('5.1 tactics round 3b: a howitzer walks to a >= 6 m height before its f
         if (!t.inBounds(low.x, low.z) || !t.inBounds(aim.x, aim.z) || heightAdvantageAt(w, low.x, low.z, optics) >= knee) continue;
         if (farFromKnee && (kneeWithin(low, TACTICS.gunLocalR + 5, optics, knee) || !kneeWithin(low, TACTICS.gunSetupR - 20, optics, knee))) continue;
         const g = spawn(0, 'howitzer', low);
-        const ok = w.navFor(g).passable(low);
+        // 6.0: ...and, in the far case, a >= 6 m spot the gun can reach and stand on (not only the height in the air: on the
+        // 6.0 map the knee within gunSetupR of the first bearing was a top cut off by its own slopes).
+        // The shell also clears the hill from the gun spot (else the gun has no target there and only shifts 80 m).
+        const { gunSetupHeight } = await import('../src/sim/tacticsHeight');
+        const { hasIndirectSolution } = await import('../src/sim/combat');
+        const ok = w.navFor(g).passable(low) && crewGround(low.x, low.z) && (!farFromKnee || (hasIndirectSolution(w, g, g.primary!, aim) && gunSetupHeight(w, g, aim) !== null));
         g.hp = 0;
         if (ok) return { low, aim };
       }

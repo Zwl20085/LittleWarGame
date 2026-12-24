@@ -1,3 +1,4 @@
+import { claim, takeable } from './unitIntent';
 import { sideRolesCut } from './storm';
 import type { Faction, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
@@ -158,9 +159,10 @@ export function planOperations(world: World, f: Faction): void {
   const finisher = stormOn() && sideRolesCut(world, f);
   const wantGuards = contact && route.length && !finisher ? Math.round(mine.length * share) : 0;
   if (guards.length < wantGuards) {
-    const pool = mine.filter((u) => u.opRole === 'line' && !u.spearhead && !u.manual && isGuard(u) && u.behavior === 'advance' && !bound.has(u.frontId))
+    const pool = mine.filter((u) => u.opRole === 'line' && takeable(u, 'detach') && !u.spearhead && !u.manual && isGuard(u) && u.behavior === 'advance' && !bound.has(u.frontId))
       .sort((a, b) => enemyDistance(world, f.id, b.pos) - enemyDistance(world, f.id, a.pos));
     for (const u of pool.slice(0, wantGuards - guards.length)) {
+      if (!claim(u, 'detach')) continue;
       u.opRole = 'rearguard';
       u.opTarget = guardSpot(world, u, route[(u.id * 7) % route.length]);
     }
@@ -192,10 +194,11 @@ export function planOperations(world: World, f: Faction): void {
   // 2.0 attack-side round: a front storming / besieging a capital keeps its troops (storm diag: 4–7 of
   // ~40 units of a storming front were off raiding while the assault reached the HQ piecemeal).
   const besieging = new Set(f.fronts.filter((s) => s.op === 'siege' && s.targetCity !== null && s.opPhase !== '').map((s) => s.id));
-  const pool = mine.filter((u) => u.opRole === 'line' && !u.spearhead && !u.manual && isRaider(u) && u.behavior === 'advance' && u.hp > u.def.maxHp * 0.7 && !besieging.has(u.frontId) && !bound.has(u.frontId))
+  const pool = mine.filter((u) => u.opRole === 'line' && takeable(u, 'detach') && !u.spearhead && !u.manual && isRaider(u) && u.behavior === 'advance' && u.hp > u.def.maxHp * 0.7 && !besieging.has(u.frontId) && !bound.has(u.frontId))
     .sort((a, b) => dist(a.pos, gap) - dist(b.pos, gap)).slice(0, size);
   if (pool.length < 3) return;
   for (const u of pool) {
+    if (!claim(u, 'detach')) continue;
     u.opRole = 'raid';
     u.opTarget = target;
     u.opUntil = world.time + OPS.raidMaxSeconds;

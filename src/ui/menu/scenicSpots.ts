@@ -22,7 +22,7 @@ export interface SpotMap {
   readonly width: number;
   readonly depth: number;
   readonly towns: readonly { readonly x: number; readonly z: number; readonly r: number; readonly kind?: string }[];
-  readonly rivers: readonly { readonly points: readonly V2[]; readonly width: number }[];
+  readonly rivers: readonly { readonly points: readonly V2[]; readonly width: number; readonly profile?: readonly { readonly s0: number; readonly s1: number; readonly width: number }[] }[];
   readonly rails?: readonly { readonly pts: readonly V2[] }[];
   readonly roads: readonly (readonly V2[])[];
 }
@@ -57,6 +57,20 @@ export function nearestOnLine(p: V2, pts: readonly V2[]): Near {
   return best;
 }
 
+/** Width of river `r` at the point `n` of its centre line: its profile's stretch there, else its one width. */
+function widthHere(r: SpotMap['rivers'][number], n: Near): number {
+  if (!r.profile || r.profile.length === 0) return r.width;
+  let s = 0;
+  for (let i = 0; i + 1 < r.points.length; i++) {
+    const a = r.points[i], b = r.points[i + 1];
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    const t = l > 0 ? ((n.x - a.x) * (b.x - a.x) + (n.z - a.z) * (b.z - a.z)) / (l * l) : 0;
+    if (t >= -1e-6 && t <= 1 + 1e-6 && Math.hypot(a.x + (b.x - a.x) * t - n.x, a.z + (b.z - a.z) * t - n.z) < 0.5) { s += l * t; break; }
+    s += l;
+  }
+  return (r.profile.find((q) => s >= q.s0 && s <= q.s1) ?? r.profile[r.profile.length - 1]).width;
+}
+
 /** Heading (sim convention, atan2(z, x)) of a direction vector. */
 const headingOf = (dx: number, dz: number): number => Math.atan2(dz, dx);
 
@@ -86,9 +100,11 @@ function crossings(lines: readonly (readonly V2[])[], m: SpotMap, bonus: number)
     for (const p of pts) {
       for (const r of m.rivers) {
         const n = nearestOnLine(p, r.points);
-        if (n.d > r.width * 0.5 + 6) continue;
+        // 6.0: the river's width where the line meets it (a river varies along its length).
+        const width = widthHere(r, n);
+        if (n.d > width * 0.5 + 6) continue;
         if (out.some((s) => Math.hypot(s.x - n.x, s.z - n.z) < BRIDGE_MIN_SEPARATION_M)) continue;
-        out.push({ kind: 'bridge', x: n.x, z: n.z, heading: headingOf(n.dirX, n.dirZ), zoom: SPOT_ZOOM.bridge, score: bonus + r.width });
+        out.push({ kind: 'bridge', x: n.x, z: n.z, heading: headingOf(n.dirX, n.dirZ), zoom: SPOT_ZOOM.bridge, score: bonus + width });
       }
     }
   }

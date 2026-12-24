@@ -21,6 +21,24 @@ export const frontById = (f: Faction, id: number): Front | undefined => {
 export const frontOf = (f: Faction, id: number): Front | undefined => frontById(f, id) ?? f.fronts[0];
 
 /**
+ * 6.0 P1 PARTIES (docs/AI_DESIGN.md section 3, "the front is the executor of an attack mission"). The force of an
+ * operation's arm (drawnAxis.ts, tasks `manual: false`) is a PARTY: a Front object of its own that is NOT on the
+ * faction's roll (`f.fronts`), planned by the same front planner (fronts.planParty) and read by the unit AI in place
+ * of the unit's home front. The unit keeps its `frontId` (its home roll: supply, reinforcement, the front it goes back
+ * to). The map is rebuilt by drawnAxis from the task board every step (not in the snapshot).
+ */
+const parties = new WeakMap<object, Front>();
+export const partyOf = (u: object): Front | undefined => parties.get(u);
+export function setParty(u: object, s: Front | null): void {
+  if (s) parties.set(u, s);
+  else parties.delete(u);
+}
+/** The front that plans for unit `u` and whose posture, objective and slots it reads: its party's, else its home front's. */
+export const unitFront = (f: Faction, u: { frontId: number }): Front | undefined => parties.get(u) ?? frontOf(f, u.frontId);
+/** Is `s` a party (off the roll)? Their ids are negative. */
+export const isParty = (s: Front): boolean => s.id < 0;
+
+/**
  * 2.1 binding orders (user: "最高统帅部的指挥命令为强约束"): a manual (player) order other than
  * `auto` binds its front — no detachments (town garrisons, occupations, raids, rear guard) are drawn
  * from it, and the commander's own initiative is limited to the order's intent (COMMAND_V2 §3).

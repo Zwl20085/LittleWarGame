@@ -1,5 +1,6 @@
+import { claim } from './unitIntent';
 import { REAR_FORCE } from './rearTable';
-import type { Faction, Unit } from './types';
+import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
 
 /**
@@ -16,7 +17,7 @@ export type TaskKind = 'secureRear' | 'occupy' | 'axis' | 'sector' | 'reserve' |
 export type TaskState = 'proposed' | 'forming' | 'enRoute' | 'active' | 'blocked' | 'done' | 'failed';
 
 /** Why a task is blocked, failed or short ('' = nothing to say). */
-export type TaskReason = '' | 'noForce' | 'unreachable' | 'stalled' | 'outmatched' | 'capitalAssault' | 'lost' | 'recalled' | 'gone' | 'stretched';
+export type TaskReason = '' | 'noForce' | 'unreachable' | 'stalled' | 'outmatched' | 'capitalAssault' | 'lost' | 'recalled' | 'gone' | 'stretched' | 'noCrossing' | 'noSupply' | 'culminated' | 'cutOff';
 
 export interface Task {
   readonly id: number;
@@ -49,6 +50,21 @@ export interface Task {
   /** 6.0 operations (sectorAxis.ts): an arm that waits at its tail for the other (`hold`), and says when its body is assembled (`ready`). */
   hold?: boolean;
   ready?: boolean;
+  /**
+   * 6.0 P1 an intent-mode axis (drawnAxis.ts): who owns its force (an arm of an operation, a counter-stroke); its PARTY
+   * (a front off the roll, planned by the front planner); the point of `axis` the party is going for; and what the
+   * operation asks of the party: `press` (it goes in as an assault), `defensive` (it holds where it is: a consolidation,
+   * a block, a ring), `tempo`.
+   */
+  mission?: 'axis' | 'counter';
+  party?: Front;
+  leg?: number;
+  press?: boolean;
+  defensive?: boolean;
+  tempo?: 'deliberate' | 'fast';
+  /** A shoulder party of the arm with this task id (sectorAxis.shoulders): it stands on a wall of that arm's corridor. `neckHeld`: this arm was halted because its neck could not be kept open. */
+  shoulderOf?: number;
+  neckHeld?: boolean;
 }
 
 export interface TaskBoard {
@@ -119,6 +135,7 @@ export function joinTask(t: Task, u: Unit): void {
     u.taskId = t.id;
     return;
   }
+  if (!claim(u, 'detach')) return;
   u.opRole = 'occupy';
   u.opObjective = t.target;
   u.opTarget = null;

@@ -23,6 +23,8 @@ export interface RailGenInput {
   readonly towns: readonly { readonly x: number; readonly z: number; readonly r: number; readonly kind: string }[];
   readonly slopeAt: (x: number, z: number) => number;
   readonly nearRiver: (p: V2) => number;
+  /** 6.0: the river cell cost times this at `p` (mapgen: dear where a first routing wove across one river twice in a short way). */
+  readonly riverCostMul?: (p: V2) => number;
   /**
    * 6.0 cost of a router cell within 16 m of the water (default 20, the pre-6.0 value for a 24 m river: two cells a
    * crossing). With width profiles mapgen passes the distance to the water's edge as `nearRiver` and a smaller cost per
@@ -232,7 +234,7 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
         const river = inp.nearRiver(p);
         const nearBridge = zone[k] === 1 && river < RAIL_ROAD_BRIDGE.riverBandM ? RAIL_ROAD_BRIDGE.cost : 0;
         const edge = Math.min(p.x, p.z, inp.width - p.x, inp.depth - p.z) < RAIL_BORDER.marginM ? RAIL_BORDER.cost : 0;
-        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? inp.riverCellCost ?? 20 : 0) + nearBridge + edge;
+        base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? (inp.riverCellCost ?? 20) * (inp.riverCostMul?.(p) ?? 1) : 0) + nearBridge + edge;
       }
       const key = keyAt[k];
       return base + (key !== NONE && key !== ka && key !== kb ? 12 : 0);

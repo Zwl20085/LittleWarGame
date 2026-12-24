@@ -1,3 +1,4 @@
+import { claim, takeable } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { selectTarget } from './combat';
 import { duelPerimeter } from './duelStorm';
@@ -122,7 +123,7 @@ function trackBody(world: World, b: Book, g: readonly Unit[], used: Set<number>)
 
 /** May the hunt take `u`: a healthy line rifle squad, AT-capable or not, or vehicle; not fighting, not in a storm wave, not under a player order. */
 function free(world: World, f: Faction, u: Unit): boolean {
-  if (u.hp <= u.def.maxHp * 0.5 || u.fixed || u.opRole !== 'line' || onScreen(u) || u.behavior !== 'advance' || u.manual || u.spearhead || u.routing || u.rearming || u.rail) return false; // 6.0: not a sector's screen
+  if (u.hp <= u.def.maxHp * 0.5 || u.fixed || u.opRole !== 'line' || !takeable(u, 'detach') || onScreen(u) || u.behavior !== 'advance' || u.manual || u.spearhead || u.routing || u.rearming || u.rail) return false; // 6.0: not a sector's screen
   if ((u.def.id !== 'infantry' && u.def.kind !== 'vehicle') || u.def.id === 'supply_truck' || isCommander(u.def) || !u.primary) return false;
   if (world.time - u.lastFiredAt <= 10) return false;
   const s = frontById(f, u.frontId);
@@ -158,6 +159,7 @@ function reinforce(world: World, b: Body, have: readonly Unit[], pool: Unit[], b
   }
   if (v < need) return 0;
   for (const u of pick) {
+    if (!claim(u, 'detach')) continue;
     u.opRole = 'hunt';
     u.opObjective = null;
     u.opTarget = { ...b.aim };

@@ -1,3 +1,4 @@
+import { claim, takeable } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { ENDGAME_ROLES, ENDGAME_ROLES_AB, sideRolesCut } from './storm';
 import { exitBlocker } from './exitBlock';
@@ -463,12 +464,13 @@ const onTask = (world: World, id: number, reportId: number, kind: Task['kind']):
 
 /** A unit the HQ may take for a screen or a hunt: a line unit not fighting, not on a binding order. */
 function canDetach(world: World, f: Faction, u: Unit): boolean {
-  return u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !u.fixed && u.primary !== null
+  return u.opRole === 'line' && takeable(u, 'detach') && !u.manual && !u.spearhead && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally') && !u.fixed && u.primary !== null
     && (u.def.kind === 'infantry' || u.def.kind === 'vehicle') && u.def.id !== 'engineer' && u.def.id !== 'supply_truck' && !isCommander(u.def)
     && u.hp > u.def.maxHp * 0.5 && world.time - u.lastFiredAt > 10 && !onBoundFront(f, u.frontId) && !engaged.has(u) && !onScreen(u); // 6.0: not a sector's screen
 }
 
 function assign(u: Unit, rep: Report, t: Task): void {
+  if (!claim(u, 'detach')) return;
   u.opRole = t.kind;
   u.behavior = 'advance';
   u.opTarget = t.post ? { ...t.post } : { ...rep.pos };

@@ -253,6 +253,17 @@ work package of section 8.
 6. **Supply and operations exchange almost nothing** (list in `SUPPLY_DESIGN.md` section 5.1). The one
    seam is `supplyLines.ts` (stage C: a road route from the capital, read by the pincer's junction choice).
 
+**State after package P1 (2026-12-24).** Items 1, 3 and 4 are closed (intents under the ladder; `transfer` /
+`takeable` / `claim` with one priority table, `leaveSector` called from the release hook, an audit counter asserted
+0 in `tests/ops60.test.ts`; every intent field has a reader). Item 2: the axis force is now a party planned by
+`fronts.planFront` itself (`drawnAxis.planParties`, `fronts.planParty`) and is not counted in its home front's
+strength; fronts do not attack while an operation is alive (`sectorAxis.frontMayAttack`), but when none is alive the
+old choosers (`theatre.attackNext`, `fronts.nextTarget`) still pick objectives, and sieges, the finish offensive and
+counter-strikes stay with the front machinery. Item 5: `sectorAxis.routeContract` (route per unit class, crossing
+capacity, arrival time) refuses or shrinks a plan when it is made. Item 6 is unchanged but for `neck.ts` (one
+corridor function for both sides) and `supplyLines.feedLossAt`. Not measured: the effect of the one chooser on whole
+games (only the command lab was run).
+
 ## 8. Order of work
 
 Round 5.2 part 1 (done): reachability service and goal status; slots on reachable ground; occupy and

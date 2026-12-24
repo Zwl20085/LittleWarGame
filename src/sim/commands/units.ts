@@ -4,6 +4,7 @@ import { groupGoals } from '../groupOrder';
 import type { ManualTask, Unit } from '../types';
 import type { V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
+import { playerTakes } from '../unitIntent';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'resume'];
 
@@ -61,6 +62,8 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       : { type: 'hold', pos: { ...u.pos } };
     if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
+      // The player's direct order beats every mission: its sector, reserve or axis is told at once (unitIntent.ts).
+      playerTakes(u);
       u.manual = task;
       u.queue = [];
       u.thinkAt = 0;
@@ -78,6 +81,7 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
   for (const u of units) {
+    playerTakes(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
     u.thinkAt = 0;
   }

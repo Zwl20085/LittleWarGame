@@ -50,6 +50,10 @@ export const DEFENCE = {
   // ---- 2b. the operational reserve (one per front that holds sectors)
   /** Share of the front's free force (sectors.attackForce), at least opMin when the front has opMinFree free units, at most opMax. */
   opShare: 0.25,
+  /** Sized by the threat (opByThreat): opShareStanding with no confirmed threat on or near the front, opShare with one, opShareSerious from level commitLevel on. Off: opShare always. */
+  opByThreat: true,
+  opShareStanding: 0.12,
+  opShareSerious: 0.35,
   opMin: 3,
   opMinFree: 8,
   opMax: 12,

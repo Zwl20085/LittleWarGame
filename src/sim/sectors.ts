@@ -10,7 +10,7 @@ import { clearDefence, detect, reservePosts, thinkReserves } from './defence';
 import { DEFENCE, DEFENCE_AB, threatLevel } from './defenceTable';
 import { cutRun, frontRuns, nearestVertexM, placeMap, pointAlong, polyLen, type FrontRun } from './sectorLine';
 import { standPoint } from './standPoint';
-import { onRelease } from './unitIntent';
+import { onRelease, transfer } from './unitIntent';
 import { teamOffsets, undeploy } from './squadFrontage';
 import { enemyNear, jobOf } from './structures';
 import { joinTask, leaveTask, openTask, setTask, taskOf, type Task, type TaskBoard, type TaskReason } from './tasks';
@@ -92,6 +92,8 @@ export interface Sector {
   /** No move forward before this; when it last fell back. */
   holdUntil: number;
   fellAt: number;
+  /** The rearguard of the last fall-back: squad `id` stands at `at` until `until` (nameRearguard; id -1: none was named). */
+  rear?: { id: number; at: V2; until: number; fellAt: number } | null;
   /** Value of our troops round it, and what that makes of the enemy opposite: 0 nothing, 1 threatened (the block's reserve comes), 2 outmatched (it falls back). */
   own: number;
   threat: 0 | 1 | 2;
@@ -144,6 +146,8 @@ export interface SectorBoard {
   dugAt: number;
   /** No new HQ attack axis before this (sectorAxis.ts). */
   axisNextAt: number;
+  /** The fronts hold for the HQ's operations until this (sectorAxis.frontMayAttack). */
+  opsUntil?: number;
   /** Share of the front's length with a friendly combat unit within the cover radius, its length (m), squads left for attacks. */
   coverage: number;
   lengthM: number;
@@ -152,8 +156,24 @@ export interface SectorBoard {
 
 export const createSectorBoard = (): SectorBoard => ({ seq: 1, ops: [], list: [], cutAt: 0, sig: '', cover: 1, stood: {}, postsOf: {}, joined: {}, coverSince: 0, reserves: {}, resPosts: {}, resHot: {}, bays: {}, dugAt: 0, contactAt: 0, axisNextAt: 0, coverage: 1, lengthM: 0, attackForce: 0 });
 
-// A mission of higher priority took a sector squad (unitIntent.transfer): it is off the sector's roll; the budget's next look fills the sector again.
-onRelease('sector', (u: Unit) => { u.taskId = undefined; undeploy(u); });
+// A mission of higher priority, a detachment's planner or the player took a sector squad (unitIntent.transfer): it is
+// off the sector's roll AT ONCE and the sector's task says why it is short (leaveSector); the budget's next look fills it again.
+const sideOf = new WeakMap<Unit, Faction>();
+let striking = false;
+onRelease('sector', (u: Unit, reason: string) => {
+  if (striking) return;
+  const f = sideOf.get(u);
+  countSector(`taken:${reason}`);
+  if (f) leaveSector(f, u, 'recalled');
+  else { u.taskId = undefined; undeploy(u); }
+});
+/** The sector's own word that `u` is no longer its (not a take by somebody else: nobody is to be told). */
+function dropIntent(u: Unit): void {
+  if (u.intent?.owner !== 'sector') return;
+  striking = true;
+  transfer(u, null, 'struck');
+  striking = false;
+}
 
 /** Squads on a sector, and those of them that are a sector's screen (no other planner draws these). Rebuilt every look. */
 const held = sectorHeld;
@@ -292,7 +312,7 @@ function strike(b: SectorBoard, u: Unit, why = 'other'): void {
   delete b.reserves[u.id];
   delete b.resPosts[u.id];
   undeploy(u);
-  if (u.intent?.owner === 'sector') u.intent = undefined;
+  dropIntent(u);
 }
 
 /**
@@ -480,10 +500,10 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       else (on.get(s.id) ?? on.set(s.id, []).get(s.id)!).push(u);
       continue;
     }
+    dropIntent(u);
     held.delete(u);
     screen.delete(u);
     undeploy(u);
-    u.intent = undefined;
     if (u.taskId === undefined && dealable(u, lend) && u.hp >= u.def.maxHp * SECTORS.dealMinHp) free.push(u);
   }
   // Not dealt: a sector no front can hold, one that rests after a post nobody could reach, one a front's ordered line covers.
@@ -640,6 +660,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
       const back = hot ? SECTORS.reserveCloseM : SECTORS.reserveBackM;
       mine.forEach((u, i) => {
         if (t && u.taskId !== t.id) { joinTask(t, u); countSector(held.has(u) ? 'reserveMoved' : 'reserveJoined'); }
+        sideOf.set(u, f);
         b.reserves[u.id] = centre.id;
         b.joined[u.id] ??= world.time;
         if (u.behavior === 'rally') u.behavior = 'advance';
@@ -662,6 +683,7 @@ function budget(world: World, f: Faction, b: SectorBoard): void {
     const t = f.command.tasks.list.find((x) => x.id === host.taskId);
     g.squads.forEach((u, i) => {
       if (t && u.taskId !== t.id) { joinTask(t, u); countSector(held.has(u) ? 'moved' : 'joined'); }
+      sideOf.set(u, f);
       b.joined[u.id] ??= world.time;
       if (u.behavior === 'rally') u.behavior = 'advance';
       held.add(u);
@@ -969,16 +991,25 @@ export function thinkSectors(world: World, f: Faction): void {
     thinkReserves(world, f, b, () => attackForce(world, f));
     reservePosts(f, b.postsOf);
     // A mission's units (an arm of an operation, a counter-stroke) go where their intent says: laid over their front's slots (unitIntent.ts).
-    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.intent && u.intent.owner === 'axis') (b.postsOf[u.frontId] ??= {})[u.id] = u.intent.goal;
+    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.intent && (u.intent.owner === 'axis' || u.intent.owner === 'counter')) (b.postsOf[u.frontId] ??= {})[u.id] = u.intent.goal;
     // A rifle squad on its post is deployed over its frontage, facing the enemy (squadFrontage.ts); off it, it closes up.
+    b.list.forEach((s, i) => nameRearguard(world, f, s, i, b.list));
     for (const s of b.list) for (const u of sectorUnitsOf(world, f, s)) {
       const post = s.posts[u.id] ?? b.resPosts[u.id];
       // The sector's intent reaches the squad (unitIntent.ts): hold the post; after a fall-back, withdraw to the new one
       // without stopping to fight; the block's reserve stands ready behind.
       if (post && (!u.intent || u.intent.owner === 'sector')) {
         const back = world.time < s.fellAt + SECTORS.fallHoldS && dist(u.pos, post) > SECTORS.standM * 2;
-        u.intent = { owner: 'sector', missionId: s.taskId, goal: post, successM: SECTORS.standM, stance: back ? 'withdraw' : 'hold', mayHalt: back ? 'never' : 'free', holdUntil: s.holdUntil, facing: s.facing };
-      } else if (!post && u.intent?.owner === 'sector') u.intent = undefined;
+        // THE REARGUARD: one squad of a sector that falls back stands where it is for `rearguardS` and fights, then
+        // follows (stance delay; the others go back without stopping, covered by it).
+        const rear = back && s.rear && s.rear.id === u.id && world.time < s.rear.until ? s.rear : null;
+        striking = true;
+        if (rear) {
+          transfer(u, { owner: 'sector', missionId: s.taskId, goal: rear.at, successM: SECTORS.standM, stance: 'delay', mayHalt: 'free', holdUntil: rear.until, facing: s.facing }, 'sector');
+          (b.postsOf[u.frontId] ??= {})[u.id] = rear.at;
+        } else transfer(u, { owner: 'sector', missionId: s.taskId, goal: post, successM: SECTORS.standM, stance: back ? 'withdraw' : 'hold', mayHalt: back ? 'never' : 'free', holdUntil: 0, facing: s.facing }, 'sector');
+        striking = false;
+      } else if (!post) dropIntent(u);
       if (post && u.def.kind === 'infantry' && !u.routing && dist(u.pos, post) <= FRONTAGE.deployWithinM) { u.frontageM = FRONTAGE.frontageM; u.frontDir = s.facing; }
       else undeploy(u);
     }
@@ -1007,6 +1038,37 @@ export function sectorSlots(f: Faction, s: Front, slots: Record<number, V2>): Re
   return out;
 }
 
+/**
+ * A sector that has just fallen back (a new `fellAt`) names its rearguard once: of its rifle squads still forward of
+ * their new posts, the one farthest forward (it has the longest way and the enemy nearest). A sector of ONE squad that
+ * falls back alone leaves none (its neighbours, which stand, cover it); when its neighbour falls back with it (a
+ * stretch gives ground, a salient is withdrawn: defence.ts) every second sector's squad is the rearguard: the stretch
+ * goes back by alternate squads.
+ */
+function nameRearguard(world: World, f: Faction, s: Sector, i: number, list: readonly Sector[]): void {
+  if (s.rear && (s.rear.fellAt !== s.fellAt || world.time >= s.rear.until)) s.rear = s.rear.fellAt === s.fellAt ? s.rear : null;
+  if (s.rear || SECTORS.rearguardS <= 0 || s.fellAt <= 0 || world.time >= s.fellAt + SECTORS.rearguardS) return;
+  const us = sectorUnitsOf(world, f, s).filter((u) => s.posts[u.id] && u.def.kind === 'infantry' && !u.routing);
+  const fwd = us.filter((u) => dist(u.pos, s.posts[u.id]) > SECTORS.standM * 2);
+  const together = [list[i - 1], list[i + 1]].some((n) => !!n && Math.abs(n.fellAt - s.fellAt) < SECTORS.contactEveryS + 1);
+  if (fwd.length === 0 || (us.length < 2 && !(together && i % 2 === 0))) { s.rear = { id: -1, at: { x: 0, z: 0 }, until: 0, fellAt: s.fellAt }; return; }
+  const u = fwd.sort((p, q) => dist(q.pos, s.posts[q.id]) - dist(p.pos, s.posts[p.id]) || p.id - q.id)[0];
+  s.rear = { id: u.id, at: { x: u.pos.x, z: u.pos.z }, until: world.time + SECTORS.rearguardS, fellAt: s.fellAt };
+  countSector('rearguard');
+}
+
+/**
+ * Where front `s`'s free force waits while the HQ runs an operation (fronts.planFront): in depth behind the middle of
+ * the sectors it holds, `SECTORS.depthBackM` back. Null when it holds none.
+ */
+export function frontDepthPoint(f: Faction, s: Front): V2 | null {
+  if (!SECTOR_AB.on || SECTORS.depthBackM <= 0) return null;
+  const mine = sectorsOf(f).filter((x) => x.frontId === s.id);
+  if (mine.length === 0) return null;
+  const m = mine[Math.floor((mine.length - 1) / 2)];
+  return shifted(m, m.standMid, -SECTORS.depthBackM);
+}
+
 /** The sector `u` stands on, if any. */
 export function sectorOf(f: Faction, u: Unit): Sector | undefined {
   if (!SECTOR_AB.on || u.taskId === undefined || u.opRole !== 'line') return undefined;
@@ -1022,7 +1084,7 @@ export function leaveSector(f: Faction, u: Unit, reason: TaskReason = 'recalled'
   held.delete(u);
   screen.delete(u);
   undeploy(u);
-  if (u.intent?.owner === 'sector') u.intent = undefined;
+  dropIntent(u);
   if (!s) return;
   u.taskId = undefined;
   delete s.posts[u.id];

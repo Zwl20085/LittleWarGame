@@ -3,7 +3,8 @@ import { crossingState } from './column';
 import { freshMind } from './squadMind';
 import { LADDER_AB } from './squadTable';
 import { isCommander } from './formulas';
-import { frontOf } from './frontref';
+import { unitFront } from './frontref';
+import { byBounds, hurries } from './unitIntent';
 import type { Front, Unit } from './types';
 import { dist } from './vec';
 import type { World } from './world';
@@ -55,13 +56,13 @@ export function boundTurn(world: World, u: Unit): boolean {
 }
 
 /** Orders carried out by bounds from the first contact on: an assault, or an errand of its own (not a place in a line). */
-export const forwardOrder = (u: Unit, s: Front | undefined): boolean => !u.manual && (u.opRole !== 'line' || !!u.spearhead || s?.posture === 'assault');
+export const forwardOrder = (u: Unit, s: Front | undefined): boolean => !u.manual && (u.opRole !== 'line' || !!u.spearhead || s?.posture === 'assault' || byBounds(u));
 
 const holding = (s: Front | undefined): boolean => !!s && (s.posture === 'hold' || s.posture === 'fortify' || s.posture === 'withdraw');
 
 function presses(world: World, u: Unit, t: Unit, since: number): boolean {
-  const s = frontOf(world.factions[u.owner], u.frontId);
-  if (forwardOrder(u, s)) return true;
+  const s = unitFront(world.factions[u.owner], u);
+  if (forwardOrder(u, s) || hurries(u)) return true;
   if (!u.manual && !holding(s) && (t.moraleState !== 'normal' || t.routing)) return true;
   return world.time - since >= FIRE_HALT.stallS;
 }
@@ -92,7 +93,7 @@ export function fireStance(world: World, u: Unit): Stance {
 
 /** On a forward order and its turn to move, with or without a target: fire that does not pin it does not stop it. */
 export const boundsNow = (world: World, u: Unit): boolean =>
-  HALT_FIRE_AB.on && haltsToFire(u) && u.moraleState !== 'pinned' && boundTurn(world, u) && forwardOrder(u, frontOf(world.factions[u.owner], u.frontId)) && fireStance(world, u) !== 'fire';
+  HALT_FIRE_AB.on && haltsToFire(u) && u.moraleState !== 'pinned' && boundTurn(world, u) && forwardOrder(u, unitFront(world.factions[u.owner], u)) && fireStance(world, u) !== 'fire';
 
 /** Movements a squad finishes before it fires: away from the enemy, out of shellfire, to cover close by, ordered by hand. */
 const RUNS: ReadonlySet<string> = new Set(['status.fallingBack', 'status.fallingBackBound', 'status.regrouping', 'status.dispersing', 'status.takingCover', 'status.toCover',

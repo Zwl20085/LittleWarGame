@@ -57,7 +57,8 @@ export const RAMP_SLOPE = 1 / 15;
 export const RAMP_EASE_M = 12;
 /** Approach looked at beyond each abutment: the deck is at least as high as the ground there. */
 export const NEAR_M = 15;
-export const NEAR_STEP_M = 1;
+/** 6.0: 0.5 m (was 1): on the level bank of a wide valley floor the ground between two samples 1 m apart stood 0.03 mm above both, and the bed rose over it. */
+export const NEAR_STEP_M = 0.5;
 /** Length over which the ballast bed thins to the sleepers' foot as it meets the deck. */
 export const TAPER_M = 4;
 

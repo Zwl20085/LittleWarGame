@@ -1,3 +1,5 @@
+import { hqManoeuvres } from './sectorAxis';
+import { claim, takeable } from './unitIntent';
 import { unitValue } from './strength';
 import { onScreen } from './sectorTable';
 import { frontAnchor } from './frontai';
@@ -119,6 +121,8 @@ export function chooseOperation(world: World, f: Faction, s: Front, units: Unit[
   // Round 4: …but a fortified, garrisoned capital is besieged and stormed (storm.ts).
   if (wantsCapitalSiege(world, f, s, units, value)) return 'siege';
   if (!finishing && siegeWorthy(world, f.id, s, value)) return 'siege';
+  // 6.0 P1 one chooser: where the HQ plans operations the manoeuvre is the operation's; the front's own attack is frontal.
+  if (hqManoeuvres(f)) return 'frontal';
   const mobile = units.filter((u) => MOBILE.has(u.def.id)).length / Math.max(1, units.length);
   const foot = units.filter((u) => FOOT.has(u.def.id)).length;
   const p = f.personality;
@@ -238,7 +242,7 @@ function releaseAll(units: Unit[]): void {
 
 function freeLine(u: Unit): boolean {
   if (u.def.id === 'commander') return false;
-  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onScreen(u); // 6.0: not a sector's screen (sectors.ts)
+  return u.opRole === 'line' && takeable(u, 'detach') && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onScreen(u); // 6.0: not a sector's screen (sectors.ts)
 }
 
 /** Pick the flanking side with less known enemy along the way (pincers: left wing −, right +). */
@@ -274,7 +278,7 @@ function launch(world: World, f: Faction, s: Front, units: Unit[], st: OpState):
       dropFlank(world, s, st, units);
       return;
     }
-    for (const u of group) u.opRole = 'maneuver';
+    for (const u of group) if (claim(u, 'detach')) u.opRole = 'maneuver';
     st.initial = group.reduce((a, u) => a + valueOf(u), 0);
     world.note(f.id, s.op === 'pincer' ? 'log.opPincer' : 'log.opFlank', { n: group.length, point: s.targetObjective ?? '' }, 'info');
   } else if (s.op === 'infiltrate') {
@@ -284,15 +288,16 @@ function launch(world: World, f: Faction, s: Front, units: Unit[], st: OpState):
       endOp(world, s, st, units, 'noForce');
       return;
     }
-    for (const u of team) u.opRole = 'infiltrate';
+    for (const u of team) if (claim(u, 'detach')) u.opRole = 'infiltrate';
     st.initial = team.reduce((a, u) => a + valueOf(u), 0);
     world.note(f.id, 'log.opInfiltrate', { n: team.length, point: s.targetObjective ?? '' }, 'info');
   } else if (s.op === 'siege') {
     // A dedicated work party (incl. squads waiting at the rally point) digs and mans the ring.
-    const party = units.filter((u) => FOOT.has(u.def.id) && u.opRole === 'line' && !onScreen(u) && !u.spearhead && !u.manual && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally'))
+    const party = units.filter((u) => FOOT.has(u.def.id) && u.opRole === 'line' && takeable(u, 'detach') && !onScreen(u) && !u.spearhead && !u.manual && !u.routing && (u.behavior === 'advance' || u.behavior === 'rally'))
       .sort((a, b) => Number(b.def.id === 'engineer') - Number(a.def.id === 'engineer') || dist(a.pos, s.targetPos) - dist(b.pos, s.targetPos)).slice(0, DOCTRINE.siegeParty);
     const ring = siegeRing(world, f.id, s, Math.max(1, party.length));
     party.forEach((u, i) => {
+      if (!claim(u, 'detach')) return;
       u.opRole = 'siege';
       u.behavior = 'advance';
       u.opTarget = ring[i];

@@ -510,6 +510,7 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
     return routed;
   };
   const out: V2[] = [];
+  let unfaired = false;
   let from = pa;
   let fromDir: V2 | null = null;
   // Index in `out` of each chord's p and q.
@@ -523,8 +524,11 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
       const piece = ctx.route(from, to);
       if (!piece) return fail('unroutable');
       const faired = fairPiece(piece, fromDir, ch ? unit(ch.p, ch.q) : null, ctx);
-      if (!faired) return fail('unroutable', 'junction on blocked ground');
-      out.push(...faired.pts);
+      // 6.0: no fairing fits (every span of it meets blocked ground): the piece joins the chords as routed. The chords
+      // still carry the line straight over each deck and windowM + marginM beyond it; the bend is at the junction, where
+      // the routed line had its own. (Before, such a line lost every chord: its decks were crossed as routed.)
+      if (!faired) unfaired = true;
+      out.push(...(faired ? faired.pts : piece));
     } else {
       out.push(to);
     }
@@ -536,7 +540,7 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
   chords.forEach((c, i) => {
     const turn = maxTurnDeg(out, oa, oa[pAt[i]] - JUNCTION_CHECK_M, oa[qAt[i]] + JUNCTION_CHECK_M);
     const sharp = turn > RAIL_APPROACH.maxTurnDeg ? `junction ${turn.toFixed(1)} deg` : '';
-    note(c.hit, turns[i], c.bank ? 'bank' : moved[i] !== 0 ? 'moved' : c.station ? 'station' : 'straight', [moved[i] !== 0 ? `${moved[i]} m` : '', sharp].filter(Boolean).join(', '));
+    note(c.hit, turns[i], c.bank ? 'bank' : moved[i] !== 0 ? 'moved' : c.station ? 'station' : 'straight', [moved[i] !== 0 ? `${moved[i]} m` : '', sharp, unfaired && sharp ? 'a junction not faired' : ''].filter(Boolean).join(', '));
   });
   return out;
 }

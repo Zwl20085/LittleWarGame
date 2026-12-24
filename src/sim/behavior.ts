@@ -1,4 +1,4 @@
-import { withdrawing } from './unitIntent';
+import { auditOwned, withdrawing } from './unitIntent';
 import { onSector } from './sectorTable';
 import { selectTarget } from './combat';
 import { thinkGarrison, thinkOccupy } from './command';
@@ -6,7 +6,7 @@ import { fallBackHome, hqDuty } from './homeguard';
 import { captureCircle, inCircle } from './captureHold';
 import { moveTo, stop } from './movement';
 import { lerpV } from './fronts';
-import { boundLine, boundOrder, frontOf } from './frontref';
+import { boundLine, boundOrder, unitFront } from './frontref';
 import { thinkConvoyTruck } from './convoy';
 import { structureDuty } from './structures';
 import { transportDuty } from './transportjobs';
@@ -70,6 +70,7 @@ function readyToReturn(world: World, u: Unit): boolean {
 
 /** Unit executor (≈0.4 s): choose behaviour + destination, then pick targets. */
 export function thinkUnit(world: World, u: Unit): void {
+  auditOwned(u); // 6.0 P1: a mission's unit somebody took without asking is counted and its mission told (unitIntent.ts)
   decide(world, u);
   applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
   updateState(world, u, freshMind(world, u)?.want ?? null); // 5.2: combat state, cover object and facing
@@ -80,7 +81,7 @@ export function thinkUnit(world: World, u: Unit): void {
 function decide(world: World, u: Unit): void {
   if (u.hp <= 0) return;
   const f = world.factions[u.owner];
-  const s = frontOf(f, u.frontId);
+  const s = unitFront(f, u);
   if (!s) return;
   if (u.fixed) {
     selectTarget(world, u, null);
@@ -215,7 +216,7 @@ function decide(world: World, u: Unit): void {
   if (withdrawing(u)) {
     moveTo(world, u, u.intent!.goal);
     selectTarget(world, u, null);
-    u.status = 'status.fallingBack';
+    u.status = u.intent!.stance === 'withdraw' ? 'status.fallingBack' : 'status.advancing';
     return;
   }
   switch (u.def.id) {

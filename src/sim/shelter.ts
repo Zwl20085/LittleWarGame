@@ -1,7 +1,7 @@
 import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buildings';
 import { inCircle, type Circle } from './captureHold';
 import { selectTarget } from './combat';
-import { assaultBound, frontOf } from './frontref';
+import { assaultBound, unitFront } from './frontref';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
 import { trenchProtection } from './trenchSlots';
@@ -275,7 +275,7 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
   const st = states.get(world);
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;
-  const front = frontOf(world.factions[u.owner], u.frontId);
+  const front = unitFront(world.factions[u.owner], u);
   const attack = !!front && assaultBound(front);
   if (world.time - m.at > (attack ? SHELTER.attackHoldS : SHELTER.holdS)) {
     release(st, u.id, m);

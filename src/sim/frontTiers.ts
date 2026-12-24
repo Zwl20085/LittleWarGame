@@ -1,6 +1,6 @@
 import type { FrontRules } from '../data/frontRules';
 import { isCommander } from './formulas';
-import { frontById as frontIndexed } from './frontref';
+import { frontById as frontIndexed, partyOf } from './frontref';
 import { hostileMask } from './spatial';
 import type { Faction, Front, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -91,7 +91,7 @@ export function updateFrontTier(world: World, f: Faction, s: Front, units: reado
 
 function unitFront(world: World, u: Unit): Front | undefined {
   const f = world.factions[u.owner];
-  return f ? frontIndexed(f, u.frontId) : undefined;
+  return f ? partyOf(u) ?? frontIndexed(f, u.frontId) : undefined;
 }
 
 /** Hit-probability multiplier from the shooter's front (tier bonus, stretched penalty). */

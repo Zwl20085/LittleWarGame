@@ -1,3 +1,4 @@
+import { standsAt } from './standPoint';
 import { TACTICS } from './tacticsTable';
 import { artilleryOpticsR, bestObservationSpot, heightAdvantageAt, type ObservationSpot } from './vision';
 import { enemyDistance } from './frontai';
@@ -142,13 +143,15 @@ function noneWhy(t: Record<string, number>): string {
   return t.qualifying ? `none:best.${bestRej}` : 'none:noHeightInR';
 }
 
-/** Ground a gun may stand on: in bounds, no house, water (ford), road or trench band, on the crew's nav. */
+/** Ground a gun may stand on: in bounds, no house, water (ford), road or trench band, on the crew's own connected ground (standPoint.ts). */
 function standable(world: World, u: Unit, p: V2): boolean {
   const t = world.terrain;
   if (!t.inBounds(p.x, p.z) || t.buildingH(p.x, p.z) > 0) return rej('bounds/house');
   const g = t.groundAt(p.x, p.z);
   if (g === Ground.Water || g === Ground.Ford || g === Ground.Road || onTrenchCell(t, p)) return rej('water/road/trench');
-  return world.navFor(u).passable(p) || rej('nav');
+  // 6.0: the one answer to "can it stand there, and get there from where it is" (standPoint.ts): a top cut off by its
+  // own slopes is passable and unreachable, and the gun stopped on the nearest ground below it.
+  return standsAt(world, u, p) || rej('nav');
 }
 
 function postOk(world: World, u: Unit, p: V2, enemy: V2, reach: number, floor: Floor, gap: number): boolean {

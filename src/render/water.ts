@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Ground, type Terrain } from '../sim/terrain';
+import type { Terrain } from '../sim/terrain';
+import { fordBlend } from './water/waterField';
 import { GLSL_NOISE } from './glslNoise';
 import { PAL } from './palette';
 
@@ -190,6 +191,8 @@ export class WaterView {
     // Ease the per-cell surface so steps between river segments become gentle ramps.
     const S = smoothSurface(t.waterSurface, nx, nz);
     const has = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < nx && j < nz && !Number.isNaN(S[j * nx + i]);
+    // 6.0: the ford look fades into deep water over a ragged band (waterField.fordBlend), on every tier.
+    const fordOf = fordBlend({ nx, nz, cell: t.cell, ground: t.ground, waterSurface: t.waterSurface });
     const vIndex = new Int32Array(nx * nz).fill(-1);
     const pos: number[] = [];
     const depth: number[] = [];
@@ -216,7 +219,7 @@ export class WaterView {
       // Dry vertices (outside the sim river) never show water, even where the bank dips below the
       // neighbouring surface; their true (negative) depth keeps the shore contour smooth.
       depth.push(has(i, j) ? y - this.ground[k] : Math.min(y - this.ground[k], -0.4));
-      ford.push(t.ground[k] === Ground.Ford ? 1 : 0);
+      ford.push(fordOf[k]);
       flow.push(flowX[k], flowZ[k]);
       return vIndex[k];
     };

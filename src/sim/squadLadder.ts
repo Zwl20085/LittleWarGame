@@ -1,5 +1,5 @@
 import { isFallingBack } from './behavior';
-import { withdrawing } from './unitIntent';
+import { standsFast, withdrawing } from './unitIntent';
 import { bayToHold, holdBay } from './bayHold';
 import { findCover, homeFor, placeFor } from './behaviorUtil';
 import { wayPoint } from './assaultWay';
@@ -187,7 +187,8 @@ function cover(world: World, u: Unit, c: Ctx): boolean {
 function beatenOff(world: World, u: Unit, c: Ctx): boolean {
   const lost = c.hit && c.target === null && inOpen(world, u);
   c.m.noReply = lost ? c.m.noReply ?? world.time : null;
-  if (u.moraleState === 'pinned' || c.circle) return false;
+  // (6.0: a rearguard stands until its time is up: unitIntent.holdUntil)
+  if (u.moraleState === 'pinned' || c.circle || standsFast(u, world.time)) return false;
   const gaveUp = c.presses && c.order.cooling && c.sn.underFire && inOpen(world, u) && world.time >= c.m.coolUntil;
   if (!gaveUp && !(c.m.noReply !== null && world.time - c.m.noReply >= REFLEX.noReplyS)) return false;
   return goBack(world, u, c, REFLEX.outM);

@@ -1,3 +1,4 @@
+import { claim } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { unitValue } from './strength';
 import { hostileMask } from './spatial';
@@ -495,6 +496,7 @@ function homeGuards(world: World, f: number): Unit[] {
 }
 
 function toGuard(world: World, u: Unit, f: number): void {
+  if (!claim(u, 'home')) return;
   traceSquad(world, u, 'homeGuard');
   leaveTask(world.factions[f], u, 'capitalAssault');
   u.opRole = 'garrison';

@@ -513,12 +513,130 @@ export function generateMap(opt: GenOptions): MapDef {
     if (path) roads.push(simplify(path, 10));
   }
 
+  // 6.0 no dry land cut off by water: with rivers 45-140 m wide a strip between a river and the map edge (or between
+  // two rivers) that no road reaches is an island for every vehicle. Each such piece of RIVER.pocketMinHa or more gets
+  // a road over the water at the nearest place to the land the first capital stands on (terrain.ts builds the bridge).
+  {
+    const dry = new Uint8Array(dnx * dnz);
+    for (let j = 0; j < dnz; j++) for (let i = 0; i < dnx; i++) dry[j * dnx + i] = nearWater({ x: i * RD, z: j * RD }) > RIVER.pocketBankM ? 1 : 0;
+    for (const road of roads) for (let s = 0; s + 1 < road.length; s++) {
+      const steps = Math.max(1, Math.ceil(dist(road[s], road[s + 1]) / (RD / 2)));
+      for (let k = 0; k <= steps; k++) {
+        const i = clamp(Math.round((road[s].x + ((road[s + 1].x - road[s].x) * k) / steps) / RD), 0, dnx - 1);
+        const j = clamp(Math.round((road[s].z + ((road[s + 1].z - road[s].z) * k) / steps) / RD), 0, dnz - 1);
+        dry[j * dnx + i] = 1;
+      }
+    }
+    const label = (): { comp: Int32Array; cells: number[][] } => {
+      const comp = new Int32Array(dnx * dnz).fill(-1);
+      const cells: number[][] = [];
+      for (let k0 = 0; k0 < comp.length; k0++) {
+        if (dry[k0] === 0 || comp[k0] >= 0) continue;
+        const id = cells.length;
+        const list = [k0];
+        comp[k0] = id;
+        for (let q = 0; q < list.length; q++) {
+          const k = list[q];
+          const i = k % dnx;
+          const j = (k - i) / dnx;
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const a = i + di;
+            const b = j + dj;
+            if (a < 0 || b < 0 || a >= dnx || b >= dnz) continue;
+            const n = b * dnx + a;
+            if (dry[n] === 1 && comp[n] < 0) { comp[n] = id; list.push(n); }
+          }
+        }
+        cells.push(list);
+      }
+      return { comp, cells };
+    };
+    const at = (k: number): V2 => ({ x: (k % dnx) * RD, z: Math.floor(k / dnx) * RD });
+    for (let round = 0; round < RIVER.pocketRounds; round++) {
+      const { comp, cells } = label();
+      const main = comp[clamp(Math.round(capitals[0].z / RD), 0, dnz - 1) * dnx + clamp(Math.round(capitals[0].x / RD), 0, dnx - 1)];
+      if (main < 0) break;
+      const pocket = cells.map((list, id) => ({ list, id })).filter((c) => c.id !== main && c.list.length * RD * RD >= RIVER.pocketMinHa * 1e4).sort((a, b) => b.list.length - a.list.length)[0];
+      if (!pocket) break;
+      // The shortest way over: the pair of cells, one of the pocket and one of the main land, nearest each other.
+      const shore = pocket.list.filter((k) => nearWater(at(k)) < RIVER.pocketBankM + 2 * RD);
+      let best: { a: V2; b: V2; d: number } | null = null;
+      const reach = Math.ceil((RIVER.wideM[1] + 4 * RD) / RD);
+      for (const k of shore) {
+        const i = k % dnx;
+        const j = (k - i) / dnx;
+        for (let b = Math.max(0, j - reach); b <= Math.min(dnz - 1, j + reach); b++) for (let a = Math.max(0, i - reach); a <= Math.min(dnx - 1, i + reach); a++) {
+          if (comp[b * dnx + a] !== main) continue;
+          const d = Math.hypot(a - i, b - j) * RD;
+          if (!best || d < best.d) best = { a: at(k), b: { x: a * RD, z: b * RD }, d };
+        }
+      }
+      if (!best) { for (const k of pocket.list) dry[k] = 0; continue; } // out of reach of the main land: left as it is
+      // The road runs on RIVER.pocketRoadM past each bank, so the bridge has a road at both ends.
+      const u = { x: (best.b.x - best.a.x) / best.d, z: (best.b.z - best.a.z) / best.d };
+      const ends = [{ x: best.a.x - u.x * RIVER.pocketRoadM, z: best.a.z - u.z * RIVER.pocketRoadM }, { x: best.b.x + u.x * RIVER.pocketRoadM, z: best.b.z + u.z * RIVER.pocketRoadM }]
+        .map((q) => ({ x: clamp(q.x, 24, W - 24), z: clamp(q.z, 24, D - 24) }));
+      roads.push(ends);
+      const steps = Math.ceil(best.d / (RD / 2)) + 2;
+      for (let k = 0; k <= steps; k++) dry[clamp(Math.round((best.a.z + ((best.b.z - best.a.z) * k) / steps) / RD), 0, dnz - 1) * dnx + clamp(Math.round((best.a.x + ((best.b.x - best.a.x) * k) / steps) / RD), 0, dnx - 1)] = 1;
+    }
+  }
+
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
   // The rail router and its approaches ask for the distance to water: the bank's, now that the channel has a width.
-  const railNet = generateRails({
-    width: W, depth: D, capitals, towns, slopeAt, nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost, gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
-    roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: opt.railApproach, onApproach: opt.onRailApproach,
+  const weaves: V2[] = [];
+  const rails = (notes: boolean): ReturnType<typeof generateRails> => generateRails({
+    width: W, depth: D, capitals, towns, slopeAt, nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
+    riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
+    roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: opt.railApproach, onApproach: notes ? opt.onRailApproach : undefined,
   });
+  // 6.0 a railway crosses narrow water: the lines are routed once to learn where they cross, the rivers are narrowed
+  // there (RIVER.railCrossM for railReachM either side), and the lines are routed again on the rivers as they now are,
+  // so the straight approach of each rail bridge is laid across a deck it can span.
+  let railNet = rails(false);
+  // One line over water twice in a short way (a bend, or two rivers at their meeting): no bridges there, the next
+  // routing pays for the water round the middle of the two and crosses once elsewhere or keeps to a bank.
+  const crossed = (pts: readonly V2[]): { ri: number; s: number; p: V2 }[] => rivers.flatMap((r, ri) => crossingsS(r, [pts]).map((s) => ({ ri, s, p: pointAtS(r, s) as V2 })));
+  const prepared: { ri: number; s: number }[] = [];
+  const railReach = RIVER.railReachM + RIVER.transitionM;
+  // A routing may cross somewhere new once the rivers changed: a few rounds, until every crossing is on prepared water.
+  for (let round = 0; round < RIVER.railRounds; round++) {
+    let fresh = 0;
+    const woven = new Set<string>();
+    for (const l of railNet.rails) {
+      const cs = crossed(l.pts);
+      for (let a = 0; a < cs.length; a++) for (let b = a + 1; b < cs.length; b++) {
+        if (dist(cs[a].p, cs[b].p) > RIVER.railWeaveM) continue;
+        const mid = { x: (cs[a].p.x + cs[b].p.x) / 2, z: (cs[a].p.z + cs[b].p.z) / 2 };
+        woven.add(`${cs[a].ri}:${cs[a].s}`).add(`${cs[b].ri}:${cs[b].s}`);
+        if (weaves.some((w) => dist(w, mid) < RIVER.railWeaveM / 2)) continue;
+        weaves.push(mid);
+        fresh++;
+      }
+    }
+    rivers.forEach((r, ri) => {
+      const L = riverLength(r);
+      let profile = r.profile!;
+      for (const s of crossingsS(r, railNet.rails.map((l) => l.pts))) {
+        if (woven.has(`${ri}:${s}`) || prepared.some((q) => q.ri === ri && Math.abs(q.s - s) < RIVER.railReachM)) continue;
+        prepared.push({ ri, s });
+        fresh++;
+        profile = narrowed(profile, Math.max(0, s - railReach), Math.min(L, s + railReach), RIVER.railCrossM);
+        // A broad valley there: the approach of the line is laid on ground under the rail grade limit.
+        const arc = arcOf(r.points);
+        const k0 = Math.max(0, arc.findIndex((a) => a >= s - railReach) - 1);
+        const k1e = arc.findIndex((a) => a >= s + railReach);
+        const k1 = k1e < 0 ? arc.length - 1 : k1e;
+        if (k1 > k0) carveValley(r.points.slice(k0, k1 + 1), riverSurf[ri].slice(k0, k1 + 1), () => RIVER.railCrossM / 2, RIVER.railCrossM / 2, RIVER.railValleyFadeM);
+      }
+      rivers[ri] = { ...r, profile, width: profile.reduce((m, st) => Math.min(m, st.width), Infinity) };
+    });
+    if (fresh === 0) break;
+    rasterRivers(riverEdge, true);
+    railNet = rails(false);
+  }
+  // The notes of the approaches as they ended (one more routing of the same input: no RNG, the same lines).
+  if (opt.onRailApproach) railNet = rails(true);
   // 6.0 fordable stretches, now that every crossing is known: narrow water away from bridges and capitals, and at
   // least one per RIVER.fordEveryM of river (riverProfile.withFords).
   const railLines = railNet.rails.map((l) => l.pts);

@@ -11,19 +11,17 @@ const scratch: Unit[] = [];
 const MAX_COLUMN_GAP = Math.max(...Object.values(FORMATION).map((r) => r.columnGapM));
 
 /** Bridges by coarse cell (perf): every bridge whose crossing reach overlaps the cell. */
-interface BridgeGrid { readonly n: number; readonly gone: number; readonly cells: Map<number, readonly Bridge[]> }
+interface BridgeGrid { readonly n: number; readonly rev: number; readonly cells: Map<number, readonly Bridge[]> }
 const BRIDGE_CELL_M = 256;
 const bridgeGrids = new WeakMap<readonly Bridge[], BridgeGrid>();
 const NO_BRIDGES: readonly Bridge[] = [];
 const cellKey = (i: number, j: number): number => i * 65536 + j;
 
-/** Decks of `bs` that were taken away (Terrain.removeBridge keeps their slots). */
-const gone = (bs: readonly Bridge[]): number => { let n = 0; for (const b of bs) if (b.gone) n++; return n; };
-
-/** The grid of `bs` (rebuilt when an engineer pontoon was added or taken away). */
-function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
+/** The grid of the terrain's bridges (rebuilt when an engineer pontoon was added or taken away: Terrain.bridgesRev). */
+function bridgeGrid(t: { readonly bridges: readonly Bridge[]; readonly bridgesRev: number }): BridgeGrid {
+  const bs = t.bridges;
   const g = bridgeGrids.get(bs);
-  if (g && g.n === bs.length && g.gone === gone(bs)) return g;
+  if (g && g.n === bs.length && g.rev === t.bridgesRev) return g;
   const cells = new Map<number, Bridge[]>();
   for (const b of bs) {
     if (b.gone) continue;
@@ -37,14 +35,14 @@ function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
       }
     }
   }
-  const out: BridgeGrid = { n: bs.length, gone: gone(bs), cells };
+  const out: BridgeGrid = { n: bs.length, rev: t.bridgesRev, cells };
   bridgeGrids.set(bs, out);
   return out;
 }
 
 /** Bridges whose crossing reach covers the coarse cell of (x, z). */
 export const bridgesNear = (world: World, x: number, z: number): readonly Bridge[] =>
-  bridgeGrid(world.terrain.bridges).cells.get(cellKey(Math.floor(x / BRIDGE_CELL_M), Math.floor(z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
+  bridgeGrid(world.terrain).cells.get(cellKey(Math.floor(x / BRIDGE_CELL_M), Math.floor(z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
 
 /**
  * Crossing state of a unit: 2 = merging onto or on the deck (within COLUMN.mergeM + half the deck of a

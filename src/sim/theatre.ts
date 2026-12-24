@@ -1,4 +1,5 @@
 import { deadCapital, maneuvering } from './doctrine';
+import { frontMayAttack } from './sectorAxis';
 import { isCommander } from './formulas';
 import { directiveContext, givenByDirective, respondToDirective, setResponse, type DirectiveCtx } from './frontresponse';
 import { counterStrikes } from './frontref';
@@ -547,6 +548,8 @@ function orderFront(world: World, f: Faction, s: Front, combat: Unit[]): void {
 
 /** Attack the commander's next objective (1.x retarget cadence: ≥ retargetS, or the finish target now). */
 function attackNext(world: World, f: Faction, s: Front): void {
+  // 6.0 P1 one chooser: while the HQ runs an operation of its own, the fronts get no attack objective (sectorAxis.ts).
+  if (!frontMayAttack(world, f, s)) return;
   // A dead target capital is replaced at once (no manoeuvre or retarget cadence keeps it).
   const dead = deadCapital(world, s);
   if (!dead && maneuvering(s)) return;

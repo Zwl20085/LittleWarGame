@@ -125,21 +125,54 @@ So each mechanism ships with an AI user and a player control in the same change.
 
 ### 3.5 Operations: axis, pincer, counter-pincer (as built, third round of stage B)
 
-Everything here is table-driven behind switches (`DEFENCE_AB.on`, `SECTOR_AB.axes`, `SECTOR_AB.pincer`) and lives on
-the HQ's task board. Files: `defenceTable.ts` (table `DEFENCE`, records), `defence.ts`, `sectorAxis.ts` (tables `AXES`,
-`PINCER`), `supplyLines.ts`, `unitIntent.ts`, `drawnAxis.ts` (intent mode).
+Everything here is table-driven behind switches (`DEFENCE_AB.on`, `SECTOR_AB.axes`, `SECTOR_AB.pincer`,
+`SECTOR_AB.oneChooser`, `SECTOR_AB.shoulders`) and lives on the HQ's task board. Files: `defenceTable.ts` (table
+`DEFENCE`, records), `defence.ts`, `sectorAxis.ts` (tables `AXES`, `PINCER`), `supplyLines.ts`, `unitIntent.ts`,
+`drawnAxis.ts` (the party), `neck.ts` (table `NECK`), `frontref.ts` (`partyOf`, `unitFront`). Tests:
+`tests/defence60.test.ts`, `tests/ops60.test.ts`.
 
 **Intents and ownership (`unitIntent.ts`; docs/AI_DESIGN.md package P1).** A mission gives its units a `UnitIntent`
 (`owner`, `missionId`, `goal`, `successM`, `stance` march / advance / assault / hold / delay / withdraw, `mayHalt`,
-`holdUntil`, `facing`). `Unit.manual` is the player's direct order only: the HQ's axes, the arms of a pincer and the
-counter-strokes set intents (axis tasks with `manual: false` run in *intent mode*: assemble, then phase lines
-`AXIS.phaseM` apart), and their units stay under the one reflex ladder. `transfer(unit, intent | null, reason)` is the
-one door with the priority table `OWNER_PRIORITY` (front 0 < sector 40 < reserve 50 < axis 60 < counter 70 < player
-100); the loser is told (`onRelease`). A unit with an intent is marked in `sectorHeld` and `sectorScreen`, so the
-fronts neither plan with it nor count it, and no other planner draws on it. Sectors and reserves write their own
-intents every look (stance `hold`; `withdraw` + `mayHalt: never` while a squad is on its way to the post of a sector
-that has just fallen back); `squadLadder.roleOf` and `anchorOf`, and `behavior.decide`, read the intent before the
-front's posture. Not yet read anywhere: `holdUntil`, `facing`, `mayHalt: bounds`, stance `delay`.
+`holdUntil`, `facing`, `tempo`). `Unit.manual` is the player's direct order only: the HQ's axes, the arms of a pincer
+and the counter-strokes set intents, and their units stay under the one reflex ladder.
+`transfer(unit, intent | null, reason)` is the one door with the priority table `OWNER_PRIORITY` (front 0 < detach 30
+< sector 40 < reserve 50 < axis 60 < counter 70 < home 80 < player 100); the loser is told (`onRelease`: a sector
+strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
+units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
+manoeuvre and siege parties, spearheads, tank riders, exit blocks, SECURE-REAR, the home guard) ask
+`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. The
+player's direct order and focus order call `playerTakes`. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
+whose `opRole` or `spearhead` somebody wrote past the door is counted (`OWN_COUNT.takenWithoutTransfer`) and its
+mission told; the test runs three minutes of both sides' planners and asserts 0. Every intent field has a reader
+(listed in `unitIntent.ts`): `mayHalt: never` and stance `withdraw` (`withdrawing`: no halt on the way), `mayHalt:
+bounds` (`byBounds` in `fireHalt.forwardOrder`), stance `delay` + `holdUntil` (`standsFast`: a rearguard does not
+back out before its time), `facing` (crew guns set up for a mission; squad frontage), `tempo: fast` (`hurries` in
+`fireHalt.presses`). **Rearguard:** a sector with two or more squads that falls back leaves the squad farthest
+forward standing for `SECTORS.rearguardS`; when neighbouring sectors fall back together (trade space, a salient
+taken back) every second sector's squad is the rearguard (withdrawal by alternate squads).
+
+**One attack machine: the party (`drawnAxis.ts`, `fronts.planParty`).** The force of an axis task with
+`manual: false` is a *party*: `Task.party` is a `Front` object that is not on the faction's roll (negative id, no
+commander, no doctrine operation, no spearheads of its own). `frontref.unitFront(f, u)` returns the party for its
+units (read by `behavior.decide`, `fireHalt`, `shelter`, `frontTiers`, `damage`); the units keep their `frontId`.
+The party assembles at the tail as before; from then on `fronts.planParty` (the same `planFront` as every front)
+plans it each front think: push by local ratio and the massing gate, bounded steps, armour block, crossing staging,
+capture slots, shared barrage point. The operation gives WHERE and WHEN: the objective (an attack order on the
+current point of `Task.axis`), `Task.hold`, `Task.press` (posture `assault`, else `cautious`: ordered operations and
+pincer arms press; the HQ's own axis presses at `AXES.pressRatio` x the enemy known at its head), `Task.defensive`
+(it holds where it is). The units' intents mirror the plan (goal = the unit's slot; stance advance / assault while
+the party pushes, hold while it holds). A party that holds for `AXIS.heldS` reports `blocked: outmatched`. The
+phase-line machine (`AXIS.phaseM`) is removed.
+
+**One chooser of objectives (`sectorAxis.frontMayAttack`, `hqManoeuvres`; switch `SECTOR_AB.oneChooser`).** While
+the HQ has an axis task of its own alive (and `AXES.holdAfterS` after), `theatre.attackNext` gives no attack order,
+`fronts.thinkFronts` picks no new target and plans the front defensively (its free force holds; with no enemy at
+its line it waits `SECTORS.depthBackM` behind its sectors), and the doctrine holds instead of running an operation.
+Where the HQ plans operations the doctrine's own flank / pincer / infiltration are not chosen at all (frontal or
+siege only). Exceptions that stay with the front machinery: a front bound for the finish capital or a finisher HQ, a
+counter-strike on a capital, a recalled front and one defending the capital, a front under the player's order. When
+no operation is alive the fronts attack as before (theatre order, `nextTarget`): the HQ's operations are not yet
+the only offensive.
 
 **The defender's ladder (`defence.ts`).**
 1. *Detect* (known enemy only, `world.knows`): per sector lane the enemy value within `lookM` ahead / `lookBackM`
@@ -150,8 +183,9 @@ front's posture. Not yet read anywhere: `holdUntil`, `facing`, `mayHalt: bounds`
    after `clearS` without it; levels step up at once and down only after `levelDownS`. Log: `log.enemyMassing`.
 2. *Thicken*: the threatened sectors get `thickenMax` more squads and their neighbours `thickenNeighbour`, from the
    free squads first, then from the block reserves of sectors no threat touches; at most `threatShareMax` of the pool.
-3. *Operational reserve*: per front `opShare` of the attack force (`opMin`..`opMax`; tanks, then motorised, then
-   foot), a task of kind `reserve`, held on a road `opBackM` behind the line; committed behind the threatened lane at
+3. *Operational reserve*: per front a share of the attack force sized by the threat (`opByThreat`):
+   `opShareStanding` with no confirmed threat on or near the front, `opShare` with one, `opShareSerious` from
+   level `commitLevel` on (`opMin`..`opMax`; tanks, then motorised, then foot), a task of kind `reserve`, held on a road `opBackM` behind the line; committed behind the threatened lane at
    level `commitLevel` (the weaker arm of a pincer first), for at least `commitMinS`. Log: `log.reserveCommitted`.
 4. *Shoulders hold*: the sectors each side of a penetration are not pulled back with it (`shoulderFloor`) unless
    outmatched `shoulderOutmatchRatio` to one; the stand line is tapered over `refuseM` (a refused flank).
@@ -172,19 +206,35 @@ front's posture. Not yet read anywhere: `holdUntil`, `facing`, `mayHalt: bounds`
   arm's head (`log.salientWithdraws`).
 
 **The attacker's operations (`sectorAxis.ts`).** An `AxisOp` (parent task of kind `operation`, child axis tasks):
-- `single`: the HQ's axis of the second round, now checked against the crossing on its way (a force larger than
-  what passes in `PINCER.crossMaxS` is cut to that) and against `feedRoute` (no axis to a point we cannot feed).
+- `single`: the HQ's axis of the second round. **Plan-time contract** (`routeContract`): the `AXES.contractTop`
+  best candidates by straight line are ranked by the real foot route; every unit class (foot, each vehicle type)
+  must have a way on its own grid or is left out; the crossing on the way passes what the crossing table lets over
+  in `PINCER.crossMaxS` (`supplyLines.capacityOf`), the rest is left out; march of the slowest class plus crossing
+  must fit `AXES.arriveMaxS`, else the plan is refused (`axisRefused:unreachable | tooFar | noCrossing | noFeed`).
+  The same contract is applied to each arm of a pincer.
 - `pincer`: chosen when the attack force is `atUnits`, no axis is live, and a plan passes: junction = an enemy-held
-  place `junctionMinM`..`junctionMaxM` behind the line (`cutBonusM` nearer in the ranking when it lies on the enemy's
-  feed route, `enemyFeedRoute`); entries = the weakest known sector within `entrySpan` sectors each side, `minApartM`
+  place `junctionMinM`..`junctionMaxM` behind the line, valued by what loses its feed route if the road is closed
+  there (`supplyLines.feedLossAt`: the share of the known enemy between the entries whose route from his capital
+  passes the junction, times `cutBonusM` x 2; at least half of that when it lies on the feed route of the stretch in
+  front); entries = the weakest known sector within `entrySpan` sectors each side, `minApartM`
   ..`maxApartM` apart; local superiority `superiority` on both. `armShare` of the force per arm (vehicles and
   motorised first), the rest stays the line's. The arms wait for each other (`Task.hold` until both are formed, or
   `formMaxS`; `feintDelayS` staggers them). States: forming -> breaking -> closing (heads within `closingM`) ->
   closed (within `linkM`; `log.pincerClosed`) -> reducing -> done. One arm blocked `armStallS`: the operation becomes
   a single axis; both: recalled; `restS` before the next.
+- **The neck (`neck.ts`), one function for both sides.** `neckOf(base, head, walls)` measures the corridor behind a
+  penetration at stations `NECK.stepM` apart: how near the opposing troops stand on each wall; the neck is the
+  narrowest station. *Attacker* (`sectorAxis.shoulders`, every HQ think, switch `SECTOR_AB.shoulders`): a wall nearer
+  than half `NECK.minWidthM` gets a shoulder, a standing party (`Task.shoulderOf`, `defensive`) of
+  `NECK.shoulderUnits` from the free force near the tail; an arm with a pressed wall and no force for its shoulder
+  halts and consolidates (`Task.neckHeld`, counted `armHalted:neck`) until the wall is covered or gone: depth is
+  limited by what the shoulders cost. *Defender* (`defence.counterNeck`): the counter-stroke's last point is the
+  neck of the enemy's corridor between our troops when that is narrower than the pocket's base, else the base.
 - Not built: `breakthrough + exploit`; a pinning attack on the face; inner and outer ring as sectors of their own
-  (the line is recut when the junction changes hands); shoulder missions for the arms and a neck check; break-out and
-  relief of a closed pocket; a rearguard for the salient; one shared "neck" function for both sides.
+  (the line is recut when the junction changes hands); break-out and relief of a closed pocket; pincer recognition
+  by converging direction (it is still by two penetrations on one line). The rearguard exists for sectors that
+  fall back (above), not as a mission of its own for a salient. Shoulders are sized by a fixed number of units per
+  wall, not by the strength pressing on it.
 
 **Supply lines (`supplyLines.ts`), the interface stage D replaces the inside of.** `feedRoute(world, faction, point)`
 (wheeled road route from the capital, its crossings and junctions), `enemyFeedRoute` (the same from map knowledge

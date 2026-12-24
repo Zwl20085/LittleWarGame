@@ -25,13 +25,11 @@ const JUNCTION_WINDOW_M = 60 + 24 + 30;
 const LIMIT_DEG = 6;
 
 /**
- * Decks the router could not straighten (sim's KNOWN_TURN, by line and deck centre): 6/4/medium,
- * the river runs 71 m from the west map edge and every chord leaves the map. The sim line bends 30
- * deg ON the deck there, so the drawn deck bends too and the straight girders stand off the track
- * (no clearance). The 2/4/large junction (10.3 deg, beyond 60 m) is covered by "never sharper than
- * the sim line", not listed.
+ * Decks the router could not straighten: none since 6.0. (5.x listed two on 6/4/medium, where the river ran 71 m from
+ * the west map edge and every chord left the map; the sim line bent 30 deg ON the deck. 6.0 prepares the river where a
+ * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords.)
  */
-const KNOWN_BENT = ['6/4/medium line 6 at (71, 2785)', '6/4/medium line 7 at (71, 2785)'];
+const KNOWN_BENT: string[] = [];
 
 /** Rail span girders (assets-src/water/bridge_modules.py): inner face of the top flange, authored for a 4.4 m bed. */
 const GIRDER_INNER_M = 2.21 * (2 * BED_HALF_TOP) / 4.4;

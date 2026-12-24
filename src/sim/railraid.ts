@@ -1,3 +1,4 @@
+import { claim } from './unitIntent';
 import { sideRolesCut } from './storm';
 import { boundOrder } from './frontref';
 import { selectTarget } from './combat';
@@ -157,6 +158,7 @@ export function planRailRaids(world: World, f: Faction): void {
   count('launched');
   const until = world.time + RAIL_RAID.maxS;
   for (const u of party) {
+    if (!claim(u, 'detach')) continue;
     u.opRole = 'raid';
     u.opObjective = railTag(pick.line);
     u.opTarget = { ...pick.pos };

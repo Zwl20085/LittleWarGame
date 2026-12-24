@@ -1,3 +1,4 @@
+import { claim, takeable } from './unitIntent';
 import { onScreen } from './sectorTable';
 import { EAGER, eagerOn } from './strategyai';
 import { STRUCT, structureSlots } from './structures';
@@ -104,7 +105,7 @@ export function eagerPush(world: World, f: Faction, s: Front, units: Unit[], anc
 const SPEAR_MOBILE = new Set(['light_tank', 'medium_tank', 'heavy_tank', 'motor_inf']);
 const isSpearMobile = (u: Unit): boolean => SPEAR_MOBILE.has(u.def.id) || isMotorized(u);
 // 2.2 wave 2: a unit on a detachment (raid, garrison …) is not pulled into a thrust.
-const spearReady = (u: Unit): boolean => !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && u.hp > u.def.maxHp * 0.6 && u.opRole === 'line' && !onScreen(u); // 6.0: not a sector's screen
+const spearReady = (u: Unit): boolean => takeable(u, 'detach') && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && u.hp > u.def.maxHp * 0.6 && u.opRole === 'line' && !onScreen(u); // 6.0: not a sector's screen
 
 /** Fresh tanks and motorized squads (including rifle squads with `motorization` upgrade) free for a thrust. */
 export function mobileFresh(units: Unit[]): number {
@@ -155,7 +156,7 @@ export function launchSpearhead(world: World, f: Faction, s: Front, units: Unit[
   const foot = pool.slice(size).filter((u) => u.def.kind === 'infantry').slice(0, Math.max(0, 3 - head.filter((u) => u.def.kind === 'infantry').length));
   const group = [...head, ...foot];
   if (group.filter((u) => u.def.kind === 'infantry').length < 2) return;
-  for (const u of group) u.spearhead = target;
+  for (const u of group) if (claim(u, 'detach')) u.spearhead = target;
   pairSpearheadDesant(world, group);
   s.lastSpearhead = world.time;
   s.mode = 'breakthrough';

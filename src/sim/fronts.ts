@@ -18,7 +18,7 @@ import { rearSquad } from './tasks';
 import type { World } from './world';
 import { isCommander } from './formulas';
 import { activeSegment, inMass, LINE_ORDER, lineThrough, massSlot, stableAlong, terrainLine } from './frontslots';
-import { boundLine, boundOrder, frontById } from './frontref';
+import { boundLine, boundOrder, frontById, isParty, partyOf } from './frontref';
 import { armourSlots } from './armour';
 import { econWorth, planEconRaids } from './econwar';
 import { planRailRaids } from './railraid';
@@ -30,7 +30,9 @@ import { disperseFront, eager, eagerPush, launchSpearhead, manFrontLine, mobileF
 
 import { appointCommander, leaderless, lerpV, upkeepCommander } from './frontCommander';
 import { onSector, SECTOR_AB } from './sectorTable';
-import { sectorSlots, thinkSectors } from './sectors';
+import { frontDepthPoint, sectorSlots, thinkSectors } from './sectors';
+import { frontMayAttack } from './sectorAxis';
+import { planParties } from './drawnAxis';
 import { unitValue } from './strength';
 import { assemblyLiner, assemblyPlan, assemblySlots, bodyAnchor } from './frontAssembly';
 
@@ -47,9 +49,10 @@ export { appointCommander, COMMANDER, commanderPost, leaderless, lerpV, upkeepCo
  */
 
 /** New front with no units and an `auto` order, aimed at `target`. */
-export function newFront(world: World, f: Faction, target: Objective, wing: Front['wing'], share: number): Front {
+export function newFront(world: World, f: Faction, target: Pick<Objective, 'id' | 'pos'>, wing: Front['wing'], share: number, partyId?: number): Front {
   const city = world.cityOf(f.id);
-  const id = f.frontSeq++;
+  // (a party of an operation is not on the faction's roll: its id is negative and no roll number is used up; frontref.ts)
+  const id = partyId ?? f.frontSeq++;
   return {
     id, name: target.id, wing, commanderId: null, commanderLostAt: -1,
     order: { kind: 'auto', a: { ...target.pos }, b: null, issuedAt: world.time, manual: false }, line: null,
@@ -440,6 +443,8 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     planRailRaids(world, f);
     // 6.0 P1: one chooser of pincers: the HQ's operations (sectorAxis.planPincer) where they are on; the doctrine's own only without them.
     if (!(SECTOR_AB.on && SECTOR_AB.pincer)) planPincer(world, f, groups);
+    // 6.0 P1: the parties of the HQ's operations are planned by the same planner as the fronts (drawnAxis.ts).
+    planParties(world, f, planParty);
   }
   const slice = chunk === undefined ? f.fronts : f.fronts.slice(chunk * per, (chunk + 1) * per);
   for (const s of slice) {
@@ -469,7 +474,10 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     // Strategy changes slowly: a front keeps its objective at least 60 s (user: AI was too fast).
     // (an assault already under way on a nearby place is finished first). 2.0: only a front on an
     // `auto` order picks its own objective; the AI supreme HQ re-issues attack orders (theatre.ts).
-    if (!orderedTarget(s) && (deadCapital(world, s) || (!maneuvering(s) && (world.time - s.lastRetarget > 60 || finishNow(f, s))))) {
+    // 6.0 P1 one chooser: while the HQ runs an operation, a front neither picks an objective of its own nor pushes for one
+    // (sectorAxis.frontMayAttack; a front bound for the finish capital goes on).
+    const opsHold = !frontMayAttack(world, f, s);
+    if (!opsHold && !orderedTarget(s) && (deadCapital(world, s) || (!maneuvering(s) && (world.time - s.lastRetarget > 60 || finishNow(f, s))))) {
       const t = nextTarget(world, f, s, units);
       if (dist(t.pos, s.targetPos) > 1 || defendingHome(s)) {
         s.targetPos = { ...t.pos };
@@ -486,11 +494,12 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     const bound = boundOrder(s);
     if (bound) recallDetachments(s, units, keptGarrison(world, f), world);
     // Battle doctrine for this group's attack (flank, pincer, infiltration, siege …).
-    if (bound && boundLine(s)) holdOperation(world, s, units);
+    if ((bound && boundLine(s)) || opsHold) holdOperation(world, s, units);
     else runOperation(world, f, s, units);
     // Losing badly near target → pause the push (avoid suicidal trickle). Count the whole front,
     // including units waiting at the rally point, so the gate cannot deadlock.
-    const mine = strengthOf(units);
+    // (units on an operation's arm or a counter-stroke are their party's strength, not this front's)
+    const mine = strengthOf(units.filter((u) => !partyOf(u)));
     const theirs = knownEnemyStrength(world, f.id, s.targetPos, 220);
     // A front that has just lost its commander holds its ground until the replacement arrives.
     // 2.1: a binding attack order goes regardless (only the massing wait and river staging remain).
@@ -512,9 +521,21 @@ export function thinkFronts(world: World, f: Faction, chunk?: number): void {
     }
     if ((release || gatherAtRally.length === 0) && (s.reason === 'reason.waitGroup' || s.reason === 'reason.outmatched')) setGoalReason(s);
     s.advancing = release;
-    planFront(world, f, s, units, outmatched);
+    planFront(world, f, s, units, outmatched || opsHold, opsHold);
     if (bound) orderReason(s);
   }
+}
+
+/**
+ * 6.0 P1: plan a PARTY (the force of an operation's arm: drawnAxis.ts) with the front planner itself: its objective
+ * and posture are the operation's, the HOW is the front's (push by local ratio and massing, bounded steps, the armour
+ * block, crossing staging, capture slots, the batteries' shared target). No commander, no doctrine operation, no
+ * spearheads of its own (exploitation is the operation's).
+ */
+export function planParty(world: World, f: Faction, s: Front, units: Unit[], defensive = false): void {
+  updateFrontTier(world, f, s, units);
+  s.advancing = true;
+  planFront(world, f, s, units, defensive);
 }
 
 /** 2.1: a line order is held frontally — no flank / pincer / infiltration / siege on a defend / fortify / fall-back order. */
@@ -540,9 +561,10 @@ function orderReason(s: Front): void {
  * holding or outmatched; when attacking across a river, stage before the crossing until the
  * group has massed, then push through. Units get formation slots on the line.
  */
-function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: boolean): void {
+function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: boolean, opsHold = false): void {
   // 6.0 force budget: the squads that hold the front's sectors stand on their posts; the front plans with the rest.
-  const units = all.some(onSector) ? all.filter((u) => !onSector(u)) : all;
+  // (a party plans with its own force: every one of its units is a mission's)
+  const units = isParty(s) ? all : all.some(onSector) ? all.filter((u) => !onSector(u)) : all;
   const centroid = units.length > 0
     ? { x: units.reduce((a, u) => a + u.pos.x, 0) / units.length, z: units.reduce((a, u) => a + u.pos.z, 0) / units.length }
     : world.cityOf(f.id).exit;
@@ -618,12 +640,14 @@ function planFront(world: World, f: Faction, s: Front, all: Unit[], defensive: b
     // 5.1 endgame: the thrust is drawn from the troops at the anchor (`near`, whose ratio decided it), not from
     // squads still marching up 1-2 km behind (seed 3: 140 of 223 such spearheads walked in alone; 22 of 25 dead within 800 m).
     const spearPool = SPEAR_AB.fromFront ? near : units;
-    if (!defensive && !massing && !massesOn(world, f, s.targetCity) && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, spearPool, anchor);
+    if (!defensive && !isParty(s) && !massing && !massesOn(world, f, s.targetCity) && !boundLine(s) && ratio > spearRatio && world.time - s.lastSpearhead > spearEvery) launchSpearhead(world, f, s, spearPool, anchor);
     s.crossing = null;
   } else if (holding) {
     // Anchor near the objective (or the city) on the best defensive ground facing the threat.
-    const anchor = defendingHome(s) ? world.hqPos(f.id) : s.targetObjective && world.objectives.find((o) => o.id === s.targetObjective)?.owner === f.id ? s.targetPos : lerpV(centroid, s.targetPos, 0.5);
-    const dp = defensivePosition(world, anchor, threat, 220);
+    // (6.0 P1: while an operation runs, the front's free force waits in depth behind its own sectors)
+    const depth = opsHold && !defendingHome(s) ? frontDepthPoint(f, s) : null;
+    const anchor = depth ?? (defendingHome(s) ? world.hqPos(f.id) : s.targetObjective && world.objectives.find((o) => o.id === s.targetObjective)?.owner === f.id ? s.targetPos : lerpV(centroid, s.targetPos, 0.5));
+    const dp = depth ? { pos: depth, river: false, height: 0 } : defensivePosition(world, anchor, threat, 220);
     front = dp.pos;
     facing = headingTo(front, threat);
     if (!defendingHome(s) && s.reason !== 'reason.waitGroup' && s.reason !== 'reason.outmatched') {

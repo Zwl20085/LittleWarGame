@@ -238,7 +238,7 @@ export function concentrateArmour(world: World, f: Faction): number {
   let n = 0;
   for (const u of world.aliveUnits) {
     if (u.owner !== f.id || u.hp <= u.def.maxHp * 0.5 || !isTank(u) || !donors.has(u.frontId)) continue;
-    if (u.manual || u.spearhead || u.opRole !== 'line' || u.behavior !== 'advance') continue;
+    if (u.manual || u.intent || u.spearhead || u.opRole !== 'line' || u.behavior !== 'advance') continue;
     u.frontId = main.id;
     n++;
   }

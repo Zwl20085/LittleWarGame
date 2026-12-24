@@ -1,3 +1,4 @@
+import { wadesFords } from './riverProfile';
 import type { GameData, UnitDef } from '../data/types';
 import { NavGrid } from './nav';
 import { navCostFns, wheeledNav } from './transport';
@@ -148,13 +149,13 @@ export class World {
   }
 
   /** `wheeled` (3.0): same walkability as the vehicle grid, wheeled off-road travel costs (trucks keep to roads). */
-  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false, march = false): NavGrid {
+  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false, march = false, noFord = false): NavGrid {
     // Numeric key: this is called several times per unit per tick (no string building).
-    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0) + (march ? 2000 : 0);
+    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0) + (march ? 2000 : 0) + (noFord && !vehicle ? 4000 : 0);
     let g = this.navCache.get(key);
     if (!g) {
       // 5.1 `march` (march.ts): same walkability, off-road cells cost at least MARCH.offRoadCost (routes keep to roads).
-      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
+      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
       this.navCache.set(key, g);
     }
     return g;
@@ -163,6 +164,13 @@ export class World {
   navFor(u: Unit): NavGrid {
     // Called several times per unit per tick: resolve the class once per unit type (and per
     // upgrade variant def) instead of re-deriving it from the transport rules on every call.
+    // 6.0: men on foot wade a fordable stretch; a squad riding its trucks and the crew of a towed gun do not
+    // (riverProfile.wadesFords): the same foot grid without the fords.
+    if (u.def.kind !== 'vehicle' && !wadesFords(u)) {
+      let d = this.dryNavOfDef.get(u.def);
+      if (!d) this.dryNavOfDef.set(u.def, (d = this.nav(false, u.def.maxSlopeDeg, false, false, true)));
+      return d;
+    }
     let g = this.navOfDef.get(u.def);
     if (!g) {
       g = this.nav(u.def.kind === 'vehicle', u.def.maxSlopeDeg, u.def.kind === 'vehicle' && wheeledNav(this.data.rules, u.def));
@@ -172,6 +180,7 @@ export class World {
   }
 
   private readonly navOfDef = new Map<UnitDef, NavGrid>();
+  private readonly dryNavOfDef = new Map<UnitDef, NavGrid>();
 
   emit(e: FxEvent): void {
     if (this.fx.length < 4000) this.fx.push(e);

@@ -1,3 +1,4 @@
+import { claim, takeable } from './unitIntent';
 import { spreadPoint } from './formation';
 import { TACTICS_AB } from './tacticsTable';
 import { thinkTransport } from './transportjobs';
@@ -366,7 +367,7 @@ function pickShown(dirs: Directive[]): Directive[] {
 
 function freeLine(u: Unit): boolean {
   if (isCommander(u.def)) return false;
-  return u.opRole === 'line' && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onDrawnLine(u) && !onScreen(u); // 6.0: a sector's screen is not drawn on (sectors.ts)
+  return u.opRole === 'line' && takeable(u, 'detach') && !u.spearhead && !u.manual && !u.routing && u.behavior === 'advance' && !onDrawnLine(u) && !onScreen(u); // 6.0: a sector's screen is not drawn on (sectors.ts)
 }
 
 /** Defend directives: send the nearest line troops until the garrison outweighs the threat. */
@@ -419,6 +420,7 @@ function assignGarrisons(world: World, f: Faction, defend: Directive[]): void {
     const sent: Unit[] = [];
     for (const u of pool) {
       if ((have >= want && count >= HQ.minGarrison) || tied >= budget) break;
+      if (!claim(u, 'detach')) continue;
       sent.push(u);
       u.opRole = 'garrison';
       u.opObjective = d.obj;
@@ -498,6 +500,7 @@ function assignOccupations(world: World, f: Faction, occupy: Directive[]): void 
       setTask(task, 'enRoute');
     }
     for (const u of near) {
+      if (!claim(u, 'detach')) continue;
       if (task) joinTask(task, u);
       u.opRole = 'occupy';
       u.opObjective = d.obj;

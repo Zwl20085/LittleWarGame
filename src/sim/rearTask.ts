@@ -1,3 +1,4 @@
+import { takeable as unitTakeable } from './unitIntent';
 import { onDrawnLine } from './drawnOrders';
 import { onScreen } from './sectorTable';
 import { captureRoom } from './captureStand';
@@ -43,7 +44,7 @@ const TANKS = new Set(['light_tank', 'medium_tank']);
 /** May the HQ send `u` to the rear? Any front's free squad out of contact, or one done mustering: binding orders do not matter. */
 export function rearDrawable(world: World, u: Unit): boolean {
   if (u.hp < u.def.maxHp * REAR_FORCE.minHpShare || u.fixed || u.manual || u.routing || u.spearhead || u.rail || u.fortId !== null || u.buildTargetId !== null) return false;
-  if (u.opRole !== 'line' || onScreen(u) || onDrawnLine(u) || (u.behavior !== 'advance' && u.behavior !== 'rally')) return false; // 6.0: not a sector's screen (sectors.ts), not an engineer the player put on a drawn line (drawnOrders.ts)
+  if (u.opRole !== 'line' || !unitTakeable(u, 'detach') || onScreen(u) || onDrawnLine(u) || (u.behavior !== 'advance' && u.behavior !== 'rally')) return false; // 6.0: not a sector's screen (sectors.ts), not an engineer the player put on a drawn line (drawnOrders.ts)
   if (u.ammo < REAR_FORCE.minAmmo || musterArrived(world, u) === false) return false;
   return world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) >= CAPTURE_TASK.contactS;
 }

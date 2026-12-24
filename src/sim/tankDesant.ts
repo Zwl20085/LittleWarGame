@@ -1,3 +1,4 @@
+import { claim } from './unitIntent';
 import { isTank } from './armour';
 import { aboard } from './rail';
 import { hostileMask } from './spatial';
@@ -57,7 +58,7 @@ export function pairTankDesant(world: World, tank: Unit, squad: Unit): void {
   squad.movedZ = squad.pos.z;
   squad.movedAt = world.time;
   squad.progressAt = world.time;
-  if (tank.spearhead && !squad.spearhead) squad.spearhead = tank.spearhead;
+  if (tank.spearhead && !squad.spearhead && claim(squad, 'detach')) squad.spearhead = tank.spearhead;
 }
 
 export function dismountTankDesant(world: World, squad: Unit, tank?: Unit | null): void {

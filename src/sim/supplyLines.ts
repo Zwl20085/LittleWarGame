@@ -147,13 +147,33 @@ export function enemyFeedRoute(world: World, _faction: number, enemy: number, po
 
 /** What the route can pass: its narrowest crossing sets it (crossingTable.ts); a ford passes no trucks. */
 export function routeCapacity(r: FeedRoute): RouteCapacity {
+  return capacityOf(r.crossings);
+}
+
+/** The same for any list of crossings (the one on an arm's way: sectorAxis.routeContract). */
+export function capacityOf(crossings: readonly Pick<Crossing, 'kind'>[]): RouteCapacity {
   let trucks = Infinity;
   let squads = Infinity;
-  for (const c of r.crossings) {
+  for (const c of crossings) {
     trucks = Math.min(trucks, c.kind === 'ford' ? 0 : truckFlowPerMin());
     squads = Math.min(squads, 60 / CROSSING.squad.releaseS);
   }
   return { trucksPerMin: trucks, squadsPerMin: squads, secondsFor: (n) => (squads === Infinity ? 0 : (n / squads) * 60) };
+}
+
+/**
+ * What closing the road at `at` costs the side fed along it: the summed weight of the `fed` points whose feed route
+ * from `source` passes within SUPPLY_LINES.placeOnRouteM x 1.5 of `at` (a junction is worth what loses its feed
+ * route if it is closed there). 0 on a map without roads.
+ */
+export function feedLossAt(world: World, source: V2, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[]): number {
+  let lost = 0;
+  for (const p of fed) {
+    if (p.weight <= 0) continue;
+    const r = route(world, source, p.pos);
+    if (r.ok && distToRoute(r, at) <= SUPPLY_LINES.placeOnRouteM * 1.5) lost += p.weight;
+  }
+  return lost;
 }
 
 /** Where the route can be cut: its crossings, junctions and places, nearest the fed point first. */

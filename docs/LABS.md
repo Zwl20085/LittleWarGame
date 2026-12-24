@@ -88,6 +88,14 @@ the last 30 s, "lowest" is taken from second 60 on):
 | pincer seen | `pincersSeen` | times this side recognised an enemy pincer |
 | pincer closed at s (caught, escaped) | `closedS`, `caught`, `escaped` | when this side's pincer closed; enemy units inside the triangle of the two tails and the junction then, and those that had been inside at the order and were out |
 
+Switches for `--ab` in this family: `SECTOR_AB=off` (sectors and all above), `SECTOR_AB.axes`, `SECTOR_AB.pincer`,
+`SECTOR_AB.oneChooser` (fronts hold while the HQ runs an operation), `SECTOR_AB.shoulders` (shoulder parties and the
+neck halt), `DEFENCE_AB=off` (the defender's ladder), `DEFENCE.opByThreat=off` (reserve at `opShare` always). An
+ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
+writes to stderr, every 20 s and per side, its operations, axis tasks with their party (posture / mode / reason,
+where its line is), reserves, confirmed threats and free force, and at the end the reassignments by cause
+(`task none>sector`, `role line>garrison`, ...).
+
 Scenario options of the family (scripts/lab/command/scenario.ts): `placeOwners` ({"v0_2": 1}: a village of the west
 column is East's, which makes a salient) and `orders` ([{side, atS, kind: "axis" | "pincer", from, from2, to, share}],
 metres from the middle of the map: a scripted operation of that side's HQ, opened with `sectorAxis.openSingle` /
