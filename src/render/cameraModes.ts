@@ -10,7 +10,9 @@ import { HeatGrid, type Hotspot } from './battleHeat';
 export type CameraMode = 'free' | 'orbit' | 'follow' | 'battle' | 'overview';
 export const CAMERA_MODES: readonly CameraMode[] = ['free', 'orbit', 'follow', 'battle', 'overview'];
 
-export type FollowRef = { readonly kind: 'unit'; readonly id: number } | { readonly kind: 'front'; readonly faction: number; readonly id: number };
+export type FollowRef = { readonly kind: 'unit'; readonly id: number } | { readonly kind: 'front'; readonly faction: number; readonly id: number }
+  /** 6.0 a battle group: its centre, looking the way its task faces. */
+  | { readonly kind: 'group'; readonly faction: number; readonly id: number };
 
 interface P2 { readonly x: number; readonly z: number }
 
@@ -38,7 +40,7 @@ export interface CamRig {
 export interface CamWorld {
   readonly terrain: { readonly width: number; readonly depth: number };
   unitAlive(id: number): { readonly pos: P2; readonly heading: number } | null | undefined;
-  readonly factions: readonly { readonly fronts: readonly { readonly id: number; readonly front: P2; readonly facing: number }[] }[];
+  readonly factions: readonly { readonly fronts: readonly { readonly id: number; readonly front: P2; readonly facing: number }[]; readonly groups?: { readonly list: readonly { readonly id: number; readonly centre: P2; readonly task: { readonly facing: number } | null }[] } }[];
 }
 
 /** Tuning (render only). */
@@ -248,6 +250,10 @@ export class CameraModes {
     if (ref.kind === 'unit') {
       const u = this.world.unitAlive(ref.id);
       return u ? { x: u.pos.x, z: u.pos.z, heading: u.heading } : null;
+    }
+    if (ref.kind === 'group') {
+      const g = this.world.factions[ref.faction]?.groups?.list.find((x) => x.id === ref.id);
+      return g ? { x: g.centre.x, z: g.centre.z, heading: g.task?.facing ?? this.lastHeading } : null;
     }
     const s = this.world.factions[ref.faction]?.fronts.find((f) => f.id === ref.id);
     return s ? { x: s.front.x, z: s.front.z, heading: s.facing } : null;

@@ -351,7 +351,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const fresh = (o: OpOption): boolean => m.failed[o.id] === undefined || allEnemy(o) <= m.failed[o.id] * FORCE.againShare;
     const ok = inp.options.filter((o) => sound(o) && (o.kind === 'single' || inp.bold >= FORCE.envelopBold) && fresh(o) && can(o) >= least(o));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
-    ok.sort((p, q) => (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
+    // (the direction the player named goes before all of it)
+    const named = inp.prefer?.option;
+    ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || q.worth - p.worth || p.id - q.id);
     for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : o.kind === 'envelop' && inp.bold < FORCE.envelopBold ? 'not bold' : !fresh(o) ? `failed against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors`}`);
     if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
@@ -397,7 +399,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const kept = m.resStretch !== null ? byStretch.get(m.resStretch) : undefined;
   const behind = kept && danger(kept) === worst ? kept : stretches.length > 0 ? [...stretches].sort((p, q) => danger(q) - danger(p) || q.enemy - p.enemy || p.id - q.id)[0] : null;
   m.resStretch = behind?.id ?? null;
-  const resAt: V2 = behind ? { x: mid(behind.area).x - Math.cos(behind.facing) * 500, z: mid(behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
+  // (behind the capital there is nothing, often not even the map: its reserve stands at it)
+  const resAt: V2 = behind && behind.id < 0 ? mid(behind.area) : behind ? { x: mid(behind.area).x - Math.cos(behind.facing) * 500, z: mid(behind.area).z - Math.sin(behind.facing) * 500 } : fit[0]?.centre ?? { x: 0, z: 0 };
   const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 ? total * FORCE.reserveShare : 0, level: 0, open: !second, why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
   // (a group that reports its place taken is free, whatever the place's flag says)
@@ -502,6 +505,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   if (!assault) for (const n of blocks) fill(n, n.want, true);
   if (reduce) fill(reduce, reduce.want, false);
   for (const n of holds) if (n.hot) fill(n, n.want, false, true);
+  // (the stretches the player named are held in full before risk is taken elsewhere, nearest first)
+  for (const id of inp.prefer?.stretches ?? []) { const n = holds.find((h) => h.stretch === id); if (n && !n.hot) fill(n, n.want, true, true); }
   if (assault) for (const n of blocks) fill(n, n.want, false);
   for (const n of takes) fill(n, n.want, false);
   if (second) fill(second, second.want, false);

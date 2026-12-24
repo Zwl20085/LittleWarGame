@@ -34,11 +34,14 @@ const d2 = (a: V2, b: V2): number => Math.hypot(a.x - b.x, a.z - b.z);
 const taskLevel = (l: Level | undefined): TaskLevel => levelNum(l) as TaskLevel;
 const boundOf = (f: Faction): Record<number, Bound> => (registerOf(f).bound ??= {});
 
-/** May a new command of the player of `level` take `g`? Not from one of his commands of a higher level. */
-function mayBind(f: Faction, g: BattleGroup, level: TaskLevel): boolean {
-  const b = boundOf(f)[g.id];
-  return !b || b.level <= level;
-}
+/** The level of the player's command `g` is under now (an arrow, a line, a task from the panel); -1: none of his. */
+const heldAt = (f: Faction, g: BattleGroup): number => (g.task?.byPlayer ? boundOf(f)[g.id]?.level ?? g.task.level : -1);
+
+/** May a new command of the player of `level` that NAMES `g` take it? Not from one of his commands of a higher level; at the same level the newer gets it. */
+const mayBind = (f: Faction, g: BattleGroup, level: TaskLevel): boolean => heldAt(f, g) <= level;
+
+/** Is `g` free for a command of `level` that names nobody? Not tasked by the player, or on a command of his of a LOWER level. */
+const freeFor = (f: Faction, g: BattleGroup, level: TaskLevel): boolean => heldAt(f, g) < level;
 
 /** (The command a group leaves counts its force anew at the next look.) */
 const bind = (f: Faction, g: BattleGroup, b: Bound): void => { boundOf(f)[g.id] = b; };
@@ -119,9 +122,10 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   const level = taskLevel(spec.level);
   const named = !!spec.unitIds && spec.unitIds.length > 0;
   // Units named: their groups, where no command of the player of a higher level holds them. None named: the force
-  // plan sizes it (forcePlanInput.sizeArrow): the nearest groups he has not tasked, up to 2:1 against what is known at
-  // the arrow's tip, at least one; one arrow does not strip an army that stands together.
-  const want = named ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS) : sizeArrow(world, f, pts[0], pts[pts.length - 1]);
+  // plan sizes it (forcePlanInput.sizeArrow): the nearest groups that are free for it, up to 2:1 against what is known
+  // at the arrow's tip, at least one. Free: not tasked by the player, or on a command of his of a LOWER level (an
+  // arrow that names nobody does not take from a command of its own level; one that names units does).
+  const want = named ? groupsOfUnits(world, f, spec.unitIds!, ARROW_KINDS) : sizeArrow(world, f, pts[0], pts[pts.length - 1], (g) => freeFor(f, g, level));
   const gs = want.filter((g) => mayBind(f, g, level));
   if (gs.length === 0) return { ok: false, reason: 'NO_FORCE' };
   const board = f.command.tasks;
@@ -213,7 +217,7 @@ export function manLine6(world: World, f: Faction, line: DrawnLine): number {
   let len = 0;
   for (let i = 0; i + 1 < pts.length; i++) len += d2(pts[i], pts[i + 1]);
   const level = taskLevel(line.level);
-  const free = groupsOf(world, f.id).filter((g) => g.kind === 'infantry' && mayBind(f, g, level))
+  const free = groupsOf(world, f.id).filter((g) => g.kind === 'infantry' && freeFor(f, g, level))
     .map((g) => ({ g, d: distToLine(g.centre, pts) })).sort((a, b) => a.d - b.d || a.g.id - b.g.id);
   const n = Math.max(1, Math.ceil(len / groupLineM()));
   // (near it: within the reach of an arrow's tail; when nobody is, the nearest one comes)

@@ -376,6 +376,17 @@ describe('the force plan: attack and defence in one judgement', () => {
   });
 });
 
+describe('the force plan: the direction the player named', () => {
+  it('the named option is begun first; the named stretches are held in full before the others', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const p = planForce(input(line(6, 1, 6), st, [single(1, 2, 2 * W, 9), single(2, 4, 2 * W, 1)], { prefer: { option: 2 } }), newPlanMemory());
+    expect(p.main!.option.id).toBe(2);
+    const q = planForce(input(line(6, 1, 1), st.map((x) => ({ ...x, hold: 2 * W })), [], { prefer: { stretches: [4] } }), newPlanMemory());
+    expect(q.risk.get(4)).toBe(0);
+    expect([...q.risk.values()].some((r) => r > 0)).toBe(true);
+  });
+});
+
 describe('the force plan: steadiness', () => {
   it('the same situation with small noise gives the same table: no task changes, no revision counts up', () => {
     const groups = line(6, 1, 6);

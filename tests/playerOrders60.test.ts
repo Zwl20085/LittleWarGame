@@ -106,6 +106,30 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(gA.task!.kind).toBe('attack');
   });
 
+  it('an arrow that names nobody competes by level too: it takes a group from a lower command of the player, not from one of its own level', () => {
+    const tailB = { x: 1520, z: 1710 };
+    expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1700 }], unitIds: [b[0].id] })).toEqual({ ok: true });
+    const low = gB.task!.opId;
+    // a task from the panel on A, of normal level
+    expect(applyGroupTask(match, world.factions[0], { type: 'groupTask', groupId: gA.id, task: 'hold', pos: { x: 1500, z: 400 } })).toEqual({ ok: true });
+    // a high arrow with its tail at B, nobody named: B is nearest and on a lower command: taken
+    expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 2000 }], level: 'high' })).toEqual({ ok: true });
+    const high = gB.task!.opId;
+    expect(high).not.toBe(low);
+    expect([gB.task!.level, gA.task!.kind, gFar.task]).toEqual([2, 'hold', null]);
+    // a second high arrow there, nobody named: B is on a command of its own level and stays; the nearest free one comes
+    // (A, on the normal task from the panel), not the group far away
+    expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1400 }], level: 'high' })).toEqual({ ok: true });
+    expect(gB.task!.opId).toBe(high);
+    expect([gA.task!.kind, gA.task!.level]).toEqual(['attack', 2]);
+    expect(gFar.task).toBeNull();
+    // a normal one: A and B are held higher; the far group is the only free one
+    expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1700 }] })).toEqual({ ok: true });
+    expect([gB.task!.opId, gA.task!.level, gFar.task!.kind, gFar.task!.level]).toEqual([high, 2, 'attack', 1]);
+    // and then nobody is free for another normal one
+    expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1700 }] })).toEqual({ ok: false, reason: 'NO_FORCE' });
+  });
+
   it('an arrow is done when its groups report done: the record leaves the board, the groups are the force plan\'s again; a task from the panel ends the binding', () => {
     expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 410 }, { x: 2800, z: 450 }] })).toEqual({ ok: true });
     think();

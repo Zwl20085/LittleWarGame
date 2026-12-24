@@ -74,6 +74,20 @@ const toSeg = (p: V2, a: Area): number => {
   return dist(p, { x: a.a.x + (a.b.x - a.a.x) * t, z: a.a.z + (a.b.z - a.a.z) * t });
 };
 
+/** From the capital toward the known enemies near it, weighed by what they are worth (null: none known). */
+function homeBearing(world: World, f: Faction): number | null {
+  const c = world.hqPos(f.id);
+  let x = 0;
+  let z = 0;
+  for (const u of world.aliveUnits) {
+    const d = dist(u.pos, c);
+    if (d < 1 || d > FORCE_IN.homeForecastM || u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
+    x += ((u.pos.x - c.x) / d) * unitValue(u);
+    z += ((u.pos.z - c.z) / d) * unitValue(u);
+  }
+  return x === 0 && z === 0 ? null : Math.atan2(z, x);
+}
+
 export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePlan ??= newPlanMemory())): PlanInput {
   const groups = groupsOf(world, f.id);
   const worthOf = new Map<number, number>();
@@ -311,6 +325,10 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     f.command.aggression = m.out.aggression;
     f.command.need = m.out.need;
     f.command.homeThreat.alert = m.out.homeAlert;
+    // (the capital's line, its mines and the command card read these: under threat, and from where)
+    f.command.homeThreat.active = m.out.homeAlert;
+    f.command.homeThreat.enemy = m.out.homeEnemy;
+    if (m.out.homeAlert) f.command.homeThreat.bearing = homeBearing(world, f) ?? f.command.homeThreat.bearing;
   }
   const alive = new Set<number>();
   for (const g of inp.groups) {
@@ -355,12 +373,13 @@ export function planOutputs(f: Faction): { finishTarget: number; mood: 'attack' 
 }
 
 /**
- * A player's arrow without named units (playerOrders.ts): the nearest groups the player has not tasked, enough to be
+ * A player's arrow without named units (playerOrders.ts): the nearest groups that are `free` for it (default: the player
+ * has not tasked them; playerOrders passes its level rule: also those on a command of his of a lower level), enough to be
  * FORCE.ratio x what the enemy can bring to its tip (known within concRadius-like 600 m), at least one. Nearest to the tail first.
  */
-export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2): BattleGroup[] {
+export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2, free: (g: BattleGroup) => boolean = (g) => !g.task?.byPlayer): BattleGroup[] {
   const enemy = strengthAt(world, f.id, tip, 600);
-  const cand = groupsOf(world, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && g.members.length > 0)
+  const cand = groupsOf(world, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && free(g as BattleGroup) && g.state !== 'spent' && g.state !== 'cut' && g.members.length > 0)
     .sort((p, q) => dist(p.centre, tail) - dist(q.centre, tail) || p.id - q.id);
   const out: BattleGroup[] = [];
   let got = 0;

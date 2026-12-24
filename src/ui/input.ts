@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
 import { nearestFront } from '../sim/fronts';
@@ -469,6 +470,8 @@ export class InputController {
         else this.onEscape?.();
         break;
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': {
+        // (6.0 battle groups: the keys count along the groups list, in the place of the fronts)
+        if (COMMAND6_AB.on) { if (!this.ctx.spectator) this.hud.groups.selectNth(Number(k) - 1); break; }
         const fr = this.ctx.match.world.factions[this.ctx.playerId]?.fronts[Number(k) - 1];
         if (!this.ctx.spectator && fr) this.hud.fronts.toggle(fr.id);
         break;

@@ -1,6 +1,7 @@
 import { infiltrationReports } from '../infiltration';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
+import { infilRules } from '../zoc';
 import { groupsOf } from './battleGroups';
 import type { Area, BattleGroup, GroupTask } from './contracts';
 import { inArea } from './groupExec';
@@ -17,7 +18,7 @@ import { inArea } from './groupExec';
  * Nothing is marked on a unit and nothing is kept: the answer is worked out from the reports and the groups at the look.
  */
 const STANDS: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'garrison', 'block', 'reserve']);
-const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && g.state !== 'engaged' && g.state !== 'blocked';
+const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
 
 const LINE: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'screen']);
 const gap = (p: V2, a: Area): number => {
@@ -51,6 +52,7 @@ export function rearCall(world: World, owner: number, id: number): V2 | null {
   const f = world.factions[owner];
   const reports = f ? infiltrationReports(f) : [];
   if (!reports.some((r) => r.noted)) return null;
+  const matchM = infilRules(world).report_match_m;
   const standing = groupsOf(world, owner).filter((g) => g.task && g.kind !== 'guard' && STANDS.has(g.task.kind));
   const able = standing.filter(free);
   const reserves = able.filter((g) => g.task!.kind === 'reserve');
@@ -66,6 +68,9 @@ export function rearCall(world: World, owner: number, id: number): V2 | null {
       if (d < bd) { bd = d; at = m.pos; }
     }
     if (!at) continue;
+    // (who has set out against it stays the one, while he is out there)
+    const out = standing.find((g) => g.exec?.hunt && !inArea(g.exec.hunt, g.task!.area) && dist(g.exec.hunt, r.pos) < matchM);
+    if (out) { if (out.id === id) return { ...at }; continue; }
     const to = at;
     const near = pool.reduce<BattleGroup | null>((b, g) => (b === null || dist(g.centre, to) < dist(b.centre, to) || (dist(g.centre, to) === dist(b.centre, to) && g.id < b.id) ? g : b), null);
     if (near?.id === id) return { ...at };

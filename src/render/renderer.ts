@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from '../sim/groups/contracts';
 import * as THREE from 'three';
 import type { MapFeature } from '../sim/mapdef';
 import { placeOwner, stockCap } from '../sim/settlements';
@@ -527,7 +528,8 @@ export class GameRenderer {
     this.front.lines.update(realDt, ppm);
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
-    this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    // (6.0 battle groups: the old fronts' orders and their labels are not drawn; the selected group's mark and name are)
+    this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts && !COMMAND6_AB.on, ppm);
     this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.sectorInk.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
@@ -614,7 +616,7 @@ export class GameRenderer {
       supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
     }
     this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
-    this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
+    this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts && !COMMAND6_AB.on);
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
 

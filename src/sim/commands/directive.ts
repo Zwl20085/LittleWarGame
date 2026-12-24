@@ -26,12 +26,10 @@ export function applySetDirective(match: Match, f: Faction, c: Extract<Command, 
   const line = la && lb ? { a: { ...la }, b: { ...lb } } : null;
   const forced = insisted(w, f, { kind: c.kind, axis, line }, c.force);
   setDirective(w, f, c.kind, axis ? { ...axis } : null, line, true, forced);
-  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts reads its kind: defend,
-  // fortify and contract begin no operation and end the one under way); the old fronts' orders are not rewritten.
+  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts): its kind (defend, fortify
+  // and contract begin no operation and end the one under way) and its direction (PlanInput.prefer, directiveInput.ts:
+  // the operation begun first, or the stretches held best); the old fronts' orders are not rewritten.
   if (!COMMAND6_AB.on) applyDirectiveNow(w, f);
-  // (the direction he named is in the plan's input, PlanInput.prefer, and the plan does not use it yet: he is told, so that
-  // the command does not look obeyed in a part that is not. This note goes when planForce reads `prefer`.)
-  else if (axis || line) w.note(f.id, 'log.directiveDirection6', {}, 'warn');
   return OK;
 }
 

@@ -67,6 +67,9 @@ export class CameraControls {
       this.modes.exit();
       return;
     }
+    // (6.0 battle groups: the group selected in the groups panel, as a body; not its first squad)
+    const gid = this.ctx.selectedGroup;
+    if (gid !== null && gid !== undefined && this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: gid })) return;
     const first = this.ctx.renderer.units.selected.values().next();
     if (!first.done && this.modes.follow({ kind: 'unit', id: first.value })) return;
     const fid = this.expandedFront();

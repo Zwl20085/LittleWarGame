@@ -41,4 +41,6 @@ export interface GameContext {
   openPanel: string | null;
   /** 3.0 camera modes (ui/cameraControls.ts); absent in attract mode. */
   camera?: { followFront(frontId: number): void };
+  /** 6.0 battle groups: the group selected in the groups panel (ui/groupsPanel.ts); the camera's follow key rides with it. */
+  selectedGroup?: number | null;
 }

@@ -39,11 +39,26 @@ export class GroupsPanel {
 
   private select(g: BattleGroup): void {
     this.selected = g.id;
+    this.ctx.selectedGroup = g.id;
     const sel = this.ctx.renderer.units.selected;
     sel.clear();
     for (const id of g.members) sel.add(id);
     this.ctx.renderer.rig.lookAt(g.centre.x, g.centre.z);
     this.sig = '';
+  }
+
+  /** The player's groups in the order of the list (his own commands first, then by task): the number keys count along it. */
+  private ordered(): BattleGroup[] {
+    const gs = groupsOf(this.ctx.match.world, this.ctx.playerId);
+    return SECTIONS.flatMap((key) => gs.filter((g) => sectionOf(g) === key));
+  }
+
+  /** Number keys 1 to 8 (ui/input.ts, in the place of the fronts' keys): select the nth group of the list; the same key again lets it go. */
+  selectNth(n: number): void {
+    const g = this.ordered()[n];
+    if (!g) return;
+    if (this.selected === g.id) { this.selected = null; this.ctx.selectedGroup = null; this.ctx.renderer.units.selected.clear(); this.sig = ''; return; }
+    this.select(g);
   }
 
   /** The map mark of the selected group: a ring round its units and the outline of its task area. */
@@ -56,7 +71,7 @@ export class GroupsPanel {
     for (const id of g.members) { const u = w.units.get(id); if (u) ds.push(Math.hypot(u.pos.x - g.centre.x, u.pos.z - g.centre.z)); }
     ds.sort((x, y) => x - y);
     const r = Math.max(60, (ds[Math.floor((ds.length - 1) * 0.8)] ?? 0) + 30);
-    this.ctx.renderer.groupMark.set({ centre: g.centre, r, area: g.task?.area ?? null, color: g.task?.byPlayer ? '#ffd76a' : '#f1e6c8' });
+    this.ctx.renderer.groupMark.set({ label: groupName(g), centre: g.centre, r, area: g.task?.area ?? null, color: g.task?.byPlayer ? '#ffd76a' : '#f1e6c8' });
   }
 
   refresh(): void {
@@ -65,6 +80,7 @@ export class GroupsPanel {
     const w = this.ctx.match.world;
     const gs = groupsOf(w, this.ctx.playerId);
     if (this.selected !== null && !gs.some((g) => g.id === this.selected)) this.selected = null;
+    this.ctx.selectedGroup = this.selected;
     this.mark(gs);
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';

@@ -2,7 +2,7 @@ import type { V2 } from '../sim/vec';
 import type { ScreenOverlay } from './screenOverlay';
 
 /** What the mark shows: the group's centre and spread, and the area of its task (a segment with a depth), if it has one. */
-export interface GroupMarkSpec { centre: V2; r: number; area: { a: V2; b: V2; depthM: number } | null; color: string }
+export interface GroupMarkSpec { label?: string; centre: V2; r: number; area: { a: V2; b: V2; depthM: number } | null; color: string }
 
 const LIFT = 2;
 const RING_STEPS = 48;
@@ -17,6 +17,9 @@ const WIDTH_PX = 2.5;
 export class GroupMark {
   private sig = '';
   private color = '#fff';
+  /** The group's name, written at its centre (the map labels of the old fronts are not drawn with the groups). */
+  private label = '';
+  private top: [number, number, number] = [0, 0, 0];
   /** Polylines in world space (x, y, z triples); `dashed` for the link. */
   private lines: { pts: number[]; dashed: boolean }[] = [];
   private readonly tmp = { x: 0, y: 0 };
@@ -40,12 +43,14 @@ export class GroupMark {
 
   set(spec: GroupMarkSpec | null): void {
     const r = (v: V2): string => `${Math.round(v.x / 5)},${Math.round(v.z / 5)}`;
-    const sig = spec ? `${r(spec.centre)}|${Math.round(spec.r / 5)}|${spec.area ? `${r(spec.area.a)}|${r(spec.area.b)}|${spec.area.depthM}` : '-'}|${spec.color}` : '';
+    const sig = spec ? `${spec.label ?? ''}|${r(spec.centre)}|${Math.round(spec.r / 5)}|${spec.area ? `${r(spec.area.a)}|${r(spec.area.b)}|${spec.area.depthM}` : '-'}|${spec.color}` : '';
     if (sig === this.sig) return;
     this.sig = sig;
     this.lines = [];
     if (!spec) return;
     this.color = spec.color;
+    this.label = spec.label ?? '';
+    this.top = [spec.centre.x, this.heightAt(spec.centre.x, spec.centre.z) + LIFT, spec.centre.z];
     const ring: V2[] = [];
     for (let i = 0; i < RING_STEPS; i++) { const a = (i / RING_STEPS) * Math.PI * 2; ring.push({ x: spec.centre.x + Math.cos(a) * spec.r, z: spec.centre.z + Math.sin(a) * spec.r }); }
     this.line(ring, true);
@@ -87,6 +92,17 @@ export class GroupMark {
         }
         g.stroke();
       }
+    }
+    if (this.label && o.project(this.top[0], this.top[1], this.top[2], this.tmp)) {
+      g.setLineDash([]);
+      g.font = '600 13px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'bottom';
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(20,16,10,0.7)';
+      g.strokeText(this.label, this.tmp.x, this.tmp.y - 26);
+      g.fillStyle = this.color;
+      g.fillText(this.label, this.tmp.x, this.tmp.y - 26);
     }
     g.restore();
   }
