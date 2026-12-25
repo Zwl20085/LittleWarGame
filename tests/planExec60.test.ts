@@ -86,13 +86,14 @@ describe('plan and executor together: one meaning per word', () => {
 
   it('`area`: attack and pin name the ENEMY\'s ground, beyond the line the holds stand on', () => {
     // (side 0 stands at x 1680 … 1764: that, and any ground it holds, is its line)
-    const lineX = Math.max(1764, ...seen.filter((s) => s.task.kind === 'hold' || s.task.kind === 'screen').map((s) => mid(s.task.area).x));
+    // (the line as it stood up to that look: once ground is taken the line goes forward, and a later hold is no measure for an earlier attack)
+    const lineAt = (t: number): number => Math.max(1764, ...seen.filter((s) => s.t <= t && (s.task.kind === 'hold' || s.task.kind === 'screen')).map((s) => mid(s.task.area).x));
     const going = seen.filter((s) => (s.task.kind === 'attack' && s.task.echelon === 0) || s.task.kind === 'pin');
     expect(going.length).toBeGreaterThan(0);
-    for (const s of going) expect(mid(s.task.area).x, `${s.task.kind} t=${s.t}`).toBeGreaterThan(lineX + 50);
+    for (const s of going) expect(mid(s.task.area).x, `${s.task.kind} t=${s.t}`).toBeGreaterThan(lineAt(s.t) + 50);
     // (… and where the way starts is ours: the assembly stays behind the line)
     // (a pin's way starts on the stretch it holds, by construction: that stretch is not among the holds seen while it pins, so only the attacks are measured against the line)
-    for (const s of going) if (s.task.axis && s.task.kind === 'attack') expect(s.task.axis[0].x, `${s.task.kind} op ${s.task.opId} t=${s.t} axis ${s.task.axis.map((p) => `${Math.round(p.x)},${Math.round(p.z)}`).join(' ')} area ${Math.round(mid(s.task.area).x)},${Math.round(mid(s.task.area).z)}`).toBeLessThanOrEqual(lineX + 50);
+    for (const s of going) if (s.task.axis && s.task.kind === 'attack') expect(s.task.axis[0].x, `${s.task.kind} op ${s.task.opId} t=${s.t} axis ${s.task.axis.map((p) => `${Math.round(p.x)},${Math.round(p.z)}`).join(' ')} area ${Math.round(mid(s.task.area).x)},${Math.round(mid(s.task.area).z)}`).toBeLessThanOrEqual(lineAt(s.t) + 50);
   });
 
   it('`go`: given only when a group whose task this already was stood ready for it; never at the look the task is given', () => {

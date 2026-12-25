@@ -87,6 +87,7 @@ if (replay) {
     const m = mem.get(side)!;
     const ch = changed.get(side);
     if (ch) writeSync(1, `side ${side} TASKS: ${ch.looks} group-looks | changed ${ch.all} (of the line ${ch.line} of ${ch.lineTasks}: came to it ${ch.came}, left it ${ch.left}, stayed with another task ${ch.newId}, with a new revision ${ch.newRev}) | line tasks whose ground slid ${ch.slid}, ${ch.slid ? Math.round(ch.slidM / ch.slid) : 0} m a time\n`);
+    if (process.argv.includes('--churn')) writeSync(1, `    causes (units x looks): ${Object.entries(m.churn?.by ?? {}).filter(([k]) => k !== 'first' && !k.startsWith('first ')).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, v]) => `${k} ${v}`).join(' | ')}\n`);
     writeSync(1, `side ${side}: ${st.n} looks | operation under way ${st.op} | begun ${st.begun} (first echelon groups ${st.first.join(',') || '-'}) | idle ${JSON.stringify(st.idle)} | reserve ${st.reserve} | stretches attacked ${(100 * st.attacked / Math.max(1, st.stretches)).toFixed(0)} % threatened ${(100 * st.threatened / Math.max(1, st.stretches)).toFixed(0)} % | counter looks ${m.counterLooks ?? 0} struck ${m.counterStruck ?? 0}\n    ended: ${(m.ended ?? []).map((e) => `#${e.id} ${e.reason} after ${Math.round(e.age)} s`).join('; ') || '-'}\n`);
   }
   process.exit(0);

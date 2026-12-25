@@ -4,15 +4,16 @@ import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../../../src/sim/e
 import { ENVELOP } from '../../../src/sim/envelopTable';
 import { groupsOf } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
-import { FORCE } from '../../../src/sim/groups/forcePlan';
+import { envelopNeed, FORCE } from '../../../src/sim/groups/forcePlan';
 import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
+import { pairTime } from '../../../src/sim/groups/envelopPair';
 import { groupPhase } from '../../../src/sim/groups/groupExec';
 import { pocketClosed, ringOfArms } from '../../../src/sim/groups/pocketClosed';
 import { MAPS } from '../../../src/sim/maps';
 import { updateHeight } from '../../../src/sim/movement';
 import { fillRounds } from '../../../src/sim/rounds';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
-import { boldness, boldTotal } from '../../../src/sim/sectorAxis';
+import { boldness, boldTotal, valueOfForce } from '../../../src/sim/sectorAxis';
 import { setDirective } from '../../../src/sim/directive';
 import { step } from '../../../src/sim/sim';
 import { denyRadii } from '../../../src/sim/supplyField';
@@ -37,7 +38,10 @@ import { emptyMatch, type LabPlace } from '../core/arena';
  *                     opposite, and the first operation is chosen on a formed line, not in the first second
  *     [--probe]       at every sample, ask the envelopment's planner for the stronger side whether or not an operation
  *                     is under way (the force plan asks only when none is); the answer changes nothing in the match
- *     [--ways]        each group of a ring: the way its order names, the legs it marches, where a unit of it is sent
+ *     [--ways]        each group of an arm or a ring: the way its order names, the legs it marches, where a unit of it is sent
+ *     [--pair x,z,x,z] the envelopment takes the pair of entries nearest to these two points, whatever its rating
+ *     [--noenvelop]   no pair is offered to either side: the control, thrusts alone
+ *     [--pairs]       the pairs of entries of the stronger side when the line is formed, each with its cost and its time
  *     [--only]        the operations' lines alone, not every group
  */
 const num = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
@@ -50,6 +54,10 @@ const strong = num('strong', 0);
 const settle = num('settle', 0);
 FORCE.envelopBold = num('bold', FORCE.envelopBold);
 ENVELOP.marchMaxS = num('march', ENVELOP.marchMaxS);
+const list = (k: string): number[] => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1].split(',').map(Number) : []; };
+const pairAt = list('pair');
+if (pairAt.length === 4) ENVELOP.only = [{ x: pairAt[0], z: pairAt[1] }, { x: pairAt[2], z: pairAt[3] }];
+if (process.argv.includes('--noenvelop')) ENVELOP.maxApartM = 0;
 const say = (s: string): void => { writeSync(1, `${s}\n`); };
 
 const read = (f: string): string => readFileSync(`docs/data/${f}`, 'utf8');
@@ -167,10 +175,47 @@ function probe(side: number): string {
 }
 
 /**
+ * THE PAIRS OF ENTRIES of the stronger side at the moment the line is formed, each rated from what stands there: what
+ * the arms face, the ring, the body; and the TIME by the ways really marched: armour to its entry and round, foot to
+ * its entry and on to its place in the ring (first there goes furthest), against the body's way out past the junction
+ * (half pace for who is in contact) from the first break-through on.
+ */
+function pairTable(side: 0 | 1): void {
+  const f = w.factions[side];
+  const gs = groupsOf(w, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && alive(g).length > 0);
+  const paceOf = (g: BattleGroup): number => Math.max(0.5, Math.min(...alive(g).map((u) => u.def.speed)));
+  const at = (g: BattleGroup): V2 => { const us = alive(g); return { x: us.reduce((s, u) => s + u.pos.x, 0) / us.length, z: us.reduce((s, u) => s + u.pos.z, 0) / us.length }; };
+  const worth = (us: readonly Unit[]): number => valueOfForce(us as Unit[]);
+  const G = gs.map((g) => ({ g, c: at(g), v: worth(alive(g)), pace: paceOf(g), stand: alive(g).filter((u) => u.primary !== null).reduce((n, u) => n + denyRadii(u).deny + 32, 0) }));
+  for (const x of G) say(`GROUP ${x.g.name} at ${P(x.c)} worth ${Math.round(x.v)} pace ${x.pace.toFixed(1)} stands on ${Math.round(x.stand)} m`);
+  const foes = w.aliveUnits.filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && w.isHostile(f.id, u.owner) && w.knows(f.id, u));
+  const ours = w.unitsOf(f.id).filter((u) => u.hp > 0 && u.primary !== null);
+  say(`KNOWN ${foes.length} units worth ${Math.round(worth(foes))}; our infantry and armour groups ${Math.round(G.reduce((n, x) => n + x.v, 0))}`);
+  const meanG = G.reduce((n, x) => n + x.v, 0) / G.length;
+  const frontM = G.reduce((n, x) => n + x.stand, 0) / G.length;
+  const near = (p: V2, a: V2, b: V2, m: number): boolean => { const l2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2; const k = l2 < 1 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / l2)); return dist(p, { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }) <= m; };
+  const rows: { r: number; s: string }[] = [];
+  planEnvelop(w, f, ours.filter((u) => !u.fixed), true, (tails, breaks, junction) => {
+    const poly = [tails[0], breaks[0], junction, breaks[1], tails[1]];
+    const body = foes.filter((e) => inPoly(e.pos, poly));
+    const faced = [0, 1].map((k) => worth(foes.filter((e) => near(e.pos, tails[k], breaks[k], 250) || (near(e.pos, breaks[k], junction, 250) && !inPoly(e.pos, poly)))));
+    const ringM = dist(tails[0], junction) + dist(junction, tails[1]);
+    const held = (e: Unit): boolean => ours.some((u) => dist(u.pos, e.pos) <= (e.primary?.range ?? 0));
+    const T = pairTime({ tails, breaks, junction }, G.map((x) => ({ id: x.g.id, armour: x.g.kind === 'armour', at: x.c, mps: x.pace, standM: x.stand / 2 })), body.map((e) => ({ at: e.pos, mps: e.def.speed, worth: worth([e]), held: held(e) })));
+    const need = envelopNeed({ faced: Math.max(1, faced[0]) + Math.max(1, faced[1]), ringM, object: worth(body), meanGroup: meanG, frontageM: frontM, minRatio: FORCE.minRatio });
+    rows.push({ r: T.caught / need.all, s: `entries ${P(tails[0])} and ${P(tails[1])} apart ${Math.round(dist(tails[0], tails[1]))}, junction ${P(junction)}; ring ${Math.round(ringM)} m by ${T.ring.length} groups${T.shortM > 0 ? ` (${Math.round(T.shortM)} m short)` : ''}; inside ${body.length} worth ${Math.round(worth(body))}, in contact ${body.filter(held).length}, faced ${faced.map(Math.round).join('+')}; need ${Math.round(need.all)} (${Math.round(need.spear)}+${Math.round(need.ring)}+${Math.round(need.clear)}); at the entries ${Math.round(T.goS)} s, heads meet ${Math.round(T.meetS)} s, ring stands ${Math.round(T.ringS)} s; caught ${Math.round(T.caught)}; now-rating ${(worth(body) / need.all).toFixed(2)}, caught per need ${(T.caught / need.all).toFixed(3)}` });
+    return 'looked';
+  });
+  rows.sort((p, q) => q.r - p.r);
+  rows.forEach((x, k) => say(`PAIR ${k + 1}/${rows.length} ${x.s}`));
+}
+
+/**
  * WHY THE POCKET IS NOT CLOSED: pocketClosed's own answer for the envelopment under way, each open way with the nearest
  * unit of the ring and why it denies nothing there; and the same question if the units on the march counted where they
  * are, and if every group stood along the ground its task names. The state is put back: the match is not changed.
  */
+const refusedAt: Record<number, string> = {};
 let pocketLast: string[] = [];
 function pocketLook(t: number): string | null {
   for (const f of w.factions) {
@@ -223,6 +268,9 @@ while (w.time - t0 < until && !w.result) {
   const t = Math.round(w.time - t0);
   w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
   if (t < settle) order('defend');
+  // (why an envelopment that the ground offers is not chosen, as the plan says it at that look)
+  for (const f of w.factions) { const r = forcePlanOf(f)?.refused.find((x) => x.startsWith('#100000')); if (r && r.replace(/[0-9]+/g, '') !== refusedAt[f.id]) { refusedAt[f.id] = r.replace(/[0-9]+/g, ''); say(`t=${t} side ${f.id} does not envelop: ${r}`); } }
+  if (flag('pairs') && t === Math.max(1, settle)) pairTable(strong as 0 | 1);
   if (settle > 0 && t === settle) { order('advance'); say(`t=${t} the line is formed: both HQs decide for themselves`); }
   const cut = [0, 0];
   for (const u of w.aliveUnits) if (u.hp > 0) { if (isCutOff(w, u)) cut[u.owner]++; else { u.ammo = 1; fillRounds(u); } }
@@ -251,13 +299,14 @@ while (w.time - t0 < until && !w.result) {
       if (t % every === 0) { const ring = [o.entry, o.axis[1], j, o.axis2![1], o.entry2!]; say(`t=${t} side ${f.id} arms: ${heads.map((us, k) => `${k}: ${us.length} units, head ${us.length ? Math.round(dist(us[Math.floor(us.length / 5)].pos, j)) : '-'} m, middle ${us.length ? Math.round(dist(us[us.length >> 1].pos, j)) : '-'} m from the junction (${names[k]})`).join(' | ')}; enemy inside the ring ${trappedIn(w, f, ring).length}, cut off ${cut[1 - f.id]}`); }
     }
   }
+  if (t % 240 === 0) { say(`AT t=${t}: units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}`); for (const x of fates) say(`BODY t=${t} ${fateLine(x)}`); }
   if (t % every !== 0) continue;
   if (flag('ways')) for (const f of w.factions) for (const g of groupsOf(w, f.id)) {
     const given = f.forcePlan?.given[g.id] ?? '';
-    if (!given.startsWith('block:') || !g.task) continue;
+    if (!/^(block|attack):/.test(given) || !g.task) continue;
     const own = alive(g);
     const move = own.find((u) => u.order6?.purpose === 'move')?.order6;
-    say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg}); a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}`);
+    say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg});${g.exec?.way?.length ? ` the assault's way from ${g.exec.start ? P(g.exec.start) : '-'}: ${g.exec.way.map(P).join('-')} (now ${g.exec.wp}); go ${g.task.go ?? '-'};` : ''} a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}`);
   }
   const pocket = pocketLook(t);
   if (pocket) say(pocket);

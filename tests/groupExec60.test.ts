@@ -174,6 +174,68 @@ describe('6.0 groupExec: a holding group', () => {
   });
 });
 
+describe('6.0 groupExec: the way the order names', () => {
+  it('a group in the middle of the front with an axis round the flank starts at its first point: attack, breakout and block alike; a point is passed when it stands on the stretch beyond it', () => {
+    // the entry and the break-in lie 1500 m to the side; the objective lies straight ahead of the group, nearer than the break-in is to it
+    const axis = [{ x: 0, z: 1500 }, { x: 400, z: 1500 }, { x: 1800, z: 0 }];
+    for (const kind of ['attack', 'breakout'] as const) {
+      const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+      s.g.task = task(kind, line(1800, 150, 100), { axis, go: true });
+      look(s);
+      const x = s.g.exec!;
+      expect(x.wp, kind).toBe(0); // (the break-in is not passed)
+      expect(Math.hypot(x.way![0].x - 400, x.way![0].z - 1500), kind).toBeLessThan(1);
+      // it does not assault from where it stands, straight at the objective: every member is sent toward the flank
+      if (kind === 'attack') { expect(groupPhase(s.g)).toBe('march'); for (const t of tasks(s).values()) expect(t.area.a.z).toBeGreaterThan(100); }
+      // the same order to a group that stands on the stretch beyond the break-in: that point is behind it
+      const n = scene({ infantry: 6 }, { x: 1100, z: 750 });
+      n.g.task = task(kind, line(1800, 150, 100), { axis, go: true });
+      look(n);
+      expect(n.g.exec!.wp, kind).toBe(1);
+    }
+    const b = scene({ infantry: 6 }, { x: 0, z: 0 });
+    b.g.task = task('block', line(1800, 150), { axis });
+    look(b);
+    expect(groupPhase(b.g)).toBe('march');
+    const legs = b.g.exec!.legs;
+    expect(legs.some((q) => Math.hypot(q.x, q.z - 1500) < 1)).toBe(true);
+    expect(legs.some((q) => Math.hypot(q.x - 400, q.z - 1500) < 1)).toBe(true);
+  });
+
+  it('a sector that slides under the same task and revision: every seat keeps its lane and role and gets its ground 30 m along', () => {
+    const s = scene({ infantry: 6, mg: 1 }, { x: 0, z: 0 });
+    s.g.task = task('hold', line(0, 300));
+    look(s); arrive(s); look(s);
+    const was = new Map([...tasks(s)].map(([id, t]) => [id, { role: t.role, z: (t.area.a.z + t.area.b.z) / 2, x: (t.area.a.x + t.area.b.x) / 2 }]));
+    const t0 = s.g.task!;
+    s.g.task = { ...t0, area: { a: { x: t0.area.a.x, z: t0.area.a.z + 30 }, b: { x: t0.area.b.x, z: t0.area.b.z + 30 }, depthM: t0.area.depthM } };
+    look(s);
+    for (const [id, t] of tasks(s)) {
+      expect(t.role).toBe(was.get(id)!.role);
+      expect((t.area.a.z + t.area.b.z) / 2 - was.get(id)!.z).toBeCloseTo(30);
+      expect((t.area.a.x + t.area.b.x) / 2).toBeCloseTo(was.get(id)!.x);
+    }
+  });
+
+  it('a block group marches to its ground by the points of its axis, the entry first; a new revision does not send it back to a point it has passed', () => {
+    const s = scene({ infantry: 6 }, { x: 0, z: 0 });
+    const axis = [{ x: 0, z: 800 }, { x: 600, z: 800 }, { x: 1500, z: 0 }];
+    s.g.task = task('block', line(1500, 150), { axis });
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    const legs = s.g.exec!.legs;
+    const near = (p: { x: number; z: number }): boolean => legs.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1);
+    expect(near(axis[0])).toBe(true);
+    expect(near(axis[1])).toBe(true);
+    expect(Math.hypot(legs[legs.length - 1].x - 1500, legs[legs.length - 1].z)).toBeLessThan(1);
+    // beyond the break-in, a new revision: the entry and the break-in are behind it
+    for (const m of s.ms.values()) m.pos = { x: 900 + (m.pos.x % 20), z: 530 };
+    s.g.task = { ...s.g.task!, revision: s.g.task!.revision + 1 };
+    look(s);
+    for (const q of s.g.exec!.legs) expect(q.x).toBeGreaterThan(850);
+  });
+});
+
 describe('6.0 groupExec: an attacking group', () => {
   const attack = (s: Scene, more: Partial<GroupTask> = {}): GroupTask => (s.g.task = task('attack', line(600, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 600, z: 0 }], ...more }));
 

@@ -108,12 +108,12 @@ function forwardFor(world: World, f: Faction, b: FireBoard, t: Battery, sup: Bat
   const range = us[0].primary!.range;
   const here = t.post ?? us[0].pos;
   const near = b.fixes.filter((x) => x.n >= FIRE.counter.minFixes && dist(x.p, sup.centre) <= range).sort((p, q) => dist(p.p, sup.centre) - dist(q.p, sup.centre))[0];
-  if (!near || dist(near.p, here) <= range * FIRE.reach) return null;
+  if (!near || dist(near.p, here) <= range - FIRE.gunGapM) return null;
   const h = headingTo(near.p, here);
-  const c = toward(near.p, h, range * FIRE.reach - FIRE.gunGapM);
+  const c = toward(near.p, h, range * FIRE.reach);
   for (const side of FIRE.sideM) {
     const q = standsAt(world, f, toward(c, h + Math.PI / 2, side), null);
-    if (q && dist(q, near.p) <= range * FIRE.reach && dist(q, here) <= FIRE.counter.tripM && (!from || dist(q, from) >= TACTICS.displaceGunM)) return { p: q, at: near.p };
+    if (q && dist(q, near.p) <= range - FIRE.gunGapM && dist(q, here) <= FIRE.counter.tripM && (!from || dist(q, from) >= TACTICS.displaceGunM)) return { p: q, at: near.p };
   }
   return null;
 }

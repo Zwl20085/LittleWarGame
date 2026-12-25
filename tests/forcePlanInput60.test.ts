@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { COMMAND6_AB } from '../src/sim/groups/contracts';
-import { forceInput, thinkForce } from '../src/sim/groups/forcePlanInput';
+import { forceInput, homeAlarm, thinkForce, type HomeSight } from '../src/sim/groups/forcePlanInput';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -48,5 +48,25 @@ describe('the force plan in the world', () => {
     expect(JSON.stringify(JSON.parse(JSON.stringify(f.forcePlan)))).toBe(JSON.stringify(f.forcePlan));
     expect(f.forcePlan!.wish!.infantry).toBeGreaterThan(0);
     expect(world.unitsOf(0).every((u) => u.intent === undefined || u.intent === null)).toBe(true);
+  });
+});
+
+describe('the home alarm ends by an event', () => {
+  const u = (id: number, d: number): HomeSight => ({ id, pos: { x: d, z: 0 }, d, worth: 100 });
+  it('raised by a body at the capital; a step over the radius ends nothing; dead, gone beyond the forecast distance, or its last place seen empty does', () => {
+    // (no body: three units near, nothing raised)
+    expect(homeAlarm({}, [u(1, 300), u(2, 300)], false, 500, 1500)).toEqual({});
+    let a = homeAlarm({}, [u(1, 300), u(2, 300), u(3, 300), u(4, 900)], true, 500, 1500);
+    expect(Object.keys(a)).toEqual(['1', '2', '3']);
+    // (they step out of the radius and in again, the body no longer counts as one: the alarm stands, nobody new joins)
+    for (const d of [520, 480, 700, 495]) a = homeAlarm(a, [u(1, d), u(2, d), u(3, d), u(4, 400)], false, 500, 1500);
+    expect(Object.keys(a)).toEqual(['1', '2', '3']);
+    // (out of sight, the last place not seen: still there as far as we know)
+    a = homeAlarm(a, [{ ...u(1, 495), d: -1 }, u(2, 495), u(3, 495)], false, 500, 1500);
+    expect(Object.keys(a)).toEqual(['1', '2', '3']);
+    // (1 is dead or its place is seen empty: not in the list; 2 is seen beyond the forecast distance; 3 stays)
+    a = homeAlarm(a, [u(2, 1600), u(3, 495)], false, 500, 1500);
+    expect(Object.keys(a)).toEqual(['3']);
+    expect(homeAlarm(a, [], false, 500, 1500)).toEqual({});
   });
 });

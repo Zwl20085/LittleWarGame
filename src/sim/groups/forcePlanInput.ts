@@ -108,6 +108,23 @@ function homeBearing(world: World, f: Faction): number | null {
   return x === 0 && z === 0 ? null : Math.atan2(z, x);
 }
 
+/** An enemy unit as the home alarm reads it: where it is known to be (`d` from the capital; -1: out of sight, its last place not in sight either). */
+export interface HomeSight { id: number; pos: V2; d: number; worth: number }
+/**
+ * THE HOME ALARM (pure): whom it stands for after this look. `was`: whom it stood for. `now`: the hostile units that
+ * are known, and those of `was` that are out of sight with their last place unseen (dead units and units whose last
+ * place is in sight and empty are simply not in it). `body`: a body stands at the capital at this look.
+ */
+export function homeAlarm(was: Readonly<Record<number, { pos: V2; worth: number }>>, now: readonly HomeSight[], body: boolean, homeM: number, forecastM: number): Record<number, { pos: V2; worth: number }> {
+  const out: Record<number, { pos: V2; worth: number }> = {};
+  for (const u of now) {
+    const keep = !!was[u.id] && u.d <= forecastM;
+    const join = body && u.d >= 0 && u.d <= homeM;
+    if (keep || join) out[u.id] = { pos: u.pos, worth: u.worth };
+  }
+  return out;
+}
+
 export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePlan ??= newPlanMemory())): PlanInput {
   const groups = groupsOf(world, f.id);
   const worthOf = new Map<number, number>();
@@ -191,7 +208,25 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // capital's own garrison counts first, so only what it cannot carry is asked of the field force)
   const garrison = groups.reduce((n, g) => n + (g.task?.kind === 'garrison' && dist(g.centre, world.hqPos(f.id)) <= FORCE_IN.homeM ? worthOf.get(g.id) ?? 0 : 0), 0);
   const homeAll = homeBody ? homeW : 0;
-  const home = Math.max(0, homeAll - garrison);
+  // THE HOME ALARM ENDS BY AN EVENT, not by a step over a radius: it is raised when a body stands at the capital and
+  // stands for the units it was raised for (and who joins them there). A unit goes from it by the events of the
+  // enemy ledger: it is dead; it is seen beyond the forecast distance (where a body is no longer even a threat to
+  // the capital); or the place it was last seen at is in sight and it is not there.
+  {
+    const c = world.hqPos(f.id);
+    const was = m.homeBody ?? {};
+    const now: HomeSight[] = [];
+    for (const u of world.units.values()) {
+      if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner)) continue;
+      if (world.knows(f.id, u)) now.push({ id: u.id, pos: { ...u.pos }, d: dist(u.pos, c), worth: u.def.costP + u.def.costM });
+      else if (was[u.id] && !pointSeen(world, f.id, was[u.id].pos)) now.push({ id: u.id, pos: was[u.id].pos, d: -1, worth: was[u.id].worth });
+    }
+    m.homeBody = homeAlarm(was, now, homeAll > 0, FORCE_IN.homeM, FORCE_IN.homeForecastM);
+  }
+  const alarm = Object.values(m.homeBody);
+  const alarmW = alarm.reduce((n, r) => n + r.worth, 0);
+  // (the capital's hold is what the alarm stands for: it does not go when one of them steps over the radius)
+  const home = Math.max(0, alarmW - garrison);
   let homeComing = false;
   // (the forecast: a confirmed body within homeForecastM whose head points at the capital)
   for (const t of threatsOf(f)) {
@@ -428,18 +463,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const ins = threatsOf(f).filter((t) => t.level >= 2 && (t.inPocket ?? 0) > 0).sort((p, q) => p.inPocket - q.inPocket || p.id - q.id);
   if (ins.length > 0) counter = { pos: { ...ins[0].pos }, enemy: ins[0].inPocket };
   if (!counter) { const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer); if (cutG) counter = { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), relief: true }; }
-  // THE HOME ALARM ENDS BY AN EVENT, not by a step over the radius: it is raised when a body stands at the capital, and
-  // stands for the units it was raised for (and who joins them there) until each is dead or has left — beyond the
-  // forecast distance, where a body is no longer even a threat to the capital.
-  {
-    const c = world.hqPos(f.id);
-    const was = (m.homeBody ??= []);
-    const keep = was.filter((id) => { const u = world.units.get(id); return !!u && u.hp > 0 && world.isHostile(f.id, u.owner) && dist(u.pos, c) <= FORCE_IN.homeForecastM; });
-    if (homeAll > 0 || keep.length > 0) for (const u of world.units.values()) if (u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u) && dist(u.pos, c) <= FORCE_IN.homeM && !keep.includes(u.id) && (homeAll > 0)) keep.push(u.id);
-    m.homeBody = keep;
-  }
-  const alarmW = (m.homeBody ?? []).reduce((n, id) => { const u = world.units.get(id); return n + (u ? u.def.costP + u.def.costM : 0); }, 0);
-  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: (m.homeBody ?? []).length > 0, homeEnemy: Math.max(home, homeAll, alarmW) };
+  m.out = { finishTarget: finish ? finish.e.id : null, mood: 'hold', aggression: bold, need: 0, homeAlert: alarm.length > 0, homeEnemy: alarmW };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   // THE SECOND ARM for the single operation under way, asked at its decision points only (op.wantArm): the ground's
   // best pair of entries is taken when one of them is the stretch our operation went in at; the other is the second

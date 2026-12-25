@@ -151,6 +151,8 @@ export interface GroupExec {
   baseUp?: boolean;
   /** The strip the second half of the base still fires from while the first half moves to the new one. */
   baseOld?: Area;
+  /** The task's area as the seats were last given it (a sector may slide under the same revision). */
+  areaAt?: Area;
   /** Indirect weapons that reach the ground the group goes for from where they stand: they stay there and fire (id -> the place). */
   stay?: Record<number, V2>;
   /** Outmatched is a fact of the moment: the phase it holds in front of and takes up again by itself when the same comparison turns. */
@@ -646,8 +648,9 @@ function beginsAt(x: GroupExec, task: GroupTask): V2 {
 /** The places of a march from `from` to `to`: every legM, and at a river the staging point and the far side. */
 function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[] {
   const pts: V2[] = [];
-  const c = via.length === 0 ? view.crossing(from, to) : null;
-  const way = c ? [from, c.near, c.far, to] : [from, ...via, to];
+  // (every stretch of the way is asked for its river crossing: a way given by the order keeps its staging points)
+  const way: V2[] = [from];
+  for (const p of [...via, to]) { const c = view.crossing(way[way.length - 1], p); if (c) way.push(c.near, c.far); way.push(p); }
   for (let i = 1; i < way.length; i++) {
     const d = dist(way[i - 1], way[i]);
     const n = Math.max(1, Math.ceil(d / GROUP_EXEC.legM));
@@ -684,15 +687,19 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     // (a later echelon gathers behind the one before it: an assembly's width and a gap per step, so they never share one)
     let asm = back(place(start, GROUP_EXEC.areaMaxM), dir, (task.echelon ?? 0) * 3 * GROUP_EXEC.areaMaxM, GROUP_EXEC.areaMaxM);
     for (let k = 0; k < GROUP_EXEC.backSteps && view.enemyOn(g.owner, asm, GROUP_EXEC.enemyClearM) > 0; k++) asm = back(asm, dir, GROUP_EXEC.backStepM, GROUP_EXEC.areaMaxM);
+    // (all of this only for a group that stands ON ITS WAY, within a march's reach of the axis as it is drawn: one that stands beside a wide
+    // hook, nearer to the objective as the crow flies, goes to the entry first)
+    const wayPts = [start, ...(task.axis ?? []).slice(1, -1), obj];
+    const onWay = wayPts.slice(1).some((p, i) => offStretch(centre, { a: wayPts[i], b: p, depthM: 0 }) <= GROUP_EXEC.marchM);
     // (a group that stands beyond its start line gathers where it stands: it does not go back to go forward)
-    if ((task.echelon ?? 0) === 0 && dist(centre, obj) < dist(start, obj)) asm = place(centre, GROUP_EXEC.areaMaxM);
+    if (!onWay) { /* to the entry */ } else if ((task.echelon ?? 0) === 0 && dist(centre, obj) < dist(start, obj)) asm = place(centre, GROUP_EXEC.areaMaxM);
     // (nor is an assembly ever laid behind the body: stepping back out of the enemy's reach is for a group that has not come up yet)
     else if ((task.echelon ?? 0) === 0 && (centre.x - mid(asm).x) * Math.cos(dir) + (centre.z - mid(asm).z) * Math.sin(dir) > 0 && (rolling || view.enemyOn(g.owner, place(centre, GROUP_EXEC.areaMaxM), GROUP_EXEC.enemyClearM) <= 0)) asm = place(centre, GROUP_EXEC.areaMaxM);
     // (a later echelon that stands at or behind the start line, out of the enemy's reach, gathers where it stands: it does not walk back to wait)
-    if ((task.echelon ?? 0) > 0 && (centre.x - start.x) * Math.cos(dir) + (centre.z - start.z) * Math.sin(dir) <= GROUP_EXEC.areaMaxM && view.enemyOn(g.owner, place(centre, GROUP_EXEC.areaMaxM), GROUP_EXEC.enemyClearM) <= 0) asm = place(centre, GROUP_EXEC.areaMaxM);
+    if (onWay && (task.echelon ?? 0) > 0 && (centre.x - start.x) * Math.cos(dir) + (centre.z - start.z) * Math.sin(dir) <= GROUP_EXEC.areaMaxM && view.enemyOn(g.owner, place(centre, GROUP_EXEC.areaMaxM), GROUP_EXEC.enemyClearM) <= 0) asm = place(centre, GROUP_EXEC.areaMaxM);
     // NOBODY WALKS BACK TO BEGIN: a group assembles where it stands or nearer to the enemy, never further back, whatever its echelon and
     // also in the enemy's reach (there its members take the cover of the place, as they do in any area they stand by in)
-    if (EXEC_RULES.noWalkBack && (centre.x - mid(asm).x) * Math.cos(dir) + (centre.z - mid(asm).z) * Math.sin(dir) > 0) asm = place(centre, GROUP_EXEC.areaMaxM);
+    if (onWay && EXEC_RULES.noWalkBack && (centre.x - mid(asm).x) * Math.cos(dir) + (centre.z - mid(asm).z) * Math.sin(dir) > 0) asm = place(centre, GROUP_EXEC.areaMaxM);
     if (task.kind === 'attack' || task.kind === 'exploit') x.assembly = asm;
     if (task.kind === 'raid') { x.home = { ...centre }; x.from = place(centre, GROUP_EXEC.areaMaxM); }
     x.sweep = (task.kind === 'attack' || task.kind === 'exploit' || task.kind === 'breakout') && !isThrough(task);
@@ -707,8 +714,11 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
       const end = lengthOf(task.area) >= 1 ? { x: obj.x + Math.cos(d2) * task.area.depthM, z: obj.z + Math.sin(d2) * task.area.depthM } : obj;
       x.way = [...inner, end];
       x.wp = 0;
-      // (points the body has passed already are not gone back to)
-      while (x.wp < x.way.length - 1 && dist(centre, x.way[x.wp + 1]) < dist(x.way[x.wp], x.way[x.wp + 1])) { x.start = x.way[x.wp]; x.wp++; }
+      // (points the body has PASSED are not gone back to: it was at the point on this task (the count is kept over a revision), or it stands
+      // on the stretch beyond it, within its strip of the axis. A point that only lies behind by projection is not passed: a group in the
+      // middle of the front with an axis round the flank starts at its first point)
+      if (keep && old!.way && old!.way.length === x.way.length && old!.wp) { x.wp = Math.min(old!.wp, x.way.length - 1); if (x.wp > 0) x.start = x.way[x.wp - 1]; }
+      for (let i = x.way.length - 2; i >= x.wp; i--) if (offStretch(centre, { a: x.way[i], b: x.way[i + 1], depthM: 0 }) <= GROUP_EXEC.areaMaxM) { x.start = x.way[i]; x.wp = i + 1; break; }
       x.dir = legDir(task, x);
       x.front = frontAt(task, x);
     }
@@ -732,7 +742,16 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
   // (nor do guns march as a body: a battery's gun needs nobody beside it on the road, and a new one from the capital would hold up those near the place)
   if (far && task.kind !== 'withdraw' && task.kind !== 'breakout' && task.kind !== 'support') {
     x.phase = 'march';
-    x.legs = legsOf(view, centre, to);
+    // (THE WAY THE ORDER NAMES: a group whose task begins on its ground (a block, a hold ...) marches there by the points of its axis, the
+    // entry first, not straight across; points it has passed already are left out, so a new revision does not send it back)
+    let via: V2[] = [];
+    if (!x.assembly && task.axis && task.axis.length >= 2) {
+      via = task.axis.filter((p, i) => i < task.axis!.length - 1 || dist(p, to) > GROUP_EXEC.legR).map((p) => ({ ...p }));
+      // (passed: as for the way of an attack, on the stretch beyond the point and within a strip of the axis; or marched past on this task)
+      if (keep && old!.phase === 'march' && old!.legs.length > 0) { const done = new Set(old!.legs.slice(0, old!.leg).map((q) => `${Math.round(q.x)},${Math.round(q.z)}`)); while (via.length > 0 && done.has(`${Math.round(via[0].x)},${Math.round(via[0].z)}`)) via.shift(); }
+      for (let i = via.length - 1; i >= 0; i--) if (offStretch(centre, { a: via[i], b: via[i + 1] ?? to, depthM: 0 }) <= GROUP_EXEC.areaMaxM) { via = via.slice(i + 1); break; }
+    }
+    x.legs = legsOf(view, centre, to, via);
   } else x.phase = first(task);
   // (a new revision of the same task does not send a group that has started back to gather, nor a group that fell back forward again)
   if (keep && GOING.has(task.kind) && (old!.phase === 'assault' || old!.phase === 'approach' || old!.phase === 'held' || old!.phase === 'over')) { x.phase = 'assault'; x.assembly = old!.assembly; }
@@ -1166,7 +1185,13 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     const p = x.phase === 'over' || (x.phase === 'stand' && task.kind === 'take') ? view.prize?.(g.owner, task.area) ?? null : null;
     if ((p === null) !== (x.prize == null) || (p && x.prize && dist(p.pos, x.prize.pos) > 1)) { x.prize = p; fresh = true; }
   }
-  if (fresh || mustered || x.phase !== before) issue(view, g, x, planned ? 'task' : x.phase !== before ? 'phase' : mustered ? 'muster' : 'event');
+  // (a SECTOR THAT SLIDES: the plan moves a holding group's area along the line under the same task and revision; the seats keep their
+  // lanes and are given their new ground, nothing is dealt again)
+  const slid = !!x.areaAt && !sameArea(x.areaAt, task.area);
+  // (the posts of towns and works go with the ground: a post stays with its group while it lies in its sector, and is the neighbour's when not)
+  if (slid && ANSWERS.has(task.kind) && x.posts) x.posts = (view.sites?.(g.owner, task.area) ?? []).map((p) => ({ pos: { ...p.pos }, r: p.r }));
+  if (fresh || mustered || slid || x.phase !== before) issue(view, g, x, planned ? 'task' : x.phase !== before ? 'phase' : mustered ? 'muster' : slid ? 'slide' : 'event');
+  if (!x.areaAt || slid) x.areaAt = { a: { ...task.area.a }, b: { ...task.area.b }, depthM: task.area.depthM };
 
   // ---- the state that goes up, with its reason
   const now = view.time;

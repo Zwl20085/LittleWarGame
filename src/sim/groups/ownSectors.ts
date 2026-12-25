@@ -22,7 +22,7 @@ export const LANE_M = 30;
 export interface LinePiece { id: number; a: V2; b: V2; depthM: number; facing: number; /** The worth this piece asks for. */ load: number; attacked?: boolean }
 export interface Holder { id: number; weight: number; /** In contact: its sector does not grow. */ contact?: boolean; /** Where it comes to the line (read only at the look it is new on it). */ at: V2 }
 /** Plain data (it travels in the save): the middle of each holder's sector, and the place of each boundary between two neighbours. */
-export interface OwnMemory { mids: Record<number, V2>; cuts: Record<string, V2>; /** The width at which a sector was last judged too wide to stand on (judged again when it changed by a lane). */ wide?: Record<number, { len: number; screen: boolean }> }
+export interface OwnMemory { mids: Record<number, V2>; cuts: Record<string, V2>; /** The width at which a sector was last judged too wide to stand on (judged again when it changed by a lane). */ wide?: Record<number, { len: number; screen: boolean; /** The kind it was last given (kept while it is in contact). */ kind?: 'hold' | 'screen' }> }
 export const newOwnMemory = (): OwnMemory => ({ mids: {}, cuts: {} });
 export interface OwnSector { group: number; fromM: number; toM: number; area: Area; facing: number; load: number; attacked: boolean; pieces: number[] }
 

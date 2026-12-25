@@ -172,7 +172,11 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
   // per force needed; a word: refused, and why) before any way is looked for; the ways are then looked for in the
   // order of that rating, and the first pair that stands is the answer.
   let order = cands;
-  if (rate) {
+  const only = local ? ENVELOP.only : null;
+  if (only) {
+    const off = (c: (typeof cands)[number]): number => Math.min(dist(c.L.standMid, only[0]) + dist(c.R.standMid, only[1]), dist(c.L.standMid, only[1]) + dist(c.R.standMid, only[0]));
+    order = [...cands].sort((p, q) => off(p) - off(q) || p.L.id - q.L.id || p.R.id - q.R.id).slice(0, 1);
+  } else if (rate) {
     const rated: { c: (typeof cands)[number]; r: number }[] = [];
     for (const c of cands) {
       const g = geoOf(c);
@@ -272,9 +276,9 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
       caught = valueOfForce(stay);
       const free = body.filter((e) => !held.includes(e));
       ENVELOP_STAT.note = `arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(knowS)} s; inside ${body.length} worth ${Math.round(valueOfForce(body))}: held by our line ${held.length}, free ${free.length} (the last free one out at ${free.length ? Math.round(Math.max(...free.map(outOf))) : '-'} s, the last held one at ${held.length ? Math.round(Math.max(...held.map(outOf))) : '-'} s); caught ${stay.length} worth ${Math.round(caught)} against ${Math.round(L.enemy + R.enemy)} at the entries`;
-      if (caught <= L.enemy + R.enemy) { why = 'bodyOutFirst'; continue; }
+      if (!only && caught <= L.enemy + R.enemy) { why = 'bodyOutFirst'; continue; }
       // (the rating was made on all that is known inside; it must still stand on what is caught)
-      if (rate && typeof rate(tails, breaks, junction) === 'string') { why = 'cannotPay'; continue; }
+      if (rate && !only && typeof rate(tails, breaks, junction) === 'string') { why = 'cannotPay'; continue; }
     }
     const arms: [Unit[], Unit[]] = [cons[0].units, cons[1].units];
     // (asked by the force plan: it pays each arm by its own ratio; the old arm floor and superiority are not asked)

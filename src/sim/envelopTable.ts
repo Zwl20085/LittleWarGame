@@ -39,6 +39,8 @@ export const ENVELOP = {
   marchMaxS: 330,
   /** The best `contractTop` candidate pairs are contracted (leg by leg: tail - breakthrough - junction, each leg within AXES.arriveMaxS). */
   contractTop: 3,
+  /** Labs only (scripts/lab/trace/wings.ts --pair): the two entries to use, the pair nearest to them, whatever its rating. Null: the rating chooses. */
+  only: null as null | readonly [{ x: number; z: number }, { x: number; z: number }],
   /** Both arms start when both are assembled, at the latest after formMaxS. */
   formMaxS: 120,
   /** junction: both heads within closingM of it; sealed: the heads within linkM of each other, or of the junction. The head: the fifth of an arm nearest the junction. */
