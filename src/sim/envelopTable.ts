@@ -39,6 +39,10 @@ export const ENVELOP = {
   marchMaxS: 330,
   /** The best `contractTop` candidate pairs are contracted (leg by leg: tail - breakthrough - junction, each leg within AXES.arriveMaxS). */
   contractTop: 3,
+  /** Asked by the force plan (decision points only): as many of the rated pairs have their real ways looked for; the first that stands is taken. */
+  contractTopRated: 8,
+  /** Asked by the force plan: our line holds whom its holding attacks reach: this far beyond the range of his own weapon (FORCE.pinM, the depth of a holding attack). */
+  pinReachM: 300,
   /** Labs only (scripts/lab/trace/wings.ts --pair): the two entries to use, the pair nearest to them, whatever its rating. Null: the rating chooses. */
   only: null as null | readonly [{ x: number; z: number }, { x: number; z: number }],
   /** Both arms start when both are assembled, at the latest after formMaxS. */

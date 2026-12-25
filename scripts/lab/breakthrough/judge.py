@@ -1,5 +1,6 @@
 # judge.py BASE STATE [STATE...]   paired by seed, per cell: mean difference +- its standard error for ground held, attackers lost,
-# defenders lost; breakthroughs. CLEAR = more than two errors better in one of them and none more than two errors worse.
+# defenders lost; breakthroughs. (j-old as BASE or STATE: the old structure, paired by seed; there BOTH sides run it.)
+# CLEAR = more than two errors better in one of them and none more than two errors worse.
 # Usage: LAB_JUDGE_ROOT=<folder> python3 scripts/lab/breakthrough/judge.py BASE STATE...
 # A state is a folder prefix under ROOT (PREFIX-sK/<cell>/r/results.json); "old" cells are <cell>-old under OLD.
 import json,glob,sys,statistics as st,math
@@ -7,6 +8,7 @@ import os
 ROOT=os.environ.get('LAB_JUDGE_ROOT','.probe')
 CELLS=('bt-e3','bt-e4','bt-e3-2to1','bt-e4-2to1'); OLD='j-old'; BROKE=650
 def load(name,sc):
+    if name==OLD and not sc.endswith('-old'): sc+='-old'
     out={}
     for f in sorted(glob.glob(f'{ROOT}/{name}-s*/{sc}/r/results.json')):
         for x in json.load(open(f)):

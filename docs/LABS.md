@@ -525,6 +525,31 @@ square root. With one seed a side only counts can be judged; `?`: cannot be told
 For guns: `--show range,cover,chance,dps`; `--fires` (core/fires.ts) adds why a gun without a target has none
 (empty, blocked, refused). Both can run together.
 
+### Result: do the plan's groups ride? (`liftRide.GROUP_LIFT_AB`, 6.0 battle groups)
+
+Six generated maps (seeds 3, 5, 7, 11, 13, 17), 600 s, 4 sides, new command structure on. Places held by all sides, summed over the seeds:
+
+| | 100 s | 200 s | 300 s | 400 s | 600 s | changes of hands |
+|---|---|---|---|---|---|---|
+| on | 377 | 611 | 710 | 756 | 801 | 94 |
+| off | 381 | 617 | 709 | 752 | 801 | 82 |
+
+Equal, so the default is **off**. A slower opening, seen with two seeds, does not hold over six. Two sides, same seeds: 394 on, 373 off at
+200 s; 359 on, 337 off at 600 s. What rides either way: fresh units from the capital, a group on the player's order, the closing arm of an envelopment (`PlanMemory.riders`).
+
+### Result: rifles before MGs in production? (`groupProduction.ts`, 6.0 battle groups)
+
+A side starts with 144 rifle squads in 16 full groups and 1 MG; at 200 s it stands near its establishment (179 rifles, 37 MGs a side, seed 3). So
+MGs are a large part of what is *built* early. Two other rules, 4 sides, 600 s, seeds 3, 5, 7, 11, 13, 17, sums over the seeds:
+
+| | changes of hands 300-600 s | places at 600 s | units lost 300-600 s | built rifles / MGs |
+|---|---|---|---|---|
+| now: fill the missing seats | 70 | 837 | 463 | 1076 / 916 |
+| (a) weapons in proportion to the rifles while the plan wants more groups | 56 | 815 | 546 | 1244 / 817 |
+| (b) always built in the establishment's proportion | 72 | 849 | 485 | 2296 / 416 |
+
+Paired by seed, (a) holds 3.7 places fewer (t = -2.7; fewer in 5 of 6 seeds), (b) 2 more (within noise). Losses differ within noise. The rule stays as it was.
+
 ## The one long run
 
 `npm run release:check` is the only long run and is for the last check before a release. No lab

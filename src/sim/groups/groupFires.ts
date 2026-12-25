@@ -4,11 +4,10 @@ import { endMission, enlist, fireBoard, hqFires, missionOf, openMission, standsA
 import { defSpots, planCounterBattery, prepSpots, spareShells } from '../firePlan';
 import { FIRE, FIRE_AB, missionLive, type Battery, type FireBoard, type FireMission } from '../fireTable';
 import { enemyDistance } from '../frontai';
-import { motorSpeed } from '../movement';
 import { supplyBinds } from '../supplyBudget';
 import { burstsNear } from '../tacticsFire';
+import { hostileMask } from '../spatial';
 import { TACTICS } from '../tacticsTable';
-import { rideSpeedShare, TOW } from '../tow';
 import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
@@ -21,7 +20,8 @@ import { inArea, unitTaskOf } from './groupExec';
  *
  * An artillery group is one battery on the side's fire board. It supports one other group (`task.supports`) and fires
  * for that one:
- *   PREPARATION       on the supported group's objective, from when it stands ready until its `go`, which lifts the fire
+ *   PREPARATION       on the supported group's objective when it is defended: the battery goes to its post when the attack is
+ *                     ordered, the `go` waits until it has opened or given up (`coming`), and it fires on over the approach
  *   DEFENSIVE FIRE    on enemy foot massed before the ground the supported group holds
  *   COUNTER-BATTERY   on enemy batteries located by sound and seen, for the whole side; while an attack it supports is under
  *                     way before everything else, and a battery that fires on it from out of range is a reason to go forward
@@ -159,18 +159,6 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
     const s = dist(q, c);
     if (!best || (reach && !best.reach) || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
   }
-  // (a long way to the objective: the area lies ahead of our own foot and no gun can stand there yet. The battery follows
-  // the group it supports, FIRE.backM behind it, a bound at a time, and is within reach when the area is ours)
-  if (!best && on && ATTACKS.has(on.task!.kind)) {
-    const q = standsAt(world, f, toward(on.centre, headingTo(aim, on.centre), FIRE.backM[0]), null);
-    if (q && !hit && (!old || !clearOf(world, f, old) || dist(q, aim) < dist(old, aim) - FIRE.counter.shiftM)) {
-      t.postFor = `${key}:behind`;
-      t.facing = headingTo(q, aim);
-      t.post = q;
-      t.movedAt = world.time;
-    }
-    return;
-  }
   t.postFor = key;
   t.facing = headingTo(best?.p ?? c, aim);
   if (!best || (old && sound(old) && !best.reach)) return; // (nowhere better in this area)
@@ -185,26 +173,38 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
 const liveFor = (b: FireBoard, kind: FireMission['kind'], group: number): FireMission | undefined => b.missions.find((m) => m.kind === kind && m.forGroup === group && missionLive(m));
 const stop = (world: World, m: FireMission | undefined): void => { if (m) m.until = Math.min(m.until, world.time); };
 
-/** At its start line for an attack and not let go yet: formed up, or (held by the plan's `go`) in contact or stuck there. */
-const waits = (g: BattleGroup): boolean => g.task?.kind === 'attack' && !g.task.go && (g.state === 'ready' || (g.task.go === false && (g.state === 'engaged' || g.state === 'blocked')));
+/** An attack of the plan that has not been let go yet. */
+const held = (g: BattleGroup): boolean => g.task?.kind === 'attack' && g.task.go === false;
+/** ... and it stands at its start line: formed up, in contact or stuck there, or the plan has judged that those who stand are enough. */
+const stands = (f: Faction, g: BattleGroup): boolean => held(g) && (g.state === 'ready' || g.state === 'engaged' || g.state === 'blocked' || (!!f.forcePlan?.op?.judgedReady && !!f.forcePlan.op.first?.some((a) => a.includes(g.id))));
+const wayOf = (g: BattleGroup): V2[] => (g.task!.axis && g.task!.axis.length > 1 ? g.task!.axis : [g.centre, mid(g.task!.area)]);
 
-/** About how long gun `u` needs for `m` metres with nothing in its way (s): under tow, hitching and unhitching included, when the trip is worth a truck, else by hand. */
-function haulS(world: World, u: Unit, m: number): number {
-  const row = TOW.rows[u.def.id];
-  if (!row || (!u.mounted && (u.noTow || m <= row.limberTripM))) return m / u.def.speed;
-  return (u.mounted ? 1 : 2) * row.hitchS + m / (motorSpeed(world) * rideSpeedShare(u));
+/** Does somebody we know of hold the objective of `g` or stand beside its way? An attack on a place nobody holds waits for no gun. */
+function defended(world: World, f: Faction, g: BattleGroup): boolean {
+  const pts = wayOf(g);
+  const mask = hostileMask(world, f.id);
+  const known = (o: Unit): boolean => o.hp > 0 && world.knows(f.id, o);
+  for (let i = 0; i < pts.length; i++) {
+    const n = i === 0 ? 1 : Math.max(1, Math.ceil(dist(pts[i - 1], pts[i]) / FIRE.prepNearM));
+    for (let k = 1; k <= n; k++) {
+      const p = i === 0 ? pts[0] : { x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * k) / n, z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * k) / n };
+      if (world.spatial.findOwner(p.x, p.z, i === pts.length - 1 && k === n ? FIRE.prepPlaceM : FIRE.prepNearM, mask, known)) return true;
+    }
+  }
+  return false;
 }
 
 /**
- * Are guns of these batteries still coming to their post, and will they be in it within FIRE.prepMaxS (the longest an
- * assault waits for its preparation) of when it was first asked for? A preparation is not given up for them before.
+ * THE GO WAITS FOR THE GUNS, BY EVENTS. The guns the batteries had when the attack was ordered (`awaited`; a gun built later
+ * holds nobody up) are waited for until each is in its place or has given up: lost, routed, without rounds, no way to its
+ * place, or a post from which the objective is out of range. No time limit: a gun that drives gets there or loses its way.
  */
-function coming(world: World, b: FireBoard, mine: Pick<FireBoard, 'batteries'>, task: number): boolean {
-  const left = (b.asked?.[task] ?? world.time) + FIRE.prepMaxS - world.time;
-  return left > 0 && mine.batteries.some((t) => t.guns.some((id) => {
-    const u = world.unitAlive(id);
-    const p = u && onTheWay(world, t, u) ? seatOf(world, t, u) : null;
-    return !!p && haulS(world, u!, dist(u!.pos, p)) <= left;
+function coming(world: World, b: FireBoard, mine: Pick<FireBoard, 'batteries'>, sup: BattleGroup): boolean {
+  const ids = ((b.awaited ??= {})[sup.task!.id] ??= mine.batteries.flatMap((t) => [...t.guns]));
+  const aim = mid(sup.task!.area);
+  return mine.batteries.some((t) => t.post !== null && t.guns.some((id) => {
+    const u = ids.includes(id) ? world.unitAlive(id) : undefined;
+    return !!u && u.ammo > 0 && dist(t.post!, aim) <= u.primary!.range && onTheWay(world, t, u);
   }));
 }
 
@@ -212,16 +212,17 @@ function planPreparation(world: World, f: Faction, b: FireBoard, sup: BattleGrou
   const task = sup.task!;
   const m = liveFor(b, 'preparation', sup.id);
   if (m) {
-    if (!waits(sup) || m.ref !== task.id) stop(world, m); // go: the fire lifts
+    // (the go falls when it has opened; it goes on over the approach, until its rounds are out or our own come too near: fireMission.orderFor)
+    if (m.ref !== task.id) stop(world, m);
     return;
   }
   const done = (b.prepared ??= {});
-  if (!waits(sup) || (done[task.id] ?? 0) > 0) return; // one for a task
-  if (done[task.id] === undefined) (b.asked ??= {})[task.id] ??= world.time;
-  if (done[task.id] === undefined && coming(world, b, mine, task.id)) return; // (the guns are on their way: asked again next look)
+  if (!held(sup) || done[task.id] !== undefined) return; // one for a task
+  if (!defended(world, f, sup)) { if (stands(f, sup)) done[task.id] = 0; return; }
+  if (coming(world, b, mine, sup) || !stands(f, sup)) return; // (asked again next look)
   done[task.id] = 0;
   if (!spareShells(world, mine, FIRE.kinds.preparation.rounds + FIRE.kinds.preparation.reserve)) return;
-  const spots = prepSpots(world, f, mine, task.axis && task.axis.length > 1 ? task.axis : [sup.centre, mid(task.area)]);
+  const spots = prepSpots(world, f, mine, wayOf(sup));
   if (spots.length === 0) return;
   const r = openMission(world, f, { kind: 'preparation', shape: { a: spots[0], b: spots[0], halfW: FIRE.defHalfM }, spots, ref: task.id, forGroup: sup.id });
   if (r.ok) done[task.id] = r.mission.id;
@@ -247,7 +248,7 @@ export function thinkGroupFires(world: World, f: Faction): void {
   b.stepAt = world.time + FIRE.stepS;
   const live = new Set(groupsOf(world, f.id).map((g) => g.task?.id));
   for (const k of Object.keys(b.prepared ?? {})) if (!live.has(Number(k))) delete b.prepared![Number(k)];
-  for (const k of Object.keys(b.asked ?? {})) if (!live.has(Number(k))) delete b.asked![Number(k)];
+  for (const k of Object.keys(b.awaited ?? {})) if (!live.has(Number(k))) delete b.awaited![Number(k)];
   b.counterFirst = b.batteries.some((t) => { const s = t.supports === undefined ? undefined : groupById(world, t.supports); return !!s && underWay(s); });
   if (!hqFires(world, b)) return;
   const binds = supplyBinds(f);
@@ -262,11 +263,11 @@ export function thinkGroupFires(world: World, f: Faction): void {
 }
 
 /**
- * How is the preparation for the attack of group `id`? The HQ asks when the group is ready, before it sets `go`:
- *   none     there will be none: no guns support it, or the HQ's fires (or this kind) are off, or supply forbids it
- *   firing   it falls, the guns look at it within FIRE.stepS, or they are coming and will stand within FIRE.prepMaxS: wait
- *   over     it has been fired, or there was nothing to do: no target in sight or in range, no shells to spare. Do not wait
- * `firing` always ends: a mission whose guns get no round away for FIRE.liftS is over.
+ * May the attack of group `id` go, as far as its guns are concerned? The HQ asks before it sets `go`:
+ *   none     no guns support it, or the HQ's fires (or this kind) are off, or supply forbids it
+ *   firing   wait: the guns are on the way to their post, or look at it within FIRE.stepS, or have not opened yet
+ *   over     go: they have opened, or have given up: nobody known there, nothing in sight or in range, no shells to spare
+ * `firing` always ends: see `coming`, and a mission whose guns get no round away for FIRE.liftS is over.
  */
 export function preparationOf(world: World, id: number): 'none' | 'firing' | 'over' {
   const g = groupById(world, id);
@@ -275,11 +276,11 @@ export function preparationOf(world: World, id: number): 'none' | 'firing' | 'ov
   if (!g?.task || !f || !b) return 'none';
   const n = b.prepared?.[g.task.id];
   if (n === undefined) {
-    const soon = waits(g) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0);
+    const soon = held(g) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0) && defended(world, f, g);
     return soon ? 'firing' : 'none';
   }
   const m = missionOf(b, n);
-  return m && missionLive(m) ? 'firing' : 'over';
+  return m && missionLive(m) && m.fired === 0 ? 'firing' : 'over';
 }
 
 // ---------------------------------------------------------------- what a gun proposes

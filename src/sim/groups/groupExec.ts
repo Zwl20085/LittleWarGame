@@ -5,7 +5,9 @@ import { firstCrossing } from '../terrainai';
 import { escortGround, escortLooks, raidUnfinished } from './raidInput';
 import { rearCall } from './rearAnswer';
 import { PLACE } from './proposePlace';
+import { yields } from '../routTactics';
 import { unitValue } from '../strength';
+import { armoured, hasAntiTank } from '../tacticsSense';
 import { enemyNear } from '../theatreq';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
@@ -72,7 +74,7 @@ export const GROUP_EXEC = {
 
 /** What the executor needs to know of a member. `fit`: alive and under command (not routing); `stuck`: fit but pinned. */
 /** `contact`: it has fired or was hit a moment ago (optional: unknown counts as none). */
-export interface Member { id: number; pos: V2; cls: string; rangeM: number; fit: boolean; stuck: boolean; /** It STANDS: set up (a crew weapon) and settled at the place it chose in its area, or it has given up getting there (optional: unknown). */ set?: boolean; /** Standing, it has a known enemy in range and sight (optional: unknown). */ reach?: boolean; /** It has given up getting to a place with a view (none found, out of ammunition); optional: unknown. */ gaveUp?: boolean; /** Away to mend: not missed, not counted in what the body does. */ away?: boolean; contact?: boolean; /** It is under way to somewhere (optional: unknown counts as coming). */ coming?: boolean; /** Its worth in the scale of `enemyOn` (optional: 1). */ value?: number }
+export interface Member { id: number; pos: V2; cls: string; rangeM: number; fit: boolean; stuck: boolean; /** It STANDS: set up (a crew weapon) and settled at the place it chose in its area, or it has given up getting there (optional: unknown). */ set?: boolean; /** Standing, or set up on its way, it has a known enemy in range and sight (optional: unknown). */ reach?: boolean; /** It has given up getting to a place with a view (none found, out of ammunition); optional: unknown. */ gaveUp?: boolean; /** Away to mend: not missed, not counted in what the body does. */ away?: boolean; contact?: boolean; /** It is under way to somewhere (optional: unknown counts as coming). */ coming?: boolean; /** Its worth in the scale of `enemyOn` (optional: 1). */ value?: number }
 
 export interface ExecView {
   readonly time: number;
@@ -81,14 +83,16 @@ export interface ExecView {
   /** The task a unit holds (Unit.order6), and the one writer of it. */
   order(id: number): UnitTask | undefined;
   setOrder(id: number, task: UnitTask | undefined): void;
-  /** From `from`, is a known enemy on the area within `rangeM` and in sight (the look-up the unit layer chooses its places by)? Optional: unknown. */
-  sees?(owner: number, from: V2, area: Area, rangeM: number): boolean;
+  /** From `from`, does member `id` reach and see a known enemy it can hurt on the area (the rules the unit layer chooses its places by)? Optional: unknown. */
+  sees?(id: number, from: V2, area: Area): boolean;
   /** The foremost own fit infantry squad on the area, along `dir` (optional; null: none there). */
   footOn?(owner: number, area: Area, dir: number): V2 | null;
   /** What stands on the area exactly (no circle around it): known enemy value, and the side's own fit fighting value of ALL its groups (optional: enemyOn and the group alone). */
   strength?(owner: number, area: Area): { foe: number; own: number };
   /** Known enemy value on the area and within `marginM` of it. */
   enemyOn(owner: number, area: Area, marginM: number): number;
+  /** The place itself when a group can gather round it: an area's depth inside the map and passable; else the nearest one that is (optional: any place will do). */
+  ground?(p: V2): V2;
   /** The first river crossing on the way: where to stage before it and where the way lands beyond it. */
   crossing(from: V2, to: V2): { near: V2; far: V2 } | null;
   /** Is the group cut off from its supply? */
@@ -149,6 +153,9 @@ export interface GroupExec {
   pace?: Area;
   /** The base of fire STANDS (event): the lanes go then, not before. False: they wait at the assembly. */
   baseUp?: boolean;
+  /** Base weapons that have COME INTO ACTION on this task (event, by member id): once set up with a known enemy in range and sight. The lanes wait for
+   *  that, not for all of them to be so at one and the same look (a weapon shifts, its enemy is gone: the attack is not held for it again). */
+  acted?: Record<number, true>;
   /** The strip the second half of the base still fires from while the first half moves to the new one. */
   baseOld?: Area;
   /** The task's area as the seats were last given it (a sector may slide under the same revision). */
@@ -414,6 +421,9 @@ const nobodyOn = (view: ExecView, owner: number, area: Area): boolean => (view.e
 /** What the assault goes for now: the enemy met on the way, else the objective. */
 const targetOf = (x: GroupExec, task: GroupTask): Area => x.ground ?? task.area;
 
+/** A SEAT for a direct weapon: from there it reaches and sees a known enemy on the objective, or on the ground before it the group goes for. */
+const sighted = (view: ExecView, x: GroupExec, task: GroupTask, id: number, from: V2): boolean => !!view.sees && (view.sees(id, from, targetOf(x, task)) || (!!x.ground && view.sees(id, from, task.area)));
+
 /** The ground across the axis where the nearest known enemy on the way to the objective stands; null: none short of the objective. */
 function groundFor(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec): Area | null {
   if (!view.enemyNearest || x.start === undefined || x.dir === undefined) return null;
@@ -505,12 +515,12 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
     // BY SIGHT within range: of the strips from there toward him, a seat's depth at a time, the farthest from which the most seats SEE a
     // known enemy on the ground (a seat that sees nothing is no seat); none sees from any, or nothing is known: by range alone
     if (EXEC_RULES.baseBySight && r > 0 && e && view.sees && task.kind !== 'pin') {
-      const seats = seatsOf(x).filter(([, st]) => st.role === 'base').map(([id, st]) => ({ st, range: view.member(id)?.rangeM ?? 0 })).filter((q) => q.range > 0);
+      const seats = seatsOf(x).filter(([, st]) => st.role === 'base').map(([id, st]) => ({ id, st })).filter((q) => (view.member(q.id)?.rangeM ?? 0) > 0);
       const s0 = stretchOf(t, task.facing);
       let best = 0;
       for (let o = off; o - near >= GROUP_EXEC.areaMinM; o -= GROUP_EXEC.areaMinM / 2) {
         const strip = back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM);
-        const n = seats.filter((q) => view.sees!(g.owner, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)), t, q.range)).length;
+        const n = seats.filter((q) => sighted(view, x, task, q.id, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)))).length;
         if (n > best) { best = n; off = o; }
         if (n === seats.length) break;
       }
@@ -687,6 +697,8 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     // (a later echelon gathers behind the one before it: an assembly's width and a gap per step, so they never share one)
     let asm = back(place(start, GROUP_EXEC.areaMaxM), dir, (task.echelon ?? 0) * 3 * GROUP_EXEC.areaMaxM, GROUP_EXEC.areaMaxM);
     for (let k = 0; k < GROUP_EXEC.backSteps && view.enemyOn(g.owner, asm, GROUP_EXEC.enemyClearM) > 0; k++) asm = back(asm, dir, GROUP_EXEC.backStepM, GROUP_EXEC.areaMaxM);
+    // (stepped back beside the map's edge it may lie beyond it: nobody could ever gather there)
+    if (view.ground) asm = place(view.ground(mid(asm)), GROUP_EXEC.areaMaxM);
     // (all of this only for a group that stands ON ITS WAY, within a march's reach of the axis as it is drawn: one that stands beside a wide
     // hook, nearer to the objective as the crow flies, goes to the entry first)
     const wayPts = [start, ...(task.axis ?? []).slice(1, -1), obj];
@@ -1019,9 +1031,12 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         // (BY REACH: a weapon counts when it stands AND reaches a known enemy, or stands on its seat of the strip (laid where it reaches: it
         // has no better place), or has given up; standing where it gathered, out of reach, does not let the lanes go)
         const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3); };
-        // (BY SIGHT: "stands" means it can fire; a weapon on a seat from which nothing is seen has no better place and is not waited for)
-        const blind = (m: Member): boolean => !EXEC_RULES.baseBySight || !view.sees || !view.sees(g.owner, mid(seatOf(m)), targetOf(x!, task), m.rangeM);
-        const counts = (m: Member): boolean => !EXEC_RULES.baseByReach ? stands(m) : m.stuck || m.gaveUp === true || (m.set === true && (m.reach === true || (inArea(m.pos, seatOf(m)) && blind(m))));
+        // BY SIGHT: "stands" means it has come into action (`acted`: set up with a known enemy in range and sight, also when it stopped to fire
+        // before it was on the spot it had chosen), or it has given up: pinned, out of rounds, driven off, or NO SUCH SEAT, nothing known to be
+        // seen from its seat. Nobody waits for a weapon that has nothing to fire at.
+        if (EXEC_RULES.baseBySight) for (const m of baseMs) if (m.reach === true && !x.acted?.[m.id]) (x.acted ??= {})[m.id] = true;
+        const counts = (m: Member): boolean => !EXEC_RULES.baseByReach ? stands(m) : m.stuck || m.gaveUp === true
+          || (EXEC_RULES.baseBySight && view.sees ? !!x!.acted?.[m.id] || !sighted(view, x!, task, m.id, mid(seatOf(m))) : m.set === true && (m.reach === true || inArea(m.pos, seatOf(m))));
         if (x.baseUp === false && baseMs.every(counts)) { x.baseUp = true; fresh = true; }
         if (x.baseOld && baseMs.filter((m) => x!.seats[m.id].lane % 2 === 0).every(stands)) { delete x.baseOld; fresh = true; }
         if (x.baseUp !== false && !x.baseOld && baseMs.every(stands) && !baseMs.some((m) => m.reach !== false)) {
@@ -1250,16 +1265,17 @@ export const EXEC_RULES = {
    * 12 seeds: held 94 -> 106 m, median 112 -> 147, better in 9; damage by mortars, guns and machine guns 1663 -> 4334 a seed.)
    */
   baseByReach: true,
-  /** The strip is laid BY SIGHT within range: where its seats see a known enemy on the ground; 'stands' then means the weapon can fire. */
+  /** The strip is laid BY SIGHT within range: where its seats see a known enemy on the ground; 'stands' then means the weapon has come into action (could
+   *  fire once from where it stood), or has given up, also because nothing known can be seen from its seat. */
   baseBySight: true,
   /**
    * An attack assembles where the group stands or nearer to the enemy, never further back. (Before: with the enemy within 300 m of the start
    * line every assembly was stepped back, the lead by 100 m, the second echelon to 750 m: 48 % of the squads' time on bt-e4 was spent
-   * behind the start line.) OFF: alone it holds 129 m on bt-e4 (base 94; 7 seeds better, 5 worse, defenders lost 8.8 -> 12.3), but with the
-   * base by reach and "base stands" 57 m (106 without it): the lanes then wait 240 s for their base. Out until that is understood
-   * (.probe/6.0/breakthrough/base-by-reach).
+   * behind the start line.) ON: with the base
+   * counted as standing once each weapon has come into action, it holds +31 / +180 / +72 m on bt-e4 / bt-e3-2to1 / bt-e4-2to1 and
+   * -4 +- 99 on bt-e3 (12 seeds, .probe/6.0/breakthrough/base-by-sight). Earlier it lost ground, because the lanes waited for their base.
    */
-  noWalkBack: false,
+  noWalkBack: true,
 };
 
 export const EXEC_HOOKS: { cut: ((world: World, g: BattleGroup) => boolean) | null } = { cut: null };
@@ -1270,7 +1286,7 @@ export function worldView(world: World): ExecView {
     member(id) {
       const u = world.units.get(id);
       if (!u || u.hp <= 0) return null;
-      return { id, pos: u.pos, cls: u.def.id, rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire', contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
+      return { id, pos: u.pos, cls: u.def.id, rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) || (EXEC_RULES.baseBySight && isUp(u)) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire', contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
     },
     order: (id) => world.units.get(id)?.order6,
     setOrder(id, task) {
@@ -1287,6 +1303,12 @@ export function worldView(world: World): ExecView {
       if (!c) return null;
       // (the far side: as far beyond the crossing as the staging point lies before it)
       return { near: c.staging, far: { x: 2 * c.crossing.pos.x - c.staging.x, z: 2 * c.crossing.pos.z - c.staging.z } };
+    },
+    ground(p) {
+      const m = GROUP_EXEC.areaMaxM;
+      const q = { x: Math.max(m, Math.min(world.terrain.width - m, p.x)), z: Math.max(m, Math.min(world.terrain.depth - m, p.z)) };
+      const nav = world.nav(false, 35);
+      return nav.passable(q) ? q : nav.nearestPassable(q, m) ?? q;
     },
     cut: (g) => EXEC_HOOKS.cut?.(world, g) ?? false,
     enemyNearest(owner, from, area, marginM) {
@@ -1331,15 +1353,9 @@ export function worldView(world: World): ExecView {
       for (const l of escortLooks(world, owner)) if (escortGround(l.area, area) || inArea(l.pos, area)) out.push({ pos: { ...l.pos }, r: GROUP_EXEC.areaMinM });
       return out.sort((p, q) => p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
-    sees(owner, from, area, rangeM) {
-      const t = world.terrain;
-      const y = t.heightAt(from.x, from.z) + 1.3;
-      const range = rangeM * PLACE.rangeK;
-      for (const e of world.aliveUnits) {
-        if (e.hp <= 0 || !world.hostile[owner]?.[e.owner] || !inArea(e.pos, area) || !world.knows(owner, e)) continue;
-        if (dist(from, e.pos) <= range && t.los(from.x, y, from.z, e.pos.x, e.y + 1, e.pos.z)) return true;
-      }
-      return false;
+    sees(id, from, area) {
+      const u = world.units.get(id);
+      return !!u && reaches(world, u, from, (u.primary?.range ?? 0) * PLACE.rangeK, area);
     },
     footOn(owner, area, dir) {
       let best: V2 | null = null;
@@ -1415,17 +1431,24 @@ function standsNow(u: Unit): boolean {
   return a.settled && (u.setup === undefined || u.setup === 'set');
 }
 
-/** From where it stands: a known enemy it fights, in range and in sight (as the unit layer tests a place: proposePlace.reachFrom). */
-function inReach(world: World, u: Unit): boolean {
-  const range = u.primary?.range ?? 0;
+/** Set up (a crew weapon; a tank always is), wherever it stands: it can fire. */
+const isUp = (u: Unit): boolean => u.act6 !== undefined && !u.moving && (u.setup === undefined || u.setup === 'set');
+
+/** From `p`: a known enemy it can hurt within `range` and in sight, on the area when one is given (the rules of proposePlace.foesInReachOf and reachFrom). */
+function reaches(world: World, u: Unit, p: V2, range: number, area?: Area): boolean {
   const t = world.terrain;
-  const y = t.heightAt(u.pos.x, u.pos.z) + 1.3;
+  const y = t.heightAt(p.x, p.z) + 1.3;
+  const at = hasAntiTank(u);
   for (const e of world.aliveUnits) {
-    if (e.hp <= 0 || e.routing || !world.hostile[u.owner]?.[e.owner] || !world.knows(u.owner, e)) continue;
-    if (dist(u.pos, e.pos) <= range && t.los(u.pos.x, y, u.pos.z, e.pos.x, e.y + 1, e.pos.z)) return true;
+    if (e.hp <= 0 || !world.hostile[u.owner]?.[e.owner] || dist(p, e.pos) > range || (area && !inArea(e.pos, area))) continue;
+    if (yields(e) || (armoured(e) && !at) || !world.knows(u.owner, e)) continue;
+    if (t.los(p.x, y, p.z, e.pos.x, e.y + 1, e.pos.z)) return true;
   }
   return false;
 }
+
+/** From where it stands: a known enemy it can hurt, in range and in sight. */
+const inReach = (world: World, u: Unit): boolean => reaches(world, u, u.pos, u.primary?.range ?? 0);
 
 /** The phase a group is in, for the panel, the trace and tests. */
 export function groupPhase(g: BattleGroup): string | null {

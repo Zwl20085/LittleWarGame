@@ -2,6 +2,7 @@ import { COMMAND6_AB } from './groups/contracts';
 import { DEFENCE, threatsOf } from './defenceTable';
 import { cancelAxisTask, extendAxis, openAxisTask } from './drawnAxis';
 import { ENVELOP, type EnvelopPhase } from './envelopTable';
+import { insideShare } from './groups/envelopPair';
 import { BOLD } from './hqOps';
 import { hostileMask } from './spatial';
 import { shifted } from './sectorContact';
@@ -83,6 +84,9 @@ export function trappedIn(world: World, f: Faction, ring: readonly V2[]): Unit[]
 }
 
 /** `local`: asked by the force plan (groups/forcePlanInput.ts), which decides by each arm's own superiority at its entry: the side's ratio on the whole is no gate then. */
+/** What the asker says of a pair: its rating, and (straight ways) the time from the first break-through until a man at a place is shut in: until all of the ring behind him stands. */
+export interface PairRate { rate: number; /** What the arms face (worth), by the asker's own measure: what the real ways catch must be worth more. */ faced: number; shutS: (at: V2) => number }
+
 /** Who makes an arm's time: its armour and its infantry. Guns and mortars follow with the second echelon. */
 const leads = (u: Unit): boolean => !tows(u) && u.primary?.fireMode !== 'ballistic';
 
@@ -94,7 +98,7 @@ const leads = (u: Unit): boolean => !tows(u) && u.primary?.fireMode !== 'ballist
  * junction at his own pace (straight: in his favour), counted from the moment he can know it, which is the first
  * break-through and not our march (else `bodyOutFirst`).
  */
-export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], local = false, rate?: (tails: readonly V2[], breaks: readonly V2[], junction: V2) => number | string): EnvelopPlan | null {
+export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], local = false, rate?: (tails: readonly V2[], breaks: readonly V2[], junction: V2) => number | string | PairRate): EnvelopPlan | null {
   const force = local ? force0.filter(leads) : force0;
   if (!local && (!ENVELOP.on || !BOLD.on)) return null; // (the boldest form of all: with the boldness scale off the HQ plans as before it)
   if (!local && boldTotal(world, f) < ENVELOP.atTotal) { countSector('envelopRefused:ratio'); return null; }
@@ -172,23 +176,26 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
   // per force needed; a word: refused, and why) before any way is looked for; the ways are then looked for in the
   // order of that rating, and the first pair that stands is the answer.
   let order = cands;
+  const shutOf = new Map<(typeof cands)[number], PairRate['shutS']>();
+  const facedOf = new Map<(typeof cands)[number], number>();
   const only = local ? ENVELOP.only : null;
   if (only) {
     const off = (c: (typeof cands)[number]): number => Math.min(dist(c.L.standMid, only[0]) + dist(c.R.standMid, only[1]), dist(c.L.standMid, only[1]) + dist(c.R.standMid, only[0]));
     order = [...cands].sort((p, q) => off(p) - off(q) || p.L.id - q.L.id || p.R.id - q.R.id).slice(0, 1);
   } else if (rate) {
-    const rated: { c: (typeof cands)[number]; r: number }[] = [];
+    const rated: { c: (typeof cands)[number]; r: number; shutS: PairRate['shutS'] | null; faced: number }[] = [];
     for (const c of cands) {
       const g = geoOf(c);
       if (!g) continue;
       const r = rate(g.tails, g.breaks, g.junction);
-      if (typeof r === 'string') why = r; else rated.push({ c, r });
+      if (typeof r === 'string') why = r; else rated.push(typeof r === 'number' ? { c, r, shutS: null, faced: 0 } : { c, r: r.rate, shutS: r.shutS, faced: r.faced });
     }
     rated.sort((p, q) => q.r - p.r || p.c.L.id - q.c.L.id || p.c.R.id - q.c.R.id);
     order = rated.map((x) => x.c);
+    for (const x of rated) if (x.shutS) { shutOf.set(x.c, x.shutS); facedOf.set(x.c, x.faced); }
     ENVELOP_STAT.pairs = order.length;
   }
-  for (const c of order.slice(0, ENVELOP.contractTop)) {
+  for (const c of order.slice(0, rate ? ENVELOP.contractTopRated : ENVELOP.contractTop)) {
     ENVELOP_STAT.contracted++;
     const { L, R } = c;
     const g0 = geoOf(c);
@@ -267,16 +274,21 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
       // arms' entries face.
       const body = trappedIn(world, f, [tails[0], breaks[0], junction, breaks[1], tails[1]]).filter(leads);
       if (body.length === 0) { why = 'noObject'; continue; }
-      const closeS = Math.max(...armS);
       const knowS = Math.min(...breakS);
+      // (SHUT IN is a man when the RING BEHIND HIM STANDS, not when the spearheads meet: the asker's time for it, longer by as much as the real ways are longer than the straight ones)
+      const detour = Math.max(1, ...cons.map((x, k) => x.routeM / Math.max(1, dist(tails[k], breaks[k]) + dist(breaks[k], junction))));
+      const meetS = Math.max(...armS);
+      const shut = shutOf.get(c);
+      const closeS = (e: Unit): number => (shut ? Math.max(meetS, knowS + shut(e.pos) * detour) : meetS);
       const own = 1 << f.id;
-      const held = body.filter((e) => !!world.spatial.findOwner(e.pos.x, e.pos.z, e.primary?.range ?? 0, own, (u) => u.hp > 0 && u.primary !== null && !u.routing));
+      const held = body.filter((e) => !!world.spatial.findOwner(e.pos.x, e.pos.z, (e.primary?.range ?? 0) + ENVELOP.pinReachM, own, (u) => u.hp > 0 && u.primary !== null && !u.routing));
       const outOf = (e: Unit): number => knowS + dist(e.pos, junction) / (Math.max(0.5, e.def.speed) * (held.includes(e) ? 0.5 : 1));
-      const stay = body.filter((e) => outOf(e) > closeS);
-      caught = valueOfForce(stay);
+      const stay = body.filter((e) => outOf(e) > closeS(e));
+      // (the asker's rule: each for the share of the closing time he is between the arms; else who cannot be out at all)
+      caught = only ? c.inside : shut ? body.reduce((n, e) => n + valueOfForce([e]) * insideShare(outOf(e) - knowS, closeS(e) - knowS), 0) : valueOfForce(stay);
       const free = body.filter((e) => !held.includes(e));
-      ENVELOP_STAT.note = `arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(knowS)} s; inside ${body.length} worth ${Math.round(valueOfForce(body))}: held by our line ${held.length}, free ${free.length} (the last free one out at ${free.length ? Math.round(Math.max(...free.map(outOf))) : '-'} s, the last held one at ${held.length ? Math.round(Math.max(...held.map(outOf))) : '-'} s); caught ${stay.length} worth ${Math.round(caught)} against ${Math.round(L.enemy + R.enemy)} at the entries`;
-      if (!only && caught <= L.enemy + R.enemy) { why = 'bodyOutFirst'; continue; }
+      ENVELOP_STAT.note = `the last of them shut in at ${Math.round(Math.max(...body.map(closeS)))} s; arms close in ${armS.map((x) => Math.round(x)).join(' / ')} s (closing: ${closers.join(' / ')}); he can know at ${Math.round(knowS)} s; inside ${body.length} worth ${Math.round(valueOfForce(body))}: held by our line ${held.length}, free ${free.length} (the last free one out at ${free.length ? Math.round(Math.max(...free.map(outOf))) : '-'} s, the last held one at ${held.length ? Math.round(Math.max(...held.map(outOf))) : '-'} s); caught for certain ${stay.length}, by their time inside worth ${Math.round(caught)} against ${Math.round(facedOf.get(c) ?? L.enemy + R.enemy)} at the entries`;
+      if (!only && caught <= (facedOf.get(c) ?? L.enemy + R.enemy)) { why = 'bodyOutFirst'; continue; }
       // (the rating was made on all that is known inside; it must still stand on what is caught)
       if (rate && !only && typeof rate(tails, breaks, junction) === 'string') { why = 'cannotPay'; continue; }
     }

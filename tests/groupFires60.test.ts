@@ -148,23 +148,24 @@ describe('a battery that is answered', () => {
 
 describe('fires for the supported group', () => {
   const attack = (over: Partial<GroupTask> = {}): BattleGroup => group('infantry', [put('infantry', 11.5)], task('attack', strip(110, 20), { axis: [at(f, 0), at(f, 110)], go: false, ...over }), 'gathering');
-  it('preparation: from ready until go, on its objective, one for the task', () => {
+  it('preparation: from ready on, on its objective, on over the go, one for the task', () => {
     enemies();
     const s = attack();
     guns(s);
     run(2);
     expect(live('preparation')).toBeUndefined();
-    expect(preparationOf(w, s.id)).toBe('none');
+    expect(preparationOf(w, s.id)).toBe('firing'); // (ordered: whenever the HQ asks, it waits until they have opened)
     s.state = 'ready';
-    expect(preparationOf(w, s.id)).toBe('firing'); // not looked at yet: the HQ waits for the answer
     run(12);
     const m = live('preparation')!;
     expect(m.fired).toBeGreaterThan(0);
     expect(m.forGroup).toBe(s.id);
     expect(m.spots!.every((p) => dist(p, at(f, 110)) < 40)).toBe(true);
-    expect(preparationOf(w, s.id)).toBe('firing');
+    expect(preparationOf(w, s.id)).toBe('over'); // it has opened
     s.task = { ...s.task!, go: true, revision: 1 };
     run(2);
+    expect(live('preparation')).toBeDefined(); // (it covers the approach)
+    run(FIRE.kinds.preparation.maxS);
     expect(live('preparation')).toBeUndefined();
     expect(preparationOf(w, s.id)).toBe('over');
     s.task = { ...s.task!, go: false, revision: 2 };
@@ -183,25 +184,6 @@ describe('fires for the supported group', () => {
     s.task = { ...s.task!, id: seq++ };
     run(3);
     expect(preparationOf(w, s.id)).toBe('none');
-  });
-  it('the way to the objective is long: the battery follows the group it supports, a bound at a time, not into ground nobody of ours stands on', () => {
-    const near = w.frontInfo[0].enemyDist[0];
-    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
-    w.frontInfo[0].enemyDist[0] = 400;
-    const inf = put('infantry', -60);
-    const s = group('infantry', [inf], task('attack', strip(700, 20), { axis: [at(f, -60), at(f, 700)], go: true }), 'moving');
-    const { g } = guns(s, -170);
-    g.task = task('support', { a: { x: -500, z: -500 }, b: { x: -500, z: -460 }, depthM: 40 }, { supports: s.id }); // (nowhere to stand in it)
-    run(3);
-    const b = fireBoard(me).batteries[0];
-    const first = { ...b.post! };
-    expect(dist(first, s.centre)).toBeLessThan(FIRE.backM[0] + 45);
-    s.centre = at(f, 0);
-    run(2);
-    expect(b.post).toEqual(first); // less than a bound
-    s.centre = at(f, 190);
-    run(2);
-    expect(dist(b.post!, at(f, 700))).toBeLessThan(dist(first, at(f, 700)) - FIRE.counter.shiftM);
   });
   it('during our attack the enemy battery that fires on it comes first, and is a reason to go forward; it is fired at only when seen', () => {
     const near = w.frontInfo[0].enemyDist[0];
@@ -226,32 +208,45 @@ describe('fires for the supported group', () => {
     expect(live('counterBattery')).toBeDefined();
     expect(fireBoard(me).counterFirst).toBe(true);
   });
-  it('the HQ waits for guns that are coming and can be in their post in time, not for guns that cannot', () => {
-    const far = w.frontInfo[0].enemyDist[0];
+  it('the go waits for the guns by events: each it had when the attack was ordered is in its post or has given up; no clock', () => {
+    const near = w.frontInfo[0].enemyDist[0];
+    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
     w.frontInfo[0].enemyDist[0] = 400;
     enemies();
     const s = attack();
     s.state = 'ready';
-    const { us } = guns(s);
-    run(3);
-    const b = fireBoard(me).batteries[0];
-    expect(b.post).not.toBeNull();
+    const { us, g } = guns(s);
     const seats = us.map((u) => ({ ...u.pos }));
-    const away = (m: number): void => us.forEach((u, i) => { const h = Math.atan2(seats[i].z - at(f, 110).z, seats[i].x - at(f, 110).x); u.pos = { x: seats[i].x + Math.cos(h) * m, z: seats[i].z + Math.sin(h) * m }; });
-    // (in reach of nothing, on the way to the post laid for this task)
-    for (const [m, says] of [[60, 'firing'], [800, 'over']] as const) {
-      s.task = { ...s.task!, id: seq++ };
-      const post = { ...b.post! };
-      b.guns = us.map((u) => u.id);
-      us.forEach((u) => { u.ammo = 0; });
-      away(m);
-      thinkGroupFires(w, me);
-      expect(b.post).toEqual(post);
-      w.tick += w.tickHz;
-      thinkGroupFires(w, me);
-      expect(preparationOf(w, s.id)).toBe(says);
-    }
-    w.frontInfo[0].enemyDist[0] = far;
+    const back = (u: Unit, i: number, m: number): void => { const h = Math.atan2(seats[i].z - at(f, 110).z, seats[i].x - at(f, 110).x); u.pos = { x: seats[i].x + Math.cos(h) * m, z: seats[i].z + Math.sin(h) * m }; };
+    us.forEach((u, i) => back(u, i, 700));
+    run(FIRE.prepMaxS + 20);
+    expect(live('preparation')).toBeUndefined();
+    expect(preparationOf(w, s.id)).toBe('firing'); // (longer than the old limit: a gun on its way is waited for)
+    // (three come in, the fourth is lost; a fifth, built since, holds nobody up)
+    us.slice(0, 3).forEach((u) => { u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) }; });
+    const late = put('howitzer', -110);
+    back(late, 0, 900);
+    g.members.push(late.id);
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('firing');
+    us[3].hp = 0;
+    run(12);
+    expect(live('preparation')!.fired).toBeGreaterThan(0);
+    expect(preparationOf(w, s.id)).toBe('over'); // it has opened: go
+  });
+  it('a place nobody is known to hold waits for no gun; nor does one out of range of the post', () => {
+    const s = attack();
+    s.state = 'ready';
+    const { us } = guns(s);
+    us.forEach((u) => { u.pos = { ...at(f, -400, u.pos.z - at(f, 0).z) }; });
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('over');
+    enemies();
+    const far = attack();
+    far.state = 'ready';
+    guns(far, -700);
+    run(3);
+    expect(preparationOf(w, far.id)).toBe('over');
   });
   it('nothing in sight to fire at: over at once, so the attack does not wait', () => {
     put('infantry', 100, 0, 1);

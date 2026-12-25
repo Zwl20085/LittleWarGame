@@ -84,7 +84,7 @@
 | `drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 几乎全部 | 各自挑选工兵的部分 |
 | `drawnAxis`、`drawnOrders` | 画线几何、价格、校验 | `stepAxisTasks` 及其突击群 |
 | `infiltration` | 控制区、接触、后方报告 | `assign`、`infiltrationDuty` 及其调用的分派 |
-| `firePlan` | 阵地与弹药的计算、反炮兵。火炮各自上路，不成队行军；准备射击等正在赶来、60 秒内能就位的炮；计划没有主攻时，炮兵支援玩家自己的进攻 | `thinkFire`、`planDefensive`、`planInterdiction` |
+| `firePlan` | 阵地与弹药的计算、反炮兵（受支援的进攻进行时优先于总部的其他火力，只打此刻看得见的炮，够不着时换阵地）。火炮各自上路，不成队行军；准备射击等正在赶来、60 秒内能就位的炮；计划没有主攻时，炮兵支援玩家自己的进攻 | `thinkFire`、`planDefensive`、`planInterdiction` |
 | `tasks`、`unitIntent`、`orderPriority` | 卡车、铁路、过河的归属；玩家的优先级 | 旧任务的归属表 |
 
 ### 2.3 方面军（`Front`）本身
@@ -253,7 +253,7 @@
 | `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；目标、守备、数量、间隔、护送在 `raidInput60`；学说在 `doctrineInput60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `fireHalt51`（“halt to fire”一组，7 个用例） | 步兵停下射击，不边走边打；进攻时轮流前进，不冻结；后撤时不停下射击 | `fireHalt60`：同一片空地、同样的战斗，班由 `Unit.order6` 派出。旧用例的班由方面军的岗位派出，开关打开时没有任务，所以不动 |
-| `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐，中途各段不下车。车辆的归还与损失由同一段代码处理 |
+| `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐，中途各段不下车。车辆的归还与损失由同一段代码处理。总部的群自己行军时默认步行（`GROUP_LIFT_AB` 关）：四方 6 个种子 × 600 秒，开与关据点数相同（801 : 801，见 `LABS.md`）；玩家的命令和包围的合拢臂（`riders`）照常坐车 |
 | `roadside`（“shelled squads take cover in buildings”第一个用例） | 挨炮击的班进旁边的房子，炮击期间留在里面；进攻的班要更多炮弹才进 | `shelter60`：守地方、去占无人据点、进攻三种任务 |
 | `routeQueue`、`warRecord`、`fullauto`（警报期间不攒研究经费） | 只是夹具依赖旧结构：手动行军的班会被战斗群带走；没算进投降的班；警报被计划每次重写 | 已改夹具，开关两边都绿，不需要新测试 |
 | `fullauto`（20 分钟不下命令） | 会研究；总方针随战局改变 | `directiveName60`：方针是计划所做之事的名字，见 8.1 |

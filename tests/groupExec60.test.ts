@@ -175,6 +175,24 @@ describe('6.0 groupExec: a holding group', () => {
 });
 
 describe('6.0 groupExec: the way the order names', () => {
+  it('an assembly is never laid off the map: an entry 141 m from the edge, the axis going away from it', () => {
+    const s = scene({ light_tank: 4 }, { x: 2360, z: 1400 });
+    s.view = { ...s.view, time: 0, member: s.view.member, ground: (p) => ({ x: Math.max(150, p.x), z: Math.max(150, p.z) }) };
+    // (the second step back from the enemy near the entry would lie beyond the edge)
+    s.enemy.push({ at: { x: 2700, z: 160 }, value: 1 });
+    s.g.task = task('attack', line(4000, 150, 100), { area: { a: { x: 4000, z: 1735 }, b: { x: 4000, z: 1885 }, depthM: 100 }, axis: [{ x: 2644, z: 141 }, { x: 2964, z: 141 }, { x: 4000, z: 1810 }], go: false });
+    look(s);
+    const x = s.g.exec!;
+    expect(x.assembly!.a.z).toBeGreaterThanOrEqual(150);
+    expect(x.legs[x.legs.length - 1].z).toBeGreaterThanOrEqual(150);
+    // the same without the look at the ground: this is the case that was
+    const o = scene({ light_tank: 4 }, { x: 2360, z: 1400 });
+    o.enemy.push({ at: { x: 2700, z: 160 }, value: 1 });
+    o.g.task = { ...s.g.task! };
+    look(o);
+    expect(o.g.exec!.assembly!.a.z).toBeLessThan(0);
+  });
+
   it('a group in the middle of the front with an axis round the flank starts at its first point: attack, breakout and block alike; a point is passed when it stands on the stretch beyond it', () => {
     // the entry and the break-in lie 1500 m to the side; the objective lies straight ahead of the group, nearer than the break-in is to it
     const axis = [{ x: 0, z: 1500 }, { x: 400, z: 1500 }, { x: 1800, z: 0 }];
@@ -904,6 +922,34 @@ describe('6.0 groupExec: an attacking group', () => {
     reach = true;
     look(s);
     expect(s.g.exec!.baseUp).toBe(true);
+  });
+
+  it('by sight: each weapon counts from when it has come into action once, not all at one look; nothing known to be seen from its seat: it is not waited for', () => {
+    const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+    s.enemy.push({ at: { x: 600, z: 0 }, value: 10 });
+    const inner = s.view.member;
+    const reach: Record<number, boolean> = {};
+    let seen = true;
+    s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); return m ? { ...m, set: false, reach: reach[id] } : null; }, sees: () => seen, enemyNearest: (_o, _from, area, margin) => s.enemy.find((e) => inArea(e.at, { ...area, depthM: area.depthM + margin }))?.at ?? null };
+    attack(s);
+    look(s); arrive(s); look(s); look(s);
+    const [a, b] = [...tasks(s)].filter(([, t]) => t.role === 'base').map(([id]) => id);
+    expect(s.g.exec!.baseUp).toBe(false);
+    reach[a] = true; look(s);
+    expect(s.g.exec!.baseUp).toBe(false);
+    // (the first shifts while the second opens fire)
+    reach[a] = false; reach[b] = true; look(s);
+    expect(s.g.exec!.baseUp).toBe(true);
+    // the same group, nobody in action, and what it knew is out of sight
+    const n = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+    n.enemy.push({ at: { x: 600, z: 0 }, value: 10 });
+    const inner2 = n.view.member;
+    n.view = { ...n.view, time: 0, member: (id) => { const m = inner2(id); return m ? { ...m, set: false } : null; }, sees: () => seen, enemyNearest: s.view.enemyNearest };
+    attack(n);
+    look(n); arrive(n); look(n); look(n);
+    expect(n.g.exec!.baseUp).toBe(false);
+    seen = false; look(n);
+    expect(n.g.exec!.baseUp).toBe(true);
   });
 
   it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up; a group without rifles goes at the pace of the infantry on its strip', () => {

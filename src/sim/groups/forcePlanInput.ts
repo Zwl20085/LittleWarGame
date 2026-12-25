@@ -1,7 +1,9 @@
 import { directivePrefer } from './directiveInput';
 import { leading, nameDirective } from './directiveName';
 import { threatsOf } from '../defenceTable';
+import { ENVELOP } from '../envelopTable';
 import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../envelop';
+import { pairRate, pairTime, type PairEnemy, type PairGroup } from './envelopPair';
 import { pocketClosed, POCKET_CLOSED } from './pocketClosed';
 import { denyRadii } from '../supplyField';
 import { AXES, boldness } from '../sectorAxis';
@@ -407,21 +409,37 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (!a || point === 'arm' || (!m.op && (a.ended !== ended || step))) {
       const before = { ...SECTOR_COUNT };
       ENVELOP_STAT.note = '';
-      // (THE RATING of a pair: cut-off worth per force needed, the envelopment priced as a whole — forcePlan.envelopNeed;
-      // refused when it has no object or cannot be paid from what stands above the floors)
+      // (THE RATING of a pair: the worth still inside when the RING BEHIND IT STANDS, per force needed and per hour that force is tied up, from now until the ring stands — the time by where our groups
+      // stand now, envelopPair.pairTime; the price of the envelopment as a whole, forcePlan.envelopNeed; refused when it
+      // has no object, cannot be paid from what stands above the floors, or when nobody is there to stand on the ring)
       const fitG2 = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut');
       const have = fitG2.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0);
       const meanG = fitG2.length > 0 ? have / fitG2.length : 1;
       const frontM = fitG2.length > 0 ? fitG2.reduce((n, g) => n + standM(g), 0) / fitG2.length : 800;
       const spend = have - stretches.reduce((n, x) => n + x.floor, 0);
       const style2 = planStyle(world, f);
+      const foeId = world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1;
+      const slowest = (g: BattleGroup): number => Math.max(0.5, Math.min(...g.members.map((id) => world.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0).map((u) => u.def.speed), 50));
+      // (two deep on the ring: half looks in, half looks out, as envelopNeed prices it)
+      const ringers: PairGroup[] = fitG2.map((g) => ({ id: g.id, armour: g.kind === 'armour', at: g.centre, mps: slowest(g), standM: standM(g) / 2 }));
+      const foes: PairEnemy[] = Object.entries(led).flatMap(([id, r]) => {
+        const u = world.units.get(Number(id));
+        if (!r.p || !u) return [];
+        return [{ at: r.p, mps: u.def.speed, worth: r.v, held: !!world.spatial.findOwner(r.p.x, r.p.z, (u.primary?.range ?? 0) + ENVELOP.pinReachM, 1 << f.id, (o) => o.hp > 0 && o.primary !== null && !o.routing) }];
+      });
       const e = planEnvelop(world, f, force, true, (tails, breaks, junction) => {
         const object = between([tails[0], breaks[0], junction, breaks[1], tails[1]]);
-        const faced = Math.max(1, armFacesOf(tails, breaks, junction, 0)) + Math.max(1, armFacesOf(tails, breaks, junction, 1));
+        const faced = [0, 1].reduce((n, k) => n + Math.max(1, armFacesOf(tails, breaks, junction, k)) + raisedBy(foeId, tails[k]), 0);
         if (object <= faced) return 'noObject';
         const need = envelopNeed({ faced, ringM: dist(tails[0], junction) + dist(junction, tails[1]), object, meanGroup: meanG, frontageM: frontM, minRatio: FORCE.minRatio * style2.ratio });
         ENVELOP_STAT.note = `the last pair rated needs ${Math.round(need.all)} (spearheads ${Math.round(need.spear)}, ring ${Math.round(need.ring)}, clearing ${Math.round(need.clear)}) of ${Math.round(spend)} above the floors, to cut off ${Math.round(object)}`;
-        return need.all > spend ? 'cannotPay' : object / need.all;
+        if (need.all > spend) return 'cannotPay';
+        const ringP = [tails[0], breaks[0], junction, breaks[1], tails[1]];
+        const t = pairTime({ tails, breaks, junction }, ringers, foes.filter((x) => inPoly(x.at, ringP)));
+        if (!Number.isFinite(t.ringS)) return 'noRing';
+        // (what is caught must be worth more than the arms face: the same rule on the straight ways, before any way is looked for)
+        if (t.caught <= faced) return 'bodyOutFirst';
+        return { rate: pairRate(t, need.all), faced, shutS: (p) => t.shutS(p) - t.knowS };
       });
       const why = e ? '' : (ENVELOP_STAT.note ? `${ENVELOP_STAT.note}: ` : '') + (Object.keys(SECTOR_COUNT).filter((k) => k.startsWith('envelopRefused:') && SECTOR_COUNT[k] !== (before[k] ?? 0)).map((k) => k.slice(15)).join(',') || 'the ground gave no pair of entries');
       m.envAsk = { key: '', known, force: force.length, ended, at: world.time, e: e ? { tails: [{ ...e.tails[0] }, { ...e.tails[1] }], breaks: [{ ...e.breaks[0] }, { ...e.breaks[1] }], junction: { ...e.junction }, score: e.score, caught: e.caught ?? 0, note: ENVELOP_STAT.note } : null, why };
@@ -445,10 +463,11 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       const armFaces = (k: 0 | 1): number => armFacesOf(e.tails, e.breaks, e.junction, k);
       // (the object: of what is known between the arms, the part that cannot be out before they close)
       const object = Math.min(e.caught, between([e.tails[0], e.breaks[0], e.junction, e.breaks[1], e.tails[1]]));
+      // (what an arm faces is what the pair was rated on, not the whole stretch at its entry: much of that stands inside the ring and is the object)
       if (areas.length > 1 && i0 !== i1) offered.push({
         id: ENVELOP_ID, kind: 'envelop', worth: e.score,
-        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, stretches[i0].enemy, armFaces(0)) + raisedBy(world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1, e.tails[0]), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
-        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, stretches[i1].enemy, armFaces(1)),
+        entry: { ...e.tails[0] }, axis: [e.tails[0], e.breaks[0], e.junction].map((p) => ({ ...p })), enemy: Math.max(1, armFaces(0)) + raisedBy(world.factions.find((x) => x.alive && x.id !== f.id && world.isHostile(f.id, x.id))?.id ?? -1, e.tails[0]), armour: armour.has(ids[i0]) || armour.has(ids[i1]),
+        entry2: { ...e.tails[1] }, axis2: [e.tails[1], e.breaks[1], e.junction].map((p) => ({ ...p })), enemy2: Math.max(1, armFaces(1)),
         // (the ring runs from each ENTRY, not from the break-in: the entry stretch is held by nobody else once the arm is through, and is a way out)
         ring: [{ a: { ...e.tails[0] }, b: { ...e.junction }, depthM: FORCE_IN.ringDepthM }, { a: { ...e.junction }, b: { ...e.tails[1] }, depthM: FORCE_IN.ringDepthM }],
         pocket, object,
