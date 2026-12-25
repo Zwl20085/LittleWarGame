@@ -3,6 +3,8 @@ import type { Match } from './sim/sim';
 import { applySnapshot, type Snapshot } from './sim/snapshot';
 import type { MatchConfig } from './sim/types';
 import type { ToWorker } from './sim/sim.worker';
+import type { BarrageForecast } from './sim/fireMission';
+import type { FireShape } from './sim/fireTable';
 
 /**
  * Main-thread side of the simulation worker. `match` is a read-only mirror updated from
@@ -37,7 +39,7 @@ export class SimHost {
     this.worker.postMessage(msg);
   }
 
-  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string }): void {
+  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; forecast?: BarrageForecast }): void {
     switch (msg.t) {
       case 'ready':
         this.ready = true;
@@ -62,6 +64,12 @@ export class SimHost {
           this.onReadyForMore?.();
         }
         break;
+      case 'forecast': {
+        const done = this.forecastDone;
+        this.forecastDone = null;
+        done?.(msg.forecast!);
+        break;
+      }
       case 'cmdResult':
         this.onCommandResult?.(msg.env!, msg.out!);
         break;
@@ -77,6 +85,18 @@ export class SimHost {
 
   issue(actor: number, cmd: Command): void {
     this.post({ t: 'cmd', actor, cmd });
+  }
+
+  private forecastDone: ((f: BarrageForecast) => void) | null = null;
+  /**
+   * What a barrage would do, asked of the simulation: the mirror's front and supply maps are those of the start, so its own
+   * answer promised a post where the order was then refused. False while the last question is open.
+   */
+  forecast(actor: number, shape: FireShape, done: (f: BarrageForecast) => void): boolean {
+    if (!this.ready || this.forecastDone) return false;
+    this.forecastDone = done;
+    this.post({ t: 'forecast', actor, shape });
+    return true;
   }
 
   /** Ask the worker for `ticks` more ticks; ignored while a batch is still in flight. */

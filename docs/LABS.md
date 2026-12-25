@@ -383,6 +383,34 @@ The wait was deleted: no preparation opened in any war (no target in sight and i
 from its objective, a howitzer reaches 560 m), attacks only went later. It was not measured without "on tow". The totals of one seed
 move a lot between forms (seed 7: 96 / 54 kills), so differences in all kills prove nothing here.
 
+### Result: guns that stop where they have work, and posts with a view (6.0 battle groups)
+
+4 sides, 600 s, seeds 3, 7, 11, 13, sums; each pair from one tree. "Firing" = share of unit-time with a shot in the last 12 s, 400-600 s, range over the seeds.
+
+| tree, form | kills | howitzer | mortar | share of both | howitzers firing (%) | mortars firing (%) |
+|---|---|---|---|---|---|---|
+| A, base | 382 | 33 | 1 | 8.9 % | 4-28 | 0-10 |
+| A, mortars and howitzers halt on the road for work | 440 | 25 | 14 | 8.9 % | 3-23 | 5-23 |
+| B (new production), base | 523 | 44 | 13 | 10.9 % | 13-29 | 0-8 |
+| B, mortars halt; post kept, heights, idle battery moves (kept) | 505 | 37 | 17 | 10.7 % | 14-32 | 6-22 |
+| C (one gun per 6 tanks), kept form | 485 | 45 | 28 | 15.1 % | 15-28 | 14-19 |
+| C, kept form, 2 sides, seeds 3 and 7 | 76 | 7 | 2 | 12 % | 9-18 | 7-14 |
+
+All on map "generated". On four_cities the shares are higher (one seed of tree B: 45 %): name the map with every share. C has no base of its own.
+
+Artillery share by map, kept for the balance round (tree of 25 December after 8c2118e, 600 s, spectate, "medium"; share in minutes 5-10):
+- 1v1 greystone_pinecreek, seeds 3, 7, 11, 13: 45 of 175, 22 of 105, 57 of 141, 32 of 91 kills = 30 %; minutes 5-10: 26, 21, 44, 48 %.
+- 4 sides four_cities, seeds 3, 7: 68 of 253, 65 of 243 = 27 %; minutes 5-10: 34, 31 %. 4 sides generated (a later tree, seeds 3, 7, 11, 13): 56 of 613 = 9 %.
+- The number of howitzers is much the same (1.4-1.9 a side on greystone, 2.5-2.7 a side on generated). On greystone a howitzer fires 4.6 shells a minute at 459 damage each, on generated 0.55 at 228 (seeds 11, 13).
+- On greystone the front stands (nearest enemy of a fighter: 32 % at 300-500 m, 8 % beyond) and men stand in crowds (44 % with three or more beside them); on generated 64 % are on the move in the open, 48 % alone.
+
+Also tried on B, seeds 3 and 7: howitzers go to their post first, past targets. Howitzer kills 27 / 7. Near the front the truck is
+refused, so the gun is pushed by hand for minutes with the enemy in range. Taken out.
+What the kept form does: guns and mortars fire more of their time. It does not make more kills; differences of this size lie within the
+scatter between seeds. Where the rest is (tree A, all units seen in range of a howitzer that does not fire): own troops too near 59-63 %,
+a single unit on the move 16-17 %, a single vehicle 11 %. So a better post cannot give much more: the enemy in sight is mostly the one our
+own men are fighting.
+
 ## The one long run
 
 `npm run release:check` is the only long run and is for the last check before a release. No lab

@@ -15,7 +15,7 @@ const grp = (id: number, x: number, z: number, o: Partial<BattleGroup> = {}): Ba
 const stretch = (id: number, o: Partial<Stretch> = {}): Stretch => ({ id, area: { a: { x: 0, z: id * 400 }, b: { x: 0, z: id * 400 + 400 }, depthM: 200 }, facing: 0, floor: 0.3 * W, hold: W, enemy: W, threat: 0, ...o });
 const single = (id: number, s: number, enemy: number): OpOption => ({ id, kind: 'single', entry: { x: 0, z: s * 400 + 200 }, axis: [{ x: -100, z: s * 400 + 200 }, { x: 900, z: s * 400 + 200 }], ground: { x: 300, z: s * 400 + 200 }, enemy, worth: 1 });
 const line = (n: number, extra = 0): BattleGroup[] => [...Array.from({ length: n }, (_, s) => grp(s + 1, -50, s * 400 + 200)), ...Array.from({ length: extra }, (_, k) => grp(n + 1 + k, -600, n * 200 + k * 30))];
-const input = (groups: BattleGroup[], stretches: Stretch[], options: OpOption[] = [], o: Partial<PlanInput> = {}): PlanInput => ({ owner: 0, now: 0, groups, stretches, options, bold: 0, worth: () => W, ...o });
+const input = (groups: BattleGroup[], stretches: Stretch[], options: OpOption[] = [], o: Partial<PlanInput> = {}): PlanInput => ({ owner: 0, now: 0, groups, stretches, options, worth: () => W, ...o });
 const mid = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
 const env: OpOption = { id: 9, kind: 'envelop', object: 10 * W, entry: { x: 0, z: 600 }, axis: [{ x: -100, z: 600 }, { x: 300, z: 600 }, { x: 900, z: 1400 }], enemy: 2 * W, entry2: { x: 0, z: 2200 }, axis2: [{ x: -100, z: 2200 }, { x: 300, z: 2200 }, { x: 900, z: 1400 }], enemy2: 2 * W, ring: [{ a: { x: 0, z: 600 }, b: { x: 900, z: 1400 }, depthM: 150 }, { a: { x: 900, z: 1400 }, b: { x: 0, z: 2200 }, depthM: 150 }], worth: 3 };
 

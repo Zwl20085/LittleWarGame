@@ -1,6 +1,7 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
+import { openingBody } from '../openingBodies';
 import type { BattleGroup, GroupKind, GroupTask } from './contracts';
 
 /**
@@ -161,7 +162,9 @@ function found(world: World, f: Faction, reg: GroupRegister, kind: GroupKind, at
 
 /** Core units a group has, and its core establishment. */
 const coreHave = (g: BattleGroup): number => GROUPS.core[g.kind].reduce((a, s) => a + (g.have[s] ?? 0), 0);
-const coreFull = (kind: GroupKind): number => GROUPS.core[kind].reduce((a, s) => a + (GROUPS.establishment[kind][s] ?? 0), 0);
+export const coreFull = (kind: GroupKind): number => GROUPS.core[kind].reduce((a, s) => a + (GROUPS.establishment[kind][s] ?? 0), 0);
+/** Bodies `n` core units are dealt into: as many as establishments they fill, and none above establishment x mergeRoom. */
+export const bodiesOf = (kind: GroupKind, n: number): number => Math.max(1, Math.round(n / coreFull(kind)), Math.ceil(n / (coreFull(kind) * GROUPS.mergeRoom)));
 
 function join(reg: GroupRegister, g: BattleGroup, u: Unit): void {
   if (g.members.length === 0) g.centre = { ...u.pos };
@@ -191,9 +194,18 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
   const hq = world.hqPos(f.id);
   for (const kind of KINDS) {
     if (kind === 'guard') continue;
-    const size = coreFull(kind);
     const left = new Set(fresh.filter((u) => kindOf(u) === kind && GROUPS.core[kind].includes(slotOf(u))));
     const made: BattleGroup[] = [];
+    // (the bodies the opening stood on ground of their own are the groups: cut anew, two of them shared ground)
+    const stood = new Map<string, Unit[]>();
+    for (const u of left) { const b = openingBody(u); if (b) stood.set(b, [...(stood.get(b) ?? []), u]); }
+    const byBody = new Map<string, BattleGroup>();
+    for (const [body, us] of stood) {
+      const g = found(world, f, reg, kind, { x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, z: us.reduce((n, u) => n + u.pos.z, 0) / us.length });
+      for (const u of us.sort((p, q) => p.id - q.id)) { join(reg, g, u); dealt.add(u.id); left.delete(u); }
+      made.push(g);
+      byBody.set(body, g);
+    }
     while (left.size > 0) {
       // a gathering: everybody linked to the first one left by steps of no more than `gapM`
       let first: Unit | null = null;
@@ -202,7 +214,7 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
       left.delete(first!);
       for (let i = 0; i < pool.length; i++) for (const u of left) if (d2(u.pos, pool[i].pos) <= GROUPS.gapM) { pool.push(u); left.delete(u); }
       // (as many bodies as establishments it fills, and none above establishment x mergeRoom: the merging rule would not make one)
-      let bodies = Math.max(1, Math.round(pool.length / size), Math.ceil(pool.length / (size * GROUPS.mergeRoom)));
+      let bodies = bodiesOf(kind, pool.length);
       while (pool.length > 0) {
         const want = Math.ceil(pool.length / bodies);
         let seed = pool[0];
@@ -226,6 +238,14 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
     pairs.sort((p, q) => p.d - q.d || p.u.id - q.u.id || p.g.id - q.g.id);
     // (in rounds: every body its first of a sort before any gets its second, so that each has its share)
     const got = new Map<string, number>();
+    // (who was stood with a body is that body's)
+    for (const u of fresh) {
+      const g = dealt.has(u.id) || kindOf(u) !== kind ? undefined : byBody.get(openingBody(u));
+      if (!g) continue;
+      got.set(`${g.id}:${slotOf(u)}`, (got.get(`${g.id}:${slotOf(u)}`) ?? 0) + 1);
+      join(reg, g, u);
+      dealt.add(u.id);
+    }
     const rounds = Math.max(0, ...Object.values(est));
     for (let r = 1; r <= rounds; r++) for (const { u, g } of pairs) {
       if (dealt.has(u.id)) continue;

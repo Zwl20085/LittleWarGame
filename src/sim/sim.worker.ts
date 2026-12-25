@@ -5,6 +5,8 @@ import { createMatch, step, type Match } from './sim';
 import { makeSnapshot, newCursor } from './snapshot';
 import { runToTick } from './fastForward';
 import type { MatchConfig } from './types';
+import { barrageForecast } from './fireMission';
+import type { FireShape } from './fireTable';
 
 /**
  * Simulation worker: owns the authoritative Match on its own core. The main thread sends
@@ -13,6 +15,8 @@ import type { MatchConfig } from './types';
 export type ToWorker =
   | { t: 'init'; config: MatchConfig }
   | { t: 'cmd'; actor: number; cmd: Command }
+  /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
+  | { t: 'forecast'; actor: number; shape: FireShape }
   | { t: 'advance'; ticks: number; speed?: number }
   | { t: 'ff'; seconds: number; budgetMs: number }
   /** Debug: run to an absolute tick (no-op if already past); replies like 'ff'. */
@@ -49,6 +53,9 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
         break;
       case 'cmd':
         if (match) bus.issue(match, msg.actor, msg.cmd);
+        break;
+      case 'forecast':
+        if (match) post({ t: 'forecast', forecast: barrageForecast(match.world, match.world.factions[msg.actor], msg.shape) });
         break;
       case 'advance': {
         if (!match) return;

@@ -21,9 +21,13 @@ export function applySetDirective(match: Match, f: Faction, c: Extract<Command, 
   const lb = c.line ? nav.nearestPassable(c.line.b, 30) : null;
   if ((c.axis && !axis) || (c.line && (!la || !lb))) return fail('UNREACHABLE');
   if (la && lb && dist(la, lb) < DIRECTIVE_LINE_MIN_M) return fail('LINE_SHORT');
-  const line = la && lb ? { a: { ...la }, b: { ...lb } } : null;
-  const forced = insisted(w, f, { kind: c.kind, axis, line }, c.force);
-  setDirective(w, f, c.kind, axis ? { ...axis } : null, line, true, forced);
+  // (the same directive again, with nothing pointed out: the direction or line already named stands)
+  const cur = f.directive;
+  const same = !c.axis && !c.line && cur.manual && cur.kind === c.kind;
+  const line = same ? cur.line : la && lb ? { a: { ...la }, b: { ...lb } } : null;
+  const at = same ? cur.axis : axis;
+  const forced = insisted(w, f, { kind: c.kind, axis: at, line }, c.force);
+  setDirective(w, f, c.kind, at ? { ...at } : null, line, true, forced, !same);
   return OK;
 }
 

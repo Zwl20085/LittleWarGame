@@ -168,10 +168,16 @@ describe('a raid behind the line', () => {
   it('near the capital it raises the alert with its bearing, and the capital is held by a group; gone, the alert ends', () => {
     const { w, raid } = w0();
     const f = w.factions[0];
+    const ht = f.command.homeThreat;
+    // (a capital is threatened by a body that can be there before help, no longer by any within 900 m: it stands 500 m off and goes nowhere)
     raid.forEach((u, i) => { u.pos.x = 200 + i * 10; u.pos.z = 1250; });
     w.spatial.rebuild(w.aliveUnits);
     thinkForce(w, f);
-    const ht = f.command.homeThreat;
+    expect([ht.alert, ht.active]).toEqual([false, false]);
+    // (it is at the capital, nearer than any group of ours)
+    raid.forEach((u, i) => { u.pos.x = w.hqPos(0).x - 20 + i * 10; u.pos.z = w.hqPos(0).z + 100; });
+    w.spatial.rebuild(w.aliveUnits);
+    thinkForce(w, f);
     expect([ht.alert, ht.active]).toEqual([true, true]);
     expect(Math.abs(ht.bearing - Math.PI / 2)).toBeLessThan(0.3);
     expect(groupsOf(w, 0).some((g) => (g.task?.kind === 'hold' || g.task?.kind === 'garrison') && dist(g.task.area.a, w.hqPos(0)) < 50)).toBe(true);

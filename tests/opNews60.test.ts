@@ -29,6 +29,7 @@ describe('6.0 the HQ operation told to its own side (opNews)', () => {
     for (let i = 0; i < 3; i++) opNews(w, f);
     m.ended = [{ id: 3, kind: 'envelop', reason: 'sealed', at: 120, age: 70 }];
     m.op!.phase = 'sealed';
+    m.op!.since = 120; // (the plan's clock starts anew with the pocket: no new operation)
     for (let i = 0; i < 3; i++) opNews(w, f);
     m.ended.push({ id: 3, kind: 'envelop', reason: 'pocket empty', at: 300, age: 250 });
     m.op = null;

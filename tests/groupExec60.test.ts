@@ -1273,3 +1273,58 @@ describe('6.0 groupExec: marching and withdrawing', () => {
     expect(s.g.reason).toBe('reason.group.broken');
   });
 });
+
+describe('6.0 groupExec: tanks and the foot of their echelon go together', () => {
+  const tanks = (foot: { at: V2[]; stopped: string | null } | null, kind: 'armour' | 'infantry' = 'armour'): { s: Scene; f: { v: typeof foot } } => {
+    const s = scene({ light_tank: 5 }, { x: 0, z: 0 });
+    s.g.kind = kind;
+    const f = { v: foot };
+    s.view = { ...s.view, foot: () => f.v };
+    s.g.task = task('attack', line(900, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 900, z: 0 }], go: true });
+    look(s);
+    look(s);
+    expect(groupPhase(s.g)).toBe('assault');
+    return { s, f };
+  };
+  const goal = (s: Scene): number => Math.max(...[...tasks(s).values()].map((t) => (t.area.a.x + t.area.b.x) / 2));
+  const at = (s: Scene, x: number): void => { for (const m of s.ms.values()) m.pos.x = x; };
+  const rifles = (x: number): V2[] => [x - 30, x, x + 30, x + 10].map((q, i) => ({ x: q, z: i * 40 }));
+
+  it('they stay where they are while the foot is a ground behind, and go on when it is up with them', () => {
+    const { s, f } = tanks({ at: rifles(0), stopped: null });
+    const far = goal(s);
+    at(s, 120); look(s);
+    expect(goal(s)).toBe(far); // (a little ahead is together)
+    at(s, 300); look(s);
+    expect(goal(s)).toBeLessThan(300 + GROUP_EXEC.areaMaxM);
+    const was = revs(s);
+    for (let i = 0; i < 5; i++) look(s);
+    expect(revs(s)).toBe(was); // (one order for the wait, not one a look)
+    expect(s.g.state).not.toBe('blocked');
+    f.v = { at: rifles(200), stopped: null }; look(s);
+    expect(goal(s)).toBeLessThan(300 + GROUP_EXEC.areaMaxM); // (not yet up)
+    f.v = { at: rifles(280), stopped: null }; look(s);
+    expect(goal(s)).toBe(far);
+  });
+
+  it('the foot is stopped: so are the tanks that wait for it, with its reason, until it goes on; those abreast of it are not', () => {
+    const { s, f } = tanks({ at: rifles(0), stopped: null });
+    at(s, 300); look(s);
+    f.v = { at: rifles(0), stopped: 'reason.group.pinned' }; look(s); look(s);
+    expect(s.g.state).toBe('blocked');
+    expect(s.g.reason).toBe('reason.group.pinned');
+    f.v = { at: rifles(280), stopped: null }; look(s);
+    expect(s.g.state).not.toBe('blocked'); // (it goes on: so do they, under the same task)
+    expect(groupPhase(s.g)).toBe('assault');
+    const o = tanks({ at: rifles(0), stopped: 'reason.group.pinned' });
+    at(o.s, 60); look(o.s);
+    expect(o.s.g.state).not.toBe('blocked');
+  });
+
+  it('without foot in the echelon, and for a group that is not armour, nothing changes', () => {
+    const a = tanks(null); const far = goal(a.s); at(a.s, 400); look(a.s);
+    expect(goal(a.s)).toBe(far);
+    const b = tanks({ at: rifles(0), stopped: null }, 'infantry'); const farB = goal(b.s); at(b.s, 400); look(b.s);
+    expect(goal(b.s)).toBe(farB);
+  });
+});

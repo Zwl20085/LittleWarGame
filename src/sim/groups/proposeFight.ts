@@ -2,6 +2,8 @@ import { waitsForSide } from '../armourFacing';
 import { gunStay } from '../artilleryAim';
 import { wayPoint } from '../assaultWay';
 import { roundCasemate } from '../beltTactics';
+import { workFrom } from '../combat';
+import { groupOf } from './battleGroups';
 import { canAssault, stepAssault } from '../closeAssault';
 import { holdsGun, mayWait, noteTarget, sightedTarget } from '../crewHold';
 import { hidden } from '../rocketTeam';
@@ -82,12 +84,14 @@ const gun: Proposer = {
   by: 'fight.gun', kind: 'fight', live: true,
   propose: (c) => {
     const { world, u, target: t } = c;
-    if (!isGun(u) || c.passing || c.crossing) return null;
+    if (!isGun(u) || c.crossing || (c.task?.purpose === 'withdraw' && !c.inside)) return null;
     const g = proposeGun(world, u);
     // (on its truck it fights nobody, but a trip to another post goes on: without this it hitched up, stopped, and got down again without end)
     if (u.mounted && !(g?.kind === 'fight' && g.to)) return null;
     if (g) return g.kind === 'fight' ? { to: g.to, status: g.status, worth: g.worth, endsOn: ['taskChanged', 'broken'], targetId: g.targetId } : null;
-    if (!t || (!c.inside && u.setup === 'packed')) return null;
+    if (!c.inside && c.task && groupOf(world, u)?.task?.byPlayer) return null; // (the player's order first, as for the howitzers)
+    // (a mortar on its way stops for what it can fire at, and stays while there is somebody in range: as groupFires.proposeGun)
+    if (!t) return !c.inside && u.setup !== 'packing' && u.setup !== 'packed' && workFrom(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
     return { to: null, status: u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'] };
   },
 };

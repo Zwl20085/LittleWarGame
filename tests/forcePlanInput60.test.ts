@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { forceInput, homeAlarm, thinkForce, type HomeSight } from '../src/sim/groups/forcePlanInput';
+import { forceInput, homeAlarm, homeRace, thinkForce, type HomeSight } from '../src/sim/groups/forcePlanInput';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -43,28 +43,31 @@ describe('the force plan in the world', () => {
   });
 });
 
-describe('the home alarm ends by an event', () => {
-  const u = (id: number, d: number): HomeSight => ({ id, pos: { x: d, z: 0 }, d, worth: 100 });
-  it('raised by a body at the capital; a step over the radius ends nothing; dead, gone beyond the forecast distance, or its last place seen empty does', () => {
-    // (no body: three units near, nothing raised)
-    expect(homeAlarm({}, [u(1, 300), u(2, 300)], false, 500, 1500)).toEqual({});
-    let a = homeAlarm({}, [u(1, 300), u(2, 300), u(3, 300), u(4, 900)], true, 500, 1500);
+describe('the capital is threatened when a body that could take it can be there before help', () => {
+  // (the old test stood for a radius of 900 m round the capital: on a small map that is the neighbour's own base. Now: his time against ours)
+  const u = (id: number, t: number | null, gone = false): HomeSight => ({ id, pos: { x: id, z: 0 }, t, worth: 100, gone });
+  it('the race: lost when more of him than of us can be there at some moment of his coming, not for a few men, not when we are nearer', () => {
+    const his = [1, 2, 3, 4, 5].map((id) => u(id, 60));
+    expect(homeRace(his, [], 4)).toBe(true);
+    expect(homeRace(his.slice(0, 3), [], 4)).toBe(false);
+    expect(homeRace(his, [{ t: 40, worth: 600 }], 4)).toBe(false);
+    expect(homeRace(his, [{ t: 80, worth: 600 }], 4)).toBe(true); // (help that comes after him is none)
+    expect(homeRace(his.map((x) => ({ ...x, t: null })), [], 4)).toBe(false); // (who does not come threatens nothing, however many)
+  });
+  it('raised, it stands for them until each is dead, seen turned away, or its last place is seen empty', () => {
+    expect(homeAlarm({}, [u(1, 50), u(2, 50)], false)).toEqual({});
+    let a = homeAlarm({}, [u(1, 50), u(2, 50), u(3, 50), u(4, null)], true);
     expect(Object.keys(a)).toEqual(['1', '2', '3']);
-    // (they step out of the radius and in again, the body no longer counts as one: the alarm stands, nobody new joins)
-    for (const d of [520, 480, 700, 495]) a = homeAlarm(a, [u(1, d), u(2, d), u(3, d), u(4, 400)], false, 500, 1500);
+    a = homeAlarm(a, [u(1, null), u(2, 50), u(3, 50)], false); // (1 halts on the way, or is out of sight; help is near: it still stands)
     expect(Object.keys(a)).toEqual(['1', '2', '3']);
-    // (out of sight, the last place not seen: still there as far as we know)
-    a = homeAlarm(a, [{ ...u(1, 495), d: -1 }, u(2, 495), u(3, 495)], false, 500, 1500);
-    expect(Object.keys(a)).toEqual(['1', '2', '3']);
-    // (1 is dead or its place is seen empty: not in the list; 2 is seen beyond the forecast distance; 3 stays)
-    a = homeAlarm(a, [u(2, 1600), u(3, 495)], false, 500, 1500);
-    expect(Object.keys(a)).toEqual(['3']);
-    expect(homeAlarm(a, [], false, 500, 1500)).toEqual({});
+    a = homeAlarm(a, [u(2, null, true), u(3, 50), u(5, 90)], false); // (1 dead, 2 turned away, 5 joins them)
+    expect(Object.keys(a)).toEqual(['3', '5']);
+    expect(homeAlarm(a, [], false)).toEqual({});
   });
 });
 
 describe('two capitals close to one another', () => {
-  // (960 m apart, as on the smallest map: the enemy's base lies within homeM of ours)
+  // (960 m apart, as on the smallest map: the enemy's base is a short march from ours)
   const near: LabPlace[] = [{ id: 'w', pos: { x: 420, z: 400 }, kind: 'town', owner: 0 }, { id: 'e', pos: { x: 780, z: 400 }, kind: 'town', owner: 1 }];
   const small = labMap({ id: 'lab_near60', width: 1200, depth: 800, capitals: [{ x: 120, z: 400 }, { x: 1080, z: 400 }], places: near, roads: [], rivers: [] });
   const war = (enemy: V2): { world: World; inp: ReturnType<typeof forceInput> } => {
@@ -131,6 +134,103 @@ describe('what an option costs, and what is inside the line', () => {
     expect(hit({ x: 1850, z: 1480 })).toBe(false);
     expect(hit({ x: 1500, z: 1480 })).toBe(true);
     expect(hit({ x: 1500, z: 2100 })).toBe(false);
+  });
+  it('the capital rings when a body marches on it and is there before help, and not when it stands, when the line lies between, or when a group is near', () => {
+    const rings = (at: V2, moving: boolean, guard: boolean): boolean => {
+      const world = emptyMatch(data, map, places, 1, 300, 1).world;
+      const f = world.factions[0];
+      for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+      if (guard) body(world, 0, 'infantry', { x: 160, z: 1500 }, 15);
+      thinkGroups(world, f);
+      thinkForce(world, f);
+      body(world, 1, 'infantry', at, 10);
+      for (const u of world.units.values()) if (u.owner === 1) { u.moving = moving; u.heading = Math.PI; }
+      thinkForce(world, f);
+      return f.command.homeThreat.alert;
+    };
+    expect(rings({ x: 700, z: 1500 }, true, false)).toBe(true);
+    expect(rings({ x: 700, z: 1500 }, true, true)).toBe(false);
+    expect(rings({ x: 700, z: 1500 }, false, false)).toBe(false);
+    expect(rings({ x: 2450, z: 1500 }, true, false)).toBe(false);
+  });
+  it('who is on the march to the axis is in the price, who marches past it or stands as far off is not', () => {
+    const at = (moving: boolean, heading: number): number => {
+      const world = emptyMatch(data, map, places, 1, 300, 1).world;
+      const f = world.factions[0];
+      for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 1600, z }, 15);
+      body(world, 1, 'infantry', { x: 2450, z: 1500 }, 10);
+      thinkGroups(world, f);
+      thinkForce(world, f);
+      body(world, 1, 'infantry', { x: 3880, z: 1470 }, 30);
+      for (const u of world.units.values()) if (u.owner === 1 && u.pos.x > 3000) { u.moving = moving; u.heading = heading; }
+      return east(forceInput(world, f)).enemy;
+    };
+    const still = at(false, 0);
+    expect(at(true, Math.PI)).toBeGreaterThan(still); // (west, onto the axis)
+    expect(at(true, 0)).toBeCloseTo(still, 5); // (away from it)
+  });
+  it('a direction the player insists on stays with the effort that carries it out, though another option comes nearer to his point', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    body(world, 1, 'infantry', { x: 2450, z: 1500 }, 10);
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    f.directive = { kind: 'offensive', axis: { x: 2600, z: 1500 }, line: null, issuedAt: world.time, manual: true, forced: true };
+    const first = thinkForce(world, f);
+    expect(first).not.toBeNull();
+    const op = f.forcePlan!.op!;
+    expect(op).toBeTruthy();
+    expect(f.forcePlan!.meant).toEqual({ at: world.time, option: op.option.id });
+    f.directive = { ...f.directive, axis: { x: 100, z: 2900 } }; // (his point as far from it as it can lie: the same order all the same)
+    expect(forceInput(world, f).prefer).toEqual({ option: op.option.id, force: true });
+    f.directive = { ...f.directive, issuedAt: world.time + 1 }; // (a new order is read anew)
+    expect(f.forcePlan!.meant!.at).not.toBe(f.directive.issuedAt);
+  });
+  it('a place nobody owns is an objective while a body of his stands at it, and a place to walk into when he is gone', () => {
+    const neutral: LabPlace[] = [places[0], { id: 'mid', pos: { x: 2300, z: 1500 }, kind: 'town', owner: -1 }, { id: 'east', pos: { x: 2600, z: 1500 }, kind: 'town', owner: 1 }];
+    const m2 = labMap({ id: 'lab_mid60', width: 6000, depth: 3000, capitals: [{ x: 60, z: 1500 }, { x: 5940, z: 1500 }], places: neutral, roads: [], rivers: [] });
+    const see = (n: number): ReturnType<typeof forceInput> => {
+      const world = emptyMatch(data, m2, neutral, 1, 300, 1).world;
+      for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+      body(world, 1, 'infantry', { x: 2290, z: 1480 }, n);
+      body(world, 1, 'infantry', { x: 2700, z: 1480 }, 15);
+      thinkGroups(world, world.factions[0]);
+      thinkForce(world, world.factions[0]);
+      return forceInput(world, world.factions[0]);
+    };
+    expect(see(12).options.some((o) => o.id === 2 && !o.forward)).toBe(true);
+    const empty = see(0);
+    expect(empty.options.some((o) => o.id === 2 && !o.forward)).toBe(false);
+    expect((empty.takes ?? []).some((t) => t.id === 2)).toBe(true);
+  });
+  it('who walks in across the line has broken in, and is out again when he goes back; a line drawn over men who did not move is no break-in', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    body(world, 1, 'infantry', { x: 1850, z: 1480 }, 10);
+    const his = [...world.units.values()].filter((u) => u.owner === 1);
+    const go = (x: number): void => his.forEach((u, i) => { u.pos.x = x + (i % 5) * 14; });
+    const hit = (): boolean => forceInput(world, f).stretches.some((s) => s.id >= 0 && s.attacked);
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    expect(hit()).toBe(false);
+    go(1500);
+    expect(hit()).toBe(true);
+    expect(hit()).toBe(true); // (he stays inside until he goes, dies, or the line lies behind him)
+    go(1850);
+    expect(hit()).toBe(false);
+    // (the line forward of him, he where he was at the last look: the ledger knows him at that place and not as one who came in)
+    go(1500);
+    for (const u of his) f.forcePlan!.enemyAt![u.id].p = { x: u.pos.x, z: u.pos.z };
+    expect(hit()).toBe(false);
+    // (known all along, only too far from any stretch for the ledger until the line came near: no break-in; never seen before and found there: one)
+    f.forcePlan!.enemyAt = {};
+    f.forcePlan!.far = his.map((u) => u.id);
+    expect(hit()).toBe(false);
+    f.forcePlan!.enemyAt = {};
+    f.forcePlan!.far = [];
+    expect(hit()).toBe(true);
   });
   it('a body that stands forward before our line is offered as a smaller blow; nobody forward, none', () => {
     const fw = (inp: ReturnType<typeof forceInput>) => inp.options.filter((o) => o.forward);

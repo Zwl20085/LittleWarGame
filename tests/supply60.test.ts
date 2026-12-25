@@ -683,7 +683,7 @@ describe('posture, works and the eye (stage D remainder)', () => {
   it('feedHit ignores the last stretch before the supply point', () => {
     const { world } = field();
     line(world, 0, 2000, 700, 900);
-    line(world, 1, 1300, 760, 840, 20);
+    line(world, 1, 1800, 200, D - 20, 40); // (across the feed, a neck left at the north edge: interdicted)
     thinkGroups(world, world.factions[0]);
     world.spatial.rebuild(world.aliveUnits);
     updateSupplyField(world, 0);
@@ -692,6 +692,7 @@ describe('posture, works and the eye (stage D remainder)', () => {
     expect(m).toBeDefined();
     const end = m.route[m.route.length - 1];
     expect(feedHit(world, 0, { x: end.x + 40, z: end.z })).toBe(false);
+    expect(feedHit(world, 0, m.route[0])).toBe(true); // (at the other end of the same route it is a threat to the feed)
     expect(feedHit(world, 0, null)).toBe(false);
   });
   it('a work regains ammunition from a stock on linked ground and pays for it in SP', () => {

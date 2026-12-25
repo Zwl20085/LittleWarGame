@@ -15,6 +15,7 @@ import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tact
 import { disperse, displacement } from '../tacticsFire';
 import { TACTICS } from '../tacticsTable';
 import { antiTankNear, avoidTank } from '../tacticsThreat';
+import { nearestTrenchSlot, slotOf } from '../trenchSlots';
 import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import { segDist } from '../works';
@@ -151,11 +152,26 @@ const lieLow: Proposer = {
 /** Taking a place and in its circle: it shelters inside it, or not at all (a house beyond it gives the place up). */
 const takenCircle = (c: Ctx): Circle | null => (c.task?.purpose === 'take' && c.inside && dist(c.area.a, c.area.b) < 1 ? { pos: c.area.a, r: c.area.depthM } : null);
 
+/** The nearest finished bay free in the ground a squad holds, when it is out of one and can run (pinned: crawl) to it: better than any house or hole. */
+function ownBayNear(c: Ctx): V2 | null {
+  const { world, u } = c;
+  if (c.task?.purpose !== 'hold' || u.def.kind !== 'infantry' || !mayRunToBay(c) || slotOf(world, u)) return null;
+  const s = nearestTrenchSlot(world, u.pos.x, u.pos.z, u.owner, u.moraleState === 'pinned' ? REFLEX.pinnedReachM : REFLEX.coverReachM);
+  return s && inArea(s.pos, c.area) && !goalLost(u, s.pos, 1) && !c.act?.lost.some((q) => dist(q, s.pos) < 10) ? s.pos : null;
+}
+const mayRunToBay = (c: Ctx): boolean => !c.u.fixed && !c.housed && !c.crossing && !c.u.mounted && !c.goes;
+
+/** Shot at short of its trench: on into it. */
+const bay: Proposer = {
+  by: 'survive.bay', kind: 'survive',
+  propose: (c) => { const p = c.hit ? ownBayNear(c) : null; return p && want({ ...p }, 'status.toCover', 7); },
+};
+
 const shelter: Proposer = {
   by: 'survive.shelter', kind: 'survive', live: true,
   propose: (c) => {
     if (c.crossing && c.passing) forgetShelling(c.world, c.u);
-    if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u))) return null;
+    if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u)) || ownBayNear(c)) return null;
     if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, takenCircle(c));
     const a = asked(c.u, () => takeShelter(c.world, c.u, takenCircle(c)));
     return a && want(a.to, a.status, 7, ['broken']);
@@ -219,4 +235,4 @@ const out: Proposer = {
   },
 };
 
-export const SURVIVE: readonly Proposer[] = [rout, rally, retire, fallBack, shelter, beatenZone, tank, cover, out, lieLow];
+export const SURVIVE: readonly Proposer[] = [rout, rally, retire, fallBack, bay, shelter, beatenZone, tank, cover, out, lieLow];

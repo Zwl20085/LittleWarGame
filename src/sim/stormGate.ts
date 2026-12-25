@@ -18,10 +18,7 @@ export const STORM_GATE = {
   approachCap: CROSSING.squad.stormApproachCap,
 } as const;
 
-/**
- * Who storms a capital: `of` names it, null = nobody. The fronts that named it went with the front structure and no
- * battle group's attack does yet (docs/CUTOVER_6.md, the list of behaviours without a counterpart).
- */
+/** Who storms a capital: `of` names it, null = nobody. Set to the units of a group that attacks one (groups/storms.ts, by groups/command6.ts). */
 export const STORM: { of: ((world: World, u: Unit) => boolean) | null } = { of: null };
 
 /** Is `u` under the storm's rule at a crossing? */

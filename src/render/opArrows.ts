@@ -141,11 +141,12 @@ const PART_GRID_M = 20;
  * as the force plan committed to it (`Faction.forcePlan`), read from its memory and the register only:
  *   the arms          one broad arrow along the way of each arm, from its entry to the objective (`op.option`)
  *   first echelon     a thin solid arrow from each group with an `attack:` task of the operation to its ground
+ *                     (a pincer's: to its arm's break-in only)
  *   second echelon    a long-dashed arrow from each group with an `exploit:` or `feed:` task to its ground
  *   shoulders         a line along the ground of each `shoulder:` task
  *   sealed pocket     in place of a pincer's two arms: a closed ring with ticks toward the enemy inside
  */
-function routesOf(f: Faction): Route[] {
+export function routesOf(f: Faction): Route[] {
   const m = f.forcePlan;
   const o = m?.op?.option;
   if (!m || !o) return [];
@@ -175,7 +176,17 @@ function routesOf(f: Faction): Route[] {
     const part: Route['part'] | null = kind === 'attack' ? 'first' : kind === 'exploit' || kind === 'feed' ? 'second' : kind === 'shoulder' ? 'shoulder' : null;
     if (!part) continue;
     const mid = { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 };
-    let pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(mid)];
+    let to = mid;
+    if (o.kind === 'envelop' && op.phase !== 'sealed' && part !== 'shoulder' && !op.meet) {
+      // (a group of a pincer's arm goes round by its arm: its arrow leads to the break-in, and from there the broad one tells
+      // the way; a straight arrow to the junction would run through the middle of the enemy)
+      const second = key.split(':')[2] === '1';
+      const entry = (second ? o.entry2 : o.entry) ?? o.entry;
+      const joint = o.axis[o.axis.length - 1];
+      if (Math.hypot(g.centre.x - joint.x, g.centre.z - joint.z) <= Math.hypot(entry.x - joint.x, entry.z - joint.z)) continue;
+      to = entry;
+    }
+    let pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(to)];
     if (part === 'shoulder') {
       // a short bracket: the line of the shoulder with both ends turned toward the corridor (the operation's entry)
       const [p, q] = pts;

@@ -3,6 +3,8 @@ import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
 import { areaKey, battleRecords, finalizeBattleLog } from '../src/sim/events';
 
+const RUN_S = 240;
+
 function run(seconds: number): ReturnType<typeof createMatch> {
   const match = createMatch(loadGameData(), {
     mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true,
@@ -16,7 +18,9 @@ function run(seconds: number): ReturnType<typeof createMatch> {
 
 describe('battle-event log', () => {
   it('records fights and captures consistently, and is reproducible', () => {
-    const a = run(150);
+    // (240 s: with the small army of the tests the opening takes the free places first. The sides come together step by step, and the first
+    // fight begins between 80 and 175 s: seeds 5, 7 and 11)
+    const a = run(RUN_S);
     const w = a.world;
     const log = w.battle;
     expect(log.engagements.length + log.openEng.size).toBeGreaterThan(0);
@@ -33,7 +37,7 @@ describe('battle-event log', () => {
     expect(areaKey(w, o.pos)).toBe(o.id);
     finalizeBattleLog(w);
     expect(log.openEng.size).toBe(0);
-    const b = run(150);
+    const b = run(RUN_S);
     finalizeBattleLog(b.world);
     expect(JSON.stringify(battleRecords(b.world.battle))).toBe(JSON.stringify(battleRecords(log)));
   }, 300000);

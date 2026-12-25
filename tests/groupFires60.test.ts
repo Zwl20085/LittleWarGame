@@ -91,6 +91,85 @@ describe('where the guns stand', () => {
   });
 });
 
+describe('a gun stands where it has work', () => {
+  const open = (): void => { const near = w.frontInfo[0].enemyDist[0]; w.frontInfo[0].enemyDist[0] = 400; onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; }); };
+  it('arrived, with nobody known in reach, it looks for a place of its area from which one is; else it stays', () => {
+    open();
+    const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
+    const { us, g } = guns(s, -330);
+    g.task = task('support', { a: at(f, -330, -20), b: at(f, -330, 20), depthM: 100 }, { supports: s.id });
+    run(2);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post!;
+    run(5);
+    expect(b.post).toBe(post);
+    const range = us[0].primary!.range * FIRE.reach;
+    const foe = put('infantry', 0, 0, 1);
+    foe.pos = { x: post.x + range + 25, z: post.z };
+    w.visibleTo[0].add(foe.id);
+    put('infantry', 0).pos = { x: foe.pos.x - 90, z: foe.pos.z };
+    run(3);
+    expect(b.post).not.toBe(post);
+    expect(dist(b.post!, foe.pos)).toBeLessThanOrEqual(range);
+  });
+  it('a post with an enemy in range is kept when the plan lays the area anew for the same group; with nobody there it is not', () => {
+    open();
+    const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
+    const { g } = guns(s, -150);
+    const foes = enemies();
+    run(2);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post;
+    const moved = { a: at(f, -300, -20), b: at(f, -300, 20), depthM: 60 };
+    g.task = { ...g.task!, area: moved, revision: 1 };
+    run(2);
+    expect(b.post).toBe(post);
+    for (const u of foes) u.hp = 0;
+    run(2);
+    expect(inArea(b.post!, moved)).toBe(true);
+  });
+  it('on flat ground it takes the nearest place, and leaves it when enemy ground comes near', () => {
+    open();
+    const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
+    const { us, g } = guns(s, -150);
+    g.task = task('support', { a: at(f, -150, -150), b: at(f, -150, 150), depthM: 40 }, { supports: s.id });
+    run(3);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post!;
+    const c = us.reduce((q, u) => ({ x: q.x + u.pos.x / us.length, z: q.z + u.pos.z / us.length }), { x: 0, z: 0 });
+    expect(dist(post, c)).toBeLessThan(20);
+    // (enemy ground within reach of the middle of the area, not of its ends)
+    const info = w.frontInfo[0];
+    onTestFinished(() => { w.frontInfo[0] = info; });
+    const cell = 20;
+    const nx = Math.ceil(w.terrain.width / cell);
+    const nz = Math.ceil(w.terrain.depth / cell);
+    const enemyDist = new Float32Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) enemyDist[j * nx + i] = 60 + 2 * Math.hypot((i + 0.5) * cell - post.x, (j + 0.5) * cell - post.z);
+    w.frontInfo[0] = { ...info, enemyDist, nx, nz, cell };
+    run(2);
+    expect(b.post).not.toBe(post);
+    expect(inArea(b.post!, g.task.area)).toBe(true);
+    expect(dist(b.post!, post)).toBeGreaterThan(30);
+  });
+  it('of two places that reach alike it takes the height a gun crew sees from', () => {
+    open();
+    const h = w.terrain.heights;
+    const was = h.slice();
+    onTestFinished(() => { h.set(was); });
+    const top = at(f, -150, 60);
+    for (let j = 0; j < w.terrain.nz; j++) for (let i = 0; i < w.terrain.nx; i++) {
+      const d = Math.hypot(i * w.terrain.cell - top.x, j * w.terrain.cell - top.z);
+      if (d < 150) h[j * w.terrain.nx + i] += 25 * (1 - d / 150);
+    }
+    const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
+    const { g } = guns(s, -150);
+    g.task = task('support', { a: at(f, -150, -90), b: at(f, -150, 90), depthM: 40 }, { supports: s.id });
+    run(1);
+    expect(dist(fireBoard(me).batteries[0].post!, top)).toBeLessThan(45);
+  });
+});
+
 describe('a battery that is answered', () => {
   const setup = (): { us: Unit[]; g: BattleGroup; s: BattleGroup } => {
     w.frontInfo[0].enemyDist[0] = 400;
@@ -191,7 +270,7 @@ describe('fires for the supported group', () => {
     const s = group('infantry', [put('infantry', -60)], task('attack', strip(60, 20), { axis: [at(f, 0), at(f, 60)], go: true }), 'moving');
     const { us, g } = guns(s, -430);
     g.task = task('support', { a: at(f, -430, -20), b: at(f, -430, 20), depthM: 80 }, { supports: s.id });
-    const gun = put('howitzer', 110, 0, 1);
+    const gun = put('howitzer', 150, 0, 1);
     run(3);
     const b = fireBoard(me).batteries[0];
     const before = { ...b.post! };
@@ -202,7 +281,7 @@ describe('fires for the supported group', () => {
     for (const u of us) u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) };
     run(6, heard);
     expect(live('counterBattery')).toBeUndefined(); // heard, not seen
-    put('infantry', 20);
+    put('infantry', 60);
     run(6, heard);
     expect(live('counterBattery')).toBeDefined();
     expect(fireBoard(me).counterFirst).toBe(true);

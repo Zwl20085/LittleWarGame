@@ -1,8 +1,10 @@
 import type { MusterRules } from '../data/types';
 import { capitalGates, capitalTownRadius, clearOfRoad, openGround, type CapitalGate } from './capitalGates';
 import { CONVOY } from './convoy';
+import { bodiesOf } from './groups/battleGroups';
 import { FORMATION, formationKindOf, formationOf } from './formationTable';
 import type { NavGrid } from './nav';
+import { setOpeningBody } from './openingBodies';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
@@ -35,6 +37,8 @@ export const OPENING = {
   reachPasses: 3,
   /** Line units take the lattice points ahead of the centre: key = distance − bias × along-facing. */
   forwardBias: 0.7,
+  /** Lane between two bodies (battle groups) of the line, × the interval. */
+  laneShare: 0.5,
   /** Lattice points kept this far outside the capital's built-up radius (m). */
   townMarginM: 15,
   /** Commander: this far behind its formation's rear edge (m). */
@@ -72,6 +76,8 @@ interface Field {
   /** A point on the gate road beyond the gate (armour forms up on and beside it). */
   readonly road: V2;
   readonly radius: number;
+  /** The gate's muster field, and the way out: recruits form up there, so the bodies stand beyond it. */
+  readonly gate?: { readonly field: V2; readonly out: V2 };
 }
 
 /** Placed spots: a flat list (a few hundred per faction at most; checked by bounding distance). */
@@ -103,6 +109,8 @@ interface Ctx {
   readonly exit: V2;
   readonly roadClear: number;
   readonly spots: Spots;
+  /** The middles of the bodies placed so far, of every way out: two ways may share a stretch of country. */
+  readonly mids: { readonly body: string; readonly at: V2; readonly facing: number; readonly r: number; /** Its number on its way out. */ readonly nth: number }[];
 }
 
 /** Ground test for `u` at p: own nav passable, no house, connected to the exit; foot off roads and outside the town. */
@@ -199,7 +207,7 @@ function deployFaction(world: World, f: Faction): void {
   const m = world.data.rules.muster;
   const c: Ctx = {
     world, f, hq: city.hq, townR: capitalTownRadius(world, city), exit: city.exit,
-    roadClear: m?.field_road_clear_m ?? OPENING.roadClearM, spots: new Spots(),
+    roadClear: m?.field_road_clear_m ?? OPENING.roadClearM, spots: new Spots(), mids: [],
   };
   const movers: Unit[] = [];
   for (const u of [...world.unitsOf(f.id)].sort((a, b) => a.id - b.id)) {
@@ -210,9 +218,19 @@ function deployFaction(world: World, f: Faction): void {
   const fields = assignFields(world, f, m, movers);
   const n = fields.length;
   const onWay = (role: Role, k: number): Unit[] => movers.filter((u) => roleOf(u) === role && fieldIdx(n, u) === k);
+  fields.forEach((fd, k) => placeBodies(c, fd, onWay('line', k)));
+  // THE ENGINEERS STAND BEHIND THE BODIES THEY WILL BELONG TO, one each while they last (every way's first body, then the second ones).
+  // (All of them stood at the middle way out: a group's engineer was up to 640 m from it, and the group's middle nowhere near its squads)
+  const behind = [...c.mids].sort((p, q) => p.nth - q.nth);
+  const engineers = behind.length > 0 ? movers.filter((u) => u.def.id === 'engineer') : [];
+  engineers.forEach((u, i) => {
+    const b = behind[i % behind.length];
+    const back = b.r + formationOf(u).lateralM / 2;
+    setPos(c, u, roundBody(c, u, b.at, b.facing + Math.PI, back) ?? spotNear(c, u, b.at), b.facing);
+    if (i < behind.length) setOpeningBody(u, b.body); // (its body's: by nearness alone it could join the neighbour, and the neighbour's come here from 145 m)
+  });
   fields.forEach((fd, k) => {
-    placeBlock(c, fd, [...onWay('line', k)], OPENING.forwardBias);
-    placeBlock(c, fd, [...onWay('support', k)], -OPENING.forwardBias);
+    placeBlock(c, fd, onWay('support', k).filter((u) => !engineers.includes(u)), -OPENING.forwardBias);
     placeBlock(c, fd, [...onWay('battery', k)], -OPENING.forwardBias); // its own block: wider intervals, behind the support
     placeBlock(c, { ...fd, centre: fd.road }, [...onWay('armour', k)], 0);
   });
@@ -244,6 +262,15 @@ const fieldIdx = (n: number, u: Unit): number => { const k = WAY_OF.get(u) ?? -1
 /** Hex-lattice block radius of n units at interval L (m). */
 const blockRadius = (n: number, L: number): number => Math.sqrt((Math.max(1, n) * L * L * 0.866) / Math.PI);
 
+/** The block of one body of `n` line units cut into battle groups: its radius, and the step from one body's middle to the next (m). */
+const bodyRoom = (n: number, L: number): { bodies: number; r: number; step: number } => {
+  const bodies = bodiesOf('infantry', n);
+  const r = blockRadius(Math.ceil(n / bodies), L);
+  return { bodies, r, step: 2 * r + L * OPENING.laneShare };
+};
+/** Radius of a field that `n` foot units stand on body by body (m). */
+const fieldRadius = (n: number, L: number): number => { const b = bodyRoom(n, L); return b.bodies > 1 ? blockRadius(b.bodies, b.step) : b.r; };
+
 /**
  * One field per way out: the gate nearest its bearing, each gate once while gates last
  * (greedy over the smallest bearing differences); without muster rules or gates, the map's vanguard points.
@@ -264,7 +291,7 @@ function assignFields(world: World, f: Faction, m: MusterRules | undefined, move
   return ways.map((s, k) => {
     const foot = movers.filter((u) => fieldIdx(n, u) === k && (roleOf(u) === 'line' || roleOf(u) === 'support'));
     const L = Math.max(FORMATION.infantry.lateralM, ...foot.map((u) => formationOf(u).lateralM));
-    const r = blockRadius(foot.length, L);
+    const r = fieldRadius(foot.length, L);
     const gi = pick[k];
     if (gi < 0) return vanguardField(world, f, k, s, r);
     const nth = share.get(gi) ?? 0;
@@ -278,7 +305,7 @@ function gateField(g: CapitalGate, s: V2, r: number, m: MusterRules, nth: number
   const side = nth === 0 ? 0 : (nth % 2 === 1 ? 1 : -1) * Math.ceil(nth / 2) * 2.2 * r;
   const centre = { x: g.field.x + g.out.x * r * OPENING.outShare - g.out.z * side, z: g.field.z + g.out.z * r * OPENING.outShare + g.out.x * side };
   const along = m.field_min_m + r;
-  return { centre, facing: headingTo(centre, s), road: { x: g.pos.x + g.out.x * along, z: g.pos.z + g.out.z * along }, radius: r };
+  return { centre, facing: headingTo(centre, s), road: { x: g.pos.x + g.out.x * along, z: g.pos.z + g.out.z * along }, radius: r, gate: { field: g.field, out: g.out } };
 }
 
 function vanguardField(world: World, f: Faction, k: number, s: V2, r: number): Field {
@@ -306,6 +333,53 @@ function placeBlock(c: Ctx, fd: Field, units: readonly Unit[], bias: number): vo
     reach *= OPENING.reachGrow;
   }
   for (const u of left) setPos(c, u, spotNear(c, u, fd.centre), fd.facing);
+}
+
+/**
+ * The line units of a way, BATTLE GROUP BY BATTLE GROUP, each on ground of its own: the bodies' middles on a coarse lattice
+ * round the field centre, the forward ones first, each where the ground has room for all of it; then the squads round their middle.
+ * (One block for all, cut into groups afterwards, gave groups that stood among each other, their middles as little as 36 m apart.)
+ */
+function placeBodies(c: Ctx, fd: Field, units: readonly Unit[]): void {
+  if (units.length === 0) return;
+  const L = Math.max(...units.map((u) => formationOf(u).lateralM));
+  const room = bodyRoom(units.length, L);
+  const fx = Math.cos(fd.facing);
+  const fz = Math.sin(fd.facing);
+  const key = (p: V2): number => dist(p, fd.centre) - OPENING.forwardBias * ((p.x - fd.centre.x) * fx + (p.z - fd.centre.z) * fz);
+  const beyond = (p: V2): boolean => !fd.gate || (p.x - fd.gate.field.x) * fd.gate.out.x + (p.z - fd.gate.field.z) * fd.gate.out.z >= room.r;
+  // (a lattice finer than the step: broken ground leaves few points of a coarse one, and the step is asked for between the bodies)
+  const reach = Math.max(OPENING.reachMinM, fd.radius * OPENING.reachShare) * OPENING.reachGrow;
+  const spotsTo = (r: number): V2[] => lattice(fd.centre, fx, fz, L, r).sort((p, q) => key(p) - key(q));
+  const near = spotsTo(reach);
+  for (let k = 0; k < room.bodies; k++) {
+    const body = units.slice(Math.round((k * units.length) / room.bodies), Math.round(((k + 1) * units.length) / room.bodies));
+    const ground = (o: V2): V2[] => lattice(o, fx, fz, L, room.r + L / 2).filter((p) => c.spots.clear(p, formationOf(body[0]).minGapM) && standable(c, body[0], p, true)).sort((p, q) => dist(p, o) - dist(q, o));
+    const fits = (o: V2): boolean => beyond(o) && c.mids.every((m) => dist(m.at, o) >= room.step - 1e-6) && standable(c, body[0], o, true) && ground(o).length >= body.length;
+    const mid = near.find(fits) ?? spotsTo(reach * OPENING.reachGrow).find(fits);
+    if (!mid) { placeBlock(c, fd, body, OPENING.forwardBias); continue; } // (no room for it as a body: as before, and dealt by where it stands)
+    const name = `${c.f.id}:${fd.centre.x}:${fd.centre.z}:${k}`;
+    c.mids.push({ body: name, at: mid, facing: fd.facing, r: room.r, nth: k });
+    for (const u of fill(c, body, ground(mid), fd.facing)) setPos(c, u, spotNear(c, u, mid), fd.facing);
+    for (const u of body) setOpeningBody(u, name);
+  }
+}
+
+/**
+ * Ground for `u` at the edge of the body at `at`: behind it (`dir`) if it can stand there, else as little round its side as the ground asks, then a
+ * step farther out. (Looked for round the point behind it, with a town or a wood there, it was found up to 286 m from its body.)
+ */
+function roundBody(c: Ctx, u: Unit, at: V2, dir: number, r: number): V2 | null {
+  const gap = formationOf(u).minGapM;
+  for (let d = r; d <= 2 * r; d += gap / 2) {
+    const n = Math.ceil((Math.PI * d) / (gap / 2));
+    for (let k = 0; k <= n; k++) for (const side of k === 0 || k === n ? [1] : [1, -1]) {
+      const a = dir + (side * k * Math.PI) / n;
+      const p = { x: at.x + Math.cos(a) * d, z: at.z + Math.sin(a) * d };
+      if (c.spots.clear(p, gap) && standable(c, u, p, true)) return p;
+    }
+  }
+  return null;
 }
 
 /** Hex lattice points (rows across the facing) within `reach` of `o`. */

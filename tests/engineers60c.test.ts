@@ -206,7 +206,7 @@ describe('the HQ blows a bridge', () => {
     const c = Math.cos(s.angle);
     const sn = Math.sin(s.angle);
     const out = (k: number, side: number): V2 => ({ x: s.x + c * k - sn * side, z: s.z + sn * k + c * side });
-    for (const u of w.aliveUnits) if (dist(u.pos, s) < 900 || dist(u.pos, w.hqPos(0)) < DEMOLITION.ai.capitalM + 50) { if (u.owner !== 0) u.hp = 0; }
+    for (const u of w.aliveUnits) if (dist(u.pos, s) < 900 || dist(u.pos, w.hqPos(0)) < 950) { if (u.owner !== 0) u.hp = 0; }
     w.spatial.rebuild(w.aliveUnits);
     const mine = spawn(0, 'infantry', out(s.length / 2 + 40, 0));
     const foes: Unit[] = [];
@@ -228,11 +228,16 @@ describe('the HQ blows a bridge', () => {
     expect(onlySupplyRoute(w, f, s, ends.near, ends.far)).toBe(true);
     expect(demolitionVerdict(w, f, s.id, ownerAt, false)).toBe('none');
     expect(demolitionVerdict(w, f, s.id, ownerAt, true)).toBe('relax');
-    // The capital under threat: now it goes.
+    // A lone raider near the capital is no reason. (Was: any known enemy within 900 m of it opened the bridge. The threat is
+    // now the force plan's one answer, homeThreat.alert, like for every other reader of it.)
     const raider = spawn(1, 'infantry', { x: w.hqPos(0).x + 200, z: w.hqPos(0).z });
-    expect(demolitionVerdict(w, f, s.id, ownerAt, false)).toBe('blow');
+    expect(demolitionVerdict(w, f, s.id, ownerAt, false)).toBe('none');
     raider.hp = 0;
     w.spatial.rebuild(w.aliveUnits);
+    // The capital under threat: now it goes.
+    f.command.homeThreat.alert = true;
+    expect(demolitionVerdict(w, f, s.id, ownerAt, false)).toBe('blow');
+    f.command.homeThreat.alert = false;
     expect(demolitionVerdict(w, f, s.id, ownerAt, false)).toBe('none');
     table.altRouteM = alt;
     o.owner = was.owner;

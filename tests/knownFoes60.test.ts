@@ -3,6 +3,8 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { threatsOf } from '../src/sim/defenceTable';
 import { knownFoes } from '../src/sim/knownFoes';
+import { forceInput } from '../src/sim/groups/forcePlanInput';
+import { newPlanMemory, type PlanMemory } from '../src/sim/groups/forcePlan';
 import { lookSectors, sectorsOf, type Sector } from '../src/sim/sectors';
 import { SECTORS } from '../src/sim/sectorTable';
 import { Ground } from '../src/sim/terrain';
@@ -202,5 +204,32 @@ describe('the line at contact', () => {
     go(false);
     look();
     expect(at(600).shiftM).toBeLessThan(-200);
+  });
+});
+
+describe('the plan reads the same knowledge (forceInput: the ledger and the home alarm)', () => {
+  /** A wood round `c`: who stands in it is seen only from close by. */
+  const wood = (c: V2): void => {
+    const t = world.terrain;
+    const ground = t.groundAt.bind(t);
+    (t as { groundAt: (x: number, z: number) => number }).groundAt = (x, z) => (Math.hypot(x - c.x, z - c.z) < 30 ? Ground.Forest : ground(x, z));
+  };
+  const plan = (): PlanMemory => { look(); const m = (f().forcePlan ??= newPlanMemory()); forceInput(world, f(), m); return m; };
+
+  it('the ledger keeps who went out of sight in a wood within somebody\'s radius; the same place in the open, seen empty, strikes him', () => {
+    for (const hidden of [true, false]) {
+      world = emptyMatch(data, def, places, 1, 300, 1).world;
+      (world.config as { infoMode: string }).infoMode = 'fog';
+      blind();
+      body(0, { x: 1870, z: 800 }, 10); // (away from the towns: their watch sees into a wood too)
+      const [foe] = body(1, { x: 2000, z: 800 }, 1);
+      foe.lastFiredAt = -1e9;
+      see([foe]);
+      expect(plan().enemyAt?.[foe.id]).toBeDefined();
+      blind();
+      if (hidden) wood({ ...foe.pos });
+      shift([foe], 1500);
+      expect([hidden, !!plan().enemyAt?.[foe.id]]).toEqual([hidden, hidden]);
+    }
   });
 });

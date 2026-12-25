@@ -210,12 +210,8 @@ export function rearDeep(world: World, f: number, p: V2, depth: number): boolean
   return depthFrom(world, f, EXACT) >= depth;
 }
 
-/** Is `p` behind faction `f`'s line (report_depth_m inside its ground), or where a report already tracks infiltrators? */
-export function inRear(world: World, f: Faction, p: V2): boolean {
-  const r = infilRules(world);
-  if (rearDepth(world, f, p) >= r.report_depth_m) return true;
-  return bookOf(f).list.some((rep) => dist(rep.pos, p) < r.report_match_m);
-}
+/** Is `p` behind faction `f`'s line (report_depth_m inside its ground)? */
+export const inRear = (world: World, f: Faction, p: V2): boolean => rearDepth(world, f, p) >= infilRules(world).report_depth_m;
 
 interface Cluster { seed: V2; sx: number; sz: number; v: number; ids: number[] }
 
@@ -240,7 +236,9 @@ export function reportInfiltrators(world: World): void {
         if (!exact) { anchorDistances(world, m.pos, EXACT); exact = true; }
         deepGround = depthFrom(world, f.id, EXACT) >= r.report_depth_m;
       }
-      const deep = deepGround || bookOf(f).list.some((rep) => dist(rep.pos, m.pos) < r.report_match_m);
+      // (WHO IS REPORTED STAYS SO WHILE HE IS ON OUR GROUND, he and nobody else. Before, whoever came within report_match_m of a report was
+      // in it, and the report moved with them: from two squads that crossed a corner it went over to a whole army on its own side of the map)
+      const deep = deepGround || (bookOf(f).list.some((rep) => rep.ids.includes(m.id)) && rearDeep(world, f.id, m.pos, 1));
       if (!deep) continue;
       // (6.0 battle groups: every unit is a line unit by the old marks; who is through is read from where our groups hold)
       if (throughLine(world, f.id, m.pos)) seen[f.id].push(m);

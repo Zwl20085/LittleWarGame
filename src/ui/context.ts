@@ -1,6 +1,8 @@
 import type { GameRenderer } from '../render/renderer';
 import type { Command, CommandBus } from '../sim/commands';
 import type { Match } from '../sim/sim';
+import type { BarrageForecast } from '../sim/fireMission';
+import type { FireShape } from '../sim/fireTable';
 import type { DirectiveKind } from '../sim/types';
 import type { V2 } from '../sim/vec';
 
@@ -37,6 +39,8 @@ export interface GameContext {
   mode: InputMode;
   hudHidden: boolean;
   issue(cmd: Command): void;
+  /** What a barrage of this shape would do, from the simulation itself (`done` may come some frames later, or not at all while a question is open). */
+  barrageForecast(shape: FireShape, done: (f: BarrageForecast) => void): void;
   toast(text: string, severity?: 'info' | 'warn' | 'alert'): void;
   openPanel: string | null;
   /** 3.0 camera modes (ui/cameraControls.ts); absent in attract mode. */

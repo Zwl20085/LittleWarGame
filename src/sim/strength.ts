@@ -16,12 +16,13 @@ export const unitValue = (u: Unit): number => (isCommander(u.def) ? 0 : (u.def.c
  * Nothing sighted there = 0: works alone are not reported through the fog.
  */
 export function strengthAt(world: World, f: number, at: V2, r: number): number {
-  const crews = new Set(world.forts.filter(isBuiltIn).map((w) => w.occupant));
+  let crews: ReadonlySet<number | null> | null = null; // (asked for only where somebody is known: most places asked about are empty)
   let units = 0;
   let seen = false;
   for (const u of world.spatial.queryOwners(at.x, at.z, r, hostileMask(world, f))) {
     if (u.hp <= 0 || !world.knows(f, u)) continue;
     seen = true;
+    crews ??= new Set(world.forts.filter(isBuiltIn).map((w) => w.occupant));
     if (!crews.has(u.id)) units += unitValue(u);
   }
   if (!seen) return 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OpArrows } from '../src/render/opArrows';
+import { OpArrows, routesOf } from '../src/render/opArrows';
 import type { OpOption } from '../src/sim/groups/forcePlan';
 import type { Faction } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -35,5 +35,13 @@ describe('the player is told of the HQ\'s pincer on the map', () => {
     const arms = shape({ option, phase: 'assault' });
     expect(shape({ option, phase: 'sealed' })).not.toBe(arms);
     expect(shape({ option, phase: 'assault', meet: { arm: 0, at: { x: 500, z: 1500 } } })).not.toBe(arms);
+  });
+
+  it('a group of an arm points at its arm\'s break-in, not through the enemy to the junction; past the break-in the broad arrow tells the way', () => {
+    const g = (id: number, x: number, z: number) => ({ id, members: [id], centre: { x, z }, task: { kind: 'attack', byPlayer: false, area: { a: { x: 900, z: 900 }, b: { x: 900, z: 900 }, depthM: 100 } } });
+    const f = { ...side({ option, phase: 'assault' }), groups: { list: [g(1, -400, 900), g(2, -400, 900), g(3, 700, 700)] } } as unknown as Faction;
+    (f as unknown as { forcePlan: { given: Record<number, string> } }).forcePlan.given = { 1: 'attack:100000:0', 2: 'attack:100000:1', 3: 'attack:100000:0' };
+    const thin = routesOf(f).filter((r) => r.part === 'first').map((r) => r.opRoute.at(-1));
+    expect(thin).toEqual([{ x: 0, z: 0 }, { x: 0, z: 1800 }]);
   });
 });

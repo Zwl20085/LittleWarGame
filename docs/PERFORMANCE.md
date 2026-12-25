@@ -3177,3 +3177,28 @@ First what gives the same war to the last digit (the determinism tests and a rep
 8. **Single peaks:** `planDemolition` with `junctionsOn`, trucks that all look for a mission in one tick. **Supply field:** 9 % on Two Wings.
 
 The percentages are what each part costs now, not a promised gain. Measure again on the tree after the deletion, on a quiet machine, before the first change.
+
+### Items 1 to 4 done (2026-12-25, tree after the deletion)
+
+The war is the same to the last digit: a hash of units, orders, groups, forts, bridges and dice, taken every 10 ticks over 300 s, agrees before
+and after on the generated medium map (four sides, seed 7) and on Two Wings (seed 0), and the determinism tests pass. No bridge fell in either
+run, so the exits were also compared with a fresh reckoning after each of 117 random cuts and repairs on three maps (480 looks): no difference.
+
+Measured as above (war seed 7, minutes 4 to 8, about 1200 units, 4801 ticks), before and after in turn on a machine that other jobs kept busy.
+Trust the shares more than the milliseconds.
+
+| | Before | After |
+|---|---|---|
+| CPU per tick without the profiler: mean / p99 | 34.8 / 146 ms | 27.8 / 119 ms |
+| Ticks over 30 ms of CPU | 1406 | 1167 |
+| Profiled time per tick: mean / p99 | 35.0 / 134 ms | 30.5 / 114 ms |
+| Profiled ticks over 100 ms | 212 | 91 |
+| `yieldsAtDeck` with `decksBy` | 6.1 % | 1.5 % |
+| Input of the force plan | 17.0 % | 12.9 % |
+| `stepGroups` (in it `member`) | 6.1 % (2.2 %) | 4.9 % (0.8 %) |
+| Exits of a besieged capital | 0.5 % | 0 |
+
+- **Exits** are read again when a bridge they go over is cut, or when one that was cut at the last reading is open again (it may be the
+  shorter way). Shells on a deck, charges and repairs under way no longer count.
+- **Next in the order stands item 5:** ticks 0 to 3 of a second still cost 60 to 100 ms, the others about 20. The input of the force plan is
+  still the greatest cause of ticks over 60 ms. Garbage is unchanged at 8 %.

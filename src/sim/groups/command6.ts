@@ -1,4 +1,5 @@
 import { unlinkedZoneSites } from '../econZones';
+import { STORM } from '../stormGate';
 import { isCutOff } from '../supplyState';
 import { thinkTransport } from '../transportjobs';
 import type { Faction } from '../types';
@@ -15,6 +16,7 @@ import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
 import { thinkGroupWorks } from './groupWorks';
 import { stepRaids } from './raidInput';
+import { stormsCapital } from './storms';
 
 /**
  * 6.0 THE ONE ENTRY OF THE COMMAND STRUCTURE FOR A SIDE (docs/ARCHITECTURE_6.md, sections 5 and 6).
@@ -34,6 +36,7 @@ import { stepRaids } from './raidInput';
 export function thinkCommand6(world: World, f: Faction): void {
   if (!f.alive) return;
   EXEC_HOOKS.cut = groupCut;
+  STORM.of = stormsCapital;
   thinkGroups(world, f);
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkDirective(world, f);

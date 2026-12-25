@@ -1,6 +1,7 @@
 import { playerTasksOf } from '../sim/commands/groups';
 import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
 import type { BattleGroup, GroupTaskKind } from '../sim/groups/contracts';
+import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard } from './dom';
 import { lang, t } from './i18n';
@@ -18,6 +19,15 @@ export { groupLabel as groupName } from './labels';
 const ORDER: Record<GroupTaskKind | 'own' | 'none', number> = { own: 0, attack: 1, exploit: 2, breakout: 3, take: 4, raid: 5, pin: 6, hold: 7, block: 8, screen: 9, garrison: 10, support: 11, reserve: 12, withdraw: 13, none: 14 };
 export const SECTIONS = (Object.keys(ORDER) as (keyof typeof ORDER)[]).sort((a, b) => ORDER[a] - ORDER[b]);
 export const sectionOf = (g: Pick<BattleGroup, 'task'>): string => (g.task?.byPlayer ? 'own' : g.task && g.task.kind in ORDER ? g.task.kind : 'none');
+
+/** The side's commanders: how many of how many, and the seconds until the next one comes (null: nobody is missing; 0 or less: his time is up, he waits for his price). Null: no commanders in this war. */
+export function staffLine(world: World, side: number): { n: number; all: number; due: number | null } | null {
+  const f = world.factions[side];
+  const staff = f && registerOf(f).staff;
+  if (!staff) return null;
+  const next = staff.due.length > 0 ? Math.min(...staff.due) : null;
+  return { n: staff.seen, all: staff.seen + staff.due.length, due: next === null ? null : Math.ceil(next - world.time) };
+}
 
 /**
  * 6.0 battle groups, the player's side (docs/ARCHITECTURE_6.md section 5): the list of his groups with strength, state
@@ -105,11 +115,17 @@ export class GroupsPanel {
     const m = this.ctx.mode;
     const picking = m.kind === 'groupTask' ? `${m.groupId}:${m.task}` : '';
     const sel = this.selected !== null ? gs.find((g) => g.id === this.selected) : undefined;
-    const sig = JSON.stringify([sel ? this.facts(sel) : '', lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
+    for (const g of gs) if (g.commanderId !== undefined) this.led.add(g.id);
+    const staff = staffLine(w, this.ctx.playerId);
+    const sig = JSON.stringify([staff, sel ? this.facts(sel) : '', lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     this.el.innerHTML = '';
     this.el.append(h('div', { class: 'title small' }, t('group.title'), h('span', { class: 'num draw-n' }, String(gs.length))));
+    if (staff) {
+      const { n, all, due } = staff;
+      this.el.append(h('div', { class: `small num ${due === null ? '' : 'draw-warn'}` }, due === null ? t('group.staff', { n, all }) : due <= 0 ? t('group.staffPay', { n, all }) : t('group.staffDue', { n, all, t: fmtTime(due) })));
+    }
     if (gs.length === 0) this.el.append(h('div', { class: 'small' }, t('group.none')));
     // by task: the player's own commands first (open), then what the HQ gave, each part folded with its count
     const parts = new Map<string, BattleGroup[]>();

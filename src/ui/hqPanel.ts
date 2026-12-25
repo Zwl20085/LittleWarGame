@@ -1,6 +1,7 @@
 import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
+import { homeArrival, type HomeArrival } from '../sim/homeguard';
 import type { OrderKind } from '../render/orderLines';
 import type { Directive, DirectiveKind, Faction } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
@@ -31,6 +32,8 @@ export const DIRECTIVE_TONE = Object.fromEntries(DIRECTIVES.map((d) => [d.kind, 
 const PLACED = new Set<DirectiveKind>(['offensive', 'defend', 'fortify']);
 /** Game seconds the opening briefing stays up (unless dismissed or a directive is given). */
 const BRIEFING_S = 150;
+/** Game seconds the line about an enemy army on its way outlasts the last look that saw it march. */
+const ARRIVAL_KEEP_S = 12;
 /** Name of the settlement nearest `p` (for axis / line captions). */
 function placeNear(w: World, p: V2): string {
   let best = '';
@@ -98,12 +101,16 @@ export class HqPanel {
       this.ctx.mode = { kind: 'normal' };
       return;
     }
-    this.ctx.issue({ type: 'setDirective', kind, ...this.forceFlag() });
+    this.ctx.issue({ type: 'setDirective', kind, ...this.forceFlag() }); // (the same one again keeps the direction already named: commands/directive.ts)
+    this.sent = { kind, at: this.ctx.match.world.time };
     this.ctx.toast(t('dir.issued', { dir: t(`dir.${kind}`) }));
     this.briefingDone = true;
     this.ctx.mode = PLACED.has(kind) ? { kind: 'directive', directive: kind } : { kind: 'normal' };
     this.cmdSig = '';
   }
+
+  /** The last directive he gave here, and when. */
+  private sent: { kind: DirectiveKind; at: number } | null = null;
 
   /** `force` for a setDirective: the toggle's state once used (unset = the re-issue-within-30-s rule). */
   forceFlag(): { force?: boolean } {
@@ -115,12 +122,24 @@ export class HqPanel {
     const f = this.ctx.match.world.factions[this.ctx.playerId];
     if (!f || this.ctx.spectator) return;
     this.forceOn = !this.forceOn;
+    // (what he has ordered since the panel last heard from the simulation counts: in a pause it hears nothing)
     const d = f.directive;
-    if (d.manual && d.kind !== 'advance') {
-      this.ctx.issue({ type: 'setDirective', kind: d.kind, ...(d.axis ? { axis: { ...d.axis } } : {}), ...(d.line ? { line: { a: { ...d.line.a }, b: { ...d.line.b } } } : {}), force: this.forceOn });
-    }
+    const kind = this.sent && this.sent.at >= d.issuedAt ? this.sent.kind : d.manual ? d.kind : null;
+    if (kind && kind !== 'advance') this.ctx.issue({ type: 'setDirective', kind, force: this.forceOn });
     this.ctx.toast(t(this.forceOn ? 'dir.forceOn' : 'dir.forceOff'));
     this.cmdSig = '';
+  }
+
+  /** The enemy army on its way to our capital. Kept for ARRIVAL_KEEP_S when it halts for a moment, its time running on: the line does not blink. */
+  private come: { a: HomeArrival; at: number } | null = null;
+  private arrival(w: World): HomeArrival | null {
+    if (this.ctx.spectator) return null;
+    // (in our ground alone: on the line both armies face each other's capitals all the time)
+    const field = this.ctx.match.frontView ?? this.ctx.match.front;
+    const now = homeArrival(w, this.ctx.playerId, (p) => field.ownerAt(p) === this.ctx.playerId);
+    if (now) this.come = { a: now, at: w.time };
+    else if (this.come && (w.time - this.come.at > ARRIVAL_KEEP_S || w.time < this.come.at)) this.come = null;
+    return this.come && { ...this.come.a, etaS: Math.max(0, this.come.a.etaS - (w.time - this.come.at)) };
   }
 
   /** The input controller placed the directive's axis / line (the command is already issued). */
@@ -201,17 +220,19 @@ export class HqPanel {
     const op = d.forced ? (f as { forcePlan?: PlanMemory }).forcePlan?.op : null;
     const opEnemy = op ? op.option.enemy + (op.option.kind === 'envelop' ? op.option.enemy2 ?? 0 : 0) : 0;
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active]);
+    const come = this.arrival(w);
+    const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active, eta, come?.units]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
     this.command.append(h('div', { class: 'hq-head' },
       h('span', { class: 'hq-title' }, t('hq.supreme')),
       h('span', { class: 'hq-sub' }, t('dir.title'))));
-    if (home?.active) {
-      const hq = w.hqPos(this.ctx.playerId);
-      this.command.append(h('button', { class: 'hq-row k-defend alert', title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(hq.x, hq.z) },
-        h('span', { class: 'hq-kind' }, t('hq.home'))));
+    if (home?.active || come) {
+      const at = come ? come.at : w.hqPos(this.ctx.playerId);
+      this.command.append(h('button', { class: 'hq-row k-defend alert', title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(at.x, at.z) },
+        h('span', { class: 'hq-kind' }, t('hq.home')), come ? h('span', { class: 'hq-obj' }, t('hq.arrival', { n: come.units, t: fmtTime(eta) })) : null));
     }
     if (forcedRatio !== null) {
       // (the answer to a forced directive: the ratio the operation went with, as a warning and never a refusal)

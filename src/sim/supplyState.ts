@@ -2,7 +2,7 @@ import { nearestStock } from './settlements';
 import { removeUnit } from './damage';
 import { readCell, supplyField, type Pocket, type SupplyField } from './supplyField';
 import { missionsOf } from './supplyMission';
-import { capitalRoute, feedRouteIn, routeDist } from './supplyNet';
+import { capitalRoute, feedRouteIn } from './supplyNet';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -227,6 +227,22 @@ const postureOn = (): boolean => statesOn() && SUPPLY_AB.posture;
 /** The share of its rate a unit is handed ammunition at (convoy.handOver): STRETCHED half. */
 export const supplyRefillMul = (u: Unit): number => (postureOn() && supplyLevel(u) === 1 ? SUPPLY_STATE.stretchedRefill : 1);
 
+/** The point of a route nearest to `p`: how far `p` is from it, and how much of the route is left from there to its end. */
+function nearestOnRoute(route: readonly V2[], p: V2): { d: number; toEnd: number } {
+  let best = { d: Infinity, toEnd: 0 };
+  let after = 0;
+  for (let i = route.length - 1; i > 0; i--) {
+    const a = route[i - 1];
+    const b = route[i];
+    const len = dist(a, b);
+    const t = len > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (len * len))) : 0;
+    const d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.z + (b.z - a.z) * t - p.z);
+    if (d < best.d) best = { d, toEnd: after + (1 - t) * len };
+    after += len;
+  }
+  return best;
+}
+
 /**
  * The defender's reader (defence.ts, one hook in the threat level): the enemy body whose head is at `head` stands on a
  * feed route of ours that the field already calls interdicted or cut. Such a threat is SERIOUS whatever its size: the
@@ -237,10 +253,10 @@ export function feedHit(world: World, f: number, head: V2 | null): boolean {
   if (!postureOn() || !head) return false;
   for (const m of missionsOf(world, f).values()) {
     if (m.trace === 0 || m.route.length < 2) continue;
-    // (not the last neckLookM before the supply point: an enemy there is the mission's own front, not a threat to its feed)
-    let n = m.route.length;
-    for (let left: number = SUPPLY_NET.neckLookM; n > 2 && left > 0; n--) left -= dist(m.route[n - 1], m.route[n - 2]);
-    if (routeDist(n === m.route.length ? m.route : m.route.slice(0, n), head) <= SUPPLY_STATE.feedThreatM) return true;
+    // (not who stands before the last neckLookM up to the supply point: that is the mission's own front, not a threat to its feed.
+    // Judged by the part of the route NEAREST to him: cutting that end off and measuring to the rest left him within feedThreatM of it)
+    const at = nearestOnRoute(m.route, head);
+    if (at.d <= SUPPLY_STATE.feedThreatM && at.toEnd > SUPPLY_NET.neckLookM) return true;
   }
   return false;
 }

@@ -65,7 +65,7 @@ So each mechanism ships with an AI user and a player control in the same change.
     `standMid`): forward to `followM` behind the second most forward of our free fighting units in
     its lane, never nearer the nearest known enemy than `standOffM`, at most `maxFwdM`, in bounds
     of at least `fwdStepM` (no waiting time between them; units that only march through do not count); back when the enemy is at the line
-    and nobody of ours is within `backSlackM` of it. Coverage in the sim (`frontCoverage`) is
+    and nobody of ours is within `backSlackM` of it: to our foremost man, once he stands. Coverage in the sim (`frontCoverage`) is
     measured on the stand lines while the switch is on.
   - *Depth.* Only the screen stands on the line. Strength above it (the threat's `desired`) is a
     **local reserve** per block of `reserveSpan` sectors (at most `reserveMaxPerBlock` squads,
@@ -723,8 +723,8 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 
 10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
-   10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). The new structure is not measured yet; the war before the release is
-   to be read in 5-minute windows.
+   10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
+   any change to the structure, and nothing is tuned for it before that round.
 
 ## 9. Risks
 
@@ -733,3 +733,91 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
   startup stutter and the 48-voice sound cap seen in 5.1 are not yet solved.
 - Map generation changes (rivers, cities, coast) invalidate existing saved maps and many tests.
 - The AI must use every new tool, or the player wins by using what the AI ignores.
+
+## 10. Pacts in wars of three and four sides (accepted 2026-12-25, being built)
+
+Wanted by the owner (2026-12-25): the weak sides may unite against the strong one; who is ally and who is enemy may change during a
+war, but how often is strictly limited. Two sides and 2v2: no pact layer runs, results stay the same to the last digit. This is not the
+cure for armies that stay at home on four sides (the home alarm is mended by itself, before this).
+
+**One layer above the plan** (`src/sim/pacts.ts`). It owns `world.hostile`, which today is written once (`world.ts:128`) and read by
+everything. Plan, groups and units keep asking `isHostile` and know nothing of pacts. State is plain data on the world, judged at a fixed
+tick for all sides in order of number, without dice; the player's answers go through the command queue. Each pair of sides is in one of
+three states: *war*, *pact*, *notice* (the pact has been ended, the troops go home).
+
+**When a pact is made.** Each side judges with what IT knows: its own worth; of another the greater of the known foes (`knownFoes`) and
+its share of places held (public, as in the HUD) x its own worth per place. Let S be the strongest, r = `FORCE.minRatio` (1.6, what the
+plan needs to begin an attack at all). A and B may join when, in the eyes of both,
+S >= r x A and S >= r x B: he could beat each of them singly. Of the groups that may, the SMALLEST that S cannot beat (S < r x the sum)
+unites; if none is enough, the largest the limits allow, for against one who beats all others together a pact is needed most. There is
+at most one pact, always against S; a third weak side is taken in while S could still beat the pact as it is. So the weak never
+gang up on the weak, and S never belongs to one.
+
+**When it ends.** The reason is gone with a margin: S could no longer beat any member singly even at 0.8 x r, or a member has itself become
+the strongest. Before the limit has run out this is not even asked.
+
+**The hard limit**, the same for HQs and player, one block `diplomacy` in `docs/data/rules.json` (values to be judged in the lab):
+
+| constant | start | meaning |
+|---|---|---|
+| `pact_min_s` | 300 | a pact cannot be ended earlier |
+| `rejoin_s` | 300 | after its end the same two sides cannot join again for so long |
+| `change_every_s` | 300 | a side earns the right to one change per 300 s, and keeps at most two |
+| `changes_max` | 4 | changes per side in the whole war |
+
+Entering and leaving are one change each FOR EVERY SIDE CONCERNED, and a change happens only if each of them has the right to it. Leaving
+one pact to enter another at once therefore costs two. A pact is entered only with two changes left of `changes_max`, so nobody is caught in one.
+The only exception, free and not counted: a member, or S, is out of the war. An offer that was refused is made again only when S or the other
+members have changed, or the ratio S : pact has risen by a further 0.2; the same applies to an offer the player refused.
+No flicker follows from three things together: the limit, the margin, and `rejoin_s` for the same pair.
+
+**What it gives.** No fighting between members: their common front vanishes from the line by itself (`sectorLine.frontCells` asks
+`isHostile`), its groups are free for the plan. Sightings are shared, as in 2v2. The common enemy: S goes first in the plan's order of
+targets (`forcePlanInput.ts`, "whose place", today the WEAKEST opposite us; this is one term, and it reads the pact layer's answer
+"whom first"). Each member keeps its own economy, supply, places; a place belongs to who took it. Joint attacks at agreed times are left
+out: whether S is beaten without them is a lab question for later.
+
+**The end without a shot in the back.** (1) *Notice*: both are told first, with the reason. Still no fire; sharing of sightings stops.
+(2) The LINE counts the other as an enemy at once (a second question, `opposes(a, b)` = war or notice, asked only where the line is cut and
+faced). Each plan then deals its groups to its own ground again, by the same tasks as always; supply trucks and raiders behind his
+line are called home. (3) War begins when no unit of either stands on the other's ground (nearest held place), not before 30 s (time to
+man the line) and at the latest after 90 s. Who is still there then walks home under safe conduct: he neither shoots at the former partner nor
+is hurt by him, and takes no place, until he is off that ground, for 90 s more at most. The other's mines do him no harm for the same time.
+
+**Victory** stays one side's own: the last one standing. When S is out the notice begins by itself, uncounted, also with three members; two sides alone can make no pact. So the last war is always fought out, and nobody wins together. 2v2 stays as is.
+
+**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). HQ automatic: he joins like the others, with a
+message naming the reason ("III has 1.9 x your strength; with II you are 1.1 x his") and can leave at the next allowed moment. HQ
+off: he is asked; no answer is no. A small panel at the places bar: a line between allied sides, the reason, the time until it may
+be ended, changes left. He may offer a pact himself, to a side that by ITS knowledge would accept (else the refusal says why). He is
+warned early when he is S: from 0.8 x of the condition on, "II and IV may unite against you"; and at once when they have. A drawn arrow
+or fire order against an ally is refused with that reason; standing ones are laid down when the pact is made.
+
+**Places that assume the table never changes** (read 2026-12-25):
+
+| where | what goes wrong | what is done |
+|---|---|---|
+| `sim.ts` `checkElimination` | the war ends as won when all still alive are allies | ask the table of the set-up (2v2 or none), not the pact |
+| `sim.ts` `updateVisibility` | sharing depends on `teams === '2v2'`; shared `lastSeen` entries are ONE object in both maps, and out of 2v2 they are written in place | share for any pact; copy the entries; at a new pact strike the ally's units from the memory |
+| `snapshot.ts` | `hostile` is not sent: the screen (picking, music, colours) keeps the first table | send table and pacts in the slow part |
+| `unitViews.ts:510` | in fog an ally's units are not drawn (he is never in `visibleTo`): so in 2v2 today | draw allies; the 2v2 case is a picture only |
+| `capture.ts` `updateObjective`, `updateHq` | an ally on the same place stops the capture; two allied attackers block each other at a capital | in a pact the one with more progress counts, the other does not disturb |
+| `structures.ts:271` | who enters another side's empty work owns it: also an ally's | only a hostile side's |
+| `combat.ts`, tasks, missions, shells | a target chosen before the pact; shells in the air | strike targets and missions at the change; shells in the air land |
+| `sectors.ts` `lookSectors` | the line is cut every `recutEveryS` only | cut at once at a change; the plan sees stretches merge or vanish by its usual events |
+| `forcePlanInput.ts` operations | an operation against a new ally | ends as "objective gone" by itself (its test asks `isHostile`); same for raids |
+| `minefields.ts`, `wire.ts`, `demolition.ts` | ask at the moment of the event: right in a pact, deadly at its end | safe conduct, above |
+| `rail.ts`, `pontoon.ts`, `supplyField.ts` | ask live; an ally's ground and bridges are open, his depots are not ours | nothing (as in 2v2) |
+| `knownFoes.ts`, `capitalCutOff.ts`, `warFocus.ts`, `hostileMask` | ask live, keep nothing | nothing |
+
+There is no saved game today; the pact state is plain data for the day there is one. Not looked through line by line: the about 60 further
+readers of `hostileMask` in combat and movement; they ask at every call.
+
+**Tests.** No war can exceed the limit: random balances of power, 10,000 looks, every rule above checked after each. Two sides and 2v2: same
+digest with the layer in as without. A pact ended with troops intermingled: nobody hit by the former partner on his way home. Set of
+sides, war, victory: the last side wins alone. Same seed, same pacts.
+**Lab** (three and four sides, frozen copy with pacts on / off): changes per side and war, how long pacts last, the same two sides back and forth
+(should be about none), whether S still wins and how much later, share of squads at the front, fights between members (none).
+
+**Decided** (2026-12-25): nobody leaves early, the player neither; one pact at a time, also on four sides; `changes_max` 4, that is two pacts
+per side and war (4 against 6 is judged in the lab).

@@ -11,6 +11,7 @@ import { setLang, t } from '../src/ui/i18n';
 import { crossings } from '../src/sim/terrainai';
 import { railSecond, railTick } from '../src/sim/rail';
 import { moveTo } from '../src/sim/movement';
+import { queuedRoute, serviceRoutes } from '../src/sim/routeQueue';
 import { Ground } from '../src/sim/terrain';
 import type { Train } from '../src/sim/transportstate';
 import type { Unit } from '../src/sim/types';
@@ -158,6 +159,8 @@ describe('terrain and navigation', () => {
     const s = bridgeSites(w.terrain)[0];
     const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 30));
     moveTo(w, u, at(s, s.length / 2 + 40), true);
+    // (the crossings have just changed: a route by a field somebody used before waits for the route queue, a few ticks)
+    for (let k = 0; k < 100 && queuedRoute(w, u); k++) { w.tick++; serviceRoutes(w); }
     expect(routeUsesSpan(u, s)).toBe(true);
     const dest = { ...u.dest! };
     destroy(w, 0);

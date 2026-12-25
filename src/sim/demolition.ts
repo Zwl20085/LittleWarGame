@@ -415,8 +415,8 @@ export function demolitionVerdict(world: World, f: Faction, i: number, ownerAt: 
   // Its bank to defend: troops of its own at the bridge.
   if (!charged && !holds(world, f.id, s, A.bankM)) return 'none';
   if (attackOver(f, s, ends.near, ends.far)) return charged ? 'relax' : 'none';
-  const capital = enemyNear(world, f.id, world.hqPos(f.id), A.capitalM);
-  if (!capital && onlySupplyRoute(world, f, s, ends.near, ends.far)) return charged ? 'relax' : 'none';
+  // The capital counts as threatened when the force plan says so (an attack on it arrives before the defenders do), not by a radius.
+  if (!f.command.homeThreat.alert && onlySupplyRoute(world, f, s, ends.near, ends.far)) return charged ? 'relax' : 'none';
   const th = bridgeThreat(world, f.id, s, ends.near, ends.far);
   if (th.enemyN >= A.minEnemy && (th.ratio >= A.blowRatio || (th.atSpan && th.ratio >= A.prepareRatio))) return 'blow';
   if (th.enemyN >= A.minEnemy && th.ratio >= A.prepareRatio) return 'prepare';

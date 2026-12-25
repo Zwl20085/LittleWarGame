@@ -123,6 +123,19 @@ describe('5.1 opening deployment', () => {
     }
   });
 
+  it('the engineer of a group stands with it, not with its neighbour or at the far side of a town', () => {
+    for (const seed of [7, 5, 11]) {
+      const w = makeMatch(seed).world;
+      for (const f of w.factions) {
+        thinkGroups(w, f);
+        for (const g of groupsOf(w, f.id).filter((x) => x.kind === 'infantry')) for (const id of g.members) {
+          const u = w.unitAlive(id)!;
+          if (u.def.id === 'engineer') expect(dist(u.pos, g.centre), `seed ${seed} f${f.id} g${g.id}`).toBeLessThan(90);
+        }
+      }
+    }
+  });
+
   it('first 60 s: the army steps off without one crowded gate', () => {
     const m = makeMatch(7);
     const w = m.world;

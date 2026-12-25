@@ -21,6 +21,10 @@ describe('the name of what the plan does', () => {
     expect(planName('advance', memory(op({ through: true })), plan(false)).kind).toBe('offensive');
     expect(planName('advance', memory(op({ again: 1 })), plan(false)).kind).toBe('offensive');
     expect(planName('advance', memory({ ...op(), ...out(true) }), plan(true)).kind).toBe('offensive');
+    // (the next operation after one that ended: still the offensive while it gathers, unless the capital is threatened)
+    expect(planName('advance', memory(op()), plan(false), 'offensive').kind).toBe('offensive');
+    expect(planName('advance', memory({ ...op(), ...out(true) }), plan(false), 'offensive').kind).toBe('defend');
+    expect(planName('advance', memory({}), plan(null), 'offensive').kind).toBe('advance');
     expect(planName('advance', memory({ ...op(), ...out(true) }), plan(false)).kind).toBe('defend'); // (one that only gathers does not hide the alarm)
   });
 

@@ -5,6 +5,7 @@ import { StartGate } from './render/perceptual/startGate';
 import { fogVeilOn } from './render/fogVeil';
 import { CommandBus, type CommandFail } from './sim/commands';
 import { createMatch, step, type Match } from './sim/sim';
+import { barrageForecast } from './sim/fireMission';
 import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
 import type { MatchConfig } from './sim/types';
@@ -98,6 +99,10 @@ export class Game {
       issue(cmd) {
         if (self.host) self.host.issue(config.playerSlot, cmd);
         else self.bus.issue(self.match, config.playerSlot, cmd);
+      },
+      barrageForecast(shape, done) {
+        if (self.host) self.host.forecast(config.playerSlot, shape, done);
+        else done(barrageForecast(self.match.world, self.match.world.factions[config.playerSlot], shape));
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };

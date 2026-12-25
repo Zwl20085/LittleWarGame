@@ -4,6 +4,7 @@ import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
 import { firstCrossing } from '../terrainai';
 import { escortGround, escortLooks, raidUnfinished } from './raidInput';
+import { wayTo } from './wayTo';
 import { rearCall } from './rearAnswer';
 import { PLACE } from './proposePlace';
 import { yields } from '../routTactics';
@@ -116,6 +117,11 @@ export interface ExecView {
   unfinished?(owner: number, area: Area): boolean;
   /** A known enemy inside the area that is behind the group's line, to be hunted (optional: none). */
   intruder?(owner: number, area: Area, facing: number): V2 | null;
+  /** Is there a way for the group to this ground (wayTo.ts; optional: yes)? */
+  way?(g: BattleGroup, area: Area): boolean;
+  /** THE FOOT THAT GOES WITH A TANK GROUP: the fit rifle squads of the infantry groups in the same echelon of the same operation, and why they
+   *  are stopped when every one of those groups is (null: somebody goes on). Null: no such group (optional: none). */
+  foot?(g: BattleGroup): { at: V2[]; stopped: string | null } | null;
   /** A known enemy in nobody's area that this group is to answer (rearAnswer.ts; optional: none). */
   rear?(owner: number, groupId: number): V2 | null;
 }
@@ -138,6 +144,8 @@ export interface GroupExec {
   way?: V2[];
   wp?: number;
   front?: Area | null;
+  /** TANKS DO NOT GO ON ALONE: the ground a tank group has reached, where it stays until the foot of its echelon is up (event). */
+  waits?: V2 | null;
   /** Where the assault set out (the middle of its assembly): the corridor behind the lanes begins here. */
   origin?: V2;
   /** The ground an assault through holds when it is over: its own width on the objective. */
@@ -169,6 +177,8 @@ export interface GroupExec {
   /** The last comparison: its side's fit value and the known enemy's on its strip (for traces). */
   own?: number;
   foe?: number;
+  /** ON THE MARCH, IN CONTACT: how far it had to go when the body was last stopped by fire, how many it was then, and whether it has lost men since without gaining ground (then it is blocked). */
+  halt?: { d: number; n: number; stuck: boolean } | null;
   /** A holding line that cannot hold: seats lost, nothing to send, nowhere to go back to. */
   cannot?: boolean;
   /** By member id. */
@@ -542,6 +552,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
   if (x.phase === 'assault') {
     // (the lanes go when the base stands)
     if (seat.role === 'assault' && x.baseUp === false && x.assembly) return { area: x.assembly, role: seat.role, purpose: 'standBy' };
+    // (the foot is behind: it stands across its way where it is and fires from there)
+    if (seat.role === 'assault' && x.waits) return { area: laneArea(place(x.waits, GROUP_EXEC.areaMaxM), x.dir ?? task.facing, seat.lane, seat.of, 0, GROUP_EXEC.areaMinM), ...same };
     // (through: its lane of the ground it goes for, the second of a lane one ground behind the first)
     if (seat.role === 'assault' && x.front) return { area: laneArea(x.front, x.dir ?? task.facing, seat.lane, seat.of, (seat.rank ?? 0) * 2 * GROUP_EXEC.areaMinM, GROUP_EXEC.areaMinM), ...same };
     if (seat.role === 'assault') return { area: aim ? place(aim, GROUP_EXEC.areaMinM) : laneArea(x.sweep ? task.area : targetOf(x, task), task.facing, seat.lane, seat.of, 0, task.area.depthM), ...same };
@@ -988,6 +1000,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     }
   }
   const stuck = (list: readonly number[]): boolean => { const ms = list.map((id) => view.member(id)).filter((m): m is Member => !!m); return ms.length > 0 && ms.filter((m) => !m.fit || m.stuck).length * 2 >= ms.length; };
+  let footStopped: string | null = null;
   if (x.phase === 'assault') {
     if (assaultIds.length > x.assault0) x.assault0 = assaultIds.length; // (recruits that reached it)
     const lost = (x.assault0 > 0 && assaultIds.length * 2 < x.assault0) || ((x.seats0 ?? 0) > 0 && allIds.length * 2 < x.seats0!);
@@ -1029,6 +1042,18 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         }
       }
     } else if (x.baseUp === false) x.baseUp = true;
+    // TANKS AND FOOT OF ONE ECHELON GO TOGETHER: more than half of the foot is a ground's depth behind the tanks on their way: they stay on
+    // the ground they have; it is up with them (a seat's depth): they go on. The foot waits for nobody. Is the foot stopped, they
+    // say so too (the plan judges an echelon that is stopped as a whole), until it goes on.
+    if (through && ac && g.kind === 'armour') {
+      const foot = view.foot?.(g) ?? null;
+      const dir = x.dir ?? task.facing;
+      const on = (p: V2, q: V2): number => (p.x - q.x) * Math.cos(dir) + (p.z - q.z) * Math.sin(dir);
+      const up = (q: V2, m: number): boolean => foot!.at.filter((p) => on(p, q) >= -m).length * 2 >= foot!.at.length;
+      if (x.waits && (!foot || (foot.at.length > 0 && up(x.waits, GROUP_EXEC.areaMinM)))) { x.waits = null; fresh = true; }
+      else if (!x.waits && foot && !up(ac, GROUP_EXEC.areaMaxM)) { x.waits = { ...ac }; fresh = true; }
+      footStopped = x.waits ? foot?.stopped ?? null : null;
+    } else if (x.waits) { x.waits = null; fresh = true; }
     let reached = false;
     if (through) {
       const lead = assaultIds.filter((id) => x!.seats[id].kind === 'squad');
@@ -1177,14 +1202,25 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   if (fresh || mustered || slid || x.phase !== before) issue(view, g, x, planned ? 'task' : x.phase !== before ? 'phase' : mustered ? 'muster' : slid ? 'slide' : 'event');
   if (!x.areaAt || slid) x.areaAt = { a: { ...task.area.a }, b: { ...task.area.b }, depthM: task.area.depthM };
 
+  // A MARCH STOPPED BY FIRE says so: most of the body in contact, and a loss since then without a seat's depth of ground gained. It is over when the
+  // contact is, or when the body gains ground again.
+  if (x.phase === 'march' && c) {
+    const d = x.legs.slice(x.leg + 1).reduce((n, p, i) => n + dist(x!.legs[x!.leg + i], p), dist(c, x.legs[x.leg]));
+    if (members.filter((m) => m.contact).length * 2 < members.length) x.halt = null;
+    else if (!x.halt || x.halt.d - d >= GROUP_EXEC.areaMinM) x.halt = { d, n: members.length, stuck: false };
+    else if (members.length < x.halt.n) x.halt.stuck = true;
+  } else x.halt = null;
+
   // ---- the state that goes up, with its reason
   const now = view.time;
   const fit = members.filter((m) => m.fit);
   if (view.cut(g)) setState(g, 'cut', 'reason.group.cut', now);
   else if (fit.length === 0) setState(g, 'spent', 'reason.group.broken', now);
-  else if (x.phase === 'march') setState(g, 'moving', 'reason.group.march', now);
+  else if ((x.phase === 'march' || x.phase === 'gather' || x.phase === 'stand') && !bodyIn(view, ids, (m) => inArea(m.pos, areaOf(m))) && view.way?.(g, task.area) === false) setState(g, 'blocked', 'reason.group.noWay', now);
+  else if (x.phase === 'march') setState(g, x.halt?.stuck ? 'blocked' : 'moving', x.halt?.stuck ? 'reason.group.pinned' : 'reason.group.march', now);
   else if (x.phase === 'gather') setState(g, gathered ? 'ready' : 'gathering', gathered ? ((task.echelon ?? 0) > 0 ? 'reason.group.waitsEchelon' : 'reason.group.waitsGo') : 'reason.group.gathers', now);
   else if (x.phase === 'approach') setState(g, 'moving', 'reason.group.passes', now);
+  else if (x.phase === 'assault' && footStopped !== null) setState(g, 'blocked', footStopped, now);
   // (engaged: fire is exchanged; an assault that only walks is moving)
   else if (x.phase === 'assault') setState(g, members.some((m) => m.contact) ? 'engaged' : 'moving', task.byPlayer && EXEC_RULES.playerPresses && x.odds !== undefined && x.odds < 1 ? 'reason.group.outmatched' : 'reason.group.assault', now);
   else if (x.phase === 'return') setState(g, 'moving', 'reason.group.returns', now);
@@ -1264,6 +1300,19 @@ export function worldView(world: World): ExecView {
       return nav.passable(q) ? q : nav.nearestPassable(q, m) ?? q;
     },
     cut: (g) => EXEC_HOOKS.cut?.(world, g) ?? false,
+    foot(g) {
+      const t = g.task;
+      const a0 = t?.axis?.[0];
+      if (!t || t.opId === undefined || !a0) return null;
+      // (the same arm: the parts of one effort share its way)
+      const foot = (world.factions[g.owner].groups?.list ?? []).filter((q) => {
+        const o = q.task;
+        return q.kind === 'infantry' && q.members.length > 0 && !!o?.axis?.[0] && o.opId === t.opId && GOING.has(o.kind) && (o.echelon ?? 0) === (t.echelon ?? 0) && dist(o.axis[0], a0) < 1;
+      });
+      if (foot.length === 0) return null;
+      const at = foot.flatMap((q) => q.members).map((id) => world.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0 && !u.routing && u.def.id === 'infantry').map((u) => u.pos);
+      return { at, stopped: foot.every((q) => q.state === 'blocked' || q.state === 'spent' || q.state === 'cut') ? foot[0].reason : null };
+    },
     enemyNearest(owner, from, area, marginM) {
       let best: V2 | null = null;
       let bd = Infinity;
@@ -1294,6 +1343,7 @@ export function worldView(world: World): ExecView {
       return out.sort((p, q) => p.r - q.r || p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
     rear: (owner, id) => rearCall(world, owner, id),
+    way: (g, area) => wayTo(world, g, area),
     unfinished: (owner, area) => raidUnfinished(world, owner, area),
     prizes(owner, area, defended) {
       const out: { pos: V2; r: number }[] = [];
@@ -1375,7 +1425,17 @@ const partyOf = (u: Unit): number | null => u.order6?.groupId ?? null;
 /** The groups of one side look at their tasks (the caller sets the rate; nothing here depends on it). */
 export function stepGroups(world: World, groups: readonly BattleGroup[]): void {
   GROUP_PARTY.of = partyOf;
-  const view = worldView(world);
+  // (nobody moves, fires or falls while the groups look: each member is read once for the whole look)
+  const base = worldView(world);
+  const read = new Map<number, Member | null>();
+  const view: ExecView = {
+    ...base,
+    member(id) {
+      let m = read.get(id);
+      if (m === undefined) read.set(id, (m = base.member(id)));
+      return m;
+    },
+  };
   for (const g of groups) execGroup(view, g);
 }
 

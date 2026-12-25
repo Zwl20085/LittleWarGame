@@ -46,6 +46,8 @@ export function opNews(world: World, f: Faction): void {
   }
   const op = m.op;
   if (!op) { t.since = -1; t.through = false; return; }
+  // (a pocket that has closed is the same operation going on: its new clock begins nothing)
+  if (op.phase === 'sealed' && t.since >= 0) t.since = op.since;
   if (op.since !== t.since) {
     t.since = op.since;
     t.through = false;

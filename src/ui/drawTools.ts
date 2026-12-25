@@ -3,7 +3,7 @@ import { nextLevel, type Level } from '../sim/orderPriority';
 import { AXIS } from '../sim/commandTable';
 import { layoutDefenceLine, lineSide, templateAvailable, type LineLayout } from '../sim/drawnLines';
 import { attackAxes, DEFENCE_TEMPLATES, DRAWN, polyDist, polyLength, type AttackAxisView, type DefenceTemplate, type DrawnLine } from '../sim/drawnOrders';
-import { barrageForecast, type BarrageForecast } from '../sim/fireMission';
+import type { BarrageForecast } from '../sim/fireMission';
 import { FIRE, FIRE_AB, missionLive, type FireMission, type FireShape } from '../sim/fireTable';
 import { DISPERSION } from '../sim/config';
 import type { V2 } from '../sim/vec';
@@ -364,7 +364,7 @@ export class DrawTools {
       const now = performance.now();
       if (now - this.forecastAt >= PREVIEW_MS) {
         this.forecastAt = now;
-        this.forecast = barrageForecast(w, me, shape);
+        this.ctx.barrageForecast(shape, (f) => { this.forecast = f; });
       }
       d.setPreview({ tool, points: [a], shape, scatterM: DISPERSION.ninetyFiveFactor * (this.forecast?.sigma ?? 0) }, me.color);
       return;
@@ -541,7 +541,7 @@ export class DrawTools {
       lines.map((l) => [l.id, l.state, l.reason, l.built, l.sites, l.engineers.length]),
       axes.map((a) => [a.id, a.state, a.reason, a.force.length]),
       fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto,
-      tool === 'barrage' && this.forecast ? [this.forecast.reach, this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
+      tool === 'barrage' && this.forecast ? [this.forecast.refused, this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
     ]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
@@ -603,8 +603,7 @@ export class DrawTools {
   private barragePanel(): HTMLElement[] {
     const c = this.forecast;
     if (!c) return [h('div', { class: 'small' }, t('draw.hintBarrage'))];
-    if (c.guns === 0) return [h('div', { class: 'small draw-warn' }, t('fail.NO_GUNS'))];
-    if (!c.reach) return [h('div', { class: 'small draw-warn' }, t('fail.OUT_OF_RANGE'))];
+    if (c.refused) return [h('div', { class: 'small draw-warn' }, t(`fail.${c.refused}`))]; // (the words the order would be refused with)
     return [
       h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t('draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
       h('div', { class: 'row small num' }, t('draw.fireRounds', { n: c.rounds, sp: c.sp.toFixed(1) })),

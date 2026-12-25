@@ -222,6 +222,22 @@ describe('6.0 unitAction: fight', () => {
     expect(u.frontageM).toBeUndefined();
   });
 
+  it('a mortar on its way stops for an enemy it can shell, and goes on when he is gone', () => {
+    const m = squad(f, 0, 'mortar', at(f, -150));
+    give(m, 'move', disc(at(f, 0, 200), 30));
+    run(f, 6);
+    const foe = squad(f, 1, 'mg', at(f, 40));
+    squad(f, 0, 'infantry', at(f, -60));
+    run(f, 60, () => m.lastFiredAt > 0);
+    expect(m.act6?.p.by).toBe('fight.gun');
+    expect(m.lastFiredAt).toBeGreaterThan(0);
+    expect(inArea(m.pos, m.order6!.area)).toBe(false);
+    foe.hp = 0;
+    const p = { ...m.pos };
+    run(f, 40);
+    expect(dist(m.pos, p)).toBeGreaterThan(10);
+  });
+
   it('a body on the march does not stop for an enemy that does not shoot at it', () => {
     const u = squad(f, 0, 'infantry', at(f, -100));
     const foe = squad(f, 1, 'infantry', at(f, 40, 55));

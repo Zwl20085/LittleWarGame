@@ -416,17 +416,22 @@ export function beatenGround(world: World, subject: number): { p: V2; r: number 
   return out;
 }
 
-export interface BarrageForecast { /** False: no gun reaches it and there is no post to fire it from; the order would be refused. */ readonly reach: boolean; readonly guns: number; readonly inRange: number; readonly rounds: number; readonly sp: number; readonly sigma: number; readonly seen: boolean }
+export interface BarrageForecast { /** False: no gun reaches it and there is no post to fire it from; the order would be refused. */ readonly reach: boolean; /** Why the order would be refused (null: it would be obeyed). */ readonly refused: FireFail | null; readonly guns: number; readonly inRange: number; readonly rounds: number; readonly sp: number; readonly sigma: number; readonly seen: boolean }
 /** What a player's barrage of this shape would be fired with now (the drawing tool's preview; reads only). */
 export function barrageForecast(world: World, f: Faction, s: FireShape, perGun: number = FIRE.kinds.player.rounds): BarrageForecast {
   const c = centreOf(s);
   let us = (f.command.fire?.batteries ?? []).flatMap((t) => alive(world, t.guns));
   if (us.length === 0) us = world.unitsOf(f.id).filter((u) => eligible(u)).sort((p, q) => dist(p.pos, c) - dist(q.pos, c) || p.id - q.id).slice(0, FIRE.playerGuns);
   const range = us[0]?.primary?.range ?? 0;
-  const inRange = us.filter((u) => dist(u.pos, c) <= u.primary!.range && dist(u.pos, c) >= u.primary!.minRange);
+  const inRange = us.filter((u) => reaches(world, u, c));
   const rounds = (inRange.length > 0 ? inRange : us).reduce((n, u) => n + Math.min(perGun, shellsOf(u)), 0);
   const seen = placeSeen(world, f.id, c);
   const d = inRange.length > 0 ? inRange.reduce((n, u) => n + dist(u.pos, c), 0) / inRange.length : range * 0.8;
-  const reach = inRange.length > 0 || (us.length > 0 && postFor(world, f, c, middle(us), range) !== null);
-  return { reach, guns: us.length, inRange: inRange.length, rounds, sp: rounds * SUPPLY_ECON.heavySp.howitzerRound, sigma: placeSigma(d, seen, false, 0), seen };
+  // (the order's own test, openMission: the gun's arc over the ground counts, not the distance alone)
+  const reach = us.some((u) => reaches(world, u, c)) || (us.length > 0 && postFor(world, f, c, middle(us), range) !== null);
+  // what the order would be refused for, in the order openMission asks
+  const near = us.reduce((n, u) => Math.min(n, dist(u.pos, c)), Infinity);
+  const refused: FireFail | null = us.length === 0 ? 'NO_GUNS' : !us.some((u) => shellsOf(u) > 0) ? 'NO_AMMO'
+    : !clearOfOwn(world, f.id, s, safeM(placeSigma(Math.min(near, range), seen, false, 0))) ? 'TOO_CLOSE' : reach ? null : 'OUT_OF_RANGE';
+  return { reach, refused, guns: us.length, inRange: inRange.length, rounds, sp: rounds * SUPPLY_ECON.heavySp.howitzerRound, sigma: placeSigma(d, seen, false, 0), seen };
 }

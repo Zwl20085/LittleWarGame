@@ -24,9 +24,9 @@ export const initialDirective = (manual: boolean): Directive => ({ kind: 'advanc
  * Set a faction's directive (validated input). A drawn fortify line becomes a permanent fortified
  * zone at once (held by the battle groups).
  */
-export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis: V2 | null, line: { a: V2; b: V2 } | null, manual: boolean, forced = false): void {
+export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis: V2 | null, line: { a: V2; b: V2 } | null, manual: boolean, forced = false, newLine = true): void {
   f.directive = { kind, axis: axis ? { ...axis } : null, line: line ? { a: { ...line.a }, b: { ...line.b } } : null, issuedAt: world.time, manual, forced: manual && forced };
-  if (line) addZoneLine(world, f, line.a, line.b);
+  if (line && newLine) addZoneLine(world, f, line.a, line.b);
   world.note(f.id, `log.directive.${kind}`, {}, 'info');
   // An insisted (forced) directive is a binding order (compliance.ts).
   // (6.0 battle groups: force moves the plan only where a direction is named for an attack, directiveInput.ts; the text says which it is)

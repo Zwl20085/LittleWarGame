@@ -19,7 +19,7 @@ const line = (n: number, perStretch = 1, extra = 0): BattleGroup[] => {
   for (let k = 0; k < extra; k++) out.push(grp(id++, -600, (n * 400) / 2 + k * 30));
   return out;
 };
-const input = (groups: BattleGroup[], stretches: Stretch[], options: OpOption[] = [], o: Partial<PlanInput> = {}): PlanInput => ({ owner: 0, now: 0, groups, stretches, options, bold: 0, worth: () => W, ...o });
+const input = (groups: BattleGroup[], stretches: Stretch[], options: OpOption[] = [], o: Partial<PlanInput> = {}): PlanInput => ({ owner: 0, now: 0, groups, stretches, options, worth: () => W, ...o });
 const kinds = (p: { tasks: Map<number, GroupTask> }): Record<string, number> => { const r: Record<string, number> = {}; for (const t of p.tasks.values()) r[t.kind] = (r[t.kind] ?? 0) + 1; return r; };
 const table = (p: { tasks: Map<number, GroupTask> }): string => [...p.tasks].sort((a, b) => a[0] - b[0]).map(([g, t]) => `${g}:${t.kind}#${t.id}r${t.revision}`).join(' ');
 const mid2 = (a: { a: { x: number; z: number }; b: { x: number; z: number } }) => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
@@ -763,14 +763,14 @@ describe('the force plan: superiority', () => {
 
   it('the form follows from ground and force: a second arm when BOTH arms have their local superiority, with even sides too; refused when one has not', () => {
     const rich = line(7, 1, 34);
-    const p = planForce(input(rich, st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
+    const p = planForce(input(rich, st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)]), newPlanMemory());
     expect(p.main!.option.kind).toBe('envelop');
     expect(p.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
     expect(p.main!.ratio[1]).toBeGreaterThanOrEqual(FORCE.minRatio);
     // sides even on the whole (no boldness): the same choice, because each arm has its superiority at its entry
-    expect(planForce(input(line(7, 1, 34), st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)], { bold: 0 }), newPlanMemory()).main!.option.kind).toBe('envelop');
+    expect(planForce(input(line(7, 1, 34), st(), [env(2 * W, 2 * W), single(1, 3, 2 * W)]), newPlanMemory()).main!.option.kind).toBe('envelop');
     // superior, but only one arm could be fed: the single effort, concentrated
-    const poor = planForce(input(line(7, 1, 6), st(), [env(2 * W, 4 * W), single(1, 3, 2 * W)], { bold: 1 }), newPlanMemory());
+    const poor = planForce(input(line(7, 1, 6), st(), [env(2 * W, 4 * W), single(1, 3, 2 * W)]), newPlanMemory());
     expect(poor.main!.option.kind).toBe('single');
     expect(poor.main!.ratio[0]).toBeGreaterThanOrEqual(FORCE.minRatio);
   });
@@ -778,12 +778,12 @@ describe('the force plan: superiority', () => {
     const groups = line(7, 1, 34);
     const m = newPlanMemory();
     const opts = [env(2 * W, 2 * W)];
-    const p = step(input(groups, st(), opts, { bold: 1 }), m);
+    const p = step(input(groups, st(), opts), m);
     const [a, b] = p.main!.first;
     groups.find((g) => g.id === a[0])!.state = 'done';
-    expect(step(input(groups, st(), opts, { bold: 1, now: 60 }), m).main!.phase).toBe('assault');
+    expect(step(input(groups, st(), opts, { now: 60 }), m).main!.phase).toBe('assault');
     groups.find((g) => g.id === b[0])!.state = 'done';
-    const q = step(input(groups, st(), opts, { bold: 1, now: 90 }), m);
+    const q = step(input(groups, st(), opts, { now: 90 }), m);
     expect(q.main!.phase).toBe('sealed');
     expect(kinds(q).block).toBeGreaterThanOrEqual(2);
     expect([...q.tasks.values()].some((t) => t.kind === 'attack')).toBe(true);
@@ -793,8 +793,8 @@ describe('the force plan: superiority', () => {
     // (the ring was filled behind the spearheads by the second echelon from the go on; it stands)
     expect(blockers.length).toBeGreaterThanOrEqual(2);
     // the pocket is gone (no longer offered): everybody back to the line and the reserve
-    expect(step(input(groups, st(), [], { bold: 1, now: 150 }), m).main).not.toBeNull(); // (not offered: nothing ends)
-    const r = step(input(groups, st(), [], { bold: 1, now: 200, gone: [9] }), m);
+    expect(step(input(groups, st(), [], { now: 150 }), m).main).not.toBeNull(); // (not offered: nothing ends)
+    const r = step(input(groups, st(), [], { now: 200, gone: [9] }), m);
     expect(r.main).toBeNull();
     expect(kinds(r).block).toBeUndefined();
   });

@@ -160,9 +160,9 @@ export function idleEngineer(world: World, u: Unit): boolean {
 }
 
 /**
- * 6.0 command structure: may `u` work at p under its group's task? One that builds or holds: inside its area. An engineer
- * standing by: anywhere (nobody else builds the rear works), and so any of them on a site the deal sent it to (`sent`: groups/groupWorks.ts).
- * On any other purpose it gives the job up.
+ * 6.0 command structure: does the order `u` is under let it be GIVEN work at p? One that builds or holds: inside its area. An engineer
+ * standing by: anywhere (nobody else builds the rear works), and so any of them on a site the player asked for (`sent`).
+ * Read by the deal only (groups/groupWorks.ts): a job once given does not end with the order.
  */
 export function worksAt(u: Unit, p: V2, sent = false): boolean {
   const o = u.order6;

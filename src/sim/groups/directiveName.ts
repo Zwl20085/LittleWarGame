@@ -17,11 +17,12 @@ export const leading = (f: Faction): Directive => (f.directive.manual ? f.direct
 const goal = (o: OpOption): V2 => (o.kind === 'envelop' && o.pocket ? o.pocket : o.axis[o.axis.length - 1]);
 
 /** What the plan is doing, from its state alone. */
-export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForcePlan, 'main' | 'tasks'>): { kind: DirectiveKind; axis: V2 | null } {
+export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForcePlan, 'main' | 'tasks'>, was?: DirectiveKind): { kind: DirectiveKind; axis: V2 | null } {
   const op = m.op;
   // the go was given: a later step of the same operation (through its entry, sealed, once more together) waits for its own go, the operation goes on
   const gone = !!op && (op.phase === 'sealed' || !!op.through || (op.again ?? 0) > 0 || (plan.main?.first ?? []).some((a) => a.some((g) => plan.tasks.get(g)?.go === true)));
-  if (op && gone) return { kind: 'offensive', axis: goal(op.option) };
+  // (one operation follows on another: the side is on the offensive until it has none; it was "defend" for the second the next one needs for its go)
+  if (op && (gone || (was === 'offensive' && !m.out?.homeAlert))) return { kind: 'offensive', axis: goal(op.option) };
   if (m.line) return { kind: 'contract', axis: null };
   if (m.breakIn || (m.inside?.length ?? 0) > 0 || m.out?.homeAlert) return { kind: 'defend', axis: null };
   if (op) return { kind: 'advance', axis: null }; // (still gathering for it)
@@ -32,7 +33,7 @@ export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForceP
 export function nameDirective(world: World, f: Faction, m: PlanMemory, plan: ForcePlan): void {
   const cur = f.directive;
   if (cur.manual || (f.isPlayer && !autoCommandActive(world, f))) return;
-  const n = planName(f.stance?.kind ?? 'advance', m, plan);
+  const n = planName(f.stance?.kind ?? 'advance', m, plan, cur.kind);
   if (cur.kind === n.kind && (cur.axis === null ? n.axis === null : n.axis !== null && dist(cur.axis, n.axis) < 1)) return;
   setDirective(world, f, n.kind, n.axis, null, false);
 }

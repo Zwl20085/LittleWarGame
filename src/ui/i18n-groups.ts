@@ -8,6 +8,7 @@ export const GROUPS_ZH: Record<string, string> = {
   'group.taskTipGuns': '选择后在地图上点击要打击的地点：炮兵群到射程内的阵地就位支援，不会开进该地点',
   'prio.group.hq': '统帅部', 'prio.group.you': '你给战斗群的命令', 'prio.group.line': '你的防御线',
   'hq.forced': '强制 · 兵力比 {ratio} : 1',
+  'hq.arrival': '{n} 支 · 约 {t} 后到', 'group.staff': '指挥官 {n}/{all}', 'group.staffDue': '指挥官 {n}/{all} · 下一位 {t} 后到任', 'group.staffPay': '指挥官 {n}/{all} · 等待兵员任命下一位',
   'hq.forcedWeak': '强制 · 兵力比 {ratio} : 1 ⚠ 兵力不足',
 };
 
@@ -20,5 +21,6 @@ export const GROUPS_EN: Record<string, string> = {
   'group.taskTipGuns': 'Then click the ground to bring under fire: the battery takes post within range of it; it does not go there',
   'prio.group.hq': 'Supreme HQ', 'prio.group.you': 'your order to the group', 'prio.group.line': 'your defence line',
   'hq.forced': 'Forced · ratio {ratio} : 1',
+  'hq.arrival': '{n} units · about {t} away', 'group.staff': 'Commanders {n}/{all}', 'group.staffDue': 'Commanders {n}/{all} · next in {t}', 'group.staffPay': 'Commanders {n}/{all} · manpower short for the next',
   'hq.forcedWeak': 'Forced · ratio {ratio} : 1 ⚠ too weak',
 };

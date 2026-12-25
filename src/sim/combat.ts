@@ -19,6 +19,7 @@ import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
+import { shellTooNear } from './tacticsTarget';
 import { artilleryObserves } from './visionArtillery';
 import { aimAhead, ARTY_AIM, massAim, standScore, steadyWorth } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
@@ -204,6 +205,20 @@ function nearCapital(world: World, t: Unit): boolean {
 
 export function shellWorth(suit: number, housed: boolean, cluster: number): number {
   return suit * (housed ? ARTY.housedExposure : 1) * (0.5 + cluster);
+}
+
+const SC_WORK: Unit[] = [];
+/**
+ * Is somebody we know of in range of indirect-fire unit `u` from `at`, whom it would shell if he stood in sight (selectTarget's
+ * worth of a shell; one on the move counts, he may halt), and with none of ours too near him? The reason for a gun to stand
+ * where it is, and for a post. `share`: of its range.
+ */
+export function workFrom(world: World, u: Unit, at: V2 = u.pos, share = 1): boolean {
+  const w = weaponOf(u);
+  if (!w || w.range <= 0) return false;
+  return world.spatial.queryOwners(at.x, at.z, w.range * share, hostileMask(world, u.owner), SC_WORK).some((t) =>
+    t.hp > 0 && !t.routing && t.behavior !== 'retreat' && t.rail?.stage !== 'aboard' && t.ridingTankId == null && dist(at, t.pos) >= w.minRange && world.knows(u.owner, t)
+    && shellWorth(suitability(w, t), housedIn(world, t) >= 0, clusterBonus(world, t)) >= ARTY.minWorth && !shellTooNear(world, u, w, t));
 }
 
 /** 6.0: harassing fire of a howitzer at a target that stands alone (ARTY_AIM.soloInterval). */

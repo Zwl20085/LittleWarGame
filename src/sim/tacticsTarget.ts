@@ -67,14 +67,17 @@ function friendNear(world: World, u: Unit, t: Unit, r: number): boolean {
   return world.spatial.findOwner(t.pos.x, t.pos.z, r, mask, (o) => o.hp > 0 && o.rail?.stage !== 'aboard') !== null;
 }
 
+/** Do our own stand too near `t` for a shell of `w`? 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts). */
+export function shellTooNear(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
+  const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
+  return friendNear(world, u, t, (w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM) + wider);
+}
+
 /** Score bias for `u` (weapon `w`) engaging `t` (combat.selectTarget hook); VETO = never. */
 export function targetBias(world: World, u: Unit, w: WeaponDef, t: Unit): number {
   let b = 0;
   if (w.fireMode === 'ballistic') {
-    // 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts).
-    const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
-    const safe = (w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM) + wider;
-    if (friendNear(world, u, t, safe)) return VETO;
+    if (shellTooNear(world, u, w, t)) return VETO;
   } else if (w.penetration >= TACTICS.atPenetration && armoured(t)) {
     // Stage E (armourFacing.ts): the flank bonus by the arcs of the hit rule, less a little for a plate the round will hardly defeat.
     if (sidePrefOn()) b += sideShotBias(u, w, t);

@@ -71,8 +71,6 @@ export const DEMOLITION = {
     attackM: 500,
     /** ... or the contracted route of a live axis passes within this of the span's ends (m). */
     routeM: 60,
-    /** The capital counts as threatened with a known enemy this near it (m): then even the only supply route goes. */
-    capitalM: 900,
     /** After a blow the HQ leaves the site alone for this long (s; repairs wait bridgeRepair.delayS besides). */
     cooldownS: 180,
   },

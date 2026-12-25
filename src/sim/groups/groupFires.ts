@@ -1,5 +1,5 @@
 import { goalLost } from '../behaviorUtil';
-import { selectTarget } from '../combat';
+import { selectTarget, workFrom } from '../combat';
 import { endMission, enlist, fireBoard, hqFires, missionOf, openMission, shellsOf, standsAt, stepFire } from '../fireMission';
 import { defSpots, planCounterBattery, prepSpots } from '../firePlan';
 import { FIRE, FIRE_AB, missionLive, type Battery, type FireBoard, type FireMission } from '../fireTable';
@@ -10,6 +10,8 @@ import { hostileMask } from '../spatial';
 import { TACTICS } from '../tacticsTable';
 import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
+import { artilleryOpticsR, bestObservationSpot, heightAdvantageAt } from '../vision';
+import { visionRules } from '../visionRules';
 import type { World } from '../world';
 import { groupById, groupOf, groupsOf } from './battleGroups';
 import { HOLDING, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
@@ -30,7 +32,8 @@ import { inArea, unitTaskOf } from './groupExec';
  * themselves, only what an own unit sees now (observation.shellable). The player's barrage goes over the same board,
  * takes any artillery group, and needs no observer.
  *
- * WHERE THE GUNS STAND: inside the area of the task, at a place from which they reach the supported ground. It is chosen
+ * WHERE THE GUNS STAND: inside the area of the task, at a place from which they reach the supported ground, a known enemy if
+ * there is one, and see far (`layPost`). It is chosen
  * again only on an event: the task changed, the enemy came near, the ground to be reached is out of range from it, or the
  * battery is SHELLED: it has fired from there and shells have come down on it. Then it breaks off the HQ's mission (not the
  * player's: that one is fired first) and goes to another place in the area, a gun displacement (TACTICS.displaceGunM) or
@@ -131,6 +134,9 @@ function forwardFor(world: World, f: Faction, b: FireBoard, t: Battery, sup: Bat
   return null;
 }
 
+/** How far a gun crew sees at `p` through its optics (m): 0 on ground that is no height. */
+const sightFrom = (world: World, id: string, p: V2, look: number): number => (look > 0 ? artilleryOpticsR(visionRules(world.data.rules), id, heightAdvantageAt(world, p.x, p.z, look)) : 0);
+
 /** The place inside the task's area; kept until an event takes its reason away. */
 function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: GroupTask, us: readonly Unit[]): void {
   const cur = missionOf(b, t.mission);
@@ -161,20 +167,33 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
   }
   if (stays && on && underWay(on)) return;
   const same = t.postFor === key;
-  if (old && same && sound(old) && inReach(old) && !hit) return;
+  // (the plan has laid its area anew for the same group: a post with an enemy in range is no worse for that)
+  if (old && !hit && !same && t.postSup === t.supports && clearOf(world, f, old) && workFrom(world, us[0], old, FIRE.reach)) return;
+  const good = !!old && same && sound(old) && inReach(old) && !hit;
+  // (arrived and nobody known in reach, but one in reach of some other place of the area: only then does it look for that place)
+  const span = (dist(task.area.a, task.area.b) + 2 * task.area.depthM) / w.range;
+  const idle = good && us.some((u) => u.setup === 'set') && !workFrom(world, us[0], old, FIRE.reach) && workFrom(world, us[0], old, FIRE.reach + span);
+  if (good && !idle) return;
   const c = { x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, z: us.reduce((n, u) => n + u.pos.z, 0) / us.length };
   const { a, b: e } = task.area;
-  let best: { p: V2; s: number; reach: boolean } | null = null;
+  let best: { p: V2; s: number; reach: number } | null = null;
+  // (the ground in reach first, then a known enemy in reach; then the shortest trip, and what a gun crew sees from up there counts in metres as the trip does: a battery on a height finds its own targets)
+  const optics = visionRules(world.data.rules).artillery.optics_m[us[0].def.id] ?? 0;
   for (const k of [0.5, 0.25, 0.75, 0, 1]) for (const d of [0, -0.6, 0.6]) {
-    const q = standsAt(world, f, toward({ x: a.x + (e.x - a.x) * k, z: a.z + (e.z - a.z) * k }, task.facing, d * task.area.depthM), null);
-    if (!q || !inArea(q, task.area) || (hit && dist(q, old!) < TACTICS.displaceGunM)) continue;
-    const reach = inReach(q);
-    const s = dist(q, c);
-    if (!best || (reach && !best.reach) || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
+    const at = toward({ x: a.x + (e.x - a.x) * k, z: a.z + (e.z - a.z) * k }, task.facing, d * task.area.depthM);
+    for (const x of optics > 0 ? [at, bestObservationSpot(world, at, task.area.depthM / 2, optics)] : [at]) {
+      const q = standsAt(world, f, { x: x.x, z: x.z }, null);
+      if (!q || !inArea(q, task.area) || (hit && dist(q, old!) < TACTICS.displaceGunM)) continue;
+      const reach = (inReach(q) ? 2 : 0) + (workFrom(world, us[0], q, FIRE.reach) ? 1 : 0);
+      const s = dist(q, c) - sightFrom(world, us[0].def.id, q, optics);
+      if (!best || reach > best.reach || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
+    }
   }
+  if (idle && (best?.reach ?? 0) < 3) return;
   t.postFor = key;
+  t.postSup = t.supports;
   t.facing = headingTo(best?.p ?? c, aim);
-  if (!best || (old && sound(old) && !best.reach)) return; // (nowhere better in this area)
+  if (!best || (old && sound(old) && best.reach < 2)) return; // (nowhere better in this area)
   t.post = best.p;
   t.movedAt = world.time;
   t.leaving = old && same ? us.map((u) => u.id) : undefined;

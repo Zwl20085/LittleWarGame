@@ -5,6 +5,7 @@ import { observationRadius } from '../sim/capitalDefence';
 import type { GameContext } from './context';
 import { h, setText } from './dom';
 import { t } from './i18n';
+import { minimapOrders } from './minimapOrders';
 
 /** Bottom-right: minimap and layer toggles. */
 export class MinimapPanel {
@@ -111,6 +112,25 @@ export class MinimapPanel {
     g.restore();
   }
 
+  /** An order's way: a coloured line on a dark one, so that it reads on every ground; an arrow has a head at its end. */
+  private drawPath(g: CanvasRenderingContext2D, pts: readonly { x: number; z: number }[], color: string, arrow: boolean): void {
+    const k = this.scale;
+    const p = pts.map((q) => ({ x: q.x * k, y: q.z * k }));
+    const e = p[p.length - 1];
+    // (the head's direction is that of the last few pixels of the way, not of a last short leg)
+    let i = p.length - 2;
+    while (i > 0 && Math.hypot(e.x - p[i].x, e.y - p[i].y) < 6) i--;
+    const a = Math.atan2(e.y - p[i].y, e.x - p[i].x);
+    for (const [style, width] of [['#1f231e', arrow ? 4 : 3], [color, arrow ? 2.2 : 1.4]] as const) {
+      g.strokeStyle = style;
+      g.lineWidth = width;
+      g.beginPath();
+      p.forEach((q, n) => (n === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+      if (arrow) for (const s of [2.5, -2.5]) { g.moveTo(e.x, e.y); g.lineTo(e.x + Math.cos(a + s) * 6, e.y + Math.sin(a + s) * 6); }
+      g.stroke();
+    }
+  }
+
   /** Standing supreme-HQ orders (the player's; every faction's, thin, when spectating) + front names. */
   private drawOrders(g: CanvasRenderingContext2D): void {
     const w = this.ctx.match.world;
@@ -120,6 +140,9 @@ export class MinimapPanel {
     for (const f of w.factions) {
       if ((!spect && f.id !== this.ctx.playerId) || !f.alive) continue;
       for (const z of f.zones ?? []) this.drawZone(g, z.a, z.b, z.cancelled);
+      const o = minimapOrders(f);
+      for (const l of o.lines) this.drawPath(g, l, ZONE_COLOR, false);
+      for (const r of o.arrows) this.drawPath(g, r.points, r.mine ? '#ffd76a' : f.color, true);
     }
     g.restore();
   }
