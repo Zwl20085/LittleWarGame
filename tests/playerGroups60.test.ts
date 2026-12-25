@@ -12,6 +12,7 @@ import { thinkDirective } from '../src/sim/groups/doctrineInput';
 import { newPlanMemory, type ForcePlan } from '../src/sim/groups/forcePlan';
 import { commanderBonus, COMMANDERS6 } from '../src/sim/groups/groupCommanders';
 import { noteFacts } from '../src/sim/groups/groupFacts';
+import { inArea } from '../src/sim/groups/groupExec';
 import { firingArea } from '../src/sim/groups/groupFires';
 import { dealEngineers, orderSite } from '../src/sim/groups/groupWorks';
 import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
@@ -99,8 +100,11 @@ describe('orders to an artillery group', () => {
     expect([g.state, dist(g.centre, q) < 210]).toEqual(['ready', true]);
     const p = { x: 1700, z: 2300 };
     go('attack', p);
-    run(400, () => { still(); return g.state === 'ready'; });
-    expect(g.state).toBe('ready');
+    // (what is asked is that they stand where he sent them, set up. Not the state: the same enemy is just in range of that post too, about 505 m
+    // off, so a battery there is 'engaged' or 'ready' by which of its guns arrives first)
+    const there = (): boolean => guns.every((u) => u.setup === 'set' && inArea(u.pos, g.task!.area));
+    run(400, () => { still(); return there(); });
+    expect([there(), ['ready', 'engaged'].includes(g.state)]).toEqual([true, true]);
     for (const u of guns) expect(dist(u.pos, p)).toBeLessThanOrEqual(u.primary!.range);
   }, 120_000);
   it('a firing area is on the map: slid in from the border, its objective still in range', () => {

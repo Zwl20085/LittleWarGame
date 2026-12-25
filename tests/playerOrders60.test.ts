@@ -191,6 +191,28 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect([gA.task!.kind, gA.task!.byPlayer]).toEqual(['hold', true]);
   });
 
+  it('an arrow whose groups have no round left, or are all cut off, halts and says why; one that still can fire goes on', () => {
+    const f = world.factions[0];
+    const notes: string[] = [];
+    const note = world.note.bind(world);
+    world.note = ((o: number, key: string, ...r: unknown[]) => { notes.push(key); return (note as (...x: unknown[]) => void)(o, key, ...r); }) as typeof world.note;
+    const arrow = (): void => { expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 410 }, { x: 2800, z: 450 }] })).toEqual({ ok: true }); think(); };
+    arrow();
+    a.slice(0, 4).forEach((u) => { u.ammo = 0; });
+    think();
+    expect(arrowsOn().length).toBe(1);
+    a.forEach((u) => { u.ammo = 0; });
+    think();
+    expect(arrowsOn()).toEqual([]);
+    expect(notes).toContain('log.axisNoAmmo');
+    expect(gA.task).toBeNull();
+    a.forEach((u) => { u.ammo = 1; });
+    arrow();
+    gA.state = 'cut';
+    thinkPlayerOrders(world, f);
+    expect(arrowsOn()).toEqual([]);
+    expect(notes).toContain('log.axisCut');
+  });
   it('a defence line: the infantry groups near it hold it, each its own part, facing the side it was drawn for; cancel takes the tasks away', () => {
     // 1,300 m from z 400 to z 1700 at x 1700: two groups' worth (900 m each), A and B stand at its ends
     expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 1700 }], template: 'trench1' })).toEqual({ ok: true });

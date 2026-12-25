@@ -164,7 +164,7 @@ describe('a threat is the body that is known to be there', () => {
     expect(i.length).toBeGreaterThan(0);
     expect(t.shoulders).toEqual([list[i[0] - 1]?.id ?? -1, list[i[i.length - 1] + 1]?.id ?? -1]);
     expect(t.depthM).toBeGreaterThan(100);
-    for (const d of [-300, -450, -590]) { shift(foe, s.mid.x + d - foe[2].pos.x); see(foe); look(); expect([d, threatsOf(f()).length]).toEqual([d, 1]); expect(threatsOf(f())[0].inPocket).toBeGreaterThan(0); }
+    for (const d of [-300, -450, -590, -700, -900]) { shift(foe, s.mid.x + d - foe[2].pos.x); see(foe); look(); expect([d, threatsOf(f()).length]).toEqual([d, 1]); expect(threatsOf(f())[0].inPocket).toBeGreaterThan(0); }
   });
 });
 

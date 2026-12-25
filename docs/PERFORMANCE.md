@@ -3067,3 +3067,113 @@ submission.
 The mid camera sees 89 % of its soldiers at level 2 (1,192 of 1,334) and close sees all at
 level 1 (1,047). So GPU placement for level 2 and coarser (S2) could reach at most about 1.0 to
 1.7 ms of the mid `units.sync` delta and nothing at close. S2 is not built.
+
+## 6.0 command structure: where the tick goes before the performance round (measured 2026-12-25, nothing optimised)
+
+A measurement only: the list the performance round starts from. Simulation tick alone (no snapshot, no renderer), tree
+`aab69d9` with `COMMAND6_AB.on` plus the one-line change of `proposeWork.ts` (engineers keep their job while riding).
+
+| Run | Units | CPU per tick: mean / p50 / p90 / p99 / max | Ticks over 30 ms |
+|---|---|---|---|
+| War, 4 AI sides, generated medium map, seed 7, minutes 4 - 8 | 1187 - 1281 | 46.1 / 30.8 / 97.6 / 193 / 780 ms | 2512 of 4801 |
+| The same, seed 3 | 1230 - 1316 | 30.8 / 19.9 / 64.4 / 122 / 415 ms | 1320 |
+| The same, seed 7, old structure (switch off) | 1255 - 1330 | 41.1 / 33.3 / 64.3 / 139 / 744 ms | 3011 |
+| Two Wings Plain, 2 : 1, seed 0, minutes 4 - 8 (`wings.ts --settle 60`) | 306 - 317 | 6.8 / 3.6 / 12.7 / 49 / 246 ms | 148 |
+
+**Read the shares, not the milliseconds.** The machine (4 cores, Xeon 2.1 GHz) was shared with other test runs; the process's
+CPU time includes the threads of the garbage collector and rises when the caches are shared. The two seeds differ by a half for
+about as many units, so old against new structure is not decided by one run each. Shares come from a V8 sampling profile (0.5 ms)
+without inlining, which attributes small helpers exactly and makes them somewhat dearer than they are in the game.
+
+What does not depend on the machine: four times the units cost about seven times the time. The parts that grow faster than the
+units are the input of the force plan (0.2 to 6.4 ms a tick) and the group executor (0.3 to 4.4 ms).
+
+### The parts of a tick
+
+| Part | War, seed 7 | Two Wings |
+|---|---|---|
+| Movement (`updateMovement`) | 34.2 % | 30.4 % |
+| Force plan: input (`forceInput`) | 12.4 % (1.0 % of it the exits of a besieged capital) | 2.8 % |
+| Force plan: the rest (sectors, `planForce`) | 3.3 % | 4.9 % |
+| Units think | 10.6 % | 16.9 % |
+| Garbage collector | 8.0 % | 4.9 % |
+| Group executor (`stepGroups`) | 7.9 % | 4.1 % |
+| Supply trucks think | 2.8 % | under 0.5 % (its supply is given) |
+| Supply field (`supplyFieldTick`) | 1.8 % | 9.0 % |
+| Heights 2.6 / 4.0, morale 2.1 / 3.0, weapons 1.8 / 2.5, economy 1.1 / 1.5, infiltration, visibility and spatial rebuild under 1.4 each | | |
+
+### The twenty dearest functions, 4-sided war (own time, without inlining)
+
+| # | Function | Own | With callees | Who asks |
+|---|---|---|---|---|
+| 1 | `dist` (vec) | 9.5 % | 14.5 % | `decksBy` 6.1 of the 14.5; `price` and `toSeg` of the force plan 4.4; `moveStep` 1.5 |
+| 2 | garbage collector | 8.0 % | | |
+| 3 | `moveStep` (movement) | 6.0 % | 28.2 % | |
+| 4 | `dist2` (vec) | 5.3 % | | through `dist` |
+| 5 | `step` (sim) | 4.2 % | 90.3 % | the unit loops themselves |
+| 6 | `updateMovement` | 4.1 % | 34.2 % | |
+| 7 | the loop over enemy places in `forceInput` | 2.3 % | 8.2 % | every side, every second |
+| 8 | `queryOwners` (spatial) | 2.1 % | | `columnMul` 1.2 |
+| 9 | `settleUpTo` (flowfield) | 2.1 % | 2.4 % | `pathByField` |
+| 10 | `dist` of `groupExec` | 1.9 % | | `inReach` |
+| 11 | `inReach` (groupExec) | 1.3 % | 3.7 % | `member`, asked again for the same unit from seven places |
+| 12 | `heightAt` | 1.2 % | | |
+| 13 | `buildingH` | 1.0 % | | |
+| 14 | `idxXZ` (nav) | 1.0 % | 1.2 % | |
+| 15 | `offStretch` (groupExec) | 1.0 % | | |
+| 16 | `decksBy` (deckTraffic) | 1.0 % | 6.9 % | `columnMul` → `mouthStop` → `yieldsAtDeck` |
+| 17 | `groundAt` | 0.9 % | 1.0 % | |
+| 18 | `columnMul` (column) | 0.9 % | 12.3 % | `moveStep` |
+| 19 | `execGroup` (groupExec) | 0.9 % | 7.8 % | |
+| 20 | `updateMorale` | 0.8 % | 2.1 % | |
+
+On Two Wings the order is `moveStep` 5.7, garbage collector 4.9, `truckFlood` 4.8, `step` 4.7, `updateMovement` 4.5, `queryOwners`
+3.0, `pop` of the supply field 2.7, `dist2` 2.6, `settleUpTo` 2.4, `windowBest` 2.2, `buildField` 1.9 %; the rest is under 1.6 each.
+
+### Spikes
+
+In the war a tick of the quieter half costs about 30 ms on this machine, so "over 30 ms" is the ordinary tick and says little. The
+causes are named by what a tick has MORE than a quiet one, over 60 and over 100 ms (profiled run, 4801 ticks):
+
+| Largest excess | Over 60 ms (1255 ticks) | Over 100 ms (663) | Mean excess over 100 ms, greatest |
+|---|---|---|---|
+| Input of the force plan | 649 | 406 | 41, 158 ms |
+| Group executor | 191 | 138 | 45, 140 ms |
+| Movement | 146 | 8 | 36, 53 ms |
+| Units think | 145 | 19 | 44, 70 ms |
+| Exits of a besieged capital (`siegeRing` → `exitPosts` → `pathByField`) | 38 | 38 | 57, 136 ms |
+| Garbage collector | 21 | 17 | 73, 176 ms |
+| Trucks think | 21 | 6 | 41, 86 ms |
+| Engineers' second (`planDemolition` → `feedRoute` → `junctionsOn`) | 19 | 19 | 36, 76 ms |
+| Economy second (mostly `convoySecond`) | 12 | 12 | 29, 73 ms |
+
+- **They come in a row.** `thinkCommand6` runs once a second for side f on tick f of the second. Ticks 0 to 3 therefore cost 104 to
+  167 ms each, the other 16 about 38: four long ticks one after the other, every second.
+- **Exits of a capital** are worked out again for every capital whenever any bridge on the map changes.
+- **On Two Wings** ticks over 30 ms are few (206 of 4713) and three quarters lie on tick 0 of the second, where the once-a-second jobs
+  meet: the supply field, the supply view, the force plan. Only six ticks pass 100 ms, three of them by units thinking.
+
+### What falls away with the old structure
+
+Next to nothing at run time (the deletion landed in `0c686be`, after these runs). With the switch on, 10,967 lines stop running already (`scripts/cutover-reach.mjs` on that tree), so they are not in
+this profile. Of the functions that did run, those absent from the second stage of the deletion take 0.3 % of the war and 0.3 % of Two
+Wings by own time (`decide`, `otherFrontOpen`, `frontById`, `laneVia`, `sharedTargetShare`). The deletion buys clarity, not speed.
+
+### Proposed order for the round
+
+First what gives the same war to the last digit (the determinism tests and a replay prove it), then what shifts events.
+
+1. **`decksBy`: about 7 %.** `bridgesNear` hands it the bridges of the unit's cell, but it walks ALL fords of the map (`fordDecks`)
+   for every unit. Give the fords the same cell list. Smallest change, largest gain.
+2. **The loop over enemy places in `forceInput`: about 8 %, and the first cause of spikes.** `price` goes through all units of the map
+   and asks `world.knows` for each, for every place. List the known enemies once per think and use the list. `onAxis` likewise.
+3. **`groupExec`: `member` / `inReach`: about 4 %, second cause of spikes.** Work out a member once per think of the group.
+4. **`exitsOf`: 1 % but up to 136 ms at once.** Recompute only the capital whose ways use the bridge that changed.
+5. **Spread the once-a-second jobs over the second.** Sides on ticks 0, 5, 10, 15 instead of 0 to 3; the supply field and view off
+   tick 0. The sum stays, the longest ticks come apart. It shifts events by up to 0.75 s: needs the usual comparison of wars.
+6. **Garbage: 8 %.** Take an allocation profile after 1 to 3, which may remove some of it (`decksBy` makes arrays, the plan sorts copies).
+7. **Movement itself: `moveStep`, `updateMovement`, the rest of `columnMul`: about 25 %.** The largest block but no single culprit; last,
+   because each step needs its own proof.
+8. **Single peaks:** `planDemolition` with `junctionsOn`, trucks that all look for a mission in one tick. **Supply field:** 9 % on Two Wings.
+
+The percentages are what each part costs now, not a promised gain. Measure again on the tree after the deletion, on a quiet machine, before the first change.

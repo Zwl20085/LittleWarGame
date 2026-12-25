@@ -218,7 +218,8 @@ treasuries and ammunition put back every second; `"realSupply": true` leaves the
 
 **Cells:** `bt-g3`, `bt-g4` and their `-2to1`, and the establishment cells `bt-e3`, `bt-e4` and `-2to1` (`establishment: true`:
 crew weapons per battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g figures);
-`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
+`bt-e4-600` and `bt-e4-2to1-600` run 600 s. The key `counter` (or `LAB_BT_COUNTER=1`; `=0` off) lets the defender answer a break-in
+by the force plan's rule: the reserve strikes when it outweighs the body inside, else the group falls back; `answers` in results.json. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
 hold-here orders. Rung 4 (`4`): his groups command themselves, with a local reserve. The drill hands the
 groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)

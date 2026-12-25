@@ -1,3 +1,4 @@
+import { captureRoom } from '../captureHold';
 import { CAPTURE_TASK } from '../rearTable';
 import { GROUP_PARTY } from '../crossingArbiter';
 import { FORMATION } from '../formationTable';
@@ -1288,7 +1289,7 @@ export function worldView(world: World): ExecView {
     sites(owner, area) {
       const out: { pos: V2; r: number }[] = [];
       // (its command post: whoever stands within that radius keeps it from being taken, capture.updateHq)
-      if (inArea(world.hqPos(owner), area)) out.push({ pos: world.hqPos(owner), r: world.data.rules.victory.command_radius_m });
+      if (inArea(world.hqPos(owner), area)) out.push({ pos: world.hqPos(owner), r: captureRoom({ radius: world.data.rules.victory.command_radius_m }) });
       for (const o of world.objectives) if (o.owner === owner && inArea(o.pos, area)) out.push({ pos: o.pos, r: GROUP_EXEC.areaMinM });
       return out.sort((p, q) => p.r - q.r || p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
@@ -1299,7 +1300,7 @@ export function worldView(world: World): ExecView {
       for (const o of world.objectives) {
         if (o.owner === owner || !(o.owner < 0 || world.isHostile(owner, o.owner)) || !inArea(o.pos, area)) continue;
         if (!defended && enemyNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
-        out.push({ pos: { x: o.pos.x, z: o.pos.z }, r: o.radius });
+        out.push({ pos: { x: o.pos.x, z: o.pos.z }, r: captureRoom(o) });
       }
       // (an escort: the last place of a raider who is out of sight is looked at, wherever it lies: raidInput.ts)
       for (const l of escortLooks(world, owner)) if (escortGround(l.area, area) || inArea(l.pos, area)) out.push({ pos: { ...l.pos }, r: GROUP_EXEC.areaMinM });
@@ -1347,9 +1348,9 @@ export function worldView(world: World): ExecView {
     // (a hostile capital first, then the places; the nearest to the middle of the area)
     prize(owner, area) {
       const m = mid(area);
-      for (const f of world.factions) if (f.alive && world.isHostile(owner, f.id) && inArea(world.hqPos(f.id), area)) return { pos: { ...world.hqPos(f.id) }, r: world.data.rules.victory.command_radius_m };
+      for (const f of world.factions) if (f.alive && world.isHostile(owner, f.id) && inArea(world.hqPos(f.id), area)) return { pos: { ...world.hqPos(f.id) }, r: captureRoom({ radius: world.data.rules.victory.command_radius_m }) };
       let best: { pos: V2; r: number } | null = null;
-      for (const o of world.objectives) if (o.owner !== owner && (o.owner < 0 || world.isHostile(owner, o.owner)) && inArea(o.pos, area) && (!best || dist(o.pos, m) < dist(best.pos, m))) best = { pos: { ...o.pos }, r: o.radius };
+      for (const o of world.objectives) if (o.owner !== owner && (o.owner < 0 || world.isHostile(owner, o.owner)) && inArea(o.pos, area) && (!best || dist(o.pos, m) < dist(best.pos, m))) best = { pos: { ...o.pos }, r: captureRoom(o) };
       return best;
     },
     // (only what the side sees: a spotted enemy inside the area and behind the line's own stretch)

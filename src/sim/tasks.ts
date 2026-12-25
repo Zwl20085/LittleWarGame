@@ -10,7 +10,7 @@ import type { V2 } from './vec';
 export type TaskState = 'forming' | 'active' | 'blocked' | 'done' | 'failed';
 
 /** Why an arrow is blocked or failed ('' = nothing to say). */
-export type TaskReason = '' | 'stalled' | 'gone';
+export type TaskReason = '' | 'stalled' | 'gone' | 'ammo' | 'cut';
 
 export interface Task {
   readonly id: number;

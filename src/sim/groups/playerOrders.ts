@@ -1,3 +1,4 @@
+import { isDry } from './groupAmmo';
 import { checkAxis } from '../drawnAxis';
 import { AXIS } from '../commandTable';
 import { sideNormal, type DrawnLine } from '../drawnOrders';
@@ -290,11 +291,19 @@ function letThrough(on: readonly BattleGroup[]): void {
   for (const g of on) if (g.task && g.task.go === false && on.every((x) => (x.task?.echelon ?? 0) >= (g.task!.echelon ?? 0) || over(x))) g.task.go = true;
 }
 
+/** Why an arrow can go no further, whatever its ratio: every group that has not finished is cut off, or has no round left. */
+const halted = (world: World, on: readonly BattleGroup[]): 'cut' | 'ammo' | null => {
+  const able = on.filter((g) => g.state !== 'done' && g.state !== 'spent');
+  if (able.length === 0) return null;
+  return able.every((g) => g.state === 'cut') ? 'cut' : able.every((g) => g.state === 'cut' || isDry(world, g)) ? 'ammo' : null;
+};
+
 /**
  * Once a second, after the register's look and before the force plan (groups/command6.ts): bindings of groups that are
  * gone, or whose task is no longer the player's (he gave another in the panel, or took it away), end; an arrow whose
  * groups are all `done` is done, one with no group left has failed (`gone`); a group that took over one bound to a
- * command (register: `merged`) changes nothing: the larger keeps its own task.
+ * command (register: `merged`) changes nothing: the larger keeps its own task. An arrow whose groups are all cut off or
+ * without a round ends with that reason (`halted`).
  */
 export function thinkPlayerOrders(world: World, f: Faction): void {
   if (!f.alive) return;
@@ -319,6 +328,13 @@ export function thinkPlayerOrders(world: World, f: Faction): void {
       setBoardTask(t, 'failed', 'gone');
       f.command.tasks.list = f.command.tasks.list.filter((x) => x !== t);
       world.note(f.id, 'log.axisFailed', { n: t.id, why: 'gone' }, 'warn');
+    } else if (halted(world, on)) {
+      // (it cannot go on: the arrow ends with its reason and the groups are the plan's again, which brings them back into supply or out)
+      const why = halted(world, on)!;
+      setBoardTask(t, 'failed', why);
+      release(world, f, 'arrow', t.id);
+      f.command.tasks.list = f.command.tasks.list.filter((x) => x !== t);
+      world.note(f.id, why === 'cut' ? 'log.axisCut' : 'log.axisNoAmmo', { n: t.id, why }, 'warn');
     } else if (on.every((g) => g.state === 'done')) {
       setBoardTask(t, 'done');
       release(world, f, 'arrow', t.id);

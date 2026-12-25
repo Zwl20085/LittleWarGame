@@ -5,25 +5,27 @@ import { dist, type V2 } from '../vec';
  * 6.0 EVERY GROUP ON THE LINE OWNS ITS SECTOR (docs/ARCHITECTURE_6.md 3.2). Pure: no World.
  *
  * The line is an ordered run of pieces (the cut's stretches, each with the worth it asks for: its floor, or its hold
- * where it is attacked). The groups that hold it stand on it side by side, in the order in which they stand. Each owns
- * the ground between two boundaries; a group's task is its sector, one task for as long as it holds the line. What the
- * cut of the line does (a stretch more, a stretch less, another number) moves no task: only the boundaries move, and
- * they move
- *   - toward the EQUAL LOAD between neighbours (the load of a sector over its group's worth),
- *   - by WHOLE LANES (`LANE_M`, the width one squad stands on) and never by less,
- *   - and NOT AT ALL beside a group in contact: no ground is given to a group that fights, and none is taken from
- *     under it — except by a group that COMES to the line beside it, which takes over an end of its sector, up to
- *     its middle at most (the help a sector in contact gets is a neighbour more, not a wider or a narrower order).
- * A sector appears when a group comes to the line and goes when it leaves (the two events at which a boundary is
- * new); a quiet run is one group's long sector; an attacked stretch is a mark on the sector it lies in.
+ * where it is attacked). The groups that hold it stand on it side by side. Each owns the ground between two ends; a
+ * group's task is its sector, one task for as long as it holds the line.
+ *
+ * WHERE A HOLDER STANDS IS A FACT, not a share that is dealt again: his two ends are kept as places on the ground and
+ * found again on the line as it is cut now. They move only
+ *   - when the line itself moves under them (the ends go with it),
+ *   - when the ground beside him is left (a neighbour went, the line grew): the two who lie beside the gap close it, so
+ *     that both carry a like load on their worth; a group in contact takes none of it while the other is not,
+ *   - when a group COMES to the line: it takes over an end of the nearest sector that carries more load on its worth than
+ *     its row does on the whole (a group in contact keeps the half it stands on).
+ * An uneven load moves nobody: its answer is one fresh group at the weak place. (Before, every boundary went toward the
+ * equal load of the whole chain at every look; each stretch that was attacked or quiet again shifted everybody.)
+ * A quiet run is one group's long sector; an attacked stretch is a mark on the sector it lies in.
  */
 export const LANE_M = 30;
 
 export interface LinePiece { id: number; a: V2; b: V2; depthM: number; facing: number; /** The worth this piece asks for. */ load: number; attacked?: boolean }
-export interface Holder { id: number; weight: number; /** In contact: its sector does not grow. */ contact?: boolean; /** Where it comes to the line (read only at the look it is new on it). */ at: V2 }
-/** Plain data (it travels in the save): the middle of each holder's sector, and the place of each boundary between two neighbours. */
-export interface OwnMemory { mids: Record<number, V2>; cuts: Record<string, V2>; /** The width at which a sector was last judged too wide to stand on (judged again when it changed by a lane). */ wide?: Record<number, { len: number; screen: boolean; /** The kind it was last given (kept while it is in contact). */ kind?: 'hold' | 'screen' }> }
-export const newOwnMemory = (): OwnMemory => ({ mids: {}, cuts: {} });
+export interface Holder { id: number; weight: number; /** In contact: its sector does not grow. */ contact?: boolean; /** Where it comes to the line (read only at the look it is new on it). */ at: V2; /** New on the line: the pieces it comes to help (none given: all). */ pieces?: ReadonlySet<number> }
+/** Plain data (it travels in the save): the middle of each holder's sector, and its two ends. */
+export interface OwnMemory { mids: Record<number, V2>; ends: Record<number, { a: V2; b: V2 }>; /** The width at which a sector was last judged too wide to stand on (judged again when it changed by a lane). */ wide?: Record<number, { len: number; screen: boolean; /** The kind it was last given (kept while it is in contact). */ kind?: 'hold' | 'screen' }> }
+export const newOwnMemory = (): OwnMemory => ({ mids: {}, ends: {} });
 export interface OwnSector { group: number; fromM: number; toM: number; area: Area; facing: number; load: number; attacked: boolean; pieces: number[] }
 
 interface Run { at: number[]; total: number }
@@ -70,17 +72,10 @@ export function dealSectors(line: readonly LinePiece[], holders: readonly Holder
   if (line.length === 0 || holders.length === 0) return [];
   const r = runOf(line);
   const by = new Map(holders.map((h) => [h.id, h]));
-  // THE ORDER is the order in which they stand: who stood on the line, at the middle of his sector; who is new, where he comes to it
-  const where = new Map<number, number>();
-  for (const h of holders) where.set(h.id, alongLine(line, kept.has(h.id) && m.mids[h.id] ? m.mids[h.id] : h.at));
-  const order = holders.map((h) => h.id).sort((p, q) => where.get(p)! - where.get(q)! || (kept.has(p) ? 0 : 1) - (kept.has(q) ? 0 : 1) || p - q);
-  // (what each had: between the boundaries it shared with the neighbours it has now, as far as those stand)
-  const cutOf = (a: number, b: number): number | undefined => { const p = kept.has(a) && kept.has(b) ? m.cuts[`${a}-${b}`] : undefined; return p ? alongLine(line, p) : undefined; };
-  // THE EQUAL LOAD: boundary i lies where the load before it is the share of the worth before it
+  // the load along the line (nothing asked for anywhere: its length)
   const loads = line.map((p) => Math.max(0, p.load));
-  const all = loads.reduce((x, y) => x + y, 0);
-  const dens = line.map((p, i) => (all > 0 ? loads[i] : dist(p.a, p.b)));
-  const sum = dens.reduce((x, y) => x + y, 0);
+  const dens = loads.some((x) => x > 0) ? loads : line.map((p) => dist(p.a, p.b));
+  const loadTo = (x: number): number => { let n = 0; for (let i = 0; i < line.length; i++) n += dens[i] * Math.max(0, Math.min(1, (x - r.at[i]) / Math.max(1e-9, r.at[i + 1] - r.at[i]))); return n; };
   const atLoad = (q: number): number => {
     let acc = 0;
     for (let i = 0; i < line.length; i++) {
@@ -89,49 +84,82 @@ export function dealSectors(line: readonly LinePiece[], holders: readonly Holder
     }
     return r.total;
   };
-  const worth = order.map((id) => Math.max(1e-6, by.get(id)!.weight));
-  const worthAll = worth.reduce((x, y) => x + y, 0);
+  const worth = (id: number): number => Math.max(1e-6, by.get(id)!.weight);
+  const contact = (id: number): boolean => !!by.get(id)!.contact;
+  /** The place between `from` and `to` where two groups carry a like load on their worth. */
+  const evenAt = (from: number, to: number, p: number, q: number): number => { const a = loadTo(from); return Math.max(from, Math.min(to, atLoad(a + ((loadTo(to) - a) * worth(p)) / (worth(p) + worth(q))))); };
   const lanes = (x: number): number => Math.round(x / LANE_M) * LANE_M;
-  const want: number[] = [];
-  const stands: boolean[] = [];
-  let before = 0;
-  for (let i = 0; i < order.length - 1; i++) {
-    before += worth[i];
-    const target = atLoad((sum * before) / worthAll);
-    const L = by.get(order[i])!;
-    const R = by.get(order[i + 1])!;
-    const old = cutOf(L.id, R.id);
-    let x: number;
-    if (old !== undefined) {
-      // (a boundary that stands goes toward the equal load by whole lanes; beside a group in contact it stands)
-      stands.push(!!L.contact || !!R.contact);
-      x = stands[i] ? old : old + Math.trunc((target - old) / LANE_M) * LANE_M;
-    } else {
-      // (A NEW BOUNDARY — somebody came to the line or left it: on a lane, and not beyond the middle of a neighbour
-      // in contact that stood here before: he keeps the half of his ground he stands on, whoever comes beside him)
-      stands.push(false);
-      x = lanes(target);
-      if (L.contact && kept.has(L.id)) x = Math.min(x, lanes(where.get(L.id)!));
-      if (R.contact && kept.has(R.id)) x = Math.max(x, lanes(where.get(R.id)!));
-    }
-    want.push(x);
+  // WHO STOOD ON THE LINE: his ends on it as it is now. (Whose ground is gone comes to it anew, beside where he was)
+  const on: { id: number; from: number; to: number }[] = [];
+  const fresh: number[] = [];
+  for (const h of holders) {
+    const e = kept.has(h.id) ? m.ends[h.id] : undefined;
+    const p = e ? alongLine(line, e.a) : 0;
+    const q = e ? alongLine(line, e.b) : 0;
+    if (e && Math.abs(q - p) >= LANE_M) on.push({ id: h.id, from: Math.min(p, q), to: Math.max(p, q) });
+    else fresh.push(h.id);
   }
-  // (in their order, and none past a boundary that stands: a lane is left to whoever lies between)
-  const cuts: number[] = [0];
-  for (let i = 0; i < want.length; i++) {
-    let x = want[i];
-    if (!stands[i]) {
-      for (let k = i + 1; k < want.length; k++) if (stands[k]) { x = Math.min(x, want[k] - (k - i) * LANE_M); break; }
-      for (let k = i - 1; k >= 0; k--) if (stands[k]) { x = Math.max(x, want[k] + (i - k) * LANE_M); break; }
+  on.sort((p, q) => p.from + p.to - q.from - q.to || p.id - q.id);
+  if (on.length === 0) {
+    // (nobody stood here: the first deal, in the order in which they come to it, at the equal load, on lanes)
+    const where = new Map(holders.map((h) => [h.id, alongLine(line, h.at)]));
+    fresh.sort((p, q) => where.get(p)! - where.get(q)! || p - q);
+    const all = fresh.reduce((n, id) => n + worth(id), 0);
+    let before = 0;
+    let from = 0;
+    fresh.forEach((id, i) => {
+      before += worth(id);
+      const to = i === fresh.length - 1 ? r.total : Math.max(from, Math.min(r.total, lanes(atLoad((loadTo(r.total) * before) / all))));
+      on.push({ id, from, to });
+      from = to;
+    });
+  } else {
+    // (the ground beside somebody was left, or two ends lie over one another: closed between the two)
+    on[0].from = 0;
+    on[on.length - 1].to = r.total;
+    for (let i = 0; i < on.length - 1; i++) {
+      const L = on[i];
+      const R = on[i + 1];
+      const gap = R.from - L.to;
+      let x = (L.to + R.from) / 2;
+      if (gap >= LANE_M) {
+        if (contact(L.id) !== contact(R.id)) x = contact(L.id) ? L.to : R.from;
+        else {
+          // (each closes from his own end: what he has stays his)
+          x = L.to + Math.round((Math.max(L.to, Math.min(R.from, evenAt(L.from, R.to, L.id, R.id))) - L.to) / LANE_M) * LANE_M;
+          x = Math.min(R.from, x);
+        }
+      }
+      x = Math.max(L.from, Math.min(r.total, x));
+      L.to = x;
+      R.from = x;
+      if (R.to < x) R.to = x;
     }
-    cuts.push(Math.max(cuts[i], Math.min(r.total, x)));
+    // (WHO COMES: one after the other, the strongest first, each to the nearest sector that carries more than its row does on the
+    // whole. Sent to the weakest of all, a group that had just taken a place walked a kilometre and more past sectors that needed it)
+    fresh.sort((p, q) => worth(q) - worth(p) || p - q);
+    for (const id of fresh) {
+      const h = by.get(id)!;
+      const at = alongLine(line, h.at);
+      const touches = (s: { from: number; to: number }): boolean => !h.pieces || line.some((p, k) => h.pieces!.has(p.id) && Math.min(s.to, r.at[k + 1]) - Math.max(s.from, r.at[k]) > 1e-6);
+      const off = (s: { from: number; to: number }): number => Math.max(0, s.from - at, at - s.to);
+      const need = (s: { id: number; from: number; to: number }): number => (loadTo(s.to) - loadTo(s.from)) / worth(s.id);
+      const wide = on.filter((s) => s.to - s.from >= 2 * LANE_M);
+      const among = wide.some(touches) ? wide.filter(touches) : wide.length > 0 ? wide : on;
+      const mean = among.reduce((n, s) => n + loadTo(s.to) - loadTo(s.from), 0) / among.reduce((n, s) => n + worth(s.id), 0);
+      const host = among.filter((s) => need(s) >= mean - 1e-9).sort((p, q) => off(p) - off(q) || need(q) - need(p) || p.id - q.id)[0];
+      const middle = (host.from + host.to) / 2;
+      const after = at >= middle; // (he comes to the end of it that is nearer to him)
+      let x = lanes(after ? evenAt(host.from, host.to, host.id, id) : evenAt(host.from, host.to, id, host.id));
+      if (contact(host.id)) x = after ? Math.max(x, lanes(middle)) : Math.min(x, lanes(middle));
+      x = host.to - host.from >= 2 * LANE_M ? Math.max(host.from + LANE_M, Math.min(host.to - LANE_M, x)) : middle;
+      const k = on.indexOf(host);
+      if (after) { on.splice(k + 1, 0, { id, from: x, to: host.to }); host.to = x; } else { on.splice(k, 0, { id, from: host.from, to: x }); host.from = x; }
+    }
   }
-  cuts.push(r.total);
-  // (nobody is left without ground: a sector squeezed to nothing takes one lane from the far side)
-  for (let i = order.length - 1; i >= 1; i--) if (cuts[i + 1] - cuts[i] < LANE_M && cuts[i] - cuts[i - 1] > 2 * LANE_M) cuts[i] = Math.max(cuts[i - 1] + LANE_M, cuts[i + 1] - LANE_M);
-  for (const id of order) for (const k of Object.keys(m.cuts)) if (k.startsWith(`${id}-`) || k.endsWith(`-${id}`)) delete m.cuts[k];
-  for (let i = 0; i < order.length - 1; i++) m.cuts[`${order[i]}-${order[i + 1]}`] = pointAt(line, r, cuts[i + 1]);
-  order.forEach((id, i) => { m.mids[id] = pointAt(line, r, (cuts[i] + cuts[i + 1]) / 2); });
+  const order = on.map((s) => s.id);
+  const cuts = [...on.map((s) => s.from), r.total];
+  on.forEach((s) => { m.ends[s.id] = { a: pointAt(line, r, s.from), b: pointAt(line, r, s.to) }; m.mids[s.id] = pointAt(line, r, (s.from + s.to) / 2); });
   return order.map((id, i) => {
     const from = cuts[i];
     const to = cuts[i + 1];

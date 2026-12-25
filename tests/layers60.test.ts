@@ -45,8 +45,9 @@ describe('the ground', () => {
     const f = field(groups);
     const [w, m] = [handWorld(), newPlanMemory()];
     let rev = '';
+    // (back by 590 m, sideways by 118: ground is a place now, so a line that slides 590 m along itself leaves its first holder without any)
     for (let t = 0; t < 60; t++) {
-      const st = [0, 1, 2].map((i) => stretch(i, { area: { a: { x: -10 * t, z: i * 400 + 10 * t }, b: { x: -10 * t, z: i * 400 + 400 + 10 * t }, depthM: 200 } }));
+      const st = [0, 1, 2].map((i) => stretch(i, { area: { a: { x: -10 * t, z: i * 400 + 2 * t }, b: { x: -10 * t, z: i * 400 + 400 + 2 * t }, depthM: 200 } }));
       const p = planAndTell(w, input(groups, st, [], { now: t }), m, 'real');
       f.look();
       if (t === 0) rev = groups.map((g) => `${g.task!.id}r${g.task!.revision}`).join();

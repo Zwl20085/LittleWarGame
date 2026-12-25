@@ -67,10 +67,9 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
     const nz = Math.sin(s.facing);
     const half = s.lengthM / 2 + SECTORS.laneSlackM;
     const reach = SECTORS.maxFwdM + SECTORS.maxBackM + half;
-    // Our own: the second most forward free unit that stands in the lane (one scout is not an advance), the most forward of all.
+    // Our own that STAND in the lane: the most forward, and the second (one scout is not an advance).
     let f1 = -Infinity;
     let f2 = -Infinity;
-    let all = -Infinity;
     tmp.length = 0;
     for (const u of world.spatial.queryOwners(s.mid.x, s.mid.z, reach, 1 << f.id, tmp)) {
       if (!fighting(u) || u.fixed) continue;
@@ -79,8 +78,7 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
       if (Math.abs(-dx * nz + dz * nx) > half) continue;
       const p = dx * nx + dz * nz;
       if (p < -SECTORS.maxBackM - 100 || p > SECTORS.maxFwdM + 150) continue;
-      all = Math.max(all, p);
-      // (the line goes forward to where ours STAND: a group that marches through the lane to somewhere else takes no line with it)
+      // (the line is where ours STAND: who marches through the lane takes it neither forward with him nor back to where he comes from)
       if (u.moving) continue;
       if (p > f1) { f2 = f1; f1 = p; } else if (p > f2) f2 = p;
     }
@@ -105,9 +103,9 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
     let m = s.shiftM;
     const fwd = Math.min(f2 - SECTORS.followM, near - SECTORS.standOffM, SECTORS.maxFwdM);
     if (fwd >= m + SECTORS.fwdStepM) m = fwd;
-    else if (near - SECTORS.standOffM < m && all > -Infinity && all < m - SECTORS.backSlackM) {
+    else if (near - SECTORS.standOffM < m && f1 > -Infinity && f1 < m - SECTORS.backSlackM) {
       // The enemy is at the line and nobody of ours is on it: the line is where we stand.
-      m = Math.max(-SECTORS.maxBackM, Math.min(m, all));
+      m = Math.max(-SECTORS.maxBackM, Math.min(m, f1));
     }
     want.push(m);
   }

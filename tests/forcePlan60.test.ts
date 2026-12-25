@@ -482,8 +482,8 @@ describe('the force plan: attack and defence in one judgement', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i, i === 5 ? { threat: 1, threatened: true, enemy: 4 * W, hold: 2 * W } : {}));
     const p = planForce(input(line(6, 1, 6), st, [single(1, 2, 2 * W)]), newPlanMemory());
     expect(p.main).not.toBeNull();
-    const res = p.tasks.get(p.reserve[0])!;
-    expect(Math.abs(res.area.a.z - 2200)).toBeLessThan(1); // behind stretch 5
+    // (one of its groups behind stretch 5; the others, if any, behind other parts of the line)
+    expect(p.reserve.filter((id) => Math.abs(p.tasks.get(id)!.area.a.z - 2200) < 1).length).toBe(1);
   });
   it('when the hold of an attacked stretch and the effort cannot both be had: the effort goes when what it pins outweighs the hold left uncovered, else the stretch', () => {
     // 9 groups, 6 stretches; stretch 5 is attacked by 800 and wants 400; the entry is held by 200 (effort: 400, least 320)
@@ -506,7 +506,7 @@ describe('the force plan: attack and defence in one judgement', () => {
     expect([...a.tasks.values()].some((t) => t.kind === 'attack')).toBe(false);
     const held = [...a.tasks.values()].find((t) => t.kind !== 'reserve' && Math.min(t.area.a.z, t.area.b.z) === 800)!;
     expect(held.area.a.x).toBe(-400);
-    expect(a.reserve.every((id) => a.tasks.get(id)!.area.a.x < -800)).toBe(true); // (behind the NEW line)
+    expect(a.reserve.some((id) => a.tasks.get(id)!.area.a.x < -800 && Math.abs(a.tasks.get(id)!.area.a.z - 1000) < 1)).toBe(true); // (one behind the NEW line; the others behind other parts of the line)
     expect(m.counterLog!.length).toBe(1);
     expect(m.counterLog![0]).toMatchObject({ at: 5, enemy: 500, struck: false });
     expect(m.counterLog![0].why).toMatch(/^outweighed: reserve \d+ < 1.2 x 500: back to the fallback line$/);
@@ -814,8 +814,8 @@ describe('the force plan: arrival is a quantity of the plan', () => {
     const st = S().map((x) => ({ ...x, hold: 0.3 * W }));
     const groups = [...line(6, 1), grp(30, -2500, 1000), grp(31, -2500, 1400)];
     const p = step(input(groups, st), m);
-    const post = p.tasks.get(p.reserve[0])!;
     const walker = groups.find((g) => p.reserve.includes(g.id) && g.id >= 30)!;
+    const post = p.tasks.get(walker.id)!;
     walker.state = 'moving';
     // (an operation is offered: who marches to the reserve's post is not redirected into it)
     const q = step(input(groups, st, [single(1, 2, W)], { now: 1 }), m);
@@ -825,7 +825,7 @@ describe('the force plan: arrival is a quantity of the plan', () => {
   it('the reserve stays at its post while that serves the stretch it stands behind', () => {
     const m = newPlanMemory();
     const groups = line(6, 1, 3);
-    const at = (p: ReturnType<typeof step>) => p.tasks.get(p.reserve[0])!.area.a;
+    const at = (_p: ReturnType<typeof step>) => ({ ...m.resAt!.p }); // (the first post: the one behind the stretch in most danger)
     const a = at(step(input(groups, S()), m));
     // (the danger moves one stretch along the line and back: the post covers both)
     const i0 = Math.floor(a.z / 400);
@@ -833,6 +833,138 @@ describe('the force plan: arrival is a quantity of the plan', () => {
     for (const [k, i] of [i0 + 1, i0, i0 + 1].entries()) expect(at(step(input(groups, thr(i), [], { now: 1 + k }), m))).toEqual(a);
     // (at the far end it does not: it goes there)
     expect(at(step(input(groups, thr(i0 > 2 ? 0 : 5), [], { now: 9 }), m))).not.toEqual(a);
+  });
+});
+
+describe('the force plan: the reserve and the general attack', () => {
+  const S = (): Stretch[] => [0, 1, 2, 3, 4, 5].map((i) => stretch(i, { hold: 0.3 * W }));
+  it('several reserve groups have a post each, behind different parts of the line, and keep it at the next look', () => {
+    const m = newPlanMemory();
+    const groups = line(6, 1, 3);
+    const p = step(input(groups, S(), [], { home: { x: -3000, z: 1200 } }), m);
+    expect(p.reserve.length).toBeGreaterThanOrEqual(3);
+    const at = (q: typeof p): string[] => q.reserve.map((id) => { const a = q.tasks.get(id)!.area.a; return `${id}:${Math.round(a.x)},${Math.round(a.z)}`; }).sort();
+    expect(new Set(at(p).map((x) => x.split(':')[1])).size).toBe(Math.min(6, p.reserve.length));
+    for (const id of p.reserve) expect(p.tasks.get(id)!.area.a.x).toBeLessThanOrEqual(-200);
+    for (let k = 1; k < 4; k++) expect(at(step(input(groups, S(), [], { now: k, home: { x: -3000, z: 1200 } }), m))).toEqual(at(p));
+  });
+  it('no post lies behind the capital, however close behind the line that is', () => {
+    const p = planForce(input(line(6, 1, 6), S(), [], { home: { x: -150, z: 1200 } }), newPlanMemory());
+    expect(p.reserve.length).toBeGreaterThan(1);
+    // (no farther from any stretch than the capital is)
+    for (const id of p.reserve) expect(p.tasks.get(id)!.area.a.x).toBeGreaterThanOrEqual(-150 - 1);
+  });
+  it('a general attack the player orders takes everything that the floors do not need; the same direction not forced leaves a reserve', () => {
+    const groups = line(6, 1, 12);
+    const run = (force: boolean) => { const m = newPlanMemory(); const o = { prefer: { option: 1, force } }; step(input(groups, S(), [single(1, 2, 2 * W)], o), m); return step(input(groups, S(), [single(1, 2, 2 * W)], { ...o, now: 1 }), m); };
+    const plain = run(false);
+    const all = run(true);
+    expect(plain.reserve.length).toBeGreaterThan(0);
+    expect(all.reserve.length).toBe(0);
+    const going = (p: typeof all): number => [...p.tasks.values()].filter((t) => t.kind === 'attack' || t.kind === 'exploit').length;
+    expect(going(all)).toBeGreaterThan(going(plain));
+    expect(going(all)).toBeGreaterThanOrEqual(12);
+  });
+  it('… and a limited effort under way there is made whole by the order; repeated, taken back or repeated again, the order moves nobody', () => {
+    const groups = line(6, 1, 12);
+    const m = newPlanMemory();
+    const o = (): OpOption[] => [single(1, 2, 3 * W)];
+    step(input(groups.slice(0, 8), S(), o()), m);
+    expect(m.op!.limited).toBe(true);
+    const on = (p: ReturnType<typeof step>): number => [...p.tasks.values()].filter((t) => t.opId === 1).length;
+    const small = on(step(input(groups.slice(0, 8), S(), o(), { now: 1 }), m));
+    const p = step(input(groups, S(), o(), { now: 2, prefer: { option: 1, force: true } }), m);
+    expect(p.reserve.length).toBe(0);
+    expect(on(p)).toBeGreaterThan(small + 3);
+    const table = (q: typeof p): string => [...q.tasks].map(([id, t]) => `${id}:${t.kind}:${t.id}`).sort().join();
+    const at = table(p);
+    [undefined, true, undefined, true].forEach((force, k) => expect(table(step(input(groups, S(), o(), { now: 3 + k, prefer: { option: 1, force } }), m))).toBe(at));
+  });
+  it('an army of two groups does not go with both: who is left holds the line', () => {
+    const m = newPlanMemory();
+    const low = [0, 1, 2].map((i) => stretch(i, { floor: 0.3 * W, hold: 0.3 * W }));
+    const p = step(input([grp(1, -60, 200), grp(2, -60, 700), grp(3, -60, 1000)], low, [single(1, 1, 1.4 * W)], { worth: (g) => (g.id === 3 ? 0.08 * W : W) }), m);
+    expect([...p.tasks.values()].filter((t) => t.kind === 'attack').length).toBeLessThan(2);
+  });
+});
+
+describe('the force plan: a cut group', () => {
+  const S = (): Stretch[] => [0, 1, 2, 3, 4, 5].map((i) => stretch(i, { hold: 0.3 * W }));
+  const cut = grp(99, 900, 1000, { state: 'cut' });
+  const c = { pos: { x: 900, z: 1000 }, enemy: W, relief: true, of: 99 };
+  it('holds while the reserve is on its way to it, breaks out when that is in the fight, and goes on with it', () => {
+    const m = newPlanMemory();
+    const groups = [...line(6, 1, 6), cut];
+    const p = step(input(groups, S(), [], { counter: c }), m);
+    const to = [...p.why].filter(([, y]) => y === 'plan.relief').map(([id]) => id);
+    expect(to.length).toBeGreaterThan(0);
+    expect(p.tasks.get(99)!.kind).toBe('hold');
+    expect(step(input(groups, S(), [], { counter: c, now: 1 }), m).tasks.get(99)!.kind).toBe('hold');
+    groups.filter((g) => to.includes(g.id)).forEach((g) => { g.state = 'engaged'; });
+    expect(step(input(groups, S(), [], { counter: c, now: 2 }), m).tasks.get(99)!.kind).toBe('breakout');
+    groups.filter((g) => to.includes(g.id)).forEach((g) => { g.state = 'moving'; });
+    expect(step(input(groups, S(), [], { counter: c, now: 3 }), m).tasks.get(99)!.kind).toBe('breakout');
+  });
+  it('nobody can come: it breaks out at once', () => {
+    expect(step(input([...line(6), cut], S(), []), newPlanMemory()).tasks.get(99)!.kind).toBe('breakout');
+  });
+});
+
+describe('the force plan: the smaller blow', () => {
+  const S = (): Stretch[] => [0, 1, 2, 3, 4, 5].map((i) => stretch(i, { hold: 0.3 * W }));
+  const blow = (over: Partial<OpOption> = {}): OpOption => ({ ...single(300002, 2, W), forward: true, ground: { x: 200, z: 1000 }, ...over });
+  it('is turned to only when nothing else can be paid, and is a limited attack', () => {
+    const groups = line(6, 1, 12);
+    const m = newPlanMemory();
+    step(input(groups, S(), [blow(), single(1, 4, W)]), m);
+    expect(m.op!.option.id).toBe(1);
+    const n = newPlanMemory();
+    step(input(groups, S(), [blow(), single(1, 4, 100 * W)]), n);
+    expect(n.op!.option.id).toBe(300002);
+    expect(n.op!.limited).toBe(true);
+  });
+  it('its ground taken, it is not begun again there at the next look; the body gone and come again, it is', () => {
+    const groups = line(6, 1, 12);
+    const m = newPlanMemory();
+    step(input(groups, S(), [blow()]), m);
+    expect(m.op?.option.id).toBe(300002);
+    m.op = null;
+    m.takenAt = { 300002: { x: 200, z: 1000, forward: true } };
+    for (let k = 1; k < 5; k++) { step(input(groups, S(), [blow({ ground: { x: 220, z: 1020 } })], { now: k }), m); expect(m.op ?? null).toBeNull(); }
+    step(input(groups, S(), [], { now: 5 }), m);
+    step(input(groups, S(), [blow()], { now: 6 }), m);
+    expect((m.op as PlanMemory["op"])?.option.id).toBe(300002);
+  });
+});
+
+describe('the force plan: who holds keeps his ground', () => {
+  const S = (hot: number | null): Stretch[] => [0, 1, 2, 3, 4, 5].map((i) => stretch(i, { hold: 0.9 * W, ...(i === hot ? { attacked: true, threat: 2 as const, enemy: W } : {}) }));
+  const ground = (p: ReturnType<typeof planForce>, id: number): { x: number; z: number } => { const a = p.tasks.get(id)!.area; return { x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }; };
+  it('a stretch is attacked, and is quiet again: the rows are cut anew and every holder stays on his ground', () => {
+    const m = newPlanMemory();
+    const groups = line(6);
+    const p0 = step(input(groups, S(null)), m);
+    const held = [...p0.tasks].filter(([, x]) => x.kind === 'hold').map(([id]) => id);
+    expect(held.length).toBeGreaterThanOrEqual(5);
+    const at0 = new Map(held.map((id) => [id, ground(p0, id)]));
+    [null, 2, 2, null, 4, null].forEach((hot, k) => {
+      const p = step(input(groups, S(hot), [], { now: k + 1 }), m);
+      for (const id of held) {
+        expect(p.tasks.get(id)!.kind).toBe('hold');
+        expect(Math.hypot(ground(p, id).x - at0.get(id)!.x, ground(p, id).z - at0.get(id)!.z)).toBeLessThan(200); // (half a stretch at most: a border may slide)
+      }
+    });
+  });
+  it('a far stretch loses its people: no holder from a row that does not touch it goes there', () => {
+    const m = newPlanMemory();
+    const groups = line(6);
+    const p0 = step(input(groups, S(null)), m);
+    const far = [...p0.tasks].filter(([, x]) => x.kind === 'hold').map(([id]) => id).filter((id) => ground(p0, id).z < 900);
+    expect(far.length).toBeGreaterThan(0);
+    const left = groups.filter((g) => !(p0.tasks.get(g.id)?.kind === 'hold' && ground(p0, g.id).z > 2000));
+    expect(left.length).toBeLessThan(groups.length);
+    const p = step(input(left, S(5), [], { now: 1 }), m);
+    for (const id of far) { expect(p.tasks.get(id)!.kind).toBe('hold'); expect(ground(p, id).z).toBeLessThan(1300); }
   });
 });
 
@@ -875,13 +1007,13 @@ describe('the force plan: economy of force on the line', () => {
     const q = step(input(groups, [0, 1, 2, 3, 4, 5].map((i) => quiet(i, i === 3 ? { attacked: true, threat: 3, hold: 2 * W, enemy: 2 * W } : {})), [], { now: 2 }), m);
     // (its hold is carried by the reserve, which stands behind it; the screens beside it stay screens)
     expect(q.reserve.length).toBeGreaterThan(0);
-    expect(q.reserve.every((id) => q.tasks.get(id)!.area.a.z === 1400)).toBe(true);
+    expect(q.reserve.some((id) => q.tasks.get(id)!.area.a.z === 1400)).toBe(true);
     expect(m.held).toEqual([0, 1, 2, 3, 4, 5]);
-    // (THE ATTACKED STRETCH IS A MARK ON THE SECTORS IT LIES IN: the same two tasks, held now, the boundary between
-    // them gone toward the load by whole lanes; nobody got a new task for it)
-    const on = [...q.tasks.values()].filter((t) => t.kind === 'hold').sort((x, y) => x.area.a.z - y.area.a.z); // (the order of the map says nothing)
+    // (THE ATTACKED STRETCH IS A MARK ON THE SECTOR IT LIES IN: the same two tasks on the same ground, the one it lies
+    // in held now. Before, the boundary went toward the equal load and both sectors moved for it)
+    const on = [...q.tasks.values()].filter((t) => t.kind === 'hold' || t.kind === 'screen').sort((x, y) => x.area.a.z - y.area.a.z); // (the order of the map says nothing)
     screens.sort((x, y) => x.area.a.z - y.area.a.z);
-    expect(on.map((t) => `${t.area.a.z}-${t.area.b.z}:${t.level}`)).toEqual(['0-1350:2', '1350-2400:2']);
+    expect(on.map((t) => `${t.area.a.z}-${t.area.b.z}:${t.level}`)).toEqual(['0-1200:1', '1200-2400:2']);
     expect(on.map((t) => `${t.id}:${t.revision}`).join()).toBe(screens.map((t) => `${t.id}:${t.revision}`).join());
   });
 });
@@ -1180,7 +1312,8 @@ describe('the force plan: the envelopment closes', () => {
       const all = () => head() + groups.filter((g) => m.given[g.id] === 'block:9:0').length;
       expect(all()).toBeGreaterThan(head());
       const w1 = 100;
-      const read = (n: number, now: number) => step(input(groups, st(), [o], { now, worth: () => w1, opAxis: { id: 9, enemy: n * w1, enemy2: 1 } }), m);
+      const read = (n: number, now: number) => step(input(groups, st(), [], { now, worth: () => w1, opAxis: { id: 9, enemy: n * w1, enemy2: 1 } }), m);
+      // (the option is not offered at these looks: that ends nothing, and what has ended is not begun again at the same look)
       read(all() - 0.5, 10); // (more than the head alone, less than all of them)
       expect(m.op).not.toBeNull();
       read(all() + 0.5, 11);

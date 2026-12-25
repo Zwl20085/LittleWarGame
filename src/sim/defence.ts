@@ -35,9 +35,31 @@ function squadValue(world: World): number {
   return d ? d.costP + d.costM : 80;
 }
 
+/**
+ * Who stands deeper behind the cut line than the lanes look (lookBackM) and in no lane at all: he belongs to the nearest sector he is
+ * behind of. A break-in is not over because it has gone deep; it is over when he is out, dead, or gone from there.
+ */
+function farBehind(list: readonly Sector[], foes: readonly KnownFoe[]): Map<number, Set<KnownFoe>> {
+  const out = new Map<number, Set<KnownFoe>>();
+  for (const e of foes) {
+    let best: Sector | null = null;
+    let bd = Infinity;
+    for (const s of list) {
+      const dx = e.x - s.mid.x;
+      const dz = e.z - s.mid.z;
+      if (Math.abs(-dx * Math.sin(s.facing) + dz * Math.cos(s.facing)) > s.lengthM / 2 + SECTORS.laneSlackM) continue;
+      const p = dx * Math.cos(s.facing) + dz * Math.sin(s.facing);
+      if (p >= -DEFENCE.lookBackM && p <= DEFENCE.lookM) { best = null; break; }
+      if (Math.abs(p) < bd) { bd = Math.abs(p); best = p < 0 ? s : null; }
+    }
+    if (best) out.set(best.id, (out.get(best.id) ?? new Set<KnownFoe>()).add(e));
+  }
+  return out;
+}
+
 interface Lane { enemy: number; n: number; cp: number; closing: number; lead: number; leadPos: V2 | null; pts: { p: number; v: number }[]; sx: number; sz: number }
 
-function readLane(s: Sector, foes: readonly KnownFoe[]): Lane {
+function readLane(s: Sector, foes: readonly KnownFoe[], deep?: ReadonlySet<KnownFoe>): Lane {
   const nx = Math.cos(s.facing);
   const nz = Math.sin(s.facing);
   const half = s.lengthM / 2 + SECTORS.laneSlackM;
@@ -51,7 +73,7 @@ function readLane(s: Sector, foes: readonly KnownFoe[]): Lane {
     const dz = e.z - s.mid.z;
     if (Math.abs(-dx * nz + dz * nx) > half) continue;
     const p = dx * nx + dz * nz;
-    if (p < -DEFENCE.lookBackM || p > DEFENCE.lookM) continue;
+    if ((p < -DEFENCE.lookBackM || p > DEFENCE.lookM) && !deep?.has(e)) continue;
     const v = e.v;
     out.enemy += v;
     out.n++;
@@ -84,9 +106,10 @@ export function detect(world: World, f: Faction, b: SectorBoard): void {
   const minValue = DEFENCE.massMinSquads * sq;
   const lanes = new Map<number, Lane>();
   const idx = new Map<number, number>();
+  const deep = farBehind(list, foes);
   list.forEach((s, i) => {
     idx.set(s.id, i);
-    const l = readLane(s, foes);
+    const l = readLane(s, foes, deep.get(s.id));
     lanes.set(s.id, l);
     d.lanes[s.id] = { enemy: l.enemy, n: l.n, cp: l.cp, lead: l.lead, at: now, closing: l.closing };
   });

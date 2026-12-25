@@ -137,6 +137,8 @@ export interface OpOption {
   pocket?: V2;
   /** THE OBJECT of an envelopment: the worth of the enemy body KNOWN between the two arms (seen, by value). The form is offered for what it cuts off: without a known body worth more than the two arms face there is nothing to envelop. */
   object?: number;
+  /** A SMALLER BLOW at a body that stands forward before our line: always a limited attack, turned to when nothing else can be paid. */
+  forward?: boolean;
   /** The higher the better. */
   worth: number;
 }
@@ -153,7 +155,7 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; /** A PINCER'S ARM THAT IS HELD, after the go: what stood on its ground when it was held (null: it goes); how often it was sent again; the arm that comes to meet it, and where. */ held?: ({ own: number; foe: number } | null)[]; armAgain?: number[]; armAgainAt?: number[]; meet?: { arm: number; at: V2; since: number }; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** A SECOND ARM is asked for at this decision point (the entry taken; the first echelon stopped for good): the input answers at the next look with `arm2`, or with none. Asked once. */ /** Foot has stood on every row of the ring once (the armour is free from then on). */ /** When the rows of the ring became the ring (the arms' go): what a group reported or where it stood in its row before that was behind the entry. */ ringAt?: number; ringStood?: boolean; /** What was known on the axis when the go was last judged: it is judged again when that reading changes. */ readAt?: number; wantArm?: 'through' | 'stopped'; armAsked?: boolean; /** The second arm was added at this look and is filled now (its first echelon is then fixed like the other's). */ armNew?: boolean; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; /** Ordered by the player as a general attack: everything above the floors goes, no reserve is kept. */ general?: boolean; /** A PINCER'S ARM THAT IS HELD, after the go: what stood on its ground when it was held (null: it goes); how often it was sent again; the arm that comes to meet it, and where. */ held?: ({ own: number; foe: number } | null)[]; armAgain?: number[]; armAgainAt?: number[]; meet?: { arm: number; at: V2; since: number }; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon feeds the first at this look; `fed`: it has, so the fed row exists. */ feed?: boolean; fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** A SECOND ARM is asked for at this decision point (the entry taken; the first echelon stopped for good): the input answers at the next look with `arm2`, or with none. Asked once. */ /** Foot has stood on every row of the ring once (the armour is free from then on). */ /** When the rows of the ring became the ring (the arms' go): what a group reported or where it stood in its row before that was behind the entry. */ ringAt?: number; ringStood?: boolean; /** What was known on the axis when the go was last judged: it is judged again when that reading changes. */ readAt?: number; wantArm?: 'through' | 'stopped'; armAsked?: boolean; /** The second arm was added at this look and is filled now (its first echelon is then fixed like the other's). */ armNew?: boolean; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; reported?: number[] } | null;
   /** The looks at which the enemy stood inside our line (newest last, 16 kept), and how many there were / how often the reserve struck. */
   counterLog?: { at: number; enemy: number; reserve: number; struck: boolean; why: string }[];
   counterLooks?: number;
@@ -171,7 +173,9 @@ export interface PlanMemory {
   /** THE BREAK-IN and the one answer to it: strike with the reserve, or go back to the fallback line and stand there. Decided once; judged again when the blow is blocked or spent, or the break-in is at another stretch. */
   breakIn?: { stretch: number; answer: 'strike' | 'fallback'; at: number } | null;
   /** Limited attacks that took their ground: where it was. It is not the objective of another one while the enemy's ground before that entry is the same. */
-  takenAt?: Record<number, V2>;
+  takenAt?: Record<number, V2 & { forward?: boolean }>;
+  /** The cut groups that have begun to break out, and toward where. */
+  outward?: Record<number, V2>;
   /** The threats that broke into our line and are confirmed threats still (forcePlanInput): what the directive names `defend` for. */
   inside?: number[];
   /** Raids and escorts (raidInput.ts), and the line a contracted side holds (contractLine.ts): their own memories. */
@@ -201,6 +205,8 @@ export interface PlanMemory {
   resStretch: number | null;
   /** Where the reserve stands, and the event that put it there (the stretch it stands behind, a break-in, a fallback): it moves on an event only, not with each recut of the line. */
   resAt?: { key: string; p: V2 };
+  /** The post of each reserve group: several stand behind several parts of the line, each behind what it can answer first. */
+  posts?: Record<number, V2>;
   /** The adapter's (forcePlanInput.ts): the stretches, the enemy seen per stretch, what each group was last told. */
   book?: StretchBook;
   enemyAt?: Record<number, { s: number; v: number; armour: boolean; /** Where it was last seen. */ p?: V2 }>;
@@ -236,7 +242,7 @@ export interface PlanInput {
   /** Places nobody holds, nearest first: one group each. */
   takes?: readonly { id: number; pos: V2; /** What is known to stand at it (worth): a defended place needs a body, an empty one a squad. */ enemy?: number; /** A hostile side is nearer to it than we are: his to race for; ours only while nothing threatens. */ far?: boolean }[];
   /** A break-in to strike (pos, the enemy inside), or a cut group to relieve. */
-  counter?: { pos: V2; enemy: number; relief?: boolean } | null;
+  counter?: { pos: V2; enemy: number; relief?: boolean; /** the cut group it goes to */ of?: number } | null;
   /** THE OPERATION UNDER WAY: what is known on its axis now (entry to ground, each arm), given whether or not its option is still offered. Go, feed and give up read this. */
   opAxis?: { id: number; enemy: number; enemy2?: number };
   /** THE SECOND ARM for the single operation under way, when it asked for one (`op.wantArm`): a second entry whose way closes with ours behind the enemy between; or why the ground gave none. */
@@ -424,6 +430,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const total = fit.reduce((n, g) => n + w(g), 0);
   const meanGroup = fit.length > 0 ? total / fit.length : 1;
   const slack = meanGroup * FORCE.slack;
+  // (WHOLE GROUPS ARE DEALT, so a row may stay short of its floor by `slack`; but not by most of it: one squad left behind does not hold
+  // a kilometre because the others were a group too many)
+  const short = (floor: number): number => Math.max(floor - slack, floor / 2);
   const arrive = (g: BattleGroup, to: V2): number => inp.arrive?.(g, to) ?? dist(g.centre, to) / FORCE.footMps;
   const inTime = (wayM: number): number => wayM / FORCE.footMps;
   // A GROUP ON THE WAY IS A COMMITMENT: it still walks to the ground it was given. No other need draws on it; only an
@@ -467,7 +476,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const detail = `ours ${Math.round(mine.reduce((n, g) => n + (g.state === 'spent' || g.state === 'cut' ? 0 : w(g)), 0))} of ${mine.length} groups (committed ${Math.round(cur.force ?? 0)}), known on the axis ${Math.round(cur.option.enemy + (cur.option.kind === 'envelop' ? cur.option.enemy2 ?? 0 : 0))}, again ${cur.again ?? 0}; ${mine.map((g) => `g${g.id} ${sOf(g, m.given[g.id] ?? '')}${g.reason ? `/${g.reason.replace('reason.group.', '')}` : ''} ${Math.round(w(g))}`).join(', ')}`;
     (m.ended ??= []).push({ id: cur.option.id, kind: cur.option.kind, reason, at: inp.now, age: inp.now - cur.since, detail });
     if (m.ended.length > 12) m.ended.shift();
-    if (reason === 'taken' && cur.option.ground) (m.takenAt ??= {})[cur.option.id] = { ...cur.option.ground };
+    if (reason === 'taken' && cur.option.ground) (m.takenAt ??= {})[cur.option.id] = { x: cur.option.ground.x, z: cur.option.ground.z, ...(cur.option.forward ? { forward: true } : {}) };
     else delete m.takenAt?.[cur.option.id];
     if (reason === 'stopped' || reason === 'outweighed' || reason === 'line') { m.failed[cur.option.id] = allEnemy(cur.option); (m.failedForce ??= {})[cur.option.id] = Math.max(cur.force ?? 0, m.failedForce[cur.option.id] ?? 0); }
     else { delete m.failed[cur.option.id]; delete m.failedForce?.[cur.option.id]; }
@@ -739,9 +748,12 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       for (let i = 0; i < line.length && !res; i++) {
         got += w(line[i].g);
         if (got < least(o)) continue;
+        // (AND WHO IS LEFT HOLDS THE LINE: counted in whole groups. Each stretch's floor alone may be less than the slack, and an army of two
+        // groups went with both and left a single squad before a kilometre)
+        if (total - got < short(floors)) break;
         // (… and who comes up before the first echelon is through strengthens it, up to its full superiority; what follows is the second)
         const by = line.slice(0, i + 1).map((x) => x.g.id);
-        for (const x of line.slice(i + 1)) { if (x.t > line[i].t + cross || got >= Math.max(taught(o), enemyOf(o, 0) * ratio * mul(o)) - slack) break; got += w(x.g); by.push(x.g.id); }
+        for (const x of line.slice(i + 1)) { if (x.t > line[i].t + cross || got >= Math.max(taught(o), enemyOf(o, 0) * ratio * mul(o)) - slack || total - got - w(x.g) < short(floors)) break; got += w(x.g); by.push(x.g.id); }
         res = { at: line[i].t, by };
       }
       arrival.set(o.id, res);
@@ -749,7 +761,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     };
     /** Metres of way, the options' one measure: the way and price of the objective, and the way the mass has to come first. */
     // (not enough of them for it, others have to be taken from their places first: as late as the last of all)
-    const rated = (o: OpOption): number => o.worth - (o.kind === 'single' ? (comeTogether(o)?.at ?? Math.max(0, ...fit.map((g) => arrive(g, o.entry)))) * FORCE.footMps : 0);
+    // (among the smaller blows: the body that is the most of what stands round it, then the nearer)
+    const rated = (o: OpOption): number => (o.forward ? o.worth * FORCE.postM : o.worth) - (o.kind === 'single' ? (comeTogether(o)?.at ?? Math.max(0, ...fit.map((g) => arrive(g, o.entry)))) * FORCE.footMps : 0);
     // (the form follows from ground and force: an envelopment is chosen when EACH arm has its superiority at its entry, whatever the sides are on the whole)
     // (强制执行: the option the player insists on is begun under the minimum too, with what stands above the floors)
     const forcedId = inp.prefer?.force ? inp.prefer.option : undefined;
@@ -761,20 +774,30 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const seen = m.envSeen;
     const isNew = (o: OpOption): boolean => o.kind !== 'envelop' || !seen || (o.object ?? 0) * FORCE.againShare > seen.object || allEnemy(o) < seen.faced * FORCE.againShare || total * FORCE.againShare > seen.own;
     // (… and the pocket has to be held and cleared: a body worth more than all we can bring above the floors is not ours to envelop)
-    const again = (o: OpOption): boolean => { const g = m.takenAt?.[o.id]; return !!g && !!o.ground && dist(g, o.ground) <= FORCE.attackDepthM && !forced(o) && !full(o); };
+    // (a smaller blow is not struck twice at the same ground, however well it could be paid: it IS that ground. The body gone from
+    // there, by its own event, it may be struck when it comes again)
+    for (const [id, g] of Object.entries(m.takenAt ?? {})) if (g.forward && !inp.options.some((o) => o.id === Number(id))) delete m.takenAt![Number(id)];
+    const again = (o: OpOption): boolean => { const g = m.takenAt?.[o.id]; return !!g && !!o.ground && dist(g, o.ground) <= FORCE.attackDepthM && !forced(o) && (!!o.forward || !full(o)); };
     const holdsIt = (o: OpOption): boolean => o.kind !== 'envelop' || can(o) >= (o.object ?? 0);
     const ok = inp.options.filter((o) => sound(o) && !again(o) && cutsOff(o) && holdsIt(o) && isNew(o) && ((o.id === forcedId && can(o) > 0) || (fresh(o) && can(o) >= least(o))));
     // (the envelopment before the single effort when both arms can be carried; then by worth; then by number)
     // (the direction the player named goes before all of it)
     const named = inp.prefer?.option;
-    ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (full(q) ? 1 : 0) - (full(p) ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || rated(q) - rated(p) || p.id - q.id);
+    ok.sort((p, q) => (q.id === named ? 1 : 0) - (p.id === named ? 1 : 0) || (p.forward ? 1 : 0) - (q.forward ? 1 : 0) || (full(q) ? 1 : 0) - (full(p) ? 1 : 0) || (q.kind === 'envelop' ? 1 : 0) - (p.kind === 'envelop' ? 1 : 0) || rated(q) - rated(p) || p.id - q.id);
     for (const o of inp.options) if (!ok.includes(o)) refused.push(`#${o.id} ${!sound(o) ? 'unsound' : again(o) ? 'the ground before the entry was taken, and there is no force to go on from it' : !cutsOff(o) ? `nothing to cut off: ${Math.round(o.object ?? 0)} known between the arms, the arms face ${Math.round(allEnemy(o))}` : !holdsIt(o) ? `the body between the arms (${Math.round(o.object ?? 0)}) outweighs all we can bring (${Math.round(can(o))})` : !isNew(o) ? `nothing new since the envelopment that ended at ${Math.round(seen!.at)} s (between the arms ${Math.round(seen!.object)} then, ${Math.round(o.object ?? 0)} now; the arms faced ${Math.round(seen!.faced)}, ${Math.round(allEnemy(o))} now)` : !fresh(o) ? `failed with ${Math.round(m.failedForce?.[o.id] ?? 0)} against ${Math.round(m.failed[o.id])}, now ${Math.round(allEnemy(o))}` : can(o) < least(o) ? `needs ${Math.round(least(o))} of ${Math.round(can(o))} above the floors` : `nobody can be there together in time: ${Math.round(least(o))} wanted`}`);
     const c0 = ok.length > 0 && ok[0].kind === 'single' && !forced(ok[0]) ? comeTogether(ok[0]) : null;
     for (const id of c0?.by ?? []) picked.add(id);
-    if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now, ...(ok[0].kind === 'single' && !ok[0].ground ? { through: true } : {}), ...(ok[0].kind === 'single' && !full(ok[0]) ? { limited: true } : {}) };
+    if (ok.length > 0) m.op = { option: ok[0], phase: 'assault', since: inp.now, ...(ok[0].kind === 'single' && !ok[0].ground ? { through: true } : {}), ...(ok[0].kind === 'single' && (ok[0].forward || !full(ok[0])) ? { limited: true } : {}) };
     else idle = inp.options.length === 0 ? 'none offered' : 'no force';
   }
   const op = m.op;
+  // A GENERAL ATTACK, ORDERED BY THE PLAYER (强制执行): everything that the floors do not need goes, as the first echelon or behind it. No
+  // reserve is kept back, and an effort already under way there as a limited one is made whole.
+  // (It is what the order BEGINS, or makes of a limited one; and it lasts as long as the effort. Insisting on an effort that is whole
+  // already, once or often, is the player's word that it is not to be broken off, and moves nobody.)
+  if (op && op.phase === 'assault' && inp.prefer?.force && inp.prefer.option === op.option.id && (op.since === inp.now || op.limited)) op.general = true;
+  const general = !!op?.general && op.phase === 'assault';
+  if (general && op!.option.kind === 'single' && op!.limited) { delete op!.limited; if (op!.first) op!.fed = true; }
   const entryS = op ? entriesOf(op.option) : [];
   const entries = entryS.filter((s): s is Stretch => !!s);
   const assault = !!op && op.phase === 'assault';
@@ -890,7 +913,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const o = op.option;
     [o.axis, ...(o.kind === 'envelop' ? [o.axis2!] : [])].forEach((own, k) => {
       const axis = op.meet?.arm === k ? [own[own.length - 1], op.meet.at] : own; // (the way of the arm that goes on to meet the held one)
-      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, again: (op.again ?? 0) + (op.armAgain?.[k] ?? 0), kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first && !(op.first[k] && op.first[k].length === 0 && op.armNew), axis, want: Math.max(enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
+      firstNeeds.push(need({ key: `attack:${o.id}:${k}${op.through ? ':on' : ''}`, again: (op.again ?? 0) + (op.armAgain?.[k] ?? 0), kind: 'attack', area: op.areas?.[k] ?? (o.kind === 'single' && o.ground && !op.through ? { a: { ...o.ground }, b: { ...o.ground }, depthM: FORCE.attackDepthM } : objArea(axis)), facing: op.facings?.[k] ?? Math.atan2(axis[axis.length - 1].z - axis[0].z, axis[axis.length - 1].x - axis[0].x), fixed: !!op.first && !(op.first[k] && op.first[k].length === 0 && op.armNew), axis, want: Math.max(general ? (total - stretches.reduce((x, s) => x + (entries.includes(s) ? 0 : s.floor), 0)) / (o.kind === 'envelop' ? 2 : 1) : 0, enemyOf(o, k) * ratio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), least: Math.max(enemyOf(o, k) * minRatio * mul(o), taught(o) / (o.kind === 'envelop' ? 2 : 1)), level: 2, opId: o.id, echelon: 0, armour: o.armour, why: 'plan.main' }));
     });
     // (once the entry is taken the second echelon's ground is the objective too: a new task, up the axis; it goes
     // with the first echelon's `go`, never before)
@@ -964,21 +987,36 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const mass: V2 = fit.length > 0 ? { x: fit.reduce((x, g) => x + g.centre.x, 0) / fit.length, z: fit.reduce((x, g) => x + g.centre.z, 0) / fit.length } : { x: 0, z: 0 };
   const away = (s: Stretch): number => toSeg(post ?? mass, fell[s.id] ?? s.area);
   const behind = drawn ? drawn : kept && danger(kept) === worst ? kept : stretches.length > 0 ? [...stretches].sort((p, q) => danger(q) - danger(p) || away(p) - away(q) || q.enemy - p.enemy || p.id - q.id)[0] : null;
+  /** How far behind a stretch a post may lie: as deep as the capital lies behind it, `postM` at most. */
+  const deepOf = (sx: Stretch, a: Area): number => {
+    if (!inp.home) return FORCE.postM;
+    const lies = (mid(a).x - inp.home.x) * Math.cos(sx.facing) + (mid(a).z - inp.home.z) * Math.sin(sx.facing);
+    return lies > 0 ? Math.min(FORCE.postM, lies) : sx.area.depthM;
+  };
   // (a break-in or a new line farther back changes that only when the post is then too far, or before the line)
   const ground = behind ? fell[behind.id] ?? behind.area : null;
   const ahead = behind && ground && post ? (post.x - mid(ground).x) * Math.cos(behind.facing) + (post.z - mid(ground).z) * Math.sin(behind.facing) : 0;
-  const serves = !!behind && !!post && behind.id >= 0 && away(behind) <= FORCE.postM + behind.area.depthM && ahead <= -behind.area.depthM;
+  const serves = !!behind && !!post && behind.id >= 0 && away(behind) <= FORCE.postM + behind.area.depthM && !!ground && ahead <= -Math.min(behind.area.depthM, deepOf(behind, ground)) + 1;
   m.resStretch = behind?.id ?? null;
   // (behind the capital there is nothing, often not even the map: its reserve stands at it)
-  // (… nor behind the capital's depth where the line runs close before it: 500 m behind such a line is the edge of the map)
-  const depthOf = (s: Stretch, a: Area): number => (inp.home ? Math.max(s.area.depthM, Math.min(FORCE.postM, (mid(a).x - inp.home.x) * Math.cos(s.facing) + (mid(a).z - inp.home.z) * Math.sin(s.facing))) : FORCE.postM);
-  const postBack = behind && ground ? depthOf(behind, ground) : 0;
-  const resNew: V2 = behind && behind.id < 0 ? mid(behind.area) : behind ? { x: mid(fell[behind.id] ?? behind.area).x - Math.cos(behind.facing) * postBack, z: mid(fell[behind.id] ?? behind.area).z - Math.sin(behind.facing) * postBack } : fit[0]?.centre ?? { x: 0, z: 0 };
+  // (… TOWARD THE CAPITAL, and not farther than it: straight back from a line that bends round a capital close behind it is the edge of
+  // the map. Where the way to the capital does not lead behind the stretch, straight back)
+  const postOf = (sx: Stretch, a: Area): V2 => {
+    const c = mid(a);
+    const deep = deepOf(sx, a);
+    const straight = { x: c.x - Math.cos(sx.facing) * deep, z: c.z - Math.sin(sx.facing) * deep };
+    if (!inp.home) return straight;
+    const d = Math.max(1, dist(c, inp.home));
+    const u = { x: (inp.home.x - c.x) / d, z: (inp.home.z - c.z) / d };
+    const by = Math.min(FORCE.postM, d);
+    return -(u.x * Math.cos(sx.facing) + u.z * Math.sin(sx.facing)) * by >= Math.min(deep, sx.area.depthM) - 1e-6 ? { x: c.x + u.x * by, z: c.z + u.z * by } : straight;
+  };
+  const resNew: V2 = behind && behind.id < 0 ? mid(behind.area) : behind && ground ? postOf(behind, ground) : fit[0]?.centre ?? { x: 0, z: 0 };
   const resKey = `${behind?.id ?? '-'}|${m.breakIn ? `${m.breakIn.stretch}${m.breakIn.answer}` : ''}|${behind && fell[behind.id] ? 'fell' : ''}`;
   if (!m.resAt || (m.resAt.key !== resKey && !serves)) m.resAt = { key: resKey, p: resNew };
   else m.resAt.key = resKey;
   const resAt: V2 = m.resAt.p;
-  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 ? total * reserveShare : 0, level: 0, open: !second, why: 'plan.reserve' });
+  const reserve = need({ key: 'reserve', kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 300 }, facing: behind?.facing ?? 0, want: fit.length >= 4 && !general ? total * reserveShare : 0, level: 0, open: !second, why: 'plan.reserve' });
   // places nobody holds: one group each, as far as groups are left after the line's threats (not an operation: many at once)
   // (a place is taken when it is ours: then it is no longer offered. Until then its group stays, and so does the need)
   // OCCUPYING A PLACE NOBODY DEFENDS IS A DETACHMENT'S JOB. Neighbouring unowned places with no known defender are ONE
@@ -1029,33 +1067,48 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const give = (n: Need, g: BattleGroup): void => { n.groups.push(g); n.got += w(g); };
   const takeFrom = (n: Need, g: BattleGroup): void => { n.groups.splice(n.groups.indexOf(g), 1); n.got -= w(g); };
   const isOp = (n: Need): boolean => n.kind === 'attack' || n.kind === 'exploit';
-  // WHO HOLDS A PIECE OF THE LINE KEEPS IT WHEN ITS ROW IS GONE (a new cut, a run with another first stretch): he is counted in
-  // the row in which his place on the line lies now, and is not dealt out again.
+  const beside = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
+  // WHERE A HOLDER STANDS IS A FACT, and the rows are only how the table counts: whoever holds a piece of the line is
+  // counted in the row his sector lies in NOW, whatever became of the row he was given (attacked, quiet again, another
+  // first stretch, a new cut). (Before, the change of a row dealt its people anew: 65 - 75 % of the way holders walked.)
+  const rowOf = (sid: number): Need | undefined => holds.find((h) => h.stretch === (runLead.get(sid) ?? sid));
+  const lineOf = (n: Need): Stretch[] => stretches.filter((s) => s.id >= 0 && rowOf(s.id) === n);
+  const holderAt = new Map<number, Need>();
   for (const g of fit) {
     const old = m.given[g.id];
     const place = m.own?.mids[g.id];
-    if (!place || !old?.startsWith('hold:') || holds.some((n) => n.key === old)) continue;
-    const s = at(place);
-    const n = s ? holds.find((h) => h.stretch === (runLead.get(s.id) ?? s.id)) : undefined;
-    if (!n || n.stretch! < 0) continue;
+    if (!place || !old?.startsWith('hold:') || old === 'hold:-1') continue;
+    // (a sector that runs over several rows: he stays in his while the middle of one of its stretches lies in the sector)
+    const e = m.own?.ends?.[g.id];
+    const covers = (s: Stretch): boolean => { if (!e) return false; const p = mid(s.area); const l2 = Math.max(1, dist(e.a, e.b) ** 2); const t = ((p.x - e.a.x) * (e.b.x - e.a.x) + (p.z - e.a.z) * (e.b.z - e.a.z)) / l2; return t >= 0 && t <= 1 && toSeg(p, { a: e.a, b: e.b, depthM: 0 }) <= s.area.depthM; };
+    const had = holds.find((x) => x.key === old);
+    let n: Need | undefined = had && lineOf(had).some(covers) ? had : undefined;
+    let bd = n ? -1 : Infinity;
+    for (const s of stretches) { const x = s.id < 0 ? undefined : rowOf(s.id); if (!x) continue; const d = Math.min(toSeg(place, s.area), fell[s.id] ? toSeg(place, fell[s.id]) : Infinity); /* (ground given up: still the ground he had) */ if (d < bd - 1e-6) { bd = d; n = x; } }
+    if (!n) continue;
+    holderAt.set(g.id, n);
     m.given[g.id] = n.key;
     if (onRec[g.id]?.key === old) onRec[g.id].key = n.key;
   }
+  /** A holder leaves his ground only for a row that touches it; what lies farther off is another group's. */
+  const touches = (g: BattleGroup, n: Need): boolean => { const h = holderAt.get(g.id); return !h || h === n || lineOf(h).some((p) => lineOf(n).some((q) => beside(p.area, q.area))); };
   // (WHO IS ON HIS WAY COMES FIRST: he is what the need already counts on, so what it has too much is given by who stands)
   const under = new Set(fit.filter(onWay).map((g) => g.id));
+  // (an operation is chosen at this look: the reserve keeps its share, what stood there without a use is free for it. Who marches keeps his way.)
+  const begins = assault && op!.since === inp.now;
   for (const g of [...fit.filter((x) => under.has(x.id)), ...fit.filter((x) => !under.has(x.id))]) {
     if (picked.has(g.id) && firstNeeds[0]) { give(firstNeeds[0], g); continue; }
     const key = m.given[g.id];
     // (the arms of a sealed envelopment hold the ring where they arrived)
     const n = !key ? undefined : byKey.get(key) ?? (op?.phase === 'sealed' && (key.startsWith(`attack:${op.option.id}:`) || key.startsWith(`feed:${op.option.id}:`)) ? blocks.find((x) => x.groups.length === 0) : op?.phase === 'sealed' && ofOp(key, 'exploit', op.option.id) ? reduce ?? undefined : undefined);
     if (n?.fixed) give(n, g); // (the first echelon is the commitment: its groups stay, blocked or not, until the operation ends)
-    else if (n && !(sOf(g, key!) === 'blocked' && isOp(n)) && (n.open || n.stays || n.groups.length === 0 || n.got < n.want + slack) && !(calm && n === reserve)) give(n, g);
+    else if (n && !(sOf(g, key!) === 'blocked' && isOp(n)) && ((n.open && !(n === reserve && begins)) || n.stays || holderAt.has(g.id) || n.groups.length === 0 || n.got < n.want + slack) && !((calm || general) && n === reserve)) give(n, g);
     else left.push(g);
   }
-  // (a need over-filled by a whole group gives its farthest group back)
+  // (a need over-filled by a whole group gives its farthest group back; the line gives nobody back who is not asked for: `fill`)
   for (const n of needs) {
     while (!n.open && !n.stays && !n.fixed && n.groups.length > 1) {
-      const far = n.groups.filter((g) => !under.has(g.id)).sort((p, q) => arrive(q, mid(n.area)) - arrive(p, mid(n.area)) || q.id - p.id)[0];
+      const far = n.groups.filter((g) => !under.has(g.id) && !holderAt.has(g.id)).sort((p, q) => arrive(q, mid(n.area)) - arrive(p, mid(n.area)) || q.id - p.id)[0];
       if (!far || n.got - w(far) < n.want) break;
       takeFrom(n, far);
       left.push(far);
@@ -1072,6 +1125,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (g.state === 'engaged' || (g.state === 'blocked' && was !== n.key)) c += inTime(FORCE.engagedCostM); // (in contact: fighting, or pinned)
     if (op && g.state !== 'blocked' && (ofOp(was, 'attack', op.option.id) || ofOp(was, 'exploit', op.option.id))) c += inTime(FORCE.opCostM);
     if (n.by && !n.by.includes(g.id)) return Infinity;
+    if (n.kind === 'hold' && !touches(g, n)) return Infinity;
     // (armour is soonest everywhere, so its time is dear: ground that is to be stood on, a place taken as well, is the foot's)
     if (g.kind === 'armour') c += inTime(n.kind === 'raid' ? -FORCE.armourAttackM : n.kind === 'hold' || n.kind === 'block' || n.kind === 'take' ? FORCE.armourHoldM : isOp(n) ? -FORCE.armourAttackM : 0);
     return c;
@@ -1085,13 +1139,13 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   /** Fills `n` up to `target`: from the free groups, and for `hard` needs from the reserve, the second echelon, the quiet stretches above their floor. */
   const fill = (n: Need, target: number, hard: boolean, exact = false, ranks: readonly number[] = [1, 2, 3, 4]): void => {
     for (;;) {
-      const short = n.groups.length === 0 ? target > (isOp(n) || n.kind === 'block' ? 0 : slack) : n.got < target - (exact ? 0 : slack);
-      if (!short) return;
+      const lacks = n.groups.length === 0 ? target > (isOp(n) || n.kind === 'block' ? 0 : slack) : n.got < target - (exact ? 0 : slack);
+      if (!lacks) return;
       let g = cheapest(escorts.includes(n) && left.some((x) => x.kind === 'infantry') ? left.filter((x) => x.kind === 'infantry') /* (a road is looked over by squads) */ : left, n);
       if (g) left.splice(left.indexOf(g), 1);
       else if (hard) {
         for (const rank of ranks) {
-          const from = needs.filter((d) => d !== n && d.donor === rank).flatMap((d) => d.groups.filter((x) => (n.hot || rank < 3 || !onWay(x)) && (rank !== 3 || (d.groups.length > 1 ? d.got - w(x) >= d.floor - slack : spare(d)))));
+          const from = needs.filter((d) => d !== n && d.donor === rank).flatMap((d) => d.groups.filter((x) => (n.hot || rank < 3 || !onWay(x)) && (rank !== 3 || (d.groups.length > 1 ? d.got - w(x) >= short(d.floor) : spare(d)))));
           g = cheapest(from, n);
           if (g) {
             const d = needs.find((x) => x.groups.includes(g!))!;
@@ -1100,13 +1154,17 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
             break;
           }
         }
+      } else if (n.kind !== 'hold') {
+        // (nobody free: of the quiet line, who stands there beyond what his row wants)
+        const from = holds.filter((d) => !d.hot && d.donor === 3 && d.groups.length > 1).flatMap((d) => d.groups.filter((x) => holderAt.has(x.id) && d.got - w(x) >= d.want));
+        g = cheapest(from, n);
+        if (g) takeFrom(holds.find((x) => x.groups.includes(g!))!, g);
       }
       if (!g) return;
       give(n, g);
     }
   };
   // A stretch may stand empty only when its floor is small and a held neighbour watches it (which then cannot be emptied itself).
-  const beside = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
   const leaned = new Set<Need>();
   const watcher = (d: Need): Need | undefined => holds.find((e) => e !== d && e.groups.length > 0 && beside(e.area, d.area));
   const spare = (d: Need): boolean => d.floor <= slack && !leaned.has(d) && !!watcher(d);
@@ -1115,13 +1173,24 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (GROUND BEFORE THE LINE: after the attacked stretches the places are filled, then the quiet floors: at the start
   // of a war nearly the whole army takes ground, and the line forms behind it)
   if (calm) for (const n of takes) fill(n, n.want, false);
-  for (const n of holds) {
-    if (n.hot || n.groups.length > 0) continue;
+  // (THE NEAREST PAIR FIRST: who is free goes to the quiet row he is soonest at of those that want somebody. Filled row after
+  // row, the first took whoever was left, from wherever he had just taken a place)
+  const nearestPairs = (rows: () => Need[]): void => {
+    for (;;) {
+      let best: { n: Need; g: BattleGroup; c: number } | null = null;
+      for (const n of rows()) { const g = cheapest(left, n); if (g) { const c = cost(g, n); if (!best || c < best.c - 1e-6) best = { n, g, c }; } }
+      if (!best) return;
+      left.splice(left.indexOf(best.g), 1);
+      give(best.n, best.g);
+    }
+  };
+  nearestPairs(() => holds.filter((n) => {
+    if (n.hot || n.groups.length > 0) return false;
     const by = n.floor <= slack ? watcher(n) : undefined;
     if (by) leaned.add(by);
-    else fill(n, Math.max(n.floor, slack + 1), false);
-  }
-  for (const n of holds) if (!n.hot && n.groups.length > 0) fill(n, n.floor, false);
+    return !by;
+  }));
+  nearestPairs(() => holds.filter((n) => !n.hot && n.groups.length > 0 && n.got < short(n.floor)));
   // (the reserve carries the uncertainty: it is set aside before anything is raised above its floor, and gives to nobody)
   fill(reserve, calm ? 0 : reserve.want, false);
   // (once something threatens, the reserve is set aside before the places, and the main effort may take their groups)
@@ -1319,12 +1388,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const sectorOf = new Map<number, OwnSector>();
   {
     const own = (m.own ??= newOwnMemory());
-    const rowOf = (sid: number): Need | undefined => holds.find((h) => h.stretch === (runLead.get(sid) ?? sid));
+    own.ends ??= {}; // (a save from before)
     const chains: { line: LinePiece[]; rows: Set<Need> }[] = [];
-    // (by number, so a new cut breaks the line where it numbered a stretch anew. In the order of the ground the chains are
-    // longer, and the equal load of ownSectors then shifts more sectors: 600 s wars, seeds 3 and 7, 42 and 51 km of shifts in
-    // one row against 20 and 18)
-    for (const s of stretches) {
+    // (in the order of the line, which is the order the cut gives it in: a new cut numbers its new stretches last)
+    for (const s of inp.stretches) {
       const n = rowOf(s.id);
       const area = fell[s.id] ?? s.area;
       if (!n || s.id < 0 || dist(area.a, area.b) < 1) continue;
@@ -1338,26 +1405,28 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // (the first piece of a chain is turned like the second)
     for (const c of chains) if (c.line.length > 1 && dist(c.line[0].a, c.line[1].a) < dist(c.line[0].b, c.line[1].a)) { const p = c.line[0]; c.line[0] = { ...p, a: p.b, b: p.a }; }
     const on = new Set<number>();
-    const seenRow = new Set<Need>();
-    for (const c of chains) {
-      const hs: Holder[] = [];
-      const kept = new Set<number>();
-      for (const n of c.rows) {
-        if (seenRow.has(n)) continue; // (a run that the gap of an entry cut in two: its groups stand on the first part)
-        seenRow.add(n);
-        for (const g of n.groups) {
-          hs.push({ id: g.id, weight: w(g), contact: g.state === 'engaged', at: n.hot ? mid(n.area) : nearOn(g.centre, n.area) }); // (a quiet stretch: where he comes to it soonest)
-          if (onRec[g.id]?.part === `hold:g${g.id}` && own.mids[g.id] && offLine(c.line, own.mids[g.id]) <= FORCE.besideM) kept.add(g.id);
-          on.add(g.id);
-        }
+    const off = (c: { line: LinePiece[] }, p: V2, ids?: ReadonlySet<number>): number => { const l = ids ? c.line.filter((x) => ids.has(x.id)) : c.line; return l.length > 0 ? offLine(l, p) : Infinity; };
+    const hs = new Map<(typeof chains)[number], Holder[]>();
+    const stood = new Set<number>();
+    for (const n of new Set(chains.flatMap((c) => [...c.rows]))) {
+      const pieces = new Set(lineOf(n).map((s) => s.id));
+      const mine = chains.filter((c) => c.rows.has(n)); // (the gap of an entry can cut a run in two)
+      for (const g of n.groups) {
+        // (he keeps his ground while he is counted where he stands; called to a row beside it he is new there)
+        const stays = holderAt.get(g.id) === n && onRec[g.id]?.part === `hold:g${g.id}` && !!own.ends[g.id];
+        const p = stays ? own.mids[g.id] : g.centre;
+        const c = mine.reduce((b, x) => (off(x, p, pieces) < off(b, p, pieces) - 1e-6 ? x : b));
+        if (stays) stood.add(g.id);
+        hs.set(c, [...(hs.get(c) ?? []), { id: g.id, weight: w(g), contact: g.state === 'engaged', at: n.hot ? mid(n.area) : nearOn(g.centre, n.area), pieces }]);
+        on.add(g.id);
       }
-      for (const sec of dealSectors(c.line, hs, own, kept)) sectorOf.set(sec.group, sec);
     }
+    for (const c of chains) for (const sec of dealSectors(c.line, hs.get(c) ?? [], own, stood)) sectorOf.set(sec.group, sec);
     m.held = [...new Set([...sectorOf.values()].flatMap((x) => x.pieces))].sort((a, b) => a - b);
     // (who left the line has no sector: when he comes back he is new on it)
     for (const k of Object.keys(own.mids).map(Number)) if (!on.has(k)) delete own.mids[k];
     for (const k of Object.keys(own.wide ?? {}).map(Number)) if (!on.has(k)) delete own.wide![k];
-    for (const k of Object.keys(own.cuts)) { const [a, b] = k.split('-').map(Number); if (!on.has(a) || !on.has(b)) delete own.cuts[k]; }
+    for (const k of Object.keys(own.ends).map(Number)) if (!on.has(k)) delete own.ends[k];
   }
 
   // the table
@@ -1415,7 +1484,36 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const len = dist(whole.area.a, whole.area.b);
     const across = isOp(n) && n.key !== 'counter' && n.key !== 'relief' && len < 1 && (n.echelon === 0 || n === reduce);
     let parts: { g: BattleGroup; part: string; area: Area; i?: number }[];
-    if (!across && (k === 1 || len < 1)) parts = n.groups.map((g) => ({ g, part: n.key, area: whole.area }));
+    if (n === reserve) {
+      // ONE POST EACH: the first behind the stretch in most danger (resAt), the others behind the other parts of the line, each behind
+      // the one it is soonest at, the threatened before the quiet. A post stands for as long as it serves a stretch nobody else does.
+      const posts = (m.posts ??= {});
+      const line = stretches.filter((s) => s.id >= 0 && dist(s.area.a, s.area.b) >= 1);
+      const has = new Map<Stretch, number>(line.map((s) => [s, 0]));
+      const ground = (s: Stretch): Area => fell[s.id] ?? s.area;
+      const servesAt = (s: Stretch, p: V2): boolean => toSeg(p, ground(s)) <= FORCE.postM + s.area.depthM && (p.x - mid(ground(s)).x) * Math.cos(s.facing) + (p.z - mid(ground(s)).z) * Math.sin(s.facing) <= -Math.min(s.area.depthM, deepOf(s, ground(s))) + 1;
+      const given = new Map<number, V2>();
+      // (who is at the first post, or soonest there)
+      const first = [...n.groups].sort((p, q) => (posts[p.id] && dist(posts[p.id], resAt) <= FORCE.sameAreaM ? 0 : 1) - (posts[q.id] && dist(posts[q.id], resAt) <= FORCE.sameAreaM ? 0 : 1) || arrive(p, resAt) - arrive(q, resAt) || p.id - q.id)[0];
+      given.set(first.id, resAt);
+      if (behind && has.has(behind)) has.set(behind, 1);
+      const others = n.groups.filter((g) => g !== first).sort((p, q) => p.id - q.id);
+      const fewest = (): number => Math.min(...has.values());
+      for (const g of others) {
+        const p = posts[g.id];
+        const s = p ? line.filter((x) => has.get(x) === fewest() && servesAt(x, p)).sort((x, y) => toSeg(p, ground(x)) - toSeg(p, ground(y)) || x.id - y.id)[0] : undefined;
+        if (p && s) { given.set(g.id, p); has.set(s, has.get(s)! + 1); }
+      }
+      for (const g of others) {
+        if (given.has(g.id)) continue;
+        const s = line.filter((x) => has.get(x) === fewest()).sort((x, y) => danger(y) - danger(x) || arrive(g, mid(ground(x))) - arrive(g, mid(ground(y))) || x.id - y.id)[0];
+        given.set(g.id, s ? postOf(s, ground(s)) : resAt);
+        if (s) has.set(s, has.get(s)! + 1);
+      }
+      for (const id of Object.keys(posts).map(Number)) if (!given.has(id)) delete posts[id];
+      for (const [id, p] of given) posts[id] = { ...p };
+      parts = n.groups.map((g) => ({ g, part: `${n.key}/g${g.id}`, area: { a: { ...posts[g.id] }, b: { ...posts[g.id] }, depthM: whole.area.depthM } }));
+    } else if (!across && (k === 1 || len < 1)) parts = n.groups.map((g) => ({ g, part: n.key, area: whole.area }));
     else {
       // (who stood where stays there; else in the order in which they stand along the ground)
       const c = mid(whole.area);
@@ -1495,11 +1593,22 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       why.set(g.id, n.why);
     }
   }
+  // BREAK-OUT AND RELIEF STRIKE TOGETHER. A cut group somebody is on his way to holds where it stands until he is in the fight (or can go
+  // no further): then it breaks out toward him. Nobody comes: at once, toward the nearest stretch. Begun, it goes on.
+  const reliefs = counter && cIn?.relief ? counter.groups : [];
+  const met = reliefs.find((g) => onRec[g.id]?.key === 'relief' && (g.state === 'engaged' || g.state === 'done' || g.state === 'blocked'));
+  for (const id of Object.keys(m.outward ?? {})) if (!groups.some((g) => g.id === Number(id) && g.state === 'cut')) delete m.outward![Number(id)];
   for (const g of fighting) {
     if (tasks.has(g.id)) continue;
     // (by its own state: a spent group refits where it stands, a cut one breaks out toward the nearest stretch of ours)
     const cut = g.state === 'cut';
-    const home = cut ? at(g.centre) : null;
+    const waits = cut && cIn?.of === g.id && reliefs.length > 0 && !met && !m.outward?.[g.id];
+    if (cut && !waits) (m.outward ??= {})[g.id] ??= { ...(cIn?.of === g.id && met ? met.centre : g.centre) };
+    if (waits) {
+      keyed.push([g, `awaits:${g.id}`, need({ key: '', kind: 'hold', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 }, facing: Math.atan2(resAt.z - g.centre.z, resAt.x - g.centre.x), level: 3, why: 'plan.awaitsRelief' })]);
+      continue;
+    }
+    const home = cut ? at(m.outward![g.id]) : null;
     // (a refit goes where its replacements reach it: where it stands, or toward the capital until it is within their reach; the place is
     // named once)
     const mend = (m.refitAt ??= {});

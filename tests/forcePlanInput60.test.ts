@@ -88,3 +88,55 @@ describe('two capitals close to one another', () => {
     expect(f.forcePlan!.resAt!.p.x).toBeGreaterThanOrEqual(world.hqPos(0).x - 1);
   });
 });
+
+describe('ammunition is part of what a group is worth', () => {
+  it('a full group counts whole, a low one by its slower fire, an empty one nothing', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    body(world, 0, 'infantry', { x: 1500, z: 1500 }, 9);
+    const f = world.factions[0];
+    thinkGroups(world, f);
+    const g = groupsOf(world, 0).find((x) => x.kind === 'infantry')!;
+    const at = (ammo: number): number => { for (const id of g.members) world.units.get(id)!.ammo = ammo; return forceInput(world, f).worth(g); };
+    const s = world.data.rules.supply;
+    const full = at(1);
+    expect(at(s.low_ammo_threshold - 0.01)).toBeCloseTo(full / s.low_ammo_interval_multiplier, 5);
+    expect(at(0)).toBe(0);
+  });
+});
+
+describe('what an option costs, and what is inside the line', () => {
+  // (the lab map of this file: the line is drawn at x = 1744, z 1392 to 1584, facing east; his place `east` lies at x = 2600)
+  const war = (his: { at: V2; n: number }[]): ReturnType<typeof forceInput> => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    for (const h of his) body(world, 1, 'infantry', h.at, h.n);
+    thinkGroups(world, world.factions[0]);
+    thinkForce(world, world.factions[0]);
+    return forceInput(world, world.factions[0]);
+  };
+  const east = (inp: ReturnType<typeof forceInput>) => inp.options.find((o) => o.id === 2 && o.kind === 'single')!;
+  it('the first ground of an attack lies between the entry and the objective, not at the middle of his army behind it', () => {
+    const o = east(war([{ at: { x: 2450, z: 1500 }, n: 10 }, { at: { x: 3000, z: 1500 }, n: 40 }]));
+    expect(o).toBeDefined();
+    if (o.ground) expect(o.ground.x).toBeLessThanOrEqual(2600 + 1);
+  });
+  it('who cannot be there in the time of our crossing is not in the price', () => {
+    const near = [{ at: { x: 2450, z: 1500 }, n: 10 }];
+    const alone = east(war(near));
+    const withFar = east(war([...near, { at: { x: 5600, z: 1500 }, n: 40 }]));
+    expect(withFar.enemy).toBeCloseTo(alone.enemy, 5);
+  });
+  it('a body before the line attacks no stretch; one behind the held line does; one past the end of the line does not', () => {
+    const hit = (at: V2): boolean => war([{ at, n: 10 }]).stretches.some((s) => s.id >= 0 && s.attacked);
+    expect(hit({ x: 1850, z: 1480 })).toBe(false);
+    expect(hit({ x: 1500, z: 1480 })).toBe(true);
+    expect(hit({ x: 1500, z: 2100 })).toBe(false);
+  });
+  it('a body that stands forward before our line is offered as a smaller blow; nobody forward, none', () => {
+    const fw = (inp: ReturnType<typeof forceInput>) => inp.options.filter((o) => o.forward);
+    const some = fw(war([{ at: { x: 1850, z: 1480 }, n: 10 }]));
+    expect(some.length).toBeGreaterThan(0);
+    expect(Math.abs(some[0].ground!.x - 1878)).toBeLessThan(60);
+    expect(fw(war([])).length).toBe(0);
+  });
+});

@@ -118,7 +118,8 @@ export const TERRAIN_COMBAT = {
   wadingHitMul: 0.3,
   /** Artillery dispersion × when a friendly observer is ≥ highGroundM above the target or perched on a tower. */
   highObserverSigmaMul: 0.85,
-  highObserverRange: 300,
+  /** How far round the target such an observer is looked for: as far as anybody sees (a gun crew's optics on the highest ground, rules vision.artillery: 230 m x 2.4); whether he sees it is asked of each. */
+  highObserverRange: 560,
 } as const;
 
 /** Garrisoned buildings (BALANCE_SPEC §7.1). */
