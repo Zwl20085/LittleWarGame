@@ -29,12 +29,9 @@ import { isSupplyTruck } from './formulas';
  * The resulting truck chains can be protected, raided and cut.
  */
 export const CONVOY = {
-  capacity: 40, // cargo units: refilling 1.0 ammo of a unit costs its supply_demand
   loadPerSecond: 12,
-  unloadPerSecond: 8,
   handoverRadius: 190,
   depotRadius: 140,
-  standoff: 110, // supply point distance behind the battle line
   fleeRadius: 130,
   suppliedMemorySeconds: 90,
   /** 5.1: a truck stops to unload within this of its spread supply spot (m). */
@@ -516,7 +513,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
 }
 
 /**
- * 3.0 fix for the ammo-starved tank herd (docs/DEBUG_LAB.md): the supply point sits CONVOY.standoff
+ * 3.0 fix for the ammo-starved tank herd (docs/DEBUG_LAB.md): the supply point sits SUPPLY_FEED.standoffM
  * (110 m) behind the line but a truck flees from any enemy within fleeRadius (130 m), so trucks
  * near a moving front turned back fully loaded, reloaded nothing and drove out again — and the tank
  * block (the group furthest forward) chased them and never drew. A threatened truck with cargo now

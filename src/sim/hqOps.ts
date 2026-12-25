@@ -100,8 +100,8 @@ export const HQ_OPS = {
   reliefAfterS: 12,
   /**
    * THE WAR TAKES GROUND. (a) A main effort that took its objective GOES ON (`carryOn`): made up to its strength from
-   * the free force and the lent reserve near it, it is sent on to the nearest enemy place beyond (AXES.exploitM, ahead
-   * within 60 deg) where the known enemy is worth at most its own value / `carryRatio`, at most `carryMax` times;
+   * the free force and the lent reserve near it, it is sent on to the nearest enemy place beyond (BOLD.exploitM, ahead
+   * within 60 deg) where the known enemy is worth at most its own value / `carryRatio`, at most BOLD.carryMax times;
    * else it ends and the sectors follow. (b) A main effort whose planner has held at the contact line for
    * `stuckS` (the enemy there outweighs it: both HQs massed on the same road) is first made up from the reserve
    * (`massRatio` x what stands at its contact line, mainMaxUnits at most); when that is not to be had it is RE-AIMED
@@ -118,7 +118,6 @@ export const HQ_OPS = {
   neckToBody: true,
   carryOn: true,
   carryRatio: 1.2,
-  carryMax: 2,
   redirect: true,
   stuckS: 35,
   stuckEveryS: 25,

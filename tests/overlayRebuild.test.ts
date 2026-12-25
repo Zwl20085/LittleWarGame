@@ -62,6 +62,19 @@ describe('ink rebuilds (no per-frame geometry work)', () => {
     for (let i = 0; i < 120; i++) o.sync(world() as never, 0, true, true, 1.2);
     expect(o.rebuilds).toBe(1);
   });
+  it('OrderLines with the 6.0 battle groups: the fortified zones are drawn, the old fronts\' orders are not', () => {
+    const drawn = (zones: unknown[], only: boolean): number => {
+      const w = world() as { factions: { zones: unknown[] }[] };
+      w.factions[0].zones = zones;
+      const o = new OrderLines(flat);
+      o.sync(w as never, 0, false, true, 1.2, only);
+      return (o.group.children[0] as THREE.Mesh).geometry.drawRange.count;
+    };
+    const zone = { id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, frontId: null, createdAt: 0, cancelled: false };
+    expect(drawn([], true)).toBe(0);
+    expect(drawn([zone], true)).toBeGreaterThan(0);
+    expect(drawn([zone], false)).toBe(drawn([zone], true) + drawn([], false));
+  });
   it('RouteInk: the same routes every 0.25 s do not rebuild', () => {
     const r = new RouteInk(flat);
     const routes = [{ pts: [{ x: 0, z: 0 }, { x: 80, z: 40 }], color: '#f4ecd9', dashed: true, alpha: 0.95, anchored: true }];

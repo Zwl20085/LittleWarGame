@@ -42,8 +42,10 @@ export interface GroupTask {
    * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
    * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
    * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
-   * ONE BODY: a point of the way is taken by the group's rifle squads when it has any; its tanks go on to the next when the
-   * infantry holds this one. A group without rifles (armour) with attack / breakout keeps its lanes at most one ground ahead
+   * What holds today: a point of the way is taken by the foremost squads of the lanes, tanks and rifles alike, and a group
+   * of armour alone is not tied to the infantry on its strip.
+   * ONE BODY, only with EXEC_RULES.oneBody (off in the game): a point of the way is taken by the group's rifle squads when it
+   * has any; its tanks go on to the next when the infantry holds this one. A group without rifles (armour) with attack / breakout keeps its lanes at most one ground ahead
    * of the foremost own infantry squad on its strip, from the go on, and is not held when no infantry is on its strip;
    * beyond the infantry it goes only with an `exploit` task, which the plan gives after the break-through.
    */
@@ -53,12 +55,13 @@ export interface GroupTask {
   echelon?: number;
   /** `support`: the battle group it supports. Its own `area` is where the guns stand, not the ground they fire on. */
   supports?: number;
+  /** `support` that supports no group (the player's order to his guns): the ground they are to reach from `area`. */
+  at?: V2;
   /**
-   * An assault (attack and exploit alike) with `go` undefined starts as soon as it is ready. With `go` false it waits for the force plan, which sets
-   * `go` when the preparation has fallen (groupFires.preparationOf), or for `startAt`: the latest time, so that guns
-   * without shells do not hold it for ever.
+   * An assault (attack and exploit alike) with `go` undefined starts as soon as it is ready. With `go` false it waits until `go` is
+   * set: by the force plan when its arms stand ready and the preparation has fallen (groupFires.preparationOf), by the player's arrow
+   * (playerOrders.ts) when the group before it is through.
    */
-  startAt?: number;
   go?: boolean;
   /**
    * `hold`: the ground to go back to, chosen by the force plan beforehand. A group that is outweighed or turned goes there by
@@ -102,6 +105,8 @@ export interface BattleGroup {
   refill: number;
   /** The commander who leads it (groups/groupCommanders.ts); a side has few of them, most groups none. */
   commanderId?: number;
+  /** For the group list (groups/groupFacts.ts); nothing in the simulation reads it. */
+  facts?: import('./groupFacts').GroupFacts;
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
   /** The executor's own plan (groupExec.ts), plain data for the save game; nobody else reads it. */

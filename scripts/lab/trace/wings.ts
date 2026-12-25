@@ -6,6 +6,8 @@ import { groupsOf } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
 import { envelopNeed, FORCE } from '../../../src/sim/groups/forcePlan';
 import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
+import { liftOffer } from '../../../src/sim/liftRide';
+import { paceOf } from '../../../src/sim/groups/arrive';
 import { pairRate, pairTime } from '../../../src/sim/groups/envelopPair';
 import { groupPhase } from '../../../src/sim/groups/groupExec';
 import { pocketClosed, ringOfArms } from '../../../src/sim/groups/pocketClosed';
@@ -32,7 +34,7 @@ import { emptyMatch, type LabPlace } from '../core/arena';
  * ammunition back every second (one that is cut off lives on what it carries).
  *
  *   node scripts/lab/trace/wings.mjs [--ratio 2] [--until 600] [--every 20] [--seed 0] [--strong 0]
- *     [--bold X]      FORCE.envelopBold for this run      [--march S]  ENVELOP.marchMaxS for this run
+ *     [--march S]  ENVELOP.marchMaxS for this run
  *     [--noguns]      no anti-tank guns and mortars on either side (the pace of an arm is that of its slowest unit)
  *     [--settle S]    both sides are under `defend` for S s first: the front forms, each side learns what stands
  *                     opposite, and the first operation is chosen on a formed line, not in the first second
@@ -52,7 +54,6 @@ const every = num('every', 20);
 const seed = num('seed', 0);
 const strong = num('strong', 0);
 const settle = num('settle', 0);
-FORCE.envelopBold = num('bold', FORCE.envelopBold);
 ENVELOP.marchMaxS = num('march', ENVELOP.marchMaxS);
 const list = (k: string): number[] => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1].split(',').map(Number) : []; };
 const pairAt = list('pair');
@@ -110,7 +111,7 @@ for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] =
 const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
 const n0 = w.factions.map((f) => w.unitsOf(f.id).filter((u) => !u.fixed).length);
 const t0 = w.time;
-say(`Two Wings Plain, ratio ${ratio} : 1 for side ${strong}, seed ${seed}; units ${n0.join(' / ')}; envelopBold ${FORCE.envelopBold}, marchMaxS ${ENVELOP.marchMaxS}`);
+say(`Two Wings Plain, ratio ${ratio} : 1 for side ${strong}, seed ${seed}; units ${n0.join(' / ')}; marchMaxS ${ENVELOP.marchMaxS}`);
 
 const P = (p: V2): string => `(${Math.round(p.x)},${Math.round(p.z)})`;
 const alive = (g: BattleGroup): Unit[] => g.members.map((id) => w.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0);
@@ -183,10 +184,10 @@ function probe(side: number): string {
 function pairTable(side: 0 | 1): void {
   const f = w.factions[side];
   const gs = groupsOf(w, f.id).filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && alive(g).length > 0);
-  const paceOf = (g: BattleGroup): number => Math.max(0.5, Math.min(...alive(g).map((u) => u.def.speed)));
+  const slowestOf = (g: BattleGroup): number => Math.max(0.5, Math.min(...alive(g).map((u) => u.def.speed)));
   const at = (g: BattleGroup): V2 => { const us = alive(g); return { x: us.reduce((s, u) => s + u.pos.x, 0) / us.length, z: us.reduce((s, u) => s + u.pos.z, 0) / us.length }; };
   const worth = (us: readonly Unit[]): number => valueOfForce(us as Unit[]);
-  const G = gs.map((g) => ({ g, c: at(g), v: worth(alive(g)), pace: paceOf(g), stand: alive(g).filter((u) => u.primary !== null).reduce((n, u) => n + denyRadii(u).deny + 32, 0) }));
+  const G = gs.map((g) => ({ g, c: at(g), v: worth(alive(g)), pace: slowestOf(g), stand: alive(g).filter((u) => u.primary !== null).reduce((n, u) => n + denyRadii(u).deny + 32, 0) }));
   for (const x of G) say(`GROUP ${x.g.name} at ${P(x.c)} worth ${Math.round(x.v)} pace ${x.pace.toFixed(1)} stands on ${Math.round(x.stand)} m`);
   const foes = w.aliveUnits.filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && w.isHostile(f.id, u.owner) && w.knows(f.id, u));
   const ours = w.unitsOf(f.id).filter((u) => u.hp > 0 && u.primary !== null);
@@ -201,10 +202,10 @@ function pairTable(side: 0 | 1): void {
     const faced = [0, 1].map((k) => worth(foes.filter((e) => near(e.pos, tails[k], breaks[k], 250) || (near(e.pos, breaks[k], junction, 250) && !inPoly(e.pos, poly)))));
     const ringM = dist(tails[0], junction) + dist(junction, tails[1]);
     const held = (e: Unit): boolean => ours.some((u) => dist(u.pos, e.pos) <= (e.primary?.range ?? 0) + ENVELOP.pinReachM);
-    const T = pairTime({ tails, breaks, junction }, G.map((x) => ({ id: x.g.id, armour: x.g.kind === 'armour', at: x.c, mps: x.pace, standM: x.stand / 2 })), body.map((e) => ({ at: e.pos, mps: e.def.speed, worth: worth([e]), held: held(e) })));
+    const T = pairTime({ tails, breaks, junction }, G.map((x) => ({ id: x.g.id, armour: x.g.kind === 'armour', at: x.c, mps: paceOf(x.g.kind, x.pace, w.data.rules.proposed_defaults.tempo_move_multiplier ?? 1), standM: x.stand / 2, squads: x.g.kind === 'infantry' ? x.g.members.length : 0 })), body.map((e) => ({ at: e.pos, mps: e.def.speed, worth: worth([e]), held: held(e) })), liftOffer(w, f.id));
     const need = envelopNeed({ faced: Math.max(1, faced[0]) + Math.max(1, faced[1]), ringM, object: worth(body), meanGroup: meanG, frontageM: frontM, minRatio: FORCE.minRatio });
     const outBy = (s: number): number => body.filter((e) => dist(e.pos, junction) / (Math.max(0.5, e.def.speed) * (held(e) ? 0.5 : 1)) + T.knowS <= s).length;
-    rows.push({ r: pairRate(T, need.all), s: `entries ${P(tails[0])} and ${P(tails[1])} apart ${Math.round(dist(tails[0], tails[1]))}, junction ${P(junction)}; ring ${Math.round(ringM)} m by ${T.ring.length} groups${T.shortM > 0 ? ` (${Math.round(T.shortM)} m short)` : ''}; inside ${body.length} worth ${Math.round(worth(body))}, in contact ${body.filter(held).length}, faced ${faced.map(Math.round).join('+')}; need ${Math.round(need.all)} (${Math.round(need.spear)}+${Math.round(need.ring)}+${Math.round(need.clear)}); at the entries ${Math.round(T.goS)} s, heads meet ${Math.round(T.meetS)} s, ring stands ${Math.round(T.ringS)} s; caught ${Math.round(T.caught)}; now-rating ${(worth(body) / need.all).toFixed(2)}, out by 180/420/660 s ${[180, 420, 660].map(outBy).join('/')}, caught per need ${(T.caught / need.all).toFixed(3)}, per need and hour ${pairRate(T, need.all).toFixed(3)}` });
+    rows.push({ r: pairRate(T, need.all), s: `entries ${P(tails[0])} and ${P(tails[1])} apart ${Math.round(dist(tails[0], tails[1]))}, junction ${P(junction)}; ring ${Math.round(ringM)} m by ${T.ring.length} groups${T.shortM > 0 ? ` (${Math.round(T.shortM)} m short)` : ''}; inside ${body.length} worth ${Math.round(worth(body))}, in contact ${body.filter(held).length}, faced ${faced.map(Math.round).join('+')}; need ${Math.round(need.all)} (${Math.round(need.spear)}+${Math.round(need.ring)}+${Math.round(need.clear)}); at the entries ${Math.round(T.goS)} s, heads meet ${Math.round(T.meetS)} s, ring stands ${Math.round(T.ringS)} s, riding ${T.riders.length}; caught ${Math.round(T.caught)}; now-rating ${(worth(body) / need.all).toFixed(2)}, out by 180/420/660 s ${[180, 420, 660].map(outBy).join('/')}, caught per need ${(T.caught / need.all).toFixed(3)}, per need and hour ${pairRate(T, need.all).toFixed(3)}` });
     return 'looked';
   });
   rows.sort((p, q) => q.r - p.r);
@@ -300,6 +301,21 @@ while (w.time - t0 < until && !w.result) {
       if (t % every === 0) { const ring = [o.entry, o.axis[1], j, o.axis2![1], o.entry2!]; say(`t=${t} side ${f.id} arms: ${heads.map((us, k) => `${k}: ${us.length} units, head ${us.length ? Math.round(dist(us[Math.floor(us.length / 5)].pos, j)) : '-'} m, middle ${us.length ? Math.round(dist(us[us.length >> 1].pos, j)) : '-'} m from the junction (${names[k]})`).join(' | ')}; enemy inside the ring ${trappedIn(w, f, ring).length}, cut off ${cut[1 - f.id]}`); }
     }
   }
+  // THE RING: how much of it is stood on (metres its groups on the spot deny, against its length), who is still coming, who rides, and what the enemy has near each entry
+  if (t % every === 0) for (const f of w.factions) {
+    const m = f.forcePlan; const o = m?.op?.option;
+    if (!m || !o || o.kind !== 'envelop' || !o.axis2) continue;
+    const rows = [0, 1].map((k) => groupsOf(w, f.id).filter((g) => m.given[g.id] === `block:${o.id}:${k}` && alive(g).length > 0));
+    const s = rows.map((gs, k) => {
+      const len = dist((k === 0 ? o.axis : o.axis2!)[0], o.axis[o.axis.length - 1]);
+      const near = (g: BattleGroup): number => { const a = g.task!.area; const l2 = (a.b.x - a.a.x) ** 2 + (a.b.z - a.a.z) ** 2; const c = g.centre; const u = l2 < 1 ? 0 : Math.max(0, Math.min(1, ((c.x - a.a.x) * (a.b.x - a.a.x) + (c.z - a.a.z) * (a.b.z - a.a.z)) / l2)); return dist(c, { x: a.a.x + (a.b.x - a.a.x) * u, z: a.a.z + (a.b.z - a.a.z) * u }); };
+      const on = gs.filter((g) => g.task?.kind === 'block' && near(g) <= 150);
+      const stood = on.reduce((n, g) => n + alive(g).filter((u) => u.primary !== null).reduce((q, u) => q + denyRadii(u).deny + 32, 0) / 2, 0);
+      const foe = w.aliveUnits.filter((u) => u.hp > 0 && !u.fixed && u.primary !== null && w.isHostile(f.id, u.owner) && dist(u.pos, (k === 0 ? o.axis : o.axis2!)[0]) <= 700).length;
+      return `${k}: ${gs.length} groups, ${on.length} on the ring = ${Math.min(100, Math.round((100 * stood) / len))} %, coming ${gs.filter((g) => !on.includes(g)).map((g) => `${g.kind === 'armour' ? 'a' : 'i'}${Math.round(near(g))}`).join(' ') || '-'}, aboard ${gs.flatMap(alive).filter((u) => u.mounted).length}, enemy within 700 m of the entry ${foe}`;
+    });
+    say(`RING t=${t} side ${f.id} ${m.op!.ringAt === undefined ? 'gathering' : `since the go ${Math.round(w.time - m.op!.ringAt)} s`}: ${s.join(' | ')}; trucks free ${liftOffer(w, f.id).trucks}`);
+  }
   if (t % 240 === 0) { say(`AT t=${t}: units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}`); for (const x of fates) say(`BODY t=${t} ${fateLine(x)}`); }
   if (t % every !== 0) continue;
   if (flag('ways')) for (const f of w.factions) for (const g of groupsOf(w, f.id)) {
@@ -307,7 +323,14 @@ while (w.time - t0 < until && !w.result) {
     if (!/^(block|attack):/.test(given) || !g.task) continue;
     const own = alive(g);
     const move = own.find((u) => u.order6?.purpose === 'move')?.order6;
-    say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg});${g.exec?.way?.length ? ` the assault's way from ${g.exec.start ? P(g.exec.start) : '-'}: ${g.exec.way.map(P).join('-')} (now ${g.exec.wp}); go ${g.task.go ?? '-'};` : ''} a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}`);
+    const lead = own.find((u) => u.path.length > u.pathIdx);
+    // (why it walks: what the lift asks of a group, liftRide.offerGroupLift)
+    const lg = g.exec?.legs ?? []; const li = g.exec?.leg ?? 0;
+    const left = g.exec?.phase === 'march' && lg[li] ? lg.slice(li + 1).reduce((n, q, i) => n + dist(lg[li + i], q), dist(g.centre, lg[li])) : 0;
+    const foes = w.aliveUnits.filter((e) => e.hp > 0 && w.isHostile(f.id, e.owner) && w.knows(f.id, e));
+    const close = own.filter((u) => foes.some((e) => dist(e.pos, u.pos) <= liftOffer(w, f.id).clearM));
+    const lift = `; lift: ${Math.round(left)} m left, named ${f.forcePlan?.riders?.includes(g.id) ? 'yes' : 'no'}, ${close.length} of ${own.length} near a known enemy${close.length ? ` (${foes.filter((e) => close.some((u) => dist(e.pos, u.pos) <= liftOffer(w, f.id).clearM)).slice(0, 3).map((e) => `${e.def.id}${P(e.pos)}`).join(' ')})` : ''}, ${own.filter((u) => u.routing).length} routing, ${own.filter((u) => u.liftRide).length} with a ticket`;
+    say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg});${g.exec?.way?.length ? ` the assault's way from ${g.exec.start ? P(g.exec.start) : '-'}: ${g.exec.way.map(P).join('-')} (now ${g.exec.wp}); go ${g.task.go ?? '-'};` : ''} a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}${lead ? `; ${own.filter((u) => u.mounted).length} aboard; its first mover at ${P(lead.pos)} bound for ${lead.dest ? P(lead.dest) : '-'} by ${lead.path.slice(lead.pathIdx).filter((_, i, a) => i % Math.max(1, Math.ceil(a.length / 7)) === 0 || i === a.length - 1).map(P).join('-')}` : ''}${lift}`);
   }
   const pocket = pocketLook(t);
   if (pocket) say(pocket);

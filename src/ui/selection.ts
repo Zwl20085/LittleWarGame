@@ -10,7 +10,7 @@ import { h } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName } from './i18n';
 import { COMMAND6_AB } from '../sim/groups/contracts';
-import { bodyLabel, factionLabel } from './labels';
+import { bodyLabel, bodyOrder, factionLabel } from './labels';
 import { unitUpgradeNames } from './upgrades';
 
 const isCommander = (w: World, u: Unit): boolean => u.def.id === w.data.rules.command.commander_unit;
@@ -68,7 +68,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderView ? u.orderView.band + 1000 * u.orderView.level + u.orderView.mission * 1e5 + u.orderView.own * 0.1 : 0, u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderView ? u.orderView.band + 1000 * u.orderView.level + u.orderView.mission * 1e5 + u.orderView.own * 0.1 : 0, COMMAND6_AB.on ? [bodyLabel(this.ctx.match.world, u), bodyOrder(this.ctx.match.world, u)] : 0, u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -100,7 +100,10 @@ export class SelectionPanel {
     this.el.append(h('div', { class: 'kv' }, h('span', {}, t('sel.supply')), h('b', {}, `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`)));
     // Command priority (orderPriority.ts): who commands it now, at what level, since when, and from whom it was taken.
     const ov = u.orderView ?? (u.manual ? { band: 100, level: 1, mission: -1, since: -1, from: 0, own: 1 } : null);
-    if (ov) {
+    // (6.0 battle groups: a unit nobody took out of its group stands under its group's task)
+    const via = !ov || ov.band === 0 ? bodyOrder(w, u) : null;
+    if (via) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('prio.order')), h('b', {}, `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}`)));
+    else if (ov) {
       const who = t(`prio.band.${bandName(ov.band)}`) + (ov.mission >= 0 ? ` #${ov.mission}` : '');
       const since = ov.since >= 0 ? ` · ${t('prio.since', { s: Math.max(0, Math.round(this.ctx.match.world.time - ov.since)) })}` : '';
       const from = ov.from > 0 ? ` · ${t('prio.from', { who: t(`prio.band.${bandName(ov.from)}`) })}` : '';

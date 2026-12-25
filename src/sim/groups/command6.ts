@@ -11,6 +11,7 @@ import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
 import { thinkCommanders } from './groupCommanders';
+import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
 import { thinkGroupWorks } from './groupWorks';
 import { stepRaids } from './raidInput';
@@ -45,6 +46,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a depot, a zone, a track: raidInput.ts)
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);
+  noteFacts(world, groupsOf(world, f.id)); // (for the group list: groupFacts.ts)
   // (kept of the old high command: the transport jobs of the side — trucks and trains are not in groups)
   thinkTransport(world, f, unlinkedZoneSites(world, f.id)); // (and to economic sites no road reaches yet)
 }

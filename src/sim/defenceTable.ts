@@ -59,10 +59,9 @@ export const DEFENCE = {
   opMax: 12,
   /** Members change only when the number is off by this many. */
   opSlack: 2,
-  /** Where it waits: this far behind the middle of the front's sectors, on a road within roadSnapM (m); units this far apart. */
+  /** Where it waits: this far behind the middle of the front's sectors, on a road within roadSnapM (m). */
   opBackM: 320,
   roadSnapM: 160,
-  opGapM: 26,
   /** It is committed to a threat of at least this level whose middle is within commitReachM; it stands commitBackM behind the threatened sector (the deepest of a pocket); it stays at least commitMinS. */
   commitLevel: 2,
   commitReachM: 1600,

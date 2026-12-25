@@ -91,7 +91,7 @@ export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Sc
   if (!r) throw new Error(`${base.id}.rung: 1 to 7`);
   const flag = (k: keyof Layers): boolean => (o[k] === undefined ? (r[k] as boolean) : o[k] === true);
   return {
-    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 480, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true,
+    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 900, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true,
     trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'),
     attacker: choice(o, 'attacker', r.attacker, ATTACKERS, base.id),
   };

@@ -3,7 +3,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { infilRules } from '../zoc';
 import { groupsOf } from './battleGroups';
-import type { Area, BattleGroup, GroupTask } from './contracts';
+import { HOLDING, type Area, type BattleGroup, type GroupTask } from './contracts';
 import { inArea } from './groupExec';
 
 /**
@@ -17,7 +17,7 @@ import { inArea } from './groupExec';
  *
  * Nothing is marked on a unit and nothing is kept: the answer is worked out from the reports and the groups at the look.
  */
-const STANDS: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'garrison', 'block', 'reserve']);
+const STANDS: ReadonlySet<GroupTask['kind']> = new Set([...HOLDING, 'reserve']);
 const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
 
 const LINE: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'screen']);

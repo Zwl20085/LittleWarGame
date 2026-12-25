@@ -81,9 +81,6 @@ export const DEMOLITION = {
 export const PONTOON_ORDER = {
   /** The tool's point snaps to the river within this (m). */
   snapM: 60,
-  /** Banks are searched this far to each side of the river's line (m), in steps of `stepM`. */
-  reachM: 80,
-  stepM: 2,
   /** No second crossing (bridge, ford deck, pontoon) within this of a new pontoon (m). */
   spacingM: 60,
   /** Enemy ground at the near bank is refused; a known enemy within this of the site refuses the order (m). */

@@ -6,7 +6,7 @@
 import json,glob,sys,statistics as st,math
 import os
 ROOT=os.environ.get('LAB_JUDGE_ROOT','.probe')
-CELLS=('bt-e3','bt-e4','bt-e3-2to1','bt-e4-2to1'); OLD='j-old'; BROKE=650
+CELLS=os.environ.get('LAB_JUDGE_CELLS','bt-e3 bt-e4 bt-e3-2to1 bt-e4-2to1').split(); OLD='j-old'; BROKE=650
 def load(name,sc):
     if name==OLD and not sc.endswith('-old'): sc+='-old'
     out={}

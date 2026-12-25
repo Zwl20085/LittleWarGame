@@ -1,3 +1,4 @@
+import { orderSite } from './groups/groupWorks';
 import type { Command, CommandFail, CommandOutcome } from './commands';
 import { startZone, upgradeZone, zoneById, type ZoneFail } from './econZones';
 import { startMinefield, tierRules } from './minefields';
@@ -39,19 +40,23 @@ export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOu
       const o = match.front.ownerAt(c.pos);
       if (o >= 0 && o !== f.id) return fail('BAD_SITE');
       const r = startZone(w, f, c.pos);
-      return typeof r === 'string' ? zoneFail(r) : OK;
+      if (typeof r === 'string') return zoneFail(r);
+      orderSite(f, r.id);
+      return OK;
     }
     case 'upgradeZone': {
       const z = zoneById(w, c.zoneId);
       if (!z) return fail('STALE_TARGET');
       const r = upgradeZone(w, f, z);
-      return r ? zoneFail(r) : OK;
+      if (r) return zoneFail(r);
+      orderSite(f, z.id);
+      return OK;
     }
     case 'upgradeWork': {
       const fort = w.fortById(c.fortId);
       if (!fort || fort.hp <= 0) return fail('STALE_TARGET');
       const r = startUpgrade(w, f, fort);
-      if (!r) return OK;
+      if (!r) { orderSite(f, fort.id); return OK; }
       return fail(r === 'NO_UPGRADE' ? 'MAX_LEVEL' : r);
     }
     case 'upgradeLine': {
@@ -67,7 +72,10 @@ export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOu
       const m = tierRules(w)!.minefield;
       if (f.p < m.cost_p) return fail('INSUFFICIENT_P');
       if (f.m < m.cost_m) return fail('INSUFFICIENT_M');
-      return startMinefield(w, f, c.pos, c.facing) ? OK : fail('BAD_SITE');
+      const field = startMinefield(w, f, c.pos, c.facing);
+      if (!field) return fail('BAD_SITE');
+      orderSite(f, field.id);
+      return OK;
     }
   }
 }

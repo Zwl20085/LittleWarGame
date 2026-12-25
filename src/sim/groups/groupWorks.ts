@@ -6,7 +6,7 @@ import { collectJobs, idleEngineer, worksAt } from '../engineerJobs';
 import { ENGINEER_JOBS, type EngineerJobKind } from '../engineerTable';
 import { noBuildEnemyMFor } from '../fieldworks';
 import type { EngineerJobClass } from '../fieldworksTable';
-import { isLabourSite, planStructures, PLANS, siteNear } from '../fortplans';
+import { isLabourSite, planStructures, PLANS, siteNear, zoneSites } from '../fortplans';
 import { levelNum } from '../orderPriority';
 import { sectorsOf } from '../sectors';
 import { hostileMask } from '../spatial';
@@ -14,8 +14,8 @@ import { assignJob, enemyNear, jobOf, startStructure, STRUCT, underFire } from '
 import type { Faction, Fort, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
-import { TIERS, tryEmplacement, tryMines } from '../worksTiers';
-import { groupOf, groupsOf } from './battleGroups';
+import { needsWork, TIERS, tryEmplacement, tryMines } from '../worksTiers';
+import { groupOf, groupsOf, registerOf } from './battleGroups';
 import { COMMAND6_AB, HOLDING, type Area, type BattleGroup, type GroupTask } from './contracts';
 import { inArea } from './groupExec';
 
@@ -148,11 +148,13 @@ interface Site { readonly id: number; readonly pos: V2; readonly cls: EngineerJo
 function sitesOf(world: World, f: Faction): Site[] {
   const out: Site[] = [];
   const drawn = drawnSiteLevels(world, f);
+  const zones = f.isPlayer ? zoneSites(f) : null; // (the fortified zones are lines he drew)
+  const ordered = f.groups?.ordered ?? {};
   const holding = holdingOf(world, f);
   const threatAt = (p: V2): number => holding.reduce((n, g) => (g.task!.level > n && inArea(p, g.task!.area) ? g.task!.level : n), 0);
   const put = (id: number, pos: V2, cls: EngineerJobClass, kind: EngineerJobKind, want: number, fort: Fort | null): void => {
     const set = f.command.levels?.[`job:${kind}:${id}`];
-    const asked = drawn.has(id) || set !== undefined || (!!fort?.upgrade && (fort.goal ?? 0) > 0);
+    const asked = drawn.has(id) || ordered[id] || !!zones?.has(id) || set !== undefined || (!!fort?.upgrade && (fort.goal ?? 0) > 0);
     // (the HQ's own works are at the normal level; the player's go before them from there up, and after them at `low`)
     out.push({ id, pos, cls, kind, want, fort, asked, order: asked ? levelNum(set ?? drawn.get(id)) + 0.5 : 1, threat: threatAt(pos) });
   };
@@ -166,11 +168,26 @@ function sitesOf(world: World, f: Faction): Site[] {
     put(z.id, z.pos, 'rear', 'rear', zr.builders, null);
   }
   const R = ENGINEER_JOBS.rank;
-  return out.sort((a, b) => b.order - a.order || R[a.kind] - R[b.kind] || b.threat - a.threat || a.id - b.id);
+  // (auto engineering off: the player's engineers go to what he ordered himself, and to nothing else)
+  return out.filter((s) => s.asked || !(f.isPlayer && !f.autoEngineering)).sort((a, b) => b.order - a.order || R[a.kind] - R[b.kind] || b.threat - a.threat || a.id - b.id);
+}
+
+/** The player ordered this site himself (worksCommands.ts): it is served as his drawn lines are, until it is finished. */
+export function orderSite(f: Faction, id: number): void {
+  if (COMMAND6_AB.on) (registerOf(f).ordered ??= {})[id] = true;
+}
+function dropFinished(world: World, f: Faction): void {
+  const m = f.groups?.ordered;
+  for (const k of m ? Object.keys(m) : []) {
+    const id = Number(k);
+    const fort = world.fortById(id);
+    if (!(fort && fort.hp > 0 && fort.owner === f.id && needsWork(fort)) && !world.econZones.some((z) => z.id === id && z.owner === f.id && !z.ruined && z.progress < 1)) delete m![id];
+  }
 }
 
 /** Every open site gets its hands in turn. Returns how many engineers were given a (new) site. */
 export function dealEngineers(world: World, f: Faction): number {
+  dropFinished(world, f);
   const sites = sitesOf(world, f);
   const byId = new Map(sites.map((s) => [s.id, s]));
   const on = new Map<number, number>();

@@ -1,6 +1,7 @@
 # LittleWarGame docs index / 文档入口
 
-The game is implemented and released (5.1.0; 5.2 in progress; 6.0 to 6.2 planned). This page says
+The game is implemented and released (5.1.0). 5.2 and stages A to E of 6.0 are built and not released; the new command
+structure of 6.0 is built behind a switch that is off (`COMMAND6_AB`); 6.1 and 6.2 are planned. This page says
 which document to trust for what.
 
 ## Which source wins
@@ -9,10 +10,12 @@ When two sources disagree, the higher one is right and the lower one is to be co
 
 1. **Data and code**: `docs/data/units.csv`, `docs/data/weapons.csv`, `docs/data/rules.json` (the game
    loads these files) and `src/`.
-2. **[V6_DESIGN.md](./V6_DESIGN.md)**: the 6.0 to 6.2 design and the owner's decisions of 2026-12-23.
-3. **[AI_DESIGN.md](./AI_DESIGN.md)** and **[SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md)**: axioms for command,
-   combat and movement (5.2), and supply Plan B (stage D of 6.0).
-4. Everything else below. Older documents keep their record of why a rule exists, but their numbers
+2. **[ARCHITECTURE_6.md](./ARCHITECTURE_6.md)** and **[CUTOVER_6.md](./CUTOVER_6.md)**: who commands what in 6.0 (battle groups,
+   the force plan, unit actions), and what of the old structure goes.
+3. **[V6_DESIGN.md](./V6_DESIGN.md)**: the 6.0 to 6.2 design and the owner's decisions (section 8). Its chapter 3 is replaced by 2.
+4. **[AI_DESIGN.md](./AI_DESIGN.md)** and **[SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md)**: axioms for command,
+   combat and movement (5.2; its command part is replaced by 2), and supply Plan B (stage D of 6.0).
+5. Everything else below. Older documents keep their record of why a rule exists, but their numbers
    and "current state" lines are not maintained.
 
 The latest decision of the owner outranks all documents; write it into the document it changes.
@@ -21,8 +24,11 @@ The latest decision of the owner outranks all documents; write it into the docum
 
 | Document | Use |
 |---|---|
+| [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) (Chinese) | The new command structure of 6.0: why, the contract between its layers, decisions, measurements |
+| [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) | The switch to it: gaps, what becomes of every old file, readers, tests, order of deletion |
+| [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) | Stage E: grenades, rockets, towed guns, fire missions, observation; specification with notes as built |
 | [V6_DESIGN.md](./V6_DESIGN.md) | 6.0 to 6.2: the front line as the central object, drawn orders, traffic, rivers, engineers, heavy weapons, artillery tiers, air, sea; stages A to H and the decisions |
-| [AI_DESIGN.md](./AI_DESIGN.md) | 5.2: one logic for command, combat and movement; the axioms later designs must fit |
+| [AI_DESIGN.md](./AI_DESIGN.md) | 5.2: one logic for command, combat and movement. The axioms of combat and movement hold; command is replaced (archived at the cut-over) |
 | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) | Supply Plan B: resources, links and depots, the three supply states, the arms balance pass |
 | [LABS.md](./LABS.md) | How to check numbers and behaviour: short scenarios only; the one long run before a release |
 
@@ -31,14 +37,14 @@ The latest decision of the owner outranks all documents; write it into the docum
 | Document | Use | State |
 |---|---|---|
 | [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json) | The numbers the game loads | authoritative |
-| [COMMAND_V2.md](./COMMAND_V2.md) | Supreme HQ, fronts, front commanders (2.0 to 3.0) | §7 to §9 are as built; §2 `fronts_max` and §3 player orders are superseded by its §7 and §8 |
+| [COMMAND_V2.md](./COMMAND_V2.md) | Supreme HQ, fronts, front commanders (2.0 to 3.0) | the old structure (`COMMAND6_AB` off), archived at the cut-over. §7 to §9 are as built; §2 `fronts_max` and §3 player orders are superseded by its §7 and §8 |
 | [DOCTRINES.md](./DOCTRINES.md) | The four AI doctrines and their levers | as built (3.0) |
 | [UPGRADES.md](./UPGRADES.md) | Unit upgrades | as built (3.0) |
 | [UPDATER.md](./UPDATER.md) | Signed hot updater of the desktop app | as built |
 | [MUSIC.md](./MUSIC.md) | Adaptive score; since 5.1 recorded pieces play first | as built |
 | [PERFORMANCE.md](./PERFORMANCE.md) | Tick and frame budgets, perf tools, optimisation rounds | a log; the newest round is current |
 | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese) | Original product design. §2.1.1 lists the decisions that override the older text | partly historical |
-| [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese) | Formulas for economy, combat, morale, supply, ballistics | formulas valid; number tables historical, see the data files and `src/sim/protection.ts` |
+| [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese) | Formulas for economy, combat, morale, supply, ballistics | formulas valid except §6 (supply: replaced by SUPPLY_DESIGN); number tables historical, see the data files and `src/sim/protection.ts` |
 | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) | Visual and UI direction from before 1.0 | direction valid; the 5.0 renderer replaced the details |
 
 ## Historical

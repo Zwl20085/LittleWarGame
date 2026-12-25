@@ -168,6 +168,24 @@ describe('raids', () => {
     expect(offer()).toBeUndefined();
   });
 
+  it('a railway is raided only when a piece of it has been in sight once', () => {
+    const groups = troops(9);
+    const m = newRaidMemory();
+    railway();
+    world.tick = RAID.firstS.rail * world.tickHz;
+    second();
+    (world.config as { infoMode: string }).infoMode = 'fog';
+    const offer = () => raidInput(world, world.factions[0], m, groups, line, worth).raids[0];
+    expect(offer()).toBeUndefined();
+    const [scout] = body(0, 'infantry', { x: 2650, z: 2450 }, 1);
+    second();
+    offer();
+    scout.hp = 0; // (seen once is known)
+    second();
+    expect(offer()?.what).toBe('rail');
+    expect(Object.keys(m.seen)).toContain(`r${world.transport!.lines[0].id}`);
+  });
+
   it.each(['gun', 'rail'] as const)('in the game: the raid on a %s does its work and is over', (what) => {
     const groups = troops(14);
     const gun = what === 'gun' ? body(1, 'howitzer', { x: 3200, z: 1500 }, 1)[0] : null;

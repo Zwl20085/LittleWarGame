@@ -102,10 +102,13 @@ function giveArrow(world: World, f: Faction, t: Task, gs: readonly BattleGroup[]
   const order = [...gs].sort((a, b) => d2(a.centre, axis[0]) - d2(b.centre, axis[0]) || a.id - b.id);
   order.forEach((g, i) => {
     const same = g.task?.byPlayer && g.task.opId === t.id && g.task.kind === 'attack';
+    const echelon = same ? g.task!.echelon ?? 0 : i;
+    // (who comes behind waits for `go`: thinkPlayerOrders gives it when those before him are through)
+    const go = echelon === 0 ? undefined : same ? g.task!.go : false;
     setTask(world, g, {
       ...(same ? { id: g.task!.id } : {}),
       kind: 'attack', area: { a: { ...obj }, b: { ...obj }, depthM: GROUP_EXEC.areaMaxM }, facing, axis: axis.map((p) => ({ ...p })),
-      opId: t.id, echelon: same ? g.task!.echelon : i, level, byPlayer: true,
+      opId: t.id, echelon, ...(go !== undefined ? { go } : {}), level, byPlayer: true,
     });
     bind(f, g, { kind: 'arrow', id: t.id, level });
   });
@@ -279,6 +282,15 @@ export function relevel6(world: World, f: Faction, kind: Bound['kind'], id: numb
 }
 
 /**
+ * THE GROUPS OF AN ARROW GO ONE BEHIND THE OTHER: each gets its `go` when nobody before it is still on his way in: he is through
+ * (`done`), or he is stopped, spent or cut, and those behind are not to wait for him for ever. Gone stays gone.
+ */
+function letThrough(on: readonly BattleGroup[]): void {
+  const over = (g: BattleGroup): boolean => g.state === 'done' || g.state === 'blocked' || g.state === 'spent' || g.state === 'cut';
+  for (const g of on) if (g.task && g.task.go === false && on.every((x) => (x.task?.echelon ?? 0) >= (g.task!.echelon ?? 0) || over(x))) g.task.go = true;
+}
+
+/**
  * Once a second, after the register's look and before the force plan (groups/command6.ts): bindings of groups that are
  * gone, or whose task is no longer the player's (he gave another in the panel, or took it away), end; an arrow whose
  * groups are all `done` is done, one with no group left has failed (`gone`); a group that took over one bound to a
@@ -302,6 +314,7 @@ export function thinkPlayerOrders(world: World, f: Faction): void {
   }
   for (const t of live) {
     const on = countArrow(world, f, t);
+    letThrough(on);
     if (on.length === 0) {
       setBoardTask(t, 'failed', 'gone');
       f.command.tasks.list = f.command.tasks.list.filter((x) => x !== t);

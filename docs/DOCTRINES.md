@@ -5,8 +5,13 @@ already reads; there is no second AI. The player's faction also draws a doctrine
 spectate use it; a custom game lets the player pick it, 玩家作风 / Your doctrine). 3.0.1: while
 **Auto HQ** (`Faction.autoCommand`, HQ card; command `setAutoCommand`) is on — the default — the
 doctrine AI chooses the player's directive and auto research follows its upgrade order; a manual
-directive other than Advance pauses it for `command.auto_resume_s` (600 s). Its other levers
-(production mix, raids, retreat, compliance) never steer the player.
+directive other than Advance pauses it for `command.auto_resume_s` (600 s). With the old
+command structure its other levers (production mix, raids, retreat, compliance) never steer the player.
+
+**With battle groups (`COMMAND6_AB` on)** the levers act on the force plan (`groups/doctrineInput.ts`; `CUTOVER_6.md` section 8).
+While Auto HQ is on and no directive of the player stands, `attack_ratio`, `main_share` and the raids of the player's
+doctrine steer his side too; his production mix stays his own. `occupy`, `retreat_hp`, `picket_gap`, `front_density`,
+`temperament` and compliance have no counterpart and do nothing there.
 
 | id | zh | in one line |
 |---|---|---|

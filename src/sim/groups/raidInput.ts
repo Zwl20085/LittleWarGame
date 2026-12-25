@@ -135,7 +135,10 @@ function targets(world: World, f: Faction, m: RaidMemory, kinds: ReadonlySet<Rai
   if (kinds.has('rail')) for (const l of world.transport?.lines ?? []) {
     if (l.cut || !hostile(l.heldBy)) continue;
     const n = Math.max(1, Math.ceil(l.len / RAID.wayStepM));
-    for (let k = 0; k <= n; k++) { const p = pointAlong(l.pts, l.cum, (k / n) * l.len); if (inReach(p)) out.push({ what: 'rail', kind: 'rail', target: l.id, pos: p, worth: 0.7 }); }
+    // (a railway is known from when a piece of it has been in sight: the rest follows from its stations)
+    const pts = Array.from({ length: n + 1 }, (_, k) => pointAlong(l.pts, l.cum, (k / n) * l.len));
+    if (!pts.some((p) => seen(`r${l.id}`, p))) continue;
+    for (const p of pts) { if (inReach(p)) out.push({ what: 'rail', kind: 'rail', target: l.id, pos: p, worth: 0.7 }); }
   }
   return out;
 }

@@ -227,7 +227,8 @@ status, hp, morale). One seed only (the trace is a global of the run).
 `supportShifted`, `supportLeft:frontPushes|unfit|taken|sectorGone`, `axisGunJoined / Follows / Set`);
 `--set SUPPORT.on=false` is the placement before stage E 4.3. Other switches of this round: `PARTY_FORM.block`,
 `PARTY_FORM.pushRule`, `HQ_OPS.neckToBody`, `AXIS.formBodyShare=0`, `HQ_OPS.reserveKeepsPosts`.
-**Every switch of the operations layer** (all `--set X=false` unless a value is shown; several: `--set "A.x=1;B.y=false"`):
+**Every switch of the operations layer** (old command structure only: with `COMMAND6_AB` on they do nothing, and they go at the
+cut-over; all `--set X=false` unless a value is shown; several: `--set "A.x=1;B.y=false"`):
 
 | Table | Switches |
 |---|---|
@@ -251,8 +252,7 @@ The machine: wall times and budgets were measured at a load average of 2 - 3; wi
 (load 12 - 14) the same scenario takes 2 - 3 x as long and reports OVER BUDGET. Compare a switch on / off in two
 runs one after the other, not against the budget.
 
- An
-ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
+An ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
 writes to stderr, every 20 s and per side, its operations, axis tasks with their party (posture / mode / reason,
 where its line is), reserves, confirmed threats (strength : ours : ours with reserves), free force, units over the
 middle line that no mission sent, own pockets and pocket parties, and at the end the reassignments by cause
@@ -549,6 +549,21 @@ MGs are a large part of what is *built* early. Two other rules, 4 sides, 600 s, 
 | (b) always built in the establishment's proportion | 72 | 849 | 485 | 2296 / 416 |
 
 Paired by seed, (a) holds 3.7 places fewer (t = -2.7; fewer in 5 of 6 seeds), (b) 2 more (within noise). Losses differ within noise. The rule stays as it was.
+
+### Result: where the losses of the new structure are missing (6.0 battle groups)
+
+4 sides, 600 s, seeds 3, 7, 11, 13, one frozen tree, sums over the seeds. Old structure / new structure.
+
+| window (s) | 0-100 | 100-200 | 200-300 | 300-400 | 400-500 | 500-600 |
+|---|---|---|---|---|---|---|
+| units lost | 0 / 0 | 6 / 27 | 44 / 42 | 118 / 59 | 193 / 84 | 230 / 125 |
+| walking, over 450 m from the ordered place (% of unit-time) | 53 / 73 | 43 / 62 | 34 / 55 | 30 / 49 | 28 / 45 | 27 / 42 |
+| an enemy within own weapon range (%) | 0 / 0.4 | 2.0 / 5.1 | 7.2 / 6.4 | 13.8 / 9.0 | 17.1 / 9.9 | 16.4 / 10.7 |
+
+Kills by class, 300-600 s: howitzer 138 / 14, mortar 51 / 10, infantry 124 / 49, light tank 106 / 80, MG 44 / 16, medium tank 29 / 31,
+AT gun 16 / 8. Fights with both sides firing: 68 / 34, lasting 70 / 83 s, 7.1 / 7.7 shooters at the most. Damage per second of firing is
+equal class by class. So: fewer contacts, not shorter ones and not weaker fire; and a third of the howitzer time (54k / 16k unit-seconds), of
+which 78 / 41 % has an enemy in range.
 
 ## The one long run
 

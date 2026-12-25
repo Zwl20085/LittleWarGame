@@ -97,6 +97,22 @@ describe('towed guns', () => {
     expect(unhitchedAt).toBeLessThanOrEqual(TOW.rows.at_gun.unlimberEnemyM + 10);
     expect(unhitchedAt).toBeGreaterThan(TOW.rows.at_gun.unlimberEnemyM - 40);
   });
+  it('a howitzer of a supporting artillery group (6.0) stays on tow on its way to its post until the enemy is much nearer', () => {
+    const near = (post: boolean): number => {
+      const { f, at } = ground();
+      const u = squad(f, 0, 'howitzer', at(-600));
+      if (post) u.order6 = { purpose: 'fireSupport' } as Unit['order6'];
+      const foe = squad(f, 1, 'infantry', at(200, 20));
+      expect(f.world.knows(0, foe)).toBe(true);
+      let d = -1;
+      drive(f, u, at(400), 200, () => { if (d < 0 && !u.mounted && f.world.time < u.mountUntil && u.pos.x > f.c.x - 580) d = dist(u.pos, foe.pos); });
+      return d;
+    };
+    expect(near(false)).toBeGreaterThan(TOW.rows.howitzer.unlimberEnemyM - 40);
+    const d = near(true);
+    expect(d).toBeGreaterThan(0);
+    expect(d).toBeLessThanOrEqual(TOW.fireGroupEnemyM + 10);
+  });
   it('reads hitching, under tow and unhitching on its card (zh and en), and takes 1.4 x the damage limbered', () => {
     const { f, at } = ground();
     const u = squad(f, 0, 'at_gun', at(-300));

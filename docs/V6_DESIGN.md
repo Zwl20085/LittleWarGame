@@ -1,6 +1,7 @@
 # 6.0 design: the front, combined arms, the wider battlefield
 
-Status: decisions taken 2026-12-23 (section 8); stage A in progress. Written from the owner's request list of 2026-12-23 and the
+Status: decisions taken 2026-12-23 (section 8); stages A to E are built (`STAGE_E_SPEC.md` lists what of E is not), and the new
+command structure is built behind `COMMAND6_AB` (off). Written from the owner's request list of 2026-12-23 and the
 screenshot of a truck jam at a bridgehead. It builds on `AI_DESIGN.md` (spine and axioms) and
 `SUPPLY_DESIGN.md` (Plan B); where this document adds a mechanism, it must fit those axioms.
 
@@ -27,6 +28,11 @@ So each mechanism ships with an AI user and a player control in the same change.
 | New arms | engineers with real work, reconnaissance aircraft, air force and anti-aircraft, battleships |
 
 ## 3. Command: the front becomes real
+
+> **Replaced.** This chapter describes the planners of the game with `COMMAND6_AB` off: sectors that deal posts, `hqOps`,
+> `sectorAxis`, the defender's ladder. The new structure is in `ARCHITECTURE_6.md`; what of the old one goes, and when, in
+> `CUTOVER_6.md`. The chapter stays as the record of what was measured. The wishes behind it (a manned line, drawn orders,
+> pincers and counter-pincers) still hold.
 
 ### 3.1 Continuous front (first thing to build)
 - The front is a polyline computed from the control map, cut into **sectors** of fixed length
@@ -335,7 +341,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   most `max` (2) times a party. Arms of an operation the player ordered do bypass (as they get shoulders).
 - **The war takes ground (`hqOps.ts`).** *Carry on* (`HQ_OPS.carryOn`): a main effort does not end on its objective
   (`Task.stay`); made up from the free force and the lent reserve it goes on to the nearest enemy place beyond
-  (`AXES.exploitM`, within 60 deg ahead) that it outweighs by `carryRatio`, at most `carryMax` times, else it ends
+  (`BOLD.exploitM` in `hqOps.ts`, within 60 deg ahead) that it outweighs by `carryRatio`, at most `carryMax` times, else it ends
   and the sectors follow. *Not head on* (`headOn`): a main effort still assembling whose entry sector the enemy is
   seen to mass on (a confirmed threat of `headOnUnits` known units) is re-aimed, with its own units, at an entry he
   is not massing on where it is `massRatio` x the known enemy; new picks avoid those sectors too. *Held at the
@@ -368,7 +374,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   junction, as an assault: the inner ring) and the second stands at the junction as a standing party (the outer
   ring); after `PINCER.reduceMaxS` the rings stand down. *Exploitation:* an HQ axis that has taken its objective is
   followed once by the mobile units free within `AXES.exploitPickM` (at least `exploitMin`), fast, to the nearest
-  enemy place within `exploitM` ahead along the arm's direction that they outweigh, under the same contract.
+  enemy place within `BOLD.exploitM` ahead along the arm's direction that they outweigh, under the same contract.
   *Pincer by converging direction* (`defence.converging`): two penetrations of half the arm depth whose heads
   (tracked every `DEFENCE.headStepM`) go toward each other are a pincer before either is deep.
   *A cut-off body* (`pocketCommand.ts`; the only command reader of `supplyField.pocketsOf`): a sealed pocket (or one
@@ -408,7 +414,12 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   the objective. On `pocket-held` the northern arm of the pincer had been sent round the far side of the body, 560 m
   across its own front (1.85 x its way), and made 130 m in 100 s; it now takes the near side, and still halts about
   200 m short of that waypoint (a marching party has no contact line: its squads fight by reflex only). Open.
-- **Boldness scales with superiority (`hqOps.BOLD`, `sectorAxis.boldness`).** One figure: the side's population
+- **Boldness scales with superiority.** *The rule now (2026-12-25, `COMMAND6_AB` on):* local superiority and what the
+  force plan prices decide. An operation begins when its first echelon has `FORCE.ratio` 2.0 (at least `minRatio` 1.6),
+  times the doctrine's factor, against what the defender can bring to the entry in time; a second arm or an envelopment
+  when it can be paid as a whole and cuts off more than its arms face, also at parity in total. A stronger side is
+  bolder through this: it can pay for more, wider and deeper operations. No separate boldness figure steers the plan.
+  *The old structure (`hqOps.BOLD`, `sectorAxis.boldness`):* one figure: the side's population
   present against the strongest enemy it is at war with; 0 up to 1.2 : 1, 1 from 3 : 1, linear between (2 : 1 is
   0.44). A main effort whose force at hand is 3 x the enemy KNOWN on its stretch is at least 0.5 bold while the side is
   not the weaker in total (nothing known is not a flank). It sets, parity -> full: the main effort's share of the
@@ -523,7 +534,7 @@ pincer is switched off.
 
 ### 4.4 Observation
 - Artillery beyond direct sight needs an observer: front units, high ground, or a **reconnaissance
-  aircraft**. Unobserved fire is allowed but scatters widely.
+  aircraft**. Without one the guns are silent (section 8, decision 9); only the player's own barrage needs no observer.
 - Recon aircraft: an HQ asset flying an orbit over a chosen sector, lifts fog there, can be shot
   down by anti-aircraft fire. Automatic orbit over the most active sector; player may place it.
 
@@ -709,6 +720,11 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 9. **Guns fire only at what is seen** (owner, 2026-12-24: "只打看得见的"). Mortars and howitzers, in open and fog mode alike,
    need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
    fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3, `OBSERVE_AB`).
+
+10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
+   it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
+   10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). The new structure is not measured yet; the war before the release is
+   to be read in 5-minute windows.
 
 ## 9. Risks
 

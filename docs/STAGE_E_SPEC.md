@@ -1,7 +1,7 @@
 # Stage E specification: ammunition, grenades, rocket launchers, towed guns, artillery, observation, headcount
 
 Status: specification with notes **as built**. Built: sections 1 to 3 (rounds, grenades, rocket launchers), 4.1 to 4.3 and 4.5
-(towed guns, placement, role flag), 5 (fire missions: the player's barrage; the HQ's own are built but off) and the switch of 6.3 (off). Not built: 4.4, the rest of 6, 7. Written 2026-12-24 against the working tree on top of `2fd560a`.
+(towed guns, placement, role flag), 5 (fire missions: the player's barrage; the HQ's own are built but off) and the switch of 6.3 (on: guns fire only at what is seen). Not built: 4.4, the rest of 6, 7. Written 2026-12-24 against the working tree on top of `2fd560a`.
 It covers the rest of stage E of `V6_DESIGN.md`. Tank facings are being built separately
 (`src/sim/armourFacing.ts`, table `ARMOUR_FACING`).
 
@@ -17,7 +17,7 @@ It covers the rest of stage E of `V6_DESIGN.md`. Tank facings are being built se
 (`src/data/loader.ts:118`). A full load is therefore 10 howitzer shells, 13 mortar bombs or 13 AT rounds. Applied damage is
 multiplied by 1.8 (`tempo_damage_multiplier`). Shells also have `arty_damage_scale` 1.5 and
 `arty_splash_scale` 1.5. The army scale is 36. The default information mode is **open**, not fog
-(`rules.json` `information.default_mode`, `src/ui/menu/setupState.ts:38`); section 6 depends on this.
+(`src/ui/menu/setupState.ts:38`); section 6 depends on this.
 
 ---
 

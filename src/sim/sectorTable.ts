@@ -74,8 +74,6 @@ export const SECTORS = {
   capitalReachM: 150,
   /** Stretches of line shorter than this are not front (m). */
   minRunM: 96,
-  /** Vertices of a sector's polyline are about this far apart (m). */
-  vertexM: 32,
 
   // ---- sectors
   // (one squad's frontage and the gap its rifles cover on either side)
@@ -212,8 +210,7 @@ export const SECTORS = {
   /** A squad that stood within `standM` of its post for `digAfterS` digs in. */
   digAfterS: 45,
   standM: 30,
-  /** The dug line is this long (m), costs this much production (WORKS.trench.costP is the paid price). */
-  digLenM: 32,
+  /** The dug line costs this much production (WORKS.trench.costP is the paid price). */
   autoDigCostP: 0,
   /** New dig-ins per faction and front think. */
   digStartsPerThink: 2,

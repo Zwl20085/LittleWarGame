@@ -1,6 +1,5 @@
-import { PLAYER_GROUP_TASKS } from '../sim/commands/groups';
+import { playerTasksOf } from '../sim/commands/groups';
 import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
-import { inArea } from '../sim/groups/groupExec';
 import { COMMAND6_AB, type BattleGroup, type GroupTaskKind } from '../sim/groups/contracts';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard } from './dom';
@@ -136,7 +135,8 @@ export class GroupsPanel {
       h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
     if (!on) return;
     this.el.append(h('div', { class: 'row grp-btns' },
-      ...PLAYER_GROUP_TASKS.map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t('group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
+      ...(playerTasksOf(g.kind).length === 0 ? [h('span', { class: 'small' }, t('group.fixed'))] : []),
+      ...playerTasksOf(g.kind).map((k) => h('button', { class: `btn dr-btn ${picking === `${g.id}:${k}` ? 'on' : ''}`, title: t(g.kind === 'artillery' && (k === 'attack' || k === 'hold') ? 'group.taskTipGuns' : 'group.taskTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.mode = picking === `${g.id}:${k}` ? { kind: 'normal' } : { kind: 'groupTask', groupId: g.id, task: k }; this.sig = ''; } }, t(`group.task.${k}`))),
       h('button', { class: 'btn dr-btn', title: t('group.freeTip'), disabled: !g.task?.byPlayer, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'groupTask', groupId: g.id, task: 'none' }); this.sig = ''; } }, t('group.free'))));
     // (what the old front card showed and the list did not: the way to the task's place, and the commander)
     const w = this.ctx.match.world;
@@ -155,28 +155,15 @@ export class GroupsPanel {
   }
 
   /**
-   * Facts of the group for its reason line, each the group's own (no new measure): its members standing in the area of
-   * their order (groupExec.inArea) of those that have one, how long it has been in its state (stateAt), and for a
-   * group that holds, its strip against what its squads fill (the frontage of their orders) when the strip is longer.
+   * Facts of the group for its reason line, counted in the worker (sim/groups/groupFacts.ts): its members in place of those
+   * with an order, how long it has been in its state, and its strip against what its squads fill when the strip is longer.
    */
   private facts(g: BattleGroup): string {
-    const w = this.ctx.match.world;
-    let at = 0;
-    let n = 0;
-    let fill = 0;
-    for (const id of g.members) {
-      const u = w.unitAlive(id);
-      const o = u?.order6;
-      if (!u || !o || o.groupId !== g.id) continue;
-      n++;
-      if (inArea(u.pos, o.area)) at++;
-      if (o.role === 'line') fill += o.frontageM ?? 0;
-    }
+    const x = g.facts;
     const out: string[] = [];
-    if (n > 0) out.push(`${at}/${n}`);
-    out.push(fmtTime(Math.max(0, w.time - g.stateAt)));
-    const strip = g.task && (g.task.kind === 'hold' || g.task.kind === 'block' || g.task.kind === 'screen') ? Math.hypot(g.task.area.b.x - g.task.area.a.x, g.task.area.b.z - g.task.area.a.z) : 0;
-    if (fill > 0 && strip > fill) out.push(t('group.stretched', { strip: Math.round(strip), fill: Math.round(fill) }));
+    if (x && x.n > 0) out.push(`${x.at}/${x.n}`);
+    out.push(fmtTime(Math.max(0, this.ctx.match.world.time - g.stateAt)));
+    if (x?.strip !== undefined && x.fill !== undefined && x.strip > x.fill) out.push(t('group.stretched', { strip: Math.round(x.strip), fill: Math.round(x.fill) }));
     return ` ${out.join(' · ')}`;
   }
 }

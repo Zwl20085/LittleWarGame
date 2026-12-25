@@ -87,10 +87,9 @@ export const AXES = {
   deckS: 150,
   followEveryS: 10,
   deckMaxS: 420,
-  /** Exploitation of a taken objective: mobile units free within exploitPickM of it (at least exploitMin) go on to an enemy place within exploitM beyond. */
+  /** Exploitation of a taken objective: mobile units free within exploitPickM of it (at least exploitMin) go on to an enemy place within bold('exploitM') beyond (hqOps.BOLD). */
   exploitMin: 3,
   exploitPickM: 500,
-  exploitM: 1000,
   /** No HQ axis at an enemy capital or a place within this of one (m): the siege of a capital is the fronts' (encircle, press, the storm gate count fronts, not parties). */
   capitalClearM: 450,
 } as const;
@@ -553,7 +552,7 @@ function rings(world: World, f: Faction, op: AxisOp, live: readonly Task[]): voi
  * BREAKTHROUGH AND EXPLOITATION. An arm of the HQ that has taken its objective (state done) with mobile troops to
  * spare is followed at once by an exploitation: the mobile units of its force and those free near by (vehicles,
  * motorised infantry; at least `AXES.exploitMin`) go on, fast, to the nearest enemy-held place beyond within
- * `AXES.exploitM` that they outweigh (not a capital's ring), under the same plan-time contract. Once per arm.
+ * `BOLD.exploitM` that they outweigh (not a capital's ring), under the same plan-time contract. Once per arm.
  */
 function exploit(world: World, f: Faction): void {
   if (!SECTOR_AB.exploit) return;

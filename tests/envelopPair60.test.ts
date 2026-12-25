@@ -63,4 +63,13 @@ describe('the time of a pair of entries (envelopPair.pairTime)', () => {
     expect(pairRate({ caught: 1000, ringS: 400 }, 5000)).toBeGreaterThan(pairRate({ caught: 1000, ringS: 800 }, 5000));
     expect(pairRate({ caught: 1000, ringS: Infinity }, 5000)).toBe(0);
   });
+  it('foot that rides to its entry stands sooner; the farthest group has the trucks', () => {
+    const gs = [...heads, { ...foot(3, -300), squads: 16, at: { x: -3000, z: -300 } }, { ...foot(4, 300), squads: 16, at: { x: -2500, z: 300 } }, foot(5, 0), foot(6, 0)];
+    const lift = { trucks: 20, mps: 8, loadS: 15, minTripM: 1000, clearM: 450 };
+    const walk = pairTime(pair(1000, 700), gs, []);
+    const ride = pairTime(pair(1000, 700), gs, [], lift);
+    expect(ride.riders).toEqual([3]);
+    expect(pairTime(pair(1000, 700), gs, [], { ...lift, trucks: 40 }).riders).toEqual([3, 4]);
+    expect(pairTime(pair(1000, 700), gs, [], { ...lift, trucks: 40 }).ringS).toBeLessThan(walk.ringS);
+  });
 });

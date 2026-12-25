@@ -553,10 +553,7 @@ export interface Rules {
   };
   readonly supply: {
     readonly city_local_radius_m: number;
-    readonly relay_max_path_m: number;
-    readonly truck_local_radius_m: number;
     readonly ammo_regeneration_per_second: number;
-    readonly main_sector_priority: number;
     readonly low_ammo_threshold: number;
     readonly critical_ammo_threshold: number;
     readonly low_ammo_interval_multiplier: number;
@@ -634,7 +631,6 @@ export interface Rules {
   readonly manual_control: {
     readonly move_completion_radius_m: number;
     readonly move_completion_hold_seconds: number;
-    readonly attack_move_clear_radius_m: number;
     readonly attack_move_clear_seconds: number;
     readonly focus_max_seconds: number;
     readonly max_queued_commands: number;

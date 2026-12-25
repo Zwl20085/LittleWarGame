@@ -1,4 +1,4 @@
-import { groupsOf } from '../../../src/sim/groups/battleGroups';
+import { groupById, groupsOf } from '../../../src/sim/groups/battleGroups';
 import { COMMAND6_AB } from '../../../src/sim/groups/contracts';
 import { forceInput, forcePlanOf, plainInput } from '../../../src/sim/groups/forcePlanInput';
 import { newPlanMemory, planForce, type PlanInput, type PlanMemory } from '../../../src/sim/groups/forcePlan';
@@ -129,10 +129,8 @@ const lastIn = new Map<number, PlanInput>();
 const forceStretch = (f: { id: number }, k: 'attacked' | 'threatened'): string => { const i = lastIn.get(f.id); return i ? `${i.stretches.filter((x) => x[k]).length}/${i.stretches.length}` : '?'; };
 const jumpGoal = new Map<number, { x: number; z: number }>();
 let jumps = 0;
-let jumpsSame = 0;
-let jumpsSelf = 0;
-const jumpSeat = new Map<number, string>();
-const jumpOrder = new Map<number, string>();
+const jumpsBy = { task: 0, leg: 0, seat: 0, self: 0 };
+const jumpOrder = new Map<number, { key: string; task: string; purpose: string }>();
 let unitS = 0;
 let lastT = 0;
 const opSeen = new Map<number, string>();
@@ -145,18 +143,26 @@ while (w.time < until && !w.result) {
       unitS += w.time - lastT;
       const g = u.goal?.wanted;
       const o = jumpGoal.get(u.id);
+      // (the order it has thought with; until it has, the one before: then with the group's task of that moment)
+      let now = jumpOrder.get(u.id) ?? { key: '', task: '', purpose: '' };
+      if (u.order6 && u.act6?.revision === u.order6.revision) {
+        const key = `${u.order6.groupId}:${u.order6.revision}`;
+        const t = groupById(w, u.order6.groupId)?.task;
+        if (now.key !== key) now = { key, task: `${u.order6.groupId}:${t?.id}:${t?.revision}`, purpose: u.order6.purpose };
+      }
       if (g && o && Math.hypot(g.x - o.x, g.z - o.z) > 60) {
         jumps++;
-        // (with the same order of its group as at the last jump look: the unit, not the command, moved the goal)
-        const key = u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-';
-        // ONE DEFINITION (agreed measure): a jump is caused by (A) a new group task: order6.groupId:revision changed;
-        // (B) a new seat: the same group task, but the unit's own order (area or purpose) changed; (C) neither: the
-        // unit itself moved its goal under an unchanged order. `jumpsSame` = B + C, `jumpsSelf` = C.
-        const seat = u.order6 ? `${key}|${u.order6.purpose}|${Math.round(u.order6.area.a.x)},${Math.round(u.order6.area.a.z)},${Math.round(u.order6.area.b.x)},${Math.round(u.order6.area.b.z)}` : '-';
-        if (jumpOrder.get(u.id) === key) { jumpsSame++; if (jumpSeat.get(u.id) === seat) jumpsSelf++; }
+        // ONE DEFINITION (agreed measure), against the order the unit ACTS ON (Act6.revision), not the one that lies on it: a new
+        // order moves the goal at the unit's next think, up to half a second later, and used to be counted as the unit's own doing.
+        //   (A) a new group task; (L) the same task, the next leg of its march; (B) the same task, a new seat or area;
+        //   (C) none of these: the unit itself moved its goal under an unchanged order.
+        const was = jumpOrder.get(u.id);
+        if (!was || was.key === now.key) jumpsBy.self++;
+        else if (was.task !== now.task) jumpsBy.task++;
+        else if (was.purpose === 'move' && now.purpose === 'move') jumpsBy.leg++;
+        else jumpsBy.seat++;
       }
-      jumpOrder.set(u.id, u.order6 ? `${u.order6.groupId}:${u.order6.revision}` : '-');
-      jumpSeat.set(u.id, u.order6 ? `${u.order6.groupId}:${u.order6.revision}|${u.order6.purpose}|${Math.round(u.order6.area.a.x)},${Math.round(u.order6.area.a.z)},${Math.round(u.order6.area.b.x)},${Math.round(u.order6.area.b.z)}` : '-');
+      if (now !== jumpOrder.get(u.id)) jumpOrder.set(u.id, now);
       if (g) jumpGoal.set(u.id, { x: g.x, z: g.z });
     }
     lastT = w.time;
@@ -255,10 +261,10 @@ while (w.time < until && !w.result) {
   takes = 0;
   say(`counts since last (all sides): ${delta.join(', ')}`);
   if (c6) {
-    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last); by cause: new group task ${((jumps - jumpsSame) / Math.max(1, unitS / 60)).toFixed(2)}, new seat under the same task ${((jumpsSame - jumpsSelf) / Math.max(1, unitS / 60)).toFixed(2)}, the unit itself under an unchanged order ${(jumpsSelf / Math.max(1, unitS / 60)).toFixed(2)}`);
-    jumpsSelf = 0;
+    const perMin = (n: number): string => (n / Math.max(1, unitS / 60)).toFixed(2);
+    say(`goal jumps over 60 m: ${(jumps / Math.max(1, unitS / 60)).toFixed(2)} per unit-minute (${jumps} in ${Math.round(unitS / 60)} unit-minutes since last); by cause: new group task ${perMin(jumpsBy.task)}, next leg of the same march ${perMin(jumpsBy.leg)}, new seat under the same task ${perMin(jumpsBy.seat)}, the unit itself under an unchanged order ${perMin(jumpsBy.self)}`);
+    jumpsBy.task = 0; jumpsBy.leg = 0; jumpsBy.seat = 0; jumpsBy.self = 0;
     jumps = 0;
-    jumpsSame = 0;
     unitS = 0;
     for (const f of w.factions) {
       if (!f.alive || (only >= 0 && f.id !== only)) continue;

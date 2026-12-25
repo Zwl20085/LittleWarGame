@@ -1,18 +1,4 @@
 {
-  "schema_version": 1,
-  "balance_version": "0.1",
-  "values_status": "untested_design_seeds",
-  "user_decisions": {
-    "army_scale_at_least": 10,
-    "procedural_maps": true,
-    "platform": "desktop_landscape",
-    "session_target_minutes": [30, 45],
-    "battlefield_style": "refined_matte_miniature_diorama",
-    "ui_style": "ww2_operations_room",
-    "hud_density": "layered",
-    "optional_unit_micro": true,
-    "default_information_mode": "open"
-  },
   "move_speed_scale": 3.0,
   "move_speed_scale_comment": "5.1: multiplies speed_mps of every unit in units.csv, on top of proposed_defaults.tempo_move_multiplier; applied once when the tables are loaded (src/data/moveScale.ts). Weapon ranges, fire rates, shell speeds, build times and income are not scaled. 3.0 was chosen by the user on 2026-12-22 after a 2x / 3x comparison.",
   "arty_splash_scale": 1.5,
@@ -42,17 +28,9 @@
     },
     "tempo_move_multiplier": 1.8,
     "tempo_damage_multiplier": 1.8,
-    "camera_elevation_deg": 45,
-    "camera_elevation_limits_deg": [35, 70],
-    "camera_projection": "orthographic",
     "factions": 4,
-    "player_factions": 1,
-    "resources_auto_managed": true,
     "match_seconds_limit": 0,
     "match_seconds_limit_comment": "User decision 2026-10-02/03: no time limit and no territory rule; a war ends only when one side holds every capital (the field is kept at 0 and unused).",
-    "map_1v1_dimensions_m": [1200, 800],
-    "map_4ffa_dimensions_m": [1600, 1600],
-    "map_height_range_m": [0, 80],
     "sector_reinforcement_shares": [0.45, 0.35, 0.2],
     "production_unit_weights": {"infantry": 43, "mg": 8, "engineer": 4, "at_gun": 10, "mortar": 8, "light_tank": 8, "medium_tank": 10, "heavy_tank": 3, "howitzer": 3.5, "supply_truck": 1},
     "production_unit_caps": {"infantry": 24, "mg": 4, "engineer": 3, "at_gun": 6, "mortar": 4, "light_tank": 4, "medium_tank": 5, "heavy_tank": 3, "howitzer": 0.4, "supply_truck": 3},
@@ -60,15 +38,6 @@
   },
   "simulation": {
     "tick_hz": 20,
-    "unit_think_seconds": 0.2,
-    "sector_think_seconds": 2,
-    "economy_update_seconds": 1,
-    "resource_steward_seconds": 5,
-    "strategic_ai_seconds": 5,
-    "supply_rebuild_seconds": 2,
-    "frontline_update_seconds": 1,
-    "frontline_grid_m": 10,
-    "navigation_grid_proposal_m": 4,
     "gravity_mps2": 9.81,
     "speeds": [1, 2, 4]
   },
@@ -135,8 +104,6 @@
     "initial_resolve": 900,
     "destroyed_population_resolve_multiplier": 3,
     "majority_control_enemy_bleed_per_second": 0.35,
-    "strategic_point_minimum": 3,
-    "strategic_point_extra_over_factions": 1,
     "point_radius_m": 30,
     "point_capture_seconds": 15,
     "command_radius_m": 38,
@@ -149,17 +116,11 @@
     "command_defender_decay_progress_seconds_per_second": 2,
     "command_empty_decay_progress_seconds_per_second": 1,
     "eligible_capture_hp_ratio": 0.5,
-    "eliminated_evacuation_seconds": 8,
-    "timeout_tiebreaks": ["resolve", "uncontested_objective_count", "remaining_resource_value", "draw"]
+    "eliminated_evacuation_seconds": 8
   },
   "supply": {
     "city_local_radius_m": 260,
-    "relay_max_path_m": 350,
-    "truck_local_radius_m": 180,
-    "path_sample_m": 20,
-    "continuous_hostile_cut_length_m": 40,
     "ammo_regeneration_per_second": 0.012,
-    "main_sector_priority": 1.25,
     "low_ammo_threshold": 0.3,
     "critical_ammo_threshold": 0.1,
     "low_ammo_interval_multiplier": 1.25,
@@ -167,7 +128,6 @@
     "empty_vehicle_speed_multiplier": 0.7,
     "city_recovery_radius_m": 120,
     "truck_recovery_radius_m": 60,
-    "engineer_recovery_distance_m": 15,
     "infantry_hp_recovery_ratio_per_second": 0.015,
     "vehicle_hp_recovery_ratio_per_second": 0.01,
     "return_hp_ratio": 0.7,
@@ -265,7 +225,6 @@
     "observation": {"enabled": true, "radius_m": 800}
   },
   "morale": {
-    "starting_morale": 100,
     "suppression_enter": 45,
     "suppression_exit": 30,
     "pinned_enter": 75,
@@ -281,12 +240,6 @@
     "auto_retreat_hp_ratio": 0.2
   },
   "construction": {
-    "planned_projects_per_sector": 3,
-    "default_sector_budget_m_per_min": 60,
-    "supported_control_max_distance_m": 60,
-    "known_enemy_min_distance_m": 60,
-    "minimum_same_type_spacing_m": 25,
-    "engineer_work_radius_m": 15,
     "projects": [
       {"id": "field_cover", "cost_m": 30, "work_seconds": 20, "max_hp": 500, "squad_capacity": 1},
       {"id": "trench_node", "cost_m": 50, "work_seconds": 35, "max_hp": 700, "squad_capacity": 2},
@@ -505,7 +458,7 @@
       }
     }
   },
-  "information": {"default_mode": "open", "supported_modes": ["open", "fog"], "enemy_memory_seconds": 15},
+  "information": {"enemy_memory_seconds": 15},
   "vision": {
     "comment": "5.1 high ground and settlement watch (vision.ts, visionArtillery.ts, visionSettlements.ts). height: an observer's vision = vision_m x a factor from its ground's height above the mean ground of two rings (ring_fracs x its vision_m, `bearings` bearings each): +gain_up_per_10m per 10 m above dead_band_m up to max_mul, -gain_down_per_10m per 10 m below it down to min_mul; cached per unit, recomputed after recompute_move_m. artillery: crews of `units` standing at least min_advantage_m above their optics ring (rings at ring_fracs x optics_m) observe out to optics_m x a graded factor from optics_curve ([advantage m, factor] points, linear between, none below the first, the last beyond the last; 5.1 tactics round: from 3 m instead of a 6 m cliff, the same curve as before from 6 m up, because only 5-8 % of ground near the guns stood 6 m clear) and spot for every battery of the faction (reconMul). settlement: standing watch radius of every held village / town / city; the capital watches capital_m (one mechanism with the 3.0 perimeter ring: capital_defence.observation, when enabled, may only extend it to its radius_m); only units in dense forest interior that hold fire stay hidden.",
     "height": {"default_look_m": 140, "ring_fracs": [0.5, 1], "bearings": 8, "dead_band_m": 2, "gain_up_per_10m": 0.3, "gain_down_per_10m": 0.3, "max_mul": 2.3, "min_mul": 0.6, "recompute_move_m": 8},
@@ -515,14 +468,9 @@
   "manual_control": {
     "move_completion_radius_m": 8,
     "move_completion_hold_seconds": 3,
-    "attack_move_clear_radius_m": 100,
     "attack_move_clear_seconds": 5,
     "focus_max_seconds": 60,
-    "nearest_valid_target_limit_m": 20,
-    "max_queued_commands": 8,
-    "path_retry_seconds": 2,
-    "path_blocked_warning_seconds": 10,
-    "hold_requires_explicit_resume": true
+    "max_queued_commands": 8
   },
   "transport": {
     "comment": "3.0 roads and railways (V30_SPEC §10, transport.ts / roadnet.ts / rail.ts / transportjobs.ts). enabled=false restores the 2.2 ground multipliers (road 1.05 foot / 1.35 vehicle, open 1) and switches rail and the engineer road/rail jobs off (lab A/B). On a road (or a town street) every class moves at on_road; off it at off_road[class], stacked with the forest / town / mud and grade modifiers. Class: vehicles tracked, crews towed, infantry infantry, overridden per unit by class_of.",

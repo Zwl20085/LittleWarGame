@@ -6,6 +6,10 @@ operations budget of `hqOps.ts` and stage D's supply network were built after it
 document is the rule to design against; where code and document disagree, the code is to be brought to
 the document or the document changed on purpose. Each part says what is **as built** and what is **to do**.
 
+**Command:** the parts on the HQ, operations, fronts, priority and tenure describe the game with `COMMAND6_AB` off. For the new
+structure `ARCHITECTURE_6.md` and `CUTOVER_6.md` take precedence. This document is archived at the cut-over, after its
+axioms of combat and movement have been moved.
+
 ## 1. The spine
 
 ```
@@ -57,7 +61,7 @@ supply line high; a holding attack and a shoulder normal; a probe low.
 |---|---|
 | Same band, higher level | takes the unit (before: the same band never took) |
 | Same band, same level | the older command keeps the unit |
-| Tenure | against a same-band command that wins by its level a unit stays 45 s with the mission that just got it, unless the taker is urgent. A higher band is never delayed; a mission re-dealing its own units is never delayed |
+| Tenure (old structure only: a battle group's task needs none, `ARCHITECTURE_6.md` 3.2) | against a same-band command that wins by its level a unit stays 45 s with the mission that just got it, unless the taker is urgent. A higher band is never delayed; a mission re-dealing its own units is never delayed |
 | Units the player names for a new arrow | come from another arrow of the same or a lower level (naming them is his newer word); they stay on an arrow of a higher level |
 | The capital's last guard (a garrison of the own capital, `homeguard.toGuard`) | not taken by a drawn command under high; a direct order takes it as before |
 | Handover | from owner to owner in one call; the unit records since when and from whom (`UnitIntent.since`, `.from`) |
@@ -163,7 +167,8 @@ the ratio it has there (own worth : the enemy known within 600 m), shown on its 
 4. **One estimate of each thing.** One strength estimate (units + works + terrain + supply), one place
    value, one protection table, one reachability service, one crossing model, one supply state. No second
    copy with its own constants.
-5. **Hysteresis by construction.** Every switch has an enter and a leave value; commit thresholds differ
+5. **Hysteresis by construction.** *Withdrawn for the new command structure (`COMMAND6_AB`): there a decision is dropped by an
+   event, never by a time (`ARCHITECTURE_6.md` 3.5 and section 5, rule 3).* In the old one: every switch has an enter and a leave value; commit thresholds differ
    from abort thresholds; operations, missions and group goals have a minimum life and change on an event.
 6. **Suppression buys movement.** In contact nobody walks at an unsuppressed enemy; movement is fire and
    manoeuvre, and it ends in close assault or in one side breaking.

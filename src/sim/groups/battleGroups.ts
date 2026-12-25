@@ -33,6 +33,8 @@ export interface GroupRegister {
   bound?: Record<number, { kind: 'arrow' | 'line'; id: number; level: 0 | 1 | 2 | 3 }>;
   /** The commanders (groupCommanders.ts): how many were alive at the last look, and when the replacements are due. */
   staff?: { seen: number; due: number[] };
+  /** Sites of works and economic zones the player ordered himself, until they are finished (groupWorks.ts; worksCommands.ts). */
+  ordered?: Record<number, true>;
   list: BattleGroup[];
 }
 
@@ -129,8 +131,17 @@ export function setTask(world: World, group: BattleGroup, task: (Omit<GroupTask,
   const same = task.id !== undefined && group.task?.id === task.id;
   // (ids are unique over all sides: the owner is in the low digits)
   const id = task.id ?? reg.taskSeq++ * 16 + group.owner;
-  group.task = { ...task, id, revision: same ? group.task!.revision + 1 : 0, area: { a: { ...task.area.a }, b: { ...task.area.b }, depthM: task.area.depthM }, axis: task.axis?.map((p) => ({ ...p })) };
+  group.task = { ...task, id, revision: same ? group.task!.revision + 1 : 0, area: { a: { ...task.area.a }, b: { ...task.area.b }, depthM: task.area.depthM }, ...(task.at ? { at: { ...task.at } } : {}), axis: task.axis?.map((p) => ({ ...p })) };
   if (!same) { group.state = 'gathering'; group.reason = 'group.newTask'; group.stateAt = world.time; }
+}
+
+/** What the player ordered `g` to do: its task and the drawn command it is bound to; null: nothing of his. */
+const hisOrder = (reg: GroupRegister, g: BattleGroup): { task: GroupTask; bound: NonNullable<GroupRegister['bound']>[number] | undefined } | null => (g.task?.byPlayer ? { task: g.task, bound: reg.bound?.[g.id] } : null);
+/** May the two become one? Not when the player gave them different tasks (two groups on the same arrow or line have the same). */
+function mayMerge(reg: GroupRegister, a: BattleGroup, b: BattleGroup): boolean {
+  const p = hisOrder(reg, a);
+  const q = hisOrder(reg, b);
+  return !p || !q || (!!p.bound && !!q.bound && p.bound.kind === q.bound.kind && p.bound.id === q.bound.id);
 }
 
 // ---------------------------------------------------------------- the register's own work
@@ -296,25 +307,39 @@ export function thinkGroups(world: World, f: Faction): void {
   for (const g of reg.list) refresh(g, alive);
   // 4. remnants merge into the nearest of their kind that has room; a group with nobody left ends
   for (const t of [...reg.list].sort((a, b) => a.id - b.id)) {
-    if (t.kind === 'guard' || t.members.length === 0 || coreHave(t) >= coreFull(t.kind) * GROUPS.mergeBelow) continue;
+    // (… and TWO THAT BOTH REFIT become one: neither is planned with, together they may be)
+    const refits = f.forcePlan?.refit ?? {};
+    const remnant = coreHave(t) < coreFull(t.kind) * GROUPS.mergeBelow;
+    if (t.kind === 'guard' || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
     let into: BattleGroup | null = null;
     let near = GROUPS.reachM;
     for (const o of reg.list) {
-      if (o === t || o.members.length === 0 || o.kind !== t.kind || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
+      if (o === t || o.members.length === 0 || o.kind !== t.kind || (!remnant && !refits[o.id]) || !mayMerge(reg, o, t) || coreHave(o) + coreHave(t) > coreFull(t.kind) * GROUPS.mergeRoom) continue;
       const dist = d2(o.centre, t.centre);
       if (dist < near || (dist === near && into !== null && o.id < into.id)) { near = dist; into = o; }
     }
     if (!into) continue;
-    // (the larger keeps its name and its task; the remnant's task ends with it, and the plan is told: `merged`)
+    // (the larger keeps its name and its task; the remnant's task ends with it, and the plan is told: `merged`. But THE
+    // PLAYER'S TASK OUTRANKS the HQ's: when only the smaller has one, the merged body goes on with it and stays under his
+    // arrow or line)
     const [from, to] = into.members.length >= t.members.length ? [t, into] : [into, t];
     to.members = [...to.members, ...from.members].sort((a, b) => a - b);
     for (const k of Object.keys(from.have)) to.have[k] = (to.have[k] ?? 0) + from.have[k];
     to.merged = [...to.merged, from.id, ...from.merged];
+    const his = hisOrder(reg, from);
+    if (his && !to.task?.byPlayer) {
+      setTask(world, to, his.task);
+      if (his.bound) (reg.bound ??= {})[to.id] = his.bound;
+    }
+    if (reg.bound) delete reg.bound[from.id];
+    from.task = null; // (handed on, or the same command's: not an order that ended)
     from.members = [];
     from.have = {};
     reg.rev++;
     refresh(to, alive);
   }
+  // (a group that is gone takes an order of the player's with it: he is told. An arrow tells its own end: playerOrders.ts)
+  for (const g of reg.list) if (g.members.length === 0 && g.task?.byPlayer && reg.bound?.[g.id]?.kind !== 'arrow') world.note(f.id, 'log.groupOrderLost', { group: g.name, x: Math.round(g.centre.x), z: Math.round(g.centre.z) }, 'warn');
   if (reg.list.some((g) => g.members.length === 0)) { reg.list = reg.list.filter((g) => g.members.length > 0); reg.rev++; }
 }
 

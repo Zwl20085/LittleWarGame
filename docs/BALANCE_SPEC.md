@@ -90,9 +90,11 @@ deficit_i = w_i * (spent_window + V_reference) - spent_i_window
 
 ### 2.5 领地收入（2026-10-03 数值实验室第一轮调参）
 
-领地经济开启时（`rules.territory`），首都只贡献 §2.1 公式的 `capital_income_share` 份额，其余收入来自已控制、未争夺、连通的据点；数值为 `army_scale=1` 种子值，结算时 ×`army_scale × army_scale_income_factor`（=2.5）。
+领地经济开启时（`rules.territory`），首都只贡献 §2.1 公式的 `capital_income_share` 份额，其余收入来自已控制、未争夺、连通的据点；数值为 `army_scale=1` 种子值，结算时 ×`army_scale × army_scale_income_factor`（当时 =2.5）。
 
-| 项 | 旧值 | 现值 |
+> 历史数值。2.2 起据点基础产出约减半，5.1 起规模大于 10 时改用 `proposed_defaults.large_scale` 的收入与人口。现值见 `rules.json` 的 `territory` 与 `large_scale`。
+
+| 项 | 旧值 | 当轮新值 |
 |---|---|---|
 | `capital_income_share` | 0.30 | **0.15** |
 | 村 village P/M 每分钟 | 10 / 4 | **4.5 / 1.8** |
@@ -102,7 +104,7 @@ deficit_i = w_i * (spent_window + V_reference) - spent_i_window
 | `tempo_damage_multiplier` | 1.3 | **1.8** |
 | `morale.auto_retreat_hp_ratio` | 0.30 | **0.20** |
 
-依据（3 种子 × 40 分钟，见 [BALANCE_LAB.md](./BALANCE_LAB.md) §5）：旧值下约 17 分钟后人口上限成为约束、库存堆到上限的 ~90%（"永远满编、资源无意义"）；新值下资源是 88% 时间的约束、平均满员度 0.71、库存 ≈1 分钟支出、损耗率 +31%。
+依据（3 种子 × 40 分钟，见 [BALANCE_LAB.md](./archive/BALANCE_LAB.md) §5）：旧值下约 17 分钟后人口上限成为约束、库存堆到上限的 ~90%（"永远满编、资源无意义"）；新值下资源是 88% 时间的约束、平均满员度 0.71、库存 ≈1 分钟支出、损耗率 +31%。
 
 ### 2.6 兵种身份核对 Unit identity check（2026-10-03，1.1 轮）
 
@@ -154,7 +156,7 @@ deficit_i = w_i * (spent_window + V_reference) - spent_i_window
 
 ### 2.7 2.0 进攻侧轮 Attack-side round（2026-10-04）
 
-用户方向：“不再削反坦克炮；建筑系统加强后多数手段都在防守一方，所以进攻侧的数值可以加强，让装甲突进、摩托化突进成为可能。”名字仍要符合印象：重坦打起来像重坦，反坦克炮仍然是杀坦克的。完整测量与迭代见 [BALANCE_LAB §5.6](./BALANCE_LAB.md)。
+用户方向：“不再削反坦克炮；建筑系统加强后多数手段都在防守一方，所以进攻侧的数值可以加强，让装甲突进、摩托化突进成为可能。”名字仍要符合印象：重坦打起来像重坦，反坦克炮仍然是杀坦克的。完整测量与迭代见 [BALANCE_LAB §5.6](./archive/BALANCE_LAB.md)。
 
 **测量结论（改动前）**：
 
@@ -201,7 +203,7 @@ deficit_i = w_i * (spent_window + V_reference) - spent_i_window
 
 ### 2.8 2.2 反坦克炮削弱 AT gun nerf（2026-10-10）
 
-用户：“反坦克炮对坦克克制过于显著，装甲突袭 does not make sense any more. 削弱反坦克炮。”（不加强坦克。）完整测量见 [BALANCE_LAB §5 2026-10-10](./BALANCE_LAB.md)。
+用户：“反坦克炮对坦克克制过于显著，装甲突袭 does not make sense any more. 削弱反坦克炮。”（不加强坦克。）完整测量见 [BALANCE_LAB §5 2026-10-10](./archive/BALANCE_LAB.md)。
 
 | 项 | 旧 → 新 | 理由 |
 |---|---|---|
@@ -400,6 +402,8 @@ Q -= 0.04 * suppressionAdded
 高于防区、低于预备队和作战），先用不归任何人的班，总数仍不超过全军的 `response_max_share`（15 %）。
 
 ## 6. 补给规则
+
+> **已被取代。** 6.0 阶段 D 起，补给范围、路线、分配和弹药的价格见 `SUPPLY_DESIGN.md`（数值在 `src/sim/supplyTable.ts`）；6.1 至 6.3 的半径、350 米链路、按比例分配与“弹药再补不另扣 M”不再适用。
 
 ### 6.1 网络与覆盖
 
@@ -665,7 +669,7 @@ AI（`ai`）：开局 `start_s` 后、首都无威胁、收入 ≥ `income_floor
 
 AI 实验：同难度、同装备池、镜像出生 1v1 至少 30 局；4 方至少 20 局，统计各出生位胜率、局长、淘汰顺序、目标选择、资源溢出、空转生产时间、补给中断时长、是否偏向玩家。样本只用来发现大偏差，不能对小胜率差给出虚假精度。
 
-执行工具与验收带见 [数值实验室](./BALANCE_LAB.md)：每次数值改动前后都用 `scripts/lab.ts` 跑同种子 A/B，并把差异表贴进 PR。
+执行工具与验收带见 [数值实验室](./archive/BALANCE_LAB.md)：每次数值改动前后都用 `scripts/lab.ts` 跑同种子 A/B，并把差异表贴进 PR。
 
 行为问题先修行为，经济问题先改收入/成本/保护策略，最后才改伤害。单次只改变少量可归因参数，保存配置版本与实验记录。每次改数值同步 CSV/JSON、文档相关推导和回放配置哈希。
 

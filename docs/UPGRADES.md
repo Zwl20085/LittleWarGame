@@ -18,7 +18,7 @@ live in `docs/data/rules.json` → `upgrades` (table in BALANCE_SPEC §10.2). Of
 | `arty_range` | mortar and howitzer range ×1.2 | at once |
 | `truck_capacity` | supply truck loads ×1.4 | at once |
 | `eng_speed` | engineer work rate ×1.5 (works, structures, bridges, roads, rail, work upgrades, mines) | at once |
-| `staff` | front tier thresholds ×0.8 | faction-wide |
+| `staff` | front tier thresholds ×0.8; with the 6.0 battle groups the accuracy and morale bonus of their commanders ÷0.8 (11 % → 14 %) | faction-wide |
 
 Prices: `p_k`/`m_k` × army_scale × army_scale_income_factor, × (1 + `escalation` × items owned).
 Cancelling a research returns `cancel_refund_ratio` of the price.

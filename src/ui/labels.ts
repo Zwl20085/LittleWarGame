@@ -10,13 +10,28 @@ export function groupLabel(g: BattleGroup): string {
   return t(`group.name.${p.kind}`, { n: p.n });
 }
 
+/** The battle group a unit is in, or leads. */
+const bodyOf = (world: World, u: { id: number; owner: number }): BattleGroup | undefined => groupOf(world, u.id) ?? groupsOf(world, u.owner).find((x) => x.commanderId === u.id);
+
+/**
+ * 6.0 battle groups: under whose order a unit stands through its group (the snapshot carries the group, not the unit's order):
+ * the player's arrow, line or own task, or the HQ's; the task; its level. Null: no group, or the group has no task.
+ */
+export function bodyOrder(world: World, u: { id: number; owner: number }): { who: string; task: string; level: number } | null {
+  const g = COMMAND6_AB.on ? bodyOf(world, u) : undefined;
+  if (!g?.task) return null;
+  const b = world.factions[g.owner].groups?.bound?.[g.id];
+  const who = !g.task.byPlayer ? t('prio.group.hq') : b ? `${t(b.kind === 'arrow' ? 'prio.band.arrow' : 'prio.group.line')} #${b.id}` : t('prio.group.you');
+  return { who, task: t(`group.task.${g.task.kind}`), level: g.task.level };
+}
+
 /**
  * What a unit belongs to, for the panels: with the 6.0 battle groups its group (or "-": a truck, a commander who leads
  * none), else its front.
  */
 export function bodyLabel(world: World, u: { id: number; owner: number; frontId?: number }): string {
   if (!COMMAND6_AB.on) return frontLabel(world, u.owner, u.frontId ?? -1);
-  const g = groupOf(world, u.id) ?? groupsOf(world, u.owner).find((x) => x.commanderId === u.id);
+  const g = bodyOf(world, u);
   return g ? groupLabel(g) : '—';
 }
 
@@ -56,6 +71,7 @@ export function localizeParams(world: World, params: Record<string, string | num
   if (typeof params.weapon === 'string') out.weapon = weaponName(params.weapon);
   if (typeof params.bld === 'string') out.bld = t(`econ.${params.bld}`);
   if (typeof params.upg === 'string') out.upg = t(`upg.${params.upg}`);
+  if (typeof params.group === 'string') { const [kind, n] = params.group.split(':'); out.group = t(`group.name.${kind}`, { n }); }
   if (typeof params.point === 'string') out.point = objectiveLabel(world, params.point);
   if (typeof params.into === 'string') out.into = objectiveLabel(world, params.into);
   if (typeof params.city === 'number') out.city = factionLabel(world, params.city);

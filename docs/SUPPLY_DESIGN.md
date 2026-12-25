@@ -101,7 +101,7 @@ A road edge is **open** for faction F when all of these hold, re-checked every 2
 
 | Test | Rule | Mark |
 |---|---|---|
-| ground | no 40 m run of hostile-owned ground along it, sampled every 20 m | R `supply.continuous_hostile_cut_length_m`, `path_sample_m` |
+| ground | no 40 m run of hostile-owned ground along it, sampled every 20 m | replaced by the trace of stage D (`supplyTable.ts`, `SUPPLY_NET`; 5.2). The two old keys are gone from `rules.json` |
 | blocker | no hostile armed squad within 30 m of the road for 10 s with no friendly within 60 m | P |
 | bridge | no destroyed bridge node on it (`RoadNet.isBlocked`) | R |
 

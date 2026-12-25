@@ -112,6 +112,21 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(gA.task!.kind).toBe('attack');
   });
 
+  it.each(['done', 'blocked'] as const)('two groups under one arrow go one behind the other: the second waits for its go until the first is through, or can go no further (%s); gone stays gone', (end) => {
+    expect(run({ type: 'drawAttackArrow', points: [{ x: 1500, z: 420 }, { x: 2800, z: 420 }], unitIds: [a[0].id, b[0].id] })).toEqual({ ok: true });
+    const [one, two] = [gA, gB].sort((p, q) => p.task!.echelon! - q.task!.echelon!);
+    expect([one.task!.echelon, one.task!.go, two.task!.echelon, two.task!.go]).toEqual([0, undefined, 1, false]);
+    for (const s of ['ready', 'moving', 'engaged'] as const) { one.state = s; think(); expect(two.task!.go).toBe(false); }
+    one.state = end;
+    think();
+    expect(two.task!.go).toBe(true);
+    const id = arrowsOn().at(-1)!.id;
+    one.state = 'engaged';
+    expect(run({ type: 'setPriority', target: 'arrow', id, level: 'high' })).toEqual({ ok: true });
+    think();
+    expect(two.task!.go).toBe(true);
+  });
+
   it('an arrow that names nobody competes by level too: it takes a group from a lower command of the player, not from one of its own level', () => {
     const tailB = { x: 1520, z: 1710 };
     expect(run({ type: 'drawAttackArrow', points: [tailB, { x: 2800, z: 1700 }], unitIds: [b[0].id] })).toEqual({ ok: true });

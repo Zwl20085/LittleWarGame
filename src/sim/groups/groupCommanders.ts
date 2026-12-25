@@ -4,8 +4,9 @@ import { gateToward } from '../muster';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
+import { staffThresholdMul } from '../upgradestats';
 import { groupById, groupsOf, registerOf } from './battleGroups';
-import { COMMAND6_AB, type BattleGroup } from './contracts';
+import { COMMAND6_AB, HOLDING, type BattleGroup } from './contracts';
 import { GROUP_EXEC, inArea, worldView, type ExecView } from './groupExec';
 
 /**
@@ -19,7 +20,8 @@ import { GROUP_EXEC, inArea, worldView, type ExecView } from './groupExec';
  * when the group has a new task, or has moved so far that the area no longer lies behind it.
  *
  * What he gives: the members of his group within `nearM` of him shoot straighter and lose less morale by `bonus`
- * (`commanderBonus`, read by frontTiers.ts per shot and per hit). When he falls it is gone until his successor stands there.
+ * (`commanderBonus`, read by frontTiers.ts per shot and per hit), a quarter more of it with the `staff` upgrade (its
+ * staff_threshold_mul, which lowered the tiers of the old fronts). When he falls it is gone until his successor stands there.
  *
  * One who falls is replaced after rules.command.commander_respawn_seconds, for his price.
  */
@@ -39,9 +41,8 @@ export const COMMANDERS6 = {
 /** The place the log names a group by: the nearest objective. */
 const placeOf = (world: World, p: V2): string => world.objectives.reduce<{ id: string; d: number }>((b, o) => (dist(o.pos, p) < b.d ? { id: o.id, d: dist(o.pos, p) } : b), { id: '', d: Infinity }).id;
 const mayLead = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && g.members.length > 0;
-const STANDS: ReadonlySet<string> = new Set(['hold', 'garrison', 'block']);
-/** 2: first echelon of an effort; 1: it holds ground under attack; 0: neither. By the plan's own words (kind, echelon, level). */
-const counts = (g: BattleGroup): 0 | 1 | 2 => (!g.task || g.task.level < 2 ? 0 : g.task.kind === 'attack' && (g.task.echelon ?? 0) === 0 ? 2 : STANDS.has(g.task.kind) ? 1 : 0);
+/** 2: first echelon of an effort, or a blow of the plan's own (counter-attack, clearing); 1: it holds ground under attack; 0: neither. By the plan's own words (kind, echelon, level). */
+const counts = (g: BattleGroup): 0 | 1 | 2 => (!g.task || g.task.level < 2 ? 0 : g.task.kind === 'attack' && ((g.task.echelon ?? 0) === 0 || !g.task.byPlayer) ? 2 : HOLDING.has(g.task.kind) ? 1 : 0);
 
 /** Once a second (command6.ts, after the groups have their tasks). */
 export function thinkCommanders(world: World, f: Faction): void {
@@ -100,7 +101,7 @@ export function commanderBonus(world: World, u: Unit): number {
   for (const g of groupsOf(world, u.owner)) {
     if (g.id !== id) continue;
     const c = g.commanderId === undefined ? undefined : world.unitAlive(g.commanderId);
-    return c && dist(c.pos, u.pos) <= COMMANDERS6.nearM ? COMMANDERS6.bonus : 0;
+    return c && dist(c.pos, u.pos) <= COMMANDERS6.nearM ? COMMANDERS6.bonus / staffThresholdMul(world, u.owner) : 0;
   }
   return 0;
 }

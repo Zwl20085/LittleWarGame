@@ -25,7 +25,7 @@ export interface PlaceMap {
   readonly sig: string;
 }
 
-/** A stretch of front: vertices about SECTORS.vertexM apart, in order along it. */
+/** A stretch of front: vertices in order along it. */
 export interface FrontRun {
   readonly pts: V2[];
   readonly lengthM: number;

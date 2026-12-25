@@ -209,6 +209,7 @@ describe('fires for the supported group', () => {
     expect(fireBoard(me).counterFirst).toBe(true);
   });
   it('the go waits for the guns by events: each it had when the attack was ordered is in its post or has given up; no clock', () => {
+    FIRE_AB.awaitGuns = true;
     const near = w.frontInfo[0].enemyDist[0];
     onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
     w.frontInfo[0].enemyDist[0] = 400;
@@ -222,17 +223,44 @@ describe('fires for the supported group', () => {
     run(FIRE.prepMaxS + 20);
     expect(live('preparation')).toBeUndefined();
     expect(preparationOf(w, s.id)).toBe('firing'); // (longer than the old limit: a gun on its way is waited for)
-    // (three come in, the fourth is lost; a fifth, built since, holds nobody up)
-    us.slice(0, 3).forEach((u) => { u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) }; });
+    // (an enemy in its range on the way does not stop it)
+    const h = Math.atan2(us[0].pos.z - at(f, 110).z, us[0].pos.x - at(f, 110).x);
+    const foe = put('infantry', 0, 0, 1);
+    foe.pos = { x: us[0].pos.x + Math.cos(h) * 200, z: us[0].pos.z + Math.sin(h) * 200 };
+    put('infantry', 0).pos = { x: foe.pos.x + 30, z: foe.pos.z };
+    run(2);
+    expect(proposeGun(w, us[0])).toMatchObject({ by: 'groupFires.awaited', kind: 'place', targetId: null });
+    foe.hp = 0;
+    // (a gun built since holds nobody up; one of four in reach is not a battery)
     const late = put('howitzer', -110);
     back(late, 0, 900);
     g.members.push(late.id);
+    us[0].pos = { ...(proposeGun(w, us[0])?.to ?? us[0].pos) };
     run(3);
     expect(preparationOf(w, s.id)).toBe('firing');
-    us[3].hp = 0;
+    // (the others on their way: when half the battery has the objective within reach it opens)
+    us.slice(1, 3).forEach((u) => { u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) }; });
     run(12);
     expect(live('preparation')!.fired).toBeGreaterThan(0);
     expect(preparationOf(w, s.id)).toBe('over'); // it has opened: go
+  });
+  it('the go does not wait for guns that have given up: lost, or without rounds', () => {
+    FIRE_AB.awaitGuns = true;
+    const near = w.frontInfo[0].enemyDist[0];
+    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
+    w.frontInfo[0].enemyDist[0] = 400;
+    enemies();
+    const s = attack();
+    s.state = 'ready';
+    const { us } = guns(s);
+    const h = Math.atan2(us[0].pos.z - at(f, 110).z, us[0].pos.x - at(f, 110).x);
+    us.forEach((u) => { u.pos = { x: u.pos.x + Math.cos(h) * 700, z: u.pos.z + Math.sin(h) * 700 }; });
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('firing');
+    us.slice(0, 2).forEach((u) => { u.hp = 0; });
+    us.slice(2).forEach((u) => { u.ammo = 0; });
+    run(3);
+    expect(preparationOf(w, s.id)).toBe('over');
   });
   it('a place nobody is known to hold waits for no gun; nor does one out of range of the post', () => {
     const s = attack();

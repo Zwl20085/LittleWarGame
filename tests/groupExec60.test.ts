@@ -308,16 +308,19 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(roles(s, 'light_tank')).toEqual(['reserve/standBy', 'reserve/standBy']);
   });
 
-  it('with go false it waits for go, or for its hour at the latest; a second echelon says what it waits for', () => {
+  it('with go false it waits for go, however long; a second echelon says what it waits for', () => {
     const s = scene({ infantry: 6, mg: 1 }, { x: -50, z: 0 });
-    attack(s, { startAt: 100, go: false });
+    attack(s, { go: false });
     look(s);
     arrive(s);
     s.now.t = 50;
     look(s);
     expect(s.g.state).toBe('ready');
     expect(groupPhase(s.g)).toBe('gather');
-    s.now.t = 100;
+    s.now.t = 1000;
+    look(s);
+    expect(groupPhase(s.g)).toBe('gather');
+    s.g.task!.go = true;
     look(s);
     expect(groupPhase(s.g)).toBe('assault');
 
@@ -348,7 +351,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(asm.a.x).toBeLessThanOrEqual(-150);
     expect(s.view.enemyOn(0, asm, GROUP_EXEC.enemyClearM)).toBe(0);
     // at the start line, the enemy 350 m off: it assembles where it stands, never further back
-    EXEC_RULES.noWalkBack = true; // (switched off in the game: see EXEC_RULES)
+    expect(EXEC_RULES.noWalkBack).toBe(true); // (the game's own setting)
     const n = scene({ infantry: 6 }, { x: -100, z: 0 });
     n.enemy.push({ at: { x: 250, z: 0 }, value: 100 });
     attack(n);
@@ -360,7 +363,6 @@ describe('6.0 groupExec: an attacking group', () => {
     attack(e, { echelon: 1, go: false });
     look(e);
     expect(e.g.exec!.assembly!.a.x).toBeGreaterThanOrEqual([...e.ms.values()].reduce((q, m) => q + m.pos.x, 0) / e.ms.size - 1);
-    EXEC_RULES.noWalkBack = false;
   });
 
   it('blocked (half the assault pinned) or spent (half of it lost): it goes over to holding the ground it has and stays so', () => {
@@ -807,6 +809,7 @@ describe('6.0 groupExec: an attacking group', () => {
   });
 
   it('outmatched is a fact of the moment: it holds while its strip is too strong and goes on by itself when the comparison turns; with a gap beside, its lanes move there', () => {
+    const resumesWas = EXEC_RULES.resumes;
     EXEC_RULES.resumes = true; // (the rule is switched off in the game until its cost on bt-e4 is understood: see EXEC_RULES)
     const s = scene({ infantry: 4 }, { x: -50, z: 0 });
     let friends = 0;
@@ -842,7 +845,7 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(Math.abs(t.g.exec!.side ?? 0)).toBeGreaterThan(0);
     const zs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.z + o.area.b.z) / 2);
     expect(Math.abs(zs.reduce((n, z) => n + z, 0) / zs.length)).toBeGreaterThan(100);
-    EXEC_RULES.resumes = false;
+    EXEC_RULES.resumes = resumesWas;
   });
 
   it('the lanes go when the base STANDS; the strip then moves only when none of its weapons has an enemy in reach, one half at a time', () => {
@@ -952,7 +955,63 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(n.g.exec!.baseUp).toBe(true);
   });
 
+  it('while the group gathers one squad goes to look at the objective and the base goes to its seats; ready does not wait for them; at the go the lanes leave when the base has come into action, at once if it has', () => {
+    for (const early of [true, false]) {
+      const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+      const inner = s.view.member;
+      const known: { x: number; z: number }[] = [];
+      const up: Record<number, boolean> = {};
+      s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); return m ? { ...m, set: !!up[id], reach: !!up[id] } : null; }, lookout: () => ({ x: 510, z: 20 }),
+        sees: (_id, from, area) => known.some((e) => inArea(e, area) && Math.hypot(e.x - from.x, e.z - from.z) <= 150), enemyNearest: (_o, _from, area, margin) => known.find((e) => inArea(e, { ...area, depthM: area.depthM + margin })) ?? null };
+      attack(s, { go: false });
+      look(s); look(s);
+      const x = s.g.exec!;
+      expect(groupPhase(s.g)).toBe('gather');
+      const eye = x.look!.id;
+      expect(x.seats[eye].role).toBe('reserve'); // (no lane is thinned for it)
+      expect(Math.hypot(tasks(s).get(eye)!.area.a.x - 510, tasks(s).get(eye)!.area.a.z - 20)).toBeLessThan(1);
+      const mgs = [...tasks(s)].filter(([, o]) => o.role === 'base').map(([id]) => id);
+      for (const id of mgs) expect(tasks(s).get(id)!.area.a.x).toBeGreaterThan(x.assembly!.a.x + GROUP_EXEC.areaMinM);
+      // the lanes formed up, base and lookout still on their way: ready
+      arrive(s, (id) => id !== eye && !mgs.includes(id));
+      look(s); look(s);
+      expect(s.g.state).toBe('ready');
+      const lanes = (): string[] => [...tasks(s).values()].filter((o) => o.role === 'assault').map((o) => o.purpose);
+      for (const p of lanes()) expect(p).toBe('standBy');
+      // the lookout stands and he is known
+      known.push({ x: 600, z: 0 });
+      arrive(s, (id) => id === eye); up[eye] = true;
+      look(s);
+      expect(x.looked).toBe(true);
+      if (early) { for (const id of mgs) up[id] = true; look(s); expect(x.baseUp).toBe(true); }
+      s.g.task!.go = true; look(s); look(s);
+      expect(groupPhase(s.g)).toBe('assault');
+      if (!early) { for (const p of lanes()) expect(p).toBe('standBy'); for (const id of mgs) up[id] = true; look(s); look(s); }
+      for (const p of lanes()) expect(p).toBe('take');
+      // (a new revision of the same task does not take it back)
+      s.g.task = { ...s.g.task!, revision: s.g.task!.revision + 1 };
+      look(s); look(s);
+      for (const p of lanes()) expect(p).toBe('take');
+    }
+  });
+
+  it('the lookout that is lost, pinned or shot at on its way has done what it could: the objective counts as looked at', () => {
+    for (const how of ['gone', 'stuck', 'contact'] as const) {
+      const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
+      const inner = s.view.member;
+      let eye = -1;
+      let hit = false;
+      s.view = { ...s.view, time: 0, member: (id) => { const m = inner(id); if (!m || (id === eye && hit && how === 'gone')) return null; return { ...m, set: id !== eye, reach: false, stuck: id === eye && hit && how === 'stuck', contact: id === eye && hit && how === 'contact' }; }, lookout: () => ({ x: 510, z: 20 }), sees: () => false, enemyNearest: () => null };
+      attack(s, { go: false });
+      look(s); eye = s.g.exec!.look!.id; look(s);
+      expect(s.g.exec!.looked, how).not.toBe(true);
+      hit = true; look(s);
+      expect(s.g.exec!.looked, how).toBe(true);
+    }
+  });
+
   it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up; a group without rifles goes at the pace of the infantry on its strip', () => {
+    const oneBodyWas = EXEC_RULES.oneBody;
     EXEC_RULES.oneBody = true; // (switched off in the game until the base of fire is right: see EXEC_RULES)
     for (const how of ['stuck', 'unfit', 'away'] as const) {
       const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
@@ -985,7 +1044,7 @@ describe('6.0 groupExec: an attacking group', () => {
       if (kind === 'attack') for (const q of xs) expect(q).toBeLessThanOrEqual(100 + GROUP_EXEC.areaMaxM + GROUP_EXEC.areaMinM);
       else for (const q of xs) expect(q).toBeGreaterThan(600);
     }
-    EXEC_RULES.oneBody = false;
+    EXEC_RULES.oneBody = oneBodyWas;
   });
 
   it('the player may override: his own attack is not outmatched; the warning stands on its plate and the group presses on until it is spent', () => {

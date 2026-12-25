@@ -148,7 +148,7 @@ export const MOVE_LIFT_AB = { on: true };
 /**
  * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
  * whole wars their side held no more places with it. A group on the player's order rides either way, and so does one
- * the plan names (PlanMemory.riders: the closing arm of an envelopment).
+ * the plan names (PlanMemory.riders: the foot of an envelopment's ring).
  */
 export const GROUP_LIFT_AB = { on: false };
 
@@ -210,7 +210,13 @@ export function buyTrucks(world: World, f: Faction): boolean {
 /** Every MOVE_LIFT.scanS: offer move lifts to every unit (liftSecond). */
 function scanMoves(world: World): void {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || world.tick % (world.tickHz * MOVE_LIFT.scanS) !== 0) return;
-  if (COMMAND6_AB.on) for (const f of world.factions) for (const g of groupsOf(world, f.id)) offerGroupLift(world, g);
+  if (COMMAND6_AB.on) for (const f of world.factions) {
+    // (who the plan names goes first, in its order: the farthest groups of a ring)
+    const named = f.forcePlan?.riders ?? [];
+    const all = groupsOf(world, f.id);
+    for (const id of named) { const g = all.find((x) => x.id === id); if (g) offerGroupLift(world, g); }
+    for (const g of all) if (!named.includes(g.id)) offerGroupLift(world, g);
+  }
   for (const u of world.aliveUnits) offerMoveLift(world, u);
 }
 

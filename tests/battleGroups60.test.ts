@@ -143,6 +143,25 @@ describe('battle groups: the register', () => {
     expect(auditGroups(world)).toEqual([]);
   });
 
+  it('two groups that both refit become one, though neither is a remnant; one that refits does not take a fit neighbour in', () => {
+    const { world } = field();
+    const a = body(world, 0, 'infantry', { x: 800, z: 1000 }, 9);
+    const b = body(world, 0, 'infantry', { x: 1100, z: 1000 }, 9);
+    think(world);
+    const [gA, gB] = [groupOf(world, a[0])!, groupOf(world, b[0])!];
+    for (const u of [...a.slice(4), ...b.slice(4)]) u.hp = 0;
+    world.removeDead();
+    think(world);
+    const refit = (ids: number[]): void => { world.factions[0].forcePlan = { refit: Object.fromEntries(ids.map((id) => [id, true])) } as unknown as NonNullable<typeof world.factions[0]['forcePlan']>; };
+    refit([gA.id]);
+    think(world);
+    expect(groupsOf(world, 0)).toHaveLength(2);
+    refit([gA.id, gB.id]);
+    think(world);
+    expect(groupsOf(world, 0).map((g) => g.members.length)).toEqual([8]);
+    expect(auditGroups(world)).toEqual([]);
+  });
+
   it('have, merged, refill: the members per slot; the plan is told of a take-over; the weight of the plan leads the replacements', () => {
     const { world } = field();
     const a = body(world, 0, 'infantry', { x: 800, z: 1000 }, 6);

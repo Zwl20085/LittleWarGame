@@ -17,18 +17,11 @@ import type { World } from './world';
  * (detours) and what it can pass. An ENEMY's feed route is the same over what the asking side knows of the ground
  * (its own units deny; the enemy's stocks and orders are never read). `feedLossAt` closes the network at a point and
  * traces again. With `SUPPLY_AB.network` (or `.field`) off the inside is stage C's: one wheeled nav path from the
- * capital, cached SUPPLY_LINES.cacheS, no ownership or denial test.
+ * capital, no ownership or denial test.
  */
 export const SUPPLY_LINES = {
   /** A crossing, a road junction or a place within this of the route is on it (m). */
   onRouteM: 45,
-  placeOnRouteM: 90,
-  /** Route points are thinned to about this spacing (m). */
-  stepM: 40,
-  /** A route is asked again at the earliest after this (s) for the same ends (the answer is cached per world). */
-  cacheS: 20,
-  /** Slope class of the supply truck's grid (deg). */
-  truckSlopeDeg: 22,
 } as const;
 
 export interface FeedRoute {

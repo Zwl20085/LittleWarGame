@@ -145,8 +145,10 @@ export const FIRE = {
  * `hq`: the standing group and the missions the HQ opens by itself. SHIPS OFF: with the guns' own rules of aim (2026-12-24) such a
  * mission hardly ever fires: nobody sees the place (docs/STAGE_E_SPEC.md 5.11). Its successor is groups/groupFires.ts.
  * Off, the guns pick their targets as ever and a battery is made up only for the player's barrage.
+ * `awaitGuns` (6.0 battle groups): the go of an attack on defended ground waits until a battery is up (groupFires.coming). SHIPS OFF:
+ * assaults form up 500-1000 m from their objective and a howitzer reaches 560 m, so the wait brought no preparation, only later attacks.
  */
-export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
+export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true, awaitGuns: false };
 
 /**
  * Lab only. `sides`: the sides (bit f = faction f) whose HQ has a group and missions of its own, so that one side can be

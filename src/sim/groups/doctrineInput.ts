@@ -44,7 +44,13 @@ export function thinkDirective(world: World, f: Faction): void {
   // the player's directive goes back to his HQ when its time is up (an `advance`, the hand-back order: at once; with a point named, after the time any directive stands)
   const d = f.directive;
   if (d.manual && autoCommandActive(world, f) && (d.kind !== 'advance' || !d.axis || world.time - d.issuedAt >= AI_DIRECTIVE.keepS)) f.directive = { ...d, manual: false, forced: false };
-  if (f.isPlayer && !autoCommandActive(world, f)) { delete f.stance; return; }
+  if (f.isPlayer && !autoCommandActive(world, f)) {
+    // (he switched his HQ off with no directive of his own in force: what stands from now on is the last STANCE. The directive
+    // shown was only the name of what the plan did at that moment, directiveName.ts: a "defend" of one bad minute would have led it for good)
+    if (!f.directive.manual && f.stance) f.directive = { ...f.stance, axis: f.stance.axis && { ...f.stance.axis }, issuedAt: world.time };
+    delete f.stance;
+    return;
+  }
   const cur = (f.stance ??= initialDirective(false));
   const next = directiveChoice(world, f, cur);
   if (next && next !== 'same') f.stance = { kind: next.kind, axis: next.axis && { ...next.axis }, line: null, issuedAt: world.time, manual: false };

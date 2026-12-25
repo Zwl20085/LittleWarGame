@@ -1,3 +1,4 @@
+import { COMMAND6_AB } from './groups/contracts';
 import { isCombatant } from './formulas';
 import { addZoneLine } from './fronts';
 import { doctrineChoice, doctrineDirective } from './doctrineai';
@@ -29,7 +30,9 @@ export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis
   if (line) addZoneLine(world, f, line.a, line.b);
   world.note(f.id, `log.directive.${kind}`, {}, 'info');
   // 3.0: an insisted (forced) directive is obeyed at once by every front (compliance.ts).
-  if (manual && forced) world.note(f.id, 'log.directiveForced', {}, 'warn');
+  // (6.0 battle groups: force moves the plan only where a direction is named for an attack, directiveInput.ts; the text says which it is)
+  const attack = kind === 'offensive' || kind === 'advance';
+  if (manual && forced) world.note(f.id, !COMMAND6_AB.on || (attack && axis) ? 'log.directiveForced' : attack ? 'log.directiveForcedNowhere' : 'log.directiveBinding', {}, 'warn');
 }
 
 /** AI directive choice (lab-tunable). */

@@ -150,8 +150,8 @@ export class OrderLines {
     this.view.mask = mask;
   }
 
-  /** Per frame: zoom (pixel widths), alpha, and a rebuild when an order or line changed (throttled). */
-  sync(w: World, playerId: number, spectator: boolean, visible: boolean, ppm: number): void {
+  /** `zonesOnly` (here and in drawLabels): the fortified zones without the old fronts' orders (6.0 battle groups). Per frame: zoom (pixel widths), alpha, and a rebuild when an order or line changed (throttled). */
+  sync(w: World, playerId: number, spectator: boolean, visible: boolean, ppm: number, zonesOnly = false): void {
     this.view.ppm = ppm;
     // Spectating, every faction's orders are drawn: thinner and lighter at the overview so they do
     // not dominate the map. Never weaker when the camera comes closer.
@@ -159,12 +159,12 @@ export class OrderLines {
     this.uniforms.uAlpha.value = spectator && ppm < 1 ? 0.82 : 1;
     this.standing.visible = visible;
     if (!visible) return;
-    let h = mix(2166136261, spectator ? 7 : playerId + 11);
+    let h = mix(mix(2166136261, spectator ? 7 : playerId + 11), zonesOnly ? 1 : 0);
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
       h = mix(h, f.mainFront + 101);
       for (const z of f.zones ?? []) h = mix(mix(h, z.id * 2 + (z.cancelled ? 1 : 0) + 7919), Math.round(z.a.x + z.b.z));
-      for (const s of f.fronts) {
+      for (const s of zonesOnly ? [] : f.fronts) {
         const o = s.order;
         if (o.kind === 'auto') continue;
         h = mix(mix(h, f.id * 64 + s.id), o.kind.length * 31 + Math.round(o.issuedAt));
@@ -187,7 +187,7 @@ export class OrderLines {
       const fc = hex6(f.color);
       const home = w.hqPos(f.id);
       for (const z of f.zones ?? []) drawZone(b, z, home, spectator ? SPECTATOR_K : 1, ZONE_COLOR, ZONE_FADED);
-      for (const s of f.fronts) {
+      for (const s of zonesOnly ? [] : f.fronts) {
         const sh = frontOrderShape(w, f, s);
         if (sh) drawOrder(b, sh, ORDER_COLOR[sh.kind], fc, spectator ? SPECTATOR_K : s.id === f.mainFront ? MAIN_K : 1, s.id === f.mainFront);
       }
@@ -216,7 +216,7 @@ export class OrderLines {
   }
 
   /** Stamp each of the player's order lines with its front name (2D overlay). */
-  drawLabels(o: ScreenOverlay, w: World, playerId: number, spectator: boolean, visible: boolean): void {
+  drawLabels(o: ScreenOverlay, w: World, playerId: number, spectator: boolean, visible: boolean, zonesOnly = false): void {
     if (!visible || spectator || !this.label) return;
     const f = w.factions[playerId];
     if (!f?.alive) return;
@@ -226,7 +226,7 @@ export class OrderLines {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     if (this.zoneLabel) this.drawZoneLabels(o, f, P);
-    for (const s of f.fronts) {
+    for (const s of zonesOnly ? [] : f.fronts) {
       const sh = frontOrderShape(w, f, s);
       if (!sh) continue;
       const p = sh.anchor;

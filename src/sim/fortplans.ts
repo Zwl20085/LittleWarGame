@@ -369,6 +369,13 @@ function planZones(world: World, f: Faction): void {
   }
 }
 
+/** The works of the side's fortified zones begun so far. */
+export function zoneSites(f: Faction): Set<number> {
+  const out = new Set<number>();
+  for (const p of zonePlansOf(f).values()) for (const it of p.items) if (it.fortId !== null) out.add(it.fortId);
+  return out;
+}
+
 /** Trenches along a–b, pillboxes at the ends (one at the centre on short lines), a bunker behind the centre. */
 function layoutZone(world: World, f: Faction, key: string, a: V2, b: V2): Plan {
   const hq = world.hqPos(f.id);
