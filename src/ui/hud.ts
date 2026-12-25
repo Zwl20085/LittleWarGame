@@ -1,4 +1,3 @@
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import { GroupsPanel } from './groupsPanel';
 import type { GameContext } from './context';
 import { EconomyPanel } from './economy';
@@ -8,9 +7,7 @@ import { h } from './dom';
 import { onLangChange, t } from './i18n';
 import { MinimapPanel } from './minimap';
 import { ProductionBar } from './production';
-import { FrontCards } from './fronts';
 import { DIRECTIVE_TONE, HqPanel } from './hqPanel';
-import { frontLabel } from './labels';
 import { SelectionPanel } from './selection';
 import { TopBar } from './topbar';
 import { TownPanel } from './town';
@@ -22,10 +19,8 @@ import { BattleReportPanel } from './battleReport';
 export class Hud {
   readonly root: HTMLElement;
   readonly top: TopBar;
-  /** The supreme-HQ card, the briefing and the log (no fronts in it). */
+  /** The supreme-HQ card, the briefing and the log (the groups list is mounted under it). */
   readonly hq: HqPanel;
-  /** The OLD fronts' cards, in the HQ panel's slot; hidden and not refreshed with the 6.0 battle groups. Goes with the fronts. */
-  readonly fronts: FrontCards;
   readonly production: ProductionBar;
   readonly selection: SelectionPanel;
   readonly minimap: MinimapPanel;
@@ -63,7 +58,6 @@ export class Hud {
     this.help.style.display = 'none';
     this.top = new TopBar(ctx, () => this.economy.toggle(), () => this.toggleHelp(), () => this.report.toggle());
     this.hq = new HqPanel(ctx);
-    this.fronts = new FrontCards(ctx, this.hq);
     this.production = new ProductionBar(ctx);
     this.selection = new SelectionPanel(ctx);
     this.minimap = new MinimapPanel(ctx);
@@ -75,16 +69,10 @@ export class Hud {
       this.top.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.hq.briefing);
-    // 6.0 battle groups: the groups panel stands in the left column in the place of the front cards (which command
-    // nothing while COMMAND6_AB.on: refresh hides them), so the middle of the map stays free.
+    // The groups panel stands in the left column, so the middle of the map stays free.
     this.hq.mount(this.groups.el);
     parent.append(this.root, this.hiddenHint);
     this.offLang = onLangChange(() => this.relabel());
-    // Map stamps on the standing order lines: "<front> · <order>" (the old fronts' lines: not drawn with the battle groups).
-    ctx.renderer.orderLines.label = (fid, id) => {
-      const s = ctx.match.world.factions[fid]?.fronts.find((x) => x.id === id);
-      return s ? `${frontLabel(ctx.match.world, fid, id)} · ${t(`order.${s.order.kind}`)}` : '';
-    };
     ctx.renderer.orderLines.zoneLabel = (_fid, z) => t('zone.mapLabel', { n: z.id + 1 });
     // Panel heights are followed by a ResizeObserver instead of reading offsetHeight in every
     // 5 Hz refresh (each read forced a full layout right after the panels' DOM writes).
@@ -114,7 +102,6 @@ export class Hud {
   private relabel(): void {
     this.top.relabel();
     this.hq.relabel();
-    this.fronts.relabel();
     this.production.relabel();
     this.selection.relabel();
     this.minimap.relabel();
@@ -146,8 +133,6 @@ export class Hud {
     this.pausedBadge.style.display = this.ctx.paused && !document.querySelector('.pause-menu, .pause') ? '' : 'none';
     this.top.refresh();
     this.hq.refresh();
-    if (COMMAND6_AB.on) this.fronts.el.style.display = 'none';
-    else this.fronts.refresh();
     this.production.refresh();
     this.selection.refresh();
     this.minimap.refresh();
@@ -179,7 +164,6 @@ export class Hud {
     this.zone.dispose();
     this.upgrades.dispose();
     this.report.dispose();
-    this.ctx.renderer.orderLines.label = null;
     this.ctx.renderer.orderLines.zoneLabel = null;
     this.root.remove();
     this.hiddenHint.remove();

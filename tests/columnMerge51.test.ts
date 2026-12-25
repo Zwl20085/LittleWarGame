@@ -27,7 +27,7 @@ function share(u: Unit): number {
 }
 
 function tank(p: V2, heading: number): Unit {
-  const u = world.spawnUnit(0, 'medium_tank', nav.nearestPassable(p, 30) ?? p, world.factions[0].mainFront);
+  const u = world.spawnUnit(0, 'medium_tank', nav.nearestPassable(p, 30) ?? p);
   u.heading = heading;
   u.path = [{ x: u.pos.x + 400 * Math.cos(heading), z: u.pos.z + 400 * Math.sin(heading) }];
   u.pathIdx = 0;

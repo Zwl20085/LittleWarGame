@@ -6,7 +6,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { staffThresholdMul } from '../upgradestats';
 import { groupById, groupsOf, registerOf } from './battleGroups';
-import { COMMAND6_AB, HOLDING, type BattleGroup } from './contracts';
+import { HOLDING, type BattleGroup } from './contracts';
 import { GROUP_EXEC, inArea, worldView, type ExecView } from './groupExec';
 
 /**
@@ -20,7 +20,7 @@ import { GROUP_EXEC, inArea, worldView, type ExecView } from './groupExec';
  * when the group has a new task, or has moved so far that the area no longer lies behind it.
  *
  * What he gives: the members of his group within `nearM` of him shoot straighter and lose less morale by `bonus`
- * (`commanderBonus`, read by frontTiers.ts per shot and per hit), a quarter more of it with the `staff` upgrade (its
+ * (`commanderBonus`, read per shot and per hit), a quarter more of it with the `staff` upgrade (its
  * staff_threshold_mul, which lowered the tiers of the old fronts). When he falls it is gone until his successor stands there.
  *
  * One who falls is replaced after rules.command.commander_respawn_seconds, for his price.
@@ -46,7 +46,7 @@ const counts = (g: BattleGroup): 0 | 1 | 2 => (!g.task || g.task.level < 2 ? 0 :
 
 /** Once a second (command6.ts, after the groups have their tasks). */
 export function thinkCommanders(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive) return;
+  if (!f.alive) return;
   const reg = registerOf(f);
   const staff = (reg.staff ??= { seen: 0, due: [] });
   const men = [...world.unitsOf(f.id)].filter((u) => u.hp > 0 && u.owner === f.id && isCommander(u.def)).sort((a, b) => a.id - b.id);
@@ -81,7 +81,7 @@ export function thinkCommanders(world: World, f: Faction): void {
       staff.due.shift();
       const g = open.shift()!;
       const gate = gateToward(world, f, g.centre);
-      const u = world.spawnUnit(f.id, def.id, world.nav(false, 35).nearestPassable(gate, 40) ?? gate, f.mainFront);
+      const u = world.spawnUnit(f.id, def.id, world.nav(false, 35).nearestPassable(gate, 40) ?? gate);
       u.behavior = 'advance';
       g.commanderId = u.id;
       led.set(u.id, g);
@@ -123,3 +123,7 @@ function station(world: World, f: Faction, u: Unit, g: BattleGroup, view: ExecVi
   if (old && old.groupId === g.id && old.facing === facing && inArea(at, old.area) && dist(old.area.a, g.centre) <= COMMANDERS6.behindM + r) return;
   view.setOrder(u.id, { groupId: g.id, role: 'support', purpose: 'standBy', area: { a: { ...at }, b: { ...at }, depthM: r }, facing, revision: (old?.revision ?? 0) + 1 });
 }
+
+/** What the group's commander gives his men: shots that hit, and nerve kept under fire. */
+export const accuracyMul = (world: World, u: Unit): number => 1 + commanderBonus(world, u);
+export const moraleLossMul = (world: World, u: Unit): number => 1 - commanderBonus(world, u);

@@ -96,11 +96,6 @@ export const AI = {
   rallyMaxWait: 20,
 } as const;
 
-/** Fortification seeds from GAME_DESIGN §10 / rules.json construction. */
-export const FORT = {
-  field_cover: { costM: 30, work: 20, hp: 500, cover: 2 as CoverLevel },
-} as const;
-
 /**
  * Terrain and buildings in combat (BALANCE_SPEC §7.1). Every rule here is a cheap point query
  * (ground grid / 2 m building raster) on hits, target scans and the 0.5 s visibility pass.

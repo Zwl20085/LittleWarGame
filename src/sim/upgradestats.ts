@@ -183,7 +183,7 @@ export function workMul(u: Unit): number {
   return (u.def as UpgradedDef).workMul ?? 1;
 }
 
-/** Front tier threshold multiplier (frontTiers.ts): the staff upgrade lowers them. */
+/** The staff upgrade's multiplier (rules upgrades.effects.staff_threshold_mul). */
 export function staffThresholdMul(world: World, owner: number): number {
   return hasUpgrade(world, owner, 'staff') ? world.data.rules.upgrades!.effects.staff_threshold_mul : 1;
 }

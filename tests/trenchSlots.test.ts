@@ -4,7 +4,7 @@ import { createMatch } from '../src/sim/sim';
 import { absorbHit, garrisonBlastMul } from '../src/sim/structures';
 import { addBay } from '../src/sim/fieldworks';
 import { FIELDWORKS_TABLE } from '../src/sim/fieldworksTable';
-import { nearestTrenchSlot, refreshTrenchSlot, slotOf, trenchProtection, trenchSlotsForLine } from '../src/sim/trenchSlots';
+import { nearestTrenchSlot, refreshTrenchSlot, slotOf, trenchProtection } from '../src/sim/trenchSlots';
 import type { Fort, Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -43,22 +43,6 @@ function put(w: World, u: Unit, p: V2): void {
 const foot = (w: World, owner: number, k = 0): Unit => [...w.unitsOf(owner)].filter((u) => u.def.kind === 'infantry')[k];
 
 describe('trench slots', () => {
-  it('a defended line of N squads gets N slots spaced by the infantry spacing', () => {
-    const w = smallWorld();
-    const { a, b } = line(w);
-    for (const n of [1, 3, 5, 7]) {
-      const s = trenchSlotsForLine(w, 0, a, b, n);
-      expect(s.length).toBe(n);
-      for (let i = 1; i < s.length; i++) {
-        const d = Math.hypot(s[i].pos.x - s[i - 1].pos.x, s[i].pos.z - s[i - 1].pos.z);
-        expect(d).toBeGreaterThanOrEqual(T.slotSpacingM - T.bayM * 0.25);
-        expect(d).toBeLessThanOrEqual(T.slotSpacingM + T.bayM);
-      }
-      for (const x of s) expect(x.facing).toBeCloseTo(Math.PI / 2);
-    }
-    // A 210 m line cannot hold 20 squads at the infantry interval: it gives what fits.
-    expect(trenchSlotsForLine(w, 0, a, b, 20).length).toBeLessThanOrEqual(9);
-  });
 
   it('nearestTrenchSlot gives a free bay on the axis and skips a taken one', () => {
     const w = smallWorld();
@@ -110,14 +94,13 @@ describe('trench slots', () => {
 
   it('a captured trench works for the new side, turned round and weaker', () => {
     const w = smallWorld();
-    const { a, b } = line(w);
+    const { a } = line(w);
     const e = foot(w, 1);
     put(w, e, { x: a.x + 30, z: a.z });
     const s = slotOf(w, e)!;
     expect(s.facing).toBeCloseTo(Math.PI / 2 + Math.PI);
     const sa = 1 - (1 - T.protection.fire.smallArms) * T.capturedShare;
     expect(absorbHit(w, e, 100, 5, 0)).toBeCloseTo(100 * sa);
-    expect(trenchSlotsForLine(w, 1, a, b, 2).every((x) => Math.abs(x.facing - (Math.PI / 2 + Math.PI)) < 1e-9)).toBe(true);
   });
 
   it('a communication trench gives no fire slot and splash cover only', () => {

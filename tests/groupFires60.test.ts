@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { updateProjectiles, updateWeapons } from '../src/sim/combat';
 import { cancelMission, fireBoard, openMission } from '../src/sim/fireMission';
 import { createFireBoard, FIRE, FIRE_AB, FIRE_COUNT, missionLive, resetFireCount, type FireMission } from '../src/sim/fireTable';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupKind, type GroupTask, type GroupTaskKind } from '../src/sim/groups/contracts';
+import { type Area, type BattleGroup, type GroupKind, type GroupTask, type GroupTaskKind } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
 import { firingArea, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
 import { OPS } from '../src/sim/operations';
@@ -22,15 +22,14 @@ const AB = { ...FIRE_AB };
 let seq = 1;
 beforeEach(() => {
   clear(f);
-  COMMAND6_AB.on = true;
   me.command.fire = createFireBoard();
   me.groups = { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, artillery: 0, guard: 0 }, rev: seq * 1000, list: [] };
   w.batteryReveals.length = 0;
   resetFireCount();
 });
-afterEach(() => { COMMAND6_AB.on = false; me.groups = undefined; Object.assign(FIRE_AB, AB); });
+afterEach(() => { me.groups = undefined; Object.assign(FIRE_AB, AB); });
 
-const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => squad(f, owner, id, at(f, x, z));
+const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => { const u = squad(f, owner, id, at(f, x, z)); delete u.order6; return u; }; // (its orders come from its group)
 const task = (kind: GroupTaskKind, area: Area, more: Partial<GroupTask> = {}): GroupTask => ({ id: seq++, kind, area, facing: 0, level: 1, byPlayer: false, revision: 0, ...more });
 const strip = (x: number, half: number, depthM = 60): Area => ({ a: at(f, x, -half), b: at(f, x, half), depthM });
 const group = (kind: GroupKind, us: Unit[], t: GroupTask, state: BattleGroup['state'] = 'ready'): BattleGroup => {
@@ -155,9 +154,6 @@ describe('fires for the supported group', () => {
     run(2);
     expect(live('preparation')).toBeUndefined();
     expect(preparationOf(w, s.id)).toBe('none'); // (gathering: nobody is held for the guns)
-    FIRE_AB.awaitGuns = true;
-    expect(preparationOf(w, s.id)).toBe('firing'); // (switched on: whenever the HQ asks, it waits until they have opened)
-    FIRE_AB.awaitGuns = false;
     s.state = 'ready';
     run(12);
     const m = live('preparation')!;
@@ -211,60 +207,6 @@ describe('fires for the supported group', () => {
     expect(live('counterBattery')).toBeDefined();
     expect(fireBoard(me).counterFirst).toBe(true);
   });
-  it('the go waits for the guns by events: each it had when the attack was ordered is in its post or has given up; no clock', () => {
-    FIRE_AB.awaitGuns = true;
-    const near = w.frontInfo[0].enemyDist[0];
-    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
-    w.frontInfo[0].enemyDist[0] = 400;
-    enemies();
-    const s = attack();
-    s.state = 'ready';
-    const { us, g } = guns(s);
-    const seats = us.map((u) => ({ ...u.pos }));
-    const back = (u: Unit, i: number, m: number): void => { const h = Math.atan2(seats[i].z - at(f, 110).z, seats[i].x - at(f, 110).x); u.pos = { x: seats[i].x + Math.cos(h) * m, z: seats[i].z + Math.sin(h) * m }; };
-    us.forEach((u, i) => back(u, i, 700));
-    run(FIRE.prepMaxS + 20);
-    expect(live('preparation')).toBeUndefined();
-    expect(preparationOf(w, s.id)).toBe('firing'); // (longer than the old limit: a gun on its way is waited for)
-    // (an enemy in its range on the way does not stop it)
-    const h = Math.atan2(us[0].pos.z - at(f, 110).z, us[0].pos.x - at(f, 110).x);
-    const foe = put('infantry', 0, 0, 1);
-    foe.pos = { x: us[0].pos.x + Math.cos(h) * 200, z: us[0].pos.z + Math.sin(h) * 200 };
-    put('infantry', 0).pos = { x: foe.pos.x + 30, z: foe.pos.z };
-    run(2);
-    expect(proposeGun(w, us[0])).toMatchObject({ by: 'groupFires.awaited', kind: 'place', targetId: null });
-    foe.hp = 0;
-    // (a gun built since holds nobody up; one of four in reach is not a battery)
-    const late = put('howitzer', -110);
-    back(late, 0, 900);
-    g.members.push(late.id);
-    us[0].pos = { ...(proposeGun(w, us[0])?.to ?? us[0].pos) };
-    run(3);
-    expect(preparationOf(w, s.id)).toBe('firing');
-    // (the others on their way: when half the battery has the objective within reach it opens)
-    us.slice(1, 3).forEach((u) => { u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) }; });
-    run(12);
-    expect(live('preparation')!.fired).toBeGreaterThan(0);
-    expect(preparationOf(w, s.id)).toBe('over'); // it has opened: go
-  });
-  it('the go does not wait for guns that have given up: lost, or without rounds', () => {
-    FIRE_AB.awaitGuns = true;
-    const near = w.frontInfo[0].enemyDist[0];
-    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
-    w.frontInfo[0].enemyDist[0] = 400;
-    enemies();
-    const s = attack();
-    s.state = 'ready';
-    const { us } = guns(s);
-    const h = Math.atan2(us[0].pos.z - at(f, 110).z, us[0].pos.x - at(f, 110).x);
-    us.forEach((u) => { u.pos = { x: u.pos.x + Math.cos(h) * 700, z: u.pos.z + Math.sin(h) * 700 }; });
-    run(3);
-    expect(preparationOf(w, s.id)).toBe('firing');
-    us.slice(0, 2).forEach((u) => { u.hp = 0; });
-    us.slice(2).forEach((u) => { u.ammo = 0; });
-    run(3);
-    expect(preparationOf(w, s.id)).toBe('over');
-  });
   it('a place nobody is known to hold waits for no gun; nor does one out of range of the post', () => {
     const s = attack();
     s.state = 'ready';
@@ -313,7 +255,7 @@ describe('fires for the supported group', () => {
   });
 });
 
-describe('the player and the switch', () => {
+describe('the player', () => {
   it('the barrage needs no eyes, takes the group from its other mission, and keeps the HQ quiet', () => {
     enemies();
     const s = group('infantry', [put('infantry', 11.5)], task('hold', strip(11.5, 40)));
@@ -330,12 +272,5 @@ describe('the player and the switch', () => {
     run(25);
     expect(r.mission.fired).toBe(8);
     expect(cancelMission(w, me, r.mission.id)).toBe(false); // it is done
-  });
-  it('off: no batteries of groups, no proposals', () => {
-    const { us } = guns(null);
-    COMMAND6_AB.on = false;
-    run(3);
-    expect(fireBoard(me).batteries.length).toBe(0);
-    expect(proposeGun(w, us[0])).toBeNull();
   });
 });

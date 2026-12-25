@@ -100,7 +100,7 @@ function ensureCrew(world: World, r: BeltRules, work: Fort, def: DefensiveStruct
   work.crewDeadAt ??= world.time;
   const first = work.crewDeadAt === NEVER;
   if (!first && (world.time - work.crewDeadAt < r.crew.respawn_seconds || enemyNear(world, work.owner, work.pos, r.crew.quiet_m))) return undefined;
-  const u = world.spawnUnit(work.owner, def.integral.crew_unit, work.pos, f.mainFront, { fixed: true, facingDeg: work.facing / DEG });
+  const u = world.spawnUnit(work.owner, def.integral.crew_unit, work.pos, { fixed: true, facingDeg: work.facing / DEG });
   if (!bindOccupant(world, u, work)) {
     u.hp = 0;
     return undefined;

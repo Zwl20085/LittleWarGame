@@ -11,16 +11,13 @@ const ST = { ink: '#806040', rim: '#201810' };
 
 /** A frozen battle: two factions, op routes and standing orders that do not change. */
 function world(): unknown {
-  const front = (id: number, op: string, route: { x: number; z: number }[], kind: string) => ({
-    id, op, opPhase: 'assault', wing: 0, opRoute: route,
-    order: { kind, a: { x: 900, z: 900 }, b: null, issuedAt: 12 }, line: null, front: { x: 400, z: 400 },
-  });
+  const op = (id: number, axis: { x: number; z: number }[]) => ({ op: { option: { id, kind: 'single', axis, entry: axis[0], object: axis[1] }, phase: 'assault', since: 0 } });
   return {
     terrain: { def: { towns: [{ x: 500, z: 500, r: 80 }] } },
     hqPos: (id: number) => ({ x: id * 1000, z: 0 }),
     factions: [
-      { id: 0, color: '#3D78A8', alive: true, mainFront: 0, zones: [], fronts: [front(0, 'frontal', [{ x: 0, z: 0 }, { x: 600, z: 300 }], 'attack'), front(1, 'siege', [{ x: 100, z: 0 }, { x: 200, z: 100 }, { x: 300, z: 0 }], 'defend')] },
-      { id: 1, color: '#BA7D34', alive: true, mainFront: 0, zones: [], fronts: [front(0, 'flank', [{ x: 2000, z: 0 }, { x: 1500, z: 600 }], 'attack')] },
+      { id: 0, color: '#3D78A8', alive: true, zones: [{ id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, createdAt: 0, cancelled: false }], forcePlan: op(1, [{ x: 0, z: 0 }, { x: 600, z: 600 }]) },
+      { id: 1, color: '#BA7D34', alive: true, zones: [], forcePlan: op(2, [{ x: 2000, z: 0 }, { x: 1500, z: 600 }]) },
     ],
   };
 }
@@ -62,18 +59,17 @@ describe('ink rebuilds (no per-frame geometry work)', () => {
     for (let i = 0; i < 120; i++) o.sync(world() as never, 0, true, true, 1.2);
     expect(o.rebuilds).toBe(1);
   });
-  it('OrderLines with the 6.0 battle groups: the fortified zones are drawn, the old fronts\' orders are not', () => {
-    const drawn = (zones: unknown[], only: boolean): number => {
+  it('OrderLines draws the fortified zones, and nothing where there are none', () => {
+    const drawn = (zones: unknown[]): number => {
       const w = world() as { factions: { zones: unknown[] }[] };
       w.factions[0].zones = zones;
       const o = new OrderLines(flat);
-      o.sync(w as never, 0, false, true, 1.2, only);
+      o.sync(w as never, 0, false, true, 1.2);
       return (o.group.children[0] as THREE.Mesh).geometry.drawRange.count;
     };
-    const zone = { id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, frontId: null, createdAt: 0, cancelled: false };
-    expect(drawn([], true)).toBe(0);
-    expect(drawn([zone], true)).toBeGreaterThan(0);
-    expect(drawn([zone], false)).toBe(drawn([zone], true) + drawn([], false));
+    const zone = { id: 0, a: { x: 100, z: 100 }, b: { x: 400, z: 100 }, createdAt: 0, cancelled: false };
+    expect(drawn([])).toBe(0);
+    expect(drawn([zone])).toBeGreaterThan(0);
   });
   it('RouteInk: the same routes every 0.25 s do not rebuild', () => {
     const r = new RouteInk(flat);

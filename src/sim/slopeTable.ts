@@ -1,5 +1,5 @@
 /**
- * 6.0 stage C: the one table of what a slope does to a mover (docs/AI_DESIGN.md axiom 4). The limit of each unit
+ * 6.0 stage C: the one table of what a slope does to a mover (docs/COMBAT_MOVEMENT.md axiom 4). The limit of each unit
  * type is `max_slope_deg` in units.csv; the nav grids (nav.ts cellCost, and through them the reachability service
  * and every stand point) close a cell steeper than the limit and price the rest by `slopeSpeedMul`; movement.ts
  * speedOf slows a unit by the same function of the grade it is climbing. No imports.

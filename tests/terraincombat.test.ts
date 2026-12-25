@@ -49,7 +49,7 @@ describe('terrain and buildings in combat', () => {
   // 5.1 (owner: less damage reduction near buildings): the lee of a house is light cover (1, was 3
   // "garrisoned"); town / near-wall terrain is capped at 1 (was 2). Only occupying gives more.
   it('a squad on the lee side of a house is only at light cover against fire from beyond it (5.1)', () => {
-    const sq = place(w.spawnUnit(0, 'infantry', lee, 0), lee);
+    const sq = place(w.spawnUnit(0, 'infantry', lee), lee);
     expect(sq.cover).toBe(3);
     expect(shieldBuilding(w, sq.pos, enemyPos)).toBe(k);
     expect(coverAgainst(w, sq, enemyPos)).toBe(1);
@@ -57,14 +57,14 @@ describe('terrain and buildings in combat', () => {
     const behind = { x: lee.x + ux * 60, z: lee.z + uz * 60 };
     expect(coverAgainst(w, sq, behind)).toBeLessThanOrEqual(1);
     // Window fire: it sees (and is seen by) a squad beyond the house.
-    const foe = place(w.spawnUnit(1, 'infantry', enemyPos, 0), enemyPos);
+    const foe = place(w.spawnUnit(1, 'infantry', enemyPos), enemyPos);
     expect(sightLine(w, sq, 1.6, foe, 0.9)).toBe(true);
     w.units.delete(sq.id);
     w.units.delete(foe.id);
   });
 
   it('HE wears a building down until it collapses and stops protecting', () => {
-    const sq = place(w.spawnUnit(0, 'infantry', lee, 0), lee);
+    const sq = place(w.spawnUnit(0, 'infantry', lee), lee);
     const at = { x: b.x, y: t.heightAt(b.x, b.z) + b.h, z: b.z };
     const hp = BUILDING.collapseHp.house;
     noteBuildingHit(w, at, hp * 0.6);
@@ -82,7 +82,7 @@ describe('terrain and buildings in combat', () => {
     let fp: V2 | null = null;
     for (const f of w.map.forests) if (t.groundAt(f.x, f.z) === Ground.Forest) { fp = { x: f.x, z: f.z }; break; }
     expect(fp).not.toBeNull();
-    const sq = place(w.spawnUnit(1, 'infantry', fp!, 0), fp!);
+    const sq = place(w.spawnUnit(1, 'infantry', fp!), fp!);
     expect(forestConcealed(w, { x: fp!.x + 100, z: fp!.z }, sq)).toBe(true);
     expect(forestConcealed(w, { x: fp!.x + 50, z: fp!.z }, sq)).toBe(false);
     sq.lastFiredAt = w.time;
@@ -91,8 +91,8 @@ describe('terrain and buildings in combat', () => {
   });
 
   it('high ground: downhill shots gain, uphill shots lose', () => {
-    const a = place(w.spawnUnit(0, 'infantry', lee, 0), lee);
-    const c = place(w.spawnUnit(1, 'infantry', enemyPos, 0), enemyPos);
+    const a = place(w.spawnUnit(0, 'infantry', lee), lee);
+    const c = place(w.spawnUnit(1, 'infantry', enemyPos), enemyPos);
     a.y = c.y + 20;
     expect(shotTerrainMul(w, a, c, a.y + 1.6)).toBeCloseTo(TERRAIN_COMBAT.downhillHitMul);
     a.y = c.y - 20;
@@ -107,7 +107,7 @@ describe('terrain and buildings in combat', () => {
   it('AI cover search prefers the lee wall of an intact building', () => {
     const k2 = t.buildings.findIndex((x, i) => i !== k && x.kind === 'house');
     const b2 = t.buildings[k2];
-    const probe = place(w.spawnUnit(0, 'infantry', { x: b2.x + 20, z: b2.z }, 0), { x: b2.x + 20, z: b2.z });
+    const probe = place(w.spawnUnit(0, 'infantry', { x: b2.x + 20, z: b2.z }), { x: b2.x + 20, z: b2.z });
     const threat = { x: b2.x - 200, z: b2.z };
     const spot = coverSpot(w, probe, { x: b2.x, z: b2.z }, 30, threat);
     expect(spot).not.toBeNull();

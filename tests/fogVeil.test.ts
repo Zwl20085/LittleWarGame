@@ -108,7 +108,7 @@ describe('fog veil: which observers clear it', () => {
     }
   }
   const put = (owner: number, id: string, p: V2): Unit => {
-    const u = w.spawnUnit(owner, id, p, 0);
+    const u = w.spawnUnit(owner, id, p);
     u.y = t.heightAt(p.x, p.z);
     w.spatial.rebuild(w.aliveUnits);
     return u;

@@ -970,9 +970,7 @@ describe('6.0 groupExec: an attacking group', () => {
     }
   });
 
-  it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up; a group without rifles goes at the pace of the infantry on its strip', () => {
-    const oneBodyWas = EXEC_RULES.oneBody;
-    EXEC_RULES.oneBody = true; // (switched off in the game until the base of fire is right: see EXEC_RULES)
+  it('a base weapon that never settles does not hold the attack for ever: pinned, broken or away to mend it is given up', () => {
     for (const how of ['stuck', 'unfit', 'away'] as const) {
       const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
       const inner = s.view.member;
@@ -992,19 +990,6 @@ describe('6.0 groupExec: an attacking group', () => {
       look(s);
       expect(s.g.exec!.baseUp, how).toBe(true);
     }
-    // armour with an attack: its lanes at most one ground ahead of the foremost squad on its strip; with an exploit it runs
-    for (const kind of ['attack', 'exploit'] as const) {
-      const t = scene({ light_tank: 4 }, { x: -50, z: 0 });
-      t.view = { ...t.view, time: 0, member: t.view.member, footOn: () => ({ x: 100, z: 0 }) };
-      t.g.task = task(kind, line(1200, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 1200, z: 0 }], go: true });
-      look(t); look(t);
-      expect(groupPhase(t.g)).toBe('assault');
-      const xs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.x + o.area.b.x) / 2);
-      expect(xs.length).toBeGreaterThan(0);
-      if (kind === 'attack') for (const q of xs) expect(q).toBeLessThanOrEqual(100 + GROUP_EXEC.areaMaxM + GROUP_EXEC.areaMinM);
-      else for (const q of xs) expect(q).toBeGreaterThan(600);
-    }
-    EXEC_RULES.oneBody = oneBodyWas;
   });
 
   it('the player may override: his own attack is not outmatched; the warning stands on its plate and the group presses on until it is spent', () => {

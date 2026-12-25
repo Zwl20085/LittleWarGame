@@ -167,7 +167,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 }
 .left > * { pointer-events: auto; flex: none; }
 .left > .eventlog { flex: 1 1 0; min-height: 0; overflow: hidden; }
-.left > .front-cards { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 4px 6px 2px 0; }
 
 /* Supreme-HQ orders card: stencilled head, the order target and the stamped order palette. */
 .hq-card { padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 3px; position: relative; }
@@ -185,8 +184,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .hq-row.k-occupy .hq-kind { background: #6b7a3a; }
 .hq-obj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hq-n { font-family: var(--font-num); color: var(--ink-muted); }
-.order-target { display: flex; align-items: baseline; gap: 6px; font-size: var(--fs-s); margin-top: 2px; min-width: 0; }
-.order-target b { font-family: var(--font-title); letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .order-palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 3px; }
 .obtn {
   --oc: var(--olive); position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 3px; min-width: 0;
@@ -207,80 +204,16 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .order-how { font-size: calc(11px * var(--ui)); color: var(--ink-muted); line-height: 1.35; margin-top: 2px; }
 
 /* Front dossiers: one per front; the standing order is a rubber stamp. */
-.front-cards { display: flex; flex-direction: column; gap: 6px; }
-.front-card {
-  --oc: var(--olive); text-align: left; padding: 6px 9px 6px 11px; cursor: pointer; color: var(--ink); position: relative; border-left: 4px solid var(--oc);
-  transform: rotateY(7deg); transform-origin: left center; transition: transform var(--t-panel) var(--ease), box-shadow var(--t-panel);
-}
-.front-card::after { content: ''; position: absolute; top: -4px; left: 50%; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f0d48c, var(--brass) 55%, #5c4012); box-shadow: 0 2px 2px rgba(0, 0, 0, 0.45); }
-.front-card:hover { transform: rotateY(0deg) translateX(3px); }
-.front-card.open { transform: rotateY(0deg) translateX(4px); outline: 2px solid var(--olive); outline-offset: -2px; }
-.front-card.aimed { outline: 2px dashed var(--oc); outline-offset: 1px; transform: rotateY(0deg) translateX(4px); }
-.front-card.main { background-image: var(--grain), linear-gradient(90deg, rgba(227, 194, 122, 0.4), rgba(255, 255, 255, 0) 60%); }
 /* The name comes first: badges (tier, stretched, stamp) wrap to a second line rather than squeeze it. */
-.fc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; min-width: 0; }
-.fc-idx { font-size: calc(10px * var(--ui)); color: var(--ink-muted); border: 1px solid var(--border); padding: 0 3px; border-radius: 2px; line-height: 1.3; }
-.fc-name { font-family: var(--font-stencil); font-stretch: var(--hud-stretch); font-weight: 800; letter-spacing: 0.03em; font-size: calc(15px * var(--ui)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: calc(100% - 24px * var(--ui)); }
-.fc-main { color: var(--brass); font-size: calc(14px * var(--ui)); text-shadow: 0 1px 0 #5c4012; }
 /* 3.0 front tier / stretched badges, compliance and the Force toggle. */
-.fc-tier, .fc-stretched { font-family: var(--font-title); font-stretch: var(--hud-stretch); font-size: calc(10px * var(--ui)); padding: 0 4px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
-.fc-tier { color: var(--brass); }
-.fc-tier.t3 { background: rgba(196, 150, 60, 0.18); font-weight: 700; }
-.fc-stretched { color: #b5532f; border-style: dashed; }
-.fc-resp.declined { color: #b5532f; }
-.fc-resp.pending { opacity: 0.75; font-style: italic; }
-.fc-comply { color: var(--ink-muted); font-size: calc(10px * var(--ui)); }
 .force-toggle { margin-top: 4px; width: 100%; }
 .force-toggle.on { background: rgba(181, 83, 47, 0.25); border-color: #b5532f; font-weight: 700; }
-.order-stamp {
-  margin-left: auto; flex: none; font-family: var(--font-stencil); font-stretch: var(--hud-stretch); font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; font-size: calc(11px * var(--ui)); white-space: nowrap;
-  color: var(--oc); border: 2px solid var(--oc); padding: 0 5px; border-radius: 2px; transform: rotate(-4deg); opacity: 0.9; line-height: 1.35;
-  background: rgba(255, 255, 255, 0.18);
-}
-.front-card.fresh .order-stamp { animation: stamp-in 420ms var(--ease); }
-.fc-cmd { display: grid; grid-template-columns: auto calc(34px * var(--ui)) 1fr auto; gap: 5px; align-items: center; font-size: var(--fs-s); margin-top: 3px; }
-.fc-flag { width: 11px; height: 12px; position: relative; }
-.fc-flag::before { content: ''; position: absolute; left: 0; top: 0; width: 1.5px; height: 12px; background: var(--ink); }
-.fc-flag::after { content: ''; position: absolute; left: 1.5px; top: 0; width: 9px; height: 6px; background: var(--fc); clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%); }
-.fc-flag.lost { opacity: 0.35; }
-.fc-hp { height: 5px; background: rgba(0, 0, 0, 0.12); border: 1px solid var(--border); overflow: hidden; }
-.fc-hp i { display: block; height: 100%; background: var(--olive); transform-origin: left; }
-.fc-hp i.low { background: var(--danger); }
-.fc-status { color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.fc-troops { color: var(--ink); white-space: nowrap; }
-.fc-reason { font-size: var(--fs-s); color: var(--ink-muted); margin-top: 2px; font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-.fc-detail { margin-top: 5px; padding-top: 4px; border-top: 1px dashed var(--border); animation: unfold var(--t-panel) var(--ease); transform-origin: top left; }
-.fc-detail .kv { font-size: var(--fs-s); padding: 2px 0; }
-.fc-detail .kv b { text-align: right; font-weight: 600; }
-.fc-detail .row { margin: 5px 0 0; }
-.fc-detail .btn { font-size: var(--fs-s); padding: 2px 8px; }
 /* 2.1: binding orders — "Ordered" stamps are inked solid, the commander's own are outlined faint. */
-.order-stamp.own { opacity: 0.62; border-style: dashed; font-size: calc(10px * var(--ui)); }
-.order-stamp.manual { background: rgba(255, 255, 255, 0.32); }
-.fc-mini { display: none; font-size: calc(11px * var(--ui)); color: var(--ink-muted); }
-.fc-detail .kv.obey { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
-.obey-bar, .zr-bar { height: 5px; background: rgba(0, 0, 0, 0.12); border: 1px solid var(--border); overflow: hidden; }
-.obey-bar i, .zr-bar i { display: block; height: 100%; background: var(--oc, var(--olive)); transform-origin: left; transition: transform 400ms var(--ease); }
-.fc-detail .row { flex-wrap: wrap; gap: 4px; }
-.fc-detail .btn.disband { margin-left: auto; color: var(--danger); border-color: var(--danger); }
-.fc-detail .btn.disband.armed { background: var(--danger); color: #f4ecd9; }
+.zr-bar { height: 5px; background: rgba(0, 0, 0, 0.12); border: 1px solid var(--border); overflow: hidden; }
+.zr-bar i { display: block; height: 100%; background: var(--oc, var(--olive)); transform-origin: left; transition: transform 400ms var(--ease); }
 /* More than three fronts: collapsed cards are one row (index, name, ★, troops, stamp). */
-.front-cards.compact { gap: 3px; }
-.front-cards.compact .front-card:not(.open) { padding-top: 3px; padding-bottom: 3px; }
-.front-cards.compact .front-card:not(.open) .fc-cmd,
-.front-cards.compact .front-card:not(.open) .fc-reason { display: none; }
-.front-cards.compact .front-card:not(.open) .fc-mini { display: inline; }
-.front-cards.compact .front-card:not(.open) .fc-name { font-size: calc(13px * var(--ui)); }
-.front-cards.compact .front-card:not(.open)::after { display: none; }
 
 /* 2.1: New-front button and the fortified-zone list on the supreme-HQ card. */
-.hq-fronts { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.btn.newfront { flex: 1; font-size: var(--fs-s); padding: 3px 8px; display: flex; align-items: center; gap: 2px; font-family: var(--font-title); letter-spacing: 0.04em; }
-.btn.newfront kbd { margin-left: auto; font-family: var(--font-num); font-size: calc(9px * var(--ui)); color: var(--ink-muted); }
-.btn.newfront.on { background: var(--olive); color: #f4ecd9; }
-.btn.newfront.on kbd { color: #f4ecd9; }
-.hq-fcount { font-size: var(--fs-s); color: var(--ink-muted); }
-.hq-fcount.full { color: var(--danger); font-weight: 700; }
 .zones { margin-top: 4px; border-top: 1px dashed var(--border); padding-top: 3px; }
 .zones-head { display: flex; align-items: baseline; gap: 5px; width: 100%; background: none; border: 0; padding: 1px 0; color: var(--ink); cursor: pointer; font-family: var(--font-title); font-size: var(--fs-s); letter-spacing: 0.06em; text-align: left; }
 .zones-head .zh-caret { color: var(--ink-muted); width: 1em; }
@@ -314,7 +247,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .stamp.big { font-size: calc(30px * var(--ui)); padding: 2px 18px; margin: 6px 0 12px; border-width: 3px; }
 .mode-hint.order { border-color: var(--oc); border-left: 5px solid var(--oc); font-family: var(--font-title); letter-spacing: 0.02em; transform: translate(-50%, -200px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .sel-cmd { font-family: var(--font-stencil); font-weight: 800; letter-spacing: 0.06em; color: var(--brass); font-size: var(--fs-s); margin-top: 2px; }
-@keyframes stamp-in { 0% { transform: rotate(-14deg) scale(1.9); opacity: 0; } 60% { transform: rotate(-3deg) scale(0.92); opacity: 1; } 100% { transform: rotate(-4deg) scale(1); opacity: 0.9; } }
 @keyframes alert-pulse { 0%, 100% { background: rgba(166, 63, 54, 0.1); } 50% { background: rgba(166, 63, 54, 0.26); } }
 .eventlog { display: flex; flex-direction: column; gap: 3px; pointer-events: none !important; }
 .ev { background: rgba(240, 231, 210, 0.92); border-left: 3px solid var(--border); padding: 2px 8px; font-size: var(--fs-s); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); animation: slidein var(--t-panel) var(--ease); }
@@ -504,19 +436,13 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 }
 @media (max-height: 820px) {
   .order-how, .hq-row:not(.alert) { display: none; }
-  .fc-reason { -webkit-line-clamp: 1; line-clamp: 1; }
   /* 2.1, many fronts on a short screen: one zone row visible (scrolls), the open card sheds its reason line. */
   .left.busy .zones-list { max-height: calc(25px * var(--ui)); }
-  .front-cards.compact .front-card.open .fc-reason { display: none; }
-  .front-cards.compact .fc-detail { margin-top: 3px; padding-top: 2px; }
-  .front-cards.compact .fc-detail .kv { padding: 1px 0; }
-  .front-cards.compact .fc-detail .row { margin-top: 3px; }
-  .left.busy .order-target, .front-cards.compact .fc-detail .kv.plan { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
-  .front-card, .right, .bottom { transform: none; }
+  .right, .bottom { transform: none; }
 }
 
 /* 2.2 directive palette: the directive in force is inked (a bar under it); the front's response leads its card. */
@@ -525,8 +451,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .obtn.active.armed { background: var(--oc); color: #f4ecd9; }
 .hq-row.dir-now { margin-top: 3px; border-top: 1px dashed var(--border); padding-top: 4px; }
 .hq-row.dir-now .hq-kind { background: var(--oc); }
-.fc-resp { font-size: var(--fs-s); font-weight: 700; color: var(--ink); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.front-cards.compact .front-card:not(.open) .fc-resp { margin-top: 0; }
 
 .sim-slow-badge { position: absolute; top: calc(118px * var(--ui)); left: 50%; transform: translateX(-50%); background: rgba(166, 63, 54, 0.9); color: #f4ecd9; padding: 3px 12px; font-size: 0.8em; border-radius: 2px; pointer-events: none; z-index: 5; }
 
@@ -630,9 +554,9 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .draw-row .dr-level.lv-high { color: #e0b040; border-color: #e0b040; }
 .draw-row .dr-level.lv-urgent { color: #e86050; border-color: #e86050; font-weight: 600; }
 
-/* 6.0 battle groups (ui/groupsPanel.ts; only with COMMAND6_AB.on) */
+/* 6.0 battle groups (ui/groupsPanel.ts) */
 .groups-panel { position: absolute; left: 272px; top: 84px; width: 330px; max-height: 46vh; overflow-y: auto; pointer-events: auto; }
-/* in the left column, in the place of the front cards: it takes what the column has left and scrolls */
+/* in the left column: it takes what the column has left and scrolls */
 .left > .groups-panel { position: static; width: auto; max-height: none; flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: 4px 6px; }
 .grp-sec { display: flex; align-items: center; gap: 6px; font-size: var(--fs-s); font-weight: 600; padding: 3px 2px; margin-top: 2px; cursor: pointer; border-bottom: 1px solid rgba(60, 50, 30, 0.25); }
 .grp-sec .grp-sec-name { flex: 1; }

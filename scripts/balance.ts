@@ -15,7 +15,7 @@ const mapId = (process.argv[4] ?? 'generated') as 'generated' | 'four_cities';
 const pad = (v: string | number, n: number): string => String(v).padStart(n);
 const k = (v: number): string => (v >= 1e4 ? `${(v / 1e3).toFixed(0)}k` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : v.toFixed(0));
 
-function pooled(stats: MatchStats): Record<string, TypeStats> {
+function pooled(stats: Pick<MatchStats, 'byType'>): Record<string, TypeStats> {
   const out: Record<string, TypeStats> = {};
   for (const tbl of stats.byType) {
     for (const [type, r] of Object.entries(tbl)) {
@@ -90,8 +90,5 @@ for (const seed of seeds) {
   ledgers.push(w.stats);
   writeFileSync(`media/stats/${mapId}-${seed}.json`, JSON.stringify(w.stats));
 }
-const opsAll: Record<string, number> = {};
-for (const l of ledgers) for (const [k, v] of Object.entries(l.ops ?? {})) opsAll[k] = (opsAll[k] ?? 0) + v;
-console.log(`\n== Operations launched / won ==\n${''}` + Object.entries(opsAll).sort().map(([k, v]) => `${k} ${v}`).join('  '));
-printLedger(pooled({ byType: ledgers.flatMap((l) => l.byType), matrix: {}, timeline: [] }));
+printLedger(pooled({ byType: ledgers.flatMap((l) => l.byType) }));
 printMatrix(ledgers.map((l) => l.matrix));

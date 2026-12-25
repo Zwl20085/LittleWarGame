@@ -11,13 +11,13 @@ const places: LabPlace[] = [{ id: 'west', pos: { x: 700, z: 1500 }, kind: 'town'
 const map = labMap({ id: 'lab_ride60', width: 6000, depth: 3000, capitals: [{ x: 60, z: 1500 }, { x: 5940, z: 1500 }], places, roads: [], rivers: [] });
 let w: World;
 let me: Unit;
-const foe = (id: string, x: number, z = 1500): Unit => { const u = w.spawnUnit(1, id, { x, z }, w.factions[1].fronts[0].id, {}); w.spatial.rebuild(w.aliveUnits); return u; };
+const foe = (id: string, x: number, z = 1500): Unit => { const u = w.spawnUnit(1, id, { x, z }, {}); w.spatial.rebuild(w.aliveUnits); return u; };
 const range = (id: string): number => data.weapons.get(data.units.get(id)!.primaryWeapon!)!.range;
 const unsafe = (ahead = 0): boolean => roadUnderFire(w, me, ahead, 5);
 
 beforeEach(() => {
   w = emptyMatch(data, map, places, 10, 900, 1).world;
-  me = w.spawnUnit(0, 'infantry', { x: 2000, z: 1500 }, w.factions[0].fronts[0].id, {});
+  me = w.spawnUnit(0, 'infantry', { x: 2000, z: 1500 }, {});
 });
 
 describe('6.0 a road under fire', () => {

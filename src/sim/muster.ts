@@ -1,9 +1,7 @@
 import { groupInNeed, mates } from './groups/arrivals';
-import { COMMAND6_AB } from './groups/contracts';
 import type { MusterRules } from '../data/types';
 import { capitalGates, capitalTownRadius, clearOfRoad, openGround, type CapitalGate } from './capitalGates';
 import { disperseSlots, type DisperseEnv } from './formation';
-import { frontById } from './frontref';
 import { offerLift } from './liftRide';
 import { armyScale, crowdEfficiency, drawsAmmo, inContact, logisticsRules, placeOwner, rearmRate } from './settlements';
 import { issueLauncher } from './rocketTeam';
@@ -99,9 +97,9 @@ function gateState(f: Faction, n: number): MusterGateState {
   return st;
 }
 
-/** Where the unit is going: its front (6.0 battle groups: the group that needs it, arrivals.ts), else the capital's forward vanguard point. */
-function towardOf(world: World, f: Faction, frontId: number, unitId: string): V2 {
-  const to = COMMAND6_AB.on ? groupInNeed(world, f, unitId, world.cityOf(f.id).exit)?.centre : frontById(f, frontId)?.front;
+/** Where the unit is going: the group that needs it (arrivals.ts), else the capital's forward vanguard point. */
+function towardOf(world: World, f: Faction, unitId: string): V2 {
+  const to = groupInNeed(world, f, unitId, world.cityOf(f.id).exit)?.centre;
   return to ?? world.cityOf(f.id).vanguard[1] ?? world.cityOf(f.id).exit;
 }
 
@@ -142,11 +140,11 @@ export interface GateRollOut {
  * Roll-out point of a completed order at a capital gate, or null while it waits for its gate (rate
  * limit or a crowded gate; one note when the gate has rolled nothing out for block_note_s).
  */
-export function gateRollOut(world: World, f: Faction, o: ProductionOrder, frontId: number, queued: number[], m: MusterRules): GateRollOut | null {
+export function gateRollOut(world: World, f: Faction, o: ProductionOrder, queued: number[], m: MusterRules): GateRollOut | null {
   const gates = capitalGates(world, f.id, m);
   if (gates.length === 0) return { pos: world.cityOf(f.id).exit, gate: -1 };
   const st = gateState(f, gates.length);
-  const g = pickGate(world, f.id, gates, towardOf(world, f, frontId, o.unitId), queued, m);
+  const g = pickGate(world, f.id, gates, towardOf(world, f, o.unitId), queued, m);
   const gate = gates[g];
   const crowdN = Math.round(GATE_CROWD_N * Math.max(1, armyScale(world) / 10));
   if (world.time < st.nextAt[g] || world.spatial.query(gate.pos.x, gate.pos.z, GATE_CROWD_M).length > crowdN) {
@@ -239,10 +237,10 @@ export function musterDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d:
 
 function released(world: World, u: Unit, e: MusterEntry): boolean {
   if (u.hp <= 0 || !musterRules(world) || world.time >= e.until) return true;
-  if (u.routing || u.manual || u.opRole !== 'line' || u.spearhead || inContact(world, u)) return true;
+  if (u.routing || u.manual || inContact(world, u)) return true;
   const full = hasDrawn(world, u);
   // (6.0: with an order of its battle group it leaves when it has its ammunition: the body it goes with is that group)
-  if (full && !(COMMAND6_AB.on && u.order6) && waitsForMates(world, u, e)) return false;
+  if (full && !u.order6 && waitsForMates(world, u, e)) return false;
   // Rearmed on the way out (the gate lies inside the capital's draw radius): go, once out of the town.
   if (!e.arrived) return full && outOfTown(world, u);
   if (full) return true;

@@ -98,7 +98,7 @@ const places: LabPlace[] = [
 const open = labMap({ id: 'lab_towreview60', width: W, depth: D, capitals: [{ x: 60, z: D / 2 }, { x: W - 60, z: D / 2 }], places, roads: [[{ x: 40, z: 800 }, { x: W - 40, z: 800 }]], rivers: [] });
 
 function put(world: World, owner: number, id: string, p: V2): Unit {
-  const u = world.spawnUnit(owner, id, p, world.factions[owner].fronts[0].id);
+  const u = world.spawnUnit(owner, id, p);
   u.behavior = 'advance';
   return u;
 }

@@ -1,10 +1,8 @@
-import { COMMAND6_AB } from '../groups/contracts';
 import { cancelArrow6, cancelLine6, manLine6, nameEngineers6, openArrow6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
 import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
-import { cancelAxisTask, openAxisTask } from '../drawnAxis';
-import { assignLineEngineers, cancelDefenceLine, openDefenceLine } from '../drawnLines';
+import { cancelDefenceLine, openDefenceLine } from '../drawnLines';
 import { cancelMission, fireBoard, openMission } from '../fireMission';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -25,31 +23,26 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       // (6.0 battle groups: the line's holding goes to the infantry groups near it, named engineers are recorded on it for
       // the groups' works: groups/playerOrders.ts; none of the old marks of a unit is written)
-      const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, engineers: COMMAND6_AB.on ? undefined : c.unitIds, ownerAt: (p) => match.front.ownerAt(p) });
-      if (r.ok && COMMAND6_AB.on) { if (c.unitIds?.length) nameEngineers6(w, f, r.line.id, c.unitIds); manLine6(w, f, r.line); }
+      const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, ownerAt: (p) => match.front.ownerAt(p) });
+      if (r.ok) { if (c.unitIds?.length) nameEngineers6(w, f, r.line.id, c.unitIds); manLine6(w, f, r.line); }
       return r.ok ? OK : fail(r.reason);
     }
     case 'cancelDefenceLine':
       if (!Number.isInteger(c.lineId)) return fail('BAD_VALUE');
-      if (COMMAND6_AB.on) cancelLine6(w, f, c.lineId);
+      cancelLine6(w, f, c.lineId);
       return cancelDefenceLine(w, f, c.lineId) ? OK : fail('NO_ORDER');
     case 'assignLineEngineers': {
       if (!Number.isInteger(c.lineId) || !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       // (6.0 battle groups: the engineers are recorded on the line and the groups' works send them: playerOrders.nameEngineers6)
-      const n = COMMAND6_AB.on ? nameEngineers6(w, f, c.lineId, c.unitIds) : assignLineEngineers(w, f, c.lineId, c.unitIds);
+      const n = nameEngineers6(w, f, c.lineId, c.unitIds);
       return n < 0 ? fail('NO_ORDER') : n === 0 ? fail('NO_ENGINEER') : OK;
     }
     case 'drawAttackArrow': {
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       if (c.level !== undefined && !isLevel(c.level)) return fail('BAD_VALUE');
-      if (COMMAND6_AB.on) {
-        // 6.0 battle groups: the arrow is obeyed by the groups near its tail (groups/playerOrders.ts)
-        const r6 = openArrow6(w, f, { points: c.points, unitIds: c.unitIds, level: c.level });
-        return r6.ok ? OK : fail(r6.reason);
-      }
-      const r = openAxisTask(w, f, { points: c.points, unitIds: c.unitIds && c.unitIds.length > 0 ? c.unitIds : undefined, manual: true, level: c.level });
-      if (!r.ok) return fail(r.reason);
-      return r.skipped > 0 ? { ok: true, skipped: { of: r.task.need + r.skipped, routing: 0, unreachable: r.skipped } } : OK;
+      // 6.0 battle groups: the arrow is obeyed by the groups near its tail (groups/playerOrders.ts)
+      const r6 = openArrow6(w, f, { points: c.points, unitIds: c.unitIds, level: c.level });
+      return r6.ok ? OK : fail(r6.reason);
     }
     case 'orderBarrage': {
       const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
@@ -81,19 +74,18 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
         return OK;
       }
       if (c.target === 'arrow') {
-        const t = f.command.tasks.list.find((x) => x.id === c.id && x.kind === 'axis' && x.manual);
+        const t = f.command.tasks.list.find((x) => x.id === c.id);
         if (!t) return fail('NO_ORDER');
         t.level = c.level;
         // (its units carry the level: the door compares it when another command asks for them)
-        if (COMMAND6_AB.on) { relevel6(w, f, 'arrow', t.id); return OK; }
-        for (const id of t.force ?? []) { const u = w.unitAlive(id); if (u?.intent && u.intent.missionId === t.id) u.intent.level = c.level; }
+        relevel6(w, f, 'arrow', t.id);
         return OK;
       }
       if (c.target === 'line') {
         const l = f.drawn?.lines.find((x) => x.id === c.id && x.manual);
         if (!l) return fail('NO_ORDER');
         l.level = c.level;
-        if (COMMAND6_AB.on) relevel6(w, f, 'line', l.id);
+        relevel6(w, f, 'line', l.id);
         return OK;
       }
       if (c.target === 'barrage') {
@@ -106,7 +98,6 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'cancelAttackArrow':
       if (!Number.isInteger(c.taskId)) return fail('BAD_VALUE');
-      if (COMMAND6_AB.on) return cancelArrow6(w, f, c.taskId) ? OK : fail('NO_ORDER');
-      return cancelAxisTask(w, f, c.taskId) ? OK : fail('NO_ORDER');
+      return cancelArrow6(w, f, c.taskId) ? OK : fail('NO_ORDER');
   }
 }

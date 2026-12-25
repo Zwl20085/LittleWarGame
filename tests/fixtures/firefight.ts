@@ -7,14 +7,14 @@ import { updateMorale } from '../../src/sim/morale';
 import { updateHeight, updateMovement } from '../../src/sim/movement';
 import { serviceRoutes } from '../../src/sim/routeQueue';
 import { Ground } from '../../src/sim/terrain';
-import type { Fort, Front, Unit } from '../../src/sim/types';
+import type { Fort, Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
 
 /**
  * Scripted firefights on a bare field (5.1 engagement round; tests and probes): the unit executor, movement,
- * morale and weapons of sim.step run as in a match, without the front planner, economy or supply, so the
- * postures and slots a test writes stay as written.
+ * morale and weapons of sim.step run as in a match, without the force plan, economy or supply, so the
+ * orders a test writes stay as written.
  */
 export interface Field { readonly world: World; readonly c: V2; readonly shots: Shot[] }
 export interface Shot { readonly t: number; readonly u: Unit; readonly moving: boolean; readonly target: Unit | null }
@@ -81,23 +81,31 @@ export function clear(f: Field): void {
 /** Point of the field: `x` m along the attack axis, `z` m across, from its centre. */
 export const at = (f: Field, x: number, z = 0): V2 => ({ x: f.c.x + x, z: f.c.z + z });
 
-/** Side `owner`'s first front gets this posture and objective (an AI attack order: not binding). */
-export function setFront(f: Field, owner: number, over: Partial<Front>): Front {
-  const s = f.world.factions[owner].fronts[0];
-  Object.assign(s, { posture: 'hold', mode: 'hold', op: 'frontal', opPhase: '', targetCity: null, targetObjective: null, crossing: null, advancing: false }, over);
-  if (over.targetPos) s.front = { ...over.targetPos };
-  return s;
+/** What a side does in the fight: `take` ground (its squads assault) or `hold` it. Squads put down later carry it as their group's order. */
+export interface Side { purpose: 'take' | 'hold'; facing: number }
+const SIDES = new WeakMap<World, Record<number, Side>>();
+const sideOf = (f: Field, owner: number): Side => {
+  const all = SIDES.get(f.world) ?? SIDES.set(f.world, {}).get(f.world)!;
+  return (all[owner] ??= { purpose: 'hold', facing: owner === 0 ? 0 : Math.PI });
+};
+export function setSide(f: Field, owner: number, purpose: Side['purpose']): void {
+  sideOf(f, owner).purpose = purpose;
+}
+
+/** Depth of a squad's area round its place (m). */
+const AREA_M = 40;
+export function order(f: Field, u: Unit, slot: V2): void {
+  const s = sideOf(f, u.owner);
+  u.order6 = { groupId: 1 + u.owner, role: s.purpose === 'take' ? 'assault' : 'line', purpose: s.purpose, area: { a: { ...slot }, b: { ...slot }, depthM: AREA_M }, facing: s.facing, revision: (u.order6?.revision ?? 0) + 1 };
 }
 
 export function squad(f: Field, owner: number, id: string, p: V2, slot: V2 | null = null): Unit {
-  const s = f.world.factions[owner].fronts[0];
-  const u = f.world.spawnUnit(owner, id, p, s.id);
+  const u = f.world.spawnUnit(owner, id, p);
   u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z;
   u.y = f.world.terrain.heightAt(p.x, p.z);
   u.behavior = 'advance';
-  u.opRole = 'line';
   u.ammo = 1;
-  s.slots[u.id] = slot ?? { ...p };
+  order(f, u, slot ?? p);
   return u;
 }
 

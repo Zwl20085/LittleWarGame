@@ -3,7 +3,7 @@ import { NECK } from './commandTable';
 /**
  * 6.0 stage D: every number and switch of the supply network (docs/SUPPLY_DESIGN.md sections 5 and 7; axiom 8:
  * numbers in tables, mechanisms behind switches). The numbers lab sweeps these keys (`SUPPLY_NET.x`, `SUPPLY_FEED.x`).
- * No sim imports but neck.ts (the one table width of a corridor).
+ * No sim imports but commandTable.ts (the one table width of a corridor).
  */
 
 /**
@@ -61,7 +61,7 @@ export const SUPPLY_NET = {
   // ---- ground trace
   /** Clearance to denied ground is measured up to this (m). */
   clearCapM: 400,
-  /** THE TABLE WIDTH (neck.ts NECK.minWidthM): a trace whose neck is narrower is interdicted (m). */
+  /** THE TABLE WIDTH (commandTable.ts NECK.minWidthM): a trace whose neck is narrower is interdicted (m). */
   openNeckM: NECK.minWidthM as number,
   /** An area reads the neck of the widest way to any ground within this of it (m): the fight at its own line is not its neck. */
   neckLookM: 160,
@@ -87,10 +87,7 @@ export const SUPPLY_NET = {
   placeOnRouteM: 90,
   /** Route points are thinned to about this spacing (m). */
   stepM: 40,
-  /** Closing a point closes the truck grid within this of it (m). */
-  closeM: 135,
   /** What is fed loses its trace when the best detour costs more than detourRatio x the route + detourSlackM (road metres). */
-  detourRatio: 1.35,
   detourSlackM: 250,
   /** Alternatives: the cells of the routes found so far cost this many times more; one is kept when it shares less than altShare of its length with them and costs at most altMaxRatio x the best. */
   altPenalty: 6,
@@ -107,8 +104,6 @@ export const SUPPLY_NET = {
 
 /** Feeding by mission (convoy.ts; step 2). */
 export const SUPPLY_FEED = {
-  /** Neighbouring sectors of a front are fed as one group of this many. */
-  sectorGroup: 2,
   /** A mission's supply point stands this far behind its rearmost units along its feed route (m), at most backMaxM behind its middle. */
   standoffM: 110,
   backMaxM: 420,
@@ -116,8 +111,6 @@ export const SUPPLY_FEED = {
   safeM: 170,
   /** It moves only when the new point is this far from the old one (m): no chasing a centroid. */
   moveM: 90,
-  /** A mission smaller than this is fed with its home front (units). */
-  minUnits: 3,
   /** A needy unit counts for its mission's middle only within this of it (m). */
   needyNearM: 600,
   /** The supply point is drawn toward the middle of the mission's needy units by half the way, this far at most (m). */
@@ -134,7 +127,6 @@ export const SUPPLY_FEED = {
   burnMul: 1.3,
   /** `SUPPLY_AB.batteries`: mortars and howitzers of a front are a mission of their own (key `<front>g`): the trucks drive to the battery, standing this far behind its middle, and unload a dump there; the crews draw in full (not the carriers' share). */
   batteryStandoffM: 30,
-  batteryMinUnits: 2,
   carryShare: 0.5,
   carryBelow: 0.7,
   quietHitS: 12,

@@ -2,11 +2,11 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { DECK_LANE, deckDest } from '../src/sim/deckLane';
 import { goalCounters, goalCounterLines } from '../src/sim/goalCounters';
-import { GOAL, MOVE_CONTRACT_AB, STAND } from '../src/sim/goalTable';
+import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
 import { moveTo, stop, updateMovement } from '../src/sim/movement';
 import { NAV_CELL, navBase } from '../src/sim/navPool';
 import { createMatch } from '../src/sim/sim';
-import { goalState, standPoint, standSlot } from '../src/sim/standPoint';
+import { goalState, standPoint } from '../src/sim/standPoint';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -25,7 +25,7 @@ afterEach(() => {
 
 /** A unit on the main ground of its class near `at`. */
 function put(kind: string, at: V2 = w.hqPos(0)): Unit {
-  const u = w.spawnUnit(0, kind, { ...at }, w.factions[0].fronts[0].id);
+  const u = w.spawnUnit(0, kind, { ...at });
   const nav = w.navFor(u);
   for (let r = 0; r < 600; r += 8) for (let a = 0; a < 6.28; a += 0.4) {
     const p = { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r };
@@ -129,20 +129,6 @@ describe('standPoint', () => {
   });
 });
 
-describe('foot slots on cut-off ground (standSlot)', () => {
-  it('moves a squad\'s and a gun\'s slot to its own ground; a manning post with a way in stays', () => {
-    for (const kind of ['infantry', 'at_gun']) {
-      const u = put(kind);
-      const nav = w.navFor(u);
-      const p = offGround(u, 24, 120);
-      expect(nav.regionAt(standSlot(w, u, p, () => false))).toBe(nav.regionFrom(u.pos));
-      expect(standSlot(w, u, p, () => true)).not.toBe(p);
-      const edge = offGround(u, 1, STAND.postReachM);
-      expect(standSlot(w, u, edge, () => true)).toBe(edge);
-    }
-  });
-});
-
 describe('goalState', () => {
   it('none, moving, arrived; stopped on the way; the same order resumes', () => {
     const u = put('infantry');
@@ -207,17 +193,14 @@ describe('goalState', () => {
     expect(goalState(u).state).not.toBe('blocked');
   });
 
-  it('counts by role, and an occupy errand by its capture circle', () => {
+  it('counts by what the unit was told to do', () => {
     const u = put('infantry');
     const o = w.objectives[0];
-    u.opRole = 'occupy';
-    u.opObjective = o.id;
-    const before = goalCounters(w).occupy ?? { issued: 0, captureInside: 0, captureShort: 0 };
+    u.order6 = { groupId: 1, role: 'assault', purpose: 'take', area: { a: { ...o.pos }, b: { ...o.pos }, depthM: 60 }, facing: 0, revision: 1 };
+    const before = goalCounters(w).take ?? { issued: 0 };
     moveTo(w, u, o.pos);
-    expect(goalCounters(w).occupy.issued).toBe(before.issued + 1);
-    u.pos = { ...o.pos };
-    expect(goalCounters(w).occupy.captureInside).toBe(before.captureInside + 1);
-    expect(goalCounterLines(w).some((l) => l.startsWith('occupy'))).toBe(true);
+    expect(goalCounters(w).take.issued).toBe(before.issued + 1);
+    expect(goalCounterLines(w).some((l) => l.startsWith('take'))).toBe(true);
   });
 
   it('with the switch off nothing is recorded', () => {

@@ -1,8 +1,7 @@
 import { groupOf, groupsOf } from './groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from './groups/contracts';
+import type { BattleGroup } from './groups/contracts';
 import { GROUP_EXEC } from './groups/groupExec';
 import { cutAt } from './supplyState';
-import { frontGoal, frontPresses, frontTrip } from './frontRides';
 import { trySpend } from './economy';
 import { isCommander } from './formulas';
 import { armyScale } from './settlements';
@@ -114,7 +113,7 @@ export function offerLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !liftable(world, u) || u.routing || u.manual) return false;
   // (6.0 battle groups: to the ground its group gives it. Not to the group's centre: a group founded at the gate has it there)
   const own = u.order6?.area;
-  const front = COMMAND6_AB.on ? (own ? { x: (own.a.x + own.b.x) / 2, z: (own.a.z + own.b.z) / 2 } : groupOf(world, u)?.centre) : frontGoal(world, u);
+  const front = (own ? { x: (own.a.x + own.b.x) / 2, z: (own.a.z + own.b.z) / 2 } : groupOf(world, u)?.centre);
   if (!front || dist(u.pos, front) < LIFT.minTripM) return false;
   if (cutAt(world, u.owner, front)) return false; // 6.0 stage D: no lift into ground that is cut off
   return issue(world, u);
@@ -156,7 +155,7 @@ export const GROUP_LIFT_AB = { on: false };
 export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
   if (u.behavior !== 'advance' || !u.dest || u.path.length <= u.pathIdx) return false;
-  const far = COMMAND6_AB.on ? dist(u.pos, u.dest) >= MOVE_LIFT.minTripM : frontTrip(world, u, MOVE_LIFT.minTripM);
+  const far = dist(u.pos, u.dest) >= MOVE_LIFT.minTripM;
   return far && !rideUnsafe(world, u) && issue(world, u);
 }
 
@@ -169,7 +168,7 @@ function marchLeft(g: BattleGroup | undefined): number {
   return m;
 }
 
-const rideLeft = (world: World, u: Unit): number => (COMMAND6_AB.on ? marchLeft(groupOf(world, u)) : 0);
+const rideLeft = (world: World, u: Unit): number => marchLeft(groupOf(world, u));
 
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
@@ -195,7 +194,7 @@ export const liftOffer = (world: World, owner: number): { trucks: number; mps: n
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
-  if (!f.alive || !(COMMAND6_AB.on ? f.command.finishTarget >= 0 : frontPresses(world, f))) return false;
+  if (!f.alive || f.command.finishTarget < 0) return false;
   const trucks = trucksOf(world, f.id);
   if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');
@@ -207,7 +206,7 @@ export function buyTrucks(world: World, f: Faction): boolean {
 /** Every MOVE_LIFT.scanS: offer move lifts to every unit (liftSecond). */
 function scanMoves(world: World): void {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || world.tick % (world.tickHz * MOVE_LIFT.scanS) !== 0) return;
-  if (COMMAND6_AB.on) for (const f of world.factions) {
+  for (const f of world.factions) {
     // (who the plan names goes first, in its order: the farthest groups of a ring)
     const named = f.forcePlan?.riders ?? [];
     const all = groupsOf(world, f.id);
@@ -248,7 +247,7 @@ export function liftSecond(world: World): void {
     }
     if (world.time < u.mountUntil) continue;
     // (6.0: down at the end of a leg, its group marches on: the truck waits with it)
-    if (t.from && COMMAND6_AB.on && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
+    if (t.from && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
     if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }

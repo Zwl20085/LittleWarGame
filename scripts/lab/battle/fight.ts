@@ -2,10 +2,10 @@ import type { GameData } from '../../../src/data/types';
 import { bindOccupant, placeStructure, type StructureKind } from '../../../src/sim/structures';
 import { fillRounds } from '../../../src/sim/rounds';
 import { ROCKET } from '../../../src/sim/rocketTeam';
-import { COMMAND6_AB, type Area } from '../../../src/sim/groups/contracts';
+import type { Area } from '../../../src/sim/groups/contracts';
 import { dist, type V2 } from '../../../src/sim/vec';
 import type { Unit } from '../../../src/sim/types';
-import { at, setFront, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
+import { at, squad, tick, work, type Field } from '../../../tests/fixtures/firefight';
 import { FiresMeter, type Fires } from '../core/fires';
 import type { WarRecord } from '../record/record';
 import { WarRecorder } from '../record/recorder';
@@ -76,7 +76,6 @@ function placeSide(f: Field, sc: Scenario, owner: 0 | 1, data: GameData): Placed
   const facing = owner === 0 ? 0 : Math.PI;
   const attack = s.posture === 'attack';
   const goalX = attack ? -lineX : lineX;
-  setFront(f, owner, attack ? { posture: 'assault', mode: 'push', advancing: true, targetPos: at(f, goalX), slots: {} } : { posture: 'hold', mode: 'hold', targetPos: at(f, lineX), slots: {} });
   const housed = placeBuildings(f, owner, s, lineX, facing);
   const ids = roster(s, data);
   const line = ids.filter((id) => !isGun(id));
@@ -120,20 +119,16 @@ function placeSide(f: Field, sc: Scenario, owner: 0 | 1, data: GameData): Placed
  * Stand-in for the front planner: an attack goes for where the enemy's unbroken line is now, every unit in its
  * place across the front. (With fixed goals two tank attacks drove past each other and the fight just ended.)
  */
-function chase(f: Field, owner: 0 | 1, own: Placed, foe: Placed): void {
+function chase(owner: 0 | 1, own: Placed, foe: Placed): void {
   if (!own.across) return;
   const live = foe.units.filter((u) => !broken(u) && !isGun(u.def.id));
   const marks = live.length > 0 ? live : foe.units.filter((u) => !broken(u));
   if (marks.length === 0) return;
   const mid = { x: marks.reduce((n, u) => n + u.pos.x, 0) / marks.length, z: marks.reduce((n, u) => n + u.pos.z, 0) / marks.length };
-  const s = f.world.factions[owner].fronts[0];
-  s.targetPos = mid;
-  s.front = { ...mid };
-  for (const [id, z] of own.across) s.slots[id] = { x: mid.x, z: mid.z + z };
-  if (COMMAND6_AB.on) takeTasks(own, live.length > 0 ? live : marks, mid, owner === 0 ? 0 : Math.PI);
+  takeTasks(own, live.length > 0 ? live : marks, mid, owner === 0 ? 0 : Math.PI);
 }
 
-/** 6.0 command structure (COMMAND6_AB.on): what a battle group would give these units. The defender's area is round where it was put. */
+/** What a battle group would give these units. The defender's area is round where it was put. */
 function holdTasks(own: Placed, facing: number): void {
   for (const u of own.units) u.order6 = { groupId: 1, role: isGun(u.def.id) ? 'support' : 'line', purpose: isGun(u.def.id) ? 'fireSupport' : 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: FIGHT.areaM }, facing, revision: 1 };
 }
@@ -220,12 +215,10 @@ function battle(f: Field, sc: Scenario, a: Placed, b: Placed, each: () => void =
   const w = f.world;
   const c = new Counter([...a.units, ...b.units], new Map([...a.started, ...b.started]));
   const start = w.time;
-  if (COMMAND6_AB.on) {
-    holdTasks(a, 0);
-    holdTasks(b, Math.PI);
-    chase(f, 0, a, b);
-    chase(f, 1, b, a);
-  }
+  holdTasks(a, 0);
+  holdTasks(b, Math.PI);
+  chase(0, a, b);
+  chase(1, b, a);
   const every = Math.round(FIGHT.infoEveryS * w.tickHz);
   while (w.time - start < sc.durationS) {
     const now = w.time;
@@ -234,8 +227,8 @@ function battle(f: Field, sc: Scenario, a: Placed, b: Placed, each: () => void =
     each();
     if (w.tick % every === 0) {
       refreshFrontInfo(w);
-      chase(f, 0, a, b);
-      chase(f, 1, b, a);
+      chase(0, a, b);
+      chase(1, b, a);
     }
     const [oa, ob] = [out(a), out(b)];
     if (oa || ob) return finish(f, c, a, b, oa && ob ? 'none' : oa ? 'b' : 'a');

@@ -1,12 +1,12 @@
 # 6.0 design: the front, combined arms, the wider battlefield
 
-Status: decisions taken 2026-12-23 (section 8); stages A to E are built (`STAGE_E_SPEC.md` lists what of E is not), and the new
-command structure is built behind `COMMAND6_AB` (off). Written from the owner's request list of 2026-12-23 and the
-screenshot of a truck jam at a bridgehead. It builds on `AI_DESIGN.md` (spine and axioms) and
+Status: decisions taken 2026-12-23 (section 8); stages A to E are built (`STAGE_E_SPEC.md` lists what of E is not), and the
+command structure of battle groups has replaced the fronts (2026-12-25). Written from the owner's request list of 2026-12-23 and the
+screenshot of a truck jam at a bridgehead. It builds on `COMBAT_MOVEMENT.md` (axioms) and
 `SUPPLY_DESIGN.md` (Plan B); where this document adds a mechanism, it must fit those axioms.
 
-**Command structure:** who decides what is being rebuilt; `ARCHITECTURE_6.md` (design, contract) and `CUTOVER_6.md` (what goes) take
-precedence over the planner sections below, which describe the game as shipped (`COMMAND6_AB` off).
+**Command structure:** who decides what is in `ARCHITECTURE_6.md` (design, contract) and `CUTOVER_6.md` (what was removed). Both take
+precedence over the planner sections below, which describe the removed structure of fronts.
 
 ## 1. The one idea
 
@@ -29,9 +29,9 @@ So each mechanism ships with an AI user and a player control in the same change.
 
 ## 3. Command: the front becomes real
 
-> **Replaced.** This chapter describes the planners of the game with `COMMAND6_AB` off: sectors that deal posts, `hqOps`,
-> `sectorAxis`, the defender's ladder. The new structure is in `ARCHITECTURE_6.md`; what of the old one goes, and when, in
-> `CUTOVER_6.md`. The chapter stays as the record of what was measured. The wishes behind it (a manned line, drawn orders,
+> **Replaced and removed (2026-12-25).** This chapter describes the planners of the structure of fronts: sectors that deal posts,
+> `hqOps`, `sectorAxis`, the defender's ladder, the intents; most of the files and all switches (`SECTOR_AB`, `DEFENCE_AB`) it names
+> are gone. The present structure is in `ARCHITECTURE_6.md`; what was kept of the old one in `CUTOVER_6.md`. The chapter stays as the record of what was measured. The wishes behind it (a manned line, drawn orders,
 > pincers and counter-pincers) still hold.
 
 ### 3.1 Continuous front (first thing to build)
@@ -58,13 +58,13 @@ So each mechanism ships with an AI user and a player control in the same change.
   is thinned to half a screen only while the screens are stretched. A player-drawn defence line
   within `drawnSnapM` of a sector is the line its squads stand on.
 - Attack force = what is left after the screen. This is the force-budget item already planned as
-  design phase 2 in `AI_DESIGN.md`.
+  design phase 2 in `archive/AI_DESIGN.md`.
 - **As built, second round (line at contact, depth, HQ axes, squad frontage):**
   - *Stand line* (`sectorContact.ts`). The holdings line is still where sectors are cut, but each
     sector's squads stand on that line shifted along its normal (`Sector.shiftM`, `stand`,
     `standMid`): forward to `followM` behind the second most forward of our free fighting units in
     its lane, never nearer the nearest known enemy than `standOffM`, at most `maxFwdM`, in bounds
-    of at least `fwdStepM` and at most one every `fwdEveryS`; back when the enemy is at the line
+    of at least `fwdStepM` (no waiting time between them; units that only march through do not count); back when the enemy is at the line
     and nobody of ours is within `backSlackM` of it. Coverage in the sim (`frontCoverage`) is
     measured on the stand lines while the switch is on.
   - *Depth.* Only the screen stands on the line. Strength above it (the threat's `desired`) is a
@@ -142,11 +142,11 @@ board. Files: `defenceTable.ts` (table `DEFENCE`, records), `defence.ts`, `secto
 `POCKET_CMD`), `frontref.ts` (`partyOf`, `unitFront`). Tests: `tests/defence60.test.ts`, `tests/ops60.test.ts`,
 `tests/ops60b.test.ts`.
 
-**Intents and ownership (`unitIntent.ts`; docs/AI_DESIGN.md package P1).** A mission gives its units a `UnitIntent`
+**Intents and ownership (`unitIntent.ts`; docs/archive/AI_DESIGN.md package P1).** A mission gives its units a `UnitIntent`
 (`owner`, `missionId`, `goal`, `successM`, `stance` march / advance / assault / hold / delay / withdraw, `mayHalt`,
 `holdUntil`, `facing`, `tempo`). `Unit.manual` is the player's direct order only: the HQ's axes, the arms of a pincer
 and the counter-strokes set intents, and their units stay under the one reflex ladder.
-(The full priority table, bands, levels and reflexes, is now `AI_DESIGN.md` 1.1; `fire` 58 came with stage E.) `transfer(unit, intent | null, reason)` is the one door with the priority table `OWNER_PRIORITY` (front 0 < detach 30
+(The full priority table, bands, levels and reflexes, is in `archive/AI_DESIGN.md` 1.1; `fire` 58 came with stage E.) `transfer(unit, intent | null, reason)` is the one door with the priority table `OWNER_PRIORITY` (front 0 < detach 30
 < sector 40 < reserve 50 < works 55 < axis 60 < crossing 65 < counter 70 < home 80 < arrow 90 < player 100); the loser is told (`onRelease`: a sector
 strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
 units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
@@ -165,8 +165,7 @@ same or a lower priority, a higher one has the job dropped (`onWorksRelease`), `
 out, and the job-givers (works dispatch, demolition, pontoon, the breach pool, bridge repair, road / rail jobs) take
 only free engineers (`freeForWorks`: no intent, role `line`, no spearhead) unless the order named one (`takeNamed`).
 The player's engineer orders (engineers on a drawn line, named for charges or a pontoon) call `playerTakes`.
-**The player's drawn arrow** is a party too (owner `arrow`, switch `DRAWN_AB.arrowParty`): its units carry intents
-under the one ladder, not manual orders; it goes in as an assault. **Stand points** (`standPoint.ts`) are never in
+**The player's drawn arrow** is carried out by battle groups (`groups/playerOrders.ts`), not by manual orders. **Stand points** (`standPoint.ts`) are never in
 the side's own wire or minefield (`inOwnObstacle`); a drawn line of template `wire` is not manned. **Rearguard:** a
 sector with two or more squads that falls back leaves the squad farthest
 forward standing for `SECTORS.rearguardS`; when neighbouring sectors fall back together (trade space, a salient
@@ -200,8 +199,9 @@ the only offensive.
    behind and its closing speed. A lane is hot when the mass is at least `massMinSquads` squads and `massRatio` x the
    median lane or `overRatio` x what we have there, or when it closes at `closeMps`. Hot neighbours make one
    `ThreatRecord` {sectors, place, pos, strength, units, own, dir, closing, confidence, level 0-3, contact, pocket,
-   shoulders, depthM, lead, feedM}; it is confirmed after `sustainS`, kept while the mass is above `keepShare`, cleared
-   after `clearS` without it; levels step up at once and down only after `levelDownS`. Log: `log.enemyMassing`.
+   shoulders, depthM, lead, feedM}; it stands from the first look at which the body is known and as long as it is, by facts
+   and not by a time (`knownFoes.ts`: out of sight he is where he was last seen, until he is seen elsewhere, is dead, or that
+   place is seen empty); margins, not clocks, keep it steady (`keepShare`, `levelKeep`, `contactLeaveM`). Log: `log.enemyMassing`.
 2. *Thicken*: the threatened sectors get `thickenMax` more squads and their neighbours `thickenNeighbour`, from the
    free squads first, then from the block reserves of sectors no threat touches; at most `threatShareMax` of the pool.
 3. *Operational reserve*: per front a share of the attack force (`opShare`; sizing by the threat, `opByThreat`, is built but off, see below):
@@ -414,7 +414,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
   the objective. On `pocket-held` the northern arm of the pincer had been sent round the far side of the body, 560 m
   across its own front (1.85 x its way), and made 130 m in 100 s; it now takes the near side, and still halts about
   200 m short of that waypoint (a marching party has no contact line: its squads fight by reflex only). Open.
-- **Boldness scales with superiority.** *The rule now (2026-12-25, `COMMAND6_AB` on):* local superiority and what the
+- **Boldness scales with superiority.** *The rule now (2026-12-25):* local superiority and what the
   force plan prices decide. An operation begins when its first echelon has `FORCE.ratio` 2.0 (at least `minRatio` 1.6),
   times the doctrine's factor, against what the defender can bring to the entry in time; a second arm or an envelopment
   when it can be paid as a whole and cuts off more than its arms face, also at parity in total. A stronger side is
@@ -703,7 +703,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 
 7. **Compatibility review at every stage.** Before a stage is committed as done, and after any large
    merge, a read-only review checks the new work against the older layers (ownership of units, intent
-   down / status up, one estimate of each thing, documents against code) and updates `AI_DESIGN.md`.
+   down / status up, one estimate of each thing, documents against code) and updates `COMBAT_MOVEMENT.md`.
    Its blocking findings are fixed before the next stage starts.
 
    Exception (owner, 2026-12-24): wars that are compared with each other get enough time for problems

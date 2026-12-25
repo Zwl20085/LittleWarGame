@@ -1,6 +1,5 @@
 import { thinkCommand6 } from './groups/command6';
-import { COMMAND6_AB } from './groups/contracts';
-import { setOwnClock } from './unitIntent';
+import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -18,7 +17,6 @@ import { FrontlineField } from './frontline';
 import { updateMorale } from './morale';
 import { updateHeight, updateMovement } from './movement';
 import { advanceProduction, normalizedWeights, populationCap, populationOf, scheduleProduction } from './production';
-import { initFronts, thinkFronts } from './fronts';
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
@@ -33,13 +31,10 @@ import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
 import { syncTrenchNav } from './navWorks';
 import { observeSettlements } from './visionSettlements';
-import { createHighCommand, thinkHighCommand } from './command';
-import { stepAxisTasks } from './drawnAxis';
+import { createHighCommand } from './command';
 import { initialDirective } from './directive';
 import { buildFrontInfoFor } from './frontai';
 import { updateInfiltration } from './infiltration';
-import { thinkExitBlock } from './exitBlock';
-import { thinkRoamHunt } from './roamHunt';
 import type { Faction, MatchConfig, Unit } from './types';
 import { hostileMask } from './spatial';
 import { DEG, dist } from './vec';
@@ -89,13 +84,13 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     stewardHoldUntil: 0, stewardLastDir: -1, stewardReason: 'steward.default', stewardParams: {},
     resolve: world.data.rules.victory.initial_resolve, popPresent: 0, popReserved: 0, logistics: 0, supplyDemand: 0,
     weights, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
-    spent: [], protectedOrder: null, protectRetryAt: 0, nextRaidAt: 240, command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, lastWorksAt: -999, orders: [], manualQueue: [], fronts: [], directive: initialDirective(isPlayer), mainFront: 0, frontSeq: 0, zones: [], zoneSeq: 0,
+    spent: [], protectedOrder: null, protectRetryAt: 0, command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
     spentTotalP: 0, spentTotalM: 0, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
 }
 
-/** Create a match: factions, fronts, free initial units and fixed strongpoints (§3.3, §5.2). */
+/** Create a match: factions, free initial units and fixed strongpoints (§3.3, §5.2). */
 export function createMatch(baseData: GameData, config: MatchConfig): Match {
   const isTest = !!(globalThis as { process?: { env?: Record<string, string> } }).process?.env?.VITEST;
   const defaultScale = isTest ? 10 : (baseData.rules.proposed_defaults.army_scale ?? 1);
@@ -104,7 +99,6 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
   const n = world.hostile.length;
   for (let i = 0; i < n; i++) world.factions.push(makeFaction(world, i, !config.spectate && i === config.playerSlot));
   for (const f of world.factions) {
-    initFronts(world, f);
     const city = world.cityOf(f.id);
     // Starting units (§3.3), same roster and spawn order as before 5.1; they stand at a staging point
     // until deployOpening (below) puts each front on its own assembly field (5.1 opening.ts).
@@ -112,7 +106,7 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
     // 2.1: each capital starts with finished pillboxes at its strongpoints (manned by the standing
     // garrison); a strongpoint with no buildable ground nearby keeps the 1.x fixed MG.
     for (const sp of city.strongpoints) {
-      if (!placeStructure(world, f.id, 'pillbox', sp.pos, sp.facingDeg * DEG)) world.spawnUnit(f.id, 'mg', sp.pos, f.mainFront, { fixed: true, facingDeg: sp.facingDeg });
+      if (!placeStructure(world, f.id, 'pillbox', sp.pos, sp.facingDeg * DEG)) world.spawnUnit(f.id, 'mg', sp.pos, { fixed: true, facingDeg: sp.facingDeg });
     }
   }
   // 3.0: absolute defence perimeter + artillery position at every capital (capitalDefence.ts).
@@ -450,19 +444,8 @@ export function step(match: Match): void {
       thinkCity(world, f);
       f.aiThinkAt = world.time + cityEvery;
     }
-    // 6.0: the command structure of battle groups in the place of the high command's thinking, the drawn axes, the roam
-    // hunt, the exit block and the fronts (groups/command6.ts; what still runs beside it: ARCHITECTURE_6.md section 6).
-    if (COMMAND6_AB.on) {
-      if ((world.tick - f.id) % hz === 0) thinkCommand6(world, f);
-      continue;
-    }
-    thinkHighCommand(world, f);
-    stepAxisTasks(world, f); // 6.0: drawn attack axes (drawnAxis.ts)
-    thinkRoamHunt(world, f); // 5.1: roaming enemy forces are hunted, the pressed side's exits blocked
-    thinkExitBlock(world, f);
-    // 3.0: front planning is staggered — chunk k of faction f on tick ≡ f + k·factions (mod 2 s).
-    const slot = (((world.tick - f.id) % Math.round(AI.frontThinkSeconds * hz)) + Math.round(AI.frontThinkSeconds * hz)) % Math.round(AI.frontThinkSeconds * hz);
-    if (slot % world.factions.length === 0) thinkFronts(world, f, slot / world.factions.length);
+    // The command structure of battle groups (groups/command6.ts).
+    if ((world.tick - f.id) % hz === 0) thinkCommand6(world, f);
   }
   // Unit executor, staggered.
   for (let i = 0; i < units.length; i++) {

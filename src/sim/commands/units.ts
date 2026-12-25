@@ -5,7 +5,7 @@ import { groupGoals } from '../groupOrder';
 import type { ManualTask, Unit } from '../types';
 import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
-import { playerTakes } from '../unitIntent';
+import { playerTakes } from '../worksHold';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
 
@@ -65,7 +65,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       : { type: 'hold', pos: { ...u.pos } };
     if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
-      // The player's direct order beats every mission: its sector, reserve or axis is told at once (unitIntent.ts).
+      // The player's direct order beats every mission: the job that held it is told at once (engineerDuty.ts).
       playerTakes(u);
       u.manual = task;
       u.queue = [];

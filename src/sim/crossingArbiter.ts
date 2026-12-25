@@ -17,10 +17,10 @@ import type { World } from './world';
 import { isSupplyTruck } from './formulas';
 
 /**
- * 6.0 stage E: THE crossing arbiter (docs/AI_DESIGN.md axiom 10, "one movement arbiter"; docs/V6_DESIGN.md 5.1).
+ * 6.0 stage E: THE crossing arbiter (docs/COMBAT_MOVEMENT.md axiom 10, "one movement arbiter"; docs/V6_DESIGN.md 5.1).
  *
  * Before, five places decided "may this unit go onto this deck now", each with its own state and none knowing of the
- * others: the squad gate (crossingGate.ts gateTick: staging slots, a release clock; for storms on a capital only, the
+ * others: the squad gate (staging slots, a release clock; for storms on a capital only, the
  * gate of every front switched off), the storm gate (stormGate.ts gated / gateCap: who is gated and how many), the
  * truck passes (crossingTraffic.ts truckWait / free), the bridge choice (corridor.ts deckLoad / queueAhead: its own
  * count of the queue at each deck) and the column on the deck (column.ts columnMul with deckTraffic.yieldsAtDeck: who
@@ -222,31 +222,27 @@ const subject = (u: Unit): boolean => !u.fixed && !u.rail && u.ridingTankId == n
 
 /**
  * 6.0 command structure: a battle group on the march is a party (its men, then its towed pieces, then its vehicles).
- * groups/groupExec.ts names the group of a unit here; null = none (and always null while COMMAND6_AB is off).
+ * groups/groupExec.ts names the group of a unit here; null = none.
  */
 export const GROUP_PARTY: { of: ((u: Unit) => number | null) | null } = { of: null };
-/** The mission a party unit crosses with: its battle group (from a million up, so it never meets a task id), else its intent's mission. */
-const missionOf = (u: Unit): number => { const g = GROUP_PARTY.of?.(u); return g != null ? 1_000_000 + g : u.intent?.missionId ?? -1; };
+/** The party a unit crosses with: its battle group. */
+const missionOf = (u: Unit): number => GROUP_PARTY.of?.(u) ?? -1;
 
 /** The queue row of `u` (ARBITER.priority). */
 export function rowOf(u: Unit): Row {
   if (!ARBITER_AB.priority) return 'other';
   if (u.manual) return 'player';
-  if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate' || u.intent?.stance === 'withdraw') return 'retreat';
-  if (u.intent && (u.intent.owner === 'axis' || u.intent.owner === 'counter' || u.intent.owner === 'arrow')) return 'party';
+  if (u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate') return 'retreat';
   if (GROUP_PARTY.of && !isTruck(u) && GROUP_PARTY.of(u) != null) return 'party';
   return isTruck(u) ? 'supply' : 'other';
 }
-
-/** An assault goes on whatever stands in the far mouth. */
-const presses = (u: Unit): boolean => u.intent?.stance === 'assault';
 
 function reqOf(world: World, u: Unit): Req {
   const row = rowOf(u);
   const veh = isVeh(u);
   const sub = row !== 'party' ? 0 : veh ? ARBITER.partyOrder.vehicle : FORD_RULES.towed.includes(u.def.id) ? ARBITER.partyOrder.towed : ARBITER.partyOrder.foot;
   const storm = ARBITER_AB.storm && storming(world, u);
-  return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm || presses(u) };
+  return { row: ARBITER.priority[row], sub, since: world.time, mission: row === 'party' ? missionOf(u) : -1, veh, storm, press: storm };
 }
 
 /** The row a request stands in now: one up per starveS waited. */
@@ -759,7 +755,7 @@ export function arbiterTick(world: World, u: Unit, goal: V2 | undefined, rechoos
   const p = passed.get(u);
   if (p && p.deck === ref.deck && p.side === ref.side) {
     // Its pass stands, but for a far mouth that closed since: still short of the deck's mouth, it gives the pass back and waits off the road.
-    if (here || u.routing || presses(u) || !k.transit.has(u.id) || (ARBITER_AB.storm && storming(world, u)) || !farBlocked(world, d, b, ref.side)) return;
+    if (here || u.routing || !k.transit.has(u.id) || (ARBITER_AB.storm && storming(world, u)) || !farBlocked(world, d, b, ref.side)) return;
     k.transit.delete(u.id);
     passed.delete(u);
   }
@@ -853,7 +849,7 @@ export function arbiterInfo(u: Unit): { held: boolean; slot: number; goal: V2 | 
  */
 export function mouthStop(world: World, u: Unit, bridges: readonly AnyDeck[]): boolean {
   if (yieldsAtDeck(world, u, bridges)) return true;
-  if (!ARBITER_AB.on || !ARBITER_AB.farBlock || u.routing || presses(u) || timedAt(world, u)) return false;
+  if (!ARBITER_AB.on || !ARBITER_AB.farBlock || u.routing || timedAt(world, u)) return false;
   const ref = routeDecks.get(u);
   if (!ref) return false;
   const b = deckAt(world, ref.deck);

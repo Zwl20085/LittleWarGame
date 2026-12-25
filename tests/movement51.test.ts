@@ -7,8 +7,6 @@ import { Ground, Terrain } from '../src/sim/terrain';
 import { navCostFns } from '../src/sim/transport';
 import { COLUMN, MARCH, FORMATION, formationOf } from '../src/sim/formationTable';
 import { disperseSlots, spreadPoint, type DisperseEnv } from '../src/sim/formation';
-import { thinkHomeGuard } from '../src/sim/homeguardUnit';
-import { thinkRearGuard } from '../src/sim/behaviorOps';
 import { thinkConvoyTruck } from '../src/sim/convoy';
 import { thinkUnit } from '../src/sim/behavior';
 import { markTrench, onTrenchCell, syncTrenchNav } from '../src/sim/navWorks';
@@ -17,8 +15,7 @@ import { DISPERSE, TRENCH_NAV } from '../src/sim/formationTable';
 import { createMatch } from '../src/sim/sim';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { longRouteNav, setMovePosture, isMarching } from '../src/sim/march';
-import type { Front, Unit } from '../src/sim/types';
-import { orderAlong, stableAlong } from '../src/sim/frontslots';
+import type { Unit } from '../src/sim/types';
 import { angleDiff, DEG, dist, type V2 } from '../src/sim/vec';
 
 /**
@@ -190,7 +187,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
   const world = match.world;
 
   it('long routes: trucks on the wheeled march grid unless deployed', () => {
-    const t = world.spawnUnit(0, 'supply_truck', world.cityOf(0).exit, world.factions[0].mainFront);
+    const t = world.spawnUnit(0, 'supply_truck', world.cityOf(0).exit);
     const own = world.navFor(t);
     expect(longRouteNav(world, t, own)).toBe(world.nav(true, t.def.maxSlopeDeg, true, true));
     setMovePosture(t, 'deployed');
@@ -199,7 +196,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
   });
 
   it('posture: explicit flag wins, automatic = marching with no known enemy near', () => {
-    const u = world.spawnUnit(0, 'medium_tank', world.cityOf(0).exit, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'medium_tank', world.cityOf(0).exit);
     expect(isMarching(world, u)).toBe(true);
     setMovePosture(u, 'deployed');
     expect(isMarching(world, u)).toBe(false);
@@ -228,7 +225,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
       const back = 100 + Math.floor(i / 3) * 14;
       const side = ((i % 3) - 1) * 10;
       const p = { x: br.x - ca * back - sa * side, z: br.z - sa * back + ca * side };
-      tanks.push(world.spawnUnit(0, 'medium_tank', world.nav(true, 18).nearestPassable(p, 30) ?? p, world.factions[0].mainFront));
+      tanks.push(world.spawnUnit(0, 'medium_tank', world.nav(true, 18).nearestPassable(p, 30) ?? p));
     }
     const goal = { x: br.x + ca * 140, z: br.z + sa * 140 };
     world.spatial.rebuild(world.aliveUnits);
@@ -256,7 +253,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
   }, 120_000);
 
   it('faceHeading: a stopped tank turns its hull smoothly at the hull rate, cleared when it gets a route', () => {
-    const u = world.spawnUnit(0, 'medium_tank', world.cityOf(0).exit, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'medium_tank', world.cityOf(0).exit);
     const step = u.def.hullTurnDegps * DEG * world.dt;
     const target = u.heading + Math.PI / 2;
     u.faceHeading = target;
@@ -281,7 +278,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
 /** Gap factor at p: the town floor (DISPERSE.townGapShare) on town ground. */
 const townMul = (w: { terrain: Terrain }, p: V2): number => (w.terrain.groundAt(p.x, p.z) === Ground.Town ? DISPERSE.townGapShare : 1);
 
-describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out and home guard', () => {
+describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
   const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: GAME_SCALE });
   const world = match.world;
 
@@ -292,7 +289,7 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out and home gu
     world.spatial.rebuild(world.aliveUnits);
     const alone = spreadPoint(world, { id: -1, owner: 3, def: data.units.get('infantry')! }, exit, 0);
     expect(alone).toEqual(exit);
-    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(1, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }, world.factions[1].mainFront));
+    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(1, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
     world.spatial.rebuild(world.aliveUnits);
     const p = spreadPoint(world, { id: -1, owner: 1, def: data.units.get('infantry')! }, exit, 0);
     expect(standing.length).toBe(5);
@@ -306,22 +303,6 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out and home gu
     expect(world.terrain.buildingH(p.x, p.z)).toBe(0);
   });
 
-  it('home guard: tanks guarding the capital take posts at platoon intervals', () => {
-    const hq = world.hqPos(2);
-    const tanks = [0, 1, 2, 3, 4, 5].map(() => world.spawnUnit(2, 'medium_tank', world.nav(true, 18).nearestPassable(hq, 80) ?? hq, world.factions[2].mainFront));
-    for (const u of tanks) {
-      world.spatial.rebuild(world.aliveUnits);
-      thinkHomeGuard(world, u);
-    }
-    let close = 0;
-    for (let i = 0; i < tanks.length; i++) {
-      for (let j = i + 1; j < tanks.length; j++) {
-        const floor = Math.min(townMul(world, tanks[i].opTarget!), townMul(world, tanks[j].opTarget!));
-        if (dist(tanks[i].opTarget!, tanks[j].opTarget!) < FORMATION.tank.minGapM * floor - 1e-6) close++;
-      }
-    }
-    expect(close).toBe(0);
-  });
 });
 
 /** Flat 2 km square, a road along z = 1080 and a trench line along x = 1000 broken at the road. */
@@ -381,7 +362,7 @@ describe('5.1 trenches on the vehicle nav grids', () => {
     syncTrenchNav(w);
     expect(cost(truckNav)).toBeCloseTo(truck0 * TRENCH_NAV.wheeledCost, 4);
     expect(cost(footNav)).toBe(foot0);
-    const u = w.spawnUnit(0, 'supply_truck', truckNav.nearestPassable({ x: p.x - 80, z: p.z }, 40)!, w.factions[0].mainFront);
+    const u = w.spawnUnit(0, 'supply_truck', truckNav.nearestPassable({ x: p.x - 80, z: p.z }, 40)!);
     moveTo(w, u, p, true);
     expect(u.dest && onTrenchCell(w.terrain, u.dest)).toBe(false);
     bay.hp = 0;
@@ -413,7 +394,7 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
       const back = back0 + Math.floor(i / 4) * g;
       const side = ((i % 4) - 1.5) * g;
       const p = { x: c.x - ca * back - sa * side, z: c.z - sa * back + ca * side };
-      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p, world.factions[0].mainFront));
+      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p));
       const lat = (i - 5.5) * FORMATION.infantry.lateralM;
       const q = { x: c.x + ca * fwd - sa * lat, z: c.z + sa * fwd + ca * lat };
       slots.push(nav.nearestPassable(q, 30) ?? q);
@@ -483,28 +464,11 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
 describe('5.1 stationary piles (seed 7 map, shipped army scale)', () => {
   const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: GAME_SCALE });
   const world = match.world;
-  const gapFloor = (u: Unit, p: V2, q: V2): number => formationOf(u).minGapM * Math.min(townMul(world, p), townMul(world, q));
-
-  it('rear guards posted at one route point by the capital stand spread, not on one spot', () => {
-    const hq = world.hqPos(1);
-    const post = world.nav(false, 35).nearestPassable({ x: hq.x + 60, z: hq.z + 60 }, 60)!;
-    const guards = Array.from({ length: 10 }, (_, k) => world.spawnUnit(1, 'infantry', world.nav(false, 35).nearestPassable({ x: post.x + (k % 4) * 3, z: post.z + 30 + Math.floor(k / 4) * 3 }, 30)!, world.factions[1].mainFront));
-    for (const g of guards) { g.opRole = 'rearguard'; g.opTarget = { ...post }; }
-    for (const g of guards) {
-      world.spatial.rebuild(world.aliveUnits);
-      thinkRearGuard(world, g);
-    }
-    const at = guards.map((g) => g.dest ?? g.pos);
-    let close = 0;
-    for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) if (dist(at[i], at[j]) < gapFloor(guards[i], at[i], at[j]) - 1e-6) close++;
-    expect(close).toBe(0);
-    for (const g of guards) g.hp = 0;
-  });
 
   it('a truck unloads at its spread supply spot, not 35 m short of it where the convoy piles', () => {
     const exit = world.cityOf(0).exit;
     const nav = world.navFor({ def: data.units.get('supply_truck')! } as Unit);
-    const t = world.spawnUnit(0, 'supply_truck', nav.nearestPassable(exit, 40)!, world.factions[0].mainFront);
+    const t = world.spawnUnit(0, 'supply_truck', nav.nearestPassable(exit, 40)!);
     t.cargo = 30;
     t.truckState = 'out';
     t.truckDest = nav.nearestPassable({ x: t.pos.x + 150, z: t.pos.z }, 40)!;
@@ -521,45 +485,21 @@ describe('5.1 stationary piles (seed 7 map, shipped army scale)', () => {
   });
 
   it('a holding squad that walked onto the objective takes cover by its own slot, not by the objective centre', () => {
-    const f = world.factions[2];
-    const s = f.fronts[0];
     // Beside a house (cover near the objective centre) far from every capital (no stock, no building duty).
     const far = (p: V2): boolean => world.factions.every((g) => dist(world.hqPos(g.id), p) > 700);
     const house = world.terrain.buildings.find((b) => b.kind === 'house' && far(b));
     expect(house).toBeDefined();
     const c = world.nav(false, 35).nearestPassable({ x: house!.x + 14, z: house!.z }, 30)!;
-    const u = world.spawnUnit(2, 'infantry', { ...c }, s.id);
-    s.posture = 'hold';
-    s.targetPos = { ...c };
+    const u = world.spawnUnit(2, 'infantry', { ...c });
     const slot = world.nav(false, 35).nearestPassable({ x: c.x + 80, z: c.z }, 30)!;
-    s.slots = { ...s.slots, [u.id]: slot };
+    u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...slot }, b: { ...slot }, depthM: 40 }, facing: 0, revision: 1 };
     u.behavior = 'advance';
     u.ammo = 1;
     u.rearmAt = Infinity; // full; no top-up trip at the capital's stock
     world.spatial.rebuild(world.aliveUnits);
     thinkUnit(world, u);
-    expect(u.status).toBe('status.holding');
+    expect(u.status).toBe('status.positioning');
     expect(u.dest).not.toBeNull();
     expect(dist(u.dest!, slot)).toBeLessThanOrEqual(formationOf(u).minGapM / 2 + 1);
-  });
-});
-
-describe('5.1 line slot order is held between front thinks (frontslots.stableAlong)', () => {
-  it('squads walking up from behind keep their place in the line; a newcomer is inserted where it stands', () => {
-    const s = { slots: {} } as unknown as Front;
-    const seg = Array.from({ length: 40 }, (_, k) => ({ x: k * 10, z: 0 }));
-    const mk = (id: number, x: number, z: number): Unit => ({ id, pos: { x, z }, def: { id: 'infantry', kind: 'infantry' } } as unknown as Unit);
-    const units = [mk(1, 50, -300), mk(2, 60, -310), mk(3, 300, -305), mk(4, 120, -320)];
-    const first = stableAlong(s, 0, units, seg).map((u) => u.id);
-    // They walk diagonally: by position along the segment the order would now differ.
-    const walked = [mk(1, 250, -100), mk(2, 40, -120), mk(3, 90, -90), mk(4, 380, -150)];
-    expect(orderAlong(walked, seg).map((u) => u.id)).not.toEqual(first);
-    expect(stableAlong(s, 0, walked, seg).map((u) => u.id)).toEqual(first);
-    // A newcomer at the far right end goes last; one that left is dropped.
-    const next = stableAlong(s, 0, [...walked.filter((u) => u.id !== 2), mk(9, 395, -10)], seg).map((u) => u.id);
-    expect(next).toEqual([...first.filter((id) => id !== 2), 9]);
-    // A new line (ends moved): laid out afresh by position.
-    const seg2 = seg.map((p) => ({ x: p.x, z: p.z + 500 }));
-    expect(stableAlong(s, 0, walked, seg2).map((u) => u.id)).toEqual(orderAlong(walked, seg2).map((u) => u.id));
   });
 });

@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
+import { type BattleGroup } from '../src/sim/groups/contracts';
 import { contractLine, insideLine, layOnLine } from '../src/sim/groups/contractLine';
 import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
 import { FORCE, type Stretch } from '../src/sim/groups/forcePlan';
@@ -23,19 +23,17 @@ const places: LabPlace[] = [
 const map = labMap({ id: 'lab_raid60', width: 6000, depth: 3000, capitals: [{ x: 60, z: 1500 }, { x: 5940, z: 1500 }], places, roads: [[{ x: 60, z: 1500 }, { x: 5940, z: 1500 }]], rivers: [] });
 let match: Match;
 let world: World;
-const body = (owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = world.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, world.factions[owner].fronts[0].id, {}); u.ammo = 1; return u; });
+const body = (owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = world.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, {}); u.ammo = 1; return u; });
 const second = (): void => { world.tick += world.tickHz; world.spatial.rebuild(world.aliveUnits); };
 const line: Stretch[] = [0, 1, 2].map((i) => ({ id: i + 1, area: { a: { x: 2250, z: i * 1000 }, b: { x: 2250, z: i * 1000 + 1000 }, depthM: 200 }, facing: 0, enemy: 0, floor: 100, hold: 100, threat: 0 }));
 const worth = (g: BattleGroup): number => g.members.length * 80;
 const see = (p: V2): void => { world.visibleTo[0].add(world.aliveUnits.find((u) => dist(u.pos, p) < 1)!.id); };
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   match = emptyMatch(data, map, places, 1, 900, 1);
   world = match.world;
   (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
 });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 const troops = (n: number): readonly BattleGroup[] => {
   for (let i = 0; i < n; i++) body(0, 'infantry', { x: 1900, z: 60 + (i * 2800) / n }, 10);

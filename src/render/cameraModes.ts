@@ -3,14 +3,14 @@ import { HeatGrid, type Hotspot } from './battleHeat';
 
 /**
  * 3.0 camera modes (V30_SPEC §4): free (the 2.x camera), orbit (slow turntable around the
- * view centre), follow (ride behind a unit or a front), battle (auto-directed: frames the hottest
+ * view centre), follow (ride behind a unit or a battle group), battle (auto-directed: frames the hottest
  * fight and cuts every 12–20 s through a dip to black) and overview (whole map, the previous view
  * remembered). Pure logic over a small rig / world interface so it is testable without WebGL.
  */
 export type CameraMode = 'free' | 'orbit' | 'follow' | 'battle' | 'overview';
 export const CAMERA_MODES: readonly CameraMode[] = ['free', 'orbit', 'follow', 'battle', 'overview'];
 
-export type FollowRef = { readonly kind: 'unit'; readonly id: number } | { readonly kind: 'front'; readonly faction: number; readonly id: number }
+export type FollowRef = { readonly kind: 'unit'; readonly id: number }
   /** 6.0 a battle group: its centre, looking the way its task faces. */
   | { readonly kind: 'group'; readonly faction: number; readonly id: number };
 
@@ -40,7 +40,7 @@ export interface CamRig {
 export interface CamWorld {
   readonly terrain: { readonly width: number; readonly depth: number };
   unitAlive(id: number): { readonly pos: P2; readonly heading: number } | null | undefined;
-  readonly factions: readonly { readonly fronts: readonly { readonly id: number; readonly front: P2; readonly facing: number }[]; readonly groups?: { readonly list: readonly { readonly id: number; readonly centre: P2; readonly task: { readonly facing: number } | null }[] } }[];
+  readonly factions: readonly { readonly groups?: { readonly list: readonly { readonly id: number; readonly centre: P2; readonly task: { readonly facing: number } | null }[] } }[];
 }
 
 /** Tuning (render only). */
@@ -51,7 +51,7 @@ export const CAM = {
   normalEaseRate: 10,
   orbitSpin: 0.09,
   followUnit: { zoom: 3, elevation: 38, rate: 4, yawRate: 1.6 },
-  followFront: { zoom: 1.5, elevation: 42, rate: 1.2, yawRate: 0.6 },
+  followGroup: { zoom: 1.5, elevation: 42, rate: 1.2, yawRate: 0.6 },
   overview: { elevation: 70 },
   battle: { minShot: 12, maxShot: 20, fadeLead: 0.45, dipHold: 0.15, retry: 3, zoomMin: 1.7, zoomMax: 2.6, elevMin: 35, elevMax: 41 },
 } as const;
@@ -236,7 +236,7 @@ export class CameraModes {
     r.easeRate = mode === 'free' ? CAM.normalEaseRate : CAM.glideEaseRate;
     if (mode === 'follow' && this.followRef) {
       const ref = this.followRef;
-      const cfg = ref.kind === 'unit' ? CAM.followUnit : CAM.followFront;
+      const cfg = ref.kind === 'unit' ? CAM.followUnit : CAM.followGroup;
       r.followRate = cfg.rate;
       r.follow = () => this.followPoint(ref);
       r.setZoom(cfg.zoom);
@@ -251,12 +251,8 @@ export class CameraModes {
       const u = this.world.unitAlive(ref.id);
       return u ? { x: u.pos.x, z: u.pos.z, heading: u.heading } : null;
     }
-    if (ref.kind === 'group') {
-      const g = this.world.factions[ref.faction]?.groups?.list.find((x) => x.id === ref.id);
-      return g ? { x: g.centre.x, z: g.centre.z, heading: g.task?.facing ?? 0 } : null;
-    }
-    const s = this.world.factions[ref.faction]?.fronts.find((f) => f.id === ref.id);
-    return s ? { x: s.front.x, z: s.front.z, heading: s.facing } : null;
+    const g = this.world.factions[ref.faction]?.groups?.list.find((x) => x.id === ref.id);
+    return g ? { x: g.centre.x, z: g.centre.z, heading: g.task?.facing ?? 0 } : null;
   }
 
   /** Move the view centre (the modes' own moves are not mistaken for a UI jump). */
@@ -319,11 +315,11 @@ export class CameraModes {
     const ref = this.followRef;
     const p = ref ? this.followPoint(ref) : null;
     if (!ref || !p) {
-      // The unit died or the front closed: hold the last view in free mode.
+      // The unit died or the group was dissolved: hold the last view in free mode.
       this.switchTo('free');
       return;
     }
-    const cfg = ref.kind === 'unit' ? CAM.followUnit : CAM.followFront;
+    const cfg = ref.kind === 'unit' ? CAM.followUnit : CAM.followGroup;
     // Ride behind: the followed heading points up the screen, smoothed so jitter never swings it.
     const goal = p.heading + Math.PI;
     const r = this.rig;

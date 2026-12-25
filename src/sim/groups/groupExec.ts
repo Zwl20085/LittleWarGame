@@ -14,7 +14,7 @@ import { groundVisionR } from '../vision';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupState, type GroupTask, HOLDING, type UnitPurpose, type UnitRole, type UnitTask } from './contracts';
+import { type Area, type BattleGroup, type GroupState, type GroupTask, HOLDING, type UnitPurpose, type UnitRole, type UnitTask } from './contracts';
 
 /**
  * 6.0 HOW A BATTLE GROUP CARRIES OUT ITS TASK (docs/ARCHITECTURE_6.md 3.1, 3.3; contracts.ts).
@@ -89,8 +89,6 @@ export interface ExecView {
   sees?(id: number, from: V2, area: Area): boolean;
   /** A covered place for member `id`, short of the area along `dir`, from which it SEES the area's middle ground (its own sight, not its range); null: none. Optional. */
   lookout?(id: number, area: Area, dir: number): V2 | null;
-  /** The foremost own fit infantry squad on the area, along `dir` (optional; null: none there). */
-  footOn?(owner: number, area: Area, dir: number): V2 | null;
   /** What stands on the area exactly (no circle around it): known enemy value, and the side's own fit fighting value of ALL its groups (optional: enemyOn and the group alone). */
   strength?(owner: number, area: Area): { foe: number; own: number };
   /** Known enemy value on the area and within `marginM` of it. */
@@ -152,9 +150,6 @@ export interface GroupExec {
   sweep?: boolean;
   /** Detachments to places: member -> the undefended place it walks into and stands on until it is ours. It is not missed by the body meanwhile. */
   detach?: Record<number, { pos: V2; r: number }>;
-  /** ONE BODY: where the lanes of a group without rifles (armour) may stand while the infantry on its strip is behind them: one ground
-   *  ahead of the foremost squad. Absent: no infantry on its strip, or it is not ahead. Not for an exploit task. */
-  pace?: Area;
   /** The base of fire STANDS (event): the lanes go then, not before. False: they wait at the assembly. */
   baseUp?: boolean;
   /** Base weapons that have COME INTO ACTION on this task (event, by member id): once set up with a known enemy in range and sight. The lanes wait for
@@ -547,7 +542,7 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
     // (the lanes go when the base stands)
     if (seat.role === 'assault' && x.baseUp === false && x.assembly) return { area: x.assembly, role: seat.role, purpose: 'standBy' };
     // (through: its lane of the ground it goes for, the second of a lane one ground behind the first)
-    if (seat.role === 'assault' && x.front) return { area: laneArea(x.pace ?? x.front, x.dir ?? task.facing, seat.lane, seat.of, (seat.rank ?? 0) * 2 * GROUP_EXEC.areaMinM, GROUP_EXEC.areaMinM), ...same };
+    if (seat.role === 'assault' && x.front) return { area: laneArea(x.front, x.dir ?? task.facing, seat.lane, seat.of, (seat.rank ?? 0) * 2 * GROUP_EXEC.areaMinM, GROUP_EXEC.areaMinM), ...same };
     if (seat.role === 'assault') return { area: aim ? place(aim, GROUP_EXEC.areaMinM) : laneArea(x.sweep ? task.area : targetOf(x, task), task.facing, seat.lane, seat.of, 0, task.area.depthM), ...same };
     // (the assault's own reserve clears what the lanes left behind them)
     if (seat.role === 'reserve' && seat.kind === 'squad' && x.hunt) return { area: place(x.hunt, GROUP_EXEC.areaMinM), role: 'reserve', purpose: 'take' };
@@ -1045,22 +1040,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         if (r1 !== undefined && ok(r1) && !ok(r0)) { x.seats[r1] = { ...x.seats[r1], rank: 0 }; if (r0 !== undefined) x.seats[r0] = { ...x.seats[r0], rank: 1 }; fresh = true; }
       }
       // the foremost lanes are through the ground they went for: on to the next point of the way; through the last, the attack is over
-      // (ONE body: a point of the way is taken by the group's rifles when it has any; its tanks go on to the next when the infantry holds
-      // this one, they do not take it alone and run ahead)
       const rank0 = assaultIds.filter((id) => !x!.seats[id].rank);
-      const rifles = rank0.filter((id) => x!.seats[id].kind === 'squad');
-      // (and a group without rifles goes at the pace of the infantry on its strip, from the go on: its lanes stand at most one ground ahead
-      // of the foremost squad there. Beyond the infantry it goes only with an exploit task.)
-      if (EXEC_RULES.oneBody && rifles.length === 0 && task.kind !== 'exploit' && view.footOn && ac) {
-        const d0 = x.dir ?? task.facing;
-        const from = x.origin ?? x.start ?? ac;
-        const foot = view.footOn(g.owner, { a: from, b: x.way![x.wp!], depthM: Math.max(lengthOf(x.front!) / 2, GROUP_EXEC.areaMaxM) }, d0);
-        const f0 = mid(x.front!);
-        const ahead = foot ? (f0.x - foot.x) * Math.cos(d0) + (f0.z - foot.z) * Math.sin(d0) - GROUP_EXEC.areaMaxM : 0;
-        const want = foot && ahead > 0 ? back(x.front!, d0, Math.ceil(ahead / GROUP_EXEC.areaMinM) * GROUP_EXEC.areaMinM, GROUP_EXEC.areaMinM) : null;
-        if (want ? !x.pace || dist(mid(want), mid(x.pace)) >= GROUP_EXEC.areaMinM : !!x.pace) { if (want) x.pace = want; else delete x.pace; fresh = true; }
-      } else if (x.pace) { delete x.pace; fresh = true; }
-      const fore = (EXEC_RULES.oneBody && rifles.length > 0 ? rifles : rank0).map((id) => view.member(id)).filter((m): m is Member => !!m && m.fit && !m.away);
+      const fore = rank0.map((id) => view.member(id)).filter((m): m is Member => !!m && m.fit && !m.away);
       const p = x.way![x.wp!];
       const dir = x.dir ?? task.facing;
       const past = fore.filter((m) => (m.pos.x - p.x) * Math.cos(dir) + (m.pos.z - p.z) * Math.sin(dir) >= -GROUP_EXEC.areaMinM && offStretch(m.pos, x!.front!) <= GROUP_EXEC.areaMaxM).length;
@@ -1230,12 +1211,6 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
  *  alone, and switches this off to measure the rule. */
 export const EXEC_RULES = {
   playerPresses: true,
-  /**
-   * ONE BODY (the group's rifles take the way-points, a group of armour alone goes at the pace of the infantry on its strip). OFF: with
-   * "base stands" it held 33 m on bt-e4 where either alone held 80 / 99 (12 seeds, .probe/6.0/breakthrough/split-by-step); out until the
-   * base of fire is right.
-   */
-  oneBody: false,
   /** BASE STANDS: the lanes wait at the assembly until the base of fire stands (decision 8 of 6.11). */
   baseStands: true,
   /**
@@ -1355,16 +1330,6 @@ export function worldView(world: World): ExecView {
       }
       return best;
     },
-    footOn(owner, area, dir) {
-      let best: V2 | null = null;
-      let bd = -Infinity;
-      for (const u of world.aliveUnits) {
-        if (u.owner !== owner || u.hp <= 0 || u.routing || u.def.id !== 'infantry' || !inArea(u.pos, area)) continue;
-        const d = u.pos.x * Math.cos(dir) + u.pos.z * Math.sin(dir);
-        if (d > bd) { bd = d; best = { x: u.pos.x, z: u.pos.z }; }
-      }
-      return best;
-    },
     strength(owner, area) {
       let foe = 0;
       let own = 0;
@@ -1404,11 +1369,10 @@ export function worldView(world: World): ExecView {
 }
 
 /** A group on the march crosses a river as one party: men, towed pieces, vehicles (crossingArbiter.GROUP_PARTY). */
-const partyOf = (u: Unit): number | null => (COMMAND6_AB.on ? u.order6?.groupId ?? null : null);
+const partyOf = (u: Unit): number | null => u.order6?.groupId ?? null;
 
-/** The groups of one side look at their tasks (the caller sets the rate; nothing here depends on it). No-op while COMMAND6_AB is off. */
+/** The groups of one side look at their tasks (the caller sets the rate; nothing here depends on it). */
 export function stepGroups(world: World, groups: readonly BattleGroup[]): void {
-  if (!COMMAND6_AB.on) return;
   GROUP_PARTY.of = partyOf;
   const view = worldView(world);
   for (const g of groups) execGroup(view, g);
@@ -1416,7 +1380,7 @@ export function stepGroups(world: World, groups: readonly BattleGroup[]): void {
 
 /** What its group asks of a unit now; null: no group task (or the structure is off). */
 export function unitTaskOf(world: World, unitId: number): UnitTask | null {
-  return COMMAND6_AB.on ? world.units.get(unitId)?.order6 ?? null : null;
+  return world.units.get(unitId)?.order6 ?? null;
 }
 
 /** A unit stands: a crew weapon set up, and settled at the place it chose; or it has given up getting there. */

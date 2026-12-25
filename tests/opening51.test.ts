@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { loadGameData } from '../src/data';
 import { capitalTownRadius } from '../src/sim/capitalGates';
 import { DISPERSE, formationOf } from '../src/sim/formationTable';
@@ -112,18 +113,17 @@ describe('5.1 opening deployment', () => {
     expect(c.disc).toBeLessThanOrEqual(DISC_MAX);
   });
 
-  it('each front starts on its own field: the fronts\' infantry centroids stand apart', () => {
+  it('each battle group of foot starts on ground of its own: the centres stand apart', () => {
     const w = makeMatch(7).world;
     for (const f of w.factions) {
-      const cents = f.fronts.map((s) => {
-        const us = mobileOf(w, f.id).filter((u) => u.frontId === s.id && u.def.id === 'infantry');
-        return { x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length };
-      });
+      thinkGroups(w, f);
+      const cents = groupsOf(w, f.id).filter((g) => g.kind === 'infantry').map((g) => g.centre);
+      expect(cents.length).toBeGreaterThan(1);
       for (let i = 0; i < cents.length; i++) for (let j = i + 1; j < cents.length; j++) expect(dist(cents[i], cents[j])).toBeGreaterThan(80);
     }
   });
 
-  it('first 60 s: the fronts step off without one crowded gate', () => {
+  it('first 60 s: the army steps off without one crowded gate', () => {
     const m = makeMatch(7);
     const w = m.world;
     let worstDisc = 0;

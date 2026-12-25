@@ -1,7 +1,7 @@
 import type { Faction } from '../types';
 import type { World } from '../world';
 import { groupsOf, GROUPS } from './battleGroups';
-import { COMMAND6_AB, type BattleGroup, type GroupKind } from './contracts';
+import type { BattleGroup, GroupKind } from './contracts';
 
 /**
  * 6.0 WHAT AN AI SIDE BUILDS (docs/ARCHITECTURE_6.md 3.1, 5): the demand of its battle groups, not a fixed mix.
@@ -20,7 +20,6 @@ import { COMMAND6_AB, type BattleGroup, type GroupKind } from './contracts';
  * It says only HOW MUCH of each slot is wanted. Which type fills a slot (light, medium, heavy tank) stays with the
  * side's weights (doctrine, personality, the enemy's mix), and unlock times, caps, pauses, places, prices and the
  * spending scheduler stay in production.ts. THE PLAYER's side is never touched: his shares, caps and queue are his.
- * Runs only when COMMAND6_AB.on. Reads no Front.
  */
 export const PRODUCTION6 = {
   /** Infantry groups for each armour group, armour groups for each battery. */
@@ -119,7 +118,7 @@ const SLOTS: ReadonlySet<string> = new Set((['infantry', 'armour', 'artillery'] 
  * types share as their own weights do.
  */
 export function groupShares(world: World, f: Faction, weights: ReadonlyMap<string, number>): Map<string, number> | null {
-  if (!COMMAND6_AB.on || f.isPlayer) return null;
+  if (f.isPlayer) return null;
   const groups = groupsOf(world, f.id);
   if (groups.length === 0) return null;
   const ordered: Record<string, number> = {};

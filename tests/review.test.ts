@@ -18,9 +18,8 @@ import type { TransportJob } from '../src/sim/transportstate';
 import type { ManualTask } from '../src/sim/types';
 import { selectTarget } from '../src/sim/combat';
 import { infiltrationReports, rearDeep, rearDepth, reportInfiltrators } from '../src/sim/infiltration';
-import { picketGap, picketSlots } from '../src/sim/pickets';
 import { holdsLine } from '../src/sim/zoc';
-import { dist, headingTo, type V2 } from '../src/sim/vec';
+import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
 /** Code-review fixes (WP-REV): one regression test per finding where a unit test is feasible. */
@@ -62,18 +61,18 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
     f.m = 1e5;
     // The starting engineers are kept out of it (manual) so the test controls who is free.
     for (const u of w.units.values()) if (u.owner === 2 && u.def.id === 'engineer') u.manual = HOLD;
-    const builder = w.spawnUnit(2, 'engineer', a, 0);
+    const builder = w.spawnUnit(2, 'engineer', a);
     assignJob(w, builder, { id: 987654 });
     const res = startRoadJob(w, 2, a, b);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     transportSecond(w);
     expect(res.job.worker).toBe(-1);
-    const spare = w.spawnUnit(2, 'engineer', { x: a.x + 5, z: a.z }, 0);
-    expect(freeHand(f, spare, w)).toBe(true);
+    const spare = w.spawnUnit(2, 'engineer', { x: a.x + 5, z: a.z });
+    expect(freeHand(w, spare)).toBe(true);
     transportSecond(w);
     expect(res.job.worker).toBe(spare.id);
-    expect(freeHand(f, spare, w)).toBe(false);
+    expect(freeHand(w, spare)).toBe(false);
     dropJob(builder);
     builder.manual = HOLD;
   });
@@ -82,7 +81,7 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
     const w = match.world;
     const job = w.transport!.jobs.find((j) => j.owner === 2) as TransportJob;
     const first = w.units.get(job.worker)!;
-    const other = w.spawnUnit(2, 'engineer', jobFront(job), 0);
+    const other = w.spawnUnit(2, 'engineer', jobFront(job));
     first.manual = HOLD;
     seconds(w, 30);
     expect(job.worker).toBe(first.id);
@@ -109,58 +108,14 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
   });
 });
 
-describe('review MED 12: pickets drop the vacated slot from coverage', () => {
-  it('a point covered only by the squad that just left is filled by another picket', () => {
-    const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
-    const w = match.world;
-    const f = w.factions[0];
-    const s = f.fronts[0];
-    const r = w.data.rules.infiltration;
-    const half = picketGap(r, 0) / 2;
-    const nav = w.nav(false, 35);
-    const hq = w.hqPos(0);
-    // A spot well away from the capital with passable ground along the line on both sides.
-    let p: V2 | null = null;
-    let dir = { x: 1, z: 0 };
-    for (let x = 400; x < w.terrain.width - 400 && !p; x += 100) for (let z = 400; z < w.terrain.depth - 400 && !p; z += 100) {
-      const q = { x, z };
-      if (dist(q, hq) < 900) continue;
-      const along = headingTo(hq, q) + Math.PI / 2;
-      const d = { x: Math.cos(along), z: Math.sin(along) };
-      const ok = [-120, 0, 100, 600].every((k) => nav.passable({ x: q.x + d.x * k, z: q.z + d.z * k }));
-      if (ok) { p = q; dir = d; }
-    }
-    expect(p).not.toBeNull();
-    const pt = (k: number): V2 => ({ x: p!.x + dir.x * k, z: p!.z + dir.z * k });
-    // Line far end first, then the near point (0.8 half-gap from the cluster's front squad).
-    const far = pt(600);
-    const near = pt(0.8 * half);
-    const seg = [far, near];
-    s.segment = seg;
-    s.line = null;
-    s.mode = 'hold';
-    s.op = 'frontal';
-    s.opPhase = '';
-    s.tier = 0;
-    // One squad at 0 and four at −0.9 half-gap: all redundant; the front one goes to the far point.
-    const liners = [0, -0.9, -0.9, -0.9, -0.9].map((k) => w.spawnUnit(0, 'infantry', pt(k * half), s.id));
-    const slots: Record<number, V2> = {};
-    for (const u of liners) slots[u.id] = { ...u.pos };
-    const out = picketSlots(w, f, s, liners, slots, seg, liners.length);
-    const finals = liners.map((u) => out[u.id]);
-    expect(Math.min(...finals.map((q) => dist(q, far)))).toBeLessThanOrEqual(half);
-    expect(Math.min(...finals.map((q) => dist(q, near)))).toBeLessThanOrEqual(half);
-  }, 120_000);
-});
-
 describe('review MED 4: train riders hold no line and are not targets', () => {
   it('holdsLine and selectTarget skip a unit aboard a train', () => {
     const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
     const w = match.world;
     const nav = w.nav(false, 35);
     const p = nav.nearestPassable({ x: w.terrain.width / 2, z: w.terrain.depth / 2 }, 400)!;
-    const shooter = w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id);
-    const rider = w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: p.x + 60, z: p.z }, 30) ?? { x: p.x + 60, z: p.z }, w.factions[1].fronts[0].id);
+    const shooter = w.spawnUnit(0, 'infantry', p);
+    const rider = w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: p.x + 60, z: p.z }, 30) ?? { x: p.x + 60, z: p.z });
     rider.behavior = 'advance';
     expect(holdsLine(rider)).toBe(true);
     w.spatial.rebuild(w.aliveUnits);
@@ -198,7 +153,7 @@ describe('review MED 6: AI road links try every candidate and remember failures'
     expect(blocker.ok).toBe(true);
     const f = w.factions[1];
     f.m = 1e5;
-    w.spawnUnit(1, 'engineer', hq, 0);
+    w.spawnUnit(1, 'engineer', hq);
     w.tick += w.tickHz * 10;
     thinkTransport(w, f, sites);
     const mine = st.jobs.filter((j) => j.owner === 1);
@@ -325,7 +280,7 @@ describe('review HIGH 2: zones and trains respect the observer\'s fog', () => {
     w.transport!.trains.push(train);
     expect(makeSnapshot(match, cur, 0).transport!.trains.length / TRAIN_STRIDE).toBe(0);
     // A scout of faction 0 next to it: zone and train visible, the train's riders not.
-    const scout = w.spawnUnit(0, 'infantry', { x: far.x + 20, z: far.z }, w.factions[0].fronts[0].id);
+    const scout = w.spawnUnit(0, 'infantry', { x: far.x + 20, z: far.z });
     const seen = makeSnapshot(match, cur, 0);
     expect(seen.econZones.find((z) => z.id === zone.id)?.level).toBe(1);
     const tr = seen.transport!.trains;
@@ -390,7 +345,7 @@ describe('review MED 9: rear reports merge clusters only within the cluster radi
     expect(pa).not.toBeNull();
     const raid = (p: V2): void => {
       for (let i = 0; i < 3; i++) {
-        const u = w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: p.x + i * 8, z: p.z }, 30) ?? p, w.factions[1].fronts[0].id);
+        const u = w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: p.x + i * 8, z: p.z }, 30) ?? p);
         u.manual = { type: 'hold', pos: { ...u.pos } };
       }
     };

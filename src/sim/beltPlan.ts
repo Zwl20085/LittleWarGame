@@ -1,16 +1,16 @@
-import { COMMAND6_AB, HOLDING } from './groups/contracts';
+import { HOLDING } from './groups/contracts';
 import { inArea } from './groups/groupExec';
 import type { BeltClass, BeltRules } from '../data/types';
 import { beltLines, type BeltLine } from './beltLines';
 import { sectionJob, type Taken } from './beltSites';
 import { beltRules, isBuiltIn, levelOf, repairable } from './beltTable';
 import { trySpend } from './economy';
-import { assignBuilders, freeHand } from './fortplans';
+import { askLabour } from './fortplans';
 import { HOME } from './commandTable';
 import { availableM } from './production';
 import { enemyNear, STRUCT, structureDef, type StructureKind } from './structures';
 import { Ground } from './terrain';
-import type { Faction, Fort, Unit } from './types';
+import type { Faction, Fort } from './types';
 import { dist } from './vec';
 import { segDist } from './works';
 import { startUpgrade, TIERS } from './worksTiers';
@@ -29,12 +29,6 @@ const spentM = new WeakMap<Faction, number>();
 export const beltSpentM = (f: Faction): number => spentM.get(f) ?? 0;
 
 const quiet = (world: World, f: Faction, site: Fort): boolean => !enemyNear(world, f.id, site.pos, STRUCT.noBuildEnemyM);
-
-function engineersFor(world: World, f: Faction, site: Fort): Unit[] {
-  return world.unitsOf(f.id)
-    .filter((u) => u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, site.pos) < TIERS.poolR)
-    .sort((a, b) => dist(a.pos, site.pos) - dist(b.pos, site.pos) || a.id - b.id);
-}
 
 /** Built-in works under (re)construction and damaged parts of belts, worst first. */
 export function beltRepairs(world: World, f: Faction): Fort[] {
@@ -67,8 +61,7 @@ export function beltClass(world: World, f: Faction, r: BeltRules, line: BeltLine
   if (dist(line.mid, world.hqPos(f.id)) <= HOME.worksRadiusM + 100) return 'capital';
   if (f.zones.some((z) => !z.cancelled && segDist(line.mid, z.a, z.b) <= TIERS.zoneWorkM)) return 'zone';
   // (6.0 command structure: a line some group holds; before it, one near a front)
-  const held = COMMAND6_AB.on ? (f.groups?.list ?? []).some((g) => g.task && HOLDING.has(g.task.kind) && g.task.kind !== 'garrison' && inArea(line.mid, g.task.area))
-    : f.fronts.some((s) => dist(s.front, line.mid) <= r.ai.active_front_m);
+  const held = (f.groups?.list ?? []).some((g) => g.task && HOLDING.has(g.task.kind) && g.task.kind !== 'garrison' && inArea(line.mid, g.task.area));
   if (!held) return null;
   return facesWater(world, r, line) ? 'crossing' : 'front';
 }
@@ -142,7 +135,7 @@ export function planBelts(world: World, f: Faction): void {
   if (!r || !f.alive) return;
   rebuildRuins(world, f, r);
   for (const site of beltRepairs(world, f).slice(0, r.repair.max_open)) {
-    if (quiet(world, f, site)) assignBuilders(world, [site], () => engineersFor(world, f, site), 'front');
+    if (quiet(world, f, site)) askLabour(world, [site]);
   }
   const open = world.forts.filter((w) => w.owner === f.id && w.kind === 'trench' && w.hp > 0 && w.upgrade).length;
   const lines = beltLines(world, f.id);

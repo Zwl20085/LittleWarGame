@@ -37,7 +37,7 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
       const back = back0 + Math.floor(i / 4) * g;
       const side = ((i % 4) - 1.5) * g;
       const p = { x: br.x - ca * back - sa * side, z: br.z - sa * back + ca * side };
-      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p, world.factions[0].mainFront));
+      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p));
       const lat = (i - 5.5) * FORMATION.infantry.lateralM;
       const q = { x: br.x + ca * 160 - sa * lat, z: br.z + sa * 160 + ca * lat };
       slots.push(nav.nearestPassable(q, 30) ?? q);
@@ -99,13 +99,13 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
     const az = Math.sin(a.angle);
     const start = nav.nearestPassable({ x: a.x - ax * 400, z: a.z - az * 400 }, 40)!;
     const goal = nav.nearestPassable({ x: a.x + ax * 400, z: a.z + az * 400 }, 40)!;
-    const u = world.spawnUnit(0, 'infantry', { ...start }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { ...start });
     const route = [{ x: a.x - ax * 30, z: a.z - az * 30 }, { x: a.x + ax * 30, z: a.z + az * 30 }, goal];
     world.spatial.rebuild(world.aliveUnits);
     expect(chooseBridge(world, u, route, goal)).toBeNull();
     // Twelve squads queued at deck A, all on a route.
     const queue = Array.from({ length: 12 }, (_, k) => {
-      const q = world.spawnUnit(0, 'infantry', nav.nearestPassable({ x: a.x - ax * (20 + 8 * k), z: a.z - az * (20 + 8 * k) }, 20)!, world.factions[0].mainFront);
+      const q = world.spawnUnit(0, 'infantry', nav.nearestPassable({ x: a.x - ax * (20 + 8 * k), z: a.z - az * (20 + 8 * k) }, 20)!);
       q.path = [goal];
       q.pathIdx = 0;
       return q;

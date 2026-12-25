@@ -5,7 +5,6 @@ import { CROSSING } from '../src/sim/crossingTable';
 import { crossingQueues, dispatchCap, mayDispatch, TRAFFIC, TRAFFIC_AB, trafficHeld, truckWait } from '../src/sim/crossingTraffic';
 import { ARBITER, capacityOf } from '../src/sim/crossingArbiter';
 import { BRIDGE_CHOICE } from '../src/sim/corridor';
-import { frontById } from '../src/sim/frontref';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
 import { STORM_GATE } from '../src/sim/stormGate';
@@ -42,7 +41,7 @@ const over = (u: Unit): boolean => along(u.pos) > b.length / 2 + 5;
 function truck(backM: number, lat = 0): Unit {
   const nav = w.nav(true, 22);
   const p = nav.nearestPassable(ax(-b.length / 2 - backM, lat), 40) ?? ax(-b.length / 2 - backM, lat);
-  const u = w.spawnUnit(0, 'supply_truck', p, w.factions[0].mainFront);
+  const u = w.spawnUnit(0, 'supply_truck', p);
   u.truckState = 'out';
   u.cargo = 20;
   return u;
@@ -117,7 +116,7 @@ describe('6.0 crossing traffic', () => {
     const us: Unit[] = Array.from({ length: 30 }, (_, k) => truck(320 + Math.floor(k / 4) * 16, ((k % 4) - 1.5) * 12));
     for (let i = 0; i < 300 * w.tickHz && us.filter((u) => trafficHeld(u) && u.path.length === 0).length < 5; i++) step(us, dest, i);
     expect(us.filter((u) => trafficHeld(u)).length).toBeGreaterThanOrEqual(5);
-    const tank = w.spawnUnit(0, 'medium_tank', ax(-b.length / 2 - 140), w.factions[0].mainFront);
+    const tank = w.spawnUnit(0, 'medium_tank', ax(-b.length / 2 - 140));
     us.push(tank);
     // Let the gate see it (TRAFFIC.lookTicks), then: no truck leaves the holding area until the tank is over.
     for (let i = 0; i < 2 * TRAFFIC.lookTicks; i++) step(us, dest, i);
@@ -161,7 +160,7 @@ describe('6.0 crossing traffic', () => {
     w.tick += Math.ceil((TRAFFIC.dispatchRetryS + 1) * w.tickHz);
     const t = truck(420);
     t.truckState = 'load';
-    const foe = w.spawnUnit(1, 'infantry', ax(b.length / 2 + 80), w.factions[1].mainFront);
+    const foe = w.spawnUnit(1, 'infantry', ax(b.length / 2 + 80));
     w.spatial.rebuild(w.aliveUnits);
     expect(w.knows(0, foe)).toBe(true);
     expect(mayDispatch(w, t, dest)).toBe(false);
@@ -176,11 +175,9 @@ describe('6.0 crossing traffic', () => {
 
   it('a truck on its way to a contested crossing parks in the holding area and hands over there (convoy.ts)', () => {
     const dest = goal();
-    const front = frontById(w.factions[0], w.factions[0].mainFront)!;
-    front.front = { ...dest };
     const t = truck(TRAFFIC.holdBackM + 15);
     t.truckDest = { ...dest };
-    w.spawnUnit(1, 'infantry', ax(b.length / 2 + 80), w.factions[1].mainFront);
+    w.spawnUnit(1, 'infantry', ax(b.length / 2 + 80));
     w.spatial.rebuild(w.aliveUnits);
     moveTo(w, t, dest, true);
     for (let i = 0; i < 40 * w.tickHz && t.truckState === 'out'; i++) {

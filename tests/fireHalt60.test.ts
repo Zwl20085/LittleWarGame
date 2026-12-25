@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { COMMAND6_AB, type UnitTask } from '../src/sim/groups/contracts';
+import { type UnitTask } from '../src/sim/groups/contracts';
 import { ASSAULT } from '../src/sim/squadTable';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -20,8 +20,7 @@ const dummy = (x: number, z = 0): Unit => { const t = squad(f, 1, 'infantry', at
 /** Shots of `u` on the move at a target farther than the last rush. */
 const walking = (u: Unit): number => f.shots.filter((s) => s.u === u && s.moving && s.target && dist(s.target.pos, u.pos) > ASSAULT.startM + 5).length;
 
-beforeEach(() => { COMMAND6_AB.on = true; clear(f); });
-afterEach(() => { COMMAND6_AB.on = false; });
+beforeEach(() => { clear(f); });
 
 describe('6.0 halt to fire', () => {
   it('out of range it closes first, without firing; then it stands and fires, and keeps its task', () => {

@@ -3,14 +3,13 @@ import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import type { FrontInfo } from '../src/sim/frontai';
-import type { Front, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import { TACTICS } from '../src/sim/tacticsTable';
 import { heightAdvantageAt } from '../src/sim/tacticsHeight';
 
 /**
- * 5.1 tactics: howitzers and mortars on heights (tacticsHeight wide posts and local heights,
- * tacticsCrew walks, behaviorCrew.thinkArtillery). Split out of tactics.test.ts (file size); the
+ * 5.1 tactics: howitzers and mortars on heights (tacticsHeight wide posts and local heights). Split out of tactics.test.ts (file size); the
  * same fixture: generated map seed 7, starting armies removed, a minute between cases.
  */
 const data = loadGameData();
@@ -22,8 +21,6 @@ w.tick = 20 * 200; // t = 200 s: timers start well clear of zero
 const crewNav = w.nav(false, data.units.get('howitzer')!.maxSlopeDeg);
 const crewHome = crewNav.regionFrom(w.cityOf(0).exit);
 const crewGround = (x: number, z: number): boolean => crewNav.regionAt({ x, z }) === crewHome;
-/** 6.0: a post is ground the gun can reach from where it stands (tacticsHeight.standable asks standPoint): the order goes to the post itself. */
-const walkGoal = (_u: Unit, post: V2): V2 => post;
 
 const mine: Unit[] = [];
 function place(u: Unit, p: V2): Unit {
@@ -35,9 +32,7 @@ function place(u: Unit, p: V2): Unit {
   w.spatial.rebuild(mine);
   return u;
 }
-const spawn = (owner: number, id: string, p: V2): Unit => place(w.spawnUnit(owner, id, p, 0), p);
-const shoot = (u: Unit, supp = 0): void => { u.lastSuppressedAt = w.time - 0.5; u.suppression = supp; };
-const front = (over: Partial<Front> = {}): Front => ({ ...w.factions[0].fronts[0], slots: {}, posture: 'hold', ...over } as Front);
+const spawn = (owner: number, id: string, p: V2): Unit => place(w.spawnUnit(owner, id, p), p);
 /** Fake enemy-distance grid: every point `d` metres from enemy ground. */
 const fakeFrontInfo = (f: number, d: number): void => {
   w.frontInfo[f] = { cells: [], enemyDist: new Float32Array([d]), nx: 1, nz: 1, cell: 1e6 } as FrontInfo;
@@ -53,43 +48,6 @@ beforeEach(() => {
 });
 
 describe('5.1 tactics: gun crews post on heights (wide search)', () => {
-  it('a battery 250 m in front of a hill ends on it, observing (opticsR > 0) and still in range; no churn on a 50 m line shift', async () => {
-    const { gunHeightPost } = await import('../src/sim/tacticsHeight');
-    const { artilleryOpticsR } = await import('../src/sim/vision');
-    const { visionRules } = await import('../src/sim/visionRules');
-    const v = visionRules(w.data.rules);
-    const optics = v.artillery.optics_m.howitzer;
-    // A hill top that clears the optics rule over the howitzer's optics ring.
-    let H: V2 | null = null;
-    let ha = -Infinity;
-    for (let x = 500; x < t.width - 500; x += 50) for (let z = 500; z < t.depth - 500; z += 50) {
-      if (t.groundAt(x, z) !== Ground.Open || t.buildingH(x, z) > 0 || !crewGround(x, z)) continue;
-      const a = heightAdvantageAt(w, x, z, optics);
-      if (a > ha) { ha = a; H = { x, z }; }
-    }
-    expect(ha).toBeGreaterThanOrEqual(v.artillery.min_advantage_m);
-    const how = spawn(0, 'howitzer', H!);
-    const range = how.primary!.range;
-    // The enemy 500 m from the hill; the usual post 250 m in front of the hill toward it.
-    let ok = false;
-    for (let i = 0; i < 16 && !ok; i++) {
-      const a = (i * Math.PI) / 8;
-      const base = { x: H!.x + Math.cos(a) * 250, z: H!.z + Math.sin(a) * 250 };
-      const enemy = { x: H!.x + Math.cos(a) * 500, z: H!.z + Math.sin(a) * 500 };
-      if (!t.inBounds(enemy.x, enemy.z) || !t.inBounds(base.x, base.z)) continue;
-      place(how, base);
-      const p = gunHeightPost(w, how, base, enemy, base);
-      if (!p) continue;
-      ok = true;
-      expect(artilleryOpticsR(v, 'howitzer', heightAdvantageAt(w, p.x, p.z, optics))).toBeGreaterThan(0);
-      expect(dist(p, enemy)).toBeLessThanOrEqual(range * TACTICS.gunInRangeK + 1e-6);
-      expect(dist(p, base)).toBeLessThanOrEqual(TACTICS.gunWideR + 1e-6);
-      // The front's fight point moves 50 m: the same post (no re-post churn).
-      const shifted = { x: base.x + 50, z: base.z };
-      expect(gunHeightPost(w, how, base, enemy, shifted)).toBe(p);
-    }
-    expect(ok).toBe(true);
-  });
   it('no height within reach: the usual post (null)', async () => {
     const { gunHeightPost } = await import('../src/sim/tacticsHeight');
     const { visionRules } = await import('../src/sim/visionRules');
@@ -129,44 +87,6 @@ describe('5.1 tactics: guns use their height posts', () => {
     }
     return 0;
   };
-
-  it('a gun walks to its height post before setting up; not under fire, not when the target would leave range, not too far', async () => {
-    const { gunHeightPost } = await import('../src/sim/tacticsHeight');
-    const { walkToHeight } = await import('../src/sim/tacticsCrew');
-    const H = await opticsHill('howitzer');
-    const a = bearing(H, 520);
-    const base = { x: H.x + Math.cos(a) * 250, z: H.z + Math.sin(a) * 250 };
-    const enemy = { x: H.x + Math.cos(a) * 500, z: H.z + Math.sin(a) * 500 };
-    const how = spawn(0, 'howitzer', base);
-    const p = gunHeightPost(w, how, base, enemy, base);
-    expect(p).not.toBeNull();
-    expect(walkToHeight(w, how, null)).toBe(true);
-    expect(how.status).toBe('status.toHeight');
-    expect(dist(how.dest!, walkGoal(how, p!))).toBeLessThan(5);
-    // Under fire: stays and fights where it is.
-    shoot(how, 5);
-    expect(walkToHeight(w, how, null)).toBe(false);
-    how.lastSuppressedAt = -1e9;
-    // Its target would be out of range from the post: fires from here.
-    const far = how.primary!.range + 80;
-    const foe = spawn(1, 'infantry', { x: p!.x + Math.cos(a) * far, z: p!.z + Math.sin(a) * far });
-    expect(dist(p!, foe.pos)).toBeGreaterThan(how.primary!.range * TACTICS.gunInRangeK);
-    expect(walkToHeight(w, how, foe)).toBe(false);
-    // On the post: nothing to do.
-    place(how, p!);
-    expect(walkToHeight(w, how, null)).toBe(false);
-  });
-
-  it('with no fight to deploy on, the battery still asks for a height post near its line-based post', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { gunPostOf } = await import('../src/sim/tacticsHeight');
-    const H = await opticsHill('howitzer');
-    const how = spawn(0, 'howitzer', H);
-    const s = front({ front: { x: H.x + 200, z: H.z }, targetPos: { x: H.x + 600, z: H.z }, op: '' as Front['op'] });
-    expect(gunPostOf(how)).toBeUndefined();
-    thinkArtillery(w, how, s);
-    expect(gunPostOf(how)).not.toBeUndefined();
-  });
 
   it('a mortar searches from a point nearer the enemy: it finds a height in range from a usual post out of range', async () => {
     const { gunHeightPost } = await import('../src/sim/tacticsHeight');
@@ -291,76 +211,6 @@ describe('5.1 tactics: guns use their height posts', () => {
     }
   });
 
-  it('shoot-and-scoot from a height post stays on the height and the post moves with the gun', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { gunPostOf } = await import('../src/sim/tacticsHeight');
-    const { unitSight } = await import('../src/sim/vision');
-    const { base, enemy, how, p } = await hillCase();
-    place(how, p);
-    how.setup = 'set';
-    how.salvos = 6;
-    const s = front({ front: base, targetPos: enemy, op: '' as Front['op'] });
-    thinkArtillery(w, how, s);
-    expect(how.status).toBe('status.relocating');
-    const q = gunPostOf(how)!;
-    expect(dist(q, p)).toBeGreaterThanOrEqual(TACTICS.gunScootMinM - 1e-6);
-    expect(dist(how.dest!, q)).toBeLessThan(25);
-    place(how, q);
-    expect(unitSight(w, how).opticsR).toBeGreaterThan(0);
-  });
-
-  it('6.0: a mortar with a target sets up where it stands; without the rule it walks on to its height post', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { ARTY_AIM_AB } = await import('../src/sim/artilleryAim');
-    const { adoptGunPost } = await import('../src/sim/tacticsHeight');
-    const { base, enemy, how } = await hillCase();
-    const run = (stay: boolean): string => {
-      ARTY_AIM_AB.stay = stay;
-      try {
-        const at = w.navFor(how).reachableNear(base, crewHome, 60)!;
-        const m = spawn(0, 'mortar', at);
-        const foe = spawn(1, 'infantry', { x: at.x + 200, z: at.z });
-        w.spatial.rebuild([...w.units.values()]);
-        w.visibleTo[0].add(foe.id);
-        adoptGunPost(w, m, { x: at.x + 60, z: at.z });
-        m.setup = 'packed';
-        thinkArtillery(w, m, front({ front: base, targetPos: enemy, op: '' as Front['op'] }));
-        expect(m.targetId).toBe(foe.id);
-        m.hp = 0;
-        foe.hp = 0;
-        return m.status;
-      } finally {
-        ARTY_AIM_AB.stay = false;
-      }
-    };
-    expect(run(true)).not.toBe('status.toHeight');
-    expect(run(false)).toBe('status.toHeight');
-  });
-
-  it('a gun set up off its height post with nothing to shoot packs and walks to the post', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { base, enemy, how, p } = await hillCase();
-    // 6.0: posts are ground the gun can reach (standable asks standPoint; the nearest height here was a cut-off top),
-    // so the post lies farther from `base`: the gun is set up within gunSetWalkMaxM of it, on the way there.
-    const k = Math.min(1, (TACTICS.gunSetWalkMaxM - 20) / dist(base, p));
-    place(how, w.navFor(how).reachableNear({ x: p.x + (base.x - p.x) * k, z: p.z + (base.z - p.z) * k }, crewHome, 40)!);
-    how.setup = 'set';
-    const s = front({ front: base, targetPos: enemy, op: '' as Front['op'] });
-    thinkArtillery(w, how, s);
-    expect(how.status).toBe('status.toHeight');
-  });
-
-  it('...but not from farther than gunSetWalkMaxM (it would lose its fire between targets for a long walk)', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { base, enemy, how, p, a } = await hillCase();
-    const far = TACTICS.gunSetWalkMaxM + 60;
-    place(how, { x: p.x - Math.cos(a) * far, z: p.z - Math.sin(a) * far });
-    how.setup = 'set';
-    const s = front({ front: base, targetPos: enemy, op: '' as Front['op'] });
-    thinkArtillery(w, how, s);
-    expect(how.status).not.toBe('status.toHeight');
-  });
-
   it('after the hold a post stays while enemy-held ground is within range x gunKeepRangeK, though the enemy mass drifted off', async () => {
     const { gunHeightPost } = await import('../src/sim/tacticsHeight');
     const { base, enemy, how, p, a } = await hillCase();
@@ -403,29 +253,8 @@ describe('5.1 tactics: guns use their height posts', () => {
     throw new Error('no low spot with a local height near the test hill');
   };
 
-  it('local height: an engaged gun without optics walks a short way to a height that keeps its target in range (once per gunRetryS)', async () => {
-    const { toLocalHeight } = await import('../src/sim/tacticsCrew');
-    const { gunPostOf } = await import('../src/sim/tacticsHeight');
-    const { unitSight } = await import('../src/sim/vision');
-    const { low, aim } = await belowHill();
-    const how = spawn(0, 'howitzer', low);
-    const foe = spawn(1, 'infantry', aim);
-    expect(unitSight(w, how).opticsR).toBe(0);
-    expect(toLocalHeight(w, how, foe)).toBe(true);
-    expect(how.status).toBe('status.toHeight');
-    const q = gunPostOf(how)!;
-    expect(dist(q, low)).toBeLessThanOrEqual(TACTICS.gunLocalR + 1e-6);
-    expect(dist(q, foe.pos)).toBeLessThanOrEqual(how.primary!.range * TACTICS.gunInRangeK + 1e-6);
-    place(how, q);
-    expect(unitSight(w, how).opticsR).toBeGreaterThan(0);
-    // Throttled: the same gun does not search again inside gunRetryS.
-    place(how, low);
-    expect(toLocalHeight(w, how, foe)).toBe(false);
-  });
-
-  it('local height: at most gunCloserM nearer enemy ground than where the gun stands (nearer heights off; on: down to gunNearGroundM); not under fire', async () => {
+  it('local height: at most gunCloserM nearer enemy ground than where the gun stands (nearer heights off; on: down to gunNearGroundM)', async () => {
     const { gunLocalHeight, GUN_NEAR_AB } = await import('../src/sim/tacticsHeight');
-    const { toLocalHeight } = await import('../src/sim/tacticsCrew');
     const { low, aim, q } = await belowHill();
     const foe = spawn(1, 'infantry', aim);
     // Two enemy-distance cells split half way (in x) between the gun spot and the local height.
@@ -461,9 +290,6 @@ describe('5.1 tactics: guns use their height posts', () => {
     const g2 = spawn(0, 'howitzer', low);
     split(300, 400);
     expect(gunLocalHeight(w, g2, foe.pos)).not.toBeNull();
-    const g3 = spawn(0, 'howitzer', low);
-    shoot(g3, 5);
-    expect(toLocalHeight(w, g3, foe)).toBe(false);
   });
 });
 
@@ -569,123 +395,5 @@ describe('5.1 tactics round 3: howitzers may take a height nearer the enemy (own
       w.tick += 20;
       expect(gunHeightPost(w, how, base, enemy, base)).toBe(q);
     }
-  });
-});
-
-describe('5.1 tactics round 3b: a howitzer walks to a >= 6 m height before its first setup (lead option b)', () => {
-  /** A gun spot below the best hill (no 6 m there), a target beyond the hill in range of the hilltop. */
-  const setupCase = async (farFromKnee = false): Promise<{ low: V2; aim: V2 }> => {
-    const { visionRules } = await import('../src/sim/visionRules');
-    const v = visionRules(w.data.rules);
-    const optics = v.artillery.optics_m.howitzer;
-    const knee = v.artillery.optics_curve[1][0];
-    let H: V2 = { x: 0, z: 0 };
-    let ha = -Infinity;
-    for (let x = 600; x < t.width - 600; x += 50) for (let z = 600; z < t.depth - 600; z += 50) {
-      if (t.groundAt(x, z) !== Ground.Open || t.buildingH(x, z) > 0 || !crewGround(x, z)) continue;
-      const a = heightAdvantageAt(w, x, z, optics);
-      if (a > ha) { ha = a; H = { x, z }; }
-    }
-    for (let k = 0; k < 16; k++) {
-      const ux = Math.cos((k * Math.PI) / 8);
-      const uz = Math.sin((k * Math.PI) / 8);
-      const aim = { x: H.x - ux * 420, z: H.z - uz * 420 };
-      for (let d = 80; d <= (farFromKnee ? 400 : TACTICS.gunSetupR - 30); d += 10) {
-        const low = { x: H.x + ux * d, z: H.z + uz * d };
-        // Far case: the target 500 m from the gun across the hill (in range from the gun and the hill side).
-        if (farFromKnee) { aim.x = low.x - ux * 500; aim.z = low.z - uz * 500; }
-        if (!t.inBounds(low.x, low.z) || !t.inBounds(aim.x, aim.z) || heightAdvantageAt(w, low.x, low.z, optics) >= knee) continue;
-        if (farFromKnee && (kneeWithin(low, TACTICS.gunLocalR + 5, optics, knee) || !kneeWithin(low, TACTICS.gunSetupR - 20, optics, knee))) continue;
-        const g = spawn(0, 'howitzer', low);
-        // 6.0: ...and, in the far case, a >= 6 m spot the gun can reach and stand on (not only the height in the air: on the
-        // 6.0 map the knee within gunSetupR of the first bearing was a top cut off by its own slopes).
-        // The shell also clears the hill from the gun spot (else the gun has no target there and only shifts 80 m).
-        const { gunSetupHeight } = await import('../src/sim/tacticsHeight');
-        const { hasIndirectSolution } = await import('../src/sim/combat');
-        const ok = w.navFor(g).passable(low) && crewGround(low.x, low.z) && (!farFromKnee || (hasIndirectSolution(w, g, g.primary!, aim) && gunSetupHeight(w, g, aim) !== null));
-        g.hp = 0;
-        if (ok) return { low, aim };
-      }
-    }
-    throw new Error('no low spot below the test hill');
-  };
-
-  it('a packed howitzer with a target walks to a >= 6 m spot within gunSetupR that keeps the target in range; once per gunRetryS', async () => {
-    const { toSetupHeight } = await import('../src/sim/tacticsCrew');
-    const { gunPostOf, GUN_SETUP_AB } = await import('../src/sim/tacticsHeight');
-    const { visionRules } = await import('../src/sim/visionRules');
-    const v = visionRules(w.data.rules);
-    expect(GUN_SETUP_AB.on).toBe(true);
-    const { low, aim } = await setupCase();
-    const how = spawn(0, 'howitzer', low);
-    const foe = spawn(1, 'infantry', aim);
-    expect(toSetupHeight(w, how, foe)).toBe(true);
-    expect(how.status).toBe('status.toHeight');
-    const q = gunPostOf(how)!;
-    expect(heightAdvantageAt(w, q.x, q.z, v.artillery.optics_m.howitzer)).toBeGreaterThanOrEqual(v.artillery.optics_curve[1][0]);
-    expect(dist(q, low)).toBeLessThanOrEqual(TACTICS.gunSetupR + 1e-6);
-    expect(dist(q, foe.pos)).toBeLessThanOrEqual(how.primary!.range * TACTICS.gunInRangeK + 1e-6);
-    expect(dist(how.dest!, q)).toBeLessThan(5);
-    // At most once per gunRetryS: back below the hill, the same gun does not detour again.
-    place(how, low);
-    how.dest = null;
-    expect(toSetupHeight(w, how, foe)).toBe(false);
-    // On the height already: nothing to do (after the throttle).
-    w.tick += 20 * (TACTICS.gunRetryS + 1);
-    place(how, q);
-    expect(toSetupHeight(w, how, foe)).toBe(false);
-  });
-
-  /** Any spot at or above the knee within r of p (5 m grid). */
-  const kneeWithin = (p: V2, r: number, optics: number, knee: number): boolean => {
-    for (let dx = -r; dx <= r; dx += 5) for (let dz = -r; dz <= r; dz += 5) {
-      if (Math.hypot(dx, dz) <= r && heightAdvantageAt(w, p.x + dx, p.z + dz, optics) >= knee) return true;
-    }
-    return false;
-  };
-
-  it('shoot-and-scoot off a post: a set howitzer below the knee (none within gunLocalR) relocates to a >= 6 m spot that keeps its target', async () => {
-    const { thinkArtillery } = await import('../src/sim/behaviorCrew');
-    const { gunPostOf } = await import('../src/sim/tacticsHeight');
-    const { visionRules } = await import('../src/sim/visionRules');
-    const v = visionRules(w.data.rules);
-    const { low, aim } = await setupCase(true);
-    // A cluster (guns hold fire on a lone squad: combat.shellWorth), all seen by the faction.
-    const foes = [0, 1, 2, 3].map((i) => spawn(1, 'infantry', { x: aim.x + 12 * i, z: aim.z }));
-    const foe = foes[0];
-    const how = spawn(0, 'howitzer', low);
-    how.setup = 'set';
-    how.salvos = 6;
-    how.targetId = foe.id;
-    for (const f of foes) w.visibleTo[0].add(f.id); // no sim step here: the faction's sighting set is filled by hand
-    thinkArtillery(w, how, front({ front: low, targetPos: aim, op: '' as Front['op'] }));
-    expect(how.status).toBe('status.relocating');
-    const q = gunPostOf(how)!;
-    expect(q).toBeTruthy();
-    expect(dist(how.dest!, walkGoal(how, q))).toBeLessThan(5);
-    expect(heightAdvantageAt(w, q.x, q.z, v.artillery.optics_m.howitzer)).toBeGreaterThanOrEqual(v.artillery.optics_curve[1][0]);
-  });
-
-  it('not under fire, not with the switch off, and never onto a spot inside a known enemy\'s direct-fire reach + gunNearMarginM', async () => {
-    const { toSetupHeight } = await import('../src/sim/tacticsCrew');
-    const { gunPostOf, GUN_SETUP_AB } = await import('../src/sim/tacticsHeight');
-    const { low, aim } = await setupCase();
-    const foe = spawn(1, 'infantry', aim);
-    const g1 = spawn(0, 'howitzer', low);
-    shoot(g1, 5);
-    expect(toSetupHeight(w, g1, foe)).toBe(false);
-    GUN_SETUP_AB.on = false;
-    try {
-      expect(toSetupHeight(w, spawn(0, 'howitzer', low), foe)).toBe(false);
-    } finally {
-      GUN_SETUP_AB.on = true;
-    }
-    const g2 = spawn(0, 'howitzer', low);
-    expect(toSetupHeight(w, g2, foe)).toBe(true);
-    const q = gunPostOf(g2)!;
-    // An MG team 80 m from that spot: a fresh gun goes elsewhere (clear of it) or not at all.
-    const mg = spawn(1, 'mg', { x: q.x + 80, z: q.z });
-    const g3 = spawn(0, 'howitzer', low);
-    if (toSetupHeight(w, g3, foe)) expect(dist(gunPostOf(g3)!, mg.pos)).toBeGreaterThan(mg.primary!.range + TACTICS.gunNearMarginM);
   });
 });

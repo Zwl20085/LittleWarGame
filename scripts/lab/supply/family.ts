@@ -16,7 +16,7 @@ function metrics(rs: readonly SupplyResult[]): Record<string, number> {
     cutS: m((r) => r.cutS), interdictedS: m((r) => r.interdictedS), sentCutPeak: worst((r) => r.sentCutPeak), pocketUnits: m((r) => r.pocketUnits), seal: m((r) => r.seal), sealedAtS: m((r) => r.sealedAtS),
     dumps: m((r) => r.dumps), dumped: m((r) => r.dumped), lostCargo: m((r) => r.lostCargo), reachStart: m((r) => r.reachStart), reachEnd: m((r) => r.reachEnd), routeEndM: m((r) => r.routeEndM),
     ratioHalf1: m((r) => r.ratioHalf1), ratioHalf2: m((r) => r.ratioHalf2),
-    prisoners: m((r) => r.prisoners), haltedS: m((r) => r.haltedS), haltedAtS: m((r) => r.haltedAtS), givenUpAtS: m((r) => r.givenUpAtS), advancedM: m((r) => r.advancedM),
+    prisoners: m((r) => r.prisoners), advancedM: m((r) => r.advancedM),
     gunsMinAtS: m((r) => r.gunsMinAtS), gunsLate: m((r) => r.gunsLate), mgLate: m((r) => r.mgLate),
     gunsMin: m((r) => r.gunsMin), mgMin: m((r) => r.mgMin), footMin: m((r) => r.footMin),
     ammoP10: m((r) => r.ammoP10), ammoP50: m((r) => r.ammoP50), ammoP90: m((r) => r.ammoP90),
@@ -56,7 +56,7 @@ const NET: readonly { readonly head: string; readonly cell: (m: M) => string }[]
   { head: 'lowest ammo guns / MG / rest %', cell: (m) => `${pct(m.gunsMin)} / ${pct(m.mgMin)} / ${pct(m.footMin)}` },
   { head: 'guns lowest at s | last 120 s guns / MG %', cell: (m) => `${num(m.gunsMinAtS)} | ${pct(m.gunsLate)} / ${pct(m.mgLate)}` },
   { head: 'prisoners', cell: (m) => num(m.prisoners, 1) },
-  { head: 'party halted s / at s / recall at s / advanced m', cell: (m) => `${num(m.haltedS)} / ${num(m.haltedAtS)} / ${num(m.givenUpAtS)} / ${num(m.advancedM)}` },
+  { head: 'party advanced m', cell: (m) => `${num(m.advancedM)}` },
 ];
 
 function table(rows: readonly FamilyRow<SupplyResult>[]): string {

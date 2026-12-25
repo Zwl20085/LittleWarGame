@@ -1,4 +1,4 @@
-import { freeForWorks } from './unitIntent';
+import { freeForWorks } from './worksHold';
 import { onBridgeRepaired, setWreck } from './bridgeCut';
 import { onEngineerDuty } from './engineerDuty';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
@@ -40,10 +40,6 @@ export const BRIDGE_REPAIR = {
   delayS: 60,
   /** HQ check period for bridges in own territory (s). */
   hqThinkS: 10,
-  /** A group's engineers take an own repair site this close to the group (m). */
-  assignM: 900,
-  /** A fallen bridge this close to a group's river span is repaired instead of a new pontoon (m). */
-  spanM: 380,
   /** Hit points of the work site (a pontoon's). */
   hp: 900,
   /** The HQ sends its nearest free engineer within this of the work site (m; transport jobs use 2 200). */
@@ -130,7 +126,7 @@ function assignWorkers(world: World): void {
     for (const u of world.aliveUnits) {
       if (u.owner !== fort.owner || u.def.id !== 'engineer' || !fitWorker(u, fort)) continue;
       if (onTransportJob(world, u) || onRepairDuty(world, u)) continue;
-      if (!freeForWorks(u)) continue; // one owner (unitIntent.ts): only a free engineer
+      if (!freeForWorks(u)) continue; // one owner (engineerDuty.ts): only a free engineer
       const d = dist(u.pos, fort.pos);
       if (jobOf(world, u) !== null) {
         if (d < busyD) { busyD = d; busy = u; }
@@ -174,34 +170,6 @@ function siteFor(s: Site, from: V2): RepairSite {
 }
 
 const ready = (world: World, l: Ledger, i: number): boolean => isDown(l.state[i]) && world.time - l.destroyedAt[i] >= BRIDGE_REPAIR.delayS;
-
-/**
- * For a group of `owner` at `from`: an own repair under way within `assignM`, else (when its
- * route crosses the river at `span`) a fallen bridge near the span that no closer crossing
- * replaces. Null when blocking is off or nothing applies.
- */
-export function repairSiteFor(world: World, owner: number, from: V2, span: { mid: V2 } | null, nearestCrossing: number): RepairSite | null {
-  if (!bridgesBlockMovement(world)) return null;
-  const l = ledger(world);
-  let best: RepairSite | null = null;
-  let bd: number = BRIDGE_REPAIR.assignM;
-  for (const f of world.forts) {
-    if (f.owner !== owner || f.repairOf === undefined || f.hp <= 0 || f.progress >= 1) continue;
-    const d = dist(f.pos, from);
-    if (d < bd) { bd = d; best = siteFor(l.sites[f.repairOf], from); }
-  }
-  if (best || !span) return best;
-  let sd = Math.min(BRIDGE_REPAIR.spanM, nearestCrossing);
-  for (let i = 0; i < l.sites.length; i++) {
-    const s = l.sites[i];
-    if (s.kind !== 'road' || !ready(world, l, i)) continue;
-    const other = repairFortOf(world, i);
-    if (other && other.owner !== owner) continue; // another faction is repairing it
-    const d = dist(s, span.mid);
-    if (d < sd) { sd = d; best = siteFor(s, from); }
-  }
-  return best;
-}
 
 /** Start the work site of `site` for `owner` (paid); null when the faction cannot pay. */
 export function startRepair(world: World, owner: number, site: RepairSite): Fort | null {

@@ -1,7 +1,7 @@
 import { groupById, setTask } from '../groups/battleGroups';
 import { firingArea } from '../groups/groupFires';
 import { unbind } from '../groups/playerOrders';
-import { COMMAND6_AB, type GroupKind, type GroupTaskKind, type Level as TaskLevel } from '../groups/contracts';
+import { type GroupKind, type GroupTaskKind, type Level as TaskLevel } from '../groups/contracts';
 import { isLevel, ORDER_PRIORITY } from '../orderPriority';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -16,6 +16,8 @@ export const PLAYER_GROUP_TASKS = ['hold', 'attack', 'reserve', 'withdraw'] as c
 export const playerTasksOf = (kind: GroupKind): readonly (typeof PLAYER_GROUP_TASKS)[number][] => (kind === 'guard' ? [] : PLAYER_GROUP_TASKS);
 /** The place a player's task covers when he gives one point (m). */
 export const GROUP_TASK_R = 200;
+/** ... of a reserve or a withdrawal, which are orders to GO there: with 200 m a group 170 m off was in place already and stood still. Guns stand close together. */
+export const GROUP_GO_R = { group: 100, guns: 60 } as const;
 
 /**
  * 6.0 the player gives a battle group a task (docs/ARCHITECTURE_6.md section 5, rule 5): an AREA round the place he
@@ -26,7 +28,6 @@ export const GROUP_TASK_R = 200;
  */
 export function applyGroupTask(match: Match, f: Faction, c: GroupCommand): CommandOutcome {
   const w = match.world;
-  if (!COMMAND6_AB.on) return fail('DISABLED');
   if (!Number.isInteger(c.groupId)) return fail('BAD_VALUE');
   const g = groupById(w, c.groupId);
   if (!g || g.owner !== f.id) return fail('STALE_TARGET');
@@ -40,7 +41,7 @@ export function applyGroupTask(match: Match, f: Faction, c: GroupCommand): Comma
   const from = c.task === 'attack' ? g.centre : hq;
   const facing = Math.atan2(c.pos.z - from.z, c.pos.x - from.x);
   const level = ORDER_PRIORITY.level[c.level ?? 'normal'] as TaskLevel;
-  const area = { a: { ...c.pos }, b: { ...c.pos }, depthM: GROUP_TASK_R };
+  const area = { a: { ...c.pos }, b: { ...c.pos }, depthM: c.task === 'reserve' || c.task === 'withdraw' ? (g.kind === 'artillery' ? GROUP_GO_R.guns : GROUP_GO_R.group) : GROUP_TASK_R };
   const axis = c.task === 'attack' ? [{ ...g.centre }, { ...c.pos }] : undefined;
   unbind(f, g.id);
   const range = g.kind === 'artillery' && (c.task === 'attack' || c.task === 'hold') ? Math.max(0, ...g.members.map((id) => w.unitAlive(id)?.primary?.range ?? 0)) : 0;

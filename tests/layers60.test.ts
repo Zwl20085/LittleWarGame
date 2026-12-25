@@ -80,6 +80,7 @@ describe('the ground', () => {
           if (was.kind === 'hold' || was.kind === 'screen') { pins++; expect(g.task!.revision).toBeGreaterThan(was.revision); }
           expect(g.task!.area).toEqual(p.tasks.get(g.id)!.area);
           expect(g.task!.axis).toBeDefined();
+          if (g.exec?.phase === 'march') continue; // (sent from the reserve just now for one who went forward: he is on his way to the sector)
           // in the plan's frame: where its squads are sent, against its own sector
           const sec = m.own!.mids[g.id];
           const ahead = g.members.map((u) => { const c = mid(fld.orders.get(u)!.area); return (c.x - sec.x) * Math.cos(f0) + (c.z - sec.z) * Math.sin(f0); });

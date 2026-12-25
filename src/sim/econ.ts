@@ -139,10 +139,9 @@ export function damageEconAt(world: World, at: V3, radius: number, damage: numbe
   }
 }
 
-/** Is this unit demolishing enemy buildings it stands next to (raid / infiltration / attack-move / engineers)? */
+/** Is this unit demolishing enemy buildings it stands next to (attack-move / engineers)? */
 export function demolisher(u: Unit): boolean {
   if (u.hp <= 0 || u.fixed || u.routing || isSupplyTruck(u.def) || u.primary === null) return false;
-  if (u.opRole === 'raid' || u.opRole === 'infiltrate') return true;
   if (u.def.id === 'engineer' && u.buildTargetId === null) return true;
   return u.manual?.type === 'attackMove' || u.manual?.type === 'focus';
 }

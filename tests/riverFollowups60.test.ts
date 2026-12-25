@@ -18,7 +18,7 @@ describe('6.0 rivers: follow-ups', () => {
     for (let k = 0; k < t.ground.length && !ford; k++) if (t.ground[k] === Ground.Ford) ford = { x: (k % t.nx) * t.cell, z: Math.floor(k / t.nx) * t.cell };
     expect(ford).not.toBeNull();
     const at = w.cityOf(0).exit;
-    const unit = (id: string) => w.spawnUnit(0, id, at, w.factions[0].mainFront);
+    const unit = (id: string) => w.spawnUnit(0, id, at);
     const inf = unit('infantry');
     const mg = unit('mg');
     const gun = unit('at_gun');

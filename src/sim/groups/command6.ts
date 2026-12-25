@@ -4,7 +4,7 @@ import { thinkTransport } from '../transportjobs';
 import type { Faction } from '../types';
 import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
-import { COMMAND6_AB, type BattleGroup } from './contracts';
+import type { BattleGroup } from './contracts';
 import { thinkDirective } from './doctrineInput';
 import { thinkForce } from './forcePlanInput';
 import { opNews } from './opNews';
@@ -29,12 +29,10 @@ import { stepRaids } from './raidInput';
  *   6. thinkGroupWorks  what is built where the groups hold, and which engineer builds what       groupWorks.ts
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
  *
- * sim.step calls this IN THE PLACE OF the old thinking of the high command, the drawn axes, the roam hunt, the exit
- * block and the fronts when COMMAND6_AB.on; with the switch off nothing here runs and the step is as it was.
- * What of the old thinking still runs beside it, and what goes: ARCHITECTURE_6.md section 6.
+ * sim.step calls this. What was there before it, and where each behaviour went: docs/CUTOVER_6.md.
  */
 export function thinkCommand6(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive) return;
+  if (!f.alive) return;
   EXEC_HOOKS.cut = groupCut;
   thinkGroups(world, f);
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
@@ -47,7 +45,7 @@ export function thinkCommand6(world: World, f: Faction): void {
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);
   noteFacts(world, groupsOf(world, f.id)); // (for the group list: groupFacts.ts)
-  // (kept of the old high command: the transport jobs of the side — trucks and trains are not in groups)
+  // (the transport jobs of the side: trucks and trains are not in groups)
   thinkTransport(world, f, unlinkedZoneSites(world, f.id)); // (and to economic sites no road reaches yet)
 }
 

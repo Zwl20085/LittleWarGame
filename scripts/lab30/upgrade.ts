@@ -135,7 +135,7 @@ function runMotor(t: Extract<Task, { kind: 'motor' }>): MotorResult {
   const ids: number[] = [];
   for (let k = 0; k < 6; k++) {
     const p = nav.nearestPassable({ x: exit.x + (k % 3) * 12 - 12, z: exit.z + Math.floor(k / 3) * 12 }, 60) ?? exit;
-    const u = w.spawnUnit(0, 'infantry', p, f.mainFront);
+    const u = w.spawnUnit(0, 'infantry', p);
     u.ammo = 1;
     u.manual = { type: 'move', dest: { x: dest.x + (k % 3) * 10 - 10, z: dest.z + Math.floor(k / 3) * 10 }, arrivedAt: null, hold: true };
     ids.push(u.id);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type Area, type BattleGroup, type UnitTask } from '../src/sim/groups/contracts';
+import { type Area, type BattleGroup, type UnitTask } from '../src/sim/groups/contracts';
 import { newPlanMemory } from '../src/sim/groups/forcePlan';
 import { GROUP_LIFT_AB, LIFT, liftCapacity, liftSecond, liftTrucksFree, MOVE_LIFT, MOVE_LIFT_AB, offerLift } from '../src/sim/liftRide';
 import { step, type Match } from '../src/sim/sim';
@@ -18,16 +18,15 @@ const map = labMap({ id: 'lab_lift60', width: 6000, depth: 3000, capitals: [{ x:
 const SCALE = 10;
 let match: Match;
 let w: World;
-const body = (owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, w.factions[owner].fronts[0].id, {}); u.ammo = 1; return u; });
+const body = (owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, {}); u.ammo = 1; return u; });
 const spot = (x: number, z = 1500, r = 100): Area => ({ a: { x, z }, b: { x, z }, depthM: r });
 const order = (u: Unit, x: number): void => { u.order6 = { groupId: 9001, role: 'line', purpose: 'hold', area: spot(x), facing: 0, revision: 1 } as UnitTask; };
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   match = emptyMatch(data, map, places, SCALE, 900, 1);
   w = match.world;
 });
-afterEach(() => { COMMAND6_AB.on = false; MOVE_LIFT_AB.on = true; GROUP_LIFT_AB.on = false; });
+afterEach(() => { MOVE_LIFT_AB.on = true; GROUP_LIFT_AB.on = false; });
 
 describe('6.0 lift trucks', () => {
   it('a fresh squad rides when the ground its group gives it is far, wherever the middle of the group is; not when it is near', () => {

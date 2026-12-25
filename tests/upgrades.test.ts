@@ -75,8 +75,8 @@ describe('3.0 unit upgrades', () => {
     const m = makeMatch();
     const w = m.world;
     const base = data.units.get('medium_tank')!;
-    const a = w.spawnUnit(0, 'medium_tank', w.cityOf(0).exit, 0);
-    const b = w.spawnUnit(0, 'medium_tank', w.cityOf(0).exit, 0);
+    const a = w.spawnUnit(0, 'medium_tank', w.cityOf(0).exit);
+    const b = w.spawnUnit(0, 'medium_tank', w.cityOf(0).exit);
     a.hp = base.maxHp / 2;
     const bits = UPG.armour_1 | UPG.armour_2 | UPG.gun_1;
     refit(w, a, bits);
@@ -98,8 +98,8 @@ describe('3.0 unit upgrades', () => {
     const m = makeMatch();
     const w = m.world;
     const f = w.factions[0];
-    const old = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit, 0);
-    const eng = w.spawnUnit(0, 'engineer', w.cityOf(0).exit, 0);
+    const old = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit);
+    const eng = w.spawnUnit(0, 'engineer', w.cityOf(0).exit);
     grantUpgrade(w, f, 'armour_1');
     grantUpgrade(w, f, 'eng_speed');
     grantUpgrade(w, f, 'truck_capacity');
@@ -107,7 +107,7 @@ describe('3.0 unit upgrades', () => {
     expect(eng.upg & UPG.eng_speed).not.toBe(0);
     expect(workMul(eng)).toBeCloseTo(data.rules.upgrades!.effects.eng_build_mul);
     expect(truckCapacityMul(w, 0)).toBeGreaterThan(1);
-    const fresh = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit, 0);
+    const fresh = w.spawnUnit(0, 'light_tank', w.cityOf(0).exit);
     expect(fresh.upg).toBe(UPG.armour_1);
     refitAtTown(w, old);
     expect(old.upg).toBe(UPG.armour_1 & classMask('light_tank'));
@@ -118,10 +118,10 @@ describe('3.0 unit upgrades', () => {
     const w = m.world;
     const f = w.factions[0];
     const cap = w.places.find((p) => p.capitalOf === 0)!;
-    const old = w.spawnUnit(0, 'infantry', cap.pos, 0);
+    const old = w.spawnUnit(0, 'infantry', cap.pos);
     grantUpgrade(w, f, 'motorization');
     expect(isMotorized(old)).toBe(false);
-    const fresh = w.spawnUnit(0, 'infantry', cap.pos, 0);
+    const fresh = w.spawnUnit(0, 'infantry', cap.pos);
     expect(isMotorized(fresh)).toBe(true);
     w.spatial.rebuild(w.aliveUnits);
     cap.stock = Math.max(cap.stock, 100);
@@ -132,11 +132,11 @@ describe('3.0 unit upgrades', () => {
   it('AP grenades hurt a close enemy tank (3.0.1: no attached gun team any more)', () => {
     const m = makeMatch();
     const w = m.world;
-    const sq = w.spawnUnit(0, 'infantry', { x: 400, z: 400 }, 0);
+    const sq = w.spawnUnit(0, 'infantry', { x: 400, z: 400 });
     expect((UPG as Record<string, number>).inf_guns).toBeUndefined();
     refit(w, sq, UPG.ap_grenades);
     sq.ammo = 1;
-    const tank = w.spawnUnit(1, 'light_tank', { x: 420, z: 400 }, 0);
+    const tank = w.spawnUnit(1, 'light_tank', { x: 420, z: 400 });
     w.spatial.rebuild(w.aliveUnits);
     const hp0 = tank.hp;
     let hit = false;

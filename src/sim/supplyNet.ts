@@ -1,5 +1,4 @@
 import { CROSSING, deckShare, truckFlowPerMin } from './crossingTable';
-import { neckOf, shouldersWanted, type Neck } from './neck';
 import { logisticsRules } from './settlements';
 import { cellOf, cellPos, enemyField, nearCell, staticGrid, supplyField, traceIn, truckFlood, truckPos, type StaticGrid, type SupplyField, type SupplySource, type Trace, type TruckFlood } from './supplyField';
 import { SUPPLY_NET } from './supplyTable';
@@ -192,73 +191,11 @@ export function capitalRoutes(world: World, subject: number, fd: SupplyField | n
   return out.slice(0, k);
 }
 
-/** The flood from the capital with the grid shut within SUPPLY_NET.closeM of `at`. */
-function closedFlood(world: World, subject: number, fd: SupplyField | null, at: V2): TruckFlood {
-  const g = fd ? fd.grid : staticGrid(world);
-  const e = extraOf(fd ?? mapKey(g, subject));
-  const key = cellOf(g, at);
-  let fl = e.closed.get(key);
-  if (!fl) {
-    const closed = new Uint8Array(g.nx * g.nz);
-    const r = SUPPLY_NET.closeM;
-    const i0 = Math.max(0, Math.floor((at.x - r) / g.cell));
-    const i1 = Math.min(g.nx - 1, Math.floor((at.x + r) / g.cell));
-    const j0 = Math.max(0, Math.floor((at.z - r) / g.cell));
-    const j1 = Math.min(g.nz - 1, Math.floor((at.z + r) / g.cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot((i + 0.5) * g.cell - at.x, (j + 0.5) * g.cell - at.z) <= r) closed[j * g.nx + i] = 1;
-    countFlood(world, false);
-    fl = truckFlood(g, fd ? fd.deny : null, [capitalCell(world, g, subject, fd ? fd.deny : null)], closed);
-    if (e.closed.size > 64) e.closed.clear();
-    e.closed.set(key, fl);
-  }
-  return fl;
-}
-
-/** Is there a road within SUPPLY_NET.closeM of `at`? (Open ground cannot be closed at a point: a route bends round it.) */
-function roadNear(g: StaticGrid, at: V2): boolean {
-  const r = SUPPLY_NET.closeM;
-  const i0 = Math.max(0, Math.floor((at.x - r) / g.cell));
-  const i1 = Math.min(g.nx - 1, Math.floor((at.x + r) / g.cell));
-  const j0 = Math.max(0, Math.floor((at.z - r) / g.cell));
-  const j1 = Math.min(g.nz - 1, Math.floor((at.z + r) / g.cell));
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (g.road[j * g.nx + i]) return true;
-  return false;
-}
-
 export const routeDist = (path: readonly V2[], p: V2): number => {
   let bd = Infinity;
   for (const q of path) bd = Math.min(bd, dist(p, q));
   return bd;
 };
-
-/**
- * What closing the network at `at` costs `subject`: the summed weight of the `fed` points that lose their capital
- * route (none left, or the best detour costs more than detourRatio x the route + detourSlackM). REAL: the grid is shut
- * within closeM of `at` and traced again. Where no road passes `at` (open country: any route bends round a point) the
- * test is whether the point's route passes within placeOnRouteM x 1.5 of `at` (stage C's rule): there a point is
- * closed by a force that stands astride the way, not by the point.
- */
-export function lossIfClosed(world: World, subject: number, fd: SupplyField | null, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[]): number {
-  const g = fd ? fd.grid : staticGrid(world);
-  const base = capitalFlood(world, subject, fd);
-  const retrace = roadNear(g, at);
-  const after = retrace ? closedFlood(world, subject, fd, at) : null;
-  let lost = 0;
-  for (const p of fed) {
-    if (p.weight <= 0) continue;
-    const end = endCell(g, base, p.pos);
-    if (end < 0) continue;
-    if (after) {
-      const e2 = endCell(g, after, p.pos);
-      const c2 = e2 < 0 ? Infinity : after.cost[e2];
-      if (c2 > base.cost[end] * SUPPLY_NET.detourRatio + SUPPLY_NET.detourSlackM) lost += p.weight;
-    } else {
-      const r = readRoute(g, base, end, p.pos, null, world.hqPos(subject));
-      if (routeDist(r.path, at) <= SUPPLY_NET.placeOnRouteM * 1.5) lost += p.weight;
-    }
-  }
-  return lost;
-}
 
 /** The crossings (bridges, pontoons, fords beside it) within SUPPLY_NET.onRouteM of a route, in order from the source. */
 export function crossingsOn(world: World, path: readonly V2[]): Crossing[] {
@@ -355,34 +292,6 @@ export function reach(world: World, f: number, from: V2, to: V2, force: readonly
   return {
     route, trace, nextDepot, depotM, demandSpMin: demand, capacitySpMin: capacity, liftSpMin: lift, deliveredSpMin: delivered, ratio, minutesOfFire: minutes,
     culminatesInS: ratio < 1 && demand > 0 ? (pouches / (demand - delivered)) * 60 : null,
-  };
-}
-
-export interface Corridor {
-  /** neck.ts's corridor (stations, shoulders) against the SAME walls the denial field was stamped from. */
-  readonly geometry: Neck;
-  /** The narrower of the corridor's geometric neck and the trace's neck at the head (m), where it is, and the head's trace. */
-  readonly neckM: number;
-  readonly neckAt: V2 | null;
-  readonly trace: Trace;
-  readonly shouldersNeeded: number;
-}
-
-/**
- * docs/SUPPLY_DESIGN.md 5.3 `corridorOf`: the corridor base -> head of an arm of `f`. ONE corridor model: the
- * geometry is neck.ts's `neckOf` (what sectorAxis.shoulders and defence.counterNeck read), fed with the walls of the
- * denial field (the known hostile units that deny ground: `SupplyField.walls`), and the trace's neck at the head is
- * read beside it. The table width is one number (NECK.minWidthM = SUPPLY_NET.openNeckM).
- */
-export function corridorOf(world: World, f: number, base: V2, head: V2): Corridor {
-  const fd = supplyField(world, f);
-  const geometry = neckOf(base, head, fd ? fd.walls : []);
-  const t = fd ? traceIn(fd, head) : null;
-  const traceNeck = t ? t.neckM : Infinity;
-  const geo = geometry.neck ? geometry.widthM : Infinity;
-  return {
-    geometry, neckM: Math.min(geo, traceNeck), neckAt: geo <= traceNeck ? (geometry.neck?.at ?? null) : (t?.neckAt ?? null), trace: t ? t.trace : 'open',
-    shouldersNeeded: shouldersWanted(geometry).length,
   };
 }
 

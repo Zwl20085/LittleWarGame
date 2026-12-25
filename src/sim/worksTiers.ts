@@ -1,6 +1,6 @@
 import type { WorkUpgradeDef } from '../data/types';
 import { trySpend } from './economy';
-import { assignBuilders, freeHand } from './fortplans';
+import { askLabour } from './fortplans';
 import { HOME } from './commandTable';
 import { startMinefield, tierRules } from './minefields';
 import { moveTo, stop } from './movement';
@@ -30,8 +30,6 @@ export const TIERS = {
   spareMul: 3,
   /** Jobs open at once per faction. */
   maxOpen: 1,
-  /** Engineers this far from a job are called to it. */
-  poolR: 1600,
   /** Zone works: within this of the zone's line; a minefield this far in front of its centre. */
   zoneWorkM: 80,
   zoneMinesM: 45,
@@ -157,13 +155,6 @@ function work(world: World, fort: Fort, mul: number): void {
 
 const retryAt = new WeakMap<Faction, number>();
 
-/** Engineers free for a tier job, nearest first. */
-function pool(world: World, f: Faction, site: Fort): Unit[] {
-  const out: Unit[] = [];
-  for (const u of world.units.values()) if (u.owner === f.id && u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, site.pos) < TIERS.poolR) out.push(u);
-  return out.sort((a, b) => dist(a.pos, site.pos) - dist(b.pos, site.pos) || a.id - b.id);
-}
-
 /** Open tier jobs (upgrades, minefields being laid) of `f` (perimeter repairs: capitalDefence.ts). */
 export function openTierJobs(world: World, f: Faction): Fort[] {
   return world.forts.filter((w) => w.owner === f.id && !w.permanent && w.hp > 0
@@ -180,7 +171,7 @@ export function planWorksTiers(world: World, f: Faction): void {
   if (!tierRules(world) || !f.alive) return;
   planBelts(world, f); // 5.2 trench levels
   const open = openTierJobs(world, f);
-  for (const site of open) assignBuilders(world, [site], () => pool(world, f, site), site.kind === 'minefield' ? 'obstacle' : 'upgrade');
+  for (const site of open) askLabour(world, [site]);
   // 5.2: trench sections have their own limit (belts.ai.max_open_sections).
   const others = beltRules(world) ? open.filter((w) => w.kind !== 'trench').length : open.length;
   if (others >= TIERS.maxOpen || world.time < Math.max(TIERS.startS, retryAt.get(f) ?? 0)) return;

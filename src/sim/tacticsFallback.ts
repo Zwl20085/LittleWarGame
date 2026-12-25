@@ -1,13 +1,11 @@
 import { retreatToward } from './supplyState';
-import { findCover, placeFor } from './behaviorUtil';
-import { enemyDistance, safeRear } from './frontai';
-import { boundOrder } from './frontref';
+import { placeFor } from './behaviorUtil';
+import { safeRear } from './frontai';
 import { moveTo, stop } from './movement';
 import { hostileMask } from './spatial';
 import type { Sense } from './tacticsSense';
-import { LADDER_AB, REFLEX } from './squadTable';
 import { TACTICS } from './tacticsTable';
-import type { Front, Unit } from './types';
+import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { isSupplyTruck } from './formulas';
@@ -21,13 +19,13 @@ import { restS } from './routTactics';
  * badly hurt regroups there until its morale is back. A front on a binding order keeps its units.
  */
 
-interface FallMemo { dest: V2 | null; until: number; rout: V2 | null; routAt: number; regroup: boolean; /** Regroups at least until then (routTactics.ts). */ rest?: number }
+interface FallMemo { rout: V2 | null; routAt: number; regroup: boolean; /** Regroups at least until then (routTactics.ts). */ rest?: number }
 const memos = new WeakMap<Unit, FallMemo>();
 const SC: Unit[] = [];
 
 function memoOf(u: Unit): FallMemo {
   let m = memos.get(u);
-  if (!m) memos.set(u, (m = { dest: null, until: -1e9, rout: null, routAt: -1e9, regroup: false }));
+  if (!m) memos.set(u, (m = { rout: null, routAt: -1e9, regroup: false }));
   return m;
 }
 
@@ -62,26 +60,6 @@ export function boundBack(u: Unit, threat: V2, home: V2, m: number): V2 {
   const dz = az / al + hz / hl;
   const l = Math.hypot(dx, dz) || 1;
   return { x: u.pos.x + (dx / l) * m, z: u.pos.z + (dz / l) * m };
-}
-
-/** Behaviour hook (foot squads, crews, tanks in their executor): returns true while falling back. */
-export function fallBack(world: World, u: Unit, s: Front, sn: Sense, threat: V2, home: V2, k = 1): boolean {
-  // 5.2: a binding order is carried out only within survival (REFLEX.boundHp).
-  if (boundOrder(s) && !(LADDER_AB.on && u.hp < u.def.maxHp * REFLEX.boundHp)) return false;
-  const m = memoOf(u);
-  if (m.dest && world.time < m.until && dist(u.pos, m.dest) > 4) {
-    moveTo(world, u, m.dest);
-    u.status = 'status.fallingBackBound';
-    return true;
-  }
-  m.dest = null;
-  if (enemyDistance(world, u.owner, u.pos) >= TACTICS.fallbackSafeM || !losing(world, u, sn, k)) return false;
-  const p = boundBack(u, threat, home, TACTICS.fallbackBoundM);
-  m.dest = findCover(world, u, p, TACTICS.fallbackCoverR, threat) ?? placeFor(world, u, p, 40);
-  m.until = world.time + 30;
-  moveTo(world, u, m.dest);
-  u.status = 'status.fallingBackBound';
-  return true;
 }
 
 /** Rally point of a routing unit: routRearM back toward the HQ, at least routSafeM from enemy ground. */

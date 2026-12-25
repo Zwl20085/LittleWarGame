@@ -3,6 +3,7 @@
 import { dist, type V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
 import type { ArrivalRecord, ExperienceLog, ExpSample, FallRecord, HealthSample } from './experience';
+import { groupsOf } from '../../src/sim/groups/battleGroups';
 import { combatUnit, valueOf } from './worldq';
 
 const RING_M = 600;
@@ -128,9 +129,9 @@ export function createExpCollector(w: World): ExpCollector {
   return { second, finish };
 }
 
-/** Idle far from every own front / HQ, stuck (an order, no target, not moving), supply-starved: counts over all combat units. */
+/** Idle far from the ground of every own group / HQ, stuck (an order, no target, not moving), supply-starved: counts over all combat units. */
 function healthSample(w: World, t: number, lastPos: Map<number, V2>): HealthSample {
-  const anchors: V2[][] = w.factions.map((f) => [w.hqPos(f.id), ...f.fronts.map((s) => s.front)]);
+  const anchors: V2[][] = w.factions.map((f) => [w.hqPos(f.id), ...groupsOf(w, f.id).map((g) => (g.task ? { x: (g.task.area.a.x + g.task.area.b.x) / 2, z: (g.task.area.a.z + g.task.area.b.z) / 2 } : g.centre))]);
   let units = 0;
   let idleFar = 0;
   let stuck = 0;

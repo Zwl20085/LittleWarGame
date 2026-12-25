@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { applyGroupTask, GROUP_TASK_R } from '../src/sim/commands/groups';
 import { removeUnit } from '../src/sim/damage';
 import { auditGroups, fieldUnit, groupById, groupOf, GROUPS, groupsHash, groupsOf, kindOf, nameParts, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -22,17 +21,14 @@ function field(): { match: Match; world: World } {
   const match = emptyMatch(data, map, places, 1, 300, 1);
   return { match, world: match.world };
 }
-const put = (world: World, owner: number, id: string, p: V2, fixed = false): Unit => world.spawnUnit(owner, id, p, world.factions[owner].fronts[0].id, fixed ? { fixed: true } : {});
+const put = (world: World, owner: number, id: string, p: V2, fixed = false): Unit => world.spawnUnit(owner, id, p, fixed ? { fixed: true } : {});
 /** `n` units of `id` round `c`. */
 const body = (world: World, owner: number, id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => put(world, owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }));
 const think = (world: World): void => { for (const f of world.factions) thinkGroups(world, f); };
 const roll = (world: World, owner: number): string => JSON.stringify(groupsOf(world, owner).map((g) => [g.id, g.name, g.kind, g.members]));
 
-beforeEach(() => { COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
-
 describe('battle groups: the register', () => {
-  it('off: nothing; on: every field unit is in exactly one group of its kind, trucks and commanders in none', () => {
+  it('every field unit is in exactly one group of its kind, trucks and commanders in none', () => {
     const { world } = field();
     const a = { x: 800, z: 1200 };
     body(world, 0, 'infantry', a, 18);
@@ -44,10 +40,6 @@ describe('battle groups: the register', () => {
     body(world, 0, 'howitzer', a, 5);
     const truck = put(world, 0, 'supply_truck', a);
     const fixed = put(world, 0, 'mg', { x: 700, z: 1300 }, true);
-    COMMAND6_AB.on = false;
-    think(world);
-    expect(groupsOf(world, 0)).toHaveLength(0);
-    COMMAND6_AB.on = true;
     think(world);
     expect(auditGroups(world)).toEqual([]);
     const gs = groupsOf(world, 0);
@@ -363,8 +355,6 @@ describe('battle groups: the register', () => {
     expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'breakout' as never, pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'BAD_VALUE' });
     expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'none' })).toEqual({ ok: true });
     expect(g.task).toBeNull();
-    COMMAND6_AB.on = false;
-    expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'hold', pos: { x: 2000, z: 1000 } })).toEqual({ ok: false, reason: 'DISABLED' });
   });
 
   it('a register put in place by a snapshot is read at once, with the same revision and length', () => {

@@ -27,7 +27,7 @@ const counts = new WeakMap<World, Map<string, GoalCount>>();
 
 /** The role a goal is counted under. */
 export const goalRole = (u: Unit): string =>
-  u.manual ? 'manual' : isSupplyTruck(u.def) ? 'truck' : u.opRole === 'line' && u.spearhead ? 'spearhead' : u.opRole;
+  u.manual ? 'manual' : isSupplyTruck(u.def) ? 'truck' : u.order6?.purpose ?? 'line';
 
 function add(to: GoalCount, g: GoalRecord, u: Unit): void {
   if (g.verdict === 'unreachable') {

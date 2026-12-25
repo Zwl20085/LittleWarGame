@@ -1,5 +1,5 @@
 /**
- * 5.2 movement contracts (docs/AI_DESIGN.md section 5): where a unit may stand (standPoint.ts) and what became of its
+ * 5.2 movement contracts (docs/COMBAT_MOVEMENT.md section 5): where a unit may stand (standPoint.ts) and what became of its
  * goal (goalState.ts). Distances in m, times in sim seconds.
  */
 export const STAND = {
@@ -16,8 +16,6 @@ export const STAND = {
   houseM: 40,
   /** Less connected ground than this (8 m cells) round the unit = it squeezed in there: its goal is not held to it. */
   minCells: 400,
-  /** A foot slot in a house or a work is a manning post: kept while own ground lies within this of it (the way in). */
-  postReachM: 16,
 } as const;
 
 /** Why a goal is where it is (goalState `reason`). */

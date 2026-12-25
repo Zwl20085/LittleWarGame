@@ -1,6 +1,5 @@
 import { packRounds } from '../../../src/sim/rounds';
 import { groupsHash } from '../../../src/sim/groups/battleGroups';
-import { ownerCode } from '../../../src/sim/unitIntent';
 import type { UnitDef, WeaponDef } from '../../../src/data/types';
 import type { ArmorFacing } from '../../../src/sim/formulas';
 import { housedIn } from '../../../src/sim/shelter';
@@ -30,7 +29,7 @@ export function placeOf(w: World, u: Unit): PlaceOf {
   if (u.fortId !== null) return 'pit';
   return u.cover > 0 ? 'near' : 'open';
 }
-/** On the way to the rear: by order, by a reflex (squadLadder.ts) or hurt. */
+/** On the way to the rear: by order, by a reflex (groups/proposeSurvive.ts) or hurt. */
 const goesBack = (u: Unit): boolean => u.behavior === 'retreat' || u.status === 'status.fallingBackBound' || u.status === 'status.fallingBack' || u.status === 'status.withdraw';
 const motionOf = (w: World, u: Unit): Motion => (u.routing ? 'fleeing' : u.moving ? (goesBack(u) ? 'back' : 'moving') : (u.groundUntil ?? 0) > w.time ? 'down' : 'standing');
 
@@ -268,7 +267,7 @@ export function worldHash(w: World): string {
   let h = 2166136261 >>> 0;
   const mix = (v: number): void => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619) >>> 0; h = Math.imul(h ^ u32[1], 16777619) >>> 0; };
   mix(w.time);
-  for (const u of w.units.values()) for (const v of [u.id, u.pos.x, u.pos.z, u.heading, u.hp, u.morale, u.suppression, u.ammo, u.targetId ?? -1, u.cooldown1, packRounds(u), u.mounted ? 1 : 0, SETUP_CODE.indexOf(u.setup), ownerCode(u)]) mix(v);
+  for (const u of w.units.values()) for (const v of [u.id, u.pos.x, u.pos.z, u.heading, u.hp, u.morale, u.suppression, u.ammo, u.targetId ?? -1, u.cooldown1, packRounds(u), u.mounted ? 1 : 0, SETUP_CODE.indexOf(u.setup)]) mix(v);
   for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); mix(f.lostUnits); }
   for (const o of w.objectives) mix(o.owner);
   for (const f of w.forts) { mix(f.id); mix(f.hp); }

@@ -1,5 +1,5 @@
 import type { GameData } from '../../../src/data/types';
-import { atCrossing, crossingStatus } from '../../../src/sim/crossingArbiter';
+import { atCrossing, crossingStatus, GROUP_PARTY } from '../../../src/sim/crossingArbiter';
 import { trafficHeld, truckWait } from '../../../src/sim/crossingTraffic';
 import { overRiver } from '../../../src/sim/deckGeom';
 import { moveTo, stop, updateHeight, updateMovement } from '../../../src/sim/movement';
@@ -59,6 +59,9 @@ interface Mover { readonly u: Unit; readonly place: V2; readonly g: Group; reado
 /** The door's row a group's units ask in (crossingArbiter.ARBITER.priority). */
 const rowOfGroup = (g: Group, id: string): number => (g.player ? 0 : g.retreat ? 1 : g.party > 0 ? 2 : id === 'supply_truck' ? 3 : 4);
 
+/** Units that cross as a party, by party number (in a game: their battle group, groupExec.partyOf). */
+const partyOf = new WeakMap<Unit, number>();
+
 /** The units of a column in order: the first row stands on `from`, the rest behind it, away from `to`. */
 function placeGroup(f: Field, g: Group): Mover[] {
   const len = Math.hypot(g.to.x - g.from.x, g.to.z - g.from.z) || 1;
@@ -82,7 +85,7 @@ function placeGroup(f: Field, g: Group): Mover[] {
     // The rows of the crossing arbiter (crossingArbiter.rowOf reads these fields of a unit).
     if (g.player) u.manual = { type: 'move', dest: { ...place }, arrivedAt: null, hold: false };
     if (g.retreat) u.behavior = 'retreat';
-    if (g.party > 0) u.intent = { owner: 'axis', missionId: g.party, goal: { ...place }, successM: 30, stance: 'advance', mayHalt: 'bounds', holdUntil: 0, facing: null, tempo: 'deliberate' };
+    if (g.party > 0) partyOf.set(u, g.party);
     if (g.convoy && id === 'supply_truck') u.truckState = 'out';
     return { u, place, g, row: rowOfGroup(g, id), arrivedAt: -1, last: { ...pos }, stop: 0, forded: false };
   });
@@ -117,6 +120,7 @@ const quantile50 = (v: readonly number[]): number => {
 
 export function runMove(sc: Scenario, data: GameData, seed: number): MoveResult {
   const f = makeArena(data, sc, seed);
+  GROUP_PARTY.of = (u) => partyOf.get(u) ?? null;
   const w = f.world;
   if (sc.map !== 'junction' && w.terrain.bridges.length !== 1) throw new Error(`${sc.id}: the map has ${w.terrain.bridges.length} bridges, expected 1`);
   const all = sc.groups.flatMap((g) => placeGroup(f, g));

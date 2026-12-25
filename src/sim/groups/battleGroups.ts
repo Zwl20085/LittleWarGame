@@ -1,7 +1,7 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { COMMAND6_AB, type BattleGroup, type GroupKind, type GroupTask } from './contracts';
+import type { BattleGroup, GroupKind, GroupTask } from './contracts';
 
 /**
  * 6.0 THE REGISTER OF BATTLE GROUPS (docs/ARCHITECTURE_6.md 3.1, section 5).
@@ -13,9 +13,9 @@ import { COMMAND6_AB, type BattleGroup, type GroupKind, type GroupTask } from '.
  * (setTask); they do not trade units.
  *
  * The register is plain data on the faction (`Faction.groups`): it travels in the snapshot, which is the save game.
- * `members` is the truth; the unit -> group index is derived from it. It reads nothing of the old Front. It keeps no
+ * `members` is the truth; the unit -> group index is derived from it. It keeps no
  * time constants: a unit moves group on an EVENT (it arrived, its group fell under `mergeBelow`), never because time
- * has passed. Runs only when COMMAND6_AB.on.
+ * has passed.
  *
  * FIELD UNIT: a living unit of role `combat` (squads, crews, tanks, engineers, scouts). Supply trucks, commanders and
  * trains are not in groups (supply is proposed per group, not built: see the hand-back).
@@ -107,7 +107,7 @@ function indexOf(world: World): Index {
   return ix;
 }
 
-/** The battle groups of `owner` (empty while COMMAND6_AB is off or before the first think). */
+/** The battle groups of `owner` (empty before the first think). */
 export function groupsOf(world: World, owner: number): readonly BattleGroup[] {
   return world.factions[owner]?.groups?.list ?? NO_GROUPS;
 }
@@ -246,7 +246,7 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
  * second or at every HQ think; twice in a row changes nothing.
  */
 export function thinkGroups(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive) return;
+  if (!f.alive) return;
   const reg = registerOf(f);
   const mine = world.unitsOf(f.id);
   const alive = new Map<number, Unit>();

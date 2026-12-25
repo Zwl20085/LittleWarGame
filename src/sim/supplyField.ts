@@ -10,7 +10,7 @@ import type { V2 } from './vec';
 import type { World } from './world';
 
 /**
- * 6.0 stage D, step 1: THE DENIAL FIELD AND THE SUPPLY TRACE (docs/SUPPLY_DESIGN.md section 5.2; docs/AI_DESIGN.md
+ * 6.0 stage D, step 1: THE DENIAL FIELD AND THE SUPPLY TRACE (docs/SUPPLY_DESIGN.md section 5.2; docs/COMBAT_MOVEMENT.md
  * axiom 11: encirclement is connectivity). Units are free, so "surrounded" and "rear cut" are not adjacency: they are
  * the question "is there a way from a source to this ground that the enemy does not deny?".
  *
@@ -121,7 +121,7 @@ export interface SupplyField {
   readonly pocketId: Int16Array;
   readonly pockets: readonly Pocket[];
   readonly sources: readonly SupplySource[];
-  /** Where the units stand that deny ground to the subject (the walls of every corridor: neck.ts). */
+  /** Where the units stand that deny ground to the subject (the walls of every corridor). */
   readonly walls: readonly V2[];
   /** Milliseconds the rebuild took, and the stamps it made. */
   readonly ms: number;

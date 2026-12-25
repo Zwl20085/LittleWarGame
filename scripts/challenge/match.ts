@@ -7,7 +7,6 @@ import { applyOverrides, envOverrides } from '../lab/core/overrides';
 import type { GameData } from '../../src/data/types';
 import { CommandBus, type Command } from '../../src/sim/commands';
 import { createMatch, step } from '../../src/sim/sim';
-import { ROUND7_AB } from '../../src/sim/homeguard';
 import { INFILTRATION_AB } from '../../src/sim/zoc';
 
 // A/B: INFIL_OFF=1 switches the 3.0 zone of control / pickets / rear screen off in this process.
@@ -16,8 +15,6 @@ import { DOCTRINE_AB } from '../../src/sim/doctrines';
 
 // A/B: R7_OFF=hqPoint,eta,assault,counter (or "all"); R7_ON=alarm turns the rejected narrow-alarm recall gate on turns round-7 AI fixes off in this process (docs/CHALLENGE_LAB.md).
 const r7off = (process.env.R7_OFF ?? '').split(',').filter(Boolean);
-for (const k of Object.keys(ROUND7_AB) as (keyof typeof ROUND7_AB)[]) if (r7off.includes(k) || r7off.includes('all')) ROUND7_AB[k] = false;
-for (const k of (process.env.R7_ON ?? '').split(',').filter(Boolean)) if (k in ROUND7_AB) ROUND7_AB[k as keyof typeof ROUND7_AB] = true;
 // A/B: DOCTRINES=0 runs the AI without its 3.0 doctrines (doctrines.ts).
 if (process.env.DOCTRINES === '0') DOCTRINE_AB.on = false;
 import { createExpCollector } from './expLog';
@@ -96,11 +93,8 @@ export function runChallengeMatch(opt: ChallengeOptions): ChallengeReport {
   const nearestAi = sampler.ai.reduce((a, b) => (b.capitalDistM < a.capitalDistM ? b : a)).id;
   const lostOf = (f: number): number => Object.values(w.stats.byType[f] ?? {}).reduce((a, r) => a + r.lost, 0);
   const builtOf = (f: number): number => Object.values(w.stats.byType[f] ?? {}).reduce((a, r) => a + r.built, 0);
-  // Counter-attacks also show up as ops on `hq:<me>` in the battle log (fronts may have retargeted since).
   for (const a of sampler.ai) {
     a.unitsLost = lostOf(a.id);
-    const op = w.battle.ops.find((o) => o.f === a.id && o.target === `hq:${me}`);
-    if (op && (a.counterAttackS < 0 || op.t0 < a.counterAttackS)) a.counterAttackS = Math.round(op.t0);
   }
   const own = sampler.falls.find((x) => x.capital === me);
   return {
@@ -114,8 +108,6 @@ export function runChallengeMatch(opt: ChallengeOptions): ChallengeReport {
     held: sampler.held,
     result: w.result ? { winners: [...w.result.winners], reason: w.result.reason, t: Math.round(w.result.tick / w.tickHz) } : null,
     commandsIssued: issued, commandsFailed: failed,
-    // 3.0: the challenger's fronts' answers to its directives (compliance.ts; declines / obeyed / forced).
-    responses: w.battle.responses.filter((x) => x.f === me).map((x) => ({ result: x.result, t: Math.round(x.t), delay: x.delay, distM: x.distM, reason: x.reason })),
     captureSeconds: w.data.rules.victory.command_capture_seconds, captureRadiusM: w.data.rules.victory.command_radius_m,
   };
 }

@@ -6,8 +6,6 @@ import { enemyDistance } from './frontai';
 import { coverNear, inOpen } from './tacticsCover';
 import { armoured, flankShot, antiTankAt, hasAntiTank, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
-import { holdTerrainScore } from './terrainai';
-import { heightAdvantageAt } from './tacticsHeight';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
@@ -102,29 +100,6 @@ export function fieldOfFire(world: World, p: V2, threat: V2, range: number): num
     if (s > 30 && t.groundAt(x, z) === Ground.Forest) break;
   }
   return n > 0 ? seen / n : 0;
-}
-
-/** MG post: the lateral candidate around `want` with the best field of fire plus cover at the post. */
-export function mgPost(world: World, u: Unit, want: V2, threat: V2): V2 {
-  const range = u.primary?.range ?? 170;
-  const l = Math.max(1, dist(want, threat));
-  const ux = (threat.x - want.x) / l;
-  const uz = (threat.z - want.z) / l;
-  const n = TACTICS.mgPostSamples;
-  let best = want;
-  let bs = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const off = n > 1 ? (i / (n - 1) - 0.5) * 2 * TACTICS.mgPostSpanM : 0;
-    const p = { x: want.x - uz * off, z: want.z + ux * off };
-    if (!world.terrain.inBounds(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0 || !world.navFor(u).passable(p)) continue;
-    const adv = Math.max(-5, Math.min(10, heightAdvantageAt(world, p.x, p.z)));
-    const s = fieldOfFire(world, p, threat, range) + 0.5 * holdTerrainScore(world, p, ux, uz) + 0.03 * adv - Math.abs(off) / 400;
-    if (s > bs) {
-      bs = s;
-      best = p;
-    }
-  }
-  return best;
 }
 
 /** The known threat a tank should face: its target if anti-tank, else the nearest enemy tank. */

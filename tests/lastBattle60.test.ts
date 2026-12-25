@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { step } from '../src/sim/sim';
 import { thinkCommand6 } from '../src/sim/groups/command6';
-import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
+import { type BattleGroup } from '../src/sim/groups/contracts';
 import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
 import { stepGroups } from '../src/sim/groups/groupExec';
 import { infiltrationReports, reportInfiltrators } from '../src/sim/infiltration';
@@ -26,15 +26,12 @@ const match = (places: LabPlace[]): Match => {
 const scene = (places: LabPlace[]): World => match(places).world;
 const body = (w: World, owner: number, id: string, c: V2, n: number): Unit[] => {
   const out: Unit[] = [];
-  for (let i = 0; i < n; i++) out.push(w.spawnUnit(owner, id, { x: c.x + (i % 5) * 16, z: c.z + Math.floor(i / 5) * 16 }, w.factions[owner].fronts[0].id, {}));
+  for (let i = 0; i < n; i++) out.push(w.spawnUnit(owner, id, { x: c.x + (i % 5) * 16, z: c.z + Math.floor(i / 5) * 16 }, {}));
   w.spatial.rebuild(w.aliveUnits);
   return out;
 };
 const kinds = (w: World, o: number): string[] => groupsOf(w, o).map((g) => g.task?.kind ?? '-');
 const second = (w: World): void => { w.tick += w.tickHz; };
-
-beforeEach(() => { COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 describe('two sides are left', () => {
   const last = (mine: number): World => {
@@ -141,8 +138,6 @@ describe('a raid behind the line', () => {
     w.spatial.rebuild(w.aliveUnits);
     for (let i = 0; i < 3; i++) look(w);
     for (const g of [...line, far]) expect(sent(w, g, raid[0].pos)).toBe(0);
-    // and no unit carries a mark of the old structure
-    expect(w.aliveUnits.some((u) => u.opRole === 'hunt' || u.opRole === 'screen')).toBe(false);
     // the raid gone: the detachment goes back to its group's ground
     for (const u of raid) u.hp = 0;
     w.removeDead();

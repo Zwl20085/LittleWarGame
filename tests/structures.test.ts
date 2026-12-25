@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { HOME } from '../src/sim/commandTable';
 import { perimeterPosts } from '../src/sim/capitalDefence';
 import { createMatch, step } from '../src/sim/sim';
 import { coverAgainst } from '../src/sim/damage';
 import { populationOf } from '../src/sim/production';
-import { HOME } from '../src/sim/homeguard';
 import { Ground } from '../src/sim/terrain';
-import {
-  absorbHit, buildStep, damageStructure, garrisonBlind, garrisonOf, garrisonRaise, placeStructure, STRUCT, startStructure,
-  structureDef, structureSiteOk, updateStructureGarrison, weaponOf, zoneSlots,
-} from '../src/sim/structures';
+import { absorbHit, buildStep, damageStructure, garrisonBlind, garrisonOf, garrisonRaise, placeStructure, STRUCT, startStructure, structureDef, structureSiteOk, updateStructureGarrison, weaponOf } from '../src/sim/structures';
 import { planStructures } from '../src/sim/fortplans';
-import { issueFrontOrder } from '../src/sim/fronts';
-import type { Fort, FrontOrder, Unit } from '../src/sim/types';
+import type { Fort, Unit } from '../src/sim/types';
 import { dist, headingTo, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -72,9 +68,9 @@ describe('defensive buildings (structures.ts)', () => {
     expect(fort!.progress).toBe(0);
     expect(fort!.hp).toBe(def.max_hp);
     // Riflemen cannot build a pillbox.
-    const rifle = w.spawnUnit(0, 'infantry', p, 0);
+    const rifle = w.spawnUnit(0, 'infantry', p);
     expect(buildStep(w, rifle, fort!)).toBe(false);
-    const eng = w.spawnUnit(0, 'engineer', p, 0);
+    const eng = w.spawnUnit(0, 'engineer', p);
     place(w, eng, { x: p.x - Math.cos(facing) * STRUCT.rearStandM, z: p.z - Math.sin(facing) * STRUCT.rearStandM });
     for (let i = 0; i < 10; i++) buildStep(w, eng, fort!);
     expect(fort!.progress).toBeCloseTo(10 * 0.4 / def.work_seconds);
@@ -117,7 +113,7 @@ describe('defensive buildings (structures.ts)', () => {
     const w = smallWorld();
     const fort = finishedPillbox(w);
     const f = w.factions[0];
-    const u = w.spawnUnit(0, 'infantry', fort.pos, 0);
+    const u = w.spawnUnit(0, 'infantry', fort.pos);
     place(w, u, { x: fort.pos.x + 2, z: fort.pos.z });
     const popBefore = populationOf(w, f).present;
     garrisonCheck(w, u);
@@ -137,7 +133,7 @@ describe('defensive buildings (structures.ts)', () => {
     expect(garrisonBlind(u, front)).toBe(false);
     expect(garrisonBlind(u, rear)).toBe(true);
     // Capacity 1: a second squad stays outside.
-    const v = w.spawnUnit(0, 'infantry', fort.pos, 0);
+    const v = w.spawnUnit(0, 'infantry', fort.pos);
     place(w, v, { x: fort.pos.x - 2, z: fort.pos.z });
     garrisonCheck(w, v);
     expect(v.fortId).toBeNull();
@@ -162,7 +158,7 @@ describe('defensive buildings (structures.ts)', () => {
   it('an occupant that walks away leaves; vehicles never enter', () => {
     const w = smallWorld();
     const fort = finishedPillbox(w);
-    const u = w.spawnUnit(0, 'infantry', fort.pos, 0);
+    const u = w.spawnUnit(0, 'infantry', fort.pos);
     place(w, u, fort.pos);
     garrisonCheck(w, u);
     expect(u.fortId).toBe(fort.id);
@@ -170,7 +166,7 @@ describe('defensive buildings (structures.ts)', () => {
     garrisonCheck(w, u);
     expect(u.fortId).toBeNull();
     expect(fort.occupants).toEqual([]);
-    const tank = w.spawnUnit(0, 'medium_tank', fort.pos, 0);
+    const tank = w.spawnUnit(0, 'medium_tank', fort.pos);
     place(w, tank, fort.pos);
     garrisonCheck(w, tank);
     expect(tank.fortId).toBeNull();
@@ -203,20 +199,6 @@ describe('defensive buildings (structures.ts)', () => {
 
 /** 2.1 permanent works: zones outlive orders, cheaper and stronger buildings, capitals start fortified, works are manned. */
 describe('permanent works (2.1)', () => {
-  const fortify = (w: World, a: V2, b: V2): FrontOrder => ({ kind: 'fortify', a: { ...a }, b: { ...b }, issuedAt: w.time, manual: true });
-
-  /** A straight `len` m line of buildable ground `r` m out from faction 0's capital, square to the bearing. */
-  function lineOut(w: World, r: number, len: number): { a: V2; b: V2 } {
-    const hq = w.hqPos(0);
-    for (let a = 0; a < Math.PI * 2; a += 0.15) {
-      const c = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
-      const along = a + Math.PI / 2;
-      const p = { x: c.x - (Math.cos(along) * len) / 2, z: c.z - (Math.sin(along) * len) / 2 };
-      const q = { x: c.x + (Math.cos(along) * len) / 2, z: c.z + (Math.sin(along) * len) / 2 };
-      if ([0, 0.1, 0.5, 0.9, 1].every((t) => structureSiteOk(w, { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }))) return { a: p, b: q };
-    }
-    throw new Error('no line');
-  }
 
   it('capitals start with finished pillboxes at their strongpoints and the starting engineers in the field', () => {
     const w = smallWorld();
@@ -248,7 +230,7 @@ describe('permanent works (2.1)', () => {
     const { p, facing } = siteNearHome(w);
     const fort = placeStructure(w, 0, 'bunker', p, facing)!;
     expect(fort.progress).toBe(1);
-    const u = w.spawnUnit(0, 'infantry', fort.pos, 0);
+    const u = w.spawnUnit(0, 'infantry', fort.pos);
     place(w, u, fort.pos);
     garrisonCheck(w, u);
     expect(u.fortId).toBe(fort.id);
@@ -261,58 +243,6 @@ describe('permanent works (2.1)', () => {
     expect(w.data.weapons.get(own.id)!.damage).toBe(own.damage);
   });
 
-  it('a zone outlives the order that created it: a second Fortify order adds a zone, both are built; a cancelled one stops', () => {
-    const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
-    const w = m.world;
-    const f = w.factions[0];
-    const s = f.fronts[0];
-    const z1 = lineOut(w, 360, 160);
-    const z2 = lineOut(w, 560, 160);
-    const rich = (): void => { f.p = Math.max(f.p, 2000); f.m = Math.max(f.m, 2000); };
-    issueFrontOrder(w, f, s, fortify(w, z1.a, z1.b));
-    for (let i = 0; i < 60 * w.tickHz; i++) { rich(); step(m); w.fx.length = 0; }
-    issueFrontOrder(w, f, s, fortify(w, z2.a, z2.b));
-    expect(f.zones.length).toBe(2);
-    expect(f.zones.every((z) => !z.cancelled)).toBe(true);
-    for (let i = 0; i < 120 * w.tickHz; i++) { rich(); step(m); w.fx.length = 0; }
-    const sitesOf = (a: V2, b: V2): Fort[] => w.forts.filter((x) => x.owner === 0 && x.hp > 0 && segD(x.pos, a, b) < 40);
-    expect(sitesOf(z1.a, z1.b).length, 'first zone keeps building after the second order').toBeGreaterThan(0);
-    expect(sitesOf(z2.a, z2.b).length, 'second zone').toBeGreaterThan(0);
-    // Cancel the first: no new sites there, what stands stays.
-    const n1 = sitesOf(z1.a, z1.b).length;
-    f.zones[0].cancelled = true;
-    for (let i = 0; i < 60 * w.tickHz; i++) { rich(); step(m); w.fx.length = 0; }
-    expect(sitesOf(z1.a, z1.b).length).toBeLessThanOrEqual(n1);
-    expect(sitesOf(z1.a, z1.b).length).toBeGreaterThan(0);
-  }, 120_000);
-
-  it('a holding front mans every pillbox / bunker of its finished zone within 90 s', () => {
-    const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
-    const w = m.world;
-    const f = w.factions[0];
-    const s = f.fronts[0];
-    const { a, b } = lineOut(w, 450, 200);
-    issueFrontOrder(w, f, s, fortify(w, a, b));
-    const zone = f.zones[f.zones.length - 1];
-    const at = (t: number): V2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
-    const hq = w.hqPos(0);
-    const facing = headingTo(hq, at(0.5));
-    const works = [placeStructure(w, 0, 'pillbox', at(0.1), facing), placeStructure(w, 0, 'pillbox', at(0.9), facing), placeStructure(w, 0, 'bunker', at(0.5), facing)];
-    expect(works.every((x) => x !== null)).toBe(true);
-    const slots = zoneSlots(w, f, zone).filter((x) => x.kind === 'pillbox' || x.kind === 'bunker');
-    expect(slots.length).toBe(4);
-    const back = (t: number): V2 => w.terrain.freeNear({ x: at(t).x + (hq.x - at(t).x) * 0.15, z: at(t).z + (hq.z - at(t).z) * 0.15 }, 30);
-    for (let k = 0; k < 8; k++) w.spawnUnit(0, 'infantry', back(k / 7), s.id).behavior = 'advance';
-    let manned = 0;
-    for (let i = 0; i < 90 * w.tickHz && manned < 4; i++) {
-      step(m);
-      w.fx.length = 0;
-      manned = works.reduce((n, x) => n + (x!.occupants?.length ?? 0), 0);
-    }
-    expect(manned).toBe(4);
-    expect(zoneSlots(w, f, zone).filter((x) => x.taken).length).toBe(4);
-  }, 120_000);
-
   it("the supreme HQ queues engineers for waiting works — the player's too — unless the engineer line is paused", () => {
     const w = smallWorld();
     w.tick = 30 * w.tickHz;
@@ -324,7 +254,7 @@ describe('permanent works (2.1)', () => {
     const toC = headingTo(hq, { x: w.terrain.width / 2, z: w.terrain.depth / 2 });
     const zc = { x: hq.x + Math.cos(toC) * 800, z: hq.z + Math.sin(toC) * 800 };
     const al = toC + Math.PI / 2;
-    f.zones = [...f.zones, { id: w.newId(), a: { x: zc.x - Math.cos(al) * 100, z: zc.z - Math.sin(al) * 100 }, b: { x: zc.x + Math.cos(al) * 100, z: zc.z + Math.sin(al) * 100 }, frontId: null, createdAt: w.time, cancelled: false }];
+    f.zones = [...f.zones, { id: w.newId(), a: { x: zc.x - Math.cos(al) * 100, z: zc.z - Math.sin(al) * 100 }, b: { x: zc.x + Math.cos(al) * 100, z: zc.z + Math.sin(al) * 100 }, createdAt: w.time, cancelled: false }];
     f.paused = { ...f.paused, engineer: true };
     planStructures(w, f);
     expect(f.manualQueue.some((q) => q.unitId === 'engineer')).toBe(false);
@@ -335,10 +265,3 @@ describe('permanent works (2.1)', () => {
   });
 });
 
-function segD(p: V2, a: V2, b: V2): number {
-  const vx = b.x - a.x;
-  const vz = b.z - a.z;
-  const l2 = vx * vx + vz * vz;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2)) : 0;
-  return Math.hypot(p.x - (a.x + vx * t), p.z - (a.z + vz * t));
-}

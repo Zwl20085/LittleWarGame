@@ -341,7 +341,6 @@ function convoyToward(world: World, u: Unit, r: number): Unit | null {
   let bd = r;
   for (const t of factionTrucks(world, u.owner)) {
     if (t.hp <= 0 || t.cargo < 2 || (t.truckState !== 'out' && t.truckState !== 'unload')) continue;
-    if (t.truckState === 'out' && t.frontId !== u.frontId && dist(t.pos, u.pos) > 180) continue;
     if (Math.abs(t.pos.x - u.pos.x) >= bd || Math.abs(t.pos.z - u.pos.z) >= bd) continue;
     const d = dist(t.pos, u.pos);
     if (d < bd) {
@@ -405,7 +404,7 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
   // (units in works draw where they stand. 6.0, a member of a battle group (order6): unless it cannot fire one round
   // and nothing hands over where it stands: then it goes to rearm like any other and its place sends it back. A squad
   // in a trench at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
-  if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u)) || u.opRole === 'garrison') {
+  if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u))) {
     u.rearming = false;
     return false;
   }
@@ -482,9 +481,9 @@ function rearmAtStock(world: World, u: Unit, place: Place, moveTo: (w: World, u:
   }
   // Re-route only when idle or heading elsewhere (spreadPoint is a ~300 m query).
   if (u.path.length > 0 && u.dest && inBand(u.dest)) return;
-  const f = world.factions[u.owner];
-  const front = f?.fronts.find((s) => s.id === u.frontId);
-  const toward = front ? front.front : u.pos;
+  // (toward the ground its group stands on: it goes back that way)
+  const g = u.order6?.area;
+  const toward = g ? { x: (g.a.x + g.b.x) / 2, z: (g.a.z + g.b.z) / 2 } : u.pos;
   const a = dist(toward, place.pos) > 1 ? headingTo(place.pos, toward) : 0;
   const stand = { x: place.pos.x + Math.cos(a) * r * REARM_STAND.standShare, z: place.pos.z + Math.sin(a) * r * REARM_STAND.standShare };
   moveTo(world, u, spreadPoint(world, u, stand, a));

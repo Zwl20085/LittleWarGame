@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { ENCIRCLE } from '../src/sim/commandTable';
 import { createMatch } from '../src/sim/sim';
-import { capitalCutOff, cutOffRules, ringExits } from '../src/sim/capitalCutOff';
-import { ENCIRCLE } from '../src/sim/encircle';
+import { capitalCutOff, capitalRefillShare, cutOffRules, ringExits, waysOut } from '../src/sim/capitalCutOff';
 import { stockSecond } from '../src/sim/settlements';
 import type { GameData } from '../src/data/types';
 import { dist } from '../src/sim/vec';
@@ -73,7 +73,43 @@ describe('5.1 capital cut off', () => {
     // Reconnected: full refill again and a note.
     const cap = on.places.find((p) => p.capitalOf === 0)!;
     cap.stock = 0;
+    // (6.0: somebody of the side has to stand on the opened way)
+    const way = waysOut(on, 0)[0];
+    on.spawnUnit(0, 'infantry', { ...way });
+    on.spatial.rebuild(on.aliveUnits);
     stockSecond(on, yes);
     expect(keys(on)).toContain('log.capitalReconnected');
+  });
+});
+
+describe('6.0 what is an encirclement (capitalCutOff.ts)', () => {
+  it('the ring stays on this side of the front: at most a third of the way to the nearest hostile capital', () => {
+    const m = createMatch(loadGameData(), { mapId: 'greystone_pinecreek', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: false });
+    const w = m.world;
+    const third = dist(w.hqPos(0), w.hqPos(1)) / 3;
+    expect(third).toBeLessThan(cutOffRules(w).radius_m);
+    const out = waysOut(w, 0);
+    expect(out.length).toBeGreaterThan(0);
+    for (const p of out) expect(Math.abs(dist(p, w.hqPos(0)) - third)).toBeLessThan(2);
+  });
+
+  it('it begins when the last way out is denied and ends when somebody of the side stands on an open one, not when the measure flickers', () => {
+    const w = worldWith(true);
+    for (const u of w.aliveUnits) u.hp = 0;
+    w.removeDead();
+    w.spatial.rebuild(w.aliveUnits);
+    const one = waysOut(w, 0)[0];
+    const open = (_f: number, p: { x: number; z: number }): boolean => dist(p, one) < 1;
+    const share = cutOffRules(w).share;
+    const notes = (): number => w.log.filter((l) => l.faction === 0 && l.key.startsWith('log.capital')).length;
+    expect(capitalRefillShare(w, 0, no)).toBe(share);
+    const n = notes();
+    for (let i = 0; i < 6; i++) { w.tick += 6 * w.tickHz; expect(capitalRefillShare(w, 0, i % 2 ? no : open)).toBe(share); }
+    expect(notes()).toBe(n);
+    w.spawnUnit(0, 'infantry', { x: one.x + 10, z: one.z });
+    w.spatial.rebuild(w.aliveUnits);
+    expect(capitalRefillShare(w, 0, no)).toBe(share); // (he stands there, and the enemy still commands the road behind him)
+    expect(capitalRefillShare(w, 0, open)).toBe(1);
+    expect(notes()).toBe(n + 1);
   });
 });

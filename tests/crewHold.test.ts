@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { makeArena } from '../scripts/lab/command/arena';
-import { parseScenario } from '../scripts/lab/command/scenario';
+import { plainArena } from '../scripts/lab/core/plain';
 import { killsOf } from '../scripts/quickwar/war';
 import type { WarRecord } from '../scripts/lab/record/record';
-import { betterSpot, CREW_HOLD, CREW_HOLD_AB, holdsGun, keepsFiring, noteTarget, postStands, sightedTarget } from '../src/sim/crewHold';
+import { betterSpot, CREW_HOLD, CREW_HOLD_AB, holdsGun, keepsFiring, noteTarget, sightedTarget } from '../src/sim/crewHold';
 import { loadGameData } from '../src/data';
 import { noteBurst } from '../src/sim/tacticsFire';
 import type { Unit } from '../src/sim/types';
@@ -12,10 +11,9 @@ import type { World } from '../src/sim/world';
 /** 6.0 crews that stay on the gun (crewHold.ts), on the lab's flat open map with a wall of our own making. */
 const data = loadGameData();
 function scene(id: string, foe: string, d: number): { w: World; gun: Unit; foe: Unit } {
-  const army = (side: number) => ({ side, units: { infantry: 1 }, shape: 'line', at: { x: 0, z: 0 } });
-  const w = makeArena(data, parseScenario({ id: 'hold', armies: [army(0), army(1)], armyScale: 6 }, data, 'test'), 1).world;
-  const gun = w.spawnUnit(0, id, { x: 1400, z: 700 }, w.factions[0].mainFront);
-  const e = w.spawnUnit(1, foe, { x: 1400 + d, z: 700 }, w.factions[1].mainFront);
+  const w = plainArena(data, 6, 1).world;
+  const gun = w.spawnUnit(0, id, { x: 1400, z: 700 });
+  const e = w.spawnUnit(1, foe, { x: 1400 + d, z: 700 });
   for (const u of [gun, e]) { u.y = w.terrain.heightAt(u.pos.x, u.pos.z); u.ammo = 1; }
   w.spatial.rebuild(w.aliveUnits);
   return { w, gun, foe: e };
@@ -40,7 +38,7 @@ describe('crews that stay on the gun (crewHold.ts)', () => {
     expect(sightedTarget(w, gun, foe)).toBe(foe);
     wall(w, 60, 690, 900);
     expect(sightedTarget(w, gun, foe)).toBeNull();
-    const seen = w.spawnUnit(1, 'infantry', { x: 1500, z: 664 }, w.factions[1].mainFront);
+    const seen = w.spawnUnit(1, 'infantry', { x: 1500, z: 664 });
     seen.y = w.terrain.heightAt(1500, 664);
     w.spatial.rebuild(w.aliveUnits);
     expect(sightedTarget(w, gun, foe)).toBe(seen);
@@ -90,15 +88,6 @@ describe('crews that stay on the gun (crewHold.ts)', () => {
     expect(betterSpot(w, gun)).toBe(p); // it goes on until it is there
     noteTarget(w, gun);
     expect(betterSpot(w, gun)).toBeNull();
-  });
-
-  it('on its way it keeps to a post that still has an enemy in range, not to one the fight has left', () => {
-    const { w, gun } = scene('mg', 'infantry', 400);
-    CREW_HOLD_AB.post = true;
-    expect(postStands(w, gun, { x: 1680, z: 700 })).toBe(true);
-    expect(postStands(w, gun, { x: 1500, z: 700 })).toBe(false);
-    CREW_HOLD_AB.post = false;
-    expect(postStands(w, gun, { x: 1680, z: 700 })).toBe(false);
   });
 
   it('a few shells do not take a firing crew off its gun, a barrage does', () => {

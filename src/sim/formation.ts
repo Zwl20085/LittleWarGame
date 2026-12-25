@@ -1,18 +1,15 @@
 import { DISPERSE, formationOf, type FormationRow } from './formationTable';
 import { STRUCT, isStructure } from './structures';
-import type { Faction, Fort, Unit } from './types';
+import type { Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
 import { onTrenchCell } from './navWorks';
 import { Ground } from './terrain';
 import type { World } from './world';
-import { MOVE_CONTRACT_AB } from './goalTable';
-import { standSlot } from './standPoint';
 
 /**
  * 5.1 formation dispersal (owner: "units are always very crowded").
  *
- * Causes found: front slots were laid at OPS.minSpacing × 0.62 = 16 m at army scale > 20 (fronts.ts
- * planFront, "tighter in 4.0"), the massed block (frontslots.ts massSlot) at 16 m with rows 21 m
+ * Causes found: front slots were laid at OPS.minSpacing × 0.62 = 16 m at army scale > 20 ("tighter in 4.0"), the massed block at 16 m with rows 21 m
  * apart and up to 32 abreast, the armour block at 22 m (armour.ts ARMOUR.spacing), and the slot
  * snapping to the nearest passable 8 m cell (nearestPassable) could put two slots on one cell centre.
  * Separation (movement.ts) only keeps 7 m: every slot closer than the formation spacing became a pile.
@@ -199,94 +196,7 @@ function postTest(world: World, works: readonly Fort[]): (p: V2, u: Unit) => boo
   };
 }
 
-/**
- * fronts.ts planFront: the finished slot map of a front spread to the FORMATION spacing (one call
- * after its own layout). `liners` in the front's order (depth rank, then id); `facing` = s.facing.
- */
-export function disperseFront(world: World, f: Faction, liners: readonly Unit[], slots: Readonly<Record<number, V2>>, facing: number): Record<number, V2> {
-  const last = lastSlotsOf(world);
-  const isPost = postTest(world, worksNear(world, f.id, slots));
-  const own = ownGround(world, liners, slots, isPost);
-  const env: DisperseEnv = { free: standFree(world), isPost, keep: keepFree(world), prev: (u) => last.get(u.id), gapMul: townGap(world), occupied: otherFrontSlots(world, f, liners, own) };
-  const out = disperseSlots(env, liners, own, facing);
-  for (const u of liners) if (out[u.id]) last.set(u.id, out[u.id]);
-  if (last.size > LAST_SLOTS_PRUNE * Math.max(1, world.aliveUnits.length)) pruneLast(world, last);
-  return out;
-}
 
-/**
- * 5.2 every class's slot on ground its unit can reach (standPoint.standSlot); 5.1 did so for the vehicles of a front only
- * (reachSlots.ts), and squads and guns were sent to the far bank or a shelf and stood at the nearest rim.
- */
-function ownGround(world: World, liners: readonly Unit[], slots: Readonly<Record<number, V2>>, isPost: DisperseEnv['isPost']): Readonly<Record<number, V2>> {
-  if (!MOVE_CONTRACT_AB.slots) return slots;
-  const moved = liners.flatMap((u): [number, V2][] => {
-    const p = slots[u.id];
-    const q = p && standSlot(world, u, p, () => isPost(p, u));
-    return q && q !== p ? [[u.id, q]] : [];
-  });
-  return moved.length > 0 ? { ...slots, ...Object.fromEntries(moved) } : slots;
-}
-
-/**
- * 5.1 crowding round 4: the current slots of the faction's other fronts near these slots (bounding box
- * + OTHER_FRONTS_PAD_M), with each holder's gap on its ground. Fronts sharing a target were dispersed
- * each on its own, so their slots coincided (seed 7, 1209 s: 175 of 264 within 5 m of another front's).
- */
-function otherFrontSlots(world: World, f: Faction, liners: readonly Unit[], slots: Readonly<Record<number, V2>>): { x: number; z: number; gap: number }[] {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const k in slots) {
-    const p = slots[k];
-    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
-  }
-  if (x0 > x1) return [];
-  const pad = OTHER_FRONTS_PAD_M;
-  // Perf: scratch set / array / pooled entries (read only during this disperse pass, never kept).
-  const mine = mineScratch;
-  mine.clear();
-  for (const u of liners) mine.add(u.id);
-  const out = occupiedScratch;
-  out.length = 0;
-  for (const o of f.fronts) {
-    for (const k in o.slots) {
-      const id = Number(k);
-      const p = o.slots[id];
-      if (mine.has(id) || p.x < x0 - pad || p.x > x1 + pad || p.z < z0 - pad || p.z > z1 + pad) continue;
-      const u = world.units.get(id);
-      if (!u || u.hp <= 0 || u.owner !== f.id) continue;
-      const e = occupiedPool[out.length] ?? (occupiedPool[out.length] = { x: 0, z: 0, gap: 0 });
-      e.x = p.x;
-      e.z = p.z;
-      e.gap = formationOf(u).minGapM * (world.terrain.groundAt(p.x, p.z) === Ground.Town ? DISPERSE.townGapShare : 1);
-      out.push(e);
-    }
-  }
-  return out;
-}
-const mineScratch = new Set<number>();
-const occupiedScratch: { x: number; z: number; gap: number }[] = [];
-const occupiedPool: { x: number; z: number; gap: number }[] = [];
-
-/** Other fronts' slots farther than this outside this front's slot box cannot touch it (m). */
-const OTHER_FRONTS_PAD_M = 60;
-
-/** Each unit's last dispersed front slot (slot stickiness between front thinks), per world. */
-const lastSlots = new WeakMap<World, Map<number, V2>>();
-/** Entries per living unit beyond which the dead are dropped. */
-const LAST_SLOTS_PRUNE = 2;
-
-function lastSlotsOf(world: World): Map<number, V2> {
-  let m = lastSlots.get(world);
-  if (!m) {
-    m = new Map();
-    lastSlots.set(world, m);
-  }
-  return m;
-}
-
-function pruneLast(world: World, last: Map<number, V2>): void {
-  for (const id of [...last.keys()]) if (!world.units.has(id)) last.delete(id);
-}
 
 /** Open ground of the unit's own class, no house, same connected ground as `from`; vehicles off trench bands. */
 function standFree(world: World): DisperseEnv['free'] {

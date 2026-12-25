@@ -6,7 +6,7 @@
 >
 > 实现阶段（2026-10-02）：`docs/data/*.csv|json` 为最终数值来源。第二轮调整（炮兵削弱、坦克 HP 提高、反坦克炮加强、取消时间上限）见 `GAME_DESIGN.md` §2.1.1，下表中对应行以 CSV 为准。
 
-> **6.0 的数值散在几处**：步兵战斗、战线与进攻见 `V6_DESIGN.md`；合成兵种与炮兵阶段见 `STAGE_E_SPEC.md`；新指挥结构（`COMMAND6_AB`，默认关）的数值在 `src/sim/groups/` 的 `FORCE`、`FORCE_IN`、`GROUP_EXEC`、`GROUP_WORKS`、`COMMANDERS6`，说明见 `ARCHITECTURE_6.md` 与 `CUTOVER_6.md`。不看总开关、对现行游戏已经生效的 6.0 改动记在 §5.1、§8.2 与 §10 末。
+> **6.0 的数值散在几处**：步兵战斗、战线与进攻见 `V6_DESIGN.md`；合成兵种与炮兵阶段见 `STAGE_E_SPEC.md`；指挥结构（战斗群）的数值在 `src/sim/groups/` 的 `FORCE`、`FORCE_IN`、`GROUP_EXEC`、`GROUP_WORKS`、`COMMANDERS6`，说明见 `ARCHITECTURE_6.md` 与 `CUTOVER_6.md`。其余 6.0 改动记在 §5.1、§8.2 与 §10 末。
 
 ## 1. 统一单位与数据约定
 
@@ -174,7 +174,7 @@ deficit_i = w_i * (spent_window + V_reference) - spent_i_window
 | `light_tank` speed | 3.0 → **3.3** | 追击、扩张突破口 |
 | `motor_inf` cost_m | 45 → **30** | §2.6 已预留：它的价值是机动不是交换比（效率 0.12 → 0.18） |
 | `MOTOR.mountedDamageMul` | 1.3 → **1.15** | 乘车仍更脆，但不再是送死 |
-| `MOTOR.spearSafeRadiusM`（新） | — → **220 米** | 摩步突破队伍在已知敌人 220 米外仍乘车（其他情况 450 米） |
+| `MOTOR.spearSafeRadiusM`（新） | — → **220 米** | 摩步突破队伍在已知敌人 220 米外仍乘车（其他情况 450 米）。**6.0 已取消**：改为“已知敌人能否直射到前面的路”，见 `src/sim/rideSafe.ts` |
 | `EAGER.armorSpearRatio / armorSpearMobile / armorSpearEveryS`（新） | 2.2 / 120 s → **1.5**（≥ 3 辆坦克或摩步班可用）/ **75 s** | 装甲/摩托化前线以 1.5 倍局部优势突破；普通前线不变（`spearRatio` 2.2、`spearEveryS` 120） |
 | `EAGER.spearShare` 与挑选顺序 | 30 %，按距离 → **30 %，坦克与摩步优先**，不足 3 个步兵班时补齐 | 矛头由装甲领头，步兵跟进占点 |
 | 建筑伤害 | 不乘 tempo → **乘 tempo 1.8** | 建筑是唯一不乘 tempo 的目标，等于 HP 虚高 1.8 倍；“坦克能敲开炮楼” |

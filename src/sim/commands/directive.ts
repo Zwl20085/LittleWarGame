@@ -1,7 +1,5 @@
-import { COMMAND6_AB } from '../groups/contracts';
 import { DIRECTIVE_KINDS, DIRECTIVE_LINE_MIN_M, setDirective } from '../directive';
 import { insisted } from '../compliance';
-import { applyDirectiveNow } from '../theatre';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -26,10 +24,6 @@ export function applySetDirective(match: Match, f: Faction, c: Extract<Command, 
   const line = la && lb ? { a: { ...la }, b: { ...lb } } : null;
   const forced = insisted(w, f, { kind: c.kind, axis, line }, c.force);
   setDirective(w, f, c.kind, axis ? { ...axis } : null, line, true, forced);
-  // 6.0 battle groups: the directive is an input of the force plan (groups/forcePlanInput.ts): its kind (defend, fortify
-  // and contract begin no operation and end the one under way) and its direction (PlanInput.prefer, directiveInput.ts:
-  // the operation begun first, or the stretches held best); the old fronts' orders are not rewritten.
-  if (!COMMAND6_AB.on) applyDirectiveNow(w, f);
   return OK;
 }
 

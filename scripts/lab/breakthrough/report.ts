@@ -133,7 +133,7 @@ function block(row: Row): string {
   const routBy = (sd: number): string => { const m: Record<string, number> = {}; for (const x of routs.filter((y) => y.side === sd)) { const k = `${x.cls} ${x.cause.startsWith('under') ? '受火' : '未受火'}`; m[k] = (m[k] ?? 0) + 1 / rs.length; } return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} ${f0(v, 1)}`).join('，') || '无'; };
   const seg = (title: string, list: BtResult['tasks']): string => `<div class="ct">${title}</div><table>${list.filter((x) => x.to - x.from >= 3).slice(0, 40).map((x) => `<tr><td>${x.from}–${x.to}s</td><td>${esc(x.label)}</td></tr>`).join('')}</table>`;
   const fol = rs.filter((r) => r.follow);
-  const folHtml = fol.length === 0 ? '<p>没有出现缺口，无后续数据。</p>' : `<p>缺口出现时未接敌的第二梯队平均 ${f0(avg(fol.map((r) => r.follow!.echelon)), 1)} 个单位；其后 ${BT.followS} s 内它们的时间花在：${sumMaps(fol.map((r) => r.follow!.reasons)).slice(0, 6).map(([k, v]) => `${esc(zh(k))} ${f0(v)}`).join('；')}。</p><p class="note">种子 ${fol[0].seed} 缺口时 HQ 任务：${esc(fol[0].follow!.tasks)}</p>`;
+  const folHtml = fol.length === 0 ? '<p>没有出现缺口，无后续数据。</p>' : `<p>缺口出现时未接敌的第二梯队平均 ${f0(avg(fol.map((r) => r.follow!.echelon)), 1)} 个单位；其后 ${BT.followS} s 内它们的时间花在：${sumMaps(fol.map((r) => r.follow!.reasons)).slice(0, 6).map(([k, v]) => `${esc(zh(k))} ${f0(v)}`).join('；')}。</p><p class="note">种子 ${fol[0].seed} 缺口时进攻方战斗群：${esc(fol[0].follow!.tasks)}</p>`;
   const counts = Object.entries(r0.counts).map(([k, v]) => `${esc(k)}${v === 1 ? '' : `=${v}`}`).join(', ');
   return `<details open><summary>${esc(row.name)}（${rs.length} 局）</summary>
 ${verdict(row.name, rs).map((x) => `<p>${x}</p>`).join('')}
@@ -142,7 +142,7 @@ ${verdict(row.name, rs).map((x) => `<p>${x}</p>`).join('')}
 <h4>停止原因排行（损失的单位·秒）</h4>${reasons}
 <h4>时间序列（各局平均）</h4>
 ${chart('进攻纵深：前锋(第3名)/中位/尾部(10%)，相对防线 m', s, [{ key: 'lead', name: '前锋', color: '#06c' }, { key: 'median', name: '中位', color: '#393' }, { key: 'tail', name: '尾部', color: '#c60' }], true)}
-${chart('突击群战线(队形位) / 队形位中位 / 控制图接触线 / 实际中位，相对防线 m', s, [{ key: 'partyX', name: '突击群战线', color: '#909' }, { key: 'slotX', name: '队形位中位', color: '#c60' }, { key: 'contactX', name: '接触线(控制图)', color: '#999' }, { key: 'median', name: '单位中位', color: '#393' }], true)}
+${chart('命令区域中位 / 控制图接触线 / 实际中位，相对防线 m', s, [{ key: 'slotX', name: '命令区域中位', color: '#c60' }, { key: 'contactX', name: '接触线(控制图)', color: '#999' }, { key: 'median', name: '单位中位', color: '#393' }], true)}
 ${chart('同时开火单位数（3 s 内开过火）', s, [{ key: 'firingA', name: '进攻方', color: '#06c' }, { key: 'firingD', name: '防守方', color: '#c30' }], true)}
 ${chart('存活 / 接触带内进攻单位 / 已分配进攻', s, [{ key: 'aliveA', name: '攻存活', color: '#06c' }, { key: 'aliveD', name: '守存活', color: '#c30' }, { key: 'contactA', name: `距防线${BT.contactM}m内`, color: '#393' }, { key: 'assignedA', name: '在进攻任务中', color: '#909' }], true)}
 ${chart('接触线局部兵力比（按造价，每100m格及相邻格）与名义兵力比', s, [{ key: 'localMedian', name: '局部中位', color: '#06c' }, { key: 'localMax', name: '局部最高', color: '#393' }, { key: 'nominal', name: '名义', color: '#999' }], true)}
@@ -153,11 +153,10 @@ ${chart('溃逃 / 被压制(pinned) / 侧翼调入突破口的守军 / 战壕内
 <h4>命令变化</h4>
 <p>目标变化 ${f0(avg(rs.map((r) => r.goalChanges)))} 次，其中跳变 &gt;${BT.jumpM} m：${f0(avg(rs.map((r) => r.jumps)))} 次（${f0(avg(rs.map((r) => r.jumpsPerUnitMin)), 2)} 次/单位/分钟）。归属变化：${sumMaps(rs.map((r) => r.ownerChanges)).slice(0, 8).map(([k, v]) => `${esc(k)} ${f0(v, 1)}`).join('，') || '无'}。</p>
 ${jumps.length ? tableHtml(['谁下的跳变（归属 | 调用处 file:line）', '次/局'], jumps.map(([k, v]) => [esc(k), f0(v, 1)])) : ''}
-${seg(`进攻方轴线任务状态（种子 ${r0.seed}）`, r0.tasks)}
-<table><tr><th>任务</th><th>类型</th><th>下达 s</th><th>展开(active) s</th><th>结束 s</th><th>下达时兵力</th><th>结束时兵力</th><th>结局</th></tr>${(r0.taskEnds ?? []).map((e) => `<tr><td>#${e.id}</td><td>${esc(e.what)}</td><td>${e.from}</td><td>${Number.isNaN(e.activeAt) ? '-' : e.activeAt}</td><td>${e.to}</td><td>${e.units0}</td><td>${e.unitsEnd}</td><td>${esc(e.end)}</td></tr>`).join('')}</table>
+${seg(`进攻方战斗群状态（种子 ${r0.seed}）`, r0.tasks)}
 <h4>防守方</h4>
-<p>识别威胁：第 ${f0(avg(rs.map((r) => r.threatS)))} s；预备队开始移动：${f0(avg(rs.map((r) => r.reserveStartS)))} s；预备队开火：${f0(avg(rs.map((r) => r.reserveFireS)))} s；反击次数 ${f0(avg(rs.map((r) => r.counters)), 1)}。溃逃事件/局：守方 ${routBy(1)}；攻方 ${routBy(0)}。</p>
-${seg(`防守方阶梯（种子 ${r0.seed}）`, r0.defence)}
+<p>预备队开始移动：${f0(avg(rs.map((r) => r.reserveStartS)))} s；预备队开火：${f0(avg(rs.map((r) => r.reserveFireS)))} s。溃逃事件/局：守方 ${routBy(1)}；攻方 ${routBy(0)}。</p>
+${seg(`防守方战斗群状态（种子 ${r0.seed}）`, r0.defence)}
 <h4>缺口之后</h4>${folHtml}
 <h4>火力（伤害，按来源兵种→受害兵种，各局平均）</h4>
 <div class="two"><div><div class="ct">进攻方造成</div>${tableHtml(['来源', '目标', '伤害', '击毁'], side('0'))}</div><div><div class="ct">防守方造成</div>${tableHtml(['来源', '目标', '伤害', '击毁'], side('1'))}</div></div>
@@ -168,17 +167,17 @@ ${seg(`防守方阶梯（种子 ${r0.seed}）`, r0.defence)}
 export function ladderRows(rows: readonly Row[]): { head: string[]; body: (string | number)[][] } {
   const m = (rs: readonly BtResult[], f: (r: BtResult) => number): number => avg(rs.map(f));
   return {
-    head: ['scenario', 'runs', 'attackers', 'depth120', 'depth300', 'depthMax', 'median300', 'taken', 'takenS', 'lostA', 'lostD', 'gapS', 'gapRuns', 'gapOpenS', 'pastEnd', 'pastMax', 'assigned%', 'entered%', 'passed%', 'advancing%', 'jumpsPerUnitMin', 'threatS', 'reserveStartS', 'reserveFireS', 'counters'],
+    head: ['scenario', 'runs', 'attackers', 'depth120', 'depth300', 'depthMax', 'median300', 'taken', 'takenS', 'lostA', 'lostD', 'gapS', 'gapRuns', 'gapOpenS', 'pastEnd', 'pastMax', 'assigned%', 'entered%', 'passed%', 'advancing%', 'jumpsPerUnitMin', 'reserveStartS', 'reserveFireS'],
     body: rows.map(({ name, rs }) => [name, rs.length, m(rs, (r) => r.n), m(rs, (r) => r.depth120), m(rs, (r) => r.depth300), m(rs, (r) => r.depthMax), m(rs, (r) => r.median300), m(rs, (r) => r.taken), m(rs, (r) => r.takenS), m(rs, (r) => r.lost[0]), m(rs, (r) => r.lost[1]),
       m(rs, (r) => r.gapS), rs.filter((r) => Number.isFinite(r.gapS)).length, m(rs, (r) => r.gapOpenS), m(rs, (r) => r.pastEnd), m(rs, (r) => r.pastMax), m(rs, (r) => (100 * r.funnel[1].n) / Math.max(1, r.n)), m(rs, (r) => (100 * r.funnel[9].n) / Math.max(1, r.n)), m(rs, (r) => (100 * r.funnel[10].n) / Math.max(1, r.n)),
-      m(rs, (r) => (100 * r.advancingS) / Math.max(1, r.shortS)), m(rs, (r) => r.jumpsPerUnitMin), m(rs, (r) => r.threatS), m(rs, (r) => r.reserveStartS), m(rs, (r) => r.reserveFireS), m(rs, (r) => r.counters)]),
+      m(rs, (r) => (100 * r.advancingS) / Math.max(1, r.shortS)), m(rs, (r) => r.jumpsPerUnitMin), m(rs, (r) => r.reserveStartS), m(rs, (r) => r.reserveFireS)]),
   };
 }
 
-/** Rows in the ladder's order: by ratio, then rung (5o after 5), then variants as they came. */
+/** Rows in the ladder's order: by ratio, then rung, then variants as they came. */
 function orderOf(name: string): number {
-  const m = /^bt-r(\d)(o?)(?:-(\d)to1)?/.exec(name);
-  return m ? Number(m[3] ?? 1) * 1000 + Number(m[1]) * 10 + (m[2] ? 5 : 0) + (name.includes('[') ? 1 : 0) : 1e6;
+  const m = /^bt-[a-z](\d)(?:-(\d)to1)?/.exec(name);
+  return m ? Number(m[2] ?? 1) * 1000 + Number(m[1]) * 10 + (name.includes('[') ? 1 : 0) : 1e6;
 }
 
 export function writeReport(raw: readonly FamilyRow<BtResult>[]): string {
@@ -192,7 +191,7 @@ export function writeReport(raw: readonly FamilyRow<BtResult>[]): string {
   const rows: Row[] = [...kept.filter((k) => !fresh.some((f) => f.name === k.name)), ...fresh].sort((p, q) => orderOf(p.name) - orderOf(q.name));
   writeFileSync(`${dir}/results.json`, JSON.stringify(rows));
   const lad = ladderRows(rows);
-  const ZH_HEAD = ['场景', '局数', '进攻单位', '120s纵深m', '300s纵深m', '最大纵深m', '300s中位m', '占领据点', '首次占领s', '攻损', '守损', '首次缺口s', '出缺口局数', '缺口持续s', '终局越线', '最多越线', '分配%', '进入敌线%', '越线%', '前进时间%', '目标跳变/单位/分', '识别威胁s', '预备队出动s', '预备队开火s', '反击'];
+  const ZH_HEAD = ['场景', '局数', '进攻单位', '120s纵深m', '300s纵深m', '最大纵深m', '300s中位m', '占领据点', '首次占领s', '攻损', '守损', '首次缺口s', '出缺口局数', '缺口持续s', '终局越线', '最多越线', '分配%', '进入敌线%', '越线%', '前进时间%', '目标跳变/单位/分', '预备队出动s', '预备队开火s'];
   // The rung at which it dies: the first row whose depth at 300 s is under half of the first row's, or that takes no place when the first did.
   const base = rows[0].rs;
   const d0 = avg(base.map((r) => r.depth300)); const t0 = avg(base.map((r) => r.taken));
@@ -211,7 +210,7 @@ details{border:1px solid #bbb;border-radius:4px;margin:12px 0;padding:6px 10px}s
 </style><h2>局部突破演习（breakthrough drill）</h2>
 <div class="sum"><h3>突不动的原因（自动小结）</h3>${summary.map((x) => `<p>${x}</p>`).join('')}${rows.map((r) => `<p>${verdict(r.name, r.rs).slice(0, 2).join(' ')}</p>`).join('')}</div>
 <h3>梯级表</h3>${tableHtml(ZH_HEAD, lad.body.map((r) => r.map((x, i) => (typeof x === 'number' ? f0(x, i === 7 || i === 20 ? 2 : i >= 16 && i <= 19 ? 0 : 1) : esc(x)))))}
-<p class="note">梯级：1 纯战斗（进攻方已编队、一支玩家箭头；守方站桩、无战壕/火炮/预备队） 2 +战壕 3 +守方火炮 4 +守方 HQ 指挥、预备队与反击 5 进攻方改由 HQ 指挥 5o 由 HQ 的 openSingle 下令（只执行不选择） 6 HQ 还要从防区和据点集结兵力 7 两翼有活的邻接方面军。</p>
+<p class="note">梯级：1 纯战斗（进攻方已编队；守方站桩、无战壕/火炮/预备队） 2 +战壕 3 +守方火炮 4 +守方可机动并有预备队。</p>
 ${rows.map(block).join('\n')}</html>`;
   writeFileSync(`${dir}/report.html`, html);
   writeFileSync(`${dir}/ladder.csv`, csv(lad.head, lad.body));
@@ -225,8 +224,7 @@ ${rows.map(block).join('\n')}</html>`;
   writeFileSync(`${dir}/series.csv`, csv(['scenario', 'seed', ...sk], rows.flatMap((r) => r.rs.flatMap((x) => x.series.map((s) => [r.name, x.seed, ...sk.map((k) => (s as unknown as Record<string, number>)[k])])))));
   writeFileSync(`${dir}/jumps.csv`, csv(['scenario', 'seed', 't', 'unit', 'class', 'owner', 'fromX', 'fromZ', 'toX', 'toZ', 'm', 'by'], rows.flatMap((r) => r.rs.flatMap((x) => x.jumpList.map((j) => [r.name, x.seed, j.t, j.unit, j.cls, j.owner, j.from[0], j.from[1], j.to[0], j.to[1], j.m, j.by])))));
   writeFileSync(`${dir}/jumpsBy.csv`, csv(['scenario', 'seed', 'ownerAndCaller', 'jumps'], rows.flatMap((r) => r.rs.flatMap((x) => Object.entries(x.jumpsBy).map(([k, v]) => [r.name, x.seed, k, v])))));
-  writeFileSync(`${dir}/taskEnds.csv`, csv(['scenario', 'seed', 'task', 'what', 'orderedS', 'activeS', 'endS', 'unitsAtOrder', 'unitsAtEnd', 'need', 'end'], rows.flatMap((r) => r.rs.flatMap((x) => (x.taskEnds ?? []).map((e) => [r.name, x.seed, e.id, e.what, e.from, e.activeAt, e.to, e.units0, e.unitsEnd, e.need, e.end])))));
-  writeFileSync(`${dir}/tasks.csv`, csv(['scenario', 'seed', 'who', 'fromS', 'toS', 'state'], rows.flatMap((r) => r.rs.flatMap((x) => [...x.tasks.map((s) => [r.name, x.seed, 'attacker axis tasks', s.from, s.to, s.label]), ...x.defence.map((s) => [r.name, x.seed, 'defender ladder', s.from, s.to, s.label])]))));
+  writeFileSync(`${dir}/tasks.csv`, csv(['scenario', 'seed', 'who', 'fromS', 'toS', 'state'], rows.flatMap((r) => r.rs.flatMap((x) => [...x.tasks.map((s) => [r.name, x.seed, 'attacker groups', s.from, s.to, s.label]), ...x.defence.map((s) => [r.name, x.seed, 'defender groups', s.from, s.to, s.label])]))));
   writeFileSync(`${dir}/routs.csv`, csv(['scenario', 'seed', 't', 'side', 'class', 'x', 'z', 'cause'], rows.flatMap((r) => r.rs.flatMap((x) => x.routs.map((o) => [r.name, x.seed, o.t, o.side, o.cls, o.x, o.z, o.cause])))));
   writeFileSync(`${dir}/damage.csv`, csv(['scenario', 'seed', 'side', 'class', 'victimClass', 'damage', 'kills'], rows.flatMap((r) => r.rs.flatMap((x) => Object.entries(x.damage).map(([k, v]) => { const [a, b, c] = k.split('|'); return [r.name, x.seed, a, b, c, v[0], v[1]]; })))));
   return `written: ${dir}/report.html (+ ladder, funnel, reasons, series, jumps, jumpsBy, tasks, routs, damage .csv)`;

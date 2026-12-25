@@ -78,7 +78,6 @@ describe('3.0.1 full auto: a hands-off player', () => {
     // (held: whoever judges the capital, the home guard or the plan of the battle groups, writes it again at every think)
     Object.defineProperty(f.command.homeThreat, 'alert', { get: () => true, set: () => {}, configurable: true, enumerable: true });
     run(m, start_s + 60, [], () => {
-      f.command.homeThreat.alertAt = w.time;
       if (w.time < start_s + think_seconds) return;
       sieged++;
       expect(f.upgrades.want).toBeNull();
@@ -87,7 +86,6 @@ describe('3.0.1 full auto: a hands-off player', () => {
     expect(sieged).toBeGreaterThan(30);
     expect(researched(f)).toBe(false);
     Object.defineProperty(f.command.homeThreat, 'alert', { value: false, writable: true, configurable: true, enumerable: true });
-    f.command.homeThreat.alertAt = -1e9;
     run(m, think_seconds + 1);
     expect(f.command.homeThreat.alert).toBe(false);
     expect(f.upgrades.want).not.toBeNull();

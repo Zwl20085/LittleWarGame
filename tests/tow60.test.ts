@@ -162,7 +162,7 @@ describe('the last stretch (seed 7 map)', () => {
     }
     expect(scene).not.toBeNull();
     const { start, goal } = scene!;
-    const u = w.spawnUnit(0, 'at_gun', start, w.factions[0].mainFront);
+    const u = w.spawnUnit(0, 'at_gun', start);
     let hitches = 0;
     let unhitchedAt: V2 | null = null;
     let was = false;

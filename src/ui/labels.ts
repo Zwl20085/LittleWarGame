@@ -1,5 +1,6 @@
 import { groupOf, groupsOf, nameParts } from '../sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../sim/groups/contracts';
+import type { BattleGroup } from '../sim/groups/contracts';
+import type { Faction } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import { lang, t, unitShortName, weaponName } from './i18n';
@@ -18,7 +19,7 @@ const bodyOf = (world: World, u: { id: number; owner: number }): BattleGroup | u
  * the player's arrow, line or own task, or the HQ's; the task; its level. Null: no group, or the group has no task.
  */
 export function bodyOrder(world: World, u: { id: number; owner: number }): { who: string; task: string; level: number } | null {
-  const g = COMMAND6_AB.on ? bodyOf(world, u) : undefined;
+  const g = bodyOf(world, u);
   if (!g?.task) return null;
   const b = world.factions[g.owner].groups?.bound?.[g.id];
   const who = !g.task.byPlayer ? t('prio.group.hq') : b ? `${t(b.kind === 'arrow' ? 'prio.band.arrow' : 'prio.group.line')} #${b.id}` : t('prio.group.you');
@@ -26,25 +27,33 @@ export function bodyOrder(world: World, u: { id: number; owner: number }): { who
 }
 
 /**
- * What a unit belongs to, for the panels: with the 6.0 battle groups its group (or "-": a truck, a commander who leads
- * none), else its front.
+ * What a unit belongs to, for the panels: its battle group (or "-": a truck, a commander who leads
+ * none).
  */
-export function bodyLabel(world: World, u: { id: number; owner: number; frontId?: number }): string {
-  if (!COMMAND6_AB.on) return frontLabel(world, u.owner, u.frontId ?? -1);
+export function bodyLabel(world: World, u: { id: number; owner: number }): string {
   const g = bodyOf(world, u);
   return g ? groupLabel(g) : '—';
 }
 
+/**
+ * The plate of the HQ's pincer on the map: that one is running, how far it is, and where (the junction its arms go for;
+ * once closed, the middle of the pocket). Null: no pincer.
+ */
+export function pincerSign(f: Pick<Faction, 'forcePlan'>): { label: string; at: V2 } | null {
+  const op = f.forcePlan?.op;
+  if (op?.option.kind !== 'envelop') return null;
+  const o = op.option;
+  const joint = o.axis[o.axis.length - 1];
+  if (op.phase !== 'sealed') return { label: t(op.ringAt === undefined ? 'op.pincer.ready' : 'op.pincer.closing'), at: joint };
+  const c = [o.entry, joint, o.entry2 ?? o.entry];
+  return { label: t('op.pincer.sealed'), at: { x: c.reduce((n, p) => n + p.x, 0) / 3, z: c.reduce((n, p) => n + p.z, 0) / 3 } };
+}
+
 /** Where a point is, for the lists of works: with the battle groups the nearest group, else the nearest front. */
 export function nearestBodyLabel(world: World, owner: number, at: V2): string | null {
-  if (COMMAND6_AB.on) {
-    let best: BattleGroup | null = null;
-    for (const g of groupsOf(world, owner)) if (g.members.length > 0 && (!best || Math.hypot(g.centre.x - at.x, g.centre.z - at.z) < Math.hypot(best.centre.x - at.x, best.centre.z - at.z))) best = g;
-    return best ? groupLabel(best) : null;
-  }
-  const fs = world.factions[owner]?.fronts ?? [];
-  const near = [...fs].sort((a, b) => Math.hypot(a.front.x - at.x, a.front.z - at.z) - Math.hypot(b.front.x - at.x, b.front.z - at.z) || a.id - b.id)[0];
-  return near ? frontLabel(world, owner, near.id) : null;
+  let best: BattleGroup | null = null;
+  for (const g of groupsOf(world, owner)) if (g.members.length > 0 && (!best || Math.hypot(g.centre.x - at.x, g.centre.z - at.z) < Math.hypot(best.centre.x - at.x, best.centre.z - at.z))) best = g;
+  return best ? groupLabel(best) : null;
 }
 
 export function factionLabel(world: World, f: number): string {
@@ -86,21 +95,6 @@ export function localizeParams(world: World, params: Record<string, string | num
   return out;
 }
 
-const ORDINAL = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII'];
-
-/**
- * Display name of a front: the settlement it is named after, else "Front N". Two fronts named
- * after the same place (2.1: the player opens fronts anywhere) get II, III… by creation order.
- */
-export function frontLabel(world: World, faction: number, frontId: number): string {
-  const fronts = world.factions[faction]?.fronts ?? [];
-  const s = fronts.find((x) => x.id === frontId);
-  if (!s) return t('front.none');
-  if (!s.name) return t('front.numbered', { n: s.id + 1 });
-  const dup = fronts.filter((x) => x.name === s.name && x.id < s.id).length;
-  return t('front.named', { place: objectiveLabel(world, s.name) }) + (ORDINAL[dup] ?? ` ${dup + 1}`);
-}
-
 /** Resolve the world `(x, z)` location associated with a log entry's parameter bag, if any. */
 export function logPosition(world: World, faction: number, params: Record<string, string | number>): V2 | null {
   if (typeof params.x === 'number' && typeof params.z === 'number') return { x: params.x, z: params.z };
@@ -118,15 +112,5 @@ export function logPosition(world: World, faction: number, params: Record<string
     if (feat) return feat.pos;
   }
   if (typeof params.city === 'number' && world.factions[params.city]) return world.hqPos(params.city);
-  // (a `front` in a message is the old fronts'; no message of the battle groups carries one)
-  const fronts = COMMAND6_AB.on ? [] : world.factions[faction]?.fronts ?? [];
-  if (typeof params.front === 'number') {
-    const s = fronts.find((x) => x.id === params.front);
-    if (s) return s.front;
-  }
-  if (typeof params.front === 'string' && params.front) {
-    const s = fronts.find((x) => x.name === params.front || frontLabel(world, faction, x.id) === params.front);
-    if (s) return s.front;
-  }
   return world.factions[faction] ? world.hqPos(faction) : null;
 }

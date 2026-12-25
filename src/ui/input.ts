@@ -1,7 +1,5 @@
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
-import { nearestFront } from '../sim/fronts';
 import { bridgeSites } from '../sim/bridgeSites';
 import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
@@ -167,11 +165,9 @@ export class InputController {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
     if (!f) return;
-    // (the old fronts: the ghost starts at the front that would take the place; with the battle groups the plan decides, the ghost starts at the capital)
-    const s = COMMAND6_AB.on ? null : nearestFront(f, b ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : a);
-    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: s?.front ?? null, home: w.hqPos(f.id), color: f.color });
+    // (the plan decides who takes the place: the ghost starts at the capital)
+    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: null, home: w.hqPos(f.id), color: f.color });
     this.previewOn = true;
-    this.hud.fronts.previewTarget = s?.id ?? null;
   }
 
   private clearPreview(): void {
@@ -179,7 +175,6 @@ export class InputController {
     if (!this.previewOn) return;
     this.previewOn = false;
     this.ctx.renderer.orderLines.setPreview(null);
-    this.hud.fronts.previewTarget = null;
   }
 
   /**
@@ -472,10 +467,7 @@ export class InputController {
         break;
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': {
         // (6.0 battle groups: the keys count along the groups list, in the place of the fronts)
-        if (COMMAND6_AB.on) { if (!this.ctx.spectator) this.hud.groups.selectNth(Number(k) - 1); break; }
-        const fr = this.ctx.match.world.factions[this.ctx.playerId]?.fronts[Number(k) - 1];
-        if (!this.ctx.spectator && fr) this.hud.fronts.toggle(fr.id);
-        break;
+        if (!this.ctx.spectator) this.hud.groups.selectNth(Number(k) - 1); break;
       }
       default:
         break;

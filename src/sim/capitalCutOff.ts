@@ -9,11 +9,14 @@ import type { World } from './world';
  * bypassed the connectivity test), so encirclement bit only through the defender's income.
  *
  * Now (rules.json logistics.capital_cut_off, on/off) a capital is cut off while either
- * - every road and rail link out of it, where it crosses the ring of `radius_m` round the capital, lies
- *   off the owner's ground (the sim's inSupply test, the same one every other place's refill uses), or
- * - every settlement in the encirclement band (encircle.ts: ENCIRCLE.minFromCapitalM..reachM) is held
+ * - every road and rail link out of it is DENIED before it crosses the ring round the capital: no way from the capital to the
+ *   crossing that enemy bodies do not stand on or command (the supply trace, supplyField.linkedAt, handed in as `connected`;
+ *   whose ground it is does not matter). The ring is `radius_m`, and at most RING_SHARE of the way to the nearest hostile
+ *   capital: on a small map a wider one lies beyond the front, and the front line itself was read as an encirclement; or
+ * - every settlement in the encirclement band (commandTable.ts: ENCIRCLE.minFromCapitalM..reachM) is held
  *   by a hostile faction;
- * and its refill (logistics share and depot buildings) is multiplied by `share`.
+ * and its refill (logistics share and depot buildings) is multiplied by `share`. It ends with an event, not when the
+ * measure changes: a way out is open AND somebody of the side stands on it (an enemy who shifts by a few metres lifts nothing).
  */
 export interface CutOffRules {
   readonly on: boolean;
@@ -26,6 +29,10 @@ export interface CutOffRules {
 const DEFAULTS: CutOffRules = { on: false, share: 0.4, radius_m: 600 };
 /** Sample step along the exit ring (m): finer than a road band (16 m), so no road is stepped over. */
 const RING_STEP_M = 4;
+/** The ring's share of the way to the nearest hostile capital, at most. */
+const RING_SHARE = 1 / 3;
+/** Within this of a crossing a unit stands on the way out (m). */
+const ON_EXIT_M = 60;
 
 /** The table row, or the defaults (off) when absent. */
 export function cutOffRules(world: World): CutOffRules {
@@ -93,10 +100,18 @@ function bandTaken(world: World, f: number, cap: V2): boolean {
   return n > 0;
 }
 
+/** The crossings of the ways out of `f`'s capital. */
+export function waysOut(world: World, f: number, rules: CutOffRules = cutOffRules(world)): readonly V2[] {
+  const cap = world.hqPos(f);
+  let R = rules.radius_m;
+  for (const e of world.factions) if (e.alive && world.isHostile(f, e.id)) R = Math.min(R, dist(cap, world.hqPos(e.id)) * RING_SHARE);
+  return ringExits(world, cap, Math.round(R));
+}
+
 /** Faction `f`'s capital is cut off (see the module note); `connected` = the sim's inSupply test. */
 export function capitalCutOff(world: World, f: number, connected: (f: number, p: V2) => boolean, rules: CutOffRules = cutOffRules(world)): boolean {
   const cap = world.hqPos(f);
-  const exits = ringExits(world, cap, rules.radius_m);
+  const exits = waysOut(world, f, rules);
   if (exits.length > 0 && exits.every((p) => !connected(f, p))) return true;
   return bandTaken(world, f, cap);
 }
@@ -110,8 +125,12 @@ const cutState = new WeakMap<World, Set<number>>();
 export function capitalRefillShare(world: World, f: number, connected: (f: number, p: V2) => boolean): number {
   const rules = cutOffRules(world);
   if (!rules.on) return 1;
-  const cut = capitalCutOff(world, f, connected, rules);
   const set = cutState.get(world) ?? cutState.set(world, new Set()).get(world)!;
+  let cut = capitalCutOff(world, f, connected, rules);
+  if (!cut && set.has(f)) {
+    const exits = waysOut(world, f, rules);
+    cut = exits.length > 0 && !exits.some((p) => connected(f, p) && world.spatial.findOwner(p.x, p.z, ON_EXIT_M, 1 << f, (u) => u.hp > 0 && !u.routing) !== null);
+  }
   if (cut !== set.has(f)) {
     if (cut) set.add(f);
     else set.delete(f);

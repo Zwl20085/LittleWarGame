@@ -119,34 +119,6 @@ export function nearestTrenchSlot(world: World, x: number, z: number, side: numb
   return best;
 }
 
-/** Slots within this of a defended line belong to it (m). */
-const LINE_REACH_M = 40;
-
-/**
- * Up to n free slots along the defended line a–b for `side`, at least `spacingM` apart along the
- * line (a bay's tolerance), filled from the line's centre outward; returned in order along a→b.
- * `includeTaken`: also bays a squad already stands in (a front re-deals its own squads every think).
- */
-export function trenchSlotsForLine(world: World, side: number, a: V2, b: V2, n: number, spacingM: number = T.slotSpacingM, includeTaken = false): TrenchSlot[] {
-  if (n <= 0) return [];
-  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  const ux = (b.x - a.x) / len;
-  const uz = (b.z - a.z) / len;
-  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-  const cands = slotsNear(world, c.x, c.z, len / 2 + LINE_REACH_M, side)
-    .filter((s) => includeTaken || !s.taken)
-    .map((s) => ({ s, t: (s.pos.x - a.x) * ux + (s.pos.z - a.z) * uz, off: Math.abs(-(s.pos.x - a.x) * uz + (s.pos.z - a.z) * ux) }))
-    .filter((x) => x.off <= LINE_REACH_M && x.t >= -LINE_REACH_M && x.t <= len + LINE_REACH_M)
-    .sort((p, q) => Math.abs(p.t - len / 2) - Math.abs(q.t - len / 2) || p.s.fortId - q.s.fortId || p.t - q.t);
-  const tol = T.bayM * 0.25;
-  const picked: { s: TrenchSlot; t: number }[] = [];
-  for (const x of cands) {
-    if (picked.length >= n) break;
-    if (picked.every((p) => Math.abs(p.t - x.t) >= spacingM - tol)) picked.push(x);
-  }
-  return picked.sort((p, q) => p.t - q.t).map((p) => p.s);
-}
-
 // ---------------------------------------------------------------- occupancy and protection
 
 /**

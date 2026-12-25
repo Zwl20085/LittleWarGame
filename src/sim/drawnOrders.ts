@@ -1,5 +1,5 @@
-import { hqLevel, type Level } from './orderPriority';
-import type { Faction, FortKind, Unit } from './types';
+import { type Level } from './orderPriority';
+import type { Faction, FortKind } from './types';
 import type { Task, TaskReason, TaskState } from './tasks';
 import type { V2 } from './vec';
 
@@ -8,16 +8,12 @@ import type { V2 } from './vec';
  *  - A DEFENCE LINE is a polyline with a works template. It is a works order: the HQ's engineers build the template's
  *    works along it (drawnLines.ts), and it is a line to be manned (`defenceLines`, the hook for the sector code).
  *  - An ATTACK AXIS is a polyline from a start position (tail) to an objective (head). It is a task of kind `axis` on the
- *    HQ's task board (tasks.ts) with its own force (drawnAxis.ts).
+ *    task board (tasks.ts), carried out by battle groups (groups/playerOrders.ts).
  * Both are plain data on the faction (snapshot-safe) and are made through one function each (`openDefenceLine`,
  * `openAxisTask`), which the player's commands and the AI planners call alike (V6 section 1: automatic by default,
  * the player may override). This file holds only the data, the tables and the read accessors: it imports no sim logic,
  * so any module may read it.
  */
-
-/** Switches: the works planner, manning of drawn lines through the zone rule (structures.inFrontZone), the axis tasks. */
-/** `arrowParty`: the player's drawn arrow is carried out as a party under the one ladder (drawnAxis.ts); off: by manual orders, as in 6.0 stage B. */
-export const DRAWN_AB = { lines: true, man: true, axes: true, arrowParty: true };
 
 export const DRAWN = {
   /** A drawn line: shortest and longest (m, along the polyline), most vertices. */
@@ -28,7 +24,6 @@ export const DRAWN = {
   maxOpen: 4,
   startsPerThink: 3,
   /** Free engineers are called from this far (m); a site that could not start is tried again after this (s). */
-  poolM: 3000,
   retryS: 15,
   /** An attack axis: shortest (m), most vertices. */
   minAxisM: 80,
@@ -115,7 +110,7 @@ export interface DrawnLine {
   escrowM: number;
   /** Engineers the player put on it (unit ids; the planner adds the nearest free ones). */
   engineers: number[];
-  /** Troops are to man it (the sector code reads this; today: structures.inFrontZone, DRAWN_AB.man). */
+  /** Troops are to man it. */
   man: boolean;
 }
 
@@ -128,33 +123,10 @@ export function drawnOf(f: Faction): DrawnOrders {
   return (f.drawn ??= { seq: 1, lines: [] });
 }
 
-/** What the sector code reads of a defence line. */
-export interface DefenceLineView {
-  readonly id: number;
-  readonly points: readonly V2[];
-  readonly template: DefenceTemplate;
-  readonly state: DrawnLineState;
-  /** Heading toward the enemy of each segment (rad), `points.length - 1` of them. */
-  readonly facings: readonly number[];
-  readonly man: boolean;
-}
-
 /** Unit normal of segment a-b on the line's enemy side. */
 export function sideNormal(a: V2, b: V2, side: number): V2 {
   const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
   return { x: (-(b.z - a.z) / l) * side, z: ((b.x - a.x) / l) * side };
-}
-
-/**
- * HOOK (sector code): the drawn defence lines of a faction, as lines to man. `faction` is a Faction or, with `world`,
- * its id. A line stays here from the order until it is cancelled, whatever its building state.
- */
-export function defenceLines(world: { readonly factions: readonly Faction[] } | null, faction: Faction | number): DefenceLineView[] {
-  const f = typeof faction === 'number' ? world?.factions[faction] : faction;
-  return (f?.drawn?.lines ?? []).map((l) => ({
-    id: l.id, points: l.points, template: l.template, state: l.state, man: l.man,
-    facings: l.points.slice(1).map((b, i) => { const n = sideNormal(l.points[i], b, l.side); return Math.atan2(n.z, n.x); }),
-  }));
 }
 
 function segDist(p: V2, a: V2, b: V2): number {
@@ -174,50 +146,32 @@ export function polyDist(p: V2, pts: readonly V2[]): number {
 
 export const polyLength = (pts: readonly V2[]): number => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pts[i].x, p.z - pts[i].z), 0);
 
-/** Does a drawn line of `f` that is to be manned run within `r` of p (structures.inFrontZone)? */
-export function drawnLineNear(f: Faction | undefined, p: V2, r: number): boolean {
-  if (!DRAWN_AB.man || !f?.drawn) return false;
-  for (const l of f.drawn.lines) if (l.man && polyDist(p, l.points) <= r) return true;
-  return false;
-}
-
 /** What the sector code and the UI read of an attack axis. */
 export interface AttackAxisView {
   readonly id: number;
   /** Tail (start line position) ... head (objective). */
   readonly points: readonly V2[];
   readonly objective: V2;
-  /** Unit ids on it now, and the force it was given (squads wanted). */
+  /** Unit ids on it now. */
   readonly force: readonly number[];
-  readonly need: number;
   readonly state: TaskState;
   readonly reason: TaskReason;
-  readonly manual: boolean;
   readonly issuedAt: number;
-  /** orderPriority.ts: the command's level (the player's: what he set, default normal; the HQ's: `hqLevel`). */
+  /** orderPriority.ts: the level the player gave it (default normal). */
   readonly level: Level;
-  /** 6.0 battle groups: own worth : the enemy known at the tip (absent: no enemy known there, or the old structure). */
+  /** 6.0 battle groups: own worth : the enemy known at the tip (absent: no enemy known there). */
   readonly ratio?: number;
 }
 
 const axisView = (t: Task): AttackAxisView => ({
-  id: t.id, points: t.axis ?? [], objective: t.pos ?? t.axis?.[t.axis.length - 1] ?? { x: 0, z: 0 }, force: t.force ?? [], need: t.need,
-  state: t.state, reason: t.reason, manual: !!t.manual, issuedAt: t.issuedAt, level: hqLevel(t), ...(t.ratio !== undefined ? { ratio: t.ratio } : {}),
+  id: t.id, points: t.axis, objective: t.axis[t.axis.length - 1], force: t.force,
+  state: t.state, reason: t.reason, issuedAt: t.issuedAt, level: t.level ?? 'normal', ...(t.ratio !== undefined ? { ratio: t.ratio } : {}),
 });
 
 /**
- * HOOK (sector code, UI): the attack axes on a faction's task board (kind `axis`), finished ones included until the
- * board drops them. An axis is a funded attack: `need` squads were asked for, `force` holds them.
+ * HOOK (sector code, UI): the attack axes on a faction's task board, finished ones included until the
+ * board drops them.
  */
 export function attackAxes(f: Faction | undefined): AttackAxisView[] {
-  return (f?.command.tasks.list ?? []).filter((t) => t.kind === 'axis').map(axisView);
+  return (f?.command.tasks.list ?? []).map(axisView);
 }
-
-/** Engineers the player put on a drawn line (drawnLines.ts keeps the set; sim-side). */
-const lineHands = new WeakSet<Unit>();
-export const holdForLine = (u: Unit, on: boolean): void => { if (on) lineHands.add(u); else lineHands.delete(u); };
-/**
- * HOOK (command.freeLine): is `u` an engineer the player assigned to a drawn defence line that is still being built?
- * Such a unit has an owner (the works order); the HQ's detachment pools leave it alone.
- */
-export const onDrawnLine = (u: Unit): boolean => lineHands.has(u);

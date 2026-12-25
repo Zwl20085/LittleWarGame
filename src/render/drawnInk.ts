@@ -174,7 +174,6 @@ export class DrawnInk {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
       for (const l of f.drawn?.lines ?? []) h = mix(mix(mix(h, l.id * 8 + l.state.length), l.points.length), Math.round(l.points[0].x + l.points[0].z));
       for (const t of f.command.tasks.list) {
-        if (t.kind !== 'axis' || !t.axis) continue;
         h = mix(mix(mix(h, t.id * 16 + t.state.length + 3), t.axis.length), Math.round(t.axis[0].x + t.axis[t.axis.length - 1].z));
       }
       if (f.id === playerId && !spectator) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) h = mix(mix(h, m.id * 8 + m.state.length + 5), Math.round(m.shape.a.x + m.shape.b.z));

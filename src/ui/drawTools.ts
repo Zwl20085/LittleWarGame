@@ -617,6 +617,11 @@ export class DrawTools {
     return h('button', { class: `btn dr-btn dr-level lv-${lv}`, title: t('prio.tip'), disabled, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'setPriority', target, id, level: nextLevel(lv) }); this.sig = ''; } }, t(`prio.${lv}`));
   }
 
+  /** "Issued, takes effect in a moment", under the heading of the kind of order it is about. */
+  private waiting(tool: 'line' | 'arrow' | 'barrage'): HTMLElement[] {
+    return this.ctx.renderer.drawn.pending.some((p) => p.tool === tool) ? [h('div', { class: 'small' }, t('draw.pending'))] : [];
+  }
+
   private fireRows(fires: readonly FireMission[], auto: boolean): HTMLElement[] {
     const d = this.ctx.renderer.drawn;
     const out: HTMLElement[] = [h('div', { class: 'title small' }, t('draw.fires'), h('span', { class: 'num draw-n' }, String(fires.length)))];
@@ -629,6 +634,7 @@ export class DrawTools {
         ...(m.kind === 'player' ? [this.levelBtn('barrage', m.id, m.level)] : []),
         h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: m.id }); this.sig = ''; } }, t('draw.cancel'))));
     }
+    out.push(...this.waiting('barrage'));
     if (FIRE_AB.hq) out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));
     return out;
   }
@@ -650,6 +656,7 @@ export class DrawTools {
         h('button', { class: 'btn dr-btn', title: t('draw.assignTip'), disabled: eng.length === 0 || l.state === 'done', onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'assignLineEngineers', lineId: l.id, unitIds: eng }); } }, t('draw.assign')),
         h('button', { class: 'btn dr-btn', title: t('draw.cancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelDefenceLine', lineId: l.id }); this.sig = ''; } }, t('draw.cancel'))));
     }
+    out.push(...this.waiting('line'));
     out.push(h('div', { class: 'title small' }, t('draw.arrows'), h('span', { class: 'num draw-n' }, String(axes.length))));
     if (axes.length === 0) out.push(h('div', { class: 'small' }, t('draw.noArrows')));
     for (const a of axes) {
@@ -658,10 +665,10 @@ export class DrawTools {
       out.push(h('div', { class: `draw-row ${on ? 'on' : ''} s-${a.state}`, onclick: () => { d.selected = { kind: 'arrow', id: a.id }; this.sig = ''; look(a.objective); } },
         h('span', { class: 'dr-name' }, t('draw.rowArrow', { n: a.id, units: a.force.length })),
         h('span', { class: `dr-state ${a.ratio !== undefined && a.ratio < ARROW6.weakBelow ? 'dr-weak' : ''}`, title: a.ratio !== undefined ? t('draw.ratioTip') : '' }, this.axisState(a) + ratioText(a)),
-        a.manual ? this.levelBtn('arrow', a.id, a.level, over) : h('span', { class: `dr-level lv-${a.level}`, title: t('prio.hqTip') }, t(`prio.${a.level}`)),
+        this.levelBtn('arrow', a.id, a.level, over),
         h('button', { class: 'btn dr-btn', title: t('draw.recallTip'), disabled: over, onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelAttackArrow', taskId: a.id }); this.sig = ''; } }, t('draw.recall'))));
     }
-    if (d.pending.length > 0) out.push(h('div', { class: 'small' }, t('draw.pending')));
+    out.push(...this.waiting('arrow'));
     return out;
   }
 }

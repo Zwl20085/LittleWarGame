@@ -13,6 +13,7 @@
  * territory / army curves, first contact, distinctiveness (between- vs within-doctrine distance of
  * behaviour fingerprints, and the pairwise distance of the mean curves), eliminations per hour.
  */
+import { groupOf } from '../../src/sim/groups/battleGroups';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,8 +51,9 @@ async function runSpec(spec: Spec): Promise<MatchOut> {
       if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || u.def.id === 'commander') continue;
       const r = roles[u.owner];
       r.units++;
-      if (u.opRole === 'raid') r.raid++;
-      if (u.opRole === 'occupy') r.occupy++;
+      const task = groupOf(wd, u)?.task?.kind;
+      if (task === 'raid') r.raid++;
+      if (task === 'take') r.occupy++;
       if (u.behavior === 'retreat' || u.behavior === 'recover') r.retreat++;
     }
     samples.push({ t: wd.time, held, army: wd.factions.map((f) => armyValue(wd, f.id)), invest: wd.factions.map((f) => f.econInvested), spent: wd.factions.map((f) => f.spentTotalP + f.spentTotalM) });

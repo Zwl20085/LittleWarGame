@@ -14,6 +14,10 @@ import type { World } from './world';
 /**
  * 5.1 high ground for tactics: guns, crews and commanders post on heights that observe; infantry
  * under observed shelling prefers a reverse slope. Height queries come from VISION (vision.ts).
+ *
+ * The gun posts (gunHeightPost and what belongs to it) have no caller since the crews' own planner went: the batteries
+ * of the battle groups are laid without regard to height (groups/groupFires.ts layPost; docs/CUTOVER_6.md, the list of
+ * behaviours without a counterpart). Kept until that is decided.
  */
 
 export { heightAdvantageAt, bestObservationSpot } from './vision';

@@ -2,8 +2,6 @@ import type { Faction, Personality } from './types';
 import type { World } from './world';
 import { thinkInvestment } from './econai';
 import { doctrineWeights } from './doctrines';
-import { thinkCityFronts } from './cityFronts';
-import { COMMAND6_AB } from './groups/contracts';
 
 const PERSONALITY_MUL: Record<Personality, Record<string, number>> = {
   balanced: {},
@@ -34,9 +32,7 @@ export function knownEnemyMix(world: World, f: number): { armor: number; total: 
 }
 
 /**
- * City planner: production mix (AI factions only — the player sets its own), and for every faction
- * (2.2: the player's fronts are run by their commanders too) front postures, the main effort and
- * reinforcement shares.
+ * City planner: the production mix of an AI side (the player sets his own) and its economy.
  */
 export function thinkCity(world: World, f: Faction): void {
   if (!f.alive) return;
@@ -50,7 +46,6 @@ export function thinkCity(world: World, f: Faction): void {
     }
     f.weights = w;
   }
-  if (!COMMAND6_AB.on) thinkCityFronts(world, f); // (6.0: the force plan moves whole groups and weighs their replacements, forcePlan.ts `refill`)
   // 2.2: wave-1 investment policy in economic buildings (econai.ts).
   thinkInvestment(world, f);
 }

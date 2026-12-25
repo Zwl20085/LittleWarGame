@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch } from '../scripts/lab/core/arena';
 import { inPoly } from '../src/sim/envelop';
 import { registerOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { POCKET_CLOSED, pocketClosed, pocketWays, ringOfArms, type PocketInput } from '../src/sim/groups/pocketClosed';
 import { MAPS } from '../src/sim/maps';
 import { unfoldForTest } from './fixtures/openGrid';
@@ -85,18 +84,14 @@ describe('the ways out of a pocket', () => {
   });
 });
 
-const shipped = COMMAND6_AB.on;
-afterEach(() => { COMMAND6_AB.on = shipped; });
-
 describe('read from the world (Two Wings Plain)', () => {
   it('only what is known counts; units that stand hold a way, units on the march do not; and it is cheap', () => {
-    COMMAND6_AB.on = true;
     const def = MAPS.two_wings();
     const m = emptyMatch(loadGameData(), def, def.objectives.map((o) => ({ id: o.id, pos: o.pos, kind: o.kind === 'point' ? 'village' : (o.kind as 'town'), owner: o.id.startsWith('w_') ? 0 : o.id.startsWith('e_') ? 1 : -1 })), 1, 300, 1);
     const w = m.world;
     const f = w.factions[0];
     const arms: PocketInput['arms'] = [[{ x: 2640, z: 1330 }, { x: 2900, z: 1330 }, { x: 3500, z: 1800 }], [{ x: 2640, z: 2270 }, { x: 2900, z: 2270 }, { x: 3500, z: 1800 }]];
-    for (let i = 0; i < 6; i++) w.spawnUnit(1, 'infantry', { x: 2980 + (i % 3) * 30, z: 1780 + Math.floor(i / 3) * 30 }, w.factions[1].fronts[0].id);
+    for (let i = 0; i < 6; i++) w.spawnUnit(1, 'infantry', { x: 2980 + (i % 3) * 30, z: 1780 + Math.floor(i / 3) * 30 });
     w.spatial.rebuild(w.aliveUnits);
     const knows = vi.spyOn(w, 'knows').mockReturnValue(false);
     expect(pocketClosed(w, f, arms, () => 10).body).toEqual([]);
@@ -107,7 +102,7 @@ describe('read from the world (Two Wings Plain)', () => {
     expect(a.open!.marchS).toBeGreaterThan(0);
     // our men right round the ring, a squad every 90 m
     const ring = ringOfArms(arms);
-    const us = ring.slice(1).flatMap((b, i) => { const p = ring[i]; const n = Math.ceil(dist(p, b) / 90); return Array.from({ length: n + 1 }, (_, k) => w.spawnUnit(0, 'infantry', { x: p.x + ((b.x - p.x) * k) / n, z: p.z + ((b.z - p.z) * k) / n }, f.fronts[0].id)); });
+    const us = ring.slice(1).flatMap((b, i) => { const p = ring[i]; const n = Math.ceil(dist(p, b) / 90); return Array.from({ length: n + 1 }, (_, k) => w.spawnUnit(0, 'infantry', { x: p.x + ((b.x - p.x) * k) / n, z: p.z + ((b.z - p.z) * k) / n })); });
     w.spatial.rebuild(w.aliveUnits);
     thinkGroups(w, f);
     expect(registerOf(f).list.length).toBeGreaterThan(0);

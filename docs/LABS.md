@@ -29,28 +29,22 @@ runs over its budget or, on the shipped data, leaves its `expect` bands.
 |---|---|---|---|---|
 | combat | two sides fight on a small field | `scripts/lab/battle/` | `scripts/lab/scenarios/*.json` | 24 runs, 5 s |
 | movement | columns cross a map by the sim's movement step | `scripts/lab/movement/` | `scripts/lab/scenarios/movement/` | 4 runs, 5 s |
-| command | two preset armies under the sim's own HQ and front planners (`sim.step`) | `scripts/lab/command/` | `scripts/lab/scenarios/command/` | 2 runs, 15 s |
+| breakthrough | one local attack of battle groups under `sim.step` | `scripts/lab/breakthrough/` | `scripts/lab/scenarios/breakthrough/` | 4 runs |
 | supply | fronts short of ammunition, one stock, a truck fleet, the sim's convoy logic | `scripts/lab/supply/` | `scripts/lab/scenarios/supply/` | 2 runs, 15 s |
-
-**The new command structure.** `COMMAND6_AB` (`src/sim/groups/contracts.ts`, `{ on }`, ships off) is the one switch of the 6.0
-command structure (ARCHITECTURE_6.md): `--ab COMMAND6_AB=on` runs the same seeds under it in the command, breakthrough and
-supply families; the war trace takes `--command6`. With it on, the switches of the old planners (`SECTOR_AB.*` operations,
-`DEFENCE_AB`, `BLOCK_AB`, ...) act on code that no longer runs.
 
 A new family is a folder with a `family.ts`, one line in `scripts/lab/families.ts` and scenario files
 in `scripts/lab/scenarios/<name>/` (the folder must not exist before the family does: the lab reads
 every folder there as a family). Add the folder to `scripts/lab/tsconfig.json` too.
 
 ```
-npm run lab -- command                       # all command scenarios (about 1 minute on 2 threads)
 npm run lab -- supply                        # all supply scenarios (about 1 minute)
-npm run lab -- line-equal-blobs --n 1        # one scenario, one run
-npm run lab -- command --ab SECTOR_AB=off    # the same seeds with and without a switch
+npm run lab -- bt-g3 --n 1                   # one scenario, one run
+npm run lab -- arbiter --ab ARBITER_AB=off   # the same seeds with and without a switch
 npm run lab:sweep -- SUPPLY_PLAN.reserveLoads --values 1,2,4,8 --n 1 sustained
-npm run lab:list -- command supply
+npm run lab:list -- movement supply
 ```
 
-A scenario's `expect` bands in these two families hold only invariants (no unit off the map, every
+A scenario's `expect` bands in the supply family hold only invariants (no unit off the map, every
 truck accounted for, nobody lost where there is no enemy), not opinions about balance.
 
 ### Grenades and rocket launchers (family "combat", 6.0 stage E)
@@ -73,7 +67,7 @@ Columns cross a level map with one crossing at its middle (`scripts/lab/movement
 one engineer pontoon of one lane. `riverM` sets the river's width (the deck is that + its banks).
 
 A group has `units`, `from`, `to` (m from the middle), and for the crossing arbiter's rows
-(`src/sim/crossingArbiter.ts`): `party` (a mission number: the units carry an axis intent), `player` (under a
+(`src/sim/crossingArbiter.ts`): `party` (a number: the units cross as one party, as a battle group does), `player` (under a
 player's move order), `retreat` (falling back), `convoy` (its supply trucks are loaded and ask for a pass as
 `convoy.ts` does), `hold` (stands on `from`, never ordered: a block), `startS` (ordered this late).
 
@@ -119,194 +113,23 @@ standing units block a road; `tests/crossingArbiter60` tests it switched on.
 The ten older scenarios are within 2 % of their times before the arbiter (stretch-foot-120: 244 -> 247 s, from the
 deck spacing fix; the door holds nobody there: queue 0).
 
-### Family "command"
-
-Ground (`command/arena.ts`): level country 2800 m west-east by 1600 m. Faction 0's capital is on the
-west edge, faction 1's on the east edge; each side owns five villages in a column 250 m from the
-middle, so the two sides' ground meets on a north-south line of 1400 m. `map`: `open`; `river` (a
-river down the middle, the main road's bridge at z 0, a ford `fordZ` m along it); `village` (a
-neutral village with houses in the middle). Armies are placed as a `blob` (a filled disc) or a `line`.
-
-The run is `sim.step` itself: HQ, theatre, sectors, front planners, unit AI, fire, capture. Frozen,
-so that the result is about command only: no production (every unit type paused), both treasuries
-put back every second, every unit's ammunition put back to full every second, no trucks. Both HQs
-have the same doctrine (`builder`) unless the scenario's `doctrines` says otherwise. The army scale
-is the shipped one (`armyScale` in a scenario changes it).
-
-Metrics (`command/run.ts`; every value is given for the west and the east side; "end" is the mean of
-the last 30 s, "lowest" is taken from second 60 on):
-
-| Column | Metric keys | Meaning |
-|---|---|---|
-| front covered % (sim) | `simCoverEnd`, `simCoverMin` | `frontCoverage(world, faction)` of `src/sim/sectors.ts`: share of the side's front, as the HQ cuts it (with the sectors on: of the lines its sectors stand on, `Sector.stand`), with an own combat unit within `SECTORS.coverRadiusM` (125 m = half a squad's frontage and the gap its rifles cover, `FRONTAGE`). The lab's own column to the right uses unit positions on its own contact line, the same with the switch on and off |
-| sectors (open) | `sectors`, `sectorsOpen` | the side's sectors at the end, and those in state `unmanned` or `thin` |
-| 1400 m line covered % (lab) | `coverEnd`, `coverMin` | the lab's own measure: share of the contact line over the whole 1400 m with an own combat unit within 125 m. The contact line: per row of the control field, where "faction 0 west, faction 1 east" fits best; a cell belongs to the side the control field gives it to, else to the side whose nearest capital or settlement is nearer |
-| largest gap m | `gapEnd`, `gapEndMax` | longest stretch of that line without such a unit |
-| frontage % | `frontageEnd` | share of the 1400 m with an own combat unit level with it (within 125 m along the line) and at most 400 m behind the contact line: a line that stands back still counts here |
-| blob % | `blobEnd` | share of the side's combat units within 150 m of its densest point |
-| 60 % cover at s | `coverS` | first second at which the lab's cover reached 60 % (the run's length if never) |
-| reassign /unit/min | `reassign` | changes of front, task, role or directive place per unit per minute |
-| slot jumps /unit/min | `slotJumps` | moves of a unit's formation slot by more than 60 m per unit per minute |
-| stuck | `stuck` | units at the end that have not moved 5 m in 30 s, stand over 60 m from their slot and are not in a fight |
-| taken, lost, fronts | `captured`, `lost`, `fronts` | places taken, units lost (of those the scenario placed), fronts at the end |
-| off map | `offMap` | unit-seconds off the map (must be 0) |
-| penetration max>end m | `penMax`, `penEnd` | how deep known enemy combat units stood behind this side's sector lines (deepest over the run, and at the end) |
-| lost over the line | `lostOver` | units this side lost beyond the middle line of the map, on the enemy's half (what an attack paid inside the pocket) |
-| enemy behind line, sealed | `behindEnd`, `sealed` | enemy combat units behind this side's lines at the end; sealed: none to speak of and no sector open |
-| threat at s, reserve fires +s | `threatS`, `reserveS` | first confirmed threat record; seconds from it until the operational reserve first fought |
-| counters (2-sided, done) | `counters`, `counterPincers`, `countersDone` | counter-strokes opened, those from both shoulders, those that reached their objective |
-| withdrawn front, salient | `trades`, `withdrawals` | whole-front steps back (trade space), salients taken back before a pincer closed |
-| attacking % of unit-time, home guard %, idle % | `attackShare`, `guardShare`, `idleShare` | of the armed mobile units' time, sampled every second (commanders and trucks left out): in a party (axis, counter-stroke, shoulder, holding attack, arrow) or free in a front that pushes; at the capital (garrison role); and IDLE: no mission through the door (no intent), line role, in a front that does not push. Broken units and units under a standing order are in none of the three |
-| ops opened: main, holding, probe | `mainsOpened`, `holdingsOpened`, `probesOpened` | the HQs' own operations over the run, both sides (hqOps.ts) |
-| own pocket: largest sealed, at s | `pocketMax`, `pocketSealedS` | the largest sealed pocket of this side's troops (armed units) the supply field listed, and when one of 3+ was first sealed |
-| pocket: rings, break-outs, reliefs, prisoners | `pocketRings`, `pocketBreakouts`, `reliefs`, `prisoners` | what the HQs did about their pockets (both sides' count) and the squads each side lost as prisoners (stats) |
-| pincer seen | `pincersSeen` | times this side recognised an enemy pincer |
-| pincer closed at s (caught, escaped) | `closedS`, `caught`, `escaped` | when this side's pincer closed; enemy units inside the triangle of the two tails and the junction then, and those that had been inside at the order and were out |
-
-Switches for `--ab` in this family: `SECTOR_AB=off` (sectors and all above), `SECTOR_AB.axes`, `SECTOR_AB.pincer`,
-`SECTOR_AB.oneChooser` (fronts hold while the HQ runs an operation), `SECTOR_AB.shoulders` (shoulder parties and the
-neck halt), `SECTOR_AB.pin` (pinning party of a pincer), `SECTOR_AB.rings` (inner / outer ring on closure),
-`SECTOR_AB.exploit`, `SECTOR_AB.pockets` (all-round defence and break-out of a cut-off body), `SECTOR_AB.ownsPlaces`
-(no garrison for a town a sector holds), `DRAWN_AB.arrowParty` (the player's arrow as a party), `DEFENCE_AB=off` (the defender's ladder), `--set DEFENCE.opByThreat=true` (reserve sized by the threat;
-the default is off since the 8-seed comparison: with it on the defender of axis-vs-line ended 264 m deep and lost
-19.8, with it off 203 m and 14.4), `--set DEFENCE.frontsHoldLevel=0` (fronts attack whatever the threat),
-`--set DEFENCE.outweighRatio=...`, `SECTOR_AB.ops` (the operations budget of hqOps.ts: several operations, massing,
-holding attacks, probes, the reserve taking the rest, support weapons, shoulders by pressure, the relief of a pocket;
-single numbers: `--set HQ_OPS.restToReserve=off`, `HQ_OPS.massRatio=...`), `--set HOME.missionGuards=off` (the home
-guard as before 6.0: mission units recalled on the wide alarm, every MG, no screen by the line).
-
-Scenario keys of this round: `"midWar": true` (the two-sided match is not read as the end-game duel: `FOCUS_AB`
-duelLeader / duelHome off for the run, so nobody contracts onto its capital and nobody is the finisher), and
-`"passive": true` on an army (a standing hold-here order on its units; the lab lifts it when most of the body is
-in a sealed pocket, and its HQ commands the pocket from then). `LAB_CMD_DEBUG=1` also prints the home guard's state
-(`home[...]`) and, in `counts:`, why the HQ opened nothing (`axisIdle:threat / max / noForce / noPick /
-homeAlarm / directive:<kind>`, `axisRefused:noSuperiority`).
-
-**Running the family.** Two commands, each under 120 s on two threads at the default two runs:
-`npm run lab -- axis line` (8 scenarios, about 85 s) and `npm run lab -- pincer terrain` (6 scenarios, about 75 s).
-Budgets are 15 s a scenario except `axis-vs-line` (18 s: the first scenario of a command pays about 3 s of warm-up;
-alone it takes 12 - 13 s) and `river-line` (18 s: 160 units at a river; stage D's supply field costs about 1.5 s a
-run). For 8 seeds run one scenario a command: `npm run lab -- axis-vs-line --n 8 --ab DEFENCE_AB=off` (about 90 s).
-
-**What the arena does to the numbers.** A match of two sides is a duel for the endgame rules: the side a little
-ahead is the "finisher" and its fronts go for the enemy capital, and the trailer's directive is `contract` (it
-opened no operation at all: `axisIdle:directive:contract` was 45 of 104 HQ looks on `line-equal-lines`; with
-`HQ_OPS.contractCounter=true` a trailer that is not clearly the weaker keeps one local counter-attack; it is OFF by
-default since the pace round: on `line-equal-lines`, 6 seeds, places taken 0.00 / 0.00 with it against 0.83 / 0.83
-without, at the same losses). That, and
-not a want of superiority, was most of the "15 % attacking" of that scenario; `line-equal-war` is the same armies
-with `midWar`. The capitals stand 1,050 m behind the lines: the home guard held 12 - 19 of 80 units (every MG)
-until 6.0's rule (an enemy our manned line stands in front of is not the capital's threat; mission units only on
-the alert; a third of the crew weapons at most): now 4 - 9 % of unit-time, the standing garrison and the diggers.
-`pincer-pocket` and `pocket-held` are the scenarios with a real pocket. `pocket-held` (East's main line now starts
-at x 850, 400 m further back, so that it does not walk up to the detachment before the arms have formed) still
-gives no large pocket: East's largest sealed pocket was 2 - 3 squads on average over 4 - 6 seeds, with the bypass
-on or off. What changed: the arms no longer stand in front of the body (a party fights the contact on its way
-only; one debug seed: the southern arm went round by its waypoint and stood 150 m from the junction with 10 of 19
-squads). What still stops the pocket: each arm is 19 squads and leaves 5 as a screen, the shoulders are refused
-for want of force, East's HQ strikes at the necks, and the northern arm stalled at its tail under that attack.
-The scenario needs an attacker with force for two arms, two screens and four shoulders, or a smaller body.
-
-Switches of the ground-taking round, all single numbers for `--set`: `BYPASS.on=false` (the party fights the
-contact nearest its objective, as before), `HQ_OPS.carryOn`, `HQ_OPS.headOn`, `HQ_OPS.redirect`,
-`HQ_OPS.contractCounter`, `HQ_OPS.keepFacing`, `HQ_OPS.reopen` (each `=false`), `HQ_OPS.formTopUpS=9999` (a forming
-main effort is made up for ever, as before). Several at once: `--set "A.x=1;B.y=false"`. `counts:` of
-`LAB_CMD_DEBUG=1` shows `bypassOpened / bypassRefused:*`, `mainCarriedOn`, `mainRedirected[:headOn]`,
-`mainRecalled:massed`, `axisIdle:massed`, `localCounterOpened`, `reopenOpened / reopenRefused:*`.
-**The arm trace.** `LAB_ARM_TRACE=1 npm run lab -- <scenario> --n 1 --nocheck` follows the main effort of West (its
-largest live axis that is no shoulder, holding attack or pocket task) squad by squad, once a second. Every 20 s: task
-state / party mode, squads, distance of the body and of the party's line to the objective, how many squads fired in
-those 20 s, the body's extent along and across its way. At the end, per phase (forming, active/push, active/hold):
-the share of squad-seconds by status, combat state, moving / still and firing / still on the slot / still off it,
-distance to the slot, with a target or not. Then all infantry of West by owner of its intent (sector, reserve, axis,
-front, routing): share of squad-time, % moving, % of the moving with no enemy within 400 m (marching, not fighting),
-% firing. `LAB_ARM_SQUADS=1` adds every 5 s one line with five of the arm's squads (place along the axis, slot,
-status, hp, morale). One seed only (the trace is a global of the run).
-`at-placement` (file `support.json`): West holds a line with 6 AT guns and 6 MGs in the village map, East attacks with
-12 medium tanks. Read with `--record --show casualty,time,chance` and `LAB_CMD_DEBUG=1` (`supportJoined`,
-`supportShifted`, `supportLeft:frontPushes|unfit|taken|sectorGone`, `axisGunJoined / Follows / Set`);
-`--set SUPPORT.on=false` is the placement before stage E 4.3. Other switches of this round: `PARTY_FORM.block`,
-`PARTY_FORM.pushRule`, `HQ_OPS.neckToBody`, `AXIS.formBodyShare=0`, `HQ_OPS.reserveKeepsPosts`.
-**Every switch of the operations layer** (old command structure only: with `COMMAND6_AB` on they do nothing, and they go at the
-cut-over; all `--set X=false` unless a value is shown; several: `--set "A.x=1;B.y=false"`):
-
-| Table | Switches |
-|---|---|
-| `SECTOR_AB` (`sectorTable.ts`) | `on`, `axes`, `ops` (the operations budget), `pincer`, `shoulders`, `exploit`, `oneChooser` |
-| `HQ_OPS` (`hqOps.ts`) | `restToReserve`, `carryOn`, `redirect`, `headOn`, `keepFacing`, `contractCounter`, `reopen`, `neckToBody`, `reserveKeepsPosts`, `frontsWaitForMains`; values: `formTopUpS=9999`, `mainMaxUnits`, `massRatio`, `reserveMax` |
-| `BOLD` (`hqOps.ts`) | `on` (boldness by superiority); values: `parity`, `full`, `flankRatio=1e9` (no decided flank) |
-| `BYPASS` (`bypassTable.ts`) | `on`; `max=0` (the party keeps its contact line on its way but never goes round); `maxDetour=99` (any waypoint, as before the pace round) |
-| `PARTY_FORM` (`frontslots.ts`) | `block` (the party as one block on its line of attack), `pushRule` (go in at superiority or with fire superiority) |
-| `AXIS` (`drawnAxis.ts`) | `formBodyShare=0` (an arm of the HQ forms up on its exact slots, as the player's arrow does) |
-| `SUPPORT` (`supportPosts.ts`) | `on` (quotas, AT places, tenure, the AT reserve); `axisGuns=0`, `atReserve`, `tenureS=0` |
-| `DEFENCE_AB`, `NECK`, `PINCER`, `AXES` | as before (see above) |
-
-`line-equal-long` (group `long`, its own file) is `line-equal-war` for 480 s (the schema allows 480 s now): run it
-one seed a command (`--n 1 --seed0 K`), 50 - 110 s each on a loaded machine.
-
-The other engineers' sources change under a running lab (it builds from `src` at every command), so a set of
-commands compared with each other must run from ONE frozen copy of `src`, `scripts`, `docs/data` and
-`tests/fixtures` (node_modules linked), not from the working tree.
-
-The machine: wall times and budgets were measured at a load average of 2 - 3; with other labs running beside it
-(load 12 - 14) the same scenario takes 2 - 3 x as long and reports OVER BUDGET. Compare a switch on / off in two
-runs one after the other, not against the budget.
-
-An ordered axis or pincer of a scenario goes in as an assault (`press`). `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1`
-writes to stderr, every 20 s and per side, its operations, axis tasks with their party (posture / mode / reason,
-where its line is), reserves, confirmed threats (strength : ours : ours with reserves), free force, units over the
-middle line that no mission sent, own pockets and pocket parties, and at the end the reassignments by cause
-(`task none>sector`, `role line>garrison`, ...).
-
-Scenario options of the family (scripts/lab/command/scenario.ts): `placeOwners` ({"v0_2": 1}: a village of the west
-column is East's, which makes a salient) and `orders` ([{side, atS, kind: "axis" | "pincer", from, from2, to, share}],
-metres from the middle of the map: a scripted operation of that side's HQ, opened with `sectorAxis.openSingle` /
-`openPincer`). Groups `axis` (axis-vs-line, axis-2to1, axis-river) and `pincer` (pincer-vs-salient, pincer-2to1,
-pincer-vs-counter). Switches: `--ab DEFENCE_AB=off`, `--ab SECTOR_AB.pincer=off`, `--ab SECTOR_AB.axes=off`
-(a switch is global: it turns the mechanism off for BOTH sides). Run the groups one at a time with A/B (each
-variant doubles the time).
-
-Each key exists as `<key>0` (west), `<key>1` (east) and `<key>` (their mean) for `expect`, sweeps and
-`--json`. `LAB_CMD_DEBUG=1 npm run lab -- <scenario> --n 1` prints each HQ's directive, home threat
-and every front's order, posture, reason and units at the end of the run.
-
-### Fires: what the artillery does (group `fires`, families combat and command)
+### Fires: what the artillery does (group `fires`, family combat)
 
 `"fires": true` in a scenario adds two tables (`scripts/lab/core/fires.ts`, read only): kills by arm (`artyKills` and
 its error `artyKillsSe`, `kill_mortar`, `kill_howitzer`, `artyDamage`, `gunShare`, `killsPerMin`) and the time
 budget of the mortars and howitzers (`mortar_moving`, `_dry`, `_setup`, `_empty` = no target in range, `_blocked`,
 `_refused` = target too near friends or not worth a shell, `_waiting`, `_reloading`; the same for `howitzer_`), with
 shells, hits, damage and kills a shell, and SP a gun a minute. Other keys: `spacingM` on a combat side (interval of
-the squads on its line), `startS` in a command scenario (match time at the start, default 300: unlock times count).
+the squads on its line).
 `npm run lab -- <scenario> --seed0 4 --n 4` runs seeds 4 - 7: cut a long seed set into pieces under 120 s.
 
 | Scenario | What it is |
 |---|---|
 | `fires-assault-both`, `-attacker`, `-defender`, `-none` | 29 units assault a trench line; guns on both sides, one, neither |
 | `fires-v-massed`, `-spread`, `-trench`, `-moving` | 4 mortars and 2 howitzers against 12 squads 12 m apart / 40 m apart / dug in / walking |
-| `fires-hq-full` | 58 units a side under their HQs, combined arms, ammunition full |
-| `fires-hq-supply` | the same with trucks, real ammunition and production |
-| `fires-hq-late` | the mix that stood on the map at 20 minutes of a 30-minute war (4 howitzers, 13 tanks a side): the mid-war share |
-| `fires-hq-opening` | the first 5 minutes at half scale: rifles only, production, unlock times |
-| `fires-hq-hills` | minute 2:30 to 5 with the forces of a war then, on map `hills` (relief of a war map): do mortar crews fire or walk to a height? |
-| `fires-hq-mid` | what stood on an eighth of the map at 10 minutes (4 howitzers a side), on `hills`: minutes 5 to 15 |
-| `fires-hq-opening-guns` | the same with the guns of `OPENING_GUNS_AB` (off in the game) |
 
-A lab's artillery share is not a match's: the armies start near contact, and every map but `hills` is level, which hid that mortars walked to heights. Use the group for on / off comparisons.
-How near they come (2026-12-24): `fires-hq-late` gave 50 - 55 % where the 30-minute war had 47 %; `fires-hq-opening` 38 - 43 %
-where the smoke had 38 - 49 %, and 11 - 18 % where it had 15 %. `fires-hq-supply` reads high: its two sides hardly close.
-A smoke has 20 - 50 kills: its share is good to +-6 to 11 points. `npm run quickwar -- smoke --fires` prints the same tables for a war.
-The command scenarios take 9 - 25 s of wall time a run, so run one a command with `--n 2` to `4`.
-
-### Fire missions (family "command", 6.0 stage E)
-
-`axis-prepared` (6 howitzers a side, so each HQ has an artillery group) and `defensive-fire` (only the weaker East has guns). The table's
-column "fire missions (rounds)" gives missions opened and rounds fired by kind, both sides together, and how long a ready main effort
-waited for its preparation. The HQ's own missions ship off: `--ab FIRE_AB.hq=on` turns
-them on (then `FIRE_AB.preparation=off` and so on); `OBSERVE_AB.guns=off` lets guns
-fire at everything (as shipped: only at what their side sees). They take 25 s and more a run: start with `--n 4`.
-`FIRE_LAB.sides=1` gives only the west an HQ artillery group (2: the east), `FIRE_LAB.eyes=on` a perfect observer; the table
-"west / east per run" compares the sides. `guns-wide` (group `gunwar`, about a minute a run) has 16 howitzers a side.
+`npm run quickwar -- smoke --fires` prints the same tables for a war: 20 - 50 kills, so its share is good to +-6 to 11
+points. A lab's artillery share is not a match's: the armies start near contact and the ground is level.
 
 ### Family "supply"
 
@@ -318,7 +141,7 @@ way over. Places in a scenario are metres from the capital (`x` east along the r
 The run (`supply/run.ts`, lifted from `tests/supplyPlan60.test.ts`): every unit thinks and moves by
 the sim's own unit executor (trucks: `thinkConvoyTruck`; squads hold the place the lab gave them and
 walk to a truck to rearm as in a game), weapons fire, and once a second `convoySecond` and
-`drawSecond` run. No HQ, no front planner, no production: fronts stand where the scenario puts them.
+`drawSecond` run. No HQ, no force plan, no production: the bodies stand where the scenario puts them.
 `burnPerMin` on a front takes that share of a full load from each of its units every minute (a fight
 that goes on). The army scale is the shipped one, because truck load, hand-over rate and the area cap
 scale with it.
@@ -342,7 +165,7 @@ mission's ground was cut / interdicted), `sentCutPeak` (trucks on the way to a m
 (`supplyNet.reach`: what can be brought / what the party uses in contact), `routeEndM` (the feed route's length
 at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New scenario keys: `river:
 "two-bridges"` + `bridge2Z`, `blowAtS` (the main road's bridge is blown), fronts `party`, `advanceM`,
-`advanceFromS`, `advanceSpeed` (an arm that moves; its units carry an axis intent), enemy `atS`, `lineM`,
+`advanceFromS`, `advanceSpeed` (an arm that moves; its battle groups carry an attack task), enemy `atS`, `lineM`,
 `ringM`, `gapDeg`, `closeAtS`. Scenarios (`scenarios/supply/network.json`): `supply-cut-road`, `supply-pocket`,
 `supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.dumps`,
 `.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply` (`.byMission` and `.network` were deleted with
@@ -362,37 +185,19 @@ In a fight that goes on, units go to rearm only below `rearm_below` (8 %) and le
 `deliv./used`. The planner's levers for sweeps: `SUPPLY_PLAN.reserveLoads`, `SUPPLY_PLAN.unitsPerTruck`,
 `SUPPLY_PLAN_AB.needCap=off` (5.2: every truck goes), `logistics.crowd_penalty`.
 
-What these two families do not simulate: production and income (frozen or absent); in "command" no
-supply at all; in "supply" no HQ (a front never moves, and nobody deals with an enemy party at a
-crossing), no fire on the burning fronts (a unit in a firefight takes nothing from a truck in the
-game: the lab's burn does not set that state), no town stocks nearer the front, no losses of trucks
-to raids. Sizes are capped (320 units command, 480 supply) to keep a run in seconds.
+What this family does not simulate: production, income, a HQ (a body never moves unless the scenario says so, and
+nobody deals with an enemy party at a crossing), fire on the burning fronts (a unit in a firefight takes nothing from a
+truck in the game: the lab's burn does not set that state), town stocks nearer the front, trucks lost to raids. Size is
+capped at 480 units to keep a run in seconds.
 
-**Added in the whole-war round.** Switches: `BOLD.cols`, `BOLD.formShare`, `BOLD.frontsGoAt=9` (the fronts never
-go beside the operations), `SUPPORT.atPlace`, `SUPPORT.oneHolder`, `BYPASS.marchThrough` (off: measured worse),
-`ENVELOP.on`, `ENVELOP.atTotal`, `DEFENCE.pressPocketMaxShare=0`, `DEFENCE.pressInShare=0`, `DEFENCE.pressArmyShare=0`,
-`DEFENCE.frontsHoldByPress`, `HQ_OPS.homeAlarmShare=0` (each of the last five: as before the round). Round 2:
-`HQ_OPS.concentrate` (values `concRatio`, `concMinRatio`, `concRadiusM`, `concShare`, `concMaxUnits`),
-`HQ_OPS.massMaxLineShare=0`, `HQ_OPS.restHoldS` (ships 0 = off); counters `concentrated:<ratio>`, `concRefused:noPick|noForce|ratio<x>`. Scenarios:
-`line-3to1-depth` (file `long.json`: 120 against 30 forward and 10 in a second position), group `envelop`
-(`envelop.json`: `envelop-3to1`, `envelop-wide-25` on the map `wide` 4,400 x 3,200 m with 11 villages a side,
-`envelop-wide-parity`, which must show `envOpened 0`). Result fields: `pen120`, `pen180`, `takenS`, `taken180`,
-`envOpened`, `envSealedS`, `envTrapped`, `envLeft`, `envPhase`, `envPlanMs`.
-
-**The HQ trace of a whole war** (`scripts/lab/trace/`, not a lab scenario: it plays the comparison war itself, about
-one wall second per game second on a busy machine, so use it for a question only a whole side can answer):
-`node scripts/lab/trace/run.mjs [--seed 7] [--from 200] [--until 640] [--every 40] [--side N] [--set "DEFENCE.x=0;HQ_OPS.y=false"]`
-(`--set`: tables `DEFENCE`, `HQ_OPS`, `BOLD`, `ENVELOP`, `AXES`, `SECTORS`, `SUPPORT`). Every sample: places per side
-and how many changed hands; the HQ's counters since the last sample (all sides); per side the directive, boldness,
-`pressLevel` and every threat record (level, units, strength / own, pocket sectors / depth / value inside), home
-alarm, free force; infantry, MGs and AT guns by the owner of their intent (number, % that moved, % with an enemy
-near, metres moved, % whose goal jumped over 80 m, % on a rail trip, metres to the goal); the operations and every
-axis task (kind, state, units of need, age, party mode and reason, holds); the fronts and whether each may attack;
-the reserves.
+**The force plans of a whole war** (`scripts/lab/trace/plans.ts`, not a lab scenario: about one wall second per game second
+on a busy machine): `node scripts/lab/trace/plans.mjs [--seed 7] [--until 600] [--every 20] [--dump FILE]` prints what each
+side's plan does and why it has no operation, and saves the plan's inputs; `--replay FILE [--why] [--account] [--churn]` runs
+the force plan over the saved inputs in seconds, so a change of the plan is judged on the same inputs.
 
 **The prepared front on Two Wings Plain** (`scripts/lab/trace/wings.ts`, not a lab scenario: 80 to 140 s of CPU for
 420 to 600 s of game): two armies along the formed line of the map `two_wings`, one side `--ratio` times the other,
-both in battle groups under their own HQ (`COMMAND6_AB.on`), nothing ordered, nothing produced. It answers whether the
+both in battle groups under their own HQ, nothing ordered, nothing produced. It answers whether the
 force plan OFFERS an envelopment on ground made for one, chooses it, and what becomes of the arms and of the defender:
 `node scripts/lab/trace/wings.mjs [--ratio 2] [--until 600] [--every 20] [--seed 0] [--strong 0] [--settle 60] [--probe]`
 `[--noguns] [--march S] [--bold X] [--only]`. `--settle S`: both sides under `defend` first, so that the first operation
@@ -408,12 +213,13 @@ after the seal), still inside, ever cut off. Whether a ring is closed is asked b
 ONE local attack on 1,200 m of front, forces in the class mix of a war at minutes 6 to 10 (30 defending units; 30, 60
 or 90 attacking ones), 300 s, 4 seeds by default. West attacks east. Ground: level, 2800 x 1600 m; each side a column
 of three villages 300 m from the middle, one place 650 m deep, the capital at 1,250 m. The defender's line stands at
-x +100, the attacker's start line at x -200. The run is `sim.step` frozen as the command lab is (nothing produced,
+x +100, the attacker's start line at x -200. The run is `sim.step` itself, frozen (nothing produced,
 treasuries and ammunition put back every second; `"realSupply": true` leaves the ammunition alone).
 
-**Cells of the 6.0 structure** (`attacker: "groups"`): `bt-g3`, `bt-g4` and their `-2to1` (forces as the ladder), and the
-establishment cells `bt-e3`, `bt-e4` and `-2to1`, with `-old` for the old structure (`establishment: true`: crew weapons per
-battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g / bt-r figures). The drill hands the
+**Cells:** `bt-g3`, `bt-g4` and their `-2to1`, and the establishment cells `bt-e3`, `bt-e4` and `-2to1` (`establishment: true`:
+crew weapons per battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g figures);
+`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
+hold-here orders. Rung 4 (`4`): his groups command themselves, with a local reserve. The drill hands the
 groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
 at its start, so the rule is measured. Figures per sample and at the end: `infMedian`, `held` (the third foremost infantry
@@ -426,24 +232,10 @@ HOW A CHANGE IS JUDGED in the drill: on the four establishment cells (bt-e3, bt-
 seed against the base state: the mean difference with its standard error for ground held, attackers lost and defenders
 lost, plus break-throughs. Clear = more than two errors better in one of them and none clearly worse; a mean of 12 seeds
 on one cell moves by some 30 m by chance and decides nothing. `scripts/lab/breakthrough/judge.py BASE STATE...` prints it
-from the results files (`LAB_JUDGE_ROOT/<STATE>-s<K>/<cell>/r/results.json`, the old structure under `j-old`).
+from the results files (`LAB_JUDGE_ROOT/<STATE>-s<K>/<cell>/r/results.json`).
 
-**The ladder** separates the fight from command. Each rung adds one layer; the rung at which the breakthrough dies
-names the layer at fault:
-
-| Rung | Scenario | Adds |
-|---|---|---|
-| 1 | `bt-r1` | the fight alone: the attacker formed in a block 300 m off, one drawn arrow naming every attacking unit (`openAxisTask`, `manual`); the defender a standing line (hold-here orders), no trenches, guns or reserve |
-| 2 | `bt-r2` | finished trench bays under the defender's line (the sites `layoutDefenceLine` gives a `trench1` line) |
-| 3 | `bt-r3` | the defender's mortar and two howitzers |
-| 4 | `bt-r4` | the defender's HQ commands its line (no hold orders), with a local reserve (4 squads, 2 tanks) and its ladder |
-| 5 | `bt-r5` | the attacker's HQ commands instead of the arrow (same block); `bt-r5o`: the HQ's own call ordered at 5 s (`sectorAxis.openSingle`): it executes, it does not choose |
-| 6 | `bt-r6` | the attacker starts where a war has it: 55 % along the line, the rest at its places |
-| 7 | `bt-r7` | the wide ground (3,000 m of line) with both sides' neighbours on both flanks |
-
-Groups: `breakthrough` (1:1), `bt2` (`bt-r1-2to1` ...), `bt3` (3:1), `btx` (single layers taken out of rung 4:
-`bt-r4-noarty`, `bt-r4-nores`, `bt-r4-noguns`). Every layer is also a scenario key (`trenches`,
-`defArty`, `defLive`, `defReserve`, `attacker`: arrow / single / hq, `gather`, `neighbours`, `atkArty`), so one layer can
+Every layer is also a scenario key (`trenches`,
+`defArty`, `defLive`, `defReserve`, `gather`, `neighbours`, `atkArty`), so one layer can
 be switched by itself; `--ab` / `--set` work as in every family.
 
 **Sensors** (read only; sampled every second, series every 2 s):
@@ -573,12 +365,12 @@ truck until an enemy is 170 m near (else 450 m).
 | | kills | howitzer kills | mortar kills | share of both | gun-seconds firing |
 |---|---|---|---|---|---|
 | base | 438 | 111 | 2 | 25.8 % | 695 |
-| on tow + wait (`FIRE_AB.awaitGuns`) | 372 | 70 | 8 | 21.0 % | 448 |
+| on tow + wait | 372 | 70 | 8 | 21.0 % | 448 |
 | on tow, no wait | 432 | 56 | 5 | 14.1 % | 367 |
-| neither (ships) | 387 | 112 | 0 | 28.9 % | 665 |
+| neither (kept) | 387 | 112 | 0 | 28.9 % | 665 |
 
 On tow cost howitzer kills in every seed (15 / 37, 9 / 13, 4 / 15, 28 / 47): the guns drive past what they could fire at. Taken out.
-The wait ships off: no preparation opened in any war (no target in sight and in range when the attack stood ready; it forms up 500-1000 m
+The wait was deleted: no preparation opened in any war (no target in sight and in range when the attack stood ready; it forms up 500-1000 m
 from its objective, a howitzer reaches 560 m), attacks only went later. It was not measured without "on tow". The totals of one seed
 move a lot between forms (seed 7: 96 / 54 kills), so differences in all kills prove nothing here.
 
@@ -600,7 +392,7 @@ These record results of earlier rounds. The long runs they describe are pre-rele
 - [STRATEGY_LAB.md](./archive/STRATEGY_LAB.md): operation statistics and AI rounds to 3.0.
 - [CHALLENGE_LAB.md](./archive/CHALLENGE_LAB.md): scripted strategies against the AI.
 - [DEBUG_LAB.md](./DEBUG_LAB.md): anomaly detection in whole wars.
-- [COMMAND_V2.md](./COMMAND_V2.md) section 6: verification by soak and strategy runs.
+- [COMMAND_V2.md](./archive/COMMAND_V2.md) section 6: verification by soak and strategy runs.
 
 Several scripts those documents name were removed in 5.2 (for example `scripts/lab/war22.ts`); the
 documents say so where they cite them.

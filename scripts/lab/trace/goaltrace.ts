@@ -4,7 +4,7 @@ import { createMatch, step } from '../../../src/sim/sim';
 import type { Unit } from '../../../src/sim/types';
 
 /**
- * WHO MOVES A UNIT'S GOAL (docs/AI_DESIGN.md, structure analysis): a whole war, and from `--from` to `--until` s every
+ * WHO MOVES A UNIT'S GOAL: a whole war, and from `--from` to `--until` s every
  * new goal of a unit more than 60 m from its last one, with its owner before and after and the function that asked.
  */
 const arg = (k: string, d: number): number => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? Number(process.argv[i + 1]) : d; };
@@ -15,7 +15,7 @@ Error.stackTraceLimit = 14;
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
 const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: arg('seed', 7), difficulty: 'normal', playerSlot: 0, spectate: true });
 const w = match.world;
-const ownerOf = (u: Unit): string => (u.intent ? `${u.intent.owner}#${u.intent.missionId}` : u.manual ? 'manual' : u.opRole !== 'line' ? `role:${u.opRole}` : 'front');
+const ownerOf = (u: Unit): string => (u.manual ? 'manual' : u.order6 ? `${u.order6.role}/${u.order6.purpose}#${u.order6.groupId}` : 'no order');
 const kind = (k: string): string => k.replace(/#.*/, '');
 interface Rec { x: number; z: number; own: string; at: number; px?: number; pz?: number; pat?: number }
 const last = new Map<number, Rec>();
@@ -37,9 +37,9 @@ const watch = (u: Unit): void => {
     const d = Math.hypot(p.x - l.x, p.z - l.z);
     if (d <= 60) { if (d > 0) { l.own = own; } return; }
     jumps++; metres += d; add(byClass, u.def.id); add(perUnit, String(u.id)); add(size, d < 100 ? 'a 60-100 m' : d < 200 ? 'b 100-200 m' : d < 400 ? 'c 200-400 m' : d < 800 ? 'd 400-800 m' : 'e over 800 m');
-    if (u.intent) { const m = u.intent.goal; const nw = Math.hypot(p.x - m.x, p.z - m.z) <= 60; const od = Math.hypot(l.x - m.x, l.z - m.z) <= 60; add(fit, `${nw ? 'to the mission place' : 'to another place'}${od ? ', from the mission place' : ''}`); }
+    if (u.order6) { const ar = u.order6.area; const m = { x: (ar.a.x + ar.b.x) / 2, z: (ar.a.z + ar.b.z) / 2 }; const nw = Math.hypot(p.x - m.x, p.z - m.z) <= 60; const od = Math.hypot(l.x - m.x, l.z - m.z) <= 60; add(fit, `${nw ? 'to the place of its order' : 'to another place'}${od ? ', from the place of its order' : ''}`); }
     else add(fit, 'no mission');
-    if (ex.length < 40 && u.id % 7 === 0) ex.push(`${w.time.toFixed(1)} #${u.id} ${u.def.id} ${own} ${u.status} jump ${Math.round(d)} m, to goal ${Math.round(Math.hypot(p.x - u.pos.x, p.z - u.pos.z))} m, mission place off ${u.intent ? Math.round(Math.hypot(p.x - u.intent.goal.x, p.z - u.intent.goal.z)) : '-'}`);
+    if (ex.length < 40 && u.id % 7 === 0) ex.push(`${w.time.toFixed(1)} #${u.id} ${u.def.id} ${own} ${u.status} jump ${Math.round(d)} m, to goal ${Math.round(Math.hypot(p.x - u.pos.x, p.z - u.pos.z))} m, order ${u.order6?.purpose ?? '-'}`);
     if (w.time - l.at < 20) soon++;
     if (l.px !== undefined && Math.hypot(p.x - l.px, p.z - l.pz!) <= 60 && w.time - l.pat! < 60) back++;
     const fns = (new Error().stack ?? '').split('\n').slice(2).map((s) => /at (?:Object\.)?([\w$.]+) /.exec(s)?.[1] ?? '').filter((s) => s && !SKIP.test(s));

@@ -1,4 +1,3 @@
-import { COMMAND6_AB } from './groups/contracts';
 import { supplyDefers, supplyReserveM } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, trySpend } from './economy';
@@ -9,8 +8,6 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import { recordBuilt } from './stats';
 import { hostileMask } from './spatial';
-import { frontById } from './frontref';
-import { armourFront, isTankId } from './armour';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
 import { fillRounds } from './rounds';
@@ -69,8 +66,8 @@ function threatened(world: World, f: number, p: V2): boolean {
  * front that needs the unit (5.1 muster rule on: nearest the capital instead) (a place with an empty stock is a little less attractive: the new unit
  * has to rearm elsewhere). Null = no free slot anywhere.
  */
-export function pickPlace(world: World, f: Faction, facility: string, frontId: number): { place: Place; slot: number } | null {
-  const front = (COMMAND6_AB.on ? null : frontById(f, frontId)?.front) ?? world.cityOf(f.id).exit;
+export function pickPlace(world: World, f: Faction, facility: string): { place: Place; slot: number } | null {
+  const front = world.cityOf(f.id).exit;
   // 5.1 muster rule: every unit rolls out of the capital, so a place buys no proximity and a forward
   // queue is the one lost when its town falls: the capital first, then the towns nearest it.
   const rear = musterRules(world) !== null;
@@ -189,49 +186,19 @@ export function populationCap(world: World, f: Faction): number {
   return Math.min(Math.round(cap * (terr.pop_cap_max_multiplier ?? 1)), Math.round(n));
 }
 
-function startOrder(world: World, f: Faction, def: UnitDef, at: { place: Place; slot: number }, manual: boolean, frontId: number): ProductionOrder | null {
+function startOrder(world: World, f: Faction, def: UnitDef, at: { place: Place; slot: number }, manual: boolean): ProductionOrder | null {
   const res = trySpend(f, def.costP, def.costM);
   if (!res.ok) return null;
   const mul = economyRates(f.alloc, world.data.rules).buildTimeMul;
   const total = def.buildSeconds * mul;
   const order: ProductionOrder = {
-    id: world.newId(), unitId: def.id, facility: def.facility, slot: at.slot, manual, frontId,
+    id: world.newId(), unitId: def.id, facility: def.facility, slot: at.slot, manual,
     remaining: total, total, costP: def.costP, costM: def.costM, blocked: false,
     spawn: { ...at.place.pos }, placeId: at.place.id,
   };
   f.orders.push(order);
   f.spent.push({ tick: world.tick, unitId: def.id, value: def.costP + def.costM });
   return order;
-}
-
-/**
- * Choose the front (id) for a new unit by reinforcement-share deficit (the supreme HQ's allocation,
- * theatre.ts). 2.2 (V22_SPEC §7): a tank goes to the main effort the directive names (armour.armourFront).
- */
-export function pickFront(world: World, f: Faction, unitId?: string): number {
-  // (6.0 battle groups: no front is chosen, the register gives the unit a group: groups/arrivals.ts. The number is only the unit's old label until the cut-over.)
-  if (COMMAND6_AB.on) return f.mainFront;
-  if (unitId && isTankId(unitId)) {
-    const main = armourFront(world, f);
-    if (main >= 0) return main;
-  }
-  // By front id: ids are stable but not indices (fronts are created and dissolved).
-  const counts = new Map<number, number>();
-  const add = (id: number, n: number): void => { counts.set(id, (counts.get(id) ?? 0) + n); };
-  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) add(u.frontId, u.def.population);
-  for (const o of f.orders) add(o.frontId, world.data.units.get(o.unitId)!.population);
-  let total = 1;
-  for (const s of f.fronts) total += counts.get(s.id) ?? 0;
-  let best = f.fronts[0]?.id ?? 0;
-  let bestD = -Infinity;
-  for (const s of f.fronts) {
-    const d = s.share - (counts.get(s.id) ?? 0) / total;
-    if (d > bestD) {
-      bestD = d;
-      best = s.id;
-    }
-  }
-  return best;
 }
 
 /** Scheduler: fill free slots from the manual queue first, then by spending deficit. */
@@ -248,7 +215,6 @@ function scheduleOrders(world: World, f: Faction): void {
   for (let i = 0; i < f.manualQueue.length; i++) {
     const q = f.manualQueue[i];
     const def = world.data.units.get(q.unitId)!;
-    const frontId = !COMMAND6_AB.on && q.frontId >= 0 && f.fronts.some((x) => x.id === q.frontId) ? q.frontId : pickFront(world, f, q.unitId);
     let at: { place: Place; slot: number } | null = null;
     if (q.placeId) {
       // Queued at a chosen place (town panel): waits for that place's slot; dropped if the place is lost.
@@ -261,9 +227,9 @@ function scheduleOrders(world: World, f: Faction): void {
       }
       const slot = placeContested(world, p) ? -1 : freePlaceSlot(world, f, p, def.facility);
       if (slot >= 0) at = { place: p, slot };
-    } else at = pickPlace(world, f, def.facility, frontId);
+    } else at = pickPlace(world, f, def.facility);
     if (!at || canStart(world, f, def, true) !== null) continue;
-    if (startOrder(world, f, def, at, true, frontId)) {
+    if (startOrder(world, f, def, at, true)) {
       f.manualQueue.splice(i, 1);
       i--;
     }
@@ -291,15 +257,14 @@ function scheduleOrders(world: World, f: Faction): void {
       const curN = facCount.get(def.facility) ?? 0;
       if (curN >= maxPerFac) continue;
       if (supplyDefers(f, def.id)) continue; // 6.0 stage D: no more heavy consumers than can be fed (supplyBudget.ts)
-      const front = pickFront(world, f, def.id);
-      const at = pickPlace(world, f, def.facility, front);
+      const at = pickPlace(world, f, def.facility);
       if (!at) continue;
       const prot = f.protectedOrder;
       const reserve0 = prot && prot.unitId !== def.id ? cheapReserve(world, f, prot, def, reserveFor(world, prot.unitId)) : { p: 0, m: 0 };
       const reserve = { p: reserve0.p, m: reserve0.m + supplyReserveM(f) }; // 6.0 stage D: the shells of the next minute are not spent on units
       const block = canStart(world, f, def, false, reserve);
       if (block === null) {
-        startOrder(world, f, def, at, false, front);
+        startOrder(world, f, def, at, false);
         if (prot?.unitId === def.id) f.protectedOrder = null;
         facCount.set(def.facility, curN + 1);
         const val = def.costP + def.costM;
@@ -441,15 +406,13 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;
-      const frontId = !COMMAND6_AB.on && frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId);
-      const out = gateRollOut(world, f, o, frontId, queued, muster);
+      const out = gateRollOut(world, f, o, queued, muster);
       if (!out) continue;
-      registerMuster(world, spawnOrder(world, f, o, out.pos, frontId), out.gate);
+      registerMuster(world, spawnOrder(world, f, o, out.pos), out.gate);
     } else {
       const at = placeRollOut(world, f, o);
       if (!at) continue;
-      // The order's front may have been dissolved while it was in production (theatre.ts).
-      spawnOrder(world, f, o, at, !COMMAND6_AB.on && frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
+      spawnOrder(world, f, o, at);
     }
     f.orders.splice(i, 1);
     i--;
@@ -492,9 +455,9 @@ function placeRollOut(world: World, f: Faction, o: ProductionOrder): V2 | null {
   return spreadPoint(world, { id: -1, owner: f.id, def: world.data.units.get(o.unitId)! }, jitter, headingTo(world.hqPos(f.id), at));
 }
 
-/** Spawn a completed order's unit at `at` for front `frontId` (rally, no ammunition, built stats). */
-function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2, frontId: number): Unit {
-  const u = world.spawnUnit(f.id, o.unitId, at, frontId);
+/** Spawn a completed order's unit at `at` (rally, no ammunition, built stats). */
+function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2): Unit {
+  const u = world.spawnUnit(f.id, o.unitId, at);
   u.behavior = 'rally';
   // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
   if (world.data.rules.logistics && u.primary !== null && !isSupplyTruck(u.def)) {

@@ -6,11 +6,27 @@ import { EdgeTable, FlowField } from '../src/sim/flowfield';
 import { bridgeSites } from '../src/sim/bridgeSites';
 import { noteBridgeHit } from '../src/sim/bridgeDamage';
 import { onBridgeRepaired } from '../src/sim/bridgeCut';
-import { waterSpan } from '../src/sim/engineering';
+import { PONTOON } from '../src/sim/engineering';
+import { Ground } from '../src/sim/terrain';
 import { paintRoad } from '../src/sim/transportjobs';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 import { labelRegions, updateRegions } from '../src/sim/navRegions';
+
+/** The water between two points on dry ground: its two banks and its middle (null: no water, or wider than a pontoon goes). */
+function waterSpan(world: World, from: V2, to: V2): { a: V2; b: V2; mid: V2 } | null {
+  const at = (k: number): V2 => ({ x: from.x + (to.x - from.x) * k, z: from.z + (to.z - from.z) * k });
+  const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 4);
+  let a: V2 | null = null;
+  for (let k = 1; k <= n; k++) {
+    const wet = world.terrain.groundAt(at(k / n).x, at(k / n).z) === Ground.Water;
+    if (wet && !a) a = at((k - 1) / n);
+    if (wet || !a) continue;
+    const b = at(k / n);
+    return Math.hypot(b.x - a.x, b.z - a.z) > PONTOON.maxSpan ? null : { a, b, mid: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } };
+  }
+  return null;
+}
 
 /**
  * Local nav refresh (5.0 bridges): after a runtime terrain change every grid must equal a grid
@@ -51,7 +67,7 @@ function samePartition(a: NavGrid, b: NavGrid): string {
 /** The grids the match's units use (foot, wheeled, tracked), with flow fields toward several goals. */
 function warmGrids(w: World, goals: V2[], starts: V2[]): NavGrid[] {
   const kinds = ['infantry', 'supply_truck', 'medium_tank'];
-  const grids = [...new Set(kinds.map((id) => w.navFor(w.spawnUnit(0, id, w.hqPos(0), 0))))];
+  const grids = [...new Set(kinds.map((id) => w.navFor(w.spawnUnit(0, id, w.hqPos(0)))))];
   for (const g of grids) for (const goal of goals) for (const s of starts) g.pathByField(s, goal);
   return grids;
 }

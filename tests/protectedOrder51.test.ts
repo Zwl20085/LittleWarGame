@@ -38,7 +38,7 @@ function support(d: GameData, mPerS: number, seconds: number): { mortars: number
     }
     for (const o of f.orders) {
       o.remaining -= 1;
-      if (o.remaining <= 0 && o.unitId === 'howitzer') w.spawnUnit(0, 'howitzer', w.cityOf(0).exit, f.fronts[0].id);
+      if (o.remaining <= 0 && o.unitId === 'howitzer') w.spawnUnit(0, 'howitzer', w.cityOf(0).exit);
     }
     f.orders = f.orders.filter((o) => o.remaining > 0);
     w.tick += Math.round(1 / w.dt);

@@ -1,5 +1,5 @@
-import { COMMAND6_AB, type GroupTaskKind } from './groups/contracts';
-import { freeForWorks, takeNamed } from './unitIntent';
+import type { GroupTaskKind } from './groups/contracts';
+import { freeForWorks } from './worksHold';
 import { threatAsksDemolition } from './defenceTable';
 import { destroyBridge } from './bridgeDamage';
 import { routeUsesSpan } from './bridgeCut';
@@ -219,14 +219,13 @@ function assignWorker(world: World, i: number, c: Charge, at: V2): void {
   let bd = Infinity;
   for (const u of world.unitsOf(c.owner)) {
     if (!fit(u, c.owner, at) || onTransportJob(world, u) || onRepairDuty(world, u)) continue;
-    // One owner (unitIntent.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
+    // One owner (engineerDuty.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
     if (!c.hands.includes(u.id) && !freeForWorks(u)) continue;
     // Named engineers first, then free ones, then those on a works job.
     const d = dist(u.pos, at) + (c.hands.includes(u.id) ? 0 : 1e6) + (jobOf(world, u) !== null ? 1e5 : 0);
     if (d < bd) { bd = d; best = u; }
   }
   if (!best) return;
-  takeNamed(best);
   dropJob(best);
   c.worker = best.id;
   setDuty(best, 'demolition', i, world.time);
@@ -350,19 +349,9 @@ const FORWARD: ReadonlySet<GroupTaskKind> = new Set<GroupTaskKind>(['attack', 'e
 /** Does an own attack run over (or at) this bridge: an attacking front aimed beyond it, or a live axis task near it? */
 export function attackOver(f: Faction, s: BridgeSite, near: V2, far: V2): boolean {
   const A = DEMOLITION.ai;
-  if (COMMAND6_AB.on) { if (planOver(f, s, near, far)) return true; }
-  else for (const fr of f.fronts) {
-    if (fr.posture !== 'assault' && fr.posture !== 'cautious') continue;
-    if (dist(fr.front, s) > A.attackM) continue;
-    if (dist(fr.targetPos, far) < dist(fr.targetPos, near)) return true;
-  }
-  // A live axis: the way its plan was contracted for goes over this span (sectorAxis.routeContract keeps it on the
-  // task; the deck its vehicles wait for counts too); an axis with no contracted route (the player's arrow): its drawn line near it.
-  for (const t of f.command.tasks.list) {
-    if (t.kind !== 'axis' || t.state === 'done' || t.state === 'failed' || !t.axis || t.axis.length < 2) continue;
-    if (t.route && t.route.length >= 2) { if (polyDist(s, t.route) <= s.length / 2 + A.routeM) return true; }
-    else if (polyDist(s, t.axis) <= A.attackM) return true;
-  }
+  if (planOver(f, s, near, far)) return true;
+  // A live arrow of the player's near it.
+  for (const t of f.command.tasks.list) if (t.state !== 'done' && t.state !== 'failed' && polyDist(s, t.axis) <= A.attackM) return true;
   return false;
 }
 
@@ -395,7 +384,7 @@ export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V
       if (roads ? fedOver(o.pos) : beyond(o.pos)) { used = true; break; }
     }
     if (!used && roads) for (const t of f.command.tasks.list) {
-      if (t.kind === 'axis' && t.state !== 'done' && t.state !== 'failed' && t.pos && fedOver(t.pos)) { used = true; break; }
+      if (t.state !== 'done' && t.state !== 'failed' && fedOver(t.axis[t.axis.length - 1])) { used = true; break; }
     }
   }
   if (!used) return false;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Faction, Front, OrderKind, Zone } from '../sim/types';
+import type { Faction, Zone } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { ScreenOverlay } from './screenOverlay';
@@ -9,19 +9,19 @@ import type { CounterMask } from './overlay/counterMask';
 import { mark } from './overlay/inkShapes';
 
 /**
- * Supreme-HQ standing orders drawn on the map (2.0): one draped, hand-inked mark per front —
- *   attack   — red-orange arrow from the front to the objective (a line: arrowheads toward the enemy)
- *   defend   — solid ivory line with ticks on the enemy side
- *   fortify  — brass line with small crenels (castle ticks) on the enemy side
- *   fallBack — dashed steel-blue line and a dashed arrow from the front back to it
- * The faction colour runs along the line as its rim. All fronts share one merged mesh (one draw
- * call) rebuilt only when an order / line changes; a second small mesh previews the order being
- * placed (click / drag) by the player. 5.0: staff-map ink in screen pixels with anti-aliased edges
- * (render/overlay/orderInk.ts draws the shapes, render/overlay/inkStroke.ts the strokes).
- * 2.1 fortified zones (permanent works) are drawn into the same mesh as a stencil: a double rail
- * flanking the line with small concrete blocks on the enemy side; cancelled zones fade to a
- * thin dashed ghost. They stay when the front's order changes.
+ * The HQ's own lines on the map (staff-map ink in screen pixels with anti-aliased edges: render/overlay/orderInk.ts draws
+ * the shapes, render/overlay/inkStroke.ts the strokes). All zones share one merged mesh (one draw call), rebuilt only when
+ * a zone changes; a second small mesh previews the directive being placed (click / drag) by the player:
+ *   attack   red-orange arrow to the objective (a line: arrowheads toward the enemy)
+ *   defend   solid ivory line with ticks on the enemy side
+ *   fortify  brass line with small crenels (castle ticks) on the enemy side
+ *   fallBack dashed steel-blue line
+ * Fortified zones (permanent works) are a stencil: a double rail flanking the line with small concrete blocks on the
+ * enemy side; cancelled zones fade to a thin dashed ghost.
  */
+
+/** How a directive being placed is drawn (ui/hqPanel.ts DIRECTIVE_TONE). */
+export type OrderKind = 'auto' | 'attack' | 'defend' | 'fortify' | 'fallBack';
 
 export const ORDER_COLOR: Record<OrderKind, string> = {
   auto: '#d8cfb8', attack: '#e0662e', defend: '#f1e6c8', fortify: '#d9a640', fallBack: '#8fb4d8',
@@ -31,7 +31,6 @@ export const ORDER_COLOR: Record<OrderKind, string> = {
 const POINT_LINE_HALF_M = 240;
 /** Spectators see every faction a little thinner; the main effort a little heavier. */
 const SPECTATOR_K = 0.75;
-const MAIN_K = 1.2;
 const LIFT = 3.5;
 /** Depth pull toward the camera (NDC units, depthBias.ts): rides over trees and roofs. */
 const BIAS = 0.008;
@@ -41,7 +40,7 @@ const REBUILD_MIN_MS = 300;
 export interface OrderShape {
   readonly kind: OrderKind;
   readonly line: { a: V2; b: V2 } | null;
-  /** attack: front → objective; fallBack: front → its new line (null when already there). */
+  /** attack: `from` → objective; fallBack: `from` → its new line (null when already there). */
   readonly arrow: { from: V2; to: V2 } | null;
   /** Unit normal of the line toward the enemy (away from the own capital). */
   readonly enemy: V2;
@@ -50,8 +49,7 @@ export interface OrderShape {
 }
 
 /**
- * Shape of an order. `line` is the sim's derived line when known; otherwise it is derived here
- * the same way the sim does (preview before the command lands).
+ * Shape of an order: along `line` when it is known, else along a line derived here (the preview, before the command lands).
  */
 export function orderShape(kind: OrderKind, a: V2, b: V2 | null, line: { a: V2; b: V2 } | null, from: V2 | null, home: V2): OrderShape | null {
   if (kind === 'auto') return null;
@@ -82,11 +80,6 @@ export function orderShape(kind: OrderKind, a: V2, b: V2 | null, line: { a: V2; 
     if (Math.hypot(to.x - from.x, to.z - from.z) > 60) arrow = { from, to };
   }
   return { kind, line: ln, arrow, enemy, anchor };
-}
-
-/** Standing order of a front as drawn. */
-export function frontOrderShape(w: World, f: Faction, s: Front): OrderShape | null {
-  return orderShape(s.order.kind, s.order.a, s.order.b, s.line, s.front, w.hqPos(f.id));
 }
 
 function closestOnSegment(p: V2, a: V2, b: V2): V2 {
@@ -131,8 +124,6 @@ export class OrderLines {
   private sig = NaN;
   private rebuiltAt = -1e9;
   private previewSig = '';
-  /** Display name of a front for the map stamp (set by the HUD; null = no labels). */
-  label: ((faction: number, frontId: number) => string) | null = null;
   /** Stencil caption of a fortified zone (set by the HUD; null = none). */
   zoneLabel: ((faction: number, zone: Zone) => string) | null = null;
 
@@ -150,8 +141,8 @@ export class OrderLines {
     this.view.mask = mask;
   }
 
-  /** `zonesOnly` (here and in drawLabels): the fortified zones without the old fronts' orders (6.0 battle groups). Per frame: zoom (pixel widths), alpha, and a rebuild when an order or line changed (throttled). */
-  sync(w: World, playerId: number, spectator: boolean, visible: boolean, ppm: number, zonesOnly = false): void {
+  /** The fortified zones. Per frame: zoom (pixel widths), alpha, and a rebuild when an order or line changed (throttled). */
+  sync(w: World, playerId: number, spectator: boolean, visible: boolean, ppm: number): void {
     this.view.ppm = ppm;
     // Spectating, every faction's orders are drawn: thinner and lighter at the overview so they do
     // not dominate the map. Never weaker when the camera comes closer.
@@ -159,21 +150,11 @@ export class OrderLines {
     this.uniforms.uAlpha.value = spectator && ppm < 1 ? 0.82 : 1;
     this.standing.visible = visible;
     if (!visible) return;
-    let h = mix(mix(2166136261, spectator ? 7 : playerId + 11), zonesOnly ? 1 : 0);
+    let h = mix(2166136261, spectator ? 7 : playerId + 11);
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
-      h = mix(h, f.mainFront + 101);
+      h = mix(h, f.id + 101);
       for (const z of f.zones ?? []) h = mix(mix(h, z.id * 2 + (z.cancelled ? 1 : 0) + 7919), Math.round(z.a.x + z.b.z));
-      for (const s of zonesOnly ? [] : f.fronts) {
-        const o = s.order;
-        if (o.kind === 'auto') continue;
-        h = mix(mix(h, f.id * 64 + s.id), o.kind.length * 31 + Math.round(o.issuedAt));
-        h = mix(mix(h, Math.round(o.a.x)), Math.round(o.a.z));
-        if (o.b) h = mix(mix(h, Math.round(o.b.x)), Math.round(o.b.z));
-        if (s.line) h = mix(mix(mix(mix(h, Math.round(s.line.a.x)), Math.round(s.line.a.z)), Math.round(s.line.b.x)), Math.round(s.line.b.z));
-        // Arrow tails follow the front, coarsely.
-        if (o.kind === 'attack' || o.kind === 'fallBack') h = mix(mix(h, Math.round(s.front.x / 25)), Math.round(s.front.z / 25));
-      }
     }
     if (h === this.sig) return;
     const now = performance.now();
@@ -184,13 +165,8 @@ export class OrderLines {
     b.reset();
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
-      const fc = hex6(f.color);
       const home = w.hqPos(f.id);
       for (const z of f.zones ?? []) drawZone(b, z, home, spectator ? SPECTATOR_K : 1, ZONE_COLOR, ZONE_FADED);
-      for (const s of zonesOnly ? [] : f.fronts) {
-        const sh = frontOrderShape(w, f, s);
-        if (sh) drawOrder(b, sh, ORDER_COLOR[sh.kind], fc, spectator ? SPECTATOR_K : s.id === f.mainFront ? MAIN_K : 1, s.id === f.mainFront);
-      }
     }
     swapGeometry(this.standing, b);
   }
@@ -215,9 +191,9 @@ export class OrderLines {
     swapGeometry(this.preview, b);
   }
 
-  /** Stamp each of the player's order lines with its front name (2D overlay). */
-  drawLabels(o: ScreenOverlay, w: World, playerId: number, spectator: boolean, visible: boolean, zonesOnly = false): void {
-    if (!visible || spectator || !this.label) return;
+  /** Stamp each of the player's zones with its caption (2D overlay). */
+  drawLabels(o: ScreenOverlay, w: World, playerId: number, spectator: boolean, visible: boolean): void {
+    if (!visible || spectator || !this.zoneLabel) return;
     const f = w.factions[playerId];
     if (!f?.alive) return;
     const g = o.ctx;
@@ -225,27 +201,7 @@ export class OrderLines {
     g.font = `700 ${12}px "Big Shoulders Stencil Display", "Oswald", "Microsoft YaHei", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    if (this.zoneLabel) this.drawZoneLabels(o, f, P);
-    for (const s of zonesOnly ? [] : f.fronts) {
-      const sh = frontOrderShape(w, f, s);
-      if (!sh) continue;
-      const p = sh.anchor;
-      if (!o.project(p.x, this.heightAt(p.x, p.z) + 6, p.z, P) || !o.onScreen(P)) continue;
-      const text = this.label(f.id, s.id);
-      const tw = g.measureText(text).width + 12;
-      const y = P.y + 16;
-      g.save();
-      g.translate(P.x, y);
-      g.rotate(-0.04);
-      g.fillStyle = 'rgba(244, 236, 217, 0.88)';
-      g.fillRect(-tw / 2, -9, tw, 18);
-      g.strokeStyle = ORDER_COLOR[s.order.kind] === ORDER_COLOR.defend ? '#4b5945' : ORDER_COLOR[s.order.kind];
-      g.lineWidth = 2;
-      g.strokeRect(-tw / 2 + 1, -8, tw - 2, 16);
-      g.fillStyle = '#272c27';
-      g.fillText(text, 0, 1);
-      g.restore();
-    }
+    this.drawZoneLabels(o, f, P);
   }
 
   /** Small stencil caption at the far end of each standing zone (cancelled ones are not captioned). */

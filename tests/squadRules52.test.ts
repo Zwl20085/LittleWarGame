@@ -5,14 +5,13 @@ import { coverAgainst } from '../src/sim/damage';
 import { activeShare, mayGo } from '../src/sim/fireGroups';
 import { directDamageMul, flankAt, flankRow, LETHALITY, levelOf, postureMul, PROTECTION, protectionAgainst, worthOf } from '../src/sim/protection';
 import { breakAt, breakLimits, heldDown, steadyAt, sustainMul } from '../src/sim/squadMorale';
-import { bestPosition, takePosition, type Search } from '../src/sim/squadPosition';
+import { bestPosition, type Search } from '../src/sim/squadPosition';
 import { nextState, wantedState } from '../src/sim/squadState';
-import { ASSAULT, BREAK, BREAK_AB, ENFILADE, FLANK, GROUP, LADDER_AB, POSITION, PROTECT_AB, ROLES, STATE, SUPPRESSED } from '../src/sim/squadTable';
-import { spotTaken } from '../src/sim/tacticsCover';
+import { ASSAULT, BREAK, BREAK_AB, ENFILADE, FLANK, GROUP, LADDER_AB, PROTECT_AB, ROLES, STATE, SUPPRESSED } from '../src/sim/squadTable';
 import { refreshTrenchSlot } from '../src/sim/trenchSlots';
 import type { Unit } from '../src/sim/types';
 import { DEG, dist } from '../src/sim/vec';
-import { at, clear, openField, setFront, squad, work } from './fixtures/firefight';
+import { at, clear, openField, setSide, squad, work } from './fixtures/firefight';
 
 /** 5.2 infantry combat: the rules one by one (squadTable.ts and the modules that read it). */
 const f = openField(loadGameData());
@@ -21,7 +20,7 @@ const w = f.world;
 beforeEach(() => {
   clear(f);
   LADDER_AB.on = PROTECT_AB.on = BREAK_AB.on = true;
-  for (const o of [0, 1]) setFront(f, o, { posture: 'hold', mode: 'hold', targetPos: at(f, 0), slots: {} });
+  for (const o of [0, 1]) setSide(f, o, 'hold');
 });
 const put = (id: string, x: number, z = 0, owner = 0): Unit => {
   const u = squad(f, owner, id, at(f, x, z));
@@ -182,30 +181,11 @@ describe('positions', () => {
     const pit = at(f, -5, 20);
     work(f, 0, 'field_cover', pit, 0);
     expect(bestPosition(w, u, search(u, t))).toEqual(pit);
-    const far = at(f, -5, 20 + ROLES.line.leashM * 3);
+    const far = at(f, -5, 20 + ROLES.hold.leashM * 3);
     w.forts.length = 0;
     work(f, 0, 'field_cover', far, 0);
     const p = bestPosition(w, u, search(u, t));
     if (p) expect(dist(p, u.pos)).toBeLessThanOrEqual(35);
-  });
-  it('two squads do not choose the same place', () => {
-    const a = put('infantry', 0);
-    const b = put('infantry', 0, 50);
-    const t = put('infantry', 70, 0, 1);
-    const pit = at(f, -2, 15);
-    work(f, 0, 'field_cover', pit, 0);
-    expect(takePosition(w, a, search(a, t))).toEqual(pit);
-    expect(spotTaken(w, b, pit)).toBe(true);
-    const q = takePosition(w, b, search(b, t));
-    if (q) expect(dist(q, pit)).toBeGreaterThan(10);
-  });
-  it('searches are rationed: a few per tick, and each squad only every few seconds', () => {
-    const t = put('infantry', 70, 0, 1);
-    const us = Array.from({ length: POSITION.perTick + 2 }, (_, i) => put('infantry', 0, i * 24 - 60));
-    us.forEach((_, i) => work(f, 0, 'field_cover', at(f, -8, i * 24 - 60), 0));
-    const got = us.map((u) => takePosition(w, u, search(u, t)));
-    expect(got.filter((p) => p !== null).length).toBeLessThanOrEqual(POSITION.perTick);
-    expect(got[got.length - 1]).toBeNull();
   });
 });
 

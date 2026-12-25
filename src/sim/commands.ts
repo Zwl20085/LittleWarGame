@@ -30,8 +30,8 @@ export type Command =
   | { type: 'setWeight'; unitId: string; weight: number }
   | { type: 'setCap'; unitId: string; cap: number }
   | { type: 'togglePause'; unitId: string }
-  /** One-off production; frontId -1 = the supreme HQ picks the front on roll-out; placeId = queue at that place (2.2). */
-  | { type: 'queueUnit'; unitId: string; frontId: number; placeId?: string }
+  /** One-off production; placeId = queue at that place (2.2). */
+  | { type: 'queueUnit'; unitId: string; placeId?: string }
   /** 2.2: build (or rebuild on a ruin) an economic building at an owned town / city. */
   | { type: 'buildEcon'; placeId: string; kind: EconKind }
   | { type: 'cancelOrder'; orderId: number }
@@ -47,7 +47,7 @@ export type Command =
   | { type: 'resetAlloc' }
   /**
    * 2.2 universal directive. `axis` = main effort (offensive) / threatened place (defend, fortify);
-   * `line` (fortify only) becomes a permanent fortified zone held by the front nearest it.
+   * `line` (fortify only) becomes a permanent fortified zone held by the battle groups.
    */
   /** 3.0 `force`: the HUD Force toggle (true / false); unset = forced when the same directive is re-issued within insist_window_s. */
   | { type: 'setDirective'; kind: DirectiveKind; axis?: V2; line?: { a: V2; b: V2 }; force?: boolean }
@@ -82,10 +82,10 @@ export type Command =
   | { type: 'drawDefenceLine'; points: V2[]; template: DefenceTemplate; flip?: boolean; unitIds?: number[] }
   | { type: 'cancelDefenceLine'; lineId: number }
   | { type: 'assignLineEngineers'; lineId: number; unitIds: number[] }
-  /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: from the fronts under the tail). Becomes an `axis` task. */
+  /** 6.0 attack axis: polyline tail -> objective; `unitIds` = its force (none: the nearest battle groups, groups/playerOrders.ts). */
   | { type: 'drawAttackArrow'; points: V2[]; unitIds?: number[]; level?: Level }
   | { type: 'cancelAttackArrow'; taskId: number }
-  /** 6.0 battle groups (groups/battleGroups.ts; only with COMMAND6_AB.on): the player gives a group a task at a place, or takes it away (`none`). */
+  /** 6.0 battle groups (groups/battleGroups.ts): the player gives a group a task at a place, or takes it away (`none`). */
   | { type: 'groupTask'; groupId: number; task: 'hold' | 'attack' | 'reserve' | 'withdraw' | 'none'; pos?: V2; level?: Level }
   /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, works), or his direct orders to `unitIds`. */
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }

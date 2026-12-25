@@ -3,7 +3,7 @@ import type { V2 } from '../vec';
 import type { OpOption, Stretch } from './forcePlan';
 
 /**
- * 6.0 THE PLAYER'S DIRECTIVE AS AN INPUT OF THE FORCE PLAN (docs/ARCHITECTURE_6.md section 5; AI_DESIGN 1.2).
+ * 6.0 THE PLAYER'S DIRECTIVE AS AN INPUT OF THE FORCE PLAN (docs/ARCHITECTURE_6.md section 5).
  *
  * The directive's KIND already rules whether operations are begun (PlanInput.noAttack). Its DIRECTION, the point or
  * the line the player named with it, becomes a preference among what the plan would do anyway; it invents nothing:

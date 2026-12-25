@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeArena } from '../scripts/lab/command/arena';
-import { parseScenario } from '../scripts/lab/command/scenario';
+import { plainArena } from '../scripts/lab/core/plain';
 import { compareWars, diff } from '../scripts/lab/record/compare';
 import { findings } from '../scripts/lab/record/findings';
 import { reportHtml } from '../scripts/lab/record/html';
@@ -18,14 +17,13 @@ const SECONDS = 75;
 
 /** Two mixed forces 110 m apart, long enough for a good number of losses under the whole sim (sim.step). */
 function war(seed: number): Match {
-  const army = (side: number) => ({ side, units: MIX, shape: 'line', at: { x: 0, z: 0 } });
-  const m = makeArena(data, parseScenario({ id: 'rec', armies: [army(0), army(1)], armyScale: 6 }, data, 'test'), seed);
+  const m = plainArena(data, 6, seed);
   const w = m.world;
   for (const side of [0, 1]) {
     let i = 0;
     for (const [id, n] of Object.entries(MIX)) for (let k = 0; k < n; k++) {
       const back = id === 'mortar' || id === 'howitzer' ? 90 : 0;
-      w.spawnUnit(side, id, { x: 1400 + (side ? 1 : -1) * (55 + back), z: 700 + 14 * i++ }, w.factions[side].mainFront);
+      w.spawnUnit(side, id, { x: 1400 + (side ? 1 : -1) * (55 + back), z: 700 + 14 * i++ });
     }
   }
   return m;

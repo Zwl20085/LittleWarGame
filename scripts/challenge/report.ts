@@ -1,5 +1,5 @@
 // Challenge lab: Markdown report and console summary from per-match ChallengeReports.
-import { HOME } from '../../src/sim/homeguard';
+import { HOME } from '../../src/sim/commandTable';
 import type { AiDefence, ChallengeReport } from './types';
 
 const mmss = (s: number): string => (!Number.isFinite(s) || s < 0 ? '—' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`);
@@ -75,8 +75,8 @@ export function summaryTable(aggs: Aggregate[]): string {
 }
 
 function matchTable(rows: Row[]): string {
-  const head = '| strategy | seed | attack (on) | target: arrival | first alarm (any) | alarm after attack | alarm on (share, onsets) | max level | groups recalled (peak) | works at capital (peak) | defence / attacker at arrival | peak attacker ≤ 600 m | max progress (s) | garrison ≤ 250 m (eligible infantry at the HQ point) at arrival | alarm on at arrival | AI fronts on my capital (first / after attack) | challenger took | challenger capital lost | units lost me / target | result |';
-  const sep = '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
+  const head = '| strategy | seed | attack (on) | target: arrival | first alarm (any) | alarm after attack | alarm on (share, onsets) | works at capital (peak) | defence / attacker at arrival | peak attacker ≤ 600 m | max progress (s) | eligible infantry at the HQ point at arrival | alarm on at arrival | AI attack on my capital (first / after attack) | challenger took | challenger capital lost | units lost me / target | result |';
+  const sep = '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|';
   const lines = rows.map(({ label: lb, r }) => {
     const a = targetOf(r);
     const counter = r.ai.filter((x) => x.counterAttackS >= 0).map((x) => `F${x.id}@${mmss(x.counterAttackS)}${x.counterAfterAttackS >= 0 ? `/${mmss(x.counterAfterAttackS)}` : ''}`).join(' ') || '—';
@@ -84,7 +84,7 @@ function matchTable(rows: Row[]): string {
     const own = r.ownLostS >= 0 ? `${mmss(r.ownLostS)} by F${r.ownLostTo}` : '—';
     const works = Object.entries(a.worksKinds).map(([k, n]) => `${k} ${n}`).join(', ');
     const res = r.result ? `${r.result.reason}: F${r.result.winners.join('/')} @${mmss(r.result.t)}` : `open @${r.minutes} min`;
-    return `| ${lb} | ${r.seed} | ${mmss(r.attackS)}${r.attackTarget >= 0 ? ` (F${r.attackTarget})` : ''} | F${a.id} ${mmss(a.arrivalS)} | ${mmss(a.firstAlarmS)} | ${mmss(a.firstAlarmAfterAttackS)} | ${fmt(a.alarmShare * 100)} %, ${a.alarmOnsets} | ${a.maxLevel.toFixed(2)} | ${a.groupsRecalled} (${a.peakRecalled}) | ${a.worksPeak}${works ? ` (${works})` : ''} | ${a.arrivalS >= 0 ? `${a.defenceAtArrival} / ${a.attackerAtArrival}` : '—'} | ${a.peakAttacker}${a.peakAttackerS >= 0 ? ` @${mmss(a.peakAttackerS)}` : ''} | ${a.maxProgress} / ${r.captureSeconds} | ${a.arrivalS >= 0 ? `${a.garrisonAtArrival} (${a.holdersAtArrival} at HQ)` : '—'} | ${a.arrivalS >= 0 ? (a.alarmActiveAtArrival ? `yes (${a.recalledAtArrival} rec.)` : 'NO') : '—'} | ${counter} | ${took} | ${own} | ${r.challengerUnitsLost} / ${a.unitsLost} | ${res} |`;
+    return `| ${lb} | ${r.seed} | ${mmss(r.attackS)}${r.attackTarget >= 0 ? ` (F${r.attackTarget})` : ''} | F${a.id} ${mmss(a.arrivalS)} | ${mmss(a.firstAlarmS)} | ${mmss(a.firstAlarmAfterAttackS)} | ${fmt(a.alarmShare * 100)} %, ${a.alarmOnsets} | ${a.worksPeak}${works ? ` (${works})` : ''} | ${a.arrivalS >= 0 ? `${a.defenceAtArrival} / ${a.attackerAtArrival}` : '—'} | ${a.peakAttacker}${a.peakAttackerS >= 0 ? ` @${mmss(a.peakAttackerS)}` : ''} | ${a.maxProgress} / ${r.captureSeconds} | ${a.arrivalS >= 0 ? `${a.holdersAtArrival}` : '—'} | ${a.arrivalS >= 0 ? (a.alarmActiveAtArrival ? 'yes' : 'NO') : '—'} | ${counter} | ${took} | ${own} | ${r.challengerUnitsLost} / ${a.unitsLost} | ${res} |`;
   });
   return [head, sep, ...lines].join('\n');
 }
@@ -102,8 +102,8 @@ function timeline(lb: string, r: ChallengeReport, a: AiDefence): string {
   const head = `### ${lb} seed ${r.seed} — F${a.id} (${a.personality})${a.lostS >= 0 ? `, capital lost ${mmss(a.lostS)} to F${a.lostTo}` : ''}`;
   const rows = a.trace
     .filter((p) => r.attackS < 0 || p.t >= r.attackS - 60)
-    .map((p) => `| ${mmss(p.t)} | ${p.level.toFixed(2)} | ${p.on ? 'on' : '—'} | ${p.forecast} | ${p.eta} | ${p.recalled} | ${p.garrison} | ${p.works} | ${p.defence} | ${p.att600} | ${p.att1500} | ${p.home1500} | ${p.army} | ${p.myArmy} | ${p.progress} | ${p.holders} / ${p.raiders} |`);
-  return [head, '', '| t | level | alarm | forecast | eta | recalled | garrison | works | defence (storm) | challenger ≤ 600 m | ≤ 1 500 m | AI home ≤ 1 500 m | AI army | challenger army | progress | HQ point holders AI / challenger |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
+    .map((p) => `| ${mmss(p.t)} | ${p.on ? 'on' : '—'} | ${p.forecast} | ${p.defence} | ${p.att600} | ${p.att1500} | ${p.home1500} | ${p.army} | ${p.myArmy} | ${p.progress} | ${p.holders} / ${p.raiders} |`);
+  return [head, '', '| t | alarm | forecast | defence (storm) | challenger ≤ 600 m | ≤ 1 500 m | AI home ≤ 1 500 m | AI army | challenger army | progress | HQ point holders AI / challenger |', '|---|---|---|---|---|---|---|---|---|---|---|', ...rows].join('\n');
 }
 
 /** Timelines: every capital the challenger took, then the closest calls (most capture progress). */

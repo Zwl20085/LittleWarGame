@@ -1,7 +1,5 @@
 import { CROSSING } from './crossingTable';
-import { frontById } from './frontref';
-import type { Front, Unit } from './types';
-import { dist } from './vec';
+import type { Unit } from './types';
 import type { World } from './world';
 
 /**
@@ -18,37 +16,13 @@ import type { World } from './world';
 export const STORM_GATE = {
   /** Squads on their way over the deck at once (crossingArbiter.ts ARBITER.cap.storm reads the same table row). */
   approachCap: CROSSING.squad.stormApproachCap,
-  /**
-   * The side under storm is gated too, this near its capital (m): seed 11, 2940 s, 72 squads of three fronts marching out
-   * of the besieged capital (2540, 3001) on ordinary orders in and by the ford (2933, 2754).
-   */
-  sallyM: 900,
 } as const;
 
-/** A/B switch (scripts and tests). */
-export const STORM_GATE_AB = { on: true, sally: true };
+/**
+ * Who storms a capital: `of` names it, null = nobody. The fronts that named it went with the front structure and no
+ * battle group's attack does yet (docs/CUTOVER_6.md, the list of behaviours without a counterpart).
+ */
+export const STORM: { of: ((world: World, u: Unit) => boolean) | null } = { of: null };
 
-/** Is front `s` storming / besieging an enemy capital? */
-export const stormsCapital = (s: Pick<Front, 'targetCity' | 'op'> | undefined): boolean => !!s && s.targetCity !== null && s.op === 'siege';
-
-/** Per world: at which tick it was looked up which factions' capitals are under storm (bit mask). */
-const stormed = new WeakMap<World, { readonly tick: number; readonly mask: number }>();
-
-/** Is a front of another faction storming / besieging the capital of `owner`? (Looked up once a tick for all.) */
-export function capitalStormed(world: World, owner: number): boolean {
-  let s = stormed.get(world);
-  if (!s || s.tick !== world.tick) {
-    const mask = world.factions.reduce((m, f) => (f.alive ? f.fronts.reduce((n, x) => (stormsCapital(x) && x.targetCity !== f.id ? n | (1 << x.targetCity!) : n), m) : m), 0);
-    s = { tick: world.tick, mask };
-    stormed.set(world, s);
-  }
-  return (s.mask & (1 << owner)) !== 0;
-}
-
-/** `u` is of the side under storm and near its capital: the whole garrison army sallies over the same crossings. */
-const sallies = (world: World, u: Unit): boolean =>
-  STORM_GATE_AB.sally && capitalStormed(world, u.owner) && dist(u.pos, world.hqPos(u.owner)) <= STORM_GATE.sallyM;
-
-/** Is `u` under the storm's rule at a crossing (a front storming a capital, or the garrison that sallies)? */
-export const gated = (world: World, u: Unit): boolean =>
-  STORM_GATE_AB.on && (stormsCapital(frontById(world.factions[u.owner], u.frontId)) || sallies(world, u));
+/** Is `u` under the storm's rule at a crossing? */
+export const gated = (world: World, u: Unit): boolean => STORM.of?.(world, u) ?? false;

@@ -54,7 +54,7 @@ describe('5.1 cover reduction', () => {
     const e = extentAlong(b, ux, uz) + 1.8;
     const lee: V2 = { x: b.x + ux * e, z: b.z + uz * e };
     const enemy: V2 = { x: b.x - ux * (e + 40), z: b.z - uz * (e + 40) };
-    const sq: Unit = w.spawnUnit(0, 'infantry', lee, 0);
+    const sq: Unit = w.spawnUnit(0, 'infantry', lee);
     sq.pos.x = lee.x; sq.pos.z = lee.z;
     sq.cover = t.coverAt(lee.x, lee.z);
     expect(sq.cover).toBe(3);

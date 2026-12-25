@@ -20,8 +20,6 @@ export const TACTICS = {
   // ---- 1. use of ground (tacticsCover.ts) ----
   /** In contact and in the open: cover / concealment searched within this of the unit. */
   coverReachM: 60,
-  /** Holding a line slot: the cover search stays within this of the slot, capped at half the formation gap (formationTable). */
-  coverSlotLeashM: 35,
   /** A finished friendly trench / sandbag line within this is preferred (worth trenchBonusM metres). */
   trenchReachM: 70,
   trenchBonusM: 25,
@@ -29,16 +27,6 @@ export const TACTICS = {
   coverHereM: 4,
   /** A friend's cover choice keeps others a cover gap away for this long (s). */
   claimS: 15,
-  /** A cached cover choice is re-searched after this long or when the unit moved coverMovedM. */
-  coverRecheckS: 3,
-  coverMovedM: 25,
-  /** Bounding under fire: the next bound is a cover spot at most this far toward the slot. */
-  boundM: 55,
-  /** A bound must gain at least this much toward the slot. */
-  boundGainM: 12,
-  /** Halt-to-fire round: a squad with a target runs at most this far to cover when nobody shoots at it, and only to a spot within its range x coverKeepRangeK of the target. */
-  coverFireReachM: 35,
-  coverKeepRangeK: 0.95,
 
   // ---- 2. reaction to fire (tacticsFire.ts) ----
   /** Under fire with at least this much suppression: go to ground. */
@@ -49,11 +37,6 @@ export const TACTICS = {
   groundHitMul: 0.6,
   /** Fire interval multiplier of a unit gone to ground. */
   groundIntervalMul: 1.3,
-  /** Crawl to cover only when it is this close; otherwise stay flat. */
-  crawlM: 22,
-  /** Halt-to-fire round (fireHalt.ts): a suppressed squad in the open makes for cover within this (7 s at its pace), a pinned one within crawlPinnedM. */
-  crawlOpenM: 45,
-  crawlPinnedM: 12,
   /** Beaten zone: at least `beatenBursts` shell bursts within `beatenR` of a unit in `beatenS`. */
   beatenR: 45,
   beatenS: 12,
@@ -78,9 +61,6 @@ export const TACTICS = {
   atHoldFireK: 0.7,
   /** Aspect off the target's hull front, in degrees, from which a shot counts as a flank shot. Read only with ARMOUR_FACING_AB off: the arcs are ARMOUR_FACING's (armourFacing.ts). */
   flankDeg: 55,
-  /** MG post: lateral candidates either side of the wanted post, span and sample count. */
-  mgPostSpanM: 36,
-  mgPostSamples: 7,
   /** MG field of fire is sampled every this many metres out to the gun's range. */
   mgFieldStepM: 20,
   /** A tank does not drive into town / forest within this of enemy ground without foot troops ... */
@@ -159,8 +139,6 @@ export const TACTICS = {
   gunSetupUnits: ['howitzer'] as readonly string[],
   gunSetupR: 180,
   gunSetupStepM: 15,
-  /** A front commander looks for a height within this of its post. */
-  commanderObsR: 120,
   /** Reverse slope: a crest at least crestM above the spot within crestLookM toward the threat masks it; searched within reverseSlopeR. */
   reverseSlopeR: 50,
   crestLookM: 60,

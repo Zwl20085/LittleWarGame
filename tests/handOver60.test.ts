@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
+import { type Area, type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
 import { FORCE, newPlanMemory, type PlanMemory } from '../src/sim/groups/forcePlan';
 import { stepGroups } from '../src/sim/groups/groupExec';
 import { handOver } from '../src/sim/groups/handOver';
@@ -21,7 +21,7 @@ let match: Match;
 let world: World;
 const line = (x: number, i: number): Area => ({ a: { x, z: 200 + i * 700 }, b: { x, z: 600 + i * 700 }, depthM: 150 });
 const mid = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
-const body = (owner: number, c: V2, n = 9): void => { for (let i = 0; i < n; i++) world.spawnUnit(owner, 'infantry', { x: c.x + (i % 3) * 14, z: c.z + Math.floor(i / 3) * 14 }, world.factions[owner].fronts[0].id, {}).ammo = 1; };
+const body = (owner: number, c: V2, n = 9): void => { for (let i = 0; i < n; i++) world.spawnUnit(owner, 'infantry', { x: c.x + (i % 3) * 14, z: c.z + Math.floor(i / 3) * 14 }, {}).ammo = 1; };
 const task = (id: number, area: Area, kind: GroupTask['kind'] = 'hold', revision = 1): GroupTask => ({ id, revision, kind, area, facing: 0, level: 1, byPlayer: false });
 
 /** The part of forcePlanInput.thinkForce that writes the table into the register. */
@@ -45,19 +45,16 @@ const groupAt = (p: V2): BattleGroup => [...groupsOf(world, 0)].sort((a, b) => d
 function second(m: PlanMemory, plan: Map<number, GroupTask>): void {
   write(m, plan);
   stepGroups(world, groupsOf(world, 0));
-  COMMAND6_AB.on = true;
   for (const g of groupsOf(world, 0)) if (g.task) g.task.byPlayer = true; // (the plan inside the step leaves them alone)
   for (let k = 0; k < world.tickHz; k++) step(match);
   for (const g of groupsOf(world, 0)) if (g.task) g.task.byPlayer = false;
 }
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   for (const k of Object.keys(told)) delete told[Number(k)];
   match = emptyMatch(data, map, places, 1, 1200, 1);
   world = match.world;
 });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 const row = (n: number, x: number): BattleGroup[] => {
   for (let i = 0; i < n; i++) body(0, mid(line(x, i)));

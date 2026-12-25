@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { COLLAPSE, slabPose, slabsFor } from '../src/render/bridgeCollapse';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -9,10 +9,9 @@ import { BRIDGE_REPAIR, creditRepair, repairFortOf, startRepair } from '../src/s
 import { planDemolition, blowBridge, chargeOf, chargePoints, demolitionDuty, demolitionSecond, demolitionVerdict, onlySupplyRoute, ownEnd, prepareDemolition, spanEnds, SUPPLY_ROUTE } from '../src/sim/demolition';
 import { DEMOLITION, ENGINEER_JOBS, PONTOON_ORDER, WIRE } from '../src/sim/engineerTable';
 import { CROSSING } from '../src/sim/crossingTable';
-import { collectJobs, dispatch, engineerDuty, engineerSecond, idleEngineer, pickJob, planWire } from '../src/sim/engineerJobs';
+import { collectJobs, engineerDuty, engineerSecond, planWire } from '../src/sim/engineerJobs';
 import { breachDuty, breachSecond, obstaclesOn } from '../src/sim/breach';
 import { dutyOf } from '../src/sim/engineerDuty';
-import type { Task } from '../src/sim/tasks';
 import { completeBridge, PONTOON } from '../src/sim/engineering';
 import { layoutDefenceLine } from '../src/sim/drawnLines';
 import { TEMPLATE_RULES } from '../src/sim/drawnOrders';
@@ -23,7 +22,6 @@ import { fordableStretches } from '../src/sim/riverProfile';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import type { GroupRegister } from '../src/sim/groups/battleGroups';
 import type { Fort, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -62,7 +60,7 @@ const place = (u: Unit, p: V2): void => {
   w.spatial.rebuild(w.aliveUnits);
 };
 const spawn = (owner: number, id: string, p: V2): Unit => {
-  const u = w.spawnUnit(owner, id, p, w.factions[owner].mainFront);
+  const u = w.spawnUnit(owner, id, p);
   u.behavior = 'advance';
   w.spatial.rebuild(w.aliveUnits);
   return u;
@@ -363,7 +361,6 @@ describe('wire belts', () => {
     expect(wireBeltSpeedMul(w, foot)).toBe(1);
     // Engineers lay it through the works job.
     const eng = spawn(0, 'engineer', belt[0].pos);
-    eng.opRole = 'line';
     assignJob(w, eng, belt[0], 'obstacle');
     expect(jobOf(w, eng)).toBe(belt[0].id);
     for (const s of belt) s.progress = 1;
@@ -416,52 +413,24 @@ describe('wire belts', () => {
 });
 
 describe('engineer jobs', () => {
-  it('ranks the jobs by the one table and gives an idle engineer the best', () => {
+  it('ranks the jobs by the one table', () => {
     const R = ENGINEER_JOBS.rank;
     expect(R.repair).toBeLessThan(R.pontoon);
     expect(R.pontoon).toBeLessThan(R.drawn);
     expect(R.drawn).toBeLessThan(R.front);
     expect(R.front).toBeLessThan(R.upgrade);
     const f = w.factions[0];
-    const eng = w.unitsOf(0).find((u) => u.def.id === 'engineer' && u.hp > 0) ?? spawn(0, 'engineer', w.hqPos(0));
-    eng.opRole = 'line';
-    eng.behavior = 'advance';
-    const near = (k: number): V2 => ({ x: eng.pos.x + k, z: eng.pos.z });
-    const mk = (id: number, p: V2): Fort => ({ id, owner: 0, kind: 'trench', pos: p, facing: 0, hp: 100, maxHp: 100, progress: 0, occupant: null });
-    for (const u of w.aliveUnits) if (u.owner !== 0 && dist(u.pos, eng.pos) < 600) u.hp = 0;
-    w.spatial.rebuild(w.aliveUnits);
-    const jobs = [
-      { fort: mk(900001, near(10)), kind: 'upgrade' as const, cls: 'upgrade' as const },
-      { fort: mk(900002, near(400)), kind: 'drawn' as const, cls: 'front' as const },
-      { fort: mk(900003, near(20)), kind: 'front' as const, cls: 'front' as const },
-      { fort: mk(900004, near(200)), kind: 'drawn' as const, cls: 'front' as const },
-    ];
-    // The drawn line's work before the nearer front work and the nearest upgrade; the nearer of two equals.
-    expect(pickJob(w, eng, jobs, new Map())!.fort.id).toBe(900004);
-    expect(pickJob(w, eng, jobs, new Map([[900004, 2], [900002, 2]]))!.fort.id).toBe(900003);
-    expect(pickJob(w, eng, jobs.slice(0, 1), new Map())!.fort.id).toBe(900001);
     // The list a faction publishes is in rank order.
     const list = collectJobs(w, f).list;
     for (let i = 1; i < list.length; i++) expect(R[list[i].kind]).toBeGreaterThanOrEqual(R[list[i - 1].kind]);
-    if (idleEngineer(w, f, eng)) {
-      for (const j of jobs) w.forts.push(j.fort);
-      expect(dispatch(w, f, jobs)).toBeGreaterThanOrEqual(1);
-      expect(jobOf(w, eng)).toBe(900004);
-      for (const j of jobs) w.forts.splice(w.forts.indexOf(j.fort), 1);
-    }
   });
 });
 
-/** An attack axis on faction `fi`'s board (drawnAxis.ts makes them in the game; here the data alone). */
-function axisTask(fi: number, pts: V2[], force: number[]): Task {
-  const b = w.factions[fi].command.tasks;
-  const t = { id: b.seq++, kind: 'axis', target: null, pos: pts[pts.length - 1], value: 1, need: force.length, assigned: force.length, risk: 0, state: 'active', reason: '', owner: 'hq', issuedAt: w.time, reviewAt: w.time, bestM: 0, progressAt: 0, reroutes: 0, standTry: 0, axis: pts, force, manual: false } as Task;
-  b.list.push(t);
-  // (6.0 battle groups: the axis is that of a group's attack, groups/groupAxes.ts)
-  if (COMMAND6_AB.on) w.factions[fi].groups = { seq: 2, taskSeq: 2, named: {}, rev: 1, list: [{ id: 1, members: force, state: 'moving', task: { id: 1, kind: 'attack', axis: pts } }] } as unknown as GroupRegister;
-  return t;
+/** The attack of one battle group of faction `fi` (groups/groupAxes.ts reads its axis; here the data alone). */
+function attackAlong(fi: number, pts: V2[], force: number[]): void {
+  w.factions[fi].groups = { seq: 2, taskSeq: 2, named: {}, rev: 1, list: [{ id: 1, members: force, state: 'moving', task: { id: 1, kind: 'attack', axis: pts } }] } as unknown as GroupRegister;
 }
-const dropTask = (fi: number, t: Task): void => { const l = w.factions[fi].command.tasks.list; l.splice(l.indexOf(t), 1); delete w.factions[fi].groups; };
+const dropAxis = (fi: number): void => { delete w.factions[fi].groups; };
 
 describe('the HQ uses the same orders', () => {
   it('prepares and blows a bridge by its rule, through the engineer', () => {
@@ -476,7 +445,6 @@ describe('the HQ uses the same orders', () => {
     w.spatial.rebuild(w.aliveUnits);
     const mine = spawn(0, 'infantry', out(s.length / 2 + 40, 0));
     const eng = spawn(0, 'engineer', out(s.length / 2 + 2, 0));
-    eng.opRole = 'line';
     const foes: Unit[] = [];
     for (let k = 0; k < 10; k++) foes.push(spawn(1, 'infantry', out(-s.length / 2 - 220, (k - 5) * 10)));
     const table = SUPPLY_ROUTE as { farHoldM: number };
@@ -520,7 +488,7 @@ describe('the HQ uses the same orders', () => {
     const pts = [back(chk.near, chk.far, 80), back(chk.far, chk.near, 80)];
     expect(axisRiverEntry(w, pts) !== null || w.terrain.groundAt(site!.mid.x, site!.mid.z) === Ground.Ford).toBe(true);
     const tank = spawn(0, 'medium_tank', pts[0]);
-    const task = axisTask(0, pts, [tank.id]);
+    attackAlong(0, pts, [tank.id]);
     const n0 = w.forts.filter((x) => x.kind === 'pontoon').length;
     planAxisPontoons(w, f, ownerAt);
     const made = w.forts.filter((x) => x.kind === 'pontoon' && x.owner === 0 && x.repairOf === undefined && x.progress < 1);
@@ -535,15 +503,12 @@ describe('the HQ uses the same orders', () => {
       pontoonSecond(w, ownerAt);
       expect(w.forts.includes(made[0])).toBe(false);
     }
-    dropTask(0, task);
+    dropAxis(0);
     tank.hp = 0;
     w.spatial.rebuild(w.aliveUnits);
   });
 
-  it.each([['of a task board', false], ['of a battle group', true]] as const)('the engineers of an attack (%s) go to the wire ahead and cut it', (_whose, on) => {
-    const was = COMMAND6_AB.on;
-    onTestFinished(() => { COMMAND6_AB.on = was; });
-    COMMAND6_AB.on = on;
+  it('the engineers of an attack go to the wire ahead and cut it', () => {
     const hq = w.hqPos(1);
     // Open ground near faction 1's capital: its wire, faction 0's axis through it.
     let at: V2 | null = null;
@@ -566,7 +531,7 @@ describe('the HQ uses the same orders', () => {
     const eng = spawn(0, 'engineer', { x: at!.x - 75, z: at!.z });
     const pts = [{ x: at!.x - 80, z: at!.z }, { x: at!.x + 80, z: at!.z }];
     expect(obstaclesOn(w, 0, pts, [inf, eng]).map((x) => x.id)).toEqual([wire.id]);
-    const task = axisTask(0, pts, [inf.id, eng.id]);
+    attackAlong(0, pts, [inf.id, eng.id]);
     breachSecond(w);
     expect(dutyOf(eng, w.time)).toMatchObject({ kind: 'breach', target: wire.id });
     expect(breachDuty(w, eng)).toBe(true);
@@ -580,7 +545,7 @@ describe('the HQ uses the same orders', () => {
     wire.hp = 0;
     expect(breachDuty(w, eng)).toBe(false);
     expect(dutyOf(eng, w.time)).toBeNull();
-    dropTask(0, task);
+    dropAxis(0);
     for (const u of [inf, eng]) u.hp = 0;
     w.spatial.rebuild(w.aliveUnits);
   });

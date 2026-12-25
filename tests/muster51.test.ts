@@ -25,11 +25,11 @@ function makeWorld(d: GameData = data, seed = 21): World {
 
 const ownTown = (w: World, f: number): Place => w.places.find((p) => p.kind === 'town' && placeOwner(w, p) === f) ?? w.places.find((p) => p.kind !== 'capital' && placeOwner(w, p) === f)!;
 
-/** A completed order at `place` for the faction's first front (pushed directly: no slot / money rules). */
+/** A completed order at `place` (pushed directly: no slot / money rules). */
 function completedOrder(w: World, f: Faction, place: Place, unitId = 'infantry'): ProductionOrder {
   const def = w.data.units.get(unitId)!;
   const o: ProductionOrder = {
-    id: w.newId(), unitId, facility: def.facility, slot: 0, manual: true, frontId: f.fronts[0].id,
+    id: w.newId(), unitId, facility: def.facility, slot: 0, manual: true,
     remaining: 0, total: def.buildSeconds, costP: def.costP, costM: def.costM, blocked: false, spawn: { ...place.pos }, placeId: place.id,
   };
   f.orders.push(o);
@@ -68,7 +68,7 @@ describe('5.1 muster: capital gates', () => {
 });
 
 describe('5.1 muster: roll-out at a capital gate', () => {
-  it('a town-built order rolls out at the capital gate nearest its front, with no ammunition, and musters', () => {
+  it('a town-built order rolls out at the capital gate nearest where it is needed, with no ammunition, and musters', () => {
     const w = makeWorld();
     const f = w.factions[0];
     const town = ownTown(w, 0);
@@ -77,14 +77,11 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     expect(o.placeId).toBe(town.id);
     const m = musterRules(w)!;
     const gates = capitalGates(w, 0, m);
-    const want = pickGate(w, 0, gates, f.fronts[0].front, [], m);
-    const near = [...gates].map((g, i) => ({ i, d: dist(g.pos, f.fronts[0].front) })).sort((a, b) => a.d - b.d)[0].i;
-    expect(want).toBe(near);
     const known = new Set(w.units.keys());
     advanceProduction(w, f, 1);
     const fresh = freshUnits(w, known);
     expect(fresh.length).toBe(1);
-    expect(dist(fresh[0].pos, gates[want].pos)).toBeLessThan(45);
+    expect(Math.min(...gates.map((g) => dist(fresh[0].pos, g.pos)))).toBeLessThan(45);
     expect(dist(fresh[0].pos, town.pos)).toBeGreaterThan(200);
     expect(fresh[0].ammo).toBe(0);
     expect(musterSlotOf(w, fresh[0])).not.toBeNull();
@@ -115,12 +112,11 @@ describe('5.1 muster: roll-out at a capital gate', () => {
 
   it('a gate with an armed enemy near it is skipped for the next nearest one', () => {
     const w = makeWorld();
-    const f = w.factions[0];
     const m = musterRules(w)!;
     const gates = capitalGates(w, 0, m);
-    const toward = f.fronts[0].front;
+    const toward = w.hqPos(1);
     const first = pickGate(w, 0, gates, toward, [], m);
-    const foe = w.spawnUnit(1, 'infantry', gates[first].pos, w.factions[1].fronts[0].id);
+    const foe = w.spawnUnit(1, 'infantry', gates[first].pos);
     w.spatial.rebuild(w.aliveUnits);
     const next = pickGate(w, 0, gates, toward, [], m);
     expect(next).not.toBe(first);
@@ -131,7 +127,7 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     const w = makeWorld();
     const m = musterRules(w)!;
     const gates = capitalGates(w, 0, m);
-    const toward = w.factions[0].fronts[0].front;
+    const toward = w.hqPos(1);
     const first = pickGate(w, 0, gates, toward, [], m);
     const queued: number[] = [];
     queued[first] = m.max_queue_per_gate;
@@ -144,7 +140,7 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     const o = completedOrder(w, f, ownTown(w, 0));
     onlyOrders(f, [o]);
     const hq = w.hqPos(0);
-    w.spawnUnit(1, 'infantry', { x: hq.x + 60, z: hq.z }, w.factions[1].fronts[0].id);
+    w.spawnUnit(1, 'infantry', { x: hq.x + 60, z: hq.z });
     w.spatial.rebuild(w.aliveUnits);
     const known = new Set(w.units.keys());
     advanceProduction(w, f, 1);
@@ -217,12 +213,11 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     expect(musterSlotOf(w, u)).toBeNull();
   });
 
-  it('pickPlace: the capital first, then the town nearest it; a forward town only when the rear is full (flag off: nearest the front)', () => {
+  it('pickPlace: the capital first, then the town nearest it; a forward town only when the rear is full', () => {
     const w = makeWorld();
     const f = w.factions[0];
-    const front = f.fronts[0].id;
     const cap = w.places.find((p) => p.capitalOf === 0)!;
-    expect(pickPlace(w, f, 'barracks', front)?.place.id).toBe(cap.id);
+    expect(pickPlace(w, f, 'barracks')?.place.id).toBe(cap.id);
     // Capital barracks full: the own barracks town nearest the capital.
     const fill = (p: typeof cap): void => {
       for (let k = 0; k < placeSlots(w, p, 'barracks'); k++) { const o = completedOrder(w, f, p); o.remaining = 99; (o as { slot: number }).slot = k; }
@@ -231,11 +226,7 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     const hq = w.hqPos(0);
     const towns = w.places.filter((p) => p.capitalOf < 0 && placeOwner(w, p) === 0 && placeSlots(w, p, 'barracks') > 0).sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq));
     expect(towns.length).toBeGreaterThan(0);
-    expect(pickPlace(w, f, 'barracks', front)?.place.id).toBe(towns[0].id);
-    const off = makeWorld(dataOff);
-    const fo = off.factions[0];
-    const want = off.places.filter((p) => placeOwner(off, p) === 0 && placeSlots(off, p, 'barracks') > 0).sort((a, b) => dist(a.pos, fo.fronts[0].front) + (a.stock < 5 ? 250 : 0) - dist(b.pos, fo.fronts[0].front) - (b.stock < 5 ? 250 : 0));
-    expect(pickPlace(off, fo, 'barracks', fo.fronts[0].id)?.place.id).toBe(want[0].id);
+    expect(pickPlace(w, f, 'barracks')?.place.id).toBe(towns[0].id);
   });
 
   it('flag off: the 5.0 roll-out at the order\'s own place', () => {

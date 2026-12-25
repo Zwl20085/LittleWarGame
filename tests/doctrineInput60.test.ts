@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { DOCTRINE_IDS } from '../src/sim/doctrines';
 import { investAppetite } from '../src/sim/econai';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { directivePrefer } from '../src/sim/groups/directiveInput';
 import { NEUTRAL, planStyle, thinkDirective } from '../src/sim/groups/doctrineInput';
 import type { OpOption } from '../src/sim/groups/forcePlan';
@@ -23,10 +22,8 @@ const make = (): World => {
   return w;
 };
 const own = (f: Faction): { doctrine: DoctrineId } => f as { doctrine: DoctrineId };
-beforeEach(() => { COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
 const at = (w: World, s: number): void => { w.tick = Math.round(s * w.tickHz); };
-const army = (w: World, owner: number, n: number, p: V2 = w.hqPos(owner)): void => { for (let i = 0; i < n; i++) w.spawnUnit(owner, 'medium_tank', { x: p.x + (i % 6) * 8, z: p.z + Math.floor(i / 6) * 8 }, w.factions[owner].fronts[0].id); w.spatial.rebuild(w.aliveUnits); };
+const army = (w: World, owner: number, n: number, p: V2 = w.hqPos(owner)): void => { for (let i = 0; i < n; i++) w.spawnUnit(owner, 'medium_tank', { x: p.x + (i % 6) * 8, z: p.z + Math.floor(i / 6) * 8 }); w.spatial.rebuild(w.aliveUnits); };
 
 describe('the doctrine in the plan', () => {
   it('blitz asks the least superiority, attrition the most, their mean is the plan\'s own; blitz and maneuver keep less in reserve', () => {

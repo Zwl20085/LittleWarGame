@@ -1,4 +1,3 @@
-import { COMMAND6_AB } from './groups/contracts';
 import { worksRefill } from './supplyState';
 import type { Unit } from './types';
 import { hostileMask } from './spatial';
@@ -60,7 +59,7 @@ export function supplyTick(world: World, u: Unit, seconds: number): void {
   if (u.hp >= u.def.maxHp || u.moving || world.time - u.lastDamagedAt < 5) return;
   const hq = world.hqPos(u.owner);
   // 6.0: a battle group mends its hurt in the rear of its own ground while they are supplied (groups/proposeSurvive.ts)
-  let canRecover = dist(u.pos, hq) <= s.city_recovery_radius_m || (COMMAND6_AB.on && u.act6?.p.by === 'survive.retire' && u.act6.p.to === null && u.supplyRatio >= 0.5);
+  let canRecover = dist(u.pos, hq) <= s.city_recovery_radius_m || (u.act6?.p.by === 'survive.retire' && u.act6.p.to === null && u.supplyRatio >= 0.5);
   if (!canRecover && u.supplied) {
     for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m, SC_TRUCKS)) {
       if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) {

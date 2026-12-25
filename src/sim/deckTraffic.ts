@@ -6,7 +6,7 @@ import { dist } from './vec';
 import type { World } from './world';
 
 /**
- * 5.2 traffic both ways over a deck (docs/AI_DESIGN.md, "one crossing model"). Before, vehicles of both directions were
+ * 5.2 traffic both ways over a deck (docs/COMBAT_MOVEMENT.md, "one crossing model"). Before, vehicles of both directions were
  * laid on the deck's axis and foot took a lane by its march file, whichever way it went; the column rule ignores oncoming
  * units, so two columns met nose to nose in the middle. Now, while a side has units of a class (foot / vehicle) bound over
  * a deck both ways, each keeps to its right-hand lane; one way only, the deck is used as before (foot in both its lanes: twice the flow).

@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { pickJob, worksAt } from '../src/sim/engineerJobs';
+import { worksAt } from '../src/sim/engineerJobs';
 import { groupMates, reportContact } from '../src/sim/fireGroups';
-import { COMMAND6_AB, type Area, type UnitPurpose, type UnitRole } from '../src/sim/groups/contracts';
+import { type Area, type UnitPurpose, type UnitRole } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
 import { dealEngineers } from '../src/sim/groups/groupWorks';
 import { isRoadside } from '../src/sim/roadside';
@@ -18,8 +18,7 @@ import { at, clear, openField, run, squad, work, type Field } from './fixtures/f
 /** 6.0 command structure: building, manning, digging in (groups/proposeWork.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData());
 const w = f.world;
-beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
+beforeEach(() => { clear(f); });
 
 let rev = 1;
 const give = (u: Unit, purpose: UnitPurpose, area: Area, role: UnitRole = 'line', groupId = 1): void => { u.order6 = { groupId, role, purpose, area, facing: 0, revision: rev++ }; };
@@ -61,14 +60,13 @@ describe('building', () => {
   it('only where its group\'s task lets it: inside its area; standing by, anywhere; in an assault or on the march, nowhere', () => {
     const u = squad(f, 0, 'engineer', at(f, -40));
     const site = building('bunker', at(f, 60), 0);
-    const jobs = [{ fort: site, kind: 'front', cls: 'front' }] as const;
     give(u, 'build', disc(at(f, -40), 40), 'work');
-    expect(pickJob(w, u, jobs, new Map())).toBeNull();
+    expect(worksAt(u, site.pos)).toBe(false);
     assignJob(w, u, site, 'front');
     run(f, 1);
     expect(jobOf(w, u)).toBeNull();
     give(u, 'standBy', disc(at(f, -40), 40), 'reserve');
-    expect(pickJob(w, u, jobs, new Map())?.fort).toBe(site);
+    expect(worksAt(u, site.pos)).toBe(true);
     for (const p of ['take', 'move', 'withdraw'] as const) { give(u, p, disc(at(f, 60), 40)); expect(worksAt(u, site.pos)).toBe(false); }
   });
 });
@@ -166,10 +164,10 @@ describe('houses', () => {
 });
 
 describe('fire groups', () => {
-  it('are formed within a battle group, whatever front its squads are listed under', () => {
+  it('are formed within a battle group, not across groups', () => {
     const foe = squad(f, 1, 'infantry', at(f, 60));
     const us = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, -10, i * 10)));
-    us.forEach((u, i) => { give(u, 'hold', disc(at(f, 0), 60), 'line', i < 2 ? 7 : 8); u.frontId = i; });
+    us.forEach((u, i) => { give(u, 'hold', disc(at(f, 0), 60), 'line', i < 2 ? 7 : 8); });
     w.spatial.rebuild(w.aliveUnits);
     for (let n = 0; n < 3; n++) { for (const u of us) reportContact(w, u, foe, false); w.tick += Math.ceil(GROUP.updateS * w.tickHz); }
     expect([...groupMates(w, us[0])].sort()).toEqual([us[0].id, us[1].id].sort());

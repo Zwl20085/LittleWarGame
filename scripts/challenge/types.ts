@@ -47,26 +47,20 @@ export interface AiDefence {
   readonly capitalDistM: number;
   firstAlarmS: number;
   firstAlarmAfterAttackS: number;
-  maxLevel: number;
-  /** Distinct fronts recalled home (any time) and the peak number recalled at once. */
-  groupsRecalled: number;
-  peakRecalled: number;
   /** Finished works within 300 m of its capital: peak count and by kind at the peak. */
   worksPeak: number;
   worksKinds: Record<string, number>;
-  /** First time any of its fronts targeted the challenger's capital (targetCity / op hq:<me>), -1 = never. */
+  /** First time its force plan attacked the challenger's capital, -1 = never. */
   counterAttackS: number;
-  /** First time after the challenger's capital attack was launched that one of its fronts targeted the challenger's capital. */
+  /** First time after the challenger's capital attack was launched that its force plan attacked the challenger's capital. */
   counterAfterAttackS: number;
   /** When the challenger first stood at its capital (hqProgress > 0, or ≥ 300 value within 600 m), -1 = never. */
   arrivalS: number;
-  /** At arrival: capitalDefence() as the challenger sees it, garrison ≤ 250 m, own value ≤ 1 500 m, challenger value ≤ 600 m. */
+  /** At arrival: capitalDefence() as the challenger sees it, own value ≤ 1 500 m, challenger value ≤ 600 m. */
   defenceAtArrival: number;
-  garrisonAtArrival: number;
   homeValueAtArrival: number;
   attackerAtArrival: number;
   alarmActiveAtArrival: boolean;
-  recalledAtArrival: number;
   /** Eligible AI infantry inside the HQ capture radius at arrival. */
   holdersAtArrival: number;
   /** Capital lost: when, and to whom (-1 = held). */
@@ -92,13 +86,9 @@ export interface AiDefence {
 
 export interface TracePoint {
   t: number;
-  level: number;
   on: boolean;
-  recalled: number;
-  garrison: number;
-  /** homeThreat.enemy (forecast attacking value) and eta. */
+  /** homeThreat.enemy (known enemy value on it). */
   forecast: number;
-  eta: number;
   /** capitalDefence as the challenger sees it; challenger value within 600 / 1 500 m; own value within 1 500 m; own army; challenger army. */
   defence: number;
   att600: number;
@@ -107,7 +97,6 @@ export interface TracePoint {
   army: number;
   myArmy: number;
   progress: number;
-  works: number;
   /** Eligible infantry of the AI / of the challenger inside the HQ capture radius (rules.victory.command_radius_m). */
   holders: number;
   raiders: number;
@@ -120,8 +109,6 @@ export interface CapitalEvent {
 }
 
 export interface ChallengeReport {
-  /** 3.0: the challenger's fronts' answers to its directives (absent in older runs). */
-  readonly responses?: readonly { result: string; t: number; delay: number; distM: number; reason: string }[];
   readonly strategy: string;
   readonly infoMode?: 'open' | 'fog';
   readonly mapSize?: 'medium' | 'large';

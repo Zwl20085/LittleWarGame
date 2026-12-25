@@ -1,4 +1,3 @@
-import type { UnitIntent } from './unitIntent';
 import type { CombatState, CoverKind } from './squadTable';
 import type { HighCommand } from './command';
 import type { FireOrder } from './fireTable';
@@ -12,7 +11,6 @@ export interface V3 {
   z: number;
 }
 
-export type Posture = 'cautious' | 'assault' | 'hold' | 'fortify' | 'withdraw';
 export type Behavior = 'rally' | 'advance' | 'hold' | 'retreat' | 'recover' | 'routing' | 'evacuate' | 'garrison';
 export type SetupState = 'packed' | 'setting' | 'set' | 'packing';
 export type MoraleState = 'normal' | 'suppressed' | 'pinned';
@@ -67,8 +65,6 @@ export interface Unit {
   supplyMark?: number;
   /** Command priority (orderPriority.ts): the level of the player's direct orders to this unit (absent: normal). */
   orderLevel?: import('./orderPriority').Level;
-  /** Client side (snapshot): who commands the unit now, at what level, since when, taken from whom (unitIntent.orderView). */
-  orderView?: import('./unitIntent').OrderView;
   supplied: boolean;
   setup: SetupState;
   setupTimer: number;
@@ -84,7 +80,6 @@ export interface Unit {
   pathFailed: boolean;
   moving: boolean;
   speedNow: number;
-  frontId: number;
   behavior: Behavior;
   manual: ManualTask | null;
   queue: ManualTask[];
@@ -92,7 +87,6 @@ export interface Unit {
   fortId: number | null;
   lastDamagedAt: number;
   lastFiredAt: number;
-  noTargetSince: number;
   thinkAt: number;
   evacuateAt: number;
   /** Fixed strongpoints: immobile map-defined fortifications with an MG. */
@@ -110,14 +104,6 @@ export interface Unit {
   truckIdleSince: number;
   /** Last time a convoy handed this unit ammunition (or reached it). */
   lastSuppliedAt: number;
-  /** Enemy truck this raider is hunting. */
-  raidTargetId: number | null;
-  /** Breakthrough target (objective id or `hq:<faction>`): spearhead units drive past the front. */
-  spearhead: string | null;
-  /** Operational role: holds the line, raids enemy supply, or guards our own convoy routes. */
-  opRole: 'line' | 'raid' | 'rearguard' | 'garrison' | 'occupy' | 'maneuver' | 'infiltrate' | 'siege' | 'hunt' | 'screen';
-  /** Settlement this unit garrisons / occupies under a high-command directive. */
-  opObjective: string | null;
   /** Preferred wall-slide side (+1 / −1) when a building blocks the way. */
   slideSide: number;
   /** Motorized infantry riding its trucks (fast, but fights only after dismounting). */
@@ -146,8 +132,6 @@ export interface Unit {
   detourAt: number;
   /** Local detours planned on the current waypoint leg (repath after a few). */
   detours: number;
-  opTarget: V2 | null;
-  opUntil: number;
   /** Indirect-fire salvos since the battery last moved (shoot-and-scoot). */
   salvos: number;
   /** Current path stops at the navigation horizon (ask for the next stretch on arrival). */
@@ -194,10 +178,6 @@ export interface Unit {
   fireMove?: boolean;
   /** 5.2 what became of the unit's last movement goal; read it through goalState() (goalState.ts), written by the movement layer only. Not in snapshots. */
   goal?: import('./goalState').GoalRecord;
-  /** 5.2 the HQ task this unit belongs to (tasks.ts; written by joinTask / leaveTask / closeTask only). Not in snapshots. */
-  taskId?: number;
-  /** 6.0 (unitIntent.ts): the mission that owns this unit and what it wants of it; absent: its front's. Sim-side (not in the snapshot). */
-  intent?: UnitIntent;
   /** 6.0: what its battle group gives it (groups/contracts.ts); written by groupExec.ts alone, read by unitAction.ts. */
   order6?: import('./groups/contracts').UnitTask;
   /** 6.0: what it is doing about it; written by unitAction.ts alone. */
@@ -217,33 +197,9 @@ export interface RailRide {
   since: number;
 }
 
-/** 正面推进 / 侧面迂回 / 钳形攻势 / 武装渗透 / 筑垒围攻. */
-export type OperationKind = 'frontal' | 'flank' | 'pincer' | 'infiltrate' | 'siege';
-
-/**
- * 2.0 command hierarchy. The supreme HQ (the player, or the AI's theatre planner) gives each
- * front one high-level order; the front commander (a unit) turns it into tactics.
- *   auto     — the front commander picks its own objective (supreme HQ attack bias still applies)
- *   attack   — take the place / break the line at `a` (`b` = a line to assault along)
- *   defend   — hold the line a–b (a point: a line through `a` facing away from home)
- *   fortify  — hold the line a–b and have the engineers build works along it
- *   fallBack — give up the current ground and defend the (nearer) line a–b
- */
-export type OrderKind = 'auto' | 'attack' | 'defend' | 'fortify' | 'fallBack';
-
-export interface FrontOrder {
-  readonly kind: OrderKind;
-  readonly a: V2;
-  /** Second point of a line order (null = a point order). */
-  readonly b: V2 | null;
-  readonly issuedAt: number;
-  /** Binding (2.1 rules, frontref.boundOrder): given under a player directive, or a zone garrison's standing order. */
-  readonly manual: boolean;
-}
-
 /**
  * 2.2 universal directive of the supreme HQ (docs/V22_SPEC.md §1): one command for the whole army;
- * every front commander decides its own front order from it (frontresponse.ts).
+ * the force plan of the battle groups answers it (groups/forcePlan.ts).
  */
 export type DirectiveKind = 'offensive' | 'advance' | 'defend' | 'fortify' | 'contract';
 
@@ -254,90 +210,12 @@ export interface Directive {
   /** Fortify only: a drawn line that becomes a permanent fortified zone. */
   readonly line: { readonly a: V2; readonly b: V2 } | null;
   readonly issuedAt: number;
-  /** Issued by the player (binding front orders) or chosen by the AI supreme HQ. */
+  /** Issued by the player or chosen by the AI supreme HQ. */
   readonly manual: boolean;
-  /** 3.0 (compliance.ts): the player insisted (re-issued within insist_window_s, or the Force toggle): every front obeys at once, as in 2.1. */
+  /** 3.0 (compliance.ts): the player insisted (re-issued within insist_window_s, or the Force toggle): a binding order. */
   readonly forced?: boolean;
   /** 6.0 what the force plan makes of the direction the player named, or why it does not go there (groups/directiveAnswer.ts). */
   readonly answer?: { readonly key: string; readonly params: Record<string, string | number> };
-}
-
-/** 3.0 a front's answer to the directive (compliance.ts): '' none asked (advance), obeying, waiting out its delay, declined, forced. */
-export type FrontObey = '' | 'obey' | 'pending' | 'declined' | 'forced';
-
-/** A line the front holds / assaults along (from a line order, or chosen by the commander). */
-export interface FrontLine {
-  readonly a: V2;
-  readonly b: V2;
-}
-
-/**
- * An army group with a front commander (2.0; was the fixed left/centre/right "sector").
- * Fronts are created and dissolved by the supreme HQ; `id` is unique per faction for the match.
- */
-export interface Front {
-  readonly id: number;
-  /** Settlement id the front is named after (its current objective), '' until it has one. */
-  name: string;
-  /** Wing from the capital's view: -1 left, 0 centre, +1 right (replaces the old sector key). */
-  wing: -1 | 0 | 1;
-  /** The front commander unit (null while a replacement is on its way). */
-  commanderId: number | null;
-  /** When the commander was lost (−1 = none lost); the front fights without cohesion until replaced. */
-  commanderLostAt: number;
-  /** Standing supreme-HQ order. */
-  order: FrontOrder;
-  /** Line derived from the order (defend / fortify / fallBack, or an attack along a line), else null. */
-  line: FrontLine | null;
-  share: number;
-  posture: Posture;
-  targetPos: V2;
-  targetObjective: string | null;
-  targetCity: number | null;
-  rally: V2;
-  reason: string;
-  reasonParams: Record<string, string | number>;
-  lastRetarget: number;
-  postureSince: number;
-  manualTarget: boolean;
-  gatheredSince: number;
-  advancing: boolean;
-  /** Centre of this group's battle line and the direction it faces (toward the enemy). */
-  front: V2;
-  facing: number;
-  /** Formation slot per unit id (recomputed every front think). */
-  slots: Record<number, V2>;
-  /** Route crossing (bridge/ford) being staged for, if any. */
-  crossing: { pos: V2; kind: 'bridge' | 'ford' | 'pass'; staging: V2; key: string } | null;
-  stagedSince: number;
-  lastSpearhead: number;
-  /** Last time shells landed among this group (spacing doctrine). */
-  shelledAt: number;
-  /** River span this group's engineers should bridge (null = not needed); `repairOf`: a fallen bridge to repair (5.0). */
-  bridgeSite: { a: V2; b: V2; mid: V2; repairOf?: number } | null;
-  bridgeCheckAt: number;
-  /** This group's stretch of the faction front (angle-ordered cell centres). */
-  segment: V2[];
-  /** Current operational mode, for the UI. */
-  mode: 'advance' | 'hold' | 'push' | 'breakthrough';
-  /** Battle doctrine for this group's attack (AI-chosen unless the player locked one). */
-  op: OperationKind;
-  opLocked: boolean;
-  /** Manoeuvre arrow for the map: front → waypoint(s) → objective (empty = none). */
-  opRoute: V2[];
-  /** Phase of the operation, for the UI ('form' | 'move' | 'assault' | 'dig' | ''). */
-  opPhase: string;
-  /** 2.2: the commander's response to the directive (i18n key + params), shown on the front card. */
-  response: string;
-  responseParams: Record<string, string | number>;
-  /** 3.0 (frontTiers.ts): command tier 0–3, stretched line, the batteries' shared barrage point. */
-  tier: number;
-  stretched: boolean;
-  barrage: V2 | null;
-  /** 3.0 (compliance.ts): directive compliance 0–1 (−1 = none asked), the front's answer, when it moves. */
-  compliance: number;
-  obey: FrontObey;
-  obeyAt: number;
 }
 
 /**
@@ -349,8 +227,6 @@ export interface Zone {
   readonly id: number;
   readonly a: V2;
   readonly b: V2;
-  /** Front that holds the line (null once that front dissolves; any front may garrison it). */
-  frontId: number | null;
   readonly createdAt: number;
   /** Set by the supreme HQ to stop work and release what was escrowed. */
   cancelled: boolean;
@@ -362,7 +238,6 @@ export interface ProductionOrder {
   readonly facility: string;
   readonly slot: number;
   readonly manual: boolean;
-  readonly frontId: number;
   remaining: number;
   total: number;
   readonly costP: number;
@@ -423,7 +298,6 @@ export interface EconBuilding {
   /** Destroyed: rubble on the slot until rebuilt. */
   ruined: boolean;
 }
-/* `frontId` on an order: the front the unit joins (-1 = the supreme HQ picks on roll-out). */
 
 export interface SpendRecord {
   readonly tick: number;
@@ -433,9 +307,9 @@ export interface SpendRecord {
 
 export interface Faction {
   readonly id: number;
-  /** 6.0 the register of battle groups (groups/battleGroups.ts; only with COMMAND6_AB.on). Plain data: it travels in the snapshot. */
+  /** 6.0 the register of battle groups (groups/battleGroups.ts). Plain data: it travels in the snapshot. */
   groups?: import('./groups/battleGroups').GroupRegister;
-  /** 6.0 the memory of the force plan (groups/forcePlan.ts; only with COMMAND6_AB.on). Plain data: it travels in the snapshot. */
+  /** 6.0 the memory of the force plan (groups/forcePlan.ts). Plain data: it travels in the snapshot. */
   forcePlan?: import('./groups/forcePlan').PlanMemory;
   readonly color: string;
   readonly roman: string;
@@ -483,8 +357,6 @@ export interface Faction {
   /** `saved` / `lastM` (5.1, production.saveForProtected): M put by for the order out of income, last M seen. */
   protectedOrder: { unitId: string; until: number; saved?: number; lastM?: number; since?: number } | null;
   protectRetryAt: number;
-  /** Operations bookkeeping: next raid launch time. */
-  nextRaidAt: number;
   /** Theatre commander state (directives, attack bias). */
   command: HighCommand;
   /** 2.2: total supply stock over the faction's places (display; the stocks live on world.places). */
@@ -496,20 +368,15 @@ export interface Faction {
   econFund: { p: number; m: number; active: boolean };
   /** P + M spent on economic buildings so far (investment share metric). */
   econInvested: number;
-  lastWorksAt: number;
   orders: ProductionOrder[];
   /** 5.1 muster (muster.ts): per capital gate, the roll-out clock (created on first use; plain data, travels with the faction). */
   musterGates?: MusterGateState;
   /** Player / HQ one-off orders waiting for a slot; `placeId` = queued at a chosen place (2.2). */
-  manualQueue: { unitId: string; frontId: number; placeId?: string }[];
-  fronts: Front[];
+  manualQueue: { unitId: string; placeId?: string }[];
   /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: directive.chooseDirective). */
   directive: Directive;
   /** 6.0 battle groups: what the side's own doctrine asks of the force plan (groups/doctrineInput.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
   stance?: Directive;
-  mainFront: number;
-  /** Next front id (fronts are created and dissolved during the match). */
-  frontSeq: number;
   /** Permanent fortified-zone projects (2.1). */
   zones: Zone[];
   zoneSeq: number;

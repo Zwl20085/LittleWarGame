@@ -242,7 +242,7 @@ export class World {
     return this.visibleTo[f].has(u.id);
   }
 
-  spawnUnit(owner: number, unitId: string, pos: V2, frontId: number, opts: { fixed?: boolean; facingDeg?: number; mirrorId?: number } = {}): Unit {
+  spawnUnit(owner: number, unitId: string, pos: V2, opts: { fixed?: boolean; facingDeg?: number; mirrorId?: number } = {}): Unit {
     const def = this.data.units.get(unitId);
     if (!def) throw new Error(`unknown unit ${unitId}`);
     const primary = def.primaryWeapon ? this.data.weapons.get(def.primaryWeapon)! : null;
@@ -288,7 +288,6 @@ export class World {
       pathFailed: false,
       moving: false,
       speedNow: 0,
-      frontId,
       behavior: opts.fixed ? 'garrison' : 'rally',
       manual: null,
       queue: [],
@@ -296,7 +295,6 @@ export class World {
       fortId: null,
       lastDamagedAt: -1e9,
       lastFiredAt: -1e9,
-      noTargetSince: 0,
       thinkAt: 0,
       evacuateAt: 0,
       fixed: !!opts.fixed,
@@ -310,18 +308,12 @@ export class World {
       truckDest: null,
       truckIdleSince: 0,
       lastSuppliedAt: 0,
-      raidTargetId: null,
-      spearhead: null,
-      opRole: 'line',
-      opObjective: null,
       slideSide: 1,
       mounted: false,
       mountUntil: 0,
       worksFacing: null,
       detourAt: 0,
       detours: 0,
-      opTarget: null,
-      opUntil: 0,
       salvos: 0,
       pathPartial: false,
       terrainMul: 1,

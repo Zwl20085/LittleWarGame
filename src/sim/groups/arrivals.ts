@@ -2,7 +2,7 @@ import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupOf, groupsOf, GROUPS } from './battleGroups';
-import { COMMAND6_AB, type BattleGroup, type GroupKind } from './contracts';
+import type { BattleGroup, GroupKind } from './contracts';
 
 /**
  * 6.0 NEW UNITS AND THEIR BATTLE GROUP (docs/ARCHITECTURE_6.md 3.1). The register (battleGroups.thinkGroups) puts a new
@@ -16,7 +16,7 @@ const kindOfSlot = (slot: string): GroupKind => (slot === 'tank' ? 'armour' : sl
 
 /** The register's rule for a new unit, asked beforehand. Null: no group in reach has room (the unit founds a new one), or it is in no group (a truck). */
 export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): BattleGroup | null {
-  if (!COMMAND6_AB.on || world.data.units.get(unitId)?.role !== 'combat') return null;
+  if (world.data.units.get(unitId)?.role !== 'combat') return null;
   const slot = slotOfType(unitId);
   const kind = kindOfSlot(slot);
   const est = GROUPS.establishment[kind][slot] ?? 0;
@@ -36,7 +36,7 @@ export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): B
 
 /** The ids of `others` that are in the group of `u` (empty while the structure is off or `u` has no group yet). */
 export function mates(world: World, u: Unit, others: Iterable<number>): number[] {
-  const g = COMMAND6_AB.on ? groupOf(world, u) : undefined;
+  const g = groupOf(world, u);
   if (!g) return [];
   const out: number[] = [];
   for (const id of others) if (id !== u.id && groupOf(world, id) === g) out.push(id);

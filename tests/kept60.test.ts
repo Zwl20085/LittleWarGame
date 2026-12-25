@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabMapSpec, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { groupOf, groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
+import { type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -27,7 +27,7 @@ function scene(id: string, more: Partial<LabMapSpec> = {}): Match {
   return m;
 }
 const body = (w: World, owner: number, id: string, c: V2, n: number, per = 5, gap = 16): Unit[] => {
-  const us = Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(owner, id, { x: c.x + (i % per) * gap, z: c.z + Math.floor(i / per) * gap }, w.factions[owner].fronts[0].id, {}); u.ammo = 1; return u; });
+  const us = Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(owner, id, { x: c.x + (i % per) * gap, z: c.z + Math.floor(i / per) * gap }, {}); u.ammo = 1; return u; });
   w.spatial.rebuild(w.aliveUnits);
   return us;
 };
@@ -40,9 +40,6 @@ function order(w: World, us: Unit[], task: Pick<GroupTask, 'kind' | 'area'>): Ba
 function run(m: Match, s: number, each: () => void = () => undefined): void {
   for (let t = 0; t < s && !m.world.result; t++) { for (let k = 0; k < m.world.tickHz; k++) step(m); each(); }
 }
-
-beforeEach(() => { COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 describe('works that were not begun are paid back (row 10)', () => {
   it('a drawn line called off before a hand was on it: the whole price comes back', () => {

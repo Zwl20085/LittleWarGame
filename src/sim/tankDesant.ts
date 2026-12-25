@@ -1,4 +1,4 @@
-import { claim } from './unitIntent';
+import { sameGroup } from './groups/contracts';
 import { isTank } from './armour';
 import { aboard } from './rail';
 import { hostileMask } from './spatial';
@@ -16,11 +16,9 @@ import type { World } from './world';
  */
 export const DESANT = {
   boardRadiusM: 48,
-  spearBoardRadiusM: 95,
   minTripM: 90,
   mountSafeRadiusM: 135,
   dismountEnemyRadiusM: 120,
-  dismountSpearEnemyRadiusM: 95,
   dismountArriveM: 28,
 } as const;
 
@@ -58,7 +56,6 @@ export function pairTankDesant(world: World, tank: Unit, squad: Unit): void {
   squad.movedZ = squad.pos.z;
   squad.movedAt = world.time;
   squad.progressAt = world.time;
-  if (tank.spearhead && !squad.spearhead && claim(squad, 'detach')) squad.spearhead = tank.spearhead;
 }
 
 export function dismountTankDesant(world: World, squad: Unit, tank?: Unit | null): void {
@@ -82,37 +79,6 @@ export function dismountTankDesant(world: World, squad: Unit, tank?: Unit | null
   squad.thinkAt = world.time;
 }
 
-/** Pair spearhead tanks with spearhead foot squads immediately when launching a breakthrough. */
-export function pairSpearheadDesant(world: World, group: readonly Unit[]): void {
-  const tanks = group.filter((u) => isTank(u) && u.riderId == null && u.hp > u.def.maxHp * 0.35);
-  const foot = group.filter(canBoardTank);
-  if (tanks.length === 0 || foot.length === 0) return;
-  for (const t of tanks) {
-    if (
-      world.spatial.findOwner(
-        t.pos.x,
-        t.pos.z,
-        DESANT.mountSafeRadiusM,
-        hostileMask(world, t.owner),
-        (o) => o.hp > 0 && world.isHostile(t.owner, o.owner) && world.knows(t.owner, o),
-      )
-    ) {
-      continue;
-    }
-    let best: Unit | null = null;
-    let bd: number = DESANT.spearBoardRadiusM;
-    for (const u of foot) {
-      if (u.ridingTankId != null) continue;
-      const d = dist(t.pos, u.pos);
-      if (d < bd) {
-        bd = d;
-        best = u;
-      }
-    }
-    if (best) pairTankDesant(world, t, best);
-  }
-}
-
 /** Per-tick Tank Desant update: syncs riders to their carrier tank and boards nearby infantry on long advances. */
 export function tankDesantTick(world: World): void {
   const units = world.aliveUnits;
@@ -128,7 +94,7 @@ export function tankDesantTick(world: World): void {
       dismountTankDesant(world, u, t);
       continue;
     }
-    if (t.dest && u.dest && dist(t.dest, u.dest) > 260 && !t.spearhead) {
+    if (t.dest && u.dest && dist(t.dest, u.dest) > 260) {
       dismountTankDesant(world, u, t);
       continue;
     }
@@ -148,7 +114,7 @@ export function tankDesantTick(world: World): void {
       }
     }
     if ((world.tick + t.id) % 8 === 0) {
-      const enemyR = t.spearhead ? DESANT.dismountSpearEnemyRadiusM : DESANT.dismountEnemyRadiusM;
+      const enemyR = DESANT.dismountEnemyRadiusM;
       if (
         world.spatial.findOwner(
           t.pos.x,
@@ -185,7 +151,7 @@ export function tankDesantTick(world: World): void {
     if (t.riderId != null && !world.unitAlive(t.riderId)) t.riderId = null;
     if (t.riderId != null || t.routing || t.behavior !== 'advance' || aboard(t)) continue;
     const trip = t.dest ? dist(t.pos, t.dest) : 0;
-    if (trip < DESANT.minTripM && !t.spearhead && t.opRole !== 'maneuver') continue;
+    if (trip < DESANT.minTripM) continue;
     if (world.time - t.lastDamagedAt < 3.5) continue;
     if (
       world.spatial.findOwner(
@@ -204,10 +170,10 @@ export function tankDesantTick(world: World): void {
     for (let j = 0; j < near.length; j++) {
       const u = near[j];
       if (u.owner !== t.owner || !canBoardTank(u) || u.status === 'status.fallingBack') continue;
-      if (u.frontId !== t.frontId && !(t.spearhead !== null && u.spearhead === t.spearhead)) continue;
+      if (!sameGroup(u, t)) continue;
       if (u.behavior !== 'advance' && u.behavior !== 'rally') continue;
       if (world.time - u.lastDamagedAt < 3.5) continue;
-      if (t.dest && u.dest && dist(t.dest, u.dest) > 260 && !t.spearhead) continue;
+      if (t.dest && u.dest && dist(t.dest, u.dest) > 260) continue;
       const d = dist(t.pos, u.pos);
       if (d < bd) {
         bd = d;

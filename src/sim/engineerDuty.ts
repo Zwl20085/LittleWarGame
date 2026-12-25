@@ -1,12 +1,12 @@
 import type { EngineerJobKind } from './engineerTable';
 import type { Unit } from './types';
-import { endWorks, holdWorks, onWorksRelease } from './unitIntent';
+import { endWorks, holdWorks, onWorksRelease } from './worksHold';
 
 /**
  * 6.0 stage C: the errands an engineer holds outside the works planners' job list (structures.ts jobs): laying
  * charges on a bridge (demolition.ts), floating an ordered pontoon (pontoon.ts), breaching for an attack
  * (breach.ts). One registry, no imports of sim logic, so the planners' "is this engineer free" tests
- * (fortplans.freeHand, bridgeRepair.assignWorkers, transportjobs) can read it: one owner per unit (AI_DESIGN axiom 1).
+ * (fortplans.freeHand, bridgeRepair.assignWorkers, transportjobs) can read it: one owner per unit (COMBAT_MOVEMENT axiom 1).
  */
 export interface EngineerDuty {
   readonly kind: Extract<EngineerJobKind, 'demolition' | 'pontoon' | 'breach'>;
@@ -23,7 +23,7 @@ export const DUTY_HOLD_S = 4;
 
 export function setDuty(u: Unit, kind: EngineerDuty['kind'], target: number, now: number): void {
   duties.set(u, { kind, target, until: now + DUTY_HOLD_S });
-  // One owner per unit (unitIntent.ts): an engineer on a crossing errand is nobody's to take but a counter-stroke's, the home guard's or the player's.
+  // One owner per unit: an engineer on a crossing errand is nobody's to take but a counter-stroke's, the home guard's or the player's.
   holdWorks(u, 'crossing', now + DUTY_HOLD_S);
 }
 

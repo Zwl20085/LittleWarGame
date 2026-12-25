@@ -35,7 +35,7 @@ function crossers(w: World, n: number): Unit[] {
   const s = bridgeSites(w.terrain)[0];
   const out: Unit[] = [];
   for (let k = 0; k < n; k++) {
-    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 150 - 12 * (k % 4), 30 * (Math.floor(k / 4) - 1)), 0);
+    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 150 - 12 * (k % 4), 30 * (Math.floor(k / 4) - 1)));
     moveTo(w, u, at(s, s.length / 2 + 400 + 140 * (k % 3), 160 * ((k % 5) - 2)), true);
     out.push(u);
   }
@@ -147,7 +147,7 @@ describe('route queue', () => {
   it('a vehicle whose own-grid fallback field is stale is queued on that grid and gets its own-grid route', () => {
     const m = createMatch(loadGameData(), cfg);
     const w = m.world;
-    const tank = w.spawnUnit(0, 'light_tank', w.hqPos(0), 0);
+    const tank = w.spawnUnit(0, 'light_tank', w.hqPos(0));
     const own = w.navFor(tank);
     const shared = w.nav(true, 15);
     expect(own).not.toBe(shared);

@@ -154,7 +154,7 @@ export class TownPanel {
       const locked = w.time < def.unlockSeconds;
       add.append(h('button', {
         class: 'btn tunit', disabled: locked, title: `${unitShortName(id)} · ${def.costP}P ${def.costM}M`,
-        onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, frontId: -1, placeId: p.id }),
+        onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, placeId: p.id }),
       }, natoSymbol(id), unitShortName(id)));
     }
     // 5.1 muster rule: a forward place is capacity; its units still come out of the capital.

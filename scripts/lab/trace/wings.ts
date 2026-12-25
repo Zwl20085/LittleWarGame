@@ -3,7 +3,7 @@ import { buildGameData } from '../../../src/data/loader';
 import { ENVELOP_STAT, inPoly, planEnvelop, trappedIn } from '../../../src/sim/envelop';
 import { ENVELOP } from '../../../src/sim/envelopTable';
 import { groupsOf } from '../../../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts';
+import type { BattleGroup } from '../../../src/sim/groups/contracts';
 import { envelopNeed, FORCE } from '../../../src/sim/groups/forcePlan';
 import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
 import { liftOffer } from '../../../src/sim/liftRide';
@@ -29,7 +29,7 @@ import { emptyMatch, type LabPlace } from '../core/arena';
 /**
  * THE PREPARED FRONT ON TWO WINGS PLAIN (docs/LABS.md): two armies stand along the formed line of the map
  * (src/sim/mapWings.ts), West `--ratio` times East (or `--strong 1`: East the stronger), both sides in battle groups
- * under their own HQ (COMMAND6_AB.on), nothing ordered. The question is what the force plan makes of ground for operations
+ * under their own HQ, nothing ordered. The question is what the force plan makes of ground for operations
  * in depth: is an envelopment OFFERED (else why not), chosen, do the arms go together, break in, meet, does the ring
  * hold, and what does the defender do. Frozen as the drills are: nothing is produced; a unit that is not cut off has its
  * ammunition back every second (one that is cut off lives on what it carries).
@@ -64,7 +64,6 @@ const say = (s: string): void => { writeSync(1, `${s}\n`); };
 
 const read = (f: string): string => readFileSync(`docs/data/${f}`, 'utf8');
 const data = buildGameData(read('units.csv'), read('weapons.csv'), read('rules.json'));
-COMMAND6_AB.on = true;
 FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
 const def = MAPS.two_wings();
 const places: LabPlace[] = def.objectives.map((o) => ({ id: o.id, pos: o.pos, kind: o.kind === 'point' ? 'village' : (o.kind as LabPlace['kind']), owner: o.id.startsWith('w_') ? 0 : o.id.startsWith('e_') ? 1 : -1 }));
@@ -91,11 +90,10 @@ function along(t: number): V2 {
   return LINE[LINE.length - 1];
 }
 function army(side: number, k: number): void {
-  const f = w.factions[side];
   const put = (id: string, p: V2): void => {
     const q = side === 0 ? p : turned(p);
     const at = w.nav(true, 31).nearestPassable(q, 60) ?? q;
-    updateHeight(w, w.spawnUnit(side, id, at, f.fronts[w.units.size % f.fronts.length]?.id ?? f.mainFront));
+    updateHeight(w, w.spawnUnit(side, id, at));
   };
   const list = (o: Readonly<Record<string, number>>): string[] => Object.entries(o).flatMap(([id, n]) => (flag('noguns') && (id === 'at_gun' || id === 'mortar') ? [] : Array.from({ length: Math.round(n * k) }, () => id)));
   // (every class spread over the whole line)
@@ -133,6 +131,7 @@ let count = { ...SECTOR_COUNT };
 const first: Record<string, number> = {};
 const mark = (k: string): void => { if (first[k] === undefined) first[k] = Math.round(w.time - t0); };
 const cutMax = [0, 0];
+const armsSaid = ['', ''];
 /** How often an operation of each form was begun. */
 const begun: Record<string, number> = {};
 let probes = 0;
@@ -312,6 +311,7 @@ while (w.time - t0 < until && !w.result) {
       if (t % every === 0) { const ring = [o.entry, o.axis[1], j, o.axis2![1], o.entry2!]; say(`t=${t} side ${f.id} arms: ${heads.map((us, k) => `${k}: ${us.length} units, head ${us.length ? Math.round(dist(us[Math.floor(us.length / 5)].pos, j)) : '-'} m, middle ${us.length ? Math.round(dist(us[us.length >> 1].pos, j)) : '-'} m from the junction (${names[k]})`).join(' | ')}; enemy inside the ring ${trappedIn(w, f, ring).length}, cut off ${cut[1 - f.id]}`); }
     }
   }
+  for (const f of w.factions) { const op = f.forcePlan?.op; const now = op ? JSON.stringify([op.option.id, op.armAgain ?? [0, 0], op.meet ?? null, (op.held ?? []).map((x) => !!x)]) : ''; if (op?.option.kind === 'envelop' && now !== armsSaid[f.id]) say(`ARMS t=${t} side ${f.id} held ${(op.held ?? []).map((x, k) => (x ? `${k} (${Math.round(x.own)} against ${Math.round(x.foe)})` : '')).filter(Boolean).join(' ') || '-'}; sent again ${(op.armAgain ?? [0, 0]).join(' / ')}${op.meet ? `; arm ${op.meet.arm} goes to meet at ${P(op.meet.at)}` : ''}`); armsSaid[f.id] = now; }
   // THE RING: how much of it is stood on (metres its groups on the spot deny, against its length), who is still coming, who rides, and what the enemy has near each entry
   if (t % every === 0) for (const f of w.factions) {
     const m = f.forcePlan; const o = m?.op?.option;

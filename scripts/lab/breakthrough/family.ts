@@ -17,7 +17,7 @@ export function metrics(rs: readonly BtResult[]): Record<string, number> {
     gapOpenS: m((r) => r.gapOpenS), pastEnd: m((r) => r.pastEnd), pastMax: m((r) => r.pastMax),
     advancing: m((r) => r.advancingS / Math.max(1, r.shortS)), jumps: m((r) => r.jumpsPerUnitMin),
     assigned: m((r) => (r.funnel[1]?.n ?? 0) / Math.max(1, r.n)), entered: m((r) => (r.funnel[9]?.n ?? 0) / Math.max(1, r.n)), passed: m((r) => (r.funnel[10]?.n ?? 0) / Math.max(1, r.n)),
-    threatS: m((r) => r.threatS), reserveStartS: m((r) => r.reserveStartS), reserveFireS: m((r) => r.reserveFireS), counters: m((r) => r.counters), ranS: m((r) => r.ranS),
+    reserveStartS: m((r) => r.reserveStartS), reserveFireS: m((r) => r.reserveFireS), ranS: m((r) => r.ranS),
   };
 }
 
@@ -33,7 +33,7 @@ const COLUMNS: readonly { readonly head: string; readonly cell: (m: M) => string
   { head: 'assigned / entered / passed %', cell: (m) => `${num(m.assigned * 100)} / ${num(m.entered * 100)} / ${num(m.passed * 100)}` },
   { head: 'advancing % of time short of the line', cell: (m) => num(m.advancing * 100) },
   { head: 'goal jumps /unit/min', cell: (m) => num(m.jumps, 2) },
-  { head: 'threat / reserve moves / fires s', cell: (m) => `${num(m.threatS)} / ${num(m.reserveStartS)} / ${num(m.reserveFireS)}` },
+  { head: 'reserve moves / fires s', cell: (m) => `${num(m.reserveStartS)} / ${num(m.reserveFireS)}` },
 ];
 
 function table(rows: readonly FamilyRow<BtResult>[]): string {

@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { groupOf, groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
+import { type BattleGroup } from '../src/sim/groups/contracts';
 import { thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { step, type Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -21,10 +21,9 @@ const map = labMap({ id: 'lab_bind60', width: 6000, depth: 3000, capitals: [{ x:
 let match: Match;
 let world: World;
 let g: BattleGroup;
-const body = (owner: number, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = world.spawnUnit(owner, 'infantry', { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, world.factions[owner].fronts[0].id, {}); u.ammo = 1; return u; });
+const body = (owner: number, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = world.spawnUnit(owner, 'infantry', { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, {}); u.ammo = 1; return u; });
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   match = emptyMatch(data, map, places, 1, 600, 1);
   world = match.world;
   const a = body(0, { x: 1500, z: 400 }, 12);
@@ -34,7 +33,6 @@ beforeEach(() => {
   thinkPlayerOrders(world, f);
   g = groupOf(world, a[0])!;
 });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 /** Run `s` seconds; each second: who is off the group's task, and why it is not one of the contract's reasons. */
 function watch(s: number, pastX = Infinity): { off: string[]; samples: number; seconds: number; ended: boolean } {
@@ -58,7 +56,6 @@ function watch(s: number, pastX = Infinity): { off: string[]; samples: number; s
       if (!now.members.includes(m)) off.push(`${t}s ${m} left the group`);
       else if (!o || o.groupId !== g.id) off.push(`${t}s ${m} has ${o ? `group ${o.groupId}` : 'no task'}`);
       else if (u.pos.x > pastX) off.push(`${t}s ${m} past the line`);
-      else if (u.opRole !== 'line') off.push(`${t}s ${m} role ${u.opRole}`);
     }
   }
   return { off, samples, seconds, ended };

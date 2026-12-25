@@ -6,7 +6,7 @@ import { applySetDirective } from '../src/sim/commands/directive';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { applyGroupTask, playerTasksOf } from '../src/sim/commands/groups';
 import { groupById, groupOf, groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
+import { type BattleGroup } from '../src/sim/groups/contracts';
 import { leading, nameDirective } from '../src/sim/groups/directiveName';
 import { thinkDirective } from '../src/sim/groups/doctrineInput';
 import { newPlanMemory, type ForcePlan } from '../src/sim/groups/forcePlan';
@@ -33,7 +33,7 @@ const map = labMap({ id: 'lab_groups60', width: 6000, depth: 3000, capitals: [{ 
 let match: Match;
 let w: World;
 let f: Faction;
-const put = (o: number, id: string, p: V2): Unit => w.spawnUnit(o, id, p, w.factions[o].fronts[0].id, {});
+const put = (o: number, id: string, p: V2): Unit => w.spawnUnit(o, id, p, {});
 const body = (id: string, x: number, z: number, n: number): Unit[] => Array.from({ length: n }, (_, i) => put(0, id, { x: x + (i % 5) * 20, z: z + Math.floor(i / 5) * 20 }));
 const run = (s: number, until?: () => boolean): void => { for (let i = 0; i < s * w.tickHz && !until?.(); i++) step(match); };
 const kill = (us: readonly Unit[]): void => { for (const u of us) u.hp = 0; w.removeDead(); };
@@ -41,13 +41,12 @@ const look = (): void => { thinkGroups(w, f); thinkPlayerOrders(w, f); };
 const logged = (key: string): boolean => w.log.some((l) => l.key === key);
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   match = emptyMatch(data, map, places, 1, 300, 1);
   w = match.world;
   f = w.factions[0];
   (f as { isPlayer: boolean }).isPlayer = true;
 });
-afterEach(() => { COMMAND6_AB.on = false; setLang('zh'); });
+afterEach(() => { setLang('zh'); });
 
 describe('orders to an artillery group', () => {
   it('attack at a place out of range: a support task of his; the guns take post within range of it and report in place, set up', () => {
@@ -68,6 +67,19 @@ describe('orders to an artillery group', () => {
     run(60);
     expect([g.state, g.reason, Math.round(dist(g.centre, q)) < 250]).toEqual(['ready', 'reason.group.inPlace', true]);
     expect(dist(g.centre, q)).toBeLessThan(250);
+  }, 120_000);
+  it('reserve at a place 170 m off is an order to go there, for guns and for a body: neither is in place where it stands', () => {
+    const guns = body('howitzer', 1500, 1500, 4);
+    const foot = body('infantry', 1500, 2100, 10);
+    look();
+    for (const u of [guns[0], foot[0]]) {
+      const g = groupOf(w, u)!;
+      const q = { x: g.centre.x, z: g.centre.z - 170 };
+      expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'reserve', pos: q })).toEqual({ ok: true });
+      run(300, () => g.state === 'ready' && dist(g.centre, q) < 100);
+      expect(g.state).toBe('ready');
+      expect(dist(g.centre, q)).toBeLessThan(100);
+    }
   }, 120_000);
   it('his order comes before targets of opportunity: guns with an enemy in range all the time still go where he sends them', () => {
     const guns = body('howitzer', 1500, 1500, 4);
@@ -122,7 +134,7 @@ describe('orders that cannot be given', () => {
     expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task: 'hold', pos: { x: -50, z: 0 } })).toEqual({ ok: false, reason: 'OUT_OF_BOUNDS' });
     expect(f.groups!.bound![g.id]?.kind).toBe('arrow');
     look();
-    expect(f.command.tasks.list.filter((x) => x.kind === 'axis')).toHaveLength(1);
+    expect(f.command.tasks.list).toHaveLength(1);
   });
 });
 
@@ -151,7 +163,7 @@ describe("merging: the player's task outranks the HQ's", () => {
     const g = groupOf(w, a[8])!;
     expect(g.members).toHaveLength(8);
     expect([g.task!.kind, g.task!.byPlayer, f.groups!.bound![g.id]?.kind]).toEqual(['attack', true, 'arrow']);
-    expect(f.command.tasks.list.find((x) => x.kind === 'axis')!.force).toHaveLength(8);
+    expect(f.command.tasks.list[0].force).toHaveLength(8);
     expect(Object.keys(f.groups!.bound!)).toEqual([String(g.id)]);
   });
   it('two groups he gave different tasks stay two; one that is wiped out is reported, in words', () => {
@@ -207,9 +219,6 @@ it('a forced directive says what the force does: only an attack with a direction
   applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 5000, z: 1500 }, force: true });
   expect(last()).toBe('log.directiveForced');
   for (const l of ['zh', 'en'] as const) { setLang(l); for (const k of ['Binding', 'ForcedNowhere']) expect(t(`log.directive${k}`)).not.toContain('log.'); }
-  COMMAND6_AB.on = false; // (the released structure keeps its one message)
-  applySetDirective(match, f, { type: 'setDirective', kind: 'defend', force: true });
-  expect(last()).toBe('log.directiveForced');
 });
 
 it('auto engineering off: the engineers go to the sites the player ordered and to no other', () => {

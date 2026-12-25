@@ -1,5 +1,4 @@
 import type { DoctrineRules } from './doctrineRules';
-import type { ComplianceRules, FrontRules } from './frontRules';
 import type { InfiltrationRules } from './infiltrationRules';
 import type { UpgradeRules } from './upgradeRules';
 export type UnitKind = 'infantry' | 'crew' | 'vehicle';
@@ -117,7 +116,6 @@ export interface BeltRules {
     readonly reserve_mul: number;
     readonly max_open_sections: number;
     readonly min_line_m: number;
-    readonly active_front_m: number;
     readonly crossing_look_m: number;
     /** levels[i]: a line is taken to level i+1 once it stood this long. */
     readonly level_after_s: readonly number[];
@@ -598,30 +596,22 @@ export interface Rules {
     readonly city_morale_regen_per_second: number;
     readonly auto_retreat_hp_ratio: number;
   };
-  /** 2.0 command hierarchy: supreme HQ orders executed by front commander units (docs/COMMAND_V2.md). */
+  /** The supreme HQ, its directive and the commander units of the battle groups (docs/ARCHITECTURE_6.md). */
   readonly command: {
-    /** Unit id of the front commander (appointed by the supreme HQ, never produced). */
+    /** Unit id of the commander of a battle group (appointed by the supreme HQ, never produced). */
     readonly commander_unit: string;
+    /** Commanders of a side (one battle group each). */
     readonly fronts_initial: number;
-    /** 3.0 directive compliance (compliance.ts). */
-    readonly compliance_threshold: number;
-    readonly home_recall_m: number;
+    /** The same directive again within this is a binding order (compliance.ts). */
     readonly insist_window_s: number;
     /** 3.0.1: a manual (non-advance) directive pauses the player's auto HQ this long after it was given. */
     readonly auto_resume_s: number;
-    readonly compliance: ComplianceRules;
-    /** A lost commander is replaced after this long; until then the front holds without cohesion. */
+    /** A lost commander is replaced after this long. */
     readonly commander_respawn_seconds: number;
-    readonly commander_lost_hold_seconds: number;
-    /** The commander posts at the nearest own settlement within this of the front's line. */
-    readonly commander_post_radius_m: number;
-    /** Squads always kept at the capital, and the works its engineers build there early (user rule). */
-    readonly capital_standing_garrison: number;
+    /** The works the engineers build before the capital early (user rule). */
     readonly capital_line_works: Record<string, number>;
   };
-  /** 3.0 fronts: tiers, theatre front counts, soft cap (frontTiers.ts). */
-  readonly fronts: FrontRules;
-  /** 3.0 sparse fronts: zone of control, pickets, rear screen (zoc.ts, pickets.ts, infiltration.ts). */
+  /** 3.0 sparse fronts: zone of control and rear reports (zoc.ts, infiltration.ts). */
   readonly infiltration: InfiltrationRules;
   /** 3.0 AI doctrines (sim/doctrines.ts); absent = doctrines off. */
   readonly doctrines?: DoctrineRules;

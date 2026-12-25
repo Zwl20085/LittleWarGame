@@ -12,7 +12,7 @@ import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupById, groupOf, groupsOf } from './battleGroups';
-import { COMMAND6_AB, HOLDING, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
+import { HOLDING, type Area, type BattleGroup, type GroupTask, type Proposal } from './contracts';
 import { inArea, unitTaskOf } from './groupExec';
 
 /**
@@ -20,8 +20,8 @@ import { inArea, unitTaskOf } from './groupExec';
  *
  * An artillery group is one battery on the side's fire board. It supports one other group (`task.supports`) and fires
  * for that one:
- *   PREPARATION       on the supported group's objective when it is defended: the battery goes to its post when the attack is
- *                     ordered, the `go` waits until it has opened or given up (`coming`), and it fires on over the approach
+ *   PREPARATION       on the supported group's objective when it is defended: looked at once, when the attack stands at its start
+ *                     line; the `go` falls as soon as it has opened, and it fires on over the approach
  *   DEFENSIVE FIRE    on enemy foot massed before the ground the supported group holds
  *   COUNTER-BATTERY   on enemy batteries located by sound and seen, for the whole side; while an attack it supports is under
  *                     way before everything else, and a battery that fires on it from out of range is a reason to go forward
@@ -189,7 +189,7 @@ const held = (g: BattleGroup): boolean => g.task?.kind === 'attack' && g.task.go
 const stands = (f: Faction, g: BattleGroup): boolean => held(g) && (g.state === 'ready' || g.state === 'engaged' || g.state === 'blocked' || (!!f.forcePlan?.op?.judgedReady && !!f.forcePlan.op.first?.some((a) => a.includes(g.id))));
 const wayOf = (g: BattleGroup): V2[] => (g.task!.axis && g.task!.axis.length > 1 ? g.task!.axis : [g.centre, mid(g.task!.area)]);
 
-/** Does somebody we know of hold the objective of `g` or stand beside its way? An attack on a place nobody holds waits for no gun. */
+/** Does somebody we know of hold the objective of `g` or stand beside its way? Nothing is prepared on a place nobody holds. */
 function defended(world: World, f: Faction, g: BattleGroup): boolean {
   const pts = wayOf(g);
   const mask = hostileMask(world, f.id);
@@ -204,27 +204,6 @@ function defended(world: World, f: Faction, g: BattleGroup): boolean {
   return false;
 }
 
-/**
- * THE GO WAITS FOR THE GUNS, BY EVENTS (FIRE_AB.awaitGuns; off: they are looked at once, when the attack stands ready): until ONE battery is up (half its guns have the objective within reach, the rule of
- * firePlan.places), or none can be any more. Counted are the guns the batteries had when the attack was ordered (`awaited`; a
- * gun built later holds nobody up). A gun gives up when it is lost, routed, without rounds, has no way to its place, or a
- * post from which the objective is out of range. No time limit: such a gun does not stop to fire on its way (`proposeGun`),
- * so it gets there or loses its way.
- */
-function awaits(world: World, b: FireBoard, t: Battery, sup: BattleGroup | undefined, id: number): boolean {
-  if (!FIRE_AB.awaitGuns || !sup || !held(sup) || !b.awaited?.[sup.task!.id]?.includes(id) || b.prepared?.[sup.task!.id] !== undefined) return false;
-  const u = world.unitAlive(id);
-  const aim = mid(sup.task!.area);
-  const reach = u?.primary?.range ?? 0;
-  return !!u && u.ammo > 0 && t.post !== null && dist(t.post, aim) <= reach && dist(u.pos, aim) > reach && onTheWay(world, t, u);
-}
-function coming(world: World, b: FireBoard, mine: Pick<FireBoard, 'batteries'>, sup: BattleGroup): boolean {
-  (b.awaited ??= {})[sup.task!.id] ??= mine.batteries.flatMap((t) => [...t.guns]);
-  const aim = mid(sup.task!.area);
-  const up = (t: Battery): boolean => t.guns.length > 0 && t.guns.filter((id) => { const u = world.unitAlive(id); return !!u?.primary && dist(u.pos, aim) <= u.primary.range; }).length * 2 >= t.guns.length;
-  return !mine.batteries.some(up) && mine.batteries.some((t) => t.guns.some((id) => awaits(world, b, t, sup, id)));
-}
-
 function planPreparation(world: World, f: Faction, b: FireBoard, sup: BattleGroup, mine: Pick<FireBoard, 'batteries'>): void {
   const task = sup.task!;
   const m = liveFor(b, 'preparation', sup.id);
@@ -235,9 +214,9 @@ function planPreparation(world: World, f: Faction, b: FireBoard, sup: BattleGrou
   }
   const done = (b.prepared ??= {});
   if (!held(sup) || done[task.id] !== undefined) return; // one for a task
-  if (!defended(world, f, sup)) { if (stands(f, sup)) done[task.id] = 0; return; }
-  if (coming(world, b, mine, sup) || !stands(f, sup)) return; // (asked again next look)
+  if (!stands(f, sup)) return;
   done[task.id] = 0;
+  if (!defended(world, f, sup)) return;
   // (half a battery with rounds to spare is enough: one gun that has fired itself out does not silence the others)
   const n = FIRE.kinds.preparation.rounds + FIRE.kinds.preparation.reserve;
   if (!mine.batteries.some((t) => t.guns.length > 0 && t.guns.filter((id) => { const u = world.unitAlive(id); return !!u && shellsOf(u) >= n; }).length * 2 >= t.guns.length)) return;
@@ -261,13 +240,12 @@ function planDefence(world: World, f: Faction, b: FireBoard, sup: BattleGroup, m
 
 /** Once a second from groups/command6.ts; looks once every FIRE.stepS. */
 export function thinkGroupFires(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive || !FIRE_AB.on || world.time < fireBoard(f).stepAt) return;
+  if (!f.alive || !FIRE_AB.on || world.time < fireBoard(f).stepAt) return;
   fireBoard(f).groupAt = 0;
   const b = stepFire(world, f, muster);
   b.stepAt = world.time + FIRE.stepS;
   const live = new Set(groupsOf(world, f.id).map((g) => g.task?.id));
   for (const k of Object.keys(b.prepared ?? {})) if (!live.has(Number(k))) delete b.prepared![Number(k)];
-  for (const k of Object.keys(b.awaited ?? {})) if (!live.has(Number(k))) delete b.awaited![Number(k)];
   b.counterFirst = b.batteries.some((t) => { const s = t.supports === undefined ? undefined : groupById(world, t.supports); return !!s && underWay(s); });
   if (!hqFires(world, b)) return;
   const binds = supplyBinds(f);
@@ -284,9 +262,9 @@ export function thinkGroupFires(world: World, f: Faction): void {
 /**
  * May the attack of group `id` go, as far as its guns are concerned? The HQ asks before it sets `go`:
  *   none     no guns support it, or the HQ's fires (or this kind) are off, or supply forbids it
- *   firing   wait: the guns are on the way to their post, or look at it within FIRE.stepS, or have not opened yet
+ *   firing   wait: the attack stands and the guns look at it within FIRE.stepS, or they have not opened yet
  *   over     go: they have opened, or have given up: nobody known there, nothing in sight or in range, no shells to spare
- * `firing` always ends: see `coming`, and a mission whose guns get no round away for FIRE.liftS is over.
+ * `firing` always ends: a mission whose guns get no round away for FIRE.liftS is over.
  */
 export function preparationOf(world: World, id: number): 'none' | 'firing' | 'over' {
   const g = groupById(world, id);
@@ -295,8 +273,7 @@ export function preparationOf(world: World, id: number): 'none' | 'firing' | 'ov
   if (!g?.task || !f || !b) return 'none';
   const n = b.prepared?.[g.task.id];
   if (n === undefined) {
-    // (without the wait for the guns only an attack that stands is held, for the one look at it)
-    const soon = (FIRE_AB.awaitGuns ? held(g) : stands(f, g)) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0) && defended(world, f, g);
+    const soon = stands(f, g) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0) && defended(world, f, g);
     return soon ? 'firing' : 'none';
   }
   const m = missionOf(b, n);
@@ -317,7 +294,7 @@ function seatOf(world: World, t: Battery, u: Unit): V2 | null {
  * such a gun, or its group is on the march). It picks the gun's target (combat.selectTarget: only what is seen).
  */
 export function proposeGun(world: World, u: Unit): Proposal | null {
-  if (!COMMAND6_AB.on || !isGun(u) || !fit(u)) return null;
+  if (!isGun(u) || !fit(u)) return null;
   const g = groupOf(world, u);
   const b = world.factions[u.owner].command.fire;
   const t = g?.kind === 'artillery' ? b?.batteries.find((x) => x.group === g.id) : undefined;
@@ -328,8 +305,6 @@ export function proposeGun(world: World, u: Unit): Proposal | null {
   const away = !!seat && dist(u.pos, seat) > FIRE.seatM;
   // (a `fight`: it stands in its area already, so no `place` would be asked for)
   if (t.leaving?.includes(u.id) && onTheWay(world, t, u)) return { kind: 'fight', by: 'groupFires.leave', to: seat, targetId: null, worth: 3, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.displacing' };
-  // (an attack waits for it: it goes to its post past every target)
-  if (awaits(world, b, t, t.supports === undefined ? undefined : groupById(world, t.supports), u.id)) return { kind: g?.task && inArea(u.pos, g.task.area) ? 'fight' : 'place', by: 'groupFires.awaited', to: seat, targetId: null, worth: 3, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.positioning' };
   if (m && missionLive(m) && m.guns.includes(u.id)) {
     if (u.fireOrder) u.targetId = null; else selectTarget(world, u, null);
     return { kind: 'fight', by: 'groupFires.mission', to: null, targetId: u.targetId, worth: 2, endsOn: ['jobDone', 'taskChanged', 'shelled'], status: set ? 'status.barrage' : 'status.settingUp' };

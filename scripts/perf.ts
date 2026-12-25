@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
 import { createMatch, step } from '../src/sim/sim';
 import { NavGrid } from '../src/sim/nav';
+import { groupOf, groupsOf } from '../src/sim/groups/battleGroups';
 import { populationCap } from '../src/sim/production';
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
 const mapId = (process.argv[2] ?? 'four_cities') as 'four_cities' | 'generated';
@@ -11,7 +12,6 @@ const mapSize = process.env.SIZE === 'large' ? 'large' : 'medium';
 const m = createMatch(data, { mapId, mapSize, factions: 4, infoMode: 'open', seed: Number(process.argv[4] ?? 7), difficulty: 'normal', playerSlot: 0, spectate: true });
 const w = m.world;
 const t0 = performance.now();
-let last = performance.now();
 const stuckMap = new Map<number, { x: number; z: number; t: number }>();
 import { Ground } from '../src/sim/terrain';
 let lastBuilds = 0;
@@ -24,14 +24,13 @@ for (let i = 0; i < 20 * secs; i++) {
   step(m); w.fx.length = 0;
   tickMs[i] = performance.now() - ts;
   if (i % WINDOW === WINDOW - 1) {
-    const now = performance.now();
     let winMs = 0;
     for (let k = i - WINDOW + 1; k <= i; k++) winMs += tickMs[k];
     const held = w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join('/');
     const inc = w.factions.map((f) => `${Math.round(f.incomeP)}p${Math.round(f.incomeM)}m`).join(' ');
     const arty = w.log.filter((l) => l.key === 'log.unitLost' && (l.params.unit === 'howitzer' || l.params.unit === 'mortar')).length;
     const spear = w.log.filter((l) => l.key === 'log.spearhead').length;
-    const modes = w.factions.map((f) => f.fronts.map((s) => s.mode[0]).join('')).join(' ');
+    const modes = w.factions.map((f) => groupsOf(w, f.id).map((g) => (g.task?.kind ?? '-')[0]).join('')).join(' ');
     let stuck = 0, stuckFord = 0, stuckWater = 0;
     for (const u of w.units.values()) {
       if (u.fixed || u.hp <= 0) continue;
@@ -48,11 +47,10 @@ for (let i = 0; i < 20 * secs; i++) {
     const bridges = w.forts.filter((x) => x.kind === 'pontoon').map((x) => Math.round(x.progress * 100)).join(',');
     const all = [...w.units.values()].filter((u) => !u.fixed && u.hp > 0);
     const crowd = all.reduce((a, u) => a + w.spatial.query(u.pos.x, u.pos.z, 30).filter((o) => o.owner === u.owner).length - 1, 0) / Math.max(1, all.length);
-    const raidN = all.filter((u) => u.opRole === 'raid').length, guardN = all.filter((u) => u.opRole === 'rearguard').length;
+    const raidN = all.filter((u) => groupOf(w, u)?.task?.kind === 'raid').length, guardN = all.filter((u) => groupOf(w, u)?.task?.kind === 'block').length;
     const raids = w.log.filter((l) => l.key === 'log.raidLaunched').length;
     const trucksLost = w.log.filter((l) => l.key === 'log.unitLost' && l.params.unit === 'supply_truck').length;
     console.log(`t=${Math.round(w.time)}s units ${w.units.size} ${(winMs / WINDOW).toFixed(2)}ms/tick ${(winMs * 1000 / WINDOW / Math.max(1, w.units.size)).toFixed(2)}us/unit ff ${((NavGrid.builds - lastBuilds) / (WINDOW / 20)).toFixed(2)}/s held ${held} inc ${inc} lost ${w.factions.map((f) => f.lostUnits).join('/')} R ${w.factions.map((f) => Math.round(f.resolve)).join('/')} pop ${w.factions.map((f) => f.popPresent + '+' + f.popReserved).join('/')} stock ${w.factions.map((f) => Math.round(f.p) + '|' + Math.round(f.m)).join(' ')} artyLost ${arty} trucksLost ${trucksLost} raids ${raids} onRaid ${raidN} guards ${guardN} crowd ${crowd.toFixed(1)} stuck ${stuck}(ford ${stuckFord} water ${stuckWater}) pontoons [${bridges}] popCap ${w.factions.map((f) => populationCap(w, f)).join('/')} spear ${spear} modes ${modes}`);
-    last = now;
     lastBuilds = NavGrid.builds;
   }
 }

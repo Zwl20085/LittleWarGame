@@ -4,17 +4,14 @@ import { createMatch } from '../src/sim/sim';
 import { extentAlong, shieldBuilding } from '../src/sim/buildings';
 import { Ground } from '../src/sim/terrain';
 import type { FrontInfo } from '../src/sim/frontai';
-import type { Front, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import { dist, headingTo, type V2 } from '../src/sim/vec';
 import { TACTICS } from '../src/sim/tacticsTable';
 import { sense } from '../src/sim/tacticsSense';
-import { useGround, inOpen } from '../src/sim/tacticsCover';
-import { burstsNear, disperse, displacement, goToGround, noteBurst } from '../src/sim/tacticsFire';
-import { grounded, groundHitMul, groundIntervalMul } from '../src/sim/tacticsHooks';
-import { atHoldsFire, avoidTank, faceThreat, fieldOfFire, mgPost, standoff, tankHalt } from '../src/sim/tacticsThreat';
+import { burstsNear, disperse, displacement, noteBurst } from '../src/sim/tacticsFire';
+import { atHoldsFire, avoidTank, faceThreat, standoff, tankHalt } from '../src/sim/tacticsThreat';
 import { commitFire, targetBias, VETO } from '../src/sim/tacticsTarget';
-import { fallBack, losing, regroup, routPoint, startRegroup } from '../src/sim/tacticsFallback';
-import { tacticalAssault } from '../src/sim/tacticsUnit';
+import { losing, regroup, routPoint, startRegroup } from '../src/sim/tacticsFallback';
 import { heightAdvantageAt } from '../src/sim/tacticsHeight';
 
 const data = loadGameData();
@@ -53,9 +50,8 @@ function place(u: Unit, p: V2): Unit {
   w.spatial.rebuild(mine);
   return u;
 }
-const spawn = (owner: number, id: string, p: V2): Unit => place(w.spawnUnit(owner, id, p, 0), p);
+const spawn = (owner: number, id: string, p: V2): Unit => place(w.spawnUnit(owner, id, p), p);
 const shoot = (u: Unit, supp = 0): void => { u.lastSuppressedAt = w.time - 0.5; u.suppression = supp; };
-const front = (over: Partial<Front> = {}): Front => ({ ...w.factions[0].fronts[0], slots: {}, posture: 'hold', ...over } as Front);
 /** Fake enemy-distance grid: every point `d` metres from enemy ground. */
 const fakeFrontInfo = (f: number, d: number): void => {
   w.frontInfo[f] = { cells: [], enemyDist: new Float32Array([d]), nx: 1, nz: 1, cell: 1e6 } as FrontInfo;
@@ -85,61 +81,7 @@ describe('5.1 tactics: senses contact', () => {
   });
 });
 
-describe('5.1 tactics 1: use of ground', () => {
-  it('a squad in contact in the open moves to the lee wall of the house, then holds and fires from it', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    spawn(1, 'mg', enemySpot);
-    expect(inOpen(w, sq)).toBe(true);
-    const sn = sense(w, sq);
-    const ctx = { sense: sn, threat: { ...sn.threat }, slot: null, assault: false };
-    expect(useGround(w, sq, ctx)).toBe(true);
-    expect(sq.status).toBe('status.toCover');
-    expect(sq.dest).not.toBeNull();
-    const spot = sq.dest!;
-    expect(dist(spot, sq.pos)).toBeLessThanOrEqual(TACTICS.coverReachM);
-    // A lee wall: some building stands between the spot and the enemy.
-    expect(shieldBuilding(w, spot, enemySpot)).toBeGreaterThanOrEqual(0);
-    // At the wall, under fire: it stops there and fights from cover.
-    place(sq, spot);
-    shoot(sq, 5);
-    const sn2 = sense(w, sq);
-    expect(useGround(w, sq, { sense: sn2, threat: { ...sn2.threat }, slot: null, assault: false })).toBe(true);
-    expect(sq.status).toBe('status.engagingFromCover');
-    expect(sq.dest).toBeNull();
-  });
-  it('out of contact the use of ground does nothing', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    spawn(1, 'mg', { x: openSpot.x - ux * 700, z: openSpot.z - uz * 700 });
-    const sn = sense(w, sq);
-    expect(useGround(w, sq, { sense: sn, threat: { ...sn.threat }, slot: null, assault: false })).toBe(false);
-  });
-});
-
 describe('5.1 tactics 2: reaction to fire', () => {
-  it('goes to ground under fire: harder to hit, slower fire, stays flat when no cover is close', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    spawn(1, 'mg', enemySpot);
-    shoot(sq, TACTICS.groundSuppression + 5);
-    sq.moraleState = 'pinned'; // pinned: only cover within TACTICS.crawlPinnedM draws it (the house wall is ~30 m off)
-    const sn = sense(w, sq);
-    expect(goToGround(w, sq, sn, sn.threat)).toBe(true);
-    expect(grounded(w, sq)).toBe(true);
-    expect(groundHitMul(w, sq)).toBe(TACTICS.groundHitMul);
-    expect(groundIntervalMul(w, sq)).toBe(TACTICS.groundIntervalMul);
-    expect(sq.status).toBe('status.suppressed');
-    // Moving units are not grounded; and the state lapses after groundHoldS.
-    sq.moving = true;
-    expect(groundHitMul(w, sq)).toBe(1);
-    sq.moving = false;
-    sq.groundUntil = w.time - 0.1;
-    expect(grounded(w, sq)).toBe(false);
-  });
-  it('light suppression alone does not send a squad to ground', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    shoot(sq, TACTICS.groundSuppression - 5);
-    const sn = sense(w, sq);
-    expect(goToGround(w, sq, sn, sn.threat)).toBe(false);
-  });
   it('disperses out of a beaten zone', () => {
     const sq = spawn(0, 'infantry', openSpot);
     const c = { x: openSpot.x + 8, z: openSpot.z + 4 };
@@ -187,14 +129,6 @@ describe('5.1 tactics 3: threat-matched response', () => {
     tank.heading = headingTo(tank.pos, at.pos);
     place(tank, { x: openSpot.x - ux * range * 0.5, z: openSpot.z - uz * range * 0.5 });
     expect(atHoldsFire(at, tank, true)).toBe(false);
-  });
-  it('an MG post is the candidate with the best field of fire', () => {
-    const mg = spawn(0, 'mg', openSpot);
-    const want = openSpot;
-    const p = mgPost(w, mg, want, enemySpot);
-    const range = mg.primary!.range;
-    expect(fieldOfFire(w, p, enemySpot, range)).toBeGreaterThanOrEqual(fieldOfFire(w, want, enemySpot, range) - 0.05);
-    expect(dist(p, want)).toBeLessThanOrEqual(TACTICS.mgPostSpanM + 1);
   });
   it('a tank halts to fire when it outranges the target, turns its front to the threat', () => {
     const tank = spawn(0, 'medium_tank', openSpot);
@@ -273,32 +207,6 @@ describe('5.1 tactics 4: target choice', () => {
 });
 
 describe('5.1 tactics 5: self-preservation', () => {
-  it('a hurt squad outweighed under fire falls back one bound away from the enemy', () => {
-    fakeFrontInfo(0, 100);
-    const sq = spawn(0, 'infantry', openSpot);
-    sq.hp = sq.def.maxHp * 0.4;
-    shoot(sq, 10);
-    for (let i = 0; i < 4; i++) spawn(1, 'infantry', { x: openSpot.x - ux * 100 + i * 8, z: openSpot.z - uz * 100 });
-    const sn = sense(w, sq);
-    expect(losing(w, sq, sn)).toBe(true);
-    const threat = { ...sn.threat };
-    const home = w.hqPos(0);
-    expect(fallBack(w, sq, front(), sn, threat, home)).toBe(true);
-    expect(sq.status).toBe('status.fallingBackBound');
-    expect(dist(sq.dest!, threat)).toBeGreaterThan(dist(sq.pos, threat) + 30);
-    expect(dist(sq.dest!, sq.pos)).toBeLessThan(TACTICS.fallbackBoundM + TACTICS.fallbackCoverR + 41);
-  });
-  it('a binding order holds the line: no fall-back', () => {
-    fakeFrontInfo(0, 100);
-    const sq = spawn(0, 'infantry', openSpot);
-    sq.hp = sq.def.maxHp * 0.4;
-    shoot(sq, 10);
-    for (let i = 0; i < 4; i++) spawn(1, 'infantry', { x: openSpot.x - ux * 100 + i * 8, z: openSpot.z - uz * 100 });
-    const s0 = front();
-    const bound = { ...s0, order: { ...s0.order, kind: 'defend', manual: true } } as Front;
-    const sn = sense(w, sq);
-    expect(fallBack(w, sq, bound, sn, { ...sn.threat }, w.hqPos(0))).toBe(false);
-  });
   it('a fresh squad with friends around does not fall back', () => {
     fakeFrontInfo(0, 100);
     const sq = spawn(0, 'infantry', openSpot);
@@ -325,19 +233,6 @@ describe('5.1 tactics 5: self-preservation', () => {
   });
 });
 
-describe('5.1 tactics: executor order', () => {
-  it('tacticalAssault sends a squad in contact in the open to cover', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    spawn(1, 'mg', enemySpot);
-    expect(tacticalAssault(w, sq, front(), null)).toBe(true);
-    expect(sq.status).toBe('status.toCover');
-  });
-  it('tacticalAssault leaves a squad with no contact to its normal task', () => {
-    const sq = spawn(0, 'infantry', openSpot);
-    expect(tacticalAssault(w, sq, front(), null)).toBe(false);
-  });
-});
-
 describe('5.1 tactics 6: march vs deployed', () => {
   it('deploys in contact, hands back to automatic out of contact', async () => {
     const { applyPosture } = await import('../src/sim/tacticsMarch');
@@ -352,36 +247,13 @@ describe('5.1 tactics 6: march vs deployed', () => {
 });
 
 describe('5.1 tactics: MOVEMENT spacing and march posture', () => {
-  it('a slotted squad looks for cover within half its formation gap; a spot next to another squad is taken', async () => {
-    const { slotLeash, spotTaken } = await import('../src/sim/tacticsCover');
-    const { formationOf } = await import('../src/sim/formationTable');
+  it('a cover spot next to another squad is taken', async () => {
+    const { spotTaken } = await import('../src/sim/tacticsCover');
     const sq = spawn(0, 'infantry', openSpot);
-    expect(slotLeash(sq)).toBeLessThanOrEqual(formationOf(sq).minGapM / 2);
     const p = { x: openSpot.x + 40, z: openSpot.z };
     expect(spotTaken(w, sq, p)).toBe(false);
     spawn(0, 'infantry', { x: p.x + 3, z: p.z });
     expect(spotTaken(w, sq, p)).toBe(true);
-  });
-  it('op-group goal slots are spaced by the formation table, not stacked on one point', async () => {
-    const { groupSlot } = await import('../src/sim/tacticsGroup');
-    const { formationOf } = await import('../src/sim/formationTable');
-    const goal = { x: openSpot.x - ux * 60, z: openSpot.z - uz * 60 };
-    const squads = [0, 1, 2, 3, 4, 5].map((i) => spawn(0, 'infantry', { x: openSpot.x + i * 4, z: openSpot.z + 200 }));
-    for (const s of squads) s.spearhead = 'probe';
-    const pts = squads.map((s) => groupSlot(w, s, 's:probe', goal, (o) => o.spearhead === 'probe'));
-    const gap = formationOf(squads[0]).minGapM;
-    const { DISPERSE } = await import('../src/sim/formationTable');
-    // MOVEMENT's spacing pass: the full formation gap, its town floor only where both slots stand on town ground
-    // (5.1 fix: a slot moved out of a town onto open ground kept the town floor, 12 m apart on open ground).
-    const inTown = (p: V2): boolean => t.groundAt(p.x, p.z) === Ground.Town;
-    let close = 0;
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        const need = inTown(pts[i]) && inTown(pts[j]) ? gap * DISPERSE.townGapShare : gap;
-        if (dist(pts[i], pts[j]) < need - 1e-6) close++;
-      }
-    }
-    expect(close).toBe(0);
   });
   it('an administrative move marches when enemy ground is far, automatic when it is near', async () => {
     const { marchIfSafe } = await import('../src/sim/tacticsMarch');
@@ -418,20 +290,6 @@ describe('5.1 tactics follow-ups: binding attack vs tanks, high ground', () => {
     return best;
   })();
 
-  it('height advantage is positive on a hill top and the observation search finds a height near it', async () => {
-    const { heightAdvantageAt, bestObservationSpot, observationPost } = await import('../src/sim/tacticsHeight');
-    expect(hill.a).toBeGreaterThan(TACTICS.obsMinAdvantageM);
-    const near = { x: hill.x + 40, z: hill.z };
-    const s = bestObservationSpot(w, near, 60);
-    expect(s.advantage).toBeGreaterThanOrEqual(heightAdvantageAt(w, near.x, near.z));
-    expect(dist(s, near)).toBeLessThanOrEqual(60 + 1e-6);
-    // Deterministic: same answer twice.
-    expect(bestObservationSpot(w, near, 60)).toEqual(s);
-    const how = spawn(0, 'howitzer', near);
-    const p = observationPost(w, how, near, TACTICS.gunObsLeashM);
-    expect(heightAdvantageAt(w, p.x, p.z)).toBeGreaterThanOrEqual(heightAdvantageAt(w, near.x, near.z));
-  });
-
   it('a reverse-slope spot is masked from the threat by a crest', async () => {
     const { reverseSlope, reverseSlopeSpot } = await import('../src/sim/tacticsHeight');
     // Threat far to the west of the hill; on the east (lee) flank some spot lies behind the crest.
@@ -459,10 +317,10 @@ describe('5.1 tactics: targets known beyond own vision (fog, lower base vision)'
       u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z; u.y = fw.terrain.heightAt(p.x, p.z); u.moving = false;
       return u;
     };
-    const tank = put(fw.spawnUnit(0, 'medium_tank', openSpot, 0), openSpot);
+    const tank = put(fw.spawnUnit(0, 'medium_tank', openSpot), openSpot);
     const { sightLine } = await import('../src/sim/buildings');
     const { muzzleHeight, centerHeight } = await import('../src/sim/combat');
-    const foe = fw.spawnUnit(1, 'infantry', openSpot, 0);
+    const foe = fw.spawnUnit(1, 'infantry', openSpot);
     // A bearing with a clear line of sight at 180 m (the fixture house stands on one side).
     let clear = false;
     for (let i = 0; i < 16 && !clear; i++) {
@@ -489,42 +347,7 @@ describe('5.1 tactics: targets known beyond own vision (fog, lower base vision)'
   });
 });
 
-describe('5.1 tactics: anti-crowding (garrison posts, cover spots)', () => {
-  it('a town garrison spreads its posts instead of standing on one point', async () => {
-    const { thinkGarrison } = await import('../src/sim/command');
-    const o = w.objectives.find((x) => x.kind === 'city' || x.kind === 'town');
-    expect(o).toBeDefined();
-    const posts: V2[] = [];
-    for (let i = 0; i < 8; i++) {
-      const sq = spawn(0, 'infantry', { x: o!.pos.x + 300, z: o!.pos.z });
-      sq.opRole = 'garrison';
-      sq.opObjective = o!.id;
-      sq.opTarget = null;
-      thinkGarrison(w, sq);
-      expect(sq.opTarget).not.toBeNull();
-      posts.push(sq.opTarget!);
-      place(sq, sq.opTarget!); // arrived: the next squad spreads from it
-    }
-    let min = Infinity;
-    for (let i = 0; i < posts.length; i++) for (let j = i + 1; j < posts.length; j++) min = Math.min(min, dist(posts[i], posts[j]));
-    // Half the infantry gap on town ground (11 m), a metre of slack for snapping.
-    expect(min).toBeGreaterThanOrEqual(10);
-  });
-  it('two squads in contact do not choose the same cover spot', async () => {
-    const { coverGap } = await import('../src/sim/tacticsCover');
-    const a = spawn(0, 'infantry', openSpot);
-    const b2 = spawn(0, 'infantry', { x: openSpot.x + 30 * -uz, z: openSpot.z + 30 * ux });
-    spawn(1, 'mg', enemySpot);
-    const go = (u: Unit): V2 | null => {
-      const sn = sense(w, u);
-      return useGround(w, u, { sense: sn, threat: { ...sn.threat }, slot: null, assault: false }) ? u.dest : null;
-    };
-    const pa = go(a);
-    expect(pa).not.toBeNull();
-    const pb = go(b2);
-    expect(pb).not.toBeNull();
-    if (pb) expect(dist(pa!, pb)).toBeGreaterThanOrEqual(coverGap(w, b2, pb) - 1e-6);
-  });
+describe('5.1 tactics: anti-crowding (cover spots)', () => {
   it('shelled squads take different wall spots of a building (cover gap)', async () => {
     const { noteShellBurst, takeShelter } = await import('../src/sim/shelter');
     const { coverGap } = await import('../src/sim/tacticsCover');

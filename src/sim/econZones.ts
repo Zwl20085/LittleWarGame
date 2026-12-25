@@ -2,11 +2,10 @@ import type { EconZoneLevelDef, EconZoneRules } from '../data/types';
 import { demolisher, econRules } from './econ';
 import { trySpend } from './economy';
 import { enemyDistance } from './frontai';
-import { freeHand, isLabourSite } from './fortplans';
 import { moveTo, stop } from './movement';
 import { ringSupported } from './capitalDefence';
 import { armyScale, placeOwner } from './settlements';
-import { assignJob, enemyNear, jobOf, STRUCT } from './structures';
+import { enemyNear, STRUCT } from './structures';
 import { Ground } from './terrain';
 import type { Faction, Unit, V3 } from './types';
 import { dist, type V2 } from './vec';
@@ -46,8 +45,6 @@ export const ZONES = {
   workRadiusM: 16,
   /** …standing this far from it (between the sheds). */
   standM: 10,
-  /** Engineers are called from this far (farther ones would walk for many minutes; the HQ queues new ones instead). */
-  poolR: 1000,
   /** Road links are re-checked this often (s). */
   linkEveryS: 10,
   /**
@@ -55,9 +52,7 @@ export const ZONES = {
    * `rifleR` help at `rifleRate` (as they dig trenches, fortplans.canDig) — the HQ's engineers are
    * mostly far off at the fronts, and a walk of a kilometre or more took them 6–10 min (lab).
    */
-  rifleR: 700,
   rifleRate: 0.5,
-  rifles: 2,
   /** Footprint (m) a blast must reach. */
   footprintM: 14,
 } as const;
@@ -397,52 +392,6 @@ export function damageZonesAt(world: World, at: V3, radius: number, damage: numb
 export const zoneSitesWaiting = (world: World, f: Faction): number => world.econZones.filter((z) => z.owner === f.id && !z.ruined && z.progress < 1).length;
 
 const zoneWorker = (u: Unit): boolean => u.def.id === 'engineer' || u.def.id === 'infantry';
-
-/** Keep `builders` free engineers (and `rifles` nearby riflemen) on every open zone job of `f`, nearest first. */
-export function planZoneJobs(world: World, f: Faction): void {
-  const r = zoneRules(world);
-  if (!r || !f.alive) return;
-  for (const z of world.econZones) {
-    if (z.owner !== f.id || z.ruined || z.progress >= 1 || enemyNear(world, f.id, z.pos, STRUCT.noBuildEnemyM)) continue;
-    // 5.1: a quiet rear site is built by labour (fortplans.labourStep), not by engineers.
-    if (isLabourSite(world, z)) continue;
-    const eng: Unit[] = [];
-    const rif: Unit[] = [];
-    for (const u of world.unitsOf(f.id)) {
-      if (!freeHand(f, u, world)) continue;
-      const d = dist(u.pos, z.pos);
-      if (u.def.id === 'engineer' && d < ZONES.poolR) eng.push(u);
-      else if (u.def.id === 'infantry' && d < ZONES.rifleR && quietLine(f, u)) rif.push(u);
-    }
-    staff(world, z, eng, r.builders);
-    staff(world, z, rif, ZONES.rifles);
-  }
-}
-
-/** A rifle squad of a front that is not attacking, or of the capital garrison. */
-function quietLine(f: Faction, u: Unit): boolean {
-  if (u.opRole === 'garrison') return true;
-  const s = f.fronts.find((x) => x.id === u.frontId);
-  return !!s && s.posture !== 'assault' && s.opPhase === '';
-}
-
-/** Renew the units already on `z` and fill up to `want` from `cands` (nearest first). */
-function staff(world: World, z: EconZone, cands: Unit[], want: number): void {
-  cands.sort((a, b) => dist(a.pos, z.pos) - dist(b.pos, z.pos) || a.id - b.id);
-  let have = 0;
-  for (const u of cands) {
-    if (jobOf(world, u) === z.id) {
-      assignJob(world, u, z);
-      have++;
-    }
-  }
-  for (const u of cands) {
-    if (have >= want) break;
-    if (jobOf(world, u) !== null) continue;
-    assignJob(world, u, z);
-    have++;
-  }
-}
 
 /** Counts for UI / soak / labs. */
 export function zoneCounts(world: World, f: number): { zones: number; levels: number; sites: number; ruins: number; linked: number } {

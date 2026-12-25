@@ -1,8 +1,7 @@
 import { FIELDWORKS_TABLE } from './fieldworksTable';
 import { traceTrenchLine } from './trenchLine';
 import { worldLineProbe } from './trenchProbe';
-import { trySpend } from './economy';
-import type { Faction, Fort, Unit } from './types';
+import type { Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
 import { segDist, WORKS } from './works';
 import type { World } from './world';
@@ -39,16 +38,6 @@ export const noBuildEnemyMFor = (world: World, fort: Fort | null, otherM: number
 /** How far from its line slot a rifle squad may dig a dig-in bay (m). */
 export const digSlotReachM = (): number => T.digIn.slotReachBays * T.bayM;
 
-/**
- * 5.1: may `u` dig the dig-in bay `fort`? Engineers roam; a rifle squad only a bay within
- * digSlotReachM of its line slot, and (`taking` a new bay) only once it stands at that slot.
- */
-export function digsFromSlot(u: Unit, slot: V2 | undefined, fort: Fort, taking: boolean): boolean {
-  if (u.def.id === 'engineer') return true;
-  if (!slot || dist(fort.pos, slot) > digSlotReachM()) return false;
-  return !taking || dist(u.pos, slot) <= T.digIn.slotArriveM;
-}
-
 /** Digging rate multiplier for the digger's morale (FIELDWORKS_TABLE.digMorale). */
 export const digMoraleMul = (u: Unit): number => (u.routing ? 0 : T.digMorale[u.moraleState]);
 
@@ -84,29 +73,6 @@ export function addBay(world: World, owner: number, a: V2, b: V2, facing: number
   const fort = newBay(world, owner, a, b, facing);
   world.forts.push(fort);
   return fort;
-}
-
-const tracedAt = new WeakMap<Faction, number>();
-
-/**
- * 5.1 replacement for `works.startLine(…, 'trench', …)`: a traced trench line `lengthM` long
- * centred on `c`, square to `facing`, as bays (cost and pacing as startLine: paid in P now, one
- * new line per faction every `WORKS.startEverySeconds`, none within 0.7 × length of another
- * standing trench). Returns the centre bay (truthy like startLine's fort) or null.
- */
-export function startTracedLine(world: World, f: Faction, c: V2, facing: number, lengthM: number = WORKS.trench.length): Fort | null {
-  if (world.time - (tracedAt.get(f) ?? -1e9) < WORKS.startEverySeconds) return null;
-  for (const w of world.forts) if (w.hp > 0 && (w.kind === 'trench' || w.kind === 'sandbag') && dist(w.pos, c) < lengthM * 0.7) return null;
-  const ax = -Math.sin(facing) * (lengthM / 2);
-  const az = Math.cos(facing) * (lengthM / 2);
-  const runs = traceOnWorld(world, { x: c.x - ax, z: c.z - az }, { x: c.x + ax, z: c.z + az }, facing);
-  const bays = runs.flatMap((r) => r.slice(1).map((e, i) => [r[i], e] as const));
-  if (bays.length === 0) return null;
-  const cost = bays.reduce((sum, [a, b]) => sum + bayCostP(world, a, b), 0);
-  if (f.p < cost || !trySpend(f, cost, 0).ok) return null;
-  tracedAt.set(f, world.time);
-  const forts = bays.map(([a, b]) => addBay(world, f.id, a, b, facing));
-  return forts.reduce((best, x) => (dist(x.pos, c) < dist(best.pos, c) ? x : best));
 }
 
 /** Seconds of one rifleman's digging for this bay. */

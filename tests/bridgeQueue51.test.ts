@@ -41,7 +41,7 @@ function share(u: Unit): number {
 /** A moving infantry squad at `along` m before the deck centre (east bank) and `across` m to the side, heading over the deck. */
 function squad(along: number, across: number, heading = WEST): Unit {
   const p = { x: deck.x - Math.cos(WEST) * along - Math.sin(WEST) * across, z: deck.z - Math.sin(WEST) * along + Math.cos(WEST) * across };
-  const u = world.spawnUnit(0, 'infantry', p, world.factions[0].mainFront);
+  const u = world.spawnUnit(0, 'infantry', p);
   u.pos = { x: p.x, z: p.z };
   u.heading = heading;
   u.path = [{ x: p.x + Math.cos(heading) * 300, z: p.z + Math.sin(heading) * 300 }];
@@ -89,7 +89,7 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
     a.hp = 0;
     world.removeDead();
     const lead = squad(90, 0, along);
-    const b = world.spawnUnit(0, 'infantry', p, world.factions[0].mainFront);
+    const b = world.spawnUnit(0, 'infantry', p);
     b.pos = { ...p };
     b.heading = along;
     b.path = [{ x: p.x + Math.cos(along) * 300, z: p.z + Math.sin(along) * 300 }];
@@ -122,7 +122,7 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
       const units: Unit[] = [];
       for (let k = 0; k < 24; k++) {
         const q: V2 = { x: deck.x - Math.cos(WEST) * (90 + Math.floor(k / 4) * 16) + (k % 4) * 10, z: deck.z - Math.sin(WEST) * (90 + Math.floor(k / 4) * 16) };
-        units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(q, 30)!, world.factions[0].mainFront));
+        units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(q, 30)!));
       }
       world.spatial.rebuild(world.aliveUnits);
       for (const u of units) moveTo(world, u, goal, true);

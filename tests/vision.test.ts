@@ -57,7 +57,7 @@ function clearWorld(w: World): void {
 }
 
 function put(w: World, owner: number, id: string, p: V2): Unit {
-  const u = w.spawnUnit(owner, id, p, 0);
+  const u = w.spawnUnit(owner, id, p);
   u.y = w.terrain.heightAt(p.x, p.z);
   u.lastFiredAt = -1e9;
   w.spatial.rebuild(w.aliveUnits);

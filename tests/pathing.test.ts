@@ -52,7 +52,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     for (let z = 100; z < t.depth - 100 && !water; z += 16) for (let x = 100; x < t.width - 100 && !water; x += 16) if (t.groundAt(x, z) === Ground.Water && t.groundAt(Math.round(x / 8) * 8, Math.round(z / 8) * 8) === Ground.Water && t.groundAt(x + 28, z) !== Ground.Water) water = { x, z };
     expect(water).not.toBeNull();
     expect(nav.regionAt(water!)).toBe(0);
-    const truck = world.spawnUnit(0, 'supply_truck', a, world.factions[0].mainFront);
+    const truck = world.spawnUnit(0, 'supply_truck', a);
     const region = nav.regionFrom(truck.pos);
     const snapped = nav.reachableNear(water!, region, 48);
     if (snapped) {
@@ -63,7 +63,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
   });
 
   it('moves goals in another pocket onto the unit\'s connected ground', () => {
-    const gun = world.spawnUnit(0, 'mortar', world.cityOf(0).exit, world.factions[0].mainFront);
+    const gun = world.spawnUnit(0, 'mortar', world.cityOf(0).exit);
     const nav = world.navFor(gun);
     const region = nav.regionFrom(gun.pos);
     // Any blocked cell near the exit: the destination must come back on the gun's region.
@@ -79,7 +79,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
   });
 
   it('walks out of a closed yard between two houses (seed 7 town, 1567,3099)', () => {
-    const u = world.spawnUnit(0, 'infantry', { x: 1569, z: 3099 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { x: 1569, z: 3099 });
     expect(t.buildingH(u.pos.x, u.pos.z)).toBe(0);
     const start = { ...u.pos };
     walk(u, { x: 1421, z: 2931 }, 90);
@@ -88,7 +88,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
   });
 
   it('walks out of a yard on an open 8 m cell (seed 7, 2107,3247)', () => {
-    const u = world.spawnUnit(0, 'infantry', { x: 2107, z: 3247 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { x: 2107, z: 3247 });
     const start = { ...u.pos };
     walk(u, { x: 1550, z: 3184 }, 90);
     expect(dist(u.pos, start)).toBeGreaterThan(40);
@@ -98,7 +98,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
   it('turns round at a detour corner without drifting back into the wall (seed 7, 3118,2020)', () => {
     // The state the 2.2 soak caught: a detour corner north of the unit, then a leg south that
     // clips the corner of the house east of it by a few decimetres.
-    const u = world.spawnUnit(0, 'infantry', { x: 3118.2, z: 2019.5 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { x: 3118.2, z: 2019.5 });
     u.dest = { x: 3197, z: 1989 };
     u.path = [{ x: 3118, z: 2026 }, { x: 3120, z: 2008 }, { x: 3176, z: 2000 }, { x: 3192, z: 2000 }, { x: 3197, z: 1989 }];
     u.pathIdx = 0;
@@ -114,7 +114,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
   });
 
   it('finishes a detour round a steep bank instead of looping on it (seed 7, 2276,2215)', () => {
-    const u = world.spawnUnit(0, 'infantry', { x: 2276, z: 2215.1 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { x: 2276, z: 2215.1 });
     const start = { ...u.pos };
     walk(u, { x: 1881, z: 2548 }, 90);
     expect(u.path.length).toBeLessThan(60);
@@ -138,7 +138,7 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
-    const u = world.spawnUnit(0, 'mortar', { x: 2206, z: 2833 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'mortar', { x: 2206, z: 2833 });
     moveTo(world, u, { x: 2239, z: 2871 }, true);
     expect(u.pathFailed).toBe(false);
     expect(u.path.length).toBeGreaterThan(0);
@@ -148,7 +148,7 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('gets a truck standing in the closed cell back onto open ground', () => {
-    const u = world.spawnUnit(0, 'supply_truck', { x: 610, z: 2102 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'supply_truck', { x: 610, z: 2102 });
     moveTo(world, u, { x: 441, z: 1476 }, true);
     const start = { ...u.pos };
     for (let i = 0; i < 40 * world.tickHz; i++) {

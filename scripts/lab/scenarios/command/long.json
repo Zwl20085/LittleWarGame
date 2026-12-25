@@ -1,9 +1,0 @@
-[
-  {"id": "line-equal-long", "note": "line-equal-war for 480 s: does the war move once the main efforts have had time to form, go in and carry on (places taken, depth)? Not in the default groups: one scenario a command", "map": "open", "durationS": 480, "midWar": true, "budgetS": 30, "expect": {"offMap": [0, 0]},
-   "armies": [{"side": 0, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
-              {"side": 1, "units": {"infantry": 60, "mg": 10, "medium_tank": 6, "mortar": 4}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}}]},
-  {"id": "line-3to1-depth", "note": "west has three times east's army (120 against 40) and east stands in depth: a forward line of 30 and a second position of 10 some 450 m behind it, on the way to its capital. Does a bold main effort go faster and deeper (places, deepest metre)? Not in the default groups", "map": "open", "durationS": 300, "midWar": true, "budgetS": 30, "expect": {"offMap": [0, 0]},
-   "armies": [{"side": 0, "units": {"infantry": 90, "mg": 14, "medium_tank": 10, "mortar": 6}, "shape": "line", "lengthM": 1360, "at": {"x": -200, "z": 0}},
-              {"side": 1, "units": {"infantry": 22, "mg": 4, "medium_tank": 2, "mortar": 2}, "shape": "line", "lengthM": 1360, "at": {"x": 200, "z": 0}},
-              {"side": 1, "units": {"infantry": 8, "mg": 2}, "shape": "line", "lengthM": 700, "at": {"x": 650, "z": 0}}]}
-]

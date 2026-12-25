@@ -1,3 +1,4 @@
+import { sameGroup } from './groups/contracts';
 import { COLUMN, FORMATION, MARCH_FILES, formationKindOf } from './formationTable';
 import type { NavGrid } from './nav';
 import { Ground } from './terrain';
@@ -43,7 +44,7 @@ function groupRank(world: World, u: Unit, dest: V2): { n: number; rank: number }
     const o = near[i];
     if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || formationKindOf(o) !== kind) continue;
     const sameGoal = o.dest !== null && (o.dest.x - dest.x) ** 2 + (o.dest.z - dest.z) ** 2 < r2;
-    if (!sameGoal && o.frontId !== u.frontId) continue;
+    if (!sameGoal && !sameGroup(o, u)) continue;
     n++;
     if (o.id < u.id) rank++;
   }

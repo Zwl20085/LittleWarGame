@@ -363,7 +363,7 @@ medium 7 / 11 and large 7 / 11 (final 7929a422, 3d7bcabd, f25d66ed, ac74c582).
 A first version expanded directly on the chunked storage. An in-process A/B showed 205–290 vs
 151–207 ns per settled cell (30–40 % slower), so expansion now always runs dense.
 
-**Infiltration lab** (`scripts/lab30/infiltration.ts --variants on`, 12 min + 10 min, 48 scripted
+**Infiltration lab** (`scripts/lab30/infiltration.ts --variants on`, removed on 2026-12-25, 12 min + 10 min, 48 scripted
 infiltrators per run). Open: seeds 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61; fog:
 the first nine. The hunts run all game, so the wars diverge before the launch and the rows are not
 paired by seed. Groups get through all or nothing, so per-seed outcomes are lumpy.

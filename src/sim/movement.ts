@@ -28,7 +28,7 @@ import { GOAL, MOVE_CONTRACT_AB, type WaitCause } from './goalTable';
 import { reachableDest } from './reachableDest';
 import { completeTail, TAIL_SEARCH_M } from './routeTail';
 import { standPoint, type StandOpts } from './standPoint';
-import { BRIDGE_CHOICE, BRIDGE_REQUEUE_AB, chooseBridge, corridorVia, heldBridgeVia, rechooseBridge } from './corridor';
+import { BRIDGE_CHOICE, chooseBridge, heldBridgeVia, rechooseBridge } from './corridor';
 import { arbiterHeld, arbiterTick, atCrossing, atDoor, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
 import { notePush, rideSpeedShare, TOW, tows, towStep } from './tow';
@@ -70,7 +70,7 @@ export function moveTo(world: World, u: Unit, dest: V2, force = false, opts?: St
   if (leg) dest = leg.to;
   // A held deck (corridor.chooseBridge, or a queue re-choice) comes before the front's lane via: the
   // river is crossed first, then the lane resumes (the hold ends on the goal's side of the deck).
-  const via = leg ? null : BRIDGE_REQUEUE_AB.on ? (heldBridgeVia(world, u, dest) ?? corridorVia(world, u, dest)) : (corridorVia(world, u, dest) ?? heldBridgeVia(world, u, dest));
+  const via = leg ? null : heldBridgeVia(world, u, dest);
   if (via) {
     laneVias.add(u);
     dest = via;

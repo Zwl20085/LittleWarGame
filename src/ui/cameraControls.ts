@@ -31,7 +31,7 @@ export class CameraControls {
   private readonly seenMask: SeenMask;
   private seenTimer = 0;
 
-  constructor(private readonly ctx: GameContext, private readonly expandedFront: () => number | null) {
+  constructor(private readonly ctx: GameContext) {
     this.dip = h('div', { class: 'cam-dip', 'aria-hidden': 'true' });
     // Right above the canvas: the black covers the map, never the HUD.
     ctx.renderer.renderer.domElement.after(this.dip);
@@ -61,7 +61,7 @@ export class CameraControls {
     else this.modes.setMode(m);
   }
 
-  /** F / the follow button: the first selected unit, else the expanded front card. */
+  /** F / the follow button: the first selected unit, or the battle group picked in its panel. */
   private followSelection(): void {
     if (this.modes.mode === 'follow') {
       this.modes.exit();
@@ -72,18 +72,12 @@ export class CameraControls {
     if (gid !== null && gid !== undefined && this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: gid })) return;
     const first = this.ctx.renderer.units.selected.values().next();
     if (!first.done && this.modes.follow({ kind: 'unit', id: first.value })) return;
-    const fid = this.expandedFront();
-    if (fid !== null && this.modes.follow({ kind: 'front', faction: this.ctx.playerId, id: fid })) return;
     this.ctx.toast(t('cam.noFollow'), 'info');
   }
 
   /** 6.0: follow a battle group as a body (double-click on its row in the groups list). */
   followGroup(groupId: number): void {
     if (!this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: groupId })) this.ctx.toast(t('cam.followLost'), 'warn');
-  }
-
-  followFront(frontId: number): void {
-    if (!this.modes.follow({ kind: 'front', faction: this.ctx.playerId, id: frontId })) this.ctx.toast(t('cam.followLost'), 'warn');
   }
 
   /** Key handler (input.ts runs it first); true = the key was used here. */

@@ -13,8 +13,7 @@ import { crowding, OPS } from './operations';
 import { armorSuppressionMul, blastFalloff, heTargetMul, isSupplyTruck, type ArmorFacing } from './formulas';
 import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
-import { unitFront } from './frontref';
-import { frontMoraleLossMul } from './frontTiers';
+import { moraleLossMul } from './groups/groupCommanders';
 import { noteHit } from './events';
 import { noteBuildingHit, shieldBuilding } from './buildings';
 import { noteBridgeHit } from './bridgeDamage';
@@ -79,7 +78,7 @@ export function addSuppression(world: World, u: Unit, amount: number): void {
   const before = u.suppression;
   u.suppression = Math.min(100, u.suppression + amount);
   const added = u.suppression - before;
-  u.morale = Math.max(0, u.morale - moraleSuppressionLoss(u) * added * frontMoraleLossMul(world, u));
+  u.morale = Math.max(0, u.morale - moraleSuppressionLoss(u) * added * moraleLossMul(world, u));
   u.lastSuppressedAt = world.time;
 }
 
@@ -93,7 +92,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   u.hp -= lost;
   u.lastDamagedAt = world.time;
   if (isSupplyTruck(u.def)) noteTruckHit(world, u);
-  u.morale = Math.max(0, u.morale - moraleHpLoss(u) * (lost / maxHp) * frontMoraleLossMul(world, u));
+  u.morale = Math.max(0, u.morale - moraleHpLoss(u) * (lost / maxHp) * moraleLossMul(world, u));
   recordDamage(world.stats, attackerOwner, src, u, lost, u.hp <= 0, weaponId, world.time);
   world.tap?.damage(u, dmg, lost, attackerOwner, weaponId, src);
   noteHit(world, u, attackerOwner, lost, u.hp <= 0);
@@ -149,8 +148,6 @@ export function removeUnit(world: World, u: Unit, cause: 'surrendered' | 'evacua
 
 /** Seconds a hit truck stays on its faction's "under fire" list (the rear-guard alert reads 90 s). */
 export const TRUCK_HIT_MEMORY_S = 90;
-/** Escorts only react to hits this recent. */
-export const ESCORT_REACT_S = 6;
 
 /** Record a convoy truck taking fire so nearby combat units can escort it without scanning. */
 function noteTruckHit(world: World, truck: Unit): void {
@@ -251,11 +248,6 @@ export function resolveBlast(
     if (!world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;
     const blocked = !world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9);
     const blockMul = blocked ? 0.25 : 1;
-    if (kind === 'shell') {
-      const fac = world.factions[u.owner];
-      const grp = fac ? unitFront(fac, u) : undefined;
-      if (grp) grp.shelledAt = world.time;
-    }
     // Crowded troops suffer more under shellfire (shock + no room to go to ground).
     const crowdMul = kind === 'shell' && crowding(world, u) >= OPS.crowdThreshold ? 1.35 : 1;
     const cover = coverAgainst(world, u, { x: at.x, z: at.z }, !blocked);

@@ -49,12 +49,13 @@ await key('f');
 await shot('03-follow-unit', 3500);
 await key('Escape');
 await page.evaluate(() => window.__game.renderer.units.selected.clear());
-// Follow a front: expand the first card and press F (same as double-clicking the card).
+// Follow a battle group (same as double-clicking its row).
 await page.evaluate(() => {
   const g = window.__game; const f = g.match.world.factions[g.ctx.playerId];
-  if (f?.fronts[0]) g.ctx.camera.followFront(f.fronts[0].id);
+  const b = f?.groups?.list[0];
+  if (b) g.ctx.camera.followGroup(b.id);
 });
-await shot('04-follow-front', 4000);
+await shot('04-follow-group', 4000);
 await key('Escape');
 await key('k');
 await shot('05-battle-a', 3000);

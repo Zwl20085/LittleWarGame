@@ -1,3 +1,4 @@
+import { groupOf } from '../../../src/sim/groups/battleGroups';
 import { canEngage, hasIndirectSolution } from '../../../src/sim/combat';
 import { hostileMask } from '../../../src/sim/spatial';
 import { targetBias, VETO } from '../../../src/sim/tacticsHooks';
@@ -48,7 +49,7 @@ export interface Death {
   readonly x: number;
   readonly z: number;
   readonly moving: boolean;
-  /** What it was doing: the unit's status line, its operational role, the owner and stance of its intent ("-": none). */
+  /** What it was doing: the unit's status line, the kind of its group's task, the role and purpose of its order ("-": none). */
   readonly status: string;
   readonly role: string;
   readonly intent: string;
@@ -138,8 +139,8 @@ export class FiresMeter {
   private death(u: Unit, by: number, weapon: string): Death {
     const near = (r: number): number => this.w.aliveUnits.reduce((n, o) => n + (o !== u && o.hp > 0 && o.owner === u.owner && dist(o.pos, u.pos) <= r ? 1 : 0), 0);
     return {
-      t: Math.round(this.w.time), by, weapon, owner: u.owner, id: u.def.id, x: Math.round(u.pos.x), z: Math.round(u.pos.z), moving: u.moving, status: u.status, role: u.opRole,
-      intent: u.intent ? `${u.intent.owner}/${u.intent.stance}` : '-', near20: near(20), near45: near(45), foeM: Math.round(this.foe(u, false)),
+      t: Math.round(this.w.time), by, weapon, owner: u.owner, id: u.def.id, x: Math.round(u.pos.x), z: Math.round(u.pos.z), moving: u.moving, status: u.status, role: groupOf(this.w, u)?.task?.kind ?? '-',
+      intent: u.order6 ? `${u.order6.role}/${u.order6.purpose}` : '-', near20: near(20), near45: near(45), foeM: Math.round(this.foe(u, false)),
     };
   }
 

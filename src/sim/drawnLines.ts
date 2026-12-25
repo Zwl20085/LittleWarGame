@@ -1,19 +1,17 @@
-import { playerTakes } from './unitIntent';
 import { beltRules, levelOf } from './beltTable';
 import {
-  DRAWN, DRAWN_AB, DEFENCE_TEMPLATES, TEMPLATE_RULES, drawnOf, holdForLine, polyLength, sideNormal,
+  DRAWN, DEFENCE_TEMPLATES, TEMPLATE_RULES, drawnOf, polyLength, sideNormal,
   type DefenceTemplate, type DrawnLine, type TemplateWork,
 } from './drawnOrders';
 import { refund, trySpend } from './economy';
 import { addBay, bayCostP, bayExists, traceOnWorld } from './fieldworks';
-import { assignBuilders, freeHand, isLabourSite } from './fortplans';
+import { askLabour, isLabourSite } from './fortplans';
 import { startMinefield, tierRules } from './minefields';
 import { ENGINEER_AB } from './engineerTable';
 import { startWire, wireAt, wireCost, wireSections } from './wire';
 import { assignJob, enemyNear, jobOf, startStructure, STRUCT, structureDef, structureSiteOk } from './structures';
-import { leaveTask, releaseSquad } from './tasks';
 import { Ground } from './terrain';
-import type { Faction, Fort, Unit } from './types';
+import type { Faction, Fort } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -281,8 +279,6 @@ export interface LineSpec {
   readonly flip?: boolean;
   /** Drawn by the player (an AI planner passes false). */
   readonly manual: boolean;
-  /** Engineers put on it at once (unit ids). */
-  readonly engineers?: readonly number[];
   readonly ownerAt?: (p: V2) => number;
 }
 
@@ -292,7 +288,7 @@ const finite = (p: V2 | undefined): boolean => !!p && Number.isFinite(p.x) && Nu
 export function checkLine(world: World, points: readonly V2[], template: DefenceTemplate): LineOrderFail | null {
   if (!Array.isArray(points) || points.length < 2 || points.length > DRAWN.maxPoints || !points.every(finite)) return 'BAD_VALUE';
   if (!DEFENCE_TEMPLATES.includes(template)) return 'BAD_VALUE';
-  if (!DRAWN_AB.lines || !templateAvailable(world, template)) return 'DRAW_OFF';
+  if (!templateAvailable(world, template)) return 'DRAW_OFF';
   if (points.some((p) => !world.terrain.inBounds(p.x, p.z))) return 'OUT_OF_BOUNDS';
   const len = polyLength(points);
   if (len < DRAWN.minLineM) return 'LINE_SHORT';
@@ -351,43 +347,8 @@ export function openDefenceLine(world: World, f: Faction, spec: LineSpec): { ok:
   let m = plans.get(f);
   if (!m) plans.set(f, (m = new Map()));
   m.set(line.id, layout.sites.filter((s) => s.ok).map((site) => ({ site, fortId: null, started: false, lost: false, failedAt: -1e9 })));
-  if (spec.engineers?.length) assignLineEngineers(world, f, line.id, spec.engineers);
   world.note(f.id, 'log.linePlanned', { n: line.id, sites: line.sites }, 'info');
   return { ok: true, line, layout };
-}
-
-/** The player's engineers among `ids` go to the line (their manual orders end: the works order is their order now). Returns how many. */
-export function assignLineEngineers(world: World, f: Faction, lineId: number, ids: readonly number[]): number {
-  const line = f.drawn?.lines.find((l) => l.id === lineId);
-  if (!line) return -1;
-  const out: number[] = [];
-  for (const id of new Set(ids)) {
-    const u = world.unitAlive(id);
-    if (!u || u.owner !== f.id || u.def.id !== 'engineer' || u.fixed) continue;
-    // (the player's order: whatever mission or works job held it is told at once, unitIntent.ts)
-    playerTakes(u);
-    u.manual = null;
-    u.queue = [];
-    if (u.behavior !== 'advance' && u.behavior !== 'rally') u.behavior = 'advance';
-    // The works order owns it now: a task that had it is told (axiom 1), the HQ's pools leave it (onDrawnLine).
-    if (u.opRole === 'occupy') {
-      leaveTask(f, u, 'recalled');
-      releaseSquad(u);
-    }
-    holdForLine(u, true);
-    out.push(u.id);
-  }
-  if (out.length > 0) line.engineers = [...new Set([...line.engineers, ...out])];
-  return out.length;
-}
-
-/** The line's engineers are free again (the order is done or cancelled). */
-function releaseHands(world: World, line: DrawnLine): void {
-  for (const id of line.engineers) {
-    const u = world.unitAlive(id);
-    if (u) holdForLine(u, false);
-  }
-  line.engineers = [];
 }
 
 /** Cancel a line: refund what was not begun (see the file comment), drop its plan and its registration. Returns the refund or null. */
@@ -408,7 +369,7 @@ export function cancelDefenceLine(world: World, f: Faction, lineId: number): { p
     m += s.site.costM;
   }
   refund(f, p, m, world.data.rules);
-  releaseHands(world, line);
+  line.engineers = [];
   line.escrowP = line.escrowM = 0;
   d.lines = d.lines.filter((l) => l !== line);
   plans.get(f)?.delete(line.id);
@@ -462,23 +423,9 @@ function siteDone(s: PlanSite, fort: Fort | undefined): boolean {
   return s.site.kind !== 'trench' || levelOf(fort) >= (s.site.level ?? 1);
 }
 
-/** Builders of a line's site: the engineers put on the line first, then the nearest free ones. */
-function pool(world: World, f: Faction, line: DrawnLine, site: Fort): Unit[] {
-  const own = new Set(line.engineers);
-  const out: { u: Unit; rank: number; d: number }[] = [];
-  for (const u of world.unitsOf(f.id)) {
-    if (u.def.id !== 'engineer' || u.hp <= 0) continue;
-    const d = dist(u.pos, site.pos);
-    if (own.has(u.id)) {
-      if (!u.routing && !u.manual && !u.mounted) out.push({ u, rank: 0, d });
-    } else if (freeHand(f, u, world) && d <= DRAWN.poolM) out.push({ u, rank: 1, d });
-  }
-  return out.sort((x, y) => x.rank - y.rank || x.d - y.d || x.u.id - y.u.id).map((x) => x.u);
-}
-
 /** Per HQ think (fortplans.planStructures): start sites out of the escrow, keep engineers on the open ones, report the state. */
 export function planDrawnLines(world: World, f: Faction): void {
-  if (!DRAWN_AB.lines || !f.drawn || !f.alive) return;
+  if (!f.drawn || !f.alive) return;
   for (const line of f.drawn.lines) {
     const plan = planOf(world, f, line);
     line.engineers = line.engineers.filter((id) => world.unitAlive(id)?.owner === f.id);
@@ -518,7 +465,7 @@ export function planDrawnLines(world: World, f: Faction): void {
     }
     let hands = 0;
     for (const site of open) {
-      assignBuilders(world, [site], () => pool(world, f, line, site), site.kind === 'minefield' || site.kind === 'wire' ? 'obstacle' : 'front');
+      askLabour(world, [site]);
       // The line's own engineers stay on its open sites even when the site already has its two builders.
       if (isLabourSite(world, site)) hands++; // the rear's labour builds it (fortplans.labourStep)
       for (const u of world.unitsOf(f.id)) if (jobOf(world, u) === site.id) hands++;
@@ -534,7 +481,7 @@ export function planDrawnLines(world: World, f: Faction): void {
     line.built = built;
     if (built >= plan.length) {
       if (line.state !== 'done') world.note(f.id, 'log.lineDone', { n: line.id }, 'info');
-      releaseHands(world, line);
+      line.engineers = [];
       line.state = 'done';
       line.reason = '';
     } else if (open.length > 0 && hands > 0) {

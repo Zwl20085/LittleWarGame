@@ -36,7 +36,7 @@ function siteNearHome(w: World): { p: V2; facing: number } {
 
 /** An engineer standing at the work steps it until it needs no more work. */
 function work(w: World, fort: Fort): Unit {
-  const u = w.spawnUnit(fort.owner, 'engineer', { ...fort.pos }, w.factions[fort.owner].fronts[0].id);
+  const u = w.spawnUnit(fort.owner, 'engineer', { ...fort.pos });
   for (let i = 0; i < 4000 && needsWork(fort); i++) {
     u.pos = { x: fort.pos.x - Math.cos(fort.facing) * 7.5, z: fort.pos.z - Math.sin(fort.facing) * 7.5 };
     tierStep(w, u, fort);
@@ -51,7 +51,7 @@ describe('works tiers', () => {
     const { p, facing } = siteNearHome(w);
     const fort = startStructure(w, w.factions[0], 'pillbox', p, facing, 0)!;
     fort.progress = 1;
-    const sq = w.spawnUnit(0, 'infantry', { ...p }, w.factions[0].fronts[0].id);
+    const sq = w.spawnUnit(0, 'infantry', { ...p });
     w.spatial.rebuild(w.aliveUnits);
     fort.occupants = [sq.id];
     sq.fortId = fort.id;
@@ -93,7 +93,7 @@ describe('minefields', () => {
     const { p, facing } = siteNearHome(w);
     const mf = startMinefield(w, w.factions[0], p, facing)!;
     mf.progress = 1;
-    const tank = w.spawnUnit(1, 'medium_tank', { ...p }, w.factions[1].fronts[0].id);
+    const tank = w.spawnUnit(1, 'medium_tank', { ...p });
     w.spatial.rebuild(w.aliveUnits);
     return { w, mf, tank };
   }
@@ -119,8 +119,8 @@ describe('minefields', () => {
     const { w, mf, tank } = field();
     tank.hp = 0;
     w.removeDead();
-    const own = w.spawnUnit(0, 'medium_tank', { ...mf.pos }, w.factions[0].fronts[0].id);
-    w.spawnUnit(1, 'engineer', { ...mf.pos }, w.factions[1].fronts[0].id);
+    const own = w.spawnUnit(0, 'medium_tank', { ...mf.pos });
+    w.spawnUnit(1, 'engineer', { ...mf.pos });
     w.spatial.rebuild(w.aliveUnits);
     const hp0 = mf.hp;
     for (let s = 0; s < 10; s++) minefieldSecond(w);
@@ -212,7 +212,7 @@ describe('absolute defence perimeter and observation ring', () => {
     for (let k = 0; k < 40 && !clear(a); k++) a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.05;
     expect(clear(a)).toBe(true);
     const at = (d: number): V2 => ray(a, d);
-    const near = w.spawnUnit(1, 'recon', at(R * 0.9), w.factions[1].fronts[0].id);
+    const near = w.spawnUnit(1, 'recon', at(R * 0.9));
     w.spatial.rebuild(w.aliveUnits);
     updateVisibility(w);
     expect(w.visibleTo[0].has(near.id)).toBe(true);
@@ -220,8 +220,8 @@ describe('absolute defence perimeter and observation ring', () => {
     const off = { ...data, rules: { ...data.rules, capital_defence: { ...data.rules.capital_defence!, observation: { enabled: false, radius_m: 1200 } } } };
     const w2 = world(off, 'fog');
     expect(observationRadius(w2)).toBe(table);
-    const near2 = w2.spawnUnit(1, 'recon', at(table * 0.9), w2.factions[1].fronts[0].id);
-    const far2 = w2.spawnUnit(1, 'recon', at(1100), w2.factions[1].fronts[0].id);
+    const near2 = w2.spawnUnit(1, 'recon', at(table * 0.9));
+    const far2 = w2.spawnUnit(1, 'recon', at(1100));
     w2.spatial.rebuild(w2.aliveUnits);
     updateVisibility(w2);
     expect(w2.visibleTo[0].has(near2.id)).toBe(true);
@@ -230,7 +230,7 @@ describe('absolute defence perimeter and observation ring', () => {
     const ext = { ...data, rules: { ...data.rules, capital_defence: { ...data.rules.capital_defence!, observation: { enabled: true, radius_m: 1200 } } } };
     const w3 = world(ext, 'fog');
     expect(observationRadius(w3)).toBe(1200);
-    const far3 = w3.spawnUnit(1, 'recon', at(1100), w3.factions[1].fronts[0].id);
+    const far3 = w3.spawnUnit(1, 'recon', at(1100));
     w3.spatial.rebuild(w3.aliveUnits);
     updateVisibility(w3);
     expect(w3.visibleTo[0].has(far3.id)).toBe(true);

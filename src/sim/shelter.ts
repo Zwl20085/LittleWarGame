@@ -1,8 +1,6 @@
 import { buildingsNear, extentAlong, isCollapsed, noteBuildingHit } from './buildings';
 import { inCircle, type Circle } from './captureHold';
 import { selectTarget } from './combat';
-import { assaultBound, unitFront } from './frontref';
-import { COMMAND6_AB } from './groups/contracts';
 import { moveTo, stop } from './movement';
 import { garrisonCover } from './structures';
 import { trenchProtection } from './trenchSlots';
@@ -131,7 +129,7 @@ export function noteShellBurst(world: World, at: V2): void {
 }
 
 /**
- * 5.2: aimed fire sends a squad into a house too (squadLadder.ts). Marks `u` as under fire from `from`, enough for any
+ * 5.2: aimed fire sends a squad into a house too (groups/proposeFight.ts). Marks `u` as under fire from `from`, enough for any
  * order, when a building with room lies within maxM; keeps the mark of a squad already sheltering alive.
  */
 export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: Circle | null = null): boolean {
@@ -174,7 +172,7 @@ export function occupyHouse(world: World, u: Unit, facing: number, maxM: number,
   return got.p;
 }
 
-/** Leaves its house: the squad goes forward (squadLadder.ts). */
+/** Leaves its house: the squad goes forward (groups/unitAction.ts). */
 export function leaveHouse(world: World, u: Unit): void {
   const st = states.get(world);
   const m = st?.marks.get(u.id);
@@ -308,11 +306,9 @@ export function forgetShelling(world: World, u: Unit): void {
 }
 
 /** On an assault it goes in later and comes out sooner. */
-function attacks(world: World, u: Unit): boolean {
+function attacks(u: Unit): boolean {
   // (a squad of the line sent to stand on an undefended place assaults nobody: it takes cover like any other)
-  if (COMMAND6_AB.on) return u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve');
-  const front = unitFront(world.factions[u.owner], u);
-  return !!front && assaultBound(front);
+  return u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve');
 }
 
 /**
@@ -325,7 +321,7 @@ export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null)
   const st = states.get(world);
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;
-  const attack = attacks(world, u);
+  const attack = attacks(u);
   if (world.time - m.at > (attack ? SHELTER.attackHoldS : SHELTER.holdS)) {
     if (!attack && counts(world, u.id, m)) return false; // (it holds the house)
     release(st, u.id, m);

@@ -1,16 +1,17 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
-import { AXIS, cancelAxisTask, openAxisTask, reinforceAxis, stepAxisTasks } from '../src/sim/drawnAxis';
-import { cancelDefenceLine, layoutDefenceLine, openDefenceLine, planDrawnLines } from '../src/sim/drawnLines';
-import { attackAxes, defenceLines, DEFENCE_TEMPLATES, DRAWN, drawnLineNear, TEMPLATE_RULES, type DefenceTemplate } from '../src/sim/drawnOrders';
+import { layoutDefenceLine, openDefenceLine, planDrawnLines } from '../src/sim/drawnLines';
+import { DEFENCE_TEMPLATES, DRAWN, TEMPLATE_RULES, type DefenceTemplate } from '../src/sim/drawnOrders';
 import { bayCostP } from '../src/sim/fieldworks';
+import { thinkGroups } from '../src/sim/groups/battleGroups';
+import { dealEngineers } from '../src/sim/groups/groupWorks';
 import { tierRules } from '../src/sim/minefields';
 import { wireCost } from '../src/sim/wire';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { jobOf, structureDef, structureSiteOk } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
-import type { Unit } from '../src/sim/types';
+import type { Faction, Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -61,8 +62,11 @@ const at = (along: number, ahead = 0): V2 => ({
 });
 const line = (half = 80): V2[] => [at(-half), at(0), at(half)];
 
+/** One look of the HQ at the drawn lines and of the groups' works at the open sites (command6: thinkGroupWorks). */
+const works = (f: Faction): void => { thinkGroups(w, f); planDrawnLines(w, f); dealEngineers(w, f); planDrawnLines(w, f); };
+
 function spawn(id: string, p: V2): Unit {
-  return w.spawnUnit(0, id, p, w.factions[0].fronts[0].id);
+  return w.spawnUnit(0, id, p);
 }
 
 beforeAll(() => {
@@ -89,6 +93,7 @@ describe('drawn orders in the running sim', () => {
     const f = w.factions[0];
     const engs = [spawn('engineer', at(30, -25)), spawn('engineer', at(40, -25))];
     const squad = spawn('infantry', at(-40, -30));
+    thinkGroups(w, f);
     expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine', unitIds: engs.map((u) => u.id) })).toEqual({ ok: true });
     expect(run({ type: 'drawAttackArrow', points: [at(-40, 0), at(-40, 200)], unitIds: [squad.id] })).toEqual({ ok: true });
     const from = { ...squad.pos };
@@ -100,9 +105,8 @@ describe('drawn orders in the running sim', () => {
     }
     expect(worked).toBeGreaterThan(0);
     expect(f.drawn!.lines[0].state).toBe('building');
-    expect(engs.every((u) => u.opRole === 'line')).toBe(true);
     expect(Math.hypot(squad.pos.x - from.x, squad.pos.z - from.z)).toBeGreaterThan(20);
-    expect(['forming', 'active']).toContain(f.command.tasks.list.find((t) => t.kind === 'axis')!.state);
+    expect(['forming', 'active']).toContain(f.command.tasks.list[0].state);
   });
 });
 
@@ -218,7 +222,7 @@ describe('drawn defence line: the works order', () => {
     expect(l.escrowP).toBeCloseTo(lay.costP, 6);
     // HQ thinks: sites start out of the escrow (no second charge), nearest free engineers take them.
     const p0 = f.p;
-    for (let i = 0; i < 6; i++) { w.tick += w.tickHz * 5; planDrawnLines(w, f); }
+    for (let i = 0; i < 6; i++) { w.tick += w.tickHz * 5; works(f); }
     expect(f.p).toBe(p0);
     const forts = w.forts.filter((x) => x.owner === 0);
     expect(forts.some((x) => x.kind === 'pillbox')).toBe(true);
@@ -230,7 +234,7 @@ describe('drawn defence line: the works order', () => {
     for (let i = 0; i < 40 && l.state !== 'done'; i++) {
       for (const x of w.forts) x.progress = 1;
       w.tick += w.tickHz * 5;
-      planDrawnLines(w, f);
+      works(f);
     }
     expect(l.state).toBe('done');
     expect(l.built).toBe(l.sites);
@@ -267,7 +271,7 @@ describe('drawn defence line: the works order', () => {
     fails({ type: 'assignLineEngineers', lineId: 99, unitIds: [far.id] }, 'NO_ORDER');
     fails({ type: 'assignLineEngineers', lineId: l.id, unitIds: 'all' }, 'BAD_VALUE');
     w.tick += w.tickHz * 5;
-    planDrawnLines(w, f);
+    works(f);
     expect(jobOf(w, far)).not.toBeNull();
   });
 
@@ -310,27 +314,11 @@ describe('drawn defence line: the works order', () => {
     expect(started.slice(1).every((x) => x.hp === 0)).toBe(true);
   });
 
-  it('is a line to man: the accessor and the zone rule see it until it is cancelled', () => {
-    const f = w.factions[0];
-    openDefenceLine(w, f, { points: line(), template: 'trench1', manual: true });
-    const v = defenceLines(w, 0);
-    expect(v).toHaveLength(1);
-    expect(v[0]).toMatchObject({ template: 'trench1', state: 'planned', man: true });
-    expect(v[0].facings).toHaveLength(2);
-    expect(defenceLines(null, f)[0].id).toBe(v[0].id);
-    expect(drawnLineNear(f, at(50, 20), 80)).toBe(true);
-    expect(drawnLineNear(f, at(50, 400), 80)).toBe(false);
-    cancelDefenceLine(w, f, v[0].id);
-    expect(defenceLines(w, 0)).toHaveLength(0);
-    expect(drawnLineNear(f, at(50, 20), 80)).toBe(false);
-  });
 });
 
 describe('drawn attack arrow', () => {
   const arrow = (): V2[] => [at(0, -20), at(0, 280)];
   const squads = (n: number): Unit[] => Array.from({ length: n }, (_, i) => spawn('infantry', at(-60 + i * 12, -60)));
-  const tick = (s: number): void => { w.tick += w.tickHz * s; stepAxisTasks(w, w.factions[0]); };
-
   it('validation: shape, map, length, force', () => {
     const ids = squads(3).map((u) => u.id);
     fails({ type: 'drawAttackArrow', points: [at(0)], unitIds: ids }, 'BAD_VALUE');
@@ -340,7 +328,7 @@ describe('drawn attack arrow', () => {
     fails({ type: 'drawAttackArrow', points: [at(0), at(DRAWN.minAxisM - 20)], unitIds: ids }, 'AXIS_SHORT');
     fails({ type: 'drawAttackArrow', points: [at(0), { x: w.terrain.width + 40, z: 10 }], unitIds: ids }, 'OUT_OF_BOUNDS');
     // Somebody else's units, or none at the tail: no force.
-    const theirs = w.spawnUnit(1, 'infantry', at(0, -80), w.factions[1].fronts[0].id);
+    const theirs = w.spawnUnit(1, 'infantry', at(0, -80));
     fails({ type: 'drawAttackArrow', points: arrow(), unitIds: [theirs.id] }, 'NO_FORCE');
     for (const u of w.units.values()) u.hp = 0;
     w.removeDead();
@@ -349,105 +337,10 @@ describe('drawn attack arrow', () => {
     expect(w.factions[0].command.tasks.list).toHaveLength(0);
   });
 
-  it('one task with the selected units as its force; forming -> active -> done; units go back', () => {
-    const f = w.factions[0];
-    const us = squads(4);
-    const other = spawn('infantry', at(80, -60));
-    us[0].taskId = 42; // its previous owner task keeps it on its roll
-    expect(run({ type: 'drawAttackArrow', points: arrow(), unitIds: us.map((u) => u.id) })).toEqual({ ok: true });
-    const tasks = f.command.tasks.list.filter((t) => t.kind === 'axis');
-    expect(tasks).toHaveLength(1);
-    const t = tasks[0];
-    expect(t).toMatchObject({ kind: 'axis', state: 'forming', need: 4, assigned: 4, manual: true, owner: 'hq' });
-    expect([...t.force!].sort()).toEqual(us.map((u) => u.id).sort());
-    expect(t.axis).toHaveLength(2);
-    expect(t.pos).toEqual(t.axis![1]);
-    // Forming: the arrow is a party (6.0 P1): every unit carries the arrow's intent to its own slot at the tail, no manual order.
-    expect(t.party).toBeTruthy();
-    expect(t.mission).toBe('arrow');
-    for (const u of us) { expect(u.manual).toBeNull(); expect(u.intent).toMatchObject({ owner: 'arrow', missionId: t.id, stance: 'march' }); }
-    expect(new Set(us.map((u) => `${u.intent!.goal.x.toFixed(1)},${u.intent!.goal.z.toFixed(1)}`)).size).toBe(4);
-    expect(other.intent).toBeUndefined();
-    const view = attackAxes(f)[0];
-    expect(view).toMatchObject({ id: t.id, state: 'forming', need: 4, manual: true });
-    expect(view.points[0]).toEqual(t.axis![0]);
-    tick(2);
-    expect(t.state).toBe('forming');
-    // The body is at the tail: it goes; its party is aimed at the objective as an assault (the front planner plans it from here: ops60.test.ts).
-    for (const u of us) { const d = u.intent!.goal; u.pos.x = d.x; u.pos.z = d.z; }
-    tick(2);
-    expect(t.state).toBe('active');
-    expect(t.party!.order.kind).toBe('attack');
-    expect(t.party!.posture).toBe('assault');
-    expect(Math.hypot(t.party!.targetPos.x - t.pos!.x, t.party!.targetPos.z - t.pos!.z)).toBeLessThan(1);
-    for (const u of us) expect(u.intent?.owner).toBe('arrow');
-    // No progress for long: blocked, reported; it goes on when the advance moves again.
-    tick(2);
-    tick(AXIS.stallS + 2);
-    expect(t).toMatchObject({ state: 'blocked', reason: 'stalled' });
-    for (const u of us) { u.pos.x += Math.cos(ground.facing) * 40; u.pos.z += Math.sin(ground.facing) * 40; }
-    tick(2);
-    expect(t.state).toBe('active');
-    // On the objective, no enemy there: done, the units are their owners' again.
-    us.forEach((u, k) => { u.pos.x = t.pos!.x + k * 6; u.pos.z = t.pos!.z; });
-    tick(2);
-    expect(t.state).toBe('done');
-    for (const u of us) { expect(u.manual).toBeNull(); expect(u.intent).toBeUndefined(); }
-    expect(us[0].taskId).toBe(42);
-    // It stays on the board a while (the map shows how it ended), then leaves.
-    expect(f.command.tasks.list).toContain(t);
-    tick(AXIS.keepS + 2);
-    expect(f.command.tasks.list.filter((x) => x.kind === 'axis')).toHaveLength(0);
-  });
-
-  it('cancel returns the units; a unit given another order leaves the force; a spent force fails', () => {
-    const f = w.factions[0];
-    const us = squads(5);
-    const r = openAxisTask(w, f, { points: arrow(), unitIds: us.map((u) => u.id), manual: false });
-    if (!r.ok) throw new Error(r.reason);
-    const t = r.task;
-    expect(t.manual).toBe(false);
-    // The player orders one elsewhere: the task is told (one fewer).
-    run({ type: 'unitOrder', unitIds: [us[0].id], order: 'move', pos: at(100, -100) });
-    tick(2);
-    expect(t.force).not.toContain(us[0].id);
-    expect(t.assigned).toBe(4);
-    expect(us[0].manual).toMatchObject({ type: 'move', hold: false });
-    // Reinforced with one more.
-    const extra = spawn('infantry', at(-90, -60));
-    expect(reinforceAxis(w, f, t.id, [extra.id, us[1].id])).toBe(1);
-    expect(t.force).toContain(extra.id);
-    expect(run({ type: 'cancelAttackArrow', taskId: t.id })).toEqual({ ok: true });
-    expect(t).toMatchObject({ state: 'failed', reason: 'recalled' });
-    expect(f.command.tasks.list).not.toContain(t);
-    for (const u of [...us.slice(1), extra]) expect(u.manual).toBeNull();
-    expect(us[0].manual).not.toBeNull(); // its own order stands
-    // A force that is shot away fails.
-    const r2 = openAxisTask(w, f, { points: arrow(), unitIds: us.slice(1).map((u) => u.id), manual: true });
-    if (!r2.ok) throw new Error(r2.reason);
-    for (const u of us.slice(1)) u.hp = 0;
-    w.removeDead();
-    tick(2);
-    expect(r2.task).toMatchObject({ state: 'failed', reason: 'lost' });
-    expect(cancelAxisTask(w, f, 999)).toBe(false);
-  });
-
-  it('without named units the force comes from the front under the tail, a share of it', () => {
-    const f = w.factions[0];
-    const s = f.fronts[0];
-    const us = squads(6);
-    s.front = at(0, -30);
-    const r = openAxisTask(w, f, { points: arrow(), manual: true });
-    if (!r.ok) throw new Error(r.reason);
-    expect(r.task.force).toHaveLength(Math.ceil(us.length * AXIS.frontShare));
-    s.front = { x: 5, z: 5 };
-    cancelAxisTask(w, f, r.task.id);
-    expect(openAxisTask(w, f, { points: arrow(), manual: true })).toEqual({ ok: false, reason: 'NO_FORCE' });
-  });
 });
 
 describe('drawn orders: plain data', () => {
-  it('commands, lines and axis tasks survive structuredClone unchanged', () => {
+  it('commands and lines survive structuredClone unchanged', () => {
     const f = w.factions[0];
     const us = [spawn('infantry', at(0, -50)), spawn('engineer', at(10, -50))];
     const cmds: Command[] = [
@@ -459,38 +352,17 @@ describe('drawn orders: plain data', () => {
     ];
     for (const c of cmds) expect(structuredClone(c)).toEqual(c);
     expect(run(structuredClone(cmds[0]))).toEqual({ ok: true });
-    expect(run(structuredClone(cmds[2]))).toEqual({ ok: true });
     planDrawnLines(w, f);
     expect(structuredClone(f.drawn)).toEqual(f.drawn);
-    const t = f.command.tasks.list.find((x) => x.kind === 'axis')!;
-    expect(t.axis).toHaveLength(3);
-    expect(structuredClone(t)).toEqual(t);
     expect(JSON.parse(JSON.stringify(f.drawn))).toEqual(f.drawn);
   });
 });
 
 /** Command priority (src/sim/orderPriority.ts): the player's side. */
-describe('command priority: setPriority and the arrows', () => {
-  it('setPriority changes the level of an arrow, a line; its units carry it; a named unit stays on an arrow of a higher level', () => {
+describe('command priority: setPriority', () => {
+  it('sets the level of a line, an engineer job and a unit\'s direct orders (arrows: playerOrders60.test.ts)', () => {
     const f = w.factions[0];
-    const a = spawn('infantry', at(-40, -30));
     const b = spawn('infantry', at(-20, -30));
-    expect(run({ type: 'drawAttackArrow', points: [at(-40, 0), at(-40, 200)], unitIds: [a.id, b.id] })).toEqual({ ok: true });
-    const first = attackAxes(f).find((x) => x.manual)!;
-    expect(first.level).toBe('normal');
-    fails({ type: 'setPriority', target: 'arrow', id: first.id, level: 'top' }, 'BAD_VALUE');
-    fails({ type: 'setPriority', target: 'arrow', id: 9999, level: 'high' }, 'NO_ORDER');
-    expect(run({ type: 'setPriority', target: 'arrow', id: first.id, level: 'high' })).toEqual({ ok: true });
-    expect(attackAxes(f).find((x) => x.id === first.id)!.level).toBe('high');
-    expect(a.intent?.level).toBe('high');
-    // a second arrow of the default level naming both: they stay on the one of the higher level
-    fails({ type: 'drawAttackArrow', points: [at(20, 0), at(20, 200)], unitIds: [a.id, b.id] }, 'NO_FORCE');
-    expect(a.intent?.missionId).toBe(first.id);
-    // an urgent one takes them
-    expect(run({ type: 'drawAttackArrow', points: [at(20, 0), at(20, 200)], unitIds: [a.id, b.id], level: 'urgent' })).toEqual({ ok: true });
-    expect(a.intent?.missionId).not.toBe(first.id);
-    expect(a.intent?.level).toBe('urgent');
-    // a line
     expect(run({ type: 'drawDefenceLine', points: line(), template: 'gunLine' })).toEqual({ ok: true });
     const l = f.drawn!.lines[0];
     expect(run({ type: 'setPriority', target: 'line', id: l.id, level: 'urgent' })).toEqual({ ok: true });

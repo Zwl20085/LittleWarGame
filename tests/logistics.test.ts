@@ -25,7 +25,7 @@ const ownTown = (w: World, f: number): Place => w.places.find((p) => p.kind === 
 function squads(w: World, f: number, at: { x: number; z: number }, n: number, ammo: number): Unit[] {
   const out: Unit[] = [];
   for (let i = 0; i < n; i++) {
-    const u = w.spawnUnit(f, 'infantry', { x: at.x + (i % 5) * 4, z: at.z + Math.floor(i / 5) * 4 }, w.factions[f].fronts[0]?.id ?? 0);
+    const u = w.spawnUnit(f, 'infantry', { x: at.x + (i % 5) * 4, z: at.z + Math.floor(i / 5) * 4 });
     u.ammo = ammo;
     out.push(u);
   }
@@ -97,7 +97,7 @@ describe('2.2 logistics: settlement stocks', () => {
     const spot = nav.nearestPassable(at, 200) ?? at;
     for (const p of w.places) p.stock = 0;
     const trucks = [0, 1].map((k) => {
-      const t = w.spawnUnit(0, 'supply_truck', { x: spot.x + k * 6, z: spot.z }, f.fronts[0].id);
+      const t = w.spawnUnit(0, 'supply_truck', { x: spot.x + k * 6, z: spot.z });
       t.truckState = 'unload';
       t.cargo = 40;
       return t;
@@ -125,7 +125,7 @@ describe('2.2 production: per-place queues', () => {
     f.m = 5000;
     const town = ownTown(w, 0);
     const bus = new CommandBus();
-    bus.issue(m, 0, { type: 'queueUnit', unitId: 'infantry', frontId: -1, placeId: town.id });
+    bus.issue(m, 0, { type: 'queueUnit', unitId: 'infantry', placeId: town.id });
     bus.flush(m);
     scheduleProduction(w, f);
     const o = f.orders.find((x) => x.manual && x.unitId === 'infantry');
@@ -146,7 +146,7 @@ describe('2.2 production: per-place queues', () => {
     const bus = new CommandBus();
     let out: unknown = null;
     bus.onResult = (_e, r) => (out = r);
-    bus.issue(m, 0, { type: 'queueUnit', unitId: 'medium_tank', frontId: -1, placeId: town.id });
+    bus.issue(m, 0, { type: 'queueUnit', unitId: 'medium_tank', placeId: town.id });
     bus.flush(m);
     expect(out).toEqual({ ok: false, reason: 'NO_SLOT' });
   });
@@ -157,7 +157,7 @@ describe('2.2 production: per-place queues', () => {
     f.p = 5000;
     f.m = 5000;
     const town = ownTown(w, 0);
-    f.manualQueue = [{ unitId: 'infantry', frontId: -1, placeId: town.id }];
+    f.manualQueue = [{ unitId: 'infantry', placeId: town.id }];
     scheduleProduction(w, f);
     const o = f.orders.find((x) => x.placeId === town.id)!;
     expect(o).toBeTruthy();

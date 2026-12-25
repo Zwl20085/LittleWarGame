@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
 import { assignJob } from '../src/sim/structures';
@@ -11,8 +11,7 @@ import { at, clear, openField, run, squad, work, type Field } from './fixtures/f
 
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
 const f: Field = openField(loadGameData());
-beforeEach(() => { clear(f); COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
+beforeEach(() => { clear(f); });
 
 let rev = 1;
 const give = (u: Unit, purpose: UnitPurpose, area: Area, facing = 0): void => { u.order6 = { groupId: 1, role: purpose === 'take' ? 'assault' : 'line', purpose, area, facing, revision: rev++ }; };

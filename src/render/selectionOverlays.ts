@@ -1,4 +1,3 @@
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import * as THREE from 'three';
 import type { Match } from '../sim/sim';
 import type { V2 } from '../sim/vec';
@@ -50,26 +49,17 @@ export class SelectionOverlays {
     this.group.clear();
     const f = this.match.world.factions[v.playerId];
     if (!f) return;
-    this.ink(v, f.alive, routeInk);
+    this.ink(v, routeInk);
     this.destinations(v.selected);
   }
 
-  /** 5.0 map ink (overlay/routeInk.ts): rally routes (player only, not when spectating), supply lines and rings. */
-  private ink(v: OverlayView, alive: boolean, routeInk: RouteInk): void {
+  /** 5.0 map ink (overlay/routeInk.ts): supply lines and rings. */
+  private ink(v: OverlayView, routeInk: RouteInk): void {
     const w = this.match.world;
     const routes = this.routes;
     const rings = this.rings;
     routes.length = 0;
     rings.length = 0;
-    const f = w.factions[v.playerId];
-    // (6.0 battle groups: the fronts' rally routes mean nothing; the selected group's mark is render/groupMark.ts)
-    if (v.fronts && alive && !v.spectator && !COMMAND6_AB.on) {
-      const exit = w.cityOf(f.id).exit;
-      for (const s of f.fronts) {
-        const main = s.id === f.mainFront;
-        routes.push({ pts: [exit, s.rally, s.targetPos], color: main ? '#f4ecd9' : '#d8cfb8', dashed: true, alpha: main ? 0.95 : 0.6, anchored: true });
-      }
-    }
     if (v.supply) {
       for (const n of this.match.supplyNodes[v.playerId] ?? []) {
         if (n.parent) routes.push({ pts: [n.parent, n.pos], color: n.cut ? '#a63f36' : '#e0c070', dashed: n.cut, alpha: 0.9, anchored: false });

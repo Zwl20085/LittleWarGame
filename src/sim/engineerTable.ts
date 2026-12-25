@@ -1,5 +1,5 @@
 /**
- * 6.0 stage C: the tables of the engineers' map-changing work (docs/V6_DESIGN.md 4.5; AI_DESIGN.md axiom 8: numbers
+ * 6.0 stage C: the tables of the engineers' map-changing work (docs/V6_DESIGN.md 4.5; COMBAT_MOVEMENT.md axiom 8: numbers
  * in tables, mechanisms behind switches). No imports: every engineering module, the UI and the tests read it.
  *  - DEMOLITION: preparing and blowing a bridge, the wreck a fallen span leaves, the HQ's rule for blowing one.
  *  - PONTOON_ORDER: where a pontoon may be ordered, and what a hit pontoon does (its price, time and hit points are

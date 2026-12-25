@@ -1,5 +1,4 @@
 import { LEVELS } from '../sim/orderPriority';
-import { bandName } from '../sim/unitIntent';
 import { aliveMembers } from '../sim/formulas';
 import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import { tows } from '../sim/tow';
@@ -9,7 +8,6 @@ import type { GameContext } from './context';
 import { h } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName } from './i18n';
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import { bodyLabel, bodyOrder, factionLabel } from './labels';
 import { unitUpgradeNames } from './upgrades';
 
@@ -68,7 +66,7 @@ export class SelectionPanel {
     }
     this.el.style.display = '';
     const units = sel.length > 0 ? sel : [enemy!];
-    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderView ? u.orderView.band + 1000 * u.orderView.level + u.orderView.mission * 1e5 + u.orderView.own * 0.1 : 0, COMMAND6_AB.on ? [bodyLabel(this.ctx.match.world, u), bodyOrder(this.ctx.match.world, u)] : 0, u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
+    const sig = JSON.stringify(units.map((u) => [u.id, u.upg, Math.round(u.hp), Math.round(u.morale), Math.round(u.suppression), Math.round(u.ammo * 20), u.status, u.setup, u.manual?.type, u.supplied, u.supplyMark, u.orderLevel, [bodyLabel(this.ctx.match.world, u), bodyOrder(this.ctx.match.world, u)], u.routing, u.moraleState, packRounds(u) + (u.noTow ? 1024 : 0)]));
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -85,7 +83,7 @@ export class SelectionPanel {
       h('div', { class: 'sel-head' },
         h('div', { class: 'sel-badge', style: `--fc:${f.color}` }, natoSymbol(u.fixed ? 'mg' : u.def.id), h('span', { class: 'roman', style: `background:${f.color}` }, f.roman)),
         h('div', { class: 'sel-id' }, h('div', { class: 'title' }, unitName(u.fixed ? 'mg' : u.def.id)), h('div', { class: 'sub' }, enemyView ? t('sel.enemy') : factionLabel(w, u.owner)),
-          isCommander(w, u) ? h('div', { class: 'sel-cmd' }, t(COMMAND6_AB.on ? 'sel.commanderOf6' : 'sel.commanderOf', { front: bodyLabel(w, u) })) : null)),
+          isCommander(w, u) ? h('div', { class: 'sel-cmd' }, t('sel.commanderOf6', { front: bodyLabel(w, u) })) : null)),
       h('div', { class: 'sel-sil' }, silhouette(u.fixed ? 'mg' : u.def.id)),
       this.meter(`${t('sel.hp')} ${u.def.kind === 'vehicle' ? '' : `(${aliveMembers(u.def, u.hp, maxHp)}/${u.def.memberCount})`}`, u.hp, maxHp, u.hp < maxHp * 0.3 ? 'danger' : ''),
       this.meter(t('sel.morale'), u.morale, 100, u.morale < 40 ? 'danger' : ''),
@@ -98,21 +96,14 @@ export class SelectionPanel {
     if (u.upg) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('upg.card')), h('b', { class: 'upg-tags' }, unitUpgradeNames(u).join(' · '))));
     if (enemyView) return;
     this.el.append(h('div', { class: 'kv' }, h('span', {}, t('sel.supply')), h('b', {}, `${t(`sel.supplyState.${(u.supplyMark ?? 0) & 3}`)}${u.supplied ? '' : ` · ${t('sel.noConvoy')}`}`)));
-    // Command priority (orderPriority.ts): who commands it now, at what level, since when, and from whom it was taken.
-    const ov = u.orderView ?? (u.manual ? { band: 100, level: 1, mission: -1, since: -1, from: 0, own: 1 } : null);
-    // (6.0 battle groups: a unit nobody took out of its group stands under its group's task)
-    const via = !ov || ov.band === 0 ? bodyOrder(w, u) : null;
-    if (via) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('prio.order')), h('b', {}, `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}`)));
-    else if (ov) {
-      const who = t(`prio.band.${bandName(ov.band)}`) + (ov.mission >= 0 ? ` #${ov.mission}` : '');
-      const since = ov.since >= 0 ? ` · ${t('prio.since', { s: Math.max(0, Math.round(this.ctx.match.world.time - ov.since)) })}` : '';
-      const from = ov.from > 0 ? ` · ${t('prio.from', { who: t(`prio.band.${bandName(ov.from)}`) })}` : '';
-      this.el.append(h('div', { class: 'kv' }, h('span', {}, t('prio.order')), h('b', {}, `${who} · ${t(`prio.${LEVELS[ov.level] ?? 'normal'}`)}${since}${from}`)));
-    }
+    // Command priority (orderPriority.ts): who commands it now (the player directly, else its battle group's task), and at what level.
+    const via = u.manual ? null : bodyOrder(w, u);
+    const order = u.manual ? `${t('prio.band.player')} · ${t(`prio.${u.orderLevel ?? 'normal'}`)}` : via ? `${via.who} · ${via.task} · ${t(`prio.${LEVELS[via.level] ?? 'normal'}`)}` : '';
+    if (order) this.el.append(h('div', { class: 'kv' }, h('span', {}, t('prio.order')), h('b', {}, order)));
     if (u.def.setupSeconds > 0) this.el.append(h('div', { class: 'kv' }, h('span', {}, '⚙'), h('b', {}, t(`sel.setup.${u.setup}`))));
     this.el.append(
       h('div', { class: 'kv' }, h('span', {}, t('sel.mode')), h('b', { class: u.manual ? 'manual' : '' }, u.manual ? t('sel.manual') : t('sel.auto'))),
-      h('div', { class: 'kv' }, h('span', {}, t(COMMAND6_AB.on ? 'sel.group' : 'sel.front')), h('b', {}, bodyLabel(w, u))),
+      h('div', { class: 'kv' }, h('span', {}, t('sel.group')), h('b', {}, bodyLabel(w, u))),
       h('div', { class: 'status' }, u.status ? t(u.status) : '—'),
     );
   }

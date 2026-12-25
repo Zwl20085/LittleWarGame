@@ -5,7 +5,7 @@ import { dist, type V2 } from './vec';
 import type { World } from './world';
 
 /**
- * 5.2 a goal is a contract (docs/AI_DESIGN.md axiom 2). The movement layer keeps one record per unit of what it was sent
+ * 5.2 a goal is a contract (docs/COMBAT_MOVEMENT.md axiom 2). The movement layer keeps one record per unit of what it was sent
  * to do and what became of it; whoever gave the order reads `goalState(unit)`. `Unit.status` stays display text.
  *
  * - `unreachable`: no ground the unit can reach lies within the order's tolerance. Known the moment the order is given; the

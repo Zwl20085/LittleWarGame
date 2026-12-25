@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type Area, type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
+import { type Area, type BattleGroup, type GroupTask } from '../src/sim/groups/contracts';
 import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
 import { groupPhase, inArea } from '../src/sim/groups/groupExec';
 import { CAPTURE_TASK } from '../src/sim/rearTable';
@@ -32,12 +32,11 @@ interface Stood { t: number; id: number; kind: GroupTask['kind']; echelon: numbe
 const stood: Stood[] = [];
 
 beforeAll(() => {
-  COMMAND6_AB.on = true;
   const places = [P('w', 900, 750, 0), P('n', 1300, 250, -1), P('e', 2600, 750, 1)];
   const map = labMap({ id: 'lab_planexec60', width: 3400, depth: 1500, capitals: [{ x: 200, z: 750 }, { x: 3200, z: 750 }], places, roads: [[{ x: 200, z: 750 }, { x: 3200, z: 750 }]], rivers: [] });
   const m = emptyMatch(data, map, places, 1, 600, 1);
   w = m.world;
-  const body = (o: number, id: string, x: number, z: number, n: number): void => { for (let i = 0; i < n; i++) { const u = w.spawnUnit(o, id, { x: x + (i % 5) * 16, z: z + Math.floor(i / 5) * 16 }, w.factions[o].fronts[0].id, {}); u.ammo = 1; } };
+  const body = (o: number, id: string, x: number, z: number, n: number): void => { for (let i = 0; i < n; i++) { const u = w.spawnUnit(o, id, { x: x + (i % 5) * 16, z: z + Math.floor(i / 5) * 16 }, {}); u.ammo = 1; } };
   for (const z of [250, 500, 750, 1000, 1250]) { body(0, 'infantry', 1700, z, 14); body(0, 'mg', 1680, z + 60, 2); }
   for (const z of [300, 750, 1200]) body(1, 'infantry', 2300, z, 10);
   for (const f of w.factions) f.autoCommand = true;
@@ -76,7 +75,6 @@ beforeAll(() => {
     console.log(JSON.stringify([...k].sort()), 'ops', JSON.stringify(ops.filter((_, i) => i % 30 === 0)), 'take', JSON.stringify(takeOwner.filter((_, i) => i % 25 === 0)), 'ended', JSON.stringify(w.factions[0].forcePlan?.ended), 'attack areas', JSON.stringify([...new Set(seen.filter((s) => s.task.kind === 'attack').map((s) => `${s.task.id}@${Math.round(mid(s.task.area).x)},${Math.round(mid(s.task.area).z)}w${Math.round(len(s.task.area))}`))]));
   }
 }, 120_000);
-afterAll(() => { COMMAND6_AB.on = false; });
 
 describe('plan and executor together: one meaning per word', () => {
   it('the scene is commanded: every group has a task at every look, and an operation is begun', () => {

@@ -9,8 +9,6 @@ import { burstsNear } from './tacticsFire';
 import { TACTICS } from './tacticsTable';
 import { trenchProtection } from './trenchSlots';
 import { garrisonCover } from './structures';
-import { COMMAND6_AB } from './groups/contracts';
-import { unitFront } from './frontref';
 import type { Unit } from './types';
 import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -83,17 +81,15 @@ const SC: Unit[] = [];
 const EYES: Unit[] = [];
 const BURST = { x: 0, z: 0 };
 
-/** Did it stand on the defence (its front does not press an attack)? */
-function heldGround(world: World, u: Unit): boolean {
-  if (COMMAND6_AB.on) return !!u.order6 && u.order6.purpose !== 'take' && u.order6.purpose !== 'move';
-  const s = unitFront(world.factions[u.owner], u);
-  return !!s && s.posture !== 'assault' && s.mode !== 'push' && s.mode !== 'breakthrough';
+/** Did it stand on the defence (its group's task is not an attack or a march)? */
+function heldGround(u: Unit): boolean {
+  return !!u.order6 && u.order6.purpose !== 'take' && u.order6.purpose !== 'move';
 }
 
 /** This rout's memory (a new one when the squad was not on the run a second ago). */
 function memoOf(world: World, u: Unit): Memo {
   let m = memos.get(u);
-  if (!m || world.tick - m.tick > 2 * world.tickHz) memos.set(u, (m = { tick: world.tick, to: null, until: -1e9, hides: 0, held: heldGround(world, u) }));
+  if (!m || world.tick - m.tick > 2 * world.tickHz) memos.set(u, (m = { tick: world.tick, to: null, until: -1e9, hides: 0, held: heldGround(u) }));
   m.tick = world.tick;
   return m;
 }

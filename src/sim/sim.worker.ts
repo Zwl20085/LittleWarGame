@@ -1,5 +1,4 @@
 /// <reference lib="webworker" />
-import { COMMAND6_AB } from './groups/contracts';
 import { loadGameData } from '../data';
 import { CommandBus, type Command } from './commands';
 import { createMatch, step, type Match } from './sim';
@@ -12,7 +11,7 @@ import type { MatchConfig } from './types';
  * commands and "advance N ticks" requests and receives compact snapshots back.
  */
 export type ToWorker =
-  | { t: 'init'; config: MatchConfig; command6?: boolean }
+  | { t: 'init'; config: MatchConfig }
   | { t: 'cmd'; actor: number; cmd: Command }
   | { t: 'advance'; ticks: number; speed?: number }
   | { t: 'ff'; seconds: number; budgetMs: number }
@@ -43,8 +42,6 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
   try {
     switch (msg.t) {
       case 'init':
-        // (6.0: the page's switch of the command structure, `?command6`, holds in the worker too)
-        COMMAND6_AB.on = !!msg.command6;
         match = createMatch(loadGameData(), msg.config);
         observer = msg.config.playerSlot;
         post({ t: 'ready' });

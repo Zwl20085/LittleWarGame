@@ -1,6 +1,5 @@
 import { parseCsv, num, bool, type CsvRow } from './csv';
 import { validateDoctrineRules } from './doctrineRules';
-import { validateFrontRules } from './frontRules';
 import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
@@ -112,7 +111,6 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   if (!rules.command || !units.has(rules.command.commander_unit)) throw new Error('rules.json: command.commander_unit must name a unit in units.csv');
   validateDefensive(rules.construction?.defensive, units, weapons);
   validateLogistics(rules);
-  validateFrontRules(rules.fronts, rules.command.compliance_threshold, rules.command.compliance);
   validateInfiltrationRules(rules.infiltration);
   validateZones(rules, units);
   validateTransportRules(rules.transport, units);

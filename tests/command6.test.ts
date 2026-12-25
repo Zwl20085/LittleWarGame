@@ -3,7 +3,6 @@ import { loadGameData } from '../src/data';
 import { GROUP_PARTY } from '../src/sim/crossingArbiter';
 import { groupsOf, setTask } from '../src/sim/groups/battleGroups';
 import { groupCut } from '../src/sim/groups/command6';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { groupPhase, unitTaskOf } from '../src/sim/groups/groupExec';
 import { createMatch, step } from '../src/sim/sim';
 
@@ -11,11 +10,10 @@ import { createMatch, step } from '../src/sim/sim';
 const data = loadGameData();
 const match = () => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true } as never);
 
-afterEach(() => { COMMAND6_AB.on = false; GROUP_PARTY.of = null; });
+afterEach(() => { GROUP_PARTY.of = null; });
 
 describe('6.0 command6: the entry of a side', () => {
-  it('switch on: the register, the plan, the fires and the groups run every second; a task reaches every member as an area at Unit.order6', () => {
-    COMMAND6_AB.on = true;
+  it('the register, the plan, the fires and the groups run every second; a task reaches every member as an area at Unit.order6', () => {
     const m = match();
     const w = m.world;
     for (let i = 0; i < 3 * w.tickHz; i++) step(m);
@@ -67,16 +65,8 @@ describe('6.0 command6: the entry of a side', () => {
     }
     expect(GROUP_PARTY.of?.(w.units.get(live[0])!)).toBe(g.id);
     expect(groupCut(w, g)).toBe(false);
-    // 20 more seconds of the whole step with the switch on: nothing throws
+    // 20 more seconds of the whole step: nothing throws
     for (let i = 0; i < 20 * w.tickHz; i++) step(m);
     expect(w.time).toBeGreaterThan(26);
   }, 120000);
-
-  it('switch off: no group, no order, no party', () => {
-    const m = match();
-    for (let i = 0; i < 3 * m.world.tickHz; i++) step(m);
-    expect(groupsOf(m.world, 0).length).toBe(0);
-    expect([...m.world.units.values()].some((u) => u.order6 !== undefined)).toBe(false);
-    expect(GROUP_PARTY.of).toBeNull();
-  }, 60000);
 });

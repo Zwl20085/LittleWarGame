@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { applySetDirective } from '../src/sim/commands/directive';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
 import type { Match } from '../src/sim/sim';
 import type { V2 } from '../src/sim/vec';
@@ -28,7 +27,7 @@ const NORTH = { x: 2600, z: 500 };
 
 let match: Match;
 let world: World;
-const body = (owner: number, id: string, c: V2, n: number): void => { for (let i = 0; i < n; i++) world.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, world.factions[owner].fronts[0].id, {}); };
+const body = (owner: number, id: string, c: V2, n: number): void => { for (let i = 0; i < n; i++) world.spawnUnit(owner, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }, {}); };
 const scene = (north: number, south: number): void => {
   match = emptyMatch(data, map, places, 1, 300, 1);
   world = match.world;
@@ -42,9 +41,6 @@ const look = (s = 1): void => { world.tick += s * world.tickHz; const f = world.
 const table = (): string => groupsOf(world, 0).map((g) => `${g.id}:${g.task?.kind}:${g.task?.id}:${g.task?.revision}`).join(' ');
 const goal = (): V2 => { const a = world.factions[0].forcePlan!.op!.option.axis; return a[a.length - 1]; };
 const said = (): string[] => world.log.filter((l) => l.faction === 0 && l.key.startsWith('log.plan6.')).map((l) => `${l.key.slice(10)} ${l.params.point ?? l.params.city ?? ''}`.trim());
-
-beforeEach(() => { COMMAND6_AB.on = true; });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 describe('the player\'s directive', () => {
   it('names the main effort; repeated and insisted on, the effort, its echelon and every task stay', () => {

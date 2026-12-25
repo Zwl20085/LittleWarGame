@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { ARBITER, ARBITER_AB, arbiterInfo, atCrossing, capacityOf, crossingStatus, rowOf, WAIT_STATUS } from '../src/sim/crossingArbiter';
+import { ARBITER, ARBITER_AB, arbiterInfo, atCrossing, capacityOf, GROUP_PARTY, crossingStatus, rowOf, WAIT_STATUS } from '../src/sim/crossingArbiter';
 import { CROSSING } from '../src/sim/crossingTable';
 import { overRiver } from '../src/sim/deckGeom';
-import { frontById } from '../src/sim/frontref';
 import { FORMATION } from '../src/sim/formationTable';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
-import { STORM_GATE_AB } from '../src/sim/stormGate';
+import { STORM } from '../src/sim/stormGate';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -62,9 +61,8 @@ describe('the crossing arbiter: rows and table', () => {
     const back = u('infantry');
     back.behavior = 'retreat';
     const party = u('infantry');
-    party.intent = { owner: 'axis', missionId: 3, goal: at(200), successM: 30, stance: 'advance', mayHalt: 'bounds', holdUntil: 0, facing: null, tempo: 'deliberate' };
+    GROUP_PARTY.of = (x) => (x === party ? 3 : null); // (a member of a battle group on the march)
     const sector = u('infantry');
-    sector.intent = { ...party.intent, owner: 'sector' };
     expect([player, back, party, u('supply_truck'), sector, u('medium_tank')].map(rowOf)).toEqual(['player', 'retreat', 'party', 'supply', 'other', 'other']);
     expect(Object.entries(ARBITER.priority).sort((a, b) => a[1] - b[1]).map((e) => e[0])).toEqual(['player', 'retreat', 'party', 'supply', 'other']);
     // The player's own retreat order is the player's.
@@ -143,7 +141,7 @@ describe('the queue\'s order', () => {
     const men = mover(f, 'infantry', start(3), goal(3));
     const back = mover(f, 'infantry', start(4), goal(4));
     const mine = mover(f, 'infantry', start(5), goal(5));
-    for (const m of [tank, men]) m.u.intent = { owner: 'axis', missionId: 1, goal: m.goal, successM: 30, stance: 'advance', mayHalt: 'bounds', holdUntil: 0, facing: null, tempo: 'deliberate' };
+    GROUP_PARTY.of = (x) => (x === tank.u || x === men.u ? 1 : null);
     back.u.behavior = 'retreat';
     mine.u.manual = { type: 'move', dest: mine.goal, arrivedAt: null, hold: false };
     const released: number[] = [];
@@ -241,9 +239,8 @@ describe('spacing on a long deck', () => {
  */
 interface Run { crowd: number; last: number; firstAcross: number; lastAcross: number; across: number; staged: number; minStagedGap: number }
 
-/** `n` squads of faction 0, a front storming a capital, in a block 260-400 m before the deck nearest `at`, ordered to a line 300 m beyond it. */
+/** `n` squads of faction 0, storming a capital, in a block 260-400 m before the deck nearest `at`, ordered to a line 300 m beyond it. */
 function storm(on: boolean, n: number, at: V2): Run {
-  STORM_GATE_AB.on = on;
   const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: SCALE });
   const world = match.world;
   const nav = world.nav(false, 35);
@@ -259,14 +256,13 @@ function storm(on: boolean, n: number, at: V2): Run {
     const back = 260 + Math.floor(i / 6) * g;
     const side = ((i % 6) - 2.5) * g;
     const p = { x: br.x - ca * back - sa * side, z: br.z - sa * back + ca * side };
-    units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 40) ?? p, world.factions[0].mainFront));
+    units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 40) ?? p));
     const lat = (i - (n - 1) / 2) * FORMATION.infantry.lateralM * 0.5;
     const q = { x: br.x + ca * 300 - sa * lat, z: br.z + sa * 300 + ca * lat };
     goals.push(nav.nearestPassable(q, 40) ?? q);
   }
   for (const u of units) u.behavior = 'advance';
-  const front = frontById(world.factions[0], world.factions[0].mainFront);
-  if (front) Object.assign(front, { targetCity: 1, op: 'siege' });
+  STORM.of = on ? (_w, u) => u.owner === 0 : null;
   world.spatial.rebuild(world.aliveUnits);
   units.forEach((u, k) => moveTo(world, u, goals[k], true));
   const arrive = units.map(() => -1);
@@ -279,7 +275,7 @@ function storm(on: boolean, n: number, at: V2): Run {
     world.tick++;
     world.spatial.rebuild(world.aliveUnits);
     units.forEach((u, k) => {
-      // The front's think re-issues the order every second (as the AI does).
+      // The order is re-issued every second (as the AI does).
       if (i % world.tickHz === 0) moveTo(world, u, goals[k]);
       updateMovement(world, u);
       if (arrive[k] < 0 && dist(u.pos, goals[k]) < 8) arrive[k] = world.time - t0;
@@ -296,7 +292,7 @@ function storm(on: boolean, n: number, at: V2): Run {
 }
 
 describe('the storm\'s row', () => {
-  afterEach(() => { STORM_GATE_AB.on = true; });
+  afterEach(() => { STORM.of = null; });
 
   it('60 squads of a storm staged spread, fewer at the deck, no slower', () => {
     const at = { x: 1297, z: 1174 };

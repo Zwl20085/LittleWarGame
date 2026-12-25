@@ -1,4 +1,4 @@
-import { freeForWorks } from './unitIntent';
+import { freeForWorks } from './worksHold';
 import { refund, trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { availableM } from './production';

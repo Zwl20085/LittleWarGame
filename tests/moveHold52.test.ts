@@ -1,9 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { CORRIDOR, CORRIDOR_AB, corridorVia } from '../src/sim/corridor';
-import { atCrossing as atGate } from '../src/sim/crossingArbiter';
 import { MARCH } from '../src/sim/formationTable';
-import { disperseFront } from '../src/sim/formation';
 import { goalState } from '../src/sim/goalState';
 import { GOAL, MOVE_CONTRACT_AB } from '../src/sim/goalTable';
 import { isMarching, longRouteNav, MARCH_AB } from '../src/sim/march';
@@ -29,7 +26,6 @@ beforeEach(() => {
   w.spatial.rebuild(w.aliveUnits);
 });
 afterEach(() => {
-  CORRIDOR_AB.hold = true;
   MARCH_AB.hold = true;
   MARCH_AB.mounted = true;
   ROUTE_TAIL_AB.on = true;
@@ -37,7 +33,7 @@ afterEach(() => {
 });
 
 const spawn = (kind: string, p: V2, owner = 0): Unit => {
-  const u = w.spawnUnit(owner, kind, { ...p }, w.factions[owner].fronts[0].id);
+  const u = w.spawnUnit(owner, kind, { ...p });
   u.pos = { ...p };
   return u;
 };
@@ -128,48 +124,6 @@ describe('enter and leave limits', () => {
     expect(longRouteNav(w, u, own, 900)).toBe(own);
   });
 
-  it('lane via: kept to the wider limits once taken; taken again after its via point only from farther off', () => {
-    const f = w.factions[1];
-    const [a, b] = f.fronts.length > 1 ? f.fronts : [f.fronts[0], { ...f.fronts[0], id: f.fronts[0].id + 1000 }];
-    if (f.fronts.length < 2) f.fronts.push(b);
-    for (const s of [a, b]) { s.targetCity = 0; s.targetObjective = null; s.targetPos = { ...w.hqPos(0) }; }
-    const u = spawn('infantry', w.cityOf(1).exit, 1);
-    u.frontId = a.id;
-    // A goal beside the target at which the lane is just not taken afresh, and just is.
-    const t = w.hqPos(0);
-    const goalAt = (m: number): V2 => ({ x: t.x + m, z: t.z });
-    const outside = goalAt((CORRIDOR.goalNearTargetM + CORRIDOR.leaveGoalM) / 2);
-    expect(corridorVia(w, u, outside)).toBeNull();
-    expect(corridorVia(w, u, t)).not.toBeNull();
-    const held = corridorVia(w, u, outside);
-    const fresh = spawn('infantry', w.cityOf(1).exit, 1);
-    fresh.frontId = a.id;
-    expect(corridorVia(w, fresh, outside)).toBeNull();
-    expect(held).not.toBeNull();
-  });
-});
-
-describe('foot slots', () => {
-  it('disperseFront puts a squad\'s and a gun\'s slot on its own ground', () => {
-    const at = w.nav(false, 25).nearestPassable(w.cityOf(0).exit, 200)!;
-    for (const kind of ['infantry', 'at_gun']) {
-      const u = spawn(kind, at);
-      const nav = w.navFor(u);
-      const r = nav.regionFrom(u.pos);
-      let slot: V2 | null = null;
-      for (let x = 200; x < w.terrain.width - 200 && !slot; x += 8) for (let z = 200; z < w.terrain.depth - 200 && !slot; z += 8) {
-        const q = { x, z };
-        const g = nav.regionAt(q);
-        if (g !== r && w.terrain.buildingH(x, z) === 0 && !nav.reachableNear(q, r, 24)) slot = q;
-      }
-      const out = disperseFront(w, w.factions[0], [u], { [u.id]: slot! }, 0);
-      expect(nav.regionAt(out[u.id])).toBe(r);
-      MOVE_CONTRACT_AB.slots = false;
-      expect(nav.regionAt(disperseFront(w, w.factions[0], [u], { [u.id]: slot! }, 0)[u.id])).not.toBe(r);
-      MOVE_CONTRACT_AB.slots = true;
-      expect(atGate(u)).toBe(false);
-    }
-  });
 });
 
 describe('wire of a level 4 belt', () => {

@@ -4,24 +4,21 @@ import { casemateBias } from '../src/sim/beltTactics';
 import { canAssault } from '../src/sim/closeAssault';
 import { blockedGroups, groupMates, groupOrder, reportContact } from '../src/sim/fireGroups';
 import { moraleHpLoss, moraleSuppressionLoss } from '../src/sim/squadMorale';
-import { mindOf } from '../src/sim/squadMind';
-import { climb, roleOf, RUNGS } from '../src/sim/squadLadder';
-import { ASSAULT, BREAK_AB, GROUP, LADDER_AB, PROTECT_AB, ROLES, STATE } from '../src/sim/squadTable';
+import { ASSAULT, BREAK_AB, GROUP, LADDER_AB, PROTECT_AB, STATE } from '../src/sim/squadTable';
 import { noteShellBurst } from '../src/sim/shelter';
-import type { Front, Objective, Unit } from '../src/sim/types';
+import type { Objective, Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
-import { at, clear, openField, run, setFront, squad, tick, work } from './fixtures/firefight';
+import { at, clear, openField, run, setSide, squad, tick, work } from './fixtures/firefight';
 
 /** 5.2 infantry combat in motion: the ladder per role, fire groups, breaking and the close assault, on short scripted fights. */
 const f = openField(loadGameData());
 const w = f.world;
-let mine: Front;
 
 beforeEach(() => {
   clear(f);
   LADDER_AB.on = PROTECT_AB.on = BREAK_AB.on = true;
-  mine = setFront(f, 0, { posture: 'assault', mode: 'push', targetPos: at(f, 90), slots: {}, advancing: true });
-  setFront(f, 1, { posture: 'hold', mode: 'hold', targetPos: at(f, 0), slots: {} });
+  setSide(f, 0, 'take');
+  setSide(f, 1, 'hold');
 });
 const put = (id: string, x: number, z = 0, owner = 0, slot = at(f, x, z)): Unit => {
   const u = squad(f, owner, id, at(f, x, z), slot);
@@ -34,49 +31,6 @@ const hit = (u: Unit, by: Unit, suppression = 30): void => {
   u.lastDamagedAt = u.lastSuppressedAt = w.time;
   u.targetId = by.id;
 };
-const ERRANDS = ['line', 'maneuver', 'infiltrate', 'raid', 'siege'] as const;
-
-describe('one ladder for every role', () => {
-  it('has the order of the design: cover is tried before lying down in the open', () => {
-    expect(RUNGS.indexOf('breakContact')).toBe(0);
-    expect(RUNGS.indexOf('cover')).toBeLessThan(RUNGS.indexOf('position'));
-    expect(RUNGS.indexOf('tank')).toBeLessThan(RUNGS.indexOf('position'));
-  });
-  for (const role of ERRANDS) {
-    it(`${role}: shot at in the open with cover in reach, it runs for the cover`, () => {
-      const u = put('infantry', 0);
-      const foe = put('infantry', 85, 0, 1);
-      u.opRole = role;
-      u.opTarget = at(f, 90);
-      const pit = at(f, -4, 22);
-      work(f, 0, 'field_cover', pit, 0);
-      tick(f);
-      hit(u, foe);
-      expect(climb(w, u, mine)).toBe('cover');
-      expect(dist(u.dest!, pit)).toBeLessThan(6);
-      expect(mindOf(u).want).toBe('bound');
-    });
-    it(`${role}: in contact on bare ground it stands and fires`, () => {
-      const u = put('infantry', 0);
-      const foe = put('infantry', 85, 0, 1);
-      u.opRole = role;
-      u.opTarget = at(f, 90);
-      tick(f);
-      hit(u, foe);
-      expect(climb(w, u, mine)).toBe('position');
-      expect(mindOf(u).stand).toBe(true);
-    });
-  }
-  it('a role gives aggression only', () => {
-    const u = put('infantry', 0);
-    expect(roleOf(u, mine)).toBe(ROLES.line);
-    mine.mode = 'hold';
-    mine.posture = 'hold';
-    expect(roleOf(u, mine)).toBe(ROLES.hold);
-    u.opRole = 'raid';
-    expect(roleOf(u, mine)).toBe(ROLES.raid);
-  });
-});
 
 describe('fire groups', () => {
   it('squads in contact with one enemy form a group of at most four with its MG; the MG is the base', () => {
@@ -134,9 +88,9 @@ describe('breaking and the assault', () => {
     const u = put('infantry', 0, 0, 0, at(f, 90));
     for (const z of [-12, 12]) put('infantry', 70, z, 1);
     u.hp = u.def.maxHp * 0.45;
-    run(f, 20, () => mindOf(u).want === 'withdraw');
-    expect(mindOf(u).want).toBe('withdraw');
-    run(f, 40, () => mindOf(u).want !== 'withdraw');
+    run(f, 20, () => u.combat === 'withdraw');
+    expect(u.combat).toBe('withdraw');
+    run(f, 40, () => u.combat !== 'withdraw');
     const x0 = u.pos.x;
     run(f, 8);
     expect(u.pos.x).toBeLessThan(x0 + 5);
@@ -209,28 +163,23 @@ describe('a squad taking a place stays in its capture circle', () => {
     return o;
   };
   const drop = (): void => { (w.objectives as Objective[]).splice(w.objectives.findIndex((o) => o.id === 'test-place'), 1); };
-  const kinds: ReadonlyArray<['occupy' | 'line', string]> = [['occupy', 'an occupying squad'], ['line', 'a front squad with a capture slot']];
-  for (const [role, name] of kinds) {
-    it(`${name}: cover outside is not taken, fire and shells do not drive it out; losing badly does`, () => {
-      const o = place(40);
-      try {
-        const u = put('infantry', 0);
-        const foe = put('infantry', 85, 0, 1);
-        u.opRole = role;
-        if (role === 'occupy') { u.opObjective = o.id; u.opTarget = { ...o.pos }; } else mine.targetObjective = o.id;
-        work(f, 0, 'field_cover', at(f, -5, 48), 0); // 48 m off: outside the circle, within the reach of the cover search
-        run(f, 25, () => false, () => {
-          u.hp = Math.max(u.hp, u.def.maxHp * 0.9);
-          u.morale = 100;
-          if (w.tick % 60 === 0) { noteShellBurst(w, { x: u.pos.x + 15, z: u.pos.z }); hit(u, foe); }
-          expect(dist(u.pos, o.pos)).toBeLessThanOrEqual(o.radius);
-        });
-        u.hp = u.def.maxHp * 0.45;
-        for (const z of [-20, 20]) put('infantry', 80, z, 1);
-        hit(u, foe);
-        run(f, 30, () => dist(u.pos, o.pos) > o.radius || u.hp <= 0);
-        expect(dist(u.pos, o.pos)).toBeGreaterThan(o.radius);
-      } finally { drop(); }
-    }, 30000);
-  }
+  it('cover outside is not taken, fire and shells do not drive it out; losing badly does', () => {
+    const o = place(40); // (the depth of a squad's area in this field)
+    try {
+      const u = put('infantry', 0);
+      const foe = put('infantry', 85, 0, 1);
+      work(f, 0, 'field_cover', at(f, -5, 48), 0); // 48 m off: outside the circle, within the reach of the cover search
+      run(f, 25, () => false, () => {
+        u.hp = Math.max(u.hp, u.def.maxHp * 0.9);
+        u.morale = 100;
+        if (w.tick % 60 === 0) { noteShellBurst(w, { x: u.pos.x + 15, z: u.pos.z }); hit(u, foe); }
+        expect(dist(u.pos, o.pos)).toBeLessThanOrEqual(o.radius);
+      });
+      u.hp = u.def.maxHp * 0.45;
+      for (const z of [-20, 20]) put('infantry', 80, z, 1);
+      hit(u, foe);
+      run(f, 30, () => dist(u.pos, o.pos) > o.radius || u.hp <= 0);
+      expect(dist(u.pos, o.pos)).toBeGreaterThan(o.radius);
+    } finally { drop(); }
+  }, 30000);
 });

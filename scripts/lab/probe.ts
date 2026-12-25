@@ -1,6 +1,7 @@
 // Balance-lab probe: reads (never writes) the world once per game second and keeps the
 // numbers the lab summarises. Everything here is observation only, so a lab run is the same
 // deterministic match the game would play.
+import { groupOf } from '../../src/sim/groups/battleGroups';
 import type { UnitDef } from '../../src/data/types';
 import type { Faction, Unit } from '../../src/sim/types';
 import type { World } from '../../src/sim/world';
@@ -29,9 +30,9 @@ export interface FactionPoint {
   spent: number; lost: number; produced: number; dmg: number;
   units: number; combat: number; value: number;
   held: number; village: number; town: number; city: number;
-  /** Combat units with opRole occupy/garrison (territory directives). */
+  /** Combat units of groups with a `take` or `garrison` task. */
   occupyFrac: number;
-  /** Size-weighted mean distance of each group (front) centroid to the nearest capturable settlement. */
+  /** Size-weighted mean distance of each battle group's centroid to the nearest capturable settlement. */
   groupDist: number;
   retreatFrac: number; firingFrac: number; hpFrac: number;
   slotsBusy: number;
@@ -119,11 +120,12 @@ function groupDistance(world: World, f: Faction, units: Unit[]): number {
   if (targets.length === 0 || units.length === 0) return 0;
   const groups = new Map<number, { x: number; z: number; n: number }>();
   for (const u of units) {
-    const g = groups.get(u.frontId) ?? { x: 0, z: 0, n: 0 };
+    const id = groupOf(world, u)?.id ?? -1;
+    const g = groups.get(id) ?? { x: 0, z: 0, n: 0 };
     g.x += u.pos.x;
     g.z += u.pos.z;
     g.n++;
-    groups.set(u.frontId, g);
+    groups.set(id, g);
   }
   let sum = 0;
   let n = 0;
@@ -152,8 +154,9 @@ export function probeSample(world: World, data: ProbeData, api: ProbeApi, lastBu
     const roles: Record<string, number> = {};
     let occ = 0, retreat = 0, firing = 0, hp = 0;
     for (const u of combat) {
-      roles[u.opRole] = (roles[u.opRole] ?? 0) + 1;
-      if (u.opRole === 'occupy' || u.opRole === 'garrison') occ++;
+      const task = groupOf(world, u)?.task?.kind ?? 'none';
+      roles[task] = (roles[task] ?? 0) + 1;
+      if (task === 'take' || task === 'garrison') occ++;
       if (u.behavior === 'retreat' || u.behavior === 'recover' || u.behavior === 'routing') retreat++;
       if (world.time - u.lastFiredAt < 5) firing++;
       hp += u.hp / u.def.maxHp;

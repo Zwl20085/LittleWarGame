@@ -81,7 +81,7 @@ describe('fast movement stays on its route', () => {
       const nav = w.nav(id !== 'infantry', id === 'infantry' ? 35 : 22);
       const from = nav.nearestPassable(w.cityOf(0).exit, 80)!;
       const to = nav.nearestPassable({ x: (hq.x + w.hqPos(1).x) / 2, z: (hq.z + w.hqPos(1).z) / 2 }, 200)!;
-      return drive(w, w.spawnUnit(0, id, from, 0), to, 40_000);
+      return drive(w, w.spawnUnit(0, id, from), to, 40_000);
     });
     const [slow, fast] = res;
     expect(slow.ticks).toBeGreaterThan(1000);

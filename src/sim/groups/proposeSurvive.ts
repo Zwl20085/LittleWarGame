@@ -1,4 +1,5 @@
 import { needsRetreat, nearRepairPoint } from '../behavior';
+import type { Circle } from '../captureHold';
 import { findCover, goalLost, homeFor, placeFor, spread } from '../behaviorUtil';
 import { keepsFiring } from '../crewHold';
 import { enemyDistance } from '../frontai';
@@ -147,13 +148,16 @@ const lieLow: Proposer = {
   propose: (c) => (c.act?.driven && mayRun(c) && stillDriven(c) ? want(null, 'status.holding', 1, ['taskChanged', 'broken', 'closeEnemy']) : null),
 };
 
+/** Taking a place and in its circle: it shelters inside it, or not at all (a house beyond it gives the place up). */
+const takenCircle = (c: Ctx): Circle | null => (c.task?.purpose === 'take' && c.inside && dist(c.area.a, c.area.b) < 1 ? { pos: c.area.a, r: c.area.depthM } : null);
+
 const shelter: Proposer = {
   by: 'survive.shelter', kind: 'survive', live: true,
   propose: (c) => {
     if (c.crossing && c.passing) forgetShelling(c.world, c.u);
     if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u))) return null;
-    if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, null);
-    const a = asked(c.u, () => takeShelter(c.world, c.u));
+    if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, takenCircle(c));
+    const a = asked(c.u, () => takeShelter(c.world, c.u, takenCircle(c)));
     return a && want(a.to, a.status, 7, ['broken']);
   },
 };

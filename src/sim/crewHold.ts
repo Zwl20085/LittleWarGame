@@ -21,7 +21,7 @@ import type { World } from './world';
  *   sight  a packed crew sets up only for an enemy it sees from where it is.
  *   on     a crew that has set up (or is setting up) for a target stays: quietS after its last target, nearS while a
  *          known enemy it can hurt is within nearK of its range. A rout, a retreat, shells, a lost fight and an order to
- *          withdraw take it off the gun before that (behavior.decide and squadLadder.ts come first); its post, a chase
+ *          withdraw take it off the gun before that (groups/unitAction.ts); its post, a chase
  *          or a hunt do not.
  *   spot   set up with enemies in range and no sight line to any for blindS: it moves the gun the few metres to a place that has one.
  *   post   (off) on the way to a post it keeps to it while a known enemy it can hurt is in range of it: the nearest place where
@@ -38,7 +38,7 @@ import type { World } from './world';
  *   home   the home guard takes no gun that has an enemy within homeNearM (homeguard.guardPool): a crew pushes it by hand at walking pace.
  */
 export const CREW_HOLD = {
-  standKeepM: 25, standMaxM: 70, hotReachM: 300, homeNearM: 320,
+  
   quietS: 10, nearS: 30, nearK: 1.1,
   blindS: 6, spotEveryS: 10, spotMaxS: 45, spotRingsM: [15, 30, 45], spotBearings: 10, spotFoes: 8, spotMinK: 0.45, spotInK: 0.95,
   shellBursts: 3,
@@ -47,11 +47,11 @@ export const CREW_HOLD = {
 export const CREW_HOLD_AB = { on: true, sight: true, spot: true, post: false, shells: true, stand: true, open: true, home: true };
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
-interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** The place it took itself (`at`), and the post it had then. */ stand: { at: V2; post: V2 } | null }
+interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; }
 const guns = new WeakMap<Unit, Gun>();
 const gunOf = (u: Unit): Gun => {
   let g = guns.get(u);
-  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, stand: null }));
+  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0 }));
   return g;
 };
 
@@ -92,11 +92,6 @@ export function holdsGun(world: World, u: Unit): boolean {
   if (!CREW_HOLD_AB.on || !holders.has(u.def.id) || (u.setup !== 'set' && u.setup !== 'setting')) return false;
   const since = world.time - (guns.get(u)?.targetAt ?? -Infinity);
   return since < CREW_HOLD.quietS || (since < CREW_HOLD.nearS && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.nearK).length > 0);
-}
-
-/** Is a post it is on its way to still worth the walk (crewai.sticky)? */
-export function postStands(world: World, u: Unit, post: V2): boolean {
-  return CREW_HOLD_AB.post && holders.has(u.def.id) && u.setup === 'packed' && foes(world, u, (u.primary?.range ?? 0) * CREW_HOLD.spotInK, post).length > 0;
 }
 
 const BURST = { x: 0, z: 0 };
@@ -142,29 +137,6 @@ export function betterSpot(world: World, u: Unit): V2 | null {
   if (best) { g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
   return best;
 }
-
-/** The post its mission gives this crew; null: none, the front's own rules place it (behaviorCrew.thinkCrewWeapon). */
-const missionPost = (u: Unit): V2 | null =>
-  CREW_HOLD_AB.on && CREW_HOLD_AB.stand && holders.has(u.def.id) && u.intent && u.intent.stance !== 'withdraw' && u.taskId === undefined ? u.intent.goal : null;
-
-/** The crew takes the place `at` of its own accord (crewai.shiftPost). */
-export function takeStand(u: Unit, at: V2): void {
-  const post = missionPost(u);
-  if (post) gunOf(u).stand = { at: { x: at.x, z: at.z }, post: { x: post.x, z: post.z } };
-}
-
-/** Where a crew on a mission stands: its own place near the post while the mission keeps it there, else the fight near by (`hot`), else the post. */
-export function crewStand(u: Unit, hot: V2 | null = null): V2 | null {
-  const post = missionPost(u);
-  if (!post) return null;
-  const g = gunOf(u);
-  if (g.stand && dist(g.stand.post, post) <= CREW_HOLD.standKeepM && dist(g.stand.at, post) <= CREW_HOLD.standMaxM) return g.stand.at;
-  g.stand = null;
-  return hot && dist(hot, post) <= CREW_HOLD.hotReachM ? hot : post;
-}
-
-/** Is a gun too near the enemy to be sent home (homeguard.guardPool)? */
-export const staysAtFront = (world: World, u: Unit): boolean => CREW_HOLD_AB.on && CREW_HOLD_AB.home && holders.has(u.def.id) && foes(world, u, CREW_HOLD.homeNearM).length > 0;
 
 /** May an anti-tank gun wait for a better shot than the one it has (tacticsThreat.atHoldsFire)? */
 export const mayWait = (hid: boolean, shotAt: boolean): boolean => !CREW_HOLD_AB.on || !CREW_HOLD_AB.open || (hid && !shotAt);

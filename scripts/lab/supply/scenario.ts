@@ -23,7 +23,7 @@ export interface FrontSpec {
   /** Mortars / howitzers stand this far behind the line (as crewai puts them in a game: at 0.75 / 0.7 of their range from the enemy). */
   readonly mortarBackM: number;
   readonly howitzerBackM: number;
-  /** 6.0 stage D: the front is a PARTY (an arm of an operation: its units carry an axis intent, so supply feeds it as its own mission); from `advanceFromS` it goes east `advanceM` at `advanceSpeed` m/s. */
+  /** 6.0 stage D: the front is a PARTY (an arm of an operation: its groups carry an attack task, so supply feeds it as its own mission); from `advanceFromS` it goes east `advanceM` at `advanceSpeed` m/s. */
   readonly party: boolean;
   readonly advanceM: number;
   readonly advanceFromS: number;

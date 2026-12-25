@@ -1,20 +1,14 @@
-import { COMMAND6_AB } from './groups/contracts';
-import { DEFENCE, threatsOf } from './defenceTable';
-import { cancelAxisTask, extendAxis, openAxisTask } from './drawnAxis';
-import { ENVELOP, type EnvelopPhase } from './envelopTable';
+import { ENVELOP } from './envelopTable';
 import { insideShare } from './groups/envelopPair';
 import { BOLD } from './hqOps';
 import { hostileMask } from './spatial';
 import { shifted } from './sectorContact';
 import { countSector } from './sectorTable';
-import { AXES, axisFed, axisMobile, boldTotal, keepContract, routeContract, valueOfForce, type RouteContract } from './sectorAxis';
-import { sectorsOf, type AxisOp, type Sector } from './sectors';
-import { supplyGivesUp } from './supplyState';
+import { AXES, axisFed, axisMobile, boldTotal, routeContract, valueOfForce, type RouteContract } from './sectorAxis';
+import { sectorsOf, type Sector } from './sectors';
 import { tows } from './tow';
 import { liftOffer } from './liftRide';
-import { heldFor, openTask, setHold, setTask, taskOver, type Task } from './tasks';
 import type { Faction, Unit } from './types';
-import { transfer } from './unitIntent';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
@@ -60,7 +54,7 @@ export interface EnvelopPlan {
 export const ENVELOP_STAT = { plans: 0, planMs: 0, pairs: 0, contracted: 0, /** The last comparison of who is first (for the trace). */ note: '' };
 
 // (6.0 command structure: no front holds a sector, the force plan's groups do)
-const usable = (s: Sector): boolean => s.threat < 2 && s.lineId === null && (COMMAND6_AB.on || (s.state !== 'unmanned' && s.frontId !== null));
+const usable = (s: Sector): boolean => s.threat < 2;
 
 export function inPoly(p: V2, poly: readonly V2[]): boolean {
   let inside = false;
@@ -307,203 +301,3 @@ export function planEnvelop(world: World, f: Faction, force0: readonly Unit[], l
   return best;
 }
 
-const ringOf = (p: Pick<EnvelopPlan, 'tails' | 'breaks' | 'junction'>): V2[] => [p.tails[0], p.breaks[0], p.junction, p.breaks[1], p.tails[1]].map((q) => ({ ...q }));
-
-export function openEnvelop(world: World, f: Faction, plan: EnvelopPlan, ordered = false): AxisOp | null {
-  const b = f.command.sectors;
-  if (!b) return null;
-  const arms: Task[] = [];
-  for (const k of [0, 1] as const) {
-    const r = openAxisTask(world, f, { points: [plan.tails[k], plan.breaks[k], plan.junction], unitIds: plan.arms[k].map((u) => u.id), manual: false, press: true });
-    if (!r.ok) { countSector(`envelopRefused:${r.reason}`); for (const t of arms) cancelAxisTask(world, f, t.id); return null; }
-    r.task.hold = true;
-    r.task.stay = true;
-    r.task.bold = Math.max(r.task.bold ?? 0, b.bold ?? 0);
-    keepContract(world, f, r.task, plan.cons[k]);
-    arms.push(r.task);
-  }
-  const board = f.command.tasks;
-  const t = openTask(board, { kind: 'operation', target: `op:${board.seq}`, pos: plan.junction, value: 0, need: arms[0].need + arms[1].need, owner: 'hq' }, world.time);
-  t.assigned = t.need;
-  setTask(t, 'forming');
-  const op: AxisOp = {
-    id: t.id, taskId: t.id, kind: 'envelop', arms: arms.map((x) => x.id), junction: { ...plan.junction }, state: 'forming', since: world.time, stateAt: world.time, startedAt: 0, closedAt: 0, ordered,
-    phase: 'forming', ring: ringOf(plan), trapped: 0, trapped0: 0, trappedAt: world.time, posts: [],
-  };
-  b.ops.push(op);
-  countSector('envelopOpened');
-  world.note(f.id, 'log.envelopOrdered', { n: t.need }, 'info');
-  return op;
-}
-
-/** The middle of the fifth of the arm nearest `to`. */
-function headOf(world: World, t: Task, to: V2): V2 | null {
-  const us = (t.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing).sort((p, q) => dist(p.pos, to) - dist(q.pos, to) || p.id - q.id);
-  if (us.length === 0) return null;
-  const k = us.slice(0, Math.max(1, Math.ceil(us.length * 0.2)));
-  return { x: k.reduce((a, u) => a + u.pos.x, 0) / k.length, z: k.reduce((a, u) => a + u.pos.z, 0) / k.length };
-}
-
-/** A standing party of `n` foot units of arm `t` at `at` (the arm's own units, told through the one door). */
-function post(world: World, f: Faction, op: AxisOp, t: Task, at: V2, from: V2, n: number, why: string): number {
-  const us = (t.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing && u.def.kind !== 'vehicle');
-  if (n < ENVELOP.postMin || us.length - n < ENVELOP.postMin) return 0;
-  const stay = us.sort((p, q) => dist(p.pos, at) - dist(q.pos, at) || p.id - q.id).slice(0, n);
-  for (const u of stay) transfer(u, null, why);
-  t.force = (t.force ?? []).filter((id) => !stay.some((u) => u.id === id));
-  const r = openAxisTask(world, f, { points: [from, at], unitIds: stay.map((u) => u.id), manual: false, shoulderOf: t.id });
-  if (!r.ok) { countSector(`${why}Refused:${r.reason}`); return 0; }
-  r.task.screen = true;
-  t.need = Math.max(1, t.need - r.task.assigned);
-  op.posts!.push(r.task.id);
-  countSector(`${why}Opened`);
-  return r.task.assigned;
-}
-
-function seal(world: World, f: Faction, op: AxisOp, live: readonly Task[]): void {
-  const ring = op.ring ?? [];
-  const inside = trappedIn(world, f, ring);
-  op.trapped = op.trapped0 = inside.length;
-  op.trappedAt = world.time;
-  op.closedAt = world.time;
-  countSector('envelopSealed');
-  world.note(f.id, 'log.envelopSealed', { n: inside.length }, 'info');
-  // THE RING: a post at the middle of each run, one at the junction facing outward; the rest turn inward.
-  live.forEach((t, k) => {
-    const foot = (t.force ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && u.def.kind !== 'vehicle').length;
-    const br = ring[k === 0 ? 1 : 3] ?? op.junction;
-    const mid = { x: (br.x + op.junction.x) / 2, z: (br.z + op.junction.z) / 2 };
-    post(world, f, op, t, mid, br, Math.round(foot * ENVELOP.postShare), 'ringPost');
-    if (k === live.length - 1) {
-      const out = ring.length >= 5 ? { x: op.junction.x * 2 - (ring[0].x + ring[4].x) / 2, z: op.junction.z * 2 - (ring[0].z + ring[4].z) / 2 } : op.junction;
-      const d = Math.max(1, dist(op.junction, out));
-      const guard = { x: op.junction.x + ((out.x - op.junction.x) / d) * 80, z: op.junction.z + ((out.z - op.junction.z) / d) * 80 };
-      post(world, f, op, t, world.nav(false, 35).nearestPassable(guard, 80) ?? op.junction, op.junction, Math.round(foot * ENVELOP.outerShare), 'ringOuter');
-    }
-  });
-  reduce(world, f, op, live, inside, true);
-}
-
-/** The inner arms go for the middle of what is trapped. */
-function reduce(world: World, f: Faction, op: AxisOp, live: readonly Task[], inside: readonly Unit[], first = false): void {
-  if (inside.length === 0) return;
-  const c = { x: inside.reduce((a, e) => a + e.pos.x, 0) / inside.length, z: inside.reduce((a, e) => a + e.pos.z, 0) / inside.length };
-  if (!first && op.aim && dist(op.aim, c) < ENVELOP.reaimM) return;
-  op.aim = c;
-  for (const t of live) {
-    t.stay = false;
-    t.reached = false;
-    setHold(t, 'partner', false);
-    if (extendAxis(world, f, t.id, c, { press: true })) countSector('envelopInner');
-  }
-}
-
-/** Every HQ think, from sectorAxis.stepOps, for an operation of kind `envelop`. `set` writes the operation's state. */
-export function stepEnvelop(world: World, f: Faction, op: AxisOp, arms: readonly (Task | undefined)[], set: (s: AxisOp['state']) => void): void {
-  const now = world.time;
-  const b = f.command.sectors!;
-  const live = arms.filter((t): t is Task => !!t && !taskOver(t));
-  const phase = (p: EnvelopPhase): void => { if (op.phase !== p) { op.phase = p; countSector(`envelop:${p}`); } };
-  const bad = (t: Task | undefined): boolean => !t || t.state === 'failed' || (t.state === 'blocked' && now - t.progressAt >= ENVELOP.armStallS + 120) || supplyGivesUp(world, t);
-  const endAll = (): void => {
-    for (const id of op.posts ?? []) cancelAxisTask(world, f, id);
-    for (const t of live) cancelAxisTask(world, f, t.id);
-  };
-  if (op.state === 'forming') {
-    const ready = live.length === 2 && live.every((t) => t.ready);
-    if (op.startedAt === 0 && (ready || now - op.since >= ENVELOP.formMaxS)) { op.startedAt = now; for (const t of live) t.hold = false; }
-    if (live.length === 2 && live.every((t) => t.state !== 'forming')) { set('breaking'); phase('breakthrough'); world.note(f.id, 'log.envelopBreak', {}, 'info'); }
-    else if (now - op.since > ENVELOP.formMaxS + 90) {
-      // (an arm that never assembled: the plan is given up)
-      endAll();
-      set('failed');
-      b.axisNextAt = now + ENVELOP.restS;
-      countSector('envelopRecalled:forming');
-    }
-    return;
-  }
-  if (op.state === 'breaking' || op.state === 'closing') {
-    const nb = arms.filter(bad).length;
-    if (nb >= 2 || live.length === 0) {
-      endAll();
-      set('failed');
-      b.axisNextAt = now + ENVELOP.restS;
-      countSector('envelopRecalled');
-      return;
-    }
-    if (nb === 1 || live.length === 1) {
-      // One arm is spent or stuck: the other goes on alone, as a single axis.
-      for (const t of live) if (bad(t)) cancelAxisTask(world, f, t.id);
-      op.kind = 'single';
-      for (const t of live) { t.hold = false; t.stay = false; setHold(t, 'partner', false); }
-      countSector('envelopToSingle');
-      return;
-    }
-    // (an arm halted by supply: the other does not go on alone to the junction)
-    for (const t of live) {
-      const other = live.find((x) => x !== t);
-      setHold(t, 'partner', !!other && heldFor(other, 'supply') && !heldFor(t, 'supply'));
-    }
-    // (past the breakthrough point the arm runs)
-    for (const t of live) if ((t.leg ?? 1) >= 2) t.tempo = 'fast';
-    if (op.phase === 'breakthrough' && live.every((t) => (t.leg ?? 1) >= 2)) phase('run');
-    const heads = live.map((t) => headOf(world, t, op.junction));
-    const near = (p: V2 | null, m: number): boolean => !!p && dist(p, op.junction) <= m;
-    if (op.state === 'breaking' && heads.every((p) => near(p, ENVELOP.closingM))) { set('closing'); phase('junction'); }
-    const there = live.filter((t) => t.reached).length;
-    const linked = there === 2 || (!!heads[0] && !!heads[1] && dist(heads[0], heads[1]) <= ENVELOP.linkM && heads.some((p) => near(p, ENVELOP.closingM))) || (there === 1 && heads.every((p) => near(p, ENVELOP.linkM)));
-    if (linked) {
-      set('closed');
-      phase('sealed');
-      seal(world, f, op, live);
-    }
-    return;
-  }
-  if (op.state === 'closed') { set('reducing'); phase('reduction'); return; }
-  if (op.state === 'reducing') {
-    const inside = trappedIn(world, f, op.ring ?? []);
-    if (inside.length < (op.trapped ?? 0)) op.trappedAt = now;
-    // (more may be found inside than were known when it was sealed)
-    if (inside.length > (op.trapped0 ?? 0)) op.trapped0 = inside.length;
-    op.trapped = inside.length;
-    const left = Math.max(ENVELOP.doneUnits, Math.floor((op.trapped0 ?? 0) * ENVELOP.doneShare));
-    if (inside.length <= left || live.length === 0) {
-      endAll();
-      phase('standDown');
-      set('done');
-      countSector('envelopDone');
-      world.note(f.id, 'log.envelopDone', { n: Math.max(0, (op.trapped0 ?? 0) - inside.length) }, 'info');
-      return;
-    }
-    if (now - (op.trappedAt ?? now) >= ENVELOP.stallS) {
-      endAll();
-      phase('standDown');
-      set('done');
-      countSector('envelopStoodDown');
-      return;
-    }
-    reduce(world, f, op, live, inside);
-  }
-}
-
-/** Is an envelopment of `f` still on its way to the junction (the ordinary fronts wait: sectorAxis.frontMayAttack)? */
-export function envelopHolds(f: Faction): boolean {
-  return ENVELOP.frontsWait && !!f.command.sectors?.ops.some((o) => o.kind === 'envelop' && (o.state === 'forming' || o.state === 'breaking' || o.state === 'closing'));
-}
-
-/**
- * Does the threat ladder recall this envelopment (sectorAxis.thinkAxes, at DEFENCE.axisReduceLevel)? Only for a
- * threat of weight (`recallMinShare` of what the side can bring there) that stands OUTSIDE the ring (grown by
- * `recallClearM`): the body being
- * cut off reads as a "penetration" of our line once our sectors have gone forward round it (lab envelop-3to1: 22
- * enemy units inside the ring, a pocket 3 sectors wide and 311 m deep, recalled the operation that was closing on them).
- */
-export function envelopRecalled(f: Faction, op: AxisOp): boolean {
-  const ring = op.ring ?? [];
-  if (ring.length < 3) return true;
-  // (the ring grown by recallClearM: what stands at the junction or just beyond a breakthrough point is what the arms are going for)
-  const cx = ring.reduce((a, p) => a + p.x, 0) / ring.length;
-  const cz = ring.reduce((a, p) => a + p.z, 0) / ring.length;
-  const grown = ring.map((p) => { const d = Math.max(1, Math.hypot(p.x - cx, p.z - cz)); return { x: p.x + ((p.x - cx) / d) * ENVELOP.recallClearM, z: p.z + ((p.z - cz) / d) * ENVELOP.recallClearM }; });
-  return threatsOf(f).some((t) => t.level >= DEFENCE.axisReduceLevel && t.strength >= Math.max(1, t.ownAll) * ENVELOP.recallMinShare && !inPoly(t.pos, grown) && !(t.leadPos && inPoly(t.leadPos, grown)));
-}

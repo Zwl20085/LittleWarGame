@@ -1,6 +1,5 @@
-import { profileOf, setEnemyBroken, type DoctrineProfile } from './doctrines';
+import { profileOf, type DoctrineProfile } from './doctrines';
 import { isCombatant } from './formulas';
-import { COMMAND6_AB } from './groups/contracts';
 import type { DirectiveKind, Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -96,7 +95,6 @@ export function doctrineDirective(world: World, f: Faction, cur: DirectiveKind =
 export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile, cur: DirectiveKind = f.directive.kind): DoctrineChoice {
   const a = armies(world, f);
   const ratio = a.top > 0 ? a.mine / a.top : Infinity;
-  setEnemyBroken(f, a.top < p.broken_ratio * a.mine);
   const st = stateOf(f);
   if (st.phase === 'offensive') {
     const going = continueOffensive(world, f, p, st, a);
@@ -190,7 +188,7 @@ function battleTarget(world: World, f: Faction, p: DoctrineProfile, a: Armies): 
   for (const e of world.factions) {
     if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id)) continue;
     // (6.0 command structure: there are no fronts; a body is looked for at the places its side holds, which are what the plan can go for)
-    const spots = COMMAND6_AB.on ? world.objectives.filter((o) => o.owner === e.id).map((o) => o.pos) : e.fronts.map((s) => s.front);
+    const spots = world.objectives.filter((o) => o.owner === e.id).map((o) => o.pos);
     for (const at of spots) {
       const v = enemyAt(world, f, at, DOCTRINE_AI.lineR);
       if (v < DOCTRINE_AI.minBattle || body < v * p.attack_ratio) continue;

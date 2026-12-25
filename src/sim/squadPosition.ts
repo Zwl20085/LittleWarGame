@@ -3,7 +3,7 @@ import { inCircle, type Circle } from './captureHold';
 import { worthOf } from './protection';
 import { POSITION, REFLEX } from './squadTable';
 import { onCrest } from './squadState';
-import { claimSpot, inOpen, spotTaken } from './tacticsCover';
+import { inOpen, spotTaken } from './tacticsCover';
 import { coverSpot } from './terrainai';
 import { trenchProtection, nearestTrenchSlot } from './trenchSlots';
 import type { Unit } from './types';
@@ -85,37 +85,4 @@ export function bestPosition(world: World, u: Unit, s: Search): V2 | null {
   return best;
 }
 
-interface Taken { p: V2 | null; at: number; until: number }
-const taken = new WeakMap<Unit, Taken>();
-const budget = new WeakMap<World, { tick: number; n: number }>();
 
-/** One of the tick's searches, if there is one left. */
-function granted(world: World): boolean {
-  let b = budget.get(world);
-  if (!b) budget.set(world, (b = { tick: -1, n: 0 }));
-  if (b.tick !== world.tick) { b.tick = world.tick; b.n = 0; }
-  return b.n++ < POSITION.perTick;
-}
-
-/** Where `u` should go (null: stay here): the place it is on its way to, or a new search when one is due and the tick has one left. */
-export function takePosition(world: World, u: Unit, s: Search): V2 | null {
-  let m = taken.get(u);
-  if (!m) taken.set(u, (m = { p: null, at: -1e9, until: -1e9 }));
-  if (m.p && (world.time > m.until || dist(m.p, u.pos) <= POSITION.hereM)) m.p = null;
-  if (m.p && !inCircle(s.keepIn ?? null, m.p)) m.p = null; // chosen before it stood in the circle
-  if (m.p) return m.p;
-  if (world.time - m.at < POSITION.everyS || !granted(world)) return null;
-  m.at = world.time;
-  const p = bestPosition(world, u, s);
-  if (!p) return null;
-  claimSpot(world, u, p);
-  m.p = { x: p.x, z: p.z };
-  m.until = world.time + 25;
-  return m.p;
-}
-
-/** Forget a run in progress (pinned, broken, going forward). */
-export function dropPosition(u: Unit): void {
-  const m = taken.get(u);
-  if (m) m.p = null;
-}

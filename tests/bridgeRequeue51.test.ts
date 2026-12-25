@@ -26,7 +26,7 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     // An empty stage: the opening armies stay where they are; only the queue moves.
     for (const o of world.aliveUnits) if (dist(o.pos, deckA) < 500) o.hp = 0;
     world.removeDead();
-    const nav = world.navFor(world.spawnUnit(2, 'infantry', { x: 1720, z: 2800 }, world.factions[2].mainFront));
+    const nav = world.navFor(world.spawnUnit(2, 'infantry', { x: 1720, z: 2800 }));
     world.removeDead();
     // 6.0 map (wider rivers): the two decks stand at (1792, 2681) and (1640, 2736), 162 m apart (5.x: 100 m), so for the
     // old goal to the north-east deck B was over CORRIDOR.maxDetour and no choice at all. The goal is north of both
@@ -35,7 +35,7 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     const units: Unit[] = [];
     for (let k = 0; k < 32; k++) {
       const p = nav.nearestPassable({ x: 1755 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
-      units.push(world.spawnUnit(2, 'infantry', p, world.factions[2].mainFront));
+      units.push(world.spawnUnit(2, 'infantry', p));
     }
     world.spatial.rebuild(world.aliveUnits);
     for (const u of units) moveTo(world, u, goal, true);

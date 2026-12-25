@@ -2,7 +2,6 @@ import type { DoctrineProfileRules } from '../data/doctrineRules';
 import { Rng } from './rng';
 import type { DoctrineId, Faction, Unit } from './types';
 import type { World } from './world';
-import { isCombatant } from './formulas';
 
 /**
  * 3.0 AI doctrines — 作战风格 (docs/V30_SPEC.md §1, docs/DOCTRINES.md). Every faction has a
@@ -74,17 +73,6 @@ export function assignDoctrines(seed: number, n: number, choices?: readonly (Doc
 /** Investment appetite multiplier (econai.ts). */
 export const investWeight = (world: World, f: Faction): number => profileOf(world, f)?.invest ?? 1;
 
-/** Per-faction "the enemy army is broken" flag, refreshed by doctrineai every HQ think. */
-const brokenEnemy = new WeakMap<Faction, boolean>();
-export const setEnemyBroken = (f: Faction, v: boolean): void => { brokenEnemy.set(f, v); };
-
-/** Occupation detachments multiplier (command.ts); maneuver cares for towns only once the enemy army is broken. */
-export function occupyWeight(world: World, f: Faction): number {
-  const p = profileOf(world, f);
-  if (!p) return 1;
-  return brokenEnemy.get(f) ? p.occupy_broken : p.occupy;
-}
-
 /** HP share at which a damaged unit of `owner` leaves the line (null = the rules default). */
 export function retreatHp(world: World, owner: number): number | null {
   return profileOf(world, world.factions[owner])?.retreat_hp ?? null;
@@ -92,61 +80,10 @@ export function retreatHp(world: World, owner: number): number | null {
 
 export type RaidKind = 'econ' | 'convoy' | 'rail' | 'zone';
 
-/** Multiplier on a raid interval (1 = 2.2 cadence; Infinity = this doctrine never raids that target kind). */
-export function raidIntervalMul(world: World, f: Faction, kind: RaidKind): number {
-  const p = profileOf(world, f);
-  if (!p) return 1;
-  const w = p.raid_rate * p.raid_targets[kind];
-  return w > 0 ? 1 / w : Infinity;
+/** HP share at which a damaged unit leaves the line. */
+export function retreatHpOf(world: World, u: Pick<Unit, 'owner'>): number {
+  return retreatHp(world, u.owner) ?? world.data.rules.morale.auto_retreat_hp_ratio;
 }
-
-/**
- * Home-defence reserve for the doctrine raids (WP-Y, backdoor regression): an AI steered by a
- * doctrine launches no new raid (econ, rail, convoy) while its capital's home-defence alert is on, nor
- * while `maxShare` of its units are already out raiding (attrition's 2× cadence stacked 3–4 parties:
- * up to 22 % of the army off raiding with the alarm on).
- */
-export const DOCTRINE_RAID = { maxShare: 0.12 } as const;
-
-/** No new doctrine raid now (home alert, or the raid share is used up); never for the player or with doctrines off. */
-export function raidsHeld(world: World, f: Faction): boolean {
-  if (!profileOf(world, f)) return false;
-  // The real alert (an attack actually coming), not the readiness alarm that is on most of the time.
-  if (f.command.homeThreat.alert) return true;
-  let units = 0;
-  let raiding = 0;
-  for (const u of world.aliveUnits) {
-    if (u.owner !== f.id || u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
-    units++;
-    if (u.opRole === 'raid') raiding++;
-  }
-  return raiding >= DOCTRINE_RAID.maxShare * Math.max(1, units);
-}
-
-/** HP share at which a damaged unit leaves the line; capital guards keep the rules default (they are home already). */
-export function retreatHpOf(world: World, u: Pick<Unit, 'owner' | 'opRole' | 'opObjective'>): number {
-  const dflt = world.data.rules.morale.auto_retreat_hp_ratio;
-  if (u.opRole === 'garrison' && u.opObjective === `hq:${u.owner}`) return dflt;
-  return retreatHp(world, u.owner) ?? dflt;
-}
-
-/** Raids go on under defend / fortify (attrition interdicts while it holds). */
-export const raidsOnDefence = (world: World, f: Faction): boolean => profileOf(world, f)?.raid_on_defence ?? false;
-
-/** Troops-per-front multiplier (> 1: fewer, denser fronts; frontTiers.scaleFronts). */
-export const frontDensity = (world: World, f: Faction): number => profileOf(world, f)?.front_density ?? 1;
-
-/** Picket spacing multiplier (pickets.placePickets; < 1 = tighter: attrition, > 1 = looser: maneuver). */
-export const picketGapMul = (world: World, f: Faction): number => profileOf(world, f)?.picket_gap ?? 1;
-
-/** Compliance temperament bias (compliance.ts). */
-export const temperamentBias = (world: World, f: Faction): number => profileOf(world, f)?.temperament ?? 0;
-
-/** Main-effort reinforcement share multiplier (cityai.balanceReserves). */
-export const mainShareMul = (world: World, f: Faction): number => profileOf(world, f)?.main_share ?? 1;
-
-/** Share of the tanks the main front may hold under advance (armour.armourFront). */
-export const armourMainShare = (world: World, f: Faction, dflt: number): number => profileOf(world, f)?.armour_main_share ?? dflt;
 
 /** Seam for WP-H (unit upgrades): the order in which this AI buys upgrades. */
 export const upgradePriorities = (world: World, f: Faction): readonly string[] => profileOf(world, f)?.upgrades ?? [];

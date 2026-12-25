@@ -1,7 +1,6 @@
 import { unitValue } from './strength';
 import type { WeaponDef } from '../data/types';
 import { letsRun, letsRunOn, ROUT } from './routTactics';
-import { COMMAND6_AB } from './groups/contracts';
 import { hostileMask } from './spatial';
 import { GROUP, LADDER_AB } from './squadTable';
 import type { Unit } from './types';
@@ -46,7 +45,7 @@ function stateOf(world: World): State {
 }
 
 /** What a fire group is formed within: the battle group, before 6.0's command structure the front. */
-const bodyOf = (u: Unit): number => (COMMAND6_AB.on ? u.order6?.groupId ?? -1 : u.frontId);
+const bodyOf = (u: Unit): number => u.order6?.groupId ?? -1;
 const isMg = (u: Unit): boolean => u.def.kind === 'crew';
 const strength = (u: Unit): number => unitValue(u); // 6.0: the one strength estimate (strength.ts)
 

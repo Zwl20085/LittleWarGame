@@ -18,7 +18,7 @@ world.removeDead();
 const nav = world.nav(false, 35);
 
 function squad(p: V2): Unit {
-  const u = world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p, world.factions[0].mainFront);
+  const u = world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p);
   u.heading = 0;
   u.path = [{ x: u.pos.x + 400, z: u.pos.z }];
   u.pathIdx = 0;
@@ -64,19 +64,19 @@ describe('5.1 mounted squads in the column rule', () => {
   });
 });
 
-describe('5.1 closing round: other fronts on open ground (column.FRONT_COLUMN_AB)', () => {
-  it('a squad is not held behind a squad of another front on open ground (it was); of its own front it is', () => {
+describe('5.1 closing round: other groups on open ground (column.FRONT_COLUMN_AB)', () => {
+  it('a squad is not held behind a squad of another battle group on open ground (it was); of its own group it is', () => {
     const lead = squad({ x: OPEN.x + 10, z: OPEN.z - 60 });
     const tail = squad({ x: lead.pos.x - 12, z: lead.pos.z });
-    const other = world.factions[0].fronts.find((s) => s.id !== tail.frontId);
-    expect(other).toBeDefined();
-    lead.frontId = other!.id;
+    const put = (u: Unit, groupId: number): void => { u.order6 = { groupId, role: 'line', purpose: 'move', area: { a: OPEN, b: OPEN, depthM: 40 }, facing: 0, revision: 1 }; };
+    put(tail, 1);
+    put(lead, 2);
     world.spatial.rebuild(world.aliveUnits);
     const on = share(tail);
     FRONT_COLUMN_AB.on = false;
     const off = share(tail);
     FRONT_COLUMN_AB.on = true;
-    lead.frontId = tail.frontId;
+    put(lead, 1);
     const same = share(tail);
     expect(off).toBeLessThan(0.5);
     expect(on).toBe(1);

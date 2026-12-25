@@ -1,7 +1,6 @@
-import type { Unit } from './types';
 
 /**
- * 5.2 infantry combat (docs/AI_DESIGN.md sections 2 and 4): every switch and every number of the squad
+ * 5.2 infantry combat (docs/COMBAT_MOVEMENT.md sections 2 and 4): every switch and every number of the squad
  * fight in one place. Leaf module. Distances in metres, times in seconds, angles in degrees.
  */
 
@@ -34,29 +33,14 @@ export const STATE = {
  * fight, and how far from its slot, post or place it may take a position. Never its own reflexes.
  */
 export interface Aggression { readonly losingK: number; readonly presses: boolean; readonly leashM: number }
-const CAREFUL: Aggression = { losingK: 1.2, presses: false, leashM: 35 };
-const STEADY: Aggression = { losingK: 1, presses: true, leashM: 45 };
-const BOLD: Aggression = { losingK: 0.7, presses: true, leashM: 45 };
-/** By opRole; `spearhead`: a spearhead unit; `hold`: a line squad of a front that holds or withdraws. */
-export const ROLES: Readonly<Record<Unit['opRole'] | 'spearhead' | 'hold', Aggression>> = {
-  line: { losingK: 1, presses: true, leashM: 30 },
+/** By the purpose of its order: `spearhead` a squad that is to take ground, `hold` every other. */
+export const ROLES: Readonly<Record<'spearhead' | 'hold', Aggression>> = {
   hold: { losingK: 1, presses: false, leashM: 30 },
-  spearhead: BOLD,
-  maneuver: BOLD,
-  infiltrate: BOLD,
-  raid: BOLD,
-  occupy: STEADY,
-  hunt: STEADY,
-  siege: CAREFUL,
-  garrison: CAREFUL,
-  screen: CAREFUL,
-  rearguard: STEADY,
+  spearhead: { losingK: 0.7, presses: true, leashM: 45 },
 };
 
-/** Reflexes (squadLadder.ts). */
+/** Reflexes (groups/propose*.ts). */
 export const REFLEX = {
-  /** A binding order is carried out down to this strength; below it self-preservation comes first. */
-  boundHp: 0.4,
   /** Under fire in the open: runs for cover at most this far, a pinned squad crawls at most `pinnedReachM`. */
   coverReachM: 60,
   pinnedReachM: 12,
@@ -64,15 +48,9 @@ export const REFLEX = {
   houseM: 45,
   houseSuppression: 20,
   /** Shot at in the open with nothing to shoot back at for this long: back out of it by `outM`; then it waits `coolS`. */
-  noReplyS: 12,
   outM: 55,
-  coolS: 30,
-  /** A holding squad that was in contact this recently keeps its position instead of going back to its slot. */
-  keepS: 15,
   /** It halts to fire at this share of its weapon's range (5.1: 0.8; a standing defender fires to 1). */
   haltK: 0.97,
-  /** The tank reaction leaves a manned trench bay only when the tank is this close. */
-  bayTankM: 30,
 } as const;
 
 /** Position search (squadPosition.ts): score = protection + field of fire - costs. */
@@ -95,9 +73,6 @@ export const POSITION = {
   crestDropM: 2,
   crestM: 25,
   crestWorth: 0.25,
-  /** A squad searches again after this long; all squads together at most `perTick` searches in one tick. */
-  everyS: 5,
-  perTick: 4,
   /** A squad this near its position is on it. */
   hereM: 4,
 } as const;

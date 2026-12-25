@@ -20,12 +20,12 @@ let f: Faction;
 let o: ProductionOrder;
 const put = (owner: number, n: number, r: number, side = 0): Unit[] => {
   const hq = w.hqPos(0);
-  const us = Array.from({ length: n }, (_, i) => w.spawnUnit(owner, 'infantry', { x: hq.x + r * Math.cos(side) + (i % 6) * 5, z: hq.z + r * Math.sin(side) + Math.floor(i / 6) * 5 }, w.factions[owner].fronts[0].id));
+  const us = Array.from({ length: n }, (_, i) => w.spawnUnit(owner, 'infantry', { x: hq.x + r * Math.cos(side) + (i % 6) * 5, z: hq.z + r * Math.sin(side) + Math.floor(i / 6) * 5 }));
   w.spatial.rebuild(w.aliveUnits);
   return us;
 };
 const order = (): ProductionOrder => {
-  return { id: w.newId(), unitId: 'infantry', facility: inf.facility, slot: 0, manual: true, frontId: f.fronts[0].id, remaining: 0, total: inf.buildSeconds, costP: inf.costP, costM: inf.costM, blocked: false, spawn: { ...w.hqPos(0) }, placeId: 'none' };
+  return { id: w.newId(), unitId: 'infantry', facility: inf.facility, slot: 0, manual: true, remaining: 0, total: inf.buildSeconds, costP: inf.costP, costM: inf.costM, blocked: false, spawn: { ...w.hqPos(0) }, placeId: 'none' };
 };
 const kill = (us: Unit[]): void => { for (const u of us) u.hp = 0; w.removeDead(); w.spatial.rebuild(w.aliveUnits); };
 const second = (): void => { advanceProduction(w, f, 1); w.tick += w.tickHz; w.spatial.rebuild(w.aliveUnits); };

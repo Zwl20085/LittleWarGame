@@ -16,7 +16,7 @@ const worldAt = (k: number): World => createMatch(
 
 /** A squad walking 100 m east and then south. */
 const walker = (w: World): Unit => {
-  const u = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
+  const u = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 });
   return Object.assign(u, { path: [{ x: 1100, z: 1000 }, { x: 1100, z: 1200 }], pathIdx: 0, moving: true, speedNow: 6, heading: 0, pathPartial: false });
 };
 
@@ -50,7 +50,7 @@ describe('artillery aim', () => {
     for (const u of w.units.values()) u.hp = 0;
     w.removeDead();
     const put = (x: number): Unit => {
-      const u = w.spawnUnit(1, 'infantry', { x, z: 1000 }, 0);
+      const u = w.spawnUnit(1, 'infantry', { x, z: 1000 });
       Object.assign(u.pos, { x, z: 1000 });
       return u;
     };
@@ -73,20 +73,20 @@ describe('artillery aim', () => {
 
   it('6.0: no shells for a broken or retreating unit; a crew takes less of a burst than a rifle squad, in a pit or on the march', () => {
     const w = worldAt(1);
-    const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
+    const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 });
     expect(steadyWorth(squad)).toBe(1);
     expect(steadyWorth({ ...squad, moving: true })).toBe(ARTY_AIM.movingWorth);
     expect(steadyWorth({ ...squad, routing: true })).toBe(ARTY_AIM.brokenWorth);
     expect(steadyWorth({ ...squad, behavior: 'retreat' })).toBe(ARTY_AIM.brokenWorth);
     expect(crewBlastMul(squad)).toBe(1);
-    for (const id of ['mg', 'at_gun', 'mortar', 'howitzer']) expect(crewBlastMul(w.spawnUnit(1, id, { x: 1000, z: 1000 }, 0)), id).toBe(ARTY_AIM.crewBlast);
-    expect(crewBlastMul(w.spawnUnit(1, 'light_tank', { x: 1000, z: 1000 }, 0))).toBe(1);
+    for (const id of ['mg', 'at_gun', 'mortar', 'howitzer']) expect(crewBlastMul(w.spawnUnit(1, id, { x: 1000, z: 1000 })), id).toBe(ARTY_AIM.crewBlast);
+    expect(crewBlastMul(w.spawnUnit(1, 'light_tank', { x: 1000, z: 1000 }))).toBe(1);
   });
 
   it('6.0: a mortar stays longer at one place than a howitzer; off: both as before', () => {
     const w = worldAt(1);
-    const mortar = w.spawnUnit(1, 'mortar', { x: 1000, z: 1000 }, 0);
-    const how = w.spawnUnit(1, 'howitzer', { x: 1050, z: 1000 }, 0);
+    const mortar = w.spawnUnit(1, 'mortar', { x: 1000, z: 1000 });
+    const how = w.spawnUnit(1, 'howitzer', { x: 1050, z: 1000 });
     ARTY_AIM_AB.stay = true;
     expect(gunStay(mortar)).toBe(ARTY_AIM.stay.mortar);
     expect(gunStay(how)).toEqual({ walkM: Infinity, salvos: 6 });

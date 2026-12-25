@@ -2,11 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { speedOf } from '../src/sim/movement';
-import { infiltrationReports, inRear, reportInfiltrators, threatenedPlaces, updateInfiltration } from '../src/sim/infiltration';
-import { picketGapMul } from '../src/sim/doctrines';
-import { picketGap, picketPoints, picketSlots, reactionGroup, segmentsByProximity } from '../src/sim/pickets';
+import { infiltrationReports, inRear, reportInfiltrators, updateInfiltration } from '../src/sim/infiltration';
 import { holdsLine, INFILTRATION_AB, segmentsCross, updateZoc, type ZocContact } from '../src/sim/zoc';
-import type { Front, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import { dist, headingTo, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -38,10 +36,9 @@ function emptySpot(world: World, clear = 700): V2 {
   throw new Error('no empty spot');
 }
 
-function spawn(world: World, owner: number, id: string, p: V2, frontId?: number): Unit {
-  const f = world.factions[owner];
+function spawn(world: World, owner: number, id: string, p: V2): Unit {
   const at = world.nav(false, 35).nearestPassable(p, 30) ?? p;
-  const u = world.spawnUnit(owner, id, at, frontId ?? f.fronts[0].id);
+  const u = world.spawnUnit(owner, id, at);
   u.behavior = 'advance';
   return u;
 }
@@ -126,126 +123,7 @@ describe('zone of control (zoc.ts)', () => {
   });
 });
 
-/** A 1 km stretch of front line through `p`, square to the capital bearing, as angle-ordered 16 m cells. */
-function stretch(world: World, s: Front, p: V2): V2[] {
-  const hq = world.hqPos(0);
-  const along = headingTo(hq, p) + Math.PI / 2;
-  const seg: V2[] = [];
-  for (let d = -500; d <= 500; d += 16) seg.push({ x: p.x + Math.cos(along) * d, z: p.z + Math.sin(along) * d });
-  s.segment = seg;
-  s.line = null;
-  s.mode = 'hold';
-  s.op = 'frontal';
-  s.opPhase = '';
-  s.reason = 'reason.holdFront';
-  return seg;
-}
-
-/** 20 rifle squads and 4 motorized squads of front `s` bunched in the middle of the stretch. */
-function bunch(world: World, s: Front, p: V2): { liners: Unit[]; slots: Record<number, V2> } {
-  const liners: Unit[] = [];
-  const slots: Record<number, V2> = {};
-  for (let i = 0; i < 24; i++) {
-    const u = spawn(world, 0, i < 20 ? 'infantry' : 'motor_inf', at(p, (i % 6) * 10 - 25, Math.floor(i / 6) * 10 - 15), s.id);
-    liners.push(u);
-    slots[u.id] = { ...u.pos };
-  }
-  return { liners, slots };
-}
-
-describe('pickets and the reaction group (pickets.ts)', () => {
-  it('spreads spare infantry so no stretch of the line is more than half a picket gap from a slot', () => {
-    const { world } = setup(3);
-    const r = world.data.rules.infiltration;
-    const f = world.factions[0];
-    const s = f.fronts[0];
-    const p = emptySpot(world, 900);
-    const seg = stretch(world, s, p);
-    s.tier = 0;
-    const { liners, slots } = bunch(world, s, p);
-    const out = picketSlots(world, f, s, liners, slots, seg, liners.length);
-    expect(out).not.toBe(slots);
-    const group = new Set(reactionGroup(s));
-    const line = liners.filter((u) => !group.has(u.id)).map((u) => out[u.id]);
-    const worst = Math.max(...seg.map((c) => Math.min(...line.map((q) => dist(c, q)))));
-    expect(worst).toBeLessThanOrEqual(picketGap(r, 0, picketGapMul(world, f)) / 2 + r.picket_lean_m + 30);
-    const moved = liners.filter((u) => !group.has(u.id) && dist(out[u.id], slots[u.id]) > 1).length;
-    expect(moved).toBeGreaterThan(0);
-    expect(moved).toBeLessThanOrEqual(Math.floor(20 * r.picket_max_share));
-    // Picket points never further apart than the gap (by tier).
-    const pts = picketPoints(seg, picketGap(r, 3));
-    for (let i = 1; i < pts.length; i++) expect(dist(pts[i - 1], pts[i])).toBeLessThanOrEqual(picketGap(r, 3) + 16);
-    expect(picketGap(r, 3)).toBeLessThan(picketGap(r, 0));
-  });
-
-  it('keeps a motorized reaction group of reaction_share behind the middle of the line', () => {
-    const { world } = setup(3);
-    const r = world.data.rules.infiltration;
-    const f = world.factions[0];
-    const s = f.fronts[0];
-    const p = emptySpot(world, 900);
-    const seg = stretch(world, s, p);
-    const { liners, slots } = bunch(world, s, p);
-    const out = picketSlots(world, f, s, liners, slots, seg, liners.length);
-    const group = reactionGroup(s);
-    expect(group.length).toBe(Math.min(r.reaction_max_units, Math.round(24 * r.reaction_share)));
-    const hq = world.hqPos(0);
-    const mid = seg[Math.floor(seg.length / 2)];
-    for (const id of group) {
-      expect(world.units.get(id)!.def.id).toBe('motor_inf');
-      expect(Math.abs(dist(out[id], mid) - r.reaction_back_m)).toBeLessThan(60);
-      expect(dist(out[id], hq)).toBeLessThan(dist(mid, hq));
-    }
-    // A pushing front keeps its tanks and motorized troops with the attack.
-    s.mode = 'push';
-    picketSlots(world, f, s, liners, slots, seg, liners.length);
-    expect(reactionGroup(s).length).toBe(0);
-  });
-
-  it('assigns each front the stretch of front cells nearest its own line', () => {
-    const { world } = setup(3);
-    const f = world.factions[0];
-    expect(f.fronts.length).toBeGreaterThan(1);
-    const [a, b] = f.fronts;
-    a.front = { x: 1000, z: 1000 };
-    b.front = { x: 3000, z: 1000 };
-    for (const s of f.fronts.slice(2)) s.front = { x: 2000, z: 3500 };
-    const cells = [{ x: 1100, z: 1000 }, { x: 2900, z: 1000 }, { x: 1200, z: 1100 }];
-    const segs = segmentsByProximity(world, f, cells)!;
-    expect(segs[0]).toEqual([cells[0], cells[2]]);
-    expect(segs[1]).toEqual([cells[1]]);
-  });
-
-  it('sends the reaction group at an intruder that crosses the line', () => {
-    const match = setup(3);
-    const { world } = match;
-    const f = world.factions[0];
-    const s = f.fronts[0];
-    const p = emptySpot(world, 900);
-    const seg = stretch(world, s, p);
-    const { liners, slots } = bunch(world, s, p);
-    picketSlots(world, f, s, liners, slots, seg, liners.length);
-    const group = reactionGroup(s).map((id) => world.units.get(id)!);
-    expect(group.length).toBeGreaterThan(0);
-    const q = at(p, 0, 400);
-    spawn(world, 0, 'infantry', at(q, 0, -100), s.id);
-    spawn(world, 0, 'infantry', at(q, 0, 100), s.id);
-    const m = intruder(world, 1, at(q, -60, 0));
-    world.spatial.rebuild(world.aliveUnits);
-    updateInfiltration(world);
-    m.pos = at(q, 60, 0);
-    world.spatial.rebuild(world.aliveUnits);
-    updateInfiltration(world);
-    expect(infiltrationReports(f).some((rep) => rep.crossed)).toBe(true);
-    for (const u of group) expect(u.opRole).toBe('hunt');
-    const before = Math.min(...group.map((u) => dist(u.pos, m.pos)));
-    for (let i = 0; i < 15 * world.tickHz; i++) step(match);
-    const alive = group.filter((u) => u.hp > 0);
-    expect(m.hp <= 0 || Math.min(...alive.map((u) => dist(u.pos, m.pos))) < before - 20).toBe(true);
-  });
-});
-
-describe('rear screen and hunt (infiltration.ts)', () => {
+describe('infiltrators behind the line (infiltration.ts; who answers: lastBattle60.test.ts)', () => {
   /** Own ground 450–800 m from faction 0's capital, away from the map edge. */
   function ownRearSpot(match: Match): V2 {
     const world = match.world;
@@ -261,7 +139,7 @@ describe('rear screen and hunt (infiltration.ts)', () => {
     throw new Error('no own rear ground');
   }
 
-  it('reports infiltrators in its rear, logs the alert, screens the nearest places and hunts them', () => {
+  it('reports infiltrators in its rear and logs the alert', () => {
     const match = setup(60);
     const { world } = match;
     const r = world.data.rules.infiltration;
@@ -272,45 +150,13 @@ describe('rear screen and hunt (infiltration.ts)', () => {
     expect(squads.every((u) => inRear(world, f, u.pos))).toBe(true);
     world.spatial.rebuild(world.aliveUnits);
     reportInfiltrators(world);
-    const rep = infiltrationReports(f).find((x) => x.noted);
+    const rep = infiltrationReports(f).find((x) => x.noted && x.ids.includes(squads[0].id)); // (other sides may be reported too)
     expect(rep).toBeDefined();
     expect(rep!.value).toBeGreaterThanOrEqual(r.report_min_value);
     expect(squads.every((u) => rep!.ids.includes(u.id))).toBe(true);
     const log = world.log.find((l) => l.key === 'log.infiltrator' && l.faction === 0);
     expect(log?.severity).toBe('alert');
     expect(typeof log?.params.x).toBe('number');
-    const mine = world.aliveUnits.filter((u) => u.owner === 0);
-    const hunters = mine.filter((u) => u.opRole === 'hunt');
-    const screens = mine.filter((u) => u.opRole === 'screen');
-    expect(hunters.length).toBeGreaterThan(0);
-    expect(screens.length).toBeGreaterThan(0);
-    expect(screens.every((u) => u.def.kind === 'infantry')).toBe(true);
-    const combat = mine.filter((u) => !u.fixed && u.def.id !== 'supply_truck' && u.def.id !== 'commander').length;
-    expect(hunters.length + screens.length).toBeLessThanOrEqual(Math.floor(combat * r.response_max_share));
-    // Hunters close in on the infiltrators.
-    // (Measured to the intruders themselves: at a higher movement scale they walk well away from `p` in 20 s.)
-    const gap = (u: Unit): number => Math.min(...squads.filter((q) => q.hp > 0).map((q) => dist(u.pos, q.pos)));
-    // Full magazines: at movement scale 2 they have already fought at 60 s and go to a passing truck instead.
-    for (const u of hunters) u.ammo = 1;
-    const before = Math.min(...hunters.map(gap));
-    for (let i = 0; i < 20 * world.tickHz; i++) step(match);
-    const still = hunters.filter((u) => u.hp > 0 && u.opRole === 'hunt');
-    expect(still.length).toBeGreaterThan(0);
-    expect(squads.every((q) => q.hp <= 0) || Math.min(...still.map(gap)) < before).toBe(true);
-  });
-
-  it('screens own economic zones near a report', () => {
-    const match = setup(3);
-    const { world } = match;
-    const r = world.data.rules.infiltration;
-    const f = world.factions[0];
-    const p = at(world.hqPos(0), 600, 0);
-    world.econZones.push({ id: 77, kind: 'ezone2', pos: at(p, 100, 0), facing: 0, owner: 0, level: 2, target: 2, hp: 1, maxHp: 1, progress: 1, ruined: false, linked: true });
-    world.econZones.push({ id: 78, kind: 'ezone1', pos: at(p, 120, 0), facing: 0, owner: 1, level: 1, target: 1, hp: 1, maxHp: 1, progress: 1, ruined: false, linked: true });
-    const places = threatenedPlaces(world, f, r, p);
-    const zone = places.find((x) => x.id === 'ez:77');
-    expect(zone?.squads).toBe(r.screen_squads_city);
-    expect(places.some((x) => x.id === 'ez:78')).toBe(false);
   });
 
   it('ignores enemies at the line (not in the rear) and its own units', () => {

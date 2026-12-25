@@ -18,36 +18,16 @@ import { createMatch, step } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
 import { mannedShare } from '../src/sim/structures';
-import { STRATEGY_AI } from '../src/sim/strategyai';
-import { STORM_AB } from '../src/sim/storm';
-import { THEATRE_AB } from '../src/sim/theatre';
 import { DOCTRINE_AB } from '../src/sim/doctrines';
 import { stockSummary } from '../src/sim/settlements';
 import { econCounts } from '../src/sim/econ';
 import type { World } from '../src/sim/world';
 import { INFILTRATION_AB } from '../src/sim/zoc';
-import { FINISH, FINISH_AB } from '../src/sim/storm';
 
-// A/B: INFIL_OFF=1 switches the 3.0 zone of control / pickets / rear screen off.
+// A/B: INFIL_OFF=1 switches the 3.0 zone of control off.
 if (process.env.INFIL_OFF) INFILTRATION_AB.on = false;
-// A/B: FINISH_BROKEN=0 turns the 3.0 broken-target finisher off (storm.ts, WP-T).
-if (process.env.FINISH_BROKEN === '0') FINISH_AB.broken = false;
-// FINISH_SET='{"brokenFullness":0.55}': finisher constants for tuning A/B runs (storm.FINISH).
-if (process.env.FINISH_SET) Object.assign(FINISH as unknown as Record<string, number>, JSON.parse(process.env.FINISH_SET) as Record<string, number>);
-
-// A/B: HOME_DEFENCE=0 turns the round-3 home defence off (docs/archive/STRATEGY_LAB.md "Round 3").
-if (process.env.HOME_DEFENCE === '0') STRATEGY_AI.homeDefence = false;
-// A/B: STORM=0 turns the round-4 siege-and-storm / crew deployment off.
-if (process.env.STORM === '0') STRATEGY_AI.storm = false;
-// A/B: SIEGE=0 turns only the round-4 capital siege off.
-if (process.env.SIEGE === '0') STORM_AB.siege = false;
 // A/B: DOCTRINES=0 turns the 3.0 AI doctrines off (doctrines.ts).
 if (process.env.DOCTRINES === '0') DOCTRINE_AB.on = false;
-// A/B: THEATRE=0 turns the 2.0 AI supreme HQ (dynamic fronts and orders, theatre.ts) off.
-if (process.env.THEATRE === '0') STRATEGY_AI.theatre = false;
-// …or only some of its parts: THEATRE_OFF=stances,structure,counter
-for (const k of (process.env.THEATRE_OFF ?? '').split(',')) if (k === 'stances' || k === 'structure' || k === 'counter') THEATRE_AB[k] = false;
-
 // UPGRADES=0 → 3.0 unit upgrades off (A/B).
 // LAB_SET="a.b=1;unit.x.cost_p*=1.1": rules / csv overrides for tuning A/B runs (scripts/lab/core/overrides.ts).
 const labText = applyOverrides({ units: readFileSync('docs/data/units.csv', 'utf8'), weapons: readFileSync('docs/data/weapons.csv', 'utf8'), rules: readFileSync('docs/data/rules.json', 'utf8') }, envOverrides());
@@ -116,7 +96,7 @@ for (const seed of seeds) {
       const wants = u.path.length > 0 && u.targetId === null && !u.mounted;
       if (!wants || dist(u.pos, tr) > 4) { tr.x = u.pos.x; tr.z = u.pos.z; tr.since = w.time; tr.flaggedStuck = false; }
       else if (!tr.flaggedStuck && w.time - tr.since > 90) { tr.flaggedStuck = true; note(`t=${Math.round(w.time)}s ${u.def.id}#${u.id} stuck > 90 s status ${u.status} ${navContext(u)} path ${u.path.length}/${u.pathIdx} next ${u.path[u.pathIdx] ? `${u.path[u.pathIdx].x.toFixed(0)},${u.path[u.pathIdx].z.toFixed(0)}` : '-'} walk ${w.navFor(u).walkableXZ(u.pos.x, u.pos.z) ? 'y' : 'N'} crowd ${w.spatial.query(u.pos.x, u.pos.z, 8).length - 1} morale ${u.moraleState} setup ${u.setup}`); }
-      if (u.pathFailed) { if (tr.unreachableSince < 0) tr.unreachableSince = w.time; else if (w.time - tr.unreachableSince > 60) { note(`t=${Math.round(w.time)}s ${u.def.id}#${u.id} unreachable > 60 s status ${u.status} role ${u.opRole} ${navContext(u)}`); tr.unreachableSince = w.time; } } else tr.unreachableSince = -1;
+      if (u.pathFailed) { if (tr.unreachableSince < 0) tr.unreachableSince = w.time; else if (w.time - tr.unreachableSince > 60) { note(`t=${Math.round(w.time)}s ${u.def.id}#${u.id} unreachable > 60 s status ${u.status} order ${u.order6?.purpose ?? '-'} ${navContext(u)}`); tr.unreachableSince = w.time; } } else tr.unreachableSince = -1;
     }
     for (const f of w.forts) if (f.occupant !== null && !w.unitAlive(f.occupant)) note(`t=${Math.round(w.time)}s fort#${f.id} occupant ${f.occupant} is dead`);
   }

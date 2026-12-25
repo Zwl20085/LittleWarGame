@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { GROUPS, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup, type GroupKind } from '../src/sim/groups/contracts';
+import { type BattleGroup, type GroupKind } from '../src/sim/groups/contracts';
 import { newPlanMemory } from '../src/sim/groups/forcePlan';
 import { groupDemand, newGroups, PRODUCTION6 } from '../src/sim/groups/groupProduction';
 import { normalizedWeights } from '../src/sim/production';
@@ -87,14 +87,12 @@ describe('the hook in production.normalizedWeights', () => {
   const side = (): { world: World; f: Faction } => {
     const world = emptyMatch(data, map, places, 10, 300, 1).world;
     const f = world.factions[1];
-    for (let i = 0; i < 18; i++) world.spawnUnit(1, 'infantry', { x: 2000 + (i % 6) * 14, z: 700 + Math.floor(i / 6) * 14 }, f.fronts[0].id);
+    for (let i = 0; i < 18; i++) world.spawnUnit(1, 'infantry', { x: 2000 + (i % 6) * 14, z: 700 + Math.floor(i / 6) * 14 });
     return { world, f };
   };
   const shares = (w: Map<string, number>): number => [...w.values()].reduce((a, b) => a + b, 0);
-  beforeEach(() => { COMMAND6_AB.on = true; });
-  afterEach(() => { COMMAND6_AB.on = false; });
 
-  it('shares of the demand, summing to one; trucks keep theirs; off, or without groups, the old weights', () => {
+  it('shares of the demand, summing to one; trucks keep theirs; without groups, the plain weights', () => {
     const { world, f } = side();
     const old = normalizedWeights(world, f);
     expect(old.has('howitzer')).toBe(true);
@@ -104,7 +102,7 @@ describe('the hook in production.normalizedWeights', () => {
     expect(now.has('howitzer')).toBe(false);
     expect(now.get('supply_truck')).toBeCloseTo(old.get('supply_truck')!, 9);
     expect(now.get('light_tank')!).toBeGreaterThan(old.get('light_tank')!);
-    COMMAND6_AB.on = false;
+    delete f.groups;
     expect(normalizedWeights(world, f)).toEqual(old);
   });
 

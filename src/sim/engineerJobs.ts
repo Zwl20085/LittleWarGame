@@ -1,5 +1,5 @@
 import { levelNum, type Level } from './orderPriority';
-import { setOwnClock } from './unitIntent';
+import { setOwnClock } from './worksHold';
 import { beltRules, levelOf, levelRule } from './beltTable';
 import { ledger } from './bridgeLedger';
 import { onRepairDuty } from './bridgeRepair';
@@ -10,13 +10,12 @@ import { drawnOpenSites } from './drawnLines';
 import { dutyOf } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB, ENGINEER_JOBS, WIRE, type EngineerJobKind } from './engineerTable';
 import type { EngineerJobClass } from './fieldworksTable';
-import { assignBuilders, freeHand, isLabourSite } from './fortplans';
-import { COMMAND6_AB } from './groups/contracts';
+import { askLabour, freeHand } from './fortplans';
 import { inArea } from './groups/groupExec';
 import { HOME } from './commandTable';
 import { pontoonDuty, pontoonSecond } from './pontoon';
 import { availableM } from './production';
-import { assignJob, enemyNear, jobOf, STRUCT } from './structures';
+import { enemyNear, jobOf } from './structures';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
 import { isCommTrench } from './trenchSlots';
@@ -71,8 +70,6 @@ export function engineerSecond(world: World, ownerAt: (p: V2) => number): void {
     if (!f.alive) continue;
     const jobs = collectJobs(world, f);
     f.engJobs = jobs.list.slice(0, ENGINEER_JOBS.listMax);
-    // (6.0 command structure: one deal for all sites, groups/groupWorks.ts)
-    if (!COMMAND6_AB.on && ENGINEER_AB.dispatch && !(f.isPlayer && !f.autoEngineering)) dispatch(world, f, jobs.forts);
   }
 }
 
@@ -158,8 +155,8 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
 // ---------------------------------------------------------------- idle engineers
 
 /** Is `u` an engineer with nothing to do (no job, no duty, no errand)? */
-export function idleEngineer(world: World, f: Faction, u: Unit): boolean {
-  return u.def.id === 'engineer' && !u.intent && freeHand(f, u, world) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
+export function idleEngineer(world: World, u: Unit): boolean {
+  return u.def.id === 'engineer' && freeHand(world, u) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
 }
 
 /**
@@ -168,51 +165,9 @@ export function idleEngineer(world: World, f: Faction, u: Unit): boolean {
  * On any other purpose it gives the job up.
  */
 export function worksAt(u: Unit, p: V2, sent = false): boolean {
-  const o = COMMAND6_AB.on ? u.order6 : undefined;
+  const o = u.order6;
   if (!o) return true;
   return o.purpose === 'build' || o.purpose === 'hold' ? (sent && u.def.id === 'engineer') || inArea(p, o.area) : o.purpose === 'standBy' && u.def.id === 'engineer';
-}
-
-/** The job `u` would take: the best rank within reach that still wants a hand, the nearest among equals. Pure. */
-export function pickJob(world: World, u: Unit, jobs: readonly FortJob[], taken: ReadonlyMap<number, number>): FortJob | null {
-  const R = ENGINEER_JOBS.rank;
-  let best: FortJob | null = null;
-  let br = Infinity;
-  let bd = Infinity;
-  for (const j of jobs) {
-    const r = R[j.kind];
-    if (r > br) continue;
-    const d = dist(u.pos, j.fort.pos);
-    if (d > ENGINEER_JOBS.reachM || (r === br && d >= bd) || !worksAt(u, j.fort.pos)) continue;
-    if ((taken.get(j.fort.id) ?? 0) >= 2) continue;
-    if (isLabourSite(world, j.fort) || enemyNear(world, u.owner, j.fort.pos, STRUCT.noBuildEnemyM)) continue;
-    best = j;
-    br = r;
-    bd = d;
-  }
-  return best;
-}
-
-/** Every idle engineer of `f` takes the best open works job (the crossing jobs take their own engineers: bridgeRepair, pontoon, demolition, breach). */
-export function dispatch(world: World, f: Faction, jobs: readonly FortJob[]): number {
-  if (jobs.length === 0) return 0;
-  const taken = new Map<number, number>();
-  const idle: Unit[] = [];
-  for (const u of world.unitsOf(f.id)) {
-    if (u.def.id !== 'engineer' || u.hp <= 0) continue;
-    const j = jobOf(world, u);
-    if (j !== null) taken.set(j, (taken.get(j) ?? 0) + 1);
-    else if (idleEngineer(world, f, u)) idle.push(u);
-  }
-  let n = 0;
-  for (const u of idle) {
-    const j = pickJob(world, u, jobs, taken);
-    if (!j) continue;
-    assignJob(world, u, j.fort, j.cls);
-    taken.set(j.fort.id, (taken.get(j.fort.id) ?? 0) + 1);
-    n++;
-  }
-  return n;
 }
 
 // ---------------------------------------------------------------- the HQ's wire
@@ -226,7 +181,7 @@ export function planWire(world: World, f: Faction): void {
   if (!ENGINEER_AB.wire || !f.alive) return;
   const open = world.forts.filter((w) => w.kind === 'wire' && w.owner === f.id && w.hp > 0 && w.progress < 1);
   if (open.length > 0) {
-    assignBuilders(world, open, () => world.unitsOf(f.id).filter((u) => u.def.id === 'engineer' && freeHand(f, u, world)).sort((a, b) => dist(a.pos, open[0].pos) - dist(b.pos, open[0].pos) || a.id - b.id), 'obstacle');
+    askLabour(world, open);
   }
   if (!ENGINEER_AB.wireAi || (f.isPlayer && !f.autoEngineering) || open.length >= WIRE.aiPerThink * 2) return;
   const r = beltRules(world);

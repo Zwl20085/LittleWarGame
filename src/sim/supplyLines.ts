@@ -1,6 +1,6 @@
 import { CROSSING, truckFlowPerMin } from './crossingTable';
 import type { Crossing } from './terrainai';
-import { capitalRoute, capitalRoutes, crossingsOn, fieldFor, lossIfClosed, routeDist, trucksPerMin, type NetRoute } from './supplyNet';
+import { capitalRoute, capitalRoutes, crossingsOn, fieldFor, routeDist, trucksPerMin, type NetRoute } from './supplyNet';
 import { traceIn, type Trace } from './supplyField';
 import { SUPPLY_NET } from './supplyTable';
 import { dist, type V2 } from './vec';
@@ -169,19 +169,6 @@ export function capacityOf(crossings: readonly Pick<Crossing, 'kind'>[]): RouteC
     squads = Math.min(squads, (decks * 60) / CROSSING.squad.releaseS);
   }
   return { trucksPerMin: trucks, squadsPerMin: squads, secondsFor: (n) => (squads === Infinity ? 0 : (n / squads) * 60) };
-}
-
-/**
- * What closing the network at `at` costs the side fed from `source` (a capital): the summed weight of the `fed`
- * points that lose their line of communication when the truck grid is shut within SUPPLY_NET.closeM of `at` and
- * traced again (none left, or the best detour costs more than detourRatio x the route + detourSlackM). Where no road
- * passes `at` a route simply bends round a point, so there the test is stage C's: the point's route passes within
- * placeOnRouteM x 1.5 of `at`. `viewer`: the side that asks (what it knows of the ground is used); -1: the bare map.
- */
-export function feedLossAt(world: World, source: V2, at: V2, fed: readonly { readonly pos: V2; readonly weight: number }[], viewer = -1): number {
-  const subject = world.factions.findIndex((f) => dist(world.hqPos(f.id), source) < 1);
-  if (subject < 0) return 0; // (a source that is no capital: nobody asks)
-  return lossIfClosed(world, subject, fieldFor(world, subject, viewer), at, fed);
 }
 
 /** Where the route can be cut: its crossings, junctions and places, nearest the fed point first. */

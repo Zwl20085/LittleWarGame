@@ -1,6 +1,6 @@
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../src/sim/directive';
 import { thinkDirective } from '../src/sim/groups/doctrineInput';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import type { Command, CommandOutcome } from '../src/sim/commands';
@@ -8,7 +8,7 @@ import { applySetDirective } from '../src/sim/commands/directive';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { applyGroupTask } from '../src/sim/commands/groups';
 import { auditGroups, groupOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type BattleGroup } from '../src/sim/groups/contracts';
+import { type BattleGroup } from '../src/sim/groups/contracts';
 import { GROUP_EXEC } from '../src/sim/groups/groupExec';
 import { ARROW6, thinkPlayerOrders } from '../src/sim/groups/playerOrders';
 import { attackAxes } from '../src/sim/drawnOrders';
@@ -31,12 +31,12 @@ const map = labMap({ id: 'lab_orders60', width: W, depth: D, capitals: [{ x: 60,
 
 let match: Match;
 let world: World;
-const put = (owner: number, id: string, p: V2): Unit => world.spawnUnit(owner, id, p, world.factions[owner].fronts[0].id, {});
+const put = (owner: number, id: string, p: V2): Unit => world.spawnUnit(owner, id, p, {});
 const body = (id: string, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => put(0, id, { x: c.x + (i % 5) * 14, z: c.z + Math.floor(i / 5) * 14 }));
 const think = (): void => { const f = world.factions[0]; thinkGroups(world, f); thinkPlayerOrders(world, f); };
 type Drawn = Parameters<typeof applyDrawn>[2];
 const run = (c: Command): CommandOutcome => applyDrawn(match, world.factions[0], c as Drawn);
-const arrowsOn = (): { id: number; force: number; state: string; level?: string }[] => world.factions[0].command.tasks.list.filter((t) => t.kind === 'axis' && t.manual).map((t) => ({ id: t.id, force: t.force?.length ?? 0, state: t.state, level: t.level }));
+const arrowsOn = (): { id: number; force: number; state: string; level?: string }[] => world.factions[0].command.tasks.list.map((t) => ({ id: t.id, force: t.force?.length ?? 0, state: t.state, level: t.level }));
 
 let a: Unit[];
 let b: Unit[];
@@ -46,7 +46,6 @@ let gB: BattleGroup;
 let gFar: BattleGroup;
 
 beforeEach(() => {
-  COMMAND6_AB.on = true;
   match = emptyMatch(data, map, places, 1, 300, 1);
   world = match.world;
   Object.assign(world.factions[0], { p: 5000, m: 5000 });
@@ -59,7 +58,6 @@ beforeEach(() => {
   gB = groupOf(world, b[0])!;
   gFar = groupOf(world, far[0])!;
 });
-afterEach(() => { COMMAND6_AB.on = false; });
 
 describe('the player\'s drawn commands and the battle groups', () => {
   it('an arrow: named units bring their whole group; none named: the nearest free group, sized by the force plan; recall takes the tasks away', () => {
@@ -159,14 +157,14 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 1710 }, { x: 2800, z: 1700 }] })).toEqual({ ok: true });
     // three infantry groups: one at most (half, rounded down, at least one), the nearest
     expect([gB.task?.kind, gA.task, gFar.task]).toEqual(['attack', null, null]);
-    const [v] = attackAxes(world.factions[0]).filter((x) => x.manual);
+    const [v] = attackAxes(world.factions[0]);
     expect(v.ratio).toBeGreaterThan(0);
     expect(v.ratio!).toBeLessThan(ARROW6.weakBelow);
     // named units are the player's own choice: no cap
     expect(run({ type: 'drawAttackArrow', points: [{ x: 1520, z: 1710 }, { x: 2800, z: 1700 }], unitIds: [a[0].id, b[0].id, far[0].id] })).toEqual({ ok: true });
     expect([gA.task?.kind, gB.task?.kind, gFar.task?.kind]).toEqual(['attack', 'attack', 'attack']);
     think();
-    const views = attackAxes(world.factions[0]).filter((x) => x.manual);
+    const views = attackAxes(world.factions[0]);
     expect(views).toHaveLength(1);
     expect(views[0].ratio!).toBeGreaterThan(v.ratio!);
   });
@@ -287,13 +285,10 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(autoCommandActive(world, f)).toBe(true);
   });
 
-  it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works; with the switch off everything is as before', () => {
+  it('never OK and nothing: the directive is the force plan\'s input, named engineers go to the line\'s works', () => {
     const f = world.factions[0];
-    // (the directive is stored for the force plan, which reads its kind; the old fronts' orders are not rewritten)
-    const orders = JSON.stringify(f.fronts.map((s) => s.order));
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'defend' })).toEqual({ ok: true });
     expect(f.directive.kind).toBe('defend');
-    expect(JSON.stringify(f.fronts.map((s) => s.order))).toBe(orders);
     expect(run({ type: 'drawDefenceLine', points: [{ x: 1700, z: 400 }, { x: 1700, z: 800 }], template: 'trench1' })).toEqual({ ok: true });
     // engineers named to the line: recorded on it (a squad is no engineer), and the groups' works send them to a site
     const line = f.drawn!.lines[0];
@@ -306,7 +301,6 @@ describe('the player\'s drawn commands and the battle groups', () => {
     for (let i = 0; i < 40 * world.tickHz && jobOf(world, eng) === null; i++) step(match);
     expect(jobOf(world, eng)).not.toBeNull();
     expect(line.state).not.toBe('planned');
-    COMMAND6_AB.on = false;
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
     expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });
   });

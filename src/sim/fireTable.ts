@@ -31,11 +31,6 @@ export const FIRE = {
   /** The board is looked at every stepS, the group is made up and its posts are laid again every groupS. */
   stepS: 1,
   groupS: 5,
-  /** THE GROUP: this share of the side's howitzers, none below groupMin guns in it, groupMax at most; one battery, two from twoFrom guns on. For the player's own mission up to playerGuns howitzers are called when there is no group. */
-  share: 0.6,
-  groupMin: 3,
-  groupMax: 8,
-  twoFrom: 6,
   playerGuns: 4,
   gunGapM: 40,
   /** A battery's post (it must reach the ground 150 m before its sector, the first one's that entryM before the tail of our main effort): this far behind the stand line of its sector (m), off it by up to sideM, so far from ground the enemy holds, from the other battery and from a road (a wish). It moves at most every moveS and only when its task is out of reach x range, and only when none of its guns has had a target for quietS. */
@@ -43,16 +38,9 @@ export const FIRE = {
   sideM: [0, -120, 120, -240, 240] as readonly number[],
   enemyM: 150,
   apartM: 250,
-  roadM: 60,
-  moveS: 120,
-  entryM: 200,
   reach: 0.92,
   /** A gun this near its place is there (m). */
   seatM: 40,
-  /** Between missions it changes place after this many rounds, by scootM; in a mission only when hit within hitS (s). */
-  scootRounds: 6,
-  scootM: 80,
-  hitS: 3,
   /** SCATTER of fire at a place: nobody sees it (map fire); seen: the first, second and later rounds of a gun on it. */
   mapSigma: 2.2,
   repeatSigma: [1, 0.85, 0.7] as readonly number[],
@@ -78,8 +66,6 @@ export const FIRE = {
   /** DEFENSIVE: a line this wide and half this deep across the way of the mass, moved ahead by flightS x its closing speed; a level-1 mass counts within nearM of the stand line. Repeated while the record stands; at a mass nobody sees (map fire), below level 3, only after defRestS, so that a standing contact does not keep the group from everything else. */
   defWideM: 120,
   defHalfM: 20,
-  defNearM: 300,
-  defRestS: 45,
   /**
    * WHAT IS WORTH A MISSION (the HQ's; the player may shell what he likes). The rules of a gun's own aim hold (artilleryAim.steadyWorth):
    * a broken or withdrawing squad counts nothing, one on the move half; vehicles count nothing. A defensive, preparing or rolling
@@ -89,23 +75,8 @@ export const FIRE = {
   pointWorth: 1,
   pointM: 45,
   flightS: 10,
-  /** PREPARATION: opened when this share of a main effort is within prepTailM of its tail (before drawnAxis calls it ready: AXIS.formBodyShare); known enemies within prepNearM of its way, the prepSpots best of them; H-hour waits prepS, never more than prepMaxS after the body is ready (owner default 5). */
-  prepPresent: 0.45,
-  /** ... or it has been gathering this long (s): the body leaves by the clock or by its own slots as well. */
-  prepAfterS: 20,
-  prepTailM: 200,
   prepNearM: 150,
   prepSpots: 3,
-  prepForce: 16,
-  prepS: 45,
-  prepMaxS: 60,
-  /** ROLLING: a line rollWideM wide this far ahead of the foremost squad (seen / map fire), only where a known enemy is within rollEnemyM of it; it ends rollStopM before the far side of the objective, or when the party halts for rollHaltS. */
-  rollWideM: 120,
-  rollLeadM: 110,
-  rollLeadMapM: 150,
-  rollEnemyM: 150,
-  rollStopM: 80,
-  rollHaltS: 30,
   /**
    * THE COUNTER-BATTERY (fireCounter.ts). Fixes within mergeM are one battery, their mean over the last meanN, forgotten after
    * keepS; shelled from minFixes on, in a square of the error left (never under minHalfM), again only when it has fired since.
@@ -129,11 +100,6 @@ export const FIRE = {
   binM: 60,
   /** Range the scatter is reckoned for while planning (m). */
   planRangeM: 420,
-  respotS: 5,
-  /** INTERDICTION: after quietS with nothing to shoot at, with more than this share of a load; the enemy's feed route is asked every routeS; a bridge within routeKeepM of a planned way of our own is left alone (owner default 7). */
-  quietS: 20,
-  quietAmmo: 0.6,
-  routeS: 30,
   routeKeepM: 60,
   /** No round of the HQ's is laid this near such a bridge. */
   bridgeM: 40,
@@ -145,10 +111,8 @@ export const FIRE = {
  * `hq`: the standing group and the missions the HQ opens by itself. SHIPS OFF: with the guns' own rules of aim (2026-12-24) such a
  * mission hardly ever fires: nobody sees the place (docs/STAGE_E_SPEC.md 5.11). Its successor is groups/groupFires.ts.
  * Off, the guns pick their targets as ever and a battery is made up only for the player's barrage.
- * `awaitGuns` (6.0 battle groups): the go of an attack on defended ground waits until a battery is up (groupFires.coming). SHIPS OFF:
- * assaults form up 500-1000 m from their objective and a howitzer reaches 560 m, so the wait brought no preparation, only later attacks.
  */
-export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true, awaitGuns: false };
+export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
 
 /**
  * Lab only. `sides`: the sides (bit f = faction f) whose HQ has a group and missions of its own, so that one side can be
@@ -208,10 +172,6 @@ export interface Battery {
   mission: number | null;
   /** Since when none of its guns has had anything to shoot at. */
   quietAt: number;
-  /** The forward battery (fireCounter.ts): the sector it stands behind (undefined: none, it is back or on its way), and not forward again before calmAt. */
-  counter?: boolean;
-  sector?: number;
-  calmAt?: number;
   /** Command structure 6.0 (groups/groupFires.ts): the artillery group these guns are, the group it supports, and the task (id:revision) its post was chosen for. */
   group?: number;
   supports?: number;
@@ -226,7 +186,6 @@ export interface FireBoard {
   seq: number;
   missions: FireMission[];
   batteries: Battery[];
-  taskId: number;
   /** setAutoArtillery: the HQ opens missions by itself. */
   auto: boolean;
   /** The group is the player's until then. */
@@ -235,23 +194,16 @@ export interface FireBoard {
   sp: number;
   stepAt: number;
   groupAt: number;
-  routeAt: number;
-  /** Threat record -> when its last defensive mission was opened. */
-  defended: Record<number, number>;
-  respotAt?: number;
-  spotsAt?: number;
   /** Enemy batteries located by sound, and the last shot taken in. */
   fixes: Fix[];
   fixAt: number;
   /** Command structure 6.0: task of a supported group -> the preparation fired for it (0: looked at, nothing to fire at). */
   prepared?: Record<number, number>;
-  /** ... and the guns its go waits for: those the batteries had when the attack was ordered (groupFires.coming). */
-  awaited?: Record<number, number[]>;
   /** ... an attack that guns support is under way: the enemy's batteries are the first target (fireMission.mayTake). */
   counterFirst?: boolean;
 }
 
-export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, missions: [], batteries: [], taskId: 0, auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, routeAt: 0, defended: {}, fixes: [], fixAt: -1e9 });
+export const createFireBoard = (side = 0): FireBoard => ({ side, seq: 1, missions: [], batteries: [], auto: true, playerUntil: 0, sp: FIRE.spPerMin, stepAt: 0, groupAt: 0, fixes: [], fixAt: -1e9 });
 export const missionLive = (m: FireMission): boolean => m.state === 'waiting' || m.state === 'firing';
 
 /** What a gun of the group is to fire at next (Unit.fireOrder; sim side only). */

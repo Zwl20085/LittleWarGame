@@ -10,8 +10,7 @@ import { inkHex } from './overlay/inkPalette';
  * 6.0 the sectors of the continuous front on the map (sim/sectors.ts; the data travels with the faction's command in
  * the snapshot). Along each sector's stand line: a thin stroke in the colour of its state, with a tick across each end
  * on the enemy side, so that the player sees where the line is held and where it gapes:
- *   manned = green, solid · thin (short of its screen) = amber, solid · stretched (one squad pickets several) =
- *   grey-violet, dashed · unmanned = red, dotted.
+ *   manned (our troops cover all of it) = green, solid · thin (a part) = amber, solid · unmanned = red, dotted.
  * Shown with the fronts layer (the same toggle as the front lines and the drawn orders). One merged mesh, rebuilt only
  * when a sector's line or state changed.
  */
@@ -19,8 +18,8 @@ const LIFT = 3.4;
 const BIAS = 0.0085;
 const DARK = '#1c1f1b';
 
-export const SECTOR_COLOR: Record<SectorState, string> = { manned: '#6fa565', thin: '#d9a640', stretched: '#8d7fa8', unmanned: '#c8553d' };
-const DASH: Record<SectorState, StrokeStyle['dash']> = { manned: 'solid', thin: 'solid', stretched: 'dash', unmanned: 'dot' };
+export const SECTOR_COLOR: Record<SectorState, string> = { manned: '#6fa565', thin: '#d9a640', unmanned: '#c8553d' };
+const DASH: Record<SectorState, StrokeStyle['dash']> = { manned: 'solid', thin: 'solid', unmanned: 'dot' };
 
 function mix(h: number, v: number): number {
   return Math.imul(h ^ (v | 0), 16777619) >>> 0;

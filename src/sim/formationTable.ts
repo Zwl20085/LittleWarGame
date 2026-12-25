@@ -227,31 +227,3 @@ export function formationOf(u: Unit): FormationRow {
   return FORMATION[formationKindOf(u)];
 }
 
-/**
- * 5.1 crowding round 4 (ringSlots.ts): slot rings round a shared target. Diagnosis (.probe/5.1/crowd):
- * every front of a faction on one capital got the identical siege / storm ring (it depended only on the
- * target and the own HQ), so 175 of 264 slots of faction 2's storm (seed 7, 1209 s) lay within 5 m of
- * another front's slot, and the storm ring itself was 25 m in radius.
- */
-export const RINGS = {
-  /** Interval along a ring and between rings on open ground (m): the infantry line interval and echelon depth. */
-  openLateralM: 30,
-  openDepthM: 45,
-  /** The same on town ground (streets and yards: the town floor of the spacing table, 11 m, with room). */
-  townLateralM: 16,
-  townDepthM: 28,
-  /**
-   * Storm core: rings inside victory.command_radius_m are shared by every storming front (round-robin)
-   * at the town floor (11 m) with room, so the HQ is taken by a dozen squads, not one per front
-   * (soak s7_crowd: no elimination when each front's sub-arc held one slot inside 38 m).
-   */
-  coreLateralM: 12,
-  coreDepthM: 13,
-  /** Home defence: first ring radius round the own HQ (m; the 3.0 perimeter strongpoints stand at 210 m), arc half-width (rad). */
-  homeR0M: 220,
-  homeHalfArc: (100 * Math.PI) / 180,
-  /** Home defence: a known enemy within this of the HQ sets the arc's bearing (else the city exit's). */
-  homeThreatM: 1200,
-  /** Home defence: finished own trenches within this of the HQ give bays as posts (m). */
-  homeTrenchM: 450,
-} as const;

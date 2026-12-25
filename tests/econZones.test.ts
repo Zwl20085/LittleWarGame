@@ -44,7 +44,7 @@ function rich(w: World): void {
 
 /** An engineer standing on the zone works it to completion. */
 function build(w: World, z: EconZone): void {
-  const u = w.spawnUnit(0, 'engineer', { x: z.pos.x + 2, z: z.pos.z + 2 }, w.factions[0].fronts[0].id);
+  const u = w.spawnUnit(0, 'engineer', { x: z.pos.x + 2, z: z.pos.z + 2 });
   w.spatial.rebuild(w.aliveUnits);
   assignJob(w, u, z);
   for (let i = 0; i < 2000 && z.progress < 1; i++) {

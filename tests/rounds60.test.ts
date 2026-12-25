@@ -5,22 +5,20 @@ import { closeDefence, stepAssault, throwScale } from '../src/sim/closeAssault';
 import { updateWeapons } from '../src/sim/combat';
 import { CommandBus } from '../src/sim/commands';
 import { convoySecond } from '../src/sim/convoy';
-import { fetching, fetchRockets, inAmbush, issueLauncher, launcherSecond, ROCKET, rocketFire, rocketTarget } from '../src/sim/rocketTeam';
+import { fetchRockets, inAmbush, issueLauncher, launcherSecond, ROCKET, rocketFire, rocketTarget } from '../src/sim/rocketTeam';
 import { fillRounds, giveRounds, packRounds, ROUNDS, ROUNDS_AB, roundsMax, roundsNeed, spendRound, unpackRounds } from '../src/sim/rounds';
 import { drawSecond, placeById } from '../src/sim/settlements';
 import { createMatch, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
-import { climb } from '../src/sim/squadLadder';
 import { mindOf } from '../src/sim/squadMind';
 import { ASSAULT } from '../src/sim/squadTable';
 import { antiTankAt } from '../src/sim/tacticsSense';
 import { takeGiven, tallyOf } from '../src/sim/supplyDumps';
 import type { Unit } from '../src/sim/types';
 import { kitFire } from '../src/sim/upgradekit';
-import { transfer } from '../src/sim/unitIntent';
 import { refit, UPG } from '../src/sim/upgradestats';
 import { headingTo } from '../src/sim/vec';
-import { at, clear, openField, setFront, squad, tick, work } from './fixtures/firefight';
+import { at, clear, openField, squad, tick, work } from './fixtures/firefight';
 
 /** 6.0 stage E steps 1 and 4 (docs/STAGE_E_SPEC.md 1-3): round counters, grenades, rocket launchers. */
 const data = loadGameData();
@@ -291,10 +289,10 @@ describe('rocket launchers', () => {
     u.launcher = true;
     expect(antiTankAt(w, u, 60)).toBe(false);
   });
-  it('a squad with a rocket stays and lies in ambush in its trench; one without falls back on its old rule', () => {
-    const s = setFront(f, 0, { targetPos: at(f, 0), slots: {} });
+  it('a squad with a rocket stays and lies in ambush in its trench', () => {
     work(f, 0, 'trench', at(f, 0), 0, 14);
     const u = carrier(0);
+    u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: at(f, 0), b: at(f, 0), depthM: 10 }, facing: 0, revision: 1 };
     const tank = facing('heavy_tank', 100, 0);
     tank.thinkAt = Infinity;
     tank.primary = null; tank.secondary = null; // (it only stands there: nobody is shot at)
@@ -304,7 +302,8 @@ describe('rocket launchers', () => {
     tank.primary = run.primary;
     w.spatial.rebuild(w.aliveUnits);
     expect(inAmbush(w, u, tank, false)).toBe(true);
-    expect(climb(w, u, s)).not.toBe('beatenOff');
+    for (let i = 0; i < 20; i++) tick(f);
+    expect(u.pos.x).toBeCloseTo(at(f, 0).x, 0);
     expect(u.moving).toBe(false);
     expect(inAmbush(w, u, tank, true)).toBe(false);
     pass(ROCKET.ambushMaxS + 1);
@@ -329,11 +328,10 @@ describe('rocket launchers', () => {
     expect(give()).toBe(0);
     w.tick = early;
   });
-  it('a town fills the launcher it issues; a squad in reserve with none left walks back for rockets, one in a mission or fight does not', () => {
+  it('a town fills the launcher it issues; a squad that is not attacking, with none left, walks back for rockets, one in a mission or fight does not', () => {
     const cap = placeById(w, 'cap:0')!;
     cap.stock = 200;
-    const u = w.spawnUnit(0, 'infantry', { ...cap.pos }, w.factions[0].fronts[0].id);
-    for (let i = 0; i < 2; i++) w.spawnUnit(0, 'infantry', { ...cap.pos }, u.frontId);
+    for (let i = 0; i < 3; i++) w.spawnUnit(0, 'infantry', { ...cap.pos });
     known();
     const before = cap.stock;
     for (let s = 0; s < 25; s++) { drawSecond(w); pass(1); }
@@ -344,9 +342,9 @@ describe('rocket launchers', () => {
     c.pos.x = cap.pos.x + 300 * (cap.pos.x < w.terrain.width / 2 ? 1 : -1);
     let went = 0;
     const go = (): void => { went++; };
-    c.intent = { owner: 'sector' } as Unit['intent'];
+    c.order6 = { groupId: 1, role: 'assault', purpose: 'take', area: { a: c.pos, b: c.pos, depthM: 50 }, facing: 0, revision: 1 };
     expect(fetchRockets(w, c, go, go)).toBe(false);
-    c.intent = undefined;
+    c.order6 = undefined;
     pass(ROCKET.fetchRetryS + 1);
     expect(fetchRockets(w, c, go, go)).toBe(true);
     expect([went, c.status]).toEqual([1, 'status.fetchRockets']);
@@ -395,32 +393,5 @@ describe('rocket launchers', () => {
     mindOf(u).lastContact = w.time;
     closeDefence(w, u);
     expect(u.nades).toBeLessThan(n);
-  });
-  it('a sector squad above the screen fetches rockets and is released through the door; one of the screen stays', () => {
-    const cap = placeById(w, 'cap:0')!;
-    cap.stock = 200;
-    const p = { x: cap.pos.x + 300 * (cap.pos.x < w.terrain.width / 2 ? 1 : -1), z: cap.pos.z };
-    const mk = (): Unit => {
-      const u = w.spawnUnit(0, 'infantry', { ...p }, w.factions[0].fronts[0].id);
-      u.opRole = 'line'; u.ammo = 1;
-      transfer(u, { owner: 'sector', missionId: 77, goal: p, stance: 'hold' }, 'sector');
-      return u;
-    };
-    const [c, mate] = [mk(), mk()];
-    c.launcher = true;
-    const old = w.factions[0].command.sectors;
-    const sector = { taskId: 77, required: 2 };
-    w.factions[0].command.sectors = { list: [sector] } as unknown as typeof old;
-    known();
-    let went = 0;
-    const go = (): void => { went++; };
-    expect(fetchRockets(w, c, go, go)).toBe(false);
-    expect(c.intent?.owner).toBe('sector');
-    sector.required = 1;
-    pass(ROCKET.fetchRetryS + 1);
-    expect(fetchRockets(w, c, go, go)).toBe(true);
-    expect([went, c.intent, fetching(w, c), mate.intent?.owner]).toEqual([1, undefined, true, 'sector']);
-    expect(fetchRockets(w, c, go, go)).toBe(true); // goes on without an intent
-    w.factions[0].command.sectors = old;
   });
 });

@@ -1,19 +1,14 @@
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import { PLANS } from '../sim/fortplans';
-import { isCommander } from '../sim/formulas';
-import { frontUnits } from '../sim/fronts';
-import type { Faction, Front, Zone } from '../sim/types';
+import type { Faction, Zone } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { h } from './dom';
 import { t } from './i18n';
-import { frontLabel, nearestBodyLabel } from './labels';
+import { nearestBodyLabel } from './labels';
 
 /** Works within this of a zone's line count toward it (pillboxes / bunkers sit a few metres behind). */
 const ZONE_WORKS_M = 40;
-/** A unit this close to its front's ordered line counts as "in position" (obedience line). */
-const IN_POSITION_M = 80;
 const ZONE_KINDS = new Set(['trench', 'pillbox', 'bunker']);
 
 export function segDist(p: V2, a: V2, b: V2): number {
@@ -61,21 +56,6 @@ export function zoneWorks(w: World, f: Faction, z: Zone): ZoneWorks {
   return { standing, building, planned, frac: Math.min(1, (standing + partial) / planned) };
 }
 
-/** Units of a front at its ordered line (or ordered point) / all its units; null when the order has no place. */
-export function inPosition(w: World, f: Faction, s: Front): { at: number; total: number } | null {
-  if (s.order.kind === 'auto') return null;
-  const line = s.line ?? (s.order.b ? { a: s.order.a, b: s.order.b } : null);
-  let at = 0;
-  let total = 0;
-  for (const u of frontUnits(w, f.id, s.id)) {
-    if (isCommander(u.def)) continue;
-    total++;
-    const d = line ? segDist(u.pos, line.a, line.b) : Math.hypot(u.pos.x - s.order.a.x, u.pos.z - s.order.a.z);
-    if (d <= IN_POSITION_M) at++;
-  }
-  return { at, total };
-}
-
 /**
  * Supreme-HQ card section (2.1, 筑垒地域是永备工事): the faction's standing fortified zones — id,
  * holding front, works standing / planned (+ building), a progress bar, locate and cancel.
@@ -99,7 +79,7 @@ export class ZonesSection {
     const f = w.factions[this.ctx.playerId];
     const zones = (f?.zones ?? []).filter((z) => !z.cancelled);
     const rows = zones.map((z) => ({ z, k: zoneWorks(w, f, z) }));
-    const sig = JSON.stringify([this.open, rows.map(({ z, k }) => [z.id, ...(COMMAND6_AB.on ? [nearestBodyLabel(w, f.id, { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 })] : [z.frontId, z.frontId !== null ? frontLabel(w, f.id, z.frontId) : '']), k.standing, k.building, k.planned, Math.round(k.frac * 40)])]);
+    const sig = JSON.stringify([this.open, rows.map(({ z, k }) => [z.id, nearestBodyLabel(w, f.id, { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 }), k.standing, k.building, k.planned, Math.round(k.frac * 40)])]);
     if (sig === this.sig) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -119,7 +99,7 @@ export class ZonesSection {
     const w = this.ctx.match.world;
     const c = { x: (z.a.x + z.b.x) / 2, z: (z.a.z + z.b.z) / 2 };
     // (6.0 battle groups: a zone is held by the group nearest to its middle, not by a front)
-    const holder = COMMAND6_AB.on ? nearestBodyLabel(w, f.id, c) ?? t('zone.unheld') : z.frontId !== null && f.fronts.some((s) => s.id === z.frontId) ? frontLabel(w, f.id, z.frontId) : t('zone.unheld');
+    const holder = nearestBodyLabel(w, f.id, c) ?? t('zone.unheld');
     const done = k.standing >= k.planned;
     return h('div', { class: `zone-row ${done ? 'done' : ''}`, title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(c.x, c.z) },
       h('span', { class: 'zr-id num' }, `#${z.id + 1}`),

@@ -10,6 +10,7 @@ export const dist2 = (a: V2, b: V2): number => {
 };
 export const dist = (a: V2, b: V2): number => Math.sqrt(dist2(a, b));
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+export const lerpV = (a: V2, b: V2, t: number): V2 => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Heading angle (radians) where 0 = +x, measured toward +z. */

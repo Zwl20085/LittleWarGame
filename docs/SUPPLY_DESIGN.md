@@ -89,7 +89,7 @@ Per faction, per minute, at scale 36:
   protected production order (`availableM`, R `production.ts`).
 - With no M, intake falls to the free base. Nothing else happens.
 - The free base exists so that a side with no M cannot lock itself out of the war.
-- An encircled capital keeps today's rule: intake at 40 % (R `capitalCutOff.ts`).
+- An encircled capital keeps today's rule: intake at 40 % (R `capitalCutOff.ts`). On a small map the ring of its exits is at most a third of the way to the nearest hostile capital, and the rule ends when somebody of the side stands on an open exit.
 - Stock caps stay: capital 1,440, city 720, town 360 SP, depot building +504 (A, R `stock_cap_k`).
 
 ### 2.3 Links and depots
@@ -252,12 +252,12 @@ In step 1 (no fuel) the same army asks 295 SP/min, about 95 M/min or 8 %. Intake
 | A recovering unit accepts a truck without an engineer and then does not heal | one test for "repair point", used by both | R `behavior.ts:42`, `supply.ts` |
 
 **Rear settlements.** The command layer is building a SECURE-REAR task with real squads
-(`docs/AI_DESIGN.md` section 3; `rearSet.ts`, `rearTable.ts`). This design relies on it and adds nothing:
+(`docs/archive/AI_DESIGN.md` section 3; since 2026-12-25 `groups/rearAnswer.ts`). This design relies on it and adds nothing:
 a place pays once it is taken. An alternative is in section 6, question (d). It is not approved.
 
 ## 5. How command, combat and movement use it
 
-Front, operations and supply are one coupled system (`docs/AI_DESIGN.md` axioms 9 and 11). `supplyField.ts`
+Front, operations and supply are one coupled system (`docs/COMBAT_MOVEMENT.md` axioms 9 and 11). `supplyField.ts`
 owns the denial field, the trace and the pockets (one field per subject and viewer, rebuilt every 2 s), `supplyNet.ts`
 the routes read off it, `supplyMission.ts` the bodies that are fed, `supplyState.ts` the state of units and works; everyone reads them and
 nobody keeps a second copy. This section was rewritten on 2026-12-23 after an audit of the tree at stage C.
@@ -442,7 +442,7 @@ HQ artillery and the howitzers move up with the railhead (section 3): a prepared
 | HQ budget | no reinforcement mission into an area whose trace is cut; a front whose feed is interdicted gets the engineers first | P |
 | Protection | escorts as now; rear guard posts are the `Vuln` points (5.5) | R, P |
 | Engineers | jobs on the feed of an operation, then of a STRETCHED front, rank above rear work | P |
-| Movement | applies the speed factors; a dry tank keeps its place and its goal status reads `blocked: fuel`; supply traffic takes crossing passes after combat traffic from the one queue (`AI_DESIGN.md` axiom 10) | P |
+| Movement | applies the speed factors; a dry tank keeps its place and its goal status reads `blocked: fuel`; supply traffic takes crossing passes after combat traffic from the one queue (`COMBAT_MOVEMENT.md` axiom 10) | P |
 
 **What the player sees**
 - Supply layer (existing toggle): links open, interdicted or cut; depots with stock; each front's and
@@ -603,7 +603,7 @@ BATTERY). Rearming of an axis force: yes. Operation states: `culminated` / `noSu
 arrow is told and goes on). Reinforcements: not into cut ground (`cutAt`). Rout, fall-back bounds, the hurt unit's
 walk home, a crew's rear, the walk to a stock: all ask `supplyState.rearOf` / `sameGround` (below). Stock intake of a
 town in a pocket: none (`sim.inSupply` is the trace). Still as the table says: the choice of objectives, `strengthAt`,
-fall-back lines, engineers' ranking, the defender's demolitions (stage E / P2 of `AI_DESIGN.md`).
+fall-back lines, engineers' ranking, the defender's demolitions (stage E / P2 of `archive/AI_DESIGN.md`).
 
 **B2. The rear of a cut-off unit.** `rearOf(world, u)`: null on linked ground (the old rules are right there); on
 ground with no way home the middle of the unit's pocket, with no pocket on record the nearest own source on its own
@@ -686,11 +686,11 @@ arenas have no stocks: nothing to measure), hence the rate taken back to today's
 | `sim.ts` 900 s pocketed-capital income rule | income of a capital pocketed for long | economy tempo; reads `capitalCutOff`; goes with it |
 | `econZones.ts` second `linkedAt` (used by `econZoneAi.ts`) | is a zone linked to its capital over own ground | answers on the front grid (16 m, ownership), not on denial; unify with `supplyField.linkedAt` when zones move to the network (section 4) |
 | `operations.ts` rear guards on straight lines depot -> truck destination | where convoys pass | should read `Mission.route`; left for the operations layer (their file) |
-| `econwar.ts`, `railraid.ts`, `roamHunt.ts` targets | what to raid | own target lists; `supplyNet` has `enemyFeedRoute`, `lossIfClosed`, `vulnerablePoints` for them (stage E, AI_DESIGN row D) |
+| `econwar.ts`, `railraid.ts`, `roamHunt.ts` targets | what to raid | own target lists; `supplyNet` has `enemyFeedRoute`, `lossIfClosed`, `vulnerablePoints` for them (stage E, archive/AI_DESIGN row D) |
 | three truck "safe" rules: `walkBack` (not on denied ground), `safeRear` 170 m, `fleeRadius` 130 m | where a truck may stand / when it runs | three questions (where the point is planned, where a truck parks, when a truck in motion turns back); the numbers differ on purpose; one table would be tidier |
 | `nearestStock` per unit per second in `supplyMission.build` | is a unit standing at a stock | 20 places x units: about 40,000 distance tests a second at 2,000 units; measured small beside the field; left |
 
-### 5.11 Supply per battle group (2026-12-24; only with `COMMAND6_AB.on`)
+### 5.11 Supply per battle group (2026-12-24)
 
 With the command structure of battle groups (docs/ARCHITECTURE_6.md) the group IS the supply mission
 (`supplyMission.groupMissions`): one key, `g<groupId>`, in the place of the front / sectors / party / reserve /
@@ -728,7 +728,7 @@ What the labs showed, layer by layer (each was a cause of units left at 70 % bes
 | point of a party that has arrived (`supplyMission`) | stayed behind its rearmost units: the squads at the far edge of the objective stood 240 to 320 m from the trucks, 8 % of the party at 0 % | a party of groups with no goal ahead is a standing body: point behind its middle |
 | squad in a work (`settlements.rearmDuty`) | a unit in a work never goes to rearm ("draws where it stands"); with no truck near it stayed at 0 % for good | a member of a battle group in a work that cannot fire one round, out of contact, with no unloading truck, dump or stock within `SUPPLY_FEED.carryM`, goes to rearm like any other; its place sends it back |
 
-Lab (old structure : groups; `--ab COMMAND6_AB.on=on`; the supply lab keeps the register itself, gives a party's
+Lab at the time (old structure : groups; the supply lab keeps the register itself, gives a party's
 groups an `attack` task by hand and lets the real executor move them). The first two scenes have no fight and no
 random draw: their runs are identical whatever the seed; supply-in-contact is the mean of 3 seeds.
 
@@ -806,7 +806,7 @@ under 10 %, STRETCHED 15-30 %); supply spend as a share of M income (aim 8-20 %)
 Cost of a side in a matchup = P + M of its units + 0.5 x SP it used (the battle lab already reports
 ammunition used in SP, `scripts/lab/battle/fight.ts`).
 
-Targets, from `docs/AI_DESIGN.md` section 4, with supply added:
+Targets, from `docs/COMBAT_MOVEMENT.md` section 4, with supply added:
 
 | Matchup at equal cost | Target |
 |---|---|

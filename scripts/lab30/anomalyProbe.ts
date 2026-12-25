@@ -1,11 +1,12 @@
-// 3.0 debug lab (V30_SPEC §2): read-only anomaly probe. `anomalySecond` tracks per-unit / place /
-// front state once per game second; `anomalyWindow` classifies every 30 s window into anomaly
+// 3.0 debug lab (V30_SPEC §2): read-only anomaly probe. `anomalySecond` tracks per-unit / place
+// state once per game second; `anomalyWindow` classifies every 30 s window into anomaly
 // records and merges consecutive windows into episodes. It never writes world state, so a probed
 // match stays bit-identical to an unprobed one. Root-cause guesses: anomalyCauses.ts.
-import type { Front, Unit } from '../../src/sim/types';
+import type { Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
-import { idleCause, navCause, phantomCause, starvedCauses, supplyChainCause, truckCause } from './anomalyCauses';
+import { idleCause, navCause, starvedCauses, supplyChainCause, truckCause } from './anomalyCauses';
+import { groupsOf } from '../../src/sim/groups/battleGroups';
 import { centroid, dist, drawRadiusOf, isCombat, isTruck, placeOwnerOf } from './anomalyWorld';
 
 /** Detection thresholds (docs/DEBUG_LAB.md). */
@@ -13,17 +14,16 @@ export const ANOMALY = {
   windowS: 30,
   starved: { minUnits: 5, radius: 120, medianAmmo: 0.15, notRearmS: 90, enemyR: 400 },
   supplyChain: { zeroS: 120, stockEps: 0.5, waitAmmo: 0.5, minWaiting: 2 },
-  idle: { minUnits: 8, idleS: 180, frontR: 400, clusterR: 150, firedS: 30 },
+  idle: { minUnits: 8, idleS: 180, groundR: 400, clusterR: 150, firedS: 30 },
   stuck: { s: 60, moveM: 4 },
   convoy: { s: 300 },
-  phantom: { maxUnits: 3, s: 180 },
   unreachable: { fails: 3, s: 60, goalCellM: 25 },
   /** Cluster records of one class / faction within this of the last window's join one episode. */
   mergeR: 250,
 } as const;
 
-export type AnomalyClass = 'ammo_starved' | 'supply_chain' | 'idle_herd' | 'stuck' | 'convoy_loop' | 'phantom_front' | 'unreachable';
-export const CLASSES: readonly AnomalyClass[] = ['ammo_starved', 'supply_chain', 'idle_herd', 'stuck', 'convoy_loop', 'phantom_front', 'unreachable'];
+export type AnomalyClass = 'ammo_starved' | 'supply_chain' | 'idle_herd' | 'stuck' | 'convoy_loop' | 'unreachable';
+export const CLASSES: readonly AnomalyClass[] = ['ammo_starved', 'supply_chain', 'idle_herd', 'stuck', 'convoy_loop', 'unreachable'];
 export type Severity = 'low' | 'medium' | 'high';
 
 export interface AnomalyRecord {
@@ -38,7 +38,7 @@ export interface AnomalyRecord {
   /** Main root-cause guess, plus every probe that fired. */
   readonly cause: string;
   readonly causes: string[];
-  /** Episode key for single-object classes (unit / place / front); '' = merge by proximity. */
+  /** Episode key for single-object classes (unit / place); '' = merge by proximity. */
   readonly key: string;
   readonly detail: Record<string, string | number>;
 }
@@ -78,22 +78,18 @@ export interface AnomalyProbe {
   readonly units: Map<number, UnitTrack>;
   /** Place id → time its stock hit 0 (owned places only). */
   readonly zeroSince: Map<string, number>;
-  /** `${faction}:${front}` → time the commanded front fell below phantom.maxUnits. */
-  readonly thinSince: Map<string, number>;
   readonly records: AnomalyRecord[];
   readonly episodes: Episode[];
-  /** Front id → members (excl. commander / trucks), per faction, refreshed every second. */
-  members: Map<number, number>[];
 }
 
 export function createAnomalyProbe(): AnomalyProbe {
-  return { units: new Map(), zeroSince: new Map(), thinSince: new Map(), records: [], episodes: [], members: [] };
+  return { units: new Map(), zeroSince: new Map(), records: [], episodes: [] };
 }
 
 /** Idle: standing, nothing to shoot, not fired lately, not rearming or garrisoned or recovering. */
 export function isIdle(w: World, u: Unit): boolean {
   return !u.moving && u.path.length === 0 && u.targetId === null && w.time - u.lastFiredAt > ANOMALY.idle.firedS && !u.rearming
-    && u.fortId === null && u.opRole !== 'garrison' && u.behavior !== 'recover' && u.behavior !== 'retreat' && isCombat(u);
+    && u.fortId === null && u.behavior !== 'recover' && u.behavior !== 'retreat' && isCombat(u);
 }
 
 /** Wants to move (stuck.ts / soak.ts rule): a path, no target, not riding. */
@@ -103,7 +99,6 @@ const goalKey = (u: Unit): string => (u.dest ? `${Math.round(u.dest.x / ANOMALY.
 /** Once per game second: update the trackers (read-only on the world). */
 export function anomalySecond(w: World, p: AnomalyProbe): void {
   const t = w.time;
-  p.members = w.factions.map(() => new Map<number, number>());
   for (const u of w.aliveUnits) {
     if (u.hp <= 0 || u.fixed) continue;
     let tr = p.units.get(u.id);
@@ -137,9 +132,6 @@ export function anomalySecond(w: World, p: AnomalyProbe): void {
       const parked = u.truckState === 'load' && u.cargo >= (w.data.rules.logistics?.truck_capacity ?? 40) * 0.95;
       if (u.cargo < tr.lastCargo - 0.01 || parked) tr.lastDeliveryAt = t;
       tr.lastCargo = u.cargo;
-    } else if (u.def.id !== 'commander') {
-      const m = p.members[u.owner];
-      if (m) m.set(u.frontId, (m.get(u.frontId) ?? 0) + 1);
     }
   }
   if (w.tick % (60 * w.tickHz) === 0) for (const id of [...p.units.keys()]) if (!w.unitAlive(id)) p.units.delete(id);
@@ -148,18 +140,6 @@ export function anomalySecond(w: World, p: AnomalyProbe): void {
       if (!p.zeroSince.has(pl.id)) p.zeroSince.set(pl.id, t);
     } else p.zeroSince.delete(pl.id);
   }
-  const live = new Set<string>();
-  for (const f of w.factions) {
-    if (!f.alive) continue;
-    for (const s of f.fronts) {
-      const key = `${f.id}:${s.id}`;
-      if (w.unitAlive(s.commanderId) && (p.members[f.id]?.get(s.id) ?? 0) < ANOMALY.phantom.maxUnits) {
-        live.add(key);
-        if (!p.thinSince.has(key)) p.thinSince.set(key, t);
-      }
-    }
-  }
-  for (const k of [...p.thinSince.keys()]) if (!live.has(k)) p.thinSince.delete(k);
 }
 
 const median = (xs: number[]): number => {
@@ -222,12 +202,13 @@ function supplyChain(w: World, p: AnomalyProbe, out: AnomalyRecord[]): void {
   }
 }
 
-/** Points that mark a faction's fighting line: every front's line centre and segment. */
+/** Points that mark the ground a faction's groups are to be on: both ends and the middle of every group's area. */
 function linePoints(w: World, f: number): V2[] {
   const pts: V2[] = [];
-  for (const s of w.factions[f].fronts) {
-    pts.push(s.front);
-    for (const q of s.segment) pts.push(q);
+  for (const g of groupsOf(w, f)) {
+    if (!g.task) continue;
+    const { a, b } = g.task.area;
+    pts.push(a, b, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
   }
   return pts;
 }
@@ -237,7 +218,7 @@ function idleHerds(w: World, p: AnomalyProbe, out: AnomalyRecord[]): void {
   for (const f of w.factions) {
     if (!f.alive) continue;
     const lines = linePoints(w, f.id);
-    const far = (u: Unit): boolean => lines.every((q) => dist(q, u.pos) > A.frontR) && !hostileNear(w, f.id, u.pos, A.frontR);
+    const far = (u: Unit): boolean => lines.every((q) => dist(q, u.pos) > A.groundR) && !hostileNear(w, f.id, u.pos, A.groundR);
     const idle = w.aliveUnits.filter((u) => u.owner === f.id && u.hp > 0 && isIdle(w, u) && w.time - (p.units.get(u.id)?.idleSince ?? w.time) > A.idleS).sort((a, b) => a.id - b.id);
     const used = new Set<number>();
     for (const s of idle) {
@@ -269,19 +250,6 @@ function perUnit(w: World, p: AnomalyProbe, out: AnomalyRecord[]): void {
   }
 }
 
-function phantoms(w: World, p: AnomalyProbe, out: AnomalyRecord[]): void {
-  for (const [key, since] of p.thinSince) {
-    if (w.time - since <= ANOMALY.phantom.s) continue;
-    const [fs, ss] = key.split(':');
-    const f = w.factions[Number(fs)];
-    const s: Front | undefined = f?.fronts.find((x) => x.id === Number(ss));
-    const cmd = s ? w.unitAlive(s.commanderId) : null;
-    if (!s || !cmd) continue;
-    const n = p.members[f.id]?.get(s.id) ?? 0;
-    out.push(rec(w, 'phantom_front', f.id, cmd.pos, [cmd], n === 0 ? 'medium' : 'low', [phantomCause(w, f.id, s)], `front:${key}`, { front: s.name || String(s.id), members: n, fronts: f.fronts.length, order: s.order.kind, forS: Math.round(w.time - since) }));
-  }
-}
-
 /** Classify the current window, store the records and merge them into episodes. */
 export function anomalyWindow(w: World, p: AnomalyProbe): AnomalyRecord[] {
   const out: AnomalyRecord[] = [];
@@ -289,7 +257,6 @@ export function anomalyWindow(w: World, p: AnomalyProbe): AnomalyRecord[] {
   supplyChain(w, p, out);
   idleHerds(w, p, out);
   perUnit(w, p, out);
-  phantoms(w, p, out);
   for (const r of out) mergeEpisode(p, r);
   p.records.push(...out);
   return out;

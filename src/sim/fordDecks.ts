@@ -5,7 +5,7 @@ import type { V2 } from './vec';
 import type { World } from './world';
 
 /**
- * 5.1 fords as crossings of the storm gate (stormGate.ts, crossingGate.ts; .probe/5.1/crowd). The gate knew bridges
+ * 5.1 fords as crossings of the storm gate (stormGate.ts; .probe/5.1/crowd). The gate knew bridges
  * only: a wave let over the bridge at its flow met again at the next ford on its way (seed 11, 2040-2220 s,
  * ford (2920, 2750): 116 squads of a storm within 40 m, 55 of them in the water). A ford is a "deck" across its river.
  */

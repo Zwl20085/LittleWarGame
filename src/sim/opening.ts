@@ -4,8 +4,8 @@ import { CONVOY } from './convoy';
 import { FORMATION, formationKindOf, formationOf } from './formationTable';
 import type { NavGrid } from './nav';
 import { Ground } from './terrain';
-import type { Faction, Front, Unit } from './types';
-import { angleDiff, dist, headingTo, type V2 } from './vec';
+import type { Faction, Unit } from './types';
+import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
 /**
@@ -174,9 +174,12 @@ export function spawnStartingUnits(world: World, f: Faction): void {
   const city = world.cityOf(f.id);
   const init = world.data.rules.economy.initial_units;
   const stage = world.nav(false, 35).nearestPassable(city.exit, 60) ?? city.exit;
-  const spawn = (unitId: string, count: number, front: (k: number) => number): void => {
-    for (let k = 0; k < count; k++) world.spawnUnit(f.id, unitId, stage, front(k)).behavior = 'advance';
+  const spawn = (unitId: string, count: number, way: (k: number) => number): void => {
+    for (let k = 0; k < count; k++) { const u = world.spawnUnit(f.id, unitId, stage); u.behavior = 'advance'; WAY_OF.set(u, way(k)); }
   };
+  const ways = waysOut(world, f);
+  const def = world.data.units.get(world.data.rules.command.commander_unit);
+  if (def) spawn(def.id, ways.length, (k) => k);
   const nv = city.vanguard.length;
   city.vanguard.forEach((_, k) => spawn('infantry', Math.ceil((init.infantry ?? 3) / nv), () => k));
   spawn('recon', init.recon ?? 1, (k) => k % 3);
@@ -205,15 +208,16 @@ function deployFaction(world: World, f: Faction): void {
   }
   for (const w of world.forts) if (w.owner === f.id) c.spots.add(w.pos, OPENING.workClearM);
   const fields = assignFields(world, f, m, movers);
-  const byFront = (role: Role, k: number): Unit[] => movers.filter((u) => roleOf(u) === role && fieldIdx(f, u) === k);
+  const n = fields.length;
+  const onWay = (role: Role, k: number): Unit[] => movers.filter((u) => roleOf(u) === role && fieldIdx(n, u) === k);
   fields.forEach((fd, k) => {
-    placeBlock(c, fd, [...byFront('line', k)], OPENING.forwardBias);
-    placeBlock(c, fd, [...byFront('support', k)], -OPENING.forwardBias);
-    placeBlock(c, fd, [...byFront('battery', k)], -OPENING.forwardBias); // its own block: wider intervals, behind the support
-    placeBlock(c, { ...fd, centre: fd.road }, [...byFront('armour', k)], 0);
+    placeBlock(c, fd, [...onWay('line', k)], OPENING.forwardBias);
+    placeBlock(c, fd, [...onWay('support', k)], -OPENING.forwardBias);
+    placeBlock(c, fd, [...onWay('battery', k)], -OPENING.forwardBias); // its own block: wider intervals, behind the support
+    placeBlock(c, { ...fd, centre: fd.road }, [...onWay('armour', k)], 0);
   });
   fields.forEach((fd, k) => {
-    for (const u of byFront('command', k)) {
+    for (const u of onWay('command', k)) {
       const back = fd.radius + OPENING.commanderBackM;
       setPos(c, u, spotNear(c, u, { x: fd.centre.x - Math.cos(fd.facing) * back, z: fd.centre.z - Math.sin(fd.facing) * back }), fd.facing);
     }
@@ -221,34 +225,44 @@ function deployFaction(world: World, f: Faction): void {
   for (const u of movers) if (roleOf(u) === 'truck') setPos(c, u, spotNear(c, u, parkSpot(world, f, u)), headingTo(c.exit, u.pos));
 }
 
-/** Field index of a unit: its front's index in f.fronts (unknown front: the main front's). */
-function fieldIdx(f: Faction, u: Unit): number {
-  const i = f.fronts.findIndex((s) => s.id === u.frontId);
-  if (i >= 0) return i;
-  return Math.max(0, f.fronts.findIndex((s) => s.id === f.mainFront));
+/** The ways out of the capital the starting army stands on: the nearest settlements forward of it, by bearing (left to right). */
+export function waysOut(world: World, f: Faction): V2[] {
+  const city = world.cityOf(f.id);
+  const n = Math.max(1, world.data.rules.command.fronts_initial);
+  const all = world.objectives.map((o) => ({ pos: o.pos, ang: angleDiff(city.forwardDeg * DEG, headingTo(city.hq, o.pos)), d: dist(city.hq, o.pos) })).sort((a, b) => a.d - b.d);
+  const near = all.filter((x) => Math.abs(x.ang) < 75 * DEG).slice(0, n).sort((a, b) => a.ang - b.ang);
+  // (a map with no settlement ahead: the nearest ones)
+  const out = (near.length > 0 ? near : all.slice(0, n)).map((x) => x.pos);
+  if (out.length === 0) throw new Error(`map ${world.map.id}: no objectives`);
+  return out;
 }
+/** The way a starting unit was dealt to (createMatch only). */
+const WAY_OF = new WeakMap<Unit, number>();
+/** Field index of a unit: its way's; the middle one for a unit dealt to a way that is not there. */
+const fieldIdx = (n: number, u: Unit): number => { const k = WAY_OF.get(u) ?? -1; return k >= 0 && k < n ? k : Math.floor((n - 1) / 2); };
 
 /** Hex-lattice block radius of n units at interval L (m). */
 const blockRadius = (n: number, L: number): number => Math.sqrt((Math.max(1, n) * L * L * 0.866) / Math.PI);
 
 /**
- * One field per front: the gate nearest the front's bearing, each gate once while gates last
+ * One field per way out: the gate nearest its bearing, each gate once while gates last
  * (greedy over the smallest bearing differences); without muster rules or gates, the map's vanguard points.
  */
 function assignFields(world: World, f: Faction, m: MusterRules | undefined, movers: readonly Unit[]): Field[] {
   const city = world.cityOf(f.id);
   const gates = m ? capitalGates(world, f.id, m) : [];
-  const n = f.fronts.length;
+  const ways = waysOut(world, f);
+  const n = ways.length;
   const pick: number[] = new Array<number>(n).fill(-1);
   const pairs: { k: number; g: number; d: number }[] = [];
-  f.fronts.forEach((s, k) => gates.forEach((g, gi) => pairs.push({ k, g: gi, d: Math.abs(angleDiff(g.angle, headingTo(city.hq, s.front))) })));
+  ways.forEach((s, k) => gates.forEach((g, gi) => pairs.push({ k, g: gi, d: Math.abs(angleDiff(g.angle, headingTo(city.hq, s))) })));
   pairs.sort((a, b) => a.d - b.d || a.k - b.k || a.g - b.g);
   const used = new Set<number>();
   for (const p of pairs) if (pick[p.k] < 0 && !used.has(p.g)) { pick[p.k] = p.g; used.add(p.g); }
   for (const p of pairs) if (pick[p.k] < 0) pick[p.k] = p.g;
   const share = new Map<number, number>();
-  return f.fronts.map((s, k) => {
-    const foot = movers.filter((u) => fieldIdx(f, u) === k && (roleOf(u) === 'line' || roleOf(u) === 'support'));
+  return ways.map((s, k) => {
+    const foot = movers.filter((u) => fieldIdx(n, u) === k && (roleOf(u) === 'line' || roleOf(u) === 'support'));
     const L = Math.max(FORMATION.infantry.lateralM, ...foot.map((u) => formationOf(u).lateralM));
     const r = blockRadius(foot.length, L);
     const gi = pick[k];
@@ -259,18 +273,18 @@ function assignFields(world: World, f: Faction, m: MusterRules | undefined, move
   });
 }
 
-function gateField(g: CapitalGate, s: Front, r: number, m: MusterRules, nth: number): Field {
-  // A second front on the same gate stands beside the first (alternate sides of the way out).
+function gateField(g: CapitalGate, s: V2, r: number, m: MusterRules, nth: number): Field {
+  // A second way on the same gate stands beside the first (alternate sides of the way out).
   const side = nth === 0 ? 0 : (nth % 2 === 1 ? 1 : -1) * Math.ceil(nth / 2) * 2.2 * r;
   const centre = { x: g.field.x + g.out.x * r * OPENING.outShare - g.out.z * side, z: g.field.z + g.out.z * r * OPENING.outShare + g.out.x * side };
   const along = m.field_min_m + r;
-  return { centre, facing: headingTo(centre, s.front), road: { x: g.pos.x + g.out.x * along, z: g.pos.z + g.out.z * along }, radius: r };
+  return { centre, facing: headingTo(centre, s), road: { x: g.pos.x + g.out.x * along, z: g.pos.z + g.out.z * along }, radius: r };
 }
 
-function vanguardField(world: World, f: Faction, k: number, s: Front, r: number): Field {
+function vanguardField(world: World, f: Faction, k: number, s: V2, r: number): Field {
   const city = world.cityOf(f.id);
   const p = city.vanguard[k % Math.max(1, city.vanguard.length)] ?? city.exit;
-  return { centre: p, facing: headingTo(p, s.front), road: city.exit, radius: r };
+  return { centre: p, facing: headingTo(p, s), road: city.exit, radius: r };
 }
 
 /**
@@ -349,12 +363,13 @@ function spotNear(c: Ctx, u: Unit, p: V2): V2 {
   return c.world.navFor(u).nearestPassable(c.exit, 60) ?? c.exit;
 }
 
-/** CONVOY park ring spot round the capital stock (the city exit), on the side of the truck's front. */
+/** CONVOY park ring spot round the capital stock (the city exit), on the side of the truck's way out. */
 function parkSpot(world: World, f: Faction, u: Unit): V2 {
   const exit = world.cityOf(f.id).exit;
-  const s = f.fronts.find((q) => q.id === u.frontId) ?? f.fronts[0];
+  const ways = waysOut(world, f);
+  const s = ways[fieldIdx(ways.length, u)];
   const step = Math.PI / 6;
-  const side = Math.round(headingTo(exit, s ? s.front : world.hqPos(f.id)) / step) * step;
+  const side = Math.round(headingTo(exit, s) / step) * step;
   const a = side + ((((u.id * 137.5) % 360) / 360) - 0.5) * CONVOY.parkSpreadRad;
   const drawR = world.data.rules.logistics?.draw_radius_m.capital ?? 200;
   const r = drawR * CONVOY.parkShares[u.id % CONVOY.parkShares.length];

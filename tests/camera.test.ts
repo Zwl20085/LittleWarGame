@@ -43,7 +43,7 @@ function world(): CamWorld & { units: Map<number, { pos: { x: number; z: number 
     terrain: { width: 4000, depth: 3000 },
     units,
     unitAlive: (id: number) => units.get(id),
-    factions: [{ fronts: [{ id: 3, front: { x: 2000, z: 1500 }, facing: -1 }] }],
+    factions: [{ groups: { list: [{ id: 3, centre: { x: 2000, z: 1500 }, task: { facing: -1 } }] } }],
   };
 }
 
@@ -169,7 +169,7 @@ describe('camera mode state machine', () => {
     w.units.delete(7);
     run(m, rig, 0.1);
     expect(m.mode).toBe('free');
-    m.follow({ kind: 'front', faction: 0, id: 3 });
+    m.follow({ kind: 'group', faction: 0, id: 3 });
     expect(m.mode).toBe('follow');
     rig.pan(10);
     m.update(0.016);

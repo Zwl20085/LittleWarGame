@@ -10,7 +10,7 @@ It covers the rest of stage E of `V6_DESIGN.md`. Tank facings are being built se
 - **[moving]** marks a file that another engineer was editing when this was written (supply, operations,
   crossings, facings). Its line numbers will drift: search for the named function.
 - Every number is a starting value for the lab. It goes in a table, and every mechanism gets an A/B switch
-  (`AI_DESIGN.md` axiom 8). Nothing here was measured.
+  (`COMBAT_MOVEMENT.md` axiom 8). Nothing here was measured.
 - Everything is automatic by default. The player may override.
 
 **Facts the numbers rest on.** `docs/data/weapons.csv` ammunition costs are multiplied by 2.5 at load
@@ -631,7 +631,7 @@ the HQ's artillery group, the other has not, and the reverse (`FIRE_LAB.sides`);
   enemy lost no more howitzers for it (+0.6 +-1.3).
 - `FIRE_AB.hq` stays **off**. The forward battery (`fireCounter.ts`) is not developed further.
 
-**Its successor is the artillery battle group** (`groups/groupFires.ts`, with `COMMAND6_AB.on`): each artillery group is one battery and
+**Its successor is the artillery battle group** (`groups/groupFires.ts`): each artillery group is one battery and
 supports one other group (`GroupTask.supports`). Preparation on that group's objective from `ready` until its `go`; defensive fire before the
 ground it holds; counter-battery for the side; the player's barrage as before. The HQ gives the guns' area with `firingArea` and asks
 `preparationOf` before it sets `go`. The sight rule and its geometry are the same, so the missions stay rare until something sees farther.
@@ -810,7 +810,7 @@ The rifle row is shared by nothing else (engineers and recon have rows of their 
 ## 8. What stage E needs from the crossing arbiter
 
 `src/sim/crossingArbiter.ts` is being built and was **not in the tree** when this was written; its interface is not known here.
-`AI_DESIGN.md` still describes five deciders and places the arbiter in package P3. Stage E needs four things:
+`archive/AI_DESIGN.md` still describes five deciders and places the arbiter in package P3. Stage E needs four things:
 
 1. **Class by state, not by type.** A pass request names a load class: `foot`, `wheeled`, `tracked`, `gunByHand`. A limbered
    gun is `wheeled`; the same gun pushed by its crew is `gunByHand`; a rocket carrier is an ordinary `foot` squad. The

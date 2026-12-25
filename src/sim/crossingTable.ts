@@ -1,5 +1,5 @@
 /**
- * 6.0 the one table of what a crossing (a bridge's or a ford's deck) passes and holds (docs/AI_DESIGN.md axiom 4:
+ * 6.0 the one table of what a crossing (a bridge's or a ford's deck) passes and holds (docs/COMBAT_MOVEMENT.md axiom 4:
  * one crossing model, no second copy with its own constants). Read by the one arbiter (crossingArbiter.ts ARBITER:
  * the storm's cap and clock, `capacityOf`), stormGate.ts STORM_GATE, the bridge choice (corridor.ts BRIDGE_CHOICE), the
  * supply traffic (crossingTraffic.ts TRAFFIC) and the planners' link throughput (supplyLines.ts, supplyNet.ts,

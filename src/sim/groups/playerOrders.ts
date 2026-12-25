@@ -7,13 +7,14 @@ import { openTask, setTask as setBoardTask, type Task } from '../tasks';
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
+import { playerTakes } from '../worksHold';
 import { fieldUnit, groupOf, groupsOf, GROUPS, registerOf, setTask } from './battleGroups';
-import { COMMAND6_AB, type BattleGroup, type Level as TaskLevel } from './contracts';
+import { type BattleGroup, type Level as TaskLevel } from './contracts';
 import { sizeArrow } from './forcePlanInput';
 import { GROUP_EXEC } from './groupExec';
 
 /**
- * 6.0 THE PLAYER'S DRAWN COMMANDS IN THE STRUCTURE OF BATTLE GROUPS (docs/ARCHITECTURE_6.md section 5; COMMAND6_AB.on).
+ * 6.0 THE PLAYER'S DRAWN COMMANDS IN THE STRUCTURE OF BATTLE GROUPS (docs/ARCHITECTURE_6.md section 5).
  *
  * The player's command stays what he drew: the arrow is a record on the task board (kind `axis`, `manual`), the line a
  * DrawnLine. Those records are what the lists, the ink, the level button and the recall button know. What is new is
@@ -25,7 +26,7 @@ import { GROUP_EXEC } from './groupExec';
  *   line    the infantry groups near it (or the nearest one): `hold`, each on its own part of the line
  * The register keeps who is bound to what (`bound`: group id -> the command), plain data in the save.
  * BETWEEN TWO COMMANDS OF THE PLAYER THAT WANT THE SAME GROUP THE LEVEL DECIDES: a group stays with the command of the
- * higher level; at the same level the newer command gets it (the rule of the arrows before: drawnAxis.staysOnArrow).
+ * higher level; at the same level the newer command gets it.
  * A task given in the groups panel is the group's own and ends the binding.
  * Recall (cancel) takes the tasks away; the HQ's force plan then plans the groups again. An arrow ends by itself when
  * all its groups report `done`, or when it has no group left.
@@ -54,7 +55,7 @@ export function unbind(f: Faction, groupId: number): void {
   if (m) delete m[groupId];
 }
 
-const arrows = (f: Faction): Task[] => f.command.tasks.list.filter((t) => t.kind === 'axis' && t.manual && t.state !== 'done' && t.state !== 'failed');
+const arrows = (f: Faction): Task[] => f.command.tasks.list.filter((t) => t.state !== 'done' && t.state !== 'failed');
 
 function distToLine(p: V2, pts: readonly V2[]): number {
   let best = Infinity;
@@ -143,15 +144,10 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   if (!named) gs = gs.slice(0, Math.max(1, Math.floor(groupsOf(world, f.id).filter((g) => (ARROW_KINDS as readonly string[]).includes(g.kind)).length * ARROW6.maxShare)));
   if (gs.length === 0) return { ok: false, reason: 'NO_FORCE' };
   const board = f.command.tasks;
-  const t = openTask(board, { kind: 'axis', target: `axis:${board.seq}`, pos: pts[pts.length - 1], value: 0, need: 0, owner: 'hq' }, world.time);
-  t.axis = pts;
-  t.manual = true;
-  t.mission = 'arrow';
-  if (spec.level) t.level = spec.level;
-  setBoardTask(t, 'forming');
+  const t = openTask(board, pts, world.time, spec.level);
   giveArrow(world, f, t, gs);
   countArrow(world, f, t);
-  world.note(f.id, 'log.axisOrdered', { n: t.id, units: t.force?.length ?? 0 }, 'info');
+  world.note(f.id, 'log.axisOrdered', { n: t.id, units: t.force.length }, 'info');
   return { ok: true, task: t, groups: gs.length, refused: want.length - gs.length };
 }
 
@@ -164,8 +160,7 @@ const groupsBound = (world: World, f: Faction, kind: Bound['kind'], id: number):
 function countArrow(world: World, f: Faction, t: Task): BattleGroup[] {
   const gs = groupsBound(world, f, 'arrow', t.id);
   t.force = gs.flatMap((g) => g.members);
-  t.need = t.assigned = t.force.length;
-  const tip = t.axis?.[t.axis.length - 1];
+  const tip = t.axis[t.axis.length - 1];
   const enemy = tip ? strengthAt(world, f.id, tip, ARROW6.tipM) : 0;
   let own = 0;
   for (const id of t.force) { const u = world.units.get(id); if (u && u.hp > 0) own += unitValue(u); }
@@ -181,7 +176,7 @@ function release(world: World, f: Faction, kind: Bound['kind'], id: number): voi
 /** Recall an arrow: its groups' tasks are taken away, the record leaves the board. */
 export function cancelArrow6(world: World, f: Faction, taskId: number): boolean {
   const board = f.command.tasks;
-  const t = board.list.find((x) => x.id === taskId && x.kind === 'axis' && x.manual);
+  const t = board.list.find((x) => x.id === taskId);
   if (!t) return false;
   release(world, f, 'arrow', t.id);
   board.list = board.list.filter((x) => x !== t);
@@ -257,7 +252,12 @@ export function nameEngineers6(world: World, f: Faction, lineId: number, ids: re
   const out: number[] = [];
   for (const id of new Set(ids)) {
     const u = world.unitAlive(id);
-    if (u && u.owner === f.id && u.def.id === 'engineer' && !u.fixed) out.push(u.id);
+    if (!u || u.owner !== f.id || u.def.id !== 'engineer' || u.fixed) continue;
+    // (his newest order: a direct order the engineer had ends, and a job he was on is told)
+    playerTakes(u);
+    u.manual = null;
+    u.queue = [];
+    out.push(u.id);
   }
   if (out.length > 0) line.engineers = [...new Set([...line.engineers, ...out])];
   return out.length;
@@ -273,7 +273,7 @@ export function cancelLine6(world: World, f: Faction, lineId: number): void {
 /** The player changed the level of a command: its groups' tasks and bindings follow (the same tasks, a new revision). */
 export function relevel6(world: World, f: Faction, kind: Bound['kind'], id: number): void {
   if (kind === 'arrow') {
-    const t = f.command.tasks.list.find((x) => x.id === id && x.kind === 'axis' && x.manual);
+    const t = f.command.tasks.list.find((x) => x.id === id);
     if (t) giveArrow(world, f, t, groupsBound(world, f, 'arrow', id));
   } else {
     const line = f.drawn?.lines.find((l) => l.id === id);
@@ -297,7 +297,7 @@ function letThrough(on: readonly BattleGroup[]): void {
  * command (register: `merged`) changes nothing: the larger keeps its own task.
  */
 export function thinkPlayerOrders(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive) return;
+  if (!f.alive) return;
   const m = f.groups?.bound;
   const live = arrows(f);
   if ((!m || Object.keys(m).length === 0) && live.length === 0) return;

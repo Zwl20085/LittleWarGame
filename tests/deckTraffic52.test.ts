@@ -35,7 +35,7 @@ const across = (d: D, p: V2): number => -(p.x - d.x) * Math.sin(d.angle) + (p.z 
 
 /** A unit `a` m along the deck's axis on a straight route to the other bank. */
 function goer(kind: string, d: D, a: number, l = 0): Unit {
-  const u = w.spawnUnit(0, kind, at(d, a, l), w.factions[0].fronts[0].id);
+  const u = w.spawnUnit(0, kind, at(d, a, l));
   u.pos = at(d, a, l);
   const dir = -Math.sign(a) || 1;
   u.heading = d.angle + (dir > 0 ? 0 : Math.PI);

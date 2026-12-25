@@ -1,7 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { applySetDirective } from '../src/sim/commands/directive';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { leading, planName } from '../src/sim/groups/directiveName';
 import type { ForcePlan, OpOption, PlanMemory } from '../src/sim/groups/forcePlan';
 import { newPlanMemory } from '../src/sim/groups/forcePlan';
@@ -36,8 +35,6 @@ describe('the name of what the plan does', () => {
 });
 
 describe('in the game', () => {
-  beforeAll(() => { COMMAND6_AB.on = true; });
-  afterAll(() => { COMMAND6_AB.on = false; });
 
   it('a directive of the player leads and is not written over; without one the plan names itself', () => {
     const m = createMatch(loadGameData(), { mapId: 'generated', factions: 2, infoMode: 'open', seed: 8, difficulty: 'normal', playerSlot: 0, spectate: false });

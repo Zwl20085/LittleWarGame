@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { thinkUnit } from '../src/sim/behavior';
-import { COMMAND6_AB, type UnitTask } from '../src/sim/groups/contracts';
+import { type UnitTask } from '../src/sim/groups/contracts';
 import { updateMovement } from '../src/sim/movement';
 import { isRoadside } from '../src/sim/roadside';
 import { serviceRoutes } from '../src/sim/routeQueue';
@@ -15,8 +15,7 @@ import type { V2 } from '../src/sim/vec';
 describe('6.0 shelled squads take cover in buildings', () => {
   const w = createMatch(loadGameData(), { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 }).world;
   const t = w.terrain;
-  beforeAll(() => { COMMAND6_AB.on = true; for (const u of w.units.values()) u.hp = 0; w.removeDead(); });
-  afterAll(() => { COMMAND6_AB.on = false; });
+  beforeAll(() => { for (const u of w.units.values()) u.hp = 0; w.removeDead(); });
 
   const seconds = (u: Unit, n: number, each: (s: number) => void = () => {}): void => {
     for (let i = 0; i < n * w.tickHz; i++) {
@@ -29,7 +28,7 @@ describe('6.0 shelled squads take cover in buildings', () => {
   };
   /** Open ground 40 m from a roadside house, and a burst 35 m farther out. */
   const scene = (): { p: V2; from: V2 } => {
-    const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 }, 0);
+    const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 });
     const nav = w.navFor(probe);
     probe.hp = 0;
     w.removeDead();
@@ -47,7 +46,7 @@ describe('6.0 shelled squads take cover in buildings', () => {
 
   it.each([['holds a place', 'line', 'hold', 1], ['goes to stand on an undefended place', 'line', 'take', 1], ['assaults', 'assault', 'take', SHELTER.attackBursts]] as const)('a squad that %s goes in on the bursts that are enough for it, and stays while it is shelled', (_what, role, purpose, bursts) => {
     const { p, from } = scene();
-    const u = w.spawnUnit(0, 'infantry', p, 0);
+    const u = w.spawnUnit(0, 'infantry', p);
     Object.assign(u.pos, p); Object.assign(u.prev, p);
     u.y = t.heightAt(p.x, p.z);
     u.cover = 0;

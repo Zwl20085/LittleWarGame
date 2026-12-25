@@ -224,7 +224,7 @@ export class ProductionBar {
       h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.cap')), cInput),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'togglePause', unitId: id }) }, f.paused[id] ? t('prod.resume') : t('prod.pause')),
-        h('button', { class: 'btn primary', onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id, frontId: -1 }) }, `＋ ${t('prod.addOne')}`)),
+        h('button', { class: 'btn primary', onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id }) }, `＋ ${t('prod.addOne')}`)),
     );
   }
 }

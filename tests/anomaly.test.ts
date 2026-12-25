@@ -31,24 +31,22 @@ function after(w: World, p: AnomalyProbe, seconds: number, between?: () => void)
 const ofClass = (rs: AnomalyRecord[], c: AnomalyClass, ids: readonly Unit[]): AnomalyRecord | undefined =>
   rs.find((r) => r.cls === c && ids.every((u) => r.unitIds.includes(u.id)));
 
-/** A passable point at least `clear` m from every unit and every front line point. */
+/** A passable point at least `clear` m from every unit. */
 function quietSpot(w: World, clear: number): V2 {
   const nav = w.nav(false, 35);
-  const lines = w.factions.flatMap((f) => f.fronts.flatMap((s) => [s.front, ...s.segment]));
   for (let x = 100; x < w.terrain.width - 100; x += 50) {
     for (let z = 100; z < w.terrain.depth - 100; z += 50) {
       const p = { x, z };
       const far = (q: V2): boolean => Math.hypot(q.x - x, q.z - z) > clear;
-      if (nav.passable(p) && lines.every(far) && w.aliveUnits.every((u) => far(u.pos))) return p;
+      if (nav.passable(p) && w.aliveUnits.every((u) => far(u.pos))) return p;
     }
   }
   throw new Error('no quiet spot on the map');
 }
 
 function squad(w: World, owner: number, type: string, at: V2, n: number, ammo: number): Unit[] {
-  const front = w.factions[owner].fronts[0].id;
   return Array.from({ length: n }, (_, i) => {
-    const u = w.spawnUnit(owner, type, { x: at.x + (i % 3) * 12, z: at.z + Math.floor(i / 3) * 12 }, front);
+    const u = w.spawnUnit(owner, type, { x: at.x + (i % 3) * 12, z: at.z + Math.floor(i / 3) * 12 });
     u.ammo = ammo;
     return u;
   });
@@ -130,22 +128,6 @@ describe('3.0 debug lab: anomaly classifier', () => {
     const r = ofClass(after(w, p, 310), 'convoy_loop', [t]);
     expect(r).toBeDefined();
     expect(r!.detail.state).toBe('out');
-  });
-
-  it('phantom front: a commanded front with < 3 units for > 3 min', () => {
-    const { w, p } = setup();
-    const f = w.factions[0];
-    const s = f.fronts[0];
-    let cmd = w.unitAlive(s.commanderId);
-    if (!cmd) {
-      cmd = w.spawnUnit(0, 'commander', quietSpot(w, 300), s.id);
-      s.commanderId = cmd.id;
-    }
-    const other = f.fronts.find((x) => x.id !== s.id)?.id ?? s.id + 1000;
-    for (const u of w.aliveUnits) if (u.owner === 0 && u.frontId === s.id && u.id !== cmd.id) u.frontId = other;
-    const r = ofClass(after(w, p, 190), 'phantom_front', [cmd]);
-    expect(r).toBeDefined();
-    expect(r!.detail.members).toBe(0);
   });
 
   it('unreachable order: repeated path failures for the same goal', () => {

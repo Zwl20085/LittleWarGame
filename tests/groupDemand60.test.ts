@@ -1,13 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { openDefenceLine } from '../src/sim/drawnLines';
 import { DRAWN } from '../src/sim/drawnOrders';
 import { isCommander } from '../src/sim/formulas';
-import { frontAccuracyMul, frontMoraleLossMul, updateFrontTier } from '../src/sim/frontTiers';
+import { accuracyMul, moraleLossMul } from '../src/sim/groups/groupCommanders';
 import { setTask, thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
+import { type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { liveAxes } from '../src/sim/groups/groupAxes';
-import { COMMANDERS6, commanderBonus, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
+import { COMMANDERS6, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { inArea } from '../src/sim/groups/groupExec';
 import { dealEngineers, mayBuildAt, spareFor, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
 import { createMatch } from '../src/sim/sim';
@@ -22,8 +22,7 @@ const data = loadGameData();
 const field: Field = openField(data);
 const w = field.world;
 const f0 = (): Faction => w.factions[0];
-beforeEach(() => { clear(field); COMMAND6_AB.on = true; f0().groups = undefined; f0().drawn = undefined; f0().p = 1e5; f0().m = 1e5; });
-afterEach(() => { COMMAND6_AB.on = false; });
+beforeEach(() => { clear(field); f0().groups = undefined; f0().drawn = undefined; f0().p = 1e5; f0().m = 1e5; });
 
 let rev = 1;
 const disc = (p: V2, r: number): Area => ({ a: { ...p }, b: { ...p }, depthM: r });
@@ -92,12 +91,12 @@ describe('what a work may cost', () => {
   });
 
   it('a body on its way to a quiet stretch (a confirmed threat) lifts the reserve there and nowhere else', () => {
-    const threats: { sectors: number[]; level: number; confirmedAt: number }[] = [];
+    const threats: { sectors: number[]; level: number }[] = [];
     const [s, other] = [{ id: 1, standMid: { x: 100, z: 100 } }, { id: 2, standMid: { x: 100, z: 900 } }];
     const f = { command: { defence: { threats }, sectors: { list: [s, other] } } } as unknown as Faction;
     const task = (p: V2) => ({ level: 1 as const, area: disc(p, 60) });
     expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([2, 2]);
-    threats.push({ sectors: [s.id], level: 1, confirmedAt: 1 });
+    threats.push({ sectors: [s.id], level: 1 });
     expect([spareFor(f, task(s.standMid)), spareFor(f, task(other.standMid))]).toEqual([0, 2]);
   });
 });
@@ -250,7 +249,7 @@ describe('commanders', () => {
   it('they go where it counts: the first echelon, then the stretch under attack; nobody leaves a group that counts, nobody moves for one that does not', () => {
     const x = make();
     const f = x.factions[0];
-    for (let i = 0; i < 90; i++) x.spawnUnit(0, 'infantry', { ...x.hqPos(0) }, f.fronts[0].id);
+    for (let i = 0; i < 90; i++) x.spawnUnit(0, 'infantry', { ...x.hqPos(0) });
     x.spatial.rebuild(x.aliveUnits);
     thinkGroups(x, f);
     thinkCommanders(x, f);
@@ -293,15 +292,15 @@ describe('commanders', () => {
     u.order6 = { groupId: led.id, role: 'line', purpose: 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: 50 }, facing: 0, revision: 1 };
     u.pos.x = chief.pos.x + COMMANDERS6.nearM - 1;
     u.pos.z = chief.pos.z;
-    expect(frontAccuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
-    expect(frontMoraleLossMul(x, u)).toBeCloseTo(1 - COMMANDERS6.bonus);
+    expect(accuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
+    expect(moraleLossMul(x, u)).toBeCloseTo(1 - COMMANDERS6.bonus);
     u.pos.x += 2;
-    expect(frontAccuracyMul(x, u)).toBe(1);
+    expect(accuracyMul(x, u)).toBe(1);
     u.pos.x -= 2;
     chief.hp = 0;
     x.removeDead();
     thinkGroups(x, f);
-    expect([frontAccuracyMul(x, u), frontMoraleLossMul(x, u)]).toEqual([1, 1]);
+    expect([accuracyMul(x, u), moraleLossMul(x, u)]).toEqual([1, 1]);
     f.p = 1e4;
     for (const g of f.groups!.list) if (g !== led && g.commanderId === undefined) g.task = null;
     thinkCommanders(x, f);
@@ -314,28 +313,7 @@ describe('commanders', () => {
     expect(next.id).not.toBe(chief.id);
     u.pos.x = next.pos.x;
     u.pos.z = next.pos.z;
-    expect(frontAccuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
+    expect(accuracyMul(x, u)).toBeCloseTo(1 + COMMANDERS6.bonus);
   });
 
-  it('all commanders of a side together give no more than the old front tiers gave the same army', () => {
-    const x = make();
-    const f = x.factions[0];
-    // (an army of the size a side has from the second minute on: about 200 units)
-    for (let i = 0; i < 150; i++) x.spawnUnit(0, 'infantry', { ...x.hqPos(0) }, f.fronts[i % f.fronts.length].id);
-    x.spatial.rebuild(x.aliveUnits);
-    const men = [...x.unitsOf(0)].filter((u) => u.hp > 0 && !u.fixed && !isCommander(u.def));
-    COMMAND6_AB.on = false;
-    for (const s of f.fronts) updateFrontTier(x, f, s, men.filter((u) => u.frontId === s.id));
-    const total = (): number => men.reduce((n, u) => n + frontAccuracyMul(x, u) - 1, 0);
-    const old = total();
-    COMMAND6_AB.on = true;
-    thinkGroups(x, f);
-    for (const g of f.groups!.list) for (const id of g.members) { const u = x.unitAlive(id)!; u.order6 = { groupId: g.id, role: 'line', purpose: 'hold', area: { a: { ...u.pos }, b: { ...u.pos }, depthM: 50 }, facing: 0, revision: 1 }; }
-    thinkCommanders(x, f);
-    settle(x);
-    const now = total();
-    expect(men.filter((u) => commanderBonus(x, u) > 0).length).toBeGreaterThan(0);
-    expect(now).toBeGreaterThan(0);
-    expect(now).toBeLessThanOrEqual(old);
-  });
 });

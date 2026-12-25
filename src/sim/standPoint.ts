@@ -11,7 +11,7 @@ import type { World } from './world';
 export { goalState, type GoalStatus } from './goalState';
 
 /**
- * 5.2 the one reachability service (docs/AI_DESIGN.md section 5): the nearest point to `wanted` where `unit` can stand
+ * 5.2 the one reachability service (docs/COMBAT_MOVEMENT.md section 5): the nearest point to `wanted` where `unit` can stand
  * and which it can reach from where it is. Before, moveTo ran four snaps in a row (own ground, out of houses, off trench
  * bands, onto the deck), each of which could undo the one before, moved the goal up to 600 m and told nobody: a squad sent
  * to occupy stood short of the capture radius for the whole errand. Now every rule is part of one test (`stands`) that
@@ -30,8 +30,6 @@ export interface StandOpts {
   /** How far from the wanted point still serves the order (e.g. the capture radius); default STAND.withinM. */
   readonly withinM?: number;
 }
-
-type StandUnit = Pick<Unit, 'pos' | 'def'>;
 
 /** The connected ground `u` moves on; 0 = it squeezed into a small pocket (or stands nowhere): not held to it, so it can get out. */
 export function groundOf(nav: Pick<NavGrid, 'regionFrom' | 'regionCells'>, from: V2): number {
@@ -146,15 +144,3 @@ function result(p: V2, wanted: V2, within: number): StandPoint {
   return { point: { x: p.x, z: p.z }, verdict: movedM < 1e-6 ? 'ok' : movedM <= within ? 'moved' : 'unreachable', movedM };
 }
 
-/**
- * A formation slot for a unit standing at `from`, whatever its class (formation.disperseFront): the slot itself, or the
- * nearest own ground. A manning post (house room, trench bay: `post`) is kept while own ground lies within
- * STAND.postReachM of it, i.e. it can be entered.
- */
-export function standSlot(world: World, u: StandUnit, slot: V2, post: () => boolean): V2 {
-  const nav = world.navFor(u as Unit);
-  const region = groundOf(nav, u.pos);
-  if (region === 0 || nav.regionAt(slot) === region) return slot;
-  if (post() && nav.reachableNear(slot, region, STAND.postReachM)) return slot;
-  return nav.reachableNear(slot, region, STAND.searchM) ?? walkBack(u.pos, slot, (p) => nav.regionAt(p) === region) ?? { x: u.pos.x, z: u.pos.z };
-}

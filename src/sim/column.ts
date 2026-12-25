@@ -1,3 +1,4 @@
+import { sameGroup } from './groups/contracts';
 import { mouthStop } from './crossingArbiter';
 import { COLUMN, FORMATION, formationOf } from './formationTable';
 import { moveScale } from './moveScale';
@@ -92,11 +93,11 @@ const columnVeh = (u: Unit): boolean => u.def.kind === 'vehicle' || (MOUNTED_COL
 /**
  * 5.1 closing round (.probe/5.1/close, seed 3 duel): half the column holds of a capital-bound army on open ground
  * were behind squads of ANOTHER front whose stream crossed or merged into its own, so whole fronts queued on each
- * other 1.5-2.5 km out. On open ground (crossing state 0) a foot squad keeps the column interval only behind its
- * own front's squads; separation (movement.separate, SEPARATION.marchFootM) still keeps the others apart.
+ * other 1.5-2.5 km out. On open ground (crossing state 0) a foot squad keeps the column interval only behind the
+ * squads of its own battle group; separation (movement.separate, SEPARATION.marchFootM) still keeps the others apart.
  */
 export const FRONT_COLUMN_AB = { on: true };
-const otherFrontOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN_AB.on && c.open && o.frontId !== u.frontId;
+const otherGroupOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN_AB.on && c.open && !sameGroup(o, u);
 
 /** True while `o` is walking a route (moving, or held up for a moment: still part of the column). */
 export const onRoute = (o: Unit): boolean => o.path.length > 0 && o.pathIdx < o.path.length;
@@ -138,7 +139,7 @@ export function columnMul(world: World, u: Unit): number {
   let mul = 1;
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
     // 5.1 round 5 (item 3): a leader that has a route but is not getting anywhere (digging, boxed in, blocked
     // by a wall) no longer holds the column behind it: separation lets followers pass it.
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
@@ -163,7 +164,7 @@ export function columnLeader(world: World, u: Unit): Unit | null {
   let mul = 1;
   let lead: Unit | null = null;
   for (const o of near) {
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
     const m = pairMul(u, ctx, o);
     if (m >= mul || (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1)) continue;

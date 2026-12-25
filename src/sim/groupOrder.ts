@@ -7,7 +7,7 @@ import type { World } from './world';
  * 6.0 stage A (docs/V6_DESIGN.md 3.3): the goal slots of one group order. Before, an order naming more than 64 units was
  * refused whole (commands/shared.ts `MAX_ORDER_UNITS`): a box selection of a large army could not be moved. A group of
  * any size gets one slot each: the block grows ring by ring, it never runs out. Every slot is a goal contract
- * (docs/AI_DESIGN.md axiom 2): asked once of the reachability service (standPoint.ts) when the order is issued; a unit
+ * (docs/COMBAT_MOVEMENT.md axiom 2): asked once of the reachability service (standPoint.ts) when the order is issued; a unit
  * with no ground near its slot takes the order's own point, and one that cannot get near that either is left out and reported.
  */
 export const GROUP_ORDER = {

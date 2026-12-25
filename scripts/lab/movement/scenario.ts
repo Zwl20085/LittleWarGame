@@ -22,7 +22,7 @@ export interface Group {
   readonly abreast: number;
   readonly gapM: number;
   /**
-   * 6.0 stage E, the crossing arbiter's rows (crossingArbiter.ts): `party` > 0 = the units carry an axis intent of that
+   * 6.0 stage E, the crossing arbiter's rows (crossingArbiter.ts): `party` > 0 = the units cross as the party of that
    * mission; `player` = they are under a player's move order; `retreat` = they fall back; `convoy` = its supply trucks
    * are loaded and on their way out, and ask for a crossing pass as a convoy truck does (crossingTraffic.truckWait).
    */

@@ -83,7 +83,7 @@ function tick(w: World, seconds = 1, conn = supplied): void {
 
 /** An engineer works the site until it needs no more; returns the steps (0.4 s each). */
 function build(w: World, site: Fort): number {
-  const u = w.spawnUnit(site.owner, 'engineer', { ...site.pos }, w.factions[site.owner].fronts[0].id);
+  const u = w.spawnUnit(site.owner, 'engineer', { ...site.pos });
   let n = 0;
   while (needsWork(site) && n < 5000) {
     u.pos = { x: site.pos.x - Math.cos(site.facing) * 7.5, z: site.pos.z - Math.sin(site.facing) * 7.5 };
@@ -106,7 +106,7 @@ const crewOf = (w: World, f: Fort): Unit => w.unitAlive(f.occupant)!;
 function put(s: Scene, owner: number, id: string, at: V2, ahead: number, side = 0): Unit {
   const c = Math.cos(s.facing);
   const n = Math.sin(s.facing);
-  const u = s.w.spawnUnit(owner, id, { x: at.x + c * ahead - n * side, z: at.z + n * ahead + c * side }, s.w.factions[owner].fronts[0].id);
+  const u = s.w.spawnUnit(owner, id, { x: at.x + c * ahead - n * side, z: at.z + n * ahead + c * side });
   s.w.spatial.rebuild(s.w.aliveUnits);
   return u;
 }

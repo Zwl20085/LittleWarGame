@@ -39,8 +39,7 @@ const run = (cmd: Command, actor = 0): CommandOutcome => {
 /** Points on the main ground of `kind` round `at`, `stepM` apart (a crowd to select). */
 function crowd(kind: string, n: number, at: V2, stepM = 10): Unit[] {
   const out: Unit[] = [];
-  const front = w.factions[0].fronts[0].id;
-  const probe = w.spawnUnit(0, kind, { ...at }, front);
+  const probe = w.spawnUnit(0, kind, { ...at });
   const nav = w.navFor(probe);
   probe.hp = 0;
   w.removeDead();
@@ -51,7 +50,7 @@ function crowd(kind: string, n: number, at: V2, stepM = 10): Unit[] {
       const p = { x: at.x + Math.cos(a) * r, z: at.z + Math.sin(a) * r };
       const reg = nav.regionAt(p);
       if (reg === 0 || nav.regionCells(reg) < 4000 || !w.terrain.inBounds(p.x, p.z) || w.terrain.buildingH(p.x, p.z) > 0) continue;
-      out.push(w.spawnUnit(0, kind, p, front));
+      out.push(w.spawnUnit(0, kind, p));
     }
   }
   if (out.length < n) throw new Error('no room for the crowd');
@@ -131,7 +130,7 @@ describe('unitOrder to a large selection (commands/units.ts)', () => {
     expect(units.every((u) => u.manual?.type === 'retreat')).toBe(true);
     expect(run({ type: 'unitOrder', unitIds: ids, order: 'resume' })).toEqual({ ok: true });
     expect(units.every((u) => u.manual === null)).toBe(true);
-    const foe = w.spawnUnit(1, 'infantry', { ...pos }, w.factions[1].fronts[0].id);
+    const foe = w.spawnUnit(1, 'infantry', { ...pos });
     expect(run({ type: 'focus', unitIds: ids, targetId: foe.id })).toEqual({ ok: true });
     expect(units.every((u) => u.manual?.type === 'focus')).toBe(true);
   });
@@ -141,7 +140,7 @@ describe('unitOrder to a large selection (commands/units.ts)', () => {
     const pos = target([units[0]]);
     for (const u of units.slice(0, 7)) u.routing = true;
     // Dead, foreign and repeated ids are not part of the order.
-    const foe = w.spawnUnit(1, 'infantry', { ...pos }, w.factions[1].fronts[0].id);
+    const foe = w.spawnUnit(1, 'infantry', { ...pos });
     const ids = [...units.map((u) => u.id), units[50].id, foe.id, 99999999];
     expect(run({ type: 'unitOrder', unitIds: ids, order: 'move', pos })).toEqual({ ok: true, skipped: { of: 120, routing: 7, unreachable: 0 } });
     expect(units.slice(0, 7).every((u) => u.manual === null)).toBe(true);

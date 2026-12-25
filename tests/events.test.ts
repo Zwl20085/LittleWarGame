@@ -15,17 +15,12 @@ function run(seconds: number): ReturnType<typeof createMatch> {
 }
 
 describe('battle-event log', () => {
-  it('records operations, directives and captures consistently, and is reproducible', () => {
+  it('records fights and captures consistently, and is reproducible', () => {
     const a = run(150);
     const w = a.world;
     const log = w.battle;
-    expect(log.ops.length).toBeGreaterThan(0);
-    for (const op of log.ops) {
-      expect(op.f).toBeGreaterThanOrEqual(0);
-      expect(op.t0).toBeLessThanOrEqual(w.time);
-      if (op.outcome !== 'open') expect(op.t1).toBeGreaterThanOrEqual(op.t0);
-    }
-    expect(log.directives.some((d) => d.kind === 'occupy' || d.kind === 'attack')).toBe(true);
+    expect(log.engagements.length + log.openEng.size).toBeGreaterThan(0);
+    expect(log.samples.length).toBeGreaterThan(10);
     // Every recorded capture's new owner matches the latest capture of that place.
     const last = new Map<string, number>();
     for (const c of log.captures) last.set(c.obj, c.to);
@@ -37,7 +32,6 @@ describe('battle-event log', () => {
     const o = w.objectives[0];
     expect(areaKey(w, o.pos)).toBe(o.id);
     finalizeBattleLog(w);
-    expect(log.activeOp.size).toBe(0);
     expect(log.openEng.size).toBe(0);
     const b = run(150);
     finalizeBattleLog(b.world);

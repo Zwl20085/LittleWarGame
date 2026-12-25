@@ -1,16 +1,14 @@
 import { thinkGroups } from '../src/sim/groups/battleGroups';
-import { COMMAND6_AB } from '../src/sim/groups/contracts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { convoySecond, missionTruckLimit, SUPPLY_PLAN, SUPPLY_PLAN_AB, supplyMoved, thinkConvoyTruck } from '../src/sim/convoy';
-import { consumptionAhead, missionOf, missionsOf } from '../src/sim/supplyMission';
+import { convoySecond, missionTruckLimit, SUPPLY_PLAN, SUPPLY_PLAN_AB, thinkConvoyTruck } from '../src/sim/convoy';
+import { consumptionAhead, missionsOf } from '../src/sim/supplyMission';
 import { crossingQueues, mouthNear, TRAFFIC } from '../src/sim/crossingTraffic';
-import { frontById } from '../src/sim/frontref';
 import { updateMovement } from '../src/sim/movement';
 import { roadFile } from '../src/sim/roadFile';
 import { logisticsRules, placeById } from '../src/sim/settlements';
 import { createMatch } from '../src/sim/sim';
-import type { Front, Unit } from '../src/sim/types';
+import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -21,19 +19,18 @@ import type { World } from '../src/sim/world';
 const F = 2;
 let w: World;
 let b: World['terrain']['bridges'][number];
-let front: Front;
+let front: V2;
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
   const at = { x: 752, z: 2056 };
   b = w.terrain.bridges.reduce((p, q) => (dist(q, at) < dist(p, at) ? q : p));
-  front = frontById(w.factions[F], w.factions[F].mainFront)!;
 });
 beforeEach(() => {
   for (const u of w.units.values()) u.hp = 0;
   w.removeDead();
   w.tick += Math.ceil((TRAFFIC.contestedLatchS + 30) * w.tickHz);
 });
-afterEach(() => { COMMAND6_AB.on = false; w.factions[F].groups = undefined; });
+afterEach(() => { w.factions[F].groups = undefined; });
 afterEach(() => Object.assign(SUPPLY_PLAN_AB, { needCap: true, clearCrossing: true, rearPark: true, roadFile: true }));
 
 /** Along the deck's axis toward the east bank (the front's), from the deck's middle. */
@@ -42,9 +39,9 @@ const cap = (): number => logisticsRules(w).truck_capacity ?? 40;
 
 /** 300 squads round a point 150 m past the bridge's east end at `ammo`, the front's line there; `n` loaded trucks at the capital. */
 function setUp(ammo: number, n: number): Unit[] {
-  front.front = east(b.length / 2 + 150);
+  front = east(b.length / 2 + 150);
   for (let i = 0; i < 300; i++) {
-    const u = w.spawnUnit(F, 'infantry', east(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10), front.id);
+    const u = w.spawnUnit(F, 'infantry', east(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10));
     u.ammo = ammo;
   }
   const depot = placeById(w, `cap:${F}`)!;
@@ -53,14 +50,14 @@ function setUp(ammo: number, n: number): Unit[] {
   return Array.from({ length: n }, (_, k) => {
     const a = (k / n) * Math.PI * 2;
     const p = { x: depot.pos.x + Math.cos(a) * 215, z: depot.pos.z + Math.sin(a) * 215 };
-    const t = w.spawnUnit(F, 'supply_truck', nav.nearestPassable(p, 60) ?? p, front.id);
+    const t = w.spawnUnit(F, 'supply_truck', nav.nearestPassable(p, 60) ?? p);
     t.truckState = 'load';
     t.cargo = cap();
     return t;
   });
 }
 
-const outFor = (ts: readonly Unit[]): Unit[] => ts.filter((t) => t.hp > 0 && t.frontId === front.id && (t.truckState === 'out' || (t.truckState === 'unload' && t.cargo > 2)));
+const outFor = (ts: readonly Unit[]): Unit[] => ts.filter((t) => t.hp > 0 && (t.truckState === 'out' || (t.truckState === 'unload' && t.cargo > 2)));
 /** Stopped (not between two stretches of a long route). */
 const standing = (t: Unit): boolean => t.path.length === 0 && !t.pathPartial && (t.truckState === 'out' || t.truckState === 'unload');
 
@@ -74,7 +71,7 @@ function run(ts: readonly Unit[], seconds: number, each: () => void): void {
       updateMovement(w, t);
     }
     if (i % w.tickHz !== 0) continue;
-    thinkGroups(w, w.factions[F]); // (nothing while COMMAND6_AB is off)
+    thinkGroups(w, w.factions[F]);
     convoySecond(w, w.factions[F]);
     each();
   }
@@ -94,9 +91,7 @@ describe('6.0 convoy planner by need', () => {
     expect(roadFile([road], { x: 300, z: 300 }, { x: 0, z: 0 }, 20, 9, 6, 40)).toHaveLength(0);
   });
 
-  // (the same scene under both command structures: with the 6.0 battle groups the register is kept as the sim keeps it)
-  it.each([[false, 'the old fronts'], [true, 'battle groups']])('300 squads short of ammunition over one bridge, 53 trucks: sent by need, nobody parked at the crossing (%s: %s)', (six) => {
-    COMMAND6_AB.on = six;
+  it('300 squads short of ammunition over one bridge, 53 trucks: sent by need, nobody parked at the crossing', () => {
     const ts = setUp(0.6, 53);
     let maxOut = 0;
     let maxOver = -Infinity;
@@ -107,9 +102,8 @@ describe('6.0 convoy planner by need', () => {
     run(ts, 420, () => {
       const out = outFor(ts);
       maxOut = Math.max(maxOut, out.length);
-      // (6.0 stage D: the body fed is the front's MISSION; what may be out for it is its need, the reserve and what it will use while the trucks drive)
-      // (6.0 battle groups: the same body is several missions, each with its own reserve)
-      const ms = six ? [...missionsOf(w, F).values()] : [missionOf(w, F, `${front.id}`)].filter((m) => !!m);
+      // (what may be out for a mission is its need, the reserve and what it will use while the trucks drive; the body is several missions, each with its own reserve)
+      const ms = [...missionsOf(w, F).values()];
       const need = ms.reduce((a, m) => a + m!.need + consumptionAhead(w, m!), 0);
       const limit = ms.length ? ms.reduce((a, m) => a + missionTruckLimit(w, w.factions[F], m!), 0) : SUPPLY_PLAN.minTrucks;
       missions = ms.length;
@@ -121,18 +115,15 @@ describe('6.0 convoy planner by need', () => {
       nearMouth = Math.max(nearMouth, ts.filter((t) => standing(t) && t.status !== 'status.convoyWait' && mouthNear(w, t.pos, SUPPLY_PLAN.parkClearM - 5)).length);
       maxWaiting = Math.max(maxWaiting, ...crossingQueues(w, F).map((q) => q.waiting), 0);
     });
-    const moved = six ? null : supplyMoved(w, F, front.id); // (the move of a FRONT's point off a crossing; a mission of groups is cleared by the same code under its own key)
     const fed = w.unitsOf(F).filter((u) => u.def.id === 'infantry' && u.ammo > 0.61).length;
-    process.stdout.write(`SUPPLY PLAN${six ? ' (battle groups, ' + missions + ' missions)' : ''} 300 squads / 53 trucks: out for the front max ${maxOut} (limit ${lastLimit}), cargo over need max ${maxOver.toFixed(0)}, standing within ${SUPPLY_PLAN.parkClearM - 5} m of a mouth max ${nearMouth}, waiting at a crossing max ${maxWaiting}, supply point moved ${moved ? `to the ${moved.bank} bank of deck ${moved.deck} (${dist(moved.from, moved.to).toFixed(0)} m)` : 'no'}, squads resupplied ${fed}\n`);
+    process.stdout.write(`SUPPLY PLAN (${missions} missions) 300 squads / 53 trucks: out for the front max ${maxOut} (limit ${lastLimit}), cargo over need max ${maxOver.toFixed(0)}, standing within ${SUPPLY_PLAN.parkClearM - 5} m of a mouth max ${nearMouth}, waiting at a crossing max ${maxWaiting}, squads resupplied ${fed}\n`);
     expect(maxOut).toBeGreaterThan(2);
     expect(maxOut).toBeLessThan(53);
     expect(maxOver).toBeLessThanOrEqual(0);
     expect(nearMouth).toBe(0);
     // (trucks waiting for their pass are not counted as parked above; they are bounded here: seen 0 with the fronts, 1 with the groups)
     expect(maxWaiting).toBeLessThanOrEqual(3);
-    if (!six) expect(moved).not.toBeNull();
     expect(fed).toBeGreaterThan(0);
-    COMMAND6_AB.on = false;
   }, 120_000);
 
   it('a full front: two loads are out for it, the other loaded trucks standing there drive back to the stock', () => {
@@ -148,7 +139,7 @@ describe('6.0 convoy planner by need', () => {
     });
     let maxOut = 0;
     run(ts, 150, () => { maxOut = Math.max(maxOut, outFor(ts.slice(8)).length); });
-    const atFront = ts.filter((t) => t.cargo > 2 && dist(t.pos, front.front) < 400 && standing(t));
+    const atFront = ts.filter((t) => t.cargo > 2 && dist(t.pos, front) < 400 && standing(t));
     process.stdout.write(`SUPPLY PLAN full front: loaded trucks standing at the front after 150 s ${atFront.length} of 8, sent from the stock meanwhile max ${maxOut}, states ${parked.map((t) => t.truckState).join(' ')}\n`);
     expect(atFront.length).toBeLessThanOrEqual(SUPPLY_PLAN.reserveLoads + 1);
     expect(maxOut).toBeLessThanOrEqual(SUPPLY_PLAN.reserveLoads + 1);

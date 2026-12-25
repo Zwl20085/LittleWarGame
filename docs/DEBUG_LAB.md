@@ -27,10 +27,9 @@ by the other lab30 suites. Classifier tests: `tests/anomaly.test.ts` (one synthe
 |---|---|---|
 | `ammo_starved` | ≥ 5 combat units of one faction within 120 m, median ammo < 15 %, half of them have received no ammunition for > 90 s, and an enemy within 400 m or a target assigned | `starved` |
 | `supply_chain` | an owned place's stock < 0.5 for > 2 min while ≥ 2 own units below 50 % ammo stand in its draw radius | `supplyChain` |
-| `idle_herd` | ≥ 8 units idle > 3 min (still, no target, not fired 30 s, not rearming or garrisoned) within 150 m, > 400 m from every own front line point and every enemy | `idle` |
+| `idle_herd` | ≥ 8 units idle > 3 min (still, no target, not fired 30 s, not rearming or garrisoned) within 150 m, > 400 m from the ground of every own battle group and every enemy | `idle` |
 | `stuck` | a path, no target, not moved 4 m for 60 s (the soak.ts / stuck.ts rule) | `stuck` |
 | `convoy_loop` | a truck that has handed over nothing for 5 min (a full truck parked at its depot for lack of demand is not counted) | `convoy` |
-| `phantom_front` | a front with a living commander and < 3 units for > 3 min | `phantom` |
 | `unreachable` | ≥ 3 path failures for the same goal cell (25 m), or failing for > 60 s | `unreachable` |
 
 "Receiving no ammunition" is measured from the ammo value, not the `rearming` flag: a unit that is
@@ -84,7 +83,6 @@ Fix (convoy.ts, settlements.ts; numbers in `rules.json` `logistics.truck_*`, 0 =
 | idle_herd | 0 | 0 |
 | stuck | 1 | 2 |
 | convoy_loop | 749 | 676 |
-| phantom_front | 2 | 2 |
 | unreachable | 2 | 2 |
 | tank samples with ammo < 0.15 | 20.2 % | 15.4 % |
 | … and receiving nothing | 3.9 % | 2.3 % |

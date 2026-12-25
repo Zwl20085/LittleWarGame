@@ -45,29 +45,7 @@ export const ENVELOP = {
   pinReachM: 300,
   /** Labs only (scripts/lab/trace/wings.ts --pair): the two entries to use, the pair nearest to them, whatever its rating. Null: the rating chooses. */
   only: null as null | readonly [{ x: number; z: number }, { x: number; z: number }],
-  /** Both arms start when both are assembled, at the latest after formMaxS. */
-  formMaxS: 120,
   /** junction: both heads within closingM of it; sealed: the heads within linkM of each other, or of the junction. The head: the fifth of an arm nearest the junction. */
-  closingM: 550,
   linkM: 300,
-  /** An arm blocked this long (after the axis's own stall time) is given up. No new envelopment for restS after one failed. */
-  armStallS: 150,
-  restS: 180,
-  /** THE RING. On sealing each arm leaves a standing party of `postShare` of its foot (at least postMin units, else none) at the middle of its run, facing the pocket; the second arm leaves `outerShare` more at the junction, facing outward against relief. The rest turn inward. */
-  postShare: 0.2,
-  postMin: 3,
-  outerShare: 0.25,
-  /** REDUCTION: the inner arms are aimed at the middle of what is trapped (again when it moved reaimM). Over when at most `doneShare` of the trapped (or `doneUnits`) are left inside; given up when the number has not fallen for `stallS`. No other time limit. */
-  reaimM: 150,
-  doneShare: 0.12,
-  doneUnits: 2,
-  stallS: 300,
-  /** The threat ladder recalls an envelopment under way only for a threat worth this share of what the side can bring there (defenceTable.pressLevel; the ordinary operations: DEFENCE.pressMinShare). */
-  recallMinShare: 0.5,
-  /** … and that stands outside the ring grown by this (m): what is inside, at the junction or at a breakthrough point is what the arms are going for (envelop.envelopRecalled). */
-  recallClearM: 300,
-  /** The ordinary fronts wait (also the finish offensive) while an envelopment forms, breaks through and runs; from `sealed` they attack. */
-  frontsWait: true,
 };
 
-export type EnvelopPhase = 'forming' | 'breakthrough' | 'run' | 'junction' | 'sealed' | 'reduction' | 'standDown';

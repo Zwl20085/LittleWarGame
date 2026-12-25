@@ -1,6 +1,5 @@
-import { COMMAND6_AB } from './groups/contracts';
 import { isCombatant } from './formulas';
-import { addZoneLine } from './fronts';
+import { addZoneLine } from './zones';
 import { doctrineChoice, doctrineDirective } from './doctrineai';
 import { doctrinesOn, profileById } from './doctrines';
 import type { Directive, DirectiveKind, Faction } from './types';
@@ -11,28 +10,28 @@ import type { World } from './world';
 /**
  * 2.2 supreme-HQ directive (docs/V22_SPEC.md §1): one universal command per faction. The player
  * issues it through the command bus (`setDirective`); the AI supreme HQ chooses it here from its
- * strategic state and applies it through the same function, so both sides are symmetric. The front
- * commanders answer it in frontresponse.ts.
+ * strategic state and applies it through the same function, so both sides are symmetric. The
+ * force plan of the battle groups answers it (groups/directiveName.ts, forcePlan.ts).
  */
 export const DIRECTIVE_KINDS: readonly DirectiveKind[] = ['offensive', 'advance', 'defend', 'fortify', 'contract'];
 
-/** Shortest drawn fortify line (works are laid every ~55 m; fronts.addZone needs ≥ 60 m). */
+/** Shortest drawn fortify line (works are laid every ~55 m; fortplans.addZoneLine needs ≥ 60 m). */
 export const DIRECTIVE_LINE_MIN_M = 60;
 
 export const initialDirective = (manual: boolean): Directive => ({ kind: 'advance', axis: null, line: null, issuedAt: 0, manual });
 
 /**
  * Set a faction's directive (validated input). A drawn fortify line becomes a permanent fortified
- * zone at once (held by the front nearest it). The caller applies the fronts' responses.
+ * zone at once (held by the battle groups).
  */
 export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis: V2 | null, line: { a: V2; b: V2 } | null, manual: boolean, forced = false): void {
   f.directive = { kind, axis: axis ? { ...axis } : null, line: line ? { a: { ...line.a }, b: { ...line.b } } : null, issuedAt: world.time, manual, forced: manual && forced };
   if (line) addZoneLine(world, f, line.a, line.b);
   world.note(f.id, `log.directive.${kind}`, {}, 'info');
-  // 3.0: an insisted (forced) directive is obeyed at once by every front (compliance.ts).
+  // An insisted (forced) directive is a binding order (compliance.ts).
   // (6.0 battle groups: force moves the plan only where a direction is named for an attack, directiveInput.ts; the text says which it is)
   const attack = kind === 'offensive' || kind === 'advance';
-  if (manual && forced) world.note(f.id, !COMMAND6_AB.on || (attack && axis) ? 'log.directiveForced' : attack ? 'log.directiveForcedNowhere' : 'log.directiveBinding', {}, 'warn');
+  if (manual && forced) world.note(f.id, (attack && axis) ? 'log.directiveForced' : attack ? 'log.directiveForcedNowhere' : 'log.directiveBinding', {}, 'warn');
 }
 
 /** AI directive choice (lab-tunable). */
@@ -58,34 +57,11 @@ function armyRatio(world: World, f: Faction): number {
   return top > 0 ? mine / top : Infinity;
 }
 
-/**
- * The AI supreme HQ's directive (every HQ think): the finisher's capital offensive (Round 7: every
- * front masses on the finish capital), a general defence when clearly outmatched, else the 2.1
- * free advance. Applied through `setDirective`, like the player's.
- */
-export function chooseDirective(world: World, f: Faction): boolean {
-  if (!f.alive || (f.isPlayer && !autoCommandActive(world, f))) return false;
-  const cur = f.directive;
-  const next = directiveChoice(world, f, cur);
-  if (next === 'same') {
-    // 3.0.1: the auto HQ adopts a matching manual directive (it is the staff's order from now on).
-    if (cur.manual) f.directive = { ...cur, manual: false, forced: false };
-    return false;
-  }
-  if (!next) return false;
-  setDirective(world, f, next.kind, next.axis, null, false);
-  return true;
-}
-
 /** The choice alone, from `cur`: another kind or point, 'same', or null (another one, but `cur` has not stood long enough). */
 export function directiveChoice(world: World, f: Faction, cur: Directive): { kind: DirectiveKind; axis: V2 | null } | 'same' | null {
-  const fin = f.command.finishTarget;
   let kind: DirectiveKind = 'advance';
   let axis: V2 | null = null;
-  if (f.command.finisher && fin >= 0 && world.factions[fin]?.alive) {
-    kind = 'offensive';
-    axis = world.hqPos(fin);
-  } else if (duelTrailer(world, f)) {
+  if (duelTrailer(world, f)) {
     // 5.1 war focus: the duel trailer contracts onto its capital (warFocus.ts); the leader's siege forms there.
     kind = 'contract';
   } else {
@@ -101,8 +77,8 @@ export function directiveChoice(world: World, f: Faction, cur: Directive): { kin
   }
   const same = cur.kind === kind && ((cur.axis === null && axis === null) || (!!cur.axis && !!axis && dist(cur.axis, axis) < 1));
   if (same) return 'same';
-  const finisherSwitch = kind === 'offensive' || cur.kind === 'offensive' || (kind === 'contract' && duelTrailer(world, f));
-  if (!finisherSwitch && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return null;
+  const atOnce = kind === 'offensive' || cur.kind === 'offensive' || (kind === 'contract' && duelTrailer(world, f));
+  if (!atOnce && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return null;
   return { kind, axis };
 }
 

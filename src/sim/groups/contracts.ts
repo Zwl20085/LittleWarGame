@@ -1,7 +1,7 @@
 import type { V2 } from '../vec';
 
 /**
- * 6.0 THE CONTRACTS OF THE COMMAND STRUCTURE (docs/ARCHITECTURE_6.md, sections 3 and 5). Types only.
+ * 6.0 THE CONTRACTS OF THE COMMAND STRUCTURE (docs/ARCHITECTURE_6.md, sections 3 and 5).
  *
  *   HQ            the force plan      which battle group does which task           forcePlan.ts
  *   Battle group  a standing body     how: who of it does what, in which area      groupExec.ts   (register: battleGroups.ts)
@@ -11,9 +11,6 @@ import type { V2 } from '../vec';
  * Down goes a task with an AREA, never a point. Up goes a state with a reason. A level decides again only when an
  * event ends the reason for its last decision, not because time has passed.
  */
-
-/** The one switch while the structure is being built. It goes, with everything it replaces, when the structure is in. */
-export const COMMAND6_AB = { on: false };
 
 /** Ground a task covers: a stretch a - b with `depthM` behind it, or (a = b) a place of radius depthM, held all round with the weight toward `facing`. */
 export interface Area { a: V2; b: V2; depthM: number }
@@ -42,12 +39,8 @@ export interface GroupTask {
    * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
    * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
    * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
-   * What holds today: a point of the way is taken by the foremost squads of the lanes, tanks and rifles alike, and a group
-   * of armour alone is not tied to the infantry on its strip.
-   * ONE BODY, only with EXEC_RULES.oneBody (off in the game): a point of the way is taken by the group's rifle squads when it
-   * has any; its tanks go on to the next when the infantry holds this one. A group without rifles (armour) with attack / breakout keeps its lanes at most one ground ahead
-   * of the foremost own infantry squad on its strip, from the go on, and is not held when no infantry is on its strip;
-   * beyond the infantry it goes only with an `exploit` task, which the plan gives after the break-through.
+   * A point of the way is taken by the foremost squads of the lanes, tanks and rifles alike; a group of armour alone is not
+   * tied to the infantry on its strip.
    */
   axis?: V2[];
   /** The operation it belongs to (tasks.ts), and its place in it: echelon 0 goes first. */
@@ -153,3 +146,6 @@ export interface Proposal {
 
 /** Earlier wins. `orders`: the player's direct order. `refit` and `work` go before `place`: a squad without ammunition refills before it takes its post. */
 export const ACTION_ORDER: readonly ActionKind[] = ['surrender', 'rout', 'orders', 'survive', 'fight', 'refit', 'work', 'place', 'march', 'idle'];
+
+/** Do two units stand under the same battle group (or both under none yet)? */
+export const sameGroup = (a: { readonly order6?: UnitTask }, b: { readonly order6?: UnitTask }): boolean => a.order6?.groupId === b.order6?.groupId;

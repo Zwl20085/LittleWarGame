@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": { "noEmit": true },
-  "include": ["core", "battle", "movement", "command", "supply", "record", "main.ts", "families.ts", "args.ts", "../quickwar", "*.d.ts", "../../src/env.d.ts"]
+  "include": ["core", "battle", "movement", "supply", "record", "main.ts", "families.ts", "args.ts", "../quickwar", "*.d.ts", "../../src/env.d.ts"]
 }

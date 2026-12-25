@@ -16,7 +16,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { needsWork, TIERS, tryEmplacement, tryMines } from '../worksTiers';
 import { groupOf, groupsOf, registerOf } from './battleGroups';
-import { COMMAND6_AB, HOLDING, type Area, type BattleGroup, type GroupTask } from './contracts';
+import { HOLDING, type Area, type BattleGroup, type GroupTask } from './contracts';
 import { inArea } from './groupExec';
 
 /**
@@ -73,7 +73,7 @@ export function wanted(task: Pick<GroupTask, 'kind' | 'level'>, foes: { any: boo
 
 /** Once a second (command6.ts, after the groups have dealt their tasks); the planning keeps the HQ's rhythm. */
 export function thinkGroupWorks(world: World, f: Faction): void {
-  if (!COMMAND6_AB.on || !f.alive) return;
+  if (!f.alive) return;
   const s = Math.floor(world.time);
   if (s % HQ.everySeconds === 0) {
     planStructures(world, f);
@@ -174,7 +174,7 @@ function sitesOf(world: World, f: Faction): Site[] {
 
 /** The player ordered this site himself (worksCommands.ts): it is served as his drawn lines are, until it is finished. */
 export function orderSite(f: Faction, id: number): void {
-  if (COMMAND6_AB.on) (registerOf(f).ordered ??= {})[id] = true;
+  (registerOf(f).ordered ??= {})[id] = true;
 }
 function dropFinished(world: World, f: Faction): void {
   const m = f.groups?.ordered;
@@ -196,7 +196,7 @@ export function dealEngineers(world: World, f: Faction): number {
   for (const u of world.unitsOf(f.id)) {
     if (u.def.id !== 'engineer' || u.hp <= 0) continue;
     const j = jobOf(world, u);
-    if (j === null) { if (idleEngineer(world, f, u)) idle.add(u); continue; }
+    if (j === null) { if (idleEngineer(world, u)) idle.add(u); continue; }
     on.set(j, (on.get(j) ?? 0) + 1);
     const s = byId.get(j);
     if (s && !s.asked) busy.set(u, s);

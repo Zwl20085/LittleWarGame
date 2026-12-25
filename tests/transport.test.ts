@@ -95,7 +95,7 @@ function ride(match: Match): { boarded: number; end: V2[]; trains: number } {
   const line = st.lines[id];
   const from = st.stations[line.a].pos;
   const to = st.stations[line.b].pos;
-  const squads: Unit[] = [0, 1, 2].map((k) => w.spawnUnit(0, 'infantry', w.nav(false, 35).nearestPassable({ x: from.x + k * 6, z: from.z }, 40) ?? from, 0));
+  const squads: Unit[] = [0, 1, 2].map((k) => w.spawnUnit(0, 'infantry', w.nav(false, 35).nearestPassable({ x: from.x + k * 6, z: from.z }, 40) ?? from));
   for (const u of squads) moveTo(w, u, to, true);
   const boarded = new Set<number>();
   let trains = 0;
@@ -179,7 +179,7 @@ describe('3.0 transport: railways and engineer jobs', () => {
     expect(job.ok).toBe(true);
     if (!job.ok) return;
     // An engineer is assigned by the once-a-second transport pass.
-    w.spawnUnit(0, 'engineer', a!, 0);
+    w.spawnUnit(0, 'engineer', a!);
     transportSecond(w);
     expect(job.job.worker).toBeGreaterThan(0);
     completeJob(w, job.job);
@@ -213,7 +213,7 @@ describe('3.0 transport: railways and engineer jobs', () => {
     const f = w.factions[1];
     expect(f.isPlayer).toBe(false);
     f.m = 1e5;
-    w.spawnUnit(1, 'engineer', hq, 0);
+    w.spawnUnit(1, 'engineer', hq);
     const jobs = st.jobs.length;
     thinkTransport(w, f, [site!]);
     expect(st.jobs.length).toBe(jobs + 1);

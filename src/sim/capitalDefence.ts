@@ -1,8 +1,8 @@
 import type { CapitalDefenceRules } from '../data/types';
-import { assignBuilders, freeHand } from './fortplans';
+import { askLabour } from './fortplans';
 import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
 import type { Faction, Fort, Unit } from './types';
-import { dist, type V2 } from './vec';
+import { type V2 } from './vec';
 import type { World } from './world';
 import { capitalVisionRadius } from './visionSettlements';
 
@@ -47,7 +47,7 @@ export function perimeterOf(world: World, owner: number): Fort[] {
 }
 
 function spawnCrew(world: World, f: Faction, p: Post): void {
-  const u = world.spawnUnit(f.id, p.unitId, p.pos, f.mainFront, { fixed: true, facingDeg: p.facingDeg });
+  const u = world.spawnUnit(f.id, p.unitId, p.pos, { fixed: true, facingDeg: p.facingDeg });
   p.crewId = u.id;
   p.deadSince = -1;
   if (p.fortId >= 0) {
@@ -157,11 +157,7 @@ export function planPerimeterRepair(world: World, f: Faction): void {
   if (!perimeterOn(world) || !f.alive || !ringSupported(world, f.id)) return;
   for (const site of perimeterOf(world, f.id)) {
     if (site.hp >= site.maxHp || enemyNear(world, f.id, site.pos, STRUCT.noBuildEnemyM)) continue;
-    assignBuilders(world, [site], () => {
-      const out: Unit[] = [];
-      for (const u of world.units.values()) if (u.owner === f.id && u.def.id === 'engineer' && freeHand(f, u, world) && dist(u.pos, site.pos) < 1500) out.push(u);
-      return out.sort((a, b) => dist(a.pos, site.pos) - dist(b.pos, site.pos) || a.id - b.id);
-    }, 'rear');
+    askLabour(world, [site]);
   }
 }
 

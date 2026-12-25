@@ -1,5 +1,5 @@
 import type { World } from '../world';
-import { playerTakes } from '../unitIntent';
+import { playerTakes } from '../worksHold';
 import type { Command, CommandFail, CommandOutcome } from '../commands';
 import { blowBridge, cancelDemolition, prepareDemolition, type DemolitionFail } from '../demolition';
 import { cancelPontoon, openPontoon, type PontoonFail } from '../pontoon';

@@ -1,8 +1,8 @@
-import { COMMAND6_AB } from '../sim/groups/contracts';
 import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
-import type { Directive, DirectiveKind, Faction, OrderKind } from '../sim/types';
+import type { OrderKind } from '../render/orderLines';
+import type { Directive, DirectiveKind, Faction } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
@@ -14,9 +14,8 @@ import { TrenchLinesSection } from './trenchLines';
 
 /**
  * The supreme-HQ panel (left column): the HQ card with the directive in force and its palette, the fortified zones and
- * trench lines, the opening briefing and the event log. It knows nothing of fronts: with the 6.0 battle groups the
- * groups list (ui/groupsPanel.ts) is mounted under the HQ card (`mount`); so are the old front cards (ui/fronts.ts),
- * which are shown only while COMMAND6_AB is off and go with the fronts.
+ * trench lines, the opening briefing and the event log. The list of the battle
+ * groups (ui/groupsPanel.ts) is mounted under the HQ card (`mount`).
  */
 
 /** The five directives: palette order, hotkey (input.ts DIRECTIVE_KEYS), glyph and the order colour they read as. */
@@ -57,7 +56,7 @@ export class HqPanel {
   private readonly zones: ZonesSection;
   /** Trench lines with their levels (5.2). */
   private readonly lines: TrenchLinesSection;
-  /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (every front obeys at once, compliance.ts). With the battle groups: the plan begins the operation in the named direction whatever its ratio. */
+  /** 3.0 HUD toggle 强制执行 / Force: directives are issued forced (compliance.ts): the plan begins the operation in the named direction whatever its ratio. */
   private forceOn = false;
 
   constructor(private readonly ctx: GameContext) {
@@ -195,16 +194,14 @@ export class HqPanel {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
     const home = f.command?.homeThreat;
-    // (the staff notes are the OLD high command's; with the battle groups the plan's tasks are in the groups list)
-    const dirs = COMMAND6_AB.on ? [] : (f.command?.directives ?? []).slice(0, 3);
     const d = f.directive;
     const m = this.ctx.mode;
     const armed = m.kind === 'directive' ? m.directive : null;
     const autoLeft = f.autoCommand && !autoCommandActive(w, f) ? Math.ceil((autoResumeAt(w, f) - w.time) / 10) : -1;
-    const op = COMMAND6_AB.on && d.forced ? (f as { forcePlan?: PlanMemory }).forcePlan?.op : null;
+    const op = d.forced ? (f as { forcePlan?: PlanMemory }).forcePlan?.op : null;
     const opEnemy = op ? op.option.enemy + (op.option.kind === 'envelop' ? op.option.enemy2 ?? 0 : 0) : 0;
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
-    const sig = JSON.stringify([forcedRatio, COMMAND6_AB.on, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active, Math.round((home?.eta ?? 0) / 10), home?.recall.length, dirs.map((x) => [x.kind, x.obj, x.assigned])]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
@@ -214,21 +211,12 @@ export class HqPanel {
     if (home?.active) {
       const hq = w.hqPos(this.ctx.playerId);
       this.command.append(h('button', { class: 'hq-row k-defend alert', title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(hq.x, hq.z) },
-        h('span', { class: 'hq-kind' }, t('hq.home')),
-        // (the time to arrival and the recalled bodies are the old high command's; the force plan writes only the alert)
-        h('span', { class: 'hq-obj' }, !COMMAND6_AB.on && home.eta >= 0 ? t('hq.homeEta', { eta: Math.round(home.eta) }) : ''),
-        h('span', { class: 'hq-n' }, !COMMAND6_AB.on && home.recall.length > 0 ? t('hq.homeGroups', { n: home.recall.length }) : '')));
-    }
-    for (const x of dirs) {
-      this.command.append(h('button', { class: `hq-row k-${x.kind}`, title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(x.pos.x, x.pos.z) },
-        h('span', { class: 'hq-kind' }, t(`hq.${x.kind}`)),
-        h('span', { class: 'hq-obj' }, localizeParams(w, { point: x.obj }).point as string),
-        h('span', { class: 'hq-n' }, x.assigned > 0 ? t('front.units', { n: x.assigned }) : '')));
+        h('span', { class: 'hq-kind' }, t('hq.home'))));
     }
     if (forcedRatio !== null) {
       // (the answer to a forced directive: the ratio the operation went with, as a warning and never a refusal)
       const weak = forcedRatio < ARROW6.weakBelow;
-      this.command.append(h('div', { class: `hq-row ${weak ? 'k-defend alert' : ''}` }, h('span', { class: 'hq-obj' }, t(weak ? 'hq.forcedWeak' : 'hq.forced', { ratio: forcedRatio.toFixed(1) }))));
+      this.command.append(h('div', { class: `hq-row ${weak ? 'k-defend alert' : ''}` }, h('span', { class: 'hq-obj' }, t(weak ? 'hq.forcedWeak' : 'hq.forced', { ratio: forcedRatio < 0.1 ? '< 0.1' : forcedRatio.toFixed(1) }))));
     }
     this.command.append(
       this.directiveRow(w, d),
@@ -256,7 +244,7 @@ export class HqPanel {
       h('div', { class: 'brief-head' }, h('span', { class: 'stamp' }, t('brief.stamp')), h('b', {}, t('brief.title')),
         h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => { this.briefingDone = true; this.briefing.style.display = 'none'; } }, '×')),
       // (6.0: one sentence and three short lines, key first; the rest is on the help page)
-      h('div', { class: 'brief-body', style: COMMAND6_AB.on ? 'white-space:pre-line' : '' }, t(COMMAND6_AB.on ? 'brief.body6' : 'brief.body')));
+      h('div', { class: 'brief-body', style: 'white-space:pre-line' }, t('brief.body6')));
   }
 
   private renderLog(): void {
