@@ -9,7 +9,7 @@ import { type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { liveAxes } from '../src/sim/groups/groupAxes';
 import { COMMANDERS6, ledBy, thinkCommanders } from '../src/sim/groups/groupCommanders';
 import { inArea } from '../src/sim/groups/groupExec';
-import { dealEngineers, mayBuildAt, spareFor, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
+import { dealEngineers, oursFor, mayBuildAt, spareFor, thinkGroupWorks, wanted } from '../src/sim/groups/groupWorks';
 import { createMatch } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import type { Faction, Fort, Unit } from '../src/sim/types';
@@ -102,7 +102,7 @@ describe('what a work may cost', () => {
 });
 
 describe('one deal for all engineers', () => {
-  it('two hands a site, the nearest; an engineer keeps its site; those standing by go before one that builds in its group\'s area', () => {
+  it('two hands a site, those with the shortest way, also one whose own area has no work; an engineer keeps its site', () => {
     const near = squad(field, 0, 'engineer', at(field, -20));
     const far = squad(field, 0, 'engineer', at(field, -80));
     const third = squad(field, 0, 'engineer', at(field, -100));
@@ -112,8 +112,38 @@ describe('one deal for all engineers', () => {
     w.spatial.rebuild(w.aliveUnits);
     const s = site('pillbox', at(field, 0));
     expect(dealEngineers(w, f0())).toBe(2);
-    expect([near, far, third, bound].map((u) => jobOf(w, u))).toEqual([s.id, s.id, null, null]);
+    expect([near, far, third, bound].map((u) => jobOf(u))).toEqual([s.id, null, null, s.id]);
     expect(dealEngineers(w, f0())).toBe(0);
+  });
+
+  it('each engineer goes to the site nearest to it, not to the oldest first', () => {
+    const left = squad(field, 0, 'engineer', at(field, -60, -100));
+    const right = squad(field, 0, 'engineer', at(field, -60, 100));
+    for (const u of [left, right]) give(u, 'standBy', disc(u.pos, 40));
+    w.spatial.rebuild(w.aliveUnits);
+    const first = site('pillbox', at(field, -40, 100));
+    const second = site('pillbox', at(field, -40, -100));
+    dealEngineers(w, f0());
+    expect([left, right].map((u) => jobOf(u))).toEqual([second.id, first.id]);
+  });
+
+  it('no work on ground the plan has given up (nobody holds it, the line lies behind it): none is given, a job there ends', () => {
+    const u = squad(field, 0, 'engineer', at(field, -20));
+    give(u, 'standBy', disc(u.pos, 40));
+    w.spatial.rebuild(w.aliveUnits);
+    const s = site('pillbox', at(field, 0));
+    const c = f0().command as unknown as { sectors?: unknown };
+    const was = c.sectors;
+    try {
+      c.sectors = { list: [{ id: 1, standMid: at(field, 0), facing: 0 }] };
+      expect(oursFor(w, f0(), s.pos)).toBe(Infinity);
+      dealEngineers(w, f0());
+      expect(jobOf(u)).toBe(s.id);
+      c.sectors = { list: [{ id: 1, standMid: at(field, -300), facing: 0 }] };
+      expect(oursFor(w, f0(), s.pos)).toBe(0);
+      dealEngineers(w, f0());
+      expect(jobOf(u)).toBeNull();
+    } finally { c.sectors = was; }
   });
 
   it('a site in nobody\'s area gets the engineers of quiet groups, not of one under threat', () => {
@@ -129,7 +159,7 @@ describe('one deal for all engineers', () => {
     expect(dealEngineers(w, f0())).toBe(0);
     setTask(w, g, { kind: 'hold', area, facing: 0, level: 1, byPlayer: false });
     expect(dealEngineers(w, f0())).toBe(1);
-    expect(jobOf(w, u)).toBe(s.id);
+    expect(jobOf(u)).toBe(s.id);
   });
 
   it('the player\'s work goes first: it takes an engineer off the HQ\'s site, also one bound to an area; at level low it does not', () => {
@@ -141,10 +171,10 @@ describe('one deal for all engineers', () => {
     const levels = (f0().command.levels ??= {}) as Record<string, 'low' | 'normal' | 'high'>;
     levels[`job:front:${asked.id}`] = 'low';
     dealEngineers(w, f0());
-    expect(jobOf(w, u)).toBe(own.id);
+    expect(jobOf(u)).toBe(own.id);
     levels[`job:front:${asked.id}`] = 'normal';
     dealEngineers(w, f0());
-    expect(jobOf(w, u)).toBe(asked.id);
+    expect(jobOf(u)).toBe(asked.id);
     delete levels[`job:front:${asked.id}`];
   });
 
@@ -161,11 +191,11 @@ describe('one deal for all engineers', () => {
     const there = site('pillbox', at(field, 30));
     give(e, 'build', enemys);
     dealEngineers(w, f0());
-    expect(jobOf(w, e)).not.toBe(there.id);
+    expect(jobOf(e)).not.toBe(there.id);
     const here = site('pillbox', at(field, -90));
     give(e, 'build', behind);
     dealEngineers(w, f0());
-    expect(jobOf(w, e)).toBe(here.id);
+    expect(jobOf(e)).toBe(here.id);
     // (the place taken is the group's own ground; what a pin fires on never is)
     g.state = 'done';
     expect(mayBuildAt(g, there.pos)).toBe(kind === 'take');
@@ -177,7 +207,7 @@ describe('one deal for all engineers', () => {
     site('pillbox', at(field, 0));
     w.spatial.rebuild(w.aliveUnits);
     expect(dealEngineers(w, f0())).toBe(0);
-    expect(jobOf(w, u)).toBeNull();
+    expect(jobOf(u)).toBeNull();
   });
 
   it('a drawn defence line is begun and gets the engineers before the HQ\'s site', () => {
@@ -185,11 +215,11 @@ describe('one deal for all engineers', () => {
     give(u, 'build', disc(at(field, -20), 30));
     w.spatial.rebuild(w.aliveUnits);
     const own = site('pillbox', at(field, -25));
-    assignJob(w, u, own, 'front');
+    assignJob(u, own);
     const r = openDefenceLine(w, f0(), { points: [at(field, 40, -DRAWN.minLineM / 2 - 5), at(field, 40, DRAWN.minLineM / 2 + 5)], template: 'trench1', manual: true });
     expect(r.ok).toBe(true);
     for (let i = 0; i < 3; i++) { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); }
-    const job = jobOf(w, u);
+    const job = jobOf(u);
     expect(job).not.toBeNull();
     expect(job).not.toBe(own.id);
     expect(w.fortById(job!)!.kind).toBe('trench');

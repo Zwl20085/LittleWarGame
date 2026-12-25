@@ -93,7 +93,7 @@ function fortJobKind(world: World, f: Faction, fort: Fort, drawn: ReadonlySet<nu
 
 const workersOn = (world: World, f: Faction, id: number): number => {
   let n = 0;
-  for (const u of world.unitsOf(f.id)) if (u.def.id === 'engineer' && u.hp > 0 && (jobOf(world, u) === id || dutyOf(u, world.time)?.target === id)) n++;
+  for (const u of world.unitsOf(f.id)) if (u.def.id === 'engineer' && u.hp > 0 && (jobOf(u) === id || dutyOf(u, world.time)?.target === id)) n++;
   return n;
 };
 
@@ -156,7 +156,7 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
 
 /** Is `u` an engineer with nothing to do (no job, no duty, no errand)? */
 export function idleEngineer(world: World, u: Unit): boolean {
-  return u.def.id === 'engineer' && freeHand(world, u) && jobOf(world, u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
+  return u.def.id === 'engineer' && freeHand(world, u) && jobOf(u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
 }
 
 /**

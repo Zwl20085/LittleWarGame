@@ -8,7 +8,7 @@ import { dealEngineers } from '../src/sim/groups/groupWorks';
 import { isRoadside } from '../src/sim/roadside';
 import { GROUP } from '../src/sim/squadTable';
 import { housedIn, noteShellBurst, SHELTER, takeShelter } from '../src/sim/shelter';
-import { assignJob, jobOf, STRUCT, underFire } from '../src/sim/structures';
+import { assignJob, jobOf, underFire } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
 import { trenchProtection } from '../src/sim/trenchSlots';
 import type { Fort, Unit } from '../src/sim/types';
@@ -32,18 +32,18 @@ const building = (kind: 'bunker' | 'pillbox', p: V2, progress: number, owner = 0
 const bays = (): Fort[] => w.forts.filter((x) => x.kind === 'trench');
 
 describe('building', () => {
-  it('an engineer carries out the job it was given, longer than one assignment lasts, and is then free', () => {
+  it('an engineer carries out the job it was given, however long it takes, and is then free', () => {
     const u = squad(f, 0, 'engineer', at(f, -40));
     give(u, 'build', disc(at(f, 0), 80), 'work');
     const site = building('bunker', at(f, 0), 0);
-    assignJob(w, u, site, 'front');
-    run(f, STRUCT.jobSeconds + 10);
+    assignJob(u, site);
+    run(f, 40);
     expect(site.progress).toBeGreaterThan(0);
-    expect(jobOf(w, u)).toBe(site.id);
+    expect(jobOf(u)).toBe(site.id);
     run(f, 200, () => site.progress >= 1);
     expect(site.progress).toBe(1);
     run(f, 2);
-    expect(jobOf(w, u)).toBeNull();
+    expect(jobOf(u)).toBeNull();
   });
   it('a job dropped under fire is not dealt again while the fire lasts: no walking to and fro', () => {
     const u = squad(f, 0, 'engineer', at(f, -40));
@@ -52,19 +52,32 @@ describe('building', () => {
     expect(underFire(w, u, site)).toBe(true);
     give(u, 'standBy', disc(at(f, -40), 40), 'reserve');
     dealEngineers(w, w.factions[0]);
-    expect(jobOf(w, u)).toBeNull();
+    expect(jobOf(u)).toBeNull();
     u.moraleState = 'normal';
     dealEngineers(w, w.factions[0]);
-    expect(jobOf(w, u)).toBe(site.id);
+    expect(jobOf(u)).toBe(site.id);
   });
-  it('only where its group\'s task lets it: inside its area; standing by, anywhere; in an assault or on the march, nowhere', () => {
+  it('the job belongs to the ground: a new order of the group, the march and an assault elsewhere do not end it; the enemy on the spot does', () => {
+    const u = squad(f, 0, 'engineer', at(f, -200));
+    const site = building('bunker', at(f, 0), 0);
+    give(u, 'build', disc(at(f, 0), 80), 'work');
+    assignJob(u, site);
+    for (const p of ['move', 'take', 'withdraw'] as const) {
+      give(u, p, disc(at(f, -400), 40));
+      run(f, 3);
+      expect(jobOf(u)).toBe(site.id);
+    }
+    expect(dist(u.pos, site.pos)).toBeLessThan(195);
+    const foe = squad(f, 1, 'infantry', at(f, 60));
+    run(f, 3);
+    expect(foe.hp).toBeGreaterThan(0);
+    expect(jobOf(u)).toBeNull();
+  });
+  it('which new site its order lets it take: inside its area; standing by, anywhere; in an assault or on the march, none', () => {
     const u = squad(f, 0, 'engineer', at(f, -40));
     const site = building('bunker', at(f, 60), 0);
     give(u, 'build', disc(at(f, -40), 40), 'work');
     expect(worksAt(u, site.pos)).toBe(false);
-    assignJob(w, u, site, 'front');
-    run(f, 1);
-    expect(jobOf(w, u)).toBeNull();
     give(u, 'standBy', disc(at(f, -40), 40), 'reserve');
     expect(worksAt(u, site.pos)).toBe(true);
     for (const p of ['take', 'move', 'withdraw'] as const) { give(u, p, disc(at(f, 60), 40)); expect(worksAt(u, site.pos)).toBe(false); }

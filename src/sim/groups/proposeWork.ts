@@ -1,11 +1,11 @@
 import { goalLost } from '../behaviorUtil';
 import { repairDuty } from '../bridgeRepair';
-import { engineerDuty, worksAt } from '../engineerJobs';
+import { engineerDuty } from '../engineerJobs';
 import { bayWorkSeconds, digMoraleMul, digSlotReachM } from '../fieldworks';
 import { SECTORS } from '../sectorTable';
 import { housedIn, occupyHouse } from '../shelter';
 import { teamOffsets } from '../squadFrontage';
-import { atDoor, claimBuilding, enemyNear, jobSent, jobStep, renewJob } from '../structures';
+import { atDoor, claimBuilding, enemyNear, jobStep } from '../structures';
 import { beginTeamBays, ownBay } from '../teamBays';
 import { transportDuty } from '../transportjobs';
 import { nearestTrenchSlot, trenchProtection } from '../trenchSlots';
@@ -23,7 +23,7 @@ import type { Ctx, Proposer, Want } from './unitContext';
  * step, so it is asked at every think (`live`), and it ends when there is nothing left to do.
  *
  * WHO is the group's decision, read from the UnitTask:
- *   an engineer that builds takes jobs in its area, one standing by takes any (engineerJobs.worksAt);
+ *   an engineer has the job it was dealt (groupWorks.dealEngineers) and keeps it over its group's orders;
  *   a unit that holds or denies ground mans a pillbox or bunker in its area;
  *   a squad with purpose `hold` that has reached its place takes a house beside it, or digs in.
  * A squad that stands by, supports or takes ground does none of this. A finished trench bay is a place like others: proposePlace.ts.
@@ -46,15 +46,14 @@ const engineer: Proposer = {
   },
 };
 
-/** The building step of the job engineerJobs.dispatch (or a works planner) gave it. */
+/** The building step of the job the deal (groupWorks.dealEngineers) or a drawn line gave it: it belongs to the ground, so no order of its group ends it. */
 const site: Proposer = {
   by: 'work.site', kind: 'work', live: true,
   propose: ({ world, u }) => {
     // (riding its trucks it is on its way to the job: silent then, it lost its goal, got off and began again)
     if (u.fixed) return null;
-    const a = asked(u, () => jobStep(world, u, (fort) => worksAt(u, fort.pos, jobSent(u))));
+    const a = asked(u, () => jobStep(world, u));
     if (!a) return null;
-    renewJob(world, u);
     return { to: a.to, status: a.status, worth: 1, endsOn: ['broken'], targetId: null };
   },
 };

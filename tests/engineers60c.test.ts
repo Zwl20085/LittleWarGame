@@ -361,8 +361,8 @@ describe('wire belts', () => {
     expect(wireBeltSpeedMul(w, foot)).toBe(1);
     // Engineers lay it through the works job.
     const eng = spawn(0, 'engineer', belt[0].pos);
-    assignJob(w, eng, belt[0], 'obstacle');
-    expect(jobOf(w, eng)).toBe(belt[0].id);
+    assignJob(eng, belt[0]);
+    expect(jobOf(eng)).toBe(belt[0].id);
     for (const s of belt) s.progress = 1;
     wireSecond(w);
     expect(inWire(belt[0], foot.pos)).toBe(true);

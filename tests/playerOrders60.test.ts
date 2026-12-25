@@ -320,8 +320,8 @@ describe('the player\'s drawn commands and the battle groups', () => {
     expect(run({ type: 'assignLineEngineers', lineId: line.id, unitIds: [eng.id] })).toEqual({ ok: true });
     expect(line.engineers).toEqual([eng.id]);
     expect(groupOf(world, eng)).toBe(gA);
-    for (let i = 0; i < 40 * world.tickHz && jobOf(world, eng) === null; i++) step(match);
-    expect(jobOf(world, eng)).not.toBeNull();
+    for (let i = 0; i < 40 * world.tickHz && jobOf(eng) === null; i++) step(match);
+    expect(jobOf(eng)).not.toBeNull();
     expect(line.state).not.toBe('planned');
     expect(applySetDirective(match, f, { type: 'setDirective', kind: 'offensive', axis: { x: 3000, z: 1500 } }).ok).toBe(true);
     expect(run({ type: 'assignLineEngineers', lineId: f.drawn!.lines[0].id, unitIds: [a[0].id] })).toEqual({ ok: false, reason: 'NO_ENGINEER' });

@@ -85,7 +85,10 @@ function muster(world: World, f: Faction, b: FireBoard): void {
     t.guns = us.map((u) => u.id);
     for (const u of us) enlist(u, b);
     t.supports = g.task?.kind === 'support' ? g.task.supports : undefined;
-    if (us.length > 0 && g.task?.kind === 'support') layPost(world, f, b, t, g.task, us);
+    // (the post laid for a barrage of the player's stands until that is over; laid anew for the HQ's task at every look, the guns stood between the two)
+    const his = b.missions.find((m) => t!.postFor === `player:${m.id}`);
+    if (his && missionLive(his)) { /* kept */ }
+    else if (us.length > 0 && g.task?.kind === 'support') layPost(world, f, b, t, g.task, us);
     // (sent elsewhere, to a reserve or back: the post of the task before is no longer its place, else every gun walks back to it on arrival. A barrage of the player's keeps the one it was given)
     else if (t.postFor && g.task && !b.missions.some((m) => m.kind === 'player' && missionLive(m))) { t.post = null; t.postFor = undefined; t.leaving = undefined; }
     const at = t;
@@ -310,8 +313,9 @@ export function proposeGun(world: World, u: Unit): Proposal | null {
     return { kind: 'fight', by: 'groupFires.mission', to: null, targetId: u.targetId, worth: 2, endsOn: ['jobDone', 'taskChanged', 'shelled'], status: set ? 'status.barrage' : 'status.settingUp' };
   }
   // (the player's barrage out of reach: fireMission.deal has laid a post from which this battery can fire it)
+  // (a `fight` for the same reason as above: that place is not in the area of its task)
   const task = groupOf(world, u)?.task;
-  if (away && task && !inArea(t.post!, task.area) && b.missions.some((x) => x.kind === 'player' && x.state === 'waiting')) return { kind: 'orders', by: 'groupFires.player', to: seat, targetId: null, worth: 1, endsOn: ['arrived', 'taskChanged'], status: 'status.positioning' };
+  if (away && b.missions.some((x) => x.state === 'waiting' && t.postFor === `player:${x.id}`) && onTheWay(world, t, u)) return { kind: 'fight', by: 'groupFires.player', to: seat, targetId: null, worth: 3, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.positioning' };
   // (an order of the player's comes before targets of opportunity: at a front there is always one. Where no way leads there, it fires)
   const his = task?.byPlayer ? unitTaskOf(world, u.id) : null;
   if (his && !inArea(u.pos, his.area) && (u.act6?.lost.length ?? 0) <= 2 && (!seat || onTheWay(world, t, u))) {

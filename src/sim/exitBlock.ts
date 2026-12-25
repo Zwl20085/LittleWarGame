@@ -35,15 +35,18 @@ export function crossing(pts: readonly V2[], hq: V2, r: number): V2 | null {
   return null;
 }
 
-/** The busiest exits of `enemy`'s capital at radius r: crossings of the ways to every settlement outside, merged. */
-export function exitPosts(world: World, enemy: number, r: number): { pos: V2; weight: number }[] {
+/** The busiest exits of `enemy`'s capital at radius r: crossings of the ways to every settlement outside, merged. `seen` is shown every way. */
+export function exitPosts(world: World, enemy: number, r: number, seen?: (way: readonly V2[]) => void): { pos: V2; weight: number }[] {
   const hq = world.hqPos(enemy);
   const nav = world.nav(false, 35);
   const out: { pos: V2; weight: number }[] = [];
   for (const o of world.objectives) {
     if (dist(o.pos, hq) <= r) continue;
     const way = nav.pathByField(o.pos, hq);
-    const p = way.ok ? crossing([o.pos, ...way.points], hq, r) : null;
+    if (!way.ok) continue;
+    const pts = [o.pos, ...way.points];
+    seen?.(pts);
+    const p = crossing(pts, hq, r);
     if (!p) continue;
     const w = placeWeight(o.kind);
     const near = out.find((x) => dist(x.pos, p) < BLOCK.mergeM);

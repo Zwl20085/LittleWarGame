@@ -252,6 +252,7 @@ function deal(world: World, f: Faction, b: FireBoard): void {
       m.guns = best.us.map((u) => u.id);
       m.rounds = m.perGun * m.guns.length;
       m.state = 'firing';
+      m.until = Math.max(m.until, world.time + row.maxS); // (its time to fire counts from here, not from the order)
       continue;
     }
     // The player's mission out of reach: a battery goes where it can fire it (the order waits until `until`).
@@ -266,6 +267,11 @@ function deal(world: World, f: Faction, b: FireBoard): void {
     t.post = p;
     t.movedAt = world.time;
     t.facing = headingTo(p, c);
+    // (its own until this mission is over: groupFires.muster lays no other)
+    t.postFor = `player:${m.id}`;
+    t.leaving = undefined;
+    // (it waits as long as the slowest gun needs to walk there and set up: with one limit for all, an order just out of range was dropped on the way)
+    m.until = Math.max(m.until, world.time + Math.max(...us.map((u) => dist(u.pos, p))) / FIRE.walkMps + FIRE.setUpS);
   }
 }
 
@@ -379,6 +385,8 @@ export function stepFire(world: World, f: Faction, form: (world: World, f: Facti
   }
   deal(world, f, b);
   stepMissions(world, f, b);
+  // (an order of the player's that cannot be fired after all is not dropped in silence)
+  for (const m of b.missions) if (m.kind === 'player' && m.state === 'cancelled' && m.reason !== 'cancelled' && m.endedAt === world.time) world.note(f.id, 'log.barrageDropped', { fail: m.reason, x: Math.round(centreOf(m.shape).x), z: Math.round(centreOf(m.shape).z) }, 'warn');
   return b;
 }
 
@@ -408,7 +416,7 @@ export function beatenGround(world: World, subject: number): { p: V2; r: number 
   return out;
 }
 
-export interface BarrageForecast { readonly guns: number; readonly inRange: number; readonly rounds: number; readonly sp: number; readonly sigma: number; readonly seen: boolean }
+export interface BarrageForecast { /** False: no gun reaches it and there is no post to fire it from; the order would be refused. */ readonly reach: boolean; readonly guns: number; readonly inRange: number; readonly rounds: number; readonly sp: number; readonly sigma: number; readonly seen: boolean }
 /** What a player's barrage of this shape would be fired with now (the drawing tool's preview; reads only). */
 export function barrageForecast(world: World, f: Faction, s: FireShape, perGun: number = FIRE.kinds.player.rounds): BarrageForecast {
   const c = centreOf(s);
@@ -419,5 +427,6 @@ export function barrageForecast(world: World, f: Faction, s: FireShape, perGun: 
   const rounds = (inRange.length > 0 ? inRange : us).reduce((n, u) => n + Math.min(perGun, shellsOf(u)), 0);
   const seen = placeSeen(world, f.id, c);
   const d = inRange.length > 0 ? inRange.reduce((n, u) => n + dist(u.pos, c), 0) / inRange.length : range * 0.8;
-  return { guns: us.length, inRange: inRange.length, rounds, sp: rounds * SUPPLY_ECON.heavySp.howitzerRound, sigma: placeSigma(d, seen, false, 0), seen };
+  const reach = inRange.length > 0 || (us.length > 0 && postFor(world, f, c, middle(us), range) !== null);
+  return { reach, guns: us.length, inRange: inRange.length, rounds, sp: rounds * SUPPLY_ECON.heavySp.howitzerRound, sigma: placeSigma(d, seen, false, 0), seen };
 }

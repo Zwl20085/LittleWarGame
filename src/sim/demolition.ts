@@ -222,7 +222,7 @@ function assignWorker(world: World, i: number, c: Charge, at: V2): void {
     // One owner (engineerDuty.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
     if (!c.hands.includes(u.id) && !freeForWorks(u)) continue;
     // Named engineers first, then free ones, then those on a works job.
-    const d = dist(u.pos, at) + (c.hands.includes(u.id) ? 0 : 1e6) + (jobOf(world, u) !== null ? 1e5 : 0);
+    const d = dist(u.pos, at) + (c.hands.includes(u.id) ? 0 : 1e6) + (jobOf(u) !== null ? 1e5 : 0);
     if (d < bd) { bd = d; best = u; }
   }
   if (!best) return;

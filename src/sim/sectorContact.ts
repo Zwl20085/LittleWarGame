@@ -67,7 +67,8 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
     const nz = Math.sin(s.facing);
     const half = s.lengthM / 2 + SECTORS.laneSlackM;
     const reach = SECTORS.maxFwdM + SECTORS.maxBackM + half;
-    // Our own that STAND in the lane: the most forward, and the second (one scout is not an advance).
+    // Our own in the lane: the two most forward that STAND (one scout is not an advance), and the most forward of all.
+    let all = -Infinity;
     let f1 = -Infinity;
     let f2 = -Infinity;
     tmp.length = 0;
@@ -78,6 +79,7 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
       if (Math.abs(-dx * nz + dz * nx) > half) continue;
       const p = dx * nx + dz * nz;
       if (p < -SECTORS.maxBackM - 100 || p > SECTORS.maxFwdM + 150) continue;
+      all = Math.max(all, p);
       // (the line is where ours STAND: who marches through the lane takes it neither forward with him nor back to where he comes from)
       if (u.moving) continue;
       if (p > f1) { f2 = f1; f1 = p; } else if (p > f2) f2 = p;
@@ -103,8 +105,9 @@ export function contact(world: World, f: Faction, list: readonly Sector[]): bool
     let m = s.shiftM;
     const fwd = Math.min(f2 - SECTORS.followM, near - SECTORS.standOffM, SECTORS.maxFwdM);
     if (fwd >= m + SECTORS.fwdStepM) m = fwd;
-    else if (near - SECTORS.standOffM < m && f1 > -Infinity && f1 < m - SECTORS.backSlackM) {
-      // The enemy is at the line and nobody of ours is on it: the line is where we stand.
+    else if (near - SECTORS.standOffM < m && f1 > -Infinity && f1 === all && f1 < m - SECTORS.backSlackM) {
+      // The enemy is at the line and nobody of ours is on it: the line is where our foremost stands. (While he is on the move nothing
+      // is decided: a unit in a fight moves and halts by turns, and one that comes up would pull the line back to himself.)
       m = Math.max(-SECTORS.maxBackM, Math.min(m, f1));
     }
     want.push(m);

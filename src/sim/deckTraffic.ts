@@ -90,13 +90,37 @@ export const twoWay = (world: World, u: Unit, b: AnyDeck): boolean => DECK_TRAFF
 
 /** The crossings within reach of `u`: `bridges` = those near it (column.bridgesNear), and the fords. */
 export function decksBy(world: World, u: Unit, bridges: readonly AnyDeck[]): readonly AnyDeck[] {
-  let out: AnyDeck[] = NONE;
-  for (const list of [bridges, fordDecks(world)]) {
-    for (const b of list) if (dist(u.pos, b) <= b.length / 2 + DECK_TRAFFIC.approachM) out = [...out, b];
+  let out: AnyDeck[] | null = null;
+  for (const list of [bridges, fordsNear(world, u.pos.x, u.pos.z)]) {
+    for (const b of list) if (dist(u.pos, b) <= b.length / 2 + DECK_TRAFFIC.approachM) (out ??= []).push(b);
   }
-  return out;
+  return out ?? NONE;
 }
-const NONE: AnyDeck[] = [];
+const NONE: readonly AnyDeck[] = [];
+
+/** The fords by coarse cell, as column.bridgesNear has the bridges: in the order of fordDecks, each in every cell its approach touches. */
+const FORD_CELL_M = 128;
+const fordCells = new WeakMap<readonly AnyDeck[], Map<number, AnyDeck[]>>();
+const cellAt = (x: number, z: number): number => Math.floor(x / FORD_CELL_M) * 65536 + Math.floor(z / FORD_CELL_M);
+function fordsNear(world: World, x: number, z: number): readonly AnyDeck[] {
+  const fords = fordDecks(world);
+  let cells = fordCells.get(fords);
+  if (!cells) {
+    fordCells.set(fords, (cells = new Map()));
+    for (const b of fords) {
+      const r = b.length / 2 + DECK_TRAFFIC.approachM + 1;
+      for (let i = Math.floor((b.x - r) / FORD_CELL_M); i <= Math.floor((b.x + r) / FORD_CELL_M); i++) {
+        for (let j = Math.floor((b.z - r) / FORD_CELL_M); j <= Math.floor((b.z + r) / FORD_CELL_M); j++) {
+          const k = i * 65536 + j;
+          const at = cells.get(k);
+          if (at) at.push(b);
+          else cells.set(k, [b]);
+        }
+      }
+    }
+  }
+  return cells.get(cellAt(x, z)) ?? NONE;
+}
 
 /**
  * Must `u`, short of the water, wait for an oncoming unit of its class that is over the river and still in its lane?

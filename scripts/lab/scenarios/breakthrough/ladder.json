@@ -8,5 +8,7 @@
   {"id": "bt-e4", "group": "bte", "note": "rung 4 at 1:1 with crew weapons by establishment on both sides (FORCE_EST); not to be compared with bt-g", "rung": 4, "ratio": 1, "establishment": true},
   {"id": "bt-e4-2to1", "group": "bte", "note": "rung 4 at 2:1 with crew weapons by establishment on both sides (FORCE_EST); not to be compared with bt-g", "rung": 4, "ratio": 2, "establishment": true},
   {"id": "bt-e4-600", "group": "btlong", "note": "bt-e4 (1:1) for 600 s: is the attack slow or does it stop (a war does not feel the 60 - 85 s of gathering that 300 s charge)", "rung": 4, "ratio": 1, "durationS": 600, "establishment": true},
-  {"id": "bt-e4-2to1-600", "group": "btlong", "note": "bt-e4-2to1 for 600 s: is the attack slow or does it stop (a war does not feel the 60 - 85 s of gathering that 300 s charge)", "rung": 4, "ratio": 2, "durationS": 600, "establishment": true}
+  {"id": "bt-e4-2to1-600", "group": "btlong", "note": "bt-e4-2to1 for 600 s: is the attack slow or does it stop (a war does not feel the 60 - 85 s of gathering that 300 s charge)", "rung": 4, "ratio": 2, "durationS": 600, "establishment": true},
+  {"id": "bt-led", "group": "btled", "note": "the force plan leads both sides, five infantry groups and one of armour each on 3 km, 1:1: does an attack pay against a live reserve", "rung": 5, "ratio": 1, "durationS": 600, "establishment": true},
+  {"id": "bt-led-2to1", "group": "btled", "note": "the force plan leads both sides, the attacker 2:1 in all, against five infantry groups and one of armour on 3 km", "rung": 5, "ratio": 2, "durationS": 600, "establishment": true}
 ]

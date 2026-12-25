@@ -1,7 +1,8 @@
-import { bridgeVersion } from '../bridgeDamage';
+import { ledger } from '../bridgeLedger';
 import { exitPosts } from '../exitBlock';
 import { AXES } from '../sectorAxis';
 import { dist, type V2 } from '../vec';
+import { segDist } from '../works';
 import type { World } from '../world';
 import type { Area } from './contracts';
 
@@ -18,16 +19,29 @@ export const SIEGE_RING = {
   farRad: 2.1,
 } as const;
 
-/** The ways out of each capital, derived from the ground and the bridges alone (nothing to save). */
-const exits = new WeakMap<World, Map<number, { bridges: number; at: V2[] }>>();
+/**
+ * The ways out of each capital, derived from the ground and the bridges alone (nothing to save). They are read again by two
+ * events: a bridge they go over is cut, or one that was cut when they were read is open again (it may be the shorter way).
+ * Shells on a deck, charges, repairs under way and bridges elsewhere that fall change no way.
+ */
+interface Exits { readonly at: V2[]; readonly over: readonly number[]; readonly cut: readonly number[] }
+const exits = new WeakMap<World, Map<number, Exits>>();
 function exitsOf(world: World, enemy: number): V2[] {
   let mine = exits.get(world);
   if (!mine) exits.set(world, (mine = new Map()));
-  const bridges = bridgeVersion(world);
+  const { cut, sites } = ledger(world);
   let e = mine.get(enemy);
-  if (!e || e.bridges !== bridges) mine.set(enemy, (e = { bridges, at: exitPosts(world, enemy, AXES.capitalClearM).map((p) => ({ ...p.pos })) }));
+  if (!e || e.over.some((i) => cut[i]) || e.cut.some((i) => !cut[i])) {
+    const over = new Set<number>();
+    const seen = (way: readonly V2[]): void => { for (const s of sites) if (!cut[s.id] && !over.has(s.id) && goesOver(way, s)) over.add(s.id); };
+    const at = exitPosts(world, enemy, AXES.capitalClearM, seen).map((p) => ({ ...p.pos }));
+    mine.set(enemy, (e = { at, over: [...over], cut: sites.filter((s) => cut[s.id]).map((s) => s.id) }));
+  }
   return e.at;
 }
+/** Does the way pass within half a deck's length of the bridge's middle (a way over it goes through the middle)? */
+const goesOver = (way: readonly V2[], s: { readonly x: number; readonly z: number; readonly length: number }): boolean =>
+  way.some((p, i) => i > 0 && segDist(s, way[i - 1], p) <= s.length / 2);
 
 /** `from`: the direction from the capital toward the side that lays the siege (rad). */
 export function siegeRing(world: World, enemy: number, from: number, depthM: number): Area[] {

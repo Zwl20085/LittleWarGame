@@ -62,7 +62,7 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
     // The starting engineers are kept out of it (manual) so the test controls who is free.
     for (const u of w.units.values()) if (u.owner === 2 && u.def.id === 'engineer') u.manual = HOLD;
     const builder = w.spawnUnit(2, 'engineer', a);
-    assignJob(w, builder, { id: 987654 });
+    assignJob(builder, { id: 987654 });
     const res = startRoadJob(w, 2, a, b);
     expect(res.ok).toBe(true);
     if (!res.ok) return;

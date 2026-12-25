@@ -7,6 +7,8 @@ import { NEUTRAL, planStyle, thinkDirective } from '../src/sim/groups/doctrineIn
 import type { OpOption } from '../src/sim/groups/forcePlan';
 import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { SIEGE_RING, siegeRing } from '../src/sim/groups/siegeRing';
+import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
+import { ledger } from '../src/sim/bridgeLedger';
 import { exitPosts } from '../src/sim/exitBlock';
 import { AXES } from '../src/sim/sectorAxis';
 import { createMatch } from '../src/sim/sim';
@@ -106,5 +108,24 @@ describe('the ring of a siege', () => {
     expect(outs.length).toBeGreaterThan(0);
     expect(ring[0].a).toEqual(outs[0].pos);
     expect(siegeRing(w, 1, from, 150)).toEqual(ring);
+  });
+
+  it('is what the ground offers after every cut and repair of a bridge, wherever it lies', () => {
+    const w = make();
+    const l = ledger(w);
+    expect(l.sites.length).toBeGreaterThan(2);
+    const offered = (e: number): V2[] => exitPosts(w, e, AXES.capitalClearM).map((p) => p.pos);
+    const read = (e: number): V2[] => {
+      // (from two opposite sides: together they show every way out)
+      return [0, Math.PI].flatMap((from) => siegeRing(w, e, from, 150).map((r) => r.a));
+    };
+    const fresh = (e: number): V2[] => {
+      const c = w.hqPos(e);
+      return [0, Math.PI].flatMap((from) => offered(e).filter((p) => { const a = Math.atan2(p.z - c.z, p.x - c.x) - from; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > SIEGE_RING.ownWayRad; }).slice(0, SIEGE_RING.posts));
+    };
+    for (const i of [0, 1, 0, 2, 1, 2]) {
+      if (l.cut[i]) restoreCrossing(w, i); else cutCrossing(w, i);
+      for (const e of [0, 1]) for (const p of fresh(e)) expect(read(e)).toContainEqual(p);
+    }
   });
 });

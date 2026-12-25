@@ -66,7 +66,7 @@ describe('traced capital line', () => {
     expect(bays.some((b) => b.progress > 0)).toBe(true);
     for (const u of w.units.values()) {
       if (u.owner !== 0) continue;
-      const j = jobOf(w, u);
+      const j = jobOf(u);
       if (j !== null) expect(bays.some((b) => b.id === j)).toBe(false);
     }
     const open = bays.filter((b) => b.progress < 1);

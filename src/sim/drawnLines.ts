@@ -359,7 +359,7 @@ export function cancelDefenceLine(world: World, f: Faction, lineId: number): { p
   let p = line.escrowP;
   let m = line.escrowM;
   const working = new Set<number>();
-  for (const u of world.unitsOf(f.id)) { const j = jobOf(world, u); if (j !== null) working.add(j); }
+  for (const u of world.unitsOf(f.id)) { const j = jobOf(u); if (j !== null) working.add(j); }
   for (const s of plans.get(f)?.get(line.id) ?? []) {
     if (!s.started || s.fortId === null || s.lost) continue;
     const fort = world.forts.find((x) => x.id === s.fortId);
@@ -468,13 +468,13 @@ export function planDrawnLines(world: World, f: Faction): void {
       askLabour(world, [site]);
       // The line's own engineers stay on its open sites even when the site already has its two builders.
       if (isLabourSite(world, site)) hands++; // the rear's labour builds it (fortplans.labourStep)
-      for (const u of world.unitsOf(f.id)) if (jobOf(world, u) === site.id) hands++;
+      for (const u of world.unitsOf(f.id)) if (jobOf(u) === site.id) hands++;
     }
     for (const id of line.engineers) {
       const u = world.unitAlive(id);
-      if (!u || u.manual || u.routing || open.length === 0 || jobOf(world, u) !== null) continue;
+      if (!u || u.manual || u.routing || open.length === 0 || jobOf(u) !== null) continue;
       const site = open.reduce((b, x) => (dist(x.pos, u.pos) < dist(b.pos, u.pos) ? x : b));
-      assignJob(world, u, site, 'front', true);
+      assignJob(u, site);
       hands++;
     }
     line.sites = plan.length;

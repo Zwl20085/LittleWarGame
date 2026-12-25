@@ -82,8 +82,10 @@ const gun: Proposer = {
   by: 'fight.gun', kind: 'fight', live: true,
   propose: (c) => {
     const { world, u, target: t } = c;
-    if (!isGun(u) || c.passing || c.crossing || u.mounted) return null;
+    if (!isGun(u) || c.passing || c.crossing) return null;
     const g = proposeGun(world, u);
+    // (on its truck it fights nobody, but a trip to another post goes on: without this it hitched up, stopped, and got down again without end)
+    if (u.mounted && !(g?.kind === 'fight' && g.to)) return null;
     if (g) return g.kind === 'fight' ? { to: g.to, status: g.status, worth: g.worth, endsOn: ['taskChanged', 'broken'], targetId: g.targetId } : null;
     if (!t || (!c.inside && u.setup === 'packed')) return null;
     return { to: null, status: u.setup === 'set' ? 'status.firing' : 'status.settingUp', worth: 1, endsOn: ['taskChanged', 'broken'] };

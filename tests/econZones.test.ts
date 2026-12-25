@@ -46,7 +46,7 @@ function rich(w: World): void {
 function build(w: World, z: EconZone): void {
   const u = w.spawnUnit(0, 'engineer', { x: z.pos.x + 2, z: z.pos.z + 2 });
   w.spatial.rebuild(w.aliveUnits);
-  assignJob(w, u, z);
+  assignJob(u, z);
   for (let i = 0; i < 2000 && z.progress < 1; i++) {
     u.pos = { x: z.pos.x + 2, z: z.pos.z + 2 };
     expect(zoneStep(w, u, z.id)).toBe(true);

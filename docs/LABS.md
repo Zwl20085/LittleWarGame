@@ -229,6 +229,14 @@ run that wrote no results for a scenario ends with exit code 2. `LAB_BT_TRACK=1`
 result: every second, every living unit of both sides (id, class, owner, x past the line, z, hp %, state, fired, target's x,
 6.0 phase / role / act as an index into `trackKeys`); about 2 MB a seed, for the split of an attack by step.
 
+**The plan's own battle** (rung 5, key `led`): `bt-led` (1:1) and `bt-led-2to1`, 600 s, on the wide map (2800 x 3200 m). THE FORCE PLAN LEADS
+BOTH SIDES and no task is given by hand: East (five infantry groups by establishment, one of armour, one of guns, `FORCE_LED`; a trench
+line of 3 km) is told `defend` and keeps the reserve its plan keeps; West has the same (x ratio) and chooses its place itself. For what an
+attack costs against a live reserve and what counter-attacks do; not comparable with the cells above, `held` is over the whole line.
+`plans` in results.json: both plans' operation, break-in, counter and groups (a row where they changed and every 5 s), the worth lost and
+who stands past the line; `tanks`: tank-seconds with an enemy in range and how many of them without own rifles within 200 m, by row and
+phase. One run takes about 50 s at 1:1 and 70 s at 2:1 on a busy machine: over the 30 s budget, so run it with `--nocheck`.
+
 HOW A CHANGE IS JUDGED in the drill: on the four establishment cells (bt-e3, bt-e4 and both at 2:1), 12 seeds each, paired by
 seed against the base state: the mean difference with its standard error for ground held, attackers lost and defenders
 lost, plus break-throughs. Clear = more than two errors better in one of them and none clearly worse; a mean of 12 seeds

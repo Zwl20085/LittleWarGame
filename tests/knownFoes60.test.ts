@@ -184,4 +184,23 @@ describe('the line at contact', () => {
     blind();
     for (let i = 0; i < 20; i++) expect(go(s.mid.x + 100)).toBe(met);
   });
+
+  it('with the enemy at the line it goes back to our foremost man once he stands, not to one who is still coming up or moving in the fight', () => {
+    const mine = line(1700);
+    look();
+    const s = at(600);
+    const foe = body(1, { x: s.mid.x + 40, z: s.mid.z }, 3);
+    see(foe);
+    shift(mine, s.mid.x - 300 - mine[2].pos.x);
+    const go = (on: boolean): void => { for (const u of mine) u.moving = on; };
+    go(true);
+    for (let i = 0; i < 3; i++) { look(); expect(at(600).shiftM).toBe(0); }
+    // (one stands far behind while others are ahead of him on the move: he is not where the line is)
+    mine.filter((u) => u.pos.x < s.mid.x - 310).forEach((u) => { u.moving = false; });
+    look();
+    expect(at(600).shiftM).toBe(0);
+    go(false);
+    look();
+    expect(at(600).shiftM).toBeLessThan(-200);
+  });
 });

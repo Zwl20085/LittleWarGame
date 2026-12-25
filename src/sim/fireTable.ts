@@ -61,6 +61,9 @@ export const FIRE = {
   minLineM: 25,
   /** The group stays the player's this long after his last mission (s; owner default 8). */
   playerS: 60,
+  /** How long the player's barrage waits for guns that walk into range: their way at this pace (m/s: by hand, across country) and this long to set up (s). */
+  walkMps: 1,
+  setUpS: 60,
   /** A finished mission stays on the board this long for the map (s). */
   keepS: 6,
   /** DEFENSIVE: a line this wide and half this deep across the way of the mass, moved ahead by flightS x its closing speed; a level-1 mass counts within nearM of the stand line. Repeated while the record stands; at a mass nobody sees (map fire), below level 3, only after defRestS, so that a standing contact does not keep the group from everything else. */

@@ -5,6 +5,7 @@ import { applySetAutoCommand } from '../src/sim/commands/auto';
 import { applySetDirective } from '../src/sim/commands/directive';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { applyGroupTask, playerTasksOf } from '../src/sim/commands/groups';
+import { barrageForecast, type BarrageForecast } from '../src/sim/fireMission';
 import { groupById, groupOf, groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { type BattleGroup } from '../src/sim/groups/contracts';
 import { leading, nameDirective } from '../src/sim/groups/directiveName';
@@ -106,6 +107,30 @@ describe('orders to an artillery group', () => {
     run(400, () => { still(); return there(); });
     expect([there(), ['ready', 'engaged'].includes(g.state)]).toEqual([true, true]);
     for (const u of guns) expect(dist(u.pos, p)).toBeLessThanOrEqual(u.primary!.range);
+  }, 120_000);
+  it('a barrage out of range: the guns go where they can fire it, or it is refused at once, and the drawing tool says which before the order', () => {
+    const guns = body('howitzer', 1500, 1500, 4);
+    look();
+    run(5);
+    const range = guns[0].primary!.range;
+    const at = (x: number) => ({ type: 'orderBarrage' as const, a: { x, z: 1500 }, b: { x: x + 30, z: 1500 }, halfW: 30 });
+    const forecast = (x: number): BarrageForecast => barrageForecast(w, f, { a: { x, z: 1500 }, b: { x: x + 30, z: 1500 }, halfW: 30 });
+    const far = 1500 + range * 1.3;
+    expect([forecast(far).inRange, forecast(far).reach]).toEqual([0, true]);
+    expect(applyDrawn(match, f, at(far))).toEqual({ ok: true });
+    run(500, () => f.command.fire!.missions.some((m) => m.kind === 'player' && m.fired > 0));
+    expect(f.command.fire!.missions.find((m) => m.kind === 'player')!.fired).toBeGreaterThan(0);
+    // (his troops stand on all the ground it could be fired from)
+    for (let x = 5050; x <= 5650; x += 150) for (let z = 900; z <= 2100; z += 150) put(1, 'infantry', { x, z });
+    run(3);
+    expect(forecast(5700).reach).toBe(false);
+    expect(applyDrawn(match, f, at(5700))).toEqual({ ok: false, reason: 'OUT_OF_RANGE' });
+    // (an accepted one that cannot be fired any more says so)
+    run(200, () => f.command.fire!.missions.every((m) => m.state !== 'firing'));
+    expect(applyDrawn(match, f, at(far + 250))).toEqual({ ok: true });
+    kill(guns);
+    run(400, () => logged('log.barrageDropped'));
+    expect(logged('log.barrageDropped')).toBe(true);
   }, 120_000);
   it('a firing area is on the map: slid in from the border, its objective still in range', () => {
     const task = { kind: 'hold' as const, area: { a: { x: 300, z: 1000 }, b: { x: 300, z: 2000 }, depthM: 100 }, facing: 0 };
@@ -237,11 +262,11 @@ it('auto engineering off: the engineers go to the sites the player ordered and t
   const near = site(1520);
   f.autoEngineering = false;
   dealEngineers(w, f);
-  expect(jobOf(w, e)).toBeNull();
+  expect(jobOf(e)).toBeNull();
   const his = site(1560);
   orderSite(f, his.id);
   dealEngineers(w, f);
-  expect(jobOf(w, e)).toBe(his.id);
+  expect(jobOf(e)).toBe(his.id);
   his.progress = 1;
   dealEngineers(w, f);
   expect(f.groups!.ordered![his.id]).toBeUndefined();
@@ -250,7 +275,7 @@ it('auto engineering off: the engineers go to the sites the player ordered and t
   const e2 = put(0, 'engineer', { x: 1510, z: 1500 });
   e2.order6 = { ...e.order6! };
   dealEngineers(w, f);
-  expect(jobOf(w, e2)).toBe(near.id);
+  expect(jobOf(e2)).toBe(near.id);
 });
 
 it('what the panels show reaches the mirror of the browser: members in place, the stretch, under whose order a unit stands', () => {

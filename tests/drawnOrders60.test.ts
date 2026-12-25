@@ -228,7 +228,7 @@ describe('drawn defence line: the works order', () => {
     expect(forts.some((x) => x.kind === 'pillbox')).toBe(true);
     expect(forts.some((x) => x.kind === 'trench')).toBe(true);
     expect(l.state).toBe('building');
-    expect(engs.filter((u) => jobOf(w, u) !== null).length).toBeGreaterThan(0);
+    expect(engs.filter((u) => jobOf(u) !== null).length).toBeGreaterThan(0);
     expect(l.escrowP).toBeLessThan(lay.costP);
     // The works get built: the order follows and ends done.
     for (let i = 0; i < 40 && l.state !== 'done'; i++) {
@@ -272,7 +272,7 @@ describe('drawn defence line: the works order', () => {
     fails({ type: 'assignLineEngineers', lineId: l.id, unitIds: 'all' }, 'BAD_VALUE');
     w.tick += w.tickHz * 5;
     works(f);
-    expect(jobOf(w, far)).not.toBeNull();
+    expect(jobOf(far)).not.toBeNull();
   });
 
   it('without engineers the order says so', () => {

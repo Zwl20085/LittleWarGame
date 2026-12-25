@@ -241,7 +241,7 @@ describe('6.0 unitAction: works', () => {
     const fort = work(f, 0, 'trench', at(f, 90), 0);
     if (id === 'engineer') {
       fort.progress = 0;
-      assignJob(f.world, u, fort, 'rear', true);
+      assignJob(u, fort);
       give(u, 'standBy', disc(at(f, -100), 30));
     } else {
       fort.kind = 'pillbox';

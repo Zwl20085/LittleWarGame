@@ -142,7 +142,7 @@ function assignWorkers(world: World, fort: Fort, o: Order): void {
       if (!fit(u, fort) || o.workers.includes(u.id) || onTransportJob(world, u) || onRepairDuty(world, u)) continue;
       // One owner (engineerDuty.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
       if (!o.hands.includes(u.id) && !freeForWorks(u)) continue;
-      const d = dist(u.pos, fort.pos) + (o.hands.includes(u.id) ? 0 : 1e6) + (jobOf(world, u) !== null ? 1e5 : 0);
+      const d = dist(u.pos, fort.pos) + (o.hands.includes(u.id) ? 0 : 1e6) + (jobOf(u) !== null ? 1e5 : 0);
       if (d < bd) { bd = d; best = u; }
     }
     if (!best) break;

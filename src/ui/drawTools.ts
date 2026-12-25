@@ -541,7 +541,7 @@ export class DrawTools {
       lines.map((l) => [l.id, l.state, l.reason, l.built, l.sites, l.engineers.length]),
       axes.map((a) => [a.id, a.state, a.reason, a.force.length]),
       fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto,
-      tool === 'barrage' && this.forecast ? [this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
+      tool === 'barrage' && this.forecast ? [this.forecast.reach, this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
     ]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
@@ -604,6 +604,7 @@ export class DrawTools {
     const c = this.forecast;
     if (!c) return [h('div', { class: 'small' }, t('draw.hintBarrage'))];
     if (c.guns === 0) return [h('div', { class: 'small draw-warn' }, t('fail.NO_GUNS'))];
+    if (!c.reach) return [h('div', { class: 'small draw-warn' }, t('fail.OUT_OF_RANGE'))];
     return [
       h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t('draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
       h('div', { class: 'row small num' }, t('draw.fireRounds', { n: c.rounds, sp: c.sp.toFixed(1) })),

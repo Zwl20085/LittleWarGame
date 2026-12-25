@@ -1,4 +1,4 @@
-import { endWorks, holdWorks, onWorksRelease, worksOf } from './worksHold';
+import { endWorks, holdWorks, onWorksRelease } from './worksHold';
 import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { addSuppression, applyDamage } from './damage';
@@ -16,7 +16,7 @@ import type { Faction, Fort, FortKind, Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
-import { FIELDWORKS_TABLE, type EngineerJobClass } from './fieldworksTable';
+import { FIELDWORKS_TABLE } from './fieldworksTable';
 import { trenchProtection } from './trenchSlots';
 import { isBuiltIn, repairable } from './beltTable';
 import { builtInWeapon } from './beltWorks';
@@ -40,8 +40,6 @@ export const STRUCT = {
   rearStandM: 7.5,
   /** Nobody starts or works a site with a known armed enemy this close. */
   noBuildEnemyM: 150,
-  /** A builder assignment lapses unless the planner renews it within this. */
-  jobSeconds: 30,
   /** Holding troops look for a building every this many seconds; a claim on one lasts this long. */
   claimSeconds: 60,
   /** A site needs this much clear ground: no building raster cell, no water, no other work. */
@@ -267,7 +265,7 @@ export function updateStructureGarrison(world: World, u: Unit): void {
     return;
   }
   // Builders keep building (an engineer at a finished pillbox next door must not move in).
-  if (u.moving || u.mounted || jobOf(world, u) !== null) return;
+  if (u.moving || u.mounted || jobOf(u) !== null) return;
   for (const fort of structuresOf(world)) {
     if (fort.progress < 1 || isBuiltIn(fort) || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
     if (fort.owner !== u.owner) {
@@ -453,31 +451,22 @@ function completeStructure(world: World, fort: Fort): void {
 
 // ---------------------------------------------------------------- jobs and claims
 
-interface Job { readonly fortId: number; readonly until: number; readonly rank: number; readonly sent?: boolean }
-
-/** Builder assignments made by the planners (fortplans.ts), renewed every HQ think. */
-const jobs = new WeakMap<Unit, Job>();
-
 /**
- * Assign a builder to a site: a work (fort) or — 3.0 — an economic zone (ids are world-unique).
- * 5.1: `cls` is the job's priority class (FIELDWORKS_TABLE.engineerRank; default rear work).
+ * Who works on which site: a work (fort) or an economic zone (ids are world-unique). A job belongs to the ground, not to the
+ * order its engineer's group has at the moment, and it has no clock: it ends when the work is done or gone, when the enemy
+ * is too near (`jobStep`), when its ground is given up or the engineer breaks (groups/groupWorks.ts), or when somebody else takes
+ * the engineer: a crossing, a breach, the player.
  */
-export function assignJob(world: World, u: Unit, site: { readonly id: number }, cls: EngineerJobClass = 'rear', sent = false): void {
-  jobs.set(u, { fortId: site.id, until: world.time + STRUCT.jobSeconds, rank: FIELDWORKS_TABLE.engineerRank[cls], sent });
-  // One owner per unit (engineerDuty.ts): a free engineer on a works job is held as `works` (rifle squads that dig stay their battle group's).
-  if (u.def.id === 'engineer') holdWorks(u, 'works', world.time + STRUCT.jobSeconds);
+const jobs = new WeakMap<Unit, number>();
+
+export function assignJob(u: Unit, site: { readonly id: number }): void {
+  jobs.set(u, site.id);
+  holdWorks(u, 'works', Infinity); // (one owner per unit: worksHold.ts)
 }
 onWorksRelease((u: Unit) => { jobs.delete(u); });
 
-/** Current (unexpired) job site id of a unit, or null. */
-export function jobOf(world: World, u: Unit): number | null {
-  const j = jobs.get(u);
-  if (!j || world.time > j.until) return null;
-  return j.fortId;
-}
-
-/** Was the unit sent to its job from outside its group's area (groups/groupWorks.ts: a work of the player's, or one in nobody's area)? */
-export const jobSent = (u: Unit): boolean => jobs.get(u)?.sent === true;
+/** The site a unit works on, or null. */
+export const jobOf = (u: Unit): number | null => jobs.get(u) ?? null;
 
 export function dropJob(u: Unit): void {
   jobs.delete(u);
@@ -547,25 +536,17 @@ function work(world: World, u: Unit, fort: Fort): boolean {
 
 /**
  * One step on the unit's job (assignJob): walk there, build, dig. False, and the job is dropped, when it is finished, gone,
- * too near the enemy, or not for this unit (`may`).
+ * or too near the enemy.
  */
-export function jobStep(world: World, u: Unit, may: (fort: Fort) => boolean): boolean {
-  const id = jobOf(world, u);
+export function jobStep(world: World, u: Unit): boolean {
+  const id = jobOf(u);
   if (id === null) return false;
   const fort = world.fortById(id);
   // 3.0: an economic-zone job (econZones.ts).
   if (!fort ? zoneStep(world, u, id)
-    : needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && may(fort) && work(world, u, fort)) return true;
+    : needsWork(fort) && !enemyNear(world, u.owner, fort.pos, noBuildEnemyMFor(world, fort, STRUCT.noBuildEnemyM)) && !underFire(world, u, fort) && work(world, u, fort)) return true;
   dropJob(u);
   return false;
-}
-
-/** The job goes on for another STRUCT.jobSeconds (it is being worked on). */
-export function renewJob(world: World, u: Unit): void {
-  const j = jobs.get(u);
-  if (!j || world.time > j.until) return;
-  jobs.set(u, { ...j, until: world.time + STRUCT.jobSeconds });
-  if (worksOf(u) === 'works') holdWorks(u, 'works', world.time + STRUCT.jobSeconds);
 }
 
 /**

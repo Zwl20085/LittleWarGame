@@ -14,6 +14,8 @@ import { known, numberOf, obj, type Obj } from '../core/parse';
  *      no reserve
  *   2  + trenches under the defender's line      3  + the defender's mortar and howitzers
  *   4  + the defender's line is free to move, with a local reserve
+ *   5  the force plan leads both sides: five infantry groups and one of armour to defend 3 km, the attacker the same
+ *      (x ratio), nothing given by hand (`led`)
  * Every layer can also be set by itself in a scenario (the keys below), for the experiment that proves a cause.
  */
 export interface Layers {
@@ -28,12 +30,15 @@ export interface Layers {
   readonly gather: boolean;
   /** The wide map with both sides' neighbours on both flanks, at 1:1. */
   readonly neighbours: boolean;
+  /** THE FORCE PLAN LEADS BOTH SIDES on the wide map: no task is given by hand. West chooses its place itself, East is told to defend (a player's directive) and keeps the reserve its plan keeps. */
+  readonly led: boolean;
 }
 export const RUNGS: Readonly<Record<number, Layers>> = {
-  1: { trenches: false, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false },
-  2: { trenches: true, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false },
-  3: { trenches: true, defArty: true, defLive: false, defReserve: false, gather: false, neighbours: false },
-  4: { trenches: true, defArty: true, defLive: true, defReserve: true, gather: false, neighbours: false },
+  1: { trenches: false, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
+  2: { trenches: true, defArty: false, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
+  3: { trenches: true, defArty: true, defLive: false, defReserve: false, gather: false, neighbours: false, led: false },
+  4: { trenches: true, defArty: true, defLive: true, defReserve: true, gather: false, neighbours: false, led: false },
+  5: { trenches: true, defArty: true, defLive: true, defReserve: true, gather: true, neighbours: false, led: true },
 };
 
 export interface Scenario extends BaseScenario, Layers {
@@ -71,21 +76,30 @@ export const FORCE_EST = {
   flank: { infantry: 18, mg: 4, mortar: 4, at_gun: 4, engineer: 2, howitzer: 1, light_tank: 2 },
 } as const;
 
+/** Rung 5 (`led`): one side of the wide map at 1:1, five infantry groups by establishment, one group of armour, one of guns. */
+export const FORCE_LED = {
+  foot: { infantry: 45, mg: 10, mortar: 10, at_gun: 10, engineer: 5 },
+  tanks: { light_tank: 4, medium_tank: 2 },
+  guns: { howitzer: 4 },
+  /** Infantry groups that begin on the line; the others begin at the places behind it. */
+  onLine: 4, groups: 5,
+} as const;
+
 /** Broke through: the ground held (third foremost infantry squad) is this far past the defender's line at the end (the deep objective of the drill). */
 export const BROKE_M = 650;
 
-const KEYS = new Set([...BASE_KEYS, 'establishment', 'counter', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours']);
+const KEYS = new Set([...BASE_KEYS, 'establishment', 'counter', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours', 'led']);
 
 export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Scenario {
   const o: Obj = obj(raw, 'scenario');
   const base = baseOf({ budgetS: 30, ...o }, 'breakthrough', group);
   known(o, KEYS, base.id);
-  const rung = numberOf(o, 'rung', 1, 1, 4, base.id);
+  const rung = numberOf(o, 'rung', 1, 1, 5, base.id);
   const r = RUNGS[rung];
-  if (!r) throw new Error(`${base.id}.rung: 1 to 4`);
+  if (!r) throw new Error(`${base.id}.rung: 1 to 5`);
   const flag = (k: keyof Layers): boolean => (o[k] === undefined ? (r[k] as boolean) : o[k] === true);
   return {
     ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 900, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true, counter: process.env.LAB_BT_COUNTER ? process.env.LAB_BT_COUNTER === '1' : o.counter === true,
-    trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'),
+    trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'), led: flag('led'),
   };
 }

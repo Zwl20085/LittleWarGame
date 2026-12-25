@@ -128,7 +128,7 @@ function assignWorkers(world: World): void {
       if (onTransportJob(world, u) || onRepairDuty(world, u)) continue;
       if (!freeForWorks(u)) continue; // one owner (engineerDuty.ts): only a free engineer
       const d = dist(u.pos, fort.pos);
-      if (jobOf(world, u) !== null) {
+      if (jobOf(u) !== null) {
         if (d < busyD) { busyD = d; busy = u; }
       } else if (d < bd) { bd = d; best = u; }
     }

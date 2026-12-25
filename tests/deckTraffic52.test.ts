@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { columnMul } from '../src/sim/column';
 import { DECK_LANE, spanOf } from '../src/sim/deckGeom';
 import { laneTick } from '../src/sim/deckLane';
-import { DECK_TRAFFIC, DECK_TRAFFIC_AB, twoWay } from '../src/sim/deckTraffic';
+import { DECK_TRAFFIC, DECK_TRAFFIC_AB, decksBy, twoWay } from '../src/sim/deckTraffic';
 import { fordDecks } from '../src/sim/fordDecks';
 import { moveTo } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
@@ -134,4 +134,17 @@ describe('5.2 deck traffic', () => {
     expect(overWater(f!, p, f!.length / 2).some((x) => Math.abs(across(f!, x) - 5) < 1e-6)).toBe(true);
     expect(overWater(f!, q, f!.length / 2).some((x) => Math.abs(across(f!, x) + 5) < 1e-6)).toBe(true);
   });
+});
+
+it('the fords near a unit are found by cell as by asking every one, in the same order', () => {
+  const u = goer('infantry', b, -30);
+  const fords = fordDecks(w);
+  expect(fords.length).toBeGreaterThan(1);
+  for (const d of fords) {
+    const r = d.length / 2 + DECK_TRAFFIC.approachM;
+    for (let k = 0; k < 16; k++) for (const m of [0, r - 0.1, r + 0.1]) {
+      u.pos = { x: d.x + Math.cos((k * Math.PI) / 8) * m, z: d.z + Math.sin((k * Math.PI) / 8) * m };
+      expect(decksBy(w, u, [])).toEqual(fords.filter((q) => dist(u.pos, q) <= q.length / 2 + DECK_TRAFFIC.approachM));
+    }
+  }
 });

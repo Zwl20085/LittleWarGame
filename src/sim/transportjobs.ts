@@ -280,7 +280,7 @@ function assignWorkers(world: World): void {
     for (const u of world.aliveUnits) {
       if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
       // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
-      if (jobOf(world, u) !== null || !freeForWorks(u)) continue;
+      if (jobOf(u) !== null || !freeForWorks(u)) continue;
       const d = dist(u.pos, at);
       if (d < bd) { bd = d; best = u; }
     }
@@ -345,7 +345,7 @@ export function freeEngineer(world: World, f: number): boolean {
   if (!st) return false;
   const busy = new Set(st.jobs.map((j) => j.worker));
   for (const u of world.aliveUnits) {
-    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(world, u) === null) return true;
+    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(u) === null) return true;
   }
   return false;
 }
