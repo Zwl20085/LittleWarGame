@@ -565,6 +565,23 @@ AT gun 16 / 8. Fights with both sides firing: 68 / 34, lasting 70 / 83 s, 7.1 / 
 equal class by class. So: fewer contacts, not shorter ones and not weaker fire; and a third of the howitzer time (54k / 16k unit-seconds), of
 which 78 / 41 % has an enemy in range.
 
+### Result: the go waits for the guns, and howitzers that stay on tow (6.0 battle groups)
+
+2 sides, 900 s, seeds 3, 7, 11, 13, sums. Base = the tree before both. "On tow" = a howitzer on its way to a battery's post keeps its
+truck until an enemy is 170 m near (else 450 m).
+
+| | kills | howitzer kills | mortar kills | share of both | gun-seconds firing |
+|---|---|---|---|---|---|
+| base | 438 | 111 | 2 | 25.8 % | 695 |
+| on tow + wait (`FIRE_AB.awaitGuns`) | 372 | 70 | 8 | 21.0 % | 448 |
+| on tow, no wait | 432 | 56 | 5 | 14.1 % | 367 |
+| neither (ships) | 387 | 112 | 0 | 28.9 % | 665 |
+
+On tow cost howitzer kills in every seed (15 / 37, 9 / 13, 4 / 15, 28 / 47): the guns drive past what they could fire at. Taken out.
+The wait ships off: no preparation opened in any war (no target in sight and in range when the attack stood ready; it forms up 500-1000 m
+from its objective, a howitzer reaches 560 m), attacks only went later. It was not measured without "on tow". The totals of one seed
+move a lot between forms (seed 7: 96 / 54 kills), so differences in all kills prove nothing here.
+
 ## The one long run
 
 `npm run release:check` is the only long run and is for the last check before a release. No lab

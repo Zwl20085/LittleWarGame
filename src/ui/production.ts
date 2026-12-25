@@ -161,7 +161,7 @@ export class ProductionBar {
         state = t('prod.pause');
         cls = 'paused';
       } else if (order) {
-        state = order.blocked ? t('prod.blocked') : t('prod.building', { p: Math.floor((1 - order.remaining / order.total) * 100) });
+        state = order.besieged ? t('prod.besieged') : order.blocked ? t('prod.blocked') : t('prod.building', { p: Math.floor((1 - order.remaining / order.total) * 100) });
         cls = 'building';
       } else if (f.protectedOrder?.unitId === id) {
         state = t('prod.protecting', { unit: unitShortName(id) });

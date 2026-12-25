@@ -43,6 +43,9 @@ export class GroupsPanel {
     this.guard = new PressGuard(this.el);
   }
 
+  /** The group just opened is to be scrolled to the top of the list at the next drawing (its buttons and facts are below its row). */
+  private reveal = false;
+
   /** Groups seen with a commander (so that 'no commander' is said only of a group that lost one). */
   private readonly led = new Set<number>();
 
@@ -56,6 +59,7 @@ export class GroupsPanel {
     for (const id of g.members) sel.add(id);
     this.ctx.renderer.rig.lookAt(g.centre.x, g.centre.z);
     this.sig = '';
+    this.reveal = true;
   }
 
   /** The player's groups in the order of the list (his own commands first, then by task): the number keys count along it. */
@@ -124,6 +128,11 @@ export class GroupsPanel {
         h('span', { class: 'grp-fold' }, shown ? '▾' : '▸'), h('span', { class: 'grp-sec-name' }, t(key === 'own' ? 'group.sec.own' : `group.task.${key}`)), h('span', { class: 'num draw-n' }, String(list.length))));
       if (!shown) continue;
       for (const g of list) this.row(g, picking);
+    }
+    if (this.reveal) {
+      this.reveal = false;
+      const at = this.el.querySelector<HTMLElement>('.grp-row.on');
+      if (at) this.el.scrollTop += at.getBoundingClientRect().top - this.el.getBoundingClientRect().top;
     }
   }
 

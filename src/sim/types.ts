@@ -368,6 +368,8 @@ export interface ProductionOrder {
   readonly costP: number;
   readonly costM: number;
   blocked: boolean;
+  /** Finished, and held back because the capital is besieged (production.ts). */
+  besieged?: boolean;
   /** Where the finished unit rolls out (its production place). */
   readonly spawn: V2;
   /** 2.2: production place (Place.id) whose queue and slot this order occupies. */
@@ -458,6 +460,9 @@ export interface Faction {
   autoResearch: boolean;
   /** 3.0.1: the engineers lay road links / repair rail on their own for the player too (transportjobs.thinkTransport). */
   autoEngineering: boolean;
+  /** Nothing rolls out of the capital: an enemy in the town or a superior army around it (production.ts, once a second); `outerSiege`: by the second rule. */
+  besieged?: boolean;
+  outerSiege?: boolean;
   /** 3.0.1: the doctrine AI picks the player's directive while no manual directive is in force (directive.chooseDirective). */
   autoCommand: boolean;
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */

@@ -295,7 +295,8 @@ export function preparationOf(world: World, id: number): 'none' | 'firing' | 'ov
   if (!g?.task || !f || !b) return 'none';
   const n = b.prepared?.[g.task.id];
   if (n === undefined) {
-    const soon = held(g) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0) && defended(world, f, g);
+    // (without the wait for the guns only an attack that stands is held, for the one look at it)
+    const soon = (FIRE_AB.awaitGuns ? held(g) : stands(f, g)) && FIRE_AB.on && FIRE_AB.preparation && hqFires(world, b) && !supplyBinds(f) && b.batteries.some((t) => t.supports === id && t.guns.length > 0) && defended(world, f, g);
     return soon ? 'firing' : 'none';
   }
   const m = missionOf(b, n);
@@ -336,6 +337,12 @@ export function proposeGun(world: World, u: Unit): Proposal | null {
   // (the player's barrage out of reach: fireMission.deal has laid a post from which this battery can fire it)
   const task = groupOf(world, u)?.task;
   if (away && task && !inArea(t.post!, task.area) && b.missions.some((x) => x.kind === 'player' && x.state === 'waiting')) return { kind: 'orders', by: 'groupFires.player', to: seat, targetId: null, worth: 1, endsOn: ['arrived', 'taskChanged'], status: 'status.positioning' };
+  // (an order of the player's comes before targets of opportunity: at a front there is always one. Where no way leads there, it fires)
+  const his = task?.byPlayer ? unitTaskOf(world, u.id) : null;
+  if (his && !inArea(u.pos, his.area) && (u.act6?.lost.length ?? 0) <= 2 && (!seat || onTheWay(world, t, u))) {
+    const post = his.purpose === 'fireSupport' && seat !== null;
+    return { kind: post ? 'place' : 'march', by: 'groupFires.ordered', to: post ? seat : null, targetId: null, worth: 2, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.positioning' };
+  }
   selectTarget(world, u, null);
   if (u.targetId !== null) return { kind: 'fight', by: 'groupFires.target', to: null, targetId: u.targetId, worth: 1, endsOn: ['targetGone', 'taskChanged', 'shelled'], status: set ? 'status.firing' : 'status.settingUp' };
   const mineNow = unitTaskOf(world, u.id);

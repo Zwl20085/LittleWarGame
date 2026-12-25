@@ -170,13 +170,9 @@ export interface GroupExec {
   areaAt?: Area;
   /** Indirect weapons that reach the ground the group goes for from where they stand: they stay there and fire (id -> the place). */
   stay?: Record<number, V2>;
-  /** Outmatched is a fact of the moment: the phase it holds in front of and takes up again by itself when the same comparison turns. */
-  resume?: 'march' | 'gather' | 'approach' | 'assault';
   /** The last comparison: its side's fit value and the known enemy's on its strip (for traces). */
   own?: number;
   foe?: number;
-  /** Lanes moved sideways to the gap beside a strip too strong in front (m to the left of its direction; by the width of the strip it compares, once). */
-  side?: number;
   /** A holding line that cannot hold: seats lost, nothing to send, nowhere to go back to. */
   cannot?: boolean;
   /** By member id. */
@@ -320,7 +316,7 @@ const ANSWERS = new Set<GroupTask['kind']>([...HOLDING, 'reserve']);
  */
 const isThrough = (task: GroupTask): boolean => (task.kind === 'attack' || task.kind === 'exploit' || task.kind === 'breakout') && (task.echelon ?? 0) === 0;
 /** Its base of fire goes up while it gathers, and the objective is looked at first: the first echelon of an attack. */
-const basesFirst = (task: GroupTask): boolean => EXEC_RULES.baseFirst && EXEC_RULES.baseStands && EXEC_RULES.baseByReach && EXEC_RULES.baseBySight && task.kind === 'attack' && isThrough(task);
+const basesFirst = (task: GroupTask): boolean => EXEC_RULES.baseFirst && EXEC_RULES.baseStands && task.kind === 'attack' && isThrough(task);
 /** One lane of an assault through: the interval at which its kind does not hinder its neighbour (formationTable). */
 const laneM = (k: Kind): number => (k === 'tank' ? FORMATION.tank.lateralM : FORMATION.infantry.lateralM);
 /** How wide a group attacks (m): the lanes it fills, two squads deep. Follows from the force, not from the stretch. */
@@ -465,35 +461,27 @@ function frontAt(task: GroupTask, x: GroupExec): Area {
   const sign = (s.b.x - s.a.x) * -Math.sin(dir) + (s.b.z - s.a.z) * Math.cos(dir) >= 0 ? 1 : -1;
   const hx = (-Math.sin(dir) * sign * w) / 2;
   const hz = (Math.cos(dir) * sign * w) / 2;
-  // (moved to the gap beside: every point but the last, where it comes back on its objective)
-  const off = (x.wp ?? 0) < x.way!.length - 1 ? x.side ?? 0 : 0;
-  const q = { x: p.x - Math.sin(dir) * off, z: p.z + Math.cos(dir) * off };
-  return { a: { x: q.x - hx, z: q.z - hz }, b: { x: q.x + hx, z: q.z + hz }, depthM: GROUP_EXEC.areaMinM };
+  return { a: { x: p.x - hx, z: p.z - hz }, b: { x: p.x + hx, z: p.z + hz }, depthM: GROUP_EXEC.areaMinM };
 }
 
 /**
  * What faces a group's own lanes as far as its next point, against all of its side that goes in on that strip together (one ground behind
- * the lanes included): a strong effort of many groups is not beaten once per group by what stands on the whole axis. `side`: the strip
- * that far to the left.
+ * the lanes included): a strong effort of many groups is not beaten once per group by what stands on the whole axis.
  */
-function stripOdds(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, assaultIds: readonly number[], ac: V2, side: number): { own: number; foe: number } {
+function stripOdds(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, assaultIds: readonly number[], ac: V2): { own: number; foe: number } {
   const through = !!x.way && !!x.front;
-  const dir = x.dir ?? task.facing;
   const to = through ? x.way![Math.min(x.wp ?? 0, x.way!.length - 1)] : mid(task.area);
-  const last = !through || (x.wp ?? 0) >= x.way!.length - 1;
-  const end = { x: to.x - Math.sin(dir) * (last ? 0 : side), z: to.z + Math.cos(dir) * (last ? 0 : side) };
-  const from = { x: ac.x - Math.sin(dir) * (side - (x.side ?? 0)), z: ac.z + Math.cos(dir) * (side - (x.side ?? 0)) };
   const half = Math.max(through ? lengthOf(x.front!) / 2 : 0, GROUP_EXEC.areaMaxM);
-  const len = Math.max(1, dist(from, end));
-  const rear = { x: from.x - ((end.x - from.x) / len) * GROUP_EXEC.areaMaxM, z: from.z - ((end.z - from.z) / len) * GROUP_EXEC.areaMaxM };
+  const len = Math.max(1, dist(ac, to));
+  const rear = { x: ac.x - ((to.x - ac.x) / len) * GROUP_EXEC.areaMaxM, z: ac.z - ((to.z - ac.z) / len) * GROUP_EXEC.areaMaxM };
   const mine = assaultIds.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit ? m.value ?? 1 : 0); }, 0);
-  const seen = view.strength?.(g.owner, { a: rear, b: end, depthM: half });
-  return { own: Math.max(mine, seen?.own ?? 0), foe: seen ? seen.foe : view.enemyOn(g.owner, { a: from, b: end, depthM: half }, 0) };
+  const seen = view.strength?.(g.owner, { a: rear, b: to, depthM: half });
+  return { own: Math.max(mine, seen?.own ?? 0), foe: seen ? seen.foe : view.enemyOn(g.owner, { a: ac, b: to, depthM: half }, 0) };
 }
 
 /** The same before the assault: all of its side that stands with the body against what it meets there. */
 function bodyOdds(view: ExecView, g: BattleGroup, x: GroupExec, ids: readonly number[], c: V2): { own: number; foe: number } {
-  const seen = view.strength?.(g.owner, place(c, GROUP_EXEC.areaMaxM + (EXEC_RULES.resumes ? 0 : GROUP_EXEC.enemyClearM)));
+  const seen = view.strength?.(g.owner, place(c, GROUP_EXEC.areaMaxM + GROUP_EXEC.enemyClearM));
   const mine = ids.reduce((sum, id) => { const m = view.member(id); return sum + (m && m.fit && x.seats[id]?.kind === 'squad' ? m.value ?? 1 : 0); }, 0);
   return { own: Math.max(seen?.own ?? 0, mine), foe: seen ? seen.foe : view.enemyOn(g.owner, place(c, GROUP_EXEC.areaMaxM), 0) };
 }
@@ -512,45 +500,30 @@ function legDir(task: GroupTask, x: GroupExec): number {
  */
 function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, lanes?: V2 | null): void {
   const t = targetOf(x, task);
-  if (EXEC_RULES.baseByReach) {
-    // BY REACH: the strip lies where its shortest direct weapon reaches the nearest KNOWN enemy on the ground the group goes for (none
-    // known: the ground's middle), also when that is in front of the lanes: they go through the base.
-    const r = baseReach(view, x);
-    const dir = x.dir ?? task.facing;
-    const m = mid(t);
-    const e = view.enemyNearest?.(g.owner, lanes ?? x.start ?? m, t, 0) ?? null;
-    const near = e ? (m.x - e.x) * Math.cos(dir) + (m.z - e.z) * Math.sin(dir) : 0; // (how far short of the ground's middle he stands)
-    // (the share of the range to the strip's middle: nearer, 50 m from him for a machine gun, no crew settles)
-    let off = r > 0 ? r * GROUP_EXEC.baseRangeShare + near : GROUP_EXEC.enemyClearM;
-    // BY SIGHT within range: of the strips from there toward him, a seat's depth at a time, the farthest from which the most seats SEE a
-    // known enemy on the ground (a seat that sees nothing is no seat); none sees from any, or nothing is known: by range alone
-    if (EXEC_RULES.baseBySight && r > 0 && e && view.sees && task.kind !== 'pin') {
-      const seats = seatsOf(x).filter(([, st]) => st.role === 'base').map(([id, st]) => ({ id, st })).filter((q) => (view.member(q.id)?.rangeM ?? 0) > 0);
-      const s0 = stretchOf(t, task.facing);
-      let best = 0;
-      for (let o = off; o - near >= GROUP_EXEC.areaMinM; o -= GROUP_EXEC.areaMinM / 2) {
-        const strip = back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM);
-        const n = seats.filter((q) => sighted(view, x, task, q.id, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)))).length;
-        if (n > best) { best = n; off = o; }
-        if (n === seats.length) break;
-      }
-    }
-    // (a group that only pins stays out of the enemy's ground)
-    if (task.kind === 'pin') off = Math.max(off, t.depthM);
-    x.base = back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM);
-    return;
-  }
-  const room = x.start ? Math.max(0, dist(x.start, mid(t)) - t.depthM) : Infinity;
+  // BY REACH: the strip lies where its shortest direct weapon reaches the nearest KNOWN enemy on the ground the group goes for (none
+  // known: the ground's middle), also when that is in front of the lanes: they go through the base.
   const r = baseReach(view, x);
-  let off = Math.min(r > 0 ? Math.max(0, r * GROUP_EXEC.baseRangeShare - GROUP_EXEC.areaMinM) : GROUP_EXEC.enemyClearM, room);
+  const dir = x.dir ?? task.facing;
+  const m = mid(t);
+  const e = view.enemyNearest?.(g.owner, lanes ?? x.start ?? m, t, 0) ?? null;
+  const near = e ? (m.x - e.x) * Math.cos(dir) + (m.z - e.z) * Math.sin(dir) : 0; // (how far short of the ground's middle he stands)
+  // (the share of the range to the strip's middle: nearer, 50 m from him for a machine gun, no crew settles)
+  let off = r > 0 ? r * GROUP_EXEC.baseRangeShare + near : GROUP_EXEC.enemyClearM;
+  // BY SIGHT within range: of the strips from there toward him, a seat's depth at a time, the farthest from which the most seats SEE a
+  // known enemy on the ground (a seat that sees nothing is no seat); none sees from any, or nothing is known: by range alone
+  if (r > 0 && e && view.sees && task.kind !== 'pin') {
+    const seats = seatsOf(x).filter(([, st]) => st.role === 'base').map(([id, st]) => ({ id, st })).filter((q) => (view.member(q.id)?.rangeM ?? 0) > 0);
+    const s0 = stretchOf(t, task.facing);
+    let best = 0;
+    for (let o = off; o - near >= GROUP_EXEC.areaMinM; o -= GROUP_EXEC.areaMinM / 2) {
+      const strip = back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM);
+      const n = seats.filter((q) => sighted(view, x, task, q.id, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)))).length;
+      if (n > best) { best = n; off = o; }
+      if (n === seats.length) break;
+    }
+  }
   // (a group that only pins stays out of the enemy's ground)
   if (task.kind === 'pin') off = Math.max(off, t.depthM);
-  const dir = x.dir ?? task.facing;
-  if (lanes) {
-    const m = mid(t);
-    const ahead = (m.x - lanes.x) * Math.cos(dir) + (m.z - lanes.z) * Math.sin(dir); // from the lanes to the ground, along the way
-    off = Math.max(off, ahead + GROUP_EXEC.areaMinM);
-  }
   x.base = back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM);
 }
 
@@ -579,9 +552,8 @@ function areaFor(seat: Seat, task: GroupTask, x: GroupExec, reach: number, aim?:
     // (the assault's own reserve clears what the lanes left behind them)
     if (seat.role === 'reserve' && seat.kind === 'squad' && x.hunt) return { area: place(x.hunt, GROUP_EXEC.areaMinM), role: 'reserve', purpose: 'take' };
     if (seat.role === 'base') return { area: laneArea(x.baseOld && seat.lane % 2 === 1 ? x.baseOld : x.base!, task.facing, seat.lane, seat.of, 0, GROUP_EXEC.areaMinM, 3), ...same };
-    // (an indirect weapon stays where it gathered when it reaches the objective from there, else it goes with the base)
-    if (seat.kind === 'indirect' && EXEC_RULES.baseByReach) return { area: back({ ...stretchOf(targetOf(x, task), task.facing), depthM: GROUP_EXEC.areaMinM }, x.dir ?? task.facing, Math.max(0, reach * GROUP_EXEC.baseRangeShare - GROUP_EXEC.areaMinM), GROUP_EXEC.areaMinM), ...same };
-    if (seat.kind === 'indirect') return { area: x.assembly && dist(mid(x.assembly), mid(task.area)) <= reach ? x.assembly : back(x.base!, task.facing, GROUP_EXEC.backStepM, GROUP_EXEC.areaMaxM), ...same };
+    // (an indirect weapon that does not reach from where it stood goes to where its range reaches the ground the group goes for)
+    if (seat.kind === 'indirect') return { area: back({ ...stretchOf(targetOf(x, task), task.facing), depthM: GROUP_EXEC.areaMinM }, x.dir ?? task.facing, Math.max(0, reach * GROUP_EXEC.baseRangeShare - GROUP_EXEC.areaMinM), GROUP_EXEC.areaMinM), ...same };
     if (seat.role === 'work' || (seat.role === 'reserve' && seat.kind === 'squad')) return { area: x.base!, ...same };
     return { area: x.assembly ?? back(x.base!, task.facing, GROUP_EXEC.rearBackM), ...same };
   }
@@ -641,7 +613,7 @@ export const EXEC_STATS: Record<string, number> = {};
 function issue(view: ExecView, g: BattleGroup, x: GroupExec, cause = 'event'): void {
   const task = g.task!;
   const reach = Math.max(0, ...seatsOf(x).filter(([, s]) => s.kind === 'indirect').map(([id]) => view.member(id)?.rangeM ?? 0));
-  const going = EXEC_RULES.baseByReach && (task.kind === 'attack' || task.kind === 'exploit') && (x.phase === 'gather' || x.phase === 'assault');
+  const going = (task.kind === 'attack' || task.kind === 'exploit') && (x.phase === 'gather' || x.phase === 'assault');
   if (!going) delete x.stay;
   for (const [id, seat] of seatsOf(x)) {
     if (going && seat.kind === 'indirect') {
@@ -927,34 +899,11 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     const v = bodyOdds(view, g, x, withIds, c);
     x.own = v.own; x.foe = v.foe;
     if (v.foe > v.own && v.own > 0 && !(task.byPlayer && EXEC_RULES.playerPresses)) {
-      if (EXEC_RULES.resumes) x.resume = x.phase;
       x.phase = 'held';
       x.why = 'reason.group.outmatched';
       x.from = place(c, GROUP_EXEC.areaMaxM);
       fresh = true;
     }
-  } else if (x.phase === 'held' && x.why === 'reason.group.outmatched' && x.resume && c) {
-    // OUTMATCHED IS A FACT OF THE MOMENT: the same comparison every look; when it turns (neighbours came up, enemy killed, its own back in)
-    // the group goes on by itself. And a strip too strong in front has a gap beside: the lanes move there, by their own width at most.
-    let turned = false;
-    if (x.resume === 'assault') {
-      const lanes = ids.filter((id) => x!.seats[id].role === 'assault');
-      const ac = centreOf(lanes.map((id) => view.member(id)).filter((m): m is Member => !!m)) ?? c;
-      const odds = (side: number): number => { const v = stripOdds(view, g, task, x!, lanes, ac, side); if (side === (x!.side ?? 0)) { x!.own = v.own; x!.foe = v.foe; } return v.foe > 0 ? v.own / v.foe : Infinity; };
-      x.odds = odds(x.side ?? 0);
-      turned = !(x.odds < 1 && x.odds < (x.odds0 ?? Infinity));
-      if (!turned && x.way && x.front && (x.wp ?? 0) < x.way.length - 1) {
-        // (by the width of the strip it compares: its front, or a rifle's reach each side for a small group)
-        const w = 2 * Math.max(lengthOf(x.front) / 2, GROUP_EXEC.areaMaxM);
-        const tries = [w, -w].filter((sd) => Math.abs(sd) <= w + 1e-6).map((sd) => ({ sd, o: odds(sd) })).filter((t) => t.sd !== (x!.side ?? 0) && t.o >= 1).sort((p, q) => q.o - p.o || p.sd - q.sd);
-        if (tries.length > 0) { x.side = tries[0].sd; x.front = frontAt(task, x); x.odds = tries[0].o; turned = true; }
-      }
-    } else {
-      const v = bodyOdds(view, g, x, withIds, c);
-      x.own = v.own; x.foe = v.foe;
-      turned = !(v.foe > v.own && v.own > 0);
-    }
-    if (turned) { x.phase = x.resume; delete x.resume; x.why = ''; fresh = true; }
   }
   // ---- phases: each step waits for its event
   if (x.phase === 'march' || x.phase === 'approach') {
@@ -1002,13 +951,13 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   const stands = (m: Member): boolean => m.set === true || m.stuck;
   const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3); };
   const ahead = x.phase === 'gather' && basesFirst(task) && told && !!view.lookout;
-  if (EXEC_RULES.baseBySight && (x.phase === 'assault' || ahead)) for (const m of baseMs) if (m.reach === true && !x.acted?.[m.id]) (x.acted ??= {})[m.id] = true;
+  if (x.phase === 'assault' || ahead) for (const m of baseMs) if (m.reach === true && !x.acted?.[m.id]) (x.acted ??= {})[m.id] = true;
   // BY REACH: it stands and reaches a known enemy, or stands on its seat of the strip, or has given up.
   // BY SIGHT: it has come into action (`acted`: set up with a known enemy in range and sight, also when it stopped to fire before it was on the
   // spot it had chosen), or it has given up: pinned, out of rounds, driven off, or NO SUCH SEAT, nothing known to be seen from its seat. Nobody
   // waits for a weapon that has nothing to fire at; while the group still gathers such a weapon only has to be up on its seat.
-  const counts = (m: Member): boolean => !EXEC_RULES.baseByReach ? stands(m) : m.stuck || m.gaveUp === true
-    || (EXEC_RULES.baseBySight && view.sees ? !!x!.acted?.[m.id] || (!sighted(view, x!, task, m.id, mid(seatOf(m))) && (x!.phase !== 'gather' || (inArea(m.pos, seatOf(m)) && (m.set === true || m.reach !== undefined)))) : m.set === true && (m.reach === true || inArea(m.pos, seatOf(m))));
+  const counts = (m: Member): boolean => m.stuck || m.gaveUp === true
+    || (view.sees ? !!x!.acted?.[m.id] || (!sighted(view, x!, task, m.id, mid(seatOf(m))) && (x!.phase !== 'gather' || (inArea(m.pos, seatOf(m)) && (m.set === true || m.reach !== undefined)))) : m.set === true && (m.reach === true || inArea(m.pos, seatOf(m))));
   // ---- WHILE IT GATHERS: the objective is looked at, the base goes up and comes into action. ("Ready" waits for neither: EXEC_RULES.baseFirst)
   if (ahead) {
     if (!x.look && !x.looked) {
@@ -1188,7 +1137,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
     // OUTMATCHED: what it now knows to stand on its axis outweighs what it has in its lanes, and the odds are worse than those it was committed at
     let outmatched = false;
     if (ac) {
-      const v = stripOdds(view, g, task, x, assaultIds, ac, x.side ?? 0);
+      const v = stripOdds(view, g, task, x, assaultIds, ac);
       x.own = v.own; x.foe = v.foe;
       x.odds = v.foe > 0 ? v.own / v.foe : Infinity;
       if (x.odds0 === undefined) x.odds0 = x.odds;
@@ -1218,7 +1167,6 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       // spent, blocked or outmatched: over to holding the ground it has; the force plan gives the next task
       x.phase = 'held';
       x.why = lost ? 'reason.group.losses' : noHeadway ? 'reason.group.pinned' : 'reason.group.outmatched';
-      if (!lost && !noHeadway && EXEC_RULES.resumes) x.resume = 'assault'; else delete x.resume;
       // (outmatched: the lanes hold where THEY stand, so the strip compared stays the same while it waits)
       x.from = place((!lost && !noHeadway ? ac : null) ?? c ?? g.centre, GROUP_EXEC.areaMaxM);
     } else if (through && there) {
@@ -1283,13 +1231,6 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
 export const EXEC_RULES = {
   playerPresses: true,
   /**
-   * Outmatched as a fact of the moment (the group goes on by itself when the comparison turns, compares within 150 m before the assault,
-   * moves its lanes beside). OFF: alone on bt-e4 (12 seeds, a2abd43) it cost ground, 94 -> 58 m held, worse in 7 seeds and better in 1,
-   * one attacker more lost; out until the cause is understood (.probe/6.0/breakthrough/one-at-a-time). Off, outmatched holds until the
-   * plan gives the task again.
-   */
-  resumes: false,
-  /**
    * ONE BODY (the group's rifles take the way-points, a group of armour alone goes at the pace of the infantry on its strip). OFF: with
    * "base stands" it held 33 m on bt-e4 where either alone held 80 / 99 (12 seeds, .probe/6.0/breakthrough/split-by-step); out until the
    * base of fire is right.
@@ -1297,16 +1238,6 @@ export const EXEC_RULES = {
   oneBody: false,
   /** BASE STANDS: the lanes wait at the assembly until the base of fire stands (decision 8 of 6.11). */
   baseStands: true,
-  /**
-   * The base of fire is laid BY REACH to the nearest known enemy on the ground the group goes for, not behind its lanes; indirect weapons
-   * stay and fire where they reach; "base stands" counts a weapon that stands and reaches, stands on its seat of the strip, or has given up.
-   * (Before: the strip lay 60 m behind the lanes, 430 m from the enemy on bt-e4, and the attack crossed with no supporting fire. With it,
-   * 12 seeds: held 94 -> 106 m, median 112 -> 147, better in 9; damage by mortars, guns and machine guns 1663 -> 4334 a seed.)
-   */
-  baseByReach: true,
-  /** The strip is laid BY SIGHT within range: where its seats see a known enemy on the ground; 'stands' then means the weapon has come into action (could
-   *  fire once from where it stood), or has given up, also because nothing known can be seen from its seat. */
-  baseBySight: true,
   /**
    * THE BASE FIRST: the first echelon's base goes to its seats while the lanes gather, and one squad goes to look at the objective.
    * "Ready" does not wait for either: with that the lanes left 40 - 90 s later, were no faster afterwards and held 183 +- 31 m less.
@@ -1332,7 +1263,7 @@ export function worldView(world: World): ExecView {
     member(id) {
       const u = world.units.get(id);
       if (!u || u.hp <= 0) return null;
-      return { id, pos: u.pos, cls: u.def.id, rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) || (EXEC_RULES.baseBySight && isUp(u)) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire', contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
+      return { id, pos: u.pos, cls: u.def.id, rangeM: u.primary?.range ?? 0, fit: !u.routing, stuck: u.moraleState === 'pinned', set: standsNow(u), reach: standsNow(u) || isUp(u) ? inReach(world, u) : undefined, gaveUp: !!u.act6 && (u.act6.lost.length > 2 || (!!u.primary && u.ammo <= 0) || (u.act6.p.by ?? '').startsWith('survive.') /* (driven off its place by fire: it saves itself, the attack is not held for it) */), away: u.act6?.p.by === 'survive.retire', contact: world.time - Math.max(u.lastFiredAt, u.lastDamagedAt) < CAPTURE_TASK.contactS, coming: u.act6?.p.to != null || u.path.length > 0 || u.dest != null, value: unitValue(u) };
     },
     order: (id) => world.units.get(id)?.order6,
     setOrder(id, task) {

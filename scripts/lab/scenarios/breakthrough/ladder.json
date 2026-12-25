@@ -38,5 +38,6 @@
   {"id": "bt-e4-old", "group": "bte", "note": "old structure on rung 4 at 1:1 with crew weapons by establishment on both sides (FORCE_EST): the yardstick of bt-e4", "rung": 4, "ratio": 1, "establishment": true},
   {"id": "bt-e4-2to1", "group": "bte", "note": "6.0 command structure on rung 4 at 2:1 with crew weapons by establishment on both sides (FORCE_EST); a new cell, not to be compared with bt-g / bt-r; yardstick bt-e4-2to1-old", "rung": 4, "ratio": 2, "attacker": "groups", "establishment": true},
   {"id": "bt-e4-2to1-old", "group": "bte", "note": "old structure on rung 4 at 2:1 with crew weapons by establishment on both sides (FORCE_EST): the yardstick of bt-e4-2to1", "rung": 4, "ratio": 2, "establishment": true},
+  {"id": "bt-e4-600", "group": "btlong", "note": "bt-e4 (1:1) for 600 s: is the attack slow or does it stop (a war does not feel the 60 - 85 s of gathering that 300 s charge)", "rung": 4, "durationS": 600, "attacker": "groups", "establishment": true},
   {"id": "bt-e4-2to1-600", "group": "btlong", "note": "bt-e4-2to1 for 600 s: is the attack slow or does it stop (a war does not feel the 60 - 85 s of gathering that 300 s charge)", "rung": 4, "ratio": 2, "durationS": 600, "attacker": "groups", "establishment": true}
 ]

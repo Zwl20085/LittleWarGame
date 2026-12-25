@@ -69,6 +69,28 @@ describe('orders to an artillery group', () => {
     expect([g.state, g.reason, Math.round(dist(g.centre, q)) < 250]).toEqual(['ready', 'reason.group.inPlace', true]);
     expect(dist(g.centre, q)).toBeLessThan(250);
   }, 120_000);
+  it('his order comes before targets of opportunity: guns with an enemy in range all the time still go where he sends them', () => {
+    const guns = body('howitzer', 1500, 1500, 4);
+    look();
+    const g = groupOf(w, guns[0])!;
+    const foes = [0, 1, 2].map((i) => put(1, 'infantry', { x: 1880, z: 1480 + i * 30 }));
+    const eyes = put(0, 'infantry', { x: 1790, z: 1510 });
+    const full = new Map([...foes, eyes].map((u) => [u.id, u.hp]));
+    const still = (): boolean => { for (const u of [...foes, eyes]) { u.hp = full.get(u.id)!; u.ammo = 0; (u as { fixed: boolean }).fixed = true; } return false; };
+    const go = (task: 'attack' | 'reserve', p: V2): void => { expect(applyGroupTask(match, f, { type: 'groupTask', groupId: g.id, task, pos: p })).toEqual({ ok: true }); };
+    go('attack', { x: 1880, z: 1510 });
+    run(200, () => { still(); return guns.every((u) => u.setup === 'set' && u.targetId !== null); });
+    expect(guns.every((u) => u.targetId !== null)).toBe(true);
+    const q = { x: 1500, z: 1250 };
+    go('reserve', q);
+    run(300, () => { still(); return g.state === 'ready'; });
+    expect([g.state, dist(g.centre, q) < 210]).toEqual(['ready', true]);
+    const p = { x: 1700, z: 2300 };
+    go('attack', p);
+    run(400, () => { still(); return g.state === 'ready'; });
+    expect(g.state).toBe('ready');
+    for (const u of guns) expect(dist(u.pos, p)).toBeLessThanOrEqual(u.primary!.range);
+  }, 120_000);
   it('a firing area is on the map: slid in from the border, its objective still in range', () => {
     const task = { kind: 'hold' as const, area: { a: { x: 300, z: 1000 }, b: { x: 300, z: 2000 }, depthM: 100 }, facing: 0 };
     expect(firingArea(task, 560).a.x).toBeLessThan(40);

@@ -80,7 +80,7 @@ const zh: Dict = {
   'doctrine.artillery': '炮兵优先：火力准备充分，偏好正面推进与围攻。',
   'block.LOCKED': '未解锁', 'block.CAP': '已达上限', 'block.POP_FULL': '人口已满', 'block.INSUFFICIENT_P': '缺兵员',
   'block.INSUFFICIENT_M': '缺军需', 'block.PROTECTED': '资源为高价订单预留', 'block.NO_SLOT': '等待生产位',
-  'prod.building': '生产中 {p}%', 'prod.blocked': '等待出口', 'prod.protecting': '为 {unit} 预留军需',
+  'prod.building': '生产中 {p}%', 'prod.blocked': '等待出口', 'prod.besieged': '首都被围', 'prod.protecting': '为 {unit} 预留军需',
   // economy
   'eco.title': '城市劳动力', 'eco.mobil': '动员', 'eco.industry': '工业', 'eco.logistics': '后勤', 'eco.lock': '锁定',
   'eco.reset': '还原均衡', 'eco.autoOn': '托管开启', 'eco.autoOff': '手动分配', 'eco.buildMul': '生产工时 ×{v}',
@@ -268,7 +268,7 @@ const en: Dict = {
   'doctrine.artillery': 'Artillery first: heavy fire preparation; prefers frontal pushes and sieges.',
   'block.LOCKED': 'Locked', 'block.CAP': 'At cap', 'block.POP_FULL': 'Population full', 'block.INSUFFICIENT_P': 'Need manpower',
   'block.INSUFFICIENT_M': 'Need munitions', 'block.PROTECTED': 'Reserved for priority order', 'block.NO_SLOT': 'Waiting for slot',
-  'prod.building': 'Building {p}%', 'prod.blocked': 'Waiting for exit', 'prod.protecting': 'Reserving for {unit}',
+  'prod.building': 'Building {p}%', 'prod.blocked': 'Waiting for exit', 'prod.besieged': 'Capital besieged', 'prod.protecting': 'Reserving for {unit}',
   'eco.title': 'City Labour', 'eco.mobil': 'Mobilise', 'eco.industry': 'Industry', 'eco.logistics': 'Logistics', 'eco.lock': 'Lock',
   'eco.reset': 'Reset balance', 'eco.autoOn': 'Steward on', 'eco.autoOff': 'Manual', 'eco.buildMul': 'Build time ×{v}',
   'steward.default': 'Steward: holding allocation', 'steward.shiftP': 'Steward: manpower demand up, mobilise → {to}%',

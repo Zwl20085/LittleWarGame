@@ -9,8 +9,8 @@ import { armyScale } from './settlements';
 import { moveClassOf, transportRules } from './transport';
 import type { Faction, Unit } from './types';
 import { isMotorized } from './upgradestats';
-import { hostileMask } from './spatial';
-import { MOTOR, motorSpeed, RIDE_ON } from './movement';
+import { MOTOR, motorSpeed, RIDE_ON, rideUnsafe } from './movement';
+import { directReachM } from './rideSafe';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { moveScale } from './moveScale';
@@ -134,7 +134,7 @@ function issue(world: World, u: Unit): boolean {
 /**
  * 5.1 closing round (.probe/5.1/close): line squads already in the field walked 1-2 km strategic moves on foot
  * (a front re-targeted, a siege ring 1.5 km on). A line foot unit of a front on a route whose goal lies at least
- * `minTripM` away, with no known enemy inside the dismount radius (movement.MOTOR.safeRadiusM), takes a truck from
+ * `minTripM` away, on a road no known enemy can fire at (rideSafe.ts), takes a truck from
  * the same pool. Scanned every `scanS` (liftSecond), in unit order (deterministic).
  */
 export const MOVE_LIFT = {
@@ -152,15 +152,12 @@ export const MOVE_LIFT_AB = { on: true };
  */
 export const GROUP_LIFT_AB = { on: false };
 
-const foeNear = (world: World, u: Unit, r: number): boolean =>
-  !!world.spatial.findOwner(u.pos.x, u.pos.z, r, hostileMask(world, u.owner), (o) => o.hp > 0 && world.knows(u.owner, o));
-
 /** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
 export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
   if (u.behavior !== 'advance' || !u.dest || u.path.length <= u.pathIdx) return false;
   const far = COMMAND6_AB.on ? dist(u.pos, u.dest) >= MOVE_LIFT.minTripM : frontTrip(world, u, MOVE_LIFT.minTripM);
-  return far && !foeNear(world, u, MOTOR.safeRadiusM) && issue(world, u);
+  return far && !rideUnsafe(world, u) && issue(world, u);
 }
 
 /** What is left of the march of group `g`, along its legs (m); 0: it is not marching. */
@@ -177,12 +174,12 @@ const rideLeft = (world: World, u: Unit): number => (COMMAND6_AB.on ? marchLeft(
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
  * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
- * a trip (MOVE_LIFT.minTripM), nobody known is near any of them, and there are trucks for all but its stragglers.
+ * a trip (MOVE_LIFT.minTripM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
   if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer && !world.factions[g.owner].forcePlan?.riders?.includes(g.id)) || marchLeft(g) < MOVE_LIFT.minTripM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
-  if (body.some((u) => u.routing || foeNear(world, u, MOTOR.safeRadiusM))) return;
+  if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
   const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
   if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
   for (const u of foot) if (!issue(world, u)) return;
@@ -191,10 +188,10 @@ function offerGroupLift(world: World, g: BattleGroup): void {
 /**
  * What a ride is worth to who weighs a march (the force plan: which side closes a ring first): trucks free now (one foot
  * squad each), their pace on the road (m/s, off it the ground slows them), what getting on and off costs together (s), the
- * least way worth a truck and how near a known enemy it still is taken (m).
+ * least way worth a truck and how far before a defended end it gets down (m: the farthest direct-fire weapon).
  */
 export const liftOffer = (world: World, owner: number): { trucks: number; mps: number; loadS: number; minTripM: number; clearM: number } =>
-  ({ trucks: LIFT_AB.on && MOVE_LIFT_AB.on ? liftTrucksFree(world, owner) : 0, mps: motorSpeed(world), loadS: 2 * MOTOR.mountSeconds + MOVE_LIFT.scanS, minTripM: MOVE_LIFT.minTripM, clearM: MOTOR.safeRadiusM });
+  ({ trucks: LIFT_AB.on && MOVE_LIFT_AB.on ? liftTrucksFree(world, owner) : 0, mps: motorSpeed(world), loadS: 2 * MOTOR.mountSeconds + MOVE_LIFT.scanS, minTripM: MOVE_LIFT.minTripM, clearM: directReachM(world) });
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
@@ -251,7 +248,7 @@ export function liftSecond(world: World): void {
     }
     if (world.time < u.mountUntil) continue;
     // (6.0: down at the end of a leg, its group marches on: the truck waits with it)
-    if (t.from && COMMAND6_AB.on && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !foeNear(world, u, MOTOR.safeRadiusM)) continue;
+    if (t.from && COMMAND6_AB.on && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
     if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }

@@ -154,7 +154,10 @@ describe('fires for the supported group', () => {
     guns(s);
     run(2);
     expect(live('preparation')).toBeUndefined();
-    expect(preparationOf(w, s.id)).toBe('firing'); // (ordered: whenever the HQ asks, it waits until they have opened)
+    expect(preparationOf(w, s.id)).toBe('none'); // (gathering: nobody is held for the guns)
+    FIRE_AB.awaitGuns = true;
+    expect(preparationOf(w, s.id)).toBe('firing'); // (switched on: whenever the HQ asks, it waits until they have opened)
+    FIRE_AB.awaitGuns = false;
     s.state = 'ready';
     run(12);
     const m = live('preparation')!;

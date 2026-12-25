@@ -82,7 +82,7 @@ export function localizeParams(world: World, params: Record<string, string | num
     const feat = (world.map.features ?? [])[params.feature];
     out.feature = feat ? feat.name[lang()] : t('feat.here');
   }
-  if (typeof params.kind === 'string') out.kind = t(`feat.${params.kind}`);
+  if (typeof params.kind === 'string') { const work = t(`work.${params.kind}`); out.kind = work === `work.${params.kind}` ? t(`feat.${params.kind}`) : work; } // (a work, or a feature of the ground)
   return out;
 }
 

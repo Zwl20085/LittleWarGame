@@ -50,7 +50,8 @@ const engineer: Proposer = {
 const site: Proposer = {
   by: 'work.site', kind: 'work', live: true,
   propose: ({ world, u }) => {
-    if (u.mounted || u.fixed) return null;
+    // (riding its trucks it is on its way to the job: silent then, it lost its goal, got off and began again)
+    if (u.fixed) return null;
     const a = asked(u, () => jobStep(world, u, (fort) => worksAt(u, fort.pos, jobSent(u))));
     if (!a) return null;
     renewJob(world, u);
@@ -66,7 +67,8 @@ const man: Proposer = {
   by: 'work.man', kind: 'work', live: true,
   propose: (c) => {
     const { world, u, act } = c;
-    if (!c.task || !MANS.has(c.task.purpose) || u.def.kind === 'vehicle' || u.def.id === 'engineer' || u.fixed || u.mounted || u.fortId !== null) return null;
+    if (!c.task || !MANS.has(c.task.purpose) || u.def.kind === 'vehicle' || u.def.id === 'engineer' || u.fixed || u.fortId !== null) return null;
+    // (riding, it goes on to the building it claimed on foot; claimBuilding gives no new one to a squad on its trucks)
     const lost = (p: V2): boolean => act?.lost.some((q) => dist(p, q) < 1) ?? false;
     const fort = claimBuilding(world, u, (x) => inArea(x.pos, c.area) && !lost(x.pos));
     if (!fort) return null;

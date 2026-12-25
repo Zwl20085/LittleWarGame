@@ -91,7 +91,7 @@
 | `drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 几乎全部 | 各自挑选工兵的部分 |
 | `drawnAxis`、`drawnOrders` | 画线几何、价格、校验 | `stepAxisTasks` 及其突击群 |
 | `infiltration` | 控制区、接触、后方报告 | `assign`、`infiltrationDuty` 及其调用的分派 |
-| `firePlan` | 阵地与弹药的计算、反炮兵（受支援的进攻进行时优先于总部的其他火力，只打此刻看得见的炮，够不着时换阵地）。火炮各自上路，不成队行军；准备射击在进攻群就位时看一次：有半个炮连够得着、有弹、有看得见的目标就打，冲击不等（`FIRE_AB.awaitGuns` 开着时等到有一个炮连就位或都到不了；默认关，见 `LABS.md`）；去阵地的榴弹炮一直拖行到离敌 170 米；计划没有主攻时，炮兵支援玩家自己的进攻 | `thinkFire`、`planDefensive`、`planInterdiction` |
+| `firePlan` | 阵地与弹药的计算、反炮兵（受支援的进攻进行时优先于总部的其他火力，只打此刻看得见的炮，够不着时换阵地）。火炮各自上路，不成队行军；准备射击在进攻群就位时看一次：有半个炮连够得着、有弹、有看得见的目标就打，冲击不等（`FIRE_AB.awaitGuns` 开着时等到有一个炮连就位或都到不了；默认关，见 `LABS.md`）；计划没有主攻时，炮兵支援玩家自己的进攻 | `thinkFire`、`planDefensive`、`planInterdiction` |
 | `tasks`、`unitIntent`、`orderPriority` | 卡车、铁路、过河的归属；玩家的优先级 | 旧任务的归属表 |
 
 ### 2.3 方面军（`Front`）本身

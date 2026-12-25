@@ -76,7 +76,7 @@ describe('the committed reserve stays (hqOps.reserveKeepsPosts)', () => {
     const s = nearest(list, 300);
     show(world, blob(world, 1, { x: s.mid.x + 300, z: s.mid.z }, 45));
     again(world, f);
-    again(world, f, DEFENCE.sustainS + 2);
+    again(world, f, 16 + 2);
     again(world, f);
     expect(threatsOf(f)[0].level).toBeGreaterThanOrEqual(DEFENCE.commitLevel);
     expect(r.state).toBe('committed');

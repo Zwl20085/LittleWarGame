@@ -81,7 +81,7 @@ export function barrageShape(a: V2, b: V2, box: boolean): FireShape {
  * (orders are applied on the next tick and drawn as ghosts until then). ui/input.ts feeds the mouse and the keys.
  */
 /** " · 1.2 : 1" for an arrow of battle groups with an enemy known at its tip, with "!" when it is weak. */
-const ratioText = (a: AttackAxisView): string => (a.ratio === undefined ? '' : ` · ${a.ratio.toFixed(1)} : 1${a.ratio < ARROW6.weakBelow ? ` ⚠ ${t('draw.weak')}` : ''}`);
+const ratioText = (a: AttackAxisView): string => (a.ratio === undefined ? '' : ` · ${a.ratio < 0.1 ? '< 0.1' : a.ratio.toFixed(1)} : 1${a.ratio < ARROW6.weakBelow ? ` ⚠ ${t('draw.weak')}` : ''}`);
 
 export class DrawTools {
   /** The toolbar strip. */

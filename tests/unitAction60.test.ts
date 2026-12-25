@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMAND6_AB, type Area, type UnitPurpose } from '../src/sim/groups/contracts';
 import { groupOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { inArea } from '../src/sim/groups/groupExec';
+import { assignJob } from '../src/sim/structures';
 import { supplyTick } from '../src/sim/supply';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -231,6 +232,36 @@ describe('6.0 unitAction: fight', () => {
     run(f, 60, undefined, () => { if (u.act6?.p.kind === 'fight') stops++; });
     expect(stops).toBe(0);
     expect(dist(u.pos, at(f, 60, -40))).toBeLessThan(120);
+  });
+});
+
+describe('6.0 unitAction: works', () => {
+  it.each([['engineer', 'work.site'], ['infantry', 'work.man']] as const)('%s on its trucks keeps the goal of its work: it gets on once and does it', (id, by) => {
+    const u = squad(f, 0, id, at(f, -100));
+    u.liftRide = true;
+    const fort = work(f, 0, 'trench', at(f, 90), 0);
+    if (id === 'engineer') {
+      fort.progress = 0;
+      assignJob(f.world, u, fort, 'rear', true);
+      give(u, 'standBy', disc(at(f, -100), 30));
+    } else {
+      fort.kind = 'pillbox';
+      give(u, 'hold', line(0, -40, 40, 110));
+    }
+    let rides = 0;
+    let left = 0;
+    let was = false;
+    let far = true;
+    run(f, 240, () => fort.progress >= 1 && (id === 'engineer' || u.fortId === fort.id), () => {
+      if (u.mounted && !was) rides++;
+      was = u.mounted;
+      far = far && dist(u.pos, fort.pos) > 30;
+      if (rides > 0 && far && u.act6?.p.by !== by) left++;
+    });
+    expect(rides).toBe(1);
+    expect(left).toBe(0);
+    expect(fort.progress).toBeGreaterThanOrEqual(1);
+    if (id === 'infantry') expect(u.fortId).toBe(fort.id);
   });
 });
 

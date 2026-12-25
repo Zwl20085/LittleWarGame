@@ -68,7 +68,10 @@ describe('5.1 endgame: an army at the gates blocks the capital roll-out (product
     const tank = data.units.get('medium_tank')!;
     const need = Math.ceil(v.siege_blocks_production_outer_value! / (tank.costP + tank.costM));
 
+    // (6.0: the army must also be worth more than the defenders there, tests/siege60: here the capital stands empty of its opening garrison)
+    const empty = (w: World): void => { for (const u of w.aliveUnits) if (u.owner === 0) u.hp = 0; w.removeDead(); };
     const big = makeWorld(2);
+    empty(big);
     const o = completedOrder(big);
     spawnArmy(big, 1, 'medium_tank', need, clearOfGates(big, r));
     big.spatial.rebuild(big.aliveUnits);
@@ -76,6 +79,7 @@ describe('5.1 endgame: an army at the gates blocks the capital roll-out (product
     expect(o.blocked).toBe(true);
 
     const small = makeWorld(2);
+    empty(small);
     completedOrder(small);
     spawnArmy(small, 1, 'medium_tank', need - 1, clearOfGates(small, r));
     small.spatial.rebuild(small.aliveUnits);

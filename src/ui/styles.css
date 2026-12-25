@@ -103,7 +103,7 @@ svg.sil .cut { fill: var(--paper); }
 input[type='range'] { accent-color: var(--olive); }
 
 /* ---------- HUD layout ---------- */
-.hud { position: absolute; inset: 0; pointer-events: none; }
+.hud { position: absolute; inset: 0; pointer-events: none; user-select: none; } /* (a drag that begins on a panel selects no text) */
 .hud > *, .bottom-row > * { pointer-events: auto; }
 .bottom-row { pointer-events: none; }
 
@@ -638,6 +638,13 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .grp-sec .grp-sec-name { flex: 1; }
 .grp-sec .grp-fold { width: 10px; color: var(--ink-muted); }
 .grp-row { grid-template-columns: 1fr auto; }
+.hq-toggles { gap: 4px; }
+.hq-toggles .btn { flex: 1 1 0; min-width: 0; margin: 0; }
+/* A short screen: the HQ card gives way (and scrolls) so that the group list keeps room for the open group and some rows. */
+@media (max-height: 820px) {
+  .left > .hq-card { flex: 0 1 auto; min-height: calc(150px * var(--ui)); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+  .left > .groups-panel { flex: 0 0 auto; max-height: calc(240px * var(--ui)); }
+}
 .draw-row .dr-state.dr-weak { color: #e86050; font-weight: 600; }
 .grp-btns { flex-wrap: wrap; gap: 3px; }
 .grp-btns .dr-btn { padding: 1px 5px; }

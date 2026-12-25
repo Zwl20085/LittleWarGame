@@ -3,7 +3,7 @@ import { COMBAT } from './config';
 import type { NavGrid } from './nav';
 import { groundMul, moveClassOf, transportRules } from './transport';
 import { aboard, railLeg } from './rail';
-import { hostileMask } from './spatial';
+import { roadUnderFire } from './rideSafe';
 import type { Unit } from './types';
 import { pivotRate } from './armourFacing';
 import { clamp, DEG, dist, headingTo, turnToward, type V2, angleDiff } from './vec';
@@ -272,10 +272,7 @@ export const MOTOR = {
   speed: 5.2,
   mountSeconds: 5,
   minTripM: 180,
-  safeRadiusM: 450,
   mountedDamageMul: 1.15,
-  /** 2.0 attack-side round: a motorized spearhead stays mounted until known enemies are this close (450 m otherwise). */
-  spearSafeRadiusM: 220,
 } as const;
 
 /** 6.0 battle groups: what is left of the march of the group whose trucks `u` rides (m; liftRide.ts sets it). A leg's end is no trip's end. */
@@ -284,12 +281,9 @@ export const RIDE_ON: { left: ((world: World, u: Unit) => number) | null } = { l
 /** Speed of a squad riding its trucks (m/s) at the movement-speed scale in force. */
 export const motorSpeed = (world: World): number => MOTOR.speed * moveScale(world);
 
-/** Scratch context of `knownHostile` (perf: no closure per mount check); set only around the query. */
-const mountCtx: { world: World | null; f: number } = { world: null, f: -1 };
-const knownHostile = (o: Unit): boolean => {
-  const w = mountCtx.world;
-  return !!w && o.hp > 0 && w.isHostile(mountCtx.f, o.owner) && w.knows(mountCtx.f, o);
-};
+/** May squad `u` not ride here? Riding: what it covers while it gets down must be out of fire; to get on: a trip worth it. */
+export const rideUnsafe = (world: World, u: Unit): boolean =>
+  roadUnderFire(world, u, u.mounted ? motorSpeed(world) * MOTOR.mountSeconds : MOTOR.minTripM, MOTOR.mountSeconds);
 
 /** The truck's stop is the nearest cell to the goal, not the nearest point: this much over TOW.pushMaxM is still the last stretch (m). */
 const PUSH_SLACK_M = 24;
@@ -316,13 +310,8 @@ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
   const on = u.liftRide && RIDE_ON.left ? RIDE_ON.left(world, u) > MOTOR.minTripM : false;
   const trip = u.dest ? dist(u.pos, u.dest) : 0;
   let want = (on || (wantsMove && trip > MOTOR.minTripM)) && world.time - u.lastDamagedAt > 8 && !u.routing;
-  if (want) {
-    // Any known enemy within the safety radius keeps the squad on foot (early-exit search).
-    mountCtx.world = world;
-    mountCtx.f = u.owner;
-    if (world.spatial.findOwner(u.pos.x, u.pos.z, u.spearhead ? MOTOR.spearSafeRadiusM : MOTOR.safeRadiusM, hostileMask(world, u.owner), knownHostile)) want = false;
-    mountCtx.world = null;
-  }
+  // (not where a known enemy can fire at the road: rideSafe.ts)
+  if (want && rideUnsafe(world, u)) want = false;
   // 6.0: nobody gets on the trucks in the water of a ford (mounted squads do not wade: riverProfile.wadesFords).
   if (want && !u.mounted && world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Ford) want = false;
   if (want === u.mounted) return false;

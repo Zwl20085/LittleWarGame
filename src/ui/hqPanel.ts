@@ -174,12 +174,20 @@ export class HqPanel {
     const active = autoCommandActive(w, f);
     const status = !on ? '' : active ? t('auto.cmdNow', { dir: t(`dir.${f.directive.kind}`) })
       : t(f.directive.forced ? 'auto.cmdPausedForced' : 'auto.cmdPaused', { t: fmtTime(Math.ceil(Math.max(0, autoResumeAt(w, f) - w.time) / 10) * 10) });
-    return h('div', { class: 'row auto-hq' },
-      h('button', {
+    return h('div', { class: 'auto-hq' },
+      h('div', { class: 'row hq-toggles' }, this.forceButton(f), h('button', {
         class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }),
         onclick: () => this.ctx.issue({ type: 'setAutoCommand', on: !on }),
-      }, t(on ? 'auto.cmdOn' : 'auto.cmdOff')),
+      }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
       status ? h('span', { class: 'small' }, status) : null);
+  }
+
+  /** 强制执行: the plan begins the operation in the named direction although its ratio is too low (directiveInput.ts `force`). */
+  private forceButton(f: Faction): HTMLElement {
+    return h('button', {
+      class: `btn force-toggle ${this.forceOn ? 'on' : ''} ${f.directive.forced ? 'forced' : ''}`, 'aria-pressed': String(this.forceOn), title: t('dir.forceTip'),
+      onclick: () => this.toggleForce(),
+    }, t('dir.force'));
   }
 
   /** Supreme-HQ card: title, capital alert, staff notes, the directive in force and the directive palette. */
@@ -232,12 +240,6 @@ export class HqPanel {
           'aria-pressed': String(d.kind === o.kind),
           onclick: () => this.pickDirective(o.kind),
         }, h('span', { class: 'og', 'aria-hidden': 'true' }, o.glyph), h('span', { class: 'on' }, t(`dir.short.${o.kind}`)), h('kbd', {}, o.key)))),
-      // (强制执行: with the old fronts it overrides a front's refusal; with the battle groups the plan begins the operation in
-      // the named direction although its ratio is too low: directiveInput.ts `force`)
-      h('button', {
-        class: `btn force-toggle ${this.forceOn ? 'on' : ''} ${d.forced ? 'forced' : ''}`, 'aria-pressed': String(this.forceOn), title: t('dir.forceTip'),
-        onclick: () => this.toggleForce(),
-      }, t('dir.force')),
       this.autoRow(w, f),
       h('div', { class: 'order-how' }, armed ? t(`dir.pick.${armed}`) : t('dir.how')),
       this.zones.el,

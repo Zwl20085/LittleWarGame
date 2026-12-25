@@ -169,7 +169,7 @@ const place: Proposer = {
     if (!free(c) || c.task!.purpose === 'move' || (c.inside && (c.act?.settled || c.u.def.id === 'engineer'))) return null; // (an engineer between two jobs has no place to go back to)
     if (isGun(c.u)) {
       const g = proposeGun(c.world, c.u);
-      if (g) return g.kind === 'place' ? { to: g.to, status: g.status, worth: g.worth, endsOn: GO } : null;
+      if (g && g.kind !== 'march') return g.kind === 'place' ? { to: g.to, status: g.status, worth: g.worth, endsOn: GO } : null;
     }
     const p = postOf(c);
     return p && { to: p, status: c.task!.purpose === 'withdraw' ? 'status.fallingBack' : c.task!.purpose === 'take' ? 'status.advancing' : 'status.positioning', worth: 1, endsOn: GO };

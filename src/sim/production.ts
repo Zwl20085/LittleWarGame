@@ -369,34 +369,41 @@ function reserveFor(world: World, unitId: string): { p: number; m: number } {
   return { p: d.costP, m: d.costM };
 }
 
-/** Any live hostile combat unit (armed, not a truck) within r of the capital. */
-function capitalBesieged(world: World, f: number, r: number): boolean {
-  const hq = world.hqPos(f);
-  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && world.isHostile(f, u.owner);
-  if (world.spatial.findOwner(hq.x, hq.z, r, hostileMask(world, f), armed) !== null) return true;
-  return armyAtGates(world, f, armed);
+/** A unit that counts in a siege, on either side: living, armed, able to move, not routed; no truck. */
+const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
+
+/** What the fighting units of the sides in `mask` within r of p are worth (P + M, by their hit points). */
+function fightingValue(world: World, p: V2, r: number, mask: number): number {
+  let sum = 0;
+  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u)) sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+  return sum;
 }
 
 /**
- * 5.1 endgame (.probe/5.1/endgame): storms stalled 500-750 m out (seed 11: f3's assault fronts held
- * there 10 min) while the besieged capital, where every unit now rolls out (muster rule), kept growing
- * its garrison (f0 8.4 k -> 12.7 k value inside 250 m). A hostile army of at least
- * `siege_blocks_production_outer_value` (P + M, hp-weighted) within `siege_blocks_production_outer_radius_m`
- * also blocks the roll-out. Off when the radius is 0 / absent.
+ * IS THE CAPITAL BESIEGED? Then nothing rolls out of it: a capital that cannot be refilled can be taken. Once a second.
+ *  - any hostile combat unit within `siege_blocks_production_radius_m` (it stands in the town), or
+ *  - a SUPERIOR army around it: hostile fighting units within `siege_blocks_production_outer_radius_m` worth at least
+ *    `siege_blocks_production_outer_value` and more than the side's own (and its allies') there. An enemy in sight is no
+ *    siege: on a small map the front itself runs within that radius of both capitals.
+ * Level forces do not switch it to and fro: once on, it ends only when the enemy is worth less than
+ * `siege_blocks_production_outer_ends_ratio` of the defenders (or of that least value). Roll-outs add to the defenders,
+ * so they can only keep a siege from beginning; while it lasts, relief has to come from outside or the enemy has to lose.
  */
-function armyAtGates(world: World, f: number, armed: (u: Unit) => boolean): boolean {
+function capitalBesieged(world: World, f: Faction): boolean {
   const v = world.data.rules.victory;
+  const inner = v.siege_blocks_production_radius_m ?? 0;
+  if (inner <= 0) return false;
+  const hq = world.hqPos(f.id);
+  const foes = hostileMask(world, f.id);
+  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && world.isHostile(f.id, u.owner);
+  if (world.spatial.findOwner(hq.x, hq.z, inner, foes, armed) !== null) return true;
   const r = v.siege_blocks_production_outer_radius_m ?? 0;
-  const need = v.siege_blocks_production_outer_value ?? 0;
-  if (r <= 0 || need <= 0) return false;
-  const hq = world.hqPos(f);
-  let sum = 0;
-  for (const u of world.spatial.queryOwners(hq.x, hq.z, r, hostileMask(world, f))) {
-    if (!armed(u) || u.fixed) continue;
-    sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
-    if (sum >= need) return true;
-  }
-  return false;
+  const least = v.siege_blocks_production_outer_value ?? 0;
+  if (r <= 0 || least <= 0) return false;
+  const k = f.outerSiege ? v.siege_blocks_production_outer_ends_ratio ?? 1 : 1;
+  const enemy = fightingValue(world, hq, r, foes);
+  f.outerSiege = enemy >= least * k && enemy > fightingValue(world, hq, r, ~foes) * k;
+  return f.outerSiege;
 }
 
 /**
@@ -408,6 +415,9 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
   const muster = musterRules(world);
   // 5.1 muster: orders already waiting at each gate this pass (max_queue_per_gate spill).
   const queued: number[] = [];
+  const besieged = capitalBesieged(world, f);
+  if (besieged && !f.besieged) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
+  f.besieged = besieged;
   for (let i = 0; i < f.orders.length; i++) {
     const o = f.orders[i];
     // 2.2: a lost place drops its queue (refunded at the cancel ratio); a contested one pauses,
@@ -446,15 +456,14 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
   }
 }
 
-/** A besieged capital cannot keep refilling its own capture ring with fresh units (notes once per order). */
+/** A finished unit that would come out at a besieged capital waits; its card says so. */
 function siegeBlocked(world: World, f: Faction, o: ProductionOrder, at: V2): boolean {
   const siegeR = world.data.rules.victory.siege_blocks_production_radius_m ?? 0;
-  if (siegeR > 0 && dist(at, world.hqPos(f.id)) < siegeR * 1.5 && capitalBesieged(world, f.id, siegeR)) {
-    if (!o.blocked) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
-    o.blocked = true;
-    return true;
-  }
-  return false;
+  const was = o.besieged;
+  o.besieged = f.besieged === true && dist(at, world.hqPos(f.id)) < siegeR * 1.5;
+  if (o.besieged) o.blocked = true;
+  else if (was) o.blocked = false; // (from here on it may wait for its gate, as every order does)
+  return o.besieged;
 }
 
 /** 5.0 roll-out point at the order's place (all_from_capital off), or null while blocked. */

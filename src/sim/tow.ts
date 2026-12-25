@@ -71,9 +71,6 @@ const rowOf = (u: Unit): (typeof TOW.rows)[string] | undefined => (TOW_AB.on && 
 /** Falling back: it stays behind its truck whatever is near, and limbers to get away. */
 const fallsBack = (u: Unit): boolean => u.routing || u.behavior === 'retreat' || u.behavior === 'routing' || u.behavior === 'evacuate' || u.intent?.stance === 'withdraw';
 
-/** A howitzer the HQ sends to its battery's post (fireCounter.ts; 6.0 battle groups: a gun of an artillery group that supports). */
-const toPost = (u: Unit): boolean => u.intent?.owner === 'fire' || (u.def.id === 'howitzer' && u.order6?.purpose === 'fireSupport');
-
 /** Is `u` a gun with a tow truck? */
 export const tows = (u: Unit): boolean => rowOf(u) !== undefined;
 
@@ -115,7 +112,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
-  const threat = !back && knownNear(world, u, toPost(u) ? Math.min(row.unlimberEnemyM, TOW.fireGroupEnemyM) : row.unlimberEnemyM, false);
+  const threat = !back && knownNear(world, u, u.intent?.owner === 'fire' ? Math.min(row.unlimberEnemyM, TOW.fireGroupEnemyM) : row.unlimberEnemyM, false);
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
   // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.

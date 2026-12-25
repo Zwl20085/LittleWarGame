@@ -7,6 +7,7 @@ import { COMMAND6_AB, type BattleGroup } from '../../../src/sim/groups/contracts
 import { envelopNeed, FORCE } from '../../../src/sim/groups/forcePlan';
 import { forcePlanOf } from '../../../src/sim/groups/forcePlanInput';
 import { liftOffer } from '../../../src/sim/liftRide';
+import { rideUnsafe } from '../../../src/sim/movement';
 import { paceOf } from '../../../src/sim/groups/arrive';
 import { pairRate, pairTime } from '../../../src/sim/groups/envelopPair';
 import { groupPhase } from '../../../src/sim/groups/groupExec';
@@ -109,6 +110,15 @@ army(1 - strong, 1);
 w.spatial.rebuild(w.aliveUnits);
 for (const f of w.factions) for (const id of w.data.units.keys()) f.paused[id] = true;
 const money = w.factions.map((f) => ({ p: f.p, m: f.m }));
+// THE PRICE OF RIDING, a side: seconds squads rode a lift truck, squads killed aboard (each costs the truck), squads hit aboard, times they got on
+const rides = w.factions.map(() => ({ s: 0, lost: 0, hit: 0, on: 0 }));
+const aboardWas = new Map<number, number>();
+function countRides(): void {
+  for (const [id, hp] of aboardWas) { const u = w.units.get(id); const r = rides[u?.owner ?? 0]; if (!u || u.hp <= 0) r.lost++; else if (u.hp < hp) r.hit++; }
+  const was = new Set(aboardWas.keys());
+  aboardWas.clear();
+  for (const u of w.aliveUnits) if (u.hp > 0 && u.liftRide && u.mounted) { const r = rides[u.owner]; r.s++; if (!was.has(u.id)) r.on++; aboardWas.set(u.id, u.hp); }
+}
 const n0 = w.factions.map((f) => w.unitsOf(f.id).filter((u) => !u.fixed).length);
 const t0 = w.time;
 say(`Two Wings Plain, ratio ${ratio} : 1 for side ${strong}, seed ${seed}; units ${n0.join(' / ')}; marchMaxS ${ENVELOP.marchMaxS}`);
@@ -267,6 +277,7 @@ while (w.time - t0 < until && !w.result) {
   step(match);
   w.fx.length = 0;
   if (w.tick % w.tickHz !== 0) continue;
+  countRides();
   const t = Math.round(w.time - t0);
   w.factions.forEach((f, k) => { f.p = money[k].p; f.m = money[k].m; });
   if (t < settle) order('defend');
@@ -316,6 +327,7 @@ while (w.time - t0 < until && !w.result) {
     });
     say(`RING t=${t} side ${f.id} ${m.op!.ringAt === undefined ? 'gathering' : `since the go ${Math.round(w.time - m.op!.ringAt)} s`}: ${s.join(' | ')}; trucks free ${liftOffer(w, f.id).trucks}`);
   }
+  if (t % 240 === 0) say(`RIDES t=${t}: ${rides.map((r, k) => `side ${k}: ${r.s} squad-seconds aboard, got on ${r.on}, hit aboard ${r.hit}, lost with the truck ${r.lost}`).join(' | ')}`);
   if (t % 240 === 0) { say(`AT t=${t}: units left ${w.factions.map((f) => w.unitsOf(f.id).filter((u) => u.hp > 0 && !u.fixed).length).join(' / ')} of ${n0.join(' / ')}; places ${w.factions.map((f) => w.objectives.filter((o) => o.owner === f.id).length).join(' / ')}`); for (const x of fates) say(`BODY t=${t} ${fateLine(x)}`); }
   if (t % every !== 0) continue;
   if (flag('ways')) for (const f of w.factions) for (const g of groupsOf(w, f.id)) {
@@ -327,9 +339,8 @@ while (w.time - t0 < until && !w.result) {
     // (why it walks: what the lift asks of a group, liftRide.offerGroupLift)
     const lg = g.exec?.legs ?? []; const li = g.exec?.leg ?? 0;
     const left = g.exec?.phase === 'march' && lg[li] ? lg.slice(li + 1).reduce((n, q, i) => n + dist(lg[li + i], q), dist(g.centre, lg[li])) : 0;
-    const foes = w.aliveUnits.filter((e) => e.hp > 0 && w.isHostile(f.id, e.owner) && w.knows(f.id, e));
-    const close = own.filter((u) => foes.some((e) => dist(e.pos, u.pos) <= liftOffer(w, f.id).clearM));
-    const lift = `; lift: ${Math.round(left)} m left, named ${f.forcePlan?.riders?.includes(g.id) ? 'yes' : 'no'}, ${close.length} of ${own.length} near a known enemy${close.length ? ` (${foes.filter((e) => close.some((u) => dist(e.pos, u.pos) <= liftOffer(w, f.id).clearM)).slice(0, 3).map((e) => `${e.def.id}${P(e.pos)}`).join(' ')})` : ''}, ${own.filter((u) => u.routing).length} routing, ${own.filter((u) => u.liftRide).length} with a ticket`;
+    const close = own.filter((u) => rideUnsafe(w, u));
+    const lift = `; lift: ${Math.round(left)} m left, named ${f.forcePlan?.riders?.includes(g.id) ? 'yes' : 'no'}, ${close.length} of ${own.length} on a road under fire, ${own.filter((u) => u.routing).length} routing, ${own.filter((u) => u.liftRide).length} with a ticket`;
     say(`WAY t=${t} ${g.name} ${given} ${g.exec?.phase}: ordered ${g.task.axis?.map(P).join('-') ?? 'no axis'}; legs ${g.exec?.legs.map(P).join('-')} (now ${g.exec?.leg});${g.exec?.way?.length ? ` the assault's way from ${g.exec.start ? P(g.exec.start) : '-'}: ${g.exec.way.map(P).join('-')} (now ${g.exec.wp}); go ${g.task.go ?? '-'};` : ''} a unit's order ${move ? `move to ${P(move.area.a)}` : 'none to move'}; stands ${own.length ? P({ x: own.reduce((s, u) => s + u.pos.x, 0) / own.length, z: own.reduce((s, u) => s + u.pos.z, 0) / own.length }) : '-'}${lead ? `; ${own.filter((u) => u.mounted).length} aboard; its first mover at ${P(lead.pos)} bound for ${lead.dest ? P(lead.dest) : '-'} by ${lead.path.slice(lead.pathIdx).filter((_, i, a) => i % Math.max(1, Math.ceil(a.length / 7)) === 0 || i === a.length - 1).map(P).join('-')}` : ''}${lift}`);
   }
   const pocket = pocketLook(t);

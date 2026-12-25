@@ -28,7 +28,7 @@ export function noteFacts(world: World, groups: readonly BattleGroup[]): void {
       const o = u?.order6;
       if (!u || !o || o.groupId !== g.id) continue;
       out.n++;
-      if (inArea(u.pos, o.area)) out.at++;
+      if (u.fixed || inArea(u.pos, o.area)) out.at++; // (a fixed weapon's place is where it stands)
       if (o.role === 'line' && o.frontageM) { fill += Math.min(o.frontageM, FRONTAGE.frontageM); line++; }
     }
     const a = g.task && STRETCH.has(g.task.kind) ? g.task.area : null;

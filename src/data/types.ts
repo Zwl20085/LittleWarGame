@@ -547,9 +547,11 @@ export interface Rules {
     readonly eliminated_evacuation_seconds: number;
     /** Enemy combat units within this distance of the capital stop its roll-outs (besieged). */
     readonly siege_blocks_production_radius_m?: number;
-    /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) within outer_radius_m also blocks them (0 / absent = off). */
+    /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) and more than the defenders within outer_radius_m also blocks them (0 / absent = off). */
     readonly siege_blocks_production_outer_radius_m?: number;
     readonly siege_blocks_production_outer_value?: number;
+    /** The outer rule once in force ends when the hostile army is worth less than this share of the defenders there (or of outer_value). */
+    readonly siege_blocks_production_outer_ends_ratio?: number;
   };
   readonly supply: {
     readonly city_local_radius_m: number;

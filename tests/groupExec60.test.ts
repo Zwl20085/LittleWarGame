@@ -808,46 +808,6 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const a of asked) expect(Math.max(a.a.x, a.b.x)).toBeLessThanOrEqual(1000);
   });
 
-  it('outmatched is a fact of the moment: it holds while its strip is too strong and goes on by itself when the comparison turns; with a gap beside, its lanes move there', () => {
-    const resumesWas = EXEC_RULES.resumes;
-    EXEC_RULES.resumes = true; // (the rule is switched off in the game until its cost on bt-e4 is understood: see EXEC_RULES)
-    const s = scene({ infantry: 4 }, { x: -50, z: 0 });
-    let friends = 0;
-    s.view = { ...s.view, time: 0, member: s.view.member, strength: (_o, area) => ({ foe: s.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: friends }) };
-    s.enemy.push({ at: { x: 600, z: 0 }, value: 300 });
-    attack(s, { go: true });
-    look(s);
-    expect(groupPhase(s.g)).toBe('assault');
-    s.enemy.push({ at: { x: 450, z: -20 }, value: 400 });
-    look(s);
-    expect(groupPhase(s.g)).toBe('held');
-    expect(s.g.state).toBe('blocked');
-    expect(s.g.exec!.own).toBe(400);
-    expect(s.g.exec!.foe).toBe(700);
-    look(s); look(s);
-    expect(groupPhase(s.g)).toBe('held');
-    // a neighbour comes up on its strip: same task, same revision, it goes on
-    friends = 900;
-    look(s);
-    expect(groupPhase(s.g)).toBe('assault');
-    expect(s.g.state).not.toBe('blocked');
-    // the gap beside: a way-point before the objective, the strip in front too strong, nothing known beside it
-    const t = scene({ infantry: 4 }, { x: -50, z: 0 });
-    t.view = { ...t.view, time: 0, member: t.view.member, strength: (_o, area) => ({ foe: t.enemy.filter((e) => inArea(e.at, area)).reduce((n, e) => n + e.value, 0), own: 0 }) };
-    t.g.task = task('attack', line(1200, 150, 100), { axis: [{ x: 0, z: 0 }, { x: 500, z: 0 }, { x: 1200, z: 0 }], go: true });
-    look(t);
-    expect(groupPhase(t.g)).toBe('assault');
-    t.enemy.push({ at: { x: 300, z: 0 }, value: 900 });
-    look(t);
-    expect(groupPhase(t.g)).toBe('held');
-    look(t);
-    expect(groupPhase(t.g)).toBe('assault');
-    expect(Math.abs(t.g.exec!.side ?? 0)).toBeGreaterThan(0);
-    const zs = [...tasks(t).values()].filter((o) => o.role === 'assault').map((o) => (o.area.a.z + o.area.b.z) / 2);
-    expect(Math.abs(zs.reduce((n, z) => n + z, 0) / zs.length)).toBeGreaterThan(100);
-    EXEC_RULES.resumes = resumesWas;
-  });
-
   it('the lanes go when the base STANDS; the strip then moves only when none of its weapons has an enemy in reach, one half at a time', () => {
     const s = scene({ infantry: 6, mg: 2 }, { x: -100, z: 0 });
     let set = false;
