@@ -145,4 +145,28 @@ describe('operations serve the goal', () => {
     expect(s.c.asked).toBe(n + 1);
     expect(s.m.goalLog!.map((x) => x.what)).toEqual(['chosen', 'done', 'chosen']);
   });
+  it('what follows the effort is priced by the leg after it: more is known there, more stands behind', () => {
+    const behind = (next: number): number => {
+      const s = war();
+      s.c.legs = [leg(2, 400), leg(200001, next)];
+      s.look(); s.c.goal = 'stands'; s.look();
+      expect(s.m.op?.leg).toBe(2);
+      return s.row('exploit:').length;
+    };
+    expect(behind(1000)).toBeGreaterThan(behind(100));
+  });
+  it('the ground before the entry is taken: it goes on when those who are there outweigh what is left on the way, else it is won as far as this', () => {
+    const at = (left: number) => {
+      const s = war();
+      s.look(); s.look();
+      const first = s.row('attack:');
+      for (const g of first) { g.centre = { x: 300, z: g.centre.z }; g.state = 'done'; g.stateAt = s.c.now + 0.5; }
+      s.c.goal = 'stands'; s.m.op!.option.enemy = left; s.c.options = [single(2, 1400, left, 1)];
+      const id = s.m.op;
+      s.look();
+      return { on: s.m.op === id && !!s.m.op?.through, why: s.m.ended?.at(-1)?.reason };
+    };
+    expect(at(200).on).toBe(true);
+    expect(at(9000)).toEqual({ on: false, why: 'taken' });
+  });
 });

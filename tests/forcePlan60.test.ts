@@ -943,12 +943,11 @@ describe('the force plan: the reserve and the general attack', () => {
     expect(going(all)).toBeGreaterThan(going(plain));
     expect(going(all)).toBeGreaterThanOrEqual(12);
   });
-  it('… and a limited effort under way there is made whole by the order; repeated, taken back or repeated again, the order moves nobody', () => {
+  it('… and an effort under way there gets everybody by the order; repeated, taken back or repeated again, the order moves nobody', () => {
     const groups = line(6, 1, 12);
     const m = newPlanMemory();
     const o = (): OpOption[] => [single(1, 2, 3 * W)];
     step(input(groups.slice(0, 8), S(), o()), m);
-    expect(m.op!.limited).toBe(true);
     const on = (p: ReturnType<typeof step>): number => [...p.tasks.values()].filter((t) => t.opId === 1).length;
     const small = on(step(input(groups.slice(0, 8), S(), o(), { now: 1 }), m));
     const p = step(input(groups, S(), o(), { now: 2, prefer: { option: 1, force: true } }), m);
@@ -992,7 +991,7 @@ describe('the force plan: a cut group', () => {
 describe('the force plan: the smaller blow', () => {
   const S = (): Stretch[] => [0, 1, 2, 3, 4, 5].map((i) => stretch(i, { hold: 0.3 * W }));
   const blow = (over: Partial<OpOption> = {}): OpOption => ({ ...single(300002, 2, W), forward: true, ground: { x: 200, z: 1000 }, ...over });
-  it('is turned to only when nothing else can be paid, and is a limited attack', () => {
+  it('is turned to only when nothing else can be paid, and has no shoulders: it ends with its ground', () => {
     const groups = line(6, 1, 12);
     const m = newPlanMemory();
     step(input(groups, S(), [blow(), single(1, 4, W)]), m);
@@ -1000,7 +999,7 @@ describe('the force plan: the smaller blow', () => {
     const n = newPlanMemory();
     step(input(groups, S(), [blow(), single(1, 4, 100 * W)]), n);
     expect(n.op!.option.id).toBe(300002);
-    expect(n.op!.limited).toBe(true);
+    expect(Object.values(n.given).some((k) => k.startsWith('shoulder:'))).toBe(false);
   });
   it('its ground taken, it is not begun again there at the next look; the body gone and come again, it is', () => {
     const groups = line(6, 1, 12);

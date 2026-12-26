@@ -80,16 +80,17 @@ describe('the second line lies on ground there is', () => {
 });
 
 describe('who is free stands behind the effort, not at the capital', () => {
-  it('a limited attack: beyond the reserve\'s share the free groups are its second echelon, and are fed in when the first is stopped', () => {
+  it('a smaller blow: beyond the reserve\'s share the free groups are its second echelon, and are fed in when the first is stopped', () => {
     const groups = army(24);
     const m = newPlanMemory();
     const w = handWorld();
     let now = 0;
-    // (a body before our line: always a limited attack)
+    // (a body before our line: it ends with the ground it goes for, and asks for no second echelon)
+    const row0 = (r: string): number => groups.filter((g) => (m.given[g.id] ?? '').startsWith(r)).length;
     const look = () => { now += 1; return planAndTell(w, input(groups, 300, { now, options: [{ ...option(300), forward: true }], opAxis: { id: 1, enemy: 300 } }), m); };
     const p = look();
     look();
-    expect(m.op!.limited).toBe(true);
+    expect(row0('shoulder:')).toBe(0);
     const row = (r: string): BattleGroup[] => groups.filter((g) => (m.given[g.id] ?? '').startsWith(r));
     expect(row('exploit:').length).toBeGreaterThan(5);
     expect(row('reserve').length).toBeLessThanOrEqual(Math.ceil(24 * FORCE.reserveShare));

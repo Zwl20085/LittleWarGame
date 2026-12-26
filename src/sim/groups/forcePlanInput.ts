@@ -632,7 +632,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     offered = [...offered, priced(o)].sort(better).slice(0, FORCE_IN.options);
   }
   // THE SMALLER BLOW: his bodies that stand forward, before a stretch of ours, each with what is known round it. Where two armies are
-  // alike no place of his can be paid for as long as he stands behind it in mass; what he has pushed forward can. A limited attack: it
+  // alike no place of his can be paid for as long as he stands behind it in mass; what he has pushed forward can. It ends with that ground: it
   // takes that ground and ends, and the way to a place is open. The plan turns to these when nothing better can be paid (OpOption.forward).
   const blocks = new Map<number, () => number>();
   const goals = world.objectives.filter((o, k) => o.owner !== f.id && (o.owner < 0 || (world.isHostile(f.id, o.owner) && !spared(o.owner, k))));

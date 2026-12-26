@@ -160,6 +160,15 @@ describe('ground lost goes before ground wished for', () => {
     expect(m.op === null || goes(m) * W >= 2 * 1.6 * W - 1e-9).toBe(true);
     expect(m.failed).toEqual({});
   });
+  it('the attack chosen after it cannot be found its first echelon, and the table is made again: the blow stands, and no line goes back', () => {
+    const { m, look } = start(2 * W);
+    // (another one that could be paid by the sum, and that no group has a way to)
+    const other = { ...o(2 * W)[0], id: 2, entry: { x: 0, z: 1800 }, axis: [{ x: -100, z: 1800 }, { x: 900, z: 1800 }], ground: { x: 300, z: 1800 }, worth: 2 };
+    const p = look({ ...his(m, 5 * W), options: [...o(2 * W), other], way: (_g, q) => q.a.z < 1700 || q.a.x < -50 });
+    expect(p.refused.some((r) => r.includes('its first echelon cannot be found'))).toBe(true);
+    expect((m.counterLog ?? []).filter((x) => !x.struck)).toEqual([]);
+    expect(strike(m)).toBeGreaterThan(4);
+  });
   it('ground that was open when the attack was chosen takes nobody from it: it was paid first, and the attack chosen from what was left', () => {
     const { m, look } = start(2 * W);
     const had = goes(m);
