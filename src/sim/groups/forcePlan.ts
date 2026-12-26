@@ -1131,7 +1131,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const blind = (o: OpOption): boolean => !!leg && o.id === leg.id && !leg.seen && !leg.lost && !m.goal!.byPlayer && m.goal!.look?.leg === leg.id && m.goal!.look.unit !== undefined;
     // (LEG BY LEG: what the goal is, is gone for when it is its own leg's turn, not past the legs before it)
     const early = (o: OpOption): boolean => o.id === m.goal?.id && !!leg && leg.id !== o.id && !forced(o);
-    const again = (o: OpOption): boolean => { if (serves(o)) return false; const g = m.takenAt?.[o.id]; return !!g && !!o.ground && dist(g, o.ground) <= FORCE.attackDepthM && !forced(o) && (!!o.forward || !full(o)); };
+    const again = (o: OpOption): boolean => { if (serves(o) && !o.forward) return false; const g = m.takenAt?.[o.id]; return !!g && !!o.ground && dist(g, o.ground) <= FORCE.attackDepthM && !forced(o) && (!!o.forward || !full(o)); };
     const holdsIt = (o: OpOption): boolean => o.kind !== 'envelop' || can(o) >= (o.object ?? 0);
     const payable = inp.options.filter((o) => sound(o) && !again(o) && !blind(o) && !early(o) && cutsOff(o) && holdsIt(o) && isNew(o) && ((o.id === forcedId && can(o) > 0) || (fresh(o) && can(o) >= least(o))));
     // (A FILTER, NOT A BONUS: while anything that serves the goal can be paid, nothing else is looked at. When nothing can, this one choice is open and the goal stays)

@@ -98,6 +98,17 @@ describe('operations serve the goal', () => {
     t.look();
     expect(t.m.op?.option.id).toBe(200001);
   });
+  it('a smaller blow that serves the goal ends with its ground: taken, it is not begun again there at every look', () => {
+    const s = war();
+    s.c.common = () => 400;
+    s.c.options = [{ ...single(300001, 1400, 400, 1), forward: true }];
+    s.look();
+    expect(s.m.op?.option.id).toBe(300001);
+    s.m.op = null;
+    s.m.takenAt = { 300001: { x: 300, z: 1400, forward: true } };
+    s.c.goal = 'stands';
+    for (let k = 0; k < 5; k++) { s.look(); expect(s.m.op ?? null).toBeNull(); }
+  });
   it('nothing that serves it can be paid: that one choice is open, and the goal stays', () => {
     const s = war();
     s.c.options = [single(1, 600, 300, 1), single(2, 1400, 9000, 10)];
