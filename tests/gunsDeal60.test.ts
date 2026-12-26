@@ -17,6 +17,16 @@ const threatened: Row = { key: 'hold:4', line: true, soon: true, foe: 5 };
 const quiet: Row = { key: 'hold:2', line: true, foe: 5 };
 
 describe('which row a battery supports', () => {
+  it('a row with no ground of ours to stand on, or no way there clear of the enemy, is none for it: the next one; and none at all if there is no other', () => {
+    const at = (i: number): Area => ({ a: { x: i, z: 0 }, b: { x: i, z: 0 }, depthM: 1 });
+    const row = (key: string, i: number, area: Area | null = at(i)): FireRow => ({ key, line: true, now: key === 'hot', formsIn: 0, area: () => area });
+    const go = (rs: FireRow[], shut: number[] = [], had?: string): string | undefined => dealGuns(guns(1), rs, { had: () => had, called: () => undefined, inReach: () => 5, arrive: () => 100, clear: (_, a) => !shut.includes(a.a.x) }).get(1)?.key;
+    expect(go([row('hot', 0), row('quiet', 1)])).toBe('hot');
+    expect(go([row('hot', 0, null), row('quiet', 1)])).toBe('quiet');
+    expect(go([row('hot', 0), row('quiet', 1)], [0])).toBe('quiet');
+    expect(go([row('hot', 0), row('quiet', 1)], [0], 'hot')).toBe('quiet'); // (also when it is on its way there already)
+    expect(go([row('hot', 0), row('quiet', 1)], [0, 1])).toBeUndefined();
+  });
   it('a line under attack comes before an attack that is still walking, and before a quiet line', () => {
     expect(deal(guns(1), [walking, quiet, attacked])).toEqual({ 1: 'hold:1' });
     expect(deal(guns(1), [walking, quiet])).toEqual({ 1: 'hold:2' });

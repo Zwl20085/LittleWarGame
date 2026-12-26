@@ -19,6 +19,8 @@ import { asked } from './ask';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
+import { gunStep } from '../tankHunt';
+import { namedFor } from './tankDeal';
 import { hunt } from './tankHunters';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
@@ -87,6 +89,20 @@ const crew: Proposer = {
   },
 };
 
+/** An anti-tank gun its group names for a tank (tankDeal.ts) goes to a place it has it under fire from; there `crew` has it. */
+const tankGun: Proposer = {
+  by: 'fight.tankGun', kind: 'fight', live: true,
+  propose: (c) => {
+    const { world, u } = c;
+    if (u.def.id !== 'at_gun' || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
+    const t = namedFor(world, groupOf(world, u), u);
+    const to = t && gunStep(world, u, t);
+    if (!t || !to) return null;
+    if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
+    return { to, status: 'status.huntsTank', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
+  },
+};
+
 /** Mortar, and a howitzer without a mission: from where it stands; after its salvos to another place in its area. */
 const gun: Proposer = {
   by: 'fight.gun', kind: 'fight', live: true,
@@ -130,4 +146,4 @@ const tank: Proposer = {
   },
 };
 
-export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank, hunt];
+export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank, hunt, tankGun];

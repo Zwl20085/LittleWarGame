@@ -100,6 +100,8 @@ export interface BattleGroup {
   commanderId?: number;
   /** For the group list (groups/groupFacts.ts); nothing in the simulation reads it. */
   facts?: import('./groupFacts').GroupFacts;
+  /** The known tanks that reach its foot, and who deals with each (groups/tankDeal.ts). */
+  tanks?: import('./tankDeal').TankDeal[];
   /** It took over these groups since the force plan last looked; the plan empties the list. */
   merged: number[];
   /** The executor's own plan (groupExec.ts), plain data for the save game; nobody else reads it. */

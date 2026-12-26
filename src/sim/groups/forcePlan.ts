@@ -335,7 +335,9 @@ export interface PlanInput {
   /** A group's worth (strength.unitValue of its members). */
   worth: (g: BattleGroup) => number;
   /** Where guns stand to fire for a task (groupFires.firingArea with the group's range). Without it: where they are. */
-  firingArea?: (supported: GroupTask, guns: BattleGroup) => Area;
+  firingArea?: (supported: GroupTask, guns: BattleGroup, on?: boolean) => Area | null;
+  /** Does the way of these guns there keep clear of the enemy (groupFires.gunsWay)? */
+  gunsWay?: (guns: BattleGroup, area: Area, on: boolean) => boolean;
   /** The worth of the enemies KNOWN within reach of the group's guns from a firing area (gunsDeal.ts). Without it: every battery supports the lead attack. */
   inReach?: (area: Area, guns: BattleGroup) => number;
   /** The preparation fired for a group's assault (groupFires.preparationOf): 'none' | 'firing' | 'over'. */
@@ -2130,7 +2132,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const told1 = (n: Need): GroupTask => tasks.get(n.groups[0].id)!;
   const fireRows: (FireRow & { level: Level; opId?: number; by: number; ground: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'axis'> })[] = [];
   if (inp.inReach && inp.firingArea) {
-    const place = (ground: (typeof fireRows)[number]['ground']) => (g: BattleGroup): Area => inp.firingArea!(ground as GroupTask, g);
+    const place = (ground: (typeof fireRows)[number]['ground']) => (g: BattleGroup, on: boolean): Area | null => inp.firingArea!(ground as GroupTask, g, on);
     for (const n of [...firstNeeds, ...counters]) if (n.groups.length > 0) {
       const formsIn = Math.max(...n.groups.map((g) => { const from = tasks.get(g.id)?.axis?.[0] ?? n.axis?.[0]; return from ? arrive(g, from) : 0; }));
       fireRows.push({ key: n.key, level: n.level, opId: n.opId, by: ids(n)[0], ground: told1(n), line: false, now: !!n.go, formsIn, area: place(told1(n)) });
@@ -2147,19 +2149,22 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       fireRows.push({ key: `hold:${id}`, level: n.level, by: by.id, ground, line: true, now: !!(s?.attacked ?? n.hot), soon: !!s?.threatened, formsIn: 0, area: place(ground) });
     }
   }
-  const dealt = dealGuns(guns, fireRows, { had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)) });
+  const dealt = dealGuns(guns, fireRows, { had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
   m.called = Object.fromEntries([...dealt].filter(([, r]) => r.called).map(([id, r]) => [id, r.key]));
   m.dealtFor = lead?.key;
+  const standing = (g: BattleGroup): Area => ({ a: { ...g.centre }, b: { ...g.centre }, depthM: 200 });
+  // (no ground of ours to fire from, or no way there: they stay where they are)
+  const forGuns = (t: GroupTask, g: BattleGroup): Area => { const a = inp.firingArea?.(t, g); return a && (inp.gunsWay?.(g, a, false) ?? true) ? a : standing(g); };
   for (const g of guns) {
     if (his && !lead && !dealt.has(g.id)) {
       const t = his.task!;
-      keyed.push([g, `support:${g.id}:player:${t.id}`, need({ key: '', kind: 'support', area: inp.firingArea ? inp.firingArea(t, g) : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 }, facing: t.facing, level: t.level, supports: his.id, why: 'plan.support' })]);
+      keyed.push([g, `support:${g.id}:player:${t.id}`, need({ key: '', kind: 'support', area: forGuns(t, g), facing: t.facing, level: t.level, supports: his.id, why: 'plan.support' })]);
       continue;
     }
     const row = fireRows.find((x) => x.key === dealt.get(g.id)?.key);
     const what = lead ?? holds.find((n) => n.hot && n.groups.length > 0) ?? holds.find((n) => n.groups.length > 0);
     const supported = !row && what ? tasks.get(what.groups[0].id) : undefined;
-    const area = row ? row.area(g) : supported && inp.firingArea ? inp.firingArea(supported, g) : { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 };
+    const area = row ? dealt.get(g.id)!.area : supported ? forGuns(supported, g) : standing(g);
     keyed.push([g, row || what ? `support:${g.id}:${row?.key ?? what!.key}` : `support:${g.id}`, need({ key: '', kind: 'support', area, facing: row?.ground.facing ?? what?.facing ?? 0, level: row?.level ?? what?.level ?? 0, opId: row ? row.opId : what?.opId, supports: row?.by ?? (what ? ids(what)[0] : undefined), why: 'plan.support' })]);
   }
   for (const [g, key, n] of keyed) { const t = taskOf(m, key, n); tasks.set(g.id, t); m.given[g.id] = key; note(g, key, key, t, n.why); told.set(g.id, { key, part: key, id: t.id, rev: t.revision }); why.set(g.id, n.why); }

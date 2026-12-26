@@ -5,7 +5,8 @@ import { cancelMission, fireBoard, openMission } from '../src/sim/fireMission';
 import { createFireBoard, FIRE, FIRE_AB, FIRE_COUNT, missionLive, resetFireCount, type FireMission } from '../src/sim/fireTable';
 import { type Area, type BattleGroup, type GroupKind, type GroupTask, type GroupTaskKind } from '../src/sim/groups/contracts';
 import { inArea } from '../src/sim/groups/groupExec';
-import { firingArea, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
+import { firingArea, firingGround, gunsWay, preparationOf, proposeGun, thinkGroupFires } from '../src/sim/groups/groupFires';
+import { enemyDistance } from '../src/sim/frontai';
 import { OPS } from '../src/sim/operations';
 import { updateVisibility } from '../src/sim/sim';
 import { noteShellBurst } from '../src/sim/shelter';
@@ -57,6 +58,66 @@ const live = (kind: FireMission['kind']): FireMission | undefined => fireBoard(m
 
 describe('where the guns stand', () => {
   const range = 560;
+  describe('on ground of ours', () => {
+    /** Distance to ground the enemy holds, by place (m east and north of the middle). */
+    const held = (d: (x: number, z: number) => number): void => {
+      const was = w.frontInfo[0];
+      const cell = 40;
+      const nx = Math.ceil(w.terrain.width / cell);
+      const nz = Math.ceil(w.terrain.depth / cell);
+      const enemyDist = Float32Array.from({ length: nx * nz }, (_, k) => Math.max(0, d(((k % nx) + 0.5) * cell - f.c.x, (Math.floor(k / nx) + 0.5) * cell - f.c.z)));
+      w.frontInfo[0] = { ...was!, enemyDist, nx, nz, cell } as never;
+      onTestFinished(() => { w.frontInfo[0] = was; });
+    };
+    const ed = (p: V2): number => enemyDistance(w, 0, p);
+    const attack = (): GroupTask => task('attack', strip(300, 80, 100), { axis: [at(f, 0), at(f, 300)] });
+
+    it('the usual place while that is ours; else the nearest one that is, still in reach of the objective; none: no place', () => {
+      const t = attack();
+      held(() => 900);
+      expect(firingGround(w, me, t, range)).toEqual(firingArea(t, range, w.terrain));
+      // (he holds the ground south of a line just beside the start line)
+      held((_, z) => z + 100);
+      const u = firingArea(t, range, w.terrain);
+      expect(Math.min(ed(u.a), ed(u.b))).toBeLessThan(FIRE.enemyM);
+      const a = firingGround(w, me, t, range)!;
+      expect(Math.min(ed(a.a), ed(a.b), ed({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }))).toBeGreaterThanOrEqual(FIRE.enemyM);
+      expect(Math.max(dist(a.a, at(f, 300)), dist(a.b, at(f, 300)))).toBeLessThanOrEqual(range * FIRE.reach);
+      held(() => 60);
+      expect(firingGround(w, me, t, range)).toBeNull();
+      held(() => 120); // (too near to be sent there, not to stay with it)
+      expect([firingGround(w, me, t, range), firingGround(w, me, t, range, true)]).toEqual([null, u]);
+    });
+
+    it('not where a known enemy can fire at it', () => {
+      const t = attack();
+      held(() => 900);
+      const u = firingArea(t, range, w.terrain);
+      const m = { x: (u.a.x + u.b.x) / 2, z: (u.a.z + u.b.z) / 2 };
+      put('mg', m.x + 60 - f.c.x, m.z - f.c.z, 1);
+      w.spatial.rebuild(w.aliveUnits);
+      const a = firingGround(w, me, t, range)!;
+      expect(dist({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }, { x: m.x + 60, z: m.z })).toBeGreaterThan(w.data.weapons.get('mg')!.range);
+    });
+
+    it('a way that runs past the enemy is no way; one that leads out of his reach is', () => {
+      const from = at(f, -100);
+      const to: Area = { a: at(f, 110), b: at(f, 110), depthM: 20 };
+      held(() => 900);
+      expect(gunsWay(w, me, { centre: from }, to)).toBe(true);
+      held((x) => Math.abs(x)); // (he holds a strip across the middle)
+      expect(gunsWay(w, me, { centre: from }, to)).toBe(false);
+      // (one of his in reach of the road: no way to set out on; but who is on it does not turn back for him)
+      held(() => 900);
+      const his = put('infantry', 0, 0, 1);
+      w.spatial.rebuild(w.aliveUnits);
+      expect([gunsWay(w, me, { centre: at(f, -118) }, to), gunsWay(w, me, { centre: at(f, -118) }, to, true)]).toEqual([false, true]);
+      his.hp = 0;
+      held((x) => x + 130); // (it stands at the edge of what he holds, and drives away from it)
+      expect(gunsWay(w, me, { centre: from }, to)).toBe(true);
+    });
+  });
+
   it('firingArea: behind the line or the start line, never on the supported ground, its objective in range from all of it', () => {
     const hold = task('hold', { a: { x: 1000, z: 700 }, b: { x: 1000, z: 1300 }, depthM: 80 });
     const near = task('attack', { a: { x: 1000, z: 1000 }, b: { x: 1000, z: 1000 }, depthM: 100 }, { axis: [{ x: 700, z: 1000 }, { x: 1000, z: 1000 }] });

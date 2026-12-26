@@ -25,7 +25,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupsOf, GROUPS, slotOf } from './battleGroups';
 import type { Area, BattleGroup, Level } from './contracts';
-import { firingArea, preparationOf } from './groupFires';
+import { firingGround, gunsWay, preparationOf } from './groupFires';
 import { GROUP_EXEC, inArea, worldView } from './groupExec';
 import { planStyle } from './doctrineInput';
 import { SECTOR_COUNT } from '../sectorTable';
@@ -998,7 +998,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     taskIds: m.regIds,
     // (inside the register's reach of the gate new units leave by, battleGroups; some way inside, so that who comes finds it there)
     base: { at: world.cityOf(f.id).exit, reachM: GROUPS.reachM * 0.8 },
-    firingArea: (task, g) => firingArea(task, rangeOf(g), world.terrain),
+    firingArea: (task, g, on) => firingGround(world, f, task, rangeOf(g), on),
+    gunsWay: (g, area, on) => gunsWay(world, f, g, area, on),
     inReach: (area, g) => knownWithin({ x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 }, rangeOf(g) * FIRE.reach),
     // (the go of an ENVELOPMENT waits for no one but its arms: guns that are up by then fire, the others follow)
     preparation: (id) => (m.op?.option.kind === 'envelop' ? 'over' : preparationOf(world, id)),
@@ -1073,7 +1074,7 @@ export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2, free: (g:
 
 /** A PlanInput as plain data (the trace saves it; `scripts/lab/trace` replays planForce over the file offline). */
 export function plainInput(inp: PlanInput): Record<string, unknown> {
-  const { worth, blocks, goals: _g, firingArea: _f, preparation: _p, groups, options, ...rest } = inp;
+  const { worth, blocks, goals: _g, firingArea: _f, gunsWay: _w, preparation: _p, groups, options, ...rest } = inp;
   return { ...rest, options: options.map((o) => (o.forward ? { ...o, worth: blocks?.(o.id) ?? o.worth } : o)), groups: groups.map((g) => ({ ...g, task: g.task ? { id: g.task.id, kind: g.task.kind, byPlayer: g.task.byPlayer } : null, worth: worth(g) })) };
 }
 

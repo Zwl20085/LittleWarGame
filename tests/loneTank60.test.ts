@@ -4,7 +4,7 @@ import { canEngage } from '../src/sim/combat';
 import { buildFrontInfoFor, contactDistance, enemyDistance } from '../src/sim/frontai';
 import { rocketReady } from '../src/sim/rounds';
 import { createMatch } from '../src/sim/sim';
-import { HUNT, hunts } from '../src/sim/tankHunt';
+import { HUNT, hunts, huntStep } from '../src/sim/tankHunt';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { at, clear, openField, run, squad, tick } from './fixtures/firefight';
@@ -95,7 +95,10 @@ describe('a lone tank in a defended town', () => {
     const us = Array.from({ length: HUNT.squads + 2 }, (_, i) => loaded(squad(f, 0, 'infantry', at(f, -60 - i * 6, (i % 3) * 20 - 20))));
     const none = squad(f, 0, 'infantry', at(f, -50));
     w.spatial.rebuild(w.aliveUnits);
-    expect(us.filter((u) => hunts(w, u, tank))).toEqual([]);
+    const field = loaded(squad(f, 0, 'infantry', at(f, 0)));
+    w.spatial.rebuild(w.aliveUnits);
+    expect([hunts(w, field, tank), huntStep(w, field, tank)]).toEqual([true, null]); // (no town or wood to fire from)
+    field.hp = 0;
     inTown(() => {
       expect(us.map((u) => hunts(w, u, tank))).toEqual(us.map((_, i) => i < HUNT.squads));
       expect(hunts(w, none, tank)).toBe(false);

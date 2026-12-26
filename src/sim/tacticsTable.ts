@@ -67,8 +67,6 @@ export const TACTICS = {
   tankCloseGroundEnemyM: 320,
   /** ... meaning friendly foot within this of the tank or of its destination. */
   tankEscortM: 90,
-  /** On a binding attack order riflemen do not wait for a tank when a friendly AT gun or tank is within this. */
-  attackTankEscortM: 150,
   /** A tank halts to fire when it outranges the target by at least this. */
   standoffMarginM: 20,
 

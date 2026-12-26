@@ -268,15 +268,12 @@ describe('5.1 tactics: MOVEMENT spacing and march posture', () => {
 });
 
 describe('5.1 tactics follow-ups: binding attack vs tanks, high ground', () => {
-  it('on a binding attack order riflemen wait for a tank only while no friendly AT gun or tank is near', async () => {
+  it('on a binding attack order riflemen wait for a tank until their group has it in hand (tankDeal60.test.ts)', async () => {
     const { avoidTank } = await import('../src/sim/tacticsThreat');
     const sq = spawn(0, 'infantry', openSpot);
     spawn(1, 'medium_tank', { x: openSpot.x - ux * 120, z: openSpot.z - uz * 120 });
-    expect(avoidTank(w, sq, sense(w, sq), false, true)).toBe(true);
-    spawn(0, 'at_gun', { x: openSpot.x + ux * (TACTICS.attackTankEscortM - 30), z: openSpot.z + uz * (TACTICS.attackTankEscortM - 30) });
-    expect(avoidTank(w, sq, sense(w, sq), false, true)).toBe(false);
-    // Not an attack order: it still waits, AT gun or not.
     expect(avoidTank(w, sq, sense(w, sq), false, false)).toBe(true);
+    expect(avoidTank(w, sq, sense(w, sq), false, true)).toBe(false);
   });
 
   // The highest-advantage point on a coarse grid of the map (a hill top).

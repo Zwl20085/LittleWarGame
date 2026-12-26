@@ -12,7 +12,6 @@ import { createMatch, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { mindOf } from '../src/sim/squadMind';
 import { ASSAULT } from '../src/sim/squadTable';
-import { antiTankAt } from '../src/sim/tacticsSense';
 import { takeGiven, tallyOf } from '../src/sim/supplyDumps';
 import type { Unit } from '../src/sim/types';
 import { kitFire } from '../src/sim/upgradekit';
@@ -281,13 +280,11 @@ describe('rocket launchers', () => {
     expect(dangersTo(w, t).length).toBe(1);
     u.holdRockets = false;
     expect(dangersTo(w, t).map((d) => d.w.id)).toEqual(['rocket_launcher']);
-    expect([antiTankAt(w, u, 60), antiTankAt(w, u, 120)]).toEqual([true, false]);
     u.rockets = 0;
     expect(dangersTo(w, t).length).toBe(1);
     u.launcher = false;
     expect(dangersTo(w, t).length).toBe(0);
     u.launcher = true;
-    expect(antiTankAt(w, u, 60)).toBe(false);
   });
   it('a squad with a rocket stays and lies in ambush in its trench', () => {
     work(f, 0, 'trench', at(f, 0), 0, 14);

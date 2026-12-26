@@ -8,6 +8,7 @@ import { supplyBinds } from '../supplyBudget';
 import { burstsNear } from '../tacticsFire';
 import { hostileMask } from '../spatial';
 import { TACTICS } from '../tacticsTable';
+import { TOW } from '../tow';
 import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import { artilleryOpticsR, bestObservationSpot, heightAdvantageAt } from '../vision';
@@ -75,6 +76,62 @@ export function firingArea(task: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'a
     p = { x: Math.max(ex, Math.min(map.width - ex, p.x)), z: Math.max(ez, Math.min(map.depth - ez, p.z)) };
   }
   return { a: toward(p, back + Math.PI / 2, AREA_HALF_M), b: toward(p, back - Math.PI / 2, AREA_HALF_M), depthM: AREA_DEPTH_M };
+}
+
+/** Steps back along the line to the supported ground (m), and bearings off that line, tried for a place. */
+const GROUND = { stepM: 40, off: [0, 0.5, -0.5, 1, -1, 1.5, -1.5] as readonly number[], wayStepM: 40 } as const;
+
+/**
+ * WHERE A BATTERY MAY STAND FOR A TASK: the firing area, or the nearest one to it round the supported ground that lies, over its whole
+ * width, as far from ground the enemy holds as a post must (FIRE.enemyM) and out of the direct fire of every enemy known, its aim still in
+ * range. Null: there is none, and the battery is not given this task. (An attack's start line may lie at the edge of what we hold: a
+ * battery sent to stand behind it drove onto ground the enemy held and was lost without a round.) `on`: it has this task already and
+ * keeps it while the ground is not his: one of his who passes by takes a post away (layPost), not the task.
+ */
+export function firingGround(world: World, f: Faction, task: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'axis'>, rangeM: number, on = false): Area | null {
+  const w0 = firingArea(task, rangeM, world.terrain);
+  const all = (a: Area, ok: (p: V2) => boolean): boolean => [a.a, mid(a), a.b].every(ok);
+  const good = (a: Area): boolean => all(a, (p) => enemyDistance(world, f.id, p) >= FIRE.enemyM && !menace(world, f, p));
+  if (good(w0)) return w0;
+  const c = mid(task.area);
+  const p0 = mid(w0);
+  const h0 = dist(c, p0) > 1 ? headingTo(c, p0) : task.facing + Math.PI;
+  const most = Math.sqrt(Math.max(0, (rangeM * FIRE.reach - AREA_DEPTH_M) ** 2 - AREA_HALF_M ** 2));
+  let best: Area | null = null;
+  let bd = Infinity;
+  for (const off of GROUND.off) for (let m = most; m >= FIRE.backM[0]; m -= GROUND.stepM) {
+    const p = toward(c, h0 + off, m);
+    const d = dist(p, p0);
+    if (d >= bd || p.x < EDGE_M || p.z < EDGE_M || p.x > world.terrain.width - EDGE_M || p.z > world.terrain.depth - EDGE_M) continue;
+    const a = { a: toward(p, h0 + off + Math.PI / 2, AREA_HALF_M), b: toward(p, h0 + off - Math.PI / 2, AREA_HALF_M), depthM: AREA_DEPTH_M };
+    if (!world.terrain.inBounds(a.a.x, a.a.z) || !world.terrain.inBounds(a.b.x, a.b.z) || !good(a)) continue;
+    best = a;
+    bd = d;
+  }
+  return best ?? (on && all(w0, (p) => clearOf(world, f, p)) ? w0 : null);
+}
+
+/** Does the road its trucks take there keep clear of the enemy? (Where it stands in his reach now: it leads out of that, not farther
+ * in.) `on`: it is on that way already, and turns back for ground he holds, not for one of his that crosses the road for a moment. */
+export function gunsWay(world: World, f: Faction, g: Pick<BattleGroup, 'centre'>, area: Area, on = false): boolean {
+  const to = mid(area);
+  if (inArea(g.centre, area)) return true;
+  const r = world.nav(true, TOW.slopeDeg, true).pathByField(g.centre, to);
+  if (!r.ok) return true; // (no road for a truck: they go by hand, and the way is judged by nobody)
+  const d0 = enemyDistance(world, f.id, g.centre);
+  const good = (p: V2): boolean => (on ? clearOf(world, f, p) : safe(world, f, p));
+  let was = g.centre;
+  let out = good(was);
+  for (const q of r.points) {
+    const n = Math.max(1, Math.ceil(dist(was, q) / GROUND.wayStepM));
+    for (let i = 1; i <= n; i++) {
+      const p = { x: was.x + ((q.x - was.x) * i) / n, z: was.z + ((q.z - was.z) * i) / n };
+      if (good(p)) out = true;
+      else if (out || enemyDistance(world, f.id, p) < d0 - GROUND.wayStepM) return false;
+    }
+    was = q;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- batteries

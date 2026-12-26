@@ -1,3 +1,4 @@
+import { inHand } from './tankDeal';
 import { mayHunt } from './tankHunters';
 import { needsRetreat, nearRepairPoint } from '../behavior';
 import type { Circle } from '../captureHold';
@@ -15,7 +16,7 @@ import { claimSpot, inOpen } from '../tacticsCover';
 import { boundBack, friendlyValue, losing, regroup, startRegroup } from '../tacticsFallback';
 import { disperse, displacement } from '../tacticsFire';
 import { TACTICS } from '../tacticsTable';
-import { antiTankNear, avoidTank } from '../tacticsThreat';
+import { avoidTank } from '../tacticsThreat';
 import { nearestTrenchSlot, slotOf } from '../trenchSlots';
 import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
@@ -133,8 +134,7 @@ function tankInTheWay(c: Ctx): boolean {
   const { world, u, act } = c;
   const t = act?.tankId === undefined ? null : world.unitAlive(act.tankId);
   if (!t || t.routing || !t.primary || !world.knows(u.owner, t) || mayHunt(c)) return false;
-  // (help near counts only for him it keeps from running in the first place, an attacker: see avoidTank. Else he goes back and runs again)
-  if (c.task?.purpose === 'take' && antiTankNear(world, u)) return false;
+  if (inHand(groupOf(world, u), u, t.id)) return false;
   return segDist(t.pos, u.pos, act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
 }
 
@@ -203,10 +203,10 @@ const tank: Proposer = {
       if (rocketTarget(c.world, c.u)) return null;
       return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], targetId: null } : null;
     }
-    const a = asked(c.u, () => avoidTank(c.world, c.u, c.sn, c.inside, c.task?.purpose === 'take', c.inside ? c.u.pos : null));
+    const a = asked(c.u, () => avoidTank(c.world, c.u, c.sn, c.inside, inHand(groupOf(c.world, c.u), c.u, t.id), c.inside ? c.u.pos : null));
     return a && want(a.to, a.status, 5, ['arrived', 'blocked', 'broken', 'jobDone', 'taskChanged']);
   },
-  over: (c) => !c.sn.tank || mayHunt(c) || (facesTank(c.u, c.sn.tankD) && (rocketTarget(c.world, c.u) !== null || !inAmbush(c.world, c.u, c.sn.tank, c.sn.underFire))),
+  over: (c) => !c.sn.tank || mayHunt(c) || (!facesTank(c.u, c.sn.tankD) && inHand(groupOf(c.world, c.u), c.u, c.sn.tank.id)) || (facesTank(c.u, c.sn.tankD) && (rocketTarget(c.world, c.u) !== null || !inAmbush(c.world, c.u, c.sn.tank, c.sn.underFire))),
 };
 
 /** Shot at in the open: the best cover in reach; it looks once from any one place. */

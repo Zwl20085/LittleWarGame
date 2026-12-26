@@ -11,6 +11,7 @@ import { orderForce, thinkForce } from './forcePlanInput';
 import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
+import { dealTanks } from './tankDeal';
 import { thinkCommanders } from './groupCommanders';
 import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
@@ -55,6 +56,7 @@ export function orderCommand(world: World, f: Faction): void {
   opNews(world, f); // the events of the plan's operation, told to the side's own log (opNews.ts)
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
+  dealTanks(world, f.id, groupsOf(world, f.id)); // (who deals with the tanks that reach a group's foot: tankDeal.ts)
   stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a depot, a zone, a track: raidInput.ts)
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);

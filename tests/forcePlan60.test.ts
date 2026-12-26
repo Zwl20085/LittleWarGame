@@ -286,6 +286,17 @@ describe('the force plan: the main effort', () => {
     expect(p.tasks.get(lead)!.go).toBe(false);
     expect(step(input(groups, hot, opts, { ...o, now: 20 }), m).tasks.get(lead)!.go).toBe(true);
   });
+  it('a battery with no ground to fire from, or no way there, stays where it is under one task: no new revision while it stands', () => {
+    const { stretches } = scene();
+    const to = { a: { x: -700, z: 1000 }, b: { x: -700, z: 1000 }, depthM: 120 };
+    for (const o of [{ firingArea: () => null }, { firingArea: () => to, gunsWay: () => false }]) {
+      const m = newPlanMemory();
+      const at = (x: number, now: number) => step(input([...scene().groups, grp(40, x, 1000, { kind: 'artillery' })], stretches, [], { ...o, preparation: () => 'none', inReach: () => 100, now }), m).tasks.get(40)!;
+      const first = at(-900, 10);
+      expect([first.kind, first.area.a]).toEqual(['support', { x: -900, z: 1000 }]);
+      for (let k = 1; k < 6; k++) { const t = at(-900 + (k % 2) * 40, 10 + k); expect([t.id, t.revision, t.area.a]).toEqual([first.id, first.revision, first.area.a]); }
+    }
+  });
   it('a threat at home does not recall the attack: it is met from the reserve, then the second echelon, then quiet stretches', () => {
     const { groups, stretches } = scene();
     const m = newPlanMemory();

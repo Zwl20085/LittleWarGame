@@ -1,10 +1,13 @@
+import type { WeaponDef } from '../data/types';
 import { hitOn, penAtRange } from './armourFacing';
 import { goalLost } from './behaviorUtil';
-import { centerHeight, flightClear, muzzleHeight } from './combat';
+import { centerHeight, flightClear, isIndirect, muzzleHeight } from './combat';
 import { COMBAT } from './config';
 import { ROCKET, rocketTarget } from './rocketTeam';
 import { rocketReady } from './rounds';
+import { hostileMask } from './spatial';
 import { armoured } from './tacticsSense';
+import { TOW } from './tow';
 import { TACTICS } from './tacticsTable';
 import { Ground } from './terrain';
 import type { Unit } from './types';
@@ -12,14 +15,14 @@ import { angleDiff, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
 
 /**
- * 6.0 tank hunting. A tank without foot troops in a town or wood is the prey of the squads with a rocket launcher: they
+ * 6.0 tank hunting. A tank without foot troops beside it is the prey of the squads with a rocket launcher: they
  * go to it. Before, a squad out of rocket range of a tank only kept out of its way (survive.tank), whatever it carried, and
  * one within ROCKET.stayM lay still for it: a tank that halted in the middle of a town stood there unharmed for as long
  * as it liked (owner's war of 26 December: one tank, three minutes, about seven loaded launchers within 300 m of it).
  *
- * The nearest `squads` loaded squads go, each to a place in close ground from which it has a line to the tank and a good
+ * The nearest `squads` loaded squads go, each to a place in a town or wood from which it has a line to the tank and a good
  * chance on the plate the tank shows there; at that place rocketTeam.rocketFire does the rest. A tank with foot troops by
- * it, or in the open, is left to the guns.
+ * it, or with no such place near it, is left to the guns.
  */
 export const HUNT = {
   /** At most this many squads after one tank: two volleys of ROCKET.perTank. */
@@ -52,7 +55,7 @@ const escorted = (world: World, t: Unit): boolean =>
 
 /** Is `u` one of the squads that go after `tank` (a tank whose gun reaches it: Sense.tank)? */
 export function hunts(world: World, u: Unit, tank: Unit | null): tank is Unit {
-  if (!HUNT_AB.on || !tank || !able(u) || !armoured(tank) || !closeGround(world, tank.pos) || escorted(world, tank)) return false;
+  if (!HUNT_AB.on || !tank || !able(u) || !armoured(tank) || escorted(world, tank)) return false;
   const d = dist(u.pos, tank.pos);
   let nearer = 0;
   for (const o of world.spatial.queryOwners(tank.pos.x, tank.pos.z, d, 1 << u.owner, SC)) {
@@ -68,22 +71,28 @@ interface Hunt { id: number; tankAt: V2; hull: number; at: V2 | null; tried: V2[
 const hunting = new WeakMap<Unit, Hunt>();
 
 /** The place that brings its rockets to bear soonest and best: chance x damage of a round over the time to walk there and reload. */
-function firePlace(world: World, u: Unit, t: Unit, tried: readonly V2[]): V2 | null {
-  const w = world.data.weapons.get('rocket_launcher');
+function firePlace(world: World, u: Unit, t: Unit, tried: readonly V2[], gun: WeaponDef | null = null): V2 | null {
+  const w = gun ?? world.data.weapons.get('rocket_launcher');
   if (!w) return null;
   const nav = world.navFor(u);
   const eye = muzzleHeight(u);
   let best: V2 | null = null;
   let bs = 0;
+  let free = false;
+  // (a gun: where nobody but the tank can fire at it, if there is such a place)
+  const others = !gun ? [] : world.spatial.queryOwners(t.pos.x, t.pos.z, w.range + TOW.unlimberMaxM, hostileMask(world, u.owner), []).filter((e) => e !== t && e.hp > 0 && !e.routing && e.primary !== null && !isIndirect(e.primary) && world.knows(u.owner, e));
   for (const k of HUNT.rings) for (let i = 0; i < HUNT.bearings; i++) {
     const a = (i * 2 * Math.PI) / HUNT.bearings;
     const r = w.range * k;
     const p = { x: t.pos.x + Math.cos(a) * r, z: t.pos.z + Math.sin(a) * r };
-    if (!world.terrain.inBounds(p.x, p.z) || !closeGround(world, p) || world.terrain.buildingH(p.x, p.z) > 0 || !nav.passable(p) || tried.some((q) => dist(q, p) < HUNT.apartM)) continue;
+    if (!world.terrain.inBounds(p.x, p.z) || (!gun && !closeGround(world, p)) || world.terrain.buildingH(p.x, p.z) > 0 || !nav.passable(p) || tried.some((q) => dist(q, p) < HUNT.apartM)) continue;
     const plate = hitOn(t.def, t.heading, headingTo(t.pos, p), penAtRange(w, r));
     if (plate.chance < (r <= ROCKET.closeM ? ROCKET.closeChance : ROCKET.goodChance)) continue;
     const s = (plate.chance * plate.damageMul * (1 - COMBAT.rangeFalloff * k * k)) / (dist(u.pos, p) / u.def.speed + w.interval);
-    if (s <= bs || !world.terrain.los(p.x, world.terrain.heightAt(p.x, p.z) + eye, p.z, t.pos.x, t.y + centerHeight(t), t.pos.z) || !flightClear(world, u, t, p)) continue;
+    if (((free || !gun) && s <= bs) || !world.terrain.los(p.x, world.terrain.heightAt(p.x, p.z) + eye, p.z, t.pos.x, t.y + centerHeight(t), t.pos.z) || !flightClear(world, u, t, p)) continue;
+    const open = others.some((e) => dist(e.pos, p) <= e.primary!.range && world.terrain.los(e.pos.x, e.y + 1.5, e.pos.z, p.x, world.terrain.heightAt(p.x, p.z) + eye, p.z));
+    if (open ? free || s <= bs : free && s <= bs) continue;
+    free = !open;
     bs = s;
     best = p;
   }
@@ -91,14 +100,23 @@ function firePlace(world: World, u: Unit, t: Unit, tried: readonly V2[]): V2 | n
 }
 
 /** Where `u` goes to get at `tank` (hunts holds): `'here'`: it can fire from where it stands; null: no such place. */
-export function huntStep(world: World, u: Unit, tank: Unit): V2 | 'here' | null {
-  if (rocketTarget(world, u)) return 'here';
+export const huntStep = (world: World, u: Unit, tank: Unit): V2 | 'here' | null => (rocketTarget(world, u) ? 'here' : placeOn(world, u, tank, null));
+
+/** The same for an anti-tank gun: on any ground, by the reach of its own gun. */
+export function gunStep(world: World, u: Unit, tank: Unit): V2 | 'here' | null {
+  const w = u.primary;
+  if (!w) return null;
+  const here = dist(u.pos, tank.pos) <= w.range && world.terrain.los(u.pos.x, u.y + muzzleHeight(u), u.pos.z, tank.pos.x, tank.y + centerHeight(tank), tank.pos.z) && flightClear(world, u, tank);
+  return here ? 'here' : placeOn(world, u, tank, w);
+}
+
+function placeOn(world: World, u: Unit, tank: Unit, gun: WeaponDef | null): V2 | null {
   let h = hunting.get(u);
   if (!h || h.id !== tank.id || dist(h.tankAt, tank.pos) > HUNT.movedM || Math.abs(angleDiff(h.hull, tank.heading)) > Math.PI / 4) {
-    hunting.set(u, (h = { id: tank.id, tankAt: { ...tank.pos }, hull: tank.heading, at: firePlace(world, u, tank, []), tried: [] }));
+    hunting.set(u, (h = { id: tank.id, tankAt: { ...tank.pos }, hull: tank.heading, at: firePlace(world, u, tank, [], gun), tried: [] }));
   } else if (h.at && ((!u.moving && dist(h.at, u.pos) < HUNT.apartM) || goalLost(u, h.at, 1))) {
     h.tried.push(h.at, { ...u.pos });
-    h.at = firePlace(world, u, tank, h.tried);
+    h.at = firePlace(world, u, tank, h.tried, gun);
   }
   return h.at;
 }

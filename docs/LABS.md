@@ -479,6 +479,50 @@ strength is left (where a tank turns back by itself); 150 s.
 Not measured: a tank that drives on, one with foot beside it (left to the guns), a whole siege.
 The rules are in ARCHITECTURE_6 (突进来的单辆坦克); the test is `tests/loneTank60.test.ts`.
 
+### Result: a known tank is the group's business (6.0)
+
+Case: 7-11 % of the foot of a superior side stood before a known tank, each squad by itself. Whole wars of 1800 s, one each, before -> after:
+
+| | two sides, seed 3 | four sides, seed 7 | four sides, seed 11 |
+|---|---|---|---|
+| share of foot in tankAlert, mean of the sides | 10 -> 5 % | 8.5 -> 8 % | 6 -> 4 % |
+| worth lost: foot | 35.4k -> 36.9k | 58.6k -> 65.6k | 78.7k -> 83.7k |
+| crew weapons | 30.9k -> 28.5k | 48.5k -> 60.7k | 53.1k -> 64.5k |
+| vehicles | 49.0k -> 50.4k | 66.5k -> 49.4k | 64.2k -> 51.8k |
+| nobody can deal with it, the odds ours (of the group-tank-seconds) | 6 % | 29 % | 9 % |
+
+All of them together lose about as much as before (+0 to +2 %); more of it is foot, in the wars of four sides also crews, less vehicles. One war
+each: the wars part ways early, so no single row is proof. In seed 7 one losing side stood with 37-39 % of its foot from t 600 to 1200.
+Before the named gun rode until an enemy can fire at it, 85-90 % of the squads that stood waited for a gun that came by hand.
+
+Drill, 12 seeds, paired: `bt-e4` (1:1) ground held +159 m (+-36), attacker's losses -1.6 (+-1.0). `bt-e4-2to1`: +163 m (+-65), attacker's losses
++1.5 (+-1.2), defender's +2.8 (+-1.2). `bt-e3`, `bt-e3-2to1` (6 seeds): identical. Switch: `DEAL_AB.on`; test `tests/tankDeal60.test.ts`.
+
+### Result: batteries sent onto the enemy's ground (6.0)
+
+Case: seed 11, four sides, fog, to t 450. Counted once a second for the guns of the battery groups.
+
+| | before | after |
+|---|---|---|
+| gun-seconds counted | 679 | 706 |
+| on enemy ground | 159 | 0 |
+| within 150 m of it | 244 | 9 |
+| areas given within 150 m of it | 198 of 339 | 0 of 339 |
+| guns lost | 2 | 0 |
+| rounds fired | 0 | 2 |
+
+On a later base, to t 900, before -> after:
+
+| | seed 11 | seed 3 |
+|---|---|---|
+| gun-seconds within 150 m of enemy ground | 300 of 5222 -> 215 of 5276 | 1378 of 5008 -> 169 of 5346 |
+| areas given within 150 m of it | 999 of 2198 -> 79 of 2198 | 1210 of 2098 -> 42 of 2100 |
+| guns lost | 3 -> 1 | 3 -> 2 |
+| rounds fired | 98 -> 83 | 129 -> 119 |
+
+What is left: ground that changes hands under a battery that is there already. Tests: `tests/groupFires60.test.ts` (on ground of ours),
+`tests/gunsDeal60.test.ts`, `tests/forcePlan60.test.ts` (it stays under one task).
+
 ## The one long run
 
 `npm run release:check` is the only long run and is for the last check before a release. No lab

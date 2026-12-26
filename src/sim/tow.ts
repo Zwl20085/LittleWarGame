@@ -1,4 +1,7 @@
 import { groupOf } from './groups/battleGroups';
+import { namedFor } from './groups/tankDeal';
+import { isIndirect } from './combat';
+import { motorSpeed } from './movement';
 import { Ground } from './terrain';
 import { isCombatant } from './formulas';
 import { hostileMask } from './spatial';
@@ -28,6 +31,8 @@ export const TOW = {
     at_gun: { hitchS: 4, speedShare: 0.85, limberTripM: 120, unlimberEnemyM: 300 },
     howitzer: { hitchS: 8, speedShare: 0.7, limberTripM: 180, unlimberEnemyM: 450 },
   } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number }>,
+  /** The longest reach of a direct weapon (m): who can fire at a gun is looked for this far. */
+  unlimberMaxM: 250,
   /** Damage while limbered (x; the squad in its trucks: movement.MOTOR.mountedDamageMul). */
   damageMul: 1.4,
   /** Hit within hitS (s) with a known tank within hitTankM (m): it unhitches where it stands; else it drives on. */
@@ -96,6 +101,16 @@ function knownNear(world: World, u: Unit, r: number, tank: boolean): boolean {
   return hit;
 }
 
+/** The shortest trip that takes less time behind the truck than by hand, hitching and unhitching counted (m). */
+const quickerM = (world: World, u: Unit, row: { readonly hitchS: number; readonly speedShare: number }): number => (2 * row.hitchS) / Math.max(1e-6, 1 / u.def.speed - 1 / (motorSpeed(world) * row.speedShare));
+
+/** A known enemy has it within reach and in sight of a weapon that fires direct. */
+export function inSights(world: World, u: Unit, p: V2 = u.pos): boolean {
+  const y = world.terrain.heightAt(p.x, p.z) + 1.3;
+  return world.spatial.findOwner(p.x, p.z, TOW.unlimberMaxM, hostileMask(world, u.owner), (e) => e.hp > 0 && e.primary !== null && !isIndirect(e.primary) && !e.routing && !e.mounted
+    && dist(e.pos, p) <= e.primary.range && world.knows(u.owner, e) && world.terrain.los(e.pos.x, e.y + 1.5, e.pos.z, p.x, y, p.z)) !== null;
+}
+
 const nearDeck = (world: World, u: Unit): boolean => world.terrain.bridges.some((b) => dist(u.pos, b) <= b.length / 2 + TOW.deckClearM);
 
 /**
@@ -113,7 +128,9 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
-  const threat = !back && knownNear(world, u, u.def.id === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false);
+  // (named for a tank that nobody has under fire yet: the foot waits for it. By hand it took minutes; it rides until somebody can fire at it)
+  const called = !back && u.def.id === 'at_gun' && namedFor(world, groupOf(world, u), u) !== null;
+  const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.id === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;
   // Cut off and the truck's fuel gone (supplyState: the vehicle's rule): it unhitches where it is and goes by hand.
@@ -135,7 +152,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
     if (pushing && u.dest && dist(pushing, u.dest) > TOW.pushGoalM) pushedTo.delete(u);
     // Only packed, for a trip worth the hitching, not under fire, not in a ford, where a truck can stand here and at (or
     // within pushMaxM of) the goal, and not on the last stretch it is already pushing (else by hand, as before).
-    want = u.setup === 'packed' && trip > row.limberTripM && (back || world.time - u.lastDamagedAt > TOW.calmS)
+    want = u.setup === 'packed' && trip > (called ? quickerM(world, u, row) : row.limberTripM) && (back || world.time - u.lastDamagedAt > TOW.calmS)
       && world.terrain.groundAt(u.pos.x, u.pos.z) !== Ground.Ford && road.walkableXZ(u.pos.x, u.pos.z) && !!stop && !pushedTo.has(u);
   }
   if (want === u.mounted) return false;
