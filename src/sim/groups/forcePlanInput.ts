@@ -20,7 +20,7 @@ import { lookSectors, sectorsOf, type Sector } from '../sectors';
 import { hostileMask } from '../spatial';
 import { FIRE } from '../fireTable';
 import { strengthAt, unitValue } from '../strength';
-import type { Faction, Unit } from '../types';
+import type { Faction, Objective, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { groupsOf, GROUPS, slotOf } from './battleGroups';
@@ -386,9 +386,12 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (The cut runs behind him by itself within a minute, and a body of four that loses one is none any more: neither gives us the ground back)
   const nowAt = (i: number): Pick<Entered, 'area' | 'facing'> => ({ area: m.fell?.[ids[i]] ?? areas[i], facing: sectors[i].facing });
   const onIt = (p: V2, g: Pick<Entered, 'area' | 'facing'>, frontM = 0): boolean => onGround(p, g, FORCE.fallbackM, frontM, FORCE.besideM / 2);
+  const placed = Object.values(led).filter((r) => r.p);
   const standsOn = (g: Pick<Entered, 'area' | 'facing'>, who: (p: V2) => boolean = () => true): { n: number; v: number; pos: V2 | null } => {
     let [n, v, x, z] = [0, 0, 0, 0];
-    for (const r of Object.values(led)) if (r.p && onIt(r.p, g) && who(r.p)) { n++; v += r.v; x += r.p.x * r.v; z += r.p.z * r.v; }
+    // (nobody farther from its end than this is on it: most men are not even near)
+    const far = dist(g.area.a, g.area.b) + 2 * (FORCE.fallbackM + FORCE.besideM);
+    for (const r of placed) if (r.p && Math.abs(r.p.x - g.area.a.x) <= far && Math.abs(r.p.z - g.area.a.z) <= far && onIt(r.p, g) && who(r.p)) { n++; v += r.v; x += r.p.x * r.v; z += r.p.z * r.v; }
     return { n, v, pos: v > 0 ? { x: x / v, z: z / v } : null };
   };
   const mans = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && g.state !== 'spent' && g.state !== 'cut');
@@ -398,7 +401,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const opens = bodiesOn(came, ids.map((id, i) => ({ stretch: id, ...nowAt(i) })).filter((o, i) => !open0[o.stretch] && !abroad(i)), FORCE_IN.homeBodyUnits, onIt);
   m.entered = keepEntered(open0, [], opens, (e) => standsOn(e).n === 0 && mans.some((g) => onIt(g.centre, e, FORCE.fallbackM) /* (on it, or before it: it is behind us) */), world.time);
   // (a stretch is ATTACKED while he stands on ground that is open, as far as the line is held there now)
-  const bodyAt = new Map(ids.map((id, i) => [id, standsOn(nowAt(i), (p) => Object.values(m.entered!).some((e) => onIt(p, e))).v] as const).filter(([, v]) => v > 0));
+  const openNow = Object.values(m.entered);
+  const bodyAt = new Map(openNow.length === 0 ? [] : ids.map((id, i) => [id, standsOn(nowAt(i), (p) => openNow.some((e) => onIt(p, e))).v] as const).filter(([, v]) => v > 0));
   // (A BROKEN-INTO STRETCH HOLDS AGAINST WHO CAME IN, second by second as more follow. Who stands before it THREATENS it and raises no hold, as
   // everywhere else: four men inside asked for a hold against all 17,000 opposite, 8,000 of an army of 14,000, and no attack was payable any more)
   const stretches: Stretch[] = sectors.map((s, i) => {
@@ -475,7 +479,6 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const foeZ = Float64Array.from(foes, (u) => u.pos.z);
   const foeCos = Float64Array.from(foes, (u) => (u.moving ? Math.cos(u.heading) : 0));
   const foeSin = Float64Array.from(foes, (u) => (u.moving ? Math.sin(u.heading) : 0));
-  const placed = Object.values(led).filter((r) => r.p);
   const standAt = (p: V2): number => placed.reduce((n, r) => n + (dist(r.p!, p) <= FORCE.attackDepthM ? r.v : 0), 0);
   // (`enough`: the asker has a cheaper one; once what stands beside the way is dearer than that, the rest is not reckoned. Any answer from it on means: not cheaper.)
   const offWay = new Float64Array(foes.length);
@@ -563,16 +566,18 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     for (const e of world.factions) if (e.alive && e.id !== f.id && e.id !== owner && world.isHostile(f.id, e.id) && dist(world.hqPos(e.id), p) <= dist(world.hqPos(f.id), p)) n++;
     return n * FORCE_IN.contestCostM;
   };
-  const hisPlace = (o: { owner: number; pos: V2 }): boolean => {
-    if (o.owner >= 0) return o.owner !== f.id && world.isHostile(f.id, o.owner) && !spared(o.owner, world.objectives.findIndex((x) => x === o));
+  // (answered once a look for every place: it is asked for the objectives, for the goal and for the operation)
+  const his = new Map(world.objectives.map((o, k): [Objective, boolean] => {
+    if (o.owner >= 0) return [o, o.owner !== f.id && world.isHostile(f.id, o.owner) && !spared(o.owner, k)];
     let n = 0;
-    for (const r of Object.values(led)) if (r.p && dist(r.p, o.pos) <= FORCE_IN.takeAtM) n++;
-    return n >= FORCE_IN.homeBodyUnits;
-  };
+    for (const r of placed) if (dist(r.p!, o.pos) <= FORCE_IN.takeAtM) n++;
+    return [o, n >= FORCE_IN.homeBodyUnits];
+  }));
+  const hisPlace = (o: Objective): boolean => his.get(o)!;
   // (AN OBJECTIVE ONCE BEGUN stays one until the place is somebody's who is not his: a place nobody owns is not reached because one man fewer of his is
   // known at it. Asked as at the choice, an effort for such a place ended as `reached` whenever fewer than a body were seen there, and was chosen again a second
   // later, three times in twenty seconds, the place in nobody's hands from the first minute to the last)
-  const stillHis = (o: { owner: number; pos: V2 }): boolean => o.owner < 0 || hisPlace(o);
+  const stillHis = (o: Objective): boolean => o.owner < 0 || hisPlace(o);
   const walkIns: { id: number; pos: V2 }[] = [];
   const fitG = groups.filter((g) => g.kind === 'infantry' || g.kind === 'armour');
   const meanGroup = fitG.length > 0 ? fitG.reduce((n, g) => n + (worthOf.get(g.id) ?? 0), 0) / fitG.length : 0;

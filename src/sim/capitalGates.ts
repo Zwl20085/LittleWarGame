@@ -75,6 +75,14 @@ export function capitalGates(world: World, f: number, m: MusterRules): readonly 
 
 /** Built-up radius of a capital: the map's capital town entry at its HQ, else FALLBACK_TOWN_R. */
 export function capitalTownRadius(world: World, city: CityDef): number {
+  let r = townR.get(city);
+  if (r === undefined) townR.set(city, r = townRadiusOf(world, city));
+  return r;
+}
+/** (the map does not change, and every unit that walks asks it: storms.ts) */
+const townR = new WeakMap<CityDef, number>();
+
+function townRadiusOf(world: World, city: CityDef): number {
   let best = -1;
   let bd = 60;
   for (const t of world.map.towns) {

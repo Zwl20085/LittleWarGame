@@ -3379,3 +3379,31 @@ for entering a pillbox falls on odd ticks and never came. With only the step dou
 - 20 starts each, until half are over: infantry 48.7 -> 56.3 s (+-1.7 / 4.9), tanks 20.3 -> 23.2 (0.9 / 3.3), mixed 30.9 -> 32.8 (1.8 / 2.6). All slower,
   none beyond chance by itself. No unit left behind, no closer pairs.
 - The picture draws from `prev` to `pos` each tick and would have to be taught that a unit moves every other tick.
+
+### One shape for all units, and the look mended (2026-12-26)
+
+Four sides, seed 5, open, the first 300 s; CPU time of the main thread (container, runs in turn), ms a tick:
+
+| Build | Run 1 | Run 2 |
+|---|---|---|
+| 13c27c8 | 22.6 | 24.0 |
+| 26fbd22 (units of one shape) | 23.1 | 24.2 |
+| 26fbd22 with the look mended | 19.6 | 23.8 |
+
+- **4c3deda, before it, was 11 and 22 % dearer than 13c27c8** (two pairs of runs). About half of the profile's difference was the look (goal of the
+  war, entered ground); in movement no single item stood out.
+- **One shape.** Optional fields were added to units later, in different orders: eight to ten shapes, and the engine threw optimised code away again
+  and again. All are named at birth now (`world.spawnUnit`; a field left out does not compile). Never `delete` a unit's field.
+- **The look.** Whose a place is, is answered once a look; men far from a stretch or from the way are rejected by box; what serves the goal is asked
+  once per option; a capital's town radius is kept. The same war by hash in four wars of 200 to 300 s, 1.0 to 1.6 ms a tick less in the open ones,
+  0.5 in fog.
+- **Tried, not kept.** A number field's first fraction gives all units a new shape. Showing the fractions at the first spawn cut such failures on
+  units from 1,648 to 19 in 150 s and gave no time.
+
+**Open, for the tuning at the end:**
+
+- The look in a second worker, orders 5 to 6 ticks later: acceptable if battle comparisons show no harm. First in one thread. Not begun.
+- Checks only where needed (movement): the same war by hash on an older tree; about 5 % of CPU there in a scene of 1,256 units, on top of the one
+  shape. Not measured on the present tree, not installed. Below about 3 % it is dropped.
+- `settleUpTo` (flow fields): 51 times out of optimised code in a scene of 40 s, but about 4 of 3,797 in a war of 300 s. 1.0 to 1.3 ms a tick by itself.
+  No fix was tried.

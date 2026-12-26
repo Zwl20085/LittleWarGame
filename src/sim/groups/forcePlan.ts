@@ -1073,7 +1073,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const can = (o: OpOption): number => { const e = entriesOf(o); return total - bound - stretches.reduce((n, s) => n + (e.includes(s) ? 0 : Math.max(0, floorOf(s) - slack)), 0); };
     // WHAT SERVES THE GOAL: its next leg, or a blow at those who stand on that leg (by what is known, most of whom it meets stand there).
     const leg = legNow(m.goal);
-    const serves = (o: OpOption): boolean => !!leg && (o.kind === 'envelop' || o.id === leg.id || (!!inp.common && !!o.ground && inp.common(waysOf(o, false), [[leg.from, leg.to]]) * 2 >= Math.max(1, o.axisEnemy ?? o.enemy)));
+    const servesNow = (o: OpOption): boolean => !!leg && (o.kind === 'envelop' || o.id === leg.id || (!!inp.common && !!o.ground && inp.common(waysOf(o, false), [[leg.from, leg.to]]) * 2 >= Math.max(1, o.axisEnemy ?? o.enemy)));
+    const served = new Map<OpOption, boolean>();
+    const serves = (o: OpOption): boolean => { let s = served.get(o); if (s === undefined) served.set(o, s = servesNow(o)); return s; };
     // AN OPERATION IS CHOSEN AS A WHOLE: first echelon, second, and a group on each shoulder. One that can only be paid without the second
     // is chosen after those: how far it goes is judged when the ground before its entry is taken.
     const whole = (o: OpOption): number => (o.kind === 'envelop' ? least(o) : least(o) + followers(o, least(o), serves(o) ? leg?.id : undefined) + (o.ground ? 2 * (slack + 1) : 0));

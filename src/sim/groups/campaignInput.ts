@@ -50,10 +50,14 @@ export function legsTo(world: World, f: Faction, s: GoalSight, goal: { id: numbe
     const b = Math.max(a, o.id === goal.id ? way.length - 1 : near(o.pos));
     const wide = corridorOf(from, o.pos);
     let enemy = 0;
+    // (the frame round this stretch of the way: who is outside it is on none of its points)
+    let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = a; i <= b; i++) { const q = way[i]; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
     for (const e of men) {
       if (met.has(e)) continue;
+      const inFrame = e.x - x1 <= wide && x0 - e.x <= wide && e.z - z1 <= wide && z0 - e.z <= wide;
       let is = dist(e, o.pos) <= FORCE.attackDepthM;
-      for (let i = a; i <= b && !is; i++) is = dist(way[i], e) <= wide;
+      for (let i = a; inFrame && i <= b && !is; i++) is = dist(way[i], e) <= wide;
       if (is) { met.add(e); enemy += e.v; }
     }
     const sight = g?.sight?.[o.id];
