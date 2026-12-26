@@ -2,6 +2,7 @@
 export const GROUPS_ZH: Record<string, string> = {
   'log.directiveBinding': '统帅部：总方针为强制命令',
   'log.directiveForcedNowhere': '统帅部：强制进攻需要指定方向，请在地图上点选；未指定前仍由统帅部权衡',
+  'log.raidersFormed': '{group}组建：{n} 辆轻型坦克，专事袭扰敌后',
   'log.groupOrderLost': '{group}已不复存在，你给它的任务随之终止',
   'fail.FIXED_GROUP': '守备群是固定火力和工事守军，只能就地防守',
   'group.fixed': '固定火力与工事守军：就地防守，不能调动',
@@ -15,6 +16,7 @@ export const GROUPS_ZH: Record<string, string> = {
 export const GROUPS_EN: Record<string, string> = {
   'log.directiveBinding': 'Supreme HQ: the directive is a binding order',
   'log.directiveForcedNowhere': 'Supreme HQ: a forced attack needs a direction, click one on the map; until then the HQ weighs it itself',
+  'log.raidersFormed': '{group} formed: {n} light tanks, to raid behind his line',
   'log.groupOrderLost': '{group} no longer exists; the task you gave it has ended',
   'fail.FIXED_GROUP': 'A guard group is fixed weapons and garrisons: it can only hold where it stands',
   'group.fixed': 'Fixed weapons and garrisons: they hold where they stand and cannot be moved',

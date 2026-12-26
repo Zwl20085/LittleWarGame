@@ -297,8 +297,8 @@ export interface PlanInput {
   races?: readonly import('./stretchRace').Race[];
   /** THE WAYS OUT OF THE POCKET ARE HELD (groups/pocketClosed.ts), for the operation under way: this, not a group's `done`, seals an envelopment. Absent (no reading): both arms done at the junction. */
   closed?: { id: number; closed: boolean; why?: string; /** The worth of the body inside. */ body?: number; /** A way out nobody holds: the ground at its gate, for a group to shut it. */ open?: { area: Area; facing: number } };
-  /** Raids behind the enemy's line and escorts for what he raids (raidInput.ts): filled last, from what the economy of force leaves over. */
-  raids?: readonly import('./raidInput').RaidOffer[];
+  /** What the side's raiding group does (raidInput.ts): its own duty, in none of the plan's counts. Escorts for our raided roads: filled last, from what the economy of force leaves over. */
+  raiders?: import('./raidInput').RaidOrder | null;
   escorts?: readonly import('./raidInput').EscortOffer[];
   /** The doctrine: x ratio / minRatio, x reserveShare (doctrineInput.planStyle; absent: 1). */
   style?: { ratio: number; reserve: number };
@@ -473,6 +473,15 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const g of groups) {
     if (g.task?.byPlayer) { tasks.set(g.id, g.task); why.set(g.id, 'plan.player'); continue; }
     if (g.kind === 'guard') { keyed.push([g, `garrison:${g.id}`, need({ key: '', kind: 'garrison', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 150 }, facing: g.task?.facing ?? 0, why: 'plan.garrison' })]); continue; }
+    if (g.kind === 'raiders') {
+      // THE RAIDING GROUP has a duty of its own (raidInput.ts): it raids, or it is at home. No row of the plan counts it, none draws on it.
+      const r = inp.raiders;
+      const o = r && r.group === g.id ? r : null;
+      const at = o?.home?.at ?? g.centre;
+      keyed.push(o?.raid ? [g, `raid:${o.raid.id}`, need({ key: '', kind: 'raid', area: o.raid.area, facing: o.raid.facing, axis: o.raid.way, again: o.raid.turn, level: 1, why: 'plan.raid' })]
+        : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
+      continue;
+    }
     free.push(g);
   }
   const guns = free.filter((g) => g.kind === 'artillery');
@@ -1104,14 +1113,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       const kept = (g: BattleGroup): boolean => m.given[g.id] === 'reserve';
       let back = fit.length >= FORCE.reserveFrom && !forced(o) ? inHandWant(sentW) : 0;
       const stays = new Set<number>();
-      for (const g of fit.filter((x) => !strikes.has(x.id) && (kept(x) || (x.state !== 'engaged' && !/^(take|counter|relief|raid|escort|meet)/.test(m.given[x.id] ?? '')))).sort((p, q) => (kept(q) ? 1 : 0) - (kept(p) ? 1 : 0) || arrive(q, o.entry) - arrive(p, o.entry) || p.id - q.id)) { if (back <= slack) break; stays.add(g.id); back -= w(g); }
+      for (const g of fit.filter((x) => !strikes.has(x.id) && (kept(x) || (x.state !== 'engaged' && !/^(take|counter|relief|escort|meet)/.test(m.given[x.id] ?? '')))).sort((p, q) => (kept(q) ? 1 : 0) - (kept(p) ? 1 : 0) || arrive(q, o.entry) - arrive(p, o.entry) || p.id - q.id)) { if (back <= slack) break; stays.add(g.id); back -= w(g); }
       // (who takes ground goes on taking it; the line gives what is beyond the floors of the stretches that stay)
       const e = entriesOf(o);
       const floors = stretches.reduce((n, s) => n + (e.includes(s) ? 0 : floorOf(s)), 0);
       const given = (g: BattleGroup): string => m.given[g.id] ?? '';
       const has = new Map<string, number>(); // what each attacked stretch has, and under '' the quiet line
       for (const g of fit) if (given(g).startsWith('hold:') && !strikes.has(g.id)) { const k = hotIds.has(given(g)) ? given(g) : ''; has.set(k, (has.get(k) ?? 0) + w(g)); }
-      const line = fit.filter((g) => !stays.has(g.id) && !strikes.has(g.id) && comes(g, o) && !/^(take|counter|relief|raid|escort|meet)/.test(given(g)) && !(o.armour && g.kind === 'infantry' && !((g.have?.at_gun ?? 0) > 0)))
+      const line = fit.filter((g) => !stays.has(g.id) && !strikes.has(g.id) && comes(g, o) && !/^(take|counter|relief|escort|meet)/.test(given(g)) && !(o.armour && g.kind === 'infantry' && !((g.have?.at_gun ?? 0) > 0)))
         .map((g) => ({ g, t: arrive(g, o.entry) + (g.state === 'engaged' ? inTime(FORCE.engagedCostM) : 0) })).sort((p, q) => p.t - q.t || p.g.id - q.g.id)
         .filter(({ g }) => {
           if (!given(g).startsWith('hold:')) return true;
@@ -1446,7 +1455,6 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
   }
   const escorts = (inp.escorts ?? []).map((e) => need({ key: `escort:${e.id}`, kind: 'block', area: e.area, facing: e.facing, want: slack + 1, level: 1, donor: 1, why: 'plan.escort' }));
-  const raids = (inp.raids ?? []).map((r) => need({ key: `raid:${r.id}`, kind: 'raid', area: r.area, facing: r.facing, want: slack + 1, level: 1, donor: 1, by: r.by, why: 'plan.raid' }));
   // THE COUNTER-ATTACKS, a row for each ground, and the relief: who goes was chosen with the blow (above).
   const blow = (key: string, pos: V2, why: string): Need => {
     const by = striking.get(key)!;
@@ -1458,7 +1466,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (between two operations of the goal: whoever the floors, the places and the hand do not need)
   const waits = !op && m.goal?.stand ? need({ key: `goal:${m.goal.n}`, kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: FORCE.attackDepthM }, facing: behind?.facing ?? 0, donor: 2, why: 'plan.goal' }) : null;
   if (m.goal?.stand && op) delete m.goal.stand;
-  const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), ...takes, reserve, ...meets, ...counters, ...feeds, ...shoulders, ...escorts, ...raids, ...(second ? [second] : []), ...(waits ? [waits] : [])];
+  const needs: Need[] = [...holds, ...firstNeeds, ...blocks, ...(reduce ? [reduce] : []), ...takes, reserve, ...meets, ...counters, ...feeds, ...shoulders, ...escorts, ...(second ? [second] : []), ...(waits ? [waits] : [])];
   const byKey = new Map(needs.map((n) => [n.key, n]));
 
   // who keeps its task
@@ -1544,7 +1552,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (n.kind === 'take' && g.kind === 'armour' && !tanksTo(g, n)) return Infinity;
     if (n.kind === 'hold' && !touches(g, n)) return Infinity;
     // (armour is soonest everywhere, so its time is dear: ground that is to be stood on, a place taken as well, is the foot's)
-    if (g.kind === 'armour') c += inTime(n.kind === 'raid' ? -FORCE.armourAttackM : n.kind === 'hold' || n.kind === 'block' || n.kind === 'take' ? FORCE.armourHoldM : isOp(n) ? -FORCE.armourAttackM : 0);
+    if (g.kind === 'armour') c += inTime(n.kind === 'hold' || n.kind === 'block' || n.kind === 'take' ? FORCE.armourHoldM : isOp(n) ? -FORCE.armourAttackM : 0);
     return c;
   };
   const cheapest = (from: readonly BattleGroup[], n: Need): BattleGroup | null => {
@@ -1780,8 +1788,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // neighbour watches stands empty for them; never from the reserve, never under a floor that has no watcher)
   if (second) fill(second, second.want, true, false, [3]);
   for (const n of holds) if (!n.hot) fill(n, n.want, false);
-  // (raids and escorts: only what the economy of force leaves over; hard needs may take them back first)
-  for (const n of [...escorts, ...raids]) fill(n, n.want, false);
+  // (escorts: only what the economy of force leaves over; hard needs may take them back first)
+  for (const n of escorts) fill(n, n.want, false);
   noTanksAlone(); // (another need took the foot)
   const rest = needs.find((n) => n.open);
   // THE RESERVE IS ITS SHARE. Beyond it, and with no effort that could use them, the free groups stand ON THE LINE, where most of him faces
@@ -2186,7 +2194,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   add('counter', counters.reduce((x, n) => x + n.got, 0));
   add('ring', blocks.reduce((x, n) => x + n.got, 0) + (reduce?.got ?? 0));
   add('take', takes.reduce((x, n) => x + n.got, 0));
-  add('raid', raids.reduce((x, n) => x + n.got, 0));
+  add('raid', groups.reduce((x, g) => x + (g.kind === 'raiders' ? w(g) : 0), 0)); // (beside the total: it is none of the army the plan deals)
   add('escort', escorts.reduce((x, n) => x + n.got, 0));
   add('refit', fighting.filter((g) => !fit.includes(g)).reduce((x, g) => x + w(g), 0));
   add('total', fighting.reduce((x, g) => x + w(g), 0));

@@ -88,7 +88,7 @@ describe('towed guns', () => {
       const { f, at } = ground();
       const u = squad(f, 0, 'howitzer', at(-700));
       const foe = squad(f, 1, 'infantry', at(0, 60));
-      if (grouped) f.world.factions[0].groups = { seq: 2, taskSeq: 1, named: { infantry: 0, armour: 0, artillery: 1, guard: 0 }, rev: 1, list: [{ id: 1, owner: 0, kind: 'artillery', name: 'artillery:1', members: [u.id], task: null, state: 'ready', reason: '', stateAt: 0, centre: { ...u.pos }, strength: 1, have: {}, refill: 1, merged: [] }] };
+      if (grouped) f.world.factions[0].groups = { seq: 2, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 1, guard: 0 }, rev: 1, list: [{ id: 1, owner: 0, kind: 'artillery', name: 'artillery:1', members: [u.id], task: null, state: 'ready', reason: '', stateAt: 0, centre: { ...u.pos }, strength: 1, have: {}, refill: 1, merged: [] }] };
       let was = false;
       let off = -1;
       drive(f, u, at(400), 260, () => { if (was && !u.mounted && off < 0) off = dist(u.pos, foe.pos); was = u.mounted; });

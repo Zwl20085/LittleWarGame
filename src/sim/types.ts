@@ -407,8 +407,8 @@ export interface Faction {
   spentTotalP: number;
   spentTotalM: number;
   aiThinkAt: number;
-  /** Supply trucks of this faction hit recently (id, time); escorts read this short list (perf). */
-  trucksUnderFire: { id: number; at: number }[];
+  /** Supply trucks of this faction hit recently (id, time, where: the first shots may kill it); escorts read this short list (perf). */
+  trucksUnderFire: { id: number; at: number; pos?: V2 }[];
   /** 3.0 unit upgrades: owned bits and the research at the capital (upgrades.ts). */
   upgrades: UpgradeState;
 }

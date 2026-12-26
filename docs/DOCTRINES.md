@@ -29,7 +29,7 @@ the faction card after the first battle with it or after this long), and `profil
 | `defend_below`, `defend_exit`, `defend_kind`, `contract_below` | directive when outmatched (army ÷ strongest known) | `directive.chooseDirective` → `doctrineai.doctrineChoice` |
 | `attack_ratio`, `offensive{mode, after_s, min_fullness, max_s, break_share, cooldown_s, force_after_s, force_ratio, between}` | the doctrine offensive: `late` / `strike` (enemy capital) / `battle` (isolated enemy front) | `doctrineai.ts` |
 | `retreat_hp` | HP share at which a damaged unit leaves the line (capital guards keep the rules default) | `behavior.needsRetreat` → `doctrines.retreatHpOf` |
-| `raid_rate`, `raid_targets{econ, convoy, rail, zone}`, `raid_on_defence` | raid cadence per target kind (0 = never); no new raid on a home alert or with too much of the army raiding | `groups/raidInput.ts` |
+| `raid_targets{econ, convoy, rail, zone}` | what the side's raiding group goes for: the weight of each target kind (0 = never) | `groups/raidInput.ts` |
 | `main_share` | what the force plan may commit: ÷ the share it keeps in reserve | `groups/doctrineInput.ts` |
 | `upgrades` | AI upgrade purchase order (upgrade ids; = the doctrine row of `upgrades.UPGRADE_PRIORITY`) | `upgrades.nextWanted` (doctrines on only) |
 

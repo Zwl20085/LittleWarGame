@@ -18,7 +18,8 @@ import { inArea } from './groupExec';
  * Nothing is marked on a unit and nothing is kept: the answer is worked out from the reports and the groups at the look.
  */
 const STANDS: ReadonlySet<GroupTask['kind']> = new Set([...HOLDING, 'reserve']);
-const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
+/** (the raiders answer nothing: raiders.ts) */
+const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
 
 const LINE: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'screen']);
 const gap = (p: V2, a: Area): number => {

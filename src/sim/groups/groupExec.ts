@@ -445,7 +445,8 @@ const sighted = (view: ExecView, x: GroupExec, task: GroupTask, id: number, from
 
 /** The ground across the axis where the nearest known enemy on the way to the objective stands; null: none short of the objective. */
 function groundFor(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec): Area | null {
-  if (!view.enemyNearest || x.start === undefined || x.dir === undefined) return null;
+  // (a raid fights for its target alone: it has driven round whoever stands between, and laid its lanes on him, 400 m back the way it came)
+  if (!view.enemyNearest || x.start === undefined || x.dir === undefined || task.kind === 'raid') return null;
   const obj = x.way ? x.way[x.wp ?? 0] : mid(task.area);
   const s = stretchOf(task.area, task.facing);
   const len = dist(s.a, s.b);
@@ -667,6 +668,15 @@ function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[]
     for (let k = 1; k <= n; k++) pts.push({ x: way[i - 1].x + ((way[i].x - way[i - 1].x) * k) / n, z: way[i - 1].z + ((way[i].z - way[i - 1].z) * k) / n });
   }
   return pts;
+}
+
+/** The way home of a raid: the points it came by, those it has passed, backwards. */
+function homeBy(task: GroupTask, from: V2): V2[] {
+  const way = [...(task.axis ?? [])];
+  if (way.length < 2) return [];
+  let i = 0;
+  for (let k = 1; k < way.length; k++) if (dist(way[k], from) < dist(way[i], from)) i = k;
+  return way.slice(0, i).reverse();
 }
 
 /** A new task (or a new revision of it): the plan of the group for it. Seats are kept through a revision of the same kind of task. */
@@ -1232,11 +1242,12 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         fresh = true;
       }
     }
-    if (task.kind === 'raid' && (lost || noHeadway || (there && view.enemyOn(g.owner, task.area, 0) <= 0 && !view.unfinished?.(g.owner, task.area)))) {
+    // (outweighed by what it now knows, it does not wait there for more)
+    if (task.kind === 'raid' && (lost || noHeadway || outmatched || (there && view.enemyOn(g.owner, task.area, 0) <= 0 && !view.unfinished?.(g.owner, task.area)))) {
       // a raid holds nothing: done, or spent, it goes back as a body the way it came
       x.phase = 'return';
       x.why = lost ? 'reason.group.losses' : '';
-      x.legs = legsOf(view, c ?? g.centre, x.home ?? g.centre);
+      x.legs = legsOf(view, c ?? g.centre, x.home ?? g.centre, homeBy(task, c ?? g.centre));
       x.leg = 0;
     } else if (lost || noHeadway || (outmatched && !there)) {
       // spent, blocked or outmatched: over to holding the ground it has; the force plan gives the next task

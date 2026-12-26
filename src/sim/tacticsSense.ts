@@ -19,6 +19,8 @@ export interface Sense {
   underFire: boolean;
   /** Under fire, or a known enemy whose weapon reaches me (or mine reaches it). */
   contact: boolean;
+  /** A known enemy without a weapon (a supply truck) in my own range: nobody halts for it or is in contact by it, but it is shot at. */
+  quarry: boolean;
   /** Value-weighted centre of the known armed enemies in range of the sense (valid when `enemyValue > 0`). */
   readonly threat: { x: number; z: number };
   enemyValue: number;
@@ -30,7 +32,7 @@ export interface Sense {
   tankD: number;
 }
 
-const S: Sense = { underFire: false, contact: false, threat: { x: 0, z: 0 }, enemyValue: 0, nearest: null, nearestD: Infinity, tank: null, tankD: Infinity };
+const S: Sense = { underFire: false, contact: false, quarry: false, threat: { x: 0, z: 0 }, enemyValue: 0, nearest: null, nearestD: Infinity, tank: null, tankD: Infinity };
 const SC: Unit[] = [];
 
 /** Armoured enough that small arms cannot hurt it (the rule combat.canEngage uses). */
@@ -49,10 +51,24 @@ export function underFire(world: World, u: Unit): boolean {
   return world.time - u.lastSuppressedAt < TACTICS.underFireS || world.time - u.lastDamagedAt < TACTICS.underFireS;
 }
 
+/** The enemy's trucks a side may shoot at, listed anew every half second (where they are, and whether they are known, is asked at each look). */
+const TRUCKS = new WeakMap<World, { at: number; list: Unit[] }[]>();
+function quarryNear(world: World, u: Unit): boolean {
+  const r = u.primary?.range ?? 0;
+  if (r <= 0) return false;
+  let of = TRUCKS.get(world);
+  if (!of) TRUCKS.set(world, (of = []));
+  let c = of[u.owner];
+  if (!c || world.tick < c.at || world.tick - c.at >= world.tickHz / 2) of[u.owner] = c = { at: world.tick, list: world.aliveUnits.filter((e) => isSupplyTruck(e.def) && world.isHostile(u.owner, e.owner)) };
+  // (a truck holds no ground: the enemy-distance grid below says nothing about it)
+  return c.list.some((e) => e.hp > 0 && e.rail?.stage !== 'aboard' && dist(u.pos, e.pos) <= r && world.isHostile(u.owner, e.owner) && world.knows(u.owner, e));
+}
+
 /** Sense the fight around `u` (see Sense). */
 export function sense(world: World, u: Unit): Sense {
   S.underFire = underFire(world, u);
   S.contact = S.underFire;
+  S.quarry = quarryNear(world, u);
   S.enemyValue = 0;
   S.nearest = null;
   S.nearestD = Infinity;

@@ -802,6 +802,17 @@ describe('6.0 groupExec: an attacking group', () => {
     for (const t of tasks(s).values()) expect(Math.hypot(t.area.a.x, t.area.a.z)).toBeLessThan(500);
   });
 
+  it('raid: on its target, not back to an enemy it has driven round', () => {
+    const s = scene({ light_tank: 6 }, { x: 0, z: 0 });
+    s.view = { ...s.view, time: 0, member: s.view.member, unfinished: () => true, enemyNearest: (_o, _from, area, margin) => s.enemy.find((e) => inArea(e.at, { ...area, depthM: area.depthM + margin }))?.at ?? null };
+    s.g.task = task('raid', { a: { x: 1500, z: 0 }, b: { x: 1500, z: 0 }, depthM: 150 });
+    s.enemy.push({ at: { x: 700, z: 40 }, value: 100 }); // (between its home and the road)
+    look(s);
+    for (let k = 0; k < 20 && groupPhase(s.g) === 'march'; k++) { arrive(s); look(s); }
+    expect(groupPhase(s.g)).toBe('assault');
+    for (let k = 0; k < 3; k++) { for (const t of tasks(s).values()) expect(t.area.a.x).toBeGreaterThan(1300); look(s); }
+  });
+
   it('detachments: the depth mans the towns inside the area; the reserve hunts what slipped through, and comes back', () => {
     const s = scene({ infantry: 10, mg: 1 });
     const town = { x: -120, z: 60 };

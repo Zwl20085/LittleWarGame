@@ -332,7 +332,7 @@
         "invest": 1.3,
         "attack_ratio": 1.35, "defend_below": 0.45, "defend_exit": 0.65, "defend_kind": "defend", "contract_below": 0.2,
         "retreat_hp": 0.25,
-        "raid_rate": 0.6, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 1}, "raid_on_defence": false,
+        "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 1},
         "main_share": 1.0,
         "offensive": {"mode": "late", "after_s": 1500, "min_fullness": 0.8, "max_s": 900, "break_share": 0.6, "cooldown_s": 240, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["truck_capacity", "eng_speed", "staff", "motorization", "armour_1", "ap_grenades", "gun_1", "arty_range", "armour_2", "gun_2", "armour_3", "gun_3"]
@@ -344,7 +344,7 @@
         "invest": 0.5,
         "attack_ratio": 1.2, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.2,
-        "raid_rate": 0.5, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 0}, "raid_on_defence": false,
+        "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 0},
         "main_share": 1.4,
         "offensive": {"mode": "strike", "after_s": 540, "min_fullness": 0.7, "max_s": 720, "break_share": 0.6, "cooldown_s": 150, "force_after_s": 480, "force_ratio": 0.9, "between": "advance"},
         "upgrades": ["gun_1", "armour_1", "motorization", "truck_capacity", "gun_2", "armour_2", "staff", "gun_3", "armour_3", "ap_grenades", "arty_range", "eng_speed"]
@@ -356,7 +356,7 @@
         "invest": 1.0,
         "attack_ratio": 1.6, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "fortify", "contract_below": 0,
         "retreat_hp": 0.35,
-        "raid_rate": 2.0, "raid_targets": {"econ": 1, "convoy": 1, "rail": 1, "zone": 1}, "raid_on_defence": true,
+        "raid_targets": {"econ": 1, "convoy": 1, "rail": 1, "zone": 1},
         "main_share": 1.0,
         "offensive": {"mode": "late", "after_s": 1800, "min_fullness": 0.8, "max_s": 900, "break_share": 0.65, "cooldown_s": 300, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["arty_range", "ap_grenades", "staff", "eng_speed", "truck_capacity", "armour_1", "gun_1", "motorization", "armour_2", "gun_2", "armour_3", "gun_3"]
@@ -368,7 +368,7 @@
         "invest": 0.8,
         "attack_ratio": 1.5, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.25,
-        "raid_rate": 0.7, "raid_targets": {"econ": 1, "convoy": 1, "rail": 0, "zone": 0}, "raid_on_defence": false,
+        "raid_targets": {"econ": 1, "convoy": 1, "rail": 0, "zone": 0},
         "main_share": 1.5,
         "offensive": {"mode": "battle", "after_s": 600, "min_fullness": 0.7, "max_s": 420, "break_share": 0.6, "cooldown_s": 180, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["motorization", "gun_1", "arty_range", "truck_capacity", "armour_1", "staff", "gun_2", "armour_2", "ap_grenades", "gun_3", "armour_3", "eng_speed"]

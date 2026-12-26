@@ -52,11 +52,8 @@ export interface DoctrineProfileRules {
   readonly contract_below: number;
   /** Hit-point share at which a damaged unit leaves the line to recover (rules morale.auto_retreat_hp_ratio otherwise). */
   readonly retreat_hp: number;
-  /** Raid rate multiplier (1 = the 2.2 cadence) and the weight of each target kind (0 = never). */
-  readonly raid_rate: number;
+  /** What the raiding group goes for: the weight of each target kind (0 = never). */
   readonly raid_targets: DoctrineRaidTargets;
-  /** Raids also under defend / fortify directives (attrition interdicts while it holds). */
-  readonly raid_on_defence: boolean;
   /** Share multiplier of the main effort (groups/doctrineInput.ts). */
   readonly main_share: number;
   readonly offensive: DoctrineOffensiveRules;
@@ -88,8 +85,8 @@ export function validateDoctrineRules(d: DoctrineRules | undefined, units: Reado
       if (!units.has(k)) throw new Error(`${at}: unknown unit "${k}"`);
       if (!(v >= 0)) throw new Error(`${at}: multiplier for "${k}" must be >= 0`);
     }
-    const pos = [p.invest, p.attack_ratio, p.raid_rate, p.main_share];
-    if (pos.some((x) => !(x > 0))) throw new Error(`${at}: invest / attack_ratio / raid_rate / main_share must be > 0`);
+    const pos = [p.invest, p.attack_ratio, p.main_share];
+    if (pos.some((x) => !(x > 0))) throw new Error(`${at}: invest / attack_ratio / main_share must be > 0`);
     if (!(p.defend_exit >= p.defend_below) || p.defend_below < 0) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);
     if (!(p.retreat_hp > 0 && p.retreat_hp < 1)) throw new Error(`${at}: retreat_hp out of range`);
     if (!MODES.has(p.offensive?.mode)) throw new Error(`${at}.offensive.mode must be none | late | strike | battle`);

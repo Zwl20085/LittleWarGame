@@ -1,7 +1,7 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { groupOf, groupsOf, GROUPS, neediest } from './battleGroups';
+import { groupOf, groupsOf, GROUPS, groupFor } from './battleGroups';
 import type { BattleGroup, GroupKind } from './contracts';
 
 /**
@@ -19,7 +19,7 @@ export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): B
   if (world.data.units.get(unitId)?.role !== 'combat') return null;
   const slot = slotOfType(unitId);
   const kind = kindOfSlot(slot);
-  return neediest(groupsOf(world, f.id), kind, slot, at);
+  return groupFor(groupsOf(world, f.id), unitId, kind, slot, at);
 }
 
 /** The ids of `others` that are in the group of `u` (empty while the structure is off or `u` has no group yet). */

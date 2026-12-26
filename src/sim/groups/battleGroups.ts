@@ -44,13 +44,16 @@ export const GROUPS = {
   establishment: {
     infantry: { infantry: 9, mg: 2, at_gun: 2, mortar: 2, engineer: 1 },
     armour: { tank: 6 },
+    raiders: { tank: 6 },
     artillery: { howitzer: 4 },
     guard: { fixed: 12 },
   } as Record<GroupKind, Record<string, number>>,
   /** Unit types that count as another in the establishment. */
   countsAs: { motor_inf: 'infantry', recon: 'infantry', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank' } as Record<string, string>,
   /** The types a group of the kind is FORMED of: one of them with no group to go to founds a new group; the others are attached to the nearest group. */
-  core: { infantry: ['infantry'], armour: ['tank'], artillery: ['howitzer'], guard: ['fixed'] } as Record<GroupKind, string[]>,
+  core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], guard: ['fixed'] } as Record<GroupKind, string[]>,
+  /** Who may be in the raiding group: the fast types only. */
+  raiderTypes: ['light_tank'] as readonly string[],
   /** Two remnants farther apart than this do not merge (m). */
   reachM: 1500,
   /** Distance that weighs as much as one whole establishment gap in the choice of the group (m). */
@@ -61,7 +64,7 @@ export const GROUPS = {
   mergeRoom: 1.25,
 };
 
-const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'artillery', 'guard'];
+const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'raiders', 'artillery', 'guard'];
 const NO_GROUPS: readonly BattleGroup[] = [];
 
 /** Is `u` a field unit (in a group)? */
@@ -76,12 +79,14 @@ export function kindOf(u: Unit): GroupKind {
   const s = slotOf(u);
   return s === 'fixed' ? 'guard' : s === 'tank' ? 'armour' : s === 'howitzer' ? 'artillery' : 'infantry';
 }
+/** Is `u` of the sort a group of `kind` is made of? */
+export const belongs = (u: Unit, kind: GroupKind): boolean => (kind === 'raiders' ? !u.fixed && GROUPS.raiderTypes.includes(u.def.id) : kindOf(u) === kind);
 /** The full establishment of a group of `kind` (units). */
 export const establishmentOf = (kind: GroupKind): number => full(kind);
 const full = (kind: GroupKind): number => Object.values(GROUPS.establishment[kind]).reduce((a, b) => a + b, 0);
 
 export function registerOf(f: Faction): GroupRegister {
-  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, artillery: 0, guard: 0 }, rev: 0, list: [] });
+  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, guard: 0 }, rev: 0, list: [] });
 }
 
 // ---------------------------------------------------------------- the index (derived, not saved)
@@ -150,7 +155,7 @@ function mayMerge(reg: GroupRegister, a: BattleGroup, b: BattleGroup): boolean {
 const d2 = (a: V2, b: V2): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 function found(world: World, f: Faction, reg: GroupRegister, kind: GroupKind, at: V2): BattleGroup {
-  const n = ++reg.named[kind];
+  const n = (reg.named[kind] = (reg.named[kind] ?? 0) + 1); // (a register from before the raiders has no count of them)
   // (the name is a token, unique on its side for the whole game; the UI writes it in the player's language: groupName)
   const g: BattleGroup = {
     id: reg.seq++ * 16 + f.id, owner: f.id, kind, name: `${kind}:${n}`, members: [], task: null, state: 'gathering', reason: 'group.formed', stateAt: world.time,
@@ -281,6 +286,29 @@ export function neediest(list: readonly BattleGroup[], kind: GroupKind, slot: st
   return best;
 }
 
+/** The group a new unit of type `id` goes to. THE RAIDERS AT HOME are filled first with what they are made of; while they are out nobody is sent after them. */
+export function groupFor(list: readonly BattleGroup[], id: string, kind: GroupKind, slot: string, at: V2): BattleGroup | null {
+  const r = kind === 'armour' && GROUPS.raiderTypes.includes(id) ? neediest(list.filter((g) => g.kind === 'raiders' && g.task?.kind !== 'raid'), 'raiders', slot, at) : null;
+  return r ?? neediest(list, kind, slot, at);
+}
+
+/** Take `units` of side `f` out of their groups into `to`, or into a new group of `kind` (raiders.ts: nobody else moves units between groups that live). */
+export function regroup(world: World, f: Faction, units: readonly Unit[], kind: GroupKind, to?: BattleGroup): BattleGroup {
+  const reg = registerOf(f);
+  const ids = new Set(units.map((u) => u.id));
+  const from = reg.list.filter((g) => g.members.some((id) => ids.has(id)));
+  for (const g of from) {
+    for (const u of units) if (g.members.includes(u.id)) g.have[slotOf(u)] = Math.max(0, (g.have[slotOf(u)] ?? 0) - 1);
+    g.members = g.members.filter((id) => !ids.has(id));
+  }
+  const g = to ?? found(world, f, reg, kind, units[0].pos);
+  for (const u of units) join(reg, g, u);
+  const alive = new Map(world.unitsOf(f.id).filter(fieldUnit).map((u) => [u.id, u]));
+  for (const x of [...from, g]) refresh(x, alive);
+  reg.list = reg.list.filter((x) => x.members.length > 0);
+  return g;
+}
+
 /**
  * One look at the side's register: the dead and the lost leave, every field unit without a group gets one, remnants
  * merge, centres and strengths are brought up to date. Deterministic (units by id, groups by id). Call it once a
@@ -301,7 +329,7 @@ export function thinkGroups(world: World, f: Faction): void {
     for (const id of g.members) {
       const u = alive.get(id);
       // (a unit whose kind no longer fits, a gun that was made a fixed weapon: it leaves and is placed anew below)
-      if (!u || grouped.has(id) || kindOf(u) !== g.kind) continue;
+      if (!u || grouped.has(id) || !belongs(u, g.kind)) continue;
       keep.push(id);
       grouped.add(id);
       const s = slotOf(u);
@@ -328,7 +356,7 @@ export function thinkGroups(world: World, f: Faction): void {
       continue;
     }
     // (nobody has room: it founds a group; an attached weapon with no group of its kind too, so that it is never without one)
-    join(reg, neediest(reg.list, kind, slot, u.pos) ?? found(world, f, reg, kind, u.pos), u);
+    join(reg, groupFor(reg.list, u.def.id, kind, slot, u.pos) ?? found(world, f, reg, kind, u.pos), u);
   }
   // 3. centres and strengths
   for (const g of reg.list) refresh(g, alive);
@@ -337,7 +365,7 @@ export function thinkGroups(world: World, f: Faction): void {
     // (… and TWO THAT BOTH REFIT become one: neither is planned with, together they may be)
     const refits = f.forcePlan?.refit ?? {};
     const remnant = coreHave(t) < coreFull(t.kind) * GROUPS.mergeBelow;
-    if (t.kind === 'guard' || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
+    if (t.kind === 'guard' || t.kind === 'raiders' || t.members.length === 0 || (!remnant && !refits[t.id])) continue;
     let into: BattleGroup | null = null;
     let near = GROUPS.reachM;
     for (const o of reg.list) {

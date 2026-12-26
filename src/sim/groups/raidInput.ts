@@ -1,59 +1,85 @@
 import { spares } from '../pactRules';
-import { leading } from './directiveName';
 import type { RaidKind } from '../doctrines';
 import { damageEcon, econRules } from '../econ';
 import { damageZone } from '../econZones';
 import { pointSeen } from '../fogview';
 import { isSupplyTruck } from '../formulas';
 import { infiltrationReports } from '../infiltration';
-import { wouldSee } from '../knownFoes';
 import { pointAlong } from '../rail';
+import { createDefenceBoard } from '../defenceTable';
+import { knownFoes, wouldSee } from '../knownFoes';
+import { cellOf, nearCell, supplyField, truckFlood, truckPos, type SupplyField, type TruckFlood } from '../supplyField';
+import { capitalRoute, fieldFor } from '../supplyNet';
+import { SUPPLY_NET } from '../supplyTable';
+import { segDist } from '../works';
+import { ROCKET } from '../rocketTeam';
 import { strengthAt, unitValue } from '../strength';
+import { fuelLeftS } from '../supplyState';
+import { hasAntiTank } from '../tacticsSense';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import type { Area, BattleGroup } from './contracts';
+import { PACE, wayM } from './arrive';
 import { profileNow } from './doctrineInput';
 import { FORCE, type Stretch } from './forcePlan';
 import { inArea } from './groupExec';
+import { isTank } from './unitContext';
 
 /**
- * 6.0 RAIDS AND ESCORTS AS INPUTS OF THE FORCE PLAN (docs/CUTOVER_6.md, gap 9). This module says WHAT is worth a raid and which
- * road of ours wants a guard; the plan gives a group to it only from what the economy of force leaves over.
+ * 6.0 WHAT THE RAIDERS DO, AND ESCORTS AS INPUTS OF THE FORCE PLAN (docs/ARCHITECTURE_6.md 6.12).
  *
- *   A RAID     one group against one thing the side has SEEN behind the enemy's line: a supply truck on the road, a depot or
- *              another economic building, a zone, a gun in position, a railway. The doctrine sets how often and against what
- *              (`raid_rate`, `raid_targets`, `raid_on_defence`). At most `share` of the groups are out at once, raids and escorts together. Weakly guarded
- *              targets only, with a thin way in. An offer stands, the same one, until it has been carried out or its target is
- *              gone; the next of its kind comes the doctrine's interval after a group SET OUT for the last.
- *   AN ESCORT  a road of ours where a truck was hit, or a noted report of enemies behind our line lies on a truck's way: a
- *              `block` area across that road. It ends by an event, in every case by one: every raider seen there is
- *              dead, seen elsewhere, or not where he was when he would be seen there (knownFoes.wouldSee); a truck has gone through unhurt; the
- *              place is in sight, nobody is there and no truck of ours is to come that way; or it no longer lies behind our line.
- *              The group sends a squad to look at a raider's last place, so that one of these always comes.
+ *   THE RAIDERS   one group whose only duty this is (raiders.ts founds and fills it). It is out on ONE raid at a time and goes from one to the
+ *                 next where it stands: his road, then his guns, then the next road, never the same stretch twice running; where neither is to be
+ *                 had, a building, a zone or a railway that has been seen (the doctrine's `raid_targets` weigh them; 0: never).
+ *                 HIS ROAD: what a staff knows without seeing anything is where he must drive. The target is the stretch of the road from his
+ *                 capital to his places over which most is fed, behind his line; the group lies there and shoots at what comes (roads, below).
+ *                 A raid is over when a truck was hit on the road and no other is in sight, when the target is gone, or when the group breaks
+ *                 it off (the executor: losses, no headway, outweighed; here: his known men have closed the way or stand there too strong).
+ *                 WORN OR DRY (men, rounds, fuel) it goes home, past his known men, refits, and goes out again. No interval, no share.
+ *                 RECALLED BY ONE THING: the capital is besieged (Faction.besieged).
+ *   AN ESCORT     a road of ours where a truck was hit, or a noted report of enemies behind our line lies on a truck's way: a
+ *                 `block` area across that road, by at most `share` of the groups. It ends by an event, in every case by one: every raider seen there is
+ *                 dead, seen elsewhere, or not where he was when he would be seen there (knownFoes.wouldSee); a truck has gone through unhurt; the
+ *                 place is in sight, nobody is there and no truck of ours is to come that way; or it no longer lies behind our line.
+ *                 The group sends a squad to look at a raider's last place, so that one of these always comes.
  *
- * What a raid does at a building or a track is done here as well (stepRaids): the executor only brings the group there and home.
+ * What a raid does at a building or a track is done here as well (stepRaids): the executor only brings the group there.
  * The memory is plain data in the plan's (PlanMemory.raids).
  */
 export const RAID = {
-  /** The interval at rate 1 and the first time (s), by kind: the numbers of the old raid parties. */
-  everyS: { econ: 120, zone: 120, convoy: 150, rail: 150 } as Record<RaidKind, number>,
-  firstS: { econ: 300, zone: 300, convoy: 0, rail: 420 } as Record<RaidKind, number>,
-  /** Of a side's infantry and armour groups at most this share is out, raids and escorts together (one group from nine on). */
+  /** Of a side's infantry and armour groups at most this share escorts (one group from nine on). */
   share: 0.12,
   /** A target lies this far beyond our line: nearer is the front's own business, farther the group does not come back from (m). */
   rearM: 500,
   rangeM: 1500,
+  /** A target this far beyond the line is worth half of what it would be at it (m). */
+  farM: 700,
   /** The guard counts within guardR of the target; the way in within wayR of points every wayStepM along it (m). */
   guardR: 300,
   wayR: 100,
   wayStepM: 150,
   /** A guard, and who stands on the way, are outweighed by this. */
   outweigh: 1.2,
-  /** The way in may be this much stronger than what stands at the target may be: it is passed, not fought down. */
-  wayMul: 3,
-  /** Trucks move: the raid follows to another one within this of where it was going (m). */
-  followM: 450,
+  /** Out, it goes home under this strength; at home it is fit again from FORCE.refitTo on, with this much ammunition. It goes home while its fuel lasts for this many times the way. */
+  worn: 0.6,
+  fullAmmo: 0.7,
+  fuelSpare: 1.5,
+  /** Two targets nearer to one another than this are one (m). */
+  apartM: 450,
+  /** Known men within this of one another are one body, and it holds the ground this far round each of them against raiders who pass (m). */
+  passM: 150,
+  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one. */
+  rifles: 2,
+  /**
+   * A raid on the road keeps this far from every place that is not ours, and guardR from his capital (m). (At 250 a side whose enemy's roads run
+   * from village to village, one every 400 m, had no road to raid at all; a guard that is known there counts as anywhere.) A way in is asked for to so many targets of a sort, the best first. */
+  placeM: 150,
+  tries: 3,
+  /** Longer than this the way in is not worth going (m): by the end of it the lines stand elsewhere (none of the trial's raids over it ever arrived). */
+  wayMaxM: 4000,
+  /** The way in is marched by points this far apart (m). */
+  legM: 200,
   /** The ground of a raid: a group finds room on it (m). Who stands within workM of the target works at it: how long on a track (s), how many squads on a building at once. */
   areaM: 150,
   workM: 60,
@@ -66,31 +92,44 @@ export const RAID = {
   foeM: 400,
 };
 
-export type RaidWhat = 'truck' | 'building' | 'zone' | 'gun' | 'rail';
-export interface RaidOffer {
+export type RaidWhat = 'road' | 'building' | 'zone' | 'gun' | 'rail';
+/** A raid under way. */
+export interface Raid {
   id: number;
   what: RaidWhat;
-  kind: RaidKind;
-  /** Unit, building, zone or railway line. */
+  /** Unit, building, zone or railway line; the side whose road it is. */
   target: number;
   area: Area;
   facing: number;
-  /** What stands guard there, in worth. */
-  enemy: number;
-  /** The groups that may do it: light armour, or infantry that holds no attacked stretch; strong enough for the guard. */
-  by: number[];
+  /** The way in, past the known bodies it could not beat; how often it was laid anew. */
+  way: V2[];
+  turn: number;
+  /** A road: his places fed over it (numbers of objectives); his known men before our line who are fed over it, in mean groups. */
+  fed?: number[];
+  front?: number;
+  /** His trucks hit there. */
+  hit?: Record<number, true>;
+  /** Seconds spent at the track. */
+  cut?: number;
 }
+/** What the raiding group is to do now: a raid, or its place at home. */
+export interface RaidOrder { group: number; raid?: Raid; home?: RaidHome }
+export interface RaidHome { id: number; at: V2; way?: V2[] }
 export interface EscortOffer { id: number; area: Area; facing: number }
 export interface RaidMemory {
   seq: number;
-  /** When the next raid of a kind is due. */
-  next: Partial<Record<RaidKind, number>>;
   /** Buildings and zones that have been in sight. */
   seen: Record<string, true>;
-  out: (RaidOffer & { /** A group has set out for it. */ group?: number; /** Seconds spent at the track. */ cut?: number })[];
+  /** The raiding group, whether it refits, its raid, or its place at home. */
+  group?: number;
+  refit?: boolean;
+  now?: Raid;
+  home?: RaidHome;
+  /** The raid before: not the same ground at once. */
+  last?: { what: RaidWhat; at: V2 };
   escorts: (EscortOffer & { /** The raiders seen there, and where last. */ foes: Record<number, V2>; /** Our trucks on that stretch now: true once hit there. */ on: Record<number, boolean> })[];
 }
-export const newRaidMemory = (): RaidMemory => ({ seq: 1, next: {}, seen: {}, out: [], escorts: [] });
+export const newRaidMemory = (): RaidMemory => ({ seq: 1, seen: {}, escorts: [] });
 
 const near = (p: V2, a: Area): V2 => {
   const l2 = (a.b.x - a.a.x) ** 2 + (a.b.z - a.a.z) ** 2;
@@ -109,151 +148,323 @@ const place = (p: V2): Area => ({ a: { ...p }, b: { ...p }, depthM: RAID.areaM }
 const sameSpot = (p: Area, q: Area): boolean => dist(p.a, q.a) < 1 && dist(p.b, q.b) < 1;
 
 /** The target as it is now: where, or null when nothing is left to do there. */
-function targetAt(world: World, f: Faction, what: RaidWhat, id: number, at: V2): V2 | null {
+function targetAt(world: World, f: Faction, what: RaidWhat, id: number, at: V2, fed: readonly number[] = [], front = 0): V2 | null {
   const hostile = (o: number): boolean => o >= 0 && world.isHostile(f.id, o) && !spares(world, f.id, o) && !!world.factions[o]?.alive;
   if (what === 'building' || what === 'zone') {
     const b = what === 'building' ? world.econ.find((x) => x.id === id) : world.econZones.find((x) => x.id === id);
     return b && !b.ruined && hostile(b.owner) ? b.pos : null;
   }
+  if (what === 'road') return hostile(id) && (front > 0 || fed.some((k) => world.objectives[k]?.owner === id)) ? at : null;
   if (what === 'rail') {
     const l = world.transport?.lines[id];
     return l && !l.cut && hostile(l.heldBy) ? at : null;
   }
-  const u = world.unitAlive(id);
-  if (!u || !hostile(u.owner)) return null;
-  // (out of sight it is still where it was seen, until somebody would see it there: a wood or a hill hides it, it is not gone. A truck
-  // is unarmed and has no entry in knownFoes: the same fact is asked for the place itself)
-  return world.knows(f.id, u) ? u.pos : wouldSee(world, f.id, u, at) ? null : at;
+  return null; // (a gun: what stands there is seen when they come)
 }
 
-interface Pick { what: RaidWhat; kind: RaidKind; target: number; pos: V2; worth: number }
+interface Pick { what: RaidWhat; target: number; pos: V2; worth: number; road?: Road }
 
 /** What has been seen of the enemy's rear, with what it is worth to a raider. */
-function targets(world: World, f: Faction, m: RaidMemory, kinds: ReadonlySet<RaidKind>, inReach: (p: V2) => boolean): Pick[] {
+function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Record<RaidKind, number>>, inReach: (p: V2) => boolean): Pick[] {
   const out: Pick[] = [];
   const foes = world.factions.map((o) => world.isHostile(f.id, o.id) && !spares(world, f.id, o.id) && o.alive); // (the same for the whole look)
   const hostile = (o: number): boolean => o >= 0 && foes[o];
   // (without fog everything is in sight, as for units: World.knows)
   const seen = (key: string, p: V2): boolean => world.config.infoMode === 'open' || m.seen[key] || (pointSeen(world, f.id, p) && (m.seen[key] = true));
-  if (kinds.has('econ')) for (const b of world.econ) {
-    if (!b.ruined && hostile(b.owner) && inReach(b.pos) && seen(`b${b.id}`, b.pos)) out.push({ what: 'building', kind: 'econ', target: b.id, pos: b.pos, worth: b.progress >= 1 ? 1 : 0.5 });
+  if (weight.econ > 0) for (const b of world.econ) {
+    if (!b.ruined && hostile(b.owner) && inReach(b.pos) && seen(`b${b.id}`, b.pos)) out.push({ what: 'building', target: b.id, pos: b.pos, worth: weight.econ * (b.progress >= 1 ? 1 : 0.5) });
   }
-  if (kinds.has('zone')) for (const z of world.econZones) {
-    if (!z.ruined && hostile(z.owner) && inReach(z.pos) && seen(`z${z.id}`, z.pos)) out.push({ what: 'zone', kind: 'zone', target: z.id, pos: z.pos, worth: z.progress >= 1 ? 1 : 0.5 });
+  if (weight.zone > 0) for (const z of world.econZones) {
+    if (!z.ruined && hostile(z.owner) && inReach(z.pos) && seen(`z${z.id}`, z.pos)) out.push({ what: 'zone', target: z.id, pos: z.pos, worth: weight.zone * (z.progress >= 1 ? 1 : 0.5) });
   }
-  if (kinds.has('convoy')) for (const u of world.units.values()) {
-    // (what it is and where it stands before whether it is known: most units are neither truck nor gun)
-    if (u.hp <= 0 || !hostile(u.owner)) continue;
-    const truck = isSupplyTruck(u.def);
-    if (!truck && (u.fixed || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || u.moving)) continue;
+  if (weight.convoy > 0) for (const u of world.units.values()) {
+    // (what it is and where it stands before whether it is known: most units are no gun)
+    if (u.hp <= 0 || !hostile(u.owner) || u.fixed || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
-    if (truck) out.push({ what: 'truck', kind: 'convoy', target: u.id, pos: u.pos, worth: 1 });
-    else out.push({ what: 'gun', kind: 'convoy', target: u.id, pos: u.pos, worth: u.def.id === 'howitzer' ? 1.5 : 0.5 });
+    out.push({ what: 'gun', target: u.id, pos: u.pos, worth: u.def.id === 'howitzer' ? 1.5 : 0.5 });
   }
-  if (kinds.has('rail')) for (const l of world.transport?.lines ?? []) {
+  if (weight.rail > 0) for (const l of world.transport?.lines ?? []) {
     if (l.cut || !hostile(l.heldBy)) continue;
     const n = Math.max(1, Math.ceil(l.len / RAID.wayStepM));
     // (a railway is known from when a piece of it has been in sight: the rest follows from its stations)
     const pts = Array.from({ length: n + 1 }, (_, k) => pointAlong(l.pts, l.cum, (k / n) * l.len));
     if (!pts.some((p) => seen(`r${l.id}`, p))) continue;
-    for (const p of pts) { if (inReach(p)) out.push({ what: 'rail', kind: 'rail', target: l.id, pos: p, worth: 0.7 }); }
+    for (const p of pts) { if (inReach(p)) out.push({ what: 'rail', target: l.id, pos: p, worth: weight.rail * 0.7 }); }
   }
   return out;
 }
 
-/** What is due now, by the doctrine; empty: none (a contraction, an alarm at home, a side the player commands himself). */
-function dueKinds(world: World, f: Faction, m: RaidMemory): Set<RaidKind> {
-  const due = new Set<RaidKind>();
-  const p = profileNow(world, f);
-  const k = leading(f).kind;
-  if ((f.isPlayer && !p) || k === 'contract' || ((k === 'defend' || k === 'fortify') && !p?.raid_on_defence) || f.command.homeThreat.alert) return due;
-  for (const kind of ['econ', 'zone', 'convoy', 'rail'] as const) {
-    if (p && !(p.raid_rate * p.raid_targets[kind] > 0)) continue;
-    if (world.time >= Math.max(RAID.firstS[kind], m.next[kind] ?? 0) && !m.out.some((o) => o.kind === kind)) due.add(kind);
+interface RaidGround { tick: number; key: string; fd: SupplyField; deny: Uint8Array; price: Float32Array; rifles: V2[]; rocketM: number; flood: TruckFlood | null }
+const grounds = new WeakMap<Faction, RaidGround>();
+/**
+ * THE GROUND AS A RAIDING GROUP OF WORTH `power` READS IT: shut (2) round a known body it could not beat, and within reach of every known anti-tank
+ * gun; dear (1) round the rest, which it drives past. What a man is worth says nothing of what he does to a tank: in the trials 15 of 19 raiders
+ * fell to anti-tank guns and launchers, most of them known for 2 to 54 s, on a way that led past them. A rifle squad may have a launcher (every
+ * third has one): its reach is dearer still, and a way through the reach of more than `rifles` of them is none. (The supply field shuts the ground of every single squad: right for a truck, but a group that kept off all of those went 3,600 m
+ * for 2,200 and turned about each time one of them moved.)
+ */
+function raidGround(world: World, f: Faction, power: number): RaidGround | null {
+  const key = `${Math.round(power)}`;
+  const old = grounds.get(f);
+  if (old && old.tick === world.tick && old.key === key) return old;
+  const fd = supplyField(world, f.id);
+  if (!fd) return null;
+  const g = fd.grid;
+  const deny = new Uint8Array(g.nx * g.nz);
+  const price = new Float32Array(g.nx * g.nz).fill(1);
+  const rifles: V2[] = [];
+  const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
+  const foes = Object.values(known);
+  const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
+  for (const [id, p] of Object.entries(known)) {
+    const e = world.units.get(Number(id));
+    const killsM = e && !isTank(e) && hasAntiTank(e) ? e.primary?.range ?? 0 : 0;
+    const rifle = !!e && ROCKET.types.includes(e.def.id);
+    if (rifle) rifles.push(p);
+    const n = Math.ceil(Math.max(RAID.passM, killsM) / g.cell);
+    let v = 0;
+    for (const q of foes) if (dist(p, q) <= RAID.passM) v += q.v;
+    const is = v * RAID.outweigh > power ? 2 : 1;
+    const c = cellOf(g, p);
+    const [cx, cz] = [c % g.nx, Math.floor(c / g.nx)];
+    for (let z = Math.max(0, cz - n); z <= Math.min(g.nz - 1, cz + n); z++) for (let x = Math.max(0, cx - n); x <= Math.min(g.nx - 1, cx + n); x++) {
+      const m = Math.hypot(x - cx, z - cz) * g.cell;
+      if (m <= RAID.passM || m <= killsM) deny[z * g.nx + x] = Math.max(deny[z * g.nx + x], m <= killsM ? 2 : is);
+      if (rifle && m <= rocketM) price[z * g.nx + x] = SUPPLY_NET.fireCost;
+    }
   }
-  return due;
+  const out: RaidGround = { tick: world.tick, key, fd, deny, price, rifles, rocketM, flood: null };
+  grounds.set(f, out);
+  return out;
 }
 
-const onRaid = (g: BattleGroup, o: RaidOffer): boolean => g.task?.kind === 'raid' && !g.task.byPlayer && sameSpot(g.task.area, o.area);
+/** How many known rifle squads have the line through `pts` within reach of a launcher. */
+function underRifles(r: RaidGround, pts: readonly V2[]): number {
+  return r.rifles.filter((q) => pts.some((p, i) => dist(p, q) <= r.rocketM || (i > 0 && segDist(q, pts[i - 1], p) <= r.rocketM))).length;
+}
 
-/** The raids and escorts to offer to the plan. `worth`: a group's; `hot`: the stretches under attack give nobody. */
-export function raidInput(world: World, f: Faction, m: RaidMemory, groups: readonly BattleGroup[], stretches: readonly Stretch[], worth: (g: BattleGroup) => number): { raids: RaidOffer[]; escorts: EscortOffer[] } {
+/** The way of a group of `power` that stands at `from` to `at`, or to the nearest ground within `offM` of it that is open to it (all ways from where it stands are one flood). */
+function wayPast(world: World, f: Faction, power: number, from: V2, at: V2, offM: number, rifles: number = RAID.rifles): V2[] | null {
+  const r = raidGround(world, f, power);
+  if (!r) return null;
+  const g = r.fd.grid;
+  // (who stands before a strong body leaves from the nearest open ground)
+  const fl = (r.flood ??= truckFlood(g, r.deny, [nearCell(g, cellOf(g, from), Math.ceil((RAID.passM + RAID.wayR) / g.cell), (k) => g.truck[k] === 1 && r.deny[k] !== 2)], null, r.price));
+  const to = nearCell(g, cellOf(g, at), Math.ceil(offM / g.cell), (k) => fl.cost[k] < Infinity);
+  if (to < 0) return null;
+  const pts: V2[] = [];
+  let run = RAID.legM;
+  let p = truckPos(g, to);
+  for (let k = to; k >= 0; k = fl.parent[k]) {
+    const q = truckPos(g, k);
+    run += dist(p, q);
+    p = q;
+    if (run >= RAID.legM) { pts.push({ x: q.x, z: q.z }); run = 0; }
+  }
+  pts.reverse();
+  return underRifles(r, [from, ...pts]) <= rifles ? pts : null;
+}
+
+interface Road { of: number; pos: V2; dir: V2; facing: number; fed: number[]; front: number; feeds: number; trucks: number }
+
+/**
+ * HIS ROADS, AS A STAFF KNOWS THEM: the places are on the map with their owners, and the road from his capital to each is traced over the
+ * ground as we know it (supplyNet: our known men deny it to him), and so is the road to his known men before each stretch of our line; his
+ * stocks and orders are not read. Each point of it is worth the places fed over it, one each, and those men, in mean groups.
+ */
+function roads(world: World, f: Faction, mean: number, line: readonly Stretch[], inReach: (p: V2) => boolean): Road[] {
+  const out: Road[] = [];
+  const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
+  const trucks: Unit[] = [];
+  for (const u of world.units.values()) if (u.hp > 0 && isSupplyTruck(u.def) && world.isHostile(f.id, u.owner) && world.knows(f.id, u)) trucks.push(u);
+  for (const e of world.factions) {
+    if (e.id === f.id || !e.alive || !world.isHostile(f.id, e.id) || spares(world, f.id, e.id)) continue;
+    const his = world.objectives.map((o, k) => ({ k, pos: o.pos, owner: o.owner, load: 1 })).filter((o) => o.owner === e.id);
+    const men = new Map<Stretch, { x: number; z: number; v: number; n: number }>();
+    for (const id of Object.keys(known)) {
+      if (world.units.get(Number(id))?.owner !== e.id) continue;
+      const p = known[Number(id)];
+      const s = line.reduce((b, q) => (offLine(p, q.area) < offLine(p, b.area) ? q : b));
+      const c = men.get(s) ?? { x: 0, z: 0, v: 0, n: 0 };
+      c.x += p.x; c.z += p.z; c.v += p.v; c.n++;
+      men.set(s, c);
+    }
+    for (const c of men.values()) his.push({ k: -1, pos: { x: c.x / c.n, z: c.z / c.n }, owner: e.id, load: c.v / Math.max(1, mean) });
+    const hq = world.hqPos(e.id);
+    const fd = fieldFor(world, e.id, f.id);
+    const at = new Map<number, Road | null>();
+    for (const o of his) {
+      const r = capitalRoute(world, e.id, fd, o.pos);
+      if (!r.ok) continue;
+      const seen = new Set<Road>();
+      for (let i = 1; i + 1 < r.path.length; i++) {
+        const p = r.path[i];
+        const key = Math.round(p.x / 4) * 65536 + Math.round(p.z / 4);
+        let c = at.get(key);
+        if (c === undefined) {
+          const q = r.path[i - 1];
+          const d = Math.max(1, dist(p, q));
+          c = inReach(p) && dist(hq, p) >= RAID.guardR && world.objectives.every((x) => x.owner === f.id || dist(x.pos, p) >= RAID.placeM)
+            ? { of: e.id, pos: { x: p.x, z: p.z }, dir: { x: (p.x - q.x) / d, z: (p.z - q.z) / d }, facing: Math.atan2(q.z - p.z, q.x - p.x), fed: [], front: 0, feeds: 0, trucks: 0 } : null;
+          at.set(key, c);
+          if (c) { out.push(c); c.trucks = trucks.filter((t) => t.owner === e.id && dist(t.pos, p) <= RAID.roadM / 2).length; }
+        }
+        if (c && !seen.has(c)) { seen.add(c); if (o.k >= 0) c.fed.push(o.k); else c.front += o.load; c.feeds += o.load; }
+      }
+    }
+  }
+  return out;
+}
+
+const onRaid = (g: BattleGroup, o: Raid): boolean => g.task?.kind === 'raid' && !g.task.byPlayer && sameSpot(g.task.area, o.area);
+const midOf = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
+const NO_WEIGHT: Readonly<Record<RaidKind, number>> = { econ: 1, convoy: 1, rail: 1, zone: 1 };
+
+/** What the raiders are to do, and the escorts to offer to the plan. `worth`: a group's; `post`: where the reserve stands (the raiders' home). */
+export function raidInput(world: World, f: Faction, m: RaidMemory, groups: readonly BattleGroup[], stretches: readonly Stretch[], worth: (g: BattleGroup) => number, post?: V2): { raiders: RaidOrder | null; escorts: EscortOffer[] } {
   const line = stretches.filter((s) => s.id >= 0);
   const field = groups.filter((g) => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer);
-  const fit = field.filter((g) => g.state !== 'spent' && g.state !== 'cut' && g.state !== 'engaged' && !f.forcePlan?.refit?.[g.id] && !(g.task?.kind === 'hold' && g.task.level >= 2) && g.task?.kind !== 'attack' && g.task?.kind !== 'exploit' && (g.kind === 'infantry' || light(world, g)));
-  // the ones that stand: over when the group has done it, could not, or the target is gone
-  m.out = m.out.filter((o) => {
-    const g = groups.find((x) => onRaid(x, o));
-    if (g && o.group === undefined) {
-      o.group = g.id;
-      const p = profileNow(world, f);
-      m.next[o.kind] = world.time + RAID.everyS[o.kind] / (p ? p.raid_rate * p.raid_targets[o.kind] : 1);
-      world.note(f.id, 'log.raidLaunched', { n: g.members.length }, 'info');
-    }
-    if (o.group !== undefined) {
-      // (on its way home it keeps the task until it is back: the executor says done, or spent)
-      if (!g || g.state === 'done' || g.state === 'spent' || g.state === 'cut' || g.state === 'blocked') return false;
-      const now = targetAt(world, f, o.what, o.target, o.area.a);
-      if (now && o.what === 'truck' && dist(now, o.area.a) <= RAID.followM && dist(now, o.area.a) > FORCE.sameAreaM && g.exec?.phase !== 'return') o.area = place(now);
-      else if (!now && o.what === 'truck' && g.exec?.phase !== 'return') {
-        const next = targets(world, f, m, new Set<RaidKind>(['convoy']), (p) => dist(p, o.area.a) <= RAID.followM).filter((t) => t.what === 'truck').sort((a, b) => dist(a.pos, o.area.a) - dist(b.pos, o.area.a) || a.target - b.target)[0];
-        if (next) { o.target = next.target; o.area = place(next.pos); }
-      }
-      o.by = [g.id];
-      return true;
-    }
-    return false; // (nobody was free for it: chosen anew from what is known now)
-  });
-  const share = Math.floor(field.length * RAID.share);
-  const escorts = escortsOf(world, f, m, line).slice(0, Math.max(0, share - m.out.length));
-  const room = share - m.out.length - escorts.length;
-  const due = room > 0 && line.length > 0 && fit.length > 0 ? dueKinds(world, f, m) : new Set<RaidKind>();
-  if (due.size > 0) {
-    const nearest = (p: V2): Stretch => {
-      let b = line[0];
-      let d = Infinity;
-      for (const s of line) { const m = offLine(p, s.area); if (m < d) { d = m; b = s; } }
-      return b;
-    };
-    const from = (p: V2): V2 => near(p, nearest(p).area);
-    // (beyond the line: on the side it faces)
-    const beyond = (p: V2): boolean => {
-      const s = nearest(p);
-      const n = near(p, s.area);
-      const d = dist(n, p);
-      return d >= RAID.rearM && d <= RAID.rangeM && (p.x - n.x) * Math.cos(s.facing) + (p.z - n.z) * Math.sin(s.facing) > 0;
-    };
-    const p = profileNow(world, f);
-    const strongest = Math.max(...fit.map(worth));
-    let best: (Pick & { guard: number; from: V2; score: number })[] = [];
-    for (const t of targets(world, f, m, due, beyond)) {
-      const u = t.what === 'gun' || t.what === 'truck' ? world.unitAlive(t.target) : null; // (it does not guard itself)
-      const guard = Math.max(0, strengthAt(world, f.id, t.pos, RAID.guardR) - (u ? unitValue(u) : 0));
-      if (guard * RAID.outweigh > strongest) continue;
-      const a = from(t.pos);
-      let way = 0;
-      const n = Math.max(1, Math.ceil(dist(a, t.pos) / RAID.wayStepM));
-      for (let k = 0; k < n; k++) way += strengthAt(world, f.id, { x: a.x + ((t.pos.x - a.x) * k) / n, z: a.z + ((t.pos.z - a.z) * k) / n }, RAID.wayR);
-      if (way * RAID.outweigh > strongest * RAID.wayMul) continue;
-      const weight = p ? p.raid_targets[t.kind] : 1;
-      best.push({ ...t, guard, from: a, score: (t.worth * weight) / ((1 + (guard + way) / 300) * (1 + dist(a, t.pos) / 700)) });
-    }
-    best = best.sort((a, b) => b.score - a.score || a.target - b.target);
-    let left = room;
-    for (const t of best) {
-      if (left <= 0) break;
-      if (m.out.some((o) => o.kind === t.kind || dist(o.area.a, t.pos) <= RAID.followM)) continue;
-      m.out.push({ id: m.seq++, what: t.what, kind: t.kind, target: t.target, area: place(t.pos), facing: Math.atan2(t.pos.z - t.from.z, t.pos.x - t.from.x), enemy: t.guard, by: fit.filter((g) => worth(g) >= t.guard * RAID.outweigh).map((g) => g.id) });
-      left--;
-    }
-  }
-  return { raids: m.out.map(({ group: _g, cut: _c, ...o }) => o), escorts };
+  const escorts = escortsOf(world, f, m, line).slice(0, Math.floor(field.length * RAID.share));
+  return { raiders: raidersDuty(world, f, m, groups, line, worth, field.reduce((n, g) => n + worth(g), 0) / Math.max(1, field.length), post), escorts };
 }
 
-const light = (world: World, g: BattleGroup): boolean => {
-  const tanks = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && u.def.kind === 'vehicle');
-  return tanks.length > 0 && tanks.filter((u) => u.def.id === 'light_tank').length * 2 > tanks.length;
-};
+/** The guard at `p`, in worth: not what is hunted there. */
+function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2): number {
+  let v = strengthAt(world, f.id, p, RAID.guardR);
+  if (what === 'gun') { const u = world.unitAlive(target); if (u && dist(u.pos, p) <= RAID.guardR) v -= unitValue(u); }
+  if (what === 'road') for (const u of world.unitsOf(target)) if (u.hp > 0 && isSupplyTruck(u.def) && world.knows(f.id, u) && dist(u.pos, p) <= RAID.guardR) v -= unitValue(u);
+  return Math.max(0, v);
+}
+
+function raidersDuty(world: World, f: Faction, m: RaidMemory, groups: readonly BattleGroup[], line: readonly Stretch[], worth: (g: BattleGroup) => number, mean: number, post?: V2): RaidOrder | null {
+  const g = groups.find((x) => x.kind === 'raiders' && x.members.length > 0);
+  if (!g || g.id !== m.group) { delete m.now; delete m.home; delete m.last; m.refit = true; if (g) m.group = g.id; else delete m.group; }
+  if (!g) return null;
+  if (g.task?.byPlayer) { delete m.now; delete m.home; m.refit = true; return null; } // (his: it does what he says)
+  const men = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u);
+  const most = (is: (u: Unit) => boolean): boolean => men.filter(is).length * 2 > men.length;
+  const hq = world.hqPos(f.id);
+  const c = g.centre;
+  // (ONE HOME UNTIL IT GOES OUT AGAIN: the reserve's post moves with every change of the line, and who followed it was never at home. A group that
+  // stands behind that post already is at home where it stands)
+  const post0 = post ?? hq;
+  const rear = dist(c, hq) <= dist(post0, hq) ? c : post0;
+  const home = (at: V2, again = false): RaidOrder => {
+    delete m.now;
+    if (!m.home || (again && dist(m.home.at, at) > RAID.guardR)) {
+      const way = dist(c, at) > RAID.rearM ? wayPast(world, f, worth(g), c, at, RAID.areaM, Infinity) : null;
+      m.home = { id: m.seq++, at: { ...at }, ...(way ? { way } : {}) };
+    }
+    return { group: g.id, home: m.home };
+  };
+  // THE ONE RECALL
+  if (f.besieged) return home(hq, true);
+
+  // FIT TO RAID: men, rounds, and fuel for the way home
+  const base = m.home?.at ?? rear;
+  const mps = Math.max(0.5, Math.min(...men.map((u) => u.def.speed)) * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * PACE.armourShare);
+  if (g.state === 'spent' || g.strength < RAID.worn || most((u) => u.ammo < world.data.rules.supply.low_ammo_threshold) || most((u) => fuelLeftS(world, u) < (dist(c, base) / mps) * RAID.fuelSpare)) m.refit = true;
+  else if (m.refit && g.strength >= FORCE.refitTo && !most((u) => u.ammo < RAID.fullAmmo || fuelLeftS(world, u) < Infinity)) m.refit = false;
+
+  const o = m.now;
+  if (o) {
+    const at = midOf(o.area);
+    if (o.what === 'road') {
+      o.fed = (o.fed ?? []).filter((k) => world.objectives[k]?.owner === o.target);
+      for (const h of world.factions[o.target]?.trucksUnderFire ?? []) if (h.pos && world.time - h.at <= 1.5 && dist(h.pos, at) <= RAID.foeM) (o.hit ??= {})[h.id] = true;
+    }
+    const trucks = (): boolean => world.unitsOf(o.target).some((u) => u.hp > 0 && isSupplyTruck(u.def) && world.knows(f.id, u) && dist(u.pos, at) <= RAID.foeM);
+    const gone = o.what === 'gun' ? !world.unitAlive(o.target) : targetAt(world, f, o.what, o.target, o.area.a, o.fed, o.front) === null || (!!o.hit && !trucks());
+    // (what the executor says of this raid: it has turned for home, it is stopped)
+    const off = onRaid(g, o) && g.exec?.taskId === g.task!.id && (g.exec.phase === 'return' || g.exec.phase === 'over' || g.state === 'blocked');
+    const guarded = guardAt(world, f, o.what, o.target, at) * RAID.outweigh > worth(g);
+    let shut = guarded;
+    if (!gone && !off && !shut && !m.refit) {
+      // (a body it could not beat is known on the way it still has to go: it goes round them, or not there)
+      const own = raidGround(world, f, worth(g));
+      const denied = (p: V2): boolean => !!own && own.deny[cellOf(own.fd.grid, p)] === 2;
+      let i = 0;
+      for (let k = 1; k < o.way.length; k++) if (dist(o.way[k], c) < dist(o.way[i], c)) i = k;
+      // (only what lies just ahead: farther on the picture is another one by the time it is there, and it turned round with every report)
+      if (dist(c, at) > RAID.roadM && (o.way.slice(i + 1).some((p) => dist(p, c) <= RAID.rearM && denied(p)) || (!!own && underRifles(own, [c, ...o.way.slice(i + 1).filter((p) => dist(p, c) <= RAID.rearM)]) > RAID.rifles))) {
+        const way = wayPast(world, f, worth(g), c, at, o.what === 'road' ? RAID.wayR : RAID.areaM);
+        // (round them, not round the whole map: a way of more than twice what was left of the old one is a new choice, and another road may be nearer)
+        if (way && wayM(c, way) <= 2 * wayM(c, o.way.slice(i + 1))) { o.way = way; o.turn++; } else shut = true;
+      }
+    }
+    if (gone || off || shut || m.refit) {
+      // (done, or broken off: not the same ground at once. A way that closed says nothing about the target: it is asked again)
+      if (gone || off || guarded) m.last = { what: o.what, at };
+      delete m.now;
+    }
+  }
+  if (dist(c, base) <= RAID.guardR && m.home) delete m.last; // (home: every ground is open to it again)
+  if (m.refit) return home(base);
+  if (!m.now) {
+    const set = choose(world, f, m, g, line, worth(g), mean);
+    if (set) {
+      if (m.home || !o) world.note(f.id, 'log.raidLaunched', { n: g.members.length }, 'info');
+      delete m.home;
+      m.now = set;
+    } else return home(rear); // (nothing it can reach)
+  }
+  return { group: g.id, raid: m.now };
+}
+
+/** The next raid from where the group stands: road and guns by turns, then anything else that has been seen. */
+function choose(world: World, f: Faction, m: RaidMemory, g: BattleGroup, line: readonly Stretch[], power: number, mean: number): Raid | null {
+  if (line.length === 0) return null;
+  const weight = profileNow(world, f)?.raid_targets ?? NO_WEIGHT;
+  // (beyond the line: on the side it faces)
+  const beyond = (p: V2): boolean => {
+    let s = line[0];
+    let d = Infinity;
+    for (const x of line) { const e = offLine(p, x.area); if (e < d) { d = e; s = x; } }
+    const n = near(p, s.area);
+    return d >= RAID.rearM && d <= RAID.rangeM && (p.x - n.x) * Math.cos(s.facing) + (p.z - n.z) * Math.sin(s.facing) > 0;
+  };
+  const c = g.centre;
+  // (what it is worth against how far it is: his roads all run together at his capital, and the stretch that feeds most would always be the one at its door)
+  const score = (t: Pick): number => t.worth / (1 + dist(c, t.pos) / RAID.farM);
+  const tryAll = (list: Pick[]): Raid | null => {
+    const tried: V2[] = [];
+    // (of those it can reach, the one that is worth most for the WAY it has to go past his men: one behind their long flank is far, however near it lies)
+    let best: { t: Pick; way: V2[]; v: number } | null = null;
+    for (const t of list.sort((a, b) => score(b) - score(a) || a.target - b.target || a.pos.x - b.pos.x || a.pos.z - b.pos.z)) {
+      if (tried.length >= RAID.tries) break;
+      if ((m.last && dist(m.last.at, t.pos) <= RAID.apartM) || tried.some((q) => dist(q, t.pos) <= RAID.apartM)) continue;
+      tried.push(t.pos);
+      if (guardAt(world, f, t.what, t.target, t.pos) * RAID.outweigh > power) continue;
+      // (a gun denies the ground it stands on: up to it)
+      const way = wayPast(world, f, power, c, t.pos, t.what === 'road' ? RAID.wayR : RAID.areaM);
+      if (!way || wayM(c, way) > RAID.wayMaxM) continue;
+      const v = t.worth / (1 + wayM(c, way) / RAID.farM);
+      if (!best || v > best.v) best = { t, way, v };
+    }
+    if (!best) return null;
+    const { t, way } = best;
+    const r = t.road;
+    const h = RAID.roadM / 2;
+    const from = way[Math.max(0, way.length - 2)];
+    return { id: m.seq++, what: t.what, target: t.target, way, turn: 0, ...(r ? { fed: r.fed, front: r.front, facing: r.facing, area: { a: { x: r.pos.x - r.dir.x * h, z: r.pos.z - r.dir.z * h }, b: { x: r.pos.x + r.dir.x * h, z: r.pos.z + r.dir.z * h }, depthM: RAID.areaM } } : { facing: Math.atan2(t.pos.z - from.z, t.pos.x - from.x), area: place(t.pos) }) };
+  };
+  const seen = targets(world, f, m, weight, beyond);
+  // (the raiders are a group: they go for a place, or for as many men as they are)
+  const road = (): Raid | null => (weight.convoy > 0 ? tryAll(roads(world, f, mean, line, beyond).filter((r) => r.feeds + r.trucks >= 1).map((r) => ({ what: 'road', target: r.of, pos: r.pos, worth: r.feeds + r.trucks, road: r }))) : null);
+  const guns = (): Raid | null => tryAll(seen.filter((t) => t.what === 'gun'));
+  return (m.last?.what === 'road' ? guns() ?? road() : road() ?? guns()) ?? tryAll(seen.filter((t) => t.what !== 'gun'));
+}
+
+/** What the raiders do now, for the group list: `way` (to a target), a target's sort (they are on it), `siege`, `home` (on the way), `refit`, `wait`. Null: no raiders, or the player leads them. */
+export function raidersDo(world: World, g: BattleGroup): RaidWhat | 'way' | 'siege' | 'home' | 'refit' | 'wait' | null {
+  const f = world.factions[g.owner];
+  const m = f?.forcePlan?.raids;
+  if (g.kind !== 'raiders' || g.task?.byPlayer || !m) return null;
+  if (m.now) return dist(g.centre, near(g.centre, m.now.area)) <= RAID.guardR ? m.now.what : 'way';
+  if (f.besieged) return 'siege';
+  if (m.home && dist(g.centre, m.home.at) > RAID.guardR) return 'home';
+  return m.refit ? 'refit' : 'wait';
+}
 
 /** Our roads on which a raid is known: a truck hit there, or enemies reported behind our line near a truck's way. */
 function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stretch[]): EscortOffer[] {
@@ -277,10 +488,12 @@ function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stret
     }
     return best;
   };
+  // (a truck that is dead looks no more: who was seen there is remembered as long as every enemy is)
+  const justSeen = (id: number): boolean => { const s = world.lastSeen[f.id].get(id); return !!s && world.tick - s.tick <= world.data.rules.information.enemy_memory_seconds * world.tickHz; };
   /** The raiders at a truck that was hit: the armed enemies known near it. */
   const foesAt = (p: V2): number[] => {
     const ids: number[] = [];
-    for (const e of world.units.values()) if (e.hp > 0 && e.primary && world.isHostile(f.id, e.owner) && dist(e.pos, p) <= RAID.foeM && world.knows(f.id, e)) ids.push(e.id);
+    for (const e of world.units.values()) if (e.hp > 0 && e.primary && world.isHostile(f.id, e.owner) && dist(e.pos, p) <= RAID.foeM && (world.knows(f.id, e) || justSeen(e.id))) ids.push(e.id);
     return ids;
   };
   const hit = new Set(f.trucksUnderFire.filter((h) => world.time - h.at <= 1).map((h) => h.id)); // (since the last look)
@@ -288,6 +501,14 @@ function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stret
     const t = world.unitAlive(id);
     const w = t ? way(t.pos, t.id) : null;
     if (t && w && behind(t.pos)) calls.push({ pos: { x: t.pos.x, z: t.pos.z }, road: w.dir, foes: foesAt(t.pos) });
+  }
+  // (killed at once: where it was hit is where the road is raided)
+  for (const h of f.trucksUnderFire) {
+    if (!h.pos || world.time - h.at > 1 || world.unitAlive(h.id) || !behind(h.pos)) continue;
+    const w = way(h.pos);
+    const c = world.hqPos(f.id);
+    const d = Math.max(1, dist(c, h.pos));
+    calls.push({ pos: h.pos, road: w && w.d <= RAID.onRoadM ? w.dir : { x: (h.pos.x - c.x) / d, z: (h.pos.z - c.z) / d }, foes: foesAt(h.pos) });
   }
   for (const r of infiltrationReports(f)) {
     const w = r.noted ? way(r.pos) : null;
@@ -298,6 +519,8 @@ function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stret
   const c = world.hqPos(f.id);
   for (const k of calls) {
     const old = m.escorts.find((e) => inArea(k.pos, ground(e.area)));
+    // (the battle report: a road of ours is raided, once, as soon as somebody of ours has seen by whom)
+    if (k.foes.length > 0 && !(old && Object.keys(old.foes).length > 0)) world.note(f.id, 'log.roadRaided', { x: Math.round(k.pos.x), z: Math.round(k.pos.z) }, 'warn');
     if (old) { Object.assign(old.foes, seenAt(k)); continue; }
     const half = RAID.roadM / 2;
     // (toward the raider; not known, away from home)
@@ -349,28 +572,27 @@ export const escortGround = sameSpot;
 /** Is there still something for the raid of side `owner` on `area` to do there? (The executor asks before it turns for home.) */
 export function raidUnfinished(world: World, owner: number, area: Area): boolean {
   const f = world.factions[owner];
-  const o = f?.forcePlan?.raids?.out.find((x) => sameSpot(x.area, area));
-  return !!o && (o.what === 'building' || o.what === 'zone' || o.what === 'rail') && targetAt(world, f, o.what, o.target, o.area.a) !== null;
+  const o = f?.forcePlan?.raids?.now;
+  return !!o && sameSpot(o.area, area) && o.what !== 'gun' && targetAt(world, f, o.what, o.target, o.area.a, o.fed, o.front) !== null;
 }
 
 /** Once a second (command6.ts): what the raiders do at a building, a zone or a track. Up to `hands` squads work at the rates of the rules. */
 export function stepRaids(world: World, f: Faction, groups: readonly BattleGroup[]): void {
-  for (const o of f.forcePlan?.raids?.out ?? []) {
-    if (o.what === 'truck' || o.what === 'gun' || targetAt(world, f, o.what, o.target, o.area.a) === null) continue;
-    const g = groups.find((x) => onRaid(x, o));
-    const there = (g?.members ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing && !u.fixed && u.primary !== null && dist(u.pos, o.area.a) <= RAID.workM);
-    if (there.length === 0) { delete o.cut; continue; }
-    if (o.what === 'rail') {
-      o.cut = (o.cut ?? 0) + 1;
-      const st = world.transport!;
-      const l = st.lines[o.target];
-      if (o.cut >= RAID.cutS) { l.cut = true; st.version++; world.note(l.heldBy, 'log.railCutRaid', {}, 'warn'); }
-      continue;
-    }
-    const r = econRules(world)?.demolish_hp_per_second;
-    if (!r) continue;
-    const dmg = there.map((u) => (u.def.id === 'engineer' ? r.engineer : u.def.kind === 'vehicle' ? r.vehicle : r.infantry) * (u.hp / u.def.maxHp)).sort((a, b) => b - a).slice(0, RAID.hands).reduce((a, b) => a + b, 0);
-    if (o.what === 'building') damageEcon(world, world.econ.find((b) => b.id === o.target)!, dmg);
-    else damageZone(world, world.econZones.find((z) => z.id === o.target)!, dmg);
+  const o = f.forcePlan?.raids?.now;
+  if (!o || o.what === 'road' || o.what === 'gun' || targetAt(world, f, o.what, o.target, o.area.a) === null) return;
+  const g = groups.find((x) => onRaid(x, o));
+  const there = (g?.members ?? []).map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !u.routing && !u.fixed && u.primary !== null && dist(u.pos, o.area.a) <= RAID.workM);
+  if (there.length === 0) { delete o.cut; return; }
+  if (o.what === 'rail') {
+    o.cut = (o.cut ?? 0) + 1;
+    const st = world.transport!;
+    const l = st.lines[o.target];
+    if (o.cut >= RAID.cutS) { l.cut = true; st.version++; world.note(l.heldBy, 'log.railCutRaid', {}, 'warn'); }
+    return;
   }
+  const r = econRules(world)?.demolish_hp_per_second;
+  if (!r) return;
+  const dmg = there.map((u) => (u.def.id === 'engineer' ? r.engineer : u.def.kind === 'vehicle' ? r.vehicle : r.infantry) * (u.hp / u.def.maxHp)).sort((a, b) => b - a).slice(0, RAID.hands).reduce((a, b) => a + b, 0);
+  if (o.what === 'building') damageEcon(world, world.econ.find((b) => b.id === o.target)!, dmg);
+  else damageZone(world, world.econZones.find((z) => z.id === o.target)!, dmg);
 }

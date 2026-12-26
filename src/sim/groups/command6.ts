@@ -17,6 +17,7 @@ import { noteFacts } from './groupFacts';
 import { thinkGroupFires } from './groupFires';
 import { thinkGroupWorks } from './groupWorks';
 import { stepRaids } from './raidInput';
+import { manRaiders } from './raiders';
 import { stormsCapital } from './storms';
 
 /**
@@ -44,6 +45,7 @@ export function lookCommand(world: World, f: Faction): void {
   if (!f.alive) return;
   STORM.of = stormsCapital;
   thinkGroups(world, f);
+  manRaiders(world, f); // the side's one raiding group is founded, and filled at home (raiders.ts)
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkDirective(world, f);
   thinkForce(world, f);

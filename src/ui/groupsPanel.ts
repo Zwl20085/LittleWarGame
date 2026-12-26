@@ -1,6 +1,7 @@
 import { playerTasksOf } from '../sim/commands/groups';
 import { establishmentOf, groupsOf, registerOf } from '../sim/groups/battleGroups';
 import type { BattleGroup, GroupTaskKind } from '../sim/groups/contracts';
+import { raidersDo } from '../sim/groups/raidInput';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard } from './dom';
@@ -117,7 +118,7 @@ export class GroupsPanel {
     const sel = this.selected !== null ? gs.find((g) => g.id === this.selected) : undefined;
     for (const g of gs) if (g.commanderId !== undefined) this.led.add(g.id);
     const staff = staffLine(w, this.ctx.playerId);
-    const sig = JSON.stringify([staff, sel ? this.facts(sel) : '', lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
+    const sig = JSON.stringify([staff, sel ? this.facts(sel) : '', lang(), this.selected, picking, [...this.open], gs.map((g) => [g.id, g.members.length, Math.round(g.strength * 20), g.state, g.reason, raidersDo(w, g), g.task?.id, g.task?.revision, g.task?.kind, g.task?.byPlayer])]);
     if (sig === this.sig || this.guard.held) return;
     this.sig = sig;
     this.el.innerHTML = '';
@@ -154,11 +155,12 @@ export class GroupsPanel {
   }
 
   private row(g: BattleGroup, picking: string): void {
+    const raid = raidersDo(this.ctx.match.world, g);
     const on = g.id === this.selected;
     this.el.append(h('div', { class: `draw-row grp-row ${on ? 'on' : ''}`, 'data-group': g.id, onclick: () => this.select(g) },
       h('span', { class: 'dr-name' }, `${groupName(g)} · ${g.members.length}`),
       h('span', { class: 'dr-bar' }, h('i', { style: `width:${Math.round(Math.min(1, g.strength) * 100)}%` })),
-      h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
+      h('span', { class: 'dr-state', title: g.reason ? t(g.reason) : '' }, raid ? t(`group.raid.${raid}`) : `${t(`group.state.${g.state}`)} · ${g.task ? t(`group.task.${g.task.kind}`) + (g.task.byPlayer ? ' ★' : '') : t('group.task.none')}`)));
     if (!on) return;
     this.el.append(h('div', { class: 'row grp-btns' },
       ...(playerTasksOf(g.kind).length === 0 ? [h('span', { class: 'small' }, t('group.fixed'))] : []),

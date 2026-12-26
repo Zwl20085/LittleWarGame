@@ -158,10 +158,11 @@ function noteTruckHit(world: World, truck: Unit): void {
     if (world.time - list[i].at > TRUCK_HIT_MEMORY_S) list.splice(i, 1);
     else if (list[i].id === truck.id) {
       list[i].at = world.time;
+      list[i].pos = { x: truck.pos.x, z: truck.pos.z };
       return;
     }
   }
-  list.push({ id: truck.id, at: world.time });
+  list.push({ id: truck.id, at: world.time, pos: { x: truck.pos.x, z: truck.pos.z } });
 }
 
 /** 5.2 protection row of a foot unit against fire from `from` (protection.ts); null: a vehicle, or the 5.1 numbers. */

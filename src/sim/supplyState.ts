@@ -95,6 +95,8 @@ export function supplyMoveMulAs(world: World, u: Unit, vehicle: boolean): number
   if (!isSupplyTruck(u.def) && world.time - s.since >= SUPPLY_STATE.vehicleFuelS && s.pocket < 0) return 0;
   return SUPPLY_STATE.cutMoveVehicle;
 }
+/** Seconds until a vehicle that is CUT stands for want of fuel (Infinity: it is fed). */
+export const fuelLeftS = (world: World, u: Unit): number => { const s = statesOn() ? states.get(u) : undefined; return s && s.level === 2 ? Math.max(0, SUPPLY_STATE.vehicleFuelS - (world.time - s.since)) : Infinity; };
 /** A vehicle that stands for want of fuel. */
 export const outOfFuel = (world: World, u: Unit): boolean => u.def.kind === 'vehicle' && supplyMoveMul(world, u) === 0;
 

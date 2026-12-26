@@ -96,7 +96,7 @@ export function look(world: World, u: Unit): Ctx {
   const mid = middle(area);
   const inside = inArea(u.pos, area);
   const purpose = task?.purpose ?? 'hold';
-  if (u.routing || u.mounted || (!sn.contact && !isGun(u))) u.targetId = null;
+  if (u.routing || u.mounted || (!sn.contact && !sn.quarry && !isGun(u))) u.targetId = null;
   else selectTarget(world, u, purpose === 'take' ? mid : null);
   const target = world.unitAlive(u.targetId);
   const role = purpose === 'take' ? ROLES.spearhead : ROLES.hold;

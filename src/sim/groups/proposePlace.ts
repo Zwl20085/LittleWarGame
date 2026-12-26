@@ -176,11 +176,11 @@ const place: Proposer = {
   },
 };
 
-/** A tank does not drive alone into a town or wood near the enemy: it waits at the edge until foot is with it. */
+/** A tank does not drive alone into a town or wood near the enemy: it waits at the edge until foot is with it. (Raiders have none that could come: who waits deep behind his line is shot there.) */
 const halt: Proposer = {
   by: 'place.halt', kind: 'place', live: true,
   propose: (c) => {
-    if (!isTank(c.u) || !free(c) || (c.act?.settled && c.inside)) return null;
+    if (!isTank(c.u) || groupOf(c.world, c.u)?.kind === 'raiders' || !free(c) || (c.act?.settled && c.inside)) return null;
     const p = postOf(c);
     const h = p && tankHalt(c.world, c.u, p);
     return h && { to: dist(h, c.u.pos) < 5 ? null : h, status: 'status.awaitInfantry', worth: 2, endsOn: ['taskChanged', 'broken'] };
