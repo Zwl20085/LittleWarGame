@@ -69,7 +69,8 @@ export function map1v1(): MapDef {
     [p(120, 400), p(300, 400), p(450, 392), p(600, 400), p(750, 408), p(900, 400), p(1080, 400)],
     [p(300, 400), p(430, 290), p(520, 270), p(680, 270), p(770, 290), p(900, 400)],
     [p(300, 400), p(440, 530), p(600, 600), p(760, 530), p(900, 400)],
-    [p(600, 400), p(600, 300)],
+    // (up to the post on the north ridge: the road along the foot of the hill is cut into it, and without this track nobody could climb it)
+    [p(600, 400), p(600, 300), p(600, 270), p(600, 225), p(600, 180)],
   ];
   withRings(roads, cities, { width: W, depth: 800, ...LEVEL });
   return {
