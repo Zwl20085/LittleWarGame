@@ -13,7 +13,7 @@ const all = (n: number): boolean[] => Array.from({ length: n }, () => true);
 const known = (w: number[]): number[][] => w.map(() => w);
 
 describe('why a pact is made', () => {
-  const ask = (w: number[], st = createPacts(w.length), judges = all(w.length)) => proposals(st, R, known(w), all(w.length), judges);
+  const ask = (w: number[], st = createPacts(w.length), judges = all(w.length)) => proposals(st, R, () => w, all(w.length), judges);
   it('the two weak ones against the one who could beat each of them', () => {
     expect(ask([100, 100, 180])[0]).toMatchObject({ members: [0, 1], against: 2 });
     expect(ask([100, 100, 125])).toEqual([]);
@@ -36,10 +36,11 @@ describe('why a pact is made', () => {
   it('also against one whom even all together cannot stop: there it is needed most', () => {
     expect(ask([100, 100, 900])[0]).toMatchObject({ members: [0, 1], against: 2 });
   });
-  it('both must see it with their own eyes', () => {
-    const worth = [[100, 100, 180], [100, 100, 120], [100, 100, 180]];
-    expect(proposals(createPacts(3), R, worth, all(3), all(3))).toEqual([]);
-    expect(proposals(createPacts(3), R, worth, all(3), [true, false, true])).toHaveLength(1); // (the second is a player: he is asked)
+  it('who would join tell each other what they know: a guess at the partner that is too high forbids nothing', () => {
+    // (each alone takes the other for as strong as the strong one)
+    const see = (eyes: readonly number[]): number[] => [eyes.includes(0) ? 100 : 170, eyes.includes(1) ? 100 : 170, 180];
+    expect(proposals(createPacts(3), R, see, all(3), all(3))).toHaveLength(1);
+    expect(proposals(createPacts(3), R, see, all(3), [true, false, true])).toEqual([]); // (the second is a player: his strength is only guessed)
   });
   it('the third is taken in as soon as he is in danger too, while one of the members still is', () => {
     const st = createPacts(4);
@@ -60,7 +61,7 @@ describe('why a pact is made', () => {
     expect(spares(w, 0, 2)).toBe(false);
   });
   it('two sides alone never', () => {
-    expect(proposals(createPacts(3), R, known([100, 100, 300]), [true, true, false], all(3))).toEqual([]);
+    expect(proposals(createPacts(3), R, () => [100, 100, 300], [true, true, false], all(3))).toEqual([]);
   });
 });
 
@@ -68,15 +69,16 @@ describe('what army another side can have', () => {
   const t: PactTally = { start: [100, 100, 100], means: [1000, 1000, 2000], dead: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] };
   it('what his means allow at our own share of ours, less the dead we know of, never less than what we see', () => {
     // we made 400 of 1000: he can have made 800 of 2000
-    expect(armyGuess(t, { sides: [0], standing: 500 }, 2, 0, 1)).toBeCloseTo(900);
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 0, 0)).toBeCloseTo(900);
     t.dead[2][0b101] = 300; // (side 0 saw them fall)
     t.dead[2][0b110] = 50; // (side 1 saw these)
-    expect(armyGuess(t, { sides: [0], standing: 500 }, 2, 0, 1)).toBeCloseTo(600);
-    expect(armyGuess(t, { sides: [0, 1], standing: 1000 }, 2, 0, 1)).toBeCloseTo(550); // (allies tell each other)
-    expect(armyGuess(t, { sides: [0], standing: 500 }, 2, 700, 1)).toBe(700);
-    expect(armyGuess(t, { sides: [0], standing: 500 }, 2, 0, 0.5)).toBeCloseTo(300);
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 0, 0)).toBeCloseTo(600);
+    expect(armyGuess(t, { sides: [0, 1], standing: 1000, worth: 1000 }, 2, 0, 0)).toBeCloseTo(550); // (allies tell each other)
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 700, 700)).toBe(700);
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 250 }, 2, 0, 0)).toBeCloseTo(300);
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 50, 200)).toBeCloseTo(450); // (the battered ones at the front say nothing of the rest)
     t.dead[0][0b001] = 200; // (ours fell too: we had raised more)
-    expect(armyGuess(t, { sides: [0], standing: 500 }, 2, 0, 1)).toBeCloseTo(1000);
+    expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 0, 0)).toBeCloseTo(1000);
   });
 });
 
@@ -101,12 +103,12 @@ describe('a pact against one who beats all the others together', () => {
     const members = Array.from({ length: n }, (_, i) => i);
     const st = createPacts(n + 1);
     const worth = (s: number): number[][] => known([...members.map(() => 100), s]);
-    const p = proposals(st, R, worth(900), all(n + 1), all(n + 1))[0];
+    const p = proposals(st, R, () => worth(900)[0], all(n + 1), all(n + 1))[0];
     expect(p).toMatchObject({ members, against: n });
     expect(enter(st, R, p.members, p.against, p.ratio, 400)).toBe(true);
     for (const s of [900, 2000, 900, 400, 200, 130]) for (let k = 0; k < 50; k++) {
       expect(endReason(st, R, worth(s), all(n + 1))).toBeNull();
-      expect(proposals(st, R, worth(s), all(n + 1), all(n + 1))).toEqual([]);
+      expect(proposals(st, R, () => worth(s)[0], all(n + 1), all(n + 1))).toEqual([]);
     }
     expect(endReason(st, R, worth(103), all(n + 1))?.reason).toBe('balance');
   });
@@ -114,7 +116,7 @@ describe('a pact against one who beats all the others together', () => {
     const st = createPacts(4);
     enter(st, R, [0, 1], 2, 1, 400);
     expect(endReason(st, R, known([100, 100, 90, 200]), all(4))?.reason).toBe('balance');
-    expect(proposals(st, R, known([100, 100, 90, 200]), all(4), all(4))).toEqual([]);
+    expect(proposals(st, R, () => [100, 100, 90, 200], all(4), all(4))).toEqual([]);
   });
   it('with three members it stands while one of them is still in danger', () => {
     const st = createPacts(4);
@@ -200,7 +202,7 @@ describe('the hard limit', () => {
           if ((e || rng.next() < 0.3) && leave(st, R, e?.reason ?? 'left', 0, t)) {
             expect(t - made).toBeGreaterThanOrEqual(R.pact_min_s);
             log.push({ t, kind: 'leave', sides: had });
-          } else for (const p of rng.next() < 0.5 ? proposals(st, R, worth, alive, all(n)) : [{ members: [0, 1 + Math.floor(rng.next() * (n - 1))], against: -1, ratio: 1 }]) {
+          } else for (const p of rng.next() < 0.5 ? proposals(st, R, () => worth[0], alive, all(n)) : [{ members: [0, 1 + Math.floor(rng.next() * (n - 1))], against: -1, ratio: 1 }]) {
             if (!enter(st, R, p.members, p.against, p.ratio, t)) continue;
             for (const a of p.members) for (const b of p.members) {
               const last = wars.filter((x) => x.pair === pairKey(a, b)).pop();

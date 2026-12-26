@@ -748,10 +748,11 @@ three states: *war*, *pact*, *notice* (the pact has been ended, the troops go ho
 
 **When a pact is made.** Each side judges with what IT knows (`pactRules.armyGuess`; the same reckoning makes and ends a pact): of itself its
 true worth; of another what his capital and places could have raised so far (public: who held what, and when) at the share of such means
-that it turned into men itself, less those it has seen fall, as whole as the units it knows of are, and never less than what it knows stands.
+that it turned into men itself, less those it has seen fall: the units it knows of as it knows them, the rest as whole as its own army is on the average.
 So hiding makes nobody weaker, and his losses count. Without fog what is known is all, and nothing is guessed. Let S be the strongest,
-r = `ratio` (1.3; it was 1.6 while an older estimate by places alone took S for up to 80 % too strong and so made the pacts). A and B may join when, in the eyes of both,
-S >= r x A and S >= r x B: he could beat each of them singly. ALL living sides of whom that is true unite in one act, as far as the limits
+r = `ratio` (1.3; it was 1.6 while an older estimate by places alone took S for up to 80 % too strong and so made the pacts). A and B may join when, by what
+they know TOGETHER, S >= r x A and S >= r x B: he could beat each of them singly. Who would join says how strong he is (a player who has not
+answered yet does not); with each judging alone a guess at the partner that was too high forbade the pact (fog, seed 11: none in 960 s with S at 1.45x two others). ALL living sides of whom that is true unite in one act, as far as the limits
 allow; who was kept out by the limits, or comes into danger later, is taken in as soon as he may, while a member is still in danger. There is at
 most one pact, always against S, and S never belongs to one. (Tried first: the smallest group that is enough. The weak side left out was then
 the prey of the pact, and S gained by it: wars of 900 s, seed 3.)

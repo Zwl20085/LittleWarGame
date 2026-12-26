@@ -63,7 +63,7 @@ export interface PactTally {
 }
 
 /** What a side, or the members of a pact together, know and are themselves: the measure for the others. */
-export interface OwnFigures { sides: readonly number[]; /** Their armies now, every man whole. */ standing: number }
+export interface OwnFigures { sides: readonly number[]; /** Their armies now, every man whole. */ standing: number; /** ... and as they are. */ worth: number }
 
 /** Of side `e`'s losses, what at least one of `sides` knows of. */
 export function deadKnown(t: PactTally, e: number, sides: readonly number[]): number {
@@ -73,14 +73,16 @@ export function deadKnown(t: PactTally, e: number, sides: readonly number[]): nu
 
 /**
  * The army side `e` can have: what it began with, and what its means allow at the share of them that WE turned into men, less what we know it
- * has lost; as whole as those we know of are (`health`), and never less than what we know stands (`seen`). Hiding does not make it smaller.
+ * has lost. Those we know of count as we know them (`seen`; `cost`: the same men whole), the others as whole as our own army is on the average:
+ * who is known stands at the front and is battered, and the whole army was taken for as battered as he. Hiding does not make it smaller.
  */
-export function armyGuess(t: PactTally, us: OwnFigures, e: number, seen: number, health: number): number {
+export function armyGuess(t: PactTally, us: OwnFigures, e: number, seen: number, cost: number): number {
   const n = us.sides.length;
   const own = (k: readonly number[]): number => us.sides.reduce((a, s) => a + k[s], 0);
   const raised = us.standing + us.sides.reduce((a, s) => a + deadKnown(t, s, [s]), 0) - own(t.start);
   const share = Math.max(0, raised) / Math.max(1, own(t.means));
-  return Math.max(seen, health * (own(t.start) / n + share * t.means[e] - deadKnown(t, e, us.sides)));
+  const unseen = own(t.start) / n + share * t.means[e] - deadKnown(t, e, us.sides) - cost;
+  return seen + Math.max(0, unseen) * (us.standing > 0 ? us.worth / us.standing : 1);
 }
 
 export interface PactState {
@@ -211,20 +213,23 @@ export function sidesOut(st: PactState, alive: readonly boolean[], t: number): v
 
 const sum = (w: readonly number[], m: readonly number[]): number => m.reduce((a, s) => a + w[s], 0);
 
-/** The strongest side as `v` sees it (the lowest number of equals). */
-export function strongest(worth: Worths, alive: readonly boolean[], v: number): number {
+/** What the armies are worth by what these sides know TOGETHER (pacts.worthBy): of themselves the truth, of the others the reckoning. */
+export type See = (eyes: readonly number[]) => readonly number[];
+
+/** The strongest side (the lowest number of equals). */
+export function strongest(worth: readonly number[], alive: readonly boolean[]): number {
   let best = -1;
-  for (let s = 0; s < alive.length; s++) if (alive[s] && (best < 0 || worth[v][s] > worth[v][best])) best = s;
+  for (let s = 0; s < alive.length; s++) if (alive[s] && (best < 0 || worth[s] > worth[best])) best = s;
   return best;
 }
 
 /**
- * Does side `v` see a reason for this pact: one outside who could beat each member singly? Returns him, or -1. Who is in a pact already
+ * Is there a reason for this pact: one outside who could beat each member singly? Returns him, or -1. Who is in a pact already
  * (`cur`) is asked by the rule for its end: it can take others in as long as one of its members is still in danger.
  */
-export function reasonFor(worth: Worths, alive: readonly boolean[], r: DiplomacyRules, v: number, members: readonly number[], cur: readonly number[] = []): number {
-  const s = strongest(worth, alive, v);
-  const over = (m: number, k: number): boolean => worth[v][s] >= k * worth[v][m];
+export function reasonFor(worth: readonly number[], alive: readonly boolean[], r: DiplomacyRules, members: readonly number[], cur: readonly number[] = []): number {
+  const s = strongest(worth, alive);
+  const over = (m: number, k: number): boolean => worth[s] >= k * worth[m];
   return s >= 0 && !members.includes(s) && members.every((m) => cur.includes(m) || over(m, r.ratio)) && (!cur.length || cur.some((m) => over(m, r.end_margin * r.ratio))) ? s : -1;
 }
 
@@ -233,9 +238,10 @@ export interface Proposal { members: number[]; against: number; ratio: number }
 /**
  * The pacts the balance asks for, the best first: ALL whom the strong one could beat singly, in one act; the smaller groups after it are for
  * when the limits keep somebody out. (Not the smallest that is enough: the weak side left out was then the prey of the pact, and the strong one gained.)
- * `judges`: the sides whose eyes count (a player who commands by himself is asked instead).
+ * `judges`: the sides whose eyes count (a player who commands by himself is asked instead). WHO WOULD JOIN TELL EACH OTHER WHAT THEY KNOW AND HOW
+ * STRONG THEY ARE, before and in a pact alike: with each judging alone, a guess at the partner that was too high forbade the pact (fog, seed 11).
  */
-export function proposals(st: PactState, r: DiplomacyRules, worth: Worths, alive: readonly boolean[], judges: readonly boolean[]): Proposal[] {
+export function proposals(st: PactState, r: DiplomacyRules, see: See, alive: readonly boolean[], judges: readonly boolean[]): Proposal[] {
   const cur = st.pact;
   if (cur?.notice || alive.filter(Boolean).length < 3) return [];
   const found: (Proposal & { sum: number })[] = [];
@@ -245,10 +251,11 @@ export function proposals(st: PactState, r: DiplomacyRules, worth: Worths, alive
     if (cur && (members.length <= cur.members.length || cur.members.some((s) => !members.includes(s)))) continue;
     const eyes = members.filter((s) => judges[s]);
     if (!eyes.length) continue;
-    const against = reasonFor(worth, alive, r, eyes[0], members, cur?.members);
-    if (against < 0 || (cur && against !== cur.against) || eyes.some((v) => reasonFor(worth, alive, r, v, members, cur?.members) !== against)) continue;
-    const ratio = Math.min(...eyes.map((v) => worth[v][against] / Math.max(1, sum(worth[v], members))));
-    found.push({ members, against, ratio, sum: sum(worth[eyes[0]], members) });
+    const worth = see(eyes);
+    const against = reasonFor(worth, alive, r, members, cur?.members);
+    if (against < 0 || (cur && against !== cur.against)) continue;
+    const own = sum(worth, members);
+    found.push({ members, against, ratio: worth[against] / Math.max(1, own), sum: own });
   }
   found.sort((a, b) => b.members.length - a.members.length || b.sum - a.sum || (groupKey(a.members) < groupKey(b.members) ? -1 : 1));
   return found.map(({ members, against, ratio }) => ({ members, against, ratio }));

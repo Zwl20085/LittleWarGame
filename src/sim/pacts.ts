@@ -66,25 +66,24 @@ export function tallyDead(w: World): void {
 }
 
 /**
- * worth[v][x], as v knows it: its own from its army; an ally's likewise (he tells); an enemy's by pactRules.armyGuess, or simply what is known
- * where there is no fog. The members of a pact tell each other what they know: they judge the sides outside it alike. The same reckoning makes
- * and ends a pact.
+ * What each army is worth by what `us` know together: their own as they are (they tell); the others' by pactRules.armyGuess, or simply what
+ * is known where there is no fog. The same reckoning makes and ends a pact: before it the sides that would join, in it the members.
  */
-export function worthsOf(w: World): number[][] {
-  const real = w.factions.map((f) => (f.alive ? standing(w, f.id, unitValue) : 0));
-  const full = w.factions.map((f) => (f.alive ? standing(w, f.id, whole) : 0));
+export function worthBy(w: World, us: readonly number[]): number[] {
   const t = w.config.infoMode === 'open' ? undefined : w.pacts?.tally;
-  return w.factions.map((f) => {
-    if (!f.alive) return w.factions.map(() => 0);
-    const us = w.factions.filter((x) => x.id === f.id || (x.alive && w.inPact(f.id, x.id))).map((x) => x.id);
-    const known: Record<string, number> = {};
-    for (const s of us) { const k = w.factions[s].command.defence?.known ?? {}; for (const id in k) known[id] = Math.max(known[id] ?? 0, k[id].v); }
-    const seen = w.factions.map(() => 0);
-    const cost = w.factions.map(() => 0);
-    for (const id in known) { const u = w.unitAlive(Number(id)); if (u && fights(u)) { seen[u.owner] += known[id]; cost[u.owner] += whole(u); } }
-    const own = { sides: us, standing: us.reduce((n, s) => n + full[s], 0) };
-    return w.factions.map((e) => (us.includes(e.id) ? real[e.id] : !e.alive ? 0 : t ? armyGuess(t, own, e.id, seen[e.id], cost[e.id] > 0 ? Math.min(1, seen[e.id] / cost[e.id]) : 1) : seen[e.id]));
-  });
+  const known: Record<string, number> = {};
+  for (const s of us) { const k = w.factions[s].command.defence?.known ?? {}; for (const id in k) known[id] = Math.max(known[id] ?? 0, k[id].v); }
+  const seen = w.factions.map(() => 0);
+  const cost = w.factions.map(() => 0);
+  for (const id in known) { const u = w.unitAlive(Number(id)); if (u && fights(u)) { seen[u.owner] += known[id]; cost[u.owner] += whole(u); } }
+  const all = (v: (u: Unit) => number): number => (t ? us.reduce((n, s) => n + standing(w, s, v), 0) : 0);
+  const own = { sides: us, standing: all(whole), worth: all(unitValue) };
+  return w.factions.map((e) => (!e.alive ? 0 : us.includes(e.id) ? standing(w, e.id, unitValue) : t ? armyGuess(t, own, e.id, seen[e.id], cost[e.id]) : seen[e.id]));
+}
+
+/** worth[v][x]: the same as side v knows it, with its allies. */
+export function worthsOf(w: World): number[][] {
+  return w.factions.map((f) => (f.alive ? worthBy(w, w.factions.filter((x) => x.id === f.id || (x.alive && w.inPact(f.id, x.id))).map((x) => x.id)) : w.factions.map(() => 0)));
 }
 
 const alives = (w: World): boolean[] => w.factions.map((f) => f.alive);
@@ -239,7 +238,7 @@ export function pactSecond(match: Match): void {
   }
   warnStrong(w, st, r, worth);
   if (st.offer) return;
-  for (const p of proposals(st, r, worth, alive, judges)) {
+  for (const p of proposals(st, r, (eyes) => worthBy(w, eyes), alive, judges)) {
     if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p)) continue;
     const asked = p.members.find((m) => !judges[m]);
     if (asked === undefined) { make(w, st, r, p); return; }
@@ -271,7 +270,7 @@ export function askPact(w: World, by: number, to: number): PactFail | null {
   if (!st || !r) return 'PACT_OFF';
   if (!Number.isInteger(to) || to === by || !w.factions[to]?.alive) return 'BAD_VALUE';
   // (whoever else is in the same danger joins in the same act, like among the HQs)
-  const fit = proposals(st, r, worthsOf(w), alives(w), w.factions.map((f) => f.alive && f.id !== by)).filter((p) => p.members.includes(by) && p.members.includes(to));
+  const fit = proposals(st, r, (eyes) => worthBy(w, eyes), alives(w), w.factions.map((f) => f.alive && f.id !== by)).filter((p) => p.members.includes(by) && p.members.includes(to));
   if (!fit.length) return enterBlock(st, r, [...new Set([...(st.pact?.members ?? []), by, to])], w.time) ? 'PACT_LIMIT' : 'PACT_NO_REASON';
   return fit.some((p) => make(w, st, r, p)) ? null : 'PACT_LIMIT';
 }
