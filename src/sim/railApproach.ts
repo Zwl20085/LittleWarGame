@@ -182,7 +182,7 @@ function bankChord(routed: readonly V2[], arc: readonly number[], rivers: readon
 
 /** Why a chord cannot be laid (a blocked sample, a bend at the crossing, too oblique, rivers crossed other than once, water met more than once), or null. */
 function chordBlocked(ch: Chord, ctx: ApproachCtx): string | null {
-  const key = `${ch.p.x},${ch.p.z},${ch.q.x},${ch.q.z},${ch.hit.c.x},${ch.hit.c.z}`;
+  const key = `${ctx.throughTown ? 't' : ''}${ch.p.x},${ch.p.z},${ch.q.x},${ch.q.z},${ch.hit.c.x},${ch.hit.c.z}`;
   const known = ctx.verdicts?.get(key);
   if (known !== undefined) return known;
   const why = chordFault(ch, ctx);
@@ -205,7 +205,7 @@ function chordFault(ch: Chord, ctx: ApproachCtx): string | null {
   for (let k = 0; k <= n; k++) {
     const p = { x: ch.p.x + ((ch.q.x - ch.p.x) * k) / n, z: ch.p.z + ((ch.q.z - ch.p.z) * k) / n };
     const why = blocked(p, heading);
-    if (why) return `${why} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`;
+    if (why && !(ctx.throughTown && why === 'settlement')) return `${why} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`;
   }
   if (Math.abs(dist(ch.p, ch.hit.c) + dist(ch.hit.c, ch.q) - dist(ch.p, ch.q)) > 0.5) return 'station bend';
   if (ch.sin < MIN_SIN) return `crosses at ${((Math.asin(ch.sin) * 180) / Math.PI).toFixed(0)} deg to the river`;
@@ -274,6 +274,8 @@ export interface ApproachCtx {
   readonly roadCrossings: readonly V2[];
   /** As the router's road-bridge rule (railgen RAIL_ROAD_BRIDGE.radiusM). */
   readonly roadClearM: number;
+  /** A chord may go through a settlement that is not its line's own. */
+  readonly throughTown?: boolean;
   /** What chordBlocked found, by chord: the tries of one line ask for the same ones. */
   readonly verdicts?: Map<string, string | null>;
 }
@@ -500,11 +502,13 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
     if (!pieces.has(key)) pieces.set(key, ctx.route(a, b));
     return pieces.get(key)!;
   };
-  for (const pass of CHORD_PASSES) {
+  // (Squeezed between a town and the map border no chord lies clear of both, and the line bent 35 deg on its deck: seed 5, four capitals, large. The
+  // router goes through a town there, at a cost, so where no line is straight without it the chord may too, if the line is straight then.)
+  for (const [throughTown, pass] of [false, true].flatMap((t) => CHORD_PASSES.map((n) => [t, n] as const))) {
     const notes: RailApproachNote[] = [];
-    const pts = layChords(routed, { ...ctx, route, verdicts, log: (n) => { notes.push(n); } }, pass);
+    const pts = layChords(routed, { ...ctx, route, verdicts, throughTown, log: (n) => { notes.push(n); } }, pass);
     const turn = laidTurn(pts, pts === routed, ctx.rivers);
-    if (!best || turn < best.turn) best = { pts, turn, notes };
+    if (!best || (turn < best.turn && (!throughTown || turn <= RAIL_APPROACH.maxTurnDeg))) best = { pts, turn, notes };
     if (best.turn <= RAIL_APPROACH.maxTurnDeg) break;
   }
   if (ctx.log) best!.notes.forEach(ctx.log);
