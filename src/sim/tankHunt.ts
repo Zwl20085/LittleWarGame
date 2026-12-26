@@ -1,5 +1,5 @@
 import type { WeaponDef } from '../data/types';
-import { hitOn, penAtRange } from './armourFacing';
+import { chanceFrom, hitOn, penAtRange } from './armourFacing';
 import { goalLost } from './behaviorUtil';
 import { centerHeight, flightClear, isIndirect, muzzleHeight } from './combat';
 import { COMBAT } from './config';
@@ -102,12 +102,21 @@ function firePlace(world: World, u: Unit, t: Unit, tried: readonly V2[], gun: We
 /** Where `u` goes to get at `tank` (hunts holds): `'here'`: it can fire from where it stands; null: no such place. */
 export const huntStep = (world: World, u: Unit, tank: Unit): V2 | 'here' | null => (rocketTarget(world, u) ? 'here' : placeOn(world, u, tank, null));
 
-/** The same for an anti-tank gun: on any ground, by the reach of its own gun. */
+/** The same for an anti-tank gun or a tank: on any ground, by the reach of its own gun. `'here'` only with a chance on the plate shown (as tankDeal.bearsOn: else it lay before a front it cannot pierce, named and of no use). */
 export function gunStep(world: World, u: Unit, tank: Unit): V2 | 'here' | null {
   const w = u.primary;
   if (!w) return null;
-  const here = dist(u.pos, tank.pos) <= w.range && world.terrain.los(u.pos.x, u.y + muzzleHeight(u), u.pos.z, tank.pos.x, tank.y + centerHeight(tank), tank.pos.z) && flightClear(world, u, tank);
-  return here ? 'here' : placeOn(world, u, tank, w);
+  const here = dist(u.pos, tank.pos) <= w.range && chanceFrom(w, u.pos, tank) >= ROCKET.closeChance && world.terrain.los(u.pos.x, u.y + muzzleHeight(u), u.pos.z, tank.pos.x, tank.y + centerHeight(tank), tank.pos.z) && flightClear(world, u, tank);
+  const h = hunting.get(u);
+  if (here) {
+    // (it stops here, and stays: below)
+    if (!h || h.id !== tank.id || !h.at || dist(h.at, u.pos) > HUNT.apartM) hunting.set(u, { id: tank.id, tankAt: { ...tank.pos }, hull: tank.heading, at: { ...u.pos }, tried: [] });
+    return 'here';
+  }
+  // A tank on the move is not run after: the gun keeps its place while the tank is in reach of it, and is set up when it comes into sight. Another
+  // place is looked for when the tank halts out of sight or leaves the reach. (Before, a new place every 15 m: the truck followed the tank about.)
+  if (h?.id === tank.id && h.at && tank.moving && dist(h.at, tank.pos) <= w.range && !goalLost(u, h.at, 1)) return dist(h.at, u.pos) < HUNT.apartM ? 'here' : h.at;
+  return placeOn(world, u, tank, w);
 }
 
 function placeOn(world: World, u: Unit, tank: Unit, gun: WeaponDef | null): V2 | null {

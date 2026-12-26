@@ -129,7 +129,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if (!TOW_AB.door) atDoor = false;
   const back = fallsBack(u);
   // (named for a tank that nobody has under fire yet: the foot waits for it. By hand it took minutes; it rides until somebody can fire at it)
-  const called = !back && u.def.id === 'at_gun' && namedFor(world, groupOf(world, u), u) !== null;
+  const called = !back && u.def.id === 'at_gun' && namedFor(world, u) !== null;
   const threat = !back && (called ? inSights(world, u) : knownNear(world, u, u.def.id === 'howitzer' && groupOf(world, u)?.kind === 'artillery' ? TOW.fireGroupEnemyM : row.unlimberEnemyM, false));
   // noTow: the player's standing choice (command holdTow); a gun under tow then unhitches once clear of a deck.
   let want = wantsMove && !threat && !u.noTow;

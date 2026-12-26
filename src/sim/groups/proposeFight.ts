@@ -89,13 +89,13 @@ const crew: Proposer = {
   },
 };
 
-/** An anti-tank gun its group names for a tank (tankDeal.ts) goes to a place it has it under fire from; there `crew` has it. */
+/** An anti-tank gun, or a tank that has nothing else to do, named for a tank (tankDeal.ts) goes to a place it has it under fire from; there `crew` has it. */
 const tankGun: Proposer = {
   by: 'fight.tankGun', kind: 'fight', live: true,
   propose: (c) => {
     const { world, u } = c;
-    if (u.def.id !== 'at_gun' || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
-    const t = namedFor(world, groupOf(world, u), u);
+    if ((u.def.id !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
+    const t = namedFor(world, u);
     const to = t && gunStep(world, u, t);
     if (!t || !to) return null;
     if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };

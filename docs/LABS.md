@@ -493,6 +493,23 @@ Before the named gun rode until an enemy can fire at it, 85-90 % of the squads t
 Drill, 12 seeds, paired: `bt-e4` (1:1) ground held +159 m (+-36), attacker's losses -1.6 (+-1.0). `bt-e4-2to1`: +163 m (+-65), attacker's losses
 +1.5 (+-1.2), defender's +2.8 (+-1.2). `bt-e3`, `bt-e3-2to1` (6 seeds): identical. Switch: `DEAL_AB.on`; test `tests/tankDeal60.test.ts`.
 
+### Result: guns that were named for a tank and did not fire (6.0)
+
+Four sides, fog, to t 900, one war each, before -> after. Group-tank-seconds with the odds ours:
+
+| | seed 7 | seed 11 |
+|---|---|---|
+| under fire | 4355 -> 15655 | 2483 -> 10466 |
+| a gun named only | 31527 -> 14676 | 34277 -> 19556 |
+| nobody | 5598 -> 3244 | 5902 -> 6296 |
+| longest a gun was named without fire | 162 -> 79 s | 245 -> 126 s |
+| foot standing before a tank | 3.2 -> 1.5 % | 2.0 -> 1.7 % |
+| anti-tank guns lost | 69 -> 59 | 68 -> 53 |
+
+Causes: our tanks were never counted as firing (they keep `setup` "packed"); 65-73 % of the gun-seconds went to a tank while the gun was on
+its way to another; a gun ran after a moving tank; a gun was named with no place to fire from, or stood before a plate it cannot pierce.
+"Nobody" that is left: mostly guns of neighbours on the march, which are not taken.
+
 ### Result: batteries sent onto the enemy's ground (6.0)
 
 Case: seed 11, four sides, fog, to t 450. Counted once a second for the guns of the battery groups.
