@@ -2,7 +2,7 @@ import { dist, type V2 } from '../vec';
 import type { Area } from './contracts';
 
 /**
- * 6.0 THE GOAL OF THE WAR: what every operation is for (docs/ARCHITECTURE_6.md 3.3). Operations end and are chosen anew within minutes; the
+ * 6.0 THE GOAL OF THE WAR: what every operation is for (docs/ARCHITECTURE_6.md 3.2b). Operations end and are chosen anew within minutes; the
  * goal stays until an EVENT ends it: it is reached, that side is gone or spared, the dearest leg outweighs all we have, or the player
  * names another. It is his capital when the whole way there can be paid, else a place that cuts others of his off from it.
  *

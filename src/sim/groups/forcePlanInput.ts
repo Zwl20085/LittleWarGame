@@ -301,12 +301,16 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
         const way = open(u.pos);
         const d = dist(u.pos, hqAt);
         const mps = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
-        const comes = way && (d <= homeM || (u.moving && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, homeM, mps) !== null));
+        // (at the post, standing in the suburbs, or on the march to the post; who marches off through the suburbs is going)
+        const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving ? meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null : d <= homeM));
         now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: u.def.costP + u.def.costM, gone: !way || (u.moving && !comes) });
       } else if (was[u.id] && known[u.id]) now.push({ id: u.id, pos: { x: known[u.id].x, z: known[u.id].z }, t: null, worth: was[u.id].worth });
     }
     // (who can help: whoever is not held where he is by a fight, or stands at the capital already)
-    const near = groups.filter((g) => dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent' && g.kind !== 'artillery'));
+    // (… or, whatever it is, at the post itself. Raiders come for a siege alone, guns and guards for nothing, and the player's groups go where he says:
+    // counted as help, they kept the alarm from ringing)
+    const comes = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer;
+    const near = groups.filter((g) => dist(g.centre, hqAt) <= FORCE_IN.homeDepthM || (comes(g) && (dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent'))));
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), FORCE_IN.homeBodyUnits);
     let there = 0; // (what stands in the circle of the command post, able to fight)
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += u.def.costP + u.def.costM;
