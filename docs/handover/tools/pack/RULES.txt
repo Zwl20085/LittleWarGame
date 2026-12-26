@@ -1,0 +1,8 @@
+Jobs for the user's computer (Windows, Node 24, 16 threads, 64 GB). One bundle a job: <agent>-<name>.mjs plus a line in jobs/<agent>.txt:
+  <file>.mjs | arguments | expected minutes on a quiet core | what it answers
+Rules for a bundle:
+- one self-contained file (esbuild, platform node, target node20, data tables inlined as in scripts/battlepack/pack.mjs); no other file, no npm package, no shell, no fixed path
+- no network, reads nothing outside its own file, writes only to the file name given as LAST argument (json or text), in the current folder
+- no user name, path or machine data in the output
+- tested here once with a very short run
+Every pack for the user: put userjobs/run.bat beside run.mjs (user asked 26 Dec: must start by double click)

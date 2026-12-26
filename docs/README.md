@@ -4,6 +4,8 @@ The game is implemented and released (5.1.0). 5.2 and stages A to E of 6.0 are b
 structure of battle groups (the structure of fronts was removed on 2026-12-25); 6.1 and 6.2 are planned. This page says
 which document to trust for what.
 
+**Work in progress is handed over in [handover/README.md](./handover/README.md) (2026-12-26): state, rules and work packages.**
+
 ## Which source wins
 
 When two sources disagree, the higher one is right and the lower one is to be corrected:

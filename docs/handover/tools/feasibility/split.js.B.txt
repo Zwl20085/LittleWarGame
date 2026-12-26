@@ -1,0 +1,3 @@
+decks 0 plain walker 855, standing 614, held 34, fixed 27
+game plain walker: median 9.87 mean 10.23 ms/tick; standing: median 1.96 mean 2.03 ms/tick; held: median 0.21 mean 0.22 ms/tick; fixed: median 0.02 mean 0.03 ms/tick
+plain step on objects plain walker: median 3.94 mean 4.10 ms/tick; standing: median 0.57 mean 0.58 ms/tick; held: median 0.04 mean 0.05 ms/tick; fixed: median 0.01 mean 0.02 ms/tick

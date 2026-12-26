@@ -1,0 +1,16 @@
+import { dealSectors, newOwnMemory } from '@plan/ownSectors';
+const piece = (i: number, load = 30, o: any = {}): any => ({ id: i, a: { x: 0, z: i * 400 }, b: { x: 0, z: i * 400 + 400 }, depthM: 200, facing: 0, load, ...o });
+const h = (id: number, z: number, o: any = {}): any => ({ id, weight: 100, frontM: 200, standM: 900, at: { x: 0, z }, ...o });
+const spans = (s: any[], m: any): string => s.map((x) => `${x.group}:${x.fromM}-${x.toM}@${Math.round(m.mids[x.group].z)}`).join(' ');
+const L = (n: number, f: any = () => 30) => Array.from({ length: n }, (_, i) => piece(i, f(i)));
+const K = (...a: number[]) => new Set(a);
+let m = newOwnMemory(); const hs = [h(1, 300), h(2, 1100), h(3, 2000)];
+const run = (n: string, l: any, x: any, k: any = K()) => console.log(n, spans(dealSectors(l, x, m, k), m));
+run('three', L(6), hs); run('load5=120', L(6, (i: number) => i === 5 ? 120 : 30), hs, K(1, 2, 3));
+m = newOwnMemory(); run('strong', L(4, (i: number) => i === 3 ? 90 : 30), [h(1, 100, { weight: 200 }), h(2, 1500)]);
+m = newOwnMemory(); run('three', L(6), hs); run('far end hot, 3 contact', L(6, (i: number) => i === 5 ? 300 : 30), [hs[0], hs[1], h(3, 2000, { contact: true })], K(1, 2, 3));
+run('8 comes', L(6, (i: number) => i === 5 ? 300 : 30), [hs[0], hs[1], h(3, 2000, { contact: true }), h(8, 2300)], K(1, 2, 3));
+m = newOwnMemory(); run('two', L(6), [h(1, 300), h(2, 2000)]); run('9 comes', L(6), [h(1, 300), h(2, 2000), h(9, 1250)], K(1, 2)); run('9 leaves', L(6), [h(1, 300), h(2, 2000)], K(1, 2)); run('two', L(6), [h(1, 300), h(2, 2000)], K(1, 2));
+m = newOwnMemory(); const five = [h(1, 300), h(2, 1000), h(3, 1900), h(4, 2700), h(5, 3600)]; run('five', L(10), five); run('5 leaves', L(10), five.slice(0, 4), K(1, 2, 3, 4)); run('again', L(10), five.slice(0, 4), K(1, 2, 3, 4));
+m = newOwnMemory(); run('crowd', L(10), [h(1, 2000), h(2, 2000), h(3, 2000)]); run('again', L(10), [h(1, 2000), h(2, 2000), h(3, 2000)], K(1, 2, 3));
+m = newOwnMemory(); run('crowd2', L(6), [h(1, 1200), h(2, 1200), h(3, 1200)]); run('again', L(6), [h(1, 2000), h(2, 2000), h(3, 2000)], K(1, 2, 3));

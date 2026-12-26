@@ -1,0 +1,363 @@
+diff -ruN src_m/sim/beltWorks.ts src_p/sim/beltWorks.ts
+--- src_m/sim/beltWorks.ts	2026-12-26 19:14:58.476846599 +0000
++++ src_p/sim/beltWorks.ts	2026-12-26 19:38:20.796718041 +0000
+@@ -1,3 +1,4 @@
++import { ASK } from './moveAsks';
+ import type { BeltRules, DefensiveStructureDef, WeaponDef } from '../data/types';
+ import { beltFire, beltRules, beltSupplied, isBuiltIn, levelOf, levelRule, type Connected } from './beltTable';
+ import { nadesLeft, ROUNDS_AB, spendRound } from './rounds';
+@@ -215,6 +216,7 @@
+     const dx = u.pos.x - c.x;
+     const dz = u.pos.z - c.z;
+     if (Math.abs(dx * cos + dz * sin) > w.depth_m / 2 || Math.abs(-dx * sin + dz * cos) > half) continue;
++    u.asks |= ASK.slowed;
+     wired.set(u, { until: world.time + WIRE_HOLD_S, mul: u.def.kind === 'vehicle' ? w.vehicle_mul : w.foot_mul });
+   }
+ }
+diff -ruN src_m/sim/crossingArbiter.ts src_p/sim/crossingArbiter.ts
+--- src_m/sim/crossingArbiter.ts	2026-12-26 19:14:58.477268966 +0000
++++ src_p/sim/crossingArbiter.ts	2026-12-26 19:38:20.788877610 +0000
+@@ -9,6 +9,7 @@
+ import { moveScale } from './moveScale';
+ import { FORD_RULES } from './riverProfile';
+ import { hostileMask } from './spatial';
++import { ASK } from './moveAsks';
+ import { gated as storming } from './stormGate';
+ import { Ground } from './terrain';
+ import type { Unit } from './types';
+@@ -184,6 +185,8 @@
+ 
+ const doorsOf = new WeakMap<World, Map<number, Door>>();
+ const holds = new WeakMap<Unit, Hold>();
++const hold = (u: Unit, h: Hold): void => { holds.set(u, h); u.asks |= ASK.held; };
++const unhold = (u: Unit): void => { holds.delete(u); u.asks &= ~ASK.held; };
+ /** The deck the unit's current route crosses and the bank it set out from (noteRoute). */
+ const routeDecks = new WeakMap<Unit, DeckRef>();
+ /** The deck / bank the unit was let through at (not asked there again on this route). */
+@@ -285,10 +288,12 @@
+   const b = deckAt(world, i);
+   if (!b || comesBack(b, sideOf(b, u.pos), u.dest)) {
+     routeDecks.delete(u);
++    u.asks &= ~ASK.deck;
+     return;
+   }
+   const side = sideOf(b, u.pos);
+   routeDecks.set(u, { deck: i, side });
++  u.asks |= ASK.deck;
+   if (ARBITER_AB.party && rowOf(u) === 'party') bankOf(doorOf(world, u.owner, i), side).bound.set(u.id, missionOf(u));
+ }
+ 
+@@ -570,7 +575,7 @@
+     if (why === 'far' || ((why === 'flow' || why === 'cap') && r.storm)) return;
+     if (why || firstRowBehind(world, k, b, side, u, r)) continue;
+     const h = holds.get(u)!;
+-    holds.delete(u);
++    unhold(u);
+     k.queue.delete(u.id);
+     letThrough(world, d, u, side, r, h.goal, b);
+     moveUp(world, k, h.slot);
+@@ -583,7 +588,7 @@
+   for (const id of k.queue.keys()) {
+     const u = world.units.get(id)!;
+     const h = holds.get(u)!;
+-    holds.delete(u);
++    unhold(u);
+     u.dest = { ...h.goal };
+     u.path = [];
+     u.pathIdx = 0;
+@@ -612,7 +617,7 @@
+     }
+   }
+   if (!pick || !world.navFor(pick).walkableXZ(k.slots[slot].x, k.slots[slot].z)) return;
+-  holds.set(pick, { ...holds.get(pick)!, slot, at: { ...k.slots[slot] } });
++  hold(pick, { ...holds.get(pick)!, slot, at: { ...k.slots[slot] } });
+   walkToSlot(world, pick, k.slots[slot]);
+ }
+ /** Units held where they stood at the mouth (never walked back to a slot). */
+@@ -657,7 +662,7 @@
+   }
+   const spot = here ? null : best >= 0 ? k.slots[best] : roomFor(world, k, u, endOf(b, side));
+   if (!here && !spot && overflowNear(world, k, u.pos) >= ARBITER.stage.overflowN) return false;
+-  holds.set(u, { deck: d.deck, side, slot: best, at: { ...(spot ?? u.pos) }, goal: { ...goal }, why, weighedAt: world.time });
++  hold(u, { deck: d.deck, side, slot: best, at: { ...(spot ?? u.pos) }, goal: { ...goal }, why, weighedAt: world.time });
+   if (here) atMouth.add(u);
+   else atMouth.delete(u);
+   k.queue.set(u.id, r);
+@@ -676,12 +681,12 @@
+   u.pathPartial = false;
+   u.pathFailed = false;
+   const h = holds.get(u);
+-  if (h && !ok) holds.set(u, { ...h, at: { ...at } });
++  if (h && !ok) hold(u, { ...h, at: { ...at } });
+ }
+ 
+ /** `u` leaves its hold without a pass (a new order, a truck taken over by its convoy job). */
+ function dropHold(world: World, u: Unit, h: Hold): void {
+-  holds.delete(u);
++  unhold(u);
+   atMouth.delete(u);
+   const d = doorAt(world, u.owner, h.deck);
+   if (d) bankOf(d, h.side).queue.delete(u.id);
+@@ -731,7 +736,7 @@
+       if (!rechoose()) {
+         u.path = path;
+         u.pathIdx = idx;
+-        holds.set(u, h);
++        hold(u, h);
+         k.queue.set(u.id, r0);
+         if (h.why && atMouthWas) atMouth.add(u);
+       }
+@@ -849,7 +854,7 @@
+  */
+ export function mouthStop(world: World, u: Unit, bridges: readonly AnyDeck[]): boolean {
+   if (yieldsAtDeck(world, u, bridges)) return true;
+-  if (!ARBITER_AB.on || !ARBITER_AB.farBlock || u.routing || timedAt(world, u)) return false;
++  if (!(u.asks & ASK.deck) || !ARBITER_AB.on || !ARBITER_AB.farBlock || u.routing || timedAt(world, u)) return false;
+   const ref = routeDecks.get(u);
+   if (!ref) return false;
+   const b = deckAt(world, ref.deck);
+diff -ruN src_m/sim/deckLane.ts src_p/sim/deckLane.ts
+--- src_m/sim/deckLane.ts	2026-12-26 19:14:58.477224972 +0000
++++ src_p/sim/deckLane.ts	2026-12-26 19:38:20.789612413 +0000
+@@ -84,7 +84,9 @@
+  */
+ export function keepFooting(world: World, u: Unit, x0: number, z0: number): void {
+   if (!DECK_LANE_AB.on) return;
+-  const b = beyond(world, u, u.pos);
++  const deck = bridgesNear(world, u.pos.x, u.pos.z).length > 0;
++  if (!deck && u.pos.x === x0 && u.pos.z === z0) return; // (it stands, and there is no deck here)
++  const b = deck ? beyond(world, u, u.pos) : null;
+   const q = b ? toward(world, u, u.pos, b.deck, clamp(b.by, -DECK_LANE.pushM, DECK_LANE.pushM)) : DECK_LANE_AB.dry ? alongWater(world, u, x0, z0) : null;
+   if (!q) return;
+   u.pos.x = q.x;
+diff -ruN src_m/sim/deckTraffic.ts src_p/sim/deckTraffic.ts
+--- src_m/sim/deckTraffic.ts	2026-12-26 19:14:58.475627188 +0000
++++ src_p/sim/deckTraffic.ts	2026-12-26 19:38:20.789544189 +0000
+@@ -128,13 +128,17 @@
+  */
+ export function yieldsAtDeck(world: World, u: Unit, bridges: readonly AnyDeck[]): boolean {
+   if (!DECK_TRAFFIC_AB.on) return false;
+-  return decksBy(world, u, bridges).some((b) => {
+-    const short = Math.abs(alongOf(b, u.pos.x, u.pos.z)) - spanOf(b);
+-    if (short <= 0 || short > DECK_TRAFFIC.yieldM || !twoWay(world, u, b)) return false;
+-    const c = crossingAhead(world, u, b);
+-    if (!c || alongOf(b, u.pos.x, u.pos.z) * c.dir > 0) return false;
+-    return (lookAt(world, u.owner, b).oncoming.get(flow(isVeh(u), -c.dir)) ?? []).some(
+-      (o) => o.hp > 0 && Math.abs(alongOf(b, o.pos.x, o.pos.z)) <= spanOf(b) && acrossOf(b, o.pos.x, o.pos.z) * c.dir > -DECK_TRAFFIC.clearM,
+-    );
+-  });
++  for (const b of bridges) if (yieldsAt(world, u, b)) return true;
++  for (const b of fordsNear(world, u.pos.x, u.pos.z)) if (yieldsAt(world, u, b)) return true;
++  return false;
++}
++
++function yieldsAt(world: World, u: Unit, b: AnyDeck): boolean {
++  const short = Math.abs(alongOf(b, u.pos.x, u.pos.z)) - spanOf(b);
++  if (short <= 0 || short > DECK_TRAFFIC.yieldM || dist(u.pos, b) > b.length / 2 + DECK_TRAFFIC.approachM || !twoWay(world, u, b)) return false;
++  const c = crossingAhead(world, u, b);
++  if (!c || alongOf(b, u.pos.x, u.pos.z) * c.dir > 0) return false;
++  return (lookAt(world, u.owner, b).oncoming.get(flow(isVeh(u), -c.dir)) ?? []).some(
++    (o) => o.hp > 0 && Math.abs(alongOf(b, o.pos.x, o.pos.z)) <= spanOf(b) && acrossOf(b, o.pos.x, o.pos.z) * c.dir > -DECK_TRAFFIC.clearM,
++  );
+ }
+diff -ruN src_m/sim/minefields.ts src_p/sim/minefields.ts
+--- src_m/sim/minefields.ts	2026-12-26 19:14:58.476612081 +0000
++++ src_p/sim/minefields.ts	2026-12-26 19:38:20.781123839 +0000
+@@ -1,3 +1,4 @@
++import { ASK } from './moveAsks';
+ import type { DefenceTierRules } from '../data/types';
+ import { applyDamage } from './damage';
+ import { trySpend } from './economy';
+@@ -68,6 +69,7 @@
+ 
+ /** Speed multiplier for `u` from minefields and (5.2) a belt's wire (movement.speedOf; 1 when in neither). */
+ export function mineSpeedMul(world: World, u: Unit): number {
++  if (!(u.asks & ASK.slowed)) return pontoonSpeedMul(world, u);
+   // 6.0 stage C: a wire belt of its own (wire.ts) and the deck of a pontoon (crossingTable.ts CROSSING.pontoon).
+   const wire = Math.min(wireSpeedMul(world, u), wireBeltSpeedMul(world, u)) * pontoonSpeedMul(world, u);
+   const until = slowedUntil.get(u);
+@@ -93,6 +95,7 @@
+         continue;
+       }
+       if (u.def.kind !== 'vehicle' || !inMinefield(world, f, u.pos)) continue;
++      u.asks |= ASK.slowed;
+       slowedUntil.set(u, world.time + MINES.slowHoldS);
+       if (f.hp <= 0 || !world.rngCombat.chance(m.trigger_chance_per_second)) continue;
+       f.hp = Math.max(0, f.hp - m.charge_hp);
+diff -ruN src_m/sim/moveAsks.ts src_p/sim/moveAsks.ts
+--- src_m/sim/moveAsks.ts	1970-01-01 00:00:00.000000000 +0000
++++ src_p/sim/moveAsks.ts	2026-12-26 19:38:20.783325542 +0000
+@@ -0,0 +1,21 @@
++/**
++ * Which questions of the movement step apply to a unit now (`Unit.asks`, a set of bits). Each bit is written where the fact itself is
++ * written, never by a clock, so a unit with none of them is not asked: most of an army is not cut off, crosses no river and tows nothing,
++ * and was asked all of it every tick. A bit says only that the question must be PUT; the answer stays with its own module.
++ */
++export const ASK = {
++  /** It waits at a crossing's door: crossingArbiter `holds`. */
++  held: 1,
++  /** Its route goes over a deck: crossingArbiter `routeDecks`. */
++  deck: 2,
++  /** Its supply state is CUT: supplyState, the level. */
++  cut: 4,
++  /** Its owner was told that it is out of fuel (to be forgotten once it is fed): supplyState `dryTold`. */
++  dry: 8,
++  /** It has been in wire or in a minefield: wire.ts, beltWorks.ts, minefields.ts. */
++  slowed: 16,
++  /** The column holds it: movement `queuedSince`. */
++  queued: 32,
++  /** A gun with a tow truck (tow.TOW.rows), from the day it is made. */
++  tow: 64,
++} as const;
+diff -ruN src_m/sim/movement.ts src_p/sim/movement.ts
+--- src_m/sim/movement.ts	2026-12-26 19:14:58.478018416 +0000
++++ src_p/sim/movement.ts	2026-12-26 19:38:20.796769417 +0000
+@@ -1,3 +1,4 @@
++import { ASK } from './moveAsks';
+ import { worksNear } from './worksNear';
+ import { supplyMoveMul, supplyMoveMulAs, noFuelStop } from './supplyState';
+ import { COMBAT } from './config';
+@@ -203,6 +204,7 @@
+  */
+ function requeue(world: World, u: Unit): boolean {
+   const since = queuedSince.get(u);
++  u.asks |= ASK.queued;
+   if (since === undefined) {
+     queuedSince.set(u, world.time);
+     return false;
+@@ -291,7 +293,7 @@
+ 
+ /** Mount/dismount state machine; true while the squad is getting on or off its trucks. */
+ function handleMount(world: World, u: Unit, wantsMove: boolean): boolean {
+-  const towed = tows(u);
++  const towed = (u.asks & ASK.tow) !== 0 && tows(u);
+   if (!towed && !isMotorized(u)) return false;
+   if (towed) {
+     // 6.0 stage E: a towed gun limbers and unlimbers by its own rule (tow.ts).
+@@ -383,7 +385,7 @@
+   // A consumed horizon stretch continues at once (same tick): no pause, no crew weapon
+   // deploying and no motorised squad dismounting between stretches of one long route.
+   // The one crossing arbiter: held short of a deck it may not go onto yet, or let through (then re-planned on the next line).
+-  arbiterTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
++  if (u.asks & (ASK.held | ASK.deck)) arbiterTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
+   if (u.path.length === 0 && u.pathPartial && u.dest) moveTo(world, u, u.dest, true);
+   const wantsMove = u.path.length > 0 && u.pathIdx < u.path.length;
+   // 6.0 stage D (B3): out of fuel it stands and says so; the order is kept and the stuck watchdog does not count
+@@ -489,13 +491,16 @@
+       u.progressAt = world.time;
+     }
+     if (requeue(world, u)) return;
+-  } else queuedSince.delete(u);
++  } else if (u.asks & ASK.queued) {
++    queuedSince.delete(u);
++    u.asks &= ~ASK.queued;
++  }
+   const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
+   const step = Math.min(s * dt, d);
+   const nx = u.pos.x + Math.cos(u.heading) * step;
+   const nz = u.pos.z + Math.sin(u.heading) * step;
+-  const nav = world.navFor(u);
+-  const ter = world.terrain;
++  const nav = nav0;
++  const ter = ter0;
+   let moved = false;
+   // Escape hatch: a unit already inside a wall/blocked cell may always move out (only checked
+   // when the step ahead is blocked, which is rare).
+diff -ruN src_m/sim/supplyState.ts src_p/sim/supplyState.ts
+--- src_m/sim/supplyState.ts	2026-12-26 19:14:58.475761800 +0000
++++ src_p/sim/supplyState.ts	2026-12-26 19:38:20.791445757 +0000
+@@ -1,3 +1,4 @@
++import { ASK } from './moveAsks';
+ import { nearestStock } from './settlements';
+ import { removeUnit } from './damage';
+ import { readCell, supplyField, type Pocket, type SupplyField } from './supplyField';
+@@ -88,7 +89,7 @@
+ export const supplyMoveMul = (world: World, u: Unit): number => supplyMoveMulAs(world, u, u.def.kind === 'vehicle');
+ /** The same for `u` taken as a vehicle or not (a gun behind its tow truck is one: movement.speedOf, tow.towStep). */
+ export function supplyMoveMulAs(world: World, u: Unit, vehicle: boolean): number {
+-  if (!statesOn()) return 1;
++  if (!(u.asks & ASK.cut) || !statesOn()) return 1;
+   const s = states.get(u);
+   if (!s || s.level !== 2 || world.time - s.since < SUPPLY_STATE.graceS) return 1;
+   if (!vehicle) return SUPPLY_STATE.cutMoveFoot;
+@@ -106,12 +107,13 @@
+  * vehicle drives on when it is fed).
+  */
+ export function noFuelStop(world: World, u: Unit, wantsMove: boolean): boolean {
+-  if (u.def.kind !== 'vehicle' || !statesOn()) return false;
+-  if (!outOfFuel(world, u)) { if (dryTold.has(u)) dryTold.delete(u); return false; }
++  if (!(u.asks & (ASK.cut | ASK.dry)) || u.def.kind !== 'vehicle' || !statesOn()) return false;
++  if (!outOfFuel(world, u)) { dryTold.delete(u); u.asks &= ~ASK.dry; return false; }
+   u.status = 'status.noFuel';
+   const told = dryTold.get(u);
+   const dest = wantsMove || u.dest ? u.dest : null;
+   if (told === undefined || (dest && (!told || dist(told, dest) > 20))) {
++    u.asks |= ASK.dry;
+     dryTold.set(u, dest ? { x: dest.x, z: dest.z } : (told ?? null));
+     world.note(u.owner, 'log.noFuel', { x: Math.round(u.pos.x), z: Math.round(u.pos.z) }, 'warn');
+   }
+@@ -148,7 +150,12 @@
+     const k = u.rail?.stage === 'aboard' ? -2 : readCell(fd, u.pos);
+     const want: SupplyLevel = k === -2 ? 0 : k < 0 ? 2 : (Math.min(2, fd.trace[k]) as SupplyLevel);
+     if (want !== s.want) { s.want = want; s.wantSince = now; }
+-    if (s.level !== s.want && now - s.wantSince >= SUPPLY_STATE.holdS) { s.level = s.want; s.since = now; }
++    if (s.level !== s.want && now - s.wantSince >= SUPPLY_STATE.holdS) {
++      s.level = s.want;
++      s.since = now;
++      if (s.level === 2) u.asks |= ASK.cut;
++      else u.asks &= ~ASK.cut;
++    }
+     const pid = k >= 0 ? fd.pocketId[k] : 0;
+     const p = pid > 0 ? fd.pockets[pid - 1] : null;
+     // pocket: 0 none, +id a pocket with stock, -id one without (vehicles run dry)
+diff -ruN src_m/sim/types.ts src_p/sim/types.ts
+--- src_m/sim/types.ts	2026-12-26 19:14:58.478946860 +0000
++++ src_p/sim/types.ts	2026-12-26 19:38:20.781343540 +0000
+@@ -172,6 +172,8 @@
+   riderId?: number | null;
+   /** 4.0 Tank Desant: tank unit id this infantry squad is riding on, or null. */
+   ridingTankId?: number | null;
++  /** Which questions of the movement step apply to it now (moveAsks.ts ASK). */
++  asks: number;
+   /** 5.1 reinforcement lift (liftRide.ts): holds a ride ticket on a capital truck to its front (motorized for the trip). Not in snapshots. */
+   liftRide?: boolean;
+   /** 5.1 tactics (tacticsFire.ts): gone to ground until this time (harder to hit, fires slower); not in snapshots. */
+diff -ruN src_m/sim/wire.ts src_p/sim/wire.ts
+--- src_m/sim/wire.ts	2026-12-26 19:14:58.478827607 +0000
++++ src_p/sim/wire.ts	2026-12-26 19:38:20.795490306 +0000
+@@ -1,3 +1,4 @@
++import { ASK } from './moveAsks';
+ import { ENGINEER_AB, WIRE } from './engineerTable';
+ import { refund, trySpend } from './economy';
+ import { moveTo, stop } from './movement';
+@@ -130,8 +131,12 @@
+       const cls = moveClassOf(tr, u.def);
+       if (cls === 'tracked') {
+         if (WIRE.tankCrushes) crushed ??= u;
++        u.asks |= ASK.slowed;
+         wired.set(u, { until: world.time + WIRE.holdS, mul: WIRE.tankMul });
+-      } else wired.set(u, { until: world.time + WIRE.holdS, mul: cls === 'wheeled' ? WIRE.wheelMul : WIRE.footMul });
++      } else {
++        u.asks |= ASK.slowed;
++        wired.set(u, { until: world.time + WIRE.holdS, mul: cls === 'wheeled' ? WIRE.wheelMul : WIRE.footMul });
++      }
+     }
+     if (crushed) {
+       f.hp = 0;
+diff -ruN src_m/sim/world.ts src_p/sim/world.ts
+--- src_m/sim/world.ts	2026-12-26 19:14:58.475797561 +0000
++++ src_p/sim/world.ts	2026-12-26 19:38:20.795295190 +0000
+@@ -1,4 +1,5 @@
+ import type { PactState } from './pactRules';
++import { ASK } from './moveAsks';
+ import { wadesFords } from './riverProfile';
+ import { limbered, TOW } from './tow';
+ import type { GameData, UnitDef } from '../data/types';
+@@ -365,6 +366,7 @@
+       ridingTankId: null,
+       upg: 0,
+       upgNadeAt: 0,
++      asks: !opts.fixed && def.id in TOW.rows ? ASK.tow : 0,
+       // Every optional field is named here, so that all units have ONE shape for the engine: added later in different orders they made ten,
+       // and the code that reads units was thrown out of its optimised form again and again (`satisfies` below: none may be left out).
+       fireOrder: undefined, supplyMark: undefined, orderLevel: undefined, passOf: undefined, noTow: undefined,
