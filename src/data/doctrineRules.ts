@@ -54,6 +54,8 @@ export interface DoctrineProfileRules {
   readonly retreat_hp: number;
   /** What the raiding group goes for: the weight of each target kind (0 = never). */
   readonly raid_targets: DoctrineRaidTargets;
+  /** The share of the fast groups the plan has over that goes raiding (groups/raidInput.howMany). */
+  readonly raid_share: number;
   /** Share multiplier of the main effort (groups/doctrineInput.ts). */
   readonly main_share: number;
   readonly offensive: DoctrineOffensiveRules;
@@ -89,6 +91,7 @@ export function validateDoctrineRules(d: DoctrineRules | undefined, units: Reado
     if (pos.some((x) => !(x > 0))) throw new Error(`${at}: invest / attack_ratio / main_share must be > 0`);
     if (!(p.defend_exit >= p.defend_below) || p.defend_below < 0) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);
     if (!(p.retreat_hp > 0 && p.retreat_hp < 1)) throw new Error(`${at}: retreat_hp out of range`);
+    if (!(p.raid_share >= 0 && p.raid_share <= 1)) throw new Error(`${at}: raid_share out of range`);
     if (!MODES.has(p.offensive?.mode)) throw new Error(`${at}.offensive.mode must be none | late | strike | battle`);
     if (!(p.offensive.break_share >= 0 && p.offensive.break_share < 1)) throw new Error(`${at}.offensive.break_share must be in [0, 1)`);
   }

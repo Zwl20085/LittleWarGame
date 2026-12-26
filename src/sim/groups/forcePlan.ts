@@ -190,6 +190,8 @@ export interface PlanMemory {
   outward?: Record<number, V2>;
   /** Raids and escorts (raidInput.ts), and the line a contracted side holds (contractLine.ts): their own memories. */
   raids?: import('./raidInput').RaidMemory;
+  /** While an effort is under way: the fast groups no row has need of (raidInput.howMany). */
+  over?: number[];
   /** Rear guard by turns and relief in place (handOver.ts), between the table and the register. */
   back?: import('./handOver').BackMemory;
   line?: import('./contractLine').HeldLine;
@@ -296,7 +298,7 @@ export interface PlanInput {
   /** THE WAYS OUT OF THE POCKET ARE HELD (groups/pocketClosed.ts), for the operation under way: this, not a group's `done`, seals an envelopment. Absent (no reading): both arms done at the junction. */
   closed?: { id: number; closed: boolean; why?: string; /** The worth of the body inside. */ body?: number; /** A way out nobody holds: the ground at its gate, for a group to shut it. */ open?: { area: Area; facing: number } };
   /** What the side's raiding group does (raidInput.ts): its own duty, in none of the plan's counts. Escorts for our raided roads: filled last, from what the economy of force leaves over. */
-  raiders?: import('./raidInput').RaidOrder | null;
+  raiders?: readonly import('./raidInput').RaidOrder[];
   escorts?: readonly import('./raidInput').EscortOffer[];
   /** The doctrine: x ratio / minRatio, x reserveShare (doctrineInput.planStyle; absent: 1). */
   style?: { ratio: number; reserve: number };
@@ -473,8 +475,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (g.kind === 'guard') { keyed.push([g, `garrison:${g.id}`, need({ key: '', kind: 'garrison', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 150 }, facing: g.task?.facing ?? 0, why: 'plan.garrison' })]); continue; }
     if (g.kind === 'raiders') {
       // THE RAIDING GROUP has a duty of its own (raidInput.ts): it raids, or it is at home. No row of the plan counts it, none draws on it.
-      const r = inp.raiders;
-      const o = r && r.group === g.id ? r : null;
+      const o = inp.raiders?.find((r) => r.group === g.id);
       const at = o?.home?.at ?? g.centre;
       keyed.push(o?.raid ? [g, `raid:${o.raid.id}`, need({ key: '', kind: 'raid', area: o.raid.area, facing: o.raid.facing, axis: o.raid.way, again: o.raid.turn, level: 1, why: 'plan.raid' })]
         : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
@@ -2180,6 +2181,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const refill = new Map<number, number>();
   const worn = new Set(groups.filter((g) => g.state === 'spent' || refit[g.id]).map((g) => g.id));
   for (const [id, t] of tasks) refill.set(id, worn.has(id) ? FORCE.refillMain : t.kind === 'attack' && t.level >= 2 ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
+  // (WHO COULD RAID AS WELL: an effort is under way, it and the reserve have what they want, and a row has fast groups beyond its own need)
+  delete m.over;
+  if (op && [...firstNeeds, ...feeds, ...blocks, reserve].every((n) => n.got >= n.want - slack)) {
+    m.over = [reserve, second, ...holds.filter((n) => !n.hot)].flatMap((n) => {
+      let more = n ? n.got - n.want : 0;
+      return (n?.groups ?? []).filter((g) => g.kind === 'armour' && more >= w(g) && ((more -= w(g)), true)).map((g) => g.id);
+    });
+  }
   const account: Record<string, number> = {};
   const add = (k: string, v: number): void => { if (v > 0) account[k] = Math.round((account[k] ?? 0) + v); };
   for (const n of holds) { if (n.stretch !== undefined && n.stretch < 0) add('home', n.got); else if (n.kind === 'pin') add('pin', n.got); else { add('floor', Math.min(n.got, n.floor)); add('holdAbove', Math.max(0, n.got - n.floor)); } }

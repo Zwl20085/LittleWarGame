@@ -1,6 +1,8 @@
 import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
+import { RAID } from '../sim/groups/raidInput';
+import { raidersOf } from '../sim/groups/raiders';
 import { homeArrival, type HomeArrival } from '../sim/homeguard';
 import type { OrderKind } from '../render/orderLines';
 import type { Directive, DirectiveKind, Faction } from '../sim/types';
@@ -197,7 +199,20 @@ export class HqPanel {
         class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }),
         onclick: () => this.ctx.issue({ type: 'setAutoCommand', on: !on }),
       }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
-      status ? h('span', { class: 'small' }, status) : null);
+      status ? h('span', { class: 'small' }, status) : null, this.raidRow(w, f));
+  }
+
+  /** The raiding groups: automatic (the number there is), or the player's number by the stepper; the name in the middle hands it back. */
+  private raidRow(w: World, f: Faction): HTMLElement {
+    const has = raidersOf(w, f.id).length;
+    const n = f.raidGroups;
+    const step = (d: number): HTMLElement => {
+      const to = (n ?? has) + d;
+      return h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: to < 0 || to > RAID.groupsMax, 'aria-label': t(d < 0 ? 'hq.raidLess' : 'hq.raidMore'), onclick: () => this.ctx.issue({ type: 'setRaidGroups', n: to }) }, d < 0 ? '−' : '+');
+    };
+    return h('div', { class: 'row hq-toggles' }, step(-1), h('button', {
+      class: `btn ${n === undefined ? 'on' : ''}`, 'aria-pressed': String(n === undefined), title: t('hq.raidTip'), onclick: () => this.ctx.issue({ type: 'setRaidGroups', n: null }),
+    }, t(n === undefined ? 'hq.raidAuto' : 'hq.raidSet', { n: n ?? has, has })), step(1));
   }
 
   /** 强制执行: the plan begins the operation in the named direction although its ratio is too low (directiveInput.ts `force`). */
@@ -222,7 +237,7 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, autoLeft, home?.active, eta, come?.units]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, autoLeft, home?.active, eta, come?.units]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';

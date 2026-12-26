@@ -15,7 +15,7 @@ import type { V2 } from '../vec';
 /** Ground a task covers: a stretch a - b with `depthM` behind it, or (a = b) a place of radius depthM, held all round with the weight toward `facing`. */
 export interface Area { a: V2; b: V2; depthM: number }
 
-/** `raiders`: the side's one raiding group (raiders.ts): in no other count of the force plan. */
+/** `raiders`: the side's raiding groups (raiders.ts): in no other count of the force plan. */
 export type GroupKind = 'infantry' | 'armour' | 'raiders' | 'artillery' | 'guard';
 /**
  * No kind for small jobs: a group that holds or stands in reserve answers for ALL of its area. It mans the works and towns

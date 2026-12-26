@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { auditGroups, groupsOf, regroup, thinkGroups } from '../src/sim/groups/battleGroups';
+import { CommandBus } from '../src/sim/commands';
 import { PLAYER_GROUP_TASKS, playerTasksOf } from '../src/sim/commands/groups';
 import { type BattleGroup } from '../src/sim/groups/contracts';
 import { contractLine, insideLine, layOnLine } from '../src/sim/groups/contractLine';
@@ -14,6 +15,7 @@ import { manRaiders, raidersOf } from '../src/sim/groups/raiders';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
 import { step, type Match } from '../src/sim/sim';
+import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -78,7 +80,7 @@ describe('the raiders', () => {
     return { groups: groupsOf(world, 0), r };
   };
   const post = { x: 1700, z: 1480 };
-  const ask = (m = newRaidMemory()): RaidOrder | null => raidInput(world, f0(), m, groupsOf(world, 0), line, worth, post).raiders;
+  const ask = (m = newRaidMemory()): RaidOrder | null => raidInput(world, f0(), m, groupsOf(world, 0), line, worth, post).raiders[0] ?? null;
   const c = (a: { a: V2; b: V2 }): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
   /** The group is on the raid it was told (as the plan and the executor have it). */
   const onIt = (r: BattleGroup, raid: Raid): void => { r.task = { id: 900 + raid.id, revision: 0, kind: 'raid', area: raid.area, facing: raid.facing, level: 1, byPlayer: false }; r.state = 'moving'; delete r.exec; };
@@ -220,13 +222,13 @@ describe('the raiders', () => {
     onIt(r, road);
     const men = r.members.map((id) => world.units.get(id)!);
     for (const u of men) u.ammo = 0.1;
-    expect([ask(m)!.raid, m.refit]).toEqual([undefined, true]);
+    expect([ask(m)!.raid, m.by[r.id].refit]).toEqual([undefined, true]);
     r.task = null;
     for (const u of men) u.ammo = 0.5; // (enough to fight with, not to set out with)
     expect(ask(m)!.raid).toBeUndefined();
     for (const u of men) u.ammo = 1;
     expect(ask(m)!.raid).toBeDefined();
-    onIt(r, m.now!);
+    onIt(r, m.by[r.id].now!);
     r.strength = 0.4;
     expect(ask(m)!.raid).toBeUndefined();
     r.strength = 0.6;
@@ -266,7 +268,7 @@ describe('the raiders', () => {
     second();
     ask(m);
     scout.hp = 0; // (seen once is known)
-    delete m.now;
+    delete m.by[r.id].now;
     second();
     const rail = ask(m)!.raid!;
     expect([rail.what, rail.target]).toEqual(['rail', 0]);
@@ -290,7 +292,7 @@ describe('the raiders', () => {
     world.econZones.push(zone as unknown as World['econZones'][number]);
     const area = { a: { x: 3100, z: 1500 }, b: { x: 3100, z: 1500 }, depthM: RAID.areaM };
     const now: Raid = { id: 1, what: 'zone', target: 77, area, facing: 0, way: [], turn: 0 };
-    f.forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), group: r.id, now } };
+    f.forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), by: { [r.id]: { now } } } };
     onIt(r, now);
     stepRaids(world, f, groups);
     expect(zone.hp).toBe(1000); // (nobody there yet)
@@ -315,8 +317,8 @@ describe('the raiders', () => {
     const h = ask(m)!.home!;
     expect(h).toBeDefined();
     expect(h.at).toEqual(post);
-    expect(m.last).toBeUndefined();
-    const other = raidInput(world, f0(), m, groupsOf(world, 0), line, worth, { x: 1200, z: 400 }).raiders!;
+    expect(m.by[r.id].last).toBeUndefined();
+    const other = raidInput(world, f0(), m, groupsOf(world, 0), line, worth, { x: 1200, z: 400 }).raiders[0];
     expect(other.home).toEqual(h);
     for (const u of world.aliveUnits) if (u.owner === 1) u.hp = 0;
     world.tick += 600 * world.tickHz;
@@ -336,7 +338,7 @@ describe('the raiders', () => {
     world.tick += 60 * world.tickHz;
     second();
     const next = ask(m)!;
-    expect(m.last?.at).toEqual(at);
+    expect(m.by[r.id].last?.at).toEqual(at);
     if (next.raid) expect(Math.hypot(midX(next.raid) - at.x, (next.raid.area.a.z + next.raid.area.b.z) / 2 - at.z)).toBeGreaterThan(RAID.apartM);
   });
 
@@ -345,28 +347,129 @@ describe('the raiders', () => {
     troops(3); // (three of foot, one of light tanks)
     thinkForce(world, f);
     manRaiders(world, f);
-    expect(raidersOf(world, 0)).toBeUndefined();
+    expect(raidersOf(world, 0)).toEqual([]);
     for (let i = 0; i < 3; i++) body(0, 'infantry', { x: 1950, z: 400 + i * 900 }, 10);
     second();
     thinkGroups(world, f);
     thinkForce(world, f);
     manRaiders(world, f);
-    expect(raidersOf(world, 0)).toBeUndefined(); // (its only fast group is the army's)
+    expect(raidersOf(world, 0)).toEqual([]); // (its only fast group is the army's)
     const medium = body(0, 'medium_tank', { x: 1500, z: 1600 }, 6);
     second();
     thinkGroups(world, f);
     f.besieged = true;
     manRaiders(world, f);
-    expect(raidersOf(world, 0)).toBeUndefined();
+    expect(raidersOf(world, 0)).toEqual([]);
     f.besieged = false;
     manRaiders(world, f);
-    const r = raidersOf(world, 0)!;
+    const r = raidersOf(world, 0)[0];
     expect(r.members.map((id) => world.units.get(id)!.def.id)).toEqual(Array(6).fill('light_tank'));
     expect(groupsOf(world, 0).filter((g) => g.kind === 'armour').flatMap((g) => g.members).sort()).toEqual(medium.map((u) => u.id).sort());
     expect(auditGroups(world)).toEqual([]);
     thinkGroups(world, f);
     manRaiders(world, f);
     expect(groupsOf(world, 0).filter((g) => g.kind === 'raiders').length).toBe(1);
+  });
+
+  describe('how many', () => {
+    /** Two raiding groups' worth beside the army: `n` more fast groups of light tanks. */
+    const more = (n: number): BattleGroup[] => {
+      const out: BattleGroup[] = [];
+      for (let i = 0; i < n; i++) out.push(regroup(world, f0(), body(0, 'light_tank', { x: 1500, z: 600 + i * 500 }, 6), 'armour'));
+      second();
+      thinkGroups(world, f0());
+      return out;
+    };
+    const look = (m: ReturnType<typeof newRaidMemory>, over?: number[]): RaidOrder[] => { world.tick += world.tickHz; return raidInput(world, f0(), m, groupsOf(world, 0), line, worth, post, over).raiders; };
+
+    /** The side has its first line. */
+    const onLine = (raids: ReturnType<typeof newRaidMemory>): void => { f0().forcePlan = { ...newPlanMemory(), raids, given: { [groupsOf(world, 0).find((g) => g.kind === 'infantry')!.id]: 'hold:0' } }; };
+
+    it('one, until the plan has fast groups over during an effort; his doctrine says which share of them', () => {
+      const { r } = withRaiders();
+      const ids = more(4).map((g) => g.id);
+      const m = newRaidMemory();
+      onIt(r, look(m)[0].raid!);
+      expect([m.want, m.more]).toEqual([1, undefined]);
+      const want: Record<string, number> = {};
+      for (const d of ['blitz', 'builder', 'maneuver', 'attrition']) { (f0() as { doctrine: string | null }).doctrine = d; look(m, ids); want[d] = m.want!; }
+      expect(want).toEqual({ blitz: 2, builder: 3, maneuver: 4, attrition: 5 });
+      look(m, Array.from({ length: 40 }, () => ids[0]));
+      expect(m.want).toBe(RAID.groupsMax);
+      look(m); // (the effort is over: its next one comes first)
+      expect(m.want).toBe(1);
+    });
+
+    it('the next is founded only when nobody waits and there is another road with a way; one group a road', () => {
+      // (his two towns on a road each)
+      const two = [500, 2500].map((z) => [{ x: 60, z: 1500 }, { x: 1900, z }, { x: 2600, z }, { x: 5000, z }, { x: 5940, z: 1500 }]);
+      match = emptyMatch(data, labMap({ id: 'lab_raid60b', width: 6000, depth: 3000, capitals: [{ x: 60, z: 1500 }, { x: 5940, z: 1500 }], places, roads: two, rivers: [] }), places, 1, 900, 1);
+      world = match.world;
+      (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
+      const { r } = withRaiders();
+      const ids = more(3).map((g) => g.id);
+      (f0() as { doctrine: string | null }).doctrine = 'attrition';
+      const m = newRaidMemory();
+      onLine(m);
+      r.strength = 0.3;
+      expect(look(m, ids)[0].home).toBeDefined();
+      expect(m.more).toBeUndefined(); // (the one there is refits)
+      r.strength = 1;
+      const held = (): { area: Raid['area']; fed: number[] }[] => Object.values(m.by).flatMap((x) => (x.now ? [{ area: x.now.area, fed: x.now.fed ?? [] }] : []));
+      for (let i = 0; i < 8; i++) {
+        for (const o of look(m, ids.filter((id) => groupsOf(world, 0).some((g) => g.id === id)))) if (o.raid) onIt(groupsOf(world, 0).find((g) => g.id === o.group)!, o.raid);
+        manRaiders(world, f0());
+        second();
+      }
+      const at = held();
+      expect(at.length).toBeGreaterThan(1);
+      expect(raidersOf(world, 0).length).toBe(at.length); // (none without a road)
+      for (const a of at) for (const b of at) if (a !== b) {
+        expect(dist(c(a.area), c(b.area))).toBeGreaterThan(RAID.apartM);
+        expect(a.fed.filter((k) => b.fed.includes(k))).toEqual([]);
+      }
+      expect(auditGroups(world)).toEqual([]);
+      // (the effort over: who is out ends his raid, who is at home goes back to the army)
+      look(m);
+      const n = raidersOf(world, 0).length;
+      manRaiders(world, f0());
+      expect(raidersOf(world, 0).length).toBe(n);
+      for (const g of raidersOf(world, 0)) g.task = null;
+      for (let i = 0; i < n; i++) manRaiders(world, f0());
+      expect(raidersOf(world, 0).map((g) => g.id)).toEqual([r.id]);
+      expect(auditGroups(world)).toEqual([]);
+    });
+
+    it('the player sets a number, or hands it back; the recall is the same for all', () => {
+      withRaiders();
+      more(3);
+      onLine(newRaidMemory());
+      const f = f0();
+      const bus = new CommandBus();
+      let ok = false;
+      bus.onResult = (_, out): void => { ok = out.ok; };
+      const set = (n: number | null): boolean => { bus.issue(match, 0, { type: 'setRaidGroups', n }); bus.flush(match); return ok; };
+      expect([set(-1), set(1.5), set(RAID.groupsMax + 1), set(3)]).toEqual([false, false, false, true]);
+      for (let i = 0; i < 4; i++) manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(3);
+      const m = newRaidMemory();
+      f.besieged = true;
+      second();
+      for (const o of look(m)) expect([o.raid, o.home!.at]).toEqual([undefined, world.hqPos(0)]);
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(3);
+      f.besieged = false;
+      expect(set(0)).toBe(true);
+      for (let i = 0; i < 4; i++) manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(0);
+      // (the browser's mirror shows the number, and that it was handed back)
+      const mirror = emptyMatch(data, map, places, 1, 900, 1);
+      const cur = newCursor();
+      const shown = (): number | undefined => { let x = makeSnapshot(match, cur, 0); while (!x.factions) x = makeSnapshot(match, cur, 0); applySnapshot(mirror, structuredClone(x), 0); return mirror.world.factions[0].raidGroups; };
+      expect(shown()).toBe(0);
+      expect(set(null)).toBe(true);
+      expect(shown()).toBeUndefined();
+    });
   });
 
   it('filled at home, by new light tanks first and by what went to others while it was out; nobody is sent after it', () => {
@@ -472,7 +575,7 @@ describe('the raiders', () => {
     const told = (): boolean => world.log.some((l) => l.key === 'log.roadRaided' && l.faction === 1);
     for (let s = 0; s < 240 && !(told() && on >= 0); s++) {
       for (let k = 0; k < world.tickHz; k++) step(match);
-      const now = f0().forcePlan?.raids?.now;
+      const now = f0().forcePlan?.raids?.by[r.id]?.now;
       const at = now?.what === 'road' ? c(now.area) : null;
       if (there < 0 && at && dist(r.centre, at) < 120) {
         there = s;
@@ -496,12 +599,12 @@ describe('the raiders', () => {
     world.econZones.push(zone as unknown as World['econZones'][number]);
     // (his road would be raided first: this raid is under way, as `choose` lays it)
     const area = { a: { ...zone.pos }, b: { ...zone.pos }, depthM: RAID.areaM };
-    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, group: r.id, refit: false, now: { id: 1, what: 'zone', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } };
+    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, by: { [r.id]: { refit: false, now: { id: 1, what: 'zone', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } } } };
     let on = -1;
     let s = 0;
     for (; s < 420 && on < 0; s++) {
       for (let k = 0; k < world.tickHz; k++) step(match);
-      if (f0().forcePlan?.raids?.now?.id !== 1) on = s;
+      if (f0().forcePlan?.raids?.by[r.id]?.now?.id !== 1) on = s;
     }
     expect(zone.ruined || zone.owner !== 1).toBe(true);
     expect(on).toBeGreaterThan(0); // (and they go on, or home)

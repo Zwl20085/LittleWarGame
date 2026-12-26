@@ -4,8 +4,8 @@ import type { UnitDef } from '../../data/types';
 import type { Faction } from '../types';
 import type { World } from '../world';
 import { isSupplyTruck } from '../formulas';
-import { coreFull, GROUPS, groupsOf } from './battleGroups';
-import { wantsRaiders } from './raiders';
+import { coreFull, GROUPS } from './battleGroups';
+import { raidersBuilt, raidersOf } from './raiders';
 
 /**
  * 6.0 THE ARMY A SIDE BUILDS TOWARD (docs/ARCHITECTURE_6.md 3.1, 5). The automatic production, the player's and the HQs'
@@ -16,7 +16,7 @@ import { wantsRaiders } from './raiders';
  *   an army   n infantry groups with all that belongs to them, an armour group for every `infantryPerArmour` of them,
  *             a battery for every `armourPerBattery` armour groups that STAND (the guns follow the tanks there are), whole batteries
  *   target    the n that fills the room; a type at its cap leaves its room to the others
- *   raiders   beside the army and before it: a whole group of light tanks for the side's raiding group, while it has one or is about to (raiders.wantsRaiders)
+ *   raiders   beside the army and before it: a whole group of light tanks for the side's raiding group, while it has one or is about to (raiders.raidersBuilt)
  *   missing   target - what stands - what is on order
  *
  * production.ts builds the type furthest below its target; a type that has its number is not built, so "enough
@@ -170,16 +170,17 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   // (the trucks there are over that number stand all the same)
   if (truck) room -= Math.max(trucks, have.get(truck.id) ?? 0) * truck.population;
   // (THE RAIDERS, a small fixed part: their room comes off first, they are in no proportion to the infantry, and they call for no guns)
-  const raid = groupsOf(world, f.id).find((g) => g.kind === 'raiders');
-  const fast = wantsRaiders(world, f) ? data.units.get(GROUPS.raiderTypes[0]) : undefined;
-  const raiders = fast && may(fast) && mul(fast.id) > 0 ? Math.min(cap(fast.id), coreFull('raiders')) : 0;
+  const n = raidersBuilt(world, f);
+  const raid = new Set(raidersOf(world, f.id).slice(0, n).flatMap((g) => g.members));
+  const fast = n > 0 ? data.units.get(GROUPS.raiderTypes[0]) : undefined;
+  const raiders = fast && may(fast) && mul(fast.id) > 0 ? Math.min(cap(fast.id), n * coreFull('raiders')) : 0;
   if (fast) room -= raiders * fast.population;
   const types: ArmyType[] = [];
   let tanks = 0;
   for (const id of data.unitOrder) {
     const d = data.units.get(id)!;
     const slot = slotOfType(id);
-    if (slot === 'tank') for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.def === d && !raid?.members.includes(u.id)) tanks++;
+    if (slot === 'tank') for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.def === d && !raid.has(u.id)) tanks++;
     if (isSupplyTruck(d) || !may(d) || !(mul(id) > 0) || (perGroup(slot) === undefined && slot !== 'howitzer')) continue;
     types.push({ id, slot, pop: d.population, base: data.rules.proposed_defaults.production_unit_weights[id], mul: mul(id), cap: cap(id) - (d === fast ? raiders : 0), less: f.declined?.[id] });
   }

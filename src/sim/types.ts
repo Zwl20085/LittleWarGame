@@ -335,6 +335,8 @@ export interface Faction {
   besieged?: boolean;
   /** 3.0.1: the doctrine AI picks the player's directive while no manual directive is in force (directive.chooseDirective). */
   autoCommand: boolean;
+  /** 6.0: the raiding groups the player wants (raiders.ts); absent: the commander decides. */
+  raidGroups?: number;
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */
   autoEngReason: string;
   stewardHoldUntil: number;

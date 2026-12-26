@@ -906,7 +906,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     held = layOnLine(held, m.line, hq);
   } else delete m.line;
   const line = m.line;
-  const raid = raidInput(world, f, (m.raids ??= newRaidMemory()), groups, held, (g) => worthOf.get(g.id) ?? 1, m.resAt?.p);
+  const raid = raidInput(world, f, (m.raids ??= newRaidMemory()), groups, held, (g) => worthOf.get(g.id) ?? 1, m.resAt?.p, m.over);
   // ARE THE WAYS OUT OF THE POCKET HELD (pocketClosed.ts: ways are found, so it is asked only from the look a group
   // of the envelopment stands done on its ground, and while the ring stands)? The open way, if any, is where a group is sent.
   let closed: PlanInput['closed'];
