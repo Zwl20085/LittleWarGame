@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import type { EconZoneLevelDef, EconZoneRules } from '../data/types';
 import { demolisher, econRules } from './econ';
 import { trySpend } from './economy';
@@ -73,6 +74,10 @@ export const zoneById = (world: World, id: number): EconZone | undefined => worl
 export const townClearance = (r: EconZoneRules, o: { kind: string; radius: number }): number =>
   o.radius + (o.kind === 'village' ? r.min_village_distance_m : r.min_town_distance_m);
 
+/** Too near to a capital, its suburbs with it. */
+export const nearCapital = (world: World, r: EconZoneRules, p: V2): boolean =>
+  world.factions.some((fx) => dist(world.hqPos(fx.id), p) < r.min_town_distance_m + 100 + homeGrowM(world, fx.id));
+
 /** Why `f` cannot start a zone at `p` (null = it can, money aside). */
 export function zoneSiteFail(world: World, f: Faction, p: V2): ZoneFail | null {
   const r = zoneRules(world);
@@ -83,7 +88,7 @@ export function zoneSiteFail(world: World, f: Faction, p: V2): ZoneFail | null {
   if (g === Ground.Water || g === Ground.Ford || g === Ground.Town || t.buildingH(p.x, p.z) > 0 || t.slopeAt(p.x, p.z) > STRUCT.maxSiteSlopeDeg) return 'BAD_GROUND';
   if (!world.nav(false, 35).walkableXZ(p.x, p.z)) return 'BAD_GROUND';
   for (const o of world.objectives) if (o.kind !== 'point' && dist(o.pos, p) < townClearance(r, o)) return 'NEAR_TOWN';
-  for (const fx of world.factions) if (dist(world.hqPos(fx.id), p) < r.min_town_distance_m + 100) return 'NEAR_TOWN';
+  if (nearCapital(world, r, p)) return 'NEAR_TOWN';
   for (const z of world.econZones) if (dist(z.pos, p) < r.min_zone_distance_m) return 'NEAR_ZONE';
   for (const w of world.forts) {
     if (w.hp <= 0) continue;

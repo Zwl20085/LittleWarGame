@@ -19,7 +19,7 @@ import { isMotorized } from './upgradestats';
 import { longRouteNav } from './march';
 import { columnMul, crossingState, onRoute } from './column';
 import { fileRoute } from './files';
-import { deckDest, deckRoute, keepFooting, laneTick } from './deckLane';
+import { deckDest, deckRoute, deckWalk, keepFooting, laneTick } from './deckLane';
 import { COLUMN, SEPARATION, formationOf } from './formationTable';
 import { Ground } from './terrain';
 import { offTrench } from './navWorks';
@@ -514,8 +514,9 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     // Most blockers are single houses: search a small window first, widen only when that finds
     // nothing that gets closer to the waypoint.
     const progressOf = (p: V2[] | null): boolean => { const tail = p?.[p.length - 1]; return !!tail && dist(tail, u.pos) > 3 && dist(tail, wp) < d - 2; };
-    let pts = ter.detour(u.pos, wp, DETOUR_NEAR_M, nav.walkFn);
-    if (!progressOf(pts)) pts = ter.detour(u.pos, wp, DETOUR_FAR_M, nav.walkFn);
+    const walk = deckWalk(world, u, nav.walkFn);
+    let pts = ter.detour(u.pos, wp, DETOUR_NEAR_M, walk);
+    if (!progressOf(pts)) pts = ter.detour(u.pos, wp, DETOUR_FAR_M, walk);
     const progress = progressOf(pts);
     u.detours++;
     const exit = progress ? null : pocketExit(ter, u.pos, nav.walkFn);

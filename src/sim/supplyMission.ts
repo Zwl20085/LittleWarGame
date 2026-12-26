@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import { groupOf, groupsOf } from './groups/battleGroups';
 import type { BattleGroup } from './groups/contracts';
 import { enemyDistance } from './frontai';
@@ -154,7 +155,7 @@ function build(world: World, c: Cache): void {
     if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     const fac = world.factions[u.owner];
     if (!fac || !fac.alive) continue;
-    if (dist(u.pos, world.hqPos(u.owner)) < cityR) continue;
+    if (dist(u.pos, world.hqPos(u.owner)) < cityR + homeGrowM(world, u.owner)) continue;
     // Units already standing at an own settlement stock draw from that stock, not from front convoys.
     if (nearestStock(world, u.owner, u.pos, 1, 240) !== null) continue;
     const m = acc[u.owner];

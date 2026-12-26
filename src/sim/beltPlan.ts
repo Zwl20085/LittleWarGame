@@ -1,3 +1,4 @@
+import { homeWorksM } from './capitalSize';
 import { HOLDING } from './groups/contracts';
 import { inArea } from './groups/groupExec';
 import type { BeltClass, BeltRules } from '../data/types';
@@ -6,7 +7,6 @@ import { sectionJob, type Taken } from './beltSites';
 import { beltRules, isBuiltIn, levelOf, repairable } from './beltTable';
 import { trySpend } from './economy';
 import { askLabour } from './fortplans';
-import { HOME } from './commandTable';
 import { freeM, freeP } from './purse';
 import { enemyNear, STRUCT, structureDef, type StructureKind } from './structures';
 import { Ground } from './terrain';
@@ -58,7 +58,7 @@ function rebuildRuins(world: World, f: Faction, r: BeltRules): void {
 /** Why a line matters (null: it does not now). */
 export function beltClass(world: World, f: Faction, r: BeltRules, line: BeltLine): BeltClass | null {
   if (line.lengthM < r.ai.min_line_m) return null;
-  if (dist(line.mid, world.hqPos(f.id)) <= HOME.worksRadiusM + 100) return 'capital';
+  if (dist(line.mid, world.hqPos(f.id)) <= homeWorksM(world, f.id) + 100) return 'capital';
   if (f.zones.some((z) => !z.cancelled && segDist(line.mid, z.a, z.b) <= TIERS.zoneWorkM)) return 'zone';
   // (6.0 command structure: a line some group holds; before it, one near a front)
   const held = (f.groups?.list ?? []).some((g) => g.task && HOLDING.has(g.task.kind) && g.task.kind !== 'garrison' && inArea(line.mid, g.task.area));

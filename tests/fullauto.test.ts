@@ -70,7 +70,9 @@ describe('3.0.1 full auto: a hands-off player', () => {
   it('saves nothing for research while the capital alert is up, and starts saving once it is over', () => {
     // The alert gate of upgrades.aiThink on its own: the alert is held up past the research start, then let go, in the
     // same match. (A real siege also stops research through the falling income, which releases the fund by itself.)
-    const m = makeMatch();
+    // Seed 7: a side below the income floor (rules.upgrades.ai.income_floor_k) saves nothing either, and on seed 3 the player's income at this
+    // time is 640 since the capitals have four ring roads (862 before; the floor lies between).
+    const m = makeMatch(data, 7);
     const w = m.world;
     const f = w.factions[0];
     const { start_s, think_seconds } = data.rules.upgrades!.ai;

@@ -1,4 +1,4 @@
-import { CAPITAL_ROADS, offRoadBearing } from './capitalRoads';
+import { CAPITAL_CITY_R, CAPITAL_HOUSES, CAPITAL_ROADS, offRoadBearing, ringRadiusM } from './capitalRoads';
 import { footprintPoints, rectsClear } from './countrysideField';
 import type { CityDef, MapDef, TownDef } from './mapdef';
 import { Rng } from './rng';
@@ -36,9 +36,22 @@ export const CAPITAL_TOWN = {
   squareM: 13,
 } as const;
 
+/**
+ * The suburbs, between the 2nd ring and the 3rd and between the 3rd and the 4th: along the avenues and rings, and in a row or
+ * two between them (`rowsAt`, share of the band's width). Looser from band to band: short terraces with yards, then single houses in garden plots with
+ * a barn or a small works among them. Nothing stands in front of a bunker of the perimeter (masksPerimeter), and here and
+ * there a green is left open, a church at some of them.
+ */
+export const SUBURBS = [
+  { ring: 2, rowsAt: [0.2, 0.5], runN: [2, 4], runGapM: [12, 24], runP: 0.85, blockP: 0.12, worksP: 0.05, barnP: 0, houseW: [8, 10.5], houseD: [8, 10.5], houseH: [5.5, 8.5], setBackM: 0.2, greens: 2, share: 0.55 },
+  { ring: 3, rowsAt: [0.39, 0.62], runN: [1, 2], runGapM: [20, 42], runP: 0.62, blockP: 0, worksP: 0.06, barnP: 0.2, houseW: [8.5, 12], houseD: [7, 9.5], houseH: [4.5, 7], setBackM: 3, greens: 4, share: 1 },
+] as const;
+/** A green: its radius, and the room kept to the road (m). */
+const GREEN = { r: [17, 24], roadM: 9, churchP: 0.45 } as const;
+
 /** The settlement in the middle of a city's ring roads, if it has them. */
 export const ringedCity = (def: MapDef, t: { readonly x: number; readonly z: number }): CityDef | null =>
-  def.cities.find((c) => c.ring && Math.hypot(c.hq.x - t.x, c.hq.z - t.z) < CAPITAL_ROADS.innerM / 2) ?? null;
+  def.cities.find((c) => c.ring && Math.hypot(c.hq.x - t.x, c.hq.z - t.z) < CAPITAL_ROADS.ringsM[0] / 2) ?? null;
 
 /** What the layout reads of the terrain (Terrain has it all). */
 export interface CapitalSite {
@@ -51,12 +64,25 @@ export interface CapitalSite {
 type Seg = readonly [V2, V2];
 
 /** The road segments within `r` of `c`. */
-const roadsRound = (def: MapDef, c: V2, r: number): Seg[] => {
+export const roadsRound = (def: MapDef, c: V2, r: number): Seg[] => {
   const out: Seg[] = [];
   for (const l of def.roads) for (let i = 1; i < l.length; i++) if (segDist(c, l[i - 1], l[i]) < r) out.push([l[i - 1], l[i]]);
   return out;
 };
 const roadDist = (roads: readonly Seg[], p: V2): number => roads.reduce((m, [a, b]) => Math.min(m, segDist(p, a, b)), Infinity);
+/** `roads` by squares of NEAR_M: all that come within NEAR_M / 2 of a point of the square. */
+const NEAR_M = 64;
+function roadsByPlace(roads: readonly Seg[]): (p: V2) => readonly Seg[] {
+  const by = new Map<number, Seg[]>();
+  return (p) => {
+    const i = Math.floor(p.x / NEAR_M);
+    const j = Math.floor(p.z / NEAR_M);
+    const key = i * 4096 + j;
+    let l = by.get(key);
+    if (!l) by.set(key, (l = roads.filter(([a, b]) => segDist({ x: (i + 0.5) * NEAR_M, z: (j + 0.5) * NEAR_M }, a, b) < NEAR_M * 1.21)));
+    return l;
+  };
+}
 
 /** Is every part of `b` this far off the middle of every road, on dry level ground of the map? */
 function siteOk(t: CapitalSite, roads: readonly Seg[], b: Building, roadClearM: number, pts: V2[]): boolean {
@@ -68,11 +94,8 @@ function siteOk(t: CapitalSite, roads: readonly Seg[], b: Building, roadClearM: 
   return t.slopeAt(b.x, b.z) <= 14;
 }
 
-/** Every wall of `b` stands CAPITAL_TOWN.roadClearM off the middle of every road. */
-export function clearOfRoads(t: { readonly def: MapDef }, b: Building): boolean {
-  const roads = roadsRound(t.def, b, 60);
-  return footprintPoints(b, 0).every((p) => roadDist(roads, p) >= CAPITAL_TOWN.roadClearM);
-}
+/** Every wall of `b` stands `clearM` off the middle of every one of `roads`. */
+export const clearOfRoads = (roads: readonly Seg[], b: Building, clearM: number): boolean => footprintPoints(b, 0).every((p) => roadDist(roads, p) >= clearM);
 
 /** The square: in the core, on the free ground farthest from every road. Null when there is no room for one. */
 export function capitalSquare(def: MapDef, t: TownDef): { x: number; z: number; r: number } | null {
@@ -88,11 +111,19 @@ export function capitalSquare(def: MapDef, t: TownDef): { x: number; z: number; 
   return best;
 }
 
-/** The houses of capital `t` (at most t.buildings). */
+/** The houses of capital `t`: the city inside the 2nd ring, then the suburbs. */
 export function layoutCapital(t: TownDef, site: CapitalSite): Building[] {
+  const city = ringedCity(site.def, t);
+  const roads = roadsRound(site.def, t, t.r + 30);
+  const out = layoutCity({ ...t, r: Math.min(t.r, CAPITAL_CITY_R), buildings: Math.min(t.buildings, CAPITAL_HOUSES.city) }, site, roads);
+  return t.r > CAPITAL_CITY_R && city ? layoutSuburbs(t, site, city, roads, out) : out;
+}
+
+function layoutCity(t: TownDef, site: CapitalSite, all: readonly Seg[]): Building[] {
   const C = CAPITAL_TOWN;
   const rng = new Rng((site.def.seed * 131 + Math.round(t.x) * 7 + Math.round(t.z)) >>> 0);
-  const roads = roadsRound(site.def, t, t.r + 30);
+  const roads = all.filter(([a, b]) => segDist(t, a, b) < t.r + 30);
+  const near = roadsByPlace(roads);
   const out: Building[] = [];
   const pts: V2[] = [];
   const square = capitalSquare(site.def, t);
@@ -100,7 +131,7 @@ export function layoutCapital(t: TownDef, site: CapitalSite): Building[] {
 
   const offSquare = (b: Building, more: number): boolean => !square || Math.hypot(b.x - square.x, b.z - square.z) > square.r + more + Math.min(b.w, b.d) / 2;
   const fits = (b: Building, but: readonly Building[] = []): boolean =>
-    Math.hypot(b.x - t.x, b.z - t.z) < t.r - 4 && siteOk(site, roads, b, C.roadClearM, pts) && out.every((o) => but.includes(o) || rectsClear(o, b, C.yardM));
+    Math.hypot(b.x - t.x, b.z - t.z) < t.r - 4 && siteOk(site, near(b), b, C.roadClearM, pts) && out.every((o) => but.includes(o) || rectsClear(o, b, C.yardM));
 
   // 1. The landmarks: the church on a side of the square, and the towers in and round the core.
   if (square) {
@@ -179,6 +210,102 @@ export function layoutCapital(t: TownDef, site: CapitalSite): Building[] {
   return out;
 }
 
+/** The suburbs of `t` round its city `core`; returns both. */
+function layoutSuburbs(t: TownDef, site: CapitalSite, c: CityDef, roads: readonly Seg[], core: readonly Building[]): Building[] {
+  const C = CAPITAL_TOWN;
+  const rng = new Rng((site.def.seed * 613 + Math.round(t.x) * 11 + Math.round(t.z) * 3) >>> 0);
+  const near = roadsByPlace(roads);
+  const works = perimeterBearings(site.def, c, RING_FARMS.works, RING_FARMS.worksM);
+  const out = [...core];
+  const pts: V2[] = [];
+  const greens: { x: number; z: number; r: number }[] = [];
+  const polar = (a: number, r: number): V2 => ({ x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r });
+  let left: number = Math.max(0, t.buildings - core.length);
+  for (const S of SUBURBS) {
+    if (!c.ring?.radiiM[S.ring]) break;
+    /** The band at a bearing: from the ring inside to its own (m). */
+    const band = (a: number): [number, number] => { const r = ringRadiusM(c, S.ring, a); return [ringRadiusM(c, S.ring - 1, a) || r, r]; };
+    let room = Math.round(left * S.share);
+    const inBand = (p: V2): boolean => { const d = Math.hypot(p.x - t.x, p.z - t.z); const [from, to] = band(Math.atan2(p.z - t.z, p.x - t.x)); return d > from + 4 && d < to - 4; };
+    const fits = (b: Building, but: readonly Building[], yard: number): boolean =>
+      inBand(b) && siteOk(site, near(b), b, C.roadClearM, pts) && footprintPoints(b, 0, pts).every((p) => !masksPerimeter(c, works, p))
+      && greens.every((g) => Math.hypot(b.x - g.x, b.z - g.z) > g.r + Math.max(b.w, b.d) / 2) && out.every((o) => but.includes(o) || rectsClear(o, b, yard));
+    // Greens, a church beside some.
+    for (let k = 0, tries = 0; k < S.greens && tries < 60; tries++) {
+      const at = rng.next() * Math.PI * 2;
+      const [from, to] = band(at);
+      const g = { ...polar(at, from + 26 + rng.next() * Math.max(0, to - from - 52)), r: rng.range(GREEN.r[0], GREEN.r[1]) };
+      if (!site.inBounds(g.x, g.z) || roadDist(near(g), g) < g.r + GREEN.roadM || greens.some((o) => Math.hypot(o.x - g.x, o.z - g.z) < 150) || masksPerimeter(c, works, g)) continue;
+      greens.push(g);
+      k++;
+      if (!rng.chance(GREEN.churchP)) continue;
+      const a = rng.next() * Math.PI * 2;
+      const b: Building = { x: g.x + Math.cos(a) * (g.r + 16), z: g.z + Math.sin(a) * (g.r + 16), w: 22, d: 11, h: 12, rot: -a, kind: 'church' };
+      if (fits(b, [], C.yardM)) { out.push(b); room--; }
+    }
+    /** As the city's terrace: a short run of houses from `p0` along `dir`, their depth toward `n`. */
+    const run = (p0: V2, dir: V2, n: V2): number => {
+      const want = S.runN[0] + Math.floor(rng.next() * (S.runN[1] - S.runN[0] + 1));
+      const roll = rng.next();
+      const kind: BuildingKind = roll < S.worksP ? 'factory' : roll < S.worksP + S.blockP ? 'block' : 'house';
+      const barn = rng.chance(S.barnP);
+      const rot = -Math.atan2(dir.z, dir.x);
+      const h = kind === 'block' ? rng.range(9, 13) : rng.range(S.houseH[0], S.houseH[1]);
+      const row: Building[] = [];
+      let s = 0;
+      for (let i = 0; i < (kind === 'factory' ? 1 : want) && row.length < room; i++) {
+        const w = kind === 'factory' ? rng.range(15, 20) : rng.range(S.houseW[0], S.houseW[1]);
+        const d = kind === 'factory' ? 13 : rng.range(S.houseD[0], S.houseD[1]);
+        const b: Building = { x: p0.x + dir.x * (s + w / 2) + n.x * (d / 2), z: p0.z + dir.z * (s + w / 2) + n.z * (d / 2), w, d, h: kind === 'factory' ? rng.range(7, 10) : h * rng.range(0.95, 1.05), rot, kind };
+        if (!fits(b, row, C.yardM)) { if (row.length > 0) break; return 0; }
+        row.push(b);
+        // (a terrace in the inner suburb, a garden between two houses farther out)
+        s += w + (S.barnP > 0 ? rng.range(C.yardM + 1, 14) : 0.7);
+      }
+      if (row.length === 0) return 0;
+      out.push(...row);
+      room -= row.length;
+      if (barn && kind === 'house' && room > 0) {
+        const w = rng.range(12, 16);
+        const d = rng.range(8, 10);
+        const back = C.yardM + 1.5 + S.houseD[1] + w / 2;
+        const b: Building = { x: p0.x + dir.x * (d / 2) + n.x * back, z: p0.z + dir.z * (d / 2) + n.z * back, w, d, h: rng.range(6, 8), rot: rot + Math.PI / 2, kind: 'barn' };
+        if (fits(b, [], C.yardM)) { out.push(b); room--; }
+      }
+      return s;
+    };
+    const fronts = roads.map(([a, b]) => ({ a, b, L: Math.hypot(b.x - a.x, b.z - a.z) })).filter(({ a, b, L }) => L >= 12 && (inBand(a) || inBand(b) || inBand({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })));
+    // (every road in turn, not one full before the next: a town short of houses is thin everywhere, not empty on one side)
+    for (let k = fronts.length - 1; k > 0; k--) { const i = Math.floor(rng.next() * (k + 1)); [fronts[k], fronts[i]] = [fronts[i], fronts[k]]; }
+    const along = ({ a, b, L }: (typeof fronts)[number]): void => {
+      const u = { x: (b.x - a.x) / L, z: (b.z - a.z) / L };
+      for (const side of [1, -1]) {
+        const n = { x: -u.z * side, z: u.x * side };
+        for (let s = rng.range(0, 14); s < L - 8 && room > 0;) {
+          const back = C.roadClearM + S.setBackM + (S.setBackM > 1 ? rng.range(0, 4) : 0);
+          const got = rng.chance(S.runP) ? run({ x: a.x + u.x * s + n.x * back, z: a.z + u.z * s + n.z * back }, u, n) : 0;
+          s += got > 0 ? got + rng.range(S.runGapM[0], S.runGapM[1]) : 7;
+        }
+      }
+    };
+    const row = (share: number): void => {
+      for (let a = rng.range(0, 0.1), end = a + 2 * Math.PI; a < end;) {
+        const [from, to] = band(a);
+        const r = from + (to - from) * share;
+        if (r < CAPITAL_CITY_R - 20) { a += 0.05; continue; }
+        const lean = 10 / r;
+        const dir = { x: -Math.sin(a + lean), z: Math.cos(a + lean) };
+        const got = room > 0 && rng.chance(S.runP * 0.8) ? run(polar(a, r), dir, { x: dir.z, z: -dir.x }) : 0;
+        a += (got > 0 ? got + rng.range(S.runGapM[0], S.runGapM[1]) : 7) / r;
+      }
+    };
+    fronts.forEach((f, k) => { if (k % 5 !== 4) along(f); });
+    S.rowsAt.forEach(row);
+    left = Math.max(0, t.buildings - out.length);
+  }
+  return out;
+}
+
 /** Farmsteads outside the outer ring. */
 export const RING_FARMS = {
   /** Front wall this far off the middle of the ring road. */
@@ -188,8 +315,8 @@ export const RING_FARMS = {
   flankP: 0.85,
   /** A lone house half way between two gates. */
   betweenP: 0.6,
-  /** A bunker's field of fire: its half angle, and how far it reaches; and the room round the bunker. */
-  fireHalfDeg: 40,
+  /** A bunker's field of fire: its half angle, and how far it reaches (its guns' range; no farther than the next ring road); and the room round the bunker. */
+  fireHalfDeg: 30,
   fireReachM: 260,
   workClearM: 16,
   /** The perimeter's bunkers (rules.json capital_defence: strongpoints, radius_m; tests/capitalRoads60.test.ts holds the two together). */
@@ -206,12 +333,15 @@ export function perimeterBearings(def: MapDef, c: CityDef, n: number, radiusM: n
 /** Is `p` in front of a bunker of `c`'s perimeter (its field of fire), or on top of it? */
 export function masksPerimeter(c: CityDef, bearings: readonly number[], p: V2): boolean {
   const F = RING_FARMS;
+  // 6.0 four rings: the ground before the bunkers is open to the 3rd ring road; there the suburb begins again.
+  const next = c.ring?.ringsM.find((r) => r > F.worksM);
+  const reach = Math.min(F.fireReachM, next === undefined ? Infinity : next - F.worksM);
   return bearings.some((a) => {
     const dx = p.x - (c.hq.x + Math.cos(a) * F.worksM);
     const dz = p.z - (c.hq.z + Math.sin(a) * F.worksM);
     const along = dx * Math.cos(a) + dz * Math.sin(a);
     const aside = Math.abs(-dx * Math.sin(a) + dz * Math.cos(a));
-    return Math.hypot(dx, dz) < F.workClearM || (along > 0 && along < F.fireReachM && aside < 4 + along * Math.tan(F.fireHalfDeg * DEG));
+    return Math.hypot(dx, dz) < F.workClearM || (along > 0 && along < reach && aside < 4 + along * Math.tan(F.fireHalfDeg * DEG));
   });
 }
 
@@ -223,10 +353,11 @@ export function layoutRingFarms(site: CapitalSite, standing: readonly Building[]
     const ring = c.ring;
     if (!ring) continue;
     const rng = new Rng((site.def.seed * 977 + Math.round(c.hq.x) * 13 + Math.round(c.hq.z)) >>> 0);
-    const roads = roadsRound(site.def, c.hq, 330);
+    const roads = roadsRound(site.def, c.hq, ring.outerM + 150);
     const works = perimeterBearings(site.def, c, F.works, F.worksM);
-    const near = standing.filter((b) => Math.hypot(b.x - c.hq.x, b.z - c.hq.z) < 330);
-    const ok = (b: Building): boolean => siteOk(site, roads, b, CAPITAL_TOWN.roadClearM, pts)
+    const near = standing.filter((b) => Math.hypot(b.x - c.hq.x, b.z - c.hq.z) < ring.outerM + 150);
+    const roadsAt = roadsByPlace(roads);
+    const ok = (b: Building): boolean => siteOk(site, roadsAt(b), b, CAPITAL_TOWN.roadClearM, pts)
       && footprintPoints(b, 0, pts).every((p) => site.groundAt(p.x, p.z) !== Ground.Forest && !masksPerimeter(c, works, p))
       && [...near, ...all].every((o) => rectsClear(o, b, CAPITAL_TOWN.yardM));
     /** A house at `at` on the ring, its long side along it, and perhaps its barn end on, one yard farther; `side`: which way along the ring. */
@@ -255,7 +386,8 @@ export function layoutRingFarms(site: CapitalSite, standing: readonly Building[]
       const gap = (angleDiff(a, Math.atan2(n.out.z, n.out.x)) + 2 * Math.PI) % (2 * Math.PI);
       if (gap > 80 * DEG || !rng.chance(F.betweenP)) return;
       const m = a + gap * rng.range(0.4, 0.6);
-      farm({ x: c.hq.x + Math.cos(m) * ring.outerM, z: c.hq.z + Math.sin(m) * ring.outerM }, rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.35));
+      const r = ringRadiusM(c, ring.ringsM.length - 1, m) || ring.outerM;
+      farm({ x: c.hq.x + Math.cos(m) * r, z: c.hq.z + Math.sin(m) * r }, rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.35));
     });
   }
   return all;

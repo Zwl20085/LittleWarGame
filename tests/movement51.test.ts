@@ -206,13 +206,12 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
 
   it('a column ordered across a bridge queues on the approach and everyone crosses', () => {
     const t = world.terrain;
-    const br = t.bridges.find((b) => {
-      const ax = { x: b.x - Math.cos(b.angle) * 160, z: b.z - Math.sin(b.angle) * 160 };
-      const bx = { x: b.x + Math.cos(b.angle) * 160, z: b.z + Math.sin(b.angle) * 160 };
-      return world.nav(true, 18).passable(ax) && world.nav(true, 18).passable(bx);
-    });
-    expect(br).toBeDefined();
-    if (!br) return;
+    // A deck whose road runs straight on over both banks (6.0: the first deck of the list was one on the map before the four ring roads;
+    // where the road comes on at an angle the tanks cut the corner to 1 - 10 m, at 9 of 32 decks of four maps then, 13 of 49 now).
+    const anchor = { x: 984, z: 1832 };
+    const br = t.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
+    expect(dist(br, anchor)).toBeLessThan(20);
+    for (const s of [-160, 160]) expect(world.nav(true, 18).passable({ x: br.x + Math.cos(br.angle) * s, z: br.z + Math.sin(br.angle) * s })).toBe(true);
     // An empty crossing: since the 5.1 opening deployment (opening.ts) faction 3's starting army stands
     // on this bridge's approach (1651, 740), and the tanks had to weave through sixty squads.
     for (const o of world.aliveUnits) if (dist(o.pos, br) < 400) o.hp = 0;
@@ -283,19 +282,21 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
   const world = match.world;
 
   it('spreadPoint: a roll-out point clear of the squads standing at the exit, on the same ground', () => {
-    const exit = world.cityOf(1).exit;
+    // (a side whose exit point is no house: side 1's is, as side 0's was before the four ring roads)
+    const exit = world.cityOf(0).exit;
+    expect(world.terrain.buildingH(exit.x, exit.z)).toBe(0);
     const nav = world.nav(false, 35);
-    // No unit of faction 3 anywhere near faction 1's exit: the point is kept as it is.
+    // No unit of faction 3 anywhere near faction 0's exit: the point is kept as it is.
     world.spatial.rebuild(world.aliveUnits);
     const alone = spreadPoint(world, { id: -1, owner: 3, def: data.units.get('infantry')! }, exit, 0);
     expect(alone).toEqual(exit);
-    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(1, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
+    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(0, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
     world.spatial.rebuild(world.aliveUnits);
-    const p = spreadPoint(world, { id: -1, owner: 1, def: data.units.get('infantry')! }, exit, 0);
+    const p = spreadPoint(world, { id: -1, owner: 0, def: data.units.get('infantry')! }, exit, 0);
     expect(standing.length).toBe(5);
-    // Clear of every faction-1 unit standing there (the initial forces too), at the larger of the two gaps.
+    // Clear of every faction-0 unit standing there (the initial forces too), at the larger of the two gaps.
     for (const o of world.aliveUnits) {
-      if (o.owner !== 1 || o.path.length > 0) continue;
+      if (o.owner !== 0 || o.path.length > 0) continue;
       const floor = Math.min(townMul(world, p), townMul(world, o.pos));
       expect(dist(p, o.pos)).toBeGreaterThanOrEqual(Math.max(FORMATION.infantry.minGapM, formationOf(o).minGapM) * floor - 1e-6);
     }
@@ -434,8 +435,8 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }
 
   it('12 squads, 800 m cross-country to dispersed slots: real intervals on the march, no slower', () => {
-    // Open, rolling ground east of (1420, 1260); the shared field's route forks round a rise.
-    const { units, slots } = group({ x: 1420, z: 1260 }, 0, 0, 800);
+    // Open, rolling ground east of (1920, 2160) (6.0: was (1420, 1260), where a river runs across on the map with the four ring roads).
+    const { units, slots } = group({ x: 1920, z: 2160 }, 0, 0, 800);
     const r = march(units, slots, null, 0);
     const last = Math.max(...r.arrive);
     process.stdout.write(`MARCH cross NN median ${quantile(r.nn, 0.5).toFixed(1)} p10 ${quantile(r.nn, 0.1).toFixed(1)}, last arrival ${last.toFixed(1)} s\n`);
@@ -447,8 +448,8 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    // 6.0: the same road's bridge, 144 m up the road since the rivers were widened (was at 624, 3200; a 59 m deck now).
-    const anchor = { x: 624, z: 3056 };
+    // 6.0: a 59 m deck of the map with the four ring roads (the one at 624, 3056 is gone with its road).
+    const anchor = { x: 1351, z: 1474 };
     const br = world.terrain.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
     expect(dist(br, anchor)).toBeLessThan(20);
     const { units, slots } = group(br, br.angle, 350, 400);
@@ -487,6 +488,9 @@ describe('5.1 stationary piles (seed 7 map, shipped army scale)', () => {
   it('a holding squad that walked onto the objective takes cover by its own slot, not by the objective centre', () => {
     // Beside houses (cover near the objective centre) far from every capital (no stock, no building duty).
     const far = (p: V2): boolean => world.factions.every((g) => dist(world.hqPos(g.id), p) > 700);
+    // Nobody else about: the starting armies stand up to 700 m out since the four ring roads, and a squad with an enemy in range fights first.
+    for (const o of world.aliveUnits) o.hp = 0;
+    world.removeDead();
     const houses = world.terrain.buildings.filter((b) => b.kind === 'house' && far(b)).filter((_, i) => i % 97 === 0);
     expect(houses.length).toBeGreaterThan(20);
     for (const house of houses) {

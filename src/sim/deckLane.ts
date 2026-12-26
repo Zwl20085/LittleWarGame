@@ -54,6 +54,15 @@ function beyond(world: World, u: Unit, p: V2): { readonly deck: Bridge; readonly
   return Math.abs(across) <= lim ? null : { deck, by: across - Math.sign(across) * lim };
 }
 
+/**
+ * `walk` for a detour of `u`: over a river only what lies within its limit on the deck. keepFooting holds the unit there, so a corner
+ * farther out was never reached: it stood 2 m short of it until the watchdog's new plan, 20 s later, and the traffic behind it too.
+ */
+export function deckWalk(world: World, u: Unit, walk: (x: number, z: number) => boolean): (x: number, z: number) => boolean {
+  if (!DECK_LANE_AB.on || bridgesNear(world, u.pos.x, u.pos.z).length === 0 || beyond(world, u, u.pos)) return walk;
+  return (x, z) => walk(x, z) && !beyond(world, u, { x, z });
+}
+
 /** `p` moved toward the axis of `deck` by `by` m, or null where a unit cannot stand. */
 function toward(world: World, u: Unit, p: V2, deck: Bridge, by: number): V2 | null {
   const q = { x: p.x + Math.sin(deck.angle) * by, z: p.z - Math.cos(deck.angle) * by };

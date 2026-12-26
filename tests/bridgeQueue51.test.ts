@@ -19,12 +19,13 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
 const world: World = match.world;
-const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 2704, z: 1246 }) < dist(a, { x: 2704, z: 1246 }) ? b : a));
-/** Heading across the deck from the east bank (the home army's way out). */
-const WEST = deck.angle + Math.PI;
+const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 1198, z: 2896 }) < dist(a, { x: 1198, z: 2896 }) ? b : a));
+/** Heading across the deck from the bank the queue stands on. */
+const WEST = deck.angle;
 const nav = world.nav(false, 35);
-/** A 24-squad queue is across the shipped deck within this (s; 51.7 measured, 72.5 without the close-up). */
-// 6.0: the deck nearest (2704, 1246) is 61 m long and 300 m from the 5.1 one (36 m): measured 56.3 s with the deck lanes (65.3 s without, 112.1 s with the close-up off).
+/** A 24-squad queue is across the shipped deck within this (s; on the 5.1 map 51.7 measured, 72.5 without the close-up). */
+// 6.0 (four ring roads round each capital: this map's rivers and roads lie elsewhere): a deck of 69 m, measured 43.5 s with the deck lanes
+// (51.0 s without, 76.9 s with the close-up off).
 const SHIPPED_QUEUE_S = 60;
 for (const o of world.aliveUnits) if (dist(o.pos, deck) < 600) o.hp = 0;
 world.removeDead();
@@ -66,7 +67,7 @@ function pair(lead: [number, number], follow: [number, number], heading = WEST):
   return { on, off, state };
 }
 
-describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
+describe('5.1 bridge queue close-up (seed 11)', () => {
   it('on the approach a squad in the other deck file (6 m aside), 10 m behind, is not held (it was: one column)', () => {
     const r = pair([90, -COLUMN.footLaneM], [100, COLUMN.footLaneM]);
     expect(r.state).toBe(1);

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { capitalGates } from '../src/sim/capitalGates';
-import { CAPITAL_HOUSES, CAPITAL_ROADS } from '../src/sim/capitalRoads';
-import { CAPITAL_TOWN, masksPerimeter, perimeterBearings, RING_FARMS } from '../src/sim/capitalTown';
-import { footprintPoints } from '../src/sim/countrysideField';
+import { CAPITAL_CITY_R, CAPITAL_HOUSES, CAPITAL_ROADS, ringRadiusM } from '../src/sim/capitalRoads';
+import { CAPITAL_TOWN, clearOfRoads, masksPerimeter, perimeterBearings, RING_FARMS, roadsRound } from '../src/sim/capitalTown';
 import type { CityDef, MapDef } from '../src/sim/mapdef';
 import { generateMap } from '../src/sim/mapgen';
 import { MAPS } from '../src/sim/maps';
@@ -34,10 +33,16 @@ describe('6.0 roads round the capitals', () => {
       let gap = 0;
       for (let d = 0; d < 360; d += 5) {
         const a = (d * Math.PI) / 180;
-        // The ring may give way inward: is there a road along it at this bearing at all?
-        let on = false;
-        for (let r = CAPITAL_ROADS.outerMinM - 4; r <= ring.outerM + 4 && !on; r += 4) on = roadM(m, { x: c.hq.x + Math.cos(a) * r, z: c.hq.z + Math.sin(a) * r }) < 4;
-        if (!on) gap++;
+        // The outermost ring wanders and may give way inward: is there a road where it says it is at this bearing?
+        const r = ringRadiusM(c, ring.ringsM.length - 1, a);
+        if (r === 0 || roadM(m, { x: c.hq.x + Math.cos(a) * r, z: c.hq.z + Math.sin(a) * r }) > 4) gap++;
+      }
+      // Four rings where the ground is the generator's own (and on Two Wings Plain); the two small hand-made maps have room for three.
+      expect(ring.ringsM.length, label).toBe(m.width <= 1600 ? 3 : 4);
+      for (let k = 1; k < ring.ringsM.length; k++) for (const [i, r] of ring.radiiM[k].entries()) {
+        if (r === 0) continue;
+        expect(r, label).toBeLessThanOrEqual(CAPITAL_ROADS.ringsM[k] * (k > 1 ? 1 + CAPITAL_ROADS.wander : 1) + 0.1);
+        if (ring.radiiM[k - 1][i] > 0) expect(r - ring.radiiM[k - 1][i], label).toBeGreaterThan(50);
       }
       if (ring.open === null) expect(gap, label).toBe(0);
       else expect(gap, `${label} is open (${ring.open})`).toBeGreaterThan(0);
@@ -68,20 +73,21 @@ describe('6.0 roads round the capitals', () => {
 
   it('no house of a capital, and no farmstead round it, stands on a road', () => {
     each((m, t, c, label) => {
-      const near = t.buildings.filter((b) => dist(b, c.hq) < 280);
+      const near = t.buildings.filter((b) => dist(b, c.hq) < c.ring!.outerM + 30);
       expect(near.length, label).toBeGreaterThan(10);
-      for (const b of near) for (const p of footprintPoints(b, 0)) expect(roadM(m, p), `${label} ${b.kind}`).toBeGreaterThanOrEqual(8);
+      const roads = roadsRound(m, c.hq, c.ring!.outerM + 60);
+      for (const b of near) expect(clearOfRoads(roads, b, 8), `${label} ${b.kind}`).toBe(true);
     });
   });
 
-  it('a big capital is thinner than it was and still one: church, towers, blocks; lanes between its terraces', () => {
+  it('a big capital has its city, church, towers, blocks and lanes between its terraces, and suburbs that thin out from ring to ring', () => {
     each((m, t, c, label) => {
       const town = m.towns.find((x) => x.kind === 'capital' && dist(x, c.hq) < 60);
       if (!town) return;
-      const own = t.buildings.filter((b) => dist(b, c.hq) < town.r);
+      const own = t.buildings.filter((b) => dist(b, c.hq) < CAPITAL_CITY_R);
       const n = (k: string): number => own.filter((b) => b.kind === k).length;
       expect(own.length, label).toBeGreaterThan(90);
-      expect(own.length, label).toBeLessThanOrEqual(CAPITAL_HOUSES);
+      expect(own.length, label).toBeLessThanOrEqual(CAPITAL_HOUSES.city);
       expect(n('church'), label).toBe(1);
       expect(n('tower'), label).toBeGreaterThanOrEqual(5);
       expect(n('block'), label).toBeGreaterThan(8);
@@ -89,6 +95,15 @@ describe('6.0 roads round the capitals', () => {
       const next = own.map((b) => own.filter((o) => o !== b && dist(o, b) < (o.w + b.w) / 2 + 1.5).length);
       expect(Math.max(...next), label).toBeLessThanOrEqual(2);
       expect(CAPITAL_TOWN.yardM).toBeGreaterThanOrEqual(8);
+      // The suburbs, houses to the hectare: fewer in each band than in the one inside it, none of them empty.
+      const band = (k: number): number => {
+        const at = (b: V2, i: number): number => ringRadiusM(c, i, Math.atan2(b.z - c.hq.z, b.x - c.hq.x));
+        const ha = c.ring!.radiiM[k].reduce((s, r, i) => s + (r * r - c.ring!.radiiM[k - 1][i] ** 2) * (Math.PI / c.ring!.radiiM[k].length), 0) / 1e4;
+        return t.buildings.filter((b) => dist(b, c.hq) > at(b, k - 1) && dist(b, c.hq) < at(b, k)).length / ha;
+      };
+      expect(band(2), label).toBeLessThan(own.length / ((Math.PI * CAPITAL_CITY_R ** 2) / 1e4));
+      expect(band(3), label).toBeLessThan(band(2));
+      expect(band(3), label).toBeGreaterThan(2);
     });
   });
 
@@ -122,8 +137,24 @@ describe('6.0 roads round the capitals', () => {
         const p = { x: c.hq.x + Math.cos(a) * r.radius_m, z: c.hq.z + Math.sin(a) * r.radius_m };
         if (t.inBounds(p.x, p.z)) expect(roadM(m, p), label).toBeGreaterThanOrEqual(15);
       }
-      for (const b of t.buildings) if (dist(b, c.hq) > c.ring!.outerM && dist(b, c.hq) < 268) expect(masksPerimeter(c, at, b), label).toBe(false);
+      for (const b of t.buildings) if (dist(b, c.hq) > CAPITAL_CITY_R && dist(b, c.hq) < 268) expect(masksPerimeter(c, at, b), label).toBe(false);
     });
+  });
+
+  it('outside its outermost ring stand five places and more, unevenly spread; none within it', () => {
+    each((m, _t, c, label) => {
+      if (m.width <= 1600) return;
+      const d = m.objectives.filter((o) => o.kind && o.kind !== 'point').map((o) => dist(o.pos, c.hq)).sort((a, b) => a - b);
+      expect(d[0], label).toBeGreaterThan(c.ring!.outerM + 48);
+      expect(d.filter((x) => x < 850).length, label).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  it('no house of a village or a town stands with a corner on a road', () => {
+    for (const m of [maps[0], maps[6]]) for (const town of m.towns) {
+      const roads = roadsRound(m, town, town.r + 40);
+      for (const b of terrains.get(m.id)!.buildings) if (dist(b, town) < town.r) expect(clearOfRoads(roads, b, 4), `${m.id} ${b.kind} ${b.x.toFixed(0)},${b.z.toFixed(0)}`).toBe(true);
+    }
   });
 
   it('the same seed gives the same capital', () => {

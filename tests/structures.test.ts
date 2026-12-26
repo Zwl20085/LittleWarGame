@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { HOME } from '../src/sim/commandTable';
+import { homeWorksM } from '../src/sim/capitalSize';
 import { perimeterPosts } from '../src/sim/capitalDefence';
 import { createMatch, step } from '../src/sim/sim';
 import { coverAgainst } from '../src/sim/damage';
@@ -183,7 +183,7 @@ describe('defensive buildings (structures.ts)', () => {
       for (const f of w.factions) {
         if (!f.alive) continue;
         const hq = w.hqPos(f.id);
-        const near = w.forts.filter((x) => x.owner === f.id && x.hp > 0 && dist(x.pos, hq) < HOME.worksRadiusM);
+        const near = w.forts.filter((x) => x.owner === f.id && x.hp > 0 && dist(x.pos, hq) < homeWorksM(w, f.id));
         expect(near.some((x) => x.kind === 'pillbox'), `faction ${f.id} pillbox`).toBe(true);
         expect(near.some((x) => x.kind === 'trench'), `faction ${f.id} trench`).toBe(true);
         // On the exit side of the capital (the line faces away from it).

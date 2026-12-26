@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
 import { thinkConvoyTruck } from '../src/sim/convoy';
-import { drawRadius, placeById, rearmDuty } from '../src/sim/settlements';
+import { drawRadius, placeById, rearmDuty, yardRadius } from '../src/sim/settlements';
 import { moveTo, stop } from '../src/sim/movement';
 import { SHELTER } from '../src/sim/shelter';
 import { FORMATION, MARCH_FILES, SEPARATION } from '../src/sim/formationTable';
@@ -21,7 +21,7 @@ describe('crowding round 4', () => {
     thinkConvoyTruck(world, t);
     const cap = placeById(world, 'cap:1')!;
     expect(t.dest).not.toBeNull();
-    expect(dist(t.dest!, cap.pos)).toBeGreaterThanOrEqual(drawRadius(world, cap));
+    expect(dist(t.dest!, cap.pos)).toBeGreaterThanOrEqual(yardRadius(world, cap)); // (6.0: the draw radius takes in the suburbs, the trucks load at the city's edge as before)
   });
 
   it('sends a unit rearming at the capital to the outer band of the draw radius', () => {

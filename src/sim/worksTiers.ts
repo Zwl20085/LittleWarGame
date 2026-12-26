@@ -1,7 +1,7 @@
+import { homeTrenchM, homeWorksM } from './capitalSize';
 import type { WorkUpgradeDef } from '../data/types';
 import { trySpend } from './economy';
 import { askLabour } from './fortplans';
-import { HOME } from './commandTable';
 import { startMinefield, tierRules } from './minefields';
 import { moveTo, stop } from './movement';
 import { freeM, freeP } from './purse';
@@ -213,7 +213,7 @@ function startNext(world: World, f: Faction): boolean {
   const zoned: Fort[] = [];
   for (const w of world.forts) {
     if (w.owner !== f.id || w.hp <= 0 || w.progress < 1 || w.permanent) continue;
-    if (dist(w.pos, hq) <= HOME.worksRadiusM) capital.push(w);
+    if (dist(w.pos, hq) <= homeWorksM(world, f.id)) capital.push(w);
     else if (zones.some((z) => segDist(w.pos, z.a, z.b) <= TIERS.zoneWorkM)) zoned.push(w);
   }
   // Capital: bunkers and fortified trenches (fortresses are for the fortified zones).
@@ -222,11 +222,11 @@ function startNext(world: World, f: Faction): boolean {
   {
     const ht0 = f.command.homeThreat;
     const b0 = ht0.active ? ht0.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
-    if (tryEmplacement(world, f, { x: hq.x + Math.cos(b0) * (HOME.trenchR - 14), z: hq.z + Math.sin(b0) * (HOME.trenchR - 14) }, b0)) return true;
+    if (tryEmplacement(world, f, { x: hq.x + Math.cos(b0) * (homeTrenchM(world, f.id) - 14), z: hq.z + Math.sin(b0) * (homeTrenchM(world, f.id) - 14) }, b0)) return true;
   }
   const ht = f.command.homeThreat;
   const bearing = ht.active ? ht.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
-  const r = HOME.trenchR + TIERS.capitalMinesPadM;
+  const r = homeTrenchM(world, f.id) + TIERS.capitalMinesPadM;
   if (tryMines(world, f, { x: hq.x + Math.cos(bearing) * r, z: hq.z + Math.sin(bearing) * r }, bearing)) return true;
   for (const w of zoned) if (tryUpgrade(world, f, w)) return true;
   for (const z of zones) {

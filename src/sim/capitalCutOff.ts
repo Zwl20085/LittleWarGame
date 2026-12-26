@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import { ENCIRCLE } from './commandTable';
 import { Ground } from './terrain';
 import { dist, type V2 } from './vec';
@@ -103,7 +104,7 @@ function bandTaken(world: World, f: number, cap: V2): boolean {
 /** The crossings of the ways out of `f`'s capital. */
 export function waysOut(world: World, f: number, rules: CutOffRules = cutOffRules(world)): readonly V2[] {
   const cap = world.hqPos(f);
-  let R = rules.radius_m;
+  let R = rules.radius_m + homeGrowM(world, f);
   for (const e of world.factions) if (e.alive && world.isHostile(f, e.id)) R = Math.min(R, dist(cap, world.hqPos(e.id)) * RING_SHARE);
   return ringExits(world, cap, Math.round(R));
 }

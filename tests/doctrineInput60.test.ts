@@ -1,3 +1,4 @@
+import { homeGrowM } from '../src/sim/capitalSize';
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { DOCTRINE_IDS } from '../src/sim/doctrines';
@@ -96,6 +97,9 @@ describe('the stance of the HQ\'s doctrine', () => {
 });
 
 describe('the ring of a siege', () => {
+  /** The ring lies outside the suburbs (capitalSize.ts). */
+  const ringM = (w: World, e: number): number => AXES.capitalClearM + homeGrowM(w, e);
+
   it('stands on ways out of that capital, off our own way in, and is the same look after look', () => {
     const w = make();
     const c = w.hqPos(1);
@@ -103,8 +107,8 @@ describe('the ring of a siege', () => {
     const ring = siegeRing(w, 1, from, 150);
     expect(ring.length).toBe(SIEGE_RING.posts);
     const turn = (p: V2): number => { const a = Math.atan2(p.z - c.z, p.x - c.x) - from; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
-    for (const r of ring) { expect(dist(r.a, c)).toBeLessThan(AXES.capitalClearM + 5); expect(turn(r.a)).toBeGreaterThan(SIEGE_RING.ownWayRad); }
-    const outs = exitPosts(w, 1, AXES.capitalClearM).filter((p) => turn(p.pos) > SIEGE_RING.ownWayRad);
+    for (const r of ring) { expect(dist(r.a, c)).toBeLessThan(ringM(w, 1) + 5); expect(turn(r.a)).toBeGreaterThan(SIEGE_RING.ownWayRad); }
+    const outs = exitPosts(w, 1, ringM(w, 1)).filter((p) => turn(p.pos) > SIEGE_RING.ownWayRad);
     expect(outs.length).toBeGreaterThan(0);
     expect(ring[0].a).toEqual(outs[0].pos);
     expect(siegeRing(w, 1, from, 150)).toEqual(ring);
@@ -114,7 +118,7 @@ describe('the ring of a siege', () => {
     const w = make();
     const l = ledger(w);
     expect(l.sites.length).toBeGreaterThan(2);
-    const offered = (e: number): V2[] => exitPosts(w, e, AXES.capitalClearM).map((p) => p.pos);
+    const offered = (e: number): V2[] => exitPosts(w, e, ringM(w, e)).map((p) => p.pos);
     const read = (e: number): V2[] => {
       // (from two opposite sides: together they show every way out)
       return [0, Math.PI].flatMap((from) => siegeRing(w, e, from, 150).map((r) => r.a));

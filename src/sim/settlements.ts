@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import { sameGround } from './supplyState';
 import { capitalRefillShare } from './capitalCutOff';
 import { econLots } from './econLots';
@@ -131,8 +132,12 @@ export function stockCap(world: World, p: Place): number {
 }
 
 export function drawRadius(world: World, p: Place): number {
-  return logisticsRules(world).draw_radius_m[p.kind];
+  // (a capital hands out to the edge of its suburbs and beyond, where its units muster)
+  return yardRadius(world, p) + (p.capitalOf >= 0 ? homeGrowM(world, p.capitalOf) : 0);
 }
+
+/** The place's own yard: where trucks load and park. A capital's lies in the city, however far its suburbs reach. */
+export const yardRadius = (world: World, p: Place): number => logisticsRules(world).draw_radius_m[p.kind];
 
 export function totalStock(world: World, f: number): number {
   let s = 0;

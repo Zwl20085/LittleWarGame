@@ -1,7 +1,7 @@
 import { freeM, freeP } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import { enemyDistance } from './frontai';
-import { linkedAt, startZone, townClearance, upgradeZone, zoneJobCost, zoneRules, zoneSiteFail, zonesOf, type EconZone } from './econZones';
+import { linkedAt, nearCapital, startZone, townClearance, upgradeZone, zoneJobCost, zoneRules, zoneSiteFail, zonesOf, type EconZone } from './econZones';
 import { Ground } from './terrain';
 import type { Faction } from './types';
 import { dist, type V2 } from './vec';
@@ -76,6 +76,8 @@ function candidateSites(world: World): V2[] {
         for (const side of [1, -1]) {
           const p = { x: a.x + ((b.x - a.x) * s) / len + nx * side * ZONE_AI.roadOffsetM, z: a.z + ((b.z - a.z) * s) / len + nz * side * ZONE_AI.roadOffsetM };
           if (!t.inBounds(p.x, p.z) || t.groundAt(p.x, p.z) === Ground.Water || t.buildingH(p.x, p.z) > 0) continue;
+          // (the capitals too: with four ring roads the best scored of a side, those nearest to its HQ, all lay in its own suburbs)
+          if (r && nearCapital(world, r, p)) continue;
           if (r && world.objectives.some((o) => o.kind !== 'point' && dist(o.pos, p) < townClearance(r, o))) continue;
           c.push(p);
         }

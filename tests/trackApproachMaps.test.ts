@@ -25,11 +25,14 @@ const JUNCTION_WINDOW_M = 60 + 24 + 30;
 const LIMIT_DEG = 6;
 
 /**
- * Decks the router could not straighten: none since 6.0. (5.x listed two on 6/4/medium, where the river ran 71 m from
- * the west map edge and every chord left the map; the sim line bent 30 deg ON the deck. 6.0 prepares the river where a
- * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords.)
+ * Decks the router could not straighten. (5.x listed two on 6/4/medium, where the river ran 71 m from the west map edge and every chord
+ * left the map; the sim line bent 30 deg ON the deck. 6.0 prepares the river where a line crosses it, mapgen RIVER.railCrossM, and a
+ * line whose junction cannot be faired keeps its chords.) One since the capitals have four ring roads: with
+ * the places of that map moved, a line crosses the last 100 m of a river before the north map edge. The chord there runs into the 64 m
+ * border the lines keep (railgen RAIL_BORDER), none moved up to 150 m along the river can be laid either, and the line keeps its routed
+ * bend of 35 deg.
  */
-const KNOWN_BENT: string[] = [];
+const KNOWN_BENT: string[] = ['5/4/large line 13 at (1195, 104)'];
 
 /** Rail span girders (assets-src/water/bridge_modules.py): inner face of the top flange, authored for a 4.4 m bed. */
 const GIRDER_INNER_M = 2.21 * (2 * BED_HALF_TOP) / 4.4;

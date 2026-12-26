@@ -1,3 +1,4 @@
+import { homeGrowM, startPlacesM } from './capitalSize';
 import { initPacts, pactSecond, tallyDead } from './pacts';
 import { COMMAND_TICKS, commandPart, lookCommand, orderCommand } from './groups/command6';
 import { setOwnClock } from './worksHold';
@@ -125,7 +126,7 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
       const d = dist(world.hqPos(f.id), o.pos);
       if (d < bd) { bd = d; best = f.id; }
     }
-    if (best >= 0 && bd < initR) o.owner = best;
+    if (best >= 0 && bd < startPlacesM(world, best, initR)) o.owner = best;
   }
   // 2.2: production / supply places and their starting stocks (settlements.ts).
   initPlaces(world);
@@ -369,7 +370,7 @@ function economySecond(match: Match): void {
  * ground-control field.
  */
 function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean {
-  if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m) return true;
+  if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m + homeGrowM(match.world, f)) return true;
   if (SUPPLY_AB.field && SUPPLY_AB.inSupply) return linkedAt(match.world, f, p);
   return match.front.ownerAt(p) === f;
 }
@@ -377,7 +378,7 @@ function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean
 /** Convoy chains for display: each truck links back to its depot or forward to its supply point. */
 function convoyNodes(world: World, f: number): SupplyNode[] {
   const depot = world.cityOf(f).exit;
-  const out: SupplyNode[] = [{ pos: depot, radius: world.data.rules.supply.city_local_radius_m, parent: null, cut: false }];
+  const out: SupplyNode[] = [{ pos: depot, radius: world.data.rules.supply.city_local_radius_m + homeGrowM(world, f), parent: null, cut: false }];
   for (const t of world.unitsOf(f)) {
     if (!isSupplyTruck(t.def) || t.hp <= 0) continue;
     const parent = t.truckState === 'out' && t.truckDest ? t.truckDest : depot;

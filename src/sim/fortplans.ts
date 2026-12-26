@@ -1,3 +1,4 @@
+import { homeWorksM } from './capitalSize';
 import { freeP } from './purse';
 import { refund, trySpend } from './economy';
 import { HOME } from './commandTable';
@@ -145,8 +146,8 @@ export function planStructures(world: World, f: Faction): void {
 
 // ---------------------------------------------------------------- 5.1 labour detachments
 
-/** Rear sites within this of the capital are labour's (m). A function: HOME is in an import cycle (no top-level read). */
-const labourRearM = (): number => HOME.worksRadiusM + FIELDWORKS_TABLE.labour.rearPadM;
+/** Rear sites within this of the capital are labour's (m). */
+const labourRearM = (world: World, f: number): number => homeWorksM(world, f) + FIELDWORKS_TABLE.labour.rearPadM;
 /** Sites the faction's labour works this think. */
 const labourSets = new WeakMap<Faction, Set<number>>();
 
@@ -161,7 +162,7 @@ function admitLabour(world: World, site: Fort): boolean {
   const f = world.factions[site.owner];
   const set = f ? labourSets.get(f) : undefined;
   if (!f || !set || set.size >= FIELDWORKS_TABLE.labour.maxSites || site.kind === 'pontoon' || site.kind === 'wire' || !needsWork(site)) return false;
-  if (!labourSite(f.id, site, world.hqPos(f.id), labourRearM(), (p, r) => enemyNear(world, f.id, p, r))) return false;
+  if (!labourSite(f.id, site, world.hqPos(f.id), labourRearM(world, f.id), (p, r) => enemyNear(world, f.id, p, r))) return false;
   set.add(site.id);
   return true;
 }
@@ -187,7 +188,7 @@ function labourStep(world: World, f: Faction): void {
   const hq = world.hqPos(f.id);
   const near = (p: V2, r: number): boolean => enemyNear(world, f.id, p, r);
   const sites = world.forts
-    .filter((w) => w.kind !== 'pontoon' && w.kind !== 'wire' && needsWork(w) && labourSite(f.id, w, hq, labourRearM(), near))
+    .filter((w) => w.kind !== 'pontoon' && w.kind !== 'wire' && needsWork(w) && labourSite(f.id, w, hq, labourRearM(world, f.id), near))
     .sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq) || a.id - b.id)
     .slice(0, FIELDWORKS_TABLE.labour.maxSites);
   for (const w of sites) {
@@ -207,7 +208,7 @@ function labourStep(world: World, f: Faction): void {
 
 /** Capital sites labour will take (counted out of the engineer request). */
 function capitalQuiet(world: World, f: Faction): boolean {
-  return !enemyNear(world, f.id, world.hqPos(f.id), FIELDWORKS_TABLE.labour.safeM + labourRearM());
+  return !enemyNear(world, f.id, world.hqPos(f.id), FIELDWORKS_TABLE.labour.safeM + labourRearM(world, f.id));
 }
 
 /** Plan items (buildings and trenches) not yet finished: the capital line and every live zone. */
@@ -283,20 +284,40 @@ function planCapitalLine(world: World, f: Faction): void {
 function layoutCapital(world: World, f: Faction): Plan {
   const hq = world.hqPos(f.id);
   const ht = f.command.homeThreat;
-  const bearing = ht.active ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
+  const toward = ht.active ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
   const want = world.data.rules.command.capital_line_works;
   const nT = Math.max(0, Math.round(want.trench ?? 0));
   const nP = Math.max(0, Math.round(want.pillbox ?? 0));
   // 5.1: one traced fire trench across the approach just outside the town's edge (the street
   // grid is not dug up), as long as the old arc of pieces.
-  const lineR = capitalLineR(world, hq, bearing);
   const half0 = (nT * PLANS.capital.trenchStepRad) / 2;
-  const c = polar(hq, bearing, lineR);
-  const w = Math.sin(half0) * lineR;
-  const along = { x: -Math.sin(bearing), z: Math.cos(bearing) };
-  const trenches = nT > 0 ? bayItems(world, { x: c.x - along.x * w, z: c.z - along.z * w }, { x: c.x + along.x * w, z: c.z + along.z * w }, bearing) : [];
+  // It is as long as it was before a city without suburbs (m), however far out it lies: the works and crews are the same, and
+  // the farmsteads outside the outer ring road stand on its flanks.
+  const nearerAt = (r: number): number => Math.min(1, (HOME.worksRadiusM - LINE_INSIDE_M) / r);
+  const lineAt = (bearing: number, r: number): PlanItem[] => {
+    const c = polar(hq, bearing, r);
+    const w = Math.sin(half0) * r * nearerAt(r);
+    const along = { x: -Math.sin(bearing), z: Math.cos(bearing) };
+    return bayItems(world, { x: c.x - along.x * w, z: c.z - along.z * w }, { x: c.x + along.x * w, z: c.z + along.z * w }, bearing);
+  };
+  let bearing = toward;
+  let lineR = capitalLineR(world, f.id, hq, toward);
+  let trenches = nT > 0 ? lineAt(bearing, lineR) : [];
+  // 6.0: outside the suburbs stand farms, hedges and lanes, and a line laid blindly there had no room at 1 capital of 72 and less than 60 of its
+  // 145 m at 8 more: it is moved out a little, or along the edge, to the nearest ground that takes it.
+  const asked = 2 * Math.sin(half0) * lineR * nearerAt(lineR);
+  const dug = (t: readonly PlanItem[]): number => t.reduce((n, i) => n + dist(i.start!, i.end!), 0);
+  let have = dug(trenches);
+  for (const [out, turn] of nT > 0 ? LINE_MOVES : []) {
+    if (have >= LINE_ENOUGH * asked) break;
+    const r = capitalLineR(world, f.id, hq, toward + turn) + out;
+    const t = lineAt(toward + turn, r);
+    const n = dug(t);
+    if (n > have) { have = n; trenches = t; bearing = toward + turn; lineR = r; }
+  }
+  const nearer = nearerAt(lineR);
   const pills: PlanItem[] = [];
-  const half = (nT * PLANS.capital.trenchStepRad) / 2 + PLANS.capital.pillboxFlankRad - PLANS.capital.trenchStepRad / 2;
+  const half = ((nT * PLANS.capital.trenchStepRad) / 2 + PLANS.capital.pillboxFlankRad - PLANS.capital.trenchStepRad / 2) * nearer;
   for (let i = 0; i < nP; i++) {
     const a = nP === 1 ? bearing : bearing - half + (2 * half * i) / (nP - 1);
     const p = resolve(world, 'pillbox', polar(hq, a, lineR - PLANS.capital.pillboxBackM), a);
@@ -306,17 +327,22 @@ function layoutCapital(world: World, f: Faction): Plan {
 }
 
 /**
- * Capital line radius: `edgePadM` beyond the town's edge on the bearing, within [HOME.trenchR, worksRadiusM − 30].
+ * Capital line radius: `edgePadM` beyond the town's edge on the bearing, within [HOME.trenchR, homeWorksM − LINE_INSIDE_M].
  * 6.0: outside the outer ring road where the capital has one: the road is no edge of the town, and is the line's own way along its back.
  */
-function capitalLineR(world: World, hq: V2, bearing: number): number {
-  const max = HOME.worksRadiusM - 30;
+const LINE_INSIDE_M = 30;
+function capitalLineR(world: World, f: number, hq: V2, bearing: number): number {
+  const max = homeWorksM(world, f) - LINE_INSIDE_M;
   const ring = ringedCity(world.map, hq)?.ring;
   let r: number = ring ? ring.outerM + ROAD_HALF_M : HOME.trenchR;
   while (r < max && world.terrain.groundAt(hq.x + Math.cos(bearing) * r, hq.z + Math.sin(bearing) * r) === Ground.Town) r += 5;
   return Math.min(max, r === HOME.trenchR ? r : r + EDGE_PAD_M);
 }
 const EDGE_PAD_M = 15;
+/** Share of the asked length that is a line. */
+const LINE_ENOUGH = 0.5;
+/** Where else the line may lie: metres farther out (within the capital's works), and turned about the HQ (rad), nearest first. */
+const LINE_MOVES: readonly (readonly [number, number])[] = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3].flatMap((turn) => [0, 15, 30].map((out) => [out, turn] as const));
 /** Half a road's painted width (terrain.ts). */
 const ROAD_HALF_M = 8;
 

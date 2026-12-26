@@ -80,8 +80,9 @@ describe('what a work may cost', () => {
     const d = data.rules.construction.defensive.structures.find((x) => x.id === 'pillbox')!;
     const look = (level: 1 | 2): number => {
       w.forts.length = 0;
-      f0().p = d.cost_p * 1.5;
-      f0().m = d.cost_m * 1.5;
+      // (6.0: 1.7 prices, was 1.5: in the same look the capital's line opens a bay, and with 1.5 a bay 20 % longer left 5.9 P for a pillbox of 6)
+      f0().p = d.cost_p * 1.7;
+      f0().m = d.cost_m * 1.7;
       setTask(w, g, { kind: 'hold', area, facing: 0, level, byPlayer: false });
       for (let i = 0; i < 2; i++) { w.tick = (Math.floor(w.time / 10) + 1) * 10 * w.tickHz; thinkGroupWorks(w, f0()); }
       return buildings().filter((x) => inArea(x.pos, area)).length;

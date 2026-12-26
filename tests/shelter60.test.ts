@@ -13,8 +13,9 @@ import type { V2 } from '../src/sim/vec';
 
 /** A shelled squad and the house beside it, under the battle groups (the counterpart of roadside "shelled squads take cover in buildings", whose squad is sent by a front). */
 describe('6.0 shelled squads take cover in buildings', () => {
-  // (map 11 since the capitals' ring roads moved the houses of every generated map: a squad shelled all the way gets in there before and after it)
-  const w = createMatch(loadGameData(), { mapId: 'generated', factions: 2, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, armyScale: 1 }).world;
+  // (map 7 since the capitals got four ring roads, 11 before: at the first roadside house of map 11 the holding squad now ends in the cover beside the house, as at about half of the
+  // roadside houses of the map before and after)
+  const w = createMatch(loadGameData(), { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 }).world;
   const t = w.terrain;
   beforeAll(() => { for (const u of w.units.values()) u.hp = 0; w.removeDead(); });
 

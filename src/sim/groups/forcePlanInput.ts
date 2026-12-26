@@ -1,3 +1,4 @@
+import { homeGrowM } from '../capitalSize';
 import { allyGround, sparedGround } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
@@ -79,7 +80,7 @@ export const FORCE_IN = {
   takeAtM: 150,
   /** So many known enemy units near the capital are a body. */
   homeBodyUnits: 4,
-  /** The capital's own ground (m). */
+  /** The ground of the command post (m). Who stands AT the capital, his or ours, stands within this and its suburbs (`homeM`). */
   homeDepthM: 300,
   /** The price of an entry (see `price`). */
   entryM: 400,
@@ -280,6 +281,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     return null;
   };
   const hqAt = world.hqPos(f.id);
+  const homeM = FORCE_IN.homeDepthM + homeGrowM(world, f.id);
   const capital: Area = { a: hqAt, b: hqAt, depthM: 0 };
   const capitalSeg = segOf(hqAt, hqAt);
   /** No stretch of ours that is held lies across the straight way from there to the capital. */
@@ -299,12 +301,12 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
         const way = open(u.pos);
         const d = dist(u.pos, hqAt);
         const mps = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
-        const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null));
+        const comes = way && (d <= homeM || (u.moving && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, homeM, mps) !== null));
         now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: u.def.costP + u.def.costM, gone: !way || (u.moving && !comes) });
       } else if (was[u.id] && known[u.id]) now.push({ id: u.id, pos: { x: known[u.id].x, z: known[u.id].z }, t: null, worth: was[u.id].worth });
     }
     // (who can help: whoever is not held where he is by a fight, or stands at the capital already)
-    const near = groups.filter((g) => dist(g.centre, hqAt) <= FORCE_IN.homeDepthM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent' && g.kind !== 'artillery'));
+    const near = groups.filter((g) => dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent' && g.kind !== 'artillery'));
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), FORCE_IN.homeBodyUnits);
     let there = 0; // (what stands in the circle of the command post, able to fight)
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += u.def.costP + u.def.costM;
@@ -324,7 +326,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   for (const g of Object.keys(m.sent ?? {}).map(Number)) { const to = run.follows[m.sent![g]]; if (to !== undefined) { m.sent![g] = to; if (m.given[g]?.startsWith('meet:')) m.given[g] = `meet:${to}`; } }
   const races: Race[] = run.races;
   if (Object.keys(m.homeBody).length > 0 || homeComing) races.push({ stretch: -1, comes: homeNow.filter((u) => u.t !== null).map((u) => ({ t: u.t!, worth: u.worth })), worth: Object.values(m.homeBody).reduce((n, u) => n + u.worth, 0) });
-  const garrison = groups.reduce((n, g) => n + (g.task?.kind === 'garrison' && dist(g.centre, hqAt) <= FORCE_IN.homeDepthM ? worthOf.get(g.id) ?? 0 : 0), 0);
+  const garrison = groups.reduce((n, g) => n + (g.task?.kind === 'garrison' && dist(g.centre, hqAt) <= homeM ? worthOf.get(g.id) ?? 0 : 0), 0);
   const alarm = Object.values(m.homeBody);
   const alarmW = alarm.reduce((n, r) => n + r.worth, 0);
   // (its hold is what the alarm stands for, less the garrison. Who comes and is met in time by who is near places the reserve and raises no hold)
@@ -411,7 +413,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   stretches.forEach((s, i) => { if (s.threat < 2 && stretches.some((o, k) => k !== i && o.threat >= 2 && beside(areas[k], areas[i]))) s.shoulder = true; });
 
   // the options
-  const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
+  const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => ({ at: world.hqPos(e.id), r: AXES.capitalClearM + homeGrowM(world, e.id) }));
+  /** It lies in another side's capital, its suburbs included. */
+  const ofCapital = (p: V2): boolean => capitals.some((c) => dist(c.at, p) <= c.r);
   const options: OpOption[] = [];
   // (NOT PRICED YET: of these only the least they cost is known, who stands on the way and at the place, so their worth is the most it can be.
   // The full price is reckoned for the ways that can be among the first, and for one that is named)
@@ -548,7 +552,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (A PLACE NOBODY OWNS WHERE A BODY OF HIS STANDS is an objective as one of his is: it cannot be walked into, and who was sent to take
   // it stood before it as `placeHeld`, on both sides, from the first minute to the end of the war)
   world.objectives.forEach((o, k) => {
-    if (!hisPlace(o) || capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)) return;
+    if (!hisPlace(o) || ofCapital(o.pos)) return;
     if (o.owner >= 0) placesOf.set(o.owner, (placesOf.get(o.owner) ?? 0) + 1);
     // (WHAT IS FALLING TO US ALREADY needs no effort: ours stand on it and nobody of his is known there. Chosen all the same, an effort was `reached` one second old)
     if ((o.progress[f.id] ?? 0) > 0 && !placed.some((r) => dist(r.p!, o.pos) <= o.radius)) { if (o.owner >= 0) walkIns.push({ id: k + 1, pos: { ...o.pos } }); return; }
@@ -575,7 +579,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   });
   // THE GOAL OF THE WAR (campaignGoal.ts): how it stands at this look, or what it could be. The player's arrow names it for him.
   const goalOf: GoalSight = {
-    places: world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner, his: hisPlace(o) })).filter((o) => o.his && !capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)).map(({ his: _h, ...o }) => ({ ...o, walk: walkIns.some((x) => x.id === o.id) })),
+    places: world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner, his: hisPlace(o) })).filter((o) => o.his && !ofCapital(o.pos)).map(({ his: _h, ...o }) => ({ ...o, walk: walkIns.some((x) => x.id === o.id) })),
     capitals: world.factions.filter((e) => e.alive && e.id !== f.id && world.isHostile(f.id, e.id) && !spared(e.id)).map((e) => ({ id: CAPITAL_ID + e.id, enemy: e.id, pos: world.hqPos(e.id), common: e.id === common })),
     known,
     spared: (id) => { const u = world.units.get(id); return !u || spared(u.owner); },
@@ -585,7 +589,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   if (m.goal && goal === 'stands') stepLook(world, f, m.goal, groups);
   // (HE POINTS AT A PLACE OF HIS, OR AT HIS CAPITAL: that is the goal, however many legs away. At anything nearer it is the operation he means, as before)
   const point = f.directive.manual && (f.directive.kind === 'offensive' || f.directive.kind === 'advance') ? f.directive.axis : null;
-  const named = point ? [...goalOf.capitals, ...goalOf.places.map((p) => ({ id: p.id, enemy: p.owner, pos: p.pos, common: false }))].filter((x) => dist(x.pos, point) <= AXES.capitalClearM).sort((p, q) => dist(p.pos, point) - dist(q.pos, point) || p.id - q.id)[0] : undefined;
+  const named = point ? [...goalOf.capitals, ...goalOf.places.map((p) => ({ id: p.id, enemy: p.owner, pos: p.pos, common: false }))].filter((x) => dist(x.pos, point) <= AXES.capitalClearM + (x.id >= CAPITAL_ID ? homeGrowM(world, x.enemy) : 0)).sort((p, q) => dist(p.pos, point) - dist(q.pos, point) || p.id - q.id)[0] : undefined;
   const order = named ? { enemy: named.enemy, kind: named.id >= CAPITAL_ID ? 'capital' as const : 'cut' as const, id: named.id, place: { ...named.pos }, legs: legsTo(world, f, goalOf, named, m.goal ?? null), cuts: { places: 0, force: 0 }, has: 0 } : undefined;
   const orderLeg = legNow(order);
   const leg = orderLeg ?? (goal === 'stands' ? legNow(m.goal) : null);
@@ -604,7 +608,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // (… and never less than what is known on the way there, which is what every later look reads: without it an attack on the capital was begun
     // at 1,500 and called off at the next look at 4,300, once a second, up to 134 times in one drill)
     const axisEnemy = onAxis(s.standMid, ground ?? c);
-    const enemy = Math.max(stretches[best].enemy, strengthAt(world, f.id, c, AXES.capitalClearM), axisEnemy);
+    const enemy = Math.max(stretches[best].enemy, strengthAt(world, f.id, c, AXES.capitalClearM + homeGrowM(world, e.id)), axisEnemy);
     const from = Math.atan2(s.standMid.z - c.z, s.standMid.x - c.x);
     // (the ring: the two far sides, so that nothing comes in or out while the storm goes in from ours)
     const ring: Area[] = siegeRing(world, e.id, from, FORCE_IN.ringDepthM);

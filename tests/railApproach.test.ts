@@ -27,33 +27,28 @@ const JUNCTION_WINDOW_M = 60 + 24 + 30;
 const APPROACH_GAP_M = 12;
 
 /**
- * Decks that miss the turn limit, with the reason (railgen logs each). 6.0 (rivers 45-140 m wide; mapgen draws the
- * river in to RIVER.railCrossM where a line crosses): the decks themselves are all straight (5.x: two on 6/4/medium
- * bent 29.5 deg, gone); what is left are junctions of the chord with the re-routed line, at stations that stand on
- * the river bank, where the line leaves the station, loops and comes back to cross:
- * - 2/4/medium line 1, 9/4/medium line 0, 9/4/large line 2: the faired junction turns 7.8-11.3 deg per 3 m (the
- *   re-routed piece is too short for the turn; 5.x had the same on 2/4/large line 1, 10.3 deg, gone).
- * - 9/4/large line 9: station 31 m from the river centre, the line crosses, turns back west and crosses again 870 m
- *   on. No fairing of the piece between station and chord stays out of the water, so the chord joins the routed
- *   piece as it is (railApproach.ts `unfaired`): a 91 deg corner 84 m from the deck, in place of 5.x behaviour for
- *   such a line (no chords: the decks themselves bent 46 and 72 deg under the cars). KNOWN REGRESSION, to be fixed in
- *   the router (a line should not cross a river twice to leave a bank-side station).
+ * Decks that miss the turn limit (railgen logs each), as measured on the maps with four ring roads round each capital. The rivers go
+ * round the larger capitals, so more lines cross them: 82 rail decks on these 18 maps, 40 before. railApproach.ts now tries the next chords when the
+ * line as laid turns hard, and keeps the one that turns least. Before: 4 of 40 decks over the limit, up to 91 deg (a line
+ * that left a bank-side station and crossed twice: gone); now these 5, the hardest 37 deg. They are junctions
+ * or crossings at stations that stand on the bank, where no chord fits between the station and the water.
  */
 const KNOWN_TURN: Record<string, readonly string[]> = {
-  '2/4/medium': ['deck 11 line 1 at (883, 1621): 10.7 deg'],
-  '9/4/medium': ['deck 19 line 0 at (3335, 1657): 7.8 deg'],
-  '9/4/large': ['deck 14 line 2 at (2041, 2639): 11.3 deg', 'deck 17 line 9 at (2039, 2641): 91.0 deg'],
+  '8/4/medium': ['deck 10 line 2 at (1739, 390): 25.6 deg'],
+  '1/2/medium': ['deck 10 line 2 at (2634, 1578): 9.7 deg', 'deck 11 line 3 at (2634, 1578): 9.7 deg'],
+  '2/4/large': ['deck 36 line 12 at (1683, 1836): 15.2 deg'],
+  '5/4/large': ['deck 40 line 13 at (1195, 105): 36.9 deg'],
 };
-/** Lines whose number of rail decks changes: none since 6.0 (5.x: 2/4/large line 1, a house in the channel split the deck). */
-const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {};
+/** Lines whose number of rail decks changes: on 2/4/large line 10 the straight crossing meets the bank's water twice (5.x: line 1 of the same map, for a house in the channel). */
+const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = { '2/4/large': { 10: [2, 3] } };
 /** Rail decks whose approach runs alongside a road approach closer than APPROACH_GAP_M: none since 6.0 (5.x: 12/4/medium deck 16, see railRoadBridges). */
 const KNOWN_GAP: Record<string, readonly string[]> = {};
 /**
  * Lines the rule re-laid although every deck met this test's limit as routed: the rule measures the turn over its
  * whole chord (deck + 60 m window + 24 m margin each side), this test within 60 m of the deck ends the sim finds.
- * 6/4/medium line 0: with the 45 m deck the chord reaches a bend this test's window does not.
+ * 6/4/medium line 4: with the 45 m deck the chord reaches a bend this test's window does not.
  */
-const KNOWN_RELAID: Record<string, readonly number[]> = { '6/4/medium': [0] };
+const KNOWN_RELAID: Record<string, readonly number[]> = { '6/4/medium': [4] };
 
 const cum = (pts: readonly { x: number; z: number }[]): number[] => {
   const s = [0];

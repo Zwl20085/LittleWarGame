@@ -29,7 +29,7 @@ export const AXES = {
   arriveMaxS: 480,
   /** A deck for the vehicles of an arm: the table's time to float one (s, for the plan), how often the waiting vehicles ask for their way, when they are given up. */
   deckS: 150,
-  /** What lies within this of an enemy capital belongs to the capital (m): the finish, not a place of its own. */
+  /** What lies within this (and what its suburbs add: capitalSize.ts) of an enemy capital belongs to the capital (m): the finish, not a place of its own. */
   capitalClearM: 450,
 } as const;
 

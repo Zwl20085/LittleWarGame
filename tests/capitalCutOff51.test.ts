@@ -40,9 +40,13 @@ describe('5.1 capital cut off', () => {
   it('a capital has road exits on its ring; cut off when none is on its ground, not when one is', () => {
     const w = worldWith(true);
     const hq = w.hqPos(0);
-    const exits = ringExits(w, hq, cutOffRules(w).radius_m);
+    // (6.0: the ring moves out with the capital's suburbs, so the ways are asked of the rule itself)
+    const exits = waysOut(w, 0);
     expect(exits.length).toBeGreaterThan(0);
-    for (const p of exits) expect(Math.abs(dist(p, hq) - cutOffRules(w).radius_m)).toBeLessThan(1);
+    const R = dist(exits[0], hq);
+    expect(R).toBeGreaterThan(w.cityOf(0).ring!.outerM);
+    expect(exits).toEqual(ringExits(w, hq, Math.round(R)));
+    for (const p of exits) expect(Math.abs(dist(p, hq) - R)).toBeLessThan(1);
     expect(capitalCutOff(w, 0, yes)).toBe(false);
     expect(capitalCutOff(w, 0, no)).toBe(true);
     const one = exits[0];

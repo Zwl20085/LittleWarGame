@@ -3,7 +3,7 @@ import { Ground, type Building, type Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { isRoadside } from '../sim/roadside';
 import { orchardTrees } from './farmProps';
-import { CAPITAL_CELL, segDist, type TownGrid } from './townPlan';
+import { CAPITAL_CELL, segDist, type TownGrid, CAPITAL_PAVED_M } from './townPlan';
 import type { TownTreeKind, TownTreePoint } from './vegetation/townTrees';
 
 /**
@@ -527,7 +527,7 @@ function avenueProps(b: GeoBuilder, g: TownGrid, ground: Ground3): void {
       const put = (d: number, out: number): [number, number] => [s[k] + dx * d - dz * side * out, s[k + 1] + dz * d + dx * side * out];
       for (let d = len > 40 ? (side > 0 ? 8 : 24) : len / 2; d < len; d += 32) {
         const [x, z] = put(d, 7.4);
-        if (free(x, z, 0.8) && clear(x, z, k, 7)) lampPost(frameAt(b, x, z, yawTo(dz * side, -dx * side)), ground(x, z));
+        if (Math.hypot(x - g.x, z - g.z) < CAPITAL_PAVED_M && free(x, z, 0.8) && clear(x, z, k, 7)) lampPost(frameAt(b, x, z, yawTo(dz * side, -dx * side)), ground(x, z));
       }
       if (Math.max(Math.hypot(s[k] - g.x, s[k + 1] - g.z), Math.hypot(s[k + 2] - g.x, s[k + 3] - g.z)) > g.half * 0.6) continue;
       for (let d = 7; d < len - 3; d += 15) {

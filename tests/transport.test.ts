@@ -201,7 +201,10 @@ describe('3.0 transport: railways and engineer jobs', () => {
     for (let rad = 300; rad <= 900 && !site; rad += 50) for (let k = 0; k < 64 && !site; k++) {
       const ang = (k / 64) * Math.PI * 2;
       const q = { x: hq.x + Math.cos(ang) * rad, z: hq.z + Math.sin(ang) * rad };
-      if (st.roads.nodes.every((n) => dist(n.pos, q) > 170) && st.roads.nearestNode(q, 550)) site = q;
+      if (!st.roads.nodes.every((n) => dist(n.pos, q) > 170) || !st.roads.nearestNode(q, 550)) continue;
+      // (a site whose link can be built: on this map the first one far from every road lies behind a river)
+      const link = needRoadLinks(w, 1, [q])[0];
+      if (link && roadSegmentOk(w, link.from, link.to).ok) site = q;
     }
     expect(site).not.toBeNull();
     expect(needRoadLinks(w, 1)).toEqual([]);

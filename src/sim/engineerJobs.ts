@@ -1,3 +1,4 @@
+import { homeWorksM } from './capitalSize';
 import { levelNum, type Level } from './orderPriority';
 import { setOwnClock } from './worksHold';
 import { beltRules, levelOf, levelRule } from './beltTable';
@@ -12,7 +13,6 @@ import { DEMOLITION, ENGINEER_AB, ENGINEER_JOBS, WIRE, type EngineerJobKind } fr
 import type { EngineerJobClass } from './fieldworksTable';
 import { askLabour, freeHand } from './fortplans';
 import { inArea } from './groups/groupExec';
-import { HOME } from './commandTable';
 import { pontoonDuty, pontoonSecond } from './pontoon';
 import { freeM, freeP } from './purse';
 import { enemyNear, jobOf } from './structures';
@@ -87,7 +87,7 @@ function fortJobKind(world: World, f: Faction, fort: Fort, drawn: ReadonlySet<nu
   if (drawn.has(fort.id)) return { kind: 'drawn', cls: fort.kind === 'wire' || fort.kind === 'minefield' ? 'obstacle' : 'front' };
   if (fort.kind === 'wire' || fort.kind === 'minefield') return { kind: 'wire', cls: 'obstacle' };
   if (fort.upgrade) return { kind: 'upgrade', cls: 'upgrade' };
-  if (dist(fort.pos, world.hqPos(f.id)) <= HOME.worksRadiusM) return { kind: 'rear', cls: 'rear' };
+  if (dist(fort.pos, world.hqPos(f.id)) <= homeWorksM(world, f.id)) return { kind: 'rear', cls: 'rear' };
   return { kind: 'front', cls: 'front' };
 }
 

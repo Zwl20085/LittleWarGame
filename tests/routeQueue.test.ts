@@ -188,7 +188,8 @@ describe('route queue', () => {
     const w = m.world;
     const g = w.nav(false, 35);
     const goal = w.hqPos(1);
-    const toward = (f: number): V2 => ({ x: goal.x + (w.hqPos(0).x - goal.x) * f, z: goal.z + (w.hqPos(0).z - goal.z) * f });
+    // (the ground nearest to it that men can stand on: 30 % of the way lies in a river since 6.0)
+    const toward = (f: number): V2 => g.nearestPassable({ x: goal.x + (w.hqPos(0).x - goal.x) * f, z: goal.z + (w.hqPos(0).z - goal.z) * f }, 80)!;
     expect(g.pathByField(toward(0.2), goal).ok).toBe(true); // searched lazily to about 20 % of the way
     const field = g.flowField(goal)!;
     expect(field.complete).toBe(false);

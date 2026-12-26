@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { HOME } from '../src/sim/commandTable';
+import { homeWorksM } from '../src/sim/capitalSize';
 import { createMatch } from '../src/sim/sim';
 import { jobOf } from '../src/sim/structures';
 import { isLabourSite, planStructures } from '../src/sim/fortplans';
@@ -37,7 +37,7 @@ describe('traced capital line', () => {
       const w = smallWorld(seed);
       runPlans(w, 240);
       const hq = w.hqPos(0);
-      const bays = w.forts.filter((x) => x.owner === 0 && x.kind === 'trench' && dist(x.pos, hq) < HOME.worksRadiusM);
+      const bays = w.forts.filter((x) => x.owner === 0 && x.kind === 'trench' && dist(x.pos, hq) < homeWorksM(w, 0));
       expect(bays.length).toBeGreaterThan(3);
       const probe = worldLineProbe(w);
       for (const b of bays) {
@@ -62,7 +62,7 @@ describe('traced capital line', () => {
     for (const u of w.units.values()) if (u.owner === 1) u.hp = 0;
     runPlans(w, 120);
     const hq = w.hqPos(0);
-    const bays = w.forts.filter((x) => x.owner === 0 && x.kind === 'trench' && dist(x.pos, hq) < HOME.worksRadiusM);
+    const bays = w.forts.filter((x) => x.owner === 0 && x.kind === 'trench' && dist(x.pos, hq) < homeWorksM(w, 0));
     expect(bays.some((b) => b.progress > 0)).toBe(true);
     for (const u of w.units.values()) {
       if (u.owner !== 0) continue;

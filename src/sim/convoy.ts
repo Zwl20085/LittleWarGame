@@ -3,7 +3,7 @@ import { moveTo, stop } from './movement';
 import { safeRear } from './frontai';
 import { hostileMask } from './spatial';
 import type { Faction, Place, Unit } from './types';
-import { crowdEfficiency, drawRadius, drawsAmmo, inContact, logisticsRules, armyScale, nearestStock, placeById, placeContested, placeOwner, rearmRate } from './settlements';
+import { crowdEfficiency, drawRadius, drawsAmmo, inContact, logisticsRules, armyScale, nearestStock, placeById, placeContested, placeOwner, rearmRate, yardRadius } from './settlements';
 import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
@@ -102,7 +102,7 @@ export const SUPPLY_PLAN = {
 export const SUPPLY_PLAN_AB = { needCap: true, clearCrossing: true, rearPark: true, roadFile: true };
 
 /** Loading reach round a place (m). */
-const loadReach = (world: World, p: Place): number => Math.max(CONVOY.depotRadius, drawRadius(world, p) * CONVOY.loadReachShare);
+const loadReach = (world: World, p: Place): number => Math.max(CONVOY.depotRadius, yardRadius(world, p) * CONVOY.loadReachShare);
 
 /** 2.2 supply round: truck cargo and hand-over rate from rules.json logistics (defaults: CONVOY). */
 /** 3.0: the truck-capacity upgrade enlarges a faction's loads (upgradestats.ts). */
@@ -346,7 +346,7 @@ function depotSpot(world: World, u: Unit, place: Place, toward: V2): V2 {
   const step = Math.PI / 6;
   const side = Math.round(headingTo(place.pos, toward) / step) * step;
   const a = side + ((((u.id * 137.5) % 360) / 360) - 0.5) * CONVOY.parkSpreadRad;
-  const r = drawRadius(world, place) * CONVOY.parkShares[u.id % CONVOY.parkShares.length];
+  const r = yardRadius(world, place) * CONVOY.parkShares[u.id % CONVOY.parkShares.length];
   const p = { x: place.pos.x + Math.cos(a) * r, z: place.pos.z + Math.sin(a) * r };
   return world.navFor(u).nearestPassable(p, 45) ?? place.pos;
 }
