@@ -3,6 +3,8 @@ import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
 import { fireShare } from './groupAmmo';
 import { directivePrefer } from './directiveInput';
+import { legNow } from './campaignGoal';
+import { goalNow, goalOffers, legsTo, stepLook, type GoalSight } from './campaignInput';
 import { leading, nameDirective } from './directiveName';
 import { createDefenceBoard, threatsOf } from '../defenceTable';
 import { ENVELOP } from '../envelopTable';
@@ -74,8 +76,6 @@ export const FORCE_IN = {
   wayShare: 1.15,
   /** A river on the way: the option is worth this much less (m of way). */
   riverCostM: 400,
-  /** The enemy's capital with no place of his left before it is worth this much more (m of way). */
-  capitalBonusM: 2000,
   /** A place a third hostile side is as near to as we are costs this much way (m) per such side; what an owner has opposite us counts this share of the entry's own enemy cost. */
   contestCostM: 1500,
   ownerShare: 0.25,
@@ -584,33 +584,45 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     unpriced.set(k + 1, { to: ground0 ?? o.pos, worth });
     options.push({ id: k + 1, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...o.pos }], ground: ground0, enemy, axisEnemy, armour: armour.has(ids[best]), river, worth: worth(enemy), ...(abroad(best) ? { abroad: true } : {}) });
   });
-  // THE ENEMY CAPITAL, the objective that ends a war: a siege. Offered for the FINISH TARGET: the hostile side with
-  // the fewest places left whose capital is within reach of the line (ties: the nearer, then the lower number).
-  let finish: { e: Faction; d: number; i: number } | null = null;
+  // THE GOAL OF THE WAR (campaignGoal.ts): how it stands at this look, or what it could be. The player's arrow names it for him.
+  const goalOf: GoalSight = {
+    places: world.objectives.map((o, k) => ({ id: k + 1, pos: o.pos, owner: o.owner, his: hisPlace(o) })).filter((o) => o.his && !capitals.some((c) => dist(c, o.pos) <= AXES.capitalClearM)).map(({ his: _h, ...o }) => ({ ...o, walk: walkIns.some((x) => x.id === o.id) })),
+    capitals: world.factions.filter((e) => e.alive && e.id !== f.id && world.isHostile(f.id, e.id) && !spared(e.id)).map((e) => ({ id: CAPITAL_ID + e.id, enemy: e.id, pos: world.hqPos(e.id), common: e.id === common })),
+    known,
+    spared: (id) => { const u = world.units.get(id); return !u || spared(u.owner); },
+    lineM: (p) => areas.reduce((n, a) => Math.min(n, toSeg(p, a)), Infinity),
+  };
+  const goal: PlanInput['goal'] = m.goal ? goalNow(world, f, goalOf, m.goal) : undefined;
+  if (m.goal && goal === 'stands') stepLook(world, f, m.goal, groups);
+  // (HE POINTS AT A PLACE OF HIS, OR AT HIS CAPITAL: that is the goal, however many legs away. At anything nearer it is the operation he means, as before)
+  const point = f.directive.manual && (f.directive.kind === 'offensive' || f.directive.kind === 'advance') ? f.directive.axis : null;
+  const named = point ? [...goalOf.capitals, ...goalOf.places.map((p) => ({ id: p.id, enemy: p.owner, pos: p.pos, common: false }))].filter((x) => dist(x.pos, point) <= AXES.capitalClearM).sort((p, q) => dist(p.pos, point) - dist(q.pos, point) || p.id - q.id)[0] : undefined;
+  const order = named ? { enemy: named.enemy, kind: named.id >= CAPITAL_ID ? 'capital' as const : 'cut' as const, id: named.id, place: { ...named.pos }, legs: legsTo(world, f, goalOf, named, m.goal ?? null), cuts: { places: 0, force: 0 }, has: 0 } : undefined;
+  const orderLeg = legNow(order);
+  const leg = orderLeg ?? (goal === 'stands' ? legNow(m.goal) : null);
+  // (nothing of his before it, not even an empty village: only then is it offered from farther away)
+  const nextLeg = leg !== null && (order ?? m.goal)?.legs[0] === leg;
+  // THE ENEMY'S CAPITALS, the objectives that end a war: a siege. One is offered when the line has come within reach of it, or when it is the next leg.
   for (const e of world.factions) {
     if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id) || spared(e.id)) continue;
     const c = world.hqPos(e.id);
+    const id = CAPITAL_ID + e.id;
     let best = -1;
     sectors.forEach((s, i) => { if (stretches[i].threat < 2 && (best < 0 || dist(s.standMid, c) < dist(sectors[best].standMid, c) - 1e-6)) best = i; });
-    if (best < 0 || dist(sectors[best].standMid, c) > AXES.targetMaxM) continue;
-    const d = dist(sectors[best].standMid, c);
-    // (a siege under way keeps its target: the choice changes when that side is gone or out of reach)
-    const rank = (x: { e: Faction; d: number }): number => (m.op?.option.id === CAPITAL_ID + x.e.id ? -1e9 : x.e.id === common ? -1e8 : 0) + (placesOf.get(x.e.id) ?? 0) * 1e6 + x.d;
-    if (!finish || rank({ e, d }) < rank(finish) - 1e-6) finish = { e, d, i: best };
-  }
-  if (finish) {
-    const c = world.hqPos(finish.e.id);
-    const s = sectors[finish.i];
+    if (best < 0 || (dist(sectors[best].standMid, c) > AXES.targetMaxM && !(leg?.id === id && nextLeg))) continue;
+    const s = sectors[best];
+    const ground = groundOf(ids[best], c, s.standMid);
     // (… and never less than what is known on the way there, which is what every later look reads: without it an attack on the capital was begun
     // at 1,500 and called off at the next look at 4,300, once a second, up to 134 times in one drill)
-    const ground = groundOf(ids[finish.i], c, s.standMid);
     const axisEnemy = onAxis(s.standMid, ground ?? c);
-    const enemy = Math.max(stretches[finish.i].enemy, strengthAt(world, f.id, c, AXES.capitalClearM), price(s.standMid, ground ?? c), axisEnemy);
+    const enemy = Math.max(stretches[best].enemy, strengthAt(world, f.id, c, AXES.capitalClearM), axisEnemy);
     const from = Math.atan2(s.standMid.z - c.z, s.standMid.x - c.x);
     // (the ring: the two far sides, so that nothing comes in or out while the storm goes in from ours)
-    const ring: Area[] = siegeRing(world, finish.e.id, from, FORCE_IN.ringDepthM);
-    // (worth: the war's end is worth the way to it once the places before it are gone)
-    options.push({ id: CAPITAL_ID + finish.e.id, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...c }], ground, enemy, axisEnemy, armour: armour.has(ids[finish.i]), river: s.river === 'crossing', ring, worth: -(finish.d + enemy * AXES.enemyCostM) + (placesOf.get(finish.e.id) ? 0 : FORCE_IN.capitalBonusM), ...(abroad(finish.i) ? { abroad: true } : {}) });
+    const ring: Area[] = siegeRing(world, e.id, from, FORCE_IN.ringDepthM);
+    const d = dist(s.standMid, c);
+    const worth = (n: number): number => -(d + n * AXES.enemyCostM);
+    unpriced.set(id, { to: ground ?? c, worth });
+    options.push({ id, kind: 'single', entry: { ...s.standMid }, axis: [shifted(s, s.standMid, -AXES.tailBackM), { ...c }], ground, enemy, axisEnemy, armour: armour.has(ids[best]), river: s.river === 'crossing', ring, worth: worth(enemy), ...(abroad(best) ? { abroad: true } : {}) });
   }
   const better = (p: OpOption, q: OpOption): number => q.worth - p.worth || p.id - q.id;
   options.sort(better);
@@ -655,9 +667,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     offered.push({ id: FORWARD_ID + ids[i], kind: 'single', forward: true, entry: c, axis: [back, { ...ground }], ground, enemy, axisEnemy: onAxis(c, ground), armour: armour.has(ids[i]), river: false, worth: 0, ...(abroad(i) ? { abroad: true } : {}) });
   });
   // (the one the player named is on the table whatever its rank)
-  const wanted = f.directive.manual ? directivePrefer(f.directive, options, stretches)?.option : undefined;
-  const byName = options.find((o) => o.id === wanted);
-  if (byName && !offered.includes(byName)) offered.push(priced(byName));
+  const wanted = f.directive.manual && !order ? directivePrefer(f.directive, options, stretches)?.option : undefined;
+  // (… and the next leg of the goal)
+  for (const id of [wanted, leg?.id]) { const o = options.find((x) => x.id === id); if (o && !offered.includes(o)) offered.push(priced(o)); }
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
   const cur = m.op?.option;
   // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not
@@ -838,7 +850,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   });
   const cutG = groups.find((g) => g.state === 'cut' && !g.task?.byPlayer);
   const relief: PlanInput['relief'] = cutG ? { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), of: cutG.id } : null;
-  m.out = { finishTarget: finish ? finish.e.id : null, aggression: bold, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
+  m.out = { finishTarget: null, aggression: bold, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   /** Worth of the enemies this side knows of within `r` of `p`, who are not running. */
   const knownWithin = (p: V2, r: number): number => {
@@ -942,7 +954,10 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     takes: line ? takes.filter((t) => insideLine(line, hq, t.pos)) : takes,
     entered: ground, relief,
     noAttack: lead.kind === 'defend' || lead.kind === 'fortify' || lead.kind === 'contract',
-    prefer: means(directivePrefer(lead, offered, stretches)),
+    prefer: means(order && orderLeg ? { option: orderLeg.id, ...(lead.forced ? { force: true } : {}) } : directivePrefer(lead, offered, stretches)),
+    goal,
+    goalOrder: order,
+    goals: () => goalOffers(world, f, goalOf),
     worth: (g) => worthOf.get(g.id) ?? 1,
     style,
     // (the executor's measure, groupExec.frontageOf: lanes two squads deep; a tank a lane)
@@ -975,6 +990,7 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
   const m = (f.forcePlan ??= newPlanMemory());
   const inp = forceInput(world, f, m);
   const plan = planForce(inp, m);
+  if (m.out) m.out.finishTarget = m.goal?.enemy ?? null;
   if (f.directive.manual && m.op && inp.prefer?.option === m.op.option.id) m.meant = { at: f.directive.issuedAt, option: m.op.option.id };
   answerDirective(world, f, inp, plan);
   last.set(f, plan);
@@ -1031,7 +1047,7 @@ export function sizeArrow(world: World, f: Faction, tail: V2, tip: V2, free: (g:
 
 /** A PlanInput as plain data (the trace saves it; `scripts/lab/trace` replays planForce over the file offline). */
 export function plainInput(inp: PlanInput): Record<string, unknown> {
-  const { worth, blocks, firingArea: _f, preparation: _p, groups, options, ...rest } = inp;
+  const { worth, blocks, goals: _g, firingArea: _f, preparation: _p, groups, options, ...rest } = inp;
   return { ...rest, options: options.map((o) => (o.forward ? { ...o, worth: blocks?.(o.id) ?? o.worth } : o)), groups: groups.map((g) => ({ ...g, task: g.task ? { id: g.task.id, kind: g.task.kind, byPlayer: g.task.byPlayer } : null, worth: worth(g) })) };
 }
 

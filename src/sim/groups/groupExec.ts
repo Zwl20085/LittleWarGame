@@ -113,7 +113,7 @@ export interface ExecView {
   /** Every known enemy standing ON the area, in a fixed order (optional: unknown; the nearest one is then asked for). */
   enemiesOn?(owner: number, area: Area): V2[];
   /** Places on the area (within its depth) that are not its own and that nobody defends, in a fixed order (optional: none). With `defended`, those somebody defends as well. */
-  prizes?(owner: number, area: Area, defended?: boolean): { pos: V2; r: number }[];
+  prizes?(owner: number, area: Area, defended?: boolean): { pos: V2; r: number; /** Far ground to be looked at: a light tank's, when the group has one. */ fast?: boolean }[];
   /** A raid's target in the area still stands: a depot, a railway, a convoy not yet destroyed (optional: no). */
   unfinished?(owner: number, area: Area): boolean;
   /** A known enemy inside the area that is behind the group's line, to be hunted (optional: none). */
@@ -888,7 +888,9 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       for (const p of open) {
         if (Object.keys(det).some((k) => same(det[Number(k)].pos, p.pos))) continue;
         const lineOut = Object.keys(det).filter((k) => forward(Number(k))).length;
-        const free = squads.filter((id) => !det[id] && (rank(id) < 2 || task.kind === 'take' || (lineOut + 1) * 2 <= lineAll));
+        // (a look at far ground is a light tank's when the group has one)
+        const light = p.fast ? allIds.filter((id) => { const m = view.member(id); return !!m && m.fit && m.cls === 'light_tank' && !det[id]; }) : [];
+        const free = light.length > 0 ? light : squads.filter((id) => !det[id] && (rank(id) < 2 || task.kind === 'take' || (lineOut + 1) * 2 <= lineAll));
         if (free.length === 0) break;
         const id = free.reduce((best, q) => { const a = view.member(q)!; const b = view.member(best)!; return rank(q) < rank(best) || (rank(q) === rank(best) && dist(a.pos, p.pos) < dist(b.pos, p.pos)) ? q : best; });
         det[id] = { pos: { ...p.pos }, r: p.r };
@@ -1411,7 +1413,7 @@ export function worldView(world: World): ExecView {
     way: (g, area) => wayTo(world, g, area),
     unfinished: (owner, area) => raidUnfinished(world, owner, area),
     prizes(owner, area, defended) {
-      const out: { pos: V2; r: number }[] = [];
+      const out: { pos: V2; r: number; fast?: boolean }[] = [];
       for (const o of world.objectives) {
         if (o.owner === owner || !(o.owner < 0 || world.isHostile(owner, o.owner)) || !inArea(o.pos, area)) continue;
         if (!defended && enemyNear(world, owner, o.pos, o.radius + GROUP_EXEC.areaMaxM) > 0) continue;
@@ -1419,6 +1421,9 @@ export function worldView(world: World): ExecView {
       }
       // (an escort: the last place of a raider who is out of sight is looked at, wherever it lies: raidInput.ts)
       for (const l of escortLooks(world, owner)) if (escortGround(l.area, area) || inArea(l.pos, area)) out.push({ pos: { ...l.pos }, r: GROUP_EXEC.areaMinM });
+      // (the goal's look at the ground of a leg nobody has seen, the same means: the one group that was named sends one unit, campaignInput.stepLook)
+      const look = world.factions[owner]?.forcePlan?.goal?.look;
+      if (look && (escortGround(look.area, area) || dist(look.pos, mid(area)) < 1)) out.push({ pos: { ...look.pos }, r: GROUP_EXEC.areaMinM, fast: true });
       return out.sort((p, q) => p.pos.x - q.pos.x || p.pos.z - q.pos.z);
     },
     sees(id, from, area) {
