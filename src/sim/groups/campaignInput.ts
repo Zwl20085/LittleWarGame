@@ -99,6 +99,12 @@ export function goalNow(world: World, f: Faction, s: GoalSight, g: CampaignGoal)
 
 /** Every so many metres of a leg one point is looked at: closer than any unit sees, so nobody stands between two of them unseen by both. */
 const SIGHT_STEP_M = 150;
+/** Is the ground from `a` to `b` in sight now, step by step? */
+export function seenAll(world: World, owner: number, a: V2, b: V2): boolean {
+  if (world.config.infoMode === 'open') return true;
+  const n = Math.max(1, Math.ceil(dist(a, b) / SIGHT_STEP_M));
+  return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n })).every((p) => pointSeen(world, owner, p));
+}
 /** Kinds of task whose group can send a unit away (groupExec: it stands where it is, or answers for ground). */
 const SENDS = (k: GroupTaskKind | undefined): boolean => !!k && (HOLDING.has(k) || k === 'reserve');
 

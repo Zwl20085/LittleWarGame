@@ -69,10 +69,10 @@ const war = () => {
   const groups = Array.from({ length: 24 }, (_, i) => grp(i + 1, 200 + (i * 1700) / 24));
   const m = newPlanMemory();
   const w = handWorld();
-  const c = { now: 0, options: [single(1, 600, 300, 10), single(2, 1400, 400, 1)], goal: undefined as PlanInput['goal'], gone: [] as number[], common: undefined as PlanInput['common'], asked: 0, legs: [leg(2, 400), leg(200001, 500)] };
+  const c = { passed: [] as number[], now: 0, options: [single(1, 600, 300, 10), single(2, 1400, 400, 1)], goal: undefined as PlanInput['goal'], gone: [] as number[], common: undefined as PlanInput['common'], asked: 0, legs: [leg(2, 400), leg(200001, 500)] };
   const look = () => {
     c.now += 1;
-    return planAndTell(w, { owner: 0, now: c.now, groups, stretches: [0, 1, 2, 3, 4].map(stretch), options: c.options, worth: () => W, frontage: () => 200, gone: c.gone, goal: c.goal, common: c.common, goals: () => { c.asked++; return [offer(200001, c.legs)]; }, opAxis: m.op ? { id: m.op.option.id, enemy: m.op.option.enemy } : undefined }, m);
+    return planAndTell(w, { owner: 0, now: c.now, groups, stretches: [0, 1, 2, 3, 4].map((id) => (c.passed.includes(id) ? { ...stretch(id), floor: 0, hold: 0, passed: true } : stretch(id))), options: c.options, worth: () => W, frontage: () => 200, gone: c.gone, goal: c.goal, common: c.common, goals: () => { c.asked++; return [offer(200001, c.legs)]; }, opAxis: m.op ? { id: m.op.option.id, enemy: m.op.option.enemy } : undefined }, m);
   };
   const row = (r: string): BattleGroup[] => groups.filter((g) => (m.given[g.id] ?? '').startsWith(r));
   return { groups, m, c, look, row };
@@ -168,5 +168,31 @@ describe('operations serve the goal', () => {
     };
     expect(at(200).on).toBe(true);
     expect(at(9000)).toEqual({ on: false, why: 'taken' });
+  });
+  it('who stood on the line our forward troops have passed goes behind the effort, to no other row of the line, and nobody comes back while it lasts', () => {
+    const s = war();
+    s.look();
+    s.c.goal = 'stands';
+    s.look();
+    const on = s.row('hold:0').concat(s.row('hold:1')).map((g) => g.id);
+    expect(on.length).toBeGreaterThan(0);
+    s.c.passed = [0, 1];
+    s.look();
+    for (const g of on) expect(s.m.given[g]).toMatch(/^(exploit|attack|feed|shoulder):/);
+    for (let k = 0; k < 4; k++) { s.look(); expect(s.row('hold:0').concat(s.row('hold:1')).filter((g) => g.id)).toEqual([]); }
+    // (the ground is not passed any more: somebody stands on it again)
+    s.c.passed = [];
+    s.look();
+    expect(s.m.op).not.toBeNull();
+  });
+  it('without an effort he stays where he stands', () => {
+    const s = war();
+    s.c.options = []; s.c.legs = [];
+    for (let k = 0; k < 3; k++) s.look();
+    const at = (): string => JSON.stringify(s.groups.map((g) => [g.id, g.task?.kind, g.task?.revision, g.task?.area]));
+    const was = at();
+    s.c.passed = [0, 1];
+    for (let k = 0; k < 3; k++) s.look();
+    expect(at()).toBe(was);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleGroup, GroupKind, GroupState } from '../src/sim/groups/contracts';
-import { bodiesOn, keepEntered, onGround, strikeBy, type Entered } from '../src/sim/groups/enteredGround';
+import { bodiesOn, keepEntered, onGround, shielded, strikeBy, type Entered } from '../src/sim/groups/enteredGround';
 import { newPlanMemory, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { handWorld, planAndTell } from './helpers/command6';
 
@@ -25,6 +25,24 @@ describe('the ground he entered', () => {
     expect(bodiesOn(at, gs, 4, on).map((g) => g.id)).toEqual([0]);
     expect(bodiesOn(at.slice(1), gs, 4, on)).toEqual([]);
     expect(bodiesOn([...at, ...[1000, 1010, 1020, 1030, 1040].map((z) => ({ x: -20, z }))], gs, 4, on).map((g) => g.id)).toEqual([2, 0]);
+  });
+  it('a blow that cannot be paid says where it fails: who stands there, or who is there behind them before ours are', () => {
+    const miss = () => ({ t: 0, his: 0, ours: 0, later: false, near: 0 });
+    const a = miss();
+    expect(strikeBy({ stand: 300, comes: [] }, [{ id: 1, t: 20, worth: 100 }], 1.6, 1.6, [], a)).toBeNull();
+    expect(a).toMatchObject({ t: 20, his: 300, ours: 100, later: false });
+    const b = miss();
+    expect(strikeBy({ stand: 100, comes: [{ t: 60, worth: 900 }] }, [{ id: 1, t: 30, worth: 200 }, { id: 2, t: 400, worth: 50 }], 1.6, 1.6, [], b)).toBeNull();
+    expect(b).toMatchObject({ later: true, his: 900, ours: 200, t: 60 });
+  });
+  it('is behind our own forward troops when every known enemy comes to it past one of them', () => {
+    const e = entry(400);
+    const ours = [{ x: 500, z: 600 }];
+    expect(shielded(e, ours, [], 200)).toBe(true);
+    expect(shielded(e, ours, [{ x: 900, z: 650 }], 200)).toBe(true);
+    // (one who comes round the side, one who stands between, one who is behind it already; and nobody of ours before it)
+    for (const p of [{ x: 600, z: 1500 }, { x: 200, z: 600 }, { x: -50, z: 600 }]) expect(shielded(e, ours, [{ x: 900, z: 650 }, p], 200)).toBe(false);
+    expect(shielded(e, [{ x: 100, z: 600 }], [], 200)).toBe(false);
   });
   it('opens once, follows a merge as one ground, outlives the number of its stretch, and is over only when it is ours', () => {
     const none = () => false;

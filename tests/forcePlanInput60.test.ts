@@ -289,6 +289,51 @@ describe('what an option costs, and what is inside the line', () => {
     expect(sectorsOf(f).every((x) => Math.min(x.a.x, x.b.x) > 1956)).toBe(true);
     expect(look()).toEqual([0, false]);
   });
+  it('the line behind our own forward troops needs nobody; a body that slips through has it held again, few men or many, at the same look', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    body(world, 1, 'infantry', { x: 2300, z: 1480 }, 10);
+    const his = [...world.units.values()].filter((u) => u.owner === 1);
+    const go = (who: typeof his, x: number): void => who.forEach((u, i) => { u.pos.x = x + (i % 5) * 14; });
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    const m = f.forcePlan!;
+    const line = () => forceInput(world, f).stretches.filter((s) => s.id >= 0);
+    const all = (row: string): void => { for (const g of Object.keys(m.given)) m.given[Number(g)] = row; };
+    // (those who hold the line are not before it, wherever they stand)
+    all('hold:1');
+    expect(line().every((s) => !s.passed && s.floor > 0)).toBe(true);
+    all('attack:2:0');
+    expect(line().length).toBeGreaterThan(0);
+    expect(line().every((s) => s.passed && s.floor === 0 && s.hold === 0)).toBe(true);
+    // two men behind it: no break-in, but ground that wants somebody
+    go(his.slice(0, 2), 1600);
+    expect(line().some((s) => !s.passed && s.floor > 0 && !s.attacked)).toBe(true);
+    // ten: entered, held and to be had back
+    go(his, 2300);
+    expect(line().every((s) => s.passed)).toBe(true);
+    go(his, 1500);
+    const now = forceInput(world, f);
+    expect(now.stretches.some((s) => s.id >= 0 && s.attacked && !s.passed && s.hold > 0)).toBe(true);
+    expect((now.entered ?? []).length).toBeGreaterThan(0);
+  });
+  it('it begins only over ground that is in sight, and does not end because sight does', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    const m = f.forcePlan!;
+    for (const g of Object.keys(m.given)) m.given[Number(g)] = 'attack:2:0';
+    const ids = forceInput(world, f).stretches.filter((s) => s.passed).map((s) => s.id);
+    expect(ids.length).toBeGreaterThan(0);
+    // (fog, and nobody has looked yet)
+    (world.config as { infoMode: string }).infoMode = 'fog';
+    expect(forceInput(world, f).stretches.filter((s) => s.passed).map((s) => s.id)).toEqual(ids);
+    m.passed = [];
+    expect(forceInput(world, f).stretches.some((s) => s.passed)).toBe(false);
+  });
   it('a body that stands forward before our line is offered as a smaller blow; nobody forward, none', () => {
     const fw = (inp: ReturnType<typeof forceInput>) => inp.options.filter((o) => o.forward);
     const some = fw(war([{ at: { x: 1850, z: 1480 }, n: 10 }]));

@@ -66,6 +66,23 @@ export function bodiesOn<G extends Pick<Entered, 'area' | 'facing'>>(men: readon
   return out;
 }
 
+/**
+ * IS THE STRETCH BEHIND OUR OWN FORWARD TROOPS? One of them stands before it, and none of the enemies known gets to it, to either end or its middle, but past
+ * one of ours, within `sideM` of his straight way. Who stands behind it already is past them.
+ */
+export function shielded(g: Pick<Entered, 'area' | 'facing'>, ours: readonly V2[], foes: readonly V2[], sideM: number): boolean {
+  const { a, b } = g.area;
+  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+  const ahead = (p: V2): number => (p.x - c.x) * Math.cos(g.facing) + (p.z - c.z) * Math.sin(g.facing);
+  const past = (from: V2, to: V2, q: V2): boolean => {
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    const t = ((q.x - from.x) * dx + (q.z - from.z) * dz) / Math.max(1, dx * dx + dz * dz);
+    return t > 0 && t < 1 && Math.hypot(q.x - from.x - t * dx, q.z - from.z - t * dz) <= sideM;
+  };
+  const fore = ours.filter((q) => ahead(q) > sideM);
+  return fore.length > 0 && foes.every((p) => ahead(p) > 0 && [a, c, b].every((to) => fore.some((q) => past(p, to, q))));
+}
+
 /** Two stretches became one: so did the ground (the two ends that lie farthest apart). */
 function joined(p: Entered, q: Entered): Entered {
   const ends = [p.area.a, p.area.b, q.area.a, q.area.b];
@@ -91,9 +108,11 @@ export function keepEntered(was: Readonly<Record<number, Entered>>, events: read
  * one of them comes, ours who are there by then must be worth his kind so far over `attackRatio`. The first act is for those nearest; those who follow are
  * in time for the second. `holders`, ours who hold at the stretch and beside it, count for us in both. He is weakest just after he came in. (With the last
  * of ours deciding when the first act begins, his next were always there before it: half of the blows that could be paid were not struck.)
- * Ground nobody stands on costs a group walking in, and no price. null: nobody can.
+ * Ground nobody stands on costs a group walking in, and no price. null: nobody can; `miss` then says where the attempt that came nearest to it fails.
  */
-export function strikeBy(his: { stand: number; comes: readonly Arrival[] }, ours: readonly { id: number; t: number; worth: number }[], ratio: number, attackRatio: number, holders: readonly { id: number; worth: number }[] = []): number[] | null {
+export interface Miss { /** Seconds from now. */ t: number; /** His at that moment: who stands there by then, or (`later`) who still comes in by then; and ours who are there by then. */ his: number; ours: number; later: boolean; near: number }
+export function strikeBy(his: { stand: number; comes: readonly Arrival[] }, ours: readonly { id: number; t: number; worth: number }[], ratio: number, attackRatio: number, holders: readonly { id: number; worth: number }[] = [], miss?: Miss): number[] | null {
+  const short = (t: number, his: number, have: number, need: number, later: boolean): void => { if (miss && have / need > miss.near) Object.assign(miss, { t, his, ours: have, later, near: have / need }); };
   const we = [...ours].sort((p, q) => p.t - q.t || p.id - q.id);
   if (his.stand <= 0) return we.length > 0 ? [we[0].id] : null;
   const comes = [...his.comes].sort((p, q) => p.t - q.t);
@@ -104,12 +123,13 @@ export function strikeBy(his: { stand: number; comes: readonly Arrival[] }, ours
   for (let i = 0; i < we.length; i++) {
     sum += we[i].worth - (hold.get(we[i].id) ?? 0); // (a holder who goes is one man still)
     for (; k < comes.length && comes[k].t <= we[i].t; k++) there += comes[k].worth;
-    if (sum < there * ratio - 1e-9) continue;
+    if (sum < there * ratio - 1e-9) { short(we[i].t, there, sum, there * ratio, false); continue; }
     let [have, later, last, ok] = [sum, 0, i, true];
     for (let c = k; c < comes.length && ok; c++) {
       later += comes[c].worth;
       while (have < later / attackRatio - 1e-9 && last + 1 < we.length && we[last + 1].t <= comes[c].t) { last++; have += we[last].worth - (hold.get(we[last].id) ?? 0); }
       ok = have >= later / attackRatio - 1e-9;
+      if (!ok) short(comes[c].t, later, have, later / attackRatio, true);
     }
     if (ok) return we.slice(0, last + 1).map((g) => g.id);
   }

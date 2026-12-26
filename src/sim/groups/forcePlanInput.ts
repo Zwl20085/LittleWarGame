@@ -4,7 +4,7 @@ import { LANE_M } from './ownSectors';
 import { fireShare } from './groupAmmo';
 import { directivePrefer } from './directiveInput';
 import { legNow } from './campaignGoal';
-import { goalNow, goalOffers, legsTo, stepLook, type GoalSight } from './campaignInput';
+import { goalNow, goalOffers, legsTo, seenAll, stepLook, type GoalSight } from './campaignInput';
 import { leading, nameDirective } from './directiveName';
 import { createDefenceBoard, threatsOf } from '../defenceTable';
 import { ENVELOP } from '../envelopTable';
@@ -37,7 +37,7 @@ import { siegeRing } from './siegeRing';
 import { wayTo } from './wayTo';
 import { stretchRaces } from './raceInput';
 import { raceAlarm, raceGap, type Arrival, type Race, type RaceSight } from './stretchRace';
-import { bodiesOn, keepEntered, onGround, type Entered, type EnteredSight } from './enteredGround';
+import { bodiesOn, keepEntered, onGround, shielded, type Entered, type EnteredSight } from './enteredGround';
 import { knownFoes } from '../knownFoes';
 import { FORMATION } from '../formationTable';
 import { corridorOf, envelopNeed, FORCE, newPlanMemory, planForce, type ForcePlan, type OpOption, type PlanInput, type PlanMemory, type Stretch } from './forcePlan';
@@ -60,6 +60,9 @@ import { matchStretches, newStretchBook, type StretchEvent } from './stretches';
  *                  stays offered while its reason stands: the place is the enemy's, the ring holds somebody.
  * The memory is on the faction (`f.forcePlan`) and travels in the save.
  */
+/** Rows of the plan whose groups stand or go before the line. */
+const FORWARD = /^(attack|feed|exploit|shoulder|block|take|goal|counter):/;
+
 export const FORCE_IN = {
   /** A stretch's ground behind its line (m). */
   depthM: 250,
@@ -410,6 +413,23 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (the shoulders of a break-in: the stretches beside a threatened one are held in full and give nothing away)
   stretches.forEach((s, i) => { if (s.threat < 2 && stretches.some((o, k) => k !== i && o.threat >= 2 && beside(areas[k], areas[i]))) s.shoulder = true; });
 
+  // THE LINE OUR FORWARD TROOPS HAVE PASSED NEEDS NOBODY (enteredGround.shielded). It begins only over ground that is SEEN, from the stretch to the nearest of
+  // them, and is over by what happens: a known enemy has a way to it that leads past none of ours, ours are gone from before it, or it is entered. (Threatened it may be: who is on his way to it meets them first.)
+  const fore = groups.filter((g) => FORWARD.test(m.given[g.id] ?? '') && (g.kind === 'infantry' || g.kind === 'armour') && !['spent', 'cut'].includes(g.state)).map((g) => g.centre);
+  const foesAt = Object.values(led).flatMap((r) => (r.p ? [r.p] : []));
+  const passedWas = new Set(m.passed ?? []);
+  m.passed = [];
+  stretches.forEach((s, i) => {
+    const at = nowAt(i);
+    const c = { x: (at.area.a.x + at.area.b.x) / 2, z: (at.area.a.z + at.area.b.z) / 2 };
+    if (s.id < 0 || abroad(i) || s.attacked || s.shoulder || m.entered![s.id] || !shielded(at, fore, foesAt.filter((p) => dist(p, c) <= FORCE_IN.enemyReachM), FORCE.besideM)) return;
+    const next = fore.reduce((p, q) => (dist(q, c) < dist(p, c) ? q : p));
+    if (!passedWas.has(s.id) && !seenAll(world, f.id, c, next)) return;
+    m.passed!.push(s.id);
+    s.passed = true;
+    s.floor = s.hold = 0;
+  });
+
   // the options
   const capitals = world.factions.filter((e) => e.alive && e.id !== f.id).map((e) => world.hqPos(e.id));
   const options: OpOption[] = [];
@@ -456,6 +476,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const foeCos = Float64Array.from(foes, (u) => (u.moving ? Math.cos(u.heading) : 0));
   const foeSin = Float64Array.from(foes, (u) => (u.moving ? Math.sin(u.heading) : 0));
   const placed = Object.values(led).filter((r) => r.p);
+  const standAt = (p: V2): number => placed.reduce((n, r) => n + (dist(r.p!, p) <= FORCE.attackDepthM ? r.v : 0), 0);
   // (`enough`: the asker has a cheaper one; once what stands beside the way is dearer than that, the rest is not reckoned. Any answer from it on means: not cheaper.)
   const offWay = new Float64Array(foes.length);
   const price = (entry: V2, to: V2, enough = Infinity): number => {
@@ -941,7 +962,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       const segs = [p, q].map((ways) => ways.map(([a, b, wide]) => ({ seg: segOf(a, b), wide: wide ?? corridorOf(a, b) })));
       return placed.reduce((n, r) => n + (segs.every((ws) => ws.some((s) => segM(s.seg, r.p!.x, r.p!.z) <= s.wide)) ? r.v : 0), 0);
     },
-    opAxis: m.op && m.op.option.kind === 'envelop' && !m.op.option.ground && m.op.option.axis2 && m.op.option.axis.length >= 3 && m.op.option.axis2.length >= 3 ? { id: m.op.option.id, enemy: armFacesOf([m.op.option.axis[0], m.op.option.axis2[0]], [m.op.option.axis[1], m.op.option.axis2[1]], m.op.option.axis[2], 0), enemy2: armFacesOf([m.op.option.axis[0], m.op.option.axis2[0]], [m.op.option.axis[1], m.op.option.axis2[1]], m.op.option.axis[2], 1) } : m.op ? { id: m.op.option.id, enemy: onAxis(m.op.option.entry, m.op.through ? m.op.option.axis[m.op.option.axis.length - 1] : m.op.option.ground ?? m.op.option.axis[m.op.option.axis.length - 1]), ...(m.op.option.entry2 && m.op.option.axis2 ? { enemy2: onAxis(m.op.option.entry2, m.op.option.axis2[m.op.option.axis2.length - 1]) } : {}) } : undefined,
+    opAxis: m.op && m.op.option.kind === 'envelop' && !m.op.option.ground && m.op.option.axis2 && m.op.option.axis.length >= 3 && m.op.option.axis2.length >= 3 ? { id: m.op.option.id, enemy: armFacesOf([m.op.option.axis[0], m.op.option.axis2[0]], [m.op.option.axis[1], m.op.option.axis2[1]], m.op.option.axis[2], 0), enemy2: armFacesOf([m.op.option.axis[0], m.op.option.axis2[0]], [m.op.option.axis[1], m.op.option.axis2[1]], m.op.option.axis[2], 1) } : m.op ? { id: m.op.option.id, enemy: onAxis(m.op.option.entry, m.op.through ? m.op.option.axis[m.op.option.axis.length - 1] : m.op.option.ground ?? m.op.option.axis[m.op.option.axis.length - 1]), there: standAt(m.op.option.axis[m.op.option.axis.length - 1]), ...(m.op.option.entry2 && m.op.option.axis2 ? { enemy2: onAxis(m.op.option.entry2, m.op.option.axis2[m.op.option.axis2.length - 1]) } : {}) } : undefined,
     arm2,
     arm2Why,
     races,

@@ -13,14 +13,14 @@ const grp = (id: number, z: number): BattleGroup => ({ id, owner: 0, kind: 'infa
 const stretch = (id: number): Stretch => ({ id, area: { a: { x: 0, z: id * 400 }, b: { x: 0, z: id * 400 + 400 }, depthM: 200 }, facing: 0, floor: 30, hold: W, enemy: W, threat: 0 });
 const option: OpOption = { id: 1, kind: 'single', entry: { x: 0, z: 1000 }, axis: [{ x: -100, z: 1000 }, { x: 900, z: 1000 }], ground: { x: 300, z: 1000 }, enemy: KNOWN, worth: 1, forward: true };
 
-const start = () => {
+const start = (o: OpOption = option) => {
   const groups = Array.from({ length: 24 }, (_, i) => grp(i + 1, 200 + (i * 1700) / 24));
   const m = newPlanMemory();
   const w = handWorld();
-  const c = { now: 0, known: KNOWN, ahead: {} as Record<number, { own: number; foe: number }> };
+  const c = { now: 0, known: KNOWN, there: 0, ahead: {} as Record<number, { own: number; foe: number }> };
   const look = () => {
     c.now += 1;
-    const inp: PlanInput = { owner: 0, now: c.now, groups, stretches: [0, 1, 2, 3, 4].map(stretch), options: [option], worth: () => W, frontage: () => 200, opAxis: { id: 1, enemy: c.known }, ahead: (g) => c.ahead[g.id] ?? null };
+    const inp: PlanInput = { owner: 0, now: c.now, groups, stretches: [0, 1, 2, 3, 4].map(stretch), options: [o], worth: () => W, frontage: () => 200, opAxis: { id: 1, enemy: c.known, there: c.there }, ahead: (g) => c.ahead[g.id] ?? null };
     return planAndTell(w, inp, m);
   };
   const row = (r: string): BattleGroup[] => groups.filter((g) => (m.given[g.id] ?? '').startsWith(r));
@@ -64,6 +64,43 @@ describe('an effort is judged by who assaults', () => {
     s.c.known = KNOWN + 1;
     s.look();
     expect(s.m.op?.option.id).toBe(1);
+    expect(s.m.op?.again ?? 0).toBe(0);
+  });
+});
+
+describe('an effort through its entry, a part of it done and the rest pinned', () => {
+  /** Through: its ground is the objective, which is still his. Two are pinned, the others report it taken. */
+  const held = (there: number) => {
+    const s = start({ ...option, forward: false });
+    s.set(s.row('attack:'), 'done', 'reason.group.taken');
+    s.look();
+    expect(s.m.op?.through).toBe(true);
+    s.look();
+    s.c.there = there;
+    const report = (): void => {
+      const all = [...s.row('attack:'), ...s.row('feed:')];
+      s.set(all.slice(0, 2), 'blocked', 'reason.group.pinned');
+      s.set(all.slice(2), 'done', 'reason.group.taken');
+    };
+    report();
+    return { ...s, report };
+  };
+  it('he stands on the objective: what was reported taken carries nothing. It goes once more together, and then it ends', () => {
+    const s = held(200);
+    const op = s.m.op;
+    // (first who stands behind it is fed in; they too come to a stand)
+    s.look();
+    s.report(); s.look();
+    expect(s.m.op).toBe(op);
+    expect(s.m.op?.again).toBe(1);
+    for (let k = 0; k < 4 && s.m.op === op; k++) { s.report(); s.look(); }
+    expect(s.m.ended?.map((e) => e.reason)).toEqual(['stopped']);
+  });
+  it('nobody of his on it: they are taking it, and the effort lasts', () => {
+    const s = held(0);
+    const op = s.m.op;
+    for (let k = 0; k < 6; k++) { s.report(); s.look(); }
+    expect(s.m.op).toBe(op);
     expect(s.m.op?.again ?? 0).toBe(0);
   });
 });
