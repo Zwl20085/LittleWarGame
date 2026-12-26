@@ -163,8 +163,6 @@ export function routesOf(f: Faction): Route[] {
   } else {
     arm(1, o.axis, o.entry);
     arm(2, o.axis2, o.entry2);
-    // (one arm is held: the other goes on from the junction to meet it)
-    if (op.meet) arm(4, [o.axis[o.axis.length - 1], op.meet.at], undefined);
   }
   const grid = (p: V2): V2 => ({ x: Math.round(p.x / PART_GRID_M) * PART_GRID_M, z: Math.round(p.z / PART_GRID_M) * PART_GRID_M });
   for (const g of f.groups?.list ?? []) {
@@ -177,7 +175,7 @@ export function routesOf(f: Faction): Route[] {
     if (!part) continue;
     const mid = { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 };
     let to = mid;
-    if (o.kind === 'envelop' && op.phase !== 'sealed' && part !== 'shoulder' && !op.meet) {
+    if (o.kind === 'envelop' && op.phase !== 'sealed' && part !== 'shoulder') {
       // (a group of a pincer's arm goes round by its arm: its arrow leads to the break-in, and from there the broad one tells
       // the way; a straight arrow to the junction would run through the middle of the enemy)
       const second = key.split(':')[2] === '1';

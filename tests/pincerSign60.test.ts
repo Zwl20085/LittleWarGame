@@ -21,7 +21,7 @@ describe('the player is told of the HQ\'s pincer on the map', () => {
     for (const k of ['ready', 'closing', 'sealed']) expect(t(`op.pincer.${k}`)).not.toContain('op.pincer');
   });
 
-  it('its ink: the two arms become one ring when the pocket is closed; a held arm is met by the other', () => {
+  it('its ink: the two arms become one ring when the pocket is closed', () => {
     const shape = (op: object): string => {
       const a = new OpArrows(() => 0);
       a.sync({ factions: [side(op)], terrain: { def: { towns: [] } } } as unknown as World, 0, false, true);
@@ -34,7 +34,6 @@ describe('the player is told of the HQ\'s pincer on the map', () => {
     };
     const arms = shape({ option, phase: 'assault' });
     expect(shape({ option, phase: 'sealed' })).not.toBe(arms);
-    expect(shape({ option, phase: 'assault', meet: { arm: 0, at: { x: 500, z: 1500 } } })).not.toBe(arms);
   });
 
   it('a group of an arm points at its arm\'s break-in, not through the enemy to the junction; past the break-in the broad arrow tells the way', () => {

@@ -40,7 +40,7 @@
 |---|---|
 | `sectors`、`sectorLine`、`sectorContact` | 切防线、接触线、每段由谁站住（`lookSectors`）；只看，不派兵 |
 | `defence`、`defenceTable`、`knownFoes` | 威胁的识别：由看见、死亡、离开、位置看清而无人这几件事开始和结束，没有时间常数 |
-| `sectorAxis`、`envelop`、`neck` | 路线能否走通、合围的几何与价格（`planEnvelop`、`trappedIn`）、颈部与两肩 |
+| `sectorAxis`、`envelop`、`neck` | 路线能否走通、圈内有谁（`trappedIn`；钳形的形状在 `groups/pincer.ts`）、颈部与两肩 |
 | `directive`、`doctrineai`、`doctrines` | 选立场的规则和四种学说的数值（第 8 节） |
 | `behavior` | 玩家直接下令的单位、受伤后撤的判断、补给卡车 |
 | `structures`、`fortplans`、`drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 工事的规则、布置、施工顺序；派哪个工兵由 `groupWorks` 决定 |

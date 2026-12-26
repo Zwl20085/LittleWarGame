@@ -154,12 +154,16 @@ describe('an operation always has an end', () => {
     expect(m.ended!.map((e) => e.reason)).toEqual(['outweighed']);
   });
   it('… both arms stopped: once more together, then it ends', () => {
-    const { m, look, arms, of } = begin();
+    const { m, look, groups } = begin();
     look(2);
-    const stop = (t: number): void => { for (const id of arms.flat()) Object.assign(of(id), { state: 'blocked', reason: 'reason.group.outmatched', stateAt: t }); };
-    for (let t = 3; t < 40 && m.op; t++) { if (t % 6 === 3) stop(t); look(t); }
-    expect(m.op).toBeNull();
-    expect(m.ended![0].reason).toBe('stopped');
+    // (who is fed in from behind is stopped with them)
+    const stop = (t: number): void => { for (const g of groups) if (/^(attack|feed):9:/.test(m.given[g.id] ?? '')) Object.assign(g, { state: 'blocked', reason: 'reason.group.outmatched', stateAt: t }); };
+    const sent = m.op!.option.enemy * 2 * FORCE.minRatio;
+    let t = 3;
+    for (; t < 40 && !m.ended?.length; t++) { if (t % 6 === 3) stop(t); look(t); }
+    expect(m.ended!.map((e) => e.reason)).toEqual(['stopped']);
+    // (begun again, as any effort, only with more than was stopped)
+    if (m.op) { expect(m.op.since).toBe(t - 1); expect(m.op.force).toBeGreaterThan(sent); }
   });
   it('… an arm lost before the go does not leave the other waiting for ever', () => {
     const groups = line(7, 34);

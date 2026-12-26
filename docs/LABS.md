@@ -196,17 +196,12 @@ on a busy machine): `node scripts/lab/trace/plans.mjs [--seed 7] [--until 600] [
 side's plan does and why it has no operation, and saves the plan's inputs; `--replay FILE [--why] [--account] [--churn]` runs
 the force plan over the saved inputs in seconds, so a change of the plan is judged on the same inputs.
 
-**The prepared front on Two Wings Plain** (`scripts/lab/trace/wings.ts`, not a lab scenario: 80 to 140 s of CPU for
-420 to 600 s of game): two armies along the formed line of the map `two_wings`, one side `--ratio` times the other,
-both in battle groups under their own HQ, nothing ordered, nothing produced. It answers whether the
-force plan OFFERS an envelopment on ground made for one, chooses it, and what becomes of the arms and of the defender:
-`node scripts/lab/trace/wings.mjs [--ratio 2] [--until 600] [--every 20] [--seed 0] [--strong 0] [--settle 60] [--probe]`
-`[--noguns] [--march S] [--bold X] [--only]`. `--settle S`: both sides under `defend` first, so that the first operation
-is chosen on a formed line. `--probe`: ask the envelopment's planner at every sample, also while an operation is under
-way (the force plan does not). The last lines give the operations begun, how often the planner was asked, the first
-time of each step (arm goes, past its break-in, at the junction, sealed) and how each operation ended.
-`BODY`: every fighting unit that was ever inside the ring, by its true place: lost inside, got out alive (each before and
-after the seal), still inside, ever cut off. Whether a ring is closed is asked by `src/sim/groups/pocketClosed.ts`.
+**A piece of the line cut out** (`scripts/lab/trace/salient.ts`, not a lab scenario: about a minute of CPU for 600 s of game): East holds a line
+of about four battle groups, `--share` of them in a salient round a town; West has `--ratio` times as many. Both form first (`--settle` s under
+`defend`), then West alone is told to advance; nothing is produced.
+`node scripts/lab/trace/salient.mjs [--ratio 2] [--seed 0] [--until 600] [--settle 60] [--share 0.4] [--nopincer] [--every 60] [--groups]`.
+`RING`: each pincer, whether and when it shut, how many were ever inside and were destroyed inside. `END`: single efforts and pincers begun, shut,
+losses of both sides, the share of the ground nearer to one of ours than to one of his. `--nopincer`: single efforts alone, the control.
 
 ### Family "breakthrough": the local breakthrough drill
 
@@ -381,7 +376,7 @@ Six generated maps (seeds 3, 5, 7, 11, 13, 17), 600 s, 4 sides, new command stru
 | off | 381 | 617 | 709 | 752 | 801 | 82 |
 
 Equal, so the default is **off**. A slower opening, seen with two seeds, does not hold over six. Two sides, same seeds: 394 on, 373 off at
-200 s; 359 on, 337 off at 600 s. What rides either way: fresh units from the capital, a group on the player's order, the closing arm of an envelopment (`PlanMemory.riders`).
+200 s; 359 on, 337 off at 600 s. What rides either way: fresh units from the capital, a group on the player's order.
 
 ### Result: where the losses of the new structure are missing (6.0 battle groups)
 

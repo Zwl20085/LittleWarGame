@@ -452,6 +452,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
 - **The reserve takes the rest, steadily (`HQ_OPS.restHoldS`, ships 0 = off: no new anti-churn rules, ARCHITECTURE_6.md).** Whether a reserve takes the rest of its front's
   free force is decided anew only after that long: it follows the fronts' leave to attack, which changes with
   every operation, and 39 squads joined and 39 left the reserves per 40 s of the war, each with a new place.
+- (Replaced: the HQ now cuts one or two battle groups out of the line, `groups/pincer.ts`, ARCHITECTURE_6 3.2. What follows is the first version, kept as history.)
 - **The grand envelopment (`envelop.ts`, table `ENVELOP`, first version; off with `BOLD.on` off).** Its own operation
   class (`AxisOp.kind 'envelop'`), tried before the pincer when the side is `atTotal` 1.8 x its strongest enemy: two
   entries `minApartM` 700 to `maxApartM` 6,000 m apart on one line, a junction behind the stretch between them
