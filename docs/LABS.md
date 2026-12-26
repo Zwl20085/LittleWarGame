@@ -582,9 +582,15 @@ so that the supply spend measured is use and not filling); `economy-supply` is 1
 ## Battle pack: whole wars on another computer
 
 `npm run battlepack -- [OUT.mjs]` (`scripts/battlepack/`) bundles the sim, its data tables and a runner into ONE file of about 1.2 MB that needs
-only Node.js 20 or newer. Whoever has a faster computer runs `node littlewar-battles.mjs` (options `--minutes 30`, `--jobs N`, `--quick`: three
-wars of 5 minutes) and sends back the one file it writes, `littlewar-result-<date>.json.gz`; it is rewritten after every war, so an early stop
-loses only the wars under way. The first war runs alone: its tick times measure that computer.
+only Node.js 20 or newer; with `--zip` it makes the folder and the zip for the owner's computer, with a `run.bat` to double-click. Options of the
+runner: `--pack long` (13 wars of 10 to 60 minutes, the default) or `short`, `--jobs N`, `--scale 0.1` (a tenth of the length, to try the pack out). It
+writes one file, `littlewar-result-<build>.json.gz`, anew after every war; started again it goes on with the wars that are missing. The
+first war of the long pack runs alone: its tick times measure that computer. `node scripts/battlepack/check.mjs FILE` says what to look at first and fails on
+faults; `read.mjs FILE OUTDIR` writes each war out in full.
+
+BEFORE A COMMIT THAT TOUCHES THE COMMAND: `npm run battlepack -- /tmp/b.mjs && node /tmp/b.mjs --pack short`, then `check.mjs` on the file. It fails when a
+side begins more than 5 attacks within 60 s, or the same one more than 3 times, or the same one again at once when it has ended.
+
 Kept per war (`war.ts`): a row a side every 15 s (population, money, army against plan, reasons of the production, tasks and states of the battle
 groups, units stuck on the way, near the capital, finished units not yet out), events (places, attacks begun and ended with the reason, pacts,
-sides out), tick times per minute, the war record (who killed whom), the end state's hash. Processor name, cores and memory are kept too; no names and no paths.
+sides out), every attack with both sides' worth and its end, raids, named anti-tank guns, groups that stand still on an errand (`watch.ts`), tick times per minute, the war record (who killed whom), the end state's hash. Processor name, cores and memory are kept too; no names and no paths.

@@ -1,14 +1,14 @@
 import { fork } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { buildGameData } from '../../src/data/loader';
 import { playWar, type Job } from './war';
 
 /**
  * THE BATTLE PACK: whole wars without a picture on somebody else's computer, one file back (docs/LABS.md). `pack.mjs` bundles this
- * with the data tables into ONE file that needs nothing but Node.js 20 or newer: node littlewar-battles.mjs [--minutes 30] [--jobs N] [--quick]
+ * with the data tables into ONE file that needs nothing but Node.js 20 or newer: node littlewar-battles.mjs [--pack long|short] [--jobs N] [--scale 0.1: a tenth of the length]
  * Nothing goes over the network. The result holds the wars, the processor's name, its cores and memory; no names, no paths.
  */
 declare const UNITS_CSV: string;
@@ -20,6 +20,33 @@ const num = (k: string, d: number): number => { const i = process.argv.indexOf(`
 const clock = (): number => performance.now();
 type Said = { at: number } | { war: unknown };
 
+const MIN = 60;
+const PACKS: Readonly<Record<string, readonly Job[]>> = {
+  /** Before a release, on the owner's computer: every number of sides, open and in fog, on the maps by hand and generated ones. The longest first. */
+  long: [
+    { id: '4方-单独测速', config: { factions: 4, seed: 5 }, untilS: 10 * MIN },
+    { id: '4方-种子7', config: { factions: 4, seed: 7 }, untilS: 60 * MIN },
+    { id: '4方-迷雾-种子11', config: { factions: 4, seed: 11, infoMode: 'fog' }, untilS: 60 * MIN },
+    { id: '4方-固定地图-种子3', config: { factions: 4, seed: 3, mapId: 'four_cities' }, untilS: 45 * MIN },
+    { id: '2v2-种子7', config: { factions: 4, teams: '2v2', seed: 7 }, untilS: 45 * MIN },
+    { id: '2v2-迷雾-种子13', config: { factions: 4, teams: '2v2', seed: 13, infoMode: 'fog' }, untilS: 45 * MIN },
+    { id: '3方-种子9', config: { factions: 3, seed: 9 }, untilS: 45 * MIN },
+    { id: '3方-迷雾-种子21', config: { factions: 3, seed: 21, infoMode: 'fog' }, untilS: 45 * MIN },
+    { id: '1v1-种子3', config: { factions: 2, seed: 3 }, untilS: 45 * MIN },
+    { id: '1v1-种子7', config: { factions: 2, seed: 7 }, untilS: 45 * MIN },
+    { id: '1v1-迷雾-种子9', config: { factions: 2, seed: 9, infoMode: 'fog' }, untilS: 45 * MIN },
+    { id: '1v1-双翼-种子5', config: { factions: 2, seed: 5, mapId: 'two_wings' }, untilS: 45 * MIN },
+    { id: '1v1-灰石镇-迷雾-种子11', config: { factions: 2, seed: 11, mapId: 'greystone_pinecreek', infoMode: 'fog' }, untilS: 30 * MIN },
+  ],
+  /** Before a commit that touches the command: three short wars (check.mjs), and one with room for raids. */
+  short: [
+    { id: '1v1-two_wings-5', config: { factions: 2, seed: 5, mapId: 'two_wings' }, untilS: 600 },
+    { id: '1v1-greystone-7', config: { factions: 2, seed: 7, mapId: 'greystone_pinecreek' }, untilS: 480 },
+    { id: '1v1-greystone-8', config: { factions: 2, seed: 8, mapId: 'greystone_pinecreek' }, untilS: 480 },
+    { id: '4-four_cities-7', config: { factions: 4, seed: 7, mapId: 'four_cities' }, untilS: 300 },
+  ],
+};
+
 if (process.send) {
   process.once('message', (job: Job) => {
     const war = playWar(buildGameData(UNITS_CSV, WEAPONS_CSV, RULES_JSON), job, clock, (s) => process.send!({ at: s } satisfies Said));
@@ -28,33 +55,27 @@ if (process.send) {
 } else void main();
 
 async function main(): Promise<void> {
-  const quick = process.argv.includes('--quick');
-  const minutes = num('minutes', quick ? 5 : 30);
+  const at = process.argv.indexOf('--pack');
+  const pack = at >= 0 ? process.argv[at + 1] : 'long';
   const cores = availableParallelism();
-  const lanes = Math.max(1, num('jobs', Math.max(1, Math.min(4, Math.floor(cores / 2) - 1))));
-  if (!(minutes > 0) || !Number.isFinite(lanes)) { console.log('参数不对：--minutes 和 --jobs 后面要跟正数'); process.exitCode = 1; return; }
-  const untilS = minutes * 60;
-  // The first war runs alone: its tick times are the measure of this computer.
-  const alone: Job = { id: '4方-单独测速', config: { factions: 4, seed: 5 }, untilS: Math.min(600, untilS) };
-  const rest: Job[] = quick
-    ? [{ id: '1v1-种子7', config: { factions: 2, seed: 7 }, untilS }, { id: '2v2-种子7', config: { factions: 4, teams: '2v2', seed: 7 }, untilS }, { id: '4方-种子7', config: { factions: 4, seed: 7 }, untilS }]
-    : [
-      { id: '4方-种子7', config: { factions: 4, seed: 7 }, untilS },
-      { id: '4方-迷雾-种子11', config: { factions: 4, seed: 11, infoMode: 'fog' }, untilS },
-      { id: '2v2-种子7', config: { factions: 4, teams: '2v2', seed: 7 }, untilS },
-      { id: '4方-种子3', config: { factions: 4, seed: 3 }, untilS },
-      { id: '1v1-种子7', config: { factions: 2, seed: 7 }, untilS },
-      { id: '1v1-迷雾-种子3', config: { factions: 2, seed: 3, infoMode: 'fog' }, untilS },
-      { id: '1v1-固定地图-种子11', config: { factions: 2, seed: 11, mapId: 'greystone_pinecreek' }, untilS },
-    ];
-  const jobs = [alone, ...rest];
-  const wars: unknown[] = [];
-  const failed: string[] = [];
+  const lanes = Math.max(1, num('jobs', Math.max(1, Math.min(6, Math.floor(cores / 2) - 1))));
+  const scale = num('scale', 1);
+  if (!PACKS[pack] || !(scale > 0) || !Number.isFinite(lanes)) { console.log(`参数不对：--pack 是 ${Object.keys(PACKS).join(' / ')} 之一，--jobs 和 --scale 后面要跟正数`); process.exitCode = 1; return; }
+  // (the first war of the long pack runs alone: its tick times are the measure of this computer)
+  const jobs = PACKS[pack].map((j) => ({ ...j, untilS: Math.max(10, Math.round(j.untilS * scale)) }));
   const begun = new Date();
-  const p2 = (n: number): string => String(n).padStart(2, '0');
-  const file = `littlewar-result-${begun.getFullYear()}${p2(begun.getMonth() + 1)}${p2(begun.getDate())}-${p2(begun.getHours())}${p2(begun.getMinutes())}.json.gz`;
+  // ONE FILE, named after the build: started again after a stop it goes on with what is missing.
+  const file = `littlewar-result-${BUILD}${pack === 'long' ? '' : `-${pack}`}.json.gz`;
+  type War = { id: string; untilS: number; wallS: number; speed: number; error: string; endS: number };
+  let wars: War[] = [];
+  if (existsSync(file)) try {
+    const old = JSON.parse(gunzipSync(readFileSync(file)).toString()) as { build: string; wars: War[] };
+    if (old.build === BUILD) wars = old.wars.filter((w) => jobs.some((j) => j.id === w.id && j.untilS === w.untilS));
+  } catch { /* (cut off while it was written: begun anew) */ }
+  const failed: string[] = [];
   const save = (): void => {
-    writeFileSync(file, gzipSync(JSON.stringify({ v: 1, build: BUILD, node: process.version, os: process.platform, cpu: cpus()[0]?.model ?? '?', cores, memGB: Math.round(totalmem() / 2 ** 30), lanes, planned: jobs.map((j) => j.id), failed, wars })));
+    writeFileSync(`${file}.part`, gzipSync(JSON.stringify({ v: 2, build: BUILD, node: process.version, os: process.platform, cpu: cpus()[0]?.model ?? '?', cores, memGB: Math.round(totalmem() / 2 ** 30), lanes, planned: jobs.map((j) => j.id), failed, wars })));
+    renameSync(`${file}.part`, file);
   };
   const self = fileURLToPath(import.meta.url);
   const now = new Map<string, string>();
@@ -71,8 +92,8 @@ async function main(): Promise<void> {
     child.on('message', (x: Said) => {
       if ('at' in x) { now.set(job.id, `${Math.floor((100 * x.at) / job.untilS)}%`); show(); return; }
       got = true;
-      wars.push(x.war);
-      const o = x.war as { wallS: number; speed: number; error: string; endS: number };
+      const o = x.war as War;
+      wars.push(o);
       line(`完成：${job.id}，对局 ${Math.round(o.endS / 60)} 分钟，用时 ${Math.round(o.wallS)} 秒，相当于 ${o.speed} 倍速${o.error ? '（中途出错，错误已写进文件）' : ''}`);
       save();
     });
@@ -84,10 +105,10 @@ async function main(): Promise<void> {
     });
     child.send(job);
   });
-  console.log(`Little War 无画面对战：共 ${jobs.length} 局，每局 ${minutes} 分钟，先单独跑 1 局测速，再同时跑 ${lanes} 局。`);
-  console.log(`结果文件：${file}（每打完一局就更新，随时可以按 Ctrl+C 停，已完成的都在里面）\n`);
-  await run(alone);
-  const queue = [...rest];
+  const queue = jobs.filter((j) => !wars.some((w) => w.id === j.id));
+  console.log(`Little War 无画面对战：共 ${jobs.length} 局${wars.length ? `，已完成 ${wars.length} 局，接着跑其余的` : ''}。同时跑 ${lanes} 局。`);
+  console.log('随时可以关掉窗口或按 Ctrl+C 停，已打完的都保存着，再次运行会接着跑。\n');
+  if (pack === 'long' && queue[0]?.id === jobs[0].id) await run(queue.shift()!);
   await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => { for (let j = queue.shift(); j; j = queue.shift()) await run(j); }));
   save();
   line(`\n全部结束，用时 ${Math.round((Date.now() - begun.getTime()) / 60000)} 分钟。请把这个文件发回来：${file}`);
