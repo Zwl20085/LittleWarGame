@@ -77,9 +77,26 @@ export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlo
     if (forestConcealed(world, u.pos, t)) return 'NO_LOS';
     // Pillbox embrasures do not cover its rear arc.
     if (garrisonBlind(u, t.pos)) return 'NO_LOS';
-    if (!sightLine(world, u, muzzleHeight(u), t, centerHeight(t))) return 'NO_LOS';
+    if (!sightLine(world, u, muzzleHeight(u), t, centerHeight(t)) || (w.fireMode === 'direct_projectile' && !flightClear(world, u, t))) return 'NO_LOS';
   }
   return null;
+}
+
+/**
+ * Does a flat round of `u`, fired from `from`, get past the houses to `t`? A line of sight is looked at every 4 m
+ * (terrain.los), a round meets every wall: a gun that saw a tank past the corner of a house fired round after round into the corner.
+ */
+export function flightClear(world: World, u: Unit, t: Unit, from: V2 = u.pos): boolean {
+  const d = dist(from, t.pos);
+  const y0 = world.terrain.heightAt(from.x, from.z) + muzzleHeight(u);
+  const y1 = t.y + centerHeight(t);
+  for (let s = u.def.kind === 'vehicle' ? 3 : 1; s < d - hitRadius(t); s++) {
+    const x = from.x + ((t.pos.x - from.x) * s) / d;
+    const z = from.z + ((t.pos.z - from.z) * s) / d;
+    const b = world.terrain.buildingH(x, z);
+    if (b > 0 && y0 + ((y1 - y0) * s) / d <= world.terrain.heightAt(x, z) + b) return false;
+  }
+  return true;
 }
 
 function recentlySeen(world: World, f: number, id: number): boolean {

@@ -93,7 +93,7 @@ const zh: Dict = {
   'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.routing': '溃退中', 'status.retreat': '撤退中',
   'status.recovering': '休整补员', 'status.withdraw': '撤收', 'status.suppressed': '被压制，伏低', 'status.takingCover': '遭炮击，进屋隐蔽',
   // 5.1 unit tactics (tactics*.ts)
-  'status.toCover': '接敌，进入隐蔽', 'status.engagingFromCover': '依托掩体射击', 'status.bounding': '交替跃进', 'status.dispersing': '疏散出弹着区', 'status.displacing': '遭炮击，转移阵地', 'status.tankAlert': '敌坦克，隐蔽待机', 'status.holdFire': '隐蔽待射', 'status.standoff': '停车远射', 'status.awaitInfantry': '等待步兵掩护', 'status.fallingBackBound': '逐段后撤', 'status.regrouping': '溃退后收拢',
+  'status.toCover': '接敌，进入隐蔽', 'status.engagingFromCover': '依托掩体射击', 'status.bounding': '交替跃进', 'status.dispersing': '疏散出弹着区', 'status.displacing': '遭炮击，转移阵地', 'status.tankAlert': '敌坦克，隐蔽待机', 'status.holdFire': '隐蔽待射', 'status.huntsTank': '出击打坦克', 'status.standoff': '停车远射', 'status.awaitInfantry': '等待步兵掩护', 'status.fallingBackBound': '逐段后撤', 'status.regrouping': '溃退后收拢',
   'status.engaging': '交战中', 'status.holding': '据守', 'status.advancing': '推进中',
   'status.firing': '射击', 'status.positioning': '转移阵位', 'status.covering': '架设警戒', 'status.settingUp': '架设中',
   'status.buildingPillbox': '修筑炮楼', 'status.buildingBunker': '修筑堡垒', 'status.garrisoned': '据守工事', 'status.enteringStructure': '进入工事驻防',
@@ -253,7 +253,7 @@ const en: Dict = {
   'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
   'status.recovering': 'Refitting', 'status.withdraw': 'Withdrawing', 'status.suppressed': 'Suppressed — going to ground', 'status.takingCover': 'Shelled — taking cover in a building',
   // 5.1 unit tactics (tactics*.ts)
-  'status.toCover': 'In contact — moving to cover', 'status.engagingFromCover': 'Firing from cover', 'status.bounding': 'Bounding cover to cover', 'status.dispersing': 'Dispersing out of the shelling', 'status.displacing': 'Shelled — displacing', 'status.tankAlert': 'Enemy tank — waiting in cover', 'status.holdFire': 'Holding fire, concealed', 'status.standoff': 'Halted, firing at range', 'status.awaitInfantry': 'Waiting for infantry support', 'status.fallingBackBound': 'Falling back by bounds', 'status.regrouping': 'Regrouping after a rout',
+  'status.toCover': 'In contact — moving to cover', 'status.engagingFromCover': 'Firing from cover', 'status.bounding': 'Bounding cover to cover', 'status.dispersing': 'Dispersing out of the shelling', 'status.displacing': 'Shelled — displacing', 'status.tankAlert': 'Enemy tank — waiting in cover', 'status.holdFire': 'Holding fire, concealed', 'status.huntsTank': 'Going after a tank', 'status.standoff': 'Halted, firing at range', 'status.awaitInfantry': 'Waiting for infantry support', 'status.fallingBackBound': 'Falling back by bounds', 'status.regrouping': 'Regrouping after a rout',
   'status.engaging': 'Engaging', 'status.holding': 'Holding', 'status.advancing': 'Advancing',
   'status.firing': 'Firing', 'status.positioning': 'Repositioning', 'status.covering': 'Deployed, covering', 'status.settingUp': 'Deploying',
   'status.buildingPillbox': 'Building a pillbox', 'status.buildingBunker': 'Building a bunker', 'status.garrisoned': 'Manning a strongpoint', 'status.enteringStructure': 'Moving into a strongpoint',

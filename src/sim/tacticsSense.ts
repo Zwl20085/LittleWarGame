@@ -1,5 +1,5 @@
 import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
-import { enemyDistance } from './frontai';
+import { contactDistance } from './frontai';
 import { rocketReady } from './rounds';
 import { yields } from './routTactics';
 import { hostileMask } from './spatial';
@@ -65,7 +65,7 @@ export function sense(world: World, u: Unit): Sense {
   S.threat.x = u.pos.x;
   S.threat.z = u.pos.z;
   // Far behind the line (the faction's enemy-distance grid; absent before the first front pass): nothing to sense.
-  if (!S.underFire && world.frontInfo[u.owner] && enemyDistance(world, u.owner, u.pos) > TACTICS.senseR + TACTICS.senseGridSlackM) return S;
+  if (!S.underFire && world.frontInfo[u.owner] && contactDistance(world, u.owner, u.pos) > TACTICS.senseR + TACTICS.senseGridSlackM) return S;
   const myRange = u.primary?.range ?? 0;
   let sx = 0;
   let sz = 0;

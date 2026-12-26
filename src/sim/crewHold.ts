@@ -1,5 +1,5 @@
 import { friendInLane } from './lineOfFire';
-import { centerHeight, muzzleHeight } from './combat';
+import { centerHeight, flightClear, muzzleHeight } from './combat';
 import { sightLine } from './buildings';
 import { hostileMask } from './spatial';
 import { burstsNear } from './tacticsFire';
@@ -74,7 +74,7 @@ function foes(world: World, u: Unit, r: number, at: V2 = u.pos): Unit[] {
   return FOES.sort((a, b) => dist(a.pos, at) - dist(b.pos, at) || a.id - b.id);
 }
 
-const sees = (world: World, u: Unit, t: Unit): boolean => !forestConcealed(world, u.pos, t) && sightLine(world, u, muzzleHeight(u), t, centerHeight(t));
+const sees = (world: World, u: Unit, t: Unit): boolean => !forestConcealed(world, u.pos, t) && sightLine(world, u, muzzleHeight(u), t, centerHeight(t)) && (u.primary?.fireMode !== 'direct_projectile' || flightClear(world, u, t));
 
 /** The target of a crew that is not set up: the one it picked when it sees it from here, else the nearest enemy it does see; null: nobody to set up for. */
 export function sightedTarget(world: World, u: Unit, t: Unit | null): Unit | null {
@@ -130,7 +130,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
     for (const e of near) {
       const d = dist(p, e.pos);
       if (d < closest) { score = 0; break; }
-      if (d <= range * CREW_HOLD.spotInK && !friendInLane(world, u, e, p) && !forestConcealed(world, p, e) && world.terrain.los(p.x, y, p.z, e.pos.x, e.y + centerHeight(e), e.pos.z)) score += armoured(e) ? 2 : 1;
+      if (d <= range * CREW_HOLD.spotInK && !friendInLane(world, u, e, p) && !forestConcealed(world, p, e) && world.terrain.los(p.x, y, p.z, e.pos.x, e.y + centerHeight(e), e.pos.z) && (u.primary?.fireMode !== 'direct_projectile' || flightClear(world, u, e, p))) score += armoured(e) ? 2 : 1;
     }
     if (score > 0 && score - r / 60 > bs) { bs = score - r / 60; best = p; }
   }

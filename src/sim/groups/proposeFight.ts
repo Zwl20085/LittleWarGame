@@ -11,12 +11,15 @@ import { housedIn, leaveHouse } from '../shelter';
 import { bestPosition } from '../squadPosition';
 import { REFLEX } from '../squadTable';
 import { claimSpot, inOpen } from '../tacticsCover';
+import { armoured } from '../tacticsSense';
 import { atHoldsFire, movesUp, standoff } from '../tacticsThreat';
+import type { Unit } from '../types';
 import { dist } from '../vec';
 import { asked } from './ask';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
+import { hunt } from './tankHunters';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
 
 /** The fight, by arm. A body on the march fights only when it is shot at. */
@@ -64,13 +67,18 @@ const stand: Proposer = {
   over: (c) => c.target === null && !c.hit,
 };
 
+/** An anti-tank gun on its way to another place has a tank in its sights: that is what it is for, and pushed past it by hand it is lost. */
+const meetsTank = (c: Ctx, t: Unit | null): boolean =>
+  c.u.def.id === 'at_gun' && c.task?.purpose === 'move' && !c.crossing && !c.u.mounted && (t ? armoured(t) : c.sn.tank !== null && holdsGun(c.world, c.u));
+
 /** Machine gun, anti-tank gun: it sets up for what it sees and stays on the gun. Whether it holds its fire is asked anew each time. */
 const crew: Proposer = {
   by: 'fight.crew', kind: 'fight', live: true,
   propose: (c) => {
     const { world, u, sn } = c;
-    if (!isCrew(u) || !mayFight(c)) return null;
+    if (!isCrew(u)) return null;
     const t = sightedTarget(world, u, c.target);
+    if (!mayFight(c) && !meetsTank(c, t)) return null;
     if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
     noteTarget(world, u);
     const waits = (atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire));
@@ -122,4 +130,4 @@ const tank: Proposer = {
   },
 };
 
-export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank];
+export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank, hunt];

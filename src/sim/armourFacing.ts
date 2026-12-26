@@ -1,7 +1,7 @@
 import type { UnitDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { armorFacing, armorValue, penetrationProbability, type ArmorFacing } from './formulas';
-import { enemyDistance } from './frontai';
+import { contactDistance } from './frontai';
 import { ROUNDS_AB } from './rounds';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
@@ -238,7 +238,7 @@ export function faceDanger(world: World, u: Unit): boolean {
     return true;
   }
   // Far behind the line (as tacticsSense.sense): nothing to weigh.
-  if (world.frontInfo[u.owner] && enemyDistance(world, u.owner, u.pos) > ARMOUR_FACING.dangerR + TACTICS.senseGridSlackM) return false;
+  if (world.frontInfo[u.owner] && contactDistance(world, u.owner, u.pos) > ARMOUR_FACING.dangerR + TACTICS.senseGridSlackM) return false;
   const ds = dangersTo(world, u);
   if (ds.length === 0) return false;
   const faced = pickThreat(u.def, u.pos, u.heading, ds, m?.id);

@@ -1,4 +1,4 @@
-import { enemyDistance } from './frontai';
+import { contactDistance } from './frontai';
 import { MARCH } from './formationTable';
 import { setMovePosture, type MovePosture } from './march';
 import { TACTICS_AB } from './tacticsTable';
@@ -28,7 +28,7 @@ export function applyPosture(u: Unit, sn: Sense): void {
  */
 export function marchIfSafe(world: World, u: Unit): void {
   if (!TACTICS_AB.on) return;
-  const safe = !!world.frontInfo[u.owner] && enemyDistance(world, u.owner, u.pos) > MARCH.contactRadiusM;
+  const safe = !!world.frontInfo[u.owner] && contactDistance(world, u.owner, u.pos) > MARCH.contactRadiusM;
   const p: MovePosture | undefined = safe ? 'march' : undefined;
   if (u.movePosture !== p) setMovePosture(u, p);
 }

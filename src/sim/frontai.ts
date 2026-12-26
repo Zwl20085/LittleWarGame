@@ -12,6 +12,8 @@ export interface FrontInfo {
   readonly cells: V2[];
   /** Metres to the nearest hostile-held cell, on a grid `ED_COARSE`× coarser than the field (2.0 perf). */
   readonly enemyDist: Float32Array;
+  /** The same to the nearest hostile-held cell OR known enemy unit; absent while no known enemy stands off his own ground. */
+  readonly contactDist?: Float32Array;
   readonly nx: number;
   readonly nz: number;
   readonly cell: number;
@@ -65,11 +67,23 @@ export function buildFrontInfoFor(world: World, field: FrontlineField, factionId
         } else if (o >= 0 && hostileTo[o] === 1) ed[crow + Math.floor(i / ED_COARSE)] = 0;
       }
     }
+    // An enemy who has broken in holds no ground yet: who is near HIM is in contact all the same.
+    let cd = ed;
+    if (f.alive) for (const e of world.aliveUnits) {
+      if (e.hp <= 0 || hostileTo[e.owner] !== 1) continue;
+      const k = Math.min(cnz - 1, Math.max(0, Math.floor(e.pos.z / (cell * ED_COARSE)))) * cnx + Math.min(cnx - 1, Math.max(0, Math.floor(e.pos.x / (cell * ED_COARSE))));
+      if (cd[k] === 0 || !world.knows(f.id, e)) continue;
+      if (cd === ed) cd = ed.slice();
+      cd[k] = 0;
+    }
     // Two-pass chamfer distance (3-4 weights) in coarse cell units, then metres.
     chamfer(ed, cnx, cnz);
     const cc = cell * ED_COARSE;
     for (let k = 0; k < ed.length; k++) ed[k] = Math.min(BIG, ed[k] * cc);
-    return { cells, enemyDist: ed, nx: cnx, nz: cnz, cell: cc };
+    if (cd === ed) return { cells, enemyDist: ed, nx: cnx, nz: cnz, cell: cc };
+    chamfer(cd, cnx, cnz);
+    for (let k = 0; k < cd.length; k++) cd[k] = Math.min(BIG, cd[k] * cc);
+    return { cells, enemyDist: ed, contactDist: cd, nx: cnx, nz: cnz, cell: cc };
   }
 }
 
@@ -136,12 +150,20 @@ function isFoe(world: World, f: number, o: number): boolean {
 }
 
 /** Distance (m) from p to hostile-held ground for faction f (Infinity-ish when no contact yet). */
-export function enemyDistance(world: World, f: number, p: V2): number {
-  const info = world.frontInfo[f];
+export const enemyDistance = (world: World, f: number, p: V2): number => read(world.frontInfo[f], p, false);
+
+/**
+ * Distance (m) from p to hostile-held ground or to the nearest known enemy unit: the question of whoever looks round for an
+ * enemy. (enemyDistance does not see a tank that has broken into a town: the ground there is still ours, and by it nobody
+ * within 300 m of the tank had an enemy to fire at.)
+ */
+export const contactDistance = (world: World, f: number, p: V2): number => read(world.frontInfo[f], p, true);
+
+function read(info: FrontInfo | undefined, p: V2, contact: boolean): number {
   if (!info) return 1e6;
   const i = Math.min(info.nx - 1, Math.max(0, Math.floor(p.x / info.cell)));
   const j = Math.min(info.nz - 1, Math.max(0, Math.floor(p.z / info.cell)));
-  return info.enemyDist[j * info.nx + i];
+  return ((contact && info.contactDist) || info.enemyDist)[j * info.nx + i];
 }
 
 /**

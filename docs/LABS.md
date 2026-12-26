@@ -460,6 +460,25 @@ scatter between seeds. Where the rest is (tree A, all units seen in range of a h
 a single unit on the move 16-17 %, a single vehicle 11 %. So a better post cannot give much more: the enemy in sight is mostly the one our
 own men are fighting.
 
+### Result: a lone tank in a defended capital (6.0)
+
+Case: the owner's war (four sides, fog, seed 11), t 1370-1566: tanks without foot in side 1's capital, the last one alone and never hit. With a tank
+in range the anti-tank guns there had 845 gun-seconds: about 300 pushed past it by hand, 200 set up without a line of sight, 80 on the way to a post, 50
+able to fire. On average 6.7 squads with a loaded launcher stood within 300 m of a tank, 0.16 within the launcher's reach.
+
+Scene: the same capital, the recorded defenders within 230 m, the tank told to stay where it stood at t 1490, 1510 and 1535 until 30 % of its
+strength is left (where a tank turns back by itself); 150 s.
+
+| | runs | down to 30 % within 60 s | within 150 s |
+|---|---|---|---|
+| before | 9 | 0 | 0 |
+| only: who is in contact (`contactDistance`) | 6 | 0 | 0 |
+| all but the hunt (`HUNT_AB.on` off) | 9 | 0 | 3 |
+| all | 12 | 7 (median 58 s) | 12 (slowest 146 s) |
+
+Not measured: a tank that drives on, one with foot beside it (left to the guns), a whole siege.
+The rules are in ARCHITECTURE_6 (突进来的单辆坦克); the test is `tests/loneTank60.test.ts`.
+
 ## The one long run
 
 `npm run release:check` is the only long run and is for the last check before a release. No lab
