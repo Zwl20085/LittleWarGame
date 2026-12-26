@@ -432,6 +432,65 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(d.g.state).toBe('spent');
   });
 
+  it('who has gathered has gathered: a few who break, rally or step out do not take the report back; most of them gone do', () => {
+    const s = scene({ infantry: 9 }, { x: 0, z: 0 });
+    attack(s, { go: false });
+    look(s); arrive(s); look(s);
+    expect([s.g.state, s.g.reason]).toEqual(['ready', 'reason.group.waitsGo']);
+    const all = [...s.ms.values()];
+    for (const m of all.slice(0, 4)) m.pos = { x: m.pos.x, z: m.pos.z + 160 };
+    look(s);
+    expect(s.g.state).toBe('ready');
+    s.g.task = { ...s.g.task!, revision: 2 };
+    look(s);
+    expect(s.g.state).toBe('ready');
+    for (const m of all.slice(4, 6)) m.pos = { x: m.pos.x, z: m.pos.z + 160 };
+    look(s);
+    expect(s.g.state).toBe('gathering');
+    // (and not by those four alone: it has to gather anew)
+    for (const m of all.slice(4, 6)) m.pos = { x: m.pos.x, z: m.pos.z - 160 };
+    look(s);
+    expect(s.g.state).toBe('gathering');
+  });
+
+  it("the player's attack that stopped for its losses goes on by itself when it is refilled and not the weaker, and says for what it waits", () => {
+    const stopped = (byPlayer: boolean): Scene => {
+      const d = scene({ infantry: 9, mg: 1 }, { x: -50, z: 0 });
+      attack(d, { go: true, byPlayer });
+      look(d);
+      for (const id of [...tasks(d)].filter(([, t]) => t.role === 'assault').map(([id]) => id).slice(0, 6)) { d.ms.delete(id); d.g.members = d.g.members.filter((m) => m !== id); }
+      look(d);
+      arrive(d);
+      look(d);
+      return d;
+    };
+    const refill = (d: Scene, n: number): void => {
+      const at = d.ms.get([...tasks(d)].find(([id]) => d.ms.get(id)!.cls === 'infantry')![0])!.pos;
+      for (let k = 0; k < n; k++) { const id = Math.max(...d.ms.keys()) + 1; d.ms.set(id, { ...[...d.ms.values()][0], id, pos: { ...at }, cls: 'infantry' }); d.g.members.push(id); }
+      look(d); arrive(d); look(d);
+    };
+    const p = stopped(true);
+    expect([p.g.state, p.g.reason, groupPhase(p.g)]).toEqual(['spent', 'reason.group.waitsMen', 'held']);
+    // (time alone changes nothing)
+    const r0 = revs(p);
+    for (let t = 1; t < 100; t++) { p.now.t = t; look(p); }
+    expect(revs(p)).toBe(r0);
+    // refilled, but more stands before it than it has: it waits and says so
+    p.enemy.push({ at: { x: 100, z: 0 }, value: 5000 });
+    refill(p, 6);
+    expect([p.g.state, p.g.reason, groupPhase(p.g)]).toEqual(['blocked', 'reason.group.waitsOdds', 'held']);
+    // he goes: it goes on, under the same order
+    const id = p.g.task!.id;
+    p.enemy.length = 0;
+    look(p);
+    expect([groupPhase(p.g), p.g.task!.id]).toEqual(['assault', id]);
+    expect([...tasks(p).values()].filter((t) => t.role === 'assault').length).toBeGreaterThanOrEqual(5);
+    // the plan's own group waits for the plan, however full it is
+    const q = stopped(false);
+    refill(q, 6);
+    expect([q.g.reason, groupPhase(q.g)]).toEqual(['reason.group.losses', 'held']);
+  });
+
   it('a saved game goes on where it stopped: plan and tasks are plain data on the group and the units', () => {
     const run = (saveAt: number): string => {
       let s = scene({ infantry: 9, mg: 2, at_gun: 1, mortar: 1 }, { x: -100, z: 0 });
@@ -752,6 +811,35 @@ describe('6.0 groupExec: an attacking group', () => {
     intruder = null;
     look(s);
     expect([...tasks(s).values()].filter((t) => t.purpose === 'take').length).toBe(0);
+  });
+
+  it('the enemy in the circle of a post draws the nearest squads in, also while the group is still on its way; they come back when he is gone', () => {
+    const s = scene({ infantry: 8, mg: 1 }, { x: -700, z: 0 });
+    const post = { x: 0, z: 0 };
+    s.view = { ...s.view, time: 0, member: s.view.member, sites: () => [{ pos: post, r: 60 }] };
+    s.g.task = task('hold', line(0, 200, 250));
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    const inside = (): number[] => [...tasks(s)].filter(([, t]) => t.purpose === 'take' && t.area.a.x === post.x && t.area.a.z === post.z).map(([id]) => id);
+    s.enemy.push({ at: { x: 10, z: 10 }, value: 200 });
+    look(s);
+    expect(inside()).toEqual([]); // (still 700 m off: the body goes there anyway)
+    for (const m of s.ms.values()) { m.pos = { x: m.pos.x + 550, z: m.pos.z }; m.contact = true; }
+    look(s);
+    expect(groupPhase(s.g)).toBe('march');
+    const who = inside();
+    expect(who.length).toBe(3); // (more than the 200 that stand there, no more than that)
+    const far = (id: number): number => Math.hypot(s.ms.get(id)!.pos.x, s.ms.get(id)!.pos.z);
+    for (const id of s.g.members) if (!who.includes(id) && s.ms.get(id)!.cls === 'infantry') expect(far(id)).toBeGreaterThanOrEqual(Math.max(...who.map(far)));
+    const r0 = revs(s);
+    look(s);
+    expect(revs(s)).toBe(r0);
+    s.enemy[0].value = 5000;
+    look(s);
+    expect(inside().length).toBe(4); // (never more than half)
+    s.enemy.length = 0;
+    look(s);
+    expect(inside()).toEqual([]);
   });
 
   it('a bent axis is followed leg by leg by the first echelon too; a lane is two deep and its second takes over', () => {

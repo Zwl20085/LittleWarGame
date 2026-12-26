@@ -5,17 +5,18 @@ import { drawRadius, placeById, placeContested, placeOwner, stockCap } from '../
 import type { Place } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import type { GameContext } from './context';
-import { h, setText } from './dom';
+import { h, PressGuard, setText } from './dom';
 import { natoSymbol } from './icons';
 import { t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
+import { OrderChips } from './orderChips';
 
 const FACILITIES = ['barracks', 'vehicle', 'support'] as const;
 
 /**
  * 2.2 town panel (V22_SPEC §4–5): click a capital / city / town on the map → its supply stock,
  * production queue and slots, economic buildings and build buttons. Its DOM is rebuilt only when
- * the structure changes (orders, buildings, affordability); bars and numbers update in place, so
+ * the structure changes (buildings, affordability, unlocks) and never while a pointer is down in it; the queue, bars and numbers update in place, so
  * a click is never lost to a rebuild between pointerdown and pointerup.
  */
 export class TownPanel {
@@ -24,10 +25,17 @@ export class TownPanel {
   private sig = '';
   private readonly live: { el: HTMLElement; read: () => string }[] = [];
   private readonly bars: { el: HTMLElement; read: () => number }[] = [];
+  private chips: OrderChips | null = null;
+  private readonly guard: PressGuard;
 
   constructor(private readonly ctx: GameContext) {
     this.el = h('div', { class: 'town panel paper-stack', role: 'dialog' });
     this.el.style.display = 'none';
+    this.guard = new PressGuard(this.el);
+  }
+
+  dispose(): void {
+    this.guard.dispose();
   }
 
   get open(): boolean {
@@ -75,10 +83,11 @@ export class TownPanel {
     }
     this.el.style.display = '';
     const sig = this.structureSig(p);
-    if (sig !== this.sig) {
+    if (sig !== this.sig && !this.guard.held) {
       this.sig = sig;
       this.build(p);
     }
+    this.chips?.refresh();
     for (const l of this.live) setText(l.el, l.read());
     for (const b of this.bars) b.el.style.transform = `scaleX(${Math.max(0, Math.min(1, b.read()))})`;
   }
@@ -90,11 +99,10 @@ export class TownPanel {
   private structureSig(p: Place): string {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
-    const orders = f ? f.orders.filter((o) => o.placeId === p.id).map((o) => o.id) : [];
-    const queued = f ? f.manualQueue.filter((q) => q.placeId === p.id).map((q) => q.unitId) : [];
+    const open = w.data.unitOrder.filter((id) => w.time >= w.data.units.get(id)!.unlockSeconds).length;
     const blds = buildingsAt(w, p.id).map((b) => `${b.id}${b.kind}${b.ruined ? 'x' : ''}${b.progress >= 1 ? 'd' : ''}`);
     const can = f && this.mine(p) ? ECON_KINDS.map((k) => canBuild(w, f, p, k) ?? 'ok') : [];
-    return JSON.stringify([p.id, placeOwner(w, p), placeContested(w, p), orders, queued, blds, can, this.ctx.playerId]);
+    return JSON.stringify([p.id, placeOwner(w, p), placeContested(w, p), open, blds, can, this.ctx.playerId]);
   }
 
   private build(p: Place): void {
@@ -104,6 +112,7 @@ export class TownPanel {
     const mine = this.mine(p);
     this.live.length = 0;
     this.bars.length = 0;
+    this.chips = null;
     const liveText = (read: () => string, cls = ''): HTMLElement => this.liveSpan(read, cls);
     const bar = (read: () => number, cls = ''): HTMLElement => this.bar(read, cls);
     const name = objectiveLabel(w, p.id);
@@ -125,26 +134,15 @@ export class TownPanel {
 
   private productionSection(p: Place): HTMLElement {
     const w = this.ctx.match.world;
-    const f = w.factions[this.ctx.playerId];
     const slots = FACILITIES.map((fac) => ({ fac, n: placeSlots(w, p, fac) })).filter((s) => s.n > 0);
     const sec = h('div', { class: 'tsec' }, h('div', { class: 'tsec-h' }, t('town.queue'),
-      h('span', { class: 'small' }, slots.map((s) => `${t(`town.fac.${s.fac}`)} ${f.orders.filter((o) => o.placeId === p.id && o.facility === s.fac).length}/${s.n}`).join(' · '))));
+      this.liveSpan(() => slots.map((s) => `${t(`town.fac.${s.fac}`)} ${this.ctx.match.world.factions[this.ctx.playerId].orders.filter((o) => o.placeId === p.id && o.facility === s.fac).length}/${s.n}`).join(' · '), 'small')));
     if (slots.length === 0) {
       sec.append(h('div', { class: 'small' }, t('town.noSlots')));
       return sec;
     }
-    const list = h('div', { class: 'tqueue' });
-    for (const o of f.orders.filter((x) => x.placeId === p.id)) {
-      list.append(h('button', { class: 'qitem', title: t('prod.cancel'), onclick: () => this.ctx.issue({ type: 'cancelOrder', orderId: o.id }) },
-        natoSymbol(o.unitId), unitShortName(o.unitId), o.manual ? ' ✱' : '',
-        this.bar(() => {
-          const live = this.ctx.match.world.factions[this.ctx.playerId].orders.find((x) => x.id === o.id);
-          return live ? 1 - live.remaining / live.total : 1;
-        }, 'q')));
-    }
-    for (const q of f.manualQueue.filter((x) => x.placeId === p.id)) list.append(h('span', { class: 'qitem pending' }, natoSymbol(q.unitId), unitShortName(q.unitId), ' …'));
-    if (!list.childElementCount) list.append(h('span', { class: 'small' }, t('town.queueEmpty')));
-    sec.append(list);
+    this.chips = new OrderChips(this.ctx, 'tqueue', p.id, true);
+    sec.append(this.chips.el);
     // Queue a unit here: every unit type whose facility has a slot at this place.
     const facs = new Set(slots.map((s) => s.fac));
     const add = h('div', { class: 'tadd' });

@@ -41,11 +41,11 @@ export const FOCUS = {
 /** `pairYield` and `forcedGather` default off: with everything on, seed 11 fell from 2 eliminations to 1 and the cause was not attributed (.probe/5.1/focus). */
 export const FOCUS_AB = { duelLeader: true, duelHome: true, pairYield: false, forcedGather: false };
 
-/** The one living hostile faction of `f` in a duel, else null. */
+/** The one living hostile faction of `f` in a duel, else null. (Enemies by the set-up: with an ally by pact in the war it is no duel.) */
 export function soleEnemy(world: World, f: Faction): Faction | null {
   let e: Faction | null = null;
   for (const g of world.factions) {
-    if (!g.alive || g.id === f.id || !world.isHostile(f.id, g.id)) continue;
+    if (!g.alive || g.id === f.id || !world.rivals(f.id, g.id)) continue;
     if (e) return null;
     e = g;
   }

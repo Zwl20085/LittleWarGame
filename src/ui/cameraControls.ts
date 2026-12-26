@@ -133,7 +133,7 @@ export class CameraControls {
   /** Can the player see this unit (own, or an enemy currently observed)? */
   private seesUnit(u: { readonly id: number; readonly owner: number }): boolean {
     const pid = this.ctx.playerId;
-    return !this.fogOn() || u.owner === pid || !!this.ctx.match.world.visibleTo[pid]?.has(u.id);
+    return !this.fogOn() || this.ctx.match.world.shown(pid, u);
   }
 
   private *seenPoints(): Iterable<{ x: number; z: number }> {

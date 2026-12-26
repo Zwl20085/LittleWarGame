@@ -243,7 +243,7 @@ describe('permanent works (2.1)', () => {
     expect(w.data.weapons.get(own.id)!.damage).toBe(own.damage);
   });
 
-  it("the supreme HQ queues engineers for waiting works — the player's too — unless the engineer line is paused", () => {
+  it("the supreme HQ asks for engineers for waiting works — the player's too — unless the engineer line is paused", () => {
     const w = smallWorld();
     w.tick = 30 * w.tickHz;
     const f = w.factions[0];
@@ -257,10 +257,12 @@ describe('permanent works (2.1)', () => {
     f.zones = [...f.zones, { id: w.newId(), a: { x: zc.x - Math.cos(al) * 100, z: zc.z - Math.sin(al) * 100 }, b: { x: zc.x + Math.cos(al) * 100, z: zc.z + Math.sin(al) * 100 }, createdAt: w.time, cancelled: false }];
     f.paused = { ...f.paused, engineer: true };
     planStructures(w, f);
-    expect(f.manualQueue.some((q) => q.unitId === 'engineer')).toBe(false);
+    expect(f.engineersAsked ?? 0).toBe(0);
     f.paused = { ...f.paused, engineer: false };
     planStructures(w, f);
-    expect(f.manualQueue.filter((q) => q.unitId === 'engineer').length).toBeGreaterThan(0);
+    // (6.0: part of the automatic's army, no longer in the player's own queue, which goes before everything)
+    expect(f.engineersAsked).toBeGreaterThan(0);
+    expect(f.manualQueue).toEqual([]);
     expect(w.log.some((l) => l.key === 'log.engineersRequested' && l.faction === 0)).toBe(true);
   });
 });

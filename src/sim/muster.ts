@@ -11,7 +11,7 @@ import type { Faction, MusterGateState, Place, ProductionOrder, Unit } from './t
 import { refitAtTown } from './upgradestats';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
-import { isSupplyTruck } from './formulas';
+import { isArmedThreat } from './threat';
 
 /**
  * 5.1 owner rule: "all units should come out from the capital".
@@ -19,8 +19,9 @@ import { isSupplyTruck } from './formulas';
  * Production side (production.advanceProduction): a completed order, whatever place built it, rolls
  * out at a capital gate (capitalGates.ts): the gate nearest the unit's front that has no live armed
  * enemy within gate_enemy_clear_m and fewer than max_queue_per_gate orders already waiting. One unit
- * per gate per gate_interval_s; the rest wait in f.orders in their order (the queue IS the order list,
- * so it travels with the faction; the gate clocks are f.musterGates, plain numbers).
+ * per gate per gate_interval_s, through as many gates as the slots of the side can fill
+ * (production.gatesAsked); the rest wait in f.orders, the type the side needs most first
+ * (production.byNeed; the gate clocks are f.musterGates, plain numbers).
  *
  * Unit side (behavior.decide → musterDuty): the fresh unit marches to a slot in its gate's muster
  * field (off the road, class formation gap: formation.disperseSlots), draws ammunition there from the
@@ -104,17 +105,19 @@ function towardOf(world: World, f: Faction, unitId: string): V2 {
 }
 
 function enemyNear(world: World, f: number, p: V2, r: number): boolean {
-  return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, f), (u) => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && world.isHostile(f, u.owner)) !== null;
+  return world.spatial.findOwner(p.x, p.z, r, hostileMask(world, f), (u) => isArmedThreat(world, f, u)) !== null;
 }
 
 /**
  * Gate index for a unit heading to `toward`: nearest gate first; skip a gate with an enemy near it, and
- * one already holding max_queue_per_gate waiting orders (`queued`, this pass). All enemy-near: nearest.
+ * one already holding max_queue_per_gate waiting orders (`queued`, this pass). Only the first `open` gates by
+ * rank (well spread: capitalGates.ts) are used while one of them is clear. All enemy-near: nearest.
  */
-export function pickGate(world: World, f: number, gates: readonly CapitalGate[], toward: V2, queued: readonly number[], m: MusterRules): number {
-  const order = gates.map((g, i) => ({ i, d: dist(g.pos, toward) })).sort((a, b) => a.d - b.d || a.i - b.i);
+export function pickGate(world: World, f: number, gates: readonly CapitalGate[], toward: V2, queued: readonly number[], m: MusterRules, open = Infinity): number {
+  const order = gates.map((g, i) => ({ i, d: dist(g.pos, toward), shut: g.rank >= open })).sort((a, b) => Number(a.shut) - Number(b.shut) || a.d - b.d || a.i - b.i);
   let clear = -1;
-  for (const { i } of order) {
+  for (const { i, shut } of order) {
+    if (shut && clear >= 0) break;
     if (enemyNear(world, f, gates[i].pos, m.gate_enemy_clear_m)) continue;
     if (clear < 0) clear = i;
     if ((queued[i] ?? 0) < m.max_queue_per_gate) return i;
@@ -140,11 +143,11 @@ export interface GateRollOut {
  * Roll-out point of a completed order at a capital gate, or null while it waits for its gate (rate
  * limit or a crowded gate; one note when the gate has rolled nothing out for block_note_s).
  */
-export function gateRollOut(world: World, f: Faction, o: ProductionOrder, queued: number[], m: MusterRules): GateRollOut | null {
+export function gateRollOut(world: World, f: Faction, o: ProductionOrder, queued: number[], m: MusterRules, open = Infinity): GateRollOut | null {
   const gates = capitalGates(world, f.id, m);
   if (gates.length === 0) return { pos: world.cityOf(f.id).exit, gate: -1 };
   const st = gateState(f, gates.length);
-  const g = pickGate(world, f.id, gates, towardOf(world, f, o.unitId), queued, m);
+  const g = pickGate(world, f.id, gates, towardOf(world, f, o.unitId), queued, m, open);
   const gate = gates[g];
   const crowdN = Math.round(GATE_CROWD_N * Math.max(1, armyScale(world) / 10));
   if (world.time < st.nextAt[g] || world.spatial.query(gate.pos.x, gate.pos.z, GATE_CROWD_M).length > crowdN) {

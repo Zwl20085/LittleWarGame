@@ -7,7 +7,7 @@ import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import type { BattleGroup } from './contracts';
 import { thinkDirective } from './doctrineInput';
-import { thinkForce } from './forcePlanInput';
+import { orderForce, thinkForce } from './forcePlanInput';
 import { opNews } from './opNews';
 import { thinkPlayerOrders } from './playerOrders';
 import { EXEC_HOOKS, stepGroups } from './groupExec';
@@ -21,26 +21,37 @@ import { stormsCapital } from './storms';
 /**
  * 6.0 THE ONE ENTRY OF THE COMMAND STRUCTURE FOR A SIDE (docs/ARCHITECTURE_6.md, sections 5 and 6).
  *
- * Once a second, in this order, each reading what the one before it wrote:
+ * Once a second, in two parts at fixed ticks (`commandPart`), each reading what the one before it wrote:
+ *   LOOK (lookCommand): the world is read once and thought about; the order is written, nobody is told
  *   1. thinkGroups      the register: who is in which battle group (arrivals, losses, merging)     battleGroups.ts
  *   2. thinkDirective   the HQ's own directive, by its doctrine                                    doctrineInput.ts
  *      thinkForce       the force plan: which group does which task                                forcePlanInput.ts / forcePlan.ts
+ *   ORDER (orderCommand), COMMAND_TICKS.order later, to the groups as they are then
+ *      orderForce       the table into the register                                                forcePlanInput.ts / handOver.ts
  *   3. thinkGroupFires  the artillery groups: what they fire on, the preparation of an assault     groupFires.ts
  *   4. stepGroups       every group: its task -> a UnitTask for each member, its state upward       groupExec.ts
  *   5. thinkCommanders  who leads which group, his place behind it, his replacement                 groupCommanders.ts
  *   6. thinkGroupWorks  what is built where the groups hold, and which engineer builds what       groupWorks.ts
  * The unit layer (unitAction.ts) then reads Unit.order6 at the unit's own think.
  *
- * sim.step calls this. What was there before it, and where each behaviour went: docs/CUTOVER_6.md.
+ * The delay is a number of ticks and never "when it is ready", so that a war is the same at every speed and on every machine. The player's own
+ * commands do not wait for a look: they are tasks the moment he gives them (playerOrders.ts), carried out at the next order tick.
+ *
+ * sim.step calls these. What was there before it, and where each behaviour went: docs/CUTOVER_6.md.
  */
-export function thinkCommand6(world: World, f: Faction): void {
+export function lookCommand(world: World, f: Faction): void {
   if (!f.alive) return;
-  EXEC_HOOKS.cut = groupCut;
   STORM.of = stormsCapital;
   thinkGroups(world, f);
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkDirective(world, f);
   thinkForce(world, f);
+}
+
+export function orderCommand(world: World, f: Faction): void {
+  if (!f.alive) return;
+  EXEC_HOOKS.cut = groupCut;
+  orderForce(world, f);
   opNews(world, f); // the events of the plan's operation, told to the side's own log (opNews.ts)
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
@@ -50,6 +61,19 @@ export function thinkCommand6(world: World, f: Faction): void {
   noteFacts(world, groupsOf(world, f.id)); // (for the group list: groupFacts.ts)
   // (the transport jobs of the side: trucks and trains are not in groups)
   thinkTransport(world, f, unlinkedZoneSites(world, f.id)); // (and to economic sites no road reaches yet)
+}
+
+/**
+ * WHEN IN THE SECOND: the sides follow each other `apart` ticks, so that no two of them think in one tick, and none in the ticks that
+ * carry the once-a-second work of the world (0) and the sight (0 and 10). A side's front info is built `info` (every other second, sim.ts),
+ * the tick before its look, so that it reads fresh information. For at most four sides.
+ */
+export const COMMAND_TICKS = { info: 1, look: 2, order: 4, apart: 5 } as const;
+
+/** The part of the command that side `f` does in this tick. */
+export function commandPart(tick: number, hz: number, f: number): 'look' | 'order' | null {
+  const at = (tick - f * COMMAND_TICKS.apart) % hz;
+  return at === COMMAND_TICKS.look ? 'look' : at === COMMAND_TICKS.order ? 'order' : null;
 }
 
 /**

@@ -243,6 +243,8 @@ function keepOut(t: RoadsideGround, rules: CountrysideRules): KeepOut {
     for (const p of [city.hq, city.exit, city.truck, city.recon, ...city.vanguard, ...city.strongpoints.map((s) => s.pos)]) k.add(p, c.pointM);
   }
   for (const tw of t.def.towns) k.add(tw, tw.r + (tw.kind === 'capital' ? c.capitalGlacisM : c.settlementM));
+  // 6.0 (a small town with ring roads: the glacis lies before its ring; a big one's own reaches farther)
+  for (const city of t.def.cities) if (city.ring) k.add(city.hq, city.ring.outerM + c.ringGlacisM);
   return k;
 }
 

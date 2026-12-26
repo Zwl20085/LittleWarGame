@@ -60,14 +60,9 @@
     "auto_min_allocation": 0.15,
     "auto_max_step": 0.05,
     "auto_hold_seconds": 15,
-    "protected_order_seconds": 30,
-    "protected_income_share": 0.6,
-    "protected_extend_max": 1,
-    "protected_bypass_count_share": 0.75,
-    "protected_cheap_bypass_facilities": [],
-    "protected_cheap_comment": "5.1: the reserve kept for a protected expensive order (howitzer 170 M, tanks) blocked the cheaper support weapons behind it (mortar 50 M, AT gun 70 M: 16-28 mortars per game). Now the order saves protected_income_share of the M income while protected; a cheaper order of a bypass facility only has to leave those savings (not the whole cost), so both keep coming. protected_extend_max > 1 extends a protection still short of its savings up to that x protected_order_seconds (lab: 4 starved infantry behind the full reserve, so 1 = off). Two-sided: the bypass only applies once the protected kind (howitzers, tanks) numbers protected_bypass_count_share of its cap; below that the full reserve holds (lab: an unconditional bypass took howitzers from 4 to 0 at 4 M/s). Other orders keep the full reserve. Empty list = the 2.4 reserve unchanged. OFF by default (lead decision 5.1): in the scheduler lab the 2.4 reserve already let mortars through (51 mortars and the full cap of 4 howitzers at 4 M/s); the guard with [\"support\"] gave 48 mortars, 27 AT guns, 3 howitzers: it buys AT guns, not mortars, and costs artillery. Lever kept for a later balance pass.",
-    "spending_window_seconds": 180,
-    "spending_reference_value": 100,
+    "steward_horizon_s": 180,
+    "saving_income_share": 0.45,
+    "saving_comment": "6.0: the unit type furthest below its number that cannot be paid is saved for: this share of the P and M income goes into one account of the side until the price is there (production.saveSecond). Everybody else spends the rest. Sweep at 3 to 30 M/s: 0.45 fills the cap about as well as 0.3 from 11 M/s on and builds nearly the tanks of 0.6; 0.75 starves the infantry.",
     "cancel_started_refund_ratio": 0.5,
     "node_p_per_min": 20,
     "node_m_per_min": 15,
@@ -109,7 +104,7 @@
     "command_radius_m": 38,
     "command_capture_seconds": 30,
     "siege_blocks_production_radius_m": 220,
-    "siege_blocks_production_comment": "A capital with enemy combat troops inside this radius cannot roll out new units: a besieged capital can be taken instead of refilling its own capture ring forever.",
+    "siege_blocks_production_comment": "A capital with enemy combat troops inside this radius, stronger within the outer radius than its defenders (6.0), cannot roll out new units: a besieged capital can be taken instead of refilling its own capture ring forever.",
     "siege_blocks_production_outer_radius_m": 500,
     "siege_blocks_production_outer_value": 1500,
     "siege_blocks_production_outer_ends_ratio": 0.8,
@@ -332,7 +327,7 @@
     "profiles": {
       "builder": {
         "personality": "balanced",
-        "production": {"engineer": 1.5, "supply_truck": 1.3, "infantry": 1.1, "heavy_tank": 0.8},
+        "production": {"engineer": 1.5, "infantry": 1.1, "heavy_tank": 0.8},
         "caps": {"engineer": 1.7, "supply_truck": 1.3},
         "invest": 1.3,
         "attack_ratio": 1.35, "defend_below": 0.45, "defend_exit": 0.65, "defend_kind": "defend", "contract_below": 0.2,
@@ -344,7 +339,7 @@
       },
       "blitz": {
         "personality": "balanced",
-        "production": {"medium_tank": 1.6, "heavy_tank": 1.3, "light_tank": 1.3, "infantry": 1.15, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
+        "production": {"medium_tank": 1.6, "heavy_tank": 1.6, "light_tank": 0.8, "howitzer": 0.6, "mortar": 0.7, "engineer": 0.8},
         "caps": {"infantry": 1.3, "medium_tank": 1.5, "heavy_tank": 1.3, "light_tank": 1.3},
         "invest": 0.5,
         "attack_ratio": 1.2, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
@@ -368,7 +363,7 @@
       },
       "maneuver": {
         "personality": "mechanized",
-        "production": {"howitzer": 1.7, "medium_tank": 1.3, "light_tank": 1.1, "mg": 0.7},
+        "production": {"light_tank": 1.7, "howitzer": 1.5, "infantry": 0.8, "mg": 0.7, "heavy_tank": 0.6},
         "caps": {"infantry": 1.2, "medium_tank": 1.5, "howitzer": 1.5, "light_tank": 1.3},
         "invest": 0.8,
         "attack_ratio": 1.5, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
@@ -379,6 +374,21 @@
         "upgrades": ["motorization", "gun_1", "arty_range", "truck_capacity", "armour_1", "staff", "gun_2", "armour_2", "ap_grenades", "gun_3", "armour_3", "eng_speed"]
       }
     }
+  },
+  "diplomacy": {
+    "comment": "6.0 pacts in wars of three and four sides (docs/V6_DESIGN.md 10, sim/pactRules.ts). The hard limit, for HQs and player alike: pact_min_s, rejoin_s, change_every_s, changes_kept, changes_max. Entering and leaving are one change each for every side concerned.",
+    "pact_min_s": 300,
+    "rejoin_s": 300,
+    "change_every_s": 300,
+    "changes_kept": 2,
+    "changes_max": 4,
+    "ratio": 1.3,
+    "end_margin": 0.8,
+    "ask_again": 0.2,
+    "answer_s": 60,
+    "notice_min_s": 30,
+    "notice_s": 90,
+    "look_s": 5
   },
   "information": {"enemy_memory_seconds": 15},
   "vision": {
@@ -492,16 +502,16 @@
     "slopeDeg": [5, 10],
     "floodM": 35,
     "forestMax": 0.35,
-    "clear": {"roadMarginM": 3, "roadClearM": 11, "forestEdgeM": 6, "railM": 11, "stationM": 45, "stationPruneM": 16, "bridgeM": 62, "bridgeHeadM": 40, "fordM": 60, "passM": 20, "pointM": 45, "objectiveM": 15, "settlementM": 6, "capitalGlacisM": 130, "edgeM": 50, "siteGapM": 8, "rowGapM": 6, "clusterGapM": 3.5, "clearingM": 8}
+    "clear": {"roadMarginM": 3, "roadClearM": 11, "forestEdgeM": 6, "railM": 11, "stationM": 45, "stationPruneM": 16, "bridgeM": 62, "bridgeHeadM": 40, "fordM": 60, "passM": 20, "pointM": 45, "objectiveM": 15, "settlementM": 6, "capitalGlacisM": 130, "ringGlacisM": 90, "edgeM": 50, "siteGapM": 8, "rowGapM": 6, "clusterGapM": 3.5, "clearingM": 8}
   },
   "muster": {
     "comment": "5.1 owner rule 'all units come out from the capital' (src/sim/muster.ts, capitalGates.ts). all_from_capital=false restores the 5.0/2.2 roll-out at the order's place (A/B). On: every completed order, whatever place built it, rolls out at a capital gate (where a map road leaves the capital's built-up edge, gate_inset_m inside it; gates_min..gates_max per capital, gates closer than gate_min_sep_deg merged), the gate nearest the unit's front; a gate with a live armed enemy within gate_enemy_clear_m is skipped, a gate holding max_queue_per_gate waiting orders spills to the next. One unit per gate per gate_interval_s; the rest wait in their order (one log note when a gate has rolled nothing out for block_note_s). The unit marches out to a muster field beside the road field_min_m..field_max_m beyond the gate (slots off the road at the class formation gap, formation.disperseSlots), draws ammunition there from the capital stock (draw_budget_share of the place's per-second handover budget, logistics.rearm_per_second) up to logistics.rearm_until, then joins its front; it gives up mustering after max_wait_s. The town queues stay production capacity: an order still belongs to its place (lost if the place falls, paused while contested).",
     "all_from_capital": true,
     "gate_interval_s": 3,
     "gate_enemy_clear_m": 150,
-    "max_queue_per_gate": 4,
+    "max_queue_per_gate": 1,
     "gates_min": 2,
-    "gates_max": 6,
+    "gates_max": 9,
     "gate_min_sep_deg": 40,
     "gate_inset_m": 15,
     "field_min_m": 60,

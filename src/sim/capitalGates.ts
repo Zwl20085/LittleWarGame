@@ -7,8 +7,11 @@ import type { World } from './world';
 /**
  * 5.1 capital gates (owner rule "all units come out from the capital", muster.ts).
  *
- * A gate is where one of the map's roads leaves the capital's built-up area: the road's crossing of
- * the capital town circle, moved `gate_inset_m` back along the road into the town. Crossings closer
+ * 6.0: a capital with ring roads (capitalRoads.ts) has its gates where the avenues meet the outer ring: a unit that comes
+ * out stands on the road to its front and on the ring to every other. Up to `gates_max` of them, spread round the town.
+ *
+ * On a map without rings (labs, tests) a gate is where one of the map's roads leaves the capital's built-up area: the
+ * road's crossing of the capital town circle, moved `gate_inset_m` back along the road into the town. Crossings closer
  * than `gate_min_sep_deg` round the HQ are one gate; at most `gates_max` are kept (farthest-apart
  * selection from the crossing nearest the forward direction); fewer than `gates_min` are filled with
  * radial gates (forward first). Each gate carries its muster field anchor: beside the road,
@@ -28,6 +31,8 @@ export interface CapitalGate {
   readonly angle: number;
   /** True for a gate on a map road (false: a radial fallback gate). */
   readonly onRoad: boolean;
+  /** 0 = the gate nearest the forward direction, then the farthest from those before it: the n gates with rank < n are well spread (muster.ts). */
+  readonly rank: number;
 }
 
 /** Capital built-up radius when the map has no capital town entry (mapgen capitals: 190 m). */
@@ -84,8 +89,11 @@ export function capitalTownRadius(world: World, city: CityDef): number {
 
 function deriveGates(world: World, city: CityDef, m: MusterRules): readonly CapitalGate[] {
   const R = capitalTownRadius(world, city);
-  const picked = selectCrossings(clusterCrossings(roadCrossings(world, city.hq, R), m.gate_min_sep_deg * DEG), city.forwardDeg * DEG, m.gates_max);
-  const gates = picked.map((c) => roadGate(world, city, R, c, m));
+  const fwd = city.forwardDeg * DEG;
+  const ringed = selectCrossings((city.ring?.gates ?? []).map((g) => ({ ...g, angle: headingTo(city.hq, g.at) })), fwd, m.gates_max)
+    .map((g, rank) => ringGate(world, city, R, g, rank, m)).filter((g) => g !== null);
+  const picked = ringed.length > 0 ? [] : selectCrossings(clusterCrossings(roadCrossings(world, city.hq, R), m.gate_min_sep_deg * DEG), fwd, m.gates_max);
+  const gates = [...ringed, ...picked.map((c, rank) => roadGate(world, city, R, c, rank, m))];
   fillRadial(world, city, R, gates, m);
   // Bearing order (stable gate indices for the per-gate clocks).
   return gates.sort((a, b) => a.angle - b.angle);
@@ -143,9 +151,9 @@ function clusterCrossings(xs: readonly Crossing[], sep: number): Crossing[] {
   return groups.map((g) => g[Math.floor(g.length / 2)]);
 }
 
-/** At most `max` crossings, spread round the town: the one nearest `forward` first, then farthest-apart. */
-function selectCrossings(xs: readonly Crossing[], forward: number, max: number): Crossing[] {
-  if (xs.length <= max) return [...xs];
+/** At most `max` crossings in order of rank, spread round the town: the one nearest `forward` first, then farthest-apart. */
+function selectCrossings<T extends { readonly angle: number }>(xs: readonly T[], forward: number, max: number): T[] {
+  if (xs.length === 0) return [];
   const left = [...xs];
   let i0 = 0;
   for (let i = 1; i < left.length; i++) if (Math.abs(angleDiff(left[i].angle, forward)) < Math.abs(angleDiff(left[i0].angle, forward))) i0 = i;
@@ -191,7 +199,15 @@ function walkRoad(world: World, ri: number, seg: number, t: number, up: boolean,
   }
 }
 
-function roadGate(world: World, city: CityDef, R: number, c: Crossing, m: MusterRules): CapitalGate {
+/** The gate at an avenue's junction with the outer ring; null when no foot unit can stand near it. */
+function ringGate(world: World, city: CityDef, R: number, g: { readonly at: V2; readonly out: V2; readonly angle: number }, rank: number, m: MusterRules): CapitalGate | null {
+  const pos = world.nav(false, FOOT_SLOPE_DEG).nearestPassable(g.at, 30);
+  if (!pos) return null;
+  const far = { x: g.at.x + g.out.x * m.field_min_m, z: g.at.z + g.out.z * m.field_min_m };
+  return { pos, out: g.out, field: fieldAnchor(world, city, R, far, g.out, m), angle: g.angle, onRoad: true, rank };
+}
+
+function roadGate(world: World, city: CityDef, R: number, c: Crossing, rank: number, m: MusterRules): CapitalGate {
   const nav = world.nav(false, FOOT_SLOPE_DEG);
   const inside = walkRoad(world, c.road, c.seg, c.t, !c.outward, m.gate_inset_m);
   const pos = nav.nearestPassable(inside.p, 30) ?? inside.p;
@@ -203,7 +219,7 @@ function roadGate(world: World, city: CityDef, R: number, c: Crossing, m: Muster
     at = walkRoad(world, c.road, c.seg, c.t, c.outward, walked);
   }
   const out = unit({ x: at.p.x - city.hq.x, z: at.p.z - city.hq.z });
-  return { pos, out, field: fieldAnchor(world, city, R, at.p, at.dir, m), angle: headingTo(city.hq, pos), onRoad: true };
+  return { pos, out, field: fieldAnchor(world, city, R, at.p, at.dir, m), angle: headingTo(city.hq, pos), onRoad: true, rank };
 }
 
 /** Open ground beside the road at `p`: left side first, then right, at growing offsets; else p. */
@@ -253,7 +269,7 @@ function fillRadial(world: World, city: CityDef, R: number, gates: CapitalGate[]
     if (!pos) continue;
     const far = { x: pos.x + out.x * m.field_min_m, z: pos.z + out.z * m.field_min_m };
     if (!world.terrain.inBounds(far.x, far.z)) continue;
-    gates.push({ pos, out, field: fieldAnchor(world, city, R, far, out, m), angle: headingTo(city.hq, pos), onRoad: false });
+    gates.push({ pos, out, field: fieldAnchor(world, city, R, far, out, m), angle: headingTo(city.hq, pos), onRoad: false, rank: gates.length });
   }
 }
 

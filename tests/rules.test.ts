@@ -63,7 +63,7 @@ describe('economy (BALANCE_SPEC §2)', () => {
     let f = faction({ locks: [false, true, false] });
     const locked = f.alloc[1];
     for (let k = 0; k < 120; k++) {
-      stewardStep(f, { needP60: 900, needM60: 50, incomeP60: 100, incomeM60: 100, forecastDemand: 10, logistics: 46, now: k * 5 }, rules);
+      stewardStep(f, { needP: 900, needM: 50, incomeP: 100, incomeM: 100, forecastDemand: 10, logistics: 46, now: k * 5 }, rules);
       const sum = f.alloc[0] + f.alloc[1] + f.alloc[2];
       expect(sum).toBeCloseTo(1, 9);
       expect(Math.min(...f.alloc)).toBeGreaterThanOrEqual(0.15 - 1e-9);
@@ -71,14 +71,14 @@ describe('economy (BALANCE_SPEC §2)', () => {
     }
     expect(f.alloc[0]).toBeGreaterThan(0.35);
     f = faction({ locks: [true, true, true] });
-    expect(stewardStep(f, { needP60: 900, needM60: 900, incomeP60: 0, incomeM60: 0, forecastDemand: 90, logistics: 46, now: 0 }, rules).changed).toBe(false);
+    expect(stewardStep(f, { needP: 900, needM: 900, incomeP: 0, incomeM: 0, forecastDemand: 90, logistics: 46, now: 0 }, rules).changed).toBe(false);
   });
   it('steward does not reverse a shift within the 15 s hold', () => {
     const f = faction();
-    const first = stewardStep(f, { needP60: 900, needM60: 0, incomeP60: 0, incomeM60: 0, forecastDemand: 0, logistics: 46, now: 0 }, rules);
+    const first = stewardStep(f, { needP: 900, needM: 0, incomeP: 0, incomeM: 0, forecastDemand: 0, logistics: 46, now: 0 }, rules);
     expect([first.from, first.to]).toEqual([2, 0]);
     // L shortfall below the 30 % emergency threshold, so the hold applies.
-    const reverse = { needP60: 0, needM60: f.m + 25, incomeP60: 0, incomeM60: 0, forecastDemand: 60, logistics: 46 };
+    const reverse = { needP: 0, needM: f.m + 25, incomeP: 0, incomeM: 0, forecastDemand: 60, logistics: 46 };
     expect(stewardStep(f, { ...reverse, now: 5 }, rules).changed).toBe(false);
     const later = stewardStep(f, { ...reverse, now: 20 }, rules);
     expect([later.from, later.to]).toEqual([0, 2]);

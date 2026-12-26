@@ -1,0 +1,37 @@
+import type { Faction } from './types';
+import { supplySpendPerMin } from './supplyBudget';
+import { SUPPLY_ECON } from './supplyTable';
+import type { World } from './world';
+
+/**
+ * THE PURSE OF A SIDE (BALANCE_SPEC 2.4): what its automatic spenders may spend, and who sets how much of the income aside.
+ * His own commands are no automatic: they spend what is there (economy.trySpend).
+ */
+
+/** P and M in stock that are not saved for a unit. Every automatic spender but the scheduler asks this, never `f.p` / `f.m`. */
+export const freeP = (f: Faction): number => Math.max(0, f.p - (f.saving?.p ?? 0));
+export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0));
+
+/** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
+type Saver = 'unit' | 'research' | 'building';
+
+/**
+ * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, the unit
+ * that is saved for, research, buildings), so all of them together never ask for more than there is and the cheap units always
+ * have a part. `share`: of a building (econai.ts: it goes by the appetite).
+ */
+export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: number; m: number } {
+  const left = { p: Math.max(0, f.incomeP) / 60, m: Math.max(0, f.incomeM) / 60 };
+  left.m -= Math.min(left.m * SUPPLY_ECON.paidShareOfIncome, supplySpendPerMin(f) / 60);
+  const s = f.saving;
+  const def = s?.for ? world.data.units.get(s.for) : undefined;
+  const k = world.data.rules.economy.saving_income_share;
+  const unit = { p: def && s!.p < def.costP ? left.p * k : 0, m: def && s!.m < def.costM ? left.m * k : 0 };
+  if (who === 'unit') return unit;
+  left.p -= unit.p;
+  left.m -= unit.m;
+  const r = world.data.rules.upgrades?.ai.fund_share ?? 0;
+  if (who === 'research') return { p: left.p * r, m: left.m * r };
+  const waits = f.upgrades.want && !f.upgrades.research ? 1 - r : 1;
+  return { p: left.p * waits * share, m: left.m * waits * share };
+}

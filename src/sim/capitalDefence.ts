@@ -1,4 +1,5 @@
 import type { CapitalDefenceRules } from '../data/types';
+import { perimeterBearings } from './capitalTown';
 import { askLabour } from './fortplans';
 import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
 import type { Faction, Fort, Unit } from './types';
@@ -65,8 +66,8 @@ export function initCapitalDefence(world: World): void {
     const hq = world.hqPos(f.id);
     const exit = world.cityOf(f.id).exit;
     const bearing = Math.atan2(exit.z - hq.z, exit.x - hq.x);
-    for (let i = 0; i < r.strongpoints; i++) {
-      const a = bearing + (i * 2 * Math.PI) / r.strongpoints;
+    // 6.0 beside the roads out of the capital, not on them (capitalTown.ts).
+    for (const a of perimeterBearings(world.map, world.cityOf(f.id), r.strongpoints, r.radius_m)) {
       const at = { x: hq.x + Math.cos(a) * r.radius_m, z: hq.z + Math.sin(a) * r.radius_m };
       const fort = placeStructure(world, f.id, 'strongpoint', at, a, 48);
       if (!fort) continue;

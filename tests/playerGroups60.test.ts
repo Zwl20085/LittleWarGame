@@ -227,7 +227,7 @@ it('auto HQ off: the last stance stands, not the name of what the plan did at th
   f.autoCommand = true;
   f.directive = { kind: 'advance', axis: null, line: null, issuedAt: 0, manual: false };
   const m = newPlanMemory();
-  m.breakIn = { stretch: 1, answer: 'strike', at: 0 };
+  m.entered = { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } };
   nameDirective(w, f, m, { tasks: new Map() } as unknown as ForcePlan);
   expect(f.directive.kind).toBe('defend');
   applySetAutoCommand(f, { type: 'setAutoCommand', on: false });

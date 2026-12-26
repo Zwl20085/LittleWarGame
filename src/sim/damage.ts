@@ -84,7 +84,7 @@ export function addSuppression(world: World, u: Unit, amount: number): void {
 
 /** The single HP mutation point. Handles death, resolve loss and logging. */
 export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: number, weaponId: string, src = '?'): void {
-  if (dmg <= 0 || u.hp <= 0) return;
+  if (dmg <= 0 || u.hp <= 0 || (u.passOf !== undefined && u.passOf === attackerOwner)) return; // (safe conduct after a pact, pacts.ts)
   dmg *= world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1;
   if (u.mounted) dmg *= tows(u) ? towDamageMul(u) : MOTOR.mountedDamageMul; // packed in soft-skinned trucks; 6.0 stage E: a limbered gun and its truck (tow.ts)
   const maxHp = u.fixed ? 1400 : u.def.maxHp;
@@ -116,6 +116,7 @@ function goneFromField(world: World, u: Unit, loss: boolean): void {
   if (loss && !u.fixed && f.alive) {
     if (world.data.rules.victory.resolve_enabled) f.resolve = Math.max(0, f.resolve - u.def.population * world.data.rules.victory.destroyed_population_resolve_multiplier);
     f.lostUnits++;
+    (f.losses ??= { pop: 0, seen: 0, perMin: 0 }).pop += u.def.population;
   }
   if (u.fortId !== null) {
     const fort = world.fortById(u.fortId);

@@ -285,7 +285,7 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .bottom-row { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 14px; align-items: flex-end; perspective: 1600px; }
 .bottom { flex: 1; padding: 7px 10px 9px; position: relative; min-width: 0; transform: rotateX(6deg); transform-origin: bottom center; }
 .bottom-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.queue { display: flex; gap: 4px; flex-wrap: nowrap; flex: 1; overflow: hidden; }
+.queue { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; min-width: 0; max-height: calc(2 * 1.75 * var(--fs-s) + 8px); overflow-y: auto; scrollbar-width: thin; }
 .qitem { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); background: var(--olive); color: #f4ecd9; border: none; padding: 2px 7px; cursor: pointer; border-radius: 2px; white-space: nowrap; }
 .qitem svg.nato { width: 18px; height: 12px; }
 .qitem.pending { background: var(--paper-edge); color: var(--ink); }
@@ -310,6 +310,9 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .csil svg { height: 100%; width: auto; max-width: 70%; }
 .ccount { position: absolute; right: 0; bottom: 0; font-size: var(--fs-s); color: var(--ink); background: rgba(255, 250, 238, 0.85); padding: 0 3px; border-radius: 2px; }
 .ccost { font-size: var(--fs-s); color: var(--ink-muted); }
+.cauto { font-size: var(--fs-s); color: var(--ink-muted); white-space: nowrap; }
+.cauto b { font-weight: inherit; }
+.cauto b.waits { color: var(--olive); font-weight: 700; margin-right: 3px; }
 .cfoot { display: flex; justify-content: space-between; }
 .cstate { font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.25em; }
 .cbarwrap { height: 3px; background: rgba(0, 0, 0, 0.1); margin-top: 1px; overflow: hidden; }
@@ -420,6 +423,12 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 }
 @media (max-width: 1500px) {
   .pager { display: block; }
+  /* (narrow cards: the reason has two lines, the names a smaller letter) */
+  .cstate { white-space: normal; line-height: 1.15; min-height: 2.3em; max-height: 2.3em; }
+  .cname { font-size: calc(var(--fs-s) * 0.92); }
+  .ctop { gap: 3px; }
+  .ctop svg.nato { width: calc(17px * var(--ui)); }
+  .cwaits { display: none; }
   .topbar { gap: 8px; padding: 0 18px; }
   .resolve .bar { width: 30px; }
 }
@@ -455,14 +464,14 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .sim-slow-badge { position: absolute; top: calc(118px * var(--ui)); left: 50%; transform: translateX(-50%); background: rgba(166, 63, 54, 0.9); color: #f4ecd9; padding: 3px 12px; font-size: 0.8em; border-radius: 2px; pointer-events: none; z-index: 5; }
 
 /* 2.2 town panel: supply stock, local production queue, economic buildings */
-.town { position: absolute; top: calc(80px * var(--ui)); right: calc(310px * var(--ui)); width: calc(320px * var(--ui)); max-height: calc(100vh - 300px); overflow-y: auto; padding: 10px 14px; animation: drop var(--t-panel) var(--ease); }
+.town { position: absolute; z-index: 6; top: calc(80px * var(--ui)); right: calc(310px * var(--ui)); width: calc(320px * var(--ui)); max-height: calc(100vh - 300px); overflow-y: auto; padding: 10px 14px; animation: drop var(--t-panel) var(--ease); }
 .town .title { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-title); font-weight: 600; }
 .tsec { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .tsec-h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-weight: 600; font-size: var(--fs-m); margin-bottom: 4px; }
 .tbar { height: 6px; background: var(--paper-edge); border-radius: 1px; overflow: hidden; margin: 3px 0; }
 .tbar.q { height: 3px; width: 34px; margin: 0 0 0 4px; background: rgba(0, 0, 0, 0.25); }
 .tbar-fill { height: 100%; background: var(--olive); transform-origin: left center; transform: scaleX(0); }
-.tbar.stock .tbar-fill { background: var(--brass); }
+.tbar.stock .tbar-fill, .tbar.q .tbar-fill { background: var(--brass); }
 .tqueue { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .tadd { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .btn.tunit { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: var(--fs-s); }
@@ -573,3 +582,12 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .draw-row .dr-state.dr-weak { color: #e86050; font-weight: 600; }
 .grp-btns { flex-wrap: wrap; gap: 3px; }
 .grp-btns .dr-btn { padding: 1px 5px; }
+
+/* 6.0 pacts (ui/pactPanel.ts): one line under the top bar, opened by a click */
+.pact-panel { position: absolute; top: calc(76px * var(--ui)); left: calc(272px * var(--ui)); padding: 3px 12px; pointer-events: auto; color: var(--on-steel); font-size: var(--fs-s); max-width: 46vw; }
+.pact-line { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.pact-line .pact-on { color: var(--brass-hi); font-weight: 600; }
+.pact-panel .small, .pact-offer { color: var(--on-steel); }
+.pact-panel .small { margin-top: 4px; }
+.pact-panel.asks { outline: 2px solid var(--brass-hi); }
+.pact-offer, .pact-asks { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }

@@ -157,7 +157,7 @@ describe('2.2 production: per-place queues', () => {
     f.p = 5000;
     f.m = 5000;
     const town = ownTown(w, 0);
-    f.manualQueue = [{ unitId: 'infantry', placeId: town.id }];
+    f.manualQueue = [{ id: 1, unitId: 'infantry', placeId: town.id }];
     scheduleProduction(w, f);
     const o = f.orders.find((x) => x.placeId === town.id)!;
     expect(o).toBeTruthy();

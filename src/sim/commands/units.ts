@@ -81,6 +81,7 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   if (!validUnitIds(c.unitIds) || !Number.isInteger(c.targetId)) return fail('BAD_VALUE');
   const t = w.unitAlive(c.targetId);
   if (!t || !w.knows(actor, t)) return fail('STALE_TARGET');
+  if (w.inPact(actor, t.owner)) return fail('ALLY');
   const units = ownedUnits(match, actor, c.unitIds);
   if (units.length === 0) return fail('NOT_OWNER');
   for (const u of units) {

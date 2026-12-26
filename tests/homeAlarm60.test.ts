@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { createMatch } from '../src/sim/sim';
+import { createMatch, step } from '../src/sim/sim';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { thinkForce } from '../src/sim/groups/forcePlanInput';
+import { thinkForce } from './helpers/command';
 import { dist, type V2 } from '../src/sim/vec';
 import type { MatchConfig, Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -39,7 +39,7 @@ describe('a force that can be at the capital before help', () => {
       if (factions > 2) put(2, w.hqPos(2), 40);
       for (let i = 0; i < 5; i++) think();
       const home = (): number => groupsOf(w, 0).filter((g) => g.task && dist(g.task.area.a, hq) < 50 && g.task.kind !== 'reserve').length;
-      expect([f.command.homeThreat.alert, home()]).toEqual([false, 0]); // (his whole army known, a few hundred metres off: no alarm)
+      expect([f.command.homeThreat.alert, home()]).toEqual([false, 1]); // (his whole army known, a few hundred metres off: no alarm, only the group that mans the command post in peace)
       const raid = put(1, { x: hq.x - 20, z: hq.z - 300 }, 20);
       const march = (heading: number): void => { for (const u of raid) { u.moving = true; u.heading = heading; } };
       march(Math.PI / 2);
@@ -48,7 +48,7 @@ describe('a force that can be at the capital before help', () => {
       const n = home();
       expect(f.command.homeThreat.alert).toBe(true);
       expect(f.command.homeThreat.bearing).toBeCloseTo(-Math.PI / 2, 0);
-      expect(n).toBeGreaterThan(0);
+      expect(n).toBeGreaterThan(1); // (others come home besides the group at the post)
       expect(n).toBeLessThan(all / 2);
       // (enough: what comes home weighs what comes on, to within one squad)
       const homeMen = groupsOf(w, 0).filter((g) => f.forcePlan!.given[g.id] === 'hold:-1').reduce((x, g) => x + g.members.length, 0);
@@ -67,4 +67,82 @@ describe('a force that can be at the capital before help', () => {
       expect(f.command.homeThreat.alert).toBe(false);
     });
   }
+
+  // FEWER THAN A BODY (homeFew): they win the war as well when nobody stands at the post
+  const small = (): { w: World; hq: V2; put: (owner: number, c: V2, n: number) => Unit[]; think: () => void; east: number; f: World['factions'][number]; home: () => number } => {
+    const s = scene('greystone_pinecreek', 2);
+    const east = s.hq.x < s.w.terrain.width / 2 ? 1 : -1;
+    for (const z of [-200, 0, 200]) { s.put(0, { x: s.hq.x + east * 420, z: s.hq.z + z }, 9); s.put(1, { x: s.hq.x + east * 720, z: s.hq.z + z }, 9); }
+    return { ...s, east, f: s.w.factions[0], home: () => Object.values(s.w.factions[0].forcePlan!.given).filter((k) => k === 'hold:-1').length };
+  };
+  const at = (us: Unit[], heading: number): void => { for (const u of us) { u.moving = true; u.heading = heading; } };
+
+  it('three groups, nobody at the post, ONE squad coming: one group holds the post, no alert; it turns away: over', () => {
+    const { w, hq, put, think, f, home } = small();
+    for (let i = 0; i < 3; i++) think();
+    expect(groupsOf(w, 0).length).toBe(3);
+    expect(home()).toBe(0); // (three groups leave none there in peace)
+    const one = put(1, { x: hq.x, z: hq.z - 300 }, 1);
+    at(one, Math.PI / 2);
+    think();
+    expect([home(), f.command.homeThreat.alert, f.command.homeThreat.active]).toEqual([1, false, false]);
+    at(one, -Math.PI / 2);
+    one[0].pos.z = hq.z - 330;
+    think();
+    expect(Object.keys(f.forcePlan!.homeBody!).length).toBe(0);
+    think();
+    expect(home()).toBe(0); // (whom the alarm fetched is free again)
+  });
+
+  it('a group at the post and two squads coming: neither a holder is fetched nor an alert given', () => {
+    const { hq, put, think, f } = small();
+    put(0, { x: hq.x - 24, z: hq.z }, 8);
+    for (let i = 0; i < 3; i++) think();
+    at(put(1, { x: hq.x, z: hq.z - 300 }, 2), Math.PI / 2);
+    think();
+    expect(Object.keys(f.forcePlan!.homeBody!).length).toBe(0);
+    expect(f.command.homeThreat.alert).toBe(false);
+  });
+
+  for (const [name, dz] of [['north', -600], ['south', 600]] as const) it(`played out: two squads walk in from the ${name} on a side of three groups, each with a task of its own: one group is sent at once and they never hold the post`, () => {
+    const m = createMatch(data, { mapId: 'greystone_pinecreek', factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, spectate: true });
+    const w = m.world;
+    for (const u of w.units.values()) u.hp = 0;
+    w.removeDead();
+    const f = w.factions[0];
+    const hq = { ...w.hqPos(0) };
+    const east = hq.x < w.terrain.width / 2 ? 1 : -1;
+    const put = (o: number, c: V2, n: number): Unit[] => Array.from({ length: n }, (_, i) => { const u = w.spawnUnit(o, 'infantry', { x: c.x + (i % 5) * 12, z: c.z + Math.floor(i / 5) * 12 }); u.ammo = 1; return u; });
+    for (const z of [-200, 0, 200]) { put(0, { x: hq.x + east * 420, z: hq.z + z }, 9); put(1, { x: hq.x + east * 1000, z: hq.z + z }, 9); }
+    w.factions[1].autoCommand = false;
+    w.spatial.rebuild(w.aliveUnits);
+    // (no recruits: what stands at the post is what the plan sends there)
+    const run = (): void => { for (const x of w.factions) { x.p = 0; x.m = 0; } step(m); w.fx.length = 0; };
+    const t0 = w.time;
+    while (w.time - t0 < 20) run();
+    const holders = (): number => Object.values(f.forcePlan!.given).filter((k) => k === 'hold:-1').length;
+    expect(holders()).toBe(0);
+    const raid = put(1, { x: hq.x - 20, z: hq.z + dz }, 2);
+    for (const u of raid) u.manual = { type: 'attackMove', dest: { ...hq } } as Unit['manual'];
+    const t1 = w.time;
+    let sent = Infinity;
+    let most = 0;
+    let held = 0;
+    let alert = false;
+    let army = false;
+    while (w.time - t1 < 300 && f.alive && raid.some((u) => u.hp > 0 && !u.routing)) {
+      run();
+      held = Math.max(held, ...Object.values(f.hqProgress));
+      most = Math.max(most, holders());
+      if (holders() > 0) sent = Math.min(sent, w.time - t1);
+      // (an alert on THEIR account: not once a body of the enemy's army has broken in at the front, which rightly gives one)
+      army ||= Object.keys(f.forcePlan!.homeBody ?? {}).some((id) => !raid.some((u) => u.id === Number(id)));
+      alert ||= !army && f.command.homeThreat.alert;
+    }
+    expect(f.alive).toBe(true);
+    expect(sent).toBeLessThan(10);
+    expect([most, alert]).toEqual([1, false]);
+    expect(held).toBeLessThan(w.data.rules.victory.command_capture_seconds / 2);
+    expect(raid.every((u) => u.hp <= 0 || u.routing)).toBe(true);
+  }, 120_000);
 });

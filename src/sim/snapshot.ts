@@ -1,3 +1,4 @@
+import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
 import type { SupplyNode } from './supply';
@@ -60,6 +61,8 @@ export interface Snapshot {
   readonly orders?: [number, Level][];
   /** Null on most snapshots (sent every FACTION_EVERY-th snapshot). */
   readonly factions: Faction[] | null;
+  /** 6.0 pacts (with the faction records): the state, and the table of who is whose enemy. */
+  readonly pacts?: { state: PactState; hostile: boolean[][] } | null;
   /**
    * Objectives are static apart from owner / contest / activation / capture progress, so only
    * those travel, as flat arrays in map order (no 150 object clones per snapshot).
@@ -142,7 +145,7 @@ const FACTION_EVERY = 4;
 /** Works (hp, build progress) are cloned every other snapshot: 70–100 records late in a war. */
 const FORT_EVERY = 2;
 
-export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number): Snapshot {
+export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number, whole = false): Snapshot {
   const fog = match.world.config.infoMode === 'fog';
   cur.sent++;
   const w = match.world;
@@ -200,7 +203,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const seen = w.lastSeen[observer];
   const sendForts = cur.sent % FORT_EVERY === 0 || w.forts.length !== (cur.fortCount ?? -1);
   if (sendForts) cur.fortCount = w.forts.length;
-  const slow = cur.sent % FACTION_EVERY === 0;
+  const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
   const placeContestedSince = new Float32Array(np);
@@ -216,7 +219,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     orders,
     // Faction records (economy, orders, groups) feed the HUD, which refreshes at 5 Hz: sending
     // them with every snapshot (up to 60 Hz) is wasted cloning on both threads.
-    factions: slow ? w.factions.map((f) => ({ ...f, spent: [] })) : null,
+    factions: slow ? w.factions.map((f) => ({ ...f })) : null,
+    pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
     forts: sendForts ? w.forts : null,
@@ -309,6 +313,10 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   w.removeDead();
   w.tick = snap.tick;
   if (snap.factions) snap.factions.forEach((f, i) => Object.assign(w.factions[i], f));
+  if (snap.pacts) {
+    w.pacts = snap.pacts.state;
+    snap.pacts.hostile.forEach((row, a) => row.forEach((h, b) => { w.hostile[a][b] = h; }));
+  }
   {
     const so = snap.objectives;
     for (let i = 0; i < w.objectives.length && i < so.owner.length; i++) {

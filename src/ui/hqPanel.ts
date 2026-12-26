@@ -275,7 +275,7 @@ export class HqPanel {
     if (sig === this.lastLogSig) return;
     this.lastLogSig = sig;
     const pid = this.ctx.playerId;
-    const mine = w.log.filter((l) => (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === pid) && !l.key.startsWith('log.protect')).slice(-6);
+    const mine = w.log.filter((l) => (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === pid)).slice(-6);
     this.log.innerHTML = '';
     for (const l of mine.reverse()) {
       const pos = logPosition(w, l.faction, l.params);

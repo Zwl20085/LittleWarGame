@@ -20,6 +20,8 @@ export class SimHost {
   unranTicks = 0;
   onCommandResult: ((env: CommandEnvelope, out: CommandOutcome) => void) | null = null;
   onError: ((message: string) => void) | null = null;
+  /** The worker has failed: nobody waits for it behind the loading screen any longer. */
+  failed = false;
   onReadyForMore: (() => void) | null = null;
   private ffResolve: (() => void) | null = null;
 
@@ -31,7 +33,7 @@ export class SimHost {
     match.world.onTerrainChanged = null;
     this.worker = new Worker(new URL('./sim/sim.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent) => this.onMessage(e.data);
-    this.worker.onerror = (e) => this.onError?.(e.message);
+    this.worker.onerror = (e) => { this.failed = true; this.onError?.(e.message); };
     this.post({ t: 'init', config });
   }
 
@@ -39,13 +41,14 @@ export class SimHost {
     this.worker.postMessage(msg);
   }
 
-  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; forecast?: BarrageForecast }): void {
+  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; still?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; forecast?: BarrageForecast }): void {
     switch (msg.t) {
       case 'ready':
         this.ready = true;
         break;
       case 'snap':
         applySnapshot(this.match, msg.snap!, this.observer);
+        if (msg.still) break; // (a command in a pause: no batch of ticks has ended)
         this.lastSnapAt = performance.now();
         this.lastBatch = Math.max(1, msg.ran ?? 1);
         if (!msg.ff && msg.req !== undefined && msg.ran !== undefined && msg.req > msg.ran) {
@@ -74,6 +77,7 @@ export class SimHost {
         this.onCommandResult?.(msg.env!, msg.out!);
         break;
       case 'error':
+        this.failed = true;
         this.onError?.(msg.message ?? 'simulation error');
         break;
     }
@@ -83,8 +87,9 @@ export class SimHost {
     return this.inflight || !this.ready;
   }
 
-  issue(actor: number, cmd: Command): void {
-    this.post({ t: 'cmd', actor, cmd });
+  /** `now`: the game is paused, the answer comes at once and not with the next tick. */
+  issue(actor: number, cmd: Command, now = false): void {
+    this.post({ t: 'cmd', actor, cmd, now });
   }
 
   private forecastDone: ((f: BarrageForecast) => void) | null = null;

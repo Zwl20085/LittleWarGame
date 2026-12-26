@@ -140,7 +140,8 @@ describe('5.1 muster: roll-out at a capital gate', () => {
     const o = completedOrder(w, f, ownTown(w, 0));
     onlyOrders(f, [o]);
     const hq = w.hqPos(0);
-    w.spawnUnit(1, 'infantry', { x: hq.x + 60, z: hq.z });
+    // (6.0: a superior enemy; one squad among stronger defenders is no siege any more, tests/siege60)
+    for (let i = 0; i < 60; i++) w.spawnUnit(1, 'infantry', { x: hq.x + 60 + (i % 8) * 4, z: hq.z + Math.floor(i / 8) * 4 });
     w.spatial.rebuild(w.aliveUnits);
     const known = new Set(w.units.keys());
     advanceProduction(w, f, 1);

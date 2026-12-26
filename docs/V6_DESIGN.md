@@ -687,6 +687,7 @@ Each stage is playable and is verified in the numbers lab and unit tests only (s
 | F | rocket artillery, recon aircraft, air sortie, anti-aircraft | punish massing |
 | G | cities: wide streets, garrisons, destructible buildings | new terrain for all of the above |
 | H | sea: coast maps, ports, battleships, shore bombardment, models and sound | largest and most separate |
+| I | visual round: land, models, sea polish, ornament of the panels (section 11) | last, on the finished content |
 
 A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one release.
 
@@ -734,7 +735,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 - Map generation changes (rivers, cities, coast) invalidate existing saved maps and many tests.
 - The AI must use every new tool, or the player wins by using what the AI ignores.
 
-## 10. Pacts in wars of three and four sides (accepted 2026-12-25, being built)
+## 10. Pacts in wars of three and four sides (accepted 2026-12-25, built)
 
 Wanted by the owner (2026-12-25): the weak sides may unite against the strong one; who is ally and who is enemy may change during a
 war, but how often is strictly limited. Two sides and 2v2: no pact layer runs, results stay the same to the last digit. This is not the
@@ -745,16 +746,28 @@ everything. Plan, groups and units keep asking `isHostile` and know nothing of p
 tick for all sides in order of number, without dice; the player's answers go through the command queue. Each pair of sides is in one of
 three states: *war*, *pact*, *notice* (the pact has been ended, the troops go home).
 
-**When a pact is made.** Each side judges with what IT knows: its own worth; of another the greater of the known foes (`knownFoes`) and
-its share of places held (public, as in the HUD) x its own worth per place. Let S be the strongest, r = `FORCE.minRatio` (1.6, what the
-plan needs to begin an attack at all). A and B may join when, in the eyes of both,
-S >= r x A and S >= r x B: he could beat each of them singly. Of the groups that may, the SMALLEST that S cannot beat (S < r x the sum)
-unites; if none is enough, the largest the limits allow, for against one who beats all others together a pact is needed most. There is
-at most one pact, always against S; a third weak side is taken in while S could still beat the pact as it is. So the weak never
-gang up on the weak, and S never belongs to one.
+**When a pact is made.** Each side judges with what IT knows (`pactRules.armyGuess`; the same reckoning makes and ends a pact): of itself its
+true worth; of another what his capital and places could have raised so far (public: who held what, and when) at the share of such means
+that it turned into men itself, less those it has seen fall, as whole as the units it knows of are, and never less than what it knows stands.
+So hiding makes nobody weaker, and his losses count. Without fog what is known is all, and nothing is guessed. Let S be the strongest,
+r = `ratio` (1.3; it was 1.6 while an older estimate by places alone took S for up to 80 % too strong and so made the pacts). A and B may join when, in the eyes of both,
+S >= r x A and S >= r x B: he could beat each of them singly. ALL living sides of whom that is true unite in one act, as far as the limits
+allow; who was kept out by the limits, or comes into danger later, is taken in as soon as he may, while a member is still in danger. There is at
+most one pact, always against S, and S never belongs to one. (Tried first: the smallest group that is enough. The weak side left out was then
+the prey of the pact, and S gained by it: wars of 900 s, seed 3.)
 
-**When it ends.** The reason is gone with a margin: S could no longer beat any member singly even at 0.8 x r, or a member has itself become
-the strongest. Before the limit has run out this is not even asked.
+**Who is outside and is not S is let be** (`pactRules.spares`): while the pact stands the members' plans offer none of his places, nor his
+capital, his bodies standing forward, a pincer round him, or raids on him. Except where he attacks: he is shot at like any enemy, the line and
+the home alarm count him, and a place he took from a member is fought for. An axis the player gives by hand goes before this.
+
+**A member whose line does not reach S**, or who has none left (allies all round), would never be offered an effort against him (traced: no
+stretch at all, 10 looks in a row). It works from its allies' line opposite S as well, over their ground (`forcePlanInput.planLine`); these stretches are ways in only (`OpOption.abroad`):
+he holds none of them and counts none of them as lost; a place belongs to who took it.
+
+**When it ends.** The reason is gone with a margin: S could no longer beat ANY member singly even at 0.8 x r (one still in danger keeps it
+standing, with three members too), or a member has itself become the strongest. The members tell each other what they know and so judge S alike.
+S stays the one it was made against: a pact neither turns against another side that has grown strong meanwhile nor takes S in when he has
+grown weak (both happened in one war at 611 s). It ends by notice, and a new danger is met by a new pact. Before the limit has run out this is not even asked.
 
 **The hard limit**, the same for HQs and player, one block `diplomacy` in `docs/data/rules.json` (values to be judged in the lab):
 
@@ -767,8 +780,8 @@ the strongest. Before the limit has run out this is not even asked.
 
 Entering and leaving are one change each FOR EVERY SIDE CONCERNED, and a change happens only if each of them has the right to it. Leaving
 one pact to enter another at once therefore costs two. A pact is entered only with two changes left of `changes_max`, so nobody is caught in one.
-The only exception, free and not counted: a member, or S, is out of the war. An offer that was refused is made again only when S or the other
-members have changed, or the ratio S : pact has risen by a further 0.2; the same applies to an offer the player refused.
+The only exception, free and not counted: a member, or S, is out of the war. A side that refused, or left by its own will, is asked again only
+against another S, or when S has grown by a further fifth against the average member; the others may unite without it.
 No flicker follows from three things together: the limit, the margin, and `rejoin_s` for the same pair.
 
 **What it gives.** No fighting between members: their common front vanishes from the line by itself (`sectorLine.frontCells` asks
@@ -821,3 +834,41 @@ sides, war, victory: the last side wins alone. Same seed, same pacts.
 
 **Decided** (2026-12-25): nobody leaves early, the player neither; one pact at a time, also on four sides; `changes_max` 4, that is two pacts
 per side and war (4 against 6 is judged in the lab).
+## 11. Stage I: a visual round after the sea (owner, 2026-12-26)
+
+Order: after stage H (6.2). Two pictures by the owner give the direction: a Victoria 3 state view (land, panels) and a
+naval battle in the manner of Hearts of Iron (sea). They are references for style only: every model, texture, ornament and text
+of ours is original, and the pictures are not kept in the repository.
+
+**Land and models** (first picture)
+- A warm low sun and long soft shadows; hills that catch light on one side; haze that takes the colour out of the distance.
+- Woods as loose groups of round crowns of uneven size and tone, not a carpet; meadows with fine grass texture and slight changes of hue.
+- Towns as clusters of small, varied houses with smoke; rivers in a clear turquoise with visible banks; stone and iron bridges.
+- The railway is a feature of its own: ballast, sleepers, long goods trains with different loads, steam.
+- Place names as small plates standing over the place.
+
+**Sea and fleet** (second picture; the sea of stage H starts from here at once, only the polish waits for this round)
+- Deep blue water, large soft patches of light and dark, a broken glitter along the light; shallow water and coast lighter.
+- Long slender hulls, light grey with a red water line, turrets, funnels and masts that read from the usual height; a bright bow wave and wake.
+- Black funnel smoke, muzzle flash, tall white splashes of misses, fire and smoke on a ship that is hit.
+
+**Panels**
+- Ornament on what is there, no new screens (no technology tree): a dark cloth ground in green and wine red, thin brass frames with corner
+  pieces, a title bar with emblem, painted pictures on the unit cards, round brass buttons for the main groups, the clock as an instrument.
+- Unit panels after Hearts of Iron 2 and 3. From a developer diary: strength and organisation come first, then width, then the attack values.
+  From guides: a list that opens level by level (theatre, army, corps, division), and the chain of command drawn on the map. For us: the list of
+  battle groups opens to its squads; every row has a picture, name, two bars (men, morale), task and state; a group picked shows lines on the map
+  from its commander to its squads. (That HoI rows look so is from memory, not from a source; look at real pictures when the round starts.)
+- Readability goes before ornament: same information or less per area, texts not smaller, zh and en, 1280x720. No frame may cost layout work each second.
+
+**Models with a CAD tool** (owner's suggestion: Claude's 3D Builds). It makes solid objects for printing and building (STEP, STL, 3MF), not low-polygon game
+models: no texture, no levels of detail. To be tried on one battleship: hull and turrets there, STL reduced to our triangle budget and painted by our
+own shader, against the same ship built in code as today. The better one by picture and cost decides for the rest.
+
+**Limits:** medium quality keeps today's frame cost; whatever costs more goes to high only.
+
+## 12. The capital with four rings (user's order, 26 December)
+Rings 1 and 2 (88 m, 180 m) as built; ring 3 about 290 m and ring 4 about 410 m, avenues running on and branching outward. More houses, about
+320-380 a capital, denser inside and loose outside. Outside ring 4 a series of settlements at random bearings (5-8 a capital, about 520-850 m), real
+places taken out of the map's present number, so that the economy stays. Bunkers stay between rings 2 and 3 as the last line, the trench line goes
+outside ring 4. Part of 6.0; it goes in after the production commit.

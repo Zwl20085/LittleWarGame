@@ -2,7 +2,7 @@
 // numbers the lab summarises. Everything here is observation only, so a lab run is the same
 // deterministic match the game would play.
 import { groupOf } from '../../src/sim/groups/battleGroups';
-import type { UnitDef } from '../../src/data/types';
+import type { Why } from '../../src/sim/production';
 import type { Faction, Unit } from '../../src/sim/types';
 import type { World } from '../../src/sim/world';
 
@@ -10,11 +10,10 @@ import type { World } from '../../src/sim/world';
 export interface ProbeApi {
   populationCap(world: World, f: Faction): number;
   slotsFor(world: World, f: Faction, facility: string): number;
-  normalizedWeights(world: World, f: Faction): Map<string, number>;
-  canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve?: { p: number; m: number }): string | null;
 }
 
 /** Why the automatic scheduler is not building more right now (one label per faction-second). */
+/** (`caps`: every type has its number or its cap) */
 export type Bind = 'pop' | 'slots' | 'resources' | 'free' | 'caps';
 export const BINDS: readonly Bind[] = ['pop', 'slots', 'resources', 'free', 'caps'];
 
@@ -65,46 +64,25 @@ export function createProbe(world: World): ProbeData {
   };
 }
 
-function classify(world: World, f: Faction, api: ProbeApi): { bind: Bind; resM: boolean } {
-  let resM = false;
-  const bind = classifyInner(world, f, api, () => { resM = true; });
-  return { bind, resM };
-}
-
-function classifyInner(world: World, f: Faction, api: ProbeApi, onMissingM: () => void): Bind {
-  const weights = api.normalizedWeights(world, f);
-  if (weights.size === 0) return 'caps';
-  const defs = [...weights.keys()].map((id) => world.data.units.get(id)!);
-  const pop = f.popPresent + f.popReserved;
-  if (pop + Math.min(...defs.map((d) => d.population)) > api.populationCap(world, f)) return 'pop';
-  let anyFree = false;
-  let anyRes = false;
-  for (const fac of new Set(defs.map((d) => d.facility))) {
-    const busy = f.orders.filter((o) => o.facility === fac).length;
-    if (busy >= api.slotsFor(world, f, fac)) continue;
-    anyFree = true;
-    for (const d of defs) {
-      if (d.facility !== fac) continue;
-      // Same reserve the scheduler applies while an expensive order is protected (production.ts).
-      const prot = f.protectedOrder ? world.data.units.get(f.protectedOrder.unitId) : undefined;
-      const reserve = prot && prot.id !== d.id ? { p: prot.costP, m: prot.costM } : { p: 0, m: 0 };
-      const block = api.canStart(world, f, d, false, reserve);
-      if (block === null) return 'free';
-      if (block === 'INSUFFICIENT_P' || block === 'INSUFFICIENT_M' || block === 'PROTECTED') anyRes = true;
-      if (block === 'INSUFFICIENT_M' || (block === 'PROTECTED' && f.m - reserve.m < d.costM)) onMissingM();
-    }
+/** The scheduler's own reason (Faction.why) for the type furthest below its number. */
+function classify(world: World, f: Faction): { bind: Bind; resM: boolean } {
+  const row = Object.entries(f.why ?? {});
+  if (row.some(([, w]) => w.k === 'start')) return { bind: 'free', resM: false };
+  const LABEL: Partial<Record<Why, Bind>> = { slot: 'slots', threat: 'slots', room: 'pop', popFull: 'pop', saving: 'resources', savingFor: 'resources', shells: 'resources', noP: 'resources', noM: 'resources' };
+  for (const [id, w] of row) {
+    const bind = LABEL[w.k];
+    if (bind) return { bind, resM: bind === 'resources' && w.k !== 'noP' && (w.k !== 'saving' || f.m < world.data.units.get(id)!.costM) };
   }
-  if (!anyFree) return 'slots';
-  return anyRes ? 'resources' : 'pop';
+  return { bind: 'caps', resM: false };
 }
 
 /** Call once per game second (after `step`). */
-export function probeSecond(world: World, data: ProbeData, api: ProbeApi, prevOwners: Map<string, number>): void {
+export function probeSecond(world: World, data: ProbeData, prevOwners: Map<string, number>): void {
   const minute = Math.floor(world.time / 60);
   for (const f of world.factions) {
     if (!f.alive) continue;
     const row = (data.bind[f.id][minute] ??= { pop: 0, slots: 0, resources: 0, free: 0, caps: 0, resM: 0 });
-    const c = classify(world, f, api);
+    const c = classify(world, f);
     row[c.bind]++;
     if (c.bind === 'resources' && c.resM) row.resM++;
   }

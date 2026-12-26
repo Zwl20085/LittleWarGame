@@ -1,3 +1,4 @@
+import { worksNear } from './worksNear';
 import { FIELDWORKS_TABLE, type TrenchProtection, type TrenchTier } from './fieldworksTable';
 import { BELT_AB } from './beltTable';
 import type { Fort, Unit } from './types';
@@ -25,12 +26,14 @@ export interface TrenchSlot {
 
 const T = FIELDWORKS_TABLE;
 
+const shelters = (f: Fort): boolean => f.kind === 'trench' && f.hp > 0 && f.progress >= T.scrapeFrom && !!f.start && !!f.end;
+
 /** Trench pieces that shelter (dug at least to a scrape), recomputed once per tick (or when works are added). */
 const pieceCache = new WeakMap<World, { tick: number; n: number; list: Fort[] }>();
 export function trenchPieces(world: World): readonly Fort[] {
   let c = pieceCache.get(world);
   if (!c || c.tick !== world.tick || c.n !== world.forts.length) {
-    c = { tick: world.tick, n: world.forts.length, list: world.forts.filter((f) => f.kind === 'trench' && f.hp > 0 && f.progress >= T.scrapeFrom && !!f.start && !!f.end) };
+    c = { tick: world.tick, n: world.forts.length, list: world.forts.filter(shelters) };
     pieceCache.set(world, c);
   }
   return c.list;
@@ -91,32 +94,28 @@ function slotAt(world: World, f: Fort, i: number, side: number, except = -1): Tr
   return { pos: slotPoint(f, i), facing: facingFor(f, side), fortId: f.id, tier: trenchTier(f), taken: bayTaken(world, f, i, except) };
 }
 
-/** Fire slots of every piece within r of p (bounding test), free or not. */
-function slotsNear(world: World, x: number, z: number, r: number, side: number): TrenchSlot[] {
-  const out: TrenchSlot[] = [];
-  for (const f of trenchPieces(world)) {
-    if (isCommTrench(f) || axisDist(f, x, z).d > r + T.bayM) continue;
-    for (let i = 0; i < baysOf(f); i++) {
-      const p = slotPoint(f, i);
-      if (Math.hypot(p.x - x, p.z - z) <= r) out.push(slotAt(world, f, i, side));
-    }
-  }
-  return out;
-}
-
 /** Nearest free slot within `radius` of (x, z) that faction `side` can fight from. */
 export function nearestTrenchSlot(world: World, x: number, z: number, side: number, radius: number): TrenchSlot | null {
-  let best: TrenchSlot | null = null;
+  let best: Fort | null = null;
+  let bay = 0;
   let bd = Infinity;
-  for (const s of slotsNear(world, x, z, radius, side)) {
-    if (s.taken) continue;
-    const d = Math.hypot(s.pos.x - x, s.pos.z - z);
-    if (d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && best !== null && s.fortId < best.fortId)) {
+  const reach = radius + T.bayM;
+  for (const f of trenchPieces(world)) {
+    const a = f.start!;
+    const b = f.end!;
+    if ((a.x < x - reach && b.x < x - reach) || (a.x > x + reach && b.x > x + reach) || (a.z < z - reach && b.z < z - reach) || (a.z > z + reach && b.z > z + reach)) continue;
+    if (isCommTrench(f) || axisDist(f, x, z).d > reach) continue;
+    for (let i = 0; i < baysOf(f); i++) {
+      const p = slotPoint(f, i);
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > radius || !(d < bd - 1e-9 || (Math.abs(d - bd) <= 1e-9 && best !== null && f.id < best.id))) continue;
+      if (bayTaken(world, f, i, -1)) continue; // (asked last: it looks up the units round the bay)
       bd = d;
-      best = s;
+      best = f;
+      bay = i;
     }
   }
-  return best;
+  return best && { pos: slotPoint(best, bay), facing: facingFor(best, side), fortId: best.id, tier: trenchTier(best), taken: false };
 }
 
 // ---------------------------------------------------------------- occupancy and protection
@@ -144,7 +143,8 @@ export function refreshTrenchSlot(world: World, u: Unit): void {
   occupancy.delete(u);
   if (u.def.kind === 'vehicle' || u.moving) return;
   if (u.fortId !== null && !(TRENCH_BAY_AB.on && world.fortById(u.fortId)?.kind === 'trench')) return;
-  for (const f of trenchPieces(world)) {
+  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
+    if (!shelters(f)) continue;
     if (Math.abs(f.pos.x - u.pos.x) > 40 || Math.abs(f.pos.z - u.pos.z) > 40) continue;
     const a = axisDist(f, u.pos.x, u.pos.z);
     if (a.d > T.inTrenchM) continue;

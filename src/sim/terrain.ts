@@ -1,5 +1,6 @@
 import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
+import { clearOfRoads, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
 import { ValueNoise } from './noise';
 import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
@@ -575,16 +576,23 @@ export class Terrain {
         this.trees.push({ x, z, s: rng.range(0.8, 1.35) });
       }
     }
+    // 6.0 farmsteads outside the capitals' ring roads (before the country's own: those keep off them).
+    this.buildings.push(...layoutRingFarms(this, this.buildings));
     // 2.2 roadside farmsteads, then 5.1 countryside + rail corridor cleared (countryside.ts; own RNG streams).
     placeRural(this);
   }
 
   /**
-   * Villages: organic clusters of houses and barns. Towns/cities/capitals: a street grid with
+   * Villages: organic clusters of houses and barns. Towns and cities (capitals: capitalTown.ts): a street grid with
    * terraced blocks along streets, a church on the square, and (cities) tall towers/factories.
    */
   private layoutSettlement(t: TownDef, rng: Rng): void {
     const kind = t.kind ?? (t.buildings > 40 ? 'town' : 'village');
+    if (kind === 'capital') {
+      this.buildings.push(...layoutCapital(t, this));
+      return;
+    }
+    const ringed = ringedCity(this.def, t) !== null;
     const placed: Building[] = [];
     const fits = (x: number, z: number, w: number, d: number): boolean => {
       if (!this.inBounds(x, z)) return false;
@@ -611,6 +619,8 @@ export class Terrain {
         if (!fits(x, z, w, d)) continue;
         // Houses face the village centre (roughly).
         const rot = Math.atan2(t.z - z, t.x - x) + (rng.chance(0.5) ? 0 : Math.PI / 2) + rng.range(-0.2, 0.2);
+        // (6.0: between ring roads and avenues the whole house keeps off the road, not its middle alone)
+        if (ringed && !clearOfRoads(this, { x, z, w, d, h: 0, rot, kind: 'house' })) continue;
         add({ x, z, w, d, h: barn ? rng.range(6, 9) : rng.range(4.5, 7.5), rot, kind: barn ? 'barn' : 'house' });
       }
       return;
@@ -622,12 +632,12 @@ export class Terrain {
     const block = kind === 'town' ? 46 : 52;
     const street = 12;
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });
-    const big = kind === 'city' || kind === 'capital';
+    const big = kind === 'city';
     // Landmarks first: church on the square; towers near the centre of cities.
     const sq = toWorld(block / 2 + street / 2, block / 2 + street / 2);
     if (fits(sq.x, sq.z, 14, 26)) add({ x: sq.x, z: sq.z, w: 26, d: 13, h: 14, rot: -ang, kind: 'church' });
     if (big) {
-      const towers = kind === 'capital' ? 7 : 4;
+      const towers = 4;
       for (let k = 0, tries = 0; k < towers && tries < 60; tries++) {
         const a = rng.next() * Math.PI * 2;
         const r = rng.range(15, t.r * 0.45);

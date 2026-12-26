@@ -191,8 +191,9 @@ if (vTown.z > 0.5) {
   vec2 fq = abs(fract(q + 0.5) - 0.5) * vTown.z;
   bool alongV = fq.x < fq.y;
   float dGrid = min(fq.x, fq.y);
-  // Map roads crossing the town are paved too (no course direction for them).
-  float d = min(dGrid, roadD);
+  // Map roads crossing the town are paved too (no course direction for them); a capital's avenues and ring roads
+  // (townPlan.ts: CAPITAL_CELL, it has no street grid) as wide as they are: 12 m of setts between broad pavements.
+  float d = min(dGrid, roadD * (vTown.z > 1000.0 ? 0.6 : 1.0));
   float along = alongV ? vTown.y : vTown.x;
   // Streets fade out over the last metres instead of ending in a clipped rim.
   float inTown = smoothstep(-10.0, 0.0, vTown.w);

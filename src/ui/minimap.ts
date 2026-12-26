@@ -288,7 +288,7 @@ export class MinimapPanel {
     const fog = w.config.infoMode === 'fog' && !this.ctx.spectator;
     for (const f of w.factions) {
       g.fillStyle = f.color;
-      const checkVis = fog && f.id !== this.ctx.playerId;
+      const checkVis = fog && f.id !== this.ctx.playerId && !w.sharesSight(this.ctx.playerId, f.id); // (allies tell where they are)
       const vis = checkVis ? w.visibleTo[this.ctx.playerId] : null;
       for (const u of w.unitsOf(f.id)) {
         if (u.hp <= 0 || u.rail?.stage === 'aboard') continue;

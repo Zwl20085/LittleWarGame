@@ -1,3 +1,4 @@
+import type { DiplomacyRules } from '../sim/pactRules';
 import type { DoctrineRules } from './doctrineRules';
 import type { InfiltrationRules } from './infiltrationRules';
 import type { UpgradeRules } from './upgradeRules';
@@ -492,17 +493,10 @@ export interface Rules {
     readonly auto_min_allocation: number;
     readonly auto_max_step: number;
     readonly auto_hold_seconds: number;
-    readonly protected_order_seconds: number;
-    /** 5.1: share of the M income a protected order puts by while protected (0..1). */
-    readonly protected_income_share?: number;
-    /** 5.1: cheaper bypass-facility orders get past the reserve only once the protected kind numbers this share of its cap. */
-    readonly protected_bypass_count_share?: number;
-    /** 5.1: a protection still short of its savings lasts at most this × protected_order_seconds. */
-    readonly protected_extend_max?: number;
-    /** 5.1: facilities whose cheaper orders need only leave the protected order's savings (empty / absent = 2.4 reserve). */
-    readonly protected_cheap_bypass_facilities?: readonly string[];
-    readonly spending_window_seconds: number;
-    readonly spending_reference_value: number;
+  /** The steward looks this far ahead: needs, incomes, and the time in which stocks are to be filled (s). */
+  readonly steward_horizon_s: number;
+    /** 6.0: share of the income put by for the unit that is furthest below its number and cannot be paid yet (0..1). */
+    readonly saving_income_share: number;
     readonly cancel_started_refund_ratio: number;
     readonly node_p_per_min: number;
     readonly node_m_per_min: number;
@@ -543,7 +537,7 @@ export interface Rules {
     readonly command_empty_decay_progress_seconds_per_second: number;
     readonly eligible_capture_hp_ratio: number;
     readonly eliminated_evacuation_seconds: number;
-    /** Enemy combat units within this distance of the capital stop its roll-outs (besieged). */
+    /** A superior enemy (outer radius) with a combat unit within this distance of the capital stops its roll-outs (production.capitalBesieged). */
     readonly siege_blocks_production_radius_m?: number;
     /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) and more than the defenders within outer_radius_m also blocks them (0 / absent = off). */
     readonly siege_blocks_production_outer_radius_m?: number;
@@ -615,6 +609,8 @@ export interface Rules {
   readonly infiltration: InfiltrationRules;
   /** 3.0 AI doctrines (sim/doctrines.ts); absent = doctrines off. */
   readonly doctrines?: DoctrineRules;
+  /** 6.0 pacts in wars of three and four sides (sim/pactRules.ts); absent = none. */
+  readonly diplomacy?: DiplomacyRules;
   /** Engineer construction; `defensive` = 2.0 pillboxes / bunkers (structures.ts, BALANCE_SPEC §10). */
   readonly construction: {
     readonly defensive: DefensiveRules;

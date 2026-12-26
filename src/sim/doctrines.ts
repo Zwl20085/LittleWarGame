@@ -85,9 +85,6 @@ export function retreatHpOf(world: World, u: Pick<Unit, 'owner'>): number {
   return retreatHp(world, u.owner) ?? world.data.rules.morale.auto_retreat_hp_ratio;
 }
 
-/** Seam for WP-H (unit upgrades): the order in which this AI buys upgrades. */
-export const upgradePriorities = (world: World, f: Faction): readonly string[] => profileOf(world, f)?.upgrades ?? [];
-
 /** Production weights × the doctrine's multipliers (cityai.thinkCity; returns a new record). */
 export function doctrineWeights(world: World, f: Faction, base: Readonly<Record<string, number>>): Record<string, number> {
   const p = profileOf(world, f);

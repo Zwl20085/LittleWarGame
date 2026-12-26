@@ -1,20 +1,28 @@
 import { personalityWeights } from '../sim/cityai';
-import { canStart, normalizedWeights, unitCount } from '../sim/production';
-import type { Personality } from '../sim/types';
+import { populationCap, unitCount } from '../sim/production';
+import type { Faction, Personality } from '../sim/types';
 import type { GameContext } from './context';
 import { h, setText } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName, weaponName } from './i18n';
-import { objectiveLabel } from './labels';
+import { OrderChips, whyText } from './orderChips';
+import { typedNumber, typeState } from './productionView';
 
 interface Card {
   el: HTMLButtonElement;
   name: HTMLElement;
   cost: HTMLElement;
+  auto: HTMLElement;
+  waits: HTMLElement;
   count: HTMLElement;
   state: HTMLElement;
   bar: HTMLElement;
 }
+
+interface NumField { readonly el: HTMLInputElement; show(v: number): void }
+
+/** A value he has sent stands in its field this long before the one in force is shown again (ms). */
+const SENT_MS = 1000;
 
 /** Bottom bar: unit cards (always on), production queue thumbnails, card popover, stat tooltips. */
 export class ProductionBar {
@@ -23,11 +31,13 @@ export class ProductionBar {
   readonly tip: HTMLElement;
   private readonly cards = new Map<string, Card>();
   private readonly grid: HTMLElement;
-  private readonly queue: HTMLElement;
+  private readonly queue: OrderChips;
   private readonly pop: HTMLElement;
   private openUnit: string | null = null;
   private tipUnit: string | null = null;
+  /** The card the popup is built for ('' = build it anew). */
   private popSig = '';
+  private popParts: { weight: NumField; cap: NumField; hint: HTMLElement; reset: HTMLElement; pause: HTMLElement } | null = null;
   private readonly presetSel: HTMLSelectElement;
   private readonly titleEl: HTMLElement;
 
@@ -40,6 +50,8 @@ export class ProductionBar {
       if (id === data.rules.command.commander_unit || !data.units.get(id)?.producible) continue; // appointed by the supreme HQ, not bought
       const name = h('span', { class: 'cname' });
       const cost = h('span', { class: 'ccost num' });
+      const auto = h('b', {});
+      const waits = h('span', { class: 'cwaits' });
       const count = h('span', { class: 'ccount num' });
       const state = h('div', { class: 'cstate' });
       const bar = h('div', { class: 'cbar' });
@@ -53,21 +65,21 @@ export class ProductionBar {
       },
       h('div', { class: 'ctop' }, natoSymbol(id), name),
       h('div', { class: 'csil' }, silhouette(id), count),
-      h('div', { class: 'cfoot' }, cost),
+      h('div', { class: 'cfoot' }, cost, h('span', { class: 'cauto' }, auto, waits)),
       state,
       h('div', { class: 'cbarwrap' }, bar));
       this.grid.append(el);
-      this.cards.set(id, { el, name, cost, count, state, bar });
+      this.cards.set(id, { el, name, cost, auto, waits, count, state, bar });
     }
-    this.queue = h('div', { class: 'queue' });
+    this.queue = new OrderChips(ctx, 'queue');
     this.pop = h('div', { class: 'card-pop panel' });
     this.pop.style.display = 'none';
-    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value as Personality) });
+    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value as Personality | 'reset' | '') });
     this.titleEl = h('span', { class: 'stencil-head' });
     const page = (dir: number): HTMLButtonElement =>
       h('button', { class: 'btn icon pager', 'aria-label': dir < 0 ? '‹' : '›', onclick: () => this.grid.scrollBy({ left: dir * this.grid.clientWidth * 0.8, behavior: 'smooth' }) }, dir < 0 ? '‹' : '›');
     this.el = h('footer', { class: 'bottom panel paper-stack' },
-      h('div', { class: 'bottom-head' }, this.titleEl, this.presetSel, this.queue),
+      h('div', { class: 'bottom-head' }, this.titleEl, this.presetSel, this.queue.el),
       h('div', { class: 'cards-wrap' }, page(-1), this.grid, page(1)),
       this.pop);
     this.relabel();
@@ -81,16 +93,32 @@ export class ProductionBar {
     setText(this.titleEl, t('prod.title'));
     this.presetSel.innerHTML = '';
     this.presetSel.append(h('option', { value: '' }, `${t('prod.preset')}…`));
+    this.presetSel.append(h('option', { value: 'reset' }, t('prod.resetAll')));
     for (const p of ['balanced', 'armor', 'infantry', 'mechanized', 'artillery']) this.presetSel.append(h('option', { value: p }, t(`preset.${p}`)));
     this.popSig = '';
     if (this.tipUnit) this.showTip(this.tipUnit);
   }
 
-  private applyPreset(p: Personality | ''): void {
+  private applyPreset(p: Personality | 'reset' | ''): void {
     if (!p) return;
-    const w = personalityWeights(this.ctx.match.world, p);
-    for (const [id, v] of Object.entries(w)) this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
+    if (p === 'reset') this.ctx.issue({ type: 'resetProduction' });
+    else for (const [id, v] of Object.entries(personalityWeights(this.ctx.match.world, p))) if (id !== 'supply_truck') this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
     this.presetSel.value = '';
+  }
+
+  /** The weight the automatic starts from: that of the force mix he chose before the war. */
+  private startWeight(id: string): number {
+    const w = this.ctx.match.world;
+    const f: Faction & { startWeights?: Readonly<Record<string, number>> } = w.factions[this.ctx.playerId];
+    return f.startWeights?.[id] ?? w.data.rules.proposed_defaults.production_unit_weights[id] ?? 0;
+  }
+
+  /** He has changed nothing of this type: weight, cap and pause are the automatic's. */
+  private untouched(id: string): boolean {
+    const w = this.ctx.match.world;
+    const f = w.factions[this.ctx.playerId];
+    const d = w.data.rules.proposed_defaults;
+    return !f.paused[id] && f.weights[id] === this.startWeight(id) && f.caps[id] === (d.production_unit_caps[id] ?? 0) && f.declined?.[id] === undefined;
   }
 
   open(id: string | null): void {
@@ -105,6 +133,7 @@ export class ProductionBar {
     const w = this.ctx.match.world;
     const def = w.data.units.get(id);
     if (!card || !def) return;
+    const f = w.factions[this.ctx.playerId];
     this.tipUnit = id;
     const primary = def.primaryWeapon ? w.data.weapons.get(def.primaryWeapon) : null;
     const row = (k: string, v: string): HTMLElement => h('div', { class: 'kv' }, h('span', {}, t(k)), h('b', { class: 'num' }, v));
@@ -113,7 +142,7 @@ export class ProductionBar {
       h('div', { class: 'tip-head' }, natoSymbol(id), h('div', {}, h('div', { class: 'tip-name' }, unitName(id)), h('div', { class: 'tip-cost num' }, `${def.costP} P · ${def.costM} M`))),
       h('div', { class: 'tip-sil' }, silhouette(id)),
       row('tip.hp', `${def.maxHp}${def.memberCount > 1 ? ` · ${def.memberCount}×` : ''}`),
-      row('tip.speed', `${def.speed} m/s`),
+      row('tip.speed', `${Math.round(def.speed * 10) / 10} m/s`),
       primary ? row('tip.weapon', weaponName(primary.id)) : null,
       primary ? row('tip.range', `${primary.minRange > 0 ? `${primary.minRange}–` : ''}${primary.range} m`) : null,
       def.armorFront > 0 ? row('tip.armor', `${def.armorFront}/${def.armorSide}/${def.armorRear} mm`) : null,
@@ -121,6 +150,7 @@ export class ProductionBar {
       def.setupSeconds > 0 ? row('tip.setup', `${def.setupSeconds} s`) : null,
       row('tip.pop', String(def.population)),
       row('tip.build', `${def.buildSeconds} s`),
+      typeState(f, id, unitCount(w, f, id) - Math.round(f.army?.[id] ?? 0)).surplus ? h('div', { class: 'hint' }, t('prod.surplusTip')) : null,
       h('div', { class: 'hint' }, t('tip.click')),
     ];
     this.tip.append(...parts.filter((x): x is HTMLElement => x !== null));
@@ -140,53 +170,61 @@ export class ProductionBar {
   refresh(): void {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
-    if (!f || this.ctx.spectator) {
+    if (!f || !f.alive || this.ctx.spectator) {
       this.el.style.display = 'none';
       return;
     }
-    const norm = normalizedWeights(w, f);
+    const army = f.army ?? {}; // (what the automatic builds toward: groups/groupProduction.ts, sent with the side)
     for (const [id, c] of this.cards) {
       const def = w.data.units.get(id)!;
       const n = unitCount(w, f, id);
       setText(c.cost, `${def.costP}·${def.costM}`);
-      setText(c.count, `${n}/${f.caps[id] ?? '∞'}`);
-      const order = f.orders.find((o) => o.unitId === id);
-      const block = canStart(w, f, def, false);
+      setText(c.count, `${n}/${Math.round(army[id] ?? 0)}`);
+      const o = typeState(f, id, n - Math.round(army[id] ?? 0));
+      // (his own that wait stand in the place of auto / own: the popup says that one too)
+      setText(c.auto, o.waiting > 0 ? `＋${o.waiting}` : this.untouched(id) ? t('prod.auto') : t('prod.own'));
+      c.auto.classList.toggle('waits', o.waiting > 0);
+      setText(c.waits, o.waiting > 0 ? t('prod.waits') : '');
+      const why = f.why?.[id];
       let state = '';
       let cls = '';
       if (w.time < def.unlockSeconds) {
         state = t('prod.unlockShort', { s: Math.ceil(def.unlockSeconds - w.time) });
         cls = 'locked';
+      } else if (o.building !== null || o.ready > 0) {
+        const out = o.besieged ? t('prod.besieged') : o.ready === 1 && o.building === null ? t('prod.gate') : t('prod.gateN', { n: o.ready });
+        const p = Math.floor((o.building ?? 0) * 100);
+        state = o.building === null ? out : o.ready > 0 ? `${p}% · ${out}` : f.paused[id] ? `${p}%` : t(o.surplus ? 'prod.surplus' : 'prod.building', { p });
+        if (f.paused[id]) state = `${t('prod.paused')} · ${state}`;
+        cls = f.paused[id] ? 'paused' : 'building';
+      } else if (o.waiting > 0 && o.why) {
+        state = whyText(o.why);
+        cls = o.why.k === 'start' ? '' : 'blocked';
       } else if (f.paused[id]) {
-        state = t('prod.pause');
+        state = t('prod.paused');
         cls = 'paused';
-      } else if (order) {
-        state = order.besieged ? t('prod.besieged') : order.blocked ? t('prod.blocked') : t('prod.building', { p: Math.min(100, Math.floor((1 - order.remaining / order.total) * 100)) });
-        cls = 'building';
-      } else if (f.protectedOrder?.unitId === id) {
-        state = t('prod.protecting', { unit: unitShortName(id) });
-        cls = 'protect';
-      } else if (block && block !== 'LOCKED') {
-        state = t(`block.${block}`);
-        cls = 'blocked';
-      } else state = `${Math.round((norm.get(id) ?? 0) * 100)}%`;
+      } else {
+        if (why) state = whyText(why);
+        cls = !why || why.k === 'enough' || why.k === 'start' ? '' : why.k === 'saving' ? 'protect' : 'blocked';
+      }
       setText(c.state, state);
+      let title = o.waiting > 0 ? `${state} · ${t('prod.waitN', { n: o.waiting })}${o.why ? `${t('list.colon')}${whyText(o.why)}` : ''}` : state;
+      if (o.surplus) title += `\n${t('prod.surplusTip')}`;
+      if (c.state.title !== title) c.state.title = title;
       const nextCls = `card ${cls} ${this.openUnit === id ? 'open' : ''}`;
       if (c.el.className !== nextCls) c.el.className = nextCls;
-      c.bar.style.transform = `scaleX(${order ? 1 - order.remaining / order.total : 0})`;
+      c.bar.style.transform = `scaleX(${o.building ?? (o.ready > 0 ? 1 : 0)})`;
     }
-    const qsig = JSON.stringify([f.orders.map((o) => [o.id, o.unitId]), f.manualQueue.length]);
-    if (this.queue.dataset.sig !== qsig) {
-      this.queue.dataset.sig = qsig;
-      this.queue.innerHTML = '';
-      for (const o of f.orders) {
-        this.queue.append(h('button', { class: 'qitem', title: `${t('prod.at', { place: objectiveLabel(w, o.placeId) })} · ${t('prod.cancel')}`, onclick: () => this.ctx.issue({ type: 'cancelOrder', orderId: o.id }) }, natoSymbol(o.unitId), unitShortName(o.unitId), o.manual ? ' ✱' : ''));
-      }
-      for (const q of f.manualQueue) this.queue.append(h('span', { class: 'qitem pending' }, natoSymbol(q.unitId), unitShortName(q.unitId), ' …'));
-    }
+    this.queue.refresh();
     this.renderPop();
   }
 
+  /** A card is open (the briefing slip makes room for it). */
+  get popOpen(): boolean {
+    return this.openUnit !== null && this.pop.style.display !== 'none';
+  }
+
+  /** The popup is built once for a card; its numbers and buttons change in place, so nothing he types or presses is lost. */
   private renderPop(): void {
     const id = this.openUnit;
     const w = this.ctx.match.world;
@@ -195,16 +233,30 @@ export class ProductionBar {
       this.pop.style.display = 'none';
       return;
     }
-    const sig = JSON.stringify([id, f.weights[id], f.caps[id], f.paused[id]]);
-    if (sig === this.popSig) return;
-    this.popSig = sig;
+    if (this.popSig !== id) {
+      this.popSig = id;
+      this.buildPop(id);
+    }
+    const p = this.popParts!;
     const def = w.data.units.get(id)!;
-    const weight = f.weights[id] ?? 0;
     const cap = f.caps[id] ?? 0;
-    const wInput = h('input', { type: 'number', min: 0, max: 100, step: 1, value: weight, class: 'numin',
-      onchange: (e: Event) => this.ctx.issue({ type: 'setWeight', unitId: id, weight: Number((e.target as HTMLInputElement).value) }) });
-    const cInput = h('input', { type: 'number', min: 0, max: 40, step: 1, value: cap, class: 'numin',
-      onchange: (e: Event) => this.ctx.issue({ type: 'setCap', unitId: id, cap: Number((e.target as HTMLInputElement).value) }) });
+    p.weight.show(f.weights[id] ?? 0);
+    p.cap.show(cap);
+    p.cap.el.max = String(Math.max(cap, Math.floor(populationCap(w, f) / def.population)));
+    setText(p.hint, t(id === 'supply_truck' ? 'prod.weightTruck' : 'prod.weightTip', { n: Math.round(f.army?.[id] ?? 0), d: this.startWeight(id) }));
+    p.reset.style.display = this.untouched(id) ? 'none' : '';
+    setText(p.pause, f.paused[id] ? t('prod.resume') : t('prod.pause'));
+  }
+
+  private buildPop(id: string): void {
+    const w = this.ctx.match.world;
+    const def = w.data.units.get(id)!;
+    const weight = this.field((v) => this.ctx.issue({ type: 'setWeight', unitId: id, weight: v }));
+    const cap = this.field((v) => this.ctx.issue({ type: 'setCap', unitId: id, cap: Math.round(v) }));
+    const hint = h('div', { class: 'hint' });
+    const reset = h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'resetProduction', unitId: id }) }, t('prod.reset'));
+    const pause = h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'togglePause', unitId: id }) });
+    this.popParts = { weight, cap, hint, reset, pause };
     const primary = def.primaryWeapon ? w.data.weapons.get(def.primaryWeapon) : null;
     this.pop.innerHTML = '';
     this.pop.style.display = '';
@@ -217,14 +269,57 @@ export class ProductionBar {
     this.pop.append(
       h('div', { class: 'title' }, natoSymbol(id), unitName(id), h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => this.open(null) }, '×')),
       h('div', { class: 'stats num' },
-        `${t('prod.cost')} ${def.costP}P / ${def.costM}M · HP ${def.maxHp} · ${def.speed} m/s`,
+        `${t('prod.cost')} ${def.costP}P / ${def.costM}M · HP ${def.maxHp} · ${Math.round(def.speed * 10) / 10} m/s`,
         primary ? ` · ${primary.range} m` : '',
         def.armorFront > 0 ? ` · ${def.armorFront}/${def.armorSide}/${def.armorRear} mm` : ''),
-      h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.weight')), wInput),
-      h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.cap')), cInput),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'togglePause', unitId: id }) }, f.paused[id] ? t('prod.resume') : t('prod.pause')),
+      h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.weight')), weight.el),
+      h('label', { class: 'row' }, h('span', { class: 'lbl' }, t('prod.cap')), cap.el),
+      hint,
+      h('div', { class: 'row' }, reset, pause,
         h('button', { class: 'btn primary', onclick: () => this.ctx.issue({ type: 'queueUnit', unitId: id }) }, `＋ ${t('prod.addOne')}`)),
     );
+  }
+
+  /**
+   * A number field. It is sent by Enter or by leaving it, never while he types; an empty or refused value goes back to the one in
+   * force, Esc too. `show` writes the value in force unless he is typing, or has just sent one that the war has not answered yet.
+   */
+  private field(send: (v: number) => void): NumField {
+    let typing = false;
+    let sentAt = -Infinity;
+    let now = 0;
+    const back = (): void => { typing = false; el.value = String(now); };
+    const el = h('input', {
+      type: 'number', min: 0, step: 1, class: 'numin',
+      oninput: () => { typing = true; },
+      onblur: () => { typing = false; },
+      onkeydown: (e: Event) => {
+        if ((e as KeyboardEvent).key !== 'Escape') return;
+        e.stopPropagation();
+        back();
+        el.blur();
+      },
+      onchange: () => {
+        const v = typedNumber(el.value);
+        if (v === null) {
+          if (el.value.trim() !== '') this.ctx.toast(t('fail.BAD_VALUE'), 'warn');
+          back();
+          return;
+        }
+        typing = false;
+        if (v === now) return;
+        sentAt = performance.now();
+        send(v);
+      },
+    });
+    return {
+      el,
+      show: (v) => {
+        if (v !== now) sentAt = -Infinity;
+        now = v;
+        if (typing || performance.now() - sentAt < SENT_MS) return;
+        if (el.value !== String(v)) el.value = String(v);
+      },
+    };
   }
 }

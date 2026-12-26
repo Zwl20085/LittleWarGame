@@ -5,7 +5,7 @@ import { buildGameData } from '../src/data/loader';
 import type { GameData } from '../src/data/types';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { freeHand } from '../src/sim/fortplans';
-import { normalizedWeights } from '../src/sim/production';
+import { targetArmy } from '../src/sim/groups/groupProduction';
 import { createMatch, type Match } from '../src/sim/sim';
 import { assignJob, dropJob } from '../src/sim/structures';
 import { applyTransport, packTransport, TRAIN_STRIDE } from '../src/sim/transportsnap';
@@ -375,7 +375,7 @@ function runCommand(match: Match, actor: number, cmd: Command): CommandOutcome {
 }
 
 describe('review HIGH 3: production settings only for producible units', () => {
-  it('setWeight / setCap / togglePause refuse the train and the commander; normalizedWeights ignores them', () => {
+  it('setWeight / setCap / togglePause refuse the train and the commander; the army ignores them', () => {
     const match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0 });
     const w = match.world;
     const commander = w.data.rules.command.commander_unit;
@@ -385,11 +385,10 @@ describe('review HIGH 3: production settings only for producible units', () => {
       expect(runCommand(match, 0, { type: 'togglePause', unitId: id })).toEqual({ ok: false, reason: 'BAD_VALUE' });
     }
     expect(runCommand(match, 0, { type: 'setWeight', unitId: 'infantry', weight: 2 })).toEqual({ ok: true });
-    // A stale weight (old save / preset) on the train never takes a share.
+    // A stale weight (old save / preset) on the train never puts it into the army.
     const f = w.factions[0];
     f.weights = { ...f.weights, train: 100 };
-    const shares = normalizedWeights(w, f);
-    expect(shares.has('train')).toBe(false);
-    expect([...shares.values()].reduce((s, v) => s + v, 0)).toBeCloseTo(1, 6);
+    expect(targetArmy(w, f).has('train')).toBe(false);
+    expect(targetArmy(w, f).get('infantry')!).toBeGreaterThan(0);
   }, 120_000);
 });

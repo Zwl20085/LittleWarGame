@@ -51,7 +51,7 @@ export const muzzleHeight = (u: Unit): number => (u.def.kind === 'vehicle' ? 2.4
 export const centerHeight = (u: Unit): number => (u.def.kind === 'vehicle' ? 1.5 : 0.9);
 const hitRadius = (u: Unit): number => (u.def.kind === 'vehicle' ? 3.2 : 4.5);
 
-const isIndirect = (w: WeaponDef): boolean => w.fireMode === 'ballistic';
+export const isIndirect = (w: WeaponDef): boolean => w.fireMode === 'ballistic';
 const needsSetup = (u: Unit): boolean => u.def.setupSeconds > 0;
 
 export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' | 'NO_AMMO' | 'ROUTING' | 'NO_ARC' | 'UNKNOWN' | 'NO_DAMAGE';
@@ -59,6 +59,7 @@ export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' 
 /** Can weapon `w` of `u` legally engage ground unit `t` right now (ignores facing; facing is handled by turning). */
 export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlock | null {
   if (u.routing) return 'ROUTING';
+  if (u.passOf === t.owner || t.passOf === u.owner) return 'NO_DAMAGE'; // (safe conduct after a pact, pacts.ts)
   if (isIndirect(w) && OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
   const d = dist(u.pos, t.pos);
   const range = w.range;

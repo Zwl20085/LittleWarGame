@@ -3,7 +3,7 @@ import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { applyGroupTask, GROUP_TASK_R } from '../src/sim/commands/groups';
 import { removeUnit } from '../src/sim/damage';
-import { auditGroups, fieldUnit, groupById, groupOf, GROUPS, groupsHash, groupsOf, kindOf, nameParts, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
+import { auditGroups, fieldUnit, groupById, groupOf, GROUPS, groupsHash, groupsOf, kindOf, nameParts, neediest, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Match } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
@@ -70,7 +70,7 @@ describe('battle groups: the register', () => {
     expect(world.factions[0].groups!.rev).toBe(rev);
   });
 
-  it('birth: a new unit goes to the group that needs it most (the gap, then the distance); far from all it founds one', () => {
+  it('birth: a new unit goes to the group that needs it most (the gap, then the distance), however far that is; when every group is full it founds one', () => {
     const { world } = field();
     const north = body(world, 0, 'infantry', { x: 800, z: 600 }, 9);
     const south = body(world, 0, 'infantry', { x: 800, z: 1900 }, 5);
@@ -86,13 +86,24 @@ describe('battle groups: the register', () => {
     expect(groupOf(world, mg)).toBe(gN);
     // the others stayed where they were
     for (const u of north) expect(groupOf(world, u)).toBe(gN);
-    // far from everybody: a group of its own; an attached weapon far away too (never without a group)
+    // far from everybody: still to who is short of him. (Before, beyond 1,500 m he founded a group, and the thinned one got nobody)
     const far = put(world, 0, 'infantry', { x: 800 + GROUPS.reachM + 900, z: 1200 });
     const gun = put(world, 0, 'at_gun', { x: 5000, z: 2600 });
     think(world);
-    expect(groupsOf(world, 0)).toHaveLength(4);
-    expect(groupOf(world, far)!.members).toEqual([far.id]);
-    expect(groupOf(world, gun)!.members).toEqual([gun.id]);
+    expect(groupsOf(world, 0)).toHaveLength(2);
+    expect(groupOf(world, far)).toBe(gS);
+    // an attached weapon goes over an establishment only when every group has its own
+    for (let k = 0; k < 3; k++) put(world, 0, 'at_gun', { x: 5000, z: 2600 });
+    think(world);
+    expect([gN.have.at_gun, gS.have.at_gun]).toEqual([2, 2]);
+    expect(groupOf(world, gun)).not.toBeNull();
+    // a group that is cut off cannot be reached: nobody is sent to it; the full ones have no room, so he would found one
+    gS.state = 'cut';
+    gN.have.infantry = GROUPS.establishment.infantry.infantry;
+    const late = put(world, 0, 'infantry', { x: 800, z: 1900 });
+    expect(neediest(groupsOf(world, 0), 'infantry', 'infantry', late.pos)).toBeNull();
+    think(world);
+    expect(groupOf(world, late)).toBe(gN); // (though the other is shorter, and he was born beside it)
     expect(auditGroups(world)).toEqual([]);
   });
 

@@ -6,7 +6,7 @@ import { applyWorks } from './worksCommands';
 import type { DirectiveKind } from './types';
 import type { V2 } from './vec';
 import {
-  applyBuildEcon, applyCancelOrder, applyQueueUnit, applyResetAlloc, applySetAlloc, applySetAuto, applySetAutoInvest,
+  applyBuildEcon, applyCancelOrder, applyCancelQueued, applyResetProduction, applyQueueUnit, applyResetAlloc, applySetAlloc, applySetAuto, applySetAutoInvest,
   applySetCap, applySetLock, applySetWeight, applyTogglePause,
 } from './commands/production';
 import { applyCancelZone, applySetDirective } from './commands/directive';
@@ -15,6 +15,7 @@ import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/tra
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
 import { applySetAutoCommand, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
+import { applyPact } from './commands/pact';
 import { applyDrawn } from './commands/drawn';
 import { applyEngineer } from './commands/engineer';
 import type { DefenceTemplate } from './drawnOrders';
@@ -34,7 +35,11 @@ export type Command =
   | { type: 'queueUnit'; unitId: string; placeId?: string }
   /** 2.2: build (or rebuild on a ruin) an economic building at an owned town / city. */
   | { type: 'buildEcon'; placeId: string; kind: EconKind }
+  /** Production settings back to the automatic: one type, or all. */
+  | { type: 'resetProduction'; unitId?: string }
   | { type: 'cancelOrder'; orderId: number }
+  /** Take back an own order that has not started yet (Faction.manualQueue). */
+  | { type: 'cancelQueued'; queueId: number }
   | { type: 'setAlloc'; alloc: [number, number, number] }
   | { type: 'setAuto'; on: boolean }
   /** 2.2.1: automatic investment in economic buildings (off returns the money set aside). */
@@ -101,7 +106,9 @@ export type Command =
   | { type: 'blowBridge'; site: number }
   | { type: 'cancelDemolition'; site: number }
   | { type: 'buildPontoon'; pos: V2; unitIds?: number[] }
-  | { type: 'cancelPontoon'; fortId: number };
+  | { type: 'cancelPontoon'; fortId: number }
+  /** 6.0 pacts (pacts.ts): ask side `to` for one, answer an offer, end the one in force. */
+  | { type: 'pact'; act: 'ask' | 'accept' | 'refuse' | 'end'; to?: number };
 
 export type CommandFail =
   | 'FACTION_DEAD' | 'NOT_OWNER' | 'STALE_TARGET' | 'UNREACHABLE' | 'BAD_VALUE' | 'ROUTING'
@@ -110,7 +117,8 @@ export type CommandFail =
   | 'TOO_LONG' | 'BAD_TERRAIN' | 'NOT_CUT' | 'JOB_BUSY' | 'NOT_HELD' | 'HAS_STATION' | 'TRANSPORT_OFF'
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
-  | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP';
+  | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
+  | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY';
 
 export interface CommandEnvelope {
   readonly commandId: number;
@@ -159,6 +167,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setWeight': return applySetWeight(match, f, c);
     case 'setCap': return applySetCap(match, f, c);
     case 'togglePause': return applyTogglePause(match, f, c);
+    case 'resetProduction': return applyResetProduction(match, f, c);
     case 'queueUnit': return applyQueueUnit(match, f, c, actor);
     case 'buildEcon': return applyBuildEcon(match, f, c);
     case 'buildZone':
@@ -168,6 +177,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'layMines':
       return applyWorks(match, f, c);
     case 'cancelOrder': return applyCancelOrder(match, f, c);
+    case 'cancelQueued': return applyCancelQueued(f, c);
     case 'research': return applyResearch(match, f, c);
     case 'cancelResearch': return applyCancelResearch(match, f);
     case 'setAlloc': return applySetAlloc(f, c);
@@ -197,6 +207,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAutoArtillery':
     case 'setPriority':
       return applyDrawn(match, f, c);
+    case 'pact': return applyPact(match, f, c);
     case 'groupTask':
       return applyGroupTask(match, f, c);
     case 'prepareDemolition':

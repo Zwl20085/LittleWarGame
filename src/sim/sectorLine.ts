@@ -91,7 +91,7 @@ export function placeMap(world: World): PlaceMap {
 /** Cells of `f`'s ground that touch hostile ground, both within reach of their place. */
 function frontCells(world: World, f: number, m: PlaceMap): number[] {
   const { nx, nz, owner, distM } = m;
-  const hostile = world.factions.map((e) => e.alive && e.id !== f && world.isHostile(f, e.id));
+  const hostile = world.factions.map((e) => e.alive && e.id !== f && world.opposes(f, e.id)); // (also one whose pact with us is under notice: the line stands before the war does)
   const foe = (k: number): boolean => owner[k] >= 0 && hostile[owner[k]] && distM[k] <= SECTORS.maxPlaceDistM;
   const out: number[] = [];
   if (!world.factions[f]?.alive) return out;

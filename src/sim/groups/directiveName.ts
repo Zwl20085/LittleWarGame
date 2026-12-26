@@ -24,7 +24,7 @@ export function planName(stance: DirectiveKind, m: PlanMemory, plan: Pick<ForceP
   // (one operation follows on another: the side is on the offensive until it has none; it was "defend" for the second the next one needs for its go)
   if (op && (gone || (was === 'offensive' && !m.out?.homeAlert))) return { kind: 'offensive', axis: goal(op.option) };
   if (m.line) return { kind: 'contract', axis: null };
-  if (m.breakIn || (m.inside?.length ?? 0) > 0 || m.out?.homeAlert) return { kind: 'defend', axis: null };
+  if (Object.keys(m.entered ?? {}).length > 0 || m.out?.homeAlert) return { kind: 'defend', axis: null };
   if (op) return { kind: 'advance', axis: null }; // (still gathering for it)
   // (no operation because none is allowed: the side holds, as its doctrine says it)
   return { kind: stance === 'offensive' ? 'advance' : stance, axis: null };

@@ -1,3 +1,4 @@
+import type { Why } from './production';
 import type { CombatState, CoverKind } from './squadTable';
 import type { HighCommand } from './command';
 import type { FireOrder } from './fireTable';
@@ -81,6 +82,8 @@ export interface Unit {
   moving: boolean;
   speedNow: number;
   behavior: Behavior;
+  /** 6.0 pacts: safe conduct off the ground of this side, a pact with which has ended (pacts.ts). */
+  passOf?: number;
   manual: ManualTask | null;
   queue: ManualTask[];
   cover: 0 | 1 | 2 | 3;
@@ -299,12 +302,6 @@ export interface EconBuilding {
   ruined: boolean;
 }
 
-export interface SpendRecord {
-  readonly tick: number;
-  readonly unitId: string;
-  readonly value: number;
-}
-
 export interface Faction {
   readonly id: number;
   /** 6.0 the register of battle groups (groups/battleGroups.ts). Plain data: it travels in the snapshot. */
@@ -334,9 +331,8 @@ export interface Faction {
   autoResearch: boolean;
   /** 3.0.1: the engineers lay road links / repair rail on their own for the player too (transportjobs.thinkTransport). */
   autoEngineering: boolean;
-  /** Nothing rolls out of the capital: an enemy in the town or a superior army around it (production.ts, once a second); `outerSiege`: by the second rule. */
+  /** Nothing rolls out of the capital: a superior enemy in the town or around it (production.capitalBesieged, once a second). */
   besieged?: boolean;
-  outerSiege?: boolean;
   /** 3.0.1: the doctrine AI picks the player's directive while no manual directive is in force (directive.chooseDirective). */
   autoCommand: boolean;
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */
@@ -351,12 +347,28 @@ export interface Faction {
   logistics: number;
   supplyDemand: number;
   weights: Record<string, number>;
+  /** What he has cancelled of the automatic, by type: taken off its number (production.declineOrder). */
+  declined?: Record<string, number>;
+  /** The type whose order he has just cancelled: the slot goes to another first (production.automatic). */
+  passOver?: string;
+  /** The weights of the mix he chose at the start: what resetProduction goes back to. */
+  startWeights?: Record<string, number>;
+  /** Why the automatic does not build a type now, furthest below its number first (production.Why; `for`: who has the room or the money). */
+  why?: Record<string, { k: Why; for?: string }>;
+  /** The army its automatic production builds toward: units of each type that are to stand (production.ts, once a second; the cards show it). */
+  army?: Record<string, number>;
+  /** Trucks the convoys ask for, mean of the last minute. */
+  truckNeed?: number;
   caps: Record<string, number>;
   paused: Record<string, boolean>;
-  spent: SpendRecord[];
-  /** `saved` / `lastM` (5.1, production.saveForProtected): M put by for the order out of income, last M seen. */
-  protectedOrder: { unitId: string; until: number; saved?: number; lastM?: number; since?: number } | null;
-  protectRetryAt: number;
+  /** Set aside for the unit that is furthest below its number and cannot be paid yet (production.saveSecond); `for` = its type, null = nobody waits for money. */
+  saving?: { p: number; m: number; for: string | null };
+  /** Population lost so far, what of it the scheduler has seen, and the mean a minute (production.countLosses). */
+  losses?: { pop: number; seen: number; perMin: number };
+  /** Pace of the last minutes, a minute: growth of the population cap, P and M spent on other things than units (production.keepPace). */
+  pace?: { cap: number; otherP: number; otherM: number; secs: number; lastCap: number; lastP: number; lastM: number };
+  /** Engineers the waiting works ask for, standing and on order (fortplans.requestEngineers; 0 = none). */
+  engineersAsked?: number;
   /** Theatre commander state (directives, attack bias). */
   command: HighCommand;
   /** 2.2: total supply stock over the faction's places (display; the stocks live on world.places). */
@@ -371,8 +383,8 @@ export interface Faction {
   orders: ProductionOrder[];
   /** 5.1 muster (muster.ts): per capital gate, the roll-out clock (created on first use; plain data, travels with the faction). */
   musterGates?: MusterGateState;
-  /** Player / HQ one-off orders waiting for a slot; `placeId` = queued at a chosen place (2.2). */
-  manualQueue: { unitId: string; placeId?: string }[];
+  /** The player's own orders that have not started; `placeId` = queued at a chosen place (2.2). */
+  manualQueue: { id: number; unitId: string; placeId?: string; why?: { k: Why; for?: string } }[];
   /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: directive.chooseDirective). */
   directive: Directive;
   /** 6.0 battle groups: what the side's own doctrine asks of the force plan (groups/doctrineInput.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
@@ -542,6 +554,8 @@ export interface MatchConfig {
   readonly doctrines?: readonly (DoctrineId | 'random')[];
   readonly playerSlot: number;
   readonly spectate?: boolean;
+  /** 6.0 pacts in wars of three and four sides (pacts.ts). Only `true` turns them on: the set-up panel says so by default, tests and labs ask for them. */
+  readonly pacts?: boolean;
   /** 'ffa' (default) = everyone hostile; '2v2' = Coalition War (slots 0 & 2 vs. slots 1 & 3). */
   readonly teams?: 'ffa' | '2v2';
 }

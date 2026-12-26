@@ -24,7 +24,7 @@ the faction card after the first battle with it or after this long), and `profil
 
 | field | lever | read in |
 |---|---|---|
-| `personality`, `production`, `caps` | production flavour, unit weight / cap multipliers | `sim.makeFaction`, `cityai.thinkCity` |
+| `personality`, `production`, `caps` | production flavour, unit weight / cap multipliers (the weights within `PRODUCTION6.bounds` of the defaults) | `sim.makeFaction`, `cityai.thinkCity` |
 | `invest` | investment appetite × (buildings) and zone investment style | `econai.thinkInvestment` → `econZoneAi.setInvestStyle` |
 | `defend_below`, `defend_exit`, `defend_kind`, `contract_below` | directive when outmatched (army ÷ strongest known) | `directive.chooseDirective` → `doctrineai.doctrineChoice` |
 | `attack_ratio`, `offensive{mode, after_s, min_fullness, max_s, break_share, cooldown_s, force_after_s, force_ratio, between}` | the doctrine offensive: `late` / `strike` (enemy capital) / `battle` (isolated enemy front) | `doctrineai.ts` |

@@ -115,3 +115,122 @@ describe('a start line, not a start point', () => {
     expect(new Set(t.map((x) => Math.round(x.axis![0].z))).size).toBe(t.length);
   });
 });
+
+describe('the ground is taken when nobody is left on it', () => {
+  it('one of the effort on its ground and nothing worth a group known there: taken, though the others still fire; with a body there, not', () => {
+    for (const [known, ends] of [[20, true], [300, false]] as const) {
+      const groups = army(24);
+      const m = newPlanMemory();
+      const w = handWorld();
+      let now = 0;
+      const look = (enemy: number) => { now += 1; return planAndTell(w, input(groups, 300, { now, options: [{ ...option(300), forward: true }], opAxis: { id: 1, enemy } }), m); };
+      const first = look(300).main!.first[0];
+      look(300);
+      look(300);
+      for (const id of first) groups.find((g) => g.id === id)!.state = 'engaged';
+      look(known);
+      expect(m.op).not.toBeNull(); // (nobody is there yet)
+      const g = groups.find((x) => x.id === first[0])!;
+      g.centre = { x: 300, z: (g.task!.area.a.z + g.task!.area.b.z) / 2 };
+      look(known);
+      expect(m.ended?.[0]?.reason).toBe(ends ? 'taken' : undefined);
+    }
+  });
+});
+
+describe('an army attacks its equal, and the free force stands where he is', () => {
+  it('superiority is asked over who stands on the way, parity with all who can come: an equal who stands thinly there is attacked, in mass there not', () => {
+    // (twenty against twenty: ten of his can be there before we are through)
+    const run = (stands: number) => planForce(input(army(20), 1000, { options: [{ ...option(1000), axisEnemy: stands }] }), newPlanMemory());
+    const p = run(500);
+    expect(p.main).not.toBeNull();
+    expect(p.main!.first[0].length * W).toBeGreaterThanOrEqual(1000 * FORCE.loseRatio - W / 2);
+    // (… no fewer when nobody stands there at all: his late comers are met)
+    expect(run(0).main!.first[0].length * W).toBeGreaterThanOrEqual(1000 * FORCE.loseRatio - W / 2);
+    // (and twice what we could bring is no attack)
+    expect(planForce(input(army(20), 1000, { options: [{ ...option(2500), axisEnemy: 2500 }] }), newPlanMemory()).main).toBeNull();
+  });
+  it('those who were coming have come: the effort is measured against them, with what of ours has come', () => {
+    const groups = army(24);
+    const m = newPlanMemory();
+    const w = handWorld();
+    const look = (now: number, known: number) => planAndTell(w, input(groups, 1000, { now, options: [{ ...option(1000), axisEnemy: 500 }], opAxis: { id: 1, enemy: known } }), m);
+    look(1, 500);
+    look(2, 1000);
+    expect(m.op).not.toBeNull(); // (as many as the price said: it goes on)
+    look(3, 5000);
+    expect(m.ended?.[0]?.reason).toBe('outweighed');
+  });
+  it('beyond its share nobody is a reserve: with no effort the others stand on the line, most where most of him is, and stay until the balance has changed', () => {
+    const groups = army(20);
+    const m = newPlanMemory();
+    const w = handWorld();
+    const his = [100, 100, 1500, 100, 100];
+    let now = 0;
+    const look = (e: number[]) => { now += 1; const p = planAndTell(w, input(groups, 0, { now, frontage: () => 40, options: [], stretches: [0, 1, 2, 3, 4].map((i) => ({ ...stretch(i), enemy: e[i] })) }), m); for (const g of groups) if (g.task) { g.centre = { x: (g.task.area.a.x + g.task.area.b.x) / 2, z: (g.task.area.a.z + g.task.area.b.z) / 2 }; g.state = 'ready'; } return p; };
+    const p = look(his);
+    expect(p.reserve.length * W).toBeLessThanOrEqual(20 * W * FORCE.reserveShare + W);
+    // (ten of them fill a stretch of 400 m at the width they fight at; the rest stands beside)
+    const on = (s: number): number => Object.values(m.given).filter((k) => k === `hold:${s}`).length;
+    expect(on(2)).toBeGreaterThan(Math.max(on(0), on(1), on(3), on(4)));
+    for (let k = 0; k < 10; k++) look(his);
+    const settled = JSON.stringify(m.given);
+    // (a small difference, to and fro: nobody moves)
+    for (let k = 0; k < 10; k++) look(his.map((x, i) => (i === 1 || i === 3 ? x + (((k + i) >> 1) % 2 ? 30 : -30) : x)));
+    expect(JSON.stringify(m.given)).toBe(settled);
+    // (his mass has gone to the next stretch: ours goes after it, one group a look)
+    const had = on(3);
+    look([100, 100, 100, 1500, 100]);
+    expect(on(3) - had).toBeLessThanOrEqual(1);
+    for (let k = 0; k < 15; k++) look([100, 100, 100, 1500, 100]);
+    expect(on(3)).toBeGreaterThan(had + 2);
+    expect(on(3)).toBeGreaterThan(on(2));
+  });
+});
+
+describe('the go', () => {
+  it('who has reported ready has reported: a group that is gathering again at its start line does not put the go off', () => {
+    const groups = army(24);
+    const m = newPlanMemory();
+    const w = handWorld();
+    let now = 0;
+    // (as many are known there as the whole first echelon only just carries: it waits for everybody)
+    const look = (enemy = 500) => { now += 1; return planAndTell(w, input(groups, 500, { now, opAxis: { id: 1, enemy } }), m); };
+    const first = look().main!.first[0];
+    const on = (id: number): BattleGroup => groups.find((g) => g.id === id)!;
+    for (const id of first) on(id).state = 'moving';
+    const much = first.length * W * 0.9;
+    look(much);
+    // one after the other stands ready and is gathering again at the next look: at no look do all stand ready at once
+    for (const id of first) { on(id).state = 'ready'; look(much); on(id).state = 'gathering'; if (id !== first[first.length - 1]) expect(on(first[0]).task!.go).toBe(false); }
+    look(much);
+    expect(on(first[0]).task!.go).toBe(true);
+  });
+});
+
+describe('an attack that is only tried', () => {
+  it('leaves no trace: whoever holds at its entry stays counted there when its first echelon cannot be found', () => {
+    let tried = 0;
+    for (let s = 0; s < 5; s++) {
+      const groups = army(4); // (three on the line of five stretches: a sector lies over two of them)
+      const m = newPlanMemory();
+      const w = handWorld();
+      let now = 0;
+      const look = (options: OpOption[]) => {
+        now += 1;
+        const p = planAndTell(w, input(groups, 0, { now, options }), m);
+        for (const g of groups) if (g.task) { g.centre = { x: (g.task.area.a.x + g.task.area.b.x) / 2, z: (g.task.area.a.z + g.task.area.b.z) / 2 }; g.state = 'ready'; }
+        return p;
+      };
+      for (let k = 0; k < 6; k++) look([]);
+      const was = { ...m.given };
+      // (it can be paid in sum; but against known armour no group of foot without anti-tank guns goes first, so nobody is found)
+      const z = s * 400 + 200;
+      const p = look([{ ...option(20), entry: { x: 0, z }, axis: [{ x: -100, z }, { x: 900, z }], ground: { x: 300, z }, armour: true }]);
+      expect(p.main).toBeNull();
+      if (p.refused.join().includes('its first echelon cannot be found')) tried++;
+      expect(m.given).toEqual(was);
+    }
+    expect(tried).toBeGreaterThan(0);
+  });
+});

@@ -22,6 +22,7 @@ import { fordableStretches } from '../src/sim/riverProfile';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import { Ground } from '../src/sim/terrain';
+import { ENGINEER_AB } from '../src/sim/engineerTable';
 import type { GroupRegister } from '../src/sim/groups/battleGroups';
 import type { Fort, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -96,6 +97,7 @@ describe('bridge demolition', () => {
     const s = site(0);
     const f = w.factions[0];
     const m0 = f.m;
+    ENGINEER_AB.demolitionAi = false; // (the charges are the test's: a starting army of side 3 stands by this bridge since its gates are on its ring road, and the HQ would blow it)
     const [a, b] = banks(s);
     const eng = spawn(0, 'engineer', spanEnds(s)[0]);
     const foot = w.aliveUnits.find((u) => u.def.id === 'infantry')!;
@@ -149,6 +151,7 @@ describe('bridge demolition', () => {
     expect(w.terrain.groundAt(s.x, s.z)).toBe(Ground.Road);
     expect(crossable(a, b, foot, s)).toBe(true);
     eng.hp = 0;
+    ENGINEER_AB.demolitionAi = true;
   });
 });
 

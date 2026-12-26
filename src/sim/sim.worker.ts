@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { loadGameData } from '../data';
 import { CommandBus, type Command } from './commands';
-import { createMatch, step, type Match } from './sim';
+import { createMatch, openMatch, step, type Match } from './sim';
 import { makeSnapshot, newCursor } from './snapshot';
 import { runToTick } from './fastForward';
 import type { MatchConfig } from './types';
@@ -14,7 +14,8 @@ import type { FireShape } from './fireTable';
  */
 export type ToWorker =
   | { t: 'init'; config: MatchConfig }
-  | { t: 'cmd'; actor: number; cmd: Command }
+  /** `now`: the game is paused; the command is applied at this tick (as it would be before the next one) and shown at once. */
+  | { t: 'cmd'; actor: number; cmd: Command; now?: boolean }
   /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
   | { t: 'forecast'; actor: number; shape: FireShape }
   | { t: 'advance'; ticks: number; speed?: number }
@@ -31,14 +32,14 @@ const post = (msg: unknown, transfer: Transferable[] = []): void => (self as unk
 
 bus.onResult = (env, out) => post({ t: 'cmdResult', env, out });
 
-function send(ran: number, ff = false, req = ran): void {
+function send(ran: number, ff = false, req = ran, still = false): void {
   if (!match) return;
-  const snap = makeSnapshot(match, cursor, observer);
+  const snap = makeSnapshot(match, cursor, observer, still);
   const o = snap.objectives;
   const transfer: Transferable[] = [snap.units.buffer, o.owner.buffer, o.contested.buffer, o.activeAt.buffer, o.leader.buffer, o.progress.buffer];
   if (snap.front) transfer.push(snap.front.owner.buffer);
   if (snap.frontView) transfer.push(snap.frontView.owner.buffer);
-  post({ t: 'snap', snap, ran, req, ff }, transfer);
+  post({ t: 'snap', snap, ran, req, ff, still }, transfer);
 }
 
 self.onmessage = (e: MessageEvent<ToWorker>): void => {
@@ -47,12 +48,19 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
     switch (msg.t) {
       case 'init':
         match = createMatch(loadGameData(), msg.config);
+        openMatch(match);
         observer = msg.config.playerSlot;
         post({ t: 'ready' });
-        send(0);
+        // (with the side's own record: he may pause at once)
+        send(0, false, 0, true);
         break;
       case 'cmd':
-        if (match) bus.issue(match, msg.actor, msg.cmd);
+        if (!match) return;
+        bus.issue(match, msg.actor, msg.cmd);
+        if (msg.now) {
+          bus.flush(match);
+          send(0, false, 0, true);
+        }
         break;
       case 'forecast':
         if (match) post({ t: 'forecast', forecast: barrageForecast(match.world, match.world.factions[msg.actor], msg.shape) });

@@ -1,4 +1,5 @@
-import { thinkCommand6 } from './groups/command6';
+import { initPacts, pactSecond, tallyDead } from './pacts';
+import { COMMAND_TICKS, commandPart, lookCommand, orderCommand } from './groups/command6';
 import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
@@ -12,11 +13,11 @@ import { personalityWeights, thinkCity } from './cityai';
 import { assignDoctrines, doctrineCaps, doctrinesOn } from './doctrines';
 import { updateProjectiles, updateWeapons } from './combat';
 import { AI } from './config';
-import { applyIncome, economyRates, nodeBonus, stewardStep } from './economy';
+import { applyIncome, economyRates, nodeBonus, splitMul, stewardStep } from './economy';
 import { FrontlineField } from './frontline';
 import { updateMorale } from './morale';
 import { updateHeight, updateMovement } from './movement';
-import { advanceProduction, normalizedWeights, populationCap, populationOf, scheduleProduction } from './production';
+import { advanceProduction, forecastNeeds, populationCap, populationOf, scheduleProduction } from './production';
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
@@ -83,8 +84,8 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     alloc: [...e.allocation_default] as [number, number, number], locks: [false, false, false], autoEconomy: true, autoInvest: true, autoResearch: true, autoEngineering: true, autoCommand: true, autoEngReason: '',
     stewardHoldUntil: 0, stewardLastDir: -1, stewardReason: 'steward.default', stewardParams: {},
     resolve: world.data.rules.victory.initial_resolve, popPresent: 0, popReserved: 0, logistics: 0, supplyDemand: 0,
-    weights, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
-    spent: [], protectedOrder: null, protectRetryAt: 0, command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
+    weights, startWeights: { ...weights }, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
+    command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
     spentTotalP: 0, spentTotalM: 0, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
@@ -109,6 +110,7 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
       if (!placeStructure(world, f.id, 'pillbox', sp.pos, sp.facingDeg * DEG)) world.spawnUnit(f.id, 'mg', sp.pos, { fixed: true, facingDeg: sp.facingDeg });
     }
   }
+  initPacts(world);
   // 3.0: absolute defence perimeter + artillery position at every capital (capitalDefence.ts).
   initCapitalDefence(world);
   // 5.1: the starting army as a deployed force (fields per front, truck park; opening.ts).
@@ -164,7 +166,7 @@ export function updateVisibility(world: World): void {
   const near = visNear;
   const pad = 20;
   // 2v2 shares lastSeen entries between allies (below), so only an unshared entry is updated in place.
-  const sharedSeen = world.config.teams === '2v2';
+  const sharedSeen = world.config.teams === '2v2'; // (a pact copies the entries, below)
   for (const f of world.factions) {
     const vis = world.visibleTo[f.id];
     vis.clear();
@@ -237,31 +239,18 @@ export function updateVisibility(world: World): void {
         }
       }
     }
+  } else if (world.pacts?.pact) {
+    // 6.0 a pact: the same between its members (the entries are copied: each side writes in its own, and the pact ends one day).
+    const m = world.pacts.pact.members;
+    for (const a of m) for (const b of m) {
+      if (!world.sharesSight(a, b)) continue;
+      for (const id of world.visibleTo[b]) world.visibleTo[a].add(id);
+      for (const [id, s] of world.lastSeen[b]) {
+        const cur = world.lastSeen[a].get(id);
+        if (!cur || s.tick > cur.tick) world.lastSeen[a].set(id, { tick: s.tick, pos: { x: s.pos.x, z: s.pos.z } });
+      }
+    }
   }
-}
-
-function forecastNeeds(world: World, f: Faction): { p: number; m: number } {
-  const w = normalizedWeights(world, f);
-  let p = 0;
-  let m = 0;
-  const byFac = new Map<string, { w: number; p: number; m: number; t: number }>();
-  for (const [id, wt] of w) {
-    const d = world.data.units.get(id)!;
-    const acc = byFac.get(d.facility) ?? { w: 0, p: 0, m: 0, t: 0 };
-    acc.w += wt;
-    acc.p += wt * d.costP;
-    acc.m += wt * d.costM;
-    acc.t += wt * d.buildSeconds;
-    byFac.set(d.facility, acc);
-  }
-  for (const [fac, a] of byFac) {
-    if (a.w <= 0) continue;
-    const slots = world.data.rules.economy.facilities[fac] ?? 1;
-    const perMin = (60 / (a.t / a.w)) * slots;
-    p += perMin * (a.p / a.w);
-    m += perMin * (a.m / a.w);
-  }
-  return { p, m };
 }
 
 /** Once per game second: income, steward, production, supply ammo, capture, morale. */
@@ -294,8 +283,8 @@ function economySecond(match: Match): void {
       // The economy sliders steer all territory, not just the capital: mobilisation scales
       // recruits (P), industry scales munitions (M); the default split is neutral (×1).
       const def = rules.economy.allocation_default;
-      p *= Math.max(0.4, 0.55 + 0.45 * (f.alloc[0] / (def[0] || 1)));
-      m *= Math.max(0.4, 0.55 + 0.45 * (f.alloc[1] / (def[1] || 1)));
+      p *= splitMul(f.alloc[0], def[0]);
+      m *= splitMul(f.alloc[1], def[1]);
       bonus = { p, m };
       cityShare = terr.capital_income_share;
       // Late-war encirclement starvation: after 15 min, a pocketed capital holding zero towns/cities
@@ -323,10 +312,11 @@ function economySecond(match: Match): void {
     f.popPresent = pop.present;
     f.popReserved = pop.reserved;
     if (world.tick % (5 * world.tickHz) === 0 && f.autoEconomy) {
-      const need = forecastNeeds(world, f);
+      const secs = rules.economy.steward_horizon_s;
+      const need = forecastNeeds(world, f, secs);
       const out = stewardStep(f, {
-        needP60: need.p, needM60: need.m, incomeP60: rates.pPerMin, incomeM60: rates.mPerMin,
-        forecastDemand: logisticsDemand(world, f, rates.logistics, f.supplyDemand * 1.1), logistics: rates.logistics, now: world.time,
+        needP: need.p, needM: need.m, incomeP: (rates.pPerMin * secs) / 60, incomeM: (rates.mPerMin * secs) / 60,
+        forecastDemand: logisticsDemand(world, f), logistics: rates.logistics, now: world.time,
       }, rules);
       if (out.changed) {
         const names = ['P', 'I', 'L'];
@@ -420,12 +410,22 @@ function checkElimination(match: Match): void {
     for (const g of world.factions) world.note(g.id, 'log.eliminated', { f: f.id, reason: resolveOn && f.resolve <= 0 ? 'resolve' : 'hq' }, 'alert');
   }
   const alive = world.factions.filter((f) => f.alive);
-  const noHostilesLeft = alive.every((a) => alive.every((b) => !world.isHostile(a.id, b.id)));
+  // (6.0: enemies by the set-up; a pact is no common victory)
+  const noHostilesLeft = alive.every((a) => alive.every((b) => !world.rivals(a.id, b.id)));
   if (!world.result && noHostilesLeft && out.length > 0) {
     world.result = alive.length >= 1
       ? { winners: alive.map((f) => f.id), reason: 'last_standing', tick: world.tick }
       : { winners: out.map((f) => f.id), reason: 'mutual', tick: world.tick };
   }
+}
+
+/**
+ * THE OPENING SECOND, played before the player sees the match (the worker's `init`, behind the loading screen): every flow field is cold, every
+ * unit looks for its first way and every side makes its first plan, 1.5 to 3 s of work that would stand still before his eyes. These are
+ * ordinary ticks: the war is the same as without it.
+ */
+export function openMatch(match: Match): void {
+  for (let i = 0; i < match.world.tickHz; i++) step(match);
 }
 
 /** One fixed simulation tick (AGENT_HANDOFF §5 order). */
@@ -436,6 +436,7 @@ export function step(match: Match): void {
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
+  if (world.pacts && world.tick % hz === 0) pactSecond(match); // 6.0: who is whose enemy (pacts.ts), before anybody thinks
   // City + front AI at their own cadence.
   for (const f of world.factions) {
     if (!f.alive) continue;
@@ -445,7 +446,9 @@ export function step(match: Match): void {
       f.aiThinkAt = world.time + cityEvery;
     }
     // The command structure of battle groups (groups/command6.ts).
-    if ((world.tick - f.id) % hz === 0) thinkCommand6(world, f);
+    const part = commandPart(world.tick, hz, f.id);
+    if (part === 'look') lookCommand(world, f);
+    else if (part === 'order') orderCommand(world, f);
   }
   // Unit executor, staggered.
   for (let i = 0; i < units.length; i++) {
@@ -493,6 +496,7 @@ export function step(match: Match): void {
   for (const apply of world.deferred) apply();
   world.deferred.length = 0;
   updateProjectiles(world);
+  if (world.pacts) tallyDead(world);
   world.removeDead();
   if (world.tick % hz === 0) {
     economySecond(match);
@@ -503,19 +507,16 @@ export function step(match: Match): void {
     battleSecond(world);
   }
   // Front field every 2 s, then one faction's front info per tick: the ~10 ms burst of doing
-  // it all at once stalled frames at high game speed. Scheduled just before the groups think
-  // (front AI of faction f runs at tick ≡ f mod 2 s), so they read fresh information.
+  // it all at once stalled frames at high game speed. Each side's info is built
+  // the tick before its command looks (groups/command6.COMMAND_TICKS), so it reads fresh information.
   const frontPeriod = 2 * hz;
   const phase = world.tick % frontPeriod;
-  const frontAt = frontPeriod - world.factions.length - 1;
-  if (phase === frontAt - 1) {
-    match.frontView?.update(2);
-  } else if (phase === frontAt) {
-    match.front.update(2);
-  } else if (phase > frontAt) {
-    const f = phase - frontAt - 1;
+  if (phase === frontPeriod - 7) match.frontView?.update(2);
+  else if (phase === frontPeriod - 2) match.front.update(2);
+  else {
+    const f = (phase - COMMAND_TICKS.info) / COMMAND_TICKS.apart;
     // An eliminated faction's units only evacuate: its front info is never read again.
-    if (f < world.factions.length && world.factions[f].alive) world.frontInfo[f] = buildFrontInfoFor(world, match.front, f);
+    if (Number.isInteger(f) && world.factions[f]?.alive) world.frontInfo[f] = buildFrontInfoFor(world, match.front, f);
   }
   if (world.tick % (STATS_SAMPLE_SECONDS * hz) === 0) {
     sampleStats(world.stats, world.time, world.units.values(), world.factions, (f) => ({ popCap: populationCap(world, f), held: world.objectives.filter((o) => o.owner === f.id).length }));

@@ -190,11 +190,13 @@ describe('an operation always has an end', () => {
   });
   it('the counter-attack clears: it is not done while an enemy stands on the ground, and nobody is sent behind where it stood to begin', () => {
     const groups = [...line(4), ...[0, 1, 2, 3].map((k) => grp(10 + k, -650, 700 + k * 60))];
-    const foe = [{ at: { x: -120, z: 700 }, value: 20 }, { at: { x: -200, z: 900 }, value: 20 }];
+    // (worth 40 to the plan, which counts a group as 100; the executor counts these groups as 11 men, so he is 4. The blow comes from the line beside him now, and is
+    // weighed against him at once)
+    const foe = [{ at: { x: -120, z: 700 }, value: 2 }, { at: { x: -200, z: 900 }, value: 2 }];
     const f = field(groups, foe);
     const [w, m] = [handWorld(), newPlanMemory()];
     const s4 = (hot: boolean): Stretch[] => [0, 1, 2, 3].map((i) => stretch(i, hot && i === 1 ? { attacked: true, threat: 3 } : {}));
-    const look = (t: number, c: boolean): void => { planAndTell(w, input(groups, s4(c), [], { now: t, ...(c ? { counter: { pos: { x: -150, z: 800 }, enemy: 40 } } : {}) }), m, 'real'); f.look(); };
+    const look = (t: number, c: boolean): void => { planAndTell(w, input(groups, s4(c), [], { now: t, ...(c ? (((m.entered ??= {})[1] ??= { area: stretch(1).area, facing: 0, at: t }), { entered: [{ stretch: 1, pos: { x: -150, z: 800 }, stand: 40, comes: [] }] }) : {}) }), m, 'real'); f.look(); };
     for (let t = 0; t < 4; t++) look(t, false);
     const at = new Map(groups.map((g) => [g.id, g.centre.x]));
     look(4, true);

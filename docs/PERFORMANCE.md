@@ -1,16 +1,21 @@
 # Performance: budgets, tools and the 1.0 optimisation round
 
 The game runs the deterministic simulation (20 Hz) in a Web Worker and renders on the main
-thread. At 8× speed the worker must finish 160 ticks per second **and** build a snapshot for every
-rendered frame; the main thread must apply that snapshot, update the instanced unit views and
-render. Either side can make 8× "slow": the HUD shows the *simulation slow* badge when the worker
+thread. The highest speed is 3× (6.0; it was 8×, and older sections measure at 8×). There the worker must finish 60 ticks per
+second **and** build a snapshot for every rendered frame; the main thread must apply that snapshot, update the instanced unit
+views and render. Either side can make a high speed "slow": the HUD shows the *simulation slow* badge when the worker
 falls behind, and frames stutter when the renderer does.
+
+## Targets (6.0)
+
+- **A full 3×** with four sides and 1,200 units on an ordinary desktop: a mean tick of at most 16.7 ms, with the picture running beside it.
+- **1× and 2× without stutter** with 2,500 units: a mean tick below 25 ms, and few ticks above it.
 
 ## Budgets (per tick / per frame)
 
 | Item | Budget | Why |
 |---|---|---|
-| Sim tick, mean, 500 units | ≤ 2.5 ms | 160 ticks/s at 8× = 400 ms/s = 40 % of one core, leaving headroom for a 2× slower laptop |
+| Sim tick, mean, 1,200 units, four sides | ≤ 16.7 ms | 60 ticks/s at 3× fill one core; the old figure (≤ 2.5 ms at 500 units) was made for 8× |
 | Sim tick, p99 | ≤ 10 ms | a 3-tick batch must fit in one 16.7 ms frame |
 | Snapshot make + apply | ≤ 1.5 ms combined | up to 60 snapshots/s |
 | Renderer frame CPU (`renderer.frame`) | ≤ 8 ms at 1600×900, high quality | 60 fps with the HUD and audio on top |
@@ -3202,3 +3207,175 @@ Trust the shares more than the milliseconds.
   shorter way). Shells on a deck, charges and repairs under way no longer count.
 - **Next in the order stands item 5:** ticks 0 to 3 of a second still cost 60 to 100 ms, the others about 20. The input of the force plan is
   still the greatest cause of ticks over 60 ms. Garbage is unchanged at 8 %.
+
+## 6.0: the game's progress and the command (2026-12-25 to 26)
+
+The question was whether the progress of the war can be made independent of the command, without wasting work. Test war: generated medium
+map, four sides, seeds 7 and 3, 800 to 1,250 units. Milliseconds are CPU time on a machine that other jobs kept busy; pairs were run in
+turn, shares are more reliable than milliseconds. *Computed* marks what was reckoned from measured parts and not run.
+
+### What was found first
+
+| | Seed 7 | Seed 3 |
+|---|---|---|
+| CPU per tick: mean / p99 | 28.0 / 125 ms | 29.5 / 131 ms |
+| Ticks over 50 ms (a tick at 1x) | 16 % | 16 % |
+| Command, all sides, per second of war (seed 7: 28 % of all CPU) | about 160 ms | |
+| Computed: sides spread over the second, not divided: p99, ticks over 50 ms | 107 ms, 16 % | 111 ms, 17 % |
+| Computed: spread and divided into four parts | 84 ms, 6 % | 86 ms, 7 % |
+| Computed: no command at all: mean, highest speed | 20.0 ms, 2.5x | 21.5 ms, 2.3x |
+
+- **Smoothing helps at 1x and brings no higher speed.** Even without any command the rest of the tick allowed about 2.5x on that busy machine.
+- **A second worker is not worth it now.** The simulation already runs beside the drawing. Input and memory of the plan are about 105 KB of
+  plain data, about 1 ms to hand over, so it could be done; it would cost a second core and a frozen copy of the world for one part of the tick.
+- **So the look had to become cheap first**, and then be taken out of the tick in which the orders are given.
+
+### The look made cheap (same war to the last digit)
+
+A hash of units, orders, groups and dice agrees before and after each step (seed 7 open over 300 to 480 s, seed 3 with fog over 300 s).
+
+1. **Geometry worked out once per look:** stretches as segments, foes as arrays with cosine and sine.
+2. **A price stops when it is dear enough** (`price(..., enough)`): the cheapest of several ways needs no exact price for the others.
+3. **Questions that need not be asked.** Only the six best places are offered. Who stands at the place and on the axis gives a least price;
+   the full price is reckoned from the top down until no other place can get among the six. A smaller blow's worth (`PlanInput.blocks`) is asked
+   only when it can decide the choice of an operation, and only of those that can still win.
+
+| Seed 7, minutes 1 to 8, about 1,140 units | Before 3 | After 3 |
+|---|---|---|
+| Input of the plan (`forceInput`), mean | 57.7 ms | 20.3 ms |
+| Input and plan, p50 / p99 | 55 / 154 ms | 20 / 99 ms |
+| Ways priced per look | 298 | 36 |
+
+Later changes to the plan made it compare all smaller blows with each other again (10 % of all CPU in a profile of the merged tree); the last
+sentence of point 3 is the answer to that. It brought `planForce` from 13.0 to 4.6 % and the command from 32.8 to 25.8 % of the CPU.
+
+Thinking anew only about what has changed was not built: it would change the war and could save only part of what is left.
+
+### Look and order at fixed ticks (changes the war's events)
+
+`command6.ts`: a side looks at tick 2 of its part of the second and orders at tick 4; the sides follow each other five ticks apart
+(`COMMAND_TICKS`). The delay is a number of ticks, never "when it is ready", so a war is the same at every speed and on every machine.
+Between the two waits only `PlanMemory.written`, plain data. The order goes to the groups as they are then: what is gone, taken by the
+player or no longer hostile is dropped. The player's own commands do not wait for a look.
+
+| 600 s, minutes 1 to 10, before -> after | Seed 7 | Seed 3 |
+|---|---|---|
+| Ticks over 50 ms, measured | 14.0 -> 7.0 % | 12.8 -> 10.2 % |
+| Ticks over 50 ms, computed for equal load | 14.0 -> 9.6 % | 12.8 -> 7.8 % |
+| p99, measured | 141 -> 117 ms | 135 -> 122 ms |
+| Mean, computed for equal load | 29.4 -> 30.2 ms | 27.6 -> 27.5 ms |
+| Units lost | 243 -> 213 | 180 -> 209 |
+| Operations begun / reached or taken | 12 / 7 -> 11 / 5 | 12 / 8 -> 15 / 9 |
+| Places taken | 119 -> 120 | 128 -> 135 |
+
+"Equal load": each run is scaled by the median of the ticks in which neither version has command work. The war shows no direction, here or
+in six 1v1 pairs run on the tree before the cheap look. Two wars of one seed each way say nothing finer than that.
+
+### The opening second
+
+The first second is the dearest: flow fields are cold, every unit looks for its first way, every side makes its first plan. Measured (seed 7):
+about 1.6 s of CPU with two sides and 2.8 s with four, single ticks up to 450 ms. `sim.openMatch` plays these 20 ordinary ticks before
+the worker reports ready, and the loading screen now waits for that. With four sides the second second still has ticks of 200 to 330 ms.
+
+### Where the tick goes now
+
+CPU profile, seed 7, minutes 4 to 8, about 1,140 units, 4,801 ticks. Tree with the cheap look, before look and order were parted.
+
+| Part | Share | In it |
+|---|---|---|
+| Movement (`updateMovement`) | 29.2 % | `moveStep`'s and `updateMovement`'s own lines 13.2, `columnMul` 5.9, `speedOf` 1.8, `handleMount` 1.8 (half of it `rideUnsafe`), crossing arbiter 1.0, `walkableXZ` 0.7, `buildingH` 0.6 |
+| Command | 25.8 % | input of the plan 13.4, `stepGroups` 4.6, `planForce` 4.6, `lookSectors` 1.2 |
+| Units think (`thinkUnit6`) | 12.6 % | choosing (`choose`) 5.1, carrying out 3.2 (nearly all `moveTo`, `pathByField` 2.3), looking 3.1 (`selectTarget` 1.0) |
+| Garbage collector | 7.3 % | |
+| `step`'s own lines | 5.3 % | the unit loops |
+| Height and cover (`updateHeight`) | 3.4 % | |
+| Supply field 2.5, morale 2.2, weapons 2.0, trucks 1.5, economy 1.4, sight 1.1, infiltration 0.8, engineers 0.7 | 12.2 % | |
+
+- **Movement has no single culprit.** Its own 13 % lie spread over the lines that every unit runs in every tick, whether it walks or stands.
+- **Units think spread out already:** each has its own next time, 0.4 to 0.6 s later, shifted by its id.
+
+Allocations (minutes 4 to 6, before the last part of point 3): 11 MB a tick.
+
+| Who allocates | Share |
+|---|---|
+| Command | 53 % |
+| - input of the plan | 35 % (in it `raidInput` 13, `stretchRaces` 5.5, `price` 7) |
+| - `planForce` | 10 % |
+| - `stepGroups` | 5 % |
+| Movement | 21 % (`columnMul` 8) |
+| Units think | 8 % |
+| Morale | 6 % (`steadyAt` 3) |
+| Ways of supply (`shaped`, `junctionsOn`) | 4 % |
+
+### Tried and taken out, and two prototypes (2026-12-26)
+
+- `raidInput` made cheaper, same war (hash over 600 s): asks what a unit is before how far it is and whether it is known, and measures distances
+  without making points. 1.9 -> 0.7 % of the CPU; garbage 8.7 -> 7.6 %.
+- The same treatment of `stretchRaces` (2.1 -> 2.2 %) and `columnMul` (6.0 -> 6.3 %) gave the same war and no gain. Not kept.
+- **The figures for "movement alone at 10" in this table are void** (two faults in the prototype, see "What grows with the war"). The third column was not checked again.
+- **Prototypes at 10 per second instead of 20,** four sides, 600 s, minutes 1 to 10, not in the game. CPU per second of war:
+
+| | Now | Movement alone at 10 | Whole simulation at 10 |
+|---|---|---|---|
+| Seed 7 | 586 ms | 444 ms (-24 %) | 475 ms (-19 %) |
+| Seed 3 | 531 ms | 455 ms (-14 %) | 440 ms (-17 %) |
+| Ticks over 50 ms, seeds 7 / 3 | 10.8 / 7.4 % | 4.1 / 4.9 % | 37 / 32 % (each tick is twice as long) |
+| Units lost, seeds 7 / 3 | 125 / 181 | 155 / 115 | 170 / 117 |
+| Places taken, seeds 7 / 3 | 113 / 125 | 112 / 113 | 119 / 127 |
+
+  Two wars show no direction.
+- Micro-measurement for typed arrays: a pass over all units costs about 380 ns a unit with objects and 42 with arrays, a distance scan 50 to 140 ns
+  against 2 to 5. An upper bound, on cold data; what it would bring in the tick was not worked out.
+
+### Against the target of 3x (2026-12-26)
+
+Live tree of 02:00 UTC with everything above, generated medium map, four sides, open information, minutes 4 to 8, 1,145 to 1,258 units.
+The machine (2.1 GHz Xeon, four cores) was never quiet: load 7 to 10. The war is the same each time, so it was played several times and **the lowest
+cost of each tick** taken; that is as near to a quiet moment as could be had. It leaves out most of the garbage pauses, and the load still takes some
+cache, so the two errors go in opposite directions. Building the snapshots for the picture is not in it.
+
+| CPU per tick | Mean | p50 | p99 | Over 16.7 ms | Over 50 ms |
+|---|---|---|---|---|---|
+| Seed 7, lowest of four runs | 20.3 ms | 16.9 ms | 60 ms | 51 % | 1.7 % |
+| Seed 7, the runs as they were | 24.1 to 26.8 ms | 19 to 22 ms | 83 to 97 ms | 60 to 66 % | 4.7 to 7.6 % |
+| Seed 3, lowest of two runs | 21.2 ms | 18.0 ms | 66 ms | 55 % | 2.4 % |
+| Seed 3, the runs as they were | 23.6 to 24.6 ms | 19 to 20 ms | 79 to 85 ms | 59 to 61 % | 4.1 to 5.0 % |
+
+- **On this machine that is 2.4 to 2.5x; 3x needs a core about 1.25 times as fast.** Whether an ordinary desktop has that must be measured there
+  (F3 in the game, or `scripts/perf.ts`); it was not measured here.
+- **Double army** (`armyScale` 72, seed 7, minutes 1 to 4, 1,461 to 1,894 units, with the profiler and under load): mean 42.7 ms against 32.1 with
+  the normal army (789 to 1,187 units) measured the same way. The cost grows about in step with the number of units.
+- *Computed* from both for 2,500 units, quiet: a mean of about 40 ms. That carries 1x here, not 2x: 2x needs a core about 1.6 times as fast.
+
+### What grows with the war (2026-12-26)
+
+The owner's Ryzen 7 3800X, four sides: 24.5 ms a tick on average over 10 minutes alone (1.6 to 2x). With four wars side by side a tick costs 28 to 30 ms
+at minute 5 and 51 to 56 ms at minute 30, with 1.1 to 1.3 times the units. Below: the container, under load, one war (seed 7, medium, open) to 1,500 s.
+
+| Profile, ms a tick | Minute 5 | Minute 15 | Minute 25 |
+|---|---|---|---|
+| Units / field works | 1,172 / 117 | 1,359 / 273 | 1,482 / 448 |
+| All | 25.4 | 35.0 | 42.8 |
+| Works, asked by each unit | 0.9 | 2.8 | 4.0 |
+| Look (`thinkForce`) | 4.8 | 5.9 | 9.8 |
+| Movement without the works | 7.7 | 9.2 | 10.2 |
+| Units think | 3.4 | 4.0 | 5.0 |
+| "Enemy in reach", each member asks every unit | 0.3 | 0.9 | 0.9 |
+
+- **Works pile up and every unit walked through all of them.** Now a grid of works (`worksNear.ts`), and the trench slots reject by box first.
+  "In reach" asks the grid of units. Same war (hash every 10 ticks over 900 s, seed 7): -9 % CPU in minutes 0 to 5, -14 % in minutes 10 to 15
+  (one run each, one after the other). At minute 25 works fall from 9.3 to 2.9 % of the tick, "in reach" from 2.0 to 0.1 %.
+- **The rest of the growth stands:** the look (stretches times known enemies, in many small loops) and the number of units. Cheaper loops over the
+  ledger there gave the same war and no gain that could be seen. Not kept.
+- The Ryzen's wars grew more than this one at like numbers of units; they were not profiled.
+
+**Movement at 10 per second, done again.** The first prototype doubled `world.dt`, and with it the clock (`time = tick * dt`) inside movement; and the check
+for entering a pillbox falls on odd ticks and never came. With only the step doubled:
+
+- Gain, two wars to 1,500 s, by shares of the profile: about 7 % of the tick at minute 5, 3 % at minute 25. Checks on a tick cadence do not get rarer,
+  and fast units take twice the sub-steps.
+- Drills (93 tests on movement and crossings): 87 pass. The deck's rules hold (one lane, far mouth, order). Three fail by definition (they cap the step
+  or turn of one tick), three just past their threshold: 24 squads over a deck 62.9 s (limit 60), re-choice no shorter hold, storm gap 23.6 m (24).
+- 20 starts each, until half are over: infantry 48.7 -> 56.3 s (+-1.7 / 4.9), tanks 20.3 -> 23.2 (0.9 / 3.3), mixed 30.9 -> 32.8 (1.8 / 2.6). All slower,
+  none beyond chance by itself. No unit left behind, no closer pairs.
+- The picture draws from `prev` to `pos` each tick and would have to be taught that a unit moves every other tick.

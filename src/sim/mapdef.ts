@@ -1,3 +1,4 @@
+import type { CapitalRing } from './capitalRoads';
 import type { V2 } from './vec';
 
 export type ObjectiveType = 'manpower' | 'industry' | 'observation';
@@ -28,6 +29,8 @@ export interface CityDef {
   readonly strongpoints: { pos: V2; facingDeg: number }[];
   /** Direction toward the battlefield (radians), for initial facing. */
   readonly forwardDeg: number;
+  /** 6.0 the capital's ring roads and gates (capitalRoads.ts; the roads themselves are in MapDef.roads). Absent: a map without them (labs, tests). */
+  readonly ring?: CapitalRing;
 }
 
 export interface ObjectiveDef {

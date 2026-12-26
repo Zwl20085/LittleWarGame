@@ -79,32 +79,34 @@ describe('shelled squads take cover in buildings', () => {
 
   it('goes into a building on the first close burst, is inside it (all-round cover, blast cut), and resumes when the shelling stops', () => {
     // A roadside building with open ground 40 m off one side and the bursts 75 m off that side.
-    let pick: { p: V2; from: V2 } | null = null;
+    // (Its own post is not beside that building: a goal less than 25 m from the one a unit walks to waits for its next plan, movement.moveTo.)
+    let pick: { p: V2; from: V2; sq: Unit; got: NonNullable<ReturnType<typeof shelterSpot>> } | null = null;
     const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 });
     const nav = w.navFor(probe);
     w.units.delete(probe.id);
     for (const b of t.buildings) {
       if (pick || !isRoadside(w.map, b) || ruralSite(b)) continue;
+      if (w.map.cities.some((c) => dist(c.hq, b) < 350)) continue; // (6.0: the farmsteads round a capital's ring road have their own test, capitalRoads60)
       for (let a = 0; a < 8 && !pick; a++) {
         const c = Math.cos((a * Math.PI) / 4);
         const s = Math.sin((a * Math.PI) / 4);
         const p = { x: b.x + c * 40, z: b.z + s * 40 };
         const from = { x: b.x + c * 75, z: b.z + s * 75 };
         if (!nav.passable(p) || t.coverAt(p.x, p.z) !== 0 || t.groundAt(p.x, p.z) === Ground.Water) continue;
-        pick = { p, from };
+        const sq = place(w.spawnUnit(0, 'infantry', p), p);
+        sq.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...p }, b: { ...p }, depthM: 60 }, facing: headingTo(p, from), revision: 1 }; // (it holds ground here; one that attacks goes in later: shelter.attackBursts)
+        const got = shelterSpot(w, sq, from);
+        tick(field); // into the spatial index
+        if (got && (!sq.dest || dist(sq.dest, got.p) >= 25)) pick = { p, from, sq, got };
+        else w.units.delete(sq.id);
       }
     }
     expect(pick).not.toBeNull();
-    const { p, from } = pick!;
-    const sq = place(w.spawnUnit(0, 'infantry', p), p);
-    sq.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...p }, b: { ...p }, depthM: 60 }, facing: headingTo(p, from), revision: 1 }; // (it holds ground here; one that attacks goes in later: shelter.attackBursts)
-    const got = shelterSpot(w, sq, from);
-    expect(got).not.toBeNull();
-    const spot = got!.p;
-    const b = t.buildings[got!.k];
+    const { p, from, sq, got } = pick!;
+    const spot = got.p;
+    const b = t.buildings[got.k];
     expect(Math.hypot(spot.x - b.x, spot.z - b.z)).toBeLessThan(Math.hypot(b.w, b.d) / 2 + 3);
     expect(capacityOf(b)).toBeGreaterThanOrEqual(1);
-    tick(field); // into the spatial index
     // One burst 35 m away: the squad heads for the building.
     noteShellBurst(w, from);
     for (let i = 0; i < w.tickHz; i++) tick(field);
@@ -115,7 +117,7 @@ describe('shelled squads take cover in buildings', () => {
       if (s % 5 === 0) noteShellBurst(w, sq.pos);
       for (let i = 0; i < w.tickHz; i++) tick(field);
     }
-    expect(housedIn(w, sq)).toBe(got!.k);
+    expect(housedIn(w, sq)).toBe(got.k);
     // Inside: all-round cover, and a burst next to it does far less than in the open.
     expect(coverAgainst(w, sq, { x: sq.pos.x + 30, z: sq.pos.z })).toBe(3);
     expect(coverAgainst(w, sq, { x: sq.pos.x - 30, z: sq.pos.z })).toBe(3);

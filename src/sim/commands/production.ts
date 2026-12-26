@@ -1,7 +1,8 @@
-import { cancelOrder, placeSlots } from '../production';
+import { declineOrder, cancelQueued, placeSlots, replan } from '../production';
 import { startBuilding, ECON_KINDS } from '../econ';
 import { placeById, placeOwner } from '../settlements';
 import { releaseFund } from '../econai';
+import { doctrineCaps } from '../doctrines';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
@@ -9,24 +10,49 @@ import { OK, fail, producibleId } from './shared';
 
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
 
+/** He has touched the settings of a type: what he cancelled of it before is forgotten, and the plan is made anew. */
+function touched(match: Match, f: Faction, id: string): CommandOutcome {
+  if (f.declined?.[id] !== undefined) { const { [id]: _gone, ...rest } = f.declined; f.declined = rest; }
+  replan(match.world, f);
+  return OK;
+}
+
+/** Back to the automatic, one type or all: the weight of the mix he chose at the start, his side's own cap, not paused. */
+export function applyResetProduction(match: Match, f: Faction, c: C<'resetProduction'>): CommandOutcome {
+  const d = match.world.data.rules.proposed_defaults;
+  if (c.unitId !== undefined && !producibleId(match.world, c.unitId)) return fail('BAD_VALUE');
+  const start = f.startWeights ?? d.production_unit_weights;
+  const caps = doctrineCaps(match.world, f, d.production_unit_caps);
+  for (const id of c.unitId !== undefined ? [c.unitId] : Object.keys(d.production_unit_weights)) {
+    f.weights = { ...f.weights, [id]: start[id] ?? 0 };
+    f.caps = { ...f.caps, [id]: caps[id] ?? 0 };
+    f.paused = { ...f.paused, [id]: false };
+    touched(match, f, id);
+  }
+  return OK;
+}
+
+/** (far beyond any use; the sizes stay finite) */
+const MAX_WEIGHT = 1e4;
+
 export function applySetWeight(match: Match, f: Faction, c: C<'setWeight'>): CommandOutcome {
   if (!Number.isFinite(c.weight) || c.weight < 0 || !producibleId(match.world, c.unitId)) return fail('BAD_VALUE');
-  f.weights = { ...f.weights, [c.unitId]: c.weight };
-  return OK;
+  f.weights = { ...f.weights, [c.unitId]: Math.min(MAX_WEIGHT, c.weight) };
+  return touched(match, f, c.unitId);
 }
 
 export function applySetCap(match: Match, f: Faction, c: C<'setCap'>): CommandOutcome {
   const w = match.world;
   if (!Number.isFinite(c.cap) || c.cap < 0 || !w.data.units.has(c.unitId) || !producibleId(w, c.unitId)) return fail('BAD_VALUE');
   f.caps = { ...f.caps, [c.unitId]: Math.round(c.cap) };
-  return OK;
+  return touched(match, f, c.unitId);
 }
 
 export function applyTogglePause(match: Match, f: Faction, c: C<'togglePause'>): CommandOutcome {
   const w = match.world;
   if (!w.data.units.has(c.unitId) || !producibleId(w, c.unitId)) return fail('BAD_VALUE');
   f.paused = { ...f.paused, [c.unitId]: !f.paused[c.unitId] };
-  return OK;
+  return touched(match, f, c.unitId);
 }
 
 export function applyQueueUnit(match: Match, f: Faction, c: C<'queueUnit'>, actor: number): CommandOutcome {
@@ -39,10 +65,12 @@ export function applyQueueUnit(match: Match, f: Faction, c: C<'queueUnit'>, acto
     if (!p) return fail('BAD_VALUE');
     if (placeOwner(w, p) !== actor) return fail('NOT_OWNER');
     if (placeSlots(w, p, w.data.units.get(c.unitId)!.facility) <= 0) return fail('NO_SLOT');
-    f.manualQueue = [...f.manualQueue, { unitId: c.unitId, placeId: c.placeId }];
+    f.manualQueue = [...f.manualQueue, { id: w.newId(), unitId: c.unitId, placeId: c.placeId }];
+    replan(w, f);
     return OK;
   }
-  f.manualQueue = [...f.manualQueue, { unitId: c.unitId }];
+  f.manualQueue = [...f.manualQueue, { id: w.newId(), unitId: c.unitId }];
+  replan(w, f);
   return OK;
 }
 
@@ -54,7 +82,11 @@ export function applyBuildEcon(match: Match, f: Faction, c: C<'buildEcon'>): Com
 }
 
 export function applyCancelOrder(match: Match, f: Faction, c: C<'cancelOrder'>): CommandOutcome {
-  return cancelOrder(match.world, f, c.orderId) ? OK : fail('NO_ORDER');
+  return declineOrder(match.world, f, c.orderId) ? OK : fail('NO_ORDER');
+}
+
+export function applyCancelQueued(f: Faction, c: C<'cancelQueued'>): CommandOutcome {
+  return cancelQueued(f, c.queueId) ? OK : fail('NO_ORDER');
 }
 
 export function applySetAlloc(f: Faction, c: C<'setAlloc'>): CommandOutcome {

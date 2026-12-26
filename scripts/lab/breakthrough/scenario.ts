@@ -52,8 +52,6 @@ export interface Scenario extends BaseScenario, Layers {
   readonly atkArty: boolean;
   /** Crew weapons by the battle group's establishment (per 9 squads: 2 MG, 2 mortars, 2 AT guns, 1 engineer) on both sides: FORCE_EST. */
   readonly establishment: boolean;
-  /** 6.0 groups: the defender's reserve strikes a break-in by the force plan's own rule (run.ts, defenderAnswers); off: it only stands behind the line. */
-  readonly counter: boolean;
 }
 
 /** The class mix of the two 30-minute wars at minutes 6 to 10 (.probe/6.0/war/after-30min/csv/tSize.csv), cut to 30 fighting units a side. */
@@ -88,7 +86,7 @@ export const FORCE_LED = {
 /** Broke through: the ground held (third foremost infantry squad) is this far past the defender's line at the end (the deep objective of the drill). */
 export const BROKE_M = 650;
 
-const KEYS = new Set([...BASE_KEYS, 'establishment', 'counter', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours', 'led']);
+const KEYS = new Set([...BASE_KEYS, 'establishment', 'rung', 'ratio', 'durationS', 'realSupply', 'atkArty', 'trenches', 'defArty', 'defLive', 'defReserve', 'gather', 'neighbours', 'led']);
 
 export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Scenario {
   const o: Obj = obj(raw, 'scenario');
@@ -99,7 +97,7 @@ export function parseScenario(raw: unknown, _data: GameData, group = 'file'): Sc
   if (!r) throw new Error(`${base.id}.rung: 1 to 5`);
   const flag = (k: keyof Layers): boolean => (o[k] === undefined ? (r[k] as boolean) : o[k] === true);
   return {
-    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 900, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true, counter: process.env.LAB_BT_COUNTER ? process.env.LAB_BT_COUNTER === '1' : o.counter === true,
+    ...base, rung, ratio: numberOf(o, 'ratio', 1, 1, 3, base.id), durationS: numberOf(o, 'durationS', 300, 30, 900, base.id), realSupply: o.realSupply === true, atkArty: o.atkArty !== false, establishment: o.establishment === true,
     trenches: flag('trenches'), defArty: flag('defArty'), defLive: flag('defLive'), defReserve: flag('defReserve'), gather: flag('gather'), neighbours: flag('neighbours'), led: flag('led'),
   };
 }

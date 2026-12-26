@@ -7,6 +7,7 @@ import { waitPlace } from './gateRoom';
 import { longRouteNav } from './march';
 import { moveScale } from './moveScale';
 import { hostileMask } from './spatial';
+import { standsAt } from './standPoint';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -51,6 +52,8 @@ export const TRAFFIC = {
   roadsideM: 9,
   /** Rows tried for a place, in roadsideM to the right (+) / left (-) of the route: the right-hand roadside first. */
   roadsideRows: [1, -1, 2, -2, 3, -3] as readonly number[],
+  /** Of a route that is planned a stretch at a time the next stretch is looked at this far (nav cells; the whole holding area with its queue). */
+  beyondCells: 120,
   /** A truck is asked this far before its waiting place (m: about two thinks' drive). */
   lookM: 30,
   /** A truck already this near the deck's near end is let on, not pulled back (m). */
@@ -175,7 +178,26 @@ export function decksOnRoute(world: World, from: V2, pts: readonly V2[], first =
 /** The first crossing on the rest of `u`'s route. */
 function deckAhead(world: World, u: Unit): RouteDeck | null {
   if (u.path.length <= u.pathIdx) return null;
-  return decksOnRoute(world, u.pos, u.pathIdx === 0 ? u.path : u.path.slice(u.pathIdx), true)[0] ?? null;
+  const rest = u.pathIdx === 0 ? u.path : u.path.slice(u.pathIdx);
+  const r = decksOnRoute(world, u.pos, rest, true)[0];
+  if (r || !u.pathPartial || !u.dest) return r ?? null;
+  // A route is planned a stretch at a time (movement.ts, PATH_HORIZON_CELLS), and a stretch may end between the holding area and
+  // the deck: the truck drove past the queue and was let on at the mouth, over the cap (seed 7: 9 of 60 trucks on one approach).
+  const more = beyondOf(world, u);
+  return more.length > 0 ? decksOnRoute(world, u.pos, [...rest, ...more], true)[0] ?? null : null;
+}
+
+/** The first part of the stretch after the one `u` is on (kept as long as it is on that one). */
+const beyond = new WeakMap<Unit, { path: readonly V2[]; more: readonly V2[] }>();
+function beyondOf(world: World, u: Unit): readonly V2[] {
+  const had = beyond.get(u);
+  if (had && had.path === u.path) return had.more;
+  const end = u.path[u.path.length - 1];
+  const res = longRouteNav(world, u, world.navFor(u), dist(u.pos, u.dest!)).pathByField(end, u.dest!, TRAFFIC.beyondCells, true);
+  // (the field is being searched anew: asked again at the next think)
+  if (!res.ok) return [];
+  beyond.set(u, { path: u.path, more: res.points });
+  return res.points;
 }
 
 /** Has `u` left bank `side` of deck `b` behind (past the far end)? */
@@ -304,8 +326,9 @@ function placeBeside(world: World, g: Gate, u: Unit, aheadM: number, deckEnd: V2
     a = p;
     q = { x: p.x, z: p.z };
   }
-  const nav = world.navFor(u);
   const t = world.terrain;
+  // `standsAt`: the very test the move order puts to its goal (standPoint.ts). A place that only looked free (beside a house, on a trench band) was
+  // shifted by the order after the spacing had been checked, onto the next truck's.
   const taken: V2[] = [];
   for (const id of g.holds.keys()) {
     const o = world.units.get(id);
@@ -315,15 +338,10 @@ function placeBeside(world: World, g: Gate, u: Unit, aheadM: number, deckEnd: V2
   for (const row of TRAFFIC.roadsideRows) {
     const off = row * TRAFFIC.roadsideM;
     const s = { x: q.x - dz * off, z: q.z + dx * off };
-    const gr = t.inBounds(s.x, s.z) ? t.groundAt(s.x, s.z) : Ground.Water;
-    if (gr === Ground.Water || gr === Ground.Ford || t.buildingH(s.x, s.z) > 0 || !nav.walkableXZ(s.x, s.z)) continue;
-    if (taken.every((o) => dist(o, s) >= TRAFFIC.roadsideM)) return s;
+    if (taken.every((o) => dist(o, s) >= TRAFFIC.roadsideM) && standsAt(world, u, s)) return s;
   }
   // No room beside the route there: the nearest free ground round it, never nearer the deck (gateRoom.ts).
-  const open = (s: V2): boolean => {
-    const gr = t.inBounds(s.x, s.z) ? t.groundAt(s.x, s.z) : Ground.Water;
-    return gr !== Ground.Water && gr !== Ground.Ford && gr !== Ground.Road && t.buildingH(s.x, s.z) === 0 && nav.walkableXZ(s.x, s.z);
-  };
+  const open = (s: V2): boolean => t.inBounds(s.x, s.z) && t.groundAt(s.x, s.z) !== Ground.Road && standsAt(world, u, s);
   return waitPlace(q, deckEnd, taken, TRAFFIC.roadsideM, open) ?? q;
 }
 

@@ -14,7 +14,7 @@ import { askLabour, freeHand } from './fortplans';
 import { inArea } from './groups/groupExec';
 import { HOME } from './commandTable';
 import { pontoonDuty, pontoonSecond } from './pontoon';
-import { availableM } from './production';
+import { freeM, freeP } from './purse';
 import { enemyNear, jobOf } from './structures';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
@@ -201,7 +201,7 @@ export function planWire(world: World, f: Faction): void {
       const g = t.groundAt(mid.x, mid.z);
       if (g === Ground.Water || g === Ground.Ford || g === Ground.Road || t.buildingH(mid.x, mid.z) > 0) continue;
       const c = wireCost(world, dist(a, b));
-      if (f.p < c.p * 4 || availableM(world, f) < c.m * 4 || enemyNear(world, f.id, mid, WIRE.noBuildEnemyM)) continue;
+      if (freeP(f) < c.p * 4 || freeM(f) < c.m * 4 || enemyNear(world, f.id, mid, WIRE.noBuildEnemyM)) continue;
       if (startWire(world, f, a, b, bay.facing)) started++;
     }
   }

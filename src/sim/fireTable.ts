@@ -37,6 +37,8 @@ export const FIRE = {
   backM: [200, 260, 320] as readonly number[],
   sideM: [0, -120, 120, -240, 240] as readonly number[],
   enemyM: 150,
+  /** How far to look for an enemy who has the guns in the range of his direct weapon (m): the longest of them (weapons.csv). */
+  menaceM: 250,
   apartM: 250,
   reach: 0.92,
   /** A gun this near its place is there (m). */

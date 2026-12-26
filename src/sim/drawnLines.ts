@@ -501,7 +501,7 @@ export function planDrawnLines(world: World, f: Faction): void {
   }
 }
 
-/** Sites of drawn lines still to be built (fortplans.requestEngineers: engineers are queued for them). */
+/** Sites of drawn lines still to be built (fortplans.requestEngineers: the army is to have engineers for them). */
 export function drawnSitesWaiting(f: Faction): number {
   let n = 0;
   for (const line of f.drawn?.lines ?? []) if (line.state !== 'done') n += Math.max(0, line.sites - line.built);

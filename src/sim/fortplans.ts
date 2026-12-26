@@ -1,6 +1,8 @@
+import { freeP } from './purse';
 import { refund, trySpend } from './economy';
 import { HOME } from './commandTable';
 import { labourBuild, enemyNear, isStructure, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
+import { ringedCity } from './capitalTown';
 import { Ground } from './terrain';
 import { onTransportJob } from './transportjobs';
 import { onRepairDuty } from './bridgeRepair';
@@ -63,12 +65,11 @@ export const PLANS = {
   /** Builders wanted per open site: engineers for buildings, engineers + riflemen for trenches. */
   buildersPerSite: 2,
   /**
-   * AI factions with building work waiting and too few engineers queue one (manual-queue priority,
-   * one per HQ think): engineers wanted = buildings waiting (planned or open), at most `maxEngineers`.
+   * Building work waiting raises the number of engineers in the army (requestEngineers): engineers wanted = buildings waiting (planned or open), at most `maxEngineers`.
    * (Soak, first build: the AI's production mix fielded no engineer in the first 5 min, so no pillbox rose.)
    */
   maxEngineers: 0.4,
-  /** …and no request while the faction already has this many engineers (alive + queued). */
+  /** …and no request while the faction already has this many engineers (standing and on order). */
   maxEngineersAll: 0.8,
   /** The request is announced (log.engineersRequested) at most this often per faction. */
   requestNoteS: 120,
@@ -231,19 +232,21 @@ function sitesWaiting(world: World, f: Faction): number {
 /**
  * The supreme HQ's war-effort automation (2.1, every faction including the player's — user
  * finding "单位生产似乎不顾及需求"): when works wait and the free engineers are fewer than the
- * sites (at most `maxEngineers`), queue the missing engineers at manual-queue priority, up to
- * `maxEngineersAll` engineers in all, and say so in the log. A paused engineer line is respected.
+ * sites (at most `maxEngineers`), the army is to have the missing engineers too (production.targetArmy), up to
+ * `maxEngineersAll` in all, and the log says so. They rank with the automatic: behind the player's own orders, within his
+ * cap, and not at all while engineers are paused; with his automatic engineering off only for the lines he has drawn.
  */
 function requestEngineers(world: World, f: Faction): void {
+  f.engineersAsked = 0;
   if (f.paused.engineer) return;
   // Caps scale with the army (army_scale 10 fields ~20 engineers; the seed values are per scale 1).
   const k = world.data.rules.proposed_defaults.army_scale ?? 1;
   // 3.0: an investing faction (econZoneAi.zoneEngineerMul) keeps more engineers for its zones.
   const zk = zoneEngineerMul(world, f);
-  const want = Math.min(Math.max(1, Math.round(PLANS.maxEngineers * k * zk)), sitesWaiting(world, f));
+  const want = Math.min(Math.max(1, Math.round(PLANS.maxEngineers * k * zk)), f.isPlayer && !f.autoEngineering ? drawnSitesWaiting(f) : sitesWaiting(world, f));
   if (want <= 0) return;
   // Engineers on other errands (sieges, occupations, bridges) do not count, up to a hard cap on all engineers.
-  const queued = f.orders.filter((o) => o.unitId === 'engineer').length + f.manualQueue.filter((q) => q.unitId === 'engineer').length;
+  const queued = f.orders.filter((o) => o.unitId === 'engineer').length;
   let free = queued;
   let all = queued;
   for (const u of world.unitsOf(f.id)) {
@@ -253,7 +256,7 @@ function requestEngineers(world: World, f: Faction): void {
   }
   const n = Math.min(want - free, Math.max(2, Math.round(PLANS.maxEngineersAll * k * zk)) - all);
   if (n <= 0) return;
-  f.manualQueue = [...f.manualQueue, ...Array.from({ length: n }, () => ({ unitId: 'engineer' }))];
+  f.engineersAsked = all + n;
   if (world.time - (requestNotedAt.get(f) ?? -1e9) >= PLANS.requestNoteS) {
     requestNotedAt.set(f, world.time);
     world.note(f.id, 'log.engineersRequested', { n }, 'info');
@@ -302,14 +305,20 @@ function layoutCapital(world: World, f: Faction): Plan {
   return { key: 'capital', items: [...trenches.slice(0, 2), ...interleave(pills, trenches.slice(2))], cls: 'rear' };
 }
 
-/** Capital line radius: `edgePadM` beyond the town's edge on the bearing, within [HOME.trenchR, worksRadiusM − 30]. */
+/**
+ * Capital line radius: `edgePadM` beyond the town's edge on the bearing, within [HOME.trenchR, worksRadiusM − 30].
+ * 6.0: outside the outer ring road where the capital has one: the road is no edge of the town, and is the line's own way along its back.
+ */
 function capitalLineR(world: World, hq: V2, bearing: number): number {
   const max = HOME.worksRadiusM - 30;
-  let r = HOME.trenchR;
+  const ring = ringedCity(world.map, hq)?.ring;
+  let r: number = ring ? ring.outerM + ROAD_HALF_M : HOME.trenchR;
   while (r < max && world.terrain.groundAt(hq.x + Math.cos(bearing) * r, hq.z + Math.sin(bearing) * r) === Ground.Town) r += 5;
   return Math.min(max, r === HOME.trenchR ? r : r + EDGE_PAD_M);
 }
 const EDGE_PAD_M = 15;
+/** Half a road's painted width (terrain.ts). */
+const ROAD_HALF_M = 8;
 
 
 
@@ -525,7 +534,7 @@ function collect(f: Faction, it: PlanItem, cost: number): boolean {
   const holder = escrowHolder.get(f);
   if (holder && holder !== it && holder.paid > 0) return false;
   escrowHolder.set(f, it);
-  const take = Math.min(cost - it.paid, Math.max(0, f.p) * PLANS.escrowShare);
+  const take = Math.min(cost - it.paid, freeP(f) * PLANS.escrowShare);
   if (take > 0 && trySpend(f, take, 0).ok) it.paid += take;
   return it.paid >= cost - 1e-6;
 }
@@ -540,7 +549,7 @@ function startBayItem(world: World, f: Faction, it: PlanItem, a: V2, b: V2, digI
   }
   // 5.1: paid outright when the stock allows (escrow instalments only when P is short).
   const cost = digIn ? digInBayCostP(world, a, b) : bayCostP(world, a, b);
-  if (it.paid === 0 && f.p >= cost * 2 && trySpend(f, cost, 0).ok) it.paid = cost;
+  if (it.paid === 0 && freeP(f) >= cost * 2 && trySpend(f, cost, 0).ok) it.paid = cost;
   if (!collect(f, it, cost)) return null;
   const fort = addBay(world, f.id, a, b, it.facing);
   if (digIn) markDigIn(world, fort);

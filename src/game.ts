@@ -4,7 +4,7 @@ import { GameRenderer } from './render/renderer';
 import { StartGate } from './render/perceptual/startGate';
 import { fogVeilOn } from './render/fogVeil';
 import { CommandBus, type CommandFail } from './sim/commands';
-import { createMatch, step, type Match } from './sim/sim';
+import { createMatch, openMatch, step, type Match } from './sim/sim';
 import { barrageForecast } from './sim/fireMission';
 import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
@@ -83,6 +83,7 @@ export class Game {
     // world); the worker builds its own copy and becomes authoritative.
     this.match = createMatch(data, config);
     this.host = typeof Worker !== 'undefined' ? new SimHost(this.match, config, config.playerSlot) : null;
+    if (!this.host) openMatch(this.match); // (else the worker does)
     this.renderer = new GameRenderer(this.canvas, this.match);
     const spectator = !!config.spectate || this.attract;
     this.audio = audio.session({ attract: this.attract, playerId: config.playerSlot, spectator });
@@ -97,8 +98,12 @@ export class Game {
       match: this.match, bus: this.bus, renderer: this.renderer, playerId: config.playerSlot, spectator,
       speed: 1, paused: false, mode: { kind: 'normal' }, hudHidden: false, openPanel: null,
       issue(cmd) {
-        if (self.host) self.host.issue(config.playerSlot, cmd);
-        else self.bus.issue(self.match, config.playerSlot, cmd);
+        const still = self.ctx.paused || self.startHeld;
+        if (self.host) self.host.issue(config.playerSlot, cmd, still);
+        else {
+          self.bus.issue(self.match, config.playerSlot, cmd);
+          if (still) self.bus.flush(self.match);
+        }
       },
       barrageForecast(shape, done) {
         if (self.host) self.host.forecast(config.playerSlot, shape, done);
@@ -219,7 +224,7 @@ export class Game {
     const w = this.match.world;
     const ctx = this.ctx;
     if (this.startGate?.held) {
-      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready);
+      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready || this.host.failed);
       if (st === 'timeout') console.warn(`[start gate] released after ${this.startGate.waitedMs.toFixed(0)} ms without art/shader warm done (timeout)`);
       if (st !== 'hold') {
         this.startOverlay?.remove();
@@ -227,7 +232,7 @@ export class Game {
       }
     }
     const held = this.startHeld;
-    // Commands issued while paused are recorded and applied on the next tick (§4.1).
+    // (commands given in a pause are applied at the tick it stands at and shown at once: ctx.issue)
     let alpha = 1;
     if (this.host) {
       if (!ctx.paused && !held && !w.result) {

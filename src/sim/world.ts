@@ -1,3 +1,4 @@
+import type { PactState } from './pactRules';
 import { wadesFords } from './riverProfile';
 import { limbered, TOW } from './tow';
 import type { GameData, UnitDef } from '../data/types';
@@ -78,8 +79,10 @@ export class World {
   readonly rngCombat: Rng;
   readonly rngScatter: Rng;
   readonly rngAi: Rng;
-  /** relation[a][b]: true when hostile. FFA = everyone hostile except self. */
+  /** relation[a][b]: true when hostile. FFA = everyone hostile except self. Written by the set-up and by a pact (pacts.applyTable). */
   readonly hostile: boolean[][] = [];
+  /** 6.0 pacts in wars of three and four sides (pacts.ts); null: there are none. */
+  pacts: PactState | null = null;
   /** visibleTo[f] = set of enemy unit ids currently observed by faction f. */
   readonly visibleTo: Set<number>[] = [];
   /** lastSeen[f] = enemy id -> {tick, pos}. */
@@ -125,7 +128,7 @@ export class World {
     const coalition = config.teams === '2v2' && n === 4;
     for (let a = 0; a < n; a++) {
       this.byOwner.push([]);
-      this.hostile.push(Array.from({ length: n }, (_, b) => (coalition ? a % 2 !== b % 2 : a !== b)));
+      this.hostile.push(Array.from({ length: n }, (_, b) => a !== b && !(coalition && a % 2 === b % 2)));
       this.visibleTo.push(new Set());
       this.lastSeen.push(new Map());
     }
@@ -152,6 +155,27 @@ export class World {
 
   isHostile(a: number, b: number): boolean {
     return a !== b && (this.hostile[a]?.[b] ?? false);
+  }
+
+  /** Enemies by the set-up: who wins against whom. A pact does not change it (victory stays one side's own). */
+  rivals(a: number, b: number): boolean {
+    return a !== b && !(this.config.teams === '2v2' && this.hostile.length === 4 && a % 2 === b % 2);
+  }
+
+  /** In one pact (also while it is under notice: the fire is still held). */
+  inPact(a: number, b: number): boolean {
+    const m = this.pacts?.pact?.members;
+    return a !== b && !!m && m.includes(a) && m.includes(b);
+  }
+
+  /** Do the two tell each other what they see? The sides of a coalition, and a pact until it has been ended. */
+  sharesSight(a: number, b: number): boolean {
+    return a !== b && (!this.rivals(a, b) || (this.inPact(a, b) && !this.pacts?.pact?.notice));
+  }
+
+  /** Is he to be reckoned with as an enemy: at war, or the pact is under notice (the line is cut against him at once). */
+  opposes(a: number, b: number): boolean {
+    return this.isHostile(a, b) || (this.inPact(a, b) && !!this.pacts?.pact?.notice);
   }
 
   /** `wheeled` (3.0): same walkability as the vehicle grid, wheeled off-road travel costs (trucks keep to roads). */
@@ -240,6 +264,11 @@ export class World {
   knows(f: number, u: Unit): boolean {
     if (u.owner === f || this.config.infoMode === 'open') return true;
     return this.visibleTo[f].has(u.id);
+  }
+
+  /** Is he drawn on the screen of side `f`: seen, or one of those who tell it where they are (2v2, a pact)? */
+  shown(f: number, u: { readonly id: number; readonly owner: number }): boolean {
+    return u.owner === f || this.sharesSight(f, u.owner) || !!this.visibleTo[f]?.has(u.id);
   }
 
   spawnUnit(owner: number, unitId: string, pos: V2, opts: { fixed?: boolean; facingDeg?: number; mirrorId?: number } = {}): Unit {

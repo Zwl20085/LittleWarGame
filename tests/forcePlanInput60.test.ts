@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
-import { forceInput, homeAlarm, homeRace, thinkForce, type HomeSight } from '../src/sim/groups/forcePlanInput';
+import { sectorsOf } from '../src/sim/sectors';
+import { forceInput, homeFew, homeRace, type HomeSight } from '../src/sim/groups/forcePlanInput';
+import { thinkForce } from './helpers/command';
+import { raceAlarm as homeAlarm } from '../src/sim/groups/stretchRace';
 import type { V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -39,7 +42,6 @@ describe('the force plan in the world', () => {
     expect(again.events).toEqual([]);
     expect(f.forcePlan).toBeDefined();
     expect(JSON.stringify(JSON.parse(JSON.stringify(f.forcePlan)))).toBe(JSON.stringify(f.forcePlan));
-    expect(f.forcePlan!.wish!.infantry).toBeGreaterThan(0);
   });
 });
 
@@ -53,6 +55,18 @@ describe('the capital is threatened when a body that could take it can be there 
     expect(homeRace(his, [{ t: 40, worth: 600 }], 4)).toBe(false);
     expect(homeRace(his, [{ t: 80, worth: 600 }], 4)).toBe(true); // (help that comes after him is none)
     expect(homeRace(his.map((x) => ({ ...x, t: null })), [], 4)).toBe(false); // (who does not come threatens nothing, however many)
+  });
+  it('fewer than a body: they count against what stands at the post now, fetch a holder only, and are an attack as soon as the race is lost', () => {
+    const two = [u(1, 50), u(2, 60), u(3, null)];
+    expect(homeFew(two, 0, 4)).toEqual([1, 2]);
+    expect(homeFew(two, two[0].worth * 2, 4)).toEqual([]);
+    expect(homeFew([1, 2, 3, 4, 5, 6].map((i) => u(i, 50 + i)), 0, 4)).toEqual([1, 2, 3]); // (of an army only its first: the rest is the race's)
+    let a = homeAlarm({}, two, false, [1, 2]);
+    expect(Object.values(a).map((x) => x.few)).toEqual([true, true]);
+    a = homeAlarm(a, two, false, []); // (the holder is there: it stands for them until they are gone)
+    expect(Object.keys(a)).toEqual(['1', '2']);
+    a = homeAlarm(a, two, true, []);
+    expect(Object.values(a).some((x) => x.few)).toBe(false);
   });
   it('raised, it stands for them until each is dead, seen turned away, or its last place is seen empty', () => {
     expect(homeAlarm({}, [u(1, 50), u(2, 50)], false)).toEqual({});
@@ -130,7 +144,15 @@ describe('what an option costs, and what is inside the line', () => {
     expect(withFar.enemy).toBeCloseTo(alone.enemy, 5);
   });
   it('a body before the line attacks no stretch; one behind the held line does; one past the end of the line does not', () => {
-    const hit = (at: V2): boolean => war([{ at, n: 10 }]).stretches.some((s) => s.id >= 0 && s.attacked);
+    // (as the plan is told of it: once it has given the ground up its line lies behind him, and he is before it)
+    const hit = (at: V2): boolean => {
+      const world = emptyMatch(data, map, places, 1, 300, 1).world;
+      for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+      thinkGroups(world, world.factions[0]);
+      thinkForce(world, world.factions[0]); // (the line is drawn)
+      body(world, 1, 'infantry', at, 10);
+      return forceInput(world, world.factions[0]).stretches.some((s) => s.id >= 0 && s.attacked);
+    };
     expect(hit({ x: 1850, z: 1480 })).toBe(false);
     expect(hit({ x: 1500, z: 1480 })).toBe(true);
     expect(hit({ x: 1500, z: 2100 })).toBe(false);
@@ -231,6 +253,41 @@ describe('what an option costs, and what is inside the line', () => {
     f.forcePlan!.enemyAt = {};
     f.forcePlan!.far = [];
     expect(hit()).toBe(true);
+  });
+  it('who came in keeps the mark while the line is cut anew behind him and swings back, until he walks back himself; a line that comes over men who stand marks none', () => {
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    body(world, 1, 'infantry', { x: 1850, z: 1480 }, 10);
+    const his = [...world.units.values()].filter((u) => u.owner === 1);
+    const go = (x: number): void => his.forEach((u, i) => { u.pos.x = x + (i % 5) * 14; });
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    /** The cut moved as a whole, as sectors.recut would lay it. */
+    const line = (dx: number): void => { for (const s of sectorsOf(f)) { s.a.x += dx; s.b.x += dx; } };
+    /** Who of them is marked, and is the stretch attacked: judged without what was open before. */
+    const look = (): [number, boolean] => {
+      f.forcePlan!.entered = {};
+      const attacked = forceInput(world, f).stretches.some((s) => s.id >= 0 && !!s.attacked);
+      return [his.filter((u) => f.forcePlan!.enemyAt![u.id]?.in).length, attacked];
+    };
+    expect(look()).toEqual([0, false]);
+    go(1500);
+    expect(look()).toEqual([10, true]);
+    line(-450); // (behind him: he stands before our line and is no break-in, but he came in)
+    expect(look()).toEqual([10, false]);
+    line(450);
+    expect(look()).toEqual([10, true]);
+    // (he walks back while the line lies behind him: past where he came in he is out, and the line that swings forward finds one who never came)
+    line(-450);
+    look();
+    go(1900);
+    expect(look()).toEqual([0, false]);
+    line(450);
+    look();
+    line(500); // (over men who stand)
+    expect(sectorsOf(f).every((x) => Math.min(x.a.x, x.b.x) > 1956)).toBe(true);
+    expect(look()).toEqual([0, false]);
   });
   it('a body that stands forward before our line is offered as a smaller blow; nobody forward, none', () => {
     const fw = (inp: ReturnType<typeof forceInput>) => inp.options.filter((o) => o.forward);

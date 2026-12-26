@@ -80,6 +80,7 @@ if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === '
     factions: mapId === 'greystone_pinecreek' || mapId === 'two_wings' ? 2 : Number(params.get('factions') ?? 4),
     teams: params.get('teams') === '2v2' ? '2v2' : 'ffa',
     infoMode: params.get('fog') !== null ? 'fog' : 'open',
+    pacts: params.get('pacts') !== null,
     seed: Number(params.get('seed') ?? 7),
     difficulty: 'normal',
     playerSlot: 0,

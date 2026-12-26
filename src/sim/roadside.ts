@@ -27,6 +27,8 @@ export const ROADSIDE = {
   coverGapM: 65,
   /** Keep clear of settlements: beyond the town radius plus this. */
   townClearM: 25,
+  /** Keep clear of a capital's outer ring road: beyond it plus this. */
+  ringClearM: 90,
   /** Keep clear of bridges, fords, mountain passes, objective / city points. */
   bridgeClearM: 80,
   fordClearM: 70,
@@ -136,6 +138,8 @@ function keepOut(t: RoadsideGround): Array<{ p: V2; r: number }> {
   for (const o of t.def.objectives) out.push({ p: o.pos, r: (o.radius ?? 30) + ROADSIDE.objectiveClearM });
   for (const c of t.def.cities) for (const p of [c.hq, c.exit, c.truck]) out.push({ p, r: ROADSIDE.pointClearM });
   for (const tw of t.def.towns) out.push({ p: tw, r: tw.r + ROADSIDE.townClearM });
+  // 6.0 the ground round a capital's outer ring has its own farmsteads (capitalTown.ts), clear of the bunkers' fire.
+  for (const c of t.def.cities) if (c.ring) out.push({ p: c.hq, r: c.ring.outerM + ROADSIDE.ringClearM });
   return out;
 }
 

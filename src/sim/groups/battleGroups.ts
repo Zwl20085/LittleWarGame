@@ -51,7 +51,7 @@ export const GROUPS = {
   countsAs: { motor_inf: 'infantry', recon: 'infantry', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank' } as Record<string, string>,
   /** The types a group of the kind is FORMED of: one of them with no group to go to founds a new group; the others are attached to the nearest group. */
   core: { infantry: ['infantry'], armour: ['tank'], artillery: ['howitzer'], guard: ['fixed'] } as Record<GroupKind, string[]>,
-  /** A new unit joins a group only within this of its centre (m); a core unit beyond it founds a group. */
+  /** Two remnants farther apart than this do not merge (m). */
   reachM: 1500,
   /** Distance that weighs as much as one whole establishment gap in the choice of the group (m). */
   gapM: 1200,
@@ -261,6 +261,27 @@ function firstDeal(world: World, f: Faction, reg: GroupRegister, fresh: readonly
 }
 
 /**
+ * THE GROUP A NEW UNIT GOES TO: the neediest of its kind WHEREVER IT STANDS (far ones are reached by truck, liftRide.ts); the way counts
+ * against the gap, but no distance shuts a group out. (Beyond 1,500 m from the gate a thinned group got nobody while the new squads founded
+ * new groups at the capital.) Null: nobody has room for a core unit, or there is no group of the kind.
+ */
+export function neediest(list: readonly BattleGroup[], kind: GroupKind, slot: string, at: V2): BattleGroup | null {
+  const est = GROUPS.establishment[kind][slot] ?? 0;
+  let best: BattleGroup | null = null;
+  let top = -Infinity;
+  for (const g of list) {
+    if (g.kind !== kind || g.state === 'cut') continue; // (who is cut off cannot be reached)
+    const gap = (est - (g.have[slot] ?? 0)) / Math.max(1, est);
+    // (a core unit goes only where its slot is short; an attached weapon goes over an establishment only when every group has its own)
+    if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
+    // (the force plan's weight: the group it wants filled first counts its gap for more; 0: nobody while another can take them.)
+    const score = gap * g.refill - (g.members.length === 0 ? 0 : d2(g.centre, at)) / GROUPS.gapM - (gap <= 0 ? 1e3 : 0) - (g.refill <= 0 ? 1e6 : 0);
+    if (score > top || (score === top && best !== null && g.id < best.id)) { top = score; best = g; }
+  }
+  return best;
+}
+
+/**
  * One look at the side's register: the dead and the lost leave, every field unit without a group gets one, remnants
  * merge, centres and strengths are brought up to date. Deterministic (units by id, groups by id). Call it once a
  * second or at every HQ think; twice in a row changes nothing.
@@ -306,22 +327,8 @@ export function thinkGroups(world: World, f: Faction): void {
       join(reg, g, u);
       continue;
     }
-    const est = GROUPS.establishment[kind];
-    let best: BattleGroup | null = null;
-    let bestScore = -Infinity;
-    for (const g of reg.list) {
-      if (g.kind !== kind) continue;
-      const dist = g.members.length === 0 ? 0 : d2(g.centre, u.pos);
-      if (dist > GROUPS.reachM) continue;
-      const gap = ((est[slot] ?? 0) - (g.have[slot] ?? 0)) / Math.max(1, est[slot] ?? 1);
-      // (a core unit goes only where its slot is short; an attached weapon may go over the establishment of the nearest group)
-      if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
-      // (the force plan's weight: the group it wants filled first counts its gap for more; 0: no replacements while another can take them)
-      const score = gap * g.refill - dist / GROUPS.gapM - (g.refill <= 0 ? 1e6 : 0);
-      if (score > bestScore || (score === bestScore && best !== null && g.id < best.id)) { bestScore = score; best = g; }
-    }
-    // (nobody in reach has room: it founds a group; an attached weapon far from every group of its kind too, so that it is never without one)
-    join(reg, best ?? found(world, f, reg, kind, u.pos), u);
+    // (nobody has room: it founds a group; an attached weapon with no group of its kind too, so that it is never without one)
+    join(reg, neediest(reg.list, kind, slot, u.pos) ?? found(world, f, reg, kind, u.pos), u);
   }
   // 3. centres and strengths
   for (const g of reg.list) refresh(g, alive);

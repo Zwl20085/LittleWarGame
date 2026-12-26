@@ -7,7 +7,7 @@ import { BrassGauge } from './icons';
 import { lang, setLang, t } from './i18n';
 import { factionLabel } from './labels';
 
-const SPEEDS = [1, 2, 4, 8] as const;
+const SPEEDS = [1, 2, 3] as const;
 
 /**
  * Always-on layer 1 (VISUAL_UX §4.2) as a riveted gunmetal plate: stencilled nameplates with

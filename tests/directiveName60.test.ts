@@ -12,7 +12,7 @@ const memory = (over: Partial<PlanMemory>): PlanMemory => ({ ...newPlanMemory(),
 const op = (over: Partial<NonNullable<PlanMemory['op']>> = {}): Partial<PlanMemory> => ({ op: { option, phase: 'assault', since: 0, ...over } as PlanMemory['op'] });
 const plan = (go: boolean | null): Pick<ForcePlan, 'main' | 'tasks'> => (go === null ? { main: null, tasks: new Map() }
   : { main: { option, phase: 'assault', ratio: [1], first: [[7]], second: [], entries: [1] }, tasks: new Map([[7, { go }]]) as unknown as ForcePlan['tasks'] });
-const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, mood: 'hold', aggression: 0, need: 0, homeAlert, homeEnemy: 0 } });
+const out = (homeAlert: boolean): Partial<PlanMemory> => ({ out: { finishTarget: null, aggression: 0, homeAlert, homeEnemy: 0 } });
 
 describe('the name of what the plan does', () => {
   it('an operation is an offensive from its go on, with its objective, also while a later step waits for its own go', () => {
@@ -31,9 +31,9 @@ describe('the name of what the plan does', () => {
   it('no operation: advance; the enemy inside the line or at the capital: defend; the shortened line: contract; attacks forbidden by the doctrine: its own word', () => {
     expect(planName('advance', memory({}), plan(null)).kind).toBe('advance');
     expect(planName('offensive', memory({}), plan(null)).kind).toBe('advance'); // (it wants to, and does not)
-    expect(planName('advance', memory({ breakIn: { stretch: 1, answer: 'fallback', at: 0 } }), plan(null)).kind).toBe('defend');
+    expect(planName('advance', memory({ entered: { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } } }), plan(null)).kind).toBe('defend');
     expect(planName('advance', memory(out(true)), plan(null)).kind).toBe('defend');
-    expect(planName('contract', memory({ line: {} as PlanMemory['line'], breakIn: { stretch: 1, answer: 'fallback', at: 0 } }), plan(null)).kind).toBe('contract');
+    expect(planName('contract', memory({ line: {} as PlanMemory['line'], entered: { 1: { area: { a: { x: 0, z: 0 }, b: { x: 0, z: 400 }, depthM: 200 }, facing: 0, at: 0 } } }), plan(null)).kind).toBe('contract');
     expect(planName('fortify', memory({}), plan(null)).kind).toBe('fortify');
   });
 });

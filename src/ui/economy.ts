@@ -5,6 +5,7 @@ import { stockSummary } from '../sim/settlements';
 import type { GameContext } from './context';
 import { h, PressGuard } from './dom';
 import { t } from './i18n';
+import { spreadShares } from './productionView';
 import { autoResearchRow } from './upgrades';
 
 /** Layer-3 popover: labour shares, locks, steward toggle and its reason (§6.2). */
@@ -53,7 +54,11 @@ export class EconomyPanel {
       h('div', { class: 'title' }, t('eco.title'), h('button', { class: 'btn icon close', onclick: () => this.toggle() }, '×')),
       h('div', { class: 'row' },
         h('button', { class: `btn ${f.autoEconomy ? 'on' : ''}`, onclick: () => this.ctx.issue({ type: 'setAuto', on: !f.autoEconomy }) }, f.autoEconomy ? t('eco.autoOn') : t('eco.autoOff')),
-        h('button', { class: 'btn', onclick: () => this.ctx.issue({ type: 'resetAlloc' }) }, t('eco.reset')),
+        h('button', { class: 'btn', title: t('eco.resetTip'), onclick: () => {
+          // (the steward goes on from there: the locks come off too)
+          f.locks.forEach((on, index) => { if (on) this.ctx.issue({ type: 'setLock', index, locked: false }); });
+          this.ctx.issue({ type: 'resetAlloc' });
+        } }, t('eco.reset')),
         this.ctx.match.world.transport ? h('button', { class: 'btn', onclick: () => this.onEngineering() }, t('eng.btn')) : null),
       // 2.2.1: the steward invests in economic buildings unless the player takes it over.
       h('div', { class: 'row' },
@@ -62,15 +67,15 @@ export class EconomyPanel {
       // 3.0.1: auto research sits next to auto invest (the same toggle as the Upgrades panel's).
       ...(w.data.rules.upgrades?.enabled && f.upgrades ? [autoResearchRow(f, (on) => this.ctx.issue({ type: 'setAutoResearch', on }))] : []),
       ...f.alloc.map((a, i) => {
-        const slider = h('input', { type: 'range', min: 0, max: 100, value: Math.round(a * 100), disabled: f.autoEconomy && !f.locks[i] ? false : false,
+        const slider = h('input', { type: 'range', min: 0, max: 100, value: Math.round(a * 100),
           onchange: (e: Event) => {
-            const v = Number((e.target as HTMLInputElement).value) / 100;
-            const next: [number, number, number] = [...f.alloc];
-            const others = [0, 1, 2].filter((k) => k !== i);
-            const rest = Math.max(0, 1 - v);
-            const sumO = others.reduce((s, k) => s + next[k], 0) || 1;
-            for (const k of others) next[k] = (next[k] / sumO) * rest;
-            next[i] = v;
+            // (a locked share is not moved by another one's slider)
+            const next = spreadShares(f.alloc, f.locks, i, Number((e.target as HTMLInputElement).value) / 100);
+            this.sig = '';
+            if (!next) {
+              this.ctx.toast(t('eco.allLocked'), 'warn');
+              return;
+            }
             this.ctx.issue({ type: 'setAlloc', alloc: next });
             if (f.autoEconomy) this.ctx.issue({ type: 'setLock', index: i, locked: true });
           } });
@@ -107,7 +112,7 @@ export class EconomyPanel {
           h('button', { class: 'btn', title: t('zone.buildTip'), disabled: !zoneRules(w), onclick: () => { this.ctx.mode = { kind: 'placeZone' }; } }, t('zone.build')),
           h('span', { class: 'small' }, t('zone.count', { n, lv, p: Math.round(p), m: Math.round(m) })));
       })(),
-      h('div', { class: 'reason' }, t(f.stewardReason, f.stewardParams)),
+      h('div', { class: 'reason' }, f.autoEconomy ? (f.locks.filter(Boolean).length > 1 ? t('steward.locked') : t(f.stewardReason, f.stewardParams)) : t('steward.manual')),
     );
   }
 }

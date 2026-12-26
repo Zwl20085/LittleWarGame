@@ -3,7 +3,7 @@ import { Ground, type Building, type Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { isRoadside } from '../sim/roadside';
 import { orchardTrees } from './farmProps';
-import type { TownGrid } from './townPlan';
+import { CAPITAL_CELL, segDist, type TownGrid } from './townPlan';
 import type { TownTreeKind, TownTreePoint } from './vegetation/townTrees';
 
 /**
@@ -348,7 +348,7 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   const wz = (u: number, v: number): number => g.z + u * sa + v * ca;
   const gy = (u: number, v: number): number => ground(wx(u, v), wz(u, v));
   const lines: number[] = [];
-  for (let u = -g.half - g.cell / 2; u <= g.half + g.cell / 2; u += g.cell) if (Math.abs(u) < g.reach - 8) lines.push(u);
+  if (g.cell < CAPITAL_CELL) for (let u = -g.half - g.cell / 2; u <= g.half + g.cell / 2; u += g.cell) if (Math.abs(u) < g.reach - 8) lines.push(u);
   const nearLine = (v: number): number => lines.reduce((m, l) => Math.min(m, Math.abs(v - l)), Infinity);
   const blocked = (u: number, v: number, pad: number): boolean => inBuilding(g.buildings, wx(u, v), wz(u, v), pad) || t.groundAt(wx(u, v), wz(u, v)) === Ground.Water;
   const onSquare = (u: number, v: number, extra: number): boolean => g.square !== null && Math.hypot(wx(u, v) - g.square.x, wz(u, v) - g.square.z) < g.square.r + extra;
@@ -434,13 +434,14 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   for (const bld of g.buildings) {
     if (bld.kind === 'church') churchYard(b, t, g, bld, ground, lines, ca, sa);
     else if (bld.kind === 'factory') factoryYard(b, g, bld, ground);
+    else if (bld.kind === 'house' && g.avenues) yard(b, t, g, bld, ground);
     else if (bld.kind === 'house') garden(f, g, bld, gy, lines, blocked);
   }
+  if (g.avenues) avenueProps(b, g, ground);
 }
 
 /** Fenced back garden of a terraced house, toward its block's courtyard (grid frame). */
 function garden(f: Frame, g: TownGrid, bld: Building, gy: (u: number, v: number) => number, lines: readonly number[], blocked: (u: number, v: number, pad: number) => boolean): void {
-  if (hash(bld.x, bld.z, 21) < 0.25) return;
   const ca = Math.cos(g.ang);
   const sa = Math.sin(g.ang);
   const dx = bld.x - g.x;
@@ -452,7 +453,12 @@ function garden(f: Frame, g: TownGrid, bld: Building, gy: (u: number, v: number)
   const bv = snap(v);
   // Back direction: toward the block centre along the axis the house is offset on.
   const alongU = Math.abs(bu - u) > Math.abs(bv - v);
-  const dir = alongU ? Math.sign(bu - u) : Math.sign(bv - v);
+  gardenAt(f, bld, u, v, alongU, alongU ? Math.sign(bu - u) : Math.sign(bv - v), gy, lines, blocked);
+}
+
+/** The garden behind a house at (u, v) of frame `f`, `dir` = which way its back is (along u or v); clear of the streets at `lines`. */
+function gardenAt(f: Frame, bld: Building, u: number, v: number, alongU: boolean, dir: number, gy: (u: number, v: number) => number, lines: readonly number[], blocked: (u: number, v: number, pad: number) => boolean): void {
+  if (hash(bld.x, bld.z, 21) < 0.25) return;
   const halfW = Math.min(bld.w, 9) / 2;
   const back0 = 4.8;
   const depth = 6 + hash(bld.x, bld.z, 22) * 3;
@@ -491,6 +497,43 @@ function garden(f: Frame, g: TownGrid, bld: Building, gy: (u: number, v: number)
       const [ru, rv] = alongU ? [tu, tv + i * 0.9] : [tu + i * 0.9, tv];
       f.box(alongU ? 3.4 : 0.5, 0.12, alongU ? 0.5 : 3.4, ru, gy(ru, rv) + 0.04, rv, C.soil);
       f.box(alongU ? 3.0 : 0.22, 0.3, alongU ? 0.22 : 3.0, ru, gy(ru, rv) + 0.2, rv, C.leafB);
+    }
+  }
+}
+
+/** 6.0 the garden of a capital's house, in the house's own frame: on the side away from the nearest avenue. */
+function yard(b: GeoBuilder, t: Terrain, g: TownGrid, bld: Building, ground: Ground3): void {
+  const f = buildingFrame(b, bld);
+  const at = (lx: number, lz: number): { x: number; z: number } => f.point(lx, 0, lz);
+  const toRoad = (p: { x: number; z: number }): number => { let d = Infinity; for (let k = 0; k < g.avenues!.length; k += 4) d = Math.min(d, segDist(g.avenues!, k, p.x, p.z)); return d; };
+  const others = g.buildings.filter((o) => o !== bld && Math.hypot(o.x - bld.x, o.z - bld.z) < 40);
+  const blocked = (lx: number, lz: number, pad: number): boolean => { const p = at(lx, lz); return inBuilding(others, p.x, p.z, pad) || t.groundAt(p.x, p.z) !== Ground.Town; };
+  const gy = (lx: number, lz: number): number => { const p = at(lx, lz); return ground(p.x, p.z); };
+  gardenAt(f, bld, 0, 0, false, toRoad(at(0, 6)) > toRoad(at(0, -6)) ? 1 : -1, gy, [], blocked);
+}
+
+/** Lamps along the kerbs of a capital's avenues and ring roads, and a row of trees either side of those of the core. */
+function avenueProps(b: GeoBuilder, g: TownGrid, ground: Ground3): void {
+  const s = g.avenues!;
+  const free = (x: number, z: number, pad: number): boolean => !inBuilding(g.buildings, x, z, pad) && Math.hypot(x - g.x, z - g.z) < g.reach + 6;
+  /** Off every road but the one it stands beside (junctions stay open). */
+  const clear = (x: number, z: number, but: number, r: number): boolean => { for (let k = 0; k < s.length; k += 4) if (k !== but && segDist(s, k, x, z) < r) return false; return true; };
+  for (let k = 0; k < s.length; k += 4) {
+    const len = Math.hypot(s[k + 2] - s[k], s[k + 3] - s[k + 1]);
+    if (len < 1) continue;
+    const dx = (s[k + 2] - s[k]) / len;
+    const dz = (s[k + 3] - s[k + 1]) / len;
+    for (const side of [-1, 1]) {
+      const put = (d: number, out: number): [number, number] => [s[k] + dx * d - dz * side * out, s[k + 1] + dz * d + dx * side * out];
+      for (let d = len > 40 ? (side > 0 ? 8 : 24) : len / 2; d < len; d += 32) {
+        const [x, z] = put(d, 7.4);
+        if (free(x, z, 0.8) && clear(x, z, k, 7)) lampPost(frameAt(b, x, z, yawTo(dz * side, -dx * side)), ground(x, z));
+      }
+      if (Math.max(Math.hypot(s[k] - g.x, s[k + 1] - g.z), Math.hypot(s[k + 2] - g.x, s[k + 3] - g.z)) > g.half * 0.6) continue;
+      for (let d = 7; d < len - 3; d += 15) {
+        const [x, z] = put(d, 9.2);
+        if (free(x, z, 0.3) && clear(x, z, k, 8.5)) tree(frameAt(b, x, z, 0), 0, ground(x, z), 0, 2.2, 2.6, C.leafA, 'street');
+      }
     }
   }
 }

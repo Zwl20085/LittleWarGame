@@ -7,7 +7,7 @@ import { beltRules, isBuiltIn, levelOf, repairable } from './beltTable';
 import { trySpend } from './economy';
 import { askLabour } from './fortplans';
 import { HOME } from './commandTable';
-import { availableM } from './production';
+import { freeM, freeP } from './purse';
 import { enemyNear, STRUCT, structureDef, type StructureKind } from './structures';
 import { Ground } from './terrain';
 import type { Faction, Fort } from './types';
@@ -48,7 +48,7 @@ function rebuildRuins(world: World, f: Faction, r: BeltRules): void {
     const d = structureDef(world, w.kind as StructureKind);
     const p = d.cost_p * r.repair.rebuild_cost_share;
     const m = d.cost_m * r.repair.rebuild_cost_share;
-    if (availableM(world, f) < m || !trySpend(f, p, m).ok) continue;
+    if (freeP(f) < p || freeM(f) < m || !trySpend(f, p, m).ok) continue;
     w.hp = w.maxHp;
     w.progress = 0;
     open++;
@@ -121,7 +121,7 @@ function startChosen(world: World, f: Faction, r: BeltRules, lines: readonly Bel
       const job = bay ? sectionJob(world, bay) : null;
       if (!bay || !job) break;
       if (beltSpentM(f) + job.costM > r.ai.budget_share * f.spentTotalM) return;
-      if (f.p < job.costP * r.ai.reserve_mul || availableM(world, f) < job.costM * r.ai.reserve_mul) return;
+      if (freeP(f) < job.costP * r.ai.reserve_mul || freeM(f) < job.costM * r.ai.reserve_mul) return;
       if (startUpgrade(world, f, bay)) return;
       spentM.set(f, beltSpentM(f) + job.costM);
       room--;

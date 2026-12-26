@@ -1,3 +1,4 @@
+import { freeM, freeP, setAside } from './purse';
 import { leading } from './groups/directiveName';
 import { supplyBinds, supplyReserveM } from './supplyBudget';
 import type { EconKind } from '../data/types';
@@ -152,7 +153,7 @@ export function thinkInvestment(world: World, f: Faction): void {
   const keep = 1 / Math.max(0.5, appetite);
   const reserveP = full ? 0 : ECON_AI.reserveP * keep;
   const reserveM = (full ? 0 : ECON_AI.reserveM * keep) + supplyReserveM(f); // 6.0 stage D: and the shells of the next minute
-  if (!fromFund && (f.p < cost.p + reserveP || f.m < cost.m + reserveM)) return;
+  if (!fromFund && (freeP(f) < cost.p + reserveP || freeM(f) < cost.m + reserveM)) return;
   if (fromFund) {
     // Release the fund into the stock for the atomic spend; what is left over stays set aside.
     f.p += fund.p;
@@ -167,7 +168,7 @@ export function thinkInvestment(world: World, f: Faction): void {
 }
 
 /**
- * Once per second (AI): while a safe slot is waiting, set `share` of income aside for it, up to
+ * Once per second (AI): while a safe slot is waiting, set `share` of what is left of the income aside for it (purse.setAside), up to
  * the dearest building's cost (economy vs army as a measured trade-off: econInvested).
  */
 export function fundSecond(world: World, f: Faction): void {
@@ -181,8 +182,9 @@ export function fundSecond(world: World, f: Faction): void {
     capM = Math.max(capM, b.cost_m);
   }
   const share = ECON_AI.share * Math.min(1.5, lastAppetite(f));
-  const dp = Math.min(Math.max(0, capP - fund.p), Math.max(0, f.incomeP) * share / 60, f.p);
-  const dm = Math.min(Math.max(0, capM - fund.m), Math.max(0, f.incomeM) * share / 60, f.m);
+  const put = setAside(world, f, 'building', share);
+  const dp = Math.min(Math.max(0, capP - fund.p), put.p, freeP(f));
+  const dm = Math.min(Math.max(0, capM - fund.m), put.m, freeM(f));
   f.p -= dp;
   f.m -= dm;
   fund.p += dp;

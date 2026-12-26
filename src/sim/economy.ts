@@ -40,6 +40,9 @@ export function economyRates(alloc: readonly [number, number, number], rules: Ru
   };
 }
 
+/** What the income of the territory is multiplied by when `share` of the labour is on it (`usual`: the default split, x1). */
+export const splitMul = (share: number, usual: number): number => Math.max(0.4, 0.55 + 0.45 * (share / (usual || 1)));
+
 /** Apply one second of income; overflow beyond caps is discarded. Returns true if anything overflowed. */
 export function applyIncome(f: Faction, rates: EconomyRates, seconds: number, rules: Rules): boolean {
   const np = f.p + (rates.pPerMin / 60) * seconds;
@@ -60,11 +63,12 @@ export function nodeBonus(manpowerNodes: number, industryNodes: number, rules: R
   return { p: Math.min(p, e.node_p_bonus_cap), m: Math.min(m, e.node_m_bonus_cap) };
 }
 
+/** Needs and incomes over `economy.steward_horizon_s` (what is in hand is set against the same time); logistics in SP a minute. */
 export interface StewardInput {
-  readonly needP60: number;
-  readonly needM60: number;
-  readonly incomeP60: number;
-  readonly incomeM60: number;
+  readonly needP: number;
+  readonly needM: number;
+  readonly incomeP: number;
+  readonly incomeM: number;
   readonly forecastDemand: number;
   readonly logistics: number;
   readonly now: number;
@@ -85,8 +89,8 @@ export interface StewardOutcome {
 export function stewardStep(f: Faction, input: StewardInput, rules: Rules): StewardOutcome {
   const e = rules.economy;
   const scores: [number, number, number] = [
-    Math.max(0, (input.needP60 - f.p - input.incomeP60) / Math.max(input.needP60, 1)),
-    Math.max(0, (input.needM60 - f.m - input.incomeM60) / Math.max(input.needM60, 1)),
+    Math.max(0, (input.needP - f.p - input.incomeP) / Math.max(input.needP, 1)),
+    Math.max(0, (input.needM - f.m - input.incomeM) / Math.max(input.needM, 1)),
     Math.max(0, (input.forecastDemand - input.logistics) / Math.max(input.forecastDemand, 1)),
   ];
   const unlocked = [0, 1, 2].filter((i) => !f.locks[i]);
@@ -107,14 +111,16 @@ export function stewardStep(f: Faction, input: StewardInput, rules: Rules): Stew
   } else {
     const sorted = [...unlocked].sort((a, b) => scores[b] - scores[a] || a - b);
     to = sorted[0];
-    from = sorted[sorted.length - 1];
+    // (from the least needed that has something to give: a share at its minimum has not)
+    const giver = sorted.reverse().find((i) => i !== to && f.alloc[i] - e.auto_min_allocation > 1e-6);
+    if (giver === undefined) return none;
+    from = giver;
     if (scores[to] - scores[from] < 0.05) return none;
   }
   if (to === from) return none;
   const dirKey = to * 3 + from;
   const reverse = from * 3 + to;
-  const emergency = scores[2] > 0.3 && to === 2;
-  if (f.stewardLastDir === reverse && input.now < f.stewardHoldUntil && !emergency) return none;
+  if (f.stewardLastDir === reverse && input.now < f.stewardHoldUntil) return none;
   const room = f.alloc[from] - e.auto_min_allocation;
   let step = Math.min(e.auto_max_step, room);
   if (allZero) step = Math.min(step, Math.abs(e.allocation_default[to] - f.alloc[to]));

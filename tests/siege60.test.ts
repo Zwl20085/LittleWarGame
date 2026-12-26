@@ -56,7 +56,7 @@ describe('the outer siege rule', () => {
     second();
     expect(f.besieged).toBe(true);
     for (const u of own) { u.hp = u.def.maxHp; }
-    f.outerSiege = false;
+    f.besieged = false;
     for (const u of own.slice(0, 4)) u.routing = true;
     second();
     expect(f.besieged).toBe(true);
@@ -74,10 +74,13 @@ describe('the outer siege rule', () => {
     expect(f.besieged).toBe(false);
     for (let i = 0; i < 20; i++) { f.orders.push(order()); second(); expect(f.besieged).toBe(false); }
   });
-  it('an enemy squad in the town is one whatever the defenders are', () => {
-    put(0, 60, R);
+  // (was: "an enemy squad in the town is one whatever the defenders are". In a war of the owner a losing side had 49 finished units held in its capital: coordinator, 6.0.)
+  it('an enemy squad in the town is one only where nobody stronger defends it: else the finished units come out', () => {
     put(1, 1, INNER - 60);
     second();
-    expect([f.besieged, f.outerSiege, o.besieged]).toEqual([true, undefined, true]);
+    expect([f.besieged, o.besieged, f.orders.length]).toEqual([true, true, 1]);
+    put(0, 6, R);
+    second();
+    expect([f.besieged, f.orders.length]).toEqual([false, 0]);
   });
 });

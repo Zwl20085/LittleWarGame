@@ -86,7 +86,7 @@ function facingOf(world: World, f: Faction, a: V2, b: V2, mid: V2): number {
       const z = mid.z + n.z * k * m.cell * step;
       if (!world.terrain.inBounds(x, z)) continue;
       const o = m.owner[Math.min(m.nz - 1, Math.floor(z / m.cell)) * m.nx + Math.min(m.nx - 1, Math.floor(x / m.cell))];
-      if (o >= 0 && o !== f.id && world.isHostile(f.id, o)) return 1;
+      if (o >= 0 && o !== f.id && world.opposes(f.id, o)) return 1;
     }
     return 0;
   };

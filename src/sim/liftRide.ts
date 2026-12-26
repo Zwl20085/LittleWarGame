@@ -1,3 +1,4 @@
+import { freeM, freeP } from './purse';
 import { groupOf, groupsOf } from './groups/battleGroups';
 import type { BattleGroup } from './groups/contracts';
 import { GROUP_EXEC } from './groups/groupExec';
@@ -198,7 +199,7 @@ export function buyTrucks(world: World, f: Faction): boolean {
   const trucks = trucksOf(world, f.id);
   if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');
-  if (!def || f.p < LIFT.truckStockP || f.m < LIFT.truckStockM || !trySpend(f, def.costP, def.costM).ok) return false;
+  if (!def || freeP(f) < LIFT.truckStockP || freeM(f) < LIFT.truckStockM || !trySpend(f, def.costP, def.costM).ok) return false;
   trucks.push(-Infinity);
   return true;
 }

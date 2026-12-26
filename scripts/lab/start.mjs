@@ -2,6 +2,7 @@
 // runs it. The module `lab-tables` is written here: every exported UPPER_CASE object of src/sim and
 // src/data, so a new switch or table can be used with --set the moment it is exported.
 //   node scripts/lab/start.mjs <run|sweep|list> ...     the lab (scripts/lab/main.ts): short experiments only
+//   node scripts/lab/start.mjs production ...           the production cells (scripts/lab/production)
 //   node scripts/lab/start.mjs quickwar ...             whole wars at reduced size (scripts/quickwar)
 //   node scripts/lab/start.mjs release-check ...        the ONE long run, before a release only (npm run release:check)
 // (`battle run|sweep` still works: the old name of the lab.)
@@ -22,6 +23,7 @@ const QUICKWAR = 'scripts/quickwar/main.ts';
  */
 const ENTRY = {
   run: [LAB, ['run']], sweep: [LAB, ['sweep']], list: [LAB, ['list']],
+  production: ['scripts/lab/production/main.ts', []],
   quickwar: [QUICKWAR, []],
   'release-check': [QUICKWAR, ['full']],
 };

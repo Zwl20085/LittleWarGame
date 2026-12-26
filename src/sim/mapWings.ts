@@ -1,3 +1,4 @@
+import { CAPITAL_HOUSES, CAPITAL_TOWN_R, planCapitalRoads, type CapitalRing } from './capitalRoads';
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef, SettlementKind, TownDef } from './mapdef';
 import { ValueNoise } from './noise';
 import { fordPoints, handProfile } from './riverProfile';
@@ -169,9 +170,12 @@ function woods(roads: readonly (readonly V2[])[]): { x: number; z: number; r: nu
   return [...out, ...out.map((f) => ({ ...turned(f), r: f.r }))];
 }
 
-function capital(west: boolean): CityDef {
+/** West's capital faces the middle of the map. */
+const facingDeg = (): number => (Math.atan2(D / 2 - CAPITAL.z, W / 2 - CAPITAL.x) * 180) / Math.PI;
+
+function capital(west: boolean, ring: CapitalRing | null): CityDef {
   // (toward the middle of the map; a point `side` m to the right of that)
-  const facing = Math.atan2(D / 2 - CAPITAL.z, W / 2 - CAPITAL.x);
+  const facing = (facingDeg() * Math.PI) / 180;
   const f = p(Math.cos(facing), Math.sin(facing));
   const q = (d: number, side = 0): V2 => { const v = p(CAPITAL.x + f.x * d - f.z * side, CAPITAL.z + f.z * d + f.x * side); return west ? v : turned(v); };
   const deg = (facing * 180) / Math.PI + (west ? 0 : 180);
@@ -180,18 +184,21 @@ function capital(west: boolean): CityDef {
     hq: q(0), exit: q(70), truck: q(190), vanguard: [q(330, -70), q(330), q(330, 70)], recon: q(300, -120),
     strongpoints: [{ pos: q(110, -60), facingDeg: deg }, { pos: q(110, 60), facingDeg: deg }],
     forwardDeg: deg,
+    ring: ring ? { ...ring, gates: ring.gates.map((g) => (west ? g : { ...g, at: turned(g.at), out: { x: -g.out.x, z: -g.out.z } })) } : undefined,
   };
 }
 
 export function mapWings(): MapDef {
-  const west = westRoads();
+  // The capital's ring roads are planned for West and turned with the rest (its stream is 1,000 m away, its ground is flat).
+  const plan = planCapitalRoads(westRoads(), CAPITAL, facingDeg(), CAPITAL_TOWN_R, { width: W, depth: D, wet: () => false, slopeDeg: () => 0 });
+  const west = plan.roads;
   const roads = [...west, ...west.map((l) => l.map(turned))];
   const towns: TownDef[] = [];
   const objectives: ObjectiveDef[] = [];
   const features: MapFeature[] = [];
-  const cities = [capital(true), capital(false)];
+  const cities = [capital(true, plan.ring), capital(false, plan.ring)];
   for (const c of cities) {
-    towns.push({ x: c.hq.x, z: c.hq.z, r: 190, buildings: 320, kind: 'capital' });
+    towns.push({ x: c.hq.x, z: c.hq.z, r: CAPITAL_TOWN_R, buildings: CAPITAL_HOUSES, kind: 'capital' });
     features.push({ kind: 'city', name: c.name, pos: c.hq, radius: 150 });
   }
   SPOTS.forEach((s, k) => {

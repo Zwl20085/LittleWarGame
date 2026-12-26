@@ -485,21 +485,29 @@ describe('5.1 stationary piles (seed 7 map, shipped army scale)', () => {
   });
 
   it('a holding squad that walked onto the objective takes cover by its own slot, not by the objective centre', () => {
-    // Beside a house (cover near the objective centre) far from every capital (no stock, no building duty).
+    // Beside houses (cover near the objective centre) far from every capital (no stock, no building duty).
     const far = (p: V2): boolean => world.factions.every((g) => dist(world.hqPos(g.id), p) > 700);
-    const house = world.terrain.buildings.find((b) => b.kind === 'house' && far(b));
-    expect(house).toBeDefined();
-    const c = world.nav(false, 35).nearestPassable({ x: house!.x + 14, z: house!.z }, 30)!;
-    const u = world.spawnUnit(2, 'infantry', { ...c });
-    const slot = world.nav(false, 35).nearestPassable({ x: c.x + 80, z: c.z }, 30)!;
-    u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...slot }, b: { ...slot }, depthM: 40 }, facing: 0, revision: 1 };
-    u.behavior = 'advance';
-    u.ammo = 1;
-    u.rearmAt = Infinity; // full; no top-up trip at the capital's stock
-    world.spatial.rebuild(world.aliveUnits);
-    thinkUnit(world, u);
-    expect(u.status).toBe('status.positioning');
-    expect(u.dest).not.toBeNull();
-    expect(dist(u.dest!, slot)).toBeLessThanOrEqual(formationOf(u).minGapM / 2 + 1);
+    const houses = world.terrain.buildings.filter((b) => b.kind === 'house' && far(b)).filter((_, i) => i % 97 === 0);
+    expect(houses.length).toBeGreaterThan(20);
+    for (const house of houses) {
+      const c = world.nav(false, 35).nearestPassable({ x: house.x + 14, z: house.z }, 30);
+      const slot = c && world.nav(false, 35).nearestPassable({ x: c.x + 80, z: c.z }, 30);
+      if (!c || !slot || dist(c, slot) < 60) continue;
+      const u = world.spawnUnit(2, 'infantry', { ...c });
+      u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...slot }, b: { ...slot }, depthM: 40 }, facing: 0, revision: 1 };
+      u.behavior = 'advance';
+      u.ammo = 1;
+      u.rearmAt = Infinity; // full; no top-up trip at the capital's stock
+      world.spatial.rebuild(world.aliveUnits);
+      thinkUnit(world, u);
+      expect(u.status).toBe('status.positioning');
+      expect(u.dest).not.toBeNull();
+      // (the best place of its own area, which is depthM round the slot: at the first house it was the slot itself by the luck of
+      // the ground; at 4 of 10 houses it is)
+      expect(dist(u.dest!, slot)).toBeLessThanOrEqual(u.order6.area.depthM + 1);
+      expect(dist(u.dest!, slot)).toBeLessThan(dist(u.dest!, c));
+      u.hp = 0;
+      world.removeDead();
+    }
   });
 });

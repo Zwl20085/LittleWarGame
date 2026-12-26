@@ -3,9 +3,9 @@ import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { step } from '../src/sim/sim';
-import { thinkCommand6 } from '../src/sim/groups/command6';
 import { type BattleGroup } from '../src/sim/groups/contracts';
-import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
+import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
+import { thinkCommand, thinkForce } from './helpers/command';
 import { stepGroups } from '../src/sim/groups/groupExec';
 import { infiltrationReports, reportInfiltrators } from '../src/sim/infiltration';
 import type { Match } from '../src/sim/sim';
@@ -44,14 +44,14 @@ describe('two sides are left', () => {
   it('the stronger side names the last enemy as its target, lays the siege, and stays with it look after look', () => {
     const w = last(7);
     const f = w.factions[0];
-    thinkCommand6(w, f);
+    thinkCommand(w, f);
     expect(f.command.finishTarget).toBe(1);
     expect(kinds(w, 0)).toContain('attack');
     // (the enemy stands before his capital: no group is laid round it before the first echelon is through him)
     expect(kinds(w, 0)).not.toContain('block');
     const told = (): string => groupsOf(w, 0).map((g) => `${g.id}:${g.task?.id}:${g.task?.revision}`).join(' ');
     const before = told();
-    for (let i = 0; i < 5; i++) { second(w); thinkCommand6(w, f); expect(f.command.finishTarget).toBe(1); expect(kinds(w, 0)).not.toContain('block'); }
+    for (let i = 0; i < 5; i++) { second(w); thinkCommand(w, f); expect(f.command.finishTarget).toBe(1); expect(kinds(w, 0)).not.toContain('block'); }
     expect(told()).toBe(before);
     // (the ring is closed once the first echelon is through the ground before the capital: ARCHITECTURE_6.md 6.10)
     for (const g of groupsOf(w, 0)) if (g.task?.kind === 'attack') g.state = 'done';
@@ -97,7 +97,7 @@ describe('two sides are left', () => {
   it('the weaker side does not storm: it holds, its capital among the ground it holds', () => {
     const w = last(7);
     const f = w.factions[1];
-    thinkCommand6(w, f);
+    thinkCommand(w, f);
     expect(kinds(w, 1)).not.toContain('attack');
     expect(forcePlanOf(f)!.tasks.size).toBe(groupsOf(w, 1).length);
   });
@@ -215,7 +215,7 @@ describe('transport jobs', () => {
     f.p = 1e4;
     const at = { x: 700, z: 1050 };
     w.econZones.push({ id: w.newId(), kind: 'ezone1', pos: at, facing: 0, owner: 0, level: 1, target: 1, hp: 1, maxHp: 1, progress: 1, ruined: false, linked: false });
-    for (let i = 0; i < 40 && w.transport!.jobs.length === 0; i++) { second(w); thinkCommand6(w, f); }
+    for (let i = 0; i < 40 && w.transport!.jobs.length === 0; i++) { second(w); thinkCommand(w, f); }
     const job = w.transport!.jobs.find((j) => j.owner === 0 && j.kind === 'road');
     expect(job).toBeDefined();
     expect(Math.min(dist(job!.a, at), dist(job!.b, at))).toBeLessThan(1);

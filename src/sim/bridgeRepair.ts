@@ -9,7 +9,7 @@ import { onTransportJob } from './transportjobs';
 import { workMul } from './upgradestats';
 import type { BridgeSite as Site } from './bridgeSites';
 import { trySpend } from './economy';
-import { availableM } from './production';
+import { freeM } from './purse';
 import type { Fort, Unit } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -180,7 +180,7 @@ export function startRepair(world: World, owner: number, site: RepairSite): Fort
   if (!ready(world, l, site.repairOf)) return null;
   const f = world.factions[owner];
   const cost = BRIDGE_REPAIR.costM * (world.data.rules.proposed_defaults.army_scale ?? 1);
-  if (availableM(world, f) < cost || !trySpend(f, 0, cost).ok) return null;
+  if (freeM(f) < cost || !trySpend(f, 0, cost).ok) return null;
   const fort: Fort = {
     id: world.newId(), owner, kind: 'pontoon', pos: site.mid, facing: headingTo(site.a, site.b),
     hp: BRIDGE_REPAIR.hp, maxHp: BRIDGE_REPAIR.hp, progress: 0, occupant: null, length: dist(site.a, site.b), start: site.a, end: site.b,

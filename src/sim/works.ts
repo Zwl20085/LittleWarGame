@@ -1,3 +1,4 @@
+import { worksNear } from './worksNear';
 import { trySpend } from './economy';
 import { trenchCoverM } from './worksTiers';
 import { refreshTrenchSlot } from './trenchSlots';
@@ -106,7 +107,7 @@ export function updateWorksCover(world: World, u: Unit): void {
   refreshTrenchSlot(world, u);
   u.worksFacing = null;
   if (u.def.kind === 'vehicle' || u.moving) return;
-  for (const f of world.forts) {
+  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
     if (f.owner !== u.owner || f.hp <= 0 || f.progress < 1 || f.kind !== 'sandbag') continue;
     if (Math.abs(f.pos.x - u.pos.x) > 35 || Math.abs(f.pos.z - u.pos.z) > 35) continue;
     // 3.0: a fortified trench (tier 1) shelters a wider band (worksTiers.ts).

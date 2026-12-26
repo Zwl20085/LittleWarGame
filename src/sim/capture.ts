@@ -10,6 +10,7 @@ const SC_PRESENT: Unit[] = [];
 /** Eligible capturer: infantry/recon/engineer, ≥50 % strength, not routing nor suppressed (§5.3). */
 export function eligibleCapturer(world: World, u: Unit): boolean {
   if (u.hp <= 0 || u.fixed || u.def.kind !== 'infantry' || u.rail?.stage === 'aboard') return false;
+  if (u.passOf !== undefined) return false; // (on his way home under safe conduct, pacts.ts)
   if (u.routing || u.moraleState !== 'normal') return false;
   return u.hp >= u.def.maxHp * world.data.rules.victory.eligible_capture_hp_ratio;
 }
@@ -22,14 +23,23 @@ function presentFactions(world: World, x: number, z: number, r: number): Set<num
   return set;
 }
 
+/** Of the sides here that may take the place, the one that has got furthest (of equals the lowest number); -1: none. */
+function leader(present: ReadonlySet<number>, progress: Readonly<Record<number, number>>, may: (f: number) => boolean): number {
+  let best = -1;
+  for (const f of [...present].sort((p, q) => p - q)) if (may(f) && (best < 0 || (progress[f] ?? 0) > (progress[best] ?? 0))) best = f;
+  return best;
+}
+
 /** Strategic point capture with per-faction progress, decay and contest pause. */
 export function updateObjective(world: World, o: Objective, seconds: number): void {
   const v = world.data.rules.victory;
   const present = presentFactions(world, o.pos.x, o.pos.z, o.radius);
   const captureSeconds = world.data.rules.territory?.capture_seconds[o.kind] ?? v.point_capture_seconds;
-  const attackers = [...present].filter((f) => f !== o.owner && (o.owner < 0 || world.isHostile(f, o.owner)));
-  o.contested = attackers.length > 0 && (present.size > 1 || o.owner >= 0);
-  if (present.size > 1) return; // multiple sides: pause, no decay
+  const a = leader(present, o.progress, (f) => f !== o.owner && (o.owner < 0 || world.isHostile(f, o.owner)));
+  // (6.0: only an ENEMY of the attacker stops him; his ally on the same place neither stops him nor takes it from him)
+  const opposed = a >= 0 && [...present].some((f) => world.isHostile(a, f));
+  o.contested = a >= 0 && (opposed || o.owner >= 0);
+  if (opposed) return; // multiple sides: pause, no decay
   for (const key of Object.keys(o.progress)) {
     const f = Number(key);
     if (present.has(f)) continue;
@@ -37,8 +47,7 @@ export function updateObjective(world: World, o: Objective, seconds: number): vo
     o.progress[f] = Math.max(0, o.progress[f] - rate * seconds);
     if (o.progress[f] <= 0) delete o.progress[f];
   }
-  if (attackers.length === 1 && present.size === 1) {
-    const a = attackers[0];
+  if (a >= 0) {
     o.progress[a] = (o.progress[a] ?? 0) + seconds;
     if (o.progress[a] >= captureSeconds) {
       const prev = o.owner;
@@ -65,18 +74,17 @@ export function updateHq(world: World, def: Faction, seconds: number): void {
   const v = world.data.rules.victory;
   const hq = world.hqPos(def.id);
   const present = presentFactions(world, hq.x, hq.z, v.command_radius_m);
-  const attackers = [...present].filter((f) => world.isHostile(f, def.id));
+  const a = leader(present, def.hqProgress, (f) => world.isHostile(f, def.id));
   const defenderHere = present.has(def.id);
-  if (attackers.length > 1) return;
+  if (a >= 0 && [...present].some((f) => f !== def.id && world.isHostile(f, def.id) && world.isHostile(a, f))) return; // (attackers who are each other's enemies)
   for (const key of Object.keys(def.hqProgress)) {
     const f = Number(key);
-    if (attackers.length === 1 && attackers[0] === f && !defenderHere) continue;
+    if (a >= 0 && !defenderHere && (f === a || (present.has(f) && world.isHostile(f, def.id)))) continue;
     const rate = defenderHere ? v.command_defender_decay_progress_seconds_per_second : v.command_empty_decay_progress_seconds_per_second;
     def.hqProgress[f] = Math.max(0, def.hqProgress[f] - rate * seconds);
     if (def.hqProgress[f] <= 0) delete def.hqProgress[f];
   }
-  if (attackers.length === 1 && !defenderHere) {
-    const a = attackers[0];
+  if (a >= 0 && !defenderHere) {
     const before = def.hqProgress[a] ?? 0;
     def.hqProgress[a] = before + seconds;
     if (before === 0) world.note(def.id, 'log.hqUnderAttack', {}, 'alert');

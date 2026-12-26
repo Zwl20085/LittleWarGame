@@ -85,8 +85,8 @@ Per faction, per minute, at scale 36:
 | Each depot building | +72 (`fill_per_min_k` 6 -> 2) | M | P |
 
 - Price: **0.5 M per SP** (P), taken once, when SP enters a stock. Nothing is paid on drawing.
-- Paid intake never takes more than 30 % of the current M income (P), and never digs into the reserve of a
-  protected production order (`availableM`, R `production.ts`).
+- Paid intake never takes more than 30 % of the current M income (P), and never digs into what is
+  saved for a unit (`availableM`, R `production.ts`).
 - With no M, intake falls to the free base. Nothing else happens.
 - The free base exists so that a side with no M cannot lock itself out of the war.
 - An encircled capital keeps today's rule: intake at 40 % (R `capitalCutOff.ts`). On a small map the ring of its exits is at most a third of the way to the nearest hostile capital, and the rule ends when somebody of the side stands on an open exit.
@@ -525,7 +525,7 @@ unit in contact that nobody hit for 12 s draws in full. A moving party's point i
 (Built since, section 5.9: lowered intents per front, refill x0.5 when STRETCHED, works drawing from stocks, a `defence.ts` reader.)
 
 **Step 4.** `settlements.stockSecond`: half of `logistics_base` is free; the rest of the intake is bought at 0.5 M
-per SP as it enters a stock, with at most 30 % of the M income and never a protected order's reserve; a depot
+per SP as it enters a stock, with at most 30 % of the M income and never what is saved for a unit; a depot
 building's fill x1/3, bought too. Rocket, air and ship ammunition are rows of `SUPPLY_ECON.heavySp` only. Not
 built: industry / manpower marks, building cost scaling, healing of buildings, the forecast's slot count, works
 consuming supply (the rest of sections 2 to 4).

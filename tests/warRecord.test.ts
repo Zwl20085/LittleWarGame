@@ -38,7 +38,15 @@ const rec = new WarRecorder(m.world, SECONDS, 10);
 /** Health that left the field with squads that gave themselves up: gone, but no damage. */
 let surrendered = 0;
 { const tap = m.world.tap!; const removed = tap.removed.bind(tap); tap.removed = (u, cause, by) => { surrendered += u.hp; removed(u, cause, by); }; }
-run(m, rec);
+/** Health given back to squads that mend in the rear (supply.ts), counted from outside, look by look. */
+let mended = 0;
+{
+  const was = new Map<number, number>();
+  for (let i = 0; i < SECONDS * m.world.tickHz; i++) {
+    run(m, rec, 1 / m.world.tickHz);
+    for (const u of m.world.units.values()) { if (!u.fixed) mended += Math.max(0, u.hp - (was.get(u.id) ?? u.hp)); was.set(u.id, u.hp); }
+  }
+}
 const r = rec.result(5);
 const stats = m.world.stats;
 const table = (id: string, side: number | null = null): Table => tablesOf([r], side).find((t) => t.id === id)!;
@@ -78,13 +86,13 @@ describe('war recorder', () => {
     const all = cell(table('damage'), 'total', 'total');
     expect(all).toBeCloseTo(add(stats.byType.flatMap((f) => Object.values(f).map((x) => x.dmgTaken))), 3);
     expect(all).toBeGreaterThan(1000);
-    // Nobody heals in this war: what the units lost, dead ones wholly, is what was dealt (works' crews left out).
+    // What the units lost, dead ones wholly, and what they had back meanwhile is what was dealt (works' crews left out).
     const crews = Object.entries(r.hits).filter(([k]) => k.endsWith(WORKS)).reduce((n, [, v]) => n + v[2], 0);
     const left = [...m.world.units.values()].filter((u) => !u.fixed).reduce((n, u) => n + u.hp, 0);
     const born = Object.entries(r.units).reduce((n, [k, v]) => n + (k.endsWith(WORKS) ? 0 : v[1] * data.units.get(k.split('|')[1])!.maxHp), 0);
     const gone = Object.entries(r.units).reduce((n, [k, v]) => n + (k.endsWith(WORKS) ? 0 : v[2]), 0);
     expect(gone).toBe(0);
-    expect(all - crews).toBeCloseTo(hp0 + born - left - surrendered, 1);
+    expect(all - crews).toBeCloseTo(hp0 + born + mended - left - surrendered, 1);
   });
 
   it('units balance: start + came = lost + vanished + alive; rounds are those of stats.ts', () => {

@@ -73,8 +73,6 @@ export const TACTICS = {
   standoffMarginM: 20,
 
   // ---- high ground (tacticsHeight.ts; VISION's heightAdvantageAt / bestObservationSpot) ----
-  /** A spot is worth taking for observation from this advantage (m above the ground it looks over). */
-  obsMinAdvantageM: 3,
   /** Reverse slope: a crest at least crestM above the spot within crestLookM toward the threat masks it; searched within reverseSlopeR. */
   reverseSlopeR: 50,
   crestLookM: 60,

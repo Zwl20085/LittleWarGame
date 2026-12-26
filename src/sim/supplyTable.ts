@@ -148,7 +148,7 @@ export const SUPPLY_ECON = {
   mPerSp: 0.5,
   /** The free part of the intake: economy.logistics_base x this (was all of it). */
   freeBaseMul: 0.5,
-  /** Paid intake takes at most this share of the M income of the moment, and never the reserve of a protected production order. */
+  /** Paid intake takes at most this share of the M income of the moment, and never what is saved for a unit (purse.ts). */
   paidShareOfIncome: 0.3,
   /** A depot building's own fill x this (6 -> 2 per minute and scale), paid as the rest. */
   depotFillMul: 1 / 3,

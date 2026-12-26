@@ -2,9 +2,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { thinkConvoyTruck } from '../src/sim/convoy';
 import { CROSSING } from '../src/sim/crossingTable';
-import { crossingQueues, dispatchCap, mayDispatch, TRAFFIC, TRAFFIC_AB, trafficHeld, truckWait } from '../src/sim/crossingTraffic';
+import { crossingQueues, decksOnRoute, dispatchCap, mayDispatch, TRAFFIC, TRAFFIC_AB, trafficHeld, truckWait } from '../src/sim/crossingTraffic';
 import { ARBITER, capacityOf } from '../src/sim/crossingArbiter';
 import { BRIDGE_CHOICE } from '../src/sim/corridor';
+import { longRouteNav } from '../src/sim/march';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
 import { STORM_GATE } from '../src/sim/stormGate';
@@ -16,12 +17,42 @@ import type { World } from '../src/sim/world';
 let w: World;
 let b: World['terrain']['bridges'][number];
 let deck: number;
+/**
+ * The tests send 60 trucks over one deck and measure how far each is from it along the deck's axis. So the deck must be the only
+ * crossing on the way of the nearest and of the farthest truck, and the way must leave it straight enough that a truck in the
+ * holding area, holdBackM back along the road, is holdBackM - 60 m back along the axis too.
+ */
+function fits(i: number): boolean {
+  b = w.terrain.bridges[i];
+  const nav = w.nav(true, 22);
+  const to = goal();
+  const back = (m: number, lat: number): boolean => {
+    const from = nav.nearestPassable(ax(-b.length / 2 - m, lat), 8);
+    const u = from && w.spawnUnit(0, 'supply_truck', from);
+    if (!u) return false;
+    const way = longRouteNav(w, u, w.navFor(u), dist(from, to)).pathByField(from, to, 600, true);
+    u.hp = 0;
+    if (!way.ok || way.partial) return false;
+    const over = decksOnRoute(w, from, way.points);
+    if (over.length !== 1 || over[0].deck !== i || over[0].side !== -1) return false;
+    let left = over[0].arcM - TRAFFIC.holdBackM;
+    let a: V2 = from;
+    for (const p of way.points) {
+      const leg = dist(a, p);
+      if (leg >= left) return left > 0 && -along({ x: a.x + ((p.x - a.x) * left) / leg, z: a.z + ((p.z - a.z) * left) / leg }) - b.length / 2 >= TRAFFIC.holdBackM - 45;
+      left -= leg;
+      a = p;
+    }
+    return false;
+  };
+  return [320, 420, 544].every((m) => back(m, -18) && back(m, 18));
+}
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
-  // 6.0 map (wider rivers moved the roads' crossings): the bridge with a clear road approach on its negative bank and room beyond for 60 trucks (measured: all across in 251 s; 5.1 map 255 s).
-  const at = { x: 1297, z: 1174 };
-  b = w.terrain.bridges.reduce((p, q) => (dist(q, at) < dist(p, at) ? q : p));
-  deck = w.terrain.bridges.indexOf(b);
+  // The deck is chosen by what the tests need of it (`fits`), not by its number: every change of the map moves houses and roads.
+  deck = w.terrain.bridges.findIndex((_, i) => fits(i));
+  expect(deck, 'a deck with a straight approach of its own').toBeGreaterThanOrEqual(0);
+  b = w.terrain.bridges[deck];
 });
 beforeEach(() => {
   for (const u of w.units.values()) u.hp = 0;
@@ -111,9 +142,41 @@ describe('6.0 crossing traffic', () => {
     expect(done).toBeGreaterThan(0);
   }, 120_000);
 
+  it('no approach lets trucks past its queue: at most passCap on their way over at once, however its road winds', () => {
+    // (a route is planned a stretch at a time: where one ended between the holding area and the deck the trucks came to the mouth unasked)
+    const nav = w.nav(true, 22);
+    const own = { deck, b };
+    let tried = 0;
+    try {
+      w.terrain.bridges.forEach((bridge, i) => {
+        if (tried >= 4) return;
+        b = bridge;
+        const to = goal();
+        const us = Array.from({ length: 24 }, (_, k) => truck(320 + Math.floor(k / 4) * 16, ((k % 4) - 1.5) * 12)).filter((u) => nav.regionAt(u.pos) === nav.regionAt(to));
+        if (us.length === 24) {
+          tried++;
+          let most = 0;
+          for (let s = 0; s < 150 * w.tickHz && !us.every(over); s++) {
+            step(us, to, s);
+            if (s % w.tickHz === 0) most = Math.max(most, ...crossingQueues(w, 0).map((r) => r.passing));
+          }
+          expect(most, `deck ${i}`).toBeLessThanOrEqual(TRAFFIC.passCap);
+          expect(most, `deck ${i}`).toBeGreaterThan(0);
+        }
+        for (const u of w.units.values()) u.hp = 0;
+        w.removeDead();
+        w.tick += Math.ceil((TRAFFIC.contestedLatchS + TRAFFIC.passS + 2) * w.tickHz);
+      });
+    } finally {
+      ({ deck, b } = own);
+    }
+    expect(tried).toBe(4);
+  }, 120_000);
+
   it('a tank arriving after the trucks queued goes over before the waiting trucks', () => {
     const dest = goal();
-    const us: Unit[] = Array.from({ length: 30 }, (_, k) => truck(320 + Math.floor(k / 4) * 16, ((k % 4) - 1.5) * 12));
+    // (60: thirty may come strung out over a narrow lane, one every passS or so, and then no queue forms at all)
+    const us: Unit[] = Array.from({ length: 60 }, (_, k) => truck(320 + Math.floor(k / 4) * 16, ((k % 4) - 1.5) * 12));
     for (let i = 0; i < 300 * w.tickHz && us.filter((u) => trafficHeld(u) && u.path.length === 0).length < 5; i++) step(us, dest, i);
     expect(us.filter((u) => trafficHeld(u)).length).toBeGreaterThanOrEqual(5);
     const tank = w.spawnUnit(0, 'medium_tank', ax(-b.length / 2 - 140));

@@ -6,6 +6,7 @@ import { isLevel, ORDER_PRIORITY } from '../orderPriority';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
 import type { Command, CommandOutcome } from '../commands';
+import { allyGround } from '../pactGround';
 import { fail, OK } from './shared';
 
 type GroupCommand = Extract<Command, { type: 'groupTask' }>;
@@ -37,6 +38,7 @@ export function applyGroupTask(match: Match, f: Faction, c: GroupCommand): Comma
   if (!playerTasksOf(g.kind).includes(c.task)) return fail('FIXED_GROUP');
   if (!w.terrain.inBounds(c.pos.x, c.pos.z)) return fail('OUT_OF_BOUNDS');
   if (c.level !== undefined && !isLevel(c.level)) return fail('BAD_VALUE');
+  if (c.task === 'attack' && allyGround(w, f.id, c.pos)) return fail('ALLY');
   const hq = w.hqPos(f.id);
   const from = c.task === 'attack' ? g.centre : hq;
   const facing = Math.atan2(c.pos.z - from.z, c.pos.x - from.x);

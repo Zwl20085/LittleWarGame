@@ -14,13 +14,15 @@ import type { SnowVariant } from '../src/render/ground/groundSnowShader';
  * 0.45 far threshold (earlier pins: 086807b7..., 690394d8..., 13edcc81..., 0b2477fe...), and again
  * 2026-12-09 for the far grass base-share mask (before: 82e3e106..., d51f0474...,
  * ccd73fbf..., ca51dc41...; Lambert 91605c0d..., e868e7ee..., 7864254d..., 6308b104...).
+ * Re-pinned for the capitals' avenues and ring roads (6.0: FRAG_TOWN paves a road of a capital 12 m wide; before: c741e5a5...,
+ * 23b57c19..., b8bb79e1..., 615ea53b...; Lambert 7be75fc3..., 3178191b..., c3936ed4..., be775248...).
  */
 
 const PROGRAMS: readonly { name: string; winter: boolean; variant: SnowVariant; hash: string }[] = [
-  { name: 'summer', winter: false, variant: 'full', hash: 'c741e5a5164bab29d29c9f4d6c79b3d2eb40d9d6e725c5227fecb34a0c596228' },
-  { name: 'winter-far', winter: true, variant: 'far', hash: '23b57c1992d01234527cdeac1c4a343a0faf65d25eedb972a657a3c264cef01f' },
-  { name: 'winter-lite', winter: true, variant: 'lite', hash: 'b8bb79e1fb48c5a0f03484aa8022eac40f5a35643af3c9caca6e7d6d67fa7d18' },
-  { name: 'winter-full', winter: true, variant: 'full', hash: '615ea53bbe448e39db1e5eb668504dc2aa457f15dafe1f51ee986dfde06a7286' },
+  { name: 'summer', winter: false, variant: 'full', hash: '3864dd430d2130603436f88666ac19f12ad618ca6e15e05f87d726ddb70c17e3' },
+  { name: 'winter-far', winter: true, variant: 'far', hash: 'bca01d7d6ab823fde5bfc345ce55721c2d6610b3549489ed77760fd3b2d9f919' },
+  { name: 'winter-lite', winter: true, variant: 'lite', hash: '9e68e26ef33ec55945bd0ba6269bfca6a03a60640ab2bd50b17c3c42309dc3bb' },
+  { name: 'winter-full', winter: true, variant: 'full', hash: 'cc67d2e4aeb70a011375c01b9f2bb7326576126a357d239dcd3ccff1d6549251' },
 ];
 
 function make(winter: boolean, variant: SnowVariant) {
@@ -206,8 +208,8 @@ describe('ground debug flags', () => {
 const lambertHashes: Record<string, string> = {};
 /** sha256 of the default (Lambert) ground programs: vertex, fragment and cache key. */
 const LAMBERT_HASHES: Record<string, string> = {
-  summer: '7be75fc3dcda6d0f6b4c78ddac650e6e71b59272660deba8d7297d90bbf741ab',
-  'winter-far': '3178191b9f9eb76040bc993c6f5faed486053cc306cd810cf1e55611092f7b5a',
-  'winter-lite': 'c3936ed4887b54c88b273f8682099cd708d033f0bd8f74aa508b9e98be740cc9',
-  'winter-full': 'be7752486f7c2ded0b09a3e72e967afa202e82b2b56d6ccb813af21a5090d8e5',
+  summer: '4ad2066d2d10509c17dc13ea9c4a406a437f787660b0e071d29e28c7f60178c0',
+  'winter-far': 'd7074602b73b19c1d765ca8df6ba07e0a1b1d25c2247efe5b551710dc125af72',
+  'winter-lite': '7486404f7272ba25d126978a4b71e36868ed8485847930dcfcd0eb97b6e11476',
+  'winter-full': '0ce8d9d5108d995af4b494a2face130b85da76ac9a97ac8449589acd30064ae8',
 };

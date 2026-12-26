@@ -4,7 +4,7 @@ import { askLabour } from './fortplans';
 import { HOME } from './commandTable';
 import { startMinefield, tierRules } from './minefields';
 import { moveTo, stop } from './movement';
-import { availableM } from './production';
+import { freeM, freeP } from './purse';
 import { canAfford, enemyNear, isStructure, refreshGarrison, startStructure, structureDef, structureSiteOk, STRUCT } from './structures';
 import type { Faction, Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -178,19 +178,19 @@ export function planWorksTiers(world: World, f: Faction): void {
   if (!startNext(world, f)) retryAt.set(f, world.time + TIERS.retryS);
 }
 
-const affordable = (world: World, f: Faction, p: number, m: number, mul: number = TIERS.spareMul): boolean => f.p >= p * mul && availableM(world, f) >= m * mul;
+const affordable = (f: Faction, p: number, m: number, mul: number = TIERS.spareMul): boolean => freeP(f) >= p * mul && freeM(f) >= m * mul;
 
 function tryUpgrade(world: World, f: Faction, w: Fort): boolean {
   if (w.kind === 'trench' && beltRules(world)) return false; // beltPlan.ts chooses
   const u = upgradeOf(world, w);
-  if (!u || !affordable(world, f, u.cost_p, u.cost_m) || enemyNear(world, f.id, w.pos, STRUCT.noBuildEnemyM)) return false;
+  if (!u || !affordable(f, u.cost_p, u.cost_m) || enemyNear(world, f.id, w.pos, STRUCT.noBuildEnemyM)) return false;
   return startUpgrade(world, f, w) === null;
 }
 
 /** `reserveMul` (here and below): what must be left in stock beyond the price, in prices. */
 export function tryMines(world: World, f: Faction, p: V2, facing: number, reserveMul: number = TIERS.spareMul - 1): boolean {
   const m = tierRules(world)!.minefield;
-  if (!affordable(world, f, m.cost_p, m.cost_m, 1 + reserveMul) || enemyNear(world, f.id, p, STRUCT.noBuildEnemyM)) return false;
+  if (!affordable(f, m.cost_p, m.cost_m, 1 + reserveMul) || enemyNear(world, f.id, p, STRUCT.noBuildEnemyM)) return false;
   for (const w of world.forts) if (w.kind === 'minefield' && w.hp > 0 && dist(w.pos, p) < m.length_m) return false;
   return startMinefield(world, f, p, facing) !== null;
 }

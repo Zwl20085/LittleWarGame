@@ -4,12 +4,14 @@ import { loadGameData } from '../src/data';
 import { groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { type BattleGroup } from '../src/sim/groups/contracts';
 import { contractLine, insideLine, layOnLine } from '../src/sim/groups/contractLine';
-import { forcePlanOf, thinkForce } from '../src/sim/groups/forcePlanInput';
-import { FORCE, type Stretch } from '../src/sim/groups/forcePlan';
-import { RAID, newRaidMemory, raidInput, raidUnfinished, stepRaids } from '../src/sim/groups/raidInput';
+import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
+import { thinkForce } from './helpers/command';
+import { FORCE, newPlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
+import { RAID, escortLooks, newRaidMemory, raidInput, raidUnfinished, stepRaids } from '../src/sim/groups/raidInput';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
 import { step, type Match } from '../src/sim/sim';
+import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -28,6 +30,13 @@ const second = (): void => { world.tick += world.tickHz; world.spatial.rebuild(w
 const line: Stretch[] = [0, 1, 2].map((i) => ({ id: i + 1, area: { a: { x: 2250, z: i * 1000 }, b: { x: 2250, z: i * 1000 + 1000 }, depthM: 200 }, facing: 0, enemy: 0, floor: 100, hold: 100, threat: 0 }));
 const worth = (g: BattleGroup): number => g.members.length * 80;
 const see = (p: V2): void => { world.visibleTo[0].add(world.aliveUnits.find((u) => dist(u.pos, p) < 1)!.id); };
+
+/** A wood round `c`: who stands in it is seen only from close by. */
+const wood = (c: V2): void => {
+  const t = world.terrain;
+  const ground = t.groundAt.bind(t);
+  (t as { groundAt: (x: number, z: number) => number }).groundAt = (x, z) => (Math.hypot(x - c.x, z - c.z) < 30 ? Ground.Forest : ground(x, z));
+};
 
 beforeEach(() => {
   match = emptyMatch(data, map, places, 1, 900, 1);
@@ -80,6 +89,36 @@ describe('raids', () => {
     world.tick = Math.ceil(m.next.convoy! * world.tickHz);
     expect(raidInput(world, f, m, groups, line, worth).raids.length).toBe(1);
     expect(JSON.parse(JSON.stringify(m))).toEqual(m);
+  });
+
+  it('a truck lost in a wood within somebody\'s radius is still the target; the same place in the open, seen empty, is not', () => {
+    for (const hidden of [true, false]) {
+      match = emptyMatch(data, map, places, 1, 900, 1);
+      world = match.world;
+      (world.factions[0] as { isPlayer: boolean }).isPlayer = false;
+      const groups = troops(9);
+      const f = world.factions[0];
+      const m = newRaidMemory();
+      const [truck] = body(1, 'supply_truck', { x: 3100, z: 1500 }, 1);
+      const last = { ...truck.pos };
+      truck.lastFiredAt = -1e9;
+      second();
+      (world.config as { infoMode: string }).infoMode = 'fog';
+      see(truck.pos);
+      const [r] = raidInput(world, f, m, groups, line, worth).raids;
+      const tanks = groups.find((g) => g.kind === 'armour')!;
+      tanks.task = { id: 900, revision: 0, kind: 'raid', area: r.area, facing: r.facing, level: 1, byPlayer: false };
+      raidInput(world, f, m, groups, line, worth);
+      // out of sight, 130 m before our scouts (who see 160 m, a vehicle in a wood from 110 m); another truck of his drives in sight near by
+      world.visibleTo[0].clear();
+      if (hidden) wood(last);
+      truck.pos.x = 4800;
+      const [other] = body(1, 'supply_truck', { x: 3100, z: 1800 }, 1);
+      see(other.pos);
+      body(0, 'recon', { x: 2970, z: 1500 }, 1);
+      second();
+      expect([hidden, raidInput(world, f, m, groups, line, worth).raids[0].target]).toEqual([hidden, hidden ? truck.id : other.id]);
+    }
   });
 
   it('none against a strong guard, close to the line, by a side with too few groups, or while it contracts', () => {
@@ -274,6 +313,29 @@ describe('escorts', () => {
     }
   });
 
+  it('a raider lost in a wood within somebody\'s radius is not gone, and his place is still to be looked at; seen into, he is', () => {
+    const { f, m, t, foe, look } = road();
+    const [id] = look();
+    const last = { ...m.escorts[0].foes[foe.id] };
+    f.forcePlan = { ...newPlanMemory(), raids: m };
+    t.hp = 0;
+    f.trucksUnderFire = [];
+    foe.lastFiredAt = -1e9;
+    world.visibleTo[0].delete(foe.id);
+    // (the town's watch sees into a wood too: here it has none)
+    for (const o of world.objectives) o.owner = -1;
+    wood(last);
+    foe.pos.z = 2300;
+    body(0, 'infantry', { x: last.x, z: last.z - 90 }, 1);
+    second();
+    expect(look()).toEqual([id]);
+    expect(escortLooks(world, 0).map((l) => l.pos)).toEqual([last]);
+    body(0, 'infantry', { x: last.x, z: last.z - 40 }, 1);
+    second();
+    expect(escortLooks(world, 0)).toEqual([]);
+    expect(look()).toEqual([]);
+  });
+
   it('it ends when a truck has gone through unhurt, not by one that is hit there; and when nobody is there and none is to come', () => {
     const { f, m, t, foe, look } = road();
     const [id] = look();
@@ -304,7 +366,7 @@ describe('escorts', () => {
     expect(look()).toEqual([]);
   });
 
-  it('in the game: the escort sends one squad to look at the last place of a raider who is gone, and is over with what it sees', () => {
+  it.each(['in the open', 'in a wood'])('in the game: the escort sends one squad to look at the last place of a raider who is gone, and is over with what it sees: %s', (where) => {
     const { groups, f, t, foe } = road(14);
     foe.pos.z = 1860; // (off the stretch, out of sight from it)
     f.trucksUnderFire = [{ id: t.id, at: world.time }];
@@ -313,6 +375,8 @@ describe('escorts', () => {
     const e = f.forcePlan!.raids!.escorts[0];
     const last = { ...e.foes[foe.id] };
     expect(dist(last, foe.pos)).toBe(0);
+    if (where === 'in a wood') wood(last);
+    foe.lastFiredAt = -1e9;
     // the truck is lost and he is away, unseen: nothing would ever end it but a look
     t.hp = 0;
     f.trucksUnderFire = [];
@@ -334,7 +398,7 @@ describe('escorts', () => {
       if (!stands && over < 0) over = s;
       if (over >= 0 && det.length === 0) back = s;
     }
-    process.stdout.write(`ESCORT held ${held} sent ${sent} (${out.length}) over ${over} back ${back}\n`);
+    process.stdout.write(`ESCORT ${where} held ${held} sent ${sent} (${out.length}) over ${over} back ${back}\n`);
     expect(held).toBeGreaterThanOrEqual(0);
     expect(sent).toBeGreaterThanOrEqual(held);
     expect(out).toHaveLength(1);

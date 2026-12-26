@@ -9,6 +9,7 @@ import { MinimapPanel } from './minimap';
 import { ProductionBar } from './production';
 import { DIRECTIVE_TONE, HqPanel } from './hqPanel';
 import { SelectionPanel } from './selection';
+import { PactPanel } from './pactPanel';
 import { TopBar } from './topbar';
 import { TownPanel } from './town';
 import { ZonePanel } from './zonePanel';
@@ -37,6 +38,8 @@ export class Hud {
   readonly upgrades: UpgradesPanel;
   /** 6.0 live battle report (top-bar key or J). */
   readonly report: BattleReportPanel;
+  /** 6.0 pacts in wars of three and four sides. */
+  readonly pacts: PactPanel;
   private readonly toasts: HTMLElement;
   private readonly modeHint: HTMLElement;
   private readonly help: HTMLElement;
@@ -54,6 +57,7 @@ export class Hud {
     this.zone = new ZonePanel(ctx);
     this.upgrades = new UpgradesPanel(ctx);
     this.report = new BattleReportPanel(ctx);
+    this.pacts = new PactPanel(ctx);
     this.help = h('div', { class: 'help panel paper-stack' });
     this.help.style.display = 'none';
     this.top = new TopBar(ctx, () => this.economy.toggle(), () => this.toggleHelp(), () => this.report.toggle());
@@ -66,7 +70,7 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.top.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
+      this.top.el, this.pacts.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.zone.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.hq.briefing);
     // The groups panel stands in the left column, so the middle of the map stays free.
@@ -132,6 +136,7 @@ export class Hud {
     // The pause menu carries its own stamp; only show the HUD badge for a plain (Space) pause.
     this.pausedBadge.style.display = this.ctx.paused && !document.querySelector('.pause-menu, .pause') ? '' : 'none';
     this.top.refresh();
+    this.pacts.refresh();
     this.hq.refresh();
     this.production.refresh();
     this.selection.refresh();
@@ -141,6 +146,8 @@ export class Hud {
     this.draw.refresh();
     this.groups.refresh();
     this.town.refresh();
+    // (the briefing slip makes room for what he has opened)
+    this.hq.briefing.style.visibility = this.production.popOpen || this.town.open ? 'hidden' : '';
     this.zone.refresh();
     this.upgrades.refresh();
     this.report.refresh();
@@ -161,9 +168,11 @@ export class Hud {
     this.economy.dispose();
     this.engineering.dispose();
     this.draw.dispose();
+    this.town.dispose();
     this.zone.dispose();
     this.upgrades.dispose();
     this.report.dispose();
+    this.pacts.dispose();
     this.ctx.renderer.orderLines.zoneLabel = null;
     this.root.remove();
     this.hiddenHint.remove();

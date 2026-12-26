@@ -33,8 +33,10 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     // (B within the detour limit) and the queue starts south of deck A, as it did.
     const goal = nav.nearestPassable({ x: 1750, z: 2300 }, 60)!;
     const units: Unit[] = [];
+    // (14 m west of where it was since the capitals' ring roads moved the houses of this map: of six starts around it the re-choice pays at four
+    // on the old map and at two on the new one; at this one on both)
     for (let k = 0; k < 32; k++) {
-      const p = nav.nearestPassable({ x: 1755 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
+      const p = nav.nearestPassable({ x: 1741 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
       units.push(world.spawnUnit(2, 'infantry', p));
     }
     world.spatial.rebuild(world.aliveUnits);

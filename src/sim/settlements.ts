@@ -12,7 +12,8 @@ import { fetchRockets, issueLauncher, launcherSecond } from './rocketTeam';
 import { giveRounds, wantsRounds } from './rounds';
 import { dumpNear } from './supplyDumps';
 import { SUPPLY_AB, SUPPLY_ECON, SUPPLY_FEED } from './supplyTable';
-import { availableM } from './production';
+import { supplySpendPerMin } from './supplyBudget';
+import { freeM } from './purse';
 import { isSupplyTruck } from './formulas';
 
 /**
@@ -181,11 +182,11 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const capSum = caps.reduce((a, c) => a + c, 0) || 1;
     const need = room.map((r, i) => (burst ? Math.min(r, (burst * f.logistics * caps[i]) / (60 * capSum)) : r) / eff[i]);
     // 6.0 stage D step 4 (docs/SUPPLY_DESIGN.md 2.2): half the base comes free; the rest of the intake is BOUGHT with M
-    // as it enters a stock (0.5 M per SP), with at most 30 % of the M income and never a protected order's reserve.
+    // as it enters a stock (0.5 M per SP), with at most 30 % of the M income and never what is saved for a unit (purse.ts).
     const paying = SUPPLY_AB.economy;
     const base = Math.min(f.logistics, world.data.rules.economy.logistics_base);
     const freeFlow = paying ? (base * SUPPLY_ECON.freeBaseMul) / 60 : f.logistics / 60;
-    let budgetM = paying ? Math.max(0, Math.min(availableM(world, f), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / 60)) : 0;
+    let budgetM = paying ? Math.max(0, Math.min(freeM(f), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / 60)) : 0;
     const paidFlow = paying ? Math.min(Math.max(0, f.logistics - base) / 60, budgetM / SUPPLY_ECON.mPerSp) : 0;
     const alloc = allocateSupply(need, pri, freeFlow + paidFlow);
     let entered = 0;
@@ -216,22 +217,19 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
 }
 
 /**
- * Logistics demand for the economy steward (economy.stewardStep compares it with L). Wave 2: when
- * `steward_stock_target` is set, the demand follows the stocks — L plus twice the share of the
- * target fill that is missing (0 shortfall = no call for more L); else the 2.1 rule (`fallback`).
+ * SP a minute the side should be able to move, for the steward (economy.stewardStep sets it against L): what fills the stocks to
+ * `steward_stock_target` within the steward's horizon or, if that is more, what is being bought now; never more than its M can
+ * pay for (`stockSecond` spends no more on it). Beyond that more labour in logistics moves nothing: the side is short of M, not of L.
  */
-export function logisticsDemand(world: World, f: Faction, logistics: number, fallback: number): number {
-  const target = logisticsRules(world).steward_stock_target;
-  if (target === undefined) return fallback;
-  let want = 0;
+export function logisticsDemand(world: World, f: Faction): number {
+  const e = world.data.rules.economy;
+  const target = logisticsRules(world).steward_stock_target ?? 0;
   let short = 0;
-  for (const p of world.places) {
-    if (placeOwner(world, p) !== f.id) continue;
-    const t = stockCap(world, p) * target;
-    want += t;
-    short += Math.max(0, t - p.stock);
-  }
-  return logistics * (1 + (2 * short) / Math.max(1, want));
+  for (const p of world.places) if (placeOwner(world, p) === f.id) short += Math.max(0, stockCap(world, p) * target - p.stock);
+  const fill = (short * 60) / e.steward_horizon_s;
+  if (!SUPPLY_AB.economy) return fill;
+  const bought = Math.max(fill - e.logistics_base * SUPPLY_ECON.freeBaseMul, supplySpendPerMin(f) / SUPPLY_ECON.mPerSp);
+  return e.logistics_base + Math.min(Math.max(0, bought), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / SUPPLY_ECON.mPerSp);
 }
 
 /** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck)? */

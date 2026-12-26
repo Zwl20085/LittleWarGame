@@ -1,4 +1,5 @@
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef } from './mapdef';
+import { CAPITAL_ROADS, CAPITAL_HOUSES, CAPITAL_TOWN_R, planCapitalRoads, type CapitalRing } from './capitalRoads';
 import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { Rng } from './rng';
@@ -439,7 +440,7 @@ export function generateMap(opt: GenOptions): MapDef {
   rivers.forEach((r, ri) => {
     let profile = r.profile!;
     const L = riverLength(r);
-    for (const t of [...capitals.map((c) => ({ x: c.x, z: c.z, r: 190 })), ...towns]) {
+    for (const t of [...capitals.map((c) => ({ x: c.x, z: c.z, r: CAPITAL_TOWN_R })), ...towns]) {
       const h = projectOnRiver(r, t);
       // The water may come up to the settlement's core (half its radius, 40 m at most) less townClearM: only a place
       // that hugs the river narrows it, and never below the narrow class.
@@ -581,6 +582,13 @@ export function generateMap(opt: GenOptions): MapDef {
       for (let k = 0; k <= steps; k++) dry[clamp(Math.round((best.a.z + ((best.b.z - best.a.z) * k) / steps) / RD), 0, dnz - 1) * dnx + clamp(Math.round((best.a.x + ((best.b.x - best.a.x) * k) / steps) / RD), 0, dnx - 1)] = 1;
     }
   }
+
+  // 6.0 the capitals' ring roads and avenues (capitalRoads.ts), before the rails: a station keeps off them.
+  const rings: (CapitalRing | null)[] = capitals.map((c) => {
+    const plan = planCapitalRoads(roads, c, (Math.atan2(cz - c.z, cx - c.x) * 180) / Math.PI, CAPITAL_TOWN_R, { width: W, depth: D, wet: (p) => nearWater(p) < CAPITAL_ROADS.wetM, slopeDeg: (p) => slopeAt(p.x, p.z) });
+    roads.splice(0, roads.length, ...plan.roads);
+    return plan.ring;
+  });
 
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
   // The rail router and its approaches ask for the distance to water: the bank's, now that the channel has a width.
@@ -733,10 +741,10 @@ export function generateMap(opt: GenOptions): MapDef {
       name: cityNames[k], hq: c, exit: at(70), truck: at(190),
       vanguard: [at(330, -70), at(330, 0), at(330, 70)], recon: at(300, -120),
       strongpoints: [{ pos: at(110, -60), facingDeg: (toward * 180) / Math.PI }, { pos: at(110, 60), facingDeg: (toward * 180) / Math.PI }],
-      forwardDeg: (toward * 180) / Math.PI,
+      forwardDeg: (toward * 180) / Math.PI, ring: rings[k] ?? undefined,
     };
   });
-  const capitalTowns = capitals.map((c) => ({ x: c.x, z: c.z, r: 190, buildings: 320, kind: 'capital' as const }));
+  const capitalTowns = capitals.map((c) => ({ x: c.x, z: c.z, r: CAPITAL_TOWN_R, buildings: CAPITAL_HOUSES, kind: 'capital' as const }));
 
   return {
     id: `gen_${opt.seed}_${n}_${opt.size}`,

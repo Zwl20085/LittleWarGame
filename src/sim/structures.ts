@@ -1,3 +1,4 @@
+import { worksNear } from './worksNear';
 import { endWorks, holdWorks, onWorksRelease } from './worksHold';
 import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
@@ -5,7 +6,7 @@ import { addSuppression, applyDamage } from './damage';
 import { trySpend } from './economy';
 import { isCommander } from './formulas';
 import { moveTo, stop } from './movement';
-import { availableM } from './production';
+import { freeM, freeP } from './purse';
 import { hostileMask } from './spatial';
 import { Ground } from './terrain';
 import { dig } from './works';
@@ -266,9 +267,11 @@ export function updateStructureGarrison(world: World, u: Unit): void {
   }
   // Builders keep building (an engineer at a finished pillbox next door must not move in).
   if (u.moving || u.mounted || jobOf(u) !== null) return;
-  for (const fort of structuresOf(world)) {
-    if (fort.progress < 1 || isBuiltIn(fort) || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
+  structuresOf(world); // (its first call in a tick lets occupants that are gone drop out)
+  for (const fort of worksNear(world, u.pos.x, u.pos.z)) {
+    if (!isStructure(fort.kind) || fort.hp <= 0 || fort.progress < 1 || isBuiltIn(fort) || dist(fort.pos, u.pos) > gr.enter_radius_m) continue;
     if (fort.owner !== u.owner) {
+      if (fort.owner >= 0 && world.factions[fort.owner]?.alive && !world.isHostile(u.owner, fort.owner)) continue; // (an ally's empty work stays his)
       if (fort.permanent || prune(world, fort).length > 0) continue;
       fort.owner = u.owner;
     }
@@ -375,7 +378,7 @@ function segDistance(p: V2, a: V2, b: V2): number {
 /** Can the faction pay for `kind` and still keep `reserveMul` × its cost for production? */
 export function canAfford(world: World, f: Faction, kind: StructureKind, reserveMul: number): boolean {
   const d = structureDef(world, kind);
-  return f.p >= d.cost_p * (1 + reserveMul) && availableM(world, f) >= d.cost_m * (1 + reserveMul);
+  return freeP(f) >= d.cost_p * (1 + reserveMul) && freeM(f) >= d.cost_m * (1 + reserveMul);
 }
 
 /**

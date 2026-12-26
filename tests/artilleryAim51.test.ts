@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildGameData } from '../src/data/loader';
 import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, crewBlastMul, gunStay, massAim, standScore, steadyWorth } from '../src/sim/artilleryAim';
-import { autoCap, CAP_RAMP, CAP_RAMP_AB } from '../src/sim/production';
 import { createMatch } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -20,7 +19,7 @@ const walker = (w: World): Unit => {
   return Object.assign(u, { path: [{ x: 1100, z: 1000 }, { x: 1100, z: 1200 }], pathIdx: 0, moving: true, speedNow: 6, heading: 0, pathPartial: false });
 };
 
-afterEach(() => { ARTY_AIM_AB.route = true; ARTY_AIM_AB.pick = true; ARTY_AIM_AB.mass = true; ARTY_AIM_AB.stay = false; CAP_RAMP_AB.on = false; });
+afterEach(() => { ARTY_AIM_AB.route = true; ARTY_AIM_AB.pick = true; ARTY_AIM_AB.mass = true; ARTY_AIM_AB.stay = false; });
 
 describe('artillery aim', () => {
   it('leads round the bend of the route and stops at its end', () => {
@@ -92,23 +91,6 @@ describe('artillery aim', () => {
     expect(gunStay(how)).toEqual({ walkM: Infinity, salvos: 6 });
     ARTY_AIM_AB.stay = false;
     expect(gunStay(mortar)).toEqual(gunStay(how));
-  });
-
-  it('6.0: AI sides fill the howitzer cap step by step until minute 20; the player\'s cap holds as he set it', () => {
-    const w = worldAt(1);
-    const f = w.factions[1];
-    f.caps.howitzer = 20;
-    const at = (s: number): number => { w.tick = s * w.tickHz; return autoCap(w, f, 'howitzer'); };
-    const r = CAP_RAMP.howitzer;
-    CAP_RAMP_AB.on = true;
-    expect(at(0)).toBe(Math.ceil(20 * r.share));
-    expect(at((r.fromS + r.fullS) / 2)).toBe(Math.ceil(20 * (1 + r.share) / 2));
-    expect(at(r.fullS)).toBe(20);
-    expect(at(0)).toBeLessThan(20);
-    expect(autoCap(w, f, 'mortar')).toBe(f.caps.mortar);
-    expect(autoCap(w, { ...f, isPlayer: true }, 'howitzer')).toBe(20);
-    CAP_RAMP_AB.on = false;
-    expect(at(0)).toBe(20);
   });
 
   it('leaves the choice of targets alone at movement scale 1', () => {

@@ -69,6 +69,8 @@ function forcesColumn(s: SetupState, a: SetupActions, opt: Opt): HTMLElement {
   return h('div', { class: 'mn-col forces' },
     field(t('setup.factions'), h('div', { class: 'seg-group' }, ...[2, 3, 4].filter((n) => n <= maxF).map((n) => opt(String(n), n, factions, (v) => ({ ...a.get(), factions: v }))))),
     factions === 4 ? field(t('setup.teams'), h('div', { class: 'seg-group' }, ...(['ffa', '2v2'] as const).map((tm) => opt(t(`teams.${tm}`), tm, s.teams, (v) => ({ ...a.get(), teams: v }))))) : null,
+    factions > 2 && !(factions === 4 && s.teams === '2v2') ? h('div', { class: 'field', title: t('setup.pacts.tip') }, h('span', { class: 'lbl' }, t('setup.pacts')),
+      h('div', { class: 'seg-group' }, ...(['on', 'off'] as const).map((v) => opt(t(`setup.pacts.${v}`), v, s.pacts ? 'on' : 'off', (x) => ({ ...a.get(), pacts: x === 'on' }))))) : null,
     field(t('setup.difficulty'), h('div', { class: 'seg-group' }, ...(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => opt(t(`diff.${d}`), d, s.difficulty, (v) => ({ ...a.get(), difficulty: v }))))),
     field(t('setup.info'), h('div', { class: 'seg-group' }, ...(['open', 'fog'] as InfoMode[]).map((m) => opt(t(`info.${m}`), m, s.infoMode, (v) => ({ ...a.get(), infoMode: v }))))),
     field(mt('mn.forceMix'), h('div', { class: 'seg-group wrap' }, ...DOCTRINES.map((d) => opt(t(`preset.${d}`), d, s.doctrine, (v) => ({ ...a.get(), doctrine: v }))))),

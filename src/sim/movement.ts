@@ -1,3 +1,4 @@
+import { worksNear } from './worksNear';
 import { supplyMoveMul, supplyMoveMulAs, noFuelStop } from './supplyState';
 import { COMBAT } from './config';
 import type { NavGrid } from './nav';
@@ -762,7 +763,7 @@ function updateGarrison(world: World, u: Unit): void {
     return;
   }
   if (u.moving) return;
-  for (const f of world.forts) {
+  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
     if (f.hp <= 0 || f.progress < 1 || f.occupant !== null || isStructure(f.kind) || world.isHostile(u.owner, f.owner)) continue;
     if (Math.abs(f.pos.x - u.pos.x) > 5 || Math.abs(f.pos.z - u.pos.z) > 5) continue;
     if (dist(f.pos, u.pos) <= 5) {

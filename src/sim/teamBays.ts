@@ -1,3 +1,4 @@
+import { freeP } from './purse';
 import { trySpend } from './economy';
 import { addBay, bayExists, digSlotReachM, markDigIn, traceOnWorld } from './fieldworks';
 import { FRONTAGE, SECTORS } from './sectorTable';
@@ -40,7 +41,7 @@ export function beginTeamBays(world: World, f: Faction, post: V2, facing: number
     const segs = traceOnWorld(world, { x: c.x - tx * h, z: c.z - tz * h }, { x: c.x + tx * h, z: c.z + tz * h }, facing)
       .flatMap((r) => r.slice(1).map((e, i) => [r[i], e] as const)).filter(([p, q]) => !bayExists(world, p, q));
     const cost = segs.reduce((sum, [p, q]) => sum + SECTORS.autoDigCostP * (dist(p, q) / WORKS.trench.length), 0) * (world.data.rules.proposed_defaults.army_scale ?? 1);
-    if (cost > 0 && (f.p < cost || !trySpend(f, cost, 0).ok)) continue;
+    if (cost > 0 && (freeP(f) < cost || !trySpend(f, cost, 0).ok)) continue;
     for (const [p, q] of segs) {
       const fort = addBay(world, f.id, p, q, facing);
       markDigIn(world, fort);

@@ -103,6 +103,7 @@ describe('a gun stands where it has work', () => {
     const post = b.post!;
     run(5);
     expect(b.post).toBe(post);
+    for (const u of us) u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) }; // (arrived)
     const range = us[0].primary!.range * FIRE.reach;
     const foe = put('infantry', 0, 0, 1);
     foe.pos = { x: post.x + range + 25, z: post.z };
@@ -111,6 +112,70 @@ describe('a gun stands where it has work', () => {
     run(3);
     expect(b.post).not.toBe(post);
     expect(dist(b.post!, foe.pos)).toBeLessThanOrEqual(range);
+  });
+  it('short of its post, but with the supported ground and somebody to shell in reach: it has arrived; with nobody left it goes on', () => {
+    open();
+    const s = group('infantry', [put('infantry', 11.5)], task('hold', strip(0, 40)));
+    const { us, g } = guns(s, -200);
+    g.task = task('support', { a: at(f, -350, -20), b: at(f, -350, 20), depthM: 60 }, { supports: s.id });
+    FIRE_AB.defensive = false; // (no mission holds the guns)
+    const foes = enemies();
+    run(2);
+    const b = fireBoard(me).batteries[0];
+    const post = b.post;
+    expect(dist(post!, us[0].pos)).toBeGreaterThan(100);
+    expect(proposeGun(w, us[0])).toMatchObject({ kind: 'fight', to: null });
+    g.task = { ...g.task!, area: { a: at(f, -400, -20), b: at(f, -400, 20), depthM: 60 }, revision: 1 };
+    run(2);
+    expect(b.post).toBe(post); // no other place is looked for
+    // (it cannot fire at them at this moment: it stays on the gun)
+    us[0].ammo = 0;
+    expect(proposeGun(w, us[0])!.kind).toBe('idle');
+    us[0].ammo = 1;
+    for (const u of foes) u.hp = 0;
+    run(2);
+    expect(proposeGun(w, us[0])).toMatchObject({ kind: 'place', by: 'groupFires.place' });
+    expect(b.leaving ?? []).toEqual([]);
+  });
+  it('on its truck it drives past targets while the ground it is wanted for is out of reach, and stops for them when it is not', () => {
+    open();
+    const s = group('infantry', [put('infantry', 11.5)], task('hold', strip(430, 40)));
+    const { us, g } = guns(s, -110);
+    g.task = task('support', { a: at(f, 20, -20), b: at(f, 20, 20), depthM: 40 }, { supports: s.id });
+    enemies();
+    run(2);
+    us[0].mounted = true;
+    expect(proposeGun(w, us[0])).toMatchObject({ kind: 'place', by: 'groupFires.place' });
+    us[0].mounted = false;
+    expect(proposeGun(w, us[0])).toMatchObject({ kind: 'fight', to: null }); // (by hand it takes what it meets)
+    us[0].mounted = true;
+    us[0].pos = { ...at(f, -60) };
+    w.spatial.rebuild(w.aliveUnits);
+    expect(proposeGun(w, us[0])).toMatchObject({ kind: 'fight', to: null });
+  });
+  it('it leaves its post without looking for targets when an enemy we know of has it in the range of his direct weapon, not for one farther off', () => {
+    open();
+    const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
+    const { us, g } = guns(s, -300);
+    g.task = task('support', { a: at(f, -300, -200), b: at(f, -300, 200), depthM: 60 }, { supports: s.id });
+    run(2);
+    const b = fireBoard(me).batteries[0];
+    for (const u of us) u.pos = { ...(proposeGun(w, u)?.to ?? u.pos) };
+    run(2);
+    const post = b.post!;
+    const tank = put('medium_tank', 0, 0, 1);
+    const reach = tank.primary!.range;
+    tank.pos = { x: post.x + reach + 60, z: post.z };
+    w.visibleTo[0].add(tank.id);
+    put('infantry', 0).pos = { x: tank.pos.x - 60, z: tank.pos.z };
+    run(3);
+    expect(b.post).toBe(post);
+    tank.pos = { x: post.x + reach - 30, z: post.z };
+    run(2);
+    expect(b.post).not.toBe(post);
+    expect(dist(b.post!, tank.pos)).toBeGreaterThan(reach);
+    expect(inArea(b.post!, g.task.area)).toBe(true);
+    expect(proposeGun(w, us[0])).toMatchObject({ by: 'groupFires.leave' });
   });
   it('a post with an enemy in range is kept when the plan lays the area anew for the same group; with nobody there it is not', () => {
     open();
@@ -285,6 +350,22 @@ describe('fires for the supported group', () => {
     run(6, heard);
     expect(live('counterBattery')).toBeDefined();
     expect(fireBoard(me).counterFirst).toBe(true);
+  });
+  it('a battery with work where it stands is not called forward for an enemy battery out of its range', () => {
+    const near = w.frontInfo[0].enemyDist[0];
+    onTestFinished(() => { w.frontInfo[0].enemyDist[0] = near; });
+    w.frontInfo[0].enemyDist[0] = 400;
+    const s = group('infantry', [put('infantry', -60)], task('attack', strip(60, 20), { axis: [at(f, 0), at(f, 60)], go: true }), 'moving');
+    const { g } = guns(s, -430);
+    g.task = task('support', { a: at(f, -430, -20), b: at(f, -430, 20), depthM: 80 }, { supports: s.id });
+    enemies(50);
+    const gun = put('howitzer', 150, 0, 1);
+    run(3);
+    const b = fireBoard(me).batteries[0];
+    const before = b.post;
+    run(6, () => { w.batteryReveals.length = 0; w.batteryReveals.push({ pos: { ...gun.pos }, until: w.time + OPS.batteryRevealSeconds, by: 1 }); });
+    expect(b.post).toBe(before);
+    expect(b.leaving ?? []).toEqual([]);
   });
   it('a place nobody is known to hold waits for no gun; nor does one out of range of the post', () => {
     const s = attack();

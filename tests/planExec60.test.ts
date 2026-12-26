@@ -138,7 +138,10 @@ describe('plan and executor together: one meaning per word', () => {
   it('level, facing and fallback reach the group: the task it holds says what the plan says', () => {
     const off = seen.filter((s) => s.planLevel !== undefined && s.task.level !== s.planLevel && !s.task.byPlayer);
     expect(off.length, `level differs first at t=${off[0]?.t} (${off[0]?.task.kind})`).toBe(0);
-    expect(seen.filter((s) => s.task.kind === 'hold').every((s) => !!s.task.fallback)).toBe(true);
+    // (each hold has its second line, and only the group at the command post has none: behind the capital there is no ground to fall back to)
+    const hq = w.hqPos(0);
+    const odd = seen.filter((s) => s.task.kind === 'hold' && !!s.task.fallback === (Math.hypot(mid(s.task.area).x - hq.x, mid(s.task.area).z - hq.z) < 5));
+    expect(odd.length, `fallback wrong first at t=${odd[0]?.t} (g${odd[0]?.id}, ${JSON.stringify(odd[0]?.task.area)})`).toBe(0);
   });
 
   it('`ready` (executor): gathered on THIS task\'s assembly, or standing in place; never said on the march', () => {

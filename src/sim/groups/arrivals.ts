@@ -1,7 +1,7 @@
 import type { Faction, Unit } from '../types';
-import { dist, type V2 } from '../vec';
+import type { V2 } from '../vec';
 import type { World } from '../world';
-import { groupOf, groupsOf, GROUPS } from './battleGroups';
+import { groupOf, groupsOf, GROUPS, neediest } from './battleGroups';
 import type { BattleGroup, GroupKind } from './contracts';
 
 /**
@@ -14,24 +14,12 @@ import type { BattleGroup, GroupKind } from './contracts';
 const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
 const kindOfSlot = (slot: string): GroupKind => (slot === 'tank' ? 'armour' : slot === 'howitzer' ? 'artillery' : 'infantry');
 
-/** The register's rule for a new unit, asked beforehand. Null: no group in reach has room (the unit founds a new one), or it is in no group (a truck). */
+/** The register's rule for a new unit, asked beforehand. Null: no group has room (the unit founds a new one), or it is in no group (a truck). */
 export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): BattleGroup | null {
   if (world.data.units.get(unitId)?.role !== 'combat') return null;
   const slot = slotOfType(unitId);
   const kind = kindOfSlot(slot);
-  const est = GROUPS.establishment[kind][slot] ?? 0;
-  let best: BattleGroup | null = null;
-  let top = -Infinity;
-  for (const g of groupsOf(world, f.id)) {
-    if (g.kind !== kind) continue;
-    const d = dist(g.centre, at);
-    if (d > GROUPS.reachM) continue;
-    const gap = (est - (g.have[slot] ?? 0)) / Math.max(1, est);
-    if (gap <= 0 && GROUPS.core[kind].includes(slot)) continue;
-    const score = gap * g.refill - d / GROUPS.gapM - (g.refill <= 0 ? 1e6 : 0);
-    if (score > top || (score === top && best !== null && g.id < best.id)) { top = score; best = g; }
-  }
-  return best;
+  return neediest(groupsOf(world, f.id), kind, slot, at);
 }
 
 /** The ids of `others` that are in the group of `u` (empty while the structure is off or `u` has no group yet). */

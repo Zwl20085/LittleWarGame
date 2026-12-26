@@ -1,6 +1,7 @@
 import type { RailLineDef, RailStationDef, RiverDef } from './mapdef';
 import { alongside, BORDER_STATION_M, roadApproachSamples, straightApproach, type RailApproachNote } from './railApproach';
 import { segCross } from './railGeom';
+import { segDist } from './roadnet';
 import { dist, type V2 } from './vec';
 
 export { RAIL_APPROACH, type RailApproachNote } from './railApproach';
@@ -62,6 +63,14 @@ const MAX_GRADE_DEG = 16;
 
 /** Capital radius used for its station offset (m, the capital town disc is 190 m). */
 const CAPITAL_R = 190;
+
+/** The station of a capital keeps this far off its avenues (m); it slides round the town by this step to do so (rad). */
+const STATION_ROAD_M = 28;
+const STATION_SLIDE = (5 * Math.PI) / 180;
+
+/** Router cells of a capital's core (inside its inner ring road and the houses along it) cost this much more: a line leaves outward. */
+const CORE_M = 110;
+const CORE_COST = 3;
 
 /** A capital without an own city links to its nearest town within this (m). */
 const FALLBACK_TOWN_M = 1800;
@@ -141,7 +150,17 @@ function stationPlacer(inp: RailGenInput): { stations: RailStationDef[]; station
     const c = posOf(inp, key);
     const d = dist(c, toward) || 1;
     const off = Math.min(radiusOf(inp, key) * 0.85, d * 0.3);
-    const pos = { x: c.x + ((toward.x - c.x) / d) * off, z: c.z + ((toward.z - c.z) / d) * off };
+    let pos = { x: c.x + ((toward.x - c.x) / d) * off, z: c.z + ((toward.z - c.z) / d) * off };
+    // 6.0 a capital's station stands between its avenues (capitalRoads.ts), not on one: the nearest such bearing.
+    if (key < 0) {
+      const a0 = Math.atan2(toward.z - c.z, toward.x - c.x);
+      // (the avenues: segments inside the town that change their distance from its middle; a ring's do not)
+      const avenues = (inp.roads ?? []).flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as const))
+        .filter(([p, q]) => dist(p, c) < CAPITAL_R && dist(q, c) < CAPITAL_R && Math.abs(dist(p, c) - dist(q, c)) > 0.5 * dist(p, q));
+      const at = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => ({ x: c.x + Math.cos(a0 + k * STATION_SLIDE) * off, z: c.z + Math.sin(a0 + k * STATION_SLIDE) * off }))
+        .find((p) => avenues.every(([a, b]) => segDist(p, a, b) >= STATION_ROAD_M));
+      if (at) pos = at;
+    }
     const id = stations.length;
     stations.push({ pos, placeIdx: key });
     stationOf.set(key, id);
@@ -237,7 +256,8 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
         base = baseCost[k] = sl > MAX_GRADE_DEG ? Infinity : 1 + sl * sl * 0.08 + (river < 16 ? (inp.riverCellCost ?? 20) * (inp.riverCostMul?.(p) ?? 1) : 0) + nearBridge + edge;
       }
       const key = keyAt[k];
-      return base + (key !== NONE && key !== ka && key !== kb ? 12 : 0);
+      const core = key < 0 && key !== NONE && dist({ x: i * RAIL_CELL, z: j * RAIL_CELL }, posOf(inp, key)) < CORE_M ? CORE_COST : 0;
+      return base + core + (key !== NONE && key !== ka && key !== kb ? 12 : 0);
     };
     const route = (from: V2, to: V2): V2[] | null => {
       const path = inp.gridPath(nx, nz, RAIL_CELL, cost, from, to);

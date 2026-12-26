@@ -1,8 +1,9 @@
+import { capitalSquare } from '../sim/capitalTown';
 import type { Building, Terrain } from '../sim/terrain';
 
 /**
  * Render-side reconstruction of the street grids the sim laid its towns out on
- * (`Terrain.layoutSettlement`): towns, cities and capitals put terraced houses around square
+ * (`Terrain.layoutSettlement`): towns and cities put terraced houses around square
  * blocks separated by 12 m streets, on a grid rotated by a per-town angle. The sim does not keep
  * the grid, so it is recovered from the buildings: the angle from their rotations (two
  * candidates, checked against where the houses actually stand), the lattice from the layout
@@ -26,11 +27,15 @@ export interface TownGrid {
   readonly streets: Float32Array;
   /** Town square at a central crossing (world x, z, radius m), or null when none is free. */
   readonly square: { x: number; z: number; r: number } | null;
+  /** 6.0 a capital is built round its avenues and ring roads (sim/capitalTown.ts): their middles, [x0, z0, x1, z1] each; it has no street grid (`streets` empty, `cell` CAPITAL_CELL). */
+  readonly avenues: Float32Array | null;
   /** Buildings within the town radius. */
   readonly buildings: readonly Building[];
 }
 
 const STREET = 12;
+/** `cell` of a town without a street grid: no street line falls within its reach. The terrain shader knows a capital by it (terrainMaterial.ts). */
+export const CAPITAL_CELL = 4096;
 const HALF_PI = Math.PI / 2;
 /** Square radius (m): the crossing plus a ring of paving. */
 const SQUARE_R = 13;
@@ -87,6 +92,12 @@ export function townGrids(t: Terrain): TownGrid[] {
     const kind = town.kind ?? (town.buildings > 40 ? 'town' : 'village');
     if (kind === 'village') continue;
     const bs = t.buildings.filter((b) => Math.hypot(b.x - town.x, b.z - town.z) < town.r + 12);
+    if (kind === 'capital') {
+      const segs: number[] = [];
+      for (const l of t.def.roads) for (let i = 1; i < l.length; i++) if (segDist([l[i - 1].x, l[i - 1].z, l[i].x, l[i].z], 0, town.x, town.z) < town.r) segs.push(l[i - 1].x, l[i - 1].z, l[i].x, l[i].z);
+      out.push({ x: town.x, z: town.z, ang: 0, half: town.r, cell: CAPITAL_CELL, block: CAPITAL_CELL, street: STREET, reach: town.r * 0.97, kind, streets: new Float32Array(0), square: capitalSquare(t.def, town), avenues: new Float32Array(segs), buildings: bs });
+      continue;
+    }
     const terraced = bs.filter((b) => b.kind === 'house' || b.kind === 'block' || b.kind === 'factory');
     if (terraced.length < 6) continue;
     const block = kind === 'town' ? 46 : 52;
@@ -122,7 +133,7 @@ export function townGrids(t: Terrain): TownGrid[] {
         square = { x: px, z: pz, r };
       }
     }
-    out.push({ x: town.x, z: town.z, ang, half, cell, block, street: STREET, reach, kind: kind as TownGrid['kind'], streets: new Float32Array(segs), square, buildings: bs });
+    out.push({ x: town.x, z: town.z, ang, half, cell, block, street: STREET, reach, kind: kind as TownGrid['kind'], streets: new Float32Array(segs), square, avenues: null, buildings: bs });
   }
   return out;
 }

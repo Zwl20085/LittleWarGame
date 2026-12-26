@@ -1,5 +1,5 @@
 import { goalLost } from '../behaviorUtil';
-import { selectTarget, workFrom } from '../combat';
+import { isIndirect, selectTarget, workFrom } from '../combat';
 import { endMission, enlist, fireBoard, hqFires, missionOf, openMission, shellsOf, standsAt, stepFire } from '../fireMission';
 import { defSpots, planCounterBattery, prepSpots } from '../firePlan';
 import { FIRE, FIRE_AB, missionLive, type Battery, type FireBoard, type FireMission } from '../fireTable';
@@ -37,7 +37,12 @@ import { inArea, unitTaskOf } from './groupExec';
  * again only on an event: the task changed, the enemy came near, the ground to be reached is out of range from it, or the
  * battery is SHELLED: it has fired from there and shells have come down on it. Then it breaks off the HQ's mission (not the
  * player's: that one is fired first) and goes to another place in the area, a gun displacement (TACTICS.displaceGunM) or
- * more from the old one, before it fires again. No clock: a battery nobody answers stays.
+ * more from the old one, before it fires again. The same when an enemy we know of has it in the range of his direct weapon.
+ * No clock: a battery nobody answers stays.
+ *
+ * WHEN A GUN HAS ARRIVED: at its place, or where it stands if the supported ground is in reach from there and it has somebody
+ * to shell (`serves`): it stays and fires, whatever the post. On its way it stops for a target, except on its truck with
+ * the supported ground still out of reach: it drives on. Only danger makes it leave without looking at targets (`leaving`).
  * `firingArea` is what the HQ gives as that area. A gun gets a PROPOSAL (`proposeGun`), never an order to walk.
  *
  * Nothing here reads the old Front, and there is no time constant of its own.
@@ -112,6 +117,24 @@ function onTheWay(world: World, t: Battery, u: Unit): boolean {
 
 /** Far enough from the enemy to stand. */
 const clearOf = (world: World, f: Faction, p: V2): boolean => enemyDistance(world, f.id, p) >= FIRE.enemyM * 0.6;
+const SC_MENACE: Unit[] = [];
+/** The nearest enemy we know of who has `p` in the range of his direct weapon. */
+function menace(world: World, f: Faction, p: V2): Unit | null {
+  let best: Unit | null = null;
+  for (const e of world.spatial.queryOwners(p.x, p.z, FIRE.menaceM, hostileMask(world, f.id), SC_MENACE)) {
+    if (e.hp <= 0 || !e.primary || isIndirect(e.primary) || e.routing || e.rail?.stage === 'aboard' || e.ridingTankId != null || dist(e.pos, p) > e.primary.range || !world.knows(f.id, e)) continue;
+    if (!best || dist(e.pos, p) < dist(best.pos, p)) best = e;
+  }
+  return best;
+}
+const safe = (world: World, f: Faction, p: V2): boolean => clearOf(world, f, p) && !menace(world, f, p);
+
+/** The middle of the ground battery `t` is to reach: what the group it supports holds or attacks. */
+const aimOf = (world: World, t: Battery): V2 | null => { const s = t.supports === undefined ? undefined : groupById(world, t.supports)?.task; return s ? mid(s.area) : null; };
+const reachesAim = (world: World, t: Battery, u: Unit): boolean => { const a = aimOf(world, t); return !!a && dist(u.pos, a) <= u.primary!.range * FIRE.reach && dist(u.pos, a) >= u.primary!.minRange; };
+/** It has arrived where it stands: the supported ground in reach, somebody to shell, and no danger. (Not a gun whose place the player chose.) */
+const serves = (world: World, f: Faction, t: Battery, u: Unit): boolean => reachesAim(world, t, u) && !groupOf(world, u)?.task?.byPlayer && workFrom(world, u, u.pos, FIRE.reach) && safe(world, f, u.pos);
+
 /** An attack that has its go and is not over. */
 const underWay = (g: BattleGroup): boolean => !!g.task && ATTACKS.has(g.task.kind) && g.task.go !== false && g.state !== 'done' && g.state !== 'spent' && g.state !== 'cut';
 
@@ -119,10 +142,13 @@ const underWay = (g: BattleGroup): boolean => !!g.task && ATTACKS.has(g.task.kin
  * A battery of the enemy that fires on the supported attack and that this one does not reach from its post: the nearest
  * place from which it does, straight toward it (or beside that), as far from the enemy as a post must be. Being heard is
  * enough to MOVE for it; to fire, somebody has to see it (observation.ts, the owner's rule). Null: none, or no such place.
+ * Only for a battery none of whose guns has work where it stands: called away from its targets it walked for a minute and
+ * was called back before it arrived.
  */
 function forwardFor(world: World, f: Faction, b: FireBoard, t: Battery, sup: BattleGroup, us: readonly Unit[], from: V2 | null): { p: V2; at: V2 } | null {
   const range = us[0].primary!.range;
   const here = t.post ?? us[0].pos;
+  if (us.some((u) => serves(world, f, t, u))) return null;
   const near = b.fixes.filter((x) => x.n >= FIRE.counter.minFixes && dist(x.p, sup.centre) <= range).sort((p, q) => dist(p.p, sup.centre) - dist(q.p, sup.centre))[0];
   if (!near || dist(near.p, here) <= range - FIRE.gunGapM) return null;
   const h = headingTo(near.p, here);
@@ -143,17 +169,28 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
   const busy = !!cur && missionLive(cur);
   if (busy && cur.kind === 'player') return; // (it may have taken the battery out of its area: until that is over)
   const hit = t.post !== null && shelled(world, t, us);
-  if (busy && !hit) return;
+  // (they have all arrived, wherever that is: no other place is looked for)
+  if (t.post && !hit && us.every((u) => serves(world, f, t, u))) return;
+  const off = (u: Unit): boolean => !!t.post && dist(u.pos, t.post) > FIRE.seatM * 2;
+  /** Where the battery stands: its post, or where its guns are if none of them is there. */
+  const c = { x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, z: us.reduce((n, u) => n + u.pos.z, 0) / us.length };
+  const stood = t.post && !us.every(off) ? t.post : c;
+  const danger = hit || (!!t.post && !safe(world, f, t.post));
+  // (short of its post and in danger itself: it goes on without looking for targets, if that leads away from him)
+  for (const u of us) if (off(u) && !t.leaving?.includes(u.id)) { const e = menace(world, f, u.pos); if (e && dist(e.pos, t.post!) > dist(e.pos, u.pos) && !danger) (t.leaving ??= []).push(u.id); }
+  if (busy && !danger) return;
+  /** Those who leave without looking for targets: they stand in the danger. */
+  const going = danger ? us.filter((u) => hit || !off(u) || menace(world, f, u.pos)).map((u) => u.id) : undefined;
   const w = us[0].primary!;
   const sup = t.supports === undefined ? undefined : groupById(world, t.supports)?.task;
   const aim = sup ? mid(sup.area) : task.at ?? toward(mid(task.area), task.facing, w.range * FIRE.reach);
   const inReach = (p: V2): boolean => dist(p, aim) <= w.range * FIRE.reach && dist(p, aim) >= w.minRange;
-  const sound = (p: V2): boolean => inArea(p, task.area) && clearOf(world, f, p);
+  const sound = (p: V2): boolean => inArea(p, task.area) && safe(world, f, p);
   const key = `${task.id}:${task.revision}`;
   const old = t.post;
   // (gone forward for an enemy battery: there it stays for this task, until the enemy comes near or it is shelled itself)
   const fwd = `${key}:forward`;
-  const stays = !!old && !hit && t.postFor === fwd && clearOf(world, f, old);
+  const stays = !!old && !hit && t.postFor === fwd && safe(world, f, old);
   const on = t.supports === undefined ? undefined : groupById(world, t.supports);
   const p2 = on && underWay(on) ? forwardFor(world, f, b, t, on, us, hit ? old : null) : null;
   if (p2) {
@@ -161,20 +198,19 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
     t.post = p2.p;
     t.facing = headingTo(p2.p, p2.at);
     t.movedAt = world.time;
-    t.leaving = us.map((u) => u.id);
+    t.leaving = going;
     if (busy) endMission(world, cur, cur.fired > 0 ? 'done' : 'cancelled', 'shelled');
     return;
   }
   if (stays && on && underWay(on)) return;
   const same = t.postFor === key;
   // (the plan has laid its area anew for the same group: a post with an enemy in range is no worse for that)
-  if (old && !hit && !same && t.postSup === t.supports && clearOf(world, f, old) && workFrom(world, us[0], old, FIRE.reach)) return;
+  if (old && !hit && !same && t.postSup === t.supports && safe(world, f, old) && workFrom(world, us[0], old, FIRE.reach)) return;
   const good = !!old && same && sound(old) && inReach(old) && !hit;
   // (arrived and nobody known in reach, but one in reach of some other place of the area: only then does it look for that place)
   const span = (dist(task.area.a, task.area.b) + 2 * task.area.depthM) / w.range;
   const idle = good && us.some((u) => u.setup === 'set') && !workFrom(world, us[0], old, FIRE.reach) && workFrom(world, us[0], old, FIRE.reach + span);
   if (good && !idle) return;
-  const c = { x: us.reduce((n, u) => n + u.pos.x, 0) / us.length, z: us.reduce((n, u) => n + u.pos.z, 0) / us.length };
   const { a, b: e } = task.area;
   let best: { p: V2; s: number; reach: number } | null = null;
   // (the ground in reach first, then a known enemy in reach; then the shortest trip, and what a gun crew sees from up there counts in metres as the trip does: a battery on a height finds its own targets)
@@ -183,7 +219,7 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
     const at = toward({ x: a.x + (e.x - a.x) * k, z: a.z + (e.z - a.z) * k }, task.facing, d * task.area.depthM);
     for (const x of optics > 0 ? [at, bestObservationSpot(world, at, task.area.depthM / 2, optics)] : [at]) {
       const q = standsAt(world, f, { x: x.x, z: x.z }, null);
-      if (!q || !inArea(q, task.area) || (hit && dist(q, old!) < TACTICS.displaceGunM)) continue;
+      if (!q || !inArea(q, task.area) || (hit && dist(q, stood) < TACTICS.displaceGunM) || (danger && menace(world, f, q))) continue;
       const reach = (inReach(q) ? 2 : 0) + (workFrom(world, us[0], q, FIRE.reach) ? 1 : 0);
       const s = dist(q, c) - sightFrom(world, us[0].def.id, q, optics);
       if (!best || reach > best.reach || (reach === best.reach && s < best.s)) best = { p: q, s, reach };
@@ -196,7 +232,7 @@ function layPost(world: World, f: Faction, b: FireBoard, t: Battery, task: Group
   if (!best || (old && sound(old) && best.reach < 2)) return; // (nowhere better in this area)
   t.post = best.p;
   t.movedAt = world.time;
-  t.leaving = old && same ? us.map((u) => u.id) : undefined;
+  t.leaving = going;
   if (busy) endMission(world, cur, cur.fired > 0 ? 'done' : 'cancelled', 'shelled');
 }
 
@@ -311,6 +347,8 @@ function seatOf(world: World, t: Battery, u: Unit): V2 | null {
   return world.navFor(u).nearestPassable(toward(t.post, t.facing + Math.PI / 2, off), FIRE.gunGapM) ?? t.post;
 }
 
+const place = (to: V2): Proposal => ({ kind: 'place', by: 'groupFires.place', to, targetId: null, worth: 1, endsOn: ['arrived', 'targetSeen', 'taskChanged', 'shelled'], status: 'status.positioning' });
+
 /**
  * What a howitzer of an artillery group wants to do now (unitAction.ts chooses and moves). Null: nothing of its own (not
  * such a gun, or its group is on the march). It picks the gun's target (combat.selectTarget: only what is seen).
@@ -341,11 +379,13 @@ export function proposeGun(world: World, u: Unit): Proposal | null {
     const post = his.purpose === 'fireSupport' && seat !== null;
     return { kind: post ? 'place' : 'march', by: 'groupFires.ordered', to: post ? seat : null, targetId: null, worth: 2, endsOn: ['arrived', 'blocked', 'taskChanged'], status: 'status.positioning' };
   }
+  // (on its truck, and the ground it is wanted for still out of reach: it drives on)
+  if (away && u.mounted && t.supports !== undefined && !reachesAim(world, t, u)) return place(seat);
   selectTarget(world, u, null);
   if (u.targetId !== null) return { kind: 'fight', by: 'groupFires.target', to: null, targetId: u.targetId, worth: 1, endsOn: ['targetGone', 'taskChanged', 'shelled'], status: set ? 'status.firing' : 'status.settingUp' };
   const mineNow = unitTaskOf(world, u.id);
   if (mineNow && mineNow.purpose !== 'fireSupport') return null; // on the march
-  if (away) return { kind: 'place', by: 'groupFires.place', to: seat, targetId: null, worth: 1, endsOn: ['arrived', 'targetSeen', 'taskChanged', 'shelled'], status: 'status.positioning' };
+  if (away && !serves(world, world.factions[u.owner], t, u)) return place(seat);
   // (no post, as in a reserve: it is not there before it stands in the area of its task; place.area takes it in)
   if (!seat && mineNow && !inArea(u.pos, mineNow.area)) return null;
   return { kind: 'idle', by: 'groupFires.wait', to: null, targetId: null, worth: 1, endsOn: ['targetSeen', 'taskChanged', 'shelled'], status: set ? 'status.covering' : 'status.settingUp' };

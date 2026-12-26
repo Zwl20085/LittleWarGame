@@ -189,7 +189,6 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { key: 
   if (world.time < (noPickUntil.get(u) ?? -1)) return null;
   const ms = missionsOf(world, f.id);
   const closed = new Set<string>();
-  const load = truckCap(world, f.id);
   const outs = new Map<string, Unit[]>();
   for (let tries = 0; tries <= ms.size; tries++) {
     let best: { key: string; pos: V2 } | null = null;
@@ -201,12 +200,7 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { key: 
       if (!out) outs.set(m.key, (out = outFor(trucks, m.key, u)));
       const dFactor = 1 + dist(u.pos, m.point) / 1400;
       const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
-      // (6.0 a mission of battle groups: the reserve standing at it is never more than reserveFills refills of its
-      // units. A front had one reserve of reserveLoads; its ground is now several missions, and each, even one of 9
-      // squads, drew the whole reserve: 3 full trucks stood by 9 squads that needed nothing, lab supply-two-fronts.
-      // One refill only was too little for a body in contact: 79 % against 93 % at 80 %+, lab supply-in-contact.)
-      const reserve = Math.min(SUPPLY_PLAN.reserveLoads * load, (m.capacity ?? Infinity) * SUPPLY_PLAN.reserveFills);
-      const room = (m.need + reserve + consumptionAhead(world, m)) * under - out.reduce((a, t) => a + t.cargo, 0);
+      const room = cargoWanted(world, f, m) - out.reduce((a, t) => a + t.cargo, 0);
       // (orderPriority.ts: of two parties the one on the command of the higher level is filled first)
       const score = room > 0 && out.length < missionTruckLimit(world, f, m) * under ? (0.25 + room / dFactor) * partyShare(m) : 0;
       if (score > bestScore) {
@@ -221,6 +215,28 @@ function pickMission(world: World, f: Faction, trucks: Unit[], u: Unit): { key: 
   }
   if (closed.size > 0) noPickUntil.set(u, world.time + NO_PICK_S);
   return null;
+}
+
+/** Trucks the missions of `f` would have out now if there were enough of them: for each what it is short of, its reserve and what it uses meanwhile, by loads, within its limit. */
+export function trucksAsked(world: World, f: Faction): number {
+  const load = Math.max(1, truckCap(world, f.id));
+  let n = 0;
+  for (const m of missionsOf(world, f.id).values()) {
+    if (m.count <= 0 || (SUPPLY_AB.interdiction && !m.fed)) continue;
+    n += Math.min(missionTruckLimit(world, f, m), Math.ceil(cargoWanted(world, f, m) / load));
+  }
+  return n;
+}
+
+/** Cargo that may be out for mission `m`. */
+function cargoWanted(world: World, f: Faction, m: Mission): number {
+  const under = SUPPLY_AB.interdiction && m.fireM > SUPPLY_NET.fireOkM ? SUPPLY_NET.interdictedCapacity : 1;
+  // (6.0 a mission of battle groups: the reserve standing at it is never more than reserveFills refills of its
+  // units. A front had one reserve of reserveLoads; its ground is now several missions, and each, even one of 9
+  // squads, drew the whole reserve: 3 full trucks stood by 9 squads that needed nothing, lab supply-two-fronts.
+  // One refill only was too little for a body in contact: 79 % against 93 % at 80 %+, lab supply-in-contact.)
+  const reserve = Math.min(SUPPLY_PLAN.reserveLoads * truckCap(world, f.id), (m.capacity ?? Infinity) * SUPPLY_PLAN.reserveFills);
+  return (m.need + reserve + consumptionAhead(world, m)) * under;
 }
 
 /** Backstop by mission: one truck per SUPPLY_PLAN.unitsPerTruck of its units, and the trucks its consumption keeps turning round. */

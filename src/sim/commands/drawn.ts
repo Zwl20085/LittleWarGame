@@ -1,3 +1,4 @@
+import { allyGround } from '../pactGround';
 import { cancelArrow6, cancelLine6, manLine6, nameEngineers6, openArrow6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
 import { isLevel } from '../orderPriority';
@@ -6,7 +7,7 @@ import { cancelDefenceLine, openDefenceLine } from '../drawnLines';
 import { cancelMission, fireBoard, openMission } from '../fireMission';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
-import { OK, fail, validUnitIds } from './shared';
+import { OK, fail, validUnitIds, finiteV2 } from './shared';
 
 type DrawnCommand = Extract<Command, { type: 'drawDefenceLine' | 'cancelDefenceLine' | 'assignLineEngineers' | 'drawAttackArrow' | 'cancelAttackArrow' | 'orderBarrage' | 'cancelBarrage' | 'setAutoArtillery' | 'setPriority' }>;
 
@@ -40,11 +41,13 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     case 'drawAttackArrow': {
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       if (c.level !== undefined && !isLevel(c.level)) return fail('BAD_VALUE');
+      if (Array.isArray(c.points) && c.points.length && finiteV2(c.points[c.points.length - 1]) && allyGround(w, f.id, c.points[c.points.length - 1])) return fail('ALLY');
       // 6.0 battle groups: the arrow is obeyed by the groups near its tail (groups/playerOrders.ts)
       const r6 = openArrow6(w, f, { points: c.points, unitIds: c.unitIds, level: c.level });
       return r6.ok ? OK : fail(r6.reason);
     }
     case 'orderBarrage': {
+      if (finiteV2(c.a) && finiteV2(c.b) && allyGround(w, f.id, { x: (c.a.x + c.b.x) / 2, z: (c.a.z + c.b.z) / 2 })) return fail('ALLY');
       const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
       return r.ok ? OK : fail(r.reason === 'UNSEEN' ? 'OUT_OF_RANGE' : r.reason);
     }

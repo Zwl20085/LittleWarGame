@@ -8,7 +8,6 @@ import { fillRounds } from '../../../src/sim/rounds';
 import { groupsOf, setTask } from '../../../src/sim/groups/battleGroups';
 import { firingArea, preparationOf } from '../../../src/sim/groups/groupFires';
 import { type BattleGroup } from '../../../src/sim/groups/contracts';
-import { FORCE as PLAN } from '../../../src/sim/groups/forcePlan';
 import { enemyNear } from '../../../src/sim/theatreq';
 import { EXEC_RULES, EXEC_STATS, groupPhase, inArea } from '../../../src/sim/groups/groupExec';
 import { SECTOR_COUNT } from '../../../src/sim/sectorTable';
@@ -93,8 +92,9 @@ export interface PlanRow {
   readonly t: number; readonly side: 0 | 1;
   readonly op: { id: number; kind: string; since: number; entry: [number, number]; enemy: number; through: boolean } | null;
   readonly ended: { id: number; reason: string; at: number; detail: string } | null;
-  readonly breakIn: { stretch: number; answer: string; at: number } | null;
-  readonly counter: { at: number; enemy: number; reserve: number; struck: boolean; why: string } | null;
+  /** The ground the other side has entered (PlanMemory.entered): the stretch, since when, who goes to take it back. */
+  readonly entered: { stretch: number; at: number; by: number[] }[];
+  readonly counter: { at: number; stretch: number; enemy: number; ours: number; struck: boolean; why: string } | null;
   /** id, kind, x, z, row of the plan, state, phase, worth, reason. */
   readonly groups: readonly (string | number)[][];
   /** Worth lost so far, attacker and defender. */
@@ -135,8 +135,6 @@ export interface BtResult {
   readonly ownerChanges: Readonly<Record<string, number>>;
   /** The groups of the attacker and of the defender over time: task, state, phase. */
   readonly tasks: readonly Segment[];
-  /** The defender's answers to a break-in (scenario `counter`): when, what was inside, what the reserve was worth. */
-  readonly answers: readonly { t: number; enemy: number; reserve: number; answer: string }[];
   readonly defence: readonly Segment[];
   /** Rung 5 (`led`): both sides' force plans, a row where they changed and every 5 s. */
   readonly plans?: readonly PlanRow[];
@@ -463,56 +461,8 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     gone = true;
     for (const x of groupsOf(w, 0)) if (lanes.has(x.id) && x.task?.go === false) x.task.go = true;
   };
-  /**
-   * The defender's answer to a break-in, BY THE FORCE PLAN'S RULE (forcePlanInput `counter`, forcePlan `breakIn`; here by hand because the
-   * drill's tasks are the player's): a body inside is at least 4 known units behind the ground a group holds, the weakest one first (as
-   * forcePlanInput is to read it; ThreatRecord.inPocket read 1500 - 2200 inside before the attack had its go). The reserve
-   * strikes when it is worth PLAN.counterRatio times what is inside; else the group the enemy broke into goes back to its fallback line. One
-   * answer per break-in: judged again when the blow is blocked or gone, or the break-in is at another group's ground; when he is gone the
-   * reserve goes back to its post.
-   */
   const resAt = { x: c.x + BT.defLineX + 350, z: c.z };
   const reserveTask = (x: BattleGroup): void => { setTask(w, x, { kind: 'reserve', area: { a: { ...resAt }, b: { ...resAt }, depthM: 150 }, facing: Math.PI, level: 3, byPlayer: true }); };
-  let breakIn: { stretch: number; strike: boolean; at: number; pos: V2 } | null = null;
-  const answers: { t: number; enemy: number; reserve: number; answer: string }[] = [];
-  const defenderAnswers = (): void => {
-    const worthOf = (x: BattleGroup): number => x.members.reduce((n, id) => { const u = w.units.get(id); return n + (u && u.hp > 0 ? unitValue(u) : 0); }, 0);
-    const res = byZ(groupsOf(w, 1), 'armour').filter((x) => x.state !== 'spent' && x.state !== 'cut');
-    const blow = res.filter((x) => x.task?.kind === 'attack');
-    const now = Math.round(w.time - start);
-    const line = byZ(groupsOf(w, 1), 'infantry').filter((x) => x.task?.kind === 'hold');
-    const inside = line.map((x) => {
-      const a = x.task!.area;
-      const us = w.aliveUnits.filter((u) => u.owner === 0 && manoeuvre(u) && w.knows(1, u) && u.pos.x > a.a.x && u.pos.z >= Math.min(a.a.z, a.b.z) && u.pos.z < Math.max(a.a.z, a.b.z));
-      return { own: x, n: us.length, worth: us.reduce((q, u) => q + unitValue(u), 0), pos: { x: us.reduce((q, u) => q + u.pos.x, 0) / Math.max(1, us.length), z: us.reduce((q, u) => q + u.pos.z, 0) / Math.max(1, us.length) } };
-    }).filter((b) => b.n >= 4);
-    const threat = inside.sort((p, q) => p.worth - q.worth || p.own.id - q.own.id)[0];
-    if (!threat) {
-      if (breakIn) { answers.push({ t: now, enemy: 0, reserve: 0, answer: 'he is gone' }); breakIn = null; for (const x of blow) reserveTask(x); }
-      return;
-    }
-    const own = threat.own;
-    const failed = !!breakIn?.strike && blow.length > 0 && blow.every((x) => x.state === 'blocked');
-    const lost = !!breakIn?.strike && blow.length === 0 && breakIn.at < now;
-    if (!breakIn || breakIn.stretch !== own.id || failed || lost) {
-      const have = res.reduce((n, x) => n + worthOf(x), 0);
-      const strike = !failed && !lost && have >= threat.worth * PLAN.counterRatio;
-      const was = breakIn;
-      breakIn = { stretch: own.id, strike, at: now, pos: { ...threat.pos } };
-      if (!was || was.strike !== strike || was.stretch !== breakIn.stretch) answers.push({ t: now, enemy: Math.round(threat.worth), reserve: Math.round(have), answer: strike ? 'strike' : failed ? 'the blow was blocked: fallback' : 'fallback' });
-      if (!strike) {
-        for (const x of blow) reserveTask(x);
-        const t = own.task;
-        if (t?.fallback && t.area.a.x < c.x + BT.villageX - 1) setTask(w, own, { kind: 'hold', area: { ...t.fallback }, facing: Math.PI, level: 3, byPlayer: true });
-      }
-    }
-    if (!breakIn.strike) return;
-    // (the same task while he stands within its ground: the plan's rule for one area)
-    const moved = Math.hypot(threat.pos.x - breakIn.pos.x, threat.pos.z - breakIn.pos.z) > 300;
-    if (moved) breakIn.pos = { ...threat.pos };
-    const p = breakIn.pos;
-    for (const x of res) if (moved || x.task?.kind !== 'attack') setTask(w, x, { kind: 'attack', echelon: 1, area: { a: { ...p }, b: { ...p }, depthM: 300 }, facing: Math.atan2(p.z - resAt.z, p.x - resAt.x), axis: [{ ...resAt }, { ...p }], level: 2, byPlayer: true });
-  };
   const giveGroupTasks = (): string => {
     const dg = groupsOf(w, 1);
     const di = byZ(dg, 'infantry');
@@ -572,7 +522,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
       const pm = w.factions[o].forcePlan;
       if (!pm) continue;
       const gs = groupsOf(w, o).filter((x) => x.members.length > 0);
-      const line = [pm.op ? `${pm.op.option.kind}#${pm.op.option.id}/${pm.op.phase}${pm.op.through ? '/through' : ''}` : '-', pm.breakIn ? `${pm.breakIn.answer}@${pm.breakIn.stretch}` : '-', pm.ended?.length ? `${pm.ended[pm.ended.length - 1].at}` : '-', gs.map((x) => `${x.id}:${pm.given[x.id] ?? '-'}`).join(' ')].join(' | ');
+      const line = [pm.op ? `${pm.op.option.kind}#${pm.op.option.id}/${pm.op.phase}${pm.op.through ? '/through' : ''}` : '-', Object.entries(pm.entered ?? {}).map(([k, e]) => `${e.by ? 'strike' : 'open'}@${k}`).join(',') || '-', pm.ended?.length ? `${pm.ended[pm.ended.length - 1].at}` : '-', gs.map((x) => `${x.id}:${pm.given[x.id] ?? '-'}`).join(' ')].join(' | ');
       if (line === planSaid[o] && t % 5 !== 0) continue;
       planSaid[o] = line;
       const e = pm.ended?.[pm.ended.length - 1];
@@ -581,7 +531,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
         t, side: o,
         op: pm.op ? { id: pm.op.option.id, kind: pm.op.option.kind, since: Math.round(pm.op.since - start), entry: [Math.round(pm.op.option.entry.x - c.x), Math.round(pm.op.option.entry.z - c.z)], enemy: Math.round(pm.op.option.enemy), through: !!pm.op.through } : null,
         ended: e ? { id: e.id, reason: e.reason, at: Math.round(e.at - start), detail: e.detail ?? '' } : null,
-        breakIn: pm.breakIn ? { ...pm.breakIn, at: Math.round(pm.breakIn.at - start) } : null, counter: cl ? { ...cl, at: Math.round(cl.at - start) } : null,
+        entered: Object.entries(pm.entered ?? {}).map(([k, e]) => ({ stretch: Number(k), at: Math.round(e.at - start), by: e.by ?? [] })), counter: cl ? { ...cl, at: Math.round(cl.at - start) } : null,
         groups: gs.map((x) => [x.id, x.kind, Math.round(x.centre.x - c.x), Math.round(x.centre.z - c.z), pm.given[x.id] ?? '', x.state, groupPhase(x) ?? '', Math.round(x.members.reduce((n, id) => n + (worthAt.get(id) ?? 0), 0)), short(x.reason)]),
         lost: [Math.round(lostWorth[0]), Math.round(lostWorth[1])],
         // (the enemy's rifles east of the line and how deep, for the entry: x of each past the line, z)
@@ -639,7 +589,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     if (!sc.realSupply) for (const u of w.aliveUnits) if (u.hp > 0) { u.ammo = 1; fillRounds(u); }
     if (sc.led) readPlans(t);
     if (orderAt >= 0 && t >= orderAt) { orderSaid = giveOrder(); orderAt = -1; }
-    if (orderAt < 0) { giveGo(); giveGunTasks(); if (sc.counter) defenderAnswers(); }
+    if (orderAt < 0) { giveGo(); giveGunTasks(); }
     // (6.0 groups: a group that took the first row goes on to the place in depth, as the force plan would send it)
     // (the entry is made: the second echelon goes)
     // (the shoulders go when the entry has begun: an infantry group of the first echelon is in its assault and in contact, or a stage is taken)
@@ -900,7 +850,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
     goalChanges, jumps, jumpsPerUnitMin: (jumps * 60) / Math.max(1, A.length * ranS), jumpsBy, jumpList: jumpList.sort((p, q) => q.m - p.m).slice(0, 60), ownerChanges,
     tasks: segments(taskLines), defence: segments(defLines),
     reserveStartS, reserveFireS,
-    answers, ...(sc.led ? { plans, tanks } : {}), routs, follow: follow ? { past: follow.past, echelon: follow.echelon.size, reasons: follow.reasons, tasks: follow.tasks } : null,
+    ...(sc.led ? { plans, tanks } : {}), routs, follow: follow ? { past: follow.past, echelon: follow.echelon.size, reasons: follow.reasons, tasks: follow.tasks } : null,
     film, classes, ...(trackOn ? { track, trackKeys } : {}),
     ground: { halfX: g.halfX, halfZ: g.halfZ, trenches: trenches.flatMap((f) => [Math.round(f.pos.x - c.x), Math.round(f.pos.z - c.z)]), places: w.objectives.flatMap((o, k) => [Math.round(o.pos.x - c.x), Math.round(o.pos.z - c.z), first[k], o.owner]) },
     damage, counts, record: null,

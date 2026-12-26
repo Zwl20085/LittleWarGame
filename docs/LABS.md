@@ -13,6 +13,7 @@ code is the authority: `package.json` scripts, `scripts/lab/start.mjs` and `scri
 | `npm run lab` | Runs short scenarios (`scripts/lab/main.ts run`). Arguments: scenario, group, family or a JSON file; `--n`, `--set`, `--ab`, `--jobs`, `--json`. |
 | `npm run lab:sweep` | One key over several values on the same scenarios (`sweep KEY --values v1,v2`). |
 | `npm run lab:list` | Lists the scenarios. |
+| `npm run lab:production` | 22 small checks of unit production: see "Production cells". |
 | `npm run test:fast` | Unit tests without the files named in `tests/slowFiles.json`. |
 | `npm run typecheck` | `tsc --noEmit`. |
 
@@ -218,8 +219,7 @@ treasuries and ammunition put back every second; `"realSupply": true` leaves the
 
 **Cells:** `bt-g3`, `bt-g4` and their `-2to1`, and the establishment cells `bt-e3`, `bt-e4` and `-2to1` (`establishment: true`:
 crew weapons per battle group's establishment on both sides, `FORCE_EST`; not comparable with the bt-g figures);
-`bt-e4-600` and `bt-e4-2to1-600` run 600 s. The key `counter` (or `LAB_BT_COUNTER=1`; `=0` off) lets the defender answer a break-in
-by the force plan's rule: the reserve strikes when it outweighs the body inside, else the group falls back; `answers` in results.json. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
+`bt-e4-600` and `bt-e4-2to1-600` run 600 s. Rung 3 (`3`): the defender stands in finished trench bays with a mortar and two howitzers, under
 hold-here orders. Rung 4 (`4`): his groups command themselves, with a local reserve. The drill hands the
 groups their tasks as the plan would and gives them as the player's (`byPlayer`) only so that the force plan leaves them
 alone; because a player's own task is never `outmatched`, the drill sets `EXEC_RULES.playerPresses = false` (groupExec.ts)
@@ -274,6 +274,51 @@ scenario>`: `report.html` (Chinese: the ladder table, an automatic summary, per 
 (everything; with `LAB_BT_APPEND=1` a later command adds its rows to the same report, so a ladder can be run a rung a
 command). One run takes 15 - 30 s; a rung of 4
 seeds about a minute on two threads: `LAB_BT_NAME=ladder npm run lab -- breakthrough --nocheck`.
+
+## Production cells
+
+`scripts/lab/production/`: 22 small checks of unit production, written from the rules (`BALANCE_SPEC.md` 2.3, 2.4) and
+not from the code. Each guards one thing a player would notice. Run them after every change to production, the steward,
+the weights, supply buying or the battle groups' establishment. They test the working tree as it stands.
+
+```
+npm run lab:production                    # all of them, one line a cell; exit code 1 when one fails
+npm run lab:production -- 5 6a            # cells by the start of their name
+npm run lab:production -- --jobs 1        # one at a time (default: all threads but two)
+npm run lab:production -- --list
+```
+
+A line reads `PASS|FAIL cell seconds | figure (limit); ...`; a `!` stands before each figure outside its limit. A
+cell takes 2 - 40 s, the three wars (10a - 10c) 40 - 100 s each on a busy machine.
+
+| Cell | Guards | Limits |
+|---|---|---|
+| `1-income` | More munitions never give a smaller army or fewer tanks; a poor side still fields an army; dear units do not take all M while manpower idles. 5 - 30 M/s, 600 s | fall of population <= 5 %, of tanks <= 1; at 5 / 8 / 11 M/s at least 330 / 420 / 500 population; units under 100 M get >= 33 % of the M while P idles |
+| `2-cap-losses` | At a full cap losses are made good and tanks come; a quiet war fills the cap with the planned army | losing 20 and 50 population a minute: cap used >= 90 %, tanks >= 35 % / 60 % of the plan; quiet: >= 95 %, >= 60 % |
+| `3-steward` | The steward goes to the share that is short, from every corner; locks hold | the short share >= 50 %; end splits <= 15 points apart |
+| `3b-opening` | The opening stock runs out in two minutes while towns just taken lack shells: no labour in logistics that the M cannot pay supply for; manpower is raised in time | <= 3 points of idle labour (mean of 300 s); mobilised >= 35 % at 90 s; army at 300 s >= 95 % of a split held at 50/35/15 |
+| `3c-opening-slots` | From second 0 the slots work although AT guns and tanks are locked; the tanks still find room when they unlock | MGs on order or standing at 20 s >= 90 % of their number; tanks at 600 s, 25 M/s, >= 60 % of the plan |
+| `4-manual` | The player's own order comes first for money and room; it can be taken back; staff engineers do not go before it | 1.5 x the time its price needs; 20 s at a full cap; exact refunds; 0 engineers before it |
+| `4b-cancel` | One cancelled order of the automatic is one unit fewer, of that type only; losses are still replaced; touching the type forgets it | 1, 2, 3 fewer after 1, 2, 3 cancels (within 0.6); 5 lost are back in 120 s |
+| `5-settings` | More weight never means fewer; the same value changes nothing; set-up choices, doctrines and presets are legal and differ; trucks never below the convoys' need; the reset restores the automatic | nearest two >= 4 % of the population apart; reset within 0.5 % |
+| `4c-cancel-later` | One order of the automatic cancelled costs one unit, not the type | after 1,100 s at 15 M/s every type within 10 % of the population of the same side without the cancellation |
+| `5b-idle` | A side whose HQ wants fewer infantry (mechanized) does not leave its barracks idle with the manpower in hand. Generated map, scale 36 | from 60 to 150 s at most 30 s with 2500 P, a tenth of the room and a barracks slot free |
+| `5c-plan-first` | The same side: what it builds beyond its plan takes neither the labour nor the room from the tanks. 300 s | tanks at 300 s >= 24; manpower gets no more labour than munitions |
+| `6a-replace` | All engineers, or six tanks, lost at one blow come back | 120 s, 240 s (one unit of rounding allowed) |
+| `6b-trucks` | A lost truck fleet comes back while the convoys ask for it | 150 s |
+| `7-after` | Cap below the army, city lost and back, siege, home alarm: production, research and investment go on afterwards | none disbanded; exact refunds; orders within 5 s, roll-out within 10 s |
+| `8-supply` | Supply and works go on while a tank is saved for. 8, 14, 20 M/s | >= 70 % of the supply needed is bought; 50 M is free at least every 90 s |
+| `8b-gates` | What is finished comes out of the capital while the opening stock is spent. Generated map, scale 36, 180 s | wait at the gate: mean <= 12 s, longest <= 45 s |
+| `8c-gates-enemy` | An enemy squad at a gate of the capital, among its defenders, does not hold back what is finished; a superior army does. Generated map, 180 s | >= 90 % of what comes out without him; none at his gate; 0 before the army |
+| `9-groups` | What is built finds a battle group; no infantry group without a squad | none alone after 60 s |
+| `10a-1v1`, `10b-2v2`, `10c-4sides` | Every side builds; the same seed gives the same state twice. 180 s | >= 10 units a side; equal hash |
+| `11-speed` | Cost of the scheduler, two sides of 300 units; runs alone, last | <= 6 ms a second of game |
+
+What they do not cover: the clicks on the screen (the presets are applied with the commands the production bar issues:
+keep `press` in `cells.ts` in step with `ui/production.ts` `applyPreset`), road and bridge repair as real jobs (only
+whether the M is free), and whole wars at the shipped scale (`5b-idle`, `5c-plan-first` and `8b-gates` play its first minutes; `10a` - `10c` run at army scale 10, with four sides at 5; the other cells use
+the shipped 36). The population limits of `1-income` were set from measurements on 2026-12-25, not from a rule; so were those of `5b-idle` and `8b-gates` on 2026-12-26
+(with two gates the mean wait was 32 - 35 s and the longest 84 - 89 s, with seven 8 and 38).
 
 ## Whole wars and the war recorder
 
@@ -338,19 +383,6 @@ Six generated maps (seeds 3, 5, 7, 11, 13, 17), 600 s, 4 sides, new command stru
 Equal, so the default is **off**. A slower opening, seen with two seeds, does not hold over six. Two sides, same seeds: 394 on, 373 off at
 200 s; 359 on, 337 off at 600 s. What rides either way: fresh units from the capital, a group on the player's order, the closing arm of an envelopment (`PlanMemory.riders`).
 
-### Result: rifles before MGs in production? (`groupProduction.ts`, 6.0 battle groups)
-
-A side starts with 144 rifle squads in 16 full groups and 1 MG; at 200 s it stands near its establishment (179 rifles, 37 MGs a side, seed 3). So
-MGs are a large part of what is *built* early. Two other rules, 4 sides, 600 s, seeds 3, 5, 7, 11, 13, 17, sums over the seeds:
-
-| | changes of hands 300-600 s | places at 600 s | units lost 300-600 s | built rifles / MGs |
-|---|---|---|---|---|
-| now: fill the missing seats | 70 | 837 | 463 | 1076 / 916 |
-| (a) weapons in proportion to the rifles while the plan wants more groups | 56 | 815 | 546 | 1244 / 817 |
-| (b) always built in the establishment's proportion | 72 | 849 | 485 | 2296 / 416 |
-
-Paired by seed, (a) holds 3.7 places fewer (t = -2.7; fewer in 5 of 6 seeds), (b) 2 more (within noise). Losses differ within noise. The rule stays as it was.
-
 ### Result: where the losses of the new structure are missing (6.0 battle groups)
 
 4 sides, 600 s, seeds 3, 7, 11, 13, one frozen tree, sums over the seeds. Old structure / new structure.
@@ -404,6 +436,23 @@ Artillery share by map, kept for the balance round (tree of 25 December after 8c
 - The number of howitzers is much the same (1.4-1.9 a side on greystone, 2.5-2.7 a side on generated). On greystone a howitzer fires 4.6 shells a minute at 459 damage each, on generated 0.55 at 228 (seeds 11, 13).
 - On greystone the front stands (nearest enemy of a fighter: 32 % at 300-500 m, 8 % beyond) and men stand in crowds (44 % with three or more beside them); on generated 64 % are on the move in the open, 48 % alone.
 
+Batteries for held lines (`gunsDeal.ts`), one pair on one tree: generated, 4 sides, seed 11, 600 s, without / with the rule. One seed: it shows how the rule behaves, not how much it is worth.
+- Held group in contact with 4 or more enemies near: a howitzer fires at them in 4.8 / 7.7 % of the samples (one in range 53 / 49 %). Attack gone in and in contact: 14.1 / 15.8 %.
+- Time of the batteries with the rule: 84 % for attacks, 16 % for lines; 12 changes of place among all batteries in the war. Guns lost 2 / 0 of 16; time with an enemy within 200 m 5.2 / 0.9 %.
+- Operations begun 10 / 11, gone in 9 / 11, ended `reached` 5 / 5; places lost 19 / 18.
+- A first version put threatened lines before the attack: in two wars (seeds 3, 7) the attack then had no gun at all, since some stretch is threatened nearly always and a side has mostly one battery.
+Seen targets deeper behind the front are not hidden by near ones: every enemy seen in range is weighed by itself. When a howitzer had a target, one 100 m deeper and worth over 1.2 x more was there in 7 % (greystone_pinecreek, 4 wars) and 16 % (four_cities, 2 wars) of the samples.
+
+Why howitzers were on the road (`groupFires.ts`, `tow.ts`; journal of each gun, every second; before / after, one tree, 1v1, HQ on both sides):
+| | greystone_pinecreek seed 3, 600 s | seed 11, first 500 s after, 600 s before | generated seed 11, 500 s |
+|---|---|---|---|
+| set and firing | 38 / 87 % | 72 / 90 % | 15 / 12 % |
+| walking by hand | 52 / 1 % | 18 / 2 % | 9 / 9 % |
+| guns that arrived at a post, of marches begun | 2 of 28 / 2 of 16 | 2 / 1 | 0 of 21 / 3 of 18 |
+| not at its post, but the supported ground and work in reach | 100 / 91 % | 63 / 72 % | 1 / 8 % |
+Causes: (1) a post laid forward for an enemy battery out of range made all guns leave as if in danger: they passed targets on foot for a minute and were called back (19 times in the three wars, never there). (2) The rule that a battery's guns stay on the truck until an enemy is within 170 m had gone with the old command structure (450 m since). (3) A gun with work and its task's ground in reach still counted as away.
+On generated the marches are long (1000 m, 85 s on the truck). Before, the guns stopped 250 m short, out of reach of the attack; after, they are in reach of it. With 4 sides and 300 s (four_cities, seed 3) both runs are the same: the first howitzer comes at 270 s.
+
 Also tried on B, seeds 3 and 7: howitzers go to their post first, past targets. Howitzer kills 27 / 7. Near the front the truck is
 refused, so the gun is pushed by hand for minutes with the enemy in range. Taken out.
 What the kept form does: guns and mortars fire more of their time. It does not make more kills; differences of this size lie within the
@@ -454,3 +503,13 @@ are a mission of their own) and `.byBurn` (hand-over rate by the weapon's use); 
 supply-guns-in-contact`. Command: scenario key `startStock` (0..1: every own stock starts at that share of its cap,
 so that the supply spend measured is use and not filling); `economy-supply` is 150 s with `startStock` 1 and
 `budgetS` 20 (11.6 to 19 s a run: the real HQ, production and convoys of two armies).
+
+## Battle pack: whole wars on another computer
+
+`npm run battlepack -- [OUT.mjs]` (`scripts/battlepack/`) bundles the sim, its data tables and a runner into ONE file of about 1.2 MB that needs
+only Node.js 20 or newer. Whoever has a faster computer runs `node littlewar-battles.mjs` (options `--minutes 30`, `--jobs N`, `--quick`: three
+wars of 5 minutes) and sends back the one file it writes, `littlewar-result-<date>.json.gz`; it is rewritten after every war, so an early stop
+loses only the wars under way. The first war runs alone: its tick times measure that computer.
+Kept per war (`war.ts`): a row a side every 15 s (population, money, army against plan, reasons of the production, tasks and states of the battle
+groups, units stuck on the way, near the capital, finished units not yet out), events (places, attacks begun and ended with the reason, pacts,
+sides out), tick times per minute, the war record (who killed whom), the end state's hash. Processor name, cores and memory are kept too; no names and no paths.

@@ -1,3 +1,4 @@
+import { freeM, freeP, setAside } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
 import { doctrinesOn, profileOf } from './doctrines';
@@ -193,7 +194,7 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
 }
 
 /**
- * AI buyer (once per second): army first — it saves `fund_share` of its income toward the wanted
+ * AI buyer (once per second): army first — it saves `fund_share` of what is left of its income (purse.setAside) toward the wanted
  * item (the stock alone rarely tops a reserve: production spends it) and starts the research when
  * the fund, plus any stock above the reserve, covers the price.
  */
@@ -204,8 +205,9 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   if (world.time >= s.aiAt) aiThink(world, f, r);
   if (!s.want || s.research) return;
   const c = upgradeCost(world, f, s.want as UpgradeId);
-  const dp = Math.min(Math.max(0, c.p - s.fundP), f.p, (f.incomeP / 60) * ai.fund_share);
-  const dm = Math.min(Math.max(0, c.m - s.fundM), f.m, (f.incomeM / 60) * ai.fund_share);
+  const put = setAside(world, f, 'research');
+  const dp = Math.min(Math.max(0, c.p - s.fundP), freeP(f), put.p);
+  const dm = Math.min(Math.max(0, c.m - s.fundM), freeM(f), put.m);
   f.p -= dp;
   f.m -= dm;
   s.fundP += dp;
@@ -213,7 +215,7 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   const k = costScale(world);
   const needP = Math.max(0, c.p - s.fundP);
   const needM = Math.max(0, c.m - s.fundM);
-  if ((needP > 0 && f.p - needP < ai.reserve_p_k * k) || (needM > 0 && f.m - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
+  if ((needP > 0 && freeP(f) - needP < ai.reserve_p_k * k) || (needM > 0 && freeM(f) - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
   releaseUpgradeFund(f);
   if (startResearch(world, f, id) === null) s.want = null;

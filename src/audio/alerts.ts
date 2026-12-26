@@ -49,7 +49,7 @@ export class AlertWatcher {
   }
 
   private relevant(l: LogEntry): boolean {
-    if (!this.enabled || l.key.startsWith('log.protect')) return false;
+    if (!this.enabled) return false;
     return this.spectator ? l.severity === 'alert' : l.faction === this.playerId;
   }
 

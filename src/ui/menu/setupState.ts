@@ -20,6 +20,8 @@ export interface SetupState {
   readonly infoMode: InfoMode;
   readonly seed: number;
   readonly spectate: boolean;
+  /** 6.0: may the weak sides unite (three and four sides, not in 2v2)? */
+  readonly pacts: boolean;
   /** The player's force doctrine (production mix + preferred battle plans). */
   readonly doctrine: Personality;
   /** 3.0: each side's war doctrine (index = faction slot; slot 0 is the player's own unless spectating). */
@@ -35,7 +37,7 @@ export const DOCTRINES: readonly Personality[] = ['balanced', 'infantry', 'armor
 export const randomSeed = (): number => Math.floor(Math.random() * 1e6);
 
 export function defaultState(): SetupState {
-  return { mapId: 'generated', mapSize: 'medium', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, doctrine: 'balanced', aiDoctrines: ALL_RANDOM };
+  return { mapId: 'generated', mapSize: 'medium', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, pacts: true, doctrine: 'balanced', aiDoctrines: ALL_RANDOM };
 }
 
 /** Validates a stored setup field by field; anything unknown falls back to the default. */
@@ -53,6 +55,7 @@ export function parseState(raw: string | null, def: SetupState = defaultState())
       difficulty: v.difficulty === 'easy' || v.difficulty === 'hard' ? v.difficulty : 'normal',
       infoMode: v.infoMode === 'fog' ? 'fog' : 'open',
       spectate: !!v.spectate,
+      pacts: v.pacts !== false,
       doctrine: DOCTRINES.includes(v.doctrine as Personality) ? (v.doctrine as Personality) : 'balanced',
       aiDoctrines: ALL_RANDOM.map((_, i) => { const c = Array.isArray(v.aiDoctrines) ? v.aiDoctrines[i] : undefined; return isDoctrineId(c) ? c : 'random'; }),
     };
@@ -85,7 +88,7 @@ export function toConfig(s: SetupState): MatchConfig {
   const factions = Math.min(maxFactions(s.mapId), s.factions);
   // 3.0.1: the player's slot takes its pick (random = whatever the AI choices leave); the auto HQ and auto research follow it.
   const doctrines = Array.from({ length: factions }, (_, i): DoctrineChoice => s.aiDoctrines[i] ?? 'random');
-  return { mapId: s.mapId, mapSize: s.mapSize, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, personalities: s.spectate ? undefined : [s.doctrine], doctrines };
+  return { mapId: s.mapId, mapSize: s.mapSize, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, pacts: s.pacts, personalities: s.spectate ? undefined : [s.doctrine], doctrines };
 }
 
 /** Quick battle (V22_SPEC §6): fought under fog of war on a fresh generated map. */

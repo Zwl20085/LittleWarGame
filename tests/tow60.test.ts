@@ -83,6 +83,24 @@ describe('towed guns', () => {
     expect(seen.includes('limbered')).toBe(false);
   });
 
+  it('a howitzer of an artillery group stays behind its truck until an enemy is near; one of no group unhitches earlier', () => {
+    const run = (grouped: boolean): number => {
+      const { f, at } = ground();
+      const u = squad(f, 0, 'howitzer', at(-700));
+      const foe = squad(f, 1, 'infantry', at(0, 60));
+      if (grouped) f.world.factions[0].groups = { seq: 2, taskSeq: 1, named: { infantry: 0, armour: 0, artillery: 1, guard: 0 }, rev: 1, list: [{ id: 1, owner: 0, kind: 'artillery', name: 'artillery:1', members: [u.id], task: null, state: 'ready', reason: '', stateAt: 0, centre: { ...u.pos }, strength: 1, have: {}, refill: 1, merged: [] }] };
+      let was = false;
+      let off = -1;
+      drive(f, u, at(400), 260, () => { if (was && !u.mounted && off < 0) off = dist(u.pos, foe.pos); was = u.mounted; });
+      return off;
+    };
+    const far = run(false);
+    const near = run(true);
+    expect(far).toBeGreaterThan(TOW.fireGroupEnemyM + 100);
+    expect(near).toBeGreaterThan(0);
+    expect(near).toBeLessThanOrEqual(TOW.fireGroupEnemyM + 10);
+  });
+
   it('a known enemy within the unlimber radius: the gun unhitches where it is and does not limber again', () => {
     const { f, at } = ground();
     const u = squad(f, 0, 'at_gun', at(-400));
