@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BattleGroup, GroupKind, GroupState } from '../src/sim/groups/contracts';
-import { bodiesOn, keepEntered, onGround, shielded, strikeBy, type Entered } from '../src/sim/groups/enteredGround';
+import { bodiesOn, keepEntered, onGround, strikeBy, type Entered } from '../src/sim/groups/enteredGround';
 import { newPlanMemory, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { handWorld, planAndTell } from './helpers/command6';
 
@@ -34,15 +34,6 @@ describe('the ground he entered', () => {
     const b = miss();
     expect(strikeBy({ stand: 100, comes: [{ t: 60, worth: 900 }] }, [{ id: 1, t: 30, worth: 200 }, { id: 2, t: 400, worth: 50 }], 1.6, 1.6, [], b)).toBeNull();
     expect(b).toMatchObject({ later: true, his: 900, ours: 200, t: 60 });
-  });
-  it('is behind our own forward troops when every known enemy comes to it past one of them', () => {
-    const e = entry(400);
-    const ours = [{ x: 500, z: 600 }];
-    expect(shielded(e, ours, [], 200)).toBe(true);
-    expect(shielded(e, ours, [{ x: 900, z: 650 }], 200)).toBe(true);
-    // (one who comes round the side, one who stands between, one who is behind it already; and nobody of ours before it)
-    for (const p of [{ x: 600, z: 1500 }, { x: 200, z: 600 }, { x: -50, z: 600 }]) expect(shielded(e, ours, [{ x: 900, z: 650 }, p], 200)).toBe(false);
-    expect(shielded(e, [{ x: 100, z: 600 }], [], 200)).toBe(false);
   });
   it('opens once, follows a merge as one ground, outlives the number of its stretch, and is over only when it is ours', () => {
     const none = () => false;
@@ -186,6 +177,18 @@ describe('ground lost goes before ground wished for', () => {
     expect(p.refused.some((r) => r.includes('its first echelon cannot be found'))).toBe(true);
     expect((m.counterLog ?? []).filter((x) => !x.struck)).toEqual([]);
     expect(strike(m)).toBeGreaterThan(4);
+  });
+  it('holders who outweigh who stands on the ground stay, however many stand on the way of those who would strike', () => {
+    const { m, look } = start(2 * W);
+    const e = his(m, 1.5 * W).entered!.map((x) => ({ ...x, way: () => 20 * W }));
+    look({ entered: e });
+    const held = (m.counterLog ?? []).at(-1)!;
+    expect(held.struck).toBe(false);
+    expect(held.held!).toBeGreaterThan(1.5 * W);
+    expect(held.why).toBe('outweighed by who stands on the way: held');
+    expect(held.enemy).toBe(20 * W);
+    expect(m.entered![1]).toBeDefined();
+    expect(m.fell ?? {}).toEqual({});
   });
   it('ground that was open when the attack was chosen takes nobody from it: it was paid first, and the attack chosen from what was left', () => {
     const { m, look } = start(2 * W);

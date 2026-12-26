@@ -66,23 +66,6 @@ export function bodiesOn<G extends Pick<Entered, 'area' | 'facing'>>(men: readon
   return out;
 }
 
-/**
- * IS THE STRETCH BEHIND OUR OWN FORWARD TROOPS? One of them stands before it, and none of the enemies known gets to it, to either end or its middle, but past
- * one of ours, within `sideM` of his straight way. Who stands behind it already is past them.
- */
-export function shielded(g: Pick<Entered, 'area' | 'facing'>, ours: readonly V2[], foes: readonly V2[], sideM: number): boolean {
-  const { a, b } = g.area;
-  const c = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-  const ahead = (p: V2): number => (p.x - c.x) * Math.cos(g.facing) + (p.z - c.z) * Math.sin(g.facing);
-  const past = (from: V2, to: V2, q: V2): boolean => {
-    const [dx, dz] = [to.x - from.x, to.z - from.z];
-    const t = ((q.x - from.x) * dx + (q.z - from.z) * dz) / Math.max(1, dx * dx + dz * dz);
-    return t > 0 && t < 1 && Math.hypot(q.x - from.x - t * dx, q.z - from.z - t * dz) <= sideM;
-  };
-  const fore = ours.filter((q) => ahead(q) > sideM);
-  return fore.length > 0 && foes.every((p) => ahead(p) > 0 && [a, c, b].every((to) => fore.some((q) => past(p, to, q))));
-}
-
 /** Two stretches became one: so did the ground (the two ends that lie farthest apart). */
 function joined(p: Entered, q: Entered): Entered {
   const ends = [p.area.a, p.area.b, q.area.a, q.area.b];

@@ -119,7 +119,7 @@ export const FORCE = {
 };
 
 /** A stretch of the line. `floor` and `hold` are worth (strength.unitValue), as is `enemy`: what he can bring to it in time. */
-export interface Stretch { id: number; area: Area; facing: number; floor: number; hold: number; enemy: number; threat: Level; /** ATTACKED: fire is exchanged there and the enemy is the stronger (default: threat >= 2). Only this raises the stretch above its floor before an operation. */ attacked?: boolean; /** THREATENED: a body is on its way. It moves the reserve closer and nothing else. */ threatened?: boolean; /** Beside a break-in: it is held in full and gives nothing away. */ shoulder?: boolean; /** PASSED: it lies behind our own forward troops, every known enemy's way to it leads past them. It needs nobody (floor and hold 0), and an effort under way has who stood there. */ passed?: boolean }
+export interface Stretch { id: number; area: Area; facing: number; floor: number; hold: number; enemy: number; threat: Level; /** ATTACKED: fire is exchanged there and the enemy is the stronger (default: threat >= 2). Only this raises the stretch above its floor before an operation. */ attacked?: boolean; /** THREATENED: a body is on its way. It moves the reserve closer and nothing else. */ threatened?: boolean; /** Beside a break-in: it is held in full and gives nothing away. */ shoulder?: boolean }
 
 /** An operation worth starting. Places, never stretch ids. `envelop`: two entries, the ring, the pocket. */
 export interface OpOption {
@@ -184,8 +184,6 @@ export interface PlanMemory {
   churn?: { unitLooks: number; by: Record<string, number> };
   /** THE GROUND HE HAS ENTERED (enteredGround.ts), each under the number of the stretch he came in at: open until it is ours again or the line is drawn back behind it. */
   entered?: Record<number, Entered>;
-  /** The stretches that lay behind our own forward troops at the last look. */
-  passed?: number[];
   /** Limited attacks that took their ground: where it was. It is not the objective of another one while the enemy's ground before that entry is the same. */
   takenAt?: Record<number, V2 & { forward?: boolean }>;
   /** The cut groups that have begun to break out, and toward where. */
@@ -981,7 +979,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     delete e.by;
     let pool: Hand[] = [];
     let by: number[] | null = null;
-    const miss: Miss = { t: 0, his: x.stand, ours: 0, later: false, near: 0 };
+    let miss: Miss = { t: 0, his: x.stand, ours: 0, later: false, near: 0 };
+    const strike = (y: EnteredSight): number[] | null => strikeBy(y, pool, minRatio, minRatio, held, (miss = { t: 0, his: y.stand, ours: 0, later: false, near: 0 })); // (each attempt names its own failure)
     // (more on their way than on the ground: as many as pay that; who joins may have another way, so it is asked until those who go are enough)
     // (Those in hand first, as far as the share; then an attack's that has not gone in. Everybody free beyond the share as well was tried: an attack was
     // under way in half of the looks, 46 - 53 %, instead of three quarters)
@@ -990,8 +989,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (!stopped) for (const wish of wished.length > 0 && e.at > m.op!.since ? [false, true] : [false]) {
       pool = [...poolAt(x.pos, st ?? null, x.front), ...(wish ? wishedAt(x.pos) : [])];
       let y = x0;
-      by = strikeBy(y, pool, minRatio, minRatio, held, miss);
-      for (let more = by && metBy(x0, by); by && more && more.stand > y.stand; more = by && metBy(x0, by)) { y = more; by = strikeBy(y, pool, minRatio, minRatio, held, miss); }
+      by = strike(y);
+      for (let more = by && metBy(x0, by); by && more && more.stand > y.stand; more = by && metBy(x0, by)) { y = more; by = strike(y); }
       x = y;
       if (by) break;
     }
@@ -1004,10 +1003,11 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
     unpaid ??= st;
     // (NAMED BY WHAT FAILS: his standing on it beside all of ours who could be sent read as if 720 had beaten 12,653; it was the 5,000 behind them, there before ours)
-    const why = stopped ? 'the blow was blocked' : by ? 'no more than what failed before' : miss.later ? 'outweighed by who still comes' : 'outweighed';
+    const why = stopped ? 'the blow was blocked' : by ? 'no more than what failed before' : miss.later ? 'outweighed by who still comes' : x.stand > x0.stand ? 'outweighed by who stands on the way' : 'outweighed';
     const [his, can] = stopped || by ? [x.stand, force] : [miss.his, miss.ours];
     const fails = stopped || by ? undefined : { failsIn: miss.t, pool: force };
-    if (st && sumOf(held) < x.stand * FORCE.loseRatio && !inp.prefer?.stretches?.includes(st.id)) {
+    // (THE LINE IS WEIGHED AGAINST WHO STANDS ON IT, not against who stands on the way of those who would strike: holders worth 3,067 left the ground to 1,720)
+    if (st && sumOf(held) < x0.stand * FORCE.loseRatio && !inp.prefer?.stretches?.includes(st.id)) {
       // (WHERE THE LINE IS HELD NOW, given up once or not. He who came in at the second line as well has entered THAT, and was taken for one who stands before
       // it: opened and given up again at every look)
       const lies = fell[st.id] ?? st.area;
@@ -1238,7 +1238,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const runOf = new Map<number, number[]>();
   const rows: Stretch[] = [];
   {
-    const cls = (s: Stretch): number => (s.passed ? 2 : s.threatened ? 1 : 0);
+    const cls = (s: Stretch): number => (s.threatened ? 1 : 0);
     const ent = entries.filter((e): e is Stretch => !!e);
     const nearEnd = (p: Area, q: Area): boolean => Math.min(dist(p.a, q.a), dist(p.a, q.b), dist(p.b, q.a), dist(p.b, q.b)) <= FORCE.besideM;
     const own = (s: Stretch): boolean => s.id < 0 || (s.attacked ?? s.threat >= 2) || !!s.shoulder || !!fell[s.id] || !!entered[s.id] || s.hold > s.floor + 1e-9 || dist(s.area.a, s.area.b) < 1 || ent.some((e) => e === s || nearEnd(e.area, s.area));
@@ -1515,10 +1515,6 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     else if (n && !(sOf(g, key!) === 'blocked' && isOp(n)) && hasWay(g, n) && ((n.open && !(n === reserve && begins)) || n.stays || holderAt.has(g.id) || n.groups.length === 0 || n.got < n.want + slack) && !((calm || general) && n === reserve)) give(n, g);
     else left.push(g);
   }
-  // THE LINE BEHIND OUR FORWARD TROOPS NEEDS NOBODY: while an effort is under way, who stands there goes behind it, and to no other row of the line. With no
-  // effort he stays where he stands: there is nothing to march for
-  const behindUs = (n: Need): boolean => n.kind === 'hold' && !n.hot && lineOf(n).length > 0 && lineOf(n).every((s) => s.passed && !entered[s.id]);
-  if (assault && second && !op!.option.forward) for (const n of holds) if (behindUs(n)) for (const g of [...n.groups]) if (g.state !== 'engaged' && hasWay(g, second)) { takeFrom(n, g); give(second, g); }
   // (a need over-filled by a whole group gives its farthest group back; the line gives nobody back who is not asked for: `fill`)
   for (const n of needs) {
     while (!n.open && !n.stays && !n.fixed && !feeds.includes(n) && n.groups.length > 1) {
@@ -1631,7 +1627,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
   };
   nearestPairs(() => holds.filter((n) => {
-    if (n.hot || n.groups.length > 0 || behindUs(n)) return false;
+    if (n.hot || n.groups.length > 0) return false;
     const by = n.floor <= slack ? watcher(n) : undefined;
     if (by) leaned.add(by);
     return !by;
@@ -1794,7 +1790,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   const rest = needs.find((n) => n.open);
   // THE RESERVE IS ITS SHARE. Beyond it, and with no effort that could use them, the free groups stand ON THE LINE, where most of him faces
   // least of us, and not round the capital: there they meet him, and from there the next effort begins.
-  const lines = rest ? [] : holds.filter((n) => n.stretch! >= 0 && !behindUs(n));
+  const lines = rest ? [] : holds.filter((n) => n.stretch! >= 0);
   const faces = new Map(lines.map((n) => [n, Math.max(n.want, lineOf(n).reduce((x, s) => x + s.enemy, 0))]));
   // (a row is full when its groups side by side, each at the width it fights at, fill its length, to the nearest group: beyond that they would only stand behind one another)
   const fits = (n: Need, g: BattleGroup): boolean => [...n.groups, g].reduce((x, y) => x + Math.max(1, inp.frontage?.(y) ?? 200), 0) - Math.max(1, inp.frontage?.(g) ?? 200) / 2 <= lineOf(n).reduce((x, s) => x + lenOf(s.area), 0);
@@ -1897,7 +1893,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     for (const s of inp.stretches) {
       const n = rowOf(s.id);
       const area = fell[s.id] ?? s.area;
-      if (!n || s.id < 0 || dist(area.a, area.b) < 1 || (n.groups.length === 0 && behindUs(n))) continue; // (nobody's ground: no neighbour is drawn out over it)
+      if (!n || s.id < 0 || dist(area.a, area.b) < 1) continue;
       // (a quiet stretch of a run asks for its own floor; a stretch that is a row of its own, for what its row wants; and never for less than
       // who stands opposite: who comes to the line comes to where he is)
       const piece = (a: V2, b: V2): LinePiece => ({ id: s.id, a, b, depthM: area.depthM, facing: s.facing, load: Math.max(runOf.has(n.stretch!) ? s.floor : n.want, s.enemy), attacked: n.hot });
