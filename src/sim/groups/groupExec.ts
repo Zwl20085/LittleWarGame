@@ -1058,6 +1058,13 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       fresh = true;
     }
   }
+  // (STOPPED AS THE WEAKER: the scale before it is read on, so that the plan can see it turn: what it met, and of an assault
+  // what faces its lanes as well, the worse of the two. It goes on only by the plan's word)
+  if (x.phase === 'held' && !task.byPlayer && GOING.has(task.kind) && x.why === 'reason.group.outmatched') {
+    const at = c ?? g.centre;
+    const v = [bodyOdds(view, g, x, withIds, at), ...(x.odds === undefined ? [] : [stripOdds(view, g, task, x, assaultIds, x.from ? mid(x.from) : at)])].reduce((p, q) => (q.own * p.foe < p.own * q.foe ? q : p));
+    x.own = v.own; x.foe = v.foe;
+  }
   if (x.phase === 'assault') {
     if (assaultIds.length > x.assault0) x.assault0 = assaultIds.length; // (recruits that reached it)
     const lost = (x.assault0 > 0 && assaultIds.length * 2 < x.assault0) || ((x.seats0 ?? 0) > 0 && allIds.length * 2 < x.seats0!);

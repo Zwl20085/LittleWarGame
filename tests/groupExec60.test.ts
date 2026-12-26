@@ -1137,6 +1137,13 @@ describe('6.0 groupExec: an attacking group', () => {
     const r = revs(s);
     look(s);
     expect(revs(s)).toBe(r);
+    // (it reads the scale on while it holds, for the plan to see; it goes on only by the plan's word)
+    expect(s.g.exec!.foe!).toBeGreaterThan(s.g.exec!.own!);
+    s.enemy.length = 0;
+    look(s);
+    expect(s.g.exec!.foe).toBe(0);
+    expect(groupPhase(s.g)).toBe('held');
+    expect(revs(s)).toBe(r);
     // an enemy beside the axis does not count
     const q = scene({ infantry: 4 }, { x: -50, z: 0 });
     q.enemy.push({ at: { x: 400, z: 600 }, value: 900 });

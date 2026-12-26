@@ -1039,6 +1039,8 @@ export function plainInput(inp: PlanInput): Record<string, unknown> {
 function groundAhead(world: World, g: BattleGroup): { own: number; foe: number } | null {
   const x = g.exec;
   if (!x || !g.task) return null;
+  // (stopped as the weaker: the scale it was stopped by, as its executor reads it now)
+  if (x.phase === 'held' && x.why === 'reason.group.outmatched' && x.own !== undefined && x.foe !== undefined) return { own: x.own, foe: x.foe };
   const view = worldView(world);
   const c = g.centre;
   if (!x.way?.length || !x.front) return view.strength!(g.owner, { a: { ...c }, b: { ...c }, depthM: GROUP_EXEC.areaMaxM + GROUP_EXEC.enemyClearM });

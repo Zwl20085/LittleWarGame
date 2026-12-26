@@ -167,7 +167,7 @@ export interface PlanMemory {
   /** Assaults that have gone. */
   went: Record<string, boolean>;
   /** THE COMMITMENT: the option as it was begun (its geometry never changes), and from the first plan that carried it the first echelon's ground and groups. */
-  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; /** Ordered by the player as a general attack: everything above the floors goes, no reserve is kept. */ general?: boolean; /** A PINCER'S ARM THAT IS HELD, after the go: what stood on its ground when it was held (null: it goes); how often it was sent again; the arm that comes to meet it, and where. */ held?: ({ own: number; foe: number } | null)[]; armAgain?: number[]; armAgainAt?: number[]; meet?: { arm: number; at: V2; since: number }; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon has fed the first, so the fed row exists. */ fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** A SECOND ARM is asked for at this decision point (the entry taken; the first echelon stopped for good): the input answers at the next look with `arm2`, or with none. Asked once. */ /** Foot has stood on every row of the ring once (the armour is free from then on). */ /** When the rows of the ring became the ring (the arms' go): what a group reported or where it stood in its row before that was behind the entry. */ ringAt?: number; ringStood?: boolean; /** What was known on the axis when the go was last judged: it is judged again when that reading changes. */ readAt?: number; wantArm?: 'through' | 'stopped'; armAsked?: boolean; /** The second arm was added at this look and is filled now (its first echelon is then fixed like the other's). */ armNew?: boolean; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; /** Who of it has reported ready at its start line since it was told to. */ stood?: number[]; reported?: number[] } | null;
+  op: { option: OpOption; phase: 'assault' | 'sealed'; since: number; /** Ordered by the player as a general attack: everything above the floors goes, no reserve is kept. */ general?: boolean; /** Who was stopped as the weaker: the scale before him then (or when he was last sent on), where he stood, how often he was sent on. */ stops?: Record<number, { own: number; foe: number; at: V2; since: number; freedAt?: number; n: number }>; /** A PINCER'S ARM THAT IS HELD, after the go: what stood on its ground when it was held (null: it goes); how often it was sent again; the arm that comes to meet it, and where. */ held?: ({ own: number; foe: number } | null)[]; armAgain?: number[]; armAgainAt?: number[]; meet?: { arm: number; at: V2; since: number }; areas?: Area[]; facings?: number[]; first?: number[][]; /** Decision (b) was taken; the groups whose blocked / spent report was judged (c). */ judgedReady?: boolean; /** A LIMITED ATTACK: only its first echelon could be paid; its objective is the enemy's ground before the entry, and it ends there. */ limited?: boolean; /** Decision (c): the second echelon has fed the first, so the fed row exists. */ fed?: boolean; /** How often the first echelon was committed again TOGETHER after its groups were stopped one after the other (a new revision, one go). */ again?: number; /** A SECOND ARM is asked for at this decision point (the entry taken; the first echelon stopped for good): the input answers at the next look with `arm2`, or with none. Asked once. */ /** Foot has stood on every row of the ring once (the armour is free from then on). */ /** When the rows of the ring became the ring (the arms' go): what a group reported or where it stood in its row before that was behind the entry. */ ringAt?: number; ringStood?: boolean; /** What was known on the axis when the go was last judged: it is judged again when that reading changes. */ readAt?: number; wantArm?: 'through' | 'stopped'; armAsked?: boolean; /** The second arm was added at this look and is filled now (its first echelon is then fixed like the other's). */ armNew?: boolean; /** When: a report counts after it only from a state the group took since (an event, the group's own `stateAt`). */ againAt?: number; /** What the first echelon was worth when it was committed. */ force?: number; /** The entry is taken: the effort goes on to the objective. */ through?: boolean; readyN?: number; /** Who of it has reported ready at its start line since it was told to. */ stood?: number[]; reported?: number[] } | null;
   /** What was decided about the ground he entered, whenever it changed (newest last, 16 kept): who stood there, and what of ours could be there. */
   counterLog?: { at: number; stretch: number; enemy: number; ours: number; /** Of his on the way to it, and ours who hold there and beside it. */ comes?: number; held?: number; struck: boolean; why: string }[];
   /** How the last operations ended, newest last: 'reached' | 'taken' | 'sealed' | 'stopped' | 'outweighed' | 'recalled' | 'line' (broken off for the line after a place of ours was lost) | 'ring broken off' (a sealed ring given up: the enemy at our capital) | 'objective gone' | 'directive' | 'pocket empty'. */
@@ -643,7 +643,19 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       // (c) a group reports blocked or spent: with nobody left it is blocked; else the rest is weighed once
       // (only a group that has this task reports on it: a fresh operation is not judged on states from before it)
       const onIt = (g: BattleGroup): boolean => { const r = m.on?.[g.id]; return !!r && r.key === (m.given[g.id] ?? '') && g.task?.id === (inp.taskIds?.[r.id] ?? r.id); };
-      const since = (g: BattleGroup): boolean => cur.againAt === undefined || g.stateAt > cur.againAt;
+      const since = (g: BattleGroup): boolean => (cur.againAt === undefined || g.stateAt > cur.againAt) && !(cur.stops?.[g.id] && g.stateAt <= (cur.stops[g.id].freedAt ?? -Infinity));
+      // WHO WAS STOPPED AS THE WEAKER GOES ON WHEN HE IS IT NO MORE: the plan gives him his task anew when what is known before him no longer outweighs ours there,
+      // and that by a clear step better than when he was stopped (on the same ground: than when he was last sent on), so that a scale that only swings sends
+      // nobody to and fro. Before, he stood on an unchanged task for as long as the effort lasted, with nobody before him any more.
+      // (The arms of a planned pincer are sent again whole, below.)
+      if (!planned) for (const g of all) {
+        if (sA(g) !== 'blocked' || g.reason !== 'reason.group.outmatched' || !onIt(g) || !since(g)) continue;
+        const v = inp.ahead?.(g);
+        if (!v) continue;
+        const s = cur.stops?.[g.id];
+        if (!s || (g.stateAt > s.since && dist(g.centre, s.at) > FORCE.sameAreaM)) (cur.stops ??= {})[g.id] = { own: v.own, foe: v.foe, at: { ...g.centre }, since: g.stateAt, n: s?.n ?? 0 };
+        else if (s.foe > 0 && v.own >= v.foe && v.own * s.foe >= s.own * v.foe * FORCE.armStep) cur.stops![g.id] = { own: v.own, foe: v.foe, at: { ...g.centre }, since: g.stateAt, freedAt: inp.now, n: s.n + 1 };
+      }
       // (a group that went on after its report and is stopped again is news again: its report is struck when it resumes)
       if (!insisted && cur.reported?.length) cur.reported = cur.reported.filter((id) => { const g = all.find((x) => x.id === id); return !g || sA(g) === 'blocked' || out(g); });
       /** The second echelon: who stands behind it and is fed in. */
@@ -651,7 +663,14 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       // WHO STILL GOES CARRIES IT, OR NOBODY DOES. A group that reports itself stopped binds what is before it, but takes nothing. The
       // effort has come to a stand when those of an arm that are not stopped no longer outweigh what is known on its way — not when the last
       // one stops: with nine groups one was always `engaged`, and two efforts ran into each other for nine minutes, eight of nine groups stopped.
-      const stalled = (): boolean => arms.some((a, k) => a.length > 0 && worthOf(a.filter((g) => !(sA(g) === 'blocked' && since(g)))) + (cur.fed ? worthOf(behindIt) : 0) < enemyOf(cur.option, k) * FORCE.loseRatio);
+      // (OF THOSE FED IN ONLY WHO IS THROUGH THE MARCH: on the road, or still behind it, he carries nothing yet. Counted from the moment he was sent, an effort
+      // whose first echelon stood stopped neither halted nor ended while the next were on their way, for twenty minutes)
+      const goes = (g: BattleGroup): boolean => {
+        const st = sA(g);
+        if (st === 'blocked') return !since(g);
+        return !(m.given[g.id] ?? '').startsWith('feed:') || (st !== 'moving' && st !== 'gathering') || (st === g.state && g.reason === 'reason.group.assault');
+      };
+      const stalled = (): boolean => arms.some((a, k) => a.length > 0 && worthOf(a.filter(goes)) < enemyOf(cur.option, k) * FORCE.loseRatio);
       const halted = (): void => {
         if ((cur.again ?? 0) === 0) { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
         else if (cur.option.kind === 'single' && !cur.armAsked) { cur.wantArm = 'stopped'; cur.armAsked = true; }
@@ -1728,7 +1747,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const upOf = (x: Need): boolean => x.groups.length > 0 && (x.groups.every((g) => { const st = sOf(g, x.key); return st === 'ready' || st === 'engaged' || st === 'done'; }) || x.groups.some((g) => sOf(g, x.key) === 'blocked'));
     // (THE ARMS OF AN ENVELOPMENT GET ONE GO: the later arm sets it; an arm that already went — a pincer made by a second arm — stays gone)
     const pair = op?.option.kind === 'envelop' && firstNeeds.includes(n) && !op.option.ground;
-    const up = (!!op?.judgedReady && !feeds.includes(n)) || (pair ? firstNeeds.every(upOf) : upOf(n));
+    // (ONE GO PER OPERATION: who is fed in goes on the go of those he makes whole; with a go of his own he waited behind an effort that had long gone in)
+    const up = !!op?.judgedReady || (pair ? firstNeeds.every(upOf) : upOf(n));
     let fired = true;
     if (n === lead && guns.length > 0) {
       const prep = inp.preparation?.(ids(n)[0]) ?? 'none';
@@ -1992,7 +2012,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       // entry's one point to gather at, ten groups in a circle of 150 m: who had to come up to it crawled, and the go waited four minutes)
       const aside = { x: mid(area).x - mid(whole.area).x, z: mid(area).z - mid(whole.area).z };
       const way = across && n.echelon === 0 && op?.option.kind === 'single' && n.axis && n.axis.length === 2 ? { axis: [onMap({ x: n.axis[0].x + aside.x, z: n.axis[0].z + aside.z }), mid(area)] } : n.ringArm !== undefined && n.axis && n.axis.length >= 2 ? { axis: [{ ...n.axis[0] }, { ...n.axis[1] }, mid(area)] } : {};
-      const t = taskOf(m, part, { ...whole, area, ...way, ...(whole.go !== undefined ? { go: whole.go && had } : {}) });
+      const t = taskOf(m, part, { ...whole, area, ...way, ...(whole.go !== undefined ? { go: whole.go && had } : {}), ...(isOp(n) && op?.stops?.[g.id]?.n ? { again: (whole.again ?? 0) + op.stops[g.id].n } : {}) });
       tasks.set(g.id, t);
       m.given[g.id] = n.key;
       note(g, n.key, part, t, n.why);
