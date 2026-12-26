@@ -365,7 +365,13 @@ export class World {
       ridingTankId: null,
       upg: 0,
       upgNadeAt: 0,
-    };
+      // Every optional field is named here, so that all units have ONE shape for the engine: added later in different orders they made ten,
+      // and the code that reads units was thrown out of its optimised form again and again (`satisfies` below: none may be left out).
+      fireOrder: undefined, supplyMark: undefined, orderLevel: undefined, passOf: undefined, noTow: undefined,
+      movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
+      coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
+      groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
+    } satisfies Unit & Record<keyof Unit, unknown>;
     fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).
     if (!opts.fixed) refitOnSpawn(this, u);

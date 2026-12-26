@@ -1349,7 +1349,7 @@ export function worldView(world: World): ExecView {
       const u = world.units.get(id);
       if (!u) return;
       if (task) u.order6 = task;
-      else delete u.order6;
+      else u.order6 = undefined;
     },
     enemyOn(owner, area, marginM) {
       return enemyNear(world, owner, mid(area), lengthOf(area) / 2 + area.depthM + marginM);
