@@ -180,7 +180,7 @@ describe('6.0 groupExec: the way the order names', () => {
     s.view = { ...s.view, time: 0, member: s.view.member, ground: (p) => ({ x: Math.max(150, p.x), z: Math.max(150, p.z) }) };
     // (the second step back from the enemy near the entry would lie beyond the edge)
     s.enemy.push({ at: { x: 2700, z: 160 }, value: 1 });
-    s.g.task = task('attack', line(4000, 150, 100), { area: { a: { x: 4000, z: 1735 }, b: { x: 4000, z: 1885 }, depthM: 100 }, axis: [{ x: 2644, z: 141 }, { x: 2964, z: 141 }, { x: 4000, z: 1810 }], go: false });
+    s.g.task = task('attack', line(4000, 150, 100), { area: { a: { x: 4000, z: 1735 }, b: { x: 4000, z: 1885 }, depthM: 100 }, axis: [{ x: 2644, z: 141 }, { x: 2644, z: 461 }, { x: 4000, z: 1810 }], go: false });
     look(s);
     const x = s.g.exec!;
     expect(x.assembly!.a.z).toBeGreaterThanOrEqual(150);
@@ -342,6 +342,21 @@ describe('6.0 groupExec: an attacking group', () => {
     expect(groupPhase(u.g)).toBe('assault');
   });
 
+  it('on an axis with a bend the assembly moves back along its FIRST leg, not along the line to the objective, which runs along the front', () => {
+    // (as it was in a scene: the entry at 2807,822, first leg to the east, the junction to the south-east; the group went to 2519,296)
+    const s = scene({ rifle: 8 }, { x: 2570, z: 1316 });
+    const entry = { x: 2807, z: 822 };
+    const brk = { x: 3115, z: 734 };
+    s.enemy.push({ at: { x: 2950, z: 800 }, value: 500 });
+    s.g.task = task('attack', { a: { x: 3175, z: 1400 }, b: { x: 3175, z: 1590 }, depthM: 100 }, { axis: [entry, brk, { x: 3175, z: 1496 }], go: false });
+    look(s);
+    const a = s.g.exec!.assembly!;
+    const at = { x: (a.a.x + a.b.x) / 2 - entry.x, z: (a.a.z + a.b.z) / 2 - entry.z };
+    const d = Math.hypot(brk.x - entry.x, brk.z - entry.z);
+    const u = { x: (brk.x - entry.x) / d, z: (brk.z - entry.z) / d };
+    expect(at.x * u.x + at.z * u.z).toBeLessThan(-GROUP_EXEC.backStepM + 1);
+    expect(Math.abs(at.x * u.z - at.z * u.x)).toBeLessThan(1);
+  });
   it('gathers out of the enemy\'s fire when it has yet to come up: the assembly moves back from a start line the enemy stands near; a group that stands there already does not walk back to begin', () => {
     const s = scene({ infantry: 6 }, { x: -700, z: 0 });
     s.enemy.push({ at: { x: 250, z: 0 }, value: 100 });

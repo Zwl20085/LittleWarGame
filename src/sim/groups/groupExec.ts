@@ -693,7 +693,9 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     const start = task.axis?.[0] ?? { x: obj.x - Math.cos(task.facing) * GROUP_EXEC.assemblyM, z: obj.z - Math.sin(task.facing) * GROUP_EXEC.assemblyM };
     // (gather out of the enemy's fire: back along the way it came until nothing known stands within reach)
     // (a start line on the objective itself, as a pin may have: no direction is invented, it faces as the task does)
-    const dir = dist(start, obj) < 1 ? task.facing : Math.atan2(obj.z - start.z, obj.x - start.x);
+    // (BACK IS BACK ALONG ITS FIRST LEG: on an axis with a bend the line to the objective runs along the front, and the assembly was laid 600 m beside the entry)
+    const next = (task.axis?.length ?? 0) > 2 && dist(start, task.axis![1]) >= 1 ? task.axis![1] : obj;
+    const dir = dist(start, next) < 1 ? task.facing : Math.atan2(next.z - start.z, next.x - start.x);
     // (a later echelon gathers behind the one before it: an assembly's width and a gap per step, so they never share one)
     let asm = back(place(start, GROUP_EXEC.areaMaxM), dir, (task.echelon ?? 0) * 3 * GROUP_EXEC.areaMaxM, GROUP_EXEC.areaMaxM);
     for (let k = 0; k < GROUP_EXEC.backSteps && view.enemyOn(g.owner, asm, GROUP_EXEC.enemyClearM) > 0; k++) asm = back(asm, dir, GROUP_EXEC.backStepM, GROUP_EXEC.areaMaxM);
