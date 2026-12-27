@@ -3,6 +3,7 @@ import { loadGameData } from '../src/data';
 import { packRounds } from '../src/sim/rounds';
 import { createMatch, step } from '../src/sim/sim';
 import { groupsHash } from '../src/sim/groups/battleGroups';
+import { freshMaps } from './mapCache/store';
 
 /** FNV-1a over the exact float64 bits of the state that matters (positions, hp, morale, ammo, economy). */
 function stateHash(seconds: number): { hash: string; units: number } {
@@ -36,16 +37,10 @@ function stateHash(seconds: number): { hash: string; units: number } {
 }
 
 describe('determinism', () => {
+  // (groupsHash: the battle groups, the plan and the members' orders are in the hash)
   it('same seed and commands give identical state after 120 s (generated map, seed 7)', () => {
     const a = stateHash(120);
-    const b = stateHash(120);
-    expect(a.units).toBeGreaterThan(100);
-    expect(b).toEqual(a);
-  }, 300000);
-
-  it('the same with the battle groups, the plan and the members orders in the hash (90 s)', () => {
-    const a = stateHash(90);
-    const b = stateHash(90);
+    const b = freshMaps(() => stateHash(120)); // (its own map too: tests/mapCache)
     expect(a.units).toBeGreaterThan(100);
     expect(b).toEqual(a);
     expect(stateHash(10).hash).not.toBe(a.hash);
