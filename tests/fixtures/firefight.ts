@@ -34,6 +34,8 @@ const GROUND: Readonly<Record<string, Patch>> = ground;
 /** How far the patch eases into the country round it (m), and how far it lies from both headquarters (vision 900 m). */
 const EASE_M = 60;
 const FROM_HQ_M = 1000;
+/** And from the map's edge: a squad that breaks needs country to run through. */
+const FROM_EDGE_M = 500;
 
 /** Mean height of the country 300 - 900 m round `c`. */
 function countryM(world: World, c: V2): number {
@@ -49,21 +51,30 @@ function countryM(world: World, c: V2): number {
   return sum / Math.max(1, n);
 }
 
-/** Lay the ground of `mapSeed` (7 where there is none) on country without houses; the field's middle. Null: no room on this map. */
+/** Lay the ground of `mapSeed` (7 where there is none) where the fewest houses stand, which make way; the field's middle. Null: no room on this map. */
 function layField(world: World, mapSeed: number): V2 | null {
   const t = world.terrain;
   const g = GROUND[mapSeed] ?? GROUND[7];
   const heights = new Int16Array(new Uint8Array(inflateSync(Buffer.from(g.heights, 'base64'))).buffer);
   const kinds = inflateSync(Buffer.from(g.ground, 'base64')).toString('latin1');
-  const free = (i: number, j: number): boolean => {
+  // The houses in the way of the field with its middle at cell i, j; null: too near a headquarters.
+  const inWay = (i: number, j: number): Building[] | null => {
     const c = { x: i * t.cell, z: j * t.cell };
-    if (world.factions.some((f) => Math.hypot(world.hqPos(f.id).x - c.x, world.hqPos(f.id).z - c.z) < FROM_HQ_M)) return false;
+    if (world.factions.some((f) => Math.hypot(world.hqPos(f.id).x - c.x, world.hqPos(f.id).z - c.z) < FROM_HQ_M)) return null;
     const x0 = (i + g.ox) * t.cell;
     const z0 = (j + g.oz) * t.cell;
-    return !t.buildings.some((b) => b.x > x0 - 15 && b.z > z0 - 15 && b.x < x0 + g.nx * t.cell + 15 && b.z < z0 + g.nz * t.cell + 15);
+    return t.buildings.filter((b) => b.x > x0 - 15 && b.z > z0 - 15 && b.x < x0 + g.nx * t.cell + 15 && b.z < z0 + g.nz * t.cell + 15);
   };
-  for (let i = 2 - g.ox; i + g.ox + g.nx < t.nx - 2; i += 4) for (let j = 2 - g.oz; j + g.oz + g.nz < t.nz - 2; j += 4) {
-    if (!free(i, j)) continue;
+  let spot: { i: number; j: number; houses: Building[] } | null = null;
+  const e = Math.ceil(FROM_EDGE_M / t.cell);
+  for (let i = Math.max(e, 2 - g.ox); i < Math.min(t.nx - e, t.nx - 2 - g.ox - g.nx) && spot?.houses.length !== 0; i += 4) for (let j = Math.max(e, 2 - g.oz); j < Math.min(t.nz - e, t.nz - 2 - g.oz - g.nz); j += 4) {
+    const houses = inWay(i, j);
+    if (houses && (!spot || houses.length < spot.houses.length)) spot = { i, j, houses };
+    if (spot?.houses.length === 0) break;
+  }
+  if (spot) {
+    const { i, j } = spot;
+    for (const b of spot.houses) t.buildings.splice(t.buildings.indexOf(b), 1);
     const h0 = countryM(world, { x: i * t.cell, z: j * t.cell }) + g.above;
     const ease = Math.ceil(EASE_M / t.cell);
     for (let b = -ease; b < g.nz + ease; b++) for (let a = -ease; a < g.nx + ease; a++) {

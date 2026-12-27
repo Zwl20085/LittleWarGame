@@ -91,9 +91,11 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
   }, 180_000);
 
   it('a crowded bridge sends the next unit over a usable bridge near the way (held until across), an empty one does not', () => {
-    // 6.0: the two bridges 227 m apart near (3390, 1503) and (3616, 1489) of the map with the four ring roads (before: the pair at (2538, 1398) and (2408, 1544)).
-    const a = world.terrain.bridges.reduce((p, b) => (dist(b, { x: 3390, z: 1503 }) < dist(p, { x: 3390, z: 1503 }) ? b : p));
-    const b = world.terrain.bridges.reduce((p, q) => (dist(q, { x: 3616, z: 1489 }) < dist(p, { x: 3616, z: 1489 }) ? q : p));
+    // The pair of bridges nearest to each other that are still two ways over (60 m apart or more), with dry ground 400 m either side of the first.
+    const B = world.terrain.bridges;
+    const dry = (q: (typeof B)[number], d: number): boolean => nav.nearestPassable({ x: q.x + Math.cos(q.angle) * d, z: q.z + Math.sin(q.angle) * d }, 40) !== null;
+    const pairs = B.flatMap((p) => B.filter((q) => q !== p && dist(p, q) > 60 && dry(p, 400) && dry(p, -400)).map((q) => [p, q] as const));
+    const [a, b] = pairs.reduce((m, p) => (dist(p[0], p[1]) < dist(m[0], m[1]) ? p : m));
     expect(dist(a, b)).toBeGreaterThan(60);
     const ax = Math.cos(a.angle);
     const az = Math.sin(a.angle);

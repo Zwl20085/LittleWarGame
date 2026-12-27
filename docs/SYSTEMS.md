@@ -16,6 +16,7 @@
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | B5 |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的，经济区还差一步）；占没占城镇：`objective.owner` | B3 |
+| 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |
 | 上面的命令是什么（玩家的方针或学说的立场） | `groups/directiveName.ts` `leading` | |

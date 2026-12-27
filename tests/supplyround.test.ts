@@ -8,7 +8,7 @@ import { SUPPLY_AB } from '../src/sim/supplyTable';
 const data = loadGameData();
 
 function setup() {
-  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 21, difficulty: 'normal', playerSlot: 0, spectate: true });
+  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 23, difficulty: 'normal', playerSlot: 0, spectate: true });
   const w = m.world;
   const p = w.places.find((x) => x.capitalOf < 0 && placeOwner(w, x) === 0)!;
   const o = w.objectives[p.objIdx];

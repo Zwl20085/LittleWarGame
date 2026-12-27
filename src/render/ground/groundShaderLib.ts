@@ -81,6 +81,15 @@ float rnoise(vec2 p) {
   return vnoise(mat2(0.866, -0.5, 0.5, 0.866) * p) * 0.6 + vnoise(mat2(0.342, 0.94, -0.94, 0.342) * p * 1.93 + 7.1) * 0.4;
 }
 
+// Value noise with its slope: (value, d/dx, d/dy). vnoise's lattice, no more hashes than one vnoise.
+vec3 vnoiseD(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+  float k = a - b - c + d;
+  return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * vec2(b - a + k * u.y, c - a + k * u.x));
+}
+
 // Crisp, irregular threshold of a smooth 0..1 weight; n is breakup noise.
 // The edge width follows the pixel footprint (no derivatives: the masks sit in branches).
 float gMpp;

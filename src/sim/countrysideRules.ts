@@ -135,7 +135,7 @@ export const COUNTRYSIDE: CountrysideRules = {
   millEveryM: [700, 1200],
   lodgeEveryM: [500, 900],
   worksP: 0.6,
-  slopeDeg: [5, 10],
+  slopeDeg: [8, 13],
   floodM: 35,
   forestMax: 0.35,
   clear: {

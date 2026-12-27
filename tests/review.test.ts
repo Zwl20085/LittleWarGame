@@ -19,6 +19,7 @@ import type { ManualTask } from '../src/sim/types';
 import { selectTarget } from '../src/sim/combat';
 import { infiltrationReports, rearDeep, rearDepth, reportInfiltrators } from '../src/sim/infiltration';
 import { holdsLine } from '../src/sim/zoc';
+import { Ground } from '../src/sim/terrain';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -113,7 +114,12 @@ describe('review MED 4: train riders hold no line and are not targets', () => {
     const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
     const w = match.world;
     const nav = w.nav(false, 35);
-    const p = nav.nearestPassable({ x: w.terrain.width / 2, z: w.terrain.depth / 2 }, 400)!;
+    // Level open ground 60 m along x, nearest the middle of the map.
+    const t = w.terrain;
+    const level = (q: V2): boolean => [0, 15, 30, 45, 60].every((d) => t.groundAt(q.x + d, q.z) === Ground.Open && t.buildingH(q.x + d, q.z) === 0 && t.slopeAt(q.x + d, q.z) < 4 && nav.passable({ x: q.x + d, z: q.z }));
+    const mid = { x: t.width / 2, z: t.depth / 2 };
+    let p: V2 = { x: Infinity, z: Infinity };
+    for (let x = 200; x < t.width - 200; x += 40) for (let z = 200; z < t.depth - 200; z += 40) if (dist({ x, z }, mid) < dist(p, mid) && level({ x, z })) p = { x, z };
     const shooter = w.spawnUnit(0, 'infantry', p);
     const rider = w.spawnUnit(1, 'infantry', nav.nearestPassable({ x: p.x + 60, z: p.z }, 30) ?? { x: p.x + 60, z: p.z });
     rider.behavior = 'advance';

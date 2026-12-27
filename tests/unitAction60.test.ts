@@ -228,7 +228,8 @@ describe('6.0 unitAction: fight', () => {
     run(f, 6);
     const foe = squad(f, 1, 'mg', at(f, 40));
     squad(f, 0, 'infantry', at(f, -60));
-    run(f, 60, () => m.lastFiredAt > 0);
+    // (the squad in front must not drive him off before the mortar is set up)
+    run(f, 60, () => m.lastFiredAt > 0, () => { foe.hp = foe.def.maxHp; foe.morale = 100; });
     expect(m.act6?.p.by).toBe('fight.gun');
     expect(m.lastFiredAt).toBeGreaterThan(0);
     expect(inArea(m.pos, m.order6!.area)).toBe(false);

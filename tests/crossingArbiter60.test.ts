@@ -295,9 +295,9 @@ describe('the storm\'s row', () => {
   afterEach(() => { STORM.of = null; });
 
   it('60 squads of a storm staged spread, fewer at the deck, no slower', () => {
-    // (6.0, four ring roads round each capital: the rivers of this map lie elsewhere. A deck of 67 m far from every capital; of twelve such decks
-    // the row pays in full at six, among them this one: 14 squads at the deck without it, 10 with it, the last across after 152 s against 155 s)
-    const at = { x: 1334, z: 576 };
+    // (A deck of 69 m far from every capital. The row does not pay at every deck: squads whose places lie across broken ground come in from the side.
+    // Here 12 squads stand at the deck without it, 10 with it, and the last is across after 122 s against 190 s.)
+    const at = { x: 2188, z: 1094 };
     const off = storm(false, 60, at);
     const on = storm(true, 60, at);
     process.stdout.write(`STORM GATE 60: off crowd ${off.crowd}, last across ${off.lastAcross.toFixed(0)} s | on crowd ${on.crowd}, last across ${on.lastAcross.toFixed(0)} s, staged max ${on.staged}, closest ${on.minStagedGap.toFixed(1)} m\n`);

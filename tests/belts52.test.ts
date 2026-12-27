@@ -31,8 +31,8 @@ const cut = (): boolean => false;
 
 interface Scene { readonly m: Match; readonly w: World; readonly bays: Fort[]; readonly facing: number; readonly mid: V2 }
 
-// (map 3: 6.0 the capitals' four ring roads left map 7 without such a stretch in reach of the capital's works)
-const newMatch = (): Match => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
+// (map 2: maps differ in whether such a stretch lies in reach of the capital's works)
+const newMatch = (): Match => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 2, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
 /** One map for all tests (making it is what costs time); `scene` empties it each time. */
 let shared: Match | null = null;
 let ground: { mid: V2; facing: number } | null = null;

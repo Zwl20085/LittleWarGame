@@ -61,8 +61,9 @@ describe('3.0.1 full auto: a hands-off player', () => {
     // Seed 3 bought its first item 18 s before its alert, so any change to the fighting could flip it. Over seeds 1-20 the
     // player researches in 10 of 20 games with the 5.1 shared trench bays and in 10 of 20 without (seed 3 loses it, 19 gains it).
     // 6.0, four ring roads: seeds 1-8, 7 of 16 sides research before them and 6 with them, the income of all 1.8 % less. Seed 8's player begins with 17 places
-    // (21 before) and has the price together some seconds after the 20 min (1039 s before). Seed 5's: no alert, 957 s before and 920 s now.
-    const m = makeMatch(data, 5);
+    // (21 before) and has the price together some seconds after the 20 min (1039 s before).
+    // On the eroded ground the player researches in 3 of 6 games (seeds 5, 6, 8, 10, 11, 12); seed 6's: no alert.
+    const m = makeMatch(data, 6);
     const f = m.world.factions[0];
     const engineers = (seen: Watch): boolean => seen.jobs > 0 || seen.reasons.size > 0;
     const seen = run(m, 20 * 60, [], undefined, (s) => researched(f) && engineers(s) && s.autoDirs.size >= 2);
