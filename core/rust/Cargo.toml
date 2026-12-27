@@ -1,0 +1,25 @@
+[package]
+name = "lw_sim"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+count = []
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+debug = false
+codegen-units = 16
+
+[profile.dev]
+debug = "line-tables-only"
+opt-level = 1
+panic = "abort"
+
+[profile.perf]
+inherits = "release"
+debug = "line-tables-only"
