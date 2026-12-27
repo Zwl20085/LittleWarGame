@@ -104,6 +104,26 @@ describe('a tank before a battle group', () => {
   const all = (...gs: BattleGroup[]): void => { w.spatial.rebuild(w.aliveUnits); w.factions[0].groups = { ...w.factions[0].groups, list: gs } as never; dealTanks(w, 0, gs); };
   const other = (id: number, us: Unit[], purpose: UnitPurpose): BattleGroup => { const g = asGroup(us, purpose); g.id = id; for (const u of us) u.order6!.groupId = id; return g; };
 
+  it('a tank that has gone to a place against a tank leaves it when the player tells it to march', () => {
+    clear(f);
+    const foot = [0, 1, 2, 3].map((i) => squad(f, 0, 'infantry', at(f, 0, i * 30 - 45)));
+    const mine = squad(f, 0, 'medium_tank', at(f, -130));
+    tankAt(110).ammo = 0;
+    const g = asGroup([mine], 'hold');
+    const h = other(78, foot, 'hold');
+    all(g, h);
+    expect(namedFor(w, mine)).not.toBeNull();
+    run(f, 20, () => mine.act6?.p.by === 'fight.tankGun', () => all(g, h));
+    expect(mine.act6?.p.by).toBe('fight.tankGun');
+    const from = { ...mine.pos };
+    const far = at(f, -330);
+    Object.assign(g.task!, { byPlayer: true, area: { a: far, b: far, depthM: 60 } });
+    mine.order6 = { ...mine.order6!, purpose: 'move', area: { a: far, b: far, depthM: 60 }, revision: mine.order6!.revision + 1 };
+    run(f, 20, () => false, () => all(g, h));
+    expect(mine.act6?.p.by).not.toBe('fight.tankGun');
+    expect(Math.hypot(mine.pos.x - from.x, mine.pos.z - from.z)).toBeGreaterThan(40);
+  });
+
   it('a gun goes for one tank and stays with it; each tank gets a gun before one gets a second', () => {
     clear(f);
     const us = [0, 1, 2, 3].map((i) => squad(f, 0, 'infantry', at(f, 0, i * 30 - 45)));

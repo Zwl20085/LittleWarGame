@@ -86,6 +86,20 @@ describe('crews that stay on the gun (crewHold.ts)', () => {
     expect(betterSpot(w, gun)).toBeNull();
   });
 
+  it('moved to another seat it looks for a place there too, though the enemy has not moved', () => {
+    const { w, gun } = scene('mg', 'infantry', 120);
+    wall(w, 60, 692, 900);
+    gun.setup = 'set';
+    betterSpot(w, gun);
+    later(w, CREW_HOLD.blindS + 1);
+    expect(betterSpot(w, gun)).not.toBeNull();
+    later(w, CREW_HOLD.spotMaxS + 1);
+    expect(betterSpot(w, gun)).toBeNull(); // (from the same seat: it has been to the best place there is)
+    gun.pos.z += 20;
+    later(w, CREW_HOLD.spotEveryS + 1);
+    expect(betterSpot(w, gun)).not.toBeNull();
+  });
+
   it('a few shells do not take a firing crew off its gun, a barrage does', () => {
     const { w, gun } = scene('mg', 'infantry', 120);
     gun.setup = 'set';

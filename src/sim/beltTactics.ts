@@ -63,7 +63,7 @@ interface Turn { dest: V2; until: number }
 const turns = new WeakMap<Unit, Turn>();
 const tried = new WeakMap<Unit, number>();
 
-/** Tank hook (tacticsUnit): in a casemate's arc it drives round to the blind side. True while it does. */
+/** In a casemate's arc it drives round to the blind side. True while it does. */
 export function roundCasemate(world: World, u: Unit): boolean {
   if (!LADDER_AB.on || !isTank(u)) return false;
   const go = turns.get(u);

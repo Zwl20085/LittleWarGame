@@ -114,7 +114,9 @@ export interface ExecView {
   /** A place inside the area that is not its own yet, to be stood on until it is: a command post, a town (optional: none). */
   prize?(owner: number, area: Area): { pos: V2; r: number } | null;
   /** Every known enemy standing ON the area, in a fixed order (optional: unknown; the nearest one is then asked for). */
-  enemiesOn?(owner: number, area: Area): V2[];
+  enemiesOn?(owner: number, area: Area): (V2 & { id?: number })[];
+  /** Where that enemy is known to stand; 'dead'; null: out of sight (optional: out of sight). */
+  whereIs?(owner: number, id: number): V2 | 'dead' | null;
   /** Places on the area (within its depth) that are not its own and that nobody defends, in a fixed order (optional: none). With `defended`, those somebody defends as well. */
   prizes?(owner: number, area: Area, defended?: boolean): { pos: V2; r: number; /** Far ground to be looked at: a light tank's, when the group has one. */ fast?: boolean }[];
   /** A raid's target in the area still stands: a depot, a railway, a convoy not yet destroyed (optional: no). */
@@ -233,6 +235,8 @@ export interface GroupExec {
   committed?: boolean;
   /** LANE CLEAR: an assault seat whose own lane holds no enemy any more goes for the nearest enemy still on the objective (by member id); the other seats keep theirs. */
   aims?: Record<number, V2>;
+  /** In a sweep: whom each of them goes for (his id). */
+  aimFoe?: Record<number, number>;
   hunt?: V2 | null;
   /** Who has gone into the circle of a post on the group's ground because the enemy stands in it. */
   guards?: Record<number, { pos: V2; r: number }>;
@@ -1140,7 +1144,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       const nearer = !!n && (!x.ground || (!!x.start && dist(x.start, mid(n)) + x.ground.depthM < dist(x.start, mid(x.ground))));
       if (cleared || nearer) {
         x.ground = n;
-        if (!through && !x.sweep) { x.aims = {}; x.stuckD = null; }
+        if (!through && !x.sweep) { x.aims = {}; x.aimFoe = {}; x.stuckD = null; }
         layBase(view, g, task, x, centreOf(assaultIds.map((id) => view.member(id)).filter((m): m is Member => !!m)));
         x.baseLaid = true;
         fresh = true; // (the ground changed: headway is counted anew, unless it goes through)
@@ -1229,9 +1233,13 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
       const at = (p: V2, q: V2): boolean => dist(p, q) <= GROUP_EXEC.areaMinM;
       // (AN AIM STANDS UNTIL SOMEBODY HAS BEEN THERE: an enemy lost from sight on the way is looked for where he was last seen. He came and went from sight
       // every second, and with every second the squad had another goal)
-      for (const k of Object.keys(aims)) {
-        const p = view.member(Number(k))?.pos;
-        if (!assaultIds.includes(Number(k)) || !p || (at(p, aims[Number(k)]) && !foes.some((f) => at(f, aims[Number(k)])))) { delete aims[Number(k)]; fresh = true; }
+      // (one who is dead, or is seen somewhere else, is not looked for there; nor is one whom the squad cannot get to)
+      const aimFoe = (x.aimFoe ??= {});
+      for (const k of Object.keys(aims).map(Number)) {
+        const m = view.member(k);
+        const foe = aimFoe[k] === undefined ? null : view.whereIs?.(g.owner, aimFoe[k]) ?? null;
+        const gone = foe === 'dead' || (foe !== null && !at(foe, aims[k]));
+        if (!assaultIds.includes(k) || !m || (foe === null && m.gaveUp) || gone || (at(m.pos, aims[k]) && !foes.some((f) => at(f, aims[k])))) { delete aims[k]; delete aimFoe[k]; fresh = true; }
       }
       for (const id of assaultIds) {
         const m = view.member(id);
@@ -1241,7 +1249,8 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
         if (free.length === 0 && foes.length > 0) free.push(...foes);
         if (free.length === 0) break;
         const f = free.reduce((best, q) => (dist(q, m.pos) < dist(best, m.pos) ? q : best));
-        aims[id] = { ...f };
+        aims[id] = { x: f.x, z: f.z };
+        if (f.id !== undefined) aimFoe[id] = f.id;
         fresh = true;
       }
     } else if (view.enemyNearest && !through) {
@@ -1530,7 +1539,11 @@ export function worldView(world: World): ExecView {
     enemiesOn(owner, area) {
       const out: { id: number; p: V2 }[] = [];
       for (const u of world.aliveUnits) if (u.hp > 0 && world.hostile[owner]?.[u.owner] && inArea(u.pos, area) && world.knows(owner, u)) out.push({ id: u.id, p: { x: u.pos.x, z: u.pos.z } });
-      return out.sort((p, q) => p.id - q.id).map((o) => o.p);
+      return out.sort((p, q) => p.id - q.id).map((o) => ({ ...o.p, id: o.id }));
+    },
+    whereIs(owner, id) {
+      const u = world.unitAlive(id);
+      return !u || u.hp <= 0 ? 'dead' : world.knows(owner, u) ? { x: u.pos.x, z: u.pos.z } : null;
     },
     // (a hostile capital first, then the places; the nearest to the middle of the area)
     prize(owner, area) {

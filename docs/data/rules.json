@@ -274,7 +274,7 @@
     "fronts_initial": 3,
     "commander_respawn_seconds": 90,
     "insist_window_s": 30,
-    "auto_resume_comment": "3.0.1 auto HQ (Faction.autoCommand, directive.chooseDirective): the doctrine AI picks the player's directive while no manual directive is in force; a manual directive other than advance pauses it for auto_resume_s after it was given.",
+    "auto_resume_comment": "3.0.1 auto HQ (Faction.autoCommand, groups/stance.ts): the HQ chooses the stance itself while no manual directive is in force; a manual directive other than advance pauses it for auto_resume_s after it was given.",
     "auto_resume_s": 600,
     "capital_line_works": {"trench": 2, "pillbox": 2}
   },

@@ -97,6 +97,8 @@ const tankGun: Proposer = {
   propose: (c) => {
     const { world, u } = c;
     if ((u.def.id !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
+    // (THE ORDER FIRST: a tank on its way does not stop for a duel of its own, and nothing with an order of the player is held back from its ground)
+    if ((c.passing && isTank(u)) || (!c.inside && groupOf(world, u)?.task?.byPlayer)) { if (c.act) c.act.gunFor = undefined; return null; }
     const had = c.act?.gunFor === undefined ? null : world.unitAlive(c.act.gunFor);
     // (nobody named it, but a tank has it under his gun on its march: it takes a place against him instead of driving on past him)
     const t = had && keepsGunPlace(world, u, had) ? had : namedFor(world, u) ?? (u.def.id === 'at_gun' && c.passing ? c.sn.tank : null);

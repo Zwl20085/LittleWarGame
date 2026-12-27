@@ -1309,7 +1309,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     posts: line0.map((x) => ({ stretch: x.id, at: postOf(x, groundOf(x)) })),
     away: (p) => dist(p, now0 ?? mass),
     post: now0 && line0.some((x) => servesAt(x, now0)) ? now0 : null,
-    onWay: !!now0 && fit.some((g) => g.state !== 'cut' && m.posts?.[g.id] && dist(m.posts[g.id], now0) <= FORCE.sameAreaM && dist(g.centre, now0) > FORCE.reservePostM),
+    onWay: !!now0 && fit.some((g) => inHand(g) && g.state !== 'cut' && g.state !== 'blocked' && m.posts?.[g.id] && dist(m.posts[g.id], now0) <= FORCE.sameAreaM && dist(g.centre, now0) > FORCE.reservePostM),
     sent: m.sent ?? {},
     units: BODY_UNITS,
     most: outMost + slack,

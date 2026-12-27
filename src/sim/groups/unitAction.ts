@@ -175,7 +175,7 @@ export function thinkUnit6(world: World, u: Unit): void {
   }
   const mine: Ctx = { ...c, act };
   if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2 && keepsPlace(mine)) act.postFor = c.task!.revision;
-  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; act.bound = undefined; }
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; act.bound = undefined; act.gunFor = undefined; }
   if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; act.bound = undefined; }
   const next = choose(mine, act);
   if (next !== act.p) {

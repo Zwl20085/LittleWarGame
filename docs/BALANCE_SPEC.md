@@ -107,7 +107,6 @@ scoreL = max(0, (forecastDemand - L) / max(forecastDemand,1))
 | 城 city P/M | 50 / 95 | **22.5 / 42.75** |
 | 点 point P/M | 15 / 12 | **6.75 / 5.4** |
 | `tempo_damage_multiplier` | 1.3 | **1.8** |
-| `morale.auto_retreat_hp_ratio` | 0.30 | **0.20** |
 
 依据（3 种子 × 40 分钟，见 [BALANCE_LAB.md](./archive/BALANCE_LAB.md) §5）：旧值下约 17 分钟后人口上限成为约束、库存堆到上限的 ~90%（"永远满编、资源无意义"）；新值下资源是 88% 时间的约束、平均满员度 0.71、库存 ≈1 分钟支出、损耗率 +31%。
 

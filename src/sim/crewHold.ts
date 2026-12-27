@@ -45,11 +45,11 @@ export const CREW_HOLD = {
 } as const;
 
 const holders: ReadonlySet<string> = new Set(['mg', 'at_gun']);
-interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** Where the nearest enemy was when it last looked for a place: no other is looked for on his account while he is there. */ foeAt: V2 | null; }
+interface Gun { targetAt: number; triedAt: number; blindSince: number; spot: V2 | null; spotUntil: number; /** Where the nearest enemy was when it last looked for a place: no other is looked for on his account while he is there and the gun stands where it stood then, or at the place it found. */ foeAt: V2 | null; from: V2[]; }
 const guns = new WeakMap<Unit, Gun>();
 const gunOf = (u: Unit): Gun => {
   let g = guns.get(u);
-  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, foeAt: null }));
+  if (!g) guns.set(u, (g = { targetAt: -Infinity, triedAt: -Infinity, blindSince: -1, spot: null, spotUntil: 0, foeAt: null, from: [] }));
   return g;
 };
 
@@ -115,7 +115,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
   const range = u.primary?.range ?? 0;
   const near = foes(world, u, range * CREW_HOLD.nearK).slice(0, CREW_HOLD.spotFoes);
   if (near.length === 0) return null;
-  if (g.foeAt && dist(g.foeAt, near[0].pos) < CREW_HOLD.spotFoeM) return null; // (it has been to the best place there is for him)
+  if (g.foeAt && dist(g.foeAt, near[0].pos) < CREW_HOLD.spotFoeM && g.from.some((p) => dist(p, u.pos) < CREW_HOLD.spotFoeM / 2)) return null; // (it has been to the best place there is for him)
   const closest = Math.min(dist(near[0].pos, u.pos), range * CREW_HOLD.spotMinK);
   const nav = world.navFor(u);
   const eye = muzzleHeight(u);
@@ -134,7 +134,7 @@ export function betterSpot(world: World, u: Unit): V2 | null {
     }
     if (score > 0 && score - r / 60 > bs) { bs = score - r / 60; best = p; }
   }
-  if (best) { g.foeAt = { x: near[0].pos.x, z: near[0].pos.z }; g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
+  if (best) { g.foeAt = { x: near[0].pos.x, z: near[0].pos.z }; g.from = [{ x: u.pos.x, z: u.pos.z }, best]; g.spot = best; g.spotUntil = world.time + CREW_HOLD.spotMaxS; }
   return best;
 }
 

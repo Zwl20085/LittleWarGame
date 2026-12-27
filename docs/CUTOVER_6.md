@@ -24,7 +24,7 @@
 | 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替。多个群一起后撤由 `handOver.ts` 安排：隔一个走一个，每次一段（400 米），走的站稳后留守的才走，越过他们再走一段 | 有 | `handOver.ts` |
 | 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有。换防：接替的群在地段上站稳后，原来的群才离开；被迂回、受阻、打残或被切断的不等 | 部分 | 兵力计划、`handOver.ts` |
 | 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 有 | `groups/groupCommanders.ts` |
-| 13 | 总部的态势与方针 | `command.assessMood`、`directive.chooseDirective`、`doctrineai` | 计划每次思考把 `finishTarget`、`aggression`、`need`、首都警报（有无、方向、敌方价值）写进 `f.command`，旧读者照常读。总方针由总部自己选，四种学说作用于计划与经济：见第 8 节 | 有 | 兵力计划、`doctrineInput.ts` |
+| 13 | 总部的态势与方针 | `command.assessMood`、`directive.chooseDirective`、`doctrineai`（均已删除） | 计划每次思考把 `aggression`、`need`、首都警报（有无、方向、敌方价值）写进 `f.command`，旧读者照常读。攻守立场由 `stance.ts` 选，战术模板的参数作用于计划与经济：见第 8 节 | 有 | 兵力计划、`stance.ts`、`template.ts` |
 | 14 | 反击 | `defence.thinkReserves`、`theatre.counterStrike` | 预备队胜过突入之敌时向它进攻 | 有 | 兵力计划 |
 | 15 | 玩家的进攻箭头 | `drawnAxis.stepAxisTasks` | `playerOrders`：尾部附近的群沿箭头进攻，按等级决定归属 | 有 | 玩家命令 |
 | 16 | 玩家画的防线 | `drawnLines.planDrawnLines` | 修：第 5 节。守：`playerOrders` 让附近的步兵群各守一段 | 有 | `groupWorks.ts`、玩家命令 |
@@ -221,9 +221,9 @@
 - 玩家关掉自动统帅而自己没有下方针时，`f.directive` 改为最后的立场：否则突破或告急那一刻写下的“防守”会一直领着计划。
 - 投资和袭扰读 `leading`，不读名字，所以改名不会反过来改变行动。
 
-- 经济：投资意愿、生产配比、上限、升级次序原来就直接读学说，不变；方针变为防守或收缩时投资停止。
+- 经济：投资意愿、生产配比、上限、升级次序原来就直接读这一方的参数（现在是模板），不变；方针变为防守或收缩时投资停止。
 - 袭扰：`raid_targets` 是袭扰群各类目标的权重（0 为不去）；间隔没有了，方针也不召回它。
 - 收缩：`contractLine.ts` 把现有防线朝首都等形缩短，直到能作战的群并排站得满、预备队仍留得出，不近于首都 600 米。只在开始收缩时定一次；连预备队也填进去仍守不满时才再缩。不考虑新防线是否靠河。
-- 玩家一方：玩家的方针始终有效。只有 `autoCommand` 打开、且没有生效的手动方针时，才按他抽到的学说行动。
+- 玩家一方：玩家的方针始终有效。只有 `autoCommand` 打开、且没有生效的手动方针时，才按他的战术模板行动。
 - 没有对应的：占领分遣队的多少（计划按群数派）、哨位间距、方面军密度、指挥官性格；这些条目已从 `rules.json` 删除。受伤后撤的血量（`retreat_hp`）照旧，由单位层读取。
 - “孤立的敌军”在敌方据点上找。

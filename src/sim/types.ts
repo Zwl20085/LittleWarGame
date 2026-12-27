@@ -402,7 +402,7 @@ export interface Faction {
   musterGates?: MusterGateState;
   /** The player's own orders that have not started; `placeId` = queued at a chosen place (2.2). */
   manualQueue: { id: number; unitId: string; placeId?: string; why?: { k: Why; for?: string } }[];
-  /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: directive.chooseDirective). */
+  /** 2.2: the supreme HQ's universal directive (player: `setDirective`; AI: groups/stance.ts). */
   directive: Directive;
   /** 6.0 battle groups: whether the side's own HQ attacks at all (groups/stance.ts); `directive` then is the name of what the plan does (groups/directiveName.ts). */
   stance?: Directive;
