@@ -1,5 +1,6 @@
 import { homeGrowM, startPlacesM } from './capitalSize';
-import { initPacts, pactSecond, tallyDead } from './pacts';
+import { tallyDead, tallySecond } from './armyWorth';
+import { initPacts, pactSecond } from './pacts';
 import { COMMAND_TICKS, commandPart, lookCommand, orderCommand } from './groups/command6';
 import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
@@ -437,6 +438,7 @@ export function step(match: Match): void {
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
+  if (world.tick % hz === 0) tallySecond(world); // 6.0: what each side can guess of the armies it does not see (armyWorth.ts)
   if (world.pacts && world.tick % hz === 0) pactSecond(match); // 6.0: who is whose enemy (pacts.ts), before anybody thinks
   // City + front AI at their own cadence.
   for (const f of world.factions) {
@@ -497,7 +499,7 @@ export function step(match: Match): void {
   for (const apply of world.deferred) apply();
   world.deferred.length = 0;
   updateProjectiles(world);
-  if (world.pacts) tallyDead(world);
+  tallyDead(world);
   world.removeDead();
   if (world.tick % hz === 0) {
     economySecond(match);

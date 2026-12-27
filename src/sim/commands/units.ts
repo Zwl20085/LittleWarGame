@@ -1,3 +1,4 @@
+import { endSentBack } from '../groups/unitContext';
 import type { Command, CommandOutcome } from '../commands';
 import { TOW } from '../tow';
 import type { Match } from '../sim';
@@ -43,6 +44,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       u.manual = null;
       u.queue = [];
       u.behavior = 'advance';
+      endSentBack(u);
     }
     return OK;
   }
@@ -87,6 +89,7 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   for (const u of units) {
     playerTakes(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
+    u.queue = []; // (as every order that is not told to wait its turn)
     u.thinkAt = 0;
   }
   return OK;

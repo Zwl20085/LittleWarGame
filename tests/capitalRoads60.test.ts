@@ -11,6 +11,7 @@ import { segDist } from '../src/sim/roadnet';
 import { createMatch } from '../src/sim/sim';
 import { Ground, Terrain } from '../src/sim/terrain';
 import { dist, type V2 } from '../src/sim/vec';
+import { freshMaps } from './mapCache/store';
 
 /** 6.0 ring roads and avenues of the capitals (capitalRoads.ts), the thinner town between them (capitalTown.ts). */
 
@@ -158,9 +159,9 @@ describe('6.0 roads round the capitals', () => {
   });
 
   it('the same seed gives the same capital', () => {
-    const again = generateMap({ seed: 7, factions: 4, size: 'medium' });
+    const again = freshMaps(() => generateMap({ seed: 7, factions: 4, size: 'medium' }));
     expect(again.roads).toEqual(maps[2].roads);
     expect(again.cities).toEqual(maps[2].cities);
-    expect(new Terrain(again).buildings).toEqual(terrains.get(maps[2].id)!.buildings);
+    expect(freshMaps(() => new Terrain(again)).buildings).toEqual(terrains.get(maps[2].id)!.buildings);
   });
 });

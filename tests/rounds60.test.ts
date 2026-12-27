@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { lookAround } from './fixtures/known';
 import { ARMOUR_FACING_AB, dangersTo } from '../src/sim/armourFacing';
 import { closeDefence, stepAssault, throwScale } from '../src/sim/closeAssault';
 import { updateWeapons } from '../src/sim/combat';
@@ -314,6 +315,7 @@ describe('rocket launchers', () => {
     expect(give()).toBe(3);
     for (let i = 0; i < 3; i++) put('medium_tank', 100, i * 10, 1);
     known();
+    lookAround(w, w.factions[0]);
     expect(give()).toBe(4);
     const c = us.find((u) => u.launcher)!;
     c.hp = c.def.maxHp * 0.2;

@@ -629,7 +629,7 @@ the HQ's artillery group, the other has not, and the reverse (`FIRE_LAB.sides`);
   counter-battery was refused as unseen 65 to 460 times a run. It has no eyes before recon aircraft exist.
 - **Nor would eyes alone make them pay.** With a perfect observer (`FIRE_LAB.eyes`, 8 seeds, one side) counter-battery fired 58 rounds a run and the
   enemy lost no more howitzers for it (+0.6 +-1.3).
-- `FIRE_AB.hq` stays **off**. The forward battery (`fireCounter.ts`) is not developed further.
+- The old standing group (`FIRE_AB.hq`) is gone; its button turns the plan's own fires on and off (`FireBoard.auto`).
 
 **Its successor is the artillery battle group** (`groups/groupFires.ts`): each artillery group is one battery and
 supports one other group (`GroupTask.supports`). Preparation on that group's objective from `ready` until its `go`; defensive fire before the
@@ -640,7 +640,7 @@ ground it holds; counter-battery for the side; the player's barrage as before. T
 
 ### 5.10 As built
 
-**Shipped: the player's barrage (tool M). Built but OFF (`FIRE_AB.hq`): the standing group and everything the HQ opens by itself.**
+**Shipped: the player's barrage (tool M). What the HQ opens by itself is `groups/groupFires.ts` now (Stage F).**
 Reason, lab 2026-12-24 after the artillery retune (8 seeds, `FIRE_AB` with `hq` on against off): `axis-prepared` 64.3 +-2.8 % of kills by
 mortars and howitzers against 60.4 +-3.0, but with 7 missions and 9 rounds a run: they neither harm nor help, they hardly fire. No
 preparation opened (once the body is gathered no mass is known on its way), counter-battery is refused as out of range about 200 times a

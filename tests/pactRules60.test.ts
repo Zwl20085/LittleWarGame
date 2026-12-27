@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import {
-  armyGuess, createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, pairKey, proposals, refuse, sidesOut, spares, toWar,
-  type DiplomacyRules, type PactState, type PactTally,
+  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, pairKey, proposals, refuse, sidesOut, spares, toWar,
+  type DiplomacyRules, type PactState,
 } from '../src/sim/pactRules';
+import { armyGuess, type ArmyTally } from '../src/sim/armyWorth';
 import { Rng } from '../src/sim/rng';
 
 /** 6.0 pacts: the balance of power that makes and ends them, and the hard limit on how often (docs/V6_DESIGN.md §10). */
@@ -66,7 +67,7 @@ describe('why a pact is made', () => {
 });
 
 describe('what army another side can have', () => {
-  const t: PactTally = { start: [100, 100, 100], means: [1000, 1000, 2000], dead: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] };
+  const t: ArmyTally = { start: [100, 100, 100], means: [1000, 1000, 2000], dead: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] };
   it('what his means allow at our own share of ours, less the dead we know of, never less than what we see', () => {
     // we made 400 of 1000: he can have made 800 of 2000
     expect(armyGuess(t, { sides: [0], standing: 500, worth: 500 }, 2, 0, 0)).toBeCloseTo(900);

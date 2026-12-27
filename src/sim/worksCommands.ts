@@ -1,3 +1,4 @@
+import { groundSeenBy } from './frontline';
 import { orderSite } from './groups/groupWorks';
 import type { Command, CommandFail, CommandOutcome } from './commands';
 import { startZone, upgradeZone, zoneById, type ZoneFail } from './econZones';
@@ -36,8 +37,8 @@ export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOu
   switch (c.type) {
     case 'buildZone': {
       if (!finite(c.pos)) return fail('BAD_VALUE');
-      // Own or neutral ground only (the sim's ground-control field).
-      const o = match.front.ownerAt(c.pos);
+      // Own or neutral ground only (by the field he sees).
+      const o = groundSeenBy(match, f.id).ownerAt(c.pos);
       if (o >= 0 && o !== f.id) return fail('BAD_SITE');
       const r = startZone(w, f, c.pos);
       if (typeof r === 'string') return zoneFail(r);
@@ -67,7 +68,7 @@ export function applyWorks(match: Match, f: Faction, c: WorksCommand): CommandOu
     }
     case 'layMines': {
       if (!finite(c.pos) || !Number.isFinite(c.facing) || !tierRules(w)) return fail('BAD_VALUE');
-      const o = match.front.ownerAt(c.pos);
+      const o = groundSeenBy(match, f.id).ownerAt(c.pos);
       if (o >= 0 && o !== f.id) return fail('BAD_SITE');
       const m = tierRules(w)!.minefield;
       if (f.p < m.cost_p) return fail('INSUFFICIENT_P');

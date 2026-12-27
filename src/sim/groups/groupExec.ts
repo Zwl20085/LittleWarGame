@@ -508,6 +508,21 @@ function legDir(task: GroupTask, x: GroupExec): number {
 }
 
 /**
+ * An area whose middle lies where nobody can gather round it is moved, as it is, to the nearest ground where one can (`view.ground`; as the assembly is): before
+ * a ground at the map's edge a base, or the reserve's place behind a line that runs along it, lay beyond the map, and no crew ever came to its seat.
+ * `farM`: so far off its middle may lie.
+ */
+function laid(view: ExecView, area: Area, farM = 0): Area {
+  const c = mid(area);
+  const on = view.ground?.(c) ?? c;
+  const d = dist(on, c);
+  if (d <= farM) return area;
+  const k = 1 - farM / d; // (as far as that and no farther: a line that wavers at the edge sends nobody a whole step to and fro)
+  const by = (p: V2): V2 => ({ x: p.x + (on.x - c.x) * k, z: p.z + (on.z - c.z) * k });
+  return { ...area, a: by(area.a), b: by(area.b) };
+}
+
+/**
  * The base of fire (weapons only): a shallow strip whose rear edge is within the share of its shortest range of the
  * ground the assault goes for, and never ahead of the lanes: with `lanes` (the assault's centre) it lies at least a
  * seat's depth behind them. It follows by events: the ground changes, or the lanes have passed its reach.
@@ -530,7 +545,7 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
     const s0 = stretchOf(t, task.facing);
     let best = 0;
     for (let o = off; o - near >= GROUP_EXEC.areaMinM; o -= GROUP_EXEC.areaMinM / 2) {
-      const strip = back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM);
+      const strip = laid(view, back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM));
       const n = seats.filter((q) => sighted(view, x, task, q.id, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)))).length;
       if (n > best) { best = n; off = o; }
       if (n === seats.length) break;
@@ -538,7 +553,7 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
   }
   // (a group that only pins stays out of the enemy's ground)
   if (task.kind === 'pin') off = Math.max(off, t.depthM);
-  x.base = back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM);
+  x.base = laid(view, back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM));
 }
 
 /** The shortest direct range in the base of fire (0: nobody in it). */
@@ -639,6 +654,8 @@ function issue(view: ExecView, g: BattleGroup, x: GroupExec, cause = 'event'): v
       else if (x.stay) delete x.stay[id];
     }
     const want = areaFor(seat, task, x, reach, x.aims?.[id], x.detach?.[id] ?? x.guards?.[id], x.stay?.[id], x.look?.id === id ? x.look.at : undefined);
+    // (a seat of a line along the edge may lie near it; one beyond it is off by more than an area's depth)
+    want.area = laid(view, want.area, GROUP_EXEC.areaMaxM);
     const old = view.order(id);
     // (the width a squad deploys and digs over: its lane of the line it holds)
     const wide = seat.kind === 'squad' && want.purpose === 'hold' && (want.role === 'line' || want.role === 'depth') && lengthOf(want.area) >= 1 ? Math.round(lengthOf(want.area)) : undefined;
@@ -661,13 +678,16 @@ function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[]
   const pts: V2[] = [];
   // (every stretch of the way is asked for its river crossing: a way given by the order keeps its staging points)
   const way: V2[] = [from];
-  for (const p of [...via, to]) { const c = view.crossing(way[way.length - 1], p); if (c) way.push(c.near, c.far); way.push(p); }
+  const fords: V2[] = [];
+  for (const p of [...via, to]) { const c = view.crossing(way[way.length - 1], p); if (c) { way.push(c.near, c.far); fords.push(c.near, c.far); } way.push(p); }
   for (let i = 1; i < way.length; i++) {
     const d = dist(way[i - 1], way[i]);
     const n = Math.max(1, Math.ceil(d / GROUP_EXEC.legM));
     for (let k = 1; k <= n; k++) pts.push({ x: way[i - 1].x + ((way[i].x - way[i - 1].x) * k) / n, z: way[i - 1].z + ((way[i].z - way[i - 1].z) * k) / n });
   }
-  return pts;
+  // (a place nobody can gather round, beyond the edge of the map or on a cliff, is never reached, and the march stood before it for the rest of the war: the
+  // base of an attack along the edge lay 260 m outside. The two points of a crossing stay where they are: moved, they could come to lie on the wrong bank)
+  return view.ground ? pts.map((p) => (fords.some((q) => dist(p, q) < 1) ? p : view.ground!(p))) : pts;
 }
 
 /** The way home of a raid: the points it came by, those it has passed, backwards. */
@@ -772,7 +792,7 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     // entry first, not straight across; points it has passed already are left out, so a new revision does not send it back)
     let via: V2[] = [];
     if (!x.assembly && task.axis && task.axis.length >= 2) {
-      via = task.axis.filter((p, i) => i < task.axis!.length - 1 || dist(p, to) > GROUP_EXEC.legR).map((p) => ({ ...p }));
+      via = task.axis.filter((p, i) => i < task.axis!.length - 1 || dist(p, to) > GROUP_EXEC.legR).map((p) => ({ ...(view.ground?.(p) ?? p) })); // (as the legs are laid, or none of them is known as passed)
       // (passed: as for the way of an attack, on the stretch beyond the point and within a strip of the axis; or marched past on this task)
       if (keep && old!.phase === 'march' && old!.legs.length > 0) { const done = new Set(old!.legs.slice(0, old!.leg).map((q) => `${Math.round(q.x)},${Math.round(q.z)}`)); while (via.length > 0 && done.has(`${Math.round(via[0].x)},${Math.round(via[0].z)}`)) via.shift(); }
       for (let i = via.length - 1; i >= 0; i--) if (offStretch(centre, { a: via[i], b: via[i + 1] ?? to, depthM: 0 }) <= GROUP_EXEC.areaMaxM) { via = via.slice(i + 1); break; }
@@ -1005,7 +1025,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   const told = EXEC_RULES.baseStands && baseMs.length > 0 && baseMs.every((m) => m.set !== undefined);
   // (a weapon driven to ground has given up for this: the attack is not held for it)
   const stands = (m: Member): boolean => m.set === true || m.stuck;
-  const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3); };
+  const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laid(view, laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3), GROUP_EXEC.areaMaxM); }; // (as issue() orders it)
   const ahead = x.phase === 'gather' && basesFirst(task) && told && !!view.lookout;
   if (x.phase === 'assault' || ahead) for (const m of baseMs) if (m.reach === true && !x.acted?.[m.id]) (x.acted ??= {})[m.id] = true;
   // BY REACH: it stands and reaches a known enemy, or stands on its seat of the strip, or has given up.

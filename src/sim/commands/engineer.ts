@@ -1,3 +1,5 @@
+import { endSentBack } from '../groups/unitContext';
+import { groundSeenBy } from '../frontline';
 import type { World } from '../world';
 import { playerTakes } from '../worksHold';
 import type { Command, CommandFail, CommandOutcome } from '../commands';
@@ -9,7 +11,7 @@ import { OK, fail, finiteV2, validUnitIds } from './shared';
 
 /** The engineers the player named for an errand are the player's from now: their mission or works job is told at once (unitIntent.playerTakes). */
 function named(w: World, owner: number, ids: readonly number[] | undefined): void {
-  for (const id of ids ?? []) { const u = w.unitAlive(id); if (u && u.owner === owner && u.def.id === 'engineer') playerTakes(u); }
+  for (const id of ids ?? []) { const u = w.unitAlive(id); if (u && u.owner === owner && u.def.id === 'engineer') { playerTakes(u); endSentBack(u); } }
 }
 
 type EngineerCommand = Extract<Command, { type: 'prepareDemolition' | 'blowBridge' | 'cancelDemolition' | 'buildPontoon' | 'cancelPontoon' }>;
@@ -30,7 +32,7 @@ const PONTOON_FAIL: Record<PontoonFail, CommandFail> = {
  */
 export function applyEngineer(match: Match, f: Faction, c: EngineerCommand): CommandOutcome {
   const w = match.world;
-  const ownerAt = (p: { x: number; z: number }): number => match.front.ownerAt(p);
+  const ownerAt = (p: { x: number; z: number }): number => groundSeenBy(match, f.id).ownerAt(p);
   switch (c.type) {
     case 'prepareDemolition': {
       if (!Number.isInteger(c.site) || (c.unitIds !== undefined && !validUnitIds(c.unitIds)) || (c.blow !== undefined && typeof c.blow !== 'boolean')) return fail('BAD_VALUE');

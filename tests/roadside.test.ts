@@ -11,6 +11,7 @@ import { coverAgainst, resolveBlast } from '../src/sim/damage';
 import type { Unit } from '../src/sim/types';
 import { dist, headingTo, type V2 } from '../src/sim/vec';
 import { tick, type Field } from './fixtures/firefight';
+import { freshMaps } from './mapCache/store';
 
 /** Footprint sample points (2 m grid incl. the edges), same rotation convention as the raster. */
 function footprint(b: Building): V2[] {
@@ -30,7 +31,7 @@ describe('roadside buildings (2.2 §12)', () => {
   const rs = t.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b));
 
   it('are generated deterministically from the map seed', () => {
-    const again = new Terrain(generateMap({ seed: 23, factions: 2, size: 'medium' }));
+    const again = freshMaps(() => new Terrain(generateMap({ seed: 23, factions: 2, size: 'medium' })));
     expect(JSON.stringify(again.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b)))).toBe(JSON.stringify(rs));
     expect(rs.length).toBeGreaterThan(15);
     // Farmhouses / inns, barns / sheds and chapels (a chapel is 8 % of the sites: seed 23 has one on the 6.0 map, seed 21 had on 5.x).
