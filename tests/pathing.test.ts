@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
-import { moveTo, reachableDest, updateMovement } from '../src/sim/movement';
+import { moveTo, reachableDest, stop, updateMovement } from '../src/sim/movement';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -139,6 +139,7 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     const u = world.spawnUnit(0, 'mortar', at!);
     walk(u, { x: at!.x + 12, z: at!.z }, 40);
     expect(u.path.length).toBe(0);
+    stop(u); // (arrived: whoever sent it lets it stand)
     for (let i = 0; i < 60 * world.tickHz; i++) { world.tick++; updateMovement(world, u); }
     // (walked out of a stuck spot lately: the watchdog has only the order left to drop)
     u.unstuckAt = world.time;
