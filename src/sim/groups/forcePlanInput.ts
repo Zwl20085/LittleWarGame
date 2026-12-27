@@ -298,9 +298,9 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const now: HomeSight[] = [];
     // (WHO IS THROUGH: in the suburbs, or with no stretch between him and the capital, or on his way to one whose race nobody of ours wins. Any other man
     // before the line runs for the stretch his way meets, and that race is the stretch's. Of the hundreds on the march two kilometres off thirty always
-    // happen to face the capital: they rang the alarm and went elsewhere)
+    // happen to face the capital: they rang the alarm and went elsewhere. Whom the alarm counts already goes from it by its own events alone)
     const lostTo = new Set((m.raceOpen ?? []).flatMap((s) => Object.keys(m.raceBody?.[s] ?? {}).map(Number)));
-    const through = (u: Unit, d: number): boolean => d <= homeM || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
+    const through = (u: Unit, d: number): boolean => d <= homeM || !!was[u.id] || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
     for (const u of world.units.values()) {
       if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner)) continue;
       if (world.knows(f.id, u)) {

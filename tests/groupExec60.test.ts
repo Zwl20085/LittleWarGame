@@ -214,6 +214,17 @@ describe('6.0 groupExec: the way the order names', () => {
     }
   });
 
+  it('a line along the edge of the map: nobody is given a place beyond it', () => {
+    for (const edge of [true, false]) {
+      const s = scene({ medium_tank: 3, infantry: 6, at_gun: 1 }, { x: 0, z: 160 });
+      if (edge) s.view = { ...s.view, ground: (p) => ({ x: p.x, z: Math.max(150, p.z) }) };
+      s.g.task = task('hold', { a: { x: -200, z: 40 }, b: { x: 200, z: 40 }, depthM: 150 }, { facing: Math.PI / 2 });
+      look(s);
+      const least = Math.min(...[...tasks(s).values()].map((t) => (t.area.a.z + t.area.b.z) / 2));
+      if (edge) expect(least).toBeGreaterThanOrEqual(0); else expect(least).toBeLessThan(0);
+    }
+  });
+
   it('a way along the edge of the map: a group past the entry goes on at a new revision, it is not sent back to it', () => {
     const s = scene({ infantry: 6 }, { x: 0, z: 200 });
     s.view = { ...s.view, ground: (p) => ({ x: p.x, z: Math.max(200, p.z) }) };

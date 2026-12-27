@@ -508,6 +508,19 @@ function legDir(task: GroupTask, x: GroupExec): number {
 }
 
 /**
+ * An area whose middle lies where nobody can gather round it is moved, as it is, to the nearest ground where one can (`view.ground`; as the assembly is): before
+ * a ground at the map's edge a base, or the reserve's place behind a line that runs along it, lay beyond the map, and no crew ever came to its seat.
+ * `farM`: it stays where it is when the middle is no farther off than this.
+ */
+function laid(view: ExecView, area: Area, farM = 0): Area {
+  const c = mid(area);
+  const on = view.ground?.(c) ?? c;
+  if (dist(on, c) <= farM) return area;
+  const by = (p: V2): V2 => ({ x: p.x + on.x - c.x, z: p.z + on.z - c.z });
+  return { ...area, a: by(area.a), b: by(area.b) };
+}
+
+/**
  * The base of fire (weapons only): a shallow strip whose rear edge is within the share of its shortest range of the
  * ground the assault goes for, and never ahead of the lanes: with `lanes` (the assault's centre) it lies at least a
  * seat's depth behind them. It follows by events: the ground changes, or the lanes have passed its reach.
@@ -521,13 +534,6 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
   const m = mid(t);
   const e = view.enemyNearest?.(g.owner, lanes ?? x.start ?? m, t, 0) ?? null;
   const near = e ? (m.x - e.x) * Math.cos(dir) + (m.z - e.z) * Math.sin(dir) : 0; // (how far short of the ground's middle he stands)
-  // (as the assembly: before a ground at the map's edge the strip lay beyond it, and no crew ever came to its seat)
-  const laid = (strip: Area): Area => {
-    const c = mid(strip);
-    const on = view.ground?.(c) ?? c;
-    const by = (p: V2): V2 => ({ x: p.x + on.x - c.x, z: p.z + on.z - c.z });
-    return { ...strip, a: by(strip.a), b: by(strip.b) };
-  };
   // (the share of the range to the strip's middle: nearer, 50 m from him for a machine gun, no crew settles)
   let off = r > 0 ? r * GROUP_EXEC.baseRangeShare + near : GROUP_EXEC.enemyClearM;
   // BY SIGHT within range: of the strips from there toward him, a seat's depth at a time, the farthest from which the most seats SEE a
@@ -537,7 +543,7 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
     const s0 = stretchOf(t, task.facing);
     let best = 0;
     for (let o = off; o - near >= GROUP_EXEC.areaMinM; o -= GROUP_EXEC.areaMinM / 2) {
-      const strip = laid(back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM));
+      const strip = laid(view, back({ ...s0, depthM: GROUP_EXEC.areaMinM }, dir, o, GROUP_EXEC.areaMinM));
       const n = seats.filter((q) => sighted(view, x, task, q.id, mid(laneArea(strip, task.facing, q.st.lane, q.st.of, 0, GROUP_EXEC.areaMinM, 3)))).length;
       if (n > best) { best = n; off = o; }
       if (n === seats.length) break;
@@ -545,7 +551,7 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
   }
   // (a group that only pins stays out of the enemy's ground)
   if (task.kind === 'pin') off = Math.max(off, t.depthM);
-  x.base = laid(back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM));
+  x.base = laid(view, back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM));
 }
 
 /** The shortest direct range in the base of fire (0: nobody in it). */
@@ -646,6 +652,8 @@ function issue(view: ExecView, g: BattleGroup, x: GroupExec, cause = 'event'): v
       else if (x.stay) delete x.stay[id];
     }
     const want = areaFor(seat, task, x, reach, x.aims?.[id], x.detach?.[id] ?? x.guards?.[id], x.stay?.[id], x.look?.id === id ? x.look.at : undefined);
+    // (a seat of a line along the edge may lie near it; one beyond it is off by more than an area's depth)
+    want.area = laid(view, want.area, GROUP_EXEC.areaMaxM);
     const old = view.order(id);
     // (the width a squad deploys and digs over: its lane of the line it holds)
     const wide = seat.kind === 'squad' && want.purpose === 'hold' && (want.role === 'line' || want.role === 'depth') && lengthOf(want.area) >= 1 ? Math.round(lengthOf(want.area)) : undefined;
