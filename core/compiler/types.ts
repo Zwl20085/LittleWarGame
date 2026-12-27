@@ -22,7 +22,7 @@ export interface Shape {
   name: string;
   props: Map<string, T> | null;
   /** Fills `props` on first use (types are recursive). */
-  load: () => Map<string, T>;
+  load: (key: string) => Map<string, T>;
   cls?: ts.ClassDeclaration;
   tuple?: boolean;
 }
@@ -91,6 +91,9 @@ export class Types {
   }
 
   /** The fields of a shape, with those of every shape that has joined it. */
+  /** Fields that say `null` where nothing is (the others are left out, for whoever reads them as JSON). */
+  private readonly nulls = new Set<string>();
+  saysNull(s: Shape, n: string): boolean { const r = this.root(s); for (const x of this.shapes.values()) if (this.root(x) === r && this.nulls.has(`${x.key} . ${n}`)) return true; return false; }
   /** Fields some object of the shape does not have, though its type asks for them (kept from pass to pass). */
   private readonly holes = new Set<string>();
   hole(s: Shape, n: string, at = ''): void {
@@ -109,7 +112,7 @@ export class Types {
     this.merged.set(r.key, out);
     const of = [r, ...[...this.shapes.values()].filter((x) => x !== r && this.into.has(x.key) && this.root(x) === r)];
     for (const x of of) {
-      for (const [n, t] of (x.props ??= x.load())) {
+      for (const [n, t] of (x.props ??= x.load(x.key))) {
         const old = out.get(n);
         out.set(n, old ? this.join(old, t, `${r.name}.${n}`) : t);
       }
@@ -190,7 +193,7 @@ export class Types {
     this.changed = true;
     this.merged.clear();
     if (!go.key.startsWith('anon') || go.cls || keep.cls || /^[A-Z][a-z]/.test(keep.name)) this.joins.push(`${keep.name} <- ${go.name}   ${at}`);
-    const pk = keep.props ??= keep.load(), pg = go.props ??= go.load();
+    const pk = keep.props ??= keep.load(keep.key), pg = go.props ??= go.load(go.key);
     for (const [n, t] of pg) { const o = pk.get(n); if (o) this.join(o, t, `${at} > ${keep.name}.${n}`); }
   }
 
@@ -284,12 +287,14 @@ export class Types {
       if (of.size === 1 && cl && ts.isClassDeclaration(cl)) return this.conv(c.getDeclaredTypeOfSymbol(c.getSymbolAtLocation(cl.name!)!), at);
     }
     const own = (p: ts.Symbol): boolean => !(p.flags & (ts.SymbolFlags.Method | ts.SymbolFlags.Accessor) && p.declarations?.some((d) => ts.isMethodDeclaration(d) && ts.isClassDeclaration(d.parent) || ts.isAccessor(d)));
-    const load = (): Map<string, T> => {
+    const load = (key: string): Map<string, T> => {
       const m = new Map<string, T>();
       for (const p of props) {
         if (!own(p)) continue;
         let x = this.conv(c.getTypeOfSymbol(p), `${name}.${p.name}`);
         if (p.flags & ts.SymbolFlags.Optional) x = opt(x);
+        const pt = c.getTypeOfSymbol(p);
+        if (pt.flags & ts.TypeFlags.Null || pt.isUnion() && pt.types.some((y) => y.flags & ts.TypeFlags.Null)) this.nulls.add(`${key} . ${p.name}`);
         m.set(p.name, x);
       }
       return m;
@@ -324,7 +329,7 @@ export class Types {
   }
 
   private readonly names = new Map<string, number>();
-  private shape(key: string, name: string, load: () => Map<string, T>, cls?: ts.ClassDeclaration, tuple = false): Shape {
+  private shape(key: string, name: string, load: (key: string) => Map<string, T>, cls?: ts.ClassDeclaration, tuple = false): Shape {
     let s = this.shapes.get(key);
     if (!s) {
       const n = this.names.get(name) ?? 0;

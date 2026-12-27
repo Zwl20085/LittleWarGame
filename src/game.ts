@@ -9,6 +9,8 @@ import { barrageForecast } from './sim/fireMission';
 import { salvoForecast } from './sim/groups/salvoPlan';
 import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
+import { pack } from './core/wire';
+import { makeMap } from './sim/world';
 import type { MatchConfig } from './sim/types';
 import { DEG } from './sim/vec';
 import type { GameContext } from './ui/context';
@@ -80,9 +82,10 @@ export class Game {
     this.slowBadge.style.display = 'none';
     root.append(this.slowBadge);
     // The main thread builds the same deterministic match (terrain for rendering + the mirror
-    // world); the worker builds its own copy and becomes authoritative.
-    this.match = createMatch(data, config);
-    this.host = typeof Worker !== 'undefined' ? new SimHost(this.match, config, config.playerSlot) : null;
+    // world) on the same map; the worker's becomes authoritative.
+    const map = makeMap(config), packed = pack(map);
+    this.match = createMatch(data, config, map);
+    this.host = typeof Worker !== 'undefined' ? new SimHost(this.match, config, packed, config.playerSlot) : null;
     if (!this.host) openMatch(this.match); // (else the worker does)
     this.renderer = new GameRenderer(this.canvas, this.match);
     const spectator = !!config.spectate || this.attract;

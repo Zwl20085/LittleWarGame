@@ -24,6 +24,7 @@ import type { Bridge, Terrain } from './terrain';
 import { mirrorRide } from './transportsnap';
 import { aboard } from './rail';
 import type { RailLine, TransportState } from './transportstate';
+import type { MapDef } from './mapdef';
 import type { Behavior, EconBuilding, Faction, Fort, FortKind, LogEntry, MatchConfig, Objective, Unit } from './types';
 import { refit } from './upgradestats';
 import type { V2 } from './vec';
@@ -154,11 +155,17 @@ export function takeStaff(world: World, f: Faction): StaffAnswer | null {
  * its own waits for it before he steps on. `needs`: the sides that order at that tick (command6.commandWait).
  */
 export function staffWait(world: World, needs: (side: number) => boolean): Promise<void> | null {
+  if (!staffMissing(world, needs)) return null;
+  const o = offices.get(world)!;
+  return new Promise((resolve) => { o.wake = () => { if (staffMissing(world, needs)) return; o.wake = null; resolve(); }; });
+}
+
+/** Is an answer missing that one of these sides needs? */
+export function staffMissing(world: World, needs: (side: number) => boolean): boolean {
   const o = offices.get(world);
-  if (!o) return null;
-  const missing = (): boolean => { for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true; return false; };
-  if (!missing()) return null;
-  return new Promise((resolve) => { o.wake = () => { if (missing()) return; o.wake = null; resolve(); }; });
+  if (!o) return false;
+  for (const [side, job] of o.open) if (!job.answer && world.factions[side]?.alive && needs(side)) return true;
+  return false;
 }
 
 function packUnits(world: World, own: number): { units: Float64Array; ways: [number, V2[]][] } {
@@ -286,7 +293,7 @@ export class StaffCopy {
   private readonly ownGround: boolean;
 
   /** `of`: over the ground of that world (the same thread); else a ground of its own, made from the config. */
-  constructor(data: GameData, config: MatchConfig, of?: World) {
+  constructor(data: GameData, config: MatchConfig, of?: World, map?: MapDef) {
     this.ownGround = !of;
     if (of) {
       // (the same cells through another object: grids, fields and all that is kept by terrain are the copy's own)
@@ -304,7 +311,7 @@ export class StaffCopy {
       copyTrenchMask(terrain, trenchMask(of.terrain));
       w.frontInfo = [...of.frontInfo];
     } else {
-      this.world = new World(data, config);
+      this.world = new World(data, config, map && { map });
       ledger(this.world); // (the bridge sites are those of the map as it was made)
     }
   }
@@ -487,4 +494,4 @@ export function deskThere(worker: Worker, world: World, onFail: (message: string
 }
 
 /** The copy in the thread (staff.worker.ts): made from the config as the match itself is. */
-export const openCopy = (base: GameData, config: MatchConfig): StaffCopy => new StaffCopy(matchData(base, config), config);
+export const openCopy = (base: GameData, config: MatchConfig, map?: MapDef): StaffCopy => new StaffCopy(matchData(base, config), config, undefined, map);

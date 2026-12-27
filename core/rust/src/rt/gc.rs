@@ -30,6 +30,11 @@ pub trait Val: Copy + 'static {
     fn from_json(j: &J) -> Self;
     /// `structuredClone`
     fn deep(self) -> Self;
+    /// Is a field with this value left out? (`null`: it says null where nothing is.)
+    #[inline(always)]
+    fn gone(self, _null: bool) -> bool {
+        false
+    }
     /// What stands in a place nobody has set.
     fn unset() -> Self;
 }
@@ -281,6 +286,9 @@ impl<T: 'static> P<T> {
     }
 }
 impl<T: Obj> Val for P<T> {
+    fn gone(self, _: bool) -> bool {
+        self.is_unset()
+    }
     #[inline]
     fn mark(self) {
         unsafe {
@@ -295,7 +303,8 @@ impl<T: Obj> Val for P<T> {
         if self.is_unset() { out.push_str("null") } else { self.json(out) }
     }
     fn from_json(j: &J) -> Self {
-        new(T::read(j))
+        // (a field that another member of the union has)
+        if let J::Miss = j { Self::unset() } else { new(T::read(j)) }
     }
     fn deep(self) -> Self {
         if self.is_unset() { self } else { new(self.copy()) }
@@ -324,16 +333,19 @@ impl<T: Val> Obj for Var<T> {
         Var { val: self.val }
     }
 }
+/// A number that was left out where it was read: no number, and left out again.
+const MISSING: u64 = 0x7ff8_dead_0000_0002;
 impl Val for f64 {
+    fn gone(self, _: bool) -> bool { self.to_bits() == MISSING }
     #[inline(always)]
     fn unset() -> f64 { 0.0 }
     #[inline(always)]
     fn mark(self) {}
     fn to_json(self, out: &mut String) {
-        if self.is_finite() { out.push_str(&super::num::to_text(self)) } else if self.is_nan() { out.push_str("\"NaN\"") } else { out.push_str(if self > 0.0 { "\"Inf\"" } else { "\"-Inf\"" }) }
+        if self.is_finite() { out.push_str(&super::num::to_text(self)) } else if self.is_nan() { out.push_str("\"\\u0001NaN\"") } else { out.push_str(if self > 0.0 { "\"\\u0001Inf\"" } else { "\"\\u0001-Inf\"" }) }
     }
     fn from_json(j: &J) -> Self {
-        match j { J::Num(n) => *n, J::Str(s) if s == "Inf" => f64::INFINITY, J::Str(s) if s == "-Inf" => f64::NEG_INFINITY, J::Str(s) if s == "NaN" => f64::NAN, J::Miss => f64::NAN, _ => panic!("a number was expected, not {j:?}") }
+        match j { J::Num(n) => *n, J::Str(s) if s == "\u{1}Inf" => f64::INFINITY, J::Str(s) if s == "\u{1}-Inf" => f64::NEG_INFINITY, J::Str(s) if s == "\u{1}-0" => -0.0, J::Str(s) if s == "\u{1}NaN" => f64::NAN, J::Miss => f64::from_bits(MISSING), _ => panic!("a number was expected, not {j:?}") }
     }
     fn deep(self) -> Self { self }
 }
@@ -364,6 +376,9 @@ impl Val for () {
     fn deep(self) -> Self {}
 }
 impl<T: Val> Val for Option<T> {
+    fn gone(self, null: bool) -> bool {
+        !null && self.is_none()
+    }
     #[inline(always)]
     fn unset() -> Self { None }
     #[inline]

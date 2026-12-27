@@ -5,7 +5,7 @@ import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
-import { COMMAND_TICKS, commandPart, commandWait, lookCommand, orderCommand } from './groups/command6';
+import { COMMAND_TICKS, commandPart, commandWaits, lookCommand, orderCommand } from './groups/command6';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -43,6 +43,7 @@ import { createHighCommand } from './command';
 import { initialDirective } from './directive';
 import { buildFrontInfoFor } from './frontai';
 import { updateInfiltration } from './infiltration';
+import type { MapDef } from './mapdef';
 import type { Faction, MatchConfig, Unit } from './types';
 import { hostileMask } from './spatial';
 import { DEG, dist } from './vec';
@@ -96,9 +97,10 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
 }
 
 /** Create a match: factions, free initial units and fixed strongpoints (§3.3, §5.2). */
-export function createMatch(baseData: GameData, config: MatchConfig): Match {
+/** `map`: as makeMap gives it, where it has been made already; the match keeps it and builds on it. */
+export function createMatch(baseData: GameData, config: MatchConfig, map?: MapDef): Match {
   const data = matchData(baseData, config);
-  const world = new World(data, config);
+  const world = new World(data, config, map && { map });
   const n = world.hostile.length;
   for (let i = 0; i < n; i++) world.factions.push(makeFaction(world, i, !config.spectate && i === config.playerSlot));
   for (const f of world.factions) {
@@ -423,7 +425,7 @@ function checkElimination(match: Match): void {
  * ordinary ticks: the war is the same as without it. It stops early where a tick waits for the staff's thread (the worker waits and goes on).
  */
 export function openMatch(match: Match): void {
-  while (match.world.tick < match.world.tickHz && !match.world.result && !commandWait(match.world)) step(match);
+  while (match.world.tick < match.world.tickHz && !match.world.result && !commandWaits(match.world)) step(match);
 }
 
 /** One fixed simulation tick (AGENT_HANDOFF §5 order). */

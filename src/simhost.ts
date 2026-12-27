@@ -2,7 +2,8 @@ import type { Command, CommandEnvelope, CommandOutcome } from './sim/commands';
 import type { Match } from './sim/sim';
 import { applySnapshot, type Snapshot } from './sim/snapshot';
 import type { MatchConfig } from './sim/types';
-import type { ToWorker } from './sim/sim.worker';
+import type { FromWorker, ToWorker } from './core/sim.worker';
+import { unpack } from './core/wire';
 import type { BarrageForecast } from './sim/fireMission';
 import type { FireShape } from './sim/fireTable';
 
@@ -26,38 +27,39 @@ export class SimHost {
   onReadyForMore: (() => void) | null = null;
   private ffResolve: (() => void) | null = null;
 
-  constructor(readonly match: Match, config: MatchConfig, private readonly observer: number) {
+  /** `map`: the map of `match` as it was made (makeMap), packed before the match built on it. */
+  constructor(readonly match: Match, config: MatchConfig, map: Uint8Array, private readonly observer: number) {
     // The worker plans every route; nothing on this thread reads the mirror's navigation grids, so
     // terrain changes replayed here (fallen / repaired bridges, pontoons, engineer roads) skip the
     // grid refresh (a visible frame hitch on large maps). Caveat: the grids createMatch built for
     // the deployment go stale; code on this thread that wants pathing must rebuild them first.
     match.world.onTerrainChanged = null;
-    this.worker = new Worker(new URL('./sim/sim.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent) => this.onMessage(e.data);
+    this.worker = new Worker(new URL('./core/sim.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.onMessage(e.data);
     this.worker.onerror = (e) => { this.failed = true; this.onError?.(e.message); };
-    this.post({ t: 'init', config });
+    this.post({ t: 'init', config, core: new URL('core/sim.wasm', document.baseURI).href, map });
   }
 
   private post(msg: ToWorker): void {
     this.worker.postMessage(msg);
   }
 
-  private onMessage(msg: { t: string; snap?: Snapshot; ran?: number; req?: number; ff?: boolean; still?: boolean; env?: CommandEnvelope; out?: CommandOutcome; message?: string; at?: number; forecast?: BarrageForecast }): void {
+  private onMessage(msg: FromWorker): void {
     switch (msg.t) {
       case 'ready':
         this.ready = true;
         break;
       case 'snap':
         try {
-          if (msg.snap) applySnapshot(this.match, msg.snap, this.observer);
+          if (msg.snap) applySnapshot(this.match, unpack(msg.snap) as Snapshot, this.observer);
         } catch (err: unknown) {
           // (the next snapshot is asked for all the same)
           this.onError?.(err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err), this.match.world.time);
         }
         if (msg.still) break; // (a command in a pause: no batch of ticks has ended)
         this.lastSnapAt = performance.now();
-        this.lastBatch = Math.max(1, msg.ran ?? 1);
-        if (!msg.ff && msg.req !== undefined && msg.ran !== undefined && msg.req > msg.ran) {
+        this.lastBatch = Math.max(1, msg.ran);
+        if (!msg.ff && msg.req > msg.ran) {
           this.unranTicks += msg.req - msg.ran;
         }
         // A fast-forward resolves on its own reply only: an earlier advance batch (or the
@@ -76,15 +78,15 @@ export class SimHost {
       case 'forecast': {
         const done = this.forecastDone;
         this.forecastDone = null;
-        done?.(msg.forecast!);
+        done?.(msg.forecast);
         break;
       }
       case 'cmdResult':
-        this.onCommandResult?.(msg.env!, msg.out!);
+        this.onCommandResult?.(msg.env, msg.out);
         break;
       case 'error':
         this.failed = !this.ready; // (once it runs it goes on after an error)
-        this.onError?.(msg.message ?? 'simulation error', msg.at);
+        this.onError?.(msg.message, msg.at);
         break;
     }
   }

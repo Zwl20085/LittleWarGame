@@ -21,7 +21,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     return no ? fail(no) : OK;
   }
   if (c.at === null) {
-    f.air = { ...f.air, [c.type === 'flyRecon' ? 'recon' : 'strike']: null };
+    f.air = c.type === 'flyRecon' ? { ...f.air, recon: null } : { ...f.air, strike: null };
     return OK;
   }
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');

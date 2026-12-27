@@ -322,6 +322,12 @@ impl<T: Val> P<List<T>> {
     {
         self.v().iter().any(|y| *y == x)
     }
+    pub fn last_index_of(self, x: T) -> f64
+    where
+        T: PartialEq,
+    {
+        self.v().iter().rposition(|y| *y == x).map_or(-1.0, |i| i as f64)
+    }
     pub fn index_of(self, x: T) -> f64
     where
         T: PartialEq,
@@ -410,6 +416,7 @@ pub fn order(o: Ordering) -> f64 {
 pub trait Num: Copy + PartialEq + 'static {
     const ZERO: Self;
     const BYTES: f64;
+    const NAME: &'static str;
     fn to(self) -> f64;
     fn from(x: f64) -> Self;
     fn whole(self) -> i64;
@@ -433,10 +440,11 @@ impl Put for i64 {
 }
 /// A whole number read past the end: it equals nothing, and is 0 in a bit operation, as `undefined` is.
 pub const NOWHERE: i64 = -(1 << 60);
-macro_rules! ints { ($($t:ty),*) => { $(impl Num for $t { const ZERO: $t = 0; const BYTES: f64 = std::mem::size_of::<$t>() as f64; #[inline(always)] fn to(self) -> f64 { self as f64 } #[inline(always)] fn from(x: f64) -> $t { num::i(x) as $t } #[inline(always)] fn whole(self) -> i64 { self as i64 } #[inline(always)] fn of_whole(x: i64) -> $t { x as $t } })* } }
+macro_rules! ints { ($($t:ty),*) => { $(impl Num for $t { const ZERO: $t = 0; const NAME: &'static str = stringify!($t); const BYTES: f64 = std::mem::size_of::<$t>() as f64; #[inline(always)] fn to(self) -> f64 { self as f64 } #[inline(always)] fn from(x: f64) -> $t { num::i(x) as $t } #[inline(always)] fn whole(self) -> i64 { self as i64 } #[inline(always)] fn of_whole(x: i64) -> $t { x as $t } })* } }
 ints!(i8, u8, i16, u16, i32, u32);
 impl Num for f32 {
     const ZERO: f32 = 0.0;
+    const NAME: &'static str = "f32";
     const BYTES: f64 = 4.0;
     #[inline(always)]
     fn to(self) -> f64 {
@@ -456,6 +464,7 @@ impl Num for f32 {
 }
 impl Num for f64 {
     const ZERO: f64 = 0.0;
+    const NAME: &'static str = "f64";
     const BYTES: f64 = 8.0;
     #[inline(always)]
     fn to(self) -> f64 {
@@ -489,18 +498,21 @@ impl<T: Num> Obj for Nums<T> {
         self.of.mark()
     }
     fn json(&self, out: &mut String) {
-        out.push('[');
-        for i in 0..self.n {
-            if i > 0 {
-                out.push(',')
-            }
-            unsafe { *self.p.add(i) }.to().to_json(out)
-        }
-        out.push(']')
+        let at = json::keep(unsafe { std::slice::from_raw_parts(self.p as *const u8, self.n * std::mem::size_of::<T>()) });
+        out.push_str(&format!("\"\\u0001{}:{}:{}\"", T::NAME, at, self.n))
     }
     fn read(j: &J) -> Self {
         match j {
             J::Arr(v) => Nums::own(v.iter().map(|x| T::from(f64::from_json(x))).collect()),
+            J::Str(s) => {
+                let mut q = s[1..].split(':');
+                assert!(q.next() == Some(T::NAME), "another kind of numbers");
+                let (at, n): (usize, usize) = (q.next().unwrap().parse().unwrap(), q.next().unwrap().parse().unwrap());
+                let mut v = vec![T::ZERO; n];
+                let b = &json::kept()[at..at + n * std::mem::size_of::<T>()];
+                unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), v.as_mut_ptr() as *mut u8, b.len()) };
+                Nums::own(v)
+            }
             _ => panic!("a typed array was expected"),
         }
     }

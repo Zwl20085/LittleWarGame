@@ -42,6 +42,9 @@ impl std::fmt::Debug for Str {
     }
 }
 impl Val for Str {
+    fn gone(self, _: bool) -> bool {
+        self == Self::unset()
+    }
     fn unset() -> Self {
         static NO: Text = Text { s: String::new(), index: None, hash: 0 };
         Str(&NO)
@@ -54,6 +57,7 @@ impl Val for Str {
     fn from_json(j: &J) -> Self {
         match j {
             J::Str(t) => s(t),
+            J::Miss => Self::unset(),
             _ => panic!("a text was expected, not {j:?}"),
         }
     }

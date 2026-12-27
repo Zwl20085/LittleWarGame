@@ -105,7 +105,8 @@ impl<K: Key, V: Val> Obj for Table<K, V> {
         }
     }
     fn json(&self, out: &mut String) {
-        out.push('[');
+        // (told apart from a list: wire.ts)
+        out.push_str(if std::mem::size_of::<V>() == 0 { "{\"\\u0001s\":[" } else { "{\"\\u0001m\":[" });
         let mut first = true;
         for (k, v) in self.e.iter().flatten() {
             if !first {
@@ -122,10 +123,11 @@ impl<K: Key, V: Val> Obj for Table<K, V> {
                 out.push(']')
             }
         }
-        out.push(']')
+        out.push_str("]}")
     }
     fn read(j: &J) -> Self {
         let mut t = Table::empty();
+        let j = if let J::Obj(v) = j { v.first().map_or(j, |x| &x.1) } else { j };
         if let J::Arr(v) = j {
             for x in v {
                 match x {

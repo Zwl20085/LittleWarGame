@@ -17,15 +17,23 @@ pub use str::*;
 /// The struct of a TypeScript shape, and what the collector and JSON must know of it.
 #[macro_export]
 macro_rules! shape {
-    ($name:ident { $($f:ident $k:literal : $t:ty),* $(,)? }) => {
+    ($name:ident { $($f:ident $k:literal $null:literal : $t:ty),* $(,)? }) => {
         #[derive(Clone, Copy)]
         pub struct $name { $(pub $f: $t),* }
         impl Obj for $name {
             fn trace(&self) { $(self.$f.mark();)* }
             #[allow(unused_assignments, unused_mut, unused_variables)]
             fn json(&self, out: &mut String) {
+                // (a tuple is a list)
+                if [$($k),*].first() == Some(&"_0") {
+                    let mut c = '[';
+                    // (its last ones may be missing)
+                    $(if !self.$f.gone($null) { out.push(c); c = ','; self.$f.to_json(out); })*
+                    if c == '[' { out.push('[') }
+                    return out.push(']');
+                }
                 let mut c = '{';
-                $(out.push(c); c = ','; out.push('"'); out.push_str($k); out.push_str("\":"); self.$f.to_json(out);)*
+                $(if !self.$f.gone($null) { out.push(c); c = ','; out.push('"'); out.push_str($k); out.push_str("\":"); self.$f.to_json(out); })*
                 if c == '{' { out.push('{') }
                 out.push('}')
             }

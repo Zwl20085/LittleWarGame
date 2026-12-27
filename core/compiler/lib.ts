@@ -75,7 +75,7 @@ export function libCall(x: Fn, o: string, n: string, e: ts.CallExpression, want?
     }
     return null;
   }
-  if (o === 'Array' && n === 'isArray') { const r = x.ex(a[0]); return { c: `{ let _ = ${r.c}; ${r.t.k === 'arr'} }`, t: BOOL }; }
+  if (o === 'Array' && n === 'isArray') { const r = x.exRaw(a[0], true); return { c: r.t.k === 'opt' && r.t.t.k === 'arr' ? `${r.c}.is_some_and(|x__| !x__.is_unset())` : r.t.k === 'arr' ? `!${r.c}.is_unset()` : `{ let _ = ${r.c}; false }`, t: BOOL }; }
   if ((o === 'Array' || TYPED[o]) && n === 'from') {
     const s = strip(a[0]);
     let r: R;
@@ -265,8 +265,8 @@ export function libProp(x: Fn, r: R, n: string, at: ts.Node, call?: ts.CallExpre
       case 'reverse': return { c: `${c}.reverse()`, t };
       case 'concat': return { c: `${c}.concat(${x.exAs(a[0], t)})`, t };
       case 'fill': return { c: `${c}.fill(${x.exAs(a[0], el)})`, t };
-      case 'includes': case 'indexOf': {
-        const f = n === 'includes' ? 'includes' : 'index_of';
+      case 'includes': case 'indexOf': case 'lastIndexOf': {
+        const f = n === 'includes' ? 'includes' : n === 'indexOf' ? 'index_of' : 'last_index_of';
         const v = x.exRaw(a[0], true);
         const res = n === 'includes' ? BOOL : NUM;
         if (v.t.k === 'opt' && el.k !== 'opt') return { c: `${v.c}.map_or(${n === 'includes' ? 'false' : '-1.0'}, |x__| ${c}.${f}(${x.fit({ c: 'x__', t: v.t.t }, el)}))`, t: res };

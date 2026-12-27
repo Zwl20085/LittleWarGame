@@ -12,7 +12,7 @@ type C<T extends Command['type']> = Extract<Command, { type: T }>;
 
 /** He has touched the settings of a type: what he cancelled of it before is forgotten, and the plan is made anew. */
 function touched(match: Match, f: Faction, id: string): CommandOutcome {
-  if (f.declined?.[id] !== undefined) { const { [id]: _gone, ...rest } = f.declined; f.declined = rest; }
+  if (f.declined?.[id] !== undefined) { f.declined = { ...f.declined }; delete f.declined[id]; }
   replan(match.world, f);
   return OK;
 }

@@ -776,6 +776,7 @@ export class Fn {
           s += this.unpack(el.name, { c: `gc::new(${this.ty.root(t.s).name} { ${[...this.ty.props(t.s)].map(([n, ft]) => `${id(n)}: ${gone.has(n) || !this.ty.props((from.t as { s: Shape }).s).has(n) ? (ft.k === 'opt' ? 'None' : 'unset()') : this.fit(this.field(from, n, el), ft)}`).join(', ')} })`, t });
           continue;
         }
+        if (el.propertyName && !ts.isIdentifier(el.propertyName) && !ts.isStringLiteral(el.propertyName)) { s += `${this.g.err(el, 'a computed name').c};\n`; continue; }
         s += this.bind(el, this.prop(r, ((el.propertyName ?? el.name) as ts.Identifier).text, el));
       }
     }
@@ -1114,6 +1115,7 @@ export class Fn {
         const b = this.ex(e.right);
         if (b.t.k === 'dict') return { c: `${b.c}.has(${this.ex(e.left).c})`, t: BOOL };
         if (b.t.k === 'obj' && ts.isStringLiteral(e.left)) { const f = this.ty.props(b.t.s).get(e.left.text); if (f?.k === 'opt') return { c: `${b.c}.${id(e.left.text)}.is_some()`, t: BOOL }; }
+        if (b.t.k === 'obj') { const names = [...this.ty.props(b.t.s)].filter(([, t]) => t.k !== 'opt').map(([n]) => this.g.lit(n)); if (names.length === this.ty.props(b.t.s).size) return { c: `{ let _ = ${b.c}; [${names.join(', ')}].contains(&${this.exAs(e.left, STR)}) }`, t: BOOL }; }
         return this.g.err(e, 'in');
       }
       case K.PlusToken: if (this.isStr(e)) { const p: ts.Expression[] = []; const w = (x: ts.Expression): void => { if (ts.isBinaryExpression(x) && x.operatorToken.kind === K.PlusToken && this.isStr(x)) { w(x.left); p.push(x.right); } else p.push(x); }; w(e); return this.text(p); }

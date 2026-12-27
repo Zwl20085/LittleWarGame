@@ -11,11 +11,25 @@ pub enum J {
     Arr(Vec<J>),
     Obj(Vec<(String, J)>),
 }
+/// The numbers of the typed arrays go beside the text, as they are: written ones here, read ones too.
+static mut BESIDE: Vec<u8> = Vec::new();
+#[allow(static_mut_refs)]
+pub fn kept() -> &'static mut Vec<u8> {
+    unsafe { &mut BESIDE }
+}
+pub fn keep(b: &[u8]) -> usize {
+    let k = kept();
+    k.resize(k.len().next_multiple_of(8), 0);
+    let at = k.len();
+    k.extend_from_slice(b);
+    at
+}
 static MISS: J = J::Miss;
 impl J {
     pub fn get(&self, k: &str) -> &J {
         match self {
             J::Obj(v) => v.iter().find(|(n, _)| n == k).map_or(&MISS, |(_, j)| j),
+            J::Arr(v) => k.strip_prefix('_').and_then(|n| n.parse::<usize>().ok()).and_then(|n| v.get(n)).unwrap_or(&MISS),
             _ => &MISS,
         }
     }

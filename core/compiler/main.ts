@@ -6,8 +6,10 @@ import { Ints } from './ints';
 import { Types } from './types';
 
 const root = process.cwd();
+/** What the host calls (core/rust/src/lib.rs): the border of the core, and the map alone. */
+const ENTRIES = [...['openWar', 'warOpened', 'warCommand', 'warFlush', 'warWaits', 'warTick', 'warOver', 'warStep', 'warSkip', 'warRunTo', 'warSnapshot', 'takeResults', 'warForecast', 'takeAsks', 'answerStaff', 'staffHere', 'openStaff', 'judge'].map((n) => `sim/war:${n}`), 'sim/mapgen:generateMap'].join(',');
 const cfg = ts.parseJsonConfigFileContent(ts.readConfigFile(`${root}/tsconfig.json`, ts.sys.readFile).config, ts.sys, root);
-const entries = (process.env.ENTRY ?? 'sim/sim:createMatch,sim/sim:step,sim/mapgen:generateMap').split(',').map((x) => x.split(':') as [string, string]);
+const entries = (process.env.ENTRY ?? ENTRIES).split(',').map((x) => x.split(':') as [string, string]);
 const t0 = Date.now();
 const program = ts.createProgram([...new Set(entries.map(([f]) => `${root}/src/${f}.ts`))], { ...cfg.options, noEmit: true });
 const checker = program.getTypeChecker();
@@ -75,7 +77,7 @@ const want = (code: string): void => {
     if (!s || seen.has(w)) continue;
     seen.add(w);
     const id = (n: string): string => (/^(_\d+|[A-Za-z_]\w*)$/.test(n) ? ident(n) : `f_${n.replace(/\W/g, '_')}`);
-    const fields = [...types.props(s)].map(([n, t]) => `    ${id(n)} ${JSON.stringify(n)}: ${types.rust(t)},`);
+    const fields = [...types.props(s)].map(([n, t]) => `    ${id(n)} ${JSON.stringify(n)} ${types.saysNull(s, n)}: ${types.rust(t)},`);
     shapes += `// ${s.key.replace(/\n/g, ' ').slice(0, 160)}\nshape!(${s.name} {\n${fields.join('\n')}\n});\n`;
     want(fields.join('\n'));
   }

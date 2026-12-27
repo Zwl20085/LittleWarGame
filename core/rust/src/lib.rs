@@ -10,25 +10,29 @@ extern "C" {
     fn fail(p: *const u8, n: usize);
 }
 
-static mut MATCH: Option<P<gen::shapes::Match>> = None;
-static mut OUT: String = String::new();
+/// What lives from call to call: the war, or (in the thread of the staff) its copy, and a map that was asked for alone.
+static mut WAR: Option<P<gen::shapes::War>> = None;
+static mut COPY: Option<P<gen::shapes::StaffCopy>> = None;
+static mut MAP: Option<P<gen::shapes::MapDef>> = None;
+static mut OUT: Vec<u8> = Vec::new();
+
+fn war() -> P<gen::shapes::War> {
+    unsafe { WAR }.expect("no war is open")
+}
 
 #[no_mangle]
 pub extern "C" fn alloc(n: usize) -> *mut u8 {
     Box::leak(vec![0u8; n].into_boxed_slice()).as_mut_ptr()
 }
-/// Takes a text written into `alloc`ed memory.
-unsafe fn take(p: *mut u8, n: usize) -> J {
-    let b = Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, n));
-    J::parse(std::str::from_utf8(&b).unwrap())
-}
-/// Between ticks only.
+/// Between calls only: nothing but what is named here is held.
 #[allow(static_mut_refs)]
 unsafe fn collect() {
     gc::collect(
         || {
             gen::mark_globals();
-            MATCH.mark();
+            WAR.mark();
+            COPY.mark();
+            MAP.mark();
         },
         &gen::weak(),
     );
@@ -42,45 +46,128 @@ pub extern "C" fn init() {
     }));
     gen::init();
 }
+
+/// The one way in: a message `[name, argument, ...]` (src/core/wire.ts), written into `alloc`ed memory; its answer is at `out_at`, that long.
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub extern "C" fn create(data: *mut u8, dn: usize, config: *mut u8, cn: usize) {
+pub extern "C" fn call(p: *mut u8, n: usize) -> usize {
     unsafe {
-        let (d, c) = (take(data, dn), take(config, cn));
-        MATCH = Some(entry::createMatch(Val::from_json(&d), Val::from_json(&c)));
-        collect();
+        let b = Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, n));
+        let len = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+        let j = J::parse(std::str::from_utf8(&b[8..8 + len]).unwrap());
+        let kept = json::kept();
+        kept.clear();
+        kept.extend_from_slice(&b[(8 + len).next_multiple_of(8).min(n)..]);
+        drop(b);
+        let mut text = String::new();
+        run(&j, &mut text);
+        if text.is_empty() {
+            text.push_str("null")
+        }
+        OUT.clear();
+        OUT.extend_from_slice(&(text.len() as u32).to_le_bytes());
+        OUT.extend_from_slice(&[0; 4]);
+        OUT.extend_from_slice(text.as_bytes());
+        OUT.resize(OUT.len().next_multiple_of(8), 0);
+        OUT.extend_from_slice(json::kept());
+        if gc::stats().0 > 64 << 20 {
+            collect()
+        }
+        OUT.len()
     }
 }
 #[no_mangle]
 #[allow(static_mut_refs)]
-pub extern "C" fn step() {
+pub extern "C" fn out_at() -> *const u8 {
+    unsafe { OUT.as_ptr() }
+}
+
+fn run(j: &J, out: &mut String) {
+    let J::Arr(a) = j else { panic!("a message is a list") };
+    let J::Str(name) = &a[0] else { panic!("a message begins with a name") };
+    // (the arguments are read before the place beside the text is written to)
+    macro_rules! ask { ($f:ident $(, $x:expr)*) => {{ let r = entry::$f($($x),*); json::kept().clear(); r.to_json(out) }} }
+    macro_rules! arg { ($i:literal) => { Val::from_json(&a[$i]) } }
     unsafe {
-        entry::step(MATCH.unwrap());
-        MATCH.unwrap().world.fx.set_len(0.0);
-        if gc::stats().0 > 64 << 20 {
-            collect();
+        match name.as_str() {
+            "openWar" => {
+                WAR = Some(entry::openWar(arg!(1), arg!(2), arg!(3), arg!(4)));
+                collect()
+            }
+            "openStaff" => {
+                COPY = Some(entry::openStaff(arg!(1), arg!(2), arg!(3)));
+                collect()
+            }
+            "judge" => ask!(judge, COPY.expect("no copy is open"), arg!(1)),
+            "opened" => ask!(warOpened, war()),
+            "command" => ask!(warCommand, war(), arg!(1), arg!(2)),
+            "flush" => ask!(warFlush, war()),
+            "runTo" => ask!(warRunTo, war(), arg!(1), arg!(2)),
+            "snapshot" => ask!(warSnapshot, war(), arg!(1)),
+            "waits" => ask!(warWaits, war()),
+            "over" => ask!(warOver, war()),
+            "results" => ask!(takeResults, war()),
+            "forecast" => ask!(warForecast, war(), arg!(1), arg!(2), arg!(3)),
+            "asks" => ask!(takeAsks, war()),
+            "answer" => ask!(answerStaff, war(), arg!(1)),
+            "staffHere" => ask!(staffHere, war()),
+            // for the checks (core/)
+            "state" => state(out),
+            "map" => {
+                let m = entry::generateMap(arg!(1));
+                json::kept().clear();
+                m.to_json(out)
+            }
+            _ => panic!("{name}: no such call"),
         }
     }
 }
-/// The state of the war as JSON; its text is at `out_at`.
+
+/// One tick. 0: done; 1: it waits for the staff, and nothing has happened; 2: the war is over.
 #[no_mangle]
-#[allow(static_mut_refs)]
-pub extern "C" fn dump() -> usize {
-    unsafe {
-        OUT.clear();
-        let w = MATCH.unwrap().world;
-        let mut c = '{';
-        macro_rules! put { ($($n:ident)*) => { $(OUT.push(c); c = ','; OUT.push_str(concat!("\"", stringify!($n), "\":")); w.$n.to_json(&mut OUT);)* } }
-        put!(tick aliveUnits ships factions objectives projectiles planes bombs forts places econ rngCombat rngScatter rngAi hostile pacts result nextId visibleTo lastSeen);
-        let _ = c;
-        OUT.push('}');
-        OUT.len()
+pub extern "C" fn step() -> u32 {
+    let w = war();
+    if entry::warOver(w) {
+        return 2;
     }
+    if entry::warWaits(w) {
+        return 1;
+    }
+    entry::warStep(w);
+    if gc::stats().0 > 64 << 20 {
+        unsafe { collect() }
+    }
+    0
+}
+#[no_mangle]
+pub extern "C" fn tick() -> f64 {
+    entry::warTick(war())
+}
+/// The tick that began at `at` was stopped by an error: the war goes on with the next.
+#[no_mangle]
+pub extern "C" fn skip(at: f64) {
+    entry::warSkip(war(), at)
+}
+/// Nobody looks: what is there to see is forgotten.
+#[no_mangle]
+pub extern "C" fn blind() {
+    war().match_.world.fx.set_len(0.0)
+}
+
+/// The state of the war (checkwar.ts).
+fn state(out: &mut String) {
+    let w = war().match_.world;
+    let mut c = '{';
+    macro_rules! put { ($($n:ident)*) => { $(out.push(c); c = ','; out.push_str(concat!("\"", stringify!($n), "\":")); w.$n.to_json(out);)* } }
+    json::kept().clear();
+    put!(tick aliveUnits ships factions objectives projectiles planes bombs forts places econ rngCombat rngScatter rngAi hostile pacts result nextId visibleTo lastSeen);
+    let _ = c;
+    out.push('}');
 }
 /// A number for the state, to find the tick at which two cores part: checkwar.ts makes the same.
 #[no_mangle]
 pub extern "C" fn digest() -> f64 {
-    let w = unsafe { MATCH.unwrap() }.world;
+    let w = war().match_.world;
     let mut h = 2166136261u32;
     let mut mix = |v: f64| {
         let b = v.to_bits();
@@ -100,29 +187,4 @@ pub extern "C" fn digest() -> f64 {
     mix(num::i(w.rngCombat.state) as u32 as f64);
     mix(num::i(w.rngScatter.state) as u32 as f64);
     h as f64
-}
-#[no_mangle]
-#[allow(static_mut_refs)]
-pub extern "C" fn out_at() -> *const u8 {
-    unsafe { OUT.as_ptr() }
-}
-static mut MAP: Option<P<gen::shapes::MapDef>> = None;
-/// Makes a map; `map_json` tells it.
-#[no_mangle]
-pub extern "C" fn map_make(opt: *mut u8, n: usize) {
-    unsafe {
-        let o = take(opt, n);
-        MAP = Some(entry::generateMap(Val::from_json(&o)));
-    }
-}
-#[no_mangle]
-#[allow(static_mut_refs)]
-pub extern "C" fn map_json() -> usize {
-    unsafe {
-        OUT.clear();
-        MAP.unwrap().to_json(&mut OUT);
-        MAP = None;
-        collect();
-        OUT.len()
-    }
 }
