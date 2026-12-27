@@ -12,6 +12,7 @@ import { dist } from '../../../src/sim/vec';
  * members, who wins and when, the share of the squads at the front, who stood on whose ground when a notice ended.
  *
  *   node scripts/lab/trace/pacts.mjs [--pacts 1] [--sides 4] [--seed 1] [--until 3600] [--every 300] [--max 4] [--map generated]
+ *     [--scale 9]  a quarter of the armies (as the quickwar preset duel): several times faster
  *     [--boost 2 --strong 0]  side `strong` has so many times its starting army (put down beside it)
  *     [--wall S]              stop after S s of real time and give the totals so far
  */
@@ -24,7 +25,7 @@ const every = num('every', 300);
 const rules = JSON.parse(readFileSync('docs/data/rules.json', 'utf8'));
 rules.diplomacy.changes_max = num('max', rules.diplomacy.changes_max);
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), JSON.stringify(rules));
-const match = createMatch(data, { mapId: text('map', 'generated') as 'generated', mapSize: 'medium', factions: num('sides', 4), infoMode: 'open', seed: num('seed', 1), difficulty: 'normal', playerSlot: 0, spectate: true, pacts: on });
+const match = createMatch(data, { mapId: text('map', 'generated') as 'generated', mapSize: 'medium', factions: num('sides', 4), infoMode: 'open', seed: num('seed', 1), difficulty: 'normal', playerSlot: 0, spectate: true, pacts: on, ...(num('scale', 0) > 0 ? { armyScale: num('scale', 0) } : {}) });
 const w = match.world;
 const cpu0 = process.cpuUsage();
 const wall0 = Date.now();

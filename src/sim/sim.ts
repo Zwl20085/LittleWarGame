@@ -26,6 +26,7 @@ import { advanceProduction, forecastNeeds, populationCap, populationOf, schedule
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
 import { initNavy, seaDead, seaGuns, seaSight, seaTick } from './naval/navy';
+import { sellGoods, tradeIncome } from './naval/seaTrade';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
 import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
@@ -90,7 +91,7 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     weights, startWeights: { ...weights }, caps: startCaps(world, { isPlayer, template }), paused: {},
     command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
-    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
+    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), airFund: { p: 0, m: 0, want: false }, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
 }
 
@@ -292,9 +293,12 @@ function economySecond(match: Match): void {
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));
+    // Trade by sea (naval/seaTrade.ts).
+    const sea = tradeIncome(f);
     f.econP = econ.p;
     f.econM = econ.m;
-    const rates = economyRates(f.alloc, rules, bonus.p + econ.p, bonus.m + econ.m, cityShare);
+    const rates = economyRates(f.alloc, rules, bonus.p + econ.p + sea.p, bonus.m + econ.m + sea.m, cityShare);
+    sellGoods(f);
     f.incomeP = rates.pPerMin;
     f.incomeM = rates.mPerMin;
     f.logistics = rates.logistics;

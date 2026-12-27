@@ -1,3 +1,4 @@
+import type { SalvoArm } from './indirectTable';
 import type { PlaneKind } from './airTable';
 import { applyAir } from './commands/air';
 import { applyGroupTask } from './commands/groups';
@@ -54,12 +55,13 @@ export type Command =
   /** 6.0: so many raiding groups; null: as many as the commander finds right. */
   | { type: 'setRaidGroups'; n: number | null }
   /** The rocket batteries: how many are built (null: the commander decides). */
-  | { type: 'setSalvoGroups'; n: number | null }
+  | { type: 'setSalvoGroups'; n: number | null; arm?: SalvoArm }
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
   | { type: 'buyPlane'; kind: PlaneKind }
   | { type: 'flyRecon'; at: V2 | null }
   | { type: 'flyStrike'; at: V2 | null }
+  | { type: 'flyRaid'; at: V2 | null }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -105,9 +107,9 @@ export type Command =
   /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, works), or his direct orders to `unitIds`. */
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
-  /** `arm` salvo: all the rockets of one battery (groups/salvoPlan.ts), else the howitzers. */
-  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: 'salvo' }
-  | { type: 'cancelBarrage'; missionId: number; arm?: 'salvo' }
+  /** `arm` salvo, missile: all that one battery has aboard (groups/salvoPlan.ts), else the howitzers. */
+  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: SalvoArm }
+  | { type: 'cancelBarrage'; missionId: number; arm?: SalvoArm }
   | { type: 'setAutoArtillery'; on: boolean }
   /**
    * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay
@@ -207,6 +209,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'buyPlane':
     case 'flyRecon':
     case 'flyStrike':
+    case 'flyRaid':
       return applyAir(match, f, c);
     case 'setLock': return applySetLock(f, c);
     case 'resetAlloc': return applyResetAlloc(match, f);

@@ -71,7 +71,7 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.wire.el, this.top.el, this.pacts.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
+      this.wire.el, this.top.el, this.pacts.el, this.pacts.slip, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.hq.briefing);
     // The groups panel stands in the left column, so the middle of the map stays free.

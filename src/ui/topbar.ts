@@ -110,7 +110,7 @@ export class TopBar {
         this.resolveWrap.append(h('div', { class: 'resolve', 'data-f': fac.id, title: factionLabel(w, fac.id) },
           h('span', { class: 'roman', style: `background:${fac.color}` }, fac.roman),
           h('div', { class: 'bar' }, h('div', { class: 'fill', style: `background:${fac.color}` })),
-          h('span', { class: 'num small' })));
+          h('span', { class: 'num small' }), h('span', { class: 'ally-tag' }, t('pact.tag'))));
       }
     }
     const resolveOn = !!w.data.rules.victory.resolve_enabled;
@@ -125,6 +125,7 @@ export class TopBar {
       (row.querySelector('.fill') as HTMLElement).style.transform = `scaleX(${frac})`;
       setText(row.querySelector('.num') as HTMLElement, fac.alive ? String(Math.round(value)) : '✕');
       row.classList.toggle('dead', !fac.alive);
+      (row.querySelector('.ally-tag') as HTMLElement).style.display = !this.ctx.spectator && w.inPact(this.ctx.playerId, fac.id) ? '' : 'none';
       row.classList.toggle('me', fac.id === this.ctx.playerId && !this.ctx.spectator);
     }
     setText(this.time, fmtTime(w.time));

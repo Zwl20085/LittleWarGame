@@ -658,14 +658,14 @@ recon aircraft (4.4), a ground-attack sortie (called on a target, limited sortie
 airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
 they cost a great deal and add little to the land front.
 
-**As built (6.1), `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. A side buys one recon aircraft and up to two
-attackers from minute 9. They take off from the exit of the capital and come back there; getting one ready again takes time and munitions,
-paid in one sum at the capital (bombs are not carried by trucks and are no heavy ammunition). A recon aircraft circles a place, and what
-stands below it is seen by its side, so guns can fire at it. An attacker drops two bombs on a seen enemy or on the player's place, and never with troops of its own
-side or an ally close by. Only fire from the ground brings aircraft down: the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an
-infantry group from the first enemy aircraft its side has seen; against troops a slow automatic gun), a little the machine guns. The staff (`airPlan.ts`)
-sends recon where the most is known to stand unseen, near its own howitzers first, and an attacker where the bombs take more than the refit costs.
-The player can switch the staff off, name the recon aircraft's place, and order a strike, which comes before the staff's (`Faction.air.strike`).
+**As built, `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. Three kinds, one row each: recon from minute 10 (up to two),
+ground-attack aircraft from minute 15 (up to four), bombers from minute 20 (one wing of six, bought and filled up together). They take off from the
+exit of the capital and come back there; getting one ready again takes time and munitions, paid in one sum. The staff puts part of its income aside for them (`Faction.airFund`).
+What a recon aircraft passes over on its whole way is seen by its side, so guns can fire at it. Attackers go in pairs or more, drop four bombs each and then rake the place with
+their guns. The bombers go **together, in formation, along one way over two or three enemy towns** (`airPlan.raidRoute`): where the most is known to stand, before the main attack first,
+less where anti-aircraft guns stand. The side they fly at is warned as they take off. No bomb is dropped close to troops of its own side or an ally. Only fire from the ground brings aircraft down:
+the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an infantry group from the first enemy aircraft its side has seen), a little the machine guns, and warships; one gun fires at one aircraft at a time, so a formation needs several.
+The player can switch the staff off, name the recon aircraft's place, order a strike, and name the first town of a raid; his orders come before the staff's (`Faction.air`).
 
 ## 6. Economy
 
@@ -723,7 +723,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
    fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3).
 
-10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
+10. **Fire decides** (owner, 2026-12-27, instead of the older 25 to 30 % for artillery's share of kills): heavy fire is much stronger, killing is to outrun production where fire is massed, so that a front breaks and does not only thicken. The older figure was: 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
    10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
    any change to the structure, and nothing is tuned for it before that round.
@@ -751,12 +751,12 @@ three states: *war*, *pact*, *notice* (the pact has been ended, the troops go ho
 true worth; of another what his capital and places could have raised so far (public: who held what, and when) at the share of such means
 that it turned into men itself, less those it has seen fall: the units it knows of as it knows them, the rest as whole as its own army is on the average.
 So hiding makes nobody weaker, and his losses count. Without fog what is known is all, and nothing is guessed. Let S be the strongest,
-r = `ratio` (1.3; it was 1.6 while an older estimate by places alone took S for up to 80 % too strong and so made the pacts). A and B may join when, by what
+r = `ratio` (1.5; at 1.3 pacts were made about 8 minutes into the war against a side a third stronger than each member, that is far weaker than they together). A and B may join when, by what
 they know TOGETHER, S >= r x A and S >= r x B: he could beat each of them singly. Who would join says how strong he is (a player who has not
-answered yet does not); with each judging alone a guess at the partner that was too high forbade the pact (fog, seed 11: none in 960 s with S at 1.45x two others). ALL living sides of whom that is true unite in one act, as far as the limits
-allow; who was kept out by the limits, or comes into danger later, is taken in as soon as he may, while a member is still in danger. There is at
-most one pact, always against S, and S never belongs to one. (Tried first: the smallest group that is enough. The weak side left out was then
-the prey of the pact, and S gained by it: wars of 900 s, seed 3.)
+answered yet does not); with each judging alone a guess at the partner that was too high forbade the pact (fog, seed 11: none in 960 s with S at 1.45x two others). Of those of whom that is true NO MORE unite than are needed: the weakest, as few as together
+have the strength of S; all of them when even that is not enough. Another is taken in when the members no longer match S and one of them is still in danger. There is at
+most one pact, always against S, and S never belongs to one. (The smallest group that is enough had been tried first, when the pact still attacked the weak side left out, and then dropped for all at once: three against one with
+half their strength. Now who is outside is let be, below, and the smallest group is back.)
 
 **Who is outside and is not S is let be** (`pactRules.spares`): while the pact stands the members' plans offer none of his places, nor his
 capital, his bodies standing forward, a pincer round him, or raids on him. Except where he attacks: he is shot at like any enemy, the line and
@@ -801,9 +801,9 @@ is hurt by him, and takes no place, until he is off that ground, for 90 s more a
 
 **Victory** stays one side's own: the last one standing. When S is out the notice begins by itself, uncounted, also with three members; two sides alone can make no pact. So the last war is always fought out, and nobody wins together. 2v2 stays as is.
 
-**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). HQ automatic: he joins like the others, with a
-message naming the reason ("III has 1.9 x your strength; with II you are 1.1 x his") and can leave at the next allowed moment. HQ
-off: he is asked; no answer is no. A small panel at the places bar: a line between allied sides, the reason, the time until it may
+**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). He is always asked before he enters one, on a slip in the middle of the screen (`ui/pactPanel.ts`), and has `answer_s`:
+with the HQ automatic his silence is a yes if the reason still stands, else a no. A pact made (his, or one against him), its notice and the war after it come on the same slip; an ally is marked on the top bar, the
+minimap and the names of his towns. A small panel at the places bar: who is allied against whom, the time until it may
 be ended, changes left. He may offer a pact himself, to a side that by ITS knowledge would accept (else the refusal says why). He is
 warned early when he is S: from 0.8 x of the condition on, "II and IV may unite against you"; and at once when they have. A drawn arrow
 or fire order against an ally is refused with that reason; standing ones are laid down when the pact is made.

@@ -694,7 +694,7 @@ export class TerrainView {
     for (let k = 0; k < this.heights.length; k++) low = Math.min(low, this.heights[k]);
     const top = Math.min(-0.5, low - 0.5);
     slab.position.set(t.width / 2, top - depth / 2, t.depth / 2);
-    slab.receiveShadow = true;
+    // (no shadows on it: a ship near the edge of the map would throw hers on the frame)
     g.add(slab);
     // Skirt walls from ground to slab so edges look like a cut terrain block.
     const skirtMat = new THREE.MeshStandardMaterial({ color: '#8a7454', roughness: 1, side: THREE.DoubleSide });

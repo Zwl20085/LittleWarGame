@@ -13,13 +13,13 @@ import { hullDist } from './ships';
  */
 export const AIR_SEA = {
   /** A bomb goes through the deck: it does so many times the harm of its blast on land, whatever the plate at the side. */
-  bombMul: 8,
+  bombMul: 2.6,
   /** What a sortie takes of a hull, about, as a share of two hits. */
   hits: 0.6,
   /** A ship under steam moves on while the bombs are looked after: its aim is followed in this circle (m). */
   aimReachM: 90,
   /** Anti-aircraft fire of a ship: range over the water (m), damage a second. It is fed from the ship's own stores, not the shells of its guns. */
-  aa: { supply_ship: { rangeM: 180, dps: 2.5 }, destroyer: { rangeM: 340, dps: 12 }, battleship: { rangeM: 360, dps: 20 } } as Readonly<Record<string, { rangeM: number; dps: number }>>,
+  aa: { supply_ship: { rangeM: 180, dps: 2.5 }, merchant_ship: { rangeM: 180, dps: 1.5 }, destroyer: { rangeM: 340, dps: 12 }, battleship: { rangeM: 360, dps: 20 } } as Readonly<Record<string, { rangeM: number; dps: number }>>,
 } as const;
 
 /** The enemy hull of those `f` sees that lies nearest to `at`, in the circle the aim is followed in. */

@@ -1,6 +1,6 @@
 import { LEVELS } from '../sim/orderPriority';
 import { shipCapacity } from '../sim/naval/seaSupply';
-import { isSupplyShip } from '../sim/naval/ships';
+import { isMerchant, isSupplyShip, isWarship } from '../sim/naval/ships';
 import { aliveMembers } from '../sim/formulas';
 import { packRounds, roundsMax, type RoundKind } from '../sim/rounds';
 import { tows } from '../sim/tow';
@@ -89,7 +89,7 @@ export class SelectionPanel {
       h('div', { class: 'sel-sil' }, silhouette(u.fixed ? 'mg' : u.def.id)),
       this.meter(`${t('sel.hp')} ${u.def.kind === 'vehicle' ? '' : `(${aliveMembers(u.def, u.hp, maxHp)}/${u.def.memberCount})`}`, u.hp, maxHp, u.hp < maxHp * 0.3 ? 'danger' : ''),
       ...(u.ship ? [] : [this.meter(t('sel.morale'), u.morale, 100, u.morale < 40 ? 'danger' : ''), this.meter(t('sel.supp'), u.suppression, 100, 'supp')]),
-      ...(isSupplyShip(u) ? [] : [this.meter(t('sel.ammo'), u.ammo * 100, 100, u.ammo < 0.3 ? 'danger' : '')]),
+      ...(u.ship && !isWarship(u) ? [] : [this.meter(t('sel.ammo'), u.ammo * 100, 100, u.ammo < 0.3 ? 'danger' : '')]),
       ...this.rounds([u]),
       ...(u.ship ? [] : [h('div', { class: 'kv' }, h('span', {}, t('sel.morale')), h('b', {}, this.moraleText(u)))]),
     );
@@ -120,12 +120,17 @@ export class SelectionPanel {
     const s = u.ship!;
     const kv = (label: string, v: string, cls = ''): HTMLElement => h('div', { class: 'kv' }, h('span', {}, label), h('b', { class: cls }, v));
     if (isSupplyShip(u)) this.el.append(this.meter(t('ship.cargo'), s.sp, shipCapacity(w)), kv(t('ship.trucks'), String(s.aboard.length)));
-    const to = s.task.kind === 'haul' ? s.task.dest : s.task.kind === 'port' || s.task.kind === 'unload' || s.task.kind === 'blockade' ? s.task.place : s.task.kind === 'load' ? s.task.dest : null;
+    if (s.task.kind === 'trade') this.el.append(this.meter(t('ship.goods'), s.task.left * 100, 100));
+    const to = s.task.kind === 'haul' ? s.task.dest : s.task.kind === 'port' || s.task.kind === 'unload' || s.task.kind === 'blockade' || s.task.kind === 'trade' ? s.task.place : s.task.kind === 'load' ? s.task.dest : null;
     if (to) this.el.append(kv(t('ship.to'), objectiveLabel(w, to)));
     this.el.append(kv(t('sel.mode'), t(s.player ? 'ship.player' : 'ship.auto'), s.player ? 'manual' : ''), h('div', { class: 'status' }, u.status ? t(u.status) : '—'));
   }
 
   private shipCommands(ids: number[], units: Unit[]): void {
+    if (units.every(isMerchant)) {
+      this.el.append(h('div', { class: 'hint' }, t('ship.merchant')));
+      return;
+    }
     const order = (o: 'hold' | 'retreat' | 'resume'): void => this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: o });
     this.el.append(
       h('div', { class: 'btn-grid cmds' },

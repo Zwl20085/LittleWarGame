@@ -65,7 +65,7 @@ const zh: Dict = {
   'prio.low': '低', 'prio.normal': '普通', 'prio.high': '高', 'prio.urgent': '紧急', 'prio.tip': '命令优先级：点击切换（低 / 普通 / 高 / 紧急）。高优先级的命令先得到部队、工兵、炮兵和补给',
   'prio.order': '当前命令',
   'prio.band.arrow': '你的进攻箭头', 'prio.band.player': '你的直接命令',
-  'group.title': '战斗群', 'group.none': '还没有战斗群', 'group.name.infantry': '第 {n} 步兵群', 'group.name.armour': '第 {n} 装甲群', 'group.name.raiders': '第 {n} 袭扰群', 'group.name.salvo': '第 {n} 火箭炮连', 'group.raid.way': '前往袭扰目标', 'group.raid.road': '在敌补给路上', 'group.raid.gun': '袭击敌炮兵', 'group.raid.building': '袭击敌后建筑', 'group.raid.rail': '破坏敌铁路', 'group.raid.home': '返回整补', 'group.raid.refit': '整补中', 'group.raid.wait': '待机，暂无可袭目标', 'group.raid.siege': '首都被围，召回', 'group.name.artillery': '第 {n} 炮兵群', 'group.name.guard': '第 {n} 守备群',
+  'group.title': '战斗群', 'group.none': '还没有战斗群', 'group.name.infantry': '第 {n} 步兵群', 'group.name.armour': '第 {n} 装甲群', 'group.name.raiders': '第 {n} 袭扰群', 'group.name.salvo': '第 {n} 火箭炮连', 'group.name.missile': '第 {n} 导弹车', 'group.raid.way': '前往袭扰目标', 'group.raid.road': '在敌补给路上', 'group.raid.gun': '袭击敌炮兵', 'group.raid.building': '袭击敌后建筑', 'group.raid.rail': '破坏敌铁路', 'group.raid.home': '返回整补', 'group.raid.refit': '整补中', 'group.raid.wait': '待机，暂无可袭目标', 'group.raid.siege': '首都被围，召回', 'group.name.artillery': '第 {n} 炮兵群', 'group.name.guard': '第 {n} 守备群',
   'group.state.gathering': '集结', 'group.state.moving': '行军', 'group.state.ready': '就绪', 'group.state.engaged': '交战', 'group.state.done': '完成', 'group.state.blocked': '受阻', 'group.state.spent': '力竭', 'group.state.cut': '被切断',
   'group.sec.own': '你的命令', 'group.task.raid': '袭扰', 'group.task.none': '等待任务', 'group.task.take': '夺取', 'group.task.pin': '牵制', 'group.task.hold': '防守', 'group.task.attack': '进攻', 'group.task.exploit': '扩张战果', 'group.task.block': '阻击', 'group.task.screen': '警戒', 'group.task.garrison': '驻守', 'group.task.reserve': '预备队', 'group.task.support': '支援', 'group.task.withdraw': '后撤', 'group.task.breakout': '突围',
   'group.taskTip': '选择任务后在地图上点击地点（★ = 你下达的任务）', 'group.free': '交还', 'group.freeTip': '取消你的任务，由统帅部重新安排', 'group.pick': '在地图上点击该战斗群任务的地点', 'group.gotoTask': '到任务区', 'group.commander': '指挥官 {hp}%', 'group.noCommander': '无指挥官', 'group.size': '{n} / {full} 支', 'group.commanderDue': '无指挥官 · 新指挥官 {t} 后到任', 'op.pincer.ready': '钳形攻势 · 集结', 'op.pincer.closing': '钳形攻势 · 合拢中', 'op.pincer.sealed': '合围圈 · 已封闭', 'log.op.begun.single': '统帅部发起突破战役，兵力比 {ratio} : 1', 'log.op.begun.envelop': '统帅部发起钳形攻势，兵力比 {ratio} : 1', 'log.op.begun.single.bare': '统帅部发起突破战役', 'log.op.begun.envelop.bare': '统帅部发起钳形攻势', 'log.op.through': '突破口已打开，向目标发展', 'log.op.sealed': '合围完成：包围圈已封闭', 'log.op.done.reached': '战役达成目标', 'log.op.done.taken': '有限进攻：已夺取当面阵地', 'log.op.done.pocketEmpty': '包围圈内之敌已被歼灭', 'log.op.end.stopped': '战役中止：突击部队被阻', 'log.op.end.outweighed': '战役中止：敌军增援，兵力对比不利', 'log.op.end.recalled': '战役中止：突击部队另有任用', 'log.op.end.directive': '战役中止：总方针已改', 'log.op.end.objectiveGone': '战役中止：目标已不存在', 'log.op.end.line': '战役中止：防线告急，兵力调回守线', 'log.op.end.ringBrokenOff': '放弃包围圈：敌军兵临首都，合围部队回援', 'log.op.end.other': '战役中止', 'group.stretched': '战线过长 {strip} 米 / 可守 {fill} 米',
@@ -86,7 +86,7 @@ const zh: Dict = {
   'zone.title': '筑垒地域', 'zone.mapLabel': '筑垒地域 #{n}', 'zone.unheld': '无战斗群驻守', 'zone.works': '{n}/{of}', 'zone.building': '+{n}在建',
   'zone.worksTip': '工事：已建成 / 计划（堑壕、炮楼、堡垒），+在建', 'zone.cancel': '取消', 'zone.cancelTip': '停止该筑垒地域施工（已建成的工事保留）',
   // statuses
-  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.routing': '溃退中', 'status.retreat': '撤退中',
+  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.stowing': '放倒导弹', 'status.driving': '行驶', 'status.halting': '停车准备', 'status.routing': '溃退中', 'status.retreat': '撤退中',
   'status.recovering': '休整补员', 'status.withdraw': '撤收', 'status.suppressed': '被压制，伏低', 'status.takingCover': '遭炮击，进屋隐蔽',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': '接敌，进入隐蔽', 'status.engagingFromCover': '依托掩体射击', 'status.bounding': '交替跃进', 'status.dispersing': '疏散出弹着区', 'status.displacing': '遭炮击，转移阵地', 'status.tankAlert': '敌坦克，隐蔽待机', 'status.holdFire': '隐蔽待射', 'status.huntsTank': '出击打坦克', 'status.standoff': '停车远射', 'status.awaitInfantry': '等待步兵掩护', 'status.fallingBackBound': '逐段后撤', 'status.regrouping': '溃退后收拢',
@@ -142,6 +142,7 @@ const zh: Dict = {
   'hud.sides': '各方意志', 'hud.territory': '各方据点', 'res.held': '持有据点', 'hud.speedTip': '模拟速度', 'hud.pauseTip': '暂停 / 继续（Space）', 'hud.logiTip': '后勤满足度：供给能力 / 需求', 'hud.resolveTip': '战役意志：归零即淘汰',
   // 2.2 logistics: town panel, supply stocks, per-place queues, economic buildings
   'town.kind.capital': '首都', 'town.kind.city': '城市', 'town.kind.town': '城镇', 'town.neutral': '无主', 'town.contested': '争夺中',
+  'town.missile': '弹道导弹（枚）', 'town.missileTip': '有导弹车时自动制造，导弹车只能在有存弹的首都和大城市装弹；城市易手时丢失',
   'town.salvo': '火箭弹（份）', 'town.salvoTip': '一份装满一具火箭炮发射架。城市自动生产，火箭炮只能在有存弹的首都和大城市装弹；城市易手时丢失',
   'town.stock': '补给储备', 'town.stockTip': '{r} 米内的部队从此逐步补充弹药；运输车由此装载',
   'town.queue': '本地生产', 'town.fac.barracks': '兵营', 'town.fac.vehicle': '车辆', 'town.fac.support': '支援',
@@ -223,7 +224,7 @@ const en: Dict = {
   'prio.low': 'Low', 'prio.normal': 'Normal', 'prio.high': 'High', 'prio.urgent': 'Urgent', 'prio.tip': 'Command priority: click to change (low / normal / high / urgent). A command of a higher level gets units, engineers, guns and supply first',
   'prio.order': 'Current order',
   'prio.band.arrow': 'your attack arrow', 'prio.band.player': 'your direct order',
-  'group.title': 'Battle groups', 'group.none': 'No battle groups yet', 'group.name.infantry': 'Infantry Group {n}', 'group.name.armour': 'Armoured Group {n}', 'group.name.raiders': 'Raiders {n}', 'group.name.salvo': 'Rocket Battery {n}', 'group.raid.way': 'on the way to a raid', 'group.raid.road': 'on his supply road', 'group.raid.gun': 'at his guns', 'group.raid.building': 'at a building behind his line', 'group.raid.rail': 'cutting his railway', 'group.raid.home': 'going home', 'group.raid.refit': 'refitting', 'group.raid.wait': 'standing by: nothing in reach', 'group.raid.siege': 'recalled: capital besieged', 'group.name.artillery': 'Artillery Group {n}', 'group.name.guard': 'Guard Group {n}',
+  'group.title': 'Battle groups', 'group.none': 'No battle groups yet', 'group.name.infantry': 'Infantry Group {n}', 'group.name.armour': 'Armoured Group {n}', 'group.name.raiders': 'Raiders {n}', 'group.name.salvo': 'Rocket Battery {n}', 'group.name.missile': 'Missile Truck {n}', 'group.raid.way': 'on the way to a raid', 'group.raid.road': 'on his supply road', 'group.raid.gun': 'at his guns', 'group.raid.building': 'at a building behind his line', 'group.raid.rail': 'cutting his railway', 'group.raid.home': 'going home', 'group.raid.refit': 'refitting', 'group.raid.wait': 'standing by: nothing in reach', 'group.raid.siege': 'recalled: capital besieged', 'group.name.artillery': 'Artillery Group {n}', 'group.name.guard': 'Guard Group {n}',
   'group.state.gathering': 'gathering', 'group.state.moving': 'moving', 'group.state.ready': 'ready', 'group.state.engaged': 'engaged', 'group.state.done': 'done', 'group.state.blocked': 'blocked', 'group.state.spent': 'spent', 'group.state.cut': 'cut off',
   'group.sec.own': 'Your orders', 'group.task.raid': 'Raid', 'group.task.none': 'Awaiting a task', 'group.task.take': 'Take', 'group.task.pin': 'Pin', 'group.task.hold': 'Hold', 'group.task.attack': 'Attack', 'group.task.exploit': 'Exploit', 'group.task.block': 'Block', 'group.task.screen': 'Screen', 'group.task.garrison': 'Garrison', 'group.task.reserve': 'Reserve', 'group.task.support': 'Support', 'group.task.withdraw': 'Withdraw', 'group.task.breakout': 'Break out',
   'group.taskTip': 'Pick a task, then click its place on the map (★ = a task you gave)', 'group.free': 'Release', 'group.freeTip': 'Take your task away; the HQ plans the group again', 'group.pick': "Click the place of the group's task on the map", 'group.gotoTask': 'To task area', 'group.commander': 'Commander {hp}%', 'group.noCommander': 'No commander', 'group.size': '{n} / {full} units', 'group.commanderDue': 'No commander · a new one in {t}', 'op.pincer.ready': 'Pincer · massing', 'op.pincer.closing': 'Pincer · closing', 'op.pincer.sealed': 'Pocket · closed', 'log.op.begun.single': 'HQ begins a breakthrough operation at {ratio} : 1', 'log.op.begun.envelop': 'HQ begins a pincer operation at {ratio} : 1', 'log.op.begun.single.bare': 'HQ begins a breakthrough operation', 'log.op.begun.envelop.bare': 'HQ begins a pincer operation', 'log.op.through': 'The entry is taken; the effort goes on to the objective', 'log.op.sealed': 'The pincers have met: the pocket is closed', 'log.op.done.reached': 'The operation has reached its objective', 'log.op.done.taken': 'Limited attack: the ground before us is taken', 'log.op.done.pocketEmpty': 'The enemy in the pocket is destroyed', 'log.op.end.stopped': 'Operation given up: the assault is stopped', 'log.op.end.outweighed': 'Operation given up: the enemy has reinforced, the odds are against us', 'log.op.end.recalled': 'Operation given up: its groups are needed elsewhere', 'log.op.end.directive': 'Operation given up: the directive has changed', 'log.op.end.objectiveGone': 'Operation given up: the objective is gone', 'log.op.end.line': 'Operation given up: the line is in danger, its groups go back to hold it', 'log.op.end.ringBrokenOff': 'The ring is given up: the enemy stands at our capital, its groups come back', 'log.op.end.other': 'Operation given up', 'group.stretched': 'stretched: {strip} m for {fill} m',
@@ -243,7 +244,7 @@ const en: Dict = {
   // fortified zones, binding orders
   'zone.title': 'Fortified zones', 'zone.mapLabel': 'Fortified zone #{n}', 'zone.unheld': 'unheld', 'zone.works': '{n}/{of}', 'zone.building': '+{n} bldg',
   'zone.worksTip': 'Works finished / planned (trenches, pillboxes, bunkers), + under construction', 'zone.cancel': 'Cancel', 'zone.cancelTip': 'Stop work on this fortified zone (finished works remain)',
-  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
+  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.stowing': 'Stowing the missile', 'status.driving': 'Driving', 'status.halting': 'Halting to set up', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
   'status.recovering': 'Refitting', 'status.withdraw': 'Withdrawing', 'status.suppressed': 'Suppressed — going to ground', 'status.takingCover': 'Shelled — taking cover in a building',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': 'In contact — moving to cover', 'status.engagingFromCover': 'Firing from cover', 'status.bounding': 'Bounding cover to cover', 'status.dispersing': 'Dispersing out of the shelling', 'status.displacing': 'Shelled — displacing', 'status.tankAlert': 'Enemy tank — waiting in cover', 'status.holdFire': 'Holding fire, concealed', 'status.huntsTank': 'Going after a tank', 'status.standoff': 'Halted, firing at range', 'status.awaitInfantry': 'Waiting for infantry support', 'status.fallingBackBound': 'Falling back by bounds', 'status.regrouping': 'Regrouping after a rout',
@@ -295,6 +296,7 @@ const en: Dict = {
   'hud.sides': 'All sides', 'hud.territory': 'Territory', 'res.held': 'Settlements', 'hud.speedTip': 'Simulation speed', 'hud.pauseTip': 'Pause / resume (Space)', 'hud.logiTip': 'Logistics: supply capacity / demand', 'hud.resolveTip': 'Resolve: a side at zero is eliminated',
   // 2.2 logistics: town panel, supply stocks, per-place queues, economic buildings
   'town.kind.capital': 'Capital', 'town.kind.city': 'City', 'town.kind.town': 'Town', 'town.neutral': 'Unheld', 'town.contested': 'contested',
+  'town.missile': 'Missiles', 'town.missileTip': 'Made here by itself when there is a missile truck; the truck is loaded only at the capital and at cities that have one. Lost with the city',
   'town.salvo': 'Rockets (loads)', 'town.salvoTip': 'One load fills one launcher. Made here by itself; launchers are loaded only at the capital and at cities that have some. Lost with the city',
   'town.stock': 'Supply stock', 'town.stockTip': 'Units within {r} m rearm here gradually; trucks load here',
   'town.queue': 'Local production', 'town.fac.barracks': 'Barracks', 'town.fac.vehicle': 'Vehicles', 'town.fac.support': 'Support',
@@ -346,22 +348,23 @@ const unitNames: Record<string, [string, string]> = {
   medium_tank: ['中型坦克（谢尔曼式）', 'Medium Tank (Sherman-type)'],
   heavy_tank: ['重型坦克（虎式）', 'Heavy Tank (Tiger-type)'],
   howitzer: ['105毫米榴弹炮', '105 mm Howitzer'],
+  missile_launcher: ['弹道导弹发射车', 'Ballistic Missile Truck'],
   salvo_launcher: ['多管火箭炮（卡车拖曳）', 'Rocket Launcher (truck-towed)'],
   supply_truck: ['补给卡车（GMC式）', 'Supply Truck (GMC-type)'],
   commander: ['前线指挥官', 'Front Commander'],
   train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  supply_ship: ['补给船', 'Supply Ship'], merchant_ship: ['商船', 'Merchant Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const unitShort: Record<string, [string, string]> = {
   infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
   at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
-  heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], missile_launcher: ['导弹车', 'Missile'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
+  supply_ship: ['补给船', 'Supply ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
   coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
-  heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], salvo_rocket: ['火箭弹', 'rocket salvo'],
+  heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], missile: ['弹道导弹', 'ballistic missile'], salvo_rocket: ['火箭弹', 'rocket salvo'],
   destroyer_gun: ['舰炮', 'naval guns'], battleship_gun: ['战列舰主炮', 'battleship guns'], coastal_gun: ['岸炮', 'coastal guns'],
   grenade: ['手榴弹', 'grenades'], mine: ['地雷', 'mines'], pillbox_mg: ['碉堡机枪', 'pillbox MG'], nest_mg: ['机枪巢', 'MG nest'], casemate_gun: ['暗堡炮', 'casemate gun'],
   collapse: ['工事坍塌', 'collapsing strongpoint'],

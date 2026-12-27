@@ -3,9 +3,10 @@ import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
 import { clearDuty } from './engineerDuty';
 import {
-  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
+  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, reasonFor, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
 } from './pactRules';
+import { cancelSalvo } from './groups/salvoPlan';
 import { allyGround, groundOf } from './pactGround';
 import type { Match } from './sim';
 import { worthBy } from './armyWorth';
@@ -27,8 +28,23 @@ export function initPacts(w: World): void {
   w.pacts = on ? createPacts(w.factions.length) : null;
 }
 
-/** Does this side decide by itself (an HQ), or is it asked (a player who commands)? */
+/** Does this side judge the balance by itself (an HQ), or does the player do it? (The player is asked before he enters a pact in any case: `askedOf`.) */
 const decides = (f: Faction): boolean => !f.isPlayer || f.autoCommand;
+
+/** Whom a pact needs the word of: a player who commands himself, and one whose HQ does when he would enter (then his silence is a yes, else a no). */
+function askedOf(w: World, p: Proposal): number | undefined {
+  const cur = w.pacts?.pact?.members ?? [];
+  return p.members.find((m) => !decides(w.factions[m])) ?? p.members.find((m) => w.factions[m].isPlayer && !cur.includes(m));
+}
+
+/** The time for the answer is over. An HQ says yes for its player if the reason still stands. */
+function offerOver(w: World, st: PactState, r: DiplomacyRules): void {
+  const o = st.offer!;
+  if (!decides(w.factions[o.to])) { answerPact(w, o.to, false); return; }
+  st.offer = null;
+  // (with the margin of a pact that stands: one offer after the other would lapse while the balance is about there)
+  if (reasonFor(worthBy(w, o.members), alives(w), r, o.members, o.members) === o.against) make(w, st, r, o);
+}
 
 /** worth[v][x]: the same as side v knows it, with its allies. */
 export function worthsOf(w: World): number[][] {
@@ -71,6 +87,11 @@ function layDown(w: World, members: readonly number[]): void {
     for (const x of [...(f.command.fire?.missions ?? [])]) {
       if (missionLive(x) && allyGround(w, m, { x: (x.shape.a.x + x.shape.b.x) / 2, z: (x.shape.a.z + x.shape.b.z) / 2 })) cancelMission(w, f, x.id);
     }
+    for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
+    if (f.air.strike && allyGround(w, m, f.air.strike)) f.air.strike = null;
+    if (f.air.raid && allyGround(w, m, f.air.raid)) f.air.raid = null;
+    // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)
+    for (const p of w.planes) if (p.owner === m && p.kind === 'attack' && p.state === 'out' && p.aim && allyGround(w, m, p.aim)) p.state = 'home';
     for (const t of [...f.command.tasks.list]) if (allyGround(w, m, t.axis[t.axis.length - 1])) cancelArrow6(w, f, t.id);
     // (his units are no longer enemies: neither seen nor remembered as such)
     for (const id of [...w.visibleTo[m]]) { const u = w.units.get(id); if (u && ally(m, u.owner)) w.visibleTo[m].delete(id); }
@@ -172,7 +193,7 @@ export function pactSecond(match: Match): void {
   passSecond(w, st);
   if (st.pact?.notice) { noticeSecond(w, st, r); return; }
   if (st.pact) { const p = st.pact; const at = (p.places ??= []); w.objectives.forEach((o, k) => { if (p.members.includes(o.owner)) at[k] = o.owner; }); }
-  if (st.offer && w.time >= st.offer.until) answerPact(w, st.offer.to, false);
+  if (st.offer && w.time >= st.offer.until) offerOver(w, st, r);
   if (Math.round(w.time) % r.look_s !== 0) return;
   const worth = worthsOf(w);
   const alive = alives(w);
@@ -187,18 +208,18 @@ export function pactSecond(match: Match): void {
   warnStrong(w, st, r, worth);
   if (st.offer) return;
   for (const p of proposals(st, r, (eyes) => worthBy(w, eyes), alive, judges)) {
-    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p)) continue;
-    const asked = p.members.find((m) => !judges[m]);
+    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p, worth)) continue;
+    const asked = askedOf(w, p);
     if (asked === undefined) { make(w, st, r, p); return; }
     st.offer = { ...p, to: asked, at: w.time, until: w.time + r.answer_s };
-    w.note(asked, 'log.pactOffer', { sides: names(w, p.members.filter((m) => m !== asked)), foe: w.factions[p.against].roman, s: r.answer_s }, 'alert');
+    w.note(asked, judges[asked] ? 'log.pactOfferAuto' : 'log.pactOffer', { sides: names(w, p.members.filter((m) => m !== asked)), foe: w.factions[p.against].roman, s: r.answer_s }, 'alert');
     return;
   }
 }
 
 export type PactFail = 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'BAD_VALUE';
 
-/** The player's answer to an offer (no answer in time is a no). */
+/** The player's answer to an offer (no answer in time: offerOver). */
 export function answerPact(w: World, by: number, yes: boolean): PactFail | null {
   const st = w.pacts;
   const r = diplomacyOf(w);
@@ -207,7 +228,7 @@ export function answerPact(w: World, by: number, yes: boolean): PactFail | null 
   if (!o || o.to !== by) return 'PACT_NONE';
   if (yes) return make(w, st, r, o) ? null : 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, o, by);
+  refuse(st, o.against, by, worthsOf(w));
   return null;
 }
 
@@ -232,7 +253,7 @@ export function endPact(w: World, by: number): PactFail | null {
   const p = st.pact;
   if (!leave(st, r, 'left', by, w.time)) return 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, p, by); // (nor does his own HQ make it again at once)
+  refuse(st, p.against, by, worthsOf(w)); // (nor does his own HQ make it again at once)
   tellEnd(w, st, 'left');
   return null;
 }

@@ -149,6 +149,34 @@ function supplyShip(): ShipModel {
   return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [{ x: -12.2, y: d + 10.4 }], lengthM: f.L, beamM: f.B };
 }
 
+/** A freighter: bridge amidships, long holds under derricks fore and aft, crates and drums on deck. */
+function merchantShip(): ShipModel {
+  const f: Form = { L: 66, B: 11, bow: 7, mid: 4, stern: 5.4, fine: 0.22, full: 0.2, transom: 0.55 };
+  const k = new Kit();
+  hull(k, f);
+  const d = sheer(f, 0.5);
+  k.box(9, 1.5, 9.6, 27, sheer(f, 0.91) - 0.6, 0, C.rust);
+  k.box(8, 1.6, 9, -28, sheer(f, 0.08) - 0.2, 0, C.rust);
+  k.box(11, 3, 9, 0, d + 1.3, 0, C.white);
+  k.box(8, 2.6, 8, 0.4, d + 4, 0, C.white);
+  k.box(4.4, 2.3, 8.6, 2, d + 6.4, 0, C.wood);
+  k.box(0.2, 0.9, 7.4, 4.25, d + 6.8, 0, C.glass);
+  funnel(k, -4, d + 5, 5.4, 1.5);
+  for (const s of [1, -1]) boat(k, -2.5, d + 3.6, s * 5);
+  for (const x of [14.5, -14.5]) {
+    mast(k, x, d, 13);
+    for (const r of [1, -1]) k.rod(0.17, 10, 5, x + r * 4.4, d + 5.4, 0, C.dark);
+  }
+  for (const x of [20, 9.5, -9.8, -20]) { k.box(7, 0.9, 6.6, x, d + 0.2, 0, C.steel); k.box(6.4, 0.5, 6, x, d + 0.85, 0, C.canvas); }
+  k.box(2.6, 1.8, 2.4, 20.6, d + 2, 1.2, C.wood); k.box(2.2, 1.4, 2, 18.2, d + 1.8, -1.4, C.cargo); k.box(3, 1.6, 2.4, -20.4, d + 1.9, -0.8, C.cargo); k.box(2, 2, 2, -18, d + 2.1, 1.6, C.wood);
+  for (let i = 0; i < 6; i++) k.cyl(0.5, 0.5, 1.2, 8, 7.4 + (i % 3) * 1.2, d + 1.7, 1 + Math.floor(i / 3) * 1.2, C.rust);
+  rails(k, f, 0.06, 0.8);
+  const b = new Kit();
+  b.cyl(1.62, 1.65, 1.5, 12, -4.45, d + 8.4, 0, C.white, 0, 0, 0, 0.12);
+  b.box(4.4, 0.12, 4.4, 26.5, sheer(f, 0.9) + 0.24, 0, C.white);
+  return { hull: k.build(), turret: null, mounts: [], band: b.build(), funnels: [{ x: -4.7, y: d + 10.8 }], lengthM: f.L, beamM: f.B };
+}
+
 function destroyer(): ShipModel {
   const f: Form = { L: 76, B: 8.6, bow: 6.6, mid: 3.4, stern: 2.9, fine: 0.4, full: 0.3, transom: 0.55 };
   const k = new Kit();
@@ -250,6 +278,6 @@ export function coastalGun(): { base: THREE.BufferGeometry; gun: THREE.BufferGeo
 const cache = new Map<string, ShipModel>();
 export function shipModel(id: string): ShipModel {
   let m = cache.get(id);
-  if (!m) cache.set(id, (m = id === 'battleship' ? battleship() : id === 'destroyer' ? destroyer() : supplyShip()));
+  if (!m) cache.set(id, (m = id === 'battleship' ? battleship() : id === 'destroyer' ? destroyer() : id === 'merchant_ship' ? merchantShip() : supplyShip()));
   return m;
 }

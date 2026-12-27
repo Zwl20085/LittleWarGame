@@ -4,6 +4,7 @@ import type { FxEvent, Projectile } from '../../sim/types';
 import type { Terrain } from '../../sim/terrain';
 import type { FireLights } from '../fireLights';
 import { bandRamp } from '../post/postSettings';
+import { isMissile, missileAt } from '../missiles';
 import { muzzleShift } from '../unitModels';
 import type { ScarSink } from './decals';
 import { BattleSmoke } from './battleSmoke';
@@ -36,6 +37,7 @@ const SHELL = {
   howitzer: { width: 0.45, stretch: 0.016 },
   /** A rocket of a salvo, its motor burning. */
   salvo: { width: 0.7, stretch: 0.03 },
+  missile: { width: 2.6, stretch: 0.05 },
   ap: { width: 0.2, stretch: 0.03 },
   /** The head gets brighter as the shell plunges (the "incoming" streak). */
   plungeGain: 0.8,
@@ -50,6 +52,11 @@ const TRAIL_ROCKET: TrailLook = { width: 1.7, grow: 2, life: 3.2, alpha: 0.9, sp
 /** ... and one of a salvo: its motor burns for the first SALVO_BURN_S of the flight, then only a thread is left (36 of them are in the air at once). */
 const TRAIL_SALVO: TrailLook = { width: 1.3, grow: 2.2, life: 5, alpha: 0.7, spacing: 7, maxGap: 0.06, rise: 0.3, wind: 0.6 };
 const SALVO_BURN_S = 2.2;
+/** The ballistic missile: a thick white column as long as its motor burns, that stands over the field for a while. */
+const TRAIL_MISSILE: TrailLook = { width: 4.2, grow: 3.2, life: 16, alpha: 0.95, spacing: 9, maxGap: 0.08, rise: 0.2, wind: 0.5 };
+const MISSILE_BURN_S = 13;
+/** Round a missile's burst: smaller ones, thrown out to this share of its radius, over so many seconds. */
+const MISSILE_BURSTS = { n: 12, out: 0.62, overS: 0.5, scale: 1.5 } as const;
 
 /** Track dust rises this far behind a vehicle's centre (m); work-site splashes per second. */
 const TRACK_BACK_M = 4.5;
@@ -76,6 +83,8 @@ export const VEHICLE_HIT_M = 3.5;
 
 const KIND_CODE: Record<FxEvent['t'], number> = { muzzle: 1, tracer: 2, explosion: 3, death: 4, ricochet: 5, flak: 6 };
 const rec = new Float32Array(REC_FLOATS);
+const _at = new THREE.Vector3();
+const _way = new THREE.Vector3();
 
 /** What the renderer tells the effects about the view each frame. */
 export interface FxView {
@@ -295,6 +304,7 @@ export class FxRouter {
     }
     // `size`: flash, smoke and dust as wide as the blast; scars, town fires and shake keep the ordnance's own.
     this.fire(plan.recipe, x, oy, z, plan.scale * size, seed);
+    if (plan.recipe === 'impact.missile') this.missileBursts(x, z, radius * size, seed);
     if (plan.scar) (this.scars ?? this.sys.decals).stamp(x, z, plan.scar.radius, plan.scar.soot, plan.scar.earth, seed);
     if (plan.light > 0) this.fireLights?.explosion(x, y, z, plan.light * size * FLASH_LIGHT.radiusK, FLASH_LIGHT.life);
     if (plan.recipe === 'impact.ground' && plan.scale >= PLUME_SHADOW.minScale) {
@@ -313,6 +323,21 @@ export class FxRouter {
     const rng = makeRng(hashFinal(hashMix(seed, 3)));
     if (rng.next() < plan.groundFire) this.streams.add('groundFire', x + rng.range(-1, 1), ground, z + rng.range(-1, 1), now, rng.range(8, 22), seed);
     else if (rng.next() < plan.smoulder) this.streams.add('smoulder', x, ground, z, now, rng.range(10, 25), seed);
+  }
+
+  /** The ground all round a missile's burst goes up with it: its circle is seen for what it is. */
+  private missileBursts(x: number, z: number, radius: number, seed: number): void {
+    const b = MISSILE_BURSTS;
+    const rng = makeRng(hashFinal(hashMix(seed, 11)));
+    for (let i = 0; i < b.n; i++) {
+      const a = (i / b.n) * Math.PI * 2 + rng.range(-0.2, 0.2);
+      const r = radius * b.out * (i % 2 ? 1 : 0.5) * rng.range(0.85, 1.1);
+      const px = x + Math.cos(a) * r;
+      const pz = z + Math.sin(a) * r;
+      this.at(px, this.heightAt(px, pz), pz, b.scale * rng.range(0.8, 1.1), 1, 0, 0, this.tNow + 0.06 + (r / radius) * b.overS);
+      this.sys.emit('impact.ground', hashFinal(hashMix(seed, 20 + i)));
+      if (i % 3 === 0) this.streams.add('groundFire', px, this.heightAt(px, pz), pz, this.tNow, rng.range(15, 35), seed + i);
+    }
   }
 
   private vehicleKill(x: number, z: number, seed: number): void {
@@ -351,6 +376,7 @@ export class FxRouter {
     // Each head lives just past the next frame's clock so it is drawn exactly once.
     const life = Math.max(1 / 240, dt * 1.02);
     for (const p of list) {
+      if (isMissile(p)) { this.missile(p, alpha, life); continue; }
       const x = p.prev.x + (p.pos.x - p.prev.x) * alpha;
       const y = p.prev.y + (p.pos.y - p.prev.y) * alpha;
       const z = p.prev.z + (p.pos.z - p.prev.z) * alpha;
@@ -374,6 +400,27 @@ export class FxRouter {
     }
     trails.end();
     if (FX_MARKS_ON) this.markMs += performance.now() - tp;
+  }
+
+  /** A missile in flight: the flame at its tail and its column of smoke while the motor burns; coming down, a glowing point. */
+  private missile(p: Projectile, alpha: number, life: number): void {
+    missileAt(p, alpha, 0.05, _at, _way);
+    const burns = p.age < MISSILE_BURN_S;
+    const falls = p.vel.y < 0 ? Math.min(1, -p.vel.y / 120) : 0;
+    if (!burns && falls <= 0) return;
+    const c = HOT.shellHead;
+    const k = burns ? 1 : falls;
+    const flick = 0.85 + 0.3 * Math.abs(Math.sin(p.age * 47));
+    rec.fill(0);
+    rec[REC.px] = _at.x; rec[REC.py] = _at.y; rec[REC.pz] = _at.z; rec[REC.t0] = this.sys.now;
+    const v = burns ? 150 * flick : Math.hypot(p.vel.x, p.vel.y, p.vel.z);
+    rec[REC.vx] = _way.x * v; rec[REC.vy] = _way.y * v; rec[REC.vz] = _way.z * v; rec[REC.life] = life;
+    rec[REC.size0] = rec[REC.size1] = SHELL.missile.width * (burns ? flick : 0.7);
+    rec[REC.r0] = rec[REC.r1] = c[0] * k * 1.4; rec[REC.g0] = rec[REC.g1] = c[1] * k * 1.2; rec[REC.b0] = rec[REC.b1] = c[2] * k;
+    rec[REC.alpha] = 1; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0;
+    rec[REC.aux] = SHELL.missile.stretch; rec[REC.grow] = 1; rec[REC.add] = 1;
+    this.sys.spawn('streak', 'short', rec);
+    if (burns && this.smokeScale > 0) this.sys.trails.track(p.id, _at.x, _at.y, _at.z, TRAIL_MISSILE, p.id);
   }
 
   /**

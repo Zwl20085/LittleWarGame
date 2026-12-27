@@ -47,6 +47,11 @@ import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { structureKind } from './structureKinds';
 import { PlaneView } from './planes';
+import { GroundRings, type GroundRing } from './groundRings';
+import { isMissile, missileFall, MissileView } from './missiles';
+import { inTheAir, raidsShown } from '../sim/air';
+import { underMissile } from '../sim/missileNote';
+import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
@@ -97,6 +102,8 @@ export const STEEP_SLOPE_DEG = 18;
 const ORDER_RING = new THREE.RingGeometry(2.5, 4, 24).rotateX(-Math.PI / 2);
 
 /** Owns the Three.js scene for one match. Reads sim state; never mutates it. */
+const RED = new THREE.Color('#ff3b22');
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -133,6 +140,10 @@ export class GameRenderer {
   readonly ships: ShipViews;
   private readonly railField: RailField;
   private readonly planes: PlaneView;
+  private missiles!: MissileView;
+  private rings!: GroundRings;
+  private readonly fall = { x: 0, z: 0, s: 0 };
+  private readonly ringColor = new THREE.Color();
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
   private readonly structureViews: StructureViews;
@@ -216,6 +227,7 @@ export class GameRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly match: Match) {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.localClippingEnabled = true; // (ships at the edge of the map: ships/shipViews.ts)
     // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
     configureTextureCodec(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -392,6 +404,11 @@ export class GameRenderer {
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
     this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.planes.group);
+    // The ballistic missile in flight, and the rings on the ground under what is in the air.
+    this.missiles = new MissileView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.scene.add(this.missiles.group);
+    this.rings = new GroundRings((x, z) => w.terrain.heightAt(x, z));
+    this.scene.add(this.rings.mesh);
     this.cityRings = buildCityMarkers(this.scene, w);
     this.freezeStatic();
   }
@@ -583,6 +600,8 @@ export class GameRenderer {
     this.syncForts(dt);
     this.railField.update(alpha, dt);
     this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
+    this.missiles.update(w.projectiles, alpha, w.dt, (x, y, z) => this.units.art?.hardwareScaleAt(x, y, z) ?? 1);
+    this.rings.update(this.ringsUnder(ppm));
     this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
     const l = this.layers;
     this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);
@@ -621,7 +640,7 @@ export class GameRenderer {
     this.overlay.begin(this.rig.camera);
     if (this.diorama) return;
     this.groupMark.draw(this.overlay);
-    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
+    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf, this.allyOf, text('pact.tag'));
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     this.ships.draw(this.overlay, ppm, this.units.markerScale);
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
@@ -658,6 +677,24 @@ export class GameRenderer {
    */
   private readonly stockOf = (f: MapFeature): number | null => {
     const w = this.match.world;
+    const p = this.placeOf(f);
+    if (!p) return null;
+    const owner = placeOwner(w, p);
+    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
+    const cap = stockCap(w, p);
+    return cap > 0 ? p.stock / cap : null;
+  };
+
+  /** Is the place a map label names held by an ally of the player's? */
+  private readonly allyOf = (f: MapFeature): boolean => {
+    const w = this.match.world;
+    if (this.spectator || !w.pacts?.pact?.members.includes(this.playerId)) return false;
+    const p = this.placeOf(f);
+    return !!p && w.inPact(this.playerId, placeOwner(w, p));
+  };
+
+  private placeOf(f: MapFeature): Place | null {
+    const w = this.match.world;
     if (w.places.length === 0) return null;
     let p = this.placeOfFeature.get(f);
     if (p === undefined) {
@@ -669,12 +706,8 @@ export class GameRenderer {
       }
       this.placeOfFeature.set(f, p);
     }
-    if (!p) return null;
-    const owner = placeOwner(w, p);
-    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
-    const cap = stockCap(w, p);
-    return cap > 0 ? p.stock / cap : null;
-  };
+    return p;
+  }
 
   /** Faint smoke from the factory chimneys near the view (a wisp every ~1.5 s each). */
   private chimneySmoke(dt: number, at: THREE.Vector3, ext: number): void {
@@ -796,6 +829,29 @@ export class GameRenderer {
     return this.front.diff;
   }
 
+  /** Where the missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
+  private ringsUnder(ppm: number): GroundRing[] {
+    const w = this.match.world;
+    const out: GroundRing[] = [];
+    const width = Math.max(1.6, 2.2 / Math.max(0.05, ppm));
+    for (const p of w.projectiles) {
+      if (!isMissile(p) || p.done) continue;
+      missileFall(p, (x, z) => w.terrain.heightAt(x, z), this.fall);
+      // (whose it is, and who is under it: the others only saw it go up)
+      if (!this.spectator && p.owner !== this.playerId && !underMissile(w, this.playerId, this.fall)) continue;
+      const r = p.blastRadius;
+      const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
+      out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });
+      out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
+    }
+    for (const { stops } of raidsShown(w, this.spectator ? null : this.playerId)) for (const s of stops) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
+    for (const p of w.planes) {
+      if (p.kind !== 'recon' || !inTheAir(p) || (!this.spectator && p.owner !== this.playerId)) continue;
+      out.push({ x: p.x, z: p.z, r: AIR.sightM, width, color: this.ringColor.set(w.factions[p.owner].color).clone(), alpha: 0.4 });
+    }
+    return out;
+  }
+
   dispose(): void {
     clearWarm();
     forgetTown();
@@ -804,6 +860,8 @@ export class GameRenderer {
     this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.planes.dispose();
+    this.missiles.dispose();
+    this.rings.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();

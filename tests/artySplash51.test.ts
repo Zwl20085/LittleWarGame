@@ -31,7 +31,7 @@ describe('artillery splash scale', () => {
     for (const [id, w] of a.weapons) {
       expect(b.weapons.get(id)).toEqual(w.fireMode === 'ballistic' ? { ...w, blastRadius: w.blastRadius * K } : w);
     }
-    expect(b.weapons.get('howitzer_shell')!.blastRadius).toBe(18 * K);
+    expect(b.weapons.get('howitzer_shell')!.blastRadius).toBe(20 * K);
     ARTY_SPLASH_AB.on = false;
     expect(dataAt(K).weapons).toEqual(a.weapons);
     expect(() => dataAt(0)).toThrow();
@@ -42,7 +42,7 @@ describe('artillery splash scale', () => {
       const w = worldAt(k);
       const p = OPEN(w);
       const shell = w.data.weapons.get('howitzer_shell')!;
-      const u = w.spawnUnit(1, 'infantry', { x: p.x + 21, z: p.z });
+      const u = w.spawnUnit(1, 'infantry', { x: p.x + 24.5, z: p.z });
       w.spatial.rebuild([u]);
       const hp = u.hp;
       resolveBlast(w, { x: p.x, y: w.terrain.heightAt(p.x, p.z), z: p.z }, shell.blastRadius, shell.damage, 0, 0, shell.id, 'shell', null);
@@ -54,7 +54,7 @@ describe('artillery splash scale', () => {
     expect(hit[1].radius).toBeCloseTo(hit[0].radius);
     // What is drawn follows the wider blast; without a scale the event is as it always was.
     expect(hit[0].burst).toBeUndefined();
-    expect(hit[1].burst).toBeCloseTo(18 * K);
+    expect(hit[1].burst).toBeCloseTo(20 * K);
   });
 
   it('keeps the wider burst off own troops', () => {
@@ -67,7 +67,7 @@ describe('artillery splash scale', () => {
       w.spatial.rebuild([gun, foe, own]);
       return targetBias(w, gun, w.data.weapons.get('howitzer_shell')!, foe) === VETO;
     };
-    const near = TACTICS.howitzerSafeM + 18 * (K - 1) - 2;
+    const near = TACTICS.howitzerSafeM + 20 * (K - 1) - 2;
     expect(vetoAt(1, near)).toBe(false);
     expect(vetoAt(K, near)).toBe(true);
     expect(vetoAt(K, near + 6)).toBe(false);

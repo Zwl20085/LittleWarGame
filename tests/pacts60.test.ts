@@ -306,9 +306,27 @@ describe('its end without a shot in the back', () => {
 describe('the player', () => {
   const say = (act: 'ask' | 'accept' | 'refuse' | 'end', to?: number) => applyPact(match, w.factions[0], { type: 'pact', act, to });
   const weak = (auto: boolean): void => { war(3); w.factions[0].autoCommand = auto; army(0, 20); army(1, 20); army(2, 40); know(); };
-  it('with his HQ in command joins like the others', () => {
+  it('with his HQ in command is told first: his silence is a yes', () => {
     weak(true); seconds(6);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer?.to).toBe(0);
+    seconds(R.answer_s + 1);
     expect(w.pacts!.pact?.members).toEqual([0, 1]);
+  });
+  it('and can say no to it: he is not asked again for the same', () => {
+    weak(true); seconds(6);
+    expect(say('refuse')).toEqual({ ok: true });
+    seconds(R.answer_s + 60);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer).toBeNull();
+  });
+  it('his silence makes no pact whose reason has gone while he was asked', () => {
+    weak(true); seconds(6);
+    for (const u of w.unitsOf(2).slice(0, 30)) u.hp = 0;
+    know();
+    seconds(R.answer_s + 1);
+    expect(w.pacts!.pact).toBeNull();
+    expect(w.pacts!.offer).toBeNull();
   });
   it('in command himself he is asked; no answer is no, and he is not asked again for the same', () => {
     weak(false); seconds(6);
