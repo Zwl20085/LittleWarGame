@@ -8,7 +8,7 @@ import { clamp, dist, type V2 } from './vec';
  * stands on the building raster (terrain.ts) and stops men, shells and sight as a house does, only that nobody enters or
  * destroys it; between the thin parts everybody passes. The model over it is render/wonder/wonder.ts, built from the measures here.
  */
-export type WonderLook = 'dragon' | 'ring' | 'temple' | 'gate' | 'hall';
+export type WonderLook = 'dragon' | 'ring' | 'temple' | 'gate' | 'hall' | 'obelisk';
 export interface Wonder { readonly look: WonderLook; readonly turn: number }
 
 const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly topM: number; readonly zh: string; readonly en: string }[] = [
@@ -19,6 +19,9 @@ const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly 
   { look: 'hall', r: 146, topM: 138, zh: '无日之殿', en: 'The Sunless Hall' },
 ];
 
+/** The one on the summit of the land of peaks (highland.ts); it stands nowhere else. */
+const OBELISK_LOOK = { look: 'obelisk', r: 80, topM: 375, zh: '通天碑', en: 'The Skyward Stone' } as const;
+
 /** The ground is levelled under the wonder and runs out into the land round it over this width (m). */
 export const WONDER_BANK_M = 56;
 
@@ -28,6 +31,8 @@ export const TEMPLE = { baseM: 100, topM: 26, highM: 84, tiers: 7, needles: [[-1
 export const RING = { r: 100, up: 58, lean: 0.7, southM: 42, thickM: 15 } as const;
 /** The gate: two slabs either side of a cleft; their thickness at the foot, height and length (m). */
 export const GATE = { cleftM: 9, thickM: 50, highM: 122, longM: 74, plinthM: 14 } as const;
+/** The obelisk: half its foot and half its shoulder, the height of its shaft and of its point, and the steps it stands on (m). */
+export const OBELISK = { footM: 27, shoulderM: 16.5, shaftM: 310, pointM: 44, stepM: 48, stepHighM: 13 } as const;
 /** The hall: a ribbed cone, its porches, and the blade that stands beside its eye (m). */
 export const HALL = { footM: 104, topM: 58, highM: 52, eyeM: 30, porchM: 134, porchHalfM: 15, bladeX: -46, bladeZ: 40, bladeHighM: 138 } as const;
 /** The dragon: its spine [x, y, z] from the tip of the tail to the skull (m), the ribs' share of it, and the skull from nape to nose. */
@@ -52,7 +57,7 @@ export const dragonBodyM = (t: number): number => 1.9 + 4 * Math.sin(Math.PI * c
 
 /** How high over the ground at (x, z) an aircraft must be that is to clear wonder `f`, if it can climb (or sink) `rise` m for every metre it flies. */
 export function clearanceM(f: MapFeature, x: number, z: number, rise: number): number {
-  const top = LOOKS.find((l) => l.look === f.wonder?.look)?.topM ?? 0;
+  const top = [...LOOKS, OBELISK_LOOK].find((l) => l.look === f.wonder?.look)?.topM ?? 0;
   return top + 15 - Math.max(0, Math.hypot(x - f.pos.x, z - f.pos.z) - f.radius) * rise;
 }
 
@@ -98,6 +103,12 @@ export function siteWonder(s: WonderSite): MapFeature | null {
     }
   }
   return null;
+}
+
+/** The obelisk on `summit`. */
+export function obeliskAt(summit: V2): MapFeature {
+  const { look, r, zh, en } = OBELISK_LOOK;
+  return { kind: 'wonder', name: { zh, en }, pos: { ...summit }, radius: r, wonder: { look, turn: 0 } };
 }
 
 /** Sand (m) over the level ground of the dragon at (u, v) of its own axes: low dunes, and a drift that lies against its body. */
@@ -181,6 +192,10 @@ function solidsOf(look: WonderLook): Solid[] {
       { u: s * (cleftM + thickM / 2), v: 0, hu: thickM / 2, hv: longM, high: highM * 0.45 },
       { u: s * (cleftM + thickM / 4), v: 0, hu: thickM / 4, hv: longM * 0.9, high: highM },
     ]);
+  }
+  if (look === 'obelisk') {
+    const { footM, shaftM, stepM, stepHighM } = OBELISK;
+    return [{ u: 0, v: 0, hu: stepM, hv: stepM, high: stepHighM }, { u: 0, v: 0, hu: footM, hv: footM, high: shaftM }];
   }
   const { footM, highM, porchM, porchHalfM, bladeX, bladeZ, bladeHighM } = HALL;
   return [

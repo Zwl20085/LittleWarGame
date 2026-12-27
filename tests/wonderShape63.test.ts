@@ -5,7 +5,7 @@ import { clearanceM, stampWonder, wonderSandM, type WonderLook } from '../src/si
 import { buildWonder } from '../src/render/wonder/wonder';
 
 /** 6.3: what one sees of a wonder is what stands in the way: its model against the cells it takes on the building raster. */
-const R: Record<WonderLook, number> = { dragon: 178, ring: 122, temple: 150, gate: 118, hall: 146 };
+const R: Record<WonderLook, number> = { dragon: 178, ring: 122, temple: 150, gate: 118, hall: 146, obelisk: 80 };
 const CELL = 2;
 const N = 200;
 const MID = (N * CELL) / 2;
@@ -67,6 +67,6 @@ describe.each(Object.keys(R) as WonderLook[])('the wonder "%s"', (look) => {
 
   it('stays under the aircraft that pass over it', () => {
     expect(clearanceM(f, MID, MID, 0.2)).toBeGreaterThan(peak + 5);
-    expect(clearanceM(f, MID + R[look] + 1000, MID, 0.2)).toBeLessThan(0);
+    expect(clearanceM(f, MID + R[look] + 5 * peak + 200, MID, 0.2)).toBeLessThan(0);
   });
 });

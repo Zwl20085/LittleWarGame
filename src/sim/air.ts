@@ -144,6 +144,8 @@ function refit(f: Faction, p: Plane): void {
 
 /** How fast an aircraft climbs and sinks (m/s). */
 const CLIMB_MPS = 14;
+/** It reads the ground ahead at this spacing (m). */
+const AHEAD_M = 90;
 
 function fly(world: World, p: Plane): void {
   const r = AIR.rows[p.kind];
@@ -169,10 +171,13 @@ function fly(world: World, p: Plane): void {
   p.z = clamp(p.z + Math.sin(p.heading) * r.speed * world.dt, 2, world.terrain.depth - 2);
   // It climbs from the field and comes down to it; over the land it keeps its height above the ground.
   const near = clamp(dist(p, base) / 260, 0.04, 1);
-  // A wonder is higher than it flies: it climbs in time to pass over.
+  // A slope or a wonder ahead can rise faster than it climbs: it begins in time to pass over.
   const wonder = world.terrain.def.features?.find((f) => f.kind === 'wonder');
-  const over = wonder ? clearanceM(wonder, p.x, p.z, CLIMB_MPS / r.speed) : 0;
-  const want = world.terrain.heightAt(p.x, p.z) + Math.max(r.altM * near, over);
+  const rise = CLIMB_MPS / r.speed;
+  const ground = (d: number): number => world.terrain.heightAt(clamp(p.x + Math.cos(p.heading) * d, 0, world.terrain.width), clamp(p.z + Math.sin(p.heading) * d, 0, world.terrain.depth));
+  let want = ground(0) + r.altM * near;
+  if (p.state !== 'home' || near === 1) for (let d = AHEAD_M; d <= AHEAD_M * 14; d += AHEAD_M) want = Math.max(want, ground(d) + r.altM * 0.5 - d * rise);
+  if (wonder) want = Math.max(want, world.terrain.heightAt(wonder.pos.x, wonder.pos.z) + clearanceM(wonder, p.x, p.z, rise));
   p.y += clamp(want - p.y, -CLIMB_MPS * world.dt, CLIMB_MPS * world.dt);
   if (p.state === 'home' && dist(p, base) <= (r.speed / (r.turnDegps * DEG)) * 0.6) land(world, p, base);
 }
