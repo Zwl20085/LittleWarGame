@@ -160,3 +160,11 @@ export class FrontlineField {
     this.version++;
   }
 }
+
+/**
+ * Whose ground is it, as side `f` sees it: a human player in fog goes by his own observed field, the same the map shows him. What he draws and orders is
+ * judged by this one, or a refusal would tell him who stands where he cannot see.
+ */
+export function groundSeenBy(m: { readonly world: World; readonly front: FrontlineField; readonly frontView: FrontlineField | null }, f: number): FrontlineField {
+  return f === m.world.config.playerSlot ? m.frontView ?? m.front : m.front;
+}

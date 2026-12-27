@@ -12,7 +12,6 @@ export const DOCTRINE_ZH: Dict = {
   'wdoc.random.desc': '由随机种子决定（尽量各不相同）。',
   'wdoc.line': '作风：{d}', 'wdoc.unknown': '作风：未明',
   'setup.aiDoctrines': '电脑作战风格', 'setup.aiSlot': '{roman} 方',
-  'log.doctrineOffensive': '按作战风格发起攻势：直指 {city}', 'log.doctrineBattle': '主力出击，寻求决战', 'log.doctrineRearm': '攻势结束，整补再战',
 };
 
 export const DOCTRINE_EN: Dict = {
@@ -26,5 +25,4 @@ export const DOCTRINE_EN: Dict = {
   'wdoc.random.desc': 'Drawn from the seed (all different where possible).',
   'wdoc.line': 'Doctrine: {d}', 'wdoc.unknown': 'Doctrine: unknown',
   'setup.aiDoctrines': 'AI doctrines', 'setup.aiSlot': 'Side {roman}',
-  'log.doctrineOffensive': 'Doctrine offensive: driving on {city}', 'log.doctrineBattle': 'Main body moves out to seek a decisive battle', 'log.doctrineRearm': 'Offensive over: re-arming',
 };

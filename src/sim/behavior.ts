@@ -109,6 +109,7 @@ function restsAt(u: Unit, p: V2): boolean {
 export function runManual(world: World, u: Unit): boolean {
   const m = u.manual!;
   const mc = world.data.rules.manual_control;
+  if (u.act6) u.act6.sentBack = false;
   switch (m.type) {
     case 'move': {
       moveTo(world, u, m.dest);
@@ -161,8 +162,11 @@ export function runManual(world: World, u: Unit): boolean {
       selectTarget(world, u, null);
       u.status = 'status.manualRetreat';
       if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m) {
+        if (u.queue.length > 0) return finishManual(world, u);
+        // There it is mended before it goes back to its group, however little it is hurt (a combat unit by survive.retire, a truck by its own state).
         u.manual = null;
         u.behavior = 'recover';
+        if (u.act6) u.act6.sentBack = true;
       }
       return true;
     }

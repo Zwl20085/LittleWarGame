@@ -9,6 +9,7 @@ import {
   bridgeView, loadBridges, noteBridgeHit, saveBridges, setBridgesBlockMovement,
 } from '../src/sim/bridgeDamage';
 import { railCrossings } from '../src/render/water/bridgeLayout';
+import { freshMaps } from './mapCache/store';
 
 /**
  * Two generated maps (seed 7) built once and shared by every case (a build is ~3-5 s): the
@@ -20,7 +21,7 @@ let A: Match;
 let B: Match;
 beforeAll(() => {
   A = createMatch(loadGameData(), cfg);
-  B = createMatch(loadGameData(), cfg);
+  B = freshMaps(() => createMatch(loadGameData(), cfg)); // (an independent build of the same map)
 }, 60000);
 
 /** A point on the deck of `s`: `along` and `across` in metres from the centre. */

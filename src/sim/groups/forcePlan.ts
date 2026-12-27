@@ -212,6 +212,8 @@ export interface PlanMemory {
   failedWay?: Record<number, Way[]>;
   /** Group of the reserve -> the stretch it was sent to, until the race for it is over (stretchRace.answerRaces). */
   sent?: Record<number, number>;
+  /** The stretches whose race nobody of the reserve wins (the last look's): who runs for one will be through, and the capital reckons with him. */
+  raceOpen?: readonly number[];
   /** Stretch -> whom the race for it stands for (raceInput.ts). */
   raceBody?: Record<number, import('./stretchRace').RaceBody>;
   /** Where the reserve stands: it leaves for a place that wins more of what is being lost, for a break-in, or when it is no longer behind the line. */
@@ -1295,6 +1297,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     most: outMost + slack,
   });
   m.sent = answer.sent;
+  m.raceOpen = answer.open;
   for (const g of fit) if (inHand(g)) m.given[g.id] = m.sent[g.id] !== undefined ? `meet:${m.sent[g.id]}` : 'reserve';
   const only = stretches[0];
   const resAt: V2 = drawn ? (now0 && servesAt(drawn, now0) ? now0 : drawn.id < 0 ? mid(drawn.area) : postOf(drawn, groundOf(drawn))) : answer.post ?? (only ? (only.id < 0 ? mid(only.area) : postOf(only, groundOf(only))) : fit[0]?.centre ?? { x: 0, z: 0 });

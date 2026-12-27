@@ -316,7 +316,8 @@ cache, so the two errors go in opposite directions. Building the snapshots for t
 
 ### What grows with the war (2026-12-26)
 
-The owner's Ryzen 7 3800X, four sides: 24.5 ms a tick on average over 10 minutes alone (1.6 to 2x). With four wars side by side a tick costs 28 to 30 ms
+The owner's Ryzen 7 3800X, four sides: 24.5 ms a tick on average over 10 minutes alone (1.6 to 2x). In his long run
+of 2026-12-27 (build 07852da) one four-sided war alone reached 2.3x, and six side by side went down to 1.2x. With four wars side by side a tick costs 28 to 30 ms
 at minute 5 and 51 to 56 ms at minute 30, with 1.1 to 1.3 times the units. Below: the container, under load, one war (seed 7, medium, open) to 1,500 s.
 
 | Profile, ms a tick | Minute 5 | Minute 15 | Minute 25 |
