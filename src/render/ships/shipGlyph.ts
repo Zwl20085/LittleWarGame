@@ -7,6 +7,25 @@ export const SHIP_GLYPH: Readonly<Record<string, string>> = {
 export const GLYPH_W = 48;
 export const GLYPH_H = 20;
 
+/** An anchor in a 20 x 24 box: the sign of a port. */
+const ANCHOR = 'M10 1 A3 3 0 1 1 9.99 1 Z M8.8 7 L8.8 9 L5 9 L5 11.2 L8.8 11.2 L8.8 20 C5.6 19.4 3.8 17.4 3.4 15 L5.4 15.6 L2.4 11 L0.4 16 L1.6 15.4 C2 20 5.6 23 10 23.4 C14.4 23 18 20 18.4 15.4 L19.6 16 L17.6 11 L14.6 15.6 L16.6 15 C16.2 17.4 14.4 19.4 11.2 20 L11.2 11.2 L15 11.2 L15 9 L11.2 9 L11.2 7 Z';
+let anchor: Path2D | null = null;
+/** An anchor `h` px high standing at (x, y). */
+export function drawAnchor(g: CanvasRenderingContext2D, x: number, y: number, h: number, fill: string): void {
+  anchor ??= new Path2D(ANCHOR);
+  const k = h / 24;
+  g.save();
+  g.translate(x - 10 * k, y - h);
+  g.scale(k, k);
+  g.lineJoin = 'round';
+  g.lineWidth = 2.4 / k;
+  g.strokeStyle = '#1c1a17';
+  g.stroke(anchor);
+  g.fillStyle = fill;
+  g.fill(anchor);
+  g.restore();
+}
+
 const paths = new Map<string, Path2D>();
 /** Draw the sign of `type`, `w` px wide, its waterline centred on (x, y). */
 export function drawShipGlyph(g: CanvasRenderingContext2D, type: string, x: number, y: number, w: number, fill: string, edge = '#1c1a17'): void {

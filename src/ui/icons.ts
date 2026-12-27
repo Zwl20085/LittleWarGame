@@ -3,6 +3,8 @@
  * Strings are static and authored here (no user input), so they are safe to inject.
  */
 
+import { SHIP_GLYPH } from '../render/ships/shipGlyph';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** NATO-flavoured frame symbol (matches the 3D counters in render/icons.ts). viewBox 0 0 36 24. */
@@ -66,12 +68,12 @@ const SIL: Record<string, string> = {
 };
 
 export function natoSymbol(unitId: string): SVGSVGElement {
-  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${NATO[unitId] ?? ''}`);
+  return svg('0 0 36 24', 'nato', `<rect x="1.5" y="1.5" width="33" height="21" rx="1.5"/>${NATO[unitId] ?? (SHIP_GLYPH[unitId] ? `<path class="f" transform="translate(4 6.5) scale(.58)" d="${SHIP_GLYPH[unitId]}"/>` : '')}`);
 }
 
 export function silhouette(unitId: string): SVGSVGElement {
   // Motorized rifles travel by truck: reuse the truck silhouette.
-  return svg('0 0 64 26', 'sil', SIL[unitId] ?? (unitId === 'motor_inf' ? SIL.supply_truck : ''));
+  return svg('0 0 64 26', 'sil', SIL[unitId] ?? (unitId === 'motor_inf' ? SIL.supply_truck : SHIP_GLYPH[unitId] ? `<path transform="translate(3 1.5) scale(1.2)" d="${SHIP_GLYPH[unitId]}"/>` : ''));
 }
 
 function svg(viewBox: string, cls: string, inner: string): SVGSVGElement {

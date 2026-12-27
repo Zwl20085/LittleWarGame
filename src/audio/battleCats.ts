@@ -80,7 +80,10 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'at_cannon': return C.At;
     case 'rocket_launcher': return C.Mortar; // a tube's thump, not a gun's crack
     case 'mortar_shell': return C.Mortar;
-    case 'howitzer_shell': return C.How;
+    case 'howitzer_shell':
+    case 'battleship_gun':
+    case 'coastal_gun': return C.How;
+    case 'destroyer_gun': return C.CannonH;
     default:
       if (weapon.includes('rifle') || weapon.includes('pistol')) return C.Rifle;
       if (weapon.endsWith('_mg')) return C.MgFast;

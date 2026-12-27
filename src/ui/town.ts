@@ -9,6 +9,7 @@ import { h, PressGuard, setText } from './dom';
 import { natoSymbol } from './icons';
 import { t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
+import { portSection, portSig } from './portPanel';
 import { OrderChips } from './orderChips';
 
 const FACILITIES = ['barracks', 'vehicle', 'support'] as const;
@@ -102,7 +103,7 @@ export class TownPanel {
     const open = w.data.unitOrder.filter((id) => w.time >= w.data.units.get(id)!.unlockSeconds).length;
     const blds = buildingsAt(w, p.id).map((b) => `${b.id}${b.kind}${b.ruined ? 'x' : ''}${b.progress >= 1 ? 'd' : ''}`);
     const can = f && this.mine(p) ? ECON_KINDS.map((k) => canBuild(w, f, p, k) ?? 'ok') : [];
-    return JSON.stringify([p.id, placeOwner(w, p), placeContested(w, p), open, blds, can, this.ctx.playerId]);
+    return JSON.stringify([p.id, placeOwner(w, p), placeContested(w, p), open, blds, can, this.ctx.playerId, this.mine(p) ? portSig(this.ctx, p) : 0]);
   }
 
   private build(p: Place): void {
@@ -128,6 +129,8 @@ export class TownPanel {
       h('div', { class: 'small' }, t('town.stockTip', { r: Math.round(drawRadius(w, p)) })));
     this.el.innerHTML = '';
     this.el.append(head, ownerLine, stock);
+    const port = portSection(this.ctx, p, mine && !!f, (r, c) => this.liveSpan(r, c), (r, c) => this.bar(r, c));
+    if (port) this.el.append(port);
     if (mine && f) this.el.append(this.productionSection(p), this.buildingSection(p, true));
     else this.el.append(this.buildingSection(p, false));
   }

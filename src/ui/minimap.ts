@@ -1,3 +1,4 @@
+import { drawShipGlyph } from '../render/ships/shipGlyph';
 import { ZONE_COLOR } from '../render/orderLines';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
@@ -297,6 +298,11 @@ export class MinimapPanel {
         g.fillRect(u.pos.x * this.scale - s / 2, u.pos.z * this.scale - s / 2, s, s);
       }
     }
+    // Ships: their sign, a little larger than a unit's dot.
+    for (const u of w.ships) {
+      if (u.hp <= 0 || (fog && !w.shown(this.ctx.playerId, u))) continue;
+      drawShipGlyph(g, u.def.id, u.pos.x * this.scale, u.pos.z * this.scale + 2, u.def.id === 'battleship' ? 13 : 10, w.factions[u.owner].color, '#12181c');
+    }
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
     if (this.ctx.renderer.layers.supply) this.drawSupply(g);
@@ -321,6 +327,9 @@ export class MinimapPanel {
     const sv = this.ctx.match.supplyViews?.[this.ctx.playerId];
     if (!sv) return;
     const k = this.scale;
+    for (const l of this.ctx.match.world.factions[this.ctx.playerId]?.navy?.lanes ?? []) {
+      if (l.path.length > 1) this.drawPath(g, l.path, SUPPLY_MINI[l.link], false);
+    }
     for (const r of sv.routes) {
       if (r.pts.length < 2) continue;
       g.strokeStyle = SUPPLY_MINI[r.state];

@@ -1,4 +1,5 @@
 import { OWN_FIRE, REPORT_CAUSES, type BattleReport, type FactionReport, type MatchStats } from '../sim/stats';
+import { navyOf } from '../sim/naval/ships';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard, setText } from './dom';
@@ -6,7 +7,7 @@ import { lang, t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
 
 /** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
-const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'howitzer', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train'];
+const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'howitzer', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'destroyer', 'battleship'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 
@@ -247,6 +248,16 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
         h('td', { class: 'num' }, `${f.prisonersTaken ?? 0} / ${f.prisonersLost ?? 0}`),
         h('td', { class: 'num' }, `${Math.round(f.supplyDelivered ?? 0)} / ${Math.round(f.supplyLost ?? 0)}`));
     }))));
+
+  // At sea: what each side's ships carried, sank and lost.
+  if (world.map.sea) {
+    body.append(h('table', { class: 'rep-table rep-summary' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('rep.sea')), ...['rep.shipped', 'rep.seaTrucks', 'rep.sunkSp', 'rep.shipsSunk', 'rep.shipsLost'].map((k) => h('th', { class: 'num' }, t(k))))),
+      h('tbody', {}, ...ids.map((id) => {
+        const n = navyOf(world.factions[id]).tally;
+        return h('tr', {}, h('td', {}, sideBadge(world, id)), ...[n.shipped, n.trucks, n.sunkSp, n.sunk, n.lost].map((v) => h('td', { class: 'num' }, String(Math.round(v)))));
+      }))));
+  }
 
   const sideCols = (pick: (f: FactionReport) => Readonly<Record<string, number | undefined>>): Column[] =>
     ids.map((id) => ({ head: sideBadge(world, id), get: (k: string) => pick(r.f[id])[k] ?? 0 }));

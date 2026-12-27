@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { BATTERY, harbourOf, specOf } from '../../sim/naval/ships';
+import { placeOwner } from '../../sim/settlements';
 import type { Unit } from '../../sim/types';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
 import { coastalGun, shipModel, type ShipModel } from './shipModels';
-import { drawShipGlyph } from './shipGlyph';
+import { drawAnchor, drawShipGlyph } from './shipGlyph';
 
 /** Radians a second a turret trains. */
 const TRAIN = 0.9;
@@ -13,6 +14,7 @@ const SINK_S = 16;
 /** Pixels per metre from which the guns and the wake are drawn, and from which the hull alone does (above: no sign over it). */
 const DETAIL_PPM = 0.35;
 const SIGN_UNTIL_PPM = 2.4;
+const PORT_UNTIL_PPM = 1.6;
 
 interface ShipView {
   readonly id: number;
@@ -288,6 +290,13 @@ export class ShipViews {
   /** Signs over the ships while they are small on the screen, and the hit points of a damaged or chosen one at every zoom. */
   draw(o: ScreenOverlay, ppm: number, scale: number): void {
     const g = o.ctx;
+    // Ports: an anchor at the quay in the colour of whoever holds the town.
+    if (ppm < PORT_UNTIL_PPM) for (const h of this.world.map.sea?.harbours ?? []) {
+      if (!o.project(h.quay.x, this.level + 2, h.quay.z, this.P) || !o.onScreen(this.P)) continue;
+      const p = this.world.places.find((q) => q.id === h.place);
+      const owner = p ? placeOwner(this.world, p) : -1;
+      drawAnchor(g, this.P.x, this.P.y, 17 * scale, owner >= 0 ? this.world.factions[owner].color : '#cfc8b4');
+    }
     for (const v of this.views.values()) {
       const u = this.world.units.get(v.id);
       if (!u || !v.visible || v.sinking >= 0) continue;
