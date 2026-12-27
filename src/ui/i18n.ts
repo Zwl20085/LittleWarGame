@@ -1,3 +1,4 @@
+import { WIRE_EN, WIRE_ZH } from './i18n-wire';
 import { NAVY_EN, NAVY_ZH } from './i18n-navy';
 import { AIR_EN, AIR_ZH } from './i18n-air';
 import { PACTS_EN, PACTS_ZH } from './i18n-pacts';
@@ -175,6 +176,7 @@ const zh: Dict = {
   ...PACTS_ZH,
   ...NAVY_ZH,
   ...AIR_ZH,
+  ...WIRE_ZH,
 };
 
 const en: Dict = {
@@ -327,6 +329,7 @@ const en: Dict = {
   ...PACTS_EN,
   ...NAVY_EN,
   ...AIR_EN,
+  ...WIRE_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */
@@ -360,6 +363,7 @@ const weaponNames: Record<string, [string, string]> = {
   coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
   heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], salvo_rocket: ['火箭弹', 'rocket salvo'],
   destroyer_gun: ['舰炮', 'naval guns'], battleship_gun: ['战列舰主炮', 'battleship guns'], coastal_gun: ['岸炮', 'coastal guns'],
+  grenade: ['手榴弹', 'grenades'], mine: ['地雷', 'mines'], pillbox_mg: ['碉堡机枪', 'pillbox MG'], nest_mg: ['机枪巢', 'MG nest'], casemate_gun: ['暗堡炮', 'casemate gun'],
   collapse: ['工事坍塌', 'collapsing strongpoint'],
 };
 

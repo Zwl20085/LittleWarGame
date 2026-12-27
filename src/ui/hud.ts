@@ -14,12 +14,14 @@ import { TopBar } from './topbar';
 import { TownPanel } from './town';
 import { UpgradesPanel } from './upgrades';
 import { BattleReportPanel } from './battleReport';
+import { settings } from './settings';
+import { WirePanel } from './wirePanel';
 
 /** Assembles the layered war-room HUD over the canvas and refreshes it at ~5 Hz. */
 export class Hud {
   readonly root: HTMLElement;
   readonly top: TopBar;
-  /** The supreme-HQ card, the briefing and the log (the groups list is mounted under it). */
+  /** The supreme-HQ card and the briefing (the groups list is mounted under it). */
   readonly hq: HqPanel;
   readonly production: ProductionBar;
   readonly selection: SelectionPanel;
@@ -37,6 +39,8 @@ export class Hud {
   readonly report: BattleReportPanel;
   /** 6.0 pacts in wars of three and four sides. */
   readonly pacts: PactPanel;
+  /** The wire on the right: the HQ's event log and the telegrams of the troops. */
+  readonly wire: WirePanel;
   private readonly toasts: HTMLElement;
   private readonly modeHint: HTMLElement;
   private readonly help: HTMLElement;
@@ -54,6 +58,7 @@ export class Hud {
     this.upgrades = new UpgradesPanel(ctx);
     this.report = new BattleReportPanel(ctx);
     this.pacts = new PactPanel(ctx);
+    this.wire = new WirePanel(ctx);
     this.help = h('div', { class: 'help panel paper-stack' });
     this.help.style.display = 'none';
     this.top = new TopBar(ctx, () => this.economy.toggle(), () => this.toggleHelp(), () => this.report.toggle());
@@ -66,7 +71,7 @@ export class Hud {
     this.hiddenHint = h('div', { class: 'hidden-hint' }, t('hud.hideHint'));
     this.pausedBadge = h('div', { class: 'paused-badge' }, t('hud.paused'));
     this.root = h('div', { class: 'hud' },
-      this.top.el, this.pacts.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
+      this.wire.el, this.top.el, this.pacts.el, this.hq.el, this.selection.el, this.economy.el, this.engineering.el, this.town.el, this.upgrades.el, this.upgrades.button, this.report.el, this.draw.el, this.draw.panel, this.help,
       h('div', { class: 'bottom-row' }, this.production.el, this.minimap.el),
       this.toasts, this.modeHint, this.pausedBadge, this.production.tip, this.hq.briefing);
     // The groups panel stands in the left column, so the middle of the map stays free.
@@ -80,18 +85,25 @@ export class Hud {
       this.sizeObserver = new ResizeObserver(() => this.syncStackHeights());
       this.sizeObserver.observe(this.minimap.el);
       this.sizeObserver.observe(this.production.el);
+      this.sizeObserver.observe(this.selection.el);
+      this.sizeObserver.observe(this.draw.panel);
     }
     this.refresh();
   }
 
   private readonly sizeObserver: ResizeObserver | null = null;
 
-  /** Keep the selection dossier clear of the minimap stack and the orders column clear of the production bar. */
+  /** Keep the selection dossier clear of the minimap stack, the wire clear of the dossier and the orders column clear of the production bar. */
   private syncStackHeights(): void {
     const miniH = `${Math.ceil(this.minimap.el.offsetHeight)}px`;
     if (this.root.style.getPropertyValue('--mini-h') !== miniH) this.root.style.setProperty('--mini-h', miniH);
     const botH = `${Math.ceil(this.production.el.offsetHeight)}px`;
     if (this.root.style.getPropertyValue('--bottom-h') !== botH) this.root.style.setProperty('--bottom-h', botH);
+    const dossier = Math.max(this.selection.el.offsetHeight, this.draw.panel.offsetHeight);
+    const dosH = `${Math.ceil(dossier)}px`;
+    if (this.root.style.getPropertyValue('--dossier-h') !== dosH) this.root.style.setProperty('--dossier-h', dosH);
+    // (a dossier that leaves no room under it: the wire stands beside it)
+    this.wire.el.classList.toggle('beside', dossier > 0 && this.root.offsetHeight - this.minimap.el.offsetHeight - dossier < 300 * settings().uiScale + 26);
   }
 
   private toggleHelp(): void {
@@ -111,6 +123,7 @@ export class Hud {
     this.town.relabel();
     this.upgrades.relabel();
     this.report.relabel();
+    this.wire.relabel();
     this.hiddenHint.textContent = t('hud.hideHint');
     this.pausedBadge.textContent = t('hud.paused');
     if (this.help.style.display !== 'none') this.help.textContent = `${t('help.body')}\n${t('draw.help')}`;
@@ -132,6 +145,7 @@ export class Hud {
     this.pausedBadge.style.display = this.ctx.paused && !document.querySelector('.pause-menu, .pause') ? '' : 'none';
     this.top.refresh();
     this.pacts.refresh();
+    this.wire.refresh();
     this.hq.refresh();
     this.production.refresh();
     this.selection.refresh();
