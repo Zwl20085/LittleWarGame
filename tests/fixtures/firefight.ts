@@ -34,7 +34,7 @@ const GROUND: Readonly<Record<string, Patch>> = ground;
 /** How far the patch eases into the country round it (m), and how far it lies from both headquarters (vision 900 m). */
 const EASE_M = 60;
 const FROM_HQ_M = 1000;
-/** And from the map's edge: a squad that breaks needs country to run through. */
+/** And from the edge of the land (the sea lies round it): a squad that breaks needs country to run through. */
 const FROM_EDGE_M = 500;
 
 /** Mean height of the country 300 - 900 m round `c`. */
@@ -67,7 +67,9 @@ function layField(world: World, mapSeed: number): V2 | null {
   };
   let spot: { i: number; j: number; houses: Building[] } | null = null;
   const e = Math.ceil(FROM_EDGE_M / t.cell);
-  for (let i = Math.max(e, 2 - g.ox); i < Math.min(t.nx - e, t.nx - 2 - g.ox - g.nx) && spot?.houses.length !== 0; i += 4) for (let j = Math.max(e, 2 - g.oz); j < Math.min(t.nz - e, t.nz - 2 - g.oz - g.nz); j += 4) {
+  const land = world.map.sea?.land ?? { x0: 0, z0: 0, x1: t.width, z1: t.depth };
+  const [i0, i1, j0, j1] = [land.x0 / t.cell + e, land.x1 / t.cell - e, land.z0 / t.cell + e, land.z1 / t.cell - e].map(Math.round);
+  for (let i = Math.max(i0, 2 - g.ox); i < Math.min(i1, t.nx - 2 - g.ox - g.nx) && spot?.houses.length !== 0; i += 4) for (let j = Math.max(j0, 2 - g.oz); j < Math.min(j1, t.nz - 2 - g.oz - g.nz); j += 4) {
     const houses = inWay(i, j);
     if (houses && (!spot || houses.length < spot.houses.length)) spot = { i, j, houses };
     if (spot?.houses.length === 0) break;

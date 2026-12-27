@@ -18,6 +18,10 @@ export interface IndirectRow {
 const ROWS: Readonly<Record<string, IndirectRow>> = {
   mortar_shell: { sigma: DISPERSION.mortar_shell, high: true, safeM: TACTICS.mortarSafeM },
   howitzer_shell: { sigma: DISPERSION.howitzer_shell, high: false, safeM: TACTICS.howitzerSafeM },
+  // Ships and the guns of the ports (naval/navalFire.ts).
+  destroyer_gun: { sigma: { base: 6, perRange: 0.03 }, high: false, safeM: 35 },
+  battleship_gun: { sigma: { base: 8, perRange: 0.03 }, high: false, safeM: 35 },
+  coastal_gun: { sigma: { base: 7, perRange: 0.03 }, high: false, safeM: 35 },
 };
 export function indirectRow(weapon: string): IndirectRow {
   const r = ROWS[weapon];

@@ -1,3 +1,4 @@
+import { indirectRow, sigmaAt } from '../indirectTable';
 import type { WeaponDef } from '../../data/types';
 import { arcClear, solveArc } from '../ballistics';
 import { applyDamage } from '../damage';
@@ -20,8 +21,6 @@ export const NAVAL_FIRE = {
   hitM: 2.5,
   /** Ammunition a ship keeps for ships: it does not shell the land below this. */
   keepAmmo: 0.3,
-  /** Shells are not laid nearer to own troops than the burst and this (m). */
-  safeM: 35,
 } as const;
 
 const muzzle = (u: Unit, k: number): V3 => {
@@ -79,12 +78,12 @@ function pickTarget(world: World, u: Unit, w: WeaponDef): { at: V2; ship: Unit |
   if (u.ammo <= NAVAL_FIRE.keepAmmo && !s.player) return null;
   if (s.task.kind === 'bombard') {
     const at = s.task.at;
-    if (dist(u.pos, at) <= w.range && !ownNear(world, u.owner, at, w.blastRadius + NAVAL_FIRE.safeM)) return { at, ship: null };
+    if (dist(u.pos, at) <= w.range && !ownNear(world, u.owner, at, w.blastRadius + indirectRow(w.id).safeM)) return { at, ship: null };
   }
   for (const h of world.map.sea?.harbours ?? []) {
     if (dist(h.quay, u.pos) > w.range) continue;
     const p = world.places.find((q) => q.id === h.place);
-    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && !ownNear(world, u.owner, h.quay, w.blastRadius + NAVAL_FIRE.safeM)) return { at: h.quay, ship: null };
+    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && !ownNear(world, u.owner, h.quay, w.blastRadius + indirectRow(w.id).safeM)) return { at: h.quay, ship: null };
   }
   return null;
 }
@@ -110,7 +109,7 @@ export function shipGuns(world: World, u: Unit): void {
   if (u.cooldown1 > 0 || u.ammo + 1e-9 < w.ammoCost || Math.abs(angleDiff(u.turret, want)) > NAVAL_FIRE.laidDeg * DEG) return;
   const s = specOf(u);
   const d = dist(u.pos, at);
-  const sigma = (s.sigma.base + s.sigma.perRange * d) * (u.speedNow > 4 ? 1.35 : 1);
+  const sigma = sigmaAt(w.id, d) * (u.speedNow > 4 ? 1.35 : 1);
   let n = 0;
   for (let k = 0; k < s.salvo; k++) if (shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
     world.emit({ t: 'muzzle', pos: muzzle(u, k), dir: u.turret, big: true, weapon: w.id });
@@ -146,7 +145,7 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
   const at = lead(best, h.quay, w.muzzleSpeed);
   b.dir = headingTo(h.quay, at);
   let n = 0;
-  for (let k = 0; k < BATTERY.guns; k++) if (shell(world, w, m, at, BATTERY.sigma.base + BATTERY.sigma.perRange * dist(h.quay, at), { owner, id: -1, type: 'coastal_battery', power: 0.5 + (0.5 * b.hp) / BATTERY.hp })) n++;
+  for (let k = 0; k < BATTERY.guns; k++) if (shell(world, w, m, at, sigmaAt(w.id, dist(h.quay, at)), { owner, id: -1, type: 'coastal_battery', power: 0.5 + (0.5 * b.hp) / BATTERY.hp })) n++;
   if (n === 0) return;
   p.stock -= BATTERY.spPerShot;
   world.emit({ t: 'muzzle', pos: m, dir: b.dir, big: true, weapon: w.id });

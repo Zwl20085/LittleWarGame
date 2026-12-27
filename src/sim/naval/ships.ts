@@ -16,14 +16,13 @@ export interface ShipSpec {
   readonly accel: number;
   /** What it counts for in a fight at sea (a destroyer: 1). */
   readonly worth: number;
-  /** Shells of one salvo, and the scatter of each: base + perRange x distance (m, one sigma). */
+  /** Shells of one salvo (their scatter: indirectTable.ts). */
   readonly salvo: number;
-  readonly sigma: { readonly base: number; readonly perRange: number };
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
-  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0, sigma: { base: 0, perRange: 0 } },
-  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 2, sigma: { base: 6, perRange: 0.03 } },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.8, worth: 4, salvo: 3, sigma: { base: 8, perRange: 0.03 } },
+  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 2 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.8, worth: 4, salvo: 3 },
 };
 export type ShipType = 'supply_ship' | 'destroyer' | 'battleship';
 export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'battleship'];
@@ -95,7 +94,7 @@ export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' 
 
 /** The gun battery at the quay of every port: it belongs to whoever holds the town. */
 export interface Battery { hp: number; cooldown: number; hitAt: number; dir: number }
-export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, sigma: { base: 7, perRange: 0.03 }, repairPerS: 30, repairAfterS: 25, spPerShot: 0.6, muzzleY: 5 } as const;
+export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, repairPerS: 30, repairAfterS: 25, spPerShot: 0.6, muzzleY: 5 } as const;
 
 export function harbourOf(world: World, place: string): HarbourDef | null {
   const list = world.map.sea?.harbours;
