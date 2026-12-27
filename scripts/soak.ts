@@ -18,7 +18,6 @@ import { createMatch, step } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import { dist } from '../src/sim/vec';
 import { mannedShare } from '../src/sim/structures';
-import { DOCTRINE_AB } from '../src/sim/doctrines';
 import { stockSummary } from '../src/sim/settlements';
 import { econCounts } from '../src/sim/econ';
 import type { World } from '../src/sim/world';
@@ -26,8 +25,6 @@ import { INFILTRATION_AB } from '../src/sim/zoc';
 
 // A/B: INFIL_OFF=1 switches the 3.0 zone of control off.
 if (process.env.INFIL_OFF) INFILTRATION_AB.on = false;
-// A/B: DOCTRINES=0 turns the 3.0 AI doctrines off (doctrines.ts).
-if (process.env.DOCTRINES === '0') DOCTRINE_AB.on = false;
 // UPGRADES=0 → 3.0 unit upgrades off (A/B).
 // LAB_SET="a.b=1;unit.x.cost_p*=1.1": rules / csv overrides for tuning A/B runs (scripts/lab/core/overrides.ts).
 const labText = applyOverrides({ units: readFileSync('docs/data/units.csv', 'utf8'), weapons: readFileSync('docs/data/weapons.csv', 'utf8'), rules: readFileSync('docs/data/rules.json', 'utf8') }, envOverrides());

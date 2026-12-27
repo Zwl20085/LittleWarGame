@@ -2,7 +2,7 @@
  * Shared vocabulary of the composer (score.ts, arrange.ts, percussion.ts): layers, note
  * events, phrase / bar context. Pure data, no Web Audio.
  */
-import type { DoctrineColour } from './doctrines';
+import type { ScoreColour } from './colours';
 import { dynLayer, type InstId } from './orchestra';
 import type { ChordInfo, Mel, Theme } from './themes';
 
@@ -56,8 +56,8 @@ export interface Phrase {
   readonly tail: readonly number[] | null;
   readonly melody: readonly Mel[];
   readonly vary: Variation;
-  /** Doctrine colour of battle / tension phrases (null = default score). */
-  readonly colour: DoctrineColour | null;
+  /** Colour of battle / tension phrases (null = default score). */
+  readonly colour: ScoreColour | null;
 }
 
 export interface BarCtx {

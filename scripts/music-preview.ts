@@ -6,14 +6,14 @@
  * volume, before the mixer's master glue compressor / limiter (not emulated).
  *
  * 3.0 scenarios (v30-*) also exercise the director (situation events at given times) and
- * the doctrine colours; the hall approximation includes the IR's early reflections.
+ * the colours; the hall approximation includes the IR's early reflections.
  *
  *   npx vite-node scripts/music-preview.ts [seconds=80] [seed=7] [only=name,name|v30]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MusicEventKind, Situation } from '../src/audio/director';
-import type { DoctrineId } from '../src/audio/doctrines';
+import type { ColourId } from '../src/audio/colours';
 import { EARLY, PRE_DELAY } from '../src/audio/hall';
 import { renderSample, sampleId, sampleKeys, sampleRoot, type MusicSample } from '../src/audio/orchestra';
 import { brightness, Conductor, LAYER_BUS, LAYERS, layerTargets, type Layer, type MusicMode, type NoteEv, type Outcome, type Stinger } from '../src/audio/score';
@@ -43,7 +43,7 @@ interface Scenario {
   at(t: number): Frame;
   /** Situation events: [seconds, kind]. */
   readonly events?: readonly (readonly [number, MusicEventKind])[];
-  readonly doctrine?: DoctrineId;
+  readonly colour?: ColourId;
 }
 
 /** Per-frame view of the conductor the layer mix follows (situation colours the buses). */
@@ -83,17 +83,17 @@ function scenarios(secs: number): Scenario[] {
   ];
 }
 
-/** 3.0 renders: the title theme, each doctrine theme, each situation cue and the war arc. */
+/** 3.0 renders: the title theme, each colour theme, each situation cue and the war arc. */
 function v30(): Scenario[] {
-  const doctrine = (d: DoctrineId): Scenario => ({
-    name: `v30-${d}`, seconds: 75, doctrine: d, at: (t) => frame('battle', t < 30 ? 0.38 : 0.86),
+  const colour = (d: ColourId): Scenario => ({
+    name: `v30-${d}`, seconds: 75, colour: d, at: (t) => frame('battle', t < 30 ? 0.38 : 0.86),
   });
   return [
     { name: 'v30-title', seconds: 64, at: () => frame('title', 0.12) },
-    doctrine('builder'),
-    doctrine('blitz'),
-    doctrine('attrition'),
-    doctrine('maneuver'),
+    colour('builder'),
+    colour('blitz'),
+    colour('attrition'),
+    colour('maneuver'),
     { name: 'v30-threat', seconds: 40, events: [[8, 'homeThreatened']], at: (t) => frame('battle', t < 8 ? 0.06 : 0.3) },
     { name: 'v30-offensive', seconds: 40, events: [[8, 'offensiveLaunched']], at: (t) => frame('battle', t < 10 ? 0.4 : 0.75) },
     { name: 'v30-capital-lost', seconds: 45, events: [[8, 'capitalLost']], at: () => frame('battle', 0.6) },
@@ -104,7 +104,7 @@ function v30(): Scenario[] {
       // Quiet -> contact -> offensive -> the enemy capital falls -> victory (90 s).
       name: 'v30-war-arc',
       seconds: 90,
-      doctrine: 'blitz',
+      colour: 'blitz',
       events: [[34, 'offensiveLaunched'], [58, 'capitalTaken'], [72, 'victory']],
       at: (t) => frame('battle', t < 14 ? 0.05 : t < 34 ? 0.42 : t < 72 ? 0.85 : 0.5),
     },
@@ -119,7 +119,7 @@ const estLen = (e: NoteEv, spb: number): number => ONE_SHOT[e.inst] ?? e.dur * s
 function schedule(sc: Scenario, seed: number): { notes: Placed[]; xs: Float32Array; frames: Frame[]; mix: Mix[]; form: string } {
   const form: string[] = [];
   const cond = new Conductor(seed);
-  cond.setDoctrine(sc.doctrine ?? null);
+  cond.setColour(sc.colour ?? null);
   const mix: Mix[] = [];
   const notes: Placed[] = [];
   const nFrames = Math.ceil(sc.seconds * FPS);

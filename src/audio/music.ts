@@ -10,7 +10,7 @@ export type { MusicMode, Outcome, Stinger } from './score';
 /**
  * Adaptive orchestral score (WWII war-film style) in D minor. The Conductor (score.ts)
  * composes one bar at a time from the game state, the director's situation events and
- * the doctrine colour; this class plays it on the audio clock with a sampled orchestra
+ * the colour; this class plays it on the audio clock with a sampled orchestra
  * built in a worker (orchestra.ts). Ten section buses (strings, bass, winds, horns,
  * trumpets, trombones, ostinato, tremolo, percussion, lead) crossfade smoothly with the
  * effective intensity into the music bus; the mixer's music EQ, glue compressor and
@@ -217,9 +217,9 @@ export class Music {
     this.conductor.event(kind);
   }
 
-  /** Doctrine colour (builder / blitz / attrition / maneuver); anything else = default score. */
-  setDoctrine(id: unknown): void {
-    this.conductor.setDoctrine(id);
+  /** Colour (builder / blitz / attrition / maneuver); anything else = default score. */
+  setColour(id: unknown): void {
+    this.conductor.setColour(id);
   }
 
   get situation(): string {

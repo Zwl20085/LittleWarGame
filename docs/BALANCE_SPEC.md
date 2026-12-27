@@ -668,7 +668,7 @@ contribution = sourceWeight * sqrt(HP_ratio) * moraleFactor
 | staff 参谋部扩编 | 方面军编制门槛 ×0.8 | 立即 |
 
 AI（`ai`）：开局 `start_s` 后、首都无威胁、收入 ≥ `income_floor_k` 且 `trend_window_s` 内下降不超过
-`trend_drop` 时，按优先表（`upgradePriority(doctrine, personality)`）把收入的 `fund_share` 存入升级基金，
+`trend_drop` 时，按战术模板里的顺序把收入的 `fund_share` 存入升级基金，
 基金加上储备以上的库存够付时开始研究。实验见 `scripts/lab30/upgrade.ts`。
 
 ## 11. 平衡推导与实验

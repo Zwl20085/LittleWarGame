@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { TABLES } from 'lab-tables';
 import { buildGameData } from '../../src/data/loader';
+import { TEMPLATE_SETS } from '../../src/data/templateRules';
 import { countOpt, parseArgs, type Args } from '../lab/core/args';
 import { applyTables, parseTweaks, tweakData } from '../lab/core/tweaks';
 import type { DataText } from '../lab/core/overrides';
@@ -56,7 +57,9 @@ function presetOf(a: Args): Preset {
   if (scale !== undefined && !(Number(scale) > 0)) throw new Error(`--scale needs a number above 0, not "${scale}"`);
   if (map !== undefined && map !== 'medium' && map !== 'large') throw new Error(`--map is medium or large, not "${map}"`);
   if (sides !== 2 && sides !== 3 && sides !== 4) throw new Error(`--sides is 2, 3 or 4, not "${a.opts.get('sides')?.at(-1)}"`);
-  return { ...p, factions: sides, untilS: countOpt(a, 'until', p.untilS), ...(scale ? { armyScale: Number(scale) } : {}), ...(map ? { mapSize: map } : {}) };
+  const templates = a.opts.get('templates')?.at(-1)?.split(',').map((x) => (x === 'random' ? x : Number(x)));
+  if (templates?.some((x) => x !== 'random' && !(Number.isInteger(x) && x >= 1 && x <= TEMPLATE_SETS))) throw new Error(`--templates takes a configuration (1 to ${TEMPLATE_SETS}, or random) for each side, comma separated`);
+  return { ...p, ...(templates ? { templates } : {}), factions: sides, untilS: countOpt(a, 'until', p.untilS), ...(scale ? { armyScale: Number(scale) } : {}), ...(map ? { mapSize: map } : {}) };
 }
 
 function printProfile(p: ProfileReport): void {
@@ -68,7 +71,7 @@ function printProfile(p: ProfileReport): void {
 
 async function main(argv: readonly string[]): Promise<void> {
   const t0 = performance.now();
-  const a = parseArgs(argv, ['seeds', 'set', 'ab', 'jobs', 'until', 'scale', 'map', 'sides', 'json', 'show', 'side', 'bin', 'out'], ['profile', 'home', 'fires', 'norecord']);
+  const a = parseArgs(argv, ['seeds', 'set', 'ab', 'jobs', 'until', 'scale', 'map', 'sides', 'templates', 'json', 'show', 'side', 'bin', 'out'], ['profile', 'home', 'fires', 'norecord']);
   if (a.words[0] === 'compare') { say(compareRuns(a.words.slice(1), a.opts)); return; }
   const preset = presetOf(a);
   const shown = shownOf(a.opts);

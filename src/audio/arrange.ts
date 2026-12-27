@@ -8,7 +8,7 @@
  * woodwinds add colour (reed pad, flute an octave above the tune). Sustained lines are
  * contrasted with articulated ones (spiccato ostinato under held chords).
  */
-import type { OstKind } from './doctrines';
+import type { OstKind } from './colours';
 import type { InstId } from './orchestra';
 import { note, type BarCtx } from './notes';
 import { BATTLE_OST16, BATTLE_OST8, MARCH_OST, STABS, TENSION_OST, TRIPLET_OST, type ChordInfo } from './themes';

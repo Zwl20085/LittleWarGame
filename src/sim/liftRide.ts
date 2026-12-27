@@ -185,7 +185,7 @@ function offerGroupLift(world: World, g: BattleGroup): void {
 
 /** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
-  if (!f.alive || f.command.finishTarget < 0) return false;
+  if (!f.alive || !f.forcePlan?.goal) return false;
   const trucks = trucksOf(world, f.id);
   if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');

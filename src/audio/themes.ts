@@ -21,7 +21,7 @@ export interface ChordInfo {
 export type ThemeId =
   | 'title' | 'main' | 'mainB' | 'interlude' | 'tension' | 'tensionB' | 'battleA' | 'battle'
   | 'lament' | 'hymn' | 'fill' | 'victory' | 'defeat' | 'capital'
-  // 3.0: one theme per AI doctrine (see doctrines.ts) and the situation motifs (director.ts).
+  // 3.0: one theme per way of fighting (see colours.ts) and the situation motifs (director.ts).
   | 'builder' | 'blitz' | 'attrition' | 'maneuver'
   | 'threat' | 'offensive' | 'fall';
 
@@ -242,7 +242,7 @@ export const SNARE_FILL = 'X.xxX.xxxxxxXXXX';
 export const TENSION_OST: readonly string[] = ['RRRRRRRR', 'R-RRR-RR'];
 export const BATTLE_OST8: readonly string[] = ['RR8R5R8R', 'RRR8RR58', 'R8R8R5R8'];
 export const BATTLE_OST16: readonly string[] = ['RRRRRR8RRRRR5R8R', 'R-RRR-R8R-RRR-58'];
-/** Triplet (12 steps per bar) gallop for the maneuver doctrine. */
+/** Triplet (12 steps per bar) gallop for the maneuver theme. */
 export const TRIPLET_OST: readonly string[] = ['R-RR-R8-RR-5', 'RRRRRRR8R5R8'];
 /** Heavy march (attrition): root on the beat, fifth and octave pick-ups. */
 export const MARCH_OST: readonly string[] = ['R--5R--5R--5R-58', 'R---R--5R---R-88'];

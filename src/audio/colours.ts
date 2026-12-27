@@ -1,19 +1,19 @@
 /**
- * Doctrine colours for the score (3.0). Each AI doctrine (docs/V30_SPEC.md §1) gets its own
+ * Colours of the score (3.0): four ways of fighting (which one an enemy's is: ui/musicCues.ts), each with its own
  * theme plus an orchestration profile that colours every tension / battle phrase while it
  * is active: tempo offset, lead section, ostinato kind, snare and low-brass weight.
- * `setDoctrineTheme(id)` (index.ts) selects one; unknown ids fall back to the default score.
+ * `setScoreColour(id)` (index.ts) selects one; unknown ids fall back to the default score.
  */
 import type { InstId } from './orchestra';
 import type { ThemeId } from './themes';
 
-export const DOCTRINE_IDS = ['builder', 'blitz', 'attrition', 'maneuver'] as const;
-export type DoctrineId = (typeof DOCTRINE_IDS)[number];
+export const COLOUR_IDS = ['builder', 'blitz', 'attrition', 'maneuver'] as const;
+export type ColourId = (typeof COLOUR_IDS)[number];
 
 export type OstKind = 'b8' | 'b16' | 'triplet' | 'march';
 
-export interface DoctrineColour {
-  readonly id: DoctrineId;
+export interface ScoreColour {
+  readonly id: ColourId;
   readonly theme: ThemeId;
   /** Lead section for battle-tier statements (the tension tier uses horns or reeds). */
   readonly lead: InstId;
@@ -23,11 +23,11 @@ export interface DoctrineColour {
   readonly snare: number;
   /** Trombone / tuba weight in the battle harmony. */
   readonly lowBrass: number;
-  /** Tempo offset (bpm) applied to the default battle themes while this doctrine is active. */
+  /** Tempo offset (bpm) applied to the default battle themes while it is active. */
   readonly bpm: number;
 }
 
-export const DOCTRINES: Record<DoctrineId, DoctrineColour> = {
+export const COLOURS: Record<ColourId, ScoreColour> = {
   // Economy first: lighter, string-led, woodwind colour, little snare.
   builder: { id: 'builder', theme: 'builder', lead: 'strings', ost: ['b8', 'b8'], snare: 0.45, lowBrass: 0.5, bpm: -6 },
   // One deep strike: driving 16ths, trumpets, full field snare.
@@ -39,6 +39,6 @@ export const DOCTRINES: Record<DoctrineId, DoctrineColour> = {
 };
 
 /** Validate an id from outside src/audio (UI / sim); anything unknown means "default score". */
-export function asDoctrine(id: unknown): DoctrineId | null {
-  return typeof id === 'string' && (DOCTRINE_IDS as readonly string[]).includes(id) ? (id as DoctrineId) : null;
+export function asColour(id: unknown): ColourId | null {
+  return typeof id === 'string' && (COLOUR_IDS as readonly string[]).includes(id) ? (id as ColourId) : null;
 }

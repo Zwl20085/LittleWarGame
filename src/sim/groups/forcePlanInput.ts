@@ -27,7 +27,7 @@ import { groupsOf, GROUPS, slotOf } from './battleGroups';
 import type { Area, BattleGroup, Level } from './contracts';
 import { firingGround, gunsWay, preparationOf } from './groupFires';
 import { GROUP_EXEC, inArea, worldView } from './groupExec';
-import { planStyle } from './doctrineInput';
+import { planStyle } from '../template';
 import { contractLine, insideLine, layOnLine } from './contractLine';
 import { giveAnswer, newAnswer, type DirectiveAnswer } from './directiveAnswer';
 import { tellPlan } from './handOver';
@@ -436,6 +436,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const options: OpOption[] = [];
   // (NOT PRICED YET: of these only the least they cost is known, who stands on the way and at the place, so their worth is the most it can be.
   // The full price is reckoned for the ways that can be among the first, and for one that is named)
+  const style = planStyle(world, f);
   const unpriced = new Map<number, { to: V2; worth: (enemy: number) => number }>();
   const priced = (o: OpOption): OpOption => {
     const u = unpriced.get(o.id);
@@ -793,7 +794,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       }
       const known = armsFace(o)!;
       o.enemy = Math.max(1, n[0], known[0]); o.enemy2 = Math.max(1, n[1], known[1]);
-      o.worth = -(x.wayM + (o.enemy + o.enemy2 - x.object) * AXES.enemyCostM);
+      o.worth = -(x.wayM + (o.enemy + o.enemy2 - x.object * style.pincer) * AXES.enemyCostM);
       return o;
     }).sort(better);
     const walkers = freeG.filter((g) => g.kind === 'infantry' && g.state !== 'spent' && g.state !== 'cut');
@@ -853,7 +854,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   });
   const cutG = groups.find((g) => g.state === 'cut' && g.kind !== 'raiders' && g.kind !== 'salvo' && !g.task?.byPlayer);
   const relief: PlanInput['relief'] = cutG ? { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), of: cutG.id } : null;
-  m.out = { finishTarget: null, aggression: bold, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
+  m.out = { aggression: bold, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   /** Worth of the enemies this side knows of within `r` of `p`, who are not running. */
   const knownWithin = (p: V2, r: number): number => {
@@ -862,7 +863,6 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     return v;
   };
   const pincerFaces = m.op?.option.kind === 'envelop' ? armsFace(m.op.option) : null;
-  const style = planStyle(world, f);
   const frontage = (g: BattleGroup): number => { const sq = g.have?.infantry ?? 0; return Math.max(Math.ceil(sq / 2) * FORMATION.infantry.lateralM, sq > 0 ? 0 : (g.have?.tank ?? 0) * FORMATION.tank.lateralM, FORMATION.infantry.lateralM); };
   // (a side that contracts holds the line its force can fill, nearer home; what lies outside is not wanted)
   let held = stretches.filter((s) => s.id < 0 || !abroad(ids.indexOf(s.id)));
@@ -978,7 +978,6 @@ export interface Judgement {
 export function judgeForce(world: World, f: Faction, m: PlanMemory, prep?: Parameters<typeof forceInput>[3]): Judgement {
   const inp = forceInput(world, f, m, prep);
   const plan = planForce(inp, m);
-  if (m.out) m.out.finishTarget = m.goal?.enemy ?? null;
   if (f.directive.manual && m.op && inp.prefer?.option === m.op.option.id) m.meant = { at: f.directive.issuedAt, option: m.op.option.id };
   const a = newAnswer(world, f, inp, plan);
   m.written = { tasks: [...plan.tasks], refill: [...plan.refill], op: plan.main ? { groups: [...plan.main.first.flat(), ...plan.main.second], option: plan.main.option.id } : null, foes: world.factions.filter((e) => world.isHostile(f.id, e.id)).map((e) => e.id) };
@@ -994,7 +993,6 @@ export function takeForce(world: World, f: Faction, j: Judgement): void {
   if (m.out) {
     // THE BRIDGE to the city, production and investment code: with the switch on nobody else writes these fields of
     // the old high command, so the plan's outputs are written into them and every reader reads as before.
-    f.command.finishTarget = m.out.finishTarget ?? -1;
     f.command.homeThreat.alert = m.out.homeAlert;
     // (the capital's line, its mines and the command card read these: under threat, and from where)
     f.command.homeThreat.active = m.out.homeAlert;

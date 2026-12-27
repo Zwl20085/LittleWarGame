@@ -82,8 +82,8 @@ export class AudioSession {
     if (this.alerts!.dangerUntil > mix.ctx.currentTime) target = Math.max(target, 0.75);
     if (!paused) this.smooth += (target - this.smooth) * Math.min(1, dt / (target > this.smooth ? 1.5 : 6));
     // ---- 3.0 music hook (WP-L): the player's HQ under attack is the "home threatened"
-    // situation. Other situation events (offensive launched, capitals, doctrine) are wired
-    // by the game through musicEvent() / setDoctrineTheme() in src/audio/index.ts.
+    // situation. Other situation events (offensive launched, capitals, colour) are wired
+    // by the game through musicEvent() / setScoreColour() in src/audio/index.ts.
     if (this.alerts!.threats !== this.threatsSeen) {
       this.threatsSeen = this.alerts!.threats;
       if (!this.opts.attract && !this.opts.spectator) this.engine.musicEvent('homeThreatened');
@@ -147,8 +147,8 @@ export class AudioEngine {
   private paused = false;
   private lastClick = 0;
   private readonly clickReq = newReq();
-  /** Doctrine theme requested before the score existed (applied when it starts). */
-  private doctrine: unknown = null;
+  /** Colour requested before the score existed (applied when it starts). */
+  private colourNow: unknown = null;
   /** Effects volume (0–1, squared like the bus) for the music duck. */
   sfxLevel = 1;
   /** Menu theme requested (plays once the context is unlocked). */
@@ -268,7 +268,7 @@ export class AudioEngine {
   private startGenerator(): void {
     if (!this.mixer) return;
     this.music = new Music(this.mixer);
-    this.music.setDoctrine(this.doctrine);
+    this.music.setColour(this.colourNow);
     this.applyVolumes(settings());
   }
 
@@ -281,10 +281,10 @@ export class AudioEngine {
     this.music?.event(kind);
   }
 
-  /** Doctrine colour of the score; unknown / null ids select the default score. */
-  setDoctrineTheme(id: string | null): void {
-    this.doctrine = id;
-    this.music?.setDoctrine(id);
+  /** Colour of the score; unknown / null ids select the default score. */
+  setScoreColour(id: string | null): void {
+    this.colourNow = id;
+    this.music?.setColour(id);
   }
 
   setPaused(p: boolean): void {

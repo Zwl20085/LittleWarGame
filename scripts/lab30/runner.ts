@@ -21,7 +21,7 @@ export interface MatchSpec {
   readonly factions: number;
   readonly src: string;
   readonly data: string;
-  /** Extra MatchConfig fields (e.g. `doctrines`, doctrine lab). */
+  /** Extra MatchConfig fields (e.g. `templates`). */
   readonly config?: Readonly<Record<string, unknown>>;
 }
 

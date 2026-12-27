@@ -4,7 +4,7 @@ import type { MusicEventKind } from './director';
 
 export { audio, AudioSession, type SessionOptions } from './engine';
 export { MUSIC_EVENTS, type MusicEventKind } from './director';
-export { DOCTRINE_IDS, type DoctrineId } from './doctrines';
+export { COLOUR_IDS, type ColourId } from './colours';
 
 /**
  * Tell the score about the player's situation (docs/MUSIC.md): 'homeThreatened',
@@ -15,9 +15,9 @@ export function musicEvent(kind: MusicEventKind): void {
   audio.musicEvent(kind);
 }
 
-/** Colour the score with a doctrine theme ('builder' | 'blitz' | 'attrition' | 'maneuver'); null / unknown = default. */
-export function setDoctrineTheme(id: string | null): void {
-  audio.setDoctrineTheme(id);
+/** Colour the score with a theme ('builder' | 'blitz' | 'attrition' | 'maneuver'); null / unknown = default. */
+export function setScoreColour(id: string | null): void {
+  audio.setScoreColour(id);
 }
 
 /** Start-screen theme (the title score on its own driver); safe before the first user gesture. */

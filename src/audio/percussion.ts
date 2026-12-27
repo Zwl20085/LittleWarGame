@@ -1,7 +1,7 @@
 /**
  * Percussion of one bar: timpani on tonic / dominant (rolls into cadences), field snare,
  * gran cassa and suspended cymbal. Restraint first — a single crash on a phrase head
- * outweighs constant activity. Doctrine colours scale the snare and the bass drum.
+ * outweighs constant activity. The colours scale the snare and the bass drum.
  */
 import { SWELL_PEAK, type InstId } from './orchestra';
 import { note, type BarCtx } from './notes';

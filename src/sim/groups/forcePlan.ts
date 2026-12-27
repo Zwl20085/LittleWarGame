@@ -248,7 +248,7 @@ export interface PlanMemory {
   goal?: CampaignGoal;
   goalN?: number;
   goalLog?: { at: number; n: number; enemy: number; kind: string; id: number; what: string }[];
-  out?: { finishTarget: number | null; aggression: number; homeAlert: boolean; homeEnemy: number };
+  out?: { aggression: number; homeAlert: boolean; homeEnemy: number };
   /** The attack that was in the plan when the guns were dealt out last (gunsDeal.ts). */
   dealtFor?: string;
   /** Battery -> the attack it was called to (gunsDeal.ts). */
@@ -294,7 +294,7 @@ export interface PlanInput {
   escorts?: readonly import('./raidInput').EscortOffer[];
   /** Where each rocket battery is to stand (salvoPlan.ts). */
   salvos?: Readonly<Record<number, import('./salvoPlan').Battery>>;
-  /** The doctrine: x ratio / minRatio, x reserveShare (doctrineInput.planStyle; absent: 1). */
+  /** The side's template: x ratio / minRatio, x reserveShare (template.planStyle; absent: 1). */
   style?: { ratio: number; reserve: number };
   /** How wide a group attacks (m): the lanes it can fill, two squads deep (the executor's measure). Default 200. */
   frontage?: (g: BattleGroup) => number;
@@ -418,7 +418,7 @@ const need = (o: Partial<Need> & Pick<Need, 'key' | 'kind' | 'area' | 'facing' |
 export const corridorOf = (from: V2, to: V2): number => Math.max(FORCE.attackDepthM, Math.min(FORCE.corridorM, dist(from, to)));
 
 export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
-  // (the doctrine scales how much superiority an effort wants and how much is kept back)
+  // (the template scales how much superiority an effort wants and how much is kept back)
   const ratio = FORCE.ratio * (inp.style?.ratio ?? 1);
   const minRatio = FORCE.minRatio * (inp.style?.ratio ?? 1);
   const reserveShare = FORCE.reserveShare * (inp.style?.reserve ?? 1);

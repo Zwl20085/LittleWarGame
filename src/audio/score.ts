@@ -1,6 +1,6 @@
 /**
  * The composer: turns game state (mode, battle intensity, retreat, outcome) plus the
- * director's situation events and the doctrine colour into one bar of note events at a
+ * director's situation events and the colour into one bar of note events at a
  * time. Pure logic, no Web Audio, so the same score drives the live player (music.ts) and
  * the offline preview (scripts/music-preview.ts).
  *
@@ -11,7 +11,7 @@
  */
 import { harmony, melody } from './arrange';
 import { Director, type CueId, type MusicEventKind, type Situation } from './director';
-import { asDoctrine, DOCTRINES, type DoctrineColour, type DoctrineId } from './doctrines';
+import { asColour, COLOURS, type ScoreColour, type ColourId } from './colours';
 import { rng } from './dsp';
 import { LAYERS, type BarCtx, type Layer, type NoteEv, type Phrase, type Style, type Variation } from './notes';
 import type { InstId } from './orchestra';
@@ -103,7 +103,7 @@ export class Conductor {
   private readonly r: () => number;
   private readonly voicer = new Voicer();
   private readonly director = new Director();
-  private doctrine: DoctrineId | null = null;
+  private colourNow: ColourId | null = null;
   private phrase: Phrase | null = null;
   private bar = 0;
   private tier = 0;
@@ -130,8 +130,8 @@ export class Conductor {
     return this.director.situation;
   }
 
-  get doctrineId(): DoctrineId | null {
-    return this.doctrine;
+  get colourId(): ColourId | null {
+    return this.colourNow;
   }
 
   /** Situation event; applied at the next bar boundary (see director.ts). */
@@ -139,9 +139,9 @@ export class Conductor {
     this.director.post(kind);
   }
 
-  /** Doctrine colour for tension / battle phrases; unknown ids select the default score. */
-  setDoctrine(id: unknown): void {
-    this.doctrine = asDoctrine(id);
+  /** Colour for tension / battle phrases; unknown ids select the default score. */
+  setColour(id: unknown): void {
+    this.colourNow = asColour(id);
   }
 
   /** Legacy one-shot cue entry point (FortuneWatch): routed through the director. */
@@ -199,7 +199,7 @@ export class Conductor {
   }
 
   private cycle(key: string, list: readonly ThemeId[]): ThemeId {
-    const k0 = `${key}:${this.doctrine ?? '-'}`;
+    const k0 = `${key}:${this.colourNow ?? '-'}`;
     const i = this.counters[k0] ?? 0;
     // Occasionally skip ahead so long sessions do not fall into a fixed loop (never on the
     // opening statement, never into a back-to-back repeat).
@@ -221,7 +221,7 @@ export class Conductor {
     const prevTier = this.tier;
     const prevStyle = this.phrase?.style;
     this.tier = this.want;
-    const colour = this.doctrine ? DOCTRINES[this.doctrine] : null;
+    const colour = this.colourNow ? COLOURS[this.colourNow] : null;
     const d = colour?.theme;
     const sit = this.director.situation;
     if (s.mode === 'aftermath') {
@@ -258,7 +258,7 @@ export class Conductor {
     }
   }
 
-  private pickLead(theme: Theme, style: Style, tier: number, colour: DoctrineColour | null): InstId {
+  private pickLead(theme: Theme, style: Style, tier: number, colour: ScoreColour | null): InstId {
     const r = this.r;
     if (style === 'battle') return colour && tier >= 2 ? colour.lead : tier >= 3 ? 'brass' : 'horn';
     if (style === 'tension') return r() < 0.75 ? 'horn' : 'reed';
@@ -270,7 +270,7 @@ export class Conductor {
     return opts[Math.floor(r() * opts.length)];
   }
 
-  private setPhrase(theme: Theme, style: Style, tier: number, colour: DoctrineColour | null, tail: readonly number[] | null): void {
+  private setPhrase(theme: Theme, style: Style, tier: number, colour: ScoreColour | null, tail: readonly number[] | null): void {
     const r = this.r;
     const lead = this.pickLead(theme, style, tier, colour);
     let leadOct = 0;
@@ -294,7 +294,7 @@ export class Conductor {
     this.targetBpm = this.tempoFor(theme, style, tier, colour);
   }
 
-  private tempoFor(theme: Theme, style: Style, tier: number, colour: DoctrineColour | null): number {
+  private tempoFor(theme: Theme, style: Style, tier: number, colour: ScoreColour | null): number {
     if (style === 'lament') return tier === 0 ? 52 : 58;
     if (style === 'stinger' || style === 'fill') return theme.bpm;
     const own = colour?.theme === theme.id;

@@ -52,7 +52,7 @@ New module `src/sim/rounds.ts`:
 ```ts
 export const ROUNDS = {
   grenades: { max: 6, sp: 0.05, perS: 0.5, from: ['truck', 'dump', 'town'] },
-  rockets:  { max: 2, sp: 1.5,  perS: 0.1, from: ['town'] },
+  rockets:  { max: 2, sp: 1.5,  perS: 0.1, from: ['town', 'truck'] },
 } as const;
 export const ROUNDS_AB = { on: true, grenades: true, rockets: true };
 ```
@@ -838,7 +838,7 @@ If no answer comes, the default is built.
 | # | Question | Default |
 |---|---|---|
 | 1 | Are rocket launchers part of the rifle squad (one man in every third squad), or a unit of their own that can be selected and massed? | Part of the squad |
-| 2 | Where are rockets replaced: only at own towns, or by trucks at the front too? | Only at towns and the capital; 2 rounds a carrier |
+| 2 | Where are rockets replaced: only at own towns, or by trucks at the front too? | First: only at towns and the capital. Since the 6.2 play-test: by trucks too (`rounds.ts`); 2 rounds a carrier |
 | 3 | Is the tow truck part of the gun (drawn, but one unit), or a truck that can be shot and lost separately? | Part of the gun |
 | 4 | Do howitzers get tow trucks as well? The HQ group cannot move to the main effort without them. | Yes |
 | 5 | May the HQ hold an attack back for a preparation of up to 60 s? | Yes, for main efforts only; the player's own arrow is not delayed |

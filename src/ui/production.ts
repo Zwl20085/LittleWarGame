@@ -1,11 +1,12 @@
-import { personalityWeights } from '../sim/cityai';
 import { populationCap, unitCount } from '../sim/production';
-import type { Faction, Personality } from '../sim/types';
+import { templateWeights } from '../sim/template';
+import type { Faction } from '../sim/types';
 import type { GameContext } from './context';
 import { h, setText } from './dom';
 import { natoSymbol, silhouette } from './icons';
 import { t, unitName, unitShortName, weaponName } from './i18n';
 import { OrderChips, whyText } from './orderChips';
+import { templateText } from './templateText';
 import { typedNumber, typeState } from './productionView';
 
 interface Card {
@@ -74,7 +75,7 @@ export class ProductionBar {
     this.queue = new OrderChips(ctx, 'queue');
     this.pop = h('div', { class: 'card-pop panel' });
     this.pop.style.display = 'none';
-    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value as Personality | 'reset' | '') });
+    this.presetSel = h('select', { class: 'sel', onchange: () => this.applyPreset(this.presetSel.value) });
     this.titleEl = h('span', { class: 'stencil-head' });
     const page = (dir: number): HTMLButtonElement =>
       h('button', { class: 'btn icon pager', 'aria-label': dir < 0 ? '‹' : '›', onclick: () => this.grid.scrollBy({ left: dir * this.grid.clientWidth * 0.8, behavior: 'smooth' }) }, dir < 0 ? '‹' : '›');
@@ -94,19 +95,21 @@ export class ProductionBar {
     this.presetSel.innerHTML = '';
     this.presetSel.append(h('option', { value: '' }, `${t('prod.preset')}…`));
     this.presetSel.append(h('option', { value: 'reset' }, t('prod.resetAll')));
-    for (const p of ['balanced', 'armor', 'infantry', 'mechanized', 'artillery']) this.presetSel.append(h('option', { value: p }, t(`preset.${p}`)));
+    const rules = this.ctx.match.world.data.rules.templates;
+    rules.sets.forEach((_, i) => this.presetSel.append(h('option', { value: String(i + 1), title: templateText(rules, i + 1) }, t('tpl.set', { n: i + 1 }))));
     this.popSig = '';
     if (this.tipUnit) this.showTip(this.tipUnit);
   }
 
-  private applyPreset(p: Personality | 'reset' | ''): void {
+  /** The production mix of a configuration of the tactical template, or back to the automatic. */
+  private applyPreset(p: string): void {
     if (!p) return;
     if (p === 'reset') this.ctx.issue({ type: 'resetProduction' });
-    else for (const [id, v] of Object.entries(personalityWeights(this.ctx.match.world, p))) if (id !== 'supply_truck') this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
+    else for (const [id, v] of Object.entries(templateWeights(this.ctx.match.world, { ...this.ctx.match.world.data.rules.templates.base, ...this.ctx.match.world.data.rules.templates.sets[Number(p) - 1] }))) if (id !== 'supply_truck') this.ctx.issue({ type: 'setWeight', unitId: id, weight: v });
     this.presetSel.value = '';
   }
 
-  /** The weight the automatic starts from: that of the force mix he chose before the war. */
+  /** The weight the automatic starts from: that of the configuration he chose before the war, else the plain one. */
   private startWeight(id: string): number {
     const w = this.ctx.match.world;
     const f: Faction & { startWeights?: Readonly<Record<string, number>> } = w.factions[this.ctx.playerId];

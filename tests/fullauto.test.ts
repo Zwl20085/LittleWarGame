@@ -11,7 +11,6 @@ const data = loadGameData();
 /**
  * 3.0.1 (user: 斗蛐蛐 — the player may do nothing and just watch): research, engineering and the
  * directive run for the player's faction by default, each with a take-over toggle like Auto-invest.
- * Seed 3 draws the blitz doctrine for the player, whose strike lands inside 20 minutes.
  */
 const makeMatch = (d: GameData = data, seed = 3): Match =>
   createMatch(d, { mapId: 'generated', factions: 2, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: false });

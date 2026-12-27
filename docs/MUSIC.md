@@ -13,7 +13,7 @@ Lydian) used for colour.
 | file | role |
 |---|---|
 | `themes.ts` | chord progressions (lead-sheet symbols), melodies, rhythm patterns |
-| `doctrines.ts` | doctrine ids and their orchestration colour (tempo, lead, ostinato, snare, low brass) |
+| `colours.ts` | colour ids and their orchestration colour (tempo, lead, ostinato, snare, low brass) |
 | `director.ts` | situation state machine: events → situation + queued cue (pure) |
 | `score.ts` | `Conductor`: picks phrases, tiers and tempo; emits one `BarPlan` per bar (pure) |
 | `voicing.ts` | four-part string voice leading (no parallels, tendency tones, spacing) |
@@ -69,8 +69,8 @@ hysteresis:
 | tier | style | themes (default) |
 |---|---|---|
 | 0 | calm | `main`, `interlude`, `mainB` (title screen: `title` first) |
-| 1 | tension | `tension`, `tensionB` (+ doctrine theme) |
-| 2–3 | battle | `battleA`, `battle`, `main` at battle tempo (+ doctrine theme) |
+| 1 | tension | `tension`, `tensionB` (+ colour theme) |
+| 2–3 | battle | `battleA`, `battle`, `main` at battle tempo (+ colour theme) |
 
 Escalating into battle inserts a one-bar `fill`, a dominant build. Retreat, capital lost and
 defeat switch to `lament`. Victory switches to `hymn` (the main theme in D major).
@@ -80,10 +80,10 @@ defeat switch to `lament`. Victory switches to `hymn` (the main theme in D major
 | id | use | character |
 |---|---|---|
 | `title` | main title | horn call (rising fourth, then fifth), strings answer, Neapolitan turn onto A |
-| `builder` | doctrine 优先发育 | pastoral D Dorian, stepwise, string / flute lead, light snare |
-| `blitz` | doctrine 一波直捣黄龙 | repeated-note anapests over Phrygian Eb, trumpets, driving 16ths |
-| `attrition` | doctrine 稳扎稳打 | narrow, low march over a lament bass, trombones and timpani, slower |
-| `maneuver` | doctrine 寻机决战 | octave leaps, pivot through F major, triplet gallop, horns in unison |
+| `builder` | an enemy who invests | pastoral D Dorian, stepwise, string / flute lead, light snare |
+| `blitz` | an enemy who goes straight at you | repeated-note anapests over Phrygian Eb, trumpets, driving 16ths |
+| `attrition` | an enemy who digs in | narrow, low march over a lament bass, trombones and timpani, slower |
+| `maneuver` | an enemy who goes round | octave leaps, pivot through F major, triplet gallop, horns in unison |
 | `threat` | home threatened | stopped-horn semitones over a D pedal, timpani heartbeat, low tremolo |
 | `offensive` | offensive launched | trumpet call over a snare crescendo into a crash |
 | `fall` | capital lost | descending lament through Eb/G (Neapolitan 6) onto A; toll of timpani and bass drum |
@@ -93,14 +93,14 @@ defeat switch to `lament`. Victory switches to `hymn` (the main theme in D major
 ## API
 
 ```ts
-import { musicEvent, setDoctrineTheme } from './audio';
+import { musicEvent, setScoreColour } from './audio';
 
 musicEvent('homeThreatened');   // | 'offensiveLaunched' | 'capitalLost' | 'capitalTaken'
                                 // | 'victory' | 'defeat' | 'quiet'
-setDoctrineTheme('blitz');      // 'builder' | 'blitz' | 'attrition' | 'maneuver'; null / unknown = default
+setScoreColour('blitz');      // 'builder' | 'blitz' | 'attrition' | 'maneuver'; null / unknown = default
 ```
 
-Both calls are safe at any time, from any frame, and before audio is unlocked; the doctrine is
+Both calls are safe at any time, from any frame, and before audio is unlocked; the colour is
 remembered. Unknown event kinds are rejected with a console warning.
 
 ### Event state machine (`director.ts`)
@@ -122,7 +122,7 @@ remembered. Unknown event kinds are rejected with a console warning.
   does not replay.
 - The situation adds a floor to the intensity, raises layer emphasis (threat: ostinato,
   trombones and tremolo; offensive / triumph: brass and percussion; falling: strings up, brass
-  down), and selects theme lists (offensive starts with the doctrine theme, triumph uses the
+  down), and selects theme lists (offensive starts with the colour theme, triumph uses the
   heroic main theme).
 - Crossfades: an interrupted phrase lets its chord go over the first beat of the new one (a
   string tail). Leaving a battle adds a tremolo and horn bridge with a dying timpani roll.
@@ -136,7 +136,7 @@ remembered. Unknown event kinds are rejected with a console warning.
 - `FortuneWatch` (an enemy capital falls, the outcome) still feeds the score through the
   director, as `capitalTaken`, `victory` and `defeat`.
 
-The game still has to wire `offensiveLaunched`, `capitalLost`, `quiet` and the doctrine.
+The game still has to wire `offensiveLaunched`, `capitalLost`, `quiet` and the colour (which one: `ui/musicCues.ts` `themeOf`).
 
 ## Mix
 

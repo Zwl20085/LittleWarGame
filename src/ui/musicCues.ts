@@ -1,6 +1,7 @@
-import { musicEvent, setDoctrineTheme } from '../audio';
+import { musicEvent, setScoreColour, type ColourId } from '../audio';
 import type { CommandEnvelope, CommandOutcome } from '../sim/commands';
 import { isCombatant } from '../sim/formulas';
+import type { Faction } from '../sim/types';
 import type { World } from '../sim/world';
 
 /** Seconds without contact before the score is told it is quiet (docs/MUSIC.md `quiet`). */
@@ -8,11 +9,18 @@ const QUIET_S = 60;
 /** The theme follows the player's strongest enemy; re-checked this often (s). */
 const THEME_EVERY_S = 60;
 
+/** The theme that fits how a side fights: it digs in, it builds, it goes round, or it goes straight at him. */
+export function themeOf(f: Pick<Faction, 'template'> | undefined): ColourId | null {
+  if (!f) return null;
+  const p = f.template;
+  return p.defend_kind === 'fortify' ? 'attrition' : p.invest > 1.1 ? 'builder' : p.pincer > 1.1 ? 'maneuver' : 'blitz';
+}
+
 /**
  * 3.0 music wiring (docs/MUSIC.md API, V30_SPEC §1/§13), main-thread only (reads the mirror world):
- * - the doctrine theme is the player's strongest enemy's doctrine (nearest enemy capital at the
- *   start; then the strongest living enemy army, re-checked every minute) — in spectate, the doctrine
- *   of the faction in the player slot;
+ * - the theme is that of the player's strongest enemy (nearest enemy capital at the
+ *   start; then the strongest living enemy army, re-checked every minute) — in spectate, of the
+ *   faction in the player slot; which one follows from the numbers of its tactical template (themeOf);
  * - `offensiveLaunched` when the player's general-offensive directive is accepted;
  * - `capitalLost` when the player's capital falls (the faction is eliminated);
  * - `quiet` once after 60 s without the player's units firing or being hit.
@@ -39,10 +47,10 @@ export class MusicCues {
     this.checkAt = w.time + 1;
     if (w.time >= this.themeAt) {
       this.themeAt = w.time + THEME_EVERY_S;
-      const id = this.themeDoctrine(w);
+      const id = this.themeFor(w);
       if (id !== this.theme) {
         this.theme = id;
-        setDoctrineTheme(id);
+        setScoreColour(id);
       }
     }
     if (this.spectator) return;
@@ -61,11 +69,11 @@ export class MusicCues {
   }
 
   dispose(): void {
-    if (this.enabled) setDoctrineTheme(null);
+    if (this.enabled) setScoreColour(null);
   }
 
-  private themeDoctrine(w: World): string | null {
-    if (this.spectator) return w.factions[this.playerId]?.doctrine ?? null;
+  private themeFor(w: World): string | null {
+    if (this.spectator) return themeOf(w.factions[this.playerId]);
     const army = new Map<number, number>();
     for (const u of w.aliveUnits) {
       if (u.hp <= 0 || u.fixed || u.owner === this.playerId || !isCombatant(u.def)) continue;
@@ -80,7 +88,7 @@ export class MusicCues {
       const key = (army.get(f.id) ?? 0) - Math.hypot(w.hqPos(f.id).x - hq.x, w.hqPos(f.id).z - hq.z) * 1e-3;
       if (key > bestKey) { bestKey = key; best = f.id; }
     }
-    return best === null ? null : w.factions[best].doctrine;
+    return best === null ? null : themeOf(w.factions[best]);
   }
 
   private inContact(w: World): boolean {

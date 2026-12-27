@@ -99,7 +99,7 @@ function heldTable(rows: Row[]): string {
 }
 
 function timeline(lb: string, r: ChallengeReport, a: AiDefence): string {
-  const head = `### ${lb} seed ${r.seed} — F${a.id} (${a.personality})${a.lostS >= 0 ? `, capital lost ${mmss(a.lostS)} to F${a.lostTo}` : ''}`;
+  const head = `### ${lb} seed ${r.seed} — F${a.id} (configuration ${a.template})${a.lostS >= 0 ? `, capital lost ${mmss(a.lostS)} to F${a.lostTo}` : ''}`;
   const rows = a.trace
     .filter((p) => r.attackS < 0 || p.t >= r.attackS - 60)
     .map((p) => `| ${mmss(p.t)} | ${p.on ? 'on' : '—'} | ${p.forecast} | ${p.defence} | ${p.att600} | ${p.att1500} | ${p.home1500} | ${p.army} | ${p.myArmy} | ${p.progress} | ${p.holders} / ${p.raiders} |`);

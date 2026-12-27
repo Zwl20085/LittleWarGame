@@ -5,7 +5,7 @@ import type { Faction } from '../types';
 import type { World } from '../world';
 import { groupsOf, thinkGroups } from './battleGroups';
 import type { BattleGroup } from './contracts';
-import { thinkDirective } from './doctrineInput';
+import { thinkStance } from './stance';
 import { askStaff, staffWait, takeStaff } from '../staff';
 import { lookForce, orderForce, takeForce } from './forcePlanInput';
 import { opNews } from './opNews';
@@ -27,7 +27,7 @@ import { stormsCapital } from './storms';
  * Once a second, in two parts at fixed ticks (`commandPart`), each reading what the one before it wrote:
  *   LOOK (lookCommand): the world is read once and thought about; the order is written, nobody is told
  *   1. thinkGroups      the register: who is in which battle group (arrivals, losses, merging)     battleGroups.ts
- *   2. thinkDirective   the HQ's own directive, by its doctrine                                    doctrineInput.ts
+ *   2. thinkStance      does the HQ attack at all, by the odds and its template                   stance.ts
  *      lookForce        the line, and where the enemy is known to be                              forcePlanInput.ts
  *      askStaff         all the force plan reads goes to the staff, which judges it meanwhile      staff.ts (forcePlanInput.judgeForce / forcePlan.ts)
  *   ORDER (orderCommand), COMMAND_TICKS.order later, to the groups as they are then
@@ -52,7 +52,7 @@ export function lookCommand(world: World, f: Faction): void {
   manRaiders(world, f); // the side's raiding groups are founded, filled at home and dissolved (raiders.ts)
   thinkPlayerOrders(world, f); // the player's arrows and lines: bindings that ended, arrows that are done (playerOrders.ts)
   thinkSalvo(world, f); // the rocket batteries: where they stand, what they fire at (salvoPlan.ts)
-  thinkDirective(world, f);
+  thinkStance(world, f);
   askStaff(world, f, lookForce(world, f));
 }
 

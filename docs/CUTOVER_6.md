@@ -41,7 +41,7 @@
 | `sectors`、`sectorLine`、`sectorContact` | 切防线、接触线、每段由谁站住（`lookSectors`）；只看，不派兵 |
 | `defence`、`defenceTable`、`knownFoes` | 威胁的识别：由看见、死亡、离开、位置看清而无人这几件事开始和结束，没有时间常数 |
 | `sectorAxis`、`envelop`、`neck` | 路线能否走通、圈内有谁（`trappedIn`；钳形的形状在 `groups/pincer.ts`）、颈部与两肩 |
-| `directive`、`doctrineai`、`doctrines` | 选立场的规则和四种学说的数值（第 8 节） |
+| `directive`、`groups/stance`、`template` | 玩家的方针、总部的立场和战术模板（第 8 节） |
 | `behavior` | 玩家直接下令的单位、受伤后撤的判断、补给卡车 |
 | `structures`、`fortplans`、`drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`capitalDefence`、`wire` | 工事的规则、布置、施工顺序；派哪个工兵由 `groupWorks` 决定 |
 | `drawnAxis`、`drawnOrders` | 玩家画线的几何、价格、校验 |
@@ -155,7 +155,7 @@
 | `garrisonPosts51` | 一个城镇的守军分散在全镇，不挤在一点 | `groupExec60`（环形防守） |
 | `trenchManning`、`trenchPosts51`、`digIn*`、`fieldworks` | 守军进战壕而不是站在旁边；每段一个班；没开工的退钱 | 进战壕在 `unitAction60`，各班挖一次在 `groupWorks60`；没开工的退钱在 `kept60` |
 | `drawnOrders60` | 收费、开工、退款、进度正确；箭头的部队归还 | `playerOrders60`、`groupDemand60`；收费与退款仍由原测试覆盖 |
-| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；四种学说打法不同 | `raid` 的执行在 `groupExec60`；袭扰群的组建、补充、目标、召回和护送在 `raidInput60`；学说在 `doctrineInput60` |
+| `econwar`、`doctrines`、`escortCap51` | 袭扰队小、挑弱的目标、守备强时不去；护送有上限；各方打法不同 | `raid` 的执行在 `groupExec60`；袭扰群的组建、补充、目标、召回和护送在 `raidInput60`；模板在 `template`、`stance60` |
 | `fronts`、`directive`、`theatreHold51`、`frontLineHold` | 玩家的命令有约束力，不被总部改写；防线不来回挪；指挥官会补 | 第一条在 `directive60`、`binding60`；第二条在 `forcePlan60`；指挥官在 `groupDemand60` |
 | `fireHalt51`（“halt to fire”一组，7 个用例） | 步兵停下射击，不边走边打；进攻时轮流前进，不冻结；后撤时不停下射击 | `fireHalt60`：同一片空地、同样的战斗，班由 `Unit.order6` 派出。旧用例的班由方面军的岗位派出，开关打开时没有任务，所以不动 |
 | `liftRide51`（票据、集结、行程，6 个用例） | 远处的新兵和长途行军坐卡车；卡车有限；阵亡的车要等补充 | `liftRide60`：目的地是群给他的地方，不是方面军的位置；整群一起坐车或都不坐，中途各段不下车。车辆的归还与损失由同一段代码处理。总部的群自己行军时默认步行（`GROUP_LIFT_AB` 关）：四方 6 个种子 × 600 秒，开与关据点数相同（801 : 801，见 `LABS.md`）；玩家的命令和包围的合拢臂（`riders`）照常坐车 |
@@ -200,20 +200,13 @@
 | 17 | 前沿反炮兵炮位（榴弹炮抬前去打敌炮） | `fireMission60` | 没有调用者，已删；反炮兵由炮兵群在现有阵地上打。**建议：放弃** | 放弃 |
 | 18 | 被压制的班离自己的壕段 15 米时，继续走进壕里，不在开阔地找别的掩体 | `trenchManning` | 没有：它先去 6 米外的野战掩体，随后被赶到 54 米外（一次实验，敌人在 185 米外）。壕段还没挖好时没有问题：班走到壕段，挖完，站进去。**建议：做**，守势的班在掩体选点里优先选自己的壕段 | 已做：`survive.bay`，中弹时先进自己防区里最近的空壕段，再考虑房屋和其他掩体（`trenchManning`） |
 
-## 8. 总部的总方针与四种学说（缺口 13）
+## 8. 总部的立场与战术模板（缺口 13）
 
-`groups/doctrineInput.ts`。学说的数值（`rules.json` 的 `doctrines`）和选方针的规则（`chooseDirective`、`doctrineai`）没有改，只改它们作用于什么：
-
-| 学说的数值 | 作用于计划 | 猛攻 / 发展 / 机动 / 消耗 |
-|---|---|---|
-| 方针种类（`defend_below`、`contract_below`） | 防守、筑垒、收缩：不开始进攻，不投资 | 己方低于最强之敌的 0.35 / 0.45 / 0.35 / 0.35 |
-| 方针的目标（`offensive`） | 总部自己的“进攻”指向哪里，计划就先开始通往那里的作战 | 首都 / 首都 / 孤立的敌军所在据点 / 首都 |
-| `attack_ratio`，除以四种的平均 | 乘在所需兵力比上（`FORCE.ratio`、`minRatio`） | 0.85 / 0.96 / 1.06 / 1.13 |
-| `main_share` 的倒数 | 乘在预备队份额上（`FORCE.reserveShare`） | 0.71 / 1 / 0.67 / 1 |
+四种学说已改成一套战术模板（[TACTICAL_TEMPLATE.md](./TACTICAL_TEMPLATE.md)）：参数怎样作用于计划写在那里。模板不给计划指目标。
 
 ### 8.1 立场与方针：谁带领谁
 
-- 学说选出来的叫**立场**（`Faction.stance`，`doctrineInput.thinkDirective`），是计划的输入：上表的“方针种类”“方针的目标”都指它。它不显示给玩家。
+- 总部自己打不打、守不守叫**立场**（`Faction.stance`，`stance.thinkStance`），是计划的输入。它不显示给玩家。
 - 自动指挥时，**方针只是计划正在做什么的名字**（`directiveName.nameDirective`，在 `thinkForce` 算完计划之后写），没有计时器，计划不读它：
 
 | 计划的状态 | 方针 |

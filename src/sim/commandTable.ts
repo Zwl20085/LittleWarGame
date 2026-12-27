@@ -35,7 +35,7 @@ export const AXIS = {
   frontShare: 0.5,
 } as const;
 
-/** The high command (command.ts; groups/doctrineInput.ts and groupWorks.ts read it). */
+/** The high command (command.ts; groups/stance.ts and groupWorks.ts read it). */
 export const HQ = {
   everySeconds: 5,
 } as const;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Director, isMusicEvent, MUSIC_EVENTS, RULES } from '../src/audio/director';
-import { asDoctrine, DOCTRINE_IDS, DOCTRINES } from '../src/audio/doctrines';
+import { asColour, COLOUR_IDS, COLOURS } from '../src/audio/colours';
 import { MUSIC_DUCK_MAX, musicDuckGain } from '../src/audio/mixer';
 import { Conductor, layerTargets, type BarPlan, type ScoreState } from '../src/audio/score';
 import { THEMES } from '../src/audio/themes';
@@ -84,12 +84,12 @@ describe('Director (situation state machine)', () => {
     expect(d.barsLeft).toBe(RULES.homeThreatened.bars);
   });
 
-  it('validates event and doctrine ids from outside', () => {
+  it('validates event and colour ids from outside', () => {
     for (const k of MUSIC_EVENTS) expect(isMusicEvent(k)).toBe(true);
     expect(isMusicEvent('nuke')).toBe(false);
-    expect(asDoctrine('blitz')).toBe('blitz');
-    expect(asDoctrine('unknown')).toBeNull();
-    expect(asDoctrine(42)).toBeNull();
+    expect(asColour('blitz')).toBe('blitz');
+    expect(asColour('unknown')).toBeNull();
+    expect(asColour(42)).toBeNull();
   });
 });
 
@@ -171,29 +171,29 @@ describe('Conductor transitions', () => {
   });
 });
 
-describe('doctrine themes', () => {
-  it('weaves the doctrine theme into tension and battle phrases', () => {
-    for (const d of DOCTRINE_IDS) {
+describe('colour themes', () => {
+  it('weaves the colour theme into tension and battle phrases', () => {
+    for (const d of COLOUR_IDS) {
       const c = new Conductor(3);
-      c.setDoctrine(d);
+      c.setColour(d);
       const themes = Array.from({ length: 40 }, (_, i) => c.nextBar(battle(i < 16 ? 0.38 : 0.9)).theme);
-      expect(themes).toContain(DOCTRINES[d].theme);
+      expect(themes).toContain(COLOURS[d].theme);
     }
   });
 
-  it('falls back to the default score for unknown doctrines', () => {
+  it('falls back to the default score for unknown colours', () => {
     const c = new Conductor(3);
-    c.setDoctrine('blitz');
-    c.setDoctrine('mystery');
-    expect(c.doctrineId).toBeNull();
+    c.setColour('blitz');
+    c.setColour('mystery');
+    expect(c.colourId).toBeNull();
     const themes = Array.from({ length: 40 }, () => c.nextBar(battle(0.9)).theme);
-    for (const d of DOCTRINE_IDS) expect(themes).not.toContain(d);
+    for (const d of COLOUR_IDS) expect(themes).not.toContain(d);
   });
 
-  it('keeps every doctrine colour within sane tempo and voice bounds', () => {
-    for (const d of DOCTRINE_IDS) {
+  it('keeps every colour within sane tempo and voice bounds', () => {
+    for (const d of COLOUR_IDS) {
       const c = new Conductor(4);
-      c.setDoctrine(d);
+      c.setColour(d);
       for (let i = 0; i < 48; i++) {
         const p = c.nextBar(battle(i < 12 ? 0.4 : 0.95));
         expect(p.bpm).toBeGreaterThan(40);

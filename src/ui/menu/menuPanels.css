@@ -64,7 +64,7 @@
 .mn-panel input[type='range'] { accent-color: var(--mn-brass); }
 .mn-panel input[type='checkbox'] { accent-color: var(--mn-brass); width: 16px; height: 16px; }
 .mn-panel .num { color: var(--mn-ivory-dim); font-family: var(--mn-mono); }
-.mn-panel .doctrine-row .small { margin: 0; }
+.mn-panel .template-row .small { margin: 0; }
 
 /* Update card (ui/update.ts markup): bottom-right above the footer. */
 .mn-screen .ts-update { position: absolute; right: var(--mn-pad); bottom: calc(clamp(26px, 3.4vh, 48px) + 30px); width: min(calc(300px * var(--ui)), 34vw); padding: 12px 14px 14px; color: var(--mn-ivory);

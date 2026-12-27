@@ -184,7 +184,7 @@ function makeGround(data: GameData, sc: Scenario, seed: number): Ground {
     id: `lab_bt_${wide ? 'wide' : 'narrow'}`, width, depth, places, capitals: [{ x: c.x - BT.capitalX, z: c.z }, { x: c.x + BT.capitalX, z: c.z }],
     roads: [[{ x: 40, z: c.z }, { x: width - 40, z: c.z }], ns(c.x - BT.villageX), ns(c.x + BT.villageX)], rivers: [],
   });
-  return { match: emptyMatch(data, def, places, data.rules.proposed_defaults.army_scale ?? 1, 420, seed, ['builder', 'builder']), c, halfX: width / 2, halfZ: depth / 2 };
+  return { match: emptyMatch(data, def, places, data.rules.proposed_defaults.army_scale ?? 1, 420, seed), c, halfX: width / 2, halfZ: depth / 2 };
 }
 
 const idsOf = (units: Readonly<Record<string, number>>, times = 1): string[] => Object.entries(units).flatMap(([id, n]) => Array.from({ length: n * times }, () => id));

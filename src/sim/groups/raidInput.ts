@@ -1,6 +1,6 @@
 import { isArtillery, isSalvo } from '../indirectTable';
 import { spares } from '../pactRules';
-import type { RaidKind } from '../doctrines';
+import type { RaidKind } from '../../data/templateRules';
 import { damageEcon, econRules } from '../econ';
 import { pointSeen } from '../fogview';
 import { fullValue, isSupplyTruck } from '../formulas';
@@ -23,7 +23,7 @@ import type { World } from '../world';
 import { coreFull, GROUPS } from './battleGroups';
 import type { Area, BattleGroup } from './contracts';
 import { PACE, wayM } from './arrive';
-import { profileNow } from './doctrineInput';
+import { steering } from '../template';
 import { FORCE, type Stretch } from './forcePlan';
 import { inArea } from './groupExec';
 import { isTank } from './unitContext';
@@ -33,7 +33,7 @@ import { isTank } from './unitContext';
  *
  *   THE RAIDERS   the groups whose only duty this is (one, more when the plan has some over) (raiders.ts founds and fills it). Each is out on ONE raid at a time and goes from one to the
  *                 next where it stands: his road, then his guns, then the next road, never the same stretch twice running; where neither is to be
- *                 had, a building or a railway that has been seen (the doctrine's `raid_targets` weigh them; 0: never).
+ *                 had, a building or a railway that has been seen (the template's `raid_targets` weigh them; 0: never).
  *                 HIS ROAD: what a staff knows without seeing anything is where he must drive. The target is the stretch of the road from his
  *                 capital to his places over which most is fed, behind his line; the group lies there and shoots at what comes (roads, below).
  *                 A raid is over when a truck was hit on the road and no other is in sight, when the target is gone, or when the group breaks
@@ -80,9 +80,8 @@ export const RAID = {
    * from village to village, one every 400 m, had no road to raid at all; a guard that is known there counts as anywhere.) A way in is asked for to so many targets of a sort, the best first. */
   placeM: 150,
   tries: 3,
-  /** Never more raiding groups than this (a safety stop; the facts set the number), and the share of the groups to spare of a side without a doctrine. */
+  /** Never more raiding groups than this (a safety stop; the facts set the number). */
   groupsMax: 12,
-  shareElse: 0.5,
   /** Longer than this the way in is not worth going (m): by the end of it the lines stand elsewhere (none of the trial's raids over it ever arrived). */
   wayMaxM: 4000,
   /** The way in is marched by points this far apart (m). */
@@ -391,7 +390,6 @@ function roads(world: World, f: Faction, mean: number, line: readonly Stretch[],
 
 const onRaid = (g: BattleGroup, o: Raid): boolean => g.task?.kind === 'raid' && !g.task.byPlayer && sameSpot(g.task.area, o.area);
 const midOf = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 });
-const NO_WEIGHT: Readonly<Record<RaidKind, number>> = { econ: 1, convoy: 1, rail: 1 };
 
 /** What the raiders are to do, and the escorts to offer to the plan. `worth`: a group's; `post`: where the reserve stands (the raiders' home). */
 export function raidInput(world: World, f: Faction, m: RaidMemory, groups: readonly BattleGroup[], stretches: readonly Stretch[], worth: (g: BattleGroup) => number, post?: V2, over?: readonly number[]): { raiders: RaidOrder[]; escorts: EscortOffer[] } {
@@ -412,7 +410,7 @@ export function raidInput(world: World, f: Faction, m: RaidMemory, groups: reado
 
 /**
  * HOW MANY RAIDING GROUPS (the commander's own choice; raiders.manRaiders reads it): one always; more of the fast groups the plan has OVER while its
- * effort is under way (`over`: the effort, the line and the reserve's share are served), the share of them his doctrine gives to raids (`raid_share`),
+ * effort is under way (`over`: the effort, the line and the reserve's share are served), the share of them his template gives to raids (`raid_share`),
  * one road a group, and only when nobody waits for a road and there is one with a way to it for the next. No effort under way: the next one comes
  * first, and who is at home goes back to the army.
  * THE FIRST ONE TOO is founded only when there is a raid for it (`use`): on a small map no road lies far enough behind his line, and six tanks stood at
@@ -422,7 +420,7 @@ function howMany(world: World, f: Faction, m: RaidMemory, groups: readonly Battl
   delete m.more;
   delete m.use;
   const extra = Math.max(0, rs.length - 1);
-  m.want = 1 + (over ? Math.min(RAID.groupsMax - 1, Math.floor((extra + over.length) * (profileNow(world, f)?.raid_share ?? RAID.shareElse))) : 0);
+  m.want = 1 + (over ? Math.min(RAID.groupsMax - 1, Math.floor((extra + over.length) * steering(world, f).raid_share)) : 0);
   if (f.raidGroups !== undefined || f.besieged) return;
   if (rs.length === 0) {
     const fast = groups.filter((g) => g.kind === 'armour' && !g.task?.byPlayer && g.state !== 'cut' && g.state !== 'spent');
@@ -554,7 +552,7 @@ function raidersDuty(world: World, f: Faction, mem: RaidMemory, g: BattleGroup, 
 /** The next raid from where the group stands: road and guns by turns, then anything else that has been seen. */
 function choose(world: World, f: Faction, mem: RaidMemory, m: RaidState, g: BattleGroup, line: readonly Stretch[], power: number, mean: number): Raid | null {
   if (line.length === 0) return null;
-  const weight = profileNow(world, f)?.raid_targets ?? NO_WEIGHT;
+  const weight = steering(world, f).raid_targets;
   // (beyond the line: on the side it faces)
   const beyond = (p: V2): boolean => {
     let s = line[0];

@@ -1,7 +1,6 @@
 import { fullValue } from './formulas';
 import { unitValue } from './strength';
 import type { Objective, Unit } from './types';
-import { markContact } from './doctrines';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { isSupplyTruck } from './formulas';
@@ -152,8 +151,6 @@ function tally(e: EngagementRecord, f: number): SideTally {
 export function noteHit(world: World, victim: Unit, attackerOwner: number, hp: number, killed: boolean): void {
   const log = world.battle;
   if (hp <= 0 || attackerOwner < 0 || attackerOwner === victim.owner) return;
-  // 3.0: the first battle between two factions reveals their doctrines to each other (doctrines.ts).
-  if ((world.factions[attackerOwner]?.contactAt[victim.owner] ?? 0) < 0) markContact(world, attackerOwner, victim.owner);
   if (!log.enabled) return;
   const maxHp = victim.fixed ? 1400 : victim.def.maxHp;
   const value = fullValue(victim.def) * (hp / maxHp);

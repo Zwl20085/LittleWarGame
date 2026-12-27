@@ -37,7 +37,7 @@ export function hqHolders(w: World, owner: number, city: number): number {
 export function createSampler(w: World, me: number): Sampler {
   const hqMe = w.hqPos(me);
   const ai: AiDefence[] = w.factions.filter((f) => f.id !== me).map((f) => ({
-    id: f.id, personality: f.personality, capitalDistM: Math.round(dist(hqMe, w.hqPos(f.id))),
+    id: f.id, template: f.template.set, capitalDistM: Math.round(dist(hqMe, w.hqPos(f.id))),
     firstAlarmS: -1, firstAlarmAfterAttackS: -1,
     worksPeak: 0, worksKinds: {}, counterAttackS: -1, counterAfterAttackS: -1, arrivalS: -1, defenceAtArrival: 0,
     homeValueAtArrival: 0, attackerAtArrival: 0, alarmActiveAtArrival: false, holdersAtArrival: 0, lostS: -1, lostTo: -1, unitsLost: 0,

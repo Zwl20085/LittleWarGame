@@ -9,6 +9,8 @@ export interface Preset {
   readonly armyScale: number | null;
   readonly untilS: number;
   readonly seeds: readonly number[];
+  /** Configuration of the tactical template of each side (absent: drawn from the seed). */
+  readonly templates?: MatchConfig['templates'];
   readonly note: string;
 }
 

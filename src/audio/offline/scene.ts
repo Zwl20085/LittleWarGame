@@ -68,7 +68,7 @@ export class BattleScene {
   readonly forts: SFort[] = [];
   readonly transport = { trains: [] as never[] };
   readonly log: never[] = [];
-  readonly factions = [{ id: 0, alive: true, doctrine: null }, { id: 1, alive: true, doctrine: null }];
+  readonly factions = [{ id: 0, alive: true }, { id: 1, alive: true }];
   readonly result = null;
   readonly data = { rules: { simulation: { gravity_mps2: G } } };
   readonly terrain = {

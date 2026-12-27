@@ -1,17 +1,12 @@
-import { armyRatio } from './armyWorth';
 import { addZoneLine } from './zones';
-import { doctrineChoice, doctrineDirective } from './doctrineai';
-import { doctrinesOn, profileById } from './doctrines';
 import type { Directive, DirectiveKind, Faction } from './types';
-import { duelTrailer } from './warFocus';
-import { dist, type V2 } from './vec';
+import type { V2 } from './vec';
 import type { World } from './world';
 
 /**
  * 2.2 supreme-HQ directive (docs/V22_SPEC.md §1): one universal command per faction. The player
- * issues it through the command bus (`setDirective`); the AI supreme HQ chooses it here from its
- * strategic state and applies it through the same function, so both sides are symmetric. The
- * force plan of the battle groups answers it (groups/directiveName.ts, forcePlan.ts).
+ * issues it through the command bus (`setDirective`); what an HQ chooses by itself is its stance
+ * (groups/stance.ts). The force plan of the battle groups answers it (groups/directiveName.ts, forcePlan.ts).
  */
 export const DIRECTIVE_KINDS: readonly DirectiveKind[] = ['offensive', 'advance', 'defend', 'fortify', 'contract'];
 
@@ -34,45 +29,14 @@ export function setDirective(world: World, f: Faction, kind: DirectiveKind, axis
   if (manual && forced) world.note(f.id, (attack && axis) ? 'log.directiveForced' : attack ? 'log.directiveForcedNowhere' : 'log.directiveBinding', {}, 'warn');
 }
 
-/** AI directive choice (lab-tunable). */
-export const AI_DIRECTIVE = {
-  /** A directive stands at least this long (no flip-flopping), except for the finisher. */
-  keepS: 60,
-  /** Defend when our army is below defendBelow × the strongest known hostile army; back to advance above defendExit. */
-  defendBelow: 0.35,
-  defendExit: 0.55,
-} as const;
-
-/** The choice alone, from `cur`: another kind or point, 'same', or null (another one, but `cur` has not stood long enough). */
-export function directiveChoice(world: World, f: Faction, cur: Directive): { kind: DirectiveKind; axis: V2 | null } | 'same' | null {
-  let kind: DirectiveKind = 'advance';
-  let axis: V2 | null = null;
-  if (duelTrailer(world, f)) {
-    // 5.1 war focus: the duel trailer contracts onto its capital (warFocus.ts); the leader's siege forms there.
-    kind = 'contract';
-  } else {
-    // 3.0: the doctrine decides (doctrineai.ts); without one, the 2.2 rule.
-    const d = f.isPlayer ? playerDoctrineDirective(world, f, cur.kind) : doctrineDirective(world, f, cur.kind);
-    if (d) {
-      kind = d.kind;
-      axis = d.axis;
-    } else {
-      const r = armyRatio(world, f);
-      if (r < AI_DIRECTIVE.defendBelow || (cur.kind === 'defend' && r < AI_DIRECTIVE.defendExit)) kind = 'defend';
-    }
-  }
-  const same = cur.kind === kind && ((cur.axis === null && axis === null) || (!!cur.axis && !!axis && dist(cur.axis, axis) < 1));
-  if (same) return 'same';
-  const atOnce = kind === 'offensive' || cur.kind === 'offensive' || (kind === 'contract' && duelTrailer(world, f));
-  if (!atOnce && world.time - cur.issuedAt < AI_DIRECTIVE.keepS && cur.issuedAt > 0) return null;
-  return { kind, axis };
-}
+/** A directive stands at least this long (s): no flip-flopping. */
+export const DIRECTIVE_KEEP_S = 60;
 
 /** 3.0.1: seconds a manual directive pauses the player's auto HQ (rules `command.auto_resume_s`). */
 export const autoResumeS = (world: World): number => world.data.rules.command.auto_resume_s ?? 600;
 
 /**
- * 3.0.1 auto HQ (斗蛐蛐: the player may just watch): the doctrine AI chooses the player's directive
+ * 3.0.1 auto HQ (斗蛐蛐: the player may just watch): the HQ commands the player's side
  * while `autoCommand` is on and no manual directive is in force. A manual directive pauses it,
  * except `advance` (the hand-back order); it resumes `auto_resume_s` after the last manual order.
  */
@@ -86,11 +50,4 @@ export function autoResumeAt(world: World, f: Faction): number {
   const d = f.directive;
   if (!d.manual || d.kind === 'advance') return 0;
   return d.issuedAt + autoResumeS(world);
-}
-
-/** The player's doctrine (Quick Battle draw / custom pick) asked as an AI's would be; null when doctrines are off. */
-function playerDoctrineDirective(world: World, f: Faction, cur: DirectiveKind): { kind: DirectiveKind; axis: V2 | null } | null {
-  if (!doctrinesOn(world)) return null;
-  const p = profileById(world, f.doctrine);
-  return p ? doctrineChoice(world, f, p, cur) : null;
 }

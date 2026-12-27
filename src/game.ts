@@ -113,7 +113,7 @@ export class Game {
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };
-    // 3.0 music wiring: doctrine theme, offensive / capital lost / quiet cues (ui/musicCues.ts).
+    // 3.0 music wiring: the enemy's theme, offensive / capital lost / quiet cues (ui/musicCues.ts).
     this.cues = new MusicCues(config.playerSlot, spectator, !this.attract);
     this.bus.onResult = (env, out) => {
       if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
