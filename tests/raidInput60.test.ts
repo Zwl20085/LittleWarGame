@@ -10,7 +10,7 @@ import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
 import { thinkForce } from './helpers/command';
 import { FORCE, newPlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { targetArmy } from '../src/sim/groups/groupProduction';
-import { canRaid, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
+import { canRaid, fittest, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
 import { manRaiders, raidersOf } from '../src/sim/groups/raiders';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
@@ -612,6 +612,9 @@ describe('the raiders', () => {
       const [g] = more(1);
       const hurt = (share: number): boolean => { for (const id of g.members) { const u = world.unitAlive(id)!; u.hp = u.def.maxHp * share; } return canRaid(world, g); };
       expect([hurt(1), hurt(0.75), hurt(0.5)]).toEqual([true, true, false]);
+      hurt(0.1);
+      const [whole] = body(0, 'light_tank', { x: 1500, z: 700 }, 1);
+      expect(fittest([...g.members, whole.id].map((id) => world.unitAlive(id)!))[0]).toBe(whole);
     });
 
     it('the player sets a number, or hands it back; the recall is the same for all', () => {

@@ -397,7 +397,10 @@ function howMany(world: World, f: Faction, m: RaidMemory, groups: readonly Battl
 const raidersWorth = (world: World): number => { const d = world.data.units.get(GROUPS.raiderTypes[0]); return d ? Math.ceil(coreFull('raiders') * FORCE.refitTo) * (d.costP + d.costM) : 0; };
 
 /** Enough light tanks in one fast group to set out with, by what is left of each: a raiding group is fit by its strength, and one made of wrecks went to the workshops at once. */
-export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'armour' && g.members.reduce((n, id) => { const u = world.unitAlive(id); return n + (u && GROUPS.raiderTypes.includes(u.def.id) ? u.hp / u.def.maxHp : 0); }, 0) >= coreFull('raiders') * FORCE.refitTo;
+export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'armour' && fittest(g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u)).slice(0, coreFull('raiders')).reduce((n, u) => n + u.hp / u.def.maxHp, 0) >= coreFull('raiders') * FORCE.refitTo;
+
+/** The light tanks among `us`, the least hurt first: the order in which they are taken for a raiding group. */
+export const fittest = (us: readonly Unit[]): Unit[] => us.filter((u) => GROUPS.raiderTypes.includes(u.def.id)).sort((a, b) => b.hp / b.def.maxHp - a.hp / a.def.maxHp || a.id - b.id);
 
 /** The guard at `p`, in worth: not what is hunted there. */
 function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2): number {
