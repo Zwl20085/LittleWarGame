@@ -1,3 +1,4 @@
+import { weaponOf } from '../structures';
 import type { Unit } from '../types';
 import type { World } from '../world';
 import type { BattleGroup } from './contracts';
@@ -8,7 +9,7 @@ import type { BattleGroup } from './contracts';
  */
 export function fireShare(world: World, u: Unit): number {
   if (!u.primary) return 1; // (engineers, trucks: their worth is not their fire)
-  if (u.ammo + 1e-9 < u.primary.ammoCost) return 0;
+  if (u.ammo + 1e-9 < weaponOf(u)!.ammoCost) return 0; // (in a pillbox it fires the gun of the pillbox)
   const s = world.data.rules.supply;
   return 1 / (u.ammo < s.critical_ammo_threshold ? s.critical_ammo_interval_multiplier : u.ammo < s.low_ammo_threshold ? s.low_ammo_interval_multiplier : 1);
 }

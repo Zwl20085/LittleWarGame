@@ -689,7 +689,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   for (const id of [wanted, leg?.id]) { const o = options.find((x) => x.id === id); if (o && !offered.includes(o)) offered.push(priced(o)); }
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
   // (at the price of every other: never less than what is known on its axis. At less, an effort that was outweighed was begun again in the same second, 62 times in a row)
-  const asBegun = (o: OpOption): OpOption => { const to = o.ground ?? o.axis[o.axis.length - 1]; const known = onAxis(o.entry, to); return { ...o, enemy: Math.max(1, known, price(o.entry, to)), axisEnemy: known }; };
+  const asBegun = (o: OpOption): OpOption => { const to = (m.op?.through ? undefined : o.ground) ?? o.axis[o.axis.length - 1]; const known = onAxis(o.entry, to); return { ...o, enemy: Math.max(1, known, price(o.entry, to)), axisEnemy: known }; };
   const cur = m.op?.option;
   // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not
   const gone: number[] = [];

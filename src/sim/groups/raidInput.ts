@@ -453,7 +453,7 @@ export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'ar
 /** The light tanks among `us`, the least hurt first: the order in which they are taken for a raiding group. */
 export const fittest = (us: readonly Unit[]): Unit[] => us.filter((u) => GROUPS.raiderTypes.includes(u.def.id)).sort((a, b) => b.hp / b.def.maxHp - a.hp / a.def.maxHp || a.id - b.id);
 
-/** The guard at `p`, in worth: not what is hunted there. */
+/** The guard at `p`, in worth: not what is hunted there. (Everybody counts whole here, rifles too: at the target the raiders stop and fight; on the way they only drive by, raidBodies.) */
 function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2): number {
   let v = strengthAt(world, f.id, p, RAID.guardR);
   if (what === 'gun') { const u = world.unitAlive(target); if (u && world.knows(f.id, u) && dist(u.pos, p) <= RAID.guardR) v -= unitValue(u); }
