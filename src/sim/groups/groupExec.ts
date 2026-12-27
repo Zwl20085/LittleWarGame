@@ -538,7 +538,12 @@ function layBase(view: ExecView, g: BattleGroup, task: GroupTask, x: GroupExec, 
   }
   // (a group that only pins stays out of the enemy's ground)
   if (task.kind === 'pin') off = Math.max(off, t.depthM);
-  x.base = back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM);
+  const strip = back({ ...stretchOf(t, task.facing), depthM: GROUP_EXEC.areaMinM }, dir, off, GROUP_EXEC.areaMinM);
+  // (as the assembly: before a ground at the map's edge it lay beyond it, and no crew ever came to its seat)
+  const c = mid(strip);
+  const on = view.ground?.(c) ?? c;
+  const by = (p: V2): V2 => ({ x: p.x + on.x - c.x, z: p.z + on.z - c.z });
+  x.base = { ...strip, a: by(strip.a), b: by(strip.b) };
 }
 
 /** The shortest direct range in the base of fire (0: nobody in it). */
@@ -669,7 +674,7 @@ function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[]
     for (let k = 1; k <= n; k++) pts.push({ x: way[i - 1].x + ((way[i].x - way[i - 1].x) * k) / n, z: way[i - 1].z + ((way[i].z - way[i - 1].z) * k) / n });
   }
   // (a place nobody can gather round, beyond the edge of the map or on a cliff, is never reached, and the march stood before it for the rest of the war: the
-  // base of an attack along the edge lay 260 m outside. The staging points of a crossing are ground already)
+  // base of an attack along the edge lay 260 m outside. The two points of a crossing stay where they are: moved, they could come to lie on the wrong bank)
   return view.ground ? pts.map((p) => (fords.some((q) => dist(p, q) < 1) ? p : view.ground!(p))) : pts;
 }
 
@@ -775,7 +780,7 @@ function plan(view: ExecView, g: BattleGroup, old: GroupExec | undefined, member
     // entry first, not straight across; points it has passed already are left out, so a new revision does not send it back)
     let via: V2[] = [];
     if (!x.assembly && task.axis && task.axis.length >= 2) {
-      via = task.axis.filter((p, i) => i < task.axis!.length - 1 || dist(p, to) > GROUP_EXEC.legR).map((p) => ({ ...p }));
+      via = task.axis.filter((p, i) => i < task.axis!.length - 1 || dist(p, to) > GROUP_EXEC.legR).map((p) => ({ ...(view.ground?.(p) ?? p) })); // (as the legs are laid, or none of them is known as passed)
       // (passed: as for the way of an attack, on the stretch beyond the point and within a strip of the axis; or marched past on this task)
       if (keep && old!.phase === 'march' && old!.legs.length > 0) { const done = new Set(old!.legs.slice(0, old!.leg).map((q) => `${Math.round(q.x)},${Math.round(q.z)}`)); while (via.length > 0 && done.has(`${Math.round(via[0].x)},${Math.round(via[0].z)}`)) via.shift(); }
       for (let i = via.length - 1; i >= 0; i--) if (offStretch(centre, { a: via[i], b: via[i + 1] ?? to, depthM: 0 }) <= GROUP_EXEC.areaMaxM) { via = via.slice(i + 1); break; }

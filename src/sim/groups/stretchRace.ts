@@ -49,13 +49,13 @@ export function raceAlarm(was: Readonly<RaceBody>, now: readonly RaceSight[], ra
   return out;
 }
 
-/** At which stretch the race of `men` stands now: where it stood while one of them runs for it; else where most of those who still run do. */
+/** At which stretch the race of `men` stands now (those it was raised for; who joined them moves no race): where it stood while one of them runs for it; else where most of those who still run do. */
 export function raceHeir(men: Readonly<RaceBody>, now: readonly { readonly stretch: number; readonly men: readonly number[] }[], s: number): number {
   let to = s;
   let most = 0;
   let all = 0;
   for (const q of now) {
-    const n = q.men.reduce((k, id) => k + (men[id] ? 1 : 0), 0);
+    const n = q.men.reduce((k, id) => k + (men[id] && !men[id].joined ? 1 : 0), 0);
     if (q.stretch === s && n > 0) return s;
     all += n;
     if (n > most) { most = n; to = q.stretch; }

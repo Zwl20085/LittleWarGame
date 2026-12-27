@@ -210,7 +210,19 @@ describe('6.0 groupExec: the way the order names', () => {
       expect(Math.min(...legs.map((p) => p.x))).toBeGreaterThanOrEqual(-50);
       for (let i = 0; i < 12 && groupPhase(s.g) === 'approach'; i++) { arrive(s); look(s); }
       expect(groupPhase(s.g)).not.toBe('approach');
+      expect((s.g.exec!.base!.a.x + s.g.exec!.base!.b.x) / 2).toBeGreaterThanOrEqual(-50.001); // (nor does the base itself lie there)
     }
+  });
+
+  it('a way along the edge of the map: a group past the entry goes on at a new revision, it is not sent back to it', () => {
+    const s = scene({ infantry: 6 }, { x: 0, z: 200 });
+    s.view = { ...s.view, ground: (p) => ({ x: p.x, z: Math.max(200, p.z) }) };
+    s.g.task = task('block', { a: { x: 900, z: 1400 }, b: { x: 900, z: 1600 }, depthM: 150 }, { axis: [{ x: 0, z: 10 }, { x: 900, z: 10 }, { x: 900, z: 1500 }] });
+    look(s);
+    while (s.g.exec!.legs[s.g.exec!.leg].x < 500) { arrive(s); look(s); }
+    s.g.task = { ...s.g.task!, revision: (s.g.task!.revision ?? 0) + 1 };
+    look(s);
+    expect(s.g.exec!.legs[s.g.exec!.leg].x).toBeGreaterThan(300);
   });
 
   it('a group in the middle of the front with an axis round the flank starts at its first point: attack, breakout and block alike; a point is passed when it stands on the stretch beyond it', () => {
