@@ -97,7 +97,7 @@ const zh: Dict = {
   'status.buildingPillbox': '修筑炮楼', 'status.buildingBunker': '修筑堡垒', 'status.garrisoned': '据守工事', 'status.enteringStructure': '进入工事驻防',
   'status.manualMove': '手动：移动', 'status.manualAttackMove': '手动：攻击移动', 'status.manualFocus': '手动：集火',
   'status.bridging': '架设浮桥', 'status.ridingRail': '乘火车机动', 'status.awaitingTrain': '车站候车', 'status.buildingRoad': '修筑道路', 'status.buildingRail': '抢修铁路', 'job.road': '筑路', 'job.rail': '铁路工程', 'log.railCut': '铁路被切断：敌军夺取了沿线车站', 'log.railCutRaid': '铁路被切断：敌军小分队破坏了线路', 'log.roadJob': '工兵开始修筑道路', 'log.railJob': '工兵开始铁路工程', 'log.roadBuilt': '工兵修通了一段道路', 'log.railBuilt': '铁路已修复通车', 'status.relocating': '炮兵转移阵地', 'status.fallingBack': '有序后撤，回防首都', 'status.toDepot': '返回补给站', 'status.loading': '装载弹药', 'status.convoyOut': '运送补给', 'status.convoyWait': '等待过桥', 'status.unloading': '分发弹药', 'status.convoyBack': '空车返回',
-  'log.transportWorkerLost': '工兵离开了工程，另派工兵接替', 'log.transportJobDropped': '工程长期无人施工，已取消（未动工的军需已退还）',
+  'log.transportJobDropped': '工程长期无人施工，已取消（未动工的军需已退还）',
   'status.manualRetreat': '手动：撤退', 'status.manualHold': '手动：固守',
   'morale.normal': '正常', 'morale.suppressed': '受压制', 'morale.pinned': '钉住', 'morale.routing': '溃退', 'morale.wavering': '动摇',
   // logs
@@ -255,7 +255,7 @@ const en: Dict = {
   'status.buildingPillbox': 'Building a pillbox', 'status.buildingBunker': 'Building a bunker', 'status.garrisoned': 'Manning a strongpoint', 'status.enteringStructure': 'Moving into a strongpoint',
   'status.manualMove': 'Manual: move', 'status.manualAttackMove': 'Manual: attack-move', 'status.manualFocus': 'Manual: focus fire',
   'status.bridging': 'Building a pontoon bridge', 'status.ridingRail': 'Riding the railway', 'status.awaitingTrain': 'Waiting for a train', 'status.buildingRoad': 'Building a road', 'status.buildingRail': 'Repairing the railway', 'job.road': 'Road works', 'job.rail': 'Rail works', 'log.railCut': 'Railway cut: the enemy took a station on the line', 'log.railCutRaid': 'Railway cut: enemy raiders tore up the track', 'log.roadJob': 'Engineers started a road', 'log.railJob': 'Engineers started rail works', 'log.roadBuilt': 'Engineers finished a stretch of road', 'log.railBuilt': 'Railway line open again', 'status.relocating': 'Battery relocating', 'status.fallingBack': 'Falling back to the capital in good order', 'status.toDepot': 'To depot', 'status.loading': 'Loading ammunition', 'status.convoyOut': 'Convoy en route', 'status.convoyWait': 'Waiting to cross', 'status.unloading': 'Issuing ammunition', 'status.convoyBack': 'Returning empty',
-  'log.transportWorkerLost': 'An engineer left the works; another takes over', 'log.transportJobDropped': 'Works abandoned after a long idle spell (unspent M refunded)',
+  'log.transportJobDropped': 'Works abandoned after a long idle spell (unspent M refunded)',
   'status.manualRetreat': 'Manual: retreat', 'status.manualHold': 'Manual: hold',
   'morale.normal': 'Steady', 'morale.suppressed': 'Suppressed', 'morale.pinned': 'Pinned', 'morale.routing': 'Routing', 'morale.wavering': 'Wavering',
   'log.unitLost': 'Lost {unit} ({weapon})', 'log.routing': '{unit} morale broke', 'log.unitRouting': '{unit} routing',

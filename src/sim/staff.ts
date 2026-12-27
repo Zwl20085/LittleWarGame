@@ -28,7 +28,6 @@ import type { Behavior, EconBuilding, Faction, Fort, FortKind, LogEntry, MatchCo
 import { refit } from './upgradestats';
 import type { V2 } from './vec';
 import { TERRAIN_CHANGE_PAD_M, World } from './world';
-import { setOwnClock } from './worksHold';
 
 /**
  * 6.1 THE STAFF: the force plan is judged beside the war, on a copy of it.
@@ -326,7 +325,6 @@ export class StaffCopy {
   apply(ask: StaffAsk): void {
     const w = this.world;
     w.tick = ask.tick;
-    setOwnClock(w.time);
     for (const row of ask.factions) {
       const f = w.factions[row.id!];
       if (f) Object.assign(f, row, { groups: undefined, forcePlan: undefined });

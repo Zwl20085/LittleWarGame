@@ -222,7 +222,7 @@ export function dealEngineers(world: World, f: Faction): number {
     const j = jobOf(u);
     // (broken, or the plan has given the ground up: the job is over)
     if (j !== null && (u.routing || ours.get(j) === 0)) dropJob(u);
-    if (jobOf(u) === null) { if (idleEngineer(world, u)) idle.push(u); continue; }
+    if (jobOf(u) === null) { if (idleEngineer(u)) idle.push(u); continue; }
     on.set(j!, (on.get(j!) ?? 0) + 1);
     const s = byId.get(j!);
     if (s && !s.asked) busy.set(u, s);

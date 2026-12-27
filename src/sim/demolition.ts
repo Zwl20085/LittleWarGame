@@ -1,22 +1,19 @@
 import type { GroupTaskKind } from './groups/contracts';
-import { freeForWorks } from './worksHold';
 import { threatAsksDemolition } from './defenceTable';
 import { destroyBridge } from './bridgeDamage';
 import { routeUsesSpan } from './bridgeCut';
 import { bridgesBlockMovement, isDown, ledger } from './bridgeLedger';
-import { onRepairDuty } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
 import { polyDist } from './drawnOrders';
 import { feedWay, SUPPLY_LINES, wayPasses } from './supplyLines';
 import { trySpend } from './economy';
-import { clearDuty, dutyOf, setDuty } from './engineerDuty';
+import { clearDuty, dutyOf, workersOf, type Need } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB } from './engineerTable';
 import { moveTo, stop } from './movement';
 import { hostileMask } from './spatial';
 import { unitValue } from './strength';
-import { dropJob, enemyNear, jobOf } from './structures';
+import { enemyNear } from './structures';
 import { crossings } from './terrainai';
-import { onTransportJob } from './transportjobs';
 import type { Faction, Unit } from './types';
 import { workMul } from './upgradestats';
 import { dist, type V2 } from './vec';
@@ -41,7 +38,6 @@ interface Charge {
   /** Ordered by the player (the HQ's rule never stands it down). */
   readonly manual: boolean;
   progress: number;
-  worker: number | null;
   /** Fire as soon as the charges are ready. */
   blowWhenReady: boolean;
   /** Since when only hostile foot stands at the span (s; -1 = not). */
@@ -67,7 +63,7 @@ function stateOf(world: World): State {
 /** The charges on site `i`, as plain data (tests, the job list). */
 export function chargeOf(world: World, i: number): { owner: number; progress: number; ready: boolean; worker: number | null; manual: boolean; blowWhenReady: boolean } | null {
   const c = states.get(world)?.charges.get(i);
-  return c ? { owner: c.owner, progress: c.progress, ready: c.progress >= 1, worker: c.worker, manual: c.manual, blowWhenReady: c.blowWhenReady } : null;
+  return c ? { owner: c.owner, progress: c.progress, ready: c.progress >= 1, worker: workersOf(world, c.owner, 'demolition', i)[0]?.id ?? null, manual: c.manual, blowWhenReady: c.blowWhenReady } : null;
 }
 
 /** Every site with charges (the job list). */
@@ -137,7 +133,7 @@ export function prepareDemolition(
   const cost = DEMOLITION.costM * (world.data.rules.proposed_defaults.army_scale ?? 1);
   if (f.m + 1e-9 < cost || !trySpend(f, 0, cost).ok) return { ok: false, reason: 'INSUFFICIENT_M' };
   const hands = (opts.engineers ?? []).filter((id) => { const u = world.unitAlive(id); return !!u && u.owner === f.id && u.def.id === 'engineer'; });
-  const c: Charge = { owner: f.id, manual: opts.manual, progress: 0, worker: null, blowWhenReady: !!opts.blowWhenReady, takenSince: -1, hands };
+  const c: Charge = { owner: f.id, manual: opts.manual, progress: 0, blowWhenReady: !!opts.blowWhenReady, takenSince: -1, hands };
   stateOf(world).charges.set(i, c);
   publish(world, i, c);
   const s = ledger(world).sites[i];
@@ -171,8 +167,7 @@ export function cancelDemolition(world: World, f: Faction, i: number): { ok: tru
 }
 
 function drop(world: World, st: State, i: number, c: Charge): void {
-  const u = world.unitAlive(c.worker);
-  if (u) clearDuty(u);
+  for (const u of workersOf(world, c.owner, 'demolition', i)) clearDuty(u);
   st.charges.delete(i);
   publish(world, i, null);
 }
@@ -204,40 +199,19 @@ export function chargePoints(s: Pick<BridgeSite, 'x' | 'z' | 'angle' | 'length'>
 
 // ---------------------------------------------------------------- the engineer
 
-const fit = (u: Unit | null, owner: number, at: V2): u is Unit =>
-  !!u && u.owner === owner && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.routing && !u.rail && !u.mounted && !u.fixed && dist(u.pos, at) <= DEMOLITION.workerM;
-
-/** The site's engineer: kept while fit; else one the order named, else the nearest free one (a works job gives way). */
-function assignWorker(world: World, i: number, c: Charge, at: V2): void {
-  const cur = world.unitAlive(c.worker);
-  if (fit(cur, c.owner, at) && dutyOf(cur, world.time)?.target === i) {
-    setDuty(cur, 'demolition', i, world.time);
-    return;
-  }
-  c.worker = null;
-  let best: Unit | null = null;
-  let bd = Infinity;
-  for (const u of world.unitsOf(c.owner)) {
-    if (!fit(u, c.owner, at) || onTransportJob(world, u) || onRepairDuty(world, u)) continue;
-    // One owner (engineerDuty.ts): only a FREE engineer (no mission, no role, no spearhead), unless the order named it.
-    if (!c.hands.includes(u.id) && !freeForWorks(u)) continue;
-    // Named engineers first, then free ones, then those on a works job.
-    const d = dist(u.pos, at) + (c.hands.includes(u.id) ? 0 : 1e6) + (jobOf(u) !== null ? 1e5 : 0);
-    if (d < bd) { bd = d; best = u; }
-  }
-  if (!best) return;
-  dropJob(best);
-  c.worker = best.id;
-  setDuty(best, 'demolition', i, world.time);
+/** One engineer for every bridge whose charges are not laid yet. */
+export function demolitionNeeds(world: World): Need[] {
+  const l = ledger(world);
+  return [...(states.get(world)?.charges ?? [])].filter(([, c]) => c.progress < 1)
+    .map(([i, c]) => ({ kind: 'demolition', owner: c.owner, targets: [{ id: i, pos: l.sites[i] }], want: 1, reachM: DEMOLITION.workerM, hands: c.hands, takesWorks: true }));
 }
 
 /** Unit hook (behavior.thinkUnit, next to the repair duty): the site's engineer walks to the span and lays the charges. */
 export function demolitionDuty(world: World, u: Unit, ownerAt: ((p: V2) => number) | null = null): boolean {
-  if (u.def.id !== 'engineer') return false;
-  const d = dutyOf(u, world.time);
+  const d = dutyOf(u);
   if (!d || d.kind !== 'demolition') return false;
   const c = states.get(world)?.charges.get(d.target);
-  if (!c || c.worker !== u.id || c.progress >= 1 || u.manual || u.routing) {
+  if (!c || c.progress >= 1) {
     clearDuty(u);
     return false;
   }
@@ -259,7 +233,7 @@ export function demolitionDuty(world: World, u: Unit, ownerAt: ((p: V2) => numbe
 const fightingFoot = (u: Unit): boolean => u.hp > 0 && !u.fixed && !u.routing && !u.mounted && u.def.kind === 'infantry';
 
 /**
- * Once per game second (sim.ts): engineers kept on the charges, ready charges fired when so ordered, charges lost to
+ * Once per game second (sim.ts): ready charges fired when so ordered, charges lost to
  * the enemy (hostile foot alone at the span for `disarmS`) or with the bridge, and the HQs' rule.
  */
 export function demolitionSecond(world: World, ownerAt: (p: V2) => number): void {
@@ -281,11 +255,8 @@ export function demolitionSecond(world: World, ownerAt: (p: V2) => number): void
       continue;
     }
     if (c.progress >= 1) {
-      const u = world.unitAlive(c.worker);
-      if (u) clearDuty(u);
-      c.worker = null;
       if (c.blowWhenReady) { fire(world, i, c); continue; }
-    } else assignWorker(world, i, c, s);
+    }
     publish(world, i, c);
   }
   if (ENGINEER_AB.demolitionAi && Math.round(world.time) % DEMOLITION.ai.thinkS === 0) {

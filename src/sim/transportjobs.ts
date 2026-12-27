@@ -1,10 +1,8 @@
-import { freeForWorks } from './worksHold';
 import { refund, trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { freeM, freeP } from './purse';
 import { addLine, railRules, stationOwner } from './rail';
 import { armyScale } from './settlements';
-import { jobOf } from './structures';
 import { Ground } from './terrain';
 import { transportRules } from './transport';
 import type { TransportJob, TransportJobKind } from './transportstate';
@@ -12,7 +10,7 @@ import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { workMul } from './upgradestats';
-import { onRepairDuty } from './bridgeRepair';
+import { clearDuty, dutyOf, workersOf, type Need } from './engineerDuty';
 
 /**
  * 3.0 engineer transport jobs (V30_SPEC §10): lay a road segment (cheap; ≤ road_job.max_len_m;
@@ -38,8 +36,6 @@ const ROAD_OVERLAP_M = 30;
 const THINK_S = 0.4;
 /** A job nobody has worked on for this long is dropped (s). */
 const STALE_S = 900;
-/** A worker unfit this long (manual order, routing, riding, beyond ASSIGN_RADIUS_M) is released and replaced (s). */
-const UNFIT_S = 60;
 /** Bridge deck width of an engineer road across a water gap (m). */
 export const BRIDGE_W = 9;
 
@@ -151,14 +147,17 @@ export function startRailExtension(world: World, f: number, stationId: number, o
 export const jobFront = (j: TransportJob): V2 => ({ x: j.a.x + (j.b.x - j.a.x) * j.progress, z: j.a.z + (j.b.z - j.a.z) * j.progress });
 
 /**
- * Engineer hook (behavior.thinkEngineer): an engineer assigned to a transport job walks to its
+ * Engineer hook (engineerJobs.engineerDuty): an engineer assigned to a transport job walks to its
  * build front and works (only while not suppressed). True while busy.
  */
 export function transportDuty(world: World, u: Unit): boolean {
-  const st = world.transport;
-  if (!st || u.def.id !== 'engineer' || u.manual || u.routing) return false;
-  const job = st.jobs.find((j) => j.worker === u.id);
-  if (!job) return false;
+  const d = dutyOf(u);
+  if (d?.kind !== 'road') return false;
+  const job = world.transport?.jobs.find((j) => j.id === d.target);
+  if (!job) {
+    clearDuty(u);
+    return false;
+  }
   const at = jobFront(job);
   if (dist(u.pos, at) > WORK_RADIUS_M) moveTo(world, u, at);
   else {
@@ -234,61 +233,13 @@ export function paintRoad(world: World, a: V2, b: V2, w: number): void {
   if (surface) t.surfaceRev++;
 }
 
-/** True while `u` is the worker of an open transport job (fortplans.freeHand leaves it alone). */
-export function onTransportJob(world: World, u: Unit): boolean {
-  const st = world.transport;
-  if (!st) return false;
-  for (const j of st.jobs) if (j.worker === u.id) return true;
-  return false;
-}
+/** Every open job wants one engineer; one on a works job stays there. */
+export const roadNeeds = (world: World): Need[] => (world.transport?.jobs ?? [])
+  .map((j) => ({ kind: 'road', owner: j.owner, targets: [{ id: j.id, pos: jobFront(j) }], want: 1, reachM: ASSIGN_RADIUS_M, takesWorks: false }));
 
-/** A worker that can carry on: alive, not manual / routing / riding, within ASSIGN_RADIUS_M of the front. */
-function workerFit(world: World, job: TransportJob): boolean {
-  const u = world.units.get(job.worker);
-  return !!u && u.hp > 0 && !u.manual && !u.routing && !u.rail && dist(u.pos, jobFront(job)) <= ASSIGN_RADIUS_M;
-}
-
-/**
- * Release workers that died (at once) or stayed unfit for UNFIT_S (review MEDIUM 7: a worker on a
- * manual order or routing used to hold the job until it went stale), so assignWorkers replaces them.
- */
-function releaseUnfit(world: World): void {
-  for (const job of world.transport!.jobs) {
-    if (job.worker >= 0 && !world.unitAlive(job.worker)) job.worker = -1;
-    if (job.worker < 0 || workerFit(world, job)) {
-      job.unfitSince = undefined;
-      continue;
-    }
-    if (job.unfitSince === undefined) job.unfitSince = world.time;
-    else if (world.time - job.unfitSince > UNFIT_S) {
-      job.worker = -1;
-      job.unfitSince = undefined;
-      world.note(job.owner, 'log.transportWorkerLost', {}, 'info');
-    }
-  }
-}
-
-/** Give each open job without a worker the nearest free engineer of its owner (none with a works job). */
-function assignWorkers(world: World): void {
-  const st = world.transport!;
-  const busy = new Set(st.jobs.map((j) => j.worker));
-  for (const job of st.jobs) {
-    if (job.worker >= 0) continue;
-    const at = jobFront(job);
-    let best: Unit | null = null;
-    let bd = ASSIGN_RADIUS_M;
-    for (const u of world.aliveUnits) {
-      if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
-      // Review HIGH 1: one owner per engineer — a builder on a works job stays there.
-      if (jobOf(u) !== null || !freeForWorks(u)) continue;
-      const d = dist(u.pos, at);
-      if (d < bd) { bd = d; best = u; }
-    }
-    if (best) {
-      job.worker = best.id;
-      busy.add(best.id);
-    }
-  }
+/** After the deal: who is on each job, for the snapshot and the panel. */
+export function noteRoadWorkers(world: World): void {
+  for (const j of world.transport?.jobs ?? []) j.worker = workersOf(world, j.owner, 'road', j.id)[0]?.id ?? -1;
 }
 
 // ------------------------------------------------------------------ AI helper
@@ -341,9 +292,8 @@ const nextThink = new WeakMap<World, number[]>();
 export function freeEngineer(world: World, f: number): boolean {
   const st = world.transport;
   if (!st) return false;
-  const busy = new Set(st.jobs.map((j) => j.worker));
   for (const u of world.aliveUnits) {
-    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(u) === null) return true;
+    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && dutyOf(u) === null) return true;
   }
   return false;
 }
@@ -405,7 +355,7 @@ function linkFailures(world: World): Map<string, number> {
 /** Road work is only ordered when the stock holds this many times its cost. */
 const ROAD_RESERVE = 3;
 
-/** Once per game second (sim.ts): assign engineers and drop stale jobs. The AI side is `thinkTransport`. */
+/** Once per game second (sim.ts): drop stale jobs. The AI side is `thinkTransport`. */
 export function transportSecond(world: World): void {
   const st = world.transport;
   if (!st || !transportRules(world.data.rules)) return;
@@ -419,9 +369,6 @@ export function transportSecond(world: World): void {
     if (j.progress <= 0) refund(owner, j.costP ?? 0, j.costM ?? 0, world.data.rules);
     world.note(j.owner, 'log.transportJobDropped', {}, 'warn');
   }
-  if (st.jobs.length === 0) return;
-  releaseUnfit(world);
-  assignWorkers(world);
 }
 
 /** Open transport jobs of a faction (lab / HUD). */

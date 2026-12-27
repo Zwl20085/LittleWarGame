@@ -6,7 +6,6 @@ import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
 import { COMMAND_TICKS, commandPart, commandWait, lookCommand, orderCommand } from './groups/command6';
-import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -433,7 +432,6 @@ export function openMatch(match: Match): void {
 export function step(match: Match): void {
   const world = match.world;
   if (world.result) return;
-  setOwnClock(world.time); // (unitIntent's works clock: one writer per step, so no path of the step reads a stale one)
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
@@ -540,5 +538,4 @@ export function step(match: Match): void {
   }
   checkElimination(match);
   world.tick++;
-  setOwnClock(world.time); // (commands applied between two steps — a player's order — read the time of the step to come)
 }

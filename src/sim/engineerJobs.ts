@@ -1,23 +1,21 @@
 import { homeWorksM } from './capitalSize';
 import { levelNum, type Level } from './orderPriority';
-import { setOwnClock } from './worksHold';
 import { beltRules, levelOf, levelRule } from './beltTable';
 import { ledger } from './bridgeLedger';
-import { onRepairDuty } from './bridgeRepair';
-import { breachDuty, breachSecond } from './breach';
-import { BRIDGE_REPAIR } from './bridgeRepair';
-import { chargedSites, chargeOf, demolitionDuty, demolitionSecond } from './demolition';
+import { breachDuty, breachNeeds } from './breach';
+import { BRIDGE_REPAIR, repairDuty, repairNeeds } from './bridgeRepair';
+import { chargedSites, chargeOf, demolitionDuty, demolitionNeeds, demolitionSecond } from './demolition';
 import { drawnOpenSites } from './drawnLines';
-import { dutyOf } from './engineerDuty';
+import { dealErrands, dutyOf } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB, ENGINEER_JOBS, WIRE, type EngineerJobKind } from './engineerTable';
 import type { EngineerJobClass } from './fieldworksTable';
 import { askLabour, freeHand } from './fortplans';
 import { inArea } from './groups/groupExec';
-import { pontoonDuty, pontoonSecond } from './pontoon';
+import { pontoonDuty, pontoonNeeds, pontoonSecond } from './pontoon';
 import { freeM, freeP } from './purse';
 import { enemyNear, jobOf } from './structures';
 import { Ground } from './terrain';
-import { onTransportJob } from './transportjobs';
+import { noteRoadWorkers, roadNeeds, transportDuty } from './transportjobs';
 import { isCommTrench } from './trenchSlots';
 import type { Faction, Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -31,7 +29,7 @@ import type { World } from './world';
  * lines, front works, wire, upgrades); this file
  *  - ranks them by the one table (engineerTable.ENGINEER_JOBS.rank) and publishes the list on the faction
  *    (`Faction.engJobs`, plain data: the panel reads it from the snapshot),
- *  - hands every idle engineer the open job of the best rank within reach (`dispatch`), and
+ *  - gathers what the errands need and has them dealt (`sendEngineers`; the works: groups/groupWorks.dealEngineers), and
  *  - plans the HQ's wire in front of its trench lines (`planWire`).
  * It is also the one hook of stage C in the tick (`engineerSecond`) and in the unit executor (`engineerDuty`).
  */
@@ -52,19 +50,30 @@ export interface EngineerJobView {
   readonly ready?: boolean;
 }
 
-/** Unit hook (behavior.thinkUnit, next to the bridge-repair duty): charges, an ordered pontoon, a breach. */
+/** Unit hook (groups/proposeWork.ts): the next step of the errand `u` is on. */
 export function engineerDuty(world: World, u: Unit): boolean {
-  if (u.def.id !== 'engineer' || !dutyOf(u, world.time)) return false;
-  return demolitionDuty(world, u) || pontoonDuty(world, u) || breachDuty(world, u);
+  switch (dutyOf(u)?.kind) {
+    case 'repair': return repairDuty(world, u);
+    case 'pontoon': return pontoonDuty(world, u);
+    case 'breach': return breachDuty(world, u);
+    case 'demolition': return demolitionDuty(world, u);
+    case 'road': return transportDuty(world, u);
+    default: return false;
+  }
 }
 
-/** Once per game second (sim.ts): wire, pontoons, charges, breaches, then the job list and the idle engineers. */
+/** Who goes on which errand (engineerDuty.dealErrands), from what every kind needs. */
+export function sendEngineers(world: World): void {
+  dealErrands(world, [...repairNeeds(world), ...pontoonNeeds(world), ...breachNeeds(world), ...demolitionNeeds(world), ...roadNeeds(world)]);
+  noteRoadWorkers(world);
+}
+
+/** Once per game second (sim.ts): wire, pontoons, charges, who goes on which errand, then the job list and the idle engineers. */
 export function engineerSecond(world: World, ownerAt: (p: V2) => number): void {
-  setOwnClock(world.time);
   wireSecond(world);
   pontoonSecond(world, ownerAt);
   demolitionSecond(world, ownerAt);
-  breachSecond(world);
+  sendEngineers(world);
   if (Math.round(world.time) % ENGINEER_JOBS.thinkS !== 0) return;
   for (const f of world.factions) {
     if (!f.alive) continue;
@@ -91,23 +100,17 @@ function fortJobKind(world: World, f: Faction, fort: Fort, drawn: ReadonlySet<nu
   return { kind: 'front', cls: 'front' };
 }
 
-const workersOn = (world: World, f: Faction, id: number): number => {
-  let n = 0;
-  for (const u of world.unitsOf(f.id)) if (u.def.id === 'engineer' && u.hp > 0 && (jobOf(u) === id || dutyOf(u, world.time)?.target === id)) n++;
-  return n;
-};
-
 /** The open engineer jobs of `f`, best rank first, and the works among them (for the dispatcher). */
 export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]; forts: FortJob[] } {
   const list: EngineerJobView[] = [];
   const forts: FortJob[] = [];
   const l = ledger(world);
   const drawn = drawnOpenSites(world, f);
-  const near = (p: V2, r: number): number => {
-    let n = 0;
-    for (const u of world.spatial.queryOwners(p.x, p.z, r, 1 << f.id)) if (u.def.id === 'engineer' && u.hp > 0) n++;
-    return n;
-  };
+  const crew = new Map<string, number>();
+  for (const u of world.unitsOf(f.id)) {
+    const d = u.def.id === 'engineer' && u.hp > 0 ? dutyOf(u) : null;
+    if (d) crew.set(`${d.kind}:${d.target}`, (crew.get(`${d.kind}:${d.target}`) ?? 0) + 1);
+  }
   for (const fort of world.forts) {
     if (fort.owner !== f.id || fort.hp <= 0) continue;
     if (fort.kind === 'pontoon') {
@@ -115,26 +118,23 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
       if (fort.repairOf !== undefined) {
         const total = DEMOLITION.wreckSeconds + BRIDGE_REPAIR.workSeconds;
         const done = DEMOLITION.wreckSeconds - l.wreckS[fort.repairOf] + fort.progress * BRIDGE_REPAIR.workSeconds;
-        list.push({ kind: 'repair', id: fort.repairOf, x: fort.pos.x, z: fort.pos.z, progress: done / total, workers: near(fort.start ?? fort.pos, 30) });
-      } else list.push({ kind: 'pontoon', id: fort.id, x: fort.pos.x, z: fort.pos.z, progress: fort.progress, workers: near(fort.start ?? fort.pos, 30) });
+        list.push({ kind: 'repair', id: fort.repairOf, x: fort.pos.x, z: fort.pos.z, progress: done / total, workers: crew.get(`repair:${fort.id}`) ?? 0 });
+      } else list.push({ kind: 'pontoon', id: fort.id, x: fort.pos.x, z: fort.pos.z, progress: fort.progress, workers: crew.get(`pontoon:${fort.id}`) ?? 0 });
       continue;
     }
     if (fort.bayId !== undefined || !needsWork(fort)) continue;
     const k = fortJobKind(world, f, fort, drawn);
     forts.push({ fort, ...k });
-    if (k.kind !== 'drawn') list.push({ kind: k.kind, id: fort.id, x: fort.pos.x, z: fort.pos.z, progress: fort.upgrade ? fort.upgrade.progress : fort.progress, workers: workersOn(world, f, fort.id) });
+    if (k.kind !== 'drawn') list.push({ kind: k.kind, id: fort.id, x: fort.pos.x, z: fort.pos.z, progress: fort.upgrade ? fort.upgrade.progress : fort.progress, workers: crew.get(`works:${fort.id}`) ?? 0 });
   }
   for (const i of chargedSites(world)) {
     const c = chargeOf(world, i);
     const s = l.sites[i];
-    if (c && c.owner === f.id && s) list.push({ kind: 'demolition', id: i, x: s.x, z: s.z, progress: c.progress, workers: c.worker === null ? 0 : 1, ready: c.ready });
+    if (c && c.owner === f.id && s) list.push({ kind: 'demolition', id: i, x: s.x, z: s.z, progress: c.progress, workers: crew.get(`demolition:${i}`) ?? 0, ready: c.ready });
   }
-  const breaches = new Map<number, number>();
-  for (const u of world.unitsOf(f.id)) {
-    const d = u.def.id === 'engineer' ? dutyOf(u, world.time) : null;
-    if (d?.kind === 'breach') breaches.set(d.target, (breaches.get(d.target) ?? 0) + 1);
-  }
-  for (const [id, n] of breaches) {
+  for (const [k, n] of crew) {
+    if (!k.startsWith('breach:')) continue;
+    const id = Number(k.slice(7));
     const fort = world.fortById(id);
     if (fort) list.push({ kind: 'breach', id, x: fort.pos.x, z: fort.pos.z, progress: 1 - fort.hp / Math.max(1, fort.maxHp), workers: n });
   }
@@ -155,8 +155,8 @@ export function collectJobs(world: World, f: Faction): { list: EngineerJobView[]
 // ---------------------------------------------------------------- idle engineers
 
 /** Is `u` an engineer with nothing to do (no job, no duty, no errand)? */
-export function idleEngineer(world: World, u: Unit): boolean {
-  return u.def.id === 'engineer' && freeHand(world, u) && jobOf(u) === null && !onRepairDuty(world, u) && !onTransportJob(world, u);
+export function idleEngineer(u: Unit): boolean {
+  return u.def.id === 'engineer' && freeHand(u) && jobOf(u) === null;
 }
 
 /**

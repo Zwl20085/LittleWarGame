@@ -5,8 +5,7 @@ import { HOME } from './commandTable';
 import { labourBuild, enemyNear, isStructure, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { ringedCity } from './capitalTown';
 import { Ground } from './terrain';
-import { onTransportJob } from './transportjobs';
-import { onRepairDuty } from './bridgeRepair';
+import { onErrand } from './engineerDuty';
 import { planEngineerWorks } from './engineerJobs';
 import { startLine, WORKS } from './works';
 import type { Faction, Fort, Unit } from './types';
@@ -240,7 +239,7 @@ function requestEngineers(world: World, f: Faction): void {
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.def.id !== 'engineer') continue;
     all++;
-    if (freeHand(world, u)) free++;
+    if (freeHand(u)) free++;
   }
   const n = Math.min(want - free, Math.max(2, Math.round(PLANS.maxEngineersAll * k)) - all);
   if (n <= 0) return;
@@ -586,12 +585,11 @@ export function askLabour(world: World, sites: readonly Fort[]): void {
 
 /**
  * Not on another errand: alive, not manual / routing, not bridging, not in a
- * building, not on an engineer transport job (review HIGH 1: one owner per engineer — a transport
- * worker belongs to transportjobs until released; transportjobs in turn skips engineers with a job here).
+ * building, not on an errand (engineerDuty.ts).
  */
-export function freeHand(world: World, u: Unit): boolean {
+export function freeHand(u: Unit): boolean {
   if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.fortId !== null || u.mounted) return false;
   if (u.behavior !== 'advance' && u.behavior !== 'rally') return false;
-  return !(u.def.id === 'engineer' && (onTransportJob(world, u) || onRepairDuty(world, u)));
+  return !(u.def.id === 'engineer' && onErrand(u));
 }
 

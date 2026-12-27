@@ -27,8 +27,6 @@ export const ENGINEER_AB = {
   wireAi: true,
   /** Engineers of an attack clear wire and mines and open crossings. */
   breach: true,
-  /** Idle engineers take the most valuable open job. */
-  dispatch: true,
 };
 
 export const DEMOLITION = {

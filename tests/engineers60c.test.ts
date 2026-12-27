@@ -9,8 +9,8 @@ import { BRIDGE_REPAIR, creditRepair, repairFortOf, startRepair } from '../src/s
 import { planDemolition, blowBridge, chargeOf, chargePoints, demolitionDuty, demolitionSecond, demolitionVerdict, onlySupplyRoute, ownEnd, prepareDemolition, spanEnds, SUPPLY_ROUTE } from '../src/sim/demolition';
 import { DEMOLITION, ENGINEER_JOBS, PONTOON_ORDER, WIRE } from '../src/sim/engineerTable';
 import { CROSSING } from '../src/sim/crossingTable';
-import { collectJobs, engineerDuty, engineerSecond, planWire } from '../src/sim/engineerJobs';
-import { breachDuty, breachSecond, obstaclesOn } from '../src/sim/breach';
+import { collectJobs, engineerDuty, engineerSecond, planWire, sendEngineers } from '../src/sim/engineerJobs';
+import { breachDuty, obstaclesOn } from '../src/sim/breach';
 import { dutyOf } from '../src/sim/engineerDuty';
 import { completeBridge, PONTOON } from '../src/sim/engineering';
 import { layoutDefenceLine } from '../src/sim/drawnLines';
@@ -108,6 +108,7 @@ describe('bridge demolition', () => {
     expect(prepareDemolition(w, f, 0, { manual: true, ownerAt })).toEqual({ ok: false, reason: 'BUSY' });
     // Not ready: the order to blow waits for the charges.
     demolitionSecond(w, ownerAt);
+    sendEngineers(w);
     expect(chargeOf(w, 0)!.worker).toBe(eng.id);
     expect(bridgeView(w).charge[0]).toBe(1);
     expect(bridgeView(w).chargeOwner[0]).toBe(0);
@@ -301,6 +302,7 @@ describe('pontoon bridges', () => {
     expect(f.m).toBeLessThan(m0);
     expect(openPontoon(w, f, spot!, { manual: true, ownerAt })).toEqual({ ok: false, reason: 'BUSY' });
     pontoonSecond(w, ownerAt);
+    sendEngineers(w);
     let steps = 0;
     while (fort.progress < 1 && steps++ < 2000) expect(pontoonDuty(w, eng)).toBe(true);
     expect(steps).toBeLessThanOrEqual(Math.ceil(PONTOON.workSeconds / BRIDGE_REPAIR.thinkS) + 1);
@@ -461,8 +463,9 @@ describe('the HQ uses the same orders', () => {
     planDemolition(w, f, ownerAt);
     expect(chargeOf(w, s.id)).toMatchObject({ owner: 0, manual: false, blowWhenReady: true });
     demolitionSecond(w, ownerAt);
+    sendEngineers(w);
     expect(chargeOf(w, s.id)!.worker).toBe(eng.id);
-    expect(dutyOf(eng, w.time)?.kind).toBe('demolition');
+    expect(dutyOf(eng)?.kind).toBe('demolition');
     let steps = 0;
     while (chargeOf(w, s.id) && chargeOf(w, s.id)!.progress < 1 && steps++ < 1000) expect(engineerDuty(w, eng)).toBe(true);
     expect(bridgeView(w).state[s.id]).toBe(BRIDGE_STATE.intact);
@@ -540,8 +543,8 @@ describe('the HQ uses the same orders', () => {
     const pts = [{ x: at!.x - 80, z: at!.z }, { x: at!.x + 80, z: at!.z }];
     expect(obstaclesOn(w, 0, pts, [inf, eng]).map((x) => x.id)).toEqual([wire.id]);
     attackAlong(0, pts, [inf.id, eng.id]);
-    breachSecond(w);
-    expect(dutyOf(eng, w.time)).toMatchObject({ kind: 'breach', target: wire.id });
+    sendEngineers(w);
+    expect(dutyOf(eng)).toMatchObject({ kind: 'breach', target: wire.id });
     expect(breachDuty(w, eng)).toBe(true);
     expect(eng.status).toBe('status.breaching');
     expect(collectJobs(w, w.factions[0]).list.some((j) => j.kind === 'breach' && j.id === wire.id)).toBe(true);
@@ -552,7 +555,7 @@ describe('the HQ uses the same orders', () => {
     expect(wire.hp).toBeLessThan(hp);
     wire.hp = 0;
     expect(breachDuty(w, eng)).toBe(false);
-    expect(dutyOf(eng, w.time)).toBeNull();
+    expect(dutyOf(eng)).toBeNull();
     dropAxis(0);
     for (const u of [inf, eng]) u.hp = 0;
     w.spatial.rebuild(w.aliveUnits);

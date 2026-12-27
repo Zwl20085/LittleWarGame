@@ -9,7 +9,7 @@ import { openTask, setTask as setBoardTask, type Task } from '../tasks';
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { playerTakes } from '../worksHold';
+import { clearDuty } from '../engineerDuty';
 import { fieldUnit, groupOf, groupsOf, GROUPS, registerOf, setTask } from './battleGroups';
 import { type BattleGroup, type Level as TaskLevel } from './contracts';
 import { sizeArrow } from './forcePlanInput';
@@ -263,7 +263,7 @@ export function nameEngineers6(world: World, f: Faction, lineId: number, ids: re
     const u = world.unitAlive(id);
     if (!u || u.owner !== f.id || u.def.id !== 'engineer' || u.fixed) continue;
     // (his newest order: a direct order the engineer had ends, and a job he was on is told)
-    playerTakes(u);
+    clearDuty(u);
     u.manual = null;
     u.queue = [];
     endSentBack(u);
