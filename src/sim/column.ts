@@ -133,13 +133,16 @@ const checkEvery = (world: World): number => (COLUMN_TICKS_AB.scaled ? Math.max(
  */
 export function columnMul(world: World, u: Unit): number {
   if ((world.tick + u.id) % checkEvery(world) !== 0) return u.columnMul ?? 1;
-  const ctx = contextOf(world, u);
+  const veh = columnVeh(u);
+  let ctx: ColumnCtx | null = null; // (made for the first who can hold it: mostly there is nobody)
   const reach = MAX_COLUMN_GAP * COLUMN.fullShare;
   const near = world.spatial.queryOwners(u.pos.x, u.pos.z, reach, 1 << u.owner, scratch);
   let mul = 1;
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== veh || !onRoute(o) || o.fireHalt) continue;
+    ctx ??= contextOf(world, u);
+    if (otherGroupOpen(ctx, u, o)) continue;
     // 5.1 round 5 (item 3): a leader that has a route but is not getting anywhere (digging, boxed in, blocked
     // by a wall) no longer holds the column behind it: separation lets followers pass it.
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;

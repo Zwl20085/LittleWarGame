@@ -87,7 +87,7 @@ describe('the races read from the world', () => {
     return stretchRaces(world, 0, was, {
       ids: [10, 11], areas, off, groups: groups as BattleGroup[], given: o.given ?? {}, worth: () => 1000, arrive: (g, to) => Math.hypot(g.centre.x - to.x, g.centre.z - to.z) / 4,
       known: Object.fromEntries(men.map((u) => { const v = u as { id: number; pos: { x: number; z: number } }; return [v.id, { x: v.pos.x, z: v.pos.z }]; })) as unknown as Readonly<Record<number, KnownFoe>>,
-      meets: (p, h, i, wide, mps) => { for (let m = 0; m < 3000; m += 10) if (off({ x: p.x + Math.cos(h) * m, z: p.z + Math.sin(h) * m }, i) <= wide) return m / mps; return null; },
+      meets: (p, cos, sin, i, _off, wide, mps) => { for (let m = 0; m < 3000; m += 10) if (off({ x: p.x + cos * m, z: p.z + sin * m }, i) <= wide) return m / mps; return null; },
       pace: () => 4, wayShare: 1, units: 4,
     });
   };
