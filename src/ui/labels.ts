@@ -63,6 +63,12 @@ export function factionLabel(world: World, f: number): string {
   return t('faction', { roman: fac.roman, city }) + (fac.isPlayer ? t('you') : '');
 }
 
+/** The name of a side's capital, for where its numeral stands beside it. */
+export function cityLabel(world: World, f: number): string {
+  const fac = world.factions[f];
+  return fac ? world.map.cities[fac.cityIdx].name[lang()] + (fac.isPlayer ? t('you') : '') : '?';
+}
+
 export function objectiveLabel(world: World, id: string): string {
   // 2.2 production places: a capital is `cap:<faction>`.
   if (id.startsWith('cap:')) {

@@ -229,6 +229,31 @@ export class MinimapPanel {
     }
   }
 
+  /** The capitals of the player's allies: ringed, with the word above (below at the upper edge). Drawn last, so that nothing hides it. */
+  private drawAllies(g: CanvasRenderingContext2D): void {
+    const w = this.ctx.match.world;
+    if (this.ctx.spectator) return;
+    for (const f of w.factions) {
+      if (!w.inPact(this.ctx.playerId, f.id)) continue;
+      const c = w.cityOf(f.id).hq;
+      const x = c.x * this.scale;
+      const y = c.z * this.scale;
+      g.save();
+      g.lineWidth = 2;
+      g.strokeStyle = '#8fd47a';
+      g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2); g.stroke();
+      g.font = 'bold 10px sans-serif';
+      g.textAlign = 'center';
+      g.lineWidth = 3;
+      g.strokeStyle = '#1f231e';
+      g.fillStyle = '#c9f0b8';
+      const ty = y > 24 ? y - 13 : y + 20;
+      const tx = Math.max(14, Math.min(this.canvas.width - 14, x));
+      g.strokeText(t('pact.tag'), tx, ty); g.fillText(t('pact.tag'), tx, ty);
+      g.restore();
+    }
+  }
+
   refresh(): void {
     const w = this.ctx.match.world;
     const g = this.canvas.getContext('2d')!;
@@ -294,6 +319,7 @@ export class MinimapPanel {
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
     if (this.ctx.renderer.layers.supply) this.drawSupply(g);
+    this.drawAllies(g);
     const corners = this.ctx.renderer.rig.viewCorners();
     if (corners.length === 4) {
       g.strokeStyle = '#f4ecd9';

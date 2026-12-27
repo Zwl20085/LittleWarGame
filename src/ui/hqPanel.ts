@@ -1,7 +1,7 @@
 import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
-import { navyOf, shipsOf } from '../sim/naval/ships';
+import { isMerchant, navyOf, shipsOf } from '../sim/naval/ships';
 import { RAID } from '../sim/groups/raidInput';
 import { raidersOf } from '../sim/groups/raiders';
 import { SALVO, salvosOf } from '../sim/groups/salvoPlan';
@@ -218,7 +218,7 @@ export class HqPanel {
   private fleetRow(w: World, f: Faction): HTMLElement | null {
     if (!w.map.sea) return null;
     const on = navyOf(f).auto;
-    const n = shipsOf(w, f.id).length;
+    const n = shipsOf(w, f.id).filter((u) => !isMerchant(u)).length;
     return h('div', { class: 'row hq-toggles' },
       h('button', { class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('fleet.tip'), onclick: () => this.ctx.issue({ type: 'setAutoFleet', on: !on }) }, t(on ? 'fleet.auto' : 'fleet.manual', { n })),
       h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: n === 0, title: t('fleet.next'), 'aria-label': t('fleet.next'), onclick: () => this.nextShip() }, '⚓'));
@@ -226,7 +226,7 @@ export class HqPanel {
 
   private nextShip(): void {
     const sel = this.ctx.renderer.units.selected;
-    const own = shipsOf(this.ctx.match.world, this.ctx.playerId);
+    const own = shipsOf(this.ctx.match.world, this.ctx.playerId).filter((u) => !isMerchant(u));
     if (own.length === 0) return;
     const u = own[(own.findIndex((s) => sel.has(s.id)) + 1) % own.length];
     sel.clear();

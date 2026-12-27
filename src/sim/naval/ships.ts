@@ -21,14 +21,18 @@ export interface ShipSpec {
 }
 export const SHIPS: Readonly<Record<string, ShipSpec>> = {
   supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0 },
-  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 2 },
-  battleship: { lengthM: 112, beamM: 17, accel: 0.8, worth: 4, salvo: 3 },
+  merchant_ship: { lengthM: 66, beamM: 11, accel: 1.5, worth: 0, salvo: 0 },
+  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 4 },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.9, worth: 5, salvo: 9 },
 };
+/** What a yard builds (merchant ships come over the sea: seaTrade.ts). */
 export type ShipType = 'supply_ship' | 'destroyer' | 'battleship';
 export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'battleship'];
 export const isShip = (d: UnitDef): boolean => d.role === 'ship';
 export const isWarship = (u: Unit): boolean => isShip(u.def) && u.primary !== null;
-export const isSupplyShip = (u: Unit): boolean => isShip(u.def) && u.primary === null;
+export const isSupplyShip = (u: Unit): boolean => u.def.id === 'supply_ship';
+/** A merchant ship: nobody commands it, neither the player nor the fleet (seaTrade.ts). */
+export const isMerchant = (u: Unit): boolean => u.def.id === 'merchant_ship';
 export const specOf = (u: Unit): ShipSpec => SHIPS[u.def.id];
 
 /** What a ship is doing. `player`: on his order, the fleet command leaves it alone until he hands it back. */
@@ -39,7 +43,10 @@ export type ShipTask =
   | { kind: 'load'; place: string; dest: string }
   | { kind: 'haul'; dest: string }
   | { kind: 'unload'; place: string }
-  /** Warships: go with a supply ship; fight a ship; stand off an enemy port; shell a place on land. */
+  /** Merchant ships: bring what is `left` (0..1) of a cargo to `place`; sail off over the edge of the map (`gone`: she has). */
+  | { kind: 'trade'; place: string; left: number }
+  | { kind: 'leave'; at: V2; gone: boolean }
+  /** Warships: go with a supply or merchant ship; fight a ship; stand off an enemy port; shell a place on land. */
   | { kind: 'escort'; ship: number }
   | { kind: 'attack'; target: number }
   | { kind: 'blockade'; place: string; at: V2 }
@@ -89,18 +96,25 @@ export interface Navy {
   fund: { p: number; m: number };
   want: ShipType | null;
   seq: number;
-  /** For the war report. */
-  tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number };
+  /** Trade (seaTrade.ts): goods landed and not yet sold (their worth in P and M); when the next merchant ship may set out for each port. */
+  goods: { p: number; m: number };
+  nextTrade: Record<string, number>;
+  /** For the war report (`trade`: P and M together, prizes with them; `tradeLost`: merchant ships). */
+  tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number; trade: number; tradeLost: number };
 }
-export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0 } });
+export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
 
 export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
 export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null });
 
-/** The gun battery at the quay of every port: it belongs to whoever holds the town. Knocked out it has `hp` below 0, which the repair must make up first: it fires again with the share `backAt` of its strength. */
+/**
+ * The gun battery at the quay of every port: it belongs to whoever holds the town. It delays warships and makes them pay, it does not close the
+ * coast: a pair of destroyers silences it, under fire it shoots half as fast (`underFireS` after a hit), and while a hostile warship is seen near
+ * (`clearM`) nobody repairs it. Knocked out it has `hp` below 0, which the repair must make up first: it fires again with the share `backAt` of its strength.
+ */
 export interface Battery { hp: number; cooldown: number; hitAt: number; dir: number }
-export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, repairPerS: 30, repairAfterS: 25, backAt: 0.5, spPerShot: 0.6, muzzleY: 5 } as const;
+export const BATTERY = { hp: 6000, weapon: 'coastal_gun', guns: 2, repairPerS: 20, repairAfterS: 60, clearM: 800, underFireS: 8, backAt: 0.5, spPerShot: 0.6, muzzleY: 5 } as const;
 
 export function harbourOf(world: World, place: string): HarbourDef | null {
   const list = world.map.sea?.harbours;

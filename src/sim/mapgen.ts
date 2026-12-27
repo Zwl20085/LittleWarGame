@@ -49,7 +49,7 @@ const BIG_SHARE = { city: 0.037, town: 0.17 } as const;
 const CAPITAL_GROUND = { edgeM: 480 + SEA.landM, mountainM: 640, hillM: 450, riverM: 470, forestM: 440, levelM: 560, placeClearM: 465, near: { m: [520, 850], n: [5, 8], closeM: 600, closeN: 4, most: [16, 20, 24], villageP: 0.75, linkDeg: 45 } } as const;
 
 /**
- * The harbours (docs/NAVAL_DESIGN.md 2.2): one town each capital starts near, and one between every two neighbours. The town stands
+ * The harbours (docs/NAVAL_DESIGN.md 2.2): one town each capital starts near, one between every two neighbours, and a second one of each capital's own. The town stands
  * `inM` behind its quay, `riverM` or more from a river, on ground no steeper than `slopeDeg` (the second figures only when no such site is left), `apartM` or more from the next harbour.
  */
 const HARBOUR = { inM: 110, riverM: [190, 120], slopeDeg: [10, 14], apartM: 420 } as const;
@@ -551,32 +551,30 @@ export function generateMap(opt: GenOptions): MapDef {
   };
   // The harbour towns before all others: each side's own, then one on the coast between every two neighbours (by bearing from the middle).
   const ports: { town: number; quay: V2; berth: V2; exit: V2 }[] = [];
-  {
-    const sites = coast.sites(HARBOUR.inM).map((q) => {
-      const river = Math.min(nearRiver(q.town), nearRiver(q.berth));
-      const slope = slopeAt(q.town.x, q.town.z);
-      return { ...q, rank: HARBOUR.riverM.findIndex((m, k) => river >= m && slope <= HARBOUR.slopeDeg[k]) };
-    }).filter((q) => q.rank >= 0);
-    const bearing = (p: V2): number => Math.atan2(p.z - cz, p.x - cx);
-    const place = (worth: (q: { town: V2 }) => number): void => {
-      const best = sites.map((q) => ({ q, w: worth(q) })).filter((q) => Number.isFinite(q.w)).sort((a, b) => a.q.rank - b.q.rank || a.w - b.w);
-      for (const { q } of best) {
-        if (ports.some((o) => dist(o.berth, q.berth) < HARBOUR.apartM) || !put(q.town, 'town')) continue;
-        ports.push({ town: towns.length - 1, quay: q.quay, berth: q.berth, exit: q.exit });
-        return;
-      }
-    };
-    for (const c of capitals) place((q) => dist(q.town, c));
-    const round = capitals.map((c) => ({ c, a: bearing(c) })).sort((a, b) => a.a - b.a);
-    round.forEach((a, k) => {
-      const b = round[(k + 1) % round.length];
-      const span = (((b.a - a.a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-      place((q) => {
-        const off = (((bearing(q.town) - a.a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        return off >= span ? Infinity : Math.abs(dist(q.town, a.c) - dist(q.town, b.c));
-      });
+  const sites = coast.sites(HARBOUR.inM).map((q) => {
+    const river = Math.min(nearRiver(q.town), nearRiver(q.berth));
+    const slope = slopeAt(q.town.x, q.town.z);
+    return { ...q, rank: HARBOUR.riverM.findIndex((m, k) => river >= m && slope <= HARBOUR.slopeDeg[k]) };
+  }).filter((q) => q.rank >= 0);
+  const bearing = (p: V2): number => Math.atan2(p.z - cz, p.x - cx);
+  const harbour = (worth: (q: { town: V2; berth: V2 }) => number): void => {
+    const best = sites.map((q) => ({ q, w: worth(q) })).filter((q) => Number.isFinite(q.w)).sort((a, b) => a.q.rank - b.q.rank || a.w - b.w);
+    for (const { q } of best) {
+      if (ports.some((o) => dist(o.berth, q.berth) < HARBOUR.apartM) || !put(q.town, 'town')) continue;
+      ports.push({ town: towns.length - 1, quay: q.quay, berth: q.berth, exit: q.exit });
+      return;
+    }
+  };
+  for (const c of capitals) harbour((q) => dist(q.town, c));
+  const round = capitals.map((c) => ({ c, a: bearing(c) })).sort((a, b) => a.a - b.a);
+  round.forEach((a, k) => {
+    const b = round[(k + 1) % round.length];
+    const span = (((b.a - a.a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    harbour((q) => {
+      const off = (((bearing(q.town) - a.a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      return off >= span ? Infinity : Math.abs(dist(q.town, a.c) - dist(q.town, b.c));
     });
-  }
+  });
   // 6.0 the towns round each capital first (they count as every other place), where chance puts them.
   for (const c of capitals) {
     const N = CAPITAL_GROUND.near;
@@ -606,6 +604,8 @@ export function generateMap(opt: GenOptions): MapDef {
     if (villages >= wantVillages) break;
     if (!crowded(c.p, most)) put(c.p, 'village');
   }
+  // A second port on each capital's own coast, where the other places leave room for it, well apart from the first ones.
+  for (const c of capitals) harbour((q) => (ports.some((o) => dist(o.berth, q.berth) < HARBOUR.apartM * 1.5) || capitals.some((o) => dist(q.town, o) < dist(q.town, c)) ? Infinity : dist(q.town, c)));
 
   // 6.0 a river is narrower where a settlement stands right on it: the towns are placed as before 6.0 (70 m and more
   // from the centre line), and a wide stretch would put their near side under water. Narrowing never floods anything.

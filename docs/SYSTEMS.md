@@ -19,6 +19,7 @@
 | 这一方是不是大势已去（国防圈不再补人） | `capitalDefence.ts` `ringSupported` | |
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | |
 | 谁坐卡车走 | 借来的车：`liftRide.ts`（新兵、玩家的远调、突破口的后续步兵）；此刻能不能上车：`movement.ts` `rideUnsafe` | |
+| 岸上什么值得舰炮打 | `naval/shore.ts` `shoreMarks` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
@@ -55,6 +56,7 @@
 | 火箭炮的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修工事由 `groups/groupWorks.ts` `dealEngineers` 派；修桥、浮桥、破障、炸桥、修路各自只报“要几个人、在哪”，由 `dealErrands` 按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
+| 海上贸易：商船和货物（`Navy.goods`、`Navy.nextTrade`） | `naval/seaTrade.ts`；收入经 `sim.economySecond` | |
 | 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
 | 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |

@@ -17,13 +17,15 @@ describe('why a pact is made', () => {
   const ask = (w: number[], st = createPacts(w.length), judges = all(w.length)) => proposals(st, R, () => w, all(w.length), judges);
   it('the two weak ones against the one who could beat each of them', () => {
     expect(ask([100, 100, 180])[0]).toMatchObject({ members: [0, 1], against: 2 });
-    expect(ask([100, 100, 125])).toEqual([]);
+    expect(ask([100, 100, 140])).toEqual([]);
     expect(ask([100, 150, 180])).toEqual([]); // (the second can stand by himself)
   });
   it('the strong one is never in it, and the weak never unite against a weak one', () => {
     for (const p of ask([100, 90, 80, 300])) { expect(p.members).not.toContain(3); expect(p.against).toBe(3); }
   });
-  it('of four: all whom he could beat singly, also when two of them would be enough', () => {
+  it('of four: no more than are needed to match him, the weakest first; all of them when even that is not enough', () => {
+    expect(ask([100, 90, 80, 165])[0].members).toEqual([1, 2]);
+    expect(ask([100, 90, 80, 175])[0].members).toEqual([0, 2]);
     expect(ask([100, 90, 80, 200])[0].members).toEqual([0, 1, 2]);
     expect(ask([100, 100, 100, 400])[0].members).toEqual([0, 1, 2]);
     expect(ask([100, 100, 180, 200])[0].members).toEqual([0, 1]); // (the third can stand by himself)
@@ -43,13 +45,13 @@ describe('why a pact is made', () => {
     expect(proposals(createPacts(3), R, see, all(3), all(3))).toHaveLength(1);
     expect(proposals(createPacts(3), R, see, all(3), [true, false, true])).toEqual([]); // (the second is a player: his strength is only guessed)
   });
-  it('the third is taken in as soon as he is in danger too, while one of the members still is', () => {
+  it('the third is taken in when he is in danger too and the members are no match for the strong one', () => {
     const st = createPacts(4);
     enter(st, R, [0, 1], 3, 1, 400);
-    expect(ask([100, 100, 100, 170], st)[0].members).toEqual([0, 1, 2]);
-    expect(ask([120, 100, 100, 170], st)[0].members).toEqual([0, 1, 2]);
-    expect(ask([100, 100, 150, 170], st)).toEqual([]);
-    expect(ask([165, 165, 100, 170], st)).toEqual([]); // (its reason is gone)
+    expect(ask([100, 100, 100, 210], st)[0].members).toEqual([0, 1, 2]);
+    expect(ask([120, 80, 100, 210], st)[0].members).toEqual([0, 1, 2]);
+    expect(ask([100, 100, 150, 210], st)).toEqual([]); // (he can stand by himself)
+    expect(ask([100, 100, 100, 190], st)).toEqual([]); // (the two are a match for the strong one)
   });
   it('who is outside and not the strong one is let be, but for what he took from a member', () => {
     const w = { pacts: createPacts(4) };
@@ -89,9 +91,9 @@ describe('when its reason is gone', () => {
   const end = (w: number[]) => endReason(st, R, known(w), all(3))?.reason ?? null;
   it('not as soon as the condition for making it no longer holds, but with a margin', () => {
     expect(end([100, 100, 125])).toBeNull();
-    expect(end([100, 100, 106])).toBeNull();
-    expect(end([100, 100, 103])).toBe('balance');
-    expect(end([100, 60, 103])).toBeNull(); // (one of them is still in danger)
+    expect(end([100, 100, 121])).toBeNull();
+    expect(end([100, 100, 118])).toBe('balance');
+    expect(end([100, 60, 118])).toBeNull(); // (one of them is still in danger)
   });
   it('or when a member has himself become the strongest', () => {
     expect(end([190, 60, 180])).toBeNull();
@@ -167,14 +169,15 @@ describe('the hard limit', () => {
   it('a refused offer comes again only when the danger has grown, or is another', () => {
     const st = createPacts(3);
     const p = { members: [0, 1], against: 2, ratio: 1 };
-    refuse(st, p, 0);
-    expect(mayAsk(st, R, p)).toBe(false);
-    expect(mayAsk(st, R, { ...p, ratio: 1.1 })).toBe(false);
-    expect(mayAsk(st, R, { ...p, ratio: 1.2 })).toBe(true);
-    expect(mayAsk(st, R, { ...p, against: 3 })).toBe(true);
-    // (nor in another company; the others may without him)
-    expect(mayAsk(st, R, { members: [0, 1, 3], against: 2, ratio: 0.7 })).toBe(false);
-    expect(mayAsk(st, R, { members: [1, 3], against: 2, ratio: 1 })).toBe(true);
+    const w = (his: number): number[][] => known([100, 100, his, his]);
+    refuse(st, 2, 0, w(200));
+    expect(mayAsk(st, R, p, w(200))).toBe(false);
+    expect(mayAsk(st, R, p, w(230))).toBe(false);
+    expect(mayAsk(st, R, p, w(240))).toBe(true);
+    expect(mayAsk(st, R, { ...p, against: 3 }, w(200))).toBe(true);
+    // (nor in another company, however weak or strong; the others may without him)
+    for (const ratio of [0.5, 2]) expect(mayAsk(st, R, { members: [0, 1, 3], against: 2, ratio }, w(200))).toBe(false);
+    expect(mayAsk(st, R, { members: [1, 3], against: 2, ratio: 1 }, w(200))).toBe(true);
   });
 
   it('no war can exceed it: whatever the balance does and whoever asks, over 10 000 looks', () => {

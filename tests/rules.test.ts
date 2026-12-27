@@ -18,8 +18,8 @@ function faction(over: Partial<Faction> = {}): Faction {
 }
 
 describe('data loading (AGENT_HANDOFF §2)', () => {
-  it('loads all 19 units (incl. the anti-aircraft gun, the rocket launcher, the front commander, the train and three ships) and 21 weapons (incl. the naval guns) with valid references', () => {
-    expect(data.units.size).toBe(19);
+  it('loads all 20 units (incl. the anti-aircraft gun, the rocket launcher, the front commander, the train and four ships) and 21 weapons (incl. the naval guns) with valid references', () => {
+    expect(data.units.size).toBe(20);
     expect(data.units.get('train')?.producible).toBe(false);
     expect(data.units.get('infantry')?.producible).toBe(true);
     expect(data.weapons.size).toBe(21);
