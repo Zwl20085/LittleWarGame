@@ -356,10 +356,10 @@ export function sitsOut(world: World, u: Unit): boolean {
 }
 const protectedHere = (u: Unit): boolean => u.fortId !== null || u.worksFacing !== null || garrisonCover(u) !== null || trenchProtection(u) !== null;
 
-/** On an assault it goes in later and comes out sooner. */
+/** On an assault, or on its way, it goes in later and comes out sooner. */
 function attacks(u: Unit): boolean {
   // (a squad of the line sent to stand on an undefended place assaults nobody: it takes cover like any other)
-  return u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve');
+  return u.order6?.purpose === 'move' || (u.order6?.purpose === 'take' && (u.order6.role === 'assault' || u.order6.role === 'reserve'));
 }
 
 /**

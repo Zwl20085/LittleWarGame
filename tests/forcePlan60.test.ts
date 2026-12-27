@@ -551,6 +551,31 @@ describe('the force plan: places, the siege, the counter-attack', () => {
   });
 });
 
+describe('the force plan: the line strikes too', () => {
+  it('who holds a stretch, with who is in hand, goes for a weaker body before it, and goes on against more than it began with; stopped or outweighed he does not try the same again', () => {
+    const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
+    const m = newPlanMemory();
+    const groups = line(6, 1, 3);
+    let foe = W;
+    const before = { before: [{ stretch: 3, from: { x: 0, z: 1400 }, pos: { x: 200, z: 1400 } }], stands: () => foe };
+    step(input(groups, st), m);
+    const out = (p: ReturnType<typeof step>): number[] => [...p.why].filter(([, w]) => w === 'plan.sally').map(([g]) => g).sort((x, y) => x - y);
+    const a = step(input(groups, st, [], { now: 5, ...before }), m);
+    const by = out(a);
+    expect(by.length).toBe(2); // (at 1.6)
+    expect(by.every((g) => a.tasks.get(g)!.kind === 'attack')).toBe(true);
+    foe = 1.9 * W;
+    const b = step(input(groups, st, [], { now: 10, ...before }), m);
+    expect(by.every((g) => b.tasks.get(g)!.id === a.tasks.get(g)!.id)).toBe(true);
+    foe = 4 * W;
+    expect(out(step(input(groups, st, [], { now: 15, ...before }), m))).toEqual([]);
+    foe = 0.9 * W;
+    // (a stance of defence keeps them in; a clearly weaker body draws them out again)
+    expect(out(step(input(groups, st, [], { now: 20, noAttack: true, ...before }), m))).toEqual([]);
+    expect(out(step(input(groups, st, [], { now: 25, ...before }), m)).length).toBeGreaterThan(0);
+  });
+});
+
 describe('the force plan: attack and defence in one judgement', () => {
   it('only an ATTACKED stretch is raised before the effort; to one that is being lost the reserve is sent before he is there, as many as win it, and stays until that race is over', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i, i === 5 ? { threat: 1, threatened: true, enemy: 2 * W, hold: W } : {}));
