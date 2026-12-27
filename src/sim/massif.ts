@@ -55,7 +55,7 @@ function boxMean(src: Float32Array, nx: number, nz: number, r: number): Float32A
   return out;
 }
 
-/** Eroded height (m) over the low ground for each map cell; 0 where there is no lift. */
+/** Eroded height (m) over the low ground for each map cell; 0 away from the lift (what slides down settles on the cells beside it). */
 export function erodeMassif(lift: Float32Array, nx: number, nz: number, cell: number, seed: number): Float32Array {
   const M = MASSIF;
   const cx = Math.ceil((nx - 1) / M.step) + 1;

@@ -314,24 +314,20 @@ const wetMore = (a: readonly number[], b: readonly number[]): boolean => a.some(
 /** A re-laid line may lie over so much more water than the routed one (share, and m on top): else it follows the river instead of crossing it. */
 const WET_MORE = { k: 1.4, m: 25 } as const;
 
-/** Metres of a polyline over river water (WET_PAD_M counted in, as terrain lays it). */
-function wetLength(pts: readonly V2[], ctx: ApproachCtx): number {
-  const arc = arcLengths(pts);
-  let m = 0;
-  for (let s = 0; s <= arc[arc.length - 1]; s += WET_STEP_M) if (waterM(pointAt(pts, arc, s), ctx, WET_PAD_M) < WET_PAD_M) m += WET_STEP_M;
-  return m;
-}
-
 /**
  * How many separate stretches (at least WET_MIN_RUN_M long) of a polyline lie over river water, for each of WET_PADS_M:
  * a proxy for how many rail decks the sim will find on it (bridgeSites needs the terrain).
  */
-function wetMax(pts: readonly V2[], ctx: ApproachCtx): number[] {
+const wetMax = (pts: readonly V2[], ctx: ApproachCtx): number[] => wetOf(pts, ctx).runs;
+
+/** What wetMax counts, and the metres of the line over water (WET_PAD_M counted in, as terrain lays it). */
+interface Wet { readonly runs: number[]; readonly m: number }
+function wetOf(pts: readonly V2[], ctx: ApproachCtx): Wet {
   const arc = arcLengths(pts);
   const far = Math.max(...WET_PADS_M);
   const water: number[] = [];
   for (let s = 0; s <= arc[arc.length - 1]; s += WET_STEP_M) water.push(waterM(pointAt(pts, arc, s), ctx, far));
-  return WET_PADS_M.map((pad) => {
+  const runs = WET_PADS_M.map((pad) => {
     let runs = 0;
     let len = 0;
     const close = (): void => { if (len >= WET_MIN_RUN_M) runs++; len = 0; };
@@ -339,6 +335,7 @@ function wetMax(pts: readonly V2[], ctx: ApproachCtx): number[] {
     close();
     return runs;
   });
+  return { runs, m: water.filter((d) => d < WET_PAD_M).length * WET_STEP_M };
 }
 
 /**
@@ -446,7 +443,9 @@ function fairPiece(piece: readonly V2[], startDir: V2 | null, endDir: V2 | null,
       if (startDir) out = fairEnd(out, startDir, span, false);
       if (out && endDir) out = fairEnd(out, endDir, span, true);
     }
-    const turn = out && riverHits(out, ctx.rivers).length <= pieceHits && !wetMore(wetMax(out, ctx), pieceWet) ? fairTurn(out, startDir, endDir, a, b, ctx) : Infinity;
+    // (the water is counted last, it costs most: not for a curve that turns no less than one found)
+    let turn = out ? fairTurn(out, startDir, endDir, a, b, ctx) : Infinity;
+    if (out && turn < (best?.turn ?? Infinity) && (riverHits(out, ctx.rivers).length > pieceHits || wetMore(wetMax(out, ctx), pieceWet))) turn = Infinity;
     if (out && turn <= RAIL_APPROACH.maxTurnDeg) return { pts: out, turn };
     if (out && turn < (best?.turn ?? Infinity)) best = { pts: out, turn };
   }
@@ -521,9 +520,10 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
   // (Squeezed between a town and the map border no chord lies clear of both, and the line bent 35 deg on its deck: seed 5, four capitals, large. The
   // router goes through a town there, at a cost, so where no line is straight without it the chord may too, if the line is straight then. Last, the crossings may move farther:
   // where a river runs 150 m from the map border, no chord nearer by left the line room to turn, and it bent 36 deg on its deck.)
-  for (const { throughTown, moveM, pass } of chordTries(riverHits(routed, ctx.rivers).length)) {
+  const old = measure(routed, ctx);
+  for (const { throughTown, moveM, pass } of chordTries(old.hits.flatMap((x, i) => (x.turn > RAIL_APPROACH.maxTurnDeg ? [i] : [])))) {
     const notes: RailApproachNote[] = [];
-    const pts = layChords(routed, { ...ctx, route, verdicts, throughTown, moveM, log: (n) => { notes.push(n); } }, pass);
+    const pts = layChords(routed, old, { ...ctx, route, verdicts, throughTown, moveM, log: (n) => { notes.push(n); } }, pass);
     const turn = laidTurn(pts, pts === routed, ctx.rivers);
     if (!best || (turn < best.turn && (!throughTown || turn <= RAIL_APPROACH.maxTurnDeg))) best = { pts, turn, notes };
     if (best.turn <= RAIL_APPROACH.maxTurnDeg) break;
@@ -540,11 +540,11 @@ const CHORD_FAR = { moveM: 330, passes: [6, 12, 15, 18, 22, 27, 33, 38, 45, 52, 
 
 interface ChordTry { readonly throughTown: boolean; readonly moveM: number; readonly pass: (crossing: number) => number }
 
-/** What straightApproach tries in turn while no line laid is straight: off the towns, through them, then one crossing after another moved far. */
-function chordTries(crossings: number): ChordTry[] {
+/** What straightApproach tries in turn while no line laid is straight: off the towns, through them, then one crossing after another (of those that turn too hard: `sharp`) moved far. */
+function chordTries(sharp: readonly number[]): ChordTry[] {
   const out: ChordTry[] = [];
   for (const throughTown of [false, true]) for (const n of CHORD_PASSES) out.push({ throughTown, moveM: RAIL_APPROACH.moveM, pass: () => n });
-  for (const n of CHORD_FAR.passes) for (let i = 0; i < crossings; i++) out.push({ throughTown: true, moveM: CHORD_FAR.moveM, pass: (c) => (c === i ? n : 0) });
+  for (const n of CHORD_FAR.passes) for (const i of sharp) out.push({ throughTown: true, moveM: CHORD_FAR.moveM, pass: (c) => (c === i ? n : 0) });
   return out;
 }
 
@@ -558,7 +558,18 @@ function laidTurn(pts: readonly V2[], asRouted: boolean, rivers: readonly RiverD
   }, 0);
 }
 
-function layChords(routed: V2[], ctx: ApproachCtx, pass: (crossing: number) => number): V2[] {
+/** The routed line as every try measures itself against it: its crossings with the hardest turn at each, and its water. */
+interface Routed { readonly hits: readonly { readonly h: RiverHit; readonly turn: number }[]; readonly wet: Wet }
+function measure(routed: readonly V2[], ctx: ApproachCtx): Routed {
+  const arc = arcLengths(routed);
+  const hits = riverHits(routed, ctx.rivers).map((h) => {
+    const half = (widthNear(h.river, h.c) / 2 + RAIL_APPROACH.padM) / Math.max(h.sinA, MIN_SIN) + RAIL_APPROACH.windowM;
+    return { h, turn: maxTurnDeg(routed, arc, h.s - half, h.s + half) };
+  });
+  return { hits, wet: wetOf(routed, ctx) };
+}
+
+function layChords(routed: V2[], old: Routed, ctx: ApproachCtx, pass: (crossing: number) => number): V2[] {
   const { rivers } = ctx;
   const arc = arcLengths(routed);
   const total = arc[arc.length - 1];
@@ -570,9 +581,7 @@ function layChords(routed: V2[], ctx: ApproachCtx, pass: (crossing: number) => n
   const note = (h: RiverHit, turnDeg: number, result: RailApproachNote['result'], detail = ''): void => {
     ctx.log?.({ line: ctx.line, x: h.c.x, z: h.c.z, turnDeg, result, detail });
   };
-  for (const [i, h] of riverHits(routed, rivers).entries()) {
-    const half = (widthNear(h.river, h.c) / 2 + RAIL_APPROACH.padM) / Math.max(h.sinA, MIN_SIN) + RAIL_APPROACH.windowM;
-    const turn = maxTurnDeg(routed, arc, h.s - half, h.s + half);
+  for (const [i, { h, turn }] of old.hits.entries()) {
     if (turn <= RAIL_APPROACH.maxTurnDeg) continue;
     const found = findChord(h, pa, pb, total, chords[chords.length - 1], ctx, pass(i));
     if (typeof found === 'string') { note(h, turn, 'blocked', found); continue; }
@@ -619,8 +628,9 @@ function layChords(routed: V2[], ctx: ApproachCtx, pass: (crossing: number) => n
     }
     if (ch) { pAt.push(out.length - 1); from = ch.q; fromDir = unit(ch.p, ch.q); }
   }
-  if (riverHits(out, rivers).length > riverHits(routed, rivers).length || wetMore(wetMax(out, ctx), wetMax(routed, ctx))
-    || wetLength(out, ctx) > WET_MORE.k * wetLength(routed, ctx) + WET_MORE.m) return fail('extraCrossing');
+  if (riverHits(out, rivers).length > old.hits.length) return fail('extraCrossing');
+  const wet = wetOf(out, ctx);
+  if (wetMore(wet.runs, old.wet.runs) || wet.m > WET_MORE.k * old.wet.m + WET_MORE.m) return fail('extraCrossing');
   // Each chord's junctions as laid: the turn from JUNCTION_CHECK_M before p to JUNCTION_CHECK_M past q.
   const oa = arcLengths(out);
   chords.forEach((c, i) => {
