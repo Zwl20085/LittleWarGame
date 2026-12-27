@@ -1,5 +1,7 @@
 # 战役目标：全程计价、目标不丢、赢来的地面接着用（草案，未实现、未测试）
 
+**已在 6.0 里实现（见 `docs/ARCHITECTURE_6.md` 第 3 节），本页只留作历史。** 下面的“未实现”是写草案时的状态。
+
 拟并入 `docs/ARCHITECTURE_6.md` 第 3 节。对象：`groups/forcePlan.ts`、`groups/forcePlanInput.ts`。
 
 ## 1. 要解决的问题（录像数据）
