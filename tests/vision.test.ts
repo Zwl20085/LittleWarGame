@@ -19,15 +19,16 @@ import type { World } from '../src/sim/world';
  * stamped in). Every existing unit is removed and every settlement unheld before each test.
  */
 const data = loadGameData();
-const HILL: V2 = { x: 1500, z: 1500 };
+/** Like the plain below, farther than the capital watch ring from both capitals of this map (about (1160, 1680) and (3560, 1920)). */
+const HILL: V2 = { x: 2400, z: 2700 };
 const HILL_H = 40;
 /** Cone hill (straight slopes: a convex dome would hide its own shoulders from the top, which is real dead ground). */
 const HILL_R = 150;
 const HOLLOW: V2 = { x: 2100, z: 1000 };
-/** Open plain, farther than the capital watch ring from both capitals of this map (hq 0 ≈ (230, 867), hq 1 ≈ (3130, 1373)). */
+/** Open plain, farther than the capital watch ring from both capitals of this map. */
 const PLAIN: V2 = { x: 1500, z: 600 };
-const RIDGE_X0 = 1500 + 130;
-const RIDGE_X1 = 1500 + 140;
+const RIDGE_X0 = HILL.x + 130;
+const RIDGE_X1 = HILL.x + 140;
 
 function stamp(w: World): void {
   const t = w.terrain;

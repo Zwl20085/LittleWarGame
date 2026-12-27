@@ -135,7 +135,8 @@ function combatOf(p: Proposal, near: boolean): CombatState | null {
 function carryOut(c: Ctx, act: Act6): void {
   const { world, u } = c;
   const p = act.p;
-  if (p.to) moveTo(world, u, p.to);
+  // (moveTo takes a goal a few metres from the one it has reached for the same order: a squad stopped in the open that far short of the house it was to go into)
+  if (p.to) moveTo(world, u, p.to, p.by === 'survive.shelter' && u.path.length === 0 && u.dest !== null && dist(u.pos, u.dest) < 3 && dist(u.dest, p.to) > 1);
   else if (u.dest) stop(u);
   u.targetId = p.kind === 'fight' || p.kind === 'orders' || p.targetId === null ? p.targetId : c.target?.id ?? null;
   if (u.behavior !== 'evacuate') u.behavior = u.routing ? 'routing' : p.by === 'survive.retire' ? (p.to ? 'retreat' : 'recover') : 'advance';

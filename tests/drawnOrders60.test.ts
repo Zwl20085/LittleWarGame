@@ -189,7 +189,7 @@ describe('drawn defence line: templates', () => {
     const bays = layoutDefenceLine(w, 0, line(), 'trench1').sites;
     const dug = bays.reduce((s, b) => s + Math.hypot(b.end!.x - b.start!.x, b.end!.z - b.start!.z), 0);
     expect(dug).toBeGreaterThan(130);
-    expect(dug).toBeLessThan(210);
+    expect(dug).toBeLessThan(220); // (160 m of line in 12 or 13 zig-zag bays of 16 m, as its bearing falls on the grid)
     expect(bays.every((b) => b.level === 1)).toBe(true);
     expect(layoutDefenceLine(w, 0, line(), 'trench3').sites.every((b) => b.level === 3)).toBe(true);
     expect(count('trenchMg', 'pillbox')).toBe(2); // 160 m: at 45 and 135

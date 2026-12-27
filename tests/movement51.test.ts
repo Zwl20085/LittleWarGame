@@ -278,20 +278,21 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
   const world = match.world;
 
   it('spreadPoint: a roll-out point clear of the squads standing at the exit, on the same ground', () => {
-    const exit = world.cityOf(0).exit;
-    expect(world.terrain.buildingH(exit.x, exit.z)).toBe(0);
     const nav = world.nav(false, 35);
-    // No unit of faction 3 anywhere near faction 0's exit: the point is kept as it is.
+    // (a side whose exit point is no house)
+    const side = [0, 1, 2, 3].find((f) => nav.passable(world.cityOf(f).exit))!;
+    const exit = world.cityOf(side).exit;
+    // No unit of another side anywhere near the exit: the point is kept as it is.
     world.spatial.rebuild(world.aliveUnits);
-    const alone = spreadPoint(world, { id: -1, owner: 3, def: data.units.get('infantry')! }, exit, 0);
+    const alone = spreadPoint(world, { id: -1, owner: (side + 2) % 4, def: data.units.get('infantry')! }, exit, 0);
     expect(alone).toEqual(exit);
-    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(0, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
+    const standing = [0, 1, 2, 3, 4].map((k) => world.spawnUnit(side, 'infantry', { x: exit.x + (k % 3) * 6, z: exit.z + Math.floor(k / 3) * 6 }));
     world.spatial.rebuild(world.aliveUnits);
-    const p = spreadPoint(world, { id: -1, owner: 0, def: data.units.get('infantry')! }, exit, 0);
+    const p = spreadPoint(world, { id: -1, owner: side, def: data.units.get('infantry')! }, exit, 0);
     expect(standing.length).toBe(5);
-    // Clear of every faction-0 unit standing there (the initial forces too), at the larger of the two gaps.
+    // Clear of every unit of the side standing there (the initial forces too), at the larger of the two gaps.
     for (const o of world.aliveUnits) {
-      if (o.owner !== 0 || o.path.length > 0) continue;
+      if (o.owner !== side || o.path.length > 0) continue;
       const floor = Math.min(townMul(world, p), townMul(world, o.pos));
       expect(dist(p, o.pos)).toBeGreaterThanOrEqual(Math.max(FORMATION.infantry.minGapM, formationOf(o).minGapM) * floor - 1e-6);
     }

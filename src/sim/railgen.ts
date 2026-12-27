@@ -217,18 +217,18 @@ export function roadRiverCrossings(roads: readonly (readonly V2[])[], rivers: re
   return out;
 }
 
-/** Router cells within RAIL_ROAD_BRIDGE.radiusM of a road crossing (1), marked once per map. */
-function bridgeZone(inp: RailGenInput, nx: number, nz: number): Uint8Array {
-  const zone = new Uint8Array(nx * nz);
+/** Marks the router cells within RAIL_ROAD_BRIDGE.radiusM of the crossings `at`; `fresh` (a cost kept per cell) is reckoned anew there. */
+function markCrossings(zone: Uint8Array, fresh: Float64Array, at: readonly V2[], nx: number, nz: number): void {
   const r = RAIL_ROAD_BRIDGE.radiusM;
-  for (const c of inp.roadCrossings ?? []) {
+  for (const c of at) {
     for (let j = Math.max(0, Math.floor((c.z - r) / RAIL_CELL)); j <= Math.min(nz - 1, Math.ceil((c.z + r) / RAIL_CELL)); j++) {
       for (let i = Math.max(0, Math.floor((c.x - r) / RAIL_CELL)); i <= Math.min(nx - 1, Math.ceil((c.x + r) / RAIL_CELL)); i++) {
-        if (Math.hypot(i * RAIL_CELL - c.x, j * RAIL_CELL - c.z) < r) zone[j * nx + i] = 1;
+        if (Math.hypot(i * RAIL_CELL - c.x, j * RAIL_CELL - c.z) >= r) continue;
+        zone[j * nx + i] = 1;
+        fresh[j * nx + i] = NaN;
       }
     }
   }
-  return zone;
 }
 
 export function generateRails(inp: RailGenInput): RailGenOutput {
@@ -237,10 +237,13 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
   const nx = Math.floor(inp.width / RAIL_CELL) + 1;
   const nz = Math.floor(inp.depth / RAIL_CELL) + 1;
   const keyAt = settlementGrid(inp, nx, nz);
-  const zone = bridgeZone(inp, nx, nz);
   const roadApproach = roadApproachSamples(inp.roads ?? [], inp.roadCrossings ?? []);
   // Grade, river, road-bridge and border cost per router cell, computed once on first use (shared by every line).
   const baseCost = new Float64Array(nx * nz).fill(NaN);
+  // The crossings there are: the roads', then those of the lines laid before. The next line keeps off all of them (two lines went over one river at one place, bridge in bridge).
+  const crossings = [...inp.roadCrossings ?? []];
+  const zone = new Uint8Array(nx * nz);
+  markCrossings(zone, baseCost, crossings, nx, nz);
   const rails: RailLineDef[] = [];
   for (const [ka, kb] of pairs) {
     const a = station(ka, posOf(inp, kb));
@@ -283,9 +286,12 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
       ground(p) ?? (alongside(roadApproach, p, heading) ? 'alongside a road bridge approach' : null);
     const log = inp.onApproach ?? null;
     const pts = inp.approach !== false && inp.rivers
-      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: inp.roadCrossings ?? [], roadClearM: RAIL_ROAD_BRIDGE.radiusM })
+      ? straightApproach(routed, { rivers: inp.rivers, route, blocked, ground, line: rails.length, log, nearRiver: inp.nearRiver, roadCrossings: crossings, roadClearM: RAIL_ROAD_BRIDGE.radiusM })
       : routed;
     rails.push({ a, b, pts });
+    const own = roadRiverCrossings([pts], inp.rivers ?? []);
+    crossings.push(...own);
+    markCrossings(zone, baseCost, own, nx, nz);
   }
   return { rails, stations };
 }

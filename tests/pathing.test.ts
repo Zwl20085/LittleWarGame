@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch } from '../src/sim/sim';
 import { moveTo, reachableDest, updateMovement } from '../src/sim/movement';
+import { serviceRoutes } from '../src/sim/routeQueue';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
@@ -181,15 +182,36 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
-    const u = world.spawnUnit(0, 'mortar', { x: 654, z: 1586 });
-    moveTo(world, u, { x: 703, z: 1570 }, true);
+    // A river between two places 85 m apart: the way round is a far ford or bridge.
+    const t = world.terrain;
+    const u = world.spawnUnit(0, 'mortar', world.cityOf(0).exit);
+    const nav = world.navFor(u);
+    const len = (from: V2, pts: readonly V2[]): number => pts.reduce((m, p, i) => m + dist(i > 0 ? pts[i - 1] : from, p), 0);
+    let hop: { a: V2; b: V2 } | null = null;
+    for (let x = 600; x < t.width - 600 && !hop; x += 24) for (let z = 600; z < t.depth - 600 && !hop; z += 24) {
+      const a = { x, z };
+      const b = { x: x + 60, z: z + (((x + z) / 24) % 2 ? 60 : -60) };
+      if (!nav.passable(a) || !nav.passable(b) || nav.regionAt(a) === 0 || nav.regionAt(a) !== nav.regionAt(b) || t.groundAt((a.x + b.x) / 2, (a.z + b.z) / 2) !== Ground.Water) continue;
+      const r = nav.findPath(a, b, 40000);
+      if (r.ok && len(a, r.points) > 150) hop = { a, b };
+    }
+    expect(hop).not.toBeNull();
+    u.pos = { ...hop!.a };
+    moveTo(world, u, hop!.b, true);
     expect(u.pathFailed).toBe(false);
     expect(u.path.length).toBeGreaterThan(0);
-    // (water lies between them: the way round is longer than the 51 m across)
-    const way = [{ x: 654, z: 1586 }, ...u.path];
-    expect(way.slice(1).reduce((m, p, i) => m + dist(way[i], p), 0)).toBeGreaterThan(75);
-    const end = u.path[u.path.length - 1];
-    expect(dist(end, { x: 703, z: 1570 })).toBeLessThan(10);
+    // (over a far deck it goes leg by leg: it is walked out)
+    let walked = 0;
+    for (let i = 0; i < 400 * world.tickHz && dist(u.pos, hop!.b) > 10; i++) {
+      world.tick++;
+      if (i % world.tickHz === 0) moveTo(world, u, hop!.b);
+      const p = { ...u.pos };
+      updateMovement(world, u);
+      serviceRoutes(world);
+      walked += dist(p, u.pos);
+    }
+    expect(dist(u.pos, hop!.b)).toBeLessThanOrEqual(10);
+    expect(walked).toBeGreaterThan(140);
     u.hp = 0;
   });
 
