@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { loadGameData } from '../src/data';
+import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
+import { launch, placeOf, setTask } from '../src/sim/naval/navalExec';
+import { approach, seaLink } from '../src/sim/naval/seaLink';
+import { board, byLand, portsOf } from '../src/sim/naval/seaSupply';
+import { nearestWater } from '../src/sim/naval/seaNav';
+import { harbourOf, navyOf } from '../src/sim/naval/ships';
+import { createMatch, step, type Match } from '../src/sim/sim';
+import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
+import type { Unit } from '../src/sim/types';
+import { dist, type V2 } from '../src/sim/vec';
+
+const data = loadGameData();
+const match = (): Match => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 1, difficulty: 'normal', playerSlot: 0, spectate: false, armyScale: 1 } as Parameters<typeof createMatch>[1]);
+const run = (m: Match, s: number, until?: () => boolean): void => {
+  for (let i = 0; i < s * m.world.tickHz; i++) {
+    step(m);
+    m.world.fx.length = 0;
+    if (until?.()) return;
+  }
+};
+const order = (m: Match, cmd: Command): CommandOutcome => {
+  let out: CommandOutcome = { ok: false, reason: 'BAD_VALUE' };
+  const bus = new CommandBus();
+  bus.onResult = (_e, o) => { out = o; };
+  bus.issue(m, 0, cmd);
+  bus.flush(m);
+  step(m);
+  return out;
+};
+const portOf = (m: Match, f: number): string => portsOf(m.world, f)[0].id;
+/** Open sea off the port of side 0, `out` metres from its mouth. */
+const off = (m: Match, out: number, side = 0): V2 => {
+  const h = harbourOf(m.world, portOf(m, 0))!;
+  const a = Math.atan2(h.exit.z - h.quay.z, h.exit.x - h.quay.x);
+  return nearestWater(m.world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 500, 24)!;
+};
+const put = (m: Match, f: number, type: 'supply_ship' | 'destroyer' | 'battleship', at: V2): Unit => {
+  const u = launch(m.world, m.world.factions[f], type, portOf(m, f))!;
+  u.pos.x = u.prev.x = at.x;
+  u.pos.z = u.prev.z = at.z;
+  return u;
+};
+const alone = (m: Match): void => { for (const f of m.world.factions) navyOf(f).auto = false; };
+
+describe('ships', () => {
+  it('stand in their own roster: whoever reads the land does not see them', () => {
+    const m = match();
+    const u = put(m, 0, 'destroyer', off(m, 100));
+    expect(m.world.ships).toContain(u);
+    expect(m.world.units.get(u.id)).toBe(u);
+    expect(m.world.aliveUnits).not.toContain(u);
+    expect(m.world.unitsOf(0)).not.toContain(u);
+  });
+
+  it('are built in a port on the player\'s word, sail where he says, and are handed back', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const port = portOf(m, 0);
+    expect(order(m, { type: 'buildShip', unitId: 'destroyer', placeId: port })).toEqual({ ok: false, reason: 'LOCKED' });
+    w.tick = data.units.get('destroyer')!.unlockSeconds * w.tickHz;
+    w.factions[0].p = w.factions[0].m = 5000;
+    expect(order(m, { type: 'buildShip', unitId: 'destroyer', placeId: portOf(m, 1) })).toEqual({ ok: false, reason: 'NOT_OWNER' });
+    expect(order(m, { type: 'buildShip', unitId: 'destroyer', placeId: port }).ok).toBe(true);
+    expect(order(m, { type: 'buildShip', unitId: 'supply_ship', placeId: port })).toEqual({ ok: false, reason: 'BUSY' });
+    run(m, data.units.get('destroyer')!.buildSeconds + 3, () => w.ships.length > 0);
+    const u = w.ships[0];
+    expect(u.def.id).toBe('destroyer');
+    const to = off(m, 420, 200);
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: to }).ok).toBe(true);
+    expect(u.ship!.player).toBe(true);
+    run(m, 90, () => dist(u.pos, to) < 60 && u.ship!.task.kind === 'hold');
+    expect(dist(u.pos, to)).toBeLessThan(60);
+    expect(u.ship!.player).toBe(true);
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'resume' }).ok).toBe(true);
+    expect(u.ship!.player).toBe(false);
+  }, 60000);
+
+  it('sink each other; the trucks aboard go down with a supply ship', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const prey = put(m, 1, 'supply_ship', off(m, 500));
+    const truck = w.aliveUnits.find((u) => u.owner === 1 && u.def.id === 'supply_truck') ?? w.spawnUnit(1, 'supply_truck', w.hqPos(1));
+    board(w, prey, truck);
+    prey.ship!.sp = 9;
+    setTask(w, prey, { kind: 'hold' }, true);
+    const hunter = put(m, 0, 'destroyer', off(m, 250));
+    expect(order(m, { type: 'focus', unitIds: [hunter.id], targetId: prey.id }).ok).toBe(true);
+    run(m, 240, () => w.unitAlive(prey.id) === undefined || w.unitAlive(prey.id) === null);
+    expect(w.ships).toEqual([hunter]);
+    expect(w.unitAlive(truck.id)).toBeFalsy();
+    expect(navyOf(w.factions[0]).tally.sunk).toBe(1);
+    expect(navyOf(w.factions[1]).tally).toMatchObject({ lost: 1 });
+    run(m, 2);
+    expect(hunter.ship!.player).toBe(false); // (the order is done: the fleet has it back)
+  }, 60000);
+
+  it('shell what stands near the shore, and nothing beyond their reach', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const h = harbourOf(w, portOf(m, 0))!;
+    const at = w.nav(true, 25).nearestPassable({ x: h.quay.x + 60, z: h.quay.z + 120 }, 200)!;
+    const u = put(m, 0, 'battleship', off(m, 200));
+    const foe = Array.from({ length: 4 }, (_, k) => w.spawnUnit(1, 'infantry', { x: at.x + 8 * k, z: at.z }));
+    for (const e of foe) e.manual = { type: 'hold', pos: { ...e.pos } };
+    const hp = foe.reduce((a, e) => a + e.hp, 0);
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'attackMove', pos: at }).ok).toBe(true);
+    expect(u.ship!.task.kind).toBe('bombard');
+    run(m, 60, () => foe.reduce((a, e) => a + Math.max(0, e.hp), 0) < hp * 0.7);
+    expect(foe.reduce((a, e) => a + Math.max(0, e.hp), 0)).toBeLessThan(hp * 0.7);
+    expect(u.ammo).toBeLessThan(1);
+    const deep = { x: w.terrain.width / 2, z: w.terrain.depth / 2 };
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: deep })).toEqual({ ok: false, reason: 'UNREACHABLE' });
+  }, 60000);
+
+  it('travel in the snapshot with their record', () => {
+    const m = match();
+    const u = put(m, 0, 'supply_ship', off(m, 100));
+    u.ship!.sp = 7;
+    const v = match();
+    applySnapshot(v, structuredClone(makeSnapshot(m, newCursor(), 0, true)), 0);
+    const c = v.world.ships.find((s) => s.id === u.id)!;
+    expect(c.ship!.sp).toBe(7);
+    expect(c.ship!.task).toEqual(u.ship!.task);
+    expect(v.world.aliveUnits.some((s) => s.id === u.id)).toBe(false);
+  });
+});
+
+describe('supply by sea', () => {
+  /** A port of the enemy's coast in the hands of side 0, with eight tired squads in it: no way there by land. */
+  function pocket(m: Match): { place: string; men: Unit[] } {
+    const w = m.world;
+    run(m, 2);
+    const mine = portOf(m, 0);
+    const his = portOf(m, 1);
+    const hq = w.hqPos(1);
+    const h = w.map.sea!.harbours.filter((q) => q.place !== mine && q.place !== his).sort((a, b) => dist(a.quay, hq) - dist(b.quay, hq))[0];
+    const p = placeOf(w, h.place)!;
+    w.objectives[p.objIdx].owner = 0;
+    p.stock = 0;
+    const men = Array.from({ length: 8 }, (_, k) => w.spawnUnit(0, 'infantry', { x: p.pos.x + (k % 4) * 12 - 18, z: p.pos.z + Math.floor(k / 4) * 12 }));
+    for (const u of men) { u.ammo = 0.3; u.manual = { type: 'hold', pos: { ...u.pos } }; }
+    for (let k = 0; k < 30; k++) {
+      const e = w.spawnUnit(1, 'infantry', { x: p.pos.x + Math.cos(k / 4.8) * 330, z: p.pos.z + Math.sin(k / 4.8) * 330 });
+      e.manual = { type: 'hold', pos: { ...e.pos } };
+    }
+    run(m, 20, () => !byLand(w, 0, p.pos));
+    return { place: h.place, men };
+  }
+
+  it('a port cut off by land is fed by a ship; hostile warships before it shut the lane', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const { place, men } = pocket(m);
+    const p = placeOf(w, place)!;
+    expect(byLand(w, 0, p.pos)).toBe(false);
+    const ship = launch(w, w.factions[0], 'supply_ship', portOf(m, 0))!;
+    run(m, 3);
+    expect(navyOf(w.factions[0]).lanes.map((l) => l.dest)).toContain(place);
+    expect(seaLink(w, 0, 0, place)).toBe(0);
+    ship.ship!.sp = 12;
+    setTask(w, ship, { kind: 'haul', dest: place });
+    const exit = harbourOf(w, place)!.exit;
+    ship.pos.x = ship.prev.x = exit.x;
+    ship.pos.z = ship.prev.z = exit.z;
+    run(m, 100, () => navyOf(w.factions[0]).tally.shipped >= 11.9);
+    expect(navyOf(w.factions[0]).tally.shipped).toBeGreaterThan(11);
+    run(m, 20);
+    expect(Math.max(...men.map((u) => u.ammo))).toBeGreaterThan(0.35);
+    // The enemy lies off the port in strength: shut, and no lane is open to it.
+    for (let k = 0; k < 3; k++) {
+      const e = put(m, 1, 'destroyer', nearestWater(w, { x: exit.x + 60 * k, z: exit.z }, 300, 16)!);
+      setTask(w, e, { kind: 'hold' }, true);
+    }
+    run(m, 3);
+    expect(approach(w, 0, 0, place)).toBe(2);
+    expect(seaLink(w, 0, 0, place)).toBe(2);
+  }, 90000);
+
+  it('trucks go aboard at the quay of one port and drive off at the other', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const { place } = pocket(m);
+    const ship = launch(w, w.factions[0], 'supply_ship', portOf(m, 0))!;
+    const quay = harbourOf(w, portOf(m, 0))!.quay;
+    const trucks = [0, 1].map((k) => w.spawnUnit(0, 'supply_truck', w.nav(true, 25).nearestPassable({ x: quay.x + 40 + 12 * k, z: quay.z + 40 }, 150)!));
+    run(m, 200, () => ship.ship!.task.kind === 'haul');
+    expect(ship.ship!.task.kind).toBe('haul');
+    expect(ship.ship!.aboard.length).toBeGreaterThan(0);
+    const aboard = [...ship.ship!.aboard];
+    expect(trucks.some((t) => aboard.includes(t.id))).toBe(true);
+    const exit = harbourOf(w, place)!.exit;
+    ship.pos.x = ship.prev.x = exit.x;
+    ship.pos.z = ship.prev.z = exit.z;
+    run(m, 100, () => ship.ship!.aboard.length === 0);
+    for (const id of aboard) expect(dist(w.unitAlive(id)!.pos, harbourOf(w, place)!.quay)).toBeLessThan(250);
+    expect(w.unitAlive(aboard[0])!.rail).toBeNull();
+  }, 90000);
+});
