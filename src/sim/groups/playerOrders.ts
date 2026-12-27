@@ -148,7 +148,13 @@ export function openArrow6(world: World, f: Faction, spec: { points: V2[]; unitI
   const board = f.command.tasks;
   const t = openTask(board, pts, world.time, spec.level);
   giveArrow(world, f, t, gs);
-  for (const id of spec.unitIds ?? []) { const u = world.unitAlive(id); if (u && u.owner === f.id && gs.some((g) => g.members.includes(id))) endSentBack(u); }
+  // (the units he named: the arrow is his newest order, a retreat he gave before it is over, under way or arrived)
+  for (const id of spec.unitIds ?? []) {
+    const u = world.unitAlive(id);
+    if (!u || u.owner !== f.id || !gs.some((g) => g.members.includes(id))) continue;
+    if (u.manual?.type === 'retreat') { u.manual = null; u.queue = []; }
+    endSentBack(u);
+  }
   countArrow(world, f, t);
   world.note(f.id, 'log.axisOrdered', { n: t.id, units: t.force.length }, 'info');
   return { ok: true, task: t, groups: gs.length, refused: want.length - gs.length };

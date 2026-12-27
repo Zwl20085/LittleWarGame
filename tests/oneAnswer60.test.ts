@@ -105,6 +105,13 @@ describe('a unit he sent back to be mended', () => {
     expect(s.u.act6?.sentBack ?? false).toBe(false);
     run(s.m, 2);
     expect(s.u.behavior).toBe('advance');
+    // (still on its way back: the arrow counts too)
+    issue(s.m, { type: 'unitOrder', unitIds: [s.u.id], order: 'retreat' }, { type: 'drawAttackArrow', points: [mid(s.m, 0.1), mid(s.m, 0.4)], unitIds: [s.u.id] });
+    expect(s.u.manual).toBeNull();
+    // (and a bridge to be made ready to blow)
+    const b = back('engineer');
+    for (let site = 0; b.u.act6?.sentBack && site < 200; site++) issue(b.m, { type: 'prepareDemolition', site, unitIds: [b.u.id] });
+    expect(b.u.act6?.sentBack ?? false).toBe(false);
   });
   it('takes its place again when the capital is besieged', () => {
     const { m, u } = back('infantry');
