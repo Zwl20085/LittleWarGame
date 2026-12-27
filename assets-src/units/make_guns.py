@@ -2,7 +2,7 @@
 Crew-served guns (5.0 Phase 4, stage 4): machine gun on a tripod, anti-tank gun, mortar and field
 howitzer, each with an abandoned / wrecked state. Generic period designs. Run headless:
 
-    blender -b -P assets-src/units/make_guns.py -- <repo root> [mg|at_gun|mortar|howitzer]
+    blender -b -P assets-src/units/make_guns.py -- <repo root> [mg|at_gun|mortar|howitzer|aa_gun]
 
 Rig (the tank rig, read by tankMaterial.ts): part 0 carriage, 2 the elevating mass (cradle,
 barrel, breech: recoils along the bore and elevates about `gunPivot`), 4 road wheels, 6 / 7 the
@@ -191,6 +191,72 @@ def howitzer_tip():
     return [gx, gz, HOW['el'], HOW['length'] + 0.02]
 
 
+# ---------------------------------------------------------------- light anti-aircraft gun
+
+AA = dict(pivot=(0.05, 1.2), el=0.62, length=3.0, wheel=(0.4, 0.8), bogies=(-1.75, 1.6))
+
+
+def aa_gun(M, wreck):
+    """A light automatic gun on a cross-shaped travelling carriage: a long girder on two small bogies, two outriggers on
+    screw jacks, a turning platform with two cheeks and a layer's seat either side, a thin long barrel laid high with a
+    recuperator spring round its root and a flash cone, a clip of rounds standing in the feed."""
+    gx, gz = AA['pivot']
+    length = AA['length']
+    wr, wy = AA['wheel']
+    x0, x1 = AA['bogies']
+    out = [K.box('girder', (x1 - x0 + 0.3, 0.3, 0.2), ((x0 + x1) / 2, 0, 0.52), M['paint'], P['hull'], bevel=0.03)]
+    for i, x in enumerate((x0, x1)):
+        out.append(K.cyl(f'axle{i}', 0.05, wy * 2 - 0.1, (x, 0, wr), M['steel'], P['hull'], (HALF_PI, 0, 0), verts=8))
+        out.append(K.box(f'bogie{i}', (0.3, 0.7, 0.16), (x, 0, wr + 0.08), M['paint'], P['hull'], bevel=0.02))
+        for s in (1, -1):
+            out += V.wheel(f'gw{s}{i}', x, wr, wr, 0.17, s * wy, s, M, lugs=5, verts=16, hub=0.34)
+    for s in (1, -1):
+        arm = K.box(f'arm{s}', (0.2, 1.5, 0.14), (0.05, s * 0.9, 0.44), M['paint'], P['hull'], taper=(0.8, 1.0), bevel=0.02)
+        out += [arm, K.cyl(f'jack{s}', 0.05, 0.5, (0.05, s * 1.6, 0.27), M['steel'], P['hull'], verts=8),
+                K.cyl(f'pad{s}', 0.2, 0.05, (0.05, s * 1.6, 0.03), M['steel'], P['hull'], verts=12),
+                K.box(f'crank{s}', (0.26, 0.04, 0.04), (0.05, s * 1.6, 0.54), M['steel'], P['hull'])]
+    out.append(K.box('drawbar', (0.9, 0.1, 0.1), (x0 - 0.55, 0, 0.45), M['steel'], P['hull']))
+    out.append(K.cyl('ring', 0.62, 0.1, (0, 0, 0.66), M['steel'], P['hull'], verts=20))
+    out.append(K.cyl('platform', 0.78, 0.05, (0, 0, 0.73), M['paint'], P['hull'], verts=20))
+    for s in (1, -1):
+        cheek = [(-0.45, 0.74), (0.4, 0.74), (0.22, gz + 0.12), (-0.12, gz + 0.12)]
+        out.append(K.prism(f'cheek{s}', cheek, 0.07, s * 0.27, M['paint'], P['hull'], bevel=0.01))
+        out.append(K.box(f'seatarm{s}', (0.06, 0.34, 0.06), (-0.4, s * 0.5, 0.84), M['steel'], P['hull']))
+        out.append(K.box(f'seat{s}', (0.32, 0.32, 0.05), (-0.45, s * 0.68, 0.98), M['canvas'], P['hull'], bevel=0.02))
+        out.append(K.box(f'seatback{s}', (0.05, 0.32, 0.26), (-0.62, s * 0.68, 1.13), M['paint'], P['hull'], rot=(0, -0.2, 0), bevel=0.01))
+        out.append(K.cyl(f'wheelhand{s}', 0.14, 0.03, (0.02, s * 0.52, gz - 0.1), M['steel'], P['hull'], (0, 1.0, 0), verts=12))
+        # Small angled shields before the layers.
+        out.append(K.box(f'shield{s}', (0.04, 0.62, 0.7), (0.52, s * 0.62, 1.12), M['paint'], P['hull'], rot=(0, -0.2, 0), bevel=0.01))
+        out.append(K.box(f'band{s}', (0.02, 0.56, 0.12), (0.555, s * 0.62, 1.32), M['band'], P['hull'], rot=(0, -0.2, 0), tint=1.0))
+    gun = [K.box('receiver', (1.15, 0.26, 0.3), (gx - 0.3, 0, gz), M['paint'], P['gun'], bevel=0.03)]
+    gun.append(K.box('breech', (0.28, 0.3, 0.34), (gx - 0.95, 0, gz), M['steel'], P['gun'], bevel=0.03))
+    gun.append(K.box('feed', (0.24, 0.16, 0.3), (gx - 0.2, 0, gz + 0.28), M['steel'], P['gun'], bevel=0.02))
+    for i in range(4):
+        gun.append(K.cyl(f'clip{i}', 0.03, 0.42, (gx - 0.12, 0, gz + 0.36 + i * 0.07), M['brass'], P['gun'], (0, HALF_PI, 0), verts=6, r2=0.018))
+    gun.append(K.cyl('spring', 0.095, 0.85, (gx + 0.68, 0, gz), M['steel'], P['gun'], (0, HALF_PI, 0), verts=12))
+    for i in range(6):
+        gun.append(K.cyl(f'coil{i}', 0.108, 0.04, (gx + 0.36 + i * 0.13, 0, gz), M['dark'], P['gun'], (0, HALF_PI, 0), verts=12))
+    gun.append(tube('barrel', gx + 0.2, gz, 0.0, length - 0.25, 0.06, 0.042, M, P['gun'], verts=10))
+    gun.append(K.cyl('flashcone', 0.05, 0.3, (gx + length - 0.12, 0, gz), M['steel'], P['gun'], (0, HALF_PI, 0), verts=10, r2=0.1))
+    gun.append(K.cyl('bore', 0.07, 0.02, (gx + length + 0.03, 0, gz), M['dark'], P['gun'], (0, HALF_PI, 0), verts=10))
+    for s in (1, -1):
+        gun.append(K.box(f'sightbar{s}', (0.05, 0.3, 0.05), (gx + 0.1, s * 0.26, gz + 0.2), M['steel'], P['gun']))
+        gun.append(K.cyl(f'sightring{s}', 0.12, 0.02, (gx + 0.14, s * 0.42, gz + 0.26), M['steel'], P['gun'], (0, HALF_PI, 0), verts=12))
+    V.displace(gun, V.about((gx, 0, gz), (0, -AA['el'], 0)))
+    out.append(K.box('crate', (0.6, 0.36, 0.24), (-1.0, -1.45, 0.12), M['wood'], P['hull'], bevel=0.01))
+    out.append(K.box('crate2', (0.6, 0.36, 0.24), (-0.95, 1.5, 0.12), M['wood'], P['hull'], rot=(0, 0, 0.3), bevel=0.01))
+    for i in range(3):
+        out.append(K.cyl(f'round{i}', 0.035, 0.42, (-0.45, -1.55 - i * 0.1, 0.035), M['brass'], P['hull'], (0, HALF_PI, 0), verts=6, r2=0.02))
+    if wreck:
+        # The barrel dropped, a bogie gone, the platform tipped off its jacks.
+        V.displace(gun, V.about((gx, 0, gz), (0.1, AA['el'] + 0.2, -0.4)))
+        for o in [o for o in out if o.name.startswith('gw-11')]:
+            out.remove(o)
+            bpy.data.objects.remove(o)
+        V.displace([o for o in out if not o.name.startswith(('crate', 'round'))] + gun, V.about((x0, wy, 0), (-0.16, 0.05, 0)) @ Matrix.Translation((0, 0, -0.08)))
+    return out + gun
+
+
 # ---------------------------------------------------------------- mortar
 
 def mortar(M, wreck):
@@ -264,6 +330,8 @@ SPECS = {
     'at_gun': dict(build=lambda M, w: towed(M, w, False), pivot=(0.2, 0.8), trail=[-0.25, 0.2, 0.42], lodPpm=[7.0, 2.2], tex=1024, ground=7, recoil=0.4, bob=0.6),
     'howitzer': dict(build=lambda M, w: howitzer(M, w), pivot=HOW['pivot'], trail=[-0.35, 0.26, 0.5], lodPpm=[7.0, 2.2], tex=1024, ground=9, recoil=0.5, bob=0.9,
                      muzzle=howitzer_tip()),
+    'aa_gun': dict(build=lambda M, w: aa_gun(M, w), pivot=AA['pivot'], trail=None, lodPpm=[7.0, 2.2], tex=1024, ground=7, recoil=0.18, bob=0.6,
+                   muzzle=[*AA['pivot'], AA['el'], AA['length'] + 0.05]),
 }
 
 

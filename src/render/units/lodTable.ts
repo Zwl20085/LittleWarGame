@@ -34,6 +34,7 @@ export const UNIT_LOD_PPM: Readonly<Record<string, readonly [number, number]>> =
   supply_truck: [5, 1.2],
   troop_truck: [5, 1.2],
   at_gun: [2.6, 1.2],
+  aa_gun: [2.6, 1.2],
   howitzer: [2.6, 1.2],
   mg: [2.6, 1.2],
   mortar: [2.6, 1.2],
