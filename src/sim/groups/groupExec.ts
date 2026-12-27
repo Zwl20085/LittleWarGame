@@ -661,13 +661,16 @@ function legsOf(view: ExecView, from: V2, to: V2, via: readonly V2[] = []): V2[]
   const pts: V2[] = [];
   // (every stretch of the way is asked for its river crossing: a way given by the order keeps its staging points)
   const way: V2[] = [from];
-  for (const p of [...via, to]) { const c = view.crossing(way[way.length - 1], p); if (c) way.push(c.near, c.far); way.push(p); }
+  const fords: V2[] = [];
+  for (const p of [...via, to]) { const c = view.crossing(way[way.length - 1], p); if (c) { way.push(c.near, c.far); fords.push(c.near, c.far); } way.push(p); }
   for (let i = 1; i < way.length; i++) {
     const d = dist(way[i - 1], way[i]);
     const n = Math.max(1, Math.ceil(d / GROUP_EXEC.legM));
     for (let k = 1; k <= n; k++) pts.push({ x: way[i - 1].x + ((way[i].x - way[i - 1].x) * k) / n, z: way[i - 1].z + ((way[i].z - way[i - 1].z) * k) / n });
   }
-  return pts;
+  // (a place nobody can gather round, beyond the edge of the map or on a cliff, is never reached, and the march stood before it for the rest of the war: the
+  // base of an attack along the edge lay 260 m outside. The staging points of a crossing are ground already)
+  return view.ground ? pts.map((p) => (fords.some((q) => dist(p, q) < 1) ? p : view.ground!(p))) : pts;
 }
 
 /** The way home of a raid: the points it came by, those it has passed, backwards. */

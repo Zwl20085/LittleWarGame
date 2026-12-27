@@ -290,7 +290,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // THE CAPITAL IS THREATENED WHEN A BODY THAT COULD TAKE IT CAN BE THERE BEFORE HELP: he stands at it or marches to it with no held stretch
   // of ours across his way, and at his coming more of him is there than of us. (It was a radius of 900 m behind the line's geometry: on
   // the map whose capitals lie 950 m apart the neighbours in their own bases were in it, 190 to 250 men, the hold 18,000, and three
-  // quarters of the army stood in the town all game.) IT ENDS BY AN EVENT: it stands for the units it was raised for and who joins them;
+  // quarters of the army stood in the town all game.) IT ENDS BY AN EVENT: it stands for the units it was raised for, not for who comes later (stretchRace.raceAlarm);
   // a unit goes when it is dead, seen turned away, before our line again, or its last place is in sight and it is not there.
   {
     const was = m.homeBody ?? {};

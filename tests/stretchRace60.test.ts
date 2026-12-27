@@ -36,6 +36,19 @@ describe('the race for a stretch', () => {
     expect(raceAlarm(was, [{ id: 1, pos: p, t: null, worth: 100, gone: true }], false)).toEqual({});
     expect(raceAlarm(was, [], false)).toEqual({});
   });
+  it('who joins them does not keep it up: it ends with those it was raised for, unless the race is lost again', () => {
+    const p = { x: 0, z: 0 };
+    const one = (id: number, gone = false): { id: number; pos: { x: number; z: number }; t: number | null; worth: number; gone: boolean } => ({ id, pos: p, t: gone ? null : 50, worth: 100, gone });
+    const was = raceAlarm({}, [one(1)], true);
+    const both = raceAlarm(was, [one(1), one(2)], false);
+    expect(both).toEqual({ 1: { pos: p, worth: 100 }, 2: { pos: p, worth: 100, joined: true } });
+    expect(raceAlarm(both, [one(1, true), one(2)], false)).toEqual({});
+    expect(raceAlarm(both, [one(2), one(3)], false)).toEqual({});
+    // (the race lost again: it stands for him now)
+    const again = raceAlarm(both, [one(1, true), one(2)], true);
+    expect(again).toEqual({ 2: { pos: p, worth: 100 } });
+    expect(Object.keys(raceAlarm(again, [one(2)], false))).toEqual(['2']);
+  });
 });
 
 describe('the answer to the races', () => {
