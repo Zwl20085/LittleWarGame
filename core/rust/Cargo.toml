@@ -23,3 +23,11 @@ panic = "abort"
 [profile.perf]
 inherits = "release"
 debug = "line-tables-only"
+
+# For work on the compiler: quick to build again.
+[profile.quick]
+inherits = "release"
+opt-level = 1
+incremental = true
+codegen-units = 256
+debug = "line-tables-only"

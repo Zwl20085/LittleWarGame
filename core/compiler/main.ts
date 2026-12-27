@@ -33,6 +33,8 @@ do {
   pass++;
   types.changed = false;
   types.errors.length = 0;
+  types.notes.clear();
+  types.copies.clear();
   g = new Compiler(checker, types);
   made = [];
   for (const [f, n] of entries) {
@@ -47,7 +49,7 @@ do {
 
 const errs = [...g.errors.keys(), ...types.errors];
 writeFileSync('/tmp/core-problems.txt', errs.join('\n'));
-writeFileSync('/tmp/core-copies.txt', [...types.copies].join('\n'));
+writeFileSync('/tmp/core-copies.txt', [...types.notes, ...types.copies].join('\n'));
 writeFileSync('/tmp/core-joins.txt', types.joins.join('\n'));
 
 const dir = `${root}/core/rust/src/gen`;

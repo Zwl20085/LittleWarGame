@@ -58,9 +58,9 @@ export class Compiler {
   }
 
   /** The Rust function for a declaration, called with these types where they differ from the declared ones. */
-  fn(decl: FnNode, base: string, file: string, over: (T | null)[], tenv: Map<ts.Symbol, T>, thisT?: T): { name: string; ret: T; params: T[] } {
+  fn(decl: FnNode, base: string, file: string, over: (T | null)[], tenv: Map<ts.Symbol, T>, thisT?: T, given = 0): { name: string; ret: T; params: T[] } {
     const ty = this.ty;
-    const key = `${file}:${decl.pos}|${over.map((o) => (o ? ty.key(o) : '')).join('|')}|${[...tenv].map(([, t]) => ty.key(t)).join()}`;
+    const key = `${file}:${decl.pos}|${over.map((o) => (o ? ty.key(o) : '')).join('|')}|${[...tenv].map(([, t]) => ty.key(t)).join()}|${given || ''}`;
     let f = this.fns.get(key);
     if (f) return f;
     const nk = `${file}:${base}`;
@@ -76,8 +76,10 @@ export class Compiler {
     const g = f;
     this.todo.push(() => {
       ty.tenv = tenv;
+      this.n = 0;
       const cx = new Fn(this, file);
       cx.thisT = thisT;
+      cx.given = given;
       const ps = (thisT && !ts.isConstructorDeclaration(decl) ? [`this: ${ty.rust(thisT)}`] : []);
       const code = cx.body(decl, g.params, g.ret, ps);
       this.write(file, `pub fn ${g.name.split('::')[1]}(${ps.join(', ')})${g.ret.k === 'void' ? '' : ` -> ${ty.rust(g.ret)}`} {\n${code}}\n`);
@@ -127,6 +129,7 @@ export class Compiler {
     this.globals.set(s, g);
     this.todo.push(() => {
       this.ty.tenv = new Map();
+      this.n = 0;
       const cx = new Fn(this, file);
       const init = d.initializer ? cx.exAs(d.initializer, g.t) : g.t.k === 'opt' ? 'None' : 'unset()';
       g.init = `${cx.take()}${init}`;
@@ -171,6 +174,8 @@ export class Fn {
   readonly lifted = new Map<ts.Symbol, Lifted>();
   thisT: T | undefined;
   thisC = 'this';
+  /** Bit i: parameter i is given, be it null: its default is not for it. */
+  given = 0;
   private pre: string[] = [];
   private loops: Loop[] = [];
   ret: T = VOID;
@@ -231,9 +236,15 @@ export class Fn {
         const name = id(p.name.text);
         sig.push(`${name === '_' ? '' : 'mut '}${name}: ${this.ty.rust(t)}`);
         if (p.initializer) {
+          const pt = this.c.getTypeAtLocation(p.name), nil = pt.isUnion() && pt.types.some((q) => q.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined));
+          if (nil) {
+            // (null given stays null, nothing given takes the default: here both are None)
+            if (!((this.given >> i) & 1)) head += `let mut ${name} = match ${name} { Some(x) => Some(x), None => ${this.exAs(p.initializer, t)} };\n`;
+          } else {
           const inner = bare(this.g.paramT(p));
           t = t.k === 'opt' ? (this.ty.same(t.t, inner) ? inner : t.t) : t;
           head += `let mut ${name} = match ${name} { Some(x) => x, None => ${this.exAs(p.initializer, t)} };\n`;
+          }
         }
         const cell = this.shared(s, d);
         if (cell) head += `let ${name} = gc::new(Var { val: ${name} });\n`;
@@ -644,7 +655,7 @@ export class Fn {
       return this.decl(d.name, { c: t.k === 'opt' ? 'None' : `unset::<${this.ty.rust(t)}>()`, t });
     }
     if (d.type) { const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text); return this.decl(d.name, { c: this.exAs(d.initializer, t), t }); }
-    let r = this.mayMiss(d.initializer) && this.tested(s, d) ? this.exRaw(d.initializer, true) : this.ex(d.initializer, this.litWant(d));
+    let r = this.mayMiss(d.initializer) && (!(this.c.getTypeAtLocation(d.name).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)) || this.tested(s, d) || this.inTable(d.initializer)) ? this.exRaw(d.initializer, true) : this.ex(d.initializer, this.litWant(d));
     if (!isConst) {
       const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text);
       if (r.t.k === 'nul' || r.t.k === 'never' || (t.k === 'opt' && r.t.k !== 'opt') || t.k === 'any') r = { c: this.fit(r, t), t };
@@ -660,6 +671,8 @@ export class Fn {
   }
   /** An element that may be past the end though its type does not say so. */
   mayMiss(e: ts.Expression): boolean { const x = strip(e); return ts.isElementAccessExpression(x) || (ts.isConditionalExpression(x) && (this.mayMiss(x.whenTrue) || this.mayMiss(x.whenFalse))); }
+  /** An element of a plain object used as a table. */
+  private inTable(e: ts.Expression): boolean { const x = strip(e); return ts.isElementAccessExpression(x) && bare(this.ty.conv(this.c.getTypeAtLocation(x.expression), 'table')).k === 'dict'; }
   private tested(s: ts.Symbol, d: ts.VariableDeclaration): boolean {
     let hit = false;
     let owner: ts.Node = d;
@@ -669,7 +682,7 @@ export class Fn {
       if (hit || ts.isTypeNode(n)) return;
       if (ts.isIdentifier(n) && n.text === s.name && this.sym(n) === s) {
         const p = n.parent;
-        if (ts.isBinaryExpression(p) && (p.operatorToken.kind === K.QuestionQuestionToken && p.left === n || [K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken, K.EqualsEqualsToken, K.ExclamationEqualsToken].includes(p.operatorToken.kind) && (isNul(p.left) || isNul(p.right)))) hit = true;
+        if (ts.isBinaryExpression(p) && (p.operatorToken.kind === K.QuestionQuestionToken && p.left === n || [K.EqualsEqualsEqualsToken, K.ExclamationEqualsEqualsToken, K.EqualsEqualsToken, K.ExclamationEqualsToken].includes(p.operatorToken.kind) && (isNul(p.left) || isNul(p.right) || !(this.c.getTypeAtLocation(d.name).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike))))) hit = true;
         if (ts.isPropertyAccessExpression(p) && p.questionDotToken || ts.isElementAccessExpression(p) && p.questionDotToken && p.expression === n) hit = true;
         if (!prim && (ts.isPrefixUnaryExpression(p) && p.operator === K.ExclamationToken || ts.isIfStatement(p) || ts.isConditionalExpression(p) && p.condition === n || ts.isBinaryExpression(p) && [K.AmpersandAmpersandToken, K.BarBarToken].includes(p.operatorToken.kind))) hit = true;
       }
@@ -699,7 +712,7 @@ export class Fn {
       p.elements.forEach((el, i) => {
         if (!ts.isBindingElement(el)) return;
         if (el.dotDotDotToken) { s += this.unpack(el.name, { c: `${r.c}.slice(${i}.0, None)`, t: r.t }); return; }
-        const x: R = r.t.k === 'arr' ? { c: el.initializer ? `${r.c}.get(${i}.0)${flat(r.t.t)}` : `${r.c}.at(${i}.0)`, t: el.initializer ? opt(r.t.t) : r.t.t } : r.t.k === 'tarr' ? { c: `${r.c}.at(${i}.0)`, t: NUM } : this.field(r, `_${i}`, p);
+        const x: R = r.t.k === 'arr' && this.solid(bare(r.t.t)) ? { c: `${r.c}.get(${i}.0)${flat(r.t.t)}`, t: opt(r.t.t) } : r.t.k === 'arr' ? { c: el.initializer ? `${r.c}.get(${i}.0)${flat(r.t.t)}` : `${r.c}.at(${i}.0)`, t: el.initializer ? opt(r.t.t) : r.t.t } : r.t.k === 'tarr' ? { c: `${r.c}.at(${i}.0)`, t: NUM } : this.field(r, `_${i}`, p);
         s += this.bind(el, x);
       });
     } else {
@@ -708,7 +721,8 @@ export class Fn {
           const t = this.ty.conv(this.c.getTypeAtLocation(el.name), 'rest') as T & { k: 'obj' };
           if (t.k !== 'obj' || r.t.k !== 'obj') { s += `${this.g.err(el, 'the rest of a table').c};\n`; continue; }
           const from = r;
-          s += this.unpack(el.name, { c: `gc::new(${this.ty.root(t.s).name} { ${[...this.ty.props(t.s)].map(([n, ft]) => `${id(n)}: ${this.fit(this.field(from, n, el), ft)}`).join(', ')} })`, t });
+          const gone = new Set(p.elements.filter((q) => q !== el).map((q) => ((q.propertyName ?? q.name) as ts.Identifier).text));
+          s += this.unpack(el.name, { c: `gc::new(${this.ty.root(t.s).name} { ${[...this.ty.props(t.s)].map(([n, ft]) => `${id(n)}: ${gone.has(n) || !this.ty.props((from.t as { s: Shape }).s).has(n) ? (ft.k === 'opt' ? 'None' : 'unset()') : this.fit(this.field(from, n, el), ft)}`).join(', ')} })`, t });
           continue;
         }
         s += this.bind(el, this.prop(r, ((el.propertyName ?? el.name) as ts.Identifier).text, el));
@@ -783,6 +797,8 @@ export class Fn {
     if (ts.isBinaryExpression(e)) return this.binary(e, want);
     if (ts.isConditionalExpression(e)) {
       const c = this.cond(e.condition);
+      // (`c ? { a } : {}`: the checker's type for both says that `a` may be missing)
+      if (!want && [e.whenTrue, e.whenFalse].some((q) => ts.isObjectLiteralExpression(strip(q)))) { const t = this.ty.conv(this.c.getTypeAtLocation(e), this.at(e)); if (!this.ty.key(t).includes('any')) want = t; }
       if (want && want.k !== 'any' && want.k !== 'fn') return { c: `(if ${c} { ${this.exAs(e.whenTrue, want)} } else { ${this.exAs(e.whenFalse, want)} })`, t: want };
       const a = this.ex(e.whenTrue, want), b = this.ex(e.whenFalse, want);
       const t = this.ty.join(a.t, b.t, `${this.at(e)} ? :`);
@@ -799,7 +815,16 @@ export class Fn {
     return this.g.err(e, K[e.kind]);
   }
   at(e: ts.Node): string { const sf = e.getSourceFile(); return `${short(sf.fileName)}:${sf.getLineAndCharacterOfPosition(e.getStart()).line + 1}`; }
+  /** `table[k]?.x`: null when the element is missing, though the checker takes every element to be there. */
+  private loose(e: ts.Expression): boolean {
+    let x = strip(e);
+    if (!(x.flags & ts.NodeFlags.OptionalChain)) return false;
+    for (;;) {
+      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x) || ts.isCallExpression(x)) { if (x.questionDotToken && this.mayMiss(x.expression)) return true; x = strip(x.expression); } else if (ts.isNonNullExpression(x)) return false; else return false;
+    }
+  }
   nullable(e: ts.Expression): boolean {
+    if (this.loose(e)) return true;
     const t = this.c.getTypeAtLocation(e);
     const f = (x: ts.Type): boolean => !!(x.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Void | ts.TypeFlags.Any | ts.TypeFlags.Unknown)) || x.isUnion() && x.types.some(f) || !!(x.flags & ts.TypeFlags.TypeParameter) && f(this.c.getBaseConstraintOfType(x) ?? x);
     return f(t);
@@ -961,6 +986,12 @@ export class Fn {
     return null;
   }
 
+  /** The right side of `&&` and `||`, which may be an element that is not there. */
+  private arm(e: ts.Expression, want?: T): R {
+    if (!this.mayMiss(e)) return this.ex(e, want);
+    const r = this.exRaw(e, true, want);
+    return r.t.k === 'opt' && r.t.t.k === 'bool' ? { c: this.truth(r), t: BOOL } : r;
+  }
   private binary(e: ts.BinaryExpression, want?: T): R {
     const o = e.operatorToken.kind;
     switch (o) {
@@ -976,7 +1007,7 @@ export class Fn {
         }
         if (want?.k === 'bool') return { c: this.cond(e), t: BOOL };
         const w = want && want.k !== 'any' ? want : undefined;
-        const b = this.ex(e.right, w);
+        const b = this.arm(e.right, w);
         const v = this.g.tmp();
         // `x && y`: x where it does not hold: null for an object, false, 0 or '' for the others
         if (lt.t.k === 'bool') { const t = this.solid(bare(b.t)) ? opt(bare(b.t)) : this.ty.join(BOOL, b.t, this.at(e)); if (t.k === 'any' || t.k === 'opt') { if (w && w.k === 'opt') return { c: `(if ${lt.c} { ${this.fit(b, w)} } else { None })`, t: w }; const ot = opt(bare(b.t)); return { c: `(if ${lt.c} { ${this.fit(b, ot)} } else { None })`, t: ot }; } }
@@ -988,7 +1019,7 @@ export class Fn {
         const a = this.exRaw(e.left, true);
         if (a.t.k === 'bool' && (!want || want.k === 'bool')) { const b = this.exRaw(e.right, true); if (b.t.k === 'bool' || want?.k === 'bool') return { c: `(${a.c} || ${this.truth(b)})`, t: BOOL }; }
         if (want?.k === 'bool') return { c: this.cond(e), t: BOOL };
-        const b = this.ex(e.right, want ?? bare(a.t));
+        const b = this.arm(e.right, want ?? bare(a.t));
         const v = this.g.tmp();
         const t = want && want.k !== 'any' ? want : this.ty.join(bare(a.t), b.t, this.at(e));
         return { c: `{ let ${v} = ${a.c}; if ${this.truth({ c: v, t: a.t })} { ${this.fit(a.t.k === 'opt' ? { c: `${v}.v()`, t: a.t.t } : { c: v, t: a.t }, t)} } else { ${this.fit(b, t)} } }`, t };
@@ -1111,7 +1142,7 @@ export class Fn {
     const p = this.place(e.left);
     const t = this.stored(e.left, p.get.t);
     const v = this.g.tmp();
-    const test = e.operatorToken.kind === K.QuestionQuestionEqualsToken ? (p.get.t.k === 'opt' ? `${p.get.c}.is_none()` : this.ty.root === undefined ? 'false' : `{ let _ = ${p.get.c}; false }`) : e.operatorToken.kind === K.BarBarEqualsToken ? `!${this.truth(p.get)}` : this.truth(p.get);
+    const test = e.operatorToken.kind === K.QuestionQuestionEqualsToken ? (p.get.t.k === 'opt' ? `${p.get.c}.is_none()` : /^o_\d+\.at\(i_\d+\)$/.test(p.get.c) ? `${p.get.c.replace('.at(', '.get(')}.is_none()` : this.ty.root === undefined ? 'false' : `{ let _ = ${p.get.c}; false }`) : e.operatorToken.kind === K.BarBarEqualsToken ? `!${this.truth(p.get)}` : this.truth(p.get);
     const set = `if ${test} { let ${v} = ${this.exAs(e.right, t)}; ${p.set(v)} }`;
     if (!value) return { c: `{ ${p.hold}${set} }`, t: VOID };
     const n = bare(p.get.t);
@@ -1403,7 +1434,9 @@ export class Fn {
       given.push(r);
       return this.needs(r.t, w) ? (w.k === 'opt' ? opt(bare(r.t)) : bare(r.t)) : null;
     });
-    const f = this.g.fn(d, name, file, over, tenv, self?.t);
+    let filled = 0;
+    d.parameters.forEach((p, i) => { if (p.initializer && !isNul(p.initializer) && i < args.length && this.nullable(p.name as ts.Identifier)) filled |= 1 << i; });
+    const f = this.g.fn(d, name, file, over, tenv, self?.t, filled);
     const out = f.params.map((p, i) => {
       if (d.parameters[i].dotDotDotToken) return `Arr::of(vec![${args.slice(i).map((a) => this.exAs(a, (p as { t: T }).t)).join(', ')}])`;
       return this.fit(given[i]!, p);
@@ -1506,6 +1539,7 @@ export class Fn {
       pre += `let ${v}: ${this.ty.rust(ft)} = ${val};\n`;
       vals.set(n, v);
     }
+    for (const [n, ft] of this.ty.props(t.s)) if (ft.k !== 'opt' && !vals.has(n)) if (!ts.isAsExpression(e.parent) && this.ty.props(t.s).size <= 25 && [...this.ty.props(t.s)].some(([, q]) => bare(q).k !== 'num')) this.ty.hole(t.s, n, this.at(e)); else this.ty.notes.add(`${this.at(e)}: ${this.ty.root(t.s).name} without ${n} (${this.ty.key(ft).slice(0, 30)})`);
     const name = this.ty.root(t.s).name;
     const fields = [...this.ty.props(t.s)].map(([n, ft]) => `${id(n)}: ${vals.get(n) ?? (ft.k === 'opt' ? 'None' : 'unset()')}`);
     // short ones on one line

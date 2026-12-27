@@ -91,6 +91,16 @@ export class Types {
   }
 
   /** The fields of a shape, with those of every shape that has joined it. */
+  /** Fields some object of the shape does not have, though its type asks for them (kept from pass to pass). */
+  private readonly holes = new Set<string>();
+  hole(s: Shape, n: string, at = ''): void {
+    const k = `${s.key} . ${n}`;
+    if (this.holes.has(k)) return;
+    this.holes.add(k);
+    this.joins.push(`hole ${s.name}.${n}   ${at}`);
+    this.changed = true;
+    this.merged.clear();
+  }
   props(s: Shape): Map<string, T> {
     const r = this.root(s);
     const had = this.merged.get(r.key);
@@ -104,6 +114,7 @@ export class Types {
         out.set(n, old ? this.join(old, t, `${r.name}.${n}`) : t);
       }
     }
+    for (const x of of) for (const [n, t] of out) if (t.k !== 'opt' && this.holes.has(`${x.key} . ${n}`)) out.set(n, opt(t));
     return out;
   }
 
@@ -138,16 +149,17 @@ export class Types {
     return a;
   }
 
-  /** Is `a` a plain point (numbers only) or a nameless view, and `b` something that has its fields and more? Then an `a` is COPIED out of it. */
+  /** Is `a` a plain point (numbers only), and `b` something that has its fields and more? Then an `a` is COPIED out of it. */
   part(a: Shape, b: Shape): boolean {
     if (this.root(a) === this.root(b)) return false;
     const p = this.props(a), q = this.props(b);
-    if (/^(anon|T@)/.test(this.root(a).key) && p.size > 0 && p.size < q.size && [...p].every(([n, t]) => { const u = q.get(n); return !!u && this.same(t, u); })) return true;
     return p.size > 0 && p.size <= 3 && q.size > p.size && [...p].every(([n, t]) => t.k === 'num' && q.get(n)?.k === 'num');
   }
 
   /** Lists and points given on as something smaller (looked at for a change through the copy). */
   readonly copies = new Set<string>();
+  /** Places to look at by eye. */
+  readonly notes = new Set<string>();
   /** Can a `b` be made as a copy of an `a`? A smaller look at it, or a plain point where more could be told of it. */
   view(a: T, b: T): boolean {
     if (this.same(a, b)) return true;
@@ -177,7 +189,7 @@ export class Types {
     this.into.set(go.key, keep.key);
     this.changed = true;
     this.merged.clear();
-    if (!go.key.startsWith('anon') || go.cls) this.joins.push(`${keep.name} <- ${go.name}   ${at}`);
+    if (!go.key.startsWith('anon') || go.cls || keep.cls || /^[A-Z][a-z]/.test(keep.name)) this.joins.push(`${keep.name} <- ${go.name}   ${at}`);
     const pk = keep.props ??= keep.load(), pg = go.props ??= go.load();
     for (const [n, t] of pg) { const o = pk.get(n); if (o) this.join(o, t, `${at} > ${keep.name}.${n}`); }
   }

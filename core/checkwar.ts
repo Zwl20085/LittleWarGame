@@ -27,7 +27,7 @@ function compare(w: World, core: Core, max = 40): string[] {
 }
 
 const ts = side !== 'rs', rs = side !== 'ts';
-const core = rs ? await Core.load('core/rust/target/wasm32-unknown-unknown/release/lw_sim.wasm') : null;
+const core = rs ? await Core.load(`core/rust/target/wasm32-unknown-unknown/${process.env.PROFILE ?? 'release'}/lw_sim.wasm`) : null;
 let t = performance.now();
 const m = ts ? createMatch(data, config as never) : null;
 const t1 = performance.now();
@@ -38,8 +38,8 @@ let a = 0, b = 0;
 const n = Number(secs) * 20;
 for (let i = 1; i <= n; i++) {
   if (m) { t = performance.now(); step(m); a += performance.now() - t; m.world.fx.length = 0; }
-  if (core) { t = performance.now(); core.step(); b += performance.now() - t; }
-  if (m && core && digest(m.world) !== core.digest()) { console.log(`tick ${i}: they part`); compare(m.world, core).forEach((x) => console.log('  ', x)); process.exit(1); }
+  if (core) { t = performance.now(); try { core.step(); } catch (e) { console.log(`tick ${i}: ${String((e as Error).message)}`, (e as Error).stack?.match(/lw_sim3gen\w+/g)?.slice(0, 6)); process.exit(1); } b += performance.now() - t; }
+  if (m && core && (digest(m.world) !== core.digest() || process.env.FULL && i % Number(process.env.FULL) === 0 && compare(m.world, core, 1).length)) { console.log(`tick ${i}: they part`); compare(m.world, core).forEach((x) => console.log('  ', x)); process.exit(1); }
   if (i % 1200 === 0) { console.log(`${i / 20} s: ${m ? m.world.aliveUnits.length : ''} units, TypeScript ${(a / 1200).toFixed(2)}, Rust ${(b / 1200).toFixed(2)} ms/tick, ${core ? core.bytes() / 2 ** 20 : 0} MiB`); a = b = 0; }
 }
 if (m && core) { const d = compare(m.world, core); console.log(`at the end: ${d.length} differences`); d.forEach((x) => console.log('  ', x)); }

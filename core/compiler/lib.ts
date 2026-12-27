@@ -316,7 +316,12 @@ export function libProp(x: Fn, r: R, n: string, at: ts.Node, call?: ts.CallExpre
     switch (n) {
       case 'has': return { c: `${c}.has(${key()})`, t: BOOL };
       case 'delete': return { c: `${c}.delete(${key()})`, t: BOOL };
-      case 'add': return { c: `${c}.add(${key()})`, t };
+      case 'add': if (ts.isNonNullExpression(a[0])) {
+        // (`set.add(f(x)!)` with nothing there adds `undefined`, which nobody ever asks for)
+        const v = x.exRaw(a[0].expression, true);
+        if (v.t.k === 'opt' && t.a.k !== 'opt') return { c: `{ let s__ = ${c}; if let Some(k__) = ${v.c} { s__.add(${x.fit({ c: 'k__', t: v.t.t }, t.a)}); } s__ }`, t };
+      }
+        return { c: `${c}.add(${key()})`, t };
       case 'clear': return { c: `${c}.clear()`, t: VOID };
       case 'keys': case 'values': return { c: `${c}.keys()`, t: arr(t.a) };
       case 'forEach': return { c: `${c}.keys().for_each(${x.closure(a[0], [t.a, NUM], VOID).c})`, t: VOID };

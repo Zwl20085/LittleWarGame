@@ -45,14 +45,26 @@ pub fn index(i: f64, n: usize) -> Option<usize> {
 }
 /// What reading past the end gives where the types promise a value: `undefined` counts as NaN or false; an object is a mistake.
 pub trait Past: Copy + 'static {
+    #[track_caller]
     fn past() -> Self {
         panic!("read past the end")
     }
+    /// An element nobody has written: `list[k] ?? 0` takes the 0.
+    #[inline(always)]
+    fn hole(&self) -> bool {
+        false
+    }
 }
+/// `undefined` in a list of numbers: NaN for whoever counts with it.
+const HOLE: u64 = 0x7ff8_dead_0000_0001;
 impl Past for f64 {
     #[inline(always)]
     fn past() -> f64 {
-        f64::NAN
+        f64::from_bits(HOLE)
+    }
+    #[inline(always)]
+    fn hole(&self) -> bool {
+        self.to_bits() == HOLE
     }
 }
 impl Past for bool {
@@ -87,10 +99,14 @@ impl<T: Val> P<List<T>> {
         self.v().truncate(n as usize)
     }
     #[inline(always)]
-    pub fn get(self, i: f64) -> Option<T> {
-        index(i, self.v().len()).map(|k| self.v()[k])
+    pub fn get(self, i: f64) -> Option<T>
+    where
+        T: Past,
+    {
+        index(i, self.v().len()).map(|k| self.v()[k]).filter(|x| !x.hole())
     }
     #[inline(always)]
+    #[track_caller]
     pub fn at(self, i: f64) -> T
     where
         T: Past,

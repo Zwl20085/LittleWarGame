@@ -90,9 +90,9 @@ pub extern "C" fn digest() -> f64 {
         mix(f.p);
         mix(f.m);
     }
-    mix(w.rngAi.seed);
-    mix(w.rngCombat.seed);
-    mix(w.rngScatter.seed);
+    mix(num::i(w.rngAi.state) as u32 as f64);
+    mix(num::i(w.rngCombat.state) as u32 as f64);
+    mix(num::i(w.rngScatter.state) as u32 as f64);
     h as f64
 }
 #[no_mangle]

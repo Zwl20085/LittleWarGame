@@ -14,7 +14,7 @@ export class Core {
     return new Core(x);
   }
   private give(v: unknown): [number, number] {
-    const b = new TextEncoder().encode(JSON.stringify(v));
+    const b = new TextEncoder().encode(JSON.stringify(v, (_, x: unknown) => (x instanceof Map || x instanceof Set ? [...x] : ArrayBuffer.isView(x) ? Array.from(x as unknown as ArrayLike<number>) : typeof x !== 'number' || Number.isFinite(x) ? x : Number.isNaN(x) ? 'NaN' : x > 0 ? 'Inf' : '-Inf')));
     const p = this.x.alloc(b.length) >>> 0;
     new Uint8Array(this.x.memory.buffer, p, b.length).set(b);
     return [p, b.length];
