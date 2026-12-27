@@ -153,6 +153,8 @@ describe('a short fight is fire and manoeuvre', () => {
     expect(under).toBeGreaterThan(20 * FIGHTS);
     expect(broke.length).toBeGreaterThanOrEqual(FIGHTS);
     expect(broke.reduce((a, h) => a + h, 0) / broke.length).toBeGreaterThan(0.25);
+    // (and who breaks only below that is the smaller part: 17 of 49 before the four ring roads, 15 of 44 now)
+    expect(broke.filter((h) => h <= 0.25).length / broke.length).toBeLessThan(0.45);
     expect(quick).toBe(0);
     expect(upright / under).toBeLessThan(0.15);
   }, 30000);

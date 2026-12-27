@@ -10,7 +10,7 @@ import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
 import { thinkForce } from './helpers/command';
 import { FORCE, newPlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { targetArmy } from '../src/sim/groups/groupProduction';
-import { RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
+import { canRaid, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
 import { manRaiders, raidersOf } from '../src/sim/groups/raiders';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
@@ -563,7 +563,7 @@ describe('the raiders', () => {
       const m = newRaidMemory();
       onLine(m);
       second();
-      const raid: Raid = { id: 50, what: 'gun', target: gun.id, of: 1, area: { a: { ...gun.pos }, b: { ...gun.pos }, depthM: RAID.areaM }, facing: 0, way: [{ x: 2600, z: 1500 }, { ...gun.pos }], turn: 0 };
+      const raid: Raid = { id: 50, what: 'gun', target: gun.id, of: 1, gun: { ...gun }, area: { a: { ...gun.pos }, b: { ...gun.pos }, depthM: RAID.areaM }, facing: 0, way: [{ x: 2600, z: 1500 }, { ...gun.pos }], turn: 0 };
       const now = (): number | undefined => { m.by[r.id] = { now: structuredClone(raid) }; onIt(r, raid); return look(m)[0].raid?.id; };
       expect(now()).toBe(50);
       world.hostile[0][1] = false;
@@ -584,6 +584,34 @@ describe('the raiders', () => {
       body(0, 'infantry', { x: 3080, z: 1500 }, 1); // (its place is looked into)
       second();
       expect(now()).not.toBe(50);
+    });
+
+    it('a gun last seen in a wood: whether it is still there or was killed out of sight, who cannot look into the wood does not know', () => {
+      const { r } = withRaiders();
+      const [gun] = body(1, 'howitzer', { x: 3100, z: 1500 }, 1);
+      const at = { ...gun.pos };
+      wood(at);
+      const m = newRaidMemory();
+      onLine(m);
+      fog();
+      second();
+      const raid: Raid = { id: 50, what: 'gun', target: gun.id, of: 1, gun: { ...gun }, area: { a: at, b: at, depthM: RAID.areaM }, facing: 0, way: [{ x: 2600, z: 1500 }, at], turn: 0 };
+      const now = (): number | undefined => { m.by[r.id] = { now: structuredClone(raid) }; onIt(r, raid); return look(m)[0].raid?.id; };
+      body(0, 'infantry', { x: 3000, z: 1500 }, 1); // (100 m off: the place within its sight, a gun in the wood not)
+      second();
+      expect(now()).toBe(50);
+      gun.hp = 0;
+      world.removeDead();
+      expect(now()).toBe(50);
+      body(0, 'infantry', { x: 3090, z: 1500 }, 1);
+      second();
+      expect(now()).not.toBe(50);
+    });
+
+    it('a fast group of wrecks is no raiding group', () => {
+      const [g] = more(1);
+      const hurt = (share: number): boolean => { for (const id of g.members) { const u = world.unitAlive(id)!; u.hp = u.def.maxHp * share; } return canRaid(world, g); };
+      expect([hurt(1), hurt(0.75), hurt(0.5)]).toEqual([true, true, false]);
     });
 
     it('the player sets a number, or hands it back; the recall is the same for all', () => {

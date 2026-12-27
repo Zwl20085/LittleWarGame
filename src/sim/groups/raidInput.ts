@@ -113,8 +113,9 @@ export interface Raid {
   /** A road: his places fed over it (numbers of objectives); his known men before our line who are fed over it, in mean groups. */
   fed?: number[];
   front?: number;
-  /** A gun: whose it is. */
+  /** A gun: whose it is, and the gun as it was when the raid was chosen: whoever looks at its place would see one like it. */
   of?: number;
+  gun?: Unit;
   /** His trucks hit there. */
   hit?: Record<number, true>;
   /** Seconds spent at the track. */
@@ -395,8 +396,8 @@ function howMany(world: World, f: Faction, m: RaidMemory, groups: readonly Battl
 /** What a raiding group is worth that has just enough to set out with. */
 const raidersWorth = (world: World): number => { const d = world.data.units.get(GROUPS.raiderTypes[0]); return d ? Math.ceil(coreFull('raiders') * FORCE.refitTo) * (d.costP + d.costM) : 0; };
 
-/** Enough light tanks in one fast group to set out with. */
-export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'armour' && g.members.filter((id) => GROUPS.raiderTypes.includes(world.unitAlive(id)?.def.id ?? '')).length >= coreFull('raiders') * FORCE.refitTo;
+/** Enough light tanks in one fast group to set out with, by what is left of each: a raiding group is fit by its strength, and one made of wrecks went to the workshops at once. */
+export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'armour' && g.members.reduce((n, id) => { const u = world.unitAlive(id); return n + (u && GROUPS.raiderTypes.includes(u.def.id) ? u.hp / u.def.maxHp : 0); }, 0) >= coreFull('raiders') * FORCE.refitTo;
 
 /** The guard at `p`, in worth: not what is hunted there. */
 function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2): number {
@@ -406,13 +407,16 @@ function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2
   return Math.max(0, v);
 }
 
+const gunOf = (u: Unit | undefined): { of?: number; gun?: Unit } => (u ? { of: u.owner, gun: { ...u } } : {});
+
 /** Nothing is left to do about the gun of raid `o`: its side is no enemy any more, it is known somewhere else, or its place is in sight and it is not there. (Killed out of sight it is not known to be gone.) */
 function gunGone(world: World, f: Faction, o: Raid, at: V2): boolean {
   const u = world.unitAlive(o.target);
   const of = u?.owner ?? o.of;
   if (of !== undefined && (!world.isHostile(f.id, of) || spares(world, f.id, of) || !world.factions[of]?.alive)) return true;
   if (u && world.knows(f.id, u)) return dist(u.pos, at) > RAID.areaM;
-  return world.config.infoMode === 'open' || (u ? wouldSee(world, f.id, u, at) : pointSeen(world, f.id, at));
+  // (asked of the gun as it was, not of `u`: that there is none, or that it has just fired, is what we do not know)
+  return world.config.infoMode === 'open' || (o.gun ? wouldSee(world, f.id, o.gun, at) : pointSeen(world, f.id, at));
 }
 
 function raidersDuty(world: World, f: Faction, mem: RaidMemory, g: BattleGroup, line: readonly Stretch[], worth: (g: BattleGroup) => number, mean: number, turn: { free: boolean }, tooMany: boolean, post?: V2): RaidOrder | null {
@@ -534,7 +538,7 @@ function choose(world: World, f: Faction, mem: RaidMemory, m: RaidState, g: Batt
     const r = t.road;
     const h = RAID.roadM / 2;
     const from = way[Math.max(0, way.length - 2)];
-    return { id: mem.seq++, what: t.what, target: t.target, way, turn: 0, ...(t.what === 'gun' ? { of: world.units.get(t.target)?.owner } : {}), ...(r ? { fed: r.fed, front: r.front, facing: r.facing, area: { a: { x: r.pos.x - r.dir.x * h, z: r.pos.z - r.dir.z * h }, b: { x: r.pos.x + r.dir.x * h, z: r.pos.z + r.dir.z * h }, depthM: RAID.areaM } } : { facing: Math.atan2(t.pos.z - from.z, t.pos.x - from.x), area: place(t.pos) }) };
+    return { id: mem.seq++, what: t.what, target: t.target, way, turn: 0, ...(t.what === 'gun' ? gunOf(world.units.get(t.target)) : {}), ...(r ? { fed: r.fed, front: r.front, facing: r.facing, area: { a: { x: r.pos.x - r.dir.x * h, z: r.pos.z - r.dir.z * h }, b: { x: r.pos.x + r.dir.x * h, z: r.pos.z + r.dir.z * h }, depthM: RAID.areaM } } : { facing: Math.atan2(t.pos.z - from.z, t.pos.x - from.x), area: place(t.pos) }) };
   };
   const seen = targets(world, f, mem, weight, beyond);
   // (the raiders are a group: they go for a place, or for as many men as they are)
