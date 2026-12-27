@@ -395,9 +395,11 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     return;
   }
   // 5.1 halt to fire (fireHalt.ts): a squad with a target stands, its route kept; standing is not being stuck.
+  // (nor is having stood without an order: the clock of a gun that held its post for a minute ran on, and its next order was dropped at the
+  // first step, 6.1 soak. With an order in hand and no route, planned again and again to the same place, the clock runs on.)
   if (!wantsMove || u.fireHalt) {
     u.movedAt = world.time;
-    if (wantsMove) u.progressAt = world.time;
+    if (wantsMove || !u.dest) u.progressAt = world.time;
     faceStopped(u, dt);
     if (endOfTick && (world.tick + u.id) % (world.aliveUnits.length > 1000 ? 14 : 6) === 0) separate(world, u, 1.8);
     return;
