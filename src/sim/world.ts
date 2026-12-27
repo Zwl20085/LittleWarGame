@@ -131,7 +131,7 @@ export class World {
     this.tickHz = data.rules.simulation.tick_hz;
     this.dt = 1 / this.tickHz;
     this.map = of ? of.map : config.mapId === 'generated'
-      ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium' })
+      ? generateMap({ seed: config.seed, factions: config.factions, size: config.mapSize ?? 'medium', land: config.land })
       : MAPS[config.mapId]();
     this.terrain = of ? of.terrain : new Terrain(this.map);
     this.spatial.setBounds(this.terrain.width, this.terrain.depth);

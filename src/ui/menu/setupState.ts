@@ -4,6 +4,7 @@
  */
 import type { Difficulty, InfoMode, MatchConfig } from '../../sim/types';
 import { TEMPLATE_SETS } from '../../data/templateRules';
+import type { MapLand } from '../../sim/mapgen';
 import type { TemplateChoice } from '../../sim/template';
 
 const STORE_KEY = 'lwg.setup';
@@ -12,6 +13,7 @@ export type MapSize = NonNullable<MatchConfig['mapSize']>;
 
 export interface SetupState {
   readonly mapSize: MapSize;
+  readonly land: MapLand;
   readonly factions: number;
   readonly teams: 'ffa' | '2v2';
   readonly difficulty: Difficulty;
@@ -32,7 +34,7 @@ export const SLOT_ROMAN: readonly string[] = ['I', 'II', 'III', 'IV'];
 export const randomSeed = (): number => Math.floor(Math.random() * 1e6);
 
 export function defaultState(): SetupState {
-  return { mapSize: 'medium', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, pacts: true, templates: ALL_RANDOM };
+  return { mapSize: 'medium', land: 'plains', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, pacts: true, templates: ALL_RANDOM };
 }
 
 /** Validates a stored setup field by field; anything unknown falls back to the default. */
@@ -43,6 +45,7 @@ export function parseState(raw: string | null, def: SetupState = defaultState())
     return {
       ...def,
       mapSize: v.mapSize === 'large' ? 'large' : 'medium',
+      land: v.land === 'mountains' ? 'mountains' : 'plains',
       factions: Math.min(4, Math.max(2, Number(v.factions) || 4)),
       teams: v.teams === '2v2' ? '2v2' : 'ffa',
       difficulty: v.difficulty === 'easy' || v.difficulty === 'hard' ? v.difficulty : 'normal',
@@ -75,12 +78,12 @@ export function saveState(s: SetupState): void {
 export function toConfig(s: SetupState): MatchConfig {
   const factions = s.factions;
   const templates = Array.from({ length: factions }, (_, i): TemplateChoice => s.templates[i] ?? 'random');
-  return { mapId: 'generated', mapSize: s.mapSize, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, pacts: s.pacts, templates };
+  return { mapId: 'generated', mapSize: s.mapSize, land: s.land, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, pacts: s.pacts, templates };
 }
 
 /** Quick battle (V22_SPEC §6): fought under fog of war on a fresh generated map. */
 export function quickConfig(s: SetupState): MatchConfig {
-  return toConfig({ ...s, mapSize: 'medium', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), templates: ALL_RANDOM });
+  return toConfig({ ...s, mapSize: 'medium', land: 'plains', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), templates: ALL_RANDOM });
 }
 
 /** Spectate: all-AI on a fresh generated map, everything visible. */

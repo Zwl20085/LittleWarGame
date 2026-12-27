@@ -165,7 +165,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
   max-height: calc(100% - 96px * var(--ui) - var(--bottom-h, 150px)); overflow: hidden;
 }
 .left > * { pointer-events: auto; flex: none; }
-.left > .eventlog { flex: 1 1 0; min-height: 0; overflow: hidden; }
 
 /* Supreme-HQ orders card: stencilled head, the order target and the stamped order palette. */
 .hq-card { padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 3px; position: relative; }
@@ -247,7 +246,21 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .mode-hint.order { border-color: var(--oc); border-left: 5px solid var(--oc); font-family: var(--font-title); letter-spacing: 0.02em; transform: translate(-50%, -200px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .sel-cmd { font-family: var(--font-stencil); font-weight: 800; letter-spacing: 0.06em; color: var(--brass); font-size: var(--fs-s); margin-top: 2px; }
 @keyframes alert-pulse { 0%, 100% { background: rgba(166, 63, 54, 0.1); } 50% { background: rgba(166, 63, 54, 0.26); } }
-.eventlog { display: flex; flex-direction: column; gap: 3px; pointer-events: none !important; }
+/* The wire (ui/wirePanel.ts): between the dossier and the tools above the minimap, the newest line at the bottom; the map can be clicked between the lines. */
+.wire { position: absolute; right: 14px; top: calc(86px * var(--ui) + var(--dossier-h, 0px)); bottom: calc(var(--mini-h, 330px) + 26px + 72px * var(--ui)); width: calc(284px * var(--ui)); display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; overflow: hidden; pointer-events: none !important; }
+.wire.beside { top: calc(86px * var(--ui)); right: calc(310px * var(--ui)); }
+.wire > * { flex: none; pointer-events: none; transition: opacity 0.6s; }
+.wire .go { pointer-events: auto; cursor: pointer; }
+.wire .go:hover { color: var(--ink); text-decoration: underline; }
+.wire > .out .go { pointer-events: none; }
+.wire > .out { opacity: 0; }
+.wire > .ev { animation-name: wire-in; }
+.tg { padding: 3px 9px 4px; background: rgba(240, 231, 210, 0.86); border-right: 3px solid var(--olive); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font-size: var(--fs-m); line-height: 1.38; animation: wire-in 260ms var(--ease); }
+.tg.grave { border-right-color: var(--danger); }
+.tg.glad { border-right-color: var(--brass); }
+.tg-from { display: flex; justify-content: space-between; gap: 8px; font-size: calc(10.5px * var(--ui)); color: var(--ink-muted); white-space: nowrap; }
+.tg-from > :first-child { overflow: hidden; text-overflow: ellipsis; }
+@keyframes wire-in { from { opacity: 0; transform: translateX(40px); } }
 .ev { background: rgba(240, 231, 210, 0.92); border-left: 3px solid var(--border); padding: 2px 8px; font-size: var(--fs-s); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); animation: slidein var(--t-panel) var(--ease); }
 .ev.warn { border-left-color: var(--brass); }
 .ev.alert { border-left-color: var(--danger); background: rgba(246, 222, 205, 0.96); font-weight: 600; }

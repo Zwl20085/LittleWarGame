@@ -23,14 +23,17 @@ export interface Settings {
   readonly unitCountersMid: boolean;
   /** 6.0: ambient occlusion (soft contact shading; high and medium tiers; on by default). */
   readonly ambientOcclusion: boolean;
+  /** How often the troops wire home (ui/wirePanel.ts); off: only the HQ's event log is shown there. */
+  readonly telegrams: 'off' | 'few' | 'normal' | 'many';
 }
 
 const KEY = 'lwg.settings';
 /** Earlier music defaults (5.1.0, first 5.1.1 build): too loud over the battle. */
 const OLD_VOL_MUSIC: readonly unknown[] = [0.55, 0.4];
-export const SETTINGS_DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.3, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false, ambientOcclusion: true };
+export const SETTINGS_DEFAULTS: Settings = { uiScale: 1, smoke: 1, shake: true, volMaster: 0.8, volMusic: 0.3, volSfx: 0.8, muted: false, quality: 'auto', checkUpdates: true, dayCycle: true, depthOfField: true, unitCountersMid: false, ambientOcclusion: true, telegrams: 'normal' };
 const DEFAULTS = SETTINGS_DEFAULTS;
 const QUALITIES: readonly Settings['quality'][] = ['auto', 'high', 'medium', 'low'];
+export const TELEGRAM_RATES: readonly Settings['telegrams'][] = ['off', 'few', 'normal', 'many'];
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const vol = (v: unknown, d: number): number => (Number.isFinite(Number(v ?? d)) ? clamp(Number(v ?? d), 0, 1) : d);
@@ -58,6 +61,7 @@ function load(): Settings {
       depthOfField: typeof v.depthOfField === 'boolean' ? v.depthOfField : DEFAULTS.depthOfField,
       unitCountersMid: typeof v.unitCountersMid === 'boolean' ? v.unitCountersMid : DEFAULTS.unitCountersMid,
       ambientOcclusion: typeof v.ambientOcclusion === 'boolean' ? v.ambientOcclusion : DEFAULTS.ambientOcclusion,
+      telegrams: TELEGRAM_RATES.includes(v.telegrams as Settings['telegrams']) ? (v.telegrams as Settings['telegrams']) : DEFAULTS.telegrams,
       quality: QUALITIES.includes(v.quality as Settings['quality']) ? (v.quality as Settings['quality']) : DEFAULTS.quality,
     };
   } catch {
