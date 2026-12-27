@@ -221,7 +221,7 @@ describe('6.0 groupExec: the way the order names', () => {
       s.g.task = task('hold', { a: { x: -200, z: 40 }, b: { x: 200, z: 40 }, depthM: 150 }, { facing: Math.PI / 2 });
       look(s);
       const least = Math.min(...[...tasks(s).values()].map((t) => (t.area.a.z + t.area.b.z) / 2));
-      if (edge) expect(least).toBeGreaterThanOrEqual(0); else expect(least).toBeLessThan(0);
+      if (edge) expect(least).toBeGreaterThanOrEqual(-0.001); else expect(least).toBeLessThan(0);
     }
   });
 

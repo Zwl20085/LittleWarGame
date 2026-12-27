@@ -510,13 +510,15 @@ function legDir(task: GroupTask, x: GroupExec): number {
 /**
  * An area whose middle lies where nobody can gather round it is moved, as it is, to the nearest ground where one can (`view.ground`; as the assembly is): before
  * a ground at the map's edge a base, or the reserve's place behind a line that runs along it, lay beyond the map, and no crew ever came to its seat.
- * `farM`: it stays where it is when the middle is no farther off than this.
+ * `farM`: so far off its middle may lie.
  */
 function laid(view: ExecView, area: Area, farM = 0): Area {
   const c = mid(area);
   const on = view.ground?.(c) ?? c;
-  if (dist(on, c) <= farM) return area;
-  const by = (p: V2): V2 => ({ x: p.x + on.x - c.x, z: p.z + on.z - c.z });
+  const d = dist(on, c);
+  if (d <= farM) return area;
+  const k = 1 - farM / d; // (as far as that and no farther: a line that wavers at the edge sends nobody a whole step to and fro)
+  const by = (p: V2): V2 => ({ x: p.x + (on.x - c.x) * k, z: p.z + (on.z - c.z) * k });
   return { ...area, a: by(area.a), b: by(area.b) };
 }
 
@@ -1023,7 +1025,7 @@ export function execGroup(view: ExecView, group: BattleGroup): void {
   const told = EXEC_RULES.baseStands && baseMs.length > 0 && baseMs.every((m) => m.set !== undefined);
   // (a weapon driven to ground has given up for this: the attack is not held for it)
   const stands = (m: Member): boolean => m.set === true || m.stuck;
-  const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3); };
+  const seatOf = (m: Member): Area => { const st = x!.seats[m.id]; return laid(view, laneArea(x!.baseOld && st.lane % 2 === 1 ? x!.baseOld : x!.base!, task.facing, st.lane, st.of, 0, GROUP_EXEC.areaMinM, 3), GROUP_EXEC.areaMaxM); }; // (as issue() orders it)
   const ahead = x.phase === 'gather' && basesFirst(task) && told && !!view.lookout;
   if (x.phase === 'assault' || ahead) for (const m of baseMs) if (m.reach === true && !x.acted?.[m.id]) (x.acted ??= {})[m.id] = true;
   // BY REACH: it stands and reaches a known enemy, or stands on its seat of the strip, or has given up.
