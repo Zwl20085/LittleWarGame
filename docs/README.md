@@ -13,6 +13,7 @@ you found wrong; do not check the others.
 | What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |
 | How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
 | Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
+| The sea (6.2, a draft, nothing built): ports, supply ships, warships | [NAVAL_DESIGN.md](./NAVAL_DESIGN.md) (Chinese) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
 | Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
