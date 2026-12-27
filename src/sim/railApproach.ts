@@ -183,8 +183,7 @@ function bankChord(routed: readonly V2[], arc: readonly number[], rivers: readon
 /** Why a chord cannot be laid (a blocked sample, a bend at the crossing, too oblique, rivers crossed other than once, water met more than once), or null. */
 function chordBlocked(ch: Chord, ctx: ApproachCtx): string | null {
   const key = `${ctx.throughTown ? 't' : ''}${ch.p.x},${ch.p.z},${ch.q.x},${ch.q.z},${ch.hit.c.x},${ch.hit.c.z}`;
-  const known = ctx.verdicts?.get(key);
-  if (known !== undefined) return known;
+  if (ctx.verdicts?.has(key)) return ctx.verdicts.get(key) ?? null;
   const why = chordFault(ch, ctx);
   ctx.verdicts?.set(key, why);
   return why;

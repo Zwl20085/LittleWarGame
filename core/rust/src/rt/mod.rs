@@ -98,3 +98,17 @@ pub fn each_num<T: Num>(a: Tarr<T>) -> impl Iterator<Item = f64> {
 pub fn count<T: Val>(n: f64, mut f: impl FnMut(Option<()>, f64) -> T) -> Arr<T> {
     Arr::of((0..n as usize).map(|i| f(None, i as f64)).collect())
 }
+
+/// Prints a line in the host, for looking for a difference.
+pub fn say(t: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        #[link(wasm_import_module = "m")]
+        extern "C" {
+            fn say(p: *const u8, n: usize);
+        }
+        unsafe { say(t.as_ptr(), t.len()) }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    println!("{t}");
+}

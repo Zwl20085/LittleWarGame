@@ -8,7 +8,8 @@ export class Core {
     const { sin, cos, tan, asin, acos, atan, atan2, exp, log, pow } = Math;
     let x!: Core['x'];
     const fail = (p: number, n: number): void => { throw new Error(new TextDecoder().decode(new Uint8Array(x.memory.buffer, p >>> 0, n))); };
-    const w = await WebAssembly.instantiate(readFileSync(file), { m: { sin, cos, tan, asin, acos, atan, atan2, exp, log, pow, now: () => performance.now(), fail } });
+    const say = (p: number, n: number): void => console.log(new TextDecoder().decode(new Uint8Array(x.memory.buffer, p >>> 0, n)));
+    const w = await WebAssembly.instantiate(readFileSync(file), { m: { sin, cos, tan, asin, acos, atan, atan2, exp, log, pow, now: () => performance.now(), fail, say } });
     x = w.instance.exports as unknown as Core['x'];
     x.init();
     return new Core(x);

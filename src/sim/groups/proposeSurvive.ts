@@ -41,7 +41,7 @@ const rout: Proposer = {
   propose: ({ world, u }) => {
     if (!u.routing) return null;
     const a = asked(u, () => (runAway(world, u, world.hqPos(u.owner)), true))!;
-    return { to: a.to, status: 'status.routing', worth: 2, endsOn: ['arrived', 'blocked', 'shelled', 'jobDone'], targetId: null };
+    return { to: a.to, status: 'status.routing', worth: 2, endsOn: ['arrived', 'blocked', 'shelled', 'jobDone'], holdsFire: true };
   },
   over: ({ u }) => !u.routing,
 };
@@ -100,9 +100,9 @@ const retire: Proposer = {
     if (u.fixed || c.housed || (going || sent ? mended(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
     // (on its way it goes on; arrived, or mending, it stays while the place is safe)
-    const to = going ? c.act!.p.to : undefined;
+    const to = going ? c.act!.p.to : null;
     if (to && !goalLost(u, to, 1) && dist(u.pos, to) > ARRIVED_M) return want(to, 'status.retreat', 9, []);
-    if (to !== undefined && safeAt(c, u.pos)) return want(null, 'status.recovering', 9, []);
+    if (going && safeAt(c, u.pos)) return want(null, 'status.recovering', 9, []);
     const rear = mendsAt(c);
     if (rear && dist(u.pos, rear) < dist(u.pos, hq)) return dist(u.pos, rear) <= ARRIVED_M ? want(null, 'status.recovering', 9, []) : want(rear, 'status.retreat', 9, []);
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m || nearRepairPoint(world, u)) return want(null, 'status.recovering', 9, []);
@@ -195,7 +195,7 @@ const beatenZone: Proposer = {
     if (c.u.def.kind === 'crew') {
       if (isCrew(c.u) && keepsFiring(c.world, c.u)) return null;
       const p = displacement(c.world, c.u, c.threat);
-      return p && { ...want(p, 'status.displacing', 6), targetId: null };
+      return p && { ...want(p, 'status.displacing', 6), holdsFire: true };
     }
     const a = asked(c.u, () => disperse(c.world, c.u, c.threat));
     return a && want(a.to, a.status, 6);
@@ -210,7 +210,7 @@ const tank: Proposer = {
     if (!t || !mayRun(c) || c.u.def.kind !== 'infantry' || mayHunt(c)) return null;
     if (facesTank(c.u, c.sn.tankD)) {
       if (rocketTarget(c.world, c.u)) return null;
-      return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], targetId: null } : null;
+      return inAmbush(c.world, c.u, t, c.sn.underFire) ? { to: null, status: 'status.holdFire', worth: 5, endsOn: ['jobDone', 'taskChanged', 'shelled', 'broken'], holdsFire: true } : null;
     }
     const a = asked(c.u, () => avoidTank(c.world, c.u, c.sn, c.inside, inHand(groupOf(c.world, c.u), c.u, t.id), c.inside ? c.u.pos : null));
     return a && want(a.to, a.status, 5, ['arrived', 'blocked', 'broken', 'jobDone', 'taskChanged']);

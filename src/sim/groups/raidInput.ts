@@ -372,8 +372,8 @@ function roads(world: World, f: Faction, mean: number, line: readonly Stretch[],
       for (let i = 1; i + 1 < r.path.length; i++) {
         const p = r.path[i];
         const key = Math.round(p.x / 4) * 65536 + Math.round(p.z / 4);
-        let c = at.get(key);
-        if (c === undefined) {
+        let c = at.get(key) ?? null;
+        if (!at.has(key)) {
           const q = r.path[i - 1];
           const d = Math.max(1, dist(p, q));
           c = inReach(p) && dist(hq, p) >= RAID.guardR && world.objectives.every((x) => x.owner === f.id || dist(x.pos, p) >= RAID.placeM)

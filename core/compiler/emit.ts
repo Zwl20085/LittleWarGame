@@ -986,6 +986,13 @@ export class Fn {
     return null;
   }
 
+  /** `a ?? list[k] ?? b`: the middle one may be missing. */
+  private leads(e: ts.Expression): boolean {
+    let n: ts.Node = e;
+    while (ts.isParenthesizedExpression(n.parent)) n = n.parent;
+    const p = n.parent;
+    return ts.isBinaryExpression(p) && p.left === n && p.operatorToken.kind === K.QuestionQuestionToken;
+  }
   /** The right side of `&&` and `||`, which may be an element that is not there. */
   private arm(e: ts.Expression, want?: T): R {
     if (!this.mayMiss(e)) return this.ex(e, want);
@@ -1029,10 +1036,16 @@ export class Fn {
         if (a.t.k === 'nul') return this.ex(e.right, want);
         if (a.t.k !== 'opt') return a;
         const er = strip(e.right); const b = this.exRaw(e.right, this.mayMiss(e.right), ts.isArrayLiteralExpression(er) && !er.elements.length ? a.t.t : want ?? (this.nullable(er) ? opt(a.t.t) : a.t.t));
-        const t = want && want.k !== 'any' ? want : this.ty.join(a.t.t, this.nullable(e.right) ? b.t : bare(b.t), `${this.at(e)} ??`);
+        const t = want && want.k !== 'any' ? want : this.ty.join(a.t.t, this.nullable(e.right) || (b.t.k === 'opt' && this.leads(e)) ? b.t : bare(b.t), `${this.at(e)} ??`);
         return { c: `(match ${a.c} { Some(x_) => ${this.fit({ c: 'x_', t: a.t.t }, t)}, None => ${this.fit(b, t)} })`, t };
       }
       case K.EqualsEqualsEqualsToken: case K.EqualsEqualsToken: case K.ExclamationEqualsEqualsToken: case K.ExclamationEqualsToken: {
+        if (o === K.EqualsEqualsEqualsToken || o === K.ExclamationEqualsEqualsToken) {
+          const x = isNul(e.left) ? e.right : isNul(e.right) ? e.left : null;
+          const has = (f: ts.TypeFlags): boolean => { const t = this.c.getTypeAtLocation(x!); return !!(t.flags & f) || (t.isUnion() && t.types.some((y) => y.flags & f)); };
+          // (both are None here: ask `.has(key)`, or give the two meanings two names)
+          if (x && has(ts.TypeFlags.Null) && has(ts.TypeFlags.Undefined)) this.g.err(e, 'null and undefined told apart');
+        }
         const a = this.exRaw(e.left, true), b = this.exRaw(e.right, true);
         // (an element that is no element equals nothing: Option against a plain value)
         const q = this.eq(a, b);
