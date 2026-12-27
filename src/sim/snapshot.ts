@@ -145,6 +145,18 @@ const FACTION_EVERY = 4;
 /** Works (hp, build progress) are cloned every other snapshot: 70–100 records late in a war. */
 const FORT_EVERY = 2;
 
+/**
+ * A faction's record as the main thread reads it. What only the command itself reads stays in the worker: where every known enemy was last
+ * seen, the plan's ledger of them and its races. That was over half of the record, copied and unpacked on both threads several times a second.
+ */
+function factionRecord(f: Faction): Faction {
+  const out = { ...f };
+  const board = f.command.defence;
+  if (board?.known) out.command = { ...f.command, defence: { ...board, known: undefined } };
+  if (f.forcePlan) out.forcePlan = { ...f.forcePlan, enemyAt: undefined, raceBody: undefined };
+  return out;
+}
+
 export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number, whole = false): Snapshot {
   const fog = match.world.config.infoMode === 'fog';
   cur.sent++;
@@ -219,7 +231,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     orders,
     // Faction records (economy, orders, groups) feed the HUD, which refreshes at 5 Hz: sending
     // them with every snapshot (up to 60 Hz) is wasted cloning on both threads.
-    factions: slow ? w.factions.map((f) => ({ ...f })) : null,
+    factions: slow ? w.factions.map(factionRecord) : null,
     pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
