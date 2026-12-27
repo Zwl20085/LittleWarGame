@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LOD_HYSTERESIS, newLodView, pickLod, ppmAt, setLodView } from '../src/render/units/lod';
 import { assetsByUnit, ManifestError, MANIFEST_VERSION, parseAsset, parseIndex, unitArtEnabled } from '../src/render/units/manifest';
+import { loadGameData } from '../src/data';
 import { soldierJson, tankJson } from './fixtures/unitAssets';
 
 describe('unit asset manifest', () => {
@@ -59,6 +61,12 @@ describe('unit asset manifest', () => {
     expect(m.get('motor_inf')).toBe(s);
     expect(m.get('heavy_tank')).toBeUndefined();
     expect(assetsByUnit([]).size).toBe(0);
+  });
+
+  it('every unit type that takes the field has a shipped model (6.1: the anti-aircraft gun was drawn as a crew without a gun)', () => {
+    const read = (f: string): unknown => JSON.parse(readFileSync(`public/assets/units/${f}.json`, 'utf8'));
+    const m = assetsByUnit(parseIndex(read('manifest')).assets.map((id) => parseAsset(read(id))));
+    for (const id of [...loadGameData().units.keys()]) if (id !== 'train') expect(m.has(id), id).toBe(true); // (trains: assets/trains)
   });
 
   it('honours ?units=old', () => {

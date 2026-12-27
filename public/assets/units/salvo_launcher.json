@@ -1,0 +1,69 @@
+{
+ "kind": "tank",
+ "id": "salvo_launcher",
+ "units": [
+  "salvo_launcher"
+ ],
+ "glb": "salvo_launcher.glb",
+ "albedo": "salvo_launcher.webp",
+ "normal": "salvo_launcher_n.webp",
+ "orm": "salvo_launcher_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  7.0,
+  2.2
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   0.0
+  ],
+  "gunPivot": [
+   -0.35,
+   1.25
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.7,
+  "recoil": 0.12,
+  "trail": [
+   -0.45,
+   0.3,
+   0.45
+  ],
+  "muzzle": [
+   -0.5945070246881435,
+   1.69756710656409,
+   0.5,
+   1.45
+  ]
+ },
+ "wreck": {
+  "glb": "salvo_launcher_wreck.glb",
+  "albedo": "salvo_launcher_wreck.webp",
+  "normal": "salvo_launcher_wreck_n.webp",
+  "orm": "salvo_launcher_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "salvo_launcher": [
+   3600,
+   1080,
+   360
+  ],
+  "salvo_launcher_wreck": [
+   3424,
+   1027,
+   342
+  ]
+ }
+}

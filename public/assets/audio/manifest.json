@@ -475,6 +475,43 @@
     }
    ]
   },
+  "salvoLaunch": {
+   "family": "artillery",
+   "gain": 1,
+   "loop": false,
+   "takes": [
+    {
+     "file": "sfx/salvoLaunch_0.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S037"
+    },
+    {
+     "file": "sfx/salvoLaunch_1.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S037"
+    },
+    {
+     "file": "sfx/salvoLaunch_2.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S037"
+    },
+    {
+     "file": "sfx/salvoLaunch_3.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S037"
+    },
+    {
+     "file": "sfx/salvoLaunch_4.ogg",
+     "gain": 1,
+     "perspective": "any",
+     "source": "S094"
+    }
+   ]
+  },
   "howReport": {
    "family": "artillery",
    "gain": 1,

@@ -250,7 +250,7 @@ const seatsOf = (x: GroupExec): [number, Seat][] => Object.keys(x.seats).map((k)
 // ---------------------------------------------------------------- geometry
 
 const KIND: Readonly<Record<string, Kind>> = {
-  infantry: 'squad', recon: 'squad', motor_inf: 'squad', engineer: 'engineer', mg: 'mg', at_gun: 'at', mortar: 'indirect', howitzer: 'indirect',
+  infantry: 'squad', recon: 'squad', motor_inf: 'squad', engineer: 'engineer', mg: 'mg', at_gun: 'at', mortar: 'indirect', howitzer: 'indirect', salvo_launcher: 'indirect',
   light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank',
   aa_gun: 'tail', // (over the guns and the reserve: that is what aircraft go for)
 };

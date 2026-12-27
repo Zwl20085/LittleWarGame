@@ -290,6 +290,8 @@ export interface PlanInput {
   /** What the side's raiding group does (raidInput.ts): its own duty, in none of the plan's counts. Escorts for our raided roads: filled last, from what the economy of force leaves over. */
   raiders?: readonly import('./raidInput').RaidOrder[];
   escorts?: readonly import('./raidInput').EscortOffer[];
+  /** Where each rocket battery is to stand (salvoPlan.ts). */
+  salvos?: Readonly<Record<number, import('./salvoPlan').Battery>>;
   /** The doctrine: x ratio / minRatio, x reserveShare (doctrineInput.planStyle; absent: 1). */
   style?: { ratio: number; reserve: number };
   /** How wide a group attacks (m): the lanes it can fill, two squads deep (the executor's measure). Default 200. */
@@ -451,6 +453,13 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       const at = o?.home?.at ?? g.centre;
       keyed.push(o?.raid ? [g, `raid:${o.raid.id}`, need({ key: '', kind: 'raid', area: o.raid.area, facing: o.raid.facing, axis: o.raid.way, again: o.raid.turn, level: 1, why: 'plan.raid' })]
         : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: o?.home?.mendM ?? 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
+      continue;
+    }
+    if (g.kind === 'salvo') {
+      // A ROCKET BATTERY stands where its own plan puts it (salvoPlan.ts).
+      const s = inp.salvos?.[g.id];
+      const at = s?.spot ?? g.centre;
+      keyed.push([g, `salvo:${s?.spotId ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: 60 }, facing: s?.facing ?? 0, level: 1, why: 'plan.salvo' })]);
       continue;
     }
     free.push(g);

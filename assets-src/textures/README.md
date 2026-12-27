@@ -8,6 +8,8 @@ any copy that fails to load, use the original image. `?tex=img` forces the image
 
 ## Encoder
 
+On Linux: the release's Linux x86_64 archive, `bin/ktx` behind a small script at `tools/ktx/4.4.2/bin/ktx.exe`.
+
 KTX-Software v4.4.2 (Khronos Group), Windows x64, unpacked (not installed) into `tools/ktx/4.4.2/`
 (git-ignored):
 

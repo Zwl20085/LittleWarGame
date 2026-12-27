@@ -200,6 +200,8 @@ Every raw download, where it came from and under which licence (licence checked 
 | `v5/GOLD_TAPE_19_20_Bells_Buzzers/G20-17-Ship's Bell.flac` | https://archive.org/download/GOLD_TAPE_19_20_Bells_Buzzers/G20-17-Ship's%20Bell.flac | USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org) | CC0 1.0 (item metadata licenseurl) | https://archive.org/details/GOLD_TAPE_19_20_Bells_Buzzers | 2026-12-23 |
 | `v5/SSE_Library_ALARMS/BELL/ALRMBell_Old style fire alarm bell; hand cranked_CS_USC.flac` | https://archive.org/download/SSE_Library_ALARMS/BELL/ALRMBell_Old%20style%20fire%20alarm%20bell%3B%20hand%20cranked_CS_USC.flac | USC Cinema / Sunset Editorial sound effects collection (digitised by archive.org) | CC0 1.0 (item metadata licenseurl) | https://archive.org/details/SSE_Library_ALARMS | 2026-12-23 |
 
+`salvoLaunch` (6.1, rocket artillery) is made by `tools/make-salvo.sh` of shipped takes: S037 and S094 (shell arrivals, played backwards and slowed) and S012, S117 (mortar), all CC0.
+
 ## Downloaded but not shipped
 
 - `opengameart/trampent.mp3`: Dropped from the shipped music after 5.1.0 (raw kept): a short game track (73 to 228 s); the owner heard its motif repeat.

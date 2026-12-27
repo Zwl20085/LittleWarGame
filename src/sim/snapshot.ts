@@ -1,3 +1,5 @@
+import { placeOwner } from './settlements';
+import { heavyAt } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
 import { knowsPlane, type Bomb, type Plane } from './air';
 import type { PactState } from './pactRules';
@@ -80,6 +82,8 @@ export interface Snapshot {
   readonly rubble: number[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
+  /** 6.1 loads of rockets per place (heavyAmmo.ts). */
+  readonly placeSalvo: Float32Array;
   readonly placeContestedSince: Float32Array;
   readonly econ: EconBuilding[];
   /** 3.0 economic zones (econZones.ts; render + zone panel). */
@@ -229,9 +233,11 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
+  const placeSalvo = new Float32Array(np);
   const placeContestedSince = new Float32Array(np);
   for (let i = 0; i < np; i++) {
     placeStock[i] = w.places[i].stock;
+    placeSalvo[i] = w.config.spectate || placeOwner(w, w.places[i]) === observer ? heavyAt(w.places[i], 'salvo') : 0; // (what he has made is not known)
     placeContestedSince[i] = w.places[i].contestedSince;
   }
   return {
@@ -251,6 +257,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     forts: sendForts ? w.forts : null,
     rubble,
     placeStock,
+    placeSalvo,
     placeContestedSince,
     econ: w.econ,
     // Review HIGH 2: in fog the observer gets only the zones it knows (fogview.ts).
@@ -370,6 +377,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
+    w.places[i].heavy = snap.placeSalvo[i] > 0 ? { salvo: snap.placeSalvo[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
   }
   replace(w.econ, snap.econ);

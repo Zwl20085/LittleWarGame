@@ -74,7 +74,7 @@ export interface StaffAsk {
   readonly planes: Plane[];
   readonly factions: readonly Partial<Faction>[];
   /** The side's own: its register, orders and what it knows. */
-  readonly own: Pick<Faction, 'groups' | 'directive' | 'stance'>;
+  readonly own: Pick<Faction, 'groups' | 'directive' | 'stance' | 'salvo'>;
   readonly sectors: readonly (readonly [number, SectorBoard | undefined])[];
   readonly defence: DefenceBoard | undefined;
   readonly m: PlanMemory;
@@ -238,7 +238,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
     lines: lines ? { ...(told.lines !== lines.length ? { all: lines } : {}), cut: Uint8Array.from(lines, (l) => (l.cut ? 1 : 0)), heldBy: Int8Array.from(lines, (l) => l.heldBy) } : null,
     econ: world.econ, econZones: world.econZones, planes: world.planes,
     factions: world.factions.map(factionRow),
-    own: { groups: f.groups, directive: f.directive, stance: f.stance },
+    own: { groups: f.groups, directive: f.directive, stance: f.stance, salvo: f.salvo },
     // (its own line, and those of its allies: forcePlanInput.planLine)
     sectors: world.factions.filter((e) => e === f || (!!members?.includes(f.id) && members.includes(e.id))).map((e): [number, SectorBoard | undefined] => [e.id, e.command.sectors]),
     defence: f.command.defence, m, prep, reports: infiltrationReports(f),

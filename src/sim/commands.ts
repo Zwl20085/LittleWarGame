@@ -15,7 +15,7 @@ import { applyCancelZone, applySetDirective } from './commands/directive';
 import { applyFocus, applyHoldRockets, applyHoldTow, applyUnitOrder } from './commands/units';
 import { applyBuildRoad, applyExtendRail, applyRepairRail } from './commands/transport';
 import { applyCancelResearch, applyResearch } from './commands/upgrades';
-import { applySetAutoCommand, applySetRaidGroups, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
+import { applySetAutoCommand, applySetRaidGroups, applySetSalvoGroups, applySetAutoEngineering, applySetAutoResearch } from './commands/auto';
 import { fail } from './commands/shared';
 import { applyPact } from './commands/pact';
 import { applyDrawn } from './commands/drawn';
@@ -52,6 +52,8 @@ export type Command =
   | { type: 'setAutoCommand'; on: boolean }
   /** 6.0: so many raiding groups; null: as many as the commander finds right. */
   | { type: 'setRaidGroups'; n: number | null }
+  /** The rocket batteries: how many are built (null: the commander decides). */
+  | { type: 'setSalvoGroups'; n: number | null }
   /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
   | { type: 'setAutoAir'; on: boolean }
   | { type: 'buyPlane'; kind: PlaneKind }
@@ -104,8 +106,9 @@ export type Command =
   /** Command priority (orderPriority.ts): the level of one of the player's own commands: an attack arrow (task id), a defence line (line id), a barrage (mission id), an engineer job (`kind` + id: a pontoon, a demolition, a repair, works), or his direct orders to `unitIds`. */
   | { type: 'setPriority'; target: 'arrow' | 'line' | 'barrage' | 'job' | 'unit'; id: number; level: Level; kind?: string; unitIds?: number[] }
   /** 6.0 stage E fire missions (fireMission.ts): a barrage on a line a - b, halfW m to each side (a = b: a circle), `rounds` a gun; cancel one; may the HQ open missions of its own? */
-  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number }
-  | { type: 'cancelBarrage'; missionId: number }
+  /** `arm` salvo: all the rockets of one battery (groups/salvoPlan.ts), else the howitzers. */
+  | { type: 'orderBarrage'; a: V2; b: V2; halfW: number; rounds?: number; arm?: 'salvo' }
+  | { type: 'cancelBarrage'; missionId: number; arm?: 'salvo' }
   | { type: 'setAutoArtillery'; on: boolean }
   /**
    * 6.0 stage C engineers (demolition.ts, pontoon.ts). Charges on bridge site `site` (`unitIds`: engineers to lay
@@ -197,6 +200,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAutoEngineering': return applySetAutoEngineering(f, c);
     case 'setAutoCommand': return applySetAutoCommand(f, c);
     case 'setRaidGroups': return applySetRaidGroups(f, c);
+    case 'setSalvoGroups': return applySetSalvoGroups(f, c);
     case 'setAutoAir':
     case 'buyPlane':
     case 'flyRecon':

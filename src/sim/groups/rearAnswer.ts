@@ -19,7 +19,7 @@ import { inArea } from './groupExec';
  */
 const STANDS: ReadonlySet<GroupTask['kind']> = new Set([...HOLDING, 'reserve']);
 /** (the raiders answer nothing: raiders.ts) */
-const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
+const free = (g: BattleGroup): boolean => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && g.kind !== 'salvo' && g.members.length > 0 && !g.task?.byPlayer && g.state !== 'spent' && g.state !== 'cut' && (g.task?.kind === 'reserve' || (g.state !== 'engaged' && g.state !== 'blocked'));
 
 const LINE: ReadonlySet<GroupTask['kind']> = new Set(['hold', 'screen']);
 const gap = (p: V2, a: Area): number => {
