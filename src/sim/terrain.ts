@@ -216,7 +216,7 @@ export class Terrain {
    * window around `from`, returning waypoints to the reachable cell closest to `to`.
    * Called only when a unit is actually blocked by a building (rare, ≈2 000 cells).
    */
-  detour(from: V2, to: V2, radius = 40, walk: Walk = ALWAYS): V2[] | null {
+  detour(from: V2, to: V2, radius = 40, walk: Walk = ALWAYS, tight = false): V2[] | null {
     const c = this.bcell;
     const R = Math.ceil(radius / c);
     const W = 2 * R + 1;
@@ -226,12 +226,12 @@ export class Terrain {
     prev.fill(-2, 0, W * W);
     const queue = Terrain.detourQueue.length >= W * W ? Terrain.detourQueue : (Terrain.detourQueue = new Int32Array(W * W));
     const free = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < this.bnx && j < this.bnz && this.bldH[j * this.bnx + i] === 0 && walk(i * c, j * c);
-    // Keep one cell of clearance from walls (relaxed right next to the start).
+    // Keep one cell of clearance from walls (relaxed right next to the start; `tight`: none, so a 2-4 m gap between houses is a way).
     const open = (li: number, lj: number): boolean => {
       const i = ci + li - R;
       const j = cj + lj - R;
       if (!free(i, j)) return false;
-      if (Math.abs(li - R) <= 1 && Math.abs(lj - R) <= 1) return true;
+      if (tight || (Math.abs(li - R) <= 1 && Math.abs(lj - R) <= 1)) return true;
       return free(i + 1, j) && free(i - 1, j) && free(i, j + 1) && free(i, j - 1);
     };
     const start = R * W + R;
@@ -276,7 +276,7 @@ export class Terrain {
     while (s < cells.length) {
       let far = s;
       for (let m = cells.length - 1; m > s; m--) {
-        if (this.wallFree(anchor, at(cells[m]), walk)) {
+        if (this.wallFree(anchor, at(cells[m]), walk, tight ? 0.2 : 0.8)) {
           far = m;
           break;
         }
