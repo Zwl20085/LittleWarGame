@@ -18,11 +18,24 @@
 ![Simulation](https://img.shields.io/badge/sim-deterministic%2020%20Hz-6b7a3a)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[What's new](#whats-new-in-51) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
+[What's new](#whats-new-in-60) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
 
 </div>
 
 ---
+
+## What's new in 6.0
+
+**6.0.0 — the front becomes real.**
+- **Battle groups under one force plan:** the old fronts are gone. Infantry, armour and artillery form battle groups with one task each, and a list on the left shows every group's task, state and reason. The HQ holds each stretch of a continuous line first and attacks with what is left.
+- **Operations you can follow:** breakthroughs, pincers that cut off one or two groups or a town, limited attacks, sieges and counter-attacks go toward a goal of the war leg by leg. They are drawn on the map and end when something happens, with the reason given.
+- **Take over whenever you like:** the war runs by itself. Give any group a task, draw an attack arrow, a defence line or a barrage, set the number of raiding groups, and hand it back when you are done.
+- **Guns fire only at what is seen,** in open and fog mode alike. Anti-tank guns are towed into position, rifle squads carry grenades and some of them a rocket launcher, and a tank hit in the side or rear pays for it.
+- **A supply network:** trucks prefer the roads, and an encircled force runs dry. Raiding groups of light tanks go for supply roads, guns, buildings and railways.
+- **Engineers change the map:** pontoon bridges, prepared demolitions, wire, breaches, and four levels of trench.
+- **Capitals with four ring roads,** suburbs and defences between them. Wide and fordable rivers with limited crossings.
+- **Pacts:** in wars of three or four sides the weaker sides may unite against the strongest. How often is strictly limited.
+- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (1.6× to 2.3× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
 
 ## What's new in 5.1
 
@@ -386,6 +399,8 @@ flowchart LR
 | Right click or <kbd>Esc</kbd> | Skip the optional click (the directive stands) |
 | **Force** on the HQ card | An offensive directive with a direction is binding: the HQ begins the operation there even at a bad ratio (shown as a warning) and does not call it off when the enemy reinforces; the capital's guard stays |
 | <kbd>1</kbd>–<kbd>8</kbd> or click a group in the list | Select a battle group; choose a task (hold, attack, support ...), then click its place on the map. The group is yours (★) until you press **Release** |
+| <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage; click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
+| Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
 | Fortified zones list on the HQ card | Progress of each permanent zone; Cancel stops the work (standing works remain) |
 | Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings (build or rebuild) |
 
@@ -396,6 +411,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 | Input | Action |
 |---|---|
 | <kbd>I</kbd> or **Engineering** on the economy panel | Engineering popover: **Build road** (click two points, or drag), **Repair rail** (a cut line you hold at both ends), **Extend rail** (an own station, then an own town) |
+| <kbd>P</kbd> <kbd>N</kbd> | Pontoon bridge at a narrow stretch of river · prepare a bridge for demolition, then blow it when you like |
 | Economy panel (the *Auto* button in the top bar) → **Build economic zone**, then click the map | Site an economic zone on own or neutral ground, away from towns and near a road |
 | Click an economic zone | Zone panel: level, output, road link, condition; raise it to the next level or rebuild the ruin |
 | <kbd>Y</kbd> or **Upgrades** | Upgrade panel: research one item at a time at the capital, see the timer, cancel for a partial refund |
@@ -579,7 +595,7 @@ It also prints an attacker × victim kill matrix, damage shares by attacker for 
 <img src="docs/media/roadmap.svg" width="100%" alt="War-map roadmap: an inked road through shipped versions 0.4, 0.5, 1.0, 1.1, 2.0, 2.1 and 2.2 to 3.0 doctrine war, this release, starred, then a dashed road to the planned stop 3.x: war pace, river assaults, save and replay, linked maps and mods" />
 
 > [!NOTE]
-> Everything past 5.1 is a plan, not a promise (6.x: [docs/V6_DESIGN.md](docs/V6_DESIGN.md)). Stops may move, merge or drop out as playtesting shows what matters.
+> Everything past 6.0 is a plan, not a promise (6.x: [docs/V6_DESIGN.md](docs/V6_DESIGN.md)). Stops may move, merge or drop out as playtesting shows what matters.
 
 <table>
   <thead>
@@ -597,9 +613,8 @@ It also prints an attacker × victim kill matrix, damage shares by attacker for 
     <tr><td>3.0.1–3.0.3</td><td>Hands-off staff automation (Auto HQ / research / engineering), tougher &amp; deeper-mag armoured spearheads, upgraded motorised rifles in spearheads, 2v2 Coalition War, clickable war-room dispatch log, post-match War Ledger timeline charts, Orchestra 2.0, 30-float bit-packed snapshots &amp; lazy spatial mirror</td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
     <tr><td><b>4.0.0</b></td><td><b>Massive army-group scale (<code>army_scale = 60</code>, 2 500+ live units, 6–10 Army Groups per side), dense rolling frontline pushes, multi-bay parallel production, smarter supply convoys, 4.2× faster per-unit simulation (<code>O(1) NavGrid.connected</code>, <code>World.byOwner</code>, zero-alloc frontline field), and 20 ms worker time-slicing with full-span interpolation for 60 FPS at 8× speed</b></td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
     <tr><td>5.0</td><td>Visual overhaul: perspective camera, photographic ground, new buildings, vegetation, units, water and effects, destructible bridges</td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
-    <tr><td><b>5.1</b></td><td><b>Fewer, more detailed units (<code>army_scale = 36</code>), all units roll out at the capital, high-ground observation, recorded sound and music</b></td><td><img src="https://img.shields.io/badge/this_release-a63f36?style=flat-square" alt="this release" /></td></tr>
-    <tr><td>5.2</td><td>AI rework: one logic for command, combat and movement (HQ task list, squad fire groups and close assault, trench levels, reachability, crossings); labs cut down to short scenarios</td><td><img src="https://img.shields.io/badge/in_progress-8a6a2c?style=flat-square" alt="in progress" /></td></tr>
-    <tr><td>6.0</td><td>The front becomes real: continuous manned front with sectors, drawn defence lines and attack arrows, traffic control and a live battle report, wide and fordable rivers, engineers that reshape the map, supply network with produced ammunition, grenades, rocket teams, HQ artillery and observation</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
+    <tr><td><b>5.1</b></td><td><b>Fewer, more detailed units (<code>army_scale = 36</code>), all units roll out at the capital, high-ground observation, recorded sound and music</b></td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
+    <tr><td>6.0</td><td>The front becomes real: battle groups under one force plan, continuous manned front, operations and pincers, pacts, four-ring capitals, drawn defence lines and attack arrows, traffic control and a live battle report, wide and fordable rivers, engineers that reshape the map, supply network with produced ammunition, grenades, rockets and observation</td><td><img src="https://img.shields.io/badge/this_release-a63f36?style=flat-square" alt="this release" /></td></tr>
     <tr><td>6.1</td><td>Rocket artillery, reconnaissance aircraft, ground-attack sorties and anti-aircraft units; larger cities with wide streets, garrisoned and destructible buildings</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
     <tr><td>6.2</td><td>Sea: coast maps, ports, battleships, shore bombardment and ship-against-ship combat</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
     <tr><td>3.0.x</td><td>War pace: with zones, works and the perimeter on, four-way AI wars end about half as often as in 2.2 (0.9 eliminations an hour against 1.3–1.8); a tuning pass on the perimeter, works tiers and zone output</td><td><img src="https://img.shields.io/badge/in_progress-8a6a2c?style=flat-square" alt="in progress" /></td></tr>
@@ -709,7 +724,7 @@ Design docs: [docs/README.md](docs/README.md). Implementation-time decisions are
 
 ## Status
 
-**v5.1.0.** Default battles run at `army_scale = 36` (about 60 % of the 4.0 / 5.0 unit count, with detailed models at medium zoom); every unit rolls out at its capital. Balance and AI are tuned from headless AI-vs-AI wars and the labs. 5.2 (AI rework) is in progress; 6.0 to 6.2 are planned in [docs/V6_DESIGN.md](docs/V6_DESIGN.md).
+**v6.0.0.** Default battles run at `army_scale = 36` (about 60 % of the 4.0 / 5.0 unit count, with detailed models at medium zoom); every unit rolls out at its capital. Balance and AI are tuned from headless AI-vs-AI wars and the labs. 6.1 and 6.2 are planned in [docs/V6_DESIGN.md](docs/V6_DESIGN.md).
 
 **Known limitations:** Single player only: there is no multiplayer. The Windows build is not code-signed.
 

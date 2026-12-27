@@ -87,6 +87,20 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     u.hp = 0;
   });
 
+  it('walks out of a yard whose only way out is a narrow gap (seed 7 town, 2643,1763)', () => {
+    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak).
+    const at = { x: 2643.1, z: 1763.1 };
+    expect(t.buildingH(at.x, at.z)).toBe(0);
+    const goal = { x: 2460, z: 1411 };
+    expect(t.detour(at, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
+    const u = world.spawnUnit(0, 'infantry', at);
+    u.pos.x = at.x;
+    u.pos.z = at.z;
+    walk(u, goal, 60);
+    expect(dist(u.pos, at)).toBeGreaterThan(25);
+    u.hp = 0;
+  });
+
   it('walks out of a yard on an open 8 m cell (seed 7, 2107,3247)', () => {
     const u = world.spawnUnit(0, 'infantry', { x: 2107, z: 3247 });
     const start = { ...u.pos };

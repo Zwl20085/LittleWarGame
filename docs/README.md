@@ -1,7 +1,7 @@
 # LittleWarGame docs index / 文档入口
 
 **规则只有一页：[../CLAUDE.md](../CLAUDE.md)。** The rules for working on this project are in `CLAUDE.md` only. The pages here describe the
-design; look up the section you need, there is no reading list. Work in progress: [handover/WORK_PACKAGES.md](./handover/WORK_PACKAGES.md).
+design; look up the section you need, there is no reading list. What comes after 6.0: [ROADMAP.md](./ROADMAP.md) (Chinese).
 
 When sources disagree: the owner's latest word, then data (`docs/data/`) and code, then these pages. Correct the page
 you found wrong; do not check the others.
@@ -46,6 +46,9 @@ Results and plans of finished rounds. Do not take current numbers, commands or t
 | [archive/PERFORMANCE_LOG.md](./archive/PERFORMANCE_LOG.md) | Performance rounds 1.0 to 5.0 |
 | [archive/STAGE_E_PLAN.md](./archive/STAGE_E_PLAN.md) | Steps, acceptance figures and risks of stage E |
 | [archive/LAB_RESULTS_6.md](./archive/LAB_RESULTS_6.md) | Finished lab experiments of 6.0 |
+| [archive/CAMPAIGN_GOAL_AND_PINCER.md](./archive/CAMPAIGN_GOAL_AND_PINCER.md) (Chinese) | Draft behind the goal of the war and the small pincer of 6.0 |
+| [archive/FOUR_RINGS.md](./archive/FOUR_RINGS.md) | How the four-ring capital was made and measured |
+| [archive/PERFORMANCE_3X_FEASIBILITY.md](./archive/PERFORMANCE_3X_FEASIBILITY.md) | Study: can 3x speed hold with 1,200 units |
 | [archive/ARCHITECTURE_6_LOG.md](./archive/ARCHITECTURE_6_LOG.md) (Chinese) | Analysis, steps and measurements behind the command structure of 6.0 |
 
 Source comments, tests and the comments in `data/rules.json` still cite `V22_SPEC §n`, `V30_SPEC §n`,

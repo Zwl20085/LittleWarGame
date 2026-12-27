@@ -140,7 +140,7 @@ describe('economic zones', () => {
   it('the AI founds zones (default army scale)', () => {
     const m = setup(data.rules.proposed_defaults.army_scale ?? 10);
     const w = m.world;
-    for (let i = 0; i < 9 * 60 * w.tickHz; i++) {
+    for (let i = 0; i < 9 * 60 * w.tickHz && w.econZones.length === 0; i++) {
       step(m);
       w.fx.length = 0;
     }

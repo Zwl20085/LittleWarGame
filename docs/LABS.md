@@ -10,6 +10,8 @@ code is the authority: `package.json` scripts, `scripts/lab/start.mjs` and `scri
 
 ## Short tools (use these while working)
 
+Tests that belong together: command changes `forcePlan60 forcePlanInput60 groupExec60 planExec60 layers60 campaign* command6* effort* pincer60 raidInput60 enteredGround60`; map changes `capitalRoads60 mapPlaces60 railRoadBridges countryside structures`. Run those your change touches.
+
 | Command | What it does |
 |---|---|
 | `npm run lab` | Runs short scenarios (`scripts/lab/main.ts run`). Arguments: scenario, group, family or a JSON file; `--n`, `--set`, `--ab`, `--jobs`, `--json`. |
