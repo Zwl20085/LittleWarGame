@@ -11,8 +11,6 @@ import { planEngineerWorks } from './engineerJobs';
 import { startLine, WORKS } from './works';
 import type { Faction, Fort, Unit } from './types';
 import { planWorksTiers, tierSitesWaiting } from './worksTiers';
-import { labourZoneStep, zoneSitesWaiting } from './econZones';
-import { zoneEngineerMul } from './econZoneAi';
 import { perimeterSitesWaiting, planPerimeterRepair } from './capitalDefence';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -129,14 +127,14 @@ function zonePlansOf(f: Faction): Map<number, Plan> {
 /**
  * Per-HQ-think entry point (homeguard.fortifyHome). 5.1: labour detachments first (rear sites
  * they build get no engineers), then the planners in engineer priority order: the fronts' zones,
- * obstacles and upgrades, the capital, perimeter repairs, economic zones.
+ * obstacles and upgrades, the capital, perimeter repairs.
  */
 export function planStructures(world: World, f: Faction): void {
   if (!f.alive) return;
   labourStep(world, f);
   planZones(world, f);
   planDrawnLines(world, f); // 6.0: drawn defence lines (drawnLines.ts)
-  // 3.0: works upgrades / minefields / perimeter repairs, and economic-zone jobs.
+  // 3.0: works upgrades / minefields / perimeter repairs.
   planWorksTiers(world, f);
   planEngineerWorks(world, f); // 6.0 stage C: the HQ's wire (engineerJobs.ts)
   planCapitalLine(world, f);
@@ -195,15 +193,6 @@ function labourStep(world: World, f: Faction): void {
     set.add(w.id);
     if (dt > 0) labourWork(world, w, dt * FIELDWORKS_TABLE.labour.rate);
   }
-  // Economic-zone sites (econZones.ts) anywhere the enemy is not near.
-  const zones = world.econZones
-    .filter((z) => z.owner === f.id && !z.ruined && z.progress < 1 && !near(z.pos, FIELDWORKS_TABLE.labour.safeM))
-    .sort((a, b) => dist(a.pos, hq) - dist(b.pos, hq) || a.id - b.id)
-    .slice(0, FIELDWORKS_TABLE.labour.maxZoneSites);
-  for (const z of zones) {
-    set.add(z.id);
-    if (dt > 0) labourZoneStep(world, z, dt * FIELDWORKS_TABLE.labour.rate);
-  }
 }
 
 /** Capital sites labour will take (counted out of the engineer request). */
@@ -213,11 +202,11 @@ function capitalQuiet(world: World, f: Faction): boolean {
 
 /** Plan items (buildings and trenches) not yet finished: the capital line and every live zone. */
 function sitesWaiting(world: World, f: Faction): number {
-  let n = tierSitesWaiting(world, f) + zoneSitesWaiting(world, f) + perimeterSitesWaiting(world, f) + drawnSitesWaiting(f);
+  let n = tierSitesWaiting(world, f) + perimeterSitesWaiting(world, f) + drawnSitesWaiting(f);
   // 5.1: what labour builds needs no engineers.
   for (const id of labourSets.get(f) ?? []) {
     const w = world.fortById(id);
-    if (w ? w.upgrade || w.permanent || w.kind === 'minefield' || w.kind === 'at_emplacement' : world.econZones.some((z) => z.id === id)) n--;
+    if (w && (w.upgrade || w.permanent || w.kind === 'minefield' || w.kind === 'at_emplacement')) n--;
   }
   const quiet = capitalQuiet(world, f);
   const plans = [quiet ? undefined : capitalPlans.get(f), ...zonePlansOf(f).values()];
@@ -242,9 +231,7 @@ function requestEngineers(world: World, f: Faction): void {
   if (f.paused.engineer) return;
   // Caps scale with the army (army_scale 10 fields ~20 engineers; the seed values are per scale 1).
   const k = world.data.rules.proposed_defaults.army_scale ?? 1;
-  // 3.0: an investing faction (econZoneAi.zoneEngineerMul) keeps more engineers for its zones.
-  const zk = zoneEngineerMul(world, f);
-  const want = Math.min(Math.max(1, Math.round(PLANS.maxEngineers * k * zk)), f.isPlayer && !f.autoEngineering ? drawnSitesWaiting(f) : sitesWaiting(world, f));
+  const want = Math.min(Math.max(1, Math.round(PLANS.maxEngineers * k)), f.isPlayer && !f.autoEngineering ? drawnSitesWaiting(f) : sitesWaiting(world, f));
   if (want <= 0) return;
   // Engineers on other errands (sieges, occupations, bridges) do not count, up to a hard cap on all engineers.
   const queued = f.orders.filter((o) => o.unitId === 'engineer').length;
@@ -255,7 +242,7 @@ function requestEngineers(world: World, f: Faction): void {
     all++;
     if (freeHand(world, u)) free++;
   }
-  const n = Math.min(want - free, Math.max(2, Math.round(PLANS.maxEngineersAll * k * zk)) - all);
+  const n = Math.min(want - free, Math.max(2, Math.round(PLANS.maxEngineersAll * k)) - all);
   if (n <= 0) return;
   f.engineersAsked = all + n;
   if (world.time - (requestNotedAt.get(f) ?? -1e9) >= PLANS.requestNoteS) {

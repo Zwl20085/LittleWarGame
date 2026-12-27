@@ -258,7 +258,7 @@ export class MinimapPanel {
       g.fillRect(c.x * this.scale - 5, c.z * this.scale - 5, 10, 10);
       g.strokeRect(c.x * this.scale - 5, c.z * this.scale - 5, 10, 10);
     }
-    // 3.0: the capital observation ring (fog mode) and the economic zones.
+    // 3.0: the capital observation ring (fog mode).
     const ring = observationRadius(w);
     const me = w.factions[this.ctx.playerId];
     if (ring > 0 && me?.alive && !this.ctx.spectator) {
@@ -272,20 +272,6 @@ export class MinimapPanel {
       g.arc(c.x * this.scale, c.z * this.scale, ring * this.scale, 0, Math.PI * 2);
       g.stroke();
       g.restore();
-    }
-    for (const z of w.econZones) {
-      const x = z.pos.x * this.scale;
-      const y = z.pos.z * this.scale;
-      g.fillStyle = z.ruined ? '#555' : w.factions[z.owner]?.color ?? '#888';
-      g.strokeStyle = '#1f231e';
-      g.beginPath();
-      g.moveTo(x, y - 4);
-      g.lineTo(x + 4, y);
-      g.lineTo(x, y + 4);
-      g.lineTo(x - 4, y);
-      g.closePath();
-      g.fill();
-      g.stroke();
     }
     const fog = w.config.infoMode === 'fog' && !this.ctx.spectator;
     for (const f of w.factions) {

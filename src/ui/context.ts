@@ -23,8 +23,6 @@ export type InputMode =
   /** 6.0 stage C: a pontoon site on a river, or a bridge to lay charges on (ui/engineering.ts). */
   | { kind: 'engineer'; tool: 'pontoon' }
   | { kind: 'engineer'; tool: 'demolish' }
-  /** 3.0: siting an economic zone (click on the map; econZones.ts). */
-  | { kind: 'placeZone' }
   /** 6.1: a place for the recon aircraft or a strike is being picked (ui/airPanel.ts). */
   | { kind: 'air'; plane: PlaneKind }
   /** 6.0 drawn orders (ui/drawTools.ts): a defence line, an attack arrow or a barrage is being drawn on the map. */

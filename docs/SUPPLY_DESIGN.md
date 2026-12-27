@@ -27,7 +27,7 @@ Kept from earlier decisions:
 - No time limit and no collapse rule. A war ends when one side holds every capital.
 - The unit cap stays tied to performance.
 - War is driven by territory. Losses matter, resources are scarce.
-- Town stocks and production places, economy buildings, engineer-built zones, roads and rail all stay.
+- Town stocks and production places, economy buildings, roads and rail all stay.
 - Armoured assault must stay worth doing (3.0.2 made tank ammunition cheap for this).
 - The player can do nothing and watch: every part of this has an automatic mode.
 - Orders stay at the level of one directive and an axis.
@@ -35,7 +35,7 @@ Kept from earlier decisions:
 ## 2. The model
 
 ```
- settlements, buildings, zones          capital labour (P, M, L sliders)
+ settlements, buildings                 capital labour (P, M, L sliders)
         |  P, M income                          |
         v                                       v
    faction stock P, M  --- M pays for ---> SUPPLY intake (SP) at the capital
@@ -54,8 +54,8 @@ Kept from earlier decisions:
 
 | Resource | Comes from | Buys | Source |
 |---|---|---|---|
-| P manpower | capital, settlements, recruit offices, zones | units, works, repair of squads | R `sim.ts` economySecond |
-| M munitions | capital, settlements, factories, zones | units, works, upgrades, repair, **supply (new)** | R, P |
+| P manpower | capital, settlements, recruit offices | units, works, repair of squads | R `sim.ts` economySecond |
+| M munitions | capital, settlements, factories | units, works, upgrades, repair, **supply (new)** | R, P |
 | SP supply | bought with M as it enters a stock | ammunition and fuel | P |
 
 1 SP is today's cargo unit: a full load of a unit is its `supply_demand` in SP (R `units.csv`).
@@ -233,12 +233,11 @@ In step 1 (no fuel) the same army asks 295 SP/min, about 95 M/min or 8 %. Intake
 | Problem (audit) | Fix | Mark |
 |---|---|---|
 | Buildings pay at scale 36 and cost at scale 1: a factory repays in about 80 s | multiply building cost by army scale x income factor x `econ.cost_scale_mul` 0.4: factory about 290 P + 780 M, repaid in about 6 min | A, P |
-| Same for zones | `econ_zones.cost_scale_mul` 0.25: level 1 repays in about 6 min, all three levels together in about 8 min | A, P |
 | Upgrades, works, units | unchanged in this design; the balance pass owns unit prices | |
 | `supply.rebuildSupply` has no caller | delete. It meant relay chains of trucks, hostile cuts and priority for the main front and large fronts. Its cut test and `allocateSupply` move into the new network | R |
 | Front tier `supply_weight` does nothing | use it to rank truck destinations and depot draw | R, P |
 | Node types overwritten | section 2.1 | |
-| Damaged buildings and zones never heal | own, uncontested, no enemy within 150 m for 30 s: +1 % of max hp per second; a full repair costs half the M price; a ruin is rebuilt as now | P |
+| Damaged buildings never heal | own, uncontested, no enemy within 150 m for 30 s: +1 % of max hp per second; a full repair costs half the M price; a ruin is rebuilt as now | P |
 | Demand forecast counts 72 / 36 / 36 slots | count the slots the faction really has (`slotsFor`) | R `sim.ts:231` |
 | A recovering unit accepts a truck without an engineer and then does not heal | one test for "repair point", used by both | R `behavior.ts:42`, `supply.ts` |
 
@@ -535,7 +534,7 @@ New files: `supplyBudget.ts` (what supply costs, for the stewards), `render/supp
 New switches, all on: `SUPPLY_AB.budget`, `.posture`, `.works`.
 
 **The stewards know the price.** `supplyBudgetSecond` keeps a 30 s mean of the M paid for supply. Every automatic
-spender leaves 60 s of it in the treasury: `econai.ts` (reserve), `econZoneAi.ts` (reserve), `upgrades.ts`
+spender leaves 60 s of it in the treasury: `econai.ts` (reserve), `upgrades.ts`
 (reserve), `production.ts` (the scheduler's reserve; a player's own order is not touched). Supply BINDS when the
 army's mean ammunition is under 50 % and the stocks under 25 % of their caps for 20 s: the investor then builds a
 depot where the place has none, else a factory (paid intake is a share of the M income), and the scheduler orders
@@ -568,7 +567,7 @@ is the operations layer's and was being rewritten. The halt itself is covered by
 **Depots.** "Automatic depots" are what steps 1 and 2 already do: every own, uncontested, linked town is a depot
 (intake, truck loading, the mission's `railhead`), and forward dumps are laid by the trucks. Nothing was added.
 
-**Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building and zone cost scaling
+**Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building cost scaling
 (it changes every payback time: it needs a ledger check of income and payback over 30 minutes, and belongs to the balance pass);
 healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`.
 
@@ -675,7 +674,6 @@ arenas have no stocks: nothing to measure), hence the rate taken back to today's
 |---|---|---|
 | `capitalCutOff.ts` `bandTaken` (ORed with the trace) | a capital whose band of settlements is hostile is "cut off" though roads are open | a rule of tempo from 5.1 (a capital that lost its region refills at 40 %), not a statement about the trace; to be renamed "invested" with the siege operation (P3) |
 | `sim.ts` 900 s pocketed-capital income rule | income of a capital pocketed for long | economy tempo; reads `capitalCutOff`; goes with it |
-| `econZones.ts` second `linkedAt` (used by `econZoneAi.ts`) | is a zone linked to its capital over own ground | answers on the front grid (16 m, ownership), not on denial; unify with `supplyField.linkedAt` when zones move to the network (section 4) |
 | `operations.ts` rear guards on straight lines depot -> truck destination | where convoys pass | should read `Mission.route`; left for the operations layer (their file) |
 | `econwar.ts`, `railraid.ts`, `roamHunt.ts` targets | what to raid | own target lists; `supplyNet` has `enemyFeedRoute`, `lossIfClosed`, `vulnerablePoints` for them (stage E, archive/AI_DESIGN row D) |
 | three truck "safe" rules: `walkBack` (not on denied ground), `safeRear` 170 m, `fleeRadius` 130 m | where a truck may stand / when it runs | three questions (where the point is planned, where a truck parks, when a truck in motion turns back); the numbers differ on purpose; one table would be tidier |
