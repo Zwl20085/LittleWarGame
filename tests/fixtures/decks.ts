@@ -5,9 +5,9 @@ import type { World } from '../../src/sim/world';
 
 /**
  * Crossings for a scene, looked for on the map instead of named by their place: the maps change, what a scene needs does not.
- * `apartM`: no other crossing (bridge or ford) nearer than this; `capM`: no capital nearer.
+ * `apartM`: no other crossing (bridge or ford) nearer than this; `capM`: no capital nearer; `standM`: foot can stand on the axis so far before and beyond (no sea).
  */
-export interface DeckWish { readonly apartM: number; readonly capM: number; readonly bridgesOnly?: boolean }
+export interface DeckWish { readonly apartM: number; readonly capM: number; readonly bridgesOnly?: boolean; readonly standM?: number }
 
 const at = (d: Deck, f: number, l = 0): { x: number; z: number } => ({ x: d.x + Math.cos(d.angle) * f - Math.sin(d.angle) * l, z: d.z + Math.sin(d.angle) * f + Math.cos(d.angle) * l });
 interface Deck { readonly x: number; readonly z: number; readonly angle: number; readonly length: number }
@@ -48,7 +48,7 @@ const best = <D>(of: D[], v: (d: D) => number): D => {
 export const openBridge = (w: World, o: DeckWish): Bridge => best(wanted(w, w.terrain.bridges, o), (d) => openness(w, d));
 /** The bridge whose road runs straight on the farthest over both banks, passable for tanks 160 m out. */
 export const straightBridge = (w: World, o: DeckWish): Bridge =>
-  best(wanted(w, w.terrain.bridges, o).filter((d) => [-160, 160].every((s) => w.nav(true, 18).passable(at(d, s)))), (d) => straightRoad(w, d));
+  best(wanted(w, w.terrain.bridges, o).filter((d) => [-160, 160].every((s) => w.nav(true, 18).passable(at(d, s))) && [-1, 1].every((s) => !o.standM || w.nav(false, 35).nearestPassable(at(d, s * o.standM), 30))), (d) => straightRoad(w, d));
 /** The ford with the most open ground round both its ends, no bridge within `bridgeM`. */
 export const openFord = (w: World, bridgeM: number, capM: number): Deck =>
   best(wanted(w, fordDecks(w), { apartM: 0, capM }).filter((d) => w.terrain.bridges.every((b) => dist(b, d) >= bridgeM)), (d) => openness(w, d));

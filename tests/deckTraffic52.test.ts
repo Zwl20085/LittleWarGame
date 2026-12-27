@@ -17,7 +17,7 @@ let w: World;
 let b: World['terrain']['bridges'][number];
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
-  b = straightBridge(w, { apartM: 100, capM: 500 });
+  b = straightBridge(w, { apartM: 100, capM: 500, standM: 380 });
 });
 const clear = (): void => {
   for (const u of w.units.values()) u.hp = 0;

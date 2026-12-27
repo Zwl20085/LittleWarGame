@@ -4,6 +4,7 @@ import { Ground, type Terrain } from '../sim/terrain';
 import { PAL } from './palette';
 import { rockWeight, townShare } from './ground/groundBlend';
 import { countrysideWorn } from '../sim/countryside';
+import { wonderGround } from './wonder/wonder';
 
 /** Per grid-node terrain attributes (4 m grid, row-major by z). */
 export interface TerrainAttribs {
@@ -54,7 +55,8 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
   const gAt = (i: number, j: number): number => G[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const relMax = Math.max(45, t.maxHeight);
   const town = townShare(t);
-  const wonder = t.def.features?.find((f) => f.kind === 'wonder'); // (no fields round it)
+  const wonder = t.def.features?.find((f) => f.kind === 'wonder'); // (no fields round it, and little grass)
+  const bare = wonder?.wonder ? wonderGround(wonder.wonder.look) : null;
   const c = new THREE.Color();
   const tmp = new THREE.Color();
   for (let j = 0; j < nz; j++) {
@@ -107,6 +109,10 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       c.lerp(PAL.gravel, (wFd / 9) * 0.9);
       // Worn verge tint only; the carriageway itself is drawn crisply in the terrain shader.
       if (wR > 0) c.lerp(tmp.copy(PAL.roadEdge).lerp(PAL.road, 0.3 + nf * 0.3), Math.min(1, (wR / 9) * 0.45));
+      if (bare) {
+        const d = Math.hypot(x - wonder!.pos.x, z - wonder!.pos.z) / wonder!.radius + (noise.fbm(x / 70 + 9, z / 70 - 4, 3) - 0.5) * 0.5;
+        if (d < 1.3) c.lerp(tmp.copy(bare.c).multiplyScalar(0.92 + nf * 0.16), bare.share * Math.min(1, (1.3 - d) * 4));
+      }
       const v = (0.94 + 0.1 * noise.sample(x / 260, z / 260)) * ao;
       c.multiplyScalar(v);
       color[k * 3] = c.r;

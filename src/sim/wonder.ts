@@ -3,104 +3,192 @@ import { Rng } from './rng';
 import { clamp, dist, type V2 } from './vec';
 
 /**
- * 6.3 the wonder of a generated map: one very large thing from before anybody's memory (the skeleton of a dragon, a broken
- * ring of a lost machine, a stepped temple), named on the map and to be seen from far off. It has no rule of its own: its
- * massive parts are ground, raised so steep that nobody can stand there (so paths, sight and shells know them as they know
- * any crag), and between the thin ones (ribs, pillars) everybody passes. The model over it is render/wonder.ts.
+ * 6.3 the wonder of a generated map: one gigantic thing from before anybody's memory, named on the map and to be seen from far
+ * off. It takes its ground before the towns and roads do, so they lie round it. It has no rule of its own: what is massive in it
+ * stands on the building raster (terrain.ts) and stops men, shells and sight as a house does, only that nobody enters or
+ * destroys it; between the thin parts everybody passes. The model over it is render/wonder.ts, built from the measures here.
  */
-export type WonderLook = 'dragon' | 'ring' | 'temple';
+export type WonderLook = 'dragon' | 'ring' | 'temple' | 'gate' | 'hall';
 export interface Wonder { readonly look: WonderLook; readonly turn: number }
 
 const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly zh: string; readonly en: string }[] = [
-  { look: 'dragon', r: 92, zh: '巨龙遗骨', en: 'The Dragon’s Bones' },
-  { look: 'ring', r: 66, zh: '断天环', en: 'The Broken Ring' },
-  { look: 'temple', r: 68, zh: '沉眠神殿', en: 'The Sleeping Temple' },
+  { look: 'dragon', r: 178, zh: '巨龙遗骨', en: 'The Dragon’s Bones' },
+  { look: 'ring', r: 122, zh: '断天环', en: 'The Broken Ring' },
+  { look: 'temple', r: 150, zh: '沉眠神殿', en: 'The Sleeping Temple' },
+  { look: 'gate', r: 118, zh: '缄默之门', en: 'The Silent Gate' },
+  { look: 'hall', r: 146, zh: '无日之殿', en: 'The Sunless Hall' },
 ];
 
 /** The ground is levelled under the wonder and runs out into the land round it over this width (m). */
-export const WONDER_BANK_M = 24;
-/** Half the temple's base, half its top and its height (m). The ground under its steps runs up to a point: nobody stands on top. */
-export const TEMPLE = { baseM: 46, topM: 13, highM: 36, tiers: 5 } as const;
-/** The dragon's skull lies at this place of its own axes (m), on a boss of rock of this radius and height. */
-export const SKULL = { x: 78, z: -13, r: 13, highM: 8 } as const;
-/** The ring, how far it leans (radians), and its two footings (across its plane's middle) with the rubble in them (m). */
-export const RING = { r: 50, lean: 0.55, footX: 37, footR: 13, highM: 10 } as const;
+export const WONDER_BANK_M = 56;
 
-/** Height (m) of the ground raised at (u, v) of the wonder's own axes. */
-function raisedM(look: WonderLook, u: number, v: number): number {
-  const boss = (x: number, z: number, r: number, h: number): number => {
-    const d = Math.hypot(u - x, v - z) / r;
-    return d >= 1 ? 0 : h * Math.min(1, (1 - d) * 2.2);
-  };
-  if (look === 'dragon') return boss(SKULL.x, SKULL.z, SKULL.r, SKULL.highM);
-  if (look === 'ring') return Math.max(boss(-RING.footX, 0, RING.footR, RING.highM), boss(RING.footX, 0, RING.footR, RING.highM));
-  const d = Math.max(Math.abs(u), Math.abs(v));
-  return TEMPLE.highM * clamp((TEMPLE.baseM - d) / TEMPLE.baseM, 0, 1);
+/** Half the temple's base, half its top, its height, its steps, and the needles about it (m). */
+export const TEMPLE = { baseM: 100, topM: 26, highM: 84, tiers: 7, needles: [[-122, 62], [-122, -62], [122, -62], [62, -122]] } as const;
+/** The ring's radius, how deep its middle lies under its own rim's foot (along its plane), how far it leans (rad), and how far south its feet stand (m). */
+export const RING = { r: 100, up: 58, lean: 0.7, southM: 42, thickM: 15 } as const;
+/** The gate: two slabs either side of a cleft; their thickness at the foot, height and length (m). */
+export const GATE = { cleftM: 9, thickM: 50, highM: 122, longM: 74, plinthM: 14 } as const;
+/** The hall: a ribbed cone, its porches, and the blade that stands beside its eye (m). */
+export const HALL = { footM: 104, topM: 58, highM: 52, eyeM: 30, porchM: 134, porchHalfM: 15, bladeX: -46, bladeZ: 40, bladeHighM: 138 } as const;
+/** The dragon: its spine [x, y, z] from the tip of the tail to the skull (m), the ribs' share of it, and the skull from nape to nose. */
+export const DRAGON = {
+  spine: [[-161, -1, 54], [-140, 1.5, 42], [-108, 3, 20], [-76, 8, 3], [-44, 17, -6], [-10, 23, -7], [24, 22, 1], [54, 16, 13], [78, 11, 18], [98, 10, 14], [112, 11, 5]],
+  ribs: 14, ribX0: -62, ribStepM: 8.4, skull: [110, 5], nose: [162, -38],
+} as const;
+
+/** Where rib `i` of the dragon comes out of the sand (`side` 1 or -1), and how wide the cage is there. */
+export function ribAt(i: number, side: number): { readonly x: number; readonly y: number; readonly z: number; readonly half: number } {
+  const x = DRAGON.ribX0 + i * DRAGON.ribStepM;
+  const s = DRAGON.spine;
+  let k = 0;
+  while (k < s.length - 2 && s[k + 1][0] < x) k++;
+  const t = (x - s[k][0]) / (s[k + 1][0] - s[k][0]);
+  const half = 14 + 18 * Math.sin(((i + 1.2) / (DRAGON.ribs + 1)) * Math.PI);
+  return { x, y: s[k][1] + (s[k + 1][1] - s[k][1]) * t, z: s[k][2] + (s[k + 1][2] - s[k][2]) * t + side * half, half };
 }
 
 export interface WonderSite {
   readonly width: number;
   readonly depth: number;
   readonly seed: number;
-  /** Metres from here to the nearest thing it must keep off (roads, water, places); negative: inside. */
+  /** Metres from here to the nearest thing it must keep off (water, capitals); negative: inside. */
   clearM(p: V2): number;
-  slopeDeg(p: V2): number;
+  heightM(p: V2): number;
 }
 
-/** Where the wonder stands: level open ground, as near the middle of the map as there is. Null: nowhere. Draws from an RNG of its own. */
+/** Where the wonder stands: open ground, as near the middle of the map as there is. Null: nowhere. Draws from an RNG of its own. */
 export function siteWonder(s: WonderSite): MapFeature | null {
   const rng = new Rng((s.seed * 97 + 0x3e1d) >>> 0);
   const first = Math.floor(rng.next() * LOOKS.length);
   const turned = rng.next();
   const middle = { x: s.width / 2, z: s.depth / 2 };
-  const edge = LOOKS[first].r + 60;
   const places: V2[] = [];
-  for (let z = edge; z < s.depth - edge; z += 24) for (let x = edge; x < s.width - edge; x += 24) places.push({ x, z });
+  for (let z = 180; z < s.depth - 180; z += 24) for (let x = 180; x < s.width - 180; x += 24) places.push({ x, z });
   places.sort((a, b) => dist(a, middle) - dist(b, middle) || a.z - b.z || a.x - b.x);
-  const level = (p: V2, r: number, most: number): boolean => {
-    if (s.slopeDeg(p) >= most) return false;
-    for (let k = 0; k < 24; k++) {
-      const a = (k * Math.PI) / 6;
-      const d = k < 12 ? r * 0.45 : r * 0.9;
-      if (s.slopeDeg({ x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d }) >= most) return false;
+  /** How far the ground rises and falls where a wonder of radius `r` would stand (m). */
+  const rough = (p: V2, r: number): number => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = 0; k < 25; k++) {
+      const d = k === 0 ? 0 : k < 9 ? r * 0.5 : r;
+      const h = s.heightM({ x: p.x + Math.cos(k * 0.7854) * d, z: p.z + Math.sin(k * 0.7854) * d });
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
     }
-    return true;
+    return hi - lo;
   };
-  // Level ground first; where a map has none, a gentle slope is levelled, or a smaller wonder stands there.
-  for (let k = 0; k < LOOKS.length; k++) {
-    const { look, r, zh, en } = LOOKS[(first + k) % LOOKS.length];
-    for (const most of [6, 11, 16]) {
-      const pos = places.find((p) => level(p, r, most) && s.clearM(p) >= r + WONDER_BANK_M);
-      // (the ring leans north, so its open face is to be seen from above and the south: it turns only a little)
-      if (pos) return { kind: 'wonder', name: { zh, en }, pos, radius: r, wonder: { look, turn: look === 'ring' ? (turned - 0.5) * 1.1 : turned * Math.PI * 2 } };
+  // Level ground first; where a map has none, rolling ground is levelled, or a smaller wonder stands there.
+  for (const most of [9, 16, 26]) {
+    for (let k = 0; k < LOOKS.length; k++) {
+      const { look, r, zh, en } = LOOKS[(first + k) % LOOKS.length];
+      const pos = places.find((p) => s.clearM(p) >= r + WONDER_BANK_M && rough(p, r) <= most);
+      if (!pos) continue;
+      // (these show their faces to the south, where the camera stands: they turn only a little)
+      const faced = look === 'ring' || look === 'gate';
+      return { kind: 'wonder', name: { zh, en }, pos, radius: r, wonder: { look, turn: faced ? (turned - 0.5) * 1.1 : turned * Math.PI * 2 } };
     }
   }
   return null;
 }
 
-/** Level the ground of wonder `f` in a heightfield of `cell` m, and raise what is under its massive parts. */
-export function raiseWonder(f: MapFeature, h: Float32Array, nx: number, nz: number, cell: number): void {
-  const w = f.wonder;
-  if (!w) return;
-  const cs = Math.cos(w.turn);
-  const sn = Math.sin(w.turn);
-  const reach = f.radius + WONDER_BANK_M;
-  const over = (each: (k: number, dx: number, dz: number, d: number) => void): void => {
-    for (let j = Math.max(0, Math.floor((f.pos.z - reach) / cell)); j <= Math.min(nz - 1, (f.pos.z + reach) / cell); j++) {
-      for (let i = Math.max(0, Math.floor((f.pos.x - reach) / cell)); i <= Math.min(nx - 1, (f.pos.x + reach) / cell); i++) {
-        const dx = i * cell - f.pos.x;
-        const dz = j * cell - f.pos.z;
-        const d = Math.hypot(dx, dz);
-        if (d < reach) each(j * nx + i, dx, dz, d);
-      }
+/** Sand (m) over the level ground of the dragon at (u, v) of its own axes: low dunes, and a drift that lies against its body. */
+export function wonderSandM(u: number, v: number): number {
+  const d = Math.hypot(u, v) / 178;
+  const dunes = 2.1 * (1 + Math.sin(u * 0.052 + Math.sin(v * 0.031) * 1.4)) * (1 + 0.5 * Math.sin(v * 0.043 + 1));
+  const along = clamp(1 - Math.abs(u + 20) / 150, 0, 1);
+  const drift = (9.5 * Math.exp(-(((v - 20) / 25) ** 2)) + 6 * Math.exp(-(((v + 34) / 20) ** 2))) * along + 5 * Math.exp(-(((u - 142) / 30) ** 2) - (((v + 2) / 20) ** 2));
+  return (dunes + drift) * clamp((1 - d) * 3.2, 0, 1);
+}
+
+/** Every heightfield node (or raster cell) within `reach` of `f`: its index, and its place in the wonder's own axes. */
+function over(f: MapFeature, reach: number, nx: number, nz: number, cell: number, each: (k: number, u: number, v: number) => void): void {
+  const cs = Math.cos(f.wonder!.turn);
+  const sn = Math.sin(f.wonder!.turn);
+  for (let j = Math.max(0, Math.floor((f.pos.z - reach) / cell)); j <= Math.min(nz - 1, (f.pos.z + reach) / cell); j++) {
+    for (let i = Math.max(0, Math.floor((f.pos.x - reach) / cell)); i <= Math.min(nx - 1, (f.pos.x + reach) / cell); i++) {
+      const dx = i * cell - f.pos.x;
+      const dz = j * cell - f.pos.z;
+      if (dx * dx + dz * dz < reach * reach) each(j * nx + i, dx * cs + dz * sn, -dx * sn + dz * cs);
     }
-  };
+  }
+}
+
+/** Level the ground of wonder `f` in a heightfield of `cell` m. */
+export function levelWonder(f: MapFeature, h: Float32Array, nx: number, nz: number, cell: number): void {
+  if (!f.wonder) return;
+  const reach = f.radius + WONDER_BANK_M;
   let sum = 0;
   let n = 0;
-  over((k, _dx, _dz, d) => { if (d <= f.radius) { sum += h[k]; n++; } });
-  const base = sum / n;
-  over((k, dx, dz, d) => {
-    const t = clamp((reach - d) / (reach - f.radius * 0.95), 0, 1);
-    h[k] += (base - h[k]) * t * t * (3 - 2 * t) + raisedM(w.look, dx * cs + dz * sn, -dx * sn + dz * cs);
+  over(f, f.radius, nx, nz, cell, (k) => { sum += h[k]; n++; });
+  const base = sum / Math.max(1, n);
+  const dragon = f.wonder.look === 'dragon';
+  over(f, reach, nx, nz, cell, (k, u, v) => {
+    const t = clamp((reach - Math.hypot(u, v)) / (reach - f.radius * 0.97), 0, 1);
+    h[k] += (base - h[k]) * t * t * (3 - 2 * t) + (dragon ? wonderSandM(u, v) : 0);
+  });
+}
+
+/** A massive part on the ground: a round one (`v2` a second end: a bar with round ends), or a box `hu` x `hv` turned by `turn`; `high` m. */
+interface Solid { readonly u: number; readonly v: number; readonly high: number; readonly r?: number; readonly to?: readonly [number, number]; readonly hu?: number; readonly hv?: number; readonly turn?: number }
+
+function solidsOf(look: WonderLook): Solid[] {
+  if (look === 'dragon') {
+    const s = DRAGON.spine;
+    const out: Solid[] = [
+      { u: DRAGON.skull[0] + 8, v: DRAGON.skull[1] - 7, to: [DRAGON.nose[0] - 8, DRAGON.nose[1] + 7], r: 12, high: 20 },
+      ...[0, 1, 2].map((k): Solid => ({ u: s[k][0], v: s[k][2], to: [s[k + 1][0], s[k + 1][2]], r: 3, high: 5 })),
+      ...[7, 8, 9].map((k): Solid => ({ u: s[k][0] + 8, v: s[k][2], to: [s[k + 1][0], s[k + 1][2]], r: 4, high: 13 })),
+    ];
+    for (let i = 0; i < DRAGON.ribs; i++) for (const side of [-1, 1]) { const p = ribAt(i, side); out.push({ u: p.x, v: p.z, r: 2.4, high: 14 }); }
+    return out;
+  }
+  if (look === 'ring') {
+    const foot = Math.sqrt(RING.r ** 2 - RING.up ** 2);
+    return [-1, 1].map((s): Solid => ({ u: s * foot, v: RING.southM, r: 19, high: 40 })).concat([{ u: 40, v: 78, hu: 26, hv: 9, turn: 0.35, high: 12 }]);
+  }
+  if (look === 'temple') {
+    const { baseM, topM, highM, tiers } = TEMPLE;
+    return [
+      ...Array.from({ length: tiers }, (_, t): Solid => { const half = baseM - (t * (baseM - topM)) / tiers; return { u: 0, v: 0, hu: half, hv: half, high: ((t + 1) * highM) / tiers }; }),
+      { u: 0, v: 0, hu: 13, hv: baseM + 10, high: 8 }, { u: 0, v: 0, hu: baseM + 10, hv: 13, high: 8 },
+      ...TEMPLE.needles.map(([u, v]): Solid => ({ u, v, hu: 6, hv: 6, high: 40 })),
+    ];
+  }
+  if (look === 'gate') {
+    const { cleftM, thickM, highM, longM, plinthM } = GATE;
+    return [-1, 1].flatMap((s): Solid[] => [
+      { u: s * (cleftM + thickM / 2 + 7), v: 0, hu: thickM / 2 + 7, hv: longM + 10, high: plinthM },
+      { u: s * (cleftM + thickM / 2), v: 0, hu: thickM / 2, hv: longM, high: highM * 0.45 },
+      { u: s * (cleftM + thickM / 4), v: 0, hu: thickM / 4, hv: longM * 0.9, high: highM },
+    ]);
+  }
+  const { footM, highM, porchM, porchHalfM, bladeX, bladeZ, bladeHighM } = HALL;
+  return [
+    { u: 0, v: 0, r: footM, high: highM * 0.5 }, { u: 0, v: 0, r: footM * 0.75, high: highM },
+    ...[0, 1].map((k): Solid => ({ u: 0, v: 0, hu: k ? porchHalfM : porchM, hv: k ? porchM : porchHalfM, high: 26 })),
+    { u: bladeX, v: bladeZ, hu: 9, hv: 26, turn: 0.72, high: bladeHighM },
+  ];
+}
+
+/** Put what is massive in wonder `f` on the building raster (roof height in m per cell). */
+export function stampWonder(f: MapFeature, roof: Uint8Array, nx: number, nz: number, cell: number): void {
+  if (!f.wonder) return;
+  const parts = solidsOf(f.wonder.look).map((s) => {
+    const turn = s.turn ?? 0;
+    return { ...s, cs: Math.cos(turn), sn: Math.sin(turn) };
+  });
+  over(f, f.radius + 10, nx, nz, cell, (k, u, v) => {
+    for (const s of parts) {
+      const du = u - s.u;
+      const dv = v - s.v;
+      let inside: boolean;
+      if (s.r !== undefined) {
+        const eu = s.to ? s.to[0] - s.u : 0;
+        const ev = s.to ? s.to[1] - s.v : 0;
+        const t = s.to ? clamp((du * eu + dv * ev) / (eu * eu + ev * ev), 0, 1) : 0;
+        inside = Math.hypot(du - eu * t, dv - ev * t) <= s.r;
+      } else inside = Math.abs(du * s.cs + dv * s.sn) <= s.hu! && Math.abs(-du * s.sn + dv * s.cs) <= s.hv!;
+      if (inside) roof[k] = Math.max(roof[k], Math.min(255, Math.round(s.high)));
+    }
   });
 }

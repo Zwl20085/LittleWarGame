@@ -10,7 +10,7 @@ import { loadGameData } from '../src/data';
 import { at, clear, openField, run, squad, work, type Field } from './fixtures/firefight';
 
 /** 6.0 command structure: what a unit does with a UnitTask (groups/unitAction.ts), on hand-made tasks. East (+x) is toward side 1. */
-const f: Field = openField(loadGameData());
+const f: Field = openField(loadGameData(), 8); // (jumps under fire hang on the dice: 0 or 0.3 a minute on 7 of the fields of seeds 1-9, 0.6 on 2)
 beforeEach(() => { clear(f); });
 
 let rev = 1;
