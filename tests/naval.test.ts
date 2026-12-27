@@ -286,7 +286,17 @@ describe('the home port', () => {
     expect(gunReach(w, p, 1)).toBe(w.data.weapons.get(BATTERY.weapon)!.range);
   }, 90000);
 
-  it('is never shut from the sea', () => {
+  it('has no dead ground: a ship in the very mouth of the port is beaten off too', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const u = put(m, 1, 'destroyer', { ...harbourOf(w, portOf(m, 0))!.exit });
+    setTask(w, u, { kind: 'hold' }, true);
+    run(m, 60, () => u.hp <= 0);
+    expect(u.hp).toBeLessThanOrEqual(0);
+  }, 60000);
+
+  it('is not shut by ships that lie under its guns', () => {
     const m = match();
     const w = m.world;
     alone(m);
@@ -306,7 +316,12 @@ describe('the home port', () => {
     expect(navyOf(w.factions[0]).shelter).toBe(true);
     expect(last.hp).toBeGreaterThan(0);
     expect(dist(last.pos, h.quay)).toBeLessThan(400);
+    // (what is out of sight is not forgotten)
+    for (const u of foes) { w.visibleTo[0].delete(u.id); u.pos.x = u.prev.x = 40; u.pos.z = u.prev.z = 40; w.lastSeen[0]?.delete(u.id); }
     expect(nearest).toBeGreaterThan(gunReach(w, placeOf(w, h.place)!, 0));
+    navyOf(w.factions[1]).auto = false;
+    run(m, 30);
+    expect(navyOf(w.factions[0]).shelter).toBe(true);
   }, 120000);
 });
 

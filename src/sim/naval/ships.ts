@@ -2,7 +2,9 @@ import type { UnitDef } from '../../data/types';
 import type { Faction, Place, Unit, V3 } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
+import { placeOwner } from '../settlements';
 import type { HarbourDef } from './coast';
+import type { Danger } from './seaNav';
 
 /**
  * THE SHIPS OF A WAR (docs/NAVAL_DESIGN.md 3.1). A ship is a `Unit` found by its id in `world.units`, but it stands in its own
@@ -100,11 +102,12 @@ export interface Navy {
   goods: { p: number; m: number };
   nextTrade: Record<string, number>;
   /** For the war report (`trade`: P and M together, prizes with them; `tradeLost`: merchant ships). */
-  /** Its enemies at sea are so much stronger that the fleet stays at its home port (fleetPlan.ts). */
+  /** Hostile warships it has seen and that are not known to be sunk (ids); the fleet stays at its home port because one enemy's are so much stronger (both: fleetPlan.ts). */
+  foes: number[];
   shelter: boolean;
   tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number; trade: number; tradeLost: number };
 }
-export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, shelter: false, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
+export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, goods: { p: 0, m: 0 }, nextTrade: {}, foes: [], shelter: false, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0, trade: 0, tradeLost: 0 } });
 
 export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
@@ -128,7 +131,7 @@ export const BATTERY = { hp: 6000, weapon: 'coastal_gun', guns: 2, repairPerS: 2
  * manned again when it is won back.
  */
 export const HOME_PORT = { weapon: 'home_gun', guns: 8, muzzleY: 7, stepM: 30, inlandM: [9, 26], alongM: 420 } as const;
-export const homeWorks = (p: Place, owner: number): boolean => !!p.battery && owner >= 0 && p.battery.home === owner;
+export const homeWorks = (p: Place, owner: number): boolean => !!p.battery && owner >= 0 && p.battery.home === owner && p.battery.guns.length > 0;
 /** Reach (m) of the guns of port `p` in the hands of `owner` (0: they are silent). */
 export function gunReach(world: World, p: Place, owner: number): number {
   if (!p.battery || owner < 0) return 0;
@@ -140,6 +143,17 @@ export function harbourOf(world: World, place: string): HarbourDef | null {
   const list = world.map.sea?.harbours;
   if (list) for (const h of list) if (h.place === place) return h;
   return null;
+}
+
+/** Waters no ship of side `f` goes into by itself: under the heavy guns of a hostile home port. */
+export function forbidden(world: World, f: number): Danger[] {
+  const out: Danger[] = [];
+  for (const h of world.map.sea?.harbours ?? []) {
+    const p = world.places.find((q) => q.id === h.place);
+    const o = p ? placeOwner(world, p) : -1;
+    if (p && world.isHostile(f, o) && homeWorks(p, o)) out.push({ pos: h.quay, r: gunReach(world, p, o) + 40 });
+  }
+  return out;
 }
 
 /** Distance (m) from `p` to the hull of ship `u` (0: on it): the hull is a line as long as the ship, as thick as its beam. */

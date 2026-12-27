@@ -6,7 +6,7 @@ import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { approach, laneFoes } from './seaLink';
 import { seaWay, type Danger } from './seaNav';
-import { gunReach, harbourOf, homeWorks, isSupplyShip, knownShips, navyOf, shipsOf, type Lane } from './ships';
+import { gunReach, harbourOf, isSupplyShip, knownShips, navyOf, shipsOf, type Lane } from './ships';
 
 /**
  * SUPPLY BY SEA (docs/NAVAL_DESIGN.md 2.4). A ship takes stock and loaded trucks in a port that is joined to the capital by land and lands both
@@ -50,17 +50,6 @@ export function dangersFor(world: World, f: number, ships = true): Danger[] {
     if (r > 0) out.push({ pos: h.quay, r: r + 40 });
   }
   if (ships) for (const k of knownShips(world, f)) if (k.u.primary) out.push({ pos: k.pos, r: k.u.primary.range + 60 });
-  return out;
-}
-
-/** Waters no ship of side `f` goes into by itself: under the heavy guns of a hostile home port. */
-export function forbidden(world: World, f: number): Danger[] {
-  const out: Danger[] = [];
-  for (const h of world.map.sea?.harbours ?? []) {
-    const p = world.places.find((q) => q.id === h.place);
-    const o = p ? placeOwner(world, p) : -1;
-    if (p && world.isHostile(f, o) && homeWorks(p, o)) out.push({ pos: h.quay, r: gunReach(world, p, o) + 40 });
-  }
   return out;
 }
 

@@ -3,12 +3,12 @@ import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { SEA_NAV, arrived, halt, nearestWater, sail, type Danger } from './seaNav';
-import { SEA_SUPPLY, board, callTrucks, dangersFor, forbidden, landTrucks, shipCapacity, trucksFor } from './seaSupply';
+import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
 import { indirectRow } from '../indirectTable';
 import { ownNear } from './navalFire';
 import { approach } from './seaLink';
 import { SEA_TRADE, leaveMap, unloadTrade } from './seaTrade';
-import { BATTERY, harbourOf, navyOf, type ShipTask } from './ships';
+import { BATTERY, forbidden, harbourOf, navyOf, type ShipTask } from './ships';
 
 /**
  * CARRYING OUT WHAT A SHIP WAS TOLD: fleetPlan.ts (or the player: commands/navy.ts) says what, this file where it sails, when it loads and
@@ -218,7 +218,7 @@ export function shipSecond(world: World, u: Unit): void {
       u.status = 'status.shipEscort';
       const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
       const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
-      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90);
+      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90, s.player ? [] : forbidden(world, f));
       return;
     }
     case 'attack': {

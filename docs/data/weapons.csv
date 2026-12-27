@@ -19,6 +19,6 @@ rocket_launcher,火箭筒,direct_projectile,80,10,8,420,100,0.55,3,12,false,0,90
 destroyer_gun,驱逐舰主炮,ballistic,500,0,5,600,110,0,18,50,true,0.008,115,1,60
 battleship_gun,战列舰主炮,ballistic,880,60,18,2500,300,0,35,130,true,0.02,140,1,60
 coastal_gun,岸防炮,ballistic,520,0,9,1000,170,0,20,50,false,0,130,1,60
-home_gun,母港重炮,ballistic,680,0,10,1200,260,0,22,50,false,0,140,1,60
+home_gun,母港重炮,ballistic,680,0,10,1200,260,0,22,50,false,0,140,-15,60
 salvo_rocket,火箭炮弹,ballistic,950,350,0.2,90,20,0,15,45,false,0.0111,115,0,45
 missile,弹道导弹,ballistic,2600,700,20,8000,60,0,65,100,false,0.399,168,45,86

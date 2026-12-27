@@ -2,7 +2,7 @@ import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
 import { placeOwner } from '../settlements';
-import { harbourOf, homeWorks, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
+import { gunReach, harbourOf, homeWorks, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
 
 /**
  * IS A PORT SUPPLIED BY SEA? (docs/NAVAL_DESIGN.md 3.4) 0 open, 1 threatened, 2 shut, the words of the supply trace. The state of a lane is
@@ -18,23 +18,30 @@ export const SEA_LINK = {
   seenM: 900,
 } as const;
 
-/** Can ships of `subject` use the port at `place`, as far as `viewer` knows? Its home port is never shut: nobody lies long under those guns. */
+/** Can ships of `subject` use the port at `place`, as far as `viewer` knows? Whoever comes under the heavy guns of its home port only threatens it: that port can be shut from outside their reach alone. */
 export function approach(world: World, subject: number, viewer: number, place: string): 0 | 1 | 2 {
   const h = harbourOf(world, place);
   if (!h) return 2;
+  const p = world.places.find((q) => q.id === place);
+  const heavy = p && placeOwner(world, p) === subject && homeWorks(p, subject) ? gunReach(world, p, subject) : 0;
   let foes = 0;
+  let under = 0;
+  const count = (u: Unit, at: V2): void => {
+    if (dist(at, h.exit) > SEA_LINK.blockadeM) return;
+    if (dist(at, h.quay) < heavy) under++;
+    else foes += shipWorth(u);
+  };
   if (viewer === subject) {
-    for (const k of knownShips(world, subject)) if (k.u.primary && dist(k.pos, h.exit) <= SEA_LINK.blockadeM) foes += shipWorth(k.u);
+    for (const k of knownShips(world, subject)) if (k.u.primary) count(k.u, k.pos);
   } else {
-    for (const u of world.ships) if (u.hp > 0 && u.primary && world.isHostile(subject, u.owner) && world.shown(viewer, u) && dist(u.pos, h.exit) <= SEA_LINK.blockadeM) foes += shipWorth(u);
+    for (const u of world.ships) if (u.hp > 0 && u.primary && world.isHostile(subject, u.owner) && world.shown(viewer, u)) count(u, u.pos);
   }
-  if (foes <= 0) return 0;
+  if (foes <= 0) return under > 0 ? 1 : 0;
   let own = 0;
   if (viewer === subject) own = ownWorth(world, subject, h.exit, SEA_LINK.blockadeM);
   else for (const u of world.ships) if (u.owner === subject && u.hp > 0 && u.primary && world.knows(viewer, u) && dist(u.pos, h.exit) <= SEA_LINK.blockadeM) own += shipWorth(u);
-  const p = world.places.find((q) => q.id === place);
   if (p?.battery && p.battery.hp > 0) own += SEA_LINK.batteryWorth;
-  return own >= foes || (p && homeWorks(p, placeOwner(world, p)) && placeOwner(world, p) === subject) ? 1 : 2;
+  return own >= foes ? 1 : 2;
 }
 
 /** Hostile warships side `f` knows of near the way `path`. */
