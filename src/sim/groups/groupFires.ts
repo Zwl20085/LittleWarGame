@@ -11,6 +11,7 @@ import { TACTICS } from '../tacticsTable';
 import { TOW } from '../tow';
 import type { Faction, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
+import type { Terrain } from '../terrain';
 import { artilleryOpticsR, bestObservationSpot, heightAdvantageAt } from '../vision';
 import { visionRules } from '../visionRules';
 import type { World } from '../world';
@@ -64,7 +65,7 @@ const EDGE_M = 40;
  * so far that the middle of its ground is out of range from any part of the area. With `map`: slid inside it (its ends
  * EDGE_M from the border), which brings it nearer to the ground it is for, unless that ground lies at the border itself.
  */
-export function firingArea(task: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'axis'>, rangeM: number, map?: { readonly width: number; readonly depth: number }): Area {
+export function firingArea(task: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'axis'>, rangeM: number, map?: Pick<Terrain, 'width' | 'depth' | 'onLand' | 'landward'>): Area {
   const c = mid(task.area);
   const start = ATTACKS.has(task.kind) ? task.axis?.[0] : undefined;
   const back = start && dist(start, c) > 1 ? headingTo(c, start) : task.facing + Math.PI;
@@ -74,6 +75,8 @@ export function firingArea(task: Pick<GroupTask, 'kind' | 'area' | 'facing' | 'a
     const ex = Math.abs(Math.sin(back)) * AREA_HALF_M + EDGE_M;
     const ez = Math.abs(Math.cos(back)) * AREA_HALF_M + EDGE_M;
     p = { x: Math.max(ex, Math.min(map.width - ex, p.x)), z: Math.max(ez, Math.min(map.depth - ez, p.z)) };
+    // (at the coast: inland by its whole width, which way it lies does not matter there)
+    if (![-AREA_HALF_M, 0, AREA_HALF_M].every((m) => map.onLand(toward(p, back + Math.PI / 2, m)))) p = map.landward(p, AREA_HALF_M);
   }
   return { a: toward(p, back + Math.PI / 2, AREA_HALF_M), b: toward(p, back - Math.PI / 2, AREA_HALF_M), depthM: AREA_DEPTH_M };
 }
@@ -102,9 +105,9 @@ export function firingGround(world: World, f: Faction, task: Pick<GroupTask, 'ki
   for (const off of GROUND.off) for (let m = most; m >= FIRE.backM[0]; m -= GROUND.stepM) {
     const p = toward(c, h0 + off, m);
     const d = dist(p, p0);
-    if (d >= bd || p.x < EDGE_M || p.z < EDGE_M || p.x > world.terrain.width - EDGE_M || p.z > world.terrain.depth - EDGE_M) continue;
+    if (d >= bd || !world.terrain.onLand(p, EDGE_M)) continue;
     const a = { a: toward(p, h0 + off + Math.PI / 2, AREA_HALF_M), b: toward(p, h0 + off - Math.PI / 2, AREA_HALF_M), depthM: AREA_DEPTH_M };
-    if (!world.terrain.inBounds(a.a.x, a.a.z) || !world.terrain.inBounds(a.b.x, a.b.z) || !good(a)) continue;
+    if (!world.terrain.onLand(a.a) || !world.terrain.onLand(a.b) || !good(a)) continue;
     best = a;
     bd = d;
   }

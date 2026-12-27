@@ -569,9 +569,8 @@ export class Terrain {
         if (m < 12) this.waterSurface[k] = sea.level;
       } else {
         const d = -m;
-        // Shelving over the shoal, then dropping to the deep; a channel is as deep as the open sea off the shoal.
-        const deep = d <= SEA.shoalM ? (SEA.shoalDepthM * d) / SEA.shoalM : SEA.deepM;
-        this.heights[k] = sea.level - Math.max(0.4, sea.open[k] ? Math.max(deep, SEA.shoalDepthM * 1.6) : deep);
+        // (shelving over the shoal, then falling off to the deep; `shore` is told up to 127 m only)
+        this.heights[k] = sea.level - Math.max(0.4, d <= SEA.shoalM ? (SEA.shoalDepthM * d) / SEA.shoalM : SEA.deepM);
         this.ground[k] = Ground.Water;
         this.waterSurface[k] = sea.level;
       }
@@ -591,6 +590,32 @@ export class Terrain {
     const i = clamp(Math.round(x / this.cell), 0, this.nx - 1);
     const j = clamp(Math.round(z / this.cell), 0, this.nz - 1);
     return sea.shore[j * this.nx + i];
+  }
+
+  /** THE answer to "is this on the land of this map": `m` or more from the map's edge and from the sea (m; at most 120 from the sea). */
+  onLand(p: V2, m = 0): boolean {
+    return p.x >= m && p.z >= m && p.x <= this.width - m && p.z <= this.depth - m && this.shoreM(p.x, p.z) >= Math.min(m, 120);
+  }
+
+  /** `p`, or the ground nearest the way from it to the middle of the land that is `onLand` by `m`. */
+  landward(p: V2, m = 0): V2 {
+    const l = this.def.sea?.land ?? { x0: 0, z0: 0, x1: this.width, z1: this.depth };
+    const q = { x: clamp(p.x, l.x0 + m, l.x1 - m), z: clamp(p.z, l.z0 + m, l.z1 - m) };
+    const c = { x: this.width / 2, z: this.depth / 2 };
+    const L = Math.hypot(c.x - q.x, c.z - q.z);
+    for (let d = 0; d < L && !this.onLand(q, m); d += 16) {
+      q.x += ((c.x - q.x) / Math.max(16, L - d)) * 16;
+      q.z += ((c.z - q.z) / Math.max(16, L - d)) * 16;
+    }
+    return q;
+  }
+
+  /** How far the land goes from `p` along the unit vector (ux, uz), looked at up to `mostM` (m). */
+  landRoomM(p: V2, ux: number, uz: number, mostM: number): number {
+    const to = (q: number, u: number, max: number): number => (Math.abs(u) > 1e-9 ? ((u > 0 ? max : 0) - q) / u : Infinity);
+    const edge = Math.max(0, Math.min(mostM, to(p.x, ux, this.width), to(p.z, uz, this.depth)));
+    if (this.def.sea) for (let d = 0; d < edge; d += 16) if (this.isSea(p.x + ux * d, p.z + uz * d)) return Math.max(0, d - 16);
+    return edge;
   }
 
   private scatterProps(): void {

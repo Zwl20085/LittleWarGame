@@ -320,8 +320,10 @@ export interface PlanInput {
   common?: (p: readonly Way[], q: readonly Way[]) => number;
   /** Our capital: the reserve's post is not farther behind the line than it is. */
   home?: V2;
-  /** How far the map goes (x, z from 0). Without it: no edge. */
-  size?: V2;
+  /** How far the land goes from a point in a direction (m; Terrain.landRoomM). Without it: no edge. */
+  roomM?: (p: V2, ux: number, uz: number) => number;
+  /** `p`, or the land nearest it (Terrain.landward). */
+  onLand?: (p: V2) => V2;
   /** A group's worth (strength.unitValue of its members). */
   worth: (g: BattleGroup) => number;
   /** Where guns stand to fire for a task (groupFires.firingArea with the group's range). Without it: where they are. */
@@ -770,7 +772,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // has followed it, or the stretch is gone.
   const fell = (m.fell ??= {});
   /** How far the map goes from `p` in a direction (m). */
-  const roomM = (p: V2, ux: number, uz: number): number => (inp.size ? Math.max(0, Math.min(...[[p.x, ux, inp.size.x], [p.z, uz, inp.size.z]].map(([q, u, max]) => (Math.abs(u) > 1e-9 ? ((u > 0 ? max : 0) - q) / u : Infinity)))) : Infinity);
+  const roomM = (p: V2, ux: number, uz: number): number => inp.roomM?.(p, ux, uz) ?? Infinity;
   // (THERE IS GROUND BEHIND A LINE only as far as the map goes, and never behind the capital it covers: no farther back than that. Less than
   // the depth of its own ground is no second line: it has none and holds where it stands. A blind 400 m laid the second line of the
   // sectors before a capital at the map's edge outside the map: who fell back walked to the edge behind his capital and stood there, `moving`, to the end.)
@@ -1780,7 +1782,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // (each group the lanes it can fill, side by side across the axis), not as wide as the stretch it starts from — AND NEVER WIDER THAN
   // THE CORRIDOR IT WAS PRICED FOR (corridorOf): more than fits side by side goes in DEEP, the groups' lanes over one another. (Nine
   // groups side by side against one body: the outer ones went for ground 1,100 m beside it, across his whole line, and stood blocked there.)
-  const onMap = (p: V2): V2 => (inp.size ? { x: Math.max(0, Math.min(inp.size.x, p.x)), z: Math.max(0, Math.min(inp.size.z, p.z)) } : { ...p });
+  const onMap = (p: V2): V2 => inp.onLand?.(p) ?? { ...p };
   const front = (g: BattleGroup): number => Math.max(1, inp.frontage?.(g) ?? 200);
   const told = new Map<number, { key: string; part: string; id: number; i?: number; k?: number; rev?: number }>();
   const churn = (m.churn ??= { unitLooks: 0, by: {} });

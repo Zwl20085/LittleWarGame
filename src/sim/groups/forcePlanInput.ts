@@ -753,7 +753,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       return v;
     };
     const edge = GROUP_EXEC.areaMaxM;
-    const onMap = (p: V2): V2 => ({ x: Math.max(edge, Math.min(world.terrain.width - edge, p.x)), z: Math.max(edge, Math.min(world.terrain.depth - edge, p.z)) });
+    const onMap = (p: V2): V2 => world.terrain.landward(p, edge);
     const shapes = pincerShapes(
       sectors.map((x, i) => ({ id: ids[i], area: areas[i], facing: x.facing, usable: stretches[i].threat < 2 && !abroad(i) })), seen, isHeld,
       world.objectives.filter((o) => hisPlace(o)).map((o) => ({ pos: o.pos, r: o.radius })),
@@ -920,7 +920,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     way: (g, area) => wayTo(world, g, area),
     noWay,
     home: { ...world.hqPos(f.id) },
-    size: { x: world.terrain.width, z: world.terrain.depth },
+    roomM: (p, ux, uz) => world.terrain.landRoomM(p, ux, uz, FORCE.fallbackM),
+    onLand: (p) => world.terrain.landward(p),
     shoulderM: GROUP_EXEC.lineSeatM * 3,
     taskIds: m.regIds,
     // (inside the register's reach of the gate new units leave by, battleGroups; some way inside, so that who comes finds it there)

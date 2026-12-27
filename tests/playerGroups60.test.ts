@@ -1,3 +1,4 @@
+import { Terrain } from '../src/sim/terrain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadGameData } from '../src/data';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
@@ -133,12 +134,13 @@ describe('orders to an artillery group', () => {
     expect(logged('log.barrageDropped')).toBe(true);
   }, 120_000);
   it('a firing area is on the map: slid in from the border, its objective still in range', () => {
+    const land = new Terrain(map);
     const task = { kind: 'hold' as const, area: { a: { x: 300, z: 1000 }, b: { x: 300, z: 2000 }, depthM: 100 }, facing: 0 };
     expect(firingArea(task, 560).a.x).toBeLessThan(40);
-    const a = firingArea(task, 560, map);
+    const a = firingArea(task, 560, land);
     for (const p of [a.a, a.b]) { expect(p.x).toBeGreaterThanOrEqual(40 - 1e-6); expect(p.x).toBeLessThan(300); }
     expect(dist({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.b.z) / 2 }, { x: 300, z: 1500 })).toBeLessThan(560);
-    const corner = firingArea({ ...task, area: { a: { x: 90, z: 60 }, b: { x: 90, z: 60 }, depthM: 100 }, facing: 0.7 }, 560, map);
+    const corner = firingArea({ ...task, area: { a: { x: 90, z: 60 }, b: { x: 90, z: 60 }, depthM: 100 }, facing: 0.7 }, 560, land);
     for (const p of [corner.a, corner.b]) { expect(p.x).toBeGreaterThan(0); expect(p.z).toBeGreaterThan(0); }
   });
 });

@@ -1395,7 +1395,7 @@ export function worldView(world: World): ExecView {
     },
     ground(p) {
       const m = GROUP_EXEC.areaMaxM;
-      const q = { x: Math.max(m, Math.min(world.terrain.width - m, p.x)), z: Math.max(m, Math.min(world.terrain.depth - m, p.z)) };
+      const q = world.terrain.landward(p, m);
       const nav = world.nav(false, 35);
       return nav.passable(q) ? q : nav.nearestPassable(q, m) ?? q;
     },

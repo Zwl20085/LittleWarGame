@@ -164,6 +164,8 @@ export function projectOnRiver(river: Pick<RiverDef, 'points'>, p: V2): RiverHit
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
     const x = a.x + dx * t;
     const z = a.z + dz * t;
+    // (most segments lie farther off than the best so far: told by the square, without the root)
+    if ((p.x - x) ** 2 + (p.z - z) ** 2 > best.d * best.d * 1.000001) continue;
     const d = Math.hypot(p.x - x, p.z - z);
     if (d < best.d) best = { s: arc[i] + (arc[i + 1] - arc[i]) * t, d, x, z, angle: Math.atan2(dz, dx) };
   }
