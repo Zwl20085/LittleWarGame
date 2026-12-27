@@ -6,6 +6,7 @@ import type { World } from '../world';
 import { isSupplyTruck } from '../formulas';
 import { coreFull, GROUPS, slotOfType } from './battleGroups';
 import { raidersBuilt, raidersOf } from './raiders';
+import { SALVO_TYPE, salvosBuilt } from './salvoPlan';
 
 /**
  * 6.0 THE ARMY A SIDE BUILDS TOWARD (docs/ARCHITECTURE_6.md 3.1, 5). The automatic production, the player's and the HQs'
@@ -172,6 +173,10 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   const fast = n > 0 ? data.units.get(GROUPS.raiderTypes[0]) : undefined;
   const raiders = fast && may(fast) && mul(fast.id) > 0 ? Math.min(cap(fast.id), n * coreFull('raiders')) : 0;
   if (fast) room -= raiders * fast.population;
+  // (THE ROCKET BATTERIES the same way: a number of their own, salvoPlan.salvosBuilt)
+  const tube = data.units.get(SALVO_TYPE);
+  const tubes = tube && may(tube) && mul(tube.id) > 0 ? Math.min(cap(tube.id), Math.max(0, salvosBuilt(world, f) * coreFull('salvo') - (f.declined?.[tube.id] ?? 0))) : 0;
+  if (tube) room -= Math.max(tubes, have.get(tube.id) ?? 0) * tube.population;
   const types: ArmyType[] = [];
   let tanks = 0;
   for (const id of data.unitOrder) {
@@ -188,6 +193,7 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
     const share = no > 0 ? armyTarget(room, types.map((t) => (t.id === fast!.id ? { ...t, less: 0 } : t)), tanks).get(fast!.id) ?? 0 : 0;
     out.set(fast!.id, (out.get(fast!.id) ?? 0) + Math.max(0, raiders - Math.max(0, no - share)));
   }
+  if (tubes > 0) out.set(tube!.id, tubes);
   if (truck && trucks > 0) out.set(truck.id, trucks);
   const eng = out.get('engineer');
   if (eng !== undefined && f.engineersAsked) out.set('engineer', Math.min(cap('engineer'), Math.max(eng, f.engineersAsked)));

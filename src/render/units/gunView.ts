@@ -25,7 +25,7 @@ const _body = new THREE.Matrix4();
 const _turret = new THREE.Matrix4();
 const _slot: [number, number] = [0, 0];
 /** Authored guns whose crew stand wider apart than the 4.x slots (a big piece needs room). */
-const CREW_SPREAD: Readonly<Record<string, number>> = { howitzer: 1.45 };
+const CREW_SPREAD: Readonly<Record<string, number>> = { howitzer: 1.45, salvo_launcher: 1.5 };
 
 /**
  * Freeze key of a gun crew at rest (gun still, not recoiling, fully packed or set, everyone at

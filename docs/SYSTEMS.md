@@ -11,6 +11,7 @@
 | 不在眼前的敌人，我知道他在哪 | `knownFoes.ts` `knownFoes`（按事件记，不按时间忘） | B4 |
 | 一个单位、一处敌人值多少 | 现在值多少：`strength.ts` `unitValue`；满编值多少：`formulas.ts` `fullValue`；一处敌人：`strengthAt` | |
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
+| 火箭炮连站哪、打哪里、要几个连 | `groups/salvoPlan.ts` | |
 | 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | |
 | 首都有没有危险、敌人来没来 | 战力计划的警报 `forcePlanInput.ts` → `command.homeThreat` | B1 |
 | 首都被围（不出兵、召回袭扰队） | `production.ts` `capitalBesieged` → `Faction.besieged` | B1 |
@@ -34,5 +35,7 @@
 | 玩家的直接命令 `Unit.manual` | `commands/`，由 `behavior.ts` 执行和收尾 | B9 |
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
+| 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
+| 火箭炮的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

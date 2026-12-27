@@ -281,6 +281,8 @@ export interface Place {
   stock: number;
   /** Owner seen at the last logistics second (a change = stock lost, queue refunded). */
   lastOwner: number;
+  /** 6.1 loads of heavy ammunition that lie here, by kind (heavyAmmo.ts, the one writer). */
+  heavy?: Partial<Record<import('./heavyAmmo').HeavyKind, number>>;
   /** Time the place became contested (−1 = not contested). */
   contestedSince: number;
 }
@@ -337,6 +339,11 @@ export interface Faction {
   autoCommand: boolean;
   /** 6.0: the raiding groups the player wants (raiders.ts); absent: the commander decides. */
   raidGroups?: number;
+  /** 6.1: the rocket batteries the player wants (groups/salvoPlan.ts); absent: the commander decides. */
+  salvoGroups?: number;
+  /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
+  salvo?: import('./groups/salvoPlan').SalvoBoard;
+  heavyOrders?: import('./heavyAmmo').HeavyOrder[];
   /** 3.0.1: why the engineers' last HQ think started no job (i18n key `eng.why.*`; '' = not thought yet). */
   autoEngReason: string;
   stewardHoldUntil: number;

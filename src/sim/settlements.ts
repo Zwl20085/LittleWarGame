@@ -1,3 +1,4 @@
+import { isSalvo } from './indirectTable';
 import { homeGrowM } from './capitalSize';
 import { sameGround } from './supplyState';
 import { capitalRefillShare } from './capitalCutOff';
@@ -164,6 +165,7 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const owner = placeOwner(world, p);
     if (owner !== p.lastOwner) {
       p.stock = 0; // a captured town's stock is lost (burned or carried off)
+      p.heavy = undefined;
       p.lastOwner = owner;
     }
     if (placeContested(world, p)) {
@@ -237,9 +239,9 @@ export function logisticsDemand(world: World, f: Faction): number {
   return e.logistics_base + Math.min(Math.max(0, bought), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / SUPPLY_ECON.mPerSp);
 }
 
-/** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck)? */
+/** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck; not a rocket launcher: heavyAmmo.ts)? */
 export function drawsAmmo(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def);
+  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def) && !isSalvo(u);
 }
 
 const SC_DRAW: Unit[] = [];
@@ -265,6 +267,7 @@ export function drawSecond(world: World): void {
     const open = !placeContested(world, p);
     const core = coreRadius(world, p);
     for (const u of near) {
+      if (u.owner === owner && isSalvo(u) && p.stock > 0.5) u.lastSuppliedAt = world.time; // (fed here like any other; its rockets are heavyAmmo.ts's)
       if (u.owner !== owner || !drawsAmmo(u) || dist(u.pos, p.pos) > r) continue;
       // 3.0: units at an own stock take the upgrades they are missing (armour, guns, trucks).
       refitAtTown(world, u);

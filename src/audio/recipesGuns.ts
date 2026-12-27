@@ -8,7 +8,7 @@
  */
 import { alloc, rng } from './dsp';
 import type { Recipe } from './recipes';
-import { atGun, cannonH, cannonL, cannonM, howitzerFar, howitzerReport, shellArrival } from './recipesArtillery';
+import { atGun, cannonH, cannonL, cannonM, howitzerFar, howitzerReport, salvoLaunch, shellArrival } from './recipesArtillery';
 import { burst, dc, filt, master, mixIn, nwave, reflections, tail, thump, type Rng } from './synth';
 
 /** One weapon's report, in physical-ish terms. */
@@ -169,6 +169,7 @@ export const GUN_RECIPES = {
   atGun: { make: atGun, variants: 3 },
   howReport: { make: howitzerReport, variants: 3 },
   howFar: { make: howitzerFar, variants: 2 },
+  salvoLaunch: { make: salvoLaunch, variants: 5 },
   mortarTube: { make: mortarTube, variants: 3 },
   mortarWhistle: { make: mortarWhistle, variants: 3 },
   shellArrival: { make: shellArrival, variants: 3 },

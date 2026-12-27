@@ -2,7 +2,7 @@
 Crew-served guns (5.0 Phase 4, stage 4): machine gun on a tripod, anti-tank gun, mortar and field
 howitzer, each with an abandoned / wrecked state. Generic period designs. Run headless:
 
-    blender -b -P assets-src/units/make_guns.py -- <repo root> [mg|at_gun|mortar|howitzer]
+    blender -b -P assets-src/units/make_guns.py -- <repo root> [mg|at_gun|mortar|howitzer|salvo_launcher]
 
 Rig (the tank rig, read by tankMaterial.ts): part 0 carriage, 2 the elevating mass (cradle,
 barrel, breech: recoils along the bore and elevates about `gunPivot`), 4 road wheels, 6 / 7 the
@@ -191,6 +191,80 @@ def howitzer_tip():
     return [gx, gz, HOW['el'], HOW['length'] + 0.02]
 
 
+# ---------------------------------------------------------------- rocket launcher
+
+SALVO = dict(pivot=(-0.35, 1.25), el=0.5, tube=2.5, bore=0.115, step=0.29, cols=4, rows=3, wheel=(0.55, 1.15))
+
+
+def salvo_launcher(M, wreck):
+    """A towed rocket launcher: twelve open tubes in three rows of four, bound by three frames, on a
+    light two-wheeled carriage with split trails; a blast plate behind the wheels, loose rockets beside it."""
+    gx, gz = SALVO['pivot']
+    ln, r, st = SALVO['tube'], SALVO['bore'], SALVO['step']
+    wr, wy = SALVO['wheel']
+    cols, rows = SALVO['cols'], SALVO['rows']
+    out = []
+    for s in (1, -1):
+        out += V.wheel(f'gw{s}', 0.0, wr, wr, 0.22, s * wy, s, M, lugs=10, verts=18, hub=0.3)
+        # Two posts carry the trunnions; a strut to each.
+        out.append(K.prism(f'post{s}', [(-0.75, wr - 0.1), (0.15, wr - 0.1), (-0.2, gz + 0.1), (-0.5, gz + 0.1)], 0.07, s * 0.72, M['paint'], P['hull'], bevel=0.01))
+        out.append(K.box(f'guard{s}', (0.62, 0.3, 0.03), (0.0, s * wy, wr * 2 + 0.07), M['paint'], P['hull'], bevel=0.01))
+        out.append(K.box(f'band{s}', (0.5, 0.22, 0.02), (0.0, s * wy, wr * 2 + 0.095), M['band'], P['hull'], tint=1.0))
+    out.append(K.cyl('axle', 0.065, wy * 2 - 0.2, (0, 0, wr), M['steel'], P['hull'], (HALF_PI, 0, 0), verts=10))
+    out.append(K.box('bed', (0.95, 1.4, 0.12), (-0.3, 0, wr + 0.05), M['paint'], P['hull'], bevel=0.02))
+    out.append(K.cyl('ring', 0.42, 0.12, (-0.3, 0, wr + 0.16), M['steel'], P['hull'], verts=16))
+    out.append(K.cyl('jackfoot', 0.17, 0.05, (0.42, 0, 0.03), M['steel'], P['hull'], verts=10))
+    out.append(K.cyl('jack', 0.05, wr, (0.42, 0, wr / 2), M['steel'], P['hull'], verts=8))
+    out.append(K.cyl('handwheel', 0.15, 0.03, (gx - 0.1, 0.84, gz - 0.25), M['steel'], P['hull'], (HALF_PI, 0, 0), verts=12))
+    # The bundle, built level about the trunnions, then laid at `el`.
+    gun = []
+    x0 = gx - ln * 0.42
+    z0 = gz + 0.22
+    for i in range(rows):
+        for j in range(cols):
+            y = (j - (cols - 1) / 2) * st
+            z = z0 + i * st
+            gun.append(K.cyl(f'tube{i}{j}', r + 0.018, ln, (x0 + ln / 2, y, z), M['steel'], P['gun'], (0, HALF_PI, 0), verts=12))
+            gun.append(K.cyl(f'mouth{i}{j}', r, 0.02, (x0 + ln + 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=10))
+            gun.append(K.cyl(f'nose{i}{j}', r * 0.82, 0.16, (x0 + ln + 0.03, y, z), M['brass'], P['gun'], (0, HALF_PI, 0), verts=8, r2=r * 0.3))
+            gun.append(K.cyl(f'tail{i}{j}', r, 0.02, (x0 - 0.004, y, z), M['dark'], P['gun'], (0, HALF_PI, 0), verts=10))
+    w = st * cols + 0.1
+    h = st * rows + 0.1
+    zc = z0 + st * (rows - 1) / 2
+    for k, at in enumerate((0.08, 0.5, 0.9)):
+        x = x0 + ln * at
+        for s in (1, -1):
+            gun.append(K.box(f'fv{k}{s}', (0.09, 0.05, h), (x, s * w / 2, zc), M['paint'], P['gun'], bevel=0.008))
+            gun.append(K.box(f'fh{k}{s}', (0.09, w, 0.05), (x, 0, zc + s * h / 2), M['paint'], P['gun'], bevel=0.008))
+        for i in range(1, rows):
+            gun.append(K.box(f'fm{k}{i}', (0.07, w, 0.03), (x, 0, z0 + (i - 0.5) * st), M['paint'], P['gun']))
+    for s in (1, -1):
+        gun.append(K.box(f'rail{s}', (ln * 0.8, 0.09, 0.1), (x0 + ln * 0.5, s * 0.4, z0 - st / 2 - 0.06), M['paint'], P['gun'], bevel=0.01))
+    gun.append(K.box('sight', (0.2, 0.07, 0.14), (gx, w / 2 + 0.1, zc), M['steel'], P['gun']))
+    V.displace(gun, V.about((gx, 0, gz), (0, -SALVO['el'], 0)))
+    for s, part in ((1, TL), (-1, TR)):
+        beam = K.box(f'trail{s}', (2.3, 0.13, 0.17), (-1.6, s * 0.3, wr * 0.6), M['paint'], part, taper=(1.0, 0.8), bevel=0.02)
+        V.displace([beam], V.about((-0.45, s * 0.3, wr * 0.6), (0, 0.14, -s * 0.09)))
+        out += [beam, K.box(f'spade{s}', (0.08, 0.34, 0.36), (-2.7, s * 0.14, 0.18), M['steel'], part, rot=(0, 0.35, 0))]
+    out.append(K.box('lunette', (0.14, 0.12, 0.08), (-2.8, 0, 0.3), M['steel'], TL))
+    # Rockets for the next loading: in an open crate and on the grass.
+    out.append(K.box('crate', (1.3, 0.5, 0.26), (-0.9, -1.9, 0.13), M['wood'], P['hull'], bevel=0.01))
+    for i in range(3):
+        y = -2.35 - i * 0.27
+        out.append(K.cyl(f'rocket{i}', 0.09, 0.95, (-0.8, y, 0.1), M['paint'], P['hull'], (0, HALF_PI, 0), verts=8))
+        out.append(K.cyl(f'rnose{i}', 0.09, 0.3, (-0.175, y, 0.1), M['brass'], P['hull'], (0, HALF_PI, 0), verts=8, r2=0.02))
+        out.append(K.box(f'rfin{i}', (0.16, 0.26, 0.015), (-1.2, y, 0.1), M['steel'], P['hull']))
+    if wreck:
+        wreck_pose(out, gun, (gx, gz), wr, wy)
+    return out + gun
+
+
+def salvo_tip():
+    """The mouth of the middle tubes, as howitzer_tip."""
+    gx, gz = SALVO['pivot']
+    return [gx - math.sin(SALVO['el']) * 0.51, gz + math.cos(SALVO['el']) * 0.51, SALVO['el'], SALVO['tube'] * 0.58]
+
+
 # ---------------------------------------------------------------- mortar
 
 def mortar(M, wreck):
@@ -264,6 +338,8 @@ SPECS = {
     'at_gun': dict(build=lambda M, w: towed(M, w, False), pivot=(0.2, 0.8), trail=[-0.25, 0.2, 0.42], lodPpm=[7.0, 2.2], tex=1024, ground=7, recoil=0.4, bob=0.6),
     'howitzer': dict(build=lambda M, w: howitzer(M, w), pivot=HOW['pivot'], trail=[-0.35, 0.26, 0.5], lodPpm=[7.0, 2.2], tex=1024, ground=9, recoil=0.5, bob=0.9,
                      muzzle=howitzer_tip()),
+    'salvo_launcher': dict(build=lambda M, w: salvo_launcher(M, w), pivot=SALVO['pivot'], trail=[-0.45, 0.3, 0.45], lodPpm=[7.0, 2.2], tex=1024, ground=9, recoil=0.12, bob=0.7,
+                           muzzle=salvo_tip()),
 }
 
 

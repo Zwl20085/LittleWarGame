@@ -18,6 +18,7 @@ export interface IndirectRow {
 const ROWS: Readonly<Record<string, IndirectRow>> = {
   mortar_shell: { sigma: DISPERSION.mortar_shell, high: true, safeM: TACTICS.mortarSafeM },
   howitzer_shell: { sigma: DISPERSION.howitzer_shell, high: false, safeM: TACTICS.howitzerSafeM },
+  salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: TACTICS.howitzerSafeM },
 };
 export function indirectRow(weapon: string): IndirectRow {
   const r = ROWS[weapon];
@@ -29,5 +30,7 @@ export const sigmaAt = (weapon: string, range: number): number => { const s = in
 /** Who fires indirectly at targets of its own choosing. */
 const TUBES: ReadonlySet<string> = new Set(['mortar', 'howitzer']);
 export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
+/** A rocket launcher: it never picks a target, is loaded only with what heavyAmmo.ts keeps, and fires all it has at once (groups/salvoPlan.ts). */
+export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id === 'salvo_launcher';
 /** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
-export const isArtillery = (u: Unit): boolean => isTube(u.def);
+export const isArtillery = (u: Unit): boolean => isTube(u.def) || isSalvo(u);

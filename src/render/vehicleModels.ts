@@ -261,6 +261,17 @@ function crewGunGeo(id: string): THREE.BufferGeometry {
     k.box(0.1, 0.12, 0.08, 0.4, 0.95, 0.12, new THREE.Color('#2b2a26'));
     ammoBox(k, -0.7, 0.7, 0.2);
     for (let i = 0; i < 3; i++) k.rod(0.06, 0.35, 6, -0.6, 0.05, -0.6 + i * 0.15, new THREE.Color('#585a4c'));
+  } else if (id === 'salvo_launcher') {
+    // Twelve tubes in a frame on a light carriage (until the authored model is loaded).
+    const rack = k.child(trs(-0.35, 1.25, 0, 0, 0, 0.5));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) rack.rod(0.13, 2.5, 8, 0.2, 0.22 + i * 0.29, (j - 1.5) * 0.29, steel);
+    for (const x of [-0.8, 0.2, 1.2]) rack.box(0.09, 0.97, 1.26, x, 0.51, 0, pc, pt);
+    for (const side of [-1, 1]) {
+      spokedWheel(k, 0.55, 0, 0.55, side * 1.15, PAL.track, pc, pt);
+      k.box(0.6, 0.85, 0.08, -0.35, 0.9, side * 0.72, pc, pt);
+      k.box(2.3, 0.15, 0.13, -1.6, 0.3, side * 0.4, pc, pt, 0, side * 0.2);
+    }
+    k.box(0.5, 0.03, 0.22, 0, 1.18, 1.15, ZERO, 1);
   } else {
     const big = id === 'howitzer';
     const len = big ? 3.6 : 3.0;

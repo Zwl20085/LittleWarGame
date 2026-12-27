@@ -10,7 +10,7 @@ import { PRIO } from './voices';
 export const C = {
   Rifle: 0, MgFast: 1, MgSlow: 2, CannonL: 3, CannonM: 4, CannonH: 5, At: 6, Mortar: 7, How: 8,
   ExpMortar: 9, ExpS: 10, ExpM: 11, ExpH: 12, Armour: 13, Rico: 14, BrewUp: 15, Whistle: 16,
-  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, BulletHit: 21, Count: 22,
+  Arrival: 17, Collapse: 18, BldHit: 19, Bridge: 20, BulletHit: 21, Salvo: 22, Count: 23,
 } as const;
 
 export interface CatDef {
@@ -66,6 +66,8 @@ export const CATS: readonly CatDef[] = [
   { name: 'buildingHit', close: 'buildingHit', mid: 'buildingHit', far: 'buildingHit', cd: [0.2, 0.4], max: 3, base: 0.9, prio: own, energy: 0.06, bed: 'heavy', power: 2.5, body: 1.5 },
   { name: 'bridge', close: 'bridgeBlow', mid: 'bridgeBlow', far: 'bridgeBlow', cd: [1, 1.5], max: 1, base: 1.1, prio: own, energy: 0.2, bed: 'heavy', power: 5, body: 3 },
   { name: 'bulletHit', close: 'bulletHit', mid: 'bulletHit', far: null, cd: [0.15, 0.4], max: 3, base: 0.26, prio: near, energy: 0, bed: null, power: 0.7, body: 0.4 },
+  // (a volley is a chain of overlapping howls, not a voice for every rocket)
+  { name: 'salvo', close: 'salvoLaunch', mid: 'salvoLaunch', far: 'salvoLaunch', cd: [0.38, 0.62], max: 5, base: 1, prio: own, energy: 0.05, bed: 'heavy', power: 4, body: 1.5 },
 ];
 
 /** Category of a firing weapon (weapon ids from docs/data/weapons.csv). */
@@ -81,6 +83,7 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'rocket_launcher': return C.Mortar; // a tube's thump, not a gun's crack
     case 'mortar_shell': return C.Mortar;
     case 'howitzer_shell': return C.How;
+    case 'salvo_rocket': return C.Salvo;
     default:
       if (weapon.includes('rifle') || weapon.includes('pistol')) return C.Rifle;
       if (weapon.endsWith('_mg')) return C.MgFast;

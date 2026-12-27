@@ -1,3 +1,4 @@
+import { heavyAt } from './heavyAmmo';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -73,6 +74,8 @@ export interface Snapshot {
   readonly forts: Fort[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
+  /** 6.1 loads of rockets per place (heavyAmmo.ts). */
+  readonly placeSalvo: Float32Array;
   readonly placeContestedSince: Float32Array;
   readonly econ: EconBuilding[];
   /** 3.0 economic zones (econZones.ts; render + zone panel). */
@@ -218,9 +221,11 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
+  const placeSalvo = new Float32Array(np);
   const placeContestedSince = new Float32Array(np);
   for (let i = 0; i < np; i++) {
     placeStock[i] = w.places[i].stock;
+    placeSalvo[i] = heavyAt(w.places[i], 'salvo');
     placeContestedSince[i] = w.places[i].contestedSince;
   }
   return {
@@ -237,6 +242,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     projectiles: w.projectiles,
     forts: sendForts ? w.forts : null,
     placeStock,
+    placeSalvo,
     placeContestedSince,
     econ: w.econ,
     // Review HIGH 2: in fog the observer gets only the zones it knows (fogview.ts).
@@ -348,6 +354,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   if (snap.forts) replace(w.forts, snap.forts);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
+    w.places[i].heavy = snap.placeSalvo[i] > 0 ? { salvo: snap.placeSalvo[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
   }
   replace(w.econ, snap.econ);

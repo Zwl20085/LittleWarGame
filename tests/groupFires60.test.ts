@@ -24,7 +24,7 @@ let seq = 1;
 beforeEach(() => {
   clear(f);
   me.command.fire = createFireBoard();
-  me.groups = { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, guard: 0 }, rev: seq * 1000, list: [] };
+  me.groups = { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, guard: 0 }, rev: seq * 1000, list: [] };
   w.batteryReveals.length = 0;
   resetFireCount();
 });

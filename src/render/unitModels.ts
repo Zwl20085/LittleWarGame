@@ -14,7 +14,7 @@ import { upgradeGeometry } from './upgradeModels';
  */
 export const SOLDIER_SCALE = 2.9;
 export const VEHICLE_SCALE = 1.75;
-/** Crew-served guns (mg, at_gun, mortar, howitzer); crew slots scale with the gun. */
+/** Crew-served guns (mg, at_gun, mortar, howitzer, rocket launcher); crew slots scale with the gun. */
 export const GUN_SCALE = 1.4;
 
 function bunkerGeo(): THREE.BufferGeometry {
@@ -82,7 +82,7 @@ export interface ModelSpec {
 
 /** Supply / troop truck footprint (model units). */
 export const TRUCK_FOOT: [number, number] = [2.9, 1.1];
-const GUN_FOOT: Record<string, [number, number]> = { mg: [0.8, 0.5], mortar: [0.6, 0.6], at_gun: [1.9, 1.0], howitzer: [2.3, 1.2] };
+const GUN_FOOT: Record<string, [number, number]> = { mg: [0.8, 0.5], mortar: [0.6, 0.6], at_gun: [1.9, 1.0], howitzer: [2.3, 1.2], salvo_launcher: [2.1, 1.2] };
 
 const CREW_SPOTS: [number, number, boolean][] = [[-1.4, 1.2, true], [-1.6, -1.1, false], [-2.6, 0.4, true], [-0.6, -1.8, false], [-2.8, -1.4, true]];
 
@@ -113,8 +113,8 @@ function buildSpec(unitType: string, fixed: boolean): ModelSpec {
       // Staff group drawn as one turret-space part so it faces where the commander looks; no crew
       // slots (the four figures are in the geometry); it falls as a squad when killed.
       return { ...base, body: null, turret: 'staff', scale: SOLDIER_SCALE, foot: [1.6, 1.4] };
-    case 'mg': case 'at_gun': case 'mortar': case 'howitzer':
-      return { ...base, body: null, turret: `gun:${unitType}`, scale: GUN_SCALE, crew: CREW_SPOTS.slice(0, unitType === 'howitzer' ? 5 : 4), wreck: true, top: 8, foot: GUN_FOOT[unitType], tilt: true };
+    case 'mg': case 'at_gun': case 'mortar': case 'howitzer': case 'salvo_launcher':
+      return { ...base, body: null, turret: `gun:${unitType}`, scale: GUN_SCALE, crew: CREW_SPOTS.slice(0, unitType === 'howitzer' || unitType === 'salvo_launcher' ? 5 : 4), wreck: true, top: 8, foot: GUN_FOOT[unitType], tilt: true };
     case 'recon':
       return { ...base, body: null, turret: null, soldier: 'soldierRecon', leader: 'soldierOfficer' };
     case 'engineer':
@@ -132,12 +132,13 @@ const SIM_MUZZLE = { vehicle: [3, 2.4], crew: [0.5, 1.3] } as const;
 const GUN_TIPS: Record<string, readonly [number, number, number, number]> = {
   at_gun: [0.2, 0.8, 0, 3.0],
   howitzer: [0.2, 1.05, 0.32, 3.6],
+  salvo_launcher: [-0.59, 1.7, 0.5, 1.45],
   mortar: [-0.2, 0.15, 1.0, 1.4],
 };
 
 const WEAPON_MOUNT: Record<string, string> = {
   light_cannon: 'light_tank', medium_cannon: 'medium_tank', heavy_cannon: 'heavy_tank',
-  at_cannon: 'at_gun', howitzer_shell: 'howitzer', mortar_shell: 'mortar',
+  at_cannon: 'at_gun', howitzer_shell: 'howitzer', salvo_rocket: 'salvo_launcher', mortar_shell: 'mortar',
 };
 
 const shiftCache = new Map<string, [number, number] | null>();

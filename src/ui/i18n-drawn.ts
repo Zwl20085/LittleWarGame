@@ -29,10 +29,11 @@ export const DRAWN_ZH: Record<string, string> = {
   'draw.barrage': '炮击', 'draw.barrageTip': '炮击一个地点：点击 = 半径 40 米的圆，拖动 = 40 米宽的线，Shift+拖动 = 方框（M）', 'draw.titleBarrage': '炮击', 'draw.hintBarrage': '点击 = 圆 · 拖动 = 线 · Shift+拖动 = 方框；松开即下达 · 右键 / Esc 退出',
   'draw.fireGuns': '射程内榴弹炮 {n}/{all} 门', 'draw.fireMoves': '炮兵连先转移到射程内，再开火', 'draw.fireRounds': '{n} 发 · 补给 {sp}', 'draw.fireScatter': '散布 ±{m} 米', 'draw.fireSeen': '有观察', 'draw.fireMap': '无观察，按图射击，散布更大',
   'draw.fires': '炮击任务', 'draw.noFires': '没有炮击任务', 'draw.fireWaiting': '待命', 'draw.fireFiring': '射击中', 'draw.fireLeft': '剩 {n} 发', 'draw.fireCancelTip': '取消（已出膛的炮弹仍会落下）',
-  'status.barrage': '执行炮击任务',
+  'status.barrage': '执行炮击任务', 'status.loading': '装填火箭弹',
+  'draw.armGuns': '榴弹炮', 'draw.armGunsTip': '由榴弹炮连炮击', 'draw.armSalvo': '火箭炮齐射', 'draw.armSalvoTip': '一个火箭炮连把架上的火箭弹全部打到一处；没装好或够不着时，装好后开到射程内再打。没人看见的地方也能打，但会散得更开',
   'draw.fireAutoOn': '炮兵自动：开', 'draw.fireAutoOff': '炮兵自动：关', 'draw.fireAutoTip': '开：统帅部自行安排火力准备、拦阻、反炮兵；关：炮兵群只执行你的炮击', 'draw.mapFire': '{kind} · {state} {left}',
   'draw.fire.player': '炮击', 'draw.fire.defensive': '拦阻射击', 'draw.fire.rolling': '徐进弹幕', 'draw.fire.preparation': '火力准备', 'draw.fire.counterBattery': '反炮兵', 'draw.fire.interdiction': '遮断射击',
-  'log.barrageDropped': '炮击取消：{fail}', 'fail.NO_GUNS': '没有可用的榴弹炮', 'fail.OUT_OF_RANGE': '超出射程，也没有可用的发射阵地', 'fail.TOO_CLOSE': '离己方部队太近', 'fail.NO_AMMO': '榴弹炮没有炮弹', 'fail.FIRE_OFF': '炮击任务已关闭',
+  'log.barrageDropped': '炮击取消：{fail}', 'fail.NO_GUNS': '没有可用的炮', 'fail.OUT_OF_RANGE': '超出射程，也没有可用的发射阵地', 'fail.TOO_CLOSE': '离己方部队太近', 'fail.NO_AMMO': '没有炮弹', 'fail.FIRE_OFF': '炮击任务已关闭',
 };
 
 export const DRAWN_EN: Record<string, string> = {
@@ -65,8 +66,9 @@ export const DRAWN_EN: Record<string, string> = {
   'draw.barrage': 'Barrage', 'draw.barrageTip': 'Shell a place: click = a circle of 40 m, drag = a line 40 m wide, Shift+drag = a box (M)', 'draw.titleBarrage': 'Barrage', 'draw.hintBarrage': 'Click = circle · drag = line · Shift+drag = box; release orders it · RMB / Esc leaves',
   'draw.fireGuns': 'Howitzers in range: {n} of {all}', 'draw.fireMoves': 'a battery moves into range first, then fires', 'draw.fireRounds': '{n} rounds · {sp} supply', 'draw.fireScatter': 'Scatter ±{m} m', 'draw.fireSeen': 'observed', 'draw.fireMap': 'no observation: map fire, wider scatter',
   'draw.fires': 'Fire missions', 'draw.noFires': 'No fire mission', 'draw.fireWaiting': 'waiting', 'draw.fireFiring': 'firing', 'draw.fireLeft': '{n} rounds left', 'draw.fireCancelTip': 'Cancel (shells in the air still fall)',
-  'status.barrage': 'Firing a mission',
+  'status.barrage': 'Firing a mission', 'status.loading': 'Loading rockets',
+  'draw.armGuns': 'Howitzers', 'draw.armGunsTip': 'Shelled by a howitzer battery', 'draw.armSalvo': 'Rocket salvo', 'draw.armSalvoTip': 'One rocket battery puts all its rockets on one place. If it is empty or out of range it is loaded, drives up and fires then. It may be a place nobody sees, but the rockets fall wider',
   'draw.fireAutoOn': 'Artillery automatic: on', 'draw.fireAutoOff': 'Artillery automatic: off', 'draw.fireAutoTip': 'On: the HQ fires preparations, defensive fire and counter-battery by itself. Off: the artillery group fires your barrages only', 'draw.mapFire': '{kind} · {state} {left}',
   'draw.fire.player': 'Barrage', 'draw.fire.defensive': 'Defensive fire', 'draw.fire.rolling': 'Rolling barrage', 'draw.fire.preparation': 'Preparation', 'draw.fire.counterBattery': 'Counter-battery', 'draw.fire.interdiction': 'Interdiction',
-  'log.barrageDropped': 'Barrage called off: {fail}', 'fail.NO_GUNS': 'No howitzer for it', 'fail.OUT_OF_RANGE': 'Out of range, and no firing position within reach of it', 'fail.TOO_CLOSE': 'Too close to your own troops', 'fail.NO_AMMO': 'The howitzers have no shells', 'fail.FIRE_OFF': 'Fire missions are switched off',
+  'log.barrageDropped': 'Barrage called off: {fail}', 'fail.NO_GUNS': 'No gun for it', 'fail.OUT_OF_RANGE': 'Out of range, and no firing position within reach of it', 'fail.TOO_CLOSE': 'Too close to your own troops', 'fail.NO_AMMO': 'No ammunition', 'fail.FIRE_OFF': 'Fire missions are switched off',
 };

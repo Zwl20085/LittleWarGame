@@ -46,12 +46,13 @@ export const GROUPS = {
     armour: { tank: 6 },
     raiders: { tank: 6 },
     artillery: { howitzer: 4 },
+    salvo: { salvo_launcher: 3 },
     guard: { fixed: 12 },
   } as Record<GroupKind, Record<string, number>>,
   /** Unit types that count as another in the establishment. */
   countsAs: { motor_inf: 'infantry', recon: 'infantry', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank' } as Record<string, string>,
   /** The types a group of the kind is FORMED of: one of them with no group to go to founds a new group; the others are attached to the nearest group. */
-  core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], guard: ['fixed'] } as Record<GroupKind, string[]>,
+  core: { infantry: ['infantry'], armour: ['tank'], raiders: ['tank'], artillery: ['howitzer'], salvo: ['salvo_launcher'], guard: ['fixed'] } as Record<GroupKind, string[]>,
   /** Who may be in the raiding group: the fast types only. */
   raiderTypes: ['light_tank'] as readonly string[],
   /** Two remnants farther apart than this do not merge (m). */
@@ -64,7 +65,7 @@ export const GROUPS = {
   mergeRoom: 1.25,
 };
 
-const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'raiders', 'artillery', 'guard'];
+const KINDS: readonly GroupKind[] = ['infantry', 'armour', 'raiders', 'artillery', 'salvo', 'guard'];
 const NO_GROUPS: readonly BattleGroup[] = [];
 
 /** Is `u` a field unit (in a group)? */
@@ -90,7 +91,7 @@ export const establishmentOf = (kind: GroupKind): number => full(kind);
 const full = (kind: GroupKind): number => Object.values(GROUPS.establishment[kind]).reduce((a, b) => a + b, 0);
 
 export function registerOf(f: Faction): GroupRegister {
-  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, guard: 0 }, rev: 0, list: [] });
+  return (f.groups ??= { seq: 1, taskSeq: 1, named: { infantry: 0, armour: 0, raiders: 0, artillery: 0, salvo: 0, guard: 0 }, rev: 0, list: [] });
 }
 
 // ---------------------------------------------------------------- the index (derived, not saved)

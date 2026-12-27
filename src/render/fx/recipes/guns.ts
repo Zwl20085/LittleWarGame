@@ -65,6 +65,12 @@ export const MUZZLE_HOWITZER: Recipe = {
   stages: [flash(8, 0.12, 1.2), tongue(7), gunSparks(14), blast(12, 22, 9, 6), sidePuffs(8, 8, 7, 5)],
 };
 
+/** A rocket leaving its tube: no blast ahead, but its flame and a long bank of smoke thrown back over the launcher. */
+export const MUZZLE_SALVO: Recipe = {
+  id: 'muzzle.salvo',
+  stages: [flash(5, 0.14, 0.9), { ...tongue(5), name: 'tail', ahead: [-3.5, -2.5], speed: [-34, -22] }, { ...blast(9, -20, 9, 7), name: 'back', ahead: [-4, -2.5] }, sidePuffs(3, 6, 6, 6)],
+};
+
 /** Dust kicked off the ground by a big gun's blast (placed at ground level under the muzzle). */
 export const MUZZLE_DUST: Recipe = {
   id: 'muzzle.dust',

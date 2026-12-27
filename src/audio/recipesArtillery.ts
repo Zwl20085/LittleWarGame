@@ -190,3 +190,33 @@ export const shellArrival: Recipe = (sr, v) => {
   for (let i = 0; i < n; i++) b[i] = Math.tanh(b[i] * 1.8);
   return out(b, sr, 0.75);
 };
+
+/**
+ * A rocket leaving its tube: a soft thump, then the motor's roar with a wavering howl in it that falls as
+ * the rocket draws away. Several overlap in a salvo (battleCats 'salvo').
+ */
+export const salvoLaunch: Recipe = (sr, v) => {
+  const r = rng(13101 + v * 149);
+  const dur = 2.1 + r() * 0.4;
+  const n = Math.ceil(dur * sr);
+  const b = new Float32Array(n);
+  const noise = roughNoise(n, sr, r);
+  const roar = new Biquad('bp', sr, 420, 0.6);
+  const howl = new Biquad('bp', sr, 900, 5);
+  const low = new Biquad('lp', sr, 170, 0.7);
+  const f0 = 760 + r() * 260;
+  const wob = 5 + r() * 3;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const x = i / n;
+    if ((i & 63) === 0) {
+      howl.set('bp', sr, f0 * (1.35 - 0.85 * x) * (1 + 0.05 * Math.sin(t * wob * 6.283)), 5);
+      roar.set('bp', sr, 620 - 340 * x, 0.6);
+    }
+    const env = Math.min(1, t / 0.05) * Math.pow(1 - x, 1.6);
+    const thump = Math.exp(-t / 0.07);
+    b[i] = (roar.tick(noise[i]) * 1.3 + howl.tick(noise[i]) * 2.2 * Math.min(1, t / 0.2)) * env + low.tick(noise[i]) * (thump * 2.4 + env * 0.8);
+  }
+  for (let i = 0; i < n; i++) b[i] = Math.tanh(b[i] * 1.9);
+  return out(b, sr, 0.8);
+};

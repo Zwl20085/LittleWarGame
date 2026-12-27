@@ -6,6 +6,7 @@ import { makeSnapshot, newCursor } from './snapshot';
 import { runToTick } from './fastForward';
 import type { MatchConfig } from './types';
 import { barrageForecast } from './fireMission';
+import { salvoForecast } from './groups/salvoPlan';
 import type { FireShape } from './fireTable';
 
 /**
@@ -17,7 +18,7 @@ export type ToWorker =
   /** `now`: the game is paused; the command is applied at this tick (as it would be before the next one) and shown at once. */
   | { t: 'cmd'; actor: number; cmd: Command; now?: boolean }
   /** The barrage preview: what an order of this shape would do (answers 'forecast'; changes nothing). */
-  | { t: 'forecast'; actor: number; shape: FireShape }
+  | { t: 'forecast'; actor: number; shape: FireShape; salvo?: boolean }
   | { t: 'advance'; ticks: number; speed?: number }
   | { t: 'ff'; seconds: number; budgetMs: number }
   /** Debug: run to an absolute tick (no-op if already past); replies like 'ff'. */
@@ -63,7 +64,7 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
         }
         break;
       case 'forecast':
-        if (match) post({ t: 'forecast', forecast: barrageForecast(match.world, match.world.factions[msg.actor], msg.shape) });
+        if (match) post({ t: 'forecast', forecast: (msg.salvo ? salvoForecast : barrageForecast)(match.world, match.world.factions[msg.actor], msg.shape) });
         break;
       case 'advance': {
         if (!match) return;

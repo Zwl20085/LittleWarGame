@@ -6,7 +6,7 @@ import { lang, t, unitShortName } from './i18n';
 import { factionLabel, objectiveLabel } from './labels';
 
 /** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
-const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'howitzer', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train'];
+const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'howitzer', 'salvo_launcher', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 

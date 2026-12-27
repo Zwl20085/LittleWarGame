@@ -227,7 +227,8 @@ export class BattleListener {
     const g = w.data.rules.simulation.gravity_mps2;
     for (const p of w.projectiles) {
       if (p.kind !== 'shell' || p.vel.y >= 0 || p.done) continue;
-      const heavy = (p.weapon?.id ?? '').startsWith('howitzer');
+      const id = p.weapon?.id ?? '';
+      const heavy = id === 'howitzer_shell' || id === 'salvo_rocket';
       const c = heavy ? C.Arrival : C.Whistle;
       const dur = heavy ? 1.6 : 1.5;
       const h = p.pos.y - w.terrain.heightAt(p.pos.x, p.pos.z);
