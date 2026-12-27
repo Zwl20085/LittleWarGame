@@ -7,7 +7,7 @@ import { BRIDGE_REPAIR, repairDuty, repairNeeds } from './bridgeRepair';
 import { chargedSites, chargeOf, demolitionDuty, demolitionNeeds, demolitionSecond } from './demolition';
 import { drawnOpenSites } from './drawnLines';
 import { dealErrands, dutyOf } from './engineerDuty';
-import { DEMOLITION, ENGINEER_AB, ENGINEER_JOBS, WIRE, type EngineerJobKind } from './engineerTable';
+import { DEMOLITION, ENGINEER_JOBS, WIRE, type EngineerJobKind } from './engineerTable';
 import type { EngineerJobClass } from './fieldworksTable';
 import { askLabour, freeHand } from './fortplans';
 import { inArea } from './groups/groupExec';
@@ -178,12 +178,12 @@ export function worksAt(u: Unit, p: V2, sent = false): boolean {
  * built-in wire, belts.levels[].wire, needs none).
  */
 export function planWire(world: World, f: Faction): void {
-  if (!ENGINEER_AB.wire || !f.alive) return;
+  if (!f.alive) return;
   const open = world.forts.filter((w) => w.kind === 'wire' && w.owner === f.id && w.hp > 0 && w.progress < 1);
   if (open.length > 0) {
     askLabour(world, open);
   }
-  if (!ENGINEER_AB.wireAi || (f.isPlayer && !f.autoEngineering) || open.length >= WIRE.aiPerThink * 2) return;
+  if ((f.isPlayer && !f.autoEngineering) || open.length >= WIRE.aiPerThink * 2) return;
   const r = beltRules(world);
   const t = world.terrain;
   let started = 0;

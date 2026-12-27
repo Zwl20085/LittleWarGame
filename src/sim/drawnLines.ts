@@ -7,7 +7,6 @@ import { refund, trySpend } from './economy';
 import { addBay, bayCostP, bayExists, traceOnWorld } from './fieldworks';
 import { askLabour, isLabourSite } from './fortplans';
 import { startMinefield, tierRules } from './minefields';
-import { ENGINEER_AB } from './engineerTable';
 import { startWire, wireAt, wireCost, wireSections } from './wire';
 import { assignJob, enemyNear, jobOf, startStructure, STRUCT, structureDef, structureSiteOk } from './structures';
 import { Ground } from './terrain';
@@ -143,7 +142,6 @@ export const maxTrenchLevel = (world: World): number => beltRules(world)?.levels
 export function templateAvailable(world: World, template: DefenceTemplate): boolean {
   const rule = TEMPLATE_RULES[template];
   if (rule.minesAheadM !== null && !tierRules(world)) return false;
-  if (rule.wireAheadM != null && !ENGINEER_AB.wire) return false;
   return rule.trench <= maxTrenchLevel(world);
 }
 

@@ -7,7 +7,7 @@ import { logisticsRules, nearestStock } from './settlements';
 import { cellOf, readCell, supplyField, type SupplyField } from './supplyField';
 import { takeGiven } from './supplyDumps';
 import { feedRouteIn, truckSpeed, type NetRoute } from './supplyNet';
-import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
+import { SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -27,10 +27,10 @@ import { isSupplyTruck } from './formulas';
 
 /** body: groups that stand; party: groups on their way forward; battery: an artillery group. */
 export type MissionKind = 'body' | 'party' | 'battery';
-/** A gun of a battery: its own consumer class (SUPPLY_AB.batteries). */
+/** A gun of a battery: its own consumer class. */
 export const isBatteryGun = (u: Unit): boolean => isTube(u.def);
 /** The mission's trucks unload a dump at its point (a party's, a battery's). */
-export const laysDump = (m: { readonly kind: MissionKind }): boolean => SUPPLY_AB.dumps && (m.kind === 'party' || m.kind === 'battery');
+export const laysDump = (m: { readonly kind: MissionKind }): boolean => m.kind === 'party' || m.kind === 'battery';
 
 export interface Mission {
   readonly key: string;
@@ -232,7 +232,7 @@ function build(world: World, c: Cache): void {
       // A moving party's point is laid AHEAD of need: toward where it is going (its units' goals: the phase line the
       // operation gave them), `leadM` at most, so the trucks drive to where it will stand, not to where it was.
       let fedAt = mid;
-      if (goal && SUPPLY_AB.leadDump) {
+      if (goal) {
         const gd = dist(goal, centre);
         const step = Math.min(SUPPLY_FEED.leadM, gd - SUPPLY_FEED.leadKeepM);
         if (step > 0) fedAt = { x: centre.x + ((goal.x - centre.x) / gd) * step, z: centre.z + ((goal.z - centre.z) / gd) * step };
@@ -334,7 +334,6 @@ export function roundTripS(world: World, m: Mission): number {
 
 /** Cargo the trucks out for `m` may carry beyond its outstanding need: what it will use until a truck sent now is there (the consumption term). */
 export function consumptionAhead(world: World, m: Mission): number {
-  if (!SUPPLY_AB.consumption) return 0;
   return m.useRate * (SUPPLY_FEED.lookAheadS + m.routeM / truckSpeed(world));
 }
 

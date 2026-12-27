@@ -12,21 +12,8 @@
 
 /** Switches (tests, labs): each mechanism can be turned off on its own. */
 export const ENGINEER_AB = {
-  /** Bridge demolition orders (prepare / blow) and the HQ's rule. */
-  demolition: true,
   /** The HQ blows bridges by its own rule (off: only on an order). */
   demolitionAi: true,
-  /** A fallen span leaves a wreck that is cleared before the rebuild. */
-  wreck: true,
-  /** Ordered pontoons (player tool, axis tasks) and their loss to damage. */
-  pontoon: true,
-  /** The HQ orders pontoons for its attack axes. */
-  pontoonAi: true,
-  /** Wire belts: the work, its effect, wire in front of the HQ's trench lines. */
-  wire: true,
-  wireAi: true,
-  /** Engineers of an attack clear wire and mines and open crossings. */
-  breach: true,
 };
 
 export const DEMOLITION = {

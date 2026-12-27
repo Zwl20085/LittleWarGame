@@ -1,7 +1,7 @@
 import { polyDist } from './drawnOrders';
 import { liveAxes } from './groups/groupAxes';
 import { clearDuty, dutyOf, type Need } from './engineerDuty';
-import { BREACH, ENGINEER_AB } from './engineerTable';
+import { BREACH } from './engineerTable';
 import { moveTo, stop } from './movement';
 import type { Fort, Unit } from './types';
 import { dist, type V2 } from './vec';
@@ -44,7 +44,6 @@ export function obstaclesOn(world: World, owner: number, points: readonly V2[], 
 /** Every live axis wants its own engineers on the obstacles ahead of it; with none of its own, the nearest free ones. */
 export function breachNeeds(world: World): Need[] {
   const out: Need[] = [];
-  if (!ENGINEER_AB.breach) return out;
   for (const f of world.factions) {
     if (!f.alive) continue;
     for (const a of liveAxes(f)) {

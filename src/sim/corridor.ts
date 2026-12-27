@@ -15,9 +15,6 @@ export const CORRIDOR = {
   maxDetour: 1.2,
 } as const;
 
-/** A/B switch for headless comparisons (scripts only): off = nobody chooses his bridge. */
-export const CORRIDOR_AB = { on: true };
-
 /**
  * 5.1 crowding round 5 (item 1): a body spreads over the usable bridges. A unit whose planned route
  * crosses bridge B may instead cross another bridge B' between it and its goal when B' costs at most
@@ -181,7 +178,7 @@ function deckVia(world: World, u: Unit, id: number, b: Deck, dest: V2): V2 {
  * (1 - margin) x the route's own (0 on a fresh plan; BRIDGE_CHOICE.requeueMargin for a re-choice).
  */
 export function chooseBridge(world: World, u: Unit, pts: readonly V2[], dest: V2, margin = 0): V2 | null {
-  if (!CORRIDOR_AB.on || isSupplyTruck(u.def) || u.fixed) return null;
+  if (isSupplyTruck(u.def) || u.fixed) return null;
   const bs = world.terrain.bridges;
   const fs = wades(u) ? fordDecks(world) : NO_DECKS;
   if (bs.length + fs.length < 2) return null;

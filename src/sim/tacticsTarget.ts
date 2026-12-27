@@ -1,6 +1,6 @@
 import { indirectRow } from './indirectTable';
 import type { WeaponDef } from '../data/types';
-import { coveredPenalty, SOFT_TARGET_AB } from './infantryFire';
+import { coveredPenalty } from './infantryFire';
 import { casemateBias } from './beltTactics';
 import { groupBias } from './fireGroups';
 import { hostileMask } from './spatial';
@@ -47,7 +47,7 @@ export function expectedDps(w: WeaponDef, t: Unit): number {
 }
 
 /** The global damage tempo (damage.ts applies it): the tally left it out and took 1.8 times too long a kill for granted. */
-const tempoOf = (world: World): number => (SOFT_TARGET_AB.on ? world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1 : 1);
+const tempoOf = (world: World): number => world.data.rules.proposed_defaults.tempo_damage_multiplier ?? 1;
 
 /** Unit executor: record the fire `u` commits to its current target in this window. */
 export function commitFire(world: World, u: Unit): void {

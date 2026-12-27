@@ -1,6 +1,6 @@
 import { BRIDGE_STATE, bridgesBlockMovement, isDown, ledger, type Ledger } from './bridgeLedger';
 import type { BridgeSite } from './bridgeSites';
-import { DEMOLITION, ENGINEER_AB } from './engineerTable';
+import { DEMOLITION } from './engineerTable';
 import { addSuppression, applyDamage } from './damage';
 import { moveTo, stop } from './movement';
 import { haltTrainsAt } from './rail';
@@ -308,7 +308,7 @@ export function onBridgeDestroyed(world: World, i: number, attacker: number): vo
   l.destroyedAt[i] = world.time;
   l.destroyedCount++;
   // 6.0: the fallen span lies in the river; engineers clear it before the rebuild (bridgeRepair.creditRepair).
-  setWreck(l, i, ENGINEER_AB.wreck ? DEMOLITION.wreckSeconds : 0);
+  setWreck(l, i, DEMOLITION.wreckSeconds);
   l.charge[i] = 0;
   l.chargeOwner[i] = -1;
   const s0 = l.sites[i];

@@ -1,4 +1,4 @@
-import { ENGINEER_AB, WIRE } from './engineerTable';
+import { WIRE } from './engineerTable';
 import { trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { transportRules, moveClassOf } from './transport';
@@ -46,7 +46,6 @@ export function wireAt(world: World, mid: V2): Fort | null {
 
 /** Start one section a-b facing `facing` (toward the enemy): paid unless `prepaid`. Null: switched off, taken, or not affordable. */
 export function startWire(world: World, f: Faction, a: V2, b: V2, facing: number, prepaid = false): Fort | null {
-  if (!ENGINEER_AB.wire) return null;
   const pos = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
   if (!world.terrain.inBounds(pos.x, pos.z) || wireAt(world, pos)) return null;
   const len = dist(a, b);
@@ -102,7 +101,6 @@ export function wireBeltSpeedMul(world: World, u: Unit): number {
 
 /** Once per second (sim.ts): what is in each finished section is slowed; tanks crush it; hostile engineers cut it. */
 export function wireSecond(world: World): void {
-  if (!ENGINEER_AB.wire) return;
   const tr = transportRules(world.data.rules);
   for (const f of world.forts) {
     if (f.kind !== 'wire' || f.hp <= 0 || f.progress < 1 || !f.start || !f.end) continue;

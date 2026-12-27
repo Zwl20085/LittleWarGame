@@ -169,8 +169,8 @@ function noteTruckHit(world: World, truck: Unit): void {
 const footRow = (world: World, u: Unit, from: V2 | null, cover: CoverLevel): ProtectionRow | null =>
   PROTECT_AB.on && u.def.kind !== 'vehicle' ? protectionAgainst(world, u, from, cover) : null;
 
-/** A deflected round is shown by its ricochet alone (ARMOUR_FACING_AB.cue). */
-export const deflectCue = (): boolean => ARMOUR_FACING_AB.on && ARMOUR_FACING_AB.cue;
+/** A deflected round is shown by its ricochet alone. */
+export const deflectCue = (): boolean => ARMOUR_FACING_AB.on;
 
 /** Direct AP hit on a unit (projectile or hitscan). Returns whether it penetrated. */
 export function resolveDirectHit(

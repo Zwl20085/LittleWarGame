@@ -63,7 +63,7 @@
     "saving_comment": "6.0: the unit type furthest below its number that cannot be paid is saved for: this share of the P and M income goes into one account of the side until the price is there (production.saveSecond). Everybody else spends the rest. Sweep at 3 to 30 M/s: 0.45 fills the cap about as well as 0.3 from 11 M/s on and builds nearly the tanks of 0.6; 0.75 starves the infantry.",
     "cancel_started_refund_ratio": 0.5,
     "node_activation_seconds": 30,
-    "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4, "mortar": 0.12, "howitzer": 0.03}
+    "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4}
   },
   "territory": {
     "comment": "User decision 2026-10-02: income and production grow with held settlements; values are per army_scale=1 and get multiplied by army_scale.",

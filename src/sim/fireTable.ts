@@ -115,7 +115,7 @@ export const FIRE = {
 /** A/B switches (lab: `--ab FIRE_AB=off`, `--ab FIRE_AB.preparation=off` ...). `on` off: no group, no missions at all, the player's included.
  * The missions the HQ opens by itself are groups/groupFires.ts's; the player turns them off for his side with `setAutoArtillery` (FireBoard.auto).
  */
-export const FIRE_AB = { on: true, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
+export const FIRE_AB = { on: true, defensive: true, preparation: true, rolling: true, interdiction: true };
 
 /**
  * Lab only. `sides`: the sides (bit f = faction f) whose HQ has a group and missions of its own, so that one side can be

@@ -110,7 +110,7 @@ function publish(world: World, i: number, c: Charge | null): void {
 /** May `f` order charges on site `i` now? Null = yes. */
 export function checkDemolition(world: World, f: Faction, i: number, ownerAt: (p: V2) => number): DemolitionFail | null {
   if (!Number.isInteger(i)) return 'BAD_VALUE';
-  if (!ENGINEER_AB.demolition || !bridgesBlockMovement(world)) return 'DISABLED';
+  if (!bridgesBlockMovement(world)) return 'DISABLED';
   const l = ledger(world);
   const s = l.sites[i];
   if (!s || isDown(l.state[i])) return 'STALE_TARGET';
@@ -237,7 +237,7 @@ const fightingFoot = (u: Unit): boolean => u.hp > 0 && !u.fixed && !u.routing &&
  * the enemy (hostile foot alone at the span for `disarmS`) or with the bridge, and the HQs' rule.
  */
 export function demolitionSecond(world: World, ownerAt: (p: V2) => number): void {
-  if (!ENGINEER_AB.demolition || !bridgesBlockMovement(world)) return;
+  if (!bridgesBlockMovement(world)) return;
   const st = stateOf(world);
   const l = ledger(world);
   for (const [i, c] of [...st.charges]) {

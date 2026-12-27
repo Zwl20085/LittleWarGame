@@ -365,12 +365,12 @@ function economySecond(match: Match): void {
  * A settlement pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
  * connected = the supply trace reaches it: a way from the capital over ground the enemy is not known to deny
  * (supplyField.linkedAt). The capital's cut-off ring (capitalCutOff.ts) asks the same question of its exits, so an
- * encircled capital is a case of the trace. With `SUPPLY_AB.inSupply` off: the 5.x test of the one cell of the
+ * encircled capital is a case of the trace. With `SUPPLY_AB.field` off: the 5.x test of the one cell of the
  * ground-control field.
  */
 function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean {
   if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m + homeGrowM(match.world, f)) return true;
-  if (SUPPLY_AB.field && SUPPLY_AB.inSupply) return linkedAt(match.world, f, p);
+  if (SUPPLY_AB.field) return linkedAt(match.world, f, p);
   return match.front.ownerAt(p) === f;
 }
 

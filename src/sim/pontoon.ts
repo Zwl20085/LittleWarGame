@@ -6,7 +6,7 @@ import { addSuppression, applyDamage, lastFortAttacker } from './damage';
 import { liveAxes } from './groups/groupAxes';
 import { refund, trySpend } from './economy';
 import { clearDuty, dutyOf, type Need } from './engineerDuty';
-import { ENGINEER_AB, PONTOON_ORDER } from './engineerTable';
+import { PONTOON_ORDER } from './engineerTable';
 import { completeBridge, PONTOON } from './engineering';
 import { moveTo, stop } from './movement';
 import { hasDeck, liftDeck } from './pontoonDeck';
@@ -61,7 +61,6 @@ const livePontoon = (f: Fort): boolean => f.kind === 'pontoon' && f.repairOf ===
 /** May `f` order a pontoon at `pos`? The site, or the reason it may not. Pure (the tool's preview calls it on the mirror). */
 export function checkPontoon(world: World, f: Faction, pos: V2, ownerAt: ((p: V2) => number) | null): { ok: true; site: DeckSite; near: V2; far: V2 } | { ok: false; reason: PontoonFail; site?: DeckSite } {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return { ok: false, reason: 'BAD_VALUE' };
-  if (!ENGINEER_AB.pontoon) return { ok: false, reason: 'DISABLED' };
   if (!world.terrain.inBounds(pos.x, pos.z)) return { ok: false, reason: 'OUT_OF_BOUNDS' };
   const site = RIVER_API.siteAt(world, pos);
   if (!site) return { ok: false, reason: 'BAD_SITE' };
@@ -198,7 +197,6 @@ function sink(world: World, fort: Fort): void {
  * Once per game second (sim.ts): destroyed pontoons sink and leave the fort list, and the HQs' axis planner asks for crossings.
  */
 export function pontoonSecond(world: World, ownerAt: (p: V2) => number): void {
-  if (!ENGINEER_AB.pontoon) return;
   const m = orders.get(world);
   for (let k = world.forts.length - 1; k >= 0; k--) {
     const f = world.forts[k];
@@ -213,7 +211,7 @@ export function pontoonSecond(world: World, ownerAt: (p: V2) => number): void {
       continue;
     }
   }
-  if (ENGINEER_AB.pontoonAi && Math.round(world.time) % 5 === 0) {
+  if (Math.round(world.time) % 5 === 0) {
     for (const f of world.factions) if (f.alive && !(f.isPlayer && !f.autoEngineering)) planAxisPontoons(world, f, ownerAt);
   }
 }
