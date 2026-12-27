@@ -1,3 +1,4 @@
+import { groundSeenBy } from '../frontline';
 import type { World } from '../world';
 import { playerTakes } from '../worksHold';
 import type { Command, CommandFail, CommandOutcome } from '../commands';
@@ -30,7 +31,7 @@ const PONTOON_FAIL: Record<PontoonFail, CommandFail> = {
  */
 export function applyEngineer(match: Match, f: Faction, c: EngineerCommand): CommandOutcome {
   const w = match.world;
-  const ownerAt = (p: { x: number; z: number }): number => match.front.ownerAt(p);
+  const ownerAt = (p: { x: number; z: number }): number => groundSeenBy(match, f.id).ownerAt(p);
   switch (c.type) {
     case 'prepareDemolition': {
       if (!Number.isInteger(c.site) || (c.unitIds !== undefined && !validUnitIds(c.unitIds)) || (c.blow !== undefined && typeof c.blow !== 'boolean')) return fail('BAD_VALUE');

@@ -116,7 +116,7 @@ function choose(c: Ctx, act: Act6): Proposal {
 
 const newAct = (c: Ctx): Act6 => ({
   p: { kind: 'idle', by: 'idle', to: null, targetId: null, worth: 0, endsOn: ['taskChanged'], status: 'status.holding' },
-  revision: -2, since: c.world.time, close: false, post: null, postFor: -2, settled: false, lost: [], home: { x: c.u.pos.x, z: c.u.pos.z }, bareAt: null, driven: false,
+  revision: -2, since: c.world.time, close: false, post: null, postFor: -2, settled: false, lost: [], home: { x: c.u.pos.x, z: c.u.pos.z }, bareAt: null, driven: false, sentBack: false,
 });
 
 const same = (p: Proposal, q: Proposal): boolean => p.by === q.by && (p.to === q.to || (p.to !== null && q.to !== null && dist(p.to, q.to) < 1));

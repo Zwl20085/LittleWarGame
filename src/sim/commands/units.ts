@@ -43,6 +43,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       u.manual = null;
       u.queue = [];
       u.behavior = 'advance';
+      if (u.act6?.sentBack) u.act6 = undefined; // (it was being mended because he sent it back: that is over too)
     }
     return OK;
   }
@@ -87,6 +88,7 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   for (const u of units) {
     playerTakes(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
+    u.queue = []; // (as every order that is not told to wait its turn)
     u.thinkAt = 0;
   }
   return OK;

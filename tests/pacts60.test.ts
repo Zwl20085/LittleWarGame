@@ -15,7 +15,8 @@ import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { frontRuns } from '../src/sim/sectorLine';
 import { soleEnemy } from '../src/sim/warFocus';
 import { lookSectors, sectorsOf } from '../src/sim/sectors';
-import { applyTable, pactSecond, tallyDead, worthsOf } from '../src/sim/pacts';
+import { applyTable, pactSecond, worthsOf } from '../src/sim/pacts';
+import { tallyDead, tallySecond } from '../src/sim/armyWorth';
 import { createMatch, step, updateVisibility, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { MatchConfig, Unit } from '../src/sim/types';
@@ -51,7 +52,7 @@ const army = (f: number, n: number, at: V2 = HQ[f]): Unit[] => {
   return out;
 };
 /** Seconds of the pact layer alone (nobody moves). */
-const seconds = (n: number): void => { for (let i = 0; i < n; i++) { w.tick += w.tickHz; pactSecond(match); } };
+const seconds = (n: number): void => { for (let i = 0; i < n; i++) { w.tick += w.tickHz; tallySecond(w); pactSecond(match); } };
 /** Every side knows where every enemy stands. */
 const know = (): void => {
   for (const f of w.factions) {
@@ -122,8 +123,8 @@ describe('a pact in force', () => {
     his[0].hp = 0; his[1].hp = 0;
     tallyDead(w);
     const cost = his[0].def.costP + his[0].def.costM;
-    expect(w.pacts!.tally!.dead[2][0b101]).toBe(cost);
-    expect(w.pacts!.tally!.dead[2][0b100]).toBe(cost);
+    expect(w.tally!.dead[2][0b101]).toBe(cost);
+    expect(w.tally!.dead[2][0b100]).toBe(cost);
   });
   it('is no common victory: with the strong one out it ends, and the war goes on', () => {
     w.factions[2].hqProgress = { 0: 1e6 };
