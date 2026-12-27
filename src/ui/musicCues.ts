@@ -1,6 +1,6 @@
 import { musicEvent, setDoctrineTheme } from '../audio';
 import type { CommandEnvelope, CommandOutcome } from '../sim/commands';
-import { isCommander } from '../sim/formulas';
+import { isCombatant } from '../sim/formulas';
 import type { World } from '../sim/world';
 
 /** Seconds without contact before the score is told it is quiet (docs/MUSIC.md `quiet`). */
@@ -68,7 +68,7 @@ export class MusicCues {
     if (this.spectator) return w.factions[this.playerId]?.doctrine ?? null;
     const army = new Map<number, number>();
     for (const u of w.aliveUnits) {
-      if (u.hp <= 0 || u.fixed || u.owner === this.playerId || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
+      if (u.hp <= 0 || u.fixed || u.owner === this.playerId || !isCombatant(u.def)) continue;
       army.set(u.owner, (army.get(u.owner) ?? 0) + u.def.costP + u.def.costM);
     }
     const hq = w.hqPos(this.playerId);

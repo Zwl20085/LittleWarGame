@@ -1,44 +1,40 @@
 import * as THREE from 'three';
-import type { OperationKind, Front } from '../sim/types';
+import type { Faction } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import { arrowhead, cumulative, polyline, tangentAt, tick } from './overlay/inkShapes';
 import { InkBuffer, inkMesh, inkUniforms, setInkTowns, swapGeometry, type InkView, type StrokeStyle } from './overlay/inkStroke';
 import type { CounterMask } from './overlay/counterMask';
-import { inkHex, rimHex } from './overlay/inkPalette';
+import { edgeHex, inkHex, rimHex } from './overlay/inkPalette';
 
 /**
- * Operation arrows: each army group's manoeuvre (`Front.opRoute`) drawn as a broad staff-map arrow
- * draped on the terrain in the faction's ink: a light translucent wash that deepens gently toward its edge
- * (no outline), widening from tail to head, wide for a frontal push and narrower and bowed for
- * a flank; a dotted ink line for infiltration; a ruled siege line with ticks toward the invested
- * place. A plan not yet under way (forming up) is a long-dashed ink line with a head. Pincers are
- * two converging arrows. The washes fade over towns so streets and roofs stay readable
+ * Operation arrows: the HQ's operation (Faction.forcePlan) drawn as a broad staff-map arrow
+ * draped on the terrain in the faction's dark ink: an outline, no fill, widening from tail to head; the two arms of an
+ * envelopment are two converging arrows, a pocket they have closed one ring with ticks toward the enemy inside. The groups that carry it out are thin ink arrows, the shoulders brackets
  * (render/overlay/inkStroke.ts, inkShaders.ts).
  *
  * All routes live in one merged mesh (one draw call) rebuilt only when a route changes; the
  * per-frame work is a numeric signature check plus the zoom (fade, pixel scale).
  */
 
-const KIND_CODE: Record<OperationKind, number> = { frontal: 0, flank: 0, pincer: 0, infiltrate: 1, siege: 2 };
-/** Band width (m) per operation (the width says the kind of move); spectators see all a little narrower. */
-const WIDTH_M: Record<OperationKind, number> = { frontal: 42, flank: 30, pincer: 30, infiltrate: 13, siege: 16 };
+/** Base width (m) of an arm's arrow: one push, or one of the two arms that converge. Spectators see all a little narrower. */
+const WIDTH_M = { frontal: 42, pincer: 30 } as const;
 const SPECTATOR_K = 0.7;
-/** Washes are never narrower than this many px per metre (42 m frontal >= ~9 px at 1440p). */
-const WASH_MIN_PX_PER_M = 0.22;
-/** Core half-width (px at 1440p) of the ink-line operations. */
-const INK_HALF_PX: Partial<Record<OperationKind | 'plan', number>> = { infiltrate: 1.5, siege: 1.5, plan: 1.1 };
-/** Rim (dark ink edge) strength of a siege line: it must not read like a road, river or rail. */
+/** Half-width of a group's thin arrow (px at 1440p). */
+const ARROW_HALF_PX = 1.43;
+/** 6.0: the ink of an arm's outline and of a shoulder's bracket (px half-width). */
+const OUTLINE_HALF_PX = 1.6;
+/** A shoulder's bracket: its ends turn this far toward the corridor (m). */
+const BRACKET_M = 45;
+/** The ring of a sealed pocket: half-width (px), rim strength (it must not read like a road, river or rail), its ticks (every so many m, so many px long). */
+const SIEGE_HALF_PX = 1.5;
 const SIEGE_RIM_K = 1.3;
-/** Wash fill opacity of an executing move (deepening ~1.5x toward the edge). */
-const FILL = 0.33;
+const SIEGE_TICK_M = 11;
+const SIEGE_TICK_PX = 8;
 const LIFT = 3;
 const STEP = 6;
 /** Tail taper (px). */
 const TAPER_PX = 20;
-/** Siege tick spacing (m) and length (px). */
-const SIEGE_TICK_M = 11;
-const SIEGE_TICK_PX = 8;
 /** Depth pull toward the camera (NDC units, depthBias.ts): rides over trees and roofs. */
 const BIAS = 0.006;
 /** Minimum real time between arrow geometry rebuilds. */
@@ -70,10 +66,6 @@ export class OpArrows {
 
   /** Per frame: zoom fade and pixel scale. */
   update(ppm: number): void {
-    // The broad washes step back once the camera is down among the troops; the ink lines (siege,
-    // plan, infiltration) keep their strength at every zoom.
-    const t = Math.min(1, Math.max(0, (ppm - 1.5) / 3));
-    this.uniforms.uWashK.value = 1 - 0.6 * t;
     this.uniforms.uAlpha.value = 0.92;
     this.view.ppm = ppm;
   }
@@ -90,11 +82,12 @@ export class OpArrows {
     for (const f of w.factions) {
       if (!spectator && f.id !== playerId) continue;
       if (!f.alive) continue;
-      for (const s of f.fronts) {
+      for (const s of routesOf(f)) {
         const r = s.opRoute;
         if (!r || r.length < 2) continue;
         h = mix(h, f.id * 16 + s.id);
-        h = mix(h, KIND_CODE[s.op] * 4 + (s.op === 'flank' ? 1 : 0) + (isPlanning(s) ? 8 : 0));
+        h = mix(h, s.op === 'pincer' ? 1 : s.op === 'siege' ? 2 : 0);
+        h = mix(h, s.part ? s.part.length : 0);
         for (const p of r) h = mix(mix(h, Math.round(p.x)), Math.round(p.z));
       }
     }
@@ -113,20 +106,18 @@ export class OpArrows {
     b.reset();
     for (const f of w.factions) {
       if ((!spectator && f.id !== playerId) || !f.alive) continue;
-      const ink = inkHex(f.color);
       const rim = rimHex(f.color);
-      for (const s of f.fronts) {
+      for (const s of routesOf(f)) {
         if (!s.opRoute || s.opRoute.length < 2) continue;
         const pts = routeCurve(s);
         if (pts.length < 2) continue;
-        const plan = isPlanning(s);
         const k = spectator ? SPECTATOR_K : 1;
-        // Sieges keep their weight when spectating: the ticked ink line is the only sign of the investment.
-        if (s.op === 'siege') siegeLine(b, pts, INK_HALF_PX.siege ?? 1, { ink, rim, rimK: SIEGE_RIM_K, alpha: plan ? 0.65 : 0.95 });
-        else if (s.op === 'infiltrate') inkArrow(b, pts, (INK_HALF_PX.infiltrate ?? 1) * k, { ink, rim, rimK: 1.5, alpha: plan ? 0.7 : 0.95, dash: 'dot' });
-        // A plan still forming up is an intent, not a mass on the move: a long-dashed ink line with a head.
-        else if (plan) inkArrow(b, pts, (INK_HALF_PX.plan ?? 1) * k, { ink, rim, rimK: 1.8, alpha: 0.85, dash: 'longDash' });
-        else washArrow(b, pts, WIDTH_M[s.op] * k, { ink, rim, alpha: FILL, washMinPxPerM: WASH_MIN_PX_PER_M }, f.id * 7 + s.id);
+        // (6.0: the pieces of the HQ's operation in thin ink over the arms' outlines)
+        if (s.part === 'shoulder') { polyline(b, s.opRoute, { half: OUTLINE_HALF_PX }, { ink: edgeHex(f.color), rim, rimK: 1.6, alpha: 0.97 }); continue; }
+        if (s.part) { inkArrow(b, pts, ARROW_HALF_PX, { ink: edgeHex(f.color), rim, rimK: 1.8, alpha: 0.95, dash: s.part === 'second' ? 'longDash' : 'solid' }); continue; }
+        if (s.op === 'siege') { siegeLine(b, pts, SIEGE_HALF_PX, { ink: inkHex(f.color), rim, rimK: SIEGE_RIM_K, alpha: 0.95 }); continue; }
+        // (an outline, no fill: a pale wash read as a river on the map, the blue side's most of all)
+        outlineArrow(b, pts, WIDTH_M[s.op] * 1.6 * k, { ink: edgeHex(f.color), rim, rimK: 1.6, alpha: 0.97 }, f.id * 7 + s.id);
       }
     }
     swapGeometry(this.mesh, b);
@@ -139,13 +130,77 @@ export class OpArrows {
   }
 }
 
-/** Not yet under way: drawn paler and dashed, as a plan rather than an executing move. */
-function isPlanning(s: Front): boolean {
-  return s.opPhase === 'form';
+/** One arrow to draw. `part`: a piece of the HQ's operation drawn in thin ink, not as an arm's outline. */
+interface Route { id: number; op: keyof typeof WIDTH_M | 'siege'; opRoute: V2[]; part?: 'first' | 'second' | 'shoulder' }
+
+/** Positions of a group are rounded to this (m), so that the ink is not rebuilt at every step of a march. */
+const PART_GRID_M = 20;
+
+/**
+ * The manoeuvres to draw: the HQ's operation
+ * as the force plan committed to it (`Faction.forcePlan`), read from its memory and the register only:
+ *   the arms          one broad arrow along the way of each arm, from its entry to the objective (`op.option`)
+ *   first echelon     a thin solid arrow from each group with an `attack:` task of the operation to its ground
+ *                     (a pincer's: to its arm's break-in only)
+ *   second echelon    a long-dashed arrow from each group with an `exploit:` or `feed:` task to its ground
+ *   shoulders         a line along the ground of each `shoulder:` task
+ *   sealed pocket     in place of a pincer's two arms: a closed ring with ticks toward the enemy inside
+ */
+export function routesOf(f: Faction): Route[] {
+  const m = f.forcePlan;
+  const o = m?.op?.option;
+  if (!m || !o) return [];
+  const out: Route[] = [];
+  const arm = (id: number, axis: readonly V2[] | undefined, entry: V2 | undefined): void => {
+    const pts = [...(entry ? [entry] : []), ...(axis ?? [])];
+    if (pts.length >= 2) out.push({ id, op: o.kind === 'envelop' ? 'pincer' : 'frontal', opRoute: pts });
+  };
+  const op = m.op!;
+  if (op.phase === 'sealed' && o.axis2) {
+    // (the pincer has closed: the arms are done, the pocket is what there is to see: one closed ring, its ticks toward the enemy inside)
+    const first = o.entry ?? o.axis[0];
+    out.push({ id: 3, op: 'siege', opRoute: [first, ...o.axis, ...[...o.axis2].reverse(), ...(o.entry2 ? [o.entry2] : []), first] });
+  } else {
+    arm(1, o.axis, o.entry);
+    arm(2, o.axis2, o.entry2);
+  }
+  const grid = (p: V2): V2 => ({ x: Math.round(p.x / PART_GRID_M) * PART_GRID_M, z: Math.round(p.z / PART_GRID_M) * PART_GRID_M });
+  for (const g of f.groups?.list ?? []) {
+    const key = m.given[g.id];
+    const t = g.task;
+    if (!key || !t || t.byPlayer || g.members.length === 0) continue;
+    const [kind, opt] = key.split(':');
+    if (Number(opt) !== o.id) continue;
+    const part: Route['part'] | null = kind === 'attack' ? 'first' : kind === 'exploit' || kind === 'feed' ? 'second' : kind === 'shoulder' ? 'shoulder' : null;
+    if (!part) continue;
+    const mid = { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 };
+    let to = mid;
+    if (o.kind === 'envelop' && op.phase !== 'sealed' && part !== 'shoulder') {
+      // (a group of a pincer's arm goes round by its arm: its arrow leads to the break-in, and from there the broad one tells
+      // the way; a straight arrow to the junction would run through the middle of the enemy)
+      const second = key.split(':')[2] === '1';
+      const entry = (second ? o.entry2 : o.entry) ?? o.entry;
+      const joint = o.axis[o.axis.length - 1];
+      if (Math.hypot(g.centre.x - joint.x, g.centre.z - joint.z) <= Math.hypot(entry.x - joint.x, entry.z - joint.z)) continue;
+      to = entry;
+    }
+    let pts = part === 'shoulder' ? [grid(t.area.a), grid(t.area.b)] : [grid(g.centre), grid(to)];
+    if (part === 'shoulder') {
+      // a short bracket: the line of the shoulder with both ends turned toward the corridor (the operation's entry)
+      const [p, q] = pts;
+      const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+      let n = { x: -(q.z - p.z) / l, z: (q.x - p.x) / l };
+      if ((o.entry.x - mid.x) * n.x + (o.entry.z - mid.z) * n.z < 0) n = { x: -n.x, z: -n.z };
+      pts = [{ x: p.x + n.x * BRACKET_M, z: p.z + n.z * BRACKET_M }, p, q, { x: q.x + n.x * BRACKET_M, z: q.z + n.z * BRACKET_M }];
+    }
+    if (part !== 'shoulder' && Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z) < 2 * PART_GRID_M) continue;
+    out.push({ id: 16 + g.id, op: 'frontal', opRoute: pts, part });
+  }
+  return out;
 }
 
-/** The route as an evenly sampled smooth curve (flat x,z); flanks bow out if given a straight line. */
-function routeCurve(s: Front): V2[] {
+/** The route as an evenly sampled smooth curve (flat x,z). */
+function routeCurve(s: Route): V2[] {
   const raw: V2[] = [];
   for (const p of s.opRoute) {
     const last = raw[raw.length - 1];
@@ -155,16 +210,11 @@ function routeCurve(s: Front): V2[] {
   const a = raw[0];
   const e = raw[raw.length - 1];
   const span = Math.hypot(e.x - a.x, e.z - a.z);
-  if (s.op === 'flank' && raw.length === 2) {
-    const k = 0.22 * (s.wing === 1 ? -1 : 1);
-    raw.splice(1, 0, { x: (a.x + e.x) / 2 - (e.z - a.z) * k, z: (a.z + e.z) / 2 + (e.x - a.x) * k });
-  }
   if (raw.length === 2) {
     const n = Math.max(2, Math.ceil(span / STEP));
     return Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((e.x - a.x) * i) / n, z: a.z + ((e.z - a.z) * i) / n }));
   }
-  const closed = s.op === 'siege' && span < 8;
-  const c = new THREE.CatmullRomCurve3(raw.map((p) => new THREE.Vector3(p.x, 0, p.z)), closed, 'centripetal');
+  const c = new THREE.CatmullRomCurve3(raw.map((p) => new THREE.Vector3(p.x, 0, p.z)), s.op === 'siege' && span < 8, 'centripetal');
   const n = Math.max(4, Math.ceil(c.getLength() / STEP));
   return c.getSpacedPoints(n).map((p) => ({ x: p.x, z: p.z }));
 }
@@ -188,21 +238,38 @@ function headDir(pts: V2[], cum: number[]): { tip: V2; dir: V2 } {
   return { tip, dir: { x: (tip.x - back.x) / dl, z: (tip.z - back.z) / dl } };
 }
 
-/** Broad wash arrow `width` m wide: the body widens from half at the tail, barbed head at the end. */
-function washArrow(b: InkBuffer, raw: V2[], width: number, st: StrokeStyle, seed: number): void {
+/**
+ * A staff-map arrow in outline, `width` m wide at the head's base: two ink edges that widen from the tail, a notched
+ * tail, a barbed head; nothing inside. The ink is px wide at every zoom, the shape is in metres.
+ */
+function outlineArrow(b: InkBuffer, raw: V2[], width: number, st: StrokeStyle, seed: number): void {
   const cum = cumulative(raw);
   const total = cum[cum.length - 1];
-  const w = Math.min(width, total / 5);
+  const w = Math.min(width, total / 4);
   const pts = drifted(raw, cum, seed);
-  const headLen = w * 2.1;
-  // Widening from tail to head, with the slight (<= 7 %) wobble of a hand-drawn band (no ruler-straight sides).
-  const halfs = cum.map((u) => (w / 2) * (0.5 + 0.5 * Math.min(1, (u / Math.max(1, total - headLen)) * 1.4)) * (1 + 0.045 * Math.sin(u * 0.029 + seed) + 0.025 * Math.sin(u * 0.087 + seed * 2.1)));
-  polyline(b, pts, { half: halfs }, { ...st, taperPx: TAPER_PX, headPx: headLen });
+  const headLen = w * 1.5;
+  const left: V2[] = [];
+  const right: V2[] = [];
+  let base = pts[0];
+  for (let i = 0; i < pts.length; i++) {
+    if (cum[i] > total - headLen) break;
+    const t = tangentAt(pts, i);
+    const h = (w / 2) * (0.55 + 0.45 * Math.min(1, cum[i] / Math.max(1, total - headLen)));
+    left.push({ x: pts[i].x - t.z * h, z: pts[i].z + t.x * h });
+    right.push({ x: pts[i].x + t.z * h, z: pts[i].z - t.x * h });
+    base = pts[i];
+  }
+  if (left.length < 2) return;
   const { tip, dir } = headDir(pts, cum);
-  arrowhead(b, tip, dir, headLen, w * 1.15, { ...st, dash: 'solid' });
+  const barb = (k: number): V2 => ({ x: base.x - dir.z * w * 0.95 * k, z: base.z + dir.x * w * 0.95 * k });
+  const half = OUTLINE_HALF_PX;
+  const t0 = tangentAt(pts, 0);
+  const notch = { x: pts[0].x + t0.x * w * 0.35, z: pts[0].z + t0.z * w * 0.35 };
+  // one closed pen stroke: tail notch, left edge, head, right edge back to the notch
+  polyline(b, [notch, ...left, barb(1), tip, barb(-1), ...right.reverse(), notch], { half }, st);
 }
 
-/** Thin ink arrow (infiltration dotted, a plan long-dashed): small head. */
+/** Thin ink arrow (the second echelon's long-dashed): small head. */
 function inkArrow(b: InkBuffer, raw: V2[], half: number, st: StrokeStyle): void {
   const cum = cumulative(raw);
   const headLen = 9 * half + 3;
@@ -223,7 +290,7 @@ function pointBack(pts: V2[], cum: number[], d: number): V2 {
   return pts[0];
 }
 
-/** Siege works: a ruled ink line, ticks pointing in toward the invested place. */
+/** A closed pocket: a ruled ink line, ticks pointing in toward the enemy inside. */
 function siegeLine(b: InkBuffer, pts: V2[], half: number, st: StrokeStyle): void {
   polyline(b, pts, { half }, st);
   let cx = 0;

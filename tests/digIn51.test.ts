@@ -44,7 +44,7 @@ describe('5.1 front dig-in (soak round)', () => {
   it('b: a suppressed digger digs at half rate, a pinned one adds nothing and drops the job', () => {
     const { w, p, toward } = setup(10);
     const fort = bayAt(w, p, toward);
-    const u: Unit = w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id);
+    const u: Unit = w.spawnUnit(0, 'infantry', p);
     u.pos.x = p.x; u.pos.z = p.z;
     const step = (state: Unit['moraleState']): number => {
       u.moraleState = state;
@@ -75,9 +75,9 @@ describe('5.1 front dig-in (soak round)', () => {
     expect(noBuildEnemyMFor(w, fort, STRUCT.noBuildEnemyM)).toBe(FIELDWORKS_TABLE.digIn.noBuildEnemyM);
     expect(FIELDWORKS_TABLE.digIn.noBuildEnemyM).toBe(70);
     expect(noBuildEnemyMFor(w, other, STRUCT.noBuildEnemyM)).toBe(150);
-    const u: Unit = w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id);
+    const u: Unit = w.spawnUnit(0, 'infantry', p);
     u.pos.x = p.x; u.pos.z = p.z;
-    w.spawnUnit(1, 'infantry', at(p, toward, 100), w.factions[1].fronts[0].id);
+    w.spawnUnit(1, 'infantry', at(p, toward, 100));
     w.spatial.rebuild(w.aliveUnits);
     expect(underFire(w, u, fort)).toBe(false);
     expect(underFire(w, u, other)).toBe(true);

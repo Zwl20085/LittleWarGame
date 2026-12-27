@@ -1,11 +1,11 @@
 import { alertPost } from './alertSpread';
+import { arcHit, ARMOUR_FACING, ARMOUR_FACING_AB } from './armourFacing';
+import { placeFor } from './behaviorUtil';
 import { moveTo, stop } from './movement';
 import { enemyDistance } from './frontai';
 import { coverNear, inOpen } from './tacticsCover';
 import { armoured, flankShot, hasAntiTank, type Sense } from './tacticsSense';
 import { TACTICS } from './tacticsTable';
-import { holdTerrainScore } from './terrainai';
-import { heightAdvantageAt } from './tacticsHeight';
 import { Ground } from './terrain';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
@@ -20,16 +20,15 @@ import type { World } from './world';
 
 /**
  * Foot squad without anti-tank weapons facing a tank: wait in cover, else take the nearest cover,
- * else back off out of the gun's reach (not on a binding line: hold and go to ground there). On a
- * binding attack order it only waits while no friendly AT gun or tank is near. In a crowd of halted squads
+ * else back off out of the gun's reach (not on a binding line: hold and go to ground there). It goes on
+ * when its group has the tank in hand (`inHand`: groups/tankDeal.ts). In a crowd of halted squads
  * it goes on to cover of its own (alertSpread.ts; `slot`: its line slot).
  * Returns true when it controlled the unit.
  */
-export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, attackOrder = false, slot: V2 | null = null): boolean {
+export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, inHand = false, slot: V2 | null = null): boolean {
   const tank = sn.tank;
   if (!tank || u.def.kind === 'vehicle' || hasAntiTank(u)) return false;
-  // A binding attack goes on when our own anti-tank weapons are with us.
-  if (attackOrder && antiTankNear(world, u)) return false;
+  if (inHand) return false;
   u.status = 'status.tankAlert';
   const post = holdLine ? null : alertPost(world, u, tank.pos, slot);
   if (post) {
@@ -56,13 +55,8 @@ export function avoidTank(world: World, u: Unit, sn: Sense, holdLine: boolean, a
     return true;
   }
   const p = { x: tank.pos.x + ((u.pos.x - tank.pos.x) / d) * want, z: tank.pos.z + ((u.pos.z - tank.pos.z) / d) * want };
-  moveTo(world, u, world.navFor(u).nearestPassable(p, 40) ?? p);
+  moveTo(world, u, placeFor(world, u, p, 40));
   return true;
-}
-
-/** A friendly AT gun or tank (not routing) within TACTICS.attackTankEscortM. */
-export function antiTankNear(world: World, u: Unit): boolean {
-  return world.spatial.findOwner(u.pos.x, u.pos.z, TACTICS.attackTankEscortM, 1 << u.owner, (o) => o.hp > 0 && !o.routing && o.id !== u.id && hasAntiTank(o)) !== null;
 }
 
 /**
@@ -102,29 +96,6 @@ export function fieldOfFire(world: World, p: V2, threat: V2, range: number): num
   return n > 0 ? seen / n : 0;
 }
 
-/** MG post: the lateral candidate around `want` with the best field of fire plus cover at the post. */
-export function mgPost(world: World, u: Unit, want: V2, threat: V2): V2 {
-  const range = u.primary?.range ?? 170;
-  const l = Math.max(1, dist(want, threat));
-  const ux = (threat.x - want.x) / l;
-  const uz = (threat.z - want.z) / l;
-  const n = TACTICS.mgPostSamples;
-  let best = want;
-  let bs = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const off = n > 1 ? (i / (n - 1) - 0.5) * 2 * TACTICS.mgPostSpanM : 0;
-    const p = { x: want.x - uz * off, z: want.z + ux * off };
-    if (!world.terrain.inBounds(p.x, p.z) || world.terrain.buildingH(p.x, p.z) > 0 || !world.navFor(u).passable(p)) continue;
-    const adv = Math.max(-5, Math.min(10, heightAdvantageAt(world, p.x, p.z)));
-    const s = fieldOfFire(world, p, threat, range) + 0.5 * holdTerrainScore(world, p, ux, uz) + 0.03 * adv - Math.abs(off) / 400;
-    if (s > bs) {
-      bs = s;
-      best = p;
-    }
-  }
-  return best;
-}
-
 /** The known threat a tank should face: its target if anti-tank, else the nearest enemy tank. */
 function tankThreat(t: Unit | null, sn: Sense): Unit | null {
   if (t && (hasAntiTank(t) || armoured(t))) return t;
@@ -151,6 +122,25 @@ export function standoff(u: Unit, t: Unit | null): boolean {
   if (!t || !w || u.def.kind !== 'vehicle' || t.moraleState !== 'normal' || t.routing) return false;
   const d = dist(u.pos, t.pos);
   return d <= w.range * 0.95 && (t.primary?.range ?? 0) + TACTICS.standoffMarginM < d;
+}
+
+/**
+ * 6.0 stage E: a tank with nothing in range does not sit under the gun of a longer-ranged one just out of its own reach: when that
+ * one shows its side or rear, or is badly hurt, it moves up into range (within upLeashM of its slot). True when it controlled the unit.
+ */
+export function movesUp(world: World, u: Unit, t: Unit | null, sn: Sense, slot: V2 | null): boolean {
+  const foe = sn.tank;
+  const w = u.primary;
+  if (!ARMOUR_FACING_AB.on || !ARMOUR_FACING_AB.moveUp || t || !foe || !w || !slot || !hasAntiTank(u) || !armoured(foe)) return false;
+  const d = dist(u.pos, foe.pos);
+  const want = w.range * ARMOUR_FACING.upK;
+  if (d <= want || d > w.range + ARMOUR_FACING.upM) return false;
+  if (arcHit(foe.heading, headingTo(foe.pos, u.pos)) === 'front' && foe.hp >= foe.def.maxHp * ARMOUR_FACING.upHurt) return false;
+  const p = { x: foe.pos.x + ((u.pos.x - foe.pos.x) / d) * want, z: foe.pos.z + ((u.pos.z - foe.pos.z) / d) * want };
+  if (dist(p, slot) > ARMOUR_FACING.upLeashM) return false;
+  moveTo(world, u, p);
+  u.status = 'status.engaging';
+  return true;
 }
 
 const closeGround = (world: World, p: V2): boolean => {

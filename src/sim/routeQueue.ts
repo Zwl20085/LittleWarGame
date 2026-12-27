@@ -68,6 +68,9 @@ export function queuedRoutes(world: World): readonly number[] {
   return (queues.get(world) ?? []).map((e) => e.id);
 }
 
+/** Is `u` waiting for a route? */
+export const queuedRoute = (world: World, u: Unit): boolean => queues.get(world)?.some((e) => e.id === u.id) ?? false;
+
 /** Once per tick (sim.ts): serve the oldest requests within the search budget. */
 export function serviceRoutes(world: World): void {
   // The tick in which a terrain change marked fields stale has paid for the change already:

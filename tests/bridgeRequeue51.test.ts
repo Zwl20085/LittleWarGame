@@ -21,18 +21,24 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, spectate: true });
     const world = match.world;
     const near = (p: V2): typeof world.terrain.bridges[number] => world.terrain.bridges.reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
-    const deckA = near({ x: 1737, z: 2689 });
-    const deckB = near({ x: 1640, z: 2736 });
+    const deckA = near({ x: 3193, z: 178 });
+    const deckB = near({ x: 3271, z: 249 });
+    const ahead = { x: Math.cos(deckA.angle), z: Math.sin(deckA.angle) };
+    /** `f` m on from deck A over it, `l` m to its right. */
+    const at = (f: number, l: number): V2 => ({ x: deckA.x + ahead.x * f - ahead.z * l, z: deckA.z + ahead.z * f + ahead.x * l });
     // An empty stage: the opening armies stay where they are; only the queue moves.
     for (const o of world.aliveUnits) if (dist(o.pos, deckA) < 500) o.hp = 0;
     world.removeDead();
-    const nav = world.navFor(world.spawnUnit(2, 'infantry', { x: 1720, z: 2800 }, world.factions[2].mainFront));
+    const nav = world.navFor(world.spawnUnit(2, 'infantry', at(-120, 0)));
     world.removeDead();
-    const goal = nav.nearestPassable({ x: 2300, z: 2310 }, 60)!;
+    // 6.0 map (four ring roads round each capital): the rivers and roads of this map lie elsewhere, and the two decks of the
+    // soak are gone. The same scene at the two decks of the new map that stand side by side over one river, 106 m apart:
+    // the queue starts 90 m and more short of deck A in fours, the goal lies 320 m beyond it.
+    const goal = nav.nearestPassable(at(320, 0), 60)!;
     const units: Unit[] = [];
     for (let k = 0; k < 32; k++) {
-      const p = nav.nearestPassable({ x: 1700 + (k % 4) * 14, z: 2770 + Math.floor(k / 4) * 14 }, 30)!;
-      units.push(world.spawnUnit(2, 'infantry', p, world.factions[2].mainFront));
+      const p = nav.nearestPassable(at(-90 - Math.floor(k / 4) * 14, (k % 4) * 14 - 21), 30)!;
+      units.push(world.spawnUnit(2, 'infantry', p));
     }
     world.spatial.rebuild(world.aliveUnits);
     for (const u of units) moveTo(world, u, goal, true);

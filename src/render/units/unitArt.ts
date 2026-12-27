@@ -4,8 +4,9 @@ import type { UnitView } from './unitView';
 import type { LoadedAsset, LoadProgress } from './assetLoader';
 import { loadUnitAssets } from './assetLoader';
 import { copyLodView, newLodView, ppmAt, setLodView, viewChanged } from './lod';
-import { boostAt, boostFromSearch, HARDWARE_BOOST, midLiftAt, rampPhase, SOLDIER_BOOST, withLodPpm } from './lodTable';
+import { boostAt, boostFromSearch, HARDWARE_BOOST, midLiftAt, rampPhase, SOLDIER_BOOST, soldierLiftAt, withLodPpm } from './lodTable';
 import { TANK_MID_LIFT } from './tankMaterial';
+import { SOLDIER_LIFT_U } from './vatMaterial';
 import { kitVariant, type SquadRole } from './kits';
 import { drawVehicle, FrozenVehicles, newFrozen } from './tankFreeze';
 import { GUN_REST_ELEV, newTankMotion, TankArt, type TankMotion, type TankPose } from './tankArt';
@@ -250,6 +251,7 @@ export class UnitArt {
     setLodView(v, p.x, p.y, p.z, ppmCentre, targetDist, persp);
     for (const s of this.soldierList) s.setBoost(v, this.boost);
     midLiftAt(ppmCentre, TANK_MID_LIFT.value);
+    soldierLiftAt(ppmCentre, SOLDIER_LIFT_U.value);
     // A real camera change may change a parked vehicle's level: bump the version (wakes them).
     if (viewChanged(this.viewAt, v, VIEW_EPS)) {
       this.viewVersion++;
@@ -434,8 +436,8 @@ export class UnitArt {
   }
 
   /** Kit variant of squad member k (see kits.ts); `soldierKey` is the 4.x model key of the squad's men. */
-  static variant(art: SoldierArt, k: number, hasGunner: boolean, soldierKey = 'soldier'): number {
-    return kitVariant(art.variants, k, ROLE_OF[soldierKey] ?? 'rifle', hasGunner);
+  static variant(art: SoldierArt, k: number, hasGunner: boolean, soldierKey = 'soldier', launcher = false): number {
+    return kitVariant(art.variants, k, ROLE_OF[soldierKey] ?? 'rifle', hasGunner, launcher);
   }
 
   /**
@@ -513,11 +515,11 @@ export class UnitArt {
    * A static squad (nobody moving, nothing changed since last frame): redraw from the view's
    * cached positions, facings and postures (UnitViews writes them on the full path).
    */
-  drawCachedSquad(art: SoldierArt, v: UnitView, n: number, firing: boolean, seed: number): void {
+  drawCachedSquad(art: SoldierArt, v: UnitView, n: number, firing: number, seed: number, launcher: boolean): void {
     const S = SOLDIER_SCALE;
     const gunner = v.spec.gunner !== null;
     const q = this.squad(v.id, n);
-    const key = firing ? 1 : 0;
+    const key = launcher ? firing + 0.5 : firing; // bit k: man k shoots
     if (this.reuseGroup(art, v.id, n, key)) return;
     const start = this.groupStartOf(art, v, n);
     const c = v.cache;
@@ -525,7 +527,7 @@ export class UnitArt {
       const o = k * 16;
       const b = this.memberIn;
       b[0] = c[o + 12]; b[1] = c[o + 13]; b[2] = c[o + 14]; b[3] = c[o + 10] / S; b[4] = -c[o + 8] / S; b[6] = 0;
-      this.drawInAt(art, q, k, b, 0, POSTURES[v.cacheKneel[k]] ?? 'stand', firing, UnitArt.variant(art, k, gunner, v.spec.soldier), v.color, S, seed);
+      this.drawInAt(art, q, k, b, 0, POSTURES[v.cacheKneel[k]] ?? 'stand', ((firing >> k) & 1) === 1, UnitArt.variant(art, k, gunner, v.spec.soldier, launcher), v.color, S, seed);
     }
     this.freezeGroup(art, v.id, n, key, start);
   }

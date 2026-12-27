@@ -50,31 +50,12 @@ export const towards = (a: V2, b: V2, d: number): V2 => {
   return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
 };
 
-/** Mean position of a front's combat units (its front point when it has none). */
-export function frontCentre(world: World, me: number, frontId: number): V2 {
-  let x = 0;
-  let z = 0;
-  let n = 0;
-  for (const u of world.units.values()) {
-    if (u.owner !== me || u.frontId !== frontId || !combatUnit(u)) continue;
-    x += u.pos.x;
-    z += u.pos.z;
-    n++;
-  }
-  if (n > 0) return { x: x / n, z: z / n };
-  const s = world.factions[me].fronts.find((fr) => fr.id === frontId);
-  return s ? { ...s.front } : world.hqPos(me);
-}
-
 export const isSettlement = (o: Objective): boolean => o.kind === 'village' || o.kind === 'town' || o.kind === 'city';
 
 /** Is `o` the capital city of some faction? (capitals are attacked via their HQ position.) */
 export function isCapital(world: World, o: Objective): boolean {
   return world.factions.some((f) => dist(world.hqPos(f.id), o.pos) < Math.max(60, o.radius));
 }
-
-/** The challenger's front ids, in a stable order. */
-export const frontIds = (ctx: StrategyCtx): number[] => faction(ctx).fronts.map((s) => s.id).sort((a, b) => a - b);
 
 /**
  * 2.2: the supreme HQ's one universal directive (setDirective) — the strategies' only operational

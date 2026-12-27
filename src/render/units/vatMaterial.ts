@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SOLDIER_CLOTH } from '../palette';
 import { FADE_S } from './animClips';
 
 /**
@@ -11,7 +12,8 @@ import { FADE_S } from './animClips';
  *   iAnimA = (first row, ±frames, clock start t0, rate)   current clip (negative frames: one-shot)
  *   iAnimB = (first row, ±frames, t0, rate)                previous clip, faded out over FADE_S
  *   iAnimC = (switch time, kit bits, sink start, 0)        a corpse pushed out by the cap sinks
- *   iTint  = faction colour (linear), applied where the atlas alpha (the uniform mask) says
+ *   iTint  = faction colour (linear): mixed into field-grey cloth where the atlas alpha (the
+ *            uniform mask) is 1, in full on the helmet (mask 0.25); palette.ts SOLDIER_CLOTH
  *   iVar   = (uniform shade, dirt amount, scale x build, scale x height): per-soldier variety;
  *            dirt goes where the dirt map says
  *
@@ -80,6 +82,15 @@ export interface VatClock {
   /** The main camera's position and 1 for perspective / 0 for ortho (not the light's: shadows match). */
   readonly uLodEye: { value: THREE.Vector4 };
 }
+
+/**
+ * 6.0 soldier read: (ambient, rim) lift of live and fallen figures (lodTable.ts soldierLiftAt),
+ * like the vehicles' TANK_MID_LIFT; one shared uniform object.
+ */
+export const SOLDIER_LIFT_U: { value: THREE.Vector2 } = { value: new THREE.Vector2(0, 0) };
+
+const CLOTH_BASE = new THREE.Color(SOLDIER_CLOTH.base);
+const v3 = (c: THREE.Color): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 
 export function newVatClock(sinkS: number, sinkM: number): VatClock {
   return { uTime: { value: 0 }, uSinkS: { value: sinkS }, uSinkM: { value: sinkM }, uBoost: { value: new THREE.Vector4(1, 0, 0, 1) }, uLodEye: { value: new THREE.Vector4(0, 0, 0, 1) } };
@@ -170,6 +181,7 @@ function patch(shader: THREE.WebGLProgramParametersWithUniforms, src: VatSource,
     uVatMin: { value: new THREE.Vector3(...src.min) }, uVatStep: { value: new THREE.Vector3(step[0], step[1], step[2]) },
     uTime: clock.uTime, uSinkS: clock.uSinkS, uSinkM: clock.uSinkM, uBoost: clock.uBoost, uLodEye: clock.uLodEye, uShrink: { value: shrink }, uDirtMap: { value: dirt },
   });
+  if (!depth) shader.uniforms.uSoldierLift = SOLDIER_LIFT_U;
   shader.vertexShader = expandPlaced(shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VAT_GLSL(src.fps)}${PLACE_GLSL}${depth ? '' : `
 attribute vec3 iTint;
@@ -191,17 +203,30 @@ vVar = iVar.xy;`)
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
 uniform sampler2D uDirtMap;
+uniform vec2 uSoldierLift;
 varying vec3 vFaction;
 varying vec2 vVar;`)
     .replace('#include <map_fragment>', `
-// Atlas: rgb = albedo (uniform cloth painted light neutral grey with its folds), a = faction mask.
+// Atlas: rgb = albedo (uniform cloth painted light neutral grey with its folds), a = faction mask
+// (cloth 1, helmet 0.25, kit and skin 0).
 vec4 texel = texture2D(map, vMapUv);
 float lum = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
-vec3 col = mix(texel.rgb, vFaction * (0.3 + 1.45 * lum) * vVar.x, texel.a);
+// 6.0: field-grey cloth carrying part of the faction colour; the helmet wears it in full.
+float clothK = smoothstep(0.5, 0.8, texel.a);
+float helmK = smoothstep(0.1, 0.2, texel.a) * (1.0 - clothK);
+vec3 cloth = mix(${v3(CLOTH_BASE)}, vFaction, ${SOLDIER_CLOTH.mix.toFixed(3)}) * (${SOLDIER_CLOTH.gain.toFixed(3)} * (0.3 + 1.45 * lum) * vVar.x);
+vec3 helm = vFaction * (${SOLDIER_CLOTH.helmet.toFixed(3)} * min(1.0, 0.72 + 5.0 * lum));
+vec3 col = mix(mix(texel.rgb, cloth, clothK), helm, helmK * 0.9);
 // Per-soldier dirt: mud on knees, elbows, boots and hems, grime on skin (the dirt map's red).
 float dirt = texture2D(uDirtMap, vMapUv).r * (0.15 + 0.55 * vVar.y);
 col = mix(col, vec3(0.13, 0.1, 0.065) * (0.7 + 0.6 * lum), dirt);
-diffuseColor.rgb *= col;`);
+diffuseColor.rgb *= col;`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  // Ambient and view-rim lift (lodTable.ts SOLDIER_LIFT): a figure reads against dark ground and its own squad.
+  float rimK = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  totalEmissiveRadiance += diffuseColor.rgb * uSoldierLift.x + diffuseColor.rgb * (rimK * rimK * uSoldierLift.y * 2.5) + vec3(rimK * rimK * rimK) * uSoldierLift.y * 0.35;
+}`);
 }
 
 export interface VatMaterials {

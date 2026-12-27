@@ -191,8 +191,9 @@ if (vTown.z > 0.5) {
   vec2 fq = abs(fract(q + 0.5) - 0.5) * vTown.z;
   bool alongV = fq.x < fq.y;
   float dGrid = min(fq.x, fq.y);
-  // Map roads crossing the town are paved too (no course direction for them).
-  float d = min(dGrid, roadD);
+  // Map roads crossing the town are paved too (no course direction for them); a capital's avenues and ring roads
+  // (townPlan.ts: CAPITAL_CELL, it has no street grid) as wide as they are: 12 m of setts between broad pavements.
+  float d = min(dGrid, roadD * (vTown.z > 1000.0 ? 0.6 : 1.0));
   float along = alongV ? vTown.y : vTown.x;
   // Streets fade out over the last metres instead of ending in a clipped rim.
   float inTown = smoothstep(-10.0, 0.0, vTown.w);
@@ -201,7 +202,11 @@ if (vTown.z > 0.5) {
   float n1 = th(floor(vec2(along * 2.2, d * 2.6)));
   float n2 = th(floor(vWPos.xz * 0.35) + 31.0);
   // Garden / yard ground deep inside the blocks, with a little plot variation.
-  float yard = smoothstep(9.0, 13.0, d) * inTown;
+  // A capital's suburbs (their depth: townPlan.ts, CAPITAL_CELL): green country between the houses, the roads paved for their
+  // first 110 m only.
+  float suburb = max(0.0, vTown.z - 4096.0);
+  inTown *= suburb > 110.0 ? smoothstep(-6.0, 6.0, vTown.w - suburb + 110.0) : 1.0;
+  float yard = smoothstep(9.0, 13.0, d) * inTown * (suburb > 0.0 ? smoothstep(-8.0, 4.0, vTown.w - suburb) : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uGarden * (0.9 + 0.16 * n2), yard * 0.5);
   float carriage = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, d);
   float kerbIn = 1.0 - smoothstep(4.05 - aa, 4.05 + aa, d);
@@ -282,6 +287,6 @@ export function terrainMaterial(overlay: THREE.Texture, width: number, depth: nu
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAG_MAIN}`);
   };
-  material.customProgramCacheKey = () => 'terrain-v7';
+  material.customProgramCacheKey = () => 'terrain-v8';
   return { material, uniforms };
 }

@@ -1,16 +1,15 @@
-import { sweepRide } from './duelSweep';
-import { blockRide } from './exitBlock';
-import { huntRide } from './roamHunt';
-import { massesOn, PRESS, PRESS_AB, pressTarget } from './press';
+import { freeM, freeP } from './purse';
+import { groupOf, groupsOf } from './groups/battleGroups';
+import type { BattleGroup } from './groups/contracts';
+import { GROUP_EXEC } from './groups/groupExec';
+import { cutAt } from './supplyState';
 import { trySpend } from './economy';
-import { frontById } from './frontref';
 import { isCommander } from './formulas';
 import { armyScale } from './settlements';
 import { moveClassOf, transportRules } from './transport';
 import type { Faction, Unit } from './types';
 import { isMotorized } from './upgradestats';
-import { hostileMask } from './spatial';
-import { MOTOR } from './movement';
+import { MOTOR, RIDE_ON, rideUnsafe } from './movement';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 import { moveScale } from './moveScale';
@@ -43,6 +42,14 @@ export const LIFT = {
   returnMps: 4,
   /** A truck lost with its squad aboard is replaced after this long (s). */
   lossReplaceS: 300,
+  /**
+   * A pressing side buys trucks beyond its fleet at the price of a supply truck while every truck is out: up to this
+   * many more, out of a stock of at least this much (P, M). Its replacements walk 2-3 km from the capital at 1.6 m/s
+   * where the defender's roll out on the spot.
+   */
+  extraTrucks: 96,
+  truckStockP: 3000,
+  truckStockM: 2000,
 } as const;
 
 /** A/B switch (scripts only): off = no lift (fresh units walk, pre-lift behaviour). */
@@ -104,8 +111,11 @@ function liftable(world: World, u: Unit): boolean {
  */
 export function offerLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !liftable(world, u) || u.routing || u.manual) return false;
-  const front = frontById(world.factions[u.owner], u.frontId)?.front;
+  // (6.0 battle groups: to the ground its group gives it. Not to the group's centre: a group founded at the gate has it there)
+  const own = u.order6?.area;
+  const front = (own ? { x: (own.a.x + own.b.x) / 2, z: (own.a.z + own.b.z) / 2 } : groupOf(world, u)?.centre);
   if (!front || dist(u.pos, front) < LIFT.minTripM) return false;
+  if (cutAt(world, u.owner, front)) return false; // 6.0 stage D: no lift into ground that is cut off
   return issue(world, u);
 }
 
@@ -123,7 +133,7 @@ function issue(world: World, u: Unit): boolean {
 /**
  * 5.1 closing round (.probe/5.1/close): line squads already in the field walked 1-2 km strategic moves on foot
  * (a front re-targeted, a siege ring 1.5 km on). A line foot unit of a front on a route whose goal lies at least
- * `minTripM` away, with no known enemy inside the dismount radius (movement.MOTOR.safeRadiusM), takes a truck from
+ * `minTripM` away, on a road no known enemy can fire at (rideSafe.ts), takes a truck from
  * the same pool. Scanned every `scanS` (liftSecond), in unit order (deterministic).
  */
 export const MOVE_LIFT = {
@@ -134,33 +144,52 @@ export const MOVE_LIFT = {
 /** A/B switch (scripts and tests): off = only fresh units leaving muster ride. */
 export const MOVE_LIFT_AB = { on: true };
 
-const foeNear = (world: World, u: Unit, r: number): boolean =>
-  !!world.spatial.findOwner(u.pos.x, u.pos.z, r, hostileMask(world, u.owner), (o) => o.hp > 0 && world.knows(u.owner, o));
+/**
+ * 6.0: do the plan's groups ride on their own marches? Off until it pays (docs/CUTOVER_6.md, the row of liftRide): over
+ * whole wars their side held no more places with it. A group on the player's order rides either way.
+ */
+export const GROUP_LIFT_AB = { on: false };
 
 /** Give line squad `u` a ride for its strategic move (true when a ticket was issued). */
 export function offerMoveLift(world: World, u: Unit): boolean {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || u.liftRide || !liftable(world, u) || u.routing || u.manual || u.mounted) return false;
   if (u.behavior !== 'advance' || !u.dest || u.path.length <= u.pathIdx) return false;
-  // 5.1 duel sweep, hunters and exit blocks: detachments with a long way ride too (duelSweep.ts, roamHunt.ts, exitBlock.ts).
-  if (sweepRide(world, u) || huntRide(u) || blockRide(u)) return !foeNear(world, u, MOTOR.safeRadiusM) && issue(world, u);
-  if (u.opRole !== 'line') return false;
-  // The trip is to the squad's front slot when it has one: its route may lead to a nearer corridor lane via first
-  // (.probe/5.1/close d2_s7: dest 600-700 m off, ring slot 1.0-1.5 km).
-  const front = frontById(world.factions[u.owner], u.frontId);
-  const slot = front?.slots[u.id];
-  // 5.1: the storm of a pressed capital gathers on trucks (press.ts).
-  const minTrip = front && massesOn(world, world.factions[u.owner], front.targetCity) ? PRESS.rideMinTripM : MOVE_LIFT.minTripM;
-  if (dist(u.pos, slot ?? u.dest) < minTrip || foeNear(world, u, MOTOR.safeRadiusM)) return false;
-  return issue(world, u);
+  const far = dist(u.pos, u.dest) >= MOVE_LIFT.minTripM;
+  return far && !rideUnsafe(world, u) && issue(world, u);
 }
 
-/** 5.1 press: a pressing side with every truck out and a full stock buys one more each second (PRESS.extraTrucks). */
+/** What is left of the march of group `g`, along its legs (m); 0: it is not marching. */
+function marchLeft(g: BattleGroup | undefined): number {
+  const x = g?.exec;
+  if (!g || !x || x.phase !== 'march' || !x.legs[x.leg]) return 0;
+  let m = dist(g.centre, x.legs[x.leg]);
+  for (let i = x.leg; i < x.legs.length - 1; i++) m += dist(x.legs[i], x.legs[i + 1]);
+  return m;
+}
+
+const rideLeft = (world: World, u: Unit): number => marchLeft(groupOf(world, u));
+
+/**
+ * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
+ * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
+ * a trip (MOVE_LIFT.minTripM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
+ */
+function offerGroupLift(world: World, g: BattleGroup): void {
+  if ((!GROUP_LIFT_AB.on && !g.task?.byPlayer) || marchLeft(g) < MOVE_LIFT.minTripM) return;
+  const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
+  if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
+  const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
+  if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
+  for (const u of foot) if (!issue(world, u)) return;
+}
+
+/** 5.1 press: a pressing side (6.0: one whose plan is to end the war) with every truck out and a full stock buys one more each second (LIFT.extraTrucks). */
 export function buyTrucks(world: World, f: Faction): boolean {
-  if (!PRESS_AB.trucks || !f.alive || pressTarget(world, f) < 0) return false;
+  if (!f.alive || f.command.finishTarget < 0) return false;
   const trucks = trucksOf(world, f.id);
-  if (trucks.length >= liftCapacity(world) + PRESS.extraTrucks || trucks.some((at) => at <= world.time)) return false;
+  if (trucks.length >= liftCapacity(world) + LIFT.extraTrucks || trucks.some((at) => at <= world.time)) return false;
   const def = world.data.units.get('supply_truck');
-  if (!def || f.p < PRESS.truckStockP || f.m < PRESS.truckStockM || !trySpend(f, def.costP, def.costM).ok) return false;
+  if (!def || freeP(f) < LIFT.truckStockP || freeM(f) < LIFT.truckStockM || !trySpend(f, def.costP, def.costM).ok) return false;
   trucks.push(-Infinity);
   return true;
 }
@@ -168,6 +197,9 @@ export function buyTrucks(world: World, f: Faction): boolean {
 /** Every MOVE_LIFT.scanS: offer move lifts to every unit (liftSecond). */
 function scanMoves(world: World): void {
   if (!LIFT_AB.on || !MOVE_LIFT_AB.on || world.tick % (world.tickHz * MOVE_LIFT.scanS) !== 0) return;
+  for (const f of world.factions) {
+    for (const g of groupsOf(world, f.id)) offerGroupLift(world, g);
+  }
   for (const u of world.aliveUnits) offerMoveLift(world, u);
 }
 
@@ -185,6 +217,7 @@ function endTicket(world: World, id: number, t: Ticket, freeAt: number): void {
  * drives back empty. A ticket never ends while the squad is aboard or getting off.
  */
 export function liftSecond(world: World): void {
+  RIDE_ON.left = rideLeft; // (here, not at load: the modules import each other)
   if (LIFT_AB.on) for (const f of world.factions) buyTrucks(world, f);
   scanMoves(world);
   const s = states.get(world);
@@ -200,6 +233,8 @@ export function liftSecond(world: World): void {
       continue;
     }
     if (world.time < u.mountUntil) continue;
+    // (6.0: down at the end of a leg, its group marches on: the truck waits with it)
+    if (t.from && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
     if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }

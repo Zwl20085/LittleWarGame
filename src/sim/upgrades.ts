@@ -1,3 +1,5 @@
+import { backToStock, freeM, freeP, setAside } from './purse';
+import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
 import { doctrinesOn, profileOf } from './doctrines';
 import { refund, trySpend } from './economy';
@@ -110,6 +112,7 @@ export function upgradeSecond(world: World, f: Faction): void {
   }
   // 3.0.1: the player's HQ staff buy too while Auto-research is on (a manual purchase leaves it on).
   if (!f.isPlayer || f.autoResearch) aiBuy(world, f, r);
+  else releaseUpgradeFund(world, f); // (what had no room in the stock when he switched it off)
 }
 
 // ------------------------------------------------------------------ AI
@@ -168,12 +171,11 @@ export function incomeSteady(s: UpgradeState, dropShare: number): boolean {
 }
 
 /** Return the AI's upgrade fund to the stock (threat, falling income, nothing left to buy). */
-export function releaseUpgradeFund(f: Faction): void {
+function releaseUpgradeFund(world: World, f: Faction): void {
   const s = f.upgrades;
-  f.p += s.fundP;
-  f.m += s.fundM;
-  s.fundP = 0;
-  s.fundM = 0;
+  const left = backToStock(f, s.fundP, s.fundM, world.data.rules);
+  s.fundP = left.p;
+  s.fundM = left.m;
 }
 
 /** Every think_seconds: income trend sample, eligibility and the item to save for. */
@@ -188,11 +190,11 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const eligible = !s.research && world.time >= ai.start_s && !f.command.homeThreat.alert
     && f.incomeP + f.incomeM >= ai.income_floor_k * k && incomeSteady(s, ai.trend_drop);
   s.want = eligible ? nextWanted(f, r, world) : null;
-  if (!s.want && !s.research) releaseUpgradeFund(f);
+  if (!s.want && !s.research) releaseUpgradeFund(world, f);
 }
 
 /**
- * AI buyer (once per second): army first — it saves `fund_share` of its income toward the wanted
+ * AI buyer (once per second): army first — it saves `fund_share` of what is left of its income (purse.setAside) toward the wanted
  * item (the stock alone rarely tops a reserve: production spends it) and starts the research when
  * the fund, plus any stock above the reserve, covers the price.
  */
@@ -203,8 +205,9 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   if (world.time >= s.aiAt) aiThink(world, f, r);
   if (!s.want || s.research) return;
   const c = upgradeCost(world, f, s.want as UpgradeId);
-  const dp = Math.min(Math.max(0, c.p - s.fundP), f.p, (f.incomeP / 60) * ai.fund_share);
-  const dm = Math.min(Math.max(0, c.m - s.fundM), f.m, (f.incomeM / 60) * ai.fund_share);
+  const put = setAside(world, f, 'research');
+  const dp = Math.min(Math.max(0, c.p - s.fundP), freeP(f), put.p);
+  const dm = Math.min(Math.max(0, c.m - s.fundM), freeM(f), put.m);
   f.p -= dp;
   f.m -= dm;
   s.fundP += dp;
@@ -212,14 +215,24 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   const k = costScale(world);
   const needP = Math.max(0, c.p - s.fundP);
   const needM = Math.max(0, c.m - s.fundM);
-  if ((needP > 0 && f.p - needP < ai.reserve_p_k * k) || (needM > 0 && f.m - needM < ai.reserve_m_k * k)) return;
+  if ((needP > 0 && freeP(f) - needP < ai.reserve_p_k * k) || (needM > 0 && freeM(f) - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
-  releaseUpgradeFund(f);
-  if (startResearch(world, f, id) === null) s.want = null;
+  // (fund and stock pay together: the fund goes in for the atomic spend, whatever the stock's cap, and comes back out if nothing was started)
+  const { fundP, fundM } = s;
+  f.p += fundP;
+  f.m += fundM;
+  if (startResearch(world, f, id) === null) {
+    s.want = null;
+    s.fundP = 0;
+    s.fundM = 0;
+  } else {
+    f.p -= fundP;
+    f.m -= fundM;
+  }
 }
 
 /** 3.0.1 Auto-research off: the fund set aside goes back to the stock and nothing more is saved for. */
-export function stopAutoResearch(f: Faction): void {
-  releaseUpgradeFund(f);
+export function stopAutoResearch(world: World, f: Faction): void {
+  releaseUpgradeFund(world, f);
   f.upgrades.want = null;
 }

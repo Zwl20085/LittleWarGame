@@ -30,13 +30,14 @@ export class StartGate {
   /**
    * Per frame: 'hold' while waiting, 'ready' / 'timeout' on the frame it releases, then 'released'.
    * `started`: loading is over (the sim host is ready); the hard timeout counts from then, so a slow
-   * terrain build or worker start never eats the warm's time.
+   * terrain build or worker start never eats the warm's time. The hold stays until then even if the art is
+   * done first: the worker plays the opening second of the war before it is ready (sim.openMatch).
    */
   update(now: number, ready: boolean, started = true): StartGateState {
     if (this.released) return 'released';
     if (!started) this.clockFrom = Number.NaN;
     else if (Number.isNaN(this.clockFrom)) this.clockFrom = now;
-    if (ready || (started && now - this.clockFrom >= this.timeoutMs)) {
+    if (started && (ready || now - this.clockFrom >= this.timeoutMs)) {
       this.released = true;
       this.releasedAt = now;
       return ready ? 'ready' : 'timeout';

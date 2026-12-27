@@ -1,9 +1,12 @@
-import { enemyDistance } from './frontai';
+import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
+import { contactDistance } from './frontai';
+import { yields } from './routTactics';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 contact sensing for one unit think: what a trained soldier knows about the fight around
@@ -16,6 +19,8 @@ export interface Sense {
   underFire: boolean;
   /** Under fire, or a known enemy whose weapon reaches me (or mine reaches it). */
   contact: boolean;
+  /** A known enemy without a weapon (a supply truck) in my own range: nobody halts for it or is in contact by it, but it is shot at. */
+  quarry: boolean;
   /** Value-weighted centre of the known armed enemies in range of the sense (valid when `enemyValue > 0`). */
   readonly threat: { x: number; z: number };
   enemyValue: number;
@@ -27,7 +32,7 @@ export interface Sense {
   tankD: number;
 }
 
-const S: Sense = { underFire: false, contact: false, threat: { x: 0, z: 0 }, enemyValue: 0, nearest: null, nearestD: Infinity, tank: null, tankD: Infinity };
+const S: Sense = { underFire: false, contact: false, quarry: false, threat: { x: 0, z: 0 }, enemyValue: 0, nearest: null, nearestD: Infinity, tank: null, tankD: Infinity };
 const SC: Unit[] = [];
 
 /** Armoured enough that small arms cannot hurt it (the rule combat.canEngage uses). */
@@ -36,8 +41,9 @@ export const armoured = (u: Unit): boolean => u.def.kind === 'vehicle' && u.def.
 /** Does weapon of `u` hurt armour? */
 export const hasAntiTank = (u: Unit): boolean => (u.primary?.penetration ?? 0) >= TACTICS.atPenetration;
 
-/** Is a shot from `from` on `t`'s flank or rear (aspect off its hull front >= flankDeg)? */
+/** Is a shot from `from` on `t`'s flank or rear? Stage E: by the arcs of the hit rule (ARMOUR_FACING); with that off, the 5.1 aspect (flankDeg). */
 export function flankShot(from: V2, t: Unit): boolean {
+  if (ARMOUR_FACING_AB.on) return arcHit(t.heading, headingTo(t.pos, from)) !== 'front';
   return Math.abs(angleDiff(t.heading, headingTo(t.pos, from))) >= TACTICS.flankDeg * DEG;
 }
 
@@ -45,10 +51,24 @@ export function underFire(world: World, u: Unit): boolean {
   return world.time - u.lastSuppressedAt < TACTICS.underFireS || world.time - u.lastDamagedAt < TACTICS.underFireS;
 }
 
+/** The enemy's trucks a side may shoot at, listed anew every half second (where they are, and whether they are known, is asked at each look). */
+const TRUCKS = new WeakMap<World, { at: number; list: Unit[] }[]>();
+function quarryNear(world: World, u: Unit): boolean {
+  const r = u.primary?.range ?? 0;
+  if (r <= 0) return false;
+  let of = TRUCKS.get(world);
+  if (!of) TRUCKS.set(world, (of = []));
+  let c = of[u.owner];
+  if (!c || world.tick < c.at || world.tick - c.at >= world.tickHz / 2) of[u.owner] = c = { at: world.tick, list: world.aliveUnits.filter((e) => isSupplyTruck(e.def) && world.isHostile(u.owner, e.owner)) };
+  // (a truck holds no ground: the enemy-distance grid below says nothing about it)
+  return c.list.some((e) => e.hp > 0 && e.rail?.stage !== 'aboard' && dist(u.pos, e.pos) <= r && world.isHostile(u.owner, e.owner) && world.knows(u.owner, e));
+}
+
 /** Sense the fight around `u` (see Sense). */
 export function sense(world: World, u: Unit): Sense {
   S.underFire = underFire(world, u);
   S.contact = S.underFire;
+  S.quarry = quarryNear(world, u);
   S.enemyValue = 0;
   S.nearest = null;
   S.nearestD = Infinity;
@@ -57,12 +77,12 @@ export function sense(world: World, u: Unit): Sense {
   S.threat.x = u.pos.x;
   S.threat.z = u.pos.z;
   // Far behind the line (the faction's enemy-distance grid; absent before the first front pass): nothing to sense.
-  if (!S.underFire && world.frontInfo[u.owner] && enemyDistance(world, u.owner, u.pos) > TACTICS.senseR + TACTICS.senseGridSlackM) return S;
+  if (!S.underFire && world.frontInfo[u.owner] && contactDistance(world, u.owner, u.pos) > TACTICS.senseR + TACTICS.senseGridSlackM) return S;
   const myRange = u.primary?.range ?? 0;
   let sx = 0;
   let sz = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, TACTICS.senseR, hostileMask(world, u.owner), SC)) {
-    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e)) continue;
+    if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e) || yields(e)) continue; // (6.0: a broken squad stops nobody, routTactics.ts)
     const d = dist(u.pos, e.pos);
     if (d > TACTICS.senseR) continue;
     const v = e.def.costP + e.def.costM;
@@ -75,7 +95,7 @@ export function sense(world: World, u: Unit): Sense {
     }
     const reach = e.primary.range * TACTICS.contactRangeK;
     if (d <= reach || d <= myRange) S.contact = true;
-    if (armoured(e) && e.def.id !== 'supply_truck' && e.primary.penetration > 0 && d <= e.primary.range * TACTICS.tankDangerK && d < S.tankD) {
+    if (armoured(e) && !isSupplyTruck(e.def) && e.primary.penetration > 0 && d <= e.primary.range * TACTICS.tankDangerK && d < S.tankD) {
       S.tankD = d;
       S.tank = e;
     }

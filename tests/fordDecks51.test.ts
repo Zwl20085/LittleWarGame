@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { CROSSING_GATE_AB, atGate, gateInfo, noteRoute } from '../src/sim/crossingGate';
+import { arbiterInfo as gateInfo, atCrossing as atGate, noteRoute } from '../src/sim/crossingArbiter';
 import { deckAt, FORD_DECKS, FORD_DECKS_AB, fordDeck, fordDecks, isFord } from '../src/sim/fordDecks';
-import { frontById } from '../src/sim/frontref';
+import { STORM } from '../src/sim/stormGate';
 import { FORMATION } from '../src/sim/formationTable';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
@@ -14,7 +14,11 @@ import type { World } from '../src/sim/world';
 /** 5.1 fords as crossings of the storm gate (fordDecks.ts). */
 const data = loadGameData();
 const match = (): World => createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
-const FORD = { x: 2920, z: 2750 };
+/**
+ * 6.0: a ford 1055 m from the nearest capital on the map with the four ring roads (was (2920, 2750), where the next ford now is a wide one: 18 at the bank
+ * without the gate, 17 with). The gate thins a bank that is crowded; of six fords of the map before it did at four, of six now at two (14 to 10 at this one).
+ */
+const FORD = { x: 1672, z: 1576 };
 
 describe('a ford as a deck', () => {
   it('lies on the river line, its axis across it, reaching past both banks', () => {
@@ -42,9 +46,8 @@ describe('a storm route whose goal lies back on the near side of the deck line',
     const w = match();
     const b = w.terrain.bridges[0];
     const at = (d: number, side: number): V2 => ({ x: b.x + Math.cos(b.angle) * d - Math.sin(b.angle) * side, z: b.z + Math.sin(b.angle) * d + Math.cos(b.angle) * side });
-    const front = frontById(w.factions[0], w.factions[0].mainFront)!;
-    Object.assign(front, { targetCity: 1, op: 'siege' });
-    const u = w.spawnUnit(0, 'infantry', at(80, 0), front.id);
+    STORM.of = () => true;
+    const u = w.spawnUnit(0, 'infantry', at(80, 0));
     Object.assign(u, { behavior: 'advance', path: [at(-80, 0), at(20, 400)], pathIdx: 0, dest: at(20, 400) });
     try {
       noteRoute(w, u);
@@ -53,6 +56,7 @@ describe('a storm route whose goal lies back on the near side of the deck line',
       noteRoute(w, u);
       expect(gateInfo(u).route).toBe(-1);
     } finally {
+      STORM.of = null;
       FORD_DECKS_AB.on = true;
     }
   });
@@ -60,7 +64,7 @@ describe('a storm route whose goal lies back on the near side of the deck line',
 
 interface Run { crowd: number; last: number; across: number; staged: number; ford: boolean }
 
-/** 60 squads of a front (`storm`: storming a capital) sent over the ford from 300 m before it to 250 m beyond. */
+/** 60 squads (`storm`: storming a capital) sent over the ford from 300 m before it to 250 m beyond. */
 function run(on: boolean, storm: boolean): Run {
   FORD_DECKS_AB.on = true;
   const w = match();
@@ -74,11 +78,13 @@ function run(on: boolean, storm: boolean): Run {
   // From the north bank (the side of (2747, 2528)) to the capital's side.
   const from = (2747 - b.x) * ca + (2528 - b.z) * sa >= 0 ? 1 : -1;
   const g = FORMATION.infantry.minGapM * 0.6;
-  const at = (back: number, side: number): V2 => { const p = { x: b.x + ca * from * back - sa * side, z: b.z + sa * from * back + ca * side }; return nav.nearestPassable(p, 60) ?? p; };
+  // 6.0 map: the block's far corner falls in a village; a place there is taken on ground joined to the ford's bank (not a walled yard).
+  const bank = { x: b.x + ca * from * (b.length / 2 + 20), z: b.z + sa * from * (b.length / 2 + 20) };
+  const region = nav.regionAt(nav.nearestPassable(bank, 60) ?? bank);
+  const at = (back: number, side: number): V2 => { const p = { x: b.x + ca * from * back - sa * side, z: b.z + sa * from * back + ca * side }; return nav.reachableNear(p, region, 120) ?? nav.nearestPassable(p, 60) ?? p; };
   const goals = Array.from({ length: 60 }, (_, i) => at(-250 - Math.floor(i / 10) * 20, ((i % 10) - 4.5) * 22));
-  const units: Unit[] = goals.map((_, i) => w.spawnUnit(0, 'infantry', at(300 + Math.floor(i / 6) * g, ((i % 6) - 2.5) * g), w.factions[0].mainFront));
-  const front = frontById(w.factions[0], w.factions[0].mainFront);
-  if (storm && front) Object.assign(front, { targetCity: 1, op: 'siege' });
+  const units: Unit[] = goals.map((_, i) => w.spawnUnit(0, 'infantry', at(300 + Math.floor(i / 6) * g, ((i % 6) - 2.5) * g)));
+  STORM.of = storm ? (_w, u) => u.owner === 0 : null;
   for (const u of units) u.behavior = 'advance';
   w.spatial.rebuild(w.aliveUnits);
   const across = units.map(() => -1);
@@ -104,20 +110,22 @@ function run(on: boolean, storm: boolean): Run {
 }
 
 describe('60 squads at one ford', () => {
-  it('of a storm wait short of it: fewer at the bank, no slower; no other front is held', () => {
-    expect(CROSSING_GATE_AB.on).toBe(false);
+  it('of a storm wait short of it: fewer at the bank, no slower; nobody else is held', () => {
     try {
       const off = run(false, true);
       const on = run(true, true);
       const line = run(true, false);
-      process.stdout.write(`FORD GATE 60: off crowd ${off.crowd}, last ${off.last.toFixed(0)} s | on crowd ${on.crowd}, last ${on.last.toFixed(0)} s, staged max ${on.staged} | front not storming staged ${line.staged}\n`);
+      process.stdout.write(`FORD GATE 60: off crowd ${off.crowd}, last ${off.last.toFixed(0)} s | on crowd ${on.crowd}, last ${on.last.toFixed(0)} s, staged max ${on.staged} | not storming staged ${line.staged}\n`);
       expect(off.staged).toBe(0);
       expect(line.staged).toBe(0);
       expect(on.ford).toBe(true);
       expect(on.across).toBe(60);
-      expect(on.crowd).toBeLessThanOrEqual(0.75 * off.crowd);
+      // 6.0: a ford is a stretch of river cut into decks 80 m apart (fordDecks.stretchDecks), not one 35 m point: the bank
+      // is less packed without the gate (measured 20 without, 16 with; at this one 14 and 10; 5.1's point ford: 24 and 15).
+      expect(on.crowd).toBeLessThanOrEqual(0.85 * off.crowd);
       expect(on.last).toBeLessThanOrEqual(1.15 * off.last);
     } finally {
+      STORM.of = null;
       FORD_DECKS_AB.on = true;
     }
   }, 300_000);

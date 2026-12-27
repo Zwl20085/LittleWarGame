@@ -18,11 +18,24 @@
 ![Simulation](https://img.shields.io/badge/sim-deterministic%2020%20Hz-6b7a3a)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
-[What's new](#whats-new-in-51) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
+[What's new](#whats-new-in-60) · [Features](#features) · [Download](#download-and-play) · [How a war plays](#how-a-war-plays) · [Controls](#controls) · [Under the hood](#under-the-hood) · [Roadmap](#roadmap) · [Build from source](#build-from-source)
 
 </div>
 
 ---
+
+## What's new in 6.0
+
+**6.0.0 — the front becomes real.**
+- **Battle groups under one force plan:** the old fronts are gone. Infantry, armour and artillery form battle groups with one task each, and a list on the left shows every group's task, state and reason. The HQ holds each stretch of a continuous line first and attacks with what is left.
+- **Operations you can follow:** breakthroughs, pincers that cut off one or two groups or a town, limited attacks, sieges and counter-attacks go toward a goal of the war leg by leg. They are drawn on the map and end when something happens, with the reason given.
+- **Take over whenever you like:** the war runs by itself. Give any group a task, draw an attack arrow, a defence line or a barrage, set the number of raiding groups, and hand it back when you are done.
+- **Guns fire only at what is seen,** in open and fog mode alike. Anti-tank guns are towed into position, rifle squads carry grenades and some of them a rocket launcher, and a tank hit in the side or rear pays for it.
+- **A supply network:** trucks prefer the roads, and an encircled force runs dry. Raiding groups of light tanks go for supply roads, guns, buildings and railways.
+- **Engineers change the map:** pontoon bridges, prepared demolitions, wire, breaches, and four levels of trench.
+- **Capitals with four ring roads,** suburbs and defences between them. Wide and fordable rivers with limited crossings.
+- **Pacts:** in wars of three or four sides the weaker sides may unite against the strongest. How often is strictly limited.
+- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (1.6× to 2.3× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
 
 ## What's new in 5.1
 
@@ -49,7 +62,7 @@
 - **New battle effects:** explosions, smoke, fires, chimneys and craters are rebuilt on a new effects system.
 - **Bridges can be destroyed:** bridges take damage, a destroyed bridge blocks movement until engineers repair it, and rail lines are routed clear of road bridges and the map border.
 - **Smoother start and quality changes:** a start overlay holds the war until shaders are ready, and automatic quality steps no longer stall the game.
-- **Known issues:** ruins can look too dark at medium distance, a rail line can pass through a town building, and frame-rate tuning on mid-range cards is still in progress. See [docs/VISUAL_OVERHAUL_STATUS.md](docs/VISUAL_OVERHAUL_STATUS.md). The new look was tuned on an RTX 2070 SUPER at 1440p; on weaker cards the automatic quality setting lowers detail.
+- **Known issues:** ruins can look too dark at medium distance, a rail line can pass through a town building, and frame-rate tuning on mid-range cards is still in progress. See [docs/archive/VISUAL_OVERHAUL_STATUS.md](docs/archive/VISUAL_OVERHAUL_STATUS.md). The new look was tuned on an RTX 2070 SUPER at 1440p; on weaker cards the automatic quality setting lowers detail.
 
 ## What's new in 4.0
 
@@ -85,19 +98,19 @@
 
 **3.0.1 — hands-off play.** You can now do nothing and just watch: by default your HQ staff run every 3.0 system for you — **Auto-research** buys upgrades in your doctrine's order, **Auto-engineering** lays road links and repairs rail, and **Auto HQ** picks your directive by your doctrine (pick it in a Custom game as *Your doctrine*, or let Quick Battle draw one). Any order you give takes over: a directive you issue stands until you issue Advance or 10 minutes pass, and each toggle hands a system back to you. The infantry attached-gun upgrade is gone (12 upgrades now).
 
-- **Four AI doctrines that clash.** Every AI supreme HQ now fights with a doctrine that sets its production, investment, directives, front behaviour and appetite for risk. **Builder** takes land and builds the economy first, then turns the lead into a large late army. **Blitz** keeps a compact perimeter, masses armour and motor rifles and launches one deep offensive on an enemy capital. **Attrition** fights from works, pulls damaged units back, keeps fewer, denser fronts and raids convoys and economic zones. **Maneuver** keeps a large mechanized main body that hunts isolated enemy fronts at 1.5:1 and cares about towns only once the enemy army is broken. A Quick Battle deals a different doctrine to each AI; a Custom game lets you pick each AI's doctrine or Random. An enemy's doctrine appears on its faction card after your first fight with it (or after 5 minutes), and the score plays your strongest enemy's theme. In the doctrine lab (36 duels and 6 four-way wars) no doctrine wins or loses 75 % of its matches (win / loss: builder 46 / 21 %, blitz 42 / 29 %, attrition 29 / 29 %, maneuver 21 / 58 %), and a classifier names the right doctrine from a faction's behaviour 71–77 % of the time ([DOCTRINES](docs/DOCTRINES.md), [STRATEGY_LAB](docs/STRATEGY_LAB.md#30-doctrines-wp-a-docsdoctrinesmd)).
-- **More fronts, and big fronts fight better.** The 8-front cap is gone (keys <kbd>1</kbd>–<kbd>8</kbd> still pick the first eight, and the card list scrolls). A front of 12, 24 or 40 combat units becomes a **Corps**, an **Army** or an **Army Group**: its batteries fire on one shared barrage point, it hits 5 / 8 / 12 % more often and loses less morale, and it gets supply and reinforcements first. A front with too few troops for its line is marked **Stretched** and fights worse. The theatre wants a front for every 16 troops or 700 m of line, opens one where a cluster of free troops stands, and merges a front that stays under 7 units. In AI wars on the large map, fronts per faction in mid-war rose from 3.9 to 6.6, and the AI still kept its capital in all 21 challenge matches ([COMMAND_V2 §8](docs/COMMAND_V2.md#8-30--unlimited-fronts-front-tiers-directive-compliance-as-built)).
+- **Four AI doctrines that clash.** Every AI supreme HQ now fights with a doctrine that sets its production, investment, directives, front behaviour and appetite for risk. **Builder** takes land and builds the economy first, then turns the lead into a large late army. **Blitz** keeps a compact perimeter, masses armour and motor rifles and launches one deep offensive on an enemy capital. **Attrition** fights from works, pulls damaged units back, keeps fewer, denser fronts and raids convoys and economic zones. **Maneuver** keeps a large mechanized main body that hunts isolated enemy fronts at 1.5:1 and cares about towns only once the enemy army is broken. A Quick Battle deals a different doctrine to each AI; a Custom game lets you pick each AI's doctrine or Random. An enemy's doctrine appears on its faction card after your first fight with it (or after 5 minutes), and the score plays your strongest enemy's theme. In the doctrine lab (36 duels and 6 four-way wars) no doctrine wins or loses 75 % of its matches (win / loss: builder 46 / 21 %, blitz 42 / 29 %, attrition 29 / 29 %, maneuver 21 / 58 %), and a classifier names the right doctrine from a faction's behaviour 71–77 % of the time ([DOCTRINES](docs/DOCTRINES.md), [STRATEGY_LAB](docs/archive/STRATEGY_LAB.md#30-doctrines-wp-a-docsdoctrinesmd)).
+- **More fronts, and big fronts fight better.** The 8-front cap is gone (keys <kbd>1</kbd>–<kbd>8</kbd> still pick the first eight, and the card list scrolls). A front of 12, 24 or 40 combat units becomes a **Corps**, an **Army** or an **Army Group**: its batteries fire on one shared barrage point, it hits 5 / 8 / 12 % more often and loses less morale, and it gets supply and reinforcements first. A front with too few troops for its line is marked **Stretched** and fights worse. The theatre wants a front for every 16 troops or 700 m of line, opens one where a cluster of free troops stands, and merges a front that stays under 7 units. In AI wars on the large map, fronts per faction in mid-war rose from 3.9 to 6.6, and the AI still kept its capital in all 21 challenge matches ([COMMAND_V2 §8](docs/archive/COMMAND_V2.md#8-30--unlimited-fronts-front-tiers-directive-compliance-as-built)).
 - **Front commanders may decline.** A directive is no longer obeyed blindly. Each front weighs it against the enemy strength at its objective, the own towns it would leave open and its ammunition; fronts near the capital answer sooner and more readily. A front that declines says why on its card ("Declined — enemy 2.4:1, would expose Greycrest") and does the best thing it can locally; the fronts that accept move in order of distance from the capital. Give the same directive again within 30 s, or switch on **Force** on the HQ card, and every front obeys at once. A defence of your own capital is never declined by the fronts near it.
 - **Roads and railways.** Roads are now a movement layer: off the road tanks run at 0.6×, trucks at 0.4× and infantry at 0.75×, so armies funnel onto roads, junctions and bridges. Railways join every capital to its cities, with stations. A unit sent far rides a train (up to 6 squads or vehicles, three times truck speed) when a station lies near both ends of a line its side holds whole; an enemy on any station cuts the line, and supply moves along held lines as stock. Engineers lay roads, rebuild cut track and extend the rail to a town from the new **Engineering** popover (<kbd>I</kbd>). In the transport lab a 20-unit force crossed the large map in 302 s by rail against 984 s without it, and the share of fights within 150 m of a road junction rose from 52–61 % to 56–66 %.
 - **Economic zones anywhere.** Engineers build an economic zone on own or neutral ground away from the towns (economy panel → **Build economic zone**, then a click on the map). Level 1 is cheap; levels 2 and 3 are further engineer jobs from the zone's panel. A zone with a road link to an own town pays in full, an unlinked one half. Zones can be shelled, raided, captured and rebuilt from the ruins, and the AI and your auto-invest place them where the land is safe and a road is near. In the economy lab a builder HQ that invests in zones was ahead of the same seed without them by 602 strength at 20 minutes and by 2 621 at 45.
 - **Works that hold.** Engineers upgrade works in place (pillbox → bunker → **fortress**, trench → fortified trench), dig **AT emplacements** and lay **minefields** that slow and damage vehicles until enemy engineers clear them. Manned works also observe farther and spot for the artillery. Every capital gets an **absolute defence perimeter**: five free strongpoints with machine guns, guns and bunker armour that only armour can storm, and an observation ring under fog of war. In the defence lab a tank-led assault at equal cost won 33 % of its trials in the open and 83 % against pillboxes, but none against bunkers or a fortress line; two rows of mines knocked out 15 of 20 tanks.
 - **Unit upgrades.** The supreme HQ researches 12 upgrades at the capital, one at a time (**Upgrades**, <kbd>Y</kbd>): armour-piercing grenades, full motorization, tank armour I–III (side skirts) and gun I–III (a longer barrel), artillery range, truck capacity, engineer speed and a staff upgrade that lowers the front tiers. Each upgrade makes the next dearer, and the AI buys by doctrine. Motorized reinforcements reached a town 1.6 km away in 364–467 s, where the same squads on foot took 787 s or never arrived. With 1.5× income the rich side led at the end of all 12 lab wars, but only 2 of them ended within the hour (at 45 and 55 minutes): an economic lead snowballs slowly.
-- **Infiltrators get caught.** An enemy within 150 m of a front's line units moves at half speed and is revealed, and slipping between two line units less than 250 m apart counts as contact. Fronts post pickets every 220 m and keep a motorized or tank reaction group behind the line. A raid deep in your ground is reported (**Infiltrator reported**, with a blinking ring on the minimap), the nearest free units hunt it, and the towns and zones near it post a screen. In the infiltration lab the share of raiders that got past the line unseen fell from 21 % to 0 %, and the AI kept its capital in all 42 challenge matches, shadow strikes and backdoor raids included, for 5–10 % more simulation time ([COMMAND_V2 §9](docs/COMMAND_V2.md#9-30--sparse-fronts-and-infiltration-as-built-wp-e)).
+- **Infiltrators get caught.** An enemy within 150 m of a front's line units moves at half speed and is revealed, and slipping between two line units less than 250 m apart counts as contact. Fronts post pickets every 220 m and keep a motorized or tank reaction group behind the line. A raid deep in your ground is reported (**Infiltrator reported**, with a blinking ring on the minimap), the nearest free units hunt it, and the towns and zones near it post a screen. In the infiltration lab the share of raiders that got past the line unseen fell from 21 % to 0 %, and the AI kept its capital in all 42 challenge matches, shadow strikes and backdoor raids included, for 5–10 % more simulation time ([COMMAND_V2 §9](docs/archive/COMMAND_V2.md#9-30--sparse-fronts-and-infiltration-as-built-wp-e)).
 - **The debug lab finds what looks like a bug.** `scripts/lab30/anomaly.ts` plays whole wars and flags ammo-starved herds, dry supply chains, idle herds, stuck units, convoy loops, phantom fronts and unreachable orders, each with a root-cause guess. It found why tanks herded without ammunition: trucks fled from the line and drove home full, and units walked kilometres to a stock. Trucks now hand over where they meet units short of ammunition and fall back only 160 m when threatened. Ammo-starved episodes fell from 156 to 106 and the unit-time spent starved was halved (2 745 → 1 380 unit-windows) ([DEBUG_LAB](docs/DEBUG_LAB.md)).
 - **Cameras for watching a war.** **Orbit** (<kbd>O</kbd>), **follow** a unit or a front (<kbd>F</kbd>, or double-click a front card), the **battle cam** (<kbd>K</kbd>: it finds the hottest fight you can see and cuts to the next one every 12–20 s) and the **overview** (<kbd>Tab</kbd>, again to come back), with eased moves and a camera strip on the HUD. The battle cam respects the fog of war. The light drifts from dawn through noon to dusk over the first hour of a war (Settings → *Time of day drifts*), and a light depth blur can be switched on for low close-in views on the high tier.
 - **Automatic updates.** The desktop app downloads each new release as an Ed25519-signed game bundle in the background, checks its signature, size and hash, and plays it from the next start (or at once with **Restart now**). A release that needs a newer shell downloads the installer to your Downloads folder instead and never runs it. **Auto-download updates** in Settings turns it off. 2.2.x has only the update notice, so 2.2 players install 3.0 once by hand; from 3.0 on, updates arrive by themselves ([UPDATER](docs/UPDATER.md)).
 - **A score for each doctrine.** Each doctrine has its own theme (pastoral strings for the builder, trumpet anapests over a driving ostinato for the blitz, a low march of trombones and timpani for attrition, galloping horns for maneuver). New cues mark an offensive you launch, your capital falling and a quiet spell, and the strings now move in four-part voice leading in a new hall ([MUSIC](docs/MUSIC.md)).
-- **A wider challenge lab.** New scripted opponents attack the AI: an armour raid, a shadow strike (a detachment routed outside every defender's sight), a backdoor raid, a feint, an economic war, a siege and one per doctrine. Each match is scored with player-experience metrics: one-sidedness, a cheap-win index, warning time before a capital falls and pacing ([CHALLENGE_LAB](docs/CHALLENGE_LAB.md#30-diversity-suite-and-player-experience-metrics-wp-i)).
+- **A wider challenge lab.** New scripted opponents attack the AI: an armour raid, a shadow strike (a detachment routed outside every defender's sight), a backdoor raid, a feint, an economic war, a siege and one per doctrine. Each match is scored with player-experience metrics: one-sidedness, a cheap-win index, warning time before a capital falls and pacing ([CHALLENGE_LAB](docs/archive/CHALLENGE_LAB.md#30-diversity-suite-and-player-experience-metrics-wp-i)).
 
 </details>
 
@@ -106,12 +119,12 @@
 
 ## What's new in 2.2
 
-- **One directive for the whole war.** The supreme HQ no longer gives each front its own order. You give one directive to the whole army: **General offensive**, **Steady advance** (the default), **General defence**, **Fortify and hold** or **Strategic contraction** (<kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd>). Offensive and defence take an optional click on the map: the axis of the main effort, or the threatened place that gets the reserves. Under Fortify you can drag a line that becomes a permanent fortified zone. Every front commander then decides his own answer: the front nearest the axis becomes the main effort, the fronts near it support it, and a front facing an enemy 1.8 times its strength pins a weaker place nearby instead of attacking head-on. The front cards are now read-only dossiers that say what each commander does and why ("Main effort — toward Willowwell", "Pinning — Greycrest (enemy 2.1:1)"). Fronts are opened, merged and dissolved automatically for you as well as for the AI, and the AI supreme HQ picks its directive through the same command ([COMMAND_V2 §7](docs/COMMAND_V2.md)). A long-standing bug that lost clicks on the HQ panel is fixed.
+- **One directive for the whole war.** The supreme HQ no longer gives each front its own order. You give one directive to the whole army: **General offensive**, **Steady advance** (the default), **General defence**, **Fortify and hold** or **Strategic contraction** (<kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd>). Offensive and defence take an optional click on the map: the axis of the main effort, or the threatened place that gets the reserves. Under Fortify you can drag a line that becomes a permanent fortified zone. Every front commander then decides his own answer: the front nearest the axis becomes the main effort, the fronts near it support it, and a front facing an enemy 1.8 times its strength pins a weaker place nearby instead of attacking head-on. The front cards are now read-only dossiers that say what each commander does and why ("Main effort — toward Willowwell", "Pinning — Greycrest (enemy 2.1:1)"). Fronts are opened, merged and dissolved automatically for you as well as for the AI, and the AI supreme HQ picks its directive through the same command ([COMMAND_V2 §7](docs/archive/COMMAND_V2.md)). A long-standing bug that lost clicks on the HQ panel is fixed.
 - **Supply runs through the towns.** Every capital, city and town you hold keeps a supply stock (larger in a capital, smaller in a town, raised by a depot). Logistics fill the stocks, trucks load from them, and units near a town rearm from its stock gradually, about 40 s for a full load. Rearming is slower in a crowd, and convoy hand-overs in one area are capped, so piling trucks into one spot does not help. Units carry 40 % of the 2.1 load, and new units roll out with empty pouches and fetch ammunition before they fight. A lost town takes its stock with it.
 - **Production happens at real places.** The capital, every city and every town has its own build slots and queue (capital: all facilities; city: barracks, vehicle works and support; town: barracks), and a finished unit appears where it was built. The scheduler places each order near the front that needs it; you can also queue a unit at a chosen town from its town panel. A lost or long-contested place refunds its queue.
 - **Economic buildings and raids.** Settlements now yield half of their 2.1 income, and the rest comes from buildings: a **factory** (+munitions), a **recruiting office** (+manpower) and a **depot** (larger and faster-filling stock), built on lots at the edge of a town (2) or a city (3). They take time to build, can be shelled or demolished by engineers, infantry and tanks, keep their damage when a town changes hands, and can be rebuilt from the ruins. The AI invests when it feels safe and sends 2–4-squad raiding parties to wreck enemy buildings; garrisons guard the towns that have them. Your own HQ staff invest the same way by default (2.2.1): switch **Auto-invest** off in the economy panel to build only by hand. Click any town on the map for its **town panel**: stock, local queue, buildings and build buttons.
 - **Roadside farms are cover.** Farmsteads, barns, inns, chapels and sheds now stand along the roads between settlements, 150–230 m apart. They are real buildings: they collide, block shells and sight lines and can collapse. Rifle squads caught by shellfire run into the nearest building with room and shelter inside, where blasts hurt them far less until the walls give way.
-- **Tanks fight as a group.** A front's tanks form one armoured block: a reserve behind the line when holding, and in an attack they assemble first, then lead the infantry by about 45 m at the riflemen's pace. Fewer than 3 tanks no longer attack without infantry. In the strategy lab, the mean tank cluster in attacks rose from 1.7 to 2.8, the share of tanks killed while alone fell from 77 % to 50 %, and 75 % of tank-led attacks took their objective ([BALANCE_LAB](docs/BALANCE_LAB.md), Chinese).
+- **Tanks fight as a group.** A front's tanks form one armoured block: a reserve behind the line when holding, and in an attack they assemble first, then lead the infantry by about 45 m at the riflemen's pace. Fewer than 3 tanks no longer attack without infantry. In the strategy lab, the mean tank cluster in attacks rose from 1.7 to 2.8, the share of tanks killed while alone fell from 77 % to 50 %, and 75 % of tank-led attacks took their objective ([BALANCE_LAB](docs/archive/BALANCE_LAB.md), Chinese).
 - **The AT gun is weaker.** Range 240 → 200 m (it no longer outranges the medium tank's gun), reload 4.5 → 6 s, damage 900 → 650, accuracy .72 → .85. AT tank kills per 1 000 spent fell 37 %, and a tank-led assault on an AT gun and infantry line at equal cost now wins 12 of 20 lab trials instead of 4.
 - **Quick Battle is fought under fog of war.** Custom games keep their own toggle.
 - **Update check.** On start the title screen asks GitHub for the latest release and, when it is newer than yours, shows a small notice with a link to the release page. It never downloads anything, stays silent offline and can be turned off in Settings. The title screen also shows the version.
@@ -140,11 +153,11 @@
 
 ## What's new in 2.0
 
-- **You are the supreme HQ.** The fixed left / centre / right sectors are gone. You command *fronts*, and you give each front one standing order on the map: **Attack**, **Defend**, **Fortify**, **Fall back** or **Auto**. Click for a point, drag for a line. Each order is drawn as an inked war-map line with a stamp naming the front. An order far from every front opens a new front (up to 4). The AI supreme HQ opens, merges and dissolves its own fronts and gives its orders through the same command API as you ([docs/COMMAND_V2.md](docs/COMMAND_V2.md)).
+- **You are the supreme HQ.** The fixed left / centre / right sectors are gone. You command *fronts*, and you give each front one standing order on the map: **Attack**, **Defend**, **Fortify**, **Fall back** or **Auto**. Click for a point, drag for a line. Each order is drawn as an inked war-map line with a stamp naming the front. An order far from every front opens a new front (up to 4). The AI supreme HQ opens, merges and dissolves its own fronts and gives its orders through the same command API as you ([docs/archive/COMMAND_V2.md](docs/archive/COMMAND_V2.md)).
 - **Front commanders.** A commander on the map leads each front: a four-man staff (officer with a map, radio operator, two guards) under an HQ pennant, 2 400 HP. The commander posts at the nearest safe own town behind the line and, inside your order, picks the objective, posture, battle plan and battle line. Kill one and the front only holds its ground for a minute; a replacement is appointed after 90 s.
 - **Pillboxes and bunkers.** Engineers build pillboxes (10 P + 80 M, 70 s, 2 200 HP, one squad, built-in MG, blind rear arc) and bunkers (20 P + 160 M, 120 s, 4 500 HP, two squads or an AT gun). A **Fortify** order lays out a fortified zone along your line: trenches, a pillbox at each end and a bunker behind the middle. Every capital now keeps a standing garrison of 3 squads and an engineer-built line of 2 trenches and 2 pillboxes from the first minutes.
 - **Armoured and motorized thrusts.** A front with 3 or more spare tanks or motorized squads breaks through at a 1.5× local edge every 75 s, with armour and motor rifles in the lead. Motorized rifles on a thrust stay in their trucks until the enemy is within 220 m. The medium tank now has 2 100 HP, 2.8 m/s and a 130-damage gun, and the light tank does 3.3 m/s. Tanks crack concrete: a pillbox takes 4 hits from a heavy tank or 7 from a medium. In 2.0 the AT gun stayed the best tank killer (its share of tank kills rose from 13 % to 21 %, [BALANCE_SPEC §2.7](docs/BALANCE_SPEC.md)); 2.2 cut it back so that armoured assaults pay off again.
-- **Challenge lab.** `scripts/challenge.ts` plays one faction with a scripted strategy (rush at 3 / 5 / 10 min, turtle, two axes, raids, late blitz, a human-like player, every unit on the capital) against three AI factions through the real command API. It reports whether the AI kept its capital and how it defended ([docs/CHALLENGE_LAB.md](docs/CHALLENGE_LAB.md)).
+- **Challenge lab.** `scripts/challenge.ts` plays one faction with a scripted strategy (rush at 3 / 5 / 10 min, turtle, two axes, raids, late blitz, a human-like player, every unit on the capital) against three AI factions through the real command API. It reports whether the AI kept its capital and how it defended ([docs/archive/CHALLENGE_LAB.md](docs/archive/CHALLENGE_LAB.md)).
 - **Heavier fire.** Explosions now depend on what they hit: water splashes, collapsing buildings that throw dust and rubble, roof hits, AP sparks and vehicle cook-offs. Guns fire tapered flames with smoke rings, tracers glow brighter, wrecks burn with embers that die down, and shelled ground gets a faint haze (high quality tier).
 - **Still fast.** The enemy-distance transform runs on a coarser grid (2.8 % → 0.8 % of sim CPU), defensive-position and cover searches are cached, and forts are looked up through a per-tick index. The 2.0 planner thinks every 5 s and adds no per-tick work. In the browser the renderer frame takes 4.8 ms at the overview and 3.3–3.5 ms in battle views, and 8× speed holds.
 
@@ -177,7 +190,7 @@
 
 <div align="center">
 <img src="docs/media/frontline-40-anim.svg" width="100%" alt="Animated 4.0 war-room diagram: on the left, a 600+ unit army group advances in Push mode with multi-row infantry battle lines, a 32-wide armoured spearhead wedge and rear howitzer salvos; in the centre, supply convoys park in a depot ring, rearm a passer-by and continue to lateral front supply points; on the right, 4.0 benchmark bars show 4.2x faster per-unit simulation (3.50 us/unit at 2,564 units) and 8x 20 ms time-sliced smoothness" />
-<br/><sub><b>4.0 army-group scale (2 500+ units), rolling frontlines, smarter convoys and 8× smoothness.</b> With <code>army_scale = 60</code>, each faction fields 600–750+ units across 6–10 full Army Groups. Tightened line spacing (<code>0.62×</code>), 32-wide armoured spearhead wedges and lower push thresholds let entire battle lines sweep forward across the map, backed by lateral supply points and a 4.2× faster per-unit simulation engine (<code>3.5 μs/unit</code>) with 20 ms worker time-slicing at 8× speed.</sub>
+<br/><sub><b>4.0 army-group scale (2 500+ units), rolling frontlines, smarter convoys and 8× smoothness.</b> Recorded at the 4.0 default <code>army_scale = 60</code>, where each faction fields 600–750+ units across 6–10 full Army Groups (the default since 5.1 is <code>36</code>, about 60 % of that count). Tightened line spacing (<code>0.62×</code>), 32-wide armoured spearhead wedges and lower push thresholds let entire battle lines sweep forward across the map, backed by lateral supply points and a 4.2× faster per-unit simulation engine (<code>3.5 μs/unit</code>) with 20 ms worker time-slicing at 8× speed.</sub>
 </div>
 <br/>
 
@@ -189,7 +202,7 @@
 
 <div align="center">
 <img src="docs/media/fronts.gif" width="100%" alt="War-room HUD in a mid-war match: the player presses General offensive and clicks an enemy capital; the front cards, badged Corps and Army, answer: two fronts take the order and move within seconds, the fourth stamps Declined, enemy 2.9 to 1; then the player presses Force, a notice says every front must obey, and every card turns to Forced, Attack" />
-<br/><sub><b>Fronts that answer back.</b> Fronts are as many as the war needs, and a big front is a <i>Corps</i>, an <i>Army</i> or an <i>Army Group</i>, with massed artillery, better aim and morale, and first call on supply. Here the player orders a general offensive on an enemy capital: fronts near the capital take it within seconds, while the fourth front, facing 2.9 to 1, declines and says so on its card. <b>Force</b> overrides them, and every front attacks.</sub>
+<br/><sub><b>A directive with force behind it.</b> The player orders a general offensive on an enemy capital, and <b>Force</b> makes it binding even at bad odds. (Recorded in 3.0: the front cards it shows are gone. Since 6.0 the panel on the left lists the battle groups with the task, the state and the reason of each.)</sub>
 </div>
 <br/>
 
@@ -215,8 +228,8 @@
     <td width="50%"><img src="docs/media/camera.gif" width="100%" alt="Three camera modes in the HUD: K, the battle cam cuts from a river crossing to a fight between city tower blocks; F, the camera rides behind a selected medium tank as it drives into a village; Tab, the view flies out to the whole war map with its fronts and comes back" /></td>
   </tr>
   <tr>
-    <td><b>No more walking through the line.</b> Enemies near a front's line units are slowed and revealed, pickets cover the gaps and a reaction group waits behind the line. A raid that still gets through is reported with a blinking ring on the minimap, and the nearest free units hunt it while rear towns post a screen. Here six enemy squads have slipped deep into the rear: they are reported, slowed and tracked as they head for a town.</td>
-    <td><b>Cameras for watching.</b> <kbd>K</kbd> is the battle cam: it finds the hottest fight you can see, frames it and cuts to the next. <kbd>F</kbd> follows the selected unit or front, <kbd>O</kbd> orbits and <kbd>Tab</kbd> flies out to the overview and back.</td>
+    <td><b>No more walking through the line.</b> Enemies near your line units are slowed and revealed. A raid that still gets through is reported with a blinking ring on the minimap, and one battle group near it, a reserve if there is one, sends squads to hunt it. Here six enemy squads have slipped deep into the rear: they are reported, slowed and tracked as they head for a town.</td>
+    <td><b>Cameras for watching.</b> <kbd>K</kbd> is the battle cam: it finds the hottest fight you can see, frames it and cuts to the next. <kbd>F</kbd> follows the selected unit or battle group, <kbd>O</kbd> orbits and <kbd>Tab</kbd> flies out to the overview and back.</td>
   </tr>
 </table>
 <br/>
@@ -235,13 +248,13 @@
 
 <div align="center">
 <img src="docs/media/orders.gif" width="100%" alt="The war-room HUD: the player presses General offensive on the supreme-HQ card and clicks an enemy town as the axis; the front cards switch to Main effort and Supporting the main effort, the first front's dossier opens, and inked attack lines toward the town appear as the fronts start to move" />
-<br/><sub><b>One directive, every front answers.</b> Pick the directive (<kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd>), then optionally click the axis on the map. Here the player orders a general offensive toward an enemy town: the nearest front becomes the main effort, the others support it, and each card says so. Top left: the supreme-HQ card with the directive palette, then one read-only card per front (the first one expanded). Bottom: production. Bottom right: minimap. Chinese by default, English with one click.</sub>
+<br/><sub><b>One directive for the whole army.</b> Pick the directive (<kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>V</kbd> <kbd>B</kbd>), then optionally click the direction on the map. Here the player orders a general offensive toward an enemy town. Top left: the supreme-HQ card with the directive palette. Bottom: production. Bottom right: minimap. Chinese by default, English with one click. (Recorded before 6.0: the cards under the HQ card are now one list of battle groups.)</sub>
 </div>
 <br/>
 
 <div align="center">
 <img src="docs/media/town.gif" width="100%" alt="A town with a factory at its edge: the player clicks the town and its panel opens with the supply stock, the local production queue and the economic buildings; the player orders a recruiting office, whose building site appears on the second lot, and queues a rifle squad at the town" />
-<br/><sub><b>Towns run the war economy.</b> Click a town for its panel: its supply stock (units nearby rearm from it), its own production queue and slots, and its economic buildings. Here a factory already earns munitions; the player orders a recruiting office on the second lot and queues a rifle squad that will march out of this town.</sub>
+<br/><sub><b>Towns run the war economy.</b> Click a town for its panel: its supply stock (units nearby rearm from it), its own production queue and slots, and its economic buildings. Here a factory already earns munitions; the player orders a recruiting office on the second lot and queues a rifle squad (recorded in 2.2; since 5.1 every finished unit rolls out at a gate of the capital, whichever town built it).</sub>
 </div>
 <br/>
 
@@ -252,14 +265,14 @@
   </tr>
   <tr>
     <td><b>Farms along the road are cover.</b> Single farmsteads, barns, inns, chapels and sheds line the country roads between settlements. When shells start to fall, rifle squads in the open run for the nearest building with room and take cover inside it: a blast hurts them far less there, and the walls soak up the shelling until they collapse.</td>
-    <td><b>Tanks lead, infantry follows.</b> A front's tanks assemble into one group before they attack, then roll ahead of the riflemen by about 45 m at the infantry's pace instead of dribbling forward one by one. A front with fewer than three tanks never sends them in without infantry. Under a general offensive, new and idle tanks gather at the main effort.</td>
+    <td><b>Tanks lead, infantry follows.</b> Tanks form armour groups of six. On an attack beside infantry an armour group goes at the pace of the riflemen next to it, a short way ahead of them, instead of dribbling forward tank by tank.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/commander.jpg" width="100%" alt="A front commander's staff at the edge of a village: an officer reading a map, a radio operator and two guards beside a pole with the HQ pennant" /></td>
     <td width="50%"><img src="docs/media/pillbox.gif" width="100%" alt="A concrete pillbox with its garrison at the edge of a town, while enemy rifle squads advance across the open field past a fresh shell crater" /></td>
   </tr>
   <tr>
-    <td><b>Front commanders you can see.</b> Each commander is a staff of four under an HQ pennant. It posts at the nearest safe own town behind its line, fights only in self-defence and steps back from armed enemies. It answers your directive for its own front: the objective, the posture and the battle plan, and the front card says why. Lose the commander and the front holds without pushing for a minute; a replacement is appointed after 90 s if the HQ can pay for it.</td>
+    <td><b>Commanders you can see.</b> Each commander is a staff of four under an HQ pennant. A side has only a few, so they go to the battle groups that matter most: the first wave of the main effort, then the stretch under attack. The commander stands about 200 m behind the group; units of the group near the commander shoot straighter and hold their nerve longer. A fallen commander is replaced after 90 s if the HQ can pay for it.</td>
     <td><b>Pillboxes, bunkers and fortified zones.</b> Engineers build them, and squads move in when they stop next to one. A pillbox's squad fires a built-in MG that cannot cover the rear. A bunker takes two squads or an AT gun. The garrison stays hidden until it opens fire. Buildings cost no population. Tanks can crack them, but AP shot is capped on concrete.</td>
   </tr>
   <tr>
@@ -267,7 +280,7 @@
     <td><img src="docs/media/effects.jpg" width="100%" alt="A town under shellfire: a house collapses in a cloud of dust and smoke, craters scorch the street, and squads of two sides fight between the buildings" /></td>
   </tr>
   <tr>
-    <td><b>Armoured thrusts.</b> Fronts with spare tanks or motorized squads break through at a smaller local edge than infantry fronts, with armour in the lead and motor rifles riding behind until the enemy is close. Light tanks exploit the gap, and medium tanks have the HP and the gun to lead a breakthrough. Spearhead tanks wait for their riflemen instead of running ahead alone.</td>
+    <td><b>Armoured thrusts.</b> The force plan puts armour groups into the breakthrough and sends them through the gap once it is open. Light tanks exploit the gap, and medium tanks have the HP and the gun to lead a breakthrough.</td>
     <td><b>Effects that depend on what is hit.</b> Shells splash in rivers, bring houses down in dust and rubble, burst on roofs and spark off armour. Vehicles cook off and their wrecks keep burning. Guns throw tapered flames with smoke rings, and ground that has been shelled for a while lies under a faint haze.</td>
   </tr>
   <tr>
@@ -276,15 +289,15 @@
   </tr>
   <tr>
     <td><b>Artillery you can follow with your eyes.</b> Mortar and howitzer shells fly real ballistic arcs over ridges and roofs, leave glowing trails, and burst on walls and fields. Gunners lead moving targets, and a burst can break up a squad caught in the open. Batteries are sound-ranged by the enemy and must relocate after a few salvos.</td>
-    <td><b>Real fronts, not lanes.</b> Ground control is computed from where troops stand. Fronts hold good ground, push when stronger and launch spearheads through weak points. Tanks are tough enough to lead the attack. AT guns still hurt them, but since 2.2 a tank group leading its infantry can break an AT line.</td>
+    <td><b>Real fronts, not lanes.</b> Ground control is computed from where troops stand. Battle groups hold good ground and attack at a chosen point where they are stronger. Tanks are tough enough to lead the attack. AT guns still hurt them, but since 2.2 a tank group leading its infantry can break an AT line.</td>
   </tr>
   <tr>
     <td><img src="docs/media/city.gif" width="100%" alt="A street fight in a city: rifle squads and a column of vehicles trade fire between apartment blocks, a church and a factory, with tracer crossing the street" /></td>
     <td><img src="docs/media/river.gif" width="100%" alt="Supply trucks cross a stone bridge over a river while rifle squads hold the fields on both banks" /></td>
   </tr>
   <tr>
-    <td><b>Towns are solid and worth holding.</b> Every building has collision: troops move through the streets, and walls block sight lines, direct fire and incoming shells. Each town adds income, production slots, a supply stock and population, and lots for economic buildings, so the supreme HQ garrisons threatened towns and sends detachments to occupy open ones.</td>
-    <td><b>Rivers shape the war.</b> Valleys carry rivers with bridges and fords. Fronts stage before a crossing, mass, then force it, and engineers throw pontoon bridges across when the nearest crossing is a long detour.</td>
+    <td><b>Towns are solid and worth holding.</b> Every building has collision: troops move through the streets, and walls block sight lines, direct fire and incoming shells. Each town adds income, production slots, a supply stock and population, and lots for economic buildings, so the group that holds the ground garrisons its towns, and the force plan sends groups to take the open ones.</td>
+    <td><b>Rivers shape the war.</b> Valleys carry rivers with bridges and fords. Bridges and fords carry a limited number of units at a time, and engineers throw pontoon bridges across when the nearest crossing is a long detour.</td>
   </tr>
   <tr>
     <td><img src="docs/media/overview.gif" width="100%" alt="Whole-map view of a generated 3.0 war: four armies' unit counters, front lines and war-map arrows among rivers, ranges, forests, towns and cities, the camera slowly zooming in" /></td>
@@ -308,15 +321,15 @@
 
 <img src="docs/media/plans.jpg" width="100%" alt="War-map arrows: two groups swing round a river bend to close on a village, while a hatched siege line rings a city" />
 
-Inside your order, every front commander attacks with a **battle plan**, drawn on the map as a war-room arrow under your order line. The commander picks it from the front's force mix, the target and its doctrine:
+Inside your directive the HQ's **force plan** compares what it could do with the battle groups it has: hold every threatened stretch of the line, keep a reserve, and attack where the odds allow it. An attack is an **operation**: it is drawn on the map, announced in the log with its ratio of forces, and ends when it reaches its objective or when an event ends it (stopped, outweighed, recalled), with the reason given.
 
-| Plan | What the troops do |
+| Operation | What the battle groups do |
 |---|---|
-| **Frontal push** | The whole line advances steadily. |
-| **Flank** | A mobile group (tanks, motorized rifles, recon) swings round to a waypoint on the weaker side, forms up, then strikes from the side while the line pins the enemy. |
-| **Pincer** | Both wings swing round and close on the same objective together. |
-| **Infiltrate** | Small rifle teams slip through the weakest stretch of the enemy line to seize the objective. |
-| **Siege** | Against a defended town: ring it outside direct-fire range and dig trench lines. Storm it once the garrison is worn down. |
+| **Breakthrough** | The groups of the first wave form up and break in on a narrow stretch, together. Others pin the enemy on both sides, and the second wave goes through the gap to the objective behind the line. |
+| **Pincer** | Two arms break in left and right of an enemy force, meet behind it and close the ring; the pocket is then reduced. |
+| **Limited attack** | Where no deep objective is in reach: take the enemy's position in front and stay there. |
+| **Siege** | Against an enemy capital: the attack goes in waves over the ground before it while other groups block the roads out; the last task is the command post itself. |
+| **Counter-attack** | Reserves strike an enemy force that has broken in, when they are the stronger there. |
 
 <table>
   <tr>
@@ -329,10 +342,10 @@ Inside your order, every front commander attacks with a **battle plan**, drawn o
   </tr>
 </table>
 
-**Doctrine.** Before a battle, choose *balanced*, *infantry first*, *armour first*, *mechanized* or *artillery first*. Your doctrine sets your production mix and the plans your front commanders prefer. Since 3.0 each AI supreme HQ also fights with one of four war doctrines (Builder, Blitz, Attrition, Maneuver; see [What's new](#whats-new-in-30)), which go deeper than the production mix: investment, directives, raids, front density and risk.
+**Doctrine.** Before a battle, choose *balanced*, *infantry first*, *armour first*, *mechanized* or *artillery first*. Your doctrine sets your production mix. Since 3.0 each AI supreme HQ also fights with one of four war doctrines (Builder, Blitz, Attrition, Maneuver; see [What's new](#whats-new-in-30)), which go deeper than the production mix: investment, directives, raids and the odds at which it attacks.
 
 Also inside:
-- **Territory is the economy.** Your capital alone feeds about a third of a full army. Villages supply recruits (manpower), and towns and cities supply industry (munitions), production slots, supply stocks, population and lots for economic buildings. Since 2.2 a settlement on its own yields half of its old income, and its buildings make up the rest. The mobilisation and industry sliders scale the output of all your territory. Losing ground shrinks your war effort, and losses take real time and money to replace. Every P/M spent on a factory is a squad not built, so economy against army is a real choice.
+- **Territory is the economy.** Your capital alone feeds about a fifth of a full army. Villages supply recruits (manpower), and towns and cities supply industry (munitions), production slots, supply stocks, population and lots for economic buildings. Since 2.2 a settlement on its own yields half of its old income, and its buildings make up the rest. The mobilisation and industry sliders scale the output of all your territory. Losing ground shrinks your war effort, and losses take real time and money to replace. Every P/M spent on a factory is a squad not built, so economy against army is a real choice.
 - **Thousands of soldiers.** Several hundred tactical units (squads, guns, tanks, trucks) with instanced rendering. Squads change formation with the situation (file on the road, wedge or teams on the move, a firing line in contact), and zoom-level unit counters keep the picture readable.
 - **Recorded sound (5.1).** Weapons, vehicles, impacts, weather and music are public-domain and CC0 recordings, listed in [CREDITS](public/assets/audio/CREDITS.md). The generated score described next is only made when a build has no recorded music.
 - **A generated orchestral score.** The music follows the fighting: a calm main theme, a tension theme as the fighting builds, a battle ostinato under heavy fire, a lament when you are losing ground, and stingers for victory, defeat and a fallen capital. A composer writes it bar by bar in 8-bar phrases with voice-led harmony and seeded variation, and plays it on strings, horns, brass, reeds, timpani and snare synthesized in a worker. `npx vite-node scripts/music-preview.ts` renders the score to WAV files so you can listen offline.
@@ -348,17 +361,17 @@ Also inside:
 > [!NOTE]
 > The Windows build is not code-signed, so SmartScreen may warn on first launch. Choose **More info → Run anyway**. You need a GPU with WebGL2 (any graphics card from the last ~8 years). Press **F11** for fullscreen.
 
-**Updating.** From 3.0 the desktop app updates itself: each release carries a signed game bundle that the app downloads, verifies against the public key built into it, and plays from the next start. If the bundle cannot start, the app falls back to the game it shipped with. A release that needs a newer desktop shell saves the new installer to your Downloads folder for you to run. **Coming from 2.2.x?** That version can only point you at the release page, so download and install 3.0 by hand once; later updates arrive by themselves. How it works and how it is secured: [docs/UPDATER.md](docs/UPDATER.md).
+**Updating.** From 3.0 the desktop app updates itself: each release carries a signed game bundle that the app downloads, verifies against the public key built into it, and plays from the next start. If the bundle cannot start, the app falls back to the game it shipped with. A release that needs a newer desktop shell saves the new installer to your Downloads folder for you to run. **Coming from 2.2.x?** That version can only point you at the release page, so download and install the current release by hand once. Desktop apps from 3.0 to 5.0 cannot load the larger 5.1 update either and also need one install by hand; from 5.1 on, updates arrive by themselves. How it works and how it is secured: [docs/UPDATER.md](docs/UPDATER.md).
 
 ## How a war plays
 
 ```mermaid
 flowchart LR
   A[Capital and held towns<br/>income · supply stock · build slots · economic buildings] --> B[Production<br/>each town builds in its own queue]
-  H[You: supreme HQ<br/>one directive · optional axis or line] --> C
-  B --> C[Fronts, each under a front commander<br/>its own answer: main effort · support · pin · hold]
+  H[You: supreme HQ<br/>one directive · optional direction, arrow or line] --> C
+  B --> C[Force plan and battle groups<br/>one task each: attack · pin · hold · reserve · support]
   C --> D{Front line}
-  G[Capital garrison<br/>3 squads · trenches · pillboxes] --> D
+  G[Capital<br/>trenches · pillboxes · perimeter] --> D
   D -- capture towns --> A
   D -- take every enemy capital --> V[Victory]
   A -- stocks --> S[Supply convoys]
@@ -367,9 +380,9 @@ flowchart LR
   D -- raids --> A
 ```
 
-1. **Mobilise.** Your capital, cities and towns build units according to the weights in the bottom bar, each in its own queue, and invest in factories, recruiting offices and depots. A steward balances mobilisation, industry and logistics, or you take over. New units join the front they are needed on, but first pick up ammunition at the nearest stock or truck; the main effort gets first call on reinforcements and supply.
-2. **Command.** You are the supreme HQ. Give the army one directive: **general offensive** (optionally toward an axis), **steady advance**, **general defence** (optionally of a threatened place), **fortify and hold** (optionally along a line you draw), or **strategic contraction** to the nearest line of your own towns. Each front commander answers it for his front: objective, posture, battle plan, the battle line snapped to good ground, crossings and armoured thrusts, and the card says what he chose. You can still select units and give them direct orders when you want to.
-3. **Hold the capital.** From the first minutes every capital keeps a standing garrison of 3 squads, and engineers build a line of 2 trenches and 2 pillboxes in front of it. When a threat is forecast, the HQ recalls the nearest fronts and digs more works on the approach.
+1. **Mobilise.** Your capital, cities and towns build units according to the weights in the bottom bar, each in its own queue, and invest in factories, recruiting offices and depots. A steward balances mobilisation, industry and logistics, or you take over. New units join a battle group that lacks them, but first pick up ammunition at the nearest stock or truck; the main effort gets first call on replacements.
+2. **Command.** You are the supreme HQ. Give the army one directive: **general offensive** (optionally toward a place), **steady advance**, **general defence** (optionally of a threatened place), **fortify and hold** (optionally along a line you draw), or **strategic contraction** to the nearest line of your own towns. The force plan gives every battle group one task accordingly (attack, pin, hold, block, reserve, support ...), and the list on the left shows each group's task, state and reason. You can take a group yourself: select it, choose a task and click the place; it stays yours (★) until you release it. You can also draw an attack arrow or a defence line, or give single units direct orders.
+3. **Hold the capital.** Engineers build trenches and pillboxes in front of every capital. When a known enemy is near it or on the way to it, the capital becomes a stretch the force plan has to man, and the group there puts a squad on the command post.
 4. **Fight for ground.** Every one of the 100+ settlements can be captured. Each one you take feeds your economy and starves the enemy's, and a captured town keeps its economic buildings, damaged, for the new owner.
 5. **Win.** A side is eliminated when enemy infantry capture its **capital**, and the war ends only when one side holds every capital. No resolve meter, no time limit and no territory rule: you can lose half your land and still fight back.
 
@@ -384,18 +397,21 @@ flowchart LR
 | Left drag (25 px or more, after Fortify) | Optional: draw a line that becomes a permanent fortified zone |
 | <kbd>Shift</kbd> while placing | Keep the directive armed for another click |
 | Right click or <kbd>Esc</kbd> | Skip the optional click (the directive stands) |
-| **Force** on the HQ card, or the same directive again within 30 s | Every front obeys at once; none may decline |
-| <kbd>1</kbd>–<kbd>8</kbd> or click a front card | Open or close that front's dossier: its answer to the directive (or why it declined), tier, plan, position and units |
+| **Force** on the HQ card | An offensive directive with a direction is binding: the HQ begins the operation there even at a bad ratio (shown as a warning) and does not call it off when the enemy reinforces; the capital's guard stays |
+| <kbd>1</kbd>–<kbd>8</kbd> or click a group in the list | Select a battle group; choose a task (hold, attack, support ...), then click its place on the map. The group is yours (★) until you press **Release** |
+| <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage; click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
+| Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
 | Fortified zones list on the HQ card | Progress of each permanent zone; Cancel stops the work (standing works remain) |
 | Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings (build or rebuild) |
 
-Fronts are opened, merged and dissolved by the theatre itself; there is no key for it any more. There is no cap on fronts: the first eight have hotkeys and the card list scrolls.
+New units form battle groups by themselves: infantry (9 rifle squads with machine guns, AT guns, mortars and engineers), armour (6 tanks) and artillery (4 howitzers). Fixed weapons and garrisons form guard groups, which only hold where they stand.
 
 **Engineering, economy and research**
 
 | Input | Action |
 |---|---|
 | <kbd>I</kbd> or **Engineering** on the economy panel | Engineering popover: **Build road** (click two points, or drag), **Repair rail** (a cut line you hold at both ends), **Extend rail** (an own station, then an own town) |
+| <kbd>P</kbd> <kbd>N</kbd> | Pontoon bridge at a narrow stretch of river · prepare a bridge for demolition, then blow it when you like |
 | Economy panel (the *Auto* button in the top bar) → **Build economic zone**, then click the map | Site an economic zone on own or neutral ground, away from towns and near a road |
 | Click an economic zone | Zone panel: level, output, road link, condition; raise it to the next level or rebuild the ruin |
 | <kbd>Y</kbd> or **Upgrades** | Upgrade panel: research one item at a time at the capital, see the timer, cancel for a partial refund |
@@ -409,7 +425,7 @@ Fronts are opened, merged and dissolved by the theatre itself; there is no key f
 |---|---|
 | Left click / drag | Select units (<kbd>Shift</kbd> adds) |
 | Right click ground / enemy | Move / focus fire (<kbd>Ctrl</kbd>: move and hold, <kbd>Shift</kbd>: queue) |
-| <kbd>A</kbd> <kbd>H</kbd> <kbd>R</kbd> <kbd>G</kbd> | Attack-move · hold · retreat · rejoin the front |
+| <kbd>A</kbd> <kbd>H</kbd> <kbd>R</kbd> <kbd>G</kbd> | Attack-move · hold · retreat · rejoin the battle group |
 
 **Camera and game**
 
@@ -418,13 +434,13 @@ Fronts are opened, merged and dissolved by the theatre itself; there is no key f
 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or middle-drag, <kbd>Q</kbd>/<kbd>E</kbd>, wheel | Pan · rotate · zoom |
 | <kbd>[</kbd> / <kbd>]</kbd>, <kbd>PgDn</kbd>/<kbd>PgUp</kbd> or <kbd>Ctrl</kbd>+wheel | Camera tilt |
 | <kbd>O</kbd> · <kbd>K</kbd> | Orbit · battle cam (frames the hottest fight you can see, cuts every 12–20 s) |
-| <kbd>F</kbd>, or double-click a front card | Follow the selected unit, else the open front |
+| <kbd>F</kbd>, or double-click a group in the list | Follow the selected unit, else the selected battle group |
 | <kbd>Tab</kbd> | Overview; press again to fly back |
 | Camera strip on the HUD | Free · Orbit · Follow · Battle · Overview |
 | <kbd>Space</kbd> <kbd>U</kbd> <kbd>Esc</kbd> | Pause · hide HUD · back to the free camera / cancel / menu |
 | <kbd>F11</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Fullscreen · developer console (desktop app) |
 
-Game speed: 1× / 2× / 4× / 8×. If the simulation can't keep up, the game slows down and shows a notice. It never skips ticks.
+Game speed: 1× / 2× / 3×. If the simulation can't keep up, the game slows down and shows a notice. It never skips ticks.
 
 **Graphics quality** (Settings, on the title screen or in the Esc menu): *auto* (default), *high*, *medium* or *low*. Auto starts at a tier guessed from your graphics card, drops one tier after about 3 s of slow frames and tells you when it does.
 
@@ -436,7 +452,7 @@ Game speed: 1× / 2× / 4× / 8×. If the simulation can't keep up, the game slo
 flowchart LR
   subgraph Worker[Web Worker: deterministic simulation, 20 Hz]
     MG[Map generator] --> T[Terrain · buildings · navigation]
-    T --> AI[Supreme HQ and its doctrine → fronts: tiers, compliance → units]
+    T --> AI[Supreme HQ and its doctrine → force plan → battle groups → units]
     AI --> CB[Combat · works and minefields · morale · supply · economy and zones · roads and rail · upgrades]
   end
   Worker -- packed snapshots --> Main
@@ -456,8 +472,8 @@ flowchart LR
 ```
 
 - **Deterministic simulation.** Fixed 20 Hz ticks with seeded RNG, so the same seed and the same commands give the same war. A test checks this. The simulation runs in a Web Worker, and the main thread only draws.
-- **One command hierarchy for everyone.** The supreme HQ (you, or the AI planner) decides the war effort and gives one directive with an optional axis or line. The theatre opens, merges and dissolves fronts and keeps the capital's garrison for every side. Each front commander turns the directive into its own response (main effort, support, pin, hold, counter-attack, fall back), then decides the objective, the posture, the battle plan, the slots on the line, crossings and spearheads. Units decide targets and cover. The AI supreme HQ thinks every 5 s and issues its directive through the same `setDirective` command the UI sends ([COMMAND_V2 §7](docs/COMMAND_V2.md), [STRATEGY_LAB Round 6](docs/STRATEGY_LAB.md)). Since 3.0 each front answers through a compliance score (proximity to the capital, local risk, temperament), and fronts are planned in staggered chunks of eight per tick, so their cost grows with the number of fronts per 5 s think rather than per tick ([COMMAND_V2 §8](docs/COMMAND_V2.md)).
-- **Doctrines are levers, not a second AI.** A doctrine profile in `docs/data/rules.json` (`doctrines`) scales the dials the AI already reads: production mix and caps, investment, occupation, defend and attack thresholds, retreat HP, raid targets, front density, compliance temperament, main-effort share and upgrade priorities. The finisher that ends a war still comes first ([DOCTRINES](docs/DOCTRINES.md)).
+- **One command structure for everyone.** Three layers, each with one written result that the next one reads. The *force plan* (every few seconds, all sides, the player's too) looks at the whole line and gives every battle group one task. A *battle group* turns its task into posts and turns for its units: who fires, who moves, when the assault goes. A *unit* weighs its possible actions (fight, take cover, move to its post, refill, work) and does one until it is done or an event replaces it. Your directive, arrows, lines and group tasks go into the same plan as orders it has to respect; the AI's supreme HQ writes its directive into the same field as yours ([ARCHITECTURE_6](docs/ARCHITECTURE_6.md), Chinese; the older structure of fronts: [COMMAND_V2](docs/archive/COMMAND_V2.md)).
+- **Doctrines are levers, not a second AI.** A doctrine profile in `docs/data/rules.json` (`doctrines`) scales the dials the AI already reads: production mix and caps, investment, defend and attack thresholds, retreat HP, raid targets, main-effort share and upgrade priorities. The finisher that ends a war still comes first ([DOCTRINES](docs/DOCTRINES.md)).
 - **Transport as a movement layer.** Speed and navigation cost depend on the move class (tracked, wheeled, foot, towed) and whether the cell is a road or a town street; trucks path on their own wheeled grid. Rail lines are generated from the map with no extra RNG draws, so old seeds keep their maps; ownership, cuts, trains and engineer jobs are plain data in the snapshot ([rules.json](docs/data/rules.json) `transport`).
 - **Every 3.0 system has a switch and a lab.** Each one ships with a `rules.json` block, an `enabled` flag for A/B runs, unit tests and a lab suite in `scripts/lab30/`, and the deterministic-replay test still passes with all of them on.
 - **Logistics through places.** Every held place is a supply node with a stock, a draw radius, its own build slots and queue, and lots for economic buildings; stocks and buildings travel to the main thread in the snapshot for the town panel and the stock gauges. Rearming is a rate with a crowding penalty, and convoy hand-overs are capped per 200 m cell. Numbers live in `docs/data/rules.json` (`logistics`, `econ`).
@@ -479,7 +495,7 @@ flowchart LR
 | `gl.render` overview / front / close | 4.11 / 3.29 / 3.34 ms | 2.86 / 2.22 / 2.03 ms |
 | worst frame (front) | 66.8 ms | 17.2 ms |
 
-  The stalls came from shader programs relinked whenever overlay route lines were rebuilt, a minimap that repainted the control field cell by cell, forced layouts in the HUD and full instance-buffer uploads every frame ([PERFORMANCE, 2.2 round](docs/PERFORMANCE.md#22-round-render-agent)). The simulation step is unchanged by that round; the mean tick is 2.5–3.0 ms at 430–450 units at 25 min.
+  The stalls came from shader programs relinked whenever overlay route lines were rebuilt, a minimap that repainted the control field cell by cell, forced layouts in the HUD and full instance-buffer uploads every frame ([PERFORMANCE, 2.2 round](docs/archive/PERFORMANCE_LOG.md#22-round-render-agent)). The simulation step is unchanged by that round; the mean tick is 2.5–3.0 ms at 430–450 units at 25 min.
 
 <div align="center">
 <img src="docs/media/perf-pipeline-anim.svg" width="100%" alt="Animated schematic of the 3.0.3 runtime pipeline: 20 Hz Web Worker with shared 16-hot flow-field pool, bit-packed 30-float unit snapshot transfer, and 60 FPS main-thread diorama with lazy spatial hashing" />
@@ -508,18 +524,18 @@ flowchart LR
 - **Render budget.** Settlement markers are drawn as 4 instanced meshes instead of about 600, and larger vegetation and settlement tiles bring the scene down to about 500 objects. Impact effects are pooled. Map labels come from cached sprites. Each soldier is a few floats in a flat array, stepped every frame, with no per-soldier objects. Quality tiers set the shadow map, pixel ratio, scatter and effect detail.
 - **Numbers you can inspect.** Balance and AI changes are tested in headless wars before they ship:
   - `scripts/balance.ts` prints a ledger for each unit type, a kill matrix and an economy timeline.
-  - The **balance lab** (`scripts/lab.ts`) runs A/B experiments with data overrides on the same seeds and checks army fullness, hoarding, attrition and territory churn against target bands ([docs/BALANCE_LAB.md](docs/BALANCE_LAB.md), Chinese). The 2.0 attack-side round is §5.6; the 2.2 AT gun nerf and the armour, economic war and supply round are the last two entries (`scripts/lab/at-assault.ts`, `scripts/lab/war22.ts`).
+  - The **balance lab** (`scripts/lab.ts`) runs A/B experiments with data overrides on the same seeds and checks army fullness, hoarding, attrition and territory churn against target bands ([docs/archive/BALANCE_LAB.md](docs/archive/BALANCE_LAB.md), Chinese). The 2.0 attack-side round is §5.6; the 2.2 AT gun nerf and the armour, economic war and supply round are the last two entries (`scripts/lab/at-assault.ts`; `scripts/lab/war22.ts` was removed in 5.2).
   - The **shelter lab** (`scripts/roadside-lab.ts`) shells a squad in the open next to a roadside building, with and without taking cover.
-  - The **strategy lab** (`scripts/strategy.ts`) records every operation, engagement and capture, then reports which plans work against which odds and terrain ([docs/STRATEGY_LAB.md](docs/STRATEGY_LAB.md)). With the 2.0 supreme HQ, operation success went from 20.5 % to 30.5 % and capitals lost to stoppable attacks from 2 to 1 (3 seeds × 30 min).
+  - The **strategy lab** (`scripts/strategy.ts`) records every operation, engagement and capture, then reports which plans work against which odds and terrain ([docs/archive/STRATEGY_LAB.md](docs/archive/STRATEGY_LAB.md)). With the 2.0 supreme HQ, operation success went from 20.5 % to 30.5 % and capitals lost to stoppable attacks from 2 to 1 (3 seeds × 30 min).
   - The **challenge lab** (`scripts/challenge.ts`) attacks the AI with scripted supreme-HQ strategies through the real command API (below).
-  - The **soak test** (`scripts/soak.ts`) plays whole wars and flags NaNs, stuck units, idle fronts and slow ticks.
-  - The **anomaly lab** (`scripts/lab30/anomaly.ts`) runs four-way wars on medium and large maps with read-only probes and reports every ammo-starved cluster, dry supply chain, idle herd, stuck unit, convoy loop, phantom front and unreachable order with a root-cause guess and a timeline; `--src` points it at a frozen older tree for a before / after ([DEBUG_LAB](docs/DEBUG_LAB.md)).
-  - The **3.0 suites** in `scripts/lab30/`: `doctrine.ts` (doctrine-vs-doctrine win matrix, curves, distinctiveness), `fronts.ts` and `directive.ts` (fronts per faction, front cost, order spam with compliance on and off, home-recall timing), `transport.ts` (crossing times by rail and road, road share, fights at junctions), `economy.ts` (zone income by doctrine), `defence.ts` (equal-cost assaults on tiered works, mines, cheap-win probes), `infiltration.ts` (detachments and motorized raids at the widest gap, open and `--fog`) and `upgrade.ts` (value per cost, rich vs poor, motorization).
-  - The challenge lab's **experience metrics** (`--experience`) score every match for one-sidedness, cheap wins, warning time before a capital falls, pacing and engagement health; the 2.2.1 baseline is kept in `docs/lab/` ([CHALLENGE_LAB, 3.0](docs/CHALLENGE_LAB.md#30-diversity-suite-and-player-experience-metrics-wp-i)).
+  - The **soak test** (`scripts/soak.ts`) plays whole wars and flags NaNs, stuck units, idle units and slow ticks.
+  - The **anomaly lab** (`scripts/lab30/anomaly.ts`) runs four-way wars on medium and large maps with read-only probes and reports every ammo-starved cluster, dry supply chain, idle herd, stuck unit, convoy loop and unreachable order with a root-cause guess and a timeline; `--src` points it at a frozen older tree for a before / after ([DEBUG_LAB](docs/DEBUG_LAB.md)).
+  - The **3.0 suites** in `scripts/lab30/`: `doctrine.ts` (doctrine-vs-doctrine win matrix, curves, distinctiveness), `transport.ts` (crossing times by rail and road, road share, fights at junctions), `economy.ts` (zone income by doctrine) and `upgrade.ts` (value per cost, rich vs poor, motorization).
+  - The challenge lab's **experience metrics** (`--experience`) score every match for one-sidedness, cheap wins, warning time before a capital falls, pacing and engagement health; the 2.2.1 baseline is kept in `docs/lab/` ([CHALLENGE_LAB, 3.0](docs/archive/CHALLENGE_LAB.md#30-diversity-suite-and-player-experience-metrics-wp-i)).
 
 ### Challenge lab: can the AI survive a scripted strategy?
 
-A player once won by sending every unit at an enemy capital. The challenge lab turns that into a test. One faction, the *challenger*, plays a scripted strategy through the same commands the UI sends, while the normal AI plays the other three. It reports whether the AI kept its capital, when it raised the alarm, which fronts it recalled, what works stood around the capital and whether it counter-attacked ([docs/CHALLENGE_LAB.md](docs/CHALLENGE_LAB.md)).
+A player once won by sending every unit at an enemy capital. The challenge lab turns that into a test. One faction, the *challenger*, plays a scripted strategy through the same commands the UI sends, while the normal AI plays the other three. It reports whether the AI kept its capital, when it raised the alarm, which fronts it recalled, what works stood around the capital and whether it counter-attacked ([docs/archive/CHALLENGE_LAB.md](docs/archive/CHALLENGE_LAB.md)).
 
 | Strategy | What it does |
 |---|---|
@@ -546,7 +562,7 @@ In the first baseline the AI survived every blunt strategy. The one loss led to 
 | every unit on the capital (`rush_micro`) at 3 / 5 / 10 min | 67 / 100 / 100 % | 67 / 100 / 100 % |
 | **all 33 matches** | 27 / 33 | **32 / 33** |
 
-A capital taken by a challenger fielding at least twice the defender's army counts as a legitimate loss. The one remaining failure is a 3-minute direct rush on one seed at 1.2×, where the holders on the HQ point were suppressed. In 2.2 the strategies drive the universal directive instead of per-front orders, and the challenger gets the theatre's own front management, so it is a stronger opponent; in the 2.2 strategy round the AI kept its capital in all 21 matches (7 strategies × 3 seeds × 40 min). Full tables and the A/B switches: [docs/CHALLENGE_LAB.md](docs/CHALLENGE_LAB.md).
+A capital taken by a challenger fielding at least twice the defender's army counts as a legitimate loss. The one remaining failure is a 3-minute direct rush on one seed at 1.2×, where the holders on the HQ point were suppressed. In 2.2 the strategies drive the universal directive instead of per-front orders, and the challenger gets the theatre's own front management, so it is a stronger opponent; in the 2.2 strategy round the AI kept its capital in all 21 matches (7 strategies × 3 seeds × 40 min). Full tables and the A/B switches: [docs/archive/CHALLENGE_LAB.md](docs/archive/CHALLENGE_LAB.md).
 
 On 2.2.1 the 3.0 diversity suite found one exploit that still worked: a shadow strike with open information took the AI's capital in 2 of 3 seeds, after as little as 17 s of warning. With the 3.0 zone of control, rear reports and hunts, the AI kept its capital in all 42 matches of `--all` (14 strategies × 3 seeds × 40 min), the shadow strike's shortest warning rose from 216 to 408 s, and under fog it never reached the capital. Where a `doctrine_*` challenger took a capital, it came late and with the larger army, never as a cheap win.
 
@@ -579,7 +595,7 @@ It also prints an attacker × victim kill matrix, damage shares by attacker for 
 <img src="docs/media/roadmap.svg" width="100%" alt="War-map roadmap: an inked road through shipped versions 0.4, 0.5, 1.0, 1.1, 2.0, 2.1 and 2.2 to 3.0 doctrine war, this release, starred, then a dashed road to the planned stop 3.x: war pace, river assaults, save and replay, linked maps and mods" />
 
 > [!NOTE]
-> Everything past 3.0 is a plan, not a promise. Stops may move, merge or drop out as playtesting shows what matters.
+> Everything past 6.0 is a plan, not a promise (6.x: [docs/V6_DESIGN.md](docs/V6_DESIGN.md)). Stops may move, merge or drop out as playtesting shows what matters.
 
 <table>
   <thead>
@@ -595,7 +611,12 @@ It also prints an attacker × victim kill matrix, damage shares by attacker for 
     <tr><td>2.2</td><td>Economic war: one supreme-HQ directive answered by every front, supply stocks in every town with gradual rearm, per-town production, factories, recruiting offices and depots with raids, roadside farms as cover, armour groups, a weaker AT gun, fog-of-war Quick Battle, update check, a smoother renderer</td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
     <tr><td><b>3.0</b></td><td><b>Doctrine war: four clashing AI doctrines, unlimited fronts with Corps / Army / Army Group tiers, front commanders who may decline an order (and a Force switch), roads and railways, engineer-built economic zones, fortresses, AT emplacements, minefields and a capital defence perimeter, 12 unit upgrades, zone of control and infiltrator hunts, camera modes and time of day, signed automatic updates, a debug lab, doctrine themes in the score</b></td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
     <tr><td>3.0.1–3.0.3</td><td>Hands-off staff automation (Auto HQ / research / engineering), tougher &amp; deeper-mag armoured spearheads, upgraded motorised rifles in spearheads, 2v2 Coalition War, clickable war-room dispatch log, post-match War Ledger timeline charts, Orchestra 2.0, 30-float bit-packed snapshots &amp; lazy spatial mirror</td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
-    <tr><td><b>4.0.0</b></td><td><b>Massive army-group scale (<code>army_scale = 60</code>, 2 500+ live units, 6–10 Army Groups per side), dense rolling frontline pushes, multi-bay parallel production, smarter supply convoys, 4.2× faster per-unit simulation (<code>O(1) NavGrid.connected</code>, <code>World.byOwner</code>, zero-alloc frontline field), and 20 ms worker time-slicing with full-span interpolation for 60 FPS at 8× speed</b></td><td><img src="https://img.shields.io/badge/this_release-a63f36?style=flat-square" alt="this release" /></td></tr>
+    <tr><td><b>4.0.0</b></td><td><b>Massive army-group scale (<code>army_scale = 60</code>, 2 500+ live units, 6–10 Army Groups per side), dense rolling frontline pushes, multi-bay parallel production, smarter supply convoys, 4.2× faster per-unit simulation (<code>O(1) NavGrid.connected</code>, <code>World.byOwner</code>, zero-alloc frontline field), and 20 ms worker time-slicing with full-span interpolation for 60 FPS at 8× speed</b></td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
+    <tr><td>5.0</td><td>Visual overhaul: perspective camera, photographic ground, new buildings, vegetation, units, water and effects, destructible bridges</td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
+    <tr><td><b>5.1</b></td><td><b>Fewer, more detailed units (<code>army_scale = 36</code>), all units roll out at the capital, high-ground observation, recorded sound and music</b></td><td><img src="https://img.shields.io/badge/shipped-3a3326?style=flat-square" alt="shipped" /></td></tr>
+    <tr><td>6.0</td><td>The front becomes real: battle groups under one force plan, continuous manned front, operations and pincers, pacts, four-ring capitals, drawn defence lines and attack arrows, traffic control and a live battle report, wide and fordable rivers, engineers that reshape the map, supply network with produced ammunition, grenades, rockets and observation</td><td><img src="https://img.shields.io/badge/this_release-a63f36?style=flat-square" alt="this release" /></td></tr>
+    <tr><td>6.1</td><td>Rocket artillery, reconnaissance aircraft, ground-attack sorties and anti-aircraft units; larger cities with wide streets, garrisoned and destructible buildings</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
+    <tr><td>6.2</td><td>Sea: coast maps, ports, battleships, shore bombardment and ship-against-ship combat</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
     <tr><td>3.0.x</td><td>War pace: with zones, works and the perimeter on, four-way AI wars end about half as often as in 2.2 (0.9 eliminations an hour against 1.3–1.8); a tuning pass on the perimeter, works tiers and zone output</td><td><img src="https://img.shields.io/badge/in_progress-8a6a2c?style=flat-square" alt="in progress" /></td></tr>
     <tr><td>3.0.x</td><td>Performance round on large maps with every 3.0 system on</td><td><img src="https://img.shields.io/badge/in_progress-8a6a2c?style=flat-square" alt="in progress" /></td></tr>
     <tr><td>3.x</td><td>Harder AI difficulties</td><td><img src="https://img.shields.io/badge/planned-6b7a3a?style=flat-square" alt="planned" /></td></tr>
@@ -653,12 +674,8 @@ npx tsx scripts/soak.ts 45 7,11,13                # whole wars: outcome, anomali
 # 3.0 labs (reports → media/stats/lab30/)
 npx tsx scripts/lab30/anomaly.ts --seeds 7,11,13 --maps medium,large --minutes 45 --jobs 6   # debug lab
 npx tsx scripts/lab30/doctrine.ts --seeds 7,11,13 --minutes 45 --jobs 8   # doctrine win matrix, curves, distinctiveness
-npx tsx scripts/lab30/fronts.ts --seeds 7,11,13 --size large              # fronts per faction, front cost
-npx tsx scripts/lab30/directive.ts --seeds 7,11,13 --minutes 40           # order spam with compliance on / off, home recall
 npx tsx scripts/lab30/transport.ts --seeds 7,11 --minutes 30              # rail vs road crossing, road share, junction fights
 npx tsx scripts/lab30/economy.ts --seeds 7,11,13 --minutes 45             # economic zones by doctrine
-npx tsx scripts/lab30/defence.ts --suite assault                          # equal-cost assaults on tiered works, mines
-npx tsx scripts/lab30/infiltration.ts --seeds 7,11,13 [--fog]             # raids at the widest gap
 npx tsx scripts/lab30/upgrade.ts --parts value,rich,motor --seeds 7,11,13 # upgrade value, rich vs poor, motorization
 npx tsx scripts/challenge.ts --suite diversity --seeds 7,11,13 --minutes 40 --jobs 9 --experience  # challenge + experience metrics
 
@@ -684,13 +701,13 @@ Trailer: `cd trailer && npm i && npx remotion studio` to preview. `npx remotion 
 ```
 src/sim/      deterministic simulation: map generator, terrain and buildings, navigation,
               economy, production, combat, structures, morale, supply convoys, front analysis,
-              AI (supreme HQ and doctrines / fronts, tiers and compliance / cities / units),
+              AI (doctrines, force plan, battle groups, cities, units; groups/ holds the command structure),
               roads and rail, economic zones, works tiers and minefields, capital perimeter,
               zone of control and infiltration, unit upgrades, stats ledger
 src/render/   Three.js diorama: instanced units, soldier motion, terrain, water, settlements,
               structures, order lines, impact and artillery FX, rail and trains, upgrade models,
               camera modes, time of day, quality tiers
-src/ui/       war-room HUD, title screen, supreme-HQ and front cards, engineering, zone and upgrade
+src/ui/       war-room HUD, title screen, supreme-HQ card and battle group list, engineering, zone and upgrade
               panels, camera strip, settings, i18n (zh / en)
 src/update/   renderer side of the updater (status, notice states)
 src/audio/    recorded sounds and playlist, mixer, score composer and synthesized orchestra (fallback)
@@ -707,7 +724,7 @@ Design docs: [docs/README.md](docs/README.md). Implementation-time decisions are
 
 ## Status
 
-**v4.0.** Default battles now run at full army-group scale (`army_scale = 60`, 2 500+ units across four sides) with continuous rolling frontlines and 60 FPS at 8× speed. Balance and AI are tuned from headless AI-vs-AI wars, the 3.0/4.0 labs and the challenge lab.
+**v6.0.0.** Default battles run at `army_scale = 36` (about 60 % of the 4.0 / 5.0 unit count, with detailed models at medium zoom); every unit rolls out at its capital. Balance and AI are tuned from headless AI-vs-AI wars and the labs. 6.1 and 6.2 are planned in [docs/V6_DESIGN.md](docs/V6_DESIGN.md).
 
 **Known limitations:** Single player only: there is no multiplayer. The Windows build is not code-signed.
 

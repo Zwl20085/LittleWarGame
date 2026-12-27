@@ -1,4 +1,5 @@
 import { FRONTLINE } from './config';
+import { yields } from './routTactics';
 import type { V2 } from './vec';
 import type { World } from './world';
 
@@ -101,7 +102,7 @@ export class FrontlineField {
       if (u.hp <= 0 || u.fixed || !w.factions[u.owner].alive) continue;
       if (this.observer !== null && u.owner !== this.observer && !w.visibleTo[this.observer].has(u.id)) continue;
       const base = FRONTLINE.weights[u.def.id] ?? 0;
-      if (base <= 0) continue;
+      if (base <= 0 || yields(u)) continue; // (6.0: a broken squad holds no ground, routTactics.ts)
       const morale = u.routing ? 0.2 : u.moraleState === 'pinned' ? 0.6 : 1;
       const wt = base * Math.sqrt(u.hp / u.def.maxHp) * morale;
       const coarse = w.aliveUnits.length > 800;
@@ -158,4 +159,12 @@ export class FrontlineField {
     }
     this.version++;
   }
+}
+
+/**
+ * Whose ground is it, as side `f` sees it: a human player in fog goes by his own observed field, the same the map shows him. What he draws and orders is
+ * judged by this one, or a refusal would tell him who stands where he cannot see.
+ */
+export function groundSeenBy(m: { readonly world: World; readonly front: FrontlineField; readonly frontView: FrontlineField | null }, f: number): FrontlineField {
+  return f === m.world.config.playerSlot ? m.frontView ?? m.front : m.front;
 }

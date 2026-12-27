@@ -1,9 +1,12 @@
+import { homeGrowM } from './capitalSize';
 import { housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
-import { COMBAT, DISPERSION, TERRAIN_COMBAT } from './config';
-import { addSuppression, coverAgainst, resolveBlast, resolveDirectHit } from './damage';
-import { firepowerScale, hitProbability } from './formulas';
+import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
+import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
+import { penAtRange } from './armourFacing';
+import { holdsForFriend, LINE_OF_FIRE } from './lineOfFire';
+import { firepowerScale, hitProbability, isSupplyTruck } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
 import { revealBattery } from './operations';
 import { recordShot } from './stats';
@@ -12,16 +15,26 @@ import { garrisonBlind, garrisonRaise, weaponOf } from './structures';
 import { forestConcealed, hasHighObserver, shotTerrainMul } from './terrainrules';
 import { hostileMask } from './spatial';
 import { trenchProtection } from './trenchSlots';
-import { barrageBonus, barrageFocus, frontAccuracyMul } from './frontTiers';
+import { accuracyMul } from './groups/groupCommanders';
 import { angleDiff, DEG, dist, headingTo, turnToward, type V2 } from './vec';
 import type { World } from './world';
 import { kitFire } from './upgradekit';
 import { groundHitMul, groundIntervalMul, targetBias, VETO } from './tacticsHooks';
+import { shellTooNear } from './tacticsTarget';
 import { artilleryObserves } from './visionArtillery';
-import { aimAhead, standScore } from './artilleryAim';
+import { aimAhead, ARTY_AIM, massAim, standScore, steadyWorth } from './artilleryAim';
 import { moveScale, scaledLead } from './moveScale';
 import { holdsFireMoving } from './fireHalt';
 import { footTargetMul } from './infantryFire';
+import { flankRow, footHitMul } from './protection';
+import { heldDown, sustainMul } from './squadMorale';
+import { supplyIntervalMul } from './supplyState';
+import { PROTECT_AB } from './squadTable';
+import { chargeMul, closeDefence } from './closeAssault';
+import { rocketFire } from './rocketTeam';
+import { noteMissionShot } from './fireMission';
+import { OBSERVE_AB, shellable } from './observation';
+import { beltShellBonus } from './beltWorks';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -31,7 +44,6 @@ const SC_CANDS: Unit[] = [];
 const SC_CLUSTER: Unit[] = [];
 const SC_RISK: Unit[] = [];
 const SC_SECONDARY: Unit[] = [];
-const SC_OBSERVER: Unit[] = [];
 const SC_RECON: Unit[] = [];
 const SC_AP: Unit[] = [];
 
@@ -40,7 +52,7 @@ export const muzzleHeight = (u: Unit): number => (u.def.kind === 'vehicle' ? 2.4
 export const centerHeight = (u: Unit): number => (u.def.kind === 'vehicle' ? 1.5 : 0.9);
 const hitRadius = (u: Unit): number => (u.def.kind === 'vehicle' ? 3.2 : 4.5);
 
-const isIndirect = (w: WeaponDef): boolean => w.fireMode === 'ballistic';
+export const isIndirect = (w: WeaponDef): boolean => w.fireMode === 'ballistic';
 const needsSetup = (u: Unit): boolean => u.def.setupSeconds > 0;
 
 export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' | 'NO_AMMO' | 'ROUTING' | 'NO_ARC' | 'UNKNOWN' | 'NO_DAMAGE';
@@ -48,7 +60,8 @@ export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' 
 /** Can weapon `w` of `u` legally engage ground unit `t` right now (ignores facing; facing is handled by turning). */
 export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlock | null {
   if (u.routing) return 'ROUTING';
-  if (!world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
+  if (u.passOf === t.owner || t.passOf === u.owner) return 'NO_DAMAGE'; // (safe conduct after a pact, pacts.ts)
+  if (isIndirect(w) && OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
   const d = dist(u.pos, t.pos);
   const range = w.range;
   if (range <= 0) return 'NO_DAMAGE';
@@ -65,9 +78,26 @@ export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlo
     if (forestConcealed(world, u.pos, t)) return 'NO_LOS';
     // Pillbox embrasures do not cover its rear arc.
     if (garrisonBlind(u, t.pos)) return 'NO_LOS';
-    if (!sightLine(world, u, muzzleHeight(u), t, centerHeight(t))) return 'NO_LOS';
+    if (!sightLine(world, u, muzzleHeight(u), t, centerHeight(t)) || (w.fireMode === 'direct_projectile' && !flightClear(world, u, t))) return 'NO_LOS';
   }
   return null;
+}
+
+/**
+ * Does a flat round of `u`, fired from `from`, get past the houses to `t`? A line of sight is looked at every 4 m
+ * (terrain.los), a round meets every wall: a gun that saw a tank past the corner of a house fired round after round into the corner.
+ */
+export function flightClear(world: World, u: Unit, t: Unit, from: V2 = u.pos): boolean {
+  const d = dist(from, t.pos);
+  const y0 = world.terrain.heightAt(from.x, from.z) + muzzleHeight(u);
+  const y1 = t.y + centerHeight(t);
+  for (let s = u.def.kind === 'vehicle' ? 3 : 1; s < d - hitRadius(t); s++) {
+    const x = from.x + ((t.pos.x - from.x) * s) / d;
+    const z = from.z + ((t.pos.z - from.z) * s) / d;
+    const b = world.terrain.buildingH(x, z);
+    if (b > 0 && y0 + ((y1 - y0) * s) / d <= world.terrain.heightAt(x, z) + b) return false;
+  }
+  return true;
 }
 
 function recentlySeen(world: World, f: number, id: number): boolean {
@@ -115,8 +145,6 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
   let bestScore = -1;
   let curScore = -1;
   const indirect = isIndirect(w);
-  // 3.0: the batteries of a tiered front concentrate on its barrage point (frontTiers.ts).
-  const focus = indirect ? barrageFocus(world, u) : null;
   for (const t of cands) {
     // Review MEDIUM 4: riders aboard a train or riding a tank are not targeted separately (the vehicle is the target).
     if (t.hp <= 0 || t.rail?.stage === 'aboard' || t.ridingTankId != null || !world.isHostile(u.owner, t.owner)) continue;
@@ -125,7 +153,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     const d = dist(u.pos, t.pos);
     if (d > radius || d < w.minRange) continue;
     const objRel = objective ? Math.max(0, 1 - dist(t.pos, objective) / 300) : 0.5;
-    const convoyBonus = t.def.id === 'supply_truck' ? 0.15 : 0;
+    const convoyBonus = isSupplyTruck(t.def) ? 0.15 : 0;
     let score = convoyBonus + 0.3 * threatOf(t, u) + 0.25 * suit + 0.2 * objRel + 0.15 * (1 - d / radius) + (t.id === u.targetId ? 0.1 : 0);
     // 5.1 tactics hook (tacticsTarget.targetBias): over-kill, flank shots, revealed crews, indirect-fire safe distance.
     const bias = targetBias(world, u, w, t);
@@ -136,14 +164,14 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
       const block = canEngage(world, u, w, t);
       if (block !== null && block !== 'NOT_SET' && block !== 'MOVING') continue;
     } else {
-      if (!world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
+      if (OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
       const cluster = clusterBonus(world, t);
       const housed = housedIn(world, t) >= 0;
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
       // inside a building or a single vehicle and keep their rounds for exposed concentrations.
       // (Not at an enemy capital: a storm needs every gun on the defenders, sheltered or not.)
-      if (shellWorth(suit, housed, cluster) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
-      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + barrageBonus(world, focus, t) + standScore(world, t);
+      if (shellWorth(suit, housed, cluster) * steadyWorth(t) < ARTY.minWorth + (u.ammo < ARTY.lowAmmo ? ARTY.lowAmmoExtra : 0) && !nearCapital(world, t)) continue;
+      score += cluster * 0.2 - friendlyRisk(world, u, t.pos, w) * 2 + counterBatteryBonus(world, u.owner, t) + standScore(world, t) + beltShellBonus(world, t);
       // 2.2: guns prefer exposed targets over squads sheltering inside intact buildings (shelter.ts).
       if (housed) score -= SHELTER.artyInsidePenalty;
       if (t.id !== u.targetId && score <= bestScore) continue;
@@ -185,17 +213,36 @@ export const ARTY = {
   /** … and a battery under lowAmmo of its load needs lowAmmoExtra more. */
   lowAmmo: 0.5,
   lowAmmoExtra: 0.1,
-  /** Every target within this of its capital is worth a shell (capital storms). */
+  /** Every target within this of its capital (a city without suburbs: capitalSize.ts) is worth a shell (capital storms). */
   capitalR: 450,
 } as const;
 
 /** Target within ARTY.capitalR of its own faction's capital HQ. */
 function nearCapital(world: World, t: Unit): boolean {
-  return dist(t.pos, world.hqPos(t.owner)) < ARTY.capitalR;
+  return dist(t.pos, world.hqPos(t.owner)) < ARTY.capitalR + homeGrowM(world, t.owner);
 }
 
 export function shellWorth(suit: number, housed: boolean, cluster: number): number {
   return suit * (housed ? ARTY.housedExposure : 1) * (0.5 + cluster);
+}
+
+const SC_WORK: Unit[] = [];
+/**
+ * Is somebody we know of in range of indirect-fire unit `u` from `at`, whom it would shell if he stood in sight (selectTarget's
+ * worth of a shell; one on the move counts, he may halt), and with none of ours too near him? The reason for a gun to stand
+ * where it is, and for a post. `share`: of its range.
+ */
+export function workFrom(world: World, u: Unit, at: V2 = u.pos, share = 1): boolean {
+  const w = weaponOf(u);
+  if (!w || w.range <= 0) return false;
+  return world.spatial.queryOwners(at.x, at.z, w.range * share, hostileMask(world, u.owner), SC_WORK).some((t) =>
+    t.hp > 0 && !t.routing && t.behavior !== 'retreat' && t.rail?.stage !== 'aboard' && t.ridingTankId == null && dist(at, t.pos) >= w.minRange && world.knows(u.owner, t)
+    && shellWorth(suitability(w, t), housedIn(world, t) >= 0, clusterBonus(world, t)) >= ARTY.minWorth && !shellTooNear(world, u, w, t));
+}
+
+/** 6.0: harassing fire of a howitzer at a target that stands alone (ARTY_AIM.soloInterval). */
+function soloMul(world: World, w: WeaponDef, t: Unit): number {
+  return w.id === 'howitzer_shell' && clusterBonus(world, t) <= 0 && !nearCapital(world, t) ? ARTY_AIM.soloInterval : 1;
 }
 
 function clusterBonus(world: World, t: Unit): number {
@@ -219,15 +266,18 @@ function friendlyRisk(world: World, u: Unit, aim: V2, w: WeaponDef): number {
   return friend > 0.2 * enemy ? 1 : 0;
 }
 
-function intervalMul(world: World, u: Unit): number {
+function intervalMul(world: World, u: Unit, t: Unit | null = null): number {
   const s = world.data.rules.supply;
   let m = 1;
   if (u.ammo < s.critical_ammo_threshold) m *= s.critical_ammo_interval_multiplier;
   else if (u.ammo < s.low_ammo_threshold) m *= s.low_ammo_interval_multiplier;
+  m = Math.max(m, supplyIntervalMul(world, u)); // 6.0 stage D: the supply state slows fire (not stacked with low ammunition)
+  const held = heldDown(u); // 5.2: suppression silences foot troops by state (squadMorale.ts)
+  if (held) return m * Math.max(held.interval, groundIntervalMul(world, u)) * (t ? sustainMul(u, t) : 1);
   if (u.moraleState === 'pinned') m *= 1.5;
   // 5.1 tactics hook: a unit gone to ground fires slower (tacticsHooks.groundIntervalMul).
   m *= groundIntervalMul(world, u);
-  return m;
+  return t ? m * sustainMul(u, t) : m;
 }
 
 /** Rotate turret/crew mount toward the target; returns true when aligned enough to fire. */
@@ -253,13 +303,21 @@ export function updateWeapons(world: World, u: Unit): void {
   if (u.routing) return;
   // A pillbox occupant fires the pillbox's built-in MG instead of its own weapon (structures.ts).
   const w = weaponOf(u);
-  if (w) {
+  if (w && u.fireOrder && isIndirect(w)) {
+    // 6.0 stage E: a fire mission, at a place, before any target (fireMission.ts).
+    const o = u.fireOrder;
+    if (aim(world, u, o.at) && u.cooldown1 <= 0 && world.time >= o.notBefore && canLay(world, u, w, o.at) && fireAtPlace(world, u, w, o.at, o.sigma)) {
+      u.cooldown1 = w.interval * intervalMul(world, u);
+      noteMissionShot(world, u);
+    }
+  } else if (w) {
     const t = world.unitAlive(u.targetId);
     if (t) {
       const aligned = aim(world, u, t.pos);
       // 5.1: a foot squad on the move does not fire (fireHalt.ts).
-      if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null && fire(world, u, w, t)) {
-        u.cooldown1 = w.interval * intervalMul(world, u);
+      if (aligned && u.cooldown1 <= 0 && !holdsFireMoving(u) && canEngage(world, u, w, t) === null) {
+        if (holdsForFriend(world, u, w, t)) u.cooldown1 = LINE_OF_FIRE.recheckS; // stage E: not through a friendly hull (lineOfFire.ts)
+        else if (fire(world, u, w, t)) u.cooldown1 = w.interval * intervalMul(world, u, t) * soloMul(world, w, t);
       }
     } else if (needsSetup(u) && !u.moving && u.def.kind === 'crew') {
       // idle crew keeps facing its mount direction
@@ -275,6 +333,9 @@ export function updateWeapons(world: World, u: Unit): void {
   }
   // 3.0 squad kit upgrade: AP grenades (upgradekit.ts).
   kitFire(world, u);
+  // 6.0 stage E: a squad in position throws grenades back (closeAssault.ts); its rocket launcher (rocketTeam.ts).
+  if (u.nades > 0) closeDefence(world, u);
+  if (u.launcher) rocketFire(world, u);
 }
 
 function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
@@ -304,28 +365,58 @@ function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   if (w.fireMode === 'hitscan') fireHitscan(world, u, w, t, m);
   else if (w.fireMode === 'direct_projectile') fireDirect(world, u, w, t, m);
   else if (!fireIndirect(world, u, w, t, m)) return false;
+  spend(world, u, w, t.pos, m);
+  return true;
+}
+
+/** The round has left: ammunition, the books, the sound-ranging fix and the muzzle effect. */
+function spend(world: World, u: Unit, w: WeaponDef, at: V2, m: V3): void {
   u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.lastFiredAt = world.time;
   recordShot(world.stats, u);
+  world.tap?.shot(u, w, { pos: at });
   if (w.fireMode === 'ballistic') {
     // Sound ranging: the enemy gets a rough fix on a firing battery (counter-battery intel).
     revealBattery(world, u, world.batteryReveals);
     u.salvos++;
   }
   world.emit({ t: 'muzzle', pos: m, dir: u.turret, big: w.fireMode !== 'hitscan', weapon: w.id });
+}
+
+/** 6.0 stage E: may an indirect weapon be fired at the place `at` now (range, load, set up, halted, an arc)? */
+function canLay(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
+  const d = dist(u.pos, at);
+  return d <= w.range && d >= w.minRange && u.ammo + 1e-9 >= w.ammoCost && !u.moving && (!needsSetup(u) || u.setup === 'set') && hasIndirectSolution(world, u, w, at);
+}
+
+/** 6.0 stage E: one round at a place, whoever is there. */
+export function fireAtPlace(world: World, u: Unit, w: WeaponDef, at: V2, sigma: number): boolean {
+  const m = muzzlePos(u);
+  if (!fireAt(world, u, w, at, sigma, m)) return false;
+  spend(world, u, w, at, m);
   return true;
+}
+
+interface Aim { readonly cover: CoverLevel; readonly mul: number }
+/** Cover level for formulas.hitProbability, and what the target's cover and posture leave besides (5.2: protection.ts for foot troops). */
+function aimOn(world: World, u: Unit, w: WeaponDef, t: Unit, hitscan: boolean): Aim {
+  const cover = coverAgainst(world, t, u.pos);
+  if (PROTECT_AB.on && t.def.kind !== 'vehicle') return { cover: 0, mul: footHitMul(world, t, u.pos, cover) };
+  return { cover, mul: hitscan ? footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)) : groundHitMul(world, t) };
 }
 
 function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const d = dist(u.pos, t.pos);
-  const cover = coverAgainst(world, t, u.pos);
+  const on = aimOn(world, u, w, t, true);
+  const held = heldDown(u);
+  const charge = chargeMul(u, t, d); // 5.2: a steady squad shoots an assault down (closeAssault.ts)
   const p = hitProbability({
-    baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
-    shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover,
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * footTargetMul(w.id, t, cover, trenchProtection(t), groundHitMul(world, t)),
+    baseAccuracy: w.accuracy * (held?.hit ?? 1), distance: d, maxRange: w.range, shooterMoving: u.moving,
+    shooterSuppressed: !held && u.moraleState !== 'normal', targetMoving: t.moving, cover: on.cover,
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * accuracyMul(world, u) * on.mul * charge.hit,
   });
   const hit = world.rngCombat.chance(p);
-  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp);
+  const fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp) * charge.damage;
   const to: V3 = { x: t.pos.x + world.rngScatter.range(-2.5, 2.5), y: t.y + centerHeight(t), z: t.pos.z + world.rngScatter.range(-2.5, 2.5) };
   if (!hit) {
     to.x += world.rngScatter.range(-4, 4);
@@ -337,8 +428,8 @@ function fireHitscan(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void 
   const from = { ...u.pos };
   const owner = u.owner;
   const src = u.def.id;
-  if (hit) world.deferred.push(() => resolveDirectHit(world, t, from, owner, w, fp, src));
-  else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp));
+  if (hit) world.deferred.push(() => { world.tap?.source(u); resolveDirectHit(world, t, from, owner, w, fp, src); });
+  else if (t.def.kind !== 'vehicle') world.deferred.push(() => addSuppression(world, t, w.suppression * COMBAT.nearMissSuppressionMul * fp * flankRow(world, t, from).suppression));
 }
 
 /**
@@ -351,12 +442,15 @@ function directLead(world: World, w: WeaponDef, t: Unit, range: number): number 
   return scaledLead((t.speedNow * range) / w.muzzleSpeed, moveScale(world), () => 0);
 }
 
-function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
+/** `fp`: share of full damage (the squad's strength; one man with a launcher fires at full: rocketTeam.ts). */
+export function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, fp = firepowerScale(u.def, u.hp, u.fixed ? 1400 : u.def.maxHp)): void { // (a fixed crew has 1400 hp: world.spawnUnit)
   const d = dist(u.pos, t.pos);
+  const on = aimOn(world, u, w, t, false);
+  const held = heldDown(u);
   const p = hitProbability({
-    baseAccuracy: w.accuracy, distance: d, maxRange: w.range, shooterMoving: u.moving,
-    shooterSuppressed: u.moraleState !== 'normal', targetMoving: t.moving, cover: coverAgainst(world, t, u.pos),
-    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * frontAccuracyMul(world, u) * groundHitMul(world, t),
+    baseAccuracy: w.accuracy * (held?.hit ?? 1), distance: d, maxRange: w.range, shooterMoving: u.moving,
+    shooterSuppressed: !held && u.moraleState !== 'normal', targetMoving: t.moving, cover: on.cover,
+    terrainMul: shotTerrainMul(world, u, t, u.y + muzzleHeight(u)) * accuracyMul(world, u) * on.mul,
   });
   const hit = world.rngCombat.chance(p);
   const g = world.data.rules.simulation.gravity_mps2;
@@ -374,33 +468,21 @@ function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): void {
   const dd = Math.hypot(aimPt.x - m.x, aimPt.y - m.y, aimPt.z - m.z);
   const tf = Math.max(0.05, dd / w.muzzleSpeed);
   const vel: V3 = { x: (aimPt.x - m.x) / tf, y: (aimPt.y - m.y) / tf + 0.5 * g * tf, z: (aimPt.z - m.z) / tf };
-  const fp = firepowerScale(u.def, u.hp, u.def.maxHp);
   spawnProjectile(world, {
     owner: u.owner, weapon: w, kind: 'ap', pos: m, vel, targetId: t.id, intendedHit: hit, sourceId: u.id, srcType: u.def.id,
-    damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
+    damage: w.damage * fp, blastRadius: w.blastRadius, suppression: w.suppression, penetration: penAtRange(w, d), // stage E: less at range (armourFacing.ts)
   });
 }
 
-/** Dispersion sigma for indirect fire (§8.2). */
+/** Dispersion sigma for aimed indirect fire (§8.2): the target is seen (observation.shellable). A place on the map: fireMission.placeSigma. */
 export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, range: number): number {
   const base = w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell;
   let sigma = base.base + base.perRange * range;
-  // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): observed, with a spotter.
-  const artySpot = artilleryObserves(world, u.owner, t);
-  const observed = artySpot || world.visibleTo[u.owner].has(t.id) || observedByAny(world, u.owner, t);
-  if (!observed) sigma *= recentlySeen(world, u.owner, t.id) ? DISPERSION.staleIntelMul : DISPERSION.noObserverMul;
-  if (artySpot || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
+  // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): with a spotter.
+  if (artilleryObserves(world, u.owner, t) || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
-  if (observed && hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
+  if (hasHighObserver(world, u.owner, t)) sigma *= TERRAIN_COMBAT.highObserverSigmaMul;
   return sigma;
-}
-
-function observedByAny(world: World, f: number, t: Unit): boolean {
-  for (const o of world.spatial.query(t.pos.x, t.pos.z, 220, SC_OBSERVER)) {
-    if (o.owner !== f || o.hp <= 0) continue;
-    if (dist(o.pos, t.pos) <= o.def.vision && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, t.pos.x, t.y + 1, t.pos.z)) return true;
-  }
-  return false;
 }
 
 /**
@@ -421,8 +503,8 @@ function hasReconSpotter(world: World, f: number, t: Unit): boolean {
  * Where to lay the guns on a moving target: its position after the shell's flight time, extrapolated
  * along its heading (observers call the correction; BALANCE_SPEC §8.2). Stationary targets: as is.
  */
-function leadPoint(world: World, w: WeaponDef, t: Unit, m: V3, g: number, preferHigh: boolean): V2 {
-  if (!t.moving || t.speedNow <= 0.05) return t.pos;
+function leadPoint(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, g: number, preferHigh: boolean): V2 {
+  if (!t.moving || t.speedNow <= 0.05) return massAim(world, u.owner, t, w.blastRadius);
   const res = solveArc(m, { x: t.pos.x, y: world.terrain.heightAt(t.pos.x, t.pos.z), z: t.pos.z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
   if (!res.ok) return t.pos;
   // 5.1 moveScale.ts: the part the gunners do not lead stays what it was at scale 1.
@@ -435,7 +517,13 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   const sigma = indirectSigma(world, u, w, t, range);
   const g = world.data.rules.simulation.gravity_mps2;
   const preferHigh = w.id === 'mortar_shell';
-  const aimAt = leadPoint(world, w, t, m, g, preferHigh);
+  return fireAt(world, u, w, leadPoint(world, u, w, t, m, g, preferHigh), sigma, m);
+}
+
+/** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
+function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3): boolean {
+  const g = world.data.rules.simulation.gravity_mps2;
+  const preferHigh = w.id === 'mortar_shell';
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
   const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
@@ -514,13 +602,15 @@ export function updateProjectiles(world: World): void {
     if (!impact) continue;
     pr.done = true;
     const wid = pr.weapon?.id ?? pr.kind;
+    world.tap?.impact(pr);
     if (hitUnit) {
-      resolveDirectHit(world, hitUnit, { x: pr.prev.x, z: pr.prev.z }, pr.owner,
+      const wentIn = resolveDirectHit(world, hitUnit, { x: pr.prev.x, z: pr.prev.z }, pr.owner,
         { id: wid, damage: pr.damage, penetration: pr.penetration, suppression: pr.suppression }, 1, pr.srcType);
-      resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, 'ap', hitUnit.id, pr.srcType);
+      resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, 'ap', hitUnit.id, pr.srcType, !wentIn && deflectCue());
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }
+    world.tap?.impact(null);
   }
   for (let i = world.projectiles.length - 1; i >= 0; i--) if (world.projectiles[i].done) world.projectiles.splice(i, 1);
 }

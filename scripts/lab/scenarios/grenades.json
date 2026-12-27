@@ -1,0 +1,4 @@
+[
+  {"id": "nade-trench", "note": "4 rifle squads assault 3 in a level-1 trench, 45 m, held down by a barrage that has just lifted (A/B ROUNDS_AB.grenades)", "range": 45, "durationS": 120, "a": {"units": {"infantry": 4}}, "b": {"units": {"infantry": 3}, "cover": "trench", "level": 1, "suppressed": 90}},
+  {"id": "nade-defence", "note": "the same, 3 against 2 (A/B ROUNDS_AB.closeDefence: what the defenders' grenades cost the attacker)", "range": 45, "durationS": 120, "a": {"units": {"infantry": 3}}, "b": {"units": {"infantry": 2}, "cover": "trench", "level": 1, "suppressed": 90}}
+]

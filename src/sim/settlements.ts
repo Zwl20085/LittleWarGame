@@ -1,3 +1,5 @@
+import { homeGrowM } from './capitalSize';
+import { sameGround } from './supplyState';
 import { capitalRefillShare } from './capitalCutOff';
 import { econLots } from './econLots';
 import type { LogisticsRules } from '../data/types';
@@ -7,6 +9,13 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import type { World } from './world';
 import { refitAtTown } from './upgradestats';
+import { fetchRockets, issueLauncher, launcherSecond } from './rocketTeam';
+import { giveRounds, wantsRounds } from './rounds';
+import { dumpNear } from './supplyDumps';
+import { SUPPLY_AB, SUPPLY_ECON, SUPPLY_FEED } from './supplyTable';
+import { supplySpendPerMin } from './supplyBudget';
+import { freeM } from './purse';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 2.2 settlement logistics (V22_SPEC §3): every owned capital / city / town holds a supply stock
@@ -123,8 +132,12 @@ export function stockCap(world: World, p: Place): number {
 }
 
 export function drawRadius(world: World, p: Place): number {
-  return logisticsRules(world).draw_radius_m[p.kind];
+  // (a capital hands out to the edge of its suburbs and beyond, where its units muster)
+  return yardRadius(world, p) + (p.capitalOf >= 0 ? homeGrowM(world, p.capitalOf) : 0);
 }
+
+/** The place's own yard: where trucks load and park. A capital's lies in the city, however far its suburbs reach. */
+export const yardRadius = (world: World, p: Place): number => logisticsRules(world).draw_radius_m[p.kind];
 
 export function totalStock(world: World, f: number): number {
   let s = 0;
@@ -173,48 +186,65 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const burst = logisticsRules(world).place_fill_burst;
     const capSum = caps.reduce((a, c) => a + c, 0) || 1;
     const need = room.map((r, i) => (burst ? Math.min(r, (burst * f.logistics * caps[i]) / (60 * capSum)) : r) / eff[i]);
-    const alloc = allocateSupply(need, pri, f.logistics / 60);
+    // 6.0 stage D step 4 (docs/SUPPLY_DESIGN.md 2.2): half the base comes free; the rest of the intake is BOUGHT with M
+    // as it enters a stock (0.5 M per SP), with at most 30 % of the M income and never what is saved for a unit (purse.ts).
+    const paying = SUPPLY_AB.economy;
+    const base = Math.min(f.logistics, world.data.rules.economy.logistics_base);
+    const freeFlow = paying ? (base * SUPPLY_ECON.freeBaseMul) / 60 : f.logistics / 60;
+    let budgetM = paying ? Math.max(0, Math.min(freeM(f), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / 60)) : 0;
+    const paidFlow = paying ? Math.min(Math.max(0, f.logistics - base) / 60, budgetM / SUPPLY_ECON.mPerSp) : 0;
+    const alloc = allocateSupply(need, pri, freeFlow + paidFlow);
+    let entered = 0;
     // 5.1 tempo (capitalCutOff.ts, logistics.capital_cut_off): an encircled capital refills at a share only.
     const capShare = mine.some((p) => p.capitalOf >= 0) ? capitalRefillShare(world, f.id, connected) : 1;
     mine.forEach((p, i) => {
       const share = p.capitalOf >= 0 ? capShare : 1;
+      const was = p.stock;
       p.stock = Math.min(caps[i], p.stock + alloc[i] * eff[i] * share);
-      if (depot?.fill_per_min_k) {
-        for (const b of world.econ) {
-          if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) p.stock = Math.min(caps[i], p.stock + (depot.fill_per_min_k * k * (b.hp / b.maxHp) * share) / 60);
-        }
-      }
+      entered += p.stock - was;
     });
+    const pay = (m: number): void => { if (m > 0) { f.m -= m; budgetM -= m; f.supplyPaid = (f.supplyPaid ?? 0) + m; } };
+    if (paying) pay(Math.min(budgetM, Math.max(0, Math.min(paidFlow, entered - freeFlow)) * SUPPLY_ECON.mPerSp));
+    if (depot?.fill_per_min_k) {
+      mine.forEach((p, i) => {
+        const share = p.capitalOf >= 0 ? capShare : 1;
+        for (const b of world.econ) {
+          if (b.placeId !== p.id || b.kind !== 'depot' || b.ruined || b.progress < 1) continue;
+          let fill = Math.max(0, Math.min(caps[i] - p.stock, ((depot.fill_per_min_k ?? 0) * k * (b.hp / b.maxHp) * share) / 60));
+          // (a depot's fill is bought too, after the stocks' own intake)
+          if (paying) { fill = Math.min(fill * SUPPLY_ECON.depotFillMul, Math.max(0, budgetM) / SUPPLY_ECON.mPerSp); pay(fill * SUPPLY_ECON.mPerSp); }
+          p.stock += fill;
+        }
+      });
+    }
     f.depot = totalStock(world, f.id);
   }
 }
 
 /**
- * Logistics demand for the economy steward (economy.stewardStep compares it with L). Wave 2: when
- * `steward_stock_target` is set, the demand follows the stocks — L plus twice the share of the
- * target fill that is missing (0 shortfall = no call for more L); else the 2.1 rule (`fallback`).
+ * SP a minute the side should be able to move, for the steward (economy.stewardStep sets it against L): what fills the stocks to
+ * `steward_stock_target` within the steward's horizon or, if that is more, what is being bought now; never more than its M can
+ * pay for (`stockSecond` spends no more on it). Beyond that more labour in logistics moves nothing: the side is short of M, not of L.
  */
-export function logisticsDemand(world: World, f: Faction, logistics: number, fallback: number): number {
-  const target = logisticsRules(world).steward_stock_target;
-  if (target === undefined) return fallback;
-  let want = 0;
+export function logisticsDemand(world: World, f: Faction): number {
+  const e = world.data.rules.economy;
+  const target = logisticsRules(world).steward_stock_target ?? 0;
   let short = 0;
-  for (const p of world.places) {
-    if (placeOwner(world, p) !== f.id) continue;
-    const t = stockCap(world, p) * target;
-    want += t;
-    short += Math.max(0, t - p.stock);
-  }
-  return logistics * (1 + (2 * short) / Math.max(1, want));
+  for (const p of world.places) if (placeOwner(world, p) === f.id) short += Math.max(0, stockCap(world, p) * target - p.stock);
+  const fill = (short * 60) / e.steward_horizon_s;
+  if (!SUPPLY_AB.economy) return fill;
+  const bought = Math.max(fill - e.logistics_base * SUPPLY_ECON.freeBaseMul, supplySpendPerMin(f) / SUPPLY_ECON.mPerSp);
+  return e.logistics_base + Math.min(Math.max(0, bought), (SUPPLY_ECON.paidShareOfIncome * f.incomeM) / SUPPLY_ECON.mPerSp);
 }
 
 /** Can this unit take ammunition from stocks / trucks (armed, mobile, not a truck)? */
 export function drawsAmmo(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.primary !== null && u.def.id !== 'supply_truck';
+  return u.hp > 0 && !u.fixed && u.primary !== null && !isSupplyTruck(u.def);
 }
 
 const SC_DRAW: Unit[] = [];
 const SC_NEEDY: Unit[] = [];
+const SC_ROUNDS: Unit[] = [];
 
 /**
  * Once per second: units near an own stock draw from it — a gradual rate (rearm_per_second of a
@@ -222,6 +252,7 @@ const SC_NEEDY: Unit[] = [];
  * supplied (lastSuppliedAt) even when full.
  */
 export function drawSecond(world: World): void {
+  launcherSecond(world);
   const l = logisticsRules(world);
   const k = armyScale(world);
   for (const p of world.places) {
@@ -230,6 +261,8 @@ export function drawSecond(world: World): void {
     const r = drawRadius(world, p);
     const near = world.spatial.query(p.pos.x, p.pos.z, r, SC_DRAW);
     SC_NEEDY.length = 0;
+    SC_ROUNDS.length = 0;
+    const open = !placeContested(world, p);
     const core = coreRadius(world, p);
     for (const u of near) {
       if (u.owner !== owner || !drawsAmmo(u) || dist(u.pos, p.pos) > r) continue;
@@ -239,8 +272,13 @@ export function drawSecond(world: World): void {
       if (inContact(world, u) && dist(u.pos, p.pos) > core) continue;
       if (p.stock > 0.5) u.lastSuppliedAt = world.time;
       if (u.ammo < 0.999) SC_NEEDY.push(u);
+      // 6.0 stage E: a rocket launcher for one rifle squad in three (rocketTeam.ts), then grenades and rockets (rounds.ts).
+      if (open) {
+        issueLauncher(world, u);
+        if (wantsRounds(u, 'town')) SC_ROUNDS.push(u);
+      }
     }
-    if (SC_NEEDY.length === 0 || p.stock <= 0) continue;
+    if ((SC_NEEDY.length === 0 && SC_ROUNDS.length === 0) || p.stock <= 0) continue;
     SC_NEEDY.sort((a, b) => a.ammo - b.ammo || a.id - b.id);
     const eff = crowdEfficiency(l, SC_NEEDY.length);
     let budget = Math.min(p.stock, l.place_handover_per_second_k * k);
@@ -250,6 +288,11 @@ export function drawSecond(world: World): void {
       u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
       budget -= give;
       p.stock -= give;
+    }
+    for (const u of SC_ROUNDS) {
+      const took = giveRounds(world, u, 'town', budget);
+      budget -= took;
+      p.stock -= took;
     }
   }
 }
@@ -268,13 +311,13 @@ function coreRadius(world: World, p: Place): number {
 }
 
 /** Nearest own place with stock (≥ need) within `maxD` of `from`, else null. */
-export function nearestStock(world: World, f: number, from: V2, need: number, maxD: number): Place | null {
+export function nearestStock(world: World, f: number, from: V2, need: number, maxD: number, ok?: (p: Place) => boolean): Place | null {
   let best: Place | null = null;
   let bd = maxD;
   for (const p of world.places) {
     if (p.stock < need || placeOwner(world, p) !== f || placeContested(world, p)) continue;
     const d = dist(p.pos, from);
-    if (d < bd) {
+    if (d < bd && (!ok || ok(p))) {
       bd = d;
       best = p;
     }
@@ -287,7 +330,7 @@ function factionTrucks(world: World, f: number): Unit[] {
   let c = truckLists.get(world);
   if (!c || world.tick - c.tick >= world.tickHz) {
     const byFaction: Unit[][] = world.factions.map(() => []);
-    for (const t of world.aliveUnits) if (t.def.id === 'supply_truck' && t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload')) byFaction[t.owner]?.push(t);
+    for (const t of world.aliveUnits) if (isSupplyTruck(t.def) && t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload')) byFaction[t.owner]?.push(t);
     c = { tick: world.tick, byFaction };
     truckLists.set(world, c);
   }
@@ -301,7 +344,6 @@ function convoyToward(world: World, u: Unit, r: number): Unit | null {
   let bd = r;
   for (const t of factionTrucks(world, u.owner)) {
     if (t.hp <= 0 || t.cargo < 2 || (t.truckState !== 'out' && t.truckState !== 'unload')) continue;
-    if (t.truckState === 'out' && t.frontId !== u.frontId && dist(t.pos, u.pos) > 180) continue;
     if (Math.abs(t.pos.x - u.pos.x) >= bd || Math.abs(t.pos.z - u.pos.z) >= bd) continue;
     const d = dist(t.pos, u.pos);
     if (d < bd) {
@@ -341,6 +383,7 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
   const below = l.truck_meet_below ?? 0;
   if (u.ammo >= below || u.targetId !== null || inContact(world, u)) return false;
   if (truckNear(world, u, l.truck_seek_radius_m, true)) return true;
+  if (dumpNear(world, u.owner, u.pos, l.truck_seek_radius_m)) return true; // 6.0 stage D: a forward dump serves as a truck does
   u.rearmAt = world.time + TOPUP_RECHECK_S;
   return false;
 }
@@ -350,13 +393,27 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
  * goes to the nearest truck or stock and waits there until rearmed. Returns true while it does.
  * Units in works, garrisons and commanders draw where they stand.
  */
+/** A member of a battle group in a work, out of contact, that cannot fire one round, with no truck unloading, dump or stock within the carriers' reach, and no other squad of its group near already gone to rearm. */
+function stranded(world: World, u: Unit): boolean {
+  if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= u.primary.ammoCost || inContact(world, u)) return false;
+  const r = SUPPLY_FEED.carryM;
+  if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
+  // (a truck unloading near hands over; and one squad of a group at a time: a trench is never emptied at once)
+  const g = u.order6.groupId;
+  return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (t) => t.hp > 0 && ((isSupplyTruck(t.def) && t.cargo >= 2 && t.truckState === 'unload') || (t !== u && t.rearming && t.order6?.groupId === g))) === null;
+}
+
 export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void, commander: boolean): boolean {
-  if (!drawsAmmo(u) || commander || u.fortId !== null || u.opRole === 'garrison') {
+  // (units in works draw where they stand. 6.0, a member of a battle group (order6): unless it cannot fire one round
+  // and nothing hands over where it stands: then it goes to rearm like any other and its place sends it back. A squad
+  // in a trench at the far edge of an objective stood at 0 % for good, the nearest truck 289 m off: lab supply-arm-advance.)
+  if (!drawsAmmo(u) || commander || (u.fortId !== null && !stranded(world, u))) {
     u.rearming = false;
     return false;
   }
   const l = logisticsRules(world);
   if (!u.rearming) {
+    if (fetchRockets(world, u, moveTo, stop)) return true; // 6.0 stage E: a launcher squad out of rockets, in reserve, a town near (rocketTeam.ts)
     if (world.time < u.rearmAt) return false;
     // 3.0: a unit that cannot fire one round of its main weapon is empty, whatever rearm_below says
     // (a heavy tank's shell costs more than rearm_below: it sat at 0.09 forever, unable to fire).
@@ -374,9 +431,12 @@ export function rearmDuty(world: World, u: Unit, moveTo: (w: World, u: Unit, d: 
     return false;
   }
   const need = (l.rearm_until - u.ammo) * u.def.supplyDemand;
-  let place = nearestStock(world, u.owner, u.pos, need, l.stock_seek_radius_m);
+  let place = nearestStock(world, u.owner, u.pos, need, l.stock_seek_radius_m, (p) => sameGround(world, u.owner, u.pos, p.pos)); // 6.0 stage D (B2): not a stock beyond the ring
   const atStock = place !== null && dist(u.pos, place.pos) <= drawRadius(world, place) * 1.3;
-  const truck = atStock ? null : truckNear(world, u, l.truck_seek_radius_m, place !== null);
+  const realTruck = atStock ? null : truckNear(world, u, l.truck_seek_radius_m, place !== null);
+  // 6.0 stage D: a forward dump (supplyDumps.ts) is a standing hand-over point; the nearer of it and a truck is taken.
+  const dump = atStock ? null : dumpNear(world, u.owner, u.pos, l.truck_seek_radius_m, Math.min(need, 1));
+  const truck: { readonly pos: V2 } | null = dump && (!realTruck || dist(u.pos, dump.pos) < dist(u.pos, realTruck.pos)) ? dump : realTruck;
   // A top-up (started above empty) is only worth a short walk to a truck, never a trip to a far stock.
   if (!truck && TOPPING.has(u)) {
     TOPPING.delete(u);
@@ -424,9 +484,9 @@ function rearmAtStock(world: World, u: Unit, place: Place, moveTo: (w: World, u:
   }
   // Re-route only when idle or heading elsewhere (spreadPoint is a ~300 m query).
   if (u.path.length > 0 && u.dest && inBand(u.dest)) return;
-  const f = world.factions[u.owner];
-  const front = f?.fronts.find((s) => s.id === u.frontId);
-  const toward = front ? front.front : u.pos;
+  // (toward the ground its group stands on: it goes back that way)
+  const g = u.order6?.area;
+  const toward = g ? { x: (g.a.x + g.b.x) / 2, z: (g.a.z + g.b.z) / 2 } : u.pos;
   const a = dist(toward, place.pos) > 1 ? headingTo(place.pos, toward) : 0;
   const stand = { x: place.pos.x + Math.cos(a) * r * REARM_STAND.standShare, z: place.pos.z + Math.sin(a) * r * REARM_STAND.standShare };
   moveTo(world, u, spreadPoint(world, u, stand, a));

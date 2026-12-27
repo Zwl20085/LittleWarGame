@@ -11,6 +11,7 @@ import type { World } from './world';
 import { isMotorized } from './upgradestats';
 import { railLineBroken } from './bridgeLedger';
 import { marchClock } from './moveScale';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 3.0 railways (V30_SPEC §10). Lines link stations at settlements (railgen.ts). A line runs trains
@@ -228,7 +229,7 @@ export function railLeg(world: World, u: Unit, dest: V2): RailLeg {
   const r = railRules(world);
   if (!r || u.fixed || u.fortId !== null) return null;
   // Supply moves by rail as stock (stockTransfer); trucks only ride when the rules say so (lab: they lost time waiting).
-  if (u.def.id === 'supply_truck' && !r.trucks_ride) return null;
+  if (isSupplyTruck(u.def) && !r.trucks_ride) return null;
   const d = dist(u.pos, dest);
   if (d < r.min_trip_m) return null;
   const last = decided.get(u);

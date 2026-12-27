@@ -1,11 +1,11 @@
-import { frontOrderShape, ORDER_COLOR, ZONE_COLOR } from '../render/orderLines';
+import { ZONE_COLOR } from '../render/orderLines';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
 import { observationRadius } from '../sim/capitalDefence';
 import type { GameContext } from './context';
 import { h, setText } from './dom';
 import { t } from './i18n';
-import { frontLabel } from './labels';
+import { minimapOrders } from './minimapOrders';
 
 /** Bottom-right: minimap and layer toggles. */
 export class MinimapPanel {
@@ -61,7 +61,10 @@ export class MinimapPanel {
         else if (gr === Ground.Road) { r = 220; gg = 205; b = 165; }
         else if (gr === Ground.Town) { r = 175; gg = 165; b = 150; }
         else if (gr === Ground.Mud) { r = 140; gg = 120; b = 90; }
-        const shade = 0.75 + Math.min(0.4, hgt / 160);
+        // 6.0 rivers read on the map: deep water dark, a fordable stretch pale (sim riverProfile.ts).
+        else if (gr === Ground.Water) { r = 78; gg = 112; b = 142; }
+        else if (gr === Ground.Ford) { r = 172; gg = 200; b = 196; }
+        const shade = gr === Ground.Water || gr === Ground.Ford ? 1 : 0.75 + Math.min(0.4, hgt / 160);
         const k = (j * this.base.width + i) * 4;
         img.data[k] = r * shade;
         img.data[k + 1] = gg * shade;
@@ -109,62 +112,37 @@ export class MinimapPanel {
     g.restore();
   }
 
+  /** An order's way: a coloured line on a dark one, so that it reads on every ground; an arrow has a head at its end. */
+  private drawPath(g: CanvasRenderingContext2D, pts: readonly { x: number; z: number }[], color: string, arrow: boolean): void {
+    const k = this.scale;
+    const p = pts.map((q) => ({ x: q.x * k, y: q.z * k }));
+    const e = p[p.length - 1];
+    // (the head's direction is that of the last few pixels of the way, not of a last short leg)
+    let i = p.length - 2;
+    while (i > 0 && Math.hypot(e.x - p[i].x, e.y - p[i].y) < 6) i--;
+    const a = Math.atan2(e.y - p[i].y, e.x - p[i].x);
+    for (const [style, width] of [['#1f231e', arrow ? 4 : 3], [color, arrow ? 2.2 : 1.4]] as const) {
+      g.strokeStyle = style;
+      g.lineWidth = width;
+      g.beginPath();
+      p.forEach((q, n) => (n === 0 ? g.moveTo(q.x, q.y) : g.lineTo(q.x, q.y)));
+      if (arrow) for (const s of [2.5, -2.5]) { g.moveTo(e.x, e.y); g.lineTo(e.x + Math.cos(a + s) * 6, e.y + Math.sin(a + s) * 6); }
+      g.stroke();
+    }
+  }
+
   /** Standing supreme-HQ orders (the player's; every faction's, thin, when spectating) + front names. */
   private drawOrders(g: CanvasRenderingContext2D): void {
     const w = this.ctx.match.world;
-    const k = this.scale;
     const spect = this.ctx.spectator;
     g.save();
     g.lineCap = 'round';
     for (const f of w.factions) {
       if ((!spect && f.id !== this.ctx.playerId) || !f.alive) continue;
       for (const z of f.zones ?? []) this.drawZone(g, z.a, z.b, z.cancelled);
-      for (const s of f.fronts) {
-        const sh = frontOrderShape(w, f, s);
-        const col = ORDER_COLOR[s.order.kind];
-        if (sh) {
-          g.setLineDash(s.order.kind === 'fallBack' ? [3, 2] : []);
-          const strokeSeg = (a: { x: number; z: number }, b: { x: number; z: number }, width: number): void => {
-            g.beginPath();
-            g.moveTo(a.x * k, a.z * k);
-            g.lineTo(b.x * k, b.z * k);
-            g.strokeStyle = '#1f231e';
-            g.lineWidth = width + 1.6;
-            g.stroke();
-            g.strokeStyle = col;
-            g.lineWidth = width;
-            g.stroke();
-          };
-          const lw = spect ? 1.5 : 2.5;
-          if (sh.line) strokeSeg(sh.line.a, sh.line.b, lw);
-          if (sh.arrow) {
-            strokeSeg(sh.arrow.from, sh.arrow.to, lw * 0.7);
-            const { from, to } = sh.arrow;
-            const ang = Math.atan2(to.z - from.z, to.x - from.x);
-            g.setLineDash([]);
-            g.fillStyle = col;
-            g.beginPath();
-            g.moveTo(to.x * k + Math.cos(ang) * 4, to.z * k + Math.sin(ang) * 4);
-            g.lineTo(to.x * k + Math.cos(ang + 2.4) * 5, to.z * k + Math.sin(ang + 2.4) * 5);
-            g.lineTo(to.x * k + Math.cos(ang - 2.4) * 5, to.z * k + Math.sin(ang - 2.4) * 5);
-            g.closePath();
-            g.fill();
-          }
-        }
-        if (spect) continue;
-        // Front name at its line (or battle line), stamped small.
-        const at = sh ? sh.anchor : s.front;
-        const name = frontLabel(w, f.id, s.id);
-        g.setLineDash([]);
-        g.font = '600 9px "Oswald", "Microsoft YaHei", sans-serif';
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.lineWidth = 2.5;
-        g.strokeStyle = 'rgba(31, 35, 30, 0.85)';
-        g.strokeText(name, at.x * k, at.z * k - 7);
-        g.fillStyle = s.id === f.mainFront ? '#e3c27a' : '#f4ecd9';
-        g.fillText(name, at.x * k, at.z * k - 7);
-      }
+      const o = minimapOrders(f);
+      for (const l of o.lines) this.drawPath(g, l, ZONE_COLOR, false);
+      for (const r of o.arrows) this.drawPath(g, r.points, r.mine ? '#ffd76a' : f.color, true);
     }
     g.restore();
   }
@@ -310,7 +288,7 @@ export class MinimapPanel {
     const fog = w.config.infoMode === 'fog' && !this.ctx.spectator;
     for (const f of w.factions) {
       g.fillStyle = f.color;
-      const checkVis = fog && f.id !== this.ctx.playerId;
+      const checkVis = fog && f.id !== this.ctx.playerId && !w.sharesSight(this.ctx.playerId, f.id); // (allies tell where they are)
       const vis = checkVis ? w.visibleTo[this.ctx.playerId] : null;
       for (const u of w.unitsOf(f.id)) {
         if (u.hp <= 0 || u.rail?.stage === 'aboard') continue;
@@ -321,6 +299,7 @@ export class MinimapPanel {
     }
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
+    if (this.ctx.renderer.layers.supply) this.drawSupply(g);
     const corners = this.ctx.renderer.rig.viewCorners();
     if (corners.length === 4) {
       g.strokeStyle = '#f4ecd9';
@@ -336,7 +315,37 @@ export class MinimapPanel {
       l.el.setAttribute('aria-pressed', String(on));
     }
   }
+
+  /** 6.0 stage D: feed routes by state (wider with more trucks out), forward dumps and pocket outlines (sim/supplyView.ts). */
+  private drawSupply(g: CanvasRenderingContext2D): void {
+    const sv = this.ctx.match.supplyViews?.[this.ctx.playerId];
+    if (!sv) return;
+    const k = this.scale;
+    for (const r of sv.routes) {
+      if (r.pts.length < 2) continue;
+      g.strokeStyle = SUPPLY_MINI[r.state];
+      g.lineWidth = 1 + Math.min(2, 0.3 * r.flow);
+      g.setLineDash(r.state === 0 ? [] : [3, 2]);
+      g.beginPath();
+      r.pts.forEach((p, n) => (n === 0 ? g.moveTo(p.x * k, p.z * k) : g.lineTo(p.x * k, p.z * k)));
+      g.stroke();
+    }
+    for (const p of sv.pockets) {
+      g.strokeStyle = p.own ? SUPPLY_MINI[2] : SUPPLY_MINI[0];
+      g.lineWidth = 1.5;
+      g.setLineDash(p.sealed ? [] : [2, 2]);
+      g.beginPath();
+      for (let n = 0; n + 3 < p.edges.length; n += 4) { g.moveTo(p.edges[n] * k, p.edges[n + 1] * k); g.lineTo(p.edges[n + 2] * k, p.edges[n + 3] * k); }
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.fillStyle = '#e0c070';
+    for (const d of sv.dumps) g.fillRect(d.at.x * k - 1.5, d.at.z * k - 1.5, 3, 3);
+  }
 }
+
+/** 6.0 stage D: the supply overlay's inks on the minimap (as render/selectionOverlays.ts). */
+const SUPPLY_MINI = ['#7fbf6a', '#e0a040', '#c8463c'] as const;
 
 /** '#rrggbb' (or '#rgb') → [r, g, b]; anything else → mid grey. */
 function hexRgb(hex: string): [number, number, number] {

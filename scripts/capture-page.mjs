@@ -16,14 +16,14 @@ const wanted = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--l
 const SHOTS = {
   // Title screen over its live background battle.
   hero: { url: '/', warmMs: 26000, recordMs: 9000, setup: null },
-  // In-game HUD around a contested town: high-command card, group cards, event log.
+  // In-game HUD around a contested town: high-command card, battle groups, event log.
   hud: {
     url: '/?quick&map=gen&seed=42', warmMs: 9000, recordMs: 10000,
     setup: `(async () => {
       const g = window.__game; await g.fastForward(420, 300000);
       const W = g.match.world; const f = W.factions[g.ctx.playerId];
-      const d = f.command.directives.find((x) => x.kind === 'defend') ?? f.command.directives[0];
-      const p = d ? d.pos : W.hqPos(f.id);
+      const d = f.groups?.list.find((x) => x.state === 'engaged') ?? f.groups?.list[0];
+      const p = d ? d.centre : W.hqPos(f.id);
       g.ctx.renderer.rig.lookAt(p.x, p.z); g.ctx.renderer.rig.setZoom(1.6); g.ctx.renderer.rig.setElevation(42);
       g.ctx.speed = 2;
     })()`,

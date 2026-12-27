@@ -40,13 +40,14 @@ export function settingsFields(onLang?: () => void): HTMLElement {
       h('span', {}, t('set.checkUpdates'))),
     checkField('set.dayCycle', 'dayCycle'),
     checkField('set.depthBlur', 'depthOfField'),
+    checkField('set.ao', 'ambientOcclusion'),
     checkField('set.countersMid', 'unitCountersMid'),
     autoDownloadField(),
   );
 }
 
 /** One on/off setting, applied live. */
-function checkField(label: string, key: 'dayCycle' | 'depthOfField' | 'unitCountersMid'): HTMLElement {
+function checkField(label: string, key: 'dayCycle' | 'depthOfField' | 'unitCountersMid' | 'ambientOcclusion'): HTMLElement {
   return h('label', { class: 'field check' },
     h('input', { type: 'checkbox', checked: settings()[key], onchange: (e: Event) => updateSettings({ [key]: (e.target as HTMLInputElement).checked }) }),
     h('span', {}, t(label)));

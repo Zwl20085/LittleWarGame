@@ -50,10 +50,15 @@ export const RAIL_SITE = { stepM: 2, padM: 5, minRunM: 6, deckAboveWaterM: 1.2, 
 export const BRIDGE_HP = {
   hpBase: { road: 1800, rail: 2400 } as Readonly<Record<BridgeKind, number>>,
   hpPerM: { road: 40, rail: 50 } as Readonly<Record<BridgeKind, number>>,
+  /**
+   * 6.0: metres of span that count. A bridge falls when one span is cut, so the long bridges of the wide rivers
+   * (60-140 m) are no harder to drop than a 45 m one; shorter ones (the hand maps, pre-6.0 saves) are as before.
+   */
+  lenCapM: 45,
 } as const;
 
 export function bridgeMaxHp(kind: BridgeKind, length: number): number {
-  return BRIDGE_HP.hpBase[kind] + BRIDGE_HP.hpPerM[kind] * length;
+  return BRIDGE_HP.hpBase[kind] + BRIDGE_HP.hpPerM[kind] * Math.min(length, BRIDGE_HP.lenCapM);
 }
 
 /** River channel cell: water, ford, or road over the channel (causeway / pontoon). */

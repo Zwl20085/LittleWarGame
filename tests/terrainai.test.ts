@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { scaleRules } from '../src/sim/scale';
 import { createMatch } from '../src/sim/sim';
-import { crossings, defensivePosition, lineSlot } from '../src/sim/terrainai';
-import { Ground } from '../src/sim/terrain';
+import { crossings } from '../src/sim/terrainai';
 
 const data = loadGameData();
 
@@ -24,17 +23,5 @@ describe('terrain analysis', () => {
     const c = crossings(w);
     expect(c.some((x) => x.kind === 'bridge')).toBe(true);
     expect(c.some((x) => x.kind === 'ford')).toBe(true);
-  });
-  it('defends behind the river when the threat is across it', () => {
-    // West river runs near x≈522; we hold west of it facing an enemy to the east.
-    const dp = defensivePosition(w, { x: 470, z: 400 }, { x: 760, z: 400 }, 160);
-    expect(dp.pos.x).toBeLessThan(522);
-    expect(w.terrain.groundAt(dp.pos.x, dp.pos.z)).not.toBe(Ground.Water);
-  });
-  it('battle-line slots are spread across the facing direction', () => {
-    const pts = Array.from({ length: 20 }, (_, i) => lineSlot({ x: 0, z: 0 }, 0, i, 20, 0));
-    const zs = pts.map((p) => p.z);
-    expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(100);
-    expect(new Set(pts.map((p) => `${p.x},${p.z}`)).size).toBe(20);
   });
 });

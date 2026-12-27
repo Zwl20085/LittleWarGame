@@ -1,0 +1,33 @@
+[
+  {"id": "plate-gun-heavy-front", "mode": "range", "range": 150, "durationS": 240, "note": "stage E plates: 1 AT gun shoots at a heavy tank's front, 150 m (the tank stays put)", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "plate-gun-heavy-side", "mode": "range", "range": 150, "durationS": 240, "note": "the same, the tank side on", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "plate-gun-heavy-rear", "mode": "range", "range": 150, "durationS": 240, "note": "the same, the tank tail on", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 180}},
+  {"id": "plate-medium-heavy-front", "mode": "range", "range": 200, "durationS": 240, "note": "1 medium tank shoots at a heavy tank's front, 200 m", "a": {"units": {"medium_tank": 1}}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "plate-medium-heavy-side", "mode": "range", "range": 200, "durationS": 240, "note": "the same, side on", "a": {"units": {"medium_tank": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "plate-medium-heavy-rear", "mode": "range", "range": 200, "durationS": 240, "note": "the same, tail on", "a": {"units": {"medium_tank": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 180}},
+  {"id": "plate-medium-heavy-side-near", "mode": "range", "range": 80, "durationS": 240, "note": "medium tank on a heavy tank's side at 80 m", "a": {"units": {"medium_tank": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "plate-rifle-light-rear", "mode": "range", "range": 60, "durationS": 30, "note": "small arms never: 3 rifle squads and an MG behind a light tank, 60 m", "expect": {"winA": [0, 0], "lostB": [0, 0]}, "a": {"units": {"infantry": 3, "mg": 1}}, "b": {"units": {"light_tank": 1}, "facing": 180}},
+
+  {"id": "gun-heavy-front-60", "mode": "range", "range": 60, "durationS": 240, "note": "towed gun against a vehicle head-on at three ranges: 1 AT gun, a heavy tank's front, 60 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "gun-heavy-front-120", "mode": "range", "range": 120, "durationS": 240, "note": "the same at 120 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "gun-heavy-front-190", "expect": {"winA": [0, 0.3]}, "mode": "range", "range": 190, "durationS": 240, "note": "the same at 190 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "gun-heavy-flank-60", "mode": "range", "range": 60, "durationS": 240, "note": "towed gun on a heavy tank's flank, 60 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "gun-heavy-flank-120", "mode": "range", "range": 120, "durationS": 240, "note": "the same at 120 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "gun-heavy-flank-190", "expect": {"winA": [0.9, 1]}, "mode": "range", "range": 190, "durationS": 240, "note": "the same at 190 m", "a": {"units": {"at_gun": 1}}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "gun-medium-front-190", "expect": {"winA": [0.9, 1]}, "mode": "range", "range": 190, "durationS": 240, "note": "1 AT gun, a medium tank's front, 190 m (the gun must stay effective here)", "a": {"units": {"at_gun": 1}}, "b": {"units": {"medium_tank": 1}}},
+
+  {"id": "heavy-v-guns-headon", "range": 140, "note": "live fight: 1 heavy tank against 3 AT guns set up in a trench, head-on, 140 m, both hold", "a": {"units": {"heavy_tank": 1}, "posture": "hold"}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
+  {"id": "heavy-v-guns-flank", "range": 140, "note": "the same, the tank side on to the guns at the start (it turns by its pivot rate)", "a": {"units": {"heavy_tank": 1}, "posture": "hold", "facing": 90}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
+
+  {"id": "duel-medium-heavy-headon", "range": 150, "note": "live duel: 1 medium tank and 1 heavy tank, head-on, 150 m, both hold", "a": {"units": {"medium_tank": 1}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "duel-medium-heavy-flank", "range": 150, "note": "the same, the heavy tank side on at the start (it turns by its pivot rate)", "a": {"units": {"medium_tank": 1}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}, "facing": 90}},
+  {"id": "medium2-v-heavy-headon", "range": 150, "note": "2 medium tanks and 1 heavy tank, head-on, 150 m, both hold", "a": {"units": {"medium_tank": 2}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "medium2-v-heavy-flank", "range": 150, "note": "the same, one medium tank 110 degrees round the heavy tank's flank", "a": {"units": {"medium_tank": 2}, "posture": "hold", "flankN": 1, "flankDeg": 110}, "b": {"units": {"heavy_tank": 1}}},
+
+  {"id": "drill-frontal", "range": 150, "durationS": 180, "note": "platoon drill, baseline: 4 medium tanks in line against 1 holding heavy tank, 150 m", "a": {"units": {"medium_tank": 4}, "posture": "hold"}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "drill-flank", "range": 150, "durationS": 180, "note": "platoon drill: 1 medium tank pins from the front, 3 stand 110 degrees round the flank", "a": {"units": {"medium_tank": 4}, "posture": "hold", "flankN": 3, "flankDeg": 110}, "b": {"units": {"heavy_tank": 1}}},
+  {"id": "drill-rear", "range": 150, "durationS": 180, "note": "platoon drill: 1 pins, 3 stand 150 degrees round (the rear quarter)", "a": {"units": {"medium_tank": 4}, "posture": "hold", "flankN": 3, "flankDeg": 150}, "b": {"units": {"heavy_tank": 1}}},
+
+  {"id": "wait-headon", "range": 260, "note": "wait for a side shot? 1 heavy tank attacks 3 AT guns set up in a trench from 260 m (run with --ab ARMOUR_FACING_AB.waitSide=on)", "a": {"units": {"heavy_tank": 1}}, "b": {"units": {"at_gun": 3}, "cover": "trench", "ready": true}},
+  {"id": "wait-oblique", "range": 190, "note": "the same question: 2 heavy tanks attack 4 rifle squads in a trench, 2 AT guns stand set up 70 degrees off the tanks' way", "a": {"units": {"heavy_tank": 2}}, "b": {"units": {"infantry": 4, "at_gun": 2}, "cover": "trench", "ready": true, "flankN": 2, "flankDeg": 70}}
+]

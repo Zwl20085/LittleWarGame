@@ -1,0 +1,8 @@
+[
+  {"id": "tanks-v-rifle-open", "note": "3 medium tanks attack 6 rifle squads in the open", "a": {"units": {"medium_tank": 3}}, "b": {"units": {"infantry": 6}}},
+  {"id": "tanks-v-rifle-trench", "note": "3 medium tanks attack 6 rifle squads in a trench", "a": {"units": {"medium_tank": 3}}, "b": {"units": {"infantry": 6}, "cover": "trench"}},
+  {"id": "tanks-v-at-trench", "note": "3 medium tanks attack 4 rifle squads and 2 AT guns in a trench", "range": 260, "a": {"units": {"medium_tank": 3}}, "b": {"units": {"infantry": 4, "at_gun": 2}, "cover": "trench"}},
+  {"id": "light-v-medium", "note": "equal money: light tanks meet medium tanks", "range": 300, "a": {"budget": 1100, "mix": {"light_tank": 1}}, "b": {"budget": 1100, "mix": {"medium_tank": 1}, "posture": "attack"}},
+  {"id": "light-v-heavy", "note": "equal money: light tanks meet heavy tanks", "range": 300, "a": {"budget": 1100, "mix": {"light_tank": 1}}, "b": {"budget": 1100, "mix": {"heavy_tank": 1}, "posture": "attack"}},
+  {"id": "medium-v-heavy", "note": "equal money: medium tanks meet heavy tanks", "range": 300, "a": {"budget": 1100, "mix": {"medium_tank": 1}}, "b": {"budget": 1100, "mix": {"heavy_tank": 1}, "posture": "attack"}}
+]

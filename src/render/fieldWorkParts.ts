@@ -71,17 +71,30 @@ function pennantGeo(): THREE.BufferGeometry {
   return b.build();
 }
 
+/** Unit block, base at y = 0, its top drawn in a little; white (the instance colour is its tone). */
+function slabGeo(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) p.setZ(i, p.getZ(i) * 0.72);
+  g.computeVertexNormals();
+  const b = new GeoBuilder().add(g, new THREE.Matrix4(), new THREE.Color(1, 1, 1));
+  g.dispose();
+  return b.build();
+}
+
 export interface FieldWorkParts {
   readonly bag: THREE.BufferGeometry;
   readonly post: THREE.BufferGeometry;
   readonly wire: THREE.BufferGeometry;
   readonly crate: THREE.BufferGeometry;
   readonly pennant: THREE.BufferGeometry;
+  /** 5.2: a unit block, tinted per instance (concrete parapet, log shelter roof, obstacle teeth). */
+  readonly slab: THREE.BufferGeometry;
 }
 
 let parts: FieldWorkParts | null = null;
 
 export function fieldWorkParts(): FieldWorkParts {
-  parts ??= { bag: bagGeo(), post: postGeo(), wire: wireGeo(), crate: crateGeo(), pennant: pennantGeo() };
+  parts ??= { bag: bagGeo(), post: postGeo(), wire: wireGeo(), crate: crateGeo(), pennant: pennantGeo(), slab: slabGeo() };
   return parts;
 }

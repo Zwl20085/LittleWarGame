@@ -118,7 +118,6 @@ function runCross(t: Task): CrossResult {
   runFor(m, 20);
   plan = farthestStation(m, fid, true) ?? plan;
   if (process.env.XDBG) console.log('PLAN', fid, plan.stations.join('>'), w.time, w.transport!.lines.map((l) => l.owner).join(','));
-  const f = w.factions[fid];
   const exit = w.cityOf(fid).exit;
   const force: Unit[] = [];
   let k = 0;
@@ -126,7 +125,7 @@ function runCross(t: Task): CrossResult {
     for (let i = 0; i < n; i++, k++) {
       const p = { x: exit.x + ((k % 5) - 2) * 14, z: exit.z + (Math.floor(k / 5) - 2) * 14 };
       const def = w.data.units.get(id)!;
-      const u = w.spawnUnit(fid, id, w.nav(def.kind === 'vehicle', def.maxSlopeDeg).nearestPassable(p, 60) ?? exit, f.mainFront);
+      const u = w.spawnUnit(fid, id, w.nav(def.kind === 'vehicle', def.maxSlopeDeg).nearestPassable(p, 60) ?? exit);
       u.ammo = 1;
       u.behavior = 'advance';
       force.push(u);

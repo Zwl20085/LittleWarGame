@@ -1,3 +1,5 @@
+import { inflateSync } from 'node:zlib';
+import ground from './firefightGround.json';
 import type { GameData } from '../../src/data/types';
 import { createMatch, updateVisibility } from '../../src/sim/sim';
 import { thinkUnit } from '../../src/sim/behavior';
@@ -6,41 +8,81 @@ import type { FrontInfo } from '../../src/sim/frontai';
 import { updateMorale } from '../../src/sim/morale';
 import { updateHeight, updateMovement } from '../../src/sim/movement';
 import { serviceRoutes } from '../../src/sim/routeQueue';
-import { Ground } from '../../src/sim/terrain';
-import type { Fort, Front, Unit } from '../../src/sim/types';
+import { type Building, Ground } from '../../src/sim/terrain';
+import type { Fort, Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
 
 /**
  * Scripted firefights on a bare field (5.1 engagement round; tests and probes): the unit executor, movement,
- * morale and weapons of sim.step run as in a match, without the front planner, economy or supply, so the
- * postures and slots a test writes stay as written.
+ * morale and weapons of sim.step run as in a match, without the force plan, economy or supply, so the
+ * orders a test writes stay as written.
  */
 export interface Field { readonly world: World; readonly c: V2; readonly shots: Shot[] }
 export interface Shot { readonly t: number; readonly u: Unit; readonly moving: boolean; readonly target: Unit | null }
 
-/** Half length (attack axis) and half width of the bare field, and its largest height difference (m). */
-const HALF = 120;
-const HALF_Z = 60;
-const RELIEF = 10;
+/**
+ * The ground of the fights (firefightGround.json): folds, woods, a stream and the houses of the villages round two bare fields, taken from the generated
+ * maps of seeds 7 and 11 as they were before the capitals got four ring roads. A firefight is tuned to its ground, and where a map
+ * has flat open country is a matter of the map generator, so the fight brings its own: heights (2 cm steps, from the field's middle) and
+ * ground kinds of `nx` x `nz` cells, laid with their corner `ox`, `oz` cells from the middle; houses as x, z (m from the middle), w, d, h, rot, kind.
+ * `above` is how far the middle lies above the mean of the country round it: sight and optics from a height hang on it.
+ * `fx`, `fz`: where in its cell the middle lies.
+ */
+interface Patch { readonly nx: number; readonly nz: number; readonly ox: number; readonly oz: number; readonly fx: number; readonly fz: number; readonly above: number; readonly heights: string; readonly ground: string; readonly houses: readonly (readonly (string | number)[])[] }
+const GROUND: Readonly<Record<string, Patch>> = ground;
+/** How far the patch eases into the country round it (m), and how far it lies from both headquarters (vision 900 m). */
+const EASE_M = 60;
+const FROM_HQ_M = 1000;
 
-function bare(world: World, c: V2): boolean {
+/** Mean height of the country 300 - 900 m round `c`. */
+function countryM(world: World, c: V2): number {
   const t = world.terrain;
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (let x = -HALF; x <= HALF; x += 10) for (let z = -HALF_Z; z <= HALF_Z; z += 10) {
-    const p = { x: c.x + x, z: c.z + z };
-    if (!t.inBounds(p.x, p.z) || t.groundAt(p.x, p.z) !== Ground.Open || t.coverAt(p.x, p.z) !== 0) return false;
-    const h = t.heightAt(p.x, p.z);
-    lo = Math.min(lo, h);
-    hi = Math.max(hi, h);
+  let sum = 0;
+  let n = 0;
+  for (let r = 300; r <= 900; r += 150) for (let k = 0; k < 16; k++) {
+    const p = { x: c.x + Math.cos((k * Math.PI) / 8) * r, z: c.z + Math.sin((k * Math.PI) / 8) * r };
+    if (!t.inBounds(p.x, p.z)) continue;
+    sum += t.heightAt(p.x, p.z);
+    n++;
   }
-  return hi - lo < RELIEF;
+  return sum / Math.max(1, n);
 }
 
-function findBare(world: World): V2 | null {
-  for (let x = HALF + 20; x < world.terrain.width - HALF; x += 25) {
-    for (let z = HALF_Z + 20; z < world.terrain.depth - HALF_Z; z += 25) if (bare(world, { x, z })) return { x, z };
+/** Lay the ground of `mapSeed` (7 where there is none) on country without houses; the field's middle. Null: no room on this map. */
+function layField(world: World, mapSeed: number): V2 | null {
+  const t = world.terrain;
+  const g = GROUND[mapSeed] ?? GROUND[7];
+  const heights = new Int16Array(new Uint8Array(inflateSync(Buffer.from(g.heights, 'base64'))).buffer);
+  const kinds = inflateSync(Buffer.from(g.ground, 'base64')).toString('latin1');
+  const free = (i: number, j: number): boolean => {
+    const c = { x: i * t.cell, z: j * t.cell };
+    if (world.factions.some((f) => Math.hypot(world.hqPos(f.id).x - c.x, world.hqPos(f.id).z - c.z) < FROM_HQ_M)) return false;
+    const x0 = (i + g.ox) * t.cell;
+    const z0 = (j + g.oz) * t.cell;
+    return !t.buildings.some((b) => b.x > x0 - 15 && b.z > z0 - 15 && b.x < x0 + g.nx * t.cell + 15 && b.z < z0 + g.nz * t.cell + 15);
+  };
+  for (let i = 2 - g.ox; i + g.ox + g.nx < t.nx - 2; i += 4) for (let j = 2 - g.oz; j + g.oz + g.nz < t.nz - 2; j += 4) {
+    if (!free(i, j)) continue;
+    const h0 = countryM(world, { x: i * t.cell, z: j * t.cell }) + g.above;
+    const ease = Math.ceil(EASE_M / t.cell);
+    for (let b = -ease; b < g.nz + ease; b++) for (let a = -ease; a < g.nx + ease; a++) {
+      const x = i + g.ox + a;
+      const z = j + g.oz + b;
+      if (x < 0 || z < 0 || x >= t.nx || z >= t.nz) continue;
+      const pa = Math.max(0, Math.min(g.nx - 1, a));
+      const pb = Math.max(0, Math.min(g.nz - 1, b));
+      const out = Math.max(Math.abs(a - pa), Math.abs(b - pb)) / ease;
+      const k = z * t.nx + x;
+      t.heights[k] = (h0 + heights[pb * g.nx + pa] / 50) * (1 - out) + t.heights[k] * out;
+      if (out === 0) t.ground[k] = Number(kinds[b * g.nx + a]) as Ground;
+    }
+    const far = { x: (g.nx + ease) * t.cell, z: (g.nz + ease) * t.cell };
+    const c = { x: (i + g.fx) * t.cell, z: (j + g.fz) * t.cell };
+    for (const [x, z, w, d, h, rot, kind] of g.houses) t.buildings.push({ x: c.x + Number(x), z: c.z + Number(z), w: Number(w), d: Number(d), h: Number(h), rot: Number(rot), kind: kind as Building['kind'] });
+    (t as unknown as { rasterizeBuildings(): void }).rasterizeBuildings();
+    world.onTerrainChanged?.({ x: c.x - far.x, z: c.z - far.z }, { x: c.x + far.x, z: c.z + far.z });
+    return c;
   }
   return null;
 }
@@ -50,8 +92,8 @@ export function openField(data: GameData, mapSeed = 7): Field {
   const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: mapSeed, difficulty: 'normal', playerSlot: 0, armyScale: 1, mapSize: 'medium' });
   const world = m.world;
   world.tick = 20 * 200;
-  const c = findBare(world);
-  if (!c) throw new Error(`no bare field on map seed ${mapSeed}`);
+  const c = layField(world, mapSeed);
+  if (!c) throw new Error(`no room for the field on map seed ${mapSeed}`);
   world.frontInfo = world.factions.map(() => ({ cells: [], enemyDist: new Float32Array([100]), nx: 1, nz: 1, cell: 1e6 }) as unknown as FrontInfo);
   const shots: Shot[] = [];
   const emit = world.emit.bind(world);
@@ -81,23 +123,31 @@ export function clear(f: Field): void {
 /** Point of the field: `x` m along the attack axis, `z` m across, from its centre. */
 export const at = (f: Field, x: number, z = 0): V2 => ({ x: f.c.x + x, z: f.c.z + z });
 
-/** Side `owner`'s first front gets this posture and objective (an AI attack order: not binding). */
-export function setFront(f: Field, owner: number, over: Partial<Front>): Front {
-  const s = f.world.factions[owner].fronts[0];
-  Object.assign(s, { posture: 'hold', mode: 'hold', op: 'frontal', opPhase: '', targetCity: null, targetObjective: null, crossing: null, advancing: false }, over);
-  if (over.targetPos) s.front = { ...over.targetPos };
-  return s;
+/** What a side does in the fight: `take` ground (its squads assault) or `hold` it. Squads put down later carry it as their group's order. */
+export interface Side { purpose: 'take' | 'hold'; facing: number }
+const SIDES = new WeakMap<World, Record<number, Side>>();
+const sideOf = (f: Field, owner: number): Side => {
+  const all = SIDES.get(f.world) ?? SIDES.set(f.world, {}).get(f.world)!;
+  return (all[owner] ??= { purpose: 'hold', facing: owner === 0 ? 0 : Math.PI });
+};
+export function setSide(f: Field, owner: number, purpose: Side['purpose']): void {
+  sideOf(f, owner).purpose = purpose;
+}
+
+/** Depth of a squad's area round its place (m). */
+const AREA_M = 40;
+export function order(f: Field, u: Unit, slot: V2): void {
+  const s = sideOf(f, u.owner);
+  u.order6 = { groupId: 1 + u.owner, role: s.purpose === 'take' ? 'assault' : 'line', purpose: s.purpose, area: { a: { ...slot }, b: { ...slot }, depthM: AREA_M }, facing: s.facing, revision: (u.order6?.revision ?? 0) + 1 };
 }
 
 export function squad(f: Field, owner: number, id: string, p: V2, slot: V2 | null = null): Unit {
-  const s = f.world.factions[owner].fronts[0];
-  const u = f.world.spawnUnit(owner, id, p, s.id);
+  const u = f.world.spawnUnit(owner, id, p);
   u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z;
   u.y = f.world.terrain.heightAt(p.x, p.z);
   u.behavior = 'advance';
-  u.opRole = 'line';
   u.ammo = 1;
-  s.slots[u.id] = slot ?? { ...p };
+  order(f, u, slot ?? p);
   return u;
 }
 

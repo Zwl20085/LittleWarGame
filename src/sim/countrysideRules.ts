@@ -82,12 +82,16 @@ export interface CountrysideRules {
     /** Existing (town) buildings within this of a station point are removed (the station art stands there). */
     readonly stationPruneM: number;
     readonly bridgeM: number;
+    /** … and at least this far beyond the end of its deck, however long it is. */
+    readonly bridgeHeadM: number;
     readonly fordM: number;
     readonly passM: number;
     readonly pointM: number;
     readonly objectiveM: number;
     readonly settlementM: number;
     readonly capitalGlacisM: number;
+    /** Beyond the outer ring road of a capital (capitalRoads.ts). */
+    readonly ringGlacisM: number;
     readonly edgeM: number;
     readonly siteGapM: number;
     /** Between neighbours in a row along a road (ribbons, street villages, suburbs, hamlets). */
@@ -135,7 +139,7 @@ export const COUNTRYSIDE: CountrysideRules = {
   floodM: 35,
   forestMax: 0.35,
   clear: {
-    roadMarginM: 3, roadClearM: 11, forestEdgeM: 6, railM: 11, stationM: 45, stationPruneM: 16, bridgeM: 62, fordM: 60, passM: 20, pointM: 45,
-    objectiveM: 15, settlementM: 6, capitalGlacisM: 130, edgeM: 50, siteGapM: 8, rowGapM: 6, clusterGapM: 3.5, clearingM: 8,
+    roadMarginM: 3, roadClearM: 11, forestEdgeM: 6, railM: 11, stationM: 45, stationPruneM: 16, bridgeM: 62, bridgeHeadM: 40, fordM: 60, passM: 20, pointM: 45,
+    objectiveM: 15, settlementM: 6, capitalGlacisM: 130, ringGlacisM: 90, edgeM: 50, siteGapM: 8, rowGapM: 6, clusterGapM: 3.5, clearingM: 8,
   },
 };

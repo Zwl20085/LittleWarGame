@@ -44,9 +44,9 @@ function rich(w: World): void {
 
 /** An engineer standing on the zone works it to completion. */
 function build(w: World, z: EconZone): void {
-  const u = w.spawnUnit(0, 'engineer', { x: z.pos.x + 2, z: z.pos.z + 2 }, w.factions[0].fronts[0].id);
+  const u = w.spawnUnit(0, 'engineer', { x: z.pos.x + 2, z: z.pos.z + 2 });
   w.spatial.rebuild(w.aliveUnits);
-  assignJob(w, u, z);
+  assignJob(u, z);
   for (let i = 0; i < 2000 && z.progress < 1; i++) {
     u.pos = { x: z.pos.x + 2, z: z.pos.z + 2 };
     expect(zoneStep(w, u, z.id)).toBe(true);
@@ -98,8 +98,11 @@ describe('economic zones', () => {
     const town = w.objectives.find((o) => o.kind === 'town' || o.kind === 'city')!;
     expect(zoneSiteFail(w, f, town.pos)).not.toBeNull();
     const p = siteFor(w);
+    // (a place beside it that would do without the zone: broken ground is refused before the zone is asked)
+    const beside = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + 20 * Math.cos((k * Math.PI) / 4), z: p.z + 20 * Math.sin((k * Math.PI) / 4) })).find((q) => zoneSiteFail(w, f, q) === null)!;
+    expect(beside).toBeDefined();
     startZone(w, f, p);
-    expect(zoneSiteFail(w, f, { x: p.x + 20, z: p.z })).toBe('NEAR_ZONE');
+    expect(zoneSiteFail(w, f, beside)).toBe('NEAR_ZONE');
     expect(zoneSiteFail(w, f, w.hqPos(1))).not.toBeNull();
   });
 
@@ -137,7 +140,7 @@ describe('economic zones', () => {
   it('the AI founds zones (default army scale)', () => {
     const m = setup(data.rules.proposed_defaults.army_scale ?? 10);
     const w = m.world;
-    for (let i = 0; i < 9 * 60 * w.tickHz; i++) {
+    for (let i = 0; i < 9 * 60 * w.tickHz && w.econZones.length === 0; i++) {
       step(m);
       w.fx.length = 0;
     }

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import type { GameData } from '../../src/data/types';
 import type { MatchStats } from '../../src/sim/stats';
 import type { World } from '../../src/sim/world';
-import type { DataText } from './overrides';
+import type { DataText } from './core/overrides';
 import { createProbe, probeSample, probeSecond, slotOccupancy, type ProbeApi, type ProbeData } from './probe';
 
 export interface RunSpec {
@@ -61,7 +61,7 @@ export async function runOne(spec: RunSpec): Promise<RunResult> {
     step(match);
     w.fx.length = 0;
     if (w.tick % w.tickHz !== 0) continue;
-    probeSecond(w, probe, api, owners);
+    probeSecond(w, probe, owners);
     for (const f of w.factions) busy[f.id] += f.alive ? slotOccupancy(w, f, api) : 0;
     busyN++;
     if (w.tick % (SAMPLE_SECONDS * w.tickHz) === 0) {

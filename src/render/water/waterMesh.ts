@@ -1,4 +1,4 @@
-import { FLOW, FORD_CODE, downstreamSign, flowIndex, pierFoamAt, shoreDistance, smoothSurface, type PierSpot, type RiverLine, type WaterGrid } from './waterField';
+import { FLOW, downstreamSign, fordBlend, flowIndex, pierFoamAt, shoreDistance, smoothSurface, type PierSpot, type RiverLine, type WaterGrid } from './waterField';
 
 /**
  * Vertex arrays of the 5.0 river sheet: every cell with water, plus its dry neighbours (they take
@@ -31,6 +31,7 @@ export function buildWaterArrays(g: WaterGrid, heights: ArrayLike<number>, river
   const shore = shoreDistance(wet, nx, nz, cell);
   const signs = rivers.map((r) => downstreamSign(g, S, r));
   const flowAt = flowIndex(rivers, signs);
+  const fordOf = fordBlend(g);
   const vIndex = new Int32Array(nx * nz).fill(-1);
   const pos: number[] = [];
   const flow: number[] = [];
@@ -47,7 +48,7 @@ export function buildWaterArrays(g: WaterGrid, heights: ArrayLike<number>, river
     // Dry vertices (outside the sim river) never show water; their true (negative) depth keeps
     // the shore contour smooth.
     const depth = has(i, j) ? y - heights[k] : Math.min(y - heights[k], -0.4);
-    const ford = g.ground[k] === FORD_CODE ? 1 : 0;
+    const ford = fordOf[k];
     const f = flowAt(x, z);
     let fx = 0.8;
     let fz = 0.6;
@@ -56,7 +57,7 @@ export function buildWaterArrays(g: WaterGrid, heights: ArrayLike<number>, river
       fx = f.dx;
       fz = f.dz;
       const u = Math.min(1, f.d / Math.max(1, f.half));
-      speed = FLOW.speed * (FLOW.bankK + (1 - FLOW.bankK) * (1 - u * u)) * (ford ? FLOW.fordGain : 1);
+      speed = FLOW.speed * (FLOW.bankK + (1 - FLOW.bankK) * (1 - u * u)) * (1 + (FLOW.fordGain - 1) * ford);
     }
     flow.push(fx * speed, fz * speed);
     info.push(depth, ford, shore[k], piers.length ? pierFoamAt(piers, x, z, fx, fz) : 0);

@@ -1,3 +1,5 @@
+import { sameGroup } from './groups/contracts';
+import { mouthStop } from './crossingArbiter';
 import { COLUMN, FORMATION, formationOf } from './formationTable';
 import { moveScale } from './moveScale';
 import { Ground, type Bridge } from './terrain';
@@ -10,18 +12,20 @@ const scratch: Unit[] = [];
 const MAX_COLUMN_GAP = Math.max(...Object.values(FORMATION).map((r) => r.columnGapM));
 
 /** Bridges by coarse cell (perf): every bridge whose crossing reach overlaps the cell. */
-interface BridgeGrid { readonly n: number; readonly cells: Map<number, readonly Bridge[]> }
+interface BridgeGrid { readonly n: number; readonly rev: number; readonly cells: Map<number, readonly Bridge[]> }
 const BRIDGE_CELL_M = 256;
 const bridgeGrids = new WeakMap<readonly Bridge[], BridgeGrid>();
 const NO_BRIDGES: readonly Bridge[] = [];
 const cellKey = (i: number, j: number): number => i * 65536 + j;
 
-/** The grid of `bs` (rebuilt when an engineer pontoon was added). */
-function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
+/** The grid of the terrain's bridges (rebuilt when an engineer pontoon was added or taken away: Terrain.bridgesRev). */
+function bridgeGrid(t: { readonly bridges: readonly Bridge[]; readonly bridgesRev: number }): BridgeGrid {
+  const bs = t.bridges;
   const g = bridgeGrids.get(bs);
-  if (g && g.n === bs.length) return g;
+  if (g && g.n === bs.length && g.rev === t.bridgesRev) return g;
   const cells = new Map<number, Bridge[]>();
   for (const b of bs) {
+    if (b.gone) continue;
     const r = Math.max(COLUMN.crossingM, COLUMN.exitM, COLUMN.mergeM) + b.length / 2;
     for (let i = Math.floor((b.x - r) / BRIDGE_CELL_M); i <= Math.floor((b.x + r) / BRIDGE_CELL_M); i++) {
       for (let j = Math.floor((b.z - r) / BRIDGE_CELL_M); j <= Math.floor((b.z + r) / BRIDGE_CELL_M); j++) {
@@ -32,14 +36,14 @@ function bridgeGrid(bs: readonly Bridge[]): BridgeGrid {
       }
     }
   }
-  const out: BridgeGrid = { n: bs.length, cells };
+  const out: BridgeGrid = { n: bs.length, rev: t.bridgesRev, cells };
   bridgeGrids.set(bs, out);
   return out;
 }
 
 /** Bridges whose crossing reach covers the coarse cell of (x, z). */
 export const bridgesNear = (world: World, x: number, z: number): readonly Bridge[] =>
-  bridgeGrid(world.terrain.bridges).cells.get(cellKey(Math.floor(x / BRIDGE_CELL_M), Math.floor(z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
+  bridgeGrid(world.terrain).cells.get(cellKey(Math.floor(x / BRIDGE_CELL_M), Math.floor(z / BRIDGE_CELL_M))) ?? NO_BRIDGES;
 
 /**
  * Crossing state of a unit: 2 = merging onto or on the deck (within COLUMN.mergeM + half the deck of a
@@ -89,11 +93,11 @@ const columnVeh = (u: Unit): boolean => u.def.kind === 'vehicle' || (MOUNTED_COL
 /**
  * 5.1 closing round (.probe/5.1/close, seed 3 duel): half the column holds of a capital-bound army on open ground
  * were behind squads of ANOTHER front whose stream crossed or merged into its own, so whole fronts queued on each
- * other 1.5-2.5 km out. On open ground (crossing state 0) a foot squad keeps the column interval only behind its
- * own front's squads; separation (movement.separate, SEPARATION.marchFootM) still keeps the others apart.
+ * other 1.5-2.5 km out. On open ground (crossing state 0) a foot squad keeps the column interval only behind the
+ * squads of its own battle group; separation (movement.separate, SEPARATION.marchFootM) still keeps the others apart.
  */
 export const FRONT_COLUMN_AB = { on: true };
-const otherFrontOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN_AB.on && c.open && o.frontId !== u.frontId;
+const otherGroupOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN_AB.on && c.open && !sameGroup(o, u);
 
 /** True while `o` is walking a route (moving, or held up for a moment: still part of the column). */
 export const onRoute = (o: Unit): boolean => o.path.length > 0 && o.pathIdx < o.path.length;
@@ -135,7 +139,7 @@ export function columnMul(world: World, u: Unit): number {
   let mul = 1;
   for (let i = 0; i < near.length; i++) {
     const o = near[i];
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
     // 5.1 round 5 (item 3): a leader that has a route but is not getting anywhere (digging, boxed in, blocked
     // by a wall) no longer holds the column behind it: separation lets followers pass it.
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
@@ -147,6 +151,8 @@ export function columnMul(world: World, u: Unit): number {
     if (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1) continue;
     mul = m;
   }
+  // Short of a deck it asks the one arbiter (crossingArbiter.ts): an oncoming unit still in its lane (5.2 deckTraffic.ts), the far mouth blocked.
+  if (mul > 0 && mouthStop(world, u, bridgesNear(world, u.pos.x, u.pos.z))) mul = 0;
   u.columnMul = mul;
   return mul;
 }
@@ -158,7 +164,7 @@ export function columnLeader(world: World, u: Unit): Unit | null {
   let mul = 1;
   let lead: Unit | null = null;
   for (const o of near) {
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherFrontOpen(ctx, u, o)) continue;
+    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
     if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
     const m = pairMul(u, ctx, o);
     if (m >= mul || (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1)) continue;
@@ -206,6 +212,10 @@ interface ColumnCtx {
   readonly fullShare: number;
   readonly laneShare: number;
   readonly lanes: boolean;
+  /** Foot in its lanes on the approach or exit (crossing state 1): the wider stagger of COLUMN.approachStaggerM. */
+  readonly approach: boolean;
+  /** Foot merging onto or on the deck (crossing state 2): it keeps clear of the one ahead in its lane whatever way that heads. */
+  readonly onDeck: boolean;
   readonly mergeOff: boolean;
   /** Foot on open ground (crossing state 0). */
   readonly open: boolean;
@@ -231,6 +241,8 @@ function contextOf(world: World, u: Unit): ColumnCtx {
     fullShare: crossing > 0 ? 1 : COLUMN.fullShare,
     laneShare: crossing === 2 ? COLUMN.crossingLaneShare : COLUMN.laneShare,
     lanes: footLanes,
+    approach: footLanes && crossing === 1 && LANE_KEEP_AB.on,
+    onDeck: footLanes && crossing === 2 && LANE_KEEP_AB.on,
     mergeOff: !veh && crossing === 0,
     open: !veh && crossing === 0,
     fx: Math.cos(u.heading),
@@ -239,6 +251,12 @@ function contextOf(world: World, u: Unit): ColumnCtx {
 }
 
 const TAN_CONE = Math.tan(COLUMN.coneRad);
+
+/**
+ * 6.0 stage E (the arbiter round), A/B: off = the lanes of 5.1 on a long deck (the one ahead in the lane is followed only
+ * while it heads the same way within COLUMN.headingRad; the files on the approach stagger 6 m along as on the deck).
+ */
+export const LANE_KEEP_AB = { on: true };
 
 /** `u` lies ahead of `o` along o's heading (o's own column test could hold o behind u). */
 const seesAhead = (o: Unit, u: Unit): boolean => (u.pos.x - o.pos.x) * Math.cos(o.heading) + (u.pos.z - o.pos.z) * Math.sin(o.heading) > 0;
@@ -256,15 +274,24 @@ function pairMul(u: Unit, c: ColumnCtx, o: Unit): number {
   const lateral = Math.abs(dx * c.fz - dz * c.fx);
   if (c.lanes && lateral > COLUMN.footLaneSameM) {
     // The deck's other foot lane: a stagger along the way only.
-    if (lateral > COLUMN.footLaneReachM || along >= COLUMN.footStaggerFullM || Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
-    return clamp((along - COLUMN.footStaggerStopM) / (COLUMN.footStaggerFullM - COLUMN.footStaggerStopM), 0, 1);
+    if (lateral > COLUMN.footLaneReachM || Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
+    // On the approach: never nearer than approachStaggerM in a straight line (the queue waits spread); on the deck: 6 m along.
+    const stop = c.approach ? Math.sqrt(Math.max(COLUMN.footStaggerStopM ** 2, COLUMN.approachStaggerM ** 2 - lateral * lateral)) : COLUMN.footStaggerStopM;
+    const full = stop + (c.approach ? COLUMN.approachStaggerEaseM : COLUMN.footStaggerFullM - COLUMN.footStaggerStopM);
+    return along >= full ? 1 : clamp((along - stop) / (full - stop), 0, 1);
   }
   // Beside, outside the cone: only the higher id yields (merging), and foot only at a crossing (5.1
   // soak: in an open crowd converging on a town the merge yields stopped most of an assault line).
   // 5.1 fix: the lower id yields too when `o` does not have `u` ahead of it (u is behind o along o's own
   // heading): o would never yield, so nobody did and two tanks merged into each other (5.1 m on a deck).
   if (lateral > gap * c.laneShare || (lateral > along * TAN_CONE && ((o.id > u.id && seesAhead(o, u)) || c.mergeOff))) return 1;
-  if (Math.abs(angleDiff(o.heading, u.heading)) > COLUMN.headingRad) return 1;
+  const turned = Math.abs(angleDiff(o.heading, u.heading));
+  if (turned > COLUMN.headingRad) {
+    // On a deck a squad held up ahead in the lane counts whatever way it has turned its head, short of an about-turn: keep
+    // clear of it. One that walks on is leaving the lane (every such one counted: lab stretch-foot-120 247 -> 260 s).
+    if (!c.onDeck || turned > COLUMN.deckHeadingRad || along >= COLUMN.deckTurnFullM || (o.moving && (o.columnMul ?? 1) >= COLUMN.deckTurnHeldMul)) return 1;
+    return clamp((along - COLUMN.deckTurnStopM) / (COLUMN.deckTurnFullM - COLUMN.deckTurnStopM), 0, 1);
+  }
   const stop = gap * c.stopShare;
   return clamp((along - stop) / (full - stop), 0, 1);
 }

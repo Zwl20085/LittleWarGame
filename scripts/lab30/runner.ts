@@ -3,7 +3,7 @@
 // 3.0 lab runner helpers (V30_SPEC §0, §2): match creation from a (possibly frozen) source tree,
 // stepping with a per-second hook, child-process jobs and the JSON + Markdown report writer.
 // Kept small and plain so other lab30 suites can reuse it.
-import { applyOverrides, envOverrides } from '../lab/overrides';
+import { applyOverrides, envOverrides } from '../lab/core/overrides';
 import { fork } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

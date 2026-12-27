@@ -43,5 +43,4 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [basisTranscoder()],
   server: { port: 5173, open: false, fs: { allow: ['.'] } },
-  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 } as never);

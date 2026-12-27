@@ -1,6 +1,8 @@
 import { stopAutoResearch } from '../upgrades';
 import type { Command, CommandOutcome } from '../commands';
+import type { Match } from '../sim';
 import type { Faction } from '../types';
+import { RAID } from '../groups/raidInput';
 import { OK, fail } from './shared';
 
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
@@ -9,10 +11,10 @@ type C<T extends Command['type']> = Extract<Command, { type: T }>;
  * 3.0.1 auto toggles (斗蛐蛐: the player may just watch). Each hands one 3.0 system to the HQ staff
  * (on, the default) or takes it over (off), like 2.2.1's `setAutoInvest`. Booleans only.
  */
-export function applySetAutoResearch(f: Faction, c: C<'setAutoResearch'>): CommandOutcome {
+export function applySetAutoResearch(match: Match, f: Faction, c: C<'setAutoResearch'>): CommandOutcome {
   if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
   f.autoResearch = c.on;
-  if (!c.on) stopAutoResearch(f);
+  if (!c.on) stopAutoResearch(match.world, f);
   return OK;
 }
 
@@ -27,5 +29,13 @@ export function applySetAutoCommand(f: Faction, c: C<'setAutoCommand'>): Command
   if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
   f.autoCommand = c.on;
   if (c.on && f.directive.manual) f.directive = { ...f.directive, manual: false, forced: false };
+  return OK;
+}
+
+export function applySetRaidGroups(f: Faction, c: C<'setRaidGroups'>): CommandOutcome {
+  // (set to undefined, not deleted: the browser's mirror only takes over the fields a side has)
+  if (c.n === null) { f.raidGroups = undefined; return OK; }
+  if (!Number.isInteger(c.n) || c.n < 0 || c.n > RAID.groupsMax) return fail('BAD_VALUE');
+  f.raidGroups = c.n;
   return OK;
 }

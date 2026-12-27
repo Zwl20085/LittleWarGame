@@ -1,6 +1,6 @@
 // Click-reliability check for the supreme-HQ UI (2.2 bug: "assigning commands by click sometimes
 // does not work"). Plays a quick match in Edge at ×4 speed, then N times: presses a directive button,
-// clicks (or for Fortify drags) the map, and opens a front card — each press held ~110 ms like a
+// clicks (or for Fortify drags) the map, and folds a section of the groups list — each press held ~110 ms like a
 // human click while the HUD keeps refreshing at 5 Hz. Every click must register: the command is
 // issued, the simulation applies it (or refuses it with a toast), the card opens.
 //
@@ -43,7 +43,7 @@ await page.evaluate((noguard) => {
   const res = host ? host.onCommandResult : g.bus.onResult;
   const wrap = (env, out) => { window.__outs.push({ type: env.cmd.type, ok: out.ok, reason: out.ok ? null : out.reason }); res?.(env, out); };
   if (host) host.onCommandResult = wrap; else g.bus.onResult = wrap;
-  if (noguard) Object.defineProperty(g.hud.fronts.guard, 'held', { get: () => false });
+  if (noguard) Object.defineProperty(g.hud.groups.guard, 'held', { get: () => false });
 }, flag('--noguard'));
 // Let the war start so the cards and staff notes churn.
 await page.waitForTimeout(20_000);
@@ -112,24 +112,24 @@ for (let i = 0; i < N; i++) {
     // (Esc only while still placing: in normal mode it opens the pause menu.)
     if (await page.evaluate(() => window.__game.ctx.mode.kind === 'directive')) await page.keyboard.press('Escape');
   }
-  // 3. Front card: opens / closes the dossier.
-  // Aim like a person: the card's title row must be under the pointer when the button goes down
+  // 3. A section of the groups list: opens / closes.
+  // Aim like a person: the section's row must be under the pointer when the button goes down
   // (the column can shift while aiming — a staff note or the capital alert appears above the cards).
   let aim = null;
   for (let k = 0; k < 10 && !aim; k++) {
-    const cb = await box('.front-card .fc-name');
+    const cb = await box('.groups-panel .grp-sec .grp-sec-name');
     const x = cb.x + Math.min(30, cb.width / 2);
     const y = cb.y + cb.height / 2;
-    const on = await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('.front-card .fc-top'), [x, y]);
+    const on = await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('.groups-panel .grp-sec'), [x, y]);
     if (on) aim = [x, y];
     else tally.reaims++;
   }
-  const e0 = await page.evaluate(() => window.__game.hud.fronts.expanded);
+  const e0 = await page.evaluate(() => document.querySelectorAll('.groups-panel .grp-sec.open').length);
   await press(aim[0], aim[1]);
   tally.cards++;
-  const e1 = await page.evaluate(() => window.__game.hud.fronts.expanded);
+  const e1 = await page.evaluate(() => document.querySelectorAll('.groups-panel .grp-sec.open').length);
   if (e0 !== e1) tally.cardsOk++;
-  else tally.lost.push({ i, what: 'front card' });
+  else tally.lost.push({ i, what: 'group section' });
 }
 const shot = opt('--shot', null);
 if (shot) await page.screenshot({ path: shot });

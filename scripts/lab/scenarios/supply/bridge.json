@@ -1,0 +1,9 @@
+[
+  {"id": "supply-bridge-300", "note": "300 squads at 60 % just over one bridge, 53 loaded trucks at the capital (the case of tests/supplyPlan60)", "river": "bridge", "riverX": 700, "durationS": 420, "trucks": 53,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 300}, "x": 820, "ammo": 0.6}]},
+  {"id": "supply-contested-bridge", "note": "the same bridge with 150 squads beyond it and an enemy party (12 squads, 2 machine guns) 220 m from its far end", "river": "bridge", "riverX": 700, "durationS": 420, "trucks": 30,
+   "expect": {"trucksAstray": [0, 0]},
+   "fronts": [{"units": {"infantry": 150}, "x": 1000, "ammo": 0.5}],
+   "enemy": [{"units": {"infantry": 12, "mg": 2}, "x": 840, "z": -200}]}
+]

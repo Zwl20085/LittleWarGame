@@ -1,3 +1,4 @@
+import { arcOf, widthAtS } from '../../sim/riverProfile';
 import * as THREE from 'three';
 import type { Terrain } from '../../sim/terrain';
 import { buildBridges } from '../bridges';
@@ -154,7 +155,8 @@ export class WaterArt {
     this.group.add(this.oldBridges);
     this.plans = fresh && inputs ? inputs.plans : [];
     const piers: PierSpot[] = this.plans.flatMap(pierSpots);
-    const rivers = terrain.def.rivers.map((r) => ({ points: r.points, width: r.width }));
+    // 6.0: the channel's own half width along a profiled river (the flow slows toward the banks of the water as it is there).
+    const rivers = terrain.def.rivers.map((r) => ({ points: r.points, width: r.width, ...(r.profile ? { halves: Array.from(arcOf(r.points), (s) => widthAtS(r, s) / 2) } : {}) }));
     this.surface = fresh ? new WaterSurface(terrain, heights, rivers, piers, tier, seasonFromSearch(search)) : null;
     if (this.surface?.mesh) this.group.add(this.surface.mesh);
     // Bridge damage: the sim's per-crossing record (polled in update); `?bridges=damaged|

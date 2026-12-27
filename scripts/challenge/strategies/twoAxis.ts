@@ -1,6 +1,6 @@
 // two_axis — a general offensive whose axis alternates every 90 s between the two nearest
 // neighbours' nearest towns (village if it has no town left, its capital when nothing else is left):
-// the main effort switches between two axes while the other fronts attack their own objectives.
+// the main effort switches between two axes while the rest of the army fights its own ground.
 import type { Objective } from '../../../src/sim/types';
 import { dist, type V2 } from '../../../src/sim/vec';
 import type { Strategy, StrategyCtx } from '../types';

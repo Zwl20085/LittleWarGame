@@ -6,11 +6,12 @@ import { bridgeSites, type BridgeSite } from '../src/sim/bridgeSites';
 import { BRIDGE_STATE, bridgeView, loadBridges, noteBridgeHit, railLineBroken } from '../src/sim/bridgeDamage';
 import { BRIDGE_CUT, bridgeTick, onBridgeRepaired, routeUsesSpan } from '../src/sim/bridgeCut';
 import { BRIDGE_REPAIR, bridgeSecond, onRepairDuty, repairDuty, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
-import { bridgeSiteFor, completeBridge } from '../src/sim/engineering';
+import { completeBridge } from '../src/sim/engineering';
 import { setLang, t } from '../src/ui/i18n';
 import { crossings } from '../src/sim/terrainai';
 import { railSecond, railTick } from '../src/sim/rail';
 import { moveTo } from '../src/sim/movement';
+import { queuedRoute, serviceRoutes } from '../src/sim/routeQueue';
 import { Ground } from '../src/sim/terrain';
 import type { Train } from '../src/sim/transportstate';
 import type { Unit } from '../src/sim/types';
@@ -139,8 +140,8 @@ describe('terrain and navigation', () => {
   it('units on the span are thrown to the nearer bank, never left in the water', () => {
     const w = A.world;
     const s = bridgeSites(w.terrain)[0];
-    const inf = w.spawnUnit(0, 'infantry', at(s, 3), 0);
-    const tank = w.spawnUnit(0, 'medium_tank', at(s, -3), 0);
+    const inf = w.spawnUnit(0, 'infantry', at(s, 3));
+    const tank = w.spawnUnit(0, 'medium_tank', at(s, -3));
     destroy(w, 0);
     for (const u of [inf, tank]) {
       expect(inWater(w, u.pos)).toBe(false);
@@ -156,8 +157,10 @@ describe('terrain and navigation', () => {
   it('a unit whose route used the bridge re-plans around the gap', () => {
     const w = A.world;
     const s = bridgeSites(w.terrain)[0];
-    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 30), 0);
+    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 30));
     moveTo(w, u, at(s, s.length / 2 + 40), true);
+    // (the crossings have just changed: a route by a field somebody used before waits for the route queue, a few ticks)
+    for (let k = 0; k < 100 && queuedRoute(w, u); k++) { w.tick++; serviceRoutes(w); }
     expect(routeUsesSpan(u, s)).toBe(true);
     const dest = { ...u.dest! };
     destroy(w, 0);
@@ -207,7 +210,7 @@ describe('trains', () => {
 });
 
 describe('repair', () => {
-  it('waits out the cooldown, the HQ orders it in own territory, a group takes it, completion restores', () => {
+  it('waits out the cooldown, the HQ orders it in own territory, an engineer takes it, completion restores', () => {
     const w = A.world;
     const s = bridgeSites(w.terrain)[0];
     w.factions[0].m = 1e6;
@@ -227,9 +230,6 @@ describe('repair', () => {
     fort.progress = 0.5;
     bridgeSecond(w, () => 0);
     expect(bridgeView(w).repair[0]).toBe(128);
-    const front = w.factions[0].fronts[0];
-    const site = bridgeSiteFor(w, front, at(s, -s.length / 2 - 100), 0);
-    expect(site?.repairOf).toBe(0);
     expect(inWater(w, s)).toBe(true);
     // The HQ sends its nearest free engineer; the worker walks to the bank and builds.
     fort.progress = 0;
@@ -246,20 +246,10 @@ describe('repair', () => {
     expect(inWater(w, s)).toBe(false);
   });
 
-  it('a group whose route crosses the river near a fallen bridge repairs it instead of a new pontoon', () => {
-    const w = A.world;
-    const s = bridgeSites(w.terrain)[0];
-    destroy(w, 0);
-    w.tick += (BRIDGE_REPAIR.delayS + 1) * w.tickHz;
-    const front = { ...w.factions[1].fronts[0], targetPos: at(s, s.length / 2 + 150) };
-    const site = bridgeSiteFor(w, front, at(s, -s.length / 2 - 150), 1);
-    expect(site?.repairOf).toBe(0);
-    onBridgeRepaired(w, 0);
-  });
 });
 
 describe('repair ownership and log', () => {
-  it('a work site is built only by its owner: never offered to, nor credited by, another faction', () => {
+  it('a work site belongs to the side that started it: nobody else can start one there, and the credit is its own', () => {
     const w = A.world;
     const s = bridgeSites(w.terrain)[0];
     w.log.length = 0;
@@ -273,9 +263,6 @@ describe('repair ownership and log', () => {
     expect(w.log.some((l) => l.key === 'log.bridgeRepairStarted' && l.faction === 1)).toBe(true);
     expect(startRepair(w, 0, site)).toBeNull();
     expect(startRepair(w, 1, site)).toBe(fort);
-    const front = { ...w.factions[0].fronts[0], targetPos: at(s, s.length / 2 + 150) };
-    expect(bridgeSiteFor(w, front, at(s, -s.length / 2 - 150), 0)?.repairOf).toBeUndefined();
-    expect(bridgeSiteFor(w, { ...w.factions[1].fronts[0], targetPos: front.targetPos }, at(s, -s.length / 2 - 150), 1)?.repairOf).toBe(0);
     fort.progress = 1;
     completeBridge(w, fort);
     expect(w.log.some((l) => l.key === 'log.bridgeRepaired' && l.faction === 1)).toBe(true);

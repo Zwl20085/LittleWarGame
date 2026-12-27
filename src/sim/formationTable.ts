@@ -62,6 +62,26 @@ export const COLUMN = {
   crossingLaneShare: 1,
   /** The two must head within this of each other (rad) to be one column. */
   headingRad: 0.8,
+  /**
+   * 6.0 stage E: in the foot lanes of a deck or its approach the one ahead in the same lane counts up to this (rad): a
+   * squad turning off at the deck's end (its heading already 60 deg round) was not "one column" with the squad behind
+   * it, which walked into it at full pace (2.9 m apart at the end of a 61 m deck). Short of an about-turn: oncoming
+   * traffic is the lanes' business (deckTraffic.ts).
+   */
+  deckHeadingRad: 1.9,
+  /** Behind such a one (heading between headingRad and deckHeadingRad off) the follower only keeps clear: stopped at this (m along), full pace at deckTurnFullM. The full column gap behind every squad turning off cost a 108-squad column 9 % (lab stretch-foot-120: 248 -> 270 s). */
+  deckTurnStopM: 5.5,
+  deckTurnFullM: 8,
+  /** Held up: standing, or its own column share below this. */
+  deckTurnHeldMul: 0.5,
+  /**
+   * 6.0 stage E: on a deck's approach (crossing state 1) a foot squad stops behind one of the other file when the two
+   * would stand nearer than this (m, straight line); full pace `approachStaggerEaseM` farther back. On the deck itself
+   * the stagger stays footStaggerStopM along the way. Before: 6 m along at 3.5-6 m sideways, so the files closing on the
+   * two lanes waited 6.5-9 m apart (tests/bridgeLanes51 asks 10 m).
+   */
+  approachStaggerM: 10.5,
+  approachStaggerEaseM: 1.25,
   /** At or below this share of the gap the follower stops; it is at full speed at fullShare x the gap. */
   stopShare: 0.55,
   /**
@@ -172,6 +192,10 @@ export const MARCH = {
   wheeledOffRoadCost: 3.2,
   /** Automatic posture: a known hostile this close (m) when the route is planned means deployed. */
   contactRadiusM: 600,
+  /** 5.2 … and it stays deployed until none is left within this (m). */
+  contactLeaveM: 800,
+  /** A motorized squad mounts its trucks for a trip longer than this (m; movement.MOTOR.minTripM). */
+  mountTripM: 180,
 } as const;
 
 /**
@@ -203,31 +227,3 @@ export function formationOf(u: Unit): FormationRow {
   return FORMATION[formationKindOf(u)];
 }
 
-/**
- * 5.1 crowding round 4 (ringSlots.ts): slot rings round a shared target. Diagnosis (.probe/5.1/crowd):
- * every front of a faction on one capital got the identical siege / storm ring (it depended only on the
- * target and the own HQ), so 175 of 264 slots of faction 2's storm (seed 7, 1209 s) lay within 5 m of
- * another front's slot, and the storm ring itself was 25 m in radius.
- */
-export const RINGS = {
-  /** Interval along a ring and between rings on open ground (m): the infantry line interval and echelon depth. */
-  openLateralM: 30,
-  openDepthM: 45,
-  /** The same on town ground (streets and yards: the town floor of the spacing table, 11 m, with room). */
-  townLateralM: 16,
-  townDepthM: 28,
-  /**
-   * Storm core: rings inside victory.command_radius_m are shared by every storming front (round-robin)
-   * at the town floor (11 m) with room, so the HQ is taken by a dozen squads, not one per front
-   * (soak s7_crowd: no elimination when each front's sub-arc held one slot inside 38 m).
-   */
-  coreLateralM: 12,
-  coreDepthM: 13,
-  /** Home defence: first ring radius round the own HQ (m; the 3.0 perimeter strongpoints stand at 210 m), arc half-width (rad). */
-  homeR0M: 220,
-  homeHalfArc: (100 * Math.PI) / 180,
-  /** Home defence: a known enemy within this of the HQ sets the arc's bearing (else the city exit's). */
-  homeThreatM: 1200,
-  /** Home defence: finished own trenches within this of the HQ give bays as posts (m). */
-  homeTrenchM: 450,
-} as const;

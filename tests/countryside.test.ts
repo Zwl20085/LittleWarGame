@@ -10,6 +10,7 @@ import { NavGrid } from '../src/sim/nav';
 import { isRoadside } from '../src/sim/roadside';
 import { Ground, Terrain, type Building } from '../src/sim/terrain';
 import type { V2 } from '../src/sim/vec';
+import { freshMaps } from './mapCache/store';
 
 /** Footprint sample points (≈2 m grid incl. the edges), raster rotation convention. */
 function footprint(b: Building): V2[] {
@@ -78,7 +79,7 @@ function build(seed: number, size: MapSize, enabled = true): Terrain {
 describe('countryside (5.1): determinism', () => {
   it('the same seed gives the same buildings', () => {
     const a = build(7, 'medium');
-    const b = build(7, 'medium');
+    const b = freshMaps(() => build(7, 'medium'));
     expect(a.buildings.length).toBe(b.buildings.length);
     expect(JSON.stringify(a.buildings)).toBe(JSON.stringify(b.buildings));
     expect(countrysideStats(a)?.added ?? 0).toBeGreaterThan(0);
@@ -143,7 +144,12 @@ describe('countryside (5.1): placement rules and count band, seeds 1-12', () => 
       for (let seed = 1; seed <= 12; seed++) {
         const t = build(seed, size);
         const s = countrysideStats(t)!;
-        const ratio = t.buildings.length / s.before;
+        // The band is one of the COUNTRY's houses. 6.0: the houses of the capitals (four ring roads: 6,500 more in these twelve medium maps) count on neither
+        // side; with them 9 of the 12 lay at 1.15-1.19 though the maps as a whole hold 2 % more houses than before. (The pass itself adds 30 % fewer: three
+        // quarters of what is gone lay where the capitals and their clear ground lie now, within 700 m of an HQ.)
+        const added = new Set(s.buildings);
+        const city = t.buildings.filter((b) => !added.has(b) && t.def.cities.some((c) => c.ring && Math.hypot(c.hq.x - b.x, c.hq.z - b.z) < c.ring.outerM)).length;
+        const ratio = (t.buildings.length - city) / (s.before - city);
         rows.push(`${size} seed ${seed}: before ${s.before} pruned ${s.pruned} added ${s.added} total ${t.buildings.length} x${ratio.toFixed(2)} ${JSON.stringify(s.bySite)}`);
         checkPlacement(t);
         expect(ratio).toBeGreaterThanOrEqual(COUNTRYSIDE.countBand[size][0]);

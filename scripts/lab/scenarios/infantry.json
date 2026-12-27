@@ -1,0 +1,9 @@
+[
+  {"id": "rifle-meet-open", "note": "3 rifle squads meet 3, both going forward in the open", "a": {"units": {"infantry": 3}}, "b": {"units": {"infantry": 3}, "posture": "attack"}},
+  {"id": "rifle-attack-open", "note": "5 rifle squads attack 2 in the open", "a": {"units": {"infantry": 5}}, "b": {"units": {"infantry": 2}}},
+  {"id": "rifle-attack-field-cover", "note": "5 rifle squads attack 2 in field cover", "a": {"units": {"infantry": 5}}, "b": {"units": {"infantry": 2}, "cover": "field_cover"}},
+  {"id": "rifle-attack-trench", "note": "5 rifle squads attack 2 in a trench", "a": {"units": {"infantry": 5}}, "b": {"units": {"infantry": 2}, "cover": "trench"}},
+  {"id": "rifle-attack-trench-l1", "note": "the same, fortified trench (level 1)", "a": {"units": {"infantry": 5}}, "b": {"units": {"infantry": 2}, "cover": "trench", "level": 1}},
+  {"id": "rifle-attack-mg-trench", "note": "6 rifle squads attack 1 rifle squad and 1 MG in a trench", "a": {"units": {"infantry": 6}}, "b": {"units": {"infantry": 1, "mg": 1}, "cover": "trench"}},
+  {"id": "rifle-attack-town", "note": "6 rifle squads attack 3 in a village", "terrain": "town", "a": {"units": {"infantry": 6}}, "b": {"units": {"infantry": 3}}}
+]

@@ -1,5 +1,6 @@
+import { supplyDefers, supplyReserveM, supplySpendPerMin } from './supplyBudget';
 import type { UnitDef } from '../data/types';
-import { economyRates, refund, trySpend } from './economy';
+import { economyRates, refund, splitMul, trySpend } from './economy';
 import type { Faction, Place, ProductionOrder, Unit } from './types';
 import { placeById, placeContested, placeOwner, placeUsable } from './settlements';
 import type { World } from './world';
@@ -7,9 +8,13 @@ import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import { recordBuilt } from './stats';
 import { hostileMask } from './spatial';
-import { frontById } from './frontref';
-import { armourFront, isTankId } from './armour';
 import { gateRollOut, musterRules, registerMuster } from './muster';
+import { isSupplyTruck } from './formulas';
+import { isArmedThreat, isThreat } from './threat';
+import { setAside } from './purse';
+import { fillRounds } from './rounds';
+import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
+import { trucksAsked } from './convoy';
 
 export type OrderBlock =
   | 'LOCKED'
@@ -17,7 +22,7 @@ export type OrderBlock =
   | 'POP_FULL'
   | 'INSUFFICIENT_P'
   | 'INSUFFICIENT_M'
-  | 'PROTECTED'
+  | 'SAVED'
   | 'NO_SLOT';
 
 /** 2.2: slots of one facility at one place (capital: all facilities; city: all; town: barracks). */
@@ -37,11 +42,7 @@ export function slotsFor(world: World, f: Faction, facility: string): number {
   return Math.max(1, n);
 }
 
-/** Production places of a faction that can build `facility` (capital always; towns barracks; cities all). */
-export function productionSites(world: World, f: Faction, facility: string): V2[] {
-  return productionPlaces(world, f, facility).map((p) => p.pos);
-}
-
+/** Its usable places with slots of `facility`. */
 export function productionPlaces(world: World, f: Faction, facility: string): Place[] {
   return world.places.filter((p) => placeUsable(world, p, f.id) && placeSlots(world, p, facility) > 0);
 }
@@ -49,23 +50,25 @@ export function productionPlaces(world: World, f: Faction, facility: string): Pl
 /** First free slot index of `facility` at place `p` (-1 = none). */
 export function freePlaceSlot(world: World, f: Faction, p: Place, facility: string): number {
   const n = placeSlots(world, p, facility);
-  for (let s = 0; s < n; s++) if (!f.orders.some((o) => o.placeId === p.id && o.facility === facility && o.slot === s)) return s;
+  const busy = new Set<number>();
+  for (const o of f.orders) if (o.placeId === p.id && o.facility === facility) busy.add(o.slot);
+  for (let s = 0; s < n; s++) if (!busy.has(s)) return s;
   return -1;
 }
 
 const SC_THREAT: Unit[] = [];
 function threatened(world: World, f: number, p: V2): boolean {
-  for (const u of world.spatial.query(p.x, p.z, 250, SC_THREAT)) if (u.hp > 0 && world.isHostile(f, u.owner) && world.knows(f, u)) return true;
+  for (const u of world.spatial.query(p.x, p.z, 250, SC_THREAT)) if (isThreat(world, f, u) && world.knows(f, u)) return true;
   return false;
 }
 
 /**
  * Auto scheduler's place for an order: a usable, unthreatened place with a free slot, nearest the
  * front that needs the unit (5.1 muster rule on: nearest the capital instead) (a place with an empty stock is a little less attractive: the new unit
- * has to rearm elsewhere). Null = no free slot anywhere.
+ * has to rearm elsewhere). Null = no free slot anywhere. `foes`: what one pass has found of the enemy near each place.
  */
-export function pickPlace(world: World, f: Faction, facility: string, frontId: number): { place: Place; slot: number } | null {
-  const front = frontById(f, frontId)?.front ?? world.cityOf(f.id).exit;
+export function pickPlace(world: World, f: Faction, facility: string, foes?: Map<string, boolean>): { place: Place; slot: number } | null {
+  const front = world.cityOf(f.id).exit;
   // 5.1 muster rule: every unit rolls out of the capital, so a place buys no proximity and a forward
   // queue is the one lost when its town falls: the capital first, then the towns nearest it.
   const rear = musterRules(world) !== null;
@@ -75,7 +78,11 @@ export function pickPlace(world: World, f: Faction, facility: string, frontId: n
   for (const p of world.places) {
     if (!placeUsable(world, p, f.id) || placeSlots(world, p, facility) <= 0) continue;
     const slot = freePlaceSlot(world, f, p, facility);
-    if (slot < 0 || threatened(world, f.id, p.pos)) continue;
+    if (slot < 0) continue;
+    // (a town with an enemy near may fall with its queue; the capital keeps its own, and only a siege holds back what it has built)
+    const near = p.capitalOf !== f.id && (foes?.get(p.id) ?? threatened(world, f.id, p.pos));
+    foes?.set(p.id, near);
+    if (near) continue;
     const d = rear ? dist(p.pos, hq) : dist(p.pos, front) + (p.stock < 5 ? 250 : 0);
     if (d < bd) {
       bd = d;
@@ -102,51 +109,19 @@ export function populationOf(world: World, f: Faction): { present: number; reser
   return { present, reserved };
 }
 
+const populationSum = (world: World, f: Faction): number => { const p = populationOf(world, f); return p.present + p.reserved; };
+
 function unlocked(world: World, def: UnitDef): boolean {
   return world.time >= def.unlockSeconds;
 }
 
-/** Normalised spending weights over unlocked, enabled, under-cap units (§2.4). */
-export function normalizedWeights(world: World, f: Faction): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) counts.set(u.def.id, (counts.get(u.def.id) ?? 0) + 1);
-  for (const o of f.orders) counts.set(o.unitId, (counts.get(o.unitId) ?? 0) + 1);
-  const out = new Map<string, number>();
-  let sum = 0;
-  for (const id of world.data.unitOrder) {
-    const def = world.data.units.get(id)!;
-    const w = f.weights[id] ?? 0;
-    // Review HIGH 3: a weight on a non-producible def (train, commander) never takes a share.
-    if (w <= 0 || !def.producible || f.paused[id] || !unlocked(world, def)) continue;
-    if ((counts.get(id) ?? 0) >= (f.caps[id] ?? Infinity)) continue;
-    out.set(id, w);
-    sum += w;
-  }
-  if (sum > 0) for (const [k, v] of out) out.set(k, v / sum);
-  return out;
-}
-
-function windowSpend(world: World, f: Faction): { total: number; per: Map<string, number> } {
-  const windowTicks = world.data.rules.economy.spending_window_seconds * world.tickHz;
-  const since = world.tick - windowTicks;
-  while (f.spent.length > 0 && f.spent[0].tick < since) f.spent.shift();
-  const per = new Map<string, number>();
-  let total = 0;
-  for (const s of f.spent) {
-    per.set(s.unitId, (per.get(s.unitId) ?? 0) + s.value);
-    total += s.value;
-  }
-  return { total, per };
-}
-
-/** Why `unitId` cannot start right now (null = can start). Used by both scheduler and UI. */
-export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }): OrderBlock | null {
+/** Why `unitId` cannot start right now (null = can start). `kept`: population kept free for others; `now`: what the caller has counted already. */
+export function canStart(world: World, f: Faction, def: UnitDef, manual: boolean, reserve = { p: 0, m: 0 }, kept = 0, now?: { readonly pop: number; readonly cap: number; readonly count: number }): OrderBlock | null {
   if (!unlocked(world, def)) return 'LOCKED';
-  if (!manual && unitCount(world, f, def.id) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
-  const pop = populationOf(world, f);
-  if (pop.present + pop.reserved + def.population > populationCap(world, f)) return 'POP_FULL';
-  if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'PROTECTED' : 'INSUFFICIENT_P';
-  if (f.m - reserve.m + 1e-9 < def.costM) return reserve.m > 0 && f.m >= def.costM ? 'PROTECTED' : 'INSUFFICIENT_M';
+  if (!manual && (now?.count ?? unitCount(world, f, def.id)) >= (f.caps[def.id] ?? Infinity)) return 'CAP';
+  if ((now?.pop ?? populationSum(world, f)) + kept + def.population > (now?.cap ?? populationCap(world, f))) return 'POP_FULL';
+  if (f.p - reserve.p + 1e-9 < def.costP) return reserve.p > 0 && f.p >= def.costP ? 'SAVED' : 'INSUFFICIENT_P';
+  if (f.m - reserve.m + 1e-9 < def.costM) return reserve.m > 0 && f.m >= def.costM ? 'SAVED' : 'INSUFFICIENT_M';
   return null;
 }
 
@@ -163,210 +138,365 @@ export function populationCap(world: World, f: Faction): number {
   return Math.min(Math.round(cap * (terr.pop_cap_max_multiplier ?? 1)), Math.round(n));
 }
 
-function startOrder(world: World, f: Faction, def: UnitDef, at: { place: Place; slot: number }, manual: boolean, frontId: number): ProductionOrder | null {
+function startOrder(world: World, f: Faction, def: UnitDef, at: { place: Place; slot: number }, manual: boolean): ProductionOrder | null {
   const res = trySpend(f, def.costP, def.costM);
   if (!res.ok) return null;
   const mul = economyRates(f.alloc, world.data.rules).buildTimeMul;
   const total = def.buildSeconds * mul;
   const order: ProductionOrder = {
-    id: world.newId(), unitId: def.id, facility: def.facility, slot: at.slot, manual, frontId,
+    id: world.newId(), unitId: def.id, facility: def.facility, slot: at.slot, manual,
     remaining: total, total, costP: def.costP, costM: def.costM, blocked: false,
     spawn: { ...at.place.pos }, placeId: at.place.id,
   };
   f.orders.push(order);
-  f.spent.push({ tick: world.tick, unitId: def.id, value: def.costP + def.costM });
   return order;
 }
 
-/**
- * Choose the front (id) for a new unit by reinforcement-share deficit (the supreme HQ's allocation,
- * theatre.ts). 2.2 (V22_SPEC §7): a tank goes to the main effort the directive names (armour.armourFront).
- */
-export function pickFront(world: World, f: Faction, unitId?: string): number {
-  if (unitId && isTankId(unitId)) {
-    const main = armourFront(world, f);
-    if (main >= 0) return main;
-  }
-  // By front id: ids are stable but not indices (fronts are created and dissolved).
-  const counts = new Map<number, number>();
-  const add = (id: number, n: number): void => { counts.set(id, (counts.get(id) ?? 0) + n); };
-  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) add(u.frontId, u.def.population);
-  for (const o of f.orders) add(o.frontId, world.data.units.get(o.unitId)!.population);
-  let total = 1;
-  for (const s of f.fronts) total += counts.get(s.id) ?? 0;
-  let best = f.fronts[0]?.id ?? 0;
-  let bestD = -Infinity;
-  for (const s of f.fronts) {
-    const d = s.share - (counts.get(s.id) ?? 0) / total;
-    if (d > bestD) {
-      bestD = d;
-      best = s.id;
-    }
-  }
-  return best;
-}
-
-/** Scheduler: fill free slots from the manual queue first, then by spending deficit. */
+/** Scheduler: the player's own orders first, then toward the army the side is to have. Once a second. */
 export function scheduleProduction(world: World, f: Faction): void {
   if (!f.alive) return;
-  scheduleOrders(world, f);
-  // 5.1 starvation guard: M after this second's spending (saveForProtected counts only new income).
-  if (f.protectedOrder) f.protectedOrder.lastM = f.m;
+  saveSecond(world, f);
+  countLosses(f);
+  keepPace(world, f);
+  automatic(world, f, ownOrders(world, f));
 }
 
-function scheduleOrders(world: World, f: Faction): void {
-  const rules = world.data.rules;
-  // Manual one-off orders first (they bypass caps but not population).
-  for (let i = 0; i < f.manualQueue.length; i++) {
-    const q = f.manualQueue[i];
+// ---------------------------------------------------------------- savings
+
+/**
+ * SAVINGS (BALANCE_SPEC 2.4): what is furthest below its number and cannot be paid is saved for: `economy.saving_income_share`
+ * of the income goes into ONE account of the side until the price is there. Everybody else (cheaper units, supply, repair,
+ * works) spends what is not in it (purse.ts), so nothing stands still for a tank and the tank still comes. The account is
+ * the side's, not the type's: it is not lost when another type falls behind.
+ */
+function saveSecond(world: World, f: Faction): void {
+  const s = (f.saving ??= { p: 0, m: 0, for: null });
+  const def = s.for === null ? undefined : world.data.units.get(s.for);
+  const put = setAside(world, f, 'unit');
+  if (def) {
+    s.p = Math.max(s.p, Math.min(def.costP, s.p + put.p));
+    s.m = Math.max(s.m, Math.min(def.costM, s.m + put.m));
+  }
+  s.p = Math.min(s.p, f.p);
+  s.m = Math.min(s.m, f.m);
+}
+
+/** The mean loss of the last minutes, population a minute: what will come free under the cap. */
+const LOSS_MEAN_S = 180;
+function countLosses(f: Faction): void {
+  const l = (f.losses ??= { pop: 0, seen: 0, perMin: 0 });
+  l.perMin += ((l.pop - l.seen) * 60 - l.perMin) / LOSS_MEAN_S;
+  l.seen = l.pop;
+}
+
+/** The pace of the last minutes, a minute: how the cap grows, and what is spent on other things than units (works, buildings, research). */
+function keepPace(world: World, f: Faction): void {
+  const cap = populationCap(world, f);
+  const y = (f.pace ??= { cap: 0, otherP: 0, otherM: 0, secs: 0, lastCap: cap, lastP: f.spentTotalP, lastM: f.spentTotalM });
+  // (at the start the mean of a minute, later of three)
+  const n = Math.min(LOSS_MEAN_S, 60 + y.secs++);
+  y.cap += ((cap - y.lastCap) * 60 - y.cap) / n;
+  y.otherP += ((f.spentTotalP - y.lastP) * 60 - y.otherP) / n;
+  y.otherM += ((f.spentTotalM - y.lastM) * 60 - y.otherM) / n;
+  y.lastCap = cap;
+  y.lastP = f.spentTotalP;
+  y.lastM = f.spentTotalM;
+}
+
+/** Pay for `def` and take the slot. What was saved for it is used up. */
+function buy(world: World, f: Faction, def: UnitDef, at: { place: Place; slot: number }, manual: boolean): boolean {
+  if (!startOrder(world, f, def, at, manual)) return false;
+  if (f.pace) { f.pace.lastP += def.costP; f.pace.lastM += def.costM; }
+  const s = f.saving!;
+  if (s.for === def.id) { s.p = Math.max(0, s.p - def.costP); s.m = Math.max(0, s.m - def.costM); }
+  s.p = Math.min(s.p, f.p);
+  s.m = Math.min(s.m, f.m);
+  return true;
+}
+
+// ---------------------------------------------------------------- the player's own orders
+
+/** What the first of his orders that waits for money or room keeps from everybody behind it. */
+interface Claim { readonly unitId: string; readonly p: number; readonly m: number; readonly pop: number }
+
+/**
+ * HIS OWN ORDERS COME FIRST (they pass his caps and pauses, not the population cap). The first that is unlocked and has a
+ * slot but not the money or the room has first claim on both: what follows it, his other orders and the automatic, leaves
+ * its whole price and its population alone. One that is locked or has no slot claims nothing. Each that waits is told why
+ * (`why`).
+ */
+function ownOrders(world: World, f: Faction): Claim | null {
+  let claim: Claim | null = null;
+  f.manualQueue = f.manualQueue.filter((q) => {
     const def = world.data.units.get(q.unitId)!;
-    const frontId = q.frontId >= 0 && f.fronts.some((x) => x.id === q.frontId) ? q.frontId : pickFront(world, f, q.unitId);
+    const wait = (k: Why, who?: string): boolean => { q.why = who && who !== def.id ? { k, for: who } : { k }; return true; };
     let at: { place: Place; slot: number } | null = null;
+    let contested = false;
     if (q.placeId) {
       // Queued at a chosen place (town panel): waits for that place's slot; dropped if the place is lost.
       const p = placeById(world, q.placeId);
       if (!p || placeOwner(world, p) !== f.id) {
         world.note(f.id, 'log.queueDropped', { unit: q.unitId, point: q.placeId }, 'warn');
-        f.manualQueue.splice(i, 1);
-        i--;
-        continue;
+        return false;
       }
-      const slot = placeContested(world, p) ? -1 : freePlaceSlot(world, f, p, def.facility);
+      contested = placeContested(world, p);
+      const slot = contested ? -1 : freePlaceSlot(world, f, p, def.facility);
       if (slot >= 0) at = { place: p, slot };
-    } else at = pickPlace(world, f, def.facility, frontId);
-    if (!at || canStart(world, f, def, true) !== null) continue;
-    if (startOrder(world, f, def, at, true, frontId)) {
-      f.manualQueue.splice(i, 1);
-      i--;
+    } else at = pickPlace(world, f, def.facility);
+    if (!unlocked(world, def)) return wait('locked');
+    if (contested) return wait('contested');
+    if (!at) return wait(q.placeId ? 'slot' : noPlace(world, f, def));
+    const block = canStart(world, f, def, true, claim ?? undefined, claim?.pop ?? 0);
+    if (block === null) return buy(world, f, def, at, true) ? false : wait('start');
+    if (block === 'SAVED') wait('savingFor', claim!.unitId);
+    else if (block === 'POP_FULL') wait(populationSum(world, f) + def.population > populationCap(world, f) ? 'popFull' : 'room', claim?.unitId);
+    else wait(block === 'INSUFFICIENT_P' ? 'noP' : 'noM');
+    claim ??= { unitId: def.id, p: def.costP, m: def.costM, pop: def.population };
+    return true;
+  });
+  return claim;
+}
+
+/** Why an unlocked unit finds no place: all slots are taken, or the enemy is too near where one is free. */
+const noPlace = (world: World, f: Faction, def: UnitDef): Why => (productionPlaces(world, f, def.facility).some((p) => freePlaceSlot(world, f, p, def.facility) >= 0) ? 'threat' : 'slot');
+
+/** Take back an own order that has not started: nothing was paid for it yet. */
+export function cancelQueued(f: Faction, id: number): boolean {
+  const n = f.manualQueue.length;
+  f.manualQueue = f.manualQueue.filter((q) => q.id !== id);
+  return f.manualQueue.length < n;
+}
+
+// ---------------------------------------------------------------- the automatic
+
+/** Population that comes free under the cap within `secs`, by losses and by the growing cap. (Not in the first `ROOM_SOON_S`: one lost fight is no lasting loss.) */
+export function roomFreed(f: Faction, secs: number): number {
+  return (((f.losses?.perMin ?? 0) + Math.max(0, f.pace?.cap ?? 0)) / 60) * Math.max(0, secs - ROOM_SOON_S);
+}
+const ROOM_SOON_S = 60;
+
+/**
+ * ROOM KEPT for the units that are missing (`waits`, in the order they come: income, slots, unlock): what will not have come free by
+ * itself by then (`freed`: losses and the growing cap). A type below its number keeps it for those further below theirs, one that
+ * goes beyond its number for all that are missing: else the cap is full of infantry when the tanks come.
+ */
+export function roomKept(waits: readonly { readonly atS: number; readonly pop: number }[], freed: (secs: number) => number): number {
+  let sum = 0;
+  let most = 0;
+  for (const w of waits) {
+    sum += w.pop;
+    most = Math.max(most, sum - freed(w.atS));
+  }
+  return most;
+}
+
+/** The type for which most of the room is kept. */
+function keepsMost(waits: readonly Missing[]): string | undefined {
+  const pop = new Map<string, number>();
+  for (const w of waits) pop.set(w.id, (pop.get(w.id) ?? 0) + w.pop);
+  return [...pop].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
+}
+
+interface Missing { readonly id: string; readonly row: number; readonly atS: number; readonly pop: number }
+/** The missing units of `rows` (furthest below its number first), in the order in which they can come. */
+function missingUnits(world: World, f: Faction, rows: readonly { readonly id: string; readonly missing: number }[]): Missing[] {
+  const out: Missing[] = [];
+  let m = -f.m;
+  const slotS = new Map<string, number>();
+  for (const [row, r] of rows.entries()) {
+    if (r.missing <= 0 || supplyDefers(f, r.id)) continue;
+    const def = world.data.units.get(r.id)!;
+    const each = def.buildSeconds / slotsFor(world, f, def.facility);
+    for (let i = 0; i < r.missing; i++) {
+      m += def.costM;
+      const s = slotS.get(def.facility) ?? 0;
+      slotS.set(def.facility, s + each);
+      out.push({ id: r.id, row, atS: Math.max(def.unlockSeconds - world.time, s, (m * 60) / Math.max(1, f.incomeM)), pop: def.population });
     }
   }
-  saveForProtected(world, f);
-  if (f.protectedOrder && world.time > f.protectedOrder.until && !extendProtection(world, f.protectedOrder)) {
-    world.note(f.id, 'log.protectExpired', { unit: f.protectedOrder.unitId }, 'info');
-    f.protectedOrder = null;
-    f.protectRetryAt = world.time + world.data.rules.economy.protected_order_seconds;
-  }
-  const weights = normalizedWeights(world, f);
-  if (weights.size === 0) return;
-  const { total: initTotal, per } = windowSpend(world, f);
-  let total = initTotal;
-  const ref = rules.economy.spending_reference_value;
+  return out.sort((a, b) => a.atS - b.atS);
+}
+
+/** Why the automatic does not build a type now, as the scheduler found it (Faction.why; the cards and the lab show it). `for`: the unit that has the room or the money. */
+export type Why =
+  | 'start' | 'enough' | 'cap' | 'off' | 'declined' | 'guns' | 'truckCap' | 'locked' | 'supply' | 'slot' | 'threat'
+  | 'contested' | 'room' | 'popFull' | 'saving' | 'savingFor' | 'shells' | 'noP' | 'noM';
+
+/** One look of the automatic: orders for what is furthest below its number, and why the rest waits. */
+function automatic(world: World, f: Faction, claim: Claim | null): void {
+  const rules = world.data.rules;
+  const asked = trucksAsked(world, f);
+  f.truckNeed = f.truckNeed === undefined ? asked : f.truckNeed + (asked - f.truckNeed) / PRODUCTION6.truckMeanS;
+  const have = standing(world, f);
+  const army = targetArmy(world, f, have);
+  f.army = Object.fromEntries(army);
+  const why: NonNullable<Faction['why']> = {};
+  const saving = (f.saving ??= { p: 0, m: 0, for: null });
+  // the one that is saved for: his own claim, else the first in the row that lacks the money
+  let saver = claim?.unitId ?? null;
   const maxPerFac = Math.max(1, Math.ceil((rules.proposed_defaults.army_scale ?? 10) / 10));
   const facCount = new Map<string, number>();
+  // (counted once: only what is bought here changes it)
+  const cap = populationCap(world, f);
+  let pop = populationSum(world, f);
+  const foes = new Map<string, boolean>();
+  const isLocked = (id: string): boolean => !unlocked(world, world.data.units.get(id)!);
+  let spare = spareP(world, f);
   for (let pass = 0; pass < maxPerFac; pass++) {
-    const ranked = [...weights.entries()]
-      .map(([id, w]) => ({ id, deficit: w * (total + ref) - (per.get(id) ?? 0) }))
-      .sort((a, b) => b.deficit - a.deficit || (a.id < b.id ? -1 : 1));
+    // (the type furthest below its number first; one that has it is not built)
+    const ranked = [...army.entries()]
+      .map(([id, n]) => ({ id, missing: Math.round(n - (have.get(id) ?? 0)), short: n > 0 ? 1 - (have.get(id) ?? 0) / n : 0 }))
+      // (room that nobody below his number will need is used now, by more of what an infantry group is made of)
+      .filter((c) => c.missing > 0 || surplus(world, f, c.id, army, have))
+      // (the slot he has just freed by a cancellation goes to another type first; of equal need the one that can be ordered now)
+      .sort((a, b) => Number(a.id === f.passOver) - Number(b.id === f.passOver) || b.short - a.short || Number(isLocked(a.id)) - Number(isLocked(b.id)) || (a.id < b.id ? -1 : 1));
     let startedAny = false;
-    for (const cand of ranked) {
+    let waits = missingUnits(world, f, ranked);
+    for (const [i, cand] of ranked.entries()) {
       const def = world.data.units.get(cand.id)!;
+      // (a type that has its number lacks nothing)
+      const tell = (k: Why, who?: string | null): void => { if (cand.missing > 0 || k === 'start') if (why[cand.id]?.k !== 'start') why[cand.id] = who && who !== cand.id ? { k, for: who } : { k }; };
       const curN = facCount.get(def.facility) ?? 0;
-      if (curN >= maxPerFac) continue;
-      const front = pickFront(world, f, def.id);
-      const at = pickPlace(world, f, def.facility, front);
-      if (!at) continue;
-      const prot = f.protectedOrder;
-      const reserve = prot && prot.unitId !== def.id ? cheapReserve(world, f, prot, def, reserveFor(world, prot.unitId)) : { p: 0, m: 0 };
-      const block = canStart(world, f, def, false, reserve);
+      if (supplyDefers(f, def.id)) { tell('supply'); continue; } // 6.0 stage D: no more heavy consumers than can be fed (supplyBudget.ts)
+      const at = curN >= maxPerFac || !unlocked(world, def) ? null : pickPlace(world, f, def.facility, foes);
+      if (!at) {
+        tell(!unlocked(world, def) ? 'locked' : curN < maxPerFac ? noPlace(world, f, def) : 'slot');
+        continue;
+      }
+      // room for his own order, and for those before this one in the row (roomKept)
+      const others = waits.filter((x) => cand.missing <= 0 || x.row < i);
+      const kept = (claim?.pop ?? 0) + roomKept(others, (secs) => roomFreed(f, secs));
+      // the savings are for the first in the row that is below its number; the others leave them, and all leave the shells of the next minute (6.0 stage D) and his claim
+      const first = !claim && cand.missing > 0 && (saver === null || saver === def.id);
+      const shells = supplyReserveM(f);
+      const reserve = claim ? { p: claim.p, m: claim.m + shells } : first ? { p: 0, m: Math.min(shells, f.m - saving.m) } : { p: saving.p, m: saving.m + shells };
+      // (labour that munitions can still use is no surplus)
+      if (cand.missing <= 0 && spare < def.costP) continue;
+      const block = canStart(world, f, def, false, reserve, kept, { pop, cap, count: have.get(def.id) ?? 0 });
       if (block === null) {
-        startOrder(world, f, def, at, false, front);
-        if (prot?.unitId === def.id) f.protectedOrder = null;
+        buy(world, f, def, at, false);
+        pop += def.population;
+        if (cand.missing <= 0) spare -= def.costP;
         facCount.set(def.facility, curN + 1);
-        const val = def.costP + def.costM;
-        per.set(def.id, (per.get(def.id) ?? 0) + val);
-        total += val;
+        have.set(def.id, (have.get(def.id) ?? 0) + 1);
+        tell('start');
+        // (it stands on order now: its room is taken)
+        const mine = waits.findIndex((x) => x.id === def.id);
+        waits = waits.filter((_, k) => k !== mine);
         startedAny = true;
         continue;
       }
-      if (pass === 0 && (block === 'INSUFFICIENT_M' || block === 'INSUFFICIENT_P') && !f.protectedOrder && def.costM >= 100 && world.time >= f.protectRetryAt) {
-        // Protect the most-deficient expensive order so cheap units don't starve it.
-        f.protectedOrder = { unitId: def.id, until: world.time + rules.economy.protected_order_seconds, since: world.time, saved: 0, lastM: f.m };
-        world.note(f.id, 'log.protect', { unit: def.id }, 'info');
-      }
-      if (block === 'POP_FULL') return;
+      const money = block === 'INSUFFICIENT_M' || block === 'INSUFFICIENT_P' || block === 'SAVED';
+      if (first && money) saver = def.id;
+      if (block === 'CAP') tell('cap');
+      else if (block === 'POP_FULL') tell(pop + def.population > cap ? 'popFull' : 'room', pop + (claim?.pop ?? 0) + def.population > cap ? claim?.unitId : keepsMost(others));
+      else if (saver === def.id) tell('saving');
+      else if (block === 'SAVED') tell(claim || saving.p + saving.m > 0 ? 'savingFor' : 'shells', saver);
+      else tell(block === 'INSUFFICIENT_P' ? 'noP' : 'noM');
     }
     if (!startedAny) break;
   }
-}
-
-/** 5.1 starvation guard on (protected_income_share set and a bypass facility listed). */
-function cheapGuard(world: World): boolean {
-  const eco = world.data.rules.economy;
-  return eco.protected_income_share !== undefined && (eco.protected_cheap_bypass_facilities?.length ?? 0) > 0;
-}
-
-/**
- * 5.1 starvation guard: a cheaper order of a bypass facility (support weapons) has to leave only what
- * the protected order has saved so far (saveForProtected), not its whole cost: mortars no longer wait
- * for the whole howitzer's 170 M, and the howitzer still fills up behind them. Others: full reserve.
- */
-function cheapReserve(world: World, f: Faction, prot: NonNullable<Faction['protectedOrder']>, def: UnitDef, held: { p: number; m: number }): { p: number; m: number } {
-  const eco = world.data.rules.economy;
-  if (!cheapGuard(world) || !eco.protected_cheap_bypass_facilities!.includes(def.facility)) return held;
-  if (def.costM >= held.m && def.costP >= held.p) return held;
-  // Two-sided: while the protected kind is short of protected_bypass_count_share of its cap (weak
-  // artillery), the full 2.4 reserve holds and the expensive order comes first.
-  const cap = f.caps[prot.unitId] ?? Infinity;
-  if (Number.isFinite(cap) && unitCount(world, f, prot.unitId) < (eco.protected_bypass_count_share ?? 0) * cap) return held;
-  return { p: held.p, m: Math.min(held.m, prot.saved ?? 0) };
-}
-
-/** Once per scheduling second: the protected order puts protected_income_share of the M gained by. */
-function saveForProtected(world: World, f: Faction): void {
-  const prot = f.protectedOrder;
-  if (!prot || !cheapGuard(world)) return;
-  const gained = Math.max(0, f.m - (prot.lastM ?? f.m));
-  const cost = reserveFor(world, prot.unitId).m;
-  prot.saved = Math.min(cost, f.m, (prot.saved ?? 0) + gained * world.data.rules.economy.protected_income_share!);
-  prot.lastM = f.m;
-}
-
-/** A protection whose savings are still short of the cost runs on, up to protected_extend_max × its time. */
-function extendProtection(world: World, prot: NonNullable<Faction['protectedOrder']>): boolean {
-  const eco = world.data.rules.economy;
-  if (!cheapGuard(world) || prot.since === undefined) return false;
-  const short = (prot.saved ?? 0) < reserveFor(world, prot.unitId).m;
-  return short && world.time - prot.since < eco.protected_order_seconds * (eco.protected_extend_max ?? 1);
-}
-
-/** Munitions spendable by automatic (non-manual) consumers: stock minus the protected reserve (par. 2.4). */
-export function availableM(world: World, f: Faction): number {
-  return f.m - (f.protectedOrder ? reserveFor(world, f.protectedOrder.unitId).m : 0);
-}
-
-function reserveFor(world: World, unitId: string): { p: number; m: number } {
-  const d = world.data.units.get(unitId)!;
-  return { p: d.costP, m: d.costM };
-}
-
-/** Any live hostile combat unit (armed, not a truck) within r of the capital. */
-function capitalBesieged(world: World, f: number, r: number): boolean {
-  const hq = world.hqPos(f);
-  const armed = (u: Unit): boolean => u.hp > 0 && u.primary !== null && u.def.id !== 'supply_truck' && world.isHostile(f, u.owner);
-  if (world.spatial.findOwner(hq.x, hq.z, r, hostileMask(world, f), armed) !== null) return true;
-  return armyAtGates(world, f, armed);
-}
-
-/**
- * 5.1 endgame (.probe/5.1/endgame): storms stalled 500-750 m out (seed 11: f3's assault fronts held
- * there 10 min) while the besieged capital, where every unit now rolls out (muster rule), kept growing
- * its garrison (f0 8.4 k -> 12.7 k value inside 250 m). A hostile army of at least
- * `siege_blocks_production_outer_value` (P + M, hp-weighted) within `siege_blocks_production_outer_radius_m`
- * also blocks the roll-out. Off when the radius is 0 / absent.
- */
-function armyAtGates(world: World, f: number, armed: (u: Unit) => boolean): boolean {
-  const v = world.data.rules.victory;
-  const r = v.siege_blocks_production_outer_radius_m ?? 0;
-  const need = v.siege_blocks_production_outer_value ?? 0;
-  if (r <= 0 || need <= 0) return false;
-  const hq = world.hqPos(f);
-  let sum = 0;
-  for (const u of world.spatial.queryOwners(hq.x, hq.z, r, hostileMask(world, f))) {
-    if (!armed(u) || u.fixed) continue;
-    sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
-    if (sum >= need) return true;
+  for (const id of world.data.unitOrder) {
+    const def = world.data.units.get(id)!;
+    if (why[id] || !def.producible || f.paused[id]) continue;
+    why[id] = { k: !unlocked(world, def) ? 'locked' : !isSupplyTruck(def) && !(weightMul(world, id, f.weights[id] ?? 0) > 0) ? 'off' : f.declined?.[id] !== undefined ? 'declined'
+      : (have.get(id) ?? 0) >= (f.caps[id] ?? Infinity) ? 'cap' : id === 'howitzer' && Math.round(army.get(id) ?? 0) <= 0 ? 'guns' : 'enough' };
   }
-  return false;
+  if ((f.caps.supply_truck ?? Infinity) < Math.floor(trucksNeeded(world, f)) && why.supply_truck?.k === 'cap') why.supply_truck = { k: 'truckCap' };
+  f.why = why;
+  f.passOver = undefined;
+  saving.for = saver;
+  // (nobody waits for money, and none that is missing for a slot only: what was saved is free for the others)
+  if (saver === null && !Object.entries(f.army).some(([id, n]) => why[id]?.k === 'slot' && Math.round(n - (have.get(id) ?? 0)) > 0)) saving.p = saving.m = 0;
+}
+
+/**
+ * What the next `secs` seconds will ask for, P and M: the units below their number that can be built or unlock by then, as many as
+ * are lost and as the growing cap makes room for, no more than the slots can build and the room can take; his own orders that wait;
+ * what supply costs; and what goes into works, buildings and research at the rate of the last minutes. The steward shifts by it.
+ */
+export function forecastNeeds(world: World, f: Faction, secs: number): { p: number; m: number } {
+  const have = standing(world, f);
+  const army = targetArmy(world, f, have);
+  const pop = populationOf(world, f);
+  const min = secs / 60;
+  const freed = roomFreed(f, secs);
+  // (his own orders that wait: they come first)
+  const own = f.manualQueue.map((q) => world.data.units.get(q.unitId)!).filter((d) => d.unlockSeconds < world.time + secs);
+  const room = Math.max(0, populationCap(world, f) - pop.present - pop.reserved + freed - own.reduce((n, d) => n + d.population, 0));
+  let all = 0;
+  for (const [id, n] of army) all += n * world.data.units.get(id)!.population;
+  const want: { def: UnitDef; n: number }[] = [];
+  const time = new Map<string, number>();
+  for (const [id, n] of army) {
+    const def = world.data.units.get(id)!;
+    if (def.unlockSeconds >= world.time + secs) continue;
+    // (one that stands beyond its number asks for less: its losses are covered already)
+    const k = Math.max(0, n - (have.get(id) ?? 0) + (all > 0 ? (freed * n) / all : 0));
+    want.push({ def, n: k });
+    time.set(def.facility, (time.get(def.facility) ?? 0) + k * def.buildSeconds);
+  }
+  let asked = 0;
+  for (const w of want) {
+    w.n *= Math.min(1, (slotsFor(world, f, w.def.facility) * secs) / Math.max(1e-9, time.get(w.def.facility)!));
+    asked += w.n * w.def.population;
+  }
+  const fit = asked > room ? room / asked : 1;
+  let p = (f.pace?.otherP ?? 0) * min;
+  let m = ((f.pace?.otherM ?? 0) + supplySpendPerMin(f)) * min;
+  for (const w of want) { p += w.n * fit * w.def.costP; m += w.n * fit * w.def.costM; }
+  for (const d of own) { p += d.costP; m += d.costM; }
+  return { p, m };
+}
+
+/**
+ * SPARE MANPOWER: what units beyond the plan may cost. Labour goes to munitions first, as far as the split allows; spare is what the
+ * stock and the income of the steward's horizon then still leave over the units of the plan that those munitions can pay for.
+ */
+export function spareP(world: World, f: Faction): number {
+  const e = world.data.rules.economy;
+  const min = e.steward_horizon_s / 60;
+  const need = forecastNeeds(world, f, e.steward_horizon_s);
+  const moved = f.autoEconomy && !f.locks[0] && !f.locks[1] ? Math.max(0, f.alloc[0] - e.auto_min_allocation) : 0;
+  const at = (i: 0 | 1, by: number): number => splitMul(f.alloc[i] + by, e.allocation_default[i]) / splitMul(f.alloc[i], e.allocation_default[i]);
+  const p = f.p + f.incomeP * at(0, -moved) * min;
+  const m = f.m + f.incomeM * at(1, moved) * min;
+  return p - need.p * Math.min(1, m / Math.max(1, need.m));
+}
+
+/** A unit that counts in a siege, on either side: living, armed, able to move, not routed; no truck. */
+const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
+
+/** What the fighting units of the sides in `mask` within r of p that `counts` takes are worth (P + M, by their hit points). */
+function fightingValue(world: World, p: V2, r: number, mask: number, counts: (u: Unit) => boolean = () => true): number {
+  let sum = 0;
+  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+  return sum;
+}
+
+/**
+ * IS THE CAPITAL BESIEGED? Then nothing rolls out of it: a capital that cannot be refilled can be taken. Once a second.
+ * A siege is a SUPERIORITY: hostile fighting units within `siege_blocks_production_outer_radius_m` worth more than the side's own
+ * (and its allies') there, and either in the town already (one within `siege_blocks_production_radius_m`) or an army, worth
+ * `siege_blocks_production_outer_value`. A squad that has slipped in among the defenders stops nothing: that is when the side
+ * wants its finished units most, and they come out of the gates he does not stand at. An enemy in sight is no siege either: on a
+ * small map the front itself runs within that radius of both capitals.
+ * Level forces do not switch it to and fro: once on, it ends only when the enemy is worth less than
+ * `siege_blocks_production_outer_ends_ratio` of the defenders (or of that least value). Roll-outs add to the defenders,
+ * so they can only keep a siege from beginning; while it lasts, relief has to come from outside or the enemy has to lose.
+ */
+function capitalBesieged(world: World, f: Faction): boolean {
+  const v = world.data.rules.victory;
+  const inner = v.siege_blocks_production_radius_m ?? 0;
+  if (inner <= 0) return false;
+  const hq = world.hqPos(f.id);
+  const foes = hostileMask(world, f.id);
+  const armed = (u: Unit): boolean => isArmedThreat(world, f.id, u);
+  const r = Math.max(inner, v.siege_blocks_production_outer_radius_m ?? 0);
+  const k = f.besieged ? v.siege_blocks_production_outer_ends_ratio ?? 1 : 1;
+  const enemy = fightingValue(world, hq, r, foes, armed);
+  if (enemy <= 0 || enemy <= fightingValue(world, hq, r, ~foes) * k) return false;
+  return enemy >= (v.siege_blocks_production_outer_value ?? 0) * k || world.spatial.findOwner(hq.x, hq.z, inner, foes, armed) !== null;
 }
 
 /**
@@ -378,6 +508,11 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
   const muster = musterRules(world);
   // 5.1 muster: orders already waiting at each gate this pass (max_queue_per_gate spill).
   const queued: number[] = [];
+  const gates = muster ? gatesAsked(f, muster.gate_interval_s) : 0;
+  const done: ProductionOrder[] = [];
+  const besieged = capitalBesieged(world, f);
+  if (besieged && !f.besieged) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
+  f.besieged = besieged;
   for (let i = 0; i < f.orders.length; i++) {
     const o = f.orders[i];
     // 2.2: a lost place drops its queue (refunded at the cancel ratio); a contested one pauses,
@@ -398,33 +533,56 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
       o.remaining -= seconds;
       continue;
     }
+    done.push(o);
+  }
+  for (const o of byNeed(world, f, done)) {
     if (muster) {
       // 5.1: every unit comes out of the capital (the besieged rule reads the capital exit).
       if (siegeBlocked(world, f, o, world.cityOf(f.id).exit)) continue;
-      const frontId = frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId);
-      const out = gateRollOut(world, f, o, frontId, queued, muster);
+      const out = gateRollOut(world, f, o, queued, muster, gates);
       if (!out) continue;
-      registerMuster(world, spawnOrder(world, f, o, out.pos, frontId), out.gate);
+      registerMuster(world, spawnOrder(world, f, o, out.pos), out.gate);
     } else {
       const at = placeRollOut(world, f, o);
       if (!at) continue;
-      // The order's front may have been dissolved while it was in production (theatre.ts).
-      spawnOrder(world, f, o, at, frontById(f, o.frontId) ? o.frontId : pickFront(world, f, o.unitId));
+      spawnOrder(world, f, o, at);
     }
-    f.orders.splice(i, 1);
-    i--;
+    f.orders.splice(f.orders.indexOf(o), 1);
   }
 }
 
-/** A besieged capital cannot keep refilling its own capture ring with fresh units (notes once per order). */
+/** Finished units that wait to come out, in the order they are needed: his own orders, then the type of which the smallest share of its number STANDS (each one counts as standing once it has its place in the line). */
+export function byNeed(world: World, f: Faction, done: readonly ProductionOrder[]): ProductionOrder[] {
+  if (done.length < 2) return [...done];
+  const stands = new Map<string, number>();
+  for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) stands.set(u.def.id, (stands.get(u.def.id) ?? 0) + 1);
+  const share = (o: ProductionOrder): number => (o.manual ? -1 : (stands.get(o.unitId) ?? 0) / Math.max(1, f.army?.[o.unitId] ?? 0));
+  const left = [...done];
+  const out: ProductionOrder[] = [];
+  while (left.length > 0) {
+    let k = 0;
+    for (let i = 1; i < left.length; i++) if (share(left[i]) < share(left[k]) - 1e-9) k = i;
+    const [o] = left.splice(k, 1);
+    out.push(o);
+    stands.set(o.unitId, (stands.get(o.unitId) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** Gates the side needs open: for what the slots at work turn out in one gate interval (a finished unit still in its slot counts: the slot would build the next), and half as many again, for units come in bunches. */
+const GATE_SPARE = 1.5;
+export function gatesAsked(f: Faction, intervalS: number): number {
+  return Math.max(1, Math.ceil(f.orders.reduce((n, o) => n + intervalS / Math.max(1, o.total), 0) * GATE_SPARE - 1e-9));
+}
+
+/** A finished unit that would come out at a besieged capital waits; its card says so. */
 function siegeBlocked(world: World, f: Faction, o: ProductionOrder, at: V2): boolean {
   const siegeR = world.data.rules.victory.siege_blocks_production_radius_m ?? 0;
-  if (siegeR > 0 && dist(at, world.hqPos(f.id)) < siegeR * 1.5 && capitalBesieged(world, f.id, siegeR)) {
-    if (!o.blocked) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
-    o.blocked = true;
-    return true;
-  }
-  return false;
+  const was = o.besieged;
+  o.besieged = f.besieged === true && dist(at, world.hqPos(f.id)) < siegeR * 1.5;
+  if (o.besieged) o.blocked = true;
+  else if (was) o.blocked = false; // (from here on it may wait for its gate, as every order does)
+  return o.besieged;
 }
 
 /** 5.0 roll-out point at the order's place (all_from_capital off), or null while blocked. */
@@ -453,24 +611,59 @@ function placeRollOut(world: World, f: Faction, o: ProductionOrder): V2 | null {
   return spreadPoint(world, { id: -1, owner: f.id, def: world.data.units.get(o.unitId)! }, jitter, headingTo(world.hqPos(f.id), at));
 }
 
-/** Spawn a completed order's unit at `at` for front `frontId` (rally, no ammunition, built stats). */
-function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2, frontId: number): Unit {
-  const u = world.spawnUnit(f.id, o.unitId, at, frontId);
+/** Spawn a completed order's unit at `at` (rally, no ammunition, built stats). */
+function spawnOrder(world: World, f: Faction, o: ProductionOrder, at: V2): Unit {
+  const u = world.spawnUnit(f.id, o.unitId, at);
   u.behavior = 'rally';
   // 2.2: new units roll out with no ammunition and rearm at the stock / a truck first (par. 3.4).
-  if (world.data.rules.logistics && u.primary !== null && u.def.id !== 'supply_truck') u.ammo = 0;
+  if (world.data.rules.logistics && u.primary !== null && !isSupplyTruck(u.def)) {
+    u.ammo = 0;
+    fillRounds(u, false); // grenades too (rounds.ts)
+  }
   recordBuilt(world.stats, u);
   f.producedUnits++;
   return u;
 }
 
+/** An order that has started is given up (part of the price comes back): its place is lost, or he cancels it (`declineOrder`). */
 export function cancelOrder(world: World, f: Faction, orderId: number): boolean {
   const idx = f.orders.findIndex((o) => o.id === orderId);
   if (idx < 0) return false;
   const o = f.orders[idx];
   const r = world.data.rules.economy.cancel_started_refund_ratio;
   refund(f, o.costP * r, o.costM * r, world.data.rules);
-  f.spent.push({ tick: world.tick, unitId: o.unitId, value: -(o.costP + o.costM) * r });
   f.orders.splice(idx, 1);
+  return true;
+}
+
+/**
+ * The army and the reasons he sees are those of his new settings at once, also in a pause: what the scheduler will do in its next
+ * second is tried out and all put back, so slots, money and room are counted down the row, his own orders first.
+ */
+export function replan(world: World, f: Faction): void {
+  const was = { ...f };
+  // (an order for a place he has lost is dropped, with its notice, by the scheduler)
+  f.manualQueue = f.manualQueue.filter((q) => { const p = q.placeId ? placeById(world, q.placeId) : null; return !q.placeId || (p && placeOwner(world, p) === f.id); }).map((q) => ({ ...q }));
+  f.orders = [...f.orders];
+  f.saving = { ...(f.saving ?? { p: 0, m: 0, for: null }) };
+  if (f.pace) f.pace = { ...f.pace };
+  automatic(world, f, ownOrders(world, f));
+  const waits = new Map(f.manualQueue.map((q) => [q.id, q.why]));
+  const { army, why } = f;
+  Object.assign(f, was, { army, why });
+  for (const q of f.manualQueue) q.why = waits.has(q.id) ? waits.get(q.id) : { k: 'start' };
+}
+
+/**
+ * HE cancels an order that has started. If the automatic had given it, the side wants ONE less of the type from now on
+ * (`Faction.declined`, a limit in armyTarget as his cap is one: the others share its room), until he touches the settings of the
+ * type. The slot goes to another type first.
+ */
+export function declineOrder(world: World, f: Faction, orderId: number): boolean {
+  const o = f.orders.find((x) => x.id === orderId);
+  if (!o || !cancelOrder(world, f, orderId)) return false;
+  if (!o.manual) f.passOver = o.unitId;
+  if (!o.manual) f.declined = { ...f.declined, [o.unitId]: (f.declined?.[o.unitId] ?? 0) + 1 };
+  replan(world, f);
   return true;
 }

@@ -78,6 +78,7 @@ export function weaponCategory(weapon: string, big: boolean): number {
     case 'medium_cannon': return C.CannonM;
     case 'heavy_cannon': return C.CannonH;
     case 'at_cannon': return C.At;
+    case 'rocket_launcher': return C.Mortar; // a tube's thump, not a gun's crack
     case 'mortar_shell': return C.Mortar;
     case 'howitzer_shell': return C.How;
     default:

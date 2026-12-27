@@ -360,7 +360,7 @@ void shellSample(inout vec4 diffuseColor) {
   // Window cards are centred on their window: the soot-lick column across the card (hitsGlsl).
   bool winCard = id == ${C.h_ground} || id == ${C.h_upper} || id == ${C.b_ground} || id == ${C.b_upper};
   float lickX = winCard ? f.x * 2.0 - 1.0 : 9.0;
-  diffuseColor.rgb = bWeather(alb, vWorldB, vWorldN, vLook.w, bHitSide(vType.w), vDim.z - vLocal.y);
+  diffuseColor.rgb = bWeather(alb, vWorldB, vWorldN, vLook.w, bHitSide(vType.w), vDim.z - vLocal.y, vLocal.y);
   diffuseColor.rgb = bHitFx(diffuseColor.rgb, vWorldB, vWorldN, 1.0 - smoothstep(0.12, 0.22, bMsk.g), vType.w, vDim.z - vLocal.y, lickX);
 }
 `;

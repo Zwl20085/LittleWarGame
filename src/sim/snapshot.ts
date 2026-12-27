@@ -1,13 +1,18 @@
+import type { PactState } from './pactRules';
+import type { Level } from './orderPriority';
+import type { SupplyView } from './supplyView';
 import type { SupplyNode } from './supply';
 import type { Match } from './sim';
 import type { MatchStats } from './stats';
 import type {
   Behavior, EconBuilding, Faction, Fort, FxEvent, LogEntry, ManualTask, MatchResult, MoraleState, Objective, Projectile, SetupState, Unit,
 } from './types';
+import { COMBAT_STATES, COVER_KINDS } from './squadTable';
 import type { V2 } from './vec';
 import { applyTransport, mirrorRide, packTransport, type TransportSnap } from './transportsnap';
 import type { EconZone } from './econZones';
 import { refit } from './upgradestats';
+import { packRounds, unpackRounds } from './rounds';
 import { fogFiltered, knownZones } from './fogview';
 import { applyBridges, packBridges, type BridgeSnap } from './bridgeDamage';
 
@@ -36,22 +41,28 @@ const TRUCK_IDX: Readonly<Record<Unit['truckState'], number>> = { load: 0, out: 
  * - bits 10..11: moraleState (0..2)
  * - bits 12..14: behavior (0..7)
  * - bits 15..16: truckState (0..3)
+ * - bit 17: riding a tank
+ * - bits 18..20: combat state, 21..23: cover kind (5.2 squadTable.ts)
  */
 const F = {
   id: 0, owner: 1, def: 2, x: 3, z: 4, px: 5, pz: 6, y: 7, heading: 8, turret: 9, hp: 10, morale: 11, supp: 12,
-  ammo: 13, supplyRatio: 14, flags: 15, target: 16, front: 17, cargo: 18,
-  fort: 19, cover: 20, vseed: 21, lastDamaged: 22, lastFired: 23, status: 24, speed: 25, lastSupplied: 26,
-  setupTimer: 27, fixedFacing: 28, upg: 29,
+  ammo: 13, supplyRatio: 14, flags: 15, target: 16, cargo: 17,
+  fort: 18, cover: 19, vseed: 20, lastDamaged: 21, lastFired: 22, status: 23, speed: 24, lastSupplied: 25,
+  setupTimer: 26, fixedFacing: 27, upg: 28, face: 29, frontage: 30, frontDir: 31, rounds: 32,
 } as const;
-const STRIDE = 30;
+const STRIDE = 33;
 
 export interface Snapshot {
   readonly tick: number;
   readonly units: Float64Array;
   readonly statusTable: string[];
   readonly manual: [number, ManualTask | null, number][];
+  /** Command priority (orderPriority.ts): the level of the player's direct orders, where it is not normal. */
+  readonly orders?: [number, Level][];
   /** Null on most snapshots (sent every FACTION_EVERY-th snapshot). */
   readonly factions: Faction[] | null;
+  /** 6.0 pacts (with the faction records): the state, and the table of who is whose enemy. */
+  readonly pacts?: { state: PactState; hostile: boolean[][] } | null;
   /**
    * Objectives are static apart from owner / contest / activation / capture progress, so only
    * those travel, as flat arrays in map order (no 150 object clones per snapshot).
@@ -75,6 +86,11 @@ export interface Snapshot {
   readonly frontView: { owner: Int8Array; version: number } | null;
   /** Null on most snapshots (sent with the faction records; only the supply layer reads it). */
   readonly supplyNodes: SupplyNode[][] | null;
+  /** 6.0 stage D: the supply overlay's data (with the nodes); of the observer only when he is a player (the others' entries are empty). */
+  readonly supplyViews?: SupplyView[] | null;
+  /** 6.0 stage D: the hand-overs of the last sim second (sim.Match.supplyFlows), every snapshot: at most 64 x 5 numbers. */
+  readonly supplyFlows?: number[];
+  readonly supplyFlowsAt?: number;
   readonly result: MatchResult | null;
   readonly stats?: MatchStats | null;
   /** 3.0 roads and railways (transportsnap.ts): line state and trains every snapshot, geometry when it changed. */
@@ -129,7 +145,7 @@ const FACTION_EVERY = 4;
 /** Works (hp, build progress) are cloned every other snapshot: 70–100 records late in a war. */
 const FORT_EVERY = 2;
 
-export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number): Snapshot {
+export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number, whole = false): Snapshot {
   const fog = match.world.config.infoMode === 'fog';
   cur.sent++;
   const w = match.world;
@@ -139,6 +155,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const buf = new Float64Array(alive * STRIDE);
   const defIndex = (cur.defIndex ??= new Map(w.data.unitOrder.map((id, i) => [id, i])));
   const manual: [number, ManualTask | null, number][] = [];
+  const orders: [number, Level][] = [];
   let o = 0;
   for (let i = 0; i < raw.length; i++) {
     const u = raw[i];
@@ -151,18 +168,22 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     buf[o + F.id] = u.id; buf[o + F.owner] = u.owner; buf[o + F.def] = defIndex.get(u.def.id)!;
     buf[o + F.x] = u.pos.x; buf[o + F.z] = u.pos.z; buf[o + F.px] = u.prev.x; buf[o + F.pz] = u.prev.z; buf[o + F.y] = u.y;
     buf[o + F.heading] = u.heading; buf[o + F.turret] = u.turret; buf[o + F.hp] = u.hp; buf[o + F.morale] = u.morale;
-    buf[o + F.supp] = u.suppression; buf[o + F.ammo] = u.ammo; buf[o + F.supplyRatio] = u.supplyRatio;
+    buf[o + F.supp] = u.suppression; buf[o + F.ammo] = u.ammo; buf[o + F.supplyRatio] = u.supplyRatio + 10 * (u.supplyMark ?? 0); // (the mark rides in the tens: supplyRatio is 0, 0.5 or 1)
     buf[o + F.flags] =
       (u.moving ? 1 : 0) | (u.routing ? 2 : 0) | (u.wavering ? 4 : 0) | (u.supplied ? 8 : 0) |
       (u.fixed ? 16 : 0) | (u.pathFailed ? 32 : 0) | (u.mounted ? 64 : 0) | (u.rail?.stage === 'aboard' ? 128 : 0) |
       ((SETUP_IDX[u.setup] & 3) << 8) | ((MORALE_IDX[u.moraleState] & 3) << 10) |
       ((BEHAVIOR_IDX[u.behavior] & 7) << 12) | ((TRUCK_IDX[u.truckState] & 3) << 15) |
-      (u.ridingTankId != null ? (1 << 17) : 0);
-    buf[o + F.target] = u.targetId ?? -1; buf[o + F.front] = u.frontId; buf[o + F.cargo] = u.cargo;
+      (u.ridingTankId != null ? (1 << 17) : 0) |
+      (u.combat ? COMBAT_STATES.indexOf(u.combat) << 18 : 0) | (u.coverKind ? COVER_KINDS.indexOf(u.coverKind) << 21 : 0);
+    buf[o + F.target] = u.targetId ?? -1; buf[o + F.cargo] = u.cargo;
     buf[o + F.fort] = u.fortId ?? -1; buf[o + F.cover] = u.cover;
     buf[o + F.vseed] = u.vseed; buf[o + F.lastDamaged] = u.lastDamagedAt; buf[o + F.lastFired] = u.lastFiredAt;
     buf[o + F.status] = st; buf[o + F.speed] = u.speedNow; buf[o + F.lastSupplied] = u.lastSuppliedAt;
-    buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg;
+    buf[o + F.setupTimer] = u.setupTimer; buf[o + F.fixedFacing] = u.fixedFacing; buf[o + F.upg] = u.upg; buf[o + F.face] = u.face ?? u.heading;
+    buf[o + F.frontage] = u.frontageM ?? 0; buf[o + F.frontDir] = u.frontDir ?? 0; buf[o + F.rounds] = packRounds(u) + (u.noTow ? 1024 : 0);
+    // (command priority, for the unit panel: only units somebody commands, [id, band + level + from packed, mission, since])
+    if (u.orderLevel) orders.push([u.id, u.orderLevel]);
     if (u.manual || u.queue.length) manual.push([u.id, u.manual, u.queue.length]);
     o += STRIDE;
   }
@@ -182,7 +203,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const seen = w.lastSeen[observer];
   const sendForts = cur.sent % FORT_EVERY === 0 || w.forts.length !== (cur.fortCount ?? -1);
   if (sendForts) cur.fortCount = w.forts.length;
-  const slow = cur.sent % FACTION_EVERY === 0;
+  const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
   const placeContestedSince = new Float32Array(np);
@@ -195,9 +216,11 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     units: buf,
     statusTable,
     manual,
+    orders,
     // Faction records (economy, orders, groups) feed the HUD, which refreshes at 5 Hz: sending
     // them with every snapshot (up to 60 Hz) is wasted cloning on both threads.
-    factions: slow ? w.factions.map((f) => ({ ...f, command: { ...f.command, attackBias: {}, threatAt: {} }, spent: [], fronts: f.fronts.map((s) => ({ ...s, slots: {}, segment: [], bridgeSite: null })) })) : null,
+    factions: slow ? w.factions.map((f) => ({ ...f })) : null,
+    pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
     forts: sendForts ? w.forts : null,
@@ -214,6 +237,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     front,
     frontView,
     supplyNodes: slow || cur.sent === 1 ? match.supplyNodes : null,
+    supplyViews: slow || cur.sent === 1 ? match.supplyViews : null,
+    supplyFlows: match.supplyFlows, supplyFlowsAt: match.supplyFlowsAt,
     result: w.result,
     stats: w.result || cur.sent % 20 === 0 ? w.stats : null,
     transport: packTransport(w, cur, observer),
@@ -242,7 +267,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     if (!u) {
       const def = w.data.units.get(order[buf[o + F.def]])!;
       const fixed = (fl & 16) !== 0;
-      u = w.spawnUnit(buf[o + F.owner], def.id, { x: buf[o + F.x], z: buf[o + F.z] }, buf[o + F.front], { fixed, mirrorId: id });
+      u = w.spawnUnit(buf[o + F.owner], def.id, { x: buf[o + F.x], z: buf[o + F.z] }, { fixed, mirrorId: id });
     }
     // 3.0 upgrades: the mirror swaps in the same variant def (unit card, render) before the hp is copied.
     if (u.upg !== buf[o + F.upg]) refit(w, u, buf[o + F.upg]);
@@ -257,21 +282,27 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     }
     u.y = buf[o + F.y];
     u.heading = buf[o + F.heading]; u.turret = buf[o + F.turret]; u.hp = buf[o + F.hp]; u.morale = buf[o + F.morale];
-    u.suppression = buf[o + F.supp]; u.ammo = buf[o + F.ammo]; u.supplyRatio = buf[o + F.supplyRatio];
+    u.suppression = buf[o + F.supp]; u.ammo = buf[o + F.ammo]; u.supplyMark = Math.floor(buf[o + F.supplyRatio] / 10); u.supplyRatio = buf[o + F.supplyRatio] - 10 * u.supplyMark;
     u.setup = SETUP[(fl >> 8) & 3] ?? 'packed';
     const movedBatch = multi && had && batchDist > 0.04 && batchDist < 45;
     u.moving = (fl & 1) !== 0 || movedBatch; u.routing = (fl & 2) !== 0; u.wavering = (fl & 4) !== 0; u.supplied = (fl & 8) !== 0; u.pathFailed = (fl & 32) !== 0; u.mounted = (fl & 64) !== 0;
     u.ridingTankId = (fl & (1 << 17)) !== 0 ? 1 : null;
     u.rail = (fl & 128) !== 0 ? (u.rail ?? mirrorRide(u)) : null;
     u.moraleState = MORALE[(fl >> 10) & 3] ?? 'normal'; u.behavior = BEHAVIOR[(fl >> 12) & 7] ?? 'advance';
-    u.targetId = buf[o + F.target] < 0 ? null : buf[o + F.target]; u.frontId = buf[o + F.front]; u.cargo = buf[o + F.cargo];
+    u.targetId = buf[o + F.target] < 0 ? null : buf[o + F.target]; u.cargo = buf[o + F.cargo];
     u.truckState = TRUCK[(fl >> 15) & 3] ?? 'load'; u.fortId = buf[o + F.fort] < 0 ? null : buf[o + F.fort];
     u.cover = buf[o + F.cover] as Unit['cover']; u.lastDamagedAt = buf[o + F.lastDamaged]; u.lastFiredAt = buf[o + F.lastFired];
     u.status = statusTable[buf[o + F.status]] ?? ''; u.speedNow = movedBatch ? Math.max(buf[o + F.speed], batchDist / batchDt) : buf[o + F.speed]; u.lastSuppliedAt = buf[o + F.lastSupplied];
     u.setupTimer = buf[o + F.setupTimer];
+    u.combat = COMBAT_STATES[(fl >> 18) & 7]; u.coverKind = COVER_KINDS[(fl >> 21) & 7]; u.face = buf[o + F.face];
+    u.frontageM = buf[o + F.frontage] || undefined; u.frontDir = u.frontageM ? buf[o + F.frontDir] : undefined;
+    unpackRounds(u, buf[o + F.rounds]);
+    u.noTow = (buf[o + F.rounds] & 1024) !== 0 || undefined;
+    u.orderLevel = undefined;
     u.manual = null;
     if (u.queue.length > 0) u.queue.length = 0;
   }
+  for (const [id, level] of snap.orders ?? []) { const u = w.units.get(id); if (u) u.orderLevel = level; }
   for (const [id, m, q] of snap.manual) {
     const u = w.units.get(id);
     if (u) {
@@ -282,6 +313,10 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   w.removeDead();
   w.tick = snap.tick;
   if (snap.factions) snap.factions.forEach((f, i) => Object.assign(w.factions[i], f));
+  if (snap.pacts) {
+    w.pacts = snap.pacts.state;
+    snap.pacts.hostile.forEach((row, a) => row.forEach((h, b) => { w.hostile[a][b] = h; }));
+  }
   {
     const so = snap.objectives;
     for (let i = 0; i < w.objectives.length && i < so.owner.length; i++) {
@@ -328,6 +363,8 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     match.frontView.version = snap.frontView.version;
   }
   if (snap.supplyNodes) match.supplyNodes = snap.supplyNodes;
+  if (snap.supplyViews) match.supplyViews = snap.supplyViews;
+  if (snap.supplyFlows) { match.supplyFlows = snap.supplyFlows; match.supplyFlowsAt = snap.supplyFlowsAt; }
   w.result = snap.result;
   if (snap.stats) w.stats = snap.stats;
   if (snap.transport) applyTransport(w, snap.transport);

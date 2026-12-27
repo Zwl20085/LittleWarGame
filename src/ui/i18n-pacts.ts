@@ -1,0 +1,38 @@
+/** 6.0 pacts in wars of three and four sides (sim/pacts.ts); merged into the main dictionaries in i18n.ts. */
+export const PACTS_ZH: Record<string, string> = {
+  'log.pactMade': '{sides} 结成同盟，共同对抗 {foe}（{foe} 的实力为同盟合计的 {ratio} 倍）',
+  'log.pactEnd.balance': '{sides} 的同盟宣告终止：强敌已不足为患。双方撤回本土，至多 {s} 秒后恢复敌对',
+  'log.pactEnd.grown': '{sides} 的同盟宣告终止：盟员之一已成为最强的一方。双方撤回本土，至多 {s} 秒后恢复敌对',
+  'log.pactEnd.left': '{sides} 的同盟被宣告终止。双方撤回本土，至多 {s} 秒后恢复敌对',
+  'log.pactEnd.out': '共同的敌人已经出局，{sides} 的同盟终止。双方撤回本土，至多 {s} 秒后恢复敌对',
+  'log.pactWar': '{sides} 恢复敌对状态',
+  'log.pactOffer': '{sides} 提议与你结盟，共同对抗 {foe}：请在 {s} 秒内答复，不答复视为拒绝',
+  'log.pactWarn': '外交警告：你已强过各方，{sides} 可能结盟对付你',
+  'fail.PACT_OFF': '本局没有结盟', 'fail.PACT_LIMIT': '盟约变动次数受限：现在还不能变更', 'fail.PACT_NO_REASON': '对方认为没有结盟的理由',
+  'fail.PACT_NONE': '没有可以答复或终止的盟约', 'fail.ALLY': '那里是盟友：不能攻击',
+  'pact.title': '结盟', 'pact.none': '各自为战', 'pact.with': '{sides} 对抗 {foe}', 'pact.ratio': '{foe} 的实力为同盟合计的 {ratio} 倍',
+  'pact.notice': '{sides} 的同盟已终止，{s} 秒内恢复敌对',
+  'pact.endIn': '{t} 后方可终止', 'pact.end': '终止同盟', 'pact.offer': '{sides} 提议共同对抗 {foe}', 'pact.yes': '接受（{s}）', 'pact.no': '拒绝',
+  'pact.ask': '向 {roman} 提议', 'pact.left': '你的盟约变动：还剩 {n} 次', 'pact.next': '下一次变动：{t} 后', 'pact.now': '现在可以变动',
+  'pact.tip': '弱势方可以联合对抗最强的一方。每次结盟和退盟各算一次变动，次数和间隔对所有各方一样严格限制。胜利仍然只属于一方。',
+  'setup.pacts': '结盟', 'setup.pacts.on': '允许', 'setup.pacts.off': '不允许', 'setup.pacts.tip': '弱势方可以在战争中联合对抗最强的一方；盟约变动次数严格受限。',
+};
+
+export const PACTS_EN: Record<string, string> = {
+  'log.pactMade': '{sides} have made a pact against {foe} ({foe} has {ratio} x their joint strength)',
+  'log.pactEnd.balance': 'The pact of {sides} is ended: the strong side is no longer a danger. Both go home; war again in {s} s at the latest',
+  'log.pactEnd.grown': 'The pact of {sides} is ended: one of them has become the strongest. Both go home; war again in {s} s at the latest',
+  'log.pactEnd.left': 'The pact of {sides} has been ended. Both go home; war again in {s} s at the latest',
+  'log.pactEnd.out': 'The common enemy is out of the war: the pact of {sides} is ended. Both go home; war again in {s} s at the latest',
+  'log.pactWar': '{sides} are at war again',
+  'log.pactOffer': '{sides} offer you a pact against {foe}: answer within {s} s, no answer is a no',
+  'log.pactWarn': 'Diplomatic warning: you are the strongest, {sides} may unite against you',
+  'fail.PACT_OFF': 'There are no pacts in this war', 'fail.PACT_LIMIT': 'Changes of pacts are limited: not possible yet', 'fail.PACT_NO_REASON': 'They see no reason for a pact',
+  'fail.PACT_NONE': 'There is no pact to answer or to end', 'fail.ALLY': 'That is an ally: no attack there',
+  'pact.title': 'Pacts', 'pact.none': 'Everyone for himself', 'pact.with': '{sides} against {foe}', 'pact.ratio': '{foe} has {ratio} x their joint strength',
+  'pact.notice': 'The pact of {sides} is ended: war within {s} s',
+  'pact.endIn': 'can be ended in {t}', 'pact.end': 'End the pact', 'pact.offer': '{sides} propose a pact against {foe}', 'pact.yes': 'Accept ({s})', 'pact.no': 'Refuse',
+  'pact.ask': 'Ask {roman}', 'pact.left': 'Your changes left: {n}', 'pact.next': 'next change in {t}', 'pact.now': 'a change is possible now',
+  'pact.tip': 'The weak sides may unite against the strongest. Making and ending a pact are one change each; how many and how often is strictly limited, the same for every side. Victory stays one side\'s own.',
+  'setup.pacts': 'Pacts', 'setup.pacts.on': 'On', 'setup.pacts.off': 'Off', 'setup.pacts.tip': 'The weak sides may unite against the strongest during the war; changes are strictly limited.',
+};

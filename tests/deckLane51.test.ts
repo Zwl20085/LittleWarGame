@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { DECK_LANE, DECK_LANE_AB, deckDest, deckRoute } from '../src/sim/deckLane';
+import { DECK_LANE, DECK_LANE_AB, deckDest, deckRoute, deckWalk } from '../src/sim/deckLane';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { createMatch } from '../src/sim/sim';
 import { Ground, type Bridge } from '../src/sim/terrain';
@@ -13,7 +13,7 @@ interface Stage { readonly w: World; readonly b: Bridge; along(p: V2): number; a
 
 function stage(): Stage {
   const w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 36 }).world;
-  const b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 624, z: 3200 }) < dist(p, { x: 624, z: 3200 }) ? q : p));
+  const b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 1351, z: 1474 }) < dist(p, { x: 1351, z: 1474 }) ? q : p));
   for (const u of w.aliveUnits) if (dist(u.pos, b) < 500) u.hp = 0;
   w.removeDead();
   const c = Math.cos(b.angle);
@@ -37,7 +37,7 @@ function cross(st: Stage): { off: number; crossed: number; total: number } {
     const kind = i % 4 === 3 ? 'supply_truck' : 'infantry';
     const nav = w.nav(kind !== 'infantry', 25);
     const p = nav.nearestPassable(st.at(-90 - 14 * Math.floor(i / 4), (i % 4) * 14 - 21), 40)!;
-    const u = w.spawnUnit(0, kind, p, w.factions[0].mainFront);
+    const u = w.spawnUnit(0, kind, p);
     units.push(u);
     moveTo(w, u, nav.nearestPassable(st.at(130, (i - 6) * 20), 40)!, true);
   }
@@ -69,8 +69,8 @@ describe('5.1 nobody leaves the deck', () => {
   it('lays a crossing on the lane, both ways, and leaves other routes alone', () => {
     const { w, b, at, along, across } = stage();
     for (const dir of [-1, 1]) {
-      const from = w.navFor(w.spawnUnit(0, 'infantry', at(-dir * 80, 5), 0)).nearestPassable(at(-dir * 80, 5), 40)!;
-      const u = w.spawnUnit(0, 'infantry', from, 0);
+      const from = w.navFor(w.spawnUnit(0, 'infantry', at(-dir * 80, 5))).nearestPassable(at(-dir * 80, 5), 40)!;
+      const u = w.spawnUnit(0, 'infantry', from);
       const route = deckRoute(w, u, [at(-dir * 10, -9), at(dir * 8, 10), at(dir * 90, 30)], at(dir * 90, 30));
       const over = route.filter((p) => Math.abs(along(p)) < span(b) + DECK_LANE.mouthM + 0.1);
       expect(over.length).toBe(3); // two on the near bank, one on the far
@@ -85,10 +85,21 @@ describe('5.1 nobody leaves the deck', () => {
 
   it('moves a goal over the river onto the deck and keeps one on land', () => {
     const { w, at, across } = stage();
-    const u = w.spawnUnit(0, 'infantry', at(-60, 0), 0);
+    const u = w.spawnUnit(0, 'infantry', at(-60, 0));
     expect(Math.abs(across(deckDest(w, u, at(0, 7))))).toBeCloseTo(DECK_LANE.footM);
     const land = at(-60, 7);
     expect(w.terrain.groundAt(land.x, land.z)).not.toBe(Ground.Water);
     expect(deckDest(w, u, land)).toBe(land);
+  });
+
+  it('lets no detour of a unit on the deck lead off it (6.0: it stood short of such a corner for 20 s, and the traffic behind it)', () => {
+    const { w, at } = stage();
+    const u = w.spawnUnit(0, 'infantry', at(5, 3));
+    const walk = deckWalk(w, u, () => true);
+    expect(walk(at(5, 0).x, at(5, 0).z)).toBe(true);
+    for (const side of [-1, 1]) expect(walk(at(5, side * (DECK_LANE.footM + 1.5)).x, at(5, side * (DECK_LANE.footM + 1.5)).z)).toBe(false);
+    expect(walk(at(-60, 7).x, at(-60, 7).z)).toBe(true); // (the bank)
+    const free = (): boolean => true;
+    expect(deckWalk(w, w.spawnUnit(0, 'infantry', w.cityOf(0).exit), free)).toBe(free);
   });
 });

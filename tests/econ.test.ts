@@ -96,8 +96,7 @@ describe('2.2 economic buildings', () => {
     const b = startBuilding(w, f, site.id, 'recruit') as EconBuilding;
     const b2 = startBuilding(w, f, site.id, 'factory') as EconBuilding;
     finish(w, b);
-    const raider = w.spawnUnit(1, 'engineer', { x: b.pos.x + 3, z: b.pos.z }, w.factions[1].fronts[0].id);
-    raider.opRole = 'raid';
+    const raider = w.spawnUnit(1, 'engineer', { x: b.pos.x + 3, z: b.pos.z });
     w.spatial.rebuild(w.aliveUnits);
     const hp0 = b.hp;
     econSecond(w);

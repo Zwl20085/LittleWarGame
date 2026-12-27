@@ -19,8 +19,11 @@ function blobTexture(): THREE.Texture | null {
   const g = c.getContext('2d')!;
   const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grd.addColorStop(0, 'rgba(0,0,0,1)');
-  grd.addColorStop(0.45, 'rgba(0,0,0,0.85)');
-  grd.addColorStop(0.75, 'rgba(0,0,0,0.35)');
+  // 6.0: a tighter core and a shorter tail (was 0.85 at 0.45, 0.35 at 0.75): the blob grounds the
+  // feet instead of merging a squad's blobs into one grey smear.
+  grd.addColorStop(0.32, 'rgba(0,0,0,0.9)');
+  grd.addColorStop(0.58, 'rgba(0,0,0,0.38)');
+  grd.addColorStop(0.82, 'rgba(0,0,0,0.07)');
   grd.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grd;
   g.fillRect(0, 0, 64, 64);
@@ -40,7 +43,7 @@ export class ContactShadows {
   constructor(parent: THREE.Object3D) {
     const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
-      color: '#000000', map: blobTexture(), transparent: true, opacity: 0.6, depthWrite: false,
+      color: '#000000', map: blobTexture(), transparent: true, opacity: 0.72, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false,
     });
     this.layer = new InstanceLayer(parent, geo, mat, null, [], 1024, false, { name: 'contactBlobs', tailDiff: true });

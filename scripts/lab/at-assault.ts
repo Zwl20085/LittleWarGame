@@ -13,7 +13,7 @@ import { Ground } from '../../src/sim/terrain';
 import type { Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
-import { applyOverrides, parseOverride, type DataText } from './overrides';
+import { applyOverrides, parseOverride, type DataText } from './core/overrides';
 
 interface Force {
   readonly name: string;
@@ -107,7 +107,7 @@ function runTrial(data: GameData, force: Force, seed: number, minutes: number): 
   const at = (s: number, l: number): V2 => ({ x: def.x + dir.x * s + side.x * l, z: def.z + dir.z * s + side.z * l });
   const facingTo = (from: V2, to: V2): number => (Math.atan2(to.z - from.z, to.x - from.x) * 180) / Math.PI;
   const spawn = (owner: number, id: string, p: V2, face: V2): Unit => {
-    const u = w.spawnUnit(owner, id, p, w.factions[owner].fronts[0]?.id ?? 0, { facingDeg: facingTo(p, face) });
+    const u = w.spawnUnit(owner, id, p, { facingDeg: facingTo(p, face) });
     u.behavior = 'advance';
     return u;
   };

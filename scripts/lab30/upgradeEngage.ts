@@ -69,7 +69,7 @@ export function runEngage(t: EngageTask): EngageResult {
   const aPos = at(0, 0);
   const bPos = at(gap, 0);
   const spawn = (owner: number, id: string, p: V2, face: V2): Unit => {
-    const u = w.spawnUnit(owner, id, p, w.factions[owner].fronts[0]?.id ?? 0, { facingDeg: (Math.atan2(face.z - p.z, face.x - p.x) * 180) / Math.PI });
+    const u = w.spawnUnit(owner, id, p, { facingDeg: (Math.atan2(face.z - p.z, face.x - p.x) * 180) / Math.PI });
     u.behavior = 'advance';
     u.manual = { type: 'hold', pos: { ...p } };
     return u;

@@ -49,7 +49,9 @@ void main() {
   float shingle = step(0.6, vnoise(wp * 0.7 + 7.7));
   float rock = clamp(vGB.x * 1.1, 0.0, 1.0);
   float mud = max(max(vGB.z, vGA.z), bank * (1.0 - shingle));
-  float gravel = max(max(vGA.w, vGA.y * 0.7), bank * shingle);
+  // A farm lane is worn ground and mud at once (groundBlend.ts): it is drawn as an earth track, so it gives up the yard's gravel. With both
+  // above the base strength the pair held no grass, and the lane was slabs of gravel cut off at the plan's texels.
+  float gravel = max(max(vGA.w, vGA.y * 0.7 * (1.0 - clamp(vGA.z / 0.6, 0.0, 1.0))), bank * shingle);
   float forest = vGA.x;
   float w1 = 0.5, w2 = -1.0;
   int i1 = ${BASE_ID}, i2 = ${BASE_ID};

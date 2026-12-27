@@ -1,7 +1,7 @@
 import { dist, type V2 } from './vec';
 
 /**
- * 5.1 where the overflow of a full crossing gate waits (crossingGate.ts; .probe/5.1/crowd). With every staging slot
+ * 5.1 where the overflow of a full crossing gate waits (.probe/5.1/crowd). With every staging slot
  * taken a unit stood where it was: one block at the gate's reach (seed 11, bridge (2513, 317), 2360-2580 s: 50-86 squads
  * within 40 m); let past instead, it jammed the bank (bridge (2704, 1246), 2280 s: 40 of the 69 squads at the mouth).
  * Now it takes the nearest free ground round it: a slot spacing from every waiting unit, off the road, never nearer the deck.

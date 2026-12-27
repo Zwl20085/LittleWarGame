@@ -42,6 +42,7 @@ vGB = aGroundB;
 `;
 
 export const GROUND_FRAG_PARS = /* glsl */ `
+uniform vec2 uFineFade;
 uniform sampler2DArray uGAlb;
 uniform sampler2DArray uGNor;
 uniform vec3 uLayerTint[${N}];
@@ -173,10 +174,11 @@ void sampleLayer(int i, vec2 q, vec2 au, vec2 av, vec2 sdx, vec2 sdy, float mpp,
   vec3 mean = 1.0 / uLayerInvMean[i];
   float ppt = 1.0 / (sc * mpp);
   bool rows = uLayerDir[i] > 0.5;
-  // Fine detail only close in (tile 6 m: from ~ppm 10-18); the large sample carries mid range.
+  // Fine detail close in; the large sample carries mid range. 6.0: the fade band is a uniform
+  // (uFineFade, px/m: groundTiers.ts fineFadePpm; 4-8 on high and medium, 5.0's 9-14 on low).
   // Fades by absolute zoom (ppm), not by tile size: photographic tiles are 1.3-3 m, procedural 4-10 m.
   float ppm = 1.0 / max(mpp, 1e-4);
-  float kFine = rows ? smoothstep(70.0, 130.0, ppt) : smoothstep(9.0, 14.0, ppm);
+  float kFine = rows ? smoothstep(70.0, 130.0, ppt) : smoothstep(uFineFade.x, uFineFade.y, ppm);
   // Close in, the fine detail carries the variation itself: the large sample is skipped.
   float kLarge = rows ? 0.0 : smoothstep(1.5, 3.7, ppm) * (1.0 - smoothstep(0.6, 0.95, kFine));
   float c = uLayerContrast[i];

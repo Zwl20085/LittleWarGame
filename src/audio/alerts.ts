@@ -21,7 +21,9 @@ const CUES: Record<string, Cue> = {
   'log.pointTaken': { sound: 'chime', gain: 0.28, cooldown: 3, danger: false },
   'log.pointLost': { sound: 'teleprinter', gain: 0.32, cooldown: 3, danger: false, then: 'radio' },
   'log.spearhead': { sound: 'radio', gain: 0.2, cooldown: 6, danger: false },
+  'log.raidersFormed': { sound: 'radio', gain: 0.18, cooldown: 8, danger: false },
   'log.raidLaunched': { sound: 'radio', gain: 0.18, cooldown: 8, danger: false },
+  'log.roadRaided': { sound: 'teleprinter', gain: 0.26, cooldown: 6, danger: false },
   'log.convoyThreat': { sound: 'teleprinter', gain: 0.26, cooldown: 6, danger: false },
 };
 const GENERIC_ALERT: Cue = { sound: 'teleprinter', gain: 0.3, cooldown: 3, danger: false };
@@ -49,7 +51,7 @@ export class AlertWatcher {
   }
 
   private relevant(l: LogEntry): boolean {
-    if (!this.enabled || l.key.startsWith('log.protect')) return false;
+    if (!this.enabled) return false;
     return this.spectator ? l.severity === 'alert' : l.faction === this.playerId;
   }
 

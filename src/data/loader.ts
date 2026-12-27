@@ -1,14 +1,15 @@
 import { parseCsv, num, bool, type CsvRow } from './csv';
 import { validateDoctrineRules } from './doctrineRules';
-import { validateFrontRules } from './frontRules';
+import { validateDiplomacy } from '../sim/pactRules';
 import { validateInfiltrationRules } from './infiltrationRules';
 import { artyDamageOf, artySplashOf, withShellDamage, withSplash } from './artySplash';
 import { moveScaleOf } from './moveScale';
 import { validateTransportRules } from './transportRules';
-import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility } from './types';
+import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, WeaponDef, Facility, UnitRole } from './types';
 
 const KINDS: readonly UnitKind[] = ['infantry', 'crew', 'vehicle'];
 const FACILITIES: readonly Facility[] = ['barracks', 'vehicle', 'support'];
+const ROLES: readonly UnitRole[] = ['combat', 'supply', 'command', 'transport'];
 const FIRE_MODES: readonly FireMode[] = ['hitscan', 'direct_projectile', 'ballistic'];
 
 function oneOf<T extends string>(row: CsvRow, field: string, allowed: readonly T[]): T {
@@ -74,6 +75,8 @@ function parseUnit(row: CsvRow): UnitDef {
     packSeconds: num(row, 'pack_seconds'),
     // 3.0: optional column; false = never bought (the commander is appointed, the train is rail stock).
     producible: row.producible === undefined || row.producible === '' ? true : bool(row, 'producible'),
+    // 6.0 stage E: required column (no default: a new truck must say what it is).
+    role: oneOf(row, 'role', ROLES),
   };
   if (u.costP < 0 || u.costM < 0) throw new Error(`units line ${row.__line}: negative cost`);
   if (u.maxHp <= 0) throw new Error(`units line ${row.__line}: max_hp must be > 0`);
@@ -109,11 +112,11 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   if (!rules.command || !units.has(rules.command.commander_unit)) throw new Error('rules.json: command.commander_unit must name a unit in units.csv');
   validateDefensive(rules.construction?.defensive, units, weapons);
   validateLogistics(rules);
-  validateFrontRules(rules.fronts, rules.command.compliance_threshold, rules.command.compliance);
   validateInfiltrationRules(rules.infiltration);
   validateZones(rules, units);
   validateTransportRules(rules.transport, units);
   validateDoctrineRules(rules.doctrines, new Set(units.keys()));
+  validateDiplomacy(rules.diplomacy);
   // 2.2 endurance (V22_SPEC §3.1): one documented lever, every weapon's ammo cost × multiplier.
   const ammoMul = rules.logistics?.ammo_cost_multiplier ?? 1;
   const effWeapons = ammoMul === 1 ? weapons : new Map([...weapons].map(([id, w]) => [id, { ...w, ammoCost: w.ammoCost * ammoMul }]));
@@ -163,13 +166,33 @@ function validateDefensive(d: DefensiveRules | undefined, units: Map<string, Uni
     for (const id of s.accepts) if (!units.has(id)) throw new Error(`rules.json: ${s.id} accepts unknown unit "${id}"`);
   }
   validateTiers(d, seen);
+  validateBelts(d, weapons, units);
   const g = d.garrison;
   if (!g || !(g.enter_radius_m > 0) || !(g.leave_radius_m >= g.enter_radius_m) || g.absorb_share < 0 || g.absorb_share > 1) {
     throw new Error('rules.json: construction.defensive.garrison invalid');
   }
 }
 
-const STRUCTURE_IDS: readonly string[] = ['pillbox', 'bunker', 'fortress', 'at_emplacement', 'strongpoint'];
+const STRUCTURE_IDS: readonly string[] = ['pillbox', 'bunker', 'fortress', 'at_emplacement', 'strongpoint', 'mg_nest', 'gun_casemate', 'mg_cupola', 'gun_fort'];
+
+/** rules.json `construction.defensive.belts` (5.2): levels with known built-in works and sane costs. */
+function validateBelts(d: DefensiveRules, weapons: ReadonlyMap<string, WeaponDef>, units: ReadonlyMap<string, UnitDef>): void {
+  for (const s of d.structures) {
+    if (s.integral && (!units.has(s.integral.crew_unit) || !weapons.has(s.integral.fires_as) || s.weapon === null)) throw new Error(`rules.json: ${s.id} integral needs a known crew_unit, fires_as and a weapon`);
+  }
+  const b = d.belts;
+  if (!b) return;
+  if (!Array.isArray(b.levels) || b.levels.length < 1 || !(b.per_m > 0)) throw new Error('rules.json: belts needs levels and per_m > 0');
+  const builtIn = (k: string): boolean => !!d.structures.find((s) => s.id === k)?.integral;
+  for (const [i, l] of b.levels.entries()) {
+    if (l.cost_p < 0 || l.cost_m < 0 || !(l.hp_mul > 0) || (i > 0 && !(l.work_seconds > 0))) throw new Error(`rules.json: belts.levels[${i}] invalid cost / work / hp_mul`);
+    for (const w of l.works) {
+      if (!builtIn(w.kind) || (w.replaces && !builtIn(w.replaces)) || !(w.every_m > 0)) throw new Error(`rules.json: belts.levels[${i}] names an unknown built-in work "${w.kind}"`);
+    }
+  }
+  if (b.ai.level_after_s.length < b.levels.length) throw new Error('rules.json: belts.ai.level_after_s needs one entry per level');
+  if (!(b.ai.budget_share >= 0 && b.ai.budget_share <= 1)) throw new Error('rules.json: belts.ai.budget_share must be in [0, 1]');
+}
 
 /** rules.json `construction.defensive.tiers` (3.0): upgrades between known kinds, a sane minefield. */
 function validateTiers(d: DefensiveRules, kinds: ReadonlySet<string>): void {

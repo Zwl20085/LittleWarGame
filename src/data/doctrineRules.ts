@@ -23,11 +23,11 @@ export interface DoctrineOffensiveRules {
 }
 
 export interface DoctrineRaidTargets {
-  /** Economic buildings (econwar.ts parties). */
+  /** Economic buildings (raids of battle groups, sim/groups/raidInput.ts). */
   readonly econ: number;
-  /** Convoys and the enemy rear (operations.ts raids). */
+  /** His supply roads and his guns (sim/groups/raidInput.ts). */
   readonly convoy: number;
-  /** Seams: railways (WP-D) and engineer-built economic zones (WP-F); read once those systems exist. */
+  /** Railways and engineer-built economic zones. */
   readonly rail: number;
   readonly zone: number;
 }
@@ -41,11 +41,6 @@ export interface DoctrineProfileRules {
   readonly caps: Readonly<Record<string, number>>;
   /** Investment appetite multiplier (econai.ts). */
   readonly invest: number;
-  /** Occupation detachments multiplier (command.ts assignOccupations). */
-  readonly occupy: number;
-  /** Occupation multiplier once the strongest enemy army is below broken_ratio × ours (maneuver: towns after the battle). */
-  readonly occupy_broken: number;
-  readonly broken_ratio: number;
   /** Army ratio the doctrine's offensive needs (strike: vs the target's army; battle: main body vs the enemy front). */
   readonly attack_ratio: number;
   /** Directive: defend below this army ratio (ours ÷ strongest known), back above defend_exit. */
@@ -57,21 +52,12 @@ export interface DoctrineProfileRules {
   readonly contract_below: number;
   /** Hit-point share at which a damaged unit leaves the line to recover (rules morale.auto_retreat_hp_ratio otherwise). */
   readonly retreat_hp: number;
-  /** Raid rate multiplier (1 = the 2.2 cadence) and the weight of each target kind (0 = never). */
-  readonly raid_rate: number;
+  /** What the raiding group goes for: the weight of each target kind (0 = never). */
   readonly raid_targets: DoctrineRaidTargets;
-  /** Raids also under defend / fortify directives (attrition interdicts while it holds). */
-  readonly raid_on_defence: boolean;
-  /** Troops per front multiplier (> 1 = fewer, denser fronts). */
-  readonly front_density: number;
-  /** Picket spacing multiplier (pickets.ts; < 1 = tighter pickets, > 1 = looser; absent = 1). */
-  readonly picket_gap?: number;
-  /** Compliance temperament bias (−0.5 … 0.5; + = bolder front commanders). */
-  readonly temperament: number;
-  /** Reinforcement share multiplier of the main effort (cityai.balanceReserves). */
+  /** The share of the fast groups the plan has over that goes raiding (groups/raidInput.howMany). */
+  readonly raid_share: number;
+  /** Share multiplier of the main effort (groups/doctrineInput.ts). */
   readonly main_share: number;
-  /** Share of the faction's tanks the main front may hold under advance (armour.armourFront). */
-  readonly armour_main_share: number;
   readonly offensive: DoctrineOffensiveRules;
   /** AI upgrade purchase order (upgrades.ts UPGRADE_PRIORITY doctrine rows; upgrade ids). */
   readonly upgrades: readonly string[];
@@ -101,12 +87,11 @@ export function validateDoctrineRules(d: DoctrineRules | undefined, units: Reado
       if (!units.has(k)) throw new Error(`${at}: unknown unit "${k}"`);
       if (!(v >= 0)) throw new Error(`${at}: multiplier for "${k}" must be >= 0`);
     }
-    const pos = [p.invest, p.occupy, p.occupy_broken, p.attack_ratio, p.raid_rate, p.front_density, p.main_share];
-    if (pos.some((x) => !(x > 0))) throw new Error(`${at}: invest / occupy / attack_ratio / raid_rate / front_density / main_share must be > 0`);
+    const pos = [p.invest, p.attack_ratio, p.main_share];
+    if (pos.some((x) => !(x > 0))) throw new Error(`${at}: invest / attack_ratio / main_share must be > 0`);
     if (!(p.defend_exit >= p.defend_below) || p.defend_below < 0) throw new Error(`${at}: defend_exit must be >= defend_below >= 0`);
-    if (!(p.retreat_hp > 0 && p.retreat_hp < 1) || !(p.armour_main_share > 0 && p.armour_main_share <= 1)) throw new Error(`${at}: retreat_hp / armour_main_share out of range`);
-    if (p.picket_gap !== undefined && !(p.picket_gap >= 0.3 && p.picket_gap <= 3)) throw new Error(`${at}.picket_gap must be within 0.3 … 3`);
-    if (Math.abs(p.temperament) > 0.5) throw new Error(`${at}.temperament must be within ±0.5`);
+    if (!(p.retreat_hp > 0 && p.retreat_hp < 1)) throw new Error(`${at}: retreat_hp out of range`);
+    if (!(p.raid_share >= 0 && p.raid_share <= 1)) throw new Error(`${at}: raid_share out of range`);
     if (!MODES.has(p.offensive?.mode)) throw new Error(`${at}.offensive.mode must be none | late | strike | battle`);
     if (!(p.offensive.break_share >= 0 && p.offensive.break_share < 1)) throw new Error(`${at}.offensive.break_share must be in [0, 1)`);
   }

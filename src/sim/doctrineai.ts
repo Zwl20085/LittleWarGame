@@ -1,5 +1,5 @@
-import { profileOf, setEnemyBroken, type DoctrineProfile } from './doctrines';
-import { isCommander } from './formulas';
+import { profileOf, type DoctrineProfile } from './doctrines';
+import { armies, type Armies } from './armyWorth';
 import type { DirectiveKind, Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -68,40 +68,23 @@ export function doctrinePhase(f: Faction): { phase: State['phase']; target: numb
   return { phase: s.phase, target: s.target, axis: s.axis };
 }
 
-export interface Armies { mine: number; theirs: Map<number, number>; top: number }
-
-/** Our army value and every hostile faction's known army value (combat units, P + M). */
-export function armies(world: World, f: Faction): Armies {
-  let mine = 0;
-  const theirs = new Map<number, number>();
-  for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || u.def.id === 'supply_truck' || isCommander(u.def)) continue;
-    const v = u.def.costP + u.def.costM;
-    if (u.owner === f.id) mine += v;
-    else if (world.isHostile(f.id, u.owner) && world.knows(f.id, u)) theirs.set(u.owner, (theirs.get(u.owner) ?? 0) + v);
-  }
-  return { mine, theirs, top: Math.max(0, ...theirs.values()) };
-}
-
 export interface DoctrineChoice { readonly kind: DirectiveKind; readonly axis: V2 | null }
 
 /** The doctrine's directive this think, or null (no doctrine: the 2.2 choice). */
-export function doctrineDirective(world: World, f: Faction): DoctrineChoice | null {
+export function doctrineDirective(world: World, f: Faction, cur: DirectiveKind = f.directive.kind): DoctrineChoice | null {
   const p = profileOf(world, f);
-  return p ? doctrineChoice(world, f, p) : null;
+  return p ? doctrineChoice(world, f, p, cur) : null;
 }
 
 /** The directive profile `p` asks of faction `f` now (also used by the challenge lab's doctrine_* strategies). */
-export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile): DoctrineChoice {
+export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile, cur: DirectiveKind = f.directive.kind): DoctrineChoice {
   const a = armies(world, f);
   const ratio = a.top > 0 ? a.mine / a.top : Infinity;
-  setEnemyBroken(f, a.top < p.broken_ratio * a.mine);
   const st = stateOf(f);
   if (st.phase === 'offensive') {
     const going = continueOffensive(world, f, p, st, a);
     if (going) return going;
   }
-  const cur = f.directive.kind;
   if (p.contract_below > 0 && ratio < p.contract_below) return { kind: 'contract', axis: null };
   if (ratio < p.defend_below || ((cur === p.defend_kind || cur === 'contract') && ratio < p.defend_exit)) return { kind: p.defend_kind, axis: null };
   const o = p.offensive;
@@ -119,7 +102,6 @@ export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile): Do
     st.axis = launch.axis;
     st.startEnemy = launch.enemy;
     st.idleSince = -1;
-    world.note(f.id, o.mode === 'battle' ? 'log.doctrineBattle' : 'log.doctrineOffensive', launch.target >= 0 ? { city: launch.target } : {}, 'info');
     return { kind: 'offensive', axis: launch.axis };
   }
   return { kind: o.between, axis: null };
@@ -136,7 +118,6 @@ function continueOffensive(world: World, f: Faction, p: DoctrineProfile, st: Sta
   st.phase = 'idle';
   st.restUntil = world.time + (dead || won ? Math.min(o.cooldown_s, 60) : o.cooldown_s);
   st.idleSince = world.time;
-  world.note(f.id, 'log.doctrineRearm', {}, 'info');
   return null;
 }
 
@@ -172,12 +153,13 @@ function brokenTarget(world: World, f: Faction, a: Armies): { target: number; ax
   return a.mine >= theirs * DOCTRINE_AI.finishRatio ? { target: fin, axis: world.hqPos(fin), enemy: theirs } : null;
 }
 
-/** Known hostile combat value within r of p. */
+/** Known hostile value within r of p: each where he was last known, as the plan reckons (knownFoes.ts). */
 function enemyAt(world: World, f: Faction, p: V2, r: number): number {
+  const known = f.command.defence?.known ?? {};
   let v = 0;
-  for (const u of world.spatial.query(p.x, p.z, r)) {
-    if (u.hp <= 0 || u.fixed || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u) || isCommander(u.def) || u.def.id === 'supply_truck') continue;
-    v += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+  for (const id in known) {
+    const u = dist(known[id], p) <= r ? world.unitAlive(Number(id)) : undefined;
+    if (u && !u.fixed && world.isHostile(f.id, u.owner)) v += known[id].v;
   }
   return v;
 }
@@ -189,11 +171,13 @@ function battleTarget(world: World, f: Faction, p: DoctrineProfile, a: Armies): 
   let best: { target: number; axis: V2; enemy: number } | null = null;
   for (const e of world.factions) {
     if (!e.alive || e.id === f.id || !world.isHostile(f.id, e.id)) continue;
-    for (const s of e.fronts) {
-      const v = enemyAt(world, f, s.front, DOCTRINE_AI.lineR);
+    // (6.0 command structure: there are no fronts; a body is looked for at the places its side holds, which are what the plan can go for)
+    const spots = world.objectives.filter((o) => o.owner === e.id).map((o) => o.pos);
+    for (const at of spots) {
+      const v = enemyAt(world, f, at, DOCTRINE_AI.lineR);
       if (v < DOCTRINE_AI.minBattle || body < v * p.attack_ratio) continue;
-      if (enemyAt(world, f, s.front, DOCTRINE_AI.isolationR) > v * DOCTRINE_AI.isolationMul) continue;
-      if (!best || v > best.enemy) best = { target: e.id, axis: { ...s.front }, enemy: v };
+      if (enemyAt(world, f, at, DOCTRINE_AI.isolationR) > v * DOCTRINE_AI.isolationMul) continue;
+      if (!best || v > best.enemy) best = { target: e.id, axis: { ...at }, enemy: v };
     }
   }
   return best ? { ...best, target: -1 } : null;

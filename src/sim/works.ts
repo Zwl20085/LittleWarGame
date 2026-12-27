@@ -1,5 +1,5 @@
+import { worksNear } from './worksNear';
 import { trySpend } from './economy';
-import { stormOn } from './strategyai';
 import { trenchCoverM } from './worksTiers';
 import { refreshTrenchSlot } from './trenchSlots';
 import type { Faction, Fort, FortKind, Unit } from './types';
@@ -73,28 +73,13 @@ export function startLine(world: World, f: Faction, kind: LineKind, c: V2, facin
   return fort;
 }
 
-/** Nearest unfinished friendly line work within r of p (for diggers to help with). */
-export function openWork(world: World, owner: number, p: V2, r: number): Fort | null {
-  let best: Fort | null = null;
-  let bd = r;
-  for (const f of world.forts) {
-    if (f.owner !== owner || f.hp <= 0 || f.progress >= 1 || (f.kind !== 'trench' && f.kind !== 'sandbag')) continue;
-    const d = dist(f.pos, p);
-    if (d < bd) {
-      bd = d;
-      best = f;
-    }
-  }
-  return best;
-}
-
 /** One digging step (called from the unit executor, ~every 0.4 s). Returns true while busy. */
 export function dig(u: Unit, fort: Fort, moveTo: (p: V2) => void, stop: () => void): boolean {
   if (fort.progress >= 1 || fort.hp <= 0) return false;
   // Round 4: a work this unit could not path to is left to others (soak: diggers 'unreachable' for minutes).
-  if (stormOn() && unreachableWork.get(u) === fort.id) return false;
+  if (unreachableWork.get(u) === fort.id) return false;
   if (segDist(u.pos, fort.start ?? fort.pos, fort.end ?? fort.pos) > 8) {
-    if (stormOn() && u.pathFailed && u.dest && dist(u.dest, fort.pos) < 45) {
+    if (u.pathFailed && u.dest && dist(u.dest, fort.pos) < 45) {
       unreachableWork.set(u, fort.id);
       return false;
     }
@@ -122,7 +107,7 @@ export function updateWorksCover(world: World, u: Unit): void {
   refreshTrenchSlot(world, u);
   u.worksFacing = null;
   if (u.def.kind === 'vehicle' || u.moving) return;
-  for (const f of world.forts) {
+  for (const f of worksNear(world, u.pos.x, u.pos.z)) {
     if (f.owner !== u.owner || f.hp <= 0 || f.progress < 1 || f.kind !== 'sandbag') continue;
     if (Math.abs(f.pos.x - u.pos.x) > 35 || Math.abs(f.pos.z - u.pos.z) > 35) continue;
     // 3.0: a fortified trench (tier 1) shelters a wider band (worksTiers.ts).

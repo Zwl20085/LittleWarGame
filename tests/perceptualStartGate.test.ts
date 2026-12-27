@@ -24,6 +24,14 @@ describe('StartGate (match held behind the preparing overlay until art + warm ar
   });
 });
 
+describe('StartGate and the sim host', () => {
+  it('art and warm done first: holds until the host is ready', () => {
+    const g = new StartGate(0);
+    expect(g.update(100, true, false)).toBe('hold');
+    expect(g.update(200, true, true)).toBe('ready');
+  });
+});
+
 describe('StartGate timeout counts from when loading is over (host ready), not from construction', () => {
   it('holds without timing out while the host is not ready, then times out 20 s after it is', () => {
     const g = new StartGate(0);

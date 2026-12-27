@@ -4,6 +4,9 @@ import { trySpend } from './economy';
 import type { Faction, Fort, Unit } from './types';
 import type { V2 } from './vec';
 import type { World } from './world';
+import { wireSpeedMul } from './beltWorks';
+import { wireBeltSpeedMul } from './wire';
+import { pontoonSpeedMul } from './pontoonDeck';
 
 /**
  * 3.0 minefields (V30 §8): engineer-laid rectangles (`length_m` along the line, `depth_m` toward
@@ -41,12 +44,13 @@ export function inMinefield(world: World, f: Fort, p: V2, pad = 0): boolean {
 }
 
 /** Lay out and pay for a minefield (progress 0: engineers lay it). Null if it cannot be paid / placed. */
-export function startMinefield(world: World, f: Faction, centre: V2, facing: number): Fort | null {
+export function startMinefield(world: World, f: Faction, centre: V2, facing: number, prepaid = false): Fort | null {
   const t = tierRules(world);
   if (!t || !world.terrain.inBounds(centre.x, centre.z)) return null;
   const m = t.minefield;
   for (const w of world.forts) if (w.kind === 'minefield' && w.hp > 0 && Math.hypot(w.pos.x - centre.x, w.pos.z - centre.z) < m.length_m * 0.6) return null;
-  if (f.p < m.cost_p || f.m < m.cost_m || !trySpend(f, m.cost_p, m.cost_m).ok) return null;
+  // 6.0 `prepaid`: paid when its drawn defence line was ordered (drawnLines.ts).
+  if (!prepaid && (f.p < m.cost_p || f.m < m.cost_m || !trySpend(f, m.cost_p, m.cost_m).ok)) return null;
   const along = facing + Math.PI / 2;
   const h = m.length_m / 2;
   const fort: Fort = {
@@ -62,11 +66,13 @@ export function startMinefield(world: World, f: Faction, centre: V2, facing: num
 /** Vehicles slowed by a minefield: sim time until which the slowdown holds. */
 const slowedUntil = new WeakMap<Unit, number>();
 
-/** Speed multiplier for `u` from minefields (movement.speedOf; 1 when not in one). */
+/** Speed multiplier for `u` from minefields and (5.2) a belt's wire (movement.speedOf; 1 when in neither). */
 export function mineSpeedMul(world: World, u: Unit): number {
+  // 6.0 stage C: a wire belt of its own (wire.ts) and the deck of a pontoon (crossingTable.ts CROSSING.pontoon).
+  const wire = Math.min(wireSpeedMul(world, u), wireBeltSpeedMul(world, u)) * pontoonSpeedMul(world, u);
   const until = slowedUntil.get(u);
-  if (until === undefined || world.time > until) return 1;
-  return tierRules(world)?.minefield.vehicle_speed_mul ?? 1;
+  if (until === undefined || world.time > until) return wire;
+  return Math.min(wire, tierRules(world)?.minefield.vehicle_speed_mul ?? 1);
 }
 
 const SC: Unit[] = [];

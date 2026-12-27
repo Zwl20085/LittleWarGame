@@ -5,6 +5,7 @@ import { armyScale, placeById, placeContested, placeOwner } from './settlements'
 import type { EconBuilding, Faction, Place, Unit, V3 } from './types';
 import { dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
+import { isSupplyTruck } from './formulas';
 
 /**
  * 2.2 economic buildings (V22_SPEC §5): 工厂 factory (+M), 征兵站 recruitment office (+P),
@@ -138,10 +139,9 @@ export function damageEconAt(world: World, at: V3, radius: number, damage: numbe
   }
 }
 
-/** Is this unit demolishing enemy buildings it stands next to (raid / infiltration / attack-move / engineers)? */
+/** Is this unit demolishing enemy buildings it stands next to (attack-move / engineers)? */
 export function demolisher(u: Unit): boolean {
-  if (u.hp <= 0 || u.fixed || u.routing || u.def.id === 'supply_truck' || u.primary === null) return false;
-  if (u.opRole === 'raid' || u.opRole === 'infiltrate') return true;
+  if (u.hp <= 0 || u.fixed || u.routing || isSupplyTruck(u.def) || u.primary === null) return false;
   if (u.def.id === 'engineer' && u.buildTargetId === null) return true;
   return u.manual?.type === 'attackMove' || u.manual?.type === 'focus';
 }

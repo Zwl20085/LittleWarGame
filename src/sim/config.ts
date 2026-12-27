@@ -20,17 +20,16 @@ export const COMBAT = {
   atVsInfantryMul: 0.15,
   /** 2.0 attack-side round: an AP round's burst on a work / pillbox / bunker counts at most this (AT guns kill tanks, tank guns crack concrete). */
   apStructureCap: 250,
-  nearMissRadius: 5,
   nearMissSuppressionMul: 0.25,
   heTargetMul: { infantry: 1, crew: 1, supply_truck: 0.8, light_tank: 0.35, medium_tank: 0.2, heavy_tank: 0.12, fort: 1.2 } as Record<string, number>,
   armorSuppressionMul: { tank: 0.35, truck: 0.6, none: 1 },
+  /** The 5.x arcs of a vehicle's plates, read only with ARMOUR_FACING_AB off (armourFacing.ts holds the arcs in play). */
   frontArcDeg: 60,
   rearArcDeg: 45,
   targetSwitchMargin: 0.2,
   targetHoldSeconds: 2,
   crewMinFireScale: 0.5,
   lowHpVehicleSpeedMul: 0.75,
-  setupArcDeg: 90,
   setupTurnDegps: 25,
   moraleHpLossFactor: 25,
   moraleSuppressionFactor: 0.04,
@@ -54,8 +53,6 @@ export const COVER: Record<CoverLevel, { hit: number; direct: number; blast: num
 export const DISPERSION = {
   mortar_shell: { base: 4, perRange: 0.01 },
   howitzer_shell: { base: 6, perRange: 0.012 },
-  noObserverMul: 1.5,
-  staleIntelMul: 1.8,
   reconMul: 0.7,
   reconRange: 220,
   ninetyFiveFactor: 2.45,
@@ -72,6 +69,8 @@ export const TERRAIN_MOVE = {
   forest: [0.85, 0.55],
   town: [0.8, 0.55],
   mud: [0.65, 0.4],
+  /** 6.0 wading a fordable stretch (riverProfile.ts): foot troops only; the vehicle value is for a rules set that lets vehicles wade (FORD_RULES). */
+  ford: [0.45, 0.4],
 } as const;
 
 export const FRONTLINE = {
@@ -93,17 +92,8 @@ export const FRONTLINE = {
 export const AI = {
   frontThinkSeconds: 2,
   cityThinkSeconds: 20,
-  unitThinkSeconds: 0.2,
   rallyMinInfantry: 2,
   rallyMaxWait: 20,
-  truckStandoff: 100,
-  artilleryStandoffRatio: 0.65,
-} as const;
-
-/** Fortification seeds from GAME_DESIGN §10 / rules.json construction. */
-export const FORT = {
-  field_cover: { costM: 30, work: 20, hp: 500, cover: 2 as CoverLevel },
-  mg_bunker: { costM: 100, work: 60, hp: 1400, cover: 3 as CoverLevel },
 } as const;
 
 /**
@@ -124,12 +114,12 @@ export const TERRAIN_COMBAT = {
   revealAfterFiringS: 6,
   /** Infantry on a ford or bridge cannot go to ground: suppression taken ×. */
   crossingSuppressionMul: 1.25,
-  /** Observation height bonus: +3 % vision per 10 m above 10 m, at most +15 %. */
-  visionPer10M: 0.03,
-  visionMaxBonus: 0.15,
+  /** 6.0 foot troops wading a ford shoot at this share of their hit chance (riverProfile.ts; their protection row is PROTECTION.water). */
+  wadingHitMul: 0.3,
   /** Artillery dispersion × when a friendly observer is ≥ highGroundM above the target or perched on a tower. */
   highObserverSigmaMul: 0.85,
-  highObserverRange: 300,
+  /** How far round the target such an observer is looked for: as far as anybody sees (a gun crew's optics on the highest ground, rules vision.artillery: 230 m x 2.4); whether he sees it is asked of each. */
+  highObserverRange: 560,
 } as const;
 
 /** Garrisoned buildings (BALANCE_SPEC §7.1). */

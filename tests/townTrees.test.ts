@@ -43,6 +43,14 @@ describe('town trees go to the vegetation, with the 4.x ones kept apart', () => 
     expect(s.oldTrees.visible).toBe(false);
     s.setOldTreesVisible(true);
     expect(s.oldTrees.visible).toBe(true);
+    // Hidden ones are freed (450 MB on a large map) and come back the same when shown again.
+    const vertices = (): number => { let n = 0; s.oldTrees.traverse((o) => { if ((o as THREE.Mesh).isMesh) n += (o as THREE.Mesh).geometry.getAttribute('position').count; }); return n; };
+    const drawn = vertices();
+    expect(townTrees().tiles.size).toBe(0);
+    s.setOldTreesVisible(false);
+    expect(s.oldTrees.children.length).toBe(0);
+    s.setOldTreesVisible(true);
+    expect(vertices()).toBe(drawn);
     // Below the detail zoom they hide with the other props.
     s.setDetail(false);
     expect(s.oldTrees.visible).toBe(false);

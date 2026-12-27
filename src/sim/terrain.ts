@@ -1,7 +1,11 @@
 import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
+import { CAPITAL_CITY_R } from './capitalRoads';
+import { reliefAt } from './relief';
+import { CAPITAL_TOWN, clearOfRoads, roadsRound, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
 import { ValueNoise } from './noise';
+import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
 
@@ -39,6 +43,8 @@ export interface Bridge {
   readonly angle: number;
   readonly length: number;
   readonly deckY: number;
+  /** A pontoon that was taken away (Terrain.removeBridge): the slot stays so deck ids (indices) never shift; it lies off the map with no length. */
+  readonly gone?: true;
 }
 
 export interface Tree {
@@ -70,6 +76,8 @@ export class Terrain {
    * was written. Read-only counter for caches (render/terrainView.ts surfaceRev); not serialised.
    */
   surfaceRev = 0;
+  /** Bumped whenever `bridges` changes after construction (addBridge, removeBridge). */
+  bridgesRev = 0;
   maxHeight = 0;
   /**
    * Building occupancy raster (user request: buildings have collision and stop shells).
@@ -206,7 +214,7 @@ export class Terrain {
    * window around `from`, returning waypoints to the reachable cell closest to `to`.
    * Called only when a unit is actually blocked by a building (rare, ≈2 000 cells).
    */
-  detour(from: V2, to: V2, radius = 40, walk: Walk = ALWAYS): V2[] | null {
+  detour(from: V2, to: V2, radius = 40, walk: Walk = ALWAYS, tight = false): V2[] | null {
     const c = this.bcell;
     const R = Math.ceil(radius / c);
     const W = 2 * R + 1;
@@ -216,12 +224,12 @@ export class Terrain {
     prev.fill(-2, 0, W * W);
     const queue = Terrain.detourQueue.length >= W * W ? Terrain.detourQueue : (Terrain.detourQueue = new Int32Array(W * W));
     const free = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < this.bnx && j < this.bnz && this.bldH[j * this.bnx + i] === 0 && walk(i * c, j * c);
-    // Keep one cell of clearance from walls (relaxed right next to the start).
+    // Keep one cell of clearance from walls (relaxed right next to the start; `tight`: none, so a 2-4 m gap between houses is a way).
     const open = (li: number, lj: number): boolean => {
       const i = ci + li - R;
       const j = cj + lj - R;
       if (!free(i, j)) return false;
-      if (Math.abs(li - R) <= 1 && Math.abs(lj - R) <= 1) return true;
+      if (tight || (Math.abs(li - R) <= 1 && Math.abs(lj - R) <= 1)) return true;
       return free(i + 1, j) && free(i - 1, j) && free(i, j + 1) && free(i, j - 1);
     };
     const start = R * W + R;
@@ -266,7 +274,7 @@ export class Terrain {
     while (s < cells.length) {
       let far = s;
       for (let m = cells.length - 1; m > s; m--) {
-        if (this.wallFree(anchor, at(cells[m]), walk)) {
+        if (this.wallFree(anchor, at(cells[m]), walk, tight ? 0.2 : 0.8)) {
           far = m;
           break;
         }
@@ -330,21 +338,7 @@ export class Terrain {
 
   private rawHeight(x: number, z: number, noise: ValueNoise): number {
     const d = this.def;
-    let h = d.baseHeight + d.noiseAmp * (noise.fbm(x / 140, z / 140, 3) - 0.5) * 2;
-    for (const hill of d.hills) {
-      const r2 = ((x - hill.x) ** 2 + (z - hill.z) ** 2) / (hill.r * hill.r);
-      let hh = hill.h * Math.exp(-r2 * 2.2);
-      if (hill.plateau !== undefined) hh = Math.min(hh, hill.plateau + (hh - hill.plateau) * 0.08);
-      h += hh;
-    }
-    for (const rd of d.ridges) {
-      const t = segT(x, z, rd.a, rd.b);
-      const px = rd.a.x + (rd.b.x - rd.a.x) * t;
-      const pz = rd.a.z + (rd.b.z - rd.a.z) * t;
-      const dd = Math.hypot(x - px, z - pz);
-      const endFade = Math.min(1, Math.min(t, 1 - t) * 6 + 0.25);
-      h += rd.h * Math.exp(-((dd / rd.width) ** 2) * 1.6) * endFade;
-    }
+    const h = reliefAt(d, x, z, d.baseHeight + d.noiseAmp * (noise.fbm(x / 140, z / 140, 3) - 0.5) * 2);
     return Math.max(0, h);
   }
 
@@ -413,7 +407,8 @@ export class Terrain {
   private paintGround(): void {
     for (const m of this.def.mud) this.forCells(m.x, m.z, m.r, (idx) => (this.ground[idx] = Ground.Mud));
     for (const f of this.def.forests) this.forCells(f.x, f.z, f.r, (idx) => (this.ground[idx] = Ground.Forest));
-    for (const t of this.def.towns) this.forCells(t.x, t.z, t.r, (idx) => (this.ground[idx] = Ground.Town));
+    // (a capital: its city; its suburbs are open country but for the ground round each house, paintPlots)
+    for (const t of this.def.towns) this.forCells(t.x, t.z, t.kind === 'capital' ? Math.min(t.r, CAPITAL_CITY_R) : t.r, (idx) => (this.ground[idx] = Ground.Town));
     for (const road of this.def.roads) {
       for (let s = 0; s < road.length - 1; s++) {
         const a = road[s];
@@ -451,85 +446,95 @@ export class Terrain {
    * shallow; road crossings stay as causeways and are reported as bridges.
    */
   private carveRivers(): void {
+    const n = this.nx * this.nz;
     for (const river of this.def.rivers) {
       const pts = river.points;
-      const half = river.width / 2;
-      const bank = 10;
-      // Surface follows the (pre-carve) valley floor along the centreline, smoothed.
-      const surfAt = (x: number, z: number): number => {
-        let best = Infinity;
-        let bh = 0;
-        for (let s = 0; s < pts.length - 1; s++) {
-          const t = segT(x, z, pts[s], pts[s + 1]);
-          const px = pts[s].x + (pts[s + 1].x - pts[s].x) * t;
-          const pz = pts[s].z + (pts[s + 1].z - pts[s].z) * t;
-          const d = Math.hypot(x - px, z - pz);
-          if (d < best) {
-            best = d;
-            bh = this.sampleRaw(px, pz);
-          }
-        }
-        return bh;
-      };
-      const touched = new Map<number, { d: number; ford: boolean; surf: number }>();
+      const arc = arcOf(pts);
+      // 6.0 (riverProfile.ts): the width varies along a profiled river and its shallows are whole stretches; a river
+      // without a profile keeps one width and is shallow around its ford points (bed and banks as before 6.0).
+      const profiled = !!river.profile;
+      const fords = fordIntervals(river);
+      /** Per touched cell: distance to the water's edge (<= 0 in the channel), from the centre-line sample that gives the least. */
+      const edge = new Float32Array(n).fill(Infinity);
+      const surf = new Float32Array(n);
+      const bankOf = new Float32Array(n);
+      const fordAt = new Uint8Array(n);
+      const deepAt = new Float32Array(n);
+      const cells: number[] = [];
       for (let s = 0; s < pts.length - 1; s++) {
         const a = pts[s];
         const b = pts[s + 1];
         const len = Math.hypot(b.x - a.x, b.z - a.z);
-        const steps = Math.ceil(len / 3);
+        const steps = Math.max(1, Math.ceil(len / 3));
         for (let k = 0; k <= steps; k++) {
           const t = k / steps;
           const cx = a.x + (b.x - a.x) * t;
           const cz = a.z + (b.z - a.z) * t;
-          const ford = river.fords.some((f) => Math.hypot(f.x - cx, f.z - cz) < half + 8);
+          const at = arc[s] + len * t;
+          const half = widthAtS(river, at) / 2;
+          const ford = fords.some((f) => at >= f.s0 && at <= f.s1);
+          // Deep water beside a fordable stretch shelves up toward it (profiled rivers): 0 at the ford's end, 1 from fordShelveM on.
+          const off = ford || !profiled ? 1 : fords.reduce((m, f) => Math.min(m, at < f.s0 ? f.s0 - at : at - f.s1), Infinity) / RIVER.fordShelveM;
+          const deepK = ford ? 0 : Math.min(1, off) ** 2 * (3 - 2 * Math.min(1, off));
+          const bank = profiled ? (ford ? RIVER.bankM.ford : RIVER.bankM.deep) : RIVER.bankM.deep;
+          // The surface follows the (pre-carve) valley floor along the centre line.
+          const level = this.sampleRaw(cx, cz) - 2.5;
           this.forCells(cx, cz, half + bank, (idx, d) => {
-            const prev = touched.get(idx);
-            if (!prev || d < prev.d) touched.set(idx, { d, ford: ford || (prev?.ford ?? false), surf: 0 });
+            const e = d - half;
+            if (e >= edge[idx]) return;
+            if (edge[idx] === Infinity) cells.push(idx);
+            edge[idx] = e;
+            surf[idx] = level;
+            bankOf[idx] = bank;
+            fordAt[idx] = ford ? 1 : 0;
+            deepAt[idx] = deepK;
           });
         }
       }
-      // Record original surface first, then carve.
-      for (const [idx, info] of touched) {
-        const x = (idx % this.nx) * this.cell;
-        const z = Math.floor(idx / this.nx) * this.cell;
-        info.surf = surfAt(x, z) - 2.5;
-      }
-      for (const [idx, info] of touched) {
+      const D = RIVER.depthM;
+      for (const idx of cells) {
         if (this.ground[idx] === Ground.Road) continue; // bridge causeway
         if (this.nearRoad(idx)) continue;
-        const inChannel = info.d <= half;
-        const depth = info.ford ? 1.2 : 4.5;
-        const bed = info.surf - depth;
-        if (inChannel) {
-          this.heights[idx] = Math.min(this.heights[idx], bed);
-          this.ground[idx] = info.ford ? Ground.Ford : Ground.Water;
-          this.waterSurface[idx] = info.surf;
+        const e = edge[idx];
+        const ford = fordAt[idx] === 1;
+        if (e <= 0) {
+          // A profiled river shelves from its banks: a ford is ankle-deep at the edge, deep water drops off over 10 m.
+          const shelf = profiled ? clamp(-e / (ford ? 14 : 10), 0, 1) : 1;
+          const depth = ford ? D.ford * (0.35 + 0.65 * shelf) : (D.ford + (D.deep - D.ford) * deepAt[idx]) * (0.3 + 0.7 * shelf);
+          this.heights[idx] = Math.min(this.heights[idx], surf[idx] - depth);
+          this.ground[idx] = ford ? Ground.Ford : Ground.Water;
+          this.waterSurface[idx] = surf[idx];
         } else {
           // Bank: ease down toward the water line.
-          const w = 1 - (info.d - half) / bank;
-          const target = info.surf + 0.3;
+          const w = 1 - e / bankOf[idx];
+          const target = surf[idx] + 0.3;
           if (this.heights[idx] > target) this.heights[idx] = this.heights[idx] * (1 - w * 0.85) + target * w * 0.85;
-          this.waterSurface[idx] = info.surf; // water continues under the bank; terrain clips a smooth shoreline
+          // 6.0: ground lower than the water beside a wide channel is raised to the bank line (no water standing on the bank).
+          else if (profiled && this.heights[idx] < target) this.heights[idx] += (target - this.heights[idx]) * Math.min(1, w * 3);
+          this.waterSurface[idx] = surf[idx]; // water continues under the bank; terrain clips a smooth shoreline
         }
       }
       // Visual channel under the road crossing (the bridge model spans it).
       if (this.visualHeights.length === 0) this.visualHeights = this.heights.slice();
-      for (const [idx, info] of touched) {
-        if (this.ground[idx] !== Ground.Road || info.d > half) continue;
-        this.visualHeights[idx] = Math.min(this.visualHeights[idx], info.surf - 4.5);
-        this.waterSurface[idx] = info.surf;
+      for (const idx of cells) {
+        if (this.ground[idx] !== Ground.Road || edge[idx] > 0) continue;
+        this.visualHeights[idx] = Math.min(this.visualHeights[idx], surf[idx] - D.deep);
+        this.waterSurface[idx] = surf[idx];
       }
       // Bridges = road segments crossing the river centreline.
+      const legacyHalf = river.width / 2;
       for (const road of this.def.roads) {
         for (let r = 0; r < road.length - 1; r++) {
           for (let s = 0; s < pts.length - 1; s++) {
             const hit = segIntersect(road[r], road[r + 1], pts[s], pts[s + 1]);
             if (!hit) continue;
-            const ford = river.fords.some((f) => Math.hypot(f.x - hit.x, f.z - hit.z) < half + 8);
+            // A road over a ford point of an unprofiled river is a road ford; a profiled river's fords carry no vehicles, so it is always a bridge.
+            const ford = !profiled && river.fords.some((f) => Math.hypot(f.x - hit.x, f.z - hit.z) < legacyHalf + 8);
             if (ford || this.bridges.some((b) => Math.hypot(b.x - hit.x, b.z - hit.z) < 10)) continue;
+            const width = widthAtS(river, arc[s] + Math.hypot(hit.x - pts[s].x, hit.z - pts[s].z));
             this.bridges.push({
               x: hit.x, z: hit.z, angle: Math.atan2(road[r + 1].z - road[r].z, road[r + 1].x - road[r].x),
-              length: river.width + 14, deckY: this.heightAt(hit.x, hit.z) + 0.4,
+              length: width + 14, deckY: this.heightAt(hit.x, hit.z) + 0.4,
             });
           }
         }
@@ -560,16 +565,36 @@ export class Terrain {
         this.trees.push({ x, z, s: rng.range(0.8, 1.35) });
       }
     }
+    // 6.0 farmsteads outside the capitals' ring roads (before the country's own: those keep off them).
+    this.buildings.push(...layoutRingFarms(this, this.buildings));
     // 2.2 roadside farmsteads, then 5.1 countryside + rail corridor cleared (countryside.ts; own RNG streams).
     placeRural(this);
   }
 
+  /** Town ground round every house of a capital's suburbs: they give cover as a town does, and the gardens and greens between them can be seen and shot across. */
+  private paintPlots(t: TownDef, houses: readonly Building[]): void {
+    for (const b of houses) {
+      if (Math.hypot(b.x - t.x, b.z - t.z) < CAPITAL_CITY_R) continue;
+      this.forCells(b.x, b.z, Math.hypot(b.w, b.d) / 2 + PLOT_M, (idx) => { if (this.ground[idx] === Ground.Open || this.ground[idx] === Ground.Forest) this.ground[idx] = Ground.Town; });
+    }
+  }
+
   /**
-   * Villages: organic clusters of houses and barns. Towns/cities/capitals: a street grid with
+   * Villages: organic clusters of houses and barns. Towns and cities (capitals: capitalTown.ts): a street grid with
    * terraced blocks along streets, a church on the square, and (cities) tall towers/factories.
    */
   private layoutSettlement(t: TownDef, rng: Rng): void {
     const kind = t.kind ?? (t.buildings > 40 ? 'town' : 'village');
+    if (kind === 'capital') {
+      const houses = layoutCapital(t, this);
+      this.buildings.push(...houses);
+      this.paintPlots(t, houses);
+      return;
+    }
+    const ringed = ringedCity(this.def, t) !== null;
+    // (6.0: the whole house keeps off the road, not its middle alone: every tenth one stood with a corner on the carriageway)
+    const roads = roadsRound(this.def, t, t.r + 40);
+    const offRoad = (b: Building): boolean => clearOfRoads(roads, b, ringed ? CAPITAL_TOWN.roadClearM : LANE_M);
     const placed: Building[] = [];
     const fits = (x: number, z: number, w: number, d: number): boolean => {
       if (!this.inBounds(x, z)) return false;
@@ -596,6 +621,7 @@ export class Terrain {
         if (!fits(x, z, w, d)) continue;
         // Houses face the village centre (roughly).
         const rot = Math.atan2(t.z - z, t.x - x) + (rng.chance(0.5) ? 0 : Math.PI / 2) + rng.range(-0.2, 0.2);
+        if (!offRoad({ x, z, w, d, h: 0, rot, kind: 'house' })) continue;
         add({ x, z, w, d, h: barn ? rng.range(6, 9) : rng.range(4.5, 7.5), rot, kind: barn ? 'barn' : 'house' });
       }
       return;
@@ -607,19 +633,26 @@ export class Terrain {
     const block = kind === 'town' ? 46 : 52;
     const street = 12;
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });
-    const big = kind === 'city' || kind === 'capital';
+    const big = kind === 'city';
     // Landmarks first: church on the square; towers near the centre of cities.
-    const sq = toWorld(block / 2 + street / 2, block / 2 + street / 2);
-    if (fits(sq.x, sq.z, 14, 26)) add({ x: sq.x, z: sq.z, w: 26, d: 13, h: 14, rot: -ang, kind: 'church' });
+    const corner = block / 2 + street / 2;
+    for (const [u, v] of [[corner, corner], [-corner, corner], [-corner, -corner], [corner, -corner]]) {
+      const b: Building = { ...toWorld(u, v), w: 26, d: 13, h: 14, rot: -ang, kind: 'church' };
+      if (!fits(b.x, b.z, 14, 26) || !offRoad(b)) continue;
+      add(b);
+      break;
+    }
     if (big) {
-      const towers = kind === 'capital' ? 7 : 4;
+      const towers = 4;
       for (let k = 0, tries = 0; k < towers && tries < 60; tries++) {
         const a = rng.next() * Math.PI * 2;
         const r = rng.range(15, t.r * 0.45);
         const p = { x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r };
         const w = rng.range(12, 18);
         if (!fits(p.x, p.z, w, w)) continue;
-        add({ x: p.x, z: p.z, w, d: w * rng.range(0.8, 1.2), h: rng.range(22, 38), rot: -ang, kind: 'tower' });
+        const b: Building = { x: p.x, z: p.z, w, d: w * rng.range(0.8, 1.2), h: rng.range(22, 38), rot: -ang, kind: 'tower' };
+        if (!offRoad(b)) continue;
+        add(b);
         k++;
       }
     }
@@ -645,13 +678,14 @@ export class Terrain {
             if (!fits(p.x, p.z, Math.min(w, d), Math.min(w, d))) continue;
             const core = dc < half * 0.4;
             const isFactory = !core && big && rng.chance(0.05);
-            add({
+            const b: Building = {
               x: p.x, z: p.z, w: isFactory ? w * 2 : w, d: isFactory ? d * 1.6 : d,
               h: isFactory ? rng.range(9, 13) : core ? rng.range(big ? 11 : 8, big ? 18 : 12) : rng.range(5.5, 9),
               // 2.1: the footprint / draw convention is lx = dx cos(rot) − dz sin(rot), so the long side lies along the
               // street axis (cos ang, sin ang) only with rot = −(ang + rotOff); +ang turned every house by 2·ang.
               rot: -(ang + rotOff), kind: isFactory ? 'factory' : core && big ? 'block' : 'house',
-            });
+            };
+            if (offRoad(b)) add(b);
           }
         }
       }
@@ -686,6 +720,22 @@ export class Terrain {
     }
     if (surface) this.surfaceRev++;
     this.bridges.push({ kind: 'pontoon', x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, angle: Math.atan2(b.z - a.z, b.x - a.x), length: len + 6, deckY: this.heightAt((a.x + b.x) / 2, (a.z + b.z) / 2) });
+    this.bridgesRev++;
+  }
+
+  /**
+   * Take a runtime deck (a pontoon laid with addBridge) out of `bridges`. Deck ids are indices of that list and are
+   * held by routes, gates and traffic records, so the slot is kept: it becomes a `gone` entry far off the map with no
+   * length, which no geometric test can match, and is never reused. `bridgesRev` moves (caches keyed on it or on the
+   * list's length refresh). The caller restores the cells the deck covered (pontoonDeck.liftDeck keeps what they were)
+   * and refreshes navigation. Returns the index, or -1 (not a deck of this terrain, or a fixed bridge).
+   */
+  removeBridge(deck: Bridge): number {
+    const k = this.bridges.indexOf(deck);
+    if (k < 0 || deck.kind !== 'pontoon' || deck.gone) return -1;
+    this.bridges[k] = { kind: 'pontoon', gone: true, x: -1e7, z: -1e7, angle: 0, length: 0, deckY: 0 };
+    this.bridgesRev++;
+    return k;
   }
 
   inBounds(x: number, z: number): boolean {
@@ -775,19 +825,16 @@ export class Terrain {
   }
 }
 
+/** A house's plot reaches this far beyond its walls (m; paintPlots). */
+const PLOT_M = 5;
+/** Walls of a village's or town's house stand this far off the middle of a road (m; the carriageway is 7.8 m wide). */
+const LANE_M = 5;
+
 /** Extra walkability test for local searches (e.g. a unit class's slope/water limits). */
 export type Walk = (x: number, z: number) => boolean;
 const ALWAYS: Walk = () => true;
 const DI = [1, -1, 0, 0, 1, 1, -1, -1];
 const DJ = [0, 0, 1, -1, 1, -1, 1, -1];
-
-function segT(x: number, z: number, a: V2, b: V2): number {
-  const vx = b.x - a.x;
-  const vz = b.z - a.z;
-  const l2 = vx * vx + vz * vz;
-  if (l2 === 0) return 0;
-  return clamp(((x - a.x) * vx + (z - a.z) * vz) / l2, 0, 1);
-}
 
 function segIntersect(a: V2, b: V2, c: V2, d: V2): V2 | null {
   const r = { x: b.x - a.x, z: b.z - a.z };

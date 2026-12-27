@@ -1,7 +1,32 @@
+import { CAPITAL_ROADS, planCapitalRoads } from './capitalRoads';
+import { mapWings } from './mapWings';
 import type { CityDef, HillDef, MapDef, ObjectiveDef, RiverDef } from './mapdef';
-import type { V2 } from './vec';
+import { reliefAt } from './relief';
+import { handProfile } from './riverProfile';
+import { dist, type V2 } from './vec';
 
 const p = (x: number, z: number): V2 => ({ x, z });
+
+/**
+ * The hand-made capitals stand near the map's edge in small towns (r SMALL_TOWN_R): their ring roads (capitalRoads.ts) are open
+ * arcs, and give way to the rivers, the hills and the places, which stand where they always stood.
+ */
+const SMALL_TOWN_R = 60;
+/** A ring keeps this far from the middle of a place, and this far on its own side of the half way to the next capital (m). */
+const RING_ROOM = { placeM: 90, capitalM: 40 } as const;
+
+/** Puts the ring roads of every capital into `roads` and their gates into `cities`. */
+function withRings(roads: V2[][], cities: CityDef[], m: { width: number; depth: number; relief: Pick<MapDef, 'hills' | 'ridges'>; rivers: readonly RiverDef[]; riverM: number; places: readonly ObjectiveDef[]; seed: number; /** The second capital is the first in a mirror (else turned). */ mirrored?: boolean }): void {
+  const up = (x: number, z: number): number => reliefAt(m.relief, x, z, 0);
+  const slopeDeg = (q: V2): number => (Math.atan(Math.hypot(up(q.x + 4, q.z) - up(q.x - 4, q.z), up(q.x, q.z + 4) - up(q.x, q.z - 4)) / 8) * 180) / Math.PI;
+  const wet = (q: V2): boolean => m.rivers.some((r) => r.points.some((o) => dist(o, q) < m.riverM / 2 + CAPITAL_ROADS.wetM));
+  cities.forEach((c, k) => {
+    const taken = (q: V2): boolean => m.places.some((o) => dist(o.pos, q) < RING_ROOM.placeM) || cities.some((o) => o !== c && dist(o.hq, c.hq) > 1 && dist(o.hq, q) < dist(o.hq, c.hq) / 2 + RING_ROOM.capitalM);
+    const plan = planCapitalRoads(roads, c.hq, c.forwardDeg, SMALL_TOWN_R, { width: m.width, depth: m.depth, wet, slopeDeg, taken, grown: { seed: m.seed, turn: m.mirrored && k === 1 ? -1 : 1 } });
+    roads.splice(0, roads.length, ...plan.roads);
+    cities[k] = { ...c, ring: plan.ring ?? undefined };
+  });
+}
 
 /** 1v1 gray-box per GAME_DESIGN §5.1.1 (灰石市—松溪市), mirrored left/right. */
 function mirrorX(v: V2, w: number): V2 {
@@ -45,14 +70,15 @@ export function map1v1(): MapDef {
     { id: 'obj_center', type: 'industry', pos: p(600, 400), name: { zh: '工业村', en: 'Mill Village' } },
     { id: 'obj_south', type: 'manpower', pos: p(600, 620), name: { zh: '南林集结点', en: 'South Wood Depot' } },
   ];
-  return {
-    id: 'greystone_pinecreek',
-    name: { zh: '灰石市—松溪市', en: 'Greystone – Pinecreek' },
-    width: W,
-    depth: 800,
-    seed: 1931,
-    baseHeight: 10,
-    noiseAmp: 12,
+  const cities = [west, mirrorCity(west, W, { zh: '松溪市', en: 'Pinecreek' })];
+  const roads: V2[][] = [
+    [p(120, 400), p(300, 400), p(450, 392), p(600, 400), p(750, 408), p(900, 400), p(1080, 400)],
+    [p(300, 400), p(430, 290), p(520, 270), p(680, 270), p(770, 290), p(900, 400)],
+    [p(300, 400), p(440, 530), p(600, 600), p(760, 530), p(900, 400)],
+    // (up to the post on the north ridge: the road along the foot of the hill is cut into it, and without this track nobody could climb it)
+    [p(600, 400), p(600, 300), p(600, 270), p(600, 225), p(600, 180)],
+  ];
+  const relief: Pick<MapDef, 'hills' | 'ridges'> = {
     hills: [
       { x: 600, z: 180, r: 120, h: 70, plateau: 45 },
       { x: 330, z: 170, r: 90, h: 34 },
@@ -66,12 +92,18 @@ export function map1v1(): MapDef {
       { x: 1080, z: 700, r: 100, h: 24 },
     ],
     ridges: [{ a: p(470, 95), b: p(730, 95), width: 55, h: 66 }],
-    roads: [
-      [p(120, 400), p(300, 400), p(450, 392), p(600, 400), p(750, 408), p(900, 400), p(1080, 400)],
-      [p(300, 400), p(430, 290), p(520, 270), p(680, 270), p(770, 290), p(900, 400)],
-      [p(300, 400), p(440, 530), p(600, 600), p(760, 530), p(900, 400)],
-      [p(600, 400), p(600, 300)],
-    ],
+  };
+  withRings(roads, cities, { width: W, depth: 800, relief, rivers: twinRivers(W, 800, []), riverM: HAND_RIVER.twin.wideM, places: objectives, seed: 1931, mirrored: true });
+  return {
+    id: 'greystone_pinecreek',
+    name: { zh: '灰石市—松溪市', en: 'Greystone – Pinecreek' },
+    width: W,
+    depth: 800,
+    seed: 1931,
+    baseHeight: 10,
+    noiseAmp: 12,
+    ...relief,
+    roads,
     forests: [
       { x: 600, z: 650, r: 85 },
       { x: 520, z: 700, r: 55 },
@@ -85,12 +117,12 @@ export function map1v1(): MapDef {
     ],
     towns: [
       { x: 600, z: 400, r: 55, buildings: 14 },
-      { x: 120, z: 400, r: 60, buildings: 16 },
-      { x: 1080, z: 400, r: 60, buildings: 16 },
+      { x: 120, z: 400, r: SMALL_TOWN_R, buildings: 16 },
+      { x: 1080, z: 400, r: SMALL_TOWN_R, buildings: 16 },
     ],
     mud: [{ x: 600, z: 520, r: 30 }],
-    rivers: twinRivers(W, 800),
-    cities: [west, mirrorCity(west, W, { zh: '松溪市', en: 'Pinecreek' })],
+    rivers: twinRivers(W, 800, roads),
+    cities,
     objectives,
   };
 }
@@ -149,7 +181,7 @@ export function map4ffa(): MapDef {
     roads.push(toNw.map((v) => rot(v, k, S)));
     roads.push(toSw.map((v) => rot(v, k, S)));
   }
-  roads.push([p(490, 490), p(800, 430), p(1110, 490), p(1170, 800), p(1110, 1110), p(800, 1170), p(490, 1110), p(430, 800), p(490, 490)]);
+  // (from one of the four places to the next the way runs over the capital's 3rd ring road between them)
 
   const ridgeBase = { a: p(250, 560), b: p(560, 250), width: 55, h: 62 };
   const hillsBase = [
@@ -166,12 +198,14 @@ export function map4ffa(): MapDef {
       hills.push({ x: c.x, z: c.z, r: h.r, h: h.h });
     }
     const city = rot(base.hq, k, S);
-    towns.push({ x: city.x, z: city.z, r: 60, buildings: 16 });
+    towns.push({ x: city.x, z: city.z, r: SMALL_TOWN_R, buildings: 16 });
     for (const f of [p(600, 690), p(380, 960), p(380, 640), p(690, 400)]) {
       const c = rot(f, k, S);
       forests.push({ x: c.x, z: c.z, r: 45 });
     }
   }
+  const ridges = [0, 1, 2, 3].map((k) => ({ a: rot(ridgeBase.a, k, S), b: rot(ridgeBase.b, k, S), width: ridgeBase.width, h: ridgeBase.h }));
+  withRings(roads, cities, { width: S, depth: S, relief: { hills, ridges }, rivers: [ringRiver(S, [])], riverM: HAND_RIVER.ring.wideM, places: objectives, seed: 1944 });
   // Manpower depots sit in woods, industry works are villages.
   forests.push({ x: 490, z: 490, r: 80 }, { x: 1110, z: 1110, r: 80 });
   towns.push({ x: 1110, z: 490, r: 55, buildings: 13 }, { x: 490, z: 1110, r: 55, buildings: 13 });
@@ -184,7 +218,7 @@ export function map4ffa(): MapDef {
     baseHeight: 10,
     noiseAmp: 13,
     hills,
-    ridges: [0, 1, 2, 3].map((k) => ({ a: rot(ridgeBase.a, k, S), b: rot(ridgeBase.b, k, S), width: ridgeBase.width, h: ridgeBase.h })),
+    ridges,
     roads,
     forests,
     towns,
@@ -192,25 +226,33 @@ export function map4ffa(): MapDef {
       const c = rot(p(650, 850), k, S);
       return { x: c.x, z: c.z, r: 22 };
     }),
-    rivers: [ringRiver(S)],
+    rivers: [ringRiver(S, roads)],
     cities,
     objectives,
   };
 }
 
+/**
+ * 6.0 width profiles of the hand-made maps (riverProfile.handProfile; the generated maps use RIVER's 45-60 / 90-140 m).
+ * These two maps are small (1.2 and 1.6 km), so their rivers are scaled down: still half as wide again as the 22-24 m
+ * of 5.x at the narrowest.
+ */
+const HAND_RIVER = {
+  twin: { narrowM: 34, wideM: 48, fordLenM: 110, bridgeM: 45 },
+  ring: { narrowM: 36, wideM: 56, fordLenM: 120, bridgeM: 50 },
+} as const;
+
 /** Two mirrored meandering rivers between the cities and the centre (1v1). */
-function twinRivers(w: number, depth: number): RiverDef[] {
+function twinRivers(w: number, depth: number, roads: readonly (readonly V2[])[]): RiverDef[] {
   const west: V2[] = [];
   for (let z = -10; z <= depth + 10; z += 20) west.push(p(522 + 16 * Math.sin(z / 85), z));
   const east = west.map((v) => mirrorX(v, w));
-  return [
-    { points: west, width: 22, fords: [p(522 + 16 * Math.sin(150 / 85), 150), p(522 + 16 * Math.sin(720 / 85), 720)] },
-    { points: east, width: 22, fords: [mirrorX(p(522 + 16 * Math.sin(150 / 85), 150), w), mirrorX(p(522 + 16 * Math.sin(720 / 85), 720), w)] },
-  ];
+  const fords = [p(522 + 16 * Math.sin(150 / 85), 150), p(522 + 16 * Math.sin(720 / 85), 720)];
+  return [handProfile(west, fords, roads, HAND_RIVER.twin), handProfile(east, fords.map((f) => mirrorX(f, w)), roads, HAND_RIVER.twin)];
 }
 
 /** A moat-like river ring around the central heights with diagonal fords (4-FFA). */
-function ringRiver(size: number): RiverDef {
+function ringRiver(size: number, roads: readonly (readonly V2[])[]): RiverDef {
   const c = size / 2;
   const pts: V2[] = [];
   for (let k = 0; k <= 96; k++) {
@@ -223,8 +265,8 @@ function ringRiver(size: number): RiverDef {
     const r = 275 + 18 * Math.sin(a * 6);
     return p(c + Math.cos(a) * r, c + Math.sin(a) * r);
   });
-  return { points: pts, width: 24, fords };
+  return handProfile(pts, fords, roads, HAND_RIVER.ring);
 }
 
-export const MAPS = { greystone_pinecreek: map1v1, four_cities: map4ffa } as const;
+export const MAPS = { greystone_pinecreek: map1v1, four_cities: map4ffa, two_wings: mapWings } as const;
 export type MapId = keyof typeof MAPS;

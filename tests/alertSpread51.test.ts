@@ -38,11 +38,11 @@ function halted(n: number, on: boolean): { disc: number; before: number; nearer:
   const us: Unit[] = [];
   for (let k = 0; k < n; k++) {
     const p = nav.nearestPassable({ x: c.x + ((k % 6) - 2.5) * 9, z: c.z + (Math.floor(k / 6) - 2.5) * 9 }, 30)!;
-    const u = world.spawnUnit(0, 'infantry', p, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', p);
     u.cover = 2;
     us.push(u);
   }
-  const tank = world.spawnUnit(1, 'medium_tank', nav.nearestPassable({ x: c.x - 180, z: c.z }, 40)!, world.factions[1].mainFront);
+  const tank = world.spawnUnit(1, 'medium_tank', nav.nearestPassable({ x: c.x - 180, z: c.z }, 40)!);
   world.spatial.rebuild(world.aliveUnits);
   const disc = (): number => Math.max(...us.map((a) => us.filter((b) => dist(a.pos, b.pos) <= 40).length));
   const before = disc();
@@ -77,7 +77,7 @@ describe('36 squads halted by a tank in one street', () => {
 
   it('a squad on its line slot, or in a small group, halts where it is', () => {
     const world = createMatch(loadGameData(), { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
-    const u = world.spawnUnit(0, 'infantry', { x: 2870, z: 1207 }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { x: 2870, z: 1207 });
     u.cover = 2;
     world.spatial.rebuild(world.aliveUnits);
     expect(alertPost(world, u, { x: 2700, z: 1207 }, { ...u.pos })).toBeNull();

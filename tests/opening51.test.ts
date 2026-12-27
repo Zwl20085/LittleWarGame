@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { loadGameData } from '../src/data';
 import { capitalTownRadius } from '../src/sim/capitalGates';
 import { DISPERSE, formationOf } from '../src/sim/formationTable';
+import { dryRound } from '../src/sim/opening';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
@@ -111,18 +113,30 @@ describe('5.1 opening deployment', () => {
     expect(c.disc).toBeLessThanOrEqual(DISC_MAX);
   });
 
-  it('each front starts on its own field: the fronts\' infantry centroids stand apart', () => {
+  it('each battle group of foot starts on ground of its own: the centres stand apart', () => {
     const w = makeMatch(7).world;
     for (const f of w.factions) {
-      const cents = f.fronts.map((s) => {
-        const us = mobileOf(w, f.id).filter((u) => u.frontId === s.id && u.def.id === 'infantry');
-        return { x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length };
-      });
+      thinkGroups(w, f);
+      const cents = groupsOf(w, f.id).filter((g) => g.kind === 'infantry').map((g) => g.centre);
+      expect(cents.length).toBeGreaterThan(1);
       for (let i = 0; i < cents.length; i++) for (let j = i + 1; j < cents.length; j++) expect(dist(cents[i], cents[j])).toBeGreaterThan(80);
     }
   });
 
-  it('first 60 s: the fronts step off without one crowded gate', () => {
+  it('the engineer of a group stands with it, not with its neighbour or at the far side of a town', () => {
+    for (const seed of [7, 5, 11]) {
+      const w = makeMatch(seed).world;
+      for (const f of w.factions) {
+        thinkGroups(w, f);
+        for (const g of groupsOf(w, f.id).filter((x) => x.kind === 'infantry')) for (const id of g.members) {
+          const u = w.unitAlive(id)!;
+          if (u.def.id === 'engineer') expect(dist(u.pos, g.centre), `seed ${seed} f${f.id} g${g.id}`).toBeLessThan(90);
+        }
+      }
+    }
+  });
+
+  it('first 60 s: the army steps off without one crowded gate', () => {
     const m = makeMatch(7);
     const w = m.world;
     let worstDisc = 0;
@@ -133,4 +147,33 @@ describe('5.1 opening deployment', () => {
     process.stdout.write(`OPENING seed 7 first 60 s: densest 40 m disc outside town ${worstDisc}\n`);
     expect(worstDisc).toBeLessThanOrEqual(DISC_MAX + 2);
   });
+});
+
+describe('6.0 the starting army stands on dry ground', () => {
+  it('no starting unit has water inside its own footprint (generated maps, several seeds; seed 7 with 2 sides had 9 of 118 at a lake\'s edge)', () => {
+    const cases: [number, number][] = [[7, 2], [1, 2], [2, 2], [11, 2], [7, 4]];
+    for (const [seed, factions] of cases) {
+      const m = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0 });
+      const w = m.world;
+      const wet = [...w.units.values()].filter((u) => !u.fixed && !dryRound(w, u.pos, formationOf(u).minGapM / 2)).map((u) => `${u.def.id}#${u.id} at ${Math.round(u.pos.x)},${Math.round(u.pos.z)}`);
+      expect(wet, `seed ${seed}, ${factions} sides`).toEqual([]);
+    }
+  });
+});
+
+describe('6.0 the starting army stands on its own half', () => {
+  // (four ring roads round each capital: standing out from its suburbs, an army stood in those of a capital 950 m away, and every side began besieged)
+  for (const [mapId, factions] of [['four_cities', 4], ['greystone_pinecreek', 2]] as const) {
+    it(`${mapId}: nearer to its own capital than to any other, spaced, and nobody begins the war besieged`, () => {
+      const m = createMatch(data, { mapId, factions, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true });
+      const w = m.world;
+      const over = [...w.units.values()].filter((u) => !u.fixed && w.factions.some((o) => o.id !== u.owner && dist(u.pos, w.hqPos(o.id)) <= dist(u.pos, w.hqPos(u.owner)))).map((u) => `${u.def.id}#${u.id}`);
+      expect(over).toEqual([]);
+      expect(crowd(w).worstRatio, crowd(w).worstPair).toBeGreaterThanOrEqual(0.999);
+      for (let t = 0; t < 10; t += 1 / w.tickHz) {
+        step(m);
+        expect(w.factions.filter((f) => f.besieged).map((f) => f.roman)).toEqual([]);
+      }
+    });
+  }
 });

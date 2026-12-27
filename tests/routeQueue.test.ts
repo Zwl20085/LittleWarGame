@@ -35,7 +35,7 @@ function crossers(w: World, n: number): Unit[] {
   const s = bridgeSites(w.terrain)[0];
   const out: Unit[] = [];
   for (let k = 0; k < n; k++) {
-    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 150 - 12 * (k % 4), 30 * (Math.floor(k / 4) - 1)), 0);
+    const u = w.spawnUnit(0, 'infantry', at(s, -s.length / 2 - 150 - 12 * (k % 4), 30 * (Math.floor(k / 4) - 1)));
     moveTo(w, u, at(s, s.length / 2 + 400 + 140 * (k % 3), 160 * ((k % 5) - 2)), true);
     out.push(u);
   }
@@ -122,6 +122,7 @@ describe('route queue', () => {
     const w = m.world;
     const s = bridgeSites(w.terrain)[0];
     const us = crossers(w, 8);
+    for (const u of us) u.manual = { type: 'move', dest: { ...u.dest! }, arrivedAt: null, hold: false }; // (by hand: a battle group would march them off to its own place, groups/groupExec.ts)
     // Walk them up to the bridge first, then drop it under their noses.
     for (let i = 0; i < (20 * 25) / (w.data.moveScale ?? 1); i++) { step(m); w.fx.length = 0; } // 25 s of march at scale 1
     destroy0(w);
@@ -146,7 +147,7 @@ describe('route queue', () => {
   it('a vehicle whose own-grid fallback field is stale is queued on that grid and gets its own-grid route', () => {
     const m = createMatch(loadGameData(), cfg);
     const w = m.world;
-    const tank = w.spawnUnit(0, 'light_tank', w.hqPos(0), 0);
+    const tank = w.spawnUnit(0, 'light_tank', w.hqPos(0));
     const own = w.navFor(tank);
     const shared = w.nav(true, 15);
     expect(own).not.toBe(shared);
@@ -187,7 +188,8 @@ describe('route queue', () => {
     const w = m.world;
     const g = w.nav(false, 35);
     const goal = w.hqPos(1);
-    const toward = (f: number): V2 => ({ x: goal.x + (w.hqPos(0).x - goal.x) * f, z: goal.z + (w.hqPos(0).z - goal.z) * f });
+    // (the ground nearest to it that men can stand on: 30 % of the way lies in a river since 6.0)
+    const toward = (f: number): V2 => g.nearestPassable({ x: goal.x + (w.hqPos(0).x - goal.x) * f, z: goal.z + (w.hqPos(0).z - goal.z) * f }, 80)!;
     expect(g.pathByField(toward(0.2), goal).ok).toBe(true); // searched lazily to about 20 % of the way
     const field = g.flowField(goal)!;
     expect(field.complete).toBe(false);

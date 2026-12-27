@@ -2,7 +2,7 @@
 // some game I just let all units attack the capital, then it wins"). One faction — the challenger —
 // is played by a scripted supreme-HQ strategy through the public command API (CommandBus), the
 // other three are the normal AI. The report says whether the AI survives each strategy and how it
-// defended (alarm, recall, works, garrison, counter-attack). See docs/CHALLENGE_LAB.md.
+// defended (alarm, recall, works, garrison, counter-attack). See docs/archive/CHALLENGE_LAB.md.
 //
 // Usage: npx tsx scripts/challenge.ts --strategy rush --seeds 7,11,13 --minutes 40 --jobs 6
 //        [--all]                every strategy (rush at --rushAt)

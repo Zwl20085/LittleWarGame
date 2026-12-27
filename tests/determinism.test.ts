@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { packRounds } from '../src/sim/rounds';
 import { createMatch, step } from '../src/sim/sim';
+import { groupsHash } from '../src/sim/groups/battleGroups';
+import { freshMaps } from './mapCache/store';
 
 /** FNV-1a over the exact float64 bits of the state that matters (positions, hp, morale, ammo, economy). */
 function stateHash(seconds: number): { hash: string; units: number } {
@@ -23,19 +26,23 @@ function stateHash(seconds: number): { hash: string; units: number } {
     if (i % (10 * w.tickHz) !== 0) continue;
     for (const u of w.units.values()) {
       mix(u.id); mix(u.pos.x); mix(u.pos.z); mix(u.hp); mix(u.morale); mix(u.ammo); mix(u.targetId ?? -1);
+      mix(packRounds(u)); mix(u.mounted ? 1 : 0); mix(['packed', 'setting', 'set'].indexOf(u.setup)); mix(u.order6?.groupId ?? -1); mix(u.fireOrder?.missionId ?? -1);
     }
     for (const f of w.factions) { mix(f.p); mix(f.m); mix(f.resolve); }
     for (const o of w.objectives) mix(o.owner);
+    groupsHash(w, mix); // (6.0: the register, the groups' reports and executors, the plan's operation, every member's order6)
     mix(w.rngAi.seed); mix(w.rngCombat.seed); mix(w.rngScatter.seed);
   }
   return { hash: h.toString(16), units: w.units.size };
 }
 
 describe('determinism', () => {
+  // (groupsHash: the battle groups, the plan and the members' orders are in the hash)
   it('same seed and commands give identical state after 120 s (generated map, seed 7)', () => {
     const a = stateHash(120);
-    const b = stateHash(120);
+    const b = freshMaps(() => stateHash(120)); // (its own map too: tests/mapCache)
     expect(a.units).toBeGreaterThan(100);
     expect(b).toEqual(a);
+    expect(stateHash(10).hash).not.toBe(a.hash);
   }, 300000);
 });

@@ -4,7 +4,8 @@ import { GameRenderer } from './render/renderer';
 import { StartGate } from './render/perceptual/startGate';
 import { fogVeilOn } from './render/fogVeil';
 import { CommandBus, type CommandFail } from './sim/commands';
-import { createMatch, step, type Match } from './sim/sim';
+import { createMatch, openMatch, step, type Match } from './sim/sim';
+import { barrageForecast } from './sim/fireMission';
 import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
 import type { MatchConfig } from './sim/types';
@@ -16,6 +17,7 @@ import { t } from './ui/i18n';
 import { CameraControls } from './ui/cameraControls';
 import { InputController } from './ui/input';
 import { MusicCues } from './ui/musicCues';
+import { orderSkippedText } from './ui/orderSkipped';
 import { showPauseMenu } from './ui/pause';
 import { showResults } from './ui/results';
 import { StatsOverlay } from './ui/statsOverlay';
@@ -81,6 +83,7 @@ export class Game {
     // world); the worker builds its own copy and becomes authoritative.
     this.match = createMatch(data, config);
     this.host = typeof Worker !== 'undefined' ? new SimHost(this.match, config, config.playerSlot) : null;
+    if (!this.host) openMatch(this.match); // (else the worker does)
     this.renderer = new GameRenderer(this.canvas, this.match);
     const spectator = !!config.spectate || this.attract;
     this.audio = audio.session({ attract: this.attract, playerId: config.playerSlot, spectator });
@@ -95,8 +98,16 @@ export class Game {
       match: this.match, bus: this.bus, renderer: this.renderer, playerId: config.playerSlot, spectator,
       speed: 1, paused: false, mode: { kind: 'normal' }, hudHidden: false, openPanel: null,
       issue(cmd) {
-        if (self.host) self.host.issue(config.playerSlot, cmd);
-        else self.bus.issue(self.match, config.playerSlot, cmd);
+        const still = self.ctx.paused || self.startHeld;
+        if (self.host) self.host.issue(config.playerSlot, cmd, still);
+        else {
+          self.bus.issue(self.match, config.playerSlot, cmd);
+          if (still) self.bus.flush(self.match);
+        }
+      },
+      barrageForecast(shape, done) {
+        if (self.host) self.host.forecast(config.playerSlot, shape, done);
+        else done(barrageForecast(self.match.world, self.match.world.factions[config.playerSlot], shape));
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };
@@ -104,6 +115,8 @@ export class Game {
     this.cues = new MusicCues(config.playerSlot, spectator, !this.attract);
     this.bus.onResult = (env, out) => {
       if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
+      // 6.0: a group order part of the group could not obey says how many (never silent).
+      else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud?.toast(orderSkippedText(out.skipped), 'warn');
       this.cues.onCommand(env, out);
     };
     if (this.host) {
@@ -120,7 +133,9 @@ export class Game {
       this.input.onEscape = () => this.togglePauseMenu();
       // 3.0 camera modes: keys run before the built-in ones; the mode strip sits in the HUD.
       const hud = this.hud;
-      this.camera = new CameraControls(this.ctx, () => hud.fronts.expandedFront);
+      this.camera = new CameraControls(this.ctx);
+      // 6.0 drawn orders first: while a drawing tool is up its keys (Esc, Enter, F, 1-8) are its own.
+      this.input.keyHandlers.push((e, k) => hud.draw.keydown(e, k));
       this.input.keyHandlers.push((e, k) => this.camera!.keydown(e, k));
       this.ctx.camera = this.camera;
       hud.root.append(this.camera.el);
@@ -209,7 +224,7 @@ export class Game {
     const w = this.match.world;
     const ctx = this.ctx;
     if (this.startGate?.held) {
-      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready);
+      const st = this.startGate.update(now, this.renderer.startReady, !this.host || this.host.ready || this.host.failed);
       if (st === 'timeout') console.warn(`[start gate] released after ${this.startGate.waitedMs.toFixed(0)} ms without art/shader warm done (timeout)`);
       if (st !== 'hold') {
         this.startOverlay?.remove();
@@ -217,7 +232,7 @@ export class Game {
       }
     }
     const held = this.startHeld;
-    // Commands issued while paused are recorded and applied on the next tick (§4.1).
+    // (commands given in a pause are applied at the tick it stands at and shown at once: ctx.issue)
     let alpha = 1;
     if (this.host) {
       if (!ctx.paused && !held && !w.result) {

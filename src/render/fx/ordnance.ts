@@ -120,6 +120,7 @@ const MG_WEAPONS = new Set(['mg', 'coax_mg', 'pillbox_mg']);
 export function planMuzzle(weapon: string, big: boolean): MuzzlePlan {
   if (weapon === 'mortar_shell') return { recipe: 'muzzle.mortar', elevation: 1.1, dust: true, light: true };
   if (weapon === 'howitzer_shell') return { recipe: 'muzzle.howitzer', elevation: 0.45, dust: true, light: true };
+  if (weapon === 'rocket_launcher') return { recipe: 'muzzle.gun', elevation: 0.02, dust: true, light: true }; // (its back-blast)
   if (big) return { recipe: weapon === 'at_cannon' ? 'muzzle.gun' : 'muzzle.tank', elevation: 0.02, dust: true, light: true };
   return { recipe: MG_WEAPONS.has(weapon) ? 'muzzle.mg' : 'muzzle.rifle', elevation: 0, dust: false, light: false };
 }

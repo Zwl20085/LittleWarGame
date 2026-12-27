@@ -60,7 +60,6 @@ export function scaleRules(rules: Rules, k: number): Rules {
       logistics_base: e.logistics_base * k,
       logistics_per_allocation: e.logistics_per_allocation * k,
       facilities: mulRec(e.facilities),
-      spending_reference_value: e.spending_reference_value * k,
       node_p_per_min: e.node_p_per_min * k,
       node_m_per_min: e.node_m_per_min * k,
       node_p_bonus_cap: e.node_p_bonus_cap * k,

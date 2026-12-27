@@ -48,3 +48,19 @@ export function factionPaint(hex: string): THREE.Color {
 export function factionUniform(hex: string): THREE.Color {
   return new THREE.Color('#6b6a52').lerp(new THREE.Color(hex), 0.35);
 }
+
+/**
+ * 6.0 soldier cloth (units/vatMaterial.ts mixes per instance in the shader, linear like
+ * factionUniform): a pale field-grey / khaki base carrying `mix` of the faction colour, so a
+ * squad reads as lit cloth instead of a dark mass of the raw faction colour. The full faction
+ * colour sits on the helmet (the atlas mask's 0.25 level): `helmet` is its gain.
+ */
+export const SOLDIER_CLOTH = { base: '#989273', mix: 0.55, gain: 1.2, helmet: 1.2 } as const;
+
+/** CPU reference of the shader's cloth and helmet colours (linear working space, before shading). */
+export function soldierCloth(hex: string): THREE.Color {
+  return new THREE.Color(SOLDIER_CLOTH.base).lerp(new THREE.Color(hex), SOLDIER_CLOTH.mix).multiplyScalar(SOLDIER_CLOTH.gain);
+}
+export function soldierHelmet(hex: string): THREE.Color {
+  return new THREE.Color(hex).multiplyScalar(SOLDIER_CLOTH.helmet);
+}

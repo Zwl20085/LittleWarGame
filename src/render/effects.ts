@@ -1,6 +1,6 @@
 /**
- * 5.0 effects rewrite: the old CPU particle system (particles.ts, impactFx.ts, artilleryFx.ts,
- * shellTrails.ts, townFires.ts) is replaced by the GPU-driven, recipe-based system in `fx/`.
+ * 5.0 effects rewrite: the 4.x CPU particle system (five files, deleted) is replaced by the GPU-driven,
+ * recipe-based system in `fx/` (the router `fx/fxRouter.ts`, the pools `fx/fxSystem.ts`, town fires `fx/towns.ts`).
  * This module only keeps the names other modules import.
  */
 export { FxRouter as Effects } from './fx/fxRouter';

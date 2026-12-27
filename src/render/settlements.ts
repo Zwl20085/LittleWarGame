@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Building, BuildingKind, Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { PAL } from './palette';
-import { buildingFrame, tileKey, townPropRecords, townTrees, type Frame } from './townProps';
+import { buildingFrame, fallbackTiles, releaseFallbackTiles, tileKey, townPropRecords, townTrees, type Frame } from './townProps';
 import { LegacyMask, mergeRecorded } from './buildings/legacyMask';
 import { buildingArtEnabled } from './buildings/manifest';
 
@@ -377,6 +377,38 @@ function recordByDefault(): boolean {
   return typeof location !== 'undefined' && buildingArtEnabled(location.search);
 }
 
+/** One mesh per tile of 4.x geometry. */
+function fillFallback(g: THREE.Group, tiles: ReadonlyMap<string, GeoBuilder>, mat: THREE.Material): void {
+  for (const b of tiles.values()) {
+    if (b.empty) continue;
+    const m = new THREE.Mesh(b.build(), mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    g.add(m);
+  }
+}
+
+function fallbackGroup(name: string, tiles: ReadonlyMap<string, GeoBuilder>, mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  g.name = name;
+  fillFallback(g, tiles, mat);
+  return g;
+}
+
+/** The 4.x meshes are freed while the authored ones draw, and placed again if they are wanted back (A/B). */
+function keepFallback(g: THREE.Group, which: 'trees' | 'props', on: boolean, mat: THREE.Material): void {
+  if (!on) {
+    for (const m of g.children) (m as THREE.Mesh).geometry.dispose();
+    g.clear();
+    g.userData.freed = true;
+  } else if (g.userData.freed === true) {
+    g.userData.freed = false;
+    fillFallback(g, fallbackTiles(which), mat);
+    releaseFallbackTiles();
+  }
+}
+
 /**
  * `separateProps` (Phase 1a): `props` are keyed by their own (smaller) tiles and drawn as
  * separate meshes; otherwise they share the 900 m landmark tiles and are merged into them.
@@ -411,29 +443,12 @@ export function buildSettlements(
     g.add(m);
   };
   const chimneys: THREE.Vector3[] = [];
-  // 4.x town trees: their own meshes, shown with the detail and hidden while the vegetation
-  // draws the authored town trees.
-  const oldTrees = new THREE.Group();
-  oldTrees.name = 'town-trees-4x';
-  g.add(oldTrees);
-  for (const tb of trees.values()) {
-    if (tb.empty) continue;
-    const m = new THREE.Mesh(tb.build(), landmarkMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    oldTrees.add(m);
-  }
-  // 4.x props the authored kit replaces: the same, hidden while the prop layers draw.
-  const oldProps = new THREE.Group();
-  oldProps.name = 'town-props-4x';
-  g.add(oldProps);
-  for (const pb of propFallback.values()) {
-    if (pb.empty) continue;
-    const m = new THREE.Mesh(pb.build(), landmarkMat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    oldProps.add(m);
-  }
+  // 4.x town trees, and the 4.x props the authored kit replaces: their own meshes, shown with the
+  // detail while the authored ones do not draw.
+  const oldTrees = fallbackGroup('town-trees-4x', trees, landmarkMat);
+  const oldProps = fallbackGroup('town-props-4x', propFallback, landmarkMat);
+  g.add(oldTrees, oldProps);
+  if (props.size > 0) releaseFallbackTiles();
   let treesOn = true;
   let propsOn = true;
   let detailOn = false;
@@ -443,10 +458,12 @@ export function buildSettlements(
   };
   const setOldTreesVisible = (on: boolean): void => {
     treesOn = on;
+    keepFallback(oldTrees, 'trees', on, landmarkMat);
     syncTrees();
   };
   const setOldPropsVisible = (on: boolean): void => {
     propsOn = on;
+    keepFallback(oldProps, 'props', on, landmarkMat);
     syncTrees();
   };
   for (const b of t.buildings) {

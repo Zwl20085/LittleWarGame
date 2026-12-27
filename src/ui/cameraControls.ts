@@ -31,7 +31,7 @@ export class CameraControls {
   private readonly seenMask: SeenMask;
   private seenTimer = 0;
 
-  constructor(private readonly ctx: GameContext, private readonly expandedFront: () => number | null) {
+  constructor(private readonly ctx: GameContext) {
     this.dip = h('div', { class: 'cam-dip', 'aria-hidden': 'true' });
     // Right above the canvas: the black covers the map, never the HUD.
     ctx.renderer.renderer.domElement.after(this.dip);
@@ -61,21 +61,23 @@ export class CameraControls {
     else this.modes.setMode(m);
   }
 
-  /** F / the follow button: the first selected unit, else the expanded front card. */
+  /** F / the follow button: the first selected unit, or the battle group picked in its panel. */
   private followSelection(): void {
     if (this.modes.mode === 'follow') {
       this.modes.exit();
       return;
     }
+    // (6.0 battle groups: the group selected in the groups panel, as a body; not its first squad)
+    const gid = this.ctx.selectedGroup;
+    if (gid !== null && gid !== undefined && this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: gid })) return;
     const first = this.ctx.renderer.units.selected.values().next();
     if (!first.done && this.modes.follow({ kind: 'unit', id: first.value })) return;
-    const fid = this.expandedFront();
-    if (fid !== null && this.modes.follow({ kind: 'front', faction: this.ctx.playerId, id: fid })) return;
     this.ctx.toast(t('cam.noFollow'), 'info');
   }
 
-  followFront(frontId: number): void {
-    if (!this.modes.follow({ kind: 'front', faction: this.ctx.playerId, id: frontId })) this.ctx.toast(t('cam.followLost'), 'warn');
+  /** 6.0: follow a battle group as a body (double-click on its row in the groups list). */
+  followGroup(groupId: number): void {
+    if (!this.modes.follow({ kind: 'group', faction: this.ctx.playerId, id: groupId })) this.ctx.toast(t('cam.followLost'), 'warn');
   }
 
   /** Key handler (input.ts runs it first); true = the key was used here. */
@@ -131,7 +133,7 @@ export class CameraControls {
   /** Can the player see this unit (own, or an enemy currently observed)? */
   private seesUnit(u: { readonly id: number; readonly owner: number }): boolean {
     const pid = this.ctx.playerId;
-    return !this.fogOn() || u.owner === pid || !!this.ctx.match.world.visibleTo[pid]?.has(u.id);
+    return !this.fogOn() || this.ctx.match.world.shown(pid, u);
   }
 
   private *seenPoints(): Iterable<{ x: number; z: number }> {

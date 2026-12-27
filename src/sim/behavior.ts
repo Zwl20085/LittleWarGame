@@ -1,81 +1,57 @@
+import { thinkUnit6 } from './groups/unitAction';
+import { rearOf } from './supplyState';
 import { selectTarget } from './combat';
-import { thinkGarrison, thinkOccupy } from './command';
-import { fallBackHome, hqDuty } from './homeguard';
 import { moveTo, stop } from './movement';
-import { lerpV } from './fronts';
-import { boundLine, boundOrder, frontOf } from './frontref';
 import { thinkConvoyTruck } from './convoy';
-import { structureDuty } from './structures';
-import { transportDuty } from './transportjobs';
-import { repairDuty } from './bridgeRepair';
-import { eagerOn, stormOn } from './strategyai';
-import { rearmDuty } from './settlements';
 import { musterDuty } from './muster';
-import { isCommander } from './formulas';
-import { takeShelter } from './shelter';
-import type { Front, Unit } from './types';
-import { dist, type V2 } from './vec';
+import { isSupplyTruck } from './formulas';
+import type { Unit } from './types';
+import { lerpV, dist, type V2 } from './vec';
 import type { World } from './world';
-import { ARMOUR_AB } from './armour';
-import { infiltrationDuty } from './infiltration';
-import { exitBlockDuty } from './exitBlock';
-import { roamHuntDuty } from './roamHunt';
+import { plated } from './armourFacing';
+import { rocketReady } from './rounds';
+import { maskedLong } from './lineOfFire';
 import { retreatHpOf } from './doctrines';
-import { findCover, objectivePoint, siegeDig, slotCover, spread } from './behaviorUtil';
-import { thinkEscort, thinkInfiltrator, thinkManeuver, thinkOpRaid, thinkRaid, thinkRearGuard, thinkSiegeParty, thinkSpearhead } from './behaviorOps';
-import { tacticalAssault, TACTICS_AB } from './tacticsUnit';
-import { regroup, routPoint, startRegroup } from './tacticsFallback';
-import { commitFire } from './tacticsTarget';
-import { tankHalt } from './tacticsThreat';
-import { slotLeash } from './tacticsCover';
+import { goalState } from './goalState';
+import { goalLost, spread } from './behaviorUtil';
+import { regroup, startRegroup } from './tacticsFallback';
+import { runAway } from './routTactics';
 import { marchIfSafe } from './tacticsMarch';
-import { bayToHold, holdBay } from './bayHold';
-import { thinkArtillery, thinkCommander, thinkCrewWeapon, thinkEngineer, thinkRecon } from './behaviorCrew';
-import { stormBound } from './duelStorm';
-import { waitsAtAssembly } from './frontAssembly';
-import { marchClock } from './moveScale';
-import { applyFireHalt, fireStance } from './fireHalt';
-import { roleFire } from './roleFire';
 
 
 /** Next to a connected supply truck with an engineer (field repair point, §6.4). */
-function nearRepairPoint(world: World, u: Unit): boolean {
+export function nearRepairPoint(world: World, u: Unit): boolean {
   const s = world.data.rules.supply;
   for (const o of world.spatial.query(u.pos.x, u.pos.z, s.truck_recovery_radius_m)) {
-    if (o.owner === u.owner && o.def.id === 'supply_truck' && o.hp > 0 && o.supplied) return true;
+    if (o.owner === u.owner && isSupplyTruck(o.def) && o.hp > 0 && o.supplied) return true;
   }
   return false;
 }
 
-function needsRetreat(world: World, u: Unit): boolean {
-  if (u.def.id === 'supply_truck') return u.hp <= u.def.maxHp * 0.3;
+export function needsRetreat(world: World, u: Unit): boolean {
+  if (isSupplyTruck(u.def)) return u.hp <= u.def.maxHp * 0.3;
   // 3.0: attrition preserves its force (doctrines.retreatHp); others, and every capital guard, the rules default.
   if (u.hp <= u.def.maxHp * retreatHpOf(world, u)) return true;
   return false;
 }
 
-function readyToReturn(world: World, u: Unit): boolean {
+export function readyToReturn(world: World, u: Unit): boolean {
   const s = world.data.rules.supply;
   return u.hp >= u.def.maxHp * s.return_hp_ratio && u.morale >= s.return_morale && (u.primary === null || u.ammo >= s.return_ammo_ratio);
 }
 
-/** Unit executor (≈0.4 s): choose behaviour + destination, then pick targets. */
+/**
+ * Unit executor (≈0.4 s). Every unit is led by its group's task (groups/unitAction.ts); a supply truck, which is in no group,
+ * by its supply mission.
+ */
 export function thinkUnit(world: World, u: Unit): void {
-  decide(world, u);
-  applyFireHalt(world, u); // 5.1: foot squads stand to fire (fireHalt.ts)
-  // 5.1: tally the fire this unit commits to its target (over-kill control, tacticsTarget.ts).
-  if (u.hp > 0) commitFire(world, u);
+  if (!isSupplyTruck(u.def)) return thinkUnit6(world, u);
+  thinkTruck(world, u);
 }
 
-function decide(world: World, u: Unit): void {
+/** A supply truck: rout, the player's order, the way back for repair, its gate's muster; else its rounds (convoy.ts). */
+function thinkTruck(world: World, u: Unit): void {
   if (u.hp <= 0) return;
-  const f = world.factions[u.owner];
-  const s = frontOf(f, u.frontId);
-  if (!s) return;
-  if (u.fixed) {
-    selectTarget(world, u, null);
-    return;
-  }
   if (u.behavior === 'evacuate') {
     stop(u);
     return;
@@ -86,34 +62,27 @@ function decide(world: World, u: Unit): void {
     if (u.behavior !== 'routing') world.note(u.owner, 'log.unitRouting', { unit: u.def.id }, 'info');
     u.behavior = 'routing';
     u.status = 'status.routing';
-    // 5.1: to a rally point just behind the line, not across the map to the capital (tacticsFallback).
-    moveTo(world, u, TACTICS_AB.on ? routPoint(world, u, hq) : hq);
+    runAway(world, u, hq);
     u.targetId = null;
     return;
   }
-  // Rout over: a badly hurt unit falls back to the recovery zone; 5.1: the others regroup behind the line.
+  // Rout over: a badly damaged one goes back for repair, the others gather behind the line.
   if (u.behavior === 'routing') {
-    const hurt = !TACTICS_AB.on || needsRetreat(world, u);
+    const hurt = needsRetreat(world, u);
     u.behavior = hurt ? 'retreat' : 'advance';
     if (!hurt) startRegroup(u);
   }
-
   if (u.manual && runManual(world, u)) return;
-  if (regroup(world, u)) {
-    selectTarget(world, u, null);
-    return;
-  }
-
+  if (regroup(world, u)) return;
   if (u.behavior !== 'retreat' && u.behavior !== 'recover' && needsRetreat(world, u)) {
     u.behavior = 'retreat';
     u.status = 'status.retreat';
   }
   if (u.behavior === 'retreat') {
-    marchIfSafe(world, u); // 5.1: an administrative move (tacticsMarch)
-    const zone = lerpV(hq, world.cityOf(u.owner).exit, 1.2);
+    marchIfSafe(world, u);
+    const zone = rearOf(world, u) ?? lerpV(hq, world.cityOf(u.owner).exit, 1.2); // (cut off, it goes to its pocket's middle)
     moveTo(world, u, { x: zone.x + spread(u, 30).x, z: zone.z + spread(u, 30).z });
     if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m) u.behavior = 'recover';
-    selectTarget(world, u, null);
     return;
   }
   if (u.behavior === 'recover') {
@@ -124,230 +93,33 @@ function decide(world: World, u: Unit): void {
     u.status = 'status.recovering';
     stop(u);
     if (readyToReturn(world, u)) u.behavior = 'rally';
-    selectTarget(world, u, null);
     return;
   }
-  // 2.0 defensive buildings (structures.ts, works agent): man a pillbox / bunker, work an assigned site, or go to a free building.
-  // Round 7: HQ-point holders and breach responders before structure duty (a pillbox off the point must not hold them).
-  // 2.2 (V22_SPEC §3.4): out of ammunition (fresh from production, or run dry) → nearest truck / stock first.
-  // (2.2 wave 2: a raid party fights with what it carries; it does not walk home to rearm.)
-  // 5.1: a unit fresh out of a capital gate forms up and draws at its gate's muster field first (muster.ts).
-  if (musterDuty(world, u, moveTo, stop)) {
-    selectTarget(world, u, null);
-    return;
-  }
-  if (u.opRole !== 'raid' && rearmDuty(world, u, moveTo, stop, isCommander(u.def))) {
-    selectTarget(world, u, null);
-    return;
-  }
-  if (u.opRole === 'garrison' && hqDuty(world, u)) return;
-  if (u.def.id !== 'supply_truck' && structureDuty(world, u, s)) return;
-  // 3.0: an engineer assigned to a road / rail job (transportjobs.ts).
-  if (transportDuty(world, u)) return;
-  // 5.0: an engineer the HQ sent to repair a fallen bridge (bridgeRepair.ts).
-  if (repairDuty(world, u)) return;
-  // 2.2: shelled in the open → the nearest free building's lee wall until the shelling stops (shelter.ts).
-  // (2.2 wave 2: a raid party keeps moving under fire — getting through is its job.)
-  if (u.opRole !== 'raid' && takeShelter(world, u)) return;
-  if (u.def.id === 'supply_truck') return thinkConvoyTruck(world, u);
-  if (roleFire(world, u)) return; // 5.1: a squad on an errand halts to fire too, in cover when close (roleFire.ts)
-  if (u.spearhead && thinkSpearhead(world, u)) return;
-  if (u.opRole === 'garrison' && thinkGarrison(world, u)) return;
-  if (u.opRole === 'occupy' && thinkOccupy(world, u)) return;
-  if (u.opRole === 'maneuver' && thinkManeuver(world, u)) return;
-  if (u.opRole === 'infiltrate' && thinkInfiltrator(world, u)) return;
-  if (u.opRole === 'siege' && thinkSiegeParty(world, u, s)) return;
-  if (u.opRole === 'raid' && thinkOpRaid(world, u)) return;
-  if (u.opRole === 'rearguard' && thinkRearGuard(world, u)) return;
-  const storming = stormBound(world, u); // 5.1 press: a squad of a storm wave takes no side job (duelStorm.ts)
-  if (roamHuntDuty(world, u) || exitBlockDuty(world, u)) return; // 5.1 hunt of roaming forces, exit blocks
-  if (!storming && infiltrationDuty(world, u)) return; // 3.0 hunt / rear screen / zone-of-control chase
-  // 2.1: a unit on a binding line order keeps its place on the line (no truck hunts / escorts away from it).
-  const onLine = boundLine(s);
-  // 2.2 (V22_SPEC §7): light tanks stay with their armour group; recon hunts the trucks.
-  if (!onLine && (u.def.id === 'recon' || (u.def.id === 'light_tank' && !ARMOUR_AB.on)) && thinkRaid(world, u)) return;
-  if (!onLine && !storming && u.def.kind !== 'crew' && thinkEscort(world, u)) return;
-  if (s.posture === 'withdraw') {
-    u.behavior = 'rally';
-    u.status = 'status.withdraw';
-  }
-  if (u.behavior === 'rally') {
-    marchIfSafe(world, u); // 5.1: an administrative move (tacticsMarch)
-    u.status = 'status.rally';
-    const rSpread = (world.data.rules.proposed_defaults.army_scale ?? 10) > 20 ? 60 : 35;
-    const sp = spread(u, rSpread);
-    const p = { x: s.rally.x + sp.x, z: s.rally.z + sp.z };
-    moveTo(world, u, p);
-    selectTarget(world, u, s.targetPos);
-    // Support units do not wait for the infantry gate.
-    if (u.def.kind !== 'infantry' && s.posture !== 'withdraw' && dist(u.pos, s.rally) < 70) u.behavior = 'advance';
-    if (u.def.id === 'recon' && s.posture !== 'withdraw') u.behavior = 'advance';
-    // Round 2: slow guns (0.7–1 m/s) spent 60–72 % of their life walking to rally points; they go
-    // straight to their firing position instead.
-    if (eagerOn() && (u.def.id === 'howitzer' || u.def.id === 'mortar') && s.posture !== 'withdraw') u.behavior = 'advance';
-    // Round 2: the rally point is laid out from the capital, but units spawn at the forward town
-    // nearest the front — they walked back to it, waited, and walked forward again. Units already
-    // nearer the objective than the rally point, and reinforcements of a group in contact, join the
-    // line directly (the frontal-massing gate in fronts.eagerPush keeps attacks from trickling).
-    if (eagerOn() && s.posture !== 'withdraw' && s.reason !== 'reason.outmatched'
-      && (s.advancing || s.mode === 'hold' || s.mode === 'push' || dist(u.pos, s.targetPos) < dist(s.rally, s.targetPos) - 50)) u.behavior = 'advance';
-    return;
-  }
-  u.behavior = 'advance';
-  // Round 3: a group recalled to the capital falls back in good order before it fights again.
-  if (fallBackHome(world, u, s)) return;
-  if (fallingBack(world, u, s)) return;
-  switch (u.def.id) {
-    case 'mortar': case 'howitzer': return thinkArtillery(world, u, s);
-    case 'mg': case 'at_gun': return thinkCrewWeapon(world, u, s);
-    case 'recon': return thinkRecon(world, u, s);
-    case 'engineer': if (thinkEngineer(world, u, s)) return; break;
-    case 'commander': return thinkCommander(world, u, s);
-    default: break;
-  }
-  thinkAssault(world, u, s);
-  if (boundOrder(s)) orderStatus(u, s);
+  if (musterDuty(world, u, moveTo, stop)) return;
+  thinkConvoyTruck(world, u);
 }
 
-/** 2.1: a unit of a front on a binding order shows that order while it marches to / holds its place (the player sees obedience). */
-function orderStatus(u: Unit, s: Front): void {
-  if (u.status === 'status.advancing' || u.status === 'status.assaultCity') u.status = s.order.kind === 'attack' ? 'status.orderAttack' : 'status.orderMove';
-  else if (u.status === 'status.holding') u.status = s.order.kind === 'attack' ? 'status.orderAttack' : 'status.orderHold';
+/** Standing at the place movement gave it for an order to `p` (which may lie some way from `p`). */
+function restsAt(u: Unit, p: V2): boolean {
+  const g = goalState(u);
+  return g.state === 'arrived' && g.wanted !== null && dist(g.wanted, p) < 1;
 }
-
-function thinkAssault(world: World, u: Unit, s: Front): void {
-  selectTarget(world, u, s.targetPos);
-  const t = world.unitAlive(u.targetId);
-  if (siegeDig(world, u, s, t)) return;
-  // 5.1: a holding squad whose slot is a finished own trench bay goes straight to the bay and stays
-  // there under fire, fighting from it: the bay is its cover (bayHold.ts; rout / fall back / tank at point blank still move it).
-  const bay = bayToHold(world, u, s);
-  if (bay && holdBay(world, u, s, bay, !!t)) return;
-  // 5.1: unit tactics (fall back, beaten zone, go to ground, tanks, use of ground: tacticsUnit.ts).
-  if (tacticalAssault(world, u, s, t)) return;
-  const atObjective = dist(u.pos, s.targetPos) < 30;
-  const holdish = s.posture === 'hold' || s.posture === 'fortify';
-  const tanks = u.def.kind === 'vehicle';
-  const w = u.primary;
-  if (t && w) {
-    const d = dist(u.pos, t.pos);
-    // 5.1 halt to fire: stand and shoot (the route is kept), or take the turn to go forward (fireHalt.ts).
-    const stance = fireStance(world, u);
-    if (stance === 'fire') {
-      u.status = 'status.engaging';
-      return;
-    }
-    const bound = stance === 'bound';
-    if (u.moraleState !== 'normal' && !(bound && u.moraleState !== 'pinned')) {
-      // Suppressed: go to ground; crawl to cover if close.
-      const c = findCover(world, u, u.pos, 20, t.pos);
-      if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
-      else stop(u);
-      u.status = 'status.suppressed';
-      return;
-    }
-    const assault = s.posture === 'assault';
-    if (!assault && !bound && d < w.range * (tanks ? 0.9 : 0.8)) {
-      const c = tanks ? null : findCover(world, u, u.pos, 25, t.pos);
-      if (c && dist(c, u.pos) > 3) moveTo(world, u, c);
-      else stop(u);
-      u.status = 'status.engaging';
-      // Cautious push: when the enemy is pinned or we outnumber locally, bound forward.
-      if (t.moraleState !== 'normal' || t.routing) moveTo(world, u, objectivePoint(u, s));
-      return;
-    }
-    // Round 2: assaulting foot squads in range bound from cover to cover toward the enemy
-    // (buildings' lee walls, forest edges, crests) and shoot on the move, instead of crossing open ground.
-    if (eagerOn() && (assault || bound) && !tanks && d < w.range) {
-      // One bound at a time: no new cover search (and path) until the current bound is done.
-      if (u.status === (bound ? 'status.bounding' : 'status.engaging') && u.path.length > 0) return;
-      const ahead = lerpV(u.pos, t.pos, 0.35);
-      const c = findCover(world, u, ahead, 25, t.pos);
-      if (c && dist(c, t.pos) < d - 5 && dist(c, u.pos) > 3) {
-        moveTo(world, u, c);
-        u.status = bound ? 'status.bounding' : 'status.engaging';
-        return;
-      }
-    }
-  }
-  // Round 2: a group holding its line takes its slots in cover near them (the slot's cover spot is
-  // cached per unit until the slot moves, so this costs one cover search per re-slot).
-  if (eagerOn() && s.mode === 'hold' && !tanks && !t) {
-    const slot = objectivePoint(u, s);
-    if (dist(u.pos, slot) < 60) {
-      // 5.1: within half the formation gap of the slot (MOVEMENT spacing table).
-      moveTo(world, u, slotCover(world, u, slot, s.targetPos, TACTICS_AB.on ? slotLeash(u) : 25));
-      u.status = 'status.holding';
-      return;
-    }
-  }
-  if (holdish && atObjective) {
-    // 5.1 crowding round: cover near the unit's own (dispersed) slot, not near the objective centre
-    // (every squad that reached the objective took cover within 30 m of its centre, 50-100 m off its slot).
-    moveTo(world, u, slotCover(world, u, objectivePoint(u, s), s.targetPos, slotLeash(u)));
-    u.status = 'status.holding';
-    return;
-  }
-  u.status = s.targetCity !== null ? 'status.assaultCity' : 'status.advancing';
-  const dest = approachPoint(u, s, objectivePoint(u, s));
-  // 5.1: a tank does not drive alone into a town / wood near the enemy (tacticsThreat.tankHalt).
-  const halt = TACTICS_AB.on && tanks ? tankHalt(world, u, dest) : null;
-  moveTo(world, u, halt ?? dest);
-  if (halt) u.status = 'status.awaitInfantry';
-}
-
-/**
- * Round 2: units far from their slot march on the group's shared front point first, so the long
- * leg reuses one cached flow field per group instead of one per slot (units now join the line
- * directly instead of gathering at the shared rally point).
- */
-function approachPoint(u: Unit, s: Front, p: V2): V2 {
-  // Round 4: a capital siege / storm goes straight for its ring slot (the front point sat at a river
-  // 1.2–1.9 km out and held the whole besieging army there).
-  if (stormOn() && s.op === 'siege' && s.targetCity !== null && s.opPhase !== '') return p;
-  // 5.1 endgame: a unit waiting for the next wave goes straight to its assembly slot, not to the fighting front point.
-  if (waitsAtAssembly(s, u)) return p;
-  return eagerOn() && dist(u.pos, p) > APPROACH_M && dist(u.pos, s.front) > APPROACH_M ? s.front : p;
-}
-
-const APPROACH_M = 350;
-
-/** 2.0 fall-back order (COMMAND_V2 §3): the front's units march to the new line before they fight again. */
-const FALLBACK = {
-  /** A unit is on the new line within this distance of its slot (the front point for crews without a slot). */
-  arriveM: 40,
-  /** After this long every unit fights where it is again (stragglers cut off from the line). */
-  marchS: 150,
-} as const;
-
-/** Marching back on a fall-back order: no new fights forward, return fire only (true = handled). */
-function fallingBack(world: World, u: Unit, s: Front): boolean {
-  if (s.order.kind !== 'fallBack' || marchClock(world, world.time - s.order.issuedAt) > FALLBACK.marchS) return false;
-  if (u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'commander') return false;
-  const slot = s.slots[u.id] ?? s.front;
-  if (dist(u.pos, slot) < FALLBACK.arriveM) return false;
-  moveTo(world, u, slot);
-  selectTarget(world, u, null);
-  u.status = 'status.fallingBack';
-  return true;
-}
-
-
 
 /** Manual command lifecycle (VISUAL_UX §5.2). Returns true if a manual task controlled the unit. */
-function runManual(world: World, u: Unit): boolean {
+export function runManual(world: World, u: Unit): boolean {
   const m = u.manual!;
   const mc = world.data.rules.manual_control;
+  if (u.act6) u.act6.sentBack = false;
   switch (m.type) {
     case 'move': {
       moveTo(world, u, m.dest);
-      if (u.pathFailed) {
+      if (u.pathFailed || goalLost(u, m.dest)) {
         world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
         return finishManual(world, u);
       }
       selectTarget(world, u, null);
       u.status = 'status.manualMove';
-      if (dist(u.pos, m.dest) <= mc.move_completion_radius_m) {
+      if (dist(u.pos, m.dest) <= mc.move_completion_radius_m || restsAt(u, m.dest)) {
         if (m.arrivedAt === null) m.arrivedAt = world.time;
         if (!m.hold && world.time - m.arrivedAt >= mc.move_completion_hold_seconds) return finishManual(world, u);
         if (m.hold) u.manual = { type: 'hold', pos: { ...m.dest } };
@@ -359,8 +131,12 @@ function runManual(world: World, u: Unit): boolean {
       const t = world.unitAlive(u.targetId);
       if (t && !u.primary?.canFireMoving) stop(u);
       else moveTo(world, u, m.dest);
+      if (!t && goalLost(u, m.dest)) {
+        world.note(u.owner, 'log.unreachable', { unit: u.def.id }, 'warn');
+        return finishManual(world, u);
+      }
       u.status = 'status.manualAttackMove';
-      if (dist(u.pos, m.dest) < 15 && !t) {
+      if ((dist(u.pos, m.dest) < 15 || restsAt(u, m.dest)) && !t) {
         if (m.clearSince === null) m.clearSince = world.time;
         if (world.time - m.clearSince >= mc.attack_move_clear_seconds) return finishManual(world, u);
       } else m.clearSince = null;
@@ -373,7 +149,9 @@ function runManual(world: World, u: Unit): boolean {
       u.targetSince = world.time;
       const w = u.primary;
       const d = dist(u.pos, t.pos);
-      if (w && d > w.range * 0.9) moveTo(world, u, t.pos);
+      // (a squad with a rocket goes near enough for it; a vehicle behind a friendly hull drives on until its lane is clear)
+      const reach = Math.min(w?.range ?? 0, plated(t.def) && rocketReady(u) ? world.data.weapons.get('rocket_launcher')?.range ?? Infinity : Infinity);
+      if (w && (d > reach * 0.9 || (u.def.kind === 'vehicle' && d > 30 && maskedLong(world, u, t)))) moveTo(world, u, t.pos);
       else stop(u);
       u.status = 'status.manualFocus';
       return true;
@@ -384,8 +162,11 @@ function runManual(world: World, u: Unit): boolean {
       selectTarget(world, u, null);
       u.status = 'status.manualRetreat';
       if (dist(u.pos, hq) < world.data.rules.supply.city_recovery_radius_m) {
+        if (u.queue.length > 0) return finishManual(world, u);
+        // There it is mended before it goes back to its group, however little it is hurt (a combat unit by survive.retire, a truck by its own state).
         u.manual = null;
         u.behavior = 'recover';
+        if (u.act6) u.act6.sentBack = true;
       }
       return true;
     }
@@ -393,6 +174,7 @@ function runManual(world: World, u: Unit): boolean {
       if (dist(u.pos, m.pos) > 6) moveTo(world, u, m.pos);
       else stop(u);
       selectTarget(world, u, null);
+      if (m.facing !== undefined && u.targetId === null && u.def.kind === 'crew' && u.setup === 'set') u.turret = m.facing;
       u.status = 'status.manualHold';
       return true;
     }

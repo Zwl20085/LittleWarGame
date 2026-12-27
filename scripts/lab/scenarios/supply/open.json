@@ -1,0 +1,11 @@
+[
+  {"id": "supply-open-300", "note": "300 squads at 60 % at the same distance with no crossing on the way, 53 trucks", "durationS": 420, "trucks": 53,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0], "mouthPeakMax": [0, 0]},
+   "fronts": [{"units": {"infantry": 300}, "x": 820, "ammo": 0.6}]},
+  {"id": "supply-two-fronts", "note": "two fronts of 150 squads (one at 30 %, one at 60 %) 900 m apart share a fleet of 16 trucks", "durationS": 480, "trucks": 16,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 150}, "x": 800, "z": -450, "ammo": 0.3}, {"units": {"infantry": 150}, "x": 800, "z": 450, "ammo": 0.6}]},
+  {"id": "supply-long-3km", "note": "120 squads at 50 % 3 km from the stock, 30 trucks; they use 3 % of a load a minute (the first truck is there after about 400 s: the run is 20 game minutes)", "durationS": 1200, "trucks": 30,
+   "expect": {"trucksAstray": [0, 0], "unitsLost": [0, 0]},
+   "fronts": [{"units": {"infantry": 120}, "x": 3000, "ammo": 0.5, "burnPerMin": 0.03}]}
+]

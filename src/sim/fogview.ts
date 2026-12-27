@@ -51,7 +51,7 @@ export function knownZones(w: World, observer: number): EconZone[] {
   const live = new Set<number>();
   for (const z of w.econZones) {
     live.add(z.id);
-    if (z.owner === observer) {
+    if (z.owner === observer || w.sharesSight(observer, z.owner)) {
       mem.delete(z.id);
       out.push(z);
     } else if (pointSeen(w, observer, z.pos)) {
@@ -69,5 +69,5 @@ export function knownZones(w: World, observer: number): EconZone[] {
 
 /** Trains the observer sees (its own always), and whether it may know their load. */
 export function trainSeen(w: World, observer: number, t: Train): boolean {
-  return t.owner === observer || pointSeen(w, observer, t.pos);
+  return t.owner === observer || w.sharesSight(observer, t.owner) || pointSeen(w, observer, t.pos);
 }

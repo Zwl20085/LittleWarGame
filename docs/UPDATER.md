@@ -7,8 +7,8 @@ straight away if the player clicks "restart now". When a release needs a newer s
 downloads the full installer to the Downloads folder instead. It never runs the installer. The web
 build is always the latest version and only shows the "new version" notice.
 
-Requirements: `docs/V23_SPEC.md` §2 and `docs/V23_HANDOVER.md` WP2, carried into
-`docs/V30_SPEC.md` §3.
+Requirements: `docs/archive/V30_SPEC.md` §3 (carried over from the 2.3 plan, whose documents are
+not in the repository).
 
 ## Files
 

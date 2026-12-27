@@ -1,6 +1,5 @@
 // Challenge lab: read-only per-second sampler of how the AI factions defend against the challenger.
 import { eligibleCapturer } from '../../src/sim/capture';
-import { capitalDefence } from '../../src/sim/storm';
 import { dist } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
 import type { AiDefence, CapitalEvent } from './types';
@@ -39,12 +38,11 @@ export function createSampler(w: World, me: number): Sampler {
   const hqMe = w.hqPos(me);
   const ai: AiDefence[] = w.factions.filter((f) => f.id !== me).map((f) => ({
     id: f.id, personality: f.personality, capitalDistM: Math.round(dist(hqMe, w.hqPos(f.id))),
-    firstAlarmS: -1, firstAlarmAfterAttackS: -1, maxLevel: 0, groupsRecalled: 0, peakRecalled: 0,
-    worksPeak: 0, worksKinds: {}, counterAttackS: -1, counterAfterAttackS: -1, arrivalS: -1, defenceAtArrival: 0, garrisonAtArrival: 0,
-    homeValueAtArrival: 0, attackerAtArrival: 0, alarmActiveAtArrival: false, recalledAtArrival: 0, holdersAtArrival: 0, lostS: -1, lostTo: -1, unitsLost: 0,
+    firstAlarmS: -1, firstAlarmAfterAttackS: -1,
+    worksPeak: 0, worksKinds: {}, counterAttackS: -1, counterAfterAttackS: -1, arrivalS: -1, defenceAtArrival: 0,
+    homeValueAtArrival: 0, attackerAtArrival: 0, alarmActiveAtArrival: false, holdersAtArrival: 0, lostS: -1, lostTo: -1, unitsLost: 0,
     alarmShare: 0, alarmOnsets: 0, alertShare: 0, firstAlertAfterAttackS: -1, ratioAtProgress: -1, peakAttacker: 0, peakAttackerS: -1, maxProgress: 0, progressS: 0, trace: [],
   }));
-  const recalled = ai.map(() => new Set<number>());
   const aliveS = ai.map(() => 0);
   const alarmS = ai.map(() => 0);
   const alertS = ai.map(() => 0);
@@ -81,16 +79,12 @@ export function createSampler(w: World, me: number): Sampler {
       if (ht.active && !wasOn[i]) a.alarmOnsets++;
       wasOn[i] = ht.active;
       a.alarmShare = Math.round((alarmS[i] / aliveS[i]) * 100) / 100;
-      const alert = !!(ht as { alert?: boolean }).alert;
+      const alert = ht.alert;
       if (alert) alertS[i]++;
       a.alertShare = Math.round((alertS[i] / aliveS[i]) * 100) / 100;
       if (alert && attackS >= 0 && t >= attackS && a.firstAlertAfterAttackS < 0) a.firstAlertAfterAttackS = t;
       if (ht.active && a.firstAlarmS < 0) a.firstAlarmS = t;
       if (ht.active && attackS >= 0 && t >= attackS && a.firstAlarmAfterAttackS < 0) a.firstAlarmAfterAttackS = t;
-      a.maxLevel = Math.max(a.maxLevel, Math.round(ht.level * 100) / 100);
-      for (const id of ht.recall) recalled[i].add(id);
-      a.groupsRecalled = recalled[i].size;
-      a.peakRecalled = Math.max(a.peakRecalled, ht.recall.length);
       if (t % 5 === 0) {
         const kinds: Record<string, number> = {};
         let n = 0;
@@ -101,7 +95,7 @@ export function createSampler(w: World, me: number): Sampler {
         }
         if (n > a.worksPeak) { a.worksPeak = n; a.worksKinds = kinds; }
       }
-      const counter = f.fronts.some((s) => s.targetCity === me);
+      const counter = (f.forcePlan?.op ? dist(f.forcePlan.op.option.axis.at(-1)!, w.hqPos(me)) < 300 : false);
       if (counter && a.counterAttackS < 0) a.counterAttackS = t;
       if (counter && attackS >= 0 && t >= attackS && a.counterAfterAttackS < 0) a.counterAfterAttackS = t;
       const prog = f.hqProgress[me] ?? 0;
@@ -115,19 +109,17 @@ export function createSampler(w: World, me: number): Sampler {
       if (a.arrivalS < 0 && afterAttack && (prog > 0 || att >= Math.max(ARRIVAL_VALUE, ARRIVAL_ARMY_SHARE * myArmy))) {
         a.arrivalS = t;
         a.attackerAtArrival = Math.round(att);
-        a.defenceAtArrival = Math.round(capitalDefence(w, me, a.id));
-        a.garrisonAtArrival = Math.round(ht.garrison);
+        a.defenceAtArrival = Math.round(valueNear(w, a.id, hq, ARRIVAL_R));
         a.homeValueAtArrival = Math.round(valueNear(w, a.id, hq, 1500));
         a.alarmActiveAtArrival = ht.active;
-        a.recalledAtArrival = ht.recall.length;
         a.holdersAtArrival = hqHolders(w, a.id, a.id);
       }
       if (t % TRACE_EVERY_S === 0 || (t % TRACE_CLOSE_S === 0 && (prog > 0 || att >= ARRIVAL_VALUE))) {
         a.trace.push({
-          t, level: Math.round(ht.level * 100) / 100, on: ht.active, recalled: ht.recall.length, garrison: Math.round(ht.garrison),
-          forecast: Math.round(ht.enemy), eta: Math.round(ht.eta), defence: Math.round(capitalDefence(w, me, a.id)), att600: Math.round(att),
+          t, on: ht.active,
+          forecast: Math.round(ht.enemy), defence: Math.round(valueNear(w, a.id, hq, ARRIVAL_R)), att600: Math.round(att),
           att1500: Math.round(valueNear(w, me, hq, 1500)), home1500: Math.round(valueNear(w, a.id, hq, 1500)), army: Math.round(armyValue(w, a.id)),
-          myArmy: Math.round(myArmy), progress: Math.round(prog), works: ht.works,
+          myArmy: Math.round(myArmy), progress: Math.round(prog),
           holders: hqHolders(w, a.id, a.id), raiders: hqHolders(w, me, a.id),
         });
       }

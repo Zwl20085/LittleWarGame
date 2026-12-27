@@ -1,6 +1,6 @@
 // 3.0 lab runner helpers (V30_SPEC §0: every new system ships a suite in scripts/lab30/).
 // Shared by every suite: argument parsing, data loading with `--set` overrides (same syntax as
-// scripts/lab.ts, scripts/lab/overrides.ts), headless match creation and stepping, parallel runs
+// scripts/lab.ts, scripts/lab/core/overrides.ts), headless match creation and stepping, parallel runs
 // in forked workers, and the JSON + Markdown report in media/stats/lab30/.
 //
 // A suite module typically does:
@@ -17,7 +17,7 @@ import { buildGameData } from '../../src/data/loader';
 import type { GameData } from '../../src/data/types';
 import { createMatch, step, type Match } from '../../src/sim/sim';
 import type { MatchConfig } from '../../src/sim/types';
-import { applyOverrides, envOverrides, parseOverride, type DataText } from '../lab/overrides';
+import { applyOverrides, envOverrides, parseOverride, type DataText } from '../lab/core/overrides';
 
 export type Args = Record<string, string[]>;
 

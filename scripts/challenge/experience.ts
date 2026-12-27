@@ -219,7 +219,7 @@ export function bandHigh(v: number, pass: number, warn: number): Band {
   return v >= warn ? 'warn' : 'fail';
 }
 
-/** The explicit pass / warn limits of every scored metric (docs/CHALLENGE_LAB.md). */
+/** The explicit pass / warn limits of every scored metric (docs/archive/CHALLENGE_LAB.md). */
 export const BANDS = {
   dominatedShare: { pass: 0.4, warn: 0.6 },
   giniAt30: { pass: 0.45, warn: 0.6 },

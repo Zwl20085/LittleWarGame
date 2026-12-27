@@ -1,4 +1,6 @@
+import { SUPPLY_FEED } from '../src/sim/supplyTable';
 import { describe, expect, it } from 'vitest';
+import { homeGrowM } from '../src/sim/capitalSize';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
 import { CommandBus } from '../src/sim/commands';
@@ -24,7 +26,7 @@ const ownTown = (w: World, f: number): Place => w.places.find((p) => p.kind === 
 function squads(w: World, f: number, at: { x: number; z: number }, n: number, ammo: number): Unit[] {
   const out: Unit[] = [];
   for (let i = 0; i < n; i++) {
-    const u = w.spawnUnit(f, 'infantry', { x: at.x + (i % 5) * 4, z: at.z + Math.floor(i / 5) * 4 }, w.factions[f].fronts[0]?.id ?? 0);
+    const u = w.spawnUnit(f, 'infantry', { x: at.x + (i % 5) * 4, z: at.z + Math.floor(i / 5) * 4 });
     u.ammo = ammo;
     out.push(u);
   }
@@ -50,7 +52,7 @@ describe('2.2 logistics: settlement stocks', () => {
 
   it('logistics fill stocks up to their cap and never beyond; a captured place loses its stock', () => {
     const { w } = makeWorld();
-    for (const f of w.factions) f.logistics = 1e6; // flood: caps must hold
+    for (const f of w.factions) { f.logistics = 1e6; f.m = 1e9; f.incomeM = 1e9; } // flood: caps must hold (6.0 stage D: intake beyond the free base is bought with M, so M floods too)
     for (let i = 0; i < 5; i++) stockSecond(w, () => true);
     for (const p of w.places) if (placeOwner(w, p) >= 0) expect(p.stock).toBeCloseTo(stockCap(w, p), 6);
     const town = ownTown(w, 0);
@@ -96,7 +98,7 @@ describe('2.2 logistics: settlement stocks', () => {
     const spot = nav.nearestPassable(at, 200) ?? at;
     for (const p of w.places) p.stock = 0;
     const trucks = [0, 1].map((k) => {
-      const t = w.spawnUnit(0, 'supply_truck', { x: spot.x + k * 6, z: spot.z }, f.fronts[0].id);
+      const t = w.spawnUnit(0, 'supply_truck', { x: spot.x + k * 6, z: spot.z });
       t.truckState = 'unload';
       t.cargo = 40;
       return t;
@@ -107,7 +109,10 @@ describe('2.2 logistics: settlement stocks', () => {
     const handed = before - trucks.reduce((a, t) => a + t.cargo, 0);
     const k = w.data.rules.proposed_defaults.army_scale ?? 1;
     expect(handed).toBeLessThanOrEqual(logisticsRules(w).convoy_area_cap_per_second_k * k + 1e-6);
-    expect(Math.max(...units.map((u) => u.ammo))).toBeLessThanOrEqual(logisticsRules(w).rearm_per_second + 1e-9);
+    // (6.0 stage D, SUPPLY_AB.byBurn: a unit's rate is the flat rate, or 1.3 x what its weapon uses when that is more)
+    const u0 = units[0];
+    const burn = u0.primary ? u0.primary.ammoCost / u0.primary.interval : 0;
+    expect(Math.max(...units.map((u) => u.ammo))).toBeLessThanOrEqual(Math.max(logisticsRules(w).rearm_per_second, SUPPLY_FEED.burnMul * burn) + 1e-9);
   });
 });
 
@@ -121,7 +126,7 @@ describe('2.2 production: per-place queues', () => {
     f.m = 5000;
     const town = ownTown(w, 0);
     const bus = new CommandBus();
-    bus.issue(m, 0, { type: 'queueUnit', unitId: 'infantry', frontId: -1, placeId: town.id });
+    bus.issue(m, 0, { type: 'queueUnit', unitId: 'infantry', placeId: town.id });
     bus.flush(m);
     scheduleProduction(w, f);
     const o = f.orders.find((x) => x.manual && x.unitId === 'infantry');
@@ -131,7 +136,8 @@ describe('2.2 production: per-place queues', () => {
     advanceProduction(w, f, 1);
     const fresh = [...w.units.values()].filter((u) => !known.has(u.id) && u.def.id === 'infantry');
     expect(fresh.length).toBe(1);
-    expect(dist(fresh[0].pos, w.hqPos(0))).toBeLessThan(260);
+    // (6.0: the capital's edge lies homeGrowM farther out with its four ring roads, and the units roll out at its gates)
+    expect(dist(fresh[0].pos, w.hqPos(0))).toBeLessThan(260 + homeGrowM(w, 0));
     expect(fresh[0].ammo).toBe(0);
   });
 
@@ -142,7 +148,7 @@ describe('2.2 production: per-place queues', () => {
     const bus = new CommandBus();
     let out: unknown = null;
     bus.onResult = (_e, r) => (out = r);
-    bus.issue(m, 0, { type: 'queueUnit', unitId: 'medium_tank', frontId: -1, placeId: town.id });
+    bus.issue(m, 0, { type: 'queueUnit', unitId: 'medium_tank', placeId: town.id });
     bus.flush(m);
     expect(out).toEqual({ ok: false, reason: 'NO_SLOT' });
   });
@@ -153,7 +159,7 @@ describe('2.2 production: per-place queues', () => {
     f.p = 5000;
     f.m = 5000;
     const town = ownTown(w, 0);
-    f.manualQueue = [{ unitId: 'infantry', frontId: -1, placeId: town.id }];
+    f.manualQueue = [{ id: 1, unitId: 'infantry', placeId: town.id }];
     scheduleProduction(w, f);
     const o = f.orders.find((x) => x.placeId === town.id)!;
     expect(o).toBeTruthy();

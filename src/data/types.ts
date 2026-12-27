@@ -1,10 +1,13 @@
+import type { DiplomacyRules } from '../sim/pactRules';
 import type { DoctrineRules } from './doctrineRules';
-import type { ComplianceRules, FrontRules } from './frontRules';
 import type { InfiltrationRules } from './infiltrationRules';
 import type { UpgradeRules } from './upgradeRules';
 export type UnitKind = 'infantry' | 'crew' | 'vehicle';
 export type Facility = 'barracks' | 'vehicle' | 'support';
 export type FireMode = 'hitscan' | 'direct_projectile' | 'ballistic';
+
+/** 6.0 stage E: what a unit is for. `combat` fights; `supply` carries supply (the supply truck); `command` is staff (the commander); `transport` carries others (the train). */
+export type UnitRole = 'combat' | 'supply' | 'command' | 'transport';
 
 export interface UnitDef {
   readonly id: string;
@@ -33,6 +36,8 @@ export interface UnitDef {
   readonly packSeconds: number;
   /** false: never produced (commander: appointed; train: rail stock, rail.ts). */
   readonly producible: boolean;
+  /** 6.0 stage E: column `role` of units.csv; code asks formulas.isSupplyTruck / isCombatant, never the id. */
+  readonly role: UnitRole;
 }
 
 export interface WeaponDef {
@@ -55,10 +60,77 @@ export interface WeaponDef {
 }
 
 /** Shape of docs/data/rules.json (only the fields the sim reads are typed strictly). */
+/** 5.2 works built into a trench line: MG nest, gun casemate (level 2, 3) and their concrete forms (level 4). */
+export type BuiltInKind = 'mg_nest' | 'gun_casemate' | 'mg_cupola' | 'gun_fort';
+
+/** 5.2: built-in works of a level: one of `kind` per `every_m` of line; `replaces` = rebuilt in place from that kind. */
+export interface BeltWorkRule {
+  readonly kind: BuiltInKind;
+  readonly every_m: number;
+  readonly replaces?: BuiltInKind;
+}
+
+/** 5.2: one trench level (levels[0] = level 1, the plain trench). Cost and work per `per_m` metres, works on top. */
+export interface BeltLevelRule {
+  readonly id: string;
+  readonly cost_p: number;
+  readonly cost_m: number;
+  readonly work_seconds: number;
+  /** Hit points of a bay x this (on the level-1 value). */
+  readonly hp_mul: number;
+  readonly works: readonly BeltWorkRule[];
+  /** Obstacle strip ahead of the line: centre `front_m` out, `depth_m` deep; speed multipliers inside. */
+  readonly wire?: { readonly front_m: number; readonly depth_m: number; readonly foot_mul: number; readonly vehicle_mul: number };
+}
+
+export interface BeltFireRule { readonly interval_mul: number; readonly accuracy_mul: number }
+/** Why the HQ upgrades a line (rules ai.weight / ai.max_level). */
+export type BeltClass = 'capital' | 'zone' | 'crossing' | 'front';
+
+/** 5.2 trench levels (`construction.defensive.belts`; see belts_comment there). */
+export interface BeltRules {
+  readonly enabled: boolean;
+  readonly per_m: number;
+  readonly levels: readonly BeltLevelRule[];
+  /** Least distance between two built-in works; how far ahead of the trench axis they stand. */
+  readonly work_gap_m: number;
+  readonly work_forward_m: number;
+  /** A work is due when none of its family stands within this share of its interval. */
+  readonly spacing_tolerance: number;
+  readonly crew: {
+    readonly respawn_seconds: number;
+    readonly quiet_m: number;
+    readonly min_hp_ratio: number;
+    readonly manned_radius_m: number;
+    readonly unmanned: BeltFireRule;
+    readonly manned: BeltFireRule;
+    readonly unsupplied_interval_mul: number;
+    readonly stock_reach_m: number;
+  };
+  readonly assault: { readonly radius_m: number; readonly hp_per_second: number; readonly front_mul: number; readonly engineer_mul: number; readonly defended_mul: number };
+  readonly capture: { readonly radius_m: number; readonly seconds: number };
+  readonly repair: { readonly hp_per_second: number; readonly from_hp_ratio: number; readonly rebuild_cost_share: number; readonly max_open: number };
+  readonly ai: {
+    readonly start_s: number;
+    /** Share of all M spent so far that may go into belts; stock kept back (x the section's cost). */
+    readonly budget_share: number;
+    readonly reserve_mul: number;
+    readonly max_open_sections: number;
+    readonly min_line_m: number;
+    readonly crossing_look_m: number;
+    /** levels[i]: a line is taken to level i+1 once it stood this long. */
+    readonly level_after_s: readonly number[];
+    readonly max_level: Readonly<Record<BeltClass, number>>;
+    readonly weight: Readonly<Record<BeltClass, number>>;
+  };
+  /** Target score added for shells on a built-in work of a level 3+ line. */
+  readonly shell_bonus: number;
+}
+
 /** One engineer-built defensive building (rules.json `construction.defensive.structures`). */
 export interface DefensiveStructureDef {
   /** 3.0 (V30 §8): fortress (bunker tier 3), at_emplacement (dug-in AT gun), strongpoint (capital perimeter). */
-  readonly id: 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint';
+  readonly id: 'pillbox' | 'bunker' | 'fortress' | 'at_emplacement' | 'strongpoint' | BuiltInKind;
   readonly label_zh: string;
   readonly cost_p: number;
   readonly cost_m: number;
@@ -86,6 +158,11 @@ export interface DefensiveStructureDef {
   readonly occupant_blast_mul: number;
   /** Occupants fire and observe from this much above their normal muzzle height. */
   readonly muzzle_raise_m: number;
+  /**
+   * 5.2: a work built into a trench line (sim/beltWorks.ts): its own crew (units.csv id, no population) fires
+   * the built-in `weapon` (with `fire_mul`); shots are shown, heard and scored as weapon `fires_as`.
+   */
+  readonly integral?: { readonly crew_unit: string; readonly fires_as: string };
 }
 
 /** 3.0 (V30 §8) in-place upgrade of a work by engineers (pillbox → bunker → fortress, trench → fortified trench). */
@@ -141,7 +218,7 @@ export interface CapitalDefenceRules {
   readonly crew_respawn_seconds: number;
   readonly crew_min_hp_ratio: number;
   /**
-   * A faction holding less than this share of the living factions' mean settlements is beaten: its
+   * A faction holding less than this share of the living factions' mean settlements, and of the most it ever held, is beaten: its
    * ring is no longer manned anew or repaired, and its zones pay `econ_zones.beaten_output` (absent = never).
    */
   readonly min_held_share?: number;
@@ -186,6 +263,8 @@ export interface EconZoneRules {
 export interface DefensiveRules {
   readonly structures: readonly DefensiveStructureDef[];
   readonly tiers?: DefenceTierRules;
+  /** 5.2 trench levels with built-in weapons; absent or disabled = the 3.0 fortified trench only. */
+  readonly belts?: BeltRules;
   readonly garrison: {
     /** A stopped eligible squad this close to a finished building with room enters it. */
     readonly enter_radius_m: number;
@@ -414,17 +493,10 @@ export interface Rules {
     readonly auto_min_allocation: number;
     readonly auto_max_step: number;
     readonly auto_hold_seconds: number;
-    readonly protected_order_seconds: number;
-    /** 5.1: share of the M income a protected order puts by while protected (0..1). */
-    readonly protected_income_share?: number;
-    /** 5.1: cheaper bypass-facility orders get past the reserve only once the protected kind numbers this share of its cap. */
-    readonly protected_bypass_count_share?: number;
-    /** 5.1: a protection still short of its savings lasts at most this × protected_order_seconds. */
-    readonly protected_extend_max?: number;
-    /** 5.1: facilities whose cheaper orders need only leave the protected order's savings (empty / absent = 2.4 reserve). */
-    readonly protected_cheap_bypass_facilities?: readonly string[];
-    readonly spending_window_seconds: number;
-    readonly spending_reference_value: number;
+  /** The steward looks this far ahead: needs, incomes, and the time in which stocks are to be filled (s). */
+  readonly steward_horizon_s: number;
+    /** 6.0: share of the income put by for the unit that is furthest below its number and cannot be paid yet (0..1). */
+    readonly saving_income_share: number;
     readonly cancel_started_refund_ratio: number;
     readonly node_p_per_min: number;
     readonly node_m_per_min: number;
@@ -465,18 +537,17 @@ export interface Rules {
     readonly command_empty_decay_progress_seconds_per_second: number;
     readonly eligible_capture_hp_ratio: number;
     readonly eliminated_evacuation_seconds: number;
-    /** Enemy combat units within this distance of the capital stop its roll-outs (besieged). */
+    /** A superior enemy (outer radius) with a combat unit within this distance of the capital stops its roll-outs (production.capitalBesieged). */
     readonly siege_blocks_production_radius_m?: number;
-    /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) within outer_radius_m also blocks them (0 / absent = off). */
+    /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) and more than the defenders within outer_radius_m also blocks them (0 / absent = off). */
     readonly siege_blocks_production_outer_radius_m?: number;
     readonly siege_blocks_production_outer_value?: number;
+    /** The outer rule once in force ends when the hostile army is worth less than this share of the defenders there (or of outer_value). */
+    readonly siege_blocks_production_outer_ends_ratio?: number;
   };
   readonly supply: {
     readonly city_local_radius_m: number;
-    readonly relay_max_path_m: number;
-    readonly truck_local_radius_m: number;
     readonly ammo_regeneration_per_second: number;
-    readonly main_sector_priority: number;
     readonly low_ammo_threshold: number;
     readonly critical_ammo_threshold: number;
     readonly low_ammo_interval_multiplier: number;
@@ -519,33 +590,27 @@ export interface Rules {
     readonly city_morale_regen_per_second: number;
     readonly auto_retreat_hp_ratio: number;
   };
-  /** 2.0 command hierarchy: supreme HQ orders executed by front commander units (docs/COMMAND_V2.md). */
+  /** The supreme HQ, its directive and the commander units of the battle groups (docs/ARCHITECTURE_6.md). */
   readonly command: {
-    /** Unit id of the front commander (appointed by the supreme HQ, never produced). */
+    /** Unit id of the commander of a battle group (appointed by the supreme HQ, never produced). */
     readonly commander_unit: string;
+    /** Commanders of a side (one battle group each). */
     readonly fronts_initial: number;
-    /** 3.0 directive compliance (compliance.ts). */
-    readonly compliance_threshold: number;
-    readonly home_recall_m: number;
+    /** The same directive again within this is a binding order (compliance.ts). */
     readonly insist_window_s: number;
     /** 3.0.1: a manual (non-advance) directive pauses the player's auto HQ this long after it was given. */
     readonly auto_resume_s: number;
-    readonly compliance: ComplianceRules;
-    /** A lost commander is replaced after this long; until then the front holds without cohesion. */
+    /** A lost commander is replaced after this long. */
     readonly commander_respawn_seconds: number;
-    readonly commander_lost_hold_seconds: number;
-    /** The commander posts at the nearest own settlement within this of the front's line. */
-    readonly commander_post_radius_m: number;
-    /** Squads always kept at the capital, and the works its engineers build there early (user rule). */
-    readonly capital_standing_garrison: number;
+    /** The works the engineers build before the capital early (user rule). */
     readonly capital_line_works: Record<string, number>;
   };
-  /** 3.0 fronts: tiers, theatre front counts, soft cap (frontTiers.ts). */
-  readonly fronts: FrontRules;
-  /** 3.0 sparse fronts: zone of control, pickets, rear screen (zoc.ts, pickets.ts, infiltration.ts). */
+  /** 3.0 sparse fronts: zone of control and rear reports (zoc.ts, infiltration.ts). */
   readonly infiltration: InfiltrationRules;
   /** 3.0 AI doctrines (sim/doctrines.ts); absent = doctrines off. */
   readonly doctrines?: DoctrineRules;
+  /** 6.0 pacts in wars of three and four sides (sim/pactRules.ts); absent = none. */
+  readonly diplomacy?: DiplomacyRules;
   /** Engineer construction; `defensive` = 2.0 pillboxes / bunkers (structures.ts, BALANCE_SPEC §10). */
   readonly construction: {
     readonly defensive: DefensiveRules;
@@ -554,7 +619,6 @@ export interface Rules {
   readonly manual_control: {
     readonly move_completion_radius_m: number;
     readonly move_completion_hold_seconds: number;
-    readonly attack_move_clear_radius_m: number;
     readonly attack_move_clear_seconds: number;
     readonly focus_max_seconds: number;
     readonly max_queued_commands: number;

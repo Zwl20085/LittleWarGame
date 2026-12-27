@@ -49,7 +49,13 @@ export function shotTerrainMul(world: World, u: Unit, t: Unit, muzzleY: number):
     if (!world.terrain.los(u.pos.x, muzzleY, u.pos.z, t.pos.x, t.y + 0.4, t.pos.z, 1e9, 1e9, false)) m *= TC.crestHitMul;
   }
   if (u.def.kind === 'vehicle' && inForest(world, u)) m *= TC.vehicleInForestHitMul;
+  else if (wading(world, u)) m *= TC.wadingHitMul;
   return m;
+}
+
+/** 6.0 a foot unit in the water of a ford (riverProfile.ts): slow, exposed (PROTECTION.water) and shooting badly (TC.wadingHitMul). */
+export function wading(world: World, u: Unit): boolean {
+  return footOrCrew(u) && world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Ford;
 }
 
 /** Infantry/crew on a ford or bridge deck cannot go to ground: suppression multiplier. */

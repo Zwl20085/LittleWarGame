@@ -26,11 +26,11 @@ const trials = Number(process.argv[3] ?? 16);
 const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true });
 const w = m.world;
 const t = w.terrain;
-/** Dispersion at ≈450 / 250 m without a spotter (DISPERSION × noObserverMul 1.5); one shell every EVERY_S seconds. */
+/** Dispersion at ≈450 / 250 m without a spotter (DISPERSION × 1.5); one shell every EVERY_S seconds. */
 const SHELLS = [{ id: 'howitzer_shell', sigma: 17, src: 'howitzer' }, { id: 'mortar_shell', sigma: 10, src: 'mortar' }];
 const EVERY_S = 10;
 
-const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 }, w.factions[0].fronts[0].id);
+const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 });
 const nav = w.navFor(probe);
 w.units.delete(probe.id);
 const sites: V2[] = [];
@@ -49,7 +49,7 @@ let killed = 0;
 let covered = 0;
 const perShell = { open: { n: 0, dmg: 0 }, wall: { n: 0, dmg: 0 } };
 for (const [k, p] of sites.entries()) {
-  const u = w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id);
+  const u = w.spawnUnit(0, 'infantry', p);
   u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z; u.y = t.heightAt(p.x, p.z);
   step(m);
   const rng = new Rng(1000 + k);

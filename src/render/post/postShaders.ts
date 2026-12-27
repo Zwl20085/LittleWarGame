@@ -49,9 +49,11 @@ float cocAt(float vz) {
 }`;
 
 /**
- * Ambient occlusion at half resolution: normals rebuilt from depth, a 12-tap spiral of world
- * radius `uRadius` projected to the screen, cosine-weighted occlusion with distance falloff.
- * Output: r = visibility (1 = open), g = linear depth (for the depth-aware blur).
+ * Ambient occlusion at half resolution: normals rebuilt from depth, a spiral of up to 12 taps
+ * (`uTaps`, per tier) of world radius `uRadius` projected to the screen, cosine-weighted occlusion
+ * with distance falloff. 6.0: every third tap is a contact tap at the small radius `uContact.x`
+ * (strength `uContact.y`): the dark line where feet, wheels and walls meet the ground, at no extra
+ * depth fetch. Output: r = visibility (1 = open), g = linear depth (for the depth-aware blur).
  */
 export const AO_FRAG = /* glsl */ `
 ${DEPTH}
@@ -62,6 +64,8 @@ uniform float uRadiusPxK;
 uniform float uMaxPx;
 uniform float uIntensity;
 uniform float uBias;
+uniform int uTaps;
+uniform vec2 uContact;
 varying vec2 vUv;
 const int SAMPLES = 12;
 void main() {
@@ -79,21 +83,29 @@ void main() {
   vec3 N = normalize(cross(dx, dy));
   vec3 toCam = uOrtho > 0.5 ? vec3(0.0, 0.0, 1.0) : -P;
   if (dot(N, toCam) < 0.0) N = -N;
-  float rPx = min(uMaxPx, uOrtho > 0.5 ? uRadius * uRadiusPxK : uRadius * uRadiusPxK / -vz);
+  float pxPerM = uOrtho > 0.5 ? uRadiusPxK : uRadiusPxK / -vz;
+  float rPx = min(uMaxPx, uRadius * pxPerM);
   if (rPx < 1.0) { gl_FragColor = vec4(1.0, -vz, 0.0, 1.0); return; }
+  // Contact taps only once their radius spans a couple of pixels (else they are wide taps).
+  float cPx = uContact.x * pxPerM;
+  bool contact = cPx >= 2.0 && uContact.y > 0.0;
   float rot = ign(gl_FragCoord.xy) * 6.2831853;
-  float occ = 0.0;
+  float occ = 0.0, occC = 0.0, nW = 0.0, nC = 0.0;
   for (int i = 0; i < SAMPLES; i++) {
-    float t = (float(i) + 0.5) / float(SAMPLES);
+    if (i >= uTaps) break;
+    float t = (float(i) + 0.5) / float(uTaps);
     float a = float(i) * 2.3999632 + rot;
-    vec2 suv = vUv + vec2(cos(a), sin(a)) * (sqrt(t) * rPx) / uRes;
+    bool c = contact && i - (i / 3) * 3 == 2;
+    float rad = c ? uContact.x : uRadius;
+    vec2 suv = vUv + vec2(cos(a), sin(a)) * (sqrt(t) * (c ? cPx : rPx)) / uRes;
     vec3 S = viewPosAt(suv, viewZAt(suv));
     vec3 v = S - P;
     float len = length(v);
-    float fall = 1.0 - min(1.0, len / uRadius);
-    occ += max(0.0, dot(v, N) / max(len, 1e-4) - uBias) * fall * fall;
+    float fall = 1.0 - min(1.0, len / rad);
+    float o = max(0.0, dot(v, N) / max(len, 1e-4) - uBias) * fall * fall;
+    if (c) { occC += o; nC += 1.0; } else { occ += o; nW += 1.0; }
   }
-  float vis = max(0.0, 1.0 - uIntensity * occ / float(SAMPLES));
+  float vis = max(0.0, 1.0 - uIntensity * occ / max(nW, 1.0) - uContact.y * occC / max(nC, 1.0));
   gl_FragColor = vec4(vis, -vz, 0.0, 1.0);
 }`;
 

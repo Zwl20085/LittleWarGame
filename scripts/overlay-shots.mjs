@@ -91,13 +91,13 @@ ${(e.stack ?? '').slice(0, 1500)}`));
   return page;
 }
 
-/** What each overlay is drawing on the frozen frame (fronts, operations, orders, geometry sizes). */
+/** What each overlay is drawing on the frozen frame (battle groups, orders, geometry sizes). */
 function dump() {
   const g = window.__game; const r = g.renderer; const w = g.match.world;
   const verts = (m) => m?.geometry?.attributes?.position?.count ?? 0;
   const factions = w.factions.map((f) => ({
-    id: f.id, color: f.color, alive: f.alive, mainFront: f.mainFront, zones: (f.zones ?? []).length,
-    fronts: f.fronts.map((s) => ({ id: s.id, op: s.op, phase: s.opPhase, wing: s.wing, route: s.opRoute?.length ?? 0, span: s.opRoute?.length > 1 ? Math.round(Math.hypot(s.opRoute.at(-1).x - s.opRoute[0].x, s.opRoute.at(-1).z - s.opRoute[0].z)) : 0, order: s.order.kind, line: !!s.line })),
+    id: f.id, color: f.color, alive: f.alive, zones: (f.zones ?? []).length,
+    groups: (f.groups?.list ?? []).map((x) => ({ id: x.id, kind: x.kind, n: x.members.length, task: x.task?.kind ?? null, op: x.task?.opId ?? null, axis: x.task?.axis?.length ?? 0 })),
   }));
   return {
     playerId: r.playerId, spectator: r.spectator, layers: r.layers, ppm: r.pixelsPerMetre(),

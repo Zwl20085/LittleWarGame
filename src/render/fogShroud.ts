@@ -67,7 +67,9 @@ export class FogShroud {
     this.since += realDt;
     if (this.since < SHROUD.repaintS) return;
     this.since = 0;
-    paintVeil(this.px, this.nx, this.nz, SHROUD.cellM, veilDiscs(w, playerId, SHROUD.observationPointM), INK);
+    // (6.0: with a coalition or a pact, what the others see is clear too)
+    const eyes = w.factions.filter((e) => e.id === playerId || (e.alive && w.sharesSight(playerId, e.id)));
+    paintVeil(this.px, this.nx, this.nz, SHROUD.cellM, eyes.flatMap((e) => veilDiscs(w, e.id, SHROUD.observationPointM)), INK);
     this.tex.needsUpdate = true;
   }
 

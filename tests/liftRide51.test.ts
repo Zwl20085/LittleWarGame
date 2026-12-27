@@ -18,12 +18,13 @@ function makeWorld(): World {
   return m.world;
 }
 
-/** Fresh unit of faction 0 beside its HQ, on its first front, whose line is put `frontM` m away. */
+/** Fresh unit of faction 0 beside its HQ, told to hold ground `frontM` m away. */
 function fresh(w: World, unitId: string, frontM: number): Unit {
   const hq = w.hqPos(0);
-  const s = w.factions[0].fronts[0];
-  s.front = { x: hq.x + frontM, z: hq.z };
-  return w.spawnUnit(0, unitId, w.terrain.freeNear({ x: hq.x + 60, z: hq.z }, 40), s.id);
+  const u = w.spawnUnit(0, unitId, w.terrain.freeNear({ x: hq.x + 60, z: hq.z }, 40));
+  const p = { x: hq.x + frontM, z: hq.z };
+  u.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: p, b: { ...p }, depthM: 40 }, facing: 0, revision: 1 };
+  return u;
 }
 
 /** Advance the clock by `s` seconds and run the once-per-second lift pass. */
@@ -81,12 +82,12 @@ describe('5.1 reinforcement lift: muster hook', () => {
     registerMuster(w, far, 0);
     expect(musterDuty(w, far, moveTo, stop)).toBe(true);
     expect(isMotorized(far)).toBe(false);
-    far.opRole = 'raid'; // an operation takes it: released
+    w.tick += 3600 * w.tickHz; // (its time to muster is up: released)
     expect(musterDuty(w, far, moveTo, stop)).toBe(false);
     expect(isMotorized(far)).toBe(true);
     const near = fresh(w, 'infantry', 200);
     registerMuster(w, near, 0);
-    near.opRole = 'raid';
+    w.tick += 3600 * w.tickHz;
     expect(musterDuty(w, near, moveTo, stop)).toBe(false);
     expect(isMotorized(near)).toBe(false);
   });
@@ -166,9 +167,7 @@ describe('5.1 closing round: lift for a strategic move (liftRide.offerMoveLift)'
   /** A line squad of faction 0 near its HQ on a route to a goal `tripM` m away. */
   function mover(w: World, tripM: number): Unit {
     const hq = w.hqPos(0);
-    const s = w.factions[0].fronts[0];
-    const u = w.spawnUnit(0, 'infantry', w.terrain.freeNear({ x: hq.x + 60, z: hq.z }, 40), s.id);
-    u.opRole = 'line';
+    const u = w.spawnUnit(0, 'infantry', w.terrain.freeNear({ x: hq.x + 60, z: hq.z }, 40));
     u.behavior = 'advance';
     u.dest = { x: u.pos.x + tripM, z: u.pos.z };
     u.path = [{ ...u.dest }];
@@ -187,19 +186,16 @@ describe('5.1 closing round: lift for a strategic move (liftRide.offerMoveLift)'
     expect(offerMoveLift(w, mover(w, MOVE_LIFT.minTripM - 200))).toBe(false);
   });
 
-  it('no ride with a known enemy inside the dismount radius, off a line role, without a route, or with either switch off', () => {
+  it('no ride with a known enemy inside the dismount radius, without a route, or with either switch off', () => {
     const w = makeWorld();
     const u = mover(w, MOVE_LIFT.minTripM + 300);
-    const foe = w.spawnUnit(1, 'infantry', w.terrain.freeNear({ x: u.pos.x + 200, z: u.pos.z }, 40), w.factions[1].fronts[0].id);
+    const foe = w.spawnUnit(1, 'infantry', w.terrain.freeNear({ x: u.pos.x + 200, z: u.pos.z }, 40));
     w.spatial.rebuild(w.aliveUnits);
     expect(w.knows(0, foe)).toBe(true);
     expect(offerMoveLift(w, u)).toBe(false);
     foe.hp = 0;
     w.removeDead();
     w.spatial.rebuild(w.aliveUnits);
-    const g = mover(w, MOVE_LIFT.minTripM + 300);
-    g.opRole = 'garrison';
-    expect(offerMoveLift(w, g)).toBe(false);
     const still = mover(w, MOVE_LIFT.minTripM + 300);
     still.path = [];
     expect(offerMoveLift(w, still)).toBe(false);
@@ -209,14 +205,6 @@ describe('5.1 closing round: lift for a strategic move (liftRide.offerMoveLift)'
     LIFT_AB.on = false;
     expect(offerMoveLift(w, u)).toBe(false);
     LIFT_AB.on = true;
-    expect(offerMoveLift(w, u)).toBe(true);
-  });
-
-  it("the trip is measured to the squad's front slot when it has one (its route may lead to a nearer lane via first)", () => {
-    const w = makeWorld();
-    const u = mover(w, MOVE_LIFT.minTripM - 400);
-    const s = w.factions[0].fronts[0];
-    s.slots = { ...s.slots, [u.id]: { x: u.pos.x + MOVE_LIFT.minTripM + 300, z: u.pos.z } };
     expect(offerMoveLift(w, u)).toBe(true);
   });
 

@@ -23,14 +23,18 @@ import { fitSunShadow } from './shadowFit';
 import { dietFromSearch, vegLevel } from './diet';
 import { groundFromSearch } from './ground/groundLayers';
 import { GroundTrails } from './ground/groundTrails';
-import { groundTier } from './ground/groundTiers';
+import { groundTier, setGroundFineFade } from './ground/groundTiers';
 import { settings } from '../ui/settings';
 import { Effects } from './effects';
 import { MapLabels } from './mapLabels';
 import { ObjectiveMarkers } from './objectiveMarkers';
-import { deviceHint, initialLevel, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
+import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type QualityLevel, type QualityMode } from './quality';
 import { OpArrows } from './opArrows';
+import { GroupMark } from './groupMark';
 import { OrderLines } from './orderLines';
+import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
+import { DrawnInk } from './drawnInk';
+import { SectorInk } from './sectorInk';
 import { RouteInk } from './overlay/routeInk';
 import { CounterMask } from './overlay/counterMask';
 import { runInkDemo } from './overlay/inkDemo';
@@ -44,6 +48,7 @@ import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
 import { LooseForts } from './looseForts';
+import { BridgeCollapse } from './bridgeCollapse';
 import { SelectionOverlays } from './selectionOverlays';
 import { createSun } from './sunLight';
 import { ScreenOverlay } from './screenOverlay';
@@ -118,6 +123,8 @@ export class GameRenderer {
   private readonly objectiveMarkers: ObjectiveMarkers;
   /** Pontoons and the 4.x field cover / bunker models (looseForts.ts). */
   private readonly looseForts: LooseForts;
+  /** 6.0 stage C: demolition charges and the collapse of a bridge (bridgeCollapse.ts). */
+  readonly bridgeCollapse: BridgeCollapse;
   private readonly railField: RailField;
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
@@ -133,6 +140,16 @@ export class GameRenderer {
   private readonly opArrows: OpArrows;
   /** Supreme-HQ standing orders and the order being placed (2.0). */
   readonly orderLines: OrderLines;
+  /** 6.0 the mark of the battle group selected in the groups panel. */
+  readonly groupMark: GroupMark;
+  /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
+  private readonly supplyFlows = new SupplyFlowMarks();
+  /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
+  private readonly supplyDemo = supplyDemoOn();
+  /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
+  readonly drawn: DrawnInk;
+  /** 6.0 the sectors of the continuous front, by state (render/sectorInk.ts). */
+  readonly sectorInk: SectorInk;
   /** 5.0 map ink for the rally routes and supply lines / rings (selectionOverlays.ts). */
   private readonly routeInk: RouteInk;
   /** Route, supply and range lines of the player and the selection (selectionOverlays.ts). */
@@ -301,6 +318,9 @@ export class GameRenderer {
     this.selOverlays = new SelectionOverlays(match);
     this.ink.add(this.selOverlays.group, this.front.lines.mesh);
     this.looseForts = new LooseForts(this.scene, w.terrain, this.effects);
+    // 6.0 stage C: charges on a span and the span falling (bridgeCollapse.ts); its splash and dust are effect recipes.
+    this.bridgeCollapse = new BridgeCollapse(w, (r, x, y, z, sc, seed) => { this.effects.fire(r, x, y, z, sc, seed); });
+    this.scene.add(this.bridgeCollapse.group);
     // Burning wrecks are effect streams started by the vehicle's death event (fx/streams.ts).
     this.units.onWreckFire = null;
     this.units.onTrackDust = (x, y, z, h) => this.effects.trackDust(x, y, z, h);
@@ -334,9 +354,16 @@ export class GameRenderer {
     this.ink.add(this.opArrows.mesh);
     this.orderLines = new OrderLines((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.orderLines.group);
+    this.groupMark = new GroupMark((x, z) => w.terrain.heightAt(x, z));
+    this.drawn = new DrawnInk((x, z) => w.terrain.heightAt(x, z));
+    this.ink.add(this.drawn.group);
+    this.sectorInk = new SectorInk((x, z) => w.terrain.heightAt(x, z));
+    this.ink.add(this.sectorInk.group);
     this.routeInk = new RouteInk((x, z) => w.terrain.heightAt(x, z));
     this.ink.add(this.routeInk.mesh);
     this.orderLines.setCounterMask(this.counterMask);
+    this.drawn.setCounterMask(this.counterMask);
+    this.sectorInk.setCounterMask(this.counterMask);
     this.opArrows.setCounterMask(this.counterMask);
     // Debug specimen sheet of the map ink (`?inkdemo`): window.__inkDemo(x, z) (overlay/inkDemo.ts).
     if (new URLSearchParams(location.search).has('inkdemo')) {
@@ -372,7 +399,7 @@ export class GameRenderer {
     // The scene root and the container groups never move. With matrixAutoUpdate on, the root
     // recomposed its matrix every frame and flagged itself dirty, which forced a world-matrix
     // multiply for every object in the scene; now only objects that move pay for it.
-    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group]) {
+    for (const o of [this.scene, this.units.group, this.effects.group, this.selOverlays.group, this.fieldWorks.group, this.structureViews.group, this.extraViews.group, this.orderLines.group, this.drawn.group]) {
       o.updateMatrix();
       o.matrixAutoUpdate = false;
     }
@@ -453,12 +480,15 @@ export class GameRenderer {
     const realDt = Math.min(0.1, (now - this.lastFrameAt) / 1000);
     // Auto tier steps change no program key (shadows are suppressed by uniform, see applyQuality);
     // they still wait for the warm so a step never lands mid-warm.
-    const stepped = this.quality.update((now - this.lastFrameAt) / 1000, () => this.shaderWarm.complete);
+    // 6.0: a step back up is taken only when it changes no program key either (shadows merely suppressed).
+    const stepped = this.quality.update((now - this.lastFrameAt) / 1000, (next) => this.shaderWarm.complete && (next > this.quality.level || this.tierUpIsFree(next)));
     this.lastFrameAt = now;
     if (stepped !== null) {
       this.applyQuality(true);
       this.onQualityChange?.(stepped);
     }
+    // 6.0: a relief step inside the tier (resolution, then smoke) instead of a tier change.
+    if (this.quality.takeReliefChange() && stepped === null) this.applyRelief(true);
     this.rig.update(realDt, (x, z) => w.terrain.heightAt(x, z));
     // Shadow camera follows the view (shadowFit.ts); the day cycle sets the sun direction first.
     const t = this.rig.target;
@@ -497,13 +527,17 @@ export class GameRenderer {
     this.front.lines.update(realDt, ppm);
     this.opArrows.sync(w, this.playerId, this.spectator, this.layers.fronts);
     this.opArrows.update(ppm);
+    // (6.0 battle groups: of these only the fortified zones and their captions, not the old fronts' orders; the selected group's mark and name are)
     this.orderLines.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.drawn.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
+    this.sectorInk.sync(w, this.playerId, this.spectator, this.layers.fronts, ppm);
     this.routeInk.setZoom(ppm);
     FLAG_TIME.value += realDt;
     // Territory wash: full at the overview, fading down among the troops (the blurred 10 m
     // field smeared the close-up ground; the inked contact line stays).
     this.terrainView.uniforms.uOverlayK.value = Math.min(1, Math.max(0.22, 1.2 - 0.12 * ppm));
     this.terrainView.setGroundDayPhase(this.day.phase);
+    this.terrainView.setGroundLevel(ppm);
     const crowd = w.units.size > 1200;
     this.units.showSoldiers = ppm > (crowd ? 1.35 : 0.7);
     this.units.showBlobs = ppm > (crowd ? 2.2 : 1.2);
@@ -525,6 +559,7 @@ export class GameRenderer {
     this.effects.battle.setBurnSource(this.buildingArt?.enabled ? this.buildingArt.ledger : null, w.terrain.buildings, this.buildingArt?.enabled ? this.buildingArt : null);
     this.effects.setGameTime(w.time);
     this.effects.syncProjectiles(w.projectiles, alpha, fxDt);
+    this.bridgeCollapse.update(fxDt, this.quality.level);
     this.effects.update(fxDt, this.rig.camera, this.renderer.getDrawingBufferSize(this.bufferSize).y);
     this.fireLights?.update(fxDt, ppm, t.x, t.z, ext);
     // 5.0 ground: this frame's craters (queued by the effects above) and ruts into the scar map.
@@ -562,7 +597,7 @@ export class GameRenderer {
       const fx = this.effects.sys.pass;
       void this.shaderWarm.run(this.renderer, this.rig.camera, fx ? [this.scene, fx.halfScene, fx.fullScene] : [this.scene], [this.ink], this.scene, this.fireLights?.count ? [this.fireLights.group] : []);
     }
-    if (this.pipeline) this.pipeline.render(this.renderer, this.scene, this.ink, this.rig.camera, fillPostView(this.postView, this.rig, ppm, this.depthBlur));
+    if (this.pipeline) this.pipeline.render(this.renderer, this.scene, this.ink, this.rig.camera, fillPostView(this.postView, this.rig, ppm, this.depthBlur, settings().ambientOcclusion));
     else {
       // `?post=off` reproduces the Phase 1a default look, where the tilt-shift setting was off.
       this.tilt.strength = 0;
@@ -571,11 +606,19 @@ export class GameRenderer {
     unitWarm?.();
     this.overlay.begin(this.rig.camera);
     if (this.diorama) return;
+    this.groupMark.draw(this.overlay);
     this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
+    this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
     // Next frame's ink fades under these counters (the ink is drawn before the 2D overlay).
     this.counterMask.update(this.counterBoxes, this.counters.screenBoxes(this.counterBoxes), this.overlay.w, this.overlay.h, this.rig.camera.matrixWorld.elements);
+    if (this.supplyDemo) {
+      const cs = this.rig.viewCorners();
+      supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
+    }
+    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
+    this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
 
   /**
@@ -587,7 +630,7 @@ export class GameRenderer {
     this.objectiveMarkers.group.visible = !on;
     for (const r of this.cityRings) r.visible = !on;
     // The ink layer is the main scene when the frame pipeline is off: hide its members, not it.
-    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.routeInk.mesh]) o.visible = !on;
+    for (const o of [this.selOverlays.group, this.front.lines.mesh, this.opArrows.mesh, this.orderLines.group, this.drawn.group, this.sectorInk.group, this.routeInk.mesh]) o.visible = !on;
     this.layers.front = !on;
     this.layers.fronts = !on;
   }
@@ -657,11 +700,12 @@ export class GameRenderer {
     this.buildingArt?.setTier(this.quality.level);
     // 5.0 ground: the fine scar level and trampling follow the tier (sizes stay as allocated).
     const gt = groundTier(this.quality.level);
+    setGroundFineFade(this.quality.level);
     this.terrainView.scars?.setFineEnabled(gt.fine);
     if (this.trails) this.trails.trample = gt.trample;
     this.effects.detail = this.quality.level;
     if (this.quality.level !== 0) this.tilt.release();
-    this.renderer.setPixelRatio(Math.min(q.maxPixelRatio, window.devicePixelRatio));
+    this.applyRelief(false);
     const tier = POST_TIERS[this.quality.level];
     if (this.pipeline) {
       this.pipeline.setTier(tier);
@@ -694,6 +738,25 @@ export class GameRenderer {
     this.resize();
   }
 
+  /** A climb to `next` needs no relink: its shadow state is the one the programs were built with. */
+  private tierUpIsFree(next: QualityLevel): boolean {
+    const shadowMap = this.post ? POST_TIERS[next].shadowMap : QUALITY_PROFILES[next].shadowMap;
+    return this.renderer.shadowMap.enabled === shadowMap > 0;
+  }
+
+  /** The tier's pixel ratio and the smoke amount under the governor's relief step (quality.ts GOVERNOR.relief). */
+  private applyRelief(resize: boolean): void {
+    const r = this.quality.relief;
+    this.renderer.setPixelRatio(Math.min(this.quality.profile.maxPixelRatio, window.devicePixelRatio) * r.pixelRatio);
+    this.effects.smokeRelief = r.smoke;
+    if (resize) this.resize();
+  }
+
+  /** Auto-quality relief step in force (0 = none); the stats overlay may show it. */
+  get qualityRelief(): number {
+    return this.quality.reliefStep;
+  }
+
   /** CSS pixels per metre at the current zoom. */
   pixelsPerMetre(): number {
     return this.rig.pixelsPerMetre(this.overlay.h);
@@ -722,10 +785,13 @@ export class GameRenderer {
     unregisterWarm('renderer:shadows-off');
     this.buildingArt?.dispose();
     this.structureViews.dispose();
+    this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();
+    this.drawn.dispose();
+    this.sectorInk.dispose();
     this.counterMask.dispose();
     this.overlay.dispose();
     this.tilt.dispose();

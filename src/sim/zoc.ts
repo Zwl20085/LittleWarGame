@@ -17,7 +17,7 @@ import type { World } from './world';
  */
 
 /** Lab switch (A/B): zone of control, pickets, rear screen and hunts on / off (rules `infiltration.enabled` is the default). */
-export const INFILTRATION_AB = { on: true, zoc: true, engage: true, rear: true, pickets: true, segments: true };
+export const INFILTRATION_AB = { on: true, zoc: true, rear: true, };
 
 export const infilRules = (world: World): InfiltrationRules => world.data.rules.infiltration;
 export const infilOn = (world: World): boolean => INFILTRATION_AB.on && infilRules(world).enabled;
@@ -25,9 +25,9 @@ export const infilOn = (world: World): boolean => INFILTRATION_AB.on && infilRul
 /** Units that never hold a line (no zone of control): convoys, guns firing from the rear, commanders. */
 const NO_ZOC = new Set(['supply_truck', 'howitzer', 'mortar', 'commander']);
 
-/** A line combat unit of a front: line role, on foot or in its vehicle, not on a manual order or a detachment. */
+/** A combat unit that holds ground: on foot or in its vehicle, not on a manual order. */
 export function holdsLine(u: Unit): boolean {
-  return u.hp > 0 && !u.fixed && u.opRole === 'line' && !u.manual && !u.spearhead && !u.routing && !u.mounted
+  return u.hp > 0 && !u.fixed && !u.manual && !u.routing && !u.mounted
     && u.behavior === 'advance' && u.primary !== null && !NO_ZOC.has(u.def.id) && !isCommander(u.def)
     // Review MEDIUM 4: riders aboard a train are hidden and hold no ground.
     && u.rail?.stage !== 'aboard';

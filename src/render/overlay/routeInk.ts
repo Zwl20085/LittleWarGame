@@ -19,6 +19,8 @@ export interface RouteSpec {
   readonly alpha: number;
   /** Arrowhead at the last point and a dot at the first. */
   readonly anchored: boolean;
+  /** Half width of the stroke in px (default HALF_PX): the supply overlay's flow. */
+  readonly halfPx?: number;
 }
 
 export interface RingSpec {
@@ -26,6 +28,8 @@ export interface RingSpec {
   readonly radius: number;
   readonly color: string;
   readonly alpha: number;
+  /** 6.0 weapon range rings (selectionOverlays.ts): dashed for the minimum range. */
+  readonly dashed?: boolean;
 }
 
 const LIFT = 2.5;
@@ -84,7 +88,7 @@ function drawRoute(b: InkBuffer, r: RouteSpec): void {
   for (let i = 1; i < r.pts.length; i++) pts.push(...sampleSegment(r.pts[i - 1], r.pts[i], SAMPLE_M).slice(i > 1 ? 1 : 0));
   const st = styleOf(r.color, r.alpha, r.dashed);
   const headLen = r.anchored ? 11 : 0;
-  polyline(b, pts, { half: HALF_PX }, { ...st, headPx: headLen });
+  polyline(b, pts, { half: r.halfPx ?? HALF_PX }, { ...st, headPx: headLen });
   if (!r.anchored) return;
   const tip = pts[pts.length - 1];
   const back = pts[Math.max(0, pts.length - 3)];
@@ -100,7 +104,7 @@ function drawRing(b: InkBuffer, g: RingSpec): void {
     const a = (i / n) * Math.PI * 2;
     return { x: g.at.x + Math.cos(a) * g.radius, z: g.at.z + Math.sin(a) * g.radius };
   });
-  polyline(b, pts, { half: 1.0 }, { ...styleOf(g.color, Math.max(g.alpha, 0.6), false), rimK: 1.1 });
+  polyline(b, pts, { half: 1.0 }, { ...styleOf(g.color, Math.max(g.alpha, 0.6), g.dashed === true), rimK: 1.1 });
 }
 
 function mix(h: number, v: number): number {
@@ -115,9 +119,9 @@ function hashStr(h: number, t: string): number {
 function signature(routes: readonly RouteSpec[], rings: readonly RingSpec[]): number {
   let h = mix(2166136261, routes.length * 131 + rings.length);
   for (const r of routes) {
-    h = hashStr(mix(h, (r.dashed ? 1 : 0) + (r.anchored ? 2 : 0) + Math.round(r.alpha * 100) * 4), r.color);
+    h = hashStr(mix(h, (r.dashed ? 1 : 0) + (r.anchored ? 2 : 0) + Math.round(r.alpha * 100) * 4 + Math.round((r.halfPx ?? 0) * 10) * 1024), r.color);
     for (const p of r.pts) h = mix(mix(h, Math.round(p.x)), Math.round(p.z));
   }
-  for (const g of rings) h = hashStr(mix(mix(mix(h, Math.round(g.at.x)), Math.round(g.at.z)), Math.round(g.radius)), g.color);
+  for (const g of rings) h = hashStr(mix(mix(mix(h, Math.round(g.at.x)), Math.round(g.at.z)), Math.round(g.radius) * 2 + (g.dashed ? 1 : 0)), g.color);
   return h;
 }

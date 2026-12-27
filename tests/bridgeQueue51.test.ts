@@ -19,12 +19,14 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
 const world: World = match.world;
-const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 2704, z: 1246 }) < dist(a, { x: 2704, z: 1246 }) ? b : a));
-/** Heading across the deck from the east bank (the home army's way out). */
-const WEST = deck.angle + Math.PI;
+const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 1198, z: 2896 }) < dist(a, { x: 1198, z: 2896 }) ? b : a));
+/** Heading across the deck from the bank the queue stands on. */
+const WEST = deck.angle;
 const nav = world.nav(false, 35);
-/** A 24-squad queue is across the shipped deck within this (s; 51.7 measured, 72.5 without the close-up). */
-const SHIPPED_QUEUE_S = 55;
+/** A 24-squad queue is across the shipped deck within this (s; on the 5.1 map 51.7 measured, 72.5 without the close-up). */
+// 6.0 (four ring roads round each capital: this map's rivers and roads lie elsewhere): a deck of 69 m, measured 43.5 s with the deck lanes
+// (51.0 s without, 76.9 s with the close-up off).
+const SHIPPED_QUEUE_S = 60;
 for (const o of world.aliveUnits) if (dist(o.pos, deck) < 600) o.hp = 0;
 world.removeDead();
 
@@ -40,7 +42,7 @@ function share(u: Unit): number {
 /** A moving infantry squad at `along` m before the deck centre (east bank) and `across` m to the side, heading over the deck. */
 function squad(along: number, across: number, heading = WEST): Unit {
   const p = { x: deck.x - Math.cos(WEST) * along - Math.sin(WEST) * across, z: deck.z - Math.sin(WEST) * along + Math.cos(WEST) * across };
-  const u = world.spawnUnit(0, 'infantry', p, world.factions[0].mainFront);
+  const u = world.spawnUnit(0, 'infantry', p);
   u.pos = { x: p.x, z: p.z };
   u.heading = heading;
   u.path = [{ x: p.x + Math.cos(heading) * 300, z: p.z + Math.sin(heading) * 300 }];
@@ -65,7 +67,7 @@ function pair(lead: [number, number], follow: [number, number], heading = WEST):
   return { on, off, state };
 }
 
-describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
+describe('5.1 bridge queue close-up (seed 11)', () => {
   it('on the approach a squad in the other deck file (6 m aside), 10 m behind, is not held (it was: one column)', () => {
     const r = pair([90, -COLUMN.footLaneM], [100, COLUMN.footLaneM]);
     expect(r.state).toBe(1);
@@ -88,7 +90,7 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
     a.hp = 0;
     world.removeDead();
     const lead = squad(90, 0, along);
-    const b = world.spawnUnit(0, 'infantry', p, world.factions[0].mainFront);
+    const b = world.spawnUnit(0, 'infantry', p);
     b.pos = { ...p };
     b.heading = along;
     b.path = [{ x: p.x + Math.cos(along) * 300, z: p.z + Math.sin(along) * 300 }];
@@ -121,7 +123,7 @@ describe('5.1 bridge queue close-up (seed 11 home-exit deck)', () => {
       const units: Unit[] = [];
       for (let k = 0; k < 24; k++) {
         const q: V2 = { x: deck.x - Math.cos(WEST) * (90 + Math.floor(k / 4) * 16) + (k % 4) * 10, z: deck.z - Math.sin(WEST) * (90 + Math.floor(k / 4) * 16) };
-        units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(q, 30)!, world.factions[0].mainFront));
+        units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(q, 30)!));
       }
       world.spatial.rebuild(world.aliveUnits);
       for (const u of units) moveTo(world, u, goal, true);

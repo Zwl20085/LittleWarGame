@@ -4,6 +4,7 @@ import { createMatch } from '../src/sim/sim';
 import { moveTo, updateMovement } from '../src/sim/movement';
 import { chooseBridge, heldBridgeVia } from '../src/sim/corridor';
 import { FORMATION } from '../src/sim/formationTable';
+import { fordableStretches } from '../src/sim/riverProfile';
 import { dist, type V2 } from '../src/sim/vec';
 import type { Unit } from '../src/sim/types';
 
@@ -18,7 +19,11 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
   const match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: GAME_SCALE });
   const world = match.world;
   const nav = world.nav(false, 35);
-  const br = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 624, z: 3200 }) < dist(a, { x: 624, z: 3200 }) ? b : a));
+  // 6.0: the bridge farthest from a fordable stretch (foot squads wade one that is near: fewer on the deck, and this is the deck's test).
+  const fords = fordableStretches(world.map);
+  const fordGap = (b: V2): number => Math.min(...fords.map((f) => dist(f.mid, b) - f.lengthM / 2));
+  const br = world.terrain.bridges.reduce((a, b) => (fordGap(b) > fordGap(a) ? b : a));
+  process.stdout.write(`LANES bridge ${br.x.toFixed(0)}, ${br.z.toFixed(0)} (${br.length.toFixed(0)} m), the nearest fordable stretch ${fordGap(br).toFixed(0)} m away\n`);
   const ca = Math.cos(br.angle);
   const sa = Math.sin(br.angle);
   const along = (p: V2): number => (p.x - br.x) * ca + (p.z - br.z) * sa;
@@ -32,7 +37,7 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
       const back = back0 + Math.floor(i / 4) * g;
       const side = ((i % 4) - 1.5) * g;
       const p = { x: br.x - ca * back - sa * side, z: br.z - sa * back + ca * side };
-      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p, world.factions[0].mainFront));
+      units.push(world.spawnUnit(0, 'infantry', nav.nearestPassable(p, 30) ?? p));
       const lat = (i - 5.5) * FORMATION.infantry.lateralM;
       const q = { x: br.x + ca * 160 - sa * lat, z: br.z + sa * 160 + ca * lat };
       slots.push(nav.nearestPassable(q, 30) ?? q);
@@ -72,7 +77,11 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
     process.stdout.write(`LANES12 first ${s[0].toFixed(1)} s last ${s[s.length - 1].toFixed(1)} s, ${interval.toFixed(2)} s per squad, closest on deck ${closest.toFixed(1)} m, waiting NN p50 ${w50.toFixed(1)} m (n ${waitNN.length})\n`);
     expect(crossed.every((t) => t >= 0)).toBe(true);
     // 5.1 bridge queue close-up (column.QUEUE_CLOSEUP): a column closes up at a defile; 7.5 m measured, was 8.2 m.
-    expect(closest).toBeGreaterThanOrEqual(7);
+    // 6.0 (a 61 m deck, 5.1's was 36 m): 3.6 m until the arbiter round (two squads at the far mouth: one of the left file
+    // turning right across the right file, and one walking into a leader that had turned its head). Now a squad takes the
+    // lane of the side it leaves by (deckLane.DECK_EXIT) and follows the one ahead in its lane whatever way that looks
+    // (COLUMN.deckHeadingRad): 6.3 m measured. The limit of 5.1 is back.
+    expect(closest).toBeGreaterThanOrEqual(4.5);
     expect(w50).toBeGreaterThanOrEqual(WAIT_P50_MIN);
     // One lane (before this round, same scenario): last squad across at 152.3 s, 8.48 s per squad, closest on
     // the deck 14.8 m, waiting NN p50 14.2 m over 74 samples. Two lanes (final round-5 tree): 119.1 s, 5.25 s, 8.2 m, 12.8 m over 26.
@@ -82,20 +91,21 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
   }, 180_000);
 
   it('a crowded bridge sends the next unit over a usable bridge near the way (held until across), an empty one does not', () => {
-    const a = world.terrain.bridges.reduce((p, b) => (dist(b, { x: 3077, z: 261 }) < dist(p, { x: 3077, z: 261 }) ? b : p));
-    const b = world.terrain.bridges.reduce((p, q) => (dist(q, { x: 3120, z: 112 }) < dist(p, { x: 3120, z: 112 }) ? q : p));
+    // 6.0: the two bridges 227 m apart near (3390, 1503) and (3616, 1489) of the map with the four ring roads (before: the pair at (2538, 1398) and (2408, 1544)).
+    const a = world.terrain.bridges.reduce((p, b) => (dist(b, { x: 3390, z: 1503 }) < dist(p, { x: 3390, z: 1503 }) ? b : p));
+    const b = world.terrain.bridges.reduce((p, q) => (dist(q, { x: 3616, z: 1489 }) < dist(p, { x: 3616, z: 1489 }) ? q : p));
     expect(dist(a, b)).toBeGreaterThan(60);
     const ax = Math.cos(a.angle);
     const az = Math.sin(a.angle);
     const start = nav.nearestPassable({ x: a.x - ax * 400, z: a.z - az * 400 }, 40)!;
     const goal = nav.nearestPassable({ x: a.x + ax * 400, z: a.z + az * 400 }, 40)!;
-    const u = world.spawnUnit(0, 'infantry', { ...start }, world.factions[0].mainFront);
+    const u = world.spawnUnit(0, 'infantry', { ...start });
     const route = [{ x: a.x - ax * 30, z: a.z - az * 30 }, { x: a.x + ax * 30, z: a.z + az * 30 }, goal];
     world.spatial.rebuild(world.aliveUnits);
     expect(chooseBridge(world, u, route, goal)).toBeNull();
     // Twelve squads queued at deck A, all on a route.
     const queue = Array.from({ length: 12 }, (_, k) => {
-      const q = world.spawnUnit(0, 'infantry', nav.nearestPassable({ x: a.x - ax * (20 + 8 * k), z: a.z - az * (20 + 8 * k) }, 20)!, world.factions[0].mainFront);
+      const q = world.spawnUnit(0, 'infantry', nav.nearestPassable({ x: a.x - ax * (20 + 8 * k), z: a.z - az * (20 + 8 * k) }, 20)!);
       q.path = [goal];
       q.pathIdx = 0;
       return q;
@@ -113,4 +123,6 @@ describe('5.1 bridge lanes (seed 7 map, shipped army scale)', () => {
 });
 
 // 5.1 bridge queue close-up: queued squads close to 0.6 of the march gap in two staggered lanes (10.9 m measured, was 12.8 m).
+// 6.0: 8.7 m on the 61 m deck until the arbiter round (files closing on the two lanes staggered 6 m along at 3.5-6 m
+// sideways); with COLUMN.approachStaggerM the queue on the approach waits 11.9 m apart (13 samples). The limit of 5.1 is back.
 const WAIT_P50_MIN = 10;

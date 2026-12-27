@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildGameData } from '../src/data/loader';
-import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, standScore } from '../src/sim/artilleryAim';
+import { aimAhead, alongRoute, ARTY_AIM, ARTY_AIM_AB, crewBlastMul, gunStay, massAim, standScore, steadyWorth } from '../src/sim/artilleryAim';
 import { createMatch } from '../src/sim/sim';
 import type { Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -15,11 +15,11 @@ const worldAt = (k: number): World => createMatch(
 
 /** A squad walking 100 m east and then south. */
 const walker = (w: World): Unit => {
-  const u = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 }, 0);
+  const u = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 });
   return Object.assign(u, { path: [{ x: 1100, z: 1000 }, { x: 1100, z: 1200 }], pathIdx: 0, moving: true, speedNow: 6, heading: 0, pathPartial: false });
 };
 
-afterEach(() => { ARTY_AIM_AB.route = true; ARTY_AIM_AB.pick = true; });
+afterEach(() => { ARTY_AIM_AB.route = true; ARTY_AIM_AB.pick = true; ARTY_AIM_AB.mass = true; ARTY_AIM_AB.stay = false; });
 
 describe('artillery aim', () => {
   it('leads round the bend of the route and stops at its end', () => {
@@ -42,6 +42,55 @@ describe('artillery aim', () => {
     expect(standScore(w, { ...u, path: [{ x: 1010, z: 1000 }], pathPartial: true })).toBeLessThanOrEqual(0);
     ARTY_AIM_AB.pick = false;
     expect(standScore(w, u)).toBe(0);
+  });
+
+  it('6.0: aims at the middle of a massed enemy, at a lone or spread squad itself, never more than massShiftM off', () => {
+    const w = worldAt(1);
+    for (const u of w.units.values()) u.hp = 0;
+    w.removeDead();
+    const put = (x: number): Unit => {
+      const u = w.spawnUnit(1, 'infantry', { x, z: 1000 });
+      Object.assign(u.pos, { x, z: 1000 });
+      return u;
+    };
+    const t = put(1000);
+    const far = put(1040); // outside a 27 m burst: spread
+    w.spatial.rebuild(w.aliveUnits);
+    expect(massAim(w, 0, t, 27)).toEqual({ x: 1000, z: 1000 });
+    far.pos.x = 1010;
+    w.spatial.rebuild(w.aliveUnits);
+    expect(massAim(w, 0, t, 27)).toEqual({ x: 1005, z: 1000 });
+    far.pos.x = 1026;
+    w.spatial.rebuild(w.aliveUnits);
+    expect(massAim(w, 0, t, 27).x).toBeCloseTo(1000 + Math.min(13, ARTY_AIM.massShiftM), 6);
+    far.moving = true; // men on the move are gone when the shell lands
+    expect(massAim(w, 0, t, 27)).toEqual({ x: 1000, z: 1000 });
+    far.moving = false;
+    ARTY_AIM_AB.mass = false;
+    expect(massAim(w, 0, t, 27)).toEqual({ x: 1000, z: 1000 });
+  });
+
+  it('6.0: no shells for a broken or retreating unit; a crew takes less of a burst than a rifle squad, in a pit or on the march', () => {
+    const w = worldAt(1);
+    const squad = w.spawnUnit(1, 'infantry', { x: 1000, z: 1000 });
+    expect(steadyWorth(squad)).toBe(1);
+    expect(steadyWorth({ ...squad, moving: true })).toBe(ARTY_AIM.movingWorth);
+    expect(steadyWorth({ ...squad, routing: true })).toBe(ARTY_AIM.brokenWorth);
+    expect(steadyWorth({ ...squad, behavior: 'retreat' })).toBe(ARTY_AIM.brokenWorth);
+    expect(crewBlastMul(squad)).toBe(1);
+    for (const id of ['mg', 'at_gun', 'mortar', 'howitzer']) expect(crewBlastMul(w.spawnUnit(1, id, { x: 1000, z: 1000 })), id).toBe(ARTY_AIM.crewBlast);
+    expect(crewBlastMul(w.spawnUnit(1, 'light_tank', { x: 1000, z: 1000 }))).toBe(1);
+  });
+
+  it('6.0: a mortar stays longer at one place than a howitzer; off: both as before', () => {
+    const w = worldAt(1);
+    const mortar = w.spawnUnit(1, 'mortar', { x: 1000, z: 1000 });
+    const how = w.spawnUnit(1, 'howitzer', { x: 1050, z: 1000 });
+    ARTY_AIM_AB.stay = true;
+    expect(gunStay(mortar)).toBe(ARTY_AIM.stay.mortar);
+    expect(gunStay(how)).toEqual({ walkM: Infinity, salvos: 6 });
+    ARTY_AIM_AB.stay = false;
+    expect(gunStay(mortar)).toEqual(gunStay(how));
   });
 
   it('leaves the choice of targets alone at movement scale 1', () => {

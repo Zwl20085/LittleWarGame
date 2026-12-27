@@ -1,11 +1,8 @@
-import { findCover } from './behaviorUtil';
-import { moveTo, stop } from './movement';
-import { boundsNow, HALT_FIRE_AB } from './fireHalt';
-import { inOpen } from './tacticsCover';
+import { findCover, placeFor } from './behaviorUtil';
+import { moveTo } from './movement';
 import { reverseSlopeSpot } from './tacticsHeight';
 import { TACTICS } from './tacticsTable';
 import { slotOf } from './trenchSlots';
-import type { Sense } from './tacticsSense';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -63,30 +60,6 @@ export function burstsNear(world: World, p: V2, r: number, s: number, out: { x: 
   return n;
 }
 
-/**
- * Behaviour hook: under fire with enough suppression a foot squad goes to ground: flat where it
- * is, or a short crawl to cover. Returns true when it controlled the unit.
- */
-export function goToGround(world: World, u: Unit, sn: Sense, threat: V2): boolean {
-  if (u.def.kind === 'vehicle') return false;
-  const hit = sn.underFire && (u.suppression >= TACTICS.groundSuppression || u.moraleState !== 'normal');
-  if (hit) u.groundUntil = world.time + TACTICS.groundHoldS;
-  if ((u.groundUntil ?? -1) <= world.time) return false;
-  if (u.def.kind === 'crew') return false; // a crew stays on its gun; it is just harder to hit
-  // 5.1 engagement round: ordered forward, a squad that is not pinned gets up when its turn to bound comes.
-  if (boundsNow(world, u)) return false;
-  const reach = !HALT_FIRE_AB.on ? TACTICS.crawlM : u.moraleState === 'pinned' ? TACTICS.crawlPinnedM : TACTICS.crawlOpenM;
-  const c = inOpen(world, u) ? findCover(world, u, u.pos, reach, threat) : null;
-  if (c && dist(c, u.pos) > 3) {
-    moveTo(world, u, c);
-    u.status = HALT_FIRE_AB.on ? 'status.toCover' : 'status.suppressed';
-    return true;
-  }
-  stop(u);
-  u.status = 'status.suppressed';
-  return true;
-}
-
 interface Scatter { dest: V2 | null; until: number; displacedAt: number }
 const scatters = new WeakMap<Unit, Scatter>();
 const C = { x: 0, z: 0 };
@@ -129,7 +102,7 @@ export function disperse(world: World, u: Unit, threat: V2): boolean {
   const a = awayFrom(u, C, threat);
   const p = { x: u.pos.x + a.x * TACTICS.disperseM, z: u.pos.z + a.z * TACTICS.disperseM };
   // Under observed shelling: a reverse slope (masked from the enemy's observers) first, then cover.
-  s.dest = reverseSlopeSpot(world, u, p, threat) ?? findCover(world, u, p, TACTICS.disperseCoverR, threat) ?? world.navFor(u).nearestPassable(p, 30) ?? p;
+  s.dest = reverseSlopeSpot(world, u, p, threat) ?? findCover(world, u, p, TACTICS.disperseCoverR, threat) ?? placeFor(world, u, p, 30);
   s.until = world.time + TACTICS.disperseM / 1.5;
   moveTo(world, u, s.dest);
   u.status = 'status.dispersing';
@@ -158,5 +131,5 @@ export function displacement(world: World, u: Unit, threat: V2): V2 | null {
   const pl = Math.hypot(px, pz) || 1;
   const p = { x: u.pos.x + (px / pl) * m, z: u.pos.z + (pz / pl) * m };
   s.displacedAt = world.time;
-  return world.navFor(u).nearestPassable(p, 30) ?? p;
+  return placeFor(world, u, p, 30);
 }

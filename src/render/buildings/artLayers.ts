@@ -22,6 +22,14 @@ export const SHELL_ATTRS = [
   { name: 'aLook', size: 4 }, { name: 'aType', size: 4 },
 ] as const;
 /** Module instance attributes: look (palette indices, state + seed); variant, fade, hit angle, eaves height. */
+/**
+ * aVar.x of a building module: its variant set (0..2) plus 8 x the wall height (base to eaves) in
+ * quarter metres, from which the module shader finds the wall foot (6.0 grounding, materials.ts).
+ */
+export function moduleVar(set: number, wallH: number): number {
+  return set + 8 * Math.max(1, Math.min(400, Math.round(wallH * 4)));
+}
+
 export const MODULE_ATTRS = [{ name: 'aLook', size: 4 }, { name: 'aVar', size: 4 }] as const;
 
 export interface ShellLayers {

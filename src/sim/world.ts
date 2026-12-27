@@ -1,3 +1,7 @@
+import type { ArmyTally } from './armyWorth';
+import type { PactState } from './pactRules';
+import { wadesFords } from './riverProfile';
+import { limbered, TOW } from './tow';
 import type { GameData, UnitDef } from '../data/types';
 import { NavGrid } from './nav';
 import { navCostFns, wheeledNav } from './transport';
@@ -12,6 +16,7 @@ import type { FrontInfo } from './frontai';
 import type { EconZone } from './econZones';
 import type { BatteryReveal } from './operations';
 import { createStats, type MatchStats } from './stats';
+import type { WarTap } from './warTap';
 import { createBattleLog, type BattleLog } from './events';
 import type {
   EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit, Personality,
@@ -19,7 +24,9 @@ import type {
 import type { V2 } from './vec';
 import { DEG } from './vec';
 import { refitOnSpawn } from './upgradestats';
+import { fillRounds } from './rounds';
 import { MARCH, TRENCH_NAV } from './formationTable';
+import { isSupplyTruck } from './formulas';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -73,8 +80,12 @@ export class World {
   readonly rngCombat: Rng;
   readonly rngScatter: Rng;
   readonly rngAi: Rng;
-  /** relation[a][b]: true when hostile. FFA = everyone hostile except self. */
+  /** relation[a][b]: true when hostile. FFA = everyone hostile except self. Written by the set-up and by a pact (pacts.applyTable). */
   readonly hostile: boolean[][] = [];
+  /** 6.0 pacts in wars of three and four sides (pacts.ts); null: there are none. */
+  pacts: PactState | null = null;
+  /** What the guess of an army one does not see rests on (armyWorth.ts); none without fog. */
+  tally: ArmyTally | undefined = undefined;
   /** visibleTo[f] = set of enemy unit ids currently observed by faction f. */
   readonly visibleTo: Set<number>[] = [];
   /** lastSeen[f] = enemy id -> {tick, pos}. */
@@ -98,6 +109,8 @@ export class World {
   result: MatchResult | null = null;
   /** Numeric analysis ledger (never read by the AI). */
   stats: MatchStats = createStats(0);
+  /** 6.0: the labs' war recorder (warTap.ts); null in the game. */
+  tap: WarTap | null = null;
   /** Battle-event log: decisions, engagements, captures (never read by the AI; see events.ts). */
   readonly battle: BattleLog = createBattleLog();
   private nextId = 1;
@@ -118,7 +131,7 @@ export class World {
     const coalition = config.teams === '2v2' && n === 4;
     for (let a = 0; a < n; a++) {
       this.byOwner.push([]);
-      this.hostile.push(Array.from({ length: n }, (_, b) => (coalition ? a % 2 !== b % 2 : a !== b)));
+      this.hostile.push(Array.from({ length: n }, (_, b) => a !== b && !(coalition && a % 2 === b % 2)));
       this.visibleTo.push(new Set());
       this.lastSeen.push(new Map());
     }
@@ -147,14 +160,35 @@ export class World {
     return a !== b && (this.hostile[a]?.[b] ?? false);
   }
 
+  /** Enemies by the set-up: who wins against whom. A pact does not change it (victory stays one side's own). */
+  rivals(a: number, b: number): boolean {
+    return a !== b && !(this.config.teams === '2v2' && this.hostile.length === 4 && a % 2 === b % 2);
+  }
+
+  /** In one pact (also while it is under notice: the fire is still held). */
+  inPact(a: number, b: number): boolean {
+    const m = this.pacts?.pact?.members;
+    return a !== b && !!m && m.includes(a) && m.includes(b);
+  }
+
+  /** Do the two tell each other what they see? The sides of a coalition, and a pact until it has been ended. */
+  sharesSight(a: number, b: number): boolean {
+    return a !== b && (!this.rivals(a, b) || (this.inPact(a, b) && !this.pacts?.pact?.notice));
+  }
+
+  /** Is he to be reckoned with as an enemy: at war, or the pact is under notice (the line is cut against him at once). */
+  opposes(a: number, b: number): boolean {
+    return this.isHostile(a, b) || (this.inPact(a, b) && !!this.pacts?.pact?.notice);
+  }
+
   /** `wheeled` (3.0): same walkability as the vehicle grid, wheeled off-road travel costs (trucks keep to roads). */
-  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false, march = false): NavGrid {
+  nav(vehicle: boolean, maxSlopeDeg: number, wheeled = false, march = false, noFord = false): NavGrid {
     // Numeric key: this is called several times per unit per tick (no string building).
-    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0) + (march ? 2000 : 0);
+    const key = maxSlopeDeg * 2 + (vehicle ? 1 : 0) + (wheeled ? 1000 : 0) + (march ? 2000 : 0) + (noFord && !vehicle ? 4000 : 0);
     let g = this.navCache.get(key);
     if (!g) {
       // 5.1 `march` (march.ts): same walkability, off-road cells cost at least MARCH.offRoadCost (routes keep to roads).
-      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
+      g = new NavGrid(this.terrain, { vehicle, maxSlopeDeg, ...(noFord && !vehicle ? { noFord: true } : {}), ...navCostFns(this.data.rules, vehicle, wheeled), ...(march ? { marchCost: wheeled ? MARCH.wheeledOffRoadCost : MARCH.offRoadCost } : {}), ...(vehicle ? { trenchCost: wheeled ? TRENCH_NAV.wheeledCost : TRENCH_NAV.trackedCost } : {}) });
       this.navCache.set(key, g);
     }
     return g;
@@ -163,6 +197,15 @@ export class World {
   navFor(u: Unit): NavGrid {
     // Called several times per unit per tick: resolve the class once per unit type (and per
     // upgrade variant def) instead of re-deriving it from the transport rules on every call.
+    // 6.0: men on foot wade a fordable stretch; a squad riding its trucks and the crew of a towed gun do not
+    // (riverProfile.wadesFords): the same foot grid without the fords.
+    // 6.0 stage E (tow.ts): a towed gun behind its truck goes where a truck goes (before the caches by unit type: the same gun by hand is on foot).
+    if (u.mounted && limbered(u)) return this.nav(true, TOW.slopeDeg, true);
+    if (u.def.kind !== 'vehicle' && !wadesFords(u)) {
+      let d = this.dryNavOfDef.get(u.def);
+      if (!d) this.dryNavOfDef.set(u.def, (d = this.nav(false, u.def.maxSlopeDeg, false, false, true)));
+      return d;
+    }
     let g = this.navOfDef.get(u.def);
     if (!g) {
       g = this.nav(u.def.kind === 'vehicle', u.def.maxSlopeDeg, u.def.kind === 'vehicle' && wheeledNav(this.data.rules, u.def));
@@ -172,6 +215,7 @@ export class World {
   }
 
   private readonly navOfDef = new Map<UnitDef, NavGrid>();
+  private readonly dryNavOfDef = new Map<UnitDef, NavGrid>();
 
   emit(e: FxEvent): void {
     if (this.fx.length < 4000) this.fx.push(e);
@@ -225,7 +269,12 @@ export class World {
     return this.visibleTo[f].has(u.id);
   }
 
-  spawnUnit(owner: number, unitId: string, pos: V2, frontId: number, opts: { fixed?: boolean; facingDeg?: number; mirrorId?: number } = {}): Unit {
+  /** Is he drawn on the screen of side `f`: seen, or one of those who tell it where they are (2v2, a pact)? */
+  shown(f: number, u: { readonly id: number; readonly owner: number }): boolean {
+    return u.owner === f || this.sharesSight(f, u.owner) || !!this.visibleTo[f]?.has(u.id);
+  }
+
+  spawnUnit(owner: number, unitId: string, pos: V2, opts: { fixed?: boolean; facingDeg?: number; mirrorId?: number } = {}): Unit {
     const def = this.data.units.get(unitId);
     if (!def) throw new Error(`unknown unit ${unitId}`);
     const primary = def.primaryWeapon ? this.data.weapons.get(def.primaryWeapon)! : null;
@@ -251,6 +300,10 @@ export class World {
       wavering: false,
       moraleState: 'normal',
       ammo: 1,
+      nades: 0,
+      rockets: 0,
+      launcher: false,
+      holdRockets: false,
       supplyRatio: 1,
       supplied: true,
       setup: opts.fixed ? 'set' : 'packed',
@@ -267,7 +320,6 @@ export class World {
       pathFailed: false,
       moving: false,
       speedNow: 0,
-      frontId,
       behavior: opts.fixed ? 'garrison' : 'rally',
       manual: null,
       queue: [],
@@ -275,7 +327,6 @@ export class World {
       fortId: null,
       lastDamagedAt: -1e9,
       lastFiredAt: -1e9,
-      noTargetSince: 0,
       thinkAt: 0,
       evacuateAt: 0,
       fixed: !!opts.fixed,
@@ -284,23 +335,17 @@ export class World {
       lastMoraleWipeAt: -1e9,
       buildTargetId: null,
       status: '',
-      cargo: def.id === 'supply_truck' ? 20 : 0,
+      cargo: isSupplyTruck(def) ? 20 : 0,
       truckState: 'load',
       truckDest: null,
       truckIdleSince: 0,
       lastSuppliedAt: 0,
-      raidTargetId: null,
-      spearhead: null,
-      opRole: 'line',
-      opObjective: null,
       slideSide: 1,
       mounted: false,
       mountUntil: 0,
       worksFacing: null,
       detourAt: 0,
       detours: 0,
-      opTarget: null,
-      opUntil: 0,
       salvos: 0,
       pathPartial: false,
       terrainMul: 1,
@@ -323,7 +368,14 @@ export class World {
       ridingTankId: null,
       upg: 0,
       upgNadeAt: 0,
-    };
+      // Every optional field is named here, so that all units have ONE shape for the engine: added later in different orders they made ten,
+      // and the code that reads units was thrown out of its optimised form again and again (`satisfies` below: none may be left out).
+      fireOrder: undefined, supplyMark: undefined, orderLevel: undefined, passOf: undefined, noTow: undefined,
+      movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
+      coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
+      groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
+    } satisfies Unit & Record<keyof Unit, unknown>;
+    fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).
     if (!opts.fixed) refitOnSpawn(this, u);
     this.units.set(u.id, u);

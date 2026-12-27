@@ -1,31 +1,60 @@
-# LittleWarGame 策划文档入口
+# LittleWarGame docs index / 文档入口
 
-这套文档面向产品讨论、原型开发、玩法实现和数值调优。当前只产出设计与数据，不代表已经实现游戏。
+**规则只有一页：[../CLAUDE.md](../CLAUDE.md)。** The rules for working on this project are in `CLAUDE.md` only. The pages here describe the
+design; look up the section you need, there is no reading list. What comes after 6.0: [ROADMAP.md](./ROADMAP.md) (Chinese).
 
-| 文档 | 用途 |
+When sources disagree: the owner's latest word, then data (`docs/data/`) and code, then these pages. Correct the page
+you found wrong; do not check the others.
+
+| You work on | Look in |
 |---|---|
-| [游戏策划案](./GAME_DESIGN.md) | 产品定位、玩家体验、比赛规则、战场系统、AI、范围与验收 |
-| [数值与公式](./BALANCE_SPEC.md) | 经济、单位、武器、伤害、士气、补给、弹道及调优方法 |
-| [数值实验室](./BALANCE_LAB.md) | 数值调试流程：`scripts/lab.ts` 无头多种子实验、指标、验收带、A/B 规则与实验记录 |
-| [性能预算与工具](./PERFORMANCE.md) | 每 tick / 每帧预算、`scripts/perf.ts`、`profile.mjs`、`perf-browser.mjs`、`perf-probe.mjs` 的用法与 1.0 优化记录 |
-| [视觉与交互规格](./VISUAL_UX.md) | 已确认风格、45° 相机建议、分层 HUD、细操与自动任务衔接 |
-| [开发交接说明](./AGENT_HANDOFF.md) | 模块边界、数据约定、开发顺序和功能验收 |
-| [指挥层级 2.0](./COMMAND_V2.md) | 最高统帅部 → 前线指挥官 → 单位：数据模型、命令语义、文件归属与验证（英文） |
-| [挑战实验室](./CHALLENGE_LAB.md) | `scripts/challenge.ts`：用脚本化的最高统帅部策略（速攻、龟缩、袭扰、全军直扑首都等）通过真实命令接口对抗 AI；运行方式、策略表、报告解读（英文） |
-| [策略实验室](./STRATEGY_LAB.md) | `scripts/strategy.ts`：作战方式成败统计与各轮 AI 改动记录（第 6 轮为 2.0 指挥层级）（英文） |
-| [单位初始数据](./data/units.csv) | 可导入的单位种子表；字段定义见数值文档 |
-| [武器初始数据](./data/weapons.csv) | 可导入的武器种子表；字段定义见数值文档 |
-| [规则初始数据](./data/rules.json) | 核心常量与开关；尚未确认的配置不应当作用户决定 |
+| Anything new: who already answers this question, who writes this state | [SYSTEMS.md](./SYSTEMS.md) (Chinese); known conflicts: [COMPATIBILITY_WORKLIST.md](./COMPATIBILITY_WORKLIST.md) |
+| Numbers of units, weapons, rules | [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json): what the game loads |
+| Command: battle groups, force plan, raiders | [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) section 3, 6.12 (Chinese) |
+| What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |
+| How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
+| Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
+| Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
+| Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
+| Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
+| Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
+| Doctrines, upgrades, music | [DOCTRINES.md](./DOCTRINES.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| Look and UI direction | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) |
+| Building a release, the updater | [UPDATER.md](./UPDATER.md) |
+| A performance or balance question | [PERFORMANCE.md](./PERFORMANCE.md), [LABS.md](./LABS.md) |
 
-## 状态与阅读原则
+## Historical
 
-- **用户需求**：二战背景；只有即时战斗；城市经济集成；资源可托管；玩家配置出兵；自动部队交战；可观察战线、装甲、炮兵、空袭、步兵、筑垒和地形高差；支持多个电脑混战。
-- **设计建议**：本文提出的具体规则，作为可修改的原型基线。
-- **已通过对话确认**：电脑横屏、30—45 分钟；精致哑光微缩沙盘；二战作战室 UI；分层信息；默认自动且可框选细操；默认全图可见，另有战争迷雾模式。
-- **建议与待细化**：45° 可调斜俯视（用户提出可以考虑）；正交/透视比较；装备年代和具体型号；精细材质与实际 UI 画面，需要后续原型收敛。
-- **初始数值**：用于第一次实现和实验的假设，没有经过实机平衡验证。
-- **未来扩展**：不是当前里程碑的默认任务。
+Results and plans of finished rounds. Do not take current numbers, commands or task lists from them.
 
-发生冲突时，最新用户决定优先。规则与公式以 `BALANCE_SPEC.md` 为解释来源，种子值以 `data/` 为机器读取来源；修改时必须同步。不得把文档中的候选方案同时实现成正式要求。
+| Document | What it was |
+|---|---|
+| [DEBUG_LAB.md](./DEBUG_LAB.md) | Anomaly detection in whole wars (3.0) |
+| [lab/](./lab/) | Stored 2.2.1 baselines of the challenge lab's experience metrics |
+| [archive/AI_DESIGN.md](./archive/AI_DESIGN.md) | 5.2: one logic for command, combat and movement, with the structure of fronts. What still holds is in COMBAT_MOVEMENT.md |
+| [archive/COMMAND_V2.md](./archive/COMMAND_V2.md) | Supreme HQ, fronts, front commanders (2.0 to 5.2) |
+| [archive/BALANCE_LAB.md](./archive/BALANCE_LAB.md) (Chinese) | Balance rounds 1.0 to 2.2 with long multi-seed runs; several probes it names are deleted |
+| [archive/STRATEGY_LAB.md](./archive/STRATEGY_LAB.md) | Operation statistics and AI rounds up to 3.0; its diagnostic scripts were local and are gone |
+| [archive/CHALLENGE_LAB.md](./archive/CHALLENGE_LAB.md) | Scripted strategies against the AI, and the definitions of the experience metrics `scripts/challenge.ts` still reports |
+| [archive/AGENT_HANDOFF.md](./archive/AGENT_HANDOFF.md) (Chinese) | Module boundaries and work order written before the first prototype |
+| [archive/V22_SPEC.md](./archive/V22_SPEC.md) | 2.2 team spec: directive, supply stocks, per-town production, economic buildings |
+| [archive/V30_SPEC.md](./archive/V30_SPEC.md) | 3.0 team spec: doctrines, fronts, roads and rail, zones, perimeter, upgrades, updater |
+| [archive/V30_CODEMAP.md](./archive/V30_CODEMAP.md) | Code map made for the 3.0 work packages |
+| [archive/wp-status/](./archive/wp-status/) | Status notes of the 3.0 work packages |
+| [archive/VISUAL_OVERHAUL_ROADMAP.md](./archive/VISUAL_OVERHAUL_ROADMAP.md) | Plan and results of the 5.0 visual overhaul |
+| [archive/VISUAL_OVERHAUL_STATUS.md](./archive/VISUAL_OVERHAUL_STATUS.md) | Snapshot of 2026-12-10: 5.0 visual status and known issues |
+| [archive/PERFORMANCE_LOG.md](./archive/PERFORMANCE_LOG.md) | Performance rounds 1.0 to 5.0 |
+| [archive/STAGE_E_PLAN.md](./archive/STAGE_E_PLAN.md) | Steps, acceptance figures and risks of stage E |
+| [archive/LAB_RESULTS_6.md](./archive/LAB_RESULTS_6.md) | Finished lab experiments of 6.0 |
+| [archive/CAMPAIGN_GOAL_AND_PINCER.md](./archive/CAMPAIGN_GOAL_AND_PINCER.md) (Chinese) | Draft behind the goal of the war and the small pincer of 6.0 |
+| [archive/FOUR_RINGS.md](./archive/FOUR_RINGS.md) | How the four-ring capital was made and measured |
+| [archive/PERFORMANCE_3X_FEASIBILITY.md](./archive/PERFORMANCE_3X_FEASIBILITY.md) | Study: can 3x speed hold with 1,200 units |
+| [archive/ARCHITECTURE_6_LOG.md](./archive/ARCHITECTURE_6_LOG.md) (Chinese) | Analysis, steps and measurements behind the command structure of 6.0 |
 
-建议先读游戏策划案第 1—5 节，再读开发交接；实现战斗或经济时完整阅读数值文档。视觉方向已确认，具体色值、尺寸和投影仍是建议，后续 agent 不得混淆两者。
+Source comments, tests and the comments in `data/rules.json` still cite `V22_SPEC §n`, `V30_SPEC §n`,
+`AGENT_HANDOFF §n` and `docs/BALANCE_LAB.md`, `docs/STRATEGY_LAB.md`, `docs/CHALLENGE_LAB.md`; those files are
+now under `archive/`, as are `AI_DESIGN.md` and `COMMAND_V2.md`.
+
+## Media
+
+`media/` holds the images and clips used by the two READMEs.

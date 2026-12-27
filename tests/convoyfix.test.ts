@@ -29,14 +29,13 @@ function spot(w: World, clear: number, stockClear: number): V2 {
   throw new Error('no spot');
 }
 
-const front = (w: World): number => w.factions[0].fronts[0].id;
 const noMove = (): void => undefined;
 const quiet = (u: Unit): Unit => { u.lastFiredAt = -1e9; return u; };
 
 describe('3.0 convoy fix: tanks short of ammunition get resupplied', () => {
   it('a tank that cannot fire one shell starts rearming even above rearm_below', () => {
     const w = setup();
-    const t = quiet(w.spawnUnit(0, 'heavy_tank', spot(w, 300, 0), front(w)));
+    const t = quiet(w.spawnUnit(0, 'heavy_tank', spot(w, 300, 0)));
     // 3.0.2 (tank guns cost a tenth): give the test tank a dearer shell so one shot still exceeds rearm_below.
     const shell = L.rearm_below * 2;
     t.primary = { ...t.primary!, ammoCost: shell };
@@ -49,11 +48,11 @@ describe('3.0 convoy fix: tanks short of ammunition get resupplied', () => {
   it('a loaded truck on its way stops and hands over where it meets a unit short of ammunition', () => {
     const w = setup();
     const at = spot(w, 400, (L.truck_handover_radius_m ?? 80) + 320);
-    const truck = w.spawnUnit(0, 'supply_truck', at, front(w));
+    const truck = w.spawnUnit(0, 'supply_truck', at);
     truck.truckState = 'out';
     truck.cargo = 20;
     truck.truckDest = { x: at.x + 600, z: at.z };
-    const u = quiet(w.spawnUnit(0, 'infantry', { x: at.x + 30, z: at.z }, front(w)));
+    const u = quiet(w.spawnUnit(0, 'infantry', { x: at.x + 30, z: at.z }));
     u.ammo = 0.1;
     w.spatial.rebuild(w.aliveUnits);
     thinkConvoyTruck(w, truck);
@@ -63,11 +62,11 @@ describe('3.0 convoy fix: tanks short of ammunition get resupplied', () => {
   it('a threatened loaded truck falls back toward home and still hands over, instead of driving to the depot full', () => {
     const w = setup();
     const at = spot(w, 400, 0);
-    const truck = w.spawnUnit(0, 'supply_truck', at, front(w));
+    const truck = w.spawnUnit(0, 'supply_truck', at);
     truck.truckState = 'out';
     truck.cargo = 20;
     truck.truckDest = { ...at };
-    w.spawnUnit(1, 'infantry', { x: at.x + 60, z: at.z }, w.factions[1].fronts[0].id);
+    w.spawnUnit(1, 'infantry', { x: at.x + 60, z: at.z });
     w.spatial.rebuild(w.aliveUnits);
     const before = dist(at, w.hqPos(0));
     thinkConvoyTruck(w, truck);
@@ -79,9 +78,9 @@ describe('3.0 convoy fix: tanks short of ammunition get resupplied', () => {
     const w = setup();
     const at = spot(w, 500, 0);
     for (const p of w.places) p.stock = 0;
-    const u = quiet(w.spawnUnit(0, 'medium_tank', at, front(w)));
+    const u = quiet(w.spawnUnit(0, 'medium_tank', at));
     u.ammo = 0;
-    const truck = w.spawnUnit(0, 'supply_truck', { x: at.x, z: at.z + 450 }, front(w));
+    const truck = w.spawnUnit(0, 'supply_truck', { x: at.x, z: at.z + 450 });
     truck.truckState = 'out';
     truck.cargo = 20;
     w.spatial.rebuild(w.aliveUnits);

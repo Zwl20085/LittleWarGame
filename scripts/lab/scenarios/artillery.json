@@ -1,0 +1,7 @@
+[
+  {"id": "howitzers-v-rifle-open", "note": "4 howitzers shell 8 rifle squads in the open for 4 minutes", "range": 300, "gunsBack": 100, "a": {"units": {"howitzer": 4}, "posture": "hold"}, "b": {"units": {"infantry": 8}}},
+  {"id": "howitzers-v-rifle-trench", "note": "the same, dug in", "range": 300, "gunsBack": 100, "a": {"units": {"howitzer": 4}, "posture": "hold"}, "b": {"units": {"infantry": 8}, "cover": "trench"}},
+  {"id": "howitzers-v-tanks", "note": "4 howitzers shell 3 standing medium tanks", "range": 300, "gunsBack": 100, "a": {"units": {"howitzer": 4}, "posture": "hold"}, "b": {"units": {"medium_tank": 3}}},
+  {"id": "mortars-v-rifle-open", "note": "4 mortars shell 4 rifle squads in the open", "range": 160, "a": {"units": {"mortar": 4}, "posture": "hold"}, "b": {"units": {"infantry": 4}}},
+  {"id": "mortars-v-rifle-trench", "note": "the same, dug in", "range": 160, "a": {"units": {"mortar": 4}, "posture": "hold"}, "b": {"units": {"infantry": 4}, "cover": "trench"}}
+]

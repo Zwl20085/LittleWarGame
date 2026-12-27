@@ -6,7 +6,10 @@ import {
 } from './navPool';
 import { bankNode, GOAL_LATTICE } from './goalLattice';
 import { sameGround } from './reachSlots';
+import { ROUTE_TAIL_AB } from './routeTail';
 import { labelRegions, pruneIslandsIn, updateRegions } from './navRegions';
+import { FORD_RULES } from './riverProfile';
+import { slopeSpeedMul } from './slopeTable';
 import { Ground, type Terrain } from './terrain';
 import { clamp, dist2, type V2 } from './vec';
 
@@ -40,6 +43,8 @@ function settledMin(f: FlowField, nx: number, i0: number, i1: number, j0: number
 export interface NavClass {
   readonly vehicle: boolean;
   readonly maxSlopeDeg: number;
+  /** 6.0: a foot class that does not wade (a squad riding its trucks, the crew of a towed gun: riverProfile.wadesFords). */
+  readonly noFord?: boolean;
   /** 3.0 (transport.ts): speed multiplier per ground type; default the 2.2 table. */
   readonly mul?: (g: Ground) => number;
   /** 3.0: extra travel cost (×) of a ford cell (routes prefer bridges). */
@@ -64,7 +69,7 @@ export function marchBias(cls: NavClass): number {
 }
 
 const groundKey = (g: Ground): keyof typeof TERRAIN_MOVE =>
-  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Mud || g === Ground.Ford ? 'mud' : 'open';
+  g === Ground.Road ? 'road' : g === Ground.Forest ? 'forest' : g === Ground.Town ? 'town' : g === Ground.Ford ? 'ford' : g === Ground.Mud ? 'mud' : 'open';
 
 /** Movement multiplier from ground type (BALANCE_SPEC §7). */
 export function groundSpeedMul(g: Ground, vehicle: boolean): number {
@@ -74,8 +79,9 @@ export function groundSpeedMul(g: Ground, vehicle: boolean): number {
 /**
  * `partial`: the path stops at the horizon short of the goal (the mover must ask for the rest).
  * `bestEffort`: the goal is cut off on this grid; the path only gets as close as possible.
+ * `tail` (5.2): only the last leg, from the shared lattice goal on, is missing or best effort (routeTail.ts).
  */
-export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' | 'STALE' };
+export type PathResult = { ok: true; points: V2[]; partial: boolean; bestEffort?: true; tail?: true } | { ok: false; reason: 'UNREACHABLE' | 'OUT_OF_BOUNDS' | 'STALE' };
 
 /** Coarse navigation grid (8 m) per movement class; derived from the same Terrain as LOS. */
 export class NavGrid {
@@ -150,11 +156,12 @@ export class NavGrid {
     const k = j * this.nx + i;
     const g = base.ground[k] as Ground;
     this.walk[k] = 0;
-    if (g === Ground.Water) return 0;
+    // 6.0 (riverProfile.ts): a ford carries foot troops only; a vehicle needs a deck (a bridge, a pontoon: road cells).
+    if (g === Ground.Water || (g === Ground.Ford && (this.cls.vehicle || this.cls.noFord) && !FORD_RULES.vehiclesWade)) return 0;
     const slope = base.slope[k];
     if (slope > this.cls.maxSlopeDeg) return 0;
     const mul = this.cls.mul ? this.cls.mul(g) : groundSpeedMul(g, this.cls.vehicle);
-    const slopeMul = clamp(1 - 0.02 * slope, 0.45, 1);
+    const slopeMul = slopeSpeedMul(this.cls.vehicle, slope, this.cls.maxSlopeDeg);
     // Buildings: cells mostly inside one are walls; partly built-up cells are costly, so routes
     // follow the streets (the 2 m raster in movement does the exact collision).
     const built = base.built[k];
@@ -628,17 +635,20 @@ export class NavGrid {
     for (let k = 0; k < n; k++) pts[k] = { x: (cells[k] % nx) * this.cell, z: ((cells[k] / nx) | 0) * this.cell };
     // Last stretch from the shared lattice goal to the exact destination.
     const tail = pts[n - 1];
-    if (!partial && this.passable(dest) && dist2(tail, dest) > 1) {
+    // 5.2: a last leg that is missing or stops short leaves the route short of its goal: say so.
+    let short = !partial && !this.passable(dest);
+    if (!partial && !short && dist2(tail, dest) > 1) {
       if (this.lineClear(tail, dest)) pts.push({ ...dest });
       else {
         const local = this.findPath(tail, dest, 3000);
         if (local.ok) pts.push(...local.points);
+        short = !local.ok || local.partial;
       }
     }
     const out: V2[] = [];
     // Pull from the unit's real position, past its own cell centre (which may lie behind it).
     this.pull(start, pts.length > 1 ? pts.slice(1) : pts, 24, out);
-    return { ok: true, points: out, partial };
+    return short && ROUTE_TAIL_AB.on ? { ok: true, points: out, partial: true, bestEffort: true, tail: true } : { ok: true, points: out, partial };
   }
 
   /**

@@ -1,4 +1,5 @@
 import { extentAlong } from './buildings';
+import { arcOf, widthAtS } from './riverProfile';
 import { COUNTRYSIDE, type CountrysideRules } from './countrysideRules';
 import type { MapDef, SettlementKind } from './mapdef';
 import { ValueNoise } from './noise';
@@ -182,7 +183,8 @@ function stampSettlements(def: MapDef, r: Rasters, rules: CountrysideRules): voi
 
 function stampRivers(def: MapDef, r: Rasters): void {
   for (const rv of def.rivers) {
-    const half = rv.width / 2;
+    // 6.0: the river's own half width along its length (riverProfile.ts); without a profile, `width` throughout.
+    const arc = arcOf(rv.points);
     for (let s = 0; s < rv.points.length - 1; s++) {
       const a = rv.points[s];
       const b = rv.points[s + 1];
@@ -190,6 +192,7 @@ function stampRivers(def: MapDef, r: Rasters): void {
       for (let k = 0; k <= steps; k++) {
         const px = a.x + ((b.x - a.x) * k) / steps;
         const pz = a.z + ((b.z - a.z) * k) / steps;
+        const half = (rv.profile ? widthAtS(rv, arc[s] + ((arc[s + 1] - arc[s]) * k) / steps) : rv.width) / 2;
         const R = RIVER_CAP + half;
         for (let j = Math.max(0, Math.floor((pz - R) / S)); j <= Math.min(r.nz - 1, Math.ceil((pz + R) / S)); j++) {
           for (let i = Math.max(0, Math.floor((px - R) / S)); i <= Math.min(r.nx - 1, Math.ceil((px + R) / S)); i++) {
@@ -231,7 +234,7 @@ function sample(a: Float32Array, nx: number, nz: number, x: number, z: number): 
 function keepOut(t: RoadsideGround, rules: CountrysideRules): KeepOut {
   const c = rules.clear;
   const k = new KeepOut();
-  for (const b of t.bridges) k.add(b, c.bridgeM);
+  for (const b of t.bridges) k.add(b, Math.max(c.bridgeM, b.length / 2 + c.bridgeHeadM)); // (a long bridge's heads lie past the disc round its middle)
   for (const rv of t.def.rivers) for (const f of rv.fords) k.add(f, c.fordM);
   for (const f of t.def.features ?? []) if (f.kind === 'pass') k.add(f.pos, f.radius + c.passM);
   for (const s of t.def.stations ?? []) k.add(s.pos, c.stationM);
@@ -240,6 +243,8 @@ function keepOut(t: RoadsideGround, rules: CountrysideRules): KeepOut {
     for (const p of [city.hq, city.exit, city.truck, city.recon, ...city.vanguard, ...city.strongpoints.map((s) => s.pos)]) k.add(p, c.pointM);
   }
   for (const tw of t.def.towns) k.add(tw, tw.r + (tw.kind === 'capital' ? c.capitalGlacisM : c.settlementM));
+  // 6.0 (a small town with ring roads: the glacis lies before its ring; a big one's own reaches farther)
+  for (const city of t.def.cities) if (city.ring) k.add(city.hq, city.ring.outerM + c.ringGlacisM);
   return k;
 }
 

@@ -31,7 +31,8 @@ function unit(id: number, x: number, z: number): Unit {
 function world(units: Unit[]): World & { time: number; tick: number } {
   const byId = new Map(units.map((u) => [u.id, u]));
   return {
-    aliveUnits: units, units: byId, factions: [{ color: '#aa4444', alive: true }, { color: '#4444aa', alive: true }], visibleTo: [new Set(), new Set()],
+    aliveUnits: units, units: byId, factions: [{ color: '#aa4444', alive: true }, { color: '#4444aa', alive: true }], visibleTo: [new Set<number>(), new Set<number>()],
+    shown(this: unknown, f: number, u: Unit): boolean { return u.owner === f || (this as unknown as World).visibleTo[f].has(u.id); }, // (World.shown without a pact)
     tick: 0, time: 0, terrain: { groundAt: () => 0, heightAt: () => 0, buildingH: () => 0, bridges: [] }, unitAlive: (id: number) => byId.get(id) ?? null,
   } as unknown as World & { time: number; tick: number };
 }

@@ -31,16 +31,22 @@ float bNoise(vec3 x) {
  * Building tone, dirt and (damaged) soot, shared by modules and shells so the levels match:
  * a dirt band under the eaves (`eaveDist` metres below them), soot climbing from the openings on
  * damaged buildings, heavier on the side the last hit came from (`hit`: world angle atan2(dx, dz),
- * > 50 when unknown).
+ * > 50 when unknown). 6.0 grounding: damp, splashed dirt on the lowest metre of a wall, darkest at
+ * its foot (`baseDist` metres above the building's base; below -50: none, e.g. street props).
  */
 const WEATHER_GLSL = /* glsl */ `
-vec3 bWeather(vec3 col, vec3 world, vec3 wn, float lookW, float hit, float eaveDist) {
+vec3 bWeather(vec3 col, vec3 world, vec3 wn, float lookW, float hit, float eaveDist, float baseDist) {
   float st = floor(lookW + 1e-3);
   float seed = lookW - st;
   col *= 0.92 + 0.16 * seed;
   col *= 0.9 + 0.2 * bNoise(world * 0.06);
   float wall = 1.0 - smoothstep(0.15, 0.4, abs(wn.y));
-  col *= 1.0 - wall * 0.22 * (1.0 - smoothstep(0.0, 1.4, eaveDist)) * (0.6 + 0.4 * bNoise(world * vec3(1.5, 0.3, 1.5)));
+  float nw = bNoise(world * vec3(1.5, 0.3, 1.5));
+  col *= 1.0 - wall * 0.22 * (1.0 - smoothstep(0.0, 1.4, eaveDist)) * (0.6 + 0.4 * nw);
+  if (baseDist > -50.0) {
+    float foot = wall * (1.0 - smoothstep(0.05, 0.75 + 0.7 * nw, baseDist));
+    col = mix(col, col * vec3(0.6, 0.56, 0.5), foot * 0.7);
+  }
   if (st > 0.5) {
     float side = hit > 50.0 ? 1.0 : mix(0.45, 1.5, smoothstep(-0.3, 0.7, dot(wn.xz, vec2(sin(hit), cos(hit)))));
     float n = bNoise(world * vec3(0.3, 0.07, 0.3)) * 0.6 + bNoise(world * 0.9) * 0.4;
@@ -115,11 +121,15 @@ varying vec3 vWorldB;
 varying vec3 vWorldN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 // Variant sets: set A (1) only for aVar.x 0, set B (2) only for aVar.x 1; 2 shows neither.
-bool hideA = aSet > 0.5 && aSet < 1.5 && aVar.x > 0.5;
-bool hideB = aSet > 1.5 && abs(aVar.x - 1.0) > 0.5;
+// aVar.x = variant set + 8 x (wall height in quarter metres; 0: no wall foot, artLayers.ts moduleVar).
+float bVarSet = mod(aVar.x, 8.0);
+bool hideA = aSet > 0.5 && aSet < 1.5 && bVarSet > 0.5;
+bool hideB = aSet > 1.5 && abs(bVarSet - 1.0) > 0.5;
 if (hideA || hideB) transformed = vec3(0.0);
 vLook = aLook;
 vVar = aVar;
+// To the fragment: metres from the eaves down to the building's base (-1: unknown).
+vVar.x = aVar.x >= 8.0 ? floor(aVar.x / 8.0) * 0.25 : -1.0;
 // Window bays: 2 + x across the bay (artLayers addLickColumn); other modules read 0: no column.
 vLickX = aLick > 0.5 ? aLick - 2.0 : 9.0;
 vWorldB = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -139,11 +149,11 @@ if (bDitherOut(vVar.y)) discard;
 vec3 bMask = texture2D(roughnessMap, vRoughnessMapUv).rgb;
 vec3 tintR = vWorldN.y > 0.2 ? uRoof[int(vLook.y + 0.5)] : uWall[int(vLook.x + 0.5)];
 diffuseColor.rgb *= mix(vec3(1.0), tintR, bMask.r) * mix(vec3(1.0), uPaint[int(vLook.z + 0.5)], bMask.b);
-diffuseColor.rgb = bWeather(bGlass(diffuseColor.rgb, bMask.g, vWorldB), vWorldB, vWorldN, vLook.w, bHitSide(vVar.z), vVar.w - vWorldB.y);
+diffuseColor.rgb = bWeather(bGlass(diffuseColor.rgb, bMask.g, vWorldB), vWorldB, vWorldN, vLook.w, bHitSide(vVar.z), vVar.w - vWorldB.y, vVar.x < 0.0 ? -99.0 : vWorldB.y - (vVar.w - vVar.x));
 diffuseColor.rgb = bHitFx(diffuseColor.rgb, vWorldB, vWorldN, 1.0 - smoothstep(0.12, 0.22, bMask.g), vVar.z, vVar.w - vWorldB.y, vLickX);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;');
   };
-  m.customProgramCacheKey = () => (dither ? 'bmodule-8d' : 'bmodule-8');
+  m.customProgramCacheKey = () => (dither ? 'bmodule-9d' : 'bmodule-9');
   return m;
 }
 
@@ -218,7 +228,7 @@ vec3 bN = textureGrad(uNrm, bUv, bDx, bDy).xyz * 2.0 - 1.0;
 normal = normalize(mat3(normalize(vTv), normalize(vBv), normal) * bN);
 #endif`);
   };
-  m.customProgramCacheKey = () => (far ? 'bshell-far-8' : 'bshell-8');
+  m.customProgramCacheKey = () => (far ? 'bshell-far-9' : 'bshell-9');
   return m;
 }
 

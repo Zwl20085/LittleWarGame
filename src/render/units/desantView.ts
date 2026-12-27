@@ -146,7 +146,7 @@ export function drawDesant(h: ViewHost, v: UnitView, u: Unit, tank: UnitView | u
       const dx = x - t.x; const dz = z - t.z;
       return Math.abs(dx * ch + dz * sh) <= hl && Math.abs(-dx * sh + dz * ch) <= hw;
     };
-    h.art.killSoldier(art, v.id, v.members, _p[0], h.ground(_p[0], _p[2]), _p[2], t.heading + spotFace(v.members), SOLDIER_SCALE, v.color, UnitArt.variant(art, v.members, v.spec.gunner !== null, v.spec.soldier), seed, underHull);
+    h.art.killSoldier(art, v.id, v.members, _p[0], h.ground(_p[0], _p[2]), _p[2], t.heading + spotFace(v.members), SOLDIER_SCALE, v.color, UnitArt.variant(art, v.members, v.spec.gunner !== null, v.spec.soldier, u.launcher), seed, underHull);
   }
   const n = Math.min(RIDERS, v.members);
   if (draw && art && h.art) {
@@ -166,7 +166,7 @@ export function drawDesant(h: ViewHost, v: UnitView, u: Unit, tank: UnitView | u
     if (!draw || k >= n) continue;
     const face = t.heading + spotFace(k);
     if (art && h.art) {
-      h.art.drawSoldier(art, v.id, n, k, _p[0], _p[1], _p[2], Math.cos(face), Math.sin(face), 'kneel', 0, false, UnitArt.variant(art, k, v.spec.gunner !== null, v.spec.soldier), v.color, rs, u.vseed);
+      h.art.drawSoldier(art, v.id, n, k, _p[0], _p[1], _p[2], Math.cos(face), Math.sin(face), 'kneel', 0, false, UnitArt.variant(art, k, v.spec.gunner !== null, v.spec.soldier, u.launcher), v.color, rs, u.vseed);
     } else if (kneelB) {
       const at = kneelB.next(v.color, 0);
       writeYZcs(kneelB.matrices, at, _p[0], _p[1], _p[2], Math.cos(face), -Math.sin(face), 0, SOLDIER_SCALE);

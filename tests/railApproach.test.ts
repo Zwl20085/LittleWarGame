@@ -27,31 +27,28 @@ const JUNCTION_WINDOW_M = 60 + 24 + 30;
 const APPROACH_GAP_M = 12;
 
 /**
- * Decks that miss the turn limit, with the reason (railgen logs each; no chord could be laid even
- * with the crossing moved up to 150 m along the river, so the routed approach stays):
- * - 6/4/medium: the river runs 71 m from the west map edge here; every chord leaves the map.
- * - 2/4/large: the deck is straight, but its junction (within 30 m past the chord) turns 10.3 deg per
- *   3 m: the re-routed piece from station a to the chord is 260 m long and must turn back toward
- *   the river, more than the faired curve can spread over that length.
+ * Decks that miss the turn limit (railgen logs each), as measured on the maps with four ring roads round each capital. The rivers go
+ * round the larger capitals, so more lines cross them: 82 rail decks on these 18 maps, 40 before. railApproach.ts now tries the next chords when the
+ * line as laid turns hard, and keeps the one that turns least. Before: 4 of 40 decks over the limit, up to 91 deg (a line
+ * that left a bank-side station and crossed twice: gone); now these, the hardest 26 deg. They are junctions
+ * or crossings at stations that stand on the bank, where no chord fits between the station and the water. (Line 10 of 2/4/large goes through a town's
+ * edge to its bridge since a chord may: 0.7 deg over, and no more a third deck where it skimmed the bank.)
  */
 const KNOWN_TURN: Record<string, readonly string[]> = {
-  '6/4/medium': ['deck 18 line 6 at (71, 2784): 29.5 deg', 'deck 19 line 7 at (71, 2784): 29.5 deg'],
-  '2/4/large': ['deck 27 line 1 at (882, 1220): 10.3 deg'],
+  '8/4/medium': ['deck 10 line 2 at (1739, 390): 25.6 deg'],
+  '1/2/medium': ['deck 10 line 2 at (2634, 1578): 9.7 deg', 'deck 11 line 3 at (2634, 1578): 9.7 deg'],
+  '2/4/large': ['deck 33 line 10 at (1470, 4069): 6.7 deg', 'deck 35 line 12 at (1683, 1836): 15.2 deg'],
 };
+/** Lines whose number of rail decks changes: none since 6.0 (5.x: line 1 of 2/4/large, for a house in the channel). */
+const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {};
+/** Rail decks whose approach runs alongside a road approach closer than APPROACH_GAP_M: none since 6.0 (5.x: 12/4/medium deck 16, see railRoadBridges). */
+const KNOWN_GAP: Record<string, readonly string[]> = {};
 /**
- * Lines whose number of rail decks changes, with the reason: 2/4/large line 1 crosses 8 m upstream
- * along a chord from its river-side station; a building of that town stands in the channel there
- * and splits the water run into a 72 m and an 18 m deck (railgen sees rivers, not buildings).
+ * Lines the rule re-laid although every deck met this test's limit as routed: the rule measures the turn over its
+ * whole chord (deck + 60 m window + 24 m margin each side), this test within 60 m of the deck ends the sim finds.
+ * 6/4/medium line 4: with the 45 m deck the chord reaches a bend this test's window does not.
  */
-const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {
-  '2/4/large': { 1: [1, 2] },
-};
-/** Rail decks whose approach runs alongside a road approach closer than APPROACH_GAP_M. */
-const KNOWN_GAP: Record<string, readonly string[]> = {
-  // The known seed-12 case (railRoadBridges KNOWN_CLOSE): the line ends at its station 5 m from the
-  // water, its short deck 12 m from the town's road bridge. Unchanged by the straight approaches.
-  '12/4/medium': ['deck 16: 12.0 m'],
-};
+const KNOWN_RELAID: Record<string, readonly number[]> = { '6/4/medium': [4] };
 
 const cum = (pts: readonly { x: number; z: number }[]): number[] => {
   const s = [0];
@@ -198,7 +195,7 @@ describe('rail lines approach river crossings straight', () => {
       // Lines whose decks already met the limit are left as routed.
       const sharpOld = new Set(sharpDecks(was).map((d) => Number(/line (\d+)/.exec(d)![1])));
       rails.forEach((l, i) => {
-        if (!sharpOld.has(i)) expect(JSON.stringify(l.pts)).toBe(JSON.stringify(old[i].pts));
+        if (!sharpOld.has(i) && !(KNOWN_RELAID[key] ?? []).includes(i)) expect(JSON.stringify(l.pts)).toBe(JSON.stringify(old[i].pts));
       });
       // Same number of rail decks on every line.
       const decks = (x: Built, i: number): number => x.sites.filter((s) => s.kind === 'rail' && s.line === i).length;

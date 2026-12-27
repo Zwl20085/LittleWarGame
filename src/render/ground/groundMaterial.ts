@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RoadTexture } from '../roadField';
 import { FRAG_OVERLAY, FRAG_PARS, FRAG_PRELUDE, FRAG_TOWN, VERT_MAIN, VERT_PARS, terrainMaterial, type TerrainUniforms } from '../terrainMaterial';
 import { fieldLayer } from './groundLayers';
+import { GROUND_FINE_FADE } from './groundTiers';
 import { GROUND_FRAG_MAIN, GROUND_FRAG_PARS, groundFragMain, GROUND_FRAG_SCAR, GROUND_NORMAL, GROUND_ROUGHNESS, GROUND_VERT_MAIN, GROUND_VERT_PARS, LAMBERT_GLOSS } from './groundShader';
 import type { GroundTextureUniforms } from './groundTextures';
 import type { ScarUniforms } from './scarMap';
@@ -125,7 +126,7 @@ const EMPTY_HOOKS = { early: 'float sAmt = 0.0, sRim = 0.0, sRut = 0.0;\n', near
 export function groundMaterial(i: GroundMaterialInputs): GroundMaterial {
   const base = terrainMaterial(i.overlay, i.width, i.depth, i.road, i.overlayRes);
   const material = base.material;
-  const extra = { ...i.textures, ...i.scar, ...i.plan, ...i.snow, ...SHORE_UNIFORMS, uFieldLayer: { value: [0, 1, 2, 3, 4, 5].map(fieldLayer) } };
+  const extra = { ...i.textures, ...i.scar, ...i.plan, ...i.snow, ...SHORE_UNIFORMS, uFineFade: GROUND_FINE_FADE, uFieldLayer: { value: [0, 1, 2, 3, 4, 5].map(fieldLayer) } };
   const winter = i.winter === true;
   let snowOn = winter;
   let variant: SnowVariant = 'full';

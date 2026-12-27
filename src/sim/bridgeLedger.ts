@@ -24,7 +24,7 @@ export const BRIDGE_DAMAGE = {
   /** Bursts this far beside the deck still count (m; buildings use 2.5). */
   deckPadM: 2.5,
   /** Burst radius of the collapse explosion: base + share of the span, capped (m). */
-  collapseRadius: { base: 8, perM: 0.25, max: 20 },
+  collapseRadius: { base: 8, perM: 0.25, max: 20, blownMax: 9 },
   /** Wear and repair progress are sent as 0..255. */
   wearScale: 255,
 } as const;
@@ -37,6 +37,14 @@ export interface BridgeView {
   readonly wear: Uint8Array;
   /** Repair progress 0..255 while state is 3 (else 0). */
   readonly repair: Uint8Array;
+  /**
+   * 6.0 demolition (demolition.ts): charges on the span, 0 = none, 1..254 = being laid, 255 = ready; whose they are
+   * (-1 = nobody's); the wreck left in the river, 0..255 (cleared before the rebuild); 1 = the span fell to charges.
+   */
+  readonly charge: Uint8Array;
+  readonly chargeOwner: Int8Array;
+  readonly wreck: Uint8Array;
+  readonly blown: Uint8Array;
   /** Bumped on every change (poll and redraw when it differs). */
   version: number;
   /** Bumped whenever a crossing's terrain is cut or restored on this world (terrain / nav changed). */
@@ -51,6 +59,8 @@ export interface Ledger extends BridgeView {
   readonly destroyedAt: Float64Array;
   /** 1 while this world's terrain has the crossing cut (bridgeCut.ts). */
   readonly cut: Uint8Array;
+  /** 6.0: engineer seconds of wreck clearing left per site (demolition.ts; `wreck` is its 0..255 view). */
+  readonly wreckS: Float64Array;
   /** Bounding radius per site, for the quick reject. */
   readonly reach: Float64Array;
   /** Rail sites per rail line id. */
@@ -83,7 +93,8 @@ export function ledger(world: World): Ledger {
     }
     l = {
       sites, state: new Uint8Array(n), wear: new Uint8Array(n), repair: new Uint8Array(n), damage: new Float64Array(n),
-      destroyedAt: new Float64Array(n).fill(-Infinity), cut: new Uint8Array(n), reach, railByLine,
+      charge: new Uint8Array(n), chargeOwner: new Int8Array(n).fill(-1), wreck: new Uint8Array(n), blown: new Uint8Array(n),
+      destroyedAt: new Float64Array(n).fill(-Infinity), cut: new Uint8Array(n), wreckS: new Float64Array(n), reach, railByLine,
       version: 0, cutVersion: 0, pushed: 0, killed: 0, destroyedCount: 0, repairedCount: 0,
     };
     ledgers.set(world, l);

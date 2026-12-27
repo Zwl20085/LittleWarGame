@@ -1,6 +1,7 @@
+import { freeForWorks } from './worksHold';
 import { refund, trySpend } from './economy';
 import { moveTo, stop } from './movement';
-import { availableM } from './production';
+import { freeM, freeP } from './purse';
 import { addLine, railRules, stationOwner } from './rail';
 import { armyScale } from './settlements';
 import { jobOf } from './structures';
@@ -85,7 +86,7 @@ function newJob(world: World, owner: number, kind: TransportJobKind, a: V2, b: V
 
 function pay(world: World, f: number, p: number, m: number): boolean {
   const fac = world.factions[f];
-  return availableM(world, fac) >= m && fac.p >= p && trySpend(fac, p, m).ok;
+  return freeM(fac) >= m && freeP(fac) >= p && trySpend(fac, p, m).ok;
 }
 
 /** Engineers lay a road a → b (cost and time by length, rules transport.road_job). */
@@ -279,7 +280,7 @@ function assignWorkers(world: World): void {
     for (const u of world.aliveUnits) {
       if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
       // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
-      if (jobOf(world, u) !== null) continue;
+      if (jobOf(u) !== null || !freeForWorks(u)) continue;
       const d = dist(u.pos, at);
       if (d < bd) { bd = d; best = u; }
     }
@@ -344,7 +345,7 @@ export function freeEngineer(world: World, f: number): boolean {
   if (!st) return false;
   const busy = new Set(st.jobs.map((j) => j.worker));
   for (const u of world.aliveUnits) {
-    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(world, u) === null) return true;
+    if (u.owner === f && u.hp > 0 && u.def.id === 'engineer' && !u.manual && !u.rail && !busy.has(u.id) && jobOf(u) === null) return true;
   }
   return false;
 }
@@ -387,7 +388,7 @@ function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): 
     if (world.time < (failed.get(key) ?? -Infinity)) continue;
     // Keep a reserve: the road is paid from what is left after a few of its own cost.
     const cost = (road.cost_m_k_per_100m * armyScale(world) * dist(want.from, want.to)) / 100;
-    if (availableM(world, f) < cost * ROAD_RESERVE) { short = true; continue; }
+    if (freeM(f) < cost * ROAD_RESERVE) { short = true; continue; }
     const res = startRoadJob(world, f.id, want.from, want.to);
     if (res.ok) return 'eng.why.road';
     failed.set(key, world.time + LINK_RETRY_S);

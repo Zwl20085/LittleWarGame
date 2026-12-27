@@ -42,7 +42,7 @@ function openSpot(w: World): V2 {
 }
 
 function put(w: World, owner: number, id: string, p: V2): Unit {
-  const u = w.spawnUnit(owner, id, p, 0);
+  const u = w.spawnUnit(owner, id, p);
   u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z;
   u.y = w.terrain.heightAt(p.x, p.z);
   u.cover = 0;

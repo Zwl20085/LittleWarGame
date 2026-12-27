@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { riverAt } from '../sim/riverProfile';
 import type { V2 } from '../sim/vec';
 import type { GameContext } from './context';
 import { h } from './dom';
@@ -93,14 +94,17 @@ export class TerrainTip {
     const p = this.ctx.renderer.groundAt(ndc);
     if (!p || !this.ctx.match.world.terrain.inBounds(p.x, p.z)) return;
     const i = this.info(p);
-    const going = i.ground === 5 ? t('terr.impassable') : i.ground === 1 ? t('terr.fast') : i.ground === 4 || i.ground === 6 || i.ground === 2 ? t('terr.slow') : '';
+    // 6.0 (sim riverProfile.ts): the two classes of river water, and how wide the river is here.
+    const going = i.ground === 5 ? t('terr.deep') : i.ground === 6 ? t('terr.ford') : i.ground === 1 ? t('terr.fast') : i.ground === 4 || i.ground === 2 ? t('terr.slow') : '';
+    const river = i.ground === 5 || i.ground === 6 ? riverAt(this.ctx.match.world.map, p, 12) : null;
     this.el.innerHTML = '';
     const parts: (HTMLElement | null)[] = [
       h('div', { class: 'tt-head' }, h('span', { class: `swatch g${i.ground}` }), h('b', {}, t(`ground.${i.ground}`)), going ? h('span', { class: `going ${i.ground === 5 ? 'bad' : ''}` }, going) : null),
       h('div', { class: 'tt-grid' },
         h('span', {}, t('terr.height')), h('b', { class: 'num' }, `${Math.round(i.height)} m`),
         h('span', {}, t('terr.slope')), h('b', { class: 'num' }, `${Math.round(i.slopeDeg)}°`),
-        h('span', {}, t('terr.cover')), h('b', {}, t(`cover.${Math.max(0, Math.min(3, Math.round(i.cover)))}`))),
+        h('span', {}, t('terr.cover')), h('b', {}, t(`cover.${Math.max(0, Math.min(3, Math.round(i.cover)))}`)),
+        ...(river ? [h('span', {}, t('terr.riverWidth')), h('b', { class: 'num' }, `${Math.round(river.width)} m`)] : [])),
       i.feature ? h('div', { class: 'tt-feat' }, `${t('terr.near')} · ${i.feature.name}${lang() === 'zh' ? '（' : ' ('}${t(`feat.${i.feature.kind}`)}${lang() === 'zh' ? '）' : ')'}${i.feature.dist > 0 ? ` · ${i.feature.dist} m` : ''}`) : null,
     ];
     this.el.append(...parts.filter((x): x is HTMLElement => x !== null));

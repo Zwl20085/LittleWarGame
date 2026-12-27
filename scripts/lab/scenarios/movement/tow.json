@@ -1,0 +1,6 @@
+[
+  {"id": "tow-move", "note": "6.0 stage E step 2: six anti-tank guns move 1,200 m along a road (limbered behind their trucks; --ab TOW_AB=off: by hand)", "map": "junction", "durationS": 900, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"at_gun": 6}, "from": {"x": -600, "z": 0}, "to": {"x": 600, "z": 0}}]},
+  {"id": "tow-howitzers", "note": "6.0 stage E step 2: four howitzers and four anti-tank guns move 900 m, the last 150 m off the road", "map": "junction", "durationS": 900, "expect": {"arrived": [1, 1], "lost": [0, 0]},
+   "groups": [{"units": {"howitzer": 4, "at_gun": 4}, "from": {"x": -500, "z": 0}, "to": {"x": 400, "z": 150}}]}
+]

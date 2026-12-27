@@ -187,16 +187,27 @@ if (gScar.b + gScar.a > 0.004) {
 }
 float close = 1.0 - smoothstep(0.08, 0.25, mpp);
 if (rd < 12.0) {
-  wRoad += onRoad * cover; cover *= 1.0 - onRoad;
+  // 6.0: close in the road edge is a soft, ragged 0.5-1.5 m transition (the height blend breaks it
+  // into grass and dirt), a faint grass strip grows down the middle, and the wheel ruts wander and
+  // come and go along the road. Faded in from ~2.5 to ~6 px/m; the overview keeps the crisp band.
+  float roadK = 1.0 - smoothstep(0.16, 0.4, mpp);
+  float rEdge = 3.75 + edgeN + (nB - 0.5) * 0.8 * roadK;
+  float rSoft = max(rdAa, (0.25 + 0.5 * nA) * roadK);
+  float roadW = mix(onRoad, 1.0 - smoothstep(rEdge - rSoft, rEdge + rSoft, rd), roadK);
+  float rAlong = rnoise(wp * 0.083 + 11.7);
+  float strip = (1.0 - smoothstep(0.35, 1.25, rd + (nB - 0.5) * 0.9)) * smoothstep(0.3, 0.6, rAlong) * 0.5 * roadK;
+  roadW *= 1.0 - strip;
+  wRoad += roadW * cover; cover *= 1.0 - roadW;
   float det = sdx.x * sdy.y - sdx.y * sdy.x;
   vec2 gd = abs(det) > 1e-9 ? vec2(sdy.y * rdx - sdx.y * rdy, -sdy.x * rdx + sdx.x * rdy) / det : vec2(0.0);
   vec2 nd = gd / max(1e-4, length(gd));
-  // Two worn wheel ruts on the carriageway, a shallow ditch beyond the verge (slopes, close only).
-  float e = rd - 2.3;
-  float drut = 0.09 * 2.0 * e / 0.16 * exp(-e * e / 0.16);
+  // Two worn wheel ruts on the carriageway (slopes, close only).
+  float e = rd - 2.3 - (nA - 0.5) * 0.55;
+  float rutK = 0.3 + 1.1 * smoothstep(0.2, 0.75, 1.0 - rAlong * 0.6 - nB * 0.4);
+  float drut = 0.09 * 2.0 * e / 0.16 * exp(-e * e / 0.16) * rutK;
   // Ruts only: the old roadside ditch (a dark line ~6 m out) read as a drawn outline.
-  extraGrad += nd * drut * onRoad * close;
-  extraDark *= 1.0 - 0.18 * exp(-e * e / 0.2) * onRoad * close;
+  extraGrad += nd * drut * roadW * close;
+  extraDark *= 1.0 - 0.18 * rutK * exp(-e * e / 0.2) * roadW * close;
 }
 // Static pair: ground type against base ground, sharpened per pixel around the baked balance.
 int pair = int(planN.r * 255.0 + 0.5);

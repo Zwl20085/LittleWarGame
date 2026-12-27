@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { ORDER_COLOR } from '../render/orderLines';
-import { nearestFront } from '../sim/fronts';
+import { bridgeSites } from '../sim/bridgeSites';
 import { stationOwner } from '../sim/rail';
 import type { DirectiveKind, Unit } from '../sim/types';
 import type { V2 } from '../sim/vec';
 import type { GameContext } from './context';
-import { DIRECTIVE_TONE } from './fronts';
+import { DIRECTIVE_TONE } from './hqPanel';
 import type { Hud } from './hud';
 import { t } from './i18n';
 import { TerrainTip } from './terrainTip';
 
-/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Tab/Space/1-8 are taken). */
+/** 2.2 directive hotkeys (A/H/R/G/F/U/Q/E/W/S/D/I/K/O/Y/J/Tab/Space/1-8 are taken; J = battle report, ui/hud.ts; 6.0: L = draw a defence line, T = draw an attack arrow, M = barrage, ui/drawTools.ts; N, P = ui/engineering.ts). */
 export const DIRECTIVE_KEYS: Record<string, DirectiveKind> = { z: 'offensive', x: 'advance', c: 'defend', v: 'fortify', b: 'contract' };
 
 /** Mouse/keyboard → camera moves and CommandBus commands. Never mutates the sim directly. */
@@ -24,6 +24,8 @@ export class InputController {
   private readonly terrainTip: TerrainTip;
   /** Directive place being picked: mousedown point (screen + ground); drag = line (fortify). */
   private orderDrag: { x: number; y: number; a: V2 } | null = null;
+  /** 6.0 drawn orders: the left button went down on the map with a drawing tool up. */
+  private drawDrag = false;
   /** 3.0 engineering pick: the press point of a map click / drag. */
   private engDrag: { x: number; y: number; p: V2 } | null = null;
   private previewOn = false;
@@ -85,6 +87,15 @@ export class InputController {
         else this.ctx.toast(t('fail.noGround'), 'warn');
         return;
       }
+      if (this.ctx.mode.kind === 'draw') {
+        // 6.0 drawn orders: a press starts a vertex or a freehand stroke (ui/drawTools.ts).
+        const p = this.ctx.renderer.groundAt(this.ndc(e));
+        if (p) {
+          this.hud.draw.press(p, e.clientX, e.clientY);
+          this.drawDrag = true;
+        } else this.ctx.toast(t('fail.noGround'), 'warn');
+        return;
+      }
       if (this.ctx.mode.kind !== 'normal') {
         this.modeClick(e);
         return;
@@ -104,6 +115,10 @@ export class InputController {
       this.ctx.renderer.orderMarker(p, '#d8b45a');
       if (e.shiftKey) this.ctx.mode = { kind: 'placeZone' };
       return;
+    }
+    if (m.kind === 'groupTask') {
+      this.ctx.issue({ type: 'groupTask', groupId: m.groupId, task: m.task, pos: p });
+      this.ctx.renderer.orderMarker(p, m.task === 'attack' ? '#e08050' : '#7fb0d8');
     }
     if (m.kind === 'attackMove') {
       const ids = [...this.ctx.renderer.units.selected];
@@ -132,13 +147,13 @@ export class InputController {
       this.ctx.toast(t('fail.noGround'), 'warn');
       return;
     }
-    const force = this.hud.fronts.forceFlag();
+    const force = this.hud.hq.forceFlag();
     if (b) this.ctx.issue({ type: 'setDirective', kind: m.directive, line: { a: drag.a, b }, ...force });
     else this.ctx.issue({ type: 'setDirective', kind: m.directive, axis: drag.a, ...force });
     const col = ORDER_COLOR[DIRECTIVE_TONE[m.directive]];
     this.ctx.renderer.orderMarker(drag.a, col);
     if (b) this.ctx.renderer.orderMarker(b, col);
-    this.hud.fronts.placed(m.directive, b ? { x: (drag.a.x + b.x) / 2, z: (drag.a.z + b.z) / 2 } : drag.a, !!b);
+    this.hud.hq.placed(m.directive, b ? { x: (drag.a.x + b.x) / 2, z: (drag.a.z + b.z) / 2 } : drag.a, !!b);
     if (!e.shiftKey) this.ctx.mode = { kind: 'normal' };
     this.clearPreview();
   }
@@ -150,10 +165,9 @@ export class InputController {
     const w = this.ctx.match.world;
     const f = w.factions[this.ctx.playerId];
     if (!f) return;
-    const s = nearestFront(f, b ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : a);
-    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: s?.front ?? null, home: w.hqPos(f.id), color: f.color });
+    // (the plan decides who takes the place: the ghost starts at the capital)
+    this.ctx.renderer.orderLines.setPreview({ kind: DIRECTIVE_TONE[m.directive], a, b: m.directive === 'fortify' ? b : null, from: null, home: w.hqPos(f.id), color: f.color });
     this.previewOn = true;
-    this.hud.fronts.previewTarget = s?.id ?? null;
   }
 
   private clearPreview(): void {
@@ -161,7 +175,6 @@ export class InputController {
     if (!this.previewOn) return;
     this.previewOn = false;
     this.ctx.renderer.orderLines.setPreview(null);
-    this.hud.fronts.previewTarget = null;
   }
 
   /**
@@ -191,6 +204,29 @@ export class InputController {
       }
       return;
     }
+    if (m.tool === 'pontoon') {
+      // 6.0 stage C: a pontoon across the river at the click (the selected engineers first).
+      this.ctx.issue({ type: 'buildPontoon', pos: drag.p, unitIds: this.selectedEngineers() });
+      this.ctx.renderer.orderMarker(drag.p, '#d9c27a');
+      if (!e.shiftKey) this.ctx.mode = { kind: 'normal' };
+      return;
+    }
+    if (m.tool === 'demolish') {
+      let best = -1;
+      let bd = Infinity;
+      for (const s of bridgeSites(w.terrain)) {
+        const d = Math.hypot(s.x - drag.p.x, s.z - drag.p.z);
+        if (d <= s.length / 2 + 25 && d < bd) { bd = d; best = s.id; }
+      }
+      if (best < 0) {
+        this.ctx.toast(t('eng.noBridgeHere'), 'warn');
+        return;
+      }
+      this.ctx.issue({ type: 'prepareDemolition', site: best, unitIds: this.selectedEngineers(), blow: e.shiftKey });
+      this.ctx.renderer.orderMarker(drag.p, '#e0563a');
+      this.ctx.mode = { kind: 'normal' };
+      return;
+    }
     const st = w.transport;
     if (!st) return;
     if (m.station === null) {
@@ -213,7 +249,23 @@ export class InputController {
     this.ctx.mode = { kind: 'normal' };
   }
 
+  /** The player's selected engineers (ids). */
+  private selectedEngineers(): number[] {
+    const w = this.ctx.match.world;
+    const out: number[] = [];
+    for (const id of this.ctx.renderer.units.selected) {
+      const u = w.unitAlive(id);
+      if (u && u.owner === this.ctx.playerId && u.def.id === 'engineer') out.push(id);
+    }
+    return out;
+  }
+
   private rightClick(e: MouseEvent): void {
+    if (this.ctx.mode.kind === 'draw') {
+      this.drawDrag = false;
+      this.hud.draw.rightClick();
+      return;
+    }
     if (this.ctx.mode.kind !== 'normal') {
       this.ctx.mode = { kind: 'normal' };
       this.clearPreview();
@@ -231,6 +283,12 @@ export class InputController {
     }
     const p = this.ctx.renderer.groundAt(ndc);
     if (!p) return;
+    if (e.altKey) {
+      // Stage E: hold here and face that way.
+      this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: 'face', pos: p });
+      this.ctx.renderer.orderMarker(p, '#d9a640');
+      return;
+    }
     this.ctx.issue({ type: 'unitOrder', unitIds: ids, order: e.ctrlKey ? 'moveHold' : 'move', pos: p, queue: e.shiftKey });
     this.ctx.renderer.orderMarker(p, '#9fd08a');
   }
@@ -243,6 +301,10 @@ export class InputController {
       this.panDrag = { x: e.clientX, y: e.clientY };
       const k = 1 / this.ctx.renderer.rig.zoom;
       this.ctx.renderer.rig.pan(-dx * k * 0.5, dy * k * 0.7);
+      return;
+    }
+    if (this.ctx.mode.kind === 'draw') {
+      if (this.drawDrag || e.target === this.canvas) this.hud.draw.move(this.ctx.renderer.groundAt(this.lastPointer), e.clientX, e.clientY, e.shiftKey);
       return;
     }
     if (this.ctx.mode.kind === 'directive' && (this.orderDrag || e.target === this.canvas)) {
@@ -273,6 +335,11 @@ export class InputController {
       this.panDrag = null;
       return;
     }
+    if (e.button === 0 && this.drawDrag) {
+      this.drawDrag = false;
+      this.hud.draw.release(this.ctx.renderer.groundAt(this.ndc(e)), e.shiftKey);
+      return;
+    }
     if (e.button === 0 && this.engDrag) {
       this.finishEngineer(e);
       return;
@@ -301,7 +368,11 @@ export class InputController {
     // 2.2 (logistics): a click on empty ground opens the town panel of the place under it (or closes it).
     // 3.0: an economic zone under the click opens its panel instead.
     const ground = u ? null : this.ctx.renderer.groundAt(this.ndc(e));
-    if (this.hud.zone.pickAt(ground)) this.hud.town.pickAt(null);
+    // 6.0: a drawn defence line or attack arrow under the click is selected (Delete cancels it).
+    if (this.hud.draw.pickAt(ground)) {
+      this.hud.zone.pickAt(null);
+      this.hud.town.pickAt(null);
+    } else if (this.hud.zone.pickAt(ground)) this.hud.town.pickAt(null);
     else this.hud.town.pickAt(ground);
     if (!u) return;
     if (this.mine(u)) {
@@ -369,10 +440,21 @@ export class InputController {
         // 3.0 Upgrades panel.
         if (!this.ctx.spectator) this.hud.upgrades.toggle();
         break;
+      case 'p':
+        // 6.0 stage C: the pontoon tool; N: bridge demolition (ui/engineering.ts).
+        if (!this.ctx.spectator) this.hud.engineering.pickTool('pontoon');
+        break;
+      case 'n':
+        if (!this.ctx.spectator) this.hud.engineering.pickTool('demolish');
+        break;
+      case 'j':
+        // 6.0 live battle report (spectators too).
+        this.hud.report.toggle();
+        break;
       case 'z': case 'x': case 'c': case 'v': case 'b':
         if (!this.ctx.spectator) {
           this.clearPreview();
-          this.hud.fronts.pickDirective(DIRECTIVE_KEYS[k]);
+          this.hud.hq.pickDirective(DIRECTIVE_KEYS[k]);
         }
         break;
       case 'escape':
@@ -384,9 +466,8 @@ export class InputController {
         else this.onEscape?.();
         break;
       case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': {
-        const fr = this.ctx.match.world.factions[this.ctx.playerId]?.fronts[Number(k) - 1];
-        if (!this.ctx.spectator && fr) this.hud.fronts.toggle(fr.id);
-        break;
+        // (6.0 battle groups: the keys count along the groups list, in the place of the fronts)
+        if (!this.ctx.spectator) this.hud.groups.selectNth(Number(k) - 1); break;
       }
       default:
         break;

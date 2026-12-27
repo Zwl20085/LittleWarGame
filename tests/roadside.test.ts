@@ -9,7 +9,9 @@ import { capacityOf, housedIn, noteShellBurst, SHELTER, shelterSpot } from '../s
 import { isCollapsed, noteBuildingHit } from '../src/sim/buildings';
 import { coverAgainst, resolveBlast } from '../src/sim/damage';
 import type { Unit } from '../src/sim/types';
-import { dist, type V2 } from '../src/sim/vec';
+import { dist, headingTo, type V2 } from '../src/sim/vec';
+import { tick, type Field } from './fixtures/firefight';
+import { freshMaps } from './mapCache/store';
 
 /** Footprint sample points (2 m grid incl. the edges), same rotation convention as the raster. */
 function footprint(b: Building): V2[] {
@@ -23,16 +25,16 @@ function footprint(b: Building): V2[] {
 }
 
 describe('roadside buildings (2.2 §12)', () => {
-  const def = generateMap({ seed: 21, factions: 2, size: 'medium' });
+  const def = generateMap({ seed: 23, factions: 2, size: 'medium' });
   const t = new Terrain(def);
   // The 2.2 roadside farms only (5.1 countryside buildings have their own test: countryside.test.ts).
   const rs = t.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b));
 
   it('are generated deterministically from the map seed', () => {
-    const again = new Terrain(generateMap({ seed: 21, factions: 2, size: 'medium' }));
+    const again = freshMaps(() => new Terrain(generateMap({ seed: 23, factions: 2, size: 'medium' })));
     expect(JSON.stringify(again.buildings.filter((b) => isRoadside(def, b) && !ruralSite(b)))).toBe(JSON.stringify(rs));
     expect(rs.length).toBeGreaterThan(15);
-    // Farmhouses / inns, barns / sheds and chapels.
+    // Farmhouses / inns, barns / sheds and chapels (a chapel is 8 % of the sites: seed 23 has one on the 6.0 map, seed 21 had on 5.x).
     expect(new Set(rs.map((b) => b.kind)).size).toBe(3);
   }, 120000);
 
@@ -68,6 +70,7 @@ describe('shelled squads take cover in buildings', () => {
   const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
   const w = m.world;
   const t = w.terrain;
+  const field = { world: w } as Field;
   const place = (u: Unit, p: V2): Unit => {
     u.pos.x = p.x; u.pos.z = p.z; u.prev.x = p.x; u.prev.z = p.z;
     u.y = t.heightAt(p.x, p.z);
@@ -77,50 +80,53 @@ describe('shelled squads take cover in buildings', () => {
 
   it('goes into a building on the first close burst, is inside it (all-round cover, blast cut), and resumes when the shelling stops', () => {
     // A roadside building with open ground 40 m off one side and the bursts 75 m off that side.
-    let pick: { p: V2; from: V2 } | null = null;
-    const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 }, w.factions[0].fronts[0].id);
+    // (Its own post is not beside that building: a goal less than 25 m from the one a unit walks to waits for its next plan, movement.moveTo.)
+    let pick: { p: V2; from: V2; sq: Unit; got: NonNullable<ReturnType<typeof shelterSpot>> } | null = null;
+    const probe = w.spawnUnit(0, 'infantry', { x: 0, z: 0 });
     const nav = w.navFor(probe);
     w.units.delete(probe.id);
     for (const b of t.buildings) {
       if (pick || !isRoadside(w.map, b) || ruralSite(b)) continue;
+      if (w.map.cities.some((c) => dist(c.hq, b) < 350)) continue; // (6.0: the farmsteads round a capital's ring road have their own test, capitalRoads60)
       for (let a = 0; a < 8 && !pick; a++) {
         const c = Math.cos((a * Math.PI) / 4);
         const s = Math.sin((a * Math.PI) / 4);
         const p = { x: b.x + c * 40, z: b.z + s * 40 };
         const from = { x: b.x + c * 75, z: b.z + s * 75 };
         if (!nav.passable(p) || t.coverAt(p.x, p.z) !== 0 || t.groundAt(p.x, p.z) === Ground.Water) continue;
-        pick = { p, from };
+        const sq = place(w.spawnUnit(0, 'infantry', p), p);
+        sq.order6 = { groupId: 1, role: 'line', purpose: 'hold', area: { a: { ...p }, b: { ...p }, depthM: 60 }, facing: headingTo(p, from), revision: 1 }; // (it holds ground here; one that attacks goes in later: shelter.attackBursts)
+        const got = shelterSpot(w, sq, from);
+        tick(field); // into the spatial index
+        if (got && (!sq.dest || dist(sq.dest, got.p) >= 25)) pick = { p, from, sq, got };
+        else w.units.delete(sq.id);
       }
     }
     expect(pick).not.toBeNull();
-    const { p, from } = pick!;
-    const sq = place(w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id), p);
-    const got = shelterSpot(w, sq, from);
-    expect(got).not.toBeNull();
-    const spot = got!.p;
-    const b = t.buildings[got!.k];
+    const { p, from, sq, got } = pick!;
+    const spot = got.p;
+    const b = t.buildings[got.k];
     expect(Math.hypot(spot.x - b.x, spot.z - b.z)).toBeLessThan(Math.hypot(b.w, b.d) / 2 + 3);
     expect(capacityOf(b)).toBeGreaterThanOrEqual(1);
-    step(m); // into the spatial index
     // One burst 35 m away: the squad heads for the building.
     noteShellBurst(w, from);
-    for (let i = 0; i < w.tickHz; i++) step(m);
+    for (let i = 0; i < w.tickHz; i++) tick(field);
     expect(sq.status).toBe('status.takingCover');
     expect(sq.dest && dist(sq.dest, spot)).toBeLessThan(3);
     // Keep shelling while it walks there.
     for (let s = 0; s < 60 && (dist(sq.pos, spot) > 2.5 || sq.moving); s++) {
       if (s % 5 === 0) noteShellBurst(w, sq.pos);
-      for (let i = 0; i < w.tickHz; i++) step(m);
+      for (let i = 0; i < w.tickHz; i++) tick(field);
     }
-    expect(housedIn(w, sq)).toBe(got!.k);
+    expect(housedIn(w, sq)).toBe(got.k);
     // Inside: all-round cover, and a burst next to it does far less than in the open.
     expect(coverAgainst(w, sq, { x: sq.pos.x + 30, z: sq.pos.z })).toBe(3);
     expect(coverAgainst(w, sq, { x: sq.pos.x - 30, z: sq.pos.z })).toBe(3);
     const hp0 = sq.hp;
     resolveBlast(w, { x: sq.pos.x + 3, y: sq.y, z: sq.pos.z + 3 }, 16, 180, 0, 1, 'howitzer_shell', 'shell', null, 'howitzer');
     const insideLoss = hp0 - sq.hp;
-    const open = place(w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id), p);
-    step(m); // into the spatial index
+    const open = place(w.spawnUnit(0, 'infantry', p), p);
+    tick(field); // into the spatial index
     const o0 = open.hp;
     resolveBlast(w, { x: open.pos.x + 3, y: open.y, z: open.pos.z + 3 }, 16, 180, 0, 1, 'howitzer_shell', 'shell', null, 'howitzer');
     // 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"):
@@ -132,14 +138,14 @@ describe('shelled squads take cover in buildings', () => {
     expect(isCollapsed(w, got!.k)).toBe(true);
     expect(housedIn(w, sq)).toBe(-1);
     // Shelling stops: after the hold time it goes back to its front task.
-    for (let i = 0; i < (SHELTER.holdS + 2) * w.tickHz; i++) step(m);
+    for (let i = 0; i < (SHELTER.holdS + 2) * w.tickHz; i++) tick(field);
     expect(sq.status).not.toBe('status.takingCover');
   }, 180000);
 
   it('ignores a single distant burst and units that are not foot squads', () => {
     const p = { x: w.cityOf(0).exit.x, z: w.cityOf(0).exit.z };
-    const sq = place(w.spawnUnit(0, 'infantry', p, w.factions[0].fronts[0].id), p);
-    const tank = place(w.spawnUnit(0, 'medium_tank', { x: p.x + 6, z: p.z }, w.factions[0].fronts[0].id), { x: p.x + 6, z: p.z });
+    const sq = place(w.spawnUnit(0, 'infantry', p), p);
+    const tank = place(w.spawnUnit(0, 'medium_tank', { x: p.x + 6, z: p.z }), { x: p.x + 6, z: p.z });
     step(m);
     noteShellBurst(w, { x: p.x + 100, z: p.z });
     for (let i = 0; i < w.tickHz; i++) step(m);

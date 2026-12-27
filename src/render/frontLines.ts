@@ -4,8 +4,11 @@ import { InkBuffer, inkMesh, inkUniforms, setInkTowns, type InkView } from './ov
 import { inkHex, rimHex } from './overlay/inkPalette';
 import { FieldDiff } from './overlay/fieldDiff';
 
-/** Core half-width (px at 1440p) of each side's stroke; the two sides meet on the contour. */
-const HALF_PX = 0.85;
+/**
+ * Core half-width (px at 1440p) of each side's stroke; the two sides meet on the contour. 6.0: 1.6
+ * (was 0.85: a hairline close in); the ink shader feathers the outer 40 % of the half-width.
+ */
+const HALF_PX = 1.6;
 /** Depth pull toward the camera (NDC units, depthBias.ts) so trees and low rises do not chop the line. */
 const BIAS = 0.004;
 const LIFT = 1.2;

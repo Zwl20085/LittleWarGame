@@ -5,16 +5,17 @@ import { smoothBankHeights } from './bankSmoothing';
 import { roadDistanceField, roadDistanceTexture } from './roadField';
 import { buildScatter } from './scatter';
 import { buildSettlements, type Settlements } from './settlements';
-import { computeTerrainAttribs } from './terrainColor';
+import { computeTerrainAttribs, type TerrainAttribs } from './terrainColor';
 import { terrainMaterial, type TerrainUniforms } from './terrainMaterial';
 import { DIET } from './diet';
-import { groundWeights } from './ground/groundBlend';
+import { groundWeights, type GroundWeights } from './ground/groundBlend';
 import { groundMaterial, lambertTintAt, makePlanUniforms, type PlanUniforms } from './ground/groundMaterial';
 import { bakeGroundPlan, type GroundPlan } from './ground/planBake';
 import { GroundCover } from './ground/cover/groundCover';
 import { loadGroundTextures, makeGroundTextureUniforms, type GroundTextureUniforms } from './ground/groundTextures';
 import { ScarMap } from './ground/scarMap';
 import { groundTier } from './ground/groundTiers';
+import { farChannels, farGround, farTiles, pickVerts } from './ground/groundFar';
 import { buildSnowField, groundSeason, groundSnowAt, isWinter, withPlan, type SnowField } from './ground/groundSnow';
 import { makeSnowMapUniforms, snowMapData, snowMapTexture, snowMapXf, snowNoiseTexture, type SnowMapUniforms } from './ground/groundSnowMap';
 import { nextSnowVariant, type SnowVariant } from './ground/groundSnowShader';
@@ -164,6 +165,8 @@ export class TerrainView {
   private readonly planUniforms: PlanUniforms = makePlanUniforms();
   private plan: GroundPlan | null = null;
   private tiles: THREE.Group | null = null;
+  /** The ground at whole-map zoom (ground/groundFar.ts), drawn in place of the tiles; null on the 4.x ground. */
+  private farTiles: THREE.Group | null = null;
   /** 5.0 ground cover (hedgerows, tufts, clods); built by `initGround`. */
   cover: GroundCover | null = null;
   private farm: Float32Array | null = null;
@@ -274,6 +277,7 @@ export class TerrainView {
     const shore = freshWater ? shoreField({ nx: terrain.nx, nz: terrain.nz, cell: terrain.cell, waterSurface: terrain.waterSurface, heights: this.heights }) : null;
     this.tiles = this.buildTiles(material, ground, ground ? shore : null);
     this.group.add(this.tiles);
+    if (this.farTiles) this.group.add(this.farTiles);
     // The ground draws after the other opaque objects (GROUND_LAST_ORDER; default since 2026-12-09,
     // pixel identity shown in a paused battle and A-B-B-A in the units lab); `?gorder=first` is the escape.
     this.setGroundDrawLast(new URLSearchParams(search).get('gorder') !== 'first');
@@ -400,16 +404,28 @@ export class TerrainView {
     this.cover?.showHedges(shrubs);
   }
 
+  /** Every ground mesh, of both levels. */
+  private groundMeshes(): THREE.Mesh[] {
+    return [...(this.tiles?.children ?? []), ...(this.farTiles?.children ?? [])] as THREE.Mesh[];
+  }
+
+  /** Per frame (renderer): full or far ground for the view's scale (`far` forces one: A/B, tests). */
+  setGroundLevel(ppm: number, far = this.farTiles !== null && farGround(ppm, this.farTiles.visible)): void {
+    if (!this.tiles || !this.farTiles) return;
+    this.farTiles.visible = far;
+    this.tiles.visible = !far;
+  }
+
   /** Ground lighting path (A/B): full PBR (default) or the matte Lambert candidate. No-op on the 4.x ground. */
   setGroundLighting(mode: 'pbr' | 'lambert'): void {
     const m = this.groundMats?.[mode];
     if (!m) return;
-    for (const t of this.tiles?.children ?? []) (t as THREE.Mesh).material = m;
+    for (const t of this.groundMeshes()) t.material = m;
   }
 
   /** Draw the ground tiles after the other opaque objects (true) or in the depth-sorted mix (false). */
   setGroundDrawLast(on: boolean): void {
-    const tiles = (this.tiles?.children ?? []) as THREE.Mesh[];
+    const tiles = this.groundMeshes();
     for (const m of tiles) m.renderOrder = on ? GROUND_LAST_ORDER : 0;
     // Drawn last, the ground must lose depth ties (feet, flat props at ground depth) as it did when
     // they were drawn after it: strict Less instead of LessEqual. Material state, no recompile. Every
@@ -615,6 +631,46 @@ export class TerrainView {
         mesh.receiveShadow = true;
         g.add(mesh);
       }
+    }
+    if (gw) this.farTiles = this.buildFarTiles(material, a, gw, roadD, townD, shore);
+    return g;
+  }
+
+  /** The far level of the ground (ground/groundFar.ts): the same attributes on a merged grid, in larger meshes. */
+  private buildFarTiles(material: THREE.Material, a: TerrainAttribs, gw: GroundWeights, roadD: Float32Array, townD: Float32Array, shore: ShoreData | null): THREE.Group {
+    const t = this.terrain;
+    const g = new THREE.Group();
+    g.visible = false;
+    for (const tile of farTiles(farChannels({ heights: this.heights, normal: a.normal, color: a.color, farm: a.farm, ga: gw.a, gb: gw.b, shore }), t.nx, t.nz)) {
+      const v = tile.verts;
+      const geo = new THREE.BufferGeometry();
+      const set = (name: string, size: number, data: Float32Array): void => void geo.setAttribute(name, new THREE.BufferAttribute(data, size));
+      const pos = new Float32Array(v.length * 3);
+      const town = new Float32Array(v.length * 4);
+      const square = new Float32Array(v.length);
+      const sy = shore ? new Float32Array(v.length * 3) : null;
+      v.forEach((k, n) => {
+        pos.set([(k % t.nx) * t.cell, this.heights[k], Math.floor(k / t.nx) * t.cell], n * 3);
+        for (let c = 0; c < 4; c++) town[n * 4 + c] = townD[k * 5 + c];
+        square[n] = townD[k * 5 + 4];
+        if (sy && shore) sy.set([shore.level[k], shore.dist[k], shore.width[k]], n * 3);
+      });
+      set('position', 3, pos);
+      set('normal', 3, pickVerts(a.normal, 3, v));
+      set('color', 3, pickVerts(a.color, 3, v));
+      set('aFarm', 1, pickVerts(a.farm, 1, v));
+      set('aFieldAng', 1, pickVerts(a.fieldAngle, 1, v));
+      set('aRoadD', 1, pickVerts(roadD, 1, v));
+      set('aTown', 4, town);
+      set('aSquare', 1, square);
+      set('aGroundA', 4, pickVerts(gw.a, 4, v));
+      set('aGroundB', 4, pickVerts(gw.b, 4, v));
+      if (sy) set('aShore', 3, sy);
+      geo.setIndex(new THREE.BufferAttribute(tile.index, 1));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.receiveShadow = true;
+      g.add(mesh);
     }
     return g;
   }

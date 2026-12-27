@@ -1,8 +1,11 @@
 // Root-cause guesses for the anomaly probe (read-only). Each returns the probes that fired, most
 // specific first; the first one is the record's main cause.
-import type { Front, Place, Unit } from '../../src/sim/types';
+import type { Place, Unit } from '../../src/sim/types';
 import type { V2 } from '../../src/sim/vec';
 import type { World } from '../../src/sim/world';
+import { groupOf } from '../../src/sim/groups/battleGroups';
+import { missionOfUnit } from '../../src/sim/supplyMission';
+import { truckMission } from '../../src/sim/convoy';
 import { dist, isCombat, isTruck, logi, mode, nearestOwnPlace, drawRadiusOf, placeContestedOf } from './anomalyWorld';
 
 export const CAUSE = {
@@ -44,9 +47,9 @@ export function starvedCauses(w: World, members: readonly Unit[], c: V2): string
     if (needy > (l?.crowd_free ?? 6) + 4) out.push(CAUSE.crowd);
   }
   const trucks = w.aliveUnits.filter((u) => u.owner === f && u.hp > 0 && isTruck(u));
-  const front = mode(members.map((u) => u.frontId));
+  const mission = mode(members.map((u) => missionOfUnit(w, u)?.key));
   const busy = trucks.filter((u) => u.truckState === 'out' || u.truckState === 'unload');
-  const mine = busy.filter((u) => u.frontId === front);
+  const mine = busy.filter((u) => truckMission(u) === mission);
   if (trucks.length === 0) out.push(CAUSE.noTrucks);
   else if (mine.length === 0) out.push(busy.length > 0 ? CAUSE.convoyElsewhere : CAUSE.noTruck);
   else if (!mine.some((u) => dist(u.pos, c) <= (l?.truck_seek_radius_m ?? 450))) out.push(CAUSE.truckShort);
@@ -83,9 +86,8 @@ export function truckCause(w: World, u: Unit): string {
 
 export function idleCause(w: World, herd: readonly Unit[]): string[] {
   const st = mode(herd.map((u) => u.status)) ?? '?';
-  const f = w.factions[herd[0].owner];
-  const front = f.fronts.find((s) => s.id === mode(herd.map((u) => u.frontId)));
-  return [`idle: ${st}`, front ? `front mode ${front.mode} / order ${front.order.kind}` : 'no front'];
+  const g = groupOf(w, herd[0]);
+  return [`idle: ${st}`, g ? `group ${g.kind} / task ${g.task?.kind ?? 'none'} / ${g.state}` : 'no group'];
 }
 
 export function supplyChainCause(w: World, p: Place, owner: number): string {
@@ -94,10 +96,4 @@ export function supplyChainCause(w: World, p: Place, owner: number): string {
   if (!f || f.logistics < 1) return 'no logistics L';
   if (w.aliveUnits.some((u) => u.owner === owner && isTruck(u) && u.truckState === 'load' && dist(u.pos, p.pos) < 150)) return 'convoys drain the stock';
   return 'drain exceeds fill';
-}
-
-export function phantomCause(w: World, f: number, s: Front): string {
-  const army = w.aliveUnits.filter((u) => u.owner === f && isCombat(u)).length;
-  const fronts = w.factions[f].fronts.length;
-  return army / Math.max(1, fronts) < 8 ? 'army spread over too many fronts' : `front starved (order ${s.order.kind})`;
 }
