@@ -196,10 +196,13 @@ function chordBlocked(ch: Chord, ctx: ApproachCtx): string | null {
  * (seed 2, four capitals, large).
  */
 const CHORD_ROAD_M = 25;
+/** And from its deck, whose ends lie farther than that from its middle over a wide river: metres from its middle line, which goes on `bankM` past the water. */
+const CHORD_DECK = { m: 10, bankM: 10 } as const;
 
 function chordFault(ch: Chord, ctx: ApproachCtx): string | null {
   const { rivers, blocked } = ctx;
   if (ctx.roadCrossings.some((c) => distToPolyline(c, [ch.p, ch.q]) < CHORD_ROAD_M)) return 'runs into a road bridge';
+  if (ctx.roadDecks.some((c) => distToPolyline(c, [ch.p, ch.q]) < CHORD_DECK.m)) return 'runs over the end of a road bridge';
   const n = Math.max(1, Math.ceil(dist(ch.p, ch.q) / RAIL_APPROACH.sampleM));
   const heading = Math.atan2(ch.q.z - ch.p.z, ch.q.x - ch.p.x);
   for (let k = 0; k <= n; k++) {
@@ -238,6 +241,10 @@ export function roadApproachSamples(roads: readonly (readonly V2[])[], crossings
   return out;
 }
 
+/** Those of them on the decks of the road bridges (CHORD_DECK). */
+export const roadDeckSamples = (road: readonly RoadSample[], rivers: readonly RiverDef[]): V2[] =>
+  road.filter((q) => rivers.some((r) => toWater(r, q.p) < CHORD_DECK.bankM)).map((q) => q.p);
+
 /** A point heading `h` runs alongside a road approach: closer than roadGapM and within parallelDeg of its heading. */
 export function alongside(road: readonly RoadSample[], p: V2, h: number): boolean {
   for (const q of road) {
@@ -272,6 +279,8 @@ export interface ApproachCtx {
   readonly nearRiver: (p: V2) => number;
   /** The road bridges (roads crossing rivers): a moved crossing keeps its centre roadClearM from them. */
   readonly roadCrossings: readonly V2[];
+  /** Points along the decks of the road bridges (roadDeckSamples). */
+  readonly roadDecks: readonly V2[];
   /** As the router's road-bridge rule (railgen RAIL_ROAD_BRIDGE.radiusM). */
   readonly roadClearM: number;
   /** A chord may go through a settlement that is not its line's own. */
