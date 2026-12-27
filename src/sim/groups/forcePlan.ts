@@ -586,9 +586,13 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     // (ONE RECKONING for the choice, the go and the end: who stands on its way — the same sum as in the price, and who was only coming is in it once he
     // has come — against ours that have come: the arm, and of the second echelon who is up behind it)
     const up = (k: number): number => (cur.option.kind === 'single' && k === 0 ? worthOf(groups.filter((g) => ofOp(m.given[g.id] ?? '', 'exploit', cur.option.id) && !onWay(g))) : 0);
-    const outweighed = (): boolean => !insisted && arms.some((a, k) => worthOf(a) + (a.every(out) ? 0 : up(k)) < enemyOf(cur.option, k) * FORCE.loseRatio);
     /** A pincer: its arms go for the junction from the start, there is no entry to be taken first. */
     const planned = cur.option.kind === 'envelop';
+    const weak = (a: BattleGroup[], k: number): boolean => worthOf(a) + (a.every(out) ? 0 : up(k)) < enemyOf(cur.option, k) * FORCE.loseRatio;
+    // ONE ARM STOPPED OR OUTWEIGHED IS NOT THE PINCER BEATEN: while the other, no weaker than what it meets, is on its way to the junction behind those who
+    // stopped the first, it goes on. Called off then, both arms began the same pincer anew from where they stood, and none was ever shut.
+    const closing = (): boolean => planned && arms.some((a, k) => !weak(a, k) && a.some((g) => !out(g) && (sA(g) === 'moving' || sA(g) === 'engaged')));
+    const outweighed = (): boolean => !insisted && arms.some(weak) && !closing();
     const allDone = (): boolean => arms.every((a) => a.some((g) => sA(g) === 'done'));
     // (THE GROUND BEFORE THE ENTRY IS TAKEN when all report it — or when nothing worth a group is known on the way any more and one of the effort
     // stands on its ground: seven groups waited minutes behind five that had one last squad's fire to look at)
@@ -661,7 +665,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         return !(m.given[g.id] ?? '').startsWith('feed:') || (st !== 'moving' && st !== 'gathering') || (st === g.state && g.reason === 'reason.group.assault');
       };
       // (A PINCER'S ARM is two or three groups, and one that is stopped binds who would else turn on the other: it is beaten when nobody of it gets on)
-      const stalled = (): boolean => arms.some((a, k) => a.length > 0 && (planned ? !a.some((g) => !out(g) && goes(g)) : worthOf(a.filter(goes)) < enemyOf(cur.option, k) * FORCE.loseRatio));
+      const stalled = (): boolean => !closing() && arms.some((a, k) => a.length > 0 && (planned ? !a.some((g) => !out(g) && goes(g)) : worthOf(a.filter(goes)) < enemyOf(cur.option, k) * FORCE.loseRatio));
       const halted = (): void => {
         if ((cur.again ?? 0) === 0) { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
         else end('stopped');
