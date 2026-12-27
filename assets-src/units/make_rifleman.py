@@ -137,11 +137,12 @@ def bake_atlas(kit):
     alb, ao = image('albedo', -1.0), image('ao', -1.0)
     bake(kits, 'DIFFUSE', alb, pass_filter={'COLOR'})
     bpy.context.scene.world.light_settings.distance = 0.22
-    # Who is seen together: the figure as the rifleman wears it, each other kit on the bare figure, a weapon alone.
+    # Who is seen together: the figure under its helmet and nothing else (not every man has a pack), the kit on the
+    # man who wears it, a weapon alone.
     for v, g in sorted({(v, g) for _, v, g in parts}):
         man = v & B.RIFLE or v
         for o, w, gun in parts:
-            o.hide_render = (w, gun) != (v, g) if g else gun or not (w & man)
+            o.hide_render = (w, gun) != (v, g) if g else gun or (w not in (B.ALL, B.HELMET) if v == B.ALL else not (w & man))
         bake([o for o, w, gun in parts if (w, gun) == (v, g) and not o.get('twin')], 'AO', ao)
     for o, _, _ in parts:
         o.hide_render = False
@@ -278,7 +279,8 @@ def oct_encode(n):
 
 def kit_level(kit0, d, ratio):
     """The kit for level d: parts finer than d dropped; welded and smooth (one vertex per
-    corner instead of one per face corner; the weapon keeps its crisp edges at level 0), then decimated."""
+    corner instead of one per face corner; the weapon keeps its crisp edges at level 0), then decimated, except
+    what is held: those are a few boxes already, and a collapse would leave a stump of the rifle."""
     o = K.duplicate(kit0, f'k{d}')
     me = o.data
     lod = np.zeros(len(me.vertices), np.float32)
@@ -295,9 +297,9 @@ def kit_level(kit0, d, ratio):
     bm.to_mesh(me)
     bm.free()
     if ratio < 1:
-        out = K.decimate(o, ratio, f'kd{d}')
-        bpy.data.objects.remove(o)
-        o = out
+        held = lambda v: v == B.SEG_INDEX['gun']
+        worn, gun = K.part_of(o, '_seg', lambda v: not held(v)), K.part_of(o, '_seg', held)
+        o = K.join([K.decimate(worn, ratio, f'kd{d}'), gun], f'kd{d}')
     return o
 
 

@@ -35,15 +35,15 @@
   },
   {
    "mesh": "lod1",
-   "vertices": 464,
+   "vertices": 512,
    "posOffset": 8050560,
-   "nrmOffset": 9219840
+   "nrmOffset": 9340800
   },
   {
    "mesh": "lod2",
-   "vertices": 213,
-   "posOffset": 9609600,
-   "nrmOffset": 10146360
+   "vertices": 269,
+   "posOffset": 9770880,
+   "nrmOffset": 10448760
   }
  ],
  "lodPpm": [
@@ -183,8 +183,8 @@
  },
  "triangles": [
   3756,
-  744,
-  304
+  840,
+  413
  ],
  "precisionMm": [
   0.093,

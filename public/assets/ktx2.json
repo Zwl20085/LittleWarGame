@@ -785,13 +785,13 @@
    "stamp": "be81e8114119e698"
   },
   "units/rifleman.png": {
-   "bytes": 235373,
+   "bytes": 234560,
    "codec": "etc1s",
    "flipY": false,
    "kind": "albedo",
    "ktx2": "units/rifleman.ktx2",
    "layers": 1,
-   "stamp": "5336512f940bc60d"
+   "stamp": "dbf6a1e2059aa5ba"
   },
   "units/rifleman_dirt.png": {
    "bytes": 32216,
@@ -965,31 +965,31 @@
    "stamp": "2618564d5ad7c444"
   },
   "units/troop_truck.webp": {
-   "bytes": 246140,
+   "bytes": 246276,
    "codec": "etc1s",
    "flipY": false,
    "kind": "albedo",
    "ktx2": "units/troop_truck.ktx2",
    "layers": 1,
-   "stamp": "be54d54be8363819"
+   "stamp": "a685b3d2917dd2fa"
   },
   "units/troop_truck_n.webp": {
-   "bytes": 232025,
+   "bytes": 85577,
    "codec": "etc1s",
    "flipY": false,
    "kind": "normal",
    "ktx2": "units/troop_truck_n.ktx2",
    "layers": 1,
-   "stamp": "7e3cd461b9546b6c"
+   "stamp": "5d9a0199d671ae1b"
   },
   "units/troop_truck_orm.webp": {
-   "bytes": 90509,
+   "bytes": 90602,
    "codec": "etc1s",
    "flipY": false,
    "kind": "mask",
    "ktx2": "units/troop_truck_orm.ktx2",
    "layers": 1,
-   "stamp": "6d84b4fd6e8a28af"
+   "stamp": "c8e1592bc1f2ca4a"
   },
   "units/troop_truck_wreck.webp": {
    "bytes": 186477,

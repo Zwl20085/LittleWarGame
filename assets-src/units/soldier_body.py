@@ -211,7 +211,7 @@ def lofts():
         arm = [(-0.075, 0.056, 0.045, 0), (-0.03, 0.074, 0.066, 2), (0.05, 0.079, 0.073, 1), (0.15, 0.072, 0.068, 0), (0.245, 0.066, 0.065, 0), (R.UPPER, 0.066, 0.065, 2), (0.34, 0.066, 0.064, 0),
                (0.44, 0.06, 0.057, 0), (0.475, 0.054, 0.05, 0), (0.478, 0.061, 0.057, 0), (0.525, 0.054, 0.049, 2), (0.525, 0.04, 0.035, 0)]
         elbow = tuple(R.arm_point(1, R.UPPER))
-        out.append((Loft('sleeve' + side, _limb((o, d), [(*r, 2.0) for r in arm], X, side_v), (10, 5, 3), (620, 0, 160, 300), _weigh_sleeve(side, sgn), P.sleeve(0, elbow, tuple(R.arm_point(1, 0.03)))), sgn < 0))
+        out.append((Loft('sleeve' + side, _limb((o, d), [(*r, 2.0) for r in arm], X, side_v), (10, 5, 3), (620, 0, 160, 300), _weigh_sleeve(side, sgn), P.sleeve(elbow, tuple(R.arm_point(1, 0.03)))), sgn < 0))
         palm = [(0.5, 0.034, 0.03, 2, 2.2), (0.545, 0.041, 0.031, 0, 2.4), (0.59, 0.052, 0.036, 0, 2.6), (0.635, 0.05, 0.037, 0, 2.6), (0.668, 0.034, 0.025, 2, 2.4)]
         out.append((Loft('hand' + side, _limb((o, d), palm, X, side_v), (7, 4, 3), (780, 230, 110, 100), _rigid('fore' + side), P.hand, cap=(False, True), lod=1), sgn < 0))
     s, h0 = HEAD_SCALE, Vector((0, 0, NECK - HEAD_DROP))
@@ -241,7 +241,7 @@ def build_lofts(level, baking=False):
     for loft, twin in lofts():
         if loft.lod < level:
             continue
-        o = loft.build(level, ATLAS, shift=2.0 if twin and baking else 0.0)
+        o = loft.build(level, ATLAS, shift=2.0 if twin and baking else 0.0, mirror=twin)
         o.data.attributes.new('_var', 'FLOAT', 'POINT').data.foreach_set('value', [float(loft.var or ALL)] * len(o.data.vertices))
         o.data.materials.append(plain_material('skin'))
         o['twin'] = twin
@@ -378,7 +378,7 @@ def gun_parts():
     rifle = RIFLED
     out = [
         bx('gun', 'wood', (0.34, 0.042, 0.095), (-0.17, 0, -0.028), var=rifle, taper=(1.0, 0.85)),
-        bx('gun', 'steel', (0.27, 0.036, 0.052), (0.12, 0, 0.02), var=rifle, lod=1),
+        bx('gun', 'steel', (0.27, 0.036, 0.052), (0.12, 0, 0.02), var=rifle),
         bx('gun', 'wood', (0.38, 0.042, 0.046), (0.44, 0, 0.012), var=rifle),
         cy('gun', 'steel', 0.011, 0.34, (0.78, 0, 0.026), var=rifle, rot=(0, 1.5708, 0), verts=5, lod=1),
         bx('gun', 'steel', (0.02, 0.05, 0.015), (0.07, -0.035, 0.04), var=rifle, lod=0),

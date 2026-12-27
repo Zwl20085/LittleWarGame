@@ -114,7 +114,7 @@ def jacket(a, t, P, up):
     return rgb, mask
 
 
-def sleeve(seam_y, elbow, shoulder):
+def sleeve(elbow, shoulder):
     def paint(a, t, P, up):
         rgb = cloth(P, up, (0.42, 0.42, 0.407), [(elbow, 0.1), (shoulder, 0.09)], 11)
         rgb *= (1 - 0.35 * band(np.abs(a), 1.55, 1.6, 0.03))[..., None]

@@ -157,30 +157,33 @@ def supply_body(M, lod, wreck):
     return out
 
 
-def seated_soldier(M, x, s, lod):
+def seated_soldier(M, x, s):
     """A rifleman on the bench, facing across the bed, dressed like the soldier model (soldier_body.py): jacket and
     helmet in the faction's colour, drab trousers, webbing, pack against the side, rifle upright between the knees."""
     y, f = s * 0.66, -s
     lean = (f * -0.06, 0, 0)
-    out = [
+    # By the coarsest level that has them: the silhouette, the limbs, the small things.
+    far = [
         K.box(f'jacket{x}{s}', (0.4, 0.26, 0.5), (x, y, 1.66), M['cloth'], P['hull'], rot=lean, bevel=0.07, tint=0.75, taper=(0.98, 0.9)),
-        K.sphere(f'head{x}{s}', 0.115, (x, y + f * 0.03, 2.01), M['skin'], P['hull'], segs=8, rings=5),
         K.sphere(f'helmet{x}{s}', 0.165, (x, y + f * 0.02, 2.04), M['cloth'], P['hull'], scale=(0.95, 1.05, 0.85), segs=10, rings=6, tint=1.0, cut_below=0),
+    ]
+    mid = [
+        K.sphere(f'head{x}{s}', 0.115, (x, y + f * 0.03, 2.01), M['skin'], P['hull'], segs=8, rings=5),
         K.box(f'pack{x}{s}', (0.32, 0.13, 0.32), (x, y - f * 0.19, 1.72), M['webbing'], P['hull'], bevel=0.03),
     ]
+    near = [
+        K.box(f'belt{x}{s}', (0.42, 0.285, 0.06), (x, y, 1.5), M['webbing'], P['hull'], bevel=0.01),
+        K.cyl(f'rifle{x}{s}', 0.02, 1.0, (x, y + f * 0.42, 1.7), M['wood'], P['hull'], (f * -0.05, 0, 0), verts=5),
+    ]
     for k in (1, -1):
-        out.append(K.box(f'thigh{x}{s}{k}', (0.16, 0.44, 0.16), (x + k * 0.1, y + f * 0.22, 1.46), M['uniform'], P['hull'], bevel=0.05))
-        out.append(K.box(f'shin{x}{s}{k}', (0.14, 0.15, 0.3), (x + k * 0.1, y + f * 0.4, 1.32), M['uniform'], P['hull'], bevel=0.04))
-        out.append(K.box(f'arm{x}{s}{k}', (0.12, 0.14, 0.36), (x + k * 0.235, y + f * 0.04, 1.72), M['cloth'], P['hull'], rot=(f * 0.35, k * -0.12, 0), bevel=0.045, tint=0.75))
-        out.append(K.box(f'fore{x}{s}{k}', (0.1, 0.3, 0.1), (x + k * 0.17, y + f * 0.24, 1.6), M['cloth'], P['hull'], rot=(f * 0.15, 0, k * f * 0.5), bevel=0.035, tint=0.75))
-        if lod == 0:
-            out.append(K.box(f'boot{x}{s}{k}', (0.13, 0.26, 0.09), (x + k * 0.1, y + f * 0.44, 1.2), M['boot'], P['hull'], bevel=0.03))
-            out.append(K.box(f'strap{x}{s}{k}', (0.045, 0.28, 0.46), (x + k * 0.1, y, 1.69), M['webbing'], P['hull'], rot=lean))
-            out.append(K.sphere(f'hand{x}{s}{k}', 0.055, (x + k * 0.06, y + f * 0.38, 1.6 + k * 0.06), M['skin'], P['hull'], segs=6, rings=4))
-    if lod == 0:
-        out.append(K.box(f'belt{x}{s}', (0.42, 0.285, 0.06), (x, y, 1.5), M['webbing'], P['hull'], bevel=0.01))
-        out.append(K.cyl(f'rifle{x}{s}', 0.02, 1.0, (x, y + f * 0.42, 1.7), M['wood'], P['hull'], (f * -0.05, 0, 0), verts=5))
-    return out
+        far.append(K.box(f'thigh{x}{s}{k}', (0.16, 0.44, 0.16), (x + k * 0.1, y + f * 0.22, 1.46), M['uniform'], P['hull'], bevel=0.05))
+        mid.append(K.box(f'shin{x}{s}{k}', (0.14, 0.15, 0.3), (x + k * 0.1, y + f * 0.4, 1.32), M['uniform'], P['hull'], bevel=0.04))
+        mid.append(K.box(f'arm{x}{s}{k}', (0.12, 0.14, 0.36), (x + k * 0.235, y + f * 0.04, 1.72), M['cloth'], P['hull'], rot=(f * 0.35, k * -0.12, 0), bevel=0.045, tint=0.75))
+        mid.append(K.box(f'fore{x}{s}{k}', (0.1, 0.3, 0.1), (x + k * 0.17, y + f * 0.24, 1.6), M['cloth'], P['hull'], rot=(f * 0.15, 0, k * f * 0.5), bevel=0.035, tint=0.75))
+        near.append(K.box(f'boot{x}{s}{k}', (0.13, 0.26, 0.09), (x + k * 0.1, y + f * 0.44, 1.2), M['boot'], P['hull'], bevel=0.03))
+        near.append(K.box(f'strap{x}{s}{k}', (0.045, 0.28, 0.46), (x + k * 0.1, y, 1.69), M['webbing'], P['hull'], rot=lean))
+        near.append(K.sphere(f'hand{x}{s}{k}', 0.055, (x + k * 0.06, y + f * 0.38, 1.6 + k * 0.06), M['skin'], P['hull'], segs=6, rings=4))
+    return V.riders(far, 2) + V.riders(mid, 1) + V.riders(near, 0)
 
 
 def troop_body(M, lod, wreck):
@@ -195,7 +198,7 @@ def troop_body(M, lod, wreck):
     out.append(K.cyl('tarproll', 0.3, w - 0.1, (cx + ln / 2 - 0.25, 0, z + 1.05), M['canvas'], P['hull'], (HALF_PI, 0, 0), verts=10, bevel=0.03))
     for i in range(4):
         for s in (1, -1):
-            out += seated_soldier(M, -0.15 - i * 0.78, s, lod)
+            out += seated_soldier(M, -0.15 - i * 0.78, s)
     return out
 
 
@@ -226,8 +229,9 @@ def details(M):
 
 
 SPECS = {'supply_truck': supply_body, 'troop_truck': troop_body}
-# Decimation per level (the riders' small parts melt first: the far levels keep the empty truck's budget).
-LIVE_RATIOS = {'supply_truck': (1.0, 0.33, 0.1), 'troop_truck': (1.0, 0.2, 0.055)}
+# Decimation per level: the truck, and the men on it (who also lose their small parts, seated_soldier).
+RATIOS = (1.0, 0.33, 0.1)
+RIDER_RATIOS = (1.0, 0.3, 0.3)
 
 
 def make(asset_id):
@@ -237,7 +241,7 @@ def make(asset_id):
         K.reset_scene()
         name = f'{asset_id}_wreck' if wreck else asset_id
         M, parts = body_parts(SPECS[asset_id], 0, wreck)
-        lods = baker.bake(parts, name, (1.0, 0.33, 0.1) if wreck else LIVE_RATIOS[asset_id], details(M), wreck, ground=12, ao_dist=0.5)
+        lods = baker.bake(parts, name, RATIOS, details(M), wreck, ground=12, ao_dist=0.5, rider_ratios=RIDER_RATIOS)
         tris[name] = V.export_levels(baker, name, lods, lambda i: [])
     rig = {'turretPivot': [0.0, 1.5], 'gunPivot': [0.0, 1.5], 'link': 0.16, 'trackDir': 1, 'bobY': 0.9}
     V.describe(OUT, asset_id, [asset_id], rig, LOD_PPM, tris)

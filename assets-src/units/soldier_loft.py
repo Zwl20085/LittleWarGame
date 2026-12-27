@@ -40,14 +40,16 @@ class Loft:
             d.append(d[-1] + max(0.004, (b.c - a.c).length + 0.5 * abs(b.ru - a.ru) + 0.5 * abs(b.rv - a.rv)))
         self.t = [x / d[-1] for x in d]
 
-    def build(self, level, atlas, inset=3.0, shift=0.0):
+    def build(self, level, atlas, inset=3.0, shift=0.0, mirror=False):
+        """`mirror`: read the rectangle from right to left (a right limb wears the left one's paint, inside to inside)."""
         n = self.sides[level]
         rows = [(r, t) for r, t in zip(self.rings, self.t) if r.lod >= level]
         # An n-gon inside the ring would be thinner than the round part: make up part of the lost area.
         grow = (math.pi / (n * math.sin(math.pi / n) * math.cos(math.pi / n))) ** 0.35 if self.fill and n < 12 else 1.0
         pts, uvs, faces = [], [], []
         x, y, w, h = self.rect
-        uv = lambda u, t: ((x + inset + u * (w - 2 * inset)) / atlas + shift, 1.0 - (y + h - inset - t * (h - 2 * inset)) / atlas)
+        side = (lambda u: 1 - u) if mirror else (lambda u: u)
+        uv = lambda u, t: ((x + inset + side(u) * (w - 2 * inset)) / atlas + shift, 1.0 - (y + h - inset - t * (h - 2 * inset)) / atlas)
         for r, _ in rows:
             pts += [r.point(self.start + 2 * math.pi * k / n, grow) for k in range(n)]
         for i in range(len(rows) - 1):
