@@ -55,7 +55,7 @@ export function factionUniform(hex: string): THREE.Color {
  * squad reads as lit cloth instead of a dark mass of the raw faction colour. The full faction
  * colour sits on the helmet (the atlas mask's 0.25 level): `helmet` is its gain.
  */
-export const SOLDIER_CLOTH = { base: '#989273', mix: 0.55, gain: 1.2, helmet: 1.2 } as const;
+export const SOLDIER_CLOTH = { base: '#989273', mix: 0.68, gain: 1.2, helmet: 1.2 } as const;
 
 /** CPU reference of the shader's cloth and helmet colours (linear working space, before shading). */
 export function soldierCloth(hex: string): THREE.Color {

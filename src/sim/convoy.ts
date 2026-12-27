@@ -639,6 +639,9 @@ function needyBeyond0(world: World, f: Faction, u: Unit, trucks: readonly Unit[]
   return best;
 }
 
+/** Cargo a forward dump of side `f` can hold. */
+export const dumpCap = (world: World, f: number): number => SUPPLY_PLAN.dumpCapLoads * truckCap(world, f);
+
 /** Units this close to an own stock draw from it; a truck does not stop for them there. */
 const MEET_STOCK_CLEAR_M = 300;
 
@@ -722,7 +725,7 @@ export function convoySecond(world: World, f: Faction): void {
       const anchor = m && laysDump(m) && !trafficHeld(t) ? ANCHOR.get(t) : undefined;
       if (m && anchor && dist(t.pos, anchor) <= SUPPLY_PLAN.dumpReachM + SUPPLY_PLAN.fileGapM * SUPPLY_PLAN.dumpFileTrucks) {
         const d = dumpAt(world, f.id, m.key, anchor, SUPPLY_PLAN.dumpReachM);
-        const put = Math.min(truckUnload(world) * SUPPLY_PLAN.dumpUnloadMul, t.cargo, Math.max(0, SUPPLY_PLAN.dumpCapLoads * truckCap(world, f.id) - d.stock));
+        const put = Math.min(truckUnload(world) * SUPPLY_PLAN.dumpUnloadMul, t.cargo, Math.max(0, dumpCap(world, f.id) - d.stock));
         if (put > 0) {
           d.stock += put;
           t.cargo -= put;

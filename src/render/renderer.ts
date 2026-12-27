@@ -5,7 +5,7 @@ import type { Fort, Place } from '../sim/types';
 import type { Match } from '../sim/sim';
 import type { Ground } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
-import { lang } from '../ui/i18n';
+import { lang, t as text } from '../ui/i18n';
 import { backdropTexture, Haze, LIGHT } from './atmosphere';
 import { DayCycle } from './timeOfDay';
 import { TiltShift } from './tiltShift';
@@ -13,7 +13,7 @@ import { CameraRig, ORTHO, projectionFromSearch } from './camera';
 import { LIGHT_PRESETS, presetFromSearch, type LightPreset } from './lightPresets';
 import { FireLights } from './fireLights';
 import { PostPipeline } from './post/postPipeline';
-import { allLoaded, registerWarmVariants, ShaderWarm, unregisterWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
+import { allLoaded, clearWarm, registerWarmVariants, ShaderWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
 import { autoShadowsOff, ShadowSuppress, shadowsOffWanted } from './perceptual/shadowSuppress';
 import { addSunThenFill } from './perceptual/lightOrder';
 import { POST_TIERS, postFromSearch } from './post/postSettings';
@@ -32,6 +32,8 @@ import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type Quali
 import { OpArrows } from './opArrows';
 import { GroupMark } from './groupMark';
 import { OrderLines } from './orderLines';
+import { dumpCap } from '../sim/convoy';
+import { NO_DUMPS, SupplyDumpModels } from './supplyDumpModels';
 import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
 import { DrawnInk } from './drawnInk';
 import { SectorInk } from './sectorInk';
@@ -62,7 +64,7 @@ import { UnitArt } from './units/unitArt';
 import { unitArtEnabled } from './units/manifest';
 import { BuildingArt } from './buildings/buildingArt';
 import { buildingArtEnabled, forcedRuinShare, levelFadeMode, ruinPropsTopple } from './buildings/manifest';
-import { townTrees } from './townProps';
+import { forgetTown, townTrees } from './townProps';
 import { configureTextureCodec } from './textures/textureCodec';
 import type { TownTreeSink } from './vegetation/townTrees';
 
@@ -149,6 +151,7 @@ export class GameRenderer {
   readonly groupMark: GroupMark;
   /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
   private readonly supplyFlows = new SupplyFlowMarks();
+  private readonly supplyDumps: SupplyDumpModels;
   /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
   private readonly supplyDemo = supplyDemoOn();
   /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
@@ -214,7 +217,7 @@ export class GameRenderer {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
-    configureTextureCodec(this.renderer, (what, err) => console.warn(`[textures] ${what}`, err));
+    configureTextureCodec(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.post ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -341,6 +344,8 @@ export class GameRenderer {
     // 5.1: bare earth under and behind trench bays on the ground's scar map.
     this.fieldWorks.setScarSink(this.terrainView.scars ?? null);
     this.fieldWorks.setSurface((x, z) => this.terrainView.surfaceAt(x, z));
+    this.supplyDumps = new SupplyDumpModels((x, z) => this.terrainView.surfaceAt(x, z));
+    this.scene.add(this.supplyDumps.group);
     this.structureViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     this.scene.add(this.structureViews.group);
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
@@ -467,6 +472,7 @@ export class GameRenderer {
     this.fieldWorks.sync(w.forts, w.time, w.aliveUnits);
     for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
+    this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, dumpCap(w, this.playerId), w.factions[this.playerId]?.color ?? '#888888');
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
     if (this.extraStructures) {
       this.extraViews.sync(this.extraStructures(), w.time);
@@ -625,7 +631,7 @@ export class GameRenderer {
       const cs = this.rig.viewCorners();
       supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
     }
-    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
+    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000, text('supply.dump'));
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }
@@ -791,7 +797,8 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    unregisterWarm('renderer:shadows-off');
+    clearWarm();
+    forgetTown();
     this.buildingArt?.dispose();
     this.structureViews.dispose();
     this.bridgeCollapse.dispose();
@@ -808,6 +815,10 @@ export class GameRenderer {
     this.pipeline?.dispose();
     this.fireLights?.dispose();
     this.effects.dispose();
+    // Take the scene apart, so that one mesh somebody still points at does not hold all of it.
+    const all: THREE.Object3D[] = [];
+    this.scene.traverse((o) => all.push(o));
+    for (const o of all) o.clear();
     this.renderer.dispose();
   }
 }

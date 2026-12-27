@@ -456,7 +456,7 @@ export type FromStaff = { t: 'answer'; answer: StaffAnswer } | { t: 'error'; mes
 
 /** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same,
  * but what it keeps by age, sight and the enemy's field, is fresh; so after a failure the war may differ from one without). */
-export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk {
+export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk & { giveUp(why: string): void } {
   const waiting = new Map<number, { ask: StaffAsk; done: (a: StaffAnswer) => void }>();
   let here: StaffDesk | null = null;
   const fail = (message: string): void => {
@@ -477,6 +477,7 @@ export function deskThere(worker: Worker, world: World, onFail: (message: string
   worker.onerror = (e) => fail(e.message);
   return {
     ownGround: true,
+    giveUp: fail,
     send: (ask, done) => {
       if (here) { here.send(ask, done); return; }
       waiting.set(ask.side, { ask, done });

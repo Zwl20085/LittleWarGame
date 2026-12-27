@@ -489,6 +489,18 @@ def decimate(obj, ratio, name):
     return o
 
 
+def part_of(obj, attribute, want):
+    """A copy of the vertices whose float `attribute` (rounded) satisfies `want`."""
+    o = duplicate(obj, obj.name + '_part')
+    val = [round(d.value) for d in o.data.attributes[attribute].data]
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.delete(bm, geom=[v for v, x in zip(bm.verts, val) if not want(x)], context='VERTS')
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 def tri_count(obj):
     return sum(len(p.vertices) - 2 for p in obj.data.polygons)
 

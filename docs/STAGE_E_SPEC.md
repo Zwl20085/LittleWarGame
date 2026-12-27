@@ -279,8 +279,8 @@ toward it and unescorted tanks are wary.
 - A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
 - The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
 - The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
-- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; `assets-src/units/add_launcher.py`
-  adds it to the shipped soldier without a new bake). A squad down to two men no longer shows it.
+- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; the soldier's own build,
+  `assets-src/units/soldier_body.py`). A squad down to two men no longer shows it.
 - Not built: its own sound recipe (it uses the mortar tube's), dealing carriers to sectors by threat.
 
 ## 4. Truck-towed anti-tank gun

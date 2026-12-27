@@ -70,7 +70,7 @@ describe('ShaderWarm.due', () => {
 
 describe('warm registry', () => {
   it('collects registered representative objects lazily, one call per warm, replacing by name', async () => {
-    const { registerWarm, unregisterWarm, warmObjects, warmRegistryNames } = await import('../src/render/perceptual/shaderWarm');
+    const { registerWarm, clearWarm, warmObjects, warmRegistryNames } = await import('../src/render/perceptual/shaderWarm');
     const THREE = await import('three');
     let calls = 0;
     registerWarm('test-a', () => { calls++; return [new THREE.Mesh()]; });
@@ -81,15 +81,14 @@ describe('warm registry', () => {
     const objs = warmObjects();
     expect(calls).toBe(1);
     expect(objs.length).toBe(5);
-    unregisterWarm('test-a');
-    unregisterWarm('test-b');
+    clearWarm();
     expect(warmRegistryNames()).not.toContain('test-a');
   });
   it('skips a factory that throws instead of failing the warm', async () => {
-    const { registerWarm, unregisterWarm, warmObjects } = await import('../src/render/perceptual/shaderWarm');
+    const { registerWarm, clearWarm, warmObjects } = await import('../src/render/perceptual/shaderWarm');
     registerWarm('test-bad', () => { throw new Error('asset not loaded'); });
     expect(warmObjects()).toEqual([]);
-    unregisterWarm('test-bad');
+    clearWarm();
   });
 });
 
@@ -152,7 +151,7 @@ describe('withAllDrawable (warm draws every object once: every program x vertex 
 
 describe('variant passes (owners cycle their program variants while the warm draws)', () => {
   it('calls each registered pass with a draw function; a throwing pass is skipped', async () => {
-    const { registerWarmVariants, unregisterWarm, runWarmVariants } = await import('../src/render/perceptual/shaderWarm');
+    const { registerWarmVariants, clearWarm, runWarmVariants } = await import('../src/render/perceptual/shaderWarm');
     let drawn = 0;
     const states: string[] = [];
     registerWarmVariants('test-ground', (draw) => { for (const v of ['far', 'lite', 'full']) { states.push(v); draw(); } });
@@ -161,21 +160,21 @@ describe('variant passes (owners cycle their program variants while the warm dra
     expect(states).toEqual(['far', 'lite', 'full']);
     expect(drawn).toBe(3);
     expect(n).toBe(1);
-    unregisterWarm('test-ground'); unregisterWarm('test-bad');
+    clearWarm();
     expect(runWarmVariants(() => { drawn++; })).toBe(0);
   });
 });
 
 describe('crossing variant passes (e.g. shadows off x winter snow tiers)', () => {
   it('a cross pass runs every other pass inside its own state, besides its plain draw', async () => {
-    const { registerWarmVariants, unregisterWarm, runWarmVariants } = await import('../src/render/perceptual/shaderWarm');
+    const { registerWarmVariants, clearWarm, runWarmVariants } = await import('../src/render/perceptual/shaderWarm');
     const log: string[] = [];
     let state = 'on';
     registerWarmVariants('t-shadows-off', (draw) => { state = 'off'; draw(); state = 'on'; }, { cross: true });
     registerWarmVariants('t-snow', (draw) => { for (const v of ['far', 'full']) { log.push(`${v}/${state}`); draw(); } });
     const draws: string[] = [];
     runWarmVariants(() => { draws.push(state); });
-    unregisterWarm('t-shadows-off'); unregisterWarm('t-snow');
+    clearWarm();
     // snow alone (shadows on), shadows off alone, and snow inside shadows off.
     expect(log).toEqual(expect.arrayContaining(['far/on', 'full/on', 'far/off', 'full/off']));
     expect(draws.filter((s) => s === 'off').length).toBe(3);
