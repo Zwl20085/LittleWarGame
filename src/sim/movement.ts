@@ -41,6 +41,8 @@ export { reachableDest };
 const rawDests = new WeakMap<Unit, V2>();
 /** Since when the unit has been held by the column without a break (s; queue re-choice). */
 const queuedSince = new WeakMap<Unit, number>();
+/** Read by the Rust pilot's checks (pilot/). */
+export const heldSince = (u: Unit): number | undefined => queuedSince.get(u);
 /** Units walking to a lane via point (corridor.ts) instead of their goal. */
 const laneVias = new WeakSet<Unit>();
 

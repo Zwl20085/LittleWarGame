@@ -837,9 +837,9 @@ export function doorVehicle(world: World, u: Unit): { queued: boolean | null; pa
 export const atCrossing = (u: Unit): boolean => holds.has(u);
 
 /** Door state of a unit (probes, tests): held (slot index, its goal, why), the deck its route crosses, the deck it was let through at. */
-export function arbiterInfo(u: Unit): { held: boolean; slot: number; goal: V2 | null; why: Refusal | null; route: number; passed: number; leg: boolean } {
+export function arbiterInfo(u: Unit): { held: boolean; slot: number; goal: V2 | null; why: Refusal | null; route: number; side: number; passed: number; passedSide: number; leg: boolean } {
   const h = holds.get(u);
-  return { held: !!h, slot: h?.slot ?? -2, goal: h?.goal ?? null, why: h?.why ?? null, route: routeDecks.get(u)?.deck ?? -1, passed: passed.get(u)?.deck ?? -1, leg: legs.has(u) };
+  return { held: !!h, slot: h?.slot ?? -2, goal: h?.goal ?? null, why: h?.why ?? null, route: routeDecks.get(u)?.deck ?? -1, side: routeDecks.get(u)?.side ?? 0, passed: passed.get(u)?.deck ?? -1, passedSide: passed.get(u)?.side ?? 0, leg: legs.has(u) };
 }
 
 /**
