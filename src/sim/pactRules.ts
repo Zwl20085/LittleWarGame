@@ -59,7 +59,7 @@ export interface PactState {
   sides: { used: number; credit: number; at: number }[];
   /** 'a-b' (a < b): when a pact between the two last ended. */
   ended: Record<string, number>;
-  /** Per side that refused (or left): the danger as it was, him against the average member. */
+  /** Per side that refused (or left): the danger as it was, him against that side. */
   refused: Record<number, { against: number; danger: number }>;
   /** Every counted change, for the display, the lab and the test. */
   changes: PactChange[];
@@ -244,15 +244,16 @@ export function endReason(st: PactState, r: DiplomacyRules, worth: Worths, judge
   return null;
 }
 
-const danger = (p: Proposal): number => p.ratio * p.members.length;
+/** How much stronger he is than side `s`, in its eyes. (Not than the group proposed: another group against the same side was then a new question.) */
+const danger = (worth: Worths, s: number, against: number): number => worth[s][against] / Math.max(1, worth[s][s]);
 
 /** May a pact of these members be proposed: has none of them refused one against the same danger? */
-export function mayAsk(st: PactState, r: DiplomacyRules, p: Proposal): boolean {
-  return p.members.every((m) => { const no = st.refused[m]; return !no || no.against !== p.against || danger(p) >= no.danger * (1 + r.ask_again) - EPS; });
+export function mayAsk(st: PactState, r: DiplomacyRules, p: Proposal, worth: Worths): boolean {
+  return p.members.every((m) => { const no = st.refused[m]; return !no || no.against !== p.against || danger(worth, m, p.against) >= no.danger * (1 + r.ask_again) - EPS; });
 }
 
-export function refuse(st: PactState, p: Proposal, by: number): void {
-  st.refused[by] = { against: p.against, danger: danger(p) };
+export function refuse(st: PactState, against: number, by: number, worth: Worths): void {
+  st.refused[by] = { against, danger: danger(worth, by, against) };
 }
 
 export function validateDiplomacy(d: DiplomacyRules | undefined): void {

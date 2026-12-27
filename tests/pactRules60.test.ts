@@ -169,14 +169,15 @@ describe('the hard limit', () => {
   it('a refused offer comes again only when the danger has grown, or is another', () => {
     const st = createPacts(3);
     const p = { members: [0, 1], against: 2, ratio: 1 };
-    refuse(st, p, 0);
-    expect(mayAsk(st, R, p)).toBe(false);
-    expect(mayAsk(st, R, { ...p, ratio: 1.1 })).toBe(false);
-    expect(mayAsk(st, R, { ...p, ratio: 1.2 })).toBe(true);
-    expect(mayAsk(st, R, { ...p, against: 3 })).toBe(true);
-    // (nor in another company; the others may without him)
-    expect(mayAsk(st, R, { members: [0, 1, 3], against: 2, ratio: 0.7 })).toBe(false);
-    expect(mayAsk(st, R, { members: [1, 3], against: 2, ratio: 1 })).toBe(true);
+    const w = (his: number): number[][] => known([100, 100, his, his]);
+    refuse(st, 2, 0, w(200));
+    expect(mayAsk(st, R, p, w(200))).toBe(false);
+    expect(mayAsk(st, R, p, w(230))).toBe(false);
+    expect(mayAsk(st, R, p, w(240))).toBe(true);
+    expect(mayAsk(st, R, { ...p, against: 3 }, w(200))).toBe(true);
+    // (nor in another company, however weak or strong; the others may without him)
+    for (const ratio of [0.5, 2]) expect(mayAsk(st, R, { members: [0, 1, 3], against: 2, ratio }, w(200))).toBe(false);
+    expect(mayAsk(st, R, { members: [1, 3], against: 2, ratio: 1 }, w(200))).toBe(true);
   });
 
   it('no war can exceed it: whatever the balance does and whoever asks, over 10 000 looks', () => {

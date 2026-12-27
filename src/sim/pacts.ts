@@ -3,7 +3,7 @@ import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
 import { clearDuty } from './engineerDuty';
 import {
-  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
+  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, reasonFor, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
 } from './pactRules';
 import { allyGround, groundOf } from './pactGround';
@@ -41,8 +41,8 @@ function offerOver(w: World, st: PactState, r: DiplomacyRules): void {
   const o = st.offer!;
   if (!decides(w.factions[o.to])) { answerPact(w, o.to, false); return; }
   st.offer = null;
-  const p = proposals(st, r, (eyes) => worthBy(w, eyes), alives(w), w.factions.map((f) => f.alive && decides(f))).find((x) => groupKey(x.members) === groupKey(o.members) && x.against === o.against);
-  if (p) make(w, st, r, p);
+  // (with the margin of a pact that stands: one offer after the other would lapse while the balance is about there)
+  if (reasonFor(worthBy(w, o.members), alives(w), r, o.members, o.members) === o.against) make(w, st, r, o);
 }
 
 /** worth[v][x]: the same as side v knows it, with its allies. */
@@ -202,7 +202,7 @@ export function pactSecond(match: Match): void {
   warnStrong(w, st, r, worth);
   if (st.offer) return;
   for (const p of proposals(st, r, (eyes) => worthBy(w, eyes), alive, judges)) {
-    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p)) continue;
+    if (enterBlock(st, r, p.members, w.time) || !mayAsk(st, r, p, worth)) continue;
     const asked = askedOf(w, p);
     if (asked === undefined) { make(w, st, r, p); return; }
     st.offer = { ...p, to: asked, at: w.time, until: w.time + r.answer_s };
@@ -222,7 +222,7 @@ export function answerPact(w: World, by: number, yes: boolean): PactFail | null 
   if (!o || o.to !== by) return 'PACT_NONE';
   if (yes) return make(w, st, r, o) ? null : 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, o, by);
+  refuse(st, o.against, by, worthsOf(w));
   return null;
 }
 
@@ -247,7 +247,7 @@ export function endPact(w: World, by: number): PactFail | null {
   const p = st.pact;
   if (!leave(st, r, 'left', by, w.time)) return 'PACT_LIMIT';
   st.offer = null;
-  refuse(st, p, by); // (nor does his own HQ make it again at once)
+  refuse(st, p.against, by, worthsOf(w)); // (nor does his own HQ make it again at once)
   tellEnd(w, st, 'left');
   return null;
 }

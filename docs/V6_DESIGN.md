@@ -801,7 +801,7 @@ is hurt by him, and takes no place, until he is off that ground, for 90 s more a
 
 **Victory** stays one side's own: the last one standing. When S is out the notice begins by itself, uncounted, also with three members; two sides alone can make no pact. So the last war is always fought out, and nobody wins together. 2v2 stays as is.
 
-**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). He is always asked, on a slip in the middle of the screen (`ui/pactPanel.ts`), and has `answer_s`:
+**The player.** Set-up, three and four sides without 2v2: "Pacts: on / off" (default on). He is always asked before he enters one, on a slip in the middle of the screen (`ui/pactPanel.ts`), and has `answer_s`:
 with the HQ automatic his silence is a yes if the reason still stands, else a no. A pact made (his, or one against him), its notice and the war after it come on the same slip; an ally is marked on the top bar, the
 minimap and the names of his towns. A small panel at the places bar: who is allied against whom, the time until it may
 be ended, changes left. He may offer a pact himself, to a side that by ITS knowledge would accept (else the refusal says why). He is

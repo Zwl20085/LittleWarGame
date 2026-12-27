@@ -264,6 +264,7 @@ export class BattleReportPanel {
 
   toggle(): void {
     this.open = !this.open;
+    this.hover.t = null;
     this.sig = '';
     this.refresh();
   }

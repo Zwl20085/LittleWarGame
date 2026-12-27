@@ -24,7 +24,9 @@ export class PactPanel {
   private slipSig = '';
   /** What the last look saw, to tell what is new. */
   private seen: { key: string; pact: Pact | null } | null = null;
-  private news: { kind: 'ally' | 'foe' | 'others' | 'war'; pact: Pact; until: number } | null = null;
+  /** The notice whose slip he has closed. */
+  private closed: number | null = null;
+  private news: { kind: 'ally' | 'foe' | 'others' | 'war' | 'eased'; pact: Pact; until: number } | null = null;
 
   constructor(private readonly ctx: GameContext) {}
 
@@ -74,9 +76,11 @@ export class PactPanel {
     const key = p ? `${p.members.join('-')}>${p.against}${p.notice ? '!' : ''}` : '';
     if (this.seen && this.seen.key !== key) {
       const was = this.seen.pact;
-      if (p && !p.notice) this.news = { kind: !mine ? 'others' : p.members.includes(me) ? 'ally' : p.against === me ? 'foe' : 'others', pact: p, until: now + NEWS_S };
-      else if (!p && was) this.news = mine && was.members.includes(me) && was.members.some((m) => m !== me && w.factions[m].alive) ? { kind: 'war', pact: was, until: now + NEWS_S } : null;
-      else this.news = null;
+      if (p && !p.notice && was && !was.notice && p.members.every((m) => was.members.includes(m))) { /* (a member has fallen: the same pact goes on) */ }
+      else if (p && !p.notice) this.news = { kind: !mine ? 'others' : p.members.includes(me) ? 'ally' : p.against === me ? 'foe' : 'others', pact: p, until: now + NEWS_S };
+      else if (p?.notice && mine && p.against === me) this.news = { kind: 'eased', pact: p, until: now + NEWS_S };
+      else if (!p && was && !(mine && was.against === me && was.notice)) this.news = mine && was.members.includes(me) && was.members.some((m) => m !== me && w.factions[m].alive) ? { kind: 'war', pact: was, until: now + NEWS_S } : null;
+      else if (p) this.news = null;
     }
     this.seen = { key, pact: p };
     if (this.news && now > this.news.until) this.news = null;
@@ -94,14 +98,18 @@ export class PactPanel {
     let rows: HTMLElement[] | null = null;
     if (offer) {
       const auto = w.factions[me].autoCommand;
-      rows = slip('offer', t('pact.slip.offer'), sides(others(offer.members)),
+      const joins = p?.members.includes(me) ? offer.members.filter((m) => !p.members.includes(m)) : null; // (a further side would enter his own pact)
+      const who = joins ?? others(offer.members);
+      rows = slip('offer', t(joins ? 'pact.slip.joins' : 'pact.slip.offer'), sides(who),
         `${t('pact.slip.against', { foe: factionLabel(w, offer.against) })}${t(auto ? 'pact.slip.offerAuto' : 'pact.slip.offerOwn', { s: Math.max(0, Math.ceil(offer.until - w.time)) })}`,
-        h('button', { class: 'btn primary', onclick: () => this.say('accept') }, t('pact.yes')), h('button', { class: 'btn', onclick: () => this.say('refuse') }, t('pact.no')), look(others(offer.members)[0]));
-    } else if (mine && p?.notice && p.members.includes(me)) {
-      rows = slip('war', t('pact.slip.end'), sides(others(p.members)), t(`pact.slip.why.${p.notice.reason}`, { s: Math.max(0, Math.ceil(p.notice.at + r.notice_s - w.time)) }));
+        h('button', { class: 'btn primary', onclick: () => this.say('accept') }, t('pact.yes')), h('button', { class: 'btn', onclick: () => this.say('refuse') }, t('pact.no')), look(who[0]));
+    } else if (mine && p?.notice && p.members.includes(me) && p.notice.at !== this.closed) {
+      rows = slip('war', t('pact.slip.end'), sides(others(p.members)), t(`pact.slip.why.${p.notice.reason}`, { s: Math.max(0, Math.ceil(p.notice.at + r.notice_s - w.time)) }),
+        h('button', { class: 'btn', onclick: () => { this.closed = p.notice!.at; this.slip.style.display = 'none'; } }, t('pact.close')));
     } else if (this.news) {
       const n = this.news;
       rows = n.kind === 'ally' ? slip('ally', t('pact.slip.ally'), sides(others(n.pact.members)), `${t('pact.slip.against', { foe: factionLabel(w, n.pact.against) })}${t('pact.slip.allyBody')}`, look(others(n.pact.members)[0]), close)
+        : n.kind === 'eased' ? slip('info', t('pact.slip.eased'), sides(n.pact.members), t('pact.slip.easedBody'), close)
         : n.kind === 'foe' ? slip('war', t('pact.slip.foe'), sides(n.pact.members), t('pact.slip.foeBody'), close)
         : n.kind === 'war' ? slip('war', t('pact.slip.war'), sides(others(n.pact.members).filter((m) => w.factions[m].alive)), t('pact.slip.warBody'), close)
         : slip('info', t('pact.slip.others'), sides(n.pact.members), t('pact.slip.against', { foe: factionLabel(w, n.pact.against) }), close);
