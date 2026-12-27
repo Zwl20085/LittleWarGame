@@ -1,4 +1,6 @@
-# Four ring roads round every capital: handover
+# Four ring roads round every capital: how they were made
+
+**Installed with PR 18; kept as history.** The text below is the handover written before that.
 
 Patch: `four-rings.patch` (64 files, src + tests + docs, no binary files). Base: commit 01d8e3a. `git apply -p1 --check` passes there and `tsc`
 is clean on the result. It is NOT installed and NOT committed. The test runs below were made on slightly older bases (see "Test state").
