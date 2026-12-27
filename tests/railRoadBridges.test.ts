@@ -3,6 +3,7 @@ import { generateMap } from '../src/sim/mapgen';
 import { Terrain } from '../src/sim/terrain';
 import { computeBridgeSites, type BridgeSite } from '../src/sim/bridgeSites';
 import { roadRiverCrossings } from '../src/sim/railgen';
+import { freshMaps } from './mapCache/store';
 
 /**
  * 5.0 (user approved: "Yes, change router"): rail lines cross rivers away from road bridges, so
@@ -93,7 +94,7 @@ describe('rail lines avoid road bridges', () => {
   it('lines keep their stations as end points and generation stays deterministic', () => {
     for (const c of [MEDIUM[1], MEDIUM[6], SMALL[2]]) {
       const a = generateMap(c);
-      const b = generateMap(c);
+      const b = freshMaps(() => generateMap(c));
       expect(JSON.stringify(b.rails)).toBe(JSON.stringify(a.rails));
       for (const l of a.rails ?? []) {
         const p0 = l.pts[0];
