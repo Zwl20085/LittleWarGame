@@ -479,7 +479,7 @@ flowchart LR
 | `gl.render` overview / front / close | 4.11 / 3.29 / 3.34 ms | 2.86 / 2.22 / 2.03 ms |
 | worst frame (front) | 66.8 ms | 17.2 ms |
 
-  The stalls came from shader programs relinked whenever overlay route lines were rebuilt, a minimap that repainted the control field cell by cell, forced layouts in the HUD and full instance-buffer uploads every frame ([PERFORMANCE, 2.2 round](docs/PERFORMANCE.md#22-round-render-agent)). The simulation step is unchanged by that round; the mean tick is 2.5–3.0 ms at 430–450 units at 25 min.
+  The stalls came from shader programs relinked whenever overlay route lines were rebuilt, a minimap that repainted the control field cell by cell, forced layouts in the HUD and full instance-buffer uploads every frame ([PERFORMANCE, 2.2 round](docs/archive/PERFORMANCE_LOG.md#22-round-render-agent)). The simulation step is unchanged by that round; the mean tick is 2.5–3.0 ms at 430–450 units at 25 min.
 
 <div align="center">
 <img src="docs/media/perf-pipeline-anim.svg" width="100%" alt="Animated schematic of the 3.0.3 runtime pipeline: 20 Hz Web Worker with shared 16-hot flow-field pool, bit-packed 30-float unit snapshot transfer, and 60 FPS main-thread diorama with lazy spatial hashing" />

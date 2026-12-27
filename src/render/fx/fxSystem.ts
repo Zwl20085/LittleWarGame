@@ -16,7 +16,7 @@ import { TranslucentPass } from './translucentPass';
 
 /**
  * Pool sizes on the high tier (slots per lifetime band). Medium and low run the same pools with
- * `TIER_FRACTION` of each band. Sized from the measured war barrage (docs/PERFORMANCE.md,
+ * `TIER_FRACTION` of each band. Sized from the measured war barrage (docs/archive/PERFORMANCE_LOG.md,
  * "Effects rewrite"): the earth fingers keep about 5,000 short smoke puffs alive in a heavy
  * barrage, landed flecks live 6-10 s and clods 12-15 s. Smoke 9,000, fire 2,700, streaks 9,500,
  * debris 2,800 particles, 3,000 trail segments, 1,500 ground marks.

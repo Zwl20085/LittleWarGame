@@ -152,7 +152,7 @@ describe('perspective clip planes', () => {
         ratios.push(`zoom ${z.toFixed(3)} el ${el}: near ${cam.near.toFixed(1)} far ${cam.far.toFixed(1)} ratio ${(cam.far / cam.near).toFixed(2)}`);
       }
     }
-    // Printed for the report (docs/PERFORMANCE.md "Phase 0 camera spike").
+    // Printed for the report (docs/archive/PERFORMANCE_LOG.md "Phase 0 camera spike").
     console.log(ratios.join('\n'));
   });
 
