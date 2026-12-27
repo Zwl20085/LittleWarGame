@@ -71,8 +71,8 @@ export interface ShipState {
   noShot: V2 | null;
 }
 
-/** Order of one ship under construction in the yard of a port. */
-export interface ShipOrder { readonly id: number; readonly unitId: ShipType; readonly place: string; done: number; readonly seconds: number; readonly byPlayer: boolean }
+/** Order of one ship in the yard of a port. Not `paid` yet: the player's, which has the slip and waits for its money (`Navy.fund`). */
+export interface ShipOrder { readonly id: number; readonly unitId: ShipType; readonly place: string; done: number; readonly seconds: number; readonly byPlayer: boolean; paid: boolean }
 
 /** A sea lane of a side. `link`: 0 open, 1 threatened, 2 shut. */
 export interface Lane { readonly dest: string; source: string; link: 0 | 1 | 2; path: V2[] }
@@ -85,7 +85,7 @@ export interface Navy {
   laneWish: Record<string, 'on' | 'off'>;
   /** The fleet command builds and leads by itself. */
   auto: boolean;
-  /** Money set aside for the next ship. */
+  /** Money set aside for the next ship: the player's that waits for it (fleetPlan.payHis), else `want`. */
   fund: { p: number; m: number };
   want: ShipType | null;
   seq: number;

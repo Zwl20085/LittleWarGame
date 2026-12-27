@@ -1,10 +1,9 @@
 import type { Command, CommandOutcome } from '../commands';
-import { firingWater, havenFor, layDown } from '../naval/fleetPlan';
+import { firingWater, havenFor, orderShip } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
 import { portsOf } from '../naval/seaSupply';
 import { harbourOf, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
-import { freeM, freeP } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Match } from '../sim';
 import type { Faction, Unit } from '../types';
@@ -102,14 +101,8 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
       if (n.orders.some((o) => o.place === p.id)) return fail('BUSY');
       const def = w.data.units.get(c.unitId)!;
       if (w.time < def.unlockSeconds) return fail('LOCKED');
-      // (what the fleet has set aside for its own next ship goes to his first)
-      const pay = { p: Math.min(n.fund.p, def.costP), m: Math.min(n.fund.m, def.costM) };
-      if (freeP(f) + pay.p < def.costP) return fail('INSUFFICIENT_P');
-      if (freeM(f) + pay.m < def.costM) return fail('INSUFFICIENT_M');
-      n.fund = { p: n.fund.p - pay.p, m: n.fund.m - pay.m };
-      f.p -= def.costP - pay.p; f.m -= def.costM - pay.m;
-      f.spentTotalP += def.costP; f.spentTotalM += def.costM;
-      layDown(w, f, c.unitId as ShipType, p.id, true);
+      // (what the fleet has set aside for its own next ship goes to his first; what is lacking is saved for)
+      orderShip(w, f, c.unitId as ShipType, p.id);
       return OK;
     }
     case 'cancelShip': {
@@ -117,7 +110,7 @@ export function applyNavy(match: Match, f: Faction, c: Extract<Command, { type: 
       if (!o) return fail('NO_ORDER');
       // (what is not yet built is paid back)
       const def = w.data.units.get(o.unitId)!;
-      const k = Math.max(0, 1 - o.done / o.seconds);
+      const k = o.paid ? Math.max(0, 1 - o.done / o.seconds) : 0; // (what waits for its money has cost nothing: the fund goes back by itself)
       f.p += def.costP * k; f.m += def.costM * k;
       f.spentTotalP -= def.costP * k; f.spentTotalM -= def.costM * k;
       n.orders = n.orders.filter((q) => q !== o);

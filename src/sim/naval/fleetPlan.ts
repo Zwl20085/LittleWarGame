@@ -63,9 +63,40 @@ export function yardFor(world: World, f: Faction): Place | null {
 
 export function layDown(world: World, f: Faction, type: ShipType, place: string, byPlayer: boolean): ShipOrder {
   const n = navyOf(f);
-  const o: ShipOrder = { id: n.seq++, unitId: type, place, done: 0, seconds: world.data.units.get(type)!.buildSeconds, byPlayer };
+  const o: ShipOrder = { id: n.seq++, unitId: type, place, done: 0, seconds: world.data.units.get(type)!.buildSeconds, byPlayer, paid: !byPlayer };
   n.orders.push(o);
   return o;
+}
+
+/** The share of its price that is there for order `o` (0..1). */
+export function shipFunded(world: World, f: Faction, o: ShipOrder): number {
+  const def = world.data.units.get(o.unitId)!;
+  if (o.paid) return 1;
+  const n = navyOf(f);
+  return n.orders.find((q) => !q.paid) === o ? Math.min(1, n.fund.p / def.costP, n.fund.m / def.costM) : 0;
+}
+
+/** His ship is laid down as soon as its price is together. */
+function payHis(world: World, f: Faction, o: ShipOrder): void {
+  const n = navyOf(f);
+  const def = world.data.units.get(o.unitId)!;
+  if (n.fund.p + 1e-6 < def.costP || n.fund.m + 1e-6 < def.costM) return;
+  n.fund.p -= def.costP; n.fund.m -= def.costM;
+  f.spentTotalP += def.costP; f.spentTotalM += def.costM;
+  o.paid = true;
+}
+
+/** The player orders a ship: he pays what is there at once, and the rest is set aside as it comes in. */
+export function orderShip(world: World, f: Faction, type: ShipType, place: string): void {
+  const n = navyOf(f);
+  const o = layDown(world, f, type, place, true);
+  if (n.orders.find((q) => !q.paid) !== o) return;
+  const def = world.data.units.get(type)!;
+  const p = Math.min(freeP(f), Math.max(0, def.costP - n.fund.p));
+  const m = Math.min(freeM(f), Math.max(0, def.costM - n.fund.m));
+  f.p -= p; f.m -= m;
+  n.fund.p += p; n.fund.m += m;
+  payHis(world, f, o);
 }
 
 function yards(world: World, f: Faction): void {
@@ -74,13 +105,16 @@ function yards(world: World, f: Faction): void {
     const p = placeOf(world, o.place);
     if (!p || placeOwner(world, p) !== f.id) { n.orders = n.orders.filter((q) => q !== o); continue; } // (the slip fell with the town)
     if (placeContested(world, p)) continue;
+    if (!o.paid) continue;
     o.done += 1;
     if (o.done < o.seconds) continue;
     n.orders = n.orders.filter((q) => q !== o);
     launch(world, f, o.unitId, o.place);
   }
   n.want = n.auto ? nextShip(world, f) : null;
-  const def = n.want ? world.data.units.get(n.want)! : null;
+  const his = n.orders.find((o) => !o.paid);
+  const next = his?.unitId ?? n.want;
+  const def = next ? world.data.units.get(next)! : null;
   if (!def) {
     if (n.fund.p > 0 || n.fund.m > 0) n.fund = backToStock(f, n.fund.p, n.fund.m, world.data.rules);
     return;
@@ -90,6 +124,7 @@ function yards(world: World, f: Faction): void {
   const m = Math.min(a.m, freeM(f), Math.max(0, def.costM - n.fund.m));
   f.p -= p; f.m -= m;
   n.fund.p += p; n.fund.m += m;
+  if (his) { payHis(world, f, his); return; }
   if (n.fund.p + 1e-6 < def.costP || n.fund.m + 1e-6 < def.costM) return;
   const y = yardFor(world, f);
   if (!y) return;

@@ -81,6 +81,35 @@ describe('ships', () => {
     expect(u.ship!.player).toBe(false);
   }, 60000);
 
+  it('wait on the slip for their money when the player orders one he cannot pay yet', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const f = w.factions[0];
+    const n = navyOf(f);
+    w.tick = data.units.get('supply_ship')!.unlockSeconds * w.tickHz;
+    run(m, 2);
+    f.p = f.m = 50;
+    expect(order(m, { type: 'buildShip', unitId: 'supply_ship', placeId: portOf(m, 0) }).ok).toBe(true);
+    expect(n.orders[0]).toMatchObject({ paid: false, done: 0 });
+    expect(n.fund.p + n.fund.m).toBeGreaterThan(0);
+    const kept = n.fund.m;
+    run(m, 5);
+    expect(n.fund.m).toBeGreaterThan(kept);
+    // Called off: what was set aside goes back.
+    const spent = f.spentTotalM;
+    expect(order(m, { type: 'cancelShip', orderId: n.orders[0].id }).ok).toBe(true);
+    expect(f.spentTotalM).toBe(spent);
+    run(m, 2);
+    expect(n.fund.m).toBe(0);
+    expect(order(m, { type: 'buildShip', unitId: 'supply_ship', placeId: portOf(m, 0) }).ok).toBe(true);
+    n.fund = { p: 195, m: 310 }; // (what a few minutes bring)
+    run(m, 90, () => n.orders[0]?.paid === true);
+    expect(n.orders[0].paid).toBe(true);
+    run(m, data.units.get('supply_ship')!.buildSeconds + 3, () => w.ships.length > 0);
+    expect(w.ships.length).toBe(1);
+  }, 60000);
+
   it('sink each other; the trucks aboard go down with a supply ship', () => {
     const m = match();
     const w = m.world;

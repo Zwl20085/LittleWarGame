@@ -1,3 +1,4 @@
+import { shipFunded } from '../sim/naval/fleetPlan';
 import { BATTERY, harbourOf, navyOf, SHIP_TYPES } from '../sim/naval/ships';
 import { placeContested } from '../sim/settlements';
 import type { Place } from '../sim/types';
@@ -17,16 +18,10 @@ export function portSig(ctx: GameContext, p: Place): unknown {
   const n = f ? navyOf(f) : null;
   const o = n?.orders.find((q) => q.place === p.id);
   const lane = n?.lanes.find((l) => l.dest === p.id);
-  return [o?.id ?? 0, n?.laneWish[p.id] ?? 'auto', lane ? [lane.link, lane.source] : null, SHIP_TYPES.map((id) => canPay(ctx, id))];
+  return [o?.id ?? 0, n?.laneWish[p.id] ?? 'auto', lane ? [lane.link, lane.source] : null, SHIP_TYPES.map((id) => open(ctx, id))];
 }
 
-function canPay(ctx: GameContext, id: string): boolean {
-  const w = ctx.match.world;
-  const f = w.factions[ctx.playerId];
-  const d = w.data.units.get(id)!;
-  const n = navyOf(f);
-  return w.time >= d.unlockSeconds && f.p + n.fund.p >= d.costP && f.m + n.fund.m >= d.costM;
-}
+const open = (ctx: GameContext, id: string): boolean => ctx.match.world.time >= ctx.match.world.data.units.get(id)!.unlockSeconds;
 
 /**
  * The port of an own town (sim/naval/ships.ts): the battery, the slip and what can be laid down on it, the sea lane that ends here. `span` / `bar`: text and
@@ -43,8 +38,9 @@ export function portSection(ctx: GameContext, p: Place, mine: boolean, span: (re
   const n = navyOf(f);
   const order = n.orders.find((o) => o.place === p.id);
   if (order) {
-    const live = (): number => { const o = navyOf(ctx.match.world.factions[ctx.playerId]).orders.find((q) => q.id === order.id); return o ? o.done / o.seconds : 1; };
-    sec.append(h('div', { class: 'port-slip' }, h('span', {}, `${t('port.yard')} · ${unitShortName(order.unitId)}`), span(() => `${Math.floor(live() * 100)}%`, 'small num'),
+    const live = (): number => { const o = navyOf(ctx.match.world.factions[ctx.playerId]).orders.find((q) => q.id === order.id); return !o ? 1 : o.paid ? o.done / o.seconds : shipFunded(ctx.match.world, ctx.match.world.factions[ctx.playerId], o); };
+    const paid = (): boolean => navyOf(ctx.match.world.factions[ctx.playerId]).orders.find((q) => q.id === order.id)?.paid ?? true;
+    sec.append(h('div', { class: 'port-slip' }, h('span', {}, `${t('port.yard')} · ${unitShortName(order.unitId)}`), span(() => `${paid() ? '' : `${t('port.saving')} `}${Math.floor(live() * 100)}%`, 'small num'),
       h('button', { class: 'btn icon', title: t('port.cancel'), 'aria-label': t('port.cancel'), onclick: () => ctx.issue({ type: 'cancelShip', orderId: order.id }) }, '×')), bar(live, ''));
   }
   sec.append(h('div', { class: 'small' }, t('port.build')));
@@ -53,7 +49,7 @@ export function portSection(ctx: GameContext, p: Place, mine: boolean, span: (re
     const d = w.data.units.get(id)!;
     const locked = w.time < d.unlockSeconds;
     add.append(h('button', {
-      class: 'btn tship', disabled: !!order || placeContested(w, p) || !canPay(ctx, id), title: `${unitName(id)} · ${d.buildSeconds}s${locked ? ` · ${t('fail.LOCKED')}` : ''}`,
+      class: 'btn tship', disabled: !!order || placeContested(w, p) || locked, title: `${unitName(id)} · ${d.buildSeconds}s${locked ? ` · ${t('fail.LOCKED')}` : ''}`,
       onclick: () => ctx.issue({ type: 'buildShip', unitId: id, placeId: p.id }),
     }, silhouette(id), h('b', {}, unitShortName(id)), h('span', { class: 'small num' }, locked ? `${Math.ceil(d.unlockSeconds / 60)}′` : `${d.costP}P · ${d.costM}M`)));
   }
