@@ -124,6 +124,10 @@
 ### B12 包围圈里的补给（待查，来自海战线程）
 卡车选装货点 `convoy.ts:120` `bestStock` 不检查是否在同一块己方地面（`sameGround`），包围圈里的卡车可能选中圈外的首都；`missionPoint`、`outsideHome` 也总把首都当后方。后面的派车检查可能已经拦住，要跑一个包围场景确认。
 
+### B13 “收官目标”换了意思，旧读者没跟上（已证实，小）
+`command.finishTarget` 以前表示“已经能终结战争的那一方”，现在写的是战争目标的敌人（`forcePlanInput.ts:941`），开局不久就有（实测 120 秒时四方都已有目标）。
+`liftRide.ts:188` 仍按旧意思，据此提前加买运兵卡车（要卡车全部外出、存量够才买，有上限）；`doctrineai.ts:167` 有 720 秒的门槛，影响小。**改法**：读者改成自己真正要问的条件，删掉这个字段。
+
 ## C. 清理（不改行为，随手做）
 
 - **C1 关着的开关**：`FOCUS_AB` 的 `duelLeader`、`pairYield`、`forcedGather` 在 `src` 里已没有代码读（两个实验脚本还在设 `duelLeader`）。发布值为关的还有 `ARTY_AIM_AB.stay`、`ARBITER_AB.farBlock`、`GROUP_LIFT_AB`、`OPENING_GUNS_AB`、`CREW_HOLD_AB.post`：逐个决定启用还是删。`GROUP_LIFT_AB`、`OPENING_GUNS_AB`、`farBlock` 关着的理由写在代码或 `LABS.md` 里；`GROUP_LIFT_AB` 的代码玩家的命令还在用，只能删开关。
@@ -142,4 +146,4 @@
 - 方针有几处写入（`directive.ts`、`doctrineInput.ts`、`directiveAnswer.ts`、`commands/auto.ts`），但玩家的、学说的立场、显示用的名字是分开的，计划不会读回自己写的名字。
 - 出兵：权重、学说、敌情都汇到一张编成表，没有两套生产计划。
 
-审查范围：`src/sim` 全部做了自动扫描（谁写、谁读、没人用），再对可疑处逐条读代码；`src/ui`、`src/render` 只看了与模拟的接口和旧版本开关；音频没有看。清单经过一次独立复核，改正了其中写错的地方。
+审查范围：`src/sim` 全部做了自动扫描（谁写、谁读、没人用），再对可疑处逐条读代码；`src/ui`、`src/render` 只看了与模拟的接口和旧版本开关；音频没有看；玩家的每一种命令、快照里的每个字段没有逐条对照，四环首都与钳形、首都防线的配合只看了半径。这些留给发布前的整体审查和试玩。清单经过一次独立复核，改正了其中写错的地方。
