@@ -30,12 +30,12 @@
 - **Battle groups under one force plan:** the old fronts are gone. Infantry, armour and artillery form battle groups with one task each, and a list on the left shows every group's task, state and reason. The HQ holds each stretch of a continuous line first and attacks with what is left.
 - **Operations you can follow:** breakthroughs, pincers that cut off one or two groups or a town, limited attacks, sieges and counter-attacks go toward a goal of the war leg by leg. They are drawn on the map and end when something happens, with the reason given.
 - **Take over whenever you like:** the war runs by itself. Give any group a task, draw an attack arrow, a defence line or a barrage, set the number of raiding groups, and hand it back when you are done.
-- **Guns fire only at what is seen,** in open and fog mode alike. Anti-tank guns are towed into position, rifle squads carry grenades and a few rockets, and a tank hit in the side or rear pays for it.
-- **Supply runs over a road network:** cut the roads and an encircled force runs dry. Raiding groups of light tanks go for supply roads, guns, buildings and railways.
+- **Guns fire only at what is seen,** in open and fog mode alike. Anti-tank guns are towed into position, rifle squads carry grenades and some of them a rocket launcher, and a tank hit in the side or rear pays for it.
+- **A supply network:** trucks prefer the roads, and an encircled force runs dry. Raiding groups of light tanks go for supply roads, guns, buildings and railways.
 - **Engineers change the map:** pontoon bridges, prepared demolitions, wire, breaches, and four levels of trench.
 - **Capitals with four ring roads,** suburbs and defences between them. Wide and fordable rivers with limited crossings.
 - **Pacts:** in wars of three or four sides the weaker sides may unite against the strongest. How often is strictly limited.
-- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (1.2× to 2.3× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
+- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (about 2× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
 
 ## What's new in 5.1
 
@@ -399,6 +399,8 @@ flowchart LR
 | Right click or <kbd>Esc</kbd> | Skip the optional click (the directive stands) |
 | **Force** on the HQ card | An offensive directive with a direction is binding: the HQ begins the operation there even at a bad ratio (shown as a warning) and does not call it off when the enemy reinforces; the capital's guard stays |
 | <kbd>1</kbd>–<kbd>8</kbd> or click a group in the list | Select a battle group; choose a task (hold, attack, support ...), then click its place on the map. The group is yours (★) until you press **Release** |
+| <kbd>L</kbd> <kbd>T</kbd> <kbd>M</kbd> | Draw a defence line, an attack arrow or a barrage; click a drawn line or arrow to select it, <kbd>Delete</kbd> cancels it |
+| Raiding groups on the HQ card (**−** / **+**) | How many groups of light tanks go raiding; the button in the middle gives the number back to the HQ |
 | Fortified zones list on the HQ card | Progress of each permanent zone; Cancel stops the work (standing works remain) |
 | Click a town or city on the map | Town panel: supply stock, local production queue (queue a unit here), economic buildings (build or rebuild) |
 
