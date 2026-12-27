@@ -129,8 +129,8 @@ export const FAR_BODY = /* glsl */ `
     float m2 = vnoise(wp * 0.018 + 71.0);
     float dry = smoothstep(0.45, 0.85, m1 * 0.55 + m2 * 0.45);
     float damp = 1.0 - smoothstep(0.15, 0.55, m1 * 0.4 + m2 * 0.6);
-    vec3 g = mix(col, col * vec3(1.28, 1.12, 0.66), dry);
-    g = mix(g, g * vec3(0.72, 0.86, 0.72), damp);
+    vec3 g = mix(col, col * vec3(1.22, 1.12, 0.72), dry);
+    g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);
     col = mix(col, g, farGrass);
   }
   diffuseColor.rgb = col;
@@ -328,8 +328,8 @@ if (grassShare > 0.0) {
   float roadWorn = (1.0 - smoothstep(3.8, 7.5 + wornEdge, rd)) * (0.55 + 0.45 * vnoise(wp * 1.1 + 8.2));
   float worn = max(farmHere ? 1.0 - smoothstep(0.5, 4.0, dHedge) : 0.0, roadWorn) * 0.6;
   vec3 g = groundCol;
-  g = mix(g, g * vec3(1.28, 1.12, 0.66), dry);
-  g = mix(g, g * vec3(0.72, 0.86, 0.72), damp);
+  g = mix(g, g * vec3(1.22, 1.12, 0.72), dry);
+  g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);
   g = mix(g, g * vec3(1.12, 1.05, 0.85), worn);
   g *= 0.84 + 0.32 * vnoise(wp * 0.33 + 9.1);
   groundCol = mix(groundCol, g, grassShare);

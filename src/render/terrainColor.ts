@@ -16,12 +16,12 @@ export interface TerrainAttribs {
 }
 
 const HYPSO = [
-  { t: 0, c: new THREE.Color('#8f9d5e') },
-  { t: 0.22, c: new THREE.Color('#9ea566') },
-  { t: 0.45, c: new THREE.Color('#ada673') },
-  { t: 0.65, c: new THREE.Color('#ab9d7b') },
-  { t: 0.85, c: new THREE.Color('#9d9282') },
-  { t: 1, c: new THREE.Color('#a39d93') },
+  { t: 0, c: new THREE.Color('#83985a') },
+  { t: 0.22, c: new THREE.Color('#90a05f') },
+  { t: 0.45, c: new THREE.Color('#9ca16a') },
+  { t: 0.65, c: new THREE.Color('#9b9a72') },
+  { t: 0.85, c: new THREE.Color('#949082') },
+  { t: 1, c: new THREE.Color('#a19e98') },
 ];
 
 function hypso(t: number, out: THREE.Color): THREE.Color {
@@ -78,7 +78,8 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       // Meadow variation at low altitude.
       c.lerp(PAL.grassB, Math.max(0, nf - 0.45) * 0.5 * (1 - rel));
       // Rock: steep faces and high crests.
-      const strata = 0.9 + 0.2 * noise.sample(x / 9 + h * 0.15, z / 9);
+      // Beds of rock follow the height (light and dark bands round the hill), broken by a little noise.
+      const strata = 0.76 + 0.34 * noise.sample(h * 0.3 + 90, (x + z) / 140) + 0.14 * noise.sample(x / 9, z / 9);
       // Inside woods the forest floor holds moderate slopes (ground/groundBlend.ts rockWeight, the same rule).
       let fShare = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (gAt(i + di, j + dj) === Ground.Forest) fShare += 1 / 9;

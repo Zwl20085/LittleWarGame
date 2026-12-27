@@ -68,8 +68,8 @@ function expected(base: V3, x: number, z: number, o: { grass: number; flatK?: nu
     const m2 = vnoise(x * 0.018 + 71, z * 0.018 + 71);
     const dry = ss(0.45, 0.85, m1 * 0.55 + m2 * 0.45);
     const damp = 1 - ss(0.15, 0.55, m1 * 0.4 + m2 * 0.6);
-    let g = mix(col, mul(col, [1.28, 1.12, 0.66]), dry);
-    g = mix(g, mul(g, [0.72, 0.86, 0.72]), damp);
+    let g = mix(col, mul(col, [1.22, 1.12, 0.72]), dry);
+    g = mix(g, mul(g, [0.68, 0.88, 0.66]), damp);
     col = mix(col, g, share);
   }
   return col;
@@ -97,8 +97,8 @@ describe('groundColorAt (far-path colour on the CPU)', () => {
       'float farGrass = clamp(farMeadow + farCrop, 0.0, 1.0) * fmBase;',
       'float m1 = mpp < 0.75 ? vnoise(mat2(0.6, 0.8, -0.8, 0.6) * wp * 0.1 + 5.3) : 0.5;',
       'float m2 = vnoise(wp * 0.018 + 71.0);',
-      'vec3 g = mix(col, col * vec3(1.28, 1.12, 0.66), dry);',
-      'g = mix(g, g * vec3(0.72, 0.86, 0.72), damp);',
+      'vec3 g = mix(col, col * vec3(1.22, 1.12, 0.72), dry);',
+      'g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);',
     ]) expect(FAR_BODY, t).toContain(t);
   });
 
