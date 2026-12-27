@@ -327,9 +327,6 @@ export function missionOfUnit(world: World, u: Unit): Mission | undefined {
   return key === undefined ? undefined : c.byFaction[u.owner]?.get(key);
 }
 
-/** Where a party's supply point stood before (its forward dumps' places), oldest first. */
-export const standsOf = (world: World, f: number, key: string): readonly V2[] => cacheOf(world).kept[f]?.get(key)?.stands ?? [];
-
 /** The trip time of a truck to mission `m` and back (s). */
 export function roundTripS(world: World, m: Mission): number {
   return (2 * m.routeM) / truckSpeed(world) + SUPPLY_NET.turnaroundS;

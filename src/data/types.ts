@@ -435,13 +435,11 @@ export interface Rules {
     readonly tempo_damage_multiplier?: number;
     readonly production_unit_weights: Record<string, number>;
     readonly production_unit_caps: Record<string, number>;
-    readonly sector_reinforcement_shares: number[];
     readonly match_seconds_limit: number;
   };
   readonly simulation: {
     readonly tick_hz: number;
     readonly gravity_mps2: number;
-    readonly speeds: number[];
   };
   readonly economy: {
     readonly starting_p: number;

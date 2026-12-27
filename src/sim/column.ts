@@ -160,23 +160,6 @@ export function columnMul(world: World, u: Unit): number {
   return mul;
 }
 
-/** Read-only (labs, probes): the unit that holds `u` hardest in column right now, or null (same rules as columnMul, no cache write). */
-export function columnLeader(world: World, u: Unit): Unit | null {
-  const ctx = contextOf(world, u);
-  const near = world.spatial.queryOwners(u.pos.x, u.pos.z, MAX_COLUMN_GAP * COLUMN.fullShare, 1 << u.owner, []);
-  let mul = 1;
-  let lead: Unit | null = null;
-  for (const o of near) {
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
-    if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
-    const m = pairMul(u, ctx, o);
-    if (m >= mul || (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1)) continue;
-    mul = m;
-    lead = o;
-  }
-  return lead;
-}
-
 /**
  * 5.1 frozen-unit round (.probe/5.1/frozen): every frozen episode to 900 s (seeds 7 / 3 / 11) was a squad held in
  * the column queue at its army's home-exit bridge (75-150 foot units at one deck, ~11 squads a minute across). On

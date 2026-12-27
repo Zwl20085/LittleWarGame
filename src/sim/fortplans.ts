@@ -31,7 +31,7 @@ import { drawnSitesWaiting, planDrawnLines } from './drawnLines';
  *    current order (user: 筑垒地域是永备工事). A cancelled zone stops (escrow released, standing
  *    works kept). Builders: the zone's front's engineers first, then any free engineer in range.
  *  - Pressed towns (homeguard.fortifyPlace): a pillbox behind the approach trench when M allows.
- * Runs once per HQ think (5 s) from homeguard.fortifyHome; builders are assigned here (engineers;
+ * Runs once per HQ think (5 s) from groups/groupWorks.thinkGroupWorks; builders are assigned here (engineers;
  * riflemen help with trenches only) and do the work in behavior.thinkUnit → structures.structureDuty.
  */
 export const PLANS = {
@@ -124,7 +124,7 @@ function zonePlansOf(f: Faction): Map<number, Plan> {
 }
 
 /**
- * Per-HQ-think entry point (homeguard.fortifyHome). 5.1: labour detachments first (rear sites
+ * Per-HQ-think entry point (groups/groupWorks.thinkGroupWorks). 5.1: labour detachments first (rear sites
  * they build get no engineers), then the planners in engineer priority order: the fronts' zones,
  * obstacles and upgrades, the capital, perimeter repairs.
  */

@@ -1,5 +1,5 @@
 import { ENGINEER_AB, WIRE } from './engineerTable';
-import { refund, trySpend } from './economy';
+import { trySpend } from './economy';
 import { moveTo, stop } from './movement';
 import { transportRules, moveClassOf } from './transport';
 import type { Faction, Fort, Unit } from './types';
@@ -17,8 +17,6 @@ import type { World } from './world';
  *  - Hostile engineers at a section cut it; HE wears it down like any work (damage.ts damageFort).
  * Numbers: engineerTable.ts WIRE. Deterministic: no random numbers.
  */
-
-export const isWire = (f: Fort): boolean => f.kind === 'wire';
 
 /** Price of a section of `lengthM`. */
 export function wireCost(world: World, lengthM: number): { p: number; m: number } {
@@ -58,14 +56,6 @@ export function startWire(world: World, f: Faction, a: V2, b: V2, facing: number
   const fort: Fort = { id: world.newId(), owner: f.id, kind: 'wire', pos, facing, start: { ...a }, end: { ...b }, length: len, hp, maxHp: hp, progress: 0, occupant: null };
   world.forts.push(fort);
   return fort;
-}
-
-/** Withdraw a section nobody began: its price comes back. */
-export function withdrawWire(world: World, f: Faction, fort: Fort): void {
-  if (fort.kind !== 'wire' || fort.progress > 0 || fort.hp <= 0) return;
-  const c = wireCost(world, fort.length ?? WIRE.sectionM);
-  refund(f, c.p, c.m, world.data.rules);
-  fort.hp = 0;
 }
 
 function segDist(p: V2, a: V2, b: V2): number {
@@ -109,9 +99,6 @@ export function wireBeltSpeedMul(world: World, u: Unit): number {
   // Held under fire: a suppressed or pinned squad in wire all but stops (the morale slowdown comes on top).
   return u.def.kind !== 'vehicle' && u.moraleState !== 'normal' ? Math.min(s.mul, WIRE.footUnderFireMul) : s.mul;
 }
-
-/** Is `u` in a wire belt now (tests, the breach planner)? */
-export const inWireNow = (world: World, u: Unit): boolean => { const s = wired.get(u); return !!s && world.time <= s.until; };
 
 /** Once per second (sim.ts): what is in each finished section is slowed; tanks crush it; hostile engineers cut it. */
 export function wireSecond(world: World): void {

@@ -307,9 +307,6 @@ function pointOfTruck(world: World, f: Faction, u: Unit): V2 | null {
 /** Where a front's supply point was moved off a crossing (clearOfCrossing): which deck, to which bank, from where to where. */
 export interface SupplyMove { readonly deck: number; readonly bank: 'front' | 'home'; readonly from: V2; readonly to: V2 }
 const supplyMoves = new WeakMap<World, Map<string, SupplyMove>>();
-/** The last such move of front `id` of faction `f`, or null when its supply point stands clear (HUD, probes, tests). */
-export const supplyMoved = (world: World, f: number, id: number | string): SupplyMove | null => supplyMoves.get(world)?.get(`${f}:${id}`) ?? null;
-
 /**
  * 6.0: a supply point within SUPPLY_PLAN.keepClearM of a crossing's mouth moves out along the deck's axis (the road over
  * it) to keepClearM from that mouth: on its own bank when that is the home bank, or the place there is clearSafeM from

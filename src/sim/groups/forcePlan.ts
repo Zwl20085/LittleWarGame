@@ -246,7 +246,7 @@ export interface PlanMemory {
   goal?: CampaignGoal;
   goalN?: number;
   goalLog?: { at: number; n: number; enemy: number; kind: string; id: number; what: string }[];
-  out?: { finishTarget: number | null; aggression: number; homeAlert: boolean; homeEnemy: number };
+  out?: { finishTarget: number | null; homeAlert: boolean; homeEnemy: number };
   /** The attack that was in the plan when the guns were dealt out last (gunsDeal.ts). */
   dealtFor?: string;
   /** Battery -> the attack it was called to (gunsDeal.ts). */

@@ -14,7 +14,7 @@ import { paceOf } from './arrive';
 import { pincerShapes, type PincerFoe } from './pincer';
 import { pocketClosed, POCKET_CLOSED, ringOfArms } from './pocketClosed';
 import { denyRadii } from '../supplyField';
-import { AXES, boldness } from '../sectorAxis';
+import { AXES } from '../sectorAxis';
 import { shifted } from '../sectorContact';
 import { lookSectors, sectorsOf, type Sector } from '../sectors';
 import { hostileMask } from '../spatial';
@@ -708,7 +708,6 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive && world.isHostile(f.id, cur.id - CAPITAL_ID) && !spared(cur.id - CAPITAL_ID)) offered.push(asBegun(cur)); else gone.push(cur.id); }
     else { const o = world.objectives[cur.id - 1]; if (o && stillHis(o)) offered.push(asBegun(cur)); else gone.push(cur.id); }
   }
-  const bold = boldness(world, f);
   /** What a group holds standing (m): its fighting units two deep, each pair its denied width and the gap that still lets nobody through (a chain one deep would hold twice as much and is what a group does not stand in). */
   const standM = (g: BattleGroup): number => Math.max(1, g.members.reduce((n, id) => { const u = world.units.get(id); return n + (u && u.hp > 0 && u.primary !== null ? denyRadii(u).deny + POCKET_CLOSED.gapM / 2 : 0); }, 0));
   // (WHAT AN ARM FACES: who is known within the corridor of its way in and round, OUTSIDE the ring, each man at the arm he is nearer to, so that
@@ -853,7 +852,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   });
   const cutG = groups.find((g) => g.state === 'cut' && g.kind !== 'raiders' && g.kind !== 'salvo' && !g.task?.byPlayer);
   const relief: PlanInput['relief'] = cutG ? { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), of: cutG.id } : null;
-  m.out = { finishTarget: null, aggression: bold, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
+  m.out = { finishTarget: null, homeAlert: alert, homeEnemy: alert ? alarmW : 0 };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));
   /** Worth of the enemies this side knows of within `r` of `p`, who are not running. */
   const knownWithin = (p: V2, r: number): number => {

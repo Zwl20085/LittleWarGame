@@ -2,7 +2,7 @@ import type { NavGrid } from './nav';
 import { type V2 } from './vec';
 
 /**
- * 5.1 a vehicle's front slot lies on ground it can get to (fronts.planFront; .probe/5.1/crowd). The layouts (line, block,
+ * 5.1 a vehicle's front slot lies on ground it can get to (.probe/5.1/crowd). The layouts (line, block,
  * siege ring, assembly, pickets) snapped a slot to the nearest cell a vehicle can stand on, not to one it can reach: a
  * yard in a town, a shelf behind a steep strip, the other bank. Over a game 5-21 % of the tanks held such a slot
  * (seeds 3, 5, 7, 11, 13), in single samples up to 90 %. They drove to the point of the rim nearest it and stood there:

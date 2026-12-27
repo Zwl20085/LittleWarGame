@@ -976,12 +976,6 @@ export function crossingStatus(world: World, owner = -1): CrossingStatus[] {
   return out.sort((p, q) => p.deck - q.deck || p.owner - q.owner);
 }
 
-/** Units of `owner` waiting at deck `deck`, both banks (0 when none ever asked). */
-export function queueLength(world: World, owner: number, deck: number): number {
-  const d = doorAt(world, owner, deck);
-  return d ? d.banks[0].queue.size + d.banks[0].trucks.size + d.banks[1].queue.size + d.banks[1].trucks.size : 0;
-}
-
 /**
  * What one deck of a kind passes per minute at scale 1, per class, from the one crossing table (crossingTable.ts): the
  * numbers supplyLines.capacityOf and the route contract price a crossing with. A ford passes men only (riverProfile.wadesFords).

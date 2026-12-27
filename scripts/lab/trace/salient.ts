@@ -27,7 +27,7 @@ if (flag('nopincer')) (FORCE_IN as { pincers?: number }).pincers = 0;
 const say = (s: string): void => { writeSync(1, `${s}\n`); };
 const read = (f: string): string => readFileSync(`docs/data/${f}`, 'utf8');
 const data = buildGameData(read('units.csv'), read('weapons.csv'), read('rules.json'));
-FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; // (a war in its middle, not the end-game duel)
+FOCUS_AB.duelHome = false; // (a war in its middle, not the end-game duel)
 const W = 4000;
 const D = 2800;
 const Z = D / 2;

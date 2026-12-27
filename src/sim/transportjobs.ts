@@ -299,7 +299,7 @@ export function freeEngineer(world: World, f: number): boolean {
 }
 
 /**
- * HQ think (command.thinkHighCommand, every HQ think) for an AI faction: every `ai.think_seconds`,
+ * HQ think: every `ai.think_seconds`,
  * with no open job, an engineer free and a reserve in the stock, repair one of its own cut lines,
  * else lay one missing road link (a settlement cut off from the capital's net).
  */
@@ -370,6 +370,3 @@ export function transportSecond(world: World): void {
     world.note(j.owner, 'log.transportJobDropped', {}, 'warn');
   }
 }
-
-/** Open transport jobs of a faction (lab / HUD). */
-export const openJobs = (world: World, f: number): number => world.transport?.jobs.filter((j) => j.owner === f).length ?? 0;

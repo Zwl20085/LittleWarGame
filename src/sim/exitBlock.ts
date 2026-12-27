@@ -7,7 +7,7 @@ import type { World } from './world';
  * routes from every settlement outside to its capital (the shared capital flow field, so bridges, roads and
  * gaps come by themselves) and marks where they cross a circle outside the perimeter; the busiest crossings
  * get a blocking group (`foot` squads + `tanks` tanks) that holds a line across the way, facing the capital,
- * and stacks barricades there (command.fortifyPost). A post our own line already covers needs none; a group
+ * and stacks barricades there. A post our own line already covers needs none; a group
  * facing `overmatch` x its strength goes back to the line and the post stays empty for `retryS`.
  */
 export const BLOCK = {

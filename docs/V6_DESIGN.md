@@ -580,7 +580,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   (`protection.ts`: hit x1.2, small arms x1.15, no cover) and fire at 0.3 of their accuracy
   (`TERRAIN_COMBAT.wadingHitMul`); nobody is ordered to stand in one. No vehicle wades (`FORD_RULES.vehiclesWade`);
   a pontoon may span any channel up to 70 m (`PONTOON_ORDER.maxWidthM`: every narrow stretch, fordable or not),
-  never a wide one. Queries for other systems: `riverClassAt`, `riverAt`, `riverWidthAt`, `fordableStretches`,
+  never a wide one. Queries for other systems: `riverAt`, `fordableStretches`,
   `fordWatchPoints`, `deckSiteAt`.
 - **As built, second round (stage C follow-ups):**
   - *Who wades:* one rule, `riverProfile.wadesFords(u)`: men on foot only. No vehicle, no squad riding its trucks
@@ -633,7 +633,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   - *Column on the deck:* `column.columnMul` asks `mouthStop` (the oncoming-traffic yield of `deckTraffic.ts`, and, with
     `farBlock` on, the blocked far mouth for a unit short of the water).
   - *Numbers for planners and UI:* `crossingStatus(world, owner)` (per crossing: waiting and passing per bank, by
-    row, far mouth blocked, lane direction), `queueLength`, `capacityOf(kind)`.
+    row, far mouth blocked, lane direction), `capacityOf(kind)`.
   - *Retired:* `crossingGate.ts` and its switch `CROSSING_GATE_AB` (the gate of every front, off since 5.1) are
     deleted with `CROSSING.squad.approachCap`; `tests/crossingGate51` became `tests/crossingArbiter60` (its storm
     scene kept with the same limits; its scene of the every-front gate has no door left to test).
