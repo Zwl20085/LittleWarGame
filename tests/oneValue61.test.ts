@@ -10,7 +10,8 @@ import { sense } from '../src/sim/tacticsSense';
 
 /** 6.1: one answer to "what is it worth" and "which group does it belong to" (docs/SYSTEMS.md). */
 const data = loadGameData();
-const map = labMap({ id: 'lab_value61', width: 1200, depth: 800, capitals: [{ x: 60, z: 400 }, { x: 1140, z: 400 }], places: [], roads: [], rivers: [] });
+const places = [{ id: 'west', pos: { x: 900, z: 800 }, kind: 'town' as const, owner: 0 }, { id: 'east', pos: { x: 2100, z: 800 }, kind: 'town' as const, owner: 1 }];
+const map = labMap({ id: 'lab_value61', width: 3000, depth: 1600, capitals: [{ x: 60, z: 800 }, { x: 2940, z: 800 }], places, roads: [[{ x: 60, z: 800 }, { x: 2940, z: 800 }]], rivers: [] });
 
 describe('one value, one kind', () => {
   it('every unit type that fights has a slot in an establishment, and an unknown one is an error', () => {
@@ -22,9 +23,9 @@ describe('one value, one kind', () => {
     expect(() => indirectRow('trebuchet')).toThrow(/trebuchet/);
   });
   it('a squad sees itself and its enemy by the same measure: two equally worn squads are level', () => {
-    const { world } = emptyMatch(data, { map, seed: 1 });
-    const a = world.spawnUnit(0, 'infantry', { x: 600, z: 400 }, {});
-    const b = world.spawnUnit(1, 'infantry', { x: 650, z: 400 }, {});
+    const { world } = emptyMatch(data, map, places, 10, 60, 1);
+    const a = world.spawnUnit(0, 'infantry', { x: 1500, z: 800 }, {});
+    const b = world.spawnUnit(1, 'infantry', { x: 1550, z: 800 }, {});
     a.hp = a.def.maxHp * 0.3;
     b.hp = b.def.maxHp * 0.3;
     a.lastDamagedAt = world.time;
