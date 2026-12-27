@@ -12,7 +12,7 @@ import { FX_MARKS_ON, fxMarks } from './fxMarks';
 import { ChimneyLayer } from './chimneyLayer';
 import { FxSystem } from './fxSystem';
 import { NEVER, REC, REC_FLOATS } from './layout';
-import { burstScale, planExplosion, planMuzzle, tracerLook, type BlastKind, type Surface } from './ordnance';
+import { burstScale, planExplosion, planMuzzle, SKY_M, tracerLook, type BlastKind, type Surface } from './ordnance';
 import { HOT } from './recipes/palette';
 import type { TrailLook } from './ribbons';
 import { eventSeed, hashFinal, hashMix, makeRng, strCode } from './rng';
@@ -200,6 +200,7 @@ export class FxRouter {
       case 'muzzle': this.muzzle(e.pos.x, e.pos.y, e.pos.z, e.dir, e.big, e.weapon, seed); break;
       case 'tracer': this.tracer(e.from, e.to, e.weapon, e.hit, seed); break;
       case 'explosion': this.explosion(e.pos.x, e.pos.y, e.pos.z, e.radius, e.kind, seed, burstScale(e.radius, e.burst)); break;
+      case 'flak': this.fire('impact.flak', e.pos.x, e.pos.y, e.pos.z, 1, seed); break;
       case 'ricochet':
         this.fire('impact.ricochet', e.pos.x, e.pos.y, e.pos.z, 1, seed);
         break;
@@ -252,7 +253,8 @@ export class FxRouter {
     rec[REC.alpha] = look.alpha; rec[REC.colT] = 1; rec[REC.land] = NEVER; rec[REC.fadeOut] = 0.3;
     rec[REC.aux] = look.stretch; rec[REC.grow] = 1; rec[REC.add] = 1;
     this.sys.spawn('streak', 'short', rec);
-    if (!hit) {
+    // (fire at an aircraft that misses goes on into the sky)
+    if (!hit && b.y < this.heightAt(b.x, b.z) + SKY_M) {
       // A miss into a river throws a small splash, not a dirt puff (5.0 water).
       const w = this.terrain ? waterHitAt(this.terrain, this.heightAt, b.x, b.z) : NaN;
       this.at(b.x, Number.isNaN(w) ? this.heightAt(b.x, b.z) : w, b.z, 0.1, 1, 0, 0, now + life);

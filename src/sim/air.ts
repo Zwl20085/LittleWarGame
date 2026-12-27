@@ -271,8 +271,8 @@ function shotAt(world: World, p: Plane): void {
   });
   if (p.hp > 0 || by < 0) return;
   world.emit({ t: 'explosion', pos: { x: p.x, y: p.y, z: p.z }, radius: 6, kind: 'he' });
-  world.note(p.owner, 'log.planeLost', { kind: p.kind }, 'warn');
-  world.note(by, 'log.planeDowned', { kind: p.kind }, 'info');
+  world.note(p.owner, 'log.planeLost', { plane: p.kind }, 'warn');
+  world.note(by, 'log.planeDowned', { plane: p.kind }, 'info');
 }
 
 /** Known anti-aircraft guns of the enemies of `f` that cover `at` (whom the side knows of). */

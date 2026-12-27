@@ -652,6 +652,14 @@ recon aircraft (4.4), a ground-attack sortie (called on a target, limited sortie
 airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
 they cost a great deal and add little to the land front.
 
+**As built (6.1), `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. A side buys one recon aircraft and up to two
+attackers from minute 9. They take off from the exit of the capital and come back there; getting one ready again takes time and munitions,
+paid in one sum at the capital (bombs are not carried by trucks and are no heavy ammunition). A recon aircraft circles a place, and what
+stands below it is seen by its side, so guns can fire at it. An attacker drops two bombs on a seen enemy or on the player's place, and never with troops of its own
+side or an ally close by. Only fire from the ground brings aircraft down: the anti-aircraft gun, a little the machine guns. The staff (`airPlan.ts`)
+sends recon where the most is known to stand unseen, near its own howitzers first, and an attacker where the bombs take more than the refit costs.
+The player can switch the staff off, name the recon aircraft's place, and order strikes.
+
 ## 6. Economy
 
 Plan B as written. Additions from this request:

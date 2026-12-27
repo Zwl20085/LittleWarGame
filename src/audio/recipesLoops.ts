@@ -76,6 +76,12 @@ function engine(sr: number, r: Rng, len: number, s: EngineSpec, load: number): F
   return dc(b, sr, 25);
 }
 
+/** 6.1 aircraft: a light engine (v0, the observation machine) and a big radial (v1), with the beat of the propeller over it. */
+const PLANES: readonly EngineSpec[] = [
+  { fire: 78, cylinders: 4, exhaust: 260, muffler: 1700, whine: 940, rough: 0.08 },
+  { fire: 92, cylinders: 9, exhaust: 170, muffler: 1500, whine: 760, rough: 0.07 },
+];
+
 const seal = (b: Float32Array, sr: number, peak: number): Float32Array => master(loopSeal(b, sr, SEAL), peak, 1, false);
 
 /** Tank engine idle; variant = class (0 light, 1 medium, 2 heavy). */
@@ -225,7 +231,17 @@ const dig: Recipe = (sr, v) => {
   return seal(dc(b, sr, 40), sr, 0.7);
 };
 
+/** The engine pulling, beaten by the blades (three to a turn on the big one, two on the light one). */
+const plane: Recipe = (sr, v) => {
+  const s = PLANES[v % 2];
+  const b = engine(sr, rng(9401 + v * 23), 4, s, 0.8);
+  const beat = v % 2 ? 31 : 27;
+  for (let i = 0; i < b.length; i++) b[i] *= 0.68 + 0.32 * Math.sin((2 * Math.PI * beat * i) / sr) + 0.06 * Math.sin((2 * Math.PI * 0.75 * i) / sr);
+  return seal(b, sr, 0.8);
+};
+
 export const LOOP_RECIPES = {
+  engPlane: { make: plane, variants: 2 },
   engTankIdle: { make: tankIdle, variants: 3 },
   engTankDrive: { make: tankDrive, variants: 3 },
   engTruck: { make: truck, variants: 2 },

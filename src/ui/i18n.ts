@@ -1,3 +1,4 @@
+import { AIR_EN, AIR_ZH } from './i18n-air';
 import { PACTS_EN, PACTS_ZH } from './i18n-pacts';
 import { GROUPS_EN, GROUPS_ZH } from './i18n-groups';
 import { COMMAND_EN, COMMAND_ZH } from './i18n-command';
@@ -177,6 +178,7 @@ const zh: Dict = {
   ...DEFENCE_ZH,
   ...GROUPS_ZH,
   ...PACTS_ZH,
+  ...AIR_ZH,
 };
 
 const en: Dict = {
@@ -333,6 +335,7 @@ const en: Dict = {
   ...DEFENCE_EN,
   ...GROUPS_EN,
   ...PACTS_EN,
+  ...AIR_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */

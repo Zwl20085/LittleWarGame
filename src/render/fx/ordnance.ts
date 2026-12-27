@@ -134,6 +134,9 @@ export interface TracerLook {
   readonly color: 'mg' | 'rifle';
 }
 
+/** A shot that ends so far above the ground was fired at an aircraft (6.1). */
+export const SKY_M = 15;
+
 /** Machine guns fire visible tracer bolts; rifles leave a faint, quick line. */
 export function tracerLook(weapon: string): TracerLook {
   return MG_WEAPONS.has(weapon)

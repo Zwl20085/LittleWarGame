@@ -1,3 +1,4 @@
+import { drawPlanes } from './airPanel';
 import { ZONE_COLOR } from '../render/orderLines';
 import { CONTESTED, NEUTRAL, type FrontlineField } from '../sim/frontline';
 import { Ground } from '../sim/terrain';
@@ -297,6 +298,7 @@ export class MinimapPanel {
         g.fillRect(u.pos.x * this.scale - s / 2, u.pos.z * this.scale - s / 2, s, s);
       }
     }
+    drawPlanes(g, w, this.scale);
     this.drawInfiltrators(g);
     if (this.ctx.renderer.layers.fronts) this.drawOrders(g);
     if (this.ctx.renderer.layers.supply) this.drawSupply(g);

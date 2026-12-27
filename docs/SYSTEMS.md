@@ -20,6 +20,7 @@
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |
 | 上面的命令是什么（玩家的方针或学说的立场） | `groups/directiveName.ts` `leading` | |
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
+| 飞机飞到哪里 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
 | 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOf` | B11 |
 | 谁能过桥、什么时候过 | `crossingArbiter.ts`（卡车先由 `crossingTraffic.ts` 决定派不派） | B8 |
@@ -34,4 +35,5 @@
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
+| 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

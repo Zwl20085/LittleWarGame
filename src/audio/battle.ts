@@ -1,3 +1,4 @@
+import { SKY_M } from '../render/fx/ordnance';
 import type { CameraRig } from '../render/camera';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
@@ -162,8 +163,11 @@ export class BattleListener {
           if (e.vehicle) this.add(C.BrewUp, e.pos.x, e.pos.z, 1);
           break;
         case 'tracer':
-          // Misses strike the ground beside the target.
-          if (!e.hit) this.add(C.BulletHit, e.to.x, e.to.z, 1);
+          // Misses strike the ground beside the target (those at an aircraft go on into the sky).
+          if (!e.hit && e.to.y < w.terrain.heightAt(e.to.x, e.to.z) + SKY_M) this.add(C.BulletHit, e.to.x, e.to.z, 1);
+          break;
+        case 'flak':
+          this.add(C.ExpS, e.pos.x, e.pos.z, 0.5);
           break;
         case 'ricochet':
           this.add(C.Rico, e.pos.x, e.pos.z, 1);

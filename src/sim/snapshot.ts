@@ -349,6 +349,11 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     }
   }
   replace(w.projectiles, snap.projectiles);
+  // (several ticks in one snapshot: the way since the last one is the way to draw)
+  if (multi) for (const p of snap.planes) {
+    const was = w.planes.find((o) => o.id === p.id);
+    if (was) { p.px = was.x; p.pz = was.z; p.py = was.y; }
+  }
   replace(w.planes, snap.planes);
   if (snap.forts) replace(w.forts, snap.forts);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
