@@ -370,8 +370,21 @@ Four sides, seed 5, open, the first 300 s; CPU time of the main thread (containe
 
 **Open, for the tuning at the end:**
 
-- The look in a second worker, orders 5 to 6 ticks later: acceptable if battle comparisons show no harm. First in one thread. Not begun.
 - Checks only where needed (movement): the same war by hash on an older tree; about 5 % of CPU there in a scene of 1,256 units, on top of the one
   shape. Not measured on the present tree, not installed. Below about 3 % it is dropped.
 - `settleUpTo` (flow fields): 51 times out of optimised code in a scene of 40 s, but about 4 of 3,797 in a war of 300 s. 1.0 to 1.3 ms a tick by itself.
   No fix was tried.
+
+### The force plan beside the war (6.1, 2026-12-27)
+
+The plan is judged on a copy of the war (`staff.ts`): in the game by a thread of its own, elsewhere in the same thread; the same war either way. The
+order follows the look after 7 ticks instead of 2. Container, seed 7 for four sides (open, 360 s, two pairs of runs), the war paced at 3x, ms a tick:
+
+| | Mean | p90 | p99 |
+|---|---|---|---|
+| 6.1 before (f06788d) | 15.3 | 30.7 | 54.7 |
+| With the staff in its own thread | 11.8 | 19.8 | 39.2 |
+
+- A judgement takes about 20 ms and is out of the war's thread; writing the ask costs it about 2.5 ms, once a second and side. The war waited for the
+  staff 5 to 8 times in 7,200 ticks.
+- Not measured on the owner's machine. Wars in one thread (labs, tests) gain nothing by it.

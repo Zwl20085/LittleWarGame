@@ -29,7 +29,7 @@ import { firingGround, gunsWay, preparationOf } from './groupFires';
 import { GROUP_EXEC, inArea, worldView } from './groupExec';
 import { planStyle } from './doctrineInput';
 import { contractLine, insideLine, layOnLine } from './contractLine';
-import { answerDirective } from './directiveAnswer';
+import { giveAnswer, newAnswer, type DirectiveAnswer } from './directiveAnswer';
 import { tellPlan } from './handOver';
 import { newRaidMemory, raidInput } from './raidInput';
 import { siegeRing } from './siegeRing';
@@ -172,7 +172,8 @@ function planLine(world: World, f: Faction): readonly Sector[] {
   return own.concat(world.pacts!.pact!.members.filter((a) => a !== f.id).flatMap((a) => (sectorsOf(world.factions[a]) as readonly Sector[]).filter(reaches).map((s) => ({ ...s, id: (a + 1) * ALLY_SECTOR + s.id }))));
 }
 
-export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePlan ??= newPlanMemory())): PlanInput {
+/** `prep`: how the fires for the attack of a group stand (groupFires.preparationOf; the staff was told with the look). */
+export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePlan ??= newPlanMemory()), prep: (id: number) => ReturnType<typeof preparationOf> = (id) => preparationOf(world, id)): PlanInput {
   const groups = groupsOf(world, f.id);
   const worthOf = new Map<number, number>();
   let units = 0;
@@ -687,6 +688,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (… and the next leg of the goal)
   for (const id of [wanted, leg?.id]) { const o = options.find((x) => x.id === id); if (o && !offered.includes(o)) offered.push(priced(o)); }
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
+  // (at the price of every other: never less than what is known on its axis. At less, an effort that was outweighed was begun again in the same second, 62 times in a row)
+  const asBegun = (o: OpOption): OpOption => { const to = (m.op?.through ? undefined : o.ground) ?? o.axis[o.axis.length - 1]; const known = onAxis(o.entry, to); return { ...o, enemy: Math.max(1, known, price(o.entry, to)), axisEnemy: known }; };
   const cur = m.op?.option;
   // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not
   const gone: number[] = [];
@@ -697,13 +700,13 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const known = onAxis(cur.entry, cur.ground!);
     // (nor is it gone on with on the ground of a side that a pact made since lets be, or has made an ally)
     const off = allyGround(world, f.id, cur.ground!) || (!byHand && sparedGround(world, f.id, cur.ground!));
-    if (known > 0 && !off) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground!)), axisEnemy: known });
+    if (known > 0 && !off) offered.push(asBegun(cur));
     else gone.push(cur.id);
   } else if (cur && cur.kind === 'single' && !offered.some((o) => o.id === cur.id)) {
     const still = options.find((o) => o.id === cur.id);
     if (still) offered.push(priced(still));
-    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive && world.isHostile(f.id, cur.id - CAPITAL_ID) && !spared(cur.id - CAPITAL_ID)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1])), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
-    else { const o = world.objectives[cur.id - 1]; if (o && stillHis(o)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1])), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
+    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive && world.isHostile(f.id, cur.id - CAPITAL_ID) && !spared(cur.id - CAPITAL_ID)) offered.push(asBegun(cur)); else gone.push(cur.id); }
+    else { const o = world.objectives[cur.id - 1]; if (o && stillHis(o)) offered.push(asBegun(cur)); else gone.push(cur.id); }
   }
   const bold = boldness(world, f);
   /** What a group holds standing (m): its fighting units two deep, each pair its denied width and the gap that still lets nobody through (a chain one deep would hold twice as much and is what a group does not stand in). */
@@ -946,25 +949,48 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     gunsWay: (g, area, on) => gunsWay(world, f, g, area, on),
     inReach: (area, g) => knownWithin({ x: (area.a.x + area.b.x) / 2, z: (area.a.z + area.b.z) / 2 }, rangeOf(g) * FIRE.reach),
     // (the go of an ENVELOPMENT waits for no one but its arms: guns that are up by then fire, the others follow)
-    preparation: (id) => (m.op?.option.kind === 'envelop' ? 'over' : preparationOf(world, id)),
+    preparation: (id) => (m.op?.option.kind === 'envelop' ? 'over' : prep(id)),
   };
 }
 
 /**
- * One computation for the side, once a second (groups/command6.ts, after thinkGroups): the look, the table, and the
- * table into the register. A group is told only when its task changed; `go` alone is set as a flag on the task it has.
- * A player's task is never written over.
+ * ONE COMPUTATION FOR THE SIDE, once a second (groups/command6.ts, after thinkGroups), in three steps:
+ *   lookForce    on the world as it is: the line, and where the enemy is known to be;
+ *   judgeForce   the table. It reads the world, writes the plan's own memory alone and tells what is to be told in its result: the heavy
+ *                part, which the staff does on its own copy of the world (staff.ts);
+ *   takeForce    the result into the side, on the world as it is by then.
+ * A group is told only when its task changed; `go` alone is set as a flag on the task it has. A player's task is never written over.
  */
-export function thinkForce(world: World, f: Faction): ForcePlan | null {
-  if (!f.alive) return null;
+export function lookForce(world: World, f: Faction): PlanMemory {
   lookSectors(world, f);
-  const m = (f.forcePlan ??= newPlanMemory());
-  const inp = forceInput(world, f, m);
+  knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
+  return (f.forcePlan ??= newPlanMemory());
+}
+
+export interface Judgement {
+  /** The plan's memory after it, and its table. */
+  readonly m: PlanMemory;
+  readonly plan: ForcePlan;
+  /** What the player's directive is answered, and which one (Directive.issuedAt); null: nothing new. */
+  readonly answer: { readonly at: number; readonly a: DirectiveAnswer } | null;
+}
+
+export function judgeForce(world: World, f: Faction, m: PlanMemory, prep?: Parameters<typeof forceInput>[3]): Judgement {
+  const inp = forceInput(world, f, m, prep);
   const plan = planForce(inp, m);
   if (m.out) m.out.finishTarget = m.goal?.enemy ?? null;
   if (f.directive.manual && m.op && inp.prefer?.option === m.op.option.id) m.meant = { at: f.directive.issuedAt, option: m.op.option.id };
-  answerDirective(world, f, inp, plan);
+  const a = newAnswer(world, f, inp, plan);
+  m.written = { tasks: [...plan.tasks], refill: [...plan.refill], op: plan.main ? { groups: [...plan.main.first.flat(), ...plan.main.second], option: plan.main.option.id } : null, foes: world.factions.filter((e) => world.isHostile(f.id, e.id)).map((e) => e.id) };
+  return { m, plan, answer: a && { at: f.directive.issuedAt, a } };
+}
+
+export function takeForce(world: World, f: Faction, j: Judgement): void {
+  const { m, plan } = j;
+  f.forcePlan = m;
   last.set(f, plan);
+  // (given meanwhile: the new one is answered at its own look)
+  if (j.answer && f.directive.manual && f.directive.issuedAt === j.answer.at) giveAnswer(world, f, j.answer.a);
   if (m.out) {
     // THE BRIDGE to the city, production and investment code: with the switch on nobody else writes these fields of
     // the old high command, so the plan's outputs are written into them and every reader reads as before.
@@ -976,8 +1002,14 @@ export function thinkForce(world: World, f: Faction): ForcePlan | null {
     if (m.out.homeAlert) f.command.homeThreat.bearing = homeBearing(world.hqPos(f.id), m.homeBody ?? {}) ?? f.command.homeThreat.bearing;
   }
   nameDirective(world, f, m, plan);
-  m.written = { tasks: [...plan.tasks], refill: [...plan.refill], op: plan.main ? { groups: [...plan.main.first.flat(), ...plan.main.second], option: plan.main.option.id } : null };
-  return plan;
+}
+
+/** The three at once on the world itself (labs and tests of the plan alone). */
+export function thinkForce(world: World, f: Faction): ForcePlan | null {
+  if (!f.alive) return null;
+  const j = judgeForce(world, f, lookForce(world, f));
+  takeForce(world, f, j);
+  return j.plan;
 }
 
 /**
@@ -992,7 +1024,9 @@ export function orderForce(world: World, f: Faction): void {
   delete m.written;
   const tasks = new Map(w.tasks);
   const id = w.op?.option ?? 0;
-  const over = id >= FORWARD_ID ? false : id >= CAPITAL_ID ? !world.factions[id - CAPITAL_ID]?.alive || !world.isHostile(f.id, id - CAPITAL_ID) : (world.objectives[id - 1]?.owner ?? -1) >= 0 && !world.isHostile(f.id, world.objectives[id - 1].owner);
+  // (a blow at a body in the field is at nobody's place: a pact made since the look ends it, the next look says against whom it may be)
+  const field = id >= FORWARD_ID || (id >= PINCER_ID && id < CAPITAL_ID);
+  const over = field ? w.foes.some((e) => !world.isHostile(f.id, e)) : id >= CAPITAL_ID ? !world.factions[id - CAPITAL_ID]?.alive || !world.isHostile(f.id, id - CAPITAL_ID) : (world.objectives[id - 1]?.owner ?? -1) >= 0 && !world.isHostile(f.id, world.objectives[id - 1].owner);
   if (over) for (const g of w.op!.groups) tasks.delete(g);
   tellPlan(world, groupsOf(world, f.id) as BattleGroup[], { tasks, refill: new Map(w.refill) }, m);
 }

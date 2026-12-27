@@ -1,14 +1,14 @@
 id,label_zh,fire_mode,range_m,min_range_m,interval_seconds,damage,penetration,accuracy,blast_radius_m,suppression,can_fire_moving,ammo_cost,muzzle_speed_mps,min_elevation_deg,max_elevation_deg
-rifle,步枪班火力,hitscan,110,0,2,36,8,0.65,0,5,true,0.010,0,0,0
-recon_rifle,侦察班火力,hitscan,100,0,2,28,8,0.65,0,4,true,0.010,0,0,0
-engineer_rifle,工兵班火力,hitscan,90,0,2,28,8,0.60,0,4,true,0.010,0,0,0
-mg,架设机枪,hitscan,170,0,1.2,72,10,0.75,0,18,false,0.014,0,0,0
+rifle,步枪班火力,hitscan,110,0,2,36,8,0.65,0,5,true,0.030,0,0,0
+recon_rifle,侦察班火力,hitscan,100,0,2,28,8,0.65,0,4,true,0.030,0,0,0
+engineer_rifle,工兵班火力,hitscan,90,0,2,28,8,0.60,0,4,true,0.030,0,0,0
+mg,架设机枪,hitscan,170,0,1.2,72,10,0.75,0,18,false,0.030,0,0,0
 pillbox_mg,炮楼机枪,hitscan,200,0,1.0,90,10,0.75,0,24,false,0.014,0,0,0
 coax_mg,同轴机枪,hitscan,100,0,1.8,28,8,0.65,0,6,true,0.001,0,0,0
 at_cannon,反坦克炮,direct_projectile,200,15,6,650,140,0.85,3,10,false,0.030,180,-8,20
-light_cannon,轻坦主炮,direct_projectile,190,0,3.5,75,60,0.70,4,8,true,0.003,160,-8,20
-medium_cannon,中坦主炮,direct_projectile,220,0,5,130,100,0.72,6,12,true,0.0035,180,-8,20
-heavy_cannon,重坦主炮,direct_projectile,250,0,6,210,145,0.74,7,16,true,0.004,200,-8,20
+light_cannon,轻坦主炮,direct_projectile,190,0,3.5,75,60,0.70,4,8,true,0.018,160,-8,20
+medium_cannon,中坦主炮,direct_projectile,220,0,5,130,100,0.72,6,12,true,0.020,180,-8,20
+heavy_cannon,重坦主炮,direct_projectile,250,0,6,210,145,0.74,7,16,true,0.024,200,-8,20
 aa_cannon,高射炮平射,hitscan,180,0,1.6,46,30,0.60,0,16,false,0.012,0,0,0
 mortar_shell,迫击炮弹,ballistic,330,60,4.5,125,20,0,12,34,false,0.030,62,45,85
 howitzer_shell,榴弹炮弹,ballistic,560,120,9,180,35,0,18,50,false,0.040,100,4,75
@@ -19,4 +19,4 @@ rocket_launcher,火箭筒,direct_projectile,80,10,8,420,100,0.55,3,12,false,0,90
 destroyer_gun,驱逐舰主炮,ballistic,420,0,5,420,90,0,14,40,true,0.008,115,1,60
 battleship_gun,战列舰主炮,ballistic,760,60,15,1100,260,0,26,90,true,0.02,140,1,60
 coastal_gun,岸防炮,ballistic,620,0,9,900,170,0,16,40,false,0,130,1,60
-salvo_rocket,火箭炮弹,ballistic,950,350,0.5,55,20,0,11,45,false,0.0333,115,0,45
+salvo_rocket,火箭炮弹,ballistic,950,350,0.5,70,20,0,14,45,false,0.0333,115,0,45

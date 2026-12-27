@@ -284,7 +284,7 @@ export function updateStructureGarrison(world: World, u: Unit): void {
 }
 
 /** Rebuild the cache entry from `fortId` (e.g. after a snapshot restore). */
-function rebind(world: World, u: Unit): Garrison | null {
+export function rebind(world: World, u: Unit): Garrison | null {
   const fort = world.fortById(u.fortId);
   if (!fort || !isStructure(fort.kind)) return null;
   if (fort.hp <= 0 || !(fort.occupants ?? []).includes(u.id)) {

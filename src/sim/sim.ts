@@ -5,7 +5,7 @@ import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
-import { COMMAND_TICKS, commandPart, lookCommand, orderCommand } from './groups/command6';
+import { COMMAND_TICKS, commandPart, commandWait, lookCommand, orderCommand } from './groups/command6';
 import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
@@ -49,7 +49,7 @@ import { DEG, dist } from './vec';
 import { placeStructure } from './structures';
 import { removeUnit } from './damage';
 import { FACTION_COLORS, ROMAN, World } from './world';
-import { scaledData } from './scale';
+import { matchData } from './scale';
 import { sampleStats, STATS_SAMPLE_SECONDS } from './stats';
 import { battleSecond } from './events';
 import { aboard, initTransport, railSecond, railTick } from './rail';
@@ -100,9 +100,7 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
 
 /** Create a match: factions, free initial units and fixed strongpoints (§3.3, §5.2). */
 export function createMatch(baseData: GameData, config: MatchConfig): Match {
-  const isTest = !!(globalThis as { process?: { env?: Record<string, string> } }).process?.env?.VITEST;
-  const defaultScale = isTest ? 10 : (baseData.rules.proposed_defaults.army_scale ?? 1);
-  const data = scaledData(baseData, config.armyScale ?? defaultScale);
+  const data = matchData(baseData, config);
   const world = new World(data, config);
   const n = world.hostile.length;
   for (let i = 0; i < n; i++) world.factions.push(makeFaction(world, i, !config.spectate && i === config.playerSlot));
@@ -438,10 +436,10 @@ function checkElimination(match: Match): void {
 /**
  * THE OPENING SECOND, played before the player sees the match (the worker's `init`, behind the loading screen): every flow field is cold, every
  * unit looks for its first way and every side makes its first plan, 1.5 to 3 s of work that would stand still before his eyes. These are
- * ordinary ticks: the war is the same as without it.
+ * ordinary ticks: the war is the same as without it. It stops early where a tick waits for the staff's thread (the worker waits and goes on).
  */
 export function openMatch(match: Match): void {
-  for (let i = 0; i < match.world.tickHz; i++) step(match);
+  while (match.world.tick < match.world.tickHz && !match.world.result && !commandWait(match.world)) step(match);
 }
 
 /** One fixed simulation tick (AGENT_HANDOFF §5 order). */

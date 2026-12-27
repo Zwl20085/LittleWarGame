@@ -9,7 +9,8 @@ import { infiltrationReports } from '../infiltration';
 import { pointAlong } from '../rail';
 import { createDefenceBoard } from '../defenceTable';
 import { knownFoes, wouldSee } from '../knownFoes';
-import { cellOf, nearCell, supplyField, truckFlood, truckPos, type SupplyField, type TruckFlood } from '../supplyField';
+import { cellOf, nearCell, staticGrid, truckFlood, truckPos, type StaticGrid, type TruckFlood } from '../supplyField';
+import { SUPPLY_AB } from '../supplyTable';
 import { capitalRoute, fieldFor } from '../supplyNet';
 import { SUPPLY_NET } from '../supplyTable';
 import { segDist } from '../works';
@@ -73,8 +74,8 @@ export const RAID = {
   apartM: 450,
   /** Known men within this of one another are one body, and it holds the ground this far round each of them against raiders who pass (m). */
   passM: 150,
-  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one. */
-  rifles: 2,
+  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one: two hits on six tanks. (At 2 nearly every raid turned back at the first picket: 24 begun, none arrived.) */
+  rifles: 6,
   /**
    * A raid on the road keeps this far from every place that is not ours, and guardR from his capital (m). (At 250 a side whose enemy's roads run
    * from village to village, one every 400 m, had no road to raid at all; a guard that is known there counts as anywhere.) A way in is asked for to so many targets of a sort, the best first. */
@@ -215,12 +216,12 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   return out;
 }
 
-interface RaidGround { tick: number; key: string; fd: SupplyField; deny: Uint8Array; price: Float32Array; rifles: V2[]; rocketM: number; /** By group: all ways from where it stands. */ floods: Map<number, TruckFlood> }
+interface RaidGround { tick: number; key: string; grid: StaticGrid; deny: Uint8Array; price: Float32Array; rifles: V2[]; rocketM: number; /** By group: all ways from where it stands. */ floods: Map<number, TruckFlood> }
 const grounds = new WeakMap<Faction, Map<string, RaidGround>>();
 /** What the ground is for a raiding group of any worth: read once a tick, and by each group against its own strength. */
 interface RaidBodies {
   tick: number;
-  fd: SupplyField;
+  grid: StaticGrid;
   /** By cell: within reach of a known anti-tank gun; the worth of the strongest known body that holds it (-1: none). */
   guns: Uint8Array;
   body: Float64Array;
@@ -241,10 +242,9 @@ function discOf(cell: number, m: number, n: number): Int32Array {
   }
   return d;
 }
-function raidBodies(world: World, f: Faction, fd: SupplyField): RaidBodies {
+function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
   const old = bodies.get(f);
-  if (old && old.tick === world.tick && old.fd === fd) return old;
-  const g = fd.grid;
+  if (old && old.tick === world.tick && old.grid === g) return old;
   const guns = new Uint8Array(g.nx * g.nz);
   const body = new Float64Array(g.nx * g.nz).fill(-1);
   const price = new Float32Array(g.nx * g.nz).fill(1);
@@ -253,7 +253,9 @@ function raidBodies(world: World, f: Faction, fd: SupplyField): RaidBodies {
   const foes = Object.entries(known);
   const xs = Float64Array.from(foes, ([, p]) => p.x);
   const zs = Float64Array.from(foes, ([, p]) => p.z);
-  const vs = Float64Array.from(foes, ([, p]) => p.v);
+  // (WHO CAN STOP TANKS THAT DRIVE BY: his tanks and guns, and of the rifle squads the share that has a launcher. Counted whole, every knot of rifles and
+  // machine-guns shut the ground round it, and nine raids in ten turned back at the first squads they saw)
+  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isTank(e) || hasAntiTank(e) ? 1 : ROCKET.types.includes(e.def.id) ? ROCKET.share : 0); });
   const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
   const each = (cx: number, cz: number, m: number, n: number, set: (k: number) => void): void => {
     const d = discOf(g.cell, m, n);
@@ -282,7 +284,7 @@ function raidBodies(world: World, f: Faction, fd: SupplyField): RaidBodies {
       each(cx, cz, rocketM, n, (k) => { price[k] = SUPPLY_NET.fireCost; });
     }
   }
-  const out: RaidBodies = { tick: world.tick, fd, guns, body, price, rifles, rocketM };
+  const out: RaidBodies = { tick: world.tick, grid: g, guns, body, price, rifles, rocketM };
   bodies.set(f, out);
   return out;
 }
@@ -300,12 +302,12 @@ function raidGround(world: World, f: Faction, power: number): RaidGround | null 
   for (const [k, r] of all) if (r.tick !== world.tick) all.delete(k);
   const old = all.get(key);
   if (old) return old;
-  const fd = supplyField(world, f.id);
-  if (!fd) return null;
-  const { guns, body, price, rifles, rocketM } = raidBodies(world, f, fd);
+  if (!SUPPLY_AB.field) return null;
+  const grid = staticGrid(world);
+  const { guns, body, price, rifles, rocketM } = raidBodies(world, f, grid);
   const deny = new Uint8Array(guns.length);
   for (let k = 0; k < deny.length; k++) deny[k] = guns[k] === 1 || body[k] * RAID.outweigh > power ? 2 : body[k] >= 0 ? 1 : 0;
-  const out: RaidGround = { tick: world.tick, key, fd, deny, price, rifles, rocketM, floods: new Map() };
+  const out: RaidGround = { tick: world.tick, key, grid, deny, price, rifles, rocketM, floods: new Map() };
   all.set(key, out);
   return out;
 }
@@ -319,7 +321,7 @@ function underRifles(r: RaidGround, pts: readonly V2[]): number {
 function wayPast(world: World, f: Faction, group: BattleGroup, power: number, at: V2, offM: number, rifles: number = RAID.rifles): V2[] | null {
   const r = raidGround(world, f, power);
   if (!r) return null;
-  const g = r.fd.grid;
+  const g = r.grid;
   const from = group.centre;
   // (who stands before a strong body leaves from the nearest open ground)
   const fl = r.floods.get(group.id) ?? truckFlood(g, r.deny, [nearCell(g, cellOf(g, from), Math.ceil((RAID.passM + RAID.wayR) / g.cell), (k) => g.truck[k] === 1 && r.deny[k] !== 2)], null, r.price);
@@ -451,7 +453,7 @@ export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'ar
 /** The light tanks among `us`, the least hurt first: the order in which they are taken for a raiding group. */
 export const fittest = (us: readonly Unit[]): Unit[] => us.filter((u) => GROUPS.raiderTypes.includes(u.def.id)).sort((a, b) => b.hp / b.def.maxHp - a.hp / a.def.maxHp || a.id - b.id);
 
-/** The guard at `p`, in worth: not what is hunted there. */
+/** The guard at `p`, in worth: not what is hunted there. (Everybody counts whole here, rifles too: at the target the raiders stop and fight; on the way they only drive by, raidBodies.) */
 function guardAt(world: World, f: Faction, what: RaidWhat, target: number, p: V2): number {
   let v = strengthAt(world, f.id, p, RAID.guardR);
   if (what === 'gun') { const u = world.unitAlive(target); if (u && world.knows(f.id, u) && dist(u.pos, p) <= RAID.guardR) v -= unitValue(u); }
@@ -515,7 +517,7 @@ function raidersDuty(world: World, f: Faction, mem: RaidMemory, g: BattleGroup, 
     if (!gone && !off && !shut && !m.refit) {
       // (a body it could not beat is known on the way it still has to go: it goes round them, or not there)
       const own = raidGround(world, f, worth(g));
-      const denied = (p: V2): boolean => !!own && own.deny[cellOf(own.fd.grid, p)] === 2;
+      const denied = (p: V2): boolean => !!own && own.deny[cellOf(own.grid, p)] === 2;
       let i = 0;
       for (let k = 1; k < o.way.length; k++) if (dist(o.way[k], c) < dist(o.way[i], c)) i = k;
       // (only what lies just ahead: farther on the picture is another one by the time it is there, and it turned round with every report)

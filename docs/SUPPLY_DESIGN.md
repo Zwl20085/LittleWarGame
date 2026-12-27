@@ -200,6 +200,8 @@ SP/min per line, R `stockTransfer`) is then dropped.
 
 SP per minute. Idle use is zero for every arm. "Now" is today's arithmetic (R tables, x2.5
 `ammo_cost_multiplier`); "new" is the proposal (P). Fuel applies from step 2 only.
+(6.1: the balance round went the other way for direct fire: rifles, machine-guns and tank guns use more. The figures in force are in
+`weapons.csv`, the reasons in `BALANCE_SPEC.md` 11.4.)
 
 | Unit | moving | firing now -> new | load (SP) | firing time new | table change (P) |
 |---|---|---|---|---|---|

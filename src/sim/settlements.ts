@@ -17,6 +17,7 @@ import { dumpNear } from './supplyDumps';
 import { SUPPLY_AB, SUPPLY_ECON, SUPPLY_FEED } from './supplyTable';
 import { supplySpendPerMin } from './supplyBudget';
 import { freeM } from './purse';
+import { weaponOf } from './structures';
 import { isSupplyTruck } from './formulas';
 
 /**
@@ -403,7 +404,7 @@ function topUp(world: World, u: Unit, l: LogisticsRules): boolean {
  */
 /** A member of a battle group in a work, out of contact, that cannot fire one round, with no truck unloading, dump or stock within the carriers' reach, and no other squad of its group near already gone to rearm. */
 function stranded(world: World, u: Unit): boolean {
-  if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= u.primary.ammoCost || inContact(world, u)) return false;
+  if (!u.order6 || u.primary === null || u.ammo + 1e-9 >= weaponOf(u)!.ammoCost || inContact(world, u)) return false;
   const r = SUPPLY_FEED.carryM;
   if (dumpNear(world, u.owner, u.pos, r) !== null || nearestStock(world, u.owner, u.pos, 1, r) !== null) return false;
   // (a truck unloading near hands over; and one squad of a group at a time: a trench is never emptied at once)

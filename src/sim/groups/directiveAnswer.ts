@@ -36,13 +36,17 @@ export function directiveAnswer(world: World, f: Faction, inp: PlanInput, plan: 
   return { key: why?.includes(' failed with ') ? 'log.plan6.failed' : 'log.plan6.weak', params: { ...goal(world, named), r } };
 }
 
-/** After the plan (command6.ts): the answer is given when the directive has none yet, and again when it changes. */
-export function answerDirective(world: World, f: Faction, inp: PlanInput, plan: ForcePlan): void {
+/** The answer, when the directive has none yet or it changes; null: what was said stands. */
+export function newAnswer(world: World, f: Faction, inp: PlanInput, plan: ForcePlan): DirectiveAnswer | null {
   const a = directiveAnswer(world, f, inp, plan);
   const old = f.directive.answer;
   // (a refusal stands while the operation chosen in its place runs)
-  if (a?.key === 'log.plan6.busy' && (old?.key === 'log.plan6.weak' || old?.key === 'log.plan6.failed')) return;
-  if (!a || (old && old.key === a.key && old.params.point === a.params.point && old.params.city === a.params.city)) return;
+  if (a?.key === 'log.plan6.busy' && (old?.key === 'log.plan6.weak' || old?.key === 'log.plan6.failed')) return null;
+  return !a || (old && old.key === a.key && old.params.point === a.params.point && old.params.city === a.params.city) ? null : a;
+}
+
+/** After the plan (forcePlanInput.takeForce): it is written on the directive and told. */
+export function giveAnswer(world: World, f: Faction, a: DirectiveAnswer): void {
   f.directive = { ...f.directive, answer: a };
   world.note(f.id, a.key, a.params, a.key === 'log.plan6.goes' ? 'info' : 'warn');
 }

@@ -1,5 +1,6 @@
 import { beatenGround } from './fireMission';
 import { bridgeCutVersion } from './bridgeLedger';
+import { weaponOf } from './structures';
 import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
 import { fedBySea } from './naval/seaLink';
@@ -289,7 +290,7 @@ export const truckPos = (g: StaticGrid, k: number): V2 => ({ x: g.tx[k], z: g.tz
 export function deniesGround(u: Unit): boolean {
   if (u.hp <= 0 || u.primary === null || u.routing || u.mounted || u.behavior === 'evacuate' || u.rail?.stage === 'aboard') return false;
   if (!isCombatant(u.def)) return false;
-  if (SUPPLY_NET.dryDeniesNothing && !u.fixed && u.ammo + 1e-9 < u.primary.ammoCost) return false;
+  if (SUPPLY_NET.dryDeniesNothing && !u.fixed && u.ammo + 1e-9 < weaponOf(u)!.ammoCost) return false;
   return true;
 }
 

@@ -76,7 +76,7 @@ function ring(world: World, owner: number, c: V2, r: number, n: number): Unit[] 
 }
 const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) u.hp = 0; world.removeDead(); world.spatial.rebuild(world.aliveUnits); };
 
-afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true }));
+afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, byBurn: true }));
 
 /** CPU milliseconds this process has used (user + system, all its threads). */
 const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
@@ -506,6 +506,7 @@ describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
       expect(m.useRate * SUPPLY_FEED.useWindowS).toBeGreaterThan(0.2);
       return gave;
     };
+    SUPPLY_AB.byBurn = false; // (at the flat rate: by what a rifle uses now the forty take all a truck can unload either way)
     const on = run();
     SUPPLY_AB.handover = false;
     const off = run();
