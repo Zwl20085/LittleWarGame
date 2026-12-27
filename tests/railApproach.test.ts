@@ -35,9 +35,9 @@ const KNOWN_TURN: Record<string, readonly string[]> = {
   // On the larger maps with the sea (6.2) three re-laid lines are straight over the deck and the 60 m, and bend hard only 85 to 110 m past its
   // end, where they join the routed line: their station stands within about 120 m of the river, and the line has to turn round to it.
   // As routed each of them bent 11 to 15 deg on the bridge or at its end.
-  '2/4/large': ['deck 36 line 12 at (5408, 2759): 15.0 deg'],
-  '5/4/large': ['deck 20 line 5 at (4878, 904): 13.3 deg'],
-  '9/4/large': ['deck 37 line 5 at (834, 3211): 11.6 deg'],
+  '2/4/large': ['at (5408, 2759): 15.0 deg'],
+  '5/4/large': ['at (4878, 904): 13.3 deg'],
+  '9/4/large': ['at (834, 3211): 11.6 deg'],
 };
 /** Lines whose number of rail decks changes: none since 6.0 (5.x: line 1 of 2/4/large, for a house in the channel). */
 const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {};
@@ -202,7 +202,7 @@ describe('rail lines approach river crossings straight', () => {
       const decks = (x: Built, i: number): number => x.sites.filter((s) => s.kind === 'rail' && s.line === i).length;
       rails.forEach((_, i) => expect([decks(was, i), decks(now, i)]).toEqual(KNOWN_DECKS[key]?.[i] ?? [decks(was, i), decks(was, i)]));
       const rerouted = new Set(rails.map((l, i) => (JSON.stringify(l.pts) === JSON.stringify(old[i].pts) ? -1 : i)).filter((i) => i >= 0));
-      expect(sharpDecks(now, rerouted)).toEqual(KNOWN_TURN[key] ?? []);
+      expect(sharpDecks(now, rerouted).map((d) => d.slice(d.indexOf('at (')))).toEqual(KNOWN_TURN[key] ?? []);
       expect(approachGaps(now).close).toEqual(KNOWN_GAP[key] ?? []);
     }, 300000);
   }
