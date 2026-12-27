@@ -6,6 +6,7 @@ import { noteBuildingHit, razedOf } from '../src/sim/buildings';
 import { groupsHash } from '../src/sim/groups/battleGroups';
 import { commandWait } from '../src/sim/groups/command6';
 import { judgeForce } from '../src/sim/groups/forcePlanInput';
+import { trenchMask } from '../src/sim/navWorks';
 import { liftDeck, layDeck } from '../src/sim/pontoonDeck';
 import { createMatch, openMatch, step, type Match } from '../src/sim/sim';
 import { deskThere, openCopy, setStaff, type StaffAnswer, type StaffAsk, type StaffDesk, type ToStaff } from '../src/sim/staff';
@@ -62,6 +63,13 @@ describe('the staff', () => {
     expect([...razedOf(g)]).toEqual([...razedOf(t)]);
     for (const k of ['ground', 'heights', 'waterSurface', 'bldH'] as const) expect(Buffer.compare(Buffer.from(g[k].buffer), Buffer.from(t[k].buffer)), k).toBe(0);
     expect(g.bridges).toEqual(t.bridges);
+    // (and so are the ways over it: trenches cost vehicles theirs)
+    expect(trenchMask(t).some((x) => x > 0)).toBe(true);
+    expect(Buffer.compare(Buffer.from(trenchMask(g)), Buffer.from(trenchMask(t)))).toBe(0);
+    for (const wheeled of [true, false]) {
+      const [a, b] = [there.world, desk.copy.world].map((w) => w.nav(true, 25, wheeled));
+      expect(Buffer.compare(Buffer.from(b.cost.buffer), Buffer.from(a.cost.buffer)), `wheeled: ${wheeled}`).toBe(0);
+    }
   });
 
   it.each([['open', 4, 11], ['fog', 2, 5]] as const)('what is judged on the copy is what would be judged on the war itself: the ask carries all that is read (%s, %i sides)', (info, sides, seed) => {

@@ -977,7 +977,7 @@ export function judgeForce(world: World, f: Faction, m: PlanMemory, prep?: Param
   if (m.out) m.out.finishTarget = m.goal?.enemy ?? null;
   if (f.directive.manual && m.op && inp.prefer?.option === m.op.option.id) m.meant = { at: f.directive.issuedAt, option: m.op.option.id };
   const a = newAnswer(world, f, inp, plan);
-  m.written = { tasks: [...plan.tasks], refill: [...plan.refill], op: plan.main ? { groups: [...plan.main.first.flat(), ...plan.main.second], option: plan.main.option.id } : null };
+  m.written = { tasks: [...plan.tasks], refill: [...plan.refill], op: plan.main ? { groups: [...plan.main.first.flat(), ...plan.main.second], option: plan.main.option.id } : null, foes: world.factions.filter((e) => world.isHostile(f.id, e.id)).map((e) => e.id) };
   return { m, plan, answer: a && { at: f.directive.issuedAt, a } };
 }
 
@@ -1020,7 +1020,9 @@ export function orderForce(world: World, f: Faction): void {
   delete m.written;
   const tasks = new Map(w.tasks);
   const id = w.op?.option ?? 0;
-  const over = id >= FORWARD_ID ? false : id >= CAPITAL_ID ? !world.factions[id - CAPITAL_ID]?.alive || !world.isHostile(f.id, id - CAPITAL_ID) : (world.objectives[id - 1]?.owner ?? -1) >= 0 && !world.isHostile(f.id, world.objectives[id - 1].owner);
+  // (a blow at a body in the field is at nobody's place: a pact made since the look ends it, the next look says against whom it may be)
+  const field = id >= FORWARD_ID || (id >= PINCER_ID && id < CAPITAL_ID);
+  const over = field ? w.foes.some((e) => !world.isHostile(f.id, e)) : id >= CAPITAL_ID ? !world.factions[id - CAPITAL_ID]?.alive || !world.isHostile(f.id, id - CAPITAL_ID) : (world.objectives[id - 1]?.owner ?? -1) >= 0 && !world.isHostile(f.id, world.objectives[id - 1].owner);
   if (over) for (const g of w.op!.groups) tasks.delete(g);
   tellPlan(world, groupsOf(world, f.id) as BattleGroup[], { tasks, refill: new Map(w.refill) }, m);
 }

@@ -240,7 +240,7 @@ export interface PlanMemory {
   ours?: number[];
   regIds?: Record<number, number>;
   /** THE ORDER WRITTEN AND NOT YET GIVEN: the table of the last look until the side's order tick (command6.ts; forcePlanInput.orderForce gives it out and clears it). */
-  written?: { tasks: [number, GroupTask][]; refill: [number, number][]; /** The groups of the operation, and the place it goes for. */ op: { groups: number[]; option: number } | null };
+  written?: { tasks: [number, GroupTask][]; refill: [number, number][]; /** The groups of the operation, and the place it goes for. */ op: { groups: number[]; option: number } | null; /** Who was an enemy at the look. */ foes: number[] };
   /** What the city, production and investment code reads of the plan (forcePlanInput.ts writes it). */
   /** THE GOAL OF THE WAR (campaignGoal.ts), what ended the last one, and how many there were. */
   goal?: CampaignGoal;

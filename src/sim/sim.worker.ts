@@ -68,11 +68,11 @@ async function through(world: Match['world'], run: () => boolean): Promise<void>
 async function handle(msg: ToWorker): Promise<void> {
   switch (msg.t) {
     case 'init': {
+      observer = msg.config.playerSlot; // (a command may come while the match opens)
       const staff = startStaff(msg.config);
       const m = (match = createMatch(loadGameData(), msg.config));
       if (staff) setStaff(m.world, deskThere(staff, m.world, (why) => console.warn('staff: its thread failed, judged here from now on:', why)));
       await through(m.world, () => { openMatch(m); return m.world.tick >= m.world.tickHz || !!m.world.result; });
-      observer = msg.config.playerSlot;
       post({ t: 'ready' });
       // (with the side's own record: he may pause at once)
       send(0, false, 0, true);

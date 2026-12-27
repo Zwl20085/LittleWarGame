@@ -11,6 +11,7 @@ import { preparationOf } from './groups/groupFires';
 import { groupsOf } from './groups/battleGroups';
 import type { UnitTask } from './groups/contracts';
 import type { PlanMemory } from './groups/forcePlan';
+import { copyTrenchMask, trenchMask, trenchRev } from './navWorks';
 import { judgeForce, type Judgement } from './groups/forcePlanInput';
 import { stormsCapital } from './groups/storms';
 import { copyReports, infiltrationReports } from './infiltration';
@@ -43,7 +44,7 @@ import { setOwnClock } from './worksHold';
  * there at the order the war waits for it (`staffWait`) and never goes on without.
  *
  * What the plan reads and the ask does not carry is wrong on the copy: who adds a reading adds it here (tests/staff61.test.ts
- * holds every judgement of a war on the copy against one on the war itself).
+ * holds the judgements of short wars on the copy against those on the war itself: it finds what matters there, not everything).
  */
 
 const BEHAVIORS: readonly Behavior[] = ['rally', 'advance', 'hold', 'retreat', 'recover', 'routing', 'evacuate', 'garrison'];
@@ -90,6 +91,8 @@ export interface StaffAsk {
   readonly ground: { readonly boxes: [V2, V2][]; readonly patches?: GroundPatch[]; readonly bridges?: { list: Bridge[]; rev: number } };
   readonly cuts?: { readonly cut: Uint8Array; readonly state: Uint8Array; readonly version: number };
   readonly collapsed?: number[];
+  /** Where finished trenches cost vehicles their way (navWorks.ts), when that has changed. */
+  readonly trenches?: Uint8Array;
 }
 
 export interface StaffAnswer extends Judgement {
@@ -109,10 +112,10 @@ export interface StaffDesk {
 // ------------------------------------------------------------------------------------------------ the war's side
 
 /** What the copy has been told already of the things that seldom change. */
-interface Told { changes: number; bridges: number; cuts: number; collapsed: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
+interface Told { changes: number; bridges: number; cuts: number; collapsed: number; trenches: number; objectives: number; lines: number; readonly front: (FrontInfo | undefined)[] }
 interface Office { desk: StaffDesk; told: Told; readonly open: Map<number, { readonly tick: number; answer?: StaffAnswer }>; wake: (() => void) | null }
 const offices = new WeakMap<World, Office>();
-const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, objectives: -1, lines: -1, front: [] });
+const nothingTold = (): Told => ({ changes: 0, bridges: 0, cuts: 0, collapsed: 0, trenches: 0, objectives: -1, lines: -1, front: [] });
 
 /** Who judges for this war from now on (before its first look; without it: the same thread, on a copy of this world). */
 export function setStaff(world: World, desk: StaffDesk): void {
@@ -176,7 +179,7 @@ function packUnits(world: World, own: number): { units: Float64Array; ways: [num
     units[o + U.flags] = (u.fixed ? FLAG.fixed : 0) | (u.routing ? FLAG.routing : 0) | (u.wavering ? FLAG.wavering : 0) | (u.moving ? FLAG.moving : 0) | (u.mounted ? FLAG.mounted : 0)
       | (aboard(u) ? FLAG.aboard : 0) | (isGarrisoned(u) ? FLAG.garrison : 0) | (u.order6 ? FLAG.task : 0) | (u.order6?.purpose === 'move' ? FLAG.move : 0);
     o += U_STRIDE;
-    if (u.owner === own && u.pathIdx < u.path.length && isSupplyTruck(u.def)) ways.push([u.id, u.path.slice(u.pathIdx)]);
+    if (u.owner === own && u.hp > 0 && u.pathIdx < u.path.length && isSupplyTruck(u.def)) ways.push([u.id, u.path.slice(u.pathIdx)]);
   }
   return { units, ways };
 }
@@ -217,6 +220,9 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
   const fallen = razedOf(world.terrain).size;
   const collapsed = fallen !== told.collapsed ? collapsedList(world).slice(told.collapsed) : undefined;
   told.collapsed = fallen;
+  const dug = trenchRev(world.terrain);
+  const trenches = dug !== told.trenches ? trenchMask(world.terrain) : undefined;
+  told.trenches = dug;
   const info = world.frontInfo[f.id];
   const front = info && told.front[f.id] !== info ? { cells: [], enemyDist: info.enemyDist, nx: info.nx, nz: info.nz, cell: info.cell } : undefined;
   told.front[f.id] = info;
@@ -238,7 +244,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
     defence: f.command.defence, m, prep, reports: infiltrationReports(f),
     visible: Int32Array.from(world.visibleTo[f.id]), lastSeen: Array.from(world.lastSeen[f.id], ([id, s]): [number, number, number, number] => [id, s.tick, s.pos.x, s.pos.z]),
     pacts: world.pacts, hostile: world.hostile, front,
-    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed,
+    ground: { boxes, ...(ownGround ? { patches: boxes.map((b) => groundPatch(world.terrain, b)), bridges } : {}) }, cuts, collapsed, trenches,
   };
   told.objectives = os.length;
   told.lines = lines?.length ?? -1;
@@ -298,6 +304,7 @@ export class StaffCopy {
       l.state.set(ledger(of).state);
       l.cutVersion = bridgeCutVersion(of);
       copyCollapsed(w, collapsedList(of), false);
+      copyTrenchMask(terrain, trenchMask(of.terrain));
       w.frontInfo = [...of.frontInfo];
     } else {
       this.world = new World(data, config);
@@ -369,6 +376,7 @@ export class StaffCopy {
       l.state.set(ask.cuts.state);
       l.cutVersion = ask.cuts.version;
     }
+    if (ask.trenches) copyTrenchMask(t, ask.trenches);
     for (const [a, b] of ask.ground.boxes) w.onTerrainChanged!(a, b);
   }
 
@@ -451,7 +459,8 @@ export function deskHere(world: World): StaffDesk {
 export type ToStaff = { t: 'open'; config: MatchConfig } | { t: 'ask'; ask: StaffAsk };
 export type FromStaff = { t: 'answer'; answer: StaffAnswer } | { t: 'error'; message: string };
 
-/** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same). */
+/** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same,
+ * but what it keeps by age, sight and the enemy's field, is fresh; so after a failure the war may differ from one without). */
 export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk {
   const waiting = new Map<number, { ask: StaffAsk; done: (a: StaffAnswer) => void }>();
   let here: StaffDesk | null = null;
