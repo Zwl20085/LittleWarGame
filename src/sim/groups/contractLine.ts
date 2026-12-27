@@ -3,7 +3,7 @@ import { dist, type V2 } from '../vec';
 import type { Stretch } from './forcePlan';
 
 /**
- * 6.0 THE LINE OF A SIDE THAT CONTRACTS (directive `contract`: the weaker side of a duel, warFocus.duelTrailer; a doctrine far
+ * 6.0 THE LINE OF A SIDE THAT CONTRACTS (directive `contract`: the weaker side of a duel, warFocus.duelTrailer; a side far
  * outmatched; the player). It gives ground up instead of holding everything with too little: its line is drawn in toward the
  * capital, the same shape, until its groups can man it side by side with the reserve kept back. THE LONGEST LINE IT CAN MAN:
  * so nothing is given up that could be held.

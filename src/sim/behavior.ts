@@ -13,7 +13,7 @@ import type { World } from './world';
 import { plated } from './armourFacing';
 import { rocketReady } from './rounds';
 import { maskedLong } from './lineOfFire';
-import { retreatHpOf } from './doctrines';
+import { steering } from './template';
 import { goalState } from './goalState';
 import { goalLost, spread } from './behaviorUtil';
 import { regroup, startRegroup } from './tacticsFallback';
@@ -32,9 +32,7 @@ export function nearRepairPoint(world: World, u: Unit): boolean {
 
 export function needsRetreat(world: World, u: Unit): boolean {
   if (isSupplyTruck(u.def)) return u.hp <= u.def.maxHp * 0.3;
-  // 3.0: attrition preserves its force (doctrines.retreatHp); others, and every capital guard, the rules default.
-  if (u.hp <= u.def.maxHp * retreatHpOf(world, u)) return true;
-  return false;
+  return u.hp <= u.def.maxHp * steering(world, world.factions[u.owner]).retreat_hp;
 }
 
 export function readyToReturn(world: World, u: Unit): boolean {

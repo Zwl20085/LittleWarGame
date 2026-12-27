@@ -19,7 +19,7 @@ import { ROUT } from '../routTactics';
 import { ACTION_ORDER, type ActionEnd, type ActionKind, type Proposal } from './contracts';
 import { DUTY } from './proposeDuty';
 import { FIGHT6 } from './proposeFight';
-import { outOfReach, PLACES } from './proposePlace';
+import { keepsPlace, outOfReach, PLACES } from './proposePlace';
 import { WORK } from './proposeWork';
 import { stillDriven, SURVIVE } from './proposeSurvive';
 import { isTank, look, type Act6, type Ctx, type Proposer } from './unitContext';
@@ -108,7 +108,10 @@ function closeAction(c: Ctx, act: Act6, why: ActionEnd): void {
 function choose(c: Ctx, act: Act6): Proposal {
   const why = happened(c, act);
   if (why) closeAction(c, act, why);
-  const live = table().byName.get(act.p.by)?.live === true;
+  // (ON A DECK OR IN A FORD NOBODY CHANGES HIS MIND: what it was on its way to it goes on to. Most proposals are not made there, and a unit at the
+  // mouth stepped on and off the crossing, with another goal on every step)
+  const goesOn = c.crossing && act.p.to !== null && !goalLost(c.u, act.p.to, 1) && dist(c.u.pos, act.p.to) > ARRIVED_M;
+  const live = !goesOn && table().byName.get(act.p.by)?.live === true;
   for (const kind of ACTION_ORDER) {
     if (!why && !live && kind === act.p.kind) return act.p;
     const p = bestOf(kind, c);
@@ -171,13 +174,17 @@ export function thinkUnit6(world: World, u: Unit): void {
     u.act6 = act;
   }
   const mine: Ctx = { ...c, act };
-  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; }
-  if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; }
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2 && keepsPlace(mine)) act.postFor = c.task!.revision;
+  if (act.postFor !== (c.task?.revision ?? -1) && act.postFor !== -2) { act.settled = false; act.lost = []; act.post = null; act.postFor = -2; act.lookedAt = undefined; act.bound = undefined; act.gunFor = undefined; }
+  if (act.driven && !stillDriven(mine)) { act.driven = false; act.tankId = undefined; act.bound = undefined; }
   const next = choose(mine, act);
   if (next !== act.p) {
+    if (next.by === 'survive.tank' && next.to) {
+      if (act.p.kind !== 'survive') act.bound = act.p.to ?? undefined;
+      act.tankId = c.sn.tank?.id;
+    }
     if (!same(next, act.p)) { act.since = world.time; act.close = closeFoe(c); }
     act.p = next;
-    if (next.by === 'survive.tank' && next.to) act.tankId = c.sn.tank?.id;
   } else if (act.p.targetId !== null) act.p.targetId = c.target?.id ?? null;
   act.revision = c.task?.revision ?? -1;
   carryOut(mine, act);

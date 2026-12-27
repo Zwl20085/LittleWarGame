@@ -24,8 +24,8 @@ import { SALVO_TYPE, salvosBuilt } from './salvoPlan';
  * infantry" follows by itself.
  *
  * THE WEIGHTS shape the army: weight / default weight (rules.json production_unit_weights) multiplies the number of the type
- * for each group, so raising a weight never lowers the number and the default changes nothing. The HQs' weights (personality,
- * doctrine, the enemy's tanks) and the presets stay within `bounds`, so that a group stays a group; the player's own are his. Trucks:
+ * for each group, so raising a weight never lowers the number and the default changes nothing. The HQs' weights (their
+ * template, the enemy's tanks) and the presets stay within `bounds`, so that a group stays a group; the player's own are his. Trucks:
  * never below what the convoys need. Anti-aircraft guns belong to the army from the first enemy aircraft the side has seen (Faction.airMet). His caps and pauses hold as limits, for trucks too.
  */
 export const PRODUCTION6 = {

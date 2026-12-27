@@ -1,5 +1,5 @@
 import { isTube } from '../indirectTable';
-import { crossingState } from '../column';
+import { onCrossing } from '../column';
 import { selectTarget } from '../combat';
 import { groupOrder, reportContact, type GroupOrder } from '../fireGroups';
 import { garrisonCover } from '../structures';
@@ -24,6 +24,8 @@ export interface Act6 {
   post: V2 | null;
   postFor: number;
   settled: boolean;
+  /** What it chose that place for: while its next order is of the same sort and its ground still covers the place, it keeps it (proposePlace.keepsPlace). */
+  chosen?: { purpose: UnitTask['purpose']; facing: number };
   /** Places it could not get to for this task. */
   lost: V2[];
   /** Where it stands without a task. */
@@ -36,6 +38,10 @@ export interface Act6 {
   sentBack: boolean;
   /** The tank it went out of the way of, when that is what drove it. */
   tankId?: number;
+  /** ... and where it was going then: it goes on when the way there is clear. */
+  bound?: V2;
+  /** The tank this gun has taken a place for (proposeFight `fight.tankGun`): it stays with that until the tank is gone from there, whoever else has him under fire by then. */
+  gunFor?: number;
   /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
   dugAt?: V2;
   /** Where the nearest enemy in reach of its area was when it last looked for a place to fire from (proposePlace.outOfReach). */
@@ -119,7 +125,7 @@ export function look(world: World, u: Unit): Ctx {
     passing: purpose === 'move' || (purpose === 'withdraw' && !inside),
     threat: target ? { x: target.pos.x, z: target.pos.z } : sn.nearest !== null ? sn.threat : { x: mid.x + Math.cos(facing) * AHEAD_M, z: mid.z + Math.sin(facing) * AHEAD_M },
     goes: u.def.kind === 'infantry' && role.presses && order.role === 'assault' && order.go && u.moraleState !== 'pinned' && isFoot(order.target),
-    crossing: crossingState(world, u) > 0,
+    crossing: onCrossing(world, u),
     housed: garrisonCover(u) !== null,
   };
 }

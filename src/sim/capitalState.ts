@@ -13,7 +13,7 @@ import type { World } from './world';
  * There are three, because three different things happen, and each has its own consequence:
  *
  *   threatened  `Faction.command.homeThreat.alert`: a body of the enemy will be at the capital before those who should meet it.
- *               A forecast of the force plan (groups/forcePlanInput.ts writes it at its looks). The groups come home, and no
+ *               Or it is besieged already. A forecast of the force plan (groups/forcePlanInput.ts writes it at its looks). The groups come home, and no
  *               research, expansion or bridge blowing for a push is begun.
  *   besieged    `Faction.besieged`: a superior enemy stands at it now. Nothing rolls out; raids are called home.
  *   cut off     `Faction.cutOff`: no way out is open (capitalCutOff.ts). It lives on what it has: `share` of the refill of

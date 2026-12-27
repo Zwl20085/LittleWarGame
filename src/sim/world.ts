@@ -19,7 +19,7 @@ import { createStats, type MatchStats } from './stats';
 import type { WarTap } from './warTap';
 import { createBattleLog, type BattleLog } from './events';
 import type {
-  EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit, Personality,
+  EconBuilding, Faction, Fort, FxEvent, LogEntry, MatchConfig, MatchResult, Objective, Place, Projectile, Unit,
 } from './types';
 import type { V2 } from './vec';
 import { DEG } from './vec';
@@ -46,7 +46,6 @@ export const TERRAIN_CHANGE_PAD_M = 24;
 
 export const FACTION_COLORS =['#3D78A8', '#BA7D34', '#856DA8', '#3F8B83', '#A8457A', '#5FA8B8'];
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-const PERSONALITIES: Personality[] = ['balanced', 'armor', 'infantry', 'mechanized', 'artillery'];
 
 /**
  * Authoritative match state. Systems (economy, combat, ai …) mutate it only inside
@@ -152,13 +151,9 @@ export class World {
       const radius = o.radius ?? data.rules.victory.point_radius_m;
       this.objectives.push({ id: o.id, type: o.type, pos: o.pos, name: o.name, kind, strategic: o.strategic ?? true, radius, owner: -1, progress: {}, contested: false, activeAt: 0 });
     }
-    this.personalitiesFor(n);
     this.stats = createStats(n);
   }
 
-  private personalitiesFor(n: number): Personality[] {
-    return Array.from({ length: n }, (_, i) => this.config.personalities?.[i] ?? PERSONALITIES[i % PERSONALITIES.length]);
-  }
 
   get time(): number {
     return this.tick * this.dt;

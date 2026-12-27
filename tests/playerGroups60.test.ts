@@ -10,7 +10,7 @@ import { barrageForecast, type BarrageForecast } from '../src/sim/fireMission';
 import { groupById, groupOf, groupsOf, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { type BattleGroup } from '../src/sim/groups/contracts';
 import { leading, nameDirective } from '../src/sim/groups/directiveName';
-import { thinkDirective } from '../src/sim/groups/doctrineInput';
+import { thinkStance } from '../src/sim/groups/stance';
 import { newPlanMemory, type ForcePlan } from '../src/sim/groups/forcePlan';
 import { commanderBonus, COMMANDERS6 } from '../src/sim/groups/groupCommanders';
 import { noteFacts } from '../src/sim/groups/groupFacts';
@@ -225,7 +225,7 @@ it('the staff upgrade raises what a commander gives his group, by a quarter', ()
 });
 
 it('auto HQ off: the last stance stands, not the name of what the plan did at that moment', () => {
-  f.stance = { kind: 'offensive', axis: { x: 5000, z: 1500 }, line: null, issuedAt: 0, manual: false };
+  f.stance = { kind: 'fortify', axis: null, line: null, issuedAt: 0, manual: false };
   f.autoCommand = true;
   f.directive = { kind: 'advance', axis: null, line: null, issuedAt: 0, manual: false };
   const m = newPlanMemory();
@@ -233,11 +233,11 @@ it('auto HQ off: the last stance stands, not the name of what the plan did at th
   nameDirective(w, f, m, { tasks: new Map() } as unknown as ForcePlan);
   expect(f.directive.kind).toBe('defend');
   applySetAutoCommand(f, { type: 'setAutoCommand', on: false });
-  thinkDirective(w, f);
-  expect([leading(f).kind, leading(f).axis, f.directive.manual, f.stance]).toEqual(['offensive', { x: 5000, z: 1500 }, false, undefined]);
+  thinkStance(w, f);
+  expect([leading(f).kind, leading(f).axis, f.directive.manual, f.stance]).toEqual(['fortify', null, false, undefined]);
   // a directive of his own is never touched
   applySetDirective(match, f, { type: 'setDirective', kind: 'fortify' });
-  thinkDirective(w, f);
+  thinkStance(w, f);
   expect([f.directive.kind, f.directive.manual]).toEqual(['fortify', true]);
 });
 

@@ -200,7 +200,7 @@ function packForts(world: World): StaffAsk['forts'] {
 
 /** What everybody may know of a side, and what the judgement of any side reads of it. */
 const factionRow = (f: Faction): Partial<Faction> => ({
-  id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, personality: f.personality, doctrine: f.doctrine, difficulty: f.difficulty,
+  id: f.id, isPlayer: f.isPlayer, cityIdx: f.cityIdx, template: f.template, difficulty: f.difficulty,
   alive: f.alive, popPresent: f.popPresent, autoCommand: f.autoCommand, besieged: f.besieged, raidGroups: f.raidGroups, trucksUnderFire: f.trucksUnderFire,
 });
 

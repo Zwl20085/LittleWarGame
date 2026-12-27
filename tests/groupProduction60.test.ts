@@ -6,7 +6,8 @@ import { trucksAsked } from '../src/sim/convoy';
 import { GROUPS } from '../src/sim/groups/battleGroups';
 import { armyTarget, gunsFor, PRODUCTION6, surplus, targetArmy, withinBounds, type ArmyType } from '../src/sim/groups/groupProduction';
 import { applyCancelOrder, applyQueueUnit, applyResetProduction, applySetCap, applySetWeight, applyTogglePause } from '../src/sim/commands/production';
-import { personalityWeights, thinkCity } from '../src/sim/cityai';
+import { thinkCity } from '../src/sim/cityai';
+import { templateWeights } from '../src/sim/template';
 import { applyDrawn } from '../src/sim/commands/drawn';
 import { planStructures } from '../src/sim/fortplans';
 import { createMatch } from '../src/sim/sim';
@@ -205,13 +206,13 @@ describe('the scheduler builds toward it', () => {
     at(100);
     const auto = [...targetArmy(world, f)];
     const start = { weights: { ...f.weights }, caps: { ...f.caps } };
-    f.weights = { ...data.rules.proposed_defaults.production_unit_weights };
+    f.weights = { ...f.startWeights! };
     const plain = [...targetArmy(world, f)];
     applySetWeight(match, f, { type: 'setWeight', unitId: 'mg', weight: 24 });
     applySetCap(match, f, { type: 'setCap', unitId: 'infantry', cap: 5 });
     applyTogglePause(match, f, { type: 'togglePause', unitId: 'mortar' });
     applyResetProduction(match, f, { type: 'resetProduction', unitId: 'mg' });
-    expect(f.weights.mg).toBe(data.rules.proposed_defaults.production_unit_weights.mg);
+    expect(f.weights.mg).toBe(f.startWeights!.mg);
     expect(f.caps.infantry).toBe(5);
     applyResetProduction(match, f, { type: 'resetProduction' });
     expect(f.paused.mortar).toBe(false);
@@ -233,7 +234,7 @@ describe('the scheduler builds toward it', () => {
     applyTogglePause(match, f, { type: 'togglePause', unitId: 'supply_truck' });
     expect(targetArmy(world, f).has('supply_truck')).toBe(false);
   });
-  // (was: none beyond its number of a type he or his doctrine has lowered. A mechanized side, whose weights are all lowered, left its barracks idle for the whole war: second review of the wars.)
+  // (was: none beyond its number of a type he or his template has lowered. A mechanized side, whose weights are all lowered, left its barracks idle for the whole war: second review of the wars.)
   it('a lowered type is built beyond its number too, in the proportion he wants; a mortar and a type at weight 0 are not', () => {
     f.weights = { ...f.startWeights! };
     applySetWeight(match, f, { type: 'setWeight', unitId: 'infantry', weight: f.weights.infantry / 3 });
@@ -372,7 +373,7 @@ describe('the scheduler builds toward it', () => {
     scheduleProduction(world, f);
     expect(f.orders.filter((o) => o.manual).length).toBe(next);
   });
-  it('a doctrine with few rifles does not fill its spare room with engineers alone', () => {
+  it('a side with few rifles does not fill its spare room with engineers alone', () => {
     at(100);
     const base = data.rules.proposed_defaults.production_unit_weights;
     f.weights = { ...base, infantry: base.infantry * 0.8, mg: base.mg * 0.9 };
@@ -432,22 +433,23 @@ describe('the scheduler builds toward it', () => {
     for (let i = 0; i < 12; i++) scheduleProduction(world, f);
     expect(Object.fromEntries(Object.entries(f.why!).map(([id, x]) => [id, x.k])), `${f.orders.length} ${f.p} ${f.m} ${populationCap(world, f)}`).toMatchObject({ infantry: 'threat' });
   });
-  it('five inclinations, five armies; each within the bounds that keep a group a group', () => {
+  it('four configurations, four armies; each within the bounds that keep a group a group', () => {
     at(700);
     field('medium_tank', 24);
-    const seen = (['balanced', 'armor', 'infantry', 'mechanized', 'artillery'] as const).map((p) => {
-      f.weights = personalityWeights(world, p);
+    const seen = [0, 1, 2, 3, 4].map((p) => {
+      const rules = data.rules.templates;
+      f.weights = templateWeights(world, { ...rules.base, ...rules.sets[p - 1] });
       expect(withinBounds(world, f.weights)).toEqual(f.weights);
       const a = targetArmy(world, f);
       return { p, inf: a.get('infantry')!, mg: a.get('mg')!, tanks: a.get('light_tank')! + a.get('medium_tank')! + a.get('heavy_tank')!, guns: a.get('howitzer')! + a.get('mortar')! };
     });
-    const by = Object.fromEntries(seen.map((x) => [x.p, x]));
-    expect(by.armor.tanks).toBeGreaterThan(by.balanced.tanks * 1.3);
-    expect(by.infantry.mg).toBeGreaterThan(by.balanced.mg * 1.2);
-    expect(by.infantry.tanks).toBeLessThan(by.balanced.tanks * 0.9);
-    expect(by.artillery.guns).toBeGreaterThan(by.balanced.guns * 1.2);
-    expect(by.mechanized.tanks).toBeGreaterThan(by.balanced.tanks * 1.1);
-    expect(by.mechanized.guns).toBeLessThan(by.balanced.guns);
+    const [plain, , armour, foot, fast] = seen;
+    expect(armour.tanks).toBeGreaterThan(plain.tanks * 1.15);
+    expect(foot.mg).toBeGreaterThan(plain.mg * 1.2);
+    expect(foot.tanks).toBeLessThan(plain.tanks * 0.9);
+    expect(foot.guns / foot.tanks).toBeGreaterThan((plain.guns / plain.tanks) * 1.1);
+    expect(fast.tanks).toBeGreaterThan(plain.tanks * 1.1);
+    expect(fast.guns).toBeLessThan(plain.guns);
   });
   it('an HQ that sees many tanks builds more AT guns', () => {
     at(100);

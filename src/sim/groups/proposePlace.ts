@@ -7,7 +7,7 @@ import { armoured, hasAntiTank } from '../tacticsSense';
 import type { Unit } from '../types';
 import { groupOf } from './battleGroups';
 import { fieldOfFire, tankHalt } from '../tacticsThreat';
-import { dist, type V2 } from '../vec';
+import { angleDiff, dist, type V2 } from '../vec';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer } from './unitContext';
@@ -38,6 +38,8 @@ export const PLACE = {
   nearM: 6,
   /** Moving a gun after its salvos: at least this far. */
   apartM: 40,
+  /** A place is kept under a new order while the way to face has turned less than this (rad). */
+  keepTurn: Math.PI / 4,
 } as const;
 
 /** Is it there to fire at what it sees from its area (guns have their own rules: groupFires.ts)? */
@@ -138,10 +140,13 @@ export function choosePlace(c: Ctx, off: V2 | null = null): V2 | null {
   return best && { x: best.x, z: best.z };
 }
 
-/** On the march: its own point in the circle where the leg ends. */
+/** On the march: its own point in the circle where the leg ends; crews and guns in its rear half (a gun is never the first to meet the enemy). */
 function legPoint(c: Ctx): V2 {
   const { u, area } = c;
-  const a = ((u.vseed % 360) * Math.PI) / 180;
+  // (already there: it does not change places inside the circle)
+  if (dist(u.pos, middle(area)) <= area.depthM * 0.7) return { x: u.pos.x, z: u.pos.z };
+  const turn = ((u.vseed % 360) * Math.PI) / 180;
+  const a = u.def.kind === 'crew' ? c.facing + Math.PI / 2 + turn / 2 : turn;
   const r = area.depthM * (0.15 + (((u.vseed >>> 9) % 100) / 100) * 0.55);
   const m = middle(area);
   return { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r };
@@ -156,8 +161,26 @@ function postOf(c: Ctx): V2 | null {
   const p = task?.purpose === 'move' ? legPoint(c) : choosePlace(c) ?? legPoint(c);
   act.post = placeFor(world, u, p, 40);
   act.postFor = task?.revision ?? -1;
+  act.chosen = task ? { purpose: task.purpose, facing: task.facing } : undefined;
   if (task?.purpose !== 'move') claimSpot(world, u, act.post);
   return act.post;
+}
+
+const STANDS: ReadonlySet<string> = new Set(['hold', 'standBy', 'denyFoot', 'denyArmour']);
+/**
+ * A NEW ORDER IS NOT A NEW PLACE. The line's sectors slide and are cut anew all the time, and every slide is a new order to each of its squads; each
+ * of them chose a place anew and walked there, up and down the line in front of the enemy. The place it has (or is on its way to) stays its own
+ * while the order is of the same sort, faces the same way, and its own stretch still covers the place.
+ */
+export function keepsPlace(c: Ctx): boolean {
+  const { act, task, area, u } = c;
+  if (!act?.chosen || !task || !STANDS.has(task.purpose) || act.chosen.purpose !== task.purpose || Math.abs(angleDiff(act.chosen.facing, task.facing)) > PLACE.keepTurn) return false;
+  const p = act.settled ? u.pos : act.post;
+  if (!p || !inArea(p, area)) return false;
+  // (its own stretch, not its neighbour's: an area reaches its depth to every side)
+  const l = dist(area.a, area.b);
+  const m = middle(area);
+  return l < 1 || Math.abs((p.x - m.x) * (area.b.x - area.a.x) + (p.z - m.z) * (area.b.z - area.a.z)) <= (l * l) / 2;
 }
 
 const GO = ['arrived', 'blocked', 'taskChanged', 'broken'] as const;

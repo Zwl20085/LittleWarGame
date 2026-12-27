@@ -1,5 +1,5 @@
 import { waitsForSide } from '../armourFacing';
-import { gunStay } from '../artilleryAim';
+import { ARTY_AIM } from '../artilleryAim';
 import { wayPoint } from '../assaultWay';
 import { roundCasemate } from '../beltTactics';
 import { workFrom } from '../combat';
@@ -21,7 +21,7 @@ import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
 import { isSalvo } from '../indirectTable';
 import { loading, seatOf } from './salvoPlan';
-import { gunStep } from '../tankHunt';
+import { gunStep, keepsGunPlace } from '../tankHunt';
 import { namedFor } from './tankDeal';
 import { hunt } from './tankHunters';
 import { isCrew, isGun, isTank, middle, type Ctx, type Proposer, type Want } from './unitContext';
@@ -97,8 +97,13 @@ const tankGun: Proposer = {
   propose: (c) => {
     const { world, u } = c;
     if ((u.def.id !== 'at_gun' && !isTank(u)) || c.crossing || c.housed || u.fixed || c.task?.purpose === 'withdraw') return null;
-    const t = namedFor(world, u);
+    // (THE ORDER FIRST: a tank on its way does not stop for a duel of its own, and nothing with an order of the player is held back from its ground)
+    if ((c.passing && isTank(u)) || (!c.inside && groupOf(world, u)?.task?.byPlayer)) { if (c.act) c.act.gunFor = undefined; return null; }
+    const had = c.act?.gunFor === undefined ? null : world.unitAlive(c.act.gunFor);
+    // (nobody named it, but a tank has it under his gun on its march: it takes a place against him instead of driving on past him)
+    const t = had && keepsGunPlace(world, u, had) ? had : namedFor(world, u) ?? (u.def.id === 'at_gun' && c.passing ? c.sn.tank : null);
     const to = t && gunStep(world, u, t);
+    if (c.act) c.act.gunFor = to ? t!.id : undefined;
     if (!t || !to) return null;
     if (to === 'here') return { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
     return { to, status: 'status.huntsTank', worth: 0.7, endsOn: ['taskChanged', 'broken'], targetId: null };
@@ -125,7 +130,7 @@ const scoot: Proposer = {
   by: 'fight.scoot', kind: 'fight',
   propose: (c) => {
     const { u } = c;
-    if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < gunStay(u).salvos || proposeGun(c.world, u)) return null;
+    if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < ARTY_AIM.placeSalvos || proposeGun(c.world, u)) return null;
     u.salvos = 0;
     const p = choosePlace(c, u.pos);
     return p && { to: p, status: 'status.relocating', worth: 5, endsOn: ['arrived', 'blocked', 'taskChanged', 'broken'], targetId: null };

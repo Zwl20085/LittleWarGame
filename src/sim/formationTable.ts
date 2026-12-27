@@ -121,6 +121,8 @@ export const COLUMN = {
   approachFootStopShare: 0.9,
   /** Past the deck's far end the crossing close-up ends this far beyond it (m; crossingM before round 5). */
   exitM: 80,
+  /** A unit this close to a deck's ends and axis stands in the way of the crossing: it goes on instead of fighting there (m). */
+  mouthM: 15,
   /**
    * A stopped leader on a route counts for the column only while it made headway or was itself held
    * within this (s) (movement.ts movedAt): round 4's wider gaps made chains behind dead-stopped heads long

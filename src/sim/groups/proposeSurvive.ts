@@ -9,7 +9,7 @@ import { enemyDistance } from '../frontai';
 import { facesTank, inAmbush, rocketTarget } from '../rocketTeam';
 import { hostileMask } from '../spatial';
 import { runAway, yields } from '../routTactics';
-import { forgetShelling, housedIn, markShot, takeShelter } from '../shelter';
+import { forgetShelling, housedIn, markShot, sitsOut, takeShelter } from '../shelter';
 import { bestPosition } from '../squadPosition';
 import { REFLEX } from '../squadTable';
 import { rearOf } from '../supplyState';
@@ -128,7 +128,7 @@ const fallBack: Proposer = {
 const SC: Unit[] = [];
 /** Known steady enemy value within reach of the place it was driven from. */
 function foesThere(c: Ctx): number {
-  const p = c.act?.post ?? middle(c.area);
+  const p = c.act?.bound ?? c.act?.post ?? middle(c.area);
   let v = 0;
   for (const e of c.world.spatial.queryOwners(p.x, p.z, TACTICS.friendR, hostileMask(c.world, c.u.owner), SC)) {
     if (e.hp > 0 && e.primary && !yields(e) && dist(e.pos, p) <= TACTICS.friendR && c.world.knows(c.u.owner, e)) v += unitValue(e);
@@ -142,7 +142,7 @@ function tankInTheWay(c: Ctx): boolean {
   const t = act?.tankId === undefined ? null : world.unitAlive(act.tankId);
   if (!t || t.routing || !t.primary || !world.knows(u.owner, t) || mayHunt(c)) return false;
   if (inHand(groupOf(world, u), u, t.id)) return false;
-  return segDist(t.pos, u.pos, act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
+  return segDist(t.pos, u.pos, act!.bound ?? act!.post ?? middle(c.area)) <= t.primary.range * TACTICS.tankDangerK;
 }
 
 /** Driven back, it does not go again until it is itself again and what drove it out is gone, or it has help enough. */
@@ -182,6 +182,8 @@ const shelter: Proposer = {
     if (!mayRun(c) || c.goes || (isCrew(c.u) && keepsFiring(c.world, c.u)) || ownBayNear(c)) return null;
     if (c.hit && c.u.suppression >= REFLEX.houseSuppression && (housedIn(c.world, c.u) >= 0 || inOpen(c.world, c.u))) markShot(c.world, c.u, c.threat, REFLEX.houseM, takenCircle(c));
     const a = asked(c.u, () => takeShelter(c.world, c.u, takenCircle(c)));
+    // (on its way to a house and in a trench: it stays there. Else its post called it out of the trench and the house back into it, at every think)
+    if (!a && c.act?.p.by === 'survive.shelter' && sitsOut(c.world, c.u)) return want(null, 'status.takingCover', 7, ['broken']);
     return a && want(a.to, a.status, 7, ['broken']);
   },
 };

@@ -89,7 +89,7 @@ describe('a lone tank in a defended town', () => {
     } finally { t.buildingH = was; }
   });
 
-  it('the nearest loaded squads go after it in a town; not in the open, not with its infantry by it, not on an order to leave', () => {
+  it('the nearest loaded squads go after it in a town; not in the open, not with more infantry by it than they are, not on an order to leave', () => {
     clear(f);
     const tank = tankAt(100);
     const us = Array.from({ length: HUNT.squads + 2 }, (_, i) => loaded(squad(f, 0, 'infantry', at(f, -60 - i * 6, (i % 3) * 20 - 20))));
@@ -107,7 +107,10 @@ describe('a lone tank in a defended town', () => {
       expect(us.map((u) => u.act6?.p.by === 'fight.hunt')).toEqual(us.map((_, i) => i < HUNT.squads && i !== 1));
       const escort = squad(f, 1, 'infantry', at(f, 100, 30));
       w.spatial.rebuild(w.aliveUnits);
-      expect(us.some((u) => hunts(w, u, tank))).toBe(false);
+      expect(hunts(w, us[0], tank)).toBe(true); // (one squad beside it does not keep off a platoon)
+      for (const u of [...us.slice(1), none]) u.hp = 0;
+      w.spatial.rebuild(w.aliveUnits);
+      expect(hunts(w, us[0], tank)).toBe(false); // (it keeps off one that is alone)
       escort.hp = 0;
     });
   });

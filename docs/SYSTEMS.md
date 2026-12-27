@@ -24,8 +24,9 @@
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
-| 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |
-| 上面的命令是什么（玩家的方针或学说的立场） | `groups/directiveName.ts` `leading` | |
+| 打哪里、什么时候打 | `groups/forcePlan.ts`；打谁只由战争目标 `groups/campaignGoal.ts` 定 | |
+| 上面的命令是什么（玩家的方针或总部的立场） | `groups/directiveName.ts` `leading`；立场由 `groups/stance.ts` 定 | |
+| 一方按什么参数指挥（出兵、优势、预备队、合围、袭扰、投资、研究） | `template.ts` `steering`、`Faction.template`；数值在 `rules.json` `templates` | |
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
 | 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
@@ -54,4 +55,4 @@
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
 | 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
 | 兵力计划的记忆 `Faction.forcePlan` | `judgeForce` 在副本上写，`orderCommand` 用 `takeForce` 取回；两次之间不要在别处改它 | |
-| 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |
+| 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/stance.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

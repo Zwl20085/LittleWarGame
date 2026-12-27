@@ -40,7 +40,7 @@ export interface GroupTask {
    * The first echelon (echelon 0 or none) of attack / exploit / breakout goes THROUGH along it: ground on the way is not
    * emptied, and it is `done` when its foremost lanes are through the depth of `area` (its far edge), enemies alive beside
    * them or not. An attack with echelon > 0 clears: `done` when `area` is empty. A group attacks as wide as it fills
-   * (groupExec.frontageOf: lanes two squads deep), never as wide as `area` merely because it is.
+   * (forcePlanInput `frontage`: lanes two squads deep), never as wide as `area` merely because it is.
    * A point of the way is taken by the foremost squads of the lanes, tanks and rifles alike; a group of armour alone is not
    * tied to the infantry on its strip.
    */

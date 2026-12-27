@@ -20,7 +20,7 @@ you found wrong; do not check the others.
 | Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
 | Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
-| Doctrines, upgrades, music | [DOCTRINES.md](./DOCTRINES.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| Tactical template, upgrades, music | [TACTICAL_TEMPLATE.md](./TACTICAL_TEMPLATE.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
 | Look and UI direction | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) |
 | Building a release, the updater | [UPDATER.md](./UPDATER.md) |
 | A performance or balance question | [PERFORMANCE.md](./PERFORMANCE.md), [LABS.md](./LABS.md) |

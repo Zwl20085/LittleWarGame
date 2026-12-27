@@ -1,5 +1,5 @@
 import type { DiplomacyRules } from '../sim/pactRules';
-import type { DoctrineRules } from './doctrineRules';
+import type { TemplateRules } from './templateRules';
 import type { InfiltrationRules } from './infiltrationRules';
 import type { UpgradeRules } from './upgradeRules';
 export type UnitKind = 'infantry' | 'crew' | 'vehicle';
@@ -547,7 +547,6 @@ export interface Rules {
     readonly suppression_decay_per_second: number;
     readonly safe_morale_regen_per_second: number;
     readonly city_morale_regen_per_second: number;
-    readonly auto_retreat_hp_ratio: number;
   };
   /** The supreme HQ, its directive and the commander units of the battle groups (docs/ARCHITECTURE_6.md). */
   readonly command: {
@@ -566,8 +565,8 @@ export interface Rules {
   };
   /** 3.0 sparse fronts: zone of control and rear reports (zoc.ts, infiltration.ts). */
   readonly infiltration: InfiltrationRules;
-  /** 3.0 AI doctrines (sim/doctrines.ts); absent = doctrines off. */
-  readonly doctrines?: DoctrineRules;
+  /** The tactical template and its configurations (sim/template.ts). */
+  readonly templates: TemplateRules;
   /** 6.0 pacts in wars of three and four sides (sim/pactRules.ts); absent = none. */
   readonly diplomacy?: DiplomacyRules;
   /** Engineer construction; `defensive` = 2.0 pillboxes / bunkers (structures.ts, BALANCE_SPEC §10). */

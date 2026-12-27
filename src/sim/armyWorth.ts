@@ -4,9 +4,9 @@ import type { Faction, Unit } from './types';
 import type { World } from './world';
 
 /**
- * 6.0 HOW STRONG EACH SIDE'S ARMY IS, for who does not see all of it: the one answer for pacts, the doctrine, the directive, the investment and the
+ * 6.0 HOW STRONG EACH SIDE'S ARMY IS, for who does not see all of it: the one answer for pacts, the stance of the HQ, the investment and the
  * weaker side of a duel. What is known (knownFoes.ts) counts as it is known, the rest is guessed from what everybody can see: who holds what.
- * (The doctrine and the investment counted only who was in sight at that moment. In fog that was 2 to 28 % of the army that was there: the odds of an
+ * (The HQ's stance and the investment counted only who was in sight at that moment. In fog that was 2 to 28 % of the army that was there: the odds of an
  * attack were always good, and nobody ever defended or drew in.)
  */
 

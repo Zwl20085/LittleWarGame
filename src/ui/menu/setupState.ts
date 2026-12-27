@@ -2,13 +2,13 @@
  * Skirmish setup state: what the setup panel edits, how it persists (localStorage `lwg.setup`)
  * and how it becomes a MatchConfig. Moved unchanged from the 5.0 menu.ts.
  */
-import type { Difficulty, DoctrineId, InfoMode, MatchConfig, Personality } from '../../sim/types';
-import { DOCTRINE_IDS, isDoctrineId } from '../../sim/doctrines';
+import type { Difficulty, InfoMode, MatchConfig } from '../../sim/types';
+import { TEMPLATE_SETS } from '../../data/templateRules';
+import type { TemplateChoice } from '../../sim/template';
 
 const STORE_KEY = 'lwg.setup';
 
 export type MapSize = NonNullable<MatchConfig['mapSize']>;
-export type DoctrineChoice = DoctrineId | 'random';
 
 export interface SetupState {
   readonly mapSize: MapSize;
@@ -20,22 +20,19 @@ export interface SetupState {
   readonly spectate: boolean;
   /** 6.0: may the weak sides unite (three and four sides, not in 2v2)? */
   readonly pacts: boolean;
-  /** The player's force doctrine (production mix + preferred battle plans). */
-  readonly doctrine: Personality;
-  /** 3.0: each side's war doctrine (index = faction slot; slot 0 is the player's own unless spectating). */
-  readonly aiDoctrines: readonly DoctrineChoice[];
+  /** Each side's configuration of the tactical template (index = faction slot; slot 0 is the player's own unless spectating). */
+  readonly templates: readonly TemplateChoice[];
 }
 
-export const DOCTRINE_CHOICES: readonly DoctrineChoice[] = ['random', ...DOCTRINE_IDS];
-export const ALL_RANDOM: readonly DoctrineChoice[] = ['random', 'random', 'random', 'random'];
+export const TEMPLATE_CHOICES: readonly TemplateChoice[] = ['random', ...Array.from({ length: TEMPLATE_SETS }, (_, i) => i + 1)];
+export const ALL_RANDOM: readonly TemplateChoice[] = ['random', 'random', 'random', 'random'];
 export const SLOT_ROMAN: readonly string[] = ['I', 'II', 'III', 'IV'];
-export const DOCTRINES: readonly Personality[] = ['balanced', 'infantry', 'armor', 'mechanized', 'artillery'];
 
 /** UI-side seed (the match itself is deterministic for a given seed). */
 export const randomSeed = (): number => Math.floor(Math.random() * 1e6);
 
 export function defaultState(): SetupState {
-  return { mapSize: 'medium', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, pacts: true, doctrine: 'balanced', aiDoctrines: ALL_RANDOM };
+  return { mapSize: 'medium', factions: 4, teams: 'ffa', difficulty: 'normal', infoMode: 'open', seed: randomSeed(), spectate: false, pacts: true, templates: ALL_RANDOM };
 }
 
 /** Validates a stored setup field by field; anything unknown falls back to the default. */
@@ -52,8 +49,7 @@ export function parseState(raw: string | null, def: SetupState = defaultState())
       infoMode: v.infoMode === 'fog' ? 'fog' : 'open',
       spectate: !!v.spectate,
       pacts: v.pacts !== false,
-      doctrine: DOCTRINES.includes(v.doctrine as Personality) ? (v.doctrine as Personality) : 'balanced',
-      aiDoctrines: ALL_RANDOM.map((_, i) => { const c = Array.isArray(v.aiDoctrines) ? v.aiDoctrines[i] : undefined; return isDoctrineId(c) ? c : 'random'; }),
+      templates: ALL_RANDOM.map((_, i) => { const c = Array.isArray(v.templates) ? v.templates[i] : undefined; return TEMPLATE_CHOICES.includes(c as TemplateChoice) ? (c as TemplateChoice) : 'random'; }),
     };
   } catch {
     return def;
@@ -78,17 +74,16 @@ export function saveState(s: SetupState): void {
 
 export function toConfig(s: SetupState): MatchConfig {
   const factions = s.factions;
-  // 3.0.1: the player's slot takes its pick (random = whatever the AI choices leave); the auto HQ and auto research follow it.
-  const doctrines = Array.from({ length: factions }, (_, i): DoctrineChoice => s.aiDoctrines[i] ?? 'random');
-  return { mapId: 'generated', mapSize: s.mapSize, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, pacts: s.pacts, personalities: s.spectate ? undefined : [s.doctrine], doctrines };
+  const templates = Array.from({ length: factions }, (_, i): TemplateChoice => s.templates[i] ?? 'random');
+  return { mapId: 'generated', mapSize: s.mapSize, factions, teams: factions === 4 ? s.teams : 'ffa', infoMode: s.infoMode, seed: s.seed, difficulty: s.difficulty, playerSlot: 0, spectate: s.spectate, pacts: s.pacts, templates };
 }
 
 /** Quick battle (V22_SPEC §6): fought under fog of war on a fresh generated map. */
 export function quickConfig(s: SetupState): MatchConfig {
-  return toConfig({ ...s, mapSize: 'medium', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), aiDoctrines: ALL_RANDOM });
+  return toConfig({ ...s, mapSize: 'medium', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), templates: ALL_RANDOM });
 }
 
 /** Spectate: all-AI on a fresh generated map, everything visible. */
 export function spectateConfig(s: SetupState): MatchConfig {
-  return toConfig({ ...s, factions: 4, spectate: true, infoMode: 'open', seed: randomSeed(), aiDoctrines: ALL_RANDOM });
+  return toConfig({ ...s, factions: 4, spectate: true, infoMode: 'open', seed: randomSeed(), templates: ALL_RANDOM });
 }

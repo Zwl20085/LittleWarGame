@@ -43,7 +43,8 @@ export const faction = (ctx: StrategyCtx): Faction => ctx.world.factions[ctx.me]
 /** Per-AI-faction defence metrics. */
 export interface AiDefence {
   readonly id: number;
-  readonly personality: string;
+  /** Configuration of the tactical template. */
+  readonly template: number;
   readonly capitalDistM: number;
   firstAlarmS: number;
   firstAlarmAfterAttackS: number;
