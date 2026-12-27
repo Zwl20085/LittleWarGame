@@ -268,7 +268,7 @@ function releaseUnfit(world: World): void {
   }
 }
 
-/** Give each open job without a worker the nearest free engineer of its owner (none with a works / zone job). */
+/** Give each open job without a worker the nearest free engineer of its owner (none with a works job). */
 function assignWorkers(world: World): void {
   const st = world.transport!;
   const busy = new Set(st.jobs.map((j) => j.worker));
@@ -279,7 +279,7 @@ function assignWorkers(world: World): void {
     let bd = ASSIGN_RADIUS_M;
     for (const u of world.aliveUnits) {
       if (u.owner !== job.owner || u.hp <= 0 || u.def.id !== 'engineer' || u.manual || u.routing || busy.has(u.id) || u.rail || onRepairDuty(world, u)) continue;
-      // Review HIGH 1: one owner per engineer — a builder on a works / zone job stays there.
+      // Review HIGH 1: one owner per engineer — a builder on a works job stays there.
       if (jobOf(u) !== null || !freeForWorks(u)) continue;
       const d = dist(u.pos, at);
       if (d < bd) { bd = d; best = u; }
@@ -301,11 +301,10 @@ export interface RoadLinkWant {
 }
 
 /**
- * Own towns / cities (and any `extra` sites, e.g. WP-F economic zones) with no road within 150 m
- * that joins the capital's road net, each with the nearest point of that net within
+ * Own towns / cities with no road within 150 m that joins the capital's road net, each with the nearest point of that net within
  * `ai.link_max_m`. The lead wires this into the HQ think; `transportSecond` uses it for the AI.
  */
-export function needRoadLinks(world: World, f: number, extra: readonly V2[] = []): RoadLinkWant[] {
+export function needRoadLinks(world: World, f: number): RoadLinkWant[] {
   const st = world.transport;
   const t = transportRules(world.data.rules);
   if (!st || !t) return [];
@@ -321,7 +320,6 @@ export function needRoadLinks(world: World, f: number, extra: readonly V2[] = []
   };
   const sites: { objIdx: number; pos: V2 }[] = [];
   world.objectives.forEach((o, i) => { if (o.owner === f && (o.kind === 'town' || o.kind === 'city')) sites.push({ objIdx: i, pos: o.pos }); });
-  for (const p of extra) sites.push({ objIdx: -1, pos: p });
   const out: RoadLinkWant[] = [];
   for (const s of sites) {
     if (linked(s.pos)) continue;
@@ -353,10 +351,9 @@ export function freeEngineer(world: World, f: number): boolean {
 /**
  * HQ think (command.thinkHighCommand, every HQ think) for an AI faction: every `ai.think_seconds`,
  * with no open job, an engineer free and a reserve in the stock, repair one of its own cut lines,
- * else lay one missing road link (settlements and `extraSites` cut off from the capital's net).
- * `extraSites` is the seam for WP-F economic zones (pass the zone positions once `econZones` lands).
+ * else lay one missing road link (a settlement cut off from the capital's net).
  */
-export function thinkTransport(world: World, f: Faction, extraSites: readonly V2[] = []): void {
+export function thinkTransport(world: World, f: Faction): void {
   const st = world.transport;
   const t = transportRules(world.data.rules);
   const ai = t?.ai;
@@ -366,11 +363,11 @@ export function thinkTransport(world: World, f: Faction, extraSites: readonly V2
   nextThink.set(world, due);
   if (world.time < due[f.id]) return;
   due[f.id] = world.time + ai.think_seconds;
-  f.autoEngReason = engineeringThink(world, f, extraSites);
+  f.autoEngReason = engineeringThink(world, f);
 }
 
 /** One engineering think: starts at most one job; returns the reason key (`eng.why.*`) shown in the Engineering popover. */
-function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): string {
+function engineeringThink(world: World, f: Faction): string {
   const st = world.transport;
   if (!st) return 'eng.why.none';
   if (st.jobs.some((j) => j.owner === f.id)) return 'eng.why.busy';
@@ -383,7 +380,7 @@ function engineeringThink(world: World, f: Faction, extraSites: readonly V2[]): 
   // Review MEDIUM 6: try the candidates in order, skipping sites whose road failed recently
   // (slope, water, overlap…), so one unbuildable link no longer blocks every other one.
   const failed = linkFailures(world);
-  for (const want of needRoadLinks(world, f.id, extraSites)) {
+  for (const want of needRoadLinks(world, f.id)) {
     const key = `${f.id}:${Math.round(want.to.x)}:${Math.round(want.to.z)}`;
     if (world.time < (failed.get(key) ?? -Infinity)) continue;
     // Keep a reserve: the road is paid from what is left after a few of its own cost.

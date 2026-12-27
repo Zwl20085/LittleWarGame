@@ -325,60 +325,6 @@
    "layers": 1,
    "stamp": "ac3c845d9e1c1917"
   },
-  "structures/zone3.webp": {
-   "bytes": 175592,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "albedo",
-   "ktx2": "structures/zone3.ktx2",
-   "layers": 1,
-   "stamp": "311a3315b2b6b12c"
-  },
-  "structures/zone3_n.webp": {
-   "bytes": 46197,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "normal",
-   "ktx2": "structures/zone3_n.ktx2",
-   "layers": 1,
-   "stamp": "63f0b44cf91cdefc"
-  },
-  "structures/zone3_orm.webp": {
-   "bytes": 61797,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "mask",
-   "ktx2": "structures/zone3_orm.ktx2",
-   "layers": 1,
-   "stamp": "93d98ec43e8b4f6b"
-  },
-  "structures/zones.webp": {
-   "bytes": 171275,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "albedo",
-   "ktx2": "structures/zones.ktx2",
-   "layers": 1,
-   "stamp": "81f6082cf910d9b8"
-  },
-  "structures/zones_n.webp": {
-   "bytes": 47689,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "normal",
-   "ktx2": "structures/zones_n.ktx2",
-   "layers": 1,
-   "stamp": "c271bd06fdb5cd6e"
-  },
-  "structures/zones_orm.webp": {
-   "bytes": 60870,
-   "codec": "etc1s",
-   "flipY": false,
-   "kind": "mask",
-   "ktx2": "structures/zones_orm.ktx2",
-   "layers": 1,
-   "stamp": "f7d9860c1a09343a"
-  },
   "trains/consist.webp": {
    "bytes": 224608,
    "codec": "etc1s",

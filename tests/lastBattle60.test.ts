@@ -207,14 +207,13 @@ describe('the command post', () => {
 });
 
 describe('transport jobs', () => {
-  it('an own economic site no road reaches gets one', () => {
-    const w = scene([town('w1', 1200, 750, 0)]);
+  it('an own town no road reaches gets one', () => {
+    const at = { x: 700, z: 1050 };
+    const w = scene([town('w1', at.x, at.z, 0)]);
     const f = w.factions[0];
     body(w, 0, 'engineer', { x: 700, z: 900 }, 2);
     f.m = 1e4;
     f.p = 1e4;
-    const at = { x: 700, z: 1050 };
-    w.econZones.push({ id: w.newId(), kind: 'ezone1', pos: at, facing: 0, owner: 0, level: 1, target: 1, hp: 1, maxHp: 1, progress: 1, ruined: false, linked: false });
     for (let i = 0; i < 40 && w.transport!.jobs.length === 0; i++) { second(w); thinkCommand(w, f); }
     const job = w.transport!.jobs.find((j) => j.owner === 0 && j.kind === 'road');
     expect(job).toBeDefined();

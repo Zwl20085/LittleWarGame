@@ -204,13 +204,13 @@ export function mapWings(): MapDef {
     towns.push({ x: c.hq.x, z: c.hq.z, r: capitalEdgeM(c, CAPITAL_CITY_R), buildings: CAPITAL_HOUSES.city + CAPITAL_HOUSES.suburb, kind: 'capital' });
     features.push({ kind: 'city', name: c.name, pos: c.hq, radius: 150 });
   }
-  SPOTS.forEach((s, k) => {
+  SPOTS.forEach((s) => {
     for (const side of [0, 1] as const) {
       const pos = side === 0 ? p(s.x, s.z) : turned(s);
       const name = side === 0 ? { zh: s.names[0], en: s.names[1] } : { zh: s.names[2], en: s.names[3] };
       const r = RADIUS[s.kind];
       towns.push({ ...pos, r, buildings: HOUSES[s.kind], kind: s.kind as SettlementKind });
-      objectives.push({ id: `${side === 0 ? 'w' : 'e'}_${s.id}`, type: k % 2 === 0 ? 'industry' : 'manpower', pos, name, kind: s.kind, strategic: s.strategic === true, radius: Math.max(30, Math.min(70, r * 0.55)) });
+      objectives.push({ id: `${side === 0 ? 'w' : 'e'}_${s.id}`, type: 'settlement', pos, name, kind: s.kind, strategic: s.strategic === true, radius: Math.max(30, Math.min(70, r * 0.55)) });
       features.push({ kind: s.kind === 'city' ? 'city' : 'town', name, pos, radius: r });
     }
   });

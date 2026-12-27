@@ -1,4 +1,3 @@
-import { unlinkedZoneSites } from '../econZones';
 import { STORM } from '../stormGate';
 import { isCutOff } from '../supplyState';
 import { thinkTransport } from '../transportjobs';
@@ -70,12 +69,12 @@ export function orderCommand(world: World, f: Faction): void {
   thinkGroupFires(world, f);
   stepGroups(world, groupsOf(world, f.id));
   dealTanks(world, f.id, groupsOf(world, f.id)); // (who deals with the tanks that reach a group's foot: tankDeal.ts)
-  stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a depot, a zone, a track: raidInput.ts)
+  stepRaids(world, f, groupsOf(world, f.id)); // (what raiders do at a building, a track: raidInput.ts)
   thinkCommanders(world, f);
   thinkGroupWorks(world, f);
   noteFacts(world, groupsOf(world, f.id)); // (for the group list: groupFacts.ts)
   // (the transport jobs of the side: trucks and trains are not in groups)
-  thinkTransport(world, f, unlinkedZoneSites(world, f.id)); // (and to economic sites no road reaches yet)
+  thinkTransport(world, f);
 }
 
 /**

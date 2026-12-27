@@ -27,9 +27,8 @@ export interface DoctrineRaidTargets {
   readonly econ: number;
   /** His supply roads and his guns (sim/groups/raidInput.ts). */
   readonly convoy: number;
-  /** Railways and engineer-built economic zones. */
+  /** Railways. */
   readonly rail: number;
-  readonly zone: number;
 }
 
 export interface DoctrineProfileRules {

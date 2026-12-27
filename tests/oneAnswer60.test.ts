@@ -155,9 +155,9 @@ describe('in fog', () => {
     m.frontView!.ownerAt = (p) => { judged++; return own(p); };
     m.front.ownerAt = () => { throw new Error('the true field'); };
     const h = w.hqPos(0);
-    issue(m, { type: 'buildZone', pos: { x: h.x + 200, z: h.z } }, { type: 'layMines', pos: { x: h.x + 200, z: h.z }, facing: 0 },
+    issue(m, { type: 'layMines', pos: { x: h.x + 200, z: h.z }, facing: 0 },
       { type: 'drawDefenceLine', points: [{ x: h.x + 150, z: h.z - 100 }, { x: h.x + 150, z: h.z + 100 }], template: 'trench1' });
-    expect(judged).toBeGreaterThan(2);
+    expect(judged).toBeGreaterThan(1);
   });
 });
 

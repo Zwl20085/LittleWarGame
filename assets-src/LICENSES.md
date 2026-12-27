@@ -56,7 +56,7 @@ point here).
 | `forts.glb`, `forts.json`, `forts.webp`, `forts_n.webp`, `forts_orm.webp` | `assets-src/structures/make_forts.py` + `fortkit.py` (Blender 5.1, procedural geometry and paint, Cycles bakes; maps packed by `pack.py`) | self-made, project licence |
 | `econ.glb`, `econ.json`, `econ.webp`, `econ_n.webp`, `econ_orm.webp` | `assets-src/structures/make_econ.py` + `fortkit.py` + `assets-src/buildings/facadepaint.py` (bake inputs: the Poly Haven CC0 sets listed in `assets-src/buildings/SOURCES.md`, read as pixel data; only the bakes ship) | self-made bakes of CC0 inputs, project licence |
 | `strong.glb`, `strong.json`, `strong.webp`, `strong_n.webp`, `strong_orm.webp` | `assets-src/structures/make_strong.py` + `fortkit.py` (Blender 5.1, procedural geometry and paint, Cycles bakes; maps packed by `pack.py`) | self-made, project licence |
-| `works.*`, `zones.*`, `zone3.*` (glb, json, webp, `_n.webp`, `_orm.webp`) | `assets-src/structures/make_works.py` + `works_kit.py` + `fortkit.py` + `make_econ.py` (as `econ`) | self-made (bakes of the CC0 inputs as `econ`), project licence |
+| `works.*` (glb, json, webp, `_n.webp`, `_orm.webp`) | `assets-src/structures/make_works.py` + `works_kit.py` + `fortkit.py` + `make_econ.py` (as `econ`) | self-made (bakes of the CC0 inputs as `econ`), project licence |
 | `posts.*` (glb, json, webp, `_n.webp`, `_orm.webp`) | `assets-src/structures/make_posts.py` + `fortkit.py` | self-made, project licence |
 
 ## Buildings (`public/assets/buildings/`, 5.0 Phase 5)
@@ -123,7 +123,7 @@ All from Poly Haven (https://polyhaven.com, licence CC0, https://polyhaven.com/l
 | red_plaster_weathered | `assets-src/buildings/textures/red_plaster_weathered/` | Poly Haven | CC0 | not used (colour baked in) |
 | red_slate_roof_tiles_01 | `assets-src/buildings/textures/red_slate_roof_tiles_01/` | Poly Haven | CC0 | not used (flashing band) |
 
-`econ`, `works`, `zones`, `zone3` (structures) read the same sets through `facadepaint.py`; see the structures table above.
+`econ`, `works` (structures) read the same sets through `facadepaint.py`; see the structures table above.
 
 ## Third-party CC0 inputs: vegetation (`assets-src/vegetation/textures/<slug>/`)
 

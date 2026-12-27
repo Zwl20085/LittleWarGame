@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { buildGameData } from '../src/data/loader';
 import { arcClear, arcPoint, solveArc } from '../src/sim/ballistics';
-import { economyRates, nodeBonus, stewardStep, trySpend } from '../src/sim/economy';
+import { economyRates, stewardStep, trySpend } from '../src/sim/economy';
 import { armorFacing, blastFalloff, firepowerScale, hitProbability, penetrationProbability } from '../src/sim/formulas';
 import { allocateSupply } from '../src/sim/supply';
 import { createMatch } from '../src/sim/sim';
@@ -52,12 +52,6 @@ describe('economy (BALANCE_SPEC §2)', () => {
     expect(second.ok).toBe(false);
     expect(f.p).toBeCloseTo(30);
     expect(f.m).toBeCloseTo(40);
-  });
-  it('node bonus has diminishing returns and caps', () => {
-    expect(nodeBonus(1, 0, rules).p).toBe(20);
-    expect(nodeBonus(2, 0, rules).p).toBe(34);
-    expect(nodeBonus(5, 0, rules).p).toBe(40);
-    expect(nodeBonus(0, 3, rules).m).toBe(30);
   });
   it('E03: steward keeps sum = 1, min 15 %, and never touches locked shares', () => {
     let f = faction({ locks: [false, true, false] });
