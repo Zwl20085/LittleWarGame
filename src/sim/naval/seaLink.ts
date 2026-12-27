@@ -1,7 +1,8 @@
 import type { Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
-import { harbourOf, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
+import { placeOwner } from '../settlements';
+import { harbourOf, homeWorks, isSupplyShip, knownShips, ownWorth, shipWorth } from './ships';
 
 /**
  * IS A PORT SUPPLIED BY SEA? (docs/NAVAL_DESIGN.md 3.4) 0 open, 1 threatened, 2 shut, the words of the supply trace. The state of a lane is
@@ -17,7 +18,7 @@ export const SEA_LINK = {
   seenM: 900,
 } as const;
 
-/** Can ships of `subject` use the port at `place`, as far as `viewer` knows? */
+/** Can ships of `subject` use the port at `place`, as far as `viewer` knows? Its home port is never shut: nobody lies long under those guns. */
 export function approach(world: World, subject: number, viewer: number, place: string): 0 | 1 | 2 {
   const h = harbourOf(world, place);
   if (!h) return 2;
@@ -33,7 +34,7 @@ export function approach(world: World, subject: number, viewer: number, place: s
   else for (const u of world.ships) if (u.owner === subject && u.hp > 0 && u.primary && world.knows(viewer, u) && dist(u.pos, h.exit) <= SEA_LINK.blockadeM) own += shipWorth(u);
   const p = world.places.find((q) => q.id === place);
   if (p?.battery && p.battery.hp > 0) own += SEA_LINK.batteryWorth;
-  return own >= foes ? 1 : 2;
+  return own >= foes || (p && homeWorks(p, placeOwner(world, p)) && placeOwner(world, p) === subject) ? 1 : 2;
 }
 
 /** Hostile warships side `f` knows of near the way `path`. */
