@@ -245,8 +245,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   let homeComing = false;
   let homeNow: readonly HomeSight[] = [];
   /** How far a place lies before our line (m; negative: behind it), at the stretch nearest to it; null: no stretch within reach. */
-  const beforeLine = (p: V2, reachM: number = FORCE_IN.enemyReachM): number | null => {
-    const i = nearestSeg(lineSegs, p.x, p.z, reachM);
+  const beforeLine = (p: V2): number | null => {
+    const i = nearestSeg(lineSegs, p.x, p.z, FORCE_IN.enemyReachM);
     if (i < 0) return null;
     const a = areas[i];
     const len2 = Math.max(1e-6, (a.b.x - a.a.x) ** 2 + (a.b.z - a.a.z) ** 2);
@@ -286,18 +286,21 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const capitalSeg = segOf(hqAt, hqAt);
   /** No stretch of ours that is held lies across the straight way from there to the capital. */
   const side = (p: V2, q: V2, r: V2): number => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
-  const open = (p: V2): boolean => !areas.some((a, i) => heldNow.has(ids[i]) && side(p, hqAt, a.a) * side(p, hqAt, a.b) < 0 && side(a.a, a.b, p) * side(a.a, a.b, hqAt) < 0);
-  // THE CAPITAL IS THREATENED WHEN A BODY THAT COULD TAKE IT CAN BE THERE BEFORE HELP: he stands at it or is through our line and marches to it with no held stretch
-  // of ours across his way, and at his coming more of him is there than of us. (It was a radius of 900 m behind the line's geometry: on
+  const across = (p: V2, a: Area): boolean => side(p, hqAt, a.a) * side(p, hqAt, a.b) < 0 && side(a.a, a.b, p) * side(a.a, a.b, hqAt) < 0;
+  const open = (p: V2): boolean => !areas.some((a, i) => heldNow.has(ids[i]) && across(p, a));
+  // THE CAPITAL IS THREATENED WHEN A BODY THAT COULD TAKE IT CAN BE THERE BEFORE HELP: he stands at it, or marches to it and no stretch of ours will stop him
+  // on his way, and at his coming more of him is there than of us. (It was a radius of 900 m behind the line's geometry: on
   // the map whose capitals lie 950 m apart the neighbours in their own bases were in it, 190 to 250 men, the hold 18,000, and three
   // quarters of the army stood in the town all game.) IT ENDS BY AN EVENT: it stands for the units it was raised for, not for who comes later (stretchRace.raceAlarm);
   // a unit goes when it is dead, seen turned away, before our line again, or its last place is in sight and it is not there.
   {
     const was = m.homeBody ?? {};
     const now: HomeSight[] = [];
-    // (WHO IS THROUGH: in the suburbs, or behind our line. He who still stands before it runs for the stretch his way meets, and that race is the stretch's.
-    // Of the hundreds on the march two kilometres off thirty always happen to face the capital: they rang the alarm and went elsewhere)
-    const through = (p: V2, d: number): boolean => d <= homeM || (beforeLine(p, Infinity) ?? 0) <= 0;
+    // (WHO IS THROUGH: in the suburbs, or with no stretch between him and the capital, or on his way to one whose race nobody of ours wins. Any other man
+    // before the line runs for the stretch his way meets, and that race is the stretch's. Of the hundreds on the march two kilometres off thirty always
+    // happen to face the capital: they rang the alarm and went elsewhere)
+    const lostTo = new Set((m.raceOpen ?? []).flatMap((s) => Object.keys(m.raceBody?.[s] ?? {}).map(Number)));
+    const through = (u: Unit, d: number): boolean => d <= homeM || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
     for (const u of world.units.values()) {
       if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner)) continue;
       if (world.knows(f.id, u)) {
@@ -305,7 +308,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
         const d = dist(u.pos, hqAt);
         const mps = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
         // (at the post, standing in the suburbs, or on the march to the post; who marches off through the suburbs is going)
-        const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving ? through(u.pos, d) && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null : d <= homeM));
+        const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving ? through(u, d) && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null : d <= homeM));
         now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: u.def.costP + u.def.costM, gone: !way || (u.moving && !comes) });
       } else if (was[u.id] && known[u.id]) now.push({ id: u.id, pos: { x: known[u.id].x, z: known[u.id].z }, t: null, worth: was[u.id].worth });
     }
