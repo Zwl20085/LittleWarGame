@@ -27,8 +27,8 @@ const LIMIT_DEG = 6;
 /**
  * Decks the router could not straighten: none since 6.0. (5.x listed two on 6/4/medium, where the river ran 71 m from
  * the west map edge and every chord left the map; the sim line bent 30 deg ON the deck. 6.0 prepares the river where a
- * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords. On 5/4/large a
- * town stands 60 m from the north map edge beside a river's mouth: the chord there goes through the town's edge, railApproach.straightApproach.)
+ * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords. On 5/4/large before 6.1 a
+ * town stood 60 m from the north map edge beside a river's mouth: the chord there went through the town's edge, railApproach.straightApproach.)
  */
 const KNOWN_BENT: string[] = [];
 

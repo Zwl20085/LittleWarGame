@@ -87,11 +87,12 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     u.hp = 0;
   });
 
-  it('walks out of a yard whose only way out is a narrow gap (seed 7 town, 2643,1763)', () => {
-    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak).
-    const at = { x: 2643.1, z: 1763.1 };
+  it('walks out of a yard whose only way out is a narrow gap (seed 7 town, 943,1214)', () => {
+    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak, then at 2643,1763;
+    // on the 6.1 map this yard is alike: 296 m in 60 s, 1 m without the tight detour).
+    const at = { x: 943.5, z: 1214.5 };
     expect(t.buildingH(at.x, at.z)).toBe(0);
-    const goal = { x: 2460, z: 1411 };
+    const goal = { x: 763.5, z: 864.5 };
     expect(t.detour(at, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
     const u = world.spawnUnit(0, 'infantry', at);
     u.pos.x = at.x;
@@ -164,12 +165,15 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
-    const u = world.spawnUnit(0, 'mortar', { x: 2206, z: 2833 });
-    moveTo(world, u, { x: 2239, z: 2871 }, true);
+    const u = world.spawnUnit(0, 'mortar', { x: 654, z: 1586 });
+    moveTo(world, u, { x: 703, z: 1570 }, true);
     expect(u.pathFailed).toBe(false);
     expect(u.path.length).toBeGreaterThan(0);
+    // (water lies between them: the way round is longer than the 51 m across)
+    const way = [{ x: 654, z: 1586 }, ...u.path];
+    expect(way.slice(1).reduce((m, p, i) => m + dist(way[i], p), 0)).toBeGreaterThan(75);
     const end = u.path[u.path.length - 1];
-    expect(dist(end, { x: 2239, z: 2871 })).toBeLessThan(10);
+    expect(dist(end, { x: 703, z: 1570 })).toBeLessThan(10);
     u.hp = 0;
   });
 
