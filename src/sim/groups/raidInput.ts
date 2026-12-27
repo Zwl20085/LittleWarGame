@@ -268,6 +268,7 @@ function raidBodies(world: World, f: Faction, g: StaticGrid): RaidBodies {
     let v = 0;
     for (let i = 0; i < xs.length; i++) {
       const dx = p.x - xs[i];
+      if (dx > RAID.passM || dx < -RAID.passM) continue; // (most of them: his army is spread over the map)
       const dz = p.z - zs[i];
       if (Math.sqrt(dx * dx + dz * dz) <= RAID.passM) v += vs[i];
     }
