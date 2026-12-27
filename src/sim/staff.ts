@@ -3,7 +3,6 @@ import { shareBridgeSites } from './bridgeSites';
 import { bridgeCutVersion, ledger } from './bridgeLedger';
 import type { Plane } from './air';
 import { collapsedList, copyCollapsed, razedOf } from './buildings';
-import type { EconZone } from './econZones';
 import type { DefenceBoard } from './defenceTable';
 import { isSupplyTruck } from './formulas';
 import type { FrontInfo } from './frontai';
@@ -70,7 +69,6 @@ export interface StaffAsk {
   readonly objectives: { readonly all?: Objective[]; readonly owner: Int8Array; readonly contested: Uint8Array; readonly progress: readonly (readonly [number, Record<number, number>])[] };
   readonly lines: { readonly all?: RailLine[]; readonly cut: Uint8Array; readonly heldBy: Int8Array } | null;
   readonly econ: EconBuilding[];
-  readonly econZones: EconZone[];
   readonly planes: Plane[];
   readonly factions: readonly Partial<Faction>[];
   /** The side's own: its register, orders and what it knows. */
@@ -236,7 +234,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
       progress: os.map((o, i): [number, Record<number, number>] => [i, o.progress]).filter(([, p]) => { for (const _ in p) return true; return false; }),
     },
     lines: lines ? { ...(told.lines !== lines.length ? { all: lines } : {}), cut: Uint8Array.from(lines, (l) => (l.cut ? 1 : 0)), heldBy: Int8Array.from(lines, (l) => l.heldBy) } : null,
-    econ: world.econ, econZones: world.econZones, planes: world.planes,
+    econ: world.econ, planes: world.planes,
     factions: world.factions.map(factionRow),
     own: { groups: f.groups, directive: f.directive, stance: f.stance, salvo: f.salvo },
     // (its own line, and those of its allies: forcePlanInput.planLine)
@@ -390,7 +388,6 @@ export class StaffCopy {
       w.transport!.lines.forEach((l, i) => { l.cut = ask.lines!.cut[i] === 1; l.heldBy = ask.lines!.heldBy[i]; });
     }
     replace(w.econ, ask.econ);
-    replace(w.econZones, ask.econZones);
     replace(w.planes, ask.planes);
   }
 
@@ -461,7 +458,7 @@ export type FromStaff = { t: 'answer'; answer: StaffAnswer } | { t: 'error'; mes
 
 /** The staff in a thread of its own. When the thread fails its work is done here from then on (the copy starts anew: what it is asked is the same,
  * but what it keeps by age, sight and the enemy's field, is fresh; so after a failure the war may differ from one without). */
-export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk {
+export function deskThere(worker: Worker, world: World, onFail: (message: string) => void): StaffDesk & { giveUp(why: string): void } {
   const waiting = new Map<number, { ask: StaffAsk; done: (a: StaffAnswer) => void }>();
   let here: StaffDesk | null = null;
   const fail = (message: string): void => {
@@ -482,6 +479,7 @@ export function deskThere(worker: Worker, world: World, onFail: (message: string
   worker.onerror = (e) => fail(e.message);
   return {
     ownGround: true,
+    giveUp: fail,
     send: (ask, done) => {
       if (here) { here.send(ask, done); return; }
       waiting.set(ask.side, { ask, done });

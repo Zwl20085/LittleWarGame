@@ -19,7 +19,7 @@
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
-| 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的，经济区还差一步）；占没占城镇：`objective.owner` | B3 |
+| 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |

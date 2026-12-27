@@ -3,7 +3,7 @@ import type { CapitalRing } from './capitalRoads';
 import type { SeaDef } from './naval/coast';
 import type { V2 } from './vec';
 
-export type ObjectiveType = 'manpower' | 'industry' | 'observation';
+export type ObjectiveType = 'settlement' | 'observation';
 
 export interface HillDef {
   readonly x: number;

@@ -618,7 +618,7 @@ export function generateMap(opt: GenOptions): MapDef {
   const strategicSet = new Set(objTowns);
   // Every settlement is a capturable place; the most contested ones are strategic (majority bleed).
   const objectives: ObjectiveDef[] = towns.map((t, k) => ({
-    id: `obj_${k}`, type: k % 2 === 0 ? 'industry' : 'manpower', pos: { x: t.x, z: t.z }, name: t.name,
+    id: `obj_${k}`, type: 'settlement', pos: { x: t.x, z: t.z }, name: t.name,
     kind: t.kind, strategic: strategicSet.has(t), radius: Math.max(30, Math.min(70, t.r * 0.55)),
   }));
   const centralHill = [...hills].sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }))[0];

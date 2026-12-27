@@ -33,12 +33,12 @@ export async function runPool<S, T, R>(file: string, setup: S, tasks: readonly T
 }
 
 /** Worker side: answer every task with `handle(task)`. */
-export function serve<S, T, R>(make: (setup: S) => (task: T) => R): void {
+export function serve<S, T, R>(make: (setup: S) => (task: T) => R | Promise<R>): void {
   const handle = make(workerData as S);
-  parentPort!.on('message', (m: { i: number; task: T }) => {
+  parentPort!.on('message', async (m: { i: number; task: T }) => {
     let reply: Reply<R>;
     try {
-      reply = { i: m.i, ok: handle(m.task) };
+      reply = { i: m.i, ok: await handle(m.task) };
     } catch (e: unknown) {
       reply = { i: m.i, error: e instanceof Error ? (e.stack ?? e.message) : String(e) };
     }

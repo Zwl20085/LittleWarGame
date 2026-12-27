@@ -64,11 +64,6 @@
     "saving_income_share": 0.45,
     "saving_comment": "6.0: the unit type furthest below its number that cannot be paid is saved for: this share of the P and M income goes into one account of the side until the price is there (production.saveSecond). Everybody else spends the rest. Sweep at 3 to 30 M/s: 0.45 fills the cap about as well as 0.3 from 11 M/s on and builds nearly the tanks of 0.6; 0.75 starves the infantry.",
     "cancel_started_refund_ratio": 0.5,
-    "node_p_per_min": 20,
-    "node_m_per_min": 15,
-    "node_return_factors": [1, 0.7, 0.4],
-    "node_p_bonus_cap": 40,
-    "node_m_bonus_cap": 30,
     "node_activation_seconds": 30,
     "initial_units": {"infantry": 4, "recon": 0, "supply_truck": 1, "engineer": 0.4, "mortar": 0.12, "howitzer": 0.03}
   },
@@ -180,30 +175,10 @@
     "demolish_hp_per_second": {"engineer": 60, "infantry": 15, "vehicle": 40},
     "demolish_radius_m": 28,
     "buildings": {
-      "factory": {"cost_p": 60, "cost_m": 160, "build_seconds": 90, "max_hp": 2600, "m_per_min_k": 10, "p_per_min_k": 0},
+      "factory": {"cost_p": 60, "cost_m": 160, "build_seconds": 90, "max_hp": 2600, "m_per_min_k": 13.5, "p_per_min_k": 0},
       "recruit": {"cost_p": 40, "cost_m": 120, "build_seconds": 75, "max_hp": 2000, "m_per_min_k": 0, "p_per_min_k": 10},
       "depot": {"cost_p": 40, "cost_m": 100, "build_seconds": 60, "max_hp": 2200, "m_per_min_k": 0, "p_per_min_k": 0, "stock_cap_k": 14, "fill_per_min_k": 6}
     }
-  },
-  "econ_zones": {
-    "comment": "3.0 engineer-built economic zones (经济区, V30_SPEC §7; econZones.ts). Built anywhere on own / neutral ground away from towns by an engineer job; level 1 → 2 → 3 by further jobs + cost. Output (_k: per army_scale 1, × army_scale × army_scale_income_factor, × HP share) is halved without a road link to an own town; a beaten side (capital_defence.min_held_share) gets beaten_output of it (lab: zones far behind the front kept losers alive). Raidable like economic buildings (shellfire, demolition), captured with the ground (HP capped at captured_hp_ratio), ruins rebuilt at rebuild_cost_ratio. enabled=false for the lab.",
-    "enabled": true,
-    "levels": [
-      {"cost_p": 15, "cost_m": 120, "work_seconds": 60, "max_hp": 1800, "p_per_min_k": 2.5, "m_per_min_k": 5},
-      {"cost_p": 25, "cost_m": 170, "work_seconds": 90, "max_hp": 3000, "p_per_min_k": 5, "m_per_min_k": 10},
-      {"cost_p": 35, "cost_m": 250, "work_seconds": 120, "max_hp": 4500, "p_per_min_k": 8, "m_per_min_k": 16}
-    ],
-    "min_town_distance_m": 220,
-    "min_village_distance_m": 90,
-    "min_zone_distance_m": 220,
-    "min_enemy_distance_m": 300,
-    "unlinked_output": 0.5,
-    "road_link_m": 70,
-    "captured_hp_ratio": 0.6,
-    "rebuild_cost_ratio": 0.6,
-    "max_per_faction": 6,
-    "beaten_output": 0,
-    "builders": 2
   },
   "capital_defence": {
     "comment": "3.0 absolute defence perimeter (绝对国防圈, V30_SPEC §8; capitalDefence.ts): a free, permanent ring of `strongpoints` bunker-hard strongpoints at radius_m around every capital, each with a fixed MG crew (crew_unit), plus a fixed artillery position (artillery_unit) behind the capital. Small arms cannot break the concrete (it must be stormed by armour or heavy guns); engineers repair it; a dead crew is replaced while its strongpoint stands and the enemy is not close. observation: in fog mode the capital sees every hostile within radius_m (shown on the minimap). A faction holding less than min_held_share of the mean settlements of the living factions (a beaten side, not a backdoor victim) no longer replaces crews or repairs the ring, so wars stay endable. enabled flags are for the lab.",
@@ -332,7 +307,7 @@
         "invest": 1.3,
         "attack_ratio": 1.35, "defend_below": 0.45, "defend_exit": 0.65, "defend_kind": "defend", "contract_below": 0.2,
         "retreat_hp": 0.25,
-        "raid_share": 0.5, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 1},
+        "raid_share": 0.5, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
         "main_share": 1.0,
         "offensive": {"mode": "late", "after_s": 1500, "min_fullness": 0.8, "max_s": 900, "break_share": 0.6, "cooldown_s": 240, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["truck_capacity", "eng_speed", "staff", "motorization", "armour_1", "ap_grenades", "gun_1", "arty_range", "armour_2", "gun_2", "armour_3", "gun_3"]
@@ -344,7 +319,7 @@
         "invest": 0.5,
         "attack_ratio": 1.2, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.2,
-        "raid_share": 0.25, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0, "zone": 0},
+        "raid_share": 0.25, "raid_targets": {"econ": 1, "convoy": 0.5, "rail": 0},
         "main_share": 1.4,
         "offensive": {"mode": "strike", "after_s": 540, "min_fullness": 0.7, "max_s": 720, "break_share": 0.6, "cooldown_s": 150, "force_after_s": 480, "force_ratio": 0.9, "between": "advance"},
         "upgrades": ["gun_1", "armour_1", "motorization", "truck_capacity", "gun_2", "armour_2", "staff", "gun_3", "armour_3", "ap_grenades", "arty_range", "eng_speed"]
@@ -356,7 +331,7 @@
         "invest": 1.0,
         "attack_ratio": 1.6, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "fortify", "contract_below": 0,
         "retreat_hp": 0.35,
-        "raid_share": 1, "raid_targets": {"econ": 1, "convoy": 1, "rail": 1, "zone": 1},
+        "raid_share": 1, "raid_targets": {"econ": 1, "convoy": 1, "rail": 1},
         "main_share": 1.0,
         "offensive": {"mode": "late", "after_s": 1800, "min_fullness": 0.8, "max_s": 900, "break_share": 0.65, "cooldown_s": 300, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["arty_range", "ap_grenades", "staff", "eng_speed", "truck_capacity", "armour_1", "gun_1", "motorization", "armour_2", "gun_2", "armour_3", "gun_3"]
@@ -368,7 +343,7 @@
         "invest": 0.8,
         "attack_ratio": 1.5, "defend_below": 0.35, "defend_exit": 0.55, "defend_kind": "defend", "contract_below": 0,
         "retreat_hp": 0.25,
-        "raid_share": 0.75, "raid_targets": {"econ": 1, "convoy": 1, "rail": 0, "zone": 0},
+        "raid_share": 0.75, "raid_targets": {"econ": 1, "convoy": 1, "rail": 0},
         "main_share": 1.5,
         "offensive": {"mode": "battle", "after_s": 600, "min_fullness": 0.7, "max_s": 420, "break_share": 0.6, "cooldown_s": 180, "force_after_s": 0, "force_ratio": 0, "between": "advance"},
         "upgrades": ["motorization", "gun_1", "arty_range", "truck_capacity", "armour_1", "staff", "gun_2", "armour_2", "ap_grenades", "gun_3", "armour_3", "eng_speed"]

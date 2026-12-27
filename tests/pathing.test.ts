@@ -252,3 +252,27 @@ describe('pathing: terrain islands (seed 11 map)', () => {
     u.hp = 0;
   });
 });
+
+describe('a waypoint beside a fast unit', () => {
+  it('is reached and not circled: a squad on its trucks slows down until it can turn onto it (6.2 play-test: a truck went round and round at a bridge)', () => {
+    const m = createMatch(loadGameData(), { mapId: 'two_wings', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 36 });
+    const w = m.world;
+    // (on a road, where the trucks are fastest and their circle is widest)
+    let at = { x: 0, z: 0 };
+    const road = (x: number, z: number): boolean => [-3, 0, 3].every((a) => [-3, 0, 3].every((b) => w.terrain.groundAt(x + a, z + b) === Ground.Road && w.terrain.buildingH(x + a, z + b) === 0));
+    for (let x = 300; x < w.terrain.width - 300 && at.x === 0; x += 7) for (let z = 300; z < w.terrain.depth - 300; z += 7) if (road(x, z)) { at = { x, z }; break; }
+    expect(at.x).toBeGreaterThan(0);
+    const u = w.spawnUnit(0, 'infantry', at);
+    u.mounted = true;
+    u.heading = 0;
+    // (a corner that must be rounded: the next leg is not clear from here, so it has to come within 0.6 m)
+    u.path = [{ x: at.x, z: at.z + 1.1 }, { x: at.x - 60, z: at.z + 1.1 }, { x: at.x - 400, z: at.z }];
+    u.pathIdx = 0;
+    u.dest = { ...u.path[2] };
+    u.legCheckIdx = 0;
+    u.legClear = false;
+    u.detourAt = Infinity;
+    for (let i = 0; i < 40 && u.pathIdx === 0; i++) { w.tick++; updateMovement(w, u); }
+    expect(u.pathIdx).toBeGreaterThan(0);
+  });
+});

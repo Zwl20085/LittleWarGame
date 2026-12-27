@@ -4,8 +4,8 @@ import { dist, type V2 } from './vec';
  * 3.0 road graph (V30_SPEC §10): the map's road polylines as nodes (settlements at road ends,
  * junctions where roads meet or cross, bridges) and edges with their length. Built once per
  * match from `MapDef.roads` (pure geometry, deterministic); engineer-built segments are added at
- * run time (`addSegment`). Read by the transport lab (fights near junctions), the AI road-link
- * helper (transportjobs.ts) and the economic-zone link test (WP-F).
+ * run time (`addSegment`). Read by the transport lab (fights near junctions) and the AI
+ * road-link helper (transportjobs.ts).
  */
 
 export type RoadNodeKind = 'town' | 'junction' | 'bridge';
@@ -174,45 +174,6 @@ export class RoadNet {
     for (const n of this.nodes) {
       const d = dist(n.pos, p);
       if (d < bd) { bd = d; best = n; }
-    }
-    return best;
-  }
-
-  /**
-   * Is a point on the road net: a node within `maxM` of p that is graph-connected (built roads
-   * included) to a node within `reach` of one of `towns`? (Zone road link, WP-X.)
-   */
-  linkedToTown(p: V2, maxM: number, towns: readonly { readonly pos: V2; readonly reach: number }[]): boolean {
-    const start = this.nearestOnNet(p, maxM);
-    if (start < 0 || towns.length === 0) return false;
-    const seen = new Uint8Array(this.nodes.length);
-    const stack = [start];
-    seen[start] = 1;
-    while (stack.length) {
-      const cur = stack.pop()!;
-      const pos = this.nodes[cur].pos;
-      for (const t of towns) if (dist(pos, t.pos) <= t.reach) return true;
-      for (const eid of this.nodes[cur].edges) {
-        const e = this.edges[eid];
-        const o = e.a === cur ? e.b : e.a;
-        if (!seen[o] && !this.blocked.has(o)) { seen[o] = 1; stack.push(o); }
-      }
-    }
-    return false;
-  }
-
-  /** Nearest node whose edge passes within maxM of p (a road or its end), or -1. */
-  private nearestOnNet(p: V2, maxM: number): number {
-    let best = -1;
-    let bd = maxM;
-    for (const e of this.edges) {
-      for (let k = 0; k < e.pts.length - 1; k++) {
-        const d = segDist(p, e.pts[k], e.pts[k + 1]);
-        if (d > bd) continue;
-        // Enter the graph at the nearer end of this edge (the edge is connected through both).
-        bd = d;
-        best = dist(p, this.nodes[e.a].pos) <= dist(p, this.nodes[e.b].pos) ? e.a : e.b;
-      }
     }
     return best;
   }

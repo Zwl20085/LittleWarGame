@@ -492,7 +492,11 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     }
     if (requeue(world, u)) return;
   } else queuedSince.delete(u);
-  const s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
+  let s = speedOf(world, u, u.heading) * (veh ? clamp(1 - misalign / (70 * DEG), 0, 1) : footTurn) * col;
+  // Nobody drives a circle round his waypoint: a squad on its trucks (20 m/s, a circle of 1.1 m) went round a corner it had to come within 0.6 m
+  // of until the watchdog took its order (6.2 play-test). Whoever would pass it by at this speed slows down until he can turn onto it.
+  const side = misalign < Math.PI / 2 ? Math.sin(misalign) : 1;
+  if (side > 0.05) s = Math.min(s, (turnRate / dt) * d / (2 * side));
   const step = Math.min(s * dt, d);
   const nx = u.pos.x + Math.cos(u.heading) * step;
   const nz = u.pos.z + Math.sin(u.heading) * step;

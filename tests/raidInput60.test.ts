@@ -19,7 +19,7 @@ import { initTransport } from '../src/sim/rail';
 import { step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { Ground } from '../src/sim/terrain';
-import type { Unit } from '../src/sim/types';
+import type { EconBuilding, Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
 
@@ -291,18 +291,18 @@ describe('the raiders', () => {
   it('the raiders on the spot destroy a depot second by second; until then there is something left to do', () => {
     const { groups, r } = withRaiders();
     const f = f0();
-    const zone = { id: 77, owner: 1, pos: { x: 3100, z: 1500 }, hp: 1000, maxHp: 1000, ruined: false, progress: 1, level: 1, target: 1, kind: 'ezone1', linked: true };
-    world.econZones.push(zone as unknown as World['econZones'][number]);
+    const depot: EconBuilding = { id: 77, kind: 'depot', placeId: 'x', slot: 0, pos: { x: 3100, z: 1500 }, facing: 0, owner: 1, hp: 1000, maxHp: 1000, progress: 1, ruined: false };
+    world.econ.push(depot);
     const area = { a: { x: 3100, z: 1500 }, b: { x: 3100, z: 1500 }, depthM: RAID.areaM };
-    const now: Raid = { id: 1, what: 'zone', target: 77, area, facing: 0, way: [], turn: 0 };
+    const now: Raid = { id: 1, what: 'building', target: 77, area, facing: 0, way: [], turn: 0 };
     f.forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), by: { [r.id]: { now } } } };
     onIt(r, now);
     stepRaids(world, f, groups);
-    expect(zone.hp).toBe(1000); // (nobody there yet)
+    expect(depot.hp).toBe(1000); // (nobody there yet)
     expect(raidUnfinished(world, 0, area)).toBe(true);
     for (const id of r.members) Object.assign(world.units.get(id)!.pos, { x: 3105, z: 1500 });
     let s = 0;
-    while (!zone.ruined && s < 60) { stepRaids(world, f, groups); s++; }
+    while (!depot.ruined && s < 60) { stepRaids(world, f, groups); s++; }
     expect(s).toBe(Math.ceil(1000 / (RAID.hands * 40)));
     expect(raidUnfinished(world, 0, area)).toBe(false);
   });
@@ -772,21 +772,21 @@ describe('the raiders', () => {
     expect(on).toBeGreaterThanOrEqual(hit);
   }, 120_000);
 
-  it('in the game: they go through to a zone behind his line, he loses it, and they are free for the next', () => {
+  it('in the game: they go through to a building behind his line, he loses it, and they are free for the next', () => {
     const { r } = withRaiders();
     for (const u of body(1, 'infantry', { x: 2650, z: 520 }, 10)) u.ammo = 1;
-    const zone = { id: 77, owner: 1, pos: { x: 3300, z: 1500 }, hp: 1500, maxHp: 1500, ruined: false, progress: 1, level: 1, target: 1, kind: 'ezone1', linked: true };
-    world.econZones.push(zone as unknown as World['econZones'][number]);
+    const depot: EconBuilding = { id: 77, kind: 'depot', placeId: 'x', slot: 0, pos: { x: 3300, z: 1500 }, facing: 0, owner: 1, hp: 1500, maxHp: 1500, progress: 1, ruined: false };
+    world.econ.push(depot);
     // (his road would be raided first: this raid is under way, as `choose` lays it)
-    const area = { a: { ...zone.pos }, b: { ...zone.pos }, depthM: RAID.areaM };
-    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, by: { [r.id]: { refit: false, now: { id: 1, what: 'zone', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } } } };
+    const area = { a: { ...depot.pos }, b: { ...depot.pos }, depthM: RAID.areaM };
+    f0().forcePlan = { ...newPlanMemory(), raids: { ...newRaidMemory(), seq: 2, by: { [r.id]: { refit: false, now: { id: 1, what: 'building', target: 77, area, facing: 0, turn: 0, way: [2000, 2250, 2500, 2750, 3000, 3250].map((x) => ({ x, z: 1500 })) } } } } };
     let on = -1;
     let s = 0;
     for (; s < 420 && on < 0; s++) {
       for (let k = 0; k < world.tickHz; k++) step(match);
       if (f0().forcePlan?.raids?.by[r.id]?.now?.id !== 1) on = s;
     }
-    expect(zone.ruined || zone.owner !== 1).toBe(true);
+    expect(depot.ruined || depot.owner !== 1).toBe(true);
     expect(on).toBeGreaterThan(0); // (and they go on, or home)
   }, 90_000);
 });

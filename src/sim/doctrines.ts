@@ -75,7 +75,7 @@ export function retreatHp(world: World, owner: number): number | null {
   return profileOf(world, world.factions[owner])?.retreat_hp ?? null;
 }
 
-export type RaidKind = 'econ' | 'convoy' | 'rail' | 'zone';
+export type RaidKind = 'econ' | 'convoy' | 'rail';
 
 /** HP share at which a damaged unit leaves the line. */
 export function retreatHpOf(world: World, u: Pick<Unit, 'owner'>): number {
