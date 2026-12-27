@@ -51,6 +51,11 @@ export function gunElevation(type: string, setup: number): number {
   return LAID - (PACKED_DROP[type] ?? 0) * (1 - setup);
 }
 
+/** The cradle of the missile truck follows `goal` (0 lying .. 1 upright): up with the setting up, down again slowly after the launch. */
+export const raiseTo = (now: number, goal: number, dt: number): number => (goal > now ? Math.min(goal, now + dt * 0.3) : Math.max(goal, now - dt * 0.12));
+/** Its elevation (rad): it starts and stops softly. */
+export const missileElev = (raise: number): number => (Math.PI / 2) * raise * raise * (3 - 2 * raise);
+
 /**
  * Upgrade parts shown on an authored tank (bits of the asset's per-vertex `_upg`, see
  * assets-src/units/vehiclekit.py UPG): armour 1-3 adds the front skirts, the rear skirts, the

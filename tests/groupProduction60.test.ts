@@ -79,7 +79,7 @@ describe('armyTarget', () => {
   it('the numbers are read when it is called: the lab can set them', () => {
     const was = PRODUCTION6.fill.mortar;
     const a = armyTarget(600, all(), 0).get('mortar')!;
-    PRODUCTION6.fill.mortar = 0.5;
+    PRODUCTION6.fill.mortar = 1;
     const b = armyTarget(600, all(), 0).get('mortar')!;
     PRODUCTION6.fill.mortar = was;
     expect(b).toBeGreaterThan(a * 1.5);

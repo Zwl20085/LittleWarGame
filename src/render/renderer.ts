@@ -47,6 +47,10 @@ import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { structureKind } from './structureKinds';
 import { PlaneView } from './planes';
+import { GroundRings, type GroundRing } from './groundRings';
+import { isMissile, missileFall, MissileView } from './missiles';
+import { inTheAir } from '../sim/air';
+import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
@@ -97,6 +101,8 @@ export const STEEP_SLOPE_DEG = 18;
 const ORDER_RING = new THREE.RingGeometry(2.5, 4, 24).rotateX(-Math.PI / 2);
 
 /** Owns the Three.js scene for one match. Reads sim state; never mutates it. */
+const RED = new THREE.Color('#ff3b22');
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -133,6 +139,10 @@ export class GameRenderer {
   readonly ships: ShipViews;
   private readonly railField: RailField;
   private readonly planes: PlaneView;
+  private missiles!: MissileView;
+  private rings!: GroundRings;
+  private readonly fall = { x: 0, z: 0, s: 0 };
+  private readonly ringColor = new THREE.Color();
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
   private readonly structureViews: StructureViews;
@@ -393,6 +403,11 @@ export class GameRenderer {
     this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
     this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.planes.group);
+    // The ballistic missile in flight, and the rings on the ground under what is in the air.
+    this.missiles = new MissileView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.scene.add(this.missiles.group);
+    this.rings = new GroundRings((x, z) => w.terrain.heightAt(x, z));
+    this.scene.add(this.rings.mesh);
     this.cityRings = buildCityMarkers(this.scene, w);
     this.freezeStatic();
   }
@@ -584,6 +599,8 @@ export class GameRenderer {
     this.syncForts(dt);
     this.railField.update(alpha, dt);
     this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
+    this.missiles.update(w.projectiles, alpha, w.dt, (x, y, z) => this.units.art?.hardwareScaleAt(x, y, z) ?? 1);
+    this.rings.update(this.ringsUnder(ppm));
     this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
     const l = this.layers;
     this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);
@@ -811,6 +828,28 @@ export class GameRenderer {
     return this.front.diff;
   }
 
+  /** Where the missiles in the air will come down (red, an inner ring closing in as they fall), and what our recon aircraft see. */
+  private ringsUnder(ppm: number): GroundRing[] {
+    const w = this.match.world;
+    const out: GroundRing[] = [];
+    const width = Math.max(1.6, 2.2 / Math.max(0.05, ppm));
+    for (const p of w.projectiles) {
+      if (!isMissile(p) || p.done) continue;
+      missileFall(p, (x, z) => w.terrain.heightAt(x, z), this.fall);
+      const r = p.blastRadius;
+      const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
+      out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });
+      out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
+    }
+    for (const p of w.planes) {
+      // (a raid: the towns it is still to bomb)
+      if (p.raid?.first && p.state === 'out') for (const s of p.raid.stops.slice(p.raid.leg)) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
+      if (p.kind !== 'recon' || !inTheAir(p) || (!this.spectator && p.owner !== this.playerId)) continue;
+      out.push({ x: p.x, z: p.z, r: AIR.sightM, width, color: this.ringColor.set(w.factions[p.owner].color).clone(), alpha: 0.4 });
+    }
+    return out;
+  }
+
   dispose(): void {
     clearWarm();
     forgetTown();
@@ -819,6 +858,8 @@ export class GameRenderer {
     this.bridgeCollapse.dispose();
     this.railField.dispose();
     this.planes.dispose();
+    this.missiles.dispose();
+    this.rings.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();

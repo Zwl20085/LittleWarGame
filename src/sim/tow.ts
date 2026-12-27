@@ -31,9 +31,11 @@ export const TOW = {
     at_gun: { hitchS: 4, speedShare: 0.85, limberTripM: 120, unlimberEnemyM: 300 },
     aa_gun: { hitchS: 5, speedShare: 0.8, limberTripM: 140, unlimberEnemyM: 300 },
     howitzer: { hitchS: 8, speedShare: 0.7, limberTripM: 180, unlimberEnemyM: 450 },
+    /** (no truck before it: it is one. Hitching is the raising and lowering of its jacks) */
+    missile_launcher: { hitchS: 3, speedShare: 0.8, limberTripM: 40, unlimberEnemyM: 60, selfMoved: true },
     /** (it hitches up while the enemy its salvo fell on is still about) */
     salvo_launcher: { hitchS: 8, speedShare: 0.7, limberTripM: 100, unlimberEnemyM: 170 },
-  } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number }>,
+  } as Record<string, { readonly hitchS: number; readonly speedShare: number; readonly limberTripM: number; readonly unlimberEnemyM: number; readonly selfMoved?: true }>,
   /** The longest reach of a direct weapon (m): who can fire at a gun is looked for this far. */
   unlimberMaxM: 250,
   /** Damage while limbered (x; the squad in its trucks: movement.MOTOR.mountedDamageMul). */

@@ -27,6 +27,8 @@ const FEED = {
   /** The log keeps this many lines out of `most` for itself. */
   mostLog: 4,
 } as const;
+/** An air raid or a missile is called out over the map too: there is little time to get away. */
+const ALARM: ReadonlySet<string> = new Set(['log.missileInbound', 'log.raidInbound']);
 const STORE = 'lwg.wire';
 const GRAVE = /^(loss|crit|rout|lost|cut|ammoOut|losing|homeThreat)/;
 const GLAD = /^(kill|taken|relinked|resupplied|rally|gaining|enemyCapital|ownPlane)/;
@@ -112,6 +114,7 @@ export class WirePanel {
     const mine = w.log.slice(from).filter((l) => w.tick - l.tick < FEED.logS * w.tickHz && (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === this.ctx.playerId)).slice(-FEED.mostLog);
     for (const l of mine) {
       const text = t(l.key, localizeParams(w, l.params));
+      if (from > 0 && ALARM.has(l.key)) this.ctx.toast(text, 'alert');
       const same = this.lines.find((x) => x.log === text && !x.out);
       if (same) {
         same.count++;

@@ -1,4 +1,4 @@
-import { SALVO, SALVO_TYPE } from '../groups/salvoPlan';
+import { ARMS } from '../groups/salvoPlan';
 import { stopAutoResearch } from '../upgrades';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
@@ -34,10 +34,11 @@ export function applySetAutoCommand(f: Faction, c: C<'setAutoCommand'>): Command
 }
 
 export function applySetSalvoGroups(f: Faction, c: C<'setSalvoGroups'>): CommandOutcome {
-  if (c.n === null) { f.salvoGroups = undefined; return OK; }
-  if (!Number.isInteger(c.n) || c.n < 0 || c.n > SALVO.playerMost) return fail('BAD_VALUE');
-  f.salvoGroups = c.n;
-  if (f.declined?.[SALVO_TYPE] !== undefined) { const { [SALVO_TYPE]: _gone, ...rest } = f.declined; f.declined = rest; } // (he wants them after all)
+  const arm = c.arm ?? 'salvo';
+  if (!(arm in ARMS) || (c.n !== null && (!Number.isInteger(c.n) || c.n < 0 || c.n > ARMS[arm].playerMost))) return fail('BAD_VALUE');
+  if (arm === 'salvo') f.salvoGroups = c.n ?? undefined; else f.missileGroups = c.n ?? undefined;
+  const type = ARMS[arm].type;
+  if (c.n !== null && f.declined?.[type] !== undefined) { const { [type]: _gone, ...rest } = f.declined; f.declined = rest; } // (he wants them after all)
   return OK;
 }
 

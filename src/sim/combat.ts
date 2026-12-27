@@ -38,7 +38,7 @@ import { beltShellBonus } from './beltWorks';
 import { blastAtSea, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
-import { indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
+import { armOf, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -379,7 +379,10 @@ function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
   return best;
 }
 
+const MISSILE_BACK_M = 11;
 function muzzlePos(u: Unit): V3 {
+  // (the missile stands behind its truck)
+  if (armOf(u) === 'missile') return { x: u.pos.x - Math.cos(u.heading) * MISSILE_BACK_M, y: u.y + 2.2, z: u.pos.z - Math.sin(u.heading) * MISSILE_BACK_M };
   const off = u.def.kind === 'vehicle' ? 3 : 0.5;
   return { x: u.pos.x + Math.cos(u.turret) * off, y: u.y + muzzleHeight(u), z: u.pos.z + Math.sin(u.turret) * off };
 }
@@ -623,7 +626,7 @@ export function updateProjectiles(world: World): void {
         if (y <= roof) impact = { x, y: Math.max(gy, Math.min(y, roof)), z };
       }
     }
-    if (pr.age > 30) pr.done = true;
+    if (pr.age > 45) pr.done = true; // (a missile is up for half a minute)
     if (!impact) continue;
     pr.done = true;
     const wid = pr.weapon?.id ?? pr.kind;

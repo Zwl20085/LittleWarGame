@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { airSecond, airTick, airfield, inTheAir, observePlanes, planesOf, sendPlane, type Plane } from '../src/sim/air';
-import { hiddenPlace, strikeTarget } from '../src/sim/airPlan';
+import { hiddenPlace, raidTarget, strikeTarget } from '../src/sim/airPlan';
 import { AIR } from '../src/sim/airTable';
 import { targetArmy } from '../src/sim/groups/groupProduction';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
@@ -21,8 +21,8 @@ function empty(): Match {
   const x = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 5, difficulty: 'normal', playerSlot: 0, spectate: false });
   for (const u of x.world.aliveUnits) u.hp = 0;
   x.world.removeDead();
-  x.world.tick = (AIR.unlockS + 1) * x.world.tickHz;
-  for (const f of x.world.factions) { f.p = 5000; f.m = 5000; f.air = { auto: false, recon: null, strike: null }; }
+  x.world.tick = (AIR.rows.attack.unlockS + 1) * x.world.tickHz;
+  for (const f of x.world.factions) { f.p = 5000; f.m = 5000; f.air = { auto: false, recon: null, strike: null, raid: null }; }
   return x;
 }
 const open = (x: Match): V2 => {
@@ -85,9 +85,12 @@ describe('6.1 aircraft', () => {
     const f = x.world.factions[0];
     x.world.tick = 0;
     expect(cmd(x, { type: 'buyPlane', kind: 'recon' })).toMatchObject({ ok: false, reason: 'LOCKED' });
-    x.world.tick = (AIR.unlockS + 1) * x.world.tickHz;
+    x.world.tick = (AIR.rows.recon.unlockS + 1) * x.world.tickHz;
+    expect(cmd(x, { type: 'buyPlane', kind: 'attack' })).toMatchObject({ ok: false, reason: 'LOCKED' }); // (one to look with comes first)
+    x.world.tick = (AIR.rows.attack.unlockS + 1) * x.world.tickHz;
     expect(cmd(x, { type: 'buyPlane', kind: 'recon' }).ok).toBe(true);
     expect(f.m).toBeCloseTo(5000 - AIR.rows.recon.buyM, 6);
+    for (let n = 1; n < AIR.rows.recon.most; n++) expect(cmd(x, { type: 'buyPlane', kind: 'recon' }).ok).toBe(true);
     expect(cmd(x, { type: 'buyPlane', kind: 'recon' })).toMatchObject({ ok: false, reason: 'MAX_LEVEL' });
     f.m = 0;
     expect(cmd(x, { type: 'buyPlane', kind: 'attack' })).toMatchObject({ ok: false, reason: 'INSUFFICIENT_M' });
@@ -118,7 +121,7 @@ describe('6.1 aircraft', () => {
     fly(x, 120, () => p.state === 'refit');
     expect(p.state).toBe('refit');
     expect(p.left).toBeLessThanOrEqual(AIR.rows.recon.refitS);
-    expect(dist(p, airfield(w, 0))).toBeLessThan(1);
+    expect(dist(p, airfield(w, { owner: 0 }))).toBeLessThan(1);
     expect(placeSeen(w, 0, field)).toBe(false);
   });
 
@@ -181,8 +184,8 @@ describe('6.1 aircraft', () => {
     const f = w.factions[0];
     const guns = [0, 1, 2, 3].map((i) => put(x, 1, 'howitzer', field, i * 15, 0));
     const p = ready(x, 'attack');
-    f.p = f.m = 100000;
-    f.air = { auto: true, recon: null, strike: null };
+    f.p = f.m = f.incomeP = f.incomeM = 100000;
+    f.air = { auto: true, recon: null, strike: null, raid: null };
     always = guns.map((g) => g.id);
     fly(x, 3, () => p.state === 'out');
     expect(p.ordered).toBe(false);
@@ -216,6 +219,76 @@ describe('6.1 aircraft', () => {
     expect(w.factions[0].airMet).toBeFalsy();
   });
 
+  it('the staff has its first aircraft when their time comes, on the income of a war, and what it saved goes back when he takes them over', () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[0];
+    f.air.auto = true;
+    w.tick = (AIR.rows.recon.unlockS - AIR.plan.saveS) * w.tickHz;
+    f.p = f.m = 0;
+    f.incomeP = f.incomeM = 300;
+    const at: Record<string, number> = {};
+    for (let s = 0; s < 900 && Object.keys(at).length < 2; s++) {
+      f.p += f.incomeP / 60; f.m += f.incomeM / 60;
+      f.p = Math.min(f.p, 100); f.m = Math.min(f.m, 100); // (the army spends the rest)
+      w.tick += w.tickHz;
+      airSecond(w);
+      for (const p of w.planes) if (p.owner === 0) at[p.kind] ??= w.time;
+    }
+    expect(at.recon).toBeLessThan(AIR.rows.recon.unlockS + 60);
+    expect(at.attack).toBeLessThan(AIR.rows.attack.unlockS + 150);
+    f.airFund.m = 80;
+    f.m = 0;
+    f.air.auto = false;
+    airSecond(w);
+    expect([f.airFund.m, f.m]).toEqual([0, 80]);
+  });
+
+  it('the bombers are bought as a wing, go together over two or three towns of his, warn him, and spare a town our own stand in', () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[0];
+    w.tick = (AIR.rows.bomber.unlockS + 1) * w.tickHz;
+    const his = w.places.filter((p) => p.kind !== 'capital' && dist(p.pos, w.hqPos(0)) < dist(p.pos, w.hqPos(1)) + 500);
+    for (const p of w.places) if (p.objIdx >= 0) w.objectives[p.objIdx].owner = his.includes(p) ? 1 : 0;
+    expect(cmd(x, { type: 'buyPlane', kind: 'bomber' }).ok).toBe(true);
+    const ps = planesOf(w, 0, 'bomber');
+    expect(ps.length).toBe(AIR.rows.bomber.wing);
+    expect(f.m).toBeCloseTo(5000 - AIR.rows.bomber.buyM * ps.length, 6);
+    fly(x, AIR.rows.bomber.refitS + 2, () => ps.every((p) => p.state === 'ready'));
+    const stops = raidTarget(w, f, ps.length)!;
+    expect(stops.length).toBeGreaterThanOrEqual(2);
+    const men = stops.map((s) => put(x, 1, 'infantry', s, 10, 0));
+    const ours = put(x, 0, 'infantry', stops[1], -15, 0);
+    const hp0 = [...men, ours].map((u) => u.hp);
+    expect(cmd(x, { type: 'flyRaid', at: stops[0] }).ok).toBe(true);
+    const fell: V2[] = [];
+    const seen = new Set<unknown>();
+    fly(x, 330, () => { for (const b of w.bombs) if (!seen.has(b)) { seen.add(b); fell.push(b); } return ps.every((p) => p.state === 'refit'); });
+    expect(ps.every((p) => p.state === 'refit' && p.raid === null)).toBe(true);
+    const at = (s: V2): number => fell.filter((b) => dist(b, s) < 200).length;
+    expect(at(stops[0])).toBeGreaterThanOrEqual(20);
+    expect(fell.every((b) => dist(b, ours.pos) > AIR.safeM - 20)).toBe(true);
+    expect(men[0].hp).toBeLessThan(hp0[0]);
+    if (stops[2]) expect(at(stops[2])).toBeGreaterThanOrEqual(15);
+    expect(w.log.some((l) => l.key === 'log.raidInbound' && l.faction === 1)).toBe(true);
+    // off the towns no bomb falls
+    expect(fell.every((b) => stops.some((s) => dist(s, b) < 260))).toBe(true);
+  }, 60_000);
+
+  it('a gun on the ground fires at one aircraft of a formation at a time', () => {
+    const x = fresh();
+    const w = x.world;
+    w.tick = (AIR.rows.bomber.unlockS + 1) * w.tickHz;
+    cmd(x, { type: 'buyPlane', kind: 'bomber' });
+    const ps = planesOf(w, 0, 'bomber');
+    put(x, 1, 'aa_gun', field);
+    w.spatial.rebuild(w.aliveUnits);
+    for (const p of ps) { p.state = 'out'; p.x = field.x + 20; p.z = field.z; p.y = 200; }
+    airSecond(w);
+    expect(ps.filter((p) => p.hp < AIR.rows.bomber.hp).length).toBe(1);
+  });
+
   it('is shot at from the ground, and lost for good', () => {
     const x = fresh();
     const w = x.world;
@@ -242,7 +315,8 @@ describe('6.1 aircraft', () => {
     fly(x, 5);
     expect(planesOf(w, 0).length).toBe(0);
     expect(dist(hiddenPlace(w, f)!, field)).toBeLessThan(60);
-    f.air = { auto: true, recon: null, strike: null };
+    f.incomeP = f.incomeM = 100000;
+    f.air = { auto: true, recon: null, strike: null, raid: null };
     const kinds = new Set<string>();
     fly(x, 200, () => { for (const p of w.planes) if (inTheAir(p)) kinds.add(p.kind); return kinds.size === 2; });
     expect([...kinds].sort()).toEqual(['attack', 'recon']);

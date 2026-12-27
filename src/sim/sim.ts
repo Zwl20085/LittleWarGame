@@ -91,7 +91,7 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     weights, startWeights: { ...weights }, caps: startCaps(world, { isPlayer, template }), paused: {},
     command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
-    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
+    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), airFund: { p: 0, m: 0, want: false }, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
 }
 

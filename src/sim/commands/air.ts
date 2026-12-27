@@ -8,7 +8,7 @@ import { OK, fail } from './shared';
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
 
 /** 6.1 aircraft: the staff's or the player's own; buying one, the recon aircraft's place, a strike on a place. */
-export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane' | 'flyRecon' | 'flyStrike'>): CommandOutcome {
+export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane' | 'flyRecon' | 'flyStrike' | 'flyRaid'>): CommandOutcome {
   const w = match.world;
   if (c.type === 'setAutoAir') {
     if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
@@ -21,7 +21,7 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     return no ? fail(no) : OK;
   }
   if (c.at === null) {
-    f.air = { ...f.air, [c.type === 'flyRecon' ? 'recon' : 'strike']: null };
+    f.air = { ...f.air, [c.type === 'flyRecon' ? 'recon' : c.type === 'flyRaid' ? 'raid' : 'strike']: null };
     return OK;
   }
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
@@ -32,6 +32,11 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
     // (it stays his place: every flight goes there until he hands it back)
     f.air = { ...f.air, recon: at };
     if (p.state === 'out' || p.state === 'over') { p.aim = at; p.state = 'out'; p.ordered = true; }
+    return OK;
+  }
+  if (c.type === 'flyRaid') {
+    if (!planesOf(w, f.id, 'bomber').length) return fail('NO_PLANE');
+    f.air = { ...f.air, raid: at }; // (they go together, as soon as they are ready: airPlan.raid)
     return OK;
   }
   const mine = planesOf(w, f.id, 'attack');

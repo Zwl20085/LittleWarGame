@@ -5,81 +5,106 @@ import { bridgeOnOwnRoute, centreOf, fireBoard, friendWithin, placeSeen, placeSi
 import type { FireFail, FireShape } from '../fireTable';
 import { enemyDistance } from '../frontai';
 import { HEAVY, heavyAt, heavyDue, heavyTotal, keepsHeavy, loadPrice, type HeavyWant } from '../heavyAmmo';
-import { indirectRow, isSalvo } from '../indirectTable';
+import { armOf, indirectRow, isSalvo, type SalvoArm } from '../indirectTable';
 import { shellable } from '../observation';
 import { freeM } from '../purse';
 import { spares } from '../pactRules';
-import { drawRadius, placeById, placeContested } from '../settlements';
+import { drawRadius, placeById, placeContested, placeOwner } from '../settlements';
 import { unitValue } from '../strength';
 import { TOW } from '../tow';
 import type { Faction, Place, Unit } from '../types';
 import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
-import { coreFull, groupOf, groupsOf } from './battleGroups';
+import { coreFull, groupOf, groupsOf, isBattery } from './battleGroups';
 import type { BattleGroup, GroupTask } from './contracts';
 import { inArea } from './groupExec';
 
 /**
- * THE ROCKET BATTERIES (docs/SALVO_DESIGN.md): the one answer to where they stand and what they fire at. Three launchers each; a
- * salvo is all their rockets at one place, and then they drive back to a capital or a city to be loaded again (heavyAmmo.ts).
+ * THE ROCKET BATTERIES AND THE MISSILE TRUCKS (docs/SALVO_DESIGN.md): the one answer to where they stand and what they fire at. A salvo
+ * is all that a battery has aboard at one place, and then it drives back to a capital or a city to be loaded again (heavyAmmo.ts).
+ * The two arms differ by their row in ARMS, in nothing else.
  *
- *   LOADING   at the nearest of our cities that keeps rockets, until loadedShare of them are aboard
+ *   LOADING   at the nearest of our cities that keeps its ammunition, until loadedShare of it is aboard
  *   OUT       on ground of our own from where most of his known foot is in range; there it waits for a crowd that is worth a salvo
  *   EMPTY     back
  *
- * The HQ fires at what one of ours SEES (observation.shellable: whoever sees for a side, an aircraft included, is asked there), clear of our own troops where they are and where they will be when the last rocket falls. A salvo is one round: seen when it begins, it
+ * The HQ fires at what one of ours SEES (observation.shellable: whoever sees for a side, an aircraft included, is asked there), clear of our own troops where they are and where they will be when the last round falls. A salvo is one round: seen when it begins, it
  * is fired to the end. The player's salvo needs nobody to see it, falls wider then, and comes before the HQ's.
  *
  * Its state is `Faction.salvo`, written here alone. The battery's place reaches its group through the force plan (the task `salvo:<n>`);
  * nothing here moves a unit: `seatOf` is what the launcher itself proposes (proposeFight.ts).
  */
-export const SALVO_TYPE = 'salvo_launcher';
-const WEAPON = 'salvo_rocket';
+export interface ArmRow {
+  readonly type: string;
+  readonly weapon: string;
+  /** The rounds of one salvo fall within this of the aim (m), on top of each one's own scatter; what the player draws may be wider. */
+  readonly spreadM: number;
+  readonly maxSpreadM: number;
+  /** What it lays waste round the aim (m): the circle that is shown. */
+  readonly beatenM: number;
+  /** It goes out with this share of its rounds. */
+  readonly loadedShare: number;
+  /** Its post: so far from ground he holds (m), and the shares of its range that are tried. */
+  readonly enemyM: number;
+  readonly back: readonly number[];
+  /**
+   * WHAT A SALVO IS WORTH: of a unit that stands within fullM of the aim this share of its price is taken to be lost (a vehicle: armourShare), falling to
+   * none at noneM. It is fired when that comes to minGain of what its rounds cost.
+   */
+  readonly lossShare: number;
+  readonly armourShare: number;
+  readonly fullM: number;
+  readonly noneM: number;
+  readonly minGain: number;
+  /** Our own are kept clear of where they will be this long from now (s): the flight and the salvo. */
+  readonly aheadS: number;
+  /** No second salvo within this of one that is not older than againS. */
+  readonly sameM: number;
+  readonly againS: number;
+  /** The HQ builds one from footFrom groups of foot, one more for every footPerBattery and only when those it has have fired moreFrom salvos each; at most this many (the player: playerMost). */
+  readonly footFrom: number;
+  readonly footPerBattery: number;
+  readonly most: number;
+  readonly playerMost: number;
+  readonly moreFrom: number;
+}
+export const ARMS: Readonly<Record<SalvoArm, ArmRow>> = {
+  salvo: {
+    type: 'salvo_launcher', weapon: 'salvo_rocket', spreadM: 48, maxSpreadM: 85, beatenM: 62, loadedShare: 2 / 3, enemyM: 200, back: [0.6, 0.75, 0.9],
+    lossShare: 0.75, armourShare: 0.15, fullM: 45, noneM: 75, minGain: 0.6, aheadS: 20, sameM: 120, againS: 25,
+    footFrom: 3, footPerBattery: 6, most: 3, playerMost: 6, moreFrom: 3,
+  },
+  missile: {
+    type: 'missile_launcher', weapon: 'missile', spreadM: 0, maxSpreadM: 0, beatenM: 88, loadedShare: 0.99, enemyM: 420, back: [0.35, 0.5, 0.7],
+    lossShare: 0.85, armourShare: 0.5, fullM: 70, noneM: 95, minGain: 0.9, aheadS: 34, sameM: 200, againS: 45,
+    footFrom: 4, footPerBattery: 100, most: 1, playerMost: 3, moreFrom: 1,
+  },
+};
+export const ARM_KINDS = Object.keys(ARMS) as readonly SalvoArm[];
 export const SALVO = {
-  /** The rockets of one salvo fall within this of the aim (m), on top of each one's own scatter; what the player draws may be wider. */
-  spreadM: 35,
-  maxSpreadM: 80,
-  /** It goes out with this share of its rockets, and fires when this share of its launchers stands ready. */
-  loadedShare: 2 / 3,
+  /** It fires when this share of its launchers stands ready. */
   readyShare: 0.5,
   /** The launchers begin this far apart (s), and stand gapM apart (m). */
   apartS: 0.25,
   gapM: 30,
   seatM: 12,
-  /** Its post: so far from ground he holds (m), and the shares of its range and bearings off the way home that are tried round what it is to reach. */
-  enemyM: 200,
-  back: [0.6, 0.75, 0.9] as readonly number[],
+  /** The bearings off the way home that are tried for a post. */
   off: [0, 0.5, -0.5, 1, -1] as readonly number[],
   reach: 0.92,
+  /** Where ours are too near the best aim it is moved away from them so far (m), as long as what is hit is still worth it. */
+  aside: [20, 40, 60] as readonly number[],
+  /** What stands within mainM of where our main attack enters, or of the ground it is to open, is worth mainMul to it: the way is shot open there first. */
+  mainM: 260,
+  mainMul: 1.6,
   binM: 80,
   /** It is laid anew when nothing he has is in reach from it: only for a place with this share of what is known. */
   relayShare: 0.25,
-  /**
-   * WHAT A SALVO IS WORTH: of a unit that stands within fullM of the aim this share of its price is taken to be lost (a vehicle: armourShare), falling to
-   * none at noneM. It is fired when that comes to minGain of what its rockets cost.
-   */
-  lossShare: 0.4,
-  armourShare: 0.05,
-  fullM: 25,
-  noneM: 60,
-  minGain: 1,
   /** So many aims are looked at closely in a second. */
   tries: 12,
-  /** Our own are kept clear of where they will be this long from now (s): the flight and the salvo. */
-  aheadS: 20,
-  /** No second salvo within this of one that is not older than againS. */
-  sameM: 100,
   /** The houses of a town lie within this of its middle (m). */
   townM: 90,
-  againS: 25,
   /** An order of the player's waits this long for a battery (s). */
   orderS: 300,
-  /** The HQ builds one from footFrom groups of foot, one more for every footPerBattery and only when those it has have fired moreFrom salvos each; at most this many (the player: playerMost). */
-  footFrom: 3,
-  footPerBattery: 6,
-  most: 3,
-  playerMost: 6,
-  moreFrom: 3,
 } as const;
 
 export interface Battery {
@@ -94,61 +119,69 @@ export interface Battery {
   /** Places no launcher of it could get to. */
   bad: V2[];
 }
-export interface SalvoAsk { readonly id: number; readonly at: V2; readonly spread: number; readonly until: number; /** Why nobody has fired it yet. */ why: FireFail }
-export interface SalvoShot { readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean }
+export interface SalvoAsk { readonly id: number; readonly arm: SalvoArm; readonly at: V2; readonly spread: number; readonly until: number; /** Why nobody has fired it yet. */ why: FireFail }
+export interface SalvoShot { readonly arm: SalvoArm; readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean }
 export interface SalvoBoard {
   seq: number;
   /** By group. */
   by: Record<number, Battery>;
   /** What the player has asked for and nobody has fired yet. */
   asks: SalvoAsk[];
-  /** The last ones that were fired (kept againS). */
+  /** The last ones that were fired (kept againS of their arm). */
   shots: SalvoShot[];
   /** How many there have been. */
-  fired: number;
+  fired: Record<SalvoArm, number>;
 }
 
-const boardOf = (f: Faction): SalvoBoard => (f.salvo ??= { seq: 1, by: {}, asks: [], shots: [], fired: 0 });
-export const salvosOf = (world: World, f: number): BattleGroup[] => groupsOf(world, f).filter((g) => g.kind === 'salvo');
+const boardOf = (f: Faction): SalvoBoard => (f.salvo ??= { seq: 1, by: {}, asks: [], shots: [], fired: { salvo: 0, missile: 0 } });
+export const salvosOf = (world: World, f: number, arm: SalvoArm = 'salvo'): BattleGroup[] => groupsOf(world, f).filter((g) => g.kind === arm);
 const menOf = (world: World, g: BattleGroup): Unit[] => g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && isSalvo(u));
 const middle = (us: readonly Unit[]): V2 => ({ x: us.reduce((a, u) => a + u.pos.x, 0) / us.length, z: us.reduce((a, u) => a + u.pos.z, 0) / us.length });
 const toward = (p: V2, h: number, m: number): V2 => ({ x: p.x + Math.cos(h) * m, z: p.z + Math.sin(h) * m });
-const range = (world: World): { readonly min: number; readonly max: number } => { const w = world.data.weapons.get(WEAPON)!; return { min: w.minRange, max: w.range }; };
+const range = (world: World, arm: SalvoArm): { readonly min: number; readonly max: number } => { const w = world.data.weapons.get(ARMS[arm].weapon)!; return { min: w.minRange, max: w.range }; };
 /** Ready to fire where it stands. */
 const ready = (u: Unit): boolean => u.setup === 'set' && !u.moving && !u.mounted && !u.routing && !u.fireOrder && u.ammo + 1e-6 >= u.primary!.ammoCost;
 
 /** Our own troops are kept this far from the aim (m). */
-export const dangerM = (sigma: number, spread: number = SALVO.spreadM): number => indirectRow(WEAPON).safeM + 2.45 * sigma + spread;
+export const dangerM = (sigma: number, spread: number = ARMS.salvo.spreadM, arm: SalvoArm = 'salvo'): number => indirectRow(ARMS[arm].weapon).safeM + 2.45 * sigma + spread;
 
 const SC_OWN: Unit[] = [];
 /** Are we and our allies clear of a salvo at `p`, now and when its last rocket falls? */
-export function clearFor(world: World, f: number, p: V2, r: number): boolean {
+export function clearFor(world: World, f: number, p: V2, r: number, arm: SalvoArm = 'salvo'): boolean {
+  const ahead = ARMS[arm].aheadS;
   if (friendWithin(world, f, p, r)) return false;
-  for (const o of world.spatial.query(p.x, p.z, r + SALVO.aheadS * 15, SC_OWN)) {
+  for (const o of world.spatial.query(p.x, p.z, r + ahead * 15, SC_OWN)) {
     if (o.hp <= 0 || !o.moving || (o.owner !== f && world.isHostile(f, o.owner))) continue;
     // (its way, not only its end: a column that will have passed by then is in it meanwhile)
-    for (const s of [SALVO.aheadS / 2, SALVO.aheadS]) if (dist(alongRoute(o, o.speedNow * s), p) <= r) return false;
+    for (const s of [ahead / 2, ahead]) if (dist(alongRoute(o, o.speedNow * s), p) <= r) return false;
   }
   return true;
 }
 
 // ---------------------------------------------------------------- what he has
 
+/** Does `p` lie before our main attack, within `m` of where it enters or of the ground it is to open? */
+export function beforeMain(f: Faction, p: V2, m: number): boolean {
+  const op = f.forcePlan?.op?.option;
+  return !!op && (dist(op.entry, p) <= m || (!!op.ground && dist(op.ground, p) <= m));
+}
+
 interface Mark { readonly u: Unit; readonly v: number }
 /** What of his is seen now, and what a salvo would take of it. */
-function marks(world: World, f: number): Mark[] {
+function marks(world: World, f: number, arm: SalvoArm): Mark[] {
+  const row = ARMS[arm];
   const out: Mark[] = [];
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(f, e.id) || spares(world, f, e.id)) continue;
     for (const u of world.unitsOf(e.id)) {
       if (u.hp <= 0 || u.fixed || u.rail?.stage === 'aboard' || !shellable(world, f, u)) continue;
-      const v = unitValue(u) * steadyWorth(u) * (u.def.kind === 'vehicle' ? SALVO.armourShare : SALVO.lossShare);
+      const v = unitValue(u) * steadyWorth(u) * (u.def.kind === 'vehicle' ? row.armourShare : row.lossShare) * (beforeMain(world.factions[f], u.pos, SALVO.mainM) ? SALVO.mainMul : 1);
       if (v > 0) out.push({ u, v });
     }
   }
   return out;
 }
-const gainAt = (ms: readonly Mark[], p: V2): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (SALVO.noneM - dist(m.u.pos, p)) / (SALVO.noneM - SALVO.fullM))), 0);
+const gainAt = (ms: readonly Mark[], p: V2, row: ArmRow): number => ms.reduce((n, m) => n + m.v * Math.max(0, Math.min(1, (row.noneM - dist(m.u.pos, p)) / (row.noneM - row.fullM))), 0);
 
 interface Bin { readonly p: V2; readonly v: number }
 /** The same by squares, for the choice of a post. */
@@ -163,23 +196,24 @@ function bins(ms: readonly Mark[]): Bin[] {
 }
 
 /** What of it lies in range from `p`. */
-const covered = (world: World, bs: readonly Bin[], p: V2): number => { const r = range(world); return bs.reduce((n, b) => { const d = dist(b.p, p); return n + (d >= r.min && d <= r.max * SALVO.reach ? b.v : 0); }, 0); };
+const covered = (world: World, arm: SalvoArm, bs: readonly Bin[], p: V2): number => { const r = range(world, arm); return bs.reduce((n, b) => { const d = dist(b.p, p); return n + (d >= r.min && d <= r.max * SALVO.reach ? b.v : 0); }, 0); };
 
 /** The best ground of our own to fire on `bs` from; null: there is none. */
-function layPost(world: World, f: Faction, from: V2, bs: readonly Bin[], bad: readonly V2[]): V2 | null {
-  const r = range(world);
+function layPost(world: World, f: Faction, arm: SalvoArm, from: V2, bs: readonly Bin[], bad: readonly V2[]): V2 | null {
+  const r = range(world, arm);
+  const row = ARMS[arm];
   const home = world.hqPos(f.id);
   const all = bs.reduce((n, b) => n + b.v, 0);
   const tries: { p: V2; s: number }[] = [];
-  for (const b of bs.slice(0, 5)) for (const k of SALVO.back) for (const da of SALVO.off) {
+  for (const b of bs.slice(0, 5)) for (const k of row.back) for (const da of SALVO.off) {
     const p = toward(b.p, headingTo(b.p, home) + da, r.max * k);
-    const v = covered(world, bs, p);
+    const v = covered(world, arm, bs, p);
     if (v > 0) tries.push({ p, s: v / all - dist(p, from) / 4000 });
   }
   tries.sort((a, b) => b.s - a.s || a.p.x - b.p.x || a.p.z - b.p.z);
   for (const t of tries) {
-    const q = standsAt(world, f, t.p, null, SALVO.enemyM);
-    if (q && !bad.some((x) => dist(x, q) < 100) && covered(world, bs, q) > 0) return q;
+    const q = standsAt(world, f, t.p, null, row.enemyM);
+    if (q && !bad.some((x) => dist(x, q) < 100) && covered(world, arm, bs, q) > 0) return q;
   }
   return null;
 }
@@ -187,68 +221,75 @@ function layPost(world: World, f: Faction, from: V2, bs: readonly Bin[], bad: re
 // ---------------------------------------------------------------- where it is loaded
 
 /** The city a battery at `at` is loaded at: the nearest, one that has rockets lying before one that has not, and one that can have none for now last. */
-function depotFor(world: World, f: Faction, at: V2, bad: readonly V2[]): Place | null {
+function depotFor(world: World, f: Faction, arm: SalvoArm, at: V2, bad: readonly V2[]): Place | null {
   let best: Place | null = null;
   let bs = Infinity;
   for (const p of world.places) {
-    if (!keepsHeavy(world, f.id, p, 'salvo') || bad.some((x) => dist(x, p.pos) < drawRadius(world, p))) continue;
-    const s = dist(at, p.pos) - (heavyAt(p, 'salvo') >= 1 ? 400 : 0) + (serves(f, p) ? 0 : 1e5);
+    if (!keepsHeavy(world, f.id, p, arm) || bad.some((x) => dist(x, p.pos) < drawRadius(world, p))) continue;
+    const s = dist(at, p.pos) - (heavyAt(p, arm) >= 1 ? 400 : 0) + (serves(f, p, arm) ? 0 : 1e5);
     if (s < bs) { bs = s; best = p; }
   }
   return best;
 }
 
 /** Can a load be had at `p`: one lies there or is being made, or can be made? */
-const serves = (f: Faction, p: Place): boolean => heavyDue(f, p, 'salvo') > 0 || (p.stock >= HEAVY.salvo.sp && freeM(f) >= HEAVY.salvo.m);
+const serves = (f: Faction, p: Place, arm: SalvoArm): boolean => heavyDue(f, p, arm) > 0 || (p.stock >= HEAVY[arm].sp && freeM(f) >= HEAVY[arm].m / HEAVY[arm].makeS);
 
 /**
  * The loads that are to lie ready, and where (heavyAmmo.heavySecond): first what a battery that is being loaded still lacks, at ITS city (what
  * lies elsewhere is no use to it); then one for each launcher, those on order included, wherever they lie.
  */
-export function salvoLoads(world: World, f: Faction): HeavyWant[] {
-  const gs = salvosOf(world, f.id);
-  const n = gs.reduce((a, g) => a + menOf(world, g).length, 0) + f.orders.reduce((a, o) => a + (o.unitId === SALVO_TYPE ? 1 : 0), 0);
+export const salvoLoads = (world: World, f: Faction): HeavyWant[] => ARM_KINDS.flatMap((arm) => loadsOf(world, f, arm));
+function loadsOf(world: World, f: Faction, kind: SalvoArm): HeavyWant[] {
+  const gs = salvosOf(world, f.id, kind);
+  const n = gs.reduce((a, g) => a + menOf(world, g).length, 0) + f.orders.reduce((a, o) => a + (o.unitId === ARMS[kind].type ? 1 : 0), 0);
   if (n === 0) return [];
   const out: HeavyWant[] = [];
   let at: Place | null = null;
   for (const g of gs) {
     const p = placeById(world, f.salvo?.by[g.id]?.depot ?? '');
-    if (p && keepsHeavy(world, f.id, p, 'salvo') && (!at || heavyAt(p, 'salvo') < heavyAt(at, 'salvo'))) at = p;
+    if (p && keepsHeavy(world, f.id, p, kind) && (!at || heavyAt(p, kind) < heavyAt(at, kind))) at = p;
     if (!p || f.salvo?.by[g.id]?.out) continue;
     const lacks = menOf(world, g).reduce((a, u) => a + (u.manual ? 0 : 1 - u.ammo), 0);
     const same = out.findIndex((w) => w.at === p);
-    if (same >= 0) out[same] = { at: p, n: out[same].n + lacks }; else if (lacks > 0) out.push({ at: p, n: lacks });
+    if (same >= 0) out[same] = { kind, at: p, n: out[same].n + lacks }; else if (lacks > 0) out.push({ kind, at: p, n: lacks });
   }
-  at ??= depotFor(world, f, world.hqPos(f.id), []);
-  if (at && heavyTotal(world, f, 'salvo') + 1e-6 < n) out.push({ at, n: heavyDue(f, at, 'salvo') + 1 });
+  at ??= depotFor(world, f, kind, world.hqPos(f.id), []);
+  if (at && heavyTotal(world, f, kind) + 1e-6 < n) out.push({ kind, at, n: heavyDue(f, at, kind) + 1 });
   return out;
 }
 
 /** How many batteries the production builds: the player's number, else by the size of the foot (groupProduction.targetArmy). */
-export function salvosBuilt(world: World, f: Faction): number {
+export function salvosBuilt(world: World, f: Faction, arm: SalvoArm = 'salvo'): number {
+  const row = ARMS[arm];
+  const has = salvosOf(world, f.id, arm).length;
+  const said = arm === 'salvo' ? f.salvoGroups : f.missileGroups;
   const foot = groupsOf(world, f.id).filter((g) => g.kind === 'infantry').length;
-  if (f.salvoGroups !== undefined) return Math.min(f.salvoGroups, salvosOf(world, f.id).length + 1);
-  if (foot < SALVO.footFrom) return 0;
+  if (said !== undefined) return Math.min(said, has + 1);
+  if (foot < row.footFrom) return 0;
   // (one more only when those he has find work)
-  const has = salvosOf(world, f.id).length;
-  return Math.min(SALVO.most, 1 + Math.floor((foot - SALVO.footFrom) / SALVO.footPerBattery), Math.max(1, (f.salvo?.fired ?? 0) >= SALVO.moreFrom * has ? has + 1 : has));
+  return Math.min(row.most, 1 + Math.floor((foot - row.footFrom) / row.footPerBattery), Math.max(1, (f.salvo?.fired[arm] ?? 0) >= row.moreFrom * has ? has + 1 : has));
 }
 
 // ---------------------------------------------------------------- the side's second
 
 /** Once a look (command6.lookCommand), before the force plan reads where they stand. */
 export function thinkSalvo(world: World, f: Faction): void {
-  const gs = salvosOf(world, f.id);
-  if (gs.length === 0 && !f.salvo) return;
+  const all = groupsOf(world, f.id).filter(isBattery);
+  if (all.length === 0 && !f.salvo) return;
   const b = boardOf(f);
-  for (const k of Object.keys(b.by)) if (!gs.some((g) => g.id === Number(k))) delete b.by[Number(k)];
-  b.shots = b.shots.filter((s) => world.time - s.t < SALVO.againS);
+  for (const k of Object.keys(b.by)) if (!all.some((g) => g.id === Number(k))) delete b.by[Number(k)];
+  b.shots = b.shots.filter((s) => world.time - s.t < ARMS[s.arm].againS);
   for (const a of b.asks) if (world.time >= a.until) world.note(f.id, 'log.barrageDropped', { fail: a.why, x: Math.round(a.at.x), z: Math.round(a.at.z) }, 'warn');
   b.asks = b.asks.filter((a) => world.time < a.until);
-  if (gs.length === 0) return;
-  const ms = marks(world, f.id);
+  for (const arm of ARM_KINDS) { const gs = all.filter((g) => g.kind === arm); if (gs.length > 0) thinkArm(world, f, b, gs, arm); }
+}
+
+function thinkArm(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGroup[], arm: SalvoArm): void {
+  const row = ARMS[arm];
+  const ms = marks(world, f.id, arm);
   const bs = bins(ms);
-  for (const a of [...b.asks]) answer(world, f, b, gs, a);
+  for (const a of b.asks.filter((x) => x.arm === arm)) answer(world, f, b, gs, a);
   const auto = fireBoard(f).auto;
   for (const g of gs) {
     const us = menOf(world, g);
@@ -261,29 +302,30 @@ export function thinkSalvo(world: World, f: Faction): void {
     const have = ours.reduce((n, u) => n + u.ammo, 0) / ours.length;
     const wasOut = t.out;
     // (one launcher alone does not go while another is being built for it)
-    const whole = us.length >= coreFull('salvo') || !f.orders.some((o) => o.unitId === SALVO_TYPE);
-    if (t.out ? ours.every((u) => u.ammo < u.primary!.ammoCost) : have + 1e-6 >= SALVO.loadedShare && whole) t.out = !t.out;
+    const whole = us.length >= coreFull(arm) || !f.orders.some((o) => o.unitId === row.type);
+    if (t.out ? ours.every((u) => u.ammo < u.primary!.ammoCost) : have + 1e-6 >= row.loadedShare && whole) t.out = !t.out;
     if (wasOut !== t.out) t.bad = [];
     if (wasOut && !t.out) t.depot = undefined; // (the nearest from here)
     const at = middle(us);
     // (kept for the player's salvo, if it can reach it)
-    const asked = b.asks.some((a) => inRange(world, at, a.at) || (t.spot && inRange(world, t.spot, a.at)));
-    if (t.out && auto && !asked && fireBest(world, f, b, g, us, ms)) continue;
+    const asks = b.asks.filter((a) => a.arm === arm);
+    const asked = asks.some((a) => inRange(world, arm, at, a.at) || (t.spot && inRange(world, arm, t.spot, a.at)));
+    if (t.out && auto && !asked && fireBest(world, f, arm, b, g, us, ms)) continue;
     // (nobody can get there: another place)
     if (t.spot && us.every((u) => goalLost(u, seatAt(world, t, us, u), 5))) { t.bad = [...t.bad.slice(-5), t.spot]; t.spot = null; }
-    if (!t.out) { goLoad(world, f, b, t, at); continue; }
-    if (asked && b.asks.some((a) => t.spot && inRange(world, t.spot, a.at))) continue; // (on its way for the player)
-    const safe = t.spot !== null && enemyDistance(world, f.id, t.spot) >= SALVO.enemyM * 0.6;
+    if (!t.out) { goLoad(world, f, arm, b, t, at); continue; }
+    if (asks.some((a) => t.spot && inRange(world, arm, t.spot, a.at))) continue; // (on its way for the player)
+    const safe = t.spot !== null && enemyDistance(world, f.id, t.spot) >= row.enemyM * 0.6;
     const all = bs.reduce((n, x) => n + x.v, 0);
     if (all <= 0 && safe) continue;
-    if (safe && covered(world, bs, t.spot!) > 0) continue;
-    const p = all > 0 ? layPost(world, f, at, bs, t.bad) : null;
-    if (p && (!safe || covered(world, bs, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, bs[0].p));
-    else if (!safe) goLoad(world, f, b, t, at); // (nowhere to fire from: it waits in the city)
+    if (safe && covered(world, arm, bs, t.spot!) > 0) continue;
+    const p = all > 0 ? layPost(world, f, arm, at, bs, t.bad) : null;
+    if (p && (!safe || covered(world, arm, bs, p) >= all * SALVO.relayShare)) go(b, t, p, headingTo(p, bs[0].p));
+    else if (!safe) goLoad(world, f, arm, b, t, at); // (nowhere to fire from: it waits in the city)
   }
 }
 
-const inRange = (world: World, from: V2, p: V2): boolean => { const r = range(world); const d = dist(from, p); return d >= r.min && d <= r.max * SALVO.reach; };
+const inRange = (world: World, arm: SalvoArm, from: V2, p: V2): boolean => { const r = range(world, arm); const d = dist(from, p); return d >= r.min && d <= r.max * SALVO.reach; };
 
 function go(b: SalvoBoard, t: Battery, p: V2, facing: number): void {
   if (t.spot && dist(t.spot, p) < SALVO.seatM) return;
@@ -292,10 +334,10 @@ function go(b: SalvoBoard, t: Battery, p: V2, facing: number): void {
   t.facing = facing;
 }
 
-function goLoad(world: World, f: Faction, b: SalvoBoard, t: Battery, at: V2): void {
+function goLoad(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, t: Battery, at: V2): void {
   const cur = placeById(world, t.depot ?? '');
-  const may = cur && keepsHeavy(world, f.id, cur, 'salvo') && !t.bad.some((x) => dist(x, cur.pos) < drawRadius(world, cur));
-  const p = may && serves(f, cur) ? cur : depotFor(world, f, at, t.bad) ?? (may ? cur : null);
+  const may = cur && keepsHeavy(world, f.id, cur, arm) && !t.bad.some((x) => dist(x, cur.pos) < drawRadius(world, cur));
+  const p = may && serves(f, cur, arm) ? cur : depotFor(world, f, arm, at, t.bad) ?? (may ? cur : null);
   t.depot = p?.id;
   if (!p) return;
   if (t.spot && dist(t.spot, p.pos) < drawRadius(world, p) * 0.7) return;
@@ -309,13 +351,26 @@ function shooters(world: World, us: readonly Unit[], p: V2): Unit[] {
   return r.length > 0 && r.length >= us.length * SALVO.readyShare ? r : [];
 }
 
-function fire(world: World, b: SalvoBoard, g: BattleGroup | null, us: readonly Unit[], p: V2, spread: number, byPlayer: boolean, owner: number): void {
+function fire(world: World, arm: SalvoArm, b: SalvoBoard, g: BattleGroup | null, us: readonly Unit[], p: V2, spread: number, byPlayer: boolean, owner: number): void {
   const seen = placeSeen(world, owner, p);
-  us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, WEAPON), notBefore: world.time + i * SALVO.apartS, burst: spread }; });
-  b.shots.push({ at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer });
-  if (!b.shots.some((s) => s.group === (g?.id ?? -1) && s.t < world.time && world.time - s.t < SALVO.againS)) b.fired++; // (launchers ordered one by one: one salvo)
+  us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, ARMS[arm].weapon), notBefore: world.time + i * SALVO.apartS, burst: spread }; });
+  b.shots.push({ arm, at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer });
+  if (!b.shots.some((s) => s.group === (g?.id ?? -1) && s.t < world.time && world.time - s.t < ARMS[arm].againS)) b.fired[arm]++; // (launchers ordered one by one: one salvo)
+  if (arm === 'missile') tellLaunch(world, owner, p);
   const t = g ? b.by[g.id] : undefined;
   if (t) { t.out = false; t.bad = []; t.depot = undefined; } // (to be loaded again, whatever is left)
+}
+
+/** A missile is seen going up from everywhere: every enemy is told, and those it will fall on are told so. */
+const WARN_M = 170;
+function tellLaunch(world: World, owner: number, p: V2): void {
+  const at = { x: Math.round(p.x), z: Math.round(p.z) };
+  world.note(owner, 'log.missileAway', at, 'info');
+  for (const e of world.factions) {
+    if (!e.alive || !world.isHostile(owner, e.id)) continue;
+    const his = world.unitsOf(e.id).some((u) => u.hp > 0 && dist(u.pos, p) <= WARN_M) || world.places.some((x) => dist(x.pos, p) <= WARN_M && placeOwner(world, x) === e.id);
+    world.note(e.id, his ? 'log.missileInbound' : 'log.missileSeen', his ? at : {}, his ? 'warn' : 'info');
+  }
 }
 
 const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'breakout', 'take']);
@@ -323,21 +378,22 @@ const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'bre
 const taking = (world: World, f: number, p: V2): boolean => world.places.some((x) => dist(x.pos, p) <= SALVO.townM) && groupsOf(world, f).some((g) => g.task && GOING.has(g.task.kind) && g.task.go !== false && inArea(p, g.task.area));
 
 /** The HQ's: the crowd that is worth most of those in range, if it is worth a salvo. */
-function fireBest(world: World, f: Faction, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[]): boolean {
+function fireBest(world: World, f: Faction, arm: SalvoArm, b: SalvoBoard, g: BattleGroup, all: readonly Unit[], ms: readonly Mark[]): boolean {
+  const row = ARMS[arm];
   const us = all.filter((u) => !u.manual);
   const able = us.filter(ready);
   if (able.length === 0 || able.length < us.length * SALVO.readyShare) return false;
-  const price = able.reduce((n, u) => n + u.ammo, 0) * loadPrice('salvo') * SALVO.minGain;
+  const price = able.reduce((n, u) => n + u.ammo, 0) * loadPrice(arm) * row.minGain;
   const from = middle(able);
-  const near = ms.filter((m) => inRange(world, from, m.u.pos));
+  const near = ms.filter((m) => inRange(world, arm, from, m.u.pos));
   const tries: { p: V2; v: number }[] = [];
   for (const m of near) {
-    const by = near.filter((o) => dist(o.u.pos, m.u.pos) <= SALVO.noneM);
+    const by = near.filter((o) => dist(o.u.pos, m.u.pos) <= row.noneM);
     const v = by.reduce((n, o) => n + o.v, 0);
     if (v < price) continue; // (all of it, were it on one spot)
     // (the middle of them, and each: one of these may be clear of ours where the middle is not)
     for (const p of [{ x: by.reduce((n, o) => n + o.u.pos.x * o.v, 0) / v, z: by.reduce((n, o) => n + o.u.pos.z * o.v, 0) / v }, { ...m.u.pos }]) {
-      const gain = gainAt(near, p);
+      const gain = gainAt(near, p, row);
       if (gain >= price) tries.push({ p, v: gain });
     }
   }
@@ -347,47 +403,63 @@ function fireBest(world: World, f: Faction, b: SalvoBoard, g: BattleGroup, all: 
     if (done.length >= SALVO.tries) break;
     if (done.some((q) => dist(q, t.p) < 15)) continue;
     done.push(t.p);
-    if (b.shots.some((s) => dist(s.at, t.p) < SALVO.sameM) || taking(world, f.id, t.p) || bridgeOnOwnRoute(world, f, t.p)) continue;
-    if (!clearFor(world, f.id, t.p, dangerM(placeSigma(dist(from, t.p), true, false, 0, WEAPON)))) continue;
-    const go = shooters(world, us, t.p);
+    if (b.shots.some((s) => dist(s.at, t.p) < ARMS[s.arm].sameM) || taking(world, f.id, t.p) || bridgeOnOwnRoute(world, f, t.p)) continue;
+    const danger = dangerM(placeSigma(dist(from, t.p), true, false, 0, row.weapon), row.spreadM, arm);
+    const p = clearFor(world, f.id, t.p, danger, arm) ? t.p : aside(world, f.id, t.p, danger, arm, near, price);
+    if (!p) continue;
+    const go = shooters(world, us, p);
     if (go.length === 0) continue;
-    fire(world, b, g, go, t.p, SALVO.spreadM, false, f.id);
+    fire(world, arm, b, g, go, p, row.spreadM, false, f.id);
     return true;
   }
   return false;
 }
 
+/** `p` moved away from the nearest of ours until they are clear of it, if what is hit there is worth `price` still. */
+function aside(world: World, f: number, p: V2, danger: number, arm: SalvoArm, near: readonly Mark[], price: number): V2 | null {
+  let own: Unit | null = null;
+  for (const o of world.spatial.query(p.x, p.z, danger + 60, SC_OWN)) if (o.hp > 0 && (o.owner === f || !world.isHostile(f, o.owner)) && (!own || dist(o.pos, p) < dist(own.pos, p))) own = o;
+  if (!own || dist(own.pos, p) < 1) return null;
+  const h = headingTo(own.pos, p);
+  for (const m of SALVO.aside) {
+    const q = toward(p, h, m);
+    if (gainAt(near, q, ARMS[arm]) < price) return null;
+    if (world.terrain.inBounds(q.x, q.z) && !taking(world, f, q) && clearFor(world, f, q, danger, arm)) return q;
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------- the player's
 
 /** What he drew, as a circle. */
-export const circleOf = (s: FireShape): { at: V2; spread: number } => ({ at: centreOf(s), spread: Math.max(SALVO.spreadM, Math.min(SALVO.maxSpreadM, Math.max(s.halfW, dist(s.a, s.b) / 2 + s.halfW / 2))) });
+export const circleOf = (s: FireShape, arm: SalvoArm): { at: V2; spread: number } => ({ at: centreOf(s), spread: Math.max(ARMS[arm].spreadM, Math.min(ARMS[arm].maxSpreadM, Math.max(s.halfW, dist(s.a, s.b) / 2 + s.halfW / 2))) });
 
 export interface SalvoForecast extends BarrageForecast { /** The circle that is beaten, and how far our own are to be from its middle (m). */ readonly spread: number; readonly dangerM: number }
 /** What a salvo of the player's at this shape would be, and why it would be refused (reads only). */
-export function salvoForecast(world: World, f: Faction, s: FireShape): SalvoForecast {
-  const { at, spread } = circleOf(s);
-  const us = salvosOf(world, f.id).flatMap((g) => menOf(world, g));
+export function salvoForecast(world: World, f: Faction, s: FireShape, arm: SalvoArm = 'salvo'): SalvoForecast {
+  const { at, spread } = circleOf(s, arm);
+  const us = salvosOf(world, f.id, arm).flatMap((g) => menOf(world, g));
   const now = us.filter((u) => ready(u) && reaches(world, u, at));
-  const r = range(world);
+  const r = range(world, arm);
   const seen = placeSeen(world, f.id, at);
-  const sigma = placeSigma(now.length > 0 ? dist(middle(now), at) : r.max * 0.8, seen, false, 0, WEAPON);
-  const danger = dangerM(sigma, spread);
+  const sigma = placeSigma(now.length > 0 ? dist(middle(now), at) : r.max * 0.8, seen, false, 0, ARMS[arm].weapon);
+  const danger = dangerM(sigma, spread, arm);
   const shots = (u: Unit): number => Math.floor(u.ammo / u.primary!.ammoCost + 1e-6);
-  const reach = now.length > 0 || (us.length > 0 && layPost(world, f, middle(us), [{ p: at, v: 1 }], []) !== null);
+  const reach = now.length > 0 || (us.length > 0 && layPost(world, f, arm, middle(us), [{ p: at, v: 1 }], []) !== null);
   // (an empty battery is loaded and comes: the order waits for it)
-  const refused: FireFail | null = us.length === 0 ? 'NO_GUNS' : !clearFor(world, f.id, at, danger) ? 'TOO_CLOSE' : reach ? null : 'OUT_OF_RANGE';
+  const refused: FireFail | null = us.length === 0 ? 'NO_GUNS' : !clearFor(world, f.id, at, danger, arm) ? 'TOO_CLOSE' : reach ? null : 'OUT_OF_RANGE';
   const from = now.length > 0 ? now : us;
-  return { refused, reach, guns: us.length, inRange: now.length, rounds: from.reduce((n, u) => n + shots(u), 0), sp: from.reduce((n, u) => n + u.ammo, 0) * HEAVY.salvo.sp, sigma, seen, spread, dangerM: danger };
+  return { refused, reach, guns: us.length, inRange: now.length, rounds: from.reduce((n, u) => n + shots(u), 0), sp: from.reduce((n, u) => n + u.ammo, 0) * HEAVY[arm].sp, sigma, seen, spread, dangerM: danger };
 }
 
-export function orderSalvo(world: World, f: Faction, s: FireShape): { ok: true; id: number } | { ok: false; reason: FireFail } {
-  const { at, spread } = circleOf(s);
+export function orderSalvo(world: World, f: Faction, s: FireShape, arm: SalvoArm = 'salvo'): { ok: true; id: number } | { ok: false; reason: FireFail } {
+  const { at, spread } = circleOf(s, arm);
   if (!Number.isFinite(at.x) || !Number.isFinite(at.z) || !Number.isFinite(spread)) return { ok: false, reason: 'BAD_VALUE' };
   if (!world.terrain.inBounds(at.x, at.z)) return { ok: false, reason: 'OUT_OF_BOUNDS' };
-  const { refused } = salvoForecast(world, f, s);
+  const { refused } = salvoForecast(world, f, s, arm);
   if (refused) return { ok: false, reason: refused };
   const b = boardOf(f);
-  const a: SalvoAsk = { id: b.seq++, at, spread, until: world.time + SALVO.orderS, why: 'NO_AMMO' };
+  const a: SalvoAsk = { id: b.seq++, arm, at, spread, until: world.time + SALVO.orderS, why: 'NO_AMMO' };
   b.asks.push(a);
   return { ok: true, id: a.id };
 }
@@ -405,32 +477,33 @@ function answer(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGrou
   let best: { g: BattleGroup; us: Unit[] } | null = null;
   for (const g of gs) {
     const go = shooters(world, menOf(world, g), a.at);
-    if (go.length === 0 || (!b.by[g.id]?.out && aboard(go) + 1e-6 < go.length * SALVO.loadedShare)) continue; // (what is left in one that is being loaded is no salvo)
+    if (go.length === 0 || (!b.by[g.id]?.out && aboard(go) + 1e-6 < go.length * ARMS[a.arm].loadedShare)) continue; // (what is left in one that is being loaded is no salvo)
     if (!best || aboard(go) > aboard(best.us)) best = { g, us: go };
   }
   a.why = 'NO_AMMO';
   if (best) {
     const from = middle(best.us);
-    if (!clearFor(world, f.id, a.at, dangerM(placeSigma(dist(from, a.at), placeSeen(world, f.id, a.at), false, 0, WEAPON), a.spread))) { a.why = 'TOO_CLOSE'; return; } // (it waits until ours are clear)
-    fire(world, b, best.g, best.us, a.at, a.spread, true, f.id);
+    if (!clearFor(world, f.id, a.at, dangerM(placeSigma(dist(from, a.at), placeSeen(world, f.id, a.at), false, 0, ARMS[a.arm].weapon), a.spread, a.arm), a.arm)) { a.why = 'TOO_CLOSE'; return; } // (it waits until ours are clear)
+    fire(world, a.arm, b, best.g, best.us, a.at, a.spread, true, f.id);
     b.asks = b.asks.filter((x) => x !== a);
     return;
   }
-  const loaded = gs.filter((g) => b.by[g.id]?.out && !g.task?.byPlayer && !b.asks.some((x) => x !== a && b.by[g.id].spot && inRange(world, b.by[g.id].spot!, x.at)));
-  if (loaded.some((g) => b.by[g.id].spot && inRange(world, b.by[g.id].spot!, a.at))) return; // (on its way)
+  const loaded = gs.filter((g) => b.by[g.id]?.out && !g.task?.byPlayer && !b.asks.some((x) => x !== a && x.arm === a.arm && b.by[g.id].spot && inRange(world, a.arm, b.by[g.id].spot!, x.at)));
+  if (loaded.some((g) => b.by[g.id].spot && inRange(world, a.arm, b.by[g.id].spot!, a.at))) return; // (on its way)
   const g = [...loaded].sort((x, y) => dist(x.centre, a.at) - dist(y.centre, a.at) || x.id - y.id)[0];
   if (!g) return;
   const t = b.by[g.id];
-  const p = layPost(world, f, g.centre, [{ p: a.at, v: 1 }], t.bad);
+  const p = layPost(world, f, a.arm, g.centre, [{ p: a.at, v: 1 }], t.bad);
   if (p) go(b, t, p, headingTo(p, a.at)); else a.why = 'OUT_OF_RANGE';
 }
 
 /** The player's order to launcher `u` to attack what stands at `p`: its salvo there, when it stands ready and ours are clear. Null: fired; NO_GUNS: not ready yet. */
 export function salvoAt(world: World, u: Unit, p: V2): FireFail | null {
+  const arm = armOf(u);
   if (!ready(u)) return 'NO_GUNS';
   if (!reaches(world, u, p)) return 'OUT_OF_RANGE';
-  if (!clearFor(world, u.owner, p, dangerM(placeSigma(dist(u.pos, p), placeSeen(world, u.owner, p), false, 0, WEAPON)))) return 'TOO_CLOSE';
-  fire(world, boardOf(world.factions[u.owner]), groupOf(world, u) ?? null, [u], p, SALVO.spreadM, true, u.owner);
+  if (!clearFor(world, u.owner, p, dangerM(placeSigma(dist(u.pos, p), placeSeen(world, u.owner, p), false, 0, ARMS[arm].weapon), ARMS[arm].spreadM, arm), arm)) return 'TOO_CLOSE';
+  fire(world, arm, boardOf(world.factions[u.owner]), groupOf(world, u) ?? null, [u], p, ARMS[arm].spreadM, true, u.owner);
   return null;
 }
 
@@ -444,7 +517,7 @@ function seatAt(world: World, t: Battery, us: readonly Unit[], u: Unit): V2 {
 /** Where launcher `u` is to stand: beside the others at the place of its battery, or in the area the player gave it (an empty one is loaded first, unless he withdraws it). Null: where it is. */
 export function seatOf(world: World, u: Unit): V2 | null {
   const g = groupOf(world, u);
-  const t = g?.kind === 'salvo' ? world.factions[u.owner].salvo?.by[g.id] : undefined;
+  const t = g && isBattery(g) ? world.factions[u.owner].salvo?.by[g.id] : undefined;
   if (!g || !t || u.fireOrder) return null;
   const his = g.task?.byPlayer && (t.out || g.task.kind !== 'reserve') ? g.task : null;
   const at: Battery | null = his ? { ...t, spot: { x: (his.area.a.x + his.area.b.x) / 2, z: (his.area.a.z + his.area.b.z) / 2 } } : t.spot ? t : null;
@@ -456,5 +529,5 @@ export function seatOf(world: World, u: Unit): V2 | null {
 /** Being loaded: rockets lie where it stands (for its status line). */
 export const loading = (world: World, u: Unit): boolean => {
   const p = u.ammo < 1 ? placeById(world, world.factions[u.owner].salvo?.by[groupOf(world, u)?.id ?? -1]?.depot ?? '') : undefined;
-  return !!p && !placeContested(world, p) && (HEAVY.salvo.cap[p.kind] ?? 0) > 0 && dist(p.pos, u.pos) <= drawRadius(world, p);
+  return !!p && !placeContested(world, p) && (HEAVY[armOf(u)].cap[p.kind] ?? 0) > 0 && dist(p.pos, u.pos) <= drawRadius(world, p);
 };

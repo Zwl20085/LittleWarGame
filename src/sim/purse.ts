@@ -16,17 +16,19 @@ export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0
 
 /** The fleet's share of what units and research leave of the income, while it saves for a ship. */
 export const FLEET_SHARE = 0.3;
+/** The aircraft's share of what the fleet leaves, while there is one to buy or to refit. */
+export const AIR_SHARE = 0.3;
 /** The sea keeps its ships: this part of what trade by sea brings goes to the next ship before anything else is saved for. */
 export const TRADE_SHARE = 0.8;
 /** While a ship waits that the player has ordered, this share of the income goes to it before anything automatic is saved for. */
 export const HIS_SHIP_SHARE = 0.5;
 
 /** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
-type Saver = 'unit' | 'research' | 'navy' | 'building';
+type Saver = 'unit' | 'research' | 'navy' | 'air' | 'building';
 
 /**
  * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, the unit
- * that is saved for, research, the next ship, buildings), so all of them together never ask for more than there is and the cheap units always
+ * that is saved for, research, the next ship, aircraft, buildings), so all of them together never ask for more than there is and the cheap units always
  * have a part. `share`: of a building (econai.ts: it goes by the appetite) ; the fleet's is FLEET_SHARE, or HIS_SHIP_SHARE of the whole, before all others, for a ship the player has ordered.
  */
 export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: number; m: number } {
@@ -56,7 +58,9 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'navy') return { p: sea.p + left.p * FLEET_SHARE, m: sea.m + left.m * FLEET_SHARE };
   // (the fleet takes its share only while there is a ship to be paid for)
   const rest = f.navy?.want ? 1 - FLEET_SHARE : 1;
-  return { p: left.p * rest * share, m: left.m * rest * share };
+  if (who === 'air') return { p: left.p * rest * AIR_SHARE, m: left.m * rest * AIR_SHARE };
+  const air = f.airFund.want ? 1 - AIR_SHARE : 1;
+  return { p: left.p * rest * air * share, m: left.m * rest * air * share };
 }
 
 /** Money that was set aside goes back to the stock, as much as the stock has room for. Returns what is left over: it stays set aside (over the cap it would be lost). */

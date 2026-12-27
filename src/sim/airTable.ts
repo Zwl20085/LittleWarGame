@@ -1,9 +1,14 @@
 /**
  * 6.1 AIRCRAFT (docs/V6_DESIGN.md 5.3): HQ assets, not units. Every number of them is here. Starting values, for the numbers round.
  */
-export type PlaneKind = 'recon' | 'attack';
+export type PlaneKind = 'recon' | 'attack' | 'bomber';
+export const PLANE_KINDS: readonly PlaneKind[] = ['recon', 'attack', 'bomber'];
 
 export interface PlaneRow {
+  /** Can be bought from here on (s). */
+  readonly unlockS: number;
+  /** So many are bought at a time, each at the price below. */
+  readonly wing: number;
   /** Bought once at the capital; `refit`: munitions for getting it ready again (fuel, bombs, repairs), paid before the work begins. */
   readonly buyP: number;
   readonly buyM: number;
@@ -17,29 +22,38 @@ export interface PlaneRow {
   /** Fuel for so long in the air (s): enough for the far side of the largest map and back. It always gets home: with what it takes to fly there left, it turns back. */
   readonly fuelS: number;
   readonly most: number;
+  /** The staff keeps so many of them. */
+  readonly staff: number;
 }
 
 export const AIR = {
-  /** Aircraft are available from here on (s). */
-  unlockS: 540,
   rows: {
-    recon: { buyP: 30, buyM: 260, refitM: 50, refitS: 45, speed: 40, turnDegps: 24, altM: 95, hp: 150, fuelS: 260, most: 1 },
-    attack: { buyP: 40, buyM: 420, refitM: 170, refitS: 70, speed: 60, turnDegps: 27, altM: 60, hp: 210, fuelS: 230, most: 2 },
+    recon: { unlockS: 600, wing: 1, buyP: 30, buyM: 160, refitM: 30, refitS: 30, speed: 46, turnDegps: 24, altM: 95, hp: 260, fuelS: 300, most: 2, staff: 2 },
+    attack: { unlockS: 900, wing: 1, buyP: 40, buyM: 300, refitM: 120, refitS: 50, speed: 62, turnDegps: 27, altM: 60, hp: 320, fuelS: 230, most: 4, staff: 3 },
+    bomber: { unlockS: 1200, wing: 6, buyP: 15, buyM: 75, refitM: 35, refitS: 80, speed: 52, turnDegps: 15, altM: 125, hp: 460, fuelS: 330, most: 6, staff: 6 },
   } as Readonly<Record<PlaneKind, PlaneRow>>,
-  /** The recon aircraft circles its place at this radius and sees so far round itself; troops under trees only from close by. */
-  orbitM: 120,
-  sightM: 210,
-  forestSightM: 90,
+  /** The recon aircraft circles its place at this radius and sees so far round itself, on its way too; troops under trees only from close by. */
+  orbitM: 130,
+  sightM: 330,
+  forestSightM: 140,
   /** Bombs of one sortie: let go one after the other, so many m apart along the way in; `fallS` in the air. */
-  bombs: 2,
-  bombGapM: 14,
+  bombs: 4,
+  bombGapM: 15,
   bombFallS: 1.8,
   bombSigmaM: 6,
-  bombPower: 420,
-  bombRadiusM: 17,
+  bombPower: 1000,
+  bombRadiusM: 22,
   bombSuppression: 70,
+  /**
+   * A RAID: the bombers fly in formation along up to `legs` towns of his that lie on one way, and lay bombs over each. They go together, at least `least` of them.
+   * runM: the stretch over a town on which the bombs fall; perTown: of one aircraft. sideM, backM: the places in the formation. nextM: no farther to the next
+   * town, turning by no more than turnRad. strayM: off its line by more it keeps its bombs; scatterM: how far a bomb falls from where it is due.
+   */
+  raid: { legs: 3, least: 3, runM: 230, perTown: 5, sideM: 34, backM: 30, nextM: 1100, turnRad: 1.15, strayM: 70, scatterM: 11, ringM: 135, townM: 130, townWorth: 220, mainMul: 2, paysMul: 1.5 },
   /** Nobody of ours or of an ally nearer than this to the aim when the bombs are let go. */
-  safeM: 62,
+  safeM: 78,
+  /** Its guns, on the way in: from `fromM` before the aim it rakes the ground ahead of it, `everyTicks`; a burst harms enemies on the ground round its point, and pins them. */
+  guns: { fromM: 330, aheadM: 75, everyTicks: 3, radiusM: 9, power: 45, suppression: 14, vehicleMul: 0.25 },
   /** The target has moved: the aim goes with it, as long as somebody sees it. A place without anybody within this is no target any more. */
   aimReachM: 45,
   /** Anti-aircraft fire: range over ground (m), damage a second to one aircraft, the share of the ammunition a second. */
@@ -51,6 +65,9 @@ export const AIR = {
   heardM: 420,
   /** The staff's choices (airPlan.ts). */
   plan: {
+    /** The attackers go in so many together at least, if it has as many, at targets no farther apart than this (m). */
+    packN: 2,
+    packM: 140,
     /** Recon: cells of this size, and what is hidden there must be worth this much. */
     cellM: 120,
     hiddenMin: 260,
@@ -67,7 +84,9 @@ export const AIR = {
     worth: { gun: 1.6, vehicle: 0.9, foot: 1 },
     /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
     aaMul: 0.45,
-    /** The staff buys when the price is no more than this share of the free munitions. */
-    buyShare: 0.75,
+    /** The staff saves for the next aircraft, or for the refit of one that is back, from so long before it can be bought (s); how much: purse.AIR_SHARE. */
+    saveS: 200,
+    /** A recon aircraft that comes over its place and finds so many whom nobody had seen says so. */
+    tellFrom: 3,
   },
 } as const;

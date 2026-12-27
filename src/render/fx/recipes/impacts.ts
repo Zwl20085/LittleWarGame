@@ -170,6 +170,40 @@ export const IMPACT_GROUND: Recipe = {
   ],
 };
 
+/**
+ * A ballistic missile: a ball of fire as high as a church, a wall of dust that runs out over the ground to the edge of what it destroys,
+ * and a dark column with a head on it that stands over the place for the better part of a minute. (In metres: its scale is 1.)
+ */
+export const IMPACT_MISSILE: Recipe = {
+  id: 'impact.missile',
+  stages: [
+    { ...FLASH, life: [0.35, 0.45], size0: [70, 80], size1: [110, 125], lift: [8, 12] },
+    { ...SPARKS, count: [90, 120], speed: [60, 130], size0: [0.5, 0.8], size1: [0.2, 0.3], life: [0.6, 1.4] },
+    {
+      ...FIREBALL, name: 'ball', count: [26, 32], lift: [4, 14], radius: [2, 12], speed: [16, 34], drag: [2.6, 3.4], life: [0.9, 1.7], size0: [12, 17], size1: [24, 34],
+      grow: 2, colT: 0.45, grav: -5,
+    },
+    { ...TONGUES, count: [26, 34], speed: [60, 110], radius: [2, 8], life: [0.5, 1], size0: [6, 9], size1: [12, 17], drag: [3, 4] },
+    {
+      ...FINGERS, count: [40, 52], radius: [2, 8], speed: [70, 120], cone: [6, 55], drag: [1.5, 2], life: [6, 9], size0: [6, 8], size1: [20, 27],
+    },
+    {
+      ...SKIRT, name: 'wall', count: [54, 66], radius: [6, 12], lift: [3, 6], speed: [70, 100], drag: [1.1, 1.4], life: [9, 15], size0: [9, 13], size1: [24, 34], turb: [1, 2.5],
+    },
+    {
+      ...PLUME, name: 'column', count: [30, 38], delay: [0.2, 1.8], radius: [0, 9], lift: [6, 18], speed: [22, 42], cone: [0, 14], drag: [0.6, 0.9], grav: -0.4, life: [18, 30],
+      size0: [14, 18], size1: [30, 42], color0: [PAL.soot, PAL.burstBrown, PAL.oilGrey], heat: 0.8, wind: 0.5, turb: [2, 4],
+    },
+    {
+      ...PLUME, name: 'head', count: [26, 32], delay: [0.8, 2.4], shape: 'sphere', radius: [2, 14], lift: [40, 62], speed: [6, 14], cone: [0, 90], drag: [0.7, 1], grav: -0.7, life: [20, 32],
+      size0: [16, 22], size1: [38, 52], color0: [PAL.soot, PAL.oilGrey, PAL.burstBrown], heat: 1.2, wind: 0.5, turb: [2, 4],
+    },
+    { ...CLODS, count: [40, 54], speed: [20, 55], size0: [0.7, 1.6], size1: [0.6, 1.3], onLand: undefined },
+    { ...SETTLE, count: [18, 24], radius: [8, 60], lift: [4, 16], size0: [18, 24], size1: [34, 46], life: [16, 26] },
+    { ...LINGER, count: [8, 11], radius: [10, 50], lift: [8, 24], size0: [26, 34], size1: [46, 60], life: [35, 48] },
+  ],
+};
+
 /** Bullet into dirt: a puff, a few flecks. Scale ~0.08-0.15 (set by the router). */
 export const IMPACT_SMALL: Recipe = {
   id: 'impact.small',

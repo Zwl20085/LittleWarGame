@@ -1,4 +1,4 @@
-import { HEAVY, heavyAt } from '../sim/heavyAmmo';
+import { HEAVY, HEAVY_KINDS, heavyAt } from '../sim/heavyAmmo';
 import type { EconKind } from '../data/types';
 import { buildCost, buildingsAt, canBuild, ECON_KINDS, econRules, freeEconSlot } from '../sim/econ';
 import { placeSlots } from '../sim/production';
@@ -127,7 +127,7 @@ export class TownPanel {
     const stock = h('div', { class: 'tsec' },
       h('div', { class: 'tsec-h' }, t('town.stock'), liveText(() => `${Math.round(p.stock)} / ${Math.round(stockCap(w, p))}`, 'num')),
       bar(() => p.stock / Math.max(1, stockCap(w, p)), 'stock'),
-      ...(HEAVY.salvo.cap[p.kind] && (this.ctx.spectator || owner === this.ctx.playerId) ? [h('div', { class: 'tsec-h', title: t('town.salvoTip') }, t('town.salvo'), liveText(() => `${Math.floor(heavyAt(p, 'salvo'))} / ${HEAVY.salvo.cap[p.kind]}`, 'num'))] : []),
+      ...(this.ctx.spectator || owner === this.ctx.playerId ? HEAVY_KINDS.filter((k) => HEAVY[k].cap[p.kind]).map((k) => h('div', { class: 'tsec-h', title: t(`town.${k}Tip`) }, t(`town.${k}`), liveText(() => `${Math.floor(heavyAt(p, k))} / ${HEAVY[k].cap[p.kind]}`, 'num'))) : []),
       h('div', { class: 'small' }, t('town.stockTip', { r: Math.round(drawRadius(w, p)) })));
     this.el.innerHTML = '';
     this.el.append(head, ownerLine, stock);
