@@ -1650,28 +1650,12 @@
     "source": "S139"
    },
    {
-    "file": "music/hebrides.ogg",
-    "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
-    "zh": "门德尔松《赫布里底群岛（芬格尔山洞）》序曲",
-    "gain": 0.937,
-    "seconds": 682.6,
-    "source": "S140"
-   },
-   {
     "file": "music/brahms3-andante.ogg",
     "title": "Brahms: Symphony No. 3, II Andante",
     "zh": "勃拉姆斯《第三交响曲》第二乐章 行板",
     "gain": 0.776,
     "seconds": 529.3,
     "source": "S141"
-   },
-   {
-    "file": "music/brahms3-allegretto.ogg",
-    "title": "Brahms: Symphony No. 3, III Poco allegretto",
-    "zh": "勃拉姆斯《第三交响曲》第三乐章 稍快板",
-    "gain": 0.884,
-    "seconds": 370.1,
-    "source": "S142"
    },
    {
     "file": "music/grieg-aase.ogg",
@@ -1720,6 +1704,24 @@
     "gain": 0.928,
     "seconds": 315.2,
     "source": "S148"
+   }
+  ],
+  "battle": [
+   {
+    "file": "music/hebrides.ogg",
+    "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+    "zh": "门德尔松《赫布里底群岛（芬格尔山洞）》序曲",
+    "gain": 0.937,
+    "seconds": 682.6,
+    "source": "S140"
+   },
+   {
+    "file": "music/brahms3-allegretto.ogg",
+    "title": "Brahms: Symphony No. 3, III Poco allegretto",
+    "zh": "勃拉姆斯《第三交响曲》第三乐章 稍快板",
+    "gain": 0.884,
+    "seconds": 370.1,
+    "source": "S142"
    }
   ],
   "menu": [

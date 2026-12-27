@@ -16,7 +16,7 @@
     },
     {
       "mood": [
-        "match",
+        "battle",
         "menu"
       ],
       "out": "hebrides",
@@ -42,7 +42,7 @@
     },
     {
       "mood": [
-        "match"
+        "battle"
       ],
       "out": "brahms3-allegretto",
       "item": "MusopenCollectionAsFlac",

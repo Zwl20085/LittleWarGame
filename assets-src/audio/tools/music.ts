@@ -38,6 +38,10 @@ for (const p of pieces) {
     for (const m of p.mood) (music[m] ??= []).push({ ...kept, title: p.title, zh: p.zh });
     continue;
   }
+  if (!existsSync(`${RAW}/${p.file}`)) {
+    console.log(`NOT FETCHED ${p.out}`);
+    continue;
+  }
   const source = addSource(`${RAW}/${p.file}`, fetched, sources);
   const r = await tool.track(`${RAW}/${p.file}`, BITRATE, [`TITLE=${p.title}`, 'LICENSE=see CREDITS.md']);
   const file = `music/${p.out}.ogg`;

@@ -20,7 +20,8 @@ synthesises nothing.
 - The settings show the piece playing and have a button for the next one.
 
 New pieces: add them to `assets-src/audio/music.json` (list, title, Chinese title), fetch and encode with
-`tools/fetch-classical.mjs` and `tools/music.ts`. Public domain or CC0 / CC-BY only.
+`tools/fetch-classical.mjs` or `tools/fetch-commons.mjs` and `tools/music.ts`. Four pieces for `battle`
+(marked `commons` there) are chosen but not fetched yet: Wikimedia limits the rate. Public domain or CC0 / CC-BY only.
 
 ## Effects
 

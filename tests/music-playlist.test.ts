@@ -193,6 +193,7 @@ describe('music playlist', () => {
     expect(match.length).toBeGreaterThanOrEqual(8);
     expect(match.length).toBeLessThanOrEqual(12);
     expect(match.reduce((s, t) => s + t.seconds, 0)).toBeGreaterThan(40 * 60);
+    expect((m.music.battle ?? []).length).toBeGreaterThanOrEqual(2);
     expect(Math.min(...match.map((t) => t.seconds))).toBeGreaterThan(240);
     expect(Math.min(...(m.music.menu ?? []).map((t) => t.seconds))).toBeGreaterThan(240);
     for (const t of Object.values(m.music).flat()) expect(m.sources[t!.source].page).not.toContain('opengameart');
