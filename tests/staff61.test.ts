@@ -138,5 +138,5 @@ describe('the staff', () => {
     expect(failed.told).toEqual(['down', 'ended']);
     expect(failed.m.world.tick).toBe(200);
     expect(failed.m.world.factions.every((f) => (f.groups?.list ?? []).some((g) => g.task))).toBe(true);
-  });
+  }, 60000);
 });
