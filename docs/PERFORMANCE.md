@@ -880,7 +880,7 @@ machine, war (seed 7, 900 s), camera and browser workaround as "Phase 1a overvie
 | Map ink (front lines, operation arrows, order ribbons, route lines, order markers) drawn after the composite on the canvas, depth-tested, tone-mapped by three.js exactly as before | `renderer.ts` (`ink` scene) | all | all |
 
 Light: `lightPresets.ts` (`lowSun` default with Phase 1, `classic` = 4.x; `?light=` overrides):
-sun 17-30 degrees through the day, warm key, cool sky fill, cool grade (saturation 0.84,
+sun 17-30 degrees through the day, warm key, cool sky fill, cool grade (saturation 0.93,
 exposure 1.25). Shadows: 4096 `PCFShadowMap` on high (2048 medium), every soldier casts from ppm 3.
 Fire light: `fireLights.ts`, 4 point lights on high following the strongest blasts, gun flashes
 and wreck fires, shown only from ppm 3 (hidden below 2.7; both shader variants precompiled).

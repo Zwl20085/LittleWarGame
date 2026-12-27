@@ -79,7 +79,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       c.lerp(PAL.grassB, Math.max(0, nf - 0.45) * 0.5 * (1 - rel));
       // Rock: steep faces and high crests.
       // Beds of rock follow the height (light and dark bands round the hill), broken by a little noise.
-      const strata = 0.76 + 0.34 * noise.sample(h * 0.3 + 90, (x + z) / 140) + 0.14 * noise.sample(x / 9, z / 9);
+      const strata = 0.76 + 0.34 * noise.sample(h * 0.15 + 90, (x + z) / 140) + 0.14 * noise.sample(x / 9, z / 9);
       // Inside woods the forest floor holds moderate slopes (ground/groundBlend.ts rockWeight, the same rule).
       let fShare = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (gAt(i + di, j + dj) === Ground.Forest) fShare += 1 / 9;
