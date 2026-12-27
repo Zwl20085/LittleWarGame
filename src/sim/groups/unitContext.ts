@@ -31,12 +31,19 @@ export interface Act6 {
   bareAt: V2 | null;
   /** Driven back by fire, and not itself again yet. */
   driven: boolean;
+  /** The player sent it back to the capital, and it is not mended yet. */
+  sentBack: boolean;
   /** The tank it went out of the way of, when that is what drove it. */
   tankId?: number;
   /** Where it last began to dig, or found no ground for it (proposeWork.ts). */
   dugAt?: V2;
   /** Where the nearest enemy in reach of its area was when it last looked for a place to fire from (proposePlace.outOfReach). */
   lookedAt?: V2;
+}
+
+/** A newer order of the player to this unit: that he had sent it back to be mended is over (badly hurt, it still goes back by the ordinary rule). */
+export function endSentBack(u: Unit): void {
+  if (u.act6?.sentBack) u.act6 = undefined;
 }
 
 /** What one think knows. */

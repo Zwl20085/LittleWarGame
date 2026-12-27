@@ -10,6 +10,7 @@ import { NavGrid } from '../src/sim/nav';
 import { isRoadside } from '../src/sim/roadside';
 import { Ground, Terrain, type Building } from '../src/sim/terrain';
 import type { V2 } from '../src/sim/vec';
+import { freshMaps } from './mapCache/store';
 
 /** Footprint sample points (≈2 m grid incl. the edges), raster rotation convention. */
 function footprint(b: Building): V2[] {
@@ -78,7 +79,7 @@ function build(seed: number, size: MapSize, enabled = true): Terrain {
 describe('countryside (5.1): determinism', () => {
   it('the same seed gives the same buildings', () => {
     const a = build(7, 'medium');
-    const b = build(7, 'medium');
+    const b = freshMaps(() => build(7, 'medium'));
     expect(a.buildings.length).toBe(b.buildings.length);
     expect(JSON.stringify(a.buildings)).toBe(JSON.stringify(b.buildings));
     expect(countrysideStats(a)?.added ?? 0).toBeGreaterThan(0);

@@ -193,6 +193,49 @@ describe('6.0 groupExec: the way the order names', () => {
     expect(o.g.exec!.assembly!.a.z).toBeLessThan(0);
   });
 
+  it('nor does a second echelon go up to a base of fire that lies beyond the map: its way stays on it, and it gets to the end of it', () => {
+    for (const edge of [true, false]) {
+      const s = scene({ light_tank: 4 }, { x: 0, z: 160 });
+      if (edge) s.view = { ...s.view, time: 0, member: s.view.member, ground: (p) => ({ x: Math.max(-50, p.x), z: p.z }) };
+      s.enemy.push({ at: { x: 0, z: 400 }, value: 1 });
+      s.g.task = task('attack', { a: { x: 0, z: 1900 }, b: { x: 0, z: 1900 }, depthM: 300 }, { facing: Math.PI / 2, axis: [{ x: 0, z: 160 }, { x: 400, z: 180 }, { x: 0, z: 1900 }], echelon: 1, go: false });
+      look(s);
+      arrive(s);
+      look(s);
+      s.g.task!.go = true;
+      look(s);
+      expect(groupPhase(s.g)).toBe('approach');
+      const legs = s.g.exec!.legs;
+      if (!edge) { expect(Math.min(...legs.map((p) => p.x))).toBeLessThan(-200); continue; } // (this is the case that was)
+      expect(Math.min(...legs.map((p) => p.x))).toBeGreaterThanOrEqual(-50);
+      for (let i = 0; i < 12 && groupPhase(s.g) === 'approach'; i++) { arrive(s); look(s); }
+      expect(groupPhase(s.g)).not.toBe('approach');
+      expect((s.g.exec!.base!.a.x + s.g.exec!.base!.b.x) / 2).toBeGreaterThanOrEqual(-50.001); // (nor does the base itself lie there)
+    }
+  });
+
+  it('a line along the edge of the map: nobody is given a place beyond it', () => {
+    for (const edge of [true, false]) {
+      const s = scene({ medium_tank: 3, infantry: 6, at_gun: 1 }, { x: 0, z: 160 });
+      if (edge) s.view = { ...s.view, ground: (p) => ({ x: p.x, z: Math.max(150, p.z) }) };
+      s.g.task = task('hold', { a: { x: -200, z: 40 }, b: { x: 200, z: 40 }, depthM: 150 }, { facing: Math.PI / 2 });
+      look(s);
+      const least = Math.min(...[...tasks(s).values()].map((t) => (t.area.a.z + t.area.b.z) / 2));
+      if (edge) expect(least).toBeGreaterThanOrEqual(-0.001); else expect(least).toBeLessThan(0);
+    }
+  });
+
+  it('a way along the edge of the map: a group past the entry goes on at a new revision, it is not sent back to it', () => {
+    const s = scene({ infantry: 6 }, { x: 0, z: 200 });
+    s.view = { ...s.view, ground: (p) => ({ x: p.x, z: Math.max(200, p.z) }) };
+    s.g.task = task('block', { a: { x: 900, z: 1400 }, b: { x: 900, z: 1600 }, depthM: 150 }, { axis: [{ x: 0, z: 10 }, { x: 900, z: 10 }, { x: 900, z: 1500 }] });
+    look(s);
+    while (s.g.exec!.legs[s.g.exec!.leg].x < 500) { arrive(s); look(s); }
+    s.g.task = { ...s.g.task!, revision: (s.g.task!.revision ?? 0) + 1 };
+    look(s);
+    expect(s.g.exec!.legs[s.g.exec!.leg].x).toBeGreaterThan(300);
+  });
+
   it('a group in the middle of the front with an axis round the flank starts at its first point: attack, breakout and block alike; a point is passed when it stands on the stretch beyond it', () => {
     // the entry and the break-in lie 1500 m to the side; the objective lies straight ahead of the group, nearer than the break-in is to it
     const axis = [{ x: 0, z: 1500 }, { x: 400, z: 1500 }, { x: 1800, z: 0 }];

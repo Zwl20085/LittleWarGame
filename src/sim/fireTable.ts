@@ -113,11 +113,9 @@ export const FIRE = {
 } as const;
 
 /** A/B switches (lab: `--ab FIRE_AB=off`, `--ab FIRE_AB.preparation=off` ...). `on` off: no group, no missions at all, the player's included.
- * `hq`: the standing group and the missions the HQ opens by itself. SHIPS OFF: with the guns' own rules of aim (2026-12-24) such a
- * mission hardly ever fires: nobody sees the place (docs/STAGE_E_SPEC.md 5.11). Its successor is groups/groupFires.ts.
- * Off, the guns pick their targets as ever and a battery is made up only for the player's barrage.
+ * The missions the HQ opens by itself are groups/groupFires.ts's; the player turns them off for his side with `setAutoArtillery` (FireBoard.auto).
  */
-export const FIRE_AB = { on: true, hq: false, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
+export const FIRE_AB = { on: true, defensive: true, preparation: true, rolling: true, counterBattery: true, interdiction: true, beaten: true };
 
 /**
  * Lab only. `sides`: the sides (bit f = faction f) whose HQ has a group and missions of its own, so that one side can be

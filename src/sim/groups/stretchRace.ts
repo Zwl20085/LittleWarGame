@@ -7,15 +7,17 @@ import type { V2 } from '../vec';
  *   WHO RUNS      runsFor: a known unit runs for ONE stretch, the first its way meets; who stands within its own weapon's
  *                 reach of a stretch is there already; who stands farther off is a threat and no race.
  *   WHO WINS      raceGap: summed in the order they arrive, his against ours. A body only (`units`): two scouts call nobody.
- *   HOW LONG      raceAlarm: by events. It stands for the units it was raised for and who joins them; a unit goes when it is
- *                 dead, taken in, or seen turned away. The arrival of our own help does not end it: else the help would leave.
+ *   HOW LONG      raceAlarm: by events. It stands for the units it was raised for; a unit goes when it is dead, taken in, or
+ *                 seen turned away. The arrival of our own help does not end it: else the help would leave. Who comes later is
+ *                 reckoned with them (`joined`) but does not keep it up, unless the race is lost again: on a map full of armies
+ *                 somebody always marches this way, and an alarm of a minute stood for the rest of the war.
  *   THE ANSWER    answerRaces: whom of the reserve to send, before he is inside, and where the rest stands.
  * (How long he needs to win once he is there is not known to the sim and not guessed: the race errs early.)
  */
 export interface Arrival { readonly t: number; readonly worth: number }
 /** A known hostile unit. `t`: seconds until it is there; null: it does not come. `gone`: seen turned away. */
 export interface RaceSight { readonly id: number; readonly pos: V2; readonly t: number | null; readonly worth: number; readonly gone?: boolean }
-export type RaceBody = Record<number, { pos: V2; worth: number; /** A few before the last ground (the capital's circle), the race not lost: no alarm, but somebody is sent. */ few?: true }>;
+export type RaceBody = Record<number, { pos: V2; worth: number; /** A few before the last ground (the capital's circle), the race not lost: no alarm, but somebody is sent. */ few?: true; /** Came while the alarm stood, the race no longer lost: it does not stand for him. */ joined?: true }>;
 /** One race that stands: his arrivals, and what of him it is about. */
 export interface Race { readonly stretch: number; readonly comes: readonly Arrival[]; readonly worth: number }
 
@@ -38,18 +40,22 @@ export function raceGap(his: readonly Arrival[], ours: readonly Arrival[], units
 /** Whom a race stands for after this look (see HOW LONG). `now`: the known units and those of `was` out of sight; who is not in it is dead or its last place was seen empty. `few`: the few before the capital's circle (forcePlanInput.homeFew), marked so until the race is lost. */
 export function raceAlarm(was: Readonly<RaceBody>, now: readonly RaceSight[], raised: boolean, few: readonly number[] = []): RaceBody {
   const out: RaceBody = {};
-  const stands = raised || now.some((u) => !!was[u.id] && !was[u.id].few && !u.gone);
-  for (const u of now) if (!u.gone && (was[u.id] || (stands && u.t !== null) || few.includes(u.id))) out[u.id] = { pos: u.pos, worth: u.worth, ...(stands ? {} : { few: true as const }) };
+  const cause = (id: number): boolean => !!was[id] && !was[id].few && !was[id].joined;
+  const stands = raised || now.some((u) => cause(u.id) && !u.gone);
+  for (const u of now) {
+    if (u.gone || !(stands ? was[u.id] || u.t !== null || few.includes(u.id) : was[u.id]?.few || few.includes(u.id))) continue;
+    out[u.id] = { pos: u.pos, worth: u.worth, ...(!stands ? { few: true as const } : raised || cause(u.id) ? {} : { joined: true as const }) };
+  }
   return out;
 }
 
-/** At which stretch the race of `men` stands now: where it stood while one of them runs for it; else where most of those who still run do. */
+/** At which stretch the race of `men` stands now (those it was raised for; who joined them moves no race): where it stood while one of them runs for it; else where most of those who still run do. */
 export function raceHeir(men: Readonly<RaceBody>, now: readonly { readonly stretch: number; readonly men: readonly number[] }[], s: number): number {
   let to = s;
   let most = 0;
   let all = 0;
   for (const q of now) {
-    const n = q.men.reduce((k, id) => k + (men[id] ? 1 : 0), 0);
+    const n = q.men.reduce((k, id) => k + (men[id] && !men[id].joined ? 1 : 0), 0);
     if (q.stretch === s && n > 0) return s;
     all += n;
     if (n > most) { most = n; to = q.stretch; }

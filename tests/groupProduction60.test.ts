@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { lookAround } from './fixtures/known';
 import { emptyMatch, labMap, type LabPlace } from '../scripts/lab/core/arena';
 import { trucksAsked } from '../src/sim/convoy';
 import { GROUPS } from '../src/sim/groups/battleGroups';
@@ -454,6 +455,7 @@ describe('the scheduler builds toward it', () => {
     const before = targetArmy(world, f).get('at_gun')!;
     for (let i = 0; i < 12; i++) world.spawnUnit(0, 'medium_tank', { x: 2050, z: 700 + i * 14 });
     world.knows = () => true;
+    lookAround(world, f);
     thinkCity(world, f);
     expect(targetArmy(world, f).get('at_gun')!).toBeGreaterThan(before * 1.2);
   });

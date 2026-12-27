@@ -18,8 +18,8 @@ const makeMatch = (d: GameData = data, seed = 3): Match =>
 
 interface Watch { autoDirs: Set<string>; jobs: number; reasons: Set<string>; manualDirs: Set<string> }
 
-/** Run `seconds` of game time issuing `cmds` (at their second); watch the player's directive and engineers. */
-function run(m: Match, seconds: number, cmds: { at: number; cmd: Command }[] = [], each?: (t: number) => void): Watch {
+/** Run `seconds` of game time issuing `cmds` (at their second); watch the player's directive and engineers. `enough`: stop once it holds. */
+function run(m: Match, seconds: number, cmds: { at: number; cmd: Command }[] = [], each?: (t: number) => void, enough?: (seen: Watch) => boolean): Watch {
   const w = m.world;
   const f = w.factions[0];
   const bus = new CommandBus();
@@ -38,6 +38,7 @@ function run(m: Match, seconds: number, cmds: { at: number; cmd: Command }[] = [
       if (has && !had) watch.jobs++;
       had = has;
       each?.(t);
+      if (enough?.(watch)) break;
     }
     bus.flush(m);
     step(m);
@@ -63,9 +64,10 @@ describe('3.0.1 full auto: a hands-off player', () => {
     // (21 before) and has the price together some seconds after the 20 min (1039 s before). Seed 5's: no alert, 957 s before and 920 s now.
     const m = makeMatch(data, 5);
     const f = m.world.factions[0];
-    const seen = run(m, 20 * 60);
+    const engineers = (seen: Watch): boolean => seen.jobs > 0 || seen.reasons.size > 0;
+    const seen = run(m, 20 * 60, [], undefined, (s) => researched(f) && engineers(s) && s.autoDirs.size >= 2);
     expect(researched(f)).toBe(true);
-    expect(seen.jobs > 0 || seen.reasons.size > 0).toBe(true);
+    expect(engineers(seen)).toBe(true);
     expect(seen.autoDirs.size).toBeGreaterThanOrEqual(2);
   }, 240_000);
 
@@ -100,7 +102,8 @@ describe('3.0.1 full auto: a hands-off player', () => {
     const m = makeMatch();
     const f = m.world.factions[0];
     const off: Command[] = [{ type: 'setAutoResearch', on: false }, { type: 'setAutoEngineering', on: false }, { type: 'setAutoCommand', on: false }];
-    const seen = run(m, 20 * 60, off.map((cmd) => ({ at: 0, cmd })));
+    // (8 min: with the toggles on, the same match thinks of engineers in the first second, leaves `advance` at 219 s and saves for research at 241 s)
+    const seen = run(m, 8 * 60, off.map((cmd) => ({ at: 0, cmd })));
     expect([f.autoResearch, f.autoEngineering, f.autoCommand]).toEqual([false, false, false]);
     expect(researched(f)).toBe(false);
     expect(f.upgrades.fundP + f.upgrades.fundM).toBe(0);

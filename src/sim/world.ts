@@ -1,3 +1,4 @@
+import type { ArmyTally } from './armyWorth';
 import type { PactState } from './pactRules';
 import { wadesFords } from './riverProfile';
 import { limbered, TOW } from './tow';
@@ -83,6 +84,8 @@ export class World {
   readonly hostile: boolean[][] = [];
   /** 6.0 pacts in wars of three and four sides (pacts.ts); null: there are none. */
   pacts: PactState | null = null;
+  /** What the guess of an army one does not see rests on (armyWorth.ts); none without fog. */
+  tally: ArmyTally | undefined = undefined;
   /** visibleTo[f] = set of enemy unit ids currently observed by faction f. */
   readonly visibleTo: Set<number>[] = [];
   /** lastSeen[f] = enemy id -> {tick, pos}. */

@@ -1,4 +1,0 @@
-import { spawn } from 'node:child_process'; import { build } from 'esbuild'; import { dirname, resolve } from 'node:path'; import { fileURLToPath } from 'node:url';
-const H = dirname(fileURLToPath(import.meta.url)); const [f, ...a] = process.argv.slice(2); const outfile = resolve(H, `.${f}-${process.pid}.mjs`);
-await build({ entryPoints: [resolve(H, `${f}.ts`)], bundle: true, plugins: [{ name: 'plan', setup(b) { b.onResolve({ filter: /^@plan\// }, (a) => ({ path: resolve(process.env.PLAN_SRC ?? resolve(H, '../src/sim/groups'), a.path.slice(6) + '.ts') })); } }], platform: 'node', format: 'esm', outfile, logLevel: 'error', banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
-spawn(process.execPath, [outfile, ...a], { stdio: 'inherit', cwd: resolve(H, '..') }).on('exit', (c) => process.exit(c ?? 1));

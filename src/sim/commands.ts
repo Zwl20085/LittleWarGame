@@ -185,7 +185,7 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAlloc': return applySetAlloc(f, c);
     case 'setAutoInvest': return applySetAutoInvest(match, f, c);
     case 'setAuto': return applySetAuto(f, c);
-    case 'setAutoResearch': return applySetAutoResearch(f, c);
+    case 'setAutoResearch': return applySetAutoResearch(match, f, c);
     case 'setAutoEngineering': return applySetAutoEngineering(f, c);
     case 'setAutoCommand': return applySetAutoCommand(f, c);
     case 'setRaidGroups': return applySetRaidGroups(f, c);
