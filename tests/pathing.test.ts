@@ -126,6 +126,29 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     u.hp = 0;
   });
 
+  it('a gun that has stood at its post for a minute keeps its next order (6.1 soak: an AA gun stood eight minutes)', () => {
+    // An open straight: one leg to the post, one leg on from it.
+    const nav = world.nav(false, 25);
+    let at: V2 | null = null;
+    for (let z = 200; z < t.depth - 200 && !at; z += 40) for (let x = 200; x < t.width - 200 && !at; x += 40) {
+      let open = true;
+      for (let k = 0; k <= 80 && open; k += 2) open = nav.walkableXZ(x + k, z) && t.slopeAt(x + k, z) < 6 && t.groundAt(x + k, z) === Ground.Open && t.buildingH(x + k, z) === 0;
+      if (open) at = { x, z };
+    }
+    expect(at).not.toBeNull();
+    const u = world.spawnUnit(0, 'mortar', at!);
+    walk(u, { x: at!.x + 12, z: at!.z }, 40);
+    expect(u.path.length).toBe(0);
+    for (let i = 0; i < 60 * world.tickHz; i++) { world.tick++; updateMovement(world, u); }
+    // (walked out of a stuck spot lately: the watchdog has only the order left to drop)
+    u.unstuckAt = world.time;
+    const goal = { x: at!.x + 72, z: at!.z };
+    moveTo(world, u, goal, true);
+    for (let i = 0; i < 90 * world.tickHz; i++) { world.tick++; updateMovement(world, u); expect(u.pathFailed).toBe(false); }
+    expect(dist(u.pos, goal)).toBeLessThan(6);
+    u.hp = 0;
+  });
+
   it('turns round at a detour corner without drifting back into the wall (seed 7, 3118,2020)', () => {
     // The state the 2.2 soak caught: a detour corner north of the unit, then a leg south that
     // clips the corner of the house east of it by a few decimetres.
