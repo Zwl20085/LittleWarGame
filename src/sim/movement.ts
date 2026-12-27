@@ -517,6 +517,9 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
     const walk = deckWalk(world, u, nav.walkFn);
     let pts = ter.detour(u.pos, wp, DETOUR_NEAR_M, walk);
     if (!progressOf(pts)) pts = ter.detour(u.pos, wp, DETOUR_FAR_M, walk);
+    // A yard whose only way out is a gap too narrow for that clearance: neither a detour nor a closed yard (pocketExit), so squads
+    // stood in it for minutes (6.0 soak, seed 11). The waypoint is not close (those are skipped below): go out through the gap.
+    if (d >= WAYPOINT_SKIP_M && !progressOf(pts)) pts = ter.detour(u.pos, wp, DETOUR_FAR_M, walk, true);
     const progress = progressOf(pts);
     u.detours++;
     const exit = progress ? null : pocketExit(ter, u.pos, nav.walkFn);
