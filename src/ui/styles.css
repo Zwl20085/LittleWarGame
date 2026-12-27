@@ -578,6 +578,7 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .grp-row { grid-template-columns: 1fr auto; }
 .hq-toggles { gap: 4px; }
 .hq-toggles .btn { flex: 1 1 0; min-width: 0; margin: 0; }
+.air-hq { display: flex; flex-direction: column; gap: 4px; }
 /* A short screen: the HQ card gives way (and scrolls) so that the group list keeps room for the open group and some rows. */
 @media (max-height: 820px) {
   .left > .hq-card { flex: 0 1 auto; min-height: calc(150px * var(--ui)); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }

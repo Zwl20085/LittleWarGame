@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
+import { buyPlane, planesOf, sendPlane } from '../src/sim/air';
+import { strikeTarget } from '../src/sim/airPlan';
+import { AIR } from '../src/sim/airTable';
 import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
 import { launch, placeOf, setTask } from '../src/sim/naval/navalExec';
 import { approach, seaLink } from '../src/sim/naval/seaLink';
@@ -202,4 +205,33 @@ describe('supply by sea', () => {
     for (const id of aboard) expect(dist(w.unitAlive(id)!.pos, harbourOf(w, place)!.quay)).toBeLessThan(250);
     expect(w.unitAlive(aboard[0])!.rail).toBeNull();
   }, 90000);
+});
+
+describe('aircraft over the sea', () => {
+  it('see, are shot at by, and strike ships', () => {
+    const m = match();
+    alone(m);
+    const w = m.world;
+    for (const f of w.factions) f.air = { auto: false, recon: null, strike: null };
+    w.tick = (AIR.unlockS + 1) * w.tickHz;
+    for (const f of w.factions) { f.p = 5000; f.m = 5000; }
+    const at = off(m, 700);
+    const foe = put(m, 1, 'supply_ship', at);
+    setTask(w, foe, { kind: 'hold' }, true);
+    expect(buyPlane(w, w.factions[0], 'attack')).toBeNull();
+    const p = planesOf(w, 0)[0];
+    run(m, AIR.rows.attack.refitS + 3, () => p.state === 'ready');
+    w.visibleTo[0].add(foe.id);
+    expect(strikeTarget(w, w.factions[0], p)).toBe(foe);
+    const hp = foe.hp;
+    sendPlane(p, foe.pos, foe.id, true);
+    run(m, 120, () => foe.hp < hp - 1000);
+    expect(foe.hp).toBeLessThan(hp - 1000);
+    // a destroyer below shoots the next one down, or turns it into a wreck of itself
+    put(m, 1, 'destroyer', { x: at.x + 60, z: at.z });
+    const was = p.hp;
+    p.x = at.x; p.z = at.z; p.state = 'out'; p.aim = { ...at }; p.left = 100;
+    run(m, 3);
+    expect(p.hp).toBeLessThan(was - 10);
+  }, 120000);
 });

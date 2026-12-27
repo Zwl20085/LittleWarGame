@@ -1,5 +1,5 @@
 import { homeGrowM } from './capitalSize';
-import { housedIn, SHELTER } from './shelter';
+import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
 import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
@@ -119,6 +119,8 @@ function suitability(w: WeaponDef, t: Unit): number {
       return armored ? 1 : veh ? 0.8 : t.def.kind === 'crew' ? 0.5 : 0.25;
     case 'light_cannon': case 'medium_cannon': case 'heavy_cannon':
       return armored ? 1 : t.def.kind === 'crew' ? 0.85 : 0.6;
+    case 'aa_cannon':
+      return armored ? 0.15 : 1;
     case 'mortar_shell': case 'howitzer_shell':
       return veh ? 0.25 : t.setup === 'set' || t.fixed || t.fortId !== null ? 1 : 0.8;
     default:
@@ -134,7 +136,7 @@ function threatOf(t: Unit, me: Unit): number {
 }
 
 /** Pick a target with the weighted score + 20 % switch margin + 2 s hold. */
-export function selectTarget(world: World, u: Unit, objective: V2 | null): void {
+export function selectTarget(world: World, u: Unit, objective: V2 | null, anyWindow = false): void {
   const w = weaponOf(u);
   if (!w || u.routing || w.range <= 0 || u.ammo + 1e-9 < w.ammoCost) {
     u.targetId = null;
@@ -148,6 +150,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
   let bestScore = -1;
   let curScore = -1;
   const indirect = isIndirect(w);
+  let behind = false; // (someone in range is not before the windows of its house: shelter.ts)
   for (const t of cands) {
     // Review MEDIUM 4: riders aboard a train or riding a tank are not targeted separately (the vehicle is the target).
     if (t.hp <= 0 || t.rail?.stage === 'aboard' || t.ridingTankId != null || !world.isHostile(u.owner, t.owner)) continue;
@@ -155,6 +158,10 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     if (suit <= 0) continue;
     const d = dist(u.pos, t.pos);
     if (d > radius || d < w.minRange) continue;
+    if (!anyWindow && !atWindows(world, u, t.pos)) {
+      behind = true;
+      continue;
+    }
     const objRel = objective ? Math.max(0, 1 - dist(t.pos, objective) / 300) : 0.5;
     const convoyBonus = isSupplyTruck(t.def) ? 0.15 : 0;
     let score = convoyBonus + 0.3 * threatOf(t, u) + 0.25 * suit + 0.2 * objRel + 0.15 * (1 - d / radius) + (t.id === u.targetId ? 0.1 : 0);
@@ -195,7 +202,8 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     if (best.id !== u.targetId) u.targetSince = world.time;
     u.targetId = best.id;
     u.targetScore = bestScore;
-  } else {
+  } else if (behind) selectTarget(world, u, objective, true);
+  else {
     // Nothing on land: a ship within reach (naval/navalFire.ts).
     u.targetId = world.ships.length > 0 ? shipInRange(world, u, w)?.id ?? null : null;
   }
@@ -364,6 +372,7 @@ function muzzlePos(u: Unit): V3 {
 
 /** Fire one event; ammo and the muzzle effect are only spent when a round actually leaves. */
 function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
+  faceWindow(world, u, t.pos);
   const m = muzzlePos(u);
   if (w.fireMode === 'hitscan') fireHitscan(world, u, w, t, m);
   else if (w.fireMode === 'direct_projectile') fireDirect(world, u, w, t, m);

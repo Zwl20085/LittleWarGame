@@ -87,18 +87,34 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     u.hp = 0;
   });
 
-  it('walks out of a yard whose only way out is a narrow gap (seed 7 town, 943,1214)', () => {
-    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak, then at 2643,1763;
-    // on the 6.1 map this yard is alike: 296 m in 60 s, 1 m without the tight detour).
-    const at = { x: 943.5, z: 1214.5 };
-    expect(t.buildingH(at.x, at.z)).toBe(0);
-    const goal = { x: 763.5, z: 864.5 };
-    expect(t.detour(at, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
-    const u = world.spawnUnit(0, 'infantry', at);
-    u.pos.x = at.x;
-    u.pos.z = at.z;
+  it('walks out of a yard whose only way out is a narrow gap', () => {
+    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak, a
+    // town yard of the seed 7 map; built here by hand, since the towns of 6.1 have none).
+    const c = t.bcell;
+    const clear = (x: number, z: number): boolean => {
+      for (let dz = -30; dz <= 30; dz += c) for (let dx = -30; dx <= 30; dx += c) if (!t.inBounds(x + dx, z + dz) || t.buildingH(x + dx, z + dz) > 0 || t.groundAt(x + dx, z + dz) !== Ground.Open || t.slopeAt(x + dx, z + dz) > 8) return false;
+      return true;
+    };
+    let at: V2 | null = null;
+    for (let z = 200; z < t.depth - 200 && !at; z += 20) for (let x = 200; x < t.width - 200 && !at; x += 20) if (clear(x, z)) at = { x, z };
+    expect(at).not.toBeNull();
+    const ci = Math.round(at!.x / c);
+    const cj = Math.round(at!.z / c);
+    for (let dj = -10; dj <= 10; dj++) {
+      for (let di = -10; di <= 10; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) < 2 || (di === 0 && dj > 0)) continue; // (the yard, and a gap of one cell to the south)
+        t.bldH[(cj + dj) * t.bnx + ci + di] = 8;
+      }
+    }
+    world.onTerrainChanged!({ x: at!.x - 24, z: at!.z - 24 }, { x: at!.x + 24, z: at!.z + 24 });
+    at = { x: at!.x, z: at!.z - c }; // (at the wall toward its goal: no place in the yard is nearer to it)
+    const goal = { x: at.x, z: at.z - 150 };
+    expect(t.detour(at!, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
+    const u = world.spawnUnit(0, 'infantry', at!);
+    u.pos.x = at!.x;
+    u.pos.z = at!.z;
     walk(u, goal, 60);
-    expect(dist(u.pos, at)).toBeGreaterThan(25);
+    expect(dist(u.pos, at!)).toBeGreaterThan(25);
     u.hp = 0;
   });
 

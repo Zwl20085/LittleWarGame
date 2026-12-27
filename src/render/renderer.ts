@@ -44,6 +44,7 @@ import { StructureViews, type StructureRecord } from './structures';
 import { registerEconModels } from './econModels';
 import { registerWorksModels } from './worksModels';
 import { structureKind } from './structureKinds';
+import { PlaneView } from './planes';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
 import { FrontPainter } from './frontPainter';
@@ -129,6 +130,7 @@ export class GameRenderer {
   /** The ships and the guns of the ports (ships/shipViews.ts). */
   readonly ships: ShipViews;
   private readonly railField: RailField;
+  private readonly planes: PlaneView;
   private readonly fieldWorks: FieldWorks;
   /** Pillboxes / bunkers (instanced; works agent). */
   private readonly structureViews: StructureViews;
@@ -387,6 +389,11 @@ export class GameRenderer {
     if (this.terrainView.snow?.winter) this.terrainView.vegetation?.setSnowAt((x, z) => this.terrainView.snowAt(x, z));
     this.railField.onSteam = (x, y, z) => this.effects.chimneySmoke(x, y, z);
     this.scene.add(this.railField.group);
+    // 6.1 aircraft (planes.ts).
+    this.planes = new PlaneView((owner) => w.factions[owner]?.color ?? '#888888');
+    this.planes.groundY = (x, z) => w.terrain.heightAt(x, z);
+    this.planes.onSmoke = (x, y, z) => this.effects.chimneySmoke(x, y, z);
+    this.scene.add(this.planes.group);
     this.cityRings = buildCityMarkers(this.scene, w);
     this.freezeStatic();
   }
@@ -576,6 +583,7 @@ export class GameRenderer {
     this.syncObjectives();
     this.syncForts(dt);
     this.railField.update(alpha, dt);
+    this.planes.update(w.planes, w.bombs, w.time + (alpha - 1) * w.dt, alpha, dt);
     this.front.paint(this.match.frontView ?? this.match.front, this.layers.front);
     const l = this.layers;
     this.selOverlays.draw(realDt, { fronts: l.fronts, supply: l.supply, ranges: l.ranges, selected: this.units.selected, playerId: this.playerId, spectator: this.spectator }, this.routeInk);
@@ -795,6 +803,7 @@ export class GameRenderer {
     this.structureViews.dispose();
     this.bridgeCollapse.dispose();
     this.railField.dispose();
+    this.planes.dispose();
     this.extraViews.dispose();
     this.objectiveMarkers.dispose();
     this.routeInk.dispose();

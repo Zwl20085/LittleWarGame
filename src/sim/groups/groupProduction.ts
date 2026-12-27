@@ -25,7 +25,7 @@ import { raidersBuilt, raidersOf } from './raiders';
  * THE WEIGHTS shape the army: weight / default weight (rules.json production_unit_weights) multiplies the number of the type
  * for each group, so raising a weight never lowers the number and the default changes nothing. The HQs' weights (personality,
  * doctrine, the enemy's tanks) and the presets stay within `bounds`, so that a group stays a group; the player's own are his. Trucks:
- * never below what the convoys need. His caps and pauses hold as limits, for trucks too.
+ * never below what the convoys need. Anti-aircraft guns belong to the army from the first enemy aircraft the side has seen (Faction.airMet). His caps and pauses hold as limits, for trucks too.
  */
 export const PRODUCTION6 = {
   /** Infantry groups for each armour group, armour groups for each battery. */
@@ -36,7 +36,7 @@ export const PRODUCTION6 = {
   /** A type not unlocked yet is part of the army from this long before its unlock (s). */
   aheadS: 240,
   /** Weight / default weight of the HQs and the presets, least and most (cityai.ts). */
-  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 1.5], howitzer: [0.5, 1.5], at_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
+  bounds: { infantry: [0.75, 1.25], mg: [0.5, 1.5], mortar: [0.5, 1.5], howitzer: [0.5, 1.5], at_gun: [0.5, 2], aa_gun: [0.5, 2], engineer: [0.5, 2], light_tank: [0.5, 1.7], medium_tank: [0.5, 1.7], heavy_tank: [0.5, 1.7], supply_truck: [1, 1] } as Readonly<Record<string, readonly [number, number]>>,
   /** The convoys' need of trucks is taken as its mean over this time (s): one fight does not buy a park. */
   truckMeanS: 60,
 };
@@ -156,7 +156,7 @@ export function standing(world: World, f: Faction): Map<string, number> {
  */
 export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, number> = standing(world, f)): Map<string, number> {
   const data = world.data;
-  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS;
+  const may = (d: UnitDef): boolean => d.producible && !f.paused[d.id] && world.time >= d.unlockSeconds - PRODUCTION6.aheadS && (d.id !== 'aa_gun' || !!f.airMet);
   const cap = (id: string): number => f.caps[id] ?? Infinity;
   const mul = (id: string): number => weightMul(world, id, f.weights[id] ?? 0);
   let room = populationCap(world, f);

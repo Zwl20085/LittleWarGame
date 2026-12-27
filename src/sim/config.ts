@@ -79,7 +79,7 @@ export const FRONTLINE = {
   radiusCity: 180,
   radiusPoint: 60,
   weights: {
-    infantry: 1, recon: 0.6, mg: 0.8, at_gun: 0.5, light_tank: 1.2, medium_tank: 1.6,
+    infantry: 1, recon: 0.6, mg: 0.8, at_gun: 0.5, aa_gun: 0.5, light_tank: 1.2, medium_tank: 1.6,
     heavy_tank: 2.0, engineer: 0.7, motor_inf: 1, supply_truck: 0.2, mortar: 0, howitzer: 0,
   } as Record<string, number>,
   cityWeight: 2.5,

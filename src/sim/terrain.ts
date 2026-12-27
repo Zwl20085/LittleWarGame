@@ -5,6 +5,7 @@ import { SEA } from './naval/coast';
 import { reliefAt } from './relief';
 import { CAPITAL_TOWN, clearOfRoads, roadsRound, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
+import { rectsClear } from './countrysideField';
 import { ValueNoise } from './noise';
 import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
 import { Rng } from './rng';
@@ -21,6 +22,13 @@ export const enum Ground {
   /** Shallow ford: passable, slow (as mud). */
   Ford = 6,
 }
+
+/** 6.1 from house front to house front across a street of a town or city: a column passes and a tank turns in it (12 m before). */
+const TOWN_STREET_M = 36;
+/** Left open at each corner of a block (m). */
+const TOWN_CORNER_M = 7;
+/** Between a terrace and what is not of it (m). */
+const TOWN_YARD_M = 5;
 
 export type BuildingKind = 'house' | 'barn' | 'block' | 'tower' | 'church' | 'factory';
 
@@ -89,6 +97,8 @@ export class Terrain {
   bnx = 0;
   bnz = 0;
   bldH: Uint8Array = new Uint8Array(0);
+  /** The street grids of the towns and cities (layoutSettlement): a crossing of two streets at (x, z), blocks of `block` m, streets of `street` m between them, one way of them along `ang`. */
+  readonly streetGrids: Array<{ readonly x: number; readonly z: number; readonly ang: number; readonly block: number; readonly street: number }> = [];
 
   constructor(readonly def: MapDef) {
     this.nx = Math.floor(def.width / this.cell) + 1;
@@ -672,6 +682,12 @@ export class Terrain {
       for (const b of placed) if (Math.hypot(b.x - x, b.z - z) < rr + Math.max(b.w, b.d) * 0.55) return false;
       return true;
     };
+    /** Dry level ground, and a passage to every house that stands already (those of one terrace are put down together). */
+    const standsWell = (b: Building): boolean => {
+      if (!this.inBounds(b.x, b.z) || this.slopeAt(b.x, b.z) > 14) return false;
+      const g = this.groundAt(b.x, b.z);
+      return g !== Ground.Road && g !== Ground.Water && g !== Ground.Ford && placed.every((o) => rectsClear(o, b, TOWN_YARD_M));
+    };
     const add = (b: Building): void => {
       placed.push(b);
       this.buildings.push(b);
@@ -698,7 +714,8 @@ export class Terrain {
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const block = kind === 'town' ? 46 : 52;
-    const street = 12;
+    const street = TOWN_STREET_M;
+    this.streetGrids.push({ x: t.x, z: t.z, ang, block, street });
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });
     const big = kind === 'city';
     // Landmarks first: church on the square; towers near the centre of cities.
@@ -725,35 +742,45 @@ export class Terrain {
     }
     const half = t.r;
     const cell = block + street;
-    for (let gu = -half; gu <= half; gu += cell) {
-      for (let gv = -half; gv <= half; gv += cell) {
-        // Terraced houses around the block perimeter.
-        const per = Math.max(3, Math.floor(block / 9));
+    // (the middle of the place is a crossing of two streets)
+    const rows = Math.ceil(half / cell);
+    for (let i = -rows; i < rows; i++) {
+      for (let j = -rows; j < rows; j++) {
+        const gu = (i + 0.5) * cell;
+        const gv = (j + 0.5) * cell;
+        // One terrace along each side of the block, its fronts on the street. The corners stay open: that is the way into the yard behind them.
         for (let side = 0; side < 4; side++) {
-          for (let k = 0; k < per; k++) {
-            if (placed.length >= t.buildings) return;
-            const along = -block / 2 + (k + 0.5) * (block / per);
-            const inset = block / 2 - 5;
-            const [u, v, rotOff] = side === 0 ? [gu + along, gv - inset, 0] : side === 1 ? [gu + inset, gv + along, Math.PI / 2] : side === 2 ? [gu - along, gv + inset, Math.PI] : [gu - inset, gv - along, -Math.PI / 2];
-            const dc = Math.hypot(u, v);
-            // Density falls off toward the edge (suburbs), keep a round silhouette.
-            if (dc > half * (0.85 + rng.next() * 0.2)) continue;
-            if (rng.chance(dc / half * 0.45)) continue;
+          const turn = [0, Math.PI / 2, Math.PI, -Math.PI / 2][side];
+          const cs = Math.cos(turn);
+          const sn = Math.sin(turn);
+          // Density falls off toward the edge (suburbs), keep a round silhouette.
+          const mid = Math.hypot(gu + sn * (block / 2), gv - cs * (block / 2)) / half;
+          if (mid > 1 || rng.chance(mid * 0.12)) continue;
+          const core = mid < 0.45;
+          const works = !core && big && rng.chance(0.15);
+          const deep = works ? 15 : rng.range(8, 11);
+          const free = block - 2 * TOWN_CORNER_M;
+          const n = works ? 1 : Math.floor(free / 9);
+          const w = works ? 20 : free / n - 0.7;
+          const run: Building[] = [];
+          for (let k = 0; k < n; k++) {
+            if (placed.length + run.length >= t.buildings) break;
+            if (!works && rng.chance(mid * 0.16)) continue; // (a garden, a gap)
+            const along = -free / 2 + (k + 0.5) * (free / n);
+            const out = -(block / 2 - deep / 2);
+            const u = gu + along * cs - out * sn;
+            const v = gv + along * sn + out * cs;
             const p = toWorld(u, v);
-            const w = block / per - 0.8;
-            const d = rng.range(8, 11);
-            if (!fits(p.x, p.z, Math.min(w, d), Math.min(w, d))) continue;
-            const core = dc < half * 0.4;
-            const isFactory = !core && big && rng.chance(0.05);
             const b: Building = {
-              x: p.x, z: p.z, w: isFactory ? w * 2 : w, d: isFactory ? d * 1.6 : d,
-              h: isFactory ? rng.range(9, 13) : core ? rng.range(big ? 11 : 8, big ? 18 : 12) : rng.range(5.5, 9),
+              x: p.x, z: p.z, w, d: deep,
+              h: works ? rng.range(9, 13) : core ? rng.range(big ? 11 : 8, big ? 18 : 12) : rng.range(5.5, 9),
               // 2.1: the footprint / draw convention is lx = dx cos(rot) − dz sin(rot), so the long side lies along the
-              // street axis (cos ang, sin ang) only with rot = −(ang + rotOff); +ang turned every house by 2·ang.
-              rot: -(ang + rotOff), kind: isFactory ? 'factory' : core && big ? 'block' : 'house',
+              // street axis (cos ang, sin ang) only with rot = −(ang + turn); +ang turned every house by 2·ang.
+              rot: -(ang + turn), kind: works ? 'factory' : core && big ? 'block' : 'house',
             };
-            if (offRoad(b)) add(b);
+            if (standsWell(b) && offRoad(b)) run.push(b);
           }
+          run.forEach(add);
         }
       }
     }

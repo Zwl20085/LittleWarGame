@@ -1,4 +1,5 @@
 import { NAVY_EN, NAVY_ZH } from './i18n-navy';
+import { AIR_EN, AIR_ZH } from './i18n-air';
 import { PACTS_EN, PACTS_ZH } from './i18n-pacts';
 import { GROUPS_EN, GROUPS_ZH } from './i18n-groups';
 import { COMMAND_EN, COMMAND_ZH } from './i18n-command';
@@ -174,6 +175,7 @@ const zh: Dict = {
   ...GROUPS_ZH,
   ...PACTS_ZH,
   ...NAVY_ZH,
+  ...AIR_ZH,
 };
 
 const en: Dict = {
@@ -326,6 +328,7 @@ const en: Dict = {
   ...GROUPS_EN,
   ...PACTS_EN,
   ...NAVY_EN,
+  ...AIR_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */
@@ -336,6 +339,7 @@ const unitNames: Record<string, [string, string]> = {
   engineer: ['突击工兵班', 'Assault Engineers'],
   motor_inf: ['摩托化步兵班（卡车载运）', 'Motorized Rifles (truck-borne)'],
   at_gun: ['反坦克炮（6磅式）', 'AT Gun (6-pdr type)'],
+  aa_gun: ['高射炮（40毫米博福斯式）', 'AA Gun (40 mm Bofors-type)'],
   mortar: ['81毫米迫击炮', '81 mm Mortar'],
   light_tank: ['轻型坦克（斯图亚特式）', 'Light Tank (Stuart-type)'],
   medium_tank: ['中型坦克（谢尔曼式）', 'Medium Tank (Sherman-type)'],
@@ -348,13 +352,13 @@ const unitNames: Record<string, [string, string]> = {
 };
 const unitShort: Record<string, [string, string]> = {
   infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
-  at_gun: ['反坦克', 'AT gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
+  at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
   heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
   supply_ship: ['补给船', 'Supply ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
-  coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
+  coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
   heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'],
   destroyer_gun: ['舰炮', 'naval guns'], battleship_gun: ['战列舰主炮', 'battleship guns'], coastal_gun: ['岸炮', 'coastal guns'],
   collapse: ['工事坍塌', 'collapsing strongpoint'],

@@ -1,3 +1,4 @@
+import { airSecond, airTick, newAirOrders, observePlanes } from './air';
 import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
@@ -91,7 +92,7 @@ function makeFaction(world: World, id: number, isPlayer: boolean): Faction {
     weights, startWeights: { ...weights }, caps: doctrineCaps(world, { isPlayer, doctrine }, world.data.rules.proposed_defaults.production_unit_caps), paused: {},
     command: createHighCommand(), depot: 0, econP: 0, econM: 0, econFund: { p: 0, m: 0, active: false }, econInvested: 0, orders: [], manualQueue: [], directive: initialDirective(isPlayer), zones: [], zoneSeq: 0,
     incomeP: 0, incomeM: 0, overflowWarnAt: -1e9, hqProgress: {}, lostUnits: 0, producedUnits: 0,
-    spentTotalP: 0, spentTotalM: 0, aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
+    spentTotalP: 0, spentTotalM: 0, air: newAirOrders(), aiThinkAt: id * 0.7, trucksUnderFire: [], upgrades: newUpgradeState(),
   };
 }
 
@@ -216,6 +217,7 @@ export function updateVisibility(world: World): void {
     // Owned observation points add an observer with 180 m radius.
     // 5.1: the capital watch ring and every held settlement's watch, open and fog mode (visionSettlements.ts).
     observeSettlements(world, f.id, vis);
+    observePlanes(world, f.id, vis); // 6.1 (air.ts)
     for (const o of world.objectives) {
       if (o.owner !== f.id || o.type !== 'observation') continue;
       const y = world.terrain.heightAt(o.pos.x, o.pos.z) + 6;
@@ -510,11 +512,13 @@ export function step(match: Match): void {
   for (const apply of world.deferred) apply();
   world.deferred.length = 0;
   updateProjectiles(world);
+  airTick(world); // 6.1 aircraft: flight and bombs (air.ts)
   tallyDead(world);
   seaDead(world);
   world.removeDead();
   if (world.tick % hz === 0) {
     economySecond(match);
+    airSecond(world); // 6.1: anti-aircraft fire, refitting, where the staff sends them
     railSecond(world, match.front);
     bridgeSecond(world, (p) => match.front.ownerAt(p));
     engineerSecond(world, (p) => match.front.ownerAt(p)); // 6.0 stage C: wire, pontoons, charges, breaches, the job list

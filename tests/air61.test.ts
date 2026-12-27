@@ -1,0 +1,250 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadGameData } from '../src/data';
+import { airSecond, airTick, airfield, inTheAir, observePlanes, planesOf, sendPlane, type Plane } from '../src/sim/air';
+import { hiddenPlace, strikeTarget } from '../src/sim/airPlan';
+import { AIR } from '../src/sim/airTable';
+import { targetArmy } from '../src/sim/groups/groupProduction';
+import { CommandBus, type Command, type CommandOutcome } from '../src/sim/commands';
+import { placeSeen } from '../src/sim/fireMission';
+import { shellable } from '../src/sim/observation';
+import { createMatch, type Match } from '../src/sim/sim';
+import { Ground } from '../src/sim/terrain';
+import type { Unit } from '../src/sim/types';
+import { dist, type V2 } from '../src/sim/vec';
+
+const data = loadGameData();
+let m: Match;
+let field: V2;
+
+/** An empty war (nobody but who is put there), the clock past the unlock, and an open place far from both capitals. */
+function empty(): Match {
+  const x = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 5, difficulty: 'normal', playerSlot: 0, spectate: false });
+  for (const u of x.world.aliveUnits) u.hp = 0;
+  x.world.removeDead();
+  x.world.tick = (AIR.unlockS + 1) * x.world.tickHz;
+  for (const f of x.world.factions) { f.p = 5000; f.m = 5000; f.air = { auto: false, recon: null, strike: null }; }
+  return x;
+}
+const open = (x: Match): V2 => {
+  const t = x.world.terrain;
+  const a = x.world.hqPos(0);
+  const b = x.world.hqPos(1);
+  let best: V2 | null = null;
+  let bd = Infinity;
+  for (let i = 300; i < t.width - 300; i += 40) for (let j = 300; j < t.depth - 300; j += 40) {
+    const p = { x: i, z: j };
+    if (dist(p, a) < 600 || dist(p, b) < 600) continue;
+    let ok = !t.buildings.some((q) => dist(q, p) < 60); // (a house hides who stands behind it)
+    for (let k = -2; k <= 2 && ok; k++) for (let l = -2; l <= 2 && ok; l++) ok = t.groundAt(i + k * 30, j + l * 30) === Ground.Open && Math.abs(t.heightAt(i + k * 30, j + l * 30) - t.heightAt(i, j)) < 5;
+    const d = Math.abs(dist(p, a) - dist(p, b));
+    if (ok && d < bd) { bd = d; best = p; }
+  }
+  return best!;
+};
+const cmd = (x: Match, c: Command): CommandOutcome => {
+  const bus = new CommandBus();
+  let out: CommandOutcome | null = null;
+  bus.onResult = (_e, o) => { out = o; };
+  bus.issue(x, 0, c);
+  bus.flush(x);
+  return out!;
+};
+function fly(x: Match, seconds: number, until?: () => boolean): void {
+  const w = x.world;
+  for (let i = 0; i < seconds * w.tickHz; i++) {
+    w.spatial.rebuild(w.aliveUnits);
+    airTick(w);
+    if (w.tick % 10 === 0) for (const f of [0, 1]) { w.visibleTo[f].clear(); observePlanes(w, f, w.visibleTo[f]); for (const id of always) if (w.unitAlive(id)) w.visibleTo[0].add(id); }
+    if (w.tick % w.tickHz === 0) airSecond(w);
+    w.tick++;
+    if (until?.()) return;
+  }
+}
+/** Enemies somebody on the ground sees all the time. */
+let always: number[] = [];
+const ready = (x: Match, kind: 'recon' | 'attack'): Plane => {
+  expect(cmd(x, { type: 'buyPlane', kind }).ok).toBe(true);
+  const p = planesOf(x.world, 0, kind).at(-1)!;
+  fly(x, AIR.rows[kind].refitS + 2, () => p.state === 'ready');
+  expect(p.state).toBe('ready');
+  return p;
+};
+const put = (x: Match, owner: number, id: string, at: V2, dx = 0, dz = 0): Unit => {
+  const u = x.world.spawnUnit(owner, id, { x: at.x + dx, z: at.z + dz });
+  u.ammo = 1;
+  if (u.def.setupSeconds > 0) u.setup = 'set';
+  return u;
+};
+
+describe('6.1 aircraft', () => {
+  beforeAll(() => { m = empty(); field = open(m); });
+  const fresh = (): Match => { always = []; return empty(); };
+
+  it('are bought at a price, only after the unlock and up to their number', () => {
+    const x = fresh();
+    const f = x.world.factions[0];
+    x.world.tick = 0;
+    expect(cmd(x, { type: 'buyPlane', kind: 'recon' })).toMatchObject({ ok: false, reason: 'LOCKED' });
+    x.world.tick = (AIR.unlockS + 1) * x.world.tickHz;
+    expect(cmd(x, { type: 'buyPlane', kind: 'recon' }).ok).toBe(true);
+    expect(f.m).toBeCloseTo(5000 - AIR.rows.recon.buyM, 6);
+    expect(cmd(x, { type: 'buyPlane', kind: 'recon' })).toMatchObject({ ok: false, reason: 'MAX_LEVEL' });
+    f.m = 0;
+    expect(cmd(x, { type: 'buyPlane', kind: 'attack' })).toMatchObject({ ok: false, reason: 'INSUFFICIENT_M' });
+    expect(cmd(x, { type: 'flyStrike', at: field })).toMatchObject({ ok: false, reason: 'NO_PLANE' });
+    expect(cmd(x, { type: 'flyRecon', at: { x: -5, z: 9 } })).toMatchObject({ ok: false, reason: 'OUT_OF_BOUNDS' });
+  });
+
+  it('a recon aircraft shows its side what stands under it, and the guns may fire at it, as long as it is there', () => {
+    const x = fresh();
+    const w = x.world;
+    const foe = put(x, 1, 'howitzer', field);
+    foe.setup = 'packed';
+    const p = ready(x, 'recon');
+    expect(shellable(w, 0, foe)).toBe(false);
+    expect(placeSeen(w, 0, field)).toBe(false);
+    expect(cmd(x, { type: 'flyRecon', at: field }).ok).toBe(true);
+    fly(x, 90, () => p.state === 'over');
+    expect(p.state).toBe('over');
+    fly(x, 1);
+    expect(shellable(w, 0, foe)).toBe(true);
+    expect(placeSeen(w, 0, field)).toBe(true);
+    expect(w.visibleTo[1].size).toBe(0);
+    // it circles its place, and goes home when the fuel is just enough for that
+    let far = 0;
+    fly(x, 200, () => { if (p.state === 'over') far = Math.max(far, dist(p, field)); return p.state === 'home'; });
+    expect(far).toBeLessThan(AIR.orbitM * 1.6);
+    x.world.factions[0].air.recon = null;
+    fly(x, 120, () => p.state === 'refit');
+    expect(p.state).toBe('refit');
+    expect(p.left).toBeLessThanOrEqual(AIR.rows.recon.refitS);
+    expect(dist(p, airfield(w, 0))).toBeLessThan(1);
+    expect(placeSeen(w, 0, field)).toBe(false);
+  });
+
+  it('a strike destroys what it finds at its aim, and the refit is paid', () => {
+    const x = fresh();
+    const w = x.world;
+    const guns = [put(x, 1, 'howitzer', field), put(x, 1, 'howitzer', field, 9, 4)];
+    const p = ready(x, 'attack');
+    expect(strikeTarget(w, w.factions[0], p)).toBeNull(); // (nobody has seen them yet)
+    always = guns.map((g) => g.id);
+    fly(x, 1);
+    const t = strikeTarget(w, w.factions[0], p)!;
+    expect(always).toContain(t.id);
+    sendPlane(p, t.pos, t.id, false);
+    const before = guns.reduce((n, g) => n + g.hp, 0);
+    fly(x, 100, () => p.state === 'refit' && p.paid);
+    expect(guns.reduce((n, g) => n + Math.max(0, g.hp), 0)).toBeLessThan(before * 0.6);
+    expect(w.factions[0].m).toBeCloseTo(5000 - AIR.rows.attack.buyM - AIR.rows.attack.refitM, 6);
+    expect(p.bombs).toBe(0);
+  });
+
+  it('takes its bombs home when the enemy is gone or our own men are beside him, also at the place the player named', () => {
+    const x = fresh();
+    const w = x.world;
+    const foe = put(x, 1, 'medium_tank', field);
+    const p = ready(x, 'attack');
+    sendPlane(p, field, foe.id, false); // (nobody sees him)
+    fly(x, 60, () => p.state === 'home');
+    expect(p.bombs).toBe(AIR.bombs);
+    fly(x, 200, () => p.state === 'ready');
+    always = [foe.id];
+    put(x, 0, 'infantry', field, 30, 0);
+    fly(x, 1);
+    expect(strikeTarget(w, w.factions[0], p)).toBeNull();
+    sendPlane(p, field, foe.id, false);
+    fly(x, 60, () => p.state === 'home');
+    expect(p.bombs).toBe(AIR.bombs);
+    expect(foe.hp).toBe(foe.def.maxHp);
+    fly(x, 200, () => p.state === 'ready');
+    always = [];
+    expect(cmd(x, { type: 'flyStrike', at: field }).ok).toBe(true);
+    fly(x, 80, () => p.state === 'home');
+    expect(p.bombs).toBe(AIR.bombs);
+    expect(w.log.some((l) => l.key === 'log.bombsHeld' && l.faction === 0)).toBe(true);
+    for (const u of w.aliveUnits) if (u.owner === 0) u.hp = 0;
+    fly(x, 200, () => p.state === 'ready');
+    expect(cmd(x, { type: 'flyStrike', at: field }).ok).toBe(true);
+    fly(x, 80, () => w.bombs.length > 0);
+    // (shot down now, its bombs still fall)
+    p.hp = 0;
+    fly(x, 3);
+    expect(w.planes.length).toBe(0);
+    expect(w.bombs.length).toBe(0);
+    expect(foe.hp).toBeLessThan(foe.def.maxHp);
+  });
+
+  it("the player's strike comes before the staff's: one on its way turns to it, else the next to be ready goes", () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[0];
+    const guns = [0, 1, 2, 3].map((i) => put(x, 1, 'howitzer', field, i * 15, 0));
+    const p = ready(x, 'attack');
+    f.p = f.m = 100000;
+    f.air = { auto: true, recon: null, strike: null };
+    always = guns.map((g) => g.id);
+    fly(x, 3, () => p.state === 'out');
+    expect(p.ordered).toBe(false);
+    const mine = { x: field.x + 200, z: field.z };
+    expect(cmd(x, { type: 'flyStrike', at: mine }).ok).toBe(true);
+    expect(p).toMatchObject({ state: 'out', ordered: true, aim: mine });
+    expect(cmd(x, { type: 'flyStrike', at: field }).ok).toBe(true);
+    expect(f.air.strike).toEqual(field);
+    fly(x, 60, () => p.state === 'home');
+    // (either of them: the staff has bought a second one meanwhile)
+    let went = false;
+    fly(x, 200, () => (went ||= planesOf(w, 0, 'attack').some((o) => o.state === 'out' && o.ordered && o.aim!.x === field.x)));
+    expect(went).toBe(true);
+    expect(f.air.strike).toBeNull();
+  });
+
+  it('there are anti-aircraft guns from the first enemy aircraft on, and one brings an attacker down or home hurt', () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[1];
+    expect(targetArmy(w, f).get('aa_gun')).toBeUndefined();
+    const guns = [-1, 0, 1].map((i) => put(x, 1, 'aa_gun', field, i * 30, 60));
+    for (const g of guns) g.setup = 'set';
+    const p = ready(x, 'attack');
+    cmd(x, { type: 'flyStrike', at: field });
+    fly(x, 80, () => p.state !== 'out');
+    expect(p.hp).toBeLessThan(AIR.rows.attack.hp * 0.8);
+    expect(guns[0].ammo).toBeLessThan(1);
+    expect(f.airMet).toBe(true);
+    expect(targetArmy(w, f).get('aa_gun')).toBeGreaterThan(0);
+    expect(w.factions[0].airMet).toBeFalsy();
+  });
+
+  it('is shot at from the ground, and lost for good', () => {
+    const x = fresh();
+    const w = x.world;
+    const p = ready(x, 'recon');
+    for (let i = 0; i < 6; i++) put(x, 1, 'mg', field, (i - 3) * 12, 0);
+    cmd(x, { type: 'flyRecon', at: field });
+    fly(x, 90, () => p.state === 'over');
+    const hp = p.hp;
+    fly(x, 5);
+    expect(p.hp).toBeLessThan(hp);
+    p.hp = 0.5;
+    fly(x, 40, () => w.planes.length === 0);
+    expect(w.planes.length).toBe(0);
+    expect(w.log.some((l) => l.key === 'log.planeLost' && l.faction === 0)).toBe(true);
+    expect(w.log.some((l) => l.key === 'log.planeDowned' && l.faction === 1)).toBe(true);
+  });
+
+  it('the staff buys, looks where the most is hidden and strikes by itself; off, it does nothing', () => {
+    const x = fresh();
+    const w = x.world;
+    const f = w.factions[0];
+    for (let i = 0; i < 4; i++) put(x, 1, 'howitzer', field, i * 15, 0);
+    put(x, 1, 'infantry', field, 0, 500);
+    fly(x, 5);
+    expect(planesOf(w, 0).length).toBe(0);
+    expect(dist(hiddenPlace(w, f)!, field)).toBeLessThan(60);
+    f.air = { auto: true, recon: null, strike: null };
+    const kinds = new Set<string>();
+    fly(x, 200, () => { for (const p of w.planes) if (inTheAir(p)) kinds.add(p.kind); return kinds.size === 2; });
+    expect([...kinds].sort()).toEqual(['attack', 'recon']);
+  });
+});

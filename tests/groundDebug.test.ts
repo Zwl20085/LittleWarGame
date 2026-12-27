@@ -25,10 +25,10 @@ import type { SnowVariant } from '../src/render/ground/groundSnowShader';
  */
 
 const PROGRAMS: readonly { name: string; winter: boolean; variant: SnowVariant; hash: string }[] = [
-  { name: 'summer', winter: false, variant: 'full', hash: '6776460bb176ffd7a3aaf92aadeeea47fd24ce0e6c6eb2bff10afe335064b043' },
-  { name: 'winter-far', winter: true, variant: 'far', hash: '8292c5f36d6567bc17a86ff14cb342fc9a559008418368219a3a496208ca1346' },
-  { name: 'winter-lite', winter: true, variant: 'lite', hash: '107c5164ebc4424252cf39bdc16155bfddfed6715775f3ef535ae6afca6dc762' },
-  { name: 'winter-full', winter: true, variant: 'full', hash: '4ccad7553b81cc4be378947987173b760673424bf35314eb88e66b8ea7778366' },
+  { name: 'summer', winter: false, variant: 'full', hash: '4bd0c97ea0add976525576e27fe9a1c245873c6073118dc39c43f87ce826554e' },
+  { name: 'winter-far', winter: true, variant: 'far', hash: '2fdafdbe43f44f72da99aaa78ed3439d0640ac77dce20ec10224f79d5e0a2efb' },
+  { name: 'winter-lite', winter: true, variant: 'lite', hash: '0f7153b73ecefefec4a233ce3df1028ce2769f931341d76fb9c72ddbdc425632' },
+  { name: 'winter-full', winter: true, variant: 'full', hash: 'ce7e95ee262f61bfe60a58bf9e67df501682612c97ea06ec564d038e03bc1535' },
 ];
 
 function make(winter: boolean, variant: SnowVariant) {
@@ -214,8 +214,8 @@ describe('ground debug flags', () => {
 const lambertHashes: Record<string, string> = {};
 /** sha256 of the default (Lambert) ground programs: vertex, fragment and cache key. */
 const LAMBERT_HASHES: Record<string, string> = {
-  summer: '24071222d3ba5d73ee815669a4a093ab99853cd62950f2d18aaf9f5f371d3b21',
-  'winter-far': 'b29a2bc42f00fe63ae2b136452f407e25f2fae84185e24abf1f95c223a0f99a5',
-  'winter-lite': 'd6cc447f927d38a0cdce0aec090b40dc77ffdee9dcaab206183616b3f30f33e2',
-  'winter-full': '69d551ff7fbc8888a68d179023cf66ad5900de9676020a7b89135edaacb64d0a',
+  summer: '4a5c30e3f389aa385eeff790068788385bf3ac23d8b6a0a5cceb40f87ed65b57',
+  'winter-far': '8586c35517795f4d70899539adade653b69d4aa99a2965da7944d16eade18fd3',
+  'winter-lite': 'adde0d670c6f3299ba6f59c41f09322851845f231d7cd4519d61e5ce190ccb2d',
+  'winter-full': '3de879326091062093d4813caa0c84ada1d49c933b888dde207f66d69a3fc353',
 };

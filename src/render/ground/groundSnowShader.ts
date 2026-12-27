@@ -1,5 +1,6 @@
 import { FAR_BODY } from './groundShader';
 import { LAYER as L } from './groundShaderLib';
+import { STREET_SCALE } from '../townPlan';
 
 /**
  * Winter pass of the 5.0 ground shader. Compiled in only when the page's season is winter
@@ -151,7 +152,7 @@ if (!farG && vTown.z > 0.5) {
   vec2 sQ = abs(fract(vTown.xy / vTown.z + 0.5) - 0.5) * vTown.z;
   float sD = min(sQ.x, sQ.y);
   sLines = (exp(-(sD - 0.9) * (sD - 0.9) / 0.06) + exp(-(sD - 2.3) * (sD - 2.3) / 0.06)) * (0.5 + 0.5 * sNf2) * (1.0 - smoothstep(0.25, 0.6, sM));
-  sJunc = (1.0 - smoothstep(3.0, 8.0, max(sQ.x, sQ.y))) * smoothstep(-10.0, 0.0, vTown.w);
+  sJunc = (1.0 - smoothstep(3.0, 8.0, max(sQ.x, sQ.y) * ${STREET_SCALE.toFixed(2)})) * smoothstep(-10.0, 0.0, vTown.w);
 }
 vec3 sCol = SNOW_ALB * (0.84 + 0.2 * sTone);
 float sGrain = 0.0;

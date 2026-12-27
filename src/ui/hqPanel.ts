@@ -10,6 +10,7 @@ import type { Directive, DirectiveKind, Faction } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
+import { airRow, airSig } from './airPanel';
 import { fmtTime, h, PressGuard } from './dom';
 import { t } from './i18n';
 import { localizeParams, logPosition, objectiveLabel } from './labels';
@@ -200,7 +201,7 @@ export class HqPanel {
         class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('auto.cmdTip', { min: Math.round(autoResumeS(w) / 60) }),
         onclick: () => this.ctx.issue({ type: 'setAutoCommand', on: !on }),
       }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
-      status ? h('span', { class: 'small' }, status) : null, this.raidRow(w, f), this.fleetRow(w, f));
+      status ? h('span', { class: 'small' }, status) : null, this.raidRow(w, f), this.fleetRow(w, f), airRow(w, f, this.ctx));
   }
 
   /** The raiding groups: automatic (the number there is), or the player's number by the stepper; the name in the middle hands it back. */
@@ -258,7 +259,7 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.active, eta, come?.units]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.active, eta, come?.units, airSig(w, f, this.ctx)]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
