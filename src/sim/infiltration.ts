@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { throughLine } from './groups/rearAnswer';
 import type { InfiltrationRules } from '../data/infiltrationRules';
 import { isCombatant } from './formulas';
@@ -47,7 +48,6 @@ export const copyReports = (f: Faction, list: ReturnType<typeof infiltrationRepo
 /** Current infiltration reports of faction `f` (read-only view for labs, tests and the UI layer). */
 export const infiltrationReports = (f: Faction): readonly { id: number; pos: V2; value: number; ids: readonly number[]; crossed: boolean; noted: boolean; firstAt: number }[] => bookOf(f).list;
 
-const valueOf = (u: Unit): number => (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
 
 /** Enemy kinds that count as infiltrators: fighting units (no trucks, commanders, fixed works). */
 const infiltratorKind = (u: Unit): boolean =>
@@ -254,7 +254,7 @@ function clusters(r: InfiltrationRules, units: readonly Unit[]): Cluster[] {
   const out: Cluster[] = [];
   for (const u of units) {
     const c = out.find((k) => dist(k.seed, u.pos) < r.report_cluster_m);
-    const v = valueOf(u);
+    const v = unitValue(u);
     if (c) {
       c.sx += u.pos.x * v;
       c.sz += u.pos.z * v;

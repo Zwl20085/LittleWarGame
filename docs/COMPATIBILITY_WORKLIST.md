@@ -27,13 +27,6 @@
 经济上，被切断（`capital_cut_off.share`）、15 分钟后没有城镇（`sim.ts:293`，乘 0.65，写死的时间）、大势已去（`capitalDefence.ts:112` `ringSupported`，影响经济区产出）三套惩罚分别作用在库存、基础收入、经济区收入上，条件各算各的，可能同时生效。
 **改法**：一个模块一次算清首都状态，其他人只读；三套惩罚合成一套（会改平衡，放平衡轮）。
 
-### B2 “值多少”有四种算法（已证实，中）
-`strength.ts` 按血量折算、指挥官算零、固定武器另有基数。自己另写公式的有：`infiltration.ts:47`、`production.ts:473`、`tacticsFallback.ts:39`、`proposeSurvive.ts:127`（按血量，但没有后两条规则）；
-`forcePlanInput.ts:234`、`:306`、`:461`、`raceInput.ts:70`、`tacticsSense.ts:88`、`terrainai.ts:94`（全价，不看血量）。
-另有 `armyWorth.ts` `whole`、`combat.ts:262`。
-最值得先看的是单位后撤的判断 `tacticsFallback.ts:45` `losing`：己方按血量折算，敌方按全价（`tacticsSense.ts:88`），受伤的部队会把自己看得比实际更弱。
-**改法**：`strength.ts` 提供“现值”和“满编价”两个函数，别处不再写 `costP + costM`。战力计划用全价可能是有意的，改之前先确认。
-
 ### B3 “谁的地”有三套几何（已证实，待定，中）
 控制区 `frontline.ts:45`（按兵力影响）、最近的城镇 `pactGround.ts:6`（结盟用）、与敌方城镇的中分线 `infiltration.ts:199`（渗透报告用）。同一点可能三个答案。另有四个互不相干的函数都叫 `groundOf`（`pactGround.ts`、`standPoint.ts`、`forcePlan.ts`、`forcePlanInput.ts`）。
 结盟和渗透要的是稳定的边界，未必适合换成控制区。**先定**哪些该合并，至少把名字分开。
@@ -69,9 +62,6 @@
 
 ### B10 同一个数抄了几份（已证实，小）
 “4 个单位才算一股”：`forcePlanInput.ts:82`、`forcePlan.ts:107`、`homeguard.ts` 各一份。“首都城区 220 m”：`homeguard.ts` 和 `rules.json` 的 `siege_blocks_production_radius_m`。**改法**：各留一份，其余引用。
-
-### B11 新兵种会被默认当成步兵（已证实，小）
-`groups/battleGroups.ts:78` `kindOf` 把不认识的作战单位都归为步兵群；`production.ts:39` `slotsFor` 在一个生产点都没有时也返回 1。**做海战和火箭炮之前**改成：没登记的类型直接报错。
 
 ### B12 包围圈里的补给（待查，来自海战线程）
 卡车选装货点 `convoy.ts:120` `bestStock` 不检查是否在同一块己方地面（`sameGround`），包围圈里的卡车可能选中圈外的首都；`missionPoint`、`outsideHome` 也总把首都当后方。后面的派车检查可能已经拦住，要跑一个包围场景确认。

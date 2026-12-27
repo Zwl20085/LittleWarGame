@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { bridgesBlockMovement, ledger } from '../src/sim/bridgeLedger';
 import { cutCrossing, restoreCrossing } from '../src/sim/bridgeCut';
+import { noteBuildingHit, razedOf } from '../src/sim/buildings';
 import { groupsHash } from '../src/sim/groups/battleGroups';
 import { commandWait } from '../src/sim/groups/command6';
 import { judgeForce } from '../src/sim/groups/forcePlanInput';
@@ -30,9 +31,10 @@ function hash(m: Match): string {
   return h.toString(16);
 }
 
-/** Bridges fall and are mended, and a pontoon is laid and taken away, while the war goes on. */
+/** Bridges fall and are mended, a pontoon is laid and taken away, and houses come down, while the war goes on. */
 function works(m: Match, second: number): void {
   const w = m.world;
+  if (second === 8 || second === 20) for (let k = second; k < second + 12; k++) { const b = w.terrain.buildings[k]; noteBuildingHit(w, { x: b.x, y: 1, z: b.z }, 1e6); }
   const roads = ledger(w).sites.filter((s) => s.kind === 'road');
   if (roads.length === 0 || !bridgesBlockMovement(w)) return;
   const s = roads[0];
@@ -56,7 +58,9 @@ describe('the staff', () => {
     // (the ground of the copy is that of the war, cell by cell)
     const [t, g] = [there.world.terrain, desk.copy.world.terrain];
     expect(ledger(there.world).sites.some((x) => x.kind === 'road')).toBe(true);
-    for (const k of ['ground', 'heights', 'waterSurface'] as const) expect(Buffer.compare(Buffer.from(g[k].buffer), Buffer.from(t[k].buffer)), k).toBe(0);
+    expect(razedOf(t).size).toBeGreaterThan(12);
+    expect([...razedOf(g)]).toEqual([...razedOf(t)]);
+    for (const k of ['ground', 'heights', 'waterSurface', 'bldH'] as const) expect(Buffer.compare(Buffer.from(g[k].buffer), Buffer.from(t[k].buffer)), k).toBe(0);
     expect(g.bridges).toEqual(t.bridges);
   });
 

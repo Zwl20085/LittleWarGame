@@ -12,7 +12,7 @@ import { dist, type V2 } from '../src/sim/vec';
  */
 const data = loadGameData();
 const world = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: data.rules.proposed_defaults.army_scale ?? 10 }).world;
-const OPEN: V2 = { x: 1420, z: 1260 };
+const OPEN: V2 = { x: 800, z: 2000 }; // (level open ground of this map)
 for (const o of world.aliveUnits) if (dist(o.pos, OPEN) < 300) o.hp = 0;
 world.removeDead();
 const nav = world.nav(false, 35);

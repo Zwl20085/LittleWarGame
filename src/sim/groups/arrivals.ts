@@ -1,8 +1,8 @@
 import type { Faction, Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { groupOf, groupsOf, GROUPS, groupFor } from './battleGroups';
-import type { BattleGroup, GroupKind } from './contracts';
+import { groupFor, groupOf, groupsOf, kindOfSlot, slotOfType } from './battleGroups';
+import type { BattleGroup } from './contracts';
 
 /**
  * 6.0 NEW UNITS AND THEIR BATTLE GROUP (docs/ARCHITECTURE_6.md 3.1). The register (battleGroups.thinkGroups) puts a new
@@ -11,8 +11,6 @@ import type { BattleGroup, GroupKind } from './contracts';
  *   mates         who musters for the same group: they leave the field together and march as a body
  * It decides nothing itself and reads no Front.
  */
-const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
-const kindOfSlot = (slot: string): GroupKind => (slot === 'tank' ? 'armour' : slot === 'howitzer' ? 'artillery' : 'infantry');
 
 /** The register's rule for a new unit, asked beforehand. Null: no group has room (the unit founds a new one), or it is in no group (a truck). */
 export function groupInNeed(world: World, f: Faction, unitId: string, at: V2): BattleGroup | null {

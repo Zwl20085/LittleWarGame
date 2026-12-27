@@ -308,6 +308,10 @@ export interface Faction {
   groups?: import('./groups/battleGroups').GroupRegister;
   /** 6.0 the memory of the force plan (groups/forcePlan.ts). Plain data: it travels in the snapshot. */
   forcePlan?: import('./groups/forcePlan').PlanMemory;
+  /** 6.1 what the side has said about its aircraft (air.ts). */
+  air: import('./air').AirOrders;
+  /** It has seen an enemy aircraft (6.1): from then on its army has anti-aircraft guns. */
+  airMet?: boolean;
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;
@@ -531,7 +535,9 @@ export type FxEvent =
   /** `radius` tells the ordnance (and what works, craters and sounds see); `burst` = the blast radius against troops when it is wider (5.1 artillery splash scale): the size of flash, smoke and dust. */
   | { t: 'explosion'; pos: V3; radius: number; kind: ProjectileKind | 'he'; burst?: number }
   | { t: 'death'; pos: V3; vehicle: boolean; unitType: string }
-  | { t: 'ricochet'; pos: V3 };
+  | { t: 'ricochet'; pos: V3 }
+  /** 6.1: an anti-aircraft shell bursting in the air. */
+  | { t: 'flak'; pos: V3 };
 
 export interface LogEntry {
   readonly tick: number;

@@ -1,5 +1,6 @@
 import type { GameRenderer } from '../render/renderer';
 import type { Command, CommandBus } from '../sim/commands';
+import type { PlaneKind } from '../sim/airTable';
 import type { Match } from '../sim/sim';
 import type { BarrageForecast } from '../sim/fireMission';
 import type { FireShape } from '../sim/fireTable';
@@ -24,6 +25,8 @@ export type InputMode =
   | { kind: 'engineer'; tool: 'demolish' }
   /** 3.0: siting an economic zone (click on the map; econZones.ts). */
   | { kind: 'placeZone' }
+  /** 6.1: a place for the recon aircraft or a strike is being picked (ui/airPanel.ts). */
+  | { kind: 'air'; plane: PlaneKind }
   /** 6.0 drawn orders (ui/drawTools.ts): a defence line, an attack arrow or a barrage is being drawn on the map. */
   | { kind: 'draw'; tool: 'line' | 'arrow' | 'barrage' };
 

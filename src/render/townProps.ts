@@ -3,7 +3,7 @@ import { Ground, type Building, type Terrain } from '../sim/terrain';
 import { GeoBuilder, trs } from './instancing';
 import { isRoadside } from '../sim/roadside';
 import { orchardTrees } from './farmProps';
-import { CAPITAL_CELL, segDist, type TownGrid, CAPITAL_PAVED_M } from './townPlan';
+import { CAPITAL_CELL, segDist, STREET_SCALE, type TownGrid, CAPITAL_PAVED_M } from './townPlan';
 import type { TownTreeKind, TownTreePoint } from './vegetation/townTrees';
 
 /**
@@ -337,6 +337,9 @@ function fenceRun4x(f: Frame, x0: number, z0: number, x1: number, z1: number, y:
   }
 }
 
+/** Widths across a street, of the 12 m the furniture was set out for (townPlan.STREET_SCALE). */
+const W = 1 / STREET_SCALE;
+
 /** Street furniture, square, gardens, church yards and factory yards of one grid town. */
 function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void {
   const b = tiles.at(g.x, g.z);
@@ -355,10 +358,10 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   // Lamp posts along both kerbs of every street, staggered, clear of crossings and houses.
   for (const line of lines) {
     for (const side of [-1, 1]) {
-      const off = line + side * 4.6;
+      const off = line + side * 4.6 * W;
       const lim = Math.sqrt(Math.max(0, (g.reach - 6) ** 2 - off * off));
       for (let s = -lim + (side > 0 ? 6 : 19); s < lim; s += 26) {
-        if (nearLine(s) < 8 || onSquare(off, s, 2)) continue;
+        if (nearLine(s) < 8 * W || onSquare(off, s, 2)) continue;
         // Street along v at u = off, and the same lamp mirrored onto the street along u.
         for (const [u, v, du, dv] of [[off, s, -side, 0], [s, off, 0, -side]]) {
           if (blocked(u, v, 0.8)) continue;
@@ -371,11 +374,11 @@ function gridTown(tiles: Tiles, t: Terrain, g: TownGrid, ground: Ground3): void 
   // Parked carts on the carriageway edge.
   for (const line of lines) {
     for (const side of [-1, 1]) {
-      const off = line + side * 2.4;
+      const off = line + side * 2.4 * W;
       const lim = Math.sqrt(Math.max(0, (g.reach - 10) ** 2 - off * off));
       for (let s = -lim; s < lim; s += 34) {
         const hsh = hash(off + g.x, s + g.z, 9);
-        if (hsh > 0.16 || nearLine(s) < 10 || onSquare(off, s, 4)) continue;
+        if (hsh > 0.16 || nearLine(s) < 8 * W || onSquare(off, s, 4)) continue;
         for (const [u, v, alongU] of [[off, s, false], [s, off, true]] as const) {
           if (hash(u, v, 3) > 0.5 || blocked(u, v, 1.5)) continue;
           const yaw = alongU ? -g.ang : -g.ang - Math.PI / 2;
@@ -473,14 +476,14 @@ function gardenAt(f: Frame, bld: Building, u: number, v: number, alongU: boolean
     const mv = (v0 + v1) / 2;
     if (blocked(mu, mv, 0.4) || blocked(u1, v1, 0.2)) continue;
     const near = Math.min(...lines.map((l) => Math.abs(mu - l)), ...lines.map((l) => Math.abs(mv - l)));
-    if (near < 6.5) continue;
+    if (near < 6.5 * W) continue;
     fenceRun(f, u0, v0, u1, v1, gy, stone);
   }
   // 2.2: something growing in the garden — a fruit tree, a bush, or a vegetable plot.
   const pick = hash(bld.x, bld.z, 24);
   const [tu, tv] = P((hash(bld.x, bld.z, 25) - 0.5) * halfW, back0 + depth * (0.45 + hash(bld.x, bld.z, 26) * 0.3));
   const near = Math.min(...lines.map((l) => Math.abs(tu - l)), ...lines.map((l) => Math.abs(tv - l)));
-  if (near < 8 || blocked(tu, tv, 1.6)) return;
+  if (near < 7.5 * W || blocked(tu, tv, 1.6)) return;
   const y = gy(tu, tv);
   if (pick < 0.55) {
     const r = 1.6 + hash(bld.x, bld.z, 27) * 1.2;
@@ -553,7 +556,7 @@ function churchYard(b: GeoBuilder, t: Terrain, g: TownGrid, bld: Building, groun
   };
   const ok = (lx: number, lz: number): boolean => {
     const p = f.point(lx, 0, lz);
-    return !inBuilding(others, p.x, p.z, 0.6) && streetD(p.x, p.z) > 6.4 && t.groundAt(p.x, p.z) !== Ground.Road;
+    return !inBuilding(others, p.x, p.z, 0.6) && streetD(p.x, p.z) > 6.4 * W && t.groundAt(p.x, p.z) !== Ground.Road;
   };
   const yAt = (lx: number, lz: number): number => {
     const p = f.point(lx, 0, lz);
@@ -603,12 +606,14 @@ function factoryYard(b: GeoBuilder, g: TownGrid, bld: Building, ground: Ground3)
     const p = f.point(lx, 0, lz);
     return ground(p.x, p.z);
   };
+  let spur = false;
   for (const side of [-1, 1]) {
     const lz = side * (bld.d / 2 + 3.2);
-    // Rail spur: two rails on sleepers along the whole side, when the strip is clear.
-    let clear = true;
+    // Rail spur: two rails on sleepers along one whole side, where the strip is clear; crates on the other.
+    let clear = !spur;
     for (let x = -bld.w / 2; x <= bld.w / 2 && clear; x += 3) clear = free(x, lz, 1.2);
     if (clear) {
+      spur = true;
       const y = yAt(0, lz);
       for (const r of [-0.72, 0.72]) f.box(bld.w + 4, 0.14, 0.1, 0, y + 0.27, lz + r, C.rail);
       for (let x = -bld.w / 2 - 2; x <= bld.w / 2 + 2; x += 1.1) f.box(0.3, 0.14, 2.2, x, yAt(x, lz) + 0.12, lz, C.sleeper);

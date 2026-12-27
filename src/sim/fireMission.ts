@@ -1,6 +1,8 @@
+import { planeSees } from './air';
 import { levelNum } from './orderPriority';
 import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution } from './combat';
+import { sigmaAt } from './indirectTable';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
 import { stepFixes } from './fireCounter';
@@ -43,6 +45,7 @@ const SC_SEE: Unit[] = [];
 /** Does an own unit see the ground at `p` (its sight from where it stands, a gun crew's optics on a height included: vision.ts; a clear line)? */
 export function placeSeen(world: World, f: number, p: V2): boolean {
   if (FIRE_LAB.eyes) return true;
+  if (planeSees(world, f, p)) return true; // 6.1: a recon aircraft over it
   const y = world.terrain.heightAt(p.x, p.z) + 1;
   for (const o of world.spatial.query(p.x, p.z, TERRAIN_COMBAT.highObserverRange, SC_SEE)) {
     if (o.hp > 0 && o.owner === f && !o.routing && dist(o.pos, p) <= groundVisionR(world, o) && world.terrain.los(o.pos.x, o.y + 1.7, o.pos.z, p.x, y, p.z)) return true;
@@ -58,8 +61,8 @@ function placeSpotted(world: World, f: number, p: V2): boolean {
 }
 
 /** Scatter (m) of a gun's round `n` (0 = its first) at a place `range` away. */
-export function placeSigma(range: number, seen: boolean, spotted: boolean, n: number): number {
-  const base = DISPERSION.howitzer_shell.base + DISPERSION.howitzer_shell.perRange * range;
+export function placeSigma(range: number, seen: boolean, spotted: boolean, n: number, weapon = 'howitzer_shell'): number {
+  const base = sigmaAt(weapon, range);
   if (!seen) return base * FIRE.mapSigma;
   return base * FIRE.repeatSigma[Math.min(n, FIRE.repeatSigma.length - 1)] * (spotted ? DISPERSION.reconMul : 1);
 }

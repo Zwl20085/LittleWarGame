@@ -1,3 +1,5 @@
+import type { PlaneKind } from './airTable';
+import { applyAir } from './commands/air';
 import { applyGroupTask } from './commands/groups';
 import type { Level } from './orderPriority';
 import type { EconKind } from '../data/types';
@@ -50,6 +52,11 @@ export type Command =
   | { type: 'setAutoCommand'; on: boolean }
   /** 6.0: so many raiding groups; null: as many as the commander finds right. */
   | { type: 'setRaidGroups'; n: number | null }
+  /** 6.1 aircraft (air.ts): the staff buys and sends them (on) or only the player; buy one; the recon aircraft's place (null: the staff's choice); a strike on a place. */
+  | { type: 'setAutoAir'; on: boolean }
+  | { type: 'buyPlane'; kind: PlaneKind }
+  | { type: 'flyRecon'; at: V2 | null }
+  | { type: 'flyStrike'; at: V2 | null }
   | { type: 'setLock'; index: number; locked: boolean }
   | { type: 'resetAlloc' }
   /**
@@ -120,7 +127,8 @@ export type CommandFail =
   | 'DISABLED' | 'OWNED' | 'RESEARCH_BUSY' | 'NO_RESEARCH' | 'NO_FORCE' | 'NO_ENGINEER' | 'LINE_LONG' | 'AXIS_SHORT' | 'DRAW_OFF'
   | 'BRIDGE_NOT_HELD' | 'CHARGES_SET' | 'NO_CHARGES' | 'ENEMY_NEAR' | 'NO_RIVER' | 'RIVER_WIDE' | 'CROSSING_NEAR'
   | 'NO_GUNS' | 'OUT_OF_RANGE' | 'TOO_CLOSE' | 'NO_AMMO' | 'FIRE_OFF' | 'FIXED_GROUP'
-  | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY';
+  | 'PACT_OFF' | 'PACT_LIMIT' | 'PACT_NO_REASON' | 'PACT_NONE' | 'ALLY'
+  | 'NO_PLANE';
 
 export interface CommandEnvelope {
   readonly commandId: number;
@@ -189,6 +197,11 @@ function apply(match: Match, env: CommandEnvelope): CommandOutcome {
     case 'setAutoEngineering': return applySetAutoEngineering(f, c);
     case 'setAutoCommand': return applySetAutoCommand(f, c);
     case 'setRaidGroups': return applySetRaidGroups(f, c);
+    case 'setAutoAir':
+    case 'buyPlane':
+    case 'flyRecon':
+    case 'flyStrike':
+      return applyAir(match, f, c);
     case 'setLock': return applySetLock(f, c);
     case 'resetAlloc': return applyResetAlloc(match, f);
     case 'setDirective': return applySetDirective(match, f, c);

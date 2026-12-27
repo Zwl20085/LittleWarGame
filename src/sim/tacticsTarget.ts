@@ -1,3 +1,4 @@
+import { indirectRow } from './indirectTable';
 import type { WeaponDef } from '../data/types';
 import { coveredPenalty, SOFT_TARGET_AB } from './infantryFire';
 import { casemateBias } from './beltTactics';
@@ -70,7 +71,7 @@ function friendNear(world: World, u: Unit, t: Unit, r: number): boolean {
 /** Do our own stand too near `t` for a shell of `w`? 5.1: the distance kept grows by what the splash scale adds to the burst (data/artySplash.ts). */
 export function shellTooNear(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
   const wider = w.blastRadius * (1 - 1 / (world.data.artySplash ?? 1));
-  return friendNear(world, u, t, (w.id === 'mortar_shell' ? TACTICS.mortarSafeM : TACTICS.howitzerSafeM) + wider);
+  return friendNear(world, u, t, indirectRow(w.id).safeM + wider);
 }
 
 /** Score bias for `u` (weapon `w`) engaging `t` (combat.selectTarget hook); VETO = never. */

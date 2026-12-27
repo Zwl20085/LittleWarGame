@@ -10,9 +10,9 @@ import { screenMode, waterTier, type ScreenFeatures } from './waterTier';
 
 /** Water colours (linear-ish sRGB hex; the shader lights them). */
 export const WATER_LOOK = {
-  deep: '#465e58',
-  shallow: '#7f9479',
-  ford: '#97a083',
+  deep: '#386869',
+  shallow: '#86ab98',
+  ford: '#9da78c',
   foam: '#e4e6df',
   bank: '#3a3a26',
   /** Artistic gain on the sky reflection (the diorama's water reads lighter than a photo's). */

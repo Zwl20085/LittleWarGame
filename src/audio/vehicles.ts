@@ -1,3 +1,4 @@
+import { inTheAir } from '../sim/air';
 import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { cutoffAt, DISTANCE, hear, newHeard, type Ear, type Heard } from './distance';
@@ -11,13 +12,13 @@ import type { SoundId } from './recipes';
  * has a fixed number of loop slots (the loop budget), reassigned to the loudest sources with
  * stickiness so a slot does not hop between neighbours.
  */
-export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1 } as const;
+export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1, planes: 2 } as const;
 
 const SCAN_S = 0.1;
 const TANK_CLASS: Record<string, number> = { light_tank: 0, medium_tank: 1, heavy_tank: 2 };
 const TRUCKS = new Set(['supply_truck', 'motor_inf']);
 /** Gains of each part at full level. */
-const LEVEL = { idle: 0.32, drive: 0.42, tracks: 0.36, truck: 0.3, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
+const LEVEL = { idle: 0.32, drive: 0.42, tracks: 0.36, truck: 0.3, plane: 0.42, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
 /** Train speed (m/s) at which the chuff loop plays at its recorded rate. */
 const TRAIN_REF_MPS = 12;
 const CAT_WHISTLE = 30;
@@ -46,6 +47,7 @@ export class VehicleSounds {
   private readonly tanks: (Slot | null)[] = new Array(LOOP_BUDGET.tanks).fill(null);
   private readonly trucks: (Slot | null)[] = new Array(LOOP_BUDGET.trucks).fill(null);
   private readonly trains: (Slot | null)[] = new Array(LOOP_BUDGET.trains).fill(null);
+  private readonly planes: (Slot | null)[] = new Array(LOOP_BUDGET.planes).fill(null);
   private march: LoopVoice | null = null;
   private marchVariant = -1;
   private digging: LoopVoice | null = null;
@@ -96,6 +98,8 @@ export class VehicleSounds {
     this.assign(this.trucks, trucks, (c) => [['engTruck', 0], ['engTruck', 1 + c.variant]], (s, c) => this.driveTruck(s, c));
     // Recorded trains: each train keeps one chuff and one wheels take (index wraps per id).
     this.assign(this.trains, this.trainCandidates(w, ear, elapsed), (c) => [['trainChuff', c.variant], ['trainWheels', c.variant]], (s, c) => this.driveTrain(s, c));
+    // 6.1: the aircraft in the air, each kind with its own engine.
+    this.assign(this.planes, this.planeCandidates(w, ear), (c) => [['engPlane', c.variant]], (s, c) => this.level(s.voices, LEVEL.plane * c.gain, c.pan, 0.3, c.cutoff));
     this.updateMarch(w, ear, marchW, marchPan);
     this.updateDig(w, ear);
     this.updateWhistle(w, ear);
@@ -106,6 +110,16 @@ export class VehicleSounds {
     if (h.gain < min) return;
     const speed = u.moving ? Math.min(1, u.speedNow / Math.max(0.1, u.def.speed)) : 0;
     list.push({ id: u.id, variant, gain: h.gain, pan: h.pan, cutoff: h.cutoff, speed });
+  }
+
+  private planeCandidates(w: World, ear: Ear): Candidate[] {
+    const out: Candidate[] = [];
+    for (const p of w.planes) {
+      if (!inTheAir(p)) continue;
+      const h = hear(ear, p.x, p.z, this.heard);
+      if (h.gain >= 0.04) out.push({ id: p.id, variant: p.kind === 'recon' ? 0 : 1, gain: h.gain, pan: h.pan, cutoff: h.cutoff, speed: 1 });
+    }
+    return out;
   }
 
   private trainCandidates(w: World, ear: Ear, elapsed: number): Candidate[] {
@@ -265,7 +279,7 @@ export class VehicleSounds {
   }
 
   private silenceAll(tc: number): void {
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains]) if (s) this.level(s.voices, 0, 0, tc);
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) if (s) this.level(s.voices, 0, 0, tc);
     if (this.march) this.level([this.march], 0, 0, tc);
     if (this.digging) this.level([this.digging], 0, 0, tc);
   }
@@ -273,12 +287,12 @@ export class VehicleSounds {
   /** Loop voices held (debug / budget). */
   voices(): number {
     let n = 0;
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains]) n += s?.voices.length ?? 0;
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) n += s?.voices.length ?? 0;
     return n + (this.march ? 1 : 0) + (this.digging ? 1 : 0);
   }
 
   dispose(): void {
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains]) s?.voices.forEach((v) => v.stop(0.5));
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) s?.voices.forEach((v) => v.stop(0.5));
     this.march?.stop(0.5);
     this.digging?.stop(0.5);
   }

@@ -1,5 +1,5 @@
 import { COMBAT, type CoverLevel } from './config';
-import { housedIn } from './shelter';
+import { atWindows, housedIn } from './shelter';
 import { Ground } from './terrain';
 import { ENFILADE, FLANK, PROTECT_AB, type FlankRow } from './squadTable';
 import { isStructure } from './structures';
@@ -23,7 +23,7 @@ export const PROTECTION: Readonly<Record<ProtectionLevel, ProtectionRow>> = {
   light: { hit: 0.9, small: 0.7, direct: 0.95, blast: 0.95, supp: 0.85 },
   /** A dug pit (field cover). */
   field: { hit: 0.8, small: 0.48, direct: 0.88, blast: 0.875, supp: 0.65 },
-  /** Inside a house: stops bullets; blast is shelter.insideBlastMul (more than a trench lets through is for that table). */
+  /** Inside a house, from before its windows (shelter.atWindows; from elsewhere: light): stops bullets; blast is shelter.insideBlastMul (more than a trench lets through is for that table). */
   house: { hit: 0.75, small: 0.45, direct: 0.85, blast: 0.8, supp: 0.55 },
   /** Behind sandbags, in a pillbox or strongpoint (its own absorb share comes on top). */
   work: { hit: 0.725, small: 0.42, direct: 0.825, blast: 0.775, supp: 0.5 },
@@ -55,11 +55,12 @@ export function inTrench(world: World, u: Unit): boolean {
   return !f || !isStructure(f.kind);
 }
 
-/** Level of foot unit `t`; `cover`: damage.coverAgainst for the same shot. */
-export function levelOf(world: World, t: Unit, cover: CoverLevel): ProtectionLevel {
+/** Level of foot unit `t` against fire from `from` (null: from anywhere); `cover`: damage.coverAgainst for the same shot. */
+export function levelOf(world: World, t: Unit, from: V2 | null, cover: CoverLevel): ProtectionLevel {
   if (inTrench(world, t)) return 'trench';
   if (world.terrain.groundAt(t.pos.x, t.pos.z) === Ground.Ford) return 'water';
-  return cover === 3 && t.fortId === null && housedIn(world, t) >= 0 ? 'house' : BY_NUMBER[cover];
+  if (cover !== 3 || t.fortId !== null || housedIn(world, t) < 0) return BY_NUMBER[cover];
+  return !from || atWindows(world, t, from) ? 'house' : 'light';
 }
 
 /** The way the bay under `t` faces for its side (null: none). */
@@ -104,7 +105,7 @@ function bayShare(world: World, t: Unit, from: V2 | null): number {
  * left to apply here: structures.absorbHit multiplies by the bay's own small-arms / direct-hit value afterwards.
  */
 export function protectionAgainst(world: World, t: Unit, from: V2 | null, cover: CoverLevel): ProtectionRow {
-  const level = levelOf(world, t, cover);
+  const level = levelOf(world, t, from, cover);
   const row = PROTECTION[level];
   if (level !== 'trench') return row;
   const bay = trenchProtection(t)!;

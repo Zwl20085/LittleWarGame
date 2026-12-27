@@ -1,12 +1,12 @@
 import { homeGrowM } from './capitalSize';
-import { housedIn, SHELTER } from './shelter';
+import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
 import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
 import { penAtRange } from './armourFacing';
 import { holdsForFriend, LINE_OF_FIRE } from './lineOfFire';
-import { firepowerScale, hitProbability, isSupplyTruck } from './formulas';
+import { fullValue, firepowerScale, hitProbability, isSupplyTruck } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
 import { revealBattery } from './operations';
 import { recordShot } from './stats';
@@ -35,6 +35,7 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { OBSERVE_AB, shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
+import { indirectRow, isArtillery, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -116,6 +117,8 @@ function suitability(w: WeaponDef, t: Unit): number {
       return armored ? 1 : veh ? 0.8 : t.def.kind === 'crew' ? 0.5 : 0.25;
     case 'light_cannon': case 'medium_cannon': case 'heavy_cannon':
       return armored ? 1 : t.def.kind === 'crew' ? 0.85 : 0.6;
+    case 'aa_cannon':
+      return armored ? 0.15 : 1;
     case 'mortar_shell': case 'howitzer_shell':
       return veh ? 0.25 : t.setup === 'set' || t.fixed || t.fortId !== null ? 1 : 0.8;
     default:
@@ -131,7 +134,7 @@ function threatOf(t: Unit, me: Unit): number {
 }
 
 /** Pick a target with the weighted score + 20 % switch margin + 2 s hold. */
-export function selectTarget(world: World, u: Unit, objective: V2 | null): void {
+export function selectTarget(world: World, u: Unit, objective: V2 | null, anyWindow = false): void {
   const w = weaponOf(u);
   if (!w || u.routing || w.range <= 0 || u.ammo + 1e-9 < w.ammoCost) {
     u.targetId = null;
@@ -145,6 +148,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
   let bestScore = -1;
   let curScore = -1;
   const indirect = isIndirect(w);
+  let behind = false; // (someone in range is not before the windows of its house: shelter.ts)
   for (const t of cands) {
     // Review MEDIUM 4: riders aboard a train or riding a tank are not targeted separately (the vehicle is the target).
     if (t.hp <= 0 || t.rail?.stage === 'aboard' || t.ridingTankId != null || !world.isHostile(u.owner, t.owner)) continue;
@@ -152,6 +156,10 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     if (suit <= 0) continue;
     const d = dist(u.pos, t.pos);
     if (d > radius || d < w.minRange) continue;
+    if (!anyWindow && !atWindows(world, u, t.pos)) {
+      behind = true;
+      continue;
+    }
     const objRel = objective ? Math.max(0, 1 - dist(t.pos, objective) / 300) : 0.5;
     const convoyBonus = isSupplyTruck(t.def) ? 0.15 : 0;
     let score = convoyBonus + 0.3 * threatOf(t, u) + 0.25 * suit + 0.2 * objRel + 0.15 * (1 - d / radius) + (t.id === u.targetId ? 0.1 : 0);
@@ -192,9 +200,8 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     if (best.id !== u.targetId) u.targetSince = world.time;
     u.targetId = best.id;
     u.targetScore = bestScore;
-  } else {
-    u.targetId = null;
-  }
+  } else if (behind) selectTarget(world, u, objective, true);
+  else u.targetId = null;
 }
 
 /**
@@ -253,13 +260,12 @@ function clusterBonus(world: World, t: Unit): number {
 
 /** Expected friendly harm ratio for an indirect shot at `aim` (§8.3); >0 means risky. */
 function friendlyRisk(world: World, u: Unit, aim: V2, w: WeaponDef): number {
-  const sigma = (w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell);
-  const r = DISPERSION.ninetyFiveFactor * (sigma.base + sigma.perRange * dist(u.pos, aim)) + w.blastRadius;
+  const r = DISPERSION.ninetyFiveFactor * sigmaAt(w.id, dist(u.pos, aim)) + w.blastRadius;
   let friend = 0;
   let enemy = 0;
   for (const o of world.spatial.query(aim.x, aim.z, r, SC_RISK)) {
     if (o.hp <= 0) continue;
-    const v = o.def.costP + o.def.costM;
+    const v = fullValue(o.def);
     if (o.owner === u.owner) friend += v;
     else if (world.isHostile(u.owner, o.owner)) enemy += v;
   }
@@ -361,6 +367,7 @@ function muzzlePos(u: Unit): V3 {
 
 /** Fire one event; ammo and the muzzle effect are only spent when a round actually leaves. */
 function fire(world: World, u: Unit, w: WeaponDef, t: Unit): boolean {
+  faceWindow(world, u, t.pos);
   const m = muzzlePos(u);
   if (w.fireMode === 'hitscan') fireHitscan(world, u, w, t, m);
   else if (w.fireMode === 'direct_projectile') fireDirect(world, u, w, t, m);
@@ -476,8 +483,7 @@ export function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, 
 
 /** Dispersion sigma for aimed indirect fire (§8.2): the target is seen (observation.shellable). A place on the map: fireMission.placeSigma. */
 export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, range: number): number {
-  const base = w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell;
-  let sigma = base.base + base.perRange * range;
+  let sigma = sigmaAt(w.id, range);
   // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): with a spotter.
   if (artilleryObserves(world, u.owner, t) || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
@@ -516,14 +522,14 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   const range = dist(u.pos, t.pos);
   const sigma = indirectSigma(world, u, w, t, range);
   const g = world.data.rules.simulation.gravity_mps2;
-  const preferHigh = w.id === 'mortar_shell';
+  const preferHigh = indirectRow(w.id).high;
   return fireAt(world, u, w, leadPoint(world, u, w, t, m, g, preferHigh), sigma, m);
 }
 
 /** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
 function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3): boolean {
   const g = world.data.rules.simulation.gravity_mps2;
-  const preferHigh = w.id === 'mortar_shell';
+  const preferHigh = indirectRow(w.id).high;
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
   const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
@@ -631,7 +637,7 @@ function apCollision(world: World, pr: Projectile, x: number, y: number, z: numb
 
 /** Enemy guns located by sound ranging are priority targets for our artillery. */
 function counterBatteryBonus(world: World, f: number, t: Unit): number {
-  if (t.def.id !== 'howitzer' && t.def.id !== 'mortar') return 0;
+  if (!isArtillery(t)) return 0;
   for (const r of world.batteryReveals) {
     if (r.by === t.owner && r.until > world.time && world.isHostile(f, r.by) && dist(r.pos, t.pos) < 90) return 0.45;
   }

@@ -21,8 +21,8 @@ describe('5.1 bridge queue re-choice (seed 3 map)', () => {
     const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, spectate: true });
     const world = match.world;
     const near = (p: V2): typeof world.terrain.bridges[number] => world.terrain.bridges.reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
-    const deckA = near({ x: 3193, z: 178 });
-    const deckB = near({ x: 3271, z: 249 });
+    const deckA = near({ x: 3272, z: 1232 });
+    const deckB = near({ x: 3196, z: 1307 });
     const ahead = { x: Math.cos(deckA.angle), z: Math.sin(deckA.angle) };
     /** `f` m on from deck A over it, `l` m to its right. */
     const at = (f: number, l: number): V2 => ({ x: deckA.x + ahead.x * f - ahead.z * l, z: deckA.z + ahead.z * f + ahead.x * l });

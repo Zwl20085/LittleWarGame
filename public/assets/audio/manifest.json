@@ -925,6 +925,25 @@
     }
    ]
   },
+  "engPlane": {
+   "family": "truck-train",
+   "gain": 0.8,
+   "loop": true,
+   "takes": [
+    {
+     "file": "sfx/engPlane_0.ogg",
+     "gain": 1,
+     "perspective": "close",
+     "source": "S052"
+    },
+    {
+     "file": "sfx/engPlane_1.ogg",
+     "gain": 1,
+     "perspective": "close",
+     "source": "S050"
+    }
+   ]
+  },
   "trainChuff": {
    "family": "truck-train",
    "gain": 0.9,

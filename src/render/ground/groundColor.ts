@@ -149,8 +149,8 @@ function grassMottle(col: Rgb, share: number, x: number, z: number): Rgb {
   const m2 = vnoise(x * 0.018 + 71, z * 0.018 + 71);
   const dry = smoothstep(0.45, 0.85, m1 * 0.55 + m2 * 0.45);
   const damp = 1 - smoothstep(0.15, 0.55, m1 * 0.4 + m2 * 0.6);
-  let g = mix3(col, mul3(col, [1.28, 1.12, 0.66]), dry);
-  g = mix3(g, mul3(g, [0.72, 0.86, 0.72]), damp);
+  let g = mix3(col, mul3(col, [1.22, 1.12, 0.72]), dry);
+  g = mix3(g, mul3(g, [0.68, 0.88, 0.66]), damp);
   return mix3(col, g, share);
 }
 

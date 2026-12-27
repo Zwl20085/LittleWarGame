@@ -27,8 +27,8 @@ const LIMIT_DEG = 6;
 /**
  * Decks the router could not straighten: none since 6.0. (5.x listed two on 6/4/medium, where the river ran 71 m from
  * the west map edge and every chord left the map; the sim line bent 30 deg ON the deck. 6.0 prepares the river where a
- * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords. On 5/4/large a
- * town stands 60 m from the north map edge beside a river's mouth: the chord there goes through the town's edge, railApproach.straightApproach.)
+ * line crosses it, mapgen RIVER.railCrossM, and a line whose junction cannot be faired keeps its chords. On 5/4/large before 6.1 a
+ * town stood 60 m from the north map edge beside a river's mouth: the chord there went through the town's edge, railApproach.straightApproach.)
  */
 const KNOWN_BENT: string[] = [];
 
@@ -123,7 +123,9 @@ function survey(): Survey {
       const sm = nearestS(sim, simArc, pointAt(pts, arc, (c.s0 + c.s1) / 2));
       const half = (c.s1 - c.s0) / 2;
       const dT = maxTurn(pts, c.s0 - JUNCTION_WINDOW_M, c.s1 + JUNCTION_WINDOW_M);
-      const sT = maxTurn(sim, sm - half - JUNCTION_WINDOW_M, sm + half + JUNCTION_WINDOW_M);
+      // (The two windows do not end at the same place of a corner: the drawn line may lie maxShiftM along. The sim's reaches that much farther.)
+      const simHalf = half + JUNCTION_WINDOW_M + LINE_SHAPE.maxShiftM;
+      const sT = maxTurn(sim, sm - simHalf, sm + simHalf);
       // (The listed decks: the drawn deck bends 31.0 / 31.6 deg where the sim's bends 30.2 / 30.3.)
       if (dT > Math.max(LIMIT_DEG, sT + 0.5) && !known) out.sharper.push(`${tag}: drawn ${dT.toFixed(1)} vs sim ${sT.toFixed(1)} deg`);
       let shift = 0;

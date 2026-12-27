@@ -1,3 +1,4 @@
+import { fullValue } from './formulas';
 import { feedHit } from './supplyState';
 import { createDefenceBoard, DEFENCE, type DefenceBoard, type ThreatRecord } from './defenceTable';
 import { shifted } from './sectorContact';
@@ -33,7 +34,7 @@ const adjacent = (p: Sector, q: Sector): boolean => Math.floor(p.ord / 1e6) === 
 /** Value of a whole rifle squad (the unit of the table's "squads"). */
 function squadValue(world: World): number {
   const d = world.data.units.get('infantry');
-  return d ? d.costP + d.costM : 80;
+  return d ? fullValue(d) : 80;
 }
 
 /**

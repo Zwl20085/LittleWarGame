@@ -9,19 +9,24 @@
 |---|---|---|
 | 我看得见他吗 | `world.knows` | |
 | 不在眼前的敌人，我知道他在哪 | `knownFoes.ts` `knownFoes`（按事件记，不按时间忘） | B4 |
-| 一个单位、一处敌人值多少 | `strength.ts` `unitValue`、`strengthAt` | B2 |
-| 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | B2 |
+| 一个单位、一处敌人值多少 | 现在值多少：`strength.ts` `unitValue`；满编值多少：`formulas.ts` `fullValue`；一处敌人：`strengthAt` | |
+| 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
+| 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | |
 | 首都有没有危险、敌人来没来 | 战力计划的警报 `forcePlanInput.ts` → `command.homeThreat` | B1 |
 | 首都被围（不出兵、召回袭扰队） | `production.ts` `capitalBesieged` → `Faction.besieged` | B1 |
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | B5 |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的，经济区还差一步）；占没占城镇：`objective.owner` | B3 |
+| 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
 | 首都有多大 | `capitalSize.ts` `homeGrowM` | |
 | 打哪里、什么时候打 | `groups/forcePlan.ts`；战争目标 `groups/campaignGoal.ts` | B6 |
 | 上面的命令是什么（玩家的方针或学说的立场） | `groups/directiveName.ts` `leading` | |
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
+| 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
+| 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算） | |
+| 飞机飞到哪里 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 要造什么兵 | `groups/groupProduction.ts` | |
-| 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOf` | B11 |
+| 一个兵种属于哪种战斗群 | `groups/battleGroups.ts` `kindOfSlot`（没登记的直接报错） | |
 | 谁能过桥、什么时候过 | `crossingArbiter.ts`（卡车先由 `crossingTraffic.ts` 决定派不派） | B8 |
 
 ## 写入
@@ -34,4 +39,6 @@
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
+| 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |
+| 飞机 `World.planes`（不是单位） | `air.ts`；命令只经 `sendPlane` | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

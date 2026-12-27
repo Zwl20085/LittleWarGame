@@ -1,7 +1,8 @@
 import type { GameData } from '../data/types';
 import { shareBridgeSites } from './bridgeSites';
 import { bridgeCutVersion, ledger } from './bridgeLedger';
-import { collapsedCount, collapsedList, copyCollapsed } from './buildings';
+import type { Plane } from './air';
+import { collapsedList, copyCollapsed, razedOf } from './buildings';
 import type { EconZone } from './econZones';
 import type { DefenceBoard } from './defenceTable';
 import { isSupplyTruck } from './formulas';
@@ -69,6 +70,7 @@ export interface StaffAsk {
   readonly lines: { readonly all?: RailLine[]; readonly cut: Uint8Array; readonly heldBy: Int8Array } | null;
   readonly econ: EconBuilding[];
   readonly econZones: EconZone[];
+  readonly planes: Plane[];
   readonly factions: readonly Partial<Faction>[];
   /** The side's own: its register, orders and what it knows. */
   readonly own: Pick<Faction, 'groups' | 'directive' | 'stance'>;
@@ -212,7 +214,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
   const cutsAt = bridgeCutVersion(world);
   const cuts = told.cuts !== cutsAt ? { cut: ledger(world).cut, state: ledger(world).state, version: cutsAt } : undefined;
   told.cuts = cutsAt;
-  const fallen = collapsedCount(world);
+  const fallen = razedOf(world.terrain).size;
   const collapsed = fallen !== told.collapsed ? collapsedList(world).slice(told.collapsed) : undefined;
   told.collapsed = fallen;
   const info = world.frontInfo[f.id];
@@ -228,7 +230,7 @@ function packAsk(world: World, f: Faction, m: PlanMemory, told: Told, ownGround:
       progress: os.map((o, i): [number, Record<number, number>] => [i, o.progress]).filter(([, p]) => { for (const _ in p) return true; return false; }),
     },
     lines: lines ? { ...(told.lines !== lines.length ? { all: lines } : {}), cut: Uint8Array.from(lines, (l) => (l.cut ? 1 : 0)), heldBy: Int8Array.from(lines, (l) => l.heldBy) } : null,
-    econ: world.econ, econZones: world.econZones,
+    econ: world.econ, econZones: world.econZones, planes: world.planes,
     factions: world.factions.map(factionRow),
     own: { groups: f.groups, directive: f.directive, stance: f.stance },
     // (its own line, and those of its allies: forcePlanInput.planLine)
@@ -295,7 +297,7 @@ export class StaffCopy {
       l.cut.set(ledger(of).cut);
       l.state.set(ledger(of).state);
       l.cutVersion = bridgeCutVersion(of);
-      copyCollapsed(w, collapsedList(of));
+      copyCollapsed(w, collapsedList(of), false);
       w.frontInfo = [...of.frontInfo];
     } else {
       this.world = new World(data, config);
@@ -350,6 +352,7 @@ export class StaffCopy {
   private ground(ask: StaffAsk): void {
     const w = this.world;
     const t = w.terrain;
+    if (ask.collapsed) copyCollapsed(w, ask.collapsed, this.ownGround);
     if (this.ownGround) for (const p of ask.ground.patches ?? []) for (let j = 0; j < p.nz; j++) {
       const to = (p.j0 + j) * t.nx + p.i0;
       t.ground.set(p.ground.subarray(j * p.nx, (j + 1) * p.nx), to);
@@ -366,7 +369,6 @@ export class StaffCopy {
       l.state.set(ask.cuts.state);
       l.cutVersion = ask.cuts.version;
     }
-    if (ask.collapsed) copyCollapsed(w, ask.collapsed);
     for (const [a, b] of ask.ground.boxes) w.onTerrainChanged!(a, b);
   }
 
@@ -381,6 +383,7 @@ export class StaffCopy {
     }
     replace(w.econ, ask.econ);
     replace(w.econZones, ask.econZones);
+    replace(w.planes, ask.planes);
   }
 
   private forts({ rows, kinds, occupants }: StaffAsk['forts']): void {

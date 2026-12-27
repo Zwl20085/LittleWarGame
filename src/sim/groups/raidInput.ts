@@ -1,9 +1,10 @@
+import { isArtillery } from '../indirectTable';
 import { spares } from '../pactRules';
 import type { RaidKind } from '../doctrines';
 import { damageEcon, econRules } from '../econ';
 import { damageZone } from '../econZones';
 import { pointSeen } from '../fogview';
-import { isSupplyTruck } from '../formulas';
+import { fullValue, isSupplyTruck } from '../formulas';
 import { infiltrationReports } from '../infiltration';
 import { pointAlong } from '../rail';
 import { createDefenceBoard } from '../defenceTable';
@@ -200,7 +201,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   }
   if (weight.convoy > 0) for (const u of world.units.values()) {
     // (what it is and where it stands before whether it is known: most units are no gun)
-    if (u.hp <= 0 || !hostile(u.owner) || u.fixed || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || u.moving) continue;
+    if (u.hp <= 0 || !hostile(u.owner) || u.fixed || !isArtillery(u) || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
     out.push({ what: 'gun', target: u.id, pos: u.pos, worth: u.def.id === 'howitzer' ? 1.5 : 0.5 });
   }
@@ -442,7 +443,7 @@ function howMany(world: World, f: Faction, m: RaidMemory, groups: readonly Battl
 }
 
 /** What a raiding group is worth that has just enough to set out with. */
-const raidersWorth = (world: World): number => { const d = world.data.units.get(GROUPS.raiderTypes[0]); return d ? Math.ceil(coreFull('raiders') * FORCE.refitTo) * (d.costP + d.costM) : 0; };
+const raidersWorth = (world: World): number => { const d = world.data.units.get(GROUPS.raiderTypes[0]); return d ? Math.ceil(coreFull('raiders') * FORCE.refitTo) * fullValue(d) : 0; };
 
 /** Enough light tanks in one fast group to set out with, by what is left of each: a raiding group is fit by its strength, and one made of wrecks went to the workshops at once. */
 export const canRaid = (world: World, g: BattleGroup): boolean => g.kind === 'armour' && fittest(g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u)).slice(0, coreFull('raiders')).reduce((n, u) => n + u.hp / u.def.maxHp, 0) >= coreFull('raiders') * FORCE.refitTo;

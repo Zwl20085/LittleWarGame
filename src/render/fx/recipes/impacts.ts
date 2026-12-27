@@ -279,3 +279,16 @@ export const IMPACT_RICOCHET: Recipe = {
     { ...SPARKS, name: 'fan', count: [10, 16], cone: [20, 85], speed: [15, 40], life: [0.2, 0.45], scale: { count: 0, speed: 0, size: 0 } },
   ],
 };
+
+/** 6.1 an anti-aircraft shell bursting in the air: a spark of fire and a dark ball of smoke that hangs and thins. */
+export const IMPACT_FLAK: Recipe = {
+  id: 'impact.flak',
+  stages: [
+    { ...FLASH, size0: [2.2, 3], size1: [3.5, 4.5], life: [0.05, 0.08], lift: [0, 0], scale: { count: 0, size: 0 } },
+    {
+      name: 'ball', pool: 'smoke', count: [4, 6], farCount: 0.6, scale: { count: 0, size: 0 }, lift: [0, 0], shape: 'sphere', radius: [0.2, 0.8], axis: 'up', cone: [0, 180],
+      speed: [1.5, 4], drag: [2.5, 3], grav: -0.1, wind: 0.8, turb: [0.2, 0.5], life: [2.2, 3.6], size0: [1.6, 2.2], size1: [4, 5.5], grow: 2,
+      color0: [PAL.oilGrey], alpha: [0.75, 0.9], fadeOut: 1.4, variant: 1, heat: 0.4,
+    },
+  ],
+};

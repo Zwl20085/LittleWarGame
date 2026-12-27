@@ -32,12 +32,12 @@ export interface GroundWeights {
 /**
  * Rock share from slope (degrees), relative altitude (0..1) and the forest share (0..1): the
  * terrainColor.ts rule on open ground. Inside woods the forest floor (roots, litter) holds moderate
- * slopes: the onset moves from 14 to 38 degrees and the ramp widens, so only real cliffs show rock
+ * slopes: the onset moves from 24 to 38 degrees and the ramp widens, so only real cliffs show rock
  * (5.0 fix: 25-44 degree slopes in woods read as hard-edged grey scree decals).
  */
 export function rockWeight(slopeDeg: number, rel: number, forest = 0): number {
   const f = Math.min(1, Math.max(0, forest));
-  return Math.min(0.88, Math.max(0, (slopeDeg - 14 - 24 * f) / (16 + 8 * f)) + Math.max(0, rel - 0.78) * 1.2 * (1 - f));
+  return Math.min(0.88, Math.max(0, (slopeDeg - 24 - 14 * f) / (19 + 5 * f)) + Math.max(0, rel - 0.82) * 0.9 * (1 - f));
 }
 
 export function groundWeights(g: GroundGrid, surface: ArrayLike<number>): GroundWeights {

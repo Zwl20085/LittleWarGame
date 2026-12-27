@@ -116,6 +116,11 @@ export class InputController {
       if (e.shiftKey) this.ctx.mode = { kind: 'placeZone' };
       return;
     }
+    if (m.kind === 'air') {
+      this.ctx.issue(m.plane === 'recon' ? { type: 'flyRecon', at: p } : { type: 'flyStrike', at: p });
+      this.ctx.renderer.orderMarker(p, m.plane === 'recon' ? '#7fb0d8' : '#e08050');
+      return;
+    }
     if (m.kind === 'groupTask') {
       this.ctx.issue({ type: 'groupTask', groupId: m.groupId, task: m.task, pos: p });
       this.ctx.renderer.orderMarker(p, m.task === 'attack' ? '#e08050' : '#7fb0d8');

@@ -77,6 +77,7 @@ export function objectiveLabel(world: World, id: string): string {
 export function localizeParams(world: World, params: Record<string, string | number>): Record<string, string | number> {
   const out: Record<string, string | number> = { ...params };
   if (typeof params.unit === 'string') out.unit = unitShortName(params.unit);
+  if (typeof params.plane === 'string') out.plane = t(`air.${params.plane}`);
   if (typeof params.weapon === 'string') out.weapon = weaponName(params.weapon);
   if (typeof params.bld === 'string') out.bld = t(`econ.${params.bld}`);
   if (typeof params.upg === 'string') out.upg = t(`upg.${params.upg}`);

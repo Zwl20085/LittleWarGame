@@ -129,8 +129,8 @@ export const FAR_BODY = /* glsl */ `
     float m2 = vnoise(wp * 0.018 + 71.0);
     float dry = smoothstep(0.45, 0.85, m1 * 0.55 + m2 * 0.45);
     float damp = 1.0 - smoothstep(0.15, 0.55, m1 * 0.4 + m2 * 0.6);
-    vec3 g = mix(col, col * vec3(1.28, 1.12, 0.66), dry);
-    g = mix(g, g * vec3(0.72, 0.86, 0.72), damp);
+    vec3 g = mix(col, col * vec3(1.22, 1.12, 0.72), dry);
+    g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);
     col = mix(col, g, farGrass);
   }
   diffuseColor.rgb = col;
@@ -328,8 +328,8 @@ if (grassShare > 0.0) {
   float roadWorn = (1.0 - smoothstep(3.8, 7.5 + wornEdge, rd)) * (0.55 + 0.45 * vnoise(wp * 1.1 + 8.2));
   float worn = max(farmHere ? 1.0 - smoothstep(0.5, 4.0, dHedge) : 0.0, roadWorn) * 0.6;
   vec3 g = groundCol;
-  g = mix(g, g * vec3(1.28, 1.12, 0.66), dry);
-  g = mix(g, g * vec3(0.72, 0.86, 0.72), damp);
+  g = mix(g, g * vec3(1.22, 1.12, 0.72), dry);
+  g = mix(g, g * vec3(0.68, 0.88, 0.66), damp);
   g = mix(g, g * vec3(1.12, 1.05, 0.85), worn);
   g *= 0.84 + 0.32 * vnoise(wp * 0.33 + 9.1);
   groundCol = mix(groundCol, g, grassShare);
@@ -337,6 +337,47 @@ if (grassShare > 0.0) {
 diffuseColor.rgb = groundCol * extraDark;
 gGrad = mix(gA, gB, kB) + extraGrad + scarGrad;
 gRough = mix(uLayerRough[i1], uLayerRough[i2], kB);
+`;
+
+/**
+ * Steep ground, over both paths (no texture taps, only where the slope shows rock): crags of three
+ * sizes tilt the shading normal and darken the clefts between them, and stone breaks through the turf
+ * by their relief instead of along the 4 m vertex grid. So a mountain side reads as rock from the
+ * usual height, where the photo detail has faded. Each size fades out before it aliases.
+ * Roads, tracks, thrown soil and stream beds stay as painted. In winter (`snow`) the same rock lies under
+ * the snow: skipped where that covers it whole (groundSnowShader softens its tilt with the rest).
+ * groundColor.ts leaves this out (nothing that asks it stands on cliffs).
+ */
+const crags = (snow: boolean): string => /* glsl */ `
+float cragK = (1.0 - onRoad) * (1.0 - clamp(gScar.b * 1.2 + gScar.a, 0.0, 1.0)) * (1.0 - max(vGA.z, vGB.z));
+if (vGB.x > 0.02 && cragK > 0.01${snow ? ' && sAmt < 0.985' : ''}) {
+  float relief = 0.0;
+  vec2 tilt = vec2(0.0);
+  vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * wp + 23.0;
+  mat2 back = mat2(0.8, 0.6, -0.6, 0.8);
+  float f = 0.034, amp = 2.6;
+  for (int o = 0; o < 3; o++) {
+    float k = 1.0 - smoothstep(0.12, 0.4, mpp * f);
+    if (k > 0.0) {
+      vec3 n = vnoiseD(q * f);
+      // (0.36: the mean of the ridged noise, so rock keeps its share as the sizes fade out)
+      relief += (0.36 - abs(2.0 * n.x - 1.0)) * k * (o == 0 ? 0.5 : 0.3);
+      tilt -= back * n.yz * (sign(n.x - 0.5) * 2.0 * f * amp * k);
+    }
+    q = mat2(0.6, -0.8, 0.8, 0.6) * q + 11.0;
+    back = back * mat2(0.6, 0.8, -0.8, 0.6);
+    f *= 2.6;
+    amp *= 0.4;
+  }
+  float broad = vnoise(wp * 0.011 + 5.5);
+  float bare = smoothstep(0.14, 0.48, vGB.x + relief * 0.9 + (broad - 0.5) * 0.5);
+  float lumA = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / max(0.02, dot(vcol, vec3(0.3, 0.59, 0.11))), 0.6, 1.4);
+  vec3 stone = mix(vec3(0.175, 0.19, 0.185), vec3(0.255, 0.265, 0.24), broad) * (1.03 + 0.55 * relief);
+  // Turf keeps the hollows and gentler ground; thin and dry where the rock is near.
+  vec3 turf = mix(vec3(0.17, 0.225, 0.08), vec3(0.27, 0.27, 0.12), broad);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(diffuseColor.rgb, turf * lumA, smoothstep(0.02, 0.2, vGB.x)), stone * lumA, bare), cragK);
+  gGrad += tilt * (mix(0.35, 1.0, bare) * cragK);
+}
 `;
 
 /**
@@ -351,8 +392,8 @@ export interface GroundMainHooks {
 }
 
 export function groundFragMain(h?: GroundMainHooks): string {
-  if (!h) return `${PROLOGUE}${PLAN_READ}${FAR_PATH}\nelse {\n${WEIGHTS}${BLEND}}\n`;
-  return `${PROLOGUE}${PLAN_READ}${h.early}${FAR_PATH}\nelse if (${h.nearIf}) {\n${WEIGHTS}${BLEND}}\nelse {\n${h.hidden}}\n`;
+  if (!h) return `${PROLOGUE}${PLAN_READ}${FAR_PATH}\nelse {\n${WEIGHTS}${BLEND}}\n${crags(false)}`;
+  return `${PROLOGUE}${PLAN_READ}${h.early}${FAR_PATH}\nelse if (${h.nearIf}) {\n${WEIGHTS}${BLEND}}\nelse {\n${h.hidden}}\n${crags(true)}`;
 }
 
 export const GROUND_FRAG_MAIN = groundFragMain();

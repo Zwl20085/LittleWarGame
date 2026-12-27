@@ -173,8 +173,13 @@ ${ICE_GLSL}
     // Body: turbid river water, greener in the shallows; light falls off into the depth.
     float T = exp(-max(thick, 0.0) * (uScreen > 0.5 ? 1.7 : 1.35));
     vec3 body = mix(uDeep, uShallow, T);
-    body = mix(body, uFordCol, ford * 0.6);
-    body = mix(body, uBank, (1.0 - smoothstep(1.0, 9.0, shoreD)) * 0.25);
+    // Broad light and dark reaches (77 m noise already read for the ripple phase); over a ford the
+    // same noise lays gravel bars between slightly deeper channels.
+    body *= 0.86 + 0.28 * jitter;
+    body = mix(body, uFordCol, ford * (0.45 + 0.3 * smoothstep(0.2, 0.8, jitter)));
+    // A pale, silty shelf along the banks, then a thin dark line under the bank itself.
+    body = mix(body, uShallow, (1.0 - smoothstep(2.0, 11.0, shoreD + (jitter - 0.5) * 5.0)) * 0.5 * (1.0 - clamp(ford, 0.0, 1.0)));
+    body = mix(body, uBank, (1.0 - smoothstep(0.5, 2.5, shoreD)) * 0.25);
     vec3 col = body * irr * RECIPROCAL_PI;
     // Sky reflection (brighter toward the horizon), darkened by the banks near the shore.
     vec3 R = reflect(-V, N);
@@ -203,7 +208,10 @@ ${ICE_GLSL}
     float fn = texture2D(uRipple, (p - vFlow * uTime * 0.6) / 5.3).b;
     float line = (1.0 - smoothstep(0.03, 0.35, depth)) * smoothstep(0.0, 0.03, depth);
     float foam = line * smoothstep(0.45, 0.9, fn) * 0.45;
-    foam = max(foam, ford * smoothstep(0.58, 0.78, fn) * 0.7);
+    // From afar one repeat of the foam texture is a few pixels and its blobs drew a grid of dots:
+    // the speckle gives way to its mean, a little stronger where the noise shoals the ford.
+    float speckle = mix(smoothstep(0.58, 0.78, fn), 0.05 + 0.1 * jitter, smoothstep(0.12, 0.4, mpp));
+    foam = max(foam, ford * speckle * 0.7);
     // Foam blobs drifting downstream at two scales (no stretched lookups: they drew chevrons).
     float drift = texture2D(uRipple, (p - vFlow * uTime) / 6.3).b * 0.6 + texture2D(uRipple, (p - vFlow * uTime * 1.3) / 2.1 + 0.37).b * 0.4;
     if (pier > 0.01) foam = max(foam, pier * pier * smoothstep(0.5, 0.85, drift) * 0.45);

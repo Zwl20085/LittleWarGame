@@ -1,3 +1,5 @@
+import { STREET_SCALE } from '../townPlan';
+
 /**
  * Winter ground in settlements (groundSnow.ts): trodden streets and packed ground around buildings,
  * snowed-in yards behind the houses. Pure functions of the town street grids (townPlan.ts, the same
@@ -23,7 +25,7 @@ export interface SnowBuildings {
 }
 
 export const SNOW_TOWN = {
-  /** Street half width (m, from the centre line): fully trodden inside, fading out by `streetOut`. */
+  /** Street half width (m x STREET_SCALE, from the centre line): fully trodden inside, fading out by `streetOut`. */
   streetIn: 5,
   streetOut: 6.5,
   /** Cover kept on a trodden street, and the yard gain from `yardIn` to `yardOut` m off the street. */
@@ -69,7 +71,7 @@ export function townAt(towns: readonly SnowTown[], x: number, z: number): TownSa
     const qv = (-dx * sa + dz * ca + off) / g.cell;
     const fu = Math.abs(qu + 0.5 - Math.floor(qu + 0.5) - 0.5) * g.cell;
     const fv = Math.abs(qv + 0.5 - Math.floor(qv + 0.5) - 0.5) * g.cell;
-    const d = Math.min(fu, fv);
+    const d = Math.min(fu, fv) * STREET_SCALE;
     const inT = smooth(SNOW_TOWN.edgeOut, SNOW_TOWN.edgeIn, inside);
     return { street: (1 - smooth(SNOW_TOWN.streetIn, SNOW_TOWN.streetOut, d)) * inT, yard: smooth(SNOW_TOWN.yardIn, SNOW_TOWN.yardOut, d) * inT };
   }

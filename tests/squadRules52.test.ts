@@ -70,7 +70,7 @@ describe('one protection table', () => {
     refreshTrenchSlot(w, u);
     const front = at(f, 80);
     const side = at(f, 0, 80);
-    expect(levelOf(w, u, coverAgainst(w, u, front))).toBe('trench');
+    expect(levelOf(w, u, front, coverAgainst(w, u, front))).toBe('trench');
     const a = protectionAgainst(w, u, front, coverAgainst(w, u, front));
     const b = protectionAgainst(w, u, side, coverAgainst(w, u, side));
     expect(b.hit).toBeCloseTo(1 - (1 - a.hit) * ENFILADE.share, 6);

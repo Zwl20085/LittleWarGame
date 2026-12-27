@@ -20,6 +20,8 @@ describe('2.2.1 player auto-investment', () => {
     const f = w.factions[0];
     expect(f.isPlayer).toBe(true);
     expect(f.autoInvest).toBe(true);
+    // (whether a town is his from the start depends on the map)
+    w.objectives.find((o) => o.kind === 'town')!.owner = f.id;
     f.p = 3000;
     f.m = 3000;
     thinkInvestment(w, f);
