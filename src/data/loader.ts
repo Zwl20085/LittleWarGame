@@ -113,7 +113,7 @@ export function buildGameData(unitsCsv: string, weaponsCsv: string, rulesJson: s
   validateDefensive(rules.construction?.defensive, units, weapons);
   validateLogistics(rules);
   validateInfiltrationRules(rules.infiltration);
-  validateZones(rules, units);
+  validateCapitalDefence(rules, units);
   validateTransportRules(rules.transport, units);
   validateDoctrineRules(rules.doctrines, new Set(units.keys()));
   validateDiplomacy(rules.diplomacy);
@@ -208,23 +208,8 @@ function validateTiers(d: DefensiveRules, kinds: ReadonlySet<string>): void {
   if (!(m.vehicle_speed_mul > 0 && m.vehicle_speed_mul <= 1) || !(m.trigger_chance_per_second >= 0 && m.trigger_chance_per_second <= 1)) throw new Error('rules.json: tiers.minefield speed / chance out of range');
 }
 
-/** rules.json `econ_zones` and `capital_defence` (3.0). */
-function validateZones(rules: Rules, units: Map<string, UnitDef>): void {
-  const z = rules.econ_zones;
-  if (z) {
-    if (!Array.isArray(z.levels) || z.levels.length < 1) throw new Error('rules.json: econ_zones.levels must list at least one level');
-    for (const [i, l] of z.levels.entries()) {
-      if (!(l.max_hp > 0) || !(l.work_seconds > 0) || l.cost_p < 0 || l.cost_m < 0) throw new Error(`rules.json: econ_zones.levels[${i}] invalid`);
-      for (const k of ['p_per_min_k', 'm_per_min_k'] as const) {
-        if (typeof l[k] !== 'number' || !(l[k] >= 0)) throw new Error(`rules.json: econ_zones.levels[${i}].${k} must be a number >= 0`);
-      }
-    }
-    if (!(z.road_link_m > 0)) throw new Error('rules.json: econ_zones.road_link_m must be > 0');
-    if (!(Number.isInteger(z.max_per_faction) && z.max_per_faction >= 0)) throw new Error('rules.json: econ_zones.max_per_faction must be an integer >= 0');
-    if (z.beaten_output !== undefined && !(z.beaten_output >= 0 && z.beaten_output <= 1)) throw new Error('rules.json: econ_zones.beaten_output must be in [0, 1]');
-    if (!(z.unlinked_output >= 0 && z.unlinked_output <= 1)) throw new Error('rules.json: econ_zones.unlinked_output must be in [0, 1]');
-    if (!(z.captured_hp_ratio > 0 && z.captured_hp_ratio <= 1)) throw new Error('rules.json: econ_zones.captured_hp_ratio must be in (0, 1]');
-  }
+/** rules.json `capital_defence` (3.0). */
+function validateCapitalDefence(rules: Rules, units: Map<string, UnitDef>): void {
   const c = rules.capital_defence;
   if (c) {
     if (!units.has(c.crew_unit) || !units.has(c.artillery_unit)) throw new Error('rules.json: capital_defence crew_unit / artillery_unit must name units in units.csv');

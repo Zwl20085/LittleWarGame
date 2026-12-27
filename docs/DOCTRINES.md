@@ -25,12 +25,12 @@ the faction card after the first battle with it or after this long), and `profil
 | field | lever | read in |
 |---|---|---|
 | `personality`, `production`, `caps` | production flavour, unit weight / cap multipliers (the weights within `PRODUCTION6.bounds` of the defaults) | `sim.makeFaction`, `cityai.thinkCity` |
-| `invest` | investment appetite × (buildings) and the zones' weight | `econai.thinkInvestment`, `econZoneAi.thinkZones` |
+| `invest` | investment appetite × (buildings) | `econai.thinkInvestment` |
 | `defend_below`, `defend_exit`, `defend_kind`, `contract_below` | directive when outmatched (army ÷ strongest known) | `directive.chooseDirective` → `doctrineai.doctrineChoice` |
 | `attack_ratio`, `offensive{mode, after_s, min_fullness, max_s, break_share, cooldown_s, force_after_s, force_ratio, between}` | the doctrine offensive: `late` / `strike` (enemy capital) / `battle` (isolated enemy front) | `doctrineai.ts` |
 | `retreat_hp` | HP share at which a damaged unit leaves the line (capital guards keep the rules default) | `behavior.needsRetreat` → `doctrines.retreatHpOf` |
 | `raid_share` | the share of the fast groups the plan has over during an effort that goes raiding beside the first raiding group (0 to 1) | `groups/raidInput.ts` (`howMany`) |
-| `raid_targets{econ, convoy, rail, zone}` | what the side's raiding group goes for: the weight of each target kind (0 = never) | `groups/raidInput.ts` |
+| `raid_targets{econ, convoy, rail}` | what the side's raiding group goes for: the weight of each target kind (0 = never) | `groups/raidInput.ts` |
 | `main_share` | what the force plan may commit: ÷ the share it keeps in reserve | `groups/doctrineInput.ts` |
 | `upgrades` | AI upgrade purchase order (upgrade ids; = the doctrine row of `upgrades.UPGRADE_PRIORITY`) | `upgrades.nextWanted` (doctrines on only) |
 

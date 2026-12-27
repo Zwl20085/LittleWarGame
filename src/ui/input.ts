@@ -110,12 +110,6 @@ export class InputController {
     const m = this.ctx.mode;
     this.ctx.mode = { kind: 'normal' };
     if (!p) return;
-    if (m.kind === 'placeZone') {
-      this.ctx.issue({ type: 'buildZone', pos: p });
-      this.ctx.renderer.orderMarker(p, '#d8b45a');
-      if (e.shiftKey) this.ctx.mode = { kind: 'placeZone' };
-      return;
-    }
     if (m.kind === 'air') {
       this.ctx.issue(m.plane === 'recon' ? { type: 'flyRecon', at: p } : { type: 'flyStrike', at: p });
       this.ctx.renderer.orderMarker(p, m.plane === 'recon' ? '#7fb0d8' : '#e08050');
@@ -371,14 +365,9 @@ export class InputController {
     }
     const u = this.ctx.renderer.units.pick(this.ndc(e), cam, 20, this.viewport(), () => true);
     // 2.2 (logistics): a click on empty ground opens the town panel of the place under it (or closes it).
-    // 3.0: an economic zone under the click opens its panel instead.
     const ground = u ? null : this.ctx.renderer.groundAt(this.ndc(e));
     // 6.0: a drawn defence line or attack arrow under the click is selected (Delete cancels it).
-    if (this.hud.draw.pickAt(ground)) {
-      this.hud.zone.pickAt(null);
-      this.hud.town.pickAt(null);
-    } else if (this.hud.zone.pickAt(ground)) this.hud.town.pickAt(null);
-    else this.hud.town.pickAt(ground);
+    this.hud.town.pickAt(this.hud.draw.pickAt(ground) ? null : ground);
     if (!u) return;
     if (this.mine(u)) {
       if (additive && sel.has(u.id)) sel.delete(u.id);

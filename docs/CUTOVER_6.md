@@ -20,7 +20,7 @@
 | 6 | 城镇驻军；进驻工事 | `command.assignGarrisons`、`structures.seekGarrison`、`trenchManning` | 群派出分遣队守区域内的城镇；`work.man` 进驻碉堡、地堡；战壕是普通阵位 | 有 | 战斗群、单位层 |
 | 7 | 就地挖掘 | `sectors.digIn`、`fortplans.planFrontLines` | `work.dig`：守地的班到位后挖一次 | 有 | 单位层 |
 | 8 | 后方：清剿、追剿、封堵出口、渗透 | `rearTask`、`roamHunt`、`exitBlock`、`infiltration.infiltrationDuty` | 区域内由本群预备队清剿。所有区域之外由 `groups/rearAnswer.ts` 指定一个群：最近的预备群，没有就是最近的、没在交战的守地群；它派出预备席位，其余不动。固定火力（`guard`）只守原地。封堵出口：围城的两个 `block` 任务站在敌方首都最繁忙的两条出路上（不含我方自己进攻的那条），见 `siegeRing.ts`；没有围城时不封 | 有 | `rearAnswer.ts`、`siegeRing.ts` |
-| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | 袭扰由专门的袭扰群做（`raiders.ts`，ARCHITECTURE_6 6.12）：补给路、火炮、下一段路，然后是看见过的建筑、经济区、铁路；只在首都被围时召回。护送最多占步兵与装甲群数的 12%，合计不足九个的一方不护送。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路。由事件结束：袭扰者死亡、在别处被看见或已不在原处；有卡车未挨打通过；那里看得见、没有敌人也没有卡车要来；那段路不再在防线后方。袭扰者不见了，护送的群就派一个班去看他最后出现的地方，看到什么就是事件，所以每次护送都会结束 | 有 | `raidInput.ts`、兵力计划 |
+| 9 | 袭扰（车队、经济、铁路）；护送 | `operations`、`econwar`、`railraid`、`behaviorOps.thinkEscort` | 袭扰由专门的袭扰群做（`raiders.ts`，ARCHITECTURE_6 6.12）：补给路、火炮、下一段路，然后是看见过的建筑、铁路；只在首都被围时召回。护送最多占步兵与装甲群数的 12%，合计不足九个的一方不护送。护送：有卡车挨打、或有渗透报告靠近卡车路线时，派一个群横守那段路。由事件结束：袭扰者死亡、在别处被看见或已不在原处；有卡车未挨打通过；那里看得见、没有敌人也没有卡车要来；那段路不再在防线后方。袭扰者不见了，护送的群就派一个班去看他最后出现的地方，看到什么就是事件，所以每次护送都会结束 | 有 | `raidInput.ts`、兵力计划 |
 | 10 | 后卫 | `sectors.nameRearguard`、`behaviorOps.thinkRearGuard` | 单个群后撤时两段交替。多个群一起后撤由 `handOver.ts` 安排：隔一个走一个，每次一段（400 米），走的站稳后留守的才走，越过他们再走一段 | 有 | `handOver.ts` |
 | 11 | 口袋：解围、突围时机 | `pocketCommand`、`sectorAxis.reliefs` | 被切断的群突围，预备队向它进攻；“等援军靠近再突围”没有。换防：接替的群在地段上站稳后，原来的群才离开；被迂回、受阻、打残或被切断的不等 | 部分 | 兵力计划、`handOver.ts` |
 | 12 | 指挥官：补缺、位置 | `frontCommander.upkeepCommander`、`behaviorCrew.thinkCommander` | 见第 6 节 | 有 | `groups/groupCommanders.ts` |
@@ -30,7 +30,7 @@
 | 16 | 玩家画的防线 | `drawnLines.planDrawnLines` | 修：第 5 节。守：`playerOrders` 让附近的步兵群各守一段 | 有 | `groupWorks.ts`、玩家命令 |
 | 17 | 玩家的总方针 | `theatre.applyDirectiveNow` | 种类（防守、筑垒、收缩）使计划不开始进攻；玩家指的点或线成为计划的偏好（`directiveInput.ts`）。计划每次都答复（`directiveAnswer.ts`，写入日志）：去；不去，原因是兵力不够（附敌我比）、刚失败过、已有作战在进行、那个方向没有目标。重复或坚持同一方针不会让主攻转向 | 有 | 玩家命令、兵力计划 |
 | 18 | 部队规模给的士气与精度加成 | `frontTiers.updateFrontTier` | 归指挥官：见第 6 节。旧字段已删 | 有 | `groupCommanders.ts` |
-| 19 | 经济区工地未通路时的运输活 | `transportjobs` 的 `unlinkedZoneSites` | `command6` 传入 `unlinkedZoneSites` | 有 | 接入 |
+| 19 | 经济区工地未通路时的运输活 | `transportjobs` 的 `unlinkedZoneSites` | 无 | 无 | 野外经济区已删除（6.2） |
 
 ## 2. 留下了什么
 
@@ -43,7 +43,7 @@
 | `sectorAxis`、`envelop`、`neck` | 路线能否走通、圈内有谁（`trappedIn`；钳形的形状在 `groups/pincer.ts`）、颈部与两肩 |
 | `directive`、`doctrineai`、`doctrines` | 选立场的规则和四种学说的数值（第 8 节） |
 | `behavior` | 玩家直接下令的单位、受伤后撤的判断、补给卡车 |
-| `structures`、`fortplans`、`drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`econZones`、`capitalDefence`、`wire` | 工事的规则、布置、施工顺序；派哪个工兵由 `groupWorks` 决定 |
+| `structures`、`fortplans`、`drawnLines`、`worksTiers`、`beltPlan`、`engineerJobs`、`capitalDefence`、`wire` | 工事的规则、布置、施工顺序；派哪个工兵由 `groupWorks` 决定 |
 | `drawnAxis`、`drawnOrders` | 玩家画线的几何、价格、校验 |
 | `infiltration`、`zoc` | 控制区、接触、后方报告；应对由 `rearAnswer` 决定 |
 | `fireMission`、`firePlan`、`fireCounter` | 炮击任务、弹药、反炮兵的计算；打什么由 `groupFires` 决定 |
@@ -60,7 +60,7 @@
 | 总方针 Z X C V B，可点选方向 / 重点，筑垒可拖线 | 相同；兵力计划按它取舍（`directiveInput`） | |
 | 强制执行（方面军不得拒绝） | 保留，含义改为：带方向的进攻总方针强制时，兵力比不足也在该方向发起战役（保卫首都的兵力不动），命令有效期间不因敌军增援而放弃；统帅部卡写兵力比作警告（`PlanPrefer.force`，由 `planForce` 读） | 手划的进攻箭头本来就不因兵力比被拒绝，只警告 |
 | 自动统帅开关 | 相同 | 关掉时留下的是最后的立场，不是方针的名字（8.1） |
-| 自动工程开关 | 关掉后工兵只去玩家自己下令的工地：画的防线、筑垒地域、经济区、升级、雷场（`groupWorks.orderSite`）；打开时这些工地也先于统帅部的 | |
+| 自动工程开关 | 关掉后工兵只去玩家自己下令的工地：画的防线、筑垒地域、升级、雷场（`groupWorks.orderSite`）；打开时这些工地也先于统帅部的 | |
 | 数字键 1–8 展开方面卡 | 1–8 选清单里的第 n 个群，再按一次放开 | |
 | 点方面卡：定位指挥官 | 点清单里的群：镜头移到群中心 | |
 | 双击方面卡 / F：镜头跟随方面军 | 清单上双击该群，或选中后按 F | |

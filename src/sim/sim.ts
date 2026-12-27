@@ -32,7 +32,6 @@ import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
 import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
-import { econZonesSecond, zoneIncome } from './econZones';
 import { minefieldSecond } from './minefields';
 import { beltSecond } from './beltWorks';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
@@ -300,9 +299,6 @@ function economySecond(match: Match): void {
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));
-    const zinc = zoneIncome(world, f.id);
-    econ.p += zinc.p;
-    econ.m += zinc.m;
     f.econP = econ.p;
     f.econM = econ.m;
     const rates = economyRates(f.alloc, rules, bonus.p + econ.p, bonus.m + econ.m, cityShare);
@@ -344,8 +340,7 @@ function economySecond(match: Match): void {
   musterSecond(world); // 5.1: fresh units draw at their capital gate's muster field (muster.ts)
   liftSecond(world); // 5.1: reinforcement lift tickets and trucks (liftRide.ts)
   econSecond(world);
-  // 3.0: economic zones, minefields, the capital perimeter crews.
-  econZonesSecond(world, (p) => match.front.ownerAt(p));
+  // 3.0: minefields, the capital perimeter crews.
   minefieldSecond(world);
   capitalDefenceSecond(world);
   beltSecond(world, (fi, p) => inSupply(match, fi, p)); // 5.2: built-in works of levelled trench lines (beltWorks.ts)

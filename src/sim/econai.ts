@@ -8,7 +8,6 @@ import { populationCap, populationOf } from './production';
 import { placeEfficiency, placeOwner, placeContested } from './settlements';
 import type { Faction, Place } from './types';
 import { investWeight } from './doctrines';
-import { thinkZones } from './econZoneAi';
 import { dist } from './vec';
 import type { World } from './world';
 import { armyRatio } from './armyWorth';
@@ -122,11 +121,8 @@ export function thinkInvestment(world: World, f: Faction): void {
   if (!f.autoInvest) return releaseFund(world, f); // (what had no room in the stock when he switched it off)
   const fund = f.econFund;
   const { appetite: base, safe } = investAppetite(world, f);
-  const weight = investWeight(world, f); // 3.0: the doctrine's invest share (doctrines.ts)
-  const appetite = base * weight;
+  const appetite = base * investWeight(world, f); // 3.0: the doctrine's invest share (doctrines.ts)
   appetites.set(f, appetite);
-  // 3.0: economic zones (econZoneAi.ts) — rebuild, raise or found one per think.
-  thinkZones(world, f, base, safe);
   // Threatened: the money set aside goes back to the army.
   if (appetite <= 0) releaseFund(world, f);
   const maxSites = appetite >= 1.1 ? ECON_AI.maxSites + 1 : appetite >= 0.5 ? ECON_AI.maxSites : appetite > 0 ? 1 : 0;

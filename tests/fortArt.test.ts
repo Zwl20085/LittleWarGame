@@ -164,13 +164,13 @@ describe('winter on the structures', () => {
 
 describe('one shader program per state, shared by every structure asset', () => {
   const maps = { albedo: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() };
-  const ids = ['forts', 'econ', 'strong', 'works', 'zones', 'zone3', 'posts'];
+  const ids = ['forts', 'econ', 'strong', 'works', 'posts'];
   const patched = (m: THREE.Material, base: { vertexShader: string; fragmentShader: string }): string => {
     const shader = { ...base, uniforms: {} } as unknown as THREE.WebGLProgramParametersWithUniforms;
     m.onBeforeCompile(shader, undefined as unknown as THREE.WebGLRenderer);
     return shader.vertexShader + '\n//--\n' + shader.fragmentShader;
   };
-  it('7 assets x 2 states give exactly 2 colour and 2 depth program keys', () => {
+  it('5 assets x 2 states give exactly 2 colour and 2 depth program keys', () => {
     const color = new Set<string>();
     const depth = new Set<string>();
     for (const id of ids) for (const site of [false, true]) {
@@ -184,7 +184,7 @@ describe('one shader program per state, shared by every structure asset', () => 
   it('the patched shader text is the same for two different assets (nothing per asset baked in)', () => {
     for (const site of [false, true]) {
       const a = fortMaterials('forts', maps, site);
-      const b = fortMaterials('zone3', maps, site);
+      const b = fortMaterials('posts', maps, site);
       expect(patched(a.color, THREE.ShaderLib.standard)).toBe(patched(b.color, THREE.ShaderLib.standard));
       expect(patched(a.depth, THREE.ShaderLib.depth)).toBe(patched(b.depth, THREE.ShaderLib.depth));
     }
