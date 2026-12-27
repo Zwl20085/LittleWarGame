@@ -10,7 +10,7 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 
 function makeWorld(): { m: ReturnType<typeof createMatch>; w: World } {
-  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 21, difficulty: 'normal', playerSlot: 0, spectate: false });
+  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 23, difficulty: 'normal', playerSlot: 0, spectate: false });
   m.world.spatial.rebuild(m.world.aliveUnits);
   return { m, w: m.world };
 }

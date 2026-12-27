@@ -17,7 +17,7 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const dataOff: GameData = { ...data, rules: { ...data.rules, muster: { ...data.rules.muster!, all_from_capital: false } } };
 
-function makeWorld(d: GameData = data, seed = 21): World {
+function makeWorld(d: GameData = data, seed = 23): World {
   const m = createMatch(d, { mapId: 'generated', factions: 2, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: false });
   m.world.spatial.rebuild(m.world.aliveUnits);
   return m.world;
