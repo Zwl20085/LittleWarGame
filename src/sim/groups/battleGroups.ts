@@ -73,12 +73,16 @@ export const fieldUnit = (u: Unit): boolean => u.hp > 0 && u.def.role === 'comba
 /** The establishment slot of a unit: `fixed` for a fixed weapon or a fort's garrison, else its type. */
 export function slotOf(u: Unit): string {
   if (u.fixed) return 'fixed';
-  return GROUPS.countsAs[u.def.id] ?? u.def.id;
+  return slotOfType(u.def.id);
 }
-export function kindOf(u: Unit): GroupKind {
-  const s = slotOf(u);
-  return s === 'fixed' ? 'guard' : s === 'tank' ? 'armour' : s === 'howitzer' ? 'artillery' : 'infantry';
+/** The slot a unit type fills. */
+export const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
+/** Whose establishment a slot belongs to (the raiders are made of tanks, and are asked for by name). A type nobody has a slot for is an error, not a rifle squad. */
+export function kindOfSlot(slot: string): GroupKind {
+  for (const k of KINDS) if (k !== 'raiders' && slot in GROUPS.establishment[k]) return k;
+  throw new Error(`battleGroups: no establishment has a slot for '${slot}'`);
 }
+export const kindOf = (u: Unit): GroupKind => kindOfSlot(slotOf(u));
 /** Is `u` of the sort a group of `kind` is made of? */
 export const belongs = (u: Unit, kind: GroupKind): boolean => (kind === 'raiders' ? !u.fixed && GROUPS.raiderTypes.includes(u.def.id) : kindOf(u) === kind);
 /** The full establishment of a group of `kind` (units). */

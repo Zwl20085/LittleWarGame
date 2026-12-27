@@ -1,3 +1,4 @@
+import { isArtillery } from './indirectTable';
 import { findCover, placeFor } from './behaviorUtil';
 import { moveTo } from './movement';
 import { reverseSlopeSpot } from './tacticsHeight';
@@ -118,7 +119,7 @@ export function displacement(world: World, u: Unit, threat: V2): V2 | null {
   const s = scatterOf(u);
   if (world.time - s.displacedAt < TACTICS.displaceCooldownS) return null;
   if (burstsNear(world, u.pos, TACTICS.beatenR, TACTICS.beatenS, C) < TACTICS.beatenBursts) return null;
-  const gun = u.def.id === 'howitzer' || u.def.id === 'mortar';
+  const gun = isArtillery(u);
   const m = gun ? TACTICS.displaceGunM : TACTICS.displaceCrewM;
   const tx = threat.x - u.pos.x;
   const tz = threat.z - u.pos.z;

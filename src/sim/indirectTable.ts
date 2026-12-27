@@ -1,0 +1,33 @@
+import type { UnitDef } from '../data/types';
+import { DISPERSION } from './config';
+import { TACTICS } from './tacticsTable';
+import type { Unit } from './types';
+
+/**
+ * WHAT EACH INDIRECT WEAPON DOES, one row each (docs/SALVO_DESIGN.md 4). A new one that is not listed is an error at its first
+ * question, not a howitzer.
+ */
+export interface IndirectRow {
+  /** Scatter (m, one sigma): base + perRange x distance. */
+  readonly sigma: { readonly base: number; readonly perRange: number };
+  /** Lobbed (the high arc first) or thrown flat. */
+  readonly high: boolean;
+  /** Kept between the aim and own troops, before the scatter and the splash scale (m). */
+  readonly safeM: number;
+}
+const ROWS: Readonly<Record<string, IndirectRow>> = {
+  mortar_shell: { sigma: DISPERSION.mortar_shell, high: true, safeM: TACTICS.mortarSafeM },
+  howitzer_shell: { sigma: DISPERSION.howitzer_shell, high: false, safeM: TACTICS.howitzerSafeM },
+};
+export function indirectRow(weapon: string): IndirectRow {
+  const r = ROWS[weapon];
+  if (!r) throw new Error(`indirectTable: no row for weapon ${weapon}`);
+  return r;
+}
+export const sigmaAt = (weapon: string, range: number): number => { const s = indirectRow(weapon).sigma; return s.base + s.perRange * range; };
+
+/** Who fires indirectly at targets of its own choosing. */
+const TUBES: ReadonlySet<string> = new Set(['mortar', 'howitzer']);
+export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
+/** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
+export const isArtillery = (u: Unit): boolean => isTube(u.def);

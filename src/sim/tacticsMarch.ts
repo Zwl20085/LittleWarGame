@@ -13,7 +13,7 @@ import type { Unit } from './types';
  * MOVEMENT's automatic rule (march on roads unless a known hostile is within its contact radius).
  */
 export function desiredPosture(sn: Sense): MovePosture | undefined {
-  return sn.contact || sn.enemyValue > 0 ? 'deployed' : undefined;
+  return sn.contact || sn.nearest !== null ? 'deployed' : undefined;
 }
 
 /** Set the unit's move posture from the sensed contact (only when it changes). */
