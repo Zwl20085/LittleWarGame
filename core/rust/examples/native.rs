@@ -40,6 +40,11 @@ fn main() {
     unsafe {
         let mut l: Vec<_> = lw_sim::rt::gc::MADE.iter().collect();
         l.sort_by_key(|x| std::cmp::Reverse(x.1 .1));
+        let mut v: Vec<_> = lw_sim::rt::gc::LIVE.iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.1 .0));
+        for (t, (k, size)) in v.iter().take(25) {
+            println!("alive {:>9} x {:>5} {}", k, size, lw_sim::rt::gc::NAMES.get(t).unwrap_or(&"?").replace("lw_sim::", ""));
+        }
         for (n, (k, b)) in l.iter().take(25) {
             println!("{:>10} {:>7} MiB {}", k, b >> 20, n.replace("lw_sim::", ""));
         }

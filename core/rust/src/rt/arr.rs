@@ -495,6 +495,10 @@ impl<T: Num> P<Nums<T>> {
     }
     pub fn set_all<U: Num>(self, o: Tarr<U>, at: Option<f64>) {
         let at = at.unwrap_or(0.0) as usize;
+        if std::any::TypeId::of::<T>() == std::any::TypeId::of::<U>() {
+            assert!(at + o.n <= self.n);
+            return unsafe { std::ptr::copy(o.p as *const T, self.p.add(at), o.n) };
+        }
         for (k, x) in o.v().iter().enumerate() {
             self.v()[at + k] = T::from(x.to())
         }

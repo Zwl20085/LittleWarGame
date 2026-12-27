@@ -2,6 +2,8 @@
 //! when nothing but the module state (`gen::trace_globals`) can hold one. During a tick an allocation is a pop from a free list.
 use std::alloc::{alloc, dealloc, Layout};
 use super::json::J;
+#[cfg(feature = "count")]
+use std::ops::AddAssign;
 use std::ptr::{null_mut, NonNull};
 
 /// What the collector must know of a type that lives on its heap.
@@ -82,6 +84,12 @@ unsafe fn drop_of<T>(p: *mut u8) {
 #[cfg(feature = "count")]
 pub static mut MADE: std::collections::BTreeMap<&'static str, (usize, usize)> = std::collections::BTreeMap::new();
 
+/// What the last collections found alive, by the function that traces it; its name is in `NAMES`.
+#[cfg(feature = "count")]
+pub static mut LIVE: std::collections::BTreeMap<usize, (usize, u32)> = std::collections::BTreeMap::new();
+#[cfg(feature = "count")]
+pub static mut NAMES: std::collections::BTreeMap<usize, &'static str> = std::collections::BTreeMap::new();
+
 #[inline(always)]
 pub fn new<T: Obj>(v: T) -> P<T> {
     #[cfg(feature = "count")]
@@ -90,6 +98,7 @@ pub fn new<T: Obj>(v: T) -> P<T> {
         let e = MADE.entry(std::any::type_name::<T>()).or_default();
         e.0 += 1;
         e.1 += v.bytes();
+        NAMES.insert(trace_of::<T> as usize, std::any::type_name::<T>());
     }
     let size = (std::mem::size_of::<T>() + HEAD + STEP - 1) / STEP * STEP;
     let class = size / STEP;
@@ -154,6 +163,9 @@ pub trait Weak {
 unsafe fn follow() -> usize {
     let mut n = 0;
     while let Some(h) = heap().stack.pop() {
+        #[cfg(feature = "count")]
+        #[allow(static_mut_refs)]
+        LIVE.entry((*h).trace as usize).or_insert((0, (*h).size)).0.add_assign(1);
         ((*h).trace)((h as *const u8).add(HEAD));
         n += 1;
     }
@@ -176,12 +188,15 @@ pub fn collect(roots: impl FnOnce(), weak: &[&dyn Weak]) {
         for class in 1..CLASSES {
             let size = class * STEP;
             let mut next: *mut Head = null_mut();
-            for &page in &h.pages[class] {
-                for i in 0..PAGE / size {
+            // (a page with nothing left on it goes back: making a map fills hundreds of megabytes that no war needs again)
+            h.pages[class].retain(|&page| {
+                let before = next;
+                let mut kept = 0;
+                for i in (0..PAGE / size).rev() {
                     let c = page.add(i * size) as *mut Head;
                     if (*c).mark == 1 {
                         (*c).mark = 0;
-                        h.live += size;
+                        kept += size;
                         continue;
                     }
                     if (*c).mark == 0 {
@@ -193,7 +208,13 @@ pub fn collect(roots: impl FnOnce(), weak: &[&dyn Weak]) {
                     *((c as *mut u8).add(HEAD) as *mut *mut Head) = next;
                     next = c;
                 }
-            }
+                h.live += kept;
+                if kept == 0 {
+                    next = before;
+                    dealloc(page, Layout::from_size_align_unchecked(PAGE, 16));
+                }
+                kept > 0
+            });
             h.free[class] = next;
         }
         h.large.retain(|&c| {

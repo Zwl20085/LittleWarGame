@@ -22,6 +22,17 @@ unsafe fn take(p: *mut u8, n: usize) -> J {
     let b = Box::from_raw(std::ptr::slice_from_raw_parts_mut(p, n));
     J::parse(std::str::from_utf8(&b).unwrap())
 }
+/// Between ticks only.
+#[allow(static_mut_refs)]
+unsafe fn collect() {
+    gc::collect(
+        || {
+            gen::mark_globals();
+            MATCH.mark();
+        },
+        &gen::weak(),
+    );
+}
 #[no_mangle]
 pub extern "C" fn init() {
     #[cfg(target_arch = "wasm32")]
@@ -37,6 +48,7 @@ pub extern "C" fn create(data: *mut u8, dn: usize, config: *mut u8, cn: usize) {
     unsafe {
         let (d, c) = (take(data, dn), take(config, cn));
         MATCH = Some(entry::createMatch(Val::from_json(&d), Val::from_json(&c)));
+        collect();
     }
 }
 #[no_mangle]
@@ -46,13 +58,7 @@ pub extern "C" fn step() {
         entry::step(MATCH.unwrap());
         MATCH.unwrap().world.fx.set_len(0.0);
         if gc::stats().0 > 64 << 20 {
-            gc::collect(
-                || {
-                    gen::mark_globals();
-                    MATCH.mark();
-                },
-                &gen::weak(),
-            );
+            collect();
         }
     }
 }
@@ -116,13 +122,7 @@ pub extern "C" fn map_json() -> usize {
         OUT.clear();
         MAP.unwrap().to_json(&mut OUT);
         MAP = None;
-        gc::collect(
-            || {
-                gen::mark_globals();
-                MATCH.mark();
-            },
-            &gen::weak(),
-        );
+        collect();
         OUT.len()
     }
 }

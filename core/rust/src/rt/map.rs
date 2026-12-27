@@ -11,6 +11,8 @@ pub trait Key: Val {
 }
 #[inline(always)]
 fn mix(x: u64) -> u32 {
+    // (a whole number has its bits at the top of an f64: they must come down before the product, whose low bits they never reach)
+    let x = x ^ x >> 32;
     (x.wrapping_mul(0x9e3779b97f4a7c15) >> 32) as u32
 }
 impl Key for f64 {
