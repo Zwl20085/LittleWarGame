@@ -1,3 +1,4 @@
+import { shellable } from '../observation';
 import { backToStock, freeM, freeP, setAside } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Faction, Place, Unit } from '../types';
@@ -130,7 +131,7 @@ function supplyShips(world: World, f: Faction, ships: readonly Unit[]): void {
   }
 }
 
-/** Places on land worth a salvo: known enemies that stand close together within `reach` of the water, not beside own troops. */
+/** Places on land worth a salvo: enemies in sight that stand close together within `reach` of the water, not beside own troops. */
 interface Clump { at: V2; worth: number }
 function clumps(world: World, f: number, reach: number): Clump[] {
   const c = FLEET.clumpM;
@@ -147,7 +148,7 @@ function clumps(world: World, f: number, reach: number): Clump[] {
     if (e) { e.x += p.x * v; e.z += p.z * v; e.v += v; e.n++; } else cells.set(k, { x: p.x * v, z: p.z * v, v, n: 1 });
   };
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.moving || u.rail || !world.isHostile(f, u.owner) || !world.knows(f, u)) continue;
+    if (u.hp <= 0 || u.moving || u.rail || !world.isHostile(f, u.owner) || !shellable(world, f, u)) continue;
     add(u.pos, Math.max(1, u.def.population) * (u.fixed || u.fortId !== null ? 1.3 : 1));
   }
   const out: Clump[] = [];
@@ -186,7 +187,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
     // Over: the enemy that was fought is gone (navalExec), the ward is in port, the place has had its salvos, nobody stands there now.
     if (t.kind === 'escort') { const w = world.unitAlive(t.ship); if (!w?.ship || w.ship.task.kind !== 'haul') { setTask(world, u, { kind: 'hold' }); rank = 0; } }
     if (t.kind === 'bombard') {
-      const there = world.spatial.queryOwners(t.at.x, t.at.z, FLEET.clumpM * 1.5, 0xff).some((o) => o.hp > 0 && world.isHostile(f.id, o.owner) && world.knows(f.id, o));
+      const there = world.spatial.queryOwners(t.at.x, t.at.z, FLEET.clumpM * 1.5, 0xff).some((o) => o.hp > 0 && world.isHostile(f.id, o.owner) && shellable(world, f.id, o));
       if (t.shots >= FLEET.salvos || !there || u.ammo < 0.35) { setTask(world, u, { kind: 'hold' }); rank = 0; }
     }
     if (t.kind === 'blockade') { const p = placeOf(world, t.place); if (!p || !world.isHostile(f.id, placeOwner(world, p))) { setTask(world, u, { kind: 'hold' }); rank = 0; } }
@@ -224,7 +225,7 @@ function warships(world: World, f: Faction, ships: readonly Unit[]): void {
         if (tried >= 5) break;
         const front = world.spatial.findOwner(c.at.x, c.at.z, FLEET.frontM, 1 << f.id, (o) => o.hp > 0 && o.primary !== null) !== null;
         const v = (c.worth * (front ? FLEET.frontMul : 1)) / (1 + dist(c.at, u.pos) / 2500);
-        if (v < least || v <= bs || ownNear(world, f.id, c.at, w.blastRadius + 40)) continue;
+        if (v < least || v <= bs || ownNear(world, f.id, c.at, w.blastRadius + 40) || (s.noShot && dist(s.noShot, c.at) < 60)) continue;
         if (ships.some((o) => o !== u && o.ship!.task.kind === 'bombard' && dist((o.ship!.task as { at: V2 }).at, c.at) < 60)) continue;
         tried++;
         const from = firingWater(world, u, c.at);

@@ -63,6 +63,12 @@ export interface ShipState {
   called: number[];
   /** Seconds it has made no way although it wants to. */
   stuckS: number;
+  /** When it came to the port of its task and began to wait for the berth (null: not yet): the first to come goes in first. */
+  cameAt: number | null;
+  /** What the player has told it to do after this. */
+  queue: ShipTask[];
+  /** The place it was to shell last and had no line of fire to. */
+  noShot: V2 | null;
 }
 
 /** Order of one ship under construction in the yard of a port. */
@@ -90,7 +96,7 @@ export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto:
 
 export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
 
-export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0 });
+export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0, cameAt: null, queue: [], noShot: null });
 
 /** The gun battery at the quay of every port: it belongs to whoever holds the town. */
 export interface Battery { hp: number; cooldown: number; hitAt: number; dir: number }

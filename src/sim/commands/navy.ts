@@ -3,12 +3,13 @@ import { firingWater, havenFor, layDown } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
 import { portsOf } from '../naval/seaSupply';
-import { harbourOf, isSupplyShip, navyOf, SHIP_TYPES, type ShipType } from '../naval/ships';
+import { harbourOf, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
 import { freeM, freeP } from '../purse';
 import { placeContested, placeOwner } from '../settlements';
 import type { Match } from '../sim';
 import type { Faction, Unit } from '../types';
 import { dist, type V2 } from '../vec';
+import type { World } from '../world';
 import { fail, OK } from './shared';
 
 /**
@@ -19,51 +20,60 @@ type UnitOrder = Extract<Command, { type: 'unitOrder' }>;
 /** A supply ship told to go this near an own quay lands what it carries there; a click this near it means the port (m). */
 const PORT_CLICK_M = 260;
 
+/** The player's word: now, or after what the ship is doing for him (`queue`). */
+function tell(w: World, u: Unit, task: ShipTask, queue = false): void {
+  const s = u.ship!;
+  if (queue && s.player && s.task.kind !== 'hold') { s.queue.push(task); return; }
+  s.queue = [];
+  s.noShot = null;
+  setTask(w, u, task, true);
+}
+
 /** How many of `ships` could not obey. */
 export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): number {
   const w = match.world;
   let left = 0;
   ships.forEach((u, k) => {
     switch (c.order) {
-      case 'resume': setTask(w, u, { kind: 'hold' }); return;
-      case 'hold': case 'face': setTask(w, u, { kind: 'hold' }, true); return;
+      case 'resume': u.ship!.queue = []; setTask(w, u, { kind: 'hold' }); return;
+      case 'hold': case 'face': tell(w, u, { kind: 'hold' }); return;
       case 'retreat': {
         const p = havenFor(w, u.owner, u.pos);
-        if (p) setTask(w, u, { kind: 'port', place: p.id }, true); else left++;
+        if (p) tell(w, u, { kind: 'port', place: p.id }, c.queue); else left++;
         return;
       }
-      default: if (!c.pos || !goTo(match, u, c.pos, k)) left++;
+      default: if (!c.pos || !goTo(match, u, c.pos, k, c.queue)) left++;
     }
   });
   return left;
 }
 
 /** Sail to `pos`; a warship told to go ashore shells the place, a supply ship puts into the port there. */
-function goTo(match: Match, u: Unit, pos: V2, k: number): boolean {
+function goTo(match: Match, u: Unit, pos: V2, k: number, queue = false): boolean {
   const w = match.world;
   if (isSupplyShip(u)) {
     for (const p of portsOf(w, u.owner)) {
       const h = harbourOf(w, p.id)!;
       if (dist(h.quay, pos) > PORT_CLICK_M && dist(p.pos, pos) > PORT_CLICK_M) continue;
-      setTask(w, u, u.ship!.sp > 1 || u.ship!.aboard.length > 0 ? { kind: 'haul', dest: p.id } : { kind: 'port', place: p.id }, true);
+      tell(w, u, u.ship!.sp > 1 || u.ship!.aboard.length > 0 ? { kind: 'haul', dest: p.id } : { kind: 'port', place: p.id }, queue);
       return true;
     }
-  } else if (!nearestWater(w, pos, 60)) return bombard(match, u, pos);
+  } else if (!nearestWater(w, pos, 60)) return bombard(match, u, pos, queue);
   // (several ships: side by side)
   const a = k * 2.4;
   const r = k === 0 ? 0 : 60 + 22 * k;
   const at = nearestWater(w, { x: pos.x + Math.cos(a) * r, z: pos.z + Math.sin(a) * r }, 500, 24);
   if (!at) return false;
-  setTask(w, u, { kind: 'move', at }, true);
+  tell(w, u, { kind: 'move', at }, queue);
   return true;
 }
 
-function bombard(match: Match, u: Unit, at: V2): boolean {
+function bombard(match: Match, u: Unit, at: V2, queue = false): boolean {
   if (!u.primary) return false;
   const w = match.world;
-  const from = dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
+  const from = !queue && dist(u.pos, at) <= u.primary.range * 0.9 ? { ...u.pos } : firingWater(w, u, at);
   if (!from) return false;
-  setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, true);
+  setTask(w, u, { kind: 'bombard', at: { ...at }, from, shots: 0 }, queue);
   return true;
 }
 
@@ -72,7 +82,7 @@ export function focusShips(match: Match, ships: readonly Unit[], target: Unit): 
   let left = 0;
   for (const u of ships) {
     if (!u.primary) left++;
-    else if (target.ship) setTask(match.world, u, { kind: 'attack', target: target.id }, true);
+    else if (target.ship) tell(match.world, u, { kind: 'attack', target: target.id });
     else if (!bombard(match, u, target.pos)) left++;
   }
   return left;

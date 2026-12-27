@@ -130,7 +130,7 @@ export class SelectionOverlays {
   }
 
   private lift(p: V2, dy = 2): THREE.Vector3 {
-    return new THREE.Vector3(p.x, this.match.world.terrain.heightAt(p.x, p.z) + dy, p.z);
+    return new THREE.Vector3(p.x, this.match.world.terrain.surfaceAt(p.x, p.z) + dy, p.z);
   }
 
   private along(a: V2, b: V2, dy = 2): THREE.Vector3[] {

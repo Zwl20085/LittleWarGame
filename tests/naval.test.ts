@@ -120,6 +120,65 @@ describe('ships', () => {
     expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: deep })).toEqual({ ok: false, reason: 'UNREACHABLE' });
   }, 60000);
 
+  it('take the player\'s orders one after the other when he says so (Shift)', () => {
+    const m = match();
+    alone(m);
+    const u = put(m, 0, 'destroyer', off(m, 200));
+    const [a, b] = [off(m, 320), off(m, 420, 120)];
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: a }).ok).toBe(true);
+    expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: b, queue: true }).ok).toBe(true);
+    expect(u.ship!.task).toMatchObject({ kind: 'move' });
+    expect(u.ship!.queue.length).toBe(1);
+    run(m, 90, () => u.ship!.queue.length === 0);
+    expect(dist(u.pos, a)).toBeLessThan(80);
+    run(m, 90, () => u.ship!.task.kind === 'hold');
+    expect(dist(u.pos, b)).toBeLessThan(80);
+    expect(u.ship!.player).toBe(true);
+    // A plain order drops what was still to come.
+    order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: a });
+    order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: b, queue: true });
+    order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: a });
+    expect(u.ship!.queue).toEqual([]);
+  }, 60000);
+
+  it('leave off when the enemy is one no more, and when their own men stand where they shell', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const prey = put(m, 1, 'supply_ship', off(m, 500));
+    const u = put(m, 0, 'destroyer', off(m, 200));
+    setTask(w, u, { kind: 'attack', target: prey.id });
+    w.hostile[0][1] = w.hostile[1][0] = false;
+    run(m, 2);
+    expect(u.ship!.task).not.toMatchObject({ kind: 'attack' });
+    w.hostile[0][1] = w.hostile[1][0] = true;
+    const h = harbourOf(w, portOf(m, 0))!;
+    const at = w.nav(true, 25).nearestPassable({ x: h.quay.x + 60, z: h.quay.z + 60 }, 200)!;
+    const own = w.spawnUnit(0, 'infantry', at);
+    own.manual = { type: 'hold', pos: { ...own.pos } };
+    const foe = w.spawnUnit(1, 'infantry', { x: at.x + 20, z: at.z });
+    foe.manual = { type: 'hold', pos: { ...foe.pos } };
+    const b = put(m, 0, 'battleship', off(m, 200));
+    setTask(w, b, { kind: 'bombard', at: { ...at }, from: { ...b.pos }, shots: 0 });
+    run(m, 3);
+    expect(b.ship!.task).not.toMatchObject({ kind: 'bombard', at });
+  }, 60000);
+
+  it('do not hold the quay of a port that has nothing to give', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const id = portOf(m, 0);
+    placeOf(w, id)!.stock = 0;
+    for (const t of w.aliveUnits) if (t.owner === 0 && t.def.id === 'supply_truck') t.hp = 0;
+    const s = launch(w, w.factions[0], 'supply_ship', id)!;
+    const place = w.map.sea!.harbours.find((q) => q.place !== id && q.place !== portOf(m, 1))!.place;
+    w.objectives[placeOf(w, place)!.objIdx].owner = 0;
+    setTask(w, s, { kind: 'load', place: id, dest: place });
+    run(m, 60, () => s.ship!.task.kind !== 'load');
+    expect(s.ship!.task.kind).not.toBe('load');
+  }, 60000);
+
   it('travel in the snapshot with their record', () => {
     const m = match();
     const u = put(m, 0, 'supply_ship', off(m, 100));

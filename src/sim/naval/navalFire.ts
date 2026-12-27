@@ -12,7 +12,7 @@ import { BATTERY, batteryAgainst, harbourOf, hullDist, navyOf, specOf } from './
 
 /**
  * GUNS AT SEA: what ships fire at, the batteries of the ports, and what a shell does to a hull. The shells are ordinary projectiles
- * (combat.updateProjectiles); damage.resolveBlast hands every burst to `blastAtSea`. Only what the side knows is fired at.
+ * (combat.updateProjectiles); damage.resolveBlast hands every burst to `blastAtSea`. Only what the side sees is fired at (his own barrage excepted).
  */
 export const NAVAL_FIRE = {
   /** A gun is laid this well before it fires (degrees), and looks for a target this often (s). */
@@ -68,7 +68,7 @@ function pickTarget(world: World, u: Unit, w: WeaponDef): { at: V2; ship: Unit |
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.knows(u.owner, t)) continue;
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.visibleTo[u.owner].has(t.id)) continue;
     const d = dist(u.pos, t.pos);
     if (d > w.range || d < w.minRange) continue;
     const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;
@@ -116,7 +116,10 @@ export function shipGuns(world: World, u: Unit): void {
     n++;
   }
   u.cooldown1 = n > 0 ? w.interval : 1.5;
-  if (n === 0) return;
+  if (n === 0) {
+    if (u.ship!.task.kind === 'bombard' && !a.ship) u.ship!.noShot = { ...u.ship!.task.at };
+    return;
+  }
   u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.lastFiredAt = world.time;
   recordShot(world.stats, u);
@@ -133,7 +136,7 @@ export function batteryGuns(world: World, p: Place, owner: number): void {
   let best: Unit | null = null;
   let bs = -Infinity;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.knows(owner, t)) continue;
+    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.visibleTo[owner].has(t.id)) continue;
     const d = dist(h.quay, t.pos);
     if (d > w.range) continue;
     const v = specOf(t).worth * 40 - d * 0.1;
@@ -194,7 +197,7 @@ export function shipInRange(world: World, u: Unit, w: WeaponDef): Unit | null {
   let best: Unit | null = null;
   let bd: number = w.range;
   for (const t of world.ships) {
-    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || w.penetration < 0.25 * t.def.armorSide || !world.knows(u.owner, t)) continue;
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || w.penetration < 0.25 * t.def.armorSide || !world.visibleTo[u.owner].has(t.id)) continue;
     const d = dist(u.pos, t.pos);
     if (d < bd && d >= w.minRange) { bd = d; best = t; }
   }

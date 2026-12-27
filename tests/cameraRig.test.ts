@@ -13,7 +13,7 @@ const VIEW_H = 900;
 /** Rolling synthetic terrain (0–60 m) so picking is tested off a flat plane. */
 const terrain: PickTerrain = {
   maxHeight: 60,
-  heightAt: (x, z) => 30 + 18 * Math.sin(x / 210) + 12 * Math.cos(z / 170),
+  surfaceAt: (x, z) => 30 + 18 * Math.sin(x / 210) + 12 * Math.cos(z / 170),
   inBounds: (x, z) => x >= 0 && z >= 0 && x <= W && z <= D,
 };
 
@@ -25,7 +25,7 @@ function rig(projection: CameraProjection, zoom: number, elevation: number, yaw 
   r.setZoom(zoom);
   r.setElevation(elevation);
   r.setYawGoal(yaw);
-  r.update(10, terrain.heightAt); // dt × ease rate ≫ 1: settled on the goals
+  r.update(10, terrain.surfaceAt); // dt × ease rate ≫ 1: settled on the goals
   return r;
 }
 
@@ -114,7 +114,7 @@ describe('picking round trip (project a ground point, raycast back)', () => {
             const gx = r.target.x + u * hh * 1.2 * Math.sin(r.yaw) - v * hh * Math.cos(r.yaw);
             const gz = r.target.z - u * hh * 1.2 * Math.cos(r.yaw) - v * hh * Math.sin(r.yaw);
             if (!terrain.inBounds(gx, gz)) continue;
-            const g = new THREE.Vector3(gx, terrain.heightAt(gx, gz), gz);
+            const g = new THREE.Vector3(gx, terrain.surfaceAt(gx, gz), gz);
             const ndc = g.clone().project(r.camera);
             if (Math.abs(ndc.x) > 1 || Math.abs(ndc.y) > 1) continue;
             ray.setFromCamera(new THREE.Vector2(ndc.x, ndc.y), r.camera);

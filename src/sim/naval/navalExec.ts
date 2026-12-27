@@ -4,6 +4,8 @@ import { dist, headingTo, type V2 } from '../vec';
 import type { World } from '../world';
 import { SEA_NAV, arrived, halt, nearestWater, sail } from './seaNav';
 import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
+import { indirectRow } from '../indirectTable';
+import { ownNear } from './navalFire';
 import { approach } from './seaLink';
 import { BATTERY, harbourOf, navyOf, type ShipTask, type ShipType } from './ships';
 
@@ -12,8 +14,8 @@ import { BATTERY, harbourOf, navyOf, type ShipTask, type ShipType } from './ship
  * lands, and when the task is over. It is the only one that gives a ship a way (seaNav.sail) and moves cargo and trucks.
  */
 export const NAVAL_EXEC = {
-  /** At a port: this near its berth it loads (m), this near its mouth a ship is repaired and fed (m). */
-  berthM: 42, roadsM: 330,
+  /** At a port: this near its berth it loads (m), this near its mouth a ship is repaired and fed (m), this near its berth it stands in the queue for it (m). */
+  berthM: 42, roadsM: 330, waitingM: 500,
   repairShare: 0.006,
   /** A warship fights at this share of its range, and looks again where to after this long (s). */
   fightAt: 0.78, steerS: 3,
@@ -30,8 +32,16 @@ export function setTask(world: World, u: Unit, task: ShipTask, player = false): 
   s.since = world.time;
   s.called = [];
   s.stuckS = 0;
+  s.cameAt = null;
   u.thinkAt = 0;
   halt(u);
+}
+
+/** The task is over: what the player has told it to do next, else it lies still (`player`: at his disposal). */
+export function endTask(world: World, u: Unit, player = false): void {
+  const next = u.ship!.queue.shift();
+  if (next) setTask(world, u, next, true);
+  else setTask(world, u, { kind: 'hold' }, player);
 }
 
 export const placeOf = (world: World, id: string): Place | null => world.places.find((p) => p.id === id) ?? null;
@@ -59,7 +69,9 @@ function berthFree(world: World, u: Unit, id: string): boolean {
     if (o === u || o.hp <= 0) continue;
     if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
     if (o.owner !== u.owner || !o.ship || (o.ship.task.kind !== 'load' && o.ship.task.kind !== 'unload') || o.ship.task.place !== id) continue;
-    if (o.ship.since < u.ship!.since || (o.ship.since === u.ship!.since && o.id < u.id)) return false;
+    const his = o.ship.cameAt ?? Infinity;
+    const mine = u.ship!.cameAt ?? Infinity;
+    if (his < mine || (his === mine && o.id < u.id)) return false;
   }
   return true;
 }
@@ -67,6 +79,7 @@ function berthFree(world: World, u: Unit, id: string): boolean {
 /** Brings `u` to the berth of `id`; true when it lies there. */
 function toBerth(world: World, u: Unit, id: string): boolean {
   const h = harbourOf(world, id)!;
+  if (dist(u.pos, h.berth) < NAVAL_EXEC.waitingM) u.ship!.cameAt ??= world.time;
   if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) { if (arrived(u)) return true; return u.speedNow < 1.5; }
   const to = berthFree(world, u, id) ? h.berth : roads(world, u, id);
   if (to && dist(u.pos, to) > SEA_NAV.arriveM * 1.2) sail(world, u, to, dangersFor(world, u.owner));
@@ -121,12 +134,12 @@ export function shipSecond(world: World, u: Unit): void {
       u.status = 'status.shipHold';
       return;
     case 'move':
-      if (!s.goal || dist(s.goal, t.at) > 30) { if (!sail(world, u, t.at)) { setTask(world, u, { kind: 'hold' }, s.player); return; } }
+      if (!s.goal || dist(s.goal, t.at) > 30) { if (!sail(world, u, t.at)) { endTask(world, u, s.player); return; } }
       u.status = 'status.shipSailing';
-      if (arrived(u)) setTask(world, u, { kind: 'hold' }, s.player);
+      if (arrived(u)) endTask(world, u, s.player);
       return;
     case 'port': {
-      if (!holds(world, f, t.place)) { setTask(world, u, { kind: 'hold' }); return; }
+      if (!holds(world, f, t.place)) { endTask(world, u); return; }
       const to = roads(world, u, t.place);
       if (to && dist(u.pos, to) > 60 && (arrived(u) || !s.goal || dist(s.goal, to) > 90)) sail(world, u, to, dangersFor(world, f));
       u.status = arrived(u) ? (u.hp < u.def.maxHp * 0.98 || (u.primary && u.ammo < 0.95) ? 'status.shipRefit' : 'status.shipPort') : 'status.shipHome';
@@ -135,7 +148,7 @@ export function shipSecond(world: World, u: Unit): void {
     case 'load': {
       const src = placeOf(world, t.place)!;
       const dst = placeOf(world, t.dest)!;
-      if (!holds(world, f, t.place) || !holds(world, f, t.dest)) { setTask(world, u, { kind: 'hold' }); return; }
+      if (!holds(world, f, t.place) || !holds(world, f, t.dest)) { endTask(world, u); return; }
       u.status = 'status.shipLoading';
       const there = toBerth(world, u, t.place);
       const wait = world.time - s.since;
@@ -154,13 +167,15 @@ export function shipSecond(world: World, u: Unit): void {
       const full = s.sp >= cap * 0.98;
       const dry = take <= 0.01 && (s.sp >= cap * SEA_SUPPLY.sailShare || s.aboard.length > 0);
       if ((full || dry) && (s.called.length === 0 || wait > SEA_SUPPLY.waitS)) setTask(world, u, { kind: 'haul', dest: t.dest }, s.player);
+      // (nothing to be had here: it makes room at the quay)
+      else if (take <= 0.01 && !dry && s.called.length === 0) endTask(world, u);
       return;
     }
     case 'haul': {
       u.status = 'status.shipHauling';
-      if (!holds(world, f, t.dest) || approach(world, f, f, t.dest) === 2) {
-        // The port is lost or shut: back to where it is safe, with what it carries (fleetPlan finds it a new lane).
-        setTask(world, u, { kind: 'hold' });
+      if (!holds(world, f, t.dest) || (!s.player && approach(world, f, f, t.dest) === 2)) {
+        // The port is lost or shut: back to where it is safe, with what it carries (fleetPlan finds it a new lane). The player may send it past a blockade.
+        endTask(world, u);
         return;
       }
       const h = harbourOf(world, t.dest)!;
@@ -171,7 +186,7 @@ export function shipSecond(world: World, u: Unit): void {
     }
     case 'unload': {
       const p = placeOf(world, t.place)!;
-      if (!holds(world, f, t.place)) { setTask(world, u, { kind: 'hold' }); return; }
+      if (!holds(world, f, t.place)) { endTask(world, u); return; }
       u.status = 'status.shipUnloading';
       if (!toBerth(world, u, t.place)) { s.since = Math.max(s.since, world.time - 1); return; }
       const n = navyOf(world.factions[f]);
@@ -181,12 +196,12 @@ export function shipSecond(world: World, u: Unit): void {
       p.stock += give;
       s.sp -= give;
       n.tally.shipped += give;
-      if (s.sp < 0.5 || give <= 0.01) { if (s.sp < 0.5) s.sp = 0; setTask(world, u, { kind: 'hold' }); }
+      if (s.sp < 0.5 || give <= 0.01) { if (s.sp < 0.5) s.sp = 0; endTask(world, u); }
       return;
     }
     case 'escort': {
       const w = world.unitAlive(t.ship);
-      if (!w) { setTask(world, u, { kind: 'hold' }); return; }
+      if (!w) { endTask(world, u); return; }
       u.status = 'status.shipEscort';
       const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
       const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
@@ -196,7 +211,7 @@ export function shipSecond(world: World, u: Unit): void {
     case 'attack': {
       const e = world.unitAlive(t.target);
       const at = e ? (world.knows(f, e) ? e.pos : world.lastSeen[f]?.get(e.id)?.pos ?? null) : null;
-      if (!e || !at || (!world.knows(f, e) && dist(u.pos, at) < 120)) { setTask(world, u, { kind: 'hold' }); return; }
+      if (!e || !at || !world.isHostile(f, e.owner) || (!world.knows(f, e) && dist(u.pos, at) < 120)) { endTask(world, u); return; }
       u.status = 'status.shipAttack';
       const r = (u.primary?.range ?? 0) * NAVAL_EXEC.fightAt;
       if (world.time < u.repathAt) return;
@@ -220,10 +235,13 @@ export function shipSecond(world: World, u: Unit): void {
     case 'bombard': {
       u.status = 'status.shipBombard';
       const near = dist(u.pos, t.at) <= (u.primary?.range ?? 0) * 0.92;
-      if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) setTask(world, u, { kind: 'hold' }); }
+      if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) endTask(world, u); }
       else if (near && dist(u.pos, t.from) < 60 && !arrived(u)) halt(u);
+      // Own troops have come too near, or a hill is in the way: another place, or something else to do.
+      const w = u.primary!;
+      if (near && ((s.noShot && dist(s.noShot, t.at) < 1) || (!s.player && ownNear(world, f, t.at, w.blastRadius + indirectRow(w.id).safeM)))) { endTask(world, u); return; }
       // (his order is over when the magazines are nearly empty: the fleet command takes the ship back and sends it home)
-      if (near && u.ammo < (u.primary?.ammoCost ?? 0)) setTask(world, u, { kind: 'hold' });
+      if (near && u.ammo < (u.primary?.ammoCost ?? 0)) endTask(world, u);
       return;
     }
   }

@@ -95,6 +95,8 @@ export function planLanes(world: World, f: Faction): void {
     let bs = -Infinity;
     for (const q of open) {
       if (q === p || (!cut && dist(q.pos, hq) >= dist(p.pos, hq))) continue;
+      // (a port that has no stock to spare can still send its trucks to ground cut off)
+      if (share(q) <= SEA_SUPPLY.leaveShare && !(cut && idleTrucks(world, f.id, q).length > 0)) continue;
       const s = share(q) * 1000 - dist(q.pos, p.pos) * 0.25;
       if (s > bs) { bs = s; src = q; }
     }
@@ -130,16 +132,17 @@ export function calledAboard(world: World, u: Unit): { ship: Unit; at: V2 } | nu
   return null;
 }
 
+/** Trucks of side `f` that stand idle near port `place`. */
+function idleTrucks(world: World, f: number, place: Place): Unit[] {
+  return world.unitsOf(f).filter((u) => u.hp > 0 && isSupplyTruck(u.def) && !u.manual && !u.routing && !u.rail && u.truckState !== 'out' && u.truckState !== 'unload' &&
+    dist(u.pos, place.pos) <= SEA_SUPPLY.callM && byLand(world, f, u.pos));
+}
+
 /** The ship calls loaded trucks that stand idle near its quay. */
 export function callTrucks(world: World, ship: Unit, place: Place, want: number): void {
   const s = ship.ship!;
   const taken = new Set(world.ships.flatMap((o) => (o.ship ? [...o.ship.called, ...o.ship.aboard] : [])));
-  const near: { u: Unit; d: number }[] = [];
-  for (const u of world.unitsOf(ship.owner)) {
-    if (u.hp <= 0 || !isSupplyTruck(u.def) || u.manual || u.routing || u.rail || taken.has(u.id) || u.truckState === 'out' || u.truckState === 'unload') continue;
-    const d = dist(u.pos, place.pos);
-    if (d <= SEA_SUPPLY.callM && byLand(world, ship.owner, u.pos)) near.push({ u, d: d - u.cargo * 4 });
-  }
+  const near = idleTrucks(world, ship.owner, place).filter((u) => !taken.has(u.id)).map((u) => ({ u, d: dist(u.pos, place.pos) - u.cargo * 4 }));
   near.sort((a, b) => a.d - b.d || a.u.id - b.u.id);
   s.called = near.slice(0, want).map((n) => n.u.id);
 }
