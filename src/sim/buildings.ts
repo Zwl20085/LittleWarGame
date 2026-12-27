@@ -52,13 +52,13 @@ function contains(b: Building, x: number, z: number, pad: number): boolean {
   return Math.abs(dx * cs - dz * sn) <= b.w / 2 + pad && Math.abs(dx * sn + dz * cs) <= b.d / 2 + pad;
 }
 
-/** Index of the building whose footprint holds (x, z), or -1. */
-export function buildingIndexAt(t: Terrain, x: number, z: number, pad = 1.5): number {
+/** Index of the building whose footprint holds (x, z), or -1; `standing`: rubble does not count (razeBuilding). */
+export function buildingIndexAt(t: Terrain, x: number, z: number, pad = 1.5, standing = false): number {
   const idx = index(t);
   const i = Math.floor(x / BUCKET);
   const j = Math.floor(z / BUCKET);
   if (!(i >= 0 && j >= 0 && i < idx.nx && j < idx.nz)) return -1;
-  for (const k of idx.cells[j * idx.nx + i]) if (contains(t.buildings[k], x, z, pad)) return k;
+  for (const k of idx.cells[j * idx.nx + i]) if (contains(t.buildings[k], x, z, pad) && !(standing && razedOn.get(t)?.has(k))) return k;
   return -1;
 }
 
@@ -164,13 +164,13 @@ export function isCollapsed(world: World, k: number): boolean {
   return ledgers.get(world)?.collapsed.has(k) ?? false;
 }
 
-export function collapsedCount(world: World): number {
-  return ledgers.get(world)?.collapsed.size ?? 0;
-}
-
 /** Cells of a sealed yard (terrain.sealCourtyards): 3 m walls that are nothing but the houses round them. */
 const YARD_H = 3;
 const razedOn = new WeakMap<Terrain, Set<number>>();
+const NONE: ReadonlySet<number> = new Set();
+
+/** The buildings of `t` that are rubble. */
+export const razedOf = (t: Terrain): ReadonlySet<number> => razedOn.get(t) ?? NONE;
 
 /**
  * Building `k` is rubble from now on (6.1): its cells no longer stop movement, fire or sight, a yard it closed is open, and the
@@ -224,7 +224,9 @@ export function noteBuildingHit(world: World, at: V3, damage: number): number {
   const t = world.terrain;
   if (t.buildingH(at.x, at.z) < MIN_BUILDING_H && t.buildingH(at.x, at.z + 2) < MIN_BUILDING_H && t.buildingH(at.x + 2, at.z) < MIN_BUILDING_H
     && t.buildingH(at.x, at.z - 2) < MIN_BUILDING_H && t.buildingH(at.x - 2, at.z) < MIN_BUILDING_H) return -1;
-  const k = buildingIndexAt(t, at.x, at.z, 2.5);
+  // (the house it stands in, else one right beside it: rubble next door takes nothing for it)
+  const inside = buildingIndexAt(t, at.x, at.z, 0, true);
+  const k = inside >= 0 ? inside : buildingIndexAt(t, at.x, at.z, 2.5, true);
   if (k < 0) return -1;
   const l = ledger(world);
   if (l.collapsed.has(k)) return -1;

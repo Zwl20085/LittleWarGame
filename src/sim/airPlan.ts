@@ -83,7 +83,7 @@ function takes(world: World, f: number, at: V2): number {
   let v = 0;
   for (const u of world.spatial.query(at.x, at.z, AIR.bombRadiusM + 8, SC)) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.visibleTo[f].has(u.id)) continue;
-    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.id === 'howitzer' || u.def.id === 'mortar' || u.def.id === 'at_gun' ? P.worth.gun : P.worth.foot);
+    v += unitValue(u) * P.takes * (u.def.kind === 'vehicle' ? P.worth.vehicle : u.def.kind === 'crew' && u.def.id !== 'mg' ? P.worth.gun : P.worth.foot);
   }
   return v;
 }

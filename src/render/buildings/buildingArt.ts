@@ -7,7 +7,7 @@ import type { LegacyMask } from './legacyMask';
 import { disposeBuildings, loadBuildingAssets, type LoadedBuildings, type LoadedKit } from './assetLoader';
 import { buildLayers, moduleVar, type ArtLayers, type ShellKind } from './artLayers';
 import { DamageLedger, ruinScorch } from './damage';
-import { razeBuilding } from '../../sim/buildings';
+import { razedOf } from '../../sim/buildings';
 import { HIT_TEX_W, hitRuns } from './hitSlots';
 import { texSubUpload } from '../gl/subUpload';
 import { BLEND_BAND, blendOf, chooseLevelsFor, RUIN_LO, ruinFine } from './levels';
@@ -64,6 +64,8 @@ export class BuildingArt {
   readonly group = new THREE.Group();
   loaded = false;
   readonly ledger: DamageLedger;
+  /** How many buildings were rubble at the last look. */
+  private rubble = 0;
   /** The ledger's hit table as a float texture (hitsGlsl.ts reads it per building). */
   private readonly hitTexture: THREE.DataTexture;
   private assets: LoadedBuildings | null = null;
@@ -309,6 +311,12 @@ export class BuildingArt {
       else if (e.t === 'ricochet') this.ledger.chip(e.pos.x, e.pos.y, e.pos.z);
       else if (e.t === 'death') this.ledger.death(e.pos, e.vehicle);
     }
+    // What is rubble in the war is a ruin here, also when its burst was not among the effects (snapshot.ts `rubble`).
+    const rubble = razedOf(this.terrain);
+    if (rubble.size !== this.rubble) {
+      this.rubble = rubble.size;
+      for (const k of rubble) this.ledger.set(k, 2);
+    }
     if (!this.layers || !this.enabledFlag) return;
     for (const k of this.ledger.drain()) {
       this.plans.delete(k);
@@ -321,7 +329,6 @@ export class BuildingArt {
       }
       if (this.ledger.stateOf(k) === 2) {
         const b = this.terrain.buildings[k];
-        razeBuilding(this.terrain, k); // (6.1: men and tanks go over it: the picture's own copy of the terrain)
         if (this.trees) this.treeClears.push(k);
         this.props?.knock(b.x, b.z, Math.hypot(b.w, b.d) / 2 + 4, !this.toppleRuinProps);
       }

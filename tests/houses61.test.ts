@@ -5,7 +5,7 @@ import { buildingIndexAt, isCollapsed, nearWall } from '../src/sim/buildings';
 import { selectTarget } from '../src/sim/combat';
 import { coverAgainst } from '../src/sim/damage';
 import { levelOf } from '../src/sim/protection';
-import { atWindows, faceWindow, hitBuilding, housedIn, markShot } from '../src/sim/shelter';
+import { atWindows, faceWindow, hitBuilding, housedIn, markShot, occupyHouse } from '../src/sim/shelter';
 import { createMatch } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
@@ -60,6 +60,30 @@ describe('houses in the fight (6.1)', () => {
     expect(levelOf(w, u, back, coverAgainst(w, u, back))).toBe('house');
     expect(levelOf(w, u, foeAt, coverAgainst(w, u, foeAt))).toBe('light');
     w.units.delete(u.id);
+  });
+
+  it('a squad told to hold a house the other way looks the other way', () => {
+    w.tick += 600 * w.tickHz;
+    const u = put(0, 'infantry', { x: b.x - 9, z: b.z });
+    w.spatial.rebuild([...w.units.values()]);
+    const p = occupyHouse(w, u, 0, 60, () => true)!;
+    u.pos.x = p.x; u.pos.z = p.z;
+    expect(atWindows(w, u, { x: p.x + 80, z: p.z })).toBe(true);
+    expect(occupyHouse(w, u, Math.PI, 60, () => true)).toEqual(p);
+    expect(atWindows(w, u, { x: p.x + 80, z: p.z })).toBe(false);
+    expect(atWindows(w, u, { x: p.x - 80, z: p.z })).toBe(true);
+    w.units.delete(u.id);
+  });
+
+  it('rubble does not shield the house next to it', () => {
+    const near = (i: number): number => t.buildings.findIndex((o, j) => j > i && o.kind === 'house' && Math.hypot(o.x - t.buildings[i].x, o.z - t.buildings[i].z) < 10);
+    const i = t.buildings.findIndex((o, j) => o.kind === 'house' && near(j) >= 0);
+    const [h, n] = [t.buildings[i], t.buildings[near(i)]];
+    hitBuilding(w, { x: h.x, y: 0, z: h.z }, 9999, 1);
+    expect(isCollapsed(w, i)).toBe(true);
+    const d = Math.hypot(h.x - n.x, h.z - n.z);
+    hitBuilding(w, { x: n.x + ((h.x - n.x) / d) * 2.5, y: 0, z: n.z + ((h.z - n.z) / d) * 2.5 }, 9999, 1);
+    expect(isCollapsed(w, near(i))).toBe(true);
   });
 
   it('fires at who is in front before who is behind; with nobody in front it takes the one behind', () => {

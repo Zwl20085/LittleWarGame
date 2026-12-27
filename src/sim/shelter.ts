@@ -83,6 +83,8 @@ interface Mark {
   held?: boolean;
   /** The way its windows look (rad); null until it is asked for (frontOf). */
   front?: number;
+  /** The way it was told to look when it took the house to hold it (occupyHouse). */
+  told?: number;
 }
 
 interface State {
@@ -167,6 +169,7 @@ export function occupyHouse(world: World, u: Unit, facing: number, maxM: number,
   const m = st.marks.get(u.id);
   if (m && m.k >= 0 && m.spot && m.held && !isCollapsed(world, m.k) && ok(m.spot)) {
     m.at = Math.max(m.at, world.time); // (on its way)
+    if (Math.abs(angleDiff(m.told ?? facing, facing)) > (SHELTER.arcDeg / 2) * DEG) m.told = m.front = facing; // (told to look another way)
     return m.spot;
   }
   // (spotsOf looks for the side away from a point: here the point lies behind the squad)
@@ -174,7 +177,7 @@ export function occupyHouse(world: World, u: Unit, facing: number, maxM: number,
   const got = shelterSpot(world, u, rear, null, ok);
   if (!got || dist(got.p, u.pos) > maxM) return null;
   if (m) release(st, u.id, m);
-  st.marks.set(u.id, { at: world.time, close: 0, ranging: 0, x: rear.x, z: rear.z, spot: got.p, k: got.k, from: rear, checkedAt: world.time, held: true });
+  st.marks.set(u.id, { at: world.time, close: 0, ranging: 0, x: rear.x, z: rear.z, spot: got.p, k: got.k, from: rear, checkedAt: world.time, held: true, told: facing, front: facing });
   reserve(st, u.id, got.k);
   claimSpot(world, u, got.p);
   return got.p;
@@ -203,6 +206,7 @@ function release(st: State, id: number, m: Mark): void {
   }
   m.k = -1;
   m.spot = null;
+  m.front = undefined;
 }
 
 /** Room for squad `id` in building k (other reservations still valid). */
@@ -240,11 +244,7 @@ export function insideBlastMul(world: World, u: Unit, raw: number, by: number): 
 function frontOf(world: World, u: Unit): number | null {
   if (housedIn(world, u) < 0) return null;
   const m = states.get(world)!.marks.get(u.id)!;
-  if (m.front === undefined) {
-    const from = m.from ?? m;
-    m.front = headingTo(m.spot!, from) + (m.held ? Math.PI : 0);
-  }
-  return m.front;
+  return (m.front ??= headingTo(m.spot!, m.from ?? m));
 }
 
 /** Does `p` lie before the windows of the house `u` is in? True for a squad in no house. */

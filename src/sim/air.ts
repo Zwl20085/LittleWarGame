@@ -310,9 +310,9 @@ export function observePlanes(world: World, f: number, vis: Set<number>): void {
   }
 }
 
-/** Does side `f` know of this aircraft? (Open mode: always; fog: its own, and those over its troops.) */
+/** Does side `f` know of this aircraft? (Open mode: always; fog: its own, and those over its troops. A spectator is shown all: snapshot.ts.) */
 export function knowsPlane(world: World, f: number, p: Plane): boolean {
-  if (p.owner === f || world.sharesSight(f, p.owner) || world.config.infoMode === 'open' || world.config.spectate) return true;
+  if (p.owner === f || world.sharesSight(f, p.owner) || world.config.infoMode === 'open') return true;
   if (!airborne(p)) return false;
   for (const u of world.spatial.query(p.x, p.z, AIR.heardM, SC)) if (u.owner === f && u.hp > 0) return true;
   return false;
