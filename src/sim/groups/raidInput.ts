@@ -74,7 +74,7 @@ export const RAID = {
   apartM: 450,
   /** Known men within this of one another are one body, and it holds the ground this far round each of them against raiders who pass (m). */
   passM: 150,
-  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one: two hits on eight tanks. (At 2 nearly every raid turned back at the first picket: 24 begun, none arrived.) */
+  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one: two hits on six tanks. (At 2 nearly every raid turned back at the first picket: 24 begun, none arrived.) */
   rifles: 6,
   /**
    * A raid on the road keeps this far from every place that is not ours, and guardR from his capital (m). (At 250 a side whose enemy's roads run

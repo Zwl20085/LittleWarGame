@@ -135,7 +135,7 @@ describe('the raiders', () => {
     expect(ask()!.raid).toBeDefined(); // (a thin line that is no match for the group and has nothing against tanks: it drives through)
     row('infantry', 110);
     expect(ask()!.raid).toBeDefined(); // (through the reach of two)
-    row('infantry', 45);
+    row('infantry', 20);
     expect(ask()!.raid).toBeUndefined(); // (of more: some have a launcher)
     row('at_gun', 260);
     expect(ask()!.raid).toBeUndefined(); // (an anti-tank gun reaches farther)
