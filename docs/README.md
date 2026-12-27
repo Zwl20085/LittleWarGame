@@ -14,7 +14,7 @@ you found wrong; do not check the others.
 | What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |
 | How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
 | Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
-| The sea (6.2, a draft, nothing built): ports, supply ships, warships | [NAVAL_DESIGN.md](./NAVAL_DESIGN.md) (Chinese) |
+| The sea (6.2): ports, supply ships, warships | [NAVAL_DESIGN.md](./NAVAL_DESIGN.md) (Chinese) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
 | Rocket artillery (6.1), heavy ammunition shared with ships and aircraft | [SALVO_DESIGN.md](./SALVO_DESIGN.md) (Chinese), design only |
 | Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |

@@ -15,6 +15,8 @@
 | 首都有没有危险、敌人来没来 | 战力计划的警报 `forcePlanInput.ts` → `command.homeThreat` | B1 |
 | 首都被围（不出兵、召回袭扰队） | `production.ts` `capitalBesieged` → `Faction.besieged` | B1 |
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | B5 |
+| 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
+| 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
 | 这是谁的地 | `frontline.ts` `ownerAt`；玩家画的和下令建的：`groundSeenBy`（迷雾里只按他看得到的，经济区还差一步）；占没占城镇：`objective.owner` | B3 |
 | 生成的地图上地面多高 | `mapgen.ts`（低地起伏，山和丘陵平均抬多高）；抬高的部分是什么形状：`massif.ts` `erodeMassif` | |
@@ -36,4 +38,6 @@
 | 路线 `path`、`dest` | `movement.ts` | B8 |
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
+| 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
+| 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 方针 | `directive.ts` `setDirective`；交还指挥权在 `groups/doctrineInput.ts`、`commands/auto.ts`，对玩家的答复在 `groups/directiveAnswer.ts` | |

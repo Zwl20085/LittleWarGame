@@ -47,22 +47,20 @@ describe('setup state', () => {
   it('falls back field by field on bad storage', () => {
     expect(parseState(null, def)).toEqual(def);
     expect(parseState('{not json', def)).toEqual(def);
-    const s = parseState(JSON.stringify({ mapId: 'four_cities', factions: 9, difficulty: 'hard', infoMode: 'fog', doctrine: 'tanks', aiDoctrines: ['nope'] }), def);
-    expect(s.mapId).toBe('four_cities');
+    const s = parseState(JSON.stringify({ factions: 9, difficulty: 'hard', infoMode: 'fog', doctrine: 'tanks', aiDoctrines: ['nope'] }), def);
     expect(s.factions).toBe(4);
     expect(s.difficulty).toBe('hard');
     expect(s.infoMode).toBe('fog');
     expect(s.doctrine).toBe('balanced');
     expect(s.aiDoctrines).toEqual(['random', 'random', 'random', 'random']);
   });
-  it('keeps the hand-made map for two sides, and its two sides', () => {
-    const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 4 }), def);
-    expect(s.mapId).toBe('two_wings');
-    expect(toConfig(s).factions).toBe(2);
+  it('a stored hand-made map (5.x menu) becomes a generated one: every war has its sea', () => {
+    const s = parseState(JSON.stringify({ mapId: 'two_wings', factions: 2 }), def);
+    expect(toConfig(s)).toMatchObject({ mapId: 'generated', factions: 2 });
   });
   it('builds the same configs as the 5.0 menu', () => {
-    const c = toConfig({ ...def, mapId: 'greystone_pinecreek', factions: 4, teams: '2v2' });
-    expect(c.factions).toBe(2);
+    const c = toConfig({ ...def, factions: 3, teams: '2v2' });
+    expect(c.factions).toBe(3);
     expect(c.teams).toBe('ffa');
     const q = quickConfig(def);
     expect([q.mapId, q.infoMode, q.spectate, q.factions, q.difficulty]).toEqual(['generated', 'fog', false, 4, 'normal']);

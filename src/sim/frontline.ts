@@ -22,6 +22,8 @@ export class FrontlineField {
   private readonly bucketWX: Float32Array;
   private readonly bucketWZ: Float32Array;
   private readonly dirtyBuckets: Int32Array;
+  /** Cells of open sea (1): nobody's ground, whoever stands on the shore. Null: no sea. */
+  private readonly sea: Uint8Array | null;
   version = 0;
 
   constructor(private readonly world: World, private readonly observer: number | null) {
@@ -40,6 +42,8 @@ export class FrontlineField {
     this.bucketWX = new Float32Array(nb);
     this.bucketWZ = new Float32Array(nb);
     this.dirtyBuckets = new Int32Array(nb);
+    this.sea = world.map.sea ? new Uint8Array(n) : null;
+    if (this.sea) for (let k = 0; k < n; k++) this.sea[k] = world.terrain.shoreM(((k % this.nx) + 0.5) * this.cell, (Math.floor(k / this.nx) + 0.5) * this.cell) < -this.cell ? 1 : 0;
   }
 
   ownerAt(p: V2): number {
@@ -131,7 +135,9 @@ export class FrontlineField {
     const pending = this.pending;
     const since = this.pendingSince;
     const now = w.time;
+    const sea = this.sea;
     for (let k = 0; k < n; k++) {
+      if (sea !== null && sea[k] === 1) continue;
       let best = -1;
       let bv = 0;
       let second = 0;

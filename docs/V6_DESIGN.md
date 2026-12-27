@@ -641,7 +641,7 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
   answer to the crossing jams.
 
 ### 5.2 Sea
-Design (draft, 2026-12-27): [NAVAL_DESIGN.md](./NAVAL_DESIGN.md).
+Built in 6.2: [NAVAL_DESIGN.md](./NAVAL_DESIGN.md).
 - Every match has the sea, four sides included, on a somewhat larger map (owner, 2026-12-27). Battleships (and at least one smaller escort class) are produced at a port,
   move on water only, and bombard land targets inside range with observation rules as 4.4.
 - Detailed models and recorded gun sound are part of the item, not an afterthought.

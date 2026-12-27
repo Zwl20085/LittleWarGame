@@ -7,7 +7,7 @@ import type { Difficulty, InfoMode } from '../../sim/types';
 import { h } from '../dom';
 import { t } from '../i18n';
 import type { MapPreview } from './mapPreview';
-import { DOCTRINE_CHOICES, DOCTRINES, maxFactions, randomSeed, SLOT_ROMAN, type DoctrineChoice, type MapChoice, type MapSize, type SetupState } from './setupState';
+import { DOCTRINE_CHOICES, DOCTRINES, randomSeed, SLOT_ROMAN, type DoctrineChoice, type MapSize, type SetupState } from './setupState';
 import { mt } from './text';
 
 export interface SetupActions {
@@ -39,35 +39,28 @@ function doctrineSelect(s: SetupState, i: number, label: string, a: SetupActions
   } }, ...DOCTRINE_CHOICES.map((c) => h('option', { value: c, selected: c === cur, title: t(c === 'random' ? 'wdoc.random.desc' : `wdoc.desc.${c}`) }, t(c === 'random' ? 'wdoc.random' : `wdoc.${c}`))));
 }
 
-/** Map choice, preview, size and seed. */
+/** Preview, size and seed of the map. */
 function mapColumn(s: SetupState, a: SetupActions, opt: Opt, preview: MapPreview): HTMLElement {
   const seedIn = h('input', { class: 'numin', type: 'number', min: 1, value: s.seed, 'aria-label': t('setup.seed'),
     onchange: (e: Event) => a.set({ ...a.get(), seed: Math.max(1, Math.floor(Number((e.target as HTMLInputElement).value)) || 1) }) });
-  const generated = s.mapId === 'generated';
   return h('div', { class: 'mn-col map' },
-    field(t('setup.map'), h('div', { class: 'seg-group wrap' },
-      opt(t('map.generated'), 'generated' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v })),
-      opt(t('map.two_wings.short'), 'two_wings' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v, factions: 2 })),
-      opt(t('map.four_cities.short'), 'four_cities' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v })),
-      opt(t('map.greystone_pinecreek.short'), 'greystone_pinecreek' as MapChoice, s.mapId, (v) => ({ ...a.get(), mapId: v, factions: 2 })))),
     preview.el,
-    generated ? field(t('setup.mapSize'), h('div', { class: 'seg-group' },
-      ...(['medium', 'large'] as MapSize[]).map((z) => opt(t(`size.${z}`), z, s.mapSize, (v) => ({ ...a.get(), mapSize: v }))))) : null,
+    field(t('setup.mapSize'), h('div', { class: 'seg-group' },
+      ...(['medium', 'large'] as MapSize[]).map((z) => opt(t(`size.${z}`), z, s.mapSize, (v) => ({ ...a.get(), mapSize: v }))))),
     field(t('setup.seed'), h('div', { class: 'mn-seed' }, seedIn,
       h('button', { class: 'btn', onclick: () => a.set({ ...a.get(), seed: randomSeed() }) }, `⟳ ${t('setup.random')}`))));
 }
 
 /** Sides, difficulty, intel, doctrines, spectate. */
 function forcesColumn(s: SetupState, a: SetupActions, opt: Opt): HTMLElement {
-  const maxF = maxFactions(s.mapId);
-  const factions = Math.min(maxF, s.factions);
+  const factions = s.factions;
   const aiRows: HTMLElement[] = [];
   for (let i = s.spectate ? 0 : 1; i < factions; i++) {
     const label = `${t('setup.aiDoctrines')} ${t('setup.aiSlot', { roman: SLOT_ROMAN[i] })}`;
     aiRows.push(h('div', { class: 'doctrine-row' }, h('span', { class: 'small' }, t('setup.aiSlot', { roman: SLOT_ROMAN[i] })), doctrineSelect(s, i, label, a)));
   }
   return h('div', { class: 'mn-col forces' },
-    field(t('setup.factions'), h('div', { class: 'seg-group' }, ...[2, 3, 4].filter((n) => n <= maxF).map((n) => opt(String(n), n, factions, (v) => ({ ...a.get(), factions: v }))))),
+    field(t('setup.factions'), h('div', { class: 'seg-group' }, ...[2, 3, 4].map((n) => opt(String(n), n, factions, (v) => ({ ...a.get(), factions: v }))))),
     factions === 4 ? field(t('setup.teams'), h('div', { class: 'seg-group' }, ...(['ffa', '2v2'] as const).map((tm) => opt(t(`teams.${tm}`), tm, s.teams, (v) => ({ ...a.get(), teams: v }))))) : null,
     factions > 2 && !(factions === 4 && s.teams === '2v2') ? h('div', { class: 'field', title: t('setup.pacts.tip') }, h('span', { class: 'lbl' }, t('setup.pacts')),
       h('div', { class: 'seg-group' }, ...(['on', 'off'] as const).map((v) => opt(t(`setup.pacts.${v}`), v, s.pacts ? 'on' : 'off', (x) => ({ ...a.get(), pacts: x === 'on' }))))) : null,
@@ -87,7 +80,7 @@ function forcesColumn(s: SetupState, a: SetupActions, opt: Opt): HTMLElement {
 export function setupSheet(a: SetupActions, preview: MapPreview): HTMLElement {
   const s = a.get();
   const opt = segOption(a);
-  preview.show({ mapId: s.mapId, mapSize: s.mapSize, factions: Math.min(maxFactions(s.mapId), s.factions), seed: s.seed });
+  preview.show({ mapId: 'generated', mapSize: s.mapSize, factions: s.factions, seed: s.seed });
   return h('div', { class: 'mn-setup' },
     h('div', { class: 'mn-setup-body' }, mapColumn(s, a, opt, preview), forcesColumn(s, a, opt)),
     h('div', { class: 'mn-sheet-foot' },
