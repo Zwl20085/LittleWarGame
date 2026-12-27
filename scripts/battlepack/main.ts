@@ -73,7 +73,9 @@ async function main(): Promise<void> {
     if (old.build === BUILD) wars = old.wars.filter((w) => jobs.some((j) => j.id === w.id && j.untilS === w.untilS));
   } catch { /* (cut off while it was written: begun anew) */ }
   const failed: string[] = [];
-  const save = (): void => {
+  // (Windows: a virus scanner or another program may hold the file at that moment. What is not written now is written with the next war, and at the end)
+  const save = (): boolean => { try { write(); return true; } catch { return false; } };
+  const write = (): void => {
     writeFileSync(`${file}.part`, gzipSync(JSON.stringify({ v: 2, build: BUILD, node: process.version, os: process.platform, cpu: cpus()[0]?.model ?? '?', cores, memGB: Math.round(totalmem() / 2 ** 30), lanes, planned: jobs.map((j) => j.id), failed, wars })));
     renameSync(`${file}.part`, file);
   };
@@ -110,6 +112,7 @@ async function main(): Promise<void> {
   console.log('随时可以关掉窗口或按 Ctrl+C 停，已打完的都保存着，再次运行会接着跑。\n');
   if (pack === 'long' && queue[0]?.id === jobs[0].id) await run(queue.shift()!);
   await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => { for (let j = queue.shift(); j; j = queue.shift()) await run(j); }));
-  save();
+  for (let k = 0; k < 20 && !save(); k++) await new Promise((ok) => setTimeout(ok, 500));
+  if (!save()) { line(`结果文件写不进去（${file}），请关掉正在打开它的程序，再双击一次 run.bat。`); process.exitCode = 1; return; }
   line(`\n全部结束，用时 ${Math.round((Date.now() - begun.getTime()) / 60000)} 分钟。请把这个文件发回来：${file}`);
 }

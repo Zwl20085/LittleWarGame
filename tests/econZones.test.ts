@@ -98,8 +98,11 @@ describe('economic zones', () => {
     const town = w.objectives.find((o) => o.kind === 'town' || o.kind === 'city')!;
     expect(zoneSiteFail(w, f, town.pos)).not.toBeNull();
     const p = siteFor(w);
+    // (a place beside it that would do without the zone: broken ground is refused before the zone is asked)
+    const beside = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + 20 * Math.cos((k * Math.PI) / 4), z: p.z + 20 * Math.sin((k * Math.PI) / 4) })).find((q) => zoneSiteFail(w, f, q) === null)!;
+    expect(beside).toBeDefined();
     startZone(w, f, p);
-    expect(zoneSiteFail(w, f, { x: p.x + 20, z: p.z })).toBe('NEAR_ZONE');
+    expect(zoneSiteFail(w, f, beside)).toBe('NEAR_ZONE');
     expect(zoneSiteFail(w, f, w.hqPos(1))).not.toBeNull();
   });
 
