@@ -36,4 +36,14 @@ describe('one value, one kind', () => {
     expect(unitValue(a)).toBeCloseTo(sn.enemyValue);
     expect(losing(world, a, { ...sn, underFire: true })).toBe(false);
   });
+  it('a commander alone is no strength, but his fire has a direction', () => {
+    const { world } = emptyMatch(data, map, places, 10, 60, 1);
+    const a = world.spawnUnit(0, 'infantry', { x: 1500, z: 800 }, {});
+    world.spawnUnit(1, 'commander', { x: 1550, z: 800 }, {});
+    a.lastDamagedAt = world.time;
+    world.spatial.rebuild(world.aliveUnits);
+    const sn = sense(world, a);
+    expect(sn.enemyValue).toBe(0);
+    expect(sn.threat.x).toBeCloseTo(1550);
+  });
 });
