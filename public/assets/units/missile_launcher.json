@@ -1,0 +1,57 @@
+{
+ "kind": "tank",
+ "id": "missile_launcher",
+ "units": [
+  "missile_launcher"
+ ],
+ "glb": "missile_launcher.glb",
+ "albedo": "missile_launcher.webp",
+ "normal": "missile_launcher_n.webp",
+ "orm": "missile_launcher_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  5.0,
+  1.6
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   1.5
+  ],
+  "gunPivot": [
+   -4.75,
+   1.45
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.9
+ },
+ "wreck": {
+  "glb": "missile_launcher_wreck.glb",
+  "albedo": "missile_launcher_wreck.webp",
+  "normal": "missile_launcher_wreck_n.webp",
+  "orm": "missile_launcher_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "missile_launcher": [
+   5688,
+   1877,
+   568
+  ],
+  "missile_launcher_wreck": [
+   4656,
+   1536,
+   465
+  ]
+ }
+}

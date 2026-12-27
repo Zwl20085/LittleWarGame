@@ -16,7 +16,7 @@ import { ARMOUR_FACING_AB, hitOn } from './armourFacing';
 import { recordDamage, recordRemoval } from './stats';
 import { moraleLossMul } from './groups/groupCommanders';
 import { noteHit } from './events';
-import { shieldBuilding } from './buildings';
+import { buildingsNear, isCollapsed, shieldBuilding } from './buildings';
 import { noteBridgeHit } from './bridgeDamage';
 import { exposureSuppressionMul } from './terrainrules';
 import { hitBuilding, housedIn, insideBlastMul, noteShellBurst } from './shelter';
@@ -29,6 +29,9 @@ import { scatterMul } from './routTactics';
 import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
 import { shipSunk } from './naval/navalFire';
+
+/** A blast this wide (m) wears down every house in it, not only the one it falls on. */
+const WIDE_BLAST_M = 40;
 
 /**
  * 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"): being
@@ -233,10 +236,17 @@ export function resolveBlast(
   // Structural damage: AP rounds are shaped for armour, not walls (capped and halved).
   const structural = kind === 'ap' ? Math.min(damage, 150) * 0.5 : damage;
   hitBuilding(world, at, structural, attackerOwner);
+  if (worksR >= WIDE_BLAST_M) for (const k of buildingsNear(world.terrain, at, worksR)) {
+    // (a missile takes the whole street, not only the house it falls on)
+    const h = world.terrain.buildings[k];
+    if (!isCollapsed(world, k)) hitBuilding(world, { x: h.x, y: at.y, z: h.z }, structural * blastFalloff(Math.hypot(h.x - at.x, h.z - at.z), worksR), attackerOwner);
+  }
   noteBridgeHit(world, at, structural, attackerOwner);
   // 2.2: squads around an artillery / mortar burst look for a building to shelter in (shelter.ts).
   if (kind === 'shell') noteShellBurst(world, at);
   // 6.0: a squad deployed over its frontage is hit by the teams that are in the burst (squadFrontage.ts).
+  // (a blast as big as that comes over a wall and a fold of the ground)
+  const from = at.y + (worksR >= WIDE_BLAST_M ? 15 : 1);
   const hits = world.spatial.query(at.x, at.z, radius + 4 + FRONTAGE.frontageM / 2, SC_BLAST);
   for (const u of hits) {
     if (u.id === exclude || u.hp <= 0 || (u.rail && u.rail.trainId < -1)) continue; // (in the hold of a ship: with it or not at all)
@@ -250,8 +260,8 @@ export function resolveBlast(
     }
     if (fall <= 0) continue;
     // Terrain fully separating blast and target: no HP damage; buildings in between: x.25 (par. 4.3).
-    if (!world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;
-    const blocked = !world.terrain.los(at.x, at.y + 1, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9);
+    if (!world.terrain.los(at.x, from, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9, 1e9, false)) continue;
+    const blocked = !world.terrain.los(at.x, from, at.z, u.pos.x, u.y + 1, u.pos.z, 1e9);
     const blockMul = blocked ? 0.25 : 1;
     // Crowded troops suffer more under shellfire (shock + no room to go to ground).
     const crowdMul = kind === 'shell' && crowding(world, u) >= OPS.crowdThreshold ? 1.35 : 1;

@@ -31,6 +31,8 @@ export interface UnitView {
   tilted: boolean;
   /** Gun recoil 0..1 (kicked by a big muzzle flash, springs back). */
   recoil: number;
+  /** Missile truck: how far its missile stands up (0 lying .. 1 upright). */
+  raise: number;
   /** Not hidden by fog this frame. */
   visible: boolean;
   /** Inside the camera frustum this frame. */
@@ -114,9 +116,9 @@ export interface UnitView {
  * re-profile (CDP sampling, units' share) shows no gain without it.
  */
 export function markMutable(v: UnitView): void {
-  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, still, spd } = v;
+  const { x, y, z, heading, hFrom, turretYaw, tFrom, turretRel, pitch, roll, recoil, raise, still, spd } = v;
   v.x = -1.5; v.y = -1.5; v.z = -1.5; v.heading = -1.5; v.hFrom = -1.5; v.turretYaw = -1.5; v.tFrom = -1.5;
-  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.still = -1.5; v.spd = -1.5;
+  v.turretRel = -1.5; v.pitch = -1.5; v.roll = -1.5; v.recoil = -1.5; v.raise = -1.5; v.still = -1.5; v.spd = -1.5;
   v.x = x; v.y = y; v.z = z; v.heading = heading; v.hFrom = hFrom; v.turretYaw = turretYaw; v.tFrom = tFrom;
-  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.still = still; v.spd = spd;
+  v.turretRel = turretRel; v.pitch = pitch; v.roll = roll; v.recoil = recoil; v.raise = raise; v.still = still; v.spd = spd;
 }

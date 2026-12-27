@@ -296,6 +296,8 @@ export class UnitArt {
   /** drawTank with the pose already in tankPose() (its scale takes the hardware boost here). */
   drawTankPosed(art: TankArt, id: number, dt: number): void {
     this.pose.scale *= this.hardwareScaleAt(this.pose.x, this.pose.y, this.pose.z);
+    // (a missile truck changes its model when the missile has gone)
+    if (this.tankOfView.has(id) && this.tankOfView.get(id) !== art) this.forget(id);
     let m = this.motion.get(id);
     if (!m) {
       m = newTankMotion();

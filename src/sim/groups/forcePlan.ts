@@ -477,7 +477,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: o?.home?.mendM ?? 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
       continue;
     }
-    if (g.kind === 'salvo') {
+    if (g.kind === 'salvo' || g.kind === 'missile') {
       // A ROCKET BATTERY stands where its own plan puts it (salvoPlan.ts).
       const s = inp.salvos?.[g.id];
       const at = s?.spot ?? g.centre;

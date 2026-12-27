@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inTheAir, type Bomb, type Plane } from '../sim/air';
-import { AIR } from '../sim/airTable';
+import { AIR, PLANE_KINDS } from '../sim/airTable';
 import { tintedMaterial, trs } from './instancing';
 import { cylGeo, Kit, paint, sphereGeo } from './modelKit';
 
@@ -10,9 +10,9 @@ import { cylGeo, Kit, paint, sphereGeo } from './modelKit';
  * height the battle is watched from a true wing would be a hyphen. Only what is in the air is drawn; on the ground they stand under
  * nets at the capital. Bank and pitch come from the flight itself (the change of heading and height).
  */
-const MAX = 16;
-const MAX_BOMBS = 32;
-const SCALE = 1.35;
+const MAX = 40;
+const MAX_BOMBS = 160;
+const SCALE = 1.75;
 
 const GLASS = new THREE.Color('#2c3a40');
 const STEEL = new THREE.Color('#4a4b48');
@@ -51,11 +51,11 @@ function wing(k: Kit, x: number, y: number, z0: number, span: number, root: numb
 const X_AXIS = -Math.PI / 2;
 
 /** The body as a row of rings along x: [x, half height, half width, centre y]. */
-function hull(k: Kit, rings: readonly (readonly [number, number, number, number])[], c: THREE.Color, tint: number, seg = 10): void {
+function hull(k: Kit, rings: readonly (readonly [number, number, number, number])[], c: THREE.Color, tint: number, seg = 10, z = 0): void {
   const v: number[] = [];
   const at = (r: readonly [number, number, number, number], i: number): number[] => {
     const a = (i / seg) * Math.PI * 2;
-    return [r[0], r[3] + Math.cos(a) * r[1], Math.sin(a) * r[2]];
+    return [r[0], r[3] + Math.cos(a) * r[1], z + Math.sin(a) * r[2]];
   };
   for (let n = 0; n + 1 < rings.length; n++) for (let i = 0; i < seg; i++) {
     const [a, b, d, e] = [at(rings[n], i), at(rings[n], i + 1), at(rings[n + 1], i), at(rings[n + 1], i + 1)];
@@ -124,6 +124,34 @@ export function attackGeometry(): THREE.BufferGeometry {
   return k.build();
 }
 
+/** The bomber: a long body with a glazed nose and a turret on its back, a long wing with four engines, twin fins. */
+export function bomberGeometry(): THREE.BufferGeometry {
+  const k = new Kit();
+  const [c, t] = paint(0.84);
+  const [band, bt] = [new THREE.Color('#15130f'), 0.95];
+  hull(k, [[8.6, 0.25, 0.25, -0.1], [8.2, 0.8, 0.75, -0.05], [6.6, 1.15, 1.0, 0], [1.5, 1.25, 1.05, 0], [-3.5, 1.05, 0.85, 0.15], [-8.8, 0.35, 0.3, 0.55]], c, t, 14);
+  hull(k, [[8.75, 0.2, 0.2, -0.1], [8.3, 0.82, 0.77, -0.05], [7.5, 0.98, 0.9, -0.02]], GLASS, 0, 10);
+  hull(k, [[6.4, 0.1, 0.4, 1.1], [5.7, 0.55, 0.6, 1.1], [4.4, 0.55, 0.55, 1.1], [3.4, 0.1, 0.35, 1.1]], GLASS, 0, 10);
+  k.geo(sphereGeo(0.62, 10, 7), trs(-1.6, 1.2, 0, 0, 0, 0, 1, 0.8, 1), GLASS);
+  for (const z of [-0.16, 0.16]) k.rod(0.05, 1.2, 5, -2.4, 1.45, z, STEEL);
+  k.box(5.4, 0.1, 1.3, 2.0, -1.2, 0, BELLY);
+  for (const s of [1, -1]) {
+    wing(k, 2.4, -0.2, 0.6, 14.2, 3.9, 1.7, 0.9, 1.1, 0.5, s, c, t);
+    wing(k, 1.95, 0.42, 8.6, 1.2, 2.7, 2.5, 0.08, 0.1, 0.52, s, band, bt);
+    for (const [z, y] of [[3.9, 0], [7.8, 0.32]] as const) {
+      hull(k, [[4.5, 0.62, 0.62, 0], [4.1, 0.74, 0.74, 0], [2.2, 0.62, 0.6, 0], [0.4, 0.2, 0.2, 0.05]].map(([x, h, w, cy]) => [x, h, w, cy + y - 0.05] as const), c, t, 10, z * s);
+      k.geo(cylGeo(0.56, 0.56, 10), trs(4.52, y - 0.05, z * s, 0, 0, X_AXIS, 1, 0.1, 1), RUBBER);
+      k.geo(sphereGeo(0.24, 8, 6), trs(4.7, y - 0.05, z * s), STEEL);
+    }
+    wing(k, -7.8, 0.75, 0.1, 4.2, 2.1, 1.5, 0.35, 0.1, 0.22, s, c, t);
+    k.box(2.0, 2.2, 0.2, -8.1, 1.3, 4.2 * s, c, t, 0, 0, 0.1);
+    k.box(0.6, 1.6, 0.22, -8.7, 1.3, 4.2 * s, band, bt, 0, 0, 0.1);
+  }
+  return k.build();
+}
+/** Its propellers (x, y, z). */
+const BOMBER_PROPS = [[4.75, -0.05, 3.9], [4.75, -0.05, -3.9], [4.75, 0.27, 7.8], [4.75, 0.27, -7.8]] as const;
+
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** The transform that lays a unit cylinder from a to b. */
@@ -169,14 +197,14 @@ export class PlaneView {
       this.group.add(x);
       return x;
     };
-    this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true) };
-    this.discs = mesh(new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2), this.discMat, MAX * 2, false);
+    this.bodies = { recon: mesh(reconGeometry(), this.mat, MAX, true), attack: mesh(attackGeometry(), this.mat, MAX, true), bomber: mesh(bomberGeometry(), this.mat, MAX, true) };
+    this.discs = mesh(new THREE.CircleGeometry(1, 20).rotateY(Math.PI / 2), this.discMat, MAX * 6, false);
     this.bombs = mesh(bombGeometry(), this.mat, MAX_BOMBS, false);
   }
 
   /** Every frame, between the last two ticks (`alpha`). */
   update(planes: readonly Plane[], falling: readonly Bomb[], time: number, alpha: number, dt: number): void {
-    const n = { recon: 0, attack: 0 };
+    const n = { recon: 0, attack: 0, bomber: 0 };
     let discs = 0;
     let bombs = 0;
     for (const b of falling) {
@@ -217,11 +245,13 @@ export class PlaneView {
       body.setColorAt(i, this.c.set(this.colorOf(p.owner)));
       const nose = p.kind === 'recon' ? 3.85 : 4.45;
       const r = p.kind === 'recon' ? 1.35 : 1.75;
-      this.p.add(this.s.set(nose * SCALE, 0, 0).applyQuaternion(this.q));
-      this.discs.setMatrixAt(discs++, this.m.compose(this.p, this.q, this.s.setScalar(r * SCALE)));
+      for (const [px, py, pz] of p.kind === 'bomber' ? BOMBER_PROPS : [[nose, 0, 0]]) {
+        this.p.set(x, y, z).add(this.s.set(px * SCALE, py * SCALE, pz * SCALE).applyQuaternion(this.q));
+        this.discs.setMatrixAt(discs++, this.m.compose(this.p, this.q, this.s.setScalar(r * SCALE)));
+      }
     }
     if (this.poses.size > 40) for (const id of [...this.poses.keys()]) if (!planes.some((p) => p.id === id)) this.poses.delete(id);
-    for (const k of ['recon', 'attack'] as const) this.flush(this.bodies[k], n[k]);
+    for (const k of PLANE_KINDS) this.flush(this.bodies[k], n[k]);
     this.flush(this.discs, discs);
     this.flush(this.bombs, bombs);
   }
@@ -236,7 +266,7 @@ export class PlaneView {
   }
 
   dispose(): void {
-    for (const m of [this.bodies.recon, this.bodies.attack, this.discs, this.bombs]) { m.geometry.dispose(); m.dispose(); }
+    for (const m of [this.bodies.recon, this.bodies.attack, this.bodies.bomber, this.discs, this.bombs]) { m.geometry.dispose(); m.dispose(); }
     this.mat.dispose();
     this.discMat.dispose();
   }

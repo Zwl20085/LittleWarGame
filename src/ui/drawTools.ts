@@ -1,4 +1,5 @@
-import { circleOf } from '../sim/groups/salvoPlan';
+import type { SalvoArm } from '../sim/indirectTable';
+import { ARM_KINDS, ARMS, circleOf } from '../sim/groups/salvoPlan';
 import { ARROW6 } from '../sim/groups/playerOrders';
 import { nextLevel, type Level } from '../sim/orderPriority';
 import { AXIS } from '../sim/commandTable';
@@ -105,8 +106,8 @@ export class DrawTools {
   private box = false;
   private forecast: BarrageForecast | null = null;
   private forecastAt = 0;
-  /** The barrage is a salvo of rockets. */
-  private salvo = false;
+  /** The barrage is a salvo of rockets, a missile; null: the howitzers. */
+  private arm: SalvoArm | null = null;
 
   /** 6.0 stage C: the engineer tools beside the draw tools (pontoon, demolish a bridge); set by the HUD (ui/engineering.ts pickTool). */
   onEngineerTool: ((tool: 'pontoon' | 'demolish') => void) | null = null;
@@ -368,7 +369,7 @@ export class DrawTools {
       const now = performance.now();
       if (now - this.forecastAt >= PREVIEW_MS) {
         this.forecastAt = now;
-        this.ctx.barrageForecast(shape, this.salvo, (f) => { this.forecast = f; });
+        this.ctx.barrageForecast(shape, this.arm, (f) => { this.forecast = f; });
       }
       d.setPreview({ tool, points: [a], shape, scatterM: DISPERSION.ninetyFiveFactor * (this.forecast?.sigma ?? 0) }, me.color);
       return;
@@ -417,7 +418,7 @@ export class DrawTools {
   /** The tool stays up for the next barrage (Esc or the right button puts it down). */
   private orderBarrage(drawn: FireShape): void {
     const shape = this.asFired(drawn);
-    this.ctx.issue({ type: 'orderBarrage', a: shape.a, b: shape.b, halfW: shape.halfW, ...(this.salvo ? { arm: 'salvo' } : {}) });
+    this.ctx.issue({ type: 'orderBarrage', a: shape.a, b: shape.b, halfW: shape.halfW, ...(this.arm ? { arm: this.arm } : {}) });
     this.ghost('barrage', [shape.a, shape.b], 1, shape);
     this.listOpen = true;
     this.reset();
@@ -426,9 +427,9 @@ export class DrawTools {
 
   /** A salvo beats a circle, whatever is drawn. */
   private asFired(s: FireShape): FireShape {
-    if (!this.salvo) return s;
-    const c = circleOf(s);
-    return { a: c.at, b: { ...c.at }, halfW: c.spread };
+    if (!this.arm) return s;
+    const c = circleOf(s, this.arm);
+    return { a: c.at, b: { ...c.at }, halfW: c.spread || ARMS[this.arm].beatenM };
   }
 
   /** Issue the order being drawn. `keep`: stay in the tool for another one. */
@@ -552,7 +553,7 @@ export class DrawTools {
       me ? [me.p >= (lay?.costP ?? 0), me.m >= (lay?.costM ?? 0)] : null,
       lines.map((l) => [l.id, l.state, l.reason, l.built, l.sites, l.engineers.length]),
       axes.map((a) => [a.id, a.state, a.reason, a.force.length]),
-      fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto, this.salvo, me?.salvo?.asks.map((a) => a.id),
+      fires.map((m) => [m.id, m.state, m.rounds - m.fired]), me?.command.fire?.auto, this.arm, me?.salvo?.asks.map((a) => a.id),
       tool === 'barrage' && this.forecast ? [this.forecast.refused, this.forecast.inRange, this.forecast.guns, this.forecast.rounds, Math.round(this.forecast.sigma), this.forecast.seen] : null,
     ]);
     if (sig === this.sig || this.guard.held) return;
@@ -614,12 +615,12 @@ export class DrawTools {
 
   private barragePanel(): HTMLElement[] {
     const c = this.forecast;
-    const arm = h('div', { class: 'row' }, ...[false, true].map((on) => h('button', { class: `btn ${this.salvo === on ? 'on' : ''}`, title: t(on ? 'draw.armSalvoTip' : 'draw.armGunsTip'), 'aria-pressed': String(this.salvo === on), onclick: () => { this.salvo = on; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); } }, t(on ? 'draw.armSalvo' : 'draw.armGuns'))));
+    const arm = h('div', { class: 'row' }, ...[null, ...ARM_KINDS].map((a) => h('button', { class: `btn ${this.arm === a ? 'on' : ''}`, title: t(`draw.arm.${a ?? 'guns'}Tip`), 'aria-pressed': String(this.arm === a), onclick: () => { this.arm = a; this.forecast = null; this.forecastAt = 0; this.sig = ''; this.preview(); } }, t(`draw.arm.${a ?? 'guns'}`))));
     if (!c) return [arm, h('div', { class: 'small' }, t('draw.hintBarrage'))];
     if (c.refused) return [arm, h('div', { class: 'small draw-warn' }, t(`fail.${c.refused}`))]; // (the words the order would be refused with)
     return [
       arm,
-      h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t('draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
+      h('div', { class: `row small num ${c.inRange === 0 ? 'draw-warn' : ''}` }, t(this.arm ? 'draw.fireLaunchers' : 'draw.fireGuns', { n: c.inRange, all: c.guns }) + (c.inRange === 0 ? ` — ${t('draw.fireMoves')}` : '')),
       h('div', { class: 'row small num' }, t('draw.fireRounds', { n: c.rounds, sp: c.sp.toFixed(1) })),
       h('div', { class: 'row small num' }, t('draw.fireScatter', { m: Math.round(c.sigma) }) + ` · ${t(c.seen ? 'draw.fireSeen' : 'draw.fireMap')}`),
     ];
@@ -651,9 +652,9 @@ export class DrawTools {
     }
     for (const a of asks) {
       out.push(h('div', { class: 'draw-row', onclick: () => this.ctx.renderer.rig.lookAt(a.at.x, a.at.z) },
-        h('span', { class: 'dr-name' }, t('draw.armSalvo')),
+        h('span', { class: 'dr-name' }, t(`draw.arm.${a.arm}`)),
         h('span', { class: 'dr-state' }, t('draw.fireWaiting')),
-        h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: a.id, arm: 'salvo' }); this.sig = ''; } }, t('draw.cancel'))));
+        h('button', { class: 'btn dr-btn', title: t('draw.fireCancelTip'), onclick: (e: Event) => { e.stopPropagation(); this.ctx.issue({ type: 'cancelBarrage', missionId: a.id, arm: a.arm }); this.sig = ''; } }, t('draw.cancel'))));
     }
     out.push(...this.waiting('barrage'));
     out.push(h('button', { class: `btn ${auto ? 'on' : ''}`, title: t('draw.fireAutoTip'), 'aria-pressed': String(auto), onclick: () => { this.ctx.issue({ type: 'setAutoArtillery', on: !auto }); this.sig = ''; } }, t(auto ? 'draw.fireAutoOn' : 'draw.fireAutoOff')));

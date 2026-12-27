@@ -1,6 +1,6 @@
 import { isTube } from './indirectTable';
 import { homeGrowM } from './capitalSize';
-import { groupOf, groupsOf } from './groups/battleGroups';
+import { groupOf, groupsOf, isBattery } from './groups/battleGroups';
 import type { BattleGroup } from './groups/contracts';
 import { enemyDistance } from './frontai';
 import { logisticsRules, nearestStock } from './settlements';
@@ -89,7 +89,7 @@ function groupMissions(world: World, f: Faction): Map<number, GroupMission> {
   const leads: (GroupMission & { op: number | undefined })[] = [];
   for (const g of [...groupsOf(world, f.id)].sort((p, q) => p.id - q.id)) {
     // (raiders on a raid live on what they took with them: no truck is sent after them)
-    if (g.members.length === 0 || g.kind === 'salvo' || (g.kind === 'raiders' && g.task?.kind === 'raid')) continue; // (rocket launchers go to their ammunition: groups/salvoPlan.ts)
+    if (g.members.length === 0 || isBattery(g) || (g.kind === 'raiders' && g.task?.kind === 'raid')) continue; // (rocket launchers go to their ammunition: groups/salvoPlan.ts)
     const party = !!g.task && GROUP_ADVANCES.includes(g.task.kind);
     const kind: MissionKind = g.kind === 'artillery' ? 'battery' : party ? 'party' : 'body';
     const op = party ? g.task?.opId : undefined;

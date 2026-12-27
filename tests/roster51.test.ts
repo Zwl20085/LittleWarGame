@@ -72,9 +72,9 @@ describe('5.1 large-scale overrides moved to rules.json', () => {
 });
 
 describe('5.1 soak: artillery share', () => {
-  it('howitzer cap is ~4 % of a ~320-unit army at scale 36 (two configurations x1.5), mortars more common than 5.0', () => {
+  it('howitzer cap is ~13 % of a ~320-unit army at scale 36 (two configurations x1.5: heavy fire decides), mortars more common than 5.0', () => {
     const r = scaleRules(data.rules, 36);
-    expect(r.proposed_defaults.production_unit_caps.howitzer).toBe(14);
+    expect(r.proposed_defaults.production_unit_caps.howitzer).toBe(43);
     expect(data.rules.templates.sets.map((s) => s.caps?.howitzer ?? 1)).toEqual([1, 1, 1.5, 1.5]);
     expect(data.rules.proposed_defaults.production_unit_weights.mortar).toBe(8);
   });

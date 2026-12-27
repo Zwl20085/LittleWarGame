@@ -113,6 +113,11 @@ export function unitIconCanvas(unitType: string, color: string, roman: string, g
       g.beginPath(); g.arc(cx, B - 6, 6, 0, Math.PI * 2); g.fill();
       for (const y of [T + 14, T + 5]) { line(g, cx - 14, y + 8, cx, y - 2); line(g, cx, y - 2, cx + 14, y + 8); }
       break;
+    case 'missile_launcher':
+      line(g, L + 10, B - 4, R - 10, B - 4);
+      g.beginPath(); g.moveTo(cx - 6, B - 6); g.lineTo(cx - 6, T + 14); g.lineTo(cx, T + 2); g.lineTo(cx + 6, T + 14); g.lineTo(cx + 6, B - 6); g.closePath(); g.fill();
+      line(g, cx - 6, B - 18, cx - 14, B - 6); line(g, cx + 6, B - 18, cx + 14, B - 6);
+      break;
     case 'light_tank': case 'medium_tank': case 'heavy_tank': {
       g.beginPath(); g.ellipse(cx, cy, 26, 11, 0, 0, Math.PI * 2); g.stroke();
       if (unitType !== 'light_tank') { g.beginPath(); g.ellipse(cx, cy, 16, 5, 0, 0, Math.PI * 2); g.stroke(); }

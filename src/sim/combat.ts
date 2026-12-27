@@ -1,3 +1,4 @@
+import { tellLaunch } from './missileNote';
 import { homeGrowM } from './capitalSize';
 import { atWindows, faceWindow, housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
@@ -38,7 +39,7 @@ import { beltShellBonus } from './beltWorks';
 import { blastAtSea, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
 import type { FireOrder } from './fireTable';
-import { indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
+import { armOf, indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -352,13 +353,23 @@ export function updateWeapons(world: World, u: Unit): void {
   if (u.launcher) rocketFire(world, u);
 }
 
-/** One launcher of a salvo: its rockets at their own pace, whatever the crew suffers; one that would burst on the crest before it is let go with the rest. */
+/** A missile that finds no way out over the houses is tried again this often, so long (s); after that it stays aboard. */
+const MISSILE_RETRY = { everyS: 1, forS: 15 } as const;
+/** One launcher of a salvo: its rockets at their own pace, whatever the crew suffers; one that would burst on the crest before it is let go with the rest (not a missile: that is all there is). */
 function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number): void {
   if (u.moving || u.setup !== 'set') { u.fireOrder = undefined; return; } // (driven off: what is left stays aboard)
   if (!aim(world, u, o.at) || u.cooldown1 > 0 || world.time < o.notBefore) return;
   const a = world.rngScatter.range(0, Math.PI * 2);
   const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
-  if (!fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma)) u.ammo = Math.max(0, u.ammo - w.ammoCost);
+  const gone = fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma);
+  if (armOf(u) === 'missile') {
+    if (gone) tellLaunch(world, u.owner, o.at);
+    else {
+      u.cooldown1 = MISSILE_RETRY.everyS;
+      if (world.time > o.notBefore + MISSILE_RETRY.forS) u.fireOrder = undefined;
+      return;
+    }
+  } else if (!gone) u.ammo = Math.max(0, u.ammo - w.ammoCost);
   u.cooldown1 = w.interval;
   if (u.ammo + 1e-6 < w.ammoCost) { u.ammo = 0; u.fireOrder = undefined; }
 }
@@ -379,7 +390,11 @@ function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
   return best;
 }
 
+const MISSILE_BACK_M = 11;
+/** (the missile stands behind its truck, which turns toward the place first) */
+const missileAt = (u: Unit, heading: number): V3 => ({ x: u.pos.x - Math.cos(heading) * MISSILE_BACK_M, y: u.y + 2.2, z: u.pos.z - Math.sin(heading) * MISSILE_BACK_M });
 function muzzlePos(u: Unit): V3 {
+  if (armOf(u) === 'missile') return missileAt(u, u.heading);
   const off = u.def.kind === 'vehicle' ? 3 : 0.5;
   return { x: u.pos.x + Math.cos(u.turret) * off, y: u.y + muzzleHeight(u), z: u.pos.z + Math.sin(u.turret) * off };
 }
@@ -579,7 +594,7 @@ function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m
 /** Whether an indirect weapon has any legal arc to `t` (used by AI to choose firing positions). */
 export function hasIndirectSolution(world: World, u: Unit, w: WeaponDef, at: V2): boolean {
   const g = world.data.rules.simulation.gravity_mps2;
-  const m: V3 = { x: u.pos.x, y: u.y + muzzleHeight(u), z: u.pos.z };
+  const m: V3 = armOf(u) === 'missile' ? missileAt(u, headingTo(u.pos, at)) : { x: u.pos.x, y: u.y + muzzleHeight(u), z: u.pos.z };
   const p1: V3 = { x: at.x, y: world.terrain.heightAt(at.x, at.z), z: at.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, true);
   if (!res.ok) return false;
@@ -623,7 +638,7 @@ export function updateProjectiles(world: World): void {
         if (y <= roof) impact = { x, y: Math.max(gy, Math.min(y, roof)), z };
       }
     }
-    if (pr.age > 30) pr.done = true;
+    if (pr.age > 45) pr.done = true; // (a missile is up for half a minute)
     if (!impact) continue;
     pr.done = true;
     const wid = pr.weapon?.id ?? pr.kind;
