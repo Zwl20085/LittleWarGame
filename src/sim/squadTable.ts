@@ -200,9 +200,6 @@ export const ASSAULT = {
   /** The same for troops in a house, and in a pillbox or bunker (there only from fullM: through the slit). */
   throughHouse: 0.7,
   throughWork: 0.5,
-  /** The 5.2 rules (ROUNDS_AB.on off): magazine share a throw cost, and their distances and interval. */
-  ammo: 0.01,
-  old: { startM: 32, throwM: 13, throwS: 1.3 },
   /** Share that reaches the crew of a fixed strongpoint. Works built into a trench line: beltWorks.closeCombat alone resolves them. */
   fixedMul: 0.5,
   /** Not over by then: beaten off, back by backM, no new one for coolS. */

@@ -11,7 +11,7 @@ import { isSupplyTruck } from './formulas';
 
 /**
  * 6.0 stage D, step 3: THE STATES DRIVE BEHAVIOUR (docs/SUPPLY_DESIGN.md 2.5, 5.2, 5.6). One reader of the trace for
- * units and operations; everything here is switched by `SUPPLY_AB.states` (and `.surrender`, `.culmination`).
+ * units and operations; everything here is switched by `SUPPLY_AB.field` (and `.surrender`, `.culmination`).
  *
  *   unit state   FULL (ground open), STRETCHED (interdicted), CUT (no way home over ground that is not denied). A
  *                change holds `holdS` before it counts; CUT's penalties start `graceS` later. The owner's rule: being
@@ -67,7 +67,7 @@ export const copyCut = (u: Unit, since: number | null): void => { if (since === 
 /** Since when `u` is CUT; null: it is not. */
 export const cutSince = (u: Unit): number | null => { const s = states.get(u); return s && s.level === 2 ? s.since : null; };
 
-export const statesOn = (): boolean => SUPPLY_AB.field && SUPPLY_AB.states;
+export const statesOn = (): boolean => SUPPLY_AB.field;
 
 /** The supply level of `u`: 0 FULL, 1 STRETCHED, 2 CUT (as held for `holdS`). */
 export const supplyLevel = (u: Unit): SupplyLevel => (statesOn() ? (states.get(u)?.level ?? 0) : 0);
@@ -227,9 +227,9 @@ export function cutAt(world: World, f: number, p: V2): boolean {
   return k < 0 || fd.trace[k] === 2;
 }
 
-// ---- posture: lowered intents by supply state (docs/SUPPLY_DESIGN.md 5.6; switch SUPPLY_AB.posture) ----
+// ---- posture: lowered intents by supply state (docs/SUPPLY_DESIGN.md 5.6) ----
 
-const postureOn = (): boolean => statesOn() && SUPPLY_AB.posture;
+const postureOn = (): boolean => statesOn();
 
 /** The share of its rate a unit is handed ammunition at (convoy.handOver): STRETCHED half. */
 export const supplyRefillMul = (u: Unit): number => (postureOn() && supplyLevel(u) === 1 ? SUPPLY_STATE.stretchedRefill : 1);

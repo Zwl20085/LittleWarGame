@@ -2,7 +2,7 @@ import { loseHeavy } from './heavyAmmo';
 import { isSalvo } from './indirectTable';
 import { homeGrowM } from './capitalSize';
 import { sameGround } from './supplyState';
-import { capitalRefillShare } from './capitalCutOff';
+import { capitalRefill } from './capitalState';
 import { econLots } from './econLots';
 import type { LogisticsRules } from '../data/types';
 import { allocateSupply } from './supply';
@@ -203,8 +203,8 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const paidFlow = paying ? Math.min(Math.max(0, f.logistics - base) / 60, budgetM / SUPPLY_ECON.mPerSp) : 0;
     const alloc = allocateSupply(need, pri, freeFlow + paidFlow);
     let entered = 0;
-    // 5.1 tempo (capitalCutOff.ts, logistics.capital_cut_off): an encircled capital refills at a share only.
-    const capShare = mine.some((p) => p.capitalOf >= 0) ? capitalRefillShare(world, f.id, connected) : 1;
+    // 5.1 tempo (capitalState.ts): an encircled capital refills at a share only.
+    const capShare = capitalRefill(world, f);
     mine.forEach((p, i) => {
       const share = p.capitalOf >= 0 ? capShare : 1;
       const was = p.stock;

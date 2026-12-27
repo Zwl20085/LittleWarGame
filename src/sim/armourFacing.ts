@@ -2,7 +2,6 @@ import type { UnitDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { armorFacing, armorValue, penetrationProbability, type ArmorFacing } from './formulas';
 import { contactDistance } from './frontai';
-import { ROUNDS_AB } from './rounds';
 import { hostileMask } from './spatial';
 import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
@@ -75,10 +74,10 @@ export const ARMOUR_FACING = {
 
 /**
  * Switches (lab: `--ab ARMOUR_FACING_AB=off`): `on` the hit rule (arcs of this table, range loss, damage by
- * plate, pivot rate); `face` the hull-toward-danger reflex; `sidePref` the target term; `moveUp` closing in on a tank that shows its side or is hurt; `cue` deflected rounds
- * show a ricochet instead of a burst; `waitSide` anti-armour units wait for a side shot (lab: `wait-*` in scenarios/facing.json).
+ * plate, pivot rate); `face` the hull-toward-danger reflex;
+ * `waitSide` anti-armour units wait for a side shot (lab: `wait-*` in scenarios/facing.json).
  */
-export const ARMOUR_FACING_AB = { on: true, face: true, sidePref: true, moveUp: true, cue: true, waitSide: true };
+export const ARMOUR_FACING_AB = { on: true, face: true, waitSide: true };
 
 export type ArmourArc = ArmorFacing;
 
@@ -188,7 +187,7 @@ const DS: Danger[] = [];
 const launchers = new WeakMap<Unit, number>();
 /** Has side `f` seen that `e` carries a launcher (it sees the squad now, or saw it before)? */
 export function launcherSeen(world: World, f: number, e: Unit): boolean {
-  if (!e.launcher || !ROUNDS_AB.on || !ROUNDS_AB.rockets) return false;
+  if (!e.launcher) return false;
   const m = launchers.get(e) ?? 0;
   if (m & (1 << f)) return true;
   if (!world.visibleTo[f].has(e.id)) return false;
@@ -257,7 +256,7 @@ export function sideShotBias(u: Unit, w: WeaponDef, t: Unit): number {
   const h = hitOn(t.def, t.heading, headingTo(t.pos, u.pos), penAtRange(w, dist(u.pos, t.pos)));
   return (h.arc === 'front' ? 0 : TACTICS.flankBonus) - ARMOUR_FACING.proofK * Math.max(0, ARMOUR_FACING.proofBelow - h.chance);
 }
-export const sidePrefOn = (): boolean => ARMOUR_FACING_AB.on && ARMOUR_FACING_AB.sidePref;
+export const sidePrefOn = (): boolean => ARMOUR_FACING_AB.on;
 
 const waitSince = new WeakMap<Unit, { id: number; at: number }>();
 

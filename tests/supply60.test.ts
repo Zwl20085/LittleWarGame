@@ -76,7 +76,7 @@ function ring(world: World, owner: number, c: V2, r: number, n: number): Unit[] 
 }
 const kill = (world: World, us: readonly Unit[]): void => { for (const u of us) u.hp = 0; world.removeDead(); world.spatial.rebuild(world.aliveUnits); };
 
-afterEach(() => Object.assign(SUPPLY_AB, { field: true, inSupply: true, dumps: true, consumption: true, handover: true, interdiction: true, states: true, surrender: true, culmination: true, retreat: true, carriers: true, leadDump: true, economy: true, byBurn: true }));
+afterEach(() => Object.assign(SUPPLY_AB, { field: true, handover: true, interdiction: true, surrender: true, culmination: true, retreat: true, carriers: true, economy: true, byBurn: true }));
 
 /** CPU milliseconds this process has used (user + system, all its threads). */
 const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
@@ -300,7 +300,7 @@ describe('sim.inSupply and the capital cut-off are cases of the trace', () => {
     expect(linkedAt(world, 0, placeById(world, 'mid')!.pos)).toBe(false);
     expect(linkedAt(world, 0, placeById(world, 'west')!.pos)).toBe(true);
     const connected = (f: number, p: V2): boolean => linkedAt(world, f, p);
-    const rules = { on: true, share: 0.4, radius_m: 600 };
+    const rules = { on: true, share: 0.4, income_share: 1, radius_m: 600 };
     expect(capitalCutOff(world, 0, connected, rules)).toBe(false);
     // the enemy stands astride the road 500 m out and round the capital
     ring(world, 1, { x: 60, z: 800 }, 420, 60);

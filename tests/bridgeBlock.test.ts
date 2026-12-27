@@ -1,3 +1,5 @@
+import { dutyOf } from '../src/sim/engineerDuty';
+import { sendEngineers } from '../src/sim/engineerJobs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step, type Match } from '../src/sim/sim';
@@ -5,7 +7,7 @@ import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import { bridgeSites, type BridgeSite } from '../src/sim/bridgeSites';
 import { BRIDGE_STATE, bridgeView, loadBridges, noteBridgeHit, railLineBroken } from '../src/sim/bridgeDamage';
 import { BRIDGE_CUT, bridgeTick, onBridgeRepaired, routeUsesSpan } from '../src/sim/bridgeCut';
-import { BRIDGE_REPAIR, bridgeSecond, onRepairDuty, repairDuty, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
+import { BRIDGE_REPAIR, bridgeSecond, repairDuty, repairFortOf, startRepair } from '../src/sim/bridgeRepair';
 import { completeBridge } from '../src/sim/engineering';
 import { setLang, t } from '../src/ui/i18n';
 import { crossings } from '../src/sim/terrainai';
@@ -234,8 +236,8 @@ describe('repair', () => {
     expect(inWater(w, s)).toBe(true);
     // The HQ sends its nearest free engineer; the worker walks to the bank and builds.
     fort.progress = 0;
-    bridgeSecond(w, () => 0);
-    const eng = w.aliveUnits.find((u) => onRepairDuty(w, u))!;
+    sendEngineers(w);
+    const eng = w.aliveUnits.find((u) => dutyOf(u)?.kind === 'repair')!;
     expect(eng.owner).toBe(0);
     expect(eng.def.id).toBe('engineer');
     eng.pos.x = fort.start!.x; // (it walks there in a match)

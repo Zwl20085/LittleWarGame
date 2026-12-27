@@ -7,7 +7,7 @@ import type { ManualTask, Unit } from '../types';
 import { headingTo, type V2 } from '../vec';
 import { OK, fail, finiteV2, validUnitIds } from './shared';
 import { focusShips, orderShips } from './navy';
-import { playerTakes } from '../worksHold';
+import { clearDuty } from '../engineerDuty';
 
 const UNIT_ORDERS: readonly string[] = ['move', 'moveHold', 'attackMove', 'retreat', 'hold', 'face', 'resume'];
 
@@ -77,7 +77,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
     if (c.queue && u.manual && u.queue.length < w.data.rules.manual_control.max_queued_commands) u.queue.push(task);
     else {
       // The player's direct order beats every mission: the job that held it is told at once (engineerDuty.ts).
-      playerTakes(u);
+      clearDuty(u);
       u.manual = task;
       u.queue = [];
       u.thinkAt = 0;
@@ -99,7 +99,7 @@ export function applyFocus(match: Match, c: Extract<Command, { type: 'focus' }>,
   if (ships.length > 0 && focusShips(match, ships, t) === units.length) return fail('UNREACHABLE');
   for (const u of units) {
     if (u.ship) continue;
-    playerTakes(u);
+    clearDuty(u);
     u.manual = { type: 'focus', targetId: t.id, startedAt: w.time };
     u.queue = []; // (as every order that is not told to wait its turn)
     u.thinkAt = 0;

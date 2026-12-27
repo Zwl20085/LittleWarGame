@@ -1,7 +1,6 @@
 import { noteCapture } from './events';
 import { recordCapture } from './stats';
 import type { Faction, Objective, Unit } from './types';
-import { dist } from './vec';
 import type { World } from './world';
 
 /** Query scratch (no per-second allocation per objective). */
@@ -91,11 +90,6 @@ export function updateHq(world: World, def: Faction, seconds: number): void {
   }
 }
 
-/** Number of strategic points a faction holds uncontested. */
-export function uncontestedHeld(world: World, f: number): number {
-  return world.objectives.filter((o) => o.owner === f && !o.contested).length;
-}
-
 /** Majority bleed: a sole strict-majority holder drains all other living factions (§5.3). */
 export function majorityBleed(world: World, seconds: number): number | null {
   if (!world.data.rules.victory.resolve_enabled) return null;
@@ -116,8 +110,4 @@ export function majorityBleed(world: World, seconds: number): number | null {
 export function hqCaptured(world: World, f: Faction): boolean {
   const need = world.data.rules.victory.command_capture_seconds;
   return Object.values(f.hqProgress).some((p) => p >= need);
-}
-
-export function distanceToHq(world: World, u: Unit): number {
-  return dist(u.pos, world.hqPos(u.owner));
 }

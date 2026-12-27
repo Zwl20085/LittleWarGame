@@ -1,7 +1,7 @@
 import { nextLevel } from '../sim/orderPriority';
 import { bridgeView } from '../sim/bridgeDamage';
 import { bridgeSites } from '../sim/bridgeSites';
-import { DEMOLITION, ENGINEER_AB, PONTOON_ORDER } from '../sim/engineerTable';
+import { DEMOLITION, PONTOON_ORDER } from '../sim/engineerTable';
 import { PONTOON } from '../sim/engineering';
 import type { EngineerJobView } from '../sim/engineerJobs';
 import { stationOwner } from '../sim/rail';
@@ -135,8 +135,8 @@ export class EngineeringPanel {
         h('button', { class: `btn ${tool === 'extend' ? 'on' : ''}`, onclick: () => pick(tool === 'extend' ? { kind: 'normal' } : { kind: 'engineer', tool: 'extend', station: null }) }, t('eng.extend')))] : []),
       // 6.0 stage C: pontoons and bridge demolition.
       h('div', { class: 'row' },
-        ...(ENGINEER_AB.pontoon ? [h('button', { class: `btn ${tool === 'pontoon' ? 'on' : ''}`, title: t('eng.pontoonTip'), onclick: () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }) }, t('eng.pontoon'))] : []),
-        ...(ENGINEER_AB.demolition ? [h('button', { class: `btn ${tool === 'demolish' ? 'on' : ''}`, title: t('eng.demolishTip'), onclick: () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }) }, t('eng.demolish'))] : [])),
+        h('button', { class: `btn ${tool === 'pontoon' ? 'on' : ''}`, title: t('eng.pontoonTip'), onclick: () => pick(tool === 'pontoon' ? { kind: 'normal' } : { kind: 'engineer', tool: 'pontoon' }) }, t('eng.pontoon')),
+        h('button', { class: `btn ${tool === 'demolish' ? 'on' : ''}`, title: t('eng.demolishTip'), onclick: () => pick(tool === 'demolish' ? { kind: 'normal' } : { kind: 'engineer', tool: 'demolish' }) }, t('eng.demolish'))),
       h('div', { class: 'small' }, t('eng.engineers', { n: eng })),
       ...(eng === 0 ? [h('div', { class: 'small' }, t('eng.noEngineer'))] : []),
       ...(charges.length > 0 ? [h('div', { class: 'title small' }, t('eng.charges'))] : []),

@@ -84,6 +84,5 @@ base of fire against field cover, and needs 3:1 or artillery against a trench.
   or ford lane) has an approach, lanes (`ARBITER.lanes`: two on a bridge or a ford, one on a pontoon), a capacity
   from `crossingTable.ts` and **one queue** per bank with rows: player's order, falling back, an operation's party
   in its order, supply, the rest. `pass(unit, deck)` is `arbiterTick`, asked by the movement step for every unit
-  whatever ordered it. Planners read `crossingStatus`, `queueLength`,
-  `capacityOf`.
+  whatever ordered it. Planners read `crossingStatus`, `capacityOf`.
 - **Waits time out.** Any wait (gate, column, halt) is visible to the owner and ends in `blocked`.

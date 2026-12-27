@@ -96,11 +96,9 @@ export const SUPPLY_PLAN = {
 } as const;
 
 /**
- * A/B switches (scripts and tests), off = 5.2: `needCap` dispatch by outstanding need; `clearCrossing` supply points
- * keep clear of crossing mouths; `rearPark` a loaded truck its front no longer wants drives back to its stock instead
- * of standing at the front; `roadFile` trucks hand over from the roadside in single file.
+ * A/B switch (scripts and tests): `needCap` dispatch by outstanding need (off: as 5.2).
  */
-export const SUPPLY_PLAN_AB = { needCap: true, clearCrossing: true, rearPark: true, roadFile: true };
+export const SUPPLY_PLAN_AB = { needCap: true };
 
 /** Loading reach round a place (m). */
 const loadReach = (world: World, p: Place): number => Math.max(CONVOY.depotRadius, yardRadius(world, p) * CONVOY.loadReachShare);
@@ -244,7 +242,6 @@ function cargoWanted(world: World, f: Faction, m: Mission): number {
 /** Backstop by mission: one truck per SUPPLY_PLAN.unitsPerTruck of its units, and the trucks its consumption keeps turning round. */
 export function missionTruckLimit(world: World, f: Faction, m: Mission): number {
   const base = Math.max(SUPPLY_PLAN.minTrucks, Math.ceil(m.count / SUPPLY_PLAN.unitsPerTruck));
-  if (!SUPPLY_AB.consumption) return base;
   return base + Math.ceil((m.useRate * roundTripS(world, m)) / Math.max(1, truckCap(world, f.id)));
 }
 
@@ -294,7 +291,7 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit, choose = f
     const dir = m.key[0] === 'g' && hd > 1 ? { x: (m.mid.x - home.x) / hd, z: (m.mid.z - home.z) / hd } : m.dir;
     p = { x: p.x - dir.z * lat, z: p.z + dir.x * lat };
   }
-  return clearOfCrossing(world, f.id, m.key, outsideHome(world, f.id, safeRear(world, f.id, p, home, SUPPLY_FEED.safeM), m.mid), home);
+  return clearOfCrossing(world, f.id, outsideHome(world, f.id, safeRear(world, f.id, p, home, SUPPLY_FEED.safeM), m.mid), home);
 }
 
 /** The supply point of truck `u`'s mission for it now (null: the mission is gone). */
@@ -303,27 +300,14 @@ function pointOfTruck(world: World, f: Faction, u: Unit): V2 | null {
   return m ? missionPoint(world, f, m, u) : null;
 }
 
-
-/** Where a front's supply point was moved off a crossing (clearOfCrossing): which deck, to which bank, from where to where. */
-export interface SupplyMove { readonly deck: number; readonly bank: 'front' | 'home'; readonly from: V2; readonly to: V2 }
-const supplyMoves = new WeakMap<World, Map<string, SupplyMove>>();
-/** The last such move of front `id` of faction `f`, or null when its supply point stands clear (HUD, probes, tests). */
-export const supplyMoved = (world: World, f: number, id: number | string): SupplyMove | null => supplyMoves.get(world)?.get(`${f}:${id}`) ?? null;
-
 /**
  * 6.0: a supply point within SUPPLY_PLAN.keepClearM of a crossing's mouth moves out along the deck's axis (the road over
  * it) to keepClearM from that mouth: on its own bank when that is the home bank, or the place there is clearSafeM from
- * the enemy; else back over the river to the home bank. Which is kept in supplyMoved.
+ * the enemy; else back over the river to the home bank.
  */
-function clearOfCrossing(world: World, f: number, front: string, p: V2, home: V2): V2 {
-  let m = supplyMoves.get(world);
-  if (!m) supplyMoves.set(world, (m = new Map()));
-  const key = `${f}:${front}`;
-  const c = SUPPLY_PLAN_AB.clearCrossing ? mouthNear(world, p, SUPPLY_PLAN.keepClearM) : null;
-  if (!c) {
-    m.delete(key);
-    return p;
-  }
+function clearOfCrossing(world: World, f: number, p: V2, home: V2): V2 {
+  const c = mouthNear(world, p, SUPPLY_PLAN.keepClearM);
+  if (!c) return p;
   const { b } = c;
   const alongOf = (q: V2): number => (q.x - b.x) * Math.cos(b.angle) + (q.z - b.z) * Math.sin(b.angle);
   const homeSide = alongOf(home) >= 0 ? 1 : -1;
@@ -332,12 +316,10 @@ function clearOfCrossing(world: World, f: number, front: string, p: V2, home: V2
     return { x: b.x + Math.cos(b.angle) * a, z: b.z + Math.sin(b.angle) * a };
   };
   const own = out(c.side);
-  const bank: 'front' | 'home' = c.side === homeSide || enemyDistance(world, f, own) < SUPPLY_PLAN.clearSafeM ? 'home' : 'front';
-  let to = bank === 'home' ? out(homeSide) : own;
+  let to = c.side === homeSide || enemyDistance(world, f, own) < SUPPLY_PLAN.clearSafeM ? out(homeSide) : own;
   // Onto the road there, when one passes near and that is still clear of the mouth.
   const onRoad = roadFile(world.terrain.def.roads, to, home, SUPPLY_PLAN.fileGapM, 0, 1, SUPPLY_PLAN.clearRoadSnapM)[0];
   if (onRoad && !mouthNear(world, onRoad, SUPPLY_PLAN.parkClearM)) to = onRoad;
-  m.set(key, { deck: c.deck, bank, from: { x: p.x, z: p.z }, to });
   return to;
 }
 
@@ -458,7 +440,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
       }
       // Keep following the group's line as it moves.
       const safe = (HELD_BACK.get(u) ?? -1) < world.time ? pointOfTruck(world, f, u) : null;
-      if (safe && dist(safe, (SUPPLY_PLAN_AB.roadFile ? ANCHOR.get(u) : undefined) ?? u.truckDest) > 180) u.truckDest = spreadDest(world, u, world.navFor(u).nearestPassable(safe, 60) ?? safe);
+      if (safe && dist(safe, ANCHOR.get(u) ?? u.truckDest) > 180) u.truckDest = spreadDest(world, u, world.navFor(u).nearestPassable(safe, 60) ?? safe);
       moveTo(world, u, u.truckDest);
       u.status = 'status.convoyOut';
       // 5.1 crowding round: unload at the spread spot itself (it stopped up to 35 m short, so trucks arriving
@@ -510,7 +492,7 @@ export function thinkConvoyTruck(world: World, u: Unit): void {
             u.truckState = 'out';
             u.truckDest = spreadDest(world, u, dest.pos);
             TRUCK_KEY.set(u, dest.key);
-          } else if (!dest && SUPPLY_PLAN_AB.needCap && SUPPLY_PLAN_AB.rearPark) {
+          } else if (!dest && SUPPLY_PLAN_AB.needCap) {
             // 6.0: no front wants its cargo now (the others out for its front cover the need): back to its stock's park, not standing at the front.
             u.truckState = 'return';
           } else {
@@ -552,7 +534,7 @@ function spreadDest(world: World, u: Unit, p: V2): V2 {
   ANCHOR.set(u, { x: p.x, z: p.z });
   const q = filePlace(world, u, p) ?? spreadPoint(world, u, p, headingTo(world.hqPos(u.owner), p));
   // 6.0: the spread spills rearward, which may be onto a crossing's approach: then it spills away from that mouth, or the point itself is taken.
-  const m = SUPPLY_PLAN_AB.clearCrossing ? mouthNear(world, q, SUPPLY_PLAN.parkClearM) : null;
+  const m = mouthNear(world, q, SUPPLY_PLAN.parkClearM);
   if (!m) return q;
   const away = spreadPoint(world, u, p, headingTo(p, m.mouth));
   return mouthNear(world, away, SUPPLY_PLAN.parkClearM) ? p : away;
@@ -564,7 +546,7 @@ const ANCHOR = new WeakMap<Unit, V2>();
 /** Is truck `u` standing at its own place for a supply point within `r` of `p`? */
 const atOwnPlace = (u: Unit, p: V2, r: number): boolean => {
   const a = ANCHOR.get(u);
-  return SUPPLY_PLAN_AB.roadFile && !!a && !!u.truckDest && dist(u.pos, u.truckDest) <= SUPPLY_PLAN.atPlaceM && dist(a, p) <= r;
+  return !!a && !!u.truckDest && dist(u.pos, u.truckDest) <= SUPPLY_PLAN.atPlaceM && dist(a, p) <= r;
 };
 
 /**
@@ -573,14 +555,13 @@ const atOwnPlace = (u: Unit, p: V2, r: number): boolean => {
  * mouths, and no other truck of the side stands on it or heads for it.
  */
 function filePlace(world: World, u: Unit, p: V2): V2 | null {
-  if (!SUPPLY_PLAN_AB.roadFile) return null;
   const places = roadFile(world.terrain.def.roads, p, world.hqPos(u.owner), SUPPLY_PLAN.fileGapM, SUPPLY_PLAN.fileSideM, SUPPLY_PLAN.fileMax, SUPPLY_PLAN.roadSnapM);
   if (places.length === 0) return null;
   const nav = world.navFor(u);
   const others = trucksOf(world, u.owner).filter((t) => t.id !== u.id && t.hp > 0 && (t.truckState === 'out' || t.truckState === 'unload'));
   for (const q of places) {
     if (!world.terrain.inBounds(q.x, q.z) || !nav.walkableXZ(q.x, q.z) || world.terrain.buildingH(q.x, q.z) > 0) continue;
-    if (SUPPLY_PLAN_AB.clearCrossing && mouthNear(world, q, SUPPLY_PLAN.parkClearM)) continue;
+    if (mouthNear(world, q, SUPPLY_PLAN.parkClearM)) continue;
     if (others.some((t) => dist(t.pos, q) < SUPPLY_PLAN.fileTakenM || (t.truckState === 'out' && !!t.truckDest && dist(t.truckDest, q) < SUPPLY_PLAN.fileTakenM))) continue;
     return q;
   }
@@ -639,7 +620,7 @@ function needyBeyond0(world: World, f: Faction, u: Unit, trucks: readonly Unit[]
     const p = world.navFor(u).nearestPassable(safe, 60) ?? safe;
     if (dist(p, x.pos) > reach * 0.8) continue;
     // (never onto a crossing's approach: tests/supplyPlan60, 4 trucks stood at the bridge's mouth beside the squads there)
-    if (SUPPLY_PLAN_AB.clearCrossing && mouthNear(world, p, SUPPLY_PLAN.parkClearM)) continue;
+    if (mouthNear(world, p, SUPPLY_PLAN.parkClearM)) continue;
     near = d;
     best = p;
   }
@@ -658,7 +639,7 @@ function meetsNeedy(world: World, u: Unit): boolean {
   if (below <= 0 || u.cargo < 2) return false;
   if (nearestStock(world, u.owner, u.pos, 1, MEET_STOCK_CLEAR_M) !== null) return false;
   // 6.0: not on a crossing or its approach (it would stand in the way of everything bound over it).
-  if (SUPPLY_PLAN_AB.clearCrossing && mouthNear(world, u.pos, SUPPLY_PLAN.parkClearM)) return false;
+  if (mouthNear(world, u.pos, SUPPLY_PLAN.parkClearM)) return false;
   const r = truckReach(world);
   return world.spatial.findOwner(u.pos.x, u.pos.z, r, 1 << u.owner, (o) => (o.rearming || o.ammo < below) && drawsAmmo(o) && !inContact(world, o)) !== null;
 }
@@ -728,7 +709,7 @@ export function convoySecond(world: World, f: Faction): void {
       }
     } else if (t.truckState === 'unload' && t.cargo > 0) {
       // Stage D: at a party's supply point the truck unloads onto the ground (a forward dump) and turns round.
-      const m = SUPPLY_AB.dumps ? missionOf(world, f.id, truckMission(t)) : undefined;
+      const m = missionOf(world, f.id, truckMission(t));
       const anchor = m && laysDump(m) && !trafficHeld(t) ? ANCHOR.get(t) : undefined;
       if (m && anchor && dist(t.pos, anchor) <= SUPPLY_PLAN.dumpReachM + SUPPLY_PLAN.fileGapM * SUPPLY_PLAN.dumpFileTrucks) {
         const d = dumpAt(world, f.id, m.key, anchor, SUPPLY_PLAN.dumpReachM);
@@ -828,7 +809,7 @@ function handOver(world: World, f: Faction, l: ReturnType<typeof logisticsRules>
       const heldDown = u.moraleState !== 'normal' || u.routing;
       if (fighting && world.time - u.lastDamagedAt < SUPPLY_FEED.quietHitS) { if (heldDown) continue; share = SUPPLY_FEED.carryShare; }
       if (!here) { if (heldDown || u.ammo >= SUPPLY_FEED.carryBelow) continue; share = SUPPLY_FEED.carryShare; }
-      if (share < 1 && SUPPLY_AB.batteries && isBatteryGun(u) && !heldDown) share = 1; // a battery's crews draw from the dump beside them
+      if (share < 1 && isBatteryGun(u) && !heldDown) share = 1; // a battery's crews draw from the dump beside them
     } else if (fighting || !here) continue; // 2.2 supply round: a unit in a firefight takes nothing from the truck (it must pull back to rearm)
     u.lastSuppliedAt = world.time;
     if (here && wantsRounds(u, 'truck')) SC_ROUNDS.push(u);

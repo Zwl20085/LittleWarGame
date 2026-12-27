@@ -12,7 +12,6 @@ import { TACTICS } from '../tacticsTable';
 import { commitFire } from '../tacticsTarget';
 import { faceThreat } from '../tacticsThreat';
 import type { Unit } from '../types';
-import { setOwnClock } from '../worksHold';
 import { dist } from '../vec';
 import type { World } from '../world';
 import { needsRetreat } from '../behavior';
@@ -163,7 +162,6 @@ function deploy(c: Ctx, act: Act6): void {
 /** One think of a unit under the new command structure (called by behavior.thinkUnit). */
 export function thinkUnit6(world: World, u: Unit): void {
   if (u.hp <= 0) return;
-  setOwnClock(world.time);
   const c = look(world, u);
   if (u.fixed) return;
   if (u.behavior === 'evacuate') { undeploy(u); return stop(u); }
