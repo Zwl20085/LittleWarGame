@@ -26,9 +26,9 @@ import type { SnowVariant } from '../src/render/ground/groundSnowShader';
 
 const PROGRAMS: readonly { name: string; winter: boolean; variant: SnowVariant; hash: string }[] = [
   { name: 'summer', winter: false, variant: 'full', hash: '6fab7835924493a3adaeaebc4bab5bf1b38ead056aac8a242e2b73f06903ef3c' },
-  { name: 'winter-far', winter: true, variant: 'far', hash: '38cf6441c3f3e143ddad9b1f56d906f607173196ec04ad55517614a4b0c84af9' },
-  { name: 'winter-lite', winter: true, variant: 'lite', hash: '1a8e73190e79c3b0af15af47adb85b7d36f15d3528b2eee074f8baa5458bb6d9' },
-  { name: 'winter-full', winter: true, variant: 'full', hash: '809c0a2cad27a35791489879099ce9529039d15a3344508b1bec173efefced6c' },
+  { name: 'winter-far', winter: true, variant: 'far', hash: 'f831b85b83c2f9eb71f49baca0d1fb0a90b2f18882935689f3becfc38a6bcb79' },
+  { name: 'winter-lite', winter: true, variant: 'lite', hash: 'fecddde022b96099bb0af0748fd24b99881e8c66daf8dc0394a9ee5db802a2ec' },
+  { name: 'winter-full', winter: true, variant: 'full', hash: 'f94f86734606a88c12a4f3620162ad33b324d985c46bd34575809ed0e5310215' },
 ];
 
 function make(winter: boolean, variant: SnowVariant) {
@@ -215,7 +215,7 @@ const lambertHashes: Record<string, string> = {};
 /** sha256 of the default (Lambert) ground programs: vertex, fragment and cache key. */
 const LAMBERT_HASHES: Record<string, string> = {
   summer: '3ae1e21fec744c58701114b22e771e4b06730f53bacd05e7af05c9ab5f064bb8',
-  'winter-far': 'ced515c414e59873b0629767ce94273b07481eb3b99ddf510c759ddb095f15a4',
-  'winter-lite': '41668f1a695dfd7aaf908a1d79472f0f41a15de7b2a8cf8311524ff7d0d47827',
-  'winter-full': '13643c34ef15d159416aea6e816daca202691793adfd3bb9446591747044253d',
+  'winter-far': '5979485563ede08663c49ef4b70dce220ff44f6cfc44ee6d475c1b2eee41da03',
+  'winter-lite': 'b8dc71effc8d1eda5f3f28f0cedfb1615012feabb02270058b8acb91a2fedd54',
+  'winter-full': '5fb634ab438c5e910533fcaa903b521accc922a8c83039d0a9700601cb011c1f',
 };

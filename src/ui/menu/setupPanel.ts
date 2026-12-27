@@ -4,6 +4,7 @@
  * of the 5.0 custom-battle dossier is here (same state, same MatchConfig).
  */
 import { loadGameData } from '../../data';
+import type { MapLand } from '../../sim/mapgen';
 import type { TemplateChoice } from '../../sim/template';
 import type { Difficulty, InfoMode } from '../../sim/types';
 import { h } from '../dom';
@@ -55,6 +56,8 @@ function mapColumn(s: SetupState, a: SetupActions, opt: Opt, preview: MapPreview
     preview.el,
     field(t('setup.mapSize'), h('div', { class: 'seg-group' },
       ...(['medium', 'large'] as MapSize[]).map((z) => opt(t(`size.${z}`), z, s.mapSize, (v) => ({ ...a.get(), mapSize: v }))))),
+    field(t('setup.land'), h('div', { class: 'seg-group' },
+      ...(['plains', 'mountains'] as MapLand[]).map((z) => opt(t(`land.${z}`), z, s.land, (v) => ({ ...a.get(), land: v }))))),
     field(t('setup.seed'), h('div', { class: 'mn-seed' }, seedIn,
       h('button', { class: 'btn', onclick: () => a.set({ ...a.get(), seed: randomSeed() }) }, `⟳ ${t('setup.random')}`))));
 }
@@ -84,7 +87,7 @@ function forcesColumn(s: SetupState, a: SetupActions, opt: Opt): HTMLElement {
 export function setupSheet(a: SetupActions, preview: MapPreview): HTMLElement {
   const s = a.get();
   const opt = segOption(a);
-  preview.show({ mapId: 'generated', mapSize: s.mapSize, factions: s.factions, seed: s.seed });
+  preview.show({ mapId: 'generated', mapSize: s.mapSize, land: s.land, factions: s.factions, seed: s.seed });
   return h('div', { class: 'mn-setup' },
     h('div', { class: 'mn-setup-body' }, mapColumn(s, a, opt, preview), forcesColumn(s, a, opt)),
     h('div', { class: 'mn-sheet-foot' },
