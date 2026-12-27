@@ -19,7 +19,9 @@ export function addSource(path: string, fetched: readonly Fetched[], sources: Re
   const i = fetched.findIndex((e) => e.file === path);
   if (i < 0) throw new Error(`not in fetched.json: ${path}`);
   const f = fetched[i];
-  const key = `S${String(i + 1).padStart(3, '0')}`;
+  // (a log that holds only the latest downloads must not reuse the numbers of the earlier ones)
+  const used = Object.keys(sources).find((k) => sources[k].url === f.url);
+  const key = used ?? `S${String(Math.max(0, ...Object.keys(sources).map((k) => Number(k.slice(1)))) + 1).padStart(3, '0')}`;
   sources[key] = { title: f.title ?? `${f.item}: ${path.split('/').pop()}`, author: f.author, licence: licenceOf(f), page: f.page, url: f.url, fetched: f.date };
   return key;
 }
@@ -27,8 +29,13 @@ export function addSource(path: string, fetched: readonly Fetched[], sources: Re
 export function writeSources(fetched: readonly Fetched[]): void {
   const name = (f: Fetched): string => f.file.replace(`${RAW}/`, '');
   const lines = ['# Raw audio sources (5.1)', '', 'Every raw download, where it came from and under which licence (licence checked on the page / item metadata before download). Raw files live in `assets-src/audio/raw/` (git-ignored; re-fetch with `assets-src/audio/tools/fetch*.mjs`). Shipped files: `public/assets/audio/` (see `CREDITS.md` there).', '', '| Raw file | URL | Author | Licence | Page | Fetched |', '|---|---|---|---|---|---|'];
-  for (const f of fetched) lines.push(`| \`${name(f)}\` | ${f.url} | ${f.author} | ${f.licence} | ${f.page} | ${f.date} |`);
+  const row = (f: Fetched): string => `| \`${name(f)}\` | ${f.url} | ${f.author} | ${f.licence} | ${f.page} | ${f.date} |`;
+  // Rows of files fetched on another machine stay.
+  const here = new Set(fetched.map((f) => `| \`${name(f)}\` |`));
+  const old = readFileSync('assets-src/audio/SOURCES.md', 'utf8').split('\n');
+  lines.push(...old.filter((l) => l.startsWith('| `') && ![...here].some((h) => l.startsWith(h))), ...fetched.map(row));
   const dropped = fetched.filter((f) => f.dropped);
-  if (dropped.length) lines.push('', '## Downloaded but not shipped', '', ...dropped.map((f) => `- \`${name(f)}\`: ${f.dropped}`));
+  const oldDropped = old.filter((l) => l.startsWith('- `') && !fetched.some((f) => l.startsWith(`- \`${name(f)}\``)));
+  if (dropped.length + oldDropped.length) lines.push('', '## Downloaded but not shipped', '', ...oldDropped, ...dropped.map((f) => `- \`${name(f)}\`: ${f.dropped}`));
   writeFileSync('assets-src/audio/SOURCES.md', `${lines.join('\n')}\n`);
 }

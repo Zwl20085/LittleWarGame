@@ -1,6 +1,6 @@
 /**
  * Recorded sound bank: loads public/assets/audio/manifest.json, decodes the takes in the
- * background (one at a time, so the first ones are ready fast) and hands the Mixer a take
+ * background (a few sounds at a time) and hands the Mixer a take
  * per play: matched to the distance band (close / distant takes), round-robin with no
  * immediate repeat, or a fixed take for class-indexed loops (engine idle per tank class).
  * A sound is silent until its takes are decoded. Decoded buffers are cached per URL
@@ -24,6 +24,9 @@ const decoded = new Map<string, Promise<AudioBuffer | null>>();
 /** Base URL of the shipped audio (relative so the Electron file:// build works). */
 export const AUDIO_BASE = './assets/audio/';
 
+/** Sounds decoded at the same time: the guns must be there when the first shot falls. */
+const PARALLEL = 4;
+
 export class SampleBank {
   manifest: AudioManifest = EMPTY_MANIFEST;
   private readonly loaded = new Map<string, Loaded[]>();
@@ -38,7 +41,11 @@ export class SampleBank {
   /** Fetch and validate the manifest, then decode every take; resolves when all are tried. */
   async load(knownIds: readonly string[]): Promise<void> {
     await this.readManifest(knownIds);
-    for (const [id, e] of Object.entries(this.manifest.sounds)) await this.decodeTakes(id, e);
+    const todo = Object.entries(this.manifest.sounds);
+    const work = async (): Promise<void> => {
+      for (let e = todo.shift(); e; e = todo.shift()) await this.decodeTakes(...e);
+    };
+    await Promise.all(Array.from({ length: PARALLEL }, work));
   }
 
   private async readManifest(knownIds: readonly string[]): Promise<void> {
