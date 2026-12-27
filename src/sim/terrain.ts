@@ -8,6 +8,7 @@ import { placeRural } from './countryside';
 import { rectsClear } from './countrysideField';
 import { ValueNoise } from './noise';
 import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
+import { TOWN_STREET_M, townBlockM } from './roadShape';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
 
@@ -23,8 +24,6 @@ export const enum Ground {
   Ford = 6,
 }
 
-/** 6.1 from house front to house front across a street of a town or city: a column passes and a tank turns in it (12 m before). */
-const TOWN_STREET_M = 36;
 /** Left open at each corner of a block (m). */
 const TOWN_CORNER_M = 7;
 /** Between a terrace and what is not of it (m). */
@@ -710,10 +709,11 @@ export class Terrain {
       return;
     }
     // Street grid, rotated to the town's local orientation.
-    const ang = rng.range(0, Math.PI / 2);
+    const lot = rng.range(0, Math.PI / 2);
+    const ang = t.streetAng ?? lot;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
-    const block = kind === 'town' ? 46 : 52;
+    const block = townBlockM(kind);
     const street = TOWN_STREET_M;
     this.streetGrids.push({ x: t.x, z: t.z, ang, block, street });
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ValueNoise } from '../sim/noise';
 import { Ground, type Terrain } from '../sim/terrain';
 import { PAL } from './palette';
-import { rockWeight } from './ground/groundBlend';
+import { rockWeight, townShare } from './ground/groundBlend';
 import { countrysideWorn } from '../sim/countryside';
 
 /** Per grid-node terrain attributes (4 m grid, row-major by z). */
@@ -53,6 +53,8 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
   const sAt = (i: number, j: number): number => surface[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const gAt = (i: number, j: number): number => G[Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const relMax = Math.max(45, t.maxHeight);
+  const town = townShare(t);
+  const wonder = t.def.features?.find((f) => f.kind === 'wonder'); // (no fields round it)
   const c = new THREE.Color();
   const tmp = new THREE.Color();
   for (let j = 0; j < nz; j++) {
@@ -98,7 +100,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
         }
       }
       c.lerp(PAL.forestFloor, (wF / 9) * 0.8);
-      c.lerp(PAL.town, (wT / 9) * 0.75);
+      c.lerp(PAL.town, town[k] * 0.75);
       c.lerp(PAL.mud, (wM / 9) * 0.8);
       if (!Number.isNaN(t.waterSurface[k])) c.lerp(PAL.bank, 0.55);
       c.lerp(PAL.riverBed, (wW / 9) * 0.9);
@@ -112,7 +114,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       color[k * 3 + 2] = c.b;
       // Farmland: flat open lowland inside broad agricultural zones.
       const zone = noise.fbm(x / 520 + 31, z / 520 - 7, 2);
-      const open = G[k] === Ground.Open && wF === 0 && wW === 0 && wFd === 0 && wR < 2 && wT < 3 ? 1 : 0;
+      const open = G[k] === Ground.Open && wF === 0 && wW === 0 && wFd === 0 && wR < 2 && wT < 3 && !(wonder && Math.hypot(x - wonder.pos.x, z - wonder.pos.z) < wonder.radius + 20) ? 1 : 0;
       farm[k] = open * Math.min(1, Math.max(0, (zone - 0.36) * 5)) * Math.min(1, Math.max(0, (12 - slope) / 5)) * Math.min(1, Math.max(0, (0.62 - rel) * 6));
       fieldAngle[k] = (noise.fbm(x / 900 - 50, z / 900 + 80, 2) - 0.5) * 2.4;
     }

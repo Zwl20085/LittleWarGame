@@ -395,6 +395,7 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .template-row { display: flex; align-items: center; gap: 6px; }
 .template-row .small { width: 4.5em; flex: none; }
 .template-row .sel { flex: 1; min-width: 0; }
+.field .now-playing { flex: 1; min-width: 120px; }
 .field.check { cursor: pointer; }
 .field input[type='range'] { flex: 1; min-width: 120px; }
 .note { font-style: italic; }

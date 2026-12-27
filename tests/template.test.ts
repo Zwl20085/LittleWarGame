@@ -7,7 +7,6 @@ import { applySetDirective } from '../src/sim/commands/directive';
 import { createMatch, type Match } from '../src/sim/sim';
 import { drawTemplates, planStyle, startCaps, steering, templateWeights, type TemplateChoice } from '../src/sim/template';
 import { nextWanted } from '../src/sim/upgrades';
-import { themeOf } from '../src/ui/musicCues';
 import { templateText } from '../src/ui/templateText';
 
 /** The tactical template (sim/template.ts): one set of parameters, numbered configurations, a draw by the seed. */
@@ -65,9 +64,8 @@ describe('who commands by which parameters', () => {
 });
 
 describe('the parameters', () => {
-  it('each configuration has its own theme, and a text that gives numbers', () => {
+  it('each configuration has a text that gives numbers', () => {
     expect(rules.sets).toHaveLength(TEMPLATE_SETS);
-    for (const seed of [1, 2, 3, 4, 5]) expect(new Set(drawTemplates(rules, seed, 4).map((template) => themeOf({ template }))).size).toBe(4);
     for (let i = 1; i <= TEMPLATE_SETS; i++) expect(templateText(rules, i)).toMatch(/\d/);
   });
 

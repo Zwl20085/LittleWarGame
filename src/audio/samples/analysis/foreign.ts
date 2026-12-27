@@ -4,7 +4,7 @@
  * steady tones (beeps, music, line-up tones) and gliding tones (tape wow, whistles), and
  * silence gaps that join two events in one take.
  */
-import { Biquad } from '../../synth';
+import { Biquad } from '../../biquad';
 import { quantile, stft } from './spectral';
 
 export const FOREIGN = {

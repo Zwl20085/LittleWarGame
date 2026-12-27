@@ -348,7 +348,8 @@ describe('5.1 trenches on the vehicle nav grids', () => {
     const c = truckNav.nearestPassable(w.cityOf(0).exit, 60)!;
     let p = c;
     for (let k = 0; k < 400; k++) {
-      const q = { x: c.x + ((k * 37) % 400) - 200, z: c.z + ((k * 53) % 400) - 200 };
+      // (on a node of the 8 m grid: the bay is narrower than a cell, and the cost is read at the node)
+      const q = { x: Math.round((c.x + ((k * 37) % 400) - 200) / 8) * 8, z: Math.round((c.z + ((k * 53) % 400) - 200) / 8) * 8 };
       if (truckNav.passable(q) && w.terrain.groundAt(q.x, q.z) === Ground.Open && w.terrain.buildingH(q.x, q.z) === 0) { p = q; break; }
     }
     const cost = (g: NavGrid): number => (g as unknown as { cost: Float32Array }).cost[Math.round(p.z / 8) * g.nx + Math.round(p.x / 8)];

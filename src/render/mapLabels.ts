@@ -30,6 +30,7 @@ const STYLES: Record<FeatureKind, Style> = {
   hill: { font: (px) => `italic 600 ${px}px ${SERIF}`, size: 12, color: '#6b4a2b', halo: HALO, caps: false, spacing: 0.05, minPpm: 0.5, priority: 5, symbol: 'peak' },
   pass: { font: (px) => `italic 600 ${px}px ${SERIF}`, size: 12, color: '#6b4a2b', halo: HALO, caps: false, spacing: 0.05, minPpm: 0.5, priority: 5, symbol: 'pass' },
   forest: { font: (px) => `italic ${px}px ${SERIF}`, size: 12, color: '#36502a', halo: 'rgba(236,236,214,0.8)', caps: false, spacing: 0.12, minPpm: 0.7, priority: 3 },
+  wonder: { font: (px) => `italic 700 ${px}px ${SERIF}`, size: 14, color: '#5b3a5e', halo: HALO, caps: false, spacing: 0.12, minPpm: 0, priority: 9 },
   bridge: { font: (px) => `${px}px ${SANS}`, size: 11, color: '#3a3a33', halo: HALO, caps: false, spacing: 0.04, minPpm: 2.2, priority: 2 },
   ford: { font: (px) => `italic ${px}px ${SERIF}`, size: 11, color: '#1f5878', halo: HALO, caps: false, spacing: 0.04, minPpm: 1.6, priority: 2 },
 };

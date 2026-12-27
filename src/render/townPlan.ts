@@ -1,5 +1,6 @@
 import { CAPITAL_CITY_R } from '../sim/capitalRoads';
 import { capitalSquare } from '../sim/capitalTown';
+import { streetLines } from '../sim/roadShape';
 import type { Building, Terrain } from '../sim/terrain';
 
 /**
@@ -72,17 +73,12 @@ export function townGrids(t: Terrain): TownGrid[] {
     const plan = t.streetGrids.find((g) => g.x === town.x && g.z === town.z);
     if (!plan) continue;
     const { ang, block } = plan;
-    const cell = block + plan.street;
+    const { cell, reach, at: lines } = streetLines(town.r, block, plan.street);
     // (its middle is a crossing: terrain.layoutSettlement)
     const half = (Math.ceil(town.r / cell) - 0.5) * cell;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
-    // (a street at the very edge has houses on one side only: the paving ends before it)
-    const last = Math.floor(town.r / cell) * cell;
-    const reach = last > town.r * 0.8 ? last - 8 : town.r * 0.97;
     const segs: number[] = [];
-    const lines: number[] = [];
-    for (let u = -half - cell / 2; u <= half + cell / 2; u += cell) if (Math.abs(u) < reach - 8) lines.push(u);
     for (const u of lines) {
       const l = Math.sqrt(reach * reach - u * u);
       // Along v at fixed u, and along u at fixed v (the grid is square).
@@ -139,7 +135,7 @@ export function townField(t: Terrain, grids: readonly TownGrid[]): Float32Array 
   const out = new Float32Array(nx * nz * 5);
   for (let k = 0; k < nx * nz; k++) out[k * 5 + 4] = SQUARE_FAR;
   for (const g of grids) {
-    const r = g.reach + 24;
+    const r = g.reach + 60; // (past the last setts of its roads: terrainMaterial.ts ROAD_FADE_M)
     const ca = Math.cos(g.ang);
     const sa = Math.sin(g.ang);
     const off = g.half + g.cell / 2;

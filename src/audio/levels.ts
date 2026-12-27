@@ -1,21 +1,20 @@
-/** Bus levels of the mix (linear gain on top of the squared volume sliders). */
+/**
+ * Bus levels of the mix (linear gain on top of the squared volume sliders). Measured with
+ * `scripts/audio-render.mjs` (`mix-*`) at the default sliders: a battle in view about -16 LUFS, quiet
+ * country about -42, music about -38 in quiet hours and 8 dB less under heavy fire. Until 6.2 the
+ * battle ran at -10 LUFS, flat against the limiter, and the music at -49, under the wind.
+ */
 export const LEVELS = {
-  /**
-   * The score sits well under the battle: with the slider default 0.3 (settings.ts, squared) the
-   * default music is 17.8 dB lower than in 5.1.0 (0.9 at 0.55) and 8 dB lower than the first 5.1.1 cut.
-   */
-  music: 0.39,
-  /**
-   * One-shot effects (shots, bursts). Lower than 5.1.0's 0.7 because every shot now has its own voice at
-   * two to four times the gain; the room keeps the reports from flattening in the limiter.
-   */
-  sfx: 0.5,
-  /** Looped layers (engines, ambience, distant beds), on top of `sfx`: their level is as in 5.1.0 (0.7 / 0.5). */
-  loops: 1.4,
-  ui: 0.9,
+  /** Music; the battle ducks it (mixer.musicDuckGain). */
+  music: 1.4,
+  /** One-shot effects (shots, bursts): a single gun must have room above the din. */
+  sfx: 0.22,
+  /** Looped layers (engines, ambience, distant beds), on top of `sfx`. */
+  loops: 2,
+  ui: 0.6,
   /** A report's tail after its body: relative level and fade constant (s), so shots stay separate. */
   tail: 0.3,
   tailFadeS: 0.25,
   /** Music while the pause menu is open. */
-  pausedMusic: 0.35,
+  pausedMusic: 0.5,
 } as const;

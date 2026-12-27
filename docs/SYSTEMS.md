@@ -29,7 +29,9 @@
 | 一方按什么参数指挥（出兵、优势、预备队、合围、袭扰、投资、研究） | `template.ts` `steering`、`Faction.template`；数值在 `rules.json` `templates` | |
 | 自动花钱能花多少 | `purse.ts` `freeP`、`freeM`、`setAside`、`backToStock` | |
 | 屋里的班组朝哪边、从哪边来的火被墙挡住 | `shelter.ts` `atWindows` | |
-| 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算） | |
+| 城镇街道的格子在哪里 | `terrain.ts` `streetGrids`（画面也读它，不再自己推算）；朝哪边、街区多宽：`roadShape.ts` | |
+| 生成的地图上路怎么走 | 连哪两处、过哪座桥：`mapgen.ts`；走成什么样（并线、拉直、进城）：`roadShape.ts` `shapeRoads` | |
+| 地图奇观是什么、在哪里 | `wonder.ts` `siteWonder`；模型 `render/wonder.ts` | |
 | 飞机飞到哪里 | `airPlan.ts`；玩家的地点和出击命令在 `commands/air.ts`，优先 | |
 | 兵力计划（`judgeForce`）能读到什么 | 只有参谋的副本：`staff.ts` 的 `StaffAsk`。计划要读新的战场状态，先加进 `StaffAsk`，否则副本里是旧值（`tests/staff61.test.ts` 用短战局对照，能发现大多数遗漏，不是全部） | |
 | 要造什么兵 | `groups/groupProduction.ts` | |

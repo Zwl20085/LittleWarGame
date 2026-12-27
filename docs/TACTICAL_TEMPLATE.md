@@ -27,6 +27,6 @@
 - 电脑：全部参数都用。
 - 玩家：指挥类参数只在自动统帅生效时用（`template.steering`），下了自己的方针就回到 `base`；投资和研究各有自己的开关。出兵配比是玩家自己的，只有开局指定了配置才从它起步；出兵面板的预设也可以随时套用某个配置的配比。
 
-界面上只有编号，鼠标停在上面显示数值（`ui/templateText.ts`）。配乐按参数挑主题（`ui/musicCues.ts` `themeOf`）。
+界面上只有编号，鼠标停在上面显示数值（`ui/templateText.ts`）。
 
 比较配置：`npm run quickwar -- duel --templates 2,3`。

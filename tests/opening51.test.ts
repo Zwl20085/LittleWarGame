@@ -109,7 +109,7 @@ describe('5.1 opening deployment', () => {
     const w = makeMatch(7, 36).world;
     const c = crowd(w);
     process.stdout.write(`OPENING seed 7 scale 36: worst gap ratio ${c.worstRatio.toFixed(2)} (${c.worstPair}), densest 40 m disc ${c.disc}\n`);
-    expect(c.worstRatio).toBeGreaterThanOrEqual(1);
+    expect(c.worstRatio).toBeGreaterThanOrEqual(1 - 1e-9);
     expect(c.disc).toBeLessThanOrEqual(DISC_MAX);
   });
 

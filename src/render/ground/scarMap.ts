@@ -30,8 +30,8 @@ export const SCAR_HIGH: ScarConfig = {
   maxMarks: 600000, rebuildsPerFrame: 2, mipEvery: 0.5,
 };
 
-/** Medium: coarse 16 MB (+5 MB mips), fine 2 x 2 tiles (512 m window, 16 MB). */
-export const SCAR_MEDIUM: ScarConfig = { ...SCAR_HIGH, coarseSize: 2048, fineN: 2, maxMarks: 400000, rebuildsPerFrame: 1 };
+/** Medium: coarse 64 MB (+21 MB mips), fine 2 x 2 tiles (512 m window, 16 MB). */
+export const SCAR_MEDIUM: ScarConfig = { ...SCAR_HIGH, fineN: 2, maxMarks: 400000, rebuildsPerFrame: 1 };
 
 /** Low: coarse only (16 MB + mips). */
 export const SCAR_LOW: ScarConfig = { ...SCAR_HIGH, coarseSize: 2048, fineN: 0, maxMarks: 300000 };

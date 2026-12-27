@@ -640,9 +640,18 @@ function factoryYard(b: GeoBuilder, g: TownGrid, bld: Building, ground: Ground3)
 /** Village: a well on the green, fenced gardens, hay ricks and a cart by each barn. */
 function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: number }, bs: readonly Building[], ground: Ground3): void {
   const b = tiles.at(town.x, town.z);
-  if (!inBuilding(bs, town.x, town.z, 3) && t.groundAt(town.x, town.z) !== Ground.Road) {
-    const f = frameAt(b, town.x, town.z, 0);
-    const y = ground(town.x, town.z);
+  // The green lies beside the road where that runs through the middle: the nearest free ground.
+  const free = (x: number, z: number): boolean => !inBuilding(bs, x, z, 3) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => t.groundAt(x + dx, z + dz) !== Ground.Road);
+  let green: { x: number; z: number } | null = null;
+  for (let k = 0; k < 40 && !green; k++) {
+    const [d, a] = [Math.ceil(k / 8) * 5, k * 0.785 + Math.ceil(k / 8) * 0.4];
+    const p = { x: town.x + Math.cos(a) * d, z: town.z + Math.sin(a) * d };
+    if (free(p.x, p.z)) green = p;
+  }
+  if (green) {
+    const { x, z } = green;
+    const f = frameAt(b, x, z, 0);
+    const y = ground(x, z);
     authored(f, 'well', 0, y, 0, 0, 1, 1.5, (w) => {
       w.cyl(1.3, 1.4, 0.9, 10, 0, y + 0.45, 0, C.stone);
       w.cyl(1.0, 1.0, 0.1, 10, 0, y + 0.86, 0, C.water);
@@ -650,7 +659,7 @@ function village(tiles: Tiles, t: Terrain, town: { x: number; z: number; r: numb
       w.box(1.6, 0.12, 0.12, 0.6, y + 2.3, 1.1, C.wood, 0, 0, -0.35);
     });
     // A signpost on the green (authored kit only).
-    propRecords.push({ type: 'signpost', x: town.x + 3.2, y: ground(town.x + 3.2, town.z + 1.5), z: town.z + 1.5, yaw: hash(town.x, town.z, 65) * 6.28, sx: 1, s: 1 });
+    propRecords.push({ type: 'signpost', x: x + 3.2, y: ground(x + 3.2, z + 1.5), z: z + 1.5, yaw: hash(town.x, town.z, 65) * 6.28, sx: 1, s: 1 });
   }
   for (const bld of bs) {
     const f = buildingFrame(b, bld);
