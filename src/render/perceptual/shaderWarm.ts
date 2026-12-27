@@ -195,9 +195,10 @@ export function registerWarm(name: string, make: WarmFactory): void {
   registry.set(name, make);
 }
 
-export function unregisterWarm(name: string): void {
-  registry.delete(name);
-  variantPasses.delete(name);
+/** The renderer goes, and every owner with it: a factory left here would keep the whole match in memory. */
+export function clearWarm(): void {
+  registry.clear();
+  variantPasses.clear();
 }
 
 export function warmRegistryNames(): string[] {

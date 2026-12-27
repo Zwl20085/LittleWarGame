@@ -13,7 +13,7 @@ import { CameraRig, ORTHO, projectionFromSearch } from './camera';
 import { LIGHT_PRESETS, presetFromSearch, type LightPreset } from './lightPresets';
 import { FireLights } from './fireLights';
 import { PostPipeline } from './post/postPipeline';
-import { allLoaded, registerWarmVariants, ShaderWarm, unregisterWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
+import { allLoaded, clearWarm, registerWarmVariants, ShaderWarm, warmFromSearch, type Loader } from './perceptual/shaderWarm';
 import { autoShadowsOff, ShadowSuppress, shadowsOffWanted } from './perceptual/shadowSuppress';
 import { addSunThenFill } from './perceptual/lightOrder';
 import { POST_TIERS, postFromSearch } from './post/postSettings';
@@ -64,7 +64,7 @@ import { UnitArt } from './units/unitArt';
 import { unitArtEnabled } from './units/manifest';
 import { BuildingArt } from './buildings/buildingArt';
 import { buildingArtEnabled, forcedRuinShare, levelFadeMode, ruinPropsTopple } from './buildings/manifest';
-import { townTrees } from './townProps';
+import { forgetTown, townTrees } from './townProps';
 import { configureTextureCodec } from './textures/textureCodec';
 import type { TownTreeSink } from './vegetation/townTrees';
 
@@ -217,7 +217,7 @@ export class GameRenderer {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
-    configureTextureCodec(this.renderer, (what, err) => console.warn(`[textures] ${what}`, err));
+    configureTextureCodec(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = this.post ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -797,7 +797,8 @@ export class GameRenderer {
   }
 
   dispose(): void {
-    unregisterWarm('renderer:shadows-off');
+    clearWarm();
+    forgetTown();
     this.buildingArt?.dispose();
     this.structureViews.dispose();
     this.bridgeCollapse.dispose();
@@ -814,6 +815,10 @@ export class GameRenderer {
     this.pipeline?.dispose();
     this.fireLights?.dispose();
     this.effects.dispose();
+    // Take the scene apart, so that one mesh somebody still points at does not hold all of it.
+    const all: THREE.Object3D[] = [];
+    this.scene.traverse((o) => all.push(o));
+    for (const o of all) o.clear();
     this.renderer.dispose();
   }
 }
