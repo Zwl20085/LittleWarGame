@@ -95,7 +95,8 @@ describe('determinism with bridges falling and being repaired', () => {
     const b = run(B, 20);
     expect(b).toBe(a);
     for (const w of [A.world, B.world]) {
-      expect([...w.units.values()].filter((u) => u.hp > 0 && !u.rail && inWater(w, u.pos)).length).toBe(0);
+      // (in the water where nobody can go: the outer cell at the end of a standing bridge may read as water, and one walks off over it)
+      expect([...w.units.values()].filter((u) => u.hp > 0 && !u.rail && inWater(w, u.pos) && !w.navFor(u).walkableXZ(u.pos.x, u.pos.z)).length).toBe(0);
       expect(bridgeView(w).state[0]).toBe(BRIDGE_STATE.intact);
       expect(bridgeView(w).state[firstRail(w).id]).toBe(BRIDGE_STATE.destroyed);
     }

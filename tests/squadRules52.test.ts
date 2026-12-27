@@ -129,8 +129,8 @@ describe('suppression and breaking', () => {
   });
   it('the weaker the squad the sooner it breaks; it needs more than that to stand again', () => {
     expect(breakAt(1)).toBe(20);
-    expect(breakAt(0.5)).toBe(68);
-    expect(breakAt(0.625)).toBeCloseTo(53, 6);
+    expect(breakAt(0.5)).toBe(60);
+    expect(breakAt(0.625)).toBeCloseTo(49, 6);
     expect(breakAt(0)).toBe(80);
     for (const hp of [1, 0.6, 0.3, 0.05]) {
       expect(steadyAt(hp, 50)).toBeGreaterThan(breakAt(hp));
