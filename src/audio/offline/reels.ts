@@ -3,7 +3,7 @@
  * gaps (one-shots), or a scripted speed run for the movement loops (idle → move → halt).
  */
 import type { LoopBus } from '../mixer';
-import { RECIPES, type SoundId } from '../recipes';
+import type { SoundId } from '../sounds';
 
 /** One-shot at `at` seconds. */
 export interface ShotCue {
@@ -35,10 +35,9 @@ export interface Reel {
 const GAP = 1;
 /** Bank sound lengths (s) per id/variant, filled by the harness before reels are built. */
 export type Lengths = (id: SoundId, v: number) => number;
-/** Variations of a sound (recorded takes when present, else synth variants). */
+/** Takes of a sound. */
 export type Counts = (id: SoundId) => number;
-let count: Counts = (id) => RECIPES[id].variants;
-let recordedTracks = false;
+let count: Counts = () => 1;
 
 /** All variants of the given ids back to back with GAP seconds between. */
 function oneShots(file: string, ids: readonly (readonly [SoundId, number])[], len: Lengths): Reel {
@@ -69,7 +68,7 @@ function chains(chain: readonly (readonly [SoundId, number, number])[], reps: nu
 /** idle 3 s → accelerate 4 s → drive 3 s → slow 2 s → idle 2 s. */
 const SPEED_RUN: readonly (readonly [number, number])[] = [[0, 0], [3, 0], [7, 1], [10, 1], [12, 0], [14, 0]];
 
-/** Engine (idle + load) and tracks for one tank class over the speed run, starting at t0. */
+/** Engine (idle + load) for one tank class over the speed run, starting at t0. */
 function tankRun(t0: number, cls: number): LoopCue[] {
   const env = (f: (sp: number) => readonly [number, number]): (readonly [number, number, number])[] => [
     [t0 - 0.01, 0, 1], ...SPEED_RUN.map(([t, sp]) => [t0 + t, ...f(sp)] as const), [t0 + 14.6, 0, 1],
@@ -77,7 +76,6 @@ function tankRun(t0: number, cls: number): LoopCue[] {
   return [
     { kind: 'loop', id: 'engTankIdle', variant: cls, bus: 'near', env: env((sp) => [0.5 * (1 - 0.7 * sp), 1 + 0.25 * sp]) },
     { kind: 'loop', id: 'engTankDrive', variant: cls, bus: 'near', env: env((sp) => [0.6 * Math.min(1, sp * 1.6), 0.8 + 0.45 * sp]) },
-    ...(recordedTracks ? [] : [{ kind: 'loop', id: 'tracks', variant: cls >= 2 ? 1 : 0, bus: 'near', env: env((sp) => [0.5 * Math.min(1, sp * 1.3), 0.45 + 0.85 * sp]) } as LoopCue]),
   ];
 }
 
@@ -85,9 +83,8 @@ const hold = (id: SoundId, variant: number, t0: number, dur: number, gain: numbe
   kind: 'loop', id, variant, bus, env: [[t0, 0, rate], [t0 + 0.6, gain, rate], [t0 + dur - 0.6, gain, rate], [t0 + dur, 0, rate]],
 });
 
-export function reels(len: Lengths, counts?: Counts, recordedDrive = false): Reel[] {
-  count = counts ?? ((id) => RECIPES[id].variants);
-  recordedTracks = recordedDrive;
+export function reels(len: Lengths, counts: Counts): Reel[] {
+  count = counts;
   const mortar = chains([['mortarTube', 0, 0.8], ['mortarWhistle', 1.2, 0.55], ['expMortar', 2.8, 0.9]], 3, len);
   const how = chains([['howReport', 0, 0.9], ['shellArrival', 2.2, 0.7], ['expHeavy', 3.7 + 0.15, 1]], 3, len);
   const mortarEnd = (mortar[mortar.length - 1] as ShotCue).at + 3.5;

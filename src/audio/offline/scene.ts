@@ -67,6 +67,9 @@ export class BattleScene {
   readonly projectiles: SShell[] = [];
   readonly forts: SFort[] = [];
   readonly transport = { trains: [] as never[] };
+  readonly planes: never[] = [];
+  readonly ships: never[] = [];
+  readonly bombs: never[] = [];
   readonly log: never[] = [];
   readonly factions = [{ id: 0, alive: true, doctrine: null }, { id: 1, alive: true, doctrine: null }];
   readonly result = null;

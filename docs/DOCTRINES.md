@@ -1,8 +1,8 @@
 # AI doctrines — 作战风格 (3.0, V30_SPEC §1)
 
 Every faction has a **doctrine**. An AI supreme HQ's doctrine scales the levers the existing AI
-already reads; there is no second AI. The player's faction also draws a doctrine (the music and
-spectate use it; a custom game lets the player pick it, 玩家作风 / Your doctrine). 3.0.1: while
+already reads; there is no second AI. The player's faction also draws a doctrine (spectate
+uses it; a custom game lets the player pick it, 玩家作风 / Your doctrine). 3.0.1: while
 **Auto HQ** (`Faction.autoCommand`, HQ card; command `setAutoCommand`) is on — the default — the
 doctrine AI chooses the player's directive and auto research follows its upgrade order; a manual
 directive other than Advance pauses it for `command.auto_resume_s` (600 s). 
@@ -43,14 +43,10 @@ explicit choices stand, every other slot draws from a seed-shuffled deck of the 
 (all four different in a 4-FFA). Quick Battle and Spectate: all random. Custom game: a selector per
 AI side (随机 / Random + the four), stored with the setup.
 
-## UI and music
+## UI
 
 - Faction card (top bar): `?` until discovered, then the short name; the tooltip reads "作风：优先发育·抢占地盘".
   Discovery: the first hit between the two factions (`events.noteHit` → `Faction.contactAt`) or `reveal_s`.
-- `src/ui/musicCues.ts` (main thread): `setDoctrineTheme(strongest enemy's doctrine)` at the start
-  (nearest enemy capital) and every minute; spectate: the doctrine of the player slot.
-  `musicEvent('offensiveLaunched')` on an accepted player offensive, `'capitalLost'` when the player
-  falls, `'quiet'` once after 60 s without the player's units firing or being hit.
 
 ## Seams left
 

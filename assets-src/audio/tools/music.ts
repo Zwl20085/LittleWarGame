@@ -8,7 +8,7 @@
  * (the config turns file watching off: scanning .probe takes minutes)
  */
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { SOUND_IDS } from '../../../src/audio/recipes';
+import { SOUND_IDS } from '../../../src/audio/sounds';
 import { credits, validateManifest, type AudioManifest, type Mood, type Source, type Track } from '../../../src/audio/samples/manifest';
 import { RAW, Tool } from './lib';
 import { addSource, readFetched, writeSources } from './sources';

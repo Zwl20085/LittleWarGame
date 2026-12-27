@@ -10,8 +10,6 @@ type Fn = () => void;
 
 /** Optional hover cue export names on src/audio (first match wins). */
 export const HOVER_HOOKS: readonly string[] = ['playUiHover', 'uiHover'];
-/** Theme fade when the start screen closes (s). */
-const THEME_FADE_S = 1.2;
 
 /** First exported function among `names` on a module namespace, or null. */
 export function pickHook(mod: Readonly<Record<string, unknown>>, names: readonly string[]): Fn | null {
@@ -54,7 +52,7 @@ export class MenuSound {
     window.removeEventListener('pointerdown', this.onGesture, true);
     window.removeEventListener('keydown', this.onGesture, true);
     try {
-      audioModule.stopMenuTheme(THEME_FADE_S);
+      audioModule.stopMenuTheme();
     } catch (err: unknown) {
       console.warn('Menu theme failed to stop', err);
     }

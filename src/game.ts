@@ -18,7 +18,6 @@ import { t } from './ui/i18n';
 import { APP_VERSION } from './ui/update';
 import { CameraControls } from './ui/cameraControls';
 import { InputController } from './ui/input';
-import { MusicCues } from './ui/musicCues';
 import { orderSkippedText } from './ui/orderSkipped';
 import { showPauseMenu } from './ui/pause';
 import { showResults } from './ui/results';
@@ -71,7 +70,6 @@ export class Game {
   private readonly offSettings: () => void;
   private pauseMenu: (() => void) | null = null;
   private readonly audio: AudioSession;
-  private readonly cues: MusicCues;
   /** 5.0 developer stats overlay (F3 / `?stats`; null in attract mode). */
   private readonly stats: StatsOverlay | null = null;
 
@@ -113,13 +111,11 @@ export class Game {
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };
-    // 3.0 music wiring: doctrine theme, offensive / capital lost / quiet cues (ui/musicCues.ts).
-    this.cues = new MusicCues(config.playerSlot, spectator, !this.attract);
     this.bus.onResult = (env, out) => {
       if (!out.ok && env.actor === config.playerSlot) this.hud?.toast(t(`fail.${out.reason as CommandFail}`), 'warn');
       // 6.0: a group order part of the group could not obey says how many (never silent).
       else if (out.ok && out.skipped && env.actor === config.playerSlot) this.hud?.toast(orderSkippedText(out.skipped), 'warn');
-      this.cues.onCommand(env, out);
+      if (env.actor === config.playerSlot && !spectator) this.audio.order(env.cmd, out.ok);
     };
     if (this.host) {
       this.host.onCommandResult = this.bus.onResult;
@@ -286,8 +282,7 @@ export class Game {
     this.onFrame?.(dtReal);
     if (!this.host) alpha = ctx.paused ? 1 : Math.min(1, this.acc / w.dt);
     // Audio reads world.fx before the renderer consumes it.
-    this.audio.update(dtReal, w, this.renderer.rig, ctx.paused || held, !this.renderSuspended);
-    this.cues.update(w);
+    this.audio.update(dtReal, w, this.renderer.rig, ctx.paused || held, !this.renderSuspended, ctx.speed);
     this.stats?.begin();
     if (!this.renderSuspended) this.renderer.frame(alpha, ctx.paused || held ? 0 : dtReal * ctx.speed);
     this.stats?.end(!this.renderSuspended);
@@ -352,7 +347,6 @@ export class Game {
     cancelAnimationFrame(this.raf);
     this.startOverlay?.remove();
     this.audio.dispose();
-    this.cues.dispose();
     this.host?.dispose();
     window.removeEventListener('resize', this.onResize);
     this.offSettings();

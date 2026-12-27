@@ -101,7 +101,7 @@ function fakeMix(): { mix: Mixer; ctx: { currentTime: number }; played: PlayReq[
 function fight(halfH: number, seconds: number, events: (t: number, frame: number) => FxEvent[]): { played: PlayReq[]; l: BattleListener } {
   const { mix, ctx, played } = fakeMix();
   const l = new BattleListener(mix);
-  const w = { fx: [] as FxEvent[], aliveUnits: [], projectiles: [], terrain: { buildingH: () => 0, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } } };
+  const w = { fx: [] as FxEvent[], aliveUnits: [], projectiles: [], bombs: [], terrain: { buildingH: () => 0, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } } };
   const rig = { target: { x: 0, y: 0, z: 0 }, yaw: Math.PI / 2, elevationDeg: 45, halfHeight: halfH, aspect: 16 / 9 } as unknown as CameraRig;
   for (let f = 0; f < seconds * 60; f++) {
     ctx.currentTime = f / 60;
@@ -163,6 +163,27 @@ describe('battle listener', () => {
     const { l } = fight(DEFAULT_H, 3, (_t, f) => (f % 30 === 0 ? [muzzle('rifle', 0), muzzle('rifle', 2000)] : []));
     expect(l.totals().rifle.view).toBe(6);
     expect(l.totals().rifle.viewPlay).toBe(6);
+  });
+});
+
+describe('incoming shells and bombs', () => {
+  it('whistle for as long as they still fly, at every game speed', () => {
+    for (const speed of [1, 3]) {
+      const { mix, ctx, played } = fakeMix();
+      const l = new BattleListener(mix);
+      const w = { time: 0, fx: [], aliveUnits: [], projectiles: [], bombs: [{ x: 10, z: 0, at: 12 }], terrain: { buildingH: () => 0, heightAt: () => 0 }, data: { rules: { simulation: { gravity_mps2: 9.81 } } } };
+      const rig = { target: { x: 0, y: 0, z: 0 }, yaw: Math.PI / 2, elevationDeg: 45, halfHeight: DEFAULT_H, aspect: 16 / 9 } as unknown as CameraRig;
+      let began = -1;
+      for (let f = 0; w.time < 12; f++) {
+        ctx.currentTime = f / 60;
+        w.time = (f * speed) / 60;
+        l.update(1 / 60, w as unknown as World, rig, false, true, speed);
+        if (began < 0 && played.length) began = ctx.currentTime;
+      }
+      expect(played.map((q) => q.id), `speed ${speed}`).toEqual(['mortarWhistle']);
+      const flight = 12 / speed - began;
+      expect(1.5 / played[0].rate, `speed ${speed}`).toBeCloseTo(flight, 1);
+    }
   });
 });
 

@@ -11,6 +11,7 @@
       "name": "Borodin_InTheSteppesOfCentralAsia/AlexanderBorodin-InTheSteppesOfCentralAsia.flac",
       "file": "musopen/borodin-steppes.flac",
       "title": "Borodin: In the Steppes of Central Asia",
+      "zh": "鲍罗丁《在中亚细亚草原上》",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -23,6 +24,7 @@
       "name": "Mendelssohn_Hebrides/FelixMendelssohn-HebridesOvertureFingalsCave.flac",
       "file": "musopen/hebrides.flac",
       "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+      "zh": "门德尔松《赫布里底群岛（芬格尔山洞）》序曲",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -35,6 +37,7 @@
       "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-02-Andante.flac",
       "file": "musopen/brahms3-andante.flac",
       "title": "Brahms: Symphony No. 3, II Andante",
+      "zh": "勃拉姆斯《第三交响曲》第二乐章 行板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -46,6 +49,7 @@
       "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-03-PocoAllegretto.flac",
       "file": "musopen/brahms3-allegretto.flac",
       "title": "Brahms: Symphony No. 3, III Poco allegretto",
+      "zh": "勃拉姆斯《第三交响曲》第三乐章 稍快板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -58,6 +62,7 @@
       "name": "Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-02-AasesDeath.flac",
       "file": "musopen/grieg-aase.flac",
       "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+      "zh": "格里格《培尔·金特》第一组曲：奥丝之死",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -69,6 +74,7 @@
       "name": "Mendelssohn_ItalianSymphony/FelixMendelssohn-SymphonyNo.4InAMajorOp.90italian-02-AndanteConMoto.flac",
       "file": "musopen/mendelssohn4-andante.flac",
       "title": "Mendelssohn: Symphony No. 4, II Andante con moto",
+      "zh": "门德尔松《第四交响曲“意大利”》第二乐章 行板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -80,6 +86,7 @@
       "name": "Mendelssohn_ScottishSymphony/FelixMendelssohn-SymphonyNo.3InAMinorscottishOp.56-03-Adagio.flac",
       "file": "musopen/mendelssohn3-adagio.flac",
       "title": "Mendelssohn: Symphony No. 3, III Adagio",
+      "zh": "门德尔松《第三交响曲“苏格兰”》第三乐章 柔板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -91,6 +98,7 @@
       "name": "Suk_Meditation/JosefSuk-Meditation.flac",
       "file": "musopen/suk-meditation.flac",
       "title": "Suk: Meditation on an Old Czech Hymn",
+      "zh": "苏克《古老的捷克圣咏冥想曲》",
       "performer": "Musopen String Quartet"
     },
     {
@@ -102,6 +110,7 @@
       "name": "Dvorak_StringQuartetNo.12inFMajorOp.96/AntonnDvorak-StringQuartetNo.12InFMajorOp.96American-02-Lento.flac",
       "file": "musopen/dvorak12-lento.flac",
       "title": "Dvorak: String Quartet No. 12, II Lento",
+      "zh": "德沃夏克《第十二弦乐四重奏“美国”》第二乐章 慢板",
       "performer": "Musopen String Quartet"
     },
     {
@@ -113,6 +122,7 @@
       "name": "Mozart_StringQuartetNo.15inDMinorK421/WolfgangAmadeusMozart-StringQuartetNo.15InDMinorK421-02-Andante.flac",
       "file": "musopen/mozart15-andante.flac",
       "title": "Mozart: String Quartet No. 15, II Andante",
+      "zh": "莫扎特《第十五弦乐四重奏》第二乐章 行板",
       "performer": "Musopen String Quartet"
     },
     {
@@ -121,7 +131,8 @@
       ],
       "out": "liberty-bell",
       "file": "wikimedia/Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg",
-      "title": "Sousa: The Liberty Bell, US Marine Band"
+      "title": "Sousa: The Liberty Bell, US Marine Band",
+      "zh": "苏萨《自由钟进行曲》"
     },
     {
       "mood": [
@@ -129,7 +140,8 @@
       ],
       "out": "march-grandioso",
       "file": "wikimedia/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3",
-      "title": "Seitz: March Grandioso, US Air Force Band of the Rockies"
+      "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
+      "zh": "塞茨《宏伟进行曲》"
     },
     {
       "mood": [
@@ -137,7 +149,8 @@
       ],
       "out": "taps",
       "file": "wikimedia/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
-      "title": "Taps with brass accompaniment, US Air Force Heritage of America Band"
+      "title": "Taps with brass accompaniment, US Air Force Heritage of America Band",
+      "zh": "《熄灯号》"
     }
   ]
 }

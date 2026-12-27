@@ -1,7 +1,7 @@
 import type { LogEntry } from '../sim/types';
 import type { World } from '../sim/world';
 import { newReq, PRIO, type Mixer } from './mixer';
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 
 const CAT_ALERT = 16;
 const CAT_AMBIENT = 17;

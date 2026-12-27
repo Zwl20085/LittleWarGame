@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { AudioManifest, Track } from '../src/audio/samples/manifest';
 import { gapSeconds, moodFor, Playlist, PLAYLIST, ShuffleBag, type TrackPlayer } from '../src/audio/samples/musicPlaylist';
 
-const track = (n: string, seconds = 100): Track => ({ file: `music/${n}.ogg`, title: n, gain: 1, seconds, source: 's' });
+const track = (n: string, seconds = 100): Track => ({ file: `music/${n}.ogg`, title: n, zh: n, gain: 1, seconds, source: 's' });
 const LIST = ['a', 'b', 'c', 'd', 'e'].map((n) => track(n));
 
 /** Deterministic random numbers. */
@@ -52,7 +52,7 @@ describe('music playlist', () => {
     expect(new ShuffleBag().draw([], null)).toBeNull();
   });
 
-  it('leaves 20 to 60 s of silence between pieces and fades slowly in and out', () => {
+  it('leaves 20 to 60 s of silence between pieces and lets each play its own ending', () => {
     expect([gapSeconds(0), gapSeconds(1)]).toEqual([...PLAYLIST.gap]);
     expect(PLAYLIST.gap[0]).toBeGreaterThanOrEqual(20);
     const f = new FakePlayer();
@@ -68,15 +68,14 @@ describe('music playlist', () => {
       expect(silence).toBeGreaterThan(19.9);
       expect(silence).toBeLessThan(60.3);
     });
-    expect(f.fades[0].at).toBeCloseTo(f.log[0].at + 100 - PLAYLIST.fadeOut, 0);
-    expect(f.fades[0].seconds).toBeCloseTo(PLAYLIST.fadeOut, 0);
+    expect(f.fades.every((x) => x.seconds === 0)).toBe(true);
   });
 
   it('the intensity of the fight does not change the piece; outcome and title do', () => {
-    expect(moodFor({ mode: 'title', outcome: null })).toBe('menu');
-    expect(moodFor({ mode: 'battle', outcome: null })).toBe('match');
-    expect(moodFor({ mode: 'battle', outcome: 'victory' })).toBe('victory');
-    expect(moodFor({ mode: 'aftermath', outcome: null })).toBe('defeat');
+    expect(moodFor({ mode: 'title', outcome: null, battle: false })).toBe('menu');
+    expect(moodFor({ mode: 'battle', outcome: null, battle: false })).toBe('match');
+    expect(moodFor({ mode: 'battle', outcome: 'victory', battle: false })).toBe('victory');
+    expect(moodFor({ mode: 'aftermath', outcome: null, battle: false })).toBe('defeat');
     const f = new FakePlayer();
     const p = new Playlist(() => LIST, f, lcg(5));
     p.setMood('match', 0);
@@ -92,6 +91,75 @@ describe('music playlist', () => {
     p.setMood(null, f.now);
     play(p, f, 200);
     expect(f.log.length).toBe(2);
+  });
+
+  it('a battle takes over from a quiet piece once it was heard a while, seldom, and plays out', () => {
+    expect(moodFor({ mode: 'battle', outcome: null, battle: true })).toBe('battle');
+    expect(moodFor({ mode: 'battle', outcome: 'victory', battle: true })).toBe('victory');
+    const quiet = ['a', 'b', 'c', 'd'].map((n) => track(n, 400));
+    const loud = ['X', 'Y', 'Z'].map((n) => track(n, 300));
+    const f = new FakePlayer();
+    const p = new Playlist((m) => (m === 'battle' ? loud : quiet), f, lcg(5));
+    p.setMood('match', 0);
+    play(p, f, 28); // (20 s into the piece)
+    p.setMood('battle', f.now);
+    play(p, f, 60);
+    expect(p.playing).toBe('match');
+    play(p, f, 60);
+    expect(p.playing).toBe('battle');
+    expect(f.fades.at(-1)!.seconds).toBe(PLAYLIST.moodFade);
+    // The battle dies down and flares up: its piece plays on.
+    const n = f.log.length;
+    p.setMood('match', f.now);
+    play(p, f, 100);
+    p.setMood('battle', f.now);
+    play(p, f, 100);
+    p.setMood('match', f.now);
+    expect(f.log.length).toBe(n);
+    play(p, f, 200);
+    expect(p.playing).toBe('match');
+    // A second battle soon after does not cut the quiet piece again.
+    p.setMood('battle', f.now);
+    play(p, f, 130);
+    expect(p.playing).toBe('match');
+  });
+
+  it('a battle ends the silence between two pieces; without battle pieces the quiet ones go on', () => {
+    const f = new FakePlayer();
+    const p = new Playlist((m) => (m === 'battle' ? [track('X', 300)] : LIST), f, lcg(5));
+    p.setMood('match', 0);
+    play(p, f, 110); // (the piece of 100 s began at 8 s)
+    expect(p.playing).toBeNull();
+    p.setMood('battle', f.now);
+    play(p, f, 1);
+    expect(p.playing).toBe('battle');
+    const g = new FakePlayer();
+    const bare = new Playlist((m) => (m === 'battle' ? [] : LIST), g, lcg(5));
+    bare.setMood('match', 0);
+    play(bare, g, 20);
+    bare.setMood('battle', g.now);
+    play(bare, g, 80);
+    expect(g.log.length).toBe(1);
+    play(bare, g, 80);
+    expect(g.log.length).toBe(2);
+    expect(bare.playing).toBe('match');
+  });
+
+  it('skips to the next piece on request, and remembers what was heard in the last game', () => {
+    const f = new FakePlayer();
+    let saved: readonly string[] = [];
+    const store = { load: () => saved, save: (x: readonly string[]) => { saved = x; } };
+    const p = new Playlist(() => LIST, f, lcg(5), store);
+    p.setMood('match', 0);
+    play(p, f, 20);
+    p.skip(f.now);
+    play(p, f, PLAYLIST.skipFade + 0.5);
+    expect(f.log.length).toBe(2);
+    const g = new FakePlayer();
+    const next = new Playlist(() => LIST, g, lcg(5), store);
+    next.setMood('match', 0);
+    play(next, g, 380);
+    expect(new Set([...f.log, ...g.log.slice(0, 3)].map((x) => x.t)).size).toBe(5);
   });
 
   it('waits for the manifest, and a track that cannot play is skipped after a gap', () => {
