@@ -20,13 +20,15 @@ import type { SnowVariant } from '../src/render/ground/groundSnowShader';
  * 9e68e26e..., cc67d2e4...; Lambert 4ad2066d..., d7074602..., 7486404f..., 0ce8d9d5...).
  * Re-pinned for the livelier map colours (after 6.0: meadow mottle factors, FRAG_TOWN lawns and worn lanes; before: cac3c70e...,
  * 35dec531..., 0fef8e95..., 159026ef...; Lambert 86c6a167..., dbba7bdc..., 702c52ec..., 978b5caf...).
+ * Re-pinned for the mountain sides (CRAGS in summer, vnoiseD in the shared library; before: 176bd40c..., 6a4ddcee..., 95b7f079...,
+ * 66dbad9c...; Lambert 73cdbec3..., 67add944..., 8b656ff9..., 8dc0c081...).
  */
 
 const PROGRAMS: readonly { name: string; winter: boolean; variant: SnowVariant; hash: string }[] = [
-  { name: 'summer', winter: false, variant: 'full', hash: '176bd40c5198ace0dd6c041adee5870cc0293c87abd182636890b2a2b4387ec1' },
-  { name: 'winter-far', winter: true, variant: 'far', hash: '6a4ddcee705e9b34ecb696e20fcff7e68e052c3593ee7c7a8fd52437bb8f8de1' },
-  { name: 'winter-lite', winter: true, variant: 'lite', hash: '95b7f07955f20d59c4c6c986ca8a0f1bc403db35b233148960f422537fb86062' },
-  { name: 'winter-full', winter: true, variant: 'full', hash: '66dbad9cedb84237ebab95d1d9b61593cf5fa687739ee61a8919d13db16bdef4' },
+  { name: 'summer', winter: false, variant: 'full', hash: '90ebfc0883ff0e3a12c3d4453364e337512e800198cfb25c964cd9ed45103283' },
+  { name: 'winter-far', winter: true, variant: 'far', hash: 'f30a9ec0be4bb0c923c9319e235daad60e717eaa2937417c359a56ac9b63c2fd' },
+  { name: 'winter-lite', winter: true, variant: 'lite', hash: '071173e545deb85982f1e5f822d371e585357f62c1b0cb4da784c39a4cf39364' },
+  { name: 'winter-full', winter: true, variant: 'full', hash: '12cd356e9aa457070f032f96b838717163706a33cf2a08f172ce820c5b6b906a' },
 ];
 
 function make(winter: boolean, variant: SnowVariant) {
@@ -212,8 +214,8 @@ describe('ground debug flags', () => {
 const lambertHashes: Record<string, string> = {};
 /** sha256 of the default (Lambert) ground programs: vertex, fragment and cache key. */
 const LAMBERT_HASHES: Record<string, string> = {
-  summer: '73cdbec3c75abf4ffeab5993121a9102d47e5223d9794c66e7fb0f39439e9556',
-  'winter-far': '67add94477133022759962b6d00c3015652d5cf71af8708d5c2891008f805e36',
-  'winter-lite': '8b656ff91abbc017cdd32224d5f641d1f0ebdcba186fec8848ca0d7935aa2e24',
-  'winter-full': '8dc0c081993e1735a4db9ae5861ad42169a410d1118a924a42cf7f19b6806f63',
+  summer: '88619ea1cda1cdd81a84b192a316593d7c31b25992e5158d0ee561d3ad0419e7',
+  'winter-far': '0cd4a816a33bb4e92a42bc5798cf6c3d58a68a9b6cc35012dc394aa6b354d419',
+  'winter-lite': '174eb9dbb703e82f67cc01939d023564db92611d21ee22dc455202b66721b7f7',
+  'winter-full': '8fa9f07db620d86e5fc124bdee163b43a85578c9c2fb5098c97cd09497bfb0d6',
 };

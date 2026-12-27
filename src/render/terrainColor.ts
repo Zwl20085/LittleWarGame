@@ -18,9 +18,9 @@ export interface TerrainAttribs {
 const HYPSO = [
   { t: 0, c: new THREE.Color('#83985a') },
   { t: 0.22, c: new THREE.Color('#90a05f') },
-  { t: 0.45, c: new THREE.Color('#9ca16a') },
-  { t: 0.65, c: new THREE.Color('#9b9a72') },
-  { t: 0.85, c: new THREE.Color('#949082') },
+  { t: 0.45, c: new THREE.Color('#979f66') },
+  { t: 0.65, c: new THREE.Color('#94976c') },
+  { t: 0.85, c: new THREE.Color('#908e7a') },
   { t: 1, c: new THREE.Color('#a19e98') },
 ];
 
@@ -78,8 +78,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       // Meadow variation at low altitude.
       c.lerp(PAL.grassB, Math.max(0, nf - 0.45) * 0.5 * (1 - rel));
       // Rock: steep faces and high crests.
-      // Beds of rock follow the height (light and dark bands round the hill), broken by a little noise.
-      const strata = 0.76 + 0.34 * noise.sample(h * 0.15 + 90, (x + z) / 140) + 0.14 * noise.sample(x / 9, z / 9);
+      const strata = 0.9 + 0.2 * noise.sample(x / 9 + h * 0.15, z / 9);
       // Inside woods the forest floor holds moderate slopes (ground/groundBlend.ts rockWeight, the same rule).
       let fShare = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (gAt(i + di, j + dj) === Ground.Forest) fShare += 1 / 9;
@@ -114,7 +113,7 @@ export function computeTerrainAttribs(t: Terrain, surface: Float32Array = t.heig
       // Farmland: flat open lowland inside broad agricultural zones.
       const zone = noise.fbm(x / 520 + 31, z / 520 - 7, 2);
       const open = G[k] === Ground.Open && wF === 0 && wW === 0 && wFd === 0 && wR < 2 && wT < 3 ? 1 : 0;
-      farm[k] = open * Math.min(1, Math.max(0, (zone - 0.36) * 5)) * Math.min(1, Math.max(0, (8 - slope) / 4)) * Math.min(1, Math.max(0, (0.62 - rel) * 6));
+      farm[k] = open * Math.min(1, Math.max(0, (zone - 0.36) * 5)) * Math.min(1, Math.max(0, (12 - slope) / 5)) * Math.min(1, Math.max(0, (0.62 - rel) * 6));
       fieldAngle[k] = (noise.fbm(x / 900 - 50, z / 900 + 80, 2) - 0.5) * 2.4;
     }
   }
