@@ -1064,7 +1064,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const can = (o: OpOption): number => { const e = entriesOf(o); return total - bound - stretches.reduce((n, s) => n + (e.includes(s) ? 0 : Math.max(0, floorOf(s) - slack)), 0); };
     // WHAT SERVES THE GOAL: its next leg, or a blow at those who stand on that leg (by what is known, most of whom it meets stand there).
     const leg = legNow(m.goal);
-    const servesNow = (o: OpOption): boolean => !!leg && (o.id === leg.id || (o.kind === 'envelop' && toSeg(o.pocket ?? o.entry, { a: leg.from, b: leg.to, depthM: 0 }) <= FORCE.corridorM) || (!!inp.common && !!o.ground && inp.common(waysOf(o, false), [[leg.from, leg.to]]) * 2 >= Math.max(1, o.axisEnemy ?? o.enemy)));
+    // (AN ENCIRCLEMENT serves from twice as far: who is destroyed beside the way no longer stands in its flank. Asked to lie on the way itself, most pincers of the
+    // later war were dropped for the next leg)
+    const servesNow = (o: OpOption): boolean => !!leg && (o.id === leg.id || (o.kind === 'envelop' && toSeg(o.pocket ?? o.entry, { a: leg.from, b: leg.to, depthM: 0 }) <= FORCE.corridorM * 2) || (!!inp.common && !!o.ground && inp.common(waysOf(o, false), [[leg.from, leg.to]]) * 2 >= Math.max(1, o.axisEnemy ?? o.enemy)));
     const served = new Map<OpOption, boolean>();
     const serves = (o: OpOption): boolean => { let s = served.get(o); if (s === undefined) served.set(o, s = servesNow(o)); return s; };
     // AN OPERATION IS CHOSEN AS A WHOLE: first echelon, second, and a group on each shoulder. One that can only be paid without the second

@@ -18,7 +18,7 @@
 | 几个单位才算一股 | `commandTable.ts` `BODY_UNITS` | |
 | 这一方是不是大势已去（国防圈不再补人） | `capitalDefence.ts` `ringSupported` | |
 | 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | |
-| 谁坐卡车走 | 借来的车：`liftRide.ts`（新兵、玩家的远调、突破口的后续步兵）；此刻能不能上车：`movement.ts` `rideUnsafe` | |
+| 谁坐卡车走 | 借来的车：`liftRide.ts`（新兵、战斗群的每次长途行军、突破口的后续步兵）；此刻能不能上车：`movement.ts` `rideUnsafe` | |
 | 岸上什么值得舰炮打 | `naval/shore.ts` `shoreMarks` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |

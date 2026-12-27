@@ -181,15 +181,16 @@ const rideLeft = (world: World, u: Unit): number => wayLeft(world, groupOf(world
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
  * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
- * a trip (MOVE_LIFT.minTripM; through a breach breachM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
+ * a trip (MOVE_LIFT.minTripM; through a breach breachM), no known enemy can fire at the road of any of them, and there are trucks for them, its stragglers left aside.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
   // (EVERY LONG MARCH: only the player's and those into a breach rode, so four tenths of the army were on foot at any time, a kilometre from where they were
   // wanted, and one in ten of them on a truck: attacks came one after the other, and nobody was there to follow them)
   if (marchLeft(g) < MOVE_LIFT.minTripM && breachLeft(world, g) < MOVE_LIFT.breachM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
-  if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
-  const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && (u.order6?.purpose === 'move' || u.order6?.purpose === 'take'));
+  const stay = body.filter((u) => u.routing || rideUnsafe(world, u));
+  if (stay.length > Math.floor(body.length / GROUP_EXEC.stragglerIn)) return;
+  const foot = body.filter((u) => !stay.includes(u) && !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && (u.order6?.purpose === 'move' || u.order6?.purpose === 'take'));
   if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
   for (const u of foot) if (!issue(world, u)) return;
 }
