@@ -135,6 +135,15 @@ export function feedRoute(world: World, faction: number, point: V2): FeedRoute {
   return shaped(world, faction, faction, world.hqPos(faction), point, capitalRoute(world, faction, fd, point), []);
 }
 
+/**
+ * The way of `feedRoute` alone (null: none): for who asks only whether there is one, or how near it passes. The crossings, the junctions and the
+ * trace of a whole FeedRoute cost many times the route itself.
+ */
+export function feedWay(world: World, faction: number, point: V2): readonly V2[] | null {
+  const r = capitalRoute(world, faction, fieldFor(world, faction, faction), point);
+  return r.ok ? r.path : null;
+}
+
 /** The same with its detours counted (`detoursM`): up to SUPPLY_NET.altMax routes are traced (a few floods, kept with the field). */
 export function feedRoutes(world: World, faction: number, point: V2): FeedRoute[] {
   const fd = fieldFor(world, faction, faction);
@@ -192,4 +201,10 @@ export function vulnerablePoints(r: FeedRoute): VulnerablePoint[] {
 /** Distance from `p` to the route (Infinity when there is none). */
 export function distToRoute(r: FeedRoute, p: V2): number {
   return routeDist(r.path, p);
+}
+
+/** Does the way pass within `m` of `p`? (`distToRoute(...) <= m`, ended at the first point that does.) */
+export function wayPasses(path: readonly V2[], p: V2, m: number): boolean {
+  for (const q of path) if (dist(p, q) <= m) return true;
+  return false;
 }

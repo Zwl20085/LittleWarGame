@@ -1,6 +1,7 @@
 import { levelNum } from './orderPriority';
 import { steadyWorth } from './artilleryAim';
 import { hasIndirectSolution } from './combat';
+import { sigmaAt } from './indirectTable';
 import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
 import { stepFixes } from './fireCounter';
@@ -58,8 +59,8 @@ function placeSpotted(world: World, f: number, p: V2): boolean {
 }
 
 /** Scatter (m) of a gun's round `n` (0 = its first) at a place `range` away. */
-export function placeSigma(range: number, seen: boolean, spotted: boolean, n: number): number {
-  const base = DISPERSION.howitzer_shell.base + DISPERSION.howitzer_shell.perRange * range;
+export function placeSigma(range: number, seen: boolean, spotted: boolean, n: number, weapon = 'howitzer_shell'): number {
+  const base = sigmaAt(weapon, range);
   if (!seen) return base * FIRE.mapSigma;
   return base * FIRE.repeatSigma[Math.min(n, FIRE.repeatSigma.length - 1)] * (spotted ? DISPERSION.reconMul : 1);
 }

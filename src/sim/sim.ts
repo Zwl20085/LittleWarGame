@@ -1,3 +1,4 @@
+import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
@@ -464,7 +465,7 @@ export function step(match: Match): void {
     }
     if (world.time >= u.thinkAt && !aboard(u)) {
       thinkUnit(world, u);
-      const slow = u.def.id === 'howitzer' || u.def.id === 'mortar' ? 1 : units.length > 1000 && u.targetId === null ? 0.65 : 0.4;
+      const slow = isArtillery(u) ? 1 : units.length > 1000 && u.targetId === null ? 0.65 : 0.4;
       u.thinkAt = world.time + slow + ((u.id * 7) % 10) / 50;
     }
   }

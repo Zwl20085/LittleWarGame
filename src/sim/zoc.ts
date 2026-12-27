@@ -1,5 +1,6 @@
 import type { InfiltrationRules } from '../data/infiltrationRules';
-import { isCommander } from './formulas';
+import { isCommander, isSupplyTruck } from './formulas';
+import { isArtillery } from './indirectTable';
 import { hostileMask } from './spatial';
 import type { Unit } from './types';
 import type { V2 } from './vec';
@@ -22,13 +23,10 @@ export const INFILTRATION_AB = { on: true, zoc: true, rear: true, };
 export const infilRules = (world: World): InfiltrationRules => world.data.rules.infiltration;
 export const infilOn = (world: World): boolean => INFILTRATION_AB.on && infilRules(world).enabled;
 
-/** Units that never hold a line (no zone of control): convoys, guns firing from the rear, commanders. */
-const NO_ZOC = new Set(['supply_truck', 'howitzer', 'mortar', 'commander']);
-
-/** A combat unit that holds ground: on foot or in its vehicle, not on a manual order. */
+/** A combat unit that holds ground: on foot or in its vehicle, not on a manual order; no convoy, no artillery, no commander. */
 export function holdsLine(u: Unit): boolean {
   return u.hp > 0 && !u.fixed && !u.manual && !u.routing && !u.mounted
-    && u.behavior === 'advance' && u.primary !== null && !NO_ZOC.has(u.def.id) && !isCommander(u.def)
+    && u.behavior === 'advance' && u.primary !== null && !isSupplyTruck(u.def) && !isArtillery(u) && !isCommander(u.def)
     // Review MEDIUM 4: riders aboard a train are hidden and hold no ground.
     && u.rail?.stage !== 'aboard';
 }
