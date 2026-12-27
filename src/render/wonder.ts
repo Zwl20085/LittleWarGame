@@ -241,9 +241,10 @@ function brokenRing(k: Mason): void {
     }
     k.boxAt(s * RING.footX, 4.5, 0, 15, 13, 14, STONE_DARK, 0, 0.8);
   }
-  for (const [x, z, w] of [[34, 21, 9], [45, 27, 8], [24, 31, 7], [52, 14, 6.5], [-14, -30, 6], [39, 38, 5]] as const) {
+  // (the large blocks lie on the footings, where nobody walks; out on the grass only what a man steps round)
+  for (const [x, z, w] of [[42, 9, 8], [31, 9, 7], [-43, 8, 7], [34, 21, 3.4], [45, 27, 3], [24, 31, 2.6], [54, 14, 2.8], [-14, -30, 2.4], [39, 38, 2.2]] as const) {
     k.boxAt(x, w * 0.28, z, w, w * 0.85, w * 1.05, STONE, k.r(0, 3), 0.6, k.r(-0.35, 0.35));
-    k.boxAt(x + k.r(-6, 6), 0.5, z + k.r(-6, 6), k.r(1.5, 3), 2, k.r(1.5, 3), STONE, k.r(0, 3), 0.4, 0.3);
+    k.boxAt(x + k.r(-5, 5), 0.3, z + k.r(-5, 5), k.r(1, 2), 1.4, k.r(1, 2), STONE, k.r(0, 3), 0.3, 0.3);
   }
 }
 
