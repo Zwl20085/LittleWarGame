@@ -8,13 +8,13 @@ import { lang, t, unitName, type Lang } from './i18n';
 import { bodyLabel, localizeParams, logPosition, objectiveLabel } from './labels';
 import { settings } from './settings';
 import { Decks } from './wire/deck';
-import { Reporter, type Moment } from './wire/reporter';
+import { groupOfArm, Reporter, type Moment } from './wire/reporter';
 import { TELEGRAMS } from './wire/texts';
 
 /**
  * The wire, on the right above the minimap: one stream of everything the player is told. The HQ's event log (`world.log`)
  * goes in as it comes; between its lines the troops wire home (wire/reporter.ts finds the moment, wire/texts.ts has the
- * words). The newest line is at the bottom, a click goes to the place. Its clock stands while the game is paused.
+ * words). The newest line is at the bottom, a click on its head goes to the place (the rest of it lets the mouse through to the map). Its clock stands while the game is paused.
  */
 const FEED = {
   /** Real seconds between two telegrams: with much news waiting, with some, on a quiet front. */
@@ -31,7 +31,7 @@ const STORE = 'lwg.wire';
 const GRAVE = /^(loss|crit|rout|lost|cut|ammoOut|losing|homeThreat)/;
 const GLAD = /^(kill|taken|relinked|resupplied|rally|gaining|enemyCapital|ownPlane)/;
 
-interface Line { readonly el: HTMLElement; readonly log: string | null; count: number; until: number; out: boolean }
+interface Line { readonly el: HTMLElement; readonly log: string | null; /** 0: may go before a warning or an alert. */ readonly rank: number; count: number; until: number; out: boolean }
 
 export class WirePanel {
   readonly el = h('div', { class: 'wire', role: 'log', 'aria-live': 'off' });
@@ -77,6 +77,7 @@ export class WirePanel {
   relabel(): void {
     for (const l of this.lines) l.el.remove();
     this.lines.length = 0;
+    this.lastLog = null; // (the log's are read again)
   }
 
   private telegram(): void {
@@ -91,9 +92,11 @@ export class WirePanel {
       const group = bodyLabel(w, m.from);
       const from = m.from;
       this.add(h('div', {
-        class: `tg ${GRAVE.test(m.key) ? 'grave' : GLAD.test(m.key) ? 'glad' : ''}`, title: t('wire.goto'),
+        class: `tg ${GRAVE.test(m.key) ? 'grave' : GLAD.test(m.key) ? 'glad' : ''}`,
+      }, h('div', {
+        class: 'tg-from go', title: t('wire.goto'),
         onclick: () => { const p = from.hp > 0 ? from.pos : m.at; this.ctx.renderer.rig.lookAt(p.x, p.z); },
-      }, h('div', { class: 'tg-from' }, h('span', {}, `✉ ${side}${group === '—' ? '' : `${group} · `}${typeLabel(from.def.id)}`), h('span', { class: 'num' }, fmtTime(w.time))), text), null, FEED.telegramS);
+      }, h('span', {}, `✉ ${side}${group === '—' ? '' : `${group} · `}${typeLabel(from.def.id)}`), h('span', { class: 'num' }, fmtTime(w.time))), text), null, FEED.telegramS);
       save(this.decks);
       return;
     }
@@ -106,7 +109,7 @@ export class WirePanel {
     if (last === this.lastLog) return;
     const from = this.lastLog ? w.log.lastIndexOf(this.lastLog) + 1 : 0;
     this.lastLog = last;
-    const mine = w.log.slice(from).filter((l) => (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === this.ctx.playerId)).slice(-FEED.mostLog);
+    const mine = w.log.slice(from).filter((l) => w.tick - l.tick < FEED.logS * w.tickHz && (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === this.ctx.playerId)).slice(-FEED.mostLog);
     for (const l of mine) {
       const text = t(l.key, localizeParams(w, l.params));
       const same = this.lines.find((x) => x.log === text && !x.out);
@@ -117,17 +120,21 @@ export class WirePanel {
         continue;
       }
       const pos = logPosition(w, l.faction, l.params);
-      this.add(h('div', { class: `ev ${l.severity}`, onclick: pos ? () => this.ctx.renderer.rig.lookAt(pos.x, pos.z) : undefined },
-        h('span', { class: 'ts' }, fmtTime(l.tick / w.tickHz)), ' ', text, h('span', { class: 'n num' })), text, FEED.logS);
+      this.add(h('div', { class: `ev ${l.severity}` },
+        h('span', { class: `ts ${pos ? 'go' : ''}`, onclick: pos ? () => this.ctx.renderer.rig.lookAt(pos.x, pos.z) : undefined }, fmtTime(l.tick / w.tickHz)), ' ', text, h('span', { class: 'n num' })), text, FEED.logS, l.severity === 'info' ? 0 : 1);
     }
   }
 
-  private add(el: HTMLElement, log: string | null, keepS: number): void {
-    this.lines.push({ el, log, count: 1, until: this.clock + keepS, out: false });
+  private add(el: HTMLElement, log: string | null, keepS: number, rank = 0): void {
+    this.lines.push({ el, log, rank, count: 1, until: this.clock + keepS, out: false });
     this.el.append(el);
     const logs = this.lines.filter((l) => l.log !== null && !l.out);
-    if (logs.length > FEED.mostLog) this.fade(logs[0]);
-    while (this.lines.length > FEED.most) this.lines.shift()!.el.remove();
+    if (logs.length > FEED.mostLog) this.fade(logs.find((l) => l.rank === 0) ?? logs[0]);
+    // (a full column: the oldest telegram goes before a line of the log)
+    while (this.lines.length > FEED.most) {
+      const i = Math.max(0, this.lines.findIndex((l) => l.log === null || l.out));
+      this.lines.splice(i, 1)[0].el.remove();
+    }
   }
 
   private fade(l: Line): void {
@@ -163,10 +170,12 @@ export function placeLabel(w: World, p: V2): string | undefined {
 const pct = (v: number): number => Math.max(1, Math.round(Math.min(1, v) * 100));
 
 export function slotsFor(w: World, m: Moment): Record<string, string | number | undefined> {
-  const u = m.from;
+  const arm = groupOfArm(m.from);
   return {
+    // (lines kept for one arm, or for one kind of aircraft: wire/deck.ts)
+    ...Object.fromEntries([...arm].map((c) => [c, 1])), B: m.plane === 'attack' ? 1 : undefined, R: m.plane === 'recon' ? 1 : undefined,
     p: m.place ? objectiveLabel(w, m.place) : placeLabel(w, m.at),
-    h: pct(u.hp / u.def.maxHp), a: Math.round(Math.min(1, u.ammo) * 100),
+    h: pct(m.hp), a: Math.round(Math.min(1, m.ammo) * 100),
     x: m.lost && typeLabel(m.lost), e: m.enemy && enemyLabel(m.enemy),
     f: m.foe === undefined ? undefined : t('wire.army', { city: w.map.cities[w.factions[m.foe].cityIdx].name[lang()].replace(/[市城镇]$/, '') }),
     d: m.metres, n: m.foes, m: m.friends,
@@ -175,8 +184,10 @@ export function slotsFor(w: World, m: Moment): Record<string, string | number | 
 
 function load(): Partial<Record<Lang, Record<string, number[]>>> {
   try {
-    const v = JSON.parse(localStorage.getItem(STORE) ?? '{}') as unknown;
-    return v && typeof v === 'object' ? (v as Partial<Record<Lang, Record<string, number[]>>>) : {};
+    const v = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<Lang, Record<string, unknown>>> | null;
+    const clean = (o: unknown): Record<string, number[]> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {})
+      .filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every((n) => Number.isInteger(n))));
+    return { zh: clean(v?.zh), en: clean(v?.en) };
   } catch {
     return {};
   }

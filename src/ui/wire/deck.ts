@@ -31,11 +31,15 @@ export class Decks {
     }
     const i = left[Math.min(left.length - 1, Math.floor(this.random() * left.length))];
     (this.used[key] ??= []).push(i);
-    return lines[i].replace(/\{(\w)\}/g, (_, s: string) => String(slots[s]));
+    return bare(lines[i]).replace(/\{(\w)\}/g, (_, s: string) => String(slots[s]));
   }
 }
 
-export const slotsOf = (line: string): string[] => [...line.matchAll(/\{(\w)\}/g)].map((m) => m[1]);
+/** `F:` before a line: only men on foot may send it (T a tank, G a gun crew, S a ship, L anybody on land). */
+const TAG = /^([FTGSL]):/;
+export const bare = (line: string): string => line.replace(TAG, '');
+/** What a line needs: its slots, and the arm it is kept for. */
+export const slotsOf = (line: string): string[] => [...(TAG.exec(line)?.slice(1) ?? []), ...[...line.matchAll(/\{(\w)\}/g)].map((m) => m[1])];
 
 /** A block of text, one telegram a line. */
 export const linesOf = (blocks: Readonly<Record<string, string>>): Record<string, string[]> =>

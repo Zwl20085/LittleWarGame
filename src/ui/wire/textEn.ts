@@ -5,10 +5,10 @@ export const TELEGRAMS_EN: Record<string, string> = {
 {p}: {x} fought to the last. Please note their number.
 Called for {x} three times. We have stopped calling.
 Do not send rations for {x} any more.
-Lost {x} at {p}. A gap in the line, and the wind in it.
+{p}: lost {x}. A gap in the line, and the wind in it.
 {x} bought us some minutes. We will use them well.`,
   lossTank: `
-{x} hit and burning at {p}. Saw nobody get out.
+{p}: {x} hit and burning. Saw nobody get out.
 {x} was the first to go in. Now it stands there, first.
 Lost {x}. The smoke can be seen for miles.
 The last word from {x} was "advance".
@@ -35,15 +35,15 @@ One {e} less for {f}.
 Enemy {e} came to feel us out. We felt back.
 Shooting has stopped. We are the ones standing.
 Enemy {e} destroyed. {a}% ammunition left.
-They had pictures of home in their pockets too.`,
+F:They had pictures of home in their pockets too.`,
   killTank: `
-Enemy {e} knocked out! The whole section is on its feet!
+F:Enemy {e} knocked out! The whole section is on its feet!
 {p}: enemy {e} on fire, confirmed.
 Put it in the book: {e}, one.
 However thick the armour, there is a thin place.
 Send the medal together with the tins.
 It stopped. Then we breathed again. Enemy {e} destroyed.
-A new roadblock at {p}: what was a {e}.`,
+{p}: a new roadblock, what was a {e}.`,
   killGun: `
 Enemy {e} silenced. The way is open.
 That wretched {e} has shut up at last.
@@ -54,7 +54,7 @@ Enemy {e} destroyed. {f} will go hungry.
 {p}: caught an enemy {e}, full of shells. Quite a sight.
 Enemy {e} in the ditch. Pity about the coffee.`,
   killShip: `
-Enemy {e} is going down! All hands cheering!
+S:Enemy {e} is going down! All hands cheering!
 Strike one {e} off the chart.
 Enemy {e} lifted her stern, and then there was only sea.`,
   rout: `
@@ -71,7 +71,7 @@ Roll called. Shorter than this morning.
 We will not run a second time.`,
   pinned: `
 Pinned! Cannot lift our heads!
-{p}: under machine-gun fire, no movement possible.
+{p}: under heavy fire, no movement possible.
 Written lying down. Excuse the hand.
 My mess tin has just stopped one meant for me.
 Send tanks, or smoke, or both.
@@ -136,6 +136,12 @@ In {p}. They left in a hurry, the stove is still warm.
 {p} taken. The men sat down and slept.
 We made it to {p}. Tell those who did not.
 Found a piano in {p}. Somebody can play.`,
+  takenFree: `
+Moved into {p}, no resistance.
+Nobody was holding {p}. The flag is up.
+{p} is ours, not a shot fired.
+The baker in {p} is open. The queue is us.
+We were first into {p}.`,
   lost: `
 {p} is lost. We did what we could.
 Out of {p}. We brought the flag.
@@ -147,16 +153,25 @@ Fighting in {p}, room by room.
 {p}: we are upstairs, they are downstairs.
 Help to {p}, quickly. It is even money.
 Every corner in {p} has a muzzle in it.`,
+  contestOut: `
+Enemy in {p}, send help!
+We can see the enemy moving in {p}.
+Do not let {p} go like this.`,
   cut: `
-The road behind us is shut. Firing on all sides.
-{p}: we are cut off. Nothing comes up.
+Supplies have stopped. No road back.
+{p}: nothing comes up to us.
 Half rations, full resolve.
-No way back, so no going back.
+Not one truck today. Please find out why.
 We are an island.`,
+  ring: `
+The road behind us is shut and the enemy is all around.
+{p}: cut off, enemy close by.
+No way back, so no going back.
+Open a way in and we will fight our way out.`,
   relinked: `
 The road is open! Our people are here!
 Back on the map again.
-Relieved. Water first, please.
+The way is clear. Water first, please.
 The first truck had the mail on it.`,
   fresh: `
 New unit reporting.
@@ -239,15 +254,15 @@ We do not aim at a man. We aim at a square on the map.`,
 Enemy aircraft! Guns firing!
 More lead! It is turning!
 Black flowers all over the sky.
-To drop, it must fly straight. We wait for that.`,
+B:To drop, it must fly straight. We wait for that.`,
   foePlane: `
-Enemy aircraft over {p}.
+{p}: enemy aircraft overhead.
 It has seen us. I am sure it has seen us.
-It is circling. The shells come next.
+R:It is circling. The shells come next.
 Everybody looked up and forgot to be afraid.`,
   ownPlane: `
 One of ours! Caps in the air!
-Our aircraft low over {p}, you could count the rivets.
+Our aircraft, so low you could count the rivets.
 He waggled his wings at us.
 Better than any general's speech.`,
   spotted: `
@@ -280,11 +295,16 @@ Run, drop, run. Nearly there.
 {p}: storming enemy {e}!
 Close quarters. No time to write.`,
   retreat: `
-Falling back by plan. Not running. Please note.
+Badly hurt, going back to refit. {h}% left.
+{p}: on our way to the rear.
+Nobody wants to talk.
+The road back is longer than the road up.
+Keep our place for us.`,
+  withdraw: `
 {p}: breaking contact, covering each other.
-All the wounded are with us.
-Back over the road we paid for this morning.
-Nobody wants to talk.`,
+One step, turn, fire.
+Changing position. Not running. Please note.
+Falling back, {h}%, still in order.`,
   homeThreat: `
 They are nearly at our door. Hold!
 Behind us is home. No room to fall back.
@@ -331,7 +351,7 @@ Position sound, {a}% ammunition.
 The rat has my biscuit. I have decided to let it go.
 Too quiet to sleep.`,
   houseQuiet: `
-Holding a house at {p}. The sofa is excellent.
+{p}: holding a house. The sofa is excellent.
 A note from the owner: do not burn the books. We have not.
 There is a clock. It frightens us every hour.
 Apples in the cellar. Left money on the table.
@@ -386,14 +406,14 @@ Up to the chest in it, and cold.
 {p}: bridge work, cover the far bank.
 Man overboard. Fished out. Carrying on.`,
   recon: `
-Near {p}, unseen.
+{p}: here, and unseen.
 Fresh tracks, going toward the front.
 We were never here. Please record it so.
 Three hours in the grass. One leg asleep.
 The sheep did not give us away.`,
   commander: `
-Command post at {p}, line connected.
-I am at {p} and I am staying.
+{p}: command post set up, line connected.
+I have my post here and I am staying.
 The coffee is false, the resolve is not.
 There are men behind every arrow on this map.
 Read the list tonight, name by name.`,
@@ -405,7 +425,7 @@ Sunset from the wall. Worth guarding.`,
   morning: `
 Daylight. Dew on the bolts.
 The sun is up and so are we.
-Mist, and something in it.
+Mist over everything.
 Good morning, HQ. We are still here.`,
   noon: `
 Noon. One could bake on a helmet.

@@ -85,6 +85,7 @@ export class Hud {
       this.sizeObserver = new ResizeObserver(() => this.syncStackHeights());
       this.sizeObserver.observe(this.minimap.el);
       this.sizeObserver.observe(this.production.el);
+      this.sizeObserver.observe(this.root);
       this.sizeObserver.observe(this.selection.el);
       this.sizeObserver.observe(this.draw.panel);
     }

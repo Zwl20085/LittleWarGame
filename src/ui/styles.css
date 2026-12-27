@@ -248,11 +248,13 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 /* The wire (ui/wirePanel.ts): between the dossier and the tools above the minimap, the newest line at the bottom; the map can be clicked between the lines. */
 .wire { position: absolute; right: 14px; top: calc(86px * var(--ui) + var(--dossier-h, 0px)); bottom: calc(var(--mini-h, 330px) + 26px + 72px * var(--ui)); width: calc(284px * var(--ui)); display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; overflow: hidden; pointer-events: none !important; }
 .wire.beside { top: calc(86px * var(--ui)); right: calc(310px * var(--ui)); }
-.wire > * { flex: none; pointer-events: auto; cursor: pointer; transition: opacity 0.6s; }
+.wire > * { flex: none; pointer-events: none; transition: opacity 0.6s; }
+.wire .go { pointer-events: auto; cursor: pointer; }
+.wire .go:hover { color: var(--ink); text-decoration: underline; }
+.wire > .out .go { pointer-events: none; }
 .wire > .out { opacity: 0; }
 .wire > .ev { animation-name: wire-in; }
 .tg { padding: 3px 9px 4px; background: rgba(240, 231, 210, 0.86); border-right: 3px solid var(--olive); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font-size: var(--fs-m); line-height: 1.38; animation: wire-in 260ms var(--ease); }
-.tg:hover { background: rgba(250, 243, 226, 0.97); }
 .tg.grave { border-right-color: var(--danger); }
 .tg.glad { border-right-color: var(--brass); }
 .tg-from { display: flex; justify-content: space-between; gap: 8px; font-size: calc(10.5px * var(--ui)); color: var(--ink-muted); white-space: nowrap; }

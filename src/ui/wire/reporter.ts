@@ -1,4 +1,5 @@
 import { inTheAir, knowsPlane } from '../../sim/air';
+import type { PlaneKind } from '../../sim/airTable';
 import type { Unit } from '../../sim/types';
 import { dist, type V2 } from '../../sim/vec';
 import type { World } from '../../sim/world';
@@ -7,9 +8,9 @@ import type { World } from '../../sim/world';
 export const MOMENTS = {
   lossFoot: 'xf', lossTank: 'xf', lossGun: 'xf', lossTruck: 'xf', lossShip: 'xf', killFoot: 'ef', killTank: 'ef', killGun: 'ef', killTruck: 'ef', killShip: 'ef',
   rout: '', rally: '', pinned: 'ef', shelled: '', hitFoot: 'ef', hitTank: '', critFoot: 'f', critTank: '', ammoLow: 'ef', ammoOut: '', resupplied: '',
-  taken: '', lost: 'f', contest: 'f', cut: '', relinked: '', fresh: '',
+  taken: '', takenFree: '', lost: 'f', contest: 'f', contestOut: 'f', cut: '', ring: '', relinked: '', fresh: '',
   foeFoot: 'efd', foeTank: 'efd', duel: 'efd', tankFoot: 'efd', tankGun: 'efd', mgFire: 'efd', atFire: 'efd', mortarFire: 'efd', artyFire: 'efd', salvoFire: 'efd', assault: 'efd',
-  aaPlane: '', foePlane: '', ownPlane: '', spotted: 'efdnm', spottedTank: 'efdnm', outnumbered: 'efdnm', upperhand: 'efdnm', retreat: '', homeThreat: '', enemyCapital: 'f',
+  aaPlane: 'BR', foePlane: 'BR', ownPlane: '', spotted: 'efdnm', spottedTank: 'efdnm', outnumbered: 'efdnm', upperhand: 'efdnm', retreat: '', withdraw: '', homeThreat: '', enemyCapital: 'f',
   advance: '', tankMove: '', ride: '', desant: '', trenchQuiet: '', houseQuiet: '', woodQuiet: '', fieldQuiet: '', tankIdle: '', gunIdle: '', aaWatch: '', truckOut: '', truckBack: '',
   engDig: '', engBridge: '', recon: '', commander: '', garrison: '', morning: '', noon: '', dusk: '', letter: '', food: '', joke: '', thought: '', veteran: '', longWar: '', gaining: '', losing: '',
   seaPatrol: '', seaFight: '', seaHaul: '',
@@ -26,6 +27,9 @@ export interface Moment {
   /** Which pack of texts (texts.ts). */
   readonly key: MomentKey;
   readonly from: Unit;
+  /** Its strength and ammunition (0 to 1) when it happened. */
+  readonly hp: number;
+  readonly ammo: number;
   readonly at: V2;
   /** The place the text means (a settlement by its id); absent: where the sender stands. */
   readonly place?: string;
@@ -36,6 +40,7 @@ export interface Moment {
   readonly metres?: number;
   readonly foes?: number;
   readonly friends?: number;
+  readonly plane?: PlaneKind;
 }
 
 export const WIRE = {
@@ -49,6 +54,10 @@ export const WIRE = {
   newsShare: 0.55,
   /** Metres round a unit in which an enemy concerns it. */
   nearM: 650,
+  /** An enemy further off is somebody else's sighting. */
+  sightM: 300,
+  /** Places won from and lost to an enemy count so long for the mood. */
+  moodS: 360,
   /** A unit that has just wired is silent for so many game seconds. */
   unitRestS: 90,
   /** A pack just used counts for a share of its weight, for this many lines. */
@@ -66,12 +75,21 @@ const ARMS: Readonly<Record<string, Arm>> = {
 export const armOf = (u: Pick<Unit, 'def' | 'primary'>): Arm => ARMS[u.def.id] ?? (u.def.role === 'ship' ? (u.primary ? 'warship' : 'hauler') : 'other');
 const ON_FOOT: ReadonlySet<Arm> = new Set(['foot', 'engineer', 'recon', 'mg', 'commander']);
 const GUNS: ReadonlySet<Arm> = new Set(['at', 'mortar', 'howitzer', 'salvo', 'aa']);
+/** The tags of the lines it may send (wire/deck.ts). */
+export const groupOfArm = (u: Unit): string => { const a = armOf(u); return u.def.role === 'ship' ? 'S' : `L${ON_FOOT.has(a) ? 'F' : a === 'tank' ? 'T' : GUNS.has(a) ? 'G' : ''}`; };
 /** Which text a loss or a kill of this arm has. */
 const lossOf = (a: Arm): 'Foot' | 'Gun' | 'Tank' | 'Truck' | 'Ship' | null => (ON_FOOT.has(a) ? 'Foot' : GUNS.has(a) ? 'Gun' : a === 'tank' ? 'Tank' : a === 'truck' ? 'Truck' : a === 'warship' || a === 'hauler' ? 'Ship' : null);
-/** Who writes: not a fixed strongpoint, not a train. */
-const writes = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.def.id !== 'train' && !u.rail;
+/** Whose fate is told: not a fixed strongpoint's, not a train's. Who writes: not while it is carried. */
+const counts = (u: Unit): boolean => u.hp > 0 && !u.fixed && u.def.id !== 'train';
+const writes = (u: Unit): boolean => counts(u) && !u.rail;
+const isCut = (u: Unit): boolean => ((u.supplyMark ?? 0) & 3) === 2;
+/** Is the news still so when it is told? */
+const HOLDS: Partial<Record<MomentKey, (u: Unit) => boolean>> = {
+  rout: (u) => u.routing, pinned: (u) => u.moraleState === 'pinned', cut: isCut, ring: isCut, relinked: (u) => !isCut(u), rally: (u) => !u.routing,
+  ammoLow: (u) => u.ammo < 0.35, ammoOut: (u) => u.ammo < 0.1,
+};
 
-interface Was { u: Unit; arm: Arm; hp: number; ammo: number; routing: boolean; pinned: boolean; cut: boolean; x: number; z: number; hitAt: number; since: number; seen: number }
+interface Was { u: Unit; arm: Arm; hp: number; ammo: number; low: boolean; routing: boolean; pinned: boolean; cut: boolean; x: number; z: number; hitAt: number; since: number; seen: number }
 interface Aimed { by: Unit; owner: number; id: string; arm: Arm; x: number; z: number; hitAt: number }
 type Doing = [key: MomentKey, weight: number, more?: Partial<Moment>];
 interface News { m: Moment; t: number; weight: number }
@@ -84,11 +102,10 @@ export class Reporter {
   private news: News[] = [];
   private scans = 0;
   private lastT = -1;
-  private logAt: unknown = null;
   private readonly restUntil = new Map<number, number>();
   private readonly lastKeys: MomentKey[] = [];
-  /** Own places held, a sample every minute (the last six): is the line going forward or back. */
-  private readonly held: { t: number; n: number }[] = [];
+  /** Places won from an enemy (+1) and lost to one (-1), by side: is the line going forward or back. */
+  private turns: { t: number; side: number; n: number }[] = [];
 
   /** `sides`: whose troops write (the player's own; for a spectator everybody's). `phase`: the hour of the day on the screen, 0 dawn to 1 dusk. `unread`: the share of a pack that has not been dealt yet (a pack nearly read through is taken less). */
   constructor(private readonly world: World, private readonly sides: () => readonly number[], private readonly random: () => number, private readonly phase: () => number,
@@ -107,21 +124,20 @@ export class Reporter {
     this.lastT = t;
     this.scans++;
     const mine = new Set(this.sides());
-    const gaveUp = this.surrenders();
     const gone: Was[] = [];
     const aimed = new Map<number, Aimed>();
     const shells = w.projectiles.filter((p) => p.kind === 'shell');
     for (const roster of [w.aliveUnits, w.ships]) for (const u of roster) {
-      if (!mine.has(u.owner) || !writes(u)) continue;
+      if (!mine.has(u.owner) || !counts(u)) continue;
       const hp = u.hp / u.def.maxHp;
       const o = this.was.get(u.id);
       const pinned = u.moraleState === 'pinned';
-      const cut = ((u.supplyMark ?? 0) & 3) === 2;
+      const cut = isCut(u);
       if (!o) {
-        this.was.set(u.id, { u, arm: armOf(u), hp, ammo: u.ammo, routing: u.routing, pinned, cut, x: u.pos.x, z: u.pos.z, hitAt: u.lastDamagedAt, since: t, seen: this.scans });
-        if (!first && armOf(u) !== 'truck' && u.def.role !== 'ship') this.tell('fresh', u, 0.3);
+        this.was.set(u.id, { u, arm: armOf(u), hp, ammo: u.ammo, low: false, routing: u.routing, pinned, cut, x: u.pos.x, z: u.pos.z, hitAt: u.lastDamagedAt, since: t, seen: this.scans });
+        if (!first && writes(u) && armOf(u) !== 'truck' && u.def.role !== 'ship') this.tell('fresh', u, 0.3);
       } else {
-        if (!first) this.changes(o, u, hp, pinned, cut, shells);
+        if (!first && writes(u)) this.changes(o, u, hp, pinned, cut, shells);
         o.u = u; o.hp = hp; o.ammo = u.ammo; o.routing = u.routing; o.pinned = pinned; o.cut = cut; o.x = u.pos.x; o.z = u.pos.z; o.hitAt = u.lastDamagedAt; o.seen = this.scans;
       }
       const foe = this.target(u);
@@ -129,12 +145,12 @@ export class Reporter {
     }
     for (const [id, o] of this.was) if (o.seen !== this.scans) {
       this.was.delete(id);
-      // (carried by rail it is not gone; a unit nobody has shot at has been taken off the board, not killed)
-      if (!w.units.has(id)) gone.push(o);
+      gone.push(o);
     }
-    if (!first && !gaveUp) {
-      for (const o of gone) if (t - o.hitAt < 12) this.lossNews(o);
-      for (const [id, a] of this.aimed) if (!w.units.has(id) && t - a.hitAt < 12) {
+    if (!first) {
+      // (the HQ's log says who fell and by whom: who surrendered, went home or was struck by another is not told of)
+      for (const o of gone) if (t - o.hitAt < 12) { const by = this.fallen(o.u.owner, o.u.def.id); if (by !== null) this.lossNews(o, by); }
+      for (const [id, a] of this.aimed) if (!w.units.has(id) && t - a.hitAt < 12 && this.fallen(a.owner, a.id, a.by.owner) !== null) {
         const kind = lossOf(a.arm);
         // (who shot from far behind has not seen it happen)
         if (kind && writes(a.by) && dist(a.by.pos, a) < 900) this.tell(`kill${kind}`, a.by, 5, { enemy: a.id, foe: a.owner, at: { x: a.x, z: a.z } });
@@ -142,17 +158,14 @@ export class Reporter {
     }
     this.aimed = aimed;
     this.places(mine, first);
-    if (!this.held.length || t - this.held[this.held.length - 1].t >= 60) {
-      this.held.push({ t, n: w.objectives.filter((o) => mine.has(o.owner)).length });
-      if (this.held.length > 6) this.held.shift();
-    }
+    this.turns = this.turns.filter((x) => t - x.t < WIRE.moodS);
     this.news = this.news.filter((n) => t - n.t <= WIRE.newsS && writes(n.m.from)).slice(-60);
   }
 
   /** The next telegram; null: nobody has anything to say. */
   next(): Moment | null {
     const t = this.world.time;
-    const news = this.news.filter((n) => this.rested(n.m.from, t) && !this.lastKeys.slice(-2).includes(n.m.key));
+    const news = this.news.filter((n) => writes(n.m.from) && (HOLDS[n.m.key]?.(n.m.from) ?? true) && this.rested(n.m.from, t) && !this.lastKeys.slice(-2).includes(n.m.key));
     const pool = news.length > 0 && this.random() < WIRE.newsShare ? news : this.look();
     const pick = this.draw(pool.length > 0 ? pool : news);
     if (!pick) return null;
@@ -166,7 +179,7 @@ export class Reporter {
 
   private forget(): void {
     this.was.clear(); this.aimed.clear(); this.restUntil.clear();
-    this.news = []; this.owners = []; this.contested = []; this.held.length = 0; this.scans = 0;
+    this.news = []; this.owners = []; this.contested = []; this.turns = []; this.scans = 0;
   }
 
   private rested(u: Unit, t: number): boolean { return (this.restUntil.get(u.id) ?? -1) <= t; }
@@ -182,16 +195,17 @@ export class Reporter {
   }
 
   private tell(key: MomentKey, from: Unit, weight: number, more: Partial<Moment> = {}): void {
-    this.news.push({ m: { key, from, at: { x: from.pos.x, z: from.pos.z }, ...more }, t: this.world.time, weight });
+    this.news.push({ m: { key, from, hp: from.hp / from.def.maxHp, ammo: from.ammo, at: { x: from.pos.x, z: from.pos.z }, ...more }, t: this.world.time, weight });
   }
 
-  /** Has a unit laid down its arms since the last look? Then who is gone was not killed. */
-  private surrenders(): boolean {
-    const log = this.world.log;
-    const from = this.logAt ? log.lastIndexOf(this.logAt as (typeof log)[number]) + 1 : log.length;
-    this.logAt = log[log.length - 1] ?? null;
-    for (let i = from; i < log.length; i++) if (/surrender|captured|prisoners/i.test(log[i].key)) return true;
-    return false;
+  /** Did a unit of that side and type fall in the last seconds (struck by `of`)? By whom, out of the event log, which writes the same loss once in 5 s; null: none did. */
+  private fallen(side: number, type: string, of?: number): number | null {
+    const { log, tick, tickHz } = this.world;
+    for (let i = log.length - 1; i >= 0 && log[i].tick >= tick - 9 * tickHz; i--) {
+      const l = log[i];
+      if (l.key === 'log.unitLost' && l.faction === side && l.params.unit === type && (of === undefined || l.params.by === of)) return Number(l.params.by);
+    }
+    return null;
   }
 
   /** The enemy it is shooting at, if its side knows him. */
@@ -224,12 +238,14 @@ export class Reporter {
     const foe = (): Partial<Moment> => { const e = this.around(u, WIRE.nearM).nearest; return e ? { foe: e.owner, enemy: e.def.id } : {}; };
     if (soft && u.routing !== o.routing) this.tell(u.routing ? 'rout' : 'rally', u, 3);
     if (pinned && !o.pinned && (soft || GUNS.has(o.arm))) this.tell('pinned', u, 2, foe());
-    if (cut && !o.cut) this.tell('cut', u, 3);
+    if (cut && !o.cut) this.tell(this.around(u, WIRE.nearM).foes >= 3 ? 'ring' : 'cut', u, 3);
     else if (!cut && o.cut) this.tell('relinked', u, 3);
     if (soft && u.primary !== null) {
       if (o.ammo >= 0.05 && u.ammo < 0.05) this.tell('ammoOut', u, 3);
       else if (o.ammo >= 0.3 && u.ammo < 0.3) this.tell('ammoLow', u, 2, foe());
-      else if (o.ammo < 0.6 && u.ammo - o.ammo >= 0.2) this.tell('resupplied', u, 3);
+      // (it fills slowly: from low to well filled; a new unit that fills up for the first time has shot nothing away)
+      if (u.ammo < 0.3 && u.lastFiredAt >= o.since) o.low = true;
+      else if (o.low && u.ammo >= 0.6) { o.low = false; this.tell('resupplied', u, 3); }
     }
     const drop = o.hp - hp;
     if (drop <= 0) return;
@@ -238,7 +254,7 @@ export class Reporter {
     else if (drop > 0.12 || (o.hp >= 0.6 && hp < 0.6)) { if (soft) this.tell('hitFoot', u, 2, foe()); else if (o.arm === 'tank') this.tell('hitTank', u, 2); }
   }
 
-  private lossNews(o: Was): void {
+  private lossNews(o: Was, killer: number): void {
     const kind = lossOf(o.arm);
     if (!kind) return;
     const at = { x: o.x, z: o.z };
@@ -250,7 +266,7 @@ export class Reporter {
       const d = dist(u.pos, at);
       if (d < bd) { bd = d; by = u; }
     }
-    if (by) this.tell(`loss${kind}`, by, 5, { lost: o.u.def.id, at, foe: this.around(by, WIRE.nearM).nearest?.owner });
+    if (by) this.tell(`loss${kind}`, by, 5, { lost: o.u.def.id, at, foe: killer >= 0 && this.world.isHostile(o.u.owner, killer) ? killer : undefined });
   }
 
   /** Settlements that have changed hands or are being fought for. */
@@ -267,10 +283,14 @@ export class Reporter {
       let by: Unit | null = null;
       let bd = o.radius + 900;
       for (const u of w.spatial.query(o.pos.x, o.pos.z, bd)) if (u.owner === side && writes(u) && dist(u.pos, o.pos) < bd) { bd = dist(u.pos, o.pos); by = u; }
+      if (was !== o.owner && was >= 0 && o.owner >= 0) this.turns.push({ t: w.time, side: o.owner, n: 1 }, { t: w.time, side: was, n: -1 });
       if (!by) return;
       const more = { place: o.id, at: o.pos };
-      if (was === o.owner) this.tell('contest', by, 3, { ...more, foe: this.around(by, WIRE.nearM).nearest?.owner });
-      else if (side === o.owner) this.tell('taken', by, 6, more);
+      if (was === o.owner) {
+        const lead = Object.keys(o.progress).map(Number).find((k) => k >= 0 && w.isHostile(side, k));
+        this.tell(bd <= o.radius ? 'contest' : 'contestOut', by, 3, { ...more, foe: lead });
+      }
+      else if (side === o.owner) this.tell(was < 0 ? 'takenFree' : 'taken', by, was < 0 ? 4 : 6, more);
       else this.tell('lost', by, 6, { ...more, foe: o.owner >= 0 ? o.owner : undefined });
     });
   }
@@ -294,7 +314,7 @@ export class Reporter {
     while (picked.size < WIRE.sampleFighting && fighting.length > 0) picked.add(take(fighting));
     while (picked.size < WIRE.sample && all.length > 0) picked.add(take(all));
     for (const u of picked) {
-      for (const [key, weight, more] of this.doing(u)) out.push({ m: { key, from: u, at: { x: u.pos.x, z: u.pos.z }, ...more }, t, weight });
+      for (const [key, weight, more] of this.doing(u)) out.push({ m: { key, from: u, hp: u.hp / u.def.maxHp, ammo: u.ammo, at: { x: u.pos.x, z: u.pos.z }, ...more }, t, weight });
     }
     return out;
   }
@@ -317,7 +337,7 @@ export class Reporter {
       const vs = { enemy: foe.def.id, foe: foe.owner, metres: Math.round(dist(u.pos, foe.pos) / 10) * 10 };
       const him = armOf(foe);
       const key = arm === 'tank' ? (him === 'tank' ? 'duel' : GUNS.has(him) ? 'tankGun' : ON_FOOT.has(him) ? 'tankFoot' : null)
-        : arm === 'mg' ? 'mgFire' : arm === 'at' ? (him === 'tank' ? 'atFire' : null) : arm === 'mortar' ? 'mortarFire' : arm === 'howitzer' ? 'artyFire' : arm === 'salvo' ? 'salvoFire'
+        : arm === 'mg' ? (ON_FOOT.has(him) ? 'mgFire' : null) : arm === 'at' ? (him === 'tank' ? 'atFire' : null) : arm === 'mortar' ? 'mortarFire' : arm === 'howitzer' ? 'artyFire' : arm === 'salvo' ? 'salvoFire'
         : arm === 'aa' ? null : him === 'tank' ? 'foeTank' : ON_FOOT.has(him) ? 'foeFoot' : null;
       if (key) out.push([key, 5, vs]);
       if (u.combat === 'assault' && ON_FOOT.has(arm)) out.push(['assault', 6, vs]);
@@ -328,17 +348,19 @@ export class Reporter {
     for (const p of w.planes) {
       if (!inTheAir(p) || dist(p, u.pos) > 500) continue;
       if (p.owner === u.owner) out.push(['ownPlane', 4]);
-      else if (w.isHostile(u.owner, p.owner) && knowsPlane(w, u.owner, p)) out.push([arm === 'aa' && w.time - u.lastFiredAt < 6 ? 'aaPlane' : 'foePlane', 6]);
+      else if (w.isHostile(u.owner, p.owner) && knowsPlane(w, u.owner, p)) out.push([arm === 'aa' && w.time - u.lastFiredAt < 6 ? 'aaPlane' : 'foePlane', 6, { plane: p.kind }]);
     }
     const near = this.around(u, WIRE.nearM);
-    const fights = foe !== null || w.time - u.lastDamagedAt < 8;
+    const fights = foe !== null || w.time - Math.max(u.lastDamagedAt, u.lastFiredAt) < 10;
     if (near.nearest && arm !== 'truck') {
       const vs = { enemy: near.nearest.def.id, foe: near.nearest.owner, metres: Math.round(dist(u.pos, near.nearest.pos) / 10) * 10, foes: near.foes, friends: near.friends };
       if (fights && near.foes >= 5 && near.foes > near.friends * 1.8) out.push(['outnumbered', 3, vs]);
       if (fights && near.friends >= 6 && near.friends > near.foes * 2.2) out.push(['upperhand', 2, vs]);
-      if (!fights && !GUNS.has(arm)) out.push([armOf(near.nearest) === 'tank' ? 'spottedTank' : 'spotted', 3, vs]);
+      const him = armOf(near.nearest);
+      if (!fights && !GUNS.has(arm) && vs.metres <= WIRE.sightM && (him === 'tank' || ON_FOOT.has(him))) out.push([him === 'tank' ? 'spottedTank' : 'spotted', 3, vs]);
     }
-    if (u.behavior === 'retreat' && u.moving) out.push(['retreat', 3]);
+    if (u.combat === 'withdraw' && fights) out.push(['withdraw', 3]);
+    else if (u.behavior === 'retreat' && u.moving) out.push(['retreat', 3]);
     const hq = w.hqPos(u.owner);
     const f = w.factions[u.owner];
     if (f?.command?.homeThreat?.alert && dist(hq, u.pos) < 1000) out.push(['homeThreat', 4]);
@@ -351,17 +373,18 @@ export class Reporter {
   private quiet(u: Unit, arm: Arm, enemyNear: boolean, home: boolean): Doing[] {
     const w = this.world;
     const out: Doing[] = [];
-    if (arm === 'truck') return [[u.truckState === 'return' ? 'truckBack' : u.truckState === 'out' && u.moving ? 'truckOut' : 'food', 1.2]];
+    if (arm === 'truck') return [[u.truckState === 'return' && u.cargo < 0.5 ? 'truckBack' : u.truckState === 'out' && u.moving ? 'truckOut' : 'food', 1.2]];
     const digs = /digging|bridging|layingWire/.exec(u.status)?.[0];
     if (u.moving) {
       if (u.ridingTankId != null) out.push(['desant', 4]);
-      else if (u.mounted) out.push(['ride', 2]);
+      else if (u.mounted && !GUNS.has(arm)) out.push(['ride', 2]);
       else if (arm === 'tank') out.push(['tankMove', 2]);
       else if (arm === 'recon') out.push(['recon', 3]);
-      else if (ON_FOOT.has(arm) && arm !== 'commander') out.push(['advance', 2]);
+      else if (ON_FOOT.has(arm) && arm !== 'commander' && !enemyNear) out.push(['advance', 2]);
     } else if (digs && arm === 'engineer') out.push([digs === 'bridging' ? 'engBridge' : 'engDig', 4]);
     else if (arm === 'commander') out.push(['commander', 3]);
     else if (arm === 'recon') out.push(['recon', 2]);
+    else if (enemyNear) return out; // (what follows says that all is quiet)
     else if (arm === 'tank') out.push(['tankIdle', 2]);
     else if (arm === 'aa') out.push(['aaWatch', 2]);
     else if (GUNS.has(arm)) out.push(['gunIdle', 1.5]);
@@ -379,14 +402,11 @@ export class Reporter {
     if (!u.moving) out.push(['letter', 0.8], ['food', 0.6], ['joke', 0.9]);
     out.push(['thought', 0.8]);
     const was = this.was.get(u.id);
-    if (was && w.time - was.since > WIRE.veteranS) out.push(['veteran', 0.6]);
+    if (was && was.since < 30 && w.time > WIRE.veteranS) out.push(['veteran', 0.6]);
     if (w.time > WIRE.longWarS) out.push(['longWar', 0.4]);
-    const old = this.held[0];
-    const now = this.held[this.held.length - 1];
-    if (old && now && now.t - old.t >= 180) {
-      if (now.n >= old.n + 3) out.push(['gaining', 0.8]);
-      else if (now.n <= old.n - 3) out.push(['losing', 0.8]);
-    }
+    const turn = this.turns.reduce((n, x) => n + (x.side === u.owner ? x.n : 0), 0);
+    if (turn >= 2) out.push(['gaining', 0.8]);
+    else if (turn <= -2) out.push(['losing', 0.8]);
     return out;
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
-import { Decks, slotsOf } from '../src/ui/wire/deck';
+import { bare, Decks, slotsOf } from '../src/ui/wire/deck';
 import { MOMENTS, Reporter, type MomentKey } from '../src/ui/wire/reporter';
 import { TELEGRAMS } from '../src/ui/wire/texts';
 
@@ -9,7 +9,7 @@ const keys = Object.keys(MOMENTS) as MomentKey[];
 
 describe('the telegrams (ui/wire): the texts', () => {
   it('there are well over a thousand in Chinese, no two the same', () => {
-    const all = Object.values(TELEGRAMS.zh).flat();
+    const all = Object.values(TELEGRAMS.zh).flat().map(bare);
     expect(all.length).toBeGreaterThan(1300);
     expect(new Set(all).size).toBe(all.length);
     const en = Object.values(TELEGRAMS.en).flat();
@@ -22,7 +22,7 @@ describe('the telegrams (ui/wire): the texts', () => {
       for (const k of keys) for (const line of texts[k]) {
         expect(line.trim(), k).toBe(line);
         expect(line.length, k).toBeGreaterThan(1);
-        for (const s of slotsOf(line)) expect(`pha${MOMENTS[k]}`, `${k}: ${line}`).toContain(s);
+        for (const s of slotsOf(line)) expect(`phaFTGSL${MOMENTS[k]}`, `${k}: ${line}`).toContain(s);
         expect(line.replace(/\{\w\}/g, ''), `${k}: ${line}`).not.toMatch(/[{}]/);
       }
       // (what is not always known, e.g. the enemy, may be missing: some line does without it)
@@ -46,6 +46,9 @@ describe('the telegrams: the packs', () => {
     const d = new Decks({ a: ['{f} at {p}', 'here: {p}'] }, () => 0);
     for (let i = 0; i < 4; i++) expect(d.deal('a', { p: 'X' })).toBe('here: X');
     expect(new Decks({ a: ['{f}'] }, () => 0).deal('a', {})).toBeNull();
+    // (a line kept for a tank)
+    const kept = new Decks({ a: ['T:steel', 'any'] }, () => 0);
+    expect([kept.deal('a', { F: 1 }), kept.deal('a', { T: 1 })]).toEqual(['any', 'steel']);
   });
 });
 
@@ -60,7 +63,7 @@ function board(known: boolean): { w: World; own: Unit[]; foe: Unit; t: { now: nu
   const foe = unit(9, 1, 'medium_tank', 200);
   const units = new Map([...own, foe].map((u) => [u.id, u]));
   const w = {
-    get time() { return t.now; }, units, get aliveUnits() { return [...units.values()]; }, ships: [], planes: [], projectiles: [], objectives: [], log: [],
+    get time() { return t.now; }, get tick() { return t.now * 20; }, tickHz: 20, units, get aliveUnits() { return [...units.values()]; }, ships: [], planes: [], projectiles: [], objectives: [], log: [],
     factions: [{ id: 0, alive: true }, { id: 1, alive: true }], hqPos: () => ({ x: 9999, z: 9999 }),
     isHostile: (a: number, b: number) => a !== b, knows: (f: number, u: Unit) => u.owner === f || known,
     spatial: { query: (x: number, z: number, r: number) => [...units.values()].filter((u) => Math.hypot(u.pos.x - x, u.pos.z - z) <= r) },
@@ -71,6 +74,37 @@ function board(known: boolean): { w: World; own: Unit[]; foe: Unit; t: { now: nu
 describe('the telegrams: the reporter', () => {
   const NAMES_ENEMY = /^(kill|foe|spotted|outnumbered|upperhand|duel|tank(Foot|Gun)$)/;
 
+  const fell = (w: World, u: Unit, by: number): void => { w.log.push({ tick: w.tick, key: 'log.unitLost', params: { unit: u.def.id, weapon: 'rifle', by }, faction: u.owner, severity: 'info' }); };
+
+  it('claims no kill of another side, and a ride by rail is neither a loss nor a new unit', () => {
+    const { w, own, foe, t } = board(true);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    own[0].targetId = foe.id;
+    own[0].lastFiredAt = 99;
+    r.scan();
+    (own[3] as { rail: unknown }).rail = {};
+    w.units.delete(foe.id);
+    fell(w, foe, 2);
+    t.now += 1;
+    r.scan();
+    own[3].rail = null;
+    t.now += 1;
+    r.scan();
+    expect(r.waiting).toBe(0);
+    expect(['fresh', 'killTank', 'lossFoot']).not.toContain(r.next()?.key);
+  });
+
+  it('thanks for ammunition when it has filled up again, however slowly', () => {
+    const { w, own, t } = board(false);
+    const r = new Reporter(w, () => [0], () => 0, () => 0.5);
+    r.scan();
+    own[0].lastFiredAt = 100;
+    own[1].ammo = 0; // (new, not filled yet: it has never fired)
+    for (let a = 0.29; a < 0.9; a += 0.05) { t.now += 1; own[0].ammo = a; own[1].ammo = a; r.scan(); }
+    expect(r.waiting).toBeGreaterThan(0);
+    expect(r.next()).toMatchObject({ key: 'resupplied', from: { id: 1 } });
+  });
+
   it('tells of a unit lost and of an enemy killed; a unit that merely left the board is no loss', () => {
     const { w, own, foe, t } = board(true);
     const r = new Reporter(w, () => [0], () => 0, () => 0.5);
@@ -79,7 +113,9 @@ describe('the telegrams: the reporter', () => {
     r.scan();
     expect(r.waiting).toBe(0);
     t.now += 1;
-    for (const u of [foe, own[1], own[2]]) w.units.delete(u.id); // (own[2] was never hit)
+    for (const u of [foe, own[1], own[2]]) w.units.delete(u.id); // (own[2] went home: the log has nothing of it)
+    fell(w, foe, 0);
+    fell(w, own[1], 1);
     r.scan();
     expect(r.waiting).toBe(2);
     // (dice that always take the news; the sender of the one rests before the other is told)
@@ -103,6 +139,7 @@ describe('the telegrams: the reporter', () => {
       expect(said.some(([k, , more]) => NAMES_ENEMY.test(k) || more?.enemy !== undefined || more?.foe !== undefined)).toBe(known);
       // (and when it is gone, a kill is claimed only of one that was seen)
       w.units.delete(foe.id);
+      fell(w, foe, 0);
       t.now += 1;
       r.scan();
       expect(r.waiting).toBe(known ? 1 : 0);
