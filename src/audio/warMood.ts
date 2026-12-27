@@ -9,8 +9,8 @@ export const WAR_MOOD = {
   riseS: 40,
   fallS: 90,
   /** Heat at which a battle is on, and at which it is over. */
-  on: 0.5,
-  off: 0.25,
+  on: 0.42,
+  off: 0.22,
   /** Heat after a great moment. */
   moment: 0.8,
 } as const;

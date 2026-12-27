@@ -141,7 +141,8 @@ export class MusicDeck implements TrackPlayer {
     const node = ctx.createMediaElementSource(el);
     node.connect(g);
     let failed = false;
-    const fail = (): void => { failed = true; };
+    // (a pause that overtakes the start aborts it: `hold` starts it again)
+    const fail = (e: unknown): void => { if (!(e instanceof DOMException && e.name === 'AbortError')) failed = true; };
     el.addEventListener('error', fail);
     void el.play().catch(fail);
     return {
