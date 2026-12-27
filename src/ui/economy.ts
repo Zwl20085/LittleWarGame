@@ -109,8 +109,8 @@ export class EconomyPanel {
           m += o.m;
         }
         return h('div', { class: 'row' },
-          h('button', { class: 'btn', title: t('zone.buildTip'), disabled: !zoneRules(w), onclick: () => { this.ctx.mode = { kind: 'placeZone' }; } }, t('zone.build')),
-          h('span', { class: 'small' }, t('zone.count', { n, lv, p: Math.round(p), m: Math.round(m) })));
+          h('button', { class: 'btn', title: t('ezone.buildTip'), disabled: !zoneRules(w), onclick: () => { this.ctx.mode = { kind: 'placeZone' }; } }, t('ezone.build')),
+          h('span', { class: 'small' }, t('ezone.count', { n, lv, p: Math.round(p), m: Math.round(m) })));
       })(),
       h('div', { class: 'reason' }, f.autoEconomy ? (f.locks.filter(Boolean).length > 1 ? t('steward.locked') : t(f.stewardReason, f.stewardParams)) : t('steward.manual')),
     );

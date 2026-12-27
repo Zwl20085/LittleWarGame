@@ -67,8 +67,8 @@ export function map1v1(): MapDef {
   const west = westCity1v1();
   const objectives: ObjectiveDef[] = [
     { id: 'obj_north', type: 'observation', pos: p(600, 180), name: { zh: '北岭观察所', en: 'North Ridge OP' } },
-    { id: 'obj_center', type: 'industry', pos: p(600, 400), name: { zh: '工业村', en: 'Mill Village' } },
-    { id: 'obj_south', type: 'manpower', pos: p(600, 620), name: { zh: '南林集结点', en: 'South Wood Depot' } },
+    { id: 'obj_center', type: 'settlement', pos: p(600, 400), name: { zh: '工业村', en: 'Mill Village' } },
+    { id: 'obj_south', type: 'settlement', pos: p(600, 620), name: { zh: '南林集结点', en: 'South Wood Depot' } },
   ];
   const cities = [west, mirrorCity(west, W, { zh: '松溪市', en: 'Pinecreek' })];
   const roads: V2[][] = [
@@ -167,10 +167,10 @@ export function map4ffa(): MapDef {
   }));
   const objectives: ObjectiveDef[] = [
     { id: 'obj_center', type: 'observation', pos: p(800, 800), name: { zh: '中央高地', en: 'Central Heights' } },
-    { id: 'obj_nw', type: 'manpower', pos: p(490, 490), name: { zh: '西北征兵站', en: 'NW Depot' } },
-    { id: 'obj_ne', type: 'industry', pos: p(1110, 490), name: { zh: '东北工厂', en: 'NE Works' } },
-    { id: 'obj_se', type: 'manpower', pos: p(1110, 1110), name: { zh: '东南征兵站', en: 'SE Depot' } },
-    { id: 'obj_sw', type: 'industry', pos: p(490, 1110), name: { zh: '西南工厂', en: 'SW Works' } },
+    { id: 'obj_nw', type: 'settlement', pos: p(490, 490), name: { zh: '西北征兵站', en: 'NW Depot' } },
+    { id: 'obj_ne', type: 'settlement', pos: p(1110, 490), name: { zh: '东北工厂', en: 'NE Works' } },
+    { id: 'obj_se', type: 'settlement', pos: p(1110, 1110), name: { zh: '东南征兵站', en: 'SE Depot' } },
+    { id: 'obj_sw', type: 'settlement', pos: p(490, 1110), name: { zh: '西南工厂', en: 'SW Works' } },
   ];
   const spoke = [p(130, 800), p(330, 800), p(560, 800), p(700, 800)];
   const toNw = [p(330, 800), p(390, 650), p(490, 490)];

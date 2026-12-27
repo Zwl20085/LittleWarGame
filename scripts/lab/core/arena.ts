@@ -73,7 +73,7 @@ export function labMap(s: LabMapSpec): MapDef {
     id: s.id, name: NAME, width: s.width, depth: s.depth, seed: 11, baseHeight: 10, noiseAmp: s.noiseAmp ?? 0, hills: s.hills ?? [], ridges: [], roads: s.roads, forests: [], mud: [], rivers: s.rivers,
     towns: s.places.filter((p) => (p.buildings ?? 0) > 0).map((p) => ({ x: p.pos.x, z: p.pos.z, r: p.radius ?? 60, buildings: p.buildings!, kind: p.kind })),
     cities: [city(a, a.x < b.x ? 0 : 180), city(b, a.x < b.x ? 180 : 0)],
-    objectives: s.places.map((p) => ({ id: p.id, type: 'manpower' as const, pos: p.pos, name: NAME, kind: p.kind, radius: p.radius ?? 60 })),
+    objectives: s.places.map((p) => ({ id: p.id, type: 'settlement' as const, pos: p.pos, name: NAME, kind: p.kind, radius: p.radius ?? 60 })),
   };
 }
 

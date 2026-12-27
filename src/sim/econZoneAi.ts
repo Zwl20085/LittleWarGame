@@ -1,5 +1,6 @@
 import { freeM, freeP } from './purse';
 import { supplyReserveM } from './supplyBudget';
+import { investWeight } from './doctrines';
 import { enemyDistance } from './frontai';
 import { linkedAt, nearCapital, startZone, townClearance, upgradeZone, zoneJobCost, zoneRules, zoneSiteFail, zonesOf, type EconZone } from './econZones';
 import { Ground } from './terrain';
@@ -11,24 +12,10 @@ import type { World } from './world';
  * 3.0 AI investment in economic zones (V30 §7): the supreme HQ's auto-invest (every faction with
  * `autoInvest`, the player's too) also places zones where the land is safe (far from hostile
  * ground) and a road is near, raises them to level 2 / 3, and rebuilds ruins. How much it does
- * is `appetite` (econai.investAppetite) × the faction's investment style.
- *
- * SEAM (lead, 3.0 doctrines): `INVEST_STYLE` is the per-doctrine weight table; `setInvestStyle`
- * overrides one faction (labs, doctrine wiring). Until doctrines land the key is the personality.
+ * is `appetite` (econai.investAppetite) × the doctrine's invest weight (doctrines.investWeight).
  */
-export const INVEST_STYLE: Readonly<Record<string, number>> = {
-  // 2.x personalities
-  balanced: 1, armor: 0.7, infantry: 1.1, mechanized: 0.8, artillery: 1,
-  // 3.0 doctrines (V30 §1) — the lead connects these
-  builder: 2.2, blitz: 0.25, attrition: 1.2, defensive: 1.4,
-};
-
-const styleOverride = new WeakMap<Faction, number>();
-export const setInvestStyle = (f: Faction, w: number): void => { styleOverride.set(f, w); };
-export const investStyleOf = (f: Faction): number => styleOverride.get(f) ?? INVEST_STYLE[f.personality] ?? 1;
-
 export const ZONE_AI = {
-  /** Stock kept after paying (÷ appetite × style). */
+  /** Stock kept after paying (÷ appetite × weight). */
   reserveP: 30,
   reserveM: 180,
   /** Hostile ground at least this far (+ unsafePadM × (1 − safety)) from a new zone. */
@@ -43,16 +30,16 @@ export const ZONE_AI = {
   checkTop: 24,
 } as const;
 
-/** Zone jobs a faction runs at once: 1, 2 for a strong investor (style ≥ 1.5). */
-const openJobs = (style: number): number => (style >= 1.5 ? 2 : 1);
+/** Zone jobs a faction runs at once: 1, 2 for a strong investor (weight ≥ 1.5). */
+const openJobs = (weight: number): number => (weight >= 1.5 ? 2 : 1);
 
 /**
  * Engineer cap multiplier for the engineer requests (fortplans.requestEngineers): an investor
- * keeps more engineers (× 1 + 0.4 per style point above 1) while zones are on.
+ * keeps more engineers (× 1 + 0.4 per point of weight above 1) while zones are on.
  */
 export function zoneEngineerMul(world: World, f: Faction): number {
   if (!zoneRules(world) || !f.autoInvest) return 1;
-  return 1 + 0.4 * Math.max(0, investStyleOf(f) - 1);
+  return 1 + 0.4 * Math.max(0, investWeight(world, f) - 1);
 }
 
 /** Static candidate sites per world: along every road, off to both sides, away from towns and capitals. */
@@ -115,7 +102,7 @@ export function pickZoneSite(world: World, f: Faction, safety: number): V2 | nul
  */
 export function thinkZones(world: World, f: Faction, appetite: number, safety: number): void {
   const r = zoneRules(world);
-  const w = investStyleOf(f);
+  const w = investWeight(world, f);
   if (!r || w <= 0 || appetite <= 0) return;
   const mine = zonesOf(world, f.id);
   if (mine.filter((z) => !z.ruined && z.progress < 1).length >= openJobs(w)) return;

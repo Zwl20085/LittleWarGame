@@ -52,17 +52,6 @@ export function applyIncome(f: Faction, rates: EconomyRates, seconds: number, ru
   return np > rules.economy.cap_p || nm > rules.economy.cap_m;
 }
 
-/** Map node bonus with diminishing returns and caps (§2.2). `counts` = active nodes by type. */
-export function nodeBonus(manpowerNodes: number, industryNodes: number, rules: Rules): { p: number; m: number } {
-  const e = rules.economy;
-  const f = (k: number): number => e.node_return_factors[Math.min(k, e.node_return_factors.length - 1)];
-  let p = 0;
-  let m = 0;
-  for (let k = 0; k < manpowerNodes; k++) p += e.node_p_per_min * f(k);
-  for (let k = 0; k < industryNodes; k++) m += e.node_m_per_min * f(k);
-  return { p: Math.min(p, e.node_p_bonus_cap), m: Math.min(m, e.node_m_bonus_cap) };
-}
-
 /** Needs and incomes over `economy.steward_horizon_s` (what is in hand is set against the same time); logistics in SP a minute. */
 export interface StewardInput {
   readonly needP: number;

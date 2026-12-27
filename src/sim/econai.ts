@@ -7,8 +7,8 @@ import { enemyDistance } from './frontai';
 import { populationCap, populationOf } from './production';
 import { placeEfficiency, placeOwner, placeContested } from './settlements';
 import type { Faction, Place } from './types';
-import { investWeight, profileOf } from './doctrines';
-import { setInvestStyle, thinkZones } from './econZoneAi';
+import { investWeight } from './doctrines';
+import { thinkZones } from './econZoneAi';
 import { dist } from './vec';
 import type { World } from './world';
 import { armyRatio } from './armyWorth';
@@ -124,7 +124,6 @@ export function thinkInvestment(world: World, f: Faction): void {
   const { appetite: base, safe } = investAppetite(world, f);
   const weight = investWeight(world, f); // 3.0: the doctrine's invest share (doctrines.ts)
   const appetite = base * weight;
-  if (profileOf(world, f)) setInvestStyle(f, weight); // zones: the doctrine is the investment style
   appetites.set(f, appetite);
   // 3.0: economic zones (econZoneAi.ts) — rebuild, raise or found one per think.
   thinkZones(world, f, base, safe);

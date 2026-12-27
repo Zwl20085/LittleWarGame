@@ -63,17 +63,6 @@ Kept from earlier decisions:
 **Settlements are the resource points.** A village, town or city pays P and M while owned, uncontested
 and on connected ground; towns and cities also hold stock and can be depots (R `settlements.ts` initPlaces).
 
-**Industry and manpower types.** Generated maps mark settlements alternately `industry` or `manpower`
-(R `mapgen.ts:427`), and territory mode discards the result (R `sim.ts` economySecond, `nodeBonus`). Give the mark an effect:
-
-| Type | P income | M income |
-|---|---|---|
-| industry | x0.85 (P) | x1.30 (P) |
-| manpower | x1.30 (P) | x0.85 (P) |
-
-The map label shows the mark. The unused `economy.node_*` values and `nodeBonus` stay only for maps
-without settlement kinds.
-
 ### 2.2 Intake: how SP enters the network
 
 Per faction, per minute, at scale 36:

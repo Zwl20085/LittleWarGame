@@ -19,7 +19,7 @@ import { personalityWeights, thinkCity } from './cityai';
 import { assignDoctrines, doctrineCaps, doctrinesOn } from './doctrines';
 import { updateProjectiles, updateWeapons } from './combat';
 import { AI } from './config';
-import { applyIncome, economyRates, nodeBonus, splitMul, stewardStep } from './economy';
+import { applyIncome, economyRates, splitMul, stewardStep } from './economy';
 import { FrontlineField } from './frontline';
 import { updateMorale } from './morale';
 import { updateHeight, updateMovement } from './movement';
@@ -272,16 +272,8 @@ function economySecond(match: Match): void {
   const rules = world.data.rules;
   for (const f of world.factions) {
     if (!f.alive) continue;
-    let man = 0;
-    let ind = 0;
-    for (const o of world.objectives) {
-      if (o.owner !== f.id || o.contested || world.time < o.activeAt) continue;
-      if (!inSupply(match, f.id, o.pos)) continue;
-      if (o.type === 'manpower') man++;
-      else if (o.type === 'industry') ind++;
-    }
     const terr = rules.territory;
-    let bonus = nodeBonus(man, ind, rules);
+    let bonus = { p: 0, m: 0 };
     let cityShare = 1;
     if (terr && world.map.objectives.some((o) => o.kind)) {
       // Territory economy: every held, uncontested, connected settlement adds income.
@@ -376,7 +368,7 @@ function economySecond(match: Match): void {
 }
 
 /**
- * A node pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
+ * A settlement pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
  * connected = the supply trace reaches it: a way from the capital over ground the enemy is not known to deny
  * (supplyField.linkedAt). The capital's cut-off ring (capitalCutOff.ts) asks the same question of its exits, so an
  * encircled capital is a case of the trace. With `SUPPLY_AB.inSupply` off: the 5.x test of the one cell of the
