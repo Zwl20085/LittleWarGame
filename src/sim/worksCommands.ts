@@ -8,7 +8,7 @@ import { startUpgrade } from './worksTiers';
 import { orderLine } from './beltPlan';
 
 /**
- * 3.0 player commands for defensive works (V30 §7, §8), validated here so
+ * 3.0 player commands for defensive works (V30 §8), validated here so
  * commands.ts keeps a one-line hook. The HQ's engineers do the work (fortplans.planStructures).
  */
 type WorksCommand = Extract<Command, { type: 'upgradeWork' | 'upgradeLine' | 'layMines' }>;

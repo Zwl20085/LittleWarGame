@@ -1,7 +1,6 @@
 """
 Helpers shared by make_works.py (5.0 trains and fortifications, stage 2): materials on top of
-fortkit, sandbag lines and arcs, props and formwork, wire rings, nets and rubble. Split out of
-make_works.py to keep files short.
+fortkit, sandbag arcs, rings, nets and rubble. Split out of make_works.py to keep files short.
 """
 import math
 import os
@@ -45,26 +44,6 @@ def bag(name, x, y, z0, ang, M, p, alt=False, size=BAG):
     return K.box(name, size, (x, y, z0 + size[2] / 2), M['bag2' if alt else 'bag'], p, rot=(0, 0, ang), taper=(0.86, 0.8))
 
 
-def bag_line(pfx, pts, courses, M, p, seed=3, size=BAG):
-    rnd = random.Random(seed)
-    out = []
-    sp = size[0] * 0.97
-    for c in range(courses):
-        off = sp / 2 if c % 2 else 0.0
-        for k in range(len(pts) - 1):
-            (ax, ay), (bx, by) = pts[k], pts[k + 1]
-            L = math.hypot(bx - ax, by - ay)
-            ang = math.atan2(by - ay, bx - ax)
-            n = max(1, int((L - off) / sp))
-            for i in range(n):
-                t = (off + sp / 2 + i * sp) / L
-                if t > 1:
-                    break
-                out.append(bag(f'{pfx}{c}_{k}_{i}', ax + (bx - ax) * t + rnd.uniform(-0.03, 0.03), ay + (by - ay) * t + rnd.uniform(-0.03, 0.03),
-                               c * size[2] * 0.95, ang + rnd.uniform(-0.06, 0.06), M, p, alt=rnd.random() < 0.4, size=size))
-    return out
-
-
 def bag_arc(pfx, r, a0, a1, courses, M, p, seed=3, size=BAG):
     rnd = random.Random(seed)
     out = []
@@ -76,47 +55,6 @@ def bag_arc(pfx, r, a0, a1, courses, M, p, seed=3, size=BAG):
             a = a0 + (off + sp / 2 + i * sp) / r
             out.append(bag(f'{pfx}{c}_{i}', math.cos(a) * r, math.sin(a) * r, c * size[2] * 0.95, a + PI / 2 + rnd.uniform(-0.04, 0.04), M, p,
                            alt=rnd.random() < 0.4, size=size))
-    return out
-
-
-def props(pfx, ax, s, n, ts, M, p=X, L=1.1, th=0.7):
-    """Raking props: foot out on the ground, head against the face at coordinate s*|n| (kept short so they
-    stay within the 1 m margin)."""
-    h, v = L * math.sin(th), L * math.cos(th)
-    nc = s * (abs(n) + 0.05 + h / 2)
-    out = []
-    for i, t in enumerate(ts):
-        if ax == 'x':
-            out.append(K.box(f'{pfx}{i}', (0.09, 0.09, L), (nc, t, v / 2), M['timber'], p, rot=(0, -s * th, 0)))
-        else:
-            out.append(K.box(f'{pfx}{i}', (0.09, 0.09, L), (t, nc, v / 2), M['timber'], p, rot=(s * th, 0, 0)))
-    return out
-
-
-def formwork(pfx, ax, s, n, t0, t1, h, M, p=X):
-    """Shutter boards over the tangent range t0..t1 on the face at s*|n|, with vertical wales."""
-    k = max(1, round((t1 - t0) / 2.4))
-    seg = (t1 - t0) / k
-    out = []
-    for i in range(k):
-        out.append(wbox(f'{pfx}f{i}', ax, s * (abs(n) + 0.03), t0 + seg * (i + 0.5), 0.1 + h / 2, 0.05, seg * 0.96, h, M['plank'], p))
-    for i in range(k + 1):
-        out.append(wbox(f'{pfx}w{i}', ax, s * (abs(n) + 0.09), t0 + seg * i, 0.1 + h / 2, 0.08, 0.08, h + 0.1, M['timber'], p))
-    return out
-
-
-def ring_wire(pfx, r, n, M, p=D, zs=(0.55, 1.0), h=1.35, a0=0.0):
-    """Barbed-wire picket ring: n posts at radius r, strands as thin boxes between them."""
-    out = []
-    pts = [(math.cos(a0 + 2 * PI * k / n) * r, math.sin(a0 + 2 * PI * k / n) * r) for k in range(n)]
-    for k, (x, y) in enumerate(pts):
-        out.append(K.cyl(f'{pfx}p{k}', 0.04, h, (x, y, h / 2), M['timber'], p, verts=5))
-    for k in range(n):
-        (ax, ay), (bx, by) = pts[k], pts[(k + 1) % n]
-        L = math.hypot(bx - ax, by - ay)
-        ang = math.atan2(by - ay, bx - ax)
-        for j, z in enumerate(zs):
-            out.append(K.box(f'{pfx}s{k}_{j}', (L, 0.016, 0.016), ((ax + bx) / 2, (ay + by) / 2, z), M['wirem'], p, rot=(0, 0, ang)))
     return out
 
 
