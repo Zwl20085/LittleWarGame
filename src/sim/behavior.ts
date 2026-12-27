@@ -157,7 +157,13 @@ export function runManual(world: World, u: Unit): boolean {
         if (u.ammo < u.primary!.ammoCost) return finishManual(world, u);
         u.targetId = null;
         if (d > u.primary!.range * 0.95) moveTo(world, u, t.pos);
-        else { stop(u); salvoAt(world, u, t.pos); }
+        else {
+          stop(u);
+          if (salvoAt(world, u, t.pos) === 'OUT_OF_RANGE') { // (too near, or a crest between them: waiting does not help)
+            world.note(u.owner, 'log.barrageDropped', { fail: 'OUT_OF_RANGE', x: Math.round(t.pos.x), z: Math.round(t.pos.z) }, 'warn');
+            return finishManual(world, u);
+          }
+        }
         u.status = 'status.manualFocus';
         return true;
       }
@@ -186,7 +192,7 @@ export function runManual(world: World, u: Unit): boolean {
       if (dist(u.pos, m.pos) > 6) moveTo(world, u, m.pos);
       else stop(u);
       selectTarget(world, u, null);
-      if (m.facing !== undefined && u.targetId === null && u.def.kind === 'crew' && u.setup === 'set') u.turret = m.facing;
+      if (m.facing !== undefined && u.targetId === null && u.def.kind === 'crew' && u.setup === 'set' && !u.fireOrder) u.turret = m.facing;
       u.status = 'status.manualHold';
       return true;
     }

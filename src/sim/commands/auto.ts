@@ -1,4 +1,4 @@
-import { SALVO } from '../groups/salvoPlan';
+import { SALVO, SALVO_TYPE } from '../groups/salvoPlan';
 import { stopAutoResearch } from '../upgrades';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
@@ -37,6 +37,7 @@ export function applySetSalvoGroups(f: Faction, c: C<'setSalvoGroups'>): Command
   if (c.n === null) { f.salvoGroups = undefined; return OK; }
   if (!Number.isInteger(c.n) || c.n < 0 || c.n > SALVO.playerMost) return fail('BAD_VALUE');
   f.salvoGroups = c.n;
+  if (f.declined?.[SALVO_TYPE] !== undefined) { const { [SALVO_TYPE]: _gone, ...rest } = f.declined; f.declined = rest; } // (he wants them after all)
   return OK;
 }
 

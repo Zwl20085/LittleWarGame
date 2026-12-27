@@ -45,6 +45,12 @@ export function takeHeavy(p: Place, k: HeavyKind, n: number): number {
   return got;
 }
 
+/** What lies there is lost with the town, as its stock (settlements.stockSecond). */
+export const loseHeavy = (p: Place): void => { p.heavy = undefined; };
+
+/** What lies at `p` and is being made there. */
+export const heavyDue = (f: Faction, p: Place, k: HeavyKind): number => heavyAt(p, k) + (f.heavyOrders ?? []).reduce((n, o) => n + (o.kind === k && o.placeId === p.id ? 1 : 0), 0);
+
 /** All there is of it, and what is being made. */
 export function heavyTotal(world: World, f: Faction, k: HeavyKind): number {
   let n = (f.heavyOrders ?? []).reduce((a, o) => a + (o.kind === k ? 1 : 0), 0);
@@ -54,9 +60,10 @@ export function heavyTotal(world: World, f: Faction, k: HeavyKind): number {
 
 /**
  * Once a second, after the stocks (sim.economySecond): the loads being made, the next one, and who stands where they lie is loaded.
- * `want`: how many loads the side is to have beside what is in the launchers, and where (groups/salvoPlan.salvoLoads).
+ * `want`: how many loads are to lie where, the most urgent place first (groups/salvoPlan.salvoLoads).
  */
-export function heavySecond(world: World, want: (world: World, f: Faction) => { readonly n: number; readonly at: Place | null }): void {
+export interface HeavyWant { readonly at: Place; readonly n: number }
+export function heavySecond(world: World, want: (world: World, f: Faction) => readonly HeavyWant[]): void {
   for (const f of world.factions) {
     if (!f.alive) continue;
     const orders = f.heavyOrders ?? [];
@@ -71,13 +78,13 @@ export function heavySecond(world: World, want: (world: World, f: Faction) => { 
       }
       f.heavyOrders = left;
     }
-    const w = want(world, f);
     const row = HEAVY.salvo;
-    const p = w.at;
-    if (!p || heavyTotal(world, f, 'salvo') + 1e-6 >= w.n || heavyAt(p, 'salvo') + 1 > (row.cap[p.kind] ?? 0)) continue;
-    if ((f.heavyOrders ?? []).some((o) => o.placeId === p.id) || supplyBinds(f) || p.stock < row.sp || freeM(f) < row.m || !trySpend(f, 0, row.m).ok) continue;
-    p.stock -= row.sp;
-    f.heavyOrders = [...(f.heavyOrders ?? []), { kind: 'salvo', placeId: p.id, remaining: row.makeS }];
+    for (const { at: p, n } of want(world, f)) {
+      if (heavyDue(f, p, 'salvo') + 1e-6 >= n || heavyAt(p, 'salvo') + 1 > (row.cap[p.kind] ?? 0)) continue;
+      if ((f.heavyOrders ?? []).some((o) => o.placeId === p.id) || supplyBinds(f) || p.stock < row.sp || freeM(f) < row.m || !trySpend(f, 0, row.m).ok) continue;
+      p.stock -= row.sp;
+      f.heavyOrders = [...(f.heavyOrders ?? []), { kind: 'salvo', placeId: p.id, remaining: row.makeS }];
+    }
   }
   loadSecond(world);
 }

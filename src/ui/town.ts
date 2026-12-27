@@ -126,7 +126,7 @@ export class TownPanel {
     const stock = h('div', { class: 'tsec' },
       h('div', { class: 'tsec-h' }, t('town.stock'), liveText(() => `${Math.round(p.stock)} / ${Math.round(stockCap(w, p))}`, 'num')),
       bar(() => p.stock / Math.max(1, stockCap(w, p)), 'stock'),
-      ...(HEAVY.salvo.cap[p.kind] ? [h('div', { class: 'tsec-h', title: t('town.salvoTip') }, t('town.salvo'), liveText(() => `${Math.floor(heavyAt(p, 'salvo'))} / ${HEAVY.salvo.cap[p.kind]}`, 'num'))] : []),
+      ...(HEAVY.salvo.cap[p.kind] && (this.ctx.spectator || owner === this.ctx.playerId) ? [h('div', { class: 'tsec-h', title: t('town.salvoTip') }, t('town.salvo'), liveText(() => `${Math.floor(heavyAt(p, 'salvo'))} / ${HEAVY.salvo.cap[p.kind]}`, 'num'))] : []),
       h('div', { class: 'small' }, t('town.stockTip', { r: Math.round(drawRadius(w, p)) })));
     this.el.innerHTML = '';
     this.el.append(head, ownerLine, stock);

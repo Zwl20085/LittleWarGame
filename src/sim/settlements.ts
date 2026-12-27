@@ -1,3 +1,4 @@
+import { loseHeavy } from './heavyAmmo';
 import { isSalvo } from './indirectTable';
 import { homeGrowM } from './capitalSize';
 import { sameGround } from './supplyState';
@@ -165,7 +166,7 @@ export function stockSecond(world: World, connected: (f: number, p: V2) => boole
     const owner = placeOwner(world, p);
     if (owner !== p.lastOwner) {
       p.stock = 0; // a captured town's stock is lost (burned or carried off)
-      p.heavy = undefined;
+      loseHeavy(p);
       p.lastOwner = owner;
     }
     if (placeContested(world, p)) {

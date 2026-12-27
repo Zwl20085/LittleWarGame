@@ -1,3 +1,4 @@
+import { placeOwner } from './settlements';
 import { heavyAt } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
 import { knowsPlane, type Bomb, type Plane } from './air';
@@ -236,7 +237,7 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const placeContestedSince = new Float32Array(np);
   for (let i = 0; i < np; i++) {
     placeStock[i] = w.places[i].stock;
-    placeSalvo[i] = heavyAt(w.places[i], 'salvo');
+    placeSalvo[i] = w.config.spectate || placeOwner(w, w.places[i]) === observer ? heavyAt(w.places[i], 'salvo') : 0; // (what he has made is not known)
     placeContestedSince[i] = w.places[i].contestedSince;
   }
   return {

@@ -4,9 +4,10 @@ import type { BarrageForecast } from '../fireMission';
 import { bridgeOnOwnRoute, centreOf, fireBoard, friendWithin, placeSeen, placeSigma, reaches, standsAt } from '../fireMission';
 import type { FireFail, FireShape } from '../fireTable';
 import { enemyDistance } from '../frontai';
-import { HEAVY, heavyAt, keepsHeavy, loadPrice } from '../heavyAmmo';
+import { HEAVY, heavyAt, heavyDue, heavyTotal, keepsHeavy, loadPrice, type HeavyWant } from '../heavyAmmo';
 import { indirectRow, isSalvo } from '../indirectTable';
 import { shellable } from '../observation';
+import { freeM } from '../purse';
 import { spares } from '../pactRules';
 import { drawRadius, placeById, placeContested } from '../settlements';
 import { unitValue } from '../strength';
@@ -39,7 +40,7 @@ export const SALVO = {
   spreadM: 35,
   maxSpreadM: 80,
   /** It goes out with this share of its rockets, and fires when this share of its launchers stands ready. */
-  loadedShare: 0.67,
+  loadedShare: 2 / 3,
   readyShare: 0.5,
   /** The launchers begin this far apart (s), and stand gapM apart (m). */
   apartS: 0.25,
@@ -93,7 +94,7 @@ export interface Battery {
   /** Places no launcher of it could get to. */
   bad: V2[];
 }
-export interface SalvoAsk { readonly id: number; readonly at: V2; readonly spread: number; readonly until: number }
+export interface SalvoAsk { readonly id: number; readonly at: V2; readonly spread: number; readonly until: number; /** Why nobody has fired it yet. */ why: FireFail }
 export interface SalvoShot { readonly at: V2; readonly t: number; readonly group: number; readonly spread: number; readonly n: number; readonly byPlayer: boolean }
 export interface SalvoBoard {
   seq: number;
@@ -185,29 +186,42 @@ function layPost(world: World, f: Faction, from: V2, bs: readonly Bin[], bad: re
 
 // ---------------------------------------------------------------- where it is loaded
 
-/** The city a battery at `at` is loaded at: the nearest, one that has rockets lying before one that has not. */
+/** The city a battery at `at` is loaded at: the nearest, one that has rockets lying before one that has not, and one that can have none for now last. */
 function depotFor(world: World, f: Faction, at: V2, bad: readonly V2[]): Place | null {
   let best: Place | null = null;
   let bs = Infinity;
   for (const p of world.places) {
     if (!keepsHeavy(world, f.id, p, 'salvo') || bad.some((x) => dist(x, p.pos) < drawRadius(world, p))) continue;
-    const s = dist(at, p.pos) - (heavyAt(p, 'salvo') >= 1 ? 400 : 0);
+    const s = dist(at, p.pos) - (heavyAt(p, 'salvo') >= 1 ? 400 : 0) + (serves(f, p) ? 0 : 1e5);
     if (s < bs) { bs = s; best = p; }
   }
   return best;
 }
 
-/** How many loads the side is to have beside what its launchers carry (one for each, those on order included), and where the next is made (heavyAmmo.heavySecond). */
-export function salvoLoads(world: World, f: Faction): { n: number; at: Place | null } {
+/** Can a load be had at `p`: one lies there or is being made, or can be made? */
+const serves = (f: Faction, p: Place): boolean => heavyDue(f, p, 'salvo') > 0 || (p.stock >= HEAVY.salvo.sp && freeM(f) >= HEAVY.salvo.m);
+
+/**
+ * The loads that are to lie ready, and where (heavyAmmo.heavySecond): first what a battery that is being loaded still lacks, at ITS city (what
+ * lies elsewhere is no use to it); then one for each launcher, those on order included, wherever they lie.
+ */
+export function salvoLoads(world: World, f: Faction): HeavyWant[] {
   const gs = salvosOf(world, f.id);
   const n = gs.reduce((a, g) => a + menOf(world, g).length, 0) + f.orders.reduce((a, o) => a + (o.unitId === SALVO_TYPE ? 1 : 0), 0);
-  if (n === 0) return { n: 0, at: null };
+  if (n === 0) return [];
+  const out: HeavyWant[] = [];
   let at: Place | null = null;
   for (const g of gs) {
     const p = placeById(world, f.salvo?.by[g.id]?.depot ?? '');
     if (p && keepsHeavy(world, f.id, p, 'salvo') && (!at || heavyAt(p, 'salvo') < heavyAt(at, 'salvo'))) at = p;
+    if (!p || f.salvo?.by[g.id]?.out) continue;
+    const lacks = menOf(world, g).reduce((a, u) => a + (u.manual ? 0 : 1 - u.ammo), 0);
+    const same = out.findIndex((w) => w.at === p);
+    if (same >= 0) out[same] = { at: p, n: out[same].n + lacks }; else if (lacks > 0) out.push({ at: p, n: lacks });
   }
-  return { n, at: at ?? depotFor(world, f, world.hqPos(f.id), []) };
+  at ??= depotFor(world, f, world.hqPos(f.id), []);
+  if (at && heavyTotal(world, f, 'salvo') + 1e-6 < n) out.push({ at, n: heavyDue(f, at, 'salvo') + 1 });
+  return out;
 }
 
 /** How many batteries the production builds: the player's number, else by the size of the foot (groupProduction.targetArmy). */
@@ -229,7 +243,7 @@ export function thinkSalvo(world: World, f: Faction): void {
   const b = boardOf(f);
   for (const k of Object.keys(b.by)) if (!gs.some((g) => g.id === Number(k))) delete b.by[Number(k)];
   b.shots = b.shots.filter((s) => world.time - s.t < SALVO.againS);
-  for (const a of b.asks) if (world.time >= a.until) world.note(f.id, 'log.barrageDropped', { fail: 'NO_AMMO', x: Math.round(a.at.x), z: Math.round(a.at.z) }, 'warn');
+  for (const a of b.asks) if (world.time >= a.until) world.note(f.id, 'log.barrageDropped', { fail: a.why, x: Math.round(a.at.x), z: Math.round(a.at.z) }, 'warn');
   b.asks = b.asks.filter((a) => world.time < a.until);
   if (gs.length === 0) return;
   const ms = marks(world, f.id);
@@ -241,15 +255,20 @@ export function thinkSalvo(world: World, f: Faction): void {
     if (us.length === 0) continue;
     const t = (b.by[g.id] ??= { out: false, spot: null, spotId: 0, facing: 0, bad: [] });
     if (us.some((u) => u.fireOrder && u.behavior !== 'evacuate')) continue; // (it fires: nothing moves)
-    const have = us.reduce((n, u) => n + u.ammo, 0) / us.length;
+    // (those the player leads himself are not waited for)
+    const ours = us.filter((u) => !u.manual);
+    if (ours.length === 0) continue;
+    const have = ours.reduce((n, u) => n + u.ammo, 0) / ours.length;
     const wasOut = t.out;
     // (one launcher alone does not go while another is being built for it)
     const whole = us.length >= coreFull('salvo') || !f.orders.some((o) => o.unitId === SALVO_TYPE);
-    if (t.out ? us.every((u) => u.ammo < u.primary!.ammoCost) : have + 1e-6 >= SALVO.loadedShare && whole) t.out = !t.out;
+    if (t.out ? ours.every((u) => u.ammo < u.primary!.ammoCost) : have + 1e-6 >= SALVO.loadedShare && whole) t.out = !t.out;
     if (wasOut !== t.out) t.bad = [];
-    const asked = b.asks.length > 0;
-    if (t.out && auto && !asked && fireBest(world, f, b, g, us, ms)) continue;
+    if (wasOut && !t.out) t.depot = undefined; // (the nearest from here)
     const at = middle(us);
+    // (kept for the player's salvo, if it can reach it)
+    const asked = b.asks.some((a) => inRange(world, at, a.at) || (t.spot && inRange(world, t.spot, a.at)));
+    if (t.out && auto && !asked && fireBest(world, f, b, g, us, ms)) continue;
     // (nobody can get there: another place)
     if (t.spot && us.every((u) => goalLost(u, seatAt(world, t, us, u), 5))) { t.bad = [...t.bad.slice(-5), t.spot]; t.spot = null; }
     if (!t.out) { goLoad(world, f, b, t, at); continue; }
@@ -275,7 +294,8 @@ function go(b: SalvoBoard, t: Battery, p: V2, facing: number): void {
 
 function goLoad(world: World, f: Faction, b: SalvoBoard, t: Battery, at: V2): void {
   const cur = placeById(world, t.depot ?? '');
-  const p = cur && keepsHeavy(world, f.id, cur, 'salvo') && !t.bad.some((x) => dist(x, cur.pos) < drawRadius(world, cur)) ? cur : depotFor(world, f, at, t.bad);
+  const may = cur && keepsHeavy(world, f.id, cur, 'salvo') && !t.bad.some((x) => dist(x, cur.pos) < drawRadius(world, cur));
+  const p = may && serves(f, cur) ? cur : depotFor(world, f, at, t.bad) ?? (may ? cur : null);
   t.depot = p?.id;
   if (!p) return;
   if (t.spot && dist(t.spot, p.pos) < drawRadius(world, p) * 0.7) return;
@@ -293,9 +313,9 @@ function fire(world: World, b: SalvoBoard, g: BattleGroup | null, us: readonly U
   const seen = placeSeen(world, owner, p);
   us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, WEAPON), notBefore: world.time + i * SALVO.apartS, burst: spread }; });
   b.shots.push({ at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer });
-  b.fired++;
+  if (!b.shots.some((s) => s.group === (g?.id ?? -1) && s.t < world.time && world.time - s.t < SALVO.againS)) b.fired++; // (launchers ordered one by one: one salvo)
   const t = g ? b.by[g.id] : undefined;
-  if (t) { t.out = false; t.bad = []; } // (to be loaded again, whatever is left)
+  if (t) { t.out = false; t.bad = []; t.depot = undefined; } // (to be loaded again, whatever is left)
 }
 
 const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'breakout', 'take']);
@@ -367,7 +387,7 @@ export function orderSalvo(world: World, f: Faction, s: FireShape): { ok: true; 
   const { refused } = salvoForecast(world, f, s);
   if (refused) return { ok: false, reason: refused };
   const b = boardOf(f);
-  const a: SalvoAsk = { id: b.seq++, at, spread, until: world.time + SALVO.orderS };
+  const a: SalvoAsk = { id: b.seq++, at, spread, until: world.time + SALVO.orderS, why: 'NO_AMMO' };
   b.asks.push(a);
   return { ok: true, id: a.id };
 }
@@ -381,14 +401,17 @@ export function cancelSalvo(f: Faction, id: number): boolean {
 
 /** The battery that can fire it now does; else the nearest one that is loaded goes where it can. */
 function answer(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGroup[], a: SalvoAsk): void {
+  const aboard = (us: readonly Unit[]): number => us.reduce((n, u) => n + u.ammo, 0);
   let best: { g: BattleGroup; us: Unit[] } | null = null;
   for (const g of gs) {
     const go = shooters(world, menOf(world, g), a.at);
-    if (go.length > 0 && (!best || go.length > best.us.length)) best = { g, us: go };
+    if (go.length === 0 || (!b.by[g.id]?.out && aboard(go) + 1e-6 < go.length * SALVO.loadedShare)) continue; // (what is left in one that is being loaded is no salvo)
+    if (!best || aboard(go) > aboard(best.us)) best = { g, us: go };
   }
+  a.why = 'NO_AMMO';
   if (best) {
     const from = middle(best.us);
-    if (!clearFor(world, f.id, a.at, dangerM(placeSigma(dist(from, a.at), placeSeen(world, f.id, a.at), false, 0, WEAPON), a.spread))) return; // (it waits until ours are clear)
+    if (!clearFor(world, f.id, a.at, dangerM(placeSigma(dist(from, a.at), placeSeen(world, f.id, a.at), false, 0, WEAPON), a.spread))) { a.why = 'TOO_CLOSE'; return; } // (it waits until ours are clear)
     fire(world, b, best.g, best.us, a.at, a.spread, true, f.id);
     b.asks = b.asks.filter((x) => x !== a);
     return;
@@ -399,15 +422,16 @@ function answer(world: World, f: Faction, b: SalvoBoard, gs: readonly BattleGrou
   if (!g) return;
   const t = b.by[g.id];
   const p = layPost(world, f, g.centre, [{ p: a.at, v: 1 }], t.bad);
-  if (p) go(b, t, p, headingTo(p, a.at));
+  if (p) go(b, t, p, headingTo(p, a.at)); else a.why = 'OUT_OF_RANGE';
 }
 
-/** The player's order to launcher `u` to attack what stands at `p`: its salvo there, when it stands ready and ours are clear. */
-export function salvoAt(world: World, u: Unit, p: V2): boolean {
-  if (!ready(u) || !reaches(world, u, p)) return false;
-  if (!clearFor(world, u.owner, p, dangerM(placeSigma(dist(u.pos, p), true, false, 0, WEAPON)))) return false;
+/** The player's order to launcher `u` to attack what stands at `p`: its salvo there, when it stands ready and ours are clear. Null: fired; NO_GUNS: not ready yet. */
+export function salvoAt(world: World, u: Unit, p: V2): FireFail | null {
+  if (!ready(u)) return 'NO_GUNS';
+  if (!reaches(world, u, p)) return 'OUT_OF_RANGE';
+  if (!clearFor(world, u.owner, p, dangerM(placeSigma(dist(u.pos, p), placeSeen(world, u.owner, p), false, 0, WEAPON)))) return 'TOO_CLOSE';
   fire(world, boardOf(world.factions[u.owner]), groupOf(world, u) ?? null, [u], p, SALVO.spreadM, true, u.owner);
-  return true;
+  return null;
 }
 
 // ---------------------------------------------------------------- the launcher
@@ -417,12 +441,12 @@ function seatAt(world: World, t: Battery, us: readonly Unit[], u: Unit): V2 {
   return world.navFor(u).nearestPassable(toward(t.spot!, t.facing + Math.PI / 2, off), SALVO.gapM) ?? t.spot!;
 }
 
-/** Where launcher `u` is to stand: beside the others at the place of its battery, or in the area the player gave it. Null: where it is. */
+/** Where launcher `u` is to stand: beside the others at the place of its battery, or in the area the player gave it (an empty one is loaded first, unless he withdraws it). Null: where it is. */
 export function seatOf(world: World, u: Unit): V2 | null {
   const g = groupOf(world, u);
   const t = g?.kind === 'salvo' ? world.factions[u.owner].salvo?.by[g.id] : undefined;
   if (!g || !t || u.fireOrder) return null;
-  const his = g.task?.byPlayer ? g.task : null;
+  const his = g.task?.byPlayer && (t.out || g.task.kind !== 'reserve') ? g.task : null;
   const at: Battery | null = his ? { ...t, spot: { x: (his.area.a.x + his.area.b.x) / 2, z: (his.area.a.z + his.area.b.z) / 2 } } : t.spot ? t : null;
   if (!at) return null;
   const p = seatAt(world, at, menOf(world, g), u);

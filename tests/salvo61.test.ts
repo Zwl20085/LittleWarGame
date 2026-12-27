@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe('the rockets', () => {
-  const want = (n: number, at: Place | null) => (_w: World, f: Faction) => ({ n: f.id === 0 ? n : 0, at });
+  const want = (n: number, at: Place | null) => (_w: World, f: Faction) => (at && f.id === 0 ? [{ at, n }] : []);
   it('are made one load at a time out of the stock of the place and the M of the side, up to what is wanted and what it holds', () => {
     const p = place('west');
     p.stock = 100;
@@ -111,7 +111,7 @@ describe('the launcher', () => {
     selectTarget(world, u, null);
     expect(u.targetId).toBeNull();
     u.suppression = 90;
-    expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBe(true);
+    expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBeNull();
     tickGuns(1);
     expect(u.ammo).toBeLessThan(1);
     tickGuns(8);
@@ -291,5 +291,126 @@ describe('the player', () => {
     for (let i = 0; i < 12 * world.tickHz; i++) step(match);
     expect(u.ammo).toBeLessThan(0.1);
     expect(u.manual).toBeNull();
+  });
+  it('an attack order at what nobody sees keeps the wider distance the wider scatter needs', () => {
+    const [u] = battery();
+    put(0, 'infantry', 2200, 1655);
+    settle();
+    expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBe('TOO_CLOSE');
+  });
+  it('an attack order that can never be carried out from there is given up, not waited for', () => {
+    const [u] = battery();
+    const [foe] = crowd(1700, 1500, 1);
+    settle();
+    u.manual = { type: 'focus', targetId: foe.id, startedAt: world.time };
+    for (let i = 0; i < 3 * world.tickHz; i++) step(match);
+    expect([u.manual, u.fireOrder]).toEqual([null, undefined]);
+  });
+  it('launchers told to attack one by one are one salvo in the count that builds the next battery', () => {
+    const us = battery();
+    settle();
+    thinkSalvo(world, me);
+    for (const u of us) { expect(salvoAt(world, u, { x: 2200, z: 1500 })).toBeNull(); world.tick += 5; }
+    expect(me.salvo!.fired).toBe(1);
+  });
+  it('what is left in a battery that is being loaded does not use up his salvo', () => {
+    const us = battery();
+    for (const u of us) u.ammo = 0.09;
+    settle();
+    expect(orderSalvo(world, me, at).ok).toBe(true);
+    thinkSalvo(world, me);
+    expect([orders(us), me.salvo!.asks.length]).toEqual([0, 1]);
+  });
+  it('a salvo of his that waits holds back only a battery that could fire it', () => {
+    const us = battery();
+    crowd(2200, 1500);
+    settle();
+    thinkSalvo(world, me); // (loaded: it goes out)
+    for (const u of us) u.fireOrder = undefined;
+    const b = Object.values(me.salvo!.by)[0];
+    b.out = true;
+    me.salvo!.shots = [];
+    const ask = (x: number, z: number): void => { me.salvo!.asks = [{ id: 99, at: { x, z }, spread: 40, until: 999, why: 'NO_AMMO' }]; };
+    put(0, 'infantry', 2200, 2000);
+    settle();
+    ask(2200, 1900);
+    thinkSalvo(world, me);
+    expect(orders(us)).toBe(0); // (it could: it waits until ours are clear)
+    expect(me.salvo!.asks[0].why).toBe('TOO_CLOSE');
+    b.spot = null;
+    ask(4400, 1500); // (out of its range, and it stays in the area he gave it)
+    const g = salvosOf(world, 0)[0];
+    g.task = { kind: 'reserve', byPlayer: true, area: { a: { x: 1500, z: 1500 }, b: { x: 1500, z: 1500 }, depthM: 60 } } as typeof g.task;
+    thinkSalvo(world, me);
+    expect(orders(us)).toBe(3);
+  });
+  it('a launcher he told to hold and to face somewhere fires a salvo to its end', () => {
+    const us = battery();
+    settle();
+    for (const u of us) u.manual = { type: 'hold', pos: { ...u.pos }, facing: Math.PI };
+    expect(orderSalvo(world, me, at).ok).toBe(true);
+    thinkSalvo(world, me);
+    expect(orders(us)).toBe(3);
+    for (let i = 0; i < 15 * world.tickHz; i++) step(match);
+    expect(Math.max(...us.map((u) => u.ammo))).toBeLessThan(0.1);
+  });
+  it('a battery he put in reserve goes to be loaded when it is empty, and comes back', () => {
+    const us = battery(1500, 1500);
+    for (const u of us) u.ammo = 0;
+    settle();
+    place('west').heavy = { salvo: 6 };
+    const bus = new CommandBus();
+    bus.issue(match, 0, { type: 'groupTask', groupId: salvosOf(world, 0)[0].id, task: 'reserve', pos: { x: 1500, z: 1500 } });
+    bus.flush(match);
+    for (let i = 0; i < 1100 * world.tickHz && us.reduce((n, u) => n + u.ammo, 0) < 2; i++) step(match);
+    expect(us.reduce((n, u) => n + u.ammo, 0)).toBeGreaterThanOrEqual(2);
+    for (let i = 0; i < 400 * world.tickHz && us.some((u) => Math.abs(u.pos.x - 1500) > 80); i++) step(match);
+    expect(us.every((u) => Math.abs(u.pos.x - 1500) <= 80)).toBe(true);
+  }, 60_000);
+  it('the number he sets counts again after he struck launchers off the list', () => {
+    me.declined = { salvo_launcher: 3 };
+    const bus = new CommandBus();
+    bus.issue(match, 0, { type: 'setSalvoGroups', n: 1 });
+    bus.flush(match);
+    expect(me.declined?.salvo_launcher).toBeUndefined();
+  });
+});
+
+describe('loading', () => {
+  it('a battery gets its rockets at the city it stands in, though enough of them lie elsewhere', () => {
+    const us = battery(900, 1500);
+    for (const u of us) u.ammo = 0;
+    world.places.find((p) => p.capitalOf === 0)!.heavy = { salvo: 3 };
+    place('west').stock = 100;
+    settle();
+    for (let i = 0; i < 240 * world.tickHz && us.some((u) => u.ammo < 1); i++) { place('west').stock = 100; me.m = 5000; step(match); }
+    expect(us.map((u) => u.ammo)).toEqual([1, 1, 1]);
+  });
+  it('goes where rockets lie when its own city can have none', () => {
+    const us = battery(900, 1500);
+    for (const u of us) u.ammo = 0;
+    const home = world.places.find((p) => p.capitalOf === 0)!;
+    home.heavy = { salvo: 3 };
+    place('west').stock = 0;
+    settle();
+    thinkSalvo(world, me);
+    expect(Object.values(me.salvo!.by)[0].depot).toBe(home.id);
+  });
+  it('two of three loaded are enough, and one the player leads is not waited for', () => {
+    const us = battery();
+    us[2].ammo = 0;
+    settle();
+    thinkSalvo(world, me);
+    expect(Object.values(me.salvo!.by)[0].out).toBe(true);
+    us[1].ammo = 0;
+    for (const u of us.slice(1)) u.manual = { type: 'hold', pos: { ...u.pos } };
+    Object.values(me.salvo!.by)[0].out = false;
+    thinkSalvo(world, me);
+    expect(Object.values(me.salvo!.by)[0].out).toBe(true);
+  });
+  it('the rockets of the other side are not told to the player', () => {
+    place('east').heavy = { salvo: 4 };
+    (world.config as { spectate?: boolean }).spectate = false;
+    expect([...makeSnapshot(match, newCursor(), 0).placeSalvo].every((n) => n === 0)).toBe(true);
   });
 });
