@@ -48,7 +48,8 @@ void main() {
   float over = 0.72 + 0.28 * smoothstep(-0.6, 0.6, p.y / max(r, 0.01));
   float outer = mix(1.62, 1.95, over);
   float halo = smoothstep(1.02, 1.13, r) * (1.0 - smoothstep(1.2, outer, r)) * gas(ang, r) * 1.15 * over;
-  float thin = exp(-pow((r - 1.045) / 0.028, 2.0)) * 1.5;
+  float rim = (r - 1.045) / 0.028;
+  float thin = exp(-rim * rim) * 1.5;
   // The disc, nearly from its edge: its near half passes before the ball.
   vec2 q = vec2(p.x, p.y / 0.135);
   float dr = length(q);
@@ -59,11 +60,12 @@ void main() {
   float swing = 1.0 - 0.34 * p.x / max(1.0, abs(p.x) + 0.6);
   float light = (halo + thin * step(1.0, r + 0.03) + disc) * swing;
   float haze = 0.16 * exp(-max(0.0, r - 1.0) * 1.35) * smoothstep(0.98, 1.1, r);
-  float edge = smoothstep(${(REACH_M / DARK_M).toFixed(3)}, ${((REACH_M / DARK_M) * 0.8).toFixed(3)}, r) * smoothstep(uGroundM + 1.0, uGroundM + 14.0, vWorldY);
+  float edge = (1.0 - smoothstep(${((REACH_M / DARK_M) * 0.8).toFixed(3)}, ${(REACH_M / DARK_M).toFixed(3)}, r)) * smoothstep(uGroundM + 1.0, uGroundM + 14.0, vWorldY);
   vec3 hot = mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.76, 0.46), smoothstep(0.3, 1.9, light));
   vec3 c = (hot * light * 0.62 + vec3(1.0, 0.55, 0.26) * haze) * edge;
   // Round the ball the daylight itself is swallowed, so that the ring of fire stands out against the land.
-  float dark = max(1.0 - smoothstep(0.985, 1.015, r), 0.62 * exp(-pow(max(0.0, r - 1.0) / 0.75, 2.0)));
+  float off = max(0.0, r - 1.0) / 0.75;
+  float dark = max(1.0 - smoothstep(0.985, 1.015, r), 0.62 * exp(-off * off));
   dark = max(dark, min(0.8, disc * 0.9)) * edge;
   gl_FragColor = vec4(c, dark);
   #include <tonemapping_fragment>
@@ -77,6 +79,7 @@ void main() {
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   mesh.name = 'wonderLight';
+  mesh.renderOrder = 4; // (after water, decals and rings, which leave no depth: those behind it must not show through)
   mesh.position.copy(at);
   mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), REACH_M * 1.42);
   mesh.onBeforeRender = () => { uTime.value = (performance.now() / 1000) % 3600; };

@@ -59,7 +59,7 @@ export function temple(k: Mason): void {
     const [x, z] = [(out + along) * 0.72, (out - along) * 0.72];
     if (Math.hypot(x, z) > 142) continue;
     const y = Math.max(k.ground(x, z), highM * 0.98 * (1 - (out - 26) / 98) - 1);
-    const size = y < 3 && out > 118 ? k.r(1.2, 2.8) : k.r(3, 8.5);
+    const size = Math.max(x, z) > TEMPLE.baseM - 6 ? k.r(1, 2.2) : k.r(3, 8.5);
     k.box(x, y + size * 0.1, z, size * k.r(0.9, 1.5), size * 0.8, size, k.r(0, 1) < 0.5 ? STONE : CORE, { turn: k.r(0, 3), tilt: k.r(-0.5, 0.5), rough: size * 0.12 });
   }
   // A stair up each side between heavy cheeks.

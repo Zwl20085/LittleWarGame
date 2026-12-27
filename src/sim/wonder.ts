@@ -6,17 +6,17 @@ import { clamp, dist, type V2 } from './vec';
  * 6.3 the wonder of a generated map: one gigantic thing from before anybody's memory, named on the map and to be seen from far
  * off. It takes its ground before the towns and roads do, so they lie round it. It has no rule of its own: what is massive in it
  * stands on the building raster (terrain.ts) and stops men, shells and sight as a house does, only that nobody enters or
- * destroys it; between the thin parts everybody passes. The model over it is render/wonder.ts, built from the measures here.
+ * destroys it; between the thin parts everybody passes. The model over it is render/wonder/wonder.ts, built from the measures here.
  */
 export type WonderLook = 'dragon' | 'ring' | 'temple' | 'gate' | 'hall';
 export interface Wonder { readonly look: WonderLook; readonly turn: number }
 
-const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly zh: string; readonly en: string }[] = [
-  { look: 'dragon', r: 178, zh: '巨龙遗骨', en: 'The Dragon’s Bones' },
-  { look: 'ring', r: 122, zh: '断天环', en: 'The Broken Ring' },
-  { look: 'temple', r: 150, zh: '沉眠神殿', en: 'The Sleeping Temple' },
-  { look: 'gate', r: 118, zh: '缄默之门', en: 'The Silent Gate' },
-  { look: 'hall', r: 146, zh: '无日之殿', en: 'The Sunless Hall' },
+const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly topM: number; readonly zh: string; readonly en: string }[] = [
+  { look: 'dragon', r: 178, topM: 60, zh: '巨龙遗骨', en: 'The Dragon’s Bones' },
+  { look: 'ring', r: 122, topM: 130, zh: '断天环', en: 'The Broken Ring' },
+  { look: 'temple', r: 150, topM: 112, zh: '沉眠神殿', en: 'The Sleeping Temple' },
+  { look: 'gate', r: 118, topM: 122, zh: '缄默之门', en: 'The Silent Gate' },
+  { look: 'hall', r: 146, topM: 138, zh: '无日之殿', en: 'The Sunless Hall' },
 ];
 
 /** The ground is levelled under the wonder and runs out into the land round it over this width (m). */
@@ -45,6 +45,15 @@ export function ribAt(i: number, side: number): { readonly x: number; readonly y
   const t = (x - s[k][0]) / (s[k + 1][0] - s[k][0]);
   const half = 14 + 18 * Math.sin(((i + 1.2) / (DRAGON.ribs + 1)) * Math.PI);
   return { x, y: s[k][1] + (s[k + 1][1] - s[k][1]) * t, z: s[k][2] + (s[k + 1][2] - s[k][2]) * t + side * half, half };
+}
+
+/** How thick the dragon's body is, `t` of the way from its tail to its skull (radius in m). */
+export const dragonBodyM = (t: number): number => 1.9 + 4 * Math.sin(Math.PI * clamp((t - 0.06) / 0.86, 0, 1)) ** 0.8;
+
+/** How high over the ground at (x, z) an aircraft must be that is to clear wonder `f`, if it can climb (or sink) `rise` m for every metre it flies. */
+export function clearanceM(f: MapFeature, x: number, z: number, rise: number): number {
+  const top = LOOKS.find((l) => l.look === f.wonder?.look)?.topM ?? 0;
+  return top + 15 - Math.max(0, Math.hypot(x - f.pos.x, z - f.pos.z) - f.radius) * rise;
 }
 
 export interface WonderSite {
@@ -136,15 +145,25 @@ function solidsOf(look: WonderLook): Solid[] {
     const s = DRAGON.spine;
     const out: Solid[] = [
       { u: DRAGON.skull[0] + 8, v: DRAGON.skull[1] - 7, to: [DRAGON.nose[0] - 8, DRAGON.nose[1] + 7], r: 12, high: 20 },
-      ...[0, 1, 2].map((k): Solid => ({ u: s[k][0], v: s[k][2], to: [s[k + 1][0], s[k + 1][2]], r: 3, high: 5 })),
-      ...[7, 8, 9].map((k): Solid => ({ u: s[k][0] + 8, v: s[k][2], to: [s[k + 1][0], s[k + 1][2]], r: 4, high: 13 })),
+      // hips, the drawn-up leg's foot, the other wing's arm, a hind leg
+      { u: -68, v: 2, to: [-55, 21], r: 3.5, high: 14 }, { u: -68, v: 2, to: [-55, -17], r: 3.5, high: 14 },
+      { u: -58, v: 58, to: [-65, 63], r: 3, high: 6 }, { u: 65, v: 23, to: [61, 35], r: 4, high: 10 }, { u: 40, v: 71, to: [36, 77], r: 4, high: 6 },
     ];
+    // Its body, where it lies in the sand: not where that covers it, nor where a squad walks under it.
+    for (let i = 0; i < 80; i++) {
+      const at = (i / 80) * (s.length - 1);
+      const k = Math.floor(at);
+      const [u, y, v] = [0, 1, 2].map((n) => s[k][n] + (s[k + 1][n] - s[k][n]) * (at - k));
+      const body = dragonBodyM(at / (s.length - 1));
+      const over = y - wonderSandM(u, v);
+      if (over + body > 1.5 && over - body < 2.5) out.push({ u, v, r: Math.max(3, body), high: over + body });
+    }
     for (let i = 0; i < DRAGON.ribs; i++) for (const side of [-1, 1]) { const p = ribAt(i, side); out.push({ u: p.x, v: p.z, r: 2.4, high: 14 }); }
     return out;
   }
   if (look === 'ring') {
     const foot = Math.sqrt(RING.r ** 2 - RING.up ** 2);
-    return [-1, 1].map((s): Solid => ({ u: s * foot, v: RING.southM, r: 19, high: 40 })).concat([{ u: 40, v: 78, hu: 26, hv: 9, turn: 0.35, high: 12 }]);
+    return [-1, 1].map((s): Solid => ({ u: s * foot, v: RING.southM, r: 21, high: 40 })).concat([{ u: 40, v: 78, hu: 26, hv: 9, turn: 0.35, high: 12 }]);
   }
   if (look === 'temple') {
     const { baseM, topM, highM, tiers } = TEMPLE;
@@ -152,6 +171,7 @@ function solidsOf(look: WonderLook): Solid[] {
       ...Array.from({ length: tiers }, (_, t): Solid => { const half = baseM - (t * (baseM - topM)) / tiers; return { u: 0, v: 0, hu: half, hv: half, high: ((t + 1) * highM) / tiers }; }),
       { u: 0, v: 0, hu: 13, hv: baseM + 10, high: 8 }, { u: 0, v: 0, hu: baseM + 10, hv: 13, high: 8 },
       ...TEMPLE.needles.map(([u, v]): Solid => ({ u, v, hu: 6, hv: 6, high: 40 })),
+      { u: -115, v: -43, hu: 6, hv: 13, high: 5 }, // (the head of the snapped one)
     ];
   }
   if (look === 'gate') {
@@ -164,8 +184,9 @@ function solidsOf(look: WonderLook): Solid[] {
   }
   const { footM, highM, porchM, porchHalfM, bladeX, bladeZ, bladeHighM } = HALL;
   return [
-    { u: 0, v: 0, r: footM, high: highM * 0.5 }, { u: 0, v: 0, r: footM * 0.75, high: highM },
+    { u: 0, v: 0, r: footM - 3, high: highM * 0.5 }, { u: 0, v: 0, r: footM * 0.75, high: highM },
     ...[0, 1].map((k): Solid => ({ u: 0, v: 0, hu: k ? porchHalfM : porchM, hv: k ? porchM : porchHalfM, high: 26 })),
+    ...[0, 1].map((k): Solid => ({ u: 0, v: 0, hu: k ? 19 : porchM + 7, hv: k ? porchM + 7 : 19, high: 4 })),
     { u: bladeX, v: bladeZ, hu: 9, hv: 26, turn: 0.72, high: bladeHighM },
   ];
 }

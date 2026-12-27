@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DRAGON, ribAt } from '../../sim/wonder';
+import { DRAGON, dragonBodyM, ribAt } from '../../sim/wonder';
 import { stuff, type Mason, type P3 } from './mason';
 
 const BONE = stuff('#c2b494', 0, 0.45, 0.14);
@@ -18,7 +18,7 @@ export function dragon(k: Mason): void {
   for (let i = 0; at < long - 6; i++) {
     const t = at / long;
     const body = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.06) / 0.86)));
-    const size = 1.9 + 4 * body ** 0.8;
+    const size = dragonBodyM(t);
     const len = size * 1.75;
     const [p, q] = [spine.getPointAt(t), spine.getPointAt(Math.min(1, (at + len * 0.9) / long))];
     at += len;
@@ -54,7 +54,7 @@ export function dragon(k: Mason): void {
     k.limb(bone.slice(0, cut + 1), [...thick.slice(0, cut), 0.55], BONE, flat);
     k.limb([[f.x, -3, f.z], [f.x + lean * 0.3, 3, f.z + side], [f.x + lean * 0.35, k.r(5, 9), f.z + side * 1.2]], [2, 1.9, 0.7], BONE, flat);
     const [x, z] = [f.x + k.r(-4, 4), f.z + side * k.r(9, 15)];
-    k.limb([[x - 7, k.ground(x - 7, z) - 0.8, z], [x, k.ground(x, z) + 1.3, z + side * 3.4], [x + 8, k.ground(x + 8, z + side) - 0.9, z + side * 1.5]], [1.7, 2, 1.2], OLD, flat);
+    k.limb([[x - 7, k.ground(x - 7, z) - 0.8, z], [x, k.ground(x, z) + 0.2, z + side * 3.4], [x + 8, k.ground(x + 8, z + side) - 0.9, z + side * 1.5]], [1.2, 1.5, 0.9], OLD, flat);
   }
   // One wing still stands out of the dunes: arm, wrist, and the fingers that held its skin. The other lies under them.
   const thin = { sides: 7, steps: 4, rough: 0.12 };
