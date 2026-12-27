@@ -59,7 +59,7 @@ export interface PactState {
   sides: { used: number; credit: number; at: number }[];
   /** 'a-b' (a < b): when a pact between the two last ended. */
   ended: Record<string, number>;
-  /** Per side that refused (or left): the danger as it was, him against the average member. */
+  /** Per side that refused (or left): the danger as it was, him against that side. */
   refused: Record<number, { against: number; danger: number }>;
   /** Every counted change, for the display, the lab and the test. */
   changes: PactChange[];
@@ -202,8 +202,10 @@ export function reasonFor(worth: readonly number[], alive: readonly boolean[], r
 export interface Proposal { members: number[]; against: number; ratio: number }
 
 /**
- * The pacts the balance asks for, the best first: ALL whom the strong one could beat singly, in one act; the smaller groups after it are for
- * when the limits keep somebody out. (Not the smallest that is enough: the weak side left out was then the prey of the pact, and the strong one gained.)
+ * The pacts the balance asks for, the best first. NO MORE JOIN THAN ARE NEEDED to be a match for the strong one: the weakest of those he could beat
+ * singly, as few as together have his strength; all of them where even that is not enough. Who is left out is let be (`spares`), and is taken in
+ * when the members no longer match him. (Before, all three joined at once against one who had less than half of what they had together.)
+ * The groups after the first are for when the limits keep somebody out.
  * `judges`: the sides whose eyes count (a player who commands by himself is asked instead). WHO WOULD JOIN TELL EACH OTHER WHAT THEY KNOW AND HOW
  * STRONG THEY ARE, before and in a pact alike: with each judging alone, a guess at the partner that was too high forbade the pact (fog, seed 11).
  */
@@ -221,9 +223,11 @@ export function proposals(st: PactState, r: DiplomacyRules, see: See, alive: rea
     const against = reasonFor(worth, alive, r, members, cur?.members);
     if (against < 0 || (cur && against !== cur.against)) continue;
     const own = sum(worth, members);
+    if (cur && sum(worth, cur.members) >= worth[against]) continue; // (they are a match for him as they are)
     found.push({ members, against, ratio: worth[against] / Math.max(1, own), sum: own });
   }
-  found.sort((a, b) => b.members.length - a.members.length || b.sum - a.sum || (groupKey(a.members) < groupKey(b.members) ? -1 : 1));
+  const match = (p: Proposal): boolean => p.ratio <= 1;
+  found.sort((a, b) => Number(match(b)) - Number(match(a)) || (match(a) ? a.members.length - b.members.length || a.sum - b.sum : b.members.length - a.members.length || b.sum - a.sum) || (groupKey(a.members) < groupKey(b.members) ? -1 : 1));
   return found.map(({ members, against, ratio }) => ({ members, against, ratio }));
 }
 
@@ -240,15 +244,16 @@ export function endReason(st: PactState, r: DiplomacyRules, worth: Worths, judge
   return null;
 }
 
-const danger = (p: Proposal): number => p.ratio * p.members.length;
+/** How much stronger he is than side `s`, in its eyes. (Not than the group proposed: another group against the same side was then a new question.) */
+const danger = (worth: Worths, s: number, against: number): number => worth[s][against] / Math.max(1, worth[s][s]);
 
 /** May a pact of these members be proposed: has none of them refused one against the same danger? */
-export function mayAsk(st: PactState, r: DiplomacyRules, p: Proposal): boolean {
-  return p.members.every((m) => { const no = st.refused[m]; return !no || no.against !== p.against || danger(p) >= no.danger * (1 + r.ask_again) - EPS; });
+export function mayAsk(st: PactState, r: DiplomacyRules, p: Proposal, worth: Worths): boolean {
+  return p.members.every((m) => { const no = st.refused[m]; return !no || no.against !== p.against || danger(worth, m, p.against) >= no.danger * (1 + r.ask_again) - EPS; });
 }
 
-export function refuse(st: PactState, p: Proposal, by: number): void {
-  st.refused[by] = { against: p.against, danger: danger(p) };
+export function refuse(st: PactState, against: number, by: number, worth: Worths): void {
+  st.refused[by] = { against, danger: danger(worth, by, against) };
 }
 
 export function validateDiplomacy(d: DiplomacyRules | undefined): void {
