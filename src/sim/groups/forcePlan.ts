@@ -995,8 +995,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const least = foe * minRatio;
     const by: number[] = [];
     let own = 0;
-    for (const h of poolAt(b.pos, st)) {
-      if (own >= least) break;
+    // (who is soonest there, and nobody from farther than a reserve stands behind the corridor of an effort: called from anywhere, two thirds of those who struck were on the march)
+    for (const h of poolAt(b.pos, st).sort((p, q) => p.t - q.t || p.id - q.id)) {
+      if (own >= least || h.t > inTime(FORCE.corridorM + FORCE.reserveM)) break;
       const g = fit.find((x) => x.id === h.id)!;
       if (g.state === 'blocked' || (inp.way && !inp.way(g, { a: b.pos, b: b.pos, depthM: 150 }))) continue;
       by.push(g.id);

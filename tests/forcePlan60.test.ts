@@ -555,7 +555,7 @@ describe('the force plan: the line strikes too', () => {
   it('who holds a stretch, with who is in hand, goes for a weaker body before it, and goes on against more than it began with; stopped or outweighed he does not try the same again', () => {
     const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
     const m = newPlanMemory();
-    const groups = line(6, 1, 3);
+    const groups = [...line(6), grp(7, -300, 1200), grp(8, -300, 1300), grp(9, -900, 1400)]; // (the last from too far)
     let foe = W;
     const before = { before: [{ stretch: 3, from: { x: 0, z: 1400 }, pos: { x: 200, z: 1400 } }], stands: () => foe };
     step(input(groups, st), m);
@@ -563,6 +563,7 @@ describe('the force plan: the line strikes too', () => {
     const a = step(input(groups, st, [], { now: 5, ...before }), m);
     const by = out(a);
     expect(by.length).toBe(2); // (at 1.6)
+    expect(by).not.toContain(9);
     expect(by.every((g) => a.tasks.get(g)!.kind === 'attack')).toBe(true);
     foe = 1.9 * W;
     const b = step(input(groups, st, [], { now: 10, ...before }), m);

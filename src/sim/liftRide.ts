@@ -33,13 +33,13 @@ import { moveScale } from './moveScale';
  */
 export const LIFT = {
   /** A fresh foot unit rides when its front line lies at least this far from it (m). */
-  minTripM: 700,
-  /** Trucks per faction per army_scale unit (48 at the default scale 36). */
-  trucksPerArmyScale: 48 / 36,
+  minTripM: 600,
+  /** Trucks per faction per army_scale unit (144 at the default scale 36: as many squads as are on a long march at once). */
+  trucksPerArmyScale: 144 / 36,
   /** A ticket never used (never mounted) within this long lapses; its truck is free at once (s). */
   boardS: 45,
-  /** An empty truck drives back to the capital at this speed (m/s): busy ride length / returnMps after the drop. */
-  returnMps: 4,
+  /** An empty truck drives back to the capital at this speed (m/s, at the pace of a loaded one: MOTOR.speed): busy ride length / returnMps after the drop. */
+  returnMps: 5.2,
   /** A truck lost with its squad aboard is replaced after this long (s). */
   lossReplaceS: 300,
   /**
@@ -137,7 +137,7 @@ function issue(world: World, u: Unit): boolean {
  * the same pool. Scanned every `scanS` (liftSecond), in unit order (deterministic).
  */
 export const MOVE_LIFT = {
-  minTripM: 1000,
+  minTripM: 600,
   /** Who fills a breach rides from here on (m): below, the trucks take as long to load as the men to walk. */
   breachM: 400,
   scanS: 5,
@@ -184,8 +184,9 @@ const rideLeft = (world: World, u: Unit): number => wayLeft(world, groupOf(world
  * a trip (MOVE_LIFT.minTripM; through a breach breachM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  // (the plan's other marches go on foot: over whole wars a side whose groups rode everywhere held no more places)
-  if (!(g.task?.byPlayer && marchLeft(g) >= MOVE_LIFT.minTripM) && breachLeft(world, g) < MOVE_LIFT.breachM) return;
+  // (EVERY LONG MARCH: only the player's and those into a breach rode, so four tenths of the army were on foot at any time, a kilometre from where they were
+  // wanted, and one in ten of them on a truck: attacks came one after the other, and nobody was there to follow them)
+  if (marchLeft(g) < MOVE_LIFT.minTripM && breachLeft(world, g) < MOVE_LIFT.breachM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
   if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
   const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && (u.order6?.purpose === 'move' || u.order6?.purpose === 'take'));
