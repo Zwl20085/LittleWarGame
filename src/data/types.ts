@@ -249,7 +249,7 @@ export interface EconZoneRules {
   readonly min_enemy_distance_m: number;
   /** Output share without a road link to an own town. */
   readonly unlinked_output: number;
-  /** A zone within this of a road counts as on it (fallback road test until roadnet lands). */
+  /** A zone within this of a road counts as on it. */
   readonly road_link_m: number;
   readonly captured_hp_ratio: number;
   readonly rebuild_cost_ratio: number;

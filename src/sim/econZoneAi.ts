@@ -30,9 +30,6 @@ export const ZONE_AI = {
   checkTop: 24,
 } as const;
 
-/** Zone jobs a faction runs at once: 1, 2 for a strong investor (weight ≥ 1.5). */
-const openJobs = (weight: number): number => (weight >= 1.5 ? 2 : 1);
-
 /**
  * Engineer cap multiplier for the engineer requests (fortplans.requestEngineers): an investor
  * keeps more engineers (× 1 + 0.4 per point of weight above 1) while zones are on.
@@ -105,7 +102,7 @@ export function thinkZones(world: World, f: Faction, appetite: number, safety: n
   const w = investWeight(world, f);
   if (!r || w <= 0 || appetite <= 0) return;
   const mine = zonesOf(world, f.id);
-  if (mine.filter((z) => !z.ruined && z.progress < 1).length >= openJobs(w)) return;
+  if (mine.some((z) => !z.ruined && z.progress < 1)) return; // (one job at a time)
   const keep = 1 / Math.max(0.5, appetite * w);
   const can = (c: { p: number; m: number }): boolean => freeP(f) >= c.p + ZONE_AI.reserveP * keep && freeM(f) >= c.m + ZONE_AI.reserveM * keep + supplyReserveM(f);
   const safeM = ZONE_AI.safeM * 0.6;

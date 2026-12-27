@@ -48,7 +48,7 @@ CSV 字段中 `setup_seconds/pack_seconds` 为展开/收起工时，`member_coun
 
 ### 2.2 地图收益与滚雪球限制
 
-每个据点按规模付 P 和 M（`territory.income_*`）；观察点另有 180 米观察半径。要求：已控制、未争夺、补给网连得到；易手后 `economy.node_activation_seconds`（30 秒）才开始付。
+每个据点按规模付 P 和 M（`territory.income_*`）；观察点另有 180 米观察半径。要求：已控制、未争夺、补给网连得到；易手后 `economy.node_activation_seconds`（30 秒）才开始付。不在菜单里的两张手工测试地图没有据点规模，只有首都收入。
 
 ### 2.3 托管算法基线
 

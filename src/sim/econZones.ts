@@ -233,7 +233,7 @@ export function zoneIncome(world: World, f: number): { p: number; m: number } {
 /**
  * Would a zone of `owner` at `p` be road-linked to an own town now? The road graph (`world.transport.roads`, which grows with
  * engineer roads) decides: a road within `road_link_m` that is graph-connected to a node at an own settlement.
- * Without it (transport off, labs only) every zone counts as linked.
+ * A world without one (sim.createMatch always builds it) counts every zone as linked.
  */
 export function linkedAt(world: World, owner: number, p: V2): boolean {
   const net = world.transport?.roads;
