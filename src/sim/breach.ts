@@ -55,7 +55,7 @@ export function breachNeeds(world: World): Need[] {
   return out;
 }
 
-/** Unit hook (behavior.thinkUnit): an engineer on a breach walks onto the obstacle and stays while it stands. */
+/** Unit hook (engineerJobs.engineerDuty): an engineer on a breach walks onto the obstacle and stays while it stands. */
 export function breachDuty(world: World, u: Unit): boolean {
   const d = dutyOf(u);
   if (!d || d.kind !== 'breach') return false;

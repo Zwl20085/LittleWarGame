@@ -151,20 +151,13 @@ and the counter-strokes set intents, and their units stay under the one reflex l
 strikes the squad off through `leaveSector`, a reserve off its roll, an axis off its force). The planners that take
 units without an intent of their own (garrisons, occupations, raids, hunts, rearguards, infiltration, the doctrine's
 manoeuvre and siege parties, spearheads, tank riders, exit blocks, SECURE-REAR, the home guard) ask
-`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. The
-player's direct order and focus order call `playerTakes`. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
+`takeable(u, 'detach' | 'home')` / `claim(...)`: a detachment gets no mission's unit, the home guard gets any. `behavior.thinkUnit` calls `auditOwned`: a mission's unit
 whose `opRole` or `spearhead` somebody wrote past the door is counted (`OWN_COUNT.takenWithoutTransfer`) and its
 mission told; the test runs three minutes of both sides' planners and asserts 0. Every intent field has a reader
 (listed in `unitIntent.ts`): `mayHalt: never` and stance `withdraw` (`withdrawing`: no halt on the way), `mayHalt:
 bounds` (`byBounds` in `fireHalt.forwardOrder`), stance `delay` + `holdUntil` (`standsFast`: a rearguard does not
 back out before its time), `facing` (crew guns set up for a mission; squad frontage), `tempo: fast` (`hurries` in
-`fireHalt.presses`). **Engineers at work** are inside the door: a free engineer on a works job (`structures.assignJob`, a road / rail job)
-is held as `works`, one on a crossing errand (charges, an ordered pontoon, a breach, a bridge repair) as `crossing`
-(`holdWorks`, renewed by the job's registry, lapsing with the job); `takeable` and `transfer` refuse takers of the
-same or a lower priority, a higher one has the job dropped (`onWorksRelease`), `sectors.attackForce` leaves them
-out, and the job-givers (works dispatch, demolition, pontoon, the breach pool, bridge repair, road / rail jobs) take
-only free engineers (`freeForWorks`: no intent, role `line`, no spearhead) unless the order named one (`takeNamed`).
-The player's engineer orders (engineers on a drawn line, named for charges or a pontoon) call `playerTakes`.
+`fireHalt.presses`). **Engineers at work**: one book, `engineerDuty.ts` (`docs/SYSTEMS.md`).
 **The player's drawn arrow** is carried out by battle groups (`groups/playerOrders.ts`), not by manual orders. **Stand points** (`standPoint.ts`) are never in
 the side's own wire or minefield (`inOwnObstacle`); a drawn line of template `wire` is not manned. **Rearguard:** a
 sector with two or more squads that falls back leaves the squad farthest

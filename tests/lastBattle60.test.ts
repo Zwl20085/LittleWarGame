@@ -173,12 +173,12 @@ describe('a raid behind the line', () => {
     raid.forEach((u, i) => { u.pos.x = 200 + i * 10; u.pos.z = 1250; });
     w.spatial.rebuild(w.aliveUnits);
     thinkForce(w, f);
-    expect([ht.alert, ht.alert]).toEqual([false, false]);
+    expect(ht.alert).toBe(false);
     // (it is at the capital, nearer than any group of ours)
     raid.forEach((u, i) => { u.pos.x = w.hqPos(0).x - 20 + i * 10; u.pos.z = w.hqPos(0).z + 100; });
     w.spatial.rebuild(w.aliveUnits);
     thinkForce(w, f);
-    expect([ht.alert, ht.alert]).toEqual([true, true]);
+    expect(ht.alert).toBe(true);
     expect(Math.abs(ht.bearing - Math.PI / 2)).toBeLessThan(0.3);
     expect(groupsOf(w, 0).some((g) => (g.task?.kind === 'hold' || g.task?.kind === 'garrison') && dist(g.task.area.a, w.hqPos(0)) < 50)).toBe(true);
     // (a raid of five squads does not strip the line)
@@ -188,7 +188,7 @@ describe('a raid behind the line', () => {
     w.spatial.rebuild(w.aliveUnits);
     second(w);
     thinkForce(w, f);
-    expect([ht.alert, ht.alert]).toEqual([false, false]);
+    expect(ht.alert).toBe(false);
   });
 });
 

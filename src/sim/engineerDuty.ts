@@ -40,7 +40,7 @@ export interface Need {
   readonly reachM: number;
   /** Taken first: named by the order, or of the force the errand is for. */
   readonly hands?: readonly number[];
-  /** While one of `hands` is fit, nobody else goes. */
+  /** While one of `hands` can go (or is on it already), nobody else does; all of them on other errands or on their trucks: anybody. */
   readonly handsOnly?: boolean;
   /** An engineer on a works job is taken off it when none is free. */
   readonly takesWorks: boolean;
@@ -70,7 +70,8 @@ export function dealErrands(world: World, needs: readonly Need[]): void {
       else book.delete(u);
     }
     for (const n of mine.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))) {
-      const only = n.handsOnly && crew.some((u) => able(u) && n.hands!.includes(u.id));
+      const on = (u: Unit): boolean => { const d = book.get(u); return d?.kind === n.kind && n.targets.some((t) => t.id === d.target); };
+      const only = n.handsOnly && crew.some((u) => able(u) && n.hands!.includes(u.id) && (on(u) || (!u.mounted && !onErrand(u))));
       for (let k = have.get(n) ?? 0; k < n.want; k++) {
         let best: Unit | null = null;
         let bd = Infinity;

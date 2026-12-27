@@ -181,7 +181,7 @@ function reachesExit(c: Ctx, nav: NavGrid, p: V2): boolean {
 /**
  * The starting roster of faction f (rules economy.initial_units), spawned in the pre-5.1 order and with
  * the pre-5.1 front indices: ceil(infantry / vanguard points) squads per vanguard point (front k), recon
- * trucks round the fronts (k % 3), engineers (at least one when the rules ask for any) with the
+ * and trucks round the fronts (k % 3), engineers (at least one when the rules ask for any) with the
  * central front. All stand at a staging point by the exit until deployOpening.
  */
 export function spawnStartingUnits(world: World, f: Faction): void {

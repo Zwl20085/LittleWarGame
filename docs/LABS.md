@@ -44,7 +44,7 @@ every folder there as a family). Add the folder to `scripts/lab/tsconfig.json` t
 ```
 npm run lab -- supply                        # all supply scenarios (about 1 minute)
 npm run lab -- bt-g3 --n 1                   # one scenario, one run
-npm run lab -- arbiter --ab ARBITER_AB=off   # the same seeds with and without a switch
+npm run lab -- arbiter --ab ARBITER_AB.oneLane=off   # the same seeds with and without a switch
 npm run lab:sweep -- SUPPLY_PLAN.reserveLoads --values 1,2,4,8 --n 1 sustained
 npm run lab:list -- movement supply
 ```

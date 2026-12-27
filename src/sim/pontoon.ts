@@ -135,7 +135,7 @@ export function pontoonNeeds(world: World): Need[] {
   return out;
 }
 
-/** Unit hook (behavior.thinkUnit): an engineer sent to an ordered pontoon walks to its bank and floats it. */
+/** Unit hook (engineerJobs.engineerDuty): an engineer sent to an ordered pontoon walks to its bank and floats it. */
 export function pontoonDuty(world: World, u: Unit): boolean {
   const d = dutyOf(u);
   if (!d || d.kind !== 'pontoon') return false;

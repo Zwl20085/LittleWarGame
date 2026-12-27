@@ -30,7 +30,7 @@ import { drawnSitesWaiting, planDrawnLines } from './drawnLines';
  *    and a bunker behind the centre, facing away from the capital — built whatever the front's
  *    current order (user: 筑垒地域是永备工事). A cancelled zone stops (escrow released, standing
  *    works kept). Builders: the zone's front's engineers first, then any free engineer in range.
- *  - Pressed towns (homeguard.fortifyPlace): a pillbox behind the approach trench when M allows.
+ *  - Pressed towns: a pillbox behind the approach trench when M allows.
  * Runs once per HQ think (5 s) from groups/groupWorks.thinkGroupWorks; builders are assigned here (engineers;
  * riflemen help with trenches only) and do the work in behavior.thinkUnit → structures.structureDuty.
  */
@@ -444,7 +444,7 @@ function bayItems(world: World, a: V2, b: V2, facing: number, comm = false): Pla
 }
 
 
-// ---------------------------------------------------------------- pressed towns (homeguard.fortifyPlace)
+// ---------------------------------------------------------------- pressed towns
 
 // ---------------------------------------------------------------- shared
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { clearDuty, dealErrands, dutyOf, onErrand, setDuty, workersOf, type Need } from '../src/sim/engineerDuty';
+import { openDefenceLine, planDrawnLines } from '../src/sim/drawnLines';
 import { createMatch } from '../src/sim/sim';
 import { assignJob, jobOf } from '../src/sim/structures';
 import type { Unit } from '../src/sim/types';
@@ -73,5 +74,37 @@ describe('who goes on which errand', () => {
     expect(dutyOf(far)).toBeNull();
     dealErrands(w, [{ ...need, hands: [far.id] }]);
     expect(dutyOf(far)?.kind).toBe('pontoon');
+  });
+
+  it('the force\'s own engineer is on another errand: a breach takes a free one near it', () => {
+    const { w, put, at } = scene();
+    const own = put(0);
+    const free = put(30);
+    const road: Need = { kind: 'road', owner: 0, targets: [{ id: 5, pos: at(0) }], want: 1, reachM: 2000, takesWorks: false };
+    dealErrands(w, [road]);
+    expect(dutyOf(own)?.kind).toBe('road');
+    dealErrands(w, [road, { kind: 'breach', owner: 0, targets: [{ id: 20, pos: at(-30) }], want: 1, reachM: 600, hands: [own.id], handsOnly: true, takesWorks: true }]);
+    expect([dutyOf(own)?.kind, dutyOf(free)?.kind]).toEqual(['road', 'breach']);
+  });
+
+  it('an engineer named to a drawn line keeps his errand and goes back to the line after it', () => {
+    const { w, put } = scene();
+    const f = w.factions[0];
+    const e = put(0);
+    const hq = w.hqPos(0);
+    const inward = hq.x < w.terrain.width / 2 ? 1 : -1;
+    const r = openDefenceLine(w, f, { points: [{ x: hq.x + inward * 300, z: hq.z - 80 }, { x: hq.x + inward * 300, z: hq.z + 80 }], template: 'trench3', manual: true });
+    if (!r.ok) throw new Error(`line refused: ${r.reason}`);
+    r.line.engineers = [e.id];
+    f.m = 1e5; f.p = 1e5;
+    const look = (): void => { w.tick += 5 * w.tickHz; planDrawnLines(w, f); };
+    look();
+    expect(dutyOf(e)?.kind).toBe('works');
+    setDuty(e, 'repair', 9);
+    look();
+    expect(dutyOf(e)).toEqual({ kind: 'repair', target: 9 });
+    clearDuty(e);
+    look();
+    expect(dutyOf(e)?.kind).toBe('works');
   });
 });

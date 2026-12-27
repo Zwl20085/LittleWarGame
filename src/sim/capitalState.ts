@@ -29,7 +29,7 @@ export function capitalSecond(world: World, connected: (f: number, p: V2) => boo
     if (besieged && !f.besieged) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
     f.besieged = besieged;
     const cut = cutOffNow(world, f.id, f.cutOff === true, connected);
-    if (cut && !f.cutOff) world.note(f.id, 'log.capitalCutOff', { pct: Math.round(cutOffRules(world).share * 100) }, 'alert');
+    if (cut && !f.cutOff) world.note(f.id, 'log.capitalCutOff', { pct: Math.round(cutOffRules(world).share * 100), out: Math.round(cutOffRules(world).income_share * 100) }, 'alert');
     if (!cut && f.cutOff) world.note(f.id, 'log.capitalReconnected', {}, 'info');
     f.cutOff = cut;
   }

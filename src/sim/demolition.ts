@@ -206,7 +206,7 @@ export function demolitionNeeds(world: World): Need[] {
     .map(([i, c]) => ({ kind: 'demolition', owner: c.owner, targets: [{ id: i, pos: l.sites[i] }], want: 1, reachM: DEMOLITION.workerM, hands: c.hands, takesWorks: true }));
 }
 
-/** Unit hook (behavior.thinkUnit, next to the repair duty): the site's engineer walks to the span and lays the charges. */
+/** Unit hook (engineerJobs.engineerDuty, next to the repair duty): the site's engineer walks to the span and lays the charges. */
 export function demolitionDuty(world: World, u: Unit, ownerAt: ((p: V2) => number) | null = null): boolean {
   const d = dutyOf(u);
   if (!d || d.kind !== 'demolition') return false;

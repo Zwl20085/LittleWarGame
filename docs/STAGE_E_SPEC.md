@@ -718,7 +718,7 @@ matter. It is owner question 6.
 A gun fires by itself only at an enemy that somebody of its side sees now (`observation.shellable`, one look into `world.visibleTo`, the
 fog-of-war set: units, and the watch of held settlements and the capital), in every information mode. `combat.canEngage` asks when it
 picks the target and before every round, so the gun stops when sight is lost; a round in the air flies on. The HQ's missions,
-counter-battery and preparation included, need somebody to see the place at every round (`eyesNeeded`). The player's barrage goes by the
+counter-battery and preparation included, need somebody to see the place at every round. The player's barrage goes by the
 map with its wider scatter, and the panel says so. "Remembered" is for planning only: the variant that
 fired from memory is removed. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit.
 

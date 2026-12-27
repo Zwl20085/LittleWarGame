@@ -291,7 +291,7 @@ function missionPoint(world: World, f: Faction, m: Mission, u?: Unit, choose = f
     const dir = m.key[0] === 'g' && hd > 1 ? { x: (m.mid.x - home.x) / hd, z: (m.mid.z - home.z) / hd } : m.dir;
     p = { x: p.x - dir.z * lat, z: p.z + dir.x * lat };
   }
-  return clearOfCrossing(world, f.id, m.key, outsideHome(world, f.id, safeRear(world, f.id, p, home, SUPPLY_FEED.safeM), m.mid), home);
+  return clearOfCrossing(world, f.id, outsideHome(world, f.id, safeRear(world, f.id, p, home, SUPPLY_FEED.safeM), m.mid), home);
 }
 
 /** The supply point of truck `u`'s mission for it now (null: the mission is gone). */
@@ -300,24 +300,14 @@ function pointOfTruck(world: World, f: Faction, u: Unit): V2 | null {
   return m ? missionPoint(world, f, m, u) : null;
 }
 
-
-/** Where a front's supply point was moved off a crossing (clearOfCrossing): which deck, to which bank, from where to where. */
-export interface SupplyMove { readonly deck: number; readonly bank: 'front' | 'home'; readonly from: V2; readonly to: V2 }
-const supplyMoves = new WeakMap<World, Map<string, SupplyMove>>();
 /**
  * 6.0: a supply point within SUPPLY_PLAN.keepClearM of a crossing's mouth moves out along the deck's axis (the road over
  * it) to keepClearM from that mouth: on its own bank when that is the home bank, or the place there is clearSafeM from
- * the enemy; else back over the river to the home bank. Which is kept in supplyMoved.
+ * the enemy; else back over the river to the home bank.
  */
-function clearOfCrossing(world: World, f: number, front: string, p: V2, home: V2): V2 {
-  let m = supplyMoves.get(world);
-  if (!m) supplyMoves.set(world, (m = new Map()));
-  const key = `${f}:${front}`;
+function clearOfCrossing(world: World, f: number, p: V2, home: V2): V2 {
   const c = mouthNear(world, p, SUPPLY_PLAN.keepClearM);
-  if (!c) {
-    m.delete(key);
-    return p;
-  }
+  if (!c) return p;
   const { b } = c;
   const alongOf = (q: V2): number => (q.x - b.x) * Math.cos(b.angle) + (q.z - b.z) * Math.sin(b.angle);
   const homeSide = alongOf(home) >= 0 ? 1 : -1;
@@ -326,12 +316,10 @@ function clearOfCrossing(world: World, f: number, front: string, p: V2, home: V2
     return { x: b.x + Math.cos(b.angle) * a, z: b.z + Math.sin(b.angle) * a };
   };
   const own = out(c.side);
-  const bank: 'front' | 'home' = c.side === homeSide || enemyDistance(world, f, own) < SUPPLY_PLAN.clearSafeM ? 'home' : 'front';
-  let to = bank === 'home' ? out(homeSide) : own;
+  let to = c.side === homeSide || enemyDistance(world, f, own) < SUPPLY_PLAN.clearSafeM ? out(homeSide) : own;
   // Onto the road there, when one passes near and that is still clear of the mouth.
   const onRoad = roadFile(world.terrain.def.roads, to, home, SUPPLY_PLAN.fileGapM, 0, 1, SUPPLY_PLAN.clearRoadSnapM)[0];
   if (onRoad && !mouthNear(world, onRoad, SUPPLY_PLAN.parkClearM)) to = onRoad;
-  m.set(key, { deck: c.deck, bank, from: { x: p.x, z: p.z }, to });
   return to;
 }
 

@@ -495,7 +495,7 @@ overlay). No truck is lost "by rule" on an interdicted link: fire does that.
 
 Files: `supplyState.ts` (unit states, surrender, retreat, the verdict on parties), `supplyView.ts` (the overlay's
 data), `SUPPLY_STATE` and `SUPPLY_ECON` tables; switches `SUPPLY_AB.surrender`, `.culmination`,
-`.retreat`, `.carriers`, `.leadDump`, `.economy` (all on).
+`.retreat`, `.carriers`, `.economy` (all on).
 
 **Step 3.** A unit is FULL / STRETCHED / CUT by the trace of its ground (open / interdicted / cut), held 10 s; CUT's
 penalties start 30 s later: fire interval x1.25 (mortar x1.5, howitzer x2; STRETCHED mortar x1.25, howitzer x1.5),

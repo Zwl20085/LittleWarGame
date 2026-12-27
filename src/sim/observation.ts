@@ -42,8 +42,6 @@ export function knowledgeOf(world: World, f: number, u: Unit): Knowledge {
   return { pos: s.pos, ageS, quality: 'remembered' };
 }
 
-/** Must somebody see the place an HQ fire mission is laid on when it is fired at? (The player's own barrage may go by the map.) */
-
 /**
  * May a gun of side `f` fire at `u` by itself? One look into the side's shared visibility (sim.updateVisibility: every own
  * unit's sight, the settlements' and the capital's watch), never a sight line of its own.
