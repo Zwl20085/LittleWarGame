@@ -178,9 +178,10 @@
 
 ## 6. 接入：一方的唯一入口
 
-入口是 `src/sim/groups/command6.ts`，每方每秒一次，分两段，在固定的 tick 上（`COMMAND_TICKS`、`commandPart`）：先“看与想”（`lookCommand`，下表 1 到 2），
-两个 tick（0.1 秒）之后“下令”（`orderCommand`，2b 到 7）。各方错开 5 个 tick。间隔是固定的 tick 数，不是“算完再说”，所以任何速度、任何机器上战局相同。
-两段之间只等着 `PlanMemory.written`（普通数据）。下令时按当时的群下达：已不存在的群、被玩家接管的群、目标已属于我方或盟友的行动，一律丢掉，不修补。
+入口是 `src/sim/groups/command6.ts`，每方每秒一次，分两段，在固定的 tick 上（`COMMAND_TICKS`、`commandPart`）：先“看”（`lookCommand`，下表 1 到 2），
+七个 tick（0.35 秒）之后“下令”（`orderCommand`，2b 到 7）。两段之间由参谋（`staff.ts`）在战场的副本上算兵力计划：游戏里在另一个线程，测试和实验室里就地算，
+两种方式战局相同；到下令时还没算完，战争等它（`commandWait`）。各方错开 5 个 tick。间隔是固定的 tick 数，不是“算完再说”，所以任何速度、任何机器上战局相同。
+两段之间传的都是普通数据。下令时按当时的群下达：已不存在的群、被玩家接管的群、目标已属于我方或盟友的行动，一律丢掉，不修补。
 玩家自己的命令不等“看”。顺序固定，后一步读前一步写下的结果：
 
 | 序 | 调用 | 做什么 | 文件 |
@@ -188,8 +189,8 @@
 | 1 | `thinkGroups` | 登记：谁在哪个战斗群（到达、损失、合并） | `battleGroups.ts` |
 | 1b | `thinkPlayerOrders` | 玩家的箭头与防线 → 群任务（`byPlayer`） | `playerOrders.ts` |
 | 2a | `thinkDirective` | 总部自己选总方针（学说决定），作为计划的输入 | `doctrineInput.ts` |
-| 2 | `thinkForce` | 兵力计划：先自己“看”（`lookSectors`：切线、敌情、威胁，不派兵），再定哪个群做哪个任务；只写下来，不告诉任何群 | `forcePlanInput.ts` / `forcePlan.ts` |
-| 2b | `orderForce` | （两个 tick 后）把写下的表交给登记册 | `forcePlanInput.ts` / `handOver.ts` |
+| 2 | `lookForce`、`askStaff` | 兵力计划，由参谋算（`judgeForce`）：先自己“看”（`lookSectors`：切线、敌情、威胁，不派兵），再定哪个群做哪个任务；只写下来，不告诉任何群 | `forcePlanInput.ts` / `forcePlan.ts` |
+| 2b | `takeStaff`、`takeForce`、`orderForce` | （七个 tick 后）取回计划，把写下的表交给登记册 | `staff.ts` / `forcePlanInput.ts` / `handOver.ts` |
 | 3 | `thinkGroupFires` | 炮兵群：打什么，突击前的火力准备（支援哪一处由兵力计划按事实分配：`gunsDeal.ts`） | `groupFires.ts` |
 | 4 | `stepGroups` | 每个群：任务 → 每个成员的 `UnitTask`（写在 `Unit.order6`），状态与原因向上 | `groupExec.ts` |
 | 5 | `thinkCommanders` | 指挥官：谁带哪个群，站在哪里，补缺 | `groupCommanders.ts` |

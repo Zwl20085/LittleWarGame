@@ -42,6 +42,9 @@ function bookOf(f: Faction): Book {
   return b;
 }
 
+/** The staff's copy of a side (staff.ts) reads these. */
+export const copyReports = (f: Faction, list: ReturnType<typeof infiltrationReports>): void => { bookOf(f).list = list as Report[]; };
+
 /** Current infiltration reports of faction `f` (read-only view for labs, tests and the UI layer). */
 export const infiltrationReports = (f: Faction): readonly { id: number; pos: V2; value: number; ids: readonly number[]; crossed: boolean; noted: boolean; firstAt: number }[] => bookOf(f).list;
 

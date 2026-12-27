@@ -178,10 +178,22 @@ export const razedOf = (t: Terrain): ReadonlySet<number> => razedOn.get(t) ?? NO
  * picture's copy of the terrain; twice does nothing.
  */
 export function razeBuilding(t: Terrain, k: number): void {
+  if (!markRazed(t, k)) return;
+  openCells(t, k);
+  maskRazed(t, k);
+}
+
+/** False: it is rubble already. */
+function markRazed(t: Terrain, k: number): boolean {
   let razed = razedOn.get(t);
   if (!razed) razedOn.set(t, (razed = new Set()));
-  if (razed.has(k)) return;
+  if (razed.has(k)) return false;
   razed.add(k);
+  return true;
+}
+
+function openCells(t: Terrain, k: number): void {
+  const razed = razedOf(t);
   const b = t.buildings[k];
   const r = Math.hypot(b.w, b.d) / 2;
   const others = buildingsNear(t, b, r).filter((o) => o !== k && !razed.has(o));
@@ -211,8 +223,29 @@ export function razeBuilding(t: Terrain, k: number): void {
       if (t.ground[g] === Ground.Open && contains(b, i * t.cell, j * t.cell, t.cell / 2)) t.ground[g] = Ground.Town;
     }
   }
+}
+
+/** The wall mask (when there is one) round building `k`, from the raster as it is. */
+function maskRazed(t: Terrain, k: number): void {
+  const b = t.buildings[k];
+  const r = Math.hypot(b.w, b.d) / 2;
+  const c = t.bcell;
   const mask = wallMaskCache.get(t);
   if (mask) maskWalls(t, mask, Math.floor((b.x - r - WALL_MASK_M) / c), Math.floor((b.z - r - WALL_MASK_M) / c), Math.ceil((b.x + r + WALL_MASK_M) / c), Math.ceil((b.z + r + WALL_MASK_M) / c));
+}
+
+/** The buildings that have fallen in this war, in the order they fell. */
+export const collapsedList = (world: World): readonly number[] => [...(ledgers.get(world)?.collapsed ?? [])];
+
+/** The staff's copy of a war (staff.ts) is told of `fallen`. `ownGround`: its terrain is its own; else its cells are those of the war and are open already. */
+export function copyCollapsed(world: World, fallen: readonly number[], ownGround: boolean): void {
+  const t = world.terrain;
+  const news = fallen.filter((k) => markRazed(t, k));
+  for (const k of news) {
+    ledger(world).collapsed.add(k);
+    if (ownGround) openCells(t, k);
+  }
+  for (const k of news) maskRazed(t, k);
 }
 
 /**
