@@ -2,7 +2,7 @@
 // the state that matters (units, positions, hp, morale, ammo, economy, objectives, RNG seeds)
 // every minute. A perf change must leave every line identical.
 //
-//   SIZE=large npx tsx scripts/simhash.ts [seconds=1800] [seed=7]
+//   SIZE=large INFO=fog FACTIONS=2 npx tsx scripts/simhash.ts [seconds=1800] [seed=7]
 import { readFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
 import { packRounds } from '../src/sim/rounds';
@@ -13,7 +13,9 @@ const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFile
 const secs = Number(process.argv[2] ?? 1800);
 const seed = Number(process.argv[3] ?? 7);
 const mapSize = process.env.SIZE === 'large' ? 'large' : 'medium';
-const m = createMatch(data, { mapId: 'generated', mapSize, factions: 4, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate: true });
+const infoMode = process.env.INFO === 'fog' ? 'fog' : 'open';
+const factions = Number(process.env.FACTIONS ?? 4) as 2 | 3 | 4;
+const m = createMatch(data, { mapId: 'generated', mapSize, factions, infoMode, seed, difficulty: 'normal', playerSlot: 0, spectate: true });
 const w = m.world;
 const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);

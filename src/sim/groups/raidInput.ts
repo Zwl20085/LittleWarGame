@@ -216,6 +216,75 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
 
 interface RaidGround { tick: number; key: string; fd: SupplyField; deny: Uint8Array; price: Float32Array; rifles: V2[]; rocketM: number; /** By group: all ways from where it stands. */ floods: Map<number, TruckFlood> }
 const grounds = new WeakMap<Faction, Map<string, RaidGround>>();
+/** What the ground is for a raiding group of any worth: read once a tick, and by each group against its own strength. */
+interface RaidBodies {
+  tick: number;
+  fd: SupplyField;
+  /** By cell: within reach of a known anti-tank gun; the worth of the strongest known body that holds it (-1: none). */
+  guns: Uint8Array;
+  body: Float64Array;
+  price: Float32Array;
+  rifles: V2[];
+  rocketM: number;
+}
+const bodies = new WeakMap<Faction, RaidBodies>();
+/** The cells of a disc of `m` metres round one, as steps in x and z, none farther than `n` cells either way (kept: there are only a few radii). */
+const discs = new Map<string, Int32Array>();
+function discOf(cell: number, m: number, n: number): Int32Array {
+  const key = `${cell}:${m}:${n}`;
+  let d = discs.get(key);
+  if (!d) {
+    const out: number[] = [];
+    for (let z = -n; z <= n; z++) for (let x = -n; x <= n; x++) if (Math.hypot(x, z) * cell <= m) out.push(x, z);
+    discs.set(key, (d = Int32Array.from(out)));
+  }
+  return d;
+}
+function raidBodies(world: World, f: Faction, fd: SupplyField): RaidBodies {
+  const old = bodies.get(f);
+  if (old && old.tick === world.tick && old.fd === fd) return old;
+  const g = fd.grid;
+  const guns = new Uint8Array(g.nx * g.nz);
+  const body = new Float64Array(g.nx * g.nz).fill(-1);
+  const price = new Float32Array(g.nx * g.nz).fill(1);
+  const rifles: V2[] = [];
+  const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
+  const foes = Object.entries(known);
+  const xs = Float64Array.from(foes, ([, p]) => p.x);
+  const zs = Float64Array.from(foes, ([, p]) => p.z);
+  const vs = Float64Array.from(foes, ([, p]) => p.v);
+  const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
+  const each = (cx: number, cz: number, m: number, n: number, set: (k: number) => void): void => {
+    const d = discOf(g.cell, m, n);
+    for (let i = 0; i < d.length; i += 2) {
+      const x = cx + d[i];
+      const z = cz + d[i + 1];
+      if (x >= 0 && z >= 0 && x < g.nx && z < g.nz) set(z * g.nx + x);
+    }
+  };
+  for (const [id, p] of foes) {
+    const e = world.units.get(Number(id));
+    const killsM = e && !isTank(e) && hasAntiTank(e) ? e.primary?.range ?? 0 : 0;
+    const n = Math.ceil(Math.max(RAID.passM, killsM) / g.cell);
+    let v = 0;
+    for (let i = 0; i < xs.length; i++) {
+      const dx = p.x - xs[i];
+      const dz = p.z - zs[i];
+      if (Math.sqrt(dx * dx + dz * dz) <= RAID.passM) v += vs[i];
+    }
+    const c = cellOf(g, p);
+    const [cx, cz] = [c % g.nx, Math.floor(c / g.nx)];
+    each(cx, cz, RAID.passM, n, (k) => { if (v > body[k]) body[k] = v; });
+    each(cx, cz, killsM, n, (k) => { guns[k] = 1; });
+    if (e && ROCKET.types.includes(e.def.id)) {
+      rifles.push(p);
+      each(cx, cz, rocketM, n, (k) => { price[k] = SUPPLY_NET.fireCost; });
+    }
+  }
+  const out: RaidBodies = { tick: world.tick, fd, guns, body, price, rifles, rocketM };
+  bodies.set(f, out);
+  return out;
+}
 /**
  * THE GROUND AS A RAIDING GROUP OF WORTH `power` READS IT: shut (2) round a known body it could not beat, and within reach of every known anti-tank
  * gun; dear (1) round the rest, which it drives past. What a man is worth says nothing of what he does to a tank: in the trials 15 of 19 raiders
@@ -232,30 +301,9 @@ function raidGround(world: World, f: Faction, power: number): RaidGround | null 
   if (old) return old;
   const fd = supplyField(world, f.id);
   if (!fd) return null;
-  const g = fd.grid;
-  const deny = new Uint8Array(g.nx * g.nz);
-  const price = new Float32Array(g.nx * g.nz).fill(1);
-  const rifles: V2[] = [];
-  const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
-  const foes = Object.values(known);
-  const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
-  for (const [id, p] of Object.entries(known)) {
-    const e = world.units.get(Number(id));
-    const killsM = e && !isTank(e) && hasAntiTank(e) ? e.primary?.range ?? 0 : 0;
-    const rifle = !!e && ROCKET.types.includes(e.def.id);
-    if (rifle) rifles.push(p);
-    const n = Math.ceil(Math.max(RAID.passM, killsM) / g.cell);
-    let v = 0;
-    for (const q of foes) if (dist(p, q) <= RAID.passM) v += q.v;
-    const is = v * RAID.outweigh > power ? 2 : 1;
-    const c = cellOf(g, p);
-    const [cx, cz] = [c % g.nx, Math.floor(c / g.nx)];
-    for (let z = Math.max(0, cz - n); z <= Math.min(g.nz - 1, cz + n); z++) for (let x = Math.max(0, cx - n); x <= Math.min(g.nx - 1, cx + n); x++) {
-      const m = Math.hypot(x - cx, z - cz) * g.cell;
-      if (m <= RAID.passM || m <= killsM) deny[z * g.nx + x] = Math.max(deny[z * g.nx + x], m <= killsM ? 2 : is);
-      if (rifle && m <= rocketM) price[z * g.nx + x] = SUPPLY_NET.fireCost;
-    }
-  }
+  const { guns, body, price, rifles, rocketM } = raidBodies(world, f, fd);
+  const deny = new Uint8Array(guns.length);
+  for (let k = 0; k < deny.length; k++) deny[k] = guns[k] === 1 || body[k] * RAID.outweigh > power ? 2 : body[k] >= 0 ? 1 : 0;
   const out: RaidGround = { tick: world.tick, key, fd, deny, price, rifles, rocketM, floods: new Map() };
   all.set(key, out);
   return out;
