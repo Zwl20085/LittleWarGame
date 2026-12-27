@@ -1,3 +1,4 @@
+import { BODY_UNITS } from '../commandTable';
 import { fullValue, isCommander } from '../formulas';
 import { homeGrowM } from '../capitalSize';
 import { allyGround, sparedGround } from '../pactGround';
@@ -79,8 +80,6 @@ export const FORCE_IN = {
   ownerShare: 0.25,
   /** A place is defended by what is known to stand AT it: within this (m), the ground of a take task. Men passing by, or racing for it, do not defend it. */
   takeAtM: 150,
-  /** So many known enemy units near the capital are a body. */
-  homeBodyUnits: 4,
   /** The ground of the command post (m). Who stands AT the capital, his or ours, stands within this and its suburbs (`homeM`). */
   homeDepthM: 300,
   /** The price of an entry (see `price`). */
@@ -319,10 +318,10 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // counted as help, they kept the alarm from ringing)
     const comes = (g: BattleGroup): boolean => (g.kind === 'infantry' || g.kind === 'armour') && !g.task?.byPlayer;
     const near = groups.filter((g) => dist(g.centre, hqAt) <= FORCE_IN.homeDepthM || (comes(g) && (dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent'))));
-    const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), FORCE_IN.homeBodyUnits);
+    const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), BODY_UNITS);
     let there = 0; // (what stands in the circle of the command post, able to fight)
     for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !isCommander(u.def) && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += fullValue(u.def);
-    m.homeBody = raceAlarm(was, now, lost(near), homeFew(now, there, FORCE_IN.homeBodyUnits));
+    m.homeBody = raceAlarm(was, now, lost(near), homeFew(now, there, BODY_UNITS));
     homeNow = now;
     // (the reserve is placed for it when it is the reserve that wins this race: without it he would be there first)
     homeComing = lost(near.filter((g) => m.given[g.id] !== 'reserve' && m.given[g.id] !== 'hold:-1'));
@@ -331,7 +330,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const run = stretchRaces(world, f.id, m.raceBody ?? {}, {
     ids, areas, known, groups, given: m.given, worth: (g) => worthOf.get(g.id) ?? 0, arrive,
     meets: (p, cos, sin, i, off, wide, mps) => meets(p, cos, sin, off, lineSegs[i], areas[i], wide, mps), off: (p, i) => segM(lineSegs[i], p.x, p.z),
-    pace: (u) => Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo)), wayShare: FORCE_IN.wayShare, units: FORCE_IN.homeBodyUnits,
+    pace: (u) => Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo)), wayShare: FORCE_IN.wayShare, units: BODY_UNITS,
   });
   m.raceBody = run.body;
   // (whom the reserve sent goes with the race when his men run for another stretch, or the line was cut anew)
@@ -410,7 +409,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const open0 = keepEntered(m.entered ?? {}, events as readonly StretchEvent[], [], () => false, world.time);
   const onOpen = (p: V2): boolean => Object.values(open0).some((e) => onIt(p, e));
   const came = Object.values(led).filter((r) => r.p && r.in && (lies.get(r) ?? 0) < 0 && facesUs(r.p) && !onOpen(r.p)).map((r) => r.p!);
-  const opens = bodiesOn(came, ids.map((id, i) => ({ stretch: id, ...nowAt(i) })).filter((o, i) => !open0[o.stretch] && !abroad(i)), FORCE_IN.homeBodyUnits, onIt);
+  const opens = bodiesOn(came, ids.map((id, i) => ({ stretch: id, ...nowAt(i) })).filter((o, i) => !open0[o.stretch] && !abroad(i)), BODY_UNITS, onIt);
   m.entered = keepEntered(open0, [], opens, (e) => standsOn(e).n === 0 && mans.some((g) => onIt(g.centre, e, FORCE.fallbackM) /* (on it, or before it: it is behind us) */), world.time);
   // (a stretch is ATTACKED while he stands on ground that is open, as far as the line is held there now)
   const openNow = Object.values(m.entered);
@@ -555,7 +554,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (o.owner >= 0) return [o, o.owner !== f.id && world.isHostile(f.id, o.owner) && !spared(o.owner, k)];
     let n = 0;
     for (let i = 0; i < placedV.length; i++) if (placedWithin(i, o.pos, FORCE_IN.takeAtM)) n++;
-    return [o, n >= FORCE_IN.homeBodyUnits];
+    return [o, n >= BODY_UNITS];
   }));
   const hisPlace = (o: Objective): boolean => his.get(o)!;
   // (AN OBJECTIVE ONCE BEGUN stays one until the place is somebody's who is not his: a place nobody owns is not reached because one man fewer of his is
@@ -665,7 +664,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       if (b === null || b <= 0 || b > FORCE_IN.entryM) continue;
       n++; v += r.v; x += r.p!.x * r.v; z += r.p!.z * r.v;
     }
-    if (n < FORCE_IN.homeBodyUnits) return;
+    if (n < BODY_UNITS) return;
     const ground = { x: x / v, z: z / v };
     const c = toOn(ground, areas[i]);
     // (IT SERVES A PLACE: he stands on our way to one we want, or beside it, and is worth the more the more of that way's price he is. A body
@@ -738,7 +737,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (allyGround(world, f.id, cur.axis[cur.axis.length - 1]) || (!byHand && m.op!.phase === 'assault' && sparedGround(world, f.id, cur.axis[cur.axis.length - 1]))) gone.push(cur.id);
     else if (m.op!.phase === 'assault') {
       // (THE BODY IS GONE, destroyed or out, when fewer than a body of men are known inside)
-      if (inside.length < FORCE_IN.homeBodyUnits) gone.push(cur.id);
+      if (inside.length < BODY_UNITS) gone.push(cur.id);
       else offered.push(cur); // (one that ends at this look is not on the table at it: it was begun again on what had been known at its first choice)
     } else if (inside.length > 0) {
       // (THE CLEARING FORCE GOES WHERE HE IS: it stays at a place while a known body stands on that ground, then goes to the one nearest to it)
@@ -772,7 +771,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const shapes = pincerShapes(
       sectors.map((x, i) => ({ id: ids[i], area: areas[i], facing: x.facing, usable: stretches[i].threat < 2 && !abroad(i) })), seen, isHeld,
       world.objectives.filter((o) => hisPlace(o)).map((o) => ({ pos: o.pos, r: o.radius })),
-      { groupWorth: meanGroup, bodyUnits: FORCE_IN.homeBodyUnits, depthM: FORCE.attackDepthM, besideM: FORCE.besideM, mps: effortMps, wayShare: FORCE_IN.wayShare }, onMap,
+      { groupWorth: meanGroup, bodyUnits: BODY_UNITS, depthM: FORCE.attackDepthM, besideM: FORCE.besideM, mps: effortMps, wayShare: FORCE_IN.wayShare }, onMap,
     ).filter((x) => !allyGround(world, f.id, x.junction) && (byHand || !sparedGround(world, f.id, x.junction)));
     const pincers = shapes.map((x): OpOption => {
       const o: OpOption = {
@@ -995,8 +994,6 @@ export function takeForce(world: World, f: Faction, j: Judgement): void {
     // the old high command, so the plan's outputs are written into them and every reader reads as before.
     f.command.finishTarget = m.out.finishTarget ?? -1;
     f.command.homeThreat.alert = m.out.homeAlert;
-    // (the capital's line, its mines and the command card read these: under threat, and from where)
-    f.command.homeThreat.active = m.out.homeAlert;
     f.command.homeThreat.enemy = m.out.homeEnemy;
     if (m.out.homeAlert) f.command.homeThreat.bearing = homeBearing(world.hqPos(f.id), m.homeBody ?? {}) ?? f.command.homeThreat.bearing;
   }

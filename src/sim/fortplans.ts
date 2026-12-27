@@ -270,7 +270,7 @@ function planCapitalLine(world: World, f: Faction): void {
 function layoutCapital(world: World, f: Faction): Plan {
   const hq = world.hqPos(f.id);
   const ht = f.command.homeThreat;
-  const toward = ht.active ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
+  const toward = ht.alert ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
   const want = world.data.rules.command.capital_line_works;
   const nT = Math.max(0, Math.round(want.trench ?? 0));
   const nP = Math.max(0, Math.round(want.pillbox ?? 0));

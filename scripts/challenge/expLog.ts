@@ -69,7 +69,7 @@ export function createExpCollector(w: World): ExpCollector {
         if (!cur || t - cur[1] > LOST_SIGHT_S) m.set(id, [t, t]);
         else cur[1] = t;
       }
-      const on = w.factions[d].command.homeThreat.active;
+      const on = w.factions[d].command.homeThreat.alert;
       const iv = alarmOn[d];
       if (on) { if (iv.length && iv[iv.length - 1][1] === t - 1) iv[iv.length - 1][1] = t; else iv.push([t, t]); }
       homeSeries[d].push({ t, v: near[d][d] });

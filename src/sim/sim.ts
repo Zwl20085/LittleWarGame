@@ -33,6 +33,7 @@ import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
 import { minefieldSecond } from './minefields';
 import { beltSecond } from './beltWorks';
+import { capitalOutput, capitalSecond } from './capitalState';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
 import { syncTrenchNav } from './navWorks';
@@ -268,6 +269,7 @@ export function updateVisibility(world: World): void {
 function economySecond(match: Match): void {
   const world = match.world;
   const rules = world.data.rules;
+  capitalSecond(world, (fi, p) => inSupply(match, fi, p));
   for (const f of world.factions) {
     if (!f.alive) continue;
     const terr = rules.territory;
@@ -289,12 +291,7 @@ function economySecond(match: Match): void {
       p *= splitMul(f.alloc[0], def[0]);
       m *= splitMul(f.alloc[1], def[1]);
       bonus = { p, m };
-      cityShare = terr.capital_income_share;
-      // Late-war encirclement starvation: after 15 min, a pocketed capital holding zero towns/cities
-      // outside its perimeter suffers reduced base capital output (0.65×) so sieges can conclude.
-      if (world.time >= 900 && !world.objectives.some((o) => o.owner === f.id && !o.contested && (o.kind === 'town' || o.kind === 'city'))) {
-        cityShare *= 0.65;
-      }
+      cityShare = terr.capital_income_share * capitalOutput(world, f); // (cut off: a part of it)
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));

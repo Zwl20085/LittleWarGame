@@ -300,7 +300,7 @@ describe('sim.inSupply and the capital cut-off are cases of the trace', () => {
     expect(linkedAt(world, 0, placeById(world, 'mid')!.pos)).toBe(false);
     expect(linkedAt(world, 0, placeById(world, 'west')!.pos)).toBe(true);
     const connected = (f: number, p: V2): boolean => linkedAt(world, f, p);
-    const rules = { on: true, share: 0.4, radius_m: 600 };
+    const rules = { on: true, share: 0.4, income_share: 1, radius_m: 600 };
     expect(capitalCutOff(world, 0, connected, rules)).toBe(false);
     // the enemy stands astride the road 500 m out and round the capital
     ring(world, 1, { x: 60, z: 800 }, 420, 60);

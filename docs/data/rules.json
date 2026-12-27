@@ -126,8 +126,8 @@
   "logistics": {
     "comment": "2.2 supply rebuild (V22_SPEC §3). Stocks are cargo units (refilling 1.0 ammo costs a unit's supply_demand); values marked _k are per army_scale = 1 and multiplied by army_scale. Every owned capital / city / town holds a stock; logistics L (economy) fill them (towns lose part with distance from the capital, territory.depot_efficiency_*); convoys load from stocks; units near a stock draw from it at a gradual rate; a lost town loses its stock.",
     "ammo_cost_multiplier": 2.5,
-    "capital_cut_off": {"on": true, "share": 0.4, "radius_m": 600},
-    "capital_cut_off_comment": "5.1 tempo (Lead decision): an encircled capital refills its stock (logistics share and depot buildings) at `share` only, while every road / rail exit crossing the ring of radius_m round it lies off its owner's ground (the inSupply test), or every settlement 300-1800 m from it (encircle.ts band) is hostile-held. Off = the 2.2 rule (a capital always refills in full). The owner gets a note (log.capitalCutOff / log.capitalReconnected).",
+    "capital_cut_off": {"on": true, "share": 0.4, "income_share": 0.65, "radius_m": 600},
+    "capital_cut_off_comment": "5.1 tempo (Lead decision): an encircled capital refills its stock (logistics share and depot buildings) at `share` only and puts out `income_share` of its own P and M (6.2: that was a rule of its own, after 15 minutes without a town), while every road / rail exit crossing the ring of radius_m round it lies off its owner's ground (the inSupply test), or every settlement 300-1800 m from it (encircle.ts band) is hostile-held. Off = the 2.2 rule (a capital always refills in full). The owner gets a note (log.capitalCutOff / log.capitalReconnected).",
     "ammo_cost_comment": "The one endurance lever: every weapon's ammo_cost (weapons.csv) × 2.5. How long a load lasts: docs/BALANCE_SPEC.md 11.4.",
     "stock_cap_k": {"capital": 40, "city": 20, "town": 10},
     "stock_cap_comment": "2.2 wave 2: was 60 / 30 / 16 (stocks held 30+ minutes of consumption); a depot building (+14) now matters.",

@@ -5,7 +5,7 @@ import { navyOf, shipsOf } from '../sim/naval/ships';
 import { RAID } from '../sim/groups/raidInput';
 import { raidersOf } from '../sim/groups/raiders';
 import { SALVO, salvosOf } from '../sim/groups/salvoPlan';
-import { homeArrival, type HomeArrival } from '../sim/homeguard';
+import { homeArrival, type HomeArrival } from '../sim/capitalState';
 import type { OrderKind } from '../render/orderLines';
 import type { Directive, DirectiveKind, Faction } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
@@ -261,14 +261,14 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, f.salvoGroups, salvosOf(w, f.id).length, w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.active, eta, come?.units, airSig(w, f, this.ctx)]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, f.salvoGroups, salvosOf(w, f.id).length, w.map.sea ? [navyOf(f).auto, shipsOf(w, f.id).length] : 0, autoLeft, home?.alert, eta, come?.units, airSig(w, f, this.ctx)]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
     this.command.append(h('div', { class: 'hq-head' },
       h('span', { class: 'hq-title' }, t('hq.supreme')),
       h('span', { class: 'hq-sub' }, t('dir.title'))));
-    if (home?.active || come) {
+    if (home?.alert || come) {
       const at = come ? come.at : w.hqPos(this.ctx.playerId);
       this.command.append(h('button', { class: 'hq-row k-defend alert', title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(at.x, at.z) },
         h('span', { class: 'hq-kind' }, t('hq.home')), come ? h('span', { class: 'hq-obj' }, t('hq.arrival', { n: come.units, t: fmtTime(eta) })) : null));
