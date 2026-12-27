@@ -47,6 +47,8 @@ export const OPENING = {
   spotReachM: 160,
   /** A fixed work (pillbox, strongpoint) keeps starting units this far away (m). */
   workClearM: 24,
+  /** Nobody starts nearer to the half way to an enemy capital than this (m). */
+  halfWayM: 40,
   /** Off-road clearance of foot lattice points when the rules carry no muster block (m). */
   roadClearM: 35,
 } as const;
@@ -113,10 +115,21 @@ interface Ctx {
   readonly mids: { readonly body: string; readonly at: V2; readonly facing: number; readonly r: number; /** Its number on its way out. */ readonly nth: number }[];
 }
 
+/**
+ * On our side of the half way to every enemy capital. Where the capitals lie 950 m apart (the small hand-made maps), an army standing out from its
+ * own suburbs stood in the enemy's: with the four ring roads all four sides began the war besieged, their production stopped for 30 to 50 s.
+ */
+const ownHalf = (c: Ctx, p: V2): boolean => c.world.factions.every((o) => {
+  if (!c.world.isHostile(c.f.id, o.id)) return true;
+  const q = c.world.hqPos(o.id);
+  const apart = dist(c.hq, q);
+  return ((p.x - c.hq.x) * (q.x - c.hq.x) + (p.z - c.hq.z) * (q.z - c.hq.z)) / apart <= apart / 2 - OPENING.halfWayM;
+});
+
 /** Ground test for `u` at p: own nav passable, no house, connected to the exit; foot off roads and outside the town. */
 function standable(c: Ctx, u: Unit, p: V2, strict: boolean): boolean {
   const w = c.world;
-  if (!w.terrain.inBounds(p.x, p.z)) return false;
+  if (!w.terrain.inBounds(p.x, p.z) || !ownHalf(c, p)) return false;
   const nav = w.navFor(u);
   if (!nav.passableXZ(p.x, p.z) || w.terrain.buildingH(p.x, p.z) > 0 || !reachesExit(c, nav, p)) return false;
   if (!strict) return true;

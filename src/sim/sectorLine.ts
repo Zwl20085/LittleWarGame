@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import { SECTORS } from './sectorTable';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -57,7 +58,7 @@ export function placeMap(world: World): PlaceMap {
     const v = Math.hypot((i + 0.5) * cell - p.x, (j + 0.5) * cell - p.z) - head;
     if (v < d[k]) { d[k] = v; owner[k] = o; }
   };
-  for (const f of world.factions) if (f.alive) seed(world.hqPos(f.id), f.id, SECTORS.capitalReachM);
+  for (const f of world.factions) if (f.alive) seed(world.hqPos(f.id), f.id, SECTORS.capitalReachM + homeGrowM(world, f.id));
   for (const o of world.objectives) if (o.owner >= 0 && world.factions[o.owner]?.alive) seed(o.pos, o.owner, 0);
   const a = cell;
   const b = cell * Math.SQRT2;

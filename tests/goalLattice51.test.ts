@@ -51,7 +51,9 @@ describe('long route to a goal just past a river, the near bridge down (seed 11)
    * 6.0: the scene is found, not written down (the wider rivers moved 5.1's points into the water, and fords are
    * stretches of river now): a bridge is cut; from 150 m before its near end to dry ground just past the far bank,
    * some way along the river, for a truck (foot troops wade the next fordable stretch: no long way round). The scene is
-   * the first one where the route without the 5.1 fixes ends short of the goal.
+   * the first one where the route without the 5.1 fixes ends short of the goal and calls itself complete, and the last stretch from the
+   * own bank's node is open. Where it is not (a bank too steep for a truck: 2 of 3 such places on the map before the four ring roads, 1 of 2
+   * now) the route says that it is partial and the mover asks for the rest (routeTail.ts): never complete and short.
    */
   interface Scene { from: V2; goal: V2 }
   const route = (nav: ReturnType<typeof world.nav>, from: V2, goal: V2): V2 | null => {
@@ -77,7 +79,12 @@ describe('long route to a goal just past a river, the near bridge down (seed 11)
           const before = route(nav, from, goal);
           GOAL_BANK_AB.on = true;
           ROUTE_TAIL_AB.on = true;
-          if (before && dist(before, goal) > 30) return { from, goal };
+          if (before && dist(before, goal) > 30) {
+            const now = nav.pathByField(from, goal);
+            if (now.ok && !now.partial) {
+              return { from, goal };
+            }
+          }
           break;
         }
       }

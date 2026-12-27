@@ -1,3 +1,4 @@
+import { CAPITAL_CITY_R } from '../sim/capitalRoads';
 import { capitalSquare } from '../sim/capitalTown';
 import type { Building, Terrain } from '../sim/terrain';
 
@@ -34,8 +35,13 @@ export interface TownGrid {
 }
 
 const STREET = 12;
-/** `cell` of a town without a street grid: no street line falls within its reach. The terrain shader knows a capital by it (terrainMaterial.ts). */
+/**
+ * `cell` of a town without a street grid: no street line falls within its reach. The terrain shader knows a capital by it
+ * (terrainMaterial.ts), and by what it is more than this how deep the suburbs round the city are (m).
+ */
 export const CAPITAL_CELL = 4096;
+/** The roads of a capital are paved and lit this far from its middle (m; terrainMaterial.ts: 110 m into the suburbs). */
+export const CAPITAL_PAVED_M = CAPITAL_CITY_R + 110;
 const HALF_PI = Math.PI / 2;
 /** Square radius (m): the crossing plus a ring of paving. */
 const SQUARE_R = 13;
@@ -95,7 +101,7 @@ export function townGrids(t: Terrain): TownGrid[] {
     if (kind === 'capital') {
       const segs: number[] = [];
       for (const l of t.def.roads) for (let i = 1; i < l.length; i++) if (segDist([l[i - 1].x, l[i - 1].z, l[i].x, l[i].z], 0, town.x, town.z) < town.r) segs.push(l[i - 1].x, l[i - 1].z, l[i].x, l[i].z);
-      out.push({ x: town.x, z: town.z, ang: 0, half: town.r, cell: CAPITAL_CELL, block: CAPITAL_CELL, street: STREET, reach: town.r * 0.97, kind, streets: new Float32Array(0), square: capitalSquare(t.def, town), avenues: new Float32Array(segs), buildings: bs });
+      out.push({ x: town.x, z: town.z, ang: 0, half: town.r, cell: CAPITAL_CELL + Math.max(0, town.r * 0.97 - CAPITAL_CITY_R), block: CAPITAL_CELL, street: STREET, reach: town.r * 0.97, kind, streets: new Float32Array(0), square: capitalSquare(t.def, town), avenues: new Float32Array(segs), buildings: bs });
       continue;
     }
     const terraced = bs.filter((b) => b.kind === 'house' || b.kind === 'block' || b.kind === 'factory');

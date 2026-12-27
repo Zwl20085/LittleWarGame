@@ -452,21 +452,7 @@ garrisons to the minimum (finisher, duel) sends no more than the minimum (`comma
 - **The reserve takes the rest, steadily (`HQ_OPS.restHoldS`, ships 0 = off: no new anti-churn rules, ARCHITECTURE_6.md).** Whether a reserve takes the rest of its front's
   free force is decided anew only after that long: it follows the fronts' leave to attack, which changes with
   every operation, and 39 squads joined and 39 left the reserves per 40 s of the war, each with a new place.
-- (Replaced: the HQ now cuts one or two battle groups out of the line, `groups/pincer.ts`, ARCHITECTURE_6 3.2. What follows is the first version, kept as history.)
-- **The grand envelopment (`envelop.ts`, table `ENVELOP`, first version; off with `BOLD.on` off).** Its own operation
-  class (`AxisOp.kind 'envelop'`), tried before the pincer when the side is `atTotal` 1.8 x its strongest enemy: two
-  entries `minApartM` 700 to `maxApartM` 6,000 m apart on one line, a junction behind the stretch between them
-  (snapped to an enemy place deep enough), each arm `armShare` 0.4 of the free force, contracted leg by leg
-  (tail -> break-in -> junction), both fed. Phases forming, breakthrough, run, junction, sealed, reduction, stand-down
-  (`op.phase`; notes `log.envelop*`, zh and en). At the seal `trappedIn` counts the known enemy in the ring; ring posts
-  and an outer guard stand as shoulder parties; the arms turn inward. One arm lost: the other goes on as a single
-  effort. The threat ladder recalls it only for a threat of `recallMinShare` 0.5 outside the ring
-  (`envelopRecalled`). The defender sees two CONVERGING heads as one pincer up to `DEFENCE.pincerWideApartM` 6,000 m
-  apart. **Measured (lab group `envelop`, single seeds, and 8 seeds at 2 : 1):** it seals (215 s at 3 : 1 on the
-  small map, 370 s at 2.5 : 1 on the wide one) but the ring is nearly EMPTY (0 - 7 trapped; target 40+): the defender
-  goes back or is destroyed frontally first. At 2 : 1 it takes more places (3.9 against 3.1) for fewer losses (4.0
-  against 6.3) and goes less deep (323 against 407 m at 180 s). **Not built:** echelons of its own, asymmetric
-  forms, supply points on the way, the picture for the player (the notes and the fields are there, nothing is drawn).
+- (The grand envelopment, `ENVELOP`, was removed: the HQ now cuts one or two battle groups out of the line, `groups/pincer.ts`, ARCHITECTURE_6 3.2.)
 - **Compatibility review of 49bad4a (fixed, `tests/review60`).** The plan-time contract prices each class on its own
   grid and speed: each vehicle type, men who wade, men and crews who do not, a towed gun on the truck's grid at the
   towed speed (by hand where no truck has a way or the trip is too short to limber); a route that stops short of the

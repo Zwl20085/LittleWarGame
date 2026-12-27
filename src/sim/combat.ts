@@ -1,3 +1,4 @@
+import { homeGrowM } from './capitalSize';
 import { housedIn, SHELTER } from './shelter';
 import type { WeaponDef } from '../data/types';
 import { arcClear, solveArc } from './ballistics';
@@ -212,13 +213,13 @@ export const ARTY = {
   /** … and a battery under lowAmmo of its load needs lowAmmoExtra more. */
   lowAmmo: 0.5,
   lowAmmoExtra: 0.1,
-  /** Every target within this of its capital is worth a shell (capital storms). */
+  /** Every target within this of its capital (a city without suburbs: capitalSize.ts) is worth a shell (capital storms). */
   capitalR: 450,
 } as const;
 
 /** Target within ARTY.capitalR of its own faction's capital HQ. */
 function nearCapital(world: World, t: Unit): boolean {
-  return dist(t.pos, world.hqPos(t.owner)) < ARTY.capitalR;
+  return dist(t.pos, world.hqPos(t.owner)) < ARTY.capitalR + homeGrowM(world, t.owner);
 }
 
 export function shellWorth(suit: number, housed: boolean, cluster: number): number {

@@ -128,13 +128,16 @@ describe('pathing: terrain islands (seed 11 map)', () => {
     mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true,
   });
   const world = match.world;
+  const ISLAND: V2 = { x: 496, z: 1944 };
 
   it('closes a one-cell island joined only across a corner (supply trucks jammed in it)', () => {
+    // (6.0: another such cell of the map; at the soak's own, 608, 2104, the ground is open since the capitals got four ring roads)
     const nav = world.nav(true, 22);
-    expect(nav.regionAt({ x: 608, z: 2104 })).toBe(0);
-    expect(nav.walkableXZ(608, 2104)).toBe(false);
+    expect(world.terrain.slopeAt(ISLAND.x, ISLAND.z)).toBeLessThan(22);
+    expect(nav.regionAt(ISLAND)).toBe(0);
+    expect(nav.walkableXZ(ISLAND.x, ISLAND.z)).toBe(false);
     // Its neighbour on the main ground stays open.
-    expect(nav.regionAt({ x: 600, z: 2112 })).toBeGreaterThan(0);
+    expect([[-8, -8], [-8, 8], [8, -8], [8, 8]].some(([x, z]) => nav.regionAt({ x: ISLAND.x + x, z: ISLAND.z + z }) > 0)).toBe(true);
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
@@ -148,7 +151,7 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('gets a truck standing in the closed cell back onto open ground', () => {
-    const u = world.spawnUnit(0, 'supply_truck', { x: 610, z: 2102 });
+    const u = world.spawnUnit(0, 'supply_truck', { x: ISLAND.x + 2, z: ISLAND.z - 2 });
     moveTo(world, u, { x: 441, z: 1476 }, true);
     const start = { ...u.pos };
     for (let i = 0; i < 40 * world.tickHz; i++) {

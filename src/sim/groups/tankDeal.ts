@@ -68,8 +68,8 @@ function oddsAt(world: World, f: number, c: V2): boolean {
 }
 
 const isGun = (o: Unit): boolean => o.def.id === 'at_gun';
-/** Free to go for another group: at its post (not on a march, an assault or a retreat), nothing to fire at (`had`: it is on its way already), and not under the player's order. */
-const spare = (g: BattleGroup, o: Unit, had: boolean): boolean => !g.task?.byPlayer && !o.manual && (had || o.targetId === null) && !!o.order6 && (o.order6.purpose === 'standBy' || o.order6.purpose === 'hold' || o.order6.purpose === 'denyArmour');
+/** Free to go for another group (the raiders never are): at its post (not on a march, an assault or a retreat), nothing to fire at (`had`: it is on its way already), and not under the player's order. */
+const spare = (g: BattleGroup, o: Unit, had: boolean): boolean => g.kind !== 'raiders' && !g.task?.byPlayer && (had || o.targetId === null) && !!o.order6 && (o.order6.purpose === 'standBy' || o.order6.purpose === 'hold' || o.order6.purpose === 'denyArmour');
 
 /** The order tick of a side: after the groups have given their tasks (command6.orderCommand). */
 export function dealTanks(world: World, f: number, groups: readonly BattleGroup[]): void {
@@ -128,7 +128,7 @@ function sendGuns(world: World, groups: readonly BattleGroup[], open: readonly {
   const pairs: { o: Unit; r: (typeof open)[number]; s: number; had: boolean }[] = [];
   for (const g of groups) for (const id of g.members) {
     const o = world.unitAlive(id);
-    if (!fit(o) || busy.has(id) || o.order6?.purpose === 'withdraw' || (!isGun(o) && !(armoured(o) && o.def.role === 'combat'))) continue;
+    if (!fit(o) || o.manual || busy.has(id) || o.order6?.purpose === 'withdraw' || (!isGun(o) && !(armoured(o) && o.def.role === 'combat'))) continue;
     for (const r of open) {
       const way = Math.max(0, dist(o.pos, r.t.pos) - o.primary!.range);
       const own = isGun(o) && r.of.includes(g);

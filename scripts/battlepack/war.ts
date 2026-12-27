@@ -5,6 +5,7 @@ import { targetArmy } from '../../src/sim/groups/groupProduction';
 import { createMatch, step } from '../../src/sim/sim';
 import { unitValue } from '../../src/sim/strength';
 import type { MatchConfig, Unit } from '../../src/sim/types';
+import { watchCommand } from './watch';
 import { WarRecorder, worldHash } from '../lab/record/recorder';
 
 /**
@@ -32,6 +33,8 @@ export function playWar(data: GameData, job: Job, clock: () => number, progress:
   const w = match.world;
   const created = clock() - t0;
   const rec = new WarRecorder(w, job.untilS, 60);
+  const watch = watchCommand(w);
+  const attacks: { side: number; id: number; kind: string; at: number; ours?: number; enemy: number[]; ends?: number; why?: string }[] = [];
   const rows: unknown[][] = w.factions.map(() => []);
   const events: [number, string][] = [];
   const perMinute: Record<string, number>[] = [];
@@ -57,9 +60,11 @@ export function playWar(data: GameData, job: Job, clock: () => number, progress:
       const k = ops[f.id];
       const id = m?.op?.option.id ?? -1;
       const since = m?.op?.since ?? -1;
-      if (id !== k.id || since !== k.since) { if (id >= 0) say(`${f.roman} attack #${id} begun, ${m!.op!.option.kind}`); k.id = id; k.since = since; }
-      for (const x of m?.ended ?? []) if (x.at > k.ended) { k.ended = x.at; say(`${f.roman} attack #${x.id} ended: ${x.reason}, after ${r(x.age)} s`); }
-      for (const x of m?.counterLog ?? []) if (x.at > (countered[f.id] ?? -1)) { countered[f.id] = x.at; say(`${f.roman} ground entered at stretch ${x.stretch}: his ${r(x.enemy)}, ours ${r(x.ours)}, ${x.struck ? 'struck' : 'not struck'} ${x.why}`); }
+      if (id !== k.id || since !== k.since) { if (id >= 0) { const o = m!.op!.option; attacks.push({ side: f.id, id, kind: o.kind, at: since, enemy: [o.enemy, ...(o.enemy2 !== undefined ? [o.enemy2] : [])].map(r) }); say(`${f.roman} attack #${id} begun, ${o.kind}`); } k.id = id; k.since = since; }
+      const on = [...attacks].reverse().find((a) => a.side === f.id);
+      if (on && on.ours === undefined && m?.op?.force !== undefined && on.at === m.op.since) on.ours = r(m.op.force);
+      for (const x of m?.ended ?? []) if (x.at > k.ended) { k.ended = x.at; const a = [...attacks].reverse().find((y) => y.side === f.id && y.id === x.id && y.ends === undefined); if (a) { a.ends = r1(x.at); a.why = x.reason; } say(`${f.roman} attack #${x.id} ended: ${x.reason}, after ${r(x.age)} s`); }
+      for (const x of m?.counterLog ?? []) if (x.at > (countered[f.id] ?? -1)) { countered[f.id] = x.at; say(`${f.roman} ground entered at stretch ${x.stretch}: his ${r(x.enemy)}, ours ${r(x.ours)}, ${x.struck ? 'struck' : `not struck (fails in ${r(x.failsIn ?? 0)} s, ${r(x.pool ?? 0)} could be sent)`} ${x.why}`); }
     }
     const p = w.pacts?.pact;
     const now = p ? `${p.members.map(name).join('+')} against ${name(p.against)}${p.notice ? ' (notice)' : ''}` : '';
@@ -124,6 +129,7 @@ export function playWar(data: GameData, job: Job, clock: () => number, progress:
       if (s === last) continue;
       last = s;
       lookEvents();
+      watch.second();
       if (s % EVERY_S === 0) sample();
       if (s > 0 && s % 60 === 0) { perMinute.push({ minute: s / 60, units: w.aliveUnits.length, works: w.forts.length, ...times(minute) }); minute = []; }
       if (s % 30 === 0) progress(s);
@@ -133,6 +139,6 @@ export function playWar(data: GameData, job: Job, clock: () => number, progress:
   const total = times(all);
   return {
     id: job.id, config: job.config, untilS: job.untilS, endS: r(w.time), winners: w.result ? w.result.winners.map(name) : null, error, hash: worldHash(w),
-    createdMs: r(created), wallS: r(wall), speed: r1(w.time / Math.max(0.001, wall)), tickMs: total, perMinute, events, rows, record: error ? null : rec.result(Number(job.config.seed ?? 7)),
+    createdMs: r(created), wallS: r(wall), speed: r1(w.time / Math.max(0.001, wall)), tickMs: total, perMinute, events, rows, attacks, command: watch.result(), record: error ? null : rec.result(Number(job.config.seed ?? 7)),
   };
 }

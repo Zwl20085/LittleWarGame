@@ -12,13 +12,10 @@ import type { World } from './world';
  * |---|---|
  * | production mix / caps | cityai.thinkCity, sim.makeFaction |
  * | investment appetite | econai.thinkInvestment |
- * | occupation detachments | command.assignOccupations |
- * | directive (defend / fortify / contract thresholds, the doctrine offensive) | directive.chooseDirective → doctrineai.ts |
+ * | directive (defend / fortify / contract thresholds, the doctrine offensive) | directive.directiveChoice → doctrineai.ts |
  * | damaged units leave the line | behavior.needsRetreat |
- * | raid cadence and targets | econwar.planEconRaids, operations.planOperations |
- * | troops per front (density) | frontTiers.scaleFronts |
- * | compliance temperament | compliance.complianceOf |
- * | main-effort reinforcement share, armour on the main front | cityai.balanceReserves, armour.armourFront |
+ * | raid targets, how many raiding groups | groups/raidInput.ts |
+ * | what the main effort gets more of, the ratio it wants | groups/doctrineInput.planStyle |
  *
  * The player's faction carries a doctrine too (Quick Battle draws one for every slot so a 4-FFA
  * spectate shows all four; the music uses it) but is never steered by it.

@@ -2,7 +2,7 @@ import { dist, type V2 } from '../vec';
 import type { Area } from './contracts';
 
 /**
- * 6.0 THE PINCER: a part of his line is cut out and destroyed (docs/V6_DESIGN.md 3.5). Pure: places and worths in, shapes out.
+ * 6.0 THE PINCER: a part of his line is cut out and destroyed (docs/ARCHITECTURE_6.md 3.2). Pure: places and worths in, shapes out.
  *
  *   the body    who is known to stand before a run of our stretches, from one battle group on to two, one attack's depth from his first men on: a
  *               battle group's worth at least, or a body of men in a place of his. Not whoever stands behind it in depth.

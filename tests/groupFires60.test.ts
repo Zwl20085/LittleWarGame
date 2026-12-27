@@ -256,6 +256,11 @@ describe('a gun stands where it has work', () => {
   });
   it('on flat ground it takes the nearest place, and leaves it when enemy ground comes near', () => {
     open();
+    // Flat it is: whether a fold is a height a gun crew sees from hangs on the country 1 km round it.
+    const h = w.terrain.heights;
+    const was = h.slice();
+    onTestFinished(() => { h.set(was); });
+    h.fill(w.terrain.heightAt(f.c.x, f.c.z));
     const s = group('infantry', [put('infantry', 0)], task('hold', strip(0, 40)));
     const { us, g } = guns(s, -150);
     g.task = task('support', { a: at(f, -150, -150), b: at(f, -150, 150), depthM: 40 }, { supports: s.id });

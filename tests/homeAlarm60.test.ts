@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
-import { groupsOf, thinkGroups } from '../src/sim/groups/battleGroups';
+import { FORCE } from '../src/sim/groups/forcePlan';
+import { groupsOf, regroup, setTask, thinkGroups } from '../src/sim/groups/battleGroups';
 import { thinkForce } from './helpers/command';
 import { dist, type V2 } from '../src/sim/vec';
 import type { MatchConfig, Unit } from '../src/sim/types';
@@ -50,9 +51,9 @@ describe('a force that can be at the capital before help', () => {
       expect(f.command.homeThreat.bearing).toBeCloseTo(-Math.PI / 2, 0);
       expect(n).toBeGreaterThan(1); // (others come home besides the group at the post)
       expect(n).toBeLessThan(all / 2);
-      // (enough: what comes home weighs what comes on, to within one squad)
+      // (enough: what comes home weighs what comes on, to within the slack of a row, half a mean group: whole groups are dealt)
       const homeMen = groupsOf(w, 0).filter((g) => f.forcePlan!.given[g.id] === 'hold:-1').reduce((x, g) => x + g.members.length, 0);
-      expect(homeMen).toBeGreaterThanOrEqual(raid.length - 1);
+      expect(homeMen).toBeGreaterThanOrEqual(raid.length - (FORCE.slack * groupsOf(w, 0).reduce((x, g) => x + g.members.length, 0)) / all);
       // turned away: over, and the groups are free again; the same when they are dead
       march(-Math.PI / 2);
       for (const u of raid) u.pos.z = hq.z - 330;
@@ -145,4 +146,35 @@ describe('a force that can be at the capital before help', () => {
     expect(held).toBeLessThan(w.data.rules.victory.command_capture_seconds / 2);
     expect(raid.every((u) => u.hp <= 0 || u.routing)).toBe(true);
   }, 120_000);
+
+  // WHO COMES TO HELP: a group near the capital that is not coming does not keep the alarm quiet
+  it('fast groups on the way are help; the raiders, and a group the player leads, are not', () => {
+    const rangAt = (kind: 'none' | 'armour' | 'raiders' | 'player'): number => {
+      const { w, hq, put, think } = scene('greystone_pinecreek', 2);
+      const f = w.factions[0];
+      const east = hq.x < w.terrain.width / 2 ? 1 : -1;
+      for (const z of [-200, -100, 0, 100, 200]) { put(0, { x: hq.x + east * 1900, z: hq.z + z }, 9); put(1, { x: hq.x + east * 2200, z: hq.z + z }, 9); }
+      const lights = kind === 'none' ? [] : Array.from({ length: 12 }, (_, i) => w.spawnUnit(0, 'light_tank', { x: hq.x + east * 700 + (i % 3) * 12, z: hq.z + Math.floor(i / 3) * 12 }));
+      w.spatial.rebuild(w.aliveUnits);
+      think();
+      if (kind !== 'none') for (const us of [lights.slice(0, 6), lights.slice(6)]) {
+        const g = regroup(w, f, us, kind === 'raiders' ? 'raiders' : 'armour');
+        if (kind === 'player') setTask(w, g, { kind: 'hold', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 100 }, facing: 0, level: 1, byPlayer: true });
+      }
+      if (kind === 'raiders') f.raidGroups = 2;
+      for (let i = 0; i < 3; i++) think();
+      const raid = put(1, { x: hq.x - 20, z: hq.z - 900 }, 9);
+      for (const u of raid) { u.moving = true; u.heading = Math.PI / 2; }
+      for (let k = 0; k < 60; k++) {
+        for (const u of raid) u.pos.z += 4;
+        think();
+        if (f.command.homeThreat.alert) return Math.round(hq.z - raid[0].pos.z);
+      }
+      return 0;
+    };
+    const alone = rangAt('none');
+    expect(alone).toBeGreaterThan(0);
+    expect(rangAt('armour')).toBeLessThan(alone);
+    expect([rangAt('raiders'), rangAt('player')]).toEqual([alone, alone]);
+  }, 60_000);
 });

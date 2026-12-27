@@ -1,6 +1,8 @@
 import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
-import { clearOfRoads, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
+import { CAPITAL_CITY_R } from './capitalRoads';
+import { reliefAt } from './relief';
+import { CAPITAL_TOWN, clearOfRoads, roadsRound, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
 import { ValueNoise } from './noise';
 import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
@@ -336,21 +338,7 @@ export class Terrain {
 
   private rawHeight(x: number, z: number, noise: ValueNoise): number {
     const d = this.def;
-    let h = d.baseHeight + d.noiseAmp * (noise.fbm(x / 140, z / 140, 3) - 0.5) * 2;
-    for (const hill of d.hills) {
-      const r2 = ((x - hill.x) ** 2 + (z - hill.z) ** 2) / (hill.r * hill.r);
-      let hh = hill.h * Math.exp(-r2 * 2.2);
-      if (hill.plateau !== undefined) hh = Math.min(hh, hill.plateau + (hh - hill.plateau) * 0.08);
-      h += hh;
-    }
-    for (const rd of d.ridges) {
-      const t = segT(x, z, rd.a, rd.b);
-      const px = rd.a.x + (rd.b.x - rd.a.x) * t;
-      const pz = rd.a.z + (rd.b.z - rd.a.z) * t;
-      const dd = Math.hypot(x - px, z - pz);
-      const endFade = Math.min(1, Math.min(t, 1 - t) * 6 + 0.25);
-      h += rd.h * Math.exp(-((dd / rd.width) ** 2) * 1.6) * endFade;
-    }
+    const h = reliefAt(d, x, z, d.baseHeight + d.noiseAmp * (noise.fbm(x / 140, z / 140, 3) - 0.5) * 2);
     return Math.max(0, h);
   }
 
@@ -419,7 +407,8 @@ export class Terrain {
   private paintGround(): void {
     for (const m of this.def.mud) this.forCells(m.x, m.z, m.r, (idx) => (this.ground[idx] = Ground.Mud));
     for (const f of this.def.forests) this.forCells(f.x, f.z, f.r, (idx) => (this.ground[idx] = Ground.Forest));
-    for (const t of this.def.towns) this.forCells(t.x, t.z, t.r, (idx) => (this.ground[idx] = Ground.Town));
+    // (a capital: its city; its suburbs are open country but for the ground round each house, paintPlots)
+    for (const t of this.def.towns) this.forCells(t.x, t.z, t.kind === 'capital' ? Math.min(t.r, CAPITAL_CITY_R) : t.r, (idx) => (this.ground[idx] = Ground.Town));
     for (const road of this.def.roads) {
       for (let s = 0; s < road.length - 1; s++) {
         const a = road[s];
@@ -582,6 +571,14 @@ export class Terrain {
     placeRural(this);
   }
 
+  /** Town ground round every house of a capital's suburbs: they give cover as a town does, and the gardens and greens between them can be seen and shot across. */
+  private paintPlots(t: TownDef, houses: readonly Building[]): void {
+    for (const b of houses) {
+      if (Math.hypot(b.x - t.x, b.z - t.z) < CAPITAL_CITY_R) continue;
+      this.forCells(b.x, b.z, Math.hypot(b.w, b.d) / 2 + PLOT_M, (idx) => { if (this.ground[idx] === Ground.Open || this.ground[idx] === Ground.Forest) this.ground[idx] = Ground.Town; });
+    }
+  }
+
   /**
    * Villages: organic clusters of houses and barns. Towns and cities (capitals: capitalTown.ts): a street grid with
    * terraced blocks along streets, a church on the square, and (cities) tall towers/factories.
@@ -589,10 +586,15 @@ export class Terrain {
   private layoutSettlement(t: TownDef, rng: Rng): void {
     const kind = t.kind ?? (t.buildings > 40 ? 'town' : 'village');
     if (kind === 'capital') {
-      this.buildings.push(...layoutCapital(t, this));
+      const houses = layoutCapital(t, this);
+      this.buildings.push(...houses);
+      this.paintPlots(t, houses);
       return;
     }
     const ringed = ringedCity(this.def, t) !== null;
+    // (6.0: the whole house keeps off the road, not its middle alone: every tenth one stood with a corner on the carriageway)
+    const roads = roadsRound(this.def, t, t.r + 40);
+    const offRoad = (b: Building): boolean => clearOfRoads(roads, b, ringed ? CAPITAL_TOWN.roadClearM : LANE_M);
     const placed: Building[] = [];
     const fits = (x: number, z: number, w: number, d: number): boolean => {
       if (!this.inBounds(x, z)) return false;
@@ -619,8 +621,7 @@ export class Terrain {
         if (!fits(x, z, w, d)) continue;
         // Houses face the village centre (roughly).
         const rot = Math.atan2(t.z - z, t.x - x) + (rng.chance(0.5) ? 0 : Math.PI / 2) + rng.range(-0.2, 0.2);
-        // (6.0: between ring roads and avenues the whole house keeps off the road, not its middle alone)
-        if (ringed && !clearOfRoads(this, { x, z, w, d, h: 0, rot, kind: 'house' })) continue;
+        if (!offRoad({ x, z, w, d, h: 0, rot, kind: 'house' })) continue;
         add({ x, z, w, d, h: barn ? rng.range(6, 9) : rng.range(4.5, 7.5), rot, kind: barn ? 'barn' : 'house' });
       }
       return;
@@ -634,8 +635,13 @@ export class Terrain {
     const toWorld = (u: number, v: number): { x: number; z: number } => ({ x: t.x + u * ca - v * sa, z: t.z + u * sa + v * ca });
     const big = kind === 'city';
     // Landmarks first: church on the square; towers near the centre of cities.
-    const sq = toWorld(block / 2 + street / 2, block / 2 + street / 2);
-    if (fits(sq.x, sq.z, 14, 26)) add({ x: sq.x, z: sq.z, w: 26, d: 13, h: 14, rot: -ang, kind: 'church' });
+    const corner = block / 2 + street / 2;
+    for (const [u, v] of [[corner, corner], [-corner, corner], [-corner, -corner], [corner, -corner]]) {
+      const b: Building = { ...toWorld(u, v), w: 26, d: 13, h: 14, rot: -ang, kind: 'church' };
+      if (!fits(b.x, b.z, 14, 26) || !offRoad(b)) continue;
+      add(b);
+      break;
+    }
     if (big) {
       const towers = 4;
       for (let k = 0, tries = 0; k < towers && tries < 60; tries++) {
@@ -644,7 +650,9 @@ export class Terrain {
         const p = { x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r };
         const w = rng.range(12, 18);
         if (!fits(p.x, p.z, w, w)) continue;
-        add({ x: p.x, z: p.z, w, d: w * rng.range(0.8, 1.2), h: rng.range(22, 38), rot: -ang, kind: 'tower' });
+        const b: Building = { x: p.x, z: p.z, w, d: w * rng.range(0.8, 1.2), h: rng.range(22, 38), rot: -ang, kind: 'tower' };
+        if (!offRoad(b)) continue;
+        add(b);
         k++;
       }
     }
@@ -670,13 +678,14 @@ export class Terrain {
             if (!fits(p.x, p.z, Math.min(w, d), Math.min(w, d))) continue;
             const core = dc < half * 0.4;
             const isFactory = !core && big && rng.chance(0.05);
-            add({
+            const b: Building = {
               x: p.x, z: p.z, w: isFactory ? w * 2 : w, d: isFactory ? d * 1.6 : d,
               h: isFactory ? rng.range(9, 13) : core ? rng.range(big ? 11 : 8, big ? 18 : 12) : rng.range(5.5, 9),
               // 2.1: the footprint / draw convention is lx = dx cos(rot) − dz sin(rot), so the long side lies along the
               // street axis (cos ang, sin ang) only with rot = −(ang + rotOff); +ang turned every house by 2·ang.
               rot: -(ang + rotOff), kind: isFactory ? 'factory' : core && big ? 'block' : 'house',
-            });
+            };
+            if (offRoad(b)) add(b);
           }
         }
       }
@@ -816,19 +825,16 @@ export class Terrain {
   }
 }
 
+/** A house's plot reaches this far beyond its walls (m; paintPlots). */
+const PLOT_M = 5;
+/** Walls of a village's or town's house stand this far off the middle of a road (m; the carriageway is 7.8 m wide). */
+const LANE_M = 5;
+
 /** Extra walkability test for local searches (e.g. a unit class's slope/water limits). */
 export type Walk = (x: number, z: number) => boolean;
 const ALWAYS: Walk = () => true;
 const DI = [1, -1, 0, 0, 1, 1, -1, -1];
 const DJ = [0, 0, 1, -1, 1, -1, 1, -1];
-
-function segT(x: number, z: number, a: V2, b: V2): number {
-  const vx = b.x - a.x;
-  const vz = b.z - a.z;
-  const l2 = vx * vx + vz * vz;
-  if (l2 === 0) return 0;
-  return clamp(((x - a.x) * vx + (z - a.z) * vz) / l2, 0, 1);
-}
 
 function segIntersect(a: V2, b: V2, c: V2, d: V2): V2 | null {
   const r = { x: b.x - a.x, z: b.z - a.z };

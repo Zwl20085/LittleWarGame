@@ -5,6 +5,7 @@ import { structureKind } from '../src/render/structureKinds';
 import { registerWorksModels } from '../src/render/worksModels';
 import { applyWorks } from '../src/sim/worksCommands';
 import { loadGameData } from '../src/data';
+import { homeWorksM } from '../src/sim/capitalSize';
 import { beltLines, beltStrength } from '../src/sim/beltLines';
 import { beltSpentM, linePrice, planBelts } from '../src/sim/beltPlan';
 import { sectionJob } from '../src/sim/beltSites';
@@ -30,7 +31,8 @@ const cut = (): boolean => false;
 
 interface Scene { readonly m: Match; readonly w: World; readonly bays: Fort[]; readonly facing: number; readonly mid: V2 }
 
-const newMatch = (): Match => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
+// (map 3: 6.0 the capitals' four ring roads left map 7 without such a stretch in reach of the capital's works)
+const newMatch = (): Match => createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 3, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
 /** One map for all tests (making it is what costs time); `scene` empties it each time. */
 let shared: Match | null = null;
 let ground: { mid: V2; facing: number } | null = null;
@@ -58,7 +60,8 @@ function scene(level = 1): Scene {
 
 function openGround(w: World): { mid: V2; facing: number } {
   const hq = w.hqPos(0);
-  for (let r = 180; r < 600; r += 20) for (let a = 0; a < Math.PI * 2; a += 0.2) {
+  // (to 900 m: 6.0 the capital's suburbs reach 440 m)
+  for (let r = 180; r < 900; r += 20) for (let a = 0; a < Math.PI * 2; a += 0.2) {
     const mid = { x: hq.x + Math.cos(a) * r, z: hq.z + Math.sin(a) * r };
     let ok = true;
     for (let s = -40; s <= 120 && ok; s += 10) for (let l = -70; l <= 70 && ok; l += 10) {
@@ -346,7 +349,8 @@ describe('the HQ and the player', () => {
       planBelts(s.w, f);
       for (const b of s.bays) if (b.upgrade) build(s.w, b);
     }
-    expect(Math.hypot(s.mid.x - hq.x, s.mid.z - hq.z)).toBeLessThan(700);
+    // (beltPlan.ts: the capital's own line lies within its works radius + 100 m)
+    expect(Math.hypot(s.mid.x - hq.x, s.mid.z - hq.z)).toBeLessThan(homeWorksM(s.w, 0) + 100);
     expect(beltSpentM(f)).toBeGreaterThan(0);
     expect(beltSpentM(f)).toBeLessThanOrEqual(r.ai.budget_share * f.spentTotalM);
   });

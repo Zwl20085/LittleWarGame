@@ -482,6 +482,8 @@ describe('the gates of a capital on a generated map', () => {
     }
     expect(turned).toBeGreaterThan(60);
     expect(out).toBeGreaterThan(turned * 0.85);
-    expect(line / 120).toBeLessThan(3);
+    // Seconds a finished unit waits at the gates, per unit (6.0: was a line of 3 at the 102 units side 0 turned out on this map before the four ring roads, which is
+    // 3.5 s each; it holds more workshops now and turns out 145: 2.6 s each before, 2.7 s now).
+    expect(line / turned).toBeLessThan(3.5);
   });
 });

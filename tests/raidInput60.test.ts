@@ -10,7 +10,7 @@ import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
 import { thinkForce } from './helpers/command';
 import { FORCE, newPlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { targetArmy } from '../src/sim/groups/groupProduction';
-import { RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
+import { canRaid, fittest, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
 import { manRaiders, raidersOf } from '../src/sim/groups/raiders';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
@@ -165,6 +165,7 @@ describe('the raiders', () => {
     expect([next.what, next.target]).toEqual(['gun', gun.id]);
     onIt(r, next);
     Object.assign(r.centre, gun.pos);
+    body(0, 'infantry', { x: gun.pos.x + 30, z: gun.pos.z }, 1); // (somebody of ours sees it fall)
     gun.hp = 0;
     second();
     const third = ask(m)!.raid!;
@@ -438,6 +439,182 @@ describe('the raiders', () => {
       for (let i = 0; i < n; i++) manRaiders(world, f0());
       expect(raidersOf(world, 0).map((g) => g.id)).toEqual([r.id]);
       expect(auditGroups(world)).toEqual([]);
+    });
+
+    it('told to be fewer, who is out goes home after this raid and there back to the army; behind his line it stays a group of its own', () => {
+      const { r } = withRaiders();
+      const f = f0();
+      const m = newRaidMemory();
+      onLine(m);
+      const raid = look(m)[0].raid!;
+      onIt(r, raid);
+      Object.assign(r.centre, c(raid.area));
+      f.raidGroups = 0;
+      expect(look(m)[0].raid?.id).toBe(raid.id); // (it ends this one)
+      r.exec = { taskId: r.task!.id, phase: 'return' } as unknown as BattleGroup['exec'];
+      const home = look(m)[0].home!;
+      expect(home.at).toEqual(post);
+      r.task = null;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0)).toEqual([r]);
+      expect(look(m)[0].raid).toBeUndefined();
+      Object.assign(r.centre, home.at);
+      manRaiders(world, f);
+      expect(raidersOf(world, 0)).toEqual([]);
+      expect(auditGroups(world)).toEqual([]);
+    });
+
+    it('the next one comes out of what the plan has over, the waiting second echelon too; never out of a ring, a holding attack or an echelon that has gone', () => {
+      const from = (kind: 'reserve' | 'hold' | 'exploit' | 'block' | 'pin', go?: boolean): number => {
+        match = emptyMatch(data, map, places, 1, 900, 1);
+        world = match.world;
+        const { r } = withRaiders();
+        const ids = more(2);
+        const m = newRaidMemory();
+        onLine(m);
+        m.want = 2;
+        m.more = ids[0].id;
+        onIt(r, { id: 5, area: line[0].area, facing: 0 } as Raid);
+        for (const g of ids) { g.task = { id: 700 + g.id, revision: 0, kind, area: line[0].area, facing: 0, level: 1, byPlayer: false, ...(go === undefined ? {} : { go }) }; g.state = 'ready'; }
+        manRaiders(world, f0());
+        return raidersOf(world, 0).length;
+      };
+      expect([from('reserve'), from('hold'), from('exploit', false)]).toEqual([2, 2, 2]);
+      expect([from('exploit', true), from('block'), from('pin')]).toEqual([1, 1, 1]);
+    });
+
+    it('none is founded or built without a raid for it, unless the player asks for one', () => {
+      troops(9);
+      more(2);
+      const f = f0();
+      const m = newRaidMemory();
+      onLine(m);
+      const near = line.map((s) => ({ ...s, area: { ...s.area, a: { ...s.area.a, x: 5400 }, b: { ...s.area.b, x: 5400 } } })); // (his capital is 540 m behind his line: no road)
+      raidInput(world, f, m, groupsOf(world, 0), near, worth, post);
+      expect([m.use, m.more]).toEqual([undefined, undefined]);
+      manRaiders(world, f);
+      expect(raidersOf(world, 0)).toEqual([]);
+      f.raidGroups = 1;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(1);
+      f.raidGroups = 0;
+      manRaiders(world, f);
+      f.raidGroups = undefined;
+      expect(raidersOf(world, 0)).toEqual([]);
+      look(m);
+      expect(m.use).toBe(true);
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(1);
+    });
+
+    it('with nothing to raid it stays while the army has enough, and goes back to it when that is short; not when the player set the number', () => {
+      withRaiders();
+      const f = f0();
+      const m = newRaidMemory();
+      onLine(m);
+      noRoads();
+      for (const u of world.aliveUnits) if (u.owner === 1) u.hp = 0;
+      second();
+      expect(look(m)[0].raid).toBeUndefined();
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(1);
+      f.forcePlan!.short = true;
+      f.raidGroups = 1;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(1);
+      f.raidGroups = undefined;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0)).toEqual([]);
+    });
+
+    it('hurt, it goes to the workshops of the capital, whole or not; too few and none to come, back to the army', () => {
+      const { r } = withRaiders();
+      const f = f0();
+      const m = newRaidMemory();
+      onLine(m);
+      const us = r.members.map((id) => world.units.get(id)!);
+      for (const u of us) u.hp = u.def.maxHp * 0.5;
+      r.strength = 0.5;
+      const o = look(m)[0];
+      expect(o.home!.at).toEqual(world.hqPos(0));
+      expect(o.home!.mendM).toBeLessThan(data.rules.supply.city_recovery_radius_m);
+      expect(look(m)[0].home!.id).toBe(o.home!.id); // (one home, not a new one every look)
+      for (const u of us) u.hp = u.def.maxHp;
+      r.strength = 1;
+      expect(look(m)[0].raid).toBeDefined();
+      for (const u of us.slice(4)) u.hp = 0;
+      second();
+      thinkGroups(world, f);
+      m.by[r.id] = { refit: true };
+      Object.assign(r.centre, look(m)[0].home!.at);
+      expect(r.strength).toBeLessThan(FORCE.refitTo);
+      f.weights.light_tank = 1;
+      f.caps.light_tank = 20;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0).length).toBe(1); // (more may come)
+      f.paused.light_tank = true;
+      manRaiders(world, f);
+      expect(raidersOf(world, 0)).toEqual([]);
+    });
+
+    it('a gun: not of a side that is no enemy any more; killed or driven off out of sight it is still raided, seen to be gone it is not', () => {
+      const { r } = withRaiders();
+      const [gun] = body(1, 'howitzer', { x: 3100, z: 1500 }, 1);
+      const m = newRaidMemory();
+      onLine(m);
+      second();
+      const raid: Raid = { id: 50, what: 'gun', target: gun.id, of: 1, gun: { ...gun }, area: { a: { ...gun.pos }, b: { ...gun.pos }, depthM: RAID.areaM }, facing: 0, way: [{ x: 2600, z: 1500 }, { ...gun.pos }], turn: 0 };
+      const now = (): number | undefined => { m.by[r.id] = { now: structuredClone(raid) }; onIt(r, raid); return look(m)[0].raid?.id; };
+      expect(now()).toBe(50);
+      world.hostile[0][1] = false;
+      world.hostile[1][0] = false;
+      expect(now()).not.toBe(50);
+      world.hostile[0][1] = true;
+      world.hostile[1][0] = true;
+      fog();
+      expect(world.knows(0, gun)).toBe(false);
+      gun.pos.x += 600;
+      expect(now()).toBe(50);
+      see(gun.pos); // (seen elsewhere)
+      expect(now()).not.toBe(50);
+      world.visibleTo[0].clear();
+      gun.hp = 0;
+      world.removeDead();
+      expect(now()).toBe(50);
+      body(0, 'infantry', { x: 3080, z: 1500 }, 1); // (its place is looked into)
+      second();
+      expect(now()).not.toBe(50);
+    });
+
+    it('a gun last seen in a wood: whether it is still there or was killed out of sight, who cannot look into the wood does not know', () => {
+      const { r } = withRaiders();
+      const [gun] = body(1, 'howitzer', { x: 3100, z: 1500 }, 1);
+      const at = { ...gun.pos };
+      wood(at);
+      const m = newRaidMemory();
+      onLine(m);
+      fog();
+      second();
+      const raid: Raid = { id: 50, what: 'gun', target: gun.id, of: 1, gun: { ...gun }, area: { a: at, b: at, depthM: RAID.areaM }, facing: 0, way: [{ x: 2600, z: 1500 }, at], turn: 0 };
+      const now = (): number | undefined => { m.by[r.id] = { now: structuredClone(raid) }; onIt(r, raid); return look(m)[0].raid?.id; };
+      body(0, 'infantry', { x: 3000, z: 1500 }, 1); // (100 m off: the place within its sight, a gun in the wood not)
+      second();
+      expect(now()).toBe(50);
+      gun.hp = 0;
+      world.removeDead();
+      expect(now()).toBe(50);
+      body(0, 'infantry', { x: 3090, z: 1500 }, 1);
+      second();
+      expect(now()).not.toBe(50);
+    });
+
+    it('a fast group of wrecks is no raiding group', () => {
+      const [g] = more(1);
+      const hurt = (share: number): boolean => { for (const id of g.members) { const u = world.unitAlive(id)!; u.hp = u.def.maxHp * share; } return canRaid(world, g); };
+      expect([hurt(1), hurt(0.75), hurt(0.5)]).toEqual([true, true, false]);
+      hurt(0.1);
+      const [whole] = body(0, 'light_tank', { x: 1500, z: 700 }, 1);
+      expect(fittest([...g.members, whole.id].map((id) => world.unitAlive(id)!))[0]).toBe(whole);
     });
 
     it('the player sets a number, or hands it back; the recall is the same for all', () => {

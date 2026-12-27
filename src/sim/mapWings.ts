@@ -1,4 +1,5 @@
-import { CAPITAL_HOUSES, CAPITAL_TOWN_R, planCapitalRoads, type CapitalRing } from './capitalRoads';
+import { capitalGrowM } from './capitalSize';
+import { CAPITAL_CITY_R, CAPITAL_HOUSES, capitalEdgeM, planCapitalRoads, type CapitalRing, type RingGate } from './capitalRoads';
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef, SettlementKind, TownDef } from './mapdef';
 import { ValueNoise } from './noise';
 import { fordPoints, handProfile } from './riverProfile';
@@ -58,14 +59,14 @@ const SPOTS: readonly Spot[] = [
   { id: 'saddle', x: 1200, z: 1790, kind: 'village', names: ['马鞍村', 'Saddlecroft', '马镫村', 'Stirrupcroft'] },
   { id: 'orchard', x: 1200, z: 700, kind: 'village', names: ['梨园村', 'Pearorchard', '杏园村', 'Plumorchard'] },
   { id: 'chalk', x: 1150, z: 2750, kind: 'village', names: ['白垩村', 'Chalkend', '黄土村', 'Clayend'] },
-  // the depots and the capital's own villages
+  // the depots and the capital's own villages, outside its four ring roads
   { id: 'depot', x: 800, z: 1750, kind: 'town', names: ['车站镇', 'Wagonyard', '货栈镇', 'Bargeyard'] },
   { id: 'store', x: 700, z: 2330, kind: 'village', names: ['盐库村', 'Saltstore', '糖库村', 'Sugarstore'] },
   { id: 'heath', x: 800, z: 2720, kind: 'village', names: ['荒石村', 'Stonyheath', '荒沙村', 'Sandyheath'] },
   { id: 'beacon', x: 850, z: 650, kind: 'village', names: ['旧灯村', 'Oldbeacon', '新灯村', 'Newbeacon'] },
-  { id: 'smithy', x: 860, z: 1060, kind: 'village', names: ['铁砧村', 'Anvilcote', '铁锤村', 'Hammercote'] },
-  { id: 'garden', x: 520, z: 690, kind: 'village', names: ['菜圃村', 'Kalegarth', '花圃村', 'Rosegarth'] },
-  { id: 'weir', x: 640, z: 1510, kind: 'village', names: ['苇堰村', 'Sedgeweir', '石堰村', 'Cobbleweir'] },
+  { id: 'smithy', x: 960, z: 1080, kind: 'village', names: ['铁砧村', 'Anvilcote', '铁锤村', 'Hammercote'] },
+  { id: 'garden', x: 150, z: 652, kind: 'village', names: ['菜圃村', 'Kalegarth', '花圃村', 'Rosegarth'] },
+  { id: 'weir', x: 660, z: 1600, kind: 'village', names: ['苇堰村', 'Sedgeweir', '石堰村', 'Cobbleweir'] },
 ];
 const RADIUS: Readonly<Record<Kind, number>> = { village: 48, town: 95, city: 145 };
 const HOUSES: Readonly<Record<Kind, number>> = { village: 26, town: 90, city: 220 };
@@ -156,7 +157,7 @@ function woods(roads: readonly (readonly V2[])[]): { x: number; z: number; r: nu
   const out: { x: number; z: number; r: number }[] = [];
   const rng = new Rng(WINGS.seed + 5);
   const noise = new ValueNoise(WINGS.seed + 404);
-  const spots = [...SPOTS.map((s) => ({ x: s.x, z: s.z, r: RADIUS[s.kind] })), { ...CAPITAL, r: 260 }];
+  const spots = [...SPOTS.map((s) => ({ x: s.x, z: s.z, r: RADIUS[s.kind] })), { ...CAPITAL, r: 450 }];
   const keep = [...spots, ...spots.map((s) => ({ ...turned(s), r: s.r }))];
   for (let z = 60; z < D - 40; z += 34) for (let x = 60; x <= W / 2; x += 34) {
     const q = p(x + rng.range(-10, 10), z + rng.range(-10, 10));
@@ -179,18 +180,20 @@ function capital(west: boolean, ring: CapitalRing | null): CityDef {
   const f = p(Math.cos(facing), Math.sin(facing));
   const q = (d: number, side = 0): V2 => { const v = p(CAPITAL.x + f.x * d - f.z * side, CAPITAL.z + f.z * d + f.x * side); return west ? v : turned(v); };
   const deg = (facing * 180) / Math.PI + (west ? 0 : 180);
+  const own = (g: RingGate): RingGate => (west ? g : { ...g, at: turned(g.at), out: { x: -g.out.x, z: -g.out.z } });
+  const grow = capitalGrowM({ ring: ring ?? undefined }); // (outside the suburbs)
   return {
     name: west ? { zh: '灰鹭堡', en: 'Heronsgard' } : { zh: '赤隼堡', en: 'Kestrelgard' },
-    hq: q(0), exit: q(70), truck: q(190), vanguard: [q(330, -70), q(330), q(330, 70)], recon: q(300, -120),
+    hq: q(0), exit: q(70), truck: q(190), vanguard: [q(330 + grow, -70), q(330 + grow), q(330 + grow, 70)], recon: q(300 + grow, -120),
     strongpoints: [{ pos: q(110, -60), facingDeg: deg }, { pos: q(110, 60), facingDeg: deg }],
     forwardDeg: deg,
-    ring: ring ? { ...ring, gates: ring.gates.map((g) => (west ? g : { ...g, at: turned(g.at), out: { x: -g.out.x, z: -g.out.z } })) } : undefined,
+    ring: ring ? { ...ring, gates: ring.gates.map(own) } : undefined,
   };
 }
 
 export function mapWings(): MapDef {
   // The capital's ring roads are planned for West and turned with the rest (its stream is 1,000 m away, its ground is flat).
-  const plan = planCapitalRoads(westRoads(), CAPITAL, facingDeg(), CAPITAL_TOWN_R, { width: W, depth: D, wet: () => false, slopeDeg: () => 0 });
+  const plan = planCapitalRoads(westRoads(), CAPITAL, facingDeg(), CAPITAL_CITY_R, { width: W, depth: D, wet: () => false, slopeDeg: () => 0, grown: { seed: WINGS.seed, turn: 1 } });
   const west = plan.roads;
   const roads = [...west, ...west.map((l) => l.map(turned))];
   const towns: TownDef[] = [];
@@ -198,7 +201,7 @@ export function mapWings(): MapDef {
   const features: MapFeature[] = [];
   const cities = [capital(true, plan.ring), capital(false, plan.ring)];
   for (const c of cities) {
-    towns.push({ x: c.hq.x, z: c.hq.z, r: CAPITAL_TOWN_R, buildings: CAPITAL_HOUSES, kind: 'capital' });
+    towns.push({ x: c.hq.x, z: c.hq.z, r: capitalEdgeM(c, CAPITAL_CITY_R), buildings: CAPITAL_HOUSES.city + CAPITAL_HOUSES.suburb, kind: 'capital' });
     features.push({ kind: 'city', name: c.name, pos: c.hq, radius: 150 });
   }
   SPOTS.forEach((s, k) => {

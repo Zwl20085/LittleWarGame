@@ -35,7 +35,7 @@ import { shared, type StretchBook, type StretchEvent } from './stretches';
  *  - The main effort is `ratio` x what the defender can bring to the entry in time, not begun below `minRatio`
  *    (drill: 2 : 1 breaks a commanded defender with a reserve, 1 : 1 does not, not even under the player's arrow);
  *    over a river more (`riverMul`). Against known armour no infantry group without anti-tank weapons goes first.
- *    A second arm only when BOTH arms have their superiority and the body known between them is worth more than they face.
+ *    A pincer (pincer.ts) is begun only when BOTH its arms have their superiority.
  *  - An option whose first echelon could not is begun again only when the defender can bring clearly less.
  *  - A group keeps its task while the need is there and not over-filled by a whole group. The others go by cost: the
  *    way, and a price for leaving a fight or an operation under way. A main effort and a threatened stretch that
@@ -191,6 +191,8 @@ export interface PlanMemory {
   raids?: import('./raidInput').RaidMemory;
   /** While an effort is under way: the fast groups no row has need of (raidInput.howMany). */
   over?: number[];
+  /** The army wants for men: no effort can be paid, or the one under way is short of its first echelon (raiders.manRaiders). */
+  short?: boolean;
   /** Rear guard by turns and relief in place (handOver.ts), between the table and the register. */
   back?: import('./handOver').BackMemory;
   line?: import('./contractLine').HeldLine;
@@ -446,7 +448,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       const o = inp.raiders?.find((r) => r.group === g.id);
       const at = o?.home?.at ?? g.centre;
       keyed.push(o?.raid ? [g, `raid:${o.raid.id}`, need({ key: '', kind: 'raid', area: o.raid.area, facing: o.raid.facing, axis: o.raid.way, again: o.raid.turn, level: 1, why: 'plan.raid' })]
-        : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
+        : [g, `raidhome:${o?.home?.id ?? 0}`, need({ key: '', kind: 'reserve', area: { a: { ...at }, b: { ...at }, depthM: o?.home?.mendM ?? 200 }, facing: g.task?.facing ?? 0, ...(o?.home?.way ? { axis: o.home.way } : {}), level: 1, why: 'plan.raidHome' })]);
       continue;
     }
     free.push(g);
@@ -600,7 +602,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         // ground (a new task: it goes on up its axis), the second passes through; only the objective fallen ends it.
         const was = arms.map((a, k) => ({ a: a.filter((g) => m.given[g.id] === armKey(k)), fed: a.filter((g) => m.given[g.id] === feedKey(k)), k }));
         cur.through = true;
-        cur.areas = (cur.option.kind === 'envelop' ? [cur.option.axis, cur.option.axis2!] : [cur.option.axis]).map((ax) => objArea(ax));
+        cur.areas = [objArea(cur.option.axis)];
         // (a new task: it is judged anew — ready, the preparation, go)
         cur.judgedReady = false; cur.readyN = 0; cur.stood = []; cur.readAt = undefined; cur.reported = [];
         for (const { a, fed, k } of was) { for (const g of a) m.given[g.id] = armKey(k); for (const g of fed) m.given[g.id] = feedKey(k); }
@@ -1658,6 +1660,8 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   // an operation whose arms cannot all be given their least is not begun: the next best option, or none
   if (op && assault && op.since === inp.now && !(inp.prefer?.force && inp.prefer.option === op.option.id && firstNeeds.every((n) => n.got > 0)) && firstNeeds.some((n) => n.got < n.least! || alone(n))) {
     m.op = null;
+    // (the same look again, so with what the look before left: whom that alarm fetched counted as the standing garrison, and stayed when it was over)
+    if (fetched.size > 0) m.fetched = [...fetched]; else delete m.fetched;
     if (tried) { m.given = tried.given; for (const k of Object.keys(onRec).map(Number)) if (tried.keys[k] !== undefined) onRec[k].key = tried.keys[k]; }
     const again = planForce({ ...inp, events: [], options: inp.options.filter((o) => o.id !== op.option.id) }, m);
     const mine = `#${op.option.id} its first echelon cannot be found: ${firstNeeds.map((n) => `${Math.round(n.got)} of ${Math.round(n.least!)}${alone(n) ? ', no foot with the tanks' : ''}`).join(', ')}`;
@@ -2010,8 +2014,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
   for (const [id, t] of tasks) refill.set(id, worn.has(id) ? FORCE.refillMain : t.kind === 'attack' && t.level >= 2 ? FORCE.refillMain : t.kind === 'exploit' || ((t.kind === 'hold' || t.kind === 'block') && t.level >= 2) ? FORCE.refillHot : t.kind === 'garrison' ? FORCE.refillGuard : 1);
   // (WHO COULD RAID AS WELL: an effort is under way, it and the reserve have what they want, and a row has fast groups beyond its own need)
   delete m.over;
+  m.short = !op || firstNeeds.some((n) => n.got < n.want - slack);
   if (op && [...firstNeeds, ...feeds, ...blocks, reserve].every((n) => n.got >= n.want - slack)) {
-    m.over = [reserve, second, ...holds.filter((n) => !n.hot)].flatMap((n) => {
+    m.over = [reserve, op.through ? null : second, ...holds.filter((n) => !n.hot && n.kind !== 'pin')].flatMap((n) => {
       let more = n ? n.got - n.want : 0;
       return (n?.groups ?? []).filter((g) => g.kind === 'armour' && more >= w(g) && ((more -= w(g)), true)).map((g) => g.id);
     });

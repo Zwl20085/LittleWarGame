@@ -56,10 +56,12 @@ describe('3.0.1 full auto: a hands-off player', () => {
   }, 60_000);
 
   it('20 min with no command: researches, runs the engineers and changes its directive', () => {
-    // Seed 8: its capital is never under alert, and a capital under alert buys no research (upgrades.aiThink; own test below).
+    // Its capital is never under alert, and a capital under alert buys no research (upgrades.aiThink; own test below).
     // Seed 3 bought its first item 18 s before its alert, so any change to the fighting could flip it. Over seeds 1-20 the
     // player researches in 10 of 20 games with the 5.1 shared trench bays and in 10 of 20 without (seed 3 loses it, 19 gains it).
-    const m = makeMatch(data, 8);
+    // 6.0, four ring roads: seeds 1-8, 7 of 16 sides research before them and 6 with them, the income of all 1.8 % less. Seed 8's player begins with 17 places
+    // (21 before) and has the price together some seconds after the 20 min (1039 s before). Seed 5's: no alert, 957 s before and 920 s now.
+    const m = makeMatch(data, 5);
     const f = m.world.factions[0];
     const seen = run(m, 20 * 60);
     expect(researched(f)).toBe(true);
@@ -70,7 +72,9 @@ describe('3.0.1 full auto: a hands-off player', () => {
   it('saves nothing for research while the capital alert is up, and starts saving once it is over', () => {
     // The alert gate of upgrades.aiThink on its own: the alert is held up past the research start, then let go, in the
     // same match. (A real siege also stops research through the falling income, which releases the fund by itself.)
-    const m = makeMatch();
+    // Seed 7: a side below the income floor (rules.upgrades.ai.income_floor_k) saves nothing either, and on seed 3 the player's income at this
+    // time is 640 since the capitals have four ring roads (862 before; the floor lies between).
+    const m = makeMatch(data, 7);
     const w = m.world;
     const f = w.factions[0];
     const { start_s, think_seconds } = data.rules.upgrades!.ai;

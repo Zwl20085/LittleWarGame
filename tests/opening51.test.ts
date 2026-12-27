@@ -160,3 +160,20 @@ describe('6.0 the starting army stands on dry ground', () => {
     }
   });
 });
+
+describe('6.0 the starting army stands on its own half', () => {
+  // (four ring roads round each capital: standing out from its suburbs, an army stood in those of a capital 950 m away, and every side began besieged)
+  for (const [mapId, factions] of [['four_cities', 4], ['greystone_pinecreek', 2]] as const) {
+    it(`${mapId}: nearer to its own capital than to any other, spaced, and nobody begins the war besieged`, () => {
+      const m = createMatch(data, { mapId, factions, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true });
+      const w = m.world;
+      const over = [...w.units.values()].filter((u) => !u.fixed && w.factions.some((o) => o.id !== u.owner && dist(u.pos, w.hqPos(o.id)) <= dist(u.pos, w.hqPos(u.owner)))).map((u) => `${u.def.id}#${u.id}`);
+      expect(over).toEqual([]);
+      expect(crowd(w).worstRatio, crowd(w).worstPair).toBeGreaterThanOrEqual(0.999);
+      for (let t = 0; t < 10; t += 1 / w.tickHz) {
+        step(m);
+        expect(w.factions.filter((f) => f.besieged).map((f) => f.roman)).toEqual([]);
+      }
+    });
+  }
+});

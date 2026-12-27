@@ -1,3 +1,4 @@
+import { homeGrowM } from '../capitalSize';
 import { ledger } from '../bridgeLedger';
 import { exitPosts } from '../exitBlock';
 import { AXES } from '../sectorAxis';
@@ -25,6 +26,8 @@ export const SIEGE_RING = {
  * Shells on a deck, charges, repairs under way and bridges elsewhere that fall change no way.
  */
 interface Exits { readonly at: V2[]; readonly over: readonly number[]; readonly cut: readonly number[] }
+/** The ring's radius: outside the capital's suburbs. */
+const clearM = (world: World, enemy: number): number => AXES.capitalClearM + homeGrowM(world, enemy);
 const exits = new WeakMap<World, Map<number, Exits>>();
 function exitsOf(world: World, enemy: number): V2[] {
   let mine = exits.get(world);
@@ -34,7 +37,7 @@ function exitsOf(world: World, enemy: number): V2[] {
   if (!e || e.over.some((i) => cut[i]) || e.cut.some((i) => !cut[i])) {
     const over = new Set<number>();
     const seen = (way: readonly V2[]): void => { for (const s of sites) if (!cut[s.id] && !over.has(s.id) && goesOver(way, s)) over.add(s.id); };
-    const at = exitPosts(world, enemy, AXES.capitalClearM, seen).map((p) => ({ ...p.pos }));
+    const at = exitPosts(world, enemy, clearM(world, enemy), seen).map((p) => ({ ...p.pos }));
     mine.set(enemy, (e = { at, over: [...over], cut: sites.filter((s) => cut[s.id]).map((s) => s.id) }));
   }
   return e.at;
@@ -46,9 +49,10 @@ const goesOver = (way: readonly V2[], s: { readonly x: number; readonly z: numbe
 /** `from`: the direction from the capital toward the side that lays the siege (rad). */
 export function siegeRing(world: World, enemy: number, from: number, depthM: number): Area[] {
   const c = world.hqPos(enemy);
+  const r = clearM(world, enemy);
   const off = (p: V2): number => { const a = Math.atan2(p.z - c.z, p.x - c.x) - from; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
   const outs = exitsOf(world, enemy).filter((p) => off(p) > SIEGE_RING.ownWayRad);
-  const far = [SIEGE_RING.farRad, -SIEGE_RING.farRad].map((a) => ({ x: c.x + Math.cos(from + a) * AXES.capitalClearM, z: c.z + Math.sin(from + a) * AXES.capitalClearM }))
-    .filter((p) => !outs.some((q) => dist(p, q) < AXES.capitalClearM));
+  const far = [SIEGE_RING.farRad, -SIEGE_RING.farRad].map((a) => ({ x: c.x + Math.cos(from + a) * r, z: c.z + Math.sin(from + a) * r }))
+    .filter((p) => !outs.some((q) => dist(p, q) < r));
   return [...outs, ...far].slice(0, SIEGE_RING.posts).map((p) => ({ a: { ...p }, b: { ...p }, depthM }));
 }

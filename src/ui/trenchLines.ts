@@ -1,7 +1,7 @@
+import { homeWorksM } from '../sim/capitalSize';
 import { beltLines, beltStrength, type BeltLine } from '../sim/beltLines';
 import { linePrice } from '../sim/beltPlan';
 import { beltRules } from '../sim/beltTable';
-import { HOME } from '../sim/commandTable';
 import type { Faction } from '../sim/types';
 import { dist } from '../sim/vec';
 import type { World } from '../sim/world';
@@ -17,7 +17,7 @@ const EVERY_S = 1;
 
 /** Where a line is: the capital's own, else its nearest front. */
 function placeOf(w: World, f: Faction, line: BeltLine): string {
-  if (dist(line.mid, w.hqPos(f.id)) <= HOME.worksRadiusM + 100) return t('belt.capital');
+  if (dist(line.mid, w.hqPos(f.id)) <= homeWorksM(w, f.id) + 100) return t('belt.capital');
   return nearestBodyLabel(w, f.id, line.mid) ?? t('zone.unheld'); // (the nearest front; with the 6.0 battle groups the nearest group)
 }
 

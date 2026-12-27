@@ -295,14 +295,16 @@ describe('the storm\'s row', () => {
   afterEach(() => { STORM.of = null; });
 
   it('60 squads of a storm staged spread, fewer at the deck, no slower', () => {
-    const at = { x: 1297, z: 1174 };
+    // (6.0, four ring roads round each capital: the rivers of this map lie elsewhere. A deck of 67 m far from every capital; of twelve such decks
+    // the row pays in full at six, among them this one: 14 squads at the deck without it, 10 with it, the last across after 152 s against 155 s)
+    const at = { x: 1334, z: 576 };
     const off = storm(false, 60, at);
     const on = storm(true, 60, at);
     process.stdout.write(`STORM GATE 60: off crowd ${off.crowd}, last across ${off.lastAcross.toFixed(0)} s | on crowd ${on.crowd}, last across ${on.lastAcross.toFixed(0)} s, staged max ${on.staged}, closest ${on.minStagedGap.toFixed(1)} m\n`);
     expect(on.across).toBe(60);
     expect(off.staged).toBe(0);
     expect(on.staged).toBeGreaterThan(20);
-    // 6.0 (74 m deck): measured 12 at the deck against 15 ungated, and the last across sooner (150 s against 158 s); 5.1: 13 against 18.
+    // (before the four rings, 74 m deck: 12 at the deck against 15 ungated, the last across after 150 s against 158 s; 5.1: 13 against 18)
     expect(on.crowd).toBeLessThanOrEqual(0.85 * off.crowd);
     expect(on.minStagedGap).toBeGreaterThanOrEqual(ARBITER.stage.slotM * 0.8);
     expect(on.lastAcross).toBeLessThanOrEqual(1.15 * off.lastAcross);

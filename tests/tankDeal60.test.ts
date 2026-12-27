@@ -141,6 +141,35 @@ describe('a tank before a battle group', () => {
     expect([g.tanks?.[0]?.bears, g.tanks?.[0]?.by]).toEqual([true, [gun.id]]);
   });
 
+  it('a gun of its own that the player commands is not named: his order goes first', () => {
+    clear(f);
+    const gun = squad(f, 0, 'at_gun', at(f, -110));
+    const tank = tankAt(110);
+    const g = asGroup([squad(f, 0, 'infantry', at(f, 0)), gun], 'hold');
+    gun.manual = { type: 'hold', pos: { ...gun.pos } };
+    deal(g);
+    expect([g.tanks![0].by, namedFor(w, gun)]).toEqual([[], null]);
+    gun.manual = null;
+    deal(g);
+    expect([g.tanks![0].by, namedFor(w, gun)?.id]).toEqual([[gun.id], tank.id]);
+  });
+
+  it('raiders at home are not sent after a tank for the group beside them', () => {
+    clear(f);
+    const us = [0, 1, 2, 3].map((i) => squad(f, 0, 'infantry', at(f, 0, i * 15 - 30)));
+    const light = [0, 1, 2].map((i) => squad(f, 0, 'light_tank', at(f, -118, i * 15 - 30)));
+    const foe = squad(f, 1, 'light_tank', at(f, 110));
+    foe.manual = { type: 'hold', pos: { ...foe.pos } };
+    const g = asGroup(us, 'move');
+    const h = other(78, light, 'standBy');
+    all(g, h);
+    expect(g.tanks![0].by.length).toBeGreaterThan(0);
+    delete g.tanks;
+    (h as { kind: string }).kind = 'raiders';
+    all(g, h);
+    expect(g.tanks![0].by).toEqual([]);
+  });
+
   it('a tank of ours that has it in its sights counts as having it under fire (nothing to set up)', () => {
     clear(f);
     const us = [0, 1, 2].map((i) => squad(f, 0, 'infantry', at(f, 0, i * 15 - 20)));

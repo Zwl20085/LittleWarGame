@@ -25,9 +25,9 @@ export interface DoctrineOffensiveRules {
 export interface DoctrineRaidTargets {
   /** Economic buildings (raids of battle groups, sim/groups/raidInput.ts). */
   readonly econ: number;
-  /** Convoys and the enemy rear (operations.ts raids). */
+  /** His supply roads and his guns (sim/groups/raidInput.ts). */
   readonly convoy: number;
-  /** Seams: railways (WP-D) and engineer-built economic zones (WP-F); read once those systems exist. */
+  /** Railways and engineer-built economic zones. */
   readonly rail: number;
   readonly zone: number;
 }

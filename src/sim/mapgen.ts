@@ -1,5 +1,6 @@
+import { capitalGrowM } from './capitalSize';
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef } from './mapdef';
-import { CAPITAL_ROADS, CAPITAL_HOUSES, CAPITAL_TOWN_R, planCapitalRoads, type CapitalRing } from './capitalRoads';
+import { CAPITAL_ROADS, CAPITAL_HOUSES, CAPITAL_CITY_R, capitalEdgeM, planCapitalRoads, type CapitalRing } from './capitalRoads';
 import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { Rng } from './rng';
@@ -22,6 +23,21 @@ export interface GenOptions {
 const CELL = 4;
 /** City–city rail links up to this length (m; rules.json transport.rail.city_link_max_m documents it). */
 const RAIL_CITY_LINK_M = 1400;
+
+/** Cities and towns set before the villages, per place of the map's measure (`base` in generateMap). */
+const BIG_SHARE = { city: 0.037, town: 0.17 } as const;
+
+/**
+ * 6.0 the ground of a capital with four ring roads (capitalRoads.ts) and the places round it.
+ * `edgeM`: a capital stands this far from the map's edge; mountains, hills, rivers and forests keep `mountainM` ... `forestM` from its HQ,
+ * the ground is levelled out to `levelM`. `placeClearM`: no settlement's edge nearer to the HQ than this. `near`: the towns outside the 4th
+ * ring that are set first, `n` of them within `m`, at random bearings and distances (`villageP`: share of villages, and never
+ * a city), the first `closeN` of them within `closeM`, so that every side starts with places of its own (capitalSize.startPlacesM).
+ * More may come to stand among them, as the map needs its places, up to `most` of them, the
+ * next figure only when the rest of the map has no room left: one capital with thirty places before its gates against another
+ * with twelve would decide the war on the map.
+ */
+const CAPITAL_GROUND = { edgeM: 480, mountainM: 640, hillM: 450, riverM: 470, forestM: 440, levelM: 560, placeClearM: 465, near: { m: [520, 850], n: [5, 8], closeM: 600, closeN: 4, most: [16, 20, 24], villageP: 0.75, linkDeg: 45 } } as const;
 
 /** Generic 8-neighbour A* on a coarse grid. Returns cell centres or null. */
 function gridPath(nx: number, nz: number, cell: number, cost: (i: number, j: number) => number, a: V2, b: V2): V2[] | null {
@@ -180,9 +196,9 @@ export function generateMap(opt: GenOptions): MapDef {
   const capitals: V2[] = [];
   if (n === 2) {
     const off = rng.range(-0.12, 0.12) * D;
-    capitals.push({ x: 230, z: cz + off }, { x: W - 230, z: cz - off });
+    capitals.push({ x: CAPITAL_GROUND.edgeM, z: cz + off }, { x: W - CAPITAL_GROUND.edgeM, z: cz - off });
   } else {
-    const R = Math.min(W, D) * 0.38;
+    const R = Math.min(Math.min(W, D) * 0.38, Math.min(W, D) / 2 - CAPITAL_GROUND.edgeM);
     const a0 = rng.range(0, Math.PI * 2);
     for (let k = 0; k < n; k++) {
       const a = a0 + (k / n) * Math.PI * 2;
@@ -204,7 +220,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const wob = rng.range(-90, 90);
       spine.push({ x: start.x + Math.cos(ang) * len * t - Math.sin(ang) * wob, z: start.z + Math.sin(ang) * len * t + Math.cos(ang) * wob });
     }
-    if (spine.some((p) => nearCapital(p, 420) || p.x < 60 || p.z < 60 || p.x > W - 60 || p.z > D - 60)) continue;
+    if (spine.some((p) => nearCapital(p, CAPITAL_GROUND.mountainM) || p.x < 60 || p.z < 60 || p.x > W - 60 || p.z > D - 60)) continue;
     if (ranges.some((r) => r.spine.some((a) => spine.some((b) => dist(a, b) < 380)))) continue;
     const passes: V2[] = [];
     const np = 1 + (rng.chance(0.6) ? 1 : 0);
@@ -218,7 +234,7 @@ export function generateMap(opt: GenOptions): MapDef {
   const wantHills = Math.round((W * D) / 380000);
   for (let tries = 0; tries < 300 && hills.length < wantHills; tries++) {
     const p = { x: rng.range(0.06, 0.94) * W, z: rng.range(0.06, 0.94) * D };
-    if (nearCapital(p, 260)) continue;
+    if (nearCapital(p, CAPITAL_GROUND.hillM)) continue;
     hills.push({ x: p.x, z: p.z, r: rng.range(70, 160), h: rng.range(14, 45) });
   }
 
@@ -256,8 +272,9 @@ export function generateMap(opt: GenOptions): MapDef {
       // Capitals sit on gentle ground.
       for (const c of capitals) {
         const d = dist(c, { x, z });
-        if (d < 300) {
-          const w = clamp(1.2 - d / 300, 0, 1);
+        if (d < CAPITAL_GROUND.levelM) {
+          // (level in the city as before 6.0, then less and less to the edge of the suburbs)
+          const w = clamp(1.2 - d / CAPITAL_GROUND.levelM, 0, 1);
           h = h * (1 - w * 0.8) + 16 * w * 0.8;
         }
       }
@@ -299,9 +316,14 @@ export function generateMap(opt: GenOptions): MapDef {
         const j0 = Math.max(0, Math.floor((pz - R) / CELL));
         const j1 = Math.min(nz - 1, Math.ceil((pz + R) / CELL));
         for (let j = j0; j <= j1; j++) {
+          const dz = j * CELL - pz;
           for (let i = i0; i <= i1; i++) {
-            const d = Math.max(0, Math.hypot(i * CELL - px, j * CELL - pz) - half);
             const idx = j * nx + i;
+            // (most samples lie farther off than one already taken, or out of reach: told by the square, without the root)
+            const dx = i * CELL - px;
+            const near = Math.min(bestD[idx], reach) + half;
+            if (dx * dx + dz * dz > near * near * 1.000001) continue;
+            const d = Math.max(0, Math.hypot(dx, dz) - half);
             if (d < bestD[idx]) {
               bestD[idx] = d;
               bestS[idx] = sv;
@@ -324,7 +346,7 @@ export function generateMap(opt: GenOptions): MapDef {
     const path = gridPath(rnx, rnz, RC, (i, j) => {
       const x = i * RC;
       const z = j * RC;
-      if (nearCapital({ x, z }, 280)) return Infinity;
+      if (nearCapital({ x, z }, CAPITAL_GROUND.riverM)) return Infinity;
       for (const rv of riverSamples) for (const q of rv) if (Math.abs(q.x - x) < 220 && Math.abs(q.z - z) < 220) return 40;
       return 1 + hAt(x, z) * 0.12 + noise.sample(x / 150 + 50, z / 150) * 3;
     }, a, b);
@@ -379,8 +401,10 @@ export function generateMap(opt: GenOptions): MapDef {
         const j0 = Math.max(0, Math.floor((pz - R) / RQ));
         const j1 = Math.min(qnz - 1, Math.ceil((pz + R) / RQ));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const d = Math.hypot(i * RQ - px, j * RQ - pz);
           const idx = j * qnx + i;
+          const near = out[idx] + half; // (as in carveValley: told by the square first)
+          if (near <= 0 || (i * RQ - px) ** 2 + (j * RQ - pz) ** 2 > near * near * 1.000001) continue;
+          const d = Math.hypot(i * RQ - px, j * RQ - pz);
           if (d - half < out[idx]) out[idx] = d - half;
         }
       }
@@ -401,15 +425,13 @@ export function generateMap(opt: GenOptions): MapDef {
   type Kind = 'village' | 'town' | 'city';
   const towns: { x: number; z: number; r: number; buildings: number; big: boolean; kind: Kind; name: { zh: string; en: string } }[] = [];
   const base = (W * D) / 110000;
-  const wantBig = Math.round(base * 0.35);
   const wantVillages = Math.round(base);
-  let big = 0;
   let villages = 0;
   const cands: { p: V2; s: number }[] = [];
   for (let z = 120; z < D - 120; z += 40) {
     for (let x = 120; x < W - 120; x += 40) {
       const p = { x: x + rng.range(-12, 12), z: z + rng.range(-12, 12) };
-      if (nearCapital(p, 400)) continue;
+      if (nearCapital(p, CAPITAL_GROUND.near.m[0])) continue;
       const sl = Math.max(slopeAt(p.x, p.z), slopeAt(p.x + 40, p.z), slopeAt(p.x - 40, p.z), slopeAt(p.x, p.z + 40), slopeAt(p.x, p.z - 40));
       if (sl > 8) continue;
       const dr = nearRiver(p);
@@ -419,20 +441,45 @@ export function generateMap(opt: GenOptions): MapDef {
     }
   }
   cands.sort((a, b) => b.s - a.s);
-  for (const c of cands) {
-    if (big >= wantBig && villages >= wantVillages) break;
-    const roll = rng.next();
-    let kind: Kind = roll < 0.1 ? 'city' : roll < 0.35 ? 'town' : 'village';
-    if (kind !== 'village' && big >= wantBig) kind = 'village';
-    if (kind === 'village' && villages >= wantVillages) kind = 'town';
+  const put = (p: V2, kind: Kind): boolean => {
     const r = kind === 'city' ? 150 : kind === 'town' ? 95 : 48;
-    // Villages may sit closer together (hamlets along roads and rivers); towns keep room.
-    const gap = kind === 'village' ? 45 : 70;
-    if (towns.some((t) => dist(t, c.p) < t.r + r + (t.kind === 'village' ? gap : 70))) continue;
+    // Villages may sit closer together (hamlets along roads and rivers); towns keep room. (6.0: 36 m, 45 before: the capitals take
+    // four times the ground they took, and the map keeps its number of places.)
+    const gap = kind === 'village' ? 36 : 70;
+    if (nearCapital(p, CAPITAL_GROUND.placeClearM + r) || towns.some((t) => dist(t, p) < t.r + r + (t.kind === 'village' ? gap : 70))) return false;
     if (kind === 'village') villages++;
-    else big++;
     const buildings = kind === 'city' ? 220 : kind === 'town' ? 90 : 18 + Math.floor(rng.next() * 18);
-    towns.push({ x: c.p.x, z: c.p.z, r, buildings, big: kind !== 'village', kind, name: kind === 'city' ? names.city() : names.town(kind === 'town') });
+    towns.push({ x: p.x, z: p.z, r, buildings, big: kind !== 'village', kind, name: kind === 'city' ? names.city() : names.town(kind === 'town') });
+    return true;
+  };
+  // 6.0 the towns round each capital first (they count as every other place), where chance puts them.
+  for (const c of capitals) {
+    const N = CAPITAL_GROUND.near;
+    const own = cands.filter((q) => dist(q.p, c) < N.m[1]).map((q) => ({ p: q.p, k: rng.next() })).sort((a, b) => a.k - b.k);
+    let want = N.n[0] + Math.floor(rng.next() * (N.n[1] - N.n[0] + 1));
+    let close: number = N.closeN;
+    for (const q of own) if (close > 0 && dist(q.p, c) < N.closeM && put(q.p, 'village')) { close--; want--; }
+    for (const q of own) if (want > 0 && put(q.p, rng.chance(N.villageP) ? 'village' : 'town')) want--;
+  }
+  const beltM = CAPITAL_GROUND.near.m[1];
+  const crowded = (p: V2, most: number): boolean => capitals.some((q) => dist(q, p) < beltM && towns.filter((t) => dist(t, q) < beltM).length >= most);
+  // 6.0 then the cities and towns, as many as the maps had before the capitals grew: they need room, and the villages would take it all.
+  const placed = (kind: Kind): number => towns.filter((t) => t.kind === kind).length;
+  let cityN = Math.round(base * BIG_SHARE.city);
+  let townN = Math.round(base * BIG_SHARE.town) - placed('town');
+  // (one candidate in ten a city, one in four a town, as before: taken from the top of the list they would all stand on river banks)
+  for (let round = 0; round < 3; round++) for (const c of cands) {
+    if (cityN <= 0 && townN <= 0) break;
+    const roll = rng.next();
+    if (roll >= 0.35) continue;
+    const kind: Kind = roll < 0.1 ? 'city' : 'town';
+    if ((kind === 'city' ? cityN : townN) <= 0 || crowded(c.p, CAPITAL_GROUND.near.most[0]) || !put(c.p, kind)) continue;
+    if (kind === 'city') cityN--;
+    else townN--;
+  }
+  for (const most of CAPITAL_GROUND.near.most) for (const c of cands) {
+    if (villages >= wantVillages) break;
+    if (!crowded(c.p, most)) put(c.p, 'village');
   }
 
   // 6.0 a river is narrower where a settlement stands right on it: the towns are placed as before 6.0 (70 m and more
@@ -440,7 +487,7 @@ export function generateMap(opt: GenOptions): MapDef {
   rivers.forEach((r, ri) => {
     let profile = r.profile!;
     const L = riverLength(r);
-    for (const t of [...capitals.map((c) => ({ x: c.x, z: c.z, r: CAPITAL_TOWN_R })), ...towns]) {
+    for (const t of [...capitals.map((c) => ({ x: c.x, z: c.z, r: CAPITAL_CITY_R })), ...towns]) {
       const h = projectOnRiver(r, t);
       // The water may come up to the settlement's core (half its radius, 40 m at most) less townClearM: only a place
       // that hugs the river narrows it, and never below the narrow class.
@@ -495,6 +542,20 @@ export function generateMap(opt: GenOptions): MapDef {
   nodes.forEach((p, a) => {
     const near = nodes.map((q, b) => ({ b, d: dist(p, q) })).filter((x) => x.b !== a).sort((x, y) => x.d - y.d).slice(0, 2);
     for (const x of near) if (x.d < 900) edges.add(`${Math.min(a, x.b)}-${Math.max(a, x.b)}`);
+  });
+  // 6.0 every part of a capital's outermost ring road has its road into the country: to the nearest place in each `linkDeg` of
+  // the compass that lies within `near.m` on this side of the water (the ways above join a capital to two or three places).
+  capitals.forEach((c, a) => {
+    const N = CAPITAL_GROUND.near;
+    const best = new Map<number, { b: number; d: number }>();
+    towns.forEach((t, k) => {
+      const d = dist(c, t);
+      const part = Math.floor(((Math.atan2(t.z - c.z, t.x - c.x) + Math.PI) * 180) / Math.PI / N.linkDeg);
+      if (d > N.m[1] || d >= (best.get(part)?.d ?? Infinity)) return;
+      for (let u = 0; u <= d; u += 12) if (nearWater({ x: c.x + ((t.x - c.x) * u) / d, z: c.z + ((t.z - c.z) * u) / d }) < 12) return;
+      best.set(part, { b: n + k, d });
+    });
+    for (const { b } of best.values()) edges.add(`${a}-${b}`);
   });
   const RD = 16;
   const dnx = Math.floor(W / RD) + 1;
@@ -584,8 +645,8 @@ export function generateMap(opt: GenOptions): MapDef {
   }
 
   // 6.0 the capitals' ring roads and avenues (capitalRoads.ts), before the rails: a station keeps off them.
-  const rings: (CapitalRing | null)[] = capitals.map((c) => {
-    const plan = planCapitalRoads(roads, c, (Math.atan2(cz - c.z, cx - c.x) * 180) / Math.PI, CAPITAL_TOWN_R, { width: W, depth: D, wet: (p) => nearWater(p) < CAPITAL_ROADS.wetM, slopeDeg: (p) => slopeAt(p.x, p.z) });
+  const rings: (CapitalRing | null)[] = capitals.map((c, k) => {
+    const plan = planCapitalRoads(roads, c, (Math.atan2(cz - c.z, cx - c.x) * 180) / Math.PI, CAPITAL_CITY_R, { width: W, depth: D, wet: (p) => nearWater(p) < CAPITAL_ROADS.wetM, slopeDeg: (p) => slopeAt(p.x, p.z), grown: { seed: opt.seed * 37 + k * 101 + 5, turn: 1 } });
     roads.splice(0, roads.length, ...plan.roads);
     return plan.ring;
   });
@@ -704,7 +765,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const v = fnoise.fbm(x / 300, z / 300, 3);
       if (v < 0.58) continue;
       const p = { x: x + rng.range(-10, 10), z: z + rng.range(-10, 10) };
-      if (nearCapital(p, 260) || nearWater(p) < 18 || slopeAt(p.x, p.z) > 26) continue;
+      if (nearCapital(p, CAPITAL_GROUND.forestM) || nearWater(p) < 18 || slopeAt(p.x, p.z) > 26) continue;
       if (towns.some((t) => dist(t, p) < t.r + 25)) continue;
       if (roadMask[clamp(Math.round(p.z / RQ), 0, qnz - 1) * qnx + clamp(Math.round(p.x / RQ), 0, qnx - 1)]) continue;
       forests.push({ x: p.x, z: p.z, r: 24 });
@@ -717,7 +778,7 @@ export function generateMap(opt: GenOptions): MapDef {
     if (count > 10 && !features.some((x) => x.kind === 'forest' && dist(x.pos, f) < 400)) features.push({ kind: 'forest', name: names.forest(), pos: f, radius: 150 });
   }
   const mud = rivers.flatMap((r) => [r.points[Math.floor(r.points.length * 0.3)], r.points[Math.floor(r.points.length * 0.7)]])
-    .filter((p) => !nearCapital(p, 300)).map((p) => ({ x: p.x + 40, z: p.z + 30, r: 26 }));
+    .filter((p) => !nearCapital(p, CAPITAL_GROUND.riverM)).map((p) => ({ x: p.x + 40, z: p.z + 30, r: 26 }));
 
   // --- features: mountains, passes, towns, capitals ---
   for (const r of ranges) {
@@ -737,14 +798,18 @@ export function generateMap(opt: GenOptions): MapDef {
     const fz = Math.sin(toward);
     const at = (d: number, side = 0): V2 => ({ x: c.x + fx * d - fz * side, z: c.z + fz * d + fx * side });
     features.push({ kind: 'city', name: cityNames[k], pos: c, radius: 150 });
+    const grow = capitalGrowM({ ring: rings[k] ?? undefined }); // (outside the suburbs)
     return {
       name: cityNames[k], hq: c, exit: at(70), truck: at(190),
-      vanguard: [at(330, -70), at(330, 0), at(330, 70)], recon: at(300, -120),
+      vanguard: [at(330 + grow, -70), at(330 + grow, 0), at(330 + grow, 70)], recon: at(300 + grow, -120),
       strongpoints: [{ pos: at(110, -60), facingDeg: (toward * 180) / Math.PI }, { pos: at(110, 60), facingDeg: (toward * 180) / Math.PI }],
       forwardDeg: (toward * 180) / Math.PI, ring: rings[k] ?? undefined,
     };
   });
-  const capitalTowns = capitals.map((c) => ({ x: c.x, z: c.z, r: CAPITAL_TOWN_R, buildings: CAPITAL_HOUSES, kind: 'capital' as const }));
+  const capitalTowns = capitals.map((c, k) => {
+    const r = capitalEdgeM({ ring: rings[k] ?? undefined }, CAPITAL_CITY_R);
+    return { x: c.x, z: c.z, r, buildings: CAPITAL_HOUSES.city + (r > CAPITAL_CITY_R ? CAPITAL_HOUSES.suburb : 0), kind: 'capital' as const };
+  });
 
   return {
     id: `gen_${opt.seed}_${n}_${opt.size}`,

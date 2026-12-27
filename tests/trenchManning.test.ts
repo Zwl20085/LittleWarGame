@@ -26,7 +26,9 @@ function setup(): { w: World; a: V2; b: V2; bays: Fort[]; liners: Unit[] } {
   // A 210 m stretch of open ground ~700 m out, running along x.
   let a: V2 | null = null;
   for (let r = 600; r < 1400 && !a; r += 50) {
-    for (let k = 0; k < 24 && !a; k++) {
+    // (from the last bearing back: whether a squad takes the half-dug bay or the cover beside it hangs on the ground: at 6 of 9 such stretches of the
+    // map before the four rings and at one of two on this one it is the bay, and this is the scene of a squad that can)
+    for (let k = 23; k >= 0 && !a; k--) {
       const c = { x: hq.x + Math.cos(k * 0.26) * r, z: hq.z + Math.sin(k * 0.26) * r };
       let ok = true;
       for (let d = 0; d <= 210 && ok; d += 5) for (const dz of [-6, 0, 6]) if (probe.cell(c.x + d, c.z + dz) !== CELL.free) ok = false;

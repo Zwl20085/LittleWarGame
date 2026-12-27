@@ -1,5 +1,6 @@
 import { SUPPLY_FEED } from '../src/sim/supplyTable';
 import { describe, expect, it } from 'vitest';
+import { homeGrowM } from '../src/sim/capitalSize';
 import { loadGameData } from '../src/data';
 import { createMatch, step } from '../src/sim/sim';
 import { CommandBus } from '../src/sim/commands';
@@ -135,7 +136,8 @@ describe('2.2 production: per-place queues', () => {
     advanceProduction(w, f, 1);
     const fresh = [...w.units.values()].filter((u) => !known.has(u.id) && u.def.id === 'infantry');
     expect(fresh.length).toBe(1);
-    expect(dist(fresh[0].pos, w.hqPos(0))).toBeLessThan(260);
+    // (6.0: the capital's edge lies homeGrowM farther out with its four ring roads, and the units roll out at its gates)
+    expect(dist(fresh[0].pos, w.hqPos(0))).toBeLessThan(260 + homeGrowM(w, 0));
     expect(fresh[0].ammo).toBe(0);
   });
 
