@@ -274,7 +274,7 @@ export class Terrain {
     while (s < cells.length) {
       let far = s;
       for (let m = cells.length - 1; m > s; m--) {
-        if (this.wallFree(anchor, at(cells[m]), walk)) {
+        if (this.wallFree(anchor, at(cells[m]), walk, tight ? 0.2 : 0.8)) {
           far = m;
           break;
         }
