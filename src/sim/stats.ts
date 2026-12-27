@@ -1,3 +1,4 @@
+import { fullValue } from './formulas';
 import type { Faction, Unit } from './types';
 
 /**
@@ -165,7 +166,7 @@ export function recordLoss(r: BattleReport, srcOwner: number, src: string, victi
   }
   const arm = victim.def.id;
   const cause = causeOf(weaponId);
-  const value = victim.def.costP + victim.def.costM;
+  const value = fullValue(victim.def);
   if (v) {
     bump(v.lost, arm);
     bump(v.lostByCause, cause);
@@ -196,7 +197,7 @@ export function recordRemoval(s: MatchStats, victim: Unit, cause: RemovalCause, 
   const v = r.f[victim.owner];
   const a = by >= 0 && by !== victim.owner ? r.f[by] : undefined;
   const arm = victim.def.id;
-  const value = victim.def.costP + victim.def.costM;
+  const value = fullValue(victim.def);
   row(s, victim.owner, victim.fixed ? 'fixed' : arm).lost++;
   if (victim.fixed) {
     // The crew of an emplacement: outside the unit totals, as in recordLoss.
@@ -252,7 +253,7 @@ function blank(): TypeStats {
 export function recordBuilt(s: MatchStats, u: Unit): void {
   const r = row(s, u.owner, u.def.id);
   r.built++;
-  r.spent += u.def.costP + u.def.costM;
+  r.spent += fullValue(u.def);
   const rep = s.report.f[u.owner];
   if (rep) {
     bump(rep.produced, u.def.id);
@@ -283,7 +284,7 @@ export function recordDamage(s: MatchStats, srcOwner: number, src: string, victi
   v.lost++;
   if (own) return;
   a.kills++;
-  a.killValue += victim.def.costP + victim.def.costM;
+  a.killValue += fullValue(victim.def);
 }
 
 /** Once per STATS_SAMPLE_SECONDS: alive time per type plus the economy snapshot. */
@@ -295,7 +296,7 @@ export function sampleStats(s: MatchStats, t: number, units: Iterable<Unit>, fac
     const c = count[u.owner];
     if (c) {
       c.n++;
-      c.value += u.def.costP + u.def.costM;
+      c.value += fullValue(u.def);
     }
   }
   s.timeline.push({

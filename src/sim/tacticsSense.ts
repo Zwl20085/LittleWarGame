@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
 import { contactDistance } from './frontai';
 import { yields } from './routTactics';
@@ -85,7 +86,7 @@ export function sense(world: World, u: Unit): Sense {
     if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e) || yields(e)) continue; // (6.0: a broken squad stops nobody, routTactics.ts)
     const d = dist(u.pos, e.pos);
     if (d > TACTICS.senseR) continue;
-    const v = e.def.costP + e.def.costM;
+    const v = unitValue(e);
     sx += e.pos.x * v;
     sz += e.pos.z * v;
     S.enemyValue += v;

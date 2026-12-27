@@ -1,3 +1,4 @@
+import { fullValue } from '../formulas';
 import type { KnownFoe } from '../knownFoes';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
@@ -67,7 +68,7 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
   for (const u of world.units.values()) {
     if (u.hp <= 0 || u.primary === null || !world.isHostile(side, u.owner) || kindOf(u) === 'artillery' || u.fixed) continue;
     const before = at.get(ran.get(u.id) ?? NaN);
-    const worth = u.def.costP + u.def.costM;
+    const worth = fullValue(u.def);
     const wide = u.primary.range;
     let mps = paceBy.get(u.def);
     if (mps === undefined) paceBy.set(u.def, mps = x.pace(u));

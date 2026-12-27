@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { retreatToward } from './supplyState';
 import { placeFor } from './behaviorUtil';
 import { safeRear } from './frontai';
@@ -36,7 +37,7 @@ export function friendlyValue(world: World, u: Unit): number {
   for (const o of world.spatial.query(u.pos.x, u.pos.z, TACTICS.friendR, SC)) {
     if (o.hp <= 0 || !o.primary || o.routing || (hostile & (1 << o.owner)) !== 0 || isSupplyTruck(o.def)) continue;
     if (dist(o.pos, u.pos) > TACTICS.friendR) continue;
-    v += (o.def.costP + o.def.costM) * (o.hp / o.def.maxHp);
+    v += unitValue(o);
   }
   return v;
 }

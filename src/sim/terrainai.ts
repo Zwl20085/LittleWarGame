@@ -1,3 +1,4 @@
+import { fullValue } from './formulas';
 import { buildingsNear, extentAlong, isCollapsed, shieldBuilding } from './buildings';
 import type { MapFeature } from './mapdef';
 import { hostileMask } from './spatial';
@@ -91,7 +92,7 @@ export function threatCentre(world: World, f: number, p: V2, r: number): V2 | nu
   let w = 0;
   for (const u of world.spatial.queryOwners(p.x, p.z, r, hostileMask(world, f))) {
     if (u.hp <= 0 || !world.isHostile(f, u.owner) || !world.knows(f, u)) continue;
-    const v = u.def.costP + u.def.costM;
+    const v = fullValue(u.def);
     sx += u.pos.x * v;
     sz += u.pos.z * v;
     w += v;

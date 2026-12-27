@@ -6,7 +6,7 @@ import { COMBAT, DISPERSION, TERRAIN_COMBAT, type CoverLevel } from './config';
 import { addSuppression, coverAgainst, deflectCue, resolveBlast, resolveDirectHit } from './damage';
 import { penAtRange } from './armourFacing';
 import { holdsForFriend, LINE_OF_FIRE } from './lineOfFire';
-import { firepowerScale, hitProbability, isSupplyTruck } from './formulas';
+import { fullValue, firepowerScale, hitProbability, isSupplyTruck } from './formulas';
 import type { Projectile, Unit, V3 } from './types';
 import { revealBattery } from './operations';
 import { recordShot } from './stats';
@@ -259,7 +259,7 @@ function friendlyRisk(world: World, u: Unit, aim: V2, w: WeaponDef): number {
   let enemy = 0;
   for (const o of world.spatial.query(aim.x, aim.z, r, SC_RISK)) {
     if (o.hp <= 0) continue;
-    const v = o.def.costP + o.def.costM;
+    const v = fullValue(o.def);
     if (o.owner === u.owner) friend += v;
     else if (world.isHostile(u.owner, o.owner)) enemy += v;
   }

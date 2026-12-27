@@ -4,7 +4,7 @@ import type { UnitDef } from '../../data/types';
 import type { Faction } from '../types';
 import type { World } from '../world';
 import { isSupplyTruck } from '../formulas';
-import { coreFull, GROUPS } from './battleGroups';
+import { coreFull, GROUPS, slotOfType } from './battleGroups';
 import { raidersBuilt, raidersOf } from './raiders';
 
 /**
@@ -54,9 +54,6 @@ export interface ArmyType {
   /** So many fewer than its number, by his cancellations. */
   readonly less?: number;
 }
-
-/** The slot a unit type fills when it is built. */
-const slotOfType = (id: string): string => GROUPS.countsAs[id] ?? id;
 
 /** Units of a slot for one infantry group of the army (undefined: none; the guns are a number for the side: `gunsFor`). Read at each call: the lab sets these numbers. */
 const perGroup = (slot: string): number | undefined =>
