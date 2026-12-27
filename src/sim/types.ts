@@ -562,6 +562,8 @@ export interface MatchConfig {
   /** 'generated' = procedural map from seed (default); the two hand-made maps remain as test maps. */
   readonly mapId: 'generated' | 'greystone_pinecreek' | 'four_cities' | 'two_wings';
   readonly mapSize?: 'medium' | 'large';
+  /** The land of a generated map: plains (default) or mountains (highland.ts). */
+  readonly land?: import('./mapgen').MapLand;
   /** Force-size multiplier (default from rules.json proposed_defaults.army_scale). */
   readonly armyScale?: number;
   readonly factions: number;

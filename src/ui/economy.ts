@@ -1,5 +1,7 @@
 import { economyRates } from '../sim/economy';
 import { econCounts } from '../sim/econ';
+import { portsOf } from '../sim/naval/seaSupply';
+import { tradeIncome } from '../sim/naval/seaTrade';
 import { stockSummary } from '../sim/settlements';
 import type { GameContext } from './context';
 import { h, PressGuard } from './dom';
@@ -89,6 +91,11 @@ export class EconomyPanel {
         const c = econCounts(w, f.id);
         return h('div', { class: 'small' }, t('eco.buildings', { f: c.factory, r: c.recruit, d: c.depot, p: Math.round(f.econP), m: Math.round(f.econM) }));
       })(),
+      ...(w.map.sea ? [(() => {
+        const s = tradeIncome(f);
+        const under = w.ships.filter((u) => u.owner === f.id && u.hp > 0 && u.ship?.task.kind === 'trade').length;
+        return h('div', { class: 'small', title: t('port.tradeTip') }, t('eco.trade', { p: Math.round(s.p), m: Math.round(s.m), n: portsOf(w, f.id).length, s: under }));
+      })()] : []),
       (() => {
         const s = stockSummary(w, f);
         return h('div', { class: 'small' }, t('eco.stock', { s: Math.round(s.stock), c: Math.round(s.cap) }));

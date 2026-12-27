@@ -14,6 +14,7 @@
   --brass: #a77c38;
   --brass-hi: #e3c27a;
   --danger: #a63f36;
+  --ally: #3f7a35; /* white on it 5.2:1 */
   --border: #b7aa89;
   --steel-hi: #555b4f;
   --steel: #3b4037;
@@ -164,7 +165,6 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
   max-height: calc(100% - 96px * var(--ui) - var(--bottom-h, 150px)); overflow: hidden;
 }
 .left > * { pointer-events: auto; flex: none; }
-.left > .eventlog { flex: 1 1 0; min-height: 0; overflow: hidden; }
 
 /* Supreme-HQ orders card: stencilled head, the order target and the stamped order palette. */
 .hq-card { padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 3px; position: relative; }
@@ -246,7 +246,21 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .mode-hint.order { border-color: var(--oc); border-left: 5px solid var(--oc); font-family: var(--font-title); letter-spacing: 0.02em; transform: translate(-50%, -200px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .sel-cmd { font-family: var(--font-stencil); font-weight: 800; letter-spacing: 0.06em; color: var(--brass); font-size: var(--fs-s); margin-top: 2px; }
 @keyframes alert-pulse { 0%, 100% { background: rgba(166, 63, 54, 0.1); } 50% { background: rgba(166, 63, 54, 0.26); } }
-.eventlog { display: flex; flex-direction: column; gap: 3px; pointer-events: none !important; }
+/* The wire (ui/wirePanel.ts): between the dossier and the tools above the minimap, the newest line at the bottom; the map can be clicked between the lines. */
+.wire { position: absolute; right: 14px; top: calc(86px * var(--ui) + var(--dossier-h, 0px)); bottom: calc(var(--mini-h, 330px) + 26px + 72px * var(--ui)); width: calc(284px * var(--ui)); display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; overflow: hidden; pointer-events: none !important; }
+.wire.beside { top: calc(86px * var(--ui)); right: calc(310px * var(--ui)); }
+.wire > * { flex: none; pointer-events: none; transition: opacity 0.6s; }
+.wire .go { pointer-events: auto; cursor: pointer; }
+.wire .go:hover { color: var(--ink); text-decoration: underline; }
+.wire > .out .go { pointer-events: none; }
+.wire > .out { opacity: 0; }
+.wire > .ev { animation-name: wire-in; }
+.tg { padding: 3px 9px 4px; background: rgba(240, 231, 210, 0.86); border-right: 3px solid var(--olive); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); font-size: var(--fs-m); line-height: 1.38; animation: wire-in 260ms var(--ease); }
+.tg.grave { border-right-color: var(--danger); }
+.tg.glad { border-right-color: var(--brass); }
+.tg-from { display: flex; justify-content: space-between; gap: 8px; font-size: calc(10.5px * var(--ui)); color: var(--ink-muted); white-space: nowrap; }
+.tg-from > :first-child { overflow: hidden; text-overflow: ellipsis; }
+@keyframes wire-in { from { opacity: 0; transform: translateX(40px); } }
 .ev { background: rgba(240, 231, 210, 0.92); border-left: 3px solid var(--border); padding: 2px 8px; font-size: var(--fs-s); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); animation: slidein var(--t-panel) var(--ease); }
 .ev.warn { border-left-color: var(--brass); }
 .ev.alert { border-left-color: var(--danger); background: rgba(246, 222, 205, 0.96); font-weight: 600; }
@@ -525,11 +539,14 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 .rep-cross .rep-table th.num { white-space: normal; vertical-align: bottom; line-height: 1.1; }
 .rep-cross .rep-sum { font-weight: 600; }
 .rep-note { font-size: var(--fs-s); color: var(--ink-muted); font-style: italic; margin: 4px 0; }
-.rep-chart { width: 100%; height: calc(120px * var(--ui)); display: block; margin: 4px 0; background: rgba(255, 252, 242, 0.55); border: 1px solid rgba(90, 74, 50, 0.25); border-radius: 3px; }
-.rep-chart-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.rep-legend { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); color: var(--ink-muted); }
-.rep-legend i { display: inline-block; width: 16px; border-top: 2px solid; }
-.rep-legend i.dash { border-top-style: dashed; }
+.rep-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(300px * var(--ui)), 1fr)); gap: 6px 14px; margin: 4px 0 8px; }
+.rep-chart { width: 100%; display: block; background: rgba(255, 252, 242, 0.55); border: 1px solid rgba(90, 74, 50, 0.25); border-radius: 3px; cursor: crosshair; }
+.rep-chart-head { display: flex; white-space: nowrap; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 1.5em; }
+.rep-read { display: inline-flex; gap: 8px; font-size: var(--fs-s); color: var(--ink); white-space: nowrap; }
+.rep-read i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; }
+.rep-legends { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+.rep-legend { font-size: var(--fs-s); color: var(--ink); white-space: nowrap; }
+.rep-legend.dead { opacity: 0.55; text-decoration: line-through; }
 .rep-modes { margin-left: auto; display: inline-flex; gap: 4px; }
 .rep-modes .btn { font-size: var(--fs-s); padding: 1px 8px; }
 .rep-captures { max-height: calc(132px * var(--ui)); overflow-y: auto; }
@@ -591,8 +608,15 @@ svg.brass-gauge .needle { transform-origin: 30px 31px; transition: transform 400
 /* 6.0 pacts (ui/pactPanel.ts): one line under the top bar, opened by a click */
 .pact-panel { position: absolute; top: calc(76px * var(--ui)); left: calc(272px * var(--ui)); padding: 3px 12px; pointer-events: auto; color: var(--on-steel); font-size: var(--fs-s); max-width: 46vw; }
 .pact-line { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.pact-line .lbl { color: var(--on-steel); }
 .pact-line .pact-on { color: var(--brass-hi); font-weight: 600; }
-.pact-panel .small, .pact-offer { color: var(--on-steel); }
+.pact-panel .small { color: var(--on-steel); }
 .pact-panel .small { margin-top: 4px; }
-.pact-panel.asks { outline: 2px solid var(--brass-hi); }
-.pact-offer, .pact-asks { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.pact-asks { display: flex; align-items: center; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.pact-slip { position: absolute; top: calc(136px * var(--ui)); left: 50%; transform: translateX(-50%); z-index: 7; width: min(calc(440px * var(--ui)), 80vw); padding: 10px 18px 12px; text-align: center; pointer-events: auto; font-size: calc(14px * var(--ui)); border-top: 6px solid var(--tone); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); animation: drop var(--t-panel) var(--ease); --tone: var(--brass); }
+.pact-slip[data-tone='ally'], .pact-slip[data-tone='offer'] { --tone: var(--ally); }
+.pact-slip[data-tone='war'] { --tone: var(--danger); }
+.pact-slip .title { justify-content: center; font-size: calc(19px * var(--ui)); color: var(--ink); }
+.pact-who { display: flex; justify-content: center; gap: 6px 16px; flex-wrap: wrap; margin: 4px 0 6px; font-weight: 600; font-size: calc(15px * var(--ui)); }
+.pact-slip .row { justify-content: center; gap: 8px; margin-top: 8px; }
+.ally-tag { padding: 0 4px; border-radius: 2px; background: var(--ally); color: #fff; font-size: calc(11px * var(--ui)); line-height: 1.45; white-space: nowrap; }

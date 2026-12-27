@@ -26,6 +26,7 @@ import { advanceProduction, forecastNeeds, populationCap, populationOf, schedule
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
 import { initNavy, seaDead, seaGuns, seaSight, seaTick } from './naval/navy';
+import { sellGoods, tradeIncome } from './naval/seaTrade';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
 import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
@@ -292,9 +293,12 @@ function economySecond(match: Match): void {
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));
+    // Trade by sea (naval/seaTrade.ts).
+    const sea = tradeIncome(f);
     f.econP = econ.p;
     f.econM = econ.m;
-    const rates = economyRates(f.alloc, rules, bonus.p + econ.p, bonus.m + econ.m, cityShare);
+    const rates = economyRates(f.alloc, rules, bonus.p + econ.p + sea.p, bonus.m + econ.m + sea.m, cityShare);
+    sellGoods(f);
     f.incomeP = rates.pPerMin;
     f.incomeM = rates.mPerMin;
     f.logistics = rates.logistics;

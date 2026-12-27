@@ -65,7 +65,7 @@ describe.each(MAPS)('generated map $seed/$factions/$size', (opt) => {
     }
     expect(Math.max(...ground) - Math.min(...ground)).toBeLessThan(1.5);
     expect(solid * 36).toBeGreaterThan(1000);
-    expect(highest).toBeGreaterThanOrEqual({ dragon: 20, ring: 40, temple: TEMPLE.highM, gate: GATE.highM, hall: HALL.bladeHighM }[f.wonder!.look]);
+    expect(highest).toBeGreaterThanOrEqual({ dragon: 20, ring: 40, temple: TEMPLE.highM, gate: GATE.highM, hall: HALL.bladeHighM, obelisk: 255 }[f.wonder!.look]);
     for (let a = 0; a < 12; a++) for (const k of [0.5, 1]) {
       const p = { x: f.pos.x + Math.cos(a) * f.radius * k, z: f.pos.z + Math.sin(a) * f.radius * k };
       expect(t.groundAt(p.x, p.z)).not.toBe(Ground.Water);

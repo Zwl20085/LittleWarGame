@@ -16,7 +16,7 @@ self.onmessage = (e: MessageEvent<PreviewRequest>): void => {
   const req = e.data;
   try {
     const map = req.mapId === 'generated'
-      ? generateMap({ seed: req.seed, factions: req.factions, size: req.mapSize })
+      ? generateMap({ seed: req.seed, factions: req.factions, size: req.mapSize, land: req.land })
       : MAPS[req.mapId]();
     const terrain = new Terrain(map);
     const sheet = rasterSheet(terrain, {

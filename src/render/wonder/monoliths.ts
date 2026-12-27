@@ -7,10 +7,10 @@ const PALE = stuff('#a59e8e', 1, 0.3, 0.2);
 const SHADE = stuff('#625d54', 0.8, 0.4, 0.3);
 const VOID = stuff('#141210', 0, 0.2, 0);
 
-type Section = readonly [y: number, x0: number, x1: number, z0: number, z1: number];
+export type Section = readonly [y: number, x0: number, x1: number, z0: number, z1: number];
 
 /** A cast mass through level rectangles, lowest first. */
-function mass(k: Mason, cuts: readonly Section[], s = CAST, tone = 1): void {
+export function mass(k: Mason, cuts: readonly Section[], s = CAST, tone = 1): void {
   const ring = ([y, x0, x1, z0, z1]: Section): THREE.Vector3[] => [new THREE.Vector3(x0, y, z1), new THREE.Vector3(x1, y, z1), new THREE.Vector3(x1, y, z0), new THREE.Vector3(x0, y, z0)];
   for (let i = 0; i + 1 < cuts.length; i++) {
     const [lo, hi] = [ring(cuts[i]), ring(cuts[i + 1])];

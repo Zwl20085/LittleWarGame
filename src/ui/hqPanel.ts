@@ -1,7 +1,7 @@
 import { ARROW6 } from '../sim/groups/playerOrders';
 import type { PlanMemory } from '../sim/groups/forcePlan';
 import { autoCommandActive, autoResumeAt, autoResumeS } from '../sim/directive';
-import { navyOf, shipsOf } from '../sim/naval/ships';
+import { isMerchant, navyOf, shipsOf } from '../sim/naval/ships';
 import { RAID } from '../sim/groups/raidInput';
 import { raidersOf } from '../sim/groups/raiders';
 import { SALVO, salvosOf } from '../sim/groups/salvoPlan';
@@ -14,13 +14,13 @@ import type { GameContext } from './context';
 import { airRow, airSig } from './airPanel';
 import { fmtTime, h, PressGuard } from './dom';
 import { t } from './i18n';
-import { localizeParams, logPosition, objectiveLabel } from './labels';
+import { objectiveLabel } from './labels';
 import { ZonesSection } from './zones';
 import { TrenchLinesSection } from './trenchLines';
 
 /**
  * The supreme-HQ panel (left column): the HQ card with the directive in force and its palette, the fortified zones and
- * trench lines, the opening briefing and the event log. The list of the battle
+ * trench lines, and the opening briefing (the event log is in the wire on the right: ui/wirePanel.ts). The list of the battle
  * groups (ui/groupsPanel.ts) is mounted under the HQ card (`mount`).
  */
 
@@ -55,9 +55,7 @@ export class HqPanel {
   private readonly command: HTMLElement;
   /** Opening briefing slip (mounted by the HUD, bottom centre). */
   readonly briefing: HTMLElement;
-  private readonly log: HTMLElement;
   readonly guard: PressGuard;
-  private lastLogSig = '';
   private cmdSig = '';
   private briefingDone = false;
   /** Fortified-zone list on the supreme-HQ card (2.1). */
@@ -70,10 +68,9 @@ export class HqPanel {
   constructor(private readonly ctx: GameContext) {
     this.command = h('section', { class: 'hq-card orders panel paper-stack' });
     this.briefing = h('div', { class: 'briefing panel' });
-    this.log = h('div', { class: 'eventlog' });
     this.zones = new ZonesSection(ctx);
     this.lines = new TrenchLinesSection(ctx);
-    this.el = h('aside', { class: 'left' }, this.command, this.log);
+    this.el = h('aside', { class: 'left' }, this.command);
     this.guard = new PressGuard(this.el);
   }
 
@@ -81,14 +78,13 @@ export class HqPanel {
     this.guard.dispose();
   }
 
-  /** Puts a list between the HQ card and the log (the groups list; the old front cards while they exist), in the order of the calls. */
+  /** Puts a list under the HQ card (the groups list), in the order of the calls. */
   mount(el: HTMLElement): void {
-    this.log.before(el);
+    this.el.append(el);
   }
 
   relabel(): void {
     this.cmdSig = '';
-    this.lastLogSig = '';
     this.briefing.innerHTML = '';
     this.zones.relabel();
     this.lines.relabel();
@@ -173,7 +169,6 @@ export class HqPanel {
       this.lines.refresh();
       this.renderBriefing();
     }
-    this.renderLog();
   }
 
   /** Caption of the directive in force: its axis / line and when it was issued. */
@@ -223,7 +218,7 @@ export class HqPanel {
   private fleetRow(w: World, f: Faction): HTMLElement | null {
     if (!w.map.sea) return null;
     const on = navyOf(f).auto;
-    const n = shipsOf(w, f.id).length;
+    const n = shipsOf(w, f.id).filter((u) => !isMerchant(u)).length;
     return h('div', { class: 'row hq-toggles' },
       h('button', { class: `btn ${on ? 'on' : ''}`, 'aria-pressed': String(on), title: t('fleet.tip'), onclick: () => this.ctx.issue({ type: 'setAutoFleet', on: !on }) }, t(on ? 'fleet.auto' : 'fleet.manual', { n })),
       h('button', { class: 'btn', style: 'flex: 0 0 30px', disabled: n === 0, title: t('fleet.next'), 'aria-label': t('fleet.next'), onclick: () => this.nextShip() }, '⚓'));
@@ -231,7 +226,7 @@ export class HqPanel {
 
   private nextShip(): void {
     const sel = this.ctx.renderer.units.selected;
-    const own = shipsOf(this.ctx.match.world, this.ctx.playerId);
+    const own = shipsOf(this.ctx.match.world, this.ctx.playerId).filter((u) => !isMerchant(u));
     if (own.length === 0) return;
     const u = own[(own.findIndex((s) => sel.has(s.id)) + 1) % own.length];
     sel.clear();
@@ -305,25 +300,5 @@ export class HqPanel {
         h('button', { class: 'btn icon close', 'aria-label': '×', onclick: () => { this.briefingDone = true; this.briefing.style.display = 'none'; } }, '×')),
       // (6.0: one sentence and three short lines, key first; the rest is on the help page)
       h('div', { class: 'brief-body', style: 'white-space:pre-line' }, t('brief.body6')));
-  }
-
-  private renderLog(): void {
-    const w = this.ctx.match.world;
-    const last = w.log[w.log.length - 1];
-    const sig = last ? `${w.log.length}|${last.tick}|${last.key}` : '';
-    if (sig === this.lastLogSig) return;
-    this.lastLogSig = sig;
-    const pid = this.ctx.playerId;
-    const mine = w.log.filter((l) => (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === pid)).slice(-6);
-    this.log.innerHTML = '';
-    for (const l of mine.reverse()) {
-      const pos = logPosition(w, l.faction, l.params);
-      const item = h('div', {
-        class: `ev ${l.severity}`,
-        style: pos ? 'cursor:pointer' : '',
-        onclick: pos ? () => this.ctx.renderer.rig.lookAt(pos.x, pos.z) : undefined,
-      }, h('span', { class: 'ts' }, fmtTime(l.tick / w.tickHz)), ' ', t(l.key, localizeParams(w, l.params)));
-      this.log.append(item);
-    }
   }
 }

@@ -3,7 +3,7 @@ import { firingWater, havenFor, orderShip } from '../naval/fleetPlan';
 import { placeOf, setTask } from '../naval/navalExec';
 import { nearestWater } from '../naval/seaNav';
 import { portsOf } from '../naval/seaSupply';
-import { harbourOf, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
+import { harbourOf, isMerchant, isSupplyShip, navyOf, SHIP_TYPES, type ShipTask, type ShipType } from '../naval/ships';
 import { placeContested, placeOwner } from '../settlements';
 import type { Match } from '../sim';
 import type { Faction, Unit } from '../types';
@@ -33,6 +33,7 @@ export function orderShips(match: Match, ships: readonly Unit[], c: UnitOrder): 
   const w = match.world;
   let left = 0;
   ships.forEach((u, k) => {
+    if (isMerchant(u)) { left++; return; }
     switch (c.order) {
       case 'resume': u.ship!.queue = []; setTask(w, u, { kind: 'hold' }); return;
       case 'hold': case 'face': tell(w, u, { kind: 'hold' }); return;

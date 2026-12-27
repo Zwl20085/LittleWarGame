@@ -1,3 +1,4 @@
+import { WIRE_EN, WIRE_ZH } from './i18n-wire';
 import { NAVY_EN, NAVY_ZH } from './i18n-navy';
 import { AIR_EN, AIR_ZH } from './i18n-air';
 import { PACTS_EN, PACTS_ZH } from './i18n-pacts';
@@ -123,7 +124,7 @@ const zh: Dict = {
   'set.volMaster': '总音量', 'set.volMusic': '音乐', 'set.nowPlaying': '正在播放', 'set.nextTrack': '下一首', 'set.musicPause': '两首之间的静默', 'set.volSfx': '音效', 'set.mute': '静音',
   'set.checkUpdates': '启动时检查更新', 'update.kicker': '新版本 {v} 已发布 · 当前 {cur}', 'update.download': '前往下载', 'update.version': '当前版本',
   'set.autoDownload': '自动下载更新', 'update.checking': '正在检查更新……', 'update.upToDate': '已是最新版本 {cur}', 'update.downloading': '正在下载 {v} · {p}%', 'update.ready': '{v} 已下载并校验', 'update.restart': '立即重启更新', 'update.installerDownloading': '{v} 需要新的安装包 · 正在下载 {p}%', 'update.installerReady': '{v} 安装包已下载到“下载”文件夹', 'update.openFolder': '打开文件夹', 'update.installerHint': '请退出游戏后手动运行安装包',
-  'setup.factions': '参战方', 'setup.teams': '对战模式', 'teams.ffa': '各自为战', 'teams.2v2': '2v2 同盟（I·III 对 II·IV）', 'setup.mapSize': '地图尺寸', 'size.medium': '中型', 'size.large': '大型', 'setup.random': '随机',
+  'setup.factions': '参战方', 'setup.teams': '对战模式', 'teams.ffa': '各自为战', 'teams.2v2': '2v2 同盟（I·III 对 II·IV）', 'setup.mapSize': '地图尺寸', 'size.medium': '中型', 'size.large': '大型', 'setup.land': '地形', 'land.plains': '平原', 'land.mountains': '群山', 'setup.random': '随机',
   'err.start': '无法开始对局', 'err.reload': '重新载入',
   // unit tooltip
   'tip.hp': '兵力', 'tip.speed': '速度', 'tip.range': '射程', 'tip.armor': '装甲 前/侧/后', 'tip.pop': '人口', 'tip.build': '工时',
@@ -175,6 +176,7 @@ const zh: Dict = {
   ...PACTS_ZH,
   ...NAVY_ZH,
   ...AIR_ZH,
+  ...WIRE_ZH,
 };
 
 const en: Dict = {
@@ -277,7 +279,7 @@ const en: Dict = {
   'set.volMaster': 'Master volume', 'set.volMusic': 'Music', 'set.nowPlaying': 'Now playing', 'set.nextTrack': 'Next piece', 'set.musicPause': 'Silence between two pieces', 'set.volSfx': 'Effects', 'set.mute': 'Mute',
   'set.checkUpdates': 'Check for updates on start', 'update.kicker': 'New version {v} released · you have {cur}', 'update.download': 'Download', 'update.version': 'Current version',
   'set.autoDownload': 'Auto-download updates', 'update.checking': 'Checking for updates…', 'update.upToDate': 'Up to date · {cur}', 'update.downloading': 'Downloading {v} · {p}%', 'update.ready': '{v} downloaded and verified', 'update.restart': 'Restart now', 'update.installerDownloading': '{v} needs a new installer · downloading {p}%', 'update.installerReady': '{v} installer saved to Downloads', 'update.openFolder': 'Open folder', 'update.installerHint': 'Quit the game, then run the installer yourself',
-  'setup.factions': 'Factions', 'setup.teams': 'Mode', 'teams.ffa': 'Free-for-All', 'teams.2v2': '2v2 Coalition (I·III vs II·IV)', 'setup.mapSize': 'Map size', 'size.medium': 'Medium', 'size.large': 'Large', 'setup.random': 'Random',
+  'setup.factions': 'Factions', 'setup.teams': 'Mode', 'teams.ffa': 'Free-for-All', 'teams.2v2': '2v2 Coalition (I·III vs II·IV)', 'setup.mapSize': 'Map size', 'size.medium': 'Medium', 'size.large': 'Large', 'setup.land': 'Land', 'land.plains': 'Plains', 'land.mountains': 'Mountains', 'setup.random': 'Random',
   'err.start': 'Failed to start match', 'err.reload': 'Reload',
   'tip.hp': 'Strength', 'tip.speed': 'Speed', 'tip.range': 'Range', 'tip.armor': 'Armour F/S/R', 'tip.pop': 'Pop', 'tip.build': 'Build',
   'tip.weapon': 'Main weapon', 'tip.vision': 'Vision', 'tip.setup': 'Setup', 'tip.click': 'Click: weight, cap and add one',
@@ -327,6 +329,7 @@ const en: Dict = {
   ...PACTS_EN,
   ...NAVY_EN,
   ...AIR_EN,
+  ...WIRE_EN,
 };
 
 /** Historical-flavour equipment names (fictional factions; user-approved naming). */
@@ -347,19 +350,20 @@ const unitNames: Record<string, [string, string]> = {
   supply_truck: ['补给卡车（GMC式）', 'Supply Truck (GMC-type)'],
   commander: ['前线指挥官', 'Front Commander'],
   train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  supply_ship: ['补给船', 'Supply Ship'], merchant_ship: ['商船', 'Merchant Ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const unitShort: Record<string, [string, string]> = {
   infantry: ['步兵', 'Rifles'], recon: ['侦察', 'Recon'], mg: ['机枪', 'HMG'], engineer: ['工兵', 'Engineers'], motor_inf: ['摩步', 'Motor rifles'],
   at_gun: ['反坦克', 'AT gun'], aa_gun: ['高射炮', 'AA gun'], mortar: ['迫击炮', 'Mortar'], light_tank: ['轻坦', 'Light tk'], medium_tank: ['中坦', 'Medium tk'],
   heavy_tank: ['重坦', 'Heavy tk'], howitzer: ['榴弹炮', 'Howitzer'], salvo_launcher: ['火箭炮', 'Rockets'], supply_truck: ['补给车', 'Truck'], commander: ['指挥官', 'Commander'], train: ['军列', 'Train'],
-  supply_ship: ['补给船', 'Supply ship'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
+  supply_ship: ['补给船', 'Supply ship'], merchant_ship: ['商船', 'Merchant'], destroyer: ['驱逐舰', 'Destroyer'], battleship: ['战列舰', 'Battleship'],
 };
 const weaponNames: Record<string, [string, string]> = {
   rifle: ['步枪火力', 'rifles'], recon_rifle: ['侦察火力', 'carbines'], engineer_rifle: ['工兵火力', 'SMGs'], mg: ['机枪', 'machine gun'],
   coax_mg: ['同轴机枪', 'coax MG'], at_cannon: ['反坦克炮', 'AT gun'], aa_cannon: ['高射炮平射', '40 mm AA gun'], rocket_launcher: ['火箭筒', 'rocket launcher'], light_cannon: ['轻坦主炮', '37 mm gun'], medium_cannon: ['中坦主炮', '75 mm gun'],
   heavy_cannon: ['重坦主炮', '88 mm gun'], commander_pistols: ['警卫火力', 'staff pistols'], mortar_shell: ['迫击炮弹', 'mortar fire'], howitzer_shell: ['榴弹炮弹', 'howitzer fire'], salvo_rocket: ['火箭弹', 'rocket salvo'],
   destroyer_gun: ['舰炮', 'naval guns'], battleship_gun: ['战列舰主炮', 'battleship guns'], coastal_gun: ['岸炮', 'coastal guns'],
+  grenade: ['手榴弹', 'grenades'], mine: ['地雷', 'mines'], pillbox_mg: ['碉堡机枪', 'pillbox MG'], nest_mg: ['机枪巢', 'MG nest'], casemate_gun: ['暗堡炮', 'casemate gun'],
   collapse: ['工事坍塌', 'collapsing strongpoint'],
 };
 
