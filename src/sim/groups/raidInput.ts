@@ -1,3 +1,4 @@
+import { isArtillery } from '../indirectTable';
 import { spares } from '../pactRules';
 import type { RaidKind } from '../doctrines';
 import { damageEcon, econRules } from '../econ';
@@ -199,7 +200,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   }
   if (weight.convoy > 0) for (const u of world.units.values()) {
     // (what it is and where it stands before whether it is known: most units are no gun)
-    if (u.hp <= 0 || !hostile(u.owner) || u.fixed || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || u.moving) continue;
+    if (u.hp <= 0 || !hostile(u.owner) || u.fixed || !isArtillery(u) || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
     out.push({ what: 'gun', target: u.id, pos: u.pos, worth: u.def.id === 'howitzer' ? 1.5 : 0.5 });
   }

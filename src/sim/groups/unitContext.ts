@@ -1,3 +1,4 @@
+import { isTube } from '../indirectTable';
 import { crossingState } from '../column';
 import { selectTarget } from '../combat';
 import { groupOrder, reportContact, type GroupOrder } from '../fireGroups';
@@ -89,7 +90,8 @@ export const middle = (a: Area): V2 => ({ x: (a.a.x + a.b.x) / 2, z: (a.a.z + a.
 export const isFoot = (o: Unit | null): o is Unit => o !== null && o.def.kind !== 'vehicle';
 export const isTank = (u: Unit): boolean => u.def.kind === 'vehicle';
 export const isCrew = (u: Unit): boolean => u.def.id === 'mg' || u.def.id === 'at_gun';
-export const isGun = (u: Unit): boolean => u.def.id === 'mortar' || u.def.id === 'howitzer';
+/** It shoots indirectly at targets of its own choosing (a rocket launcher never chooses: groups/salvoPlan.ts). */
+export const isGun = (u: Unit): boolean => isTube(u.def);
 
 export function look(world: World, u: Unit): Ctx {
   const act = u.act6 ?? null;

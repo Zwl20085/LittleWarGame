@@ -35,6 +35,7 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { OBSERVE_AB, shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
+import { indirectRow, isArtillery, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -253,8 +254,7 @@ function clusterBonus(world: World, t: Unit): number {
 
 /** Expected friendly harm ratio for an indirect shot at `aim` (§8.3); >0 means risky. */
 function friendlyRisk(world: World, u: Unit, aim: V2, w: WeaponDef): number {
-  const sigma = (w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell);
-  const r = DISPERSION.ninetyFiveFactor * (sigma.base + sigma.perRange * dist(u.pos, aim)) + w.blastRadius;
+  const r = DISPERSION.ninetyFiveFactor * sigmaAt(w.id, dist(u.pos, aim)) + w.blastRadius;
   let friend = 0;
   let enemy = 0;
   for (const o of world.spatial.query(aim.x, aim.z, r, SC_RISK)) {
@@ -476,8 +476,7 @@ export function fireDirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3, 
 
 /** Dispersion sigma for aimed indirect fire (§8.2): the target is seen (observation.shellable). A place on the map: fireMission.placeSigma. */
 export function indirectSigma(world: World, u: Unit, w: WeaponDef, t: Unit, range: number): number {
-  const base = w.id === 'mortar_shell' ? DISPERSION.mortar_shell : DISPERSION.howitzer_shell;
-  let sigma = base.base + base.perRange * range;
+  let sigma = sigmaAt(w.id, range);
   // 5.1: a gun crew of the faction on a height sees the target through its optics (visionArtillery.ts): with a spotter.
   if (artilleryObserves(world, u.owner, t) || hasReconSpotter(world, u.owner, t)) sigma *= DISPERSION.reconMul;
   // Observer on a crest (≥ 8 m above the target) or a church or tower: tighter fall of shot.
@@ -516,14 +515,14 @@ function fireIndirect(world: World, u: Unit, w: WeaponDef, t: Unit, m: V3): bool
   const range = dist(u.pos, t.pos);
   const sigma = indirectSigma(world, u, w, t, range);
   const g = world.data.rules.simulation.gravity_mps2;
-  const preferHigh = w.id === 'mortar_shell';
+  const preferHigh = indirectRow(w.id).high;
   return fireAt(world, u, w, leadPoint(world, u, w, t, m, g, preferHigh), sigma, m);
 }
 
 /** Lay on `aimAt` and fire with scatter `sigma`: the arc, its clearance, the shell. */
 function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m: V3): boolean {
   const g = world.data.rules.simulation.gravity_mps2;
-  const preferHigh = w.id === 'mortar_shell';
+  const preferHigh = indirectRow(w.id).high;
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
   const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
@@ -631,7 +630,7 @@ function apCollision(world: World, pr: Projectile, x: number, y: number, z: numb
 
 /** Enemy guns located by sound ranging are priority targets for our artillery. */
 function counterBatteryBonus(world: World, f: number, t: Unit): number {
-  if (t.def.id !== 'howitzer' && t.def.id !== 'mortar') return 0;
+  if (!isArtillery(t)) return 0;
   for (const r of world.batteryReveals) {
     if (r.by === t.owner && r.until > world.time && world.isHostile(f, r.by) && dist(r.pos, t.pos) < 90) return 0.45;
   }
