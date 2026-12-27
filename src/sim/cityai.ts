@@ -23,11 +23,13 @@ export function personalityWeights(world: World, p: Personality): Record<string,
   return withinBounds(world, out);
 }
 
+/** What the armies `f` has met are made of: everybody it knows of (knownFoes.ts), not only who is in sight. */
 export function knownEnemyMix(world: World, f: number): { armor: number; total: number } {
   let armor = 0;
   let total = 0;
-  for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || !world.isHostile(f, u.owner) || !world.knows(f, u)) continue;
+  for (const id in world.factions[f].command.defence?.known ?? {}) {
+    const u = world.unitAlive(Number(id));
+    if (!u || u.fixed || !world.isHostile(f, u.owner)) continue;
     total++;
     if (u.def.kind === 'vehicle' && u.def.armorSide > 20) armor++;
   }

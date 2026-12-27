@@ -1,3 +1,5 @@
+import { trySpend } from '../economy';
+import { freeP } from '../purse';
 import { isCommander } from '../formulas';
 import { safeRear } from '../frontai';
 import { gateToward } from '../muster';
@@ -76,8 +78,7 @@ export function thinkCommanders(world: World, f: Faction): void {
 
   if (staff.due.length > 0 && staff.due[0] <= world.time && open.length > 0) {
     const def = world.data.units.get(rules.commander_unit);
-    if (def && f.p >= def.costP) {
-      f.p -= def.costP;
+    if (def && freeP(f) >= def.costP && trySpend(f, def.costP, 0).ok) {
       staff.due.shift();
       const g = open.shift()!;
       const gate = gateToward(world, f, g.centre);

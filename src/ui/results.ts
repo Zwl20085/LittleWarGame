@@ -111,7 +111,7 @@ export function showResults(root: HTMLElement, world: World, playerId: number, s
       h('td', { class: 'num' }, String(f.producedUnits)),
       // Same count as the battle report below (it also counts units lost after their side fell).
       h('td', { class: 'num' }, String(world.stats?.report?.f[f.id]?.lostTotal ?? f.lostUnits)),
-      h('td', { class: 'num' }, `${Math.round(f.spentTotalP)}P / ${Math.round(f.spentTotalM)}M`),
+      h('td', { class: 'num' }, `${Math.round(f.spentTotalP)}P / ${Math.round(f.spentTotalM + (f.supplyPaid ?? 0))}M`),
       h('td', { class: 'num' }, f.alive ? String(resolveOn ? Math.round(f.resolve) : world.objectives.filter((o) => o.owner === f.id).length) : '✕')));
   const chart = renderTimelineChart(world);
   // 6.0: the live battle report's data, final (docs/V6_DESIGN.md 3.4).

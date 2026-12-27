@@ -68,7 +68,7 @@ export interface LineLayout {
 export interface LayoutOpts {
   /** Reverse the enemy side (default: the side away from the own capital). */
   readonly flip?: boolean;
-  /** Ground control at a point (match.front.ownerAt): ground held by a hostile faction is refused. */
+  /** Ground control at a point (frontline.groundSeenBy): ground held by a hostile faction is refused. */
   readonly ownerAt?: (p: V2) => number;
 }
 

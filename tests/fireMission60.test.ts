@@ -26,7 +26,7 @@ const w = f.world;
 const me = w.factions[0];
 const AB = { ...FIRE_AB };
 const EYES = { ...OBSERVE_AB };
-beforeEach(() => { FIRE_AB.hq = true; clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
+beforeEach(() => { clear(f); me.command.fire = createFireBoard(); me.command.tasks.list.length = 0; resetFireCount(); });
 afterEach(() => { Object.assign(FIRE_AB, AB); Object.assign(OBSERVE_AB, EYES); });
 
 const put = (id: string, x: number, z = 0, owner: 0 | 1 = 0): Unit => squad(f, owner, id, at(f, x, z));

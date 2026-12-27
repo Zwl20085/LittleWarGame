@@ -1,3 +1,5 @@
+import { trySpend } from './economy';
+import { freeM, freeP } from './purse';
 import { worksRefill } from './supplyState';
 import type { Unit } from './types';
 import { hostileMask } from './spatial';
@@ -76,13 +78,9 @@ export function supplyTick(world: World, u: Unit, seconds: number): void {
   const fac = world.factions[u.owner];
   const costP = veh ? 0 : u.def.costP * 0.8;
   const costM = veh ? u.def.costM * 0.5 : u.def.costM * 0.25;
-  // Buy only what the stock affords (atomic, never negative).
-  if (costP > 0) h = Math.min(h, fac.p / costP);
-  if (costM > 0) h = Math.min(h, fac.m / costM);
-  if (h <= 0) return;
-  fac.p = Math.max(0, fac.p - costP * h);
-  fac.m = Math.max(0, fac.m - costM * h);
-  fac.spentTotalP += costP * h;
-  fac.spentTotalM += costM * h;
+  // Buy only what the stock affords beside what is saved for a unit (purse.ts).
+  if (costP > 0) h = Math.min(h, freeP(fac) / costP);
+  if (costM > 0) h = Math.min(h, freeM(fac) / costM);
+  if (h <= 0 || !trySpend(fac, costP * h, costM * h).ok) return;
   u.hp = Math.min(u.def.maxHp, u.hp + h * u.def.maxHp);
 }

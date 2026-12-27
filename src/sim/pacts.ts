@@ -3,13 +3,12 @@ import { missionLive } from './fireTable';
 import { cancelArrow6 } from './groups/playerOrders';
 import { playerTakes } from './worksHold';
 import {
-  armyGuess, createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
+  createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
 } from './pactRules';
 import { allyGround, groundOf } from './pactGround';
 import type { Match } from './sim';
-import { isCommander } from './formulas';
-import { unitValue } from './strength';
+import { worthBy } from './armyWorth';
 import type { Faction, Unit } from './types';
 import { dist } from './vec';
 import type { World } from './world';
@@ -30,56 +29,6 @@ export function initPacts(w: World): void {
 
 /** Does this side decide by itself (an HQ), or is it asked (a player who commands)? */
 const decides = (f: Faction): boolean => !f.isPlayer || f.autoCommand;
-
-/** Does he count in an army's worth? */
-const fights = (u: Unit): boolean => !u.fixed && u.primary !== null && !isCommander(u.def);
-const whole = (u: Unit): number => u.def.costP + u.def.costM;
-const standing = (w: World, f: number, v: (u: Unit) => number): number => w.unitsOf(f).reduce((n, u) => n + (u.hp > 0 && fights(u) ? v(u) : 0), 0);
-
-/** Means a minute from the capital and the places a side holds, by the public tables; what it makes of them is its own affair. */
-function meansPerMin(w: World, f: number): number {
-  const r = w.data.rules;
-  const e = r.economy;
-  const terr = r.territory;
-  const k = (r.proposed_defaults.army_scale ?? 1) * (r.proposed_defaults.army_scale_income_factor ?? 1);
-  let n = (e.base_income_p_per_min + e.base_income_m_per_min + e.allocated_income_per_min * (e.allocation_default[0] + e.allocation_default[1])) * (terr?.capital_income_share ?? 1);
-  for (const o of w.objectives) if (o.owner === f) n += terr && o.kind ? ((terr.income_p_per_min[o.kind] ?? 0) + (terr.income_m_per_min[o.kind] ?? 0)) * k : e.node_p_per_min;
-  return n;
-}
-
-function tallySecond(w: World, st: PactState): void {
-  const e = w.data.rules.economy;
-  const t = (st.tally ??= { start: w.factions.map((f) => standing(w, f.id, whole)), means: w.factions.map(() => e.starting_p + e.starting_m), dead: w.factions.map(() => new Array<number>(1 << w.factions.length).fill(0)) });
-  for (const f of w.factions) if (f.alive) t.means[f.id] += meansPerMin(w, f.id) / 60;
-}
-
-/** Before the dead leave the lists (sim.step): who has fallen, and which sides know it. */
-export function tallyDead(w: World): void {
-  const t = w.pacts?.tally;
-  if (!t) return;
-  for (const u of w.aliveUnits) {
-    if (u.hp > 0 || !fights(u)) continue;
-    let mask = 1 << u.owner;
-    for (const f of w.factions) if (w.knows(f.id, u)) mask |= 1 << f.id;
-    t.dead[u.owner][mask] += whole(u);
-  }
-}
-
-/**
- * What each army is worth by what `us` know together: their own as they are (they tell); the others' by pactRules.armyGuess, or simply what
- * is known where there is no fog. The same reckoning makes and ends a pact: before it the sides that would join, in it the members.
- */
-export function worthBy(w: World, us: readonly number[]): number[] {
-  const t = w.config.infoMode === 'open' ? undefined : w.pacts?.tally;
-  const known: Record<string, number> = {};
-  for (const s of us) { const k = w.factions[s].command.defence?.known ?? {}; for (const id in k) known[id] = Math.max(known[id] ?? 0, k[id].v); }
-  const seen = w.factions.map(() => 0);
-  const cost = w.factions.map(() => 0);
-  for (const id in known) { const u = w.unitAlive(Number(id)); if (u && fights(u)) { seen[u.owner] += known[id]; cost[u.owner] += whole(u); } }
-  const all = (v: (u: Unit) => number): number => (t ? us.reduce((n, s) => n + standing(w, s, v), 0) : 0);
-  const own = { sides: us, standing: all(whole), worth: all(unitValue) };
-  return w.factions.map((e) => (!e.alive ? 0 : us.includes(e.id) ? standing(w, e.id, unitValue) : t ? armyGuess(t, own, e.id, seen[e.id], cost[e.id]) : seen[e.id]));
-}
 
 /** worth[v][x]: the same as side v knows it, with its allies. */
 export function worthsOf(w: World): number[][] {
@@ -214,7 +163,6 @@ export function pactSecond(match: Match): void {
   const st = w.pacts;
   const r = diplomacyOf(w);
   if (!st || !r) return;
-  tallySecond(w, st);
   const had = st.pact;
   const noticed = !!had?.notice;
   const before = had ? groupKey(had.members) : '';

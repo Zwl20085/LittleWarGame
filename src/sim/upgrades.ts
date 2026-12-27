@@ -1,4 +1,4 @@
-import { freeM, freeP, setAside } from './purse';
+import { backToStock, freeM, freeP, setAside } from './purse';
 import { supplyReserveM } from './supplyBudget';
 import type { UpgradeRules } from '../data/upgradeRules';
 import { doctrinesOn, profileOf } from './doctrines';
@@ -112,6 +112,7 @@ export function upgradeSecond(world: World, f: Faction): void {
   }
   // 3.0.1: the player's HQ staff buy too while Auto-research is on (a manual purchase leaves it on).
   if (!f.isPlayer || f.autoResearch) aiBuy(world, f, r);
+  else releaseUpgradeFund(world, f); // (what had no room in the stock when he switched it off)
 }
 
 // ------------------------------------------------------------------ AI
@@ -170,12 +171,11 @@ export function incomeSteady(s: UpgradeState, dropShare: number): boolean {
 }
 
 /** Return the AI's upgrade fund to the stock (threat, falling income, nothing left to buy). */
-export function releaseUpgradeFund(f: Faction): void {
+function releaseUpgradeFund(world: World, f: Faction): void {
   const s = f.upgrades;
-  f.p += s.fundP;
-  f.m += s.fundM;
-  s.fundP = 0;
-  s.fundM = 0;
+  const left = backToStock(f, s.fundP, s.fundM, world.data.rules);
+  s.fundP = left.p;
+  s.fundM = left.m;
 }
 
 /** Every think_seconds: income trend sample, eligibility and the item to save for. */
@@ -190,7 +190,7 @@ function aiThink(world: World, f: Faction, r: UpgradeRules): void {
   const eligible = !s.research && world.time >= ai.start_s && !f.command.homeThreat.alert
     && f.incomeP + f.incomeM >= ai.income_floor_k * k && incomeSteady(s, ai.trend_drop);
   s.want = eligible ? nextWanted(f, r, world) : null;
-  if (!s.want && !s.research) releaseUpgradeFund(f);
+  if (!s.want && !s.research) releaseUpgradeFund(world, f);
 }
 
 /**
@@ -217,12 +217,22 @@ function aiBuy(world: World, f: Faction, r: UpgradeRules): void {
   const needM = Math.max(0, c.m - s.fundM);
   if ((needP > 0 && freeP(f) - needP < ai.reserve_p_k * k) || (needM > 0 && freeM(f) - needM < ai.reserve_m_k * k + supplyReserveM(f))) return;
   const id = s.want;
-  releaseUpgradeFund(f);
-  if (startResearch(world, f, id) === null) s.want = null;
+  // (fund and stock pay together: the fund goes in for the atomic spend, whatever the stock's cap, and comes back out if nothing was started)
+  const { fundP, fundM } = s;
+  f.p += fundP;
+  f.m += fundM;
+  if (startResearch(world, f, id) === null) {
+    s.want = null;
+    s.fundP = 0;
+    s.fundM = 0;
+  } else {
+    f.p -= fundP;
+    f.m -= fundM;
+  }
 }
 
 /** 3.0.1 Auto-research off: the fund set aside goes back to the stock and nothing more is saved for. */
-export function stopAutoResearch(f: Faction): void {
-  releaseUpgradeFund(f);
+export function stopAutoResearch(world: World, f: Faction): void {
+  releaseUpgradeFund(world, f);
   f.upgrades.want = null;
 }

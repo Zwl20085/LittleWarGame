@@ -52,41 +52,7 @@ export interface PactOffer { members: number[]; against: number; to: number; at:
 
 export interface PactChange { t: number; kind: 'enter' | 'leave'; sides: number[]; members: number[] }
 
-/** What the judgement of the others' armies rests on, kept from the first second (pacts.ts tally). */
-export interface PactTally {
-  /** Per side: worth of its army at the start, every man whole. */
-  start: number[];
-  /** Per side: means its capital and places could have brought in so far (public: who held what), the stock at the start included. */
-  means: number[];
-  /** dead[side][mask]: worth it has lost of which exactly the sides in `mask` know (bit = side). */
-  dead: number[][];
-}
-
-/** What a side, or the members of a pact together, know and are themselves: the measure for the others. */
-export interface OwnFigures { sides: readonly number[]; /** Their armies now, every man whole. */ standing: number; /** ... and as they are. */ worth: number }
-
-/** Of side `e`'s losses, what at least one of `sides` knows of. */
-export function deadKnown(t: PactTally, e: number, sides: readonly number[]): number {
-  const bits = sides.reduce((n, s) => n | (1 << s), 0);
-  return t.dead[e].reduce((n, v, mask) => n + (mask & bits ? v : 0), 0);
-}
-
-/**
- * The army side `e` can have: what it began with, and what its means allow at the share of them that WE turned into men, less what we know it
- * has lost. Those we know of count as we know them (`seen`; `cost`: the same men whole), the others as whole as our own army is on the average:
- * who is known stands at the front and is battered, and the whole army was taken for as battered as he. Hiding does not make it smaller.
- */
-export function armyGuess(t: PactTally, us: OwnFigures, e: number, seen: number, cost: number): number {
-  const n = us.sides.length;
-  const own = (k: readonly number[]): number => us.sides.reduce((a, s) => a + k[s], 0);
-  const raised = us.standing + us.sides.reduce((a, s) => a + deadKnown(t, s, [s]), 0) - own(t.start);
-  const share = Math.max(0, raised) / Math.max(1, own(t.means));
-  const unseen = own(t.start) / n + share * t.means[e] - deadKnown(t, e, us.sides) - cost;
-  return seen + Math.max(0, unseen) * (us.standing > 0 ? us.worth / us.standing : 1);
-}
-
 export interface PactState {
-  tally?: PactTally;
   pact: Pact | null;
   offer: PactOffer | null;
   /** Per side: changes made, and the right to the next as of `at`. */
@@ -213,7 +179,7 @@ export function sidesOut(st: PactState, alive: readonly boolean[], t: number): v
 
 const sum = (w: readonly number[], m: readonly number[]): number => m.reduce((a, s) => a + w[s], 0);
 
-/** What the armies are worth by what these sides know TOGETHER (pacts.worthBy): of themselves the truth, of the others the reckoning. */
+/** What the armies are worth by what these sides know TOGETHER (armyWorth.worthBy): of themselves the truth, of the others the reckoning. */
 export type See = (eyes: readonly number[]) => readonly number[];
 
 /** The strongest side (the lowest number of equals). */

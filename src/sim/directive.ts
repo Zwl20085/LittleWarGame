@@ -1,4 +1,4 @@
-import { isCombatant } from './formulas';
+import { armyRatio } from './armyWorth';
 import { addZoneLine } from './zones';
 import { doctrineChoice, doctrineDirective } from './doctrineai';
 import { doctrinesOn, profileById } from './doctrines';
@@ -42,20 +42,6 @@ export const AI_DIRECTIVE = {
   defendBelow: 0.35,
   defendExit: 0.55,
 } as const;
-
-/** Our army value ÷ the strongest known hostile army (∞ when none is known). */
-function armyRatio(world: World, f: Faction): number {
-  let mine = 0;
-  const theirs = new Map<number, number>();
-  for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
-    const v = u.def.costP + u.def.costM;
-    if (u.owner === f.id) mine += v;
-    else if (world.isHostile(f.id, u.owner) && world.knows(f.id, u)) theirs.set(u.owner, (theirs.get(u.owner) ?? 0) + v);
-  }
-  const top = Math.max(0, ...theirs.values());
-  return top > 0 ? mine / top : Infinity;
-}
 
 /** The choice alone, from `cur`: another kind or point, 'same', or null (another one, but `cur` has not stood long enough). */
 export function directiveChoice(world: World, f: Faction, cur: Directive): { kind: DirectiveKind; axis: V2 | null } | 'same' | null {

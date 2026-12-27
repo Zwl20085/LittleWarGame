@@ -5,17 +5,21 @@ import { buildGameData } from '../src/data/loader';
 import { createMatch } from '../src/sim/sim';
 import { assignDoctrines, DOCTRINE_AB, DOCTRINE_IDS, doctrineCaps, doctrineKnown, doctrineWeights, markContact } from '../src/sim/doctrines';
 import { nextWanted, upgradePriority } from '../src/sim/upgrades';
-import { doctrineDirective, doctrinePhase } from '../src/sim/doctrineai';
+import { doctrineDirective as directive, doctrinePhase } from '../src/sim/doctrineai';
 import { thinkInvestment } from '../src/sim/econai';
 import { investStyleOf } from '../src/sim/econZoneAi';
 import type { DoctrineId } from '../src/sim/types';
 import type { World } from '../src/sim/world';
+import type { Faction } from '../src/sim/types';
+import { lookAround } from './fixtures/known';
 
 const data = loadGameData();
 
 function duel(doctrines: DoctrineId[], seed = 21, spectate = true): World {
   return createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed, difficulty: 'normal', playerSlot: 0, spectate, doctrines }).world;
 }
+
+const doctrineDirective = (w: World, f: Faction): ReturnType<typeof directive> => { lookAround(w, f); return directive(w, f); };
 
 /** Keep only `keep` combat units of faction `f` alive (army ratio set-up). */
 function thin(w: World, f: number, keep: number): void {
