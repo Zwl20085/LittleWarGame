@@ -28,6 +28,14 @@ export const RIVER = {
   fordBridgeClearM: 140,
   /** No fordable water within this of a capital (m). */
   fordCapitalClearM: 350,
+  /** No fordable water within this of the sea's shore (m). */
+  fordShoreM: 60,
+  /** A river's surface where it meets the sea (terrain.ts draws it 0.5 m above), and how fast it may rise from there (m per m). */
+  mouthM: -0.5,
+  mouthGrade: 0.02,
+  /** Laying a river out: within this of the shore (m) a cell costs up to `shoreCost` more. */
+  shoreKeepM: 600,
+  shoreCost: 16,
   /** Water depth below the surface (m). */
   depthM: { ford: 1.2, deep: 4.5 },
   /** The bank eases down to the water over this (m): gentler at a ford. */

@@ -1,6 +1,7 @@
 import type { MapDef, TownDef } from './mapdef';
 import { nearWall } from './buildings';
 import { CAPITAL_CITY_R } from './capitalRoads';
+import { SEA } from './naval/coast';
 import { reliefAt } from './relief';
 import { CAPITAL_TOWN, clearOfRoads, roadsRound, layoutCapital, layoutRingFarms, ringedCity } from './capitalTown';
 import { placeRural } from './countryside';
@@ -98,6 +99,7 @@ export class Terrain {
     this.buildHeights();
     this.paintGround();
     this.carveRivers();
+    this.floodSea();
     this.scatterProps();
     this.rasterizeBuildings();
   }
@@ -549,6 +551,46 @@ export class Terrain {
         if (!(this.ground[k] === Ground.Road && !Number.isNaN(this.waterSurface[k]))) this.visualHeights[k] = this.heights[k];
       }
     }
+  }
+
+  /** The sea (naval/coast.ts): its bed, its surface and the beach; over the river mouths, which run out into it. */
+  private floodSea(): void {
+    const sea = this.def.sea;
+    if (!sea) return;
+    const ownVisual = this.visualHeights !== this.heights;
+    for (let k = 0; k < this.heights.length; k++) {
+      const m = sea.shore[k];
+      if (m > SEA.beachWidthM) continue;
+      if (m >= 0) {
+        // The beach slopes to the water line; the water runs on under it so that the ground clips a smooth shore.
+        if (this.ground[k] === Ground.Water || this.ground[k] === Ground.Ford) continue;
+        const t = m / SEA.beachWidthM;
+        this.heights[k] = Math.min(this.heights[k], sea.level + 0.25 + (SEA.beachM - 0.25) * t * t);
+        if (m < 12) this.waterSurface[k] = sea.level;
+      } else {
+        const d = -m;
+        // Shelving over the shoal, then dropping to the deep; a channel is as deep as the open sea off the shoal.
+        const deep = d <= SEA.shoalM ? (SEA.shoalDepthM * d) / SEA.shoalM : SEA.deepM;
+        this.heights[k] = sea.level - Math.max(0.4, sea.open[k] ? Math.max(deep, SEA.shoalDepthM * 1.6) : deep);
+        this.ground[k] = Ground.Water;
+        this.waterSurface[k] = sea.level;
+      }
+      if (ownVisual) this.visualHeights[k] = this.heights[k];
+    }
+  }
+
+  /** Is `(x, z)` at sea (not a river)? */
+  isSea(x: number, z: number): boolean {
+    return this.shoreM(x, z) < 0;
+  }
+
+  /** Distance to the sea's shore (m, at most 127): positive on land, negative at sea; 127 on a map without a sea. */
+  shoreM(x: number, z: number): number {
+    const sea = this.def.sea;
+    if (!sea) return 127;
+    const i = clamp(Math.round(x / this.cell), 0, this.nx - 1);
+    const j = clamp(Math.round(z / this.cell), 0, this.nz - 1);
+    return sea.shore[j * this.nx + i];
   }
 
   private scatterProps(): void {

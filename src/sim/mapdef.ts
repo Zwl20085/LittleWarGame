@@ -1,4 +1,5 @@
 import type { CapitalRing } from './capitalRoads';
+import type { SeaDef } from './naval/coast';
 import type { V2 } from './vec';
 
 export type ObjectiveType = 'manpower' | 'industry' | 'observation';
@@ -131,4 +132,6 @@ export interface MapDef {
   /** 3.0 railways (railgen.ts; generated maps only): a data layer beside the roads, not a ground type. */
   readonly rails?: RailLineDef[];
   readonly stations?: RailStationDef[];
+  /** The sea round the land (generated maps; the fixed test maps have none). */
+  readonly sea?: SeaDef;
 }
