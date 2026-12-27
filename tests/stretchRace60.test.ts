@@ -3,7 +3,7 @@ import { stretchRaces } from '../src/sim/groups/raceInput';
 import type { BattleGroup } from '../src/sim/groups/contracts';
 import type { KnownFoe } from '../src/sim/knownFoes';
 import type { World } from '../src/sim/world';
-import { answerRaces, raceAlarm, raceGap, runsFor, type Race, type RaceInput } from '../src/sim/groups/stretchRace';
+import { answerRaces, raceAlarm, raceGap, raceHeir, runsFor, type Race, type RaceInput } from '../src/sim/groups/stretchRace';
 
 const men = (n: number, t: number, worth = 100): { t: number; worth: number }[] => Array.from({ length: n }, () => ({ t, worth }));
 /** Stretches lie on a line, 1,000 m apart (id = place); everybody walks 4 m/s. */
@@ -35,6 +35,21 @@ describe('the race for a stretch', () => {
     expect(Object.keys(raceAlarm(was, [{ id: 1, pos: p, t: null, worth: 100 }], false))).toEqual(['1']);
     expect(raceAlarm(was, [{ id: 1, pos: p, t: null, worth: 100, gone: true }], false)).toEqual({});
     expect(raceAlarm(was, [], false)).toEqual({});
+  });
+  it('who joins them does not keep it up: it ends with those it was raised for, unless the race is lost again', () => {
+    const p = { x: 0, z: 0 };
+    const one = (id: number, gone = false): { id: number; pos: { x: number; z: number }; t: number | null; worth: number; gone: boolean } => ({ id, pos: p, t: gone ? null : 50, worth: 100, gone });
+    const was = raceAlarm({}, [one(1)], true);
+    const both = raceAlarm(was, [one(1), one(2)], false);
+    expect(both).toEqual({ 1: { pos: p, worth: 100 }, 2: { pos: p, worth: 100, joined: true } });
+    expect(raceAlarm(both, [one(1, true), one(2)], false)).toEqual({});
+    expect(raceAlarm(both, [one(2), one(3)], false)).toEqual({});
+    // (the race goes with those it was raised for, not with who joined them)
+    expect(raceHeir(both, [{ stretch: 10, men: [2] }, { stretch: 20, men: [1] }], 10)).toBe(20);
+    // (the race lost again: it stands for him now)
+    const again = raceAlarm(both, [one(1, true), one(2)], true);
+    expect(again).toEqual({ 2: { pos: p, worth: 100 } });
+    expect(Object.keys(raceAlarm(again, [one(2)], false))).toEqual(['2']);
   });
 });
 

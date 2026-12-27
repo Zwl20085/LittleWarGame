@@ -90,8 +90,12 @@ const retire: Proposer = {
     const going = c.act?.p.by === 'survive.retire';
     // (its group is going back: its own area behind is where it goes, hurt or not, and there the group finds it)
     if (c.task?.purpose === 'withdraw') return null;
+    // (the player sent it back: until it is mended, or the enemy is there and every man is needed. Badly hurt, it goes by the ordinary rule all the same)
     const sent = c.act?.sentBack === true;
-    if (sent && mended(world, u)) c.act!.sentBack = false;
+    if (sent && (mended(world, u) || c.target || world.factions[u.owner].besieged)) {
+      c.act!.sentBack = false;
+      if (!needsRetreat(world, u)) return null;
+    }
     if (u.fixed || c.housed || (going || sent ? mended(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
     // (on its way it goes on; arrived, or mending, it stays while the place is safe)

@@ -1,3 +1,4 @@
+import { endSentBack } from '../groups/unitContext';
 import type { Command, CommandOutcome } from '../commands';
 import { TOW } from '../tow';
 import type { Match } from '../sim';
@@ -43,7 +44,7 @@ export function applyUnitOrder(match: Match, c: Extract<Command, { type: 'unitOr
       u.manual = null;
       u.queue = [];
       u.behavior = 'advance';
-      if (u.act6?.sentBack) u.act6 = undefined; // (it was being mended because he sent it back: that is over too)
+      endSentBack(u);
     }
     return OK;
   }

@@ -41,6 +41,11 @@ export interface Act6 {
   lookedAt?: V2;
 }
 
+/** A newer order of the player to this unit: that he had sent it back to be mended is over (badly hurt, it still goes back by the ordinary rule). */
+export function endSentBack(u: Unit): void {
+  if (u.act6?.sentBack) u.act6 = undefined;
+}
+
 /** What one think knows. */
 export interface Ctx {
   readonly world: World;
