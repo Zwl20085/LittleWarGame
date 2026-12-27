@@ -730,6 +730,114 @@
    "layers": 1,
    "stamp": "bc450d561661b489"
   },
+  "units/missile_launcher.webp": {
+   "bytes": 206305,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/missile_launcher.ktx2",
+   "layers": 1,
+   "stamp": "0120352d346fdcb4"
+  },
+  "units/missile_launcher_empty.webp": {
+   "bytes": 206224,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/missile_launcher_empty.ktx2",
+   "layers": 1,
+   "stamp": "ec5d446b8715a271"
+  },
+  "units/missile_launcher_empty_n.webp": {
+   "bytes": 31119,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/missile_launcher_empty_n.ktx2",
+   "layers": 1,
+   "stamp": "93d8d3e4450c3cfe"
+  },
+  "units/missile_launcher_empty_orm.webp": {
+   "bytes": 86843,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/missile_launcher_empty_orm.ktx2",
+   "layers": 1,
+   "stamp": "c6908789444b472f"
+  },
+  "units/missile_launcher_empty_wreck.webp": {
+   "bytes": 184228,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/missile_launcher_empty_wreck.ktx2",
+   "layers": 1,
+   "stamp": "9193ce8e96fbf703"
+  },
+  "units/missile_launcher_empty_wreck_n.webp": {
+   "bytes": 30002,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/missile_launcher_empty_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "0b939396e88aedc5"
+  },
+  "units/missile_launcher_empty_wreck_orm.webp": {
+   "bytes": 58171,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/missile_launcher_empty_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "18765e77e8fd29db"
+  },
+  "units/missile_launcher_n.webp": {
+   "bytes": 38447,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/missile_launcher_n.ktx2",
+   "layers": 1,
+   "stamp": "e3913da31639296e"
+  },
+  "units/missile_launcher_orm.webp": {
+   "bytes": 84713,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/missile_launcher_orm.ktx2",
+   "layers": 1,
+   "stamp": "2c0dcec182845190"
+  },
+  "units/missile_launcher_wreck.webp": {
+   "bytes": 184228,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "albedo",
+   "ktx2": "units/missile_launcher_wreck.ktx2",
+   "layers": 1,
+   "stamp": "9193ce8e96fbf703"
+  },
+  "units/missile_launcher_wreck_n.webp": {
+   "bytes": 30002,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "normal",
+   "ktx2": "units/missile_launcher_wreck_n.ktx2",
+   "layers": 1,
+   "stamp": "0b939396e88aedc5"
+  },
+  "units/missile_launcher_wreck_orm.webp": {
+   "bytes": 58171,
+   "codec": "etc1s",
+   "flipY": false,
+   "kind": "mask",
+   "ktx2": "units/missile_launcher_wreck_orm.ktx2",
+   "layers": 1,
+   "stamp": "18765e77e8fd29db"
+  },
   "units/mortar.webp": {
    "bytes": 52989,
    "codec": "etc1s",
@@ -803,58 +911,58 @@
    "stamp": "33acc70635f14780"
   },
   "units/salvo_launcher.webp": {
-   "bytes": 213871,
+   "bytes": 196972,
    "codec": "etc1s",
    "flipY": false,
    "kind": "albedo",
    "ktx2": "units/salvo_launcher.ktx2",
    "layers": 1,
-   "stamp": "2756e9f9924df2f9"
+   "stamp": "d0e34d28b7d3b3d7"
   },
   "units/salvo_launcher_n.webp": {
-   "bytes": 60909,
+   "bytes": 83190,
    "codec": "etc1s",
    "flipY": false,
    "kind": "normal",
    "ktx2": "units/salvo_launcher_n.ktx2",
    "layers": 1,
-   "stamp": "cc7e522f230de066"
+   "stamp": "4e3480787569bbc1"
   },
   "units/salvo_launcher_orm.webp": {
-   "bytes": 84477,
+   "bytes": 76391,
    "codec": "etc1s",
    "flipY": false,
    "kind": "mask",
    "ktx2": "units/salvo_launcher_orm.ktx2",
    "layers": 1,
-   "stamp": "3587d9eb3c2196ee"
+   "stamp": "45c66911548e9888"
   },
   "units/salvo_launcher_wreck.webp": {
-   "bytes": 187177,
+   "bytes": 185313,
    "codec": "etc1s",
    "flipY": false,
    "kind": "albedo",
    "ktx2": "units/salvo_launcher_wreck.ktx2",
    "layers": 1,
-   "stamp": "01706022c2fda64f"
+   "stamp": "7202911fa12a08bb"
   },
   "units/salvo_launcher_wreck_n.webp": {
-   "bytes": 56052,
+   "bytes": 92474,
    "codec": "etc1s",
    "flipY": false,
    "kind": "normal",
    "ktx2": "units/salvo_launcher_wreck_n.ktx2",
    "layers": 1,
-   "stamp": "66f70426127fb827"
+   "stamp": "9edb218f02bdde1a"
   },
   "units/salvo_launcher_wreck_orm.webp": {
-   "bytes": 53519,
+   "bytes": 57575,
    "codec": "etc1s",
    "flipY": false,
    "kind": "mask",
    "ktx2": "units/salvo_launcher_wreck_orm.ktx2",
    "layers": 1,
-   "stamp": "e4e59a874b25c2ff"
+   "stamp": "62cbe43281173b7b"
   },
   "units/staff_post.webp": {
    "bytes": 58119,

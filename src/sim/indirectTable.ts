@@ -23,7 +23,9 @@ const ROWS: Readonly<Record<string, IndirectRow>> = {
   battleship_gun: { sigma: { base: 9, perRange: 0.032 }, high: false, safeM: 35 },
   home_gun: { sigma: { base: 7, perRange: 0.02 }, high: false, safeM: 35 },
   coastal_gun: { sigma: { base: 7, perRange: 0.03 }, high: false, safeM: 35 },
-  salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: TACTICS.howitzerSafeM },
+  salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: 15 },
+  // (thrown up steeply; its blast reaches 90 m, and next to nothing of it the last fifteen)
+  missile: { sigma: { base: 6, perRange: 0.004 }, high: true, safeM: 75 },
 };
 export function indirectRow(weapon: string): IndirectRow {
   const r = ROWS[weapon];
@@ -35,7 +37,10 @@ export const sigmaAt = (weapon: string, range: number): number => { const s = in
 /** Who fires indirectly at targets of its own choosing. */
 const TUBES: ReadonlySet<string> = new Set(['mortar', 'howitzer']);
 export const isTube = (d: UnitDef): boolean => TUBES.has(d.id);
-/** A rocket launcher: it never picks a target, is loaded only with what heavyAmmo.ts keeps, and fires all it has at once (groups/salvoPlan.ts). */
-export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id === 'salvo_launcher';
+/** What fires heavy ammunition (heavyAmmo.ts): the rocket launcher and the missile truck. It never picks a target, is loaded only with what heavyAmmo.ts keeps, and fires all it has at once (groups/salvoPlan.ts). */
+export type SalvoArm = 'salvo' | 'missile';
+const ARM_OF: Readonly<Record<string, SalvoArm>> = { salvo_launcher: 'salvo', missile_launcher: 'missile' };
+export const isSalvo = (u: { readonly def: UnitDef }): boolean => u.def.id in ARM_OF;
+export const armOf = (u: { readonly def: UnitDef }): SalvoArm => ARM_OF[u.def.id];
 /** Everything that fires indirectly: worth a counter-battery, a raid; denies no ground. */
 export const isArtillery = (u: Unit): boolean => isTube(u.def) || isSalvo(u);

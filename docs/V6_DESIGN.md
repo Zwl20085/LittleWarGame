@@ -658,14 +658,14 @@ recon aircraft (4.4), a ground-attack sortie (called on a target, limited sortie
 airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
 they cost a great deal and add little to the land front.
 
-**As built (6.1), `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. A side buys one recon aircraft and up to two
-attackers from minute 9. They take off from the exit of the capital and come back there; getting one ready again takes time and munitions,
-paid in one sum at the capital (bombs are not carried by trucks and are no heavy ammunition). A recon aircraft circles a place, and what
-stands below it is seen by its side, so guns can fire at it. An attacker drops two bombs on a seen enemy or on the player's place, and never with troops of its own
-side or an ally close by. Only fire from the ground brings aircraft down: the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an
-infantry group from the first enemy aircraft its side has seen; against troops a slow automatic gun), a little the machine guns. The staff (`airPlan.ts`)
-sends recon where the most is known to stand unseen, near its own howitzers first, and an attacker where the bombs take more than the refit costs.
-The player can switch the staff off, name the recon aircraft's place, and order a strike, which comes before the staff's (`Faction.air.strike`).
+**As built, `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. Three kinds, one row each: recon from minute 10 (up to two),
+ground-attack aircraft from minute 15 (up to four), bombers from minute 20 (one wing of six, bought and filled up together). They take off from the
+exit of the capital and come back there; getting one ready again takes time and munitions, paid in one sum. The staff puts part of its income aside for them (`Faction.airFund`).
+What a recon aircraft passes over on its whole way is seen by its side, so guns can fire at it. Attackers go in pairs or more, drop four bombs each and then rake the place with
+their guns. The bombers go **together, in formation, along one way over two or three enemy towns** (`airPlan.raidRoute`): where the most is known to stand, before the main attack first,
+less where anti-aircraft guns stand. The side they fly at is warned as they take off. No bomb is dropped close to troops of its own side or an ally. Only fire from the ground brings aircraft down:
+the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an infantry group from the first enemy aircraft its side has seen), a little the machine guns, and warships; one gun fires at one aircraft at a time, so a formation needs several.
+The player can switch the staff off, name the recon aircraft's place, order a strike, and name the first town of a raid; his orders come before the staff's (`Faction.air`).
 
 ## 6. Economy
 
@@ -723,7 +723,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
    need somebody of their side to see the target at every round; nothing is fired from memory. The same holds for the HQ's
    fire missions. The player's own barrage on a drawn place needs no observer (`STAGE_E_SPEC.md` 6.3).
 
-10. **Artillery's share of kills** (owner): 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
+10. **Fire decides** (owner, 2026-12-27, instead of the older 25 to 30 % for artillery's share of kills): heavy fire is much stronger, killing is to outrun production where fire is massed, so that a front breaks and does not only thicken. The older figure was: 25 to 30 % of all kills over a whole war, and at most 35 % in any 5 minutes of
    it. Not met by the last measured war (after-30min, seed 7, old structure): 4 % in minutes 0 - 5, 44 % in 5 - 10, 52 % in
    10 - 15, 26 % in 15 - 30 (`BALANCE_SPEC.md` 8.2). LEFT FOR THE BALANCE ROUND (owner, 2026-12-25): no longer a gate for
    any change to the structure, and nothing is tuned for it before that round.

@@ -51,14 +51,14 @@ export const REPORT_MAX_CAPTURES = 300;
  * What destroyed a unit, as far as the damage code can tell (from the weapon id). `collapse`: a
  * pillbox or a bridge span coming down with the unit in or on it.
  */
-export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'salvo', 'tankGun', 'atGun', 'rocket', 'fortGun', 'aaGun', 'air', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
+export const REPORT_CAUSES = ['rifle', 'mg', 'assault', 'mortar', 'howitzer', 'salvo', 'missile', 'tankGun', 'atGun', 'rocket', 'fortGun', 'aaGun', 'air', 'mine', 'collapse', 'surrendered', 'evacuated', 'other'] as const;
 export type ReportCause = (typeof REPORT_CAUSES)[number];
 
 const CAUSE_OF: Record<string, ReportCause> = {
   rifle: 'rifle', recon_rifle: 'rifle', engineer_rifle: 'rifle', commander_pistols: 'rifle',
   mg: 'mg', pillbox_mg: 'mg', coax_mg: 'mg', nest_mg: 'mg',
   grenade: 'assault',
-  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo',
+  mortar_shell: 'mortar', howitzer_shell: 'howitzer', salvo_rocket: 'salvo', missile: 'missile',
   light_cannon: 'tankGun', medium_cannon: 'tankGun', heavy_cannon: 'tankGun',
   at_cannon: 'atGun', rocket_launcher: 'rocket', casemate_gun: 'fortGun',
   aa_cannon: 'aaGun', air_bomb: 'air', mine: 'mine', collapse: 'collapse',

@@ -1,7 +1,7 @@
 import { placeOwner } from './settlements';
-import { heavyAt } from './heavyAmmo';
+import { HEAVY_KINDS, heavyAt, type HeavyKind } from './heavyAmmo';
 import { razeBuilding, razedOf } from './buildings';
-import { knowsPlane, type Bomb, type Plane } from './air';
+import { knowsPlane, planeFor, type Bomb, type Plane } from './air';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -80,8 +80,8 @@ export interface Snapshot {
   readonly rubble: number[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
-  /** 6.1 loads of rockets per place (heavyAmmo.ts). */
-  readonly placeSalvo: Float32Array;
+  /** 6.1 loads of heavy ammunition per place, by kind (heavyAmmo.ts). */
+  readonly placeHeavy: Readonly<Record<HeavyKind, Float32Array>>;
   readonly placeContestedSince: Float32Array;
   /** The record of every ship by its id, and hit points and bearing of the battery of every place (-1: it has none). */
   readonly ships: readonly (readonly [number, import('./naval/ships').ShipState])[];
@@ -233,11 +233,11 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
-  const placeSalvo = new Float32Array(np);
+  const placeHeavy = Object.fromEntries(HEAVY_KINDS.map((k) => [k, new Float32Array(np)])) as Record<HeavyKind, Float32Array>;
   const placeContestedSince = new Float32Array(np);
   for (let i = 0; i < np; i++) {
     placeStock[i] = w.places[i].stock;
-    placeSalvo[i] = w.config.spectate || placeOwner(w, w.places[i]) === observer ? heavyAt(w.places[i], 'salvo') : 0; // (what he has made is not known)
+    if (w.config.spectate || placeOwner(w, w.places[i]) === observer) for (const k of HEAVY_KINDS) placeHeavy[k][i] = heavyAt(w.places[i], k); // (what he has made is not known)
     placeContestedSince[i] = w.places[i].contestedSince;
   }
   return {
@@ -252,12 +252,12 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
-    planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)),
+    planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)).map((p) => (w.config.spectate ? p : planeFor(w, observer, p))),
     bombs: w.bombs,
     forts: sendForts ? w.forts : null,
     rubble,
     placeStock,
-    placeSalvo,
+    placeHeavy,
     placeContestedSince,
     ships: w.ships.filter((u) => u.hp > 0).map((u) => [u.id, u.ship!]),
     batteries: w.places.map((p) => (p.battery ? [p.battery.hp, p.battery.dir] : [-1, 0])),
@@ -379,7 +379,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
-    w.places[i].heavy = snap.placeSalvo[i] > 0 ? { salvo: snap.placeSalvo[i] } : undefined;
+    w.places[i].heavy = HEAVY_KINDS.some((k) => snap.placeHeavy[k][i] > 0) ? { salvo: snap.placeHeavy.salvo[i], missile: snap.placeHeavy.missile[i] } : undefined;
     w.places[i].contestedSince = snap.placeContestedSince[i];
     const b = w.places[i].battery;
     if (b && snap.batteries) [b.hp, b.dir] = snap.batteries[i];

@@ -10,8 +10,8 @@ light_cannon,轻坦主炮,direct_projectile,190,0,3.5,75,60,0.70,4,8,true,0.018,
 medium_cannon,中坦主炮,direct_projectile,220,0,5,130,100,0.72,6,12,true,0.020,180,-8,20
 heavy_cannon,重坦主炮,direct_projectile,250,0,6,210,145,0.74,7,16,true,0.024,200,-8,20
 aa_cannon,高射炮平射,hitscan,180,0,1.6,46,30,0.60,0,16,false,0.012,0,0,0
-mortar_shell,迫击炮弹,ballistic,330,60,4.5,125,20,0,12,34,false,0.030,62,45,85
-howitzer_shell,榴弹炮弹,ballistic,560,120,9,180,35,0,18,50,false,0.040,100,4,75
+mortar_shell,迫击炮弹,ballistic,420,60,4.5,200,20,0,13,38,false,0.030,70,45,85
+howitzer_shell,榴弹炮弹,ballistic,840,120,7,360,40,0,20,60,false,0.040,100,4,75
 commander_pistols,指挥部警卫火力,hitscan,70,0,2.5,18,8,0.55,0,3,true,0.006,0,0,0
 nest_mg,机枪巢机枪,hitscan,190,0,1.0,80,10,0.72,0,22,false,0.014,0,0,0
 casemate_gun,暗堡火炮,direct_projectile,210,10,6,520,130,0.82,3,12,false,0.030,180,-8,20
@@ -20,4 +20,5 @@ destroyer_gun,驱逐舰主炮,ballistic,500,0,5,600,110,0,18,50,true,0.008,115,1
 battleship_gun,战列舰主炮,ballistic,880,60,18,2500,300,0,35,130,true,0.02,140,1,60
 coastal_gun,岸防炮,ballistic,520,0,9,1000,170,0,20,50,false,0,130,1,60
 home_gun,母港重炮,ballistic,680,0,10,1200,260,0,22,50,false,0,140,1,60
-salvo_rocket,火箭炮弹,ballistic,950,350,0.5,70,20,0,14,45,false,0.0333,115,0,45
+salvo_rocket,火箭炮弹,ballistic,950,350,0.2,90,20,0,15,45,false,0.0111,115,0,45
+missile,弹道导弹,ballistic,2600,700,20,8000,60,0,65,100,false,0.399,168,45,86

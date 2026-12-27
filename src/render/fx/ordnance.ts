@@ -74,6 +74,9 @@ const SCAR = { perScale: 7, base: 1, minScale: 0.3 } as const;
 /** Lifts (m above the ground) that separate ground bursts, roof hits and air bursts. */
 const LIFT = { collapse: 2, roof: 2.5, air: 3 } as const;
 
+/** A burst this wide (m) is a ballistic missile's. */
+export const MISSILE_FROM_M = 40;
+
 /** Route one explosion event. `lift` = event height above the ground under it. */
 export function planExplosion(radius: number, kind: BlastKind, surface: Surface, lift: number): ImpactPlan {
   const r = Math.max(1.5, Number.isFinite(radius) ? radius : 0);
@@ -82,6 +85,9 @@ export function planExplosion(radius: number, kind: BlastKind, surface: Surface,
   const base = { scale, light: r, shake, haze: 0, townHeat: 0, groundFire: 0, smoulder: 0 };
   if (surface === 'water') {
     return { ...base, recipe: 'impact.water', at: 'ground', scar: null, haze: 0 };
+  }
+  if (r >= MISSILE_FROM_M) {
+    return { ...base, recipe: 'impact.missile', scale: 1, at: 'ground', scar: { radius: r * 0.45, soot: 1, earth: 1 }, shake: 1.6, townHeat: r * 1.5, haze: 6, groundFire: 1, smoulder: 1 };
   }
   if (kind === 'he' && lift > LIFT.collapse) {
     // The sim's building-collapse event (kind 'he' at the building's centre).
@@ -121,6 +127,7 @@ export function planMuzzle(weapon: string, big: boolean): MuzzlePlan {
   if (weapon === 'mortar_shell') return { recipe: 'muzzle.mortar', elevation: 1.1, dust: true, light: true };
   if (weapon === 'howitzer_shell') return { recipe: 'muzzle.howitzer', elevation: 0.45, dust: true, light: true };
   if (weapon === 'salvo_rocket') return { recipe: 'muzzle.salvo', elevation: 0.5, dust: true, light: true };
+  if (weapon === 'missile') return { recipe: 'muzzle.missile', elevation: Math.PI / 2, dust: true, light: true };
   if (weapon === 'rocket_launcher') return { recipe: 'muzzle.gun', elevation: 0.02, dust: true, light: true }; // (its back-blast)
   if (big) return { recipe: weapon === 'at_cannon' ? 'muzzle.gun' : 'muzzle.tank', elevation: 0.02, dust: true, light: true };
   return { recipe: MG_WEAPONS.has(weapon) || weapon === 'aa_cannon' ? 'muzzle.mg' : 'muzzle.rifle', elevation: 0, dust: false, light: false };

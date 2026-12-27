@@ -447,8 +447,8 @@ describe('aircraft over the sea', () => {
     alone(m);
     plain(m);
     const w = m.world;
-    for (const f of w.factions) f.air = { auto: false, recon: null, strike: null };
-    w.tick = (AIR.unlockS + 1) * w.tickHz;
+    for (const f of w.factions) f.air = { auto: false, recon: null, strike: null, raid: null };
+    w.tick = (AIR.rows.attack.unlockS + 1) * w.tickHz;
     for (const f of w.factions) { f.p = 5000; f.m = 5000; }
     const at = off(m, 700);
     const foe = put(m, 1, 'supply_ship', at);

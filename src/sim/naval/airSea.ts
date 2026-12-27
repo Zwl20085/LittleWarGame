@@ -13,7 +13,7 @@ import { hullDist } from './ships';
  */
 export const AIR_SEA = {
   /** A bomb goes through the deck: it does so many times the harm of its blast on land, whatever the plate at the side. */
-  bombMul: 8,
+  bombMul: 2.6,
   /** What a sortie takes of a hull, about, as a share of two hits. */
   hits: 0.6,
   /** A ship under steam moves on while the bombs are looked after: its aim is followed in this circle (m). */

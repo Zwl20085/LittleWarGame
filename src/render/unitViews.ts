@@ -210,7 +210,7 @@ export class UnitViews implements ViewHost {
       id: u.id, unitType: u.def.id, spec, color: this.factionColor(u.owner),
       members: u.def.kind === 'vehicle' ? 0 : u.def.memberCount,
       x: u.pos.x, y: u.y, z: u.pos.z, heading: u.heading, hFrom: u.heading, turretYaw: u.turret, tFrom: u.turret, tick: -1,
-      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, visible: true, onScreen: true, seen: 0,
+      turretRel: 0, pitch: 0, roll: 0, tilted: false, recoil: 0, raise: u.setup === 'set' ? 1 : 0, visible: true, onScreen: true, seen: 0,
       offs: new Float32Array(n * 2), laidOut: false,
       goal: new Float32Array(n * 2), sol: new Float32Array(n * SOL_STRIDE), order: new Uint8Array(n),
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
@@ -571,7 +571,7 @@ export class UnitViews implements ViewHost {
       if (v.spec.body || v.spec.turret) {
         // 6.0 stage E: a limbered gun is the truck with the gun behind it (also while it unhitches).
         const row = TOW.rows[u.def.id];
-        if (row && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
+        if (row && !row.selfMoved && (u.mounted || (v.mounted && w.time < u.mountUntil))) this.drawTow(v, u, row.hitchS, dt, draw);
         else {
           if (v.mounted) this.untow(v);
           drawHardware(this, v, u, dt, draw);
