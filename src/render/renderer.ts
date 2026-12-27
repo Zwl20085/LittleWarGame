@@ -216,6 +216,7 @@ export class GameRenderer {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly match: Match) {
     const w = match.world;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer.localClippingEnabled = true; // (ships at the edge of the map: ships/shipViews.ts)
     // 5.1: shipped textures load as KTX2 (BC7/ASTC) when the GPU takes them; before any loader starts.
     configureTextureCodec(this.renderer);
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));

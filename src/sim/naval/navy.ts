@@ -8,14 +8,15 @@ import { fleetSecond } from './fleetPlan';
 import { batteryGuns, shipGuns } from './navalFire';
 import { batterySecond, carryTrucks, shipSecond } from './navalExec';
 import { sailTick } from './seaNav';
-import { BATTERY, isSupplyShip, navyOf } from './ships';
+import { merchantGone, tradeSecond } from './seaTrade';
+import { BATTERY, isMerchant, isWarship, navyOf } from './ships';
 
 /** The sea's part of a tick (sim.step): motion and orders before the weapons, guns with them, sight with everybody's. */
 export const SEA_SIGHT = {
   /** A ship is seen by another ship, by a port of the side and by its troops this far off (m). */
-  shipM: 760, portM: 720, landM: 430,
+  shipM: 1050, portM: 900, landM: 520,
   /** Lookouts of a ship see over the coast (m above the water). */
-  mastM: 16,
+  mastM: 30,
 } as const;
 
 /** The roster at the start of a match: a battery at every port. */
@@ -30,7 +31,10 @@ export function seaTick(world: World): void {
   if (!world.map.sea) return;
   const hz = world.tickHz;
   if (world.tick % hz === 0) {
-    for (const f of world.factions) if (f.alive) fleetSecond(world, f);
+    for (const f of world.factions) if (f.alive) {
+      fleetSecond(world, f);
+      if ((Math.floor(world.tick / hz) + f.id) % 2 !== 0) tradeSecond(world, f);
+    }
     for (const p of world.places) batterySecond(world, p);
   }
   for (const u of world.ships) {
@@ -56,6 +60,7 @@ export function seaGuns(world: World): void {
 export function seaDead(world: World): void {
   for (const u of world.ships) {
     if (u.hp > 0 || !u.ship) continue;
+    if (isMerchant(u)) { merchantGone(world, u); continue; }
     const n = navyOf(world.factions[u.owner]);
     n.tally.lost++;
     n.tally.sunkSp += u.ship.sp;
@@ -81,7 +86,7 @@ export function seaSight(world: World, f: number, vis: Set<number>): void {
     // (gun flashes carry)
     const loud = world.time - t.lastFiredAt < 4 ? 1.25 : 1;
     let seen = false;
-    for (const u of world.ships) if (u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= SEA_SIGHT.shipM * loud * (isSupplyShip(u) ? 0.75 : 1)) { seen = true; break; }
+    for (const u of world.ships) if (u.owner === f && u.hp > 0 && dist(u.pos, t.pos) <= SEA_SIGHT.shipM * loud * (isWarship(u) ? 1 : 0.7)) { seen = true; break; }
     if (!seen) for (const h of world.map.sea!.harbours) {
       const p = world.places.find((q) => q.id === h.place);
       if (p && placeOwner(world, p) === f && dist(h.quay, t.pos) <= SEA_SIGHT.portM * loud) { seen = true; break; }

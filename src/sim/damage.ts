@@ -27,6 +27,7 @@ import { crewBlastMul } from './artilleryAim';
 import { scatterMul } from './routTactics';
 import { teamPoints } from './squadFrontage';
 import { damageEconAt } from './econ';
+import { shipSunk } from './naval/navalFire';
 
 /**
  * 5.1 (owner: "reduce the damage reduction when the unit is near the building or cover"): being
@@ -100,6 +101,7 @@ export function applyDamage(world: World, u: Unit, dmg: number, attackerOwner: n
   u.hp = 0;
   world.emit({ t: 'death', pos: { x: u.pos.x, y: u.y, z: u.pos.z }, vehicle: u.def.kind === 'vehicle', unitType: u.def.id });
   world.note(u.owner, 'log.unitLost', { unit: u.def.id, weapon: weaponId, by: attackerOwner }, u.def.kind === 'vehicle' ? 'warn' : 'info');
+  if (u.ship) shipSunk(world, u, attackerOwner);
   goneFromField(world, u, true);
 }
 

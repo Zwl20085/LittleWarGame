@@ -20,7 +20,7 @@ const ROWS: Readonly<Record<string, IndirectRow>> = {
   howitzer_shell: { sigma: DISPERSION.howitzer_shell, high: false, safeM: TACTICS.howitzerSafeM },
   // Ships and the guns of the ports (naval/navalFire.ts).
   destroyer_gun: { sigma: { base: 6, perRange: 0.03 }, high: false, safeM: 35 },
-  battleship_gun: { sigma: { base: 8, perRange: 0.03 }, high: false, safeM: 35 },
+  battleship_gun: { sigma: { base: 9, perRange: 0.032 }, high: false, safeM: 35 },
   coastal_gun: { sigma: { base: 7, perRange: 0.03 }, high: false, safeM: 35 },
   salvo_rocket: { sigma: DISPERSION.salvo_rocket, high: false, safeM: TACTICS.howitzerSafeM },
 };

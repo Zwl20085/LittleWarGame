@@ -8,7 +8,7 @@ import { cityLabel, factionLabel, objectiveLabel } from './labels';
 import { buildCharts, type ChartHover, type ReportSeriesMode } from './reportCharts';
 
 /** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
-const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'destroyer', 'battleship'];
+const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'merchant_ship', 'destroyer', 'battleship'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 
@@ -192,10 +192,10 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
   // At sea: what each side's ships carried, sank and lost.
   if (world.map.sea) {
     body.append(h('table', { class: 'rep-table rep-summary' },
-      h('thead', {}, h('tr', {}, h('th', {}, t('rep.sea')), ...['rep.shipped', 'rep.seaTrucks', 'rep.sunkSp', 'rep.shipsSunk', 'rep.shipsLost'].map((k) => h('th', { class: 'num' }, t(k))))),
+      h('thead', {}, h('tr', {}, h('th', {}, t('rep.sea')), ...['rep.shipped', 'rep.seaTrucks', 'rep.sunkSp', 'rep.shipsSunk', 'rep.shipsLost', 'rep.trade', 'rep.tradeLost'].map((k) => h('th', { class: 'num' }, t(k))))),
       h('tbody', {}, ...ids.map((id) => {
         const n = navyOf(world.factions[id]).tally;
-        return h('tr', {}, h('td', {}, sideBadge(world, id)), ...[n.shipped, n.trucks, n.sunkSp, n.sunk, n.lost].map((v) => h('td', { class: 'num' }, String(Math.round(v)))));
+        return h('tr', {}, h('td', {}, sideBadge(world, id)), ...[n.shipped, n.trucks, n.sunkSp, n.sunk, n.lost, n.trade, n.tradeLost].map((v) => h('td', { class: 'num' }, String(Math.round(v)))));
       }))));
   }
 

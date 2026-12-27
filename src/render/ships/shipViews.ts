@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { BATTERY, harbourOf, specOf } from '../../sim/naval/ships';
+import { SEA_TRADE } from '../../sim/naval/seaTrade';
 import { placeOwner } from '../../sim/settlements';
 import type { Unit } from '../../sim/types';
+import { dist } from '../../sim/vec';
 import type { World } from '../../sim/world';
 import type { ScreenOverlay } from '../screenOverlay';
 import { coastalGun, shipModel, type ShipModel } from './shipModels';
@@ -30,6 +32,8 @@ interface ShipView {
   heading: number;
   speed: number;
   visible: boolean;
+  /** She sails off over the edge of the map (a merchant ship). */
+  leaves: boolean;
   /** Seconds since she was lost (-1: afloat). */
   sinking: number;
   smoke: number;
@@ -86,17 +90,23 @@ export class ShipViews {
   private readonly bandMats = new Map<number, THREE.MeshStandardMaterial>();
   private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#f4ecd9', transparent: true, opacity: 0.85, depthWrite: false });
   private readonly wakeTex = wakeTexture();
+  /** The sides of the map: nothing of a ship, and no wake, is drawn over the frame and the table. */
+  private readonly sides: THREE.Plane[];
   private readonly level: number;
   private readonly v3 = new THREE.Vector3();
   private readonly P = { x: 0, y: 0 };
 
   constructor(private readonly world: World, private readonly units: { readonly selected: Set<number>; readonly hovered: number | null }, private readonly fx: ShipFx) {
     this.level = world.map.sea?.level ?? 0;
+    const { width, depth } = world.terrain;
+    this.sides = [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), width), new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), depth)];
+    this.mat.clippingPlanes = this.ringMat.clippingPlanes = this.sides;
+    this.mat.clipShadows = true;
   }
 
   private band(owner: number): THREE.MeshStandardMaterial {
     let m = this.bandMats.get(owner);
-    if (!m) this.bandMats.set(owner, (m = new THREE.MeshStandardMaterial({ color: this.world.factions[owner]?.color ?? '#888888', roughness: 0.7 })));
+    if (!m) this.bandMats.set(owner, (m = new THREE.MeshStandardMaterial({ color: this.world.factions[owner]?.color ?? '#888888', roughness: 0.7, clippingPlanes: this.sides })));
     return m;
   }
 
@@ -120,7 +130,7 @@ export class ShipViews {
     }) : [];
     const L = model.lengthM;
     const wakeGeo = new THREE.PlaneGeometry(L * 2.1, model.beamM * 5).rotateX(-Math.PI / 2);
-    const wakeMat = new THREE.MeshStandardMaterial({ map: this.wakeTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const wakeMat = new THREE.MeshStandardMaterial({ map: this.wakeTex, transparent: true, opacity: 0, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: this.sides });
     const wake = add(wakeGeo, wakeMat, false);
     wake.position.set(-L * 0.55, 0.3, 0);
     wake.renderOrder = 2;
@@ -130,7 +140,7 @@ export class ShipViews {
     ring.renderOrder = 3;
     ring.visible = false;
     this.group.add(group);
-    const v: ShipView = { id: u.id, model, group, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, sinking: -1, smoke: 0 };
+    const v: ShipView = { id: u.id, model, group, turrets, yaw: model.mounts.map((m) => (m.aft ? Math.PI : 0)), wake, wakeMat, ring, x: u.pos.x, z: u.pos.z, heading: u.heading, speed: u.speedNow, visible: false, leaves: false, sinking: -1, smoke: 0 };
     this.views.set(u.id, v);
     return v;
   }
@@ -145,6 +155,8 @@ export class ShipViews {
       const v = this.views.get(u.id) ?? this.create(u);
       v.visible = !(fogOn && !w.shown(playerId, u));
       v.group.visible = v.visible;
+      const task = u.ship?.task;
+      v.leaves = task?.kind === 'leave' && dist(u.pos, task.at) < SEA_TRADE.goneM + 8;
       v.x = u.prev.x + (u.pos.x - u.prev.x) * alpha;
       v.z = u.prev.z + (u.pos.z - u.prev.z) * alpha;
       const h0 = v.heading;
@@ -194,7 +206,7 @@ export class ShipViews {
       const u = this.world.units.get(id);
       if (u && u.hp > 0) continue;
       if (v.sinking < 0) {
-        if (!v.visible) { this.drop(v); continue; }
+        if (!v.visible || v.leaves) { this.drop(v); continue; }
         v.sinking = 0;
         for (const t of v.turrets) t.visible = true;
         v.wake.visible = v.ring.visible = false;

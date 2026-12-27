@@ -9,7 +9,8 @@ import { approach, seaLink } from '../src/sim/naval/seaLink';
 import { board, byLand, portsOf } from '../src/sim/naval/seaSupply';
 import { nearestWater } from '../src/sim/naval/seaNav';
 import { blastAtSea } from '../src/sim/naval/navalFire';
-import { BATTERY, harbourOf, navyOf } from '../src/sim/naval/ships';
+import { SEA_TRADE, cargoWorth, tradeIncome } from '../src/sim/naval/seaTrade';
+import { BATTERY, harbourOf, isMerchant, navyOf } from '../src/sim/naval/ships';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import { applySnapshot, makeSnapshot, newCursor } from '../src/sim/snapshot';
 import type { Unit } from '../src/sim/types';
@@ -46,6 +47,8 @@ const put = (m: Match, f: number, type: 'supply_ship' | 'destroyer' | 'battleshi
   u.pos.z = u.prev.z = at.z;
   return u;
 };
+/** The ships of the sides without the merchant ships, which come by themselves. */
+const fleet = (m: Match): Unit[] => m.world.ships.filter((u) => !isMerchant(u));
 const alone = (m: Match): void => { for (const f of m.world.factions) navyOf(f).auto = false; };
 
 describe('ships', () => {
@@ -69,8 +72,8 @@ describe('ships', () => {
     expect(order(m, { type: 'buildShip', unitId: 'destroyer', placeId: portOf(m, 1) })).toEqual({ ok: false, reason: 'NOT_OWNER' });
     expect(order(m, { type: 'buildShip', unitId: 'destroyer', placeId: port }).ok).toBe(true);
     expect(order(m, { type: 'buildShip', unitId: 'supply_ship', placeId: port })).toEqual({ ok: false, reason: 'BUSY' });
-    run(m, data.units.get('destroyer')!.buildSeconds + 3, () => w.ships.length > 0);
-    const u = w.ships[0];
+    run(m, data.units.get('destroyer')!.buildSeconds + 3, () => fleet(m).length > 0);
+    const u = fleet(m)[0];
     expect(u.def.id).toBe('destroyer');
     const to = off(m, 420, 200);
     expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: to }).ok).toBe(true);
@@ -107,8 +110,8 @@ describe('ships', () => {
     n.fund = { p: 195, m: 310 }; // (what a few minutes bring)
     run(m, 90, () => n.orders[0]?.paid === true);
     expect(n.orders[0].paid).toBe(true);
-    run(m, data.units.get('supply_ship')!.buildSeconds + 3, () => w.ships.length > 0);
-    expect(w.ships.length).toBe(1);
+    run(m, data.units.get('supply_ship')!.buildSeconds + 3, () => fleet(m).length > 0);
+    expect(fleet(m).length).toBe(1);
   }, 60000);
 
   it('sink each other; the trucks aboard go down with a supply ship', () => {
@@ -123,7 +126,7 @@ describe('ships', () => {
     const hunter = put(m, 0, 'destroyer', off(m, 250));
     expect(order(m, { type: 'focus', unitIds: [hunter.id], targetId: prey.id }).ok).toBe(true);
     run(m, 240, () => w.unitAlive(prey.id) === undefined || w.unitAlive(prey.id) === null);
-    expect(w.ships).toEqual([hunter]);
+    expect(fleet(m)).toEqual([hunter]);
     expect(w.unitAlive(truck.id)).toBeFalsy();
     expect(navyOf(w.factions[0]).tally.sunk).toBe(1);
     expect(navyOf(w.factions[1]).tally).toMatchObject({ lost: 1 });
@@ -145,7 +148,7 @@ describe('ships', () => {
     expect(u.ship!.task.kind).toBe('bombard');
     run(m, 60, () => foe.reduce((a, e) => a + Math.max(0, e.hp), 0) < hp * 0.7);
     expect(foe.reduce((a, e) => a + Math.max(0, e.hp), 0)).toBeLessThan(hp * 0.7);
-    expect(u.ammo).toBeLessThan(1);
+    expect(u.lastFiredAt).toBeGreaterThan(0);
     const deep = { x: w.terrain.width / 2, z: w.terrain.depth / 2 };
     expect(order(m, { type: 'unitOrder', unitIds: [u.id], order: 'move', pos: deep })).toEqual({ ok: false, reason: 'UNREACHABLE' });
   }, 60000);
@@ -209,6 +212,25 @@ describe('ships', () => {
     expect(s.ship!.task.kind).not.toBe('load');
   }, 60000);
 
+  it('fire at what of the enemy comes in reach on the shore whatever they are doing, and at the battery first', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const h = harbourOf(w, portOf(m, 0))!;
+    const town = placeOf(w, h.place)!;
+    const u = put(m, 1, 'battleship', off(m, 250));
+    setTask(w, u, { kind: 'hold' }, true);
+    const at = w.nav(true, 25).nearestPassable({ x: h.quay.x + 60, z: h.quay.z + 120 }, 200)!;
+    const men = Array.from({ length: 6 }, (_, k) => w.spawnUnit(0, 'infantry', { x: at.x + 9 * (k % 3), z: at.z + 9 * Math.floor(k / 3) }));
+    for (const e of men) e.manual = { type: 'hold', pos: { ...e.pos } };
+    const strength = (): number => men.reduce((a, e) => a + Math.max(0, e.hp), 0);
+    const had = strength();
+    run(m, 90, () => town.battery!.hp <= 0);
+    expect(town.battery!.hp).toBeLessThanOrEqual(0);
+    run(m, 90, () => strength() < had * 0.5);
+    expect(strength()).toBeLessThan(had * 0.5);
+  }, 90000);
+
   it('silence a battery for minutes, not for a moment', () => {
     const m = match();
     const w = m.world;
@@ -236,6 +258,62 @@ describe('ships', () => {
     expect(c.ship!.task).toEqual(u.ship!.task);
     expect(v.world.aliveUnits.some((s) => s.id === u.id)).toBe(false);
   });
+});
+
+describe('trade by sea', () => {
+  const merchants = (m: Match, f: number): Unit[] => m.world.ships.filter((u) => u.owner === f && isMerchant(u));
+
+  it('brings goods to a port, which are sold as income, and comes again', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    const n = navyOf(w.factions[0]);
+    run(m, 60, () => merchants(m, 0).length > 0);
+    const first = merchants(m, 0)[0];
+    const place = (first.ship!.task as { place: string }).place;
+    expect(portsOf(w, 0).map((p) => p.id)).toContain(place);
+    expect(order(m, { type: 'unitOrder', unitIds: [first.id], order: 'hold' }).ok).toBe(false); // (nobody commands her)
+    run(m, 400, () => first.ship!.task.kind === 'leave');
+    expect(first.ship!.task.kind).toBe('leave');
+    const c = cargoWorth(w);
+    expect(n.tally.trade).toBeGreaterThanOrEqual(0.99 * (c.p + c.m));
+    expect(tradeIncome(w.factions[0]).m).toBeGreaterThan(0);
+    run(m, 200, () => w.unitAlive(first.id) === undefined || w.unitAlive(first.id) === null);
+    expect(w.unitAlive(first.id)).toBeFalsy();
+    expect(n.tally.tradeLost).toBe(0); // (sailed off, not sunk)
+    expect(merchants(m, 0).some((u) => u.ship!.task.kind === 'trade')).toBe(true);
+  }, 90000);
+
+  it('stops when the port is shut from the sea, and is the new owner\'s when the town is taken', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    run(m, 60, () => merchants(m, 0).length > 0);
+    const place = (merchants(m, 0)[0].ship!.task as { place: string }).place;
+    const h = harbourOf(w, place)!;
+    for (const k of [-1, 1]) setTask(w, put(m, 1, 'battleship', nearestWater(w, { x: h.exit.x + 60 * k, z: h.exit.z + 60 * k }, 400, 24)!), { kind: 'hold' }, true);
+    run(m, 6);
+    expect(approach(w, 0, 0, place)).toBe(2);
+    expect(merchants(m, 0).some((u) => u.ship!.task.kind === 'trade' && u.ship!.task.place === place)).toBe(false);
+    const o = w.objectives[placeOf(w, place)!.objIdx];
+    o.owner = 1;
+    run(m, SEA_TRADE.lossS + 30, () => merchants(m, 1).some((u) => u.ship!.task.kind === 'trade' && u.ship!.task.place === place));
+    expect(merchants(m, 1).some((u) => u.ship!.task.kind === 'trade' && u.ship!.task.place === place)).toBe(true);
+  }, 90000);
+
+  it('is a prize for whoever sinks a laden ship', () => {
+    const m = match();
+    const w = m.world;
+    alone(m);
+    run(m, 60, () => merchants(m, 0).length > 0);
+    const u = merchants(m, 0)[0];
+    const had = navyOf(w.factions[1]).goods.p;
+    blastAtSea(w, { x: u.pos.x, y: 0, z: u.pos.z }, 10, 1e6, 300, 1, 'destroyer_gun', 'destroyer', null);
+    expect(navyOf(w.factions[1]).goods.p - had).toBeCloseTo(cargoWorth(w).p * SEA_TRADE.prize, 3);
+    run(m, 1);
+    expect(navyOf(w.factions[0]).tally.tradeLost).toBe(1);
+    expect(navyOf(w.factions[0]).tally.lost).toBe(0);
+  }, 90000);
 });
 
 describe('supply by sea', () => {
