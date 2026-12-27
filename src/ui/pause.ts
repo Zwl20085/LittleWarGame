@@ -1,7 +1,7 @@
 import { audio } from '../audio';
 import { h } from './dom';
 import { lang, setLang, t } from './i18n';
-import { settings, updateSettings } from './settings';
+import { settings, TELEGRAM_RATES, updateSettings } from './settings';
 import { lastShellStatus, setShellAutoDownload, shellBridge } from '../update/shell';
 
 /** Settings controls shared by the title screen and the pause menu. */
@@ -30,6 +30,9 @@ export function settingsFields(onLang?: () => void): HTMLElement {
     h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.quality')),
       h('div', { class: 'seg-group' }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) =>
         h('button', { class: `btn seg ${s.quality === q ? 'on' : ''}`, 'aria-pressed': String(s.quality === q), onclick: () => { updateSettings({ quality: q }); onLang?.(); } }, t(`quality.${q}`))))),
+    h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.telegrams')),
+      h('div', { class: 'seg-group' }, ...TELEGRAM_RATES.map((r) =>
+        h('button', { class: `btn seg ${s.telegrams === r ? 'on' : ''}`, 'aria-pressed': String(s.telegrams === r), onclick: () => { updateSettings({ telegrams: r }); onLang?.(); } }, t(`telegrams.${r}`))))),
     volumeField('set.volMaster', 'volMaster'),
     volumeField('set.volMusic', 'volMusic'),
     nowPlayingField(),

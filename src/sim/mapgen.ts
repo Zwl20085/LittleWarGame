@@ -6,18 +6,23 @@ import { NameGen } from './names';
 import { ValueNoise } from './noise';
 import { shapeRoads } from './roadShape';
 import { Rng } from './rng';
-import { levelWonder, siteWonder } from './wonder';
+import { HIGHLAND, highland } from './highland';
+import { levelWonder, obeliskAt, siteWonder } from './wonder';
 import { generateRails, roadRiverCrossings, type RailApproachNote } from './railgen';
 import { arcOf, crossingsS, fordPoints, narrowed, waterClips, pointAtS, projectOnRiver, RIVER, riverLength, widthAtS, widthProfile, withFords } from './riverProfile';
 import { clamp, dist, type V2 } from './vec';
 import { Coast, moved, SEA, type HarbourDef } from './naval/coast';
 
 export type MapSize = 'medium' | 'large';
+/** The land: plains with ranges and hills on them, or mountains everywhere with valleys between (highland.ts). */
+export type MapLand = 'plains' | 'mountains';
 
 export interface GenOptions {
   readonly seed: number;
   readonly factions: number;
   readonly size: MapSize;
+  /** Default: plains. */
+  readonly land?: MapLand;
   /** Straight rail approaches to bridges (railgen RAIL_APPROACH); default on. Tests and probes switch it off. */
   readonly railApproach?: boolean;
   /** Tests and probes: railgen's note for every crossing that needed a straight approach. */
@@ -238,9 +243,12 @@ export function generateMap(opt: GenOptions): MapDef {
   const coast = new Coast(W, D, opt.seed, capitals);
   const shoreAt = (p: V2): number => coast.at(p.x, p.z);
 
+  /** The land of peaks: its mountains and valleys take the place of the ranges and hills. */
+  const peaks = opt.land === 'mountains' ? highland({ width: W, depth: D, cell: CELL, seed: opt.seed, capitals, shoreAt }) : null;
+
   // --- mountain ranges ---
   const ranges: Range[] = [];
-  const wantRanges = n === 2 ? 2 + (rng.chance(0.5) ? 1 : 0) : 3 + (rng.chance(0.5) ? 1 : 0);
+  const wantRanges = peaks ? 0 : n === 2 ? 2 + (rng.chance(0.5) ? 1 : 0) : 3 + (rng.chance(0.5) ? 1 : 0);
   for (let tries = 0; tries < 200 && ranges.length < wantRanges; tries++) {
     const start = { x: rng.range(0.1, 0.9) * W, z: rng.range(0.1, 0.9) * D };
     const ang = rng.range(0, Math.PI * 2);
@@ -262,7 +270,7 @@ export function generateMap(opt: GenOptions): MapDef {
     ranges.push({ spine, dir: { x: Math.cos(ang), z: Math.sin(ang) }, h: rng.range(85, 135), w: rng.range(150, 220) * scale, passes });
   }
   const hills: { x: number; z: number; r: number; h: number }[] = [];
-  const wantHills = Math.round((W * D) / 380000);
+  const wantHills = peaks ? 0 : Math.round((W * D) / 380000);
   for (let tries = 0; tries < 300 && hills.length < wantHills; tries++) {
     const p = { x: rng.range(0.06, 0.94) * W, z: rng.range(0.06, 0.94) * D };
     if (nearCapital(p, CAPITAL_GROUND.hillM)) continue;
@@ -286,8 +294,8 @@ export function generateMap(opt: GenOptions): MapDef {
       const z = j * CELL;
       // Broad rises, and swells of ~200 m on them: gentle in the plains, strong in the rolling parts of the map.
       const rolling = clamp((noise.fbm(x / 1100 + 40, z / 1100 + 17, 2) - 0.4) * 5, 0, 1);
-      let h = 14 + 22 * (noise.fbm(x / 800, z / 800, 3) - 0.5) * 2 + (9 + 24 * rolling) * (noise.fbm(x / 210 + 9, z / 210 + 3, 3) - 0.5);
-      let up = 0;
+      let h = 14 + 22 * (noise.fbm(x / 800, z / 800, 3) - 0.5) * 2 + (9 + (peaks ? 8 : 24) * rolling) * (noise.fbm(x / 210 + 9, z / 210 + 3, 3) - 0.5);
+      let up = peaks ? peaks.lift[j * nx + i] : 0;
       for (let ri = 0; ri < ranges.length; ri++) {
         const r = ranges[ri];
         const bx = rangeBox[ri];
@@ -331,12 +339,19 @@ export function generateMap(opt: GenOptions): MapDef {
     }
   }
   const high = erodeMassif(lift, nx, nz, CELL, opt.seed + 202);
+  if (peaks) {
+    for (let k = 0; k < H.length; k++) H[k] += high[k];
+    high.fill(0);
+    peaks.shape(H);
+  }
   // The ground comes down to a beach at the shore, and nowhere lies lower than it: every river ends in the sea.
   // (`inlandH`: before that. The rivers seek their way by it, or they would all run round the island behind the beach.)
   const inlandH = new Float32Array(H.length);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
-    const t = clamp(coast.at(i * CELL, j * CELL) / SEA.taperM, 0, 1);
+    const [x, z] = [i * CELL, j * CELL];
+    // (the shore may lie outside the land frame, where all is beach: among peaks the ground comes down to that too)
+    const t = clamp(Math.min(coast.at(x, z), peaks ? Math.min(x, z, W - x, D - z) : Infinity) / SEA.taperM, 0, 1);
     inlandH[k] = Math.max(SEA.beachM, H[k] + high[k]);
     H[k] = SEA.beachM + (inlandH[k] - SEA.beachM) * t * t * (3 - 2 * t);
   }
@@ -405,7 +420,7 @@ export function generateMap(opt: GenOptions): MapDef {
     const path = gridPath(rnx, rnz, RC, (i, j) => {
       const x = i * RC;
       const z = j * RC;
-      if (nearCapital({ x, z }, CAPITAL_GROUND.riverM)) return Infinity;
+      if (nearCapital({ x, z }, CAPITAL_GROUND.riverM) || (peaks && dist({ x, z }, peaks.summit) < HIGHLAND.peak.riverM)) return Infinity;
       // (straight out to sea, never along the shore: water beside the sea leaves a strip no one can live on)
       const shore = coast.at(x, z);
       const coastal = RIVER.shoreCost * clamp((RIVER.shoreKeepM - shore) / RIVER.shoreKeepM, 0, 1);
@@ -435,7 +450,8 @@ export function generateMap(opt: GenOptions): MapDef {
       for (let k = 0; k < surf.length; k++) surf[k] = Math.min(surf[k], RIVER.mouthM + RIVER.mouthGrade * Math.max(0, Math.min(arc[k] - s0, s1 - arc[k])));
     }
     // 6.0 width profile (riverProfile.ts): its own RNG stream, so the rest of the map draws as before.
-    const profile0 = widthProfile(riverLength({ points: ordered }), new Rng(opt.seed * 31 + 977 + rivers.length * 101));
+    const wide0 = widthProfile(riverLength({ points: ordered }), new Rng(opt.seed * 31 + 977 + rivers.length * 101));
+    const profile0 = peaks ? narrowed(wide0, 0, riverLength({ points: ordered }), HIGHLAND.riverM) : wide0;
     const profiled: RiverDef = { points: ordered, width: profile0.reduce((m, st) => Math.min(m, st.width), Infinity), fords: [], profile: profile0 };
     // Carve a valley toward the surface so the river reads as lying in low ground (as before 6.0: later rivers and
     // the towns read this ground; the valley is widened to the channel's own width once the towns stand, below).
@@ -497,7 +513,7 @@ export function generateMap(opt: GenOptions): MapDef {
   // Settlement tiers (user: "far more villages; some cities with high towers; towns with far more houses").
   type Kind = 'village' | 'town' | 'city';
   // One wonder (wonder.ts), as near the middle as it finds room: it takes its ground first, and all that men build keeps off it.
-  const wonder = siteWonder({
+  const wonder = peaks ? obeliskAt(peaks.summit) : siteWonder({
     width: W, depth: D, seed: opt.seed, heightM: (p) => hAt(p.x, p.z),
     clearM: (p) => Math.min(nearRiver(p) - RIVER.wideM[1] / 2 - 20, shoreAt(p) - 40, ...capitals.map((c) => dist(c, p) - WONDER_CAPITAL_M)),
   });
@@ -626,11 +642,17 @@ export function generateMap(opt: GenOptions): MapDef {
     id: `obj_${k}`, type: 'settlement', pos: { x: t.x, z: t.z }, name: t.name,
     kind: t.kind, strategic: strategicSet.has(t), radius: Math.max(30, Math.min(70, t.r * 0.55)),
   }));
-  const centralHill = [...hills].sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }))[0];
+  // (on the land of peaks: before the obelisk, at the head of the road up)
+  const centralHill = peaks ? null : [...hills].sort((a, b) => dist(a, { x: cx, z: cz }) - dist(b, { x: cx, z: cz }))[0];
   if (centralHill && offWonder(centralHill) > 60 && !objectives.some((o) => dist(o.pos, centralHill) < 250)) {
     const nm = names.hill();
     objectives.push({ id: `obj_${objectives.length}`, type: 'observation', pos: { x: centralHill.x, z: centralHill.z }, name: nm, kind: 'point', strategic: true, radius: 30 });
     features.push({ kind: 'hill', name: nm, pos: { x: centralHill.x, z: centralHill.z }, radius: centralHill.r });
+  }
+
+  if (peaks) {
+    const top = peaks.climb[peaks.climb.length - 1];
+    objectives.push({ id: `obj_${objectives.length}`, type: 'observation', pos: top, name: names.hill(), kind: 'point', strategic: true, radius: 30 });
   }
 
   // --- roads: MST + extra links between capitals and towns, routed over terrain ---
@@ -682,6 +704,13 @@ export function generateMap(opt: GenOptions): MapDef {
       return 1 + sl * sl * 0.03 + water;
     }, nodes[a], nodes[b]);
     if (path) roads.push(simplify(path, 10));
+  }
+
+  // Among peaks: a place no way led to has one over the shoulder of its hill, and the road up the summit starts from the nearest road in the valleys.
+  if (peaks) for (const foot of [...towns.filter((c) => !roads.some((l) => l.some((q) => dist(q, c) < c.r))), peaks.climb[0]]) {
+    const on = roads.flat().reduce((a, b) => (dist(b, foot) < dist(a, foot) ? b : a));
+    const path = gridPath(dnx, dnz, RD, (i, j) => (offWonder({ x: i * RD, z: j * RD }) < 16 ? Infinity : slopeAt(i * RD, j * RD) > 22 ? 8 + slopeAt(i * RD, j * RD) : 1) + (nearWater({ x: i * RD, z: j * RD }) < 8 ? 30 : 0), on, foot);
+    if (path) roads.push([on, ...simplify(path, 10).slice(1, -1), { x: foot.x, z: foot.z }]);
   }
 
   // 6.0 no dry land cut off by water: with rivers 45-140 m wide a strip between a river and the map edge (or between
@@ -756,6 +785,7 @@ export function generateMap(opt: GenOptions): MapDef {
   // One network instead of a path per pair of places (roadShape.ts), before the capitals cut their roads.
   const shaped = shapeRoads(roads, towns, { ok: (p) => p.x > 24 && p.z > 24 && p.x < W - 24 && p.z < D - 24 && nearWater(p) > 14 && shoreAt(p) > 20 && offWonder(p) > 12 && slopeAt(p.x, p.z) < 18, water: nearWater });
   roads.splice(0, roads.length, ...shaped.roads);
+  if (peaks) roads.push(simplify(peaks.climb, 1.5));
 
   // 6.0 the capitals' ring roads and avenues (capitalRoads.ts), before the rails: a station keeps off them.
   const rings: (CapitalRing | null)[] = capitals.map((c, k) => {
@@ -772,7 +802,7 @@ export function generateMap(opt: GenOptions): MapDef {
   // `last`: the routing the map keeps (the rounds before it prepare the rivers, the same whatever opt.railApproach says).
   const rails = (last: boolean): ReturnType<typeof generateRails> => generateRails({
     width: W, depth: D, capitals, towns, slopeAt: (x, z) => (coast.at(x, z) < 20 || offWonder({ x, z }) < 20 ? 90 : slopeAt(x, z)), nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
-    riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
+    riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M, stationGradeDeg: peaks ? HIGHLAND.stationDeg : undefined,
     roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: last ? opt.railApproach : undefined, onApproach: last ? opt.onRailApproach : undefined,
   });
   // 6.0 a railway crosses narrow water: the lines are routed once to learn where they cross, the rivers are narrowed
@@ -903,6 +933,8 @@ export function generateMap(opt: GenOptions): MapDef {
     features.push({ kind: 'mountain', name: names.mountain(), pos: peak, radius: r.w });
     for (const ps of r.passes) features.push({ kind: 'pass', name: names.pass(), pos: ps, radius: 60 });
   }
+  for (const p of peaks?.tops ?? []) features.push({ kind: 'mountain', name: names.mountain(), pos: p, radius: 180 });
+  for (const p of peaks?.passes ?? []) if (slopeAt(p.x, p.z) < 22) features.push({ kind: 'pass', name: names.pass(), pos: p, radius: 60 });
   for (const h of hills) if (h.h > 30 && !features.some((f) => f.kind === 'hill' && dist(f.pos, h) < 200)) features.push({ kind: 'hill', name: names.hill(), pos: { x: h.x, z: h.z }, radius: h.r });
   for (const t of towns) features.push({ kind: t.kind === 'village' ? 'town' : t.kind === 'town' ? 'town' : 'city', name: t.name, pos: { x: t.x, z: t.z }, radius: t.r });
 
@@ -928,8 +960,8 @@ export function generateMap(opt: GenOptions): MapDef {
 
   const harbours: HarbourDef[] = ports.map((q) => ({ place: `obj_${q.town}`, berth: q.berth, exit: q.exit, quay: q.quay }));
   const land = {
-    id: `gen_${opt.seed}_${n}_${opt.size}`,
-    name: { zh: `生成战场 #${opt.seed}`, en: `Generated front #${opt.seed}` },
+    id: `gen_${opt.seed}_${n}_${opt.size}${peaks ? '_mountains' : ''}`,
+    name: peaks ? { zh: `群山战场 #${opt.seed}`, en: `Mountain front #${opt.seed}` } : { zh: `生成战场 #${opt.seed}`, en: `Generated front #${opt.seed}` },
     width: W + 2 * SEA.marginM, depth: D + 2 * SEA.marginM, seed: opt.seed, baseHeight: 0, noiseAmp: 0,
     hills: [], ridges: [], roads, forests,
     towns: [...capitalTowns, ...towns.map((t, k) => ({ x: t.x, z: t.z, r: t.r, buildings: t.buildings, kind: t.kind, streetAng: shaped.streetAng[k] }))],
