@@ -8,6 +8,7 @@ you found wrong; do not check the others.
 
 | You work on | Look in |
 |---|---|
+| Anything new: who already answers this question, who writes this state | [SYSTEMS.md](./SYSTEMS.md) (Chinese); known conflicts: [COMPATIBILITY_WORKLIST.md](./COMPATIBILITY_WORKLIST.md) |
 | Numbers of units, weapons, rules | [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json): what the game loads |
 | Command: battle groups, force plan, raiders | [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) section 3, 6.12 (Chinese) |
 | What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |

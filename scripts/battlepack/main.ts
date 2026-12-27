@@ -68,10 +68,12 @@ async function main(): Promise<void> {
   const file = `littlewar-result-${BUILD}${pack === 'long' ? '' : `-${pack}`}.json.gz`;
   type War = { id: string; untilS: number; wallS: number; speed: number; error: string; endS: number };
   let wars: War[] = [];
-  if (existsSync(file)) try {
-    const old = JSON.parse(gunzipSync(readFileSync(file)).toString()) as { build: string; wars: War[] };
-    if (old.build === BUILD) wars = old.wars.filter((w) => jobs.some((j) => j.id === w.id && j.untilS === w.untilS));
-  } catch { /* (cut off while it was written: begun anew) */ }
+  // (the .part is there when the last write was cut off, or could not take the file's place: whichever holds more)
+  for (const from of [file, `${file}.part`]) if (existsSync(from)) try {
+    const old = JSON.parse(gunzipSync(readFileSync(from)).toString()) as { build: string; wars: War[] };
+    const has = old.wars.filter((w) => jobs.some((j) => j.id === w.id && j.untilS === w.untilS));
+    if (old.build === BUILD && has.length > wars.length) wars = has;
+  } catch { /* (cut off while it was written) */ }
   const failed: string[] = [];
   // (Windows: a virus scanner or another program may hold the file at that moment. What is not written now is written with the next war, and at the end)
   const save = (): boolean => { try { write(); return true; } catch { return false; } };
