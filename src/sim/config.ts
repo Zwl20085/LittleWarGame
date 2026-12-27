@@ -53,6 +53,7 @@ export const COVER: Record<CoverLevel, { hit: number; direct: number; blast: num
 export const DISPERSION = {
   mortar_shell: { base: 4, perRange: 0.01 },
   howitzer_shell: { base: 6, perRange: 0.012 },
+  salvo_rocket: { base: 6, perRange: 0.008 },
   reconMul: 0.7,
   reconRange: 220,
   ninetyFiveFactor: 2.45,

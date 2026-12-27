@@ -12,8 +12,8 @@ import type { UnitArt } from './unitArt';
  */
 
 /** Unit types in the line-up, left to right (the art falls back silently for missing assets). */
-export const LINEUP: readonly string[] = ['light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'troop_truck', 'mg', 'at_gun', 'mortar', 'howitzer'];
-const GUNS = new Set(['mg', 'at_gun', 'mortar', 'howitzer']);
+export const LINEUP: readonly string[] = ['light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'troop_truck', 'mg', 'at_gun', 'mortar', 'howitzer', 'salvo_launcher'];
+const GUNS = new Set(['mg', 'at_gun', 'mortar', 'howitzer', 'salvo_launcher']);
 /** Crew posts behind a gun (gun model units: forward, left), as the 4.x crew slots. */
 const CREW_POSTS: readonly [number, number][] = [[-1.4, 1.2], [-1.6, -1.1], [-2.6, 0.4], [-0.6, -1.8]];
 const SPACING = 15;
@@ -61,7 +61,7 @@ export class Lineup {
       const x = this.origin.x + i * SPACING;
       const gun = GUNS.has(type);
       this.park(a, art, ID0 + i, x, this.origin.z, gun ? 0 : 0.35 * Math.sin(i), dt, gun ? 1 : type.endsWith('_tank') ? this.upg : 0, type);
-      if (gun) this.crew(a, ID0 + i, x, this.origin.z, type === 'howitzer' ? HOWITZER_SPREAD : 1);
+      if (gun) this.crew(a, ID0 + i, x, this.origin.z, type === 'howitzer' || type === 'salvo_launcher' ? HOWITZER_SPREAD : 1);
       if (this.wrecked.has(type)) return;
       const wz = this.origin.z + WRECK_ROW;
       const [y, p, r] = this.park(a, art, ID0 + 100 + i, x, wz, 0, dt, 0, type);

@@ -6,6 +6,7 @@ import { isLevel } from '../orderPriority';
 import type { Command, CommandOutcome } from '../commands';
 import { cancelDefenceLine, openDefenceLine } from '../drawnLines';
 import { cancelMission, fireBoard, openMission } from '../fireMission';
+import { cancelSalvo, orderSalvo } from '../groups/salvoPlan';
 import type { Match } from '../sim';
 import type { Faction } from '../types';
 import { OK, fail, validUnitIds, finiteV2 } from './shared';
@@ -49,12 +50,16 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
     }
     case 'orderBarrage': {
       if (finiteV2(c.a) && finiteV2(c.b) && allyGround(w, f.id, { x: (c.a.x + c.b.x) / 2, z: (c.a.z + c.b.z) / 2 })) return fail('ALLY');
+      if (c.arm === 'salvo') {
+        const s = finiteV2(c.a) && finiteV2(c.b) ? orderSalvo(w, f, { a: c.a, b: c.b, halfW: c.halfW }) : null;
+        return !s ? fail('BAD_VALUE') : s.ok ? OK : fail(s.reason === 'UNSEEN' ? 'OUT_OF_RANGE' : s.reason);
+      }
       const r = openMission(w, f, { kind: 'player', shape: { a: c.a, b: c.b, halfW: c.halfW }, rounds: c.rounds });
       return r.ok ? OK : fail(r.reason === 'UNSEEN' ? 'OUT_OF_RANGE' : r.reason);
     }
     case 'cancelBarrage':
       if (!Number.isInteger(c.missionId)) return fail('BAD_VALUE');
-      return cancelMission(w, f, c.missionId) ? OK : fail('NO_ORDER');
+      return (c.arm === 'salvo' ? cancelSalvo(f, c.missionId) : cancelMission(w, f, c.missionId)) ? OK : fail('NO_ORDER');
     case 'setAutoArtillery':
       if (typeof c.on !== 'boolean') return fail('BAD_VALUE');
       fireBoard(f).auto = c.on;

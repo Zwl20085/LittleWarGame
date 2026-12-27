@@ -16,7 +16,7 @@ export interface Table {
   readonly heat?: boolean;
 }
 
-export const CLASS_ORDER: readonly string[] = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'howitzer', 'at_gun', 'aa_gun', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', WORKS, OTHER, 'friendly', 'surrendered', 'evacuated'];
+export const CLASS_ORDER: readonly string[] = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'howitzer', 'salvo_launcher', 'at_gun', 'aa_gun', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', WORKS, OTHER, 'friendly', 'surrendered', 'evacuated'];
 const rank = (order: readonly string[], k: string): number => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
 const byOrder = (order: readonly string[]) => (a: string, b: string): number => rank(order, a) - rank(order, b) || (a < b ? -1 : a > b ? 1 : 0);
 const div = (a: number, b: number): number => (b > 0 ? a / b : NaN);

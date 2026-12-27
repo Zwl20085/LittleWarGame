@@ -35,7 +35,8 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { OBSERVE_AB, shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
-import { indirectRow, isArtillery, sigmaAt } from './indirectTable';
+import type { FireOrder } from './fireTable';
+import { indirectRow, isArtillery, isSalvo, sigmaAt } from './indirectTable';
 
 /**
  * Reusable result arrays for the spatial queries below (no per-call allocation). Each call site
@@ -136,7 +137,7 @@ function threatOf(t: Unit, me: Unit): number {
 /** Pick a target with the weighted score + 20 % switch margin + 2 s hold. */
 export function selectTarget(world: World, u: Unit, objective: V2 | null, anyWindow = false): void {
   const w = weaponOf(u);
-  if (!w || u.routing || w.range <= 0 || u.ammo + 1e-9 < w.ammoCost) {
+  if (!w || isSalvo(u) || u.routing || w.range <= 0 || u.ammo + 1e-9 < w.ammoCost) {
     u.targetId = null;
     return;
   }
@@ -306,10 +307,12 @@ export function updateWeapons(world: World, u: Unit): void {
   if (u.hp <= 0 || u.behavior === 'evacuate' || u.mounted || u.ridingTankId != null || world.time < u.mountUntil || u.rail?.stage === 'aboard') return;
   u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
   u.cooldown2 = Math.max(0, u.cooldown2 - world.dt);
-  if (u.routing) return;
+  if (u.routing) { if (u.fireOrder?.burst !== undefined) u.fireOrder = undefined; return; }
   // A pillbox occupant fires the pillbox's built-in MG instead of its own weapon (structures.ts).
   const w = weaponOf(u);
-  if (w && u.fireOrder && isIndirect(w)) {
+  if (w && isSalvo(u)) {
+    if (u.fireOrder?.burst !== undefined) salvo(world, u, w, u.fireOrder, u.fireOrder.burst);
+  } else if (w && u.fireOrder && isIndirect(w)) {
     // 6.0 stage E: a fire mission, at a place, before any target (fireMission.ts).
     const o = u.fireOrder;
     if (aim(world, u, o.at) && u.cooldown1 <= 0 && world.time >= o.notBefore && canLay(world, u, w, o.at) && fireAtPlace(world, u, w, o.at, o.sigma)) {
@@ -342,6 +345,17 @@ export function updateWeapons(world: World, u: Unit): void {
   // 6.0 stage E: a squad in position throws grenades back (closeAssault.ts); its rocket launcher (rocketTeam.ts).
   if (u.nades > 0) closeDefence(world, u);
   if (u.launcher) rocketFire(world, u);
+}
+
+/** One launcher of a salvo: its rockets at their own pace, whatever the crew suffers; one that would burst on the crest before it is let go with the rest. */
+function salvo(world: World, u: Unit, w: WeaponDef, o: FireOrder, spread: number): void {
+  if (u.moving || u.setup !== 'set') { u.fireOrder = undefined; return; } // (driven off: what is left stays aboard)
+  if (!aim(world, u, o.at) || u.cooldown1 > 0 || world.time < o.notBefore) return;
+  const a = world.rngScatter.range(0, Math.PI * 2);
+  const r = spread * Math.sqrt(world.rngScatter.range(0, 1));
+  if (!fireAtPlace(world, u, w, { x: o.at.x + Math.cos(a) * r, z: o.at.z + Math.sin(a) * r }, o.sigma)) u.ammo = Math.max(0, u.ammo - w.ammoCost);
+  u.cooldown1 = w.interval;
+  if (u.ammo + 1e-6 < w.ammoCost) { u.ammo = 0; u.fireOrder = undefined; }
 }
 
 function pickSecondaryTarget(world: World, u: Unit, w: WeaponDef): Unit | null {

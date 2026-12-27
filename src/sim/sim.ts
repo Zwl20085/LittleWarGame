@@ -1,3 +1,5 @@
+import { heavySecond } from './heavyAmmo';
+import { salvoLoads } from './groups/salvoPlan';
 import { airSecond, airTick, newAirOrders, observePlanes } from './air';
 import { isArtillery } from './indirectTable';
 import { homeGrowM, startPlacesM } from './capitalSize';
@@ -340,6 +342,7 @@ function economySecond(match: Match): void {
   // 2.2 logistics: settlement stocks fill, units draw from them; economic buildings.
   stockSecond(world, (fi, p) => inSupply(match, fi, p));
   drawSecond(world);
+  heavySecond(world, salvoLoads); // 6.1: rockets made and loaded at the capital and the cities (heavyAmmo.ts)
   musterSecond(world); // 5.1: fresh units draw at their capital gate's muster field (muster.ts)
   liftSecond(world); // 5.1: reinforcement lift tickets and trucks (liftRide.ts)
   econSecond(world);

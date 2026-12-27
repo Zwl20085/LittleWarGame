@@ -19,6 +19,8 @@ import { asked } from './ask';
 import { proposeGun } from './groupFires';
 import { inArea } from './groupExec';
 import { choosePlace } from './proposePlace';
+import { isSalvo } from '../indirectTable';
+import { loading, seatOf } from './salvoPlan';
 import { gunStep } from '../tankHunt';
 import { namedFor } from './tankDeal';
 import { hunt } from './tankHunters';
@@ -130,6 +132,18 @@ const scoot: Proposer = {
   },
 };
 
+/** A rocket launcher: where its battery stands (salvoPlan.ts), and nothing else. It never picks a target. */
+const salvo: Proposer = {
+  by: 'fight.salvo', kind: 'fight', live: true,
+  propose: (c) => {
+    const { world, u } = c;
+    if (!isSalvo(u)) return null;
+    const to = seatOf(world, u);
+    const status = u.fireOrder ? 'status.barrage' : to ? 'status.positioning' : loading(world, u) ? 'status.loading' : u.setup === 'set' ? 'status.covering' : 'status.settingUp';
+    return { to, status, worth: 1, endsOn: ['taskChanged', 'broken'], targetId: null };
+  },
+};
+
 /** A tank halts to fire when it outranges its man or holds ground; attacking it fires as it goes. */
 const tank: Proposer = {
   by: 'fight.tank', kind: 'fight', live: true,
@@ -146,4 +160,4 @@ const tank: Proposer = {
   },
 };
 
-export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, tank, hunt, tankGun];
+export const FIGHT6: readonly Proposer[] = [assault, stand, crew, scoot, gun, salvo, tank, hunt, tankGun];

@@ -42,7 +42,7 @@ export function setupAmount(state: SetupState, timer: number, setupS: number, pa
 }
 
 /** Elevation (rad) the packed barrel drops by, per gun: a howitzer travels with its tube level. */
-const PACKED_DROP: Readonly<Record<string, number>> = { howitzer: 0.7 };
+const PACKED_DROP: Readonly<Record<string, number>> = { howitzer: 0.7, salvo_launcher: 0.45 };
 /** Elevation above the modelled one at rest (a little up reads as "laid"). */
 const LAID = 0.03;
 

@@ -763,7 +763,7 @@ export function convoySecond(world: World, f: Faction): void {
     // text and the DRY mark. With the states off it is the old flag.
     u.supplyRatio = statesOn() ? stateRatio(u) : u.supplied ? 1 : 0;
     const lv = supplyLevel(u);
-    u.supplyMark = lv | (!u.fixed && u.primary !== null && !isSupplyTruck(u.def) && u.ammo < SUPPLY_STATE.dryAmmo && (!u.supplied || lv === 2) ? 4 : 0);
+    u.supplyMark = lv | (drawsAmmo(u) && u.ammo < SUPPLY_STATE.dryAmmo && (!u.supplied || lv === 2) ? 4 : 0);
     if (!u.fixed) demand += u.def.supplyDemand;
   }
   f.supplyDemand = demand;
