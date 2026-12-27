@@ -17,7 +17,9 @@ const LOOKS: readonly { readonly look: WonderLook; readonly r: number; readonly 
   { look: 'temple', r: 68, zh: '沉眠神殿', en: 'The Sleeping Temple' },
 ];
 
-/** Half the temple's base, half its top and its height; the steps of the model lie just over this pyramid (m). */
+/** The ground is levelled under the wonder and runs out into the land round it over this width (m). */
+export const WONDER_BANK_M = 24;
+/** Half the temple's base, half its top and its height (m). The ground under its steps runs up to a point: nobody stands on top. */
 export const TEMPLE = { baseM: 46, topM: 13, highM: 36, tiers: 5 } as const;
 /** The dragon's skull lies at this place of its own axes (m), on a boss of rock of this radius and height. */
 export const SKULL = { x: 78, z: -13, r: 13, highM: 8 } as const;
@@ -33,7 +35,7 @@ function raisedM(look: WonderLook, u: number, v: number): number {
   if (look === 'dragon') return boss(SKULL.x, SKULL.z, SKULL.r, SKULL.highM);
   if (look === 'ring') return Math.max(boss(-RING.footX, 0, RING.footR, RING.highM), boss(RING.footX, 0, RING.footR, RING.highM));
   const d = Math.max(Math.abs(u), Math.abs(v));
-  return TEMPLE.highM * clamp((TEMPLE.baseM - d) / (TEMPLE.baseM - TEMPLE.topM), 0, 1);
+  return TEMPLE.highM * clamp((TEMPLE.baseM - d) / TEMPLE.baseM, 0, 1);
 }
 
 export interface WonderSite {
@@ -48,16 +50,14 @@ export interface WonderSite {
 /** Where the wonder stands: level open ground, as near the middle of the map as there is. Null: nowhere. Draws from an RNG of its own. */
 export function siteWonder(s: WonderSite): MapFeature | null {
   const rng = new Rng((s.seed * 97 + 0x3e1d) >>> 0);
-  const { look, r, zh, en } = LOOKS[Math.floor(rng.next() * LOOKS.length)];
-  // (the ring leans north, so its open face is to be seen from above and the south: it turns only a little)
-  const turn = look === 'ring' ? (rng.next() - 0.5) * 1.1 : rng.next() * Math.PI * 2;
+  const first = Math.floor(rng.next() * LOOKS.length);
+  const turned = rng.next();
   const middle = { x: s.width / 2, z: s.depth / 2 };
+  const edge = LOOKS[first].r + 60;
   const places: V2[] = [];
-  for (let z = r + 60; z < s.depth - r - 60; z += 24) for (let x = r + 60; x < s.width - r - 60; x += 24) places.push({ x, z });
+  for (let z = edge; z < s.depth - edge; z += 24) for (let x = edge; x < s.width - edge; x += 24) places.push({ x, z });
   places.sort((a, b) => dist(a, middle) - dist(b, middle) || a.z - b.z || a.x - b.x);
-  // (the bones lie on level ground, the others stand on their own footing)
-  const most = look === 'dragon' ? 9 : 12;
-  const level = (p: V2): boolean => {
+  const level = (p: V2, r: number, most: number): boolean => {
     if (s.slopeDeg(p) >= most) return false;
     for (let k = 0; k < 24; k++) {
       const a = (k * Math.PI) / 6;
@@ -66,26 +66,41 @@ export function siteWonder(s: WonderSite): MapFeature | null {
     }
     return true;
   };
-  const pos = places.find((p) => level(p) && s.clearM(p) >= r);
-  return pos ? { kind: 'wonder', name: { zh, en }, pos, radius: r, wonder: { look, turn } } : null;
-}
-
-/** Raise the ground under the massive parts of wonder `f` in a heightfield of `cell` m. */
-export function raiseWonder(f: MapFeature, h: Float32Array, nx: number, nz: number, cell: number): void {
-  if (!f.wonder) return;
-  const cs = Math.cos(f.wonder.turn);
-  const sn = Math.sin(f.wonder.turn);
-  const at = (x: number, z: number): number => h[clamp(Math.round(z / cell), 0, nz - 1) * nx + clamp(Math.round(x / cell), 0, nx - 1)];
-  const base = at(f.pos.x, f.pos.z);
-  for (let j = Math.max(0, Math.floor((f.pos.z - f.radius) / cell)); j <= Math.min(nz - 1, (f.pos.z + f.radius) / cell); j++) {
-    for (let i = Math.max(0, Math.floor((f.pos.x - f.radius) / cell)); i <= Math.min(nx - 1, (f.pos.x + f.radius) / cell); i++) {
-      const dx = i * cell - f.pos.x;
-      const dz = j * cell - f.pos.z;
-      const up = raisedM(f.wonder.look, dx * cs + dz * sn, -dx * sn + dz * cs);
-      if (up <= 0) continue;
-      // (a temple is built level: its steps start from one height)
-      const k = j * nx + i;
-      h[k] = f.wonder.look === 'temple' ? Math.max(h[k], base + up) : h[k] + up;
+  // Level ground first; where a map has none, a gentle slope is levelled, or a smaller wonder stands there.
+  for (let k = 0; k < LOOKS.length; k++) {
+    const { look, r, zh, en } = LOOKS[(first + k) % LOOKS.length];
+    for (const most of [6, 11, 16]) {
+      const pos = places.find((p) => level(p, r, most) && s.clearM(p) >= r + WONDER_BANK_M);
+      // (the ring leans north, so its open face is to be seen from above and the south: it turns only a little)
+      if (pos) return { kind: 'wonder', name: { zh, en }, pos, radius: r, wonder: { look, turn: look === 'ring' ? (turned - 0.5) * 1.1 : turned * Math.PI * 2 } };
     }
   }
+  return null;
+}
+
+/** Level the ground of wonder `f` in a heightfield of `cell` m, and raise what is under its massive parts. */
+export function raiseWonder(f: MapFeature, h: Float32Array, nx: number, nz: number, cell: number): void {
+  const w = f.wonder;
+  if (!w) return;
+  const cs = Math.cos(w.turn);
+  const sn = Math.sin(w.turn);
+  const reach = f.radius + WONDER_BANK_M;
+  const over = (each: (k: number, dx: number, dz: number, d: number) => void): void => {
+    for (let j = Math.max(0, Math.floor((f.pos.z - reach) / cell)); j <= Math.min(nz - 1, (f.pos.z + reach) / cell); j++) {
+      for (let i = Math.max(0, Math.floor((f.pos.x - reach) / cell)); i <= Math.min(nx - 1, (f.pos.x + reach) / cell); i++) {
+        const dx = i * cell - f.pos.x;
+        const dz = j * cell - f.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < reach) each(j * nx + i, dx, dz, d);
+      }
+    }
+  };
+  let sum = 0;
+  let n = 0;
+  over((k, _dx, _dz, d) => { if (d <= f.radius) { sum += h[k]; n++; } });
+  const base = sum / n;
+  over((k, dx, dz, d) => {
+    const t = clamp((reach - d) / (reach - f.radius * 0.95), 0, 1);
+    h[k] += (base - h[k]) * t * t * (3 - 2 * t) + raisedM(w.look, dx * cs + dz * sn, -dx * sn + dz * cs);
+  });
 }

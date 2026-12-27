@@ -7,7 +7,7 @@ import { ValueNoise } from './noise';
 import { shapeRoads } from './roadShape';
 import { Rng } from './rng';
 import { segDist } from './roadnet';
-import { raiseWonder, siteWonder } from './wonder';
+import { raiseWonder, siteWonder, WONDER_BANK_M } from './wonder';
 import { generateRails, roadRiverCrossings, type RailApproachNote } from './railgen';
 import { arcOf, crossingsS, fordPoints, narrowed, waterClips, pointAtS, projectOnRiver, RIVER, riverLength, widthAtS, widthProfile, withFords } from './riverProfile';
 import { clamp, dist, type V2 } from './vec';
@@ -771,17 +771,14 @@ export function generateMap(opt: GenOptions): MapDef {
       return d;
     },
   });
-  if (wonder) {
-    raiseWonder(wonder, H, nx, nz, CELL);
-    features.push(wonder);
-  }
+  if (wonder) features.push(wonder);
 
   // 3.0 railways (railgen.ts): no RNG draws, so every other part of the map is unchanged.
   // The rail router and its approaches ask for the distance to water: the bank's, now that the channel has a width.
   const weaves: V2[] = [];
   // `last`: the routing the map keeps (the rounds before it prepare the rivers, the same whatever opt.railApproach says).
   const rails = (last: boolean): ReturnType<typeof generateRails> => generateRails({
-    width: W, depth: D, capitals, towns, slopeAt: (x, z) => (coast.at(x, z) < 20 || (wonder && dist(wonder.pos, { x, z }) < wonder.radius + 12) ? 90 : slopeAt(x, z)), nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
+    width: W, depth: D, capitals, towns, slopeAt: (x, z) => (coast.at(x, z) < 20 || (wonder && dist(wonder.pos, { x, z }) < wonder.radius + WONDER_BANK_M) ? 90 : slopeAt(x, z)), nearRiver: (p) => Math.max(0, nearWater(p)), riverCellCost: RIVER.railCellCost,
     riverCostMul: (p) => (weaves.some((w) => dist(w, p) < RIVER.railWeaveM) ? RIVER.railWeaveMul : 1), gridPath, smooth: (p) => chaikin(simplify(p, 8), 2), cityLinkMaxM: RAIL_CITY_LINK_M,
     roadCrossings: roadRiverCrossings(roads, rivers), rivers, roads, approach: last ? opt.railApproach : undefined, onApproach: last ? opt.onRailApproach : undefined,
   });
@@ -945,5 +942,7 @@ export function generateMap(opt: GenOptions): MapDef {
     towns: [...capitalTowns, ...towns.map((t, k) => ({ x: t.x, z: t.z, r: t.r, buildings: t.buildings, kind: t.kind, streetAng: shaped.streetAng[k] }))],
     mud, rivers, cities, objectives, features, rails: railNet.rails, stations: railNet.stations,
   };
+  // (after the last valley is cut: a rail crossing near by would level it again)
+  if (wonder) raiseWonder(wonder, H, nx, nz, CELL);
   return { ...shifted(land), heightfield: coast.frame(H), sea: coast.def(harbours) };
 }

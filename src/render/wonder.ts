@@ -5,7 +5,7 @@ import { RING, SKULL, TEMPLE } from '../sim/wonder';
 
 /**
  * The wonder of a generated map (sim/wonder.ts): the skeleton of a dragon, the broken ring of a lost machine, or a stepped
- * temple. One mesh built in code at load (4-8 thousand triangles, one material, no texture), so it is one draw and one shadow
+ * temple. One mesh built in code at load (2-9 thousand triangles, one material, no texture), so it is one draw and one shadow
  * draw at any zoom. Weather is in the vertex colours: moss from the ground up and on what faces the sky, snow in winter.
  */
 
@@ -61,7 +61,7 @@ class Mason {
   }
 
   /** A round limb through `path`, its radius read at each point; both ends closed. `knots`: bulges per path step (vertebrae). */
-  limb(path: readonly P3[], radii: readonly number[], c: THREE.Color, sides = 7, knots = 0, moss = 1, steps = 6): void {
+  limb(path: readonly P3[], radii: readonly number[], c: THREE.Color, sides = 7, knots = 0, moss = 1, steps = 3): void {
     const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
     const n = (path.length - 1) * Math.max(steps, knots * 4);
     const rings: { p: THREE.Vector3; n: THREE.Vector3 }[][] = [];
@@ -130,7 +130,7 @@ class Mason {
     }
   }
 
-  build(f: MapFeature, foot: (x: number, z: number) => number): THREE.BufferGeometry {
+  build(f: MapFeature, groundM: number): THREE.BufferGeometry {
     const turn = f.wonder!.turn;
     const cs = Math.cos(turn);
     const sn = Math.sin(turn);
@@ -140,7 +140,7 @@ class Mason {
       const [wx, wz] = [f.pos.x + x * cs - z * sn, f.pos.z + x * sn + z * cs];
       pos[i] = wx;
       pos[i + 2] = wz;
-      pos[i + 1] += foot(x, z); // (the lie of the land, not the bosses of rock raised under the massive parts)
+      pos[i + 1] += groundM;
       const [nx, nz] = [nor[i], nor[i + 2]];
       nor[i] = nx * cs - nz * sn;
       nor[i + 2] = nx * sn + nz * cs;
@@ -163,7 +163,7 @@ function dragon(k: Mason): void {
     const t = i / 62;
     const p = line.getPoint(t);
     const h = 1.2 + 3.2 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 2;
-    k.limb([[p.x, p.y, p.z], [p.x - 0.9, p.y + h * 0.7, p.z], [p.x - 2, p.y + h + 1.2, p.z]], [0.6, 0.45, 0.12], BONE, 4, 0, 0.3, 2);
+    k.limb([[p.x, p.y, p.z], [p.x - 0.9, p.y + h * 0.7, p.z], [p.x - 2, p.y + h + 1.2, p.z]], [0.6, 0.45, 0.12], BONE, 4, 0, 0.3, 1);
   }
   // Ribs: a cage that men and tanks pass through; some broken off.
   for (let i = 0; i < 13; i++) {
@@ -309,21 +309,10 @@ export function buildWonder(f: MapFeature | undefined, heightAt: (x: number, z: 
   if (!f?.wonder) return null;
   const k = new Mason(Math.round(f.pos.x * 31 + f.pos.z * 17), winter);
   if (f.wonder.look === 'dragon') dragon(k); else if (f.wonder.look === 'ring') brokenRing(k); else temple(k);
-  const { x: px, z: pz } = f.pos;
-  const cs = Math.cos(f.wonder.turn);
-  const sn = Math.sin(f.wonder.turn);
-  // The lie of the land round it, read outside the ground raised for its massive parts.
-  const rim = Array.from({ length: 16 }, (_, i) => heightAt(px + Math.cos((i * Math.PI) / 8) * f.radius * 0.95, pz + Math.sin((i * Math.PI) / 8) * f.radius * 0.95));
-  const mean = rim.reduce((a, b) => a + b, 0) / rim.length;
-  const ax = rim.reduce((a, h, i) => a + (h - mean) * Math.cos((i * Math.PI) / 8), 0) / (8 * f.radius * 0.95);
-  const az = rim.reduce((a, h, i) => a + (h - mean) * Math.sin((i * Math.PI) / 8), 0) / (8 * f.radius * 0.95);
-  const temple0 = f.wonder.look === 'temple' ? heightAt(px, pz) - TEMPLE.highM : 0;
-  const foot = (x: number, z: number): number => {
-    if (f.wonder!.look === 'temple') return temple0;
-    const [dx, dz] = [x * cs - z * sn, x * sn + z * cs];
-    return mean + ax * dx + az * dz;
-  };
-  const mesh = new THREE.Mesh(k.build(f, foot), new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // Its ground is level (sim/wonder.ts): read beside its massive parts.
+  const at = f.wonder.look === 'temple' ? f.radius * 0.94 : 0;
+  const groundM = heightAt(f.pos.x + Math.cos(f.wonder.turn) * at, f.pos.z + Math.sin(f.wonder.turn) * at);
+  const mesh = new THREE.Mesh(k.build(f, groundM), new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.name = 'wonder';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
