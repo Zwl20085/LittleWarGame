@@ -2,13 +2,13 @@ import { beltStrength } from './beltLines';
 import { isBuiltIn } from './beltTable';
 import { STRENGTH } from './rearTable';
 import { hostileMask } from './spatial';
-import { isCommander } from './formulas';
+import { fullValue, isCommander } from './formulas';
 import type { Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
 
-/** P + M value of a unit by its remaining strength. */
-export const unitValue = (u: Unit): number => (isCommander(u.def) ? 0 : (u.def.costP + u.def.costM) * (u.hp / (u.fixed ? STRENGTH.fixedHp : u.def.maxHp)));
+/** What a unit is worth as it stands: its price by its remaining strength; a commander is no fighting strength. At full strength: formulas.fullValue. */
+export const unitValue = (u: Unit): number => (isCommander(u.def) ? 0 : fullValue(u.def) * (u.hp / (u.fixed ? STRENGTH.fixedHp : u.def.maxHp)));
 
 /**
  * 5.2 strength `f` knows of against it within `r` of `at`: units (more when dug in), manned buildings, and the built-in

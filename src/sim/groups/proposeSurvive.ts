@@ -1,3 +1,4 @@
+import { unitValue } from '../strength';
 import { inHand } from './tankDeal';
 import { mayHunt } from './tankHunters';
 import { needsRetreat, nearRepairPoint } from '../behavior';
@@ -130,7 +131,7 @@ function foesThere(c: Ctx): number {
   const p = c.act?.post ?? middle(c.area);
   let v = 0;
   for (const e of c.world.spatial.queryOwners(p.x, p.z, TACTICS.friendR, hostileMask(c.world, c.u.owner), SC)) {
-    if (e.hp > 0 && e.primary && !yields(e) && dist(e.pos, p) <= TACTICS.friendR && c.world.knows(c.u.owner, e)) v += (e.def.costP + e.def.costM) * (e.hp / e.def.maxHp);
+    if (e.hp > 0 && e.primary && !yields(e) && dist(e.pos, p) <= TACTICS.friendR && c.world.knows(c.u.owner, e)) v += unitValue(e);
   }
   return v;
 }

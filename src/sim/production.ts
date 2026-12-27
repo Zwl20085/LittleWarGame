@@ -1,3 +1,4 @@
+import { unitValue } from './strength';
 import { supplyDefers, supplyReserveM, supplySpendPerMin } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, splitMul, trySpend } from './economy';
@@ -470,7 +471,7 @@ const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupply
 /** What the fighting units of the sides in `mask` within r of p that `counts` takes are worth (P + M, by their hit points). */
 function fightingValue(world: World, p: V2, r: number, mask: number, counts: (u: Unit) => boolean = () => true): number {
   let sum = 0;
-  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += unitValue(u);
   return sum;
 }
 

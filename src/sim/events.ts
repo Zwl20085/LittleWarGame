@@ -1,3 +1,4 @@
+import { fullValue } from './formulas';
 import { unitValue } from './strength';
 import type { Objective, Unit } from './types';
 import { markContact } from './doctrines';
@@ -155,7 +156,7 @@ export function noteHit(world: World, victim: Unit, attackerOwner: number, hp: n
   if ((world.factions[attackerOwner]?.contactAt[victim.owner] ?? 0) < 0) markContact(world, attackerOwner, victim.owner);
   if (!log.enabled) return;
   const maxHp = victim.fixed ? 1400 : victim.def.maxHp;
-  const value = (victim.def.costP + victim.def.costM) * (hp / maxHp);
+  const value = fullValue(victim.def) * (hp / maxHp);
   const key = areaKey(world, victim.pos);
   let e = log.openEng.get(key);
   if (!e) {

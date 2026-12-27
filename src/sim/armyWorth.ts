@@ -1,4 +1,4 @@
-import { isCommander } from './formulas';
+import { fullValue, isCommander } from './formulas';
 import { unitValue } from './strength';
 import type { Faction, Unit } from './types';
 import type { World } from './world';
@@ -45,7 +45,7 @@ export function armyGuess(t: ArmyTally, us: OwnFigures, e: number, seen: number,
 
 /** Does he count in an army's worth? */
 const fights = (u: Unit): boolean => !u.fixed && u.primary !== null && !isCommander(u.def);
-const whole = (u: Unit): number => u.def.costP + u.def.costM;
+const whole = (u: Unit): number => fullValue(u.def);
 const standing = (w: World, f: number, v: (u: Unit) => number): number => w.unitsOf(f).reduce((n, u) => n + (u.hp > 0 && fights(u) ? v(u) : 0), 0);
 
 /** Means a minute from the capital and the places a side holds, by the public tables; what it makes of them is its own affair. */

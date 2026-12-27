@@ -1,3 +1,4 @@
+import { fullValue, isCommander } from '../formulas';
 import { homeGrowM } from '../capitalSize';
 import { allyGround, sparedGround } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
@@ -231,7 +232,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     if (at < 0) { far.push(u.id); continue; }
     seen.add(u.id);
     const rec = led[u.id];
-    if (!rec) led[u.id] = { s: ids[at], v: u.def.costP + u.def.costM, armour: slotOf(u) === 'tank', p: { x: u.pos.x, z: u.pos.z } };
+    if (!rec) led[u.id] = { s: ids[at], v: fullValue(u.def), armour: slotOf(u) === 'tank', p: { x: u.pos.x, z: u.pos.z } };
     else { rec.s = ids[at]; rec.p = { x: u.pos.x, z: u.pos.z }; }
   }
   for (const k of Object.keys(led)) if (!seen.has(Number(k))) delete led[Number(k)];
@@ -302,14 +303,14 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const lostTo = new Set((m.raceOpen ?? []).flatMap((s) => Object.keys(m.raceBody?.[s] ?? {}).map(Number)));
     const through = (u: Unit, d: number): boolean => d <= homeM || !!was[u.id] || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
     for (const u of world.units.values()) {
-      if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner)) continue;
+      if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(f.id, u.owner)) continue;
       if (world.knows(f.id, u)) {
         const way = open(u.pos);
         const d = dist(u.pos, hqAt);
         const mps = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo));
         // (at the post, standing in the suburbs, or on the march to the post; who marches off through the suburbs is going)
         const comes = way && (d <= FORCE_IN.homeDepthM || (u.moving ? through(u, d) && meets(u.pos, Math.cos(u.heading), Math.sin(u.heading), d, capitalSeg, capital, FORCE_IN.homeDepthM, mps) !== null : d <= homeM));
-        now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: u.def.costP + u.def.costM, gone: !way || (u.moving && !comes) });
+        now.push({ id: u.id, pos: { ...u.pos }, t: comes ? (d * FORCE_IN.wayShare) / mps : null, worth: fullValue(u.def), gone: !way || (u.moving && !comes) });
       } else if (was[u.id] && known[u.id]) now.push({ id: u.id, pos: { x: known[u.id].x, z: known[u.id].z }, t: null, worth: was[u.id].worth });
     }
     // (who can help: whoever is not held where he is by a fight, or stands at the capital already)
@@ -319,7 +320,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const near = groups.filter((g) => dist(g.centre, hqAt) <= FORCE_IN.homeDepthM || (comes(g) && (dist(g.centre, hqAt) <= homeM || (g.state !== 'engaged' && g.state !== 'cut' && g.state !== 'spent'))));
     const lost = (by: readonly BattleGroup[]): boolean => homeRace(now, by.map((g) => ({ t: arrive(g, hqAt), worth: worthOf.get(g.id) ?? 0 })), FORCE_IN.homeBodyUnits);
     let there = 0; // (what stands in the circle of the command post, able to fight)
-    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += u.def.costP + u.def.costM;
+    for (const u of world.unitsOf(f.id)) if (u.hp > 0 && u.primary !== null && !isCommander(u.def) && !u.routing && dist(u.pos, hqAt) <= world.data.rules.victory.command_radius_m) there += fullValue(u.def);
     m.homeBody = raceAlarm(was, now, lost(near), homeFew(now, there, FORCE_IN.homeBodyUnits));
     homeNow = now;
     // (the reserve is placed for it when it is the reserve that wins this race: without it he would be there first)
@@ -469,7 +470,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const mpsOf = new Map<Unit['def'], number>();
   const foeMps = foes.map((u) => { let v = mpsOf.get(u.def); if (v === undefined) mpsOf.set(u.def, v = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo))); return v; });
   const foeAt = foes.map((u) => led[u.id]?.s);
-  const foeV = foes.map((u) => u.def.costP + u.def.costM);
+  const foeV = foes.map((u) => fullValue(u.def));
   const foeX = Float64Array.from(foes, (u) => u.pos.x);
   const foeZ = Float64Array.from(foes, (u) => u.pos.z);
   const foeCos = Float64Array.from(foes, (u) => (u.moving ? Math.cos(u.heading) : 0));

@@ -93,3 +93,6 @@ export function aliveMembers(def: UnitDef, hp: number, maxHp: number): number {
   if (def.kind === 'vehicle') return 1;
   return Math.max(0, Math.ceil(hp / (maxHp / def.memberCount) - 1e-9));
 }
+
+/** P + M of a unit at full strength: what it costs. What it is worth as it stands now: strength.unitValue. No third formula. */
+export const fullValue = (d: UnitDef): number => d.costP + d.costM;
