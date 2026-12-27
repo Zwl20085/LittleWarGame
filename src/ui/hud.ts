@@ -155,7 +155,7 @@ export class Hud {
     // Without ResizeObserver, measure here (forces a synchronous layout after the DOM writes).
     if (!this.sizeObserver) this.syncStackHeights();
     const m = this.ctx.mode;
-    const hint = m.kind === 'groupTask' ? t('group.pick') : m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'draw' ? this.draw.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : this.hq.modeHint();
+    const hint = m.kind === 'groupTask' ? t('group.pick') : m.kind === 'attackMove' ? t('cmd.pickAttack') : m.kind === 'engineer' ? this.engineering.modeHint() : m.kind === 'draw' ? this.draw.modeHint() : m.kind === 'placeZone' ? t('zone.pick') : m.kind === 'air' ? t(`air.pick.${m.plane}`) : this.hq.modeHint();
     if (this.modeHint.textContent !== hint) this.modeHint.textContent = hint;
     this.modeHint.style.display = hint ? '' : 'none';
     this.modeHint.className = `mode-hint ${m.kind === 'directive' ? `order k-${DIRECTIVE_TONE[m.directive]}` : ''}`;

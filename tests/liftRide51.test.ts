@@ -13,7 +13,7 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 
 function makeWorld(): World {
-  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 21, difficulty: 'normal', playerSlot: 0, spectate: true });
+  const m = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 23, difficulty: 'normal', playerSlot: 0, spectate: true });
   m.world.spatial.rebuild(m.world.aliveUnits);
   return m.world;
 }

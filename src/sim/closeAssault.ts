@@ -102,7 +102,7 @@ function volley(world: World, u: Unit, t: Unit, share = 1): void {
     world.emit({ t: 'explosion', pos: { x: t.pos.x, y: t.y + 0.5, z: t.pos.z }, radius: 2, kind: 'he' });
     const raw = ASSAULT.damage * fp;
     const through = throughOf(world, t);
-    const kept = garrisonBlastMul(t) ?? insideBlastMul(world, t, raw) ?? protectionAgainst(world, t, from, coverAgainst(world, t, from)).blast;
+    const kept = garrisonBlastMul(t) ?? insideBlastMul(world, t, raw, u.owner) ?? protectionAgainst(world, t, from, coverAgainst(world, t, from)).blast;
     addSuppression(world, t, ASSAULT.suppression * fp);
     t.morale = Math.max(0, t.morale - ASSAULT.morale * fp);
     world.tap?.source(u);

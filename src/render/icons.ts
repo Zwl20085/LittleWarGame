@@ -103,6 +103,8 @@ export function unitIconCanvas(unitType: string, color: string, roman: string, g
       line(g, L, T, R, B); line(g, L, B, R, T); g.beginPath(); g.arc(cx, T + 4, 4, 0, Math.PI * 2); g.fill(); break;
     case 'at_gun':
       line(g, L + 8, B - 2, cx, T + 2); line(g, cx, T + 2, R - 8, B - 2); line(g, cx, T + 2, cx, B); break;
+    case 'aa_gun':
+      g.beginPath(); g.arc(cx, B - 2, 14, Math.PI, 0); g.stroke(); line(g, cx, B - 16, cx, T + 2); line(g, cx - 7, T + 9, cx, T + 2); line(g, cx + 7, T + 9, cx, T + 2); break;
     case 'mortar':
       g.beginPath(); g.arc(cx, B - 10, 6, 0, Math.PI * 2); g.stroke(); line(g, cx, B - 16, cx, T + 2); line(g, cx - 7, T + 9, cx, T + 2); line(g, cx + 7, T + 9, cx, T + 2); break;
     case 'howitzer':

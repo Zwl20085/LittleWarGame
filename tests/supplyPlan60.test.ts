@@ -14,7 +14,7 @@ import type { World } from '../src/sim/world';
 
 /**
  * 6.0 convoy planner by real need (convoy.ts SUPPLY_PLAN): a front of 300 squads over one bridge, 53 loaded trucks at
- * the capital. Faction 2 (capital west of bridge 5, the front on its east bank).
+ * the capital. Faction 2 (the front on the far bank of the bridge at (1104, 1472)).
  */
 const F = 2;
 let w: World;
@@ -22,7 +22,7 @@ let b: World['terrain']['bridges'][number];
 let front: V2;
 beforeAll(() => {
   w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 1 }).world;
-  const at = { x: 752, z: 2056 };
+  const at = { x: 1104, z: 1472 };
   b = w.terrain.bridges.reduce((p, q) => (dist(q, at) < dist(p, at) ? q : p));
 });
 beforeEach(() => {
@@ -33,15 +33,19 @@ beforeEach(() => {
 afterEach(() => { w.factions[F].groups = undefined; });
 afterEach(() => Object.assign(SUPPLY_PLAN_AB, { needCap: true, clearCrossing: true, rearPark: true, roadFile: true }));
 
-/** Along the deck's axis toward the east bank (the front's), from the deck's middle. */
-const east = (a: number, l = 0): V2 => ({ x: b.x - Math.cos(b.angle) * a + Math.sin(b.angle) * l, z: b.z - Math.sin(b.angle) * a - Math.cos(b.angle) * l });
+/** Along the deck's axis toward the far bank (the front's), from the deck's middle. */
+const far = (a: number, l = 0): V2 => {
+  const hq = w.hqPos(F);
+  const s = Math.cos(b.angle) * (b.x - hq.x) + Math.sin(b.angle) * (b.z - hq.z) > 0 ? 1 : -1;
+  return { x: b.x + s * (Math.cos(b.angle) * a - Math.sin(b.angle) * l), z: b.z + s * (Math.sin(b.angle) * a + Math.cos(b.angle) * l) };
+};
 const cap = (): number => logisticsRules(w).truck_capacity ?? 40;
 
-/** 300 squads round a point 150 m past the bridge's east end at `ammo`, the front's line there; `n` loaded trucks at the capital. */
+/** 300 squads round a point 150 m past the bridge's far end at `ammo`, the front's line there; `n` loaded trucks at the capital. */
 function setUp(ammo: number, n: number): Unit[] {
-  front = east(b.length / 2 + 150);
+  front = far(b.length / 2 + 150);
   for (let i = 0; i < 300; i++) {
-    const u = w.spawnUnit(F, 'infantry', east(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10));
+    const u = w.spawnUnit(F, 'infantry', far(b.length / 2 + 100 + Math.floor(i / 20) * 10, ((i % 20) - 9.5) * 10));
     u.ammo = ammo;
   }
   const depot = placeById(w, `cap:${F}`)!;
@@ -132,7 +136,7 @@ describe('6.0 convoy planner by need', () => {
     const nav = w.nav(true, 22);
     const parked = ts.slice(0, 8);
     parked.forEach((t, k) => {
-      const p = east(b.length / 2 + 230 + k * 12, 30);
+      const p = far(b.length / 2 + 230 + k * 12, 30);
       t.pos = { ...(nav.nearestPassable(p, 40) ?? p) };
       t.truckState = 'unload';
       t.truckIdleSince = w.time;

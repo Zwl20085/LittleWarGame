@@ -26,7 +26,7 @@ const headOf = (c: Col, l: Label): string => (c.of ? l(c.key, c.of) : c.zh);
 // ------------------------------------------------------------------ charts
 
 /** Classes drawn as one line, with a fixed colour each: eight colours are all that stay apart. */
-const FOLD: Readonly<Record<string, string>> = { infantry: 'foot', motor_inf: 'foot', recon: 'foot', engineer: 'foot', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank', supply_truck: 'rest', commander: 'rest', train: 'rest', [OTHER]: 'rest' };
+const FOLD: Readonly<Record<string, string>> = { infantry: 'foot', motor_inf: 'foot', recon: 'foot', engineer: 'foot', light_tank: 'tank', medium_tank: 'tank', heavy_tank: 'tank', supply_truck: 'rest', commander: 'rest', train: 'rest', aa_gun: 'rest', salvo_launcher: 'rest', [OTHER]: 'rest' };
 const SLOT: Readonly<Record<string, number>> = { foot: 1, howitzer: 2, mg: 3, at_gun: 4, mortar: 5, tank: 6, works: 7, rest: 8 };
 const ORDER = Object.keys(SLOT);
 const fold = (c: string): string => FOLD[c] ?? (c in SLOT ? c : 'rest');

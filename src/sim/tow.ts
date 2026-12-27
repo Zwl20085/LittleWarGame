@@ -29,6 +29,7 @@ export const TOW = {
   rows: {
     /** hitchS: hitch / unhitch (s). speedShare: of the motor speed (movement.MOTOR.speed). limberTripM: limbers for a trip longer than this. unlimberEnemyM: unlimbers (and does not limber) with a known enemy this near. */
     at_gun: { hitchS: 4, speedShare: 0.85, limberTripM: 120, unlimberEnemyM: 300 },
+    aa_gun: { hitchS: 5, speedShare: 0.8, limberTripM: 140, unlimberEnemyM: 300 },
     howitzer: { hitchS: 8, speedShare: 0.7, limberTripM: 180, unlimberEnemyM: 450 },
     /** (it hitches up while the enemy its salvo fell on is still about) */
     salvo_launcher: { hitchS: 8, speedShare: 0.7, limberTripM: 100, unlimberEnemyM: 170 },

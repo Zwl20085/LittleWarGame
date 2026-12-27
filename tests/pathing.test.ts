@@ -87,17 +87,34 @@ describe('pathing: reachable destinations and stuck loops (seed 7 map)', () => {
     u.hp = 0;
   });
 
-  it('walks out of a yard whose only way out is a narrow gap (seed 7 town, 2643,1763)', () => {
-    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak).
-    const at = { x: 2643.1, z: 1763.1 };
-    expect(t.buildingH(at.x, at.z)).toBe(0);
-    const goal = { x: 2460, z: 1411 };
-    expect(t.detour(at, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
-    const u = world.spawnUnit(0, 'infantry', at);
-    u.pos.x = at.x;
-    u.pos.z = at.z;
+  it('walks out of a yard whose only way out is a narrow gap', () => {
+    // Neither closed (pocketExit) nor open to a detour with a cell of clearance: squads stood here for minutes (6.0 soak, a
+    // town yard of the seed 7 map; built here by hand, since the towns of 6.1 have none).
+    const c = t.bcell;
+    const clear = (x: number, z: number): boolean => {
+      for (let dz = -30; dz <= 30; dz += c) for (let dx = -30; dx <= 30; dx += c) if (!t.inBounds(x + dx, z + dz) || t.buildingH(x + dx, z + dz) > 0 || t.groundAt(x + dx, z + dz) !== Ground.Open || t.slopeAt(x + dx, z + dz) > 8) return false;
+      return true;
+    };
+    let at: V2 | null = null;
+    for (let z = 200; z < t.depth - 200 && !at; z += 20) for (let x = 200; x < t.width - 200 && !at; x += 20) if (clear(x, z)) at = { x, z };
+    expect(at).not.toBeNull();
+    const ci = Math.round(at!.x / c);
+    const cj = Math.round(at!.z / c);
+    for (let dj = -10; dj <= 10; dj++) {
+      for (let di = -10; di <= 10; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) < 2 || (di === 0 && dj > 0)) continue; // (the yard, and a gap of one cell to the south)
+        t.bldH[(cj + dj) * t.bnx + ci + di] = 8;
+      }
+    }
+    world.onTerrainChanged!({ x: at!.x - 24, z: at!.z - 24 }, { x: at!.x + 24, z: at!.z + 24 });
+    at = { x: at!.x, z: at!.z - c }; // (at the wall toward its goal: no place in the yard is nearer to it)
+    const goal = { x: at.x, z: at.z - 150 };
+    expect(t.detour(at!, goal, 40, world.nav(false, 35).walkFn)).toBeNull();
+    const u = world.spawnUnit(0, 'infantry', at!);
+    u.pos.x = at!.x;
+    u.pos.z = at!.z;
     walk(u, goal, 60);
-    expect(dist(u.pos, at)).toBeGreaterThan(25);
+    expect(dist(u.pos, at!)).toBeGreaterThan(25);
     u.hp = 0;
   });
 
@@ -142,10 +159,19 @@ describe('pathing: terrain islands (seed 11 map)', () => {
     mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true,
   });
   const world = match.world;
-  const ISLAND: V2 = { x: 496, z: 1944 };
+  // (the first such cell of the map: gentle open ground, apart from the main ground that touches one of its corners)
+  const ISLAND = ((): V2 => {
+    const t = world.terrain;
+    const main = (x: number, z: number): boolean => world.nav(true, 22).regionAt({ x, z }) > 0;
+    for (let x = 104; x < t.def.width - 100; x += 8) for (let z = 104; z < t.def.depth - 100; z += 8) {
+      if (t.groundAt(x, z) !== Ground.Open || t.buildingH(x, z) > 0 || t.slopeAt(x, z) >= 22 || main(x, z)) continue;
+      if ([[8, 0], [-8, 0], [0, 8], [0, -8]].some(([a, b]) => main(x + a, z + b))) continue;
+      if ([[-8, -8], [-8, 8], [8, -8], [8, 8]].some(([a, b]) => main(x + a, z + b))) return { x, z };
+    }
+    throw new Error('no such cell on this map');
+  })();
 
   it('closes a one-cell island joined only across a corner (supply trucks jammed in it)', () => {
-    // (6.0: another such cell of the map; at the soak's own, 608, 2104, the ground is open since the capitals got four ring roads)
     const nav = world.nav(true, 22);
     expect(world.terrain.slopeAt(ISLAND.x, ISLAND.z)).toBeLessThan(22);
     expect(nav.regionAt(ISLAND)).toBe(0);
@@ -155,12 +181,15 @@ describe('pathing: terrain islands (seed 11 map)', () => {
   });
 
   it('routes a short hop across a stream the long way round instead of failing (mortar 50 m from its post)', () => {
-    const u = world.spawnUnit(0, 'mortar', { x: 2206, z: 2833 });
-    moveTo(world, u, { x: 2239, z: 2871 }, true);
+    const u = world.spawnUnit(0, 'mortar', { x: 654, z: 1586 });
+    moveTo(world, u, { x: 703, z: 1570 }, true);
     expect(u.pathFailed).toBe(false);
     expect(u.path.length).toBeGreaterThan(0);
+    // (water lies between them: the way round is longer than the 51 m across)
+    const way = [{ x: 654, z: 1586 }, ...u.path];
+    expect(way.slice(1).reduce((m, p, i) => m + dist(way[i], p), 0)).toBeGreaterThan(75);
     const end = u.path[u.path.length - 1];
-    expect(dist(end, { x: 2239, z: 2871 })).toBeLessThan(10);
+    expect(dist(end, { x: 703, z: 1570 })).toBeLessThan(10);
     u.hp = 0;
   });
 

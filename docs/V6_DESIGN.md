@@ -552,6 +552,18 @@ As built (stage C part 2; numbers in `src/sim/engineerTable.ts`, switches `ENGIN
 - Buildings have hit points, collapse to rubble under artillery, and rubble is still light cover.
 - Cities grow; **streets three times wider** so units can fight inside; city blocks become sectors
   of their own.
+- **As built (6.1):**
+  - *Streets:* towns and cities have streets of 36 m from house front to house front (12 m before; `terrain.ts`
+    `TOWN_STREET_M`), one terrace on each side of a block, open corners into the yard behind, a crossing in the middle of the
+    place. `Terrain.streetGrids` is the one record of the grids; the picture reads it (`townPlan.ts`). The capitals keep their
+    own plan (`capitalTown.ts`).
+  - *A house has a front:* its squad has the `house` protection only against fire from within 75 degrees either side of its
+    windows (`SHELTER.arcDeg`); from elsewhere it is in light cover. It fires at who is before its windows first; with nobody
+    there it changes to the other windows, and its back is then the old front (`shelter.atWindows`, `faceWindow`). No timer.
+  - *Rubble:* a collapsed house is open to walk, drive, shoot and see through, its ground is town ground (light cover), and the
+    routes are laid anew there (`buildings.razeBuilding`). It comes down on the squads in it (15 % of their men,
+    suppression, cause `collapse`), on the account of whoever fired (`shelter.hitBuilding`, the one door for blast on houses).
+  - Not built: city blocks as sectors of their own. The sectors follow the settlements; a block is smaller than a battle group.
 
 ## 5. Battlefield
 
@@ -651,6 +663,15 @@ Recommended: **yes, but as HQ assets, not as units the player flies.** Three ite
 recon aircraft (4.4), a ground-attack sortie (called on a target, limited sorties, rearm at an
 airfield), and an **anti-aircraft unit** that denies an area. No fighters and no dogfights in 6.0:
 they cost a great deal and add little to the land front.
+
+**As built (6.1), `src/sim/air.ts`; numbers in `airTable.ts`.** Aircraft are no units. A side buys one recon aircraft and up to two
+attackers from minute 9. They take off from the exit of the capital and come back there; getting one ready again takes time and munitions,
+paid in one sum at the capital (bombs are not carried by trucks and are no heavy ammunition). A recon aircraft circles a place, and what
+stands below it is seen by its side, so guns can fire at it. An attacker drops two bombs on a seen enemy or on the player's place, and never with troops of its own
+side or an ally close by. Only fire from the ground brings aircraft down: the anti-aircraft gun (`aa_gun`, towed, 340 m; one to an
+infantry group from the first enemy aircraft its side has seen; against troops a slow automatic gun), a little the machine guns. The staff (`airPlan.ts`)
+sends recon where the most is known to stand unseen, near its own howitzers first, and an attacker where the bombs take more than the refit costs.
+The player can switch the staff off, name the recon aircraft's place, and order a strike, which comes before the staff's (`Faction.air.strike`).
 
 ## 6. Economy
 

@@ -53,7 +53,7 @@ const CLASSIC: LightPreset = {
  * Summer, low sun (Phase 1 default): the sun stays between about 18 and 30 degrees all day so
  * every tree, house and vehicle throws a long shadow; warm key, cool sky fill, cool bounce. The
  * key is stronger than in `classic` because a low sun puts less light on flat ground (irradiance
- * scales with sin(elevation)); the cool, slightly desaturated grade leaves fire as the warm accent.
+ * scales with sin(elevation)); the grade keeps the country's own greens and leaves fire as the warm accent.
  */
 const LOW_SUN: LightPreset = {
   stops: [
@@ -67,11 +67,11 @@ const LOW_SUN: LightPreset = {
   grade: {
     exposure: 1.25,
     whiteBalance: [0.975, 1.0, 1.035],
-    saturation: 0.84,
+    saturation: 0.93,
     lift: [0.012, 0.016, 0.026],
     gamma: [1.0, 1.0, 0.985],
     gain: [1.02, 1.0, 0.985],
-    vignette: 0.22,
+    vignette: 0.18,
   },
 };
 

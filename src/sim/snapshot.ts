@@ -1,4 +1,6 @@
 import { heavyAt } from './heavyAmmo';
+import { razeBuilding, razedOf } from './buildings';
+import { knowsPlane, type Bomb, type Plane } from './air';
 import type { PactState } from './pactRules';
 import type { Level } from './orderPriority';
 import type { SupplyView } from './supplyView';
@@ -70,8 +72,13 @@ export interface Snapshot {
    */
   readonly objectives: { owner: Int8Array; contested: Uint8Array; activeAt: Float32Array; leader: Int8Array; progress: Float32Array };
   readonly projectiles: Projectile[];
+  /** 6.1 aircraft the observer knows of (air.knowsPlane). */
+  readonly planes: Plane[];
+  readonly bombs: Bomb[];
   /** Null on most snapshots: sent every FORT_EVERY-th, and whenever works are added or removed. */
   readonly forts: Fort[] | null;
+  /** 6.1 the buildings that are rubble (buildings.razedOf), when there are more of them; null: as before. */
+  readonly rubble: number[] | null;
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
   /** 6.1 loads of rockets per place (heavyAmmo.ts). */
@@ -115,6 +122,8 @@ export interface SnapshotCursor {
   defIndex: Map<string, number> | null;
   /** Number of works in the last fort list sent (-1 = never sent). */
   fortCount?: number;
+  /** Number of buildings in rubble last sent. */
+  rubbleCount?: number;
   /** transport.version last sent (-1 = never). */
   transportVersion?: number;
   /** Bridge ledger version last sent (undefined = never). */
@@ -218,6 +227,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const seen = w.lastSeen[observer];
   const sendForts = cur.sent % FORT_EVERY === 0 || w.forts.length !== (cur.fortCount ?? -1);
   if (sendForts) cur.fortCount = w.forts.length;
+  const rubble = razedOf(w.terrain).size !== (cur.rubbleCount ?? 0) ? [...razedOf(w.terrain)] : null;
+  if (rubble) cur.rubbleCount = rubble.length;
   const slow = whole || cur.sent % FACTION_EVERY === 0;
   const np = w.places.length;
   const placeStock = new Float32Array(np);
@@ -240,7 +251,10 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     pacts: slow && w.pacts ? { state: w.pacts, hostile: w.hostile } : null,
     objectives: packObjectives(w.objectives),
     projectiles: w.projectiles,
+    planes: w.planes.filter((p) => w.config.spectate || knowsPlane(w, observer, p)),
+    bombs: w.bombs,
     forts: sendForts ? w.forts : null,
+    rubble,
     placeStock,
     placeSalvo,
     placeContestedSince,
@@ -351,7 +365,15 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
     }
   }
   replace(w.projectiles, snap.projectiles);
+  // (several ticks in one snapshot: the way since the last one is the way to draw)
+  if (multi) for (const p of snap.planes) {
+    const was = w.planes.find((o) => o.id === p.id);
+    if (was) { p.px = was.x; p.pz = was.z; p.py = was.y; }
+  }
+  replace(w.planes, snap.planes);
+  replace(w.bombs, snap.bombs);
   if (snap.forts) replace(w.forts, snap.forts);
+  if (snap.rubble) for (const k of snap.rubble) razeBuilding(w.terrain, k);
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
     w.places[i].heavy = snap.placeSalvo[i] > 0 ? { salvo: snap.placeSalvo[i] } : undefined;

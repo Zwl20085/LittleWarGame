@@ -13,7 +13,7 @@ interface Stage { readonly w: World; readonly b: Bridge; along(p: V2): number; a
 
 function stage(): Stage {
   const w = createMatch(loadGameData(), { mapId: 'generated', factions: 4, infoMode: 'open', seed: 7, difficulty: 'normal', playerSlot: 0, spectate: true, armyScale: 36 }).world;
-  const b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 1351, z: 1474 }) < dist(p, { x: 1351, z: 1474 }) ? q : p));
+  const b = w.terrain.bridges.reduce((p, q) => (dist(q, { x: 1368, z: 1592 }) < dist(p, { x: 1368, z: 1592 }) ? q : p));
   for (const u of w.aliveUnits) if (dist(u.pos, b) < 500) u.hp = 0;
   w.removeDead();
   const c = Math.cos(b.angle);

@@ -76,7 +76,7 @@ export function drawHardware(h: ViewHost, v: UnitView, u: Unit, dt: number, draw
   const turret = spec.turret ? h.turretMatrix(v, body, _turret) : body;
   // Authored crew gun: the gun and its crew from the unit art (crew from the soldier family).
   const gunArt = spec.crew.length ? h.art?.tankFor(u.def.id) : undefined;
-  const crewArt = gunArt ? h.art!.soldierFor(CREW_SOURCE) : undefined;
+  const crewArt = spec.crew.length ? h.art?.soldierFor(CREW_SOURCE) : undefined;
   const spread = gunArt ? CREW_SPREAD[u.def.id] ?? 1 : 1;
   while (spec.crew.length && v.members > alive && v.members > 0) {
     v.members--;

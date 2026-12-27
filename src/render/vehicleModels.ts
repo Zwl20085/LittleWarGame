@@ -252,6 +252,32 @@ function crewGunGeo(id: string): THREE.BufferGeometry {
     k.rod(0.085, 0.55, 8, 0.4, 0.6, 0, steel);
     k.box(0.25, 0.25, 0.25, -0.2, 0.75, 0, ZERO, 1);
     ammoBox(k, -0.3, 0.55, 0.4);
+  } else if (id === 'aa_gun') {
+    // 40 mm on a four-wheeled cross: girder, outriggers on their jacks, the turning platform, the long barrel raised, two seats, clips.
+    k.box(4.2, 0.18, 0.3, -0.1, 0.55, 0, pc, pt);
+    for (const side of [-1, 1]) {
+      k.box(0.22, 0.14, 1.5, 0, 0.45, side * 0.95, pc, pt, 0, side * 0.12);
+      k.cyl(0.2, 0.24, 0.08, 8, 0, 0.05, side * 1.65, steel);
+      k.rod(0.05, 0.4, 6, 0, 0.25, side * 1.6, steel);
+      for (const x of [-1.95, 1.75]) k.wheel(0.42, 0.2, 10, x, 0.42, side * 0.8, new THREE.Color('#2b2a26'));
+    }
+    for (const x of [-1.95, 1.75]) k.box(0.12, 0.12, 1.5, x, 0.42, 0, steel);
+    k.cyl(0.62, 0.7, 0.16, 12, 0, 0.72, 0, steel);
+    for (const side of [-1, 1]) {
+      k.box(0.9, 0.55, 0.1, 0.05, 1.0, side * 0.3, pc, pt);
+      k.box(0.34, 0.06, 0.32, -0.55, 0.85, side * 0.62, steel);
+      k.box(0.06, 0.3, 0.32, -0.74, 1.0, side * 0.62, steel);
+    }
+    const gun = k.child(trs(0.1, 1.15, 0, 0, 0, 0.5));
+    gun.box(1.2, 0.34, 0.3, -0.25, 0, 0, pc, pt);
+    barrel(gun, 2.9, 0.06, steel, 0);
+    gun.box(0.34, 0.16, 0.16, 2.95, 0, 0, steel);
+    gun.rod(0.1, 0.9, 8, 0.75, 0, 0, pc, pt);
+    gun.box(0.12, 0.45, 0.2, -0.2, 0.34, 0, new THREE.Color('#9a8450'));
+    for (const side of [-1, 1]) k.box(0.08, 0.5, 0.75, 0.55, 1.15, side * 0.5, pc, pt, 0, 0, 0.12);
+    k.box(0.1, 0.22, 0.6, -0.86, 1.05, 0, ZERO, 1);
+    ammoBox(k, -1.1, 1.5, 0.3);
+    ammoBox(k, -1.6, -1.45, -0.2);
   } else if (id === 'mortar') {
     // Baseplate, tube, bipod and sight, a crate of bombs.
     k.cyl(0.42, 0.45, 0.08, 8, 0, 0.04, 0, steel);

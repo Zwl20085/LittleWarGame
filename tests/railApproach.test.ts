@@ -27,17 +27,12 @@ const JUNCTION_WINDOW_M = 60 + 24 + 30;
 const APPROACH_GAP_M = 12;
 
 /**
- * Decks that miss the turn limit (railgen logs each), as measured on the maps with four ring roads round each capital. The rivers go
- * round the larger capitals, so more lines cross them: 82 rail decks on these 18 maps, 40 before. railApproach.ts now tries the next chords when the
- * line as laid turns hard, and keeps the one that turns least. Before: 4 of 40 decks over the limit, up to 91 deg (a line
- * that left a bank-side station and crossed twice: gone); now these, the hardest 26 deg. They are junctions
- * or crossings at stations that stand on the bank, where no chord fits between the station and the water. (Line 10 of 2/4/large goes through a town's
- * edge to its bridge since a chord may: 0.7 deg over, and no more a third deck where it skimmed the bank.)
+ * Decks that miss the turn limit (railgen logs each), on the eroded ground (massif.ts): one, by 0.1 deg, at a junction. Before, on the
+ * smooth ranges and hills, five of these maps' decks did, up to 26 deg; those maps are gone. Where every nearer chord leaves a bend, one crossing at a
+ * time may now move up to 330 m along its river (railApproach.ts CHORD_FAR).
  */
 const KNOWN_TURN: Record<string, readonly string[]> = {
-  '8/4/medium': ['deck 10 line 2 at (1739, 390): 25.6 deg'],
-  '1/2/medium': ['deck 10 line 2 at (2634, 1578): 9.7 deg', 'deck 11 line 3 at (2634, 1578): 9.7 deg'],
-  '2/4/large': ['deck 33 line 10 at (1470, 4069): 6.7 deg', 'deck 35 line 12 at (1683, 1836): 15.2 deg'],
+  '2/4/large': ['deck 28 line 8 at (4241, 2917): 6.1 deg'],
 };
 /** Lines whose number of rail decks changes: none since 6.0 (5.x: line 1 of 2/4/large, for a house in the channel). */
 const KNOWN_DECKS: Record<string, Readonly<Record<number, readonly [number, number]>>> = {};
@@ -46,9 +41,9 @@ const KNOWN_GAP: Record<string, readonly string[]> = {};
 /**
  * Lines the rule re-laid although every deck met this test's limit as routed: the rule measures the turn over its
  * whole chord (deck + 60 m window + 24 m margin each side), this test within 60 m of the deck ends the sim finds.
- * 6/4/medium line 4: with the 45 m deck the chord reaches a bend this test's window does not.
+ * 12/4/medium line 5 ends at a station on the bank, and its last stretch turned 15 deg without a deck there.
  */
-const KNOWN_RELAID: Record<string, readonly number[]> = { '6/4/medium': [4] };
+const KNOWN_RELAID: Record<string, readonly number[]> = { '12/4/medium': [5] };
 
 const cum = (pts: readonly { x: number; z: number }[]): number[] => {
   const s = [0];

@@ -42,7 +42,7 @@ export interface GroupRegister {
 export const GROUPS = {
   /** Full establishment by unit type. A type not listed for the kind counts under `other`. */
   establishment: {
-    infantry: { infantry: 9, mg: 2, at_gun: 2, mortar: 2, engineer: 1 },
+    infantry: { infantry: 9, mg: 2, at_gun: 2, mortar: 2, engineer: 1, aa_gun: 1 },
     armour: { tank: 6 },
     raiders: { tank: 6 },
     artillery: { howitzer: 4 },

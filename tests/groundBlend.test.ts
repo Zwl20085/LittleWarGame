@@ -76,9 +76,10 @@ describe('ground weights', () => {
 
   it('puts rock on steep faces and high crests, never above 0.88', () => {
     expect(rockWeight(5, 0.2)).toBe(0);
-    expect(rockWeight(22, 0.2)).toBeCloseTo(0.5, 5);
+    expect(rockWeight(22, 0.2)).toBe(0); // (a grassy hill side)
+    expect(rockWeight(33.5, 0.2)).toBeCloseTo(0.5, 5);
     expect(rockWeight(60, 0.95)).toBe(0.88);
-    expect(rockWeight(0, 0.9)).toBeCloseTo(0.144, 5);
+    expect(rockWeight(0, 0.9)).toBeCloseTo(0.072, 5);
     const h = [[0, 0, 0], [0, 12, 24], [0, 24, 48]];
     const { g, surface } = grid([[OPEN, OPEN, OPEN], [OPEN, OPEN, OPEN], [OPEN, OPEN, OPEN]], h);
     const w = groundWeights(g, surface);
@@ -87,8 +88,8 @@ describe('ground weights', () => {
   });
 
   it('lets the forest floor win over rock on moderate slopes inside woods (cliffs stay rock)', () => {
-    // Open ground: unchanged rule.
-    expect(rockWeight(22, 0.2, 0)).toBeCloseTo(0.5, 5);
+    // Open ground: rock from 24 degrees.
+    expect(rockWeight(33.5, 0.2, 0)).toBeCloseTo(0.5, 5);
     // Full canopy: 25-44 degree slopes are (nearly) all forest floor; very steep faces still rock.
     expect(rockWeight(30, 0.2, 1)).toBe(0);
     expect(rockWeight(44, 0.2, 1)).toBeLessThan(0.3);

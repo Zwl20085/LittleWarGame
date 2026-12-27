@@ -1,0 +1,73 @@
+/**
+ * 6.1 AIRCRAFT (docs/V6_DESIGN.md 5.3): HQ assets, not units. Every number of them is here. Starting values, for the numbers round.
+ */
+export type PlaneKind = 'recon' | 'attack';
+
+export interface PlaneRow {
+  /** Bought once at the capital; `refit`: munitions for getting it ready again (fuel, bombs, repairs), paid before the work begins. */
+  readonly buyP: number;
+  readonly buyM: number;
+  readonly refitM: number;
+  readonly refitS: number;
+  readonly speed: number;
+  /** Rate of turn (deg/s): with the speed it gives the turning circle. */
+  readonly turnDegps: number;
+  readonly altM: number;
+  readonly hp: number;
+  /** Fuel for so long in the air (s): enough for the far side of the largest map and back. It always gets home: with what it takes to fly there left, it turns back. */
+  readonly fuelS: number;
+  readonly most: number;
+}
+
+export const AIR = {
+  /** Aircraft are available from here on (s). */
+  unlockS: 540,
+  rows: {
+    recon: { buyP: 30, buyM: 260, refitM: 50, refitS: 45, speed: 40, turnDegps: 24, altM: 95, hp: 150, fuelS: 260, most: 1 },
+    attack: { buyP: 40, buyM: 420, refitM: 170, refitS: 70, speed: 60, turnDegps: 27, altM: 60, hp: 210, fuelS: 230, most: 2 },
+  } as Readonly<Record<PlaneKind, PlaneRow>>,
+  /** The recon aircraft circles its place at this radius and sees so far round itself; troops under trees only from close by. */
+  orbitM: 120,
+  sightM: 210,
+  forestSightM: 90,
+  /** Bombs of one sortie: let go one after the other, so many m apart along the way in; `fallS` in the air. */
+  bombs: 2,
+  bombGapM: 14,
+  bombFallS: 1.8,
+  bombSigmaM: 6,
+  bombPower: 420,
+  bombRadiusM: 17,
+  bombSuppression: 70,
+  /** Nobody of ours or of an ally nearer than this to the aim when the bombs are let go. */
+  safeM: 62,
+  /** The target has moved: the aim goes with it, as long as somebody sees it. A place without anybody within this is no target any more. */
+  aimReachM: 45,
+  /** Anti-aircraft fire: range over ground (m), damage a second to one aircraft, the share of the ammunition a second. */
+  aa: {
+    aa_gun: { rangeM: 340, dps: 16, ammo: 0.012 },
+    mg: { rangeM: 150, dps: 1.6, ammo: 0.004 },
+  } as Readonly<Record<string, { rangeM: number; dps: number; ammo: number } | undefined>>,
+  /** An aircraft is heard and seen from the ground at this distance (fog mode). */
+  heardM: 420,
+  /** The staff's choices (airPlan.ts). */
+  plan: {
+    /** Recon: cells of this size, and what is hidden there must be worth this much. */
+    cellM: 120,
+    hiddenMin: 260,
+    /** Known guns that can reach the place count its worth so many times. */
+    gunsMul: 2,
+    gunReachM: 560,
+    /** Strike: the worth within the bombs' reach must beat the price of the sortie so many times; what a bomb takes of it, about. */
+    paysMul: 1.2,
+    /** Looked at closely: the units in so many cells of this size, those with the most in them. */
+    strikeCellM: 30,
+    strikeCells: 8,
+    takes: 0.55,
+    /** Guns first (they stand still and cost most), then vehicles. */
+    worth: { gun: 1.6, vehicle: 0.9, foot: 1 },
+    /** Every known anti-aircraft gun that covers the place leaves this share of its worth. */
+    aaMul: 0.45,
+    /** The staff buys when the price is no more than this share of the free munitions. */
+    buyShare: 0.75,
+  },
+} as const;

@@ -14,6 +14,7 @@ const NATO: Record<string, string> = {
   mg: '<path d="M3 3L33 21M3 21L33 3"/><circle cx="18" cy="5" r="2" class="f"/>',
   engineer: '<path d="M8 18V8H28V18M18 8V18"/>',
   at_gun: '<path d="M8 20L18 5L28 20M18 5V20"/>',
+  aa_gun: '<path d="M10 20A8 8 0 0 1 26 20M18 12V4M14 8L18 4L22 8"/>',
   mortar: '<circle cx="18" cy="16" r="3"/><path d="M18 13V4M14 8L18 4L22 8"/>',
   light_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/>',
   medium_tank: '<ellipse cx="18" cy="12" rx="11" ry="5"/><ellipse cx="18" cy="12" rx="6" ry="2"/>',
@@ -44,6 +45,9 @@ const SIL: Record<string, string> = {
   at_gun:
     '<path d="M6 13h30v3H6z"/><path d="M30 10h10v9H30z"/><path d="M38 16l-14 8 1.4 1.6L40 18z"/><path d="M40 16l14 8-1.4 1.6L38 18z"/>'
     + '<circle cx="34" cy="21" r="4.5"/>',
+  aa_gun:
+    '<path d="M27 14L51 1l1.2 1.8L29 17z"/><path d="M18 11h12l3 6-3 3H18z"/><path d="M8 20h36v2.4H8z"/>'
+    + '<circle cx="14" cy="23" r="3"/><circle cx="38" cy="23" r="3"/><circle cx="13" cy="10" r="2.4"/><path d="M11 13h4l2 7h-6z"/>',
   mortar:
     '<path d="M24 24l18-20 2 1.6-17 20z"/><rect x="18" y="22" width="14" height="3" rx="1"/><path d="M36 12l6 12h-2l-5-10z"/>',
   light_tank:

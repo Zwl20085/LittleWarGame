@@ -19,13 +19,13 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const match = createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
 const world: World = match.world;
-const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 1198, z: 2896 }) < dist(a, { x: 1198, z: 2896 }) ? b : a));
+const deck = world.terrain.bridges.reduce((a, b) => (dist(b, { x: 1240, z: 2776 }) < dist(a, { x: 1240, z: 2776 }) ? b : a));
 /** Heading across the deck from the bank the queue stands on. */
 const WEST = deck.angle;
 const nav = world.nav(false, 35);
 /** A 24-squad queue is across the shipped deck within this (s; on the 5.1 map 51.7 measured, 72.5 without the close-up). */
-// 6.0 (four ring roads round each capital: this map's rivers and roads lie elsewhere): a deck of 69 m, measured 43.5 s with the deck lanes
-// (51.0 s without, 76.9 s with the close-up off).
+// 6.1 (mountains with ridges: this map's rivers and roads lie elsewhere): a deck of 65 m, measured 50.6 s with the deck lanes
+// (49.4 s without, 89.3 s with the close-up off).
 const SHIPPED_QUEUE_S = 60;
 for (const o of world.aliveUnits) if (dist(o.pos, deck) < 600) o.hp = 0;
 world.removeDead();

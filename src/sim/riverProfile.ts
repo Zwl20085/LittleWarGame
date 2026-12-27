@@ -84,7 +84,7 @@ export const RIVER = {
 export const FORD_RULES = {
   vehiclesWade: false,
   /** Crews whose gun is towed: they cross on a deck like a vehicle (a machine gun or a mortar is carried: its crew wades). */
-  towed: ['at_gun', 'howitzer', 'salvo_launcher'] as readonly string[],
+  towed: ['at_gun', 'aa_gun', 'howitzer', 'salvo_launcher'] as readonly string[],
 };
 
 /**
@@ -146,20 +146,31 @@ export interface RiverHit {
 /** Nearest point of the river's centre line to `p`. */
 export function projectOnRiver(river: Pick<RiverDef, 'points'>, p: V2): RiverHit {
   const pts = river.points;
-  const arc = arcOf(pts);
-  let best: RiverHit = { s: 0, d: Infinity, x: p.x, z: p.z, angle: 0 };
+  // (asked for every few metres of every railway tried: the root and the angle are worked out for the nearest segment only)
+  let at = -1;
+  let share = 0;
+  let nearSq = Infinity;
+  let x = p.x;
+  let z = p.z;
   for (let i = 0; i + 1 < pts.length; i++) {
     const a = pts[i];
     const b = pts[i + 1];
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-    const x = a.x + dx * t;
-    const z = a.z + dz * t;
-    const d = Math.hypot(p.x - x, p.z - z);
-    if (d < best.d) best = { s: arc[i] + (arc[i + 1] - arc[i]) * t, d, x, z, angle: Math.atan2(dz, dx) };
+    const qx = a.x + dx * t;
+    const qz = a.z + dz * t;
+    const sq = (p.x - qx) * (p.x - qx) + (p.z - qz) * (p.z - qz);
+    if (sq >= nearSq) continue;
+    nearSq = sq;
+    at = i;
+    share = t;
+    x = qx;
+    z = qz;
   }
-  return best;
+  if (at < 0) return { s: 0, d: Infinity, x, z, angle: 0 };
+  const arc = arcOf(pts);
+  return { s: arc[at] + (arc[at + 1] - arc[at]) * share, d: Math.hypot(p.x - x, p.z - z), x, z, angle: Math.atan2(pts[at + 1].z - pts[at].z, pts[at + 1].x - pts[at].x) };
 }
 
 const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));

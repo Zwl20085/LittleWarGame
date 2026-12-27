@@ -10,6 +10,7 @@ import type { Directive, DirectiveKind, Faction } from '../sim/types';
 import { dist, type V2 } from '../sim/vec';
 import type { World } from '../sim/world';
 import type { GameContext } from './context';
+import { airRow, airSig } from './airPanel';
 import { fmtTime, h, PressGuard } from './dom';
 import { t } from './i18n';
 import { localizeParams, logPosition, objectiveLabel } from './labels';
@@ -202,7 +203,8 @@ export class HqPanel {
       }, t(on ? 'auto.cmdOn' : 'auto.cmdOff'))),
       status ? h('span', { class: 'small' }, status) : null,
       this.countRow('raid', raidersOf(w, f.id).length, f.raidGroups, RAID.groupsMax, (n) => this.ctx.issue({ type: 'setRaidGroups', n })),
-      this.countRow('salvo', salvosOf(w, f.id).length, f.salvoGroups, SALVO.playerMost, (n) => this.ctx.issue({ type: 'setSalvoGroups', n })));
+      this.countRow('salvo', salvosOf(w, f.id).length, f.salvoGroups, SALVO.playerMost, (n) => this.ctx.issue({ type: 'setSalvoGroups', n })),
+      airRow(w, f, this.ctx));
   }
 
   /** A kind of group the commander numbers himself (raiders, rocket batteries): automatic (the number there is), or the player's number by the stepper; the name in the middle hands it back. */
@@ -238,7 +240,7 @@ export class HqPanel {
     const forcedRatio = op && op.force !== undefined && opEnemy > 0 ? Math.round((op.force / opEnemy) * 10) / 10 : null;
     const come = this.arrival(w);
     const eta = come ? Math.round(come.etaS / 5) * 5 : -1;
-    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, f.salvoGroups, salvosOf(w, f.id).length, autoLeft, home?.active, eta, come?.units]);
+    const sig = JSON.stringify([forcedRatio, armed, d, this.forceOn, f.autoCommand, f.raidGroups, raidersOf(w, f.id).length, f.salvoGroups, salvosOf(w, f.id).length, autoLeft, home?.active, eta, come?.units, airSig(w, f, this.ctx)]);
     if (sig === this.cmdSig) return;
     this.cmdSig = sig;
     this.command.innerHTML = '';
