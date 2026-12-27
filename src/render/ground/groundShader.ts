@@ -28,10 +28,14 @@ if (uScarOn > 0.5) {
   if (farG) gScar = textureLod(uScarC, wp * uScarCXf.xy, max(0.0, log2(mpp / uScarCXf.z)));
   else gScar = scarNear(wp, mpp, scarGrad);
 }
-// Ruts and worn ground fade with distance so the overview stays a readable map.
-float scarFar = 1.0 - 0.7 * smoothstep(0.3, 1.4, mpp);
+// Ruts and worn ground fade with distance so the overview stays a readable map: the tracks of columns stay in sight up to
+// the height battles are led from.
+float scarFar = 1.0 - 0.6 * smoothstep(0.7, 2.0, mpp);
 gScar.ba *= scarFar;
 float hS = (gScar.r - SCAR_FLAT) * 2.0;
+// Churned ground from afar: how much of the soil's own colour the ground takes (both paths). A rut is narrower than a texel
+// there, so its share is lifted to keep the line.
+float farChurn = clamp(gScar.b * 1.7, 0.0, 1.0) * 0.88;
 // How fast the churn channel changes per pixel (outside all branches: defined derivatives).
 float scarW = fwidth(gScar.b);
 // Thrown subsoil on rims and aprons, damp dark earth down in the bowls.
@@ -112,8 +116,8 @@ export const FAR_BODY = /* glsl */ `
   col = mix(col, mix(col, uLayerTint[${L.forest}], 0.65), vGA.x);
   col = mix(col, uLayerTint[${L.mud}], max(vGA.z, vGB.z) * 0.6);
   col = mix(col, uLayerTint[${L.road}], onRoad * 0.9);
-  col = mix(col, churnTint, clamp(gScar.b * 1.2, 0.0, 1.0) * 0.8);
-  col *= 1.0 - 0.12 * gScar.a;
+  col = mix(col, churnTint, farChurn);
+  col *= 1.0 - 0.22 * gScar.a;
   float macroF = vnoise(mat2(0.8, -0.6, 0.6, 0.8) * wp * 0.03 + 41.0) * 0.7 + nA * 0.3;
   col *= (0.84 + 0.32 * macroF) * mix(vec3(1.0), vec3(1.07, 1.03, 0.88), smoothstep(0.5, 0.85, macroF) * flatK);
   // Grass (and so its mottling) only on the plan's base-ground share, weighted as the near path
@@ -147,20 +151,10 @@ float wGrass = 0.0, wStub = 0.0, wPlough = 0.0, wRoad = 0.0, wForest = 0.0, wGra
 float cover = 1.0;
 vec2 extraGrad = vec2(0.0);
 float extraDark = 1.0;
-// Tyre and track lines on grass fade between ~4 and ~2 px per metre into a worn, darker strip
-// (shallow marks only; crater bowls are deeper and keep their churn).
-float rutFade = smoothstep(0.2, 0.5, mpp) * (1.0 - smoothstep(0.08, 0.2, -hS)) * (1.0 - smoothstep(0.05, 0.2, gScar.g));
-{
-  // Kept on soft brown ground (ploughed fields, mud), where ruts stay readable lines.
-  int pe = int(planN.r * 255.0 + 0.5);
-  int ie = int(planN.g * 255.0 + 0.5);
-  bool soft = (pe - (pe / 16) * 16) == ${L.mud} || (pe / 16) == ${L.mud}
-    || (farmHere && vFarm > 0.5 && int(uFieldLayer[ie - (ie / 8) * 8] + 0.5) == ${L.plough});
-  if (soft) rutFade = 0.0;
-}
+// Toward the far path churned and worn ground goes over to that path's soft tint (BLEND's last lines): ruts go on as lines, and no
+// clump of them stands out where a slope still takes this path.
+float farK = smoothstep(0.2, 0.4, mpp);
 if (gScar.b + gScar.a > 0.004) {
-  extraDark *= 1.0 - 0.18 * gScar.b * rutFade;
-  gScar.b *= 1.0 - 0.85 * rutFade;
   // Torn soil: solid where the scar is strong (bowls, grooves), a speckle of clods where it thins
   // out (crater aprons), so marks fade into the grass without an outline.
   float speck = vnoise(mat2(0.6, -0.8, 0.8, 0.6) * wp * 4.3 + 19.0);
@@ -175,13 +169,14 @@ if (gScar.b + gScar.a > 0.004) {
   float speckle = smoothstep(speck - speckW, speck + speckW, cb * 0.95);
   float speckMean = smoothstep(0.05, 0.9, cb * 0.95);
   float mChurn = max(solid, mix(speckMean, speckle, smoothstep(2.0, 4.0, cellPx)) * smoothstep(0.05, 0.25, cb));
+  mChurn *= 1.0 - farK;
   // Clods and a few pale stones in the bowls.
   if (hS < -0.08) {
     float st = vnoise(mat2(0.94, 0.34, -0.34, 0.94) * wp * 7.0 + 3.0);
     churnTint = mix(churnTint, vec3(0.42, 0.39, 0.34), smoothstep(0.8, 0.86, st) * 0.8 * smoothstep(2.0, 4.0, 0.143 / max(mpp, 1e-4)));
   }
   wChurn = mChurn; cover = 1.0 - mChurn;
-  float mWear = crisp(clamp(gScar.a * 0.9, 0.0, 1.0), nB) * 0.85;
+  float mWear = crisp(clamp(gScar.a * 0.9, 0.0, 1.0), nB) * 0.85 * (1.0 - farK);
   wMud += mWear * cover; cover *= 1.0 - mWear;
   extraDark *= 1.0 - 0.24 * gScar.a;
 }
@@ -334,8 +329,8 @@ if (grassShare > 0.0) {
   g *= 0.84 + 0.32 * vnoise(wp * 0.33 + 9.1);
   groundCol = mix(groundCol, g, grassShare);
 }
-diffuseColor.rgb = groundCol * extraDark;
-gGrad = mix(gA, gB, kB) + extraGrad + scarGrad;
+diffuseColor.rgb = mix(groundCol, churnTint, farChurn * farK) * extraDark;
+gGrad = mix(gA, gB, kB) + extraGrad + scarGrad * (1.0 - farK);
 gRough = mix(uLayerRough[i1], uLayerRough[i2], kB);
 `;
 
