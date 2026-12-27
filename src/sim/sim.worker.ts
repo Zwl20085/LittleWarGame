@@ -31,6 +31,7 @@ let match: Match | null = null;
 const bus = new CommandBus();
 const cursor = newCursor();
 let observer = 0;
+let giveUp: ((why: string) => void) | null = null;
 
 const post = (msg: unknown, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(msg, transfer);
 
@@ -58,11 +59,26 @@ function startStaff(config: MatchConfig): Worker | null {
   }
 }
 
+/** An error in the war's own code is told, once for each; the war goes on with the next tick (it used to stand still for good, without a word). */
+const told = new Set<string>();
+function tell(err: unknown): void {
+  const what = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+  if (told.has(what)) return;
+  told.add(what);
+  post({ t: 'error', message: what, at: match?.world.time ?? 0 });
+}
+
+/** The staff has not answered for this long (ms): its thread is given up (staff.deskThere). */
+const STAFF_PATIENCE_MS = 15000;
+
 /** `run` steps the match until it is done or a tick waits for the staff; waited for and run again. */
 async function through(world: Match['world'], run: () => boolean): Promise<void> {
   while (!run()) {
     const wait = commandWait(world);
-    if (wait) await wait;
+    if (!wait) continue;
+    const late = setTimeout(() => giveUp?.('no answer'), STAFF_PATIENCE_MS);
+    await wait;
+    clearTimeout(late);
   }
 }
 
@@ -72,7 +88,11 @@ async function handle(msg: ToWorker): Promise<void> {
       observer = msg.config.playerSlot; // (a command may come while the match opens)
       const staff = startStaff(msg.config);
       const m = (match = createMatch(loadGameData(), msg.config));
-      if (staff) setStaff(m.world, deskThere(staff, m.world, (why) => console.warn('staff: its thread failed, judged here from now on:', why)));
+      if (staff) {
+        const desk = deskThere(staff, m.world, (why) => tell(`staff: its thread failed, judged here from now on: ${why}`));
+        giveUp = desk.giveUp;
+        setStaff(m.world, desk);
+      }
       await through(m.world, () => { openMatch(m); return m.world.tick >= m.world.tickHz || !!m.world.result; });
       post({ t: 'ready' });
       // (with the side's own record: he may pause at once)
@@ -99,8 +119,16 @@ async function handle(msg: ToWorker): Promise<void> {
       await through(m.world, () => {
         for (; n < msg.ticks && !m.world.result && (n === 0 || performance.now() - t0 < budgetMs); n++) {
           if (commandWait(m.world)) return false;
-          bus.flush(m);
-          step(m);
+          const at = m.world.tick;
+          try {
+            bus.flush(m);
+            step(m);
+          } catch (err: unknown) {
+            tell(err);
+            // (the same tick is not run a second time)
+            m.world.deferred.length = 0;
+            if (m.world.tick === at) m.world.tick++;
+          }
         }
         return true;
       });
@@ -128,5 +156,9 @@ async function handle(msg: ToWorker): Promise<void> {
 }
 
 self.onmessage = (e: MessageEvent<ToWorker>): void => {
-  handle(e.data).catch((err: unknown) => post({ t: 'error', message: err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err) }));
+  handle(e.data).catch((err: unknown) => {
+    tell(err);
+    // (whoever asked for ticks is answered all the same, or he waits for ever)
+    if (e.data.t === 'advance') post({ t: 'snap', ran: e.data.ticks, req: e.data.ticks });
+  });
 };

@@ -5,7 +5,7 @@ import type { Fort, Place } from '../sim/types';
 import type { Match } from '../sim/sim';
 import type { Ground } from '../sim/terrain';
 import type { V2 } from '../sim/vec';
-import { lang } from '../ui/i18n';
+import { lang, t as text } from '../ui/i18n';
 import { backdropTexture, Haze, LIGHT } from './atmosphere';
 import { DayCycle } from './timeOfDay';
 import { TiltShift } from './tiltShift';
@@ -32,6 +32,8 @@ import { deviceHint, initialLevel, QUALITY_PROFILES, QualityGovernor, type Quali
 import { OpArrows } from './opArrows';
 import { GroupMark } from './groupMark';
 import { OrderLines } from './orderLines';
+import { dumpCap } from '../sim/convoy';
+import { NO_DUMPS, SupplyDumpModels } from './supplyDumpModels';
 import { SupplyFlowMarks, supplyDemo, supplyDemoOn } from './supplyFlows';
 import { DrawnInk } from './drawnInk';
 import { SectorInk } from './sectorInk';
@@ -149,6 +151,7 @@ export class GameRenderer {
   readonly groupMark: GroupMark;
   /** 6.0 stage D: resupply made visible (chevrons from truck or dump to the squad, crate pips). */
   private readonly supplyFlows = new SupplyFlowMarks();
+  private readonly supplyDumps: SupplyDumpModels;
   /** Debug: `?supplyDemo` (render/supplyFlows.ts). */
   private readonly supplyDemo = supplyDemoOn();
   /** 6.0 drawn defence lines and attack arrows (render/drawnInk.ts). */
@@ -341,6 +344,8 @@ export class GameRenderer {
     // 5.1: bare earth under and behind trench bays on the ground's scar map.
     this.fieldWorks.setScarSink(this.terrainView.scars ?? null);
     this.fieldWorks.setSurface((x, z) => this.terrainView.surfaceAt(x, z));
+    this.supplyDumps = new SupplyDumpModels((x, z) => this.terrainView.surfaceAt(x, z));
+    this.scene.add(this.supplyDumps.group);
     this.structureViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
     this.scene.add(this.structureViews.group);
     this.extraViews = new StructureViews(w.terrain, (owner) => w.factions[owner]?.color ?? '#888888', this.diet);
@@ -474,6 +479,7 @@ export class GameRenderer {
     this.fieldWorks.sync(w.forts, w.time, w.aliveUnits);
     for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
+    this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, dumpCap(w, this.playerId), w.factions[this.playerId]?.color ?? '#888888');
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
     if (this.extraStructures) {
       this.extraViews.sync(this.extraStructures(), w.time);
@@ -632,7 +638,7 @@ export class GameRenderer {
       const cs = this.rig.viewCorners();
       supplyDemo(this.match, this.playerId, now / 1000, cs.length === 4 ? { x: (cs[0].x + cs[1].x + cs[2].x + cs[3].x) / 4, z: (cs[0].z + cs[1].z + cs[2].z + cs[3].z) / 4 } : null);
     }
-    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000);
+    this.supplyFlows.draw(this.overlay, this.match, this.playerId, this.spectator, this.layers.supply, ppm, this.quality.level >= 2, now / 1000, text('supply.dump'));
     this.orderLines.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
     this.drawn.drawLabels(this.overlay, w, this.playerId, this.spectator, this.layers.fronts);
   }

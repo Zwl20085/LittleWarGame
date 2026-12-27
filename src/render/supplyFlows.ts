@@ -8,7 +8,7 @@ import type { ScreenOverlay } from './screenOverlay';
  * - a FLOW from the truck or forward dump to each squad that is receiving ammunition: small brass chevrons that run
  *   along the ground line toward the squad, more of them and thicker with more SP per second, fading in and out;
  * - a CRATE pip that pops over the squad for `popS` when it is handed ammunition;
- * - a crate stack on the ground at each forward dump of the viewer (sim/supplyView.ts `dumps`).
+ * - with the supply layer on, the name and stock of each forward dump of the viewer (its model: supplyDumpModels.ts).
  * With the supply layer on the same flows are drawn stronger. Hidden when zoomed far out (below `minPpm` px per metre).
  * (The empty-magazine pip of a squad nobody reaches is the out-of-supply pip of render/unitCounters.ts.)
  *
@@ -69,20 +69,25 @@ export class SupplyFlowMarks {
     }
   }
 
-  draw(o: ScreenOverlay, match: Match, playerId: number, spectator: boolean, layerOn: boolean, ppm: number, lowTier: boolean, now: number): void {
+  draw(o: ScreenOverlay, match: Match, playerId: number, spectator: boolean, layerOn: boolean, ppm: number, lowTier: boolean, now: number, dumpName: string): void {
     this.take(match, playerId, spectator, now);
     if (ppm < SUPPLY_FLOW_VIEW.minPpm) return;
     const w = match.world;
     const g = o.ctx;
     const V = SUPPLY_FLOW_VIEW;
     const strong = layerOn ? 1 : 0.75;
-    // forward dumps: a crate stack on the ground
+    // forward dumps: the stack itself is a model (supplyDumpModels.ts); the supply layer names it
     const sv = match.supplyViews?.[playerId];
-    if (sv) for (const d of sv.dumps) {
+    if (sv && layerOn) for (const d of sv.dumps) {
       if (!o.project(d.at.x, w.terrain.heightAt(d.at.x, d.at.z), d.at.z, P) || !o.onScreen(P)) continue;
-      crate(g, P.x - 5, P.y - 3, 7, strong);
-      crate(g, P.x + 2, P.y - 3, 7, strong);
-      crate(g, P.x - 1.5, P.y - 9, 7, strong);
+      const text = `${dumpName} ${d.stock}`;
+      g.font = '600 11px sans-serif';
+      g.textAlign = 'center';
+      g.lineWidth = 3;
+      g.strokeStyle = V.brassDark;
+      g.fillStyle = '#f4ecd9';
+      g.strokeText(text, P.x, P.y + 14);
+      g.fillText(text, P.x, P.y + 14);
     }
     let drawn = 0;
     const cap = lowTier && !layerOn ? V.capLow : V.cap;
