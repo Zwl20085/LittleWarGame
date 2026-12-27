@@ -10,7 +10,7 @@ import { applyGain, cleanFilter, expanderGain, fade, monoOf, normalise } from '.
 import { findSteady, matchEnd, sealAt } from '../../../src/audio/samples/analysis/loops';
 import { longFade, tailFade } from '../../../src/audio/samples/analysis/review';
 import { cutoffAt, levelAt } from '../../../src/audio/distance';
-import { Biquad } from '../../../src/audio/synth';
+import { Biquad } from '../../../src/audio/biquad';
 import type { Pcm } from './lib';
 
 /** One-shot take: [start, limit] seconds, or an exact cut (compound sounds split at a boundary). */

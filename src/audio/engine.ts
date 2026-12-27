@@ -2,22 +2,22 @@ import type { CameraRig } from '../render/camera';
 import { vegSeasonFromSearch } from '../render/vegetation/manifest';
 import { ledger } from '../sim/bridgeLedger';
 import type { World } from '../sim/world';
+import type { Command } from '../sim/commands';
 import { onSettingsChange, settings, type Settings } from '../ui/settings';
 import { AlertWatcher } from './alerts';
 import { Ambience, type Season } from './ambience';
 import { BattleListener, type BridgeReader } from './battle';
-import { isMusicEvent, type MusicEventKind } from './director';
-import { FortuneWatch } from './fortune';
 import { LEVELS } from './levels';
 import { LossWatch } from './losses';
-import { menuIntensity } from './menu';
 import { Mixer, newReq, PRIO } from './mixer';
-import { Music, type MusicMode, type MusicMood } from './music';
-import { RECIPES, SOUND_IDS } from './recipes';
+import { OrderSounds } from './orders';
 import { MusicDeck } from './samples/musicDeck';
-import { moodFor } from './samples/musicPlaylist';
+import { moodFor, type MoodState } from './samples/musicPlaylist';
+import type { Track } from './samples/manifest';
 import { SampleBank } from './samples/sampleBank';
+import { SOUND_IDS } from './sounds';
 import { VehicleSounds } from './vehicles';
+import { WarMood } from './warMood';
 
 export interface SessionOptions {
   /** Title-screen spectator battle: cinematic theme, no alerts. */
@@ -27,9 +27,8 @@ export interface SessionOptions {
 }
 
 const CAT_UI = 15;
-const TOTAL_BUFFERS = SOUND_IDS.reduce((n, id) => n + RECIPES[id].variants, 0);
-/** Menu theme driver period (ms) while no match session drives the score. */
-const MENU_TICK_MS = 50;
+/** Menu music driver period (ms) while no match session drives the music. */
+const MENU_TICK_MS = 250;
 
 /** The mirror world's bridge ledger (sites, states, version). */
 const readBridges: BridgeReader = (w) => ledger(w);
@@ -42,7 +41,8 @@ function pageSeason(): Season {
 export class AudioSession {
   private battle: BattleListener | null = null;
   private alerts: AlertWatcher | null = null;
-  private fortune: FortuneWatch | null = null;
+  private orders: OrderSounds | null = null;
+  private readonly mood = new WarMood();
   private vehicles: VehicleSounds | null = null;
   private ambience: Ambience | null = null;
   private losses: LossWatch | null = null;
@@ -57,22 +57,27 @@ export class AudioSession {
 
   constructor(private readonly engine: AudioEngine, readonly opts: SessionOptions) {}
 
-  /** Call once per rendered frame, before the renderer consumes `world.fx`. */
-  update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean): void {
+  /** The player's order was taken (`ok`) or refused. */
+  order(cmd: Command, ok: boolean): void {
+    this.orders?.play(cmd, ok);
+    if (ok && cmd.type === 'setDirective' && cmd.kind === 'offensive') this.mood.moment();
+  }
+
+  /** Call once per rendered frame, before the renderer consumes `world.fx`. `speed`: game seconds per second. */
+  update(dt: number, w: World, rig: CameraRig, paused: boolean, feed: boolean, speed = 1): void {
     const mix = this.engine.mixer;
     if (this.disposed || !mix) return;
     const t0 = performance.now();
-    mix.pump(4);
     if (!this.battle) {
       this.battle = new BattleListener(mix, readBridges);
       this.alerts = new AlertWatcher(mix, this.opts.playerId, this.opts.spectator, !this.opts.attract, w);
-      this.fortune = new FortuneWatch(this.opts.playerId, this.opts.spectator, this.opts.attract);
+      this.orders = new OrderSounds(mix);
       this.vehicles = new VehicleSounds(mix);
       this.ambience = new Ambience(mix, pageSeason());
       this.losses = new LossWatch(mix, this.opts.playerId, !this.opts.attract && !this.opts.spectator);
     }
     const battle = this.battle;
-    battle.update(dt, w, rig, paused, feed);
+    battle.update(dt, w, rig, paused, feed, speed);
     this.vehicles!.update(dt, w, battle.ear, paused || !feed);
     this.ambience!.update(dt, w, battle.ear, this.smooth, paused);
     this.losses!.update(dt, w, feed);
@@ -81,20 +86,15 @@ export class AudioSession {
     let target = battle.intensity;
     if (this.alerts!.dangerUntil > mix.ctx.currentTime) target = Math.max(target, 0.75);
     if (!paused) this.smooth += (target - this.smooth) * Math.min(1, dt / (target > this.smooth ? 1.5 : 6));
-    // ---- 3.0 music hook (WP-L): the player's HQ under attack is the "home threatened"
-    // situation. Other situation events (offensive launched, capitals, doctrine) are wired
-    // by the game through musicEvent() / setDoctrineTheme() in src/audio/index.ts.
+    // The player's capital under attack is a great moment for the music (warMood.ts).
     if (this.alerts!.threats !== this.threatsSeen) {
       this.threatsSeen = this.alerts!.threats;
-      if (!this.opts.attract && !this.opts.spectator) this.engine.musicEvent('homeThreatened');
+      this.mood.moment();
     }
-    // Heavy near-field fire ducks the score a little (scaled by the effects volume).
+    if (!paused) this.mood.update(dt, this.smooth);
+    // Heavy near-field fire ducks the music (scaled by the effects volume).
     mix.duckMusic(battle.intensity * this.engine.sfxLevel);
-    const me = w.factions[this.opts.playerId];
-    const over = !!w.result || (!this.opts.spectator && !this.opts.attract && !!me && !me.alive);
-    const mode: MusicMode = this.opts.attract ? 'title' : over ? 'aftermath' : 'battle';
-    this.fortune!.update(dt, w, paused);
-    this.engine.drive(this.smooth, mode, this.fortune!);
+    this.engine.drive(this.moodState(w));
     if (paused !== this.wasPaused) {
       this.wasPaused = paused;
       this.engine.setPaused(paused);
@@ -105,6 +105,18 @@ export class AudioSession {
       this.costAcc = 0;
       this.costN = 0;
     }
+  }
+
+  private moodState(w: World): MoodState {
+    if (this.opts.attract) return { mode: 'title', outcome: null, battle: false };
+    const me = w.factions[this.opts.playerId];
+    const fell = !this.opts.spectator && !!me && !me.alive;
+    const outcome = w.result ? (this.opts.spectator || w.result.winners.includes(this.opts.playerId) ? 'victory' : 'defeat') : fell ? 'defeat' : null;
+    return { mode: outcome ? 'aftermath' : 'battle', outcome, battle: this.mood.battle };
+  }
+
+  get warHeat(): number {
+    return this.mood.heat;
   }
 
   get intensity(): number {
@@ -135,26 +147,21 @@ export class AudioSession {
 
 /**
  * Process-wide audio engine. Created lazily on the first user gesture (autoplay rules);
- * survives title → match transitions so the score crossfades instead of restarting.
+ * survives title → match transitions so the music crossfades instead of restarting.
  */
 export class AudioEngine {
   mixer: Mixer | null = null;
-  /** Generated score: only made when the build has no recorded music (never under or between recordings). */
-  private music: Music | null = null;
   private current: AudioSession | null = null;
   private installed = false;
   private failed = false;
   private paused = false;
   private lastClick = 0;
   private readonly clickReq = newReq();
-  /** Doctrine theme requested before the score existed (applied when it starts). */
-  private doctrine: unknown = null;
   /** Effects volume (0–1, squared like the bus) for the music duck. */
   sfxLevel = 1;
   /** Menu theme requested (plays once the context is unlocked). */
   private menu = false;
   private menuTimer: ReturnType<typeof setInterval> | null = null;
-  private menuT0 = 0;
   /** Recorded music playlists (assets/audio). */
   private deck: MusicDeck | null = null;
   /** The game wants music (false after stopMenuTheme). */
@@ -170,6 +177,7 @@ export class AudioEngine {
     document.addEventListener('visibilitychange', () => {
       const c = this.mixer?.live;
       if (!c) return;
+      this.deck?.hold(document.hidden);
       if (document.hidden) void c.suspend().catch(() => undefined);
       else void c.resume().catch(() => undefined);
     });
@@ -188,7 +196,6 @@ export class AudioEngine {
         this.deck = new MusicDeck(this.mixer.ctx, this.mixer.musicIn, samples, true);
         void samples.load(SOUND_IDS);
         this.applyVolumes(settings());
-        this.mixer.pump(6);
         if (this.menu) this.startMenu();
       } catch (err: unknown) {
         this.failed = true;
@@ -200,43 +207,37 @@ export class AudioEngine {
     if (this.mixer.live?.state === 'suspended' && !document.hidden) void this.mixer.live.resume().catch(() => undefined);
   }
 
-  /**
-   * Start-screen theme: an evolving title score (calm → stirring → calm, ~100 s arc) driven
-   * by its own timer while no match session runs. Safe before the first gesture (it starts on
-   * unlock) and idempotent.
-   */
+  /** Start-screen music, driven by its own timer while no match session runs. Safe before the first gesture; idempotent. */
   playMenuTheme(): void {
     this.install();
     this.menu = true;
     this.startMenu();
   }
 
-  /** Fade the menu theme out (seconds) and stop driving it. */
-  stopMenuTheme(fade = 2): void {
+  /** Fade the menu music out and stop driving it. */
+  stopMenuTheme(): void {
     this.menu = false;
     if (this.menuTimer !== null) clearInterval(this.menuTimer);
     this.menuTimer = null;
     if (!this.current) {
       this.musicOn = false;
       this.deck?.setMood(null);
-      this.music?.fade(0, fade);
     }
   }
 
   private startMenu(): void {
     if (!this.mixer || this.menuTimer !== null) return;
-    this.wantMusic();
-    this.menuT0 = this.mixer.ctx.currentTime;
+    this.musicOn = true;
     this.menuTimer = setInterval(() => {
       if (this.current || !this.mixer) return;
-      this.drive(menuIntensity(this.mixer.ctx.currentTime - this.menuT0), 'title');
+      this.drive({ mode: 'title', outcome: null, battle: false });
     }, MENU_TICK_MS);
   }
 
   session(opts: SessionOptions): AudioSession {
     this.install();
     this.current?.dispose();
-    this.wantMusic();
+    this.musicOn = true;
     this.current = new AudioSession(this, opts);
     return this.current;
   }
@@ -244,47 +245,22 @@ export class AudioEngine {
   /** A session ended (its Game was disposed). */
   end(s: AudioSession): void {
     if (this.current === s) this.current = null;
+    this.mixer?.duckMusic(0);
     if (this.paused) this.setPaused(false);
   }
 
-  private wantMusic(): void {
-    if (!this.musicOn) this.music?.fade(1, 3);
-    this.musicOn = true;
+  drive(state: MoodState): void {
+    if (this.musicOn) this.deck?.setMood(moodFor(state));
+    this.deck?.update();
   }
 
-  drive(intensity: number, mode: MusicMode, mood?: MusicMood): void {
-    const deck = this.deck;
-    if (!deck) return;
-    if (this.musicOn) deck.setMood(moodFor({ mode, outcome: mood?.outcome ?? null }));
-    deck.update();
-    const samples = this.mixer?.samples;
-    if (!this.music && samples?.settled && !Object.keys(samples.manifest.music).length) this.startGenerator();
-    if (!this.music) return;
-    this.music.setMode(mode);
-    if (mood) this.music.setMood(mood);
-    this.music.update(intensity);
+  /** The piece playing now (null: silence between two pieces, or no sound yet). */
+  nowPlaying(): Track | null {
+    return this.deck?.track ?? null;
   }
 
-  private startGenerator(): void {
-    if (!this.mixer) return;
-    this.music = new Music(this.mixer);
-    this.music.setDoctrine(this.doctrine);
-    this.applyVolumes(settings());
-  }
-
-  /** Situation event for the score; ignored (with a warning) when the kind is unknown. */
-  musicEvent(kind: MusicEventKind): void {
-    if (!isMusicEvent(kind)) {
-      console.warn('[audio] unknown music event:', kind);
-      return;
-    }
-    this.music?.event(kind);
-  }
-
-  /** Doctrine colour of the score; unknown / null ids select the default score. */
-  setDoctrineTheme(id: string | null): void {
-    this.doctrine = id;
-    this.music?.setDoctrine(id);
+  nextTrack(): void {
+    this.deck?.skip();
   }
 
   setPaused(p: boolean): void {
@@ -303,7 +279,6 @@ export class AudioEngine {
     m.sfxBus.gain.setTargetAtTime(sq(s.volSfx) * LEVELS.sfx, t, 0.05);
     m.uiBus.gain.setTargetAtTime(sq(s.volSfx) * LEVELS.ui, t, 0.05);
     this.sfxLevel = s.muted ? 0 : Math.min(1, sq(s.volSfx) * 1.25);
-    this.music?.setAudible(!s.muted && s.volMaster > 0.001 && s.volMusic > 0.001);
   }
 
   /** Subtle switch click for buttons and toggles, or heavy rubber-stamp thud on directive orders. */
@@ -334,7 +309,6 @@ export class AudioEngine {
     const L = s?.listener;
     return {
       state: m ? m.ctx.state : this.failed ? 'failed' : 'locked',
-      buffers: m ? `${m.ready}/${TOTAL_BUFFERS}` : '0',
       level: m ? m.level().map((x) => Math.round(x * 1000) / 1000) : null,
       voices: m ? m.activeVoices() : 0,
       voicePeak: m?.voicePeak ?? 0,
@@ -349,15 +323,11 @@ export class AudioEngine {
       rawIntensity: L ? Math.round(L.intensity * 1000) / 1000 : 0,
       combat: L ? Math.round(L.combat * 1000) / 1000 : 0,
       zoomGain: L ? Math.round(L.zoomGain * 100) / 100 : 0,
-      musicMode: this.music?.modeNow ?? null,
-      musicLevel: this.music?.level ?? 0,
-      musicSituation: this.music?.situation ?? null,
-      musicSamples: this.music?.samplesReady ?? 0,
       recordedTakes: m?.samples?.takesReady ?? 0,
       recordedMood: this.deck?.playing ?? null,
-      recordedTrack: this.deck?.title ?? null,
+      recordedTrack: this.deck?.track?.title ?? null,
+      warHeat: s ? Math.round(s.warHeat * 100) / 100 : 0,
       musicWait: this.deck?.wait ?? null,
-      musicNotesPerSec: this.music ? Math.round(this.music.notesPerSec * 10) / 10 : 0,
       paused: this.paused,
       alertCues: s?.alertCues ?? 0,
       updateMs: s ? Math.round(s.costMs * 1000) / 1000 : 0,

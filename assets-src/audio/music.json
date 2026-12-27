@@ -1,5 +1,5 @@
 {
-  "_doc": "Recorded music playlists (menu, match, victory, defeat). `out` names the shipped file (public/assets/audio/music/<out>.ogg); a file may serve several playlists. Fetch: tools/fetch-classical.mjs and fetch-music.mjs; encode: tools/music.ts. The five short OpenGameArt tracks of 5.1.0 (73-228 s, looping by design) were dropped after the owner heard them loop.",
+  "_doc": "Recorded music playlists (menu, match, battle, victory, defeat). `out` names the shipped file (public/assets/audio/music/<out>.ogg); a file may serve several playlists. Fetch: tools/fetch-classical.mjs (archive.org), fetch-commons.mjs (Wikimedia Commons, `commons` = file name) and fetch-music.mjs; encode: tools/music.ts. The five short OpenGameArt tracks of 5.1.0 (73-228 s, looping by design) were dropped after the owner heard them loop.",
   "tracks": [
     {
       "mood": [
@@ -11,11 +11,12 @@
       "name": "Borodin_InTheSteppesOfCentralAsia/AlexanderBorodin-InTheSteppesOfCentralAsia.flac",
       "file": "musopen/borodin-steppes.flac",
       "title": "Borodin: In the Steppes of Central Asia",
+      "zh": "鲍罗丁《在中亚细亚草原上》",
       "performer": "Czech National Symphony Orchestra"
     },
     {
       "mood": [
-        "match",
+        "battle",
         "menu"
       ],
       "out": "hebrides",
@@ -23,6 +24,7 @@
       "name": "Mendelssohn_Hebrides/FelixMendelssohn-HebridesOvertureFingalsCave.flac",
       "file": "musopen/hebrides.flac",
       "title": "Mendelssohn: The Hebrides (Fingal's Cave)",
+      "zh": "门德尔松《赫布里底群岛（芬格尔山洞）》序曲",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -35,17 +37,19 @@
       "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-02-Andante.flac",
       "file": "musopen/brahms3-andante.flac",
       "title": "Brahms: Symphony No. 3, II Andante",
+      "zh": "勃拉姆斯《第三交响曲》第二乐章 行板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
       "mood": [
-        "match"
+        "battle"
       ],
       "out": "brahms3-allegretto",
       "item": "MusopenCollectionAsFlac",
       "name": "Brahms_SymphonyNo.3inFMajor/JohannesBrahms-SymphonyNo.3InFMajorOp.90-03-PocoAllegretto.flac",
       "file": "musopen/brahms3-allegretto.flac",
       "title": "Brahms: Symphony No. 3, III Poco allegretto",
+      "zh": "勃拉姆斯《第三交响曲》第三乐章 稍快板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -58,6 +62,7 @@
       "name": "Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-02-AasesDeath.flac",
       "file": "musopen/grieg-aase.flac",
       "title": "Grieg: Peer Gynt Suite No. 1, Aase's Death",
+      "zh": "格里格《培尔·金特》第一组曲：奥丝之死",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -69,6 +74,7 @@
       "name": "Mendelssohn_ItalianSymphony/FelixMendelssohn-SymphonyNo.4InAMajorOp.90italian-02-AndanteConMoto.flac",
       "file": "musopen/mendelssohn4-andante.flac",
       "title": "Mendelssohn: Symphony No. 4, II Andante con moto",
+      "zh": "门德尔松《第四交响曲“意大利”》第二乐章 行板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -80,6 +86,7 @@
       "name": "Mendelssohn_ScottishSymphony/FelixMendelssohn-SymphonyNo.3InAMinorscottishOp.56-03-Adagio.flac",
       "file": "musopen/mendelssohn3-adagio.flac",
       "title": "Mendelssohn: Symphony No. 3, III Adagio",
+      "zh": "门德尔松《第三交响曲“苏格兰”》第三乐章 柔板",
       "performer": "Czech National Symphony Orchestra"
     },
     {
@@ -91,6 +98,7 @@
       "name": "Suk_Meditation/JosefSuk-Meditation.flac",
       "file": "musopen/suk-meditation.flac",
       "title": "Suk: Meditation on an Old Czech Hymn",
+      "zh": "苏克《古老的捷克圣咏冥想曲》",
       "performer": "Musopen String Quartet"
     },
     {
@@ -102,6 +110,7 @@
       "name": "Dvorak_StringQuartetNo.12inFMajorOp.96/AntonnDvorak-StringQuartetNo.12InFMajorOp.96American-02-Lento.flac",
       "file": "musopen/dvorak12-lento.flac",
       "title": "Dvorak: String Quartet No. 12, II Lento",
+      "zh": "德沃夏克《第十二弦乐四重奏“美国”》第二乐章 慢板",
       "performer": "Musopen String Quartet"
     },
     {
@@ -113,6 +122,7 @@
       "name": "Mozart_StringQuartetNo.15inDMinorK421/WolfgangAmadeusMozart-StringQuartetNo.15InDMinorK421-02-Andante.flac",
       "file": "musopen/mozart15-andante.flac",
       "title": "Mozart: String Quartet No. 15, II Andante",
+      "zh": "莫扎特《第十五弦乐四重奏》第二乐章 行板",
       "performer": "Musopen String Quartet"
     },
     {
@@ -121,7 +131,8 @@
       ],
       "out": "liberty-bell",
       "file": "wikimedia/Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg",
-      "title": "Sousa: The Liberty Bell, US Marine Band"
+      "title": "Sousa: The Liberty Bell, US Marine Band",
+      "zh": "苏萨《自由钟进行曲》"
     },
     {
       "mood": [
@@ -129,7 +140,8 @@
       ],
       "out": "march-grandioso",
       "file": "wikimedia/March_Grandioso_-_Concert_Band_-_United_States_Air_Force_Band_of_the_Rockies.mp3",
-      "title": "Seitz: March Grandioso, US Air Force Band of the Rockies"
+      "title": "Seitz: March Grandioso, US Air Force Band of the Rockies",
+      "zh": "塞茨《宏伟进行曲》"
     },
     {
       "mood": [
@@ -137,7 +149,56 @@
       ],
       "out": "taps",
       "file": "wikimedia/Taps_with_Brass_Accompaniment_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3",
-      "title": "Taps with brass accompaniment, US Air Force Heritage of America Band"
+      "title": "Taps with brass accompaniment, US Air Force Heritage of America Band",
+      "zh": "《熄灯号》"
+    },
+    {
+      "mood": [
+        "battle"
+      ],
+      "out": "beethoven-coriolan",
+      "commons": "Beethoven - Coriolan Overture, Op. 62 (Musopen Symphony).flac",
+      "sha1": "1e89b800ea5b90924521e700f2af8fcfd629bb84",
+      "file": "musopen/beethoven-coriolan.flac",
+      "title": "Beethoven: Coriolan Overture",
+      "zh": "贝多芬《科里奥兰》序曲",
+      "performer": "Musopen Symphony"
+    },
+    {
+      "mood": [
+        "battle"
+      ],
+      "out": "beethoven-egmont",
+      "commons": "Beethoven - Egmont Overture, Op. 84 (Musopen Symphony).flac",
+      "sha1": "6aa548250b71167f24f67ad3c67dc7784505df28",
+      "file": "musopen/beethoven-egmont.flac",
+      "title": "Beethoven: Egmont Overture",
+      "zh": "贝多芬《爱格蒙特》序曲",
+      "performer": "Musopen Symphony"
+    },
+    {
+      "mood": [
+        "battle"
+      ],
+      "out": "beethoven3-scherzo",
+      "commons": "Beethoven - Symphony No. 3 in E flat major, Op. 55 'Eroica' - III. Scherzo. Allegro vivace (Musopen Symphony).flac",
+      "sha1": "cbfa1d27770cebd07bd3c19b125f6deec5d9599e",
+      "file": "musopen/beethoven3-scherzo.flac",
+      "title": "Beethoven: Symphony No. 3, III Scherzo",
+      "zh": "贝多芬《第三交响曲“英雄”》第三乐章 谐谑曲",
+      "performer": "Musopen Symphony"
+    },
+    {
+      "mood": [
+        "battle"
+      ],
+      "out": "brahms1-allegro",
+      "commons": "Brahms - Symphony No. 1 in C minor, Op. 68 - I. Un poco sostenuto - Allegro - Meno allegro (Musopen Symphony).flac",
+      "sha1": "f8a19fbbf79340e6aac95e502a3f4f3fd6752995",
+      "file": "musopen/brahms1-allegro.flac",
+      "title": "Brahms: Symphony No. 1, I Un poco sostenuto, Allegro",
+      "zh": "勃拉姆斯《第一交响曲》第一乐章 快板",
+      "performer": "Musopen Symphony"
     }
   ]
 }

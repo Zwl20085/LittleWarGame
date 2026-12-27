@@ -1,21 +1,12 @@
-import type { BankMessage, BankRequest } from './bank.worker';
-import { hallImpulse } from './hall';
+import { impulse } from './dsp';
 import { impactDuckGain, scheduleDuck } from './impactDuck';
 import { ceilingCurve } from './limiter';
 import { LEVELS } from './levels';
-import { impulse, RECIPES, SOUND_IDS, type SoundId } from './recipes';
 import type { SampleBank } from './samples/sampleBank';
+import type { SoundId } from './sounds';
 import { MAX_VOICES, PRIO, VoicePool } from './voices';
 
 export { MAX_VOICES, PRIO };
-
-/** How a Mixer is built: the live game (default) or an offline render (OfflineAudioContext, no worker). */
-export interface MixerOptions {
-  readonly ctx?: BaseAudioContext;
-  readonly worker?: boolean;
-  /** Offline renders: synthesised buffers shared between contexts (key `id:variant`). */
-  readonly bank?: Map<string, Float32Array>;
-}
 
 /** A long-lived looping voice; the caller owns it and must call stop(). */
 export interface LoopVoice {
@@ -27,9 +18,6 @@ export interface LoopVoice {
 }
 
 export type LoopBus = 'near' | 'far' | 'amb';
-
-/** The effects bank is synthesised at 32 kHz (resampled on playback) to halve build cost. */
-const BANK_RATE = 32000;
 
 /** Fade of a stolen voice (s). */
 const CUT_S = 0.08;
@@ -54,28 +42,29 @@ export interface PlayReq {
   catMax: number;
   /** Length (s) of the part that must be heard; the tail after it may be cut (0 = all of it). */
   body: number;
+  /** Start this far into the take (s). */
+  from: number;
   /** Recorded take to prefer ('' = distant takes on the far bus, close ones elsewhere). */
   take: 'close' | 'distant' | '';
 }
 
-/** Deepest music duck under heavy battle fire (gain 0.68 ≈ -3.3 dB). */
-export const MUSIC_DUCK_MAX = 0.32;
+/** Deepest music duck under heavy battle fire (gain 0.4 = -8 dB). */
+export const MUSIC_DUCK_MAX = 0.6;
 
 /**
- * Music gain under battle effects: no duck for light fire, easing down to
- * 1 - MUSIC_DUCK_MAX as the near-field fire load (0–1, scaled by the effects volume)
- * approaches saturation. Pure, so the curve is unit-tested.
+ * Music gain under battle effects: none for a few shots, easing down to 1 - MUSIC_DUCK_MAX once the
+ * near-field fire load (0–1, scaled by the effects volume) is that of a battle in view. Pure.
  */
 export function musicDuckGain(load: number): number {
-  const t = Math.max(0, Math.min(1, (load - 0.35) / 0.55));
+  const t = Math.max(0, Math.min(1, (load - 0.12) / 0.38));
   return 1 - MUSIC_DUCK_MAX * t * t * (3 - 2 * t);
 }
 
-export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99, body: 0, take: '' });
+export const newReq = (): PlayReq => ({ id: 'click', variant: -1, gain: 1, pan: 0, cutoff: 20000, rate: 1, delay: 0, bus: 'near', prio: 1, cat: 0, catMax: 99, body: 0, from: 0, take: '' });
 
 /**
  * Owns the AudioContext graph: master chain with glue compressor + brick-wall limiter,
- * music / effects / UI buses, two reverbs and the deterministic sound bank.
+ * music / effects / UI buses and the effects reverb.
  */
 export class Mixer {
   readonly ctx: BaseAudioContext;
@@ -90,7 +79,6 @@ export class Mixer {
   /** Ducked briefly while an alert plays (priority). */
   readonly sfxDuck: GainNode;
   readonly musicIn: GainNode;
-  readonly musicVerb: GainNode;
   /** Side-chain style duck of the score under heavy battle fire (see duckMusic). */
   readonly musicDuck: GainNode;
   /** Short dip of the other effects and the music under a close heavy blast (impactDuck.ts). */
@@ -101,12 +89,6 @@ export class Mixer {
   private lastDuck = 1;
   private readonly near: GainNode;
   private readonly far: GainNode;
-  private readonly buffers = new Map<SoundId, AudioBuffer[]>();
-  private readonly pending: { id: SoundId; v: number }[] = [];
-  private verbsPending = true;
-  private readonly sfxConv: ConvolverNode;
-  private readonly musicConv: ConvolverNode;
-  private worker: Worker | null = null;
   private readonly meter: AnalyserNode;
   private meterBuf: Float32Array | null = null;
 
@@ -117,20 +99,19 @@ export class Mixer {
   readonly plays: Record<string, number> = {};
   /** Loop voices currently running (debug / budget). */
   loops = 0;
-  /** Recorded takes (assets/audio); ids without takes use the synth bank. */
+  /** The recorded takes (assets/audio); no sound without them. */
   samples: SampleBank | null = null;
-  private readonly bank: Map<string, Float32Array> | null;
 
-  constructor(opts: MixerOptions = {}) {
-    if (opts.ctx) {
-      this.ctx = opts.ctx;
+  /** `offline`: render into this context instead of the speakers (src/audio/offline). */
+  constructor(offline?: BaseAudioContext) {
+    if (offline) {
+      this.ctx = offline;
       this.live = null;
     } else {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.live = new AC({ latencyHint: 'interactive' });
       this.ctx = this.live;
     }
-    this.bank = opts.bank ?? null;
     const c = this.ctx;
     const glue = c.createDynamicsCompressor();
     // Gentle glue (slow attack keeps transients), then a fast brick-wall safety limiter.
@@ -183,132 +164,21 @@ export class Mixer {
     this.far.gain.value = 0.8;
     this.far.connect(this.impactDuck);
     // Effects reverb: short outdoor slap, mostly on distant sounds.
-    this.sfxConv = c.createConvolver();
+    const verb = c.createConvolver();
+    const ir = impulse(c.sampleRate, 1.4, 31, 3000);
+    const irBuf = c.createBuffer(2, ir[0].length, c.sampleRate);
+    ir.forEach((ch, i) => irBuf.copyToChannel(ch, i));
+    verb.buffer = irBuf;
     const sfxSend = c.createGain();
     sfxSend.gain.value = 0.5;
     const nearSend = c.createGain();
     nearSend.gain.value = 0.12;
-    this.near.connect(nearSend).connect(this.sfxConv);
+    this.near.connect(nearSend).connect(verb);
     this.nearHot.connect(nearSend);
-    this.far.connect(sfxSend).connect(this.sfxConv);
-    this.sfxConv.connect(this.sfxDuck);
-    // Music: dry + hall reverb.
+    this.far.connect(sfxSend).connect(verb);
+    verb.connect(this.sfxDuck);
     this.musicIn = c.createGain();
     this.musicIn.connect(this.musicBus);
-    this.musicVerb = c.createGain();
-    this.musicConv = c.createConvolver();
-    const musicWet = c.createGain();
-    musicWet.gain.value = 0.55;
-    // The hall return is high-passed so the reverb never muddies the low strings / timpani.
-    this.musicVerb.connect(this.musicConv).connect(musicWet).connect(eq('highpass', 180, 0.7, 0)).connect(this.musicBus);
-    for (const id of SOUND_IDS) for (let v = 0; v < RECIPES[id].variants; v++) this.pending.push({ id, v });
-    if (opts.worker !== false) this.startWorker();
-  }
-
-  /** Offline renders: build the whole bank now, on this thread. */
-  buildAll(): void {
-    this.pump(Infinity);
-  }
-
-  /** Build the bank in a worker; on any failure fall back to time-sliced main-thread synthesis. */
-  private startWorker(): void {
-    if (typeof Worker === 'undefined') return;
-    try {
-      const w = new Worker(new URL('./bank.worker.ts', import.meta.url), { type: 'module' });
-      this.worker = w;
-      w.onmessage = (e: MessageEvent<BankMessage>) => this.onBank(e.data);
-      w.onerror = (e) => {
-        console.warn('[audio] bank worker failed, synthesising on main thread:', e.message);
-        this.stopWorker();
-      };
-      const req: BankRequest = { rate: BANK_RATE, irRate: this.ctx.sampleRate };
-      w.postMessage(req);
-    } catch (err: unknown) {
-      console.warn('[audio] bank worker unavailable:', err instanceof Error ? err.message : err);
-      this.worker = null;
-    }
-  }
-
-  private stopWorker(): void {
-    this.worker?.terminate();
-    this.worker = null;
-  }
-
-  private onBank(m: BankMessage): void {
-    if (m.t === 'done') {
-      this.stopWorker();
-      return;
-    }
-    if (m.t === 'ir') {
-      if (!this.verbsPending) return;
-      (m.which === 'sfx' ? this.sfxConv : this.musicConv).buffer = this.makeStereo([m.l, m.r]);
-      if (m.which === 'music') this.verbsPending = false;
-      return;
-    }
-    const i = this.pending.findIndex((p) => p.id === m.id && p.v === m.v);
-    if (i < 0) return;
-    this.pending.splice(i, 1);
-    this.store(m.id, m.data);
-  }
-
-  private store(id: SoundId, data: Float32Array): void {
-    const buf = this.ctx.createBuffer(1, data.length, BANK_RATE);
-    buf.copyToChannel(data, 0);
-    const list = this.buffers.get(id) ?? [];
-    list.push(buf);
-    this.buffers.set(id, list);
-  }
-
-  /** Main-thread fallback: synthesise a time-boxed slice of the bank (no-op while the worker runs). */
-  pump(budgetMs: number): void {
-    if (this.worker || (!this.pending.length && !this.verbsPending)) return;
-    const t0 = performance.now();
-    if (this.verbsPending) {
-      this.verbsPending = false;
-      this.sfxConv.buffer = this.makeStereo(impulse(this.ctx.sampleRate, 1.4, 31, 3000));
-      this.musicConv.buffer = this.makeStereo(hallImpulse(this.ctx.sampleRate));
-      if (performance.now() - t0 > budgetMs) return;
-    }
-    while (this.pending.length && performance.now() - t0 < budgetMs) {
-      const { id, v } = this.pending.shift()!;
-      const key = `${id}:${v}`;
-      let data = this.bank?.get(key);
-      if (!data) {
-        data = RECIPES[id].make(BANK_RATE, v);
-        this.bank?.set(key, data);
-      }
-      this.store(id, data);
-    }
-  }
-
-  get ready(): number {
-    let n = 0;
-    for (const l of this.buffers.values()) n += l.length;
-    return n;
-  }
-
-  private makeStereo([l, r]: [Float32Array, Float32Array]): AudioBuffer {
-    const b = this.ctx.createBuffer(2, l.length, this.ctx.sampleRate);
-    b.copyToChannel(l, 0);
-    b.copyToChannel(r, 1);
-    return b;
-  }
-
-  buffer(id: SoundId, variant = -1): AudioBuffer | null {
-    const list = this.buffers.get(id);
-    if (!list || !list.length) return null;
-    const v = variant < 0 ? Math.floor(Math.random() * list.length) : variant % list.length;
-    return list[v];
-  }
-
-  /** `id` can sound now (its recordings, or its synth stand-in, are ready). */
-  available(id: SoundId): boolean {
-    return !!this.samples?.has(id) || !!this.synth(id, 0);
-  }
-
-  /** Synthesised stand-in for a sound without recordings (none while recordings may still come). */
-  private synth(id: SoundId, variant: number): AudioBuffer | null {
-    return this.samples?.expects(id) ? null : this.buffer(id, variant);
   }
 
   /** Output level of the last ~43 ms (debug): [rms, peak]. */
@@ -348,9 +218,8 @@ export class Mixer {
 
   /** Play a one-shot through the voice pool. Returns false when culled/dropped. */
   play(q: PlayReq): boolean {
-    const rec = this.samples?.pick(q.id, q.take || (q.bus === 'far' ? 'distant' : 'close'), q.variant) ?? null;
-    const buf = rec?.buf ?? this.synth(q.id, q.variant);
-    if (!buf || q.gain < 0.004) return false;
+    const rec = this.samples?.pick(q.id, q.take || (q.bus === 'far' ? 'distant' : 'close'), q.variant);
+    if (!rec || q.gain < 0.004) return false;
     const now = this.ctx.currentTime;
     const claim = this.pool.claim(now, q.prio, q.cat, q.catMax, q.gain);
     const slot = claim.slot;
@@ -358,11 +227,13 @@ export class Mixer {
     if (claim.victim >= 0) this.cut(claim.victim, now);
     const c = this.ctx;
     const src = c.createBufferSource();
-    src.buffer = buf;
+    src.buffer = rec.buf;
     src.playbackRate.value = q.rate;
     const g = c.createGain();
-    g.gain.value = Math.min(1.5, q.gain * (rec?.gain ?? 1));
+    const level = Math.min(1.5, q.gain * rec.gain);
+    g.gain.value = level;
     let head: AudioNode = g;
+    let last: AudioNode = g;
     if (q.cutoff < 16000) {
       const f = c.createBiquadFilter();
       f.type = 'lowpass';
@@ -377,18 +248,24 @@ export class Mixer {
     if (q.pan !== 0 && c.createStereoPanner) {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, q.pan));
-      g.connect(p).connect(out);
-    } else g.connect(out);
+      g.connect(p);
+      last = p;
+    }
+    last.connect(out);
     const at = now + Math.max(0, q.delay);
-    src.start(at);
+    if (q.from > 0) {
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(level, at + 0.03);
+    }
+    src.start(at, q.from);
     if (duck < 1) {
       scheduleDuck(this.impactDuck.gain, at, duck);
       scheduleDuck(this.musicHit.gain, at, duck);
     }
-    if (q.body > 0) g.gain.setTargetAtTime(g.gain.value * LEVELS.tail, at + q.body, LEVELS.tailFadeS);
+    if (q.body > 0) g.gain.setTargetAtTime(level * LEVELS.tail, at + q.body, LEVELS.tailFadeS);
     this.vSrc[slot] = src;
     this.vGain[slot] = g;
-    const end = at + buf.duration / Math.max(0.1, q.rate);
+    const end = at + Math.max(0, rec.buf.duration - q.from) / Math.max(0.1, q.rate);
     this.pool.commit(slot, end, q.prio, q.cat, q.body > 0 ? at + q.body : end);
     src.onended = () => {
       if (this.vSrc[slot] === src) {
@@ -396,6 +273,7 @@ export class Mixer {
         this.vGain[slot] = null;
       }
       src.disconnect();
+      last.disconnect();
     };
     this.plays[q.id] = (this.plays[q.id] ?? 0) + 1;
     return true;
@@ -420,12 +298,11 @@ export class Mixer {
 
   /** Long-lived looping voice; starts silent (gain 0) at a random offset. Caller owns it. */
   loop(id: SoundId, variant: number, bus: LoopBus = 'near'): LoopVoice | null {
-    const rec = this.samples?.pick(id, 'close', Math.max(0, variant)) ?? null;
-    const buf = rec?.buf ?? this.synth(id, variant);
-    if (!buf) return null;
+    const rec = this.samples?.pick(id, 'close', Math.max(0, variant));
+    if (!rec) return null;
     const c = this.ctx;
     const src = c.createBufferSource();
-    src.buffer = buf;
+    src.buffer = rec.buf;
     src.loop = true;
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
@@ -436,9 +313,9 @@ export class Mixer {
     const out = bus === 'amb' ? this.ambBus : bus === 'far' ? this.far : this.near;
     // A recorded loop carries its manifest gain on a fixed trim stage (callers drive `gain`).
     const trim = c.createGain();
-    trim.gain.value = (rec?.gain ?? 1) * LEVELS.loops;
+    trim.gain.value = rec.gain * LEVELS.loops;
     src.connect(filter).connect(trim).connect(gain).connect(pan).connect(out);
-    src.start(c.currentTime + 0.01, Math.random() * buf.duration);
+    src.start(c.currentTime + 0.01, Math.random() * rec.buf.duration);
     this.loops++;
     let stopped = false;
     const stop = (fade: number): void => {
@@ -449,13 +326,12 @@ export class Mixer {
       gain.gain.cancelScheduledValues(t);
       gain.gain.setTargetAtTime(0, t, Math.max(0.01, fade / 4));
       try { src.stop(t + fade + 0.05); } catch { /* already stopped */ }
-      src.onended = () => src.disconnect();
+      src.onended = () => { src.disconnect(); pan.disconnect(); };
     };
     return { src, gain, pan, filter, stop };
   }
 
   dispose(): void {
-    this.stopWorker();
     void this.live?.close().catch(() => undefined);
   }
 }
