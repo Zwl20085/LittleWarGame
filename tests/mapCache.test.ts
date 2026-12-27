@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { COUNTRYSIDE_AB, countrysideLanes, countrysideStats, countrysideWorn, ruralSite } from '../src/sim/countryside';
 import { generateMap, type GenOptions } from '../src/sim/mapgen';
 import { Terrain } from '../src/sim/terrain';
-import { freshMaps } from './mapCache/store';
+import { cacheUse, freshMaps } from './mapCache/store';
 
 /** The maps the tests share (tests/mapCache) are the maps the game generates, and nobody gets another test's copy. */
 const OPT: GenOptions = { seed: 7, factions: 2, size: 'medium' };
@@ -17,6 +17,8 @@ describe.skipIf(process.env.LWG_MAP_CACHE === 'off')('the shared maps of the tes
   it('a map and a terrain read back are what the generation makes, every field', () => {
     const map = freshMaps(() => generateMap(OPT));
     const terrain = freshMaps(() => new Terrain(map));
+    // (`freshMaps` neither reads nor writes)
+    expect(cacheUse).toEqual({ read: 0, written: 0 });
     for (let k = 0; k < 2; k++) { // (the first may write them, the second reads)
       const m = generateMap(OPT);
       expect(said(m) === said(map)).toBe(true);
@@ -28,6 +30,9 @@ describe.skipIf(process.env.LWG_MAP_CACHE === 'off')('the shared maps of the tes
       expect(t.heights.buffer.byteLength).toBe(t.heights.byteLength);
       expect(m.heightfield!.buffer.byteLength).toBe(m.heightfield!.byteLength);
     }
+    // Two maps and two terrains, the second of each read at the least: the cache is in use.
+    expect(cacheUse.read + cacheUse.written).toBe(4);
+    expect(cacheUse.read).toBeGreaterThanOrEqual(2);
   }, 120_000);
 
   it('each caller has a copy of its own', () => {
