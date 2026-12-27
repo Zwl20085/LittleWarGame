@@ -621,7 +621,7 @@ export class GameRenderer {
     this.overlay.begin(this.rig.camera);
     if (this.diorama) return;
     this.groupMark.draw(this.overlay);
-    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf);
+    this.labels.draw(this.overlay, ppm, this.rig.zoom, lang(), null, this.stockOf, this.allyOf, text('pact.tag'));
     this.counters.draw(this.overlay, ppm, this.playerId, this.fog);
     this.ships.draw(this.overlay, ppm, this.units.markerScale);
     this.groupMark.drawNames(this.overlay, ppm); // (6.0 battle groups: every group's name, in the far view only)
@@ -658,6 +658,24 @@ export class GameRenderer {
    */
   private readonly stockOf = (f: MapFeature): number | null => {
     const w = this.match.world;
+    const p = this.placeOf(f);
+    if (!p) return null;
+    const owner = placeOwner(w, p);
+    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
+    const cap = stockCap(w, p);
+    return cap > 0 ? p.stock / cap : null;
+  };
+
+  /** Is the place a map label names held by an ally of the player's? */
+  private readonly allyOf = (f: MapFeature): boolean => {
+    const w = this.match.world;
+    if (this.spectator || !w.pacts?.pact?.members.includes(this.playerId)) return false;
+    const p = this.placeOf(f);
+    return !!p && w.inPact(this.playerId, placeOwner(w, p));
+  };
+
+  private placeOf(f: MapFeature): Place | null {
+    const w = this.match.world;
     if (w.places.length === 0) return null;
     let p = this.placeOfFeature.get(f);
     if (p === undefined) {
@@ -669,12 +687,8 @@ export class GameRenderer {
       }
       this.placeOfFeature.set(f, p);
     }
-    if (!p) return null;
-    const owner = placeOwner(w, p);
-    if (owner < 0 || (!this.spectator && owner !== this.playerId)) return null;
-    const cap = stockCap(w, p);
-    return cap > 0 ? p.stock / cap : null;
-  };
+    return p;
+  }
 
   /** Faint smoke from the factory chimneys near the view (a wisp every ~1.5 s each). */
   private chimneySmoke(dt: number, at: THREE.Vector3, ext: number): void {

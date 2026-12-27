@@ -89,9 +89,9 @@ export class MapLabels {
 
   /**
    * `stockOf` (2.2): supply-stock fill 0..1 of the settlement a label names (null = no bar), drawn
-   * as a thin ink-outlined gauge under the name.
+   * as a thin ink-outlined gauge under the name. `allyOf`: held by an ally of the player's, a green tag with `allyWord` above it.
    */
-  draw(o: ScreenOverlay, ppm: number, zoom: number, lang: 'zh' | 'en', avoid: Declutter | null, stockOf: ((f: MapFeature) => number | null) | null = null): void {
+  draw(o: ScreenOverlay, ppm: number, zoom: number, lang: 'zh' | 'en', avoid: Declutter | null, stockOf: ((f: MapFeature) => number | null) | null = null, allyOf: ((f: MapFeature) => boolean) | null = null, allyWord = ''): void {
     const g = o.ctx;
     this.declutter.clear();
     const k = Math.max(0.8, Math.min(1.45, 0.95 + 0.3 * Math.log2(Math.max(0.2, zoom))));
@@ -134,6 +134,7 @@ export class MapLabels {
       }
       const fill = stockOf && (st.symbol === 'city' || st.symbol === 'town') ? stockOf(f) : null;
       if (fill !== null) this.stockGauge(g, P.x, ly + px * 0.75, Math.max(26, Math.min(52, tw * 0.85)), fill);
+      if (allyOf && (st.symbol === 'city' || st.symbol === 'town') && allyOf(f)) this.allyTag(g, P.x, ly - px * 0.75, allyWord);
     }
     if (!this.memo) (g as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
   }
@@ -233,6 +234,18 @@ export class MapLabels {
     const sprite = { canvas, w, h };
     this.sprites.set(key, sprite);
     return sprite;
+  }
+
+  private allyTag(g: CanvasRenderingContext2D, cx: number, bottom: number, word: string): void {
+    g.font = `700 12px ${SANS}`;
+    const w = g.measureText(word).width + 10;
+    g.fillStyle = '#3f7a35';
+    g.fillRect(cx - w / 2, bottom - 16, w, 16);
+    g.strokeStyle = 'rgba(244, 236, 217, 0.9)';
+    g.lineWidth = 1;
+    g.strokeRect(cx - w / 2, bottom - 16, w, 16);
+    g.fillStyle = '#fff';
+    g.fillText(word, cx, bottom - 7.5);
   }
 
   /** Supply gauge: dark well, khaki fill (amber when low), ink outline — a war-room tally strip. */

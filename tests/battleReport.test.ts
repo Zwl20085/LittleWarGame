@@ -5,6 +5,8 @@ import {
 } from '../src/sim/stats';
 import type { Unit } from '../src/sim/types';
 import { classRows, crossTable, short } from '../src/ui/battleReport';
+import { chartData, niceMax } from '../src/ui/reportCharts';
+import type { World } from '../src/sim/world';
 import { REPORT_EN, REPORT_ZH } from '../src/ui/i18n-report';
 
 /** The few unit fields the ledger reads. */
@@ -209,6 +211,32 @@ describe('battle report tables (ui/battleReport.ts)', () => {
     expect(e.byType[0].mg.lost).toBe(1);
     expect(e.byType[0].fixed.lost).toBe(1);
     expect(e.report.f[0]).toMatchObject({ lostTotal: 1, worksLost: 1 });
+  });
+});
+
+describe('the curves of the report (ui/reportCharts.ts)', () => {
+  const s = createStats(3);
+  const point = (v: number[]) => v.map((x) => ({ p: 0, m: 0, incP: x, incM: 1, units: x, pop: 0, popCap: 0, held: x, resolve: 0, lost: 0, value: 10 * x }));
+  s.timeline.push({ t: 30, f: point([5, 5, 5]) }, { t: 60, f: point([8, 7, 2]) }, { t: 90, f: point([9, 8, 0]) }, { t: 120, f: point([9, 9, 0]) });
+  recordDamage(s, 0, 'mg', unit(2, 'infantry', 80), 100, true, 'mg', 6);
+  recordDamage(s, 0, 'mg', unit(2, 'infantry', 80), 100, true, 'mg', 40);
+  const world = { stats: s, time: 120, factions: [0, 1, 2].map((id) => ({ id, eliminatedAt: id === 2 ? 80 : null })) } as unknown as World;
+
+  it('every side has one, and the curve of a side that is out ends', () => {
+    const d = chartData(world, 'held', 'cumulative');
+    expect(d.curves.map((c) => c.f)).toEqual([0, 1, 2]);
+    expect(d.curves.map((c) => c.end)).toEqual([3, 3, 2]);
+    expect(d.max).toBeGreaterThanOrEqual(9);
+    expect(chartData(world, 'income', 'cumulative').curves[0].v).toEqual([6, 9, 10, 10]);
+  });
+  it('losses and kills by stretch or added up, on the same clock', () => {
+    expect(chartData(world, 'lost', 'bucket').curves[2].v).toEqual([0, 1, 1, 0, 0]);
+    expect(chartData(world, 'lost', 'cumulative').curves[2].v).toEqual([0, 1, 2, 2, 2]);
+    expect(chartData(world, 'kills', 'cumulative')).toMatchObject({ t: [0, 30, 60, 90, 120] });
+    expect(chartData(world, 'kills', 'cumulative').curves[0].v).toEqual([0, 1, 2, 2, 2]);
+  });
+  it('the scale ends at a round number whose half is whole', () => {
+    for (const v of [0, 1, 3, 7, 11, 49, 51, 730, 36543]) { const m = niceMax(v); expect(m).toBeGreaterThanOrEqual(v); expect(Number.isInteger(m / 2)).toBe(true); expect(m).toBeLessThanOrEqual(Math.max(4, 2.5 * v)); }
   });
 });
 

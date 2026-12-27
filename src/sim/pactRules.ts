@@ -202,8 +202,10 @@ export function reasonFor(worth: readonly number[], alive: readonly boolean[], r
 export interface Proposal { members: number[]; against: number; ratio: number }
 
 /**
- * The pacts the balance asks for, the best first: ALL whom the strong one could beat singly, in one act; the smaller groups after it are for
- * when the limits keep somebody out. (Not the smallest that is enough: the weak side left out was then the prey of the pact, and the strong one gained.)
+ * The pacts the balance asks for, the best first. NO MORE JOIN THAN ARE NEEDED to be a match for the strong one: the weakest of those he could beat
+ * singly, as few as together have his strength; all of them where even that is not enough. Who is left out is let be (`spares`), and is taken in
+ * when the members no longer match him. (Before, all three joined at once against one who had less than half of what they had together.)
+ * The groups after the first are for when the limits keep somebody out.
  * `judges`: the sides whose eyes count (a player who commands by himself is asked instead). WHO WOULD JOIN TELL EACH OTHER WHAT THEY KNOW AND HOW
  * STRONG THEY ARE, before and in a pact alike: with each judging alone, a guess at the partner that was too high forbade the pact (fog, seed 11).
  */
@@ -221,9 +223,11 @@ export function proposals(st: PactState, r: DiplomacyRules, see: See, alive: rea
     const against = reasonFor(worth, alive, r, members, cur?.members);
     if (against < 0 || (cur && against !== cur.against)) continue;
     const own = sum(worth, members);
+    if (cur && sum(worth, cur.members) >= worth[against]) continue; // (they are a match for him as they are)
     found.push({ members, against, ratio: worth[against] / Math.max(1, own), sum: own });
   }
-  found.sort((a, b) => b.members.length - a.members.length || b.sum - a.sum || (groupKey(a.members) < groupKey(b.members) ? -1 : 1));
+  const match = (p: Proposal): boolean => p.ratio <= 1;
+  found.sort((a, b) => Number(match(b)) - Number(match(a)) || (match(a) ? a.members.length - b.members.length || a.sum - b.sum : b.members.length - a.members.length || b.sum - a.sum) || (groupKey(a.members) < groupKey(b.members) ? -1 : 1));
   return found.map(({ members, against, ratio }) => ({ members, against, ratio }));
 }
 

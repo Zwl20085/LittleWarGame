@@ -4,23 +4,23 @@ import type { World } from '../sim/world';
 import type { GameContext } from './context';
 import { fmtTime, h, PressGuard, setText } from './dom';
 import { lang, t, unitShortName } from './i18n';
-import { factionLabel, objectiveLabel } from './labels';
+import { cityLabel, factionLabel, objectiveLabel } from './labels';
+import { buildCharts, type ChartHover, type ReportSeriesMode } from './reportCharts';
 
 /** Row order of the by-arm tables; unit types not listed here follow in the order they first appear. */
 const ARM_ORDER = ['infantry', 'motor_inf', 'recon', 'engineer', 'mg', 'mortar', 'at_gun', 'aa_gun', 'howitzer', 'salvo_launcher', 'light_tank', 'medium_tank', 'heavy_tank', 'supply_truck', 'commander', 'train', 'supply_ship', 'destroyer', 'battleship'];
 /** Captures listed (newest first). */
 const CAPTURE_ROWS = 40;
 
-export type ReportSeriesMode = 'bucket' | 'cumulative';
-
 export interface ReportView {
   /**
    * null: every side is shown (open information, spectating, or the match is over). A faction id:
-   * fog of war, only that side's losses and its own confirmed kills.
+   * fog of war, the tables show only that side's losses and its own confirmed kills. (The curves show every side always.)
    */
   readonly viewer: number | null;
   readonly mode: ReportSeriesMode;
   readonly final: boolean;
+  readonly hover: ChartHover;
 }
 
 /** Who may see what: in a fog-of-war match a living player sees only its own side until the match ends. */
@@ -77,8 +77,8 @@ export function reportSignature(world: World, view: ReportView): string {
   if (!r) return 'none';
   const parts: (string | number)[] = [lang(), view.viewer ?? -1, view.mode, view.final ? 1 : 0, r.captures.length, r.captures[r.captures.length - 1]?.t ?? 0];
   for (const f of r.f) parts.push(f.producedTotal, f.lostTotal, f.killsTotal, f.worksLost, f.worksKilled, f.captured, f.placesLost, f.prisonersTaken ?? 0, f.prisonersLost ?? 0, Math.round((f.supplyDelivered ?? 0) / 20), Math.round(f.supplyLost ?? 0));
-  // The chart's right edge follows the clock even with no new loss.
-  parts.push(Math.floor(world.time / r.bucketS));
+  // The charts get a point with every sample, also with no new loss.
+  parts.push(world.stats.timeline.length, world.pacts?.changes.length ?? 0);
   return parts.join(',');
 }
 
@@ -146,79 +146,10 @@ function classBlock(rows: readonly ClassRow[]): HTMLElement | null {
         num(Number.isNaN(r.perS) ? '—' : r.perS.toFixed(2)), num(short(r.value)), num(r.spent > 0 ? (r.value / r.spent).toFixed(2) : '—'))))));
 }
 
-interface Line {
-  readonly series: readonly number[];
-  readonly color: string;
-  readonly dash: boolean;
-  readonly label: string;
-}
-
-function drawTimeline(canvas: HTMLCanvasElement, lines: readonly Line[], bucketS: number, now: number, mode: ReportSeriesMode): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
-  const padL = 34;
-  const padR = 10;
-  const padT = 10;
-  const padB = 18;
-  const pw = W - padL - padR;
-  const ph = H - padT - padB;
-  // Buckets up to the current one, so a quiet spell shows as a flat line.
-  const n = Math.max(2, Math.floor(now / bucketS) + 1, ...lines.map((l) => l.series.length));
-  const value = (l: Line): number[] => {
-    const out: number[] = [];
-    let acc = 0;
-    for (let i = 0; i < n; i++) {
-      const v = l.series[i] ?? 0;
-      acc += v;
-      out.push(mode === 'cumulative' ? acc : v);
-    }
-    return out;
-  };
-  const data = lines.map(value);
-  let maxY = 1;
-  for (const d of data) for (const v of d) if (v > maxY) maxY = v;
-  ctx.clearRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(90,74,50,0.18)';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([]);
-  for (let g = 0; g <= 2; g++) {
-    const y = padT + (ph * g) / 2;
-    ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(W - padR, y);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#5a4a32';
-  ctx.font = '10px monospace';
-  ctx.textAlign = 'right';
-  ctx.fillText(String(maxY), padL - 4, padT + 8);
-  ctx.fillText('0', padL - 4, padT + ph);
-  ctx.textAlign = 'left';
-  ctx.fillText('00:00', padL, H - 4);
-  ctx.textAlign = 'right';
-  ctx.fillText(fmtTime(Math.max(now, (n - 1) * bucketS)), W - padR, H - 4);
-  data.forEach((d, li) => {
-    ctx.strokeStyle = lines[li].color;
-    ctx.lineWidth = 2;
-    ctx.setLineDash(lines[li].dash ? [5, 3] : []);
-    ctx.beginPath();
-    d.forEach((v, i) => {
-      const x = padL + (i / (n - 1)) * pw;
-      const y = padT + ph - (v / maxY) * ph;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
-  });
-  ctx.setLineDash([]);
-}
-
 /**
- * The report body shared by the live panel and the end-of-match screen: per-side summary, losses
- * by arm and by cause, kills by arm, the casualty timeline and the list of captures.
- * `onMode` switches the timeline between per-bucket and cumulative.
+ * The report body shared by the live panel and the end-of-match screen: the curves of all sides, per-side summary, losses
+ * by arm and by cause, kills by arm and the list of captures.
+ * `onMode` switches the curves of losses and kills between per-bucket and cumulative.
  */
 export function buildReportBody(world: World, view: ReportView, onMode: (m: ReportSeriesMode) => void): HTMLElement {
   const r: BattleReport | undefined = world.stats?.report;
@@ -227,6 +158,15 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
   const viewer = view.viewer;
   const ids = world.factions.map((f) => f.id).filter((id) => r.f[id] && (viewer === null || id === viewer));
   const sides = ids.map((id) => r.f[id]);
+
+  // The curves first: every side, whatever the fog.
+  const modeBtn = (m: ReportSeriesMode, label: string): HTMLElement =>
+    h('button', { class: `btn ${view.mode === m ? 'on' : ''}`, onclick: () => onMode(m) }, label);
+  body.append(h('div', { class: 'rep-legends' },
+    ...world.factions.map((f) => h('span', { class: `rep-legend ${f.alive ? '' : 'dead'}` }, sideBadge(world, f.id), ' ', cityLabel(world, f.id))),
+    h('span', { class: 'rep-modes', title: t('rep.modeTip') }, modeBtn('bucket', t('rep.perBucket', { s: r.bucketS })), modeBtn('cumulative', t('rep.cumulative')))),
+  buildCharts(world, view.mode, view.hover));
+  if (world.pacts?.changes.length) body.append(h('div', { class: 'rep-note' }, t('rep.pactLines')));
   if (viewer !== null) body.append(h('div', { class: 'rep-note' }, t('rep.fogNote')));
 
   // Summary: one row per side.
@@ -283,24 +223,6 @@ export function buildReportBody(world: World, view: ReportView, onMode: (m: Repo
     if (b) body.append(b);
   }
 
-  // Timeline: units lost per side (all sides), or own losses and own kills (fog).
-  const lines: Line[] = own && viewer !== null
-    ? [
-      { series: own.lostSeries, color: world.factions[viewer].color, dash: false, label: t('rep.lineLost') },
-      { series: own.killSeries, color: '#272c27', dash: true, label: t('rep.lineKills') },
-    ]
-    : ids.map((id) => ({ series: r.f[id].lostSeries, color: world.factions[id].color, dash: false, label: `${world.factions[id].roman} ${t('rep.lineLost')}` }));
-  const canvas = h('canvas', { class: 'rep-chart', width: 520, height: 120 });
-  drawTimeline(canvas, lines, r.bucketS, world.time, view.mode);
-  const modeBtn = (m: ReportSeriesMode, label: string): HTMLElement =>
-    h('button', { class: `btn ${view.mode === m ? 'on' : ''}`, onclick: () => onMode(m) }, label);
-  body.append(h('div', { class: 'rep-block' },
-    h('div', { class: 'rep-chart-head' },
-      h('span', { class: 'lbl' }, t('rep.timeline')),
-      ...lines.map((l) => h('span', { class: 'rep-legend' }, h('i', { class: l.dash ? 'dash' : '', style: `border-color:${l.color}` }), l.label)),
-      h('span', { class: 'rep-modes' }, modeBtn('bucket', t('rep.perBucket', { s: r.bucketS })), modeBtn('cumulative', t('rep.cumulative')))),
-    canvas));
-
   // Captures, newest first.
   const caps = r.captures.filter((c) => viewer === null || c.from === viewer || c.to === viewer);
   const shown = caps.slice(-CAPTURE_ROWS).reverse();
@@ -324,7 +246,8 @@ export class BattleReportPanel {
   readonly el: HTMLElement;
   private open = false;
   private sig = '';
-  private mode: ReportSeriesMode = 'bucket';
+  private mode: ReportSeriesMode = 'cumulative';
+  private readonly hover: ChartHover = { t: null };
   private readonly guard: PressGuard;
   /** "as of mm:ss" in the title: follows the clock between rebuilds. */
   private readonly stamp = h('span', { class: 'small num' });
@@ -356,7 +279,7 @@ export class BattleReportPanel {
     }
     this.el.style.display = '';
     const w = this.ctx.match.world;
-    const view: ReportView = { viewer: reportViewer(w, this.ctx.playerId, this.ctx.spectator), mode: this.mode, final: !!w.result };
+    const view: ReportView = { viewer: reportViewer(w, this.ctx.playerId, this.ctx.spectator), mode: this.mode, final: !!w.result, hover: this.hover };
     setText(this.stamp, view.final ? t('rep.final') : t('rep.at', { t: fmtTime(w.time) }));
     const sig = reportSignature(w, view);
     if (sig === this.sig || this.guard.held) return;
