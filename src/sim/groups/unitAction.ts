@@ -62,25 +62,29 @@ function bestOf(kind: ActionKind, c: Ctx): Proposal | null {
 
 const closeFoe = (c: Ctx): boolean => c.sn.nearest !== null && c.sn.nearestD <= ROUT.closeM;
 
-/** The events a running action may end on. */
-function happened(c: Ctx, act: Act6): ActionEnd | null {
+/** Has that event come for the running action? */
+function ended(c: Ctx, act: Act6, e: ActionEnd): boolean {
   const { world, u } = c;
   const to = act.p.to;
-  const is: Record<ActionEnd, () => boolean> = {
-    arrived: () => to !== null && (dist(u.pos, to) <= ARRIVED_M || (goalState(u).state === 'arrived' && dist(goalState(u).wanted ?? u.pos, to) < 1)),
-    blocked: () => to !== null && goalLost(u, to, 1),
-    targetGone: () => c.target === null,
-    targetSeen: () => c.target !== null,
-    shelled: () => burstsNear(world, u.pos, TACTICS.beatenR, Math.min(TACTICS.beatenS, world.time - act.since), BURST) >= TACTICS.beatenBursts,
-    closeEnemy: () => !act.close && closeFoe(c),
-    taskChanged: () => (c.task?.revision ?? -1) !== act.revision,
-    broken: () => u.routing || (!u.fixed && act.p.by !== 'survive.retire' && needsRetreat(world, u)),
-    refilled: () => u.ammo >= world.data.rules.supply.return_ammo_ratio,
-    jobDone: () => table().byName.get(act.p.by)?.over?.(c) ?? false,
-    outOfReach: () => outOfReach(c),
-    turnOver: () => c.goes,
-  };
-  for (const e of act.p.endsOn) if (is[e]()) return e;
+  switch (e) {
+    case 'arrived': return to !== null && (dist(u.pos, to) <= ARRIVED_M || (goalState(u).state === 'arrived' && dist(goalState(u).wanted ?? u.pos, to) < 1));
+    case 'blocked': return to !== null && goalLost(u, to, 1);
+    case 'targetGone': return c.target === null;
+    case 'targetSeen': return c.target !== null;
+    case 'shelled': return burstsNear(world, u.pos, TACTICS.beatenR, Math.min(TACTICS.beatenS, world.time - act.since), BURST) >= TACTICS.beatenBursts;
+    case 'closeEnemy': return !act.close && closeFoe(c);
+    case 'taskChanged': return (c.task?.revision ?? -1) !== act.revision;
+    case 'broken': return u.routing || (!u.fixed && act.p.by !== 'survive.retire' && needsRetreat(world, u));
+    case 'refilled': return u.ammo >= world.data.rules.supply.return_ammo_ratio;
+    case 'jobDone': return table().byName.get(act.p.by)?.over?.(c) ?? false;
+    case 'outOfReach': return outOfReach(c);
+    case 'turnOver': return c.goes;
+  }
+}
+
+/** The first event the running action ends on. */
+function happened(c: Ctx, act: Act6): ActionEnd | null {
+  for (const e of act.p.endsOn) if (ended(c, act, e)) return e;
   return null;
 }
 

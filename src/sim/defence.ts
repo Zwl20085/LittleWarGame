@@ -5,7 +5,8 @@ import { shifted } from './sectorContact';
 import { countSector, SECTORS } from './sectorTable';
 import type { Sector, SectorBoard } from './sectors';
 import { knownFoes, type KnownFoe } from './knownFoes';
-import { distToRoute, feedRoute } from './supplyLines';
+import { feedRoute, feedWay } from './supplyLines';
+import { routeDist } from './supplyNet';
 import type { Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -258,7 +259,7 @@ export function detect(world: World, f: Faction, b: SectorBoard): void {
     }
     // Supply: how near the lead is to the road that feeds this stretch (supplyLines.ts). A penetration at it is serious.
     const centre = byId.get(t.centre) ?? ss[0];
-    t.feedM = t.leadPos ? distToRoute(feedRoute(world, f.id, shifted(centre, centre.standMid, -120)), t.leadPos) : Infinity;
+    t.feedM = t.leadPos ? routeDist(feedWay(world, f.id, shifted(centre, centre.standMid, -120)) ?? [], t.leadPos) : Infinity;
     const at = (l: number): number => (t.level >= l ? DEFENCE.levelKeep : 1);
     const level: ThreatRecord['level'] = t.contact && t.strength >= Math.max(1, t.own) * DEFENCE.tradeRatio * at(3) ? 3
       : t.contact || t.strength >= Math.max(1, t.own) * DEFENCE.seriousRatio * at(2) || (t.pocket.length > 0 && t.feedM <= DEFENCE.feedNearM) || feedHit(world, f.id, t.leadPos) ? 2 : 1; // feedHit: 6.0 stage D, supplyState.ts

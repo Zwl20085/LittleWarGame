@@ -91,9 +91,8 @@ export const twoWay = (world: World, u: Unit, b: AnyDeck): boolean => DECK_TRAFF
 /** The crossings within reach of `u`: `bridges` = those near it (column.bridgesNear), and the fords. */
 export function decksBy(world: World, u: Unit, bridges: readonly AnyDeck[]): readonly AnyDeck[] {
   let out: AnyDeck[] | null = null;
-  for (const list of [bridges, fordsNear(world, u.pos.x, u.pos.z)]) {
-    for (const b of list) if (dist(u.pos, b) <= b.length / 2 + DECK_TRAFFIC.approachM) (out ??= []).push(b);
-  }
+  for (const b of bridges) if (dist(u.pos, b) <= b.length / 2 + DECK_TRAFFIC.approachM) (out ??= []).push(b);
+  for (const b of fordsNear(world, u.pos.x, u.pos.z)) if (dist(u.pos, b) <= b.length / 2 + DECK_TRAFFIC.approachM) (out ??= []).push(b);
   return out ?? NONE;
 }
 const NONE: readonly AnyDeck[] = [];
@@ -128,13 +127,18 @@ function fordsNear(world: World, x: number, z: number): readonly AnyDeck[] {
  */
 export function yieldsAtDeck(world: World, u: Unit, bridges: readonly AnyDeck[]): boolean {
   if (!DECK_TRAFFIC_AB.on) return false;
-  return decksBy(world, u, bridges).some((b) => {
-    const short = Math.abs(alongOf(b, u.pos.x, u.pos.z)) - spanOf(b);
-    if (short <= 0 || short > DECK_TRAFFIC.yieldM || !twoWay(world, u, b)) return false;
-    const c = crossingAhead(world, u, b);
-    if (!c || alongOf(b, u.pos.x, u.pos.z) * c.dir > 0) return false;
-    return (lookAt(world, u.owner, b).oncoming.get(flow(isVeh(u), -c.dir)) ?? []).some(
-      (o) => o.hp > 0 && Math.abs(alongOf(b, o.pos.x, o.pos.z)) <= spanOf(b) && acrossOf(b, o.pos.x, o.pos.z) * c.dir > -DECK_TRAFFIC.clearM,
-    );
-  });
+  for (const b of bridges) if (yieldsAt(world, u, b)) return true;
+  for (const b of fordsNear(world, u.pos.x, u.pos.z)) if (yieldsAt(world, u, b)) return true;
+  return false;
+}
+
+function yieldsAt(world: World, u: Unit, b: AnyDeck): boolean {
+  if (dist(u.pos, b) > b.length / 2 + DECK_TRAFFIC.approachM) return false;
+  const short = Math.abs(alongOf(b, u.pos.x, u.pos.z)) - spanOf(b);
+  if (short <= 0 || short > DECK_TRAFFIC.yieldM || !twoWay(world, u, b)) return false;
+  const c = crossingAhead(world, u, b);
+  if (!c || alongOf(b, u.pos.x, u.pos.z) * c.dir > 0) return false;
+  return (lookAt(world, u.owner, b).oncoming.get(flow(isVeh(u), -c.dir)) ?? []).some(
+    (o) => o.hp > 0 && Math.abs(alongOf(b, o.pos.x, o.pos.z)) <= spanOf(b) && acrossOf(b, o.pos.x, o.pos.z) * c.dir > -DECK_TRAFFIC.clearM,
+  );
 }

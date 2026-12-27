@@ -30,7 +30,7 @@ import { reachableDest } from './reachableDest';
 import { completeTail, TAIL_SEARCH_M } from './routeTail';
 import { standPoint, type StandOpts } from './standPoint';
 import { BRIDGE_CHOICE, chooseBridge, heldBridgeVia, rechooseBridge } from './corridor';
-import { arbiterHeld, arbiterTick, atCrossing, atDoor, noteRoute } from './crossingArbiter';
+import { arbiterHeld, arbiterAsks, arbiterTick, atCrossing, atDoor, noteRoute } from './crossingArbiter';
 import { marchClock, moveScale } from './moveScale';
 import { notePush, rideSpeedShare, TOW, tows, towStep } from './tow';
 import { slopeSpeedMul } from './slopeTable';
@@ -383,7 +383,7 @@ function moveStep(world: World, u: Unit, dt: number, endOfTick: boolean): void {
   // A consumed horizon stretch continues at once (same tick): no pause, no crew weapon
   // deploying and no motorised squad dismounting between stretches of one long route.
   // The one crossing arbiter: held short of a deck it may not go onto yet, or let through (then re-planned on the next line).
-  arbiterTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
+  if (arbiterAsks(world, u)) arbiterTick(world, u, rawDests.get(u), () => rechooseAtGate(world, u));
   if (u.path.length === 0 && u.pathPartial && u.dest) moveTo(world, u, u.dest, true);
   const wantsMove = u.path.length > 0 && u.pathIdx < u.path.length;
   // 6.0 stage D (B3): out of fuel it stands and says so; the order is kept and the stuck watchdog does not count
