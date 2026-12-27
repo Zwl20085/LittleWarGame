@@ -3,22 +3,24 @@ import type { Unit } from '../sim/types';
 import type { World } from '../sim/world';
 import { cutoffAt, DISTANCE, hear, newHeard, type Ear, type Heard } from './distance';
 import { newReq, PRIO, type LoopVoice, type Mixer } from './mixer';
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 
 /**
  * Movement sound in view: the nearest tanks (engine idle / under load + track clatter that
  * follow speed), trucks, trains (chuff + rail joints + an occasional whistle), marching
- * columns and digging. The scan over the mirror's units runs ten times a second; each kind
+ * columns, digging, aircraft and ships. The scan over the mirror's units runs ten times a second; each kind
  * has a fixed number of loop slots (the loop budget), reassigned to the loudest sources with
  * stickiness so a slot does not hop between neighbours.
  */
-export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1, planes: 2 } as const;
+export const LOOP_BUDGET = { tanks: 4, trucks: 2, trains: 1, planes: 2, ships: 2 } as const;
 
 const SCAN_S = 0.1;
 const TANK_CLASS: Record<string, number> = { light_tank: 0, medium_tank: 1, heavy_tank: 2 };
 const TRUCKS = new Set(['supply_truck', 'motor_inf']);
 /** Gains of each part at full level. */
-const LEVEL = { idle: 0.32, drive: 0.42, tracks: 0.36, truck: 0.3, plane: 0.42, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
+const LEVEL = { idle: 0.32, drive: 0.42, truck: 0.3, plane: 0.42, ship: 0.34, wash: 0.3, chuff: 0.4, wheels: 0.32, march: 0.4, dig: 0.38 } as const;
+/** Marine diesels: the truck engine turning over slowly, lower for the bigger hull. */
+const SHIP_RATE: Record<string, number> = { supply_ship: 0.55, destroyer: 0.62, battleship: 0.42 };
 /** Train speed (m/s) at which the chuff loop plays at its recorded rate. */
 const TRAIN_REF_MPS = 12;
 const CAT_WHISTLE = 30;
@@ -39,6 +41,8 @@ interface Candidate {
   pan: number;
   cutoff: number;
   speed: number;
+  /** Playback rate of the engine at rest (ships). */
+  rate?: number;
 }
 
 export class VehicleSounds {
@@ -48,6 +52,7 @@ export class VehicleSounds {
   private readonly trucks: (Slot | null)[] = new Array(LOOP_BUDGET.trucks).fill(null);
   private readonly trains: (Slot | null)[] = new Array(LOOP_BUDGET.trains).fill(null);
   private readonly planes: (Slot | null)[] = new Array(LOOP_BUDGET.planes).fill(null);
+  private readonly ships: (Slot | null)[] = new Array(LOOP_BUDGET.ships).fill(null);
   private march: LoopVoice | null = null;
   private marchVariant = -1;
   private digging: LoopVoice | null = null;
@@ -91,15 +96,15 @@ export class VehicleSounds {
       }
     }
     this.heardTanks = tanks.length;
-    // Recorded drive takes already carry the tracks: the synth clatter is only for the synth engine.
-    const recorded = this.mix.samples?.has('engTankDrive') ?? false;
-    this.assign(this.tanks, tanks, (c) => (recorded ? [['engTankIdle', c.variant], ['engTankDrive', c.variant]] : [['engTankIdle', c.variant], ['engTankDrive', c.variant], ['tracks', c.variant >= 2 ? 1 : 0]]), (s, c) => this.driveTank(s, c));
+    this.assign(this.tanks, tanks, (c) => [['engTankIdle', c.variant], ['engTankDrive', c.variant]], (s, c) => this.driveTank(s, c));
     // Recorded trucks: take 0 is the idle, every later take a drive; each truck keeps one drive take.
     this.assign(this.trucks, trucks, (c) => [['engTruck', 0], ['engTruck', 1 + c.variant]], (s, c) => this.driveTruck(s, c));
     // Recorded trains: each train keeps one chuff and one wheels take (index wraps per id).
     this.assign(this.trains, this.trainCandidates(w, ear, elapsed), (c) => [['trainChuff', c.variant], ['trainWheels', c.variant]], (s, c) => this.driveTrain(s, c));
     // 6.1: the aircraft in the air, each kind with its own engine.
     this.assign(this.planes, this.planeCandidates(w, ear), (c) => [['engPlane', c.variant]], (s, c) => this.level(s.voices, LEVEL.plane * c.gain, c.pan, 0.3, c.cutoff));
+    // Ships: engine and the water along the hull.
+    this.assign(this.ships, this.shipCandidates(w, ear), () => [['engTruck', 0], ['ambRiver', 0]], (s, c) => this.driveShip(s, c));
     this.updateMarch(w, ear, marchW, marchPan);
     this.updateDig(w, ear);
     this.updateWhistle(w, ear);
@@ -118,6 +123,17 @@ export class VehicleSounds {
       if (!inTheAir(p)) continue;
       const h = hear(ear, p.x, p.z, this.heard);
       if (h.gain >= 0.04) out.push({ id: p.id, variant: p.kind === 'recon' ? 0 : 1, gain: h.gain, pan: h.pan, cutoff: h.cutoff, speed: 1 });
+    }
+    return out;
+  }
+
+  private shipCandidates(w: World, ear: Ear): Candidate[] {
+    const out: Candidate[] = [];
+    for (const u of w.ships) {
+      if (u.hp <= 0) continue;
+      this.candidate(out, u, ear, 0, 0.05);
+      const c = out[out.length - 1];
+      if (c?.id === u.id) c.rate = SHIP_RATE[u.def.id] ?? 0.55;
     }
     return out;
   }
@@ -160,7 +176,7 @@ export class VehicleSounds {
       let s = slots[i];
       if (!s || s.variant !== c.variant) {
         // Recordings still decoding: try again next frame.
-        if (!parts(c).every(([id]) => this.mix.available(id))) continue;
+        if (!parts(c).every(([id]) => !!this.mix.samples?.has(id))) continue;
         s?.voices.forEach((v) => v.stop(0.3));
         const voices = parts(c).map(([id, v]) => this.mix.loop(id, v)).filter((v): v is LoopVoice => !!v);
         s = { id: c.id, variant: c.variant, voices, keep: true };
@@ -183,7 +199,7 @@ export class VehicleSounds {
   }
 
   private driveTank(s: Slot, c: Candidate): void {
-    const [idle, drive, tracks] = s.voices;
+    const [idle, drive] = s.voices;
     const t = this.mix.ctx.currentTime;
     const sp = c.speed;
     const set = (v: LoopVoice | undefined, g: number, rate: number): void => {
@@ -195,7 +211,6 @@ export class VehicleSounds {
     };
     set(idle, LEVEL.idle * (1 - 0.7 * sp), 1 + 0.25 * sp);
     set(drive, LEVEL.drive * Math.min(1, sp * 1.6), 0.8 + 0.45 * sp);
-    set(tracks, LEVEL.tracks * Math.min(1, sp * 1.3), 0.45 + 0.85 * sp);
   }
 
   private driveTruck(s: Slot, c: Candidate): void {
@@ -208,6 +223,14 @@ export class VehicleSounds {
       v.pan.pan.setTargetAtTime(c.pan, t, 0.15);
       v.filter.frequency.setTargetAtTime(Math.min(18000, c.cutoff), t, 0.2);
     }
+  }
+
+  private driveShip(s: Slot, c: Candidate): void {
+    const t = this.mix.ctx.currentTime;
+    const [engine, wash] = s.voices;
+    engine?.src.playbackRate.setTargetAtTime((c.rate ?? 0.55) * (1 + 0.25 * c.speed), t, 0.8);
+    if (engine) this.level([engine], LEVEL.ship * (0.5 + 0.5 * c.speed) * c.gain, c.pan, 0.5, Math.min(1400, c.cutoff));
+    if (wash) this.level([wash], LEVEL.wash * c.speed * c.gain, c.pan, 0.8, c.cutoff);
   }
 
   private driveTrain(s: Slot, c: Candidate): void {
@@ -279,7 +302,7 @@ export class VehicleSounds {
   }
 
   private silenceAll(tc: number): void {
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) if (s) this.level(s.voices, 0, 0, tc);
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes, ...this.ships]) if (s) this.level(s.voices, 0, 0, tc);
     if (this.march) this.level([this.march], 0, 0, tc);
     if (this.digging) this.level([this.digging], 0, 0, tc);
   }
@@ -287,12 +310,12 @@ export class VehicleSounds {
   /** Loop voices held (debug / budget). */
   voices(): number {
     let n = 0;
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) n += s?.voices.length ?? 0;
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes, ...this.ships]) n += s?.voices.length ?? 0;
     return n + (this.march ? 1 : 0) + (this.digging ? 1 : 0);
   }
 
   dispose(): void {
-    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes]) s?.voices.forEach((v) => v.stop(0.5));
+    for (const s of [...this.tanks, ...this.trucks, ...this.trains, ...this.planes, ...this.ships]) s?.voices.forEach((v) => v.stop(0.5));
     this.march?.stop(0.5);
     this.digging?.stop(0.5);
   }

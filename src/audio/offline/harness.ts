@@ -1,8 +1,9 @@
 /**
  * Offline render harness (browser page, OfflineAudioContext): renders the owner's listening
- * samples through the game's real audio graph (Mixer buses, reverbs, limiter, BattleListener,
- * VehicleSounds, Ambience, Music) at 44.1 kHz stereo, then masters each file to about
- * -16 LUFS (wav.ts) and hands back a 16-bit WAV. Driven by .probe/5.1/audio/tools/render.mjs.
+ * samples through the game's real audio graph (Mixer buses, reverb, limiter, BattleListener,
+ * VehicleSounds, Ambience, MusicDeck) at 44.1 kHz stereo and hands back a 16-bit WAV. Reels and
+ * `battle-*` are mastered to about -16 LUFS (wav.ts); `mix-*` keep the level the game plays at.
+ * Driven by scripts/audio-render.mjs.
  */
 import type { CameraRig } from '../../render/camera';
 import type { World } from '../../sim/world';
@@ -10,17 +11,13 @@ import { Ambience } from '../ambience';
 import { BattleListener } from '../battle';
 import { SETTINGS_DEFAULTS } from '../../ui/settings';
 import { LEVELS } from '../levels';
-import { menuIntensity } from '../menu';
 import { Mixer, newReq } from '../mixer';
-import { Music, type MusicMode } from '../music';
-import type { MusicEventKind } from '../director';
-import type { MusicSample } from '../orchestra';
 import { VehicleSounds } from '../vehicles';
 import { PRIO } from '../voices';
-import { RECIPES, SOUND_IDS } from '../recipes';
+import { SOUND_IDS, type SoundId } from '../sounds';
 import { SampleBank } from '../samples/sampleBank';
 import { MusicDeck } from '../samples/musicDeck';
-import { moodFor } from '../samples/musicPlaylist';
+import type { Mood } from '../samples/manifest';
 import { reels, type Cue, type LoopCue, type Reel } from './reels';
 import { BattleScene, FRAMINGS, rigFor, SCENE_SECONDS } from './scene';
 import { encodeWav16, masterTo, type MasterReport } from './wav';
@@ -29,10 +26,7 @@ const SR = 44100;
 const STEP = 1 / 60;
 /** Default slider positions (settings.ts DEFAULTS) as the engine squares them. */
 const D = SETTINGS_DEFAULTS;
-const VOL = { master: D.volMaster ** 2, music: D.volMusic ** 2 * LEVELS.music, sfx: D.volSfx ** 2 * LEVELS.sfx };
-
-const bank = new Map<string, Float32Array>();
-const orchestra = new Map<string, MusicSample>();
+const VOL = { master: D.volMaster ** 2, music: D.volMusic ** 2 * LEVELS.music, sfx: D.volSfx ** 2 * LEVELS.sfx, ui: D.volSfx ** 2 * LEVELS.ui };
 
 export interface RenderResult {
   readonly file: string;
@@ -43,22 +37,16 @@ export interface RenderResult {
   readonly stats: Record<string, number | string>;
 }
 
-/** Recorded takes on (default) or off (`?synth` on the page: the v1 synth renders). */
-const useSamples = !location.search.includes('synth');
-
 async function makeMixer(seconds: number): Promise<{ ctx: OfflineAudioContext; mix: Mixer }> {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * SR), SR);
-  const mix = new Mixer({ ctx, worker: false, bank });
-  mix.buildAll();
-  if (useSamples) {
-    const samples = new SampleBank(ctx, '/public/assets/audio/');
-    await samples.load(SOUND_IDS);
-    mix.samples = samples;
-  }
+  const mix = new Mixer(ctx);
+  const samples = new SampleBank(ctx, '/public/assets/audio/');
+  await samples.load(SOUND_IDS);
+  mix.samples = samples;
   mix.master.gain.value = VOL.master;
   mix.musicBus.gain.value = VOL.music;
   mix.sfxBus.gain.value = VOL.sfx;
-  mix.uiBus.gain.value = VOL.sfx;
+  mix.uiBus.gain.value = VOL.ui;
   return { ctx, mix };
 }
 
@@ -168,63 +156,42 @@ async function renderScene(name: string): Promise<RenderResult> {
   return res;
 }
 
-/** Music render: a state curve (mode, intensity, outcome) and situation events at times. */
-interface MusicJob {
-  readonly seconds: number;
-  at(t: number): { mode: MusicMode; x: number; outcome: 'victory' | null };
-  readonly events: readonly (readonly [number, MusicEventKind])[];
-}
+/**
+ * The game's real level (no mastering): the quiet scene (`calm`: ambience, no fighting) or the battle at the
+ * default zoom, with effects and music (`all`) or one of them alone, to weigh them against each other.
+ */
+const MIX_JOBS = ['mix-calm-all', 'mix-calm-music', 'mix-calm-sfx', 'mix-battle-all', 'mix-battle-music', 'mix-battle-sfx'] as const;
 
-const MUSIC_JOBS: Record<string, MusicJob> = {
-  'music-menu': { seconds: 75, at: (t) => ({ mode: 'title', x: menuIntensity(t * 1.33), outcome: null }), events: [] },
-  'music-calm-to-battle': {
-    seconds: 88,
-    at: (t) => ({
-      mode: 'battle',
-      x: t < 20 ? 0.05 : t < 34 ? 0.05 + ((t - 20) / 14) * 0.4 : t < 60 ? 0.92 : t < 70 ? 0.3 : 0.1,
-      outcome: t >= 70 ? 'victory' : null,
-    }),
-    events: [[36, 'offensiveLaunched']],
-  },
-};
-
-async function renderMusic(name: string): Promise<RenderResult> {
-  const job = MUSIC_JOBS[name];
+async function renderMix(name: string): Promise<RenderResult> {
+  const [, what, part] = name.split('-');
   const t0 = performance.now();
-  const { ctx, mix } = await makeMixer(job.seconds + 3);
-  const music = new Music(mix, { worker: false, seed: 7 });
-  music.buildAll(orchestra);
-  const deck = mix.samples ? new MusicDeck(ctx, mix.musicIn, mix.samples, false) : null;
-  await deck?.preload(['menu', 'match', 'victory']);
-  const titles = new Set<string>();
-  const fired = new Set<number>();
+  const { ctx, mix } = await makeMixer(SCENE_SECONDS);
+  const scene = new BattleScene(11);
+  const rig = rigFor({ name, x: 5, z: 0, halfH: 160 });
+  const battle = new BattleListener(mix, null);
+  const vehicles = new VehicleSounds(mix);
+  const amb = new Ambience(mix, 'summer');
+  const mood: Mood = what === 'battle' && mix.samples!.manifest.music.battle?.length ? 'battle' : 'match';
+  const deck = new MusicDeck(ctx, mix.musicIn, mix.samples!, false, () => 0);
+  await deck.preload([mood]);
+  const track = mix.samples!.manifest.music[mood]![0];
+  if (part === 'music') mix.sfxBus.gain.value = 0;
+  if (part === 'sfx') mix.musicBus.gain.value = 0;
   let smooth = 0;
-  if (deck) music.fade(0, 0.01);
-  let faded = false;
-  const buf = await run(ctx, job.seconds + 3, (t) => {
-    const s = job.at(Math.min(t, job.seconds));
-    smooth += (s.x - smooth) * Math.min(1, STEP / (s.x > smooth ? 1.5 : 6));
-    job.events.forEach(([at, kind], i) => {
-      if (t >= at && !fired.has(i)) {
-        fired.add(i);
-        music.event(kind);
-      }
-    });
-    music.setMode(s.mode);
-    music.setMood({ retreat: false, outcome: s.outcome, stinger: null });
-    if (deck && t <= job.seconds) {
-      deck.setMood(moodFor(s));
-      deck.update();
-      if (deck.title) titles.add(`${t.toFixed(0)}s ${deck.playing}: ${deck.title}`);
-    }
-    if (deck && t > job.seconds) deck.setMood(null);
-    if (!deck && t > job.seconds && !faded) {
-      faded = true;
-      music.fade(0, 2.5);
-    }
-    music.update(smooth);
+  let duck = 0;
+  const buf = await run(ctx, SCENE_SECONDS, (t) => {
+    if (!t) deck.start(track, 0.5);
+    // (the calm scene stands at its first second: the column on the road, not a shot)
+    if (what === 'battle') scene.step(t, STEP);
+    const w = scene.world;
+    battle.update(STEP, w, rig, false, true);
+    if (what === 'battle') vehicles.update(STEP, w, battle.ear, false);
+    smooth += (battle.intensity - smooth) * Math.min(1, STEP / (battle.intensity > smooth ? 1.5 : 6));
+    amb.update(STEP, w, battle.ear, smooth, false);
+    mix.duckMusic(battle.intensity * 0.8);
+    duck = Math.max(duck, battle.intensity);
   });
-  return finish(name, buf, t0, { notesPerSec: Math.round(music.notesPerSec * 10) / 10, tracks: [...new Set([...titles].map((x) => x.replace(/^\d+s /, '')))].join(' | ') });
+  return finish(name, buf, t0, { voicePeak: mix.voicePeak, maxIntensity: Math.round(duck * 100) / 100, track: track.title }, 0);
 }
 
 /** One frame of a fight recorded from the running game (events, falling shells, camera). */
@@ -266,18 +233,18 @@ async function renderReplay(frames: readonly ReplayFrame[], withMusic: boolean):
 
 async function render(name: string): Promise<RenderResult> {
   if (name.startsWith('battle-')) return renderScene(name);
-  if (name.startsWith('music-')) return renderMusic(name);
+  if (name.startsWith('mix-')) return renderMix(name);
   const { mix: probe } = await makeMixer(0.01);
   const s = probe.samples;
-  const n = (id: Parameters<typeof probe.buffer>[0]): number => s?.has(id) ? (s.manifest.sounds[id]?.takes.length ?? 1) : 0;
-  const reel = reels((id, v) => (n(id) ? s?.pick(id, 'close', v)?.buf.duration : probe.buffer(id, v)?.duration) ?? 1, (id) => n(id) || RECIPES[id].variants, !!s?.has('engTankDrive')).find((r) => r.file === name);
+  const n = (id: SoundId): number => s?.count(id) ?? 1;
+  const reel = reels((id, v) => s?.pick(id, 'close', v)?.buf.duration ?? 1, n).find((r) => r.file === name);
   if (!reel) throw new Error(`unknown reel ${name}`);
   return renderReel(reel);
 }
 
 function jobs(): string[] {
-  const probe = (): number => 1;
-  return [...reels(probe).map((r) => r.file), ...FRAMINGS.map((f) => f.name), ...Object.keys(MUSIC_JOBS)];
+  const one = (): number => 1;
+  return [...reels(one, one).map((r) => r.file), ...FRAMINGS.map((f) => f.name), ...MIX_JOBS];
 }
 
 (window as unknown as { audioRender: unknown }).audioRender = { render, renderReplay, jobs };

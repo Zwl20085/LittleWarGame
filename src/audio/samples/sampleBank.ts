@@ -1,10 +1,9 @@
 /**
  * Recorded sound bank: loads public/assets/audio/manifest.json, decodes the takes in the
- * background (one at a time, so the first ones are ready fast) and hands the Mixer a take
+ * background (a few sounds at a time) and hands the Mixer a take
  * per play: matched to the distance band (close / distant takes), round-robin with no
  * immediate repeat, or a fixed take for class-indexed loops (engine idle per tank class).
- * An id with recordings is silent until its takes are decoded; only ids without any (or a build
- * without recordings) use the synth bank. Decoded buffers are cached per URL
+ * A sound is silent until its takes are decoded. Decoded buffers are cached per URL
  * so offline renders (one context per file) decode each take once.
  */
 import { EMPTY_MANIFEST, validateManifest, type AudioManifest, type Perspective, type SoundEntry } from './manifest';
@@ -25,6 +24,9 @@ const decoded = new Map<string, Promise<AudioBuffer | null>>();
 /** Base URL of the shipped audio (relative so the Electron file:// build works). */
 export const AUDIO_BASE = './assets/audio/';
 
+/** Sounds decoded at the same time: the guns must be there when the first shot falls. */
+const PARALLEL = 4;
+
 export class SampleBank {
   manifest: AudioManifest = EMPTY_MANIFEST;
   private readonly loaded = new Map<string, Loaded[]>();
@@ -32,8 +34,6 @@ export class SampleBank {
   /** Problems found in the manifest (it is then ignored). */
   problems: string[] = [];
   takesReady = 0;
-  /** The manifest was read, or could not be: `manifest` is final. */
-  settled = false;
   failed = 0;
 
   constructor(private readonly ctx: BaseAudioContext, private readonly base = AUDIO_BASE) {}
@@ -41,8 +41,11 @@ export class SampleBank {
   /** Fetch and validate the manifest, then decode every take; resolves when all are tried. */
   async load(knownIds: readonly string[]): Promise<void> {
     await this.readManifest(knownIds);
-    this.settled = true;
-    for (const [id, e] of Object.entries(this.manifest.sounds)) await this.decodeTakes(id, e);
+    const todo = Object.entries(this.manifest.sounds);
+    const work = async (): Promise<void> => {
+      for (let e = todo.shift(); e; e = todo.shift()) await this.decodeTakes(...e);
+    };
+    await Promise.all(Array.from({ length: PARALLEL }, work));
   }
 
   private async readManifest(knownIds: readonly string[]): Promise<void> {
@@ -95,12 +98,7 @@ export class SampleBank {
     return this.loaded.has(id);
   }
 
-  /** `id` has recordings, or it is not known yet whether it has: the synth bank must not stand in. */
-  expects(id: string): boolean {
-    return !this.settled || id in this.manifest.sounds;
-  }
-
-  /** Decoded takes of `id` (0 when it plays the synth fallback). */
+  /** Decoded takes of `id`. */
   count(id: string): number {
     return this.loaded.get(id)?.length ?? 0;
   }

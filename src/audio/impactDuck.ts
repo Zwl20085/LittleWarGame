@@ -1,4 +1,4 @@
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 
 /**
  * Impact ducking: a heavy report or burst close to the listener briefly pushes the other

@@ -1,3 +1,4 @@
+import { audio } from '../audio';
 import { h } from './dom';
 import { lang, setLang, t } from './i18n';
 import { settings, updateSettings } from './settings';
@@ -31,6 +32,7 @@ export function settingsFields(onLang?: () => void): HTMLElement {
         h('button', { class: `btn seg ${s.quality === q ? 'on' : ''}`, 'aria-pressed': String(s.quality === q), onclick: () => { updateSettings({ quality: q }); onLang?.(); } }, t(`quality.${q}`))))),
     volumeField('set.volMaster', 'volMaster'),
     volumeField('set.volMusic', 'volMusic'),
+    nowPlayingField(),
     volumeField('set.volSfx', 'volSfx'),
     h('label', { class: 'field check' },
       h('input', { type: 'checkbox', checked: s.muted, onchange: (e: Event) => updateSettings({ muted: (e.target as HTMLInputElement).checked }) }),
@@ -71,6 +73,23 @@ function volumeField(label: string, key: 'volMaster' | 'volMusic' | 'volSfx'): H
     h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(v0 * 100),
       oninput: (e: Event) => { const v = Number((e.target as HTMLInputElement).value) / 100; out.textContent = `${Math.round(v * 100)}%`; updateSettings({ [key]: v }); } }),
     out);
+}
+
+/** The piece of music playing now, and a button for the next one. */
+function nowPlayingField(): HTMLElement {
+  const out = h('span', { class: 'now-playing' });
+  const show = (): void => {
+    const p = audio.nowPlaying();
+    out.textContent = p ? (lang() === 'zh' ? p.zh : p.title) : t('set.musicPause');
+  };
+  const el = h('div', { class: 'field' }, h('span', { class: 'lbl' }, t('set.nowPlaying')), out,
+    h('button', { class: 'btn seg', onclick: () => audio.nextTrack() }, t('set.nextTrack')));
+  show();
+  const timer = setInterval(() => {
+    if (el.isConnected) show();
+    else clearInterval(timer);
+  }, 500);
+  return el;
 }
 
 /** In-match pause dossier (Esc). Returns a close function. */

@@ -4,7 +4,7 @@
  * BattleListener queues every shot per category and starts the best ones (in view first) no
  * closer together than the spacing, so 1,300 units firing never overrun the voice budget.
  */
-import type { SoundId } from './recipes';
+import type { SoundId } from './sounds';
 import { PRIO } from './voices';
 
 export const C = {
