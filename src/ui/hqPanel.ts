@@ -135,10 +135,10 @@ export class HqPanel {
     this.cmdSig = '';
   }
 
-  /** The enemy army on its way to our capital. Kept for ARRIVAL_KEEP_S when it halts for a moment, its time running on: the line does not blink. */
+  /** The enemy army on its way to our capital, while the HQ holds it for a threat (homeThreat.alert): the card never warns of what the HQ does not meet. Kept for ARRIVAL_KEEP_S when it halts for a moment, its time running on: the line does not blink. */
   private come: { a: HomeArrival; at: number } | null = null;
   private arrival(w: World): HomeArrival | null {
-    if (this.ctx.spectator) return null;
+    if (this.ctx.spectator || !w.factions[this.ctx.playerId].command?.homeThreat.alert) return (this.come = null);
     // (in our ground alone: on the line both armies face each other's capitals all the time)
     const field = this.ctx.match.frontView ?? this.ctx.match.front;
     const now = homeArrival(w, this.ctx.playerId, (p) => field.ownerAt(p) === this.ctx.playerId);
@@ -268,7 +268,7 @@ export class HqPanel {
     this.command.append(h('div', { class: 'hq-head' },
       h('span', { class: 'hq-title' }, t('hq.supreme')),
       h('span', { class: 'hq-sub' }, t('dir.title'))));
-    if (home?.alert || come) {
+    if (home?.alert) {
       const at = come ? come.at : w.hqPos(this.ctx.playerId);
       this.command.append(h('button', { class: 'hq-row k-defend alert', title: t('hq.goto'), onclick: () => this.ctx.renderer.rig.lookAt(at.x, at.z) },
         h('span', { class: 'hq-kind' }, t('hq.home')), come ? h('span', { class: 'hq-obj' }, t('hq.arrival', { n: come.units, t: fmtTime(eta) })) : null));
