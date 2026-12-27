@@ -35,7 +35,7 @@
 - **Engineers change the map:** pontoon bridges, prepared demolitions, wire, breaches, and four levels of trench.
 - **Capitals with four ring roads,** suburbs and defences between them. Wide and fordable rivers with limited crossings.
 - **Pacts:** in wars of three or four sides the weaker sides may unite against the strongest. How often is strictly limited.
-- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (about 2× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
+- **Known issues:** a war of four sides with about 1,200 units may not reach 3× speed (1.6× to 2.3× on a Ryzen 7 3800X). Army numbers, ammunition use and the length of a war get their balance round next.
 
 ## What's new in 5.1
 
@@ -411,6 +411,7 @@ New units form battle groups by themselves: infantry (9 rifle squads with machin
 | Input | Action |
 |---|---|
 | <kbd>I</kbd> or **Engineering** on the economy panel | Engineering popover: **Build road** (click two points, or drag), **Repair rail** (a cut line you hold at both ends), **Extend rail** (an own station, then an own town) |
+| <kbd>P</kbd> <kbd>N</kbd> | Pontoon bridge at a narrow stretch of river · prepare a bridge for demolition, then blow it when you like |
 | Economy panel (the *Auto* button in the top bar) → **Build economic zone**, then click the map | Site an economic zone on own or neutral ground, away from towns and near a road |
 | Click an economic zone | Zone panel: level, output, road link, condition; raise it to the next level or rebuild the ruin |
 | <kbd>Y</kbd> or **Upgrades** | Upgrade panel: research one item at a time at the capital, see the timer, cancel for a partial refund |
