@@ -73,8 +73,8 @@ export const RAID = {
   apartM: 450,
   /** Known men within this of one another are one body, and it holds the ground this far round each of them against raiders who pass (m). */
   passM: 150,
-  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one. */
-  rifles: 2,
+  /** A way in leads through the reach of at most this many known rifle squads: one in three has a launcher, which gets off two rounds as they pass and hits with one: two hits on eight tanks. (At 2 nearly every raid turned back at the first picket: 24 begun, none arrived.) */
+  rifles: 6,
   /**
    * A raid on the road keeps this far from every place that is not ours, and guardR from his capital (m). (At 250 a side whose enemy's roads run
    * from village to village, one every 400 m, had no road to raid at all; a guard that is known there counts as anywhere.) A way in is asked for to so many targets of a sort, the best first. */
@@ -253,7 +253,9 @@ function raidBodies(world: World, f: Faction, fd: SupplyField): RaidBodies {
   const foes = Object.entries(known);
   const xs = Float64Array.from(foes, ([, p]) => p.x);
   const zs = Float64Array.from(foes, ([, p]) => p.z);
-  const vs = Float64Array.from(foes, ([, p]) => p.v);
+  // (WHO CAN STOP TANKS THAT DRIVE BY: his tanks and guns, and of the rifle squads the share that has a launcher. Counted whole, every knot of rifles and
+  // machine-guns shut the ground round it, and nine raids in ten turned back at the first squads they saw)
+  const vs = Float64Array.from(foes, ([id, p]) => { const e = world.units.get(Number(id)); return p.v * (!e || isTank(e) || hasAntiTank(e) ? 1 : ROCKET.types.includes(e.def.id) ? ROCKET.share : 0); });
   const rocketM = world.data.weapons.get('rocket_launcher')?.range ?? 0;
   const each = (cx: number, cz: number, m: number, n: number, set: (k: number) => void): void => {
     const d = discOf(g.cell, m, n);

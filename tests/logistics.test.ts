@@ -35,9 +35,9 @@ function squads(w: World, f: number, at: { x: number; z: number }, n: number, am
 }
 
 describe('2.2 logistics: settlement stocks', () => {
-  it('weapons carry 40 % of the 2.1 load (ammo cost × 2.5, one lever)', () => {
+  it('a round costs what the table says × 2.5 (one lever); a rifle squad has rounds for 27 s of continuous fire (BALANCE_SPEC 11.4)', () => {
     expect(logisticsRules({ data } as World).ammo_cost_multiplier).toBe(2.5);
-    expect(data.weapons.get('rifle')!.ammoCost).toBeCloseTo(0.01 * 2.5, 9);
+    expect(data.weapons.get('rifle')!.ammoCost).toBeCloseTo(0.03 * 2.5, 9);
   });
 
   it('every capital, city and town is a place; owned ones start with stock below the cap', () => {

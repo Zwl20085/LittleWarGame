@@ -462,7 +462,7 @@
       "eng_build_mul": 1.5,
       "staff_threshold_mul": 0.8
     },
-    "ai": {"enabled": true, "think_seconds": 15, "start_s": 240, "reserve_p_k": 160, "reserve_m_k": 160, "income_floor_k": 120, "trend_drop": 0.15, "trend_window_s": 120, "fund_share": 0.25}
+    "ai": {"enabled": true, "think_seconds": 15, "start_s": 240, "reserve_p_k": 160, "reserve_m_k": 160, "income_floor_k": 120, "trend_drop": 0.15, "trend_window_s": 120, "fund_share": 0.5}
   },
   "countryside": {
     "comment": "5.1 countryside (src/sim/countryside*.ts): buildings spread over the whole map from a density field (settlement pressure, ribbon reach along roads, regional dispersal and clustering, slope / flood plain / forest). Rail halts, rail-side works, water mills, forest lodges, hamlets, ribbon and street-village houses, the suburb fringe and farmsteads with lanes and yards. Ordinary buildings (collision, LOS, garrison cover, damage), never capture points, no income. The Terrain is built without GameData, so the sim reads src/sim/countrysideRules.ts; this block mirrors it (tests/countryside.test.ts keeps them equal). Densities are probabilities per slot; countBand is the accepted (buildings after / before) per map size; clear.* are clearances in metres (roadClearM: MOVEMENT's 10 m road rule).",

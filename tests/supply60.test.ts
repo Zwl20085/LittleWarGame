@@ -506,6 +506,7 @@ describe('feeding by mission (supplyMission.ts, convoy.ts)', () => {
       expect(m.useRate * SUPPLY_FEED.useWindowS).toBeGreaterThan(0.2);
       return gave;
     };
+    SUPPLY_AB.byBurn = false; // (at the flat rate: by what a rifle uses now the forty take all a truck can unload either way)
     const on = run();
     SUPPLY_AB.handover = false;
     const off = run();

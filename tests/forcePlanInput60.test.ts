@@ -296,4 +296,21 @@ describe('what an option costs, and what is inside the line', () => {
     expect(Math.abs(some[0].ground!.x - 1878)).toBeLessThan(60);
     expect(fw(war([])).length).toBe(0);
   });
+  it('an effort under way is offered at no less than what is known on its axis, also of men who are out of sight now', () => {
+    // (at less, the effort that had just been given up as outweighed was begun again in the same second, 62 times in a row)
+    const world = emptyMatch(data, map, places, 1, 300, 1).world;
+    const f = world.factions[0];
+    for (const z of [1100, 1500, 1900]) body(world, 0, 'infantry', { x: 2000, z }, 15);
+    body(world, 1, 'infantry', { x: 1850, z: 1480 }, 10);
+    (world.config as { infoMode: string }).infoMode = 'fog';
+    for (const u of world.unitsOf(1)) world.visibleTo[0].add(u.id);
+    thinkGroups(world, f);
+    thinkForce(world, f);
+    const o = forceInput(world, f).options.find((x) => x.forward)!;
+    f.forcePlan!.op = { option: o, phase: 'assault', since: world.time };
+    world.visibleTo[0].clear();
+    const now = forceInput(world, f).options.find((x) => x.id === o.id)!;
+    expect(now.axisEnemy).toBeGreaterThan(0);
+    expect(now.enemy).toBeGreaterThanOrEqual(now.axisEnemy!);
+  });
 });

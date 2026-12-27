@@ -687,6 +687,8 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // (… and the next leg of the goal)
   for (const id of [wanted, leg?.id]) { const o = options.find((x) => x.id === id); if (o && !offered.includes(o)) offered.push(priced(o)); }
   // (the operation under way stays offered while its reason stands, whatever its rank among the options now)
+  // (at the price of every other: never less than what is known on its axis. At less, an effort that was outweighed was begun again in the same second, 62 times in a row)
+  const asBegun = (o: OpOption): OpOption => { const to = o.ground ?? o.axis[o.axis.length - 1]; const known = onAxis(o.entry, to); return { ...o, enemy: Math.max(1, known, price(o.entry, to)), axisEnemy: known }; };
   const cur = m.op?.option;
   // (d) an objective is offered as long as it is the enemy's, whatever its entry reads now; `gone` says it is not
   const gone: number[] = [];
@@ -697,13 +699,13 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const known = onAxis(cur.entry, cur.ground!);
     // (nor is it gone on with on the ground of a side that a pact made since lets be, or has made an ally)
     const off = allyGround(world, f.id, cur.ground!) || (!byHand && sparedGround(world, f.id, cur.ground!));
-    if (known > 0 && !off) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground!)), axisEnemy: known });
+    if (known > 0 && !off) offered.push(asBegun(cur));
     else gone.push(cur.id);
   } else if (cur && cur.kind === 'single' && !offered.some((o) => o.id === cur.id)) {
     const still = options.find((o) => o.id === cur.id);
     if (still) offered.push(priced(still));
-    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive && world.isHostile(f.id, cur.id - CAPITAL_ID) && !spared(cur.id - CAPITAL_ID)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1])), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
-    else { const o = world.objectives[cur.id - 1]; if (o && stillHis(o)) offered.push({ ...cur, enemy: Math.max(1, price(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1])), axisEnemy: onAxis(cur.entry, cur.ground ?? cur.axis[cur.axis.length - 1]) }); else gone.push(cur.id); }
+    else if (cur.id >= CAPITAL_ID) { if (world.factions[cur.id - CAPITAL_ID]?.alive && world.isHostile(f.id, cur.id - CAPITAL_ID) && !spared(cur.id - CAPITAL_ID)) offered.push(asBegun(cur)); else gone.push(cur.id); }
+    else { const o = world.objectives[cur.id - 1]; if (o && stillHis(o)) offered.push(asBegun(cur)); else gone.push(cur.id); }
   }
   const bold = boldness(world, f);
   /** What a group holds standing (m): its fighting units two deep, each pair its denied width and the gap that still lets nobody through (a chain one deep would hold twice as much and is what a group does not stand in). */

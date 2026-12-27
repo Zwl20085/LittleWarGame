@@ -681,6 +681,7 @@ describe('the raiders', () => {
     const { r } = withRaiders();
     const f = f0();
     world.tick = 1e4 * world.tickHz;
+    f.salvoGroups = 0; // (a battery of rockets alone would fill the small army of this field)
     const withIt = targetArmy(world, f);
     r.kind = 'armour';
     const without = targetArmy(world, f);

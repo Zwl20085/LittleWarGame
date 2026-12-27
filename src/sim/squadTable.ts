@@ -156,7 +156,7 @@ export const BREAK = {
   hpLoss: 55,
   suppressionLoss: 0.08,
   /** Morale below which a squad breaks, by strength share: linear between the rows (5.1: 20 at any strength). */
-  at: [[1, 20], [0.75, 38], [0.5, 60], [0.25, 74], [0, 80]] as readonly (readonly [number, number])[],
+  at: [[1, 20], [0.75, 38], [0.5, 68], [0.25, 74], [0, 80]] as readonly (readonly [number, number])[],
   /** Only under fire within this many seconds: a mauled squad resting behind the line does not run. */
   underFireS: 6,
   /** Steady again this much above that value (at least rules.morale.routing_exit), at most `steadyMax`. */
