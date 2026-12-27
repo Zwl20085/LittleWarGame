@@ -14,7 +14,7 @@ you found wrong; do not check the others.
 | How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
 | Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
 | Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
-| Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11 (its chapter 3 is replaced by ARCHITECTURE_6) |
+| Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round, the four-ring capital | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11, 12 (its chapter 3 is replaced by ARCHITECTURE_6) |
 | Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
 | Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
 | Doctrines, upgrades, music | [DOCTRINES.md](./DOCTRINES.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
@@ -43,6 +43,7 @@ Results and plans of finished rounds. Do not take current numbers, commands or t
 | [archive/VISUAL_OVERHAUL_ROADMAP.md](./archive/VISUAL_OVERHAUL_ROADMAP.md) | Plan and results of the 5.0 visual overhaul |
 | [archive/VISUAL_OVERHAUL_STATUS.md](./archive/VISUAL_OVERHAUL_STATUS.md) | Snapshot of 2026-12-10: 5.0 visual status and known issues |
 | [archive/PERFORMANCE_LOG.md](./archive/PERFORMANCE_LOG.md) | Performance rounds 1.0 to 5.0 |
+| [archive/STAGE_E_PLAN.md](./archive/STAGE_E_PLAN.md) | Steps, acceptance figures and risks of stage E |
 | [archive/LAB_RESULTS_6.md](./archive/LAB_RESULTS_6.md) | Finished lab experiments of 6.0 |
 | [archive/ARCHITECTURE_6_LOG.md](./archive/ARCHITECTURE_6_LOG.md) (Chinese) | Analysis, steps and measurements behind the command structure of 6.0 |
 

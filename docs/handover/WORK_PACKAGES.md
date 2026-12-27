@@ -23,7 +23,7 @@
 **状态**：功能做完，**没有装**。补丁 `patches/four-rings.on-01d8e3a.patch`（64 个文件，已核对能套用到 `01d8e3a`，`tsc` 通过；在这个提交上还没跑过任何测试）。设计、测试状态、数字和缺陷全在 [design/four-rings.md](./design/four-rings.md)，截图在 `pictures/`。
 
 **步骤**
-1. `git apply -p1 docs/handover/patches/four-rings.on-01d8e3a.patch`，跑 `tsc` 和全套测试（分小批）。
+1. `git apply -p1 docs/handover/patches/four-rings.on-01d8e3a.patch`，跑 `tsc`、相关测试和 `npm run test:fast`。
 2. **一项红的，原因不明**：`fullauto`“20 分钟不下命令”。种子 8 的玩家 20 分钟没开始研究，收入 2,632（没有补丁时 3,788）。先用约 8 个种子对比有无补丁时的收入和研究，再决定改什么，不要直接改测试。
 3. `forcePlanInput.ts` 还用旧的首都距离（约 551、578、607 行和 300 m 的防守纵深），要加 `homeGrowM(world, f)`；检查 `pincer.ts` 是否也要。`production.ts` 的 500 m 围城半径现在只比首都边缘多约 70 m，要定。
 4. 装入、提交，再跑 2 方图 3、7、9 和 4 方图 7、11 的长局。

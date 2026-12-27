@@ -1,7 +1,7 @@
 # Supply design: resources, supply network, the arms and the AI (5.2 and after)
 
 Status: settled (owner, 2026-12-23: Plan B, defaults as in section 6; numbers to be tuned in the lab).
-Built in stage D of 6.0 (section 5 says what is built; fuel and throughput, section 2.7, are not). Stage A's traffic table is read by step 2.
+Built in stage D of 6.0 (section 5 says what is built). "Step 1" below is the network, the supply states and paid supply: built. "Step 2" is fuel and throughput (section 2.7): not built. Stage A's traffic table is read by step 2.
 
 Written against commit 194baea (movement goals, on top of release 5.1.0 at 5db401f). Other 5.2 work was
 uncommitted in the tree while this was written (command tasks, trench levels, battle lab), so citations

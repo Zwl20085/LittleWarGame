@@ -32,7 +32,7 @@ pact*.ts                                  三、四方对战的结盟
 见 [CLAUDE.md](../../CLAUDE.md)。这里只补充两点：
 
 - 指挥改动的相关测试：`forcePlan60 forcePlanInput60 groupExec60 planExec60 layers60 campaign* command6* effort* pincer60 raidInput60 enteredGround60`；地图改动：`capitalRoads60 mapPlaces60 railRoadBridges countryside structures`。挑改到的那几个跑。
-- 改了进攻何时开始、何时结束的规则时，跑三局短局看有没有连发（`tools/burst/`）：同一方 60 秒内开始的进攻不超过 5 次，同一次进攻不重复超过 3 次。
+- 改了进攻何时开始、何时结束的规则时，跑短局看有没有连发（`docs/LABS.md` 的 Battle pack 一节：`--pack short` 加 `check.mjs`；`tools/burst/` 的脚本写死了旧容器路径，不要直接用）：同一方 60 秒内开始的进攻不超过 5 次，同一次进攻不重复超过 3 次。
 
 **所有者的电脑可以帮忙跑长任务**：Windows，Node 24，8 核 16 线程，64 GB。给他一个 zip，里面有双击就能运行的 `run.bat`，结果是一个 `.json.gz` 发回来。时间数字只看大差别。做法见 `docs/LABS.md` 的 Battle pack 一节。
 

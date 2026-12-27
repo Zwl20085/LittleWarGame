@@ -689,7 +689,7 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 6. **No lab may need a long run.** All labs are to be refactored to short scenarios; a long run exists
    only as the last check before a release.
 
-7. **Compatibility review** (simplified 2026-12-27). The one independent review of a pull request also checks the new work against the
+7. **Compatibility review** (shortened 2026-12-27 after the owner found the process too heavy; the wording is Claude's). The one independent review of a pull request also checks the new work against the
    older layers: ownership of units, one estimate of each thing, documents against code. One more read-only review of the
    whole comes before a release. There is no separate review per stage or per commit.
 

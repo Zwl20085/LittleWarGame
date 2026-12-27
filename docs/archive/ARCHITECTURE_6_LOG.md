@@ -2,6 +2,10 @@
 
 > 历史记录。现行结构见 [../ARCHITECTURE_6.md](../ARCHITECTURE_6.md)，节号沿用原文。
 
+数据来自 `scripts/lab/trace/goaltrace.ts`（`node scripts/lab/trace/goals.mjs --from 200 --until 320`）：整局战争，
+4 方，下表为种子 7，记录每个单位每一次超过 60 米的目标变化、变化前后的归属，以及提出要求的函数。数据
+包含一部分正常变化（长途行军先去集合点再去岗位、绕行、溃退）。
+
 ## 1. 事实
 
 | 量 | 数值 |

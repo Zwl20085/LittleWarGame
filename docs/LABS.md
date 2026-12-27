@@ -408,7 +408,7 @@ writes one file, `littlewar-result-<build>.json.gz`, anew after every war; start
 first war of the long pack runs alone: its tick times measure that computer. `node scripts/battlepack/check.mjs FILE` says what to look at first and fails on
 faults; `read.mjs FILE OUTDIR` writes each war out in full.
 
-BEFORE A COMMIT THAT TOUCHES THE COMMAND: `npm run battlepack -- /tmp/b.mjs && node /tmp/b.mjs --pack short`, then `check.mjs` on the file. It fails when a
+AFTER A CHANGE TO WHEN AN ATTACK BEGINS OR ENDS (not for other commits): `npm run battlepack -- /tmp/b.mjs && node /tmp/b.mjs --pack short`, then `check.mjs` on the file. It fails when a
 side begins more than 5 attacks within 60 s, or the same one more than 3 times, or the same one again at once when it has ended.
 
 Kept per war (`war.ts`): a row a side every 15 s (population, money, army against plan, reasons of the production, tasks and states of the battle

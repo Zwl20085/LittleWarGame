@@ -829,6 +829,8 @@ Artillery also needs to know which crossings our own plans use (5.5, bridges not
 
 ## 9. Decisions
 
+"Step n" in this document is a step of the finished plan, [archive/STAGE_E_PLAN.md](./archive/STAGE_E_PLAN.md).
+
 ### 9.4 Owner questions
 
 If no answer comes, the default is built.
