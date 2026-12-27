@@ -11,6 +11,7 @@ import { arcOf, fordIntervals, RIVER, widthAtS } from './riverProfile';
 import { TOWN_STREET_M, townBlockM } from './roadShape';
 import { Rng } from './rng';
 import { clamp, type V2 } from './vec';
+import { stampWonder } from './wonder';
 
 export const enum Ground {
   Open = 0,
@@ -141,6 +142,7 @@ export class Terrain {
         }
       }
     }
+    for (const f of this.def.features ?? []) stampWonder(f, H, this.bnx, this.bnz, c);
     this.sealCourtyards();
   }
 
