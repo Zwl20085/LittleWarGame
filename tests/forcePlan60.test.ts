@@ -1,3 +1,4 @@
+import type { V2 } from '../src/sim/vec';
 import { describe, expect, it } from 'vitest';
 import type { BattleGroup, GroupKind, GroupState, GroupTask } from '../src/sim/groups/contracts';
 import { FORCE, newPlanMemory, planForce, type OpOption, type PlanInput, type PlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
@@ -764,7 +765,7 @@ describe('the force plan: the entry and its shoulders', () => {
       groups.push(grp(60, -100, 1000, { kind: 'armour' }));
       const st = [0, 1, 2, 3, 4, 5].map((i) => stretch(i));
       const m = newPlanMemory();
-      const look = (now: number) => step(input(groups, st, [single(1, 2, 3 * W)], { frontage: () => 200, now, ...(size ? { onLand: (p: V2) => ({ x: Math.max(0, Math.min(size.x, p.x)), z: Math.max(0, Math.min(size.z, p.z)) }) } : {}) }), m);
+      const look = (now: number) => step(input(groups, st, [single(1, 2, 3 * W)], { frontage: () => 200, now, ...(size ? { onLand: (p: V2) => ({ x: Math.max(0, Math.min(size.x, p.x)), z: Math.max(0, Math.min(size.z, p.z)) }), roomM: (p: V2, ux: number, uz: number) => Math.max(0, Math.min(...([[p.x, ux, size.x], [p.z, uz, size.z]] as const).map(([q, u, max]) => (Math.abs(u) > 1e-9 ? ((u > 0 ? max : 0) - q) / u : Infinity)))) } : {}) }), m);
       const a = look(0);
       const firsts = a.main!.first[0];
       expect(firsts.length).toBeGreaterThanOrEqual(3);
