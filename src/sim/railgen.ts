@@ -64,6 +64,8 @@ const MAX_GRADE_DEG = 16;
 /** Capital radius used for its station offset (m, the capital town disc is 190 m). */
 const CAPITAL_R = 190;
 
+/** A station keeps this far off the water (m): on the bank a line would have to turn on its own bridge. */
+const STATION_DRY_M = 40;
 /** The station of a capital keeps this far off its avenues (m); it slides round the town by this step to do so (rad). */
 const STATION_ROAD_M = 28;
 const STATION_SLIDE = (5 * Math.PI) / 180;
@@ -150,17 +152,19 @@ function stationPlacer(inp: RailGenInput): { stations: RailStationDef[]; station
     const c = posOf(inp, key);
     const d = dist(c, toward) || 1;
     const off = Math.min(radiusOf(inp, key) * 0.85, d * 0.3);
-    let pos = { x: c.x + ((toward.x - c.x) / d) * off, z: c.z + ((toward.z - c.z) / d) * off };
-    // 6.0 a capital's station stands between its avenues (capitalRoads.ts), not on one: the nearest such bearing.
-    if (key < 0) {
-      const a0 = Math.atan2(toward.z - c.z, toward.x - c.x);
-      // (the avenues: segments inside the town that change their distance from its middle; a ring's do not)
-      const avenues = (inp.roads ?? []).flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as const))
-        .filter(([p, q]) => dist(p, c) < CAPITAL_R && dist(q, c) < CAPITAL_R && Math.abs(dist(p, c) - dist(q, c)) > 0.5 * dist(p, q));
-      const at = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => ({ x: c.x + Math.cos(a0 + k * STATION_SLIDE) * off, z: c.z + Math.sin(a0 + k * STATION_SLIDE) * off }))
-        .find((p) => avenues.every(([a, b]) => segDist(p, a, b) >= STATION_ROAD_M));
-      if (at) pos = at;
-    }
+    const a0 = Math.atan2(toward.z - c.z, toward.x - c.x);
+    // 6.0 a capital's station stands between its avenues (capitalRoads.ts), not on one.
+    // (the avenues: segments inside the town that change their distance from its middle; a ring's do not)
+    const avenues = key >= 0 ? [] : (inp.roads ?? []).flatMap((l) => l.slice(1).map((q, i) => [l[i], q] as const))
+      .filter(([p, q]) => dist(p, c) < CAPITAL_R && dist(q, c) < CAPITAL_R && Math.abs(dist(p, c) - dist(q, c)) > 0.5 * dist(p, q));
+    const clear = (p: V2): boolean => avenues.every(([a, b]) => segDist(p, a, b) >= STATION_ROAD_M);
+    const dry = (p: V2): boolean => inp.nearRiver(p) >= STATION_DRY_M;
+    // The nearest such bearing to the one toward its first line.
+    const round = (r: number): V2[] => [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((k) => ({ x: c.x + Math.cos(a0 + k * STATION_SLIDE) * r, z: c.z + Math.sin(a0 + k * STATION_SLIDE) * r }));
+    const edge = round(off);
+    // (a town whose whole side lies on a river has its station farther in, at the driest place there is)
+    const places = (key < 0 ? edge : [...edge, ...round(off * 0.7), ...round(off * 0.45)]).filter(clear);
+    const pos = places.find(dry) ?? places.reduce<V2 | null>((a, p) => (a && inp.nearRiver(a) >= inp.nearRiver(p) ? a : p), null) ?? edge[0];
     const id = stations.length;
     stations.push({ pos, placeIdx: key });
     stationOf.set(key, id);

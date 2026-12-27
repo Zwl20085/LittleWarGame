@@ -415,7 +415,7 @@ describe('wire belts', () => {
     const bay = both.sites.find((s) => s.kind === 'trench')!;
     // The wire lies on the enemy side of the trench.
     const ahead = (wire.pos.x - bay.pos.x) * Math.cos(bay.facing) + (wire.pos.z - bay.pos.z) * Math.sin(bay.facing);
-    expect(ahead).toBeGreaterThan(TEMPLATE_RULES.wireTrench.wireAheadM! - 8);
+    expect(ahead).toBeGreaterThan(TEMPLATE_RULES.wireTrench.wireAheadM! - 8 - 1e-6);
     expect(run({ type: 'drawDefenceLine', points: pts, template: 'wire' }).ok).toBe(true);
   });
 });

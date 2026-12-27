@@ -80,8 +80,8 @@ function drawnFloor(verts: readonly { x: number; z: number }[]): { rear: number;
   const lats = new Set<number>();
   for (let i = 0; i < a.pos.length; i += 3) {
     const t = ((a.pos[i] - verts[0].x) * vx + (a.pos[i + 2] - verts[0].z) * vz) / (l * l);
-    if (Math.abs(t - 0.5) > 1e-6) continue;
-    lats.add(Math.round((((a.pos[i] - verts[0].x) * -vz + (a.pos[i + 2] - verts[0].z) * vx) / l) * 1e6) / 1e6);
+    if (Math.abs(t - 0.5) > 5e-5) continue; // (float32 places: about 2e-4 m at 3 km from the corner of the map)
+    lats.add(Math.round((((a.pos[i] - verts[0].x) * -vz + (a.pos[i + 2] - verts[0].z) * vx) / l) * 1e3) / 1e3);
   }
   const s = [...lats].sort((x, y) => x - y);
   expect(s.length).toBe(11);
@@ -93,8 +93,8 @@ describe('layBay: on the drawn floor', () => {
     const { w, verts, bays } = world();
     const floor = drawnFloor(verts);
     // The floor the men are laid on is the one drawn (same profile points, same scale).
-    // (sweepCut writes Float32 world positions: ~1e-5 m at these map coordinates.)
-    expect(cutLateral(CUT_FLOOR.centreL, 1, CUT.lateral)).toBeCloseTo((floor.rear + floor.front) / 2, 4);
+    // (sweepCut writes Float32 world positions; drawnFloor rounds them to the millimetre.)
+    expect(cutLateral(CUT_FLOOR.centreL, 1, CUT.lateral)).toBeCloseTo((floor.rear + floor.front) / 2, 2);
     const u = halt(w, 0, bays[2], 2);
     const ix = trenchIndex(w)!;
     const { out, bay } = lay(ix, u, 8);

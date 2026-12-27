@@ -17,6 +17,7 @@ import { moveTo, updateMovement } from '../src/sim/movement';
 import { longRouteNav, setMovePosture, isMarching } from '../src/sim/march';
 import type { Unit } from '../src/sim/types';
 import { angleDiff, DEG, dist, type V2 } from '../src/sim/vec';
+import { straightBridge } from './fixtures/decks';
 
 /**
  * 5.1 movement round: tanks march on roads, units stand dispersed (per-kind spacing table, echelons
@@ -205,13 +206,8 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
   });
 
   it('a column ordered across a bridge queues on the approach and everyone crosses', () => {
-    const t = world.terrain;
-    // A deck whose road runs straight on over both banks (6.0: the first deck of the list was one on the map before the four ring roads;
-    // where the road comes on at an angle the tanks cut the corner to 1 - 10 m, at 9 of 32 decks of four maps then, 13 of 49 now).
-    const anchor = { x: 1398, z: 2630 };
-    const br = t.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
-    expect(dist(br, anchor)).toBeLessThan(20);
-    for (const s of [-160, 160]) expect(world.nav(true, 18).passable({ x: br.x + Math.cos(br.angle) * s, z: br.z + Math.sin(br.angle) * s })).toBe(true);
+    // (where the road comes on at an angle the tanks cut the corner to 1 - 10 m)
+    const br = straightBridge(world, { apartM: 100, capM: 450 });
     // An empty crossing: since the 5.1 opening deployment (opening.ts) faction 3's starting army stands
     // on this bridge's approach (1651, 740), and the tanks had to weave through sixty squads.
     for (const o of world.aliveUnits) if (dist(o.pos, br) < 400) o.hp = 0;
@@ -282,7 +278,6 @@ describe('5.1 posts chosen one unit at a time (seed 7 map): roll-out', () => {
   const world = match.world;
 
   it('spreadPoint: a roll-out point clear of the squads standing at the exit, on the same ground', () => {
-    // (a side whose exit point is no house: side 1's is, as side 0's was before the four ring roads)
     const exit = world.cityOf(0).exit;
     expect(world.terrain.buildingH(exit.x, exit.z)).toBe(0);
     const nav = world.nav(false, 35);
@@ -448,10 +443,7 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    // (a 62 m deck, its road straight over both banks)
-    const anchor = { x: 1398, z: 2630 };
-    const br = world.terrain.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
-    expect(dist(br, anchor)).toBeLessThan(20);
+    const br = straightBridge(world, { apartM: 100, capM: 450 });
     const { units, slots } = group(br, br.angle, 350, 400);
     const r = march(units, slots, br, br.length / 2 + 4);
     process.stdout.write(`MARCH bridge closest on deck ${r.closest.toFixed(1)} m, NN median ${quantile(r.nn, 0.5).toFixed(1)} p10 ${quantile(r.nn, 0.1).toFixed(1)}, last arrival ${Math.max(...r.arrive).toFixed(1)} s\n`);

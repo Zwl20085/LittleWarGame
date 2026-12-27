@@ -10,16 +10,11 @@ import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
+import { openFord } from './fixtures/decks';
 
 /** 5.1 fords as crossings of the storm gate (fordDecks.ts). */
 const data = loadGameData();
 const match = (): World => createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
-/**
- * A ford 616 m from the nearest capital. The gate thins a bank that is crowded: of eight fords of this map it does at four (17 to 11 at this one);
- * at the others the squads spread over the neighbouring fords, or wade beside them.
- */
-const FORD = { x: 2044, z: 2569 };
-
 describe('a ford as a deck', () => {
   it('lies on the river line, its axis across it, reaching past both banks', () => {
     const d = fordDeck({ points: [{ x: 0, z: 0 }, { x: 100, z: 0 }], width: 24 }, { x: 40, z: 6 });
@@ -68,15 +63,17 @@ interface Run { crowd: number; last: number; across: number; staged: number; for
 function run(on: boolean, storm: boolean): Run {
   FORD_DECKS_AB.on = true;
   const w = match();
-  const b = fordDecks(w).reduce((p, q) => (dist(q, FORD) < dist(p, FORD) ? q : p));
+  // (open banks, no bridge near: over one the squads would go in file, storm or not)
+  const b = openFord(w, 300, 550);
   FORD_DECKS_AB.on = on;
   for (const o of w.aliveUnits) if (dist(o.pos, b) < 800) o.hp = 0;
   w.removeDead();
   const nav = w.nav(false, 35);
   const ca = Math.cos(b.angle);
   const sa = Math.sin(b.angle);
-  // From the north bank (the side of (2747, 2528)) to the capital's side.
-  const from = (2747 - b.x) * ca + (2528 - b.z) * sa >= 0 ? 1 : -1;
+  // From the far bank to the side of the nearest capital.
+  const hq = w.factions.map((f) => w.hqPos(f.id)).reduce((p, q) => (dist(q, b) < dist(p, b) ? q : p));
+  const from = (hq.x - b.x) * ca + (hq.z - b.z) * sa >= 0 ? -1 : 1;
   const g = FORMATION.infantry.minGapM * 0.6;
   // 6.0 map: the block's far corner falls in a village; a place there is taken on ground joined to the ford's bank (not a walled yard).
   const bank = { x: b.x + ca * from * (b.length / 2 + 20), z: b.z + sa * from * (b.length / 2 + 20) };
