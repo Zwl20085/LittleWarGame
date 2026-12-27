@@ -144,7 +144,7 @@ function carryOut(c: Ctx, act: Act6): void {
   u.fireMove = c.crossing || (p.by === 'fight.assault' && c.order.target !== null && dist(u.pos, c.order.target.pos) <= ASSAULT.startM);
   if (c.target || c.sn.underFire) mindOf(u).lastContact = world.time; // (closeAssault.closeDefence)
   if (c.hit && u.def.kind !== 'vehicle') u.groundUntil = world.time + TACTICS.groundHoldS;
-  if (!p.to && u.setup === 'set' && u.targetId === null && u.def.kind === 'crew') u.turret = c.facing;
+  if (!p.to && u.setup === 'set' && u.targetId === null && !u.fireOrder && u.def.kind === 'crew') u.turret = c.facing;
   if (isTank(u) && !p.to) faceThreat(u, c.target, c.sn);
 }
 

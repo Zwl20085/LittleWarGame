@@ -18,11 +18,11 @@ function faction(over: Partial<Faction> = {}): Faction {
 }
 
 describe('data loading (AGENT_HANDOFF §2)', () => {
-  it('loads all 18 units (incl. the anti-aircraft gun, the front commander, the train and three ships) and 20 weapons (incl. the naval guns) with valid references', () => {
-    expect(data.units.size).toBe(18);
+  it('loads all 19 units (incl. the anti-aircraft gun, the rocket launcher, the front commander, the train and three ships) and 21 weapons (incl. the naval guns) with valid references', () => {
+    expect(data.units.size).toBe(19);
     expect(data.units.get('train')?.producible).toBe(false);
     expect(data.units.get('infantry')?.producible).toBe(true);
-    expect(data.weapons.size).toBe(20);
+    expect(data.weapons.size).toBe(21);
   });
   it('reports the offending field when a value is missing', () => {
     const units = 'id,label_zh,kind,facility,cost_p,cost_m,population,supply_demand,build_seconds,unlock_seconds,max_hp,member_count,speed_mps,vision_m,primary_weapon,secondary_weapon,armor_front,armor_side,armor_rear,max_slope_deg,hull_turn_degps,turret_turn_degps,setup_seconds,pack_seconds,role\nx,X,infantry,barracks,,1,1,1,1,0,10,1,1,1,,,0,0,0,1,1,0,0,0,combat';

@@ -177,6 +177,7 @@ export class DrawnInk {
         h = mix(mix(mix(h, t.id * 16 + t.state.length + 3), t.axis.length), Math.round(t.axis[0].x + t.axis[t.axis.length - 1].z));
       }
       if (f.id === playerId && !spectator) for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) h = mix(mix(h, m.id * 8 + m.state.length + 5), Math.round(m.shape.a.x + m.shape.b.z));
+      if (f.id === playerId && !spectator && f.salvo) h = mix(mix(h, f.salvo.fired * 64 + f.salvo.shots.length), f.salvo.asks.reduce((n, a) => n + a.id, 7));
     }
     if (h === this.sig) return;
     this.sig = h;
@@ -190,6 +191,9 @@ export class DrawnInk {
       for (const a of attackAxes(f)) drawAxis(b, a.points, AXIS_COLOR[a.state] ?? AXIS_COLOR.active, fc, 1, mine && this.selected?.kind === 'arrow' && this.selected.id === a.id, a.state === 'forming' || a.state === 'failed');
       if (!mine) continue;
       for (const m of f.command.fire?.missions ?? []) if (missionLive(m)) drawBarrage(b, m.shape, m.kind === 'player' ? BARRAGE_COLOR : LINE_COLOR.building, this.selected?.kind === 'barrage' && this.selected.id === m.id, m.state === 'waiting');
+      // (rocket salvos: solid while they fall, dashed while the order waits for a battery)
+      for (const s of f.salvo?.shots ?? []) drawBarrage(b, { a: s.at, b: s.at, halfW: s.spread }, s.byPlayer ? BARRAGE_COLOR : LINE_COLOR.building, false, false);
+      for (const a of f.salvo?.asks ?? []) drawBarrage(b, { a: a.at, b: a.at, halfW: a.spread }, BARRAGE_COLOR, false, true);
       for (const p of this.pending) {
         if (p.tool === 'barrage') { if (p.shape) drawBarrage(b, p.shape, BARRAGE_COLOR, false, true); }
         else if (p.tool === 'line') drawLine(b, { points: p.points as V2[], side: p.side as 1 | -1, state: 'planned' }, 0.8, false);

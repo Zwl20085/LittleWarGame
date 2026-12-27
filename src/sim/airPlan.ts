@@ -3,6 +3,7 @@ import { aaOver, buyPlane, friendsNear, planesOf, sendPlane, type Plane } from '
 import { takesHull } from './naval/airSea';
 import { knownFoes } from './knownFoes';
 import { createDefenceBoard } from './defenceTable';
+import { isSalvo } from './indirectTable';
 import { spares } from './pactRules';
 import { freeM, freeP } from './purse';
 import { unitValue } from './strength';
@@ -64,13 +65,13 @@ export function hiddenPlace(world: World, f: Faction): V2 | null {
     c.z += k.z * k.v;
     cells.set(key, c);
   }
-  const guns = world.unitsOf(f.id).filter((u) => u.hp > 0 && u.def.id === 'howitzer');
+  const guns = world.unitsOf(f.id).filter((u) => u.hp > 0 && (u.def.id === 'howitzer' || isSalvo(u)));
   let best: V2 | null = null;
   let bv = P.hiddenMin as number;
   for (const c of cells.values()) {
     if (c.v < P.hiddenMin) continue;
     const at = { x: c.x / c.v, z: c.z / c.v };
-    const v = c.v * (guns.some((g) => dist(g.pos, at) <= P.gunReachM) ? P.gunsMul : 1) * Math.pow(P.aaMul, aaOver(world, f.id, at));
+    const v = c.v * (guns.some((g) => dist(g.pos, at) <= (isSalvo(g) ? g.primary!.range : P.gunReachM)) ? P.gunsMul : 1) * Math.pow(P.aaMul, aaOver(world, f.id, at));
     if (v > bv) { bv = v; best = at; }
   }
   return best;

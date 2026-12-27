@@ -1,0 +1,64 @@
+{
+ "kind": "tank",
+ "id": "aa_gun",
+ "units": [
+  "aa_gun"
+ ],
+ "glb": "aa_gun.glb",
+ "albedo": "aa_gun.webp",
+ "normal": "aa_gun_n.webp",
+ "orm": "aa_gun_orm.webp",
+ "track": "track.png",
+ "lods": [
+  "lod0",
+  "lod1",
+  "lod2"
+ ],
+ "lodPpm": [
+  7.0,
+  2.2
+ ],
+ "rig": {
+  "turretPivot": [
+   0.0,
+   0.0
+  ],
+  "gunPivot": [
+   0.05,
+   1.2
+  ],
+  "link": 0.16,
+  "trackDir": 1,
+  "bobY": 0.6,
+  "recoil": 0.18,
+  "muzzle": [
+   0.05,
+   1.2,
+   0.62,
+   3.05
+  ]
+ },
+ "wreck": {
+  "glb": "aa_gun_wreck.glb",
+  "albedo": "aa_gun_wreck.webp",
+  "normal": "aa_gun_wreck_n.webp",
+  "orm": "aa_gun_wreck_orm.webp",
+  "lods": [
+   "lod0",
+   "lod1",
+   "lod2"
+  ]
+ },
+ "triangles": {
+  "aa_gun": [
+   2584,
+   775,
+   258
+  ],
+  "aa_gun_wreck": [
+   2434,
+   730,
+   243
+  ]
+ }
+}

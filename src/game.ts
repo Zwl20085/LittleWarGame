@@ -6,6 +6,7 @@ import { fogVeilOn } from './render/fogVeil';
 import { CommandBus, type CommandFail } from './sim/commands';
 import { createMatch, openMatch, step, type Match } from './sim/sim';
 import { barrageForecast } from './sim/fireMission';
+import { salvoForecast } from './sim/groups/salvoPlan';
 import { runToTick } from './sim/fastForward';
 import { SimHost } from './simhost';
 import type { MatchConfig } from './sim/types';
@@ -105,9 +106,9 @@ export class Game {
           if (still) self.bus.flush(self.match);
         }
       },
-      barrageForecast(shape, done) {
-        if (self.host) self.host.forecast(config.playerSlot, shape, done);
-        else done(barrageForecast(self.match.world, self.match.world.factions[config.playerSlot], shape));
+      barrageForecast(shape, salvo, done) {
+        if (self.host) self.host.forecast(config.playerSlot, shape, salvo, done);
+        else done((salvo ? salvoForecast : barrageForecast)(self.match.world, self.match.world.factions[config.playerSlot], shape));
       },
       toast(text, sev) { self.hud?.toast(text, sev); },
     };

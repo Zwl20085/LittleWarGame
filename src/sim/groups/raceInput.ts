@@ -3,7 +3,7 @@ import type { KnownFoe } from '../knownFoes';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
 import type { World } from '../world';
-import { kindOf } from './battleGroups';
+import { isArtillery } from '../indirectTable';
 import type { Area, BattleGroup } from './contracts';
 import { raceAlarm, raceGap, raceHeir, runsFor, type Arrival, type Race, type RaceBody, type RaceSight } from './stretchRace';
 
@@ -66,7 +66,7 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
   const now: RaceSight[][] = x.ids.map(() => []);
   const paceBy = new Map<Unit['def'], number>(); // (one reckoning per unit type)
   for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(side, u.owner) || kindOf(u) === 'artillery' || u.fixed) continue; // (a commander is no fighting strength: strength.unitValue)
+    if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(side, u.owner) || isArtillery(u) || u.fixed) continue; // (a commander is no fighting strength: strength.unitValue)
     const before = at.get(ran.get(u.id) ?? NaN);
     const worth = fullValue(u.def);
     const wide = u.primary.range;
