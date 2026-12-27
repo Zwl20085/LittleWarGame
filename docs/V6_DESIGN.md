@@ -689,12 +689,11 @@ A to E could be released as 6.0 and F to H as 6.1 and 6.2, or all held for one r
 6. **No lab may need a long run.** All labs are to be refactored to short scenarios; a long run exists
    only as the last check before a release.
 
-7. **Compatibility review at every stage.** Before a stage is committed as done, and after any large
-   merge, a read-only review checks the new work against the older layers (ownership of units, intent
-   down / status up, one estimate of each thing, documents against code) and updates `COMBAT_MOVEMENT.md`.
-   Its blocking findings are fixed before the next stage starts.
+7. **Compatibility review** (simplified 2026-12-27). The one independent review of a pull request also checks the new work against the
+   older layers: ownership of units, one estimate of each thing, documents against code. One more read-only review of the
+   whole comes before a release. There is no separate review per stage or per commit.
 
-   Exception (owner, 2026-12-24): wars that are compared with each other get enough time for problems
+   Wars (owner, 2026-12-24): wars that are compared with each other get enough time for problems
    to show. `npm run quickwar -- war` (30 minutes as shipped, one seed) is run in the background from a
    frozen copy, once before and once after a round of balance changes, not per change.
 

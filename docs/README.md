@@ -1,52 +1,26 @@
 # LittleWarGame docs index / 文档入口
 
-The game is implemented and released (5.1.0). 5.2 and stages A to E of 6.0 are built and not released, with the command
-structure of battle groups (the structure of fronts was removed on 2026-12-25); 6.1 and 6.2 are planned. This page says
-which document to trust for what.
+**规则只有一页：[../CLAUDE.md](../CLAUDE.md)。** The rules for working on this project are in `CLAUDE.md` only. The pages here describe the
+design; look up the section you need, there is no reading list. Work in progress: [handover/WORK_PACKAGES.md](./handover/WORK_PACKAGES.md).
 
-**Work in progress is handed over in [handover/README.md](./handover/README.md) (2026-12-26): state, rules and work packages.**
+When sources disagree: the owner's latest word, then data (`docs/data/`) and code, then these pages. Correct the page
+you found wrong; do not check the others.
 
-## Which source wins
-
-When two sources disagree, the higher one is right and the lower one is to be corrected:
-
-1. **Data and code**: `docs/data/units.csv`, `docs/data/weapons.csv`, `docs/data/rules.json` (the game
-   loads these files) and `src/`.
-2. **[ARCHITECTURE_6.md](./ARCHITECTURE_6.md)** and **[CUTOVER_6.md](./CUTOVER_6.md)**: who commands what in 6.0 (battle groups,
-   the force plan, unit actions), and what became of the structure of fronts.
-3. **[V6_DESIGN.md](./V6_DESIGN.md)**: the 6.0 to 6.2 design and the owner's decisions (section 8). Its chapter 3 is replaced by 2.
-4. **[COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md)** and **[SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md)**: the axioms of
-   combat and movement, and supply Plan B (stage D of 6.0).
-5. Everything else below. Older documents keep their record of why a rule exists, but their numbers
-   and "current state" lines are not maintained.
-
-The latest decision of the owner outranks all documents; write it into the document it changes.
-
-## Current design
-
-| Document | Use |
+| You work on | Look in |
 |---|---|
-| [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) (Chinese) | The new command structure of 6.0: why, the contract between its layers, decisions, measurements |
-| [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) | Record of the change from fronts to battle groups: what was removed, what was kept and where it lives, what is still missing |
-| [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) | Stage E: grenades, rockets, towed guns, fire missions, observation; specification with notes as built |
-| [V6_DESIGN.md](./V6_DESIGN.md) | 6.0 to 6.2: the front line as the central object, drawn orders, traffic, rivers, engineers, heavy weapons, artillery tiers, air, sea; stages A to H and the decisions |
-| [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) | The axioms of combat and movement that hold in 5.2 and 6.0 |
-| [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) | Supply Plan B: resources, links and depots, the three supply states, the arms balance pass |
-| [LABS.md](./LABS.md) | How to check numbers and behaviour: short scenarios only; the one long run before a release |
-
-## Reference (as built)
-
-| Document | Use | State |
-|---|---|---|
-| [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json) | The numbers the game loads | authoritative |
-| [DOCTRINES.md](./DOCTRINES.md) | The four AI doctrines and their levers | as built (3.0) |
-| [UPGRADES.md](./UPGRADES.md) | Unit upgrades | as built (3.0) |
-| [UPDATER.md](./UPDATER.md) | Signed hot updater of the desktop app | as built |
-| [MUSIC.md](./MUSIC.md) | Adaptive score; since 5.1 recorded pieces play first | as built |
-| [PERFORMANCE.md](./PERFORMANCE.md) | Tick and frame budgets, perf tools, optimisation rounds | a log; the newest round is current |
-| [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese) | Original product design. §2.1.1 lists the decisions that override the older text | partly historical |
-| [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese) | Formulas for economy, combat, morale, supply, ballistics | formulas valid except §6 (supply: replaced by SUPPLY_DESIGN); number tables historical, see the data files and `src/sim/protection.ts` |
-| [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) | Visual and UI direction from before 1.0 | direction valid; the 5.0 renderer replaced the details |
+| Numbers of units, weapons, rules | [data/units.csv](./data/units.csv), [data/weapons.csv](./data/weapons.csv), [data/rules.json](./data/rules.json): what the game loads |
+| Command: battle groups, force plan, raiders | [ARCHITECTURE_6.md](./ARCHITECTURE_6.md) section 3, 6.12 (Chinese) |
+| What became of the old fronts; player's orders old and new | [CUTOVER_6.md](./CUTOVER_6.md) (Chinese) |
+| How a unit fights and moves | [COMBAT_MOVEMENT.md](./COMBAT_MOVEMENT.md) |
+| Supply | [SUPPLY_DESIGN.md](./SUPPLY_DESIGN.md) |
+| Grenades, rockets, towed guns, fire missions, observation | [STAGE_E_SPEC.md](./STAGE_E_SPEC.md) |
+| Scope of 6.0 to 6.2, the owner's decisions, pacts, visual round | [V6_DESIGN.md](./V6_DESIGN.md) sections 7, 8, 10, 11 (its chapter 3 is replaced by ARCHITECTURE_6) |
+| Formulas; the last balance round | [BALANCE_SPEC.md](./BALANCE_SPEC.md) (Chinese); its number tables and section 6 are out of date, 11.4 is the plan |
+| Game rules as a player sees them | [GAME_DESIGN.md](./GAME_DESIGN.md) (Chinese); 2.1.1 wins over its older text |
+| Doctrines, upgrades, music | [DOCTRINES.md](./DOCTRINES.md), [UPGRADES.md](./UPGRADES.md), [MUSIC.md](./MUSIC.md) |
+| Look and UI direction | [VISUAL_UX.md](./VISUAL_UX.md) (Chinese) |
+| Building a release, the updater | [UPDATER.md](./UPDATER.md) |
+| A performance or balance question | [PERFORMANCE.md](./PERFORMANCE.md), [LABS.md](./LABS.md) |
 
 ## Historical
 
@@ -68,6 +42,9 @@ Results and plans of finished rounds. Do not take current numbers, commands or t
 | [archive/wp-status/](./archive/wp-status/) | Status notes of the 3.0 work packages |
 | [archive/VISUAL_OVERHAUL_ROADMAP.md](./archive/VISUAL_OVERHAUL_ROADMAP.md) | Plan and results of the 5.0 visual overhaul |
 | [archive/VISUAL_OVERHAUL_STATUS.md](./archive/VISUAL_OVERHAUL_STATUS.md) | Snapshot of 2026-12-10: 5.0 visual status and known issues |
+| [archive/PERFORMANCE_LOG.md](./archive/PERFORMANCE_LOG.md) | Performance rounds 1.0 to 5.0 |
+| [archive/LAB_RESULTS_6.md](./archive/LAB_RESULTS_6.md) | Finished lab experiments of 6.0 |
+| [archive/ARCHITECTURE_6_LOG.md](./archive/ARCHITECTURE_6_LOG.md) (Chinese) | Analysis, steps and measurements behind the command structure of 6.0 |
 
 Source comments, tests and the comments in `data/rules.json` still cite `V22_SPEC §n`, `V30_SPEC §n`,
 `AGENT_HANDOFF §n` and `docs/BALANCE_LAB.md`, `docs/STRATEGY_LAB.md`, `docs/CHALLENGE_LAB.md`; those files are

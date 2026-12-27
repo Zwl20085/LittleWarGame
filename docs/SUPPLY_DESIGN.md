@@ -1,7 +1,7 @@
 # Supply design: resources, supply network, the arms and the AI (5.2 and after)
 
 Status: settled (owner, 2026-12-23: Plan B, defaults as in section 6; numbers to be tuned in the lab).
-Implementation starts at stage D of `V6_DESIGN.md` section 7; stage A's traffic table is read by step 2.
+Built in stage D of 6.0 (section 5 says what is built; fuel and throughput, section 2.7, are not). Stage A's traffic table is read by step 2.
 
 Written against commit 194baea (movement goals, on top of release 5.1.0 at 5db401f). Other 5.2 work was
 uncommitted in the tree while this was written (command tasks, trench levels, battle lab), so citations
@@ -578,7 +578,7 @@ is the operations layer's and was being rewritten. The halt itself is covered by
 (intake, truck loading, the mission's `railhead`), and forward dumps are laid by the trucks. Nothing was added.
 
 **Section 4.** Done earlier: `rebuildSupply` deleted. Not done, with reasons: building and zone cost scaling
-(it changes every payback time: it needs the ledger check of section 7 step 0 and belongs to the balance pass);
+(it changes every payback time: it needs a ledger check of income and payback over 30 minutes, and belongs to the balance pass);
 healing of buildings; the forecast's slot count; one "repair point" test; `supply_weight`; industry / manpower marks.
 
 **The eye.** `convoy.supplyFlowsOf`: the hand-overs of the last second (from, unit, SP, owner; the 64 strongest), in
@@ -758,48 +758,6 @@ and are to be tuned in the numbers lab.
 | (c) Do shells compete with units for M? | Yes, at a low price (0.5 M per SP), flow limited by the network | free supply, limited only by the network |
 | (d) Rear places claimed automatically? | No: real squads take them (SECURE-REAR) | a place with no known enemy within 600 m and a road to own ground is claimed after 60-120 s without a squad. It saves units and paths, and takes away a thing to watch and fight over |
 | (e) Do broken squads in a closed pocket surrender? (new, 2026-12-23, **not settled**) | No, as (a): they rally in the pocket and are cut down when reached | a broken squad whose trace is cut and whose pocket's seal is above 0.8 surrenders: removed, counted as prisoners in the battle report. It makes closing a pocket pay at once; it changes (a) |
-
-## 7. Implementation plan
-
-New files: `supplyTable.ts` (all values and switches), `supplyNet.ts` (links, depots, throughput),
-`supplyState.ts` (unit and work states). Each step keeps the round's rule: with its switches off the state
-hash equals the build it started from.
-
-| Step | Content | Files by area | Size | Switch |
-|---|---|---|---|---|
-| 0 | section 4 fixes, node types | economy: `econ.ts`, `econZones.ts`, `sim.ts`, `supply.ts`, `behavior.ts`; data: `rules.json`, `types.ts`, `loader.ts` | S | `ECON_FIX_AB` |
-| 1 | network, states, delivery limits, priced supply, works magazines, overlay and marks | economy: `settlements.ts`, `convoy.ts`, `sim.ts`, new files; combat: `combat.ts` intervalMul; movement: `movement.ts` speed; works: `beltTable.ts`, `beltWorks.ts`; command: `compliance.ts`, `fronts.ts`, the HQ task list; UI: `ui/*`, `render` overlay; data: `units.csv`, `weapons.csv` | L | `SUPPLY_AB.{network, states, paid, works}` |
-| 1t | tuning in the battle lab and the quick war | data only; lab: `scripts/lab/scenarios`, a `supply` key on a scenario side | M | - |
-| 2 | fuel, throughput | economy: `supplyNet.ts`; movement: fuel burn and stop; command: reach in planning; UI: fuel gauge, link load | M | `FUEL_AB`, `SUPPLY_AB.throughput` |
-
-Order inside step 1: network, denial field, the two traces and states read-only (overlay only, no effects;
-`feedOf`, `traceAt`, `corridorOf`, `pocketsOf` of section 5.3) -> look at it on three seeds -> effects -> price
--> supply point per mission -> AI use (5.4, then 5.5: `reach`, `enemyFeed`, `enemyPocketIf`, `cutValue`).
-Unit tests for the trace: a corridor that narrows, a ring with one gap, a river with one bridge. The HQ task list is part 2 of the AI design; SUPPLY-PREPARE waits for it.
-
-**Snapshot.** Step 1: no new unit field (`supplyRatio` carries the state); links use `supplyNodes`
-(R `snapshot.ts`); magazines of works need no field beyond the crew unit's ammo. Step 2: one new unit field
-`fuel`, and a load value per link.
-
-**Cost to the sim** (A, to be measured): edges x samples every 2 s per faction, and one pocket test per unit,
-about 40,000 ground lookups per 2 s for 2,000 units. Stagger factions across ticks.
-
-| Step | What could go wrong | Light check |
-|---|---|---|
-| 0 | AI economy too slow with real building prices | a ledger script without units: income and payback over 30 min |
-| 1 | links flicker on the front grid; a whole front sits CUT; AI stalls in SUPPLY-PREPARE | unit tests of the state machine; three-seed map print of depots and states; cut one link and see it change; a 300 s smoke game |
-| 1t | tank assault stops paying | lab scenarios below |
-| 2 | dry tanks look like a pathfinding bug; wars stop ending | a mark on every dry tank; quick war |
-
-**Lab scenarios** (equal cost, P + M + 0.5 x SP used):
-1. tanks against infantry + AT in the open, attacker FULL, STRETCHED, CUT;
-2. rifle + howitzer against a trench line, howitzer FULL and STRETCHED;
-3. a level 3 belt FULL and CUT against the same assault;
-4. one minute of continuous fire for each works weapon, to prove the magazine rule.
-
-**Quick-war metrics** (short runs, no long campaigns): unit-time share FULL / STRETCHED / CUT (aim: CUT
-under 10 %, STRETCHED 15-30 %); supply spend as a share of M income (aim 8-20 %); intake over demand
-(aim 0.9-1.2); captures by 300 s; sides eliminated. Compare with the switches off on the same seeds.
 
 ## 8. The arms balance pass
 
