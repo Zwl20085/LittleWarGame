@@ -15,10 +15,10 @@ import type { World } from '../src/sim/world';
 const data = loadGameData();
 const match = (): World => createMatch(data, { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
 /**
- * 6.0: a ford 1055 m from the nearest capital on the map with the four ring roads (was (2920, 2750), where the next ford now is a wide one: 18 at the bank
- * without the gate, 17 with). The gate thins a bank that is crowded; of six fords of the map before it did at four, of six now at two (14 to 10 at this one).
+ * A ford 616 m from the nearest capital. The gate thins a bank that is crowded: of eight fords of this map it does at four (17 to 11 at this one);
+ * at the others the squads spread over the neighbouring fords, or wade beside them.
  */
-const FORD = { x: 1672, z: 1576 };
+const FORD = { x: 2044, z: 2569 };
 
 describe('a ford as a deck', () => {
   it('lies on the river line, its axis across it, reaching past both banks', () => {
@@ -121,7 +121,7 @@ describe('60 squads at one ford', () => {
       expect(on.ford).toBe(true);
       expect(on.across).toBe(60);
       // 6.0: a ford is a stretch of river cut into decks 80 m apart (fordDecks.stretchDecks), not one 35 m point: the bank
-      // is less packed without the gate (measured 20 without, 16 with; at this one 14 and 10; 5.1's point ford: 24 and 15).
+      // is less packed without the gate (measured 20 without, 16 with; at this one 17 and 11; 5.1's point ford: 24 and 15).
       expect(on.crowd).toBeLessThanOrEqual(0.85 * off.crowd);
       expect(on.last).toBeLessThanOrEqual(1.15 * off.last);
     } finally {
