@@ -5,6 +5,7 @@ import { blackHole } from './blackHole';
 import { dragon } from './dragon';
 import { Mason } from './mason';
 import { gate, hall } from './monoliths';
+import { obelisk } from './obelisk';
 import { brokenRing, RING_HEART } from './ring';
 import { temple } from './temple';
 import { wonderMaterial } from './wonderMaterial';
@@ -19,6 +20,7 @@ const MODELS: Readonly<Record<WonderLook, { readonly make: (k: Mason) => void; r
   temple: { make: temple, dirt: '#77734f', dirtM: 11, bare: 0.5, glow: '#000000' },
   gate: { make: gate, dirt: '#8d8064', dirtM: 16, bare: 0.75, glow: '#ffc06a' },
   hall: { make: hall, dirt: '#8d8064', dirtM: 13, bare: 0.75, glow: '#ffc06a' },
+  obelisk: { make: obelisk, dirt: '#85796a', dirtM: 10, bare: 0.7, glow: '#ffb765' },
 };
 
 /** The bare earth it stands in: its colour, and how much of the grass it takes (0..1). */

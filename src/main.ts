@@ -77,6 +77,7 @@ if (params.has('quick') || params.get('lab') === 'fx' || params.get('lab') === '
   start({
     mapId,
     mapSize: params.get('size') === 'large' ? 'large' : 'medium',
+    land: params.get('land') === 'mountains' ? 'mountains' : 'plains',
     factions: mapId === 'greystone_pinecreek' || mapId === 'two_wings' ? 2 : Number(params.get('factions') ?? 4),
     teams: params.get('teams') === '2v2' ? '2v2' : 'ffa',
     infoMode: params.get('fog') !== null ? 'fog' : 'open',

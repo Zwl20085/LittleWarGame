@@ -30,6 +30,7 @@ export const SNOW_FRAG_PARS = /* glsl */ `
 uniform sampler2D uSnowMap;
 uniform vec4 uSnowXf;
 uniform sampler2D uSnowNoise;
+const vec2 SNOW_WIND = vec2(0.864, 0.503);
 const vec3 SNOW_ALB = ${v3(SNOW_TINTS.snow)};
 const vec3 SNOW_PACKED = ${v3(SNOW_TINTS.packed)};
 const vec3 SNOW_SLUSH = ${v3(SNOW_TINTS.slush)};
@@ -113,9 +114,10 @@ float sPatchK = 1.0 - mix(smoothstep(0.35, 0.5, sM), smoothstep(0.12, 0.3, sM), 
 if (!farG && sCov < 0.9 && sPatchK > 0.0) {
   float sCanopy = mix(snowN(sP / 110.0 + 0.71, 110.0, sM).g, snowN(sP / 190.0 + 0.43, 190.0, sM).r, sNa.r);
   vec2 sDn = normalize(vWNor.xz + vec2(1e-4, 0.0));
-  float sStreak = snowN(vec2(dot(sP, sDn) / 420.0, dot(sP, vec2(-sDn.y, sDn.x)) / 64.0) + 0.29, 64.0, sM).r;
+  // (streaks run down the wind, not down each pixel's own slope: metres from the map's corner times a direction that turns drew rings)
+  float sStreak = snowN(vec2(dot(sP, SNOW_WIND) / 420.0, dot(sP, vec2(-SNOW_WIND.y, SNOW_WIND.x)) / 64.0) + 0.29, 64.0, sM).r;
   float sN = mix(sNa.g * 0.75 + sNf * 0.25, sCanopy * 0.8 + sNf * 0.2, vGA.x);
-  float sWindward = smoothstep(0.1, -0.4, dot(sDn, vec2(0.864, 0.503)));
+  float sWindward = smoothstep(0.1, -0.4, dot(sDn, SNOW_WIND));
   float sSteep = (1.0 - smoothstep(0.62, 0.82, vWNor.y)) * sWindward;
   // Sparse: a streak only where its noise is high (pushes the threshold up there, down elsewhere).
   sN = mix(sN, 0.25 + 0.75 * smoothstep(0.55, 0.8, sStreak), sSteep);

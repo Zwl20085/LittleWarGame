@@ -130,8 +130,9 @@ describe('map preview raster', () => {
     expect(px(5, 5)).toEqual([...SHEET_COLORS.capital]);
   });
   it('caches generated maps by seed and size, hand maps by id', () => {
-    expect(previewKey({ mapId: 'generated', mapSize: 'large', factions: 3, seed: 9, size: 220 })).toBe('gen:large:3:9:220');
-    expect(previewKey({ mapId: 'four_cities', mapSize: 'large', factions: 3, seed: 9, size: 220 })).toBe('four_cities:220');
+    expect(previewKey({ mapId: 'generated', mapSize: 'large', land: 'plains', factions: 3, seed: 9, size: 220 })).toBe('gen:large:plains:3:9:220');
+    expect(previewKey({ mapId: 'generated', mapSize: 'large', land: 'mountains', factions: 3, seed: 9, size: 220 })).toBe('gen:large:mountains:3:9:220');
+    expect(previewKey({ mapId: 'four_cities', mapSize: 'large', land: 'plains', factions: 3, seed: 9, size: 220 })).toBe('four_cities:220');
   });
 });
 
