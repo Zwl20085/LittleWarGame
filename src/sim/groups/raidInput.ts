@@ -198,7 +198,7 @@ function targets(world: World, f: Faction, m: RaidMemory, weight: Readonly<Recor
   if (weight.zone > 0) for (const z of world.econZones) {
     if (!z.ruined && hostile(z.owner) && inReach(z.pos) && seen(`z${z.id}`, z.pos)) out.push({ what: 'zone', target: z.id, pos: z.pos, worth: weight.zone * (z.progress >= 1 ? 1 : 0.5) });
   }
-  if (weight.convoy > 0) for (const u of world.units.values()) {
+  if (weight.convoy > 0) for (const u of world.aliveUnits) {
     // (what it is and where it stands before whether it is known: most units are no gun)
     if (u.hp <= 0 || !hostile(u.owner) || u.fixed || !isArtillery(u) || u.moving) continue;
     if (!inReach(u.pos) || !world.knows(f.id, u)) continue;
@@ -350,7 +350,7 @@ function roads(world: World, f: Faction, mean: number, line: readonly Stretch[],
   const out: Road[] = [];
   const known = knownFoes(world, f, (f.command.defence ??= createDefenceBoard()));
   const trucks: Unit[] = [];
-  for (const u of world.units.values()) if (u.hp > 0 && isSupplyTruck(u.def) && world.isHostile(f.id, u.owner) && world.knows(f.id, u)) trucks.push(u);
+  for (const u of world.aliveUnits) if (u.hp > 0 && isSupplyTruck(u.def) && world.isHostile(f.id, u.owner) && world.knows(f.id, u)) trucks.push(u);
   for (const e of world.factions) {
     if (e.id === f.id || !e.alive || !world.isHostile(f.id, e.id) || spares(world, f.id, e.id)) continue;
     const his = world.objectives.map((o, k) => ({ k, pos: o.pos, owner: o.owner, load: 1 })).filter((o) => o.owner === e.id);
@@ -637,7 +637,7 @@ function escortsOf(world: World, f: Faction, m: RaidMemory, line: readonly Stret
   /** The raiders at a truck that was hit: the armed enemies known near it. */
   const foesAt = (p: V2): number[] => {
     const ids: number[] = [];
-    for (const e of world.units.values()) if (e.hp > 0 && e.primary && world.isHostile(f.id, e.owner) && dist(e.pos, p) <= RAID.foeM && (world.knows(f.id, e) || justSeen(e.id))) ids.push(e.id);
+    for (const e of world.aliveUnits) if (e.hp > 0 && e.primary && world.isHostile(f.id, e.owner) && dist(e.pos, p) <= RAID.foeM && (world.knows(f.id, e) || justSeen(e.id))) ids.push(e.id);
     return ids;
   };
   const hit = new Set(f.trucksUnderFire.filter((h) => world.time - h.at <= 1).map((h) => h.id)); // (since the last look)

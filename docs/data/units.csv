@@ -13,3 +13,6 @@ howitzer,榴弹炮,crew,support,100,170,5,4,65,90,420,5,0.9,95,howitzer_shell,,0
 supply_truck,补给车,vehicle,vehicle,60,90,4,1,36,0,360,1,3.2,85,,,8,6,4,22,65,0,0,0,true,supply
 commander,前线指挥官,infantry,barracks,120,40,1,0.5,30,0,2400,4,1.4,170,commander_pistols,,0,0,0,35,180,0,0,0,false,command
 train,军列,vehicle,vehicle,0,0,0,0,1,0,6000,1,9.6,105,,,40,30,30,6,30,0,0,0,false,transport
+supply_ship,补给船,vehicle,support,200,320,6,10,75,150,9000,1,3.2,260,,,14,10,10,0,9,0,0,0,false,ship
+destroyer,驱逐舰,vehicle,support,420,760,12,24,110,420,15000,1,4.6,340,destroyer_gun,,45,40,30,0,12,20,0,0,false,ship
+battleship,战列舰,vehicle,support,1000,2100,40,80,210,1080,52000,1,2.6,380,battleship_gun,,220,190,120,0,5,8,0,0,false,ship

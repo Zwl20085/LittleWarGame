@@ -13,13 +13,16 @@ import type { World } from './world';
 export const freeP = (f: Faction): number => Math.max(0, f.p - (f.saving?.p ?? 0));
 export const freeM = (f: Faction): number => Math.max(0, f.m - (f.saving?.m ?? 0));
 
+/** The fleet's share of what units and research leave of the income, while it saves for a ship. */
+export const FLEET_SHARE = 0.22;
+
 /** Who sets income aside, in the order of precedence; supply is bought as it goes and comes before them. */
-type Saver = 'unit' | 'research' | 'building';
+type Saver = 'unit' | 'research' | 'navy' | 'building';
 
 /**
  * P and M that `who` may set aside this second. Each takes its share of what those before it LEAVE of the income (supply, the unit
- * that is saved for, research, buildings), so all of them together never ask for more than there is and the cheap units always
- * have a part. `share`: of a building (econai.ts: it goes by the appetite).
+ * that is saved for, research, the next ship, buildings), so all of them together never ask for more than there is and the cheap units always
+ * have a part. `share`: of a building (econai.ts: it goes by the appetite) ; the fleet's is FLEET_SHARE.
  */
 export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: number; m: number } {
   const left = { p: Math.max(0, f.incomeP) / 60, m: Math.max(0, f.incomeM) / 60 };
@@ -34,7 +37,12 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   const r = world.data.rules.upgrades?.ai.fund_share ?? 0;
   if (who === 'research') return { p: left.p * r, m: left.m * r };
   const waits = f.upgrades.want && !f.upgrades.research ? 1 - r : 1;
-  return { p: left.p * waits * share, m: left.m * waits * share };
+  left.p *= waits;
+  left.m *= waits;
+  if (who === 'navy') return { p: left.p * FLEET_SHARE, m: left.m * FLEET_SHARE };
+  // (the fleet takes its share only while there is a ship to be paid for)
+  const sea = f.navy?.want ? 1 - FLEET_SHARE : 1;
+  return { p: left.p * sea * share, m: left.m * sea * share };
 }
 
 /** Money that was set aside goes back to the stock, as much as the stock has room for. Returns what is left over: it stays set aside (over the cap it would be lost). */

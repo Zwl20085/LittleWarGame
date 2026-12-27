@@ -65,7 +65,7 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
   const at = new Map(x.ids.map((id, i) => [id, i]));
   const now: RaceSight[][] = x.ids.map(() => []);
   const paceBy = new Map<Unit['def'], number>(); // (one reckoning per unit type)
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(side, u.owner) || kindOf(u) === 'artillery' || u.fixed) continue; // (a commander is no fighting strength: strength.unitValue)
     const before = at.get(ran.get(u.id) ?? NaN);
     const worth = fullValue(u.def);

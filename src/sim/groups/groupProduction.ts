@@ -166,6 +166,9 @@ export function targetArmy(world: World, f: Faction, have: ReadonlyMap<string, n
   const trucks = truck && may(truck) ? Math.min(cap(truck.id), trucksNeeded(world, f) * Math.max(1, mul(truck.id))) : 0;
   // (the trucks there are over that number stand all the same)
   if (truck) room -= Math.max(trucks, have.get(truck.id) ?? 0) * truck.population;
+  // (the ships, and those on the slips: a part of its own as well, naval/fleetPlan.ts)
+  for (const u of world.ships) if (u.owner === f.id && u.hp > 0) room -= u.def.population;
+  for (const o of f.navy?.orders ?? []) room -= data.units.get(o.unitId)!.population;
   // (THE RAIDERS, a small fixed part: their room comes off first, they are in no proportion to the infantry, and they call for no guns)
   const n = raidersBuilt(world, f);
   const raid = new Set(raidersOf(world, f.id).slice(0, n).flatMap((g) => g.members));

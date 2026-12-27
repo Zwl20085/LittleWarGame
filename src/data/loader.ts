@@ -9,7 +9,7 @@ import type { DefensiveRules, FireMode, GameData, Rules, UnitDef, UnitKind, Weap
 
 const KINDS: readonly UnitKind[] = ['infantry', 'crew', 'vehicle'];
 const FACILITIES: readonly Facility[] = ['barracks', 'vehicle', 'support'];
-const ROLES: readonly UnitRole[] = ['combat', 'supply', 'command', 'transport'];
+const ROLES: readonly UnitRole[] = ['combat', 'supply', 'command', 'transport', 'ship'];
 const FIRE_MODES: readonly FireMode[] = ['hitscan', 'direct_projectile', 'ballistic'];
 
 function oneOf<T extends string>(row: CsvRow, field: string, allowed: readonly T[]): T {

@@ -458,7 +458,7 @@ export function groupsHash(world: World, mix: (v: number) => void): void {
     mix(f.forcePlan?.seq ?? -1); mix(op ? op.option.id : -1); str(op?.phase); str(op?.option.kind); pt(op?.option.entry);
   }
   // what each member was given (Unit.order6)
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     const o = u.order6;
     if (!o) continue;
     mix(u.id); mix(o.groupId); mix(o.revision); str(o.purpose); str(o.role); pt(o.area.a); pt(o.area.b);

@@ -2,6 +2,7 @@ import { beatenGround } from './fireMission';
 import { bridgeCutVersion } from './bridgeLedger';
 import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
+import { fedBySea } from './naval/seaLink';
 import { placeMap } from './sectorLine';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { Ground } from './terrain';
@@ -627,6 +628,9 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const hqSoft = hqCell >= 0 ? nearCell(g, hqCell, 4, (k) => soft[k] >= 0 && comp[k] === home) : -1;
   const homeSoft = hqSoft >= 0 ? soft[hqSoft] : -2;
 
+  // Ground with no way home by land that a port with an open sea lane feeds (naval/seaLink.ts): short of supply, not cut off, and not closed.
+  const bySea = fedBySea(world, subject, viewer, home, (p) => { const k = nearCell(g, cellOf(g, p), 3, (q) => comp[q] >= 0); return k >= 0 ? comp[k] : -1; });
+
   if (PROFILE.on) { PROF.label += now() - tp; tp = now(); }
   // ---- widest way from the capital (maximin over the clearance levels; buckets from the widest down)
   const best = new Int8Array(n).fill(-1);
@@ -738,7 +742,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   for (const [s, us] of members) {
     const cells = softCells.get(s) ?? [];
     if (cells.length === 0) continue;
-    const sealed = comp[cells[0]] !== home;
+    const sealed = comp[cells[0]] !== home && !bySea.has(comp[cells[0]]);
     // The pocket's SHELL: the ground under fire round it that nobody of the subject holds, as far as it goes. The
     // pocket and its shell end at denied ground, at ground no man can walk (shut) or at free ground beyond (a way out).
     const inUnion = new Set<number>(cells);
@@ -852,7 +856,7 @@ export function buildField(world: World, subject: number, viewer: number = subje
   const openLvl = SUPPLY_NET.openNeckM / 2 / LEVEL_M;
   for (let k = 0; k < n; k++) {
     if (comp[k] < 0) continue;
-    if (comp[k] !== home) { trace[k] = 2; continue; }
+    if (comp[k] !== home) { trace[k] = bySea.has(comp[k]) ? 1 : 2; continue; }
     trace[k] = neckLvl[k] < openLvl || truckGrade[k] !== 0 || pocketId[k] !== 0 ? 1 : 0;
   }
 

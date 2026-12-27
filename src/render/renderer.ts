@@ -458,7 +458,7 @@ export class GameRenderer {
     const w = this.match.world;
     // Trenches and barricades (including wrecked ones) are batched separately.
     // 5.1: the units let labour crews stand aside where engineers are working (fieldWorksCrews.ts).
-    this.fieldWorks.sync(w.forts, w.time, w.units.values());
+    this.fieldWorks.sync(w.forts, w.time, w.aliveUnits);
     for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
@@ -507,7 +507,7 @@ export class GameRenderer {
     // Only the hit-table texels of buildings marked this frame go to the GPU.
     this.buildingArt?.uploadHits(this.renderer);
     // 5.0 vegetation: wind clock, shell damage from this frame's explosions, levels on a camera move, canopy reveal over infantry.
-    this.terrainView.vegetation?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, realDt, w.units.values(), this.rig.shake);
+    this.terrainView.vegetation?.frame(w.fx, this.rig.camera, ppm, this.rig.distance, realDt, w.aliveUnits, this.rig.shake);
     this.effects.handleAll(w.fx, w.tick);
     w.fx.length = 0;
     this.rig.shake = this.effects.shake;

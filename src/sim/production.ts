@@ -105,7 +105,9 @@ export function populationOf(world: World, f: Faction): { present: number; reser
   // Buildings cost no population; the squads manning them keep theirs (lead decision 2.0: taking
   // garrisons off the count let a heavily fortified side over-produce).
   for (const u of world.unitsOf(f.id)) if (u.hp > 0 && !u.fixed) present += u.def.population;
+  for (const u of world.ships) if (u.owner === f.id && u.hp > 0) present += u.def.population;
   let reserved = 0;
+  for (const o of f.navy?.orders ?? []) reserved += world.data.units.get(o.unitId)!.population;
   for (const o of f.orders) reserved += world.data.units.get(o.unitId)!.population;
   return { present, reserved };
 }

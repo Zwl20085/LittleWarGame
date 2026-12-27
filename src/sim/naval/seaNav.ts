@@ -1,0 +1,325 @@
+import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from '../vec';
+import type { Unit } from '../types';
+import type { World } from '../world';
+import { SEA } from './coast';
+import { specOf } from './ships';
+
+/**
+ * WHERE A SHIP CAN SAIL AND HOW IT GETS THERE. A 16 m grid of the navigable water (`SeaDef.open`) with the room round every cell; ways are
+ * found on it, cut straight where the water allows and sailed with the ship's own turning circle and way. Nothing on land uses this,
+ * and ships use nothing of nav.ts / movement.ts.
+ */
+export const SEA_NAV = {
+  cellM: 16,
+  /** A way keeps to water with this much room where it can (m); every metre less costs. */
+  roomM: 72,
+  /** A cell under the fire of a hostile battery or warship costs this many times as much. */
+  dangerCost: 7,
+  /** Ships look this far along their way (m, and seconds of their speed). */
+  lookM: 34, lookS: 3.2,
+  /** They keep to the starboard side of their way by this much (m). */
+  starboardM: 14,
+  arriveM: 20,
+  stuckS: 25, checkS: 6,
+} as const;
+
+export interface SeaGrid { readonly nx: number; readonly nz: number; readonly room: Float32Array; readonly comp: Int16Array }
+const grids = new WeakMap<object, SeaGrid>();
+
+export function seaGrid(world: World): SeaGrid | null {
+  const sea = world.map.sea;
+  if (!sea) return null;
+  const had = grids.get(sea);
+  if (had) return had;
+  const cell = SEA_NAV.cellM;
+  const nx = Math.floor(world.terrain.width / cell);
+  const nz = Math.floor(world.terrain.depth / cell);
+  const fine = world.terrain.nx;
+  const room = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    let ok = 1;
+    for (let b = 0; b < 4 && ok; b++) for (let a = 0; a < 4; a++) if (!sea.open[(j * 4 + b) * fine + i * 4 + a]) { ok = 0; break; }
+    room[j * nx + i] = ok ? 1e6 : 0;
+  }
+  const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= nx || j >= nz ? 0 : room[j * nx + i]);
+  const D = cell * Math.SQRT2;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (room[j * nx + i] > 0) room[j * nx + i] = Math.min(room[j * nx + i], at(i - 1, j) + cell, at(i, j - 1) + cell, at(i - 1, j - 1) + D, at(i + 1, j - 1) + D);
+  for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) if (room[j * nx + i] > 0) room[j * nx + i] = Math.min(room[j * nx + i], at(i + 1, j) + cell, at(i, j + 1) + cell, at(i + 1, j + 1) + D, at(i - 1, j + 1) + D);
+  const comp = new Int16Array(nx * nz).fill(-1);
+  let n = 0;
+  for (let s = 0; s < comp.length; s++) {
+    if (comp[s] >= 0 || room[s] <= 0) continue;
+    const q = [s];
+    comp[s] = n;
+    while (q.length) {
+      const k = q.pop()!;
+      const i = k % nx;
+      for (const [o, ok] of [[1, i < nx - 1], [-1, i > 0], [nx, true], [-nx, true]] as const) {
+        const m = k + o;
+        if (ok && m >= 0 && m < comp.length && comp[m] < 0 && room[m] > 0) { comp[m] = n; q.push(m); }
+      }
+    }
+    n++;
+  }
+  const g = { nx, nz, room, comp };
+  grids.set(sea, g);
+  return g;
+}
+
+const cellAt = (g: SeaGrid, p: V2): number => clamp(Math.floor(p.z / SEA_NAV.cellM), 0, g.nz - 1) * g.nx + clamp(Math.floor(p.x / SEA_NAV.cellM), 0, g.nx - 1);
+const mid = (g: SeaGrid, k: number): V2 => ({ x: ((k % g.nx) + 0.5) * SEA_NAV.cellM, z: (Math.floor(k / g.nx) + 0.5) * SEA_NAV.cellM });
+/** Room (m) for a ship at `p`; 0: no ship can be there. */
+export const seaRoom = (g: SeaGrid, p: V2): number => (p.x < 0 || p.z < 0 || p.x >= g.nx * SEA_NAV.cellM || p.z >= g.nz * SEA_NAV.cellM ? 0 : g.room[cellAt(g, p)]);
+
+/** The navigable water nearest `p` with `roomM` round it, within `r` (m); null: none. */
+export function nearestWater(world: World, p: V2, r: number, roomM = 1, ok?: (q: V2) => boolean): V2 | null {
+  const g = seaGrid(world);
+  if (!g) return null;
+  if (seaRoom(g, p) >= roomM && (!ok || ok(p))) return { x: p.x, z: p.z };
+  const c = SEA_NAV.cellM;
+  const n = Math.ceil(r / c);
+  const i0 = Math.floor(p.x / c);
+  const j0 = Math.floor(p.z / c);
+  let best: V2 | null = null;
+  let bd = r;
+  for (let j = Math.max(0, j0 - n); j <= Math.min(g.nz - 1, j0 + n); j++) for (let i = Math.max(0, i0 - n); i <= Math.min(g.nx - 1, i0 + n); i++) {
+    const k = j * g.nx + i;
+    if (g.room[k] < roomM) continue;
+    const q = mid(g, k);
+    const d = dist(q, p);
+    if (d < bd && (!ok || ok(q))) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/** Is the straight way a - b in water with `roomM` round it? */
+export function clearWater(g: SeaGrid, a: V2, b: V2, roomM: number): boolean {
+  const n = Math.max(1, Math.ceil(dist(a, b) / (SEA_NAV.cellM / 2)));
+  for (let k = 0; k <= n; k++) if (seaRoom(g, { x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }) < roomM) return false;
+  return true;
+}
+
+/** Circles of danger a way goes round where it can. */
+export interface Danger { readonly pos: V2; readonly r: number }
+
+let gCost = new Float32Array(0);
+let from = new Int32Array(0);
+let stamp = new Int32Array(0);
+let round = 0;
+
+/** The way by sea from `a` to `b` (its points, `b` or the water nearest it the last); null: there is none. */
+export function seaWay(world: World, a: V2, b: V2, dangers: readonly Danger[] = []): V2[] | null {
+  const g = seaGrid(world);
+  if (!g) return null;
+  const s = nearestWater(world, a, 200);
+  const e = nearestWater(world, b, 400);
+  if (!s || !e) return null;
+  const sk = cellAt(g, s);
+  const ek = cellAt(g, e);
+  if (g.comp[sk] !== g.comp[ek]) return null;
+  const n = g.nx * g.nz;
+  if (gCost.length < n) { gCost = new Float32Array(n); from = new Int32Array(n); stamp = new Int32Array(n); round = 0; }
+  round++;
+  const cell = SEA_NAV.cellM;
+  const heapK: number[] = [];
+  const heapF: number[] = [];
+  const push = (k: number, f: number): void => {
+    let i = heapK.length;
+    heapK.push(k); heapF.push(f);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapF[p] <= f) break;
+      heapK[i] = heapK[p]; heapF[i] = heapF[p]; i = p;
+    }
+    heapK[i] = k; heapF[i] = f;
+  };
+  const pop = (): number => {
+    const top = heapK[0];
+    const k = heapK.pop()!;
+    const f = heapF.pop()!;
+    const m = heapK.length;
+    if (m > 0) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= m) break;
+        if (c + 1 < m && heapF[c + 1] < heapF[c]) c++;
+        if (heapF[c] >= f) break;
+        heapK[i] = heapK[c]; heapF[i] = heapF[c]; i = c;
+      }
+      heapK[i] = k; heapF[i] = f;
+    }
+    return top;
+  };
+  const ei = ek % g.nx;
+  const ej = Math.floor(ek / g.nx);
+  const h = (i: number, j: number): number => {
+    const dx = Math.abs(i - ei);
+    const dz = Math.abs(j - ej);
+    return cell * (Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz));
+  };
+  const costAt = (k: number, i: number, j: number): number => {
+    let c = 1 + (1.6 * Math.max(0, SEA_NAV.roomM - g.room[k])) / SEA_NAV.roomM;
+    const x = (i + 0.5) * cell;
+    const z = (j + 0.5) * cell;
+    for (const d of dangers) if ((x - d.pos.x) ** 2 + (z - d.pos.z) ** 2 < d.r * d.r) { c *= SEA_NAV.dangerCost; break; }
+    return c;
+  };
+  gCost[sk] = 0; from[sk] = -1; stamp[sk] = round;
+  push(sk, h(sk % g.nx, Math.floor(sk / g.nx)));
+  let found = false;
+  const closed = new Set<number>();
+  while (heapK.length) {
+    const k = pop();
+    if (closed.has(k)) continue;
+    closed.add(k);
+    if (k === ek) { found = true; break; }
+    const i = k % g.nx;
+    const j = Math.floor(k / g.nx);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= g.nx || nj >= g.nz) continue;
+      const q = nj * g.nx + ni;
+      if (g.room[q] <= 0 || (di && dj && (g.room[j * g.nx + ni] <= 0 || g.room[nj * g.nx + i] <= 0))) continue;
+      const c = gCost[k] + cell * (di && dj ? Math.SQRT2 : 1) * costAt(q, ni, nj);
+      if (stamp[q] === round && gCost[q] <= c) continue;
+      gCost[q] = c; from[q] = k; stamp[q] = round;
+      push(q, c + h(ni, nj));
+    }
+  }
+  if (!found) return null;
+  const cells: number[] = [];
+  for (let k = ek; k >= 0; k = from[k]) cells.push(k);
+  cells.reverse();
+  const pts = cells.map((k) => mid(g, k));
+  pts[pts.length - 1] = e;
+  // Straight legs: as far ahead as the water is as open as the way itself was, and no leg cuts through a danger the way went round.
+  const inDanger = (p: V2): boolean => dangers.some((d) => dist(d.pos, p) < d.r);
+  const free = (i: number, j: number): boolean => {
+    let need = Infinity;
+    let hot = false;
+    for (let k = i; k <= j; k++) { need = Math.min(need, g.room[cells[k]]); hot ||= inDanger(pts[k]); }
+    if (!clearWater(g, pts[i], pts[j], Math.min(need, SEA_NAV.roomM))) return false;
+    if (hot || dangers.length === 0) return true;
+    const m = Math.ceil(dist(pts[i], pts[j]) / 32);
+    for (let k = 1; k < m; k++) if (inDanger({ x: pts[i].x + ((pts[j].x - pts[i].x) * k) / m, z: pts[i].z + ((pts[j].z - pts[i].z) * k) / m })) return false;
+    return true;
+  };
+  const out: V2[] = [];
+  for (let i = 0; i < pts.length - 1;) {
+    let j = Math.min(pts.length - 1, i + 1);
+    for (let step = 32; step >= 1; step >>= 1) while (j + step < pts.length && free(i, j + step)) j += step;
+    out.push(pts[j]);
+    i = j;
+  }
+  return out.length ? out : [e];
+}
+
+/** Send ship `u` to `to` (no more than `dangers` allow); false: no way. The one place a ship's way is written. */
+export function sail(world: World, u: Unit, to: V2, dangers: readonly Danger[] = []): boolean {
+  const s = u.ship!;
+  if (s.goal && dist(s.goal, to) < 12 && (s.pathIdx < s.path.length || dist(u.pos, s.goal) < SEA_NAV.arriveM * 1.5)) return true;
+  const way = seaWay(world, u.pos, to, dangers);
+  if (!way) return false;
+  s.path = way;
+  s.pathIdx = 0;
+  s.goal = { x: to.x, z: to.z };
+  s.stuckS = 0;
+  return true;
+}
+
+export function halt(u: Unit): void {
+  const s = u.ship!;
+  s.path = [];
+  s.pathIdx = 0;
+  s.goal = null;
+}
+
+/** Is `u` where its way led? */
+export const arrived = (u: Unit): boolean => u.ship!.pathIdx >= u.ship!.path.length;
+
+/** One tick of the ship's motion: helm, engines, the water ahead, the other ships. */
+export function sailTick(world: World, u: Unit): void {
+  const s = u.ship!;
+  const g = seaGrid(world);
+  if (!g) return;
+  const dt = world.dt;
+  const spec = specOf(u);
+  const top = u.def.speed * (world.data.rules.proposed_defaults.tempo_move_multiplier ?? 1) * (0.55 + (0.45 * u.hp) / u.def.maxHp);
+  u.prev.x = u.pos.x; u.prev.z = u.pos.z;
+  u.y = world.map.sea!.level;
+  let want = 0;
+  if (s.pathIdx < s.path.length) {
+    const look = SEA_NAV.lookM + u.speedNow * SEA_NAV.lookS;
+    while (s.pathIdx < s.path.length - 1 && dist(u.pos, s.path[s.pathIdx]) < look && clearWater(g, u.pos, s.path[s.pathIdx + 1], 1)) s.pathIdx++;
+    const wp = s.path[s.pathIdx];
+    const last = s.pathIdx === s.path.length - 1;
+    const d = dist(u.pos, wp);
+    if ((last && d < SEA_NAV.arriveM) || (!last && d < SEA_NAV.arriveM)) s.pathIdx++;
+    else {
+      let bearing = headingTo(u.pos, wp);
+      // (to starboard of the way, where there is room: two ships that meet pass)
+      const side = { x: wp.x - Math.sin(bearing) * SEA_NAV.starboardM, z: wp.z + Math.cos(bearing) * SEA_NAV.starboardM };
+      if (d > 120 && seaRoom(g, side) > SEA_NAV.starboardM * 2) bearing = headingTo(u.pos, side);
+      want = top;
+      // Ships ahead: the one that has the other to starboard gives way.
+      for (const o of world.ships) {
+        if (o === u || o.hp <= 0) continue;
+        const r = dist(o.pos, u.pos);
+        const near = (spec.lengthM + specOf(o).lengthM) / 2;
+        if (r > near + 70) continue;
+        const off = angleDiff(bearing, headingTo(u.pos, o.pos));
+        if (Math.abs(off) > 1.1) continue;
+        const pass = bearing + (off >= 0 && o.id !== u.id ? -1 : 1) * 0.55;
+        if (seaRoom(g, { x: u.pos.x + Math.cos(pass) * 60, z: u.pos.z + Math.sin(pass) * 60 }) > 0) bearing = pass;
+        if (r < near + 12 && Math.abs(off) < 0.7 && o.id < u.id) want = Math.min(want, top * 0.25);
+      }
+      const turn = angleDiff(u.heading, bearing);
+      const grip = 0.45 + 0.55 * Math.min(1, u.speedNow / Math.max(1, top * 0.5));
+      u.heading = turnToward(u.heading, bearing, u.def.hullTurnDegps * DEG * grip * dt);
+      want *= clamp(1.15 - Math.abs(turn) / 1.4, 0.18, 1);
+      if (last) want = Math.min(want, Math.max(1.5, Math.sqrt(2 * spec.accel * 0.8 * Math.max(0, d - SEA_NAV.arriveM * 0.6))));
+    }
+  }
+  const dv = spec.accel * dt;
+  u.speedNow = u.speedNow < want ? Math.min(want, u.speedNow + dv) : Math.max(want, u.speedNow - dv * 1.6);
+  if (u.speedNow > 0.02) {
+    // Open water: it goes where the bow points. Near a shoal it is worked along its way slowly, and off one toward deeper water.
+    const reach = SEA_NAV.cellM + u.speedNow * 1.5;
+    const free = (a: number, d: number): boolean => seaRoom(g, { x: u.pos.x + Math.cos(a) * d, z: u.pos.z + Math.sin(a) * d }) > 0;
+    let dir = u.heading;
+    if (!free(dir, reach) || !free(dir, reach / 2) || !free(dir, 4)) {
+      const wp = s.path[Math.min(s.pathIdx, s.path.length - 1)];
+      dir = wp ? headingTo(u.pos, wp) : u.heading;
+      if (!free(dir, 4) || !free(dir, 14)) {
+        const deep = nearestWater(world, u.pos, 160, SEA_NAV.cellM * 2 - 1);
+        if (deep && dist(deep, u.pos) > 1) dir = headingTo(u.pos, deep);
+      }
+      u.speedNow = Math.max(u.speedNow - dv * 3, Math.min(u.speedNow, 4.5));
+    }
+    u.pos.x = clamp(u.pos.x + Math.cos(dir) * u.speedNow * dt, SEA.borderM, world.terrain.width - SEA.borderM);
+    u.pos.z = clamp(u.pos.z + Math.sin(dir) * u.speedNow * dt, SEA.borderM, world.terrain.depth - SEA.borderM);
+  }
+  // Hulls do not go through one another.
+  for (const o of world.ships) {
+    if (o === u || o.hp <= 0) continue;
+    const r = dist(o.pos, u.pos);
+    const min = (spec.beamM + specOf(o).beamM) * 0.9 + 8;
+    if (r >= min) continue;
+    const a = r > 0.5 ? headingTo(o.pos, u.pos) : (u.id % 7) * 0.9;
+    const q = { x: u.pos.x + Math.cos(a) * dt * 2.2, z: u.pos.z + Math.sin(a) * dt * 2.2 };
+    if (seaRoom(g, q) > 0) { u.pos.x = q.x; u.pos.z = q.z; }
+  }
+  u.moving = u.speedNow > 0.3;
+  if (want > 0.5 && Math.hypot(u.pos.x - u.prev.x, u.pos.z - u.prev.z) < 0.15 * dt) s.stuckS += dt;
+  else s.stuckS = Math.max(0, s.stuckS - dt);
+  // (driven off its way: the next leg is behind a shoal now)
+  const off = s.goal && s.pathIdx < s.path.length && (world.tick + u.id * 7) % (SEA_NAV.checkS * world.tickHz) === 0 && !clearWater(g, u.pos, s.path[s.pathIdx], 1);
+  if ((off || s.stuckS > SEA_NAV.stuckS) && s.goal) {
+    const to = s.goal;
+    s.goal = null;
+    sail(world, u, to);
+  }
+}

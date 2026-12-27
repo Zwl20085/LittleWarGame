@@ -27,6 +27,7 @@ import { refitOnSpawn } from './upgradestats';
 import { fillRounds } from './rounds';
 import { MARCH, TRENCH_NAV } from './formationTable';
 import { isSupplyTruck } from './formulas';
+import { isShip, newShipState } from './naval/ships';
 
 /** Shallow equality of two flat note-parameter records (no JSON round trip). */
 function sameParams(a: Record<string, string | number>, b: Record<string, string | number>): boolean {
@@ -64,6 +65,8 @@ export class World {
   readonly aliveUnits: Unit[] = [];
   /** Per-owner flat unit arrays (maintained alongside `aliveUnits` to avoid full-world scans). */
   readonly byOwner: Unit[][] = [];
+  /** The ships (naval/ships.ts), a roster of their own: `aliveUnits`, `byOwner` and `spatial` hold what is on land. */
+  readonly ships: Unit[] = [];
   readonly factions: Faction[] = [];
   readonly objectives: Objective[] = [];
   readonly projectiles: Projectile[] = [];
@@ -374,11 +377,16 @@ export class World {
       movePosture: undefined, columnMul: undefined, faceHeading: undefined, combat: undefined, combatAt: undefined,
       coverKind: undefined, face: undefined, frontageM: undefined, frontDir: undefined, liftRide: undefined,
       groundUntil: undefined, fireHalt: undefined, fireMove: undefined, goal: undefined, order6: undefined, act6: undefined,
+      ship: isShip(def) ? newShipState(this.time) : undefined,
     } satisfies Unit & Record<keyof Unit, unknown>;
     fillRounds(u); // 6.0 stage E: a full load of grenades (production.spawnOrder empties it with the magazine)
     // 3.0: a new unit rolls out with its faction's upgrades (upgradestats.ts).
-    if (!opts.fixed) refitOnSpawn(this, u);
     this.units.set(u.id, u);
+    if (u.ship) {
+      this.ships.push(u);
+      return u;
+    }
+    if (!opts.fixed) refitOnSpawn(this, u);
     this.aliveUnits.push(u);
     (this.byOwner[owner] ?? (this.byOwner[owner] = [])).push(u);
     return u;
@@ -398,7 +406,15 @@ export class World {
       else this.units.delete(u.id);
     }
     list.length = n;
-    if (this.units.size !== n) {
+    if (this.ships.some((u) => u.hp <= 0)) {
+      let m = 0;
+      for (const u of this.ships) {
+        if (u.hp > 0) this.ships[m++] = u;
+        else this.units.delete(u.id);
+      }
+      this.ships.length = m;
+    }
+    if (this.units.size !== n + this.ships.length) {
       for (const [id, u] of this.units) if (u.hp <= 0) this.units.delete(id);
     }
     for (let f = 0; f < this.byOwner.length; f++) {

@@ -825,6 +825,12 @@ export class Terrain {
     return a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz;
   }
 
+  /** What a shell coming down at `(x, z)` meets: the ground, or the sea. */
+  surfaceAt(x: number, z: number): number {
+    const h = this.heightAt(x, z);
+    return this.def.sea && h < this.def.sea.level && this.isSea(x, z) ? this.def.sea.level : h;
+  }
+
   groundAt(x: number, z: number): Ground {
     const i = clamp(Math.round(x / this.cell), 0, this.nx - 1);
     const j = clamp(Math.round(z / this.cell), 0, this.nz - 1);

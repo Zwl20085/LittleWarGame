@@ -1,0 +1,203 @@
+import type { WeaponDef } from '../../data/types';
+import { arcClear, solveArc } from '../ballistics';
+import { applyDamage } from '../damage';
+import { firepowerScale } from '../formulas';
+import { placeOwner } from '../settlements';
+import { recordShot } from '../stats';
+import type { Place, Projectile, Unit, V3 } from '../types';
+import { DEG, angleDiff, dist, headingTo, turnToward, type V2 } from '../vec';
+import type { World } from '../world';
+import { BATTERY, batteryAgainst, harbourOf, hullDist, navyOf, specOf } from './ships';
+
+/**
+ * GUNS AT SEA: what ships fire at, the batteries of the ports, and what a shell does to a hull. The shells are ordinary projectiles
+ * (combat.updateProjectiles); damage.resolveBlast hands every burst to `blastAtSea`. Only what the side knows is fired at.
+ */
+export const NAVAL_FIRE = {
+  /** A gun is laid this well before it fires (degrees), and looks for a target this often (s). */
+  laidDeg: 5, lookS: 0.6,
+  /** A shell bursting this near a hull (m) has struck it. */
+  hitM: 2.5,
+  /** Ammunition a ship keeps for ships: it does not shell the land below this. */
+  keepAmmo: 0.3,
+  /** Shells are not laid nearer to own troops than the burst and this (m). */
+  safeM: 35,
+} as const;
+
+const muzzle = (u: Unit, k: number): V3 => {
+  const s = specOf(u);
+  const along = s.salvo > 1 ? (0.3 - (0.6 * k) / (s.salvo - 1)) * s.lengthM : 0;
+  return { x: u.pos.x + Math.cos(u.heading) * along + Math.cos(u.turret) * 6, y: u.y + (u.def.id === 'battleship' ? 9 : 5), z: u.pos.z + Math.sin(u.heading) * along + Math.sin(u.turret) * 6 };
+};
+
+function shell(world: World, w: WeaponDef, m: V3, at: V2, sigma: number, who: { owner: number; id: number; type: string; power: number }): boolean {
+  const g = world.data.rules.simulation.gravity_mps2;
+  const x = at.x + world.rngScatter.normal() * sigma;
+  const z = at.z + world.rngScatter.normal() * sigma;
+  const res = solveArc(m, { x, y: world.terrain.surfaceAt(x, z), z }, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, false);
+  if (!res.ok) return false;
+  const h = (a: number, b: number): number => world.terrain.surfaceAt(a, b) + world.terrain.buildingH(a, b);
+  let sol = res.sol;
+  if (!arcClear(m, sol, g, h)) {
+    if (!res.alt || !arcClear(m, res.alt, g, h)) return false;
+    sol = res.alt;
+  }
+  const p: Omit<Projectile, 'id' | 'prev' | 'age' | 'done'> = {
+    owner: who.owner, weapon: w, kind: 'shell', pos: { ...m }, vel: sol.vel, targetId: null, intendedHit: false, sourceId: who.id, srcType: who.type,
+    damage: w.damage * who.power, blastRadius: w.blastRadius, suppression: w.suppression, penetration: w.penetration,
+  };
+  world.projectiles.push({ ...p, id: world.newId(), prev: { ...p.pos }, age: 0, done: false });
+  return true;
+}
+
+/** Where a ship under way will be when the shell comes down. */
+function lead(t: Unit, from: V2, speed: number): V2 {
+  if (t.speedNow < 0.3) return t.pos;
+  const s = (dist(from, t.pos) / speed) * 1.12 * t.speedNow;
+  return { x: t.pos.x + Math.cos(t.heading) * s, z: t.pos.z + Math.sin(t.heading) * s };
+}
+
+/** Is own infantry or armour within the burst of a shell laid at `p`? */
+export function ownNear(world: World, f: number, p: V2, r: number): boolean {
+  return world.spatial.findOwner(p.x, p.z, r, 0xff, (o) => o.hp > 0 && !world.isHostile(f, o.owner)) !== null;
+}
+
+/** What ship `u` fires at now: a ship first (the one it was told to, then the most dangerous near), then the battery that shells it, then the place on land it was given. */
+function pickTarget(world: World, u: Unit, w: WeaponDef): { at: V2; ship: Unit | null } | null {
+  const s = u.ship!;
+  const told = s.task.kind === 'attack' ? s.task.target : -1;
+  let best: Unit | null = null;
+  let bs = -Infinity;
+  for (const t of world.ships) {
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || !world.knows(u.owner, t)) continue;
+    const d = dist(u.pos, t.pos);
+    if (d > w.range || d < w.minRange) continue;
+    const v = (t.id === told ? 1000 : 0) + specOf(t).worth * 60 + (t.id === u.targetId ? 80 : 0) + (1 - t.hp / t.def.maxHp) * 60 - d * 0.15;
+    if (v > bs) { bs = v; best = t; }
+  }
+  if (best) return { at: lead(best, u.pos, w.muzzleSpeed), ship: best };
+  if (u.ammo <= NAVAL_FIRE.keepAmmo && !s.player) return null;
+  if (s.task.kind === 'bombard') {
+    const at = s.task.at;
+    if (dist(u.pos, at) <= w.range && !ownNear(world, u.owner, at, w.blastRadius + NAVAL_FIRE.safeM)) return { at, ship: null };
+  }
+  for (const h of world.map.sea?.harbours ?? []) {
+    if (dist(h.quay, u.pos) > w.range) continue;
+    const p = world.places.find((q) => q.id === h.place);
+    if (p && batteryAgainst(world, u.owner, p, placeOwner(world, p)) && !ownNear(world, u.owner, h.quay, w.blastRadius + NAVAL_FIRE.safeM)) return { at: h.quay, ship: null };
+  }
+  return null;
+}
+
+const looks = new WeakMap<Unit, { until: number; aim: { at: V2; ship: Unit | null } | null }>();
+
+/** One tick of a ship's guns. */
+export function shipGuns(world: World, u: Unit): void {
+  const w = u.primary;
+  if (!w || u.hp <= 0) return;
+  u.cooldown1 = Math.max(0, u.cooldown1 - world.dt);
+  let l = looks.get(u);
+  if (!l || world.time >= l.until || (l.aim?.ship && l.aim.ship.hp <= 0)) looks.set(u, (l = { until: world.time + NAVAL_FIRE.lookS, aim: pickTarget(world, u, w) }));
+  const a = l.aim;
+  u.targetId = a?.ship?.id ?? null;
+  if (!a) {
+    u.turret = turnToward(u.turret, u.heading, u.def.turretTurnDegps * DEG * world.dt);
+    return;
+  }
+  const at = a.ship ? lead(a.ship, u.pos, w.muzzleSpeed) : a.at;
+  const want = headingTo(u.pos, at);
+  u.turret = turnToward(u.turret, want, u.def.turretTurnDegps * DEG * world.dt);
+  if (u.cooldown1 > 0 || u.ammo + 1e-9 < w.ammoCost || Math.abs(angleDiff(u.turret, want)) > NAVAL_FIRE.laidDeg * DEG) return;
+  const s = specOf(u);
+  const d = dist(u.pos, at);
+  const sigma = (s.sigma.base + s.sigma.perRange * d) * (u.speedNow > 4 ? 1.35 : 1);
+  let n = 0;
+  for (let k = 0; k < s.salvo; k++) if (shell(world, w, muzzle(u, k), at, sigma, { owner: u.owner, id: u.id, type: u.def.id, power: firepowerScale(u.def, u.hp, u.def.maxHp) })) {
+    world.emit({ t: 'muzzle', pos: muzzle(u, k), dir: u.turret, big: true, weapon: w.id });
+    n++;
+  }
+  u.cooldown1 = n > 0 ? w.interval : 1.5;
+  if (n === 0) return;
+  u.ammo = Math.max(0, u.ammo - w.ammoCost);
+  u.lastFiredAt = world.time;
+  recordShot(world.stats, u);
+  if (u.ship!.task.kind === 'bombard' && !a.ship) u.ship!.task.shots++;
+}
+
+/** One tick of the battery of port `p` (side `owner`). */
+export function batteryGuns(world: World, p: Place, owner: number): void {
+  const b = p.battery!;
+  const h = harbourOf(world, p.id)!;
+  const w = world.data.weapons.get(BATTERY.weapon)!;
+  b.cooldown = Math.max(0, b.cooldown - world.dt);
+  if (b.hp <= 0 || b.cooldown > 0) return;
+  let best: Unit | null = null;
+  let bs = -Infinity;
+  for (const t of world.ships) {
+    if (t.hp <= 0 || !world.isHostile(owner, t.owner) || !world.knows(owner, t)) continue;
+    const d = dist(h.quay, t.pos);
+    if (d > w.range) continue;
+    const v = specOf(t).worth * 40 - d * 0.1;
+    if (v > bs) { bs = v; best = t; }
+  }
+  b.cooldown = best ? w.interval : 1;
+  if (!best || p.stock < BATTERY.spPerShot) return;
+  const m: V3 = { x: h.quay.x, y: world.terrain.heightAt(h.quay.x, h.quay.z) + BATTERY.muzzleY, z: h.quay.z };
+  const at = lead(best, h.quay, w.muzzleSpeed);
+  b.dir = headingTo(h.quay, at);
+  let n = 0;
+  for (let k = 0; k < BATTERY.guns; k++) if (shell(world, w, m, at, BATTERY.sigma.base + BATTERY.sigma.perRange * dist(h.quay, at), { owner, id: -1, type: 'coastal_battery', power: 0.5 + (0.5 * b.hp) / BATTERY.hp })) n++;
+  if (n === 0) return;
+  p.stock -= BATTERY.spPerShot;
+  world.emit({ t: 'muzzle', pos: m, dir: b.dir, big: true, weapon: w.id });
+}
+
+/** Share of a shell's damage that gets through a plate. */
+const through = (pen: number, plate: number): number => (pen >= plate ? 1 : Math.max(0.06, (pen / Math.max(1, plate)) ** 2));
+
+/** Damage to a hull; the side that sinks it has it in its books. */
+function hitShip(world: World, u: Unit, dmg: number, owner: number, weaponId: string, src: string): void {
+  applyDamage(world, u, dmg, owner, weaponId, src);
+  if (u.hp <= 0 && owner >= 0 && owner !== u.owner) navyOf(world.factions[owner]).tally.sunk++;
+}
+
+/** A burst at `at` and the hulls and batteries near it (damage.resolveBlast calls it for every burst). */
+export function blastAtSea(world: World, at: V3, radius: number, damage: number, pen: number, owner: number, weaponId: string, src: string, exclude: number | null): void {
+  for (const u of world.ships) {
+    if (u.hp <= 0 || u.id === exclude || Math.abs(u.pos.x - at.x) > 90 || Math.abs(u.pos.z - at.z) > 90) continue;
+    const d = hullDist(u, at);
+    if (d > radius) continue;
+    const plate = Math.abs(Math.sin(at.x === u.pos.x && at.z === u.pos.z ? 0 : headingTo(u.pos, at) - u.heading)) > 0.5 ? u.def.armorSide : u.def.armorFront;
+    // A shell that strikes goes in; one that falls beside the hull shakes it.
+    const share = d <= NAVAL_FIRE.hitM ? 1 : 0.22 * (1 - d / radius);
+    const dmg = damage * share * through(pen, plate);
+    if (dmg > 0) hitShip(world, u, dmg, owner, weaponId, src);
+  }
+  for (const h of world.map.sea?.harbours ?? []) {
+    if (Math.abs(h.quay.x - at.x) > radius + 8 || Math.abs(h.quay.z - at.z) > radius + 8) continue;
+    const p = world.places.find((q) => q.id === h.place);
+    if (!p?.battery || p.battery.hp <= 0) continue;
+    const d = Math.max(0, Math.hypot(h.quay.x - at.x, h.quay.z - at.z) - 6);
+    if (d > radius) continue;
+    p.battery.hp = Math.max(0, p.battery.hp - damage * (1 - d / radius) * 0.6);
+    p.battery.hitAt = world.time;
+    if (p.battery.hp <= 0) {
+      const o = placeOwner(world, p);
+      world.emit({ t: 'explosion', pos: { x: h.quay.x, y: at.y, z: h.quay.z }, radius: 10, kind: 'he' });
+      if (o >= 0) world.note(o, 'log.batteryOut', { x: Math.round(h.quay.x), z: Math.round(h.quay.z) }, 'warn');
+    }
+  }
+}
+
+/** A ship a gun on land may fire at: the nearest hull in range whose plate the round can hurt (combat.selectTarget asks when there is nothing on land). */
+export function shipInRange(world: World, u: Unit, w: WeaponDef): Unit | null {
+  if (w.fireMode === 'hitscan' || w.id === 'mortar_shell') return null;
+  let best: Unit | null = null;
+  let bd: number = w.range;
+  for (const t of world.ships) {
+    if (t.hp <= 0 || !world.isHostile(u.owner, t.owner) || w.penetration < 0.25 * t.def.armorSide || !world.knows(u.owner, t)) continue;
+    const d = dist(u.pos, t.pos);
+    if (d < bd && d >= w.minRange) { bd = d; best = t; }
+  }
+  return best;
+}

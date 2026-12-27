@@ -1,0 +1,249 @@
+import { placeContested, placeOwner, stockCap } from '../settlements';
+import type { Faction, Place, Unit } from '../types';
+import { dist, headingTo, type V2 } from '../vec';
+import type { World } from '../world';
+import { SEA_NAV, arrived, halt, nearestWater, sail } from './seaNav';
+import { SEA_SUPPLY, board, callTrucks, dangersFor, landTrucks, shipCapacity, trucksFor } from './seaSupply';
+import { approach } from './seaLink';
+import { BATTERY, harbourOf, navyOf, type ShipTask, type ShipType } from './ships';
+
+/**
+ * CARRYING OUT WHAT A SHIP WAS TOLD: fleetPlan.ts (or the player: commands/navy.ts) says what, this file where it sails, when it loads and
+ * lands, and when the task is over. It is the only one that gives a ship a way (seaNav.sail) and moves cargo and trucks.
+ */
+export const NAVAL_EXEC = {
+  /** At a port: this near its berth it loads (m), this near its mouth a ship is repaired and fed (m). */
+  berthM: 42, roadsM: 330,
+  repairShare: 0.006,
+  /** A warship fights at this share of its range, and looks again where to after this long (s). */
+  fightAt: 0.78, steerS: 3,
+  /** An escort keeps this near its ward (m). */
+  escortM: 110,
+  /** A ship that lies in the shot of an enemy it cannot reach stands on for this long (s). */
+  lostS: 20,
+} as const;
+
+export function setTask(world: World, u: Unit, task: ShipTask, player = false): void {
+  const s = u.ship!;
+  s.task = task;
+  s.player = player;
+  s.since = world.time;
+  s.called = [];
+  s.stuckS = 0;
+  u.thinkAt = 0;
+  halt(u);
+}
+
+export const placeOf = (world: World, id: string): Place | null => world.places.find((p) => p.id === id) ?? null;
+const holds = (world: World, f: number, id: string): boolean => { const p = placeOf(world, id); return !!p && placeOwner(world, p) === f && !placeContested(world, p); };
+
+/** What port a ship's task is about. */
+const portOfTask = (t: ShipTask): string | null => (t.kind === 'port' || t.kind === 'load' || t.kind === 'unload' ? t.place : t.kind === 'haul' ? t.dest : null);
+
+/** A place to lie off port `id` (its roads): the ships there side by side. */
+function roads(world: World, u: Unit, id: string): V2 | null {
+  const h = harbourOf(world, id);
+  if (!h) return null;
+  let k = 0;
+  for (const o of world.ships) if (o.id < u.id && o.owner === u.owner && o.hp > 0 && o.ship && portOfTask(o.ship.task) === id) k++;
+  const a = headingTo(h.quay, h.exit);
+  const out = 70 + 75 * (k % 3);
+  const side = (k % 2 ? 1 : -1) * 80 * Math.ceil(k / 2);
+  return nearestWater(world, { x: h.exit.x + Math.cos(a) * out - Math.sin(a) * side, z: h.exit.z + Math.sin(a) * out + Math.cos(a) * side }, 400, 24);
+}
+
+/** May ship `u` go to the berth of port `id` (one ship at a time: who came to it first)? */
+function berthFree(world: World, u: Unit, id: string): boolean {
+  const h = harbourOf(world, id)!;
+  for (const o of world.ships) {
+    if (o === u || o.hp <= 0) continue;
+    if (dist(o.pos, h.berth) < NAVAL_EXEC.berthM + 20) return false;
+    if (o.owner !== u.owner || !o.ship || (o.ship.task.kind !== 'load' && o.ship.task.kind !== 'unload') || o.ship.task.place !== id) continue;
+    if (o.ship.since < u.ship!.since || (o.ship.since === u.ship!.since && o.id < u.id)) return false;
+  }
+  return true;
+}
+
+/** Brings `u` to the berth of `id`; true when it lies there. */
+function toBerth(world: World, u: Unit, id: string): boolean {
+  const h = harbourOf(world, id)!;
+  if (dist(u.pos, h.berth) < NAVAL_EXEC.berthM) { if (arrived(u)) return true; return u.speedNow < 1.5; }
+  const to = berthFree(world, u, id) ? h.berth : roads(world, u, id);
+  if (to && dist(u.pos, to) > SEA_NAV.arriveM * 1.2) sail(world, u, to, dangersFor(world, u.owner));
+  return false;
+}
+
+/** Launch a ship at port `id`. */
+export function launch(world: World, f: Faction, type: ShipType, id: string): Unit | null {
+  const h = harbourOf(world, id);
+  if (!h) return null;
+  const at = nearestWater(world, h.berth, 200) ?? h.berth;
+  const u = world.spawnUnit(f.id, type, at, { facingDeg: (headingTo(h.quay, h.exit) * 180) / Math.PI });
+  setTask(world, u, { kind: 'port', place: id });
+  f.producedUnits++;
+  world.note(f.id, 'log.shipLaunched', { unit: type, x: Math.round(at.x), z: Math.round(at.z) }, 'info');
+  return u;
+}
+
+/** Repairs and ammunition for a ship in the roads of an own port, out of its stock. */
+function service(world: World, u: Unit): void {
+  for (const h of world.map.sea?.harbours ?? []) {
+    if (dist(h.exit, u.pos) > NAVAL_EXEC.roadsM && dist(h.berth, u.pos) > NAVAL_EXEC.roadsM) continue;
+    const p = placeOf(world, h.place);
+    if (!p || !holds(world, u.owner, h.place)) continue;
+    if (world.time - u.lastDamagedAt > 15 && u.hp < u.def.maxHp) u.hp = Math.min(u.def.maxHp, u.hp + u.def.maxHp * NAVAL_EXEC.repairShare);
+    if (u.primary && u.ammo < 1 && p.stock > 1) {
+      const give = Math.min(0.02 * u.def.supplyDemand, (1 - u.ammo) * u.def.supplyDemand, p.stock);
+      u.ammo = Math.min(1, u.ammo + give / u.def.supplyDemand);
+      p.stock -= give;
+      u.lastSuppliedAt = world.time;
+    }
+    return;
+  }
+}
+
+/** Sail to a point that moves: a new way only when it has moved a good deal, or the old one is done. */
+function follow(world: World, u: Unit, to: V2, slackM: number): void {
+  const s = u.ship!;
+  if (s.goal && !arrived(u) && dist(s.goal, to) < slackM) return;
+  sail(world, u, to);
+}
+
+/** One second of ship `u`: its task. Returns the word for its card. */
+export function shipSecond(world: World, u: Unit): void {
+  const s = u.ship!;
+  const f = u.owner;
+  const t = s.task;
+  service(world, u);
+  switch (t.kind) {
+    case 'hold':
+      if (!arrived(u)) halt(u);
+      u.status = 'status.shipHold';
+      return;
+    case 'move':
+      if (!s.goal || dist(s.goal, t.at) > 30) { if (!sail(world, u, t.at)) { setTask(world, u, { kind: 'hold' }, s.player); return; } }
+      u.status = 'status.shipSailing';
+      if (arrived(u)) setTask(world, u, { kind: 'hold' }, s.player);
+      return;
+    case 'port': {
+      if (!holds(world, f, t.place)) { setTask(world, u, { kind: 'hold' }); return; }
+      const to = roads(world, u, t.place);
+      if (to && dist(u.pos, to) > 60 && (arrived(u) || !s.goal || dist(s.goal, to) > 90)) sail(world, u, to, dangersFor(world, f));
+      u.status = arrived(u) ? (u.hp < u.def.maxHp * 0.98 || (u.primary && u.ammo < 0.95) ? 'status.shipRefit' : 'status.shipPort') : 'status.shipHome';
+      return;
+    }
+    case 'load': {
+      const src = placeOf(world, t.place)!;
+      const dst = placeOf(world, t.dest)!;
+      if (!holds(world, f, t.place) || !holds(world, f, t.dest)) { setTask(world, u, { kind: 'hold' }, s.player); return; }
+      u.status = 'status.shipLoading';
+      const there = toBerth(world, u, t.place);
+      const wait = world.time - s.since;
+      if (s.called.length === 0 && s.aboard.length === 0 && there) { const n = trucksFor(world, f, dst); if (n > 0 && wait < SEA_SUPPLY.waitS) callTrucks(world, u, src, n); }
+      if (!there) { s.since = Math.max(s.since, world.time - 1); return; }
+      const cap = shipCapacity(world);
+      const take = Math.min(cap / SEA_SUPPLY.handleS, cap - s.sp, Math.max(0, src.stock - stockCap(world, src) * SEA_SUPPLY.leaveShare));
+      s.sp += take;
+      src.stock -= take;
+      const quay = harbourOf(world, t.place)!.quay;
+      for (const id of [...s.called]) {
+        const v = world.unitAlive(id);
+        if (!v || v.manual) s.called = s.called.filter((q) => q !== id);
+        else if (dist(v.pos, quay) < SEA_SUPPLY.boardM) board(world, u, v);
+      }
+      const full = s.sp >= cap * 0.98;
+      const dry = take <= 0.01 && (s.sp >= cap * SEA_SUPPLY.sailShare || s.aboard.length > 0);
+      if ((full || dry) && (s.called.length === 0 || wait > SEA_SUPPLY.waitS)) setTask(world, u, { kind: 'haul', dest: t.dest }, s.player);
+      return;
+    }
+    case 'haul': {
+      u.status = 'status.shipHauling';
+      if (!holds(world, f, t.dest) || approach(world, f, f, t.dest) === 2) {
+        // The port is lost or shut: back to where it is safe, with what it carries (fleetPlan finds it a new lane).
+        setTask(world, u, { kind: 'hold' });
+        return;
+      }
+      const h = harbourOf(world, t.dest)!;
+      if (dist(u.pos, h.exit) < 260 || dist(u.pos, h.berth) < 260) { setTask(world, u, { kind: 'unload', place: t.dest }, s.player); return; }
+      if (!s.goal) sail(world, u, h.exit, dangersFor(world, f));
+      else if (arrived(u)) s.goal = null;
+      return;
+    }
+    case 'unload': {
+      const p = placeOf(world, t.place)!;
+      if (!holds(world, f, t.place)) { setTask(world, u, { kind: 'hold' }); return; }
+      u.status = 'status.shipUnloading';
+      if (!toBerth(world, u, t.place)) { s.since = Math.max(s.since, world.time - 1); return; }
+      const n = navyOf(world.factions[f]);
+      if (s.aboard.length > 0) n.tally.trucks += landTrucks(world, u, t.place);
+      const cap = shipCapacity(world);
+      const give = Math.min(s.sp, cap / SEA_SUPPLY.handleS, Math.max(0, stockCap(world, p) - p.stock));
+      p.stock += give;
+      s.sp -= give;
+      n.tally.shipped += give;
+      if (s.sp < 0.5 || give <= 0.01) { if (s.sp < 0.5) s.sp = 0; setTask(world, u, { kind: 'hold' }); }
+      return;
+    }
+    case 'escort': {
+      const w = world.unitAlive(t.ship);
+      if (!w) { setTask(world, u, { kind: 'hold' }); return; }
+      u.status = 'status.shipEscort';
+      const ahead = { x: w.pos.x + Math.cos(w.heading) * 90 - Math.sin(w.heading) * 45, z: w.pos.z + Math.sin(w.heading) * 90 + Math.cos(w.heading) * 45 };
+      const to = nearestWater(world, ahead, 160, 16) ?? w.pos;
+      if (dist(u.pos, w.pos) > NAVAL_EXEC.escortM) follow(world, u, to, 90);
+      return;
+    }
+    case 'attack': {
+      const e = world.unitAlive(t.target);
+      const at = e ? (world.knows(f, e) ? e.pos : world.lastSeen[f]?.get(e.id)?.pos ?? null) : null;
+      if (!e || !at || (!world.knows(f, e) && dist(u.pos, at) < 120)) { setTask(world, u, { kind: 'hold' }, s.player); return; }
+      u.status = 'status.shipAttack';
+      const r = (u.primary?.range ?? 0) * NAVAL_EXEC.fightAt;
+      if (world.time < u.repathAt) return;
+      u.repathAt = world.time + NAVAL_EXEC.steerS;
+      const d = dist(u.pos, at);
+      if (d > r) follow(world, u, nearestWater(world, at, 400, 16) ?? at, 70);
+      else {
+        // Broadside: along the circle round the enemy, not at him.
+        const a = headingTo(at, u.pos) + (u.id % 2 ? 0.6 : -0.6);
+        const q = nearestWater(world, { x: at.x + Math.cos(a) * r * 0.9, z: at.z + Math.sin(a) * r * 0.9 }, 200, 24);
+        if (q && arrived(u)) sail(world, u, q);
+        else if (q && s.goal && dist(s.goal, at) < r * 0.5) sail(world, u, q);
+      }
+      return;
+    }
+    case 'blockade': {
+      u.status = 'status.shipBlockade';
+      if (dist(u.pos, t.at) > 90 && (arrived(u) || !s.goal || dist(s.goal, t.at) > 60)) sail(world, u, t.at, dangersFor(world, f, false));
+      return;
+    }
+    case 'bombard': {
+      u.status = 'status.shipBombard';
+      const near = dist(u.pos, t.at) <= (u.primary?.range ?? 0) * 0.92;
+      if (!near && (arrived(u) || !s.goal || dist(s.goal, t.from) > 30)) { if (!sail(world, u, t.from, dangersFor(world, f, false))) setTask(world, u, { kind: 'hold' }, s.player); }
+      else if (near && dist(u.pos, t.from) < 60 && !arrived(u)) halt(u);
+      if (near && u.ammo < (u.primary?.ammoCost ?? 0)) setTask(world, u, { kind: 'hold' }, s.player);
+      return;
+    }
+  }
+}
+
+/** The trucks aboard go where the ship goes; with it they go down. */
+export function carryTrucks(world: World, u: Unit): void {
+  const s = u.ship!;
+  for (const id of s.aboard) {
+    const v = world.unitAlive(id);
+    if (!v) continue;
+    v.prev.x = u.prev.x; v.prev.z = u.prev.z;
+    v.pos.x = u.pos.x; v.pos.z = u.pos.z;
+    v.y = u.y;
+    v.heading = u.heading;
+  }
+}
+
+/** The battery of an own port: repaired when it has been left alone. */
+export function batterySecond(world: World, p: Place): void {
+  const b = p.battery;
+  if (!b || b.hp >= BATTERY.hp || placeContested(world, p) || placeOwner(world, p) < 0 || world.time - b.hitAt < BATTERY.repairAfterS) return;
+  b.hp = Math.min(BATTERY.hp, b.hp + BATTERY.repairPerS);
+}

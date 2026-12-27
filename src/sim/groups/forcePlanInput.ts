@@ -226,7 +226,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     const e = known[k];
     if (u && e && !world.knows(f.id, u) && ids.includes(led[k].s)) { seen.add(k); led[k].p = { x: e.x, z: e.z }; }
   }
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.primary === null || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u)) continue;
     const at = nearestSeg(lineSegs, u.pos.x, u.pos.z, FORCE_IN.enemyReachM);
     if (at < 0) { far.push(u.id); continue; }
@@ -302,7 +302,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     // happen to face the capital: they rang the alarm and went elsewhere. Whom the alarm counts already goes from it by its own events alone)
     const lostTo = new Set((m.raceOpen ?? []).flatMap((s) => Object.keys(m.raceBody?.[s] ?? {}).map(Number)));
     const through = (u: Unit, d: number): boolean => d <= homeM || !!was[u.id] || lostTo.has(u.id) || !areas.some((a) => across(u.pos, a));
-    for (const u of world.units.values()) {
+    for (const u of world.aliveUnits) {
       if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(f.id, u.owner)) continue;
       if (world.knows(f.id, u)) {
         const way = open(u.pos);
@@ -466,7 +466,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   const slowestOf = (g: BattleGroup): number => Math.min(50, ...g.members.map((id) => world.units.get(id)).filter((u): u is Unit => !!u && u.hp > 0).map((u) => u.def.speed));
   const effortMps = footG.length > 0 ? footG.reduce((n, g) => n + paceOf('infantry', slowestOf(g), tempo), 0) / footG.length : 1;
   // (whom he has standing where we know it, looked up once for all the entries of this look; likewise his places in the ledger)
-  const foes = [...world.units.values()].filter((u) => u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
+  const foes = [...world.aliveUnits].filter((u) => u.hp > 0 && u.primary !== null && world.isHostile(f.id, u.owner) && world.knows(f.id, u));
   const mpsOf = new Map<Unit['def'], number>();
   const foeMps = foes.map((u) => { let v = mpsOf.get(u.def); if (v === undefined) mpsOf.set(u.def, v = Math.max(0.1, paceOf(u.def.kind === 'vehicle' ? 'armour' : 'infantry', u.def.speed, tempo))); return v; });
   const foeAt = foes.map((u) => led[u.id]?.s);

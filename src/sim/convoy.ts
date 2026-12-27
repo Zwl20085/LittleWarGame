@@ -15,7 +15,8 @@ import { FORMATION } from './formationTable';
 import { consumptionAhead, missionOf, missionOfUnit, missionsOf, roundTripS, type Mission, isBatteryGun, laysDump } from './supplyMission';
 import { giveRounds, wantsRounds } from './rounds';
 import { dropDumps, dumpAt, dumpsOf, noteGiven, tallyOf } from './supplyDumps';
-import { readCell, supplyField } from './supplyField';
+import { linkedAt, readCell, supplyField } from './supplyField';
+import { SEA_SUPPLY, calledAboard } from './naval/seaSupply';
 import { SUPPLY_AB, SUPPLY_FEED, SUPPLY_NET } from './supplyTable';
 import { stateRatio, supplyRefillMul, SUPPLY_STATE, supplyLevel, statesOn } from './supplyState';
 import { isSupplyTruck } from './formulas';
@@ -129,7 +130,8 @@ function bestStock(world: World, u: Unit, target: V2): Place {
   let bs = Infinity;
   for (const p of world.places) {
     if (placeOwner(world, p) !== f || placeContested(world, p)) continue;
-    const score = dist(p.pos, u.pos) * 0.7 + dist(p.pos, target) * 0.5 + (p.stock < need ? 900 : 0) + (p.stock < 2 ? 3000 : 0);
+    // (a stock beyond denied ground is none: a truck landed from a ship loads at that port, not at a capital it cannot drive to)
+    const score = (sameGround(world, u, p.pos) ? 0 : 20000) + dist(p.pos, u.pos) * 0.7 + dist(p.pos, target) * 0.5 + (p.stock < need ? 900 : 0) + (p.stock < 2 ? 3000 : 0);
     if (score < bs) {
       bs = score;
       best = p;
@@ -277,7 +279,9 @@ function laneOf(world: World, m: Mission, u: Unit, choose: boolean): number {
 }
 
 function missionPoint(world: World, f: Faction, m: Mission, u?: Unit, choose = false): V2 {
-  const home = world.hqPos(f.id);
+  // (rearward is toward the capital; for a body fed from a place it cannot be reached from, a port with a sea lane, toward that place)
+  const src = linkedAt(world, f.id, m.mid) ? undefined : placeById(world, m.railhead);
+  const home = src?.pos ?? world.hqPos(f.id);
   let p: V2 = m.point;
   // (a party's trucks all drive to its dump: no lanes)
   if (u && !laysDump(m)) {
@@ -369,6 +373,14 @@ function knownThreatNear(world: World, u: Unit, r: number): boolean {
 /** Truck behaviour (called from the unit executor). */
 export function thinkConvoyTruck(world: World, u: Unit): void {
   const f = world.factions[u.owner];
+  // A ship has called it to the quay (naval/seaSupply.ts): it drives there and waits to be taken aboard.
+  const quay = world.ships.length > 0 ? calledAboard(world, u) : null;
+  if (quay) {
+    if (dist(u.pos, quay.at) > SEA_SUPPLY.boardM * 0.6) moveTo(world, u, quay.at);
+    else stop(u);
+    u.status = 'status.truckBoarding';
+    return;
+  }
   // (the stock best placed for the mission it was last out for)
   const fedAt = missionOf(world, f.id, truckMission(u))?.point ?? null;
   const stockAt = bestStock(world, u, fedAt ?? world.hqPos(u.owner));

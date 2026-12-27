@@ -120,10 +120,14 @@ export function placeUsable(world: World, p: Place, f: number): boolean {
   return placeOwner(world, p) === f && !placeContested(world, p);
 }
 
+/** What the stock of a port holds more than that of another town (for each 1 of army scale): a ship is loaded from it. */
+const PORT_STOCK_K = 8;
+
 /** Stock cap: by kind × army scale, plus every working depot building on the place (econ.ts). */
 export function stockCap(world: World, p: Place): number {
   const k = armyScale(world);
   let cap = logisticsRules(world).stock_cap_k[p.kind] * k;
+  if (p.battery) cap += PORT_STOCK_K * k; // (a port has its warehouses at the quay)
   const depot = world.data.rules.econ?.buildings.depot;
   if (depot?.stock_cap_k) {
     for (const b of world.econ) if (b.placeId === p.id && b.kind === 'depot' && !b.ruined && b.progress >= 1) cap += depot.stock_cap_k * k * (b.hp / b.maxHp);

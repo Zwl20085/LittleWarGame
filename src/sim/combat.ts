@@ -35,6 +35,8 @@ import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
 import { OBSERVE_AB, shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
+import { blastAtSea, shipInRange } from './naval/navalFire';
+import { hullDist } from './naval/ships';
 import { indirectRow, isArtillery, sigmaAt } from './indirectTable';
 
 /**
@@ -194,7 +196,8 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null): void 
     u.targetId = best.id;
     u.targetScore = bestScore;
   } else {
-    u.targetId = null;
+    // Nothing on land: a ship within reach (naval/navalFire.ts).
+    u.targetId = world.ships.length > 0 ? shipInRange(world, u, w)?.id ?? null : null;
   }
 }
 
@@ -524,7 +527,7 @@ function fireAt(world: World, u: Unit, w: WeaponDef, aimAt: V2, sigma: number, m
   const g = world.data.rules.simulation.gravity_mps2;
   const preferHigh = indirectRow(w.id).high;
   const land = { x: aimAt.x + world.rngScatter.normal() * sigma, z: aimAt.z + world.rngScatter.normal() * sigma };
-  const p1: V3 = { x: land.x, y: world.terrain.heightAt(land.x, land.z), z: land.z };
+  const p1: V3 = { x: land.x, y: world.terrain.surfaceAt(land.x, land.z), z: land.z };
   const res = solveArc(m, p1, w.muzzleSpeed, g, w.minElevationDeg, w.maxElevationDeg, preferHigh);
   if (!res.ok) {
     u.status = 'status.noArc';
@@ -592,7 +595,7 @@ export function updateProjectiles(world: World): void {
       if (!impact && !world.terrain.inBounds(x, z)) impact = { x, y: world.terrain.heightAt(x, z), z };
       if (!impact) {
         // Ground or a building (shells burst on walls and roofs instead of passing through).
-        const gy = world.terrain.heightAt(x, z);
+        const gy = world.terrain.surfaceAt(x, z);
         const roof = gy + world.terrain.buildingH(x, z);
         if (y <= roof) impact = { x, y: Math.max(gy, Math.min(y, roof)), z };
       }
@@ -609,12 +612,15 @@ export function updateProjectiles(world: World): void {
     } else {
       resolveBlast(world, impact, pr.blastRadius, pr.damage, pr.suppression, pr.owner, wid, pr.kind, null, pr.srcType);
     }
+    if (world.map.sea) blastAtSea(world, impact, pr.blastRadius, pr.damage, pr.penetration, pr.owner, wid, pr.srcType, hitUnit?.id ?? null);
     world.tap?.impact(null);
   }
   for (let i = world.projectiles.length - 1; i >= 0; i--) if (world.projectiles[i].done) world.projectiles.splice(i, 1);
 }
 
 function apCollision(world: World, pr: Projectile, x: number, y: number, z: number): Unit | null {
+  const aimedAt = world.ships.length > 0 ? world.unitAlive(pr.targetId) : null;
+  if (aimedAt?.ship) return pr.intendedHit && hullDist(aimedAt, { x, z }) <= 1.5 && y - aimedAt.y < 14 ? aimedAt : null;
   for (const u of world.spatial.query(x, z, 5, SC_AP)) {
     if (u.hp <= 0 || u.id === pr.sourceId) continue;
     const isTarget = u.id === pr.targetId;

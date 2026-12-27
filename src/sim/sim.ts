@@ -23,6 +23,7 @@ import { updateHeight, updateMovement } from './movement';
 import { advanceProduction, forecastNeeds, populationCap, populationOf, scheduleProduction } from './production';
 import { supplyTick, type SupplyNode } from './supply';
 import { convoySecond, supplyFlowsOf } from './convoy';
+import { initNavy, seaDead, seaGuns, seaSight, seaTick } from './naval/navy';
 import { drawSecond, initPlaces, logisticsDemand, seedStocks, stockSecond } from './settlements';
 import { musterSecond } from './muster';
 import { liftSecond } from './liftRide';
@@ -130,8 +131,14 @@ export function createMatch(baseData: GameData, config: MatchConfig): Match {
     }
     if (best >= 0 && bd < startPlacesM(world, best, initR)) o.owner = best;
   }
+  // Each side begins with its own port, however far along the coast it lies (naval/).
+  for (const f of world.factions) {
+    const own = (world.map.sea?.harbours ?? []).map((h) => ({ o: world.objectives.find((q) => q.id === h.place)!, d: dist(world.hqPos(f.id), h.quay) })).sort((a, b) => a.d - b.d)[0];
+    if (own && own.o.owner < 0) own.o.owner = f.id;
+  }
   // 2.2: production / supply places and their starting stocks (settlements.ts).
   initPlaces(world);
+  initNavy(world);
   seedStocks(world);
   // 3.0 road graph, rail lines and stations (rail.ts).
   initTransport(world);
@@ -205,6 +212,7 @@ export function updateVisibility(world: World): void {
         zoneXZR[z + 2] = qr;
       }
     }
+    seaSight(world, f.id, vis);
     // Owned observation points add an observer with 180 m radius.
     // 5.1: the capital watch ring and every held settlement's watch, open and fog mode (visionSettlements.ts).
     observeSettlements(world, f.id, vis);
@@ -477,6 +485,7 @@ export function step(match: Match): void {
     updateHeight(world, u);
   }
   tankDesantTick(world);
+  seaTick(world); // the fleets: yards, lanes, tasks, motion (naval/navy.ts)
   railTick(world);
   bridgeTick(world);
   serviceRoutes(world);
@@ -497,10 +506,12 @@ export function step(match: Match): void {
     match.supplyViews = world.factions.map((f) => (looks(f.id) ? supplyViewOf(world, f.id, match.supplyViews[f.id], Math.floor(pair / nf) === f.id ? pair % nf : -1) : EMPTY_SUPPLY_VIEW));
   }
   for (let i = 0; i < units.length; i++) updateWeapons(world, units[i]);
+  seaGuns(world);
   for (const apply of world.deferred) apply();
   world.deferred.length = 0;
   updateProjectiles(world);
   tallyDead(world);
+  seaDead(world);
   world.removeDead();
   if (world.tick % hz === 0) {
     economySecond(match);

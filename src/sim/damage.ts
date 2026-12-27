@@ -236,7 +236,7 @@ export function resolveBlast(
   // 6.0: a squad deployed over its frontage is hit by the teams that are in the burst (squadFrontage.ts).
   const hits = world.spatial.query(at.x, at.z, radius + 4 + FRONTAGE.frontageM / 2, SC_BLAST);
   for (const u of hits) {
-    if (u.id === exclude || u.hp <= 0) continue;
+    if (u.id === exclude || u.hp <= 0 || (u.rail && u.rail.trainId < -1)) continue; // (in the hold of a ship: with it or not at all)
     const d = Math.hypot(u.pos.x - at.x, u.pos.z - at.z, u.y - at.y);
     let fall = blastFalloff(d, radius);
     if (u.frontageM) {

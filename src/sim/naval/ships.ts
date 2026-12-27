@@ -1,0 +1,140 @@
+import type { UnitDef } from '../../data/types';
+import type { Faction, Place, Unit } from '../types';
+import { dist, type V2 } from '../vec';
+import type { World } from '../world';
+import type { HarbourDef } from './coast';
+
+/**
+ * THE SHIPS OF A WAR (docs/NAVAL_DESIGN.md 3.1). A ship is a `Unit` found by its id in `world.units`, but it stands in its own
+ * roster `world.ships`: `aliveUnits`, `unitsOf` and the spatial hash hold what is on land, and whoever reads those does not see
+ * the sea. What a ship is about to do is its `ship` record, written by navalExec.ts (sailing, loading) and fleetPlan.ts (tasks).
+ */
+export interface ShipSpec {
+  readonly lengthM: number;
+  readonly beamM: number;
+  /** Metres a second it gains (and loses) in a second. */
+  readonly accel: number;
+  /** What it counts for in a fight at sea (a destroyer: 1). */
+  readonly worth: number;
+  /** Shells of one salvo, and the scatter of each: base + perRange x distance (m, one sigma). */
+  readonly salvo: number;
+  readonly sigma: { readonly base: number; readonly perRange: number };
+}
+export const SHIPS: Readonly<Record<string, ShipSpec>> = {
+  supply_ship: { lengthM: 58, beamM: 10, accel: 1.5, worth: 0, salvo: 0, sigma: { base: 0, perRange: 0 } },
+  destroyer: { lengthM: 76, beamM: 9, accel: 2.4, worth: 1, salvo: 2, sigma: { base: 6, perRange: 0.03 } },
+  battleship: { lengthM: 112, beamM: 17, accel: 0.8, worth: 4, salvo: 3, sigma: { base: 8, perRange: 0.03 } },
+};
+export type ShipType = 'supply_ship' | 'destroyer' | 'battleship';
+export const SHIP_TYPES: readonly ShipType[] = ['supply_ship', 'destroyer', 'battleship'];
+export const isShip = (d: UnitDef): boolean => d.role === 'ship';
+export const isWarship = (u: Unit): boolean => isShip(u.def) && u.primary !== null;
+export const isSupplyShip = (u: Unit): boolean => isShip(u.def) && u.primary === null;
+export const specOf = (u: Unit): ShipSpec => SHIPS[u.def.id];
+
+/** What a ship is doing. `player`: on his order, the fleet command leaves it alone until he hands it back. */
+export type ShipTask =
+  /** Lies at anchor off a port (a warship is repaired and takes ammunition there). */
+  | { kind: 'port'; place: string }
+  /** Supply ships: take cargo and trucks at `place` for `dest`; carry them; hand them over. */
+  | { kind: 'load'; place: string; dest: string }
+  | { kind: 'haul'; dest: string }
+  | { kind: 'unload'; place: string }
+  /** Warships: go with a supply ship; fight a ship; stand off an enemy port; shell a place on land. */
+  | { kind: 'escort'; ship: number }
+  | { kind: 'attack'; target: number }
+  | { kind: 'blockade'; place: string; at: V2 }
+  | { kind: 'bombard'; at: V2; from: V2; shots: number }
+  /** The player's: go there, stay there. */
+  | { kind: 'move'; at: V2 }
+  | { kind: 'hold' };
+
+export interface ShipState {
+  task: ShipTask;
+  player: boolean;
+  /** Game second the task began. */
+  since: number;
+  path: V2[];
+  pathIdx: number;
+  /** Where the path leads (null: nowhere). */
+  goal: V2 | null;
+  /** Cargo (SP) and the trucks aboard; the trucks it has called to the quay. */
+  sp: number;
+  aboard: number[];
+  called: number[];
+  /** Seconds it has made no way although it wants to. */
+  stuckS: number;
+}
+
+/** Order of one ship under construction in the yard of a port. */
+export interface ShipOrder { readonly id: number; readonly unitId: ShipType; readonly place: string; done: number; readonly seconds: number; readonly byPlayer: boolean }
+
+/** A sea lane of a side. `link`: 0 open, 1 threatened, 2 shut. */
+export interface Lane { readonly dest: string; source: string; link: 0 | 1 | 2; path: V2[] }
+
+/** The navy of a side. Plain data: it travels in the snapshot with the faction record. */
+export interface Navy {
+  orders: ShipOrder[];
+  lanes: Lane[];
+  /** The player's word on the lane to a port: always, never (absent: the fleet command decides). */
+  laneWish: Record<string, 'on' | 'off'>;
+  /** The fleet command builds and leads by itself. */
+  auto: boolean;
+  /** Money set aside for the next ship. */
+  fund: { p: number; m: number };
+  want: ShipType | null;
+  seq: number;
+  /** For the war report. */
+  tally: { shipped: number; trucks: number; sunkSp: number; sunk: number; lost: number };
+}
+export const newNavy = (): Navy => ({ orders: [], lanes: [], laneWish: {}, auto: true, fund: { p: 0, m: 0 }, want: null, seq: 1, tally: { shipped: 0, trucks: 0, sunkSp: 0, sunk: 0, lost: 0 } });
+
+export const navyOf = (f: Faction): Navy => (f.navy ??= newNavy());
+
+export const newShipState = (now: number): ShipState => ({ task: { kind: 'hold' }, player: false, since: now, path: [], pathIdx: 0, goal: null, sp: 0, aboard: [], called: [], stuckS: 0 });
+
+/** The gun battery at the quay of every port: it belongs to whoever holds the town. */
+export interface Battery { hp: number; cooldown: number; hitAt: number; dir: number }
+export const BATTERY = { hp: 9000, weapon: 'coastal_gun', guns: 2, sigma: { base: 7, perRange: 0.03 }, repairPerS: 30, repairAfterS: 25, spPerShot: 0.6, muzzleY: 5 } as const;
+
+export function harbourOf(world: World, place: string): HarbourDef | null {
+  const list = world.map.sea?.harbours;
+  if (list) for (const h of list) if (h.place === place) return h;
+  return null;
+}
+
+/** Distance (m) from `p` to the hull of ship `u` (0: on it): the hull is a line as long as the ship, as thick as its beam. */
+export function hullDist(u: Unit, p: V2): number {
+  const s = specOf(u);
+  const half = Math.max(0, (s.lengthM - s.beamM) / 2);
+  const c = Math.cos(u.heading);
+  const n = Math.sin(u.heading);
+  const along = Math.max(-half, Math.min(half, (p.x - u.pos.x) * c + (p.z - u.pos.z) * n));
+  return Math.max(0, Math.hypot(p.x - u.pos.x - c * along, p.z - u.pos.z - n * along) - s.beamM / 2);
+}
+
+/** Ships of side `f` afloat. */
+export const shipsOf = (world: World, f: number): Unit[] => world.ships.filter((u) => u.owner === f && u.hp > 0);
+
+/** A hostile ship as far as `f` knows: where it is, or where it was last seen (the memory of `sim.updateVisibility`). */
+export interface KnownShip { readonly u: Unit; readonly pos: V2; readonly seen: boolean }
+export function knownShips(world: World, f: number): KnownShip[] {
+  const out: KnownShip[] = [];
+  for (const u of world.ships) {
+    if (u.hp <= 0 || !world.isHostile(f, u.owner)) continue;
+    if (world.knows(f, u)) out.push({ u, pos: u.pos, seen: true });
+    else {
+      const s = world.lastSeen[f]?.get(u.id);
+      if (s) out.push({ u, pos: s.pos, seen: false });
+    }
+  }
+  return out;
+}
+
+/** The weight of a warship in a fight at sea now. */
+export const shipWorth = (u: Unit): number => specOf(u).worth * (0.3 + (0.7 * u.hp) / u.def.maxHp) * (u.ammo > 0.05 ? 1 : 0.2);
+/** The weight of side `f`'s own warships within `r` of `p`. */
+export const ownWorth = (world: World, f: number, p: V2, r: number): number => world.ships.reduce((a, u) => a + (u.owner === f && u.hp > 0 && u.primary && dist(u.pos, p) <= r ? shipWorth(u) : 0), 0);
+
+/** Is there a working battery of a side hostile to `f` at the port `p`? (Everybody knows whose flag flies over a town.) */
+export const batteryAgainst = (world: World, f: number, p: Place, owner: number): boolean => owner >= 0 && world.isHostile(f, owner) && !!p.battery && p.battery.hp > 0;

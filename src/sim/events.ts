@@ -240,7 +240,7 @@ function sample(world: World): void {
   const log = world.battle;
   const out: FactionSample[] = world.factions.map(() => ({ units: 0, stuck: 0, idle: 0, fighting: 0 }));
   const seen = new Map<number, V2>();
-  for (const u of world.units.values()) {
+  for (const u of world.aliveUnits) {
     if (u.hp <= 0 || u.fixed || isSupplyTruck(u.def)) continue;
     const s = out[u.owner];
     if (!s) continue;

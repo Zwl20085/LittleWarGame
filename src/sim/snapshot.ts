@@ -74,6 +74,9 @@ export interface Snapshot {
   /** 2.2 supply stock per place (world.places order) and economic buildings (render + town panel). */
   readonly placeStock: Float32Array;
   readonly placeContestedSince: Float32Array;
+  /** The record of every ship by its id, and the hit points of the battery of every place (-1: it has none). */
+  readonly ships: readonly (readonly [number, import('./naval/ships').ShipState])[];
+  readonly batteries: readonly number[];
   readonly econ: EconBuilding[];
   /** 3.0 economic zones (econZones.ts; render + zone panel). */
   readonly econZones: EconZone[];
@@ -161,7 +164,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
   const fog = match.world.config.infoMode === 'fog';
   cur.sent++;
   const w = match.world;
-  const raw = w.aliveUnits;
+  // (land and sea in one array; the mirror's spawnUnit puts each in its roster)
+  const raw = w.ships.length > 0 ? [...w.aliveUnits, ...w.ships] : w.aliveUnits;
   let alive = 0;
   for (let i = 0; i < raw.length; i++) if (raw[i].hp > 0) alive++;
   const buf = new Float64Array(alive * STRIDE);
@@ -238,6 +242,8 @@ export function makeSnapshot(match: Match, cur: SnapshotCursor, observer: number
     forts: sendForts ? w.forts : null,
     placeStock,
     placeContestedSince,
+    ships: w.ships.filter((u) => u.hp > 0).map((u) => [u.id, u.ship!]),
+    batteries: w.places.map((p) => (p.battery ? p.battery.hp : -1)),
     econ: w.econ,
     // Review HIGH 2: in fog the observer gets only the zones it knows (fogview.ts).
     econZones: fogFiltered(w, observer) ? knownZones(w, observer) : w.econZones,
@@ -270,6 +276,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   const batchDt = Math.max(w.dt, dtTicks * w.dt);
   // Mark existing mirror units dead first; every surviving unit in `buf` restores its positive `hp` below.
   for (let i = 0; i < w.aliveUnits.length; i++) w.aliveUnits[i].hp = 0;
+  for (const u of w.ships) u.hp = 0;
   for (let k = 0; k < n; k++) {
     const o = k * STRIDE;
     const id = buf[o + F.id];
@@ -322,6 +329,7 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
       u.queue = new Array(q).fill(m);
     }
   }
+  for (const [id, s] of snap.ships) { const u = w.units.get(id); if (u) u.ship = s; }
   w.removeDead();
   w.tick = snap.tick;
   if (snap.factions) snap.factions.forEach((f, i) => Object.assign(w.factions[i], f));
@@ -349,6 +357,8 @@ export function applySnapshot(match: Match, snap: Snapshot, observer: number): v
   for (let i = 0; i < w.places.length && i < snap.placeStock.length; i++) {
     w.places[i].stock = snap.placeStock[i];
     w.places[i].contestedSince = snap.placeContestedSince[i];
+    const b = w.places[i].battery;
+    if (b && snap.batteries) b.hp = snap.batteries[i];
   }
   replace(w.econ, snap.econ);
   replace(w.econZones, snap.econZones ?? []);

@@ -6,8 +6,8 @@ export type UnitKind = 'infantry' | 'crew' | 'vehicle';
 export type Facility = 'barracks' | 'vehicle' | 'support';
 export type FireMode = 'hitscan' | 'direct_projectile' | 'ballistic';
 
-/** 6.0 stage E: what a unit is for. `combat` fights; `supply` carries supply (the supply truck); `command` is staff (the commander); `transport` carries others (the train). */
-export type UnitRole = 'combat' | 'supply' | 'command' | 'transport';
+/** 6.0 stage E: what a unit is for. `combat` fights; `supply` carries supply (the supply truck); `command` is staff (the commander); `transport` carries others (the train); `ship` is at sea (naval/ships.ts). */
+export type UnitRole = 'combat' | 'supply' | 'command' | 'transport' | 'ship';
 
 export interface UnitDef {
   readonly id: string;

@@ -185,16 +185,21 @@ export interface Unit {
   order6?: import('./groups/contracts').UnitTask;
   /** 6.0: what it is doing about it; written by unitAction.ts alone. */
   act6?: import('./groups/unitContext').Act6;
+  /** A ship's own record (naval/ships.ts); only units of role `ship`, which stand in `world.ships`, have one. */
+  ship?: import('./naval/ships').ShipState;
 }
 
-/** 3.0 rail trip of one unit: board at station `from`, ride to `to`, then walk on to `dest`. */
+/**
+ * A unit that is carried. By rail (3.0): board at station `from`, ride to `to`, then walk on to `dest`. By ship (a supply truck:
+ * naval/seaSupply.board): `aboard` from the quay to the quay, no stations, `trainId` = -(id of the ship).
+ */
 export interface RailRide {
   stage: 'toStation' | 'waiting' | 'aboard';
   readonly from: number;
   readonly to: number;
   /** Final destination (updated when a new order arrives while aboard). */
   dest: V2;
-  /** Train carrying the unit (−1 until boarded). */
+  /** Train carrying the unit (−1 until boarded); a ship: minus its id. */
   trainId: number;
   /** When the current stage began (a walk to the station that takes too long is abandoned). */
   since: number;
@@ -283,6 +288,8 @@ export interface Place {
   lastOwner: number;
   /** Time the place became contested (−1 = not contested). */
   contestedSince: number;
+  /** The guns at the quay of a port (naval/ships.ts). */
+  battery?: import('./naval/ships').Battery;
 }
 
 /** 2.2 economic building (工厂 / 征兵站 / 仓库) on a place's slot; hp 0 = ruin (rebuildable). */
@@ -308,6 +315,8 @@ export interface Faction {
   groups?: import('./groups/battleGroups').GroupRegister;
   /** 6.0 the memory of the force plan (groups/forcePlan.ts). Plain data: it travels in the snapshot. */
   forcePlan?: import('./groups/forcePlan').PlanMemory;
+  /** Ships being built, sea lanes, the fleet's money (naval/ships.ts). Plain data: it travels in the snapshot. */
+  navy?: import('./naval/ships').Navy;
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;
