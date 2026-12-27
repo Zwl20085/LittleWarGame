@@ -7,7 +7,7 @@
 | WP-1 | 四环首都装进代码 | 完成（PR #18） | 无 |
 | WP-2 | 审查找到的 12 处问题 | 完成（PR #18） | 无（可与 WP-1 并行） |
 | WP-3 | 整合后的长局与修 bug | 长局包已做好（`scripts/battlepack`），等所有者跑完 | WP-1、WP-2 |
-| WP-4 | 发布前第二次兼容性审查 | 不在本计划做：所有者改由文档线程独立审查一次，汇成清单 PR | WP-3 |
+| WP-4 | 发布前第二次兼容性审查 | 审查已做，清单见下；A 组待修 | WP-3 |
 | WP-5 | 6.0 发布检查 | 未开始 | WP-3 |
 | WP-6 | 6.1：火箭炮、侦察机、对地攻击、防空、大城市 | 未开始 | 6.0 |
 | WP-7 | 6.2：海战 | 未开始 | 6.1 |
@@ -23,7 +23,7 @@
 **状态**：功能做完，**没有装**。补丁 `patches/four-rings.on-01d8e3a.patch`（64 个文件，已核对能套用到 `01d8e3a`，`tsc` 通过；在这个提交上还没跑过任何测试）。设计、测试状态、数字和缺陷全在 [design/four-rings.md](./design/four-rings.md)，截图在 `pictures/`。
 
 **步骤**
-1. `git apply -p1 docs/handover/patches/four-rings.on-01d8e3a.patch`，跑 `tsc` 和全套测试（分小批）。
+1. `git apply -p1 docs/handover/patches/four-rings.on-01d8e3a.patch`，跑 `tsc`、相关测试和 `npm run test:fast`。
 2. **一项红的，原因不明**：`fullauto`“20 分钟不下命令”。种子 8 的玩家 20 分钟没开始研究，收入 2,632（没有补丁时 3,788）。先用约 8 个种子对比有无补丁时的收入和研究，再决定改什么，不要直接改测试。
 3. `forcePlanInput.ts` 还用旧的首都距离（约 551、578、607 行和 300 m 的防守纵深），要加 `homeGrowM(world, f)`；检查 `pincer.ts` 是否也要。`production.ts` 的 500 m 围城半径现在只比首都边缘多约 70 m，要定。
 4. 装入、提交，再跑 2 方图 3、7、9 和 4 方图 7、11 的长局。
@@ -82,9 +82,9 @@
 
 ---
 
-## WP-4 发布前的兼容性审查
+## WP-4 兼容性审查
 
-长局的 bug 修完后，由没参与开发的人只读审查一次。重点：WP-2 没看的部分；四环首都与 `homeArrival`、首都防线、钳形从首都边缘出发的计算；快照和界面镜像；玩家命令逐条对照新系统。`finishTarget` 设得早，可能让 `liftRide.buyTrucks` 过早多买卡车，顺带核对。
+已由文档线程做完，结果是 [COMPATIBILITY_WORKLIST.md](../COMPATIBILITY_WORKLIST.md)；A 组建议在 6.0 发布前修。没有查到的部分写在那一页末尾。
 
 ## WP-5 6.0 发布检查
 
