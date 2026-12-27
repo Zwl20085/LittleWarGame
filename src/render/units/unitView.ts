@@ -57,6 +57,8 @@ export interface UnitView {
   spd: number;
   pattern: string;
   patternN: number;
+  /** Men the places were made for. */
+  patternMen: number;
   patternFace: number;
   settled: boolean;
   /** The place a squad has taken in a fight (squadCover.takePlace); null: it has none. */

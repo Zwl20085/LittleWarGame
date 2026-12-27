@@ -306,9 +306,10 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   const layout = frontage > 0 ? `${pattern}:f${frontage}` : pattern;
   // (who is hit leaves his place empty: the others do not close up under fire)
   const places = lay ? Math.max(n, lay.n) : n;
-  if (layout !== v.pattern || places !== v.patternN) {
+  if (layout !== v.pattern || places !== v.patternN || n > v.patternMen) {
     v.pattern = layout;
     v.patternN = places;
+    v.patternMen = n;
     v.settled = false;
     if (lay) coverSlots(kind, places, u.vseed, false, _tight);
     for (let k = 0; k < n; k++) {

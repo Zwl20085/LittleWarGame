@@ -1,5 +1,4 @@
-import { damageDumps } from './supplyDumps';
-import { tallyOf } from './supplyDumps';
+import { damageDumps, tallyOf } from './supplyDumps';
 import { worksProtect } from './works';
 import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
 import { smallArmsMul } from './infantryFire';

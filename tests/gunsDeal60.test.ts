@@ -74,4 +74,11 @@ describe('which row a battery supports', () => {
     expect(deal(guns(1, 2, 3), [main, near, quiet], { 1: 'attack', 2: 'hold:4', 3: 'hold:2' }, {}, 2)).toEqual({ 1: 'attack', 2: 'attack', 3: 'hold:4' });
     expect(deal(guns(1, 2), [{ ...walking, main: true }, near, quiet], {}, {}, 2)).toEqual({ 1: 'hold:4', 2: 'hold:2' });
   });
+  it('... and before his smaller strikes, from those as well', () => {
+    const main: Row = { ...goneIn, main: true };
+    const sally: Row = { ...goneIn, key: 'sally:3', foe: 200 };
+    expect(Object.values(deal(guns(1, 2, 3, 4), [sally, main], {}, {}, 3)).sort()).toEqual(['attack', 'attack', 'attack', 'sally:3']);
+    expect(deal(guns(1, 2), [sally, main], { 1: 'sally:3', 2: 'attack' }, {}, 2)).toEqual({ 1: 'attack', 2: 'attack' });
+    expect(deal(guns(1, 2), [sally, main], { 1: 'sally:3', 2: 'attack' }, {}, 1)).toEqual({ 1: 'sally:3', 2: 'attack' });
+  });
 });

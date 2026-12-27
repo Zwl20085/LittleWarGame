@@ -214,7 +214,7 @@ export class UnitViews implements ViewHost {
       offs: new Float32Array(n * 2), laidOut: false,
       goal: new Float32Array(n * 2), sol: new Float32Array(n * SOL_STRIDE), order: new Uint8Array(n),
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
-      pattern: '', patternN: -1, patternFace: 0, settled: false, lay: null, ride: 0,
+      pattern: '', patternN: -1, patternMen: 0, patternFace: 0, settled: false, lay: null, ride: 0,
       cache: new Float32Array(Math.max(1, u.def.memberCount) * 16), cacheGround: new Float32Array(Math.max(1, u.def.memberCount)), cacheKneel: new Uint8Array(Math.max(1, u.def.memberCount)),
       cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, bay: newBayCache(), stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
     };
@@ -593,6 +593,8 @@ export class UnitViews implements ViewHost {
         }
         t = markEnd('convoy', t);
       } else {
+        // (the trucks were still coming up: nobody was aboard yet)
+        if (v.mounted && v.ride > 0 && v.ride < 0.5) v.mounted = false;
         if (v.mounted) this.dismount(v);
         const inner = marking() ? marks.ms.squadPlace + marks.ms.squadArt : 0;
         drawSquad(this, v, u, dt, draw && this.showSoldiers);

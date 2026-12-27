@@ -64,8 +64,8 @@ const safeAt = (c: Ctx, p: V2): boolean => enemyDistance(c.world, c.u.owner, p) 
 
 /**
  * A group mends its hurt on its own ground while it is supplied (supply.supplyTick gives the strength there): a hurt unit
- * goes straight back, by bounds, to the first cover out of the enemy's reach, at most to the group's rear (its start line
- * in an attack, the ground it would go back to, else behind its depth). Null: no group, it is cut off, or the enemy
+ * goes straight back, by bounds, to the first cover out of the enemy's reach, at most as far behind the group's rear as a reserve
+ * stands (its rear: its start line in an attack, the ground it would go back to, else the middle of its ground). Null: no group, it is cut off, or the enemy
  * stands even there; then as before, to the recovery zone.
  */
 function mendsAt(c: Ctx): V2 | null {

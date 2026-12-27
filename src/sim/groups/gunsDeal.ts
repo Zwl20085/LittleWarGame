@@ -72,15 +72,20 @@ export function dealGuns(guns: readonly BattleGroup[], rows: readonly FireRow[],
   const lineHeld = (x: Seen): Seen['at'][number] | undefined => { const h = held(x); return h && (h.rank === 2 || h.rank === 3) ? h : undefined; };
   const mains = new Set(rows.filter((r) => r.main).map((r) => r.key));
   const massed = (): number => [...n].reduce((k, [key, v]) => k + (mains.has(key) ? v : 0), 0);
+  /** The main effort, as long as it lacks its mass. */
+  const wants = (r: Seen['at'][number]): boolean => r.rank === 1 && r.main && massed() < (facts.mass ?? 1);
   const best = (from: Seen['at'], g: BattleGroup): Seen['at'][number] | undefined => {
     const m = (r: Seen['at'][number]): number => n.get(r.key) ?? 0;
     // (as long as the main effort lacks its mass, another battery there counts like the first)
-    const lacking = (r: Seen['at'][number]): number => (r.rank === 1 && r.main && massed() < (facts.mass ?? 1) ? 0 : m(r));
+    const lacking = (r: Seen['at'][number]): number => (wants(r) ? 0 : m(r));
     // (an attack on its way is no better served by a second battery than by none: it comes last in any case)
-    return [...from].sort((p, q) => Number(p.rank === 4) - Number(q.rank === 4) || lacking(p) - lacking(q) || p.rank - q.rank || Number(q.his) - Number(p.his) || q.foe / (1 + m(q)) - p.foe / (1 + m(p)) || p.way - q.way || (p.key < q.key ? -1 : 1)).find((r) => open(g, r, facts.had(g) === r.key));
+    return [...from].sort((p, q) => Number(p.rank === 4) - Number(q.rank === 4) || lacking(p) - lacking(q) || p.rank - q.rank || Number(q.his) - Number(p.his) || Number(wants(q)) - Number(wants(p)) || q.foe / (1 + m(q)) - p.foe / (1 + m(p)) || p.way - q.way || (p.key < q.key ? -1 : 1)).find((r) => open(g, r, facts.had(g) === r.key));
   };
-  for (const x of seen) { const h = held(x); if (h && h.rank <= 1) give(x.g, h); }
+  // (a battery at another strike of his own, a sally or a counter-attack, leaves it for a main effort that lacks its mass)
+  const other = (h: Seen['at'][number]): boolean => h.rank === 1 && !h.main && !h.his;
+  for (const x of seen) { const h = held(x); if (h && h.rank <= 1 && !other(h)) give(x.g, h); }
+  for (const x of seen) { const h = held(x); if (h && other(h)) give(x.g, best(x.at.filter((r) => wants(r) && r.foe > 0), x.g) ?? h); }
   for (const x of seen) if (!out.has(x.g.id) && !lineHeld(x)) { const b = best(x.at, x.g); if (b) give(x.g, b); }
-  for (const x of seen) { const h = lineHeld(x); if (h && !out.has(x.g.id)) give(x.g, best(x.at.filter((r) => r.rank < h.rank && (!n.get(r.key) || (r.rank === 1 && r.main && massed() < (facts.mass ?? 1)))), x.g) ?? h); }
+  for (const x of seen) { const h = lineHeld(x); if (h && !out.has(x.g.id)) give(x.g, best(x.at.filter((r) => r.rank < h.rank && (!n.get(r.key) || wants(r))), x.g) ?? h); }
   return out;
 }

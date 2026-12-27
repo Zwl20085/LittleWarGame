@@ -85,6 +85,8 @@ const crew: Proposer = {
     const t = sightedTarget(world, u, c.target);
     if (!mayFight(c) && !meetsTank(c, t)) return null;
     if (!t) return holdsGun(world, u) ? { to: null, status: u.setup === 'set' ? 'status.covering' : 'status.settingUp', worth: 0.5, endsOn: ['taskChanged', 'broken'], targetId: null } : null;
+    // (broken men stop no crew that is on its way or attacks)
+    if (yields(t) && u.setup !== 'set' && (c.passing || c.task?.purpose === 'take')) return null;
     noteTarget(world, u);
     const waits = (atHoldsFire(u, t, sn.tank !== null) && mayWait(hidden(world, u), sn.underFire)) || (u.setup === 'set' && hidden(world, u) && waitsForSide(world, u, t, sn.underFire));
     if (!waits && u.setup !== 'set' && dist(u.pos, t.pos) >= u.primary!.range * 0.95) return null;
