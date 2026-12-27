@@ -113,7 +113,7 @@ function ride(match: Match): { boarded: number; end: V2[]; trains: number } {
 describe('3.0 transport: railways and engineer jobs', () => {
   let match: Match;
   beforeAll(() => {
-    match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true });
+    match = createMatch(data, { mapId: 'generated', factions: 4, infoMode: 'open', seed: 12, difficulty: 'normal', playerSlot: 0, spectate: true });
   }, 120_000);
 
   it('generates stations and lines, and a line runs trains only while one faction holds all of it; a lost station cuts it', () => {
