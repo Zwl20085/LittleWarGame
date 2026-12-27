@@ -4,7 +4,7 @@ import { homeGrowM } from '../capitalSize';
 import { allyGround, sparedGround } from '../pactGround';
 import { commonEnemy, spares } from '../pactRules';
 import { LANE_M } from './ownSectors';
-import { fireShare } from './groupAmmo';
+import { fireShare, isDry } from './groupAmmo';
 import { directivePrefer } from './directiveInput';
 import { legNow } from './campaignGoal';
 import { goalNow, goalOffers, legsTo, stepLook, type GoalSight } from './campaignInput';
@@ -795,6 +795,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
       }
       const known = armsFace(o)!;
       o.enemy = Math.max(1, n[0], known[0]); o.enemy2 = Math.max(1, n[1], known[1]);
+      o.axisEnemy = known[0]; o.axisEnemy2 = known[1];
       o.worth = -(x.wayM + (o.enemy + o.enemy2 - x.object * style.pincer) * AXES.enemyCostM);
       return o;
     }).sort(better);
@@ -911,6 +912,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     stretches: held,
     // (an envelopment is judged by what its arms FACE, the measure it was chosen by: what stands inside the ring is the object, not the price)
     ahead: (g) => groundAhead(world, g),
+    dry: (g) => isDry(world, g),
     common: (p, q) => {
       const segs = [p, q].map((ways) => ways.map(([a, b, wide]) => ({ seg: segOf(a, b), wide: wide ?? corridorOf(a, b) })));
       return placed.reduce((n, r) => n + (segs.every((ws) => ws.some((s) => segM(s.seg, r.p!.x, r.p!.z) <= s.wide)) ? r.v : 0), 0);

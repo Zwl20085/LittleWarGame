@@ -90,6 +90,8 @@ export const FORCE = {
   armourAttackM: 400,
   /** An operation ends when the defender can bring more than this x what an arm is worth. */
   loseRatio: 1.0,
+  /** The share of the batteries that fire for the main effort before a line that is not broken into gets one (x the template's main_share). */
+  gunMass: 0.6,
   /** A pincer's held arm is sent again only when the scale on its ground is this many times better than when it was last held. */
   armStep: 1.15,
   /** A group that refits is fit again from this strength on (BattleGroup.strength). */
@@ -131,6 +133,8 @@ export interface OpOption {
   ground?: V2;
   /** What is KNOWN on the axis now (the ledger within the entry radius of the line from entry to ground). The price `enemy` at the choice is never less (it adds what is in reach and what he raises meanwhile); go, feed and give up read this alone. */
   axisEnemy?: number;
+  /** The same for the second arm of an envelopment. */
+  axisEnemy2?: number;
   entry: V2;
   axis: V2[];
   enemy: number;
@@ -186,8 +190,8 @@ export interface PlanMemory {
   entered?: Record<number, Entered>;
   /** Limited attacks that took their ground: where it was. It is not the objective of another one while the enemy's ground before that entry is the same. */
   takenAt?: Record<number, V2 & { forward?: boolean }>;
-  /** The cut groups that have begun to break out, and toward where. */
-  outward?: Record<number, V2>;
+  /** The cut groups that have begun to break out: from where, and toward where. */
+  outward?: Record<number, { from: V2; to: V2 }>;
   /** Raids and escorts (raidInput.ts), and the line a contracted side holds (contractLine.ts): their own memories. */
   raids?: import('./raidInput').RaidMemory;
   /** While an effort is under way: the fast groups no row has need of (raidInput.howMany). */
@@ -294,8 +298,8 @@ export interface PlanInput {
   escorts?: readonly import('./raidInput').EscortOffer[];
   /** Where each rocket battery is to stand (salvoPlan.ts). */
   salvos?: Readonly<Record<number, import('./salvoPlan').Battery>>;
-  /** The side's template: x ratio / minRatio, x reserveShare (template.planStyle; absent: 1). */
-  style?: { ratio: number; reserve: number };
+  /** The side's template: x ratio / minRatio, x reserveShare (absent: 1), and `stay` in place of loseRatio once an effort has gone in (template.planStyle). */
+  style?: { ratio: number; reserve: number; stay?: number };
   /** How wide a group attacks (m): the lanes it can fill, two squads deep (the executor's measure). Default 200. */
   frontage?: (g: BattleGroup) => number;
   /** How much of a ring a group HOLDS standing (m): what its units deny side by side (the supply field's denial, the measure pocketClosed closes a way by). Default: four times its attack frontage. */
@@ -320,6 +324,8 @@ export interface PlanInput {
   noWay?: readonly number[];
   /** What a group sent up an axis has on the ground it goes for next (worth): its side's there with it, and what is known of the enemy. Null: it goes nowhere. */
   ahead?: (g: BattleGroup) => { own: number; foe: number } | null;
+  /** Most of the group's weapons cannot fire one round (groupAmmo.isDry). */
+  dry?: (g: BattleGroup) => boolean;
   /** What is known (worth) that stands both on one of the ways `p` and on one of `q`. */
   common?: (p: readonly Way[], q: readonly Way[]) => number;
   /** Our capital: the reserve's post is not farther behind the line than it is. */
@@ -528,9 +534,10 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
    * THE LEAST AN ARM BEGINS WITH: superiority over who STANDS on its way, parity with all who can be there before it is through. Asked for the
    * superiority over both, an army could not attack its equal: on a map of 1,200 m whoever can come is his whole army, and both stood
    * at their capitals with half of theirs free. His late comers are met by ours.
-   * (A pincer's arms have nobody behind them to meet late comers: each has its superiority over all who can be there.)
+   * (The arms of a pincer too. Asked for the superiority over all who could come, both arms together wanted more than an army has once the front is
+   * manned from end to end: of 567 looks with a pincer to be had 506 found it too dear, and none was begun after the first minutes.)
    */
-  const armLeast = (o: OpOption, k: number): number => Math.max((k === 0 && o.kind === 'single' && o.axisEnemy !== undefined ? Math.max(1, Math.min(o.axisEnemy, enemyOf(o, k))) : enemyOf(o, k)) * minRatio * (o.river ? FORCE.riverMul : 1), enemyOf(o, k) * FORCE.loseRatio);
+  const armLeast = (o: OpOption, k: number): number => Math.max(Math.max(1, Math.min((k === 0 ? o.axisEnemy : o.axisEnemy2) ?? Infinity, enemyOf(o, k))) * minRatio * (o.river ? FORCE.riverMul : 1), enemyOf(o, k) * FORCE.loseRatio);
   const allEnemy = (o: OpOption): number => entriesOf(o).reduce((n, _, k) => n + enemyOf(o, k), 0);
   const sound = (o: OpOption): boolean => {
     const e = entriesOf(o);
@@ -562,7 +569,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         const k = m.given[g.id] ?? '';
         if (!['attack', 'feed', 'exploit', 'shoulder', 'block'].some((x) => ofOp(k, x, cur.option.id))) continue;
         m.given[g.id] = `goal:${m.goal.n}`;
-        at[g.id] = { ...(won && !ofOp(k, 'exploit', cur.option.id) ? g.centre : cur.option.entry) };
+        // (who went in and is not outweighed where he stands keeps the ground he has: called back to the entry, the next effort had to take it anew)
+        const v = !won && cur.judgedReady && !out(g) && !ofOp(k, 'exploit', cur.option.id) ? inp.ahead?.(g) : undefined;
+        at[g.id] = { ...((won && !ofOp(k, 'exploit', cur.option.id)) || (v && v.own >= v.foe) ? g.centre : cur.option.entry) };
       }
     }
     m.op = null;
@@ -575,7 +584,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const cur = m.op;
     const offered = inp.options.find((o) => o.id === cur.option.id && o.kind === cur.option.kind);
     // (what is known on ITS axis now, whether the option is still offered or not; without that reading, the offered estimate)
-    const now = (): void => { const ax = inp.opAxis?.id === cur.option.id ? inp.opAxis : undefined; if (ax) cur.option = { ...cur.option, enemy: Math.max(1, ax.enemy), axisEnemy: ax.enemy, enemy2: ax.enemy2 !== undefined ? Math.max(1, ax.enemy2) : cur.option.enemy2 }; else if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.enemy2 }; }; // (the estimate is read at a decision)
+    const now = (): void => { const ax = inp.opAxis?.id === cur.option.id ? inp.opAxis : undefined; if (ax) cur.option = { ...cur.option, enemy: Math.max(1, ax.enemy), axisEnemy: ax.enemy, enemy2: ax.enemy2 !== undefined ? Math.max(1, ax.enemy2) : cur.option.enemy2, axisEnemy2: ax.enemy2 }; else if (offered) cur.option = { ...cur.option, enemy: offered.axisEnemy !== undefined ? Math.max(1, offered.axisEnemy) : offered.enemy, enemy2: offered.axisEnemy2 !== undefined ? Math.max(1, offered.axisEnemy2) : offered.enemy2 }; }; // (the estimate is read at a decision)
     const armKey = (k: number): string => `attack:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const feedKey = (k: number): string => `feed:${cur.option.id}:${k}${cur.through ? ':on' : ''}`;
     const arms = (cur.option.kind === 'envelop' ? [0, 1] : [0]).map((k) => groups.filter((g) => m.given[g.id] === armKey(k) || m.given[g.id] === feedKey(k)));
@@ -588,7 +597,9 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const up = (k: number): number => (cur.option.kind === 'single' && k === 0 ? worthOf(groups.filter((g) => ofOp(m.given[g.id] ?? '', 'exploit', cur.option.id) && !onWay(g))) : 0);
     /** A pincer: its arms go for the junction from the start, there is no entry to be taken first. */
     const planned = cur.option.kind === 'envelop';
-    const weak = (a: BattleGroup[], k: number): boolean => worthOf(a) + (a.every(out) ? 0 : up(k)) < enemyOf(cur.option, k) * FORCE.loseRatio;
+    // (ONCE BEGUN IT IS SEEN THROUGH: before the go it is given up at `loseRatio`, after it only at the template's `stay_ratio`; to begin asks for no more than before)
+    const keep = cur.judgedReady || cur.through ? inp.style?.stay ?? FORCE.loseRatio : FORCE.loseRatio;
+    const weak = (a: BattleGroup[], k: number): boolean => worthOf(a) + (a.every(out) ? 0 : up(k)) < enemyOf(cur.option, k) * keep;
     // ONE ARM STOPPED OR OUTWEIGHED IS NOT THE PINCER BEATEN: while the other, no weaker than what it meets, is on its way to the junction behind those who
     // stopped the first, it goes on. Called off then, both arms began the same pincer anew from where they stood, and none was ever shut.
     const closing = (): boolean => planned && arms.some((a, k) => !weak(a, k) && a.some((g) => !out(g) && (sA(g) === 'moving' || sA(g) === 'engaged')));
@@ -665,7 +676,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
         return !(m.given[g.id] ?? '').startsWith('feed:') || (st !== 'moving' && st !== 'gathering') || (st === g.state && g.reason === 'reason.group.assault');
       };
       // (A PINCER'S ARM is two or three groups, and one that is stopped binds who would else turn on the other: it is beaten when nobody of it gets on)
-      const stalled = (): boolean => !closing() && arms.some((a, k) => a.length > 0 && (planned ? !a.some((g) => !out(g) && goes(g)) : worthOf(a.filter(goes)) < enemyOf(cur.option, k) * FORCE.loseRatio));
+      const stalled = (): boolean => !closing() && arms.some((a, k) => a.length > 0 && (planned ? !a.some((g) => !out(g) && goes(g)) : worthOf(a.filter(goes)) < enemyOf(cur.option, k) * keep));
       const halted = (): void => {
         if ((cur.again ?? 0) === 0) { cur.again = 1; cur.againAt = inp.now; cur.reported = []; }
         else end('stopped');
@@ -759,7 +770,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       if (there <= 0 || there <= m.failed[Number(id)] * FORCE.againShare) continue;
       const same = inp.common(was, waysOf(o, !o.ground));
       // (… and whoever else stands on its way at the usual price)
-      if (same > 0) v = Math.max(v, ((m.failedForce?.[Number(id)] ?? 0) / FORCE.againShare) * (same / there) + Math.max(0, (o.axisEnemy ?? allEnemy(o)) - same) * minRatio);
+      if (same > 0) v = Math.max(v, ((m.failedForce?.[Number(id)] ?? 0) / FORCE.againShare) * (same / there) + Math.max(0, (o.axisEnemy === undefined ? allEnemy(o) : o.axisEnemy + (o.kind === 'envelop' ? o.axisEnemy2 ?? enemyOf(o, 1) : 0)) - same) * minRatio);
     }
     lessons.set(o, v);
     return v;
@@ -1961,7 +1972,29 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     }
   }
   // BREAK-OUT AND RELIEF STRIKE TOGETHER. A cut group somebody is on his way to holds where it stands until he is in the fight (or can go
-  // no further): then it breaks out toward him. Nobody comes: at once, toward the nearest stretch. Begun, it goes on.
+  // no further): then it breaks out toward him. Nobody comes: at once, to the stretch of ours it has the least before (`homeward`). Begun, it goes on.
+  // ONLY FOOT WITH ROUNDS WAITS: tanks run out of fuel where they stand, and who has nothing to fire holds nothing.
+  // THE ARM OF A PINCER that has the greater part of its way behind it, and rounds, breaks out FORWARD: the junction is nearer than home.
+  const homeward = (g: BattleGroup): V2 => {
+    const own = Math.max(1, w(g));
+    let best = g.centre;
+    let least = Infinity;
+    for (const s of stretches) {
+      if (s.id < 0) continue;
+      const p = nearOn(g.centre, s.area);
+      const foe = inp.common?.([[g.centre, p]], [[g.centre, p]]) ?? 0;
+      const c = dist(g.centre, p) * (1 + foe / own);
+      if (c < least - 1e-6) { least = c; best = p; }
+    }
+    return { ...best };
+  };
+  const junction = (g: BattleGroup, home: V2): V2 | null => {
+    const arm = op?.option.kind === 'envelop' && !inp.dry?.(g) ? /^attack:(-?\d+):(\d)/.exec(m.given[g.id] ?? '') : null;
+    if (!arm || Number(arm[1]) !== op!.option.id) return null;
+    const ax = arm[2] === '1' ? op!.option.axis2! : op!.option.axis;
+    const to = ax[ax.length - 1];
+    return dist(g.centre, to) < dist(g.centre, home) ? { ...to } : null;
+  };
   const reliefs = relieving?.groups ?? [];
   const met = reliefs.find((g) => onRec[g.id]?.key === 'relief' && (g.state === 'engaged' || g.state === 'done' || g.state === 'blocked'));
   for (const id of Object.keys(m.outward ?? {})) if (!groups.some((g) => g.id === Number(id) && g.state === 'cut')) delete m.outward![Number(id)];
@@ -1969,19 +2002,20 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     if (tasks.has(g.id)) continue;
     // (by its own state: a spent group refits where it stands, a cut one breaks out toward the nearest stretch of ours)
     const cut = g.state === 'cut';
-    const waits = cut && relief?.of === g.id && reliefs.length > 0 && !met && !m.outward?.[g.id];
-    if (cut && !waits) (m.outward ??= {})[g.id] ??= { ...(relief?.of === g.id && met ? met.centre : g.centre) };
+    const waits = cut && g.kind === 'infantry' && !inp.dry?.(g) && relief?.of === g.id && reliefs.length > 0 && !met && !m.outward?.[g.id];
+    if (cut && !waits && !m.outward?.[g.id]) { const home = relief?.of === g.id && met ? { ...met.centre } : homeward(g); (m.outward ??= {})[g.id] = { from: { ...g.centre }, to: junction(g, home) ?? home }; }
     if (waits) {
       keyed.push([g, `awaits:${g.id}`, need({ key: '', kind: 'hold', area: { a: { ...g.centre }, b: { ...g.centre }, depthM: 200 }, facing: Math.atan2(resAt.z - g.centre.z, resAt.x - g.centre.x), level: 3, why: 'plan.awaitsRelief' })]);
       continue;
     }
-    const home = cut ? at(m.outward![g.id]) : null;
+    const way = cut ? m.outward![g.id] : null;
+    const to = way?.to;
     // (a refit goes where its replacements reach it: where it stands, or toward the capital until it is within their reach; the place is
     // named once)
     const mend = (m.refitAt ??= {});
     if (!cut && !mend[g.id]) { const b = inp.base; const d = b ? dist(g.centre, b.at) : 0; mend[g.id] = b && d > b.reachM ? { x: b.at.x + ((g.centre.x - b.at.x) * b.reachM) / d, z: b.at.z + ((g.centre.z - b.at.z) * b.reachM) / d } : { ...g.centre }; }
-    const area: Area = home ? home.area : { a: { ...(cut ? g.centre : mend[g.id]) }, b: { ...(cut ? g.centre : mend[g.id]) }, depthM: 200 };
-    keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, need({ key: '', kind: cut ? 'breakout' : 'reserve', area, facing: home?.facing ?? 0, level: cut ? 3 : 0, why: cut ? 'plan.breakout' : 'plan.refit' })]);
+    const area: Area = { a: { ...(to ?? mend[g.id]) }, b: { ...(to ?? mend[g.id]) }, depthM: 200 };
+    keyed.push([g, cut ? `breakout:${g.id}` : `refit:${g.id}`, need({ key: '', kind: cut ? 'breakout' : 'reserve', area, facing: to ? Math.atan2(to.z - g.centre.z, to.x - g.centre.x) : 0, level: cut ? 3 : 0, ...(way ? { axis: [{ ...way.from }, { ...way.to }] } : {}), why: cut ? 'plan.breakout' : 'plan.refit' })]);
   }
   // the guns go where fire is needed (gunsDeal.ts); before a fact speaks, to the main effort, else the attack the player ordered himself, else the most threatened stretch; their area is where they stand to fire (groupFires.firingArea)
   const his = groups.filter((g) => g.task?.byPlayer && g.task.kind === 'attack' && g.kind !== 'artillery' && g.state !== 'done' && g.state !== 'spent' && g.state !== 'cut').sort((p, q) => q.task!.level - p.task!.level || p.id - q.id)[0];
@@ -1992,7 +2026,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     const place = (ground: (typeof fireRows)[number]['ground']) => (g: BattleGroup, on: boolean): Area | null => inp.firingArea!(ground as GroupTask, g, on);
     for (const n of [...firstNeeds, ...counters]) if (n.groups.length > 0) {
       const formsIn = Math.max(...n.groups.map((g) => { const from = tasks.get(g.id)?.axis?.[0] ?? n.axis?.[0]; return from ? arrive(g, from) : 0; }));
-      fireRows.push({ key: n.key, level: n.level, opId: n.opId, by: ids(n)[0], ground: told1(n), line: false, now: !!n.go, formsIn, area: place(told1(n)) });
+      fireRows.push({ key: n.key, level: n.level, opId: n.opId, by: ids(n)[0], ground: told1(n), line: false, main: firstNeeds.includes(n), now: !!n.go, formsIn, area: place(told1(n)) });
     }
     if (his) fireRows.push({ key: `player:${his.task!.id}`, level: his.task!.level, by: his.id, ground: his.task!, line: false, now: true, his: true, formsIn: 0, area: place(his.task!) });
     const holders = fighting.filter((g) => { const k = tasks.get(g.id)?.kind; return k === 'hold' || k === 'screen'; });
@@ -2006,7 +2040,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
       fireRows.push({ key: `hold:${id}`, level: n.level, by: by.id, ground, line: true, now: !!(s?.attacked ?? n.hot), soon: !!s?.threatened, formsIn: 0, area: place(ground) });
     }
   }
-  const dealt = dealGuns(guns, fireRows, { had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
+  const dealt = dealGuns(guns, fireRows, { mass: Math.max(1, Math.round(guns.length * Math.min(1, FORCE.gunMass / (inp.style?.reserve ?? 1)))), had: (g) => (m.given[g.id]?.startsWith(`support:${g.id}:`) ? m.given[g.id].slice(`support:${g.id}:`.length) : undefined), called: (g) => m.called?.[g.id], inReach: inp.inReach ?? (() => 0), arrive: (g, a) => arrive(g, mid(a)), clear: inp.gunsWay });
   m.called = Object.fromEntries([...dealt].filter(([, r]) => r.called).map(([id, r]) => [id, r.key]));
   m.dealtFor = lead?.key;
   const standing = (g: BattleGroup): Area => ({ a: { ...g.centre }, b: { ...g.centre }, depthM: 200 });

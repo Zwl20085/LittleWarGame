@@ -472,7 +472,7 @@ export class GameRenderer {
     this.fieldWorks.sync(w.forts, w.time, w.aliveUnits);
     for (let i = 0; i < this.fieldWorks.siteCount; i++) this.effects.workSite(this.fieldWorks.sites[i], dt);
     this.structureViews.sync(w.forts, w.time);
-    this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, dumpCap(w, this.playerId), w.factions[this.playerId]?.color ?? '#888888');
+    this.supplyDumps.sync(this.match.supplyViews?.[this.playerId]?.dumps ?? NO_DUMPS, this.match.supplyViews?.[this.playerId]?.foeDumps ?? NO_DUMPS, dumpCap(w, this.playerId), this.playerId, (o) => w.factions[o]?.color ?? '#888888');
     for (let i = 0; i < this.structureViews.siteCount; i++) this.effects.workSite(this.structureViews.sites[i], dt);
     if (this.extraStructures) {
       this.extraViews.sync(this.extraStructures(), w.time);

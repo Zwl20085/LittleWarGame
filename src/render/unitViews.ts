@@ -25,7 +25,7 @@ import { drawSquad } from './units/squadView';
 import { carrierView, drawDesant } from './units/desantView';
 import { staffVariant } from './units/staffView';
 import { CORPSE_LIFT, type CorpseInit, type ViewHost } from './units/viewHost';
-import { CONVOY_LEAD, dismountLayout, restOnGround, stepConvoy, stepTow, TOW_LEAD } from './units/convoy';
+import { CONVOY_LEAD, dismountLayout, restOnGround, rideBackM, stepConvoy, stepRide, stepTow, TOW_LEAD } from './units/convoy';
 import { TOW } from '../sim/tow';
 import { gunElevation } from './units/kits';
 import type { CorpseGround } from './units/corpseVariety';
@@ -214,7 +214,7 @@ export class UnitViews implements ViewHost {
       offs: new Float32Array(n * 2), laidOut: false,
       goal: new Float32Array(n * 2), sol: new Float32Array(n * SOL_STRIDE), order: new Uint8Array(n),
       trail: spec.body || spec.turret ? null : new Trail(), drawn: false, still: u.moving ? 0 : STILL_AT_FIRST_SIGHT, spd: 0,
-      pattern: '', patternN: -1, patternFace: 0, settled: false,
+      pattern: '', patternN: -1, patternFace: 0, settled: false, lay: null, ride: 0,
       cache: new Float32Array(Math.max(1, u.def.memberCount) * 16), cacheGround: new Float32Array(Math.max(1, u.def.memberCount)), cacheKneel: new Uint8Array(Math.max(1, u.def.memberCount)),
       cacheN: -1, cacheSit: '', cacheX: 0, cacheZ: 0, cacheFace: 0, cacheSpread: 1, bay: newBayCache(), stamp: null, keptOk: false, groundAt: new Float64Array(n * 3).fill(NaN), groundCache: new Float64Array(12).fill(NaN), facingAlpha: NaN, facingH: NaN, facingT: NaN, spreadDt: 0, spreadHeading: 0, stampView: -1, blobSlots: null, mounted: false, convoy: null,
     };
@@ -305,7 +305,7 @@ export class UnitViews implements ViewHost {
   /** Mounted motorized infantry: two troop trucks in column (layout in units/convoy.ts). */
   private drawConvoy(v: UnitView, u: Unit, dt: number, draw: boolean): void {
     v.members = Math.min(v.members, aliveMembers(u.def, u.hp, u.def.maxHp));
-    const [lx, lz] = stepConvoy(v, _lead);
+    const [lx, lz] = stepConvoy(v, _lead, rideBackM(v.ride));
     const c = v.convoy!;
     if (!draw) return;
     if (this.art?.tankFor(TROOP_TRUCK)) {
@@ -578,8 +578,14 @@ export class UnitViews implements ViewHost {
         }
         t = markEnd('hardware', t);
       } else if (u.mounted || u.ridingTankId != null) {
-        if (u.mounted) this.drawConvoy(v, u, dt, draw);
-        else {
+        if (u.mounted) {
+          // (seen for the first time, or out of view: aboard already)
+          if (!v.drawn && !v.mounted) v.ride = 1;
+          stepRide(v, true, draw ? dt : Infinity);
+          if (v.ride < 1) drawSquad(this, v, u, dt, draw && this.showSoldiers);
+          this.drawConvoy(v, u, dt, draw);
+          if (v.ride < 1) v.settled = false;
+        } else {
           // Drawn after the loop, on the tank's pose of this frame (units/desantView.ts).
           this.riders.push(v);
           this.riderUnits.push(u);
@@ -590,6 +596,13 @@ export class UnitViews implements ViewHost {
         if (v.mounted) this.dismount(v);
         const inner = marking() ? marks.ms.squadPlace + marks.ms.squadArt : 0;
         drawSquad(this, v, u, dt, draw && this.showSoldiers);
+        if (v.ride > 0) {
+          stepRide(v, false, draw ? dt : Infinity);
+          if (v.ride > 0) this.drawConvoy(v, u, dt, draw);
+          else this.art?.forgetConvoy(v.id);
+          v.mounted = false;
+          v.settled = false;
+        }
         if (marking()) {
           const now = performance.now();
           // Place and art were added weighted; this unit's own time is weighted the same way.

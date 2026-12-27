@@ -8,7 +8,8 @@ import { SC, snapSoldier, SOL_STRIDE, sortSlots, SS, step, stepSoldierIn, STRIDE
 import { setYZ, writeYZcs } from '../unitMatrices';
 import { SOLDIER_SCALE } from '../unitModels';
 import { MOVE_SPEED, RUN_SPEED, type PoseInput } from './animClips';
-import { coverSlots, fightPosture, FIGHTS, firingMask, wallFacing } from './squadCover';
+import { menOut } from './convoy';
+import { coverSlots, fightPosture, firingMask, takePlace, wallFacing, type SquadLay } from './squadCover';
 import type { InstanceBatch } from '../instancing';
 import { LAUNCHER_MAN } from './kits';
 import type { SoldierArt } from './soldierArt';
@@ -130,6 +131,8 @@ export function smoothSpeed(v: UnitView, target: number, dt: number): void {
 
 /** A squad counts as halted only after this long without moving (s). */
 const HALT_AFTER = 0.4;
+/** In a fight a squad on its way fires from many halts of a second or two: its men stay on their feet for those (s). */
+const LIE_AFTER = 2.5;
 /** A squad halted this long starts a fresh marching trail when it moves off (s). */
 const TRAIL_RESTART = 1.5;
 /** A squad that fired within this long (s) is drawn shooting (authored soldiers). */
@@ -147,8 +150,8 @@ const _orderMix = new Uint8Array(128);
  * squad's tight slots (squadTight.ts) by weight tw at the mid zoom. The men walk between them like
  * between patterns, so a zoom or a change of state never pops a man.
  */
-function walkedSlots(v: UnitView, u: Unit, sit: Situation, fights: boolean, n: number, tw: number): void {
-  if (fights) coverSlots(u.coverKind ?? 'none', n, u.vseed, true, _tight);
+function walkedSlots(v: UnitView, u: Unit, sit: Situation, lay: SquadLay | null, n: number, tw: number): void {
+  if (lay) coverSlots(lay.kind, Math.max(n, lay.n), u.vseed, true, _tight);
   else tightSlots(tightStateOf(sit), n, u.vseed, _tight);
   const g = v.goal;
   for (let i = 0; i < n * 2; i++) _goalMix[i] = g[i] + (_tight[i] - g[i]) * tw;
@@ -262,7 +265,8 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   // The sim reports a single still tick at every waypoint: only a sustained stop is a halt.
   const wasStill = v.still;
   v.still = u.moving ? 0 : v.still + dt;
-  const moving = v.still < HALT_AFTER;
+  const state = u.combat ?? 'march';
+  let moving = v.still < (v.lay || state === 'march' || state === 'pinned' ? HALT_AFTER : LIE_AFTER);
   smoothSpeed(v, u.speedNow, dt);
   // Unseen squads cost nothing more; soldiers snap into place when they come into view.
   if (!draw) {
@@ -276,30 +280,37 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   else if (u.moving) trail.pushFrom(ti);
   const target = u.targetId !== null ? w.unitAlive(u.targetId) : null;
   // 5.2: a halted squad in a fight is laid out along its cover, by its combat state (squadCover.ts).
-  const state = u.combat ?? 'march';
-  const kind = u.coverKind ?? 'none';
-  const fights = !moving && FIGHTS.has(state);
+  // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
+  const bay = !moving && inBay(h, v, u);
+  const toFoe = target ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : u.face ?? v.heading;
+  const lay = bay ? null : takePlace(v.lay, state, !moving, v.x, v.z, u.coverKind ?? 'none', u.frontageM && u.frontDir !== undefined ? u.frontDir : toFoe, u.frontageM ?? 0, v.members);
+  if (lay !== v.lay) v.settled = false;
+  v.lay = lay;
+  const fights = lay !== null;
+  const kind = lay ? lay.kind : 'none';
+  // (a squad that shifts a few metres in its place: nobody gets up for that)
+  if (lay) moving = false;
   const sit: Situation = u.moraleState === 'pinned' ? 'pinned'
     : fights || (target && !moving) || u.moraleState === 'suppressed' ? 'engaged'
       : moving ? (w.terrain.groundAt(v.x, v.z) === Ground.Road ? 'road' : 'moving') : 'idle';
-  // 5.1: a halted squad in a finished trench bay stands in the cut, facing its enemy side (units/trenchView.ts).
-  const bay = !moving && inBay(h, v, u);
   if (moving) clearBay(v.bay);
   // (6.0: a deployed squad's line lies across the way its sector faces.)
-  const face = bay ? bayFacing(v.bay) : u.frontageM && u.frontDir !== undefined ? u.frontDir : target && (sit === 'engaged' || sit === 'pinned') ? Math.atan2(target.pos.z - v.z, target.pos.x - v.x) : fights ? u.face ?? v.heading : v.heading;
+  const face = bay ? bayFacing(v.bay) : u.frontageM && u.frontDir !== undefined ? u.frontDir : fights || (target && (sit === 'engaged' || sit === 'pinned')) ? toFoe : v.heading;
   // Halted squads re-face only on a real change (keeps the static matrix cache valid).
-  if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > 0.04) v.patternFace = face;
+  if (moving || !v.drawn || Math.abs(wrapAngle(face - v.patternFace)) > (lay ? 0.2 : 0.04)) v.patternFace = face;
   const pattern = bay ? 'trench' : fights ? `cover-${kind}` : choosePattern(u.vseed, sit);
-  const n = v.members;
+  const n = v.ride > 0 && u.mounted ? menOut(v.ride, v.members) : v.members; // (getting on its trucks: convoy.stepRide)
   // 6.0: a squad deployed over its frontage (sim/squadFrontage.ts) is drawn in its fire teams along the line; in a bay
   // the men stand in the middle team's bay.
-  const frontage = bay ? 0 : u.frontageM ?? 0;
+  const frontage = bay ? 0 : lay ? lay.frontageM : u.frontageM ?? 0;
   const layout = frontage > 0 ? `${pattern}:f${frontage}` : pattern;
-  if (layout !== v.pattern || n !== v.patternN) {
+  // (who is hit leaves his place empty: the others do not close up under fire)
+  const places = lay ? Math.max(n, lay.n) : n;
+  if (layout !== v.pattern || places !== v.patternN) {
     v.pattern = layout;
-    v.patternN = n;
+    v.patternN = places;
     v.settled = false;
-    if (fights && !bay) coverSlots(kind, n, u.vseed, false, _tight);
+    if (lay) coverSlots(kind, places, u.vseed, false, _tight);
     for (let k = 0; k < n; k++) {
       // In a bay the men's places come from the bay layout (trenchView.ts); these only order them.
       if (pattern === 'trench') { _slot[0] = 0; _slot[1] = (k - (n - 1) / 2) * TRENCH_POSE.stepM; }
@@ -364,13 +375,15 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
   v.drawn = true;
   const jitterAmp = sit === 'engaged' || sit === 'pinned' ? 0.35 : moving ? 0.2 : 0.9;
   // Along a wall the men line up with the house; each still faces the enemy.
-  const laid = moving ? v.heading : fights && !bay && (kind === 'wall' || kind === 'house') ? wallFacing(w.terrain, v.x, v.z, restFace) : restFace;
+  const laid = moving ? v.heading : lay ? (kind === 'wall' || kind === 'house' ? wallFacing(w.terrain, lay.x, lay.z, lay.face) : lay.face) : restFace;
+  const atX = lay ? lay.x : v.x;
+  const atZ = lay ? lay.z : v.z;
   const ca = Math.cos(laid);
   const sa = Math.sin(laid);
   const cap = walkCap(v.spd);
   // A bound, an assault, a withdrawal or a rout is run, whatever ground it makes.
   const runs = state === 'bound' || state === 'assault' || state === 'withdraw' || state === 'broken';
-  if (tw > 0) walkedSlots(v, u, sit, fights, n, tw);
+  if (tw > 0) walkedSlots(v, u, sit, lay, n, tw);
   const goal = tw > 0 ? _goalMix : v.goal;
   let settled = !moving;
   if (moving) {
@@ -388,11 +401,11 @@ export function drawSquad(h: ViewHost, v: UnitView, u: Unit, dt: number, draw: b
       }
       const fwd = goal[k * 2];
       const right = goal[k * 2 + 1];
-      _tgt[k * 2] = v.x + ca * fwd - sa * right;
-      _tgt[k * 2 + 1] = v.z + sa * fwd + ca * right;
+      _tgt[k * 2] = atX + ca * fwd - sa * right;
+      _tgt[k * 2 + 1] = atZ + sa * fwd + ca * right;
     }
   }
-  if (!bay) keepMenOnDeck(w.terrain, v.x, v.z, _tgt, n); // 5.1: nobody walks beside a bridge
+  if (!bay) keepMenOnDeck(w.terrain, atX, atZ, _tgt, n); // 5.1: nobody walks beside a bridge
   for (let k = 0; k < n; k++) {
     const tx = _tgt[k * 2];
     const tz = _tgt[k * 2 + 1];

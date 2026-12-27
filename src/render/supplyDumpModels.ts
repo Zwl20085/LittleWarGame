@@ -9,7 +9,7 @@ import { GeoBuilder, tintedMaterial, trs } from './instancing';
  * it: `ground` always, `boxes` from a quarter of what it can hold, `more` from the half.
  */
 export const DUMP_VIEW = { scale: 1.7 } as const;
-export const NO_DUMPS: SupplyView['dumps'] = [];
+export const NO_DUMPS: SupplyView['foeDumps'] = [];
 
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 7).toNonIndexed();
@@ -80,13 +80,13 @@ export class SupplyDumpModels {
     this.batches = [ground(), boxes(), more()].map((g, i) => new DiffBatch(this.group, g, mat, 16).named(`supplyDumps:${['ground', 'boxes', 'more'][i]}`));
   }
 
-  /** The dumps of the viewer's side, as its supply view has them (a new list once a second). */
-  sync(dumps: SupplyView['dumps'], cap: number, owner: string): void {
+  /** The dumps of the viewer's side, and the enemy's he sees, as his supply view has them (new lists once a second). */
+  sync(dumps: SupplyView['dumps'], foes: SupplyView['foeDumps'], cap: number, me: number, colorOf: (owner: number) => string): void {
     if (dumps === this.shown) return;
     this.shown = dumps;
-    this.color.set(owner);
     for (const b of this.batches) b.begin();
-    for (const d of dumps) {
+    for (const d of [...dumps.map((x) => ({ ...x, owner: me })), ...foes]) {
+      this.color.set(colorOf(d.owner));
       const { x, z } = d.at;
       const turn = ((x * 0.37 + z * 0.61) % 1) * Math.PI * 2;
       trs(x, this.heightAt(x, z), z, 0, turn, 0, DUMP_VIEW.scale, DUMP_VIEW.scale, DUMP_VIEW.scale, this.m);

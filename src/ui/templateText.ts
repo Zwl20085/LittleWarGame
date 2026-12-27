@@ -11,6 +11,7 @@ export function templateText(rules: TemplateRules, set: number): string {
   return [
     ...(mix.length > 0 ? [t('tpl.mix', { list: mix.join(t('tpl.comma')) })] : []),
     t('tpl.attack', { n: (FORCE.ratio * (p.attack_ratio / rules.base.attack_ratio)).toFixed(2) }),
+    t('tpl.stay', { n: p.stay_ratio.toFixed(2) }),
     t('tpl.reserve', { n: pct(FORCE.reserveShare / p.main_share) }),
     t('tpl.pincer', { n: pct(p.pincer) }), t('tpl.raid', { n: pct(p.raid_share) }), t('tpl.invest', { n: pct(p.invest) }),
     t(`tpl.${p.defend_kind}`, { n: pct(p.defend_below) }), t('tpl.retreat', { n: pct(p.retreat_hp) }),

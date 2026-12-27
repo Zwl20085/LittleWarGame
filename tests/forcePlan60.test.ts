@@ -995,6 +995,25 @@ describe('the force plan: a cut group', () => {
     groups.filter((g) => to.includes(g.id)).forEach((g) => { g.state = 'moving'; });
     expect(step(input(groups, S(), [], { relief: c, now: 3 }), m).tasks.get(99)!.kind).toBe('breakout');
   });
+  it('tanks, and foot without a round, do not wait for who comes: they break out at once', () => {
+    for (const [g, dry] of [[grp(99, 900, 1000, { state: 'cut', kind: 'armour' }), false], [cut, true]] as const) {
+      const m = newPlanMemory();
+      const groups = [...line(6, 1, 6), g];
+      const o = { dry: (x: BattleGroup) => dry && x.id === 99 };
+      step(input(groups.slice(0, -1), S(), [], o), m);
+      expect(step(input(groups, S(), [], { ...o, relief: c }), m).tasks.get(99)!.kind).toBe('breakout');
+    }
+  });
+  it('it goes where the least stands before it, not simply to the nearest ground of ours, and keeps to that way', () => {
+    const m = newPlanMemory();
+    const straight = (foe: number) => (p: readonly (readonly [V2, V2, number?])[]): number => (Math.abs(p[0][1].z - p[0][0].z) < 100 ? foe : 0);
+    const t = step(input([...line(6), cut], S(), [], { common: straight(5 * W) }), m).tasks.get(99)!;
+    expect(Math.abs(t.area.a.z - 1000)).toBeGreaterThanOrEqual(150);
+    expect(t.axis![0]).toEqual({ x: 900, z: 1000 });
+    const u = step(input([...line(6), cut], S(), [], { now: 1, common: straight(0) }), m).tasks.get(99)!;
+    expect(u.area).toEqual(t.area);
+    expect(step(input([...line(6), cut], S(), [], { common: straight(0) }), newPlanMemory()).tasks.get(99)!.area.a.z).toBe(1000);
+  });
   it('nobody can come: it breaks out at once', () => {
     expect(step(input([...line(6), cut], S(), []), newPlanMemory()).tasks.get(99)!.kind).toBe('breakout');
   });

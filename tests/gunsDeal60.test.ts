@@ -4,11 +4,11 @@ import { dealGuns, type FireRow } from '../src/sim/groups/gunsDeal';
 
 /** 6.0: which row of the plan a battery supports (groups/gunsDeal.ts). A row's place is known by its x: `foe` and `way` are read off it. */
 const guns = (...ids: number[]): BattleGroup[] => ids.map((id) => ({ id }) as BattleGroup);
-interface Row { key: string; his?: boolean; line?: boolean; now?: boolean; soon?: boolean; formsIn?: number; foe?: number; way?: number }
-function deal(gs: BattleGroup[], rows: Row[], had: Record<number, string> = {}, called: Record<number, string> = {}): Record<number, string> {
+interface Row { key: string; main?: boolean; his?: boolean; line?: boolean; now?: boolean; soon?: boolean; formsIn?: number; foe?: number; way?: number }
+function deal(gs: BattleGroup[], rows: Row[], had: Record<number, string> = {}, called: Record<number, string> = {}, mass?: number): Record<number, string> {
   const at = (i: number): Area => ({ a: { x: i, z: 0 }, b: { x: i, z: 0 }, depthM: 1 });
-  const rs: FireRow[] = rows.map((r, i) => ({ key: r.key, his: r.his, line: !!r.line, now: !!r.now, soon: r.soon, formsIn: r.formsIn ?? 0, area: () => at(i) }));
-  return Object.fromEntries([...dealGuns(gs, rs, { had: (g) => had[g.id], called: (g) => called[g.id], inReach: (a) => rows[a.a.x].foe ?? 0, arrive: (_, a) => rows[a.a.x].way ?? 100 })].map(([id, r]) => [id, r.key]));
+  const rs: FireRow[] = rows.map((r, i) => ({ key: r.key, main: r.main, his: r.his, line: !!r.line, now: !!r.now, soon: r.soon, formsIn: r.formsIn ?? 0, area: () => at(i) }));
+  return Object.fromEntries([...dealGuns(gs, rs, { mass, had: (g) => had[g.id], called: (g) => called[g.id], inReach: (a) => rows[a.a.x].foe ?? 0, arrive: (_, a) => rows[a.a.x].way ?? 100 })].map(([id, r]) => [id, r.key]));
 }
 const walking: Row = { key: 'attack', formsIn: 900 };
 const goneIn: Row = { key: 'attack', now: true, foe: 5 };
@@ -65,5 +65,13 @@ describe('which row a battery supports', () => {
   it('two batteries go to two rows; a line with nobody in reach gets none', () => {
     expect(deal(guns(1, 2), [goneIn, attacked])).toEqual({ 1: 'hold:1', 2: 'attack' });
     expect(deal(guns(1), [{ ...attacked, foe: 0 }, { ...quiet, foe: 0 }])).toEqual({});
+  });
+  it('the main effort gets its mass before a quiet line gets one, from those lines too, and only when it stands; a line broken into still comes first', () => {
+    const main: Row = { ...goneIn, main: true };
+    const near: Row = { ...threatened, foe: 50 };
+    expect(Object.values(deal(guns(1, 2, 3, 4), [main, near, quiet], {}, {}, 3)).sort()).toEqual(['attack', 'attack', 'attack', 'hold:4']);
+    expect(Object.values(deal(guns(1, 2, 3), [main, attacked, quiet], {}, {}, 2)).sort()).toEqual(['attack', 'attack', 'hold:1']);
+    expect(deal(guns(1, 2, 3), [main, near, quiet], { 1: 'attack', 2: 'hold:4', 3: 'hold:2' }, {}, 2)).toEqual({ 1: 'attack', 2: 'attack', 3: 'hold:4' });
+    expect(deal(guns(1, 2), [{ ...walking, main: true }, near, quiet], {}, {}, 2)).toEqual({ 1: 'hold:4', 2: 'hold:2' });
   });
 });

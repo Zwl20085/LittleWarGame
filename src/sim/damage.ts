@@ -1,3 +1,4 @@
+import { damageDumps } from './supplyDumps';
 import { tallyOf } from './supplyDumps';
 import { worksProtect } from './works';
 import { trenchProtection, trenchSuppressionMul } from './trenchSlots';
@@ -263,6 +264,7 @@ export function resolveBlast(
     applyDamage(world, u, dmg * crew, attackerOwner, weaponId, src);
   }
   for (const f of world.forts) damageFort(world, f, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner);
+  damageDumps(world, at, worksR, kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage, attackerOwner, (d) => blastFalloff(d, worksR));
   // 2.2 economic buildings (econ.ts): shellfire wrecks factories, offices and depots.
   damageEconAt(world, at, worksR, (kind === 'ap' ? Math.min(damage, COMBAT.apStructureCap) : damage) * COMBAT.heTargetMul.fort);
 }

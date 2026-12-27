@@ -138,6 +138,8 @@ function issue(world: World, u: Unit): boolean {
  */
 export const MOVE_LIFT = {
   minTripM: 1000,
+  /** Who fills a breach rides from here on (m): below, the trucks take as long to load as the men to walk. */
+  breachM: 400,
   scanS: 5,
 } as const;
 
@@ -161,19 +163,32 @@ function marchLeft(g: BattleGroup | undefined): number {
   return m;
 }
 
-const rideLeft = (world: World, u: Unit): number => marchLeft(groupOf(world, u));
+/**
+ * THE BREACH IS FILLED ON WHEELS. An operation whose entry is taken: what is left of the way of an infantry group that goes on through it
+ * (its second echelon, who is fed in, the ring behind his line), on the march or in the assault (m); 0: it is no such group.
+ */
+function breachLeft(world: World, g: BattleGroup | undefined): number {
+  const t = g?.task;
+  const op = g && world.factions[g.owner]?.forcePlan?.op;
+  if (!g || !t || !op?.through || t.opId !== op.option.id || t.go === false || g.kind !== 'infantry' || (t.kind !== 'exploit' && t.kind !== 'attack' && t.kind !== 'block')) return 0;
+  const x = g.exec;
+  return x?.phase === 'march' ? marchLeft(g) : x?.phase === 'assault' ? dist(g.centre, { x: (t.area.a.x + t.area.b.x) / 2, z: (t.area.a.z + t.area.b.z) / 2 }) : 0;
+}
+
+const wayLeft = (world: World, g: BattleGroup | undefined): number => Math.max(marchLeft(g), breachLeft(world, g));
+const rideLeft = (world: World, u: Unit): number => wayLeft(world, groupOf(world, u));
 
 /**
  * 6.0 battle groups: a group marches as one body, in legs far shorter than a trip worth a truck, and waits at each for
  * the last of it. So it rides as a body or not at all: its foot units take trucks together when the way left is
- * a trip (MOVE_LIFT.minTripM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
+ * a trip (MOVE_LIFT.minTripM; through a breach breachM), no known enemy can fire at the road of any of them, and there are trucks for all but its stragglers.
  */
 function offerGroupLift(world: World, g: BattleGroup): void {
-  // (the plan's own marches go on foot: over whole wars a side whose groups rode held no more places)
-  if (!g.task?.byPlayer || marchLeft(g) < MOVE_LIFT.minTripM) return;
+  // (the plan's other marches go on foot: over whole wars a side whose groups rode everywhere held no more places)
+  if (!(g.task?.byPlayer && marchLeft(g) >= MOVE_LIFT.minTripM) && breachLeft(world, g) < MOVE_LIFT.breachM) return;
   const body = g.members.map((id) => world.unitAlive(id)).filter((u): u is Unit => !!u && !!g.exec!.with?.[u.id]);
   if (body.some((u) => u.routing || rideUnsafe(world, u))) return;
-  const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && u.order6?.purpose === 'move');
+  const foot = body.filter((u) => !u.liftRide && !u.mounted && !u.manual && liftable(world, u) && (u.order6?.purpose === 'move' || u.order6?.purpose === 'take'));
   if (foot.length === 0 || liftTrucksFree(world, g.owner) < foot.length - Math.floor(foot.length / GROUP_EXEC.stragglerIn)) return;
   for (const u of foot) if (!issue(world, u)) return;
 }
@@ -229,7 +244,7 @@ export function liftSecond(world: World): void {
     }
     if (world.time < u.mountUntil) continue;
     // (6.0: down at the end of a leg, its group marches on: the truck waits with it)
-    if (t.from && !u.routing && marchLeft(groupOf(world, u)) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
+    if (t.from && !u.routing && rideLeft(world, u) >= MOTOR.minTripM && !rideUnsafe(world, u)) continue;
     if (t.from) endTicket(world, id, t, world.time + dist(t.from, u.pos) / (LIFT.returnMps * moveScale(world)));
     else if (world.time - t.grantedAt > LIFT.boardS) endTicket(world, id, t, world.time);
   }
