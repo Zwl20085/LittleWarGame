@@ -65,6 +65,9 @@ impl Str {
     pub fn len(self) -> f64 {
         self.0.s.encode_utf16().count() as f64
     }
+    pub fn count(self) -> i64 {
+        self.len() as i64
+    }
     pub fn truthy(self) -> bool {
         !self.0.s.is_empty()
     }

@@ -337,6 +337,15 @@ impl Val for f64 {
     }
     fn deep(self) -> Self { self }
 }
+impl Val for i64 {
+    #[inline(always)]
+    fn unset() -> i64 { 0 }
+    #[inline(always)]
+    fn mark(self) {}
+    fn to_json(self, out: &mut String) { (self as f64).to_json(out) }
+    fn from_json(j: &J) -> Self { f64::from_json(j) as i64 }
+    fn deep(self) -> Self { self }
+}
 impl Val for bool {
     #[inline(always)]
     fn unset() -> bool { false }

@@ -1,13 +1,15 @@
 // TypeScript -> Rust, expression by expression. Types are worked out from below (`R.t`), so that a function called with another shape of
 // object than it declares gets a copy of its own for that shape; the checker's types serve for annotations, literals and narrowing.
 import ts from 'typescript';
+import type { Ints } from './ints';
 import { ANY, arr, bare, BOOL, NEVER, NUL, NUM, opt, short, STR, Types, VOID, type Shape, type T } from './types';
 import { libCall, libGlobal, libNew, libProp } from './lib';
 
 /** A piece of Rust and the type of its value. */
 export interface R { c: string; t: T }
 
-interface Local { name: string; t: T; cell: boolean }
+/** `int`: kept as i64 (ints.ts). */
+interface Local { name: string; t: T; cell: boolean; int?: boolean }
 interface Lifted { name: string; caps: ts.Symbol[]; self: boolean; params: T[]; ret: T }
 interface Loop { label: string | undefined; brk: string; cont: string | null; sw?: boolean }
 
@@ -29,7 +31,7 @@ export class Compiler {
   readonly shifts = new Set<string>();
   n = 0;
 
-  constructor(readonly c: ts.TypeChecker, readonly ty: Types) {}
+  constructor(readonly c: ts.TypeChecker, readonly ty: Types, readonly ints: Ints) {}
 
   err(n: ts.Node, msg: string): R {
     const sf = n.getSourceFile();
@@ -357,7 +359,7 @@ export class Fn {
   }
   private liftAs({ name, caps: syms, self, params, ret }: Lifted, d: FnNode): string {
     const cx = this.child();
-    const sig = [...(self ? [`${this.thisC}: ${this.ty.rust(this.thisT!)}`] : []), ...syms.map((x) => { const v = this.locals.get(x)!; return `mut ${v.name}: ${v.cell ? `P<Var<${this.ty.rust(v.t)}>>` : this.ty.rust(v.t)}`; })];
+    const sig = [...(self ? [`${this.thisC}: ${this.ty.rust(this.thisT!)}`] : []), ...syms.map((x) => { const v = this.locals.get(x)!; return `mut ${v.name}: ${this.localT(v)}`; })];
     const head = cx.params(d, params, sig);
     cx.ret = ret;
     return `fn ${name}(${sig.join(', ')})${ret.k === 'void' ? '' : ` -> ${this.ty.rust(ret)}`} {\n${head}${cx.inner(d, ret)}}\n`;
@@ -385,7 +387,7 @@ export class Fn {
     for (let i = d.parameters.length; i < params.length; i++) sig.push(`_: ${this.ty.rust(params[i])}`);
     cx.ret = ret;
     const names = [...(self ? [this.thisC] : []), ...syms.map((x) => this.locals.get(x)!.name)];
-    const types = [...(self ? [this.ty.rust(this.thisT!)] : []), ...syms.map((x) => { const v = this.locals.get(x)!; return v.cell ? `P<Var<${this.ty.rust(v.t)}>>` : this.ty.rust(v.t); })];
+    const types = [...(self ? [this.ty.rust(this.thisT!)] : []), ...syms.map((x) => { const v = this.locals.get(x)!; return this.localT(v); })];
     const env = names.length ? `(${names.join(', ')},)` : '()';
     if (names.length > 24) return this.g.err(d, `a function value holds ${names.length} variables`);
     const envT = names.length ? `(${types.join(', ')},)` : '()';
@@ -652,16 +654,16 @@ export class Fn {
     if (!d.initializer) {
       const dt = this.c.getTypeAtLocation(d.name);
       const t = this.ty.conv(dt, d.name.text);
-      return this.decl(d.name, { c: t.k === 'opt' ? 'None' : `unset::<${this.ty.rust(t)}>()`, t });
+      return this.decl(d.name, { c: t.k === 'opt' ? 'None' : `unset::<${this.ty.rust(t)}>()`, t }, null);
     }
-    if (d.type) { const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text); return this.decl(d.name, { c: this.exAs(d.initializer, t), t }); }
+    if (d.type) { const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text); return this.decl(d.name, { c: this.exAs(d.initializer, t), t }, d.initializer); }
     let r = this.mayMiss(d.initializer) && (!(this.c.getTypeAtLocation(d.name).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)) || this.tested(s, d) || this.inTable(d.initializer)) ? this.exRaw(d.initializer, true) : this.ex(d.initializer, this.litWant(d));
     if (!isConst) {
       const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text);
       if (r.t.k === 'nul' || r.t.k === 'never' || (t.k === 'opt' && r.t.k !== 'opt') || t.k === 'any') r = { c: this.fit(r, t), t };
     }
     if (r.t.k === 'nul') { const t = this.ty.conv(this.c.getTypeAtLocation(d.name), d.name.text); r = { c: 'None', t }; }
-    return this.decl(d.name, r);
+    return this.decl(d.name, r, d.initializer);
   }
   /** The checker's type for a literal that has no annotation. */
   private litWant(d: ts.VariableDeclaration): T | undefined {
@@ -692,10 +694,59 @@ export class Fn {
     return hit;
   }
   private bindName(n: ts.Identifier, t: T): string { const s = this.sym(n)!; const name = id(n.text); if (this.shared(s, n)) this.g.err(n, 'held'); this.locals.set(s, { name, t, cell: false }); return name; }
-  decl(n: ts.Identifier, r: R): string {
+  private localT(v: Local): string { return v.cell ? `P<Var<${this.ty.rust(v.t)}>>` : v.int ? 'i64' : this.ty.rust(v.t); }
+  /** Whole, and worth to be counted as such. */
+  isInt(e: ts.Expression): boolean { return this.g.ints.whole(e); }
+  /** The i64 for an expression that `isInt`. */
+  int(e: ts.Expression): string {
+    const x = strip(e);
+    if (ts.isNumericLiteral(x)) return `${Number(x.text.replace(/_/g, ''))}i64`;
+    if (ts.isIdentifier(x)) { const l = this.locals.get(this.sym(x)!); if (l?.int) return l.name; }
+    if (ts.isConditionalExpression(x)) return `(if ${this.cond(x.condition)} { ${this.int(x.whenTrue)} } else { ${this.int(x.whenFalse)} })`;
+    if (ts.isPrefixUnaryExpression(x)) {
+      if (x.operator === K.MinusToken) return `(-${this.int(x.operand)})`;
+      if (x.operator === K.TildeToken) return `(!${this.int32(x.operand)} as i64)`;
+      const l = this.whole(x.operand); if (l) return `{ ${l} ${x.operator === K.PlusPlusToken ? '+' : '-'}= 1; ${l} }`;
+    }
+    if (ts.isPostfixUnaryExpression(x)) { const l = this.whole(x.operand); if (l) return `{ let i__ = ${l}; ${l} ${x.operator === K.PlusPlusToken ? '+' : '-'}= 1; i__ }`; }
+    if (ts.isBinaryExpression(x)) {
+      const o = x.operatorToken.kind;
+      switch (o) {
+        case K.PlusToken: return `(${this.int(x.left)} + ${this.int(x.right)})`;
+        case K.MinusToken: return `(${this.int(x.left)} - ${this.int(x.right)})`;
+        case K.AsteriskToken: return `(${this.int(x.left)} * ${this.int(x.right)})`;
+        case K.PercentToken: return ts.isNumericLiteral(strip(x.right)) ? `(${this.int(x.left)} % ${this.int(x.right)})` : `num::rem(${this.int(x.left)}, ${this.int(x.right)})`;
+        case K.AmpersandToken: return `((${this.int32(x.left)} & ${this.int32(x.right)}) as i64)`;
+        case K.BarToken: return ts.isNumericLiteral(x.right) && x.right.text === '0' ? `(${this.int32(x.left)} as i64)` : `((${this.int32(x.left)} | ${this.int32(x.right)}) as i64)`;
+        case K.CaretToken: return `((${this.int32(x.left)} ^ ${this.int32(x.right)}) as i64)`;
+        case K.LessThanLessThanToken: return `(${this.int32(x.left)}.wrapping_shl(${this.int32(x.right)} as u32) as i64)`;
+        case K.GreaterThanGreaterThanToken: return `(${this.int32(x.left)}.wrapping_shr(${this.int32(x.right)} as u32) as i64)`;
+        case K.GreaterThanGreaterThanGreaterThanToken: return `((${this.int32(x.left)} as u32).wrapping_shr(${this.int32(x.right)} as u32) as i64)`;
+      }
+    }
+    if (ts.isElementAccessExpression(x)) { const o = this.ex(x.expression); if (o.t.k === 'tarr') return `${o.c}.whole_at(${this.at_(x.argumentExpression)})`; }
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.expression.getText() === 'Math') {
+      const n = x.expression.name.text, a = x.arguments;
+      if (n === 'min' || n === 'max') return a.map((q) => this.int(q)).reduce((p, q) => `${p}.${n}(${q})`);
+      if (n === 'abs') return `${this.int(a[0])}.abs()`;
+      if ((n === 'floor' || n === 'ceil' || n === 'round' || n === 'trunc') && this.isInt(a[0])) return this.int(a[0]);
+    }
+    const c = this.fit(this.ex(x), NUM);
+    const n = /^(.*)\.(len|size)\(\)$/s.exec(c);
+    const w = /^\((\w+) as f64\)$/.exec(c);
+    return w ? w[1] : n ? `${n[1]}.count()` : `num::whole(${c})`;
+  }
+  /** The variable, if it is kept as i64. */
+  private whole(e: ts.Expression): string | null { const x = strip(e); const l = ts.isIdentifier(x) ? this.locals.get(this.sym(x)!) : undefined; return l?.int ? l.name : null; }
+  private int32(e: ts.Expression): string { return this.isInt(e) ? `(${this.int(e)} as i32)` : `num::i(${this.num(e)})`; }
+  /** An index: i64 where it is whole. */
+  at_(e: ts.Expression): string { return this.isInt(e) ? this.int(e) : this.num(e); }
+  decl(n: ts.Identifier, r: R, from?: ts.Expression | null): string {
     const s = this.sym(n)!;
     const name = id(n.text);
     const cell = this.shared(s, n);
+    // (`from`: what it starts with; null: with nothing)
+    if (from !== undefined && !cell && r.t.k === 'num' && this.g.ints.kept(s)) { const i = from ? this.int(from) : '0'; this.locals.set(s, { name, t: NUM, cell, int: true }); return `let mut ${name}: i64 = ${i};\n`; }
     this.locals.set(s, { name, t: r.t, cell });
     return cell ? `let ${name} = gc::new(Var::<${this.ty.rust(r.t)}> { val: ${r.c} });\n` : `let mut ${name}: ${this.ty.rust(r.t)} = ${r.c};\n`;
   }
@@ -1046,6 +1097,7 @@ export class Fn {
           // (both are None here: ask `.has(key)`, or give the two meanings two names)
           if (x && has(ts.TypeFlags.Null) && has(ts.TypeFlags.Undefined)) this.g.err(e, 'null and undefined told apart');
         }
+        if (this.isInt(e.left) && this.isInt(e.right)) return { c: `(${this.int(e.left)} ${o === K.EqualsEqualsEqualsToken || o === K.EqualsEqualsToken ? '==' : '!='} ${this.int(e.right)})`, t: BOOL };
         const a = this.exRaw(e.left, true), b = this.exRaw(e.right, true);
         // (an element that is no element equals nothing: Option against a plain value)
         const q = this.eq(a, b);
@@ -1055,6 +1107,7 @@ export class Fn {
         const op = ts.tokenToString(o)!;
         if (this.isStr(e.left)) return { c: `(${this.exAs(e.left, STR)}.cmp(${this.exAs(e.right, STR)}) ${op.replace(/[<>]/, '')
           ? op : op} std::cmp::Ordering::Equal)`, t: BOOL };
+        if (this.isInt(e.left) && this.isInt(e.right)) return { c: `(${this.int(e.left)} ${op} ${this.int(e.right)})`, t: BOOL };
         return { c: `(${this.num(e.left)} ${op} ${this.num(e.right)})`, t: BOOL };
       }
       case K.InKeyword: {
@@ -1067,6 +1120,7 @@ export class Fn {
     }
     if (o >= K.FirstAssignment && o <= K.LastAssignment) return this.compound(e, true);
     if (o === K.AsteriskAsteriskToken) { const c = this.arith(o, this.num(e.left), this.num(e.right))!; return { c, t: NUM }; }
+    if (o !== K.SlashToken && this.isInt(e)) return { c: `(${this.int(e)} as f64)`, t: NUM };
     const c = this.arith(o, this.num(e.left), this.num(e.right));
     return c ? { c, t: NUM } : this.g.err(e, `operator ${K[o]}`);
   }
@@ -1081,7 +1135,7 @@ export class Fn {
     if (ts.isIdentifier(x)) {
       const s = this.sym(x)!;
       const l = this.locals.get(s);
-      if (l) return l.cell ? { hold: '', get: { c: `${l.name}.val`, t: l.t }, set: (v) => `${l.name}.m().val = ${v};` } : { hold: '', get: { c: l.name, t: l.t }, set: (v) => `${l.name} = ${v};` };
+      if (l) return l.cell ? { hold: '', get: { c: `${l.name}.val`, t: l.t }, set: (v) => `${l.name}.m().val = ${v};` } : l.int ? { hold: '', get: { c: `(${l.name} as f64)`, t: NUM }, set: (v) => `${l.name} = num::whole(${v});` } : { hold: '', get: { c: l.name, t: l.t }, set: (v) => `${l.name} = ${v};` };
       const d = s.valueDeclaration;
       if (d && ts.isVariableDeclaration(d)) { const g = this.g.global(s, d); return { hold: '', get: g, set: (v) => `set!(${g.c.slice(3, -1)}, ${v});` }; }
     }
@@ -1103,7 +1157,7 @@ export class Fn {
       const o = this.ex(x.expression);
       const v = this.g.tmp('o'), i = this.g.tmp('i');
       if (o.t.k === 'arr' || o.t.k === 'tarr' || o.t.k === 'dict') {
-        const k = o.t.k === 'dict' ? this.dictKey(x.argumentExpression) : this.num(x.argumentExpression);
+        const k = o.t.k === 'dict' ? this.dictKey(x.argumentExpression) : this.at_(x.argumentExpression);
         const hold = `let ${v} = ${o.c}; let ${i} = ${k}; `;
         return { hold, get: o.t.k === 'dict' ? { c: `${v}.get(${i})${flat(o.t.t)}`, t: opt(o.t.t) } : { c: `${v}.at(${i})`, t: o.t.k === 'arr' ? o.t.t : NUM }, set: (q) => `${v}.set(${i}, ${q});` };
       }
@@ -1144,8 +1198,11 @@ export class Fn {
       }
       return { c: `{ ${s}}`, t: VOID };
     }
+    const w = this.whole(e.left);
+    if (w) return value ? { c: `{ ${w} = ${this.int(e.right)}; (${w} as f64) }`, t: NUM } : { c: `${w} = ${this.int(e.right)};`, t: VOID };
     const p = this.place(e.left);
     const t = this.stored(e.left, p.get.t);
+    if (!value && this.isInt(e.right) && ts.isElementAccessExpression(strip(e.left)) && this.ex((strip(e.left) as ts.ElementAccessExpression).expression).t.k === 'tarr') return { c: `{ ${p.hold}${p.set(this.int(e.right))} }`, t: VOID };
     const v = this.exAs(e.right, t);
     if (!value) return { c: p.hold ? `{ ${p.hold}${p.set(v)} }` : p.set(v), t: VOID };
     const x = this.g.tmp();
@@ -1162,8 +1219,11 @@ export class Fn {
     return { c: `{ ${p.hold}${set} ${p.get.t.k === 'opt' ? `${p.get.c}.v()` : p.get.c} }`, t: n };
   }
   private compound(e: ts.BinaryExpression, value: boolean): R {
-    const p = this.place(e.left);
     const o = e.operatorToken.kind;
+    const w = this.whole(e.left);
+    const plain = o === K.PlusEqualsToken ? '+' : o === K.MinusEqualsToken ? '-' : o === K.AsteriskEqualsToken ? '*' : null;
+    if (w && plain) return value ? { c: `{ ${w} = ${w} ${plain} ${this.int(e.right)}; (${w} as f64) }`, t: NUM } : { c: `${w} = ${w} ${plain} ${this.int(e.right)};`, t: VOID };
+    const p = this.place(e.left);
     if (bare(p.get.t).k === 'str') {
       const v = this.fit({ c: `s(&format!("{}{}", ${this.shown({ c: this.fit(p.get, STR), t: STR })}, ${this.shown(this.ex(e.right))}))`, t: STR }, this.stored(e.left, p.get.t));
       return { c: `{ ${p.hold}${p.set(v)} }`, t: VOID };
@@ -1178,6 +1238,8 @@ export class Fn {
     return { c: `{ ${p.hold}${c} ${this.fit(p.get, NUM)} }`, t: NUM };
   }
   private bump(e: ts.Expression, op: string, post: boolean): R {
+    const w = this.whole(e);
+    if (w) return { c: post ? `{ let i__ = ${w}; ${w} ${op}= 1; (i__ as f64) }` : `{ ${w} ${op}= 1; (${w} as f64) }`, t: NUM };
     const p = this.place(e);
     const st = this.stored(e, p.get.t);
     const v = this.g.tmp();
@@ -1198,6 +1260,8 @@ export class Fn {
     }
     if (ts.isConditionalExpression(x)) return `if ${this.cond(x.condition)} { ${this.stmtEx(x.whenTrue)} } else { ${this.stmtEx(x.whenFalse)} }`;
     if (ts.isPostfixUnaryExpression(x) || ts.isPrefixUnaryExpression(x) && (x.operator === K.PlusPlusToken || x.operator === K.MinusMinusToken)) {
+      const w = this.whole(x.operand);
+      if (w) return `${w} ${x.operator === K.PlusPlusToken ? '+' : '-'}= 1;`;
       const p = this.place(x.operand);
       return `{ ${p.hold}${p.set(this.fit({ c: `${this.fit(p.get, NUM)} ${x.operator === K.PlusPlusToken ? '+' : '-'} 1.0`, t: NUM }, this.stored(x.operand, p.get.t)))} }`;
     }
@@ -1223,11 +1287,11 @@ export class Fn {
     const s = this.sym(e);
     if (!s) return this.g.err(e, `unknown name ${e.text}`);
     const l = this.locals.get(s);
-    if (l) return { c: l.cell ? `${l.name}.val` : l.name, t: l.t };
+    if (l) return { c: l.cell ? `${l.name}.val` : l.int ? `(${l.name} as f64)` : l.name, t: l.t };
     const f = this.lifted.get(s);
     if (f) {
       const caps = this.capArgs(f);
-      const capT = [...(f.self ? [this.ty.rust(this.thisT!)] : []), ...f.caps.map((x) => { const v = this.locals.get(x)!; return v.cell ? `P<Var<${this.ty.rust(v.t)}>>` : this.ty.rust(v.t); })];
+      const capT = [...(f.self ? [this.ty.rust(this.thisT!)] : []), ...f.caps.map((x) => { const v = this.locals.get(x)!; return this.localT(v); })];
       return this.wrap(f.name, caps, capT, f.params, f.ret, want);
     }
     const d = fnDecl(s);
@@ -1295,8 +1359,8 @@ export class Fn {
     if (o.t.k === 'opt') o = { c: `${o.c}.v()`, t: o.t.t };
     const a = e.argumentExpression;
     if (o.t.k === 'dict') return { c: `${o.c}.get(${this.dictKey(a)})${flat(o.t.t)}`, t: opt(o.t.t) };
-    if (o.t.k === 'arr') return maybe ? { c: `${o.c}.get(${this.num(a)})${flat(o.t.t)}`, t: opt(o.t.t) } : { c: `${o.c}.at(${this.num(a)})`, t: o.t.t };
-    if (o.t.k === 'tarr') return maybe ? { c: `${o.c}.get(${this.num(a)})`, t: opt(NUM) } : { c: `${o.c}.at(${this.num(a)})`, t: NUM };
+    if (o.t.k === 'arr') return maybe ? { c: `${o.c}.get(${this.at_(a)})${flat(o.t.t)}`, t: opt(o.t.t) } : { c: `${o.c}.at(${this.at_(a)})`, t: o.t.t };
+    if (o.t.k === 'tarr') return maybe ? { c: `${o.c}.get(${this.at_(a)})`, t: opt(NUM) } : { c: `${o.c}.at(${this.at_(a)})`, t: NUM };
     if (o.t.k === 'str') return { c: `${o.c}.char_at(${this.num(a)})`, t: STR };
     if (o.t.k === 'obj') {
       if (ts.isNumericLiteral(a)) return this.field(o, `_${a.text}`, e);

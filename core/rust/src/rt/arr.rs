@@ -38,6 +38,34 @@ pub fn range(n: usize, a: f64, b: Option<f64>) -> (usize, usize) {
     let f = |x: f64| -> usize { if x < 0.0 { (n as f64 + x.trunc()).max(0.0) as usize } else { (x as usize).min(n) } };
     (f(a), b.map_or(n, f))
 }
+/// What an element is asked for by: any number, or one that the compiler knows to be whole.
+pub trait At: Copy {
+    fn at(self, n: usize) -> Option<usize>;
+    /// Where a list is written, past its end too.
+    fn to(self) -> usize;
+}
+impl At for f64 {
+    #[inline(always)]
+    fn at(self, n: usize) -> Option<usize> {
+        index(self, n)
+    }
+    #[inline(always)]
+    fn to(self) -> usize {
+        assert!(self as usize as f64 == self, "a write to {self}");
+        self as usize
+    }
+}
+impl At for i64 {
+    #[inline(always)]
+    fn at(self, n: usize) -> Option<usize> {
+        if (self as u64) < n as u64 { Some(self as usize) } else { None }
+    }
+    #[inline(always)]
+    fn to(self) -> usize {
+        assert!(self >= 0, "a write to {self}");
+        self as usize
+    }
+}
 #[inline(always)]
 pub fn index(i: f64, n: usize) -> Option<usize> {
     let k = i as usize;
@@ -99,34 +127,37 @@ impl<T: Val> P<List<T>> {
         self.v().truncate(n as usize)
     }
     #[inline(always)]
-    pub fn get(self, i: f64) -> Option<T>
+    pub fn count(self) -> i64 {
+        self.v().len() as i64
+    }
+    #[inline(always)]
+    pub fn get(self, i: impl At) -> Option<T>
     where
         T: Past,
     {
-        index(i, self.v().len()).map(|k| self.v()[k]).filter(|x| !x.hole())
+        i.at(self.v().len()).map(|k| self.v()[k]).filter(|x| !x.hole())
     }
     #[inline(always)]
     #[track_caller]
-    pub fn at(self, i: f64) -> T
+    pub fn at(self, i: impl At) -> T
     where
         T: Past,
     {
-        match index(i, self.v().len()) {
+        match i.at(self.v().len()) {
             Some(k) => self.v()[k],
             None => T::past(),
         }
     }
     #[inline]
-    pub fn set(self, i: f64, x: T)
+    pub fn set(self, i: impl At, x: T)
     where
         T: Past,
     {
         let v = self.v();
-        let k = i as usize;
-        if k < v.len() {
+        if let Some(k) = i.at(v.len()) {
             v[k] = x
         } else {
-            assert!(k as f64 == i, "a write to {i}");
+            let k = i.to();
             while v.len() < k {
                 v.push(T::past())
             }
@@ -381,8 +412,28 @@ pub trait Num: Copy + PartialEq + 'static {
     const BYTES: f64;
     fn to(self) -> f64;
     fn from(x: f64) -> Self;
+    fn whole(self) -> i64;
+    fn of_whole(x: i64) -> Self;
 }
-macro_rules! ints { ($($t:ty),*) => { $(impl Num for $t { const ZERO: $t = 0; const BYTES: f64 = std::mem::size_of::<$t>() as f64; #[inline(always)] fn to(self) -> f64 { self as f64 } #[inline(always)] fn from(x: f64) -> $t { num::i(x) as $t } })* } }
+/// What is written into a typed array.
+pub trait Put: Copy {
+    fn put<T: Num>(self) -> T;
+}
+impl Put for f64 {
+    #[inline(always)]
+    fn put<T: Num>(self) -> T {
+        T::from(self)
+    }
+}
+impl Put for i64 {
+    #[inline(always)]
+    fn put<T: Num>(self) -> T {
+        T::of_whole(self)
+    }
+}
+/// A whole number read past the end: it equals nothing, and is 0 in a bit operation, as `undefined` is.
+pub const NOWHERE: i64 = -(1 << 60);
+macro_rules! ints { ($($t:ty),*) => { $(impl Num for $t { const ZERO: $t = 0; const BYTES: f64 = std::mem::size_of::<$t>() as f64; #[inline(always)] fn to(self) -> f64 { self as f64 } #[inline(always)] fn from(x: f64) -> $t { num::i(x) as $t } #[inline(always)] fn whole(self) -> i64 { self as i64 } #[inline(always)] fn of_whole(x: i64) -> $t { x as $t } })* } }
 ints!(i8, u8, i16, u16, i32, u32);
 impl Num for f32 {
     const ZERO: f32 = 0.0;
@@ -395,6 +446,13 @@ impl Num for f32 {
     fn from(x: f64) -> f32 {
         x as f32
     }
+    fn whole(self) -> i64 {
+        num::whole(self as f64)
+    }
+    #[inline(always)]
+    fn of_whole(x: i64) -> f32 {
+        x as f64 as f32
+    }
 }
 impl Num for f64 {
     const ZERO: f64 = 0.0;
@@ -406,6 +464,13 @@ impl Num for f64 {
     #[inline(always)]
     fn from(x: f64) -> f64 {
         x
+    }
+    fn whole(self) -> i64 {
+        num::whole(self)
+    }
+    #[inline(always)]
+    fn of_whole(x: i64) -> f64 {
+        x as f64
     }
 }
 /// A typed array, or a view of a part of one (`of` keeps the whole alive).
@@ -470,20 +535,34 @@ impl<T: Num> P<Nums<T>> {
         self.n as f64 * T::BYTES
     }
     #[inline(always)]
-    pub fn at(self, i: f64) -> f64 {
-        match index(i, self.n) {
+    pub fn at(self, i: impl At) -> f64 {
+        match i.at(self.n) {
             Some(k) => unsafe { *self.p.add(k) }.to(),
             None => f64::NAN,
         }
     }
     #[inline(always)]
-    pub fn get(self, i: f64) -> Option<f64> {
-        index(i, self.n).map(|k| unsafe { *self.p.add(k) }.to())
+    pub fn whole_at(self, i: impl At) -> i64 {
+        match i.at(self.n) {
+            Some(k) => unsafe { *self.p.add(k) }.whole(),
+            None => {
+                debug_assert!(false, "a whole number is read past the end");
+                NOWHERE
+            }
+        }
     }
     #[inline(always)]
-    pub fn set(self, i: f64, x: f64) {
-        if let Some(k) = index(i, self.n) {
-            unsafe { *self.p.add(k) = T::from(x) }
+    pub fn count(self) -> i64 {
+        self.n as i64
+    }
+    #[inline(always)]
+    pub fn get(self, i: impl At) -> Option<f64> {
+        i.at(self.n).map(|k| unsafe { *self.p.add(k) }.to())
+    }
+    #[inline(always)]
+    pub fn set(self, i: impl At, x: impl Put) {
+        if let Some(k) = i.at(self.n) {
+            unsafe { *self.p.add(k) = x.put() }
         }
     }
     pub fn fill(self, x: f64, a: Option<f64>, b: Option<f64>) -> Tarr<T> {

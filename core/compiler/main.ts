@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { Compiler, fnDecl, modName } from './emit';
+import { Ints } from './ints';
 import { Types } from './types';
 
 const root = process.cwd();
@@ -11,6 +12,12 @@ const t0 = Date.now();
 const program = ts.createProgram([...new Set(entries.map(([f]) => `${root}/src/${f}.ts`))], { ...cfg.options, noEmit: true });
 const checker = program.getTypeChecker();
 const types = new Types(checker);
+/** Fields that are filled from the data files: nobody here knows what is written there. */
+const foreign = new Set<string>();
+const keysOf = (v: unknown): void => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { foreign.add(k); keysOf(x); } };
+keysOf(JSON.parse(readFileSync(`${root}/docs/data/rules.json`, 'utf8')));
+for (const f of ['units', 'weapons']) for (const k of readFileSync(`${root}/docs/data/${f}.csv`, 'utf8').split(/\r?\n/)[0].split(',')) foreign.add(k.trim());
+const ints = new Ints(checker, program.getSourceFiles().filter((f) => !f.isDeclarationFile), foreign);
 
 /** The order in which the modules would run. */
 const order = new Map<string, number>();
@@ -35,7 +42,7 @@ do {
   types.errors.length = 0;
   types.notes.clear();
   types.copies.clear();
-  g = new Compiler(checker, types);
+  g = new Compiler(checker, types, ints);
   made = [];
   for (const [f, n] of entries) {
     const sf = program.getSourceFile(`${root}/src/${f}.ts`)!;

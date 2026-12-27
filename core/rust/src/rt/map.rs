@@ -278,6 +278,10 @@ impl<K: Key, V: Val> P<Table<K, V>> {
     pub fn size(self) -> f64 {
         self.n as f64
     }
+    #[inline(always)]
+    pub fn count(self) -> i64 {
+        self.n as i64
+    }
     #[inline]
     pub fn walk(self) -> Walk<K, V> {
         Walk { of: self, at: 0, seen: 0, epoch: self.epoch }

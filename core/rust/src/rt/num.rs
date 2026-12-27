@@ -110,6 +110,18 @@ fn wide(x: f64) -> i32 {
     let t = x.trunc();
     if t.abs() < 9.2e18 { t as i64 as i32 } else { t.rem_euclid(4294967296.0) as u64 as u32 as i32 }
 }
+/// A number that the compiler takes for whole (ints.ts); a build with assertions looks whether it is.
+#[inline(always)]
+pub fn whole(x: f64) -> i64 {
+    debug_assert!(x == x.trunc(), "{x} is not whole");
+    x as i64
+}
+/// `a % b`; by 0 it is no number.
+#[inline(always)]
+pub fn rem(a: i64, b: i64) -> i64 {
+    // (a division of 32 bits is several times as quick)
+    if a as i32 as i64 == a && b > 0 && b as i32 as i64 == b { (a as i32 % b as i32) as i64 } else if b == 0 { super::arr::NOWHERE } else { a % b }
+}
 #[inline(always)]
 pub fn truthy(x: f64) -> bool {
     x != 0.0 && x == x

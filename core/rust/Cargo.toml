@@ -27,6 +27,8 @@ debug = "line-tables-only"
 # For work on the compiler: quick to build again.
 [profile.quick]
 inherits = "release"
+debug-assertions = true
+overflow-checks = false
 opt-level = 1
 incremental = true
 codegen-units = 256
