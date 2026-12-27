@@ -238,6 +238,7 @@ float sPacked = smoothstep(0.25, 0.75, sMapS.g);
 vec3 sCol = mix(SNOW_ALB * (0.84 + 0.2 * sMapS.b), SNOW_PACKED * (0.92 + 0.14 * sMapS.b), sPacked);
 float sAmtF = max(sAmt, sPacked * 0.92);
 diffuseColor.rgb = mix(snowDead(diffuseColor.rgb), sCol, sAmtF);
+gGrad *= 1.0 - 0.9 * sAmtF; // (as SHADE: a snowy crag is as smooth from afar as from near)
 gRough = mix(gRough, 0.8, sAmtF);
 `;
 

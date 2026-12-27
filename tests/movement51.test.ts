@@ -208,7 +208,7 @@ describe('5.1 march posture and bridge queue (seed 7 map, shipped army scale)', 
     const t = world.terrain;
     // A deck whose road runs straight on over both banks (6.0: the first deck of the list was one on the map before the four ring roads;
     // where the road comes on at an angle the tanks cut the corner to 1 - 10 m, at 9 of 32 decks of four maps then, 13 of 49 now).
-    const anchor = { x: 984, z: 1832 };
+    const anchor = { x: 1398, z: 2630 };
     const br = t.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
     expect(dist(br, anchor)).toBeLessThan(20);
     for (const s of [-160, 160]) expect(world.nav(true, 18).passable({ x: br.x + Math.cos(br.angle) * s, z: br.z + Math.sin(br.angle) * s })).toBe(true);
@@ -448,8 +448,8 @@ describe('5.1 march files: a group on the march keeps its intervals (seed 7 map,
   }, 180_000);
 
   it('the same on a road over a bridge: one file on the deck, nobody closer than 8 m there, all across', () => {
-    // 6.0: a 59 m deck of the map with the four ring roads (the one at 624, 3056 is gone with its road).
-    const anchor = { x: 1351, z: 1474 };
+    // (a 62 m deck, its road straight over both banks)
+    const anchor = { x: 1398, z: 2630 };
     const br = world.terrain.bridges.reduce((a, b) => (dist(b, anchor) < dist(a, anchor) ? b : a));
     expect(dist(br, anchor)).toBeLessThan(20);
     const { units, slots } = group(br, br.angle, 350, 400);
@@ -508,7 +508,8 @@ describe('5.1 stationary piles (seed 7 map, shipped army scale)', () => {
       expect(u.dest).not.toBeNull();
       // (the best place of its own area, which is depthM round the slot: at the first house it was the slot itself by the luck of
       // the ground; at 4 of 10 houses it is)
-      expect(dist(u.dest!, slot)).toBeLessThanOrEqual(u.order6.area.depthM + 1);
+      // (a place is put on the nearest passable cell)
+      expect(dist(u.dest!, slot)).toBeLessThanOrEqual(u.order6.area.depthM + world.nav(false, 35).cell / 2);
       expect(dist(u.dest!, slot)).toBeLessThan(dist(u.dest!, c));
       u.hp = 0;
       world.removeDead();

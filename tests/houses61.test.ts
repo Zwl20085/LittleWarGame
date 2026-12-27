@@ -7,6 +7,7 @@ import { coverAgainst } from '../src/sim/damage';
 import { levelOf } from '../src/sim/protection';
 import { atWindows, faceWindow, hitBuilding, housedIn, markShot } from '../src/sim/shelter';
 import { createMatch } from '../src/sim/sim';
+import { Ground } from '../src/sim/terrain';
 import type { Unit } from '../src/sim/types';
 import type { V2 } from '../src/sim/vec';
 
@@ -18,7 +19,8 @@ describe('houses in the fight (6.1)', () => {
   const t = w.terrain;
   // A lone farm house: nothing else within 60 m.
   const k = t.buildings.findIndex((b, i) => b.kind === 'house' && t.buildings.every((o, j) => i === j || Math.hypot(o.x - b.x, o.z - b.z) > 30)
-    && [0, 1, 2, 3].every((q) => t.slopeAt(b.x + Math.cos(q * 1.57) * 40, b.z + Math.sin(q * 1.57) * 40) < 8));
+    && [-50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50].every((d) => t.groundAt(b.x + d, b.z) === Ground.Open && Math.abs(t.heightAt(b.x + d, b.z) - t.heightAt(b.x, b.z)) < 0.8));
+  if (k < 0) throw new Error('no lone house on level ground');
   const b = t.buildings[k];
   const put = (owner: number, id: string, p: V2): Unit => {
     const u = w.spawnUnit(owner, id, p);
@@ -30,6 +32,7 @@ describe('houses in the fight (6.1)', () => {
   const foeAt = { x: b.x + 45, z: b.z };
   const house = (): Unit => {
     w.tick += 600 * w.tickHz; // (the last squad's claim on its place has run out)
+    w.spatial.rebuild([...w.units.values()]);
     const u = put(0, 'infantry', { x: b.x - 9, z: b.z });
     expect(markShot(w, u, foeAt, 40)).toBe(true);
     // (it walks in: here it stands at its place)
@@ -41,6 +44,8 @@ describe('houses in the fight (6.1)', () => {
       if (housedIn(w, u) >= 0) break;
     }
     expect(housedIn(w, u)).toBe(k);
+    u.y = t.heightAt(u.pos.x, u.pos.z);
+    u.cover = t.coverAt(u.pos.x, u.pos.z);
     return u;
   };
 

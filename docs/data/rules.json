@@ -499,7 +499,7 @@
     "millEveryM": [700, 1200],
     "lodgeEveryM": [500, 900],
     "worksP": 0.6,
-    "slopeDeg": [5, 10],
+    "slopeDeg": [8, 13],
     "floodM": 35,
     "forestMax": 0.35,
     "clear": {"roadMarginM": 3, "roadClearM": 11, "forestEdgeM": 6, "railM": 11, "stationM": 45, "stationPruneM": 16, "bridgeM": 62, "bridgeHeadM": 40, "fordM": 60, "passM": 20, "pointM": 45, "objectiveM": 15, "settlementM": 6, "capitalGlacisM": 130, "ringGlacisM": 90, "edgeM": 50, "siteGapM": 8, "rowGapM": 6, "clusterGapM": 3.5, "clearingM": 8}

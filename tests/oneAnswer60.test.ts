@@ -211,6 +211,7 @@ describe('the purse', () => {
     const w = m.world;
     const f = w.factions[0];
     const { cap_p, cap_m } = w.data.rules.economy;
+    w.objectives.find((o) => o.kind === 'town')!.owner = f.id; // (whether a town is his from the start depends on the map)
     f.p = cap_p - 30; f.m = cap_m;
     f.upgrades.fundP = 100; f.upgrades.fundM = 50;
     stopAutoResearch(w, f);

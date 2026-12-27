@@ -208,13 +208,19 @@ if (vTown.z > 0.5) {
   float suburb = max(0.0, vTown.z - 4096.0);
   inTown *= suburb > 110.0 ? smoothstep(-6.0, 6.0, vTown.w - suburb + 110.0) : 1.0;
   float yard = smoothstep(9.0, 13.0, d) * inTown * (suburb > 0.0 ? smoothstep(-8.0, 4.0, vTown.w - suburb) : 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uGarden * (0.9 + 0.16 * n2), yard * 0.5);
+  // Lawns: broad lusher and drier patches over the plots, so a block is not one flat green.
+  float lawn = vnoise(vWPos.xz * 0.085 + 13.0);
+  float wear = vnoise(vWPos.xz * 0.21 + 47.0);
+  vec3 lawnCol = uGarden * mix(vec3(0.8, 0.92, 0.76), vec3(1.14, 1.06, 0.94), lawn) * (0.94 + 0.1 * n2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, lawnCol, yard * (0.5 + 0.35 * smoothstep(0.25, 0.6, wear)));
   float carriage = 1.0 - smoothstep(3.6 - aa, 3.6 + aa, d);
   float kerbIn = 1.0 - smoothstep(4.05 - aa, 4.05 + aa, d);
   float walkOut = 1.0 - smoothstep(6.0 - aa, 6.0 + aa, d);
   float course = lineAA(along / 0.42, 0.9) * fine * step(dGrid * ${STREET_SCALE.toFixed(2)}, d + 0.01);
   float gutter = 1.0 - smoothstep(0.0, 0.35, abs(d - 3.35));
-  vec3 sett = uSett * (0.9 + 0.16 * n1 * fine) * (1.0 - 0.18 * course) * (1.0 - 0.12 * gutter);
+  // Two lanes polished pale by wheels, and relaid or oil-stained stretches: readable from the usual height.
+  float lane = (1.0 - smoothstep(0.35, 1.1, abs(d - 1.9))) * (1.0 - smoothstep(0.5, 1.2, aa));
+  vec3 sett = uSett * (0.9 + 0.16 * n1 * fine) * (1.0 - 0.18 * course) * (1.0 - 0.12 * gutter) * (0.86 + 0.24 * wear + 0.1 * lane);
   // From far away the setts lighten toward the flags so street grids do not read as dark hashes.
   sett = mix(sett, uFlag * 0.86, 0.5 * smoothstep(0.25, 1.2, aa));
   float joint = max(lineAA(along / 1.5, 0.9), lineAA((d - 4.05) / 1.0, 0.9) * step(4.5, d)) * fine;

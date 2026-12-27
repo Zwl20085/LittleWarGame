@@ -1,3 +1,4 @@
+import { erodeMassif } from './massif';
 import { capitalGrowM } from './capitalSize';
 import type { CityDef, MapDef, MapFeature, ObjectiveDef, RiverDef } from './mapdef';
 import { CAPITAL_ROADS, CAPITAL_HOUSES, CAPITAL_CITY_R, capitalEdgeM, planCapitalRoads, type CapitalRing } from './capitalRoads';
@@ -169,6 +170,8 @@ function distToPolyline(p: V2, pts: V2[]): { d: number; i: number; t: number } {
 
 interface Range {
   spine: V2[];
+  /** Unit vector along the range (a pass crosses it). */
+  dir: V2;
   h: number;
   w: number;
   passes: V2[];
@@ -228,7 +231,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const s = 1 + Math.floor(rng.next() * 3);
       passes.push({ x: (spine[s].x + spine[s + 1].x) / 2, z: (spine[s].z + spine[s + 1].z) / 2 });
     }
-    ranges.push({ spine, h: rng.range(85, 135), w: rng.range(150, 220) * scale, passes });
+    ranges.push({ spine, dir: { x: Math.cos(ang), z: Math.sin(ang) }, h: rng.range(85, 135), w: rng.range(150, 220) * scale, passes });
   }
   const hills: { x: number; z: number; r: number; h: number }[] = [];
   const wantHills = Math.round((W * D) / 380000);
@@ -247,11 +250,16 @@ export function generateMap(opt: GenOptions): MapDef {
     const m = r.w * 2.2;
     return { x0: Math.min(...r.spine.map((p) => p.x)) - m, x1: Math.max(...r.spine.map((p) => p.x)) + m, z0: Math.min(...r.spine.map((p) => p.z)) - m, z1: Math.max(...r.spine.map((p) => p.z)) + m };
   });
+  // Low ground (H) and, apart from it, how high the ranges and hills lift it on average: massif.ts gives the lift its ridges and gullies.
+  const lift = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const x = i * CELL;
       const z = j * CELL;
-      let h = 14 + 22 * (noise.fbm(x / 800, z / 800, 3) - 0.5) * 2 + 7 * (noise.fbm(x / 160 + 9, z / 160 + 3, 2) - 0.5);
+      // Broad rises, and swells of ~200 m on them: gentle in the plains, strong in the rolling parts of the map.
+      const rolling = clamp((noise.fbm(x / 1100 + 40, z / 1100 + 17, 2) - 0.4) * 5, 0, 1);
+      let h = 14 + 22 * (noise.fbm(x / 800, z / 800, 3) - 0.5) * 2 + (9 + 24 * rolling) * (noise.fbm(x / 210 + 9, z / 210 + 3, 3) - 0.5);
+      let up = 0;
       for (let ri = 0; ri < ranges.length; ri++) {
         const r = ranges[ri];
         const bx = rangeBox[ri];
@@ -260,14 +268,25 @@ export function generateMap(opt: GenOptions): MapDef {
         if (q.d > r.w * 2.2) continue;
         const tAlong = (q.i + q.t) / (r.spine.length - 1);
         const endFade = clamp(Math.min(tAlong, 1 - tAlong) * 5 + 0.15, 0, 1);
-        const ridged = 0.45 + 0.55 * (1 - Math.abs(2 * ridgeNoise.fbm(x / 120, z / 120, 4) - 1));
-        let contrib = r.h * ridged * Math.exp(-((q.d / r.w) ** 2) * 2.2) * endFade;
-        for (const ps of r.passes) contrib *= 1 - 0.8 * Math.exp(-((dist(ps, { x, z }) / 85) ** 2));
-        h += contrib;
+        // (peaks and saddles along the range)
+        const crest = 0.45 + 0.65 * ridgeNoise.fbm(x / 260, z / 260, 2);
+        // (the foot runs out in spurs and draws back in coves)
+        const wide = r.w * (0.62 + 0.76 * ridgeNoise.fbm(x / 240 + 31, z / 240 + 8, 2));
+        let contrib = r.h * crest * Math.exp(-((q.d / wide) ** 2) * 2.2) * endFade;
+        // A pass is a valley right across the range, open at both ends (a round hole in the crest had no way out).
+        for (const ps of r.passes) contrib *= 1 - 0.8 * Math.exp(-((((x - ps.x) * r.dir.x + (z - ps.z) * r.dir.z) / 95) ** 2));
+        up += contrib;
       }
       for (const hl of hills) {
-        const d2 = ((x - hl.x) ** 2 + (z - hl.z) ** 2) / (hl.r * hl.r);
-        if (d2 < 9) h += hl.h * Math.exp(-d2 * 2.2);
+        const dx = x - hl.x;
+        const dz = z - hl.z;
+        if (dx * dx + dz * dz > 12 * hl.r * hl.r) continue;
+        // A long back rather than a round dome: its bearing from its own place, its foot drawn in and out by noise.
+        const a = ridgeNoise.sample(hl.x / 37, hl.z / 37) * Math.PI;
+        const u = (dx * Math.cos(a) + dz * Math.sin(a)) / 1.35;
+        const v = (dz * Math.cos(a) - dx * Math.sin(a)) * 1.2;
+        const d2 = ((u * u + v * v) / (hl.r * hl.r)) * (0.55 + 0.9 * ridgeNoise.fbm(x / 95 + 5, z / 95, 2));
+        if (d2 < 9) up += hl.h * Math.exp(-d2 * 2.2);
       }
       // Capitals sit on gentle ground.
       for (const c of capitals) {
@@ -276,11 +295,15 @@ export function generateMap(opt: GenOptions): MapDef {
           // (level in the city as before 6.0, then less and less to the edge of the suburbs)
           const w = clamp(1.2 - d / CAPITAL_GROUND.levelM, 0, 1);
           h = h * (1 - w * 0.8) + 16 * w * 0.8;
+          up *= 1 - w * 0.8;
         }
       }
-      H[j * nx + i] = Math.max(0, h);
+      H[j * nx + i] = h;
+      lift[j * nx + i] = up;
     }
   }
+  const high = erodeMassif(lift, nx, nz, CELL, opt.seed + 202);
+  for (let k = 0; k < H.length; k++) H[k] = Math.max(0, H[k] + high[k]);
   const hAt = (x: number, z: number): number => H[clamp(Math.round(z / CELL), 0, nz - 1) * nx + clamp(Math.round(x / CELL), 0, nx - 1)];
 
   // --- rivers: valley-following paths edge to edge ---
@@ -433,7 +456,7 @@ export function generateMap(opt: GenOptions): MapDef {
       const p = { x: x + rng.range(-12, 12), z: z + rng.range(-12, 12) };
       if (nearCapital(p, CAPITAL_GROUND.near.m[0])) continue;
       const sl = Math.max(slopeAt(p.x, p.z), slopeAt(p.x + 40, p.z), slopeAt(p.x - 40, p.z), slopeAt(p.x, p.z + 40), slopeAt(p.x, p.z - 40));
-      if (sl > 8) continue;
+      if (sl > 10) continue; // (a place levels its own ground: terrain.ts flattenDisc)
       const dr = nearRiver(p);
       if (dr < 70) continue;
       const s = rng.next() + (dr < 220 ? 0.8 : 0) - sl * 0.05 - hAt(p.x, p.z) * 0.004;

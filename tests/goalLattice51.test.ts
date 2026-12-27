@@ -45,8 +45,8 @@ describe('lattice node on the goal\'s bank', () => {
   });
 });
 
-describe('long route to a goal just past a river, the near bridge down (seed 11)', () => {
-  const world = createMatch(loadGameData(), { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 11, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
+describe('long route to a goal just past a river, the near bridge down (seed 12)', () => {
+  const world = createMatch(loadGameData(), { mapId: 'generated', mapSize: 'medium', factions: 4, infoMode: 'open', seed: 12, difficulty: 'normal', playerSlot: 0, spectate: true }).world;
   /**
    * 6.0: the scene is found, not written down (the wider rivers moved 5.1's points into the water, and fords are
    * stretches of river now): a bridge is cut; from 150 m before its near end to dry ground just past the far bank,

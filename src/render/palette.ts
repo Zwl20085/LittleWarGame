@@ -3,14 +3,14 @@ import * as THREE from 'three';
 /** Matte diorama palette (VISUAL_UX §2.2). Seeds — expected to iterate with the user. */
 export const PAL = {
   grassA: new THREE.Color('#9aa36a'),
-  grassB: new THREE.Color('#b3ab78'),
+  grassB: new THREE.Color('#a9b06c'),
   dirt: new THREE.Color('#b59c6e'),
   road: new THREE.Color('#c9b48a'),
   roadEdge: new THREE.Color('#a8936b'),
   forestFloor: new THREE.Color('#6f7a4b'),
   town: new THREE.Color('#b8ad93'),
   mud: new THREE.Color('#7d6a4c'),
-  rock: new THREE.Color('#948d80'),
+  rock: new THREE.Color('#8f8c84'),
   high: new THREE.Color('#c2b98f'),
   treeA: new THREE.Color('#5a6b3f'),
   treeB: new THREE.Color('#6d7b46'),
@@ -29,14 +29,14 @@ export const PAL = {
   bank: new THREE.Color('#8e8665'),
   riverBed: new THREE.Color('#5f6249'),
   gravel: new THREE.Color('#b0a588'),
-  hedge: new THREE.Color('#5f6a3d'),
+  hedge: new THREE.Color('#566a38'),
   /** Town paving (2.1): granite setts, kerb stone, pavement flags, garden ground. */
-  sett: new THREE.Color('#7e776b'),
+  sett: new THREE.Color('#87867f'),
   kerb: new THREE.Color('#d8d1c1'),
   flag: new THREE.Color('#bdb39d'),
-  garden: new THREE.Color('#8f9660'),
+  garden: new THREE.Color('#7f9458'),
   /** Field patchwork: wheat, young green, ploughed, pale meadow, fallow, mustard. */
-  fields: ['#c8b676', '#8f9c58', '#94795a', '#a8ad70', '#b3a57c', '#c2b263'].map((h) => new THREE.Color(h)),
+  fields: ['#cfb96e', '#7f9850', '#8a6f54', '#9bab68', '#b3a479', '#c6b65a'].map((h) => new THREE.Color(h)),
   water: { deep: new THREE.Color('#2a5257'), shallow: new THREE.Color('#4f7d72'), ford: new THREE.Color('#8ea486') },
 };
 
