@@ -69,6 +69,21 @@ describe('a force that can be at the capital before help', () => {
     });
   }
 
+  it('who happens to face the capital from far before the line does not ring it; through the line and still coming he does', () => {
+    const { w, hq, put, think } = scene('four_cities', 4);
+    const f = w.factions[0];
+    const east = hq.x < w.terrain.width / 2 ? 1 : -1;
+    const south = hq.z < w.terrain.depth / 2 ? 1 : -1;
+    // (a small army at the front in the east, and nobody before the great army in the south)
+    for (const z of [-60, 0, 60]) put(0, { x: hq.x + east * 420, z: hq.z + z }, 10);
+    const army = put(1, { x: hq.x, z: hq.z + south * 1500 }, 60);
+    for (const u of army) { u.moving = true; u.heading = (south * -Math.PI) / 2; }
+    for (let i = 0; i < 5; i++) { think(); expect(f.command.homeThreat.alert).toBe(false); }
+    for (const u of army) u.pos.z -= south * 1050;
+    think();
+    expect(f.command.homeThreat.alert).toBe(true);
+  });
+
   // FEWER THAN A BODY (homeFew): they win the war as well when nobody stands at the post
   const small = (): { w: World; hq: V2; put: (owner: number, c: V2, n: number) => Unit[]; think: () => void; east: number; f: World['factions'][number]; home: () => number } => {
     const s = scene('greystone_pinecreek', 2);
