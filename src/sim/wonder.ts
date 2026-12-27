@@ -61,6 +61,33 @@ export function clearanceM(f: MapFeature, x: number, z: number, rise: number): n
   return top + 15 - Math.max(0, Math.hypot(x - f.pos.x, z - f.pos.z) - f.radius) * rise;
 }
 
+/** No aircraft climbs over the obelisk: this near its middle none comes (m), and so wide a way round it takes. */
+const SHAFT = { keepM: OBELISK.footM * Math.SQRT2 + 12, roundM: 150 } as const;
+
+export const flownRound = (f: MapFeature): boolean => f.wonder?.look === 'obelisk';
+
+/** Where an aircraft at `p` steers on its way to `to`, if `f` stands in between: past the side it is on already. */
+export function roundWonder(f: MapFeature, p: V2, to: V2): V2 {
+  const c = { x: f.pos.x - p.x, z: f.pos.z - p.z };
+  const way = { x: to.x - p.x, z: to.z - p.z };
+  const [d, len] = [Math.hypot(c.x, c.z), Math.hypot(way.x, way.z)];
+  const along = (c.x * way.x + c.z * way.z) / (len || 1);
+  const across = (way.x * c.z - way.z * c.x) / (len || 1);
+  // (a goal before it, behind the aircraft's back or beside its way: straight on)
+  const R = Math.min(SHAFT.roundM, Math.max(SHAFT.keepM + 8, dist(to, f.pos)));
+  if (along <= 0 || along >= len + R || Math.abs(across) >= R || d < 1) return to;
+  const a = Math.atan2(c.z, c.x) - (across >= 0 ? 1 : -1) * Math.asin(Math.min(1, R / d));
+  return { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d };
+}
+
+/** `p` kept out of the shaft of `f`. */
+export function besideWonder(f: MapFeature, p: V2): V2 {
+  const d = dist(p, f.pos);
+  if (d >= SHAFT.keepM) return p;
+  const k = SHAFT.keepM / (d || 1);
+  return d < 0.01 ? { x: f.pos.x + SHAFT.keepM, z: f.pos.z } : { x: f.pos.x + (p.x - f.pos.x) * k, z: f.pos.z + (p.z - f.pos.z) * k };
+}
+
 export interface WonderSite {
   readonly width: number;
   readonly depth: number;

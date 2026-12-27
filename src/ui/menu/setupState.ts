@@ -83,7 +83,7 @@ export function toConfig(s: SetupState): MatchConfig {
 
 /** Quick battle (V22_SPEC §6): fought under fog of war on a fresh generated map. */
 export function quickConfig(s: SetupState): MatchConfig {
-  return toConfig({ ...s, mapSize: 'medium', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), templates: ALL_RANDOM });
+  return toConfig({ ...s, mapSize: 'medium', land: 'plains', factions: 4, difficulty: 'normal', infoMode: 'fog', spectate: false, seed: randomSeed(), templates: ALL_RANDOM });
 }
 
 /** Spectate: all-AI on a fresh generated map, everything visible. */

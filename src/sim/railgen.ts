@@ -251,10 +251,10 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
   const zone = new Uint8Array(nx * nz);
   markCrossings(zone, baseCost, crossings, nx, nz);
   const rails: RailLineDef[] = [];
-  for (const [ka, kb] of pairs) {
+  const lay = (ka: Key, kb: Key): void => {
     const a = station(ka, posOf(inp, kb));
     const b = station(kb, posOf(inp, ka));
-    if (a === b) continue;
+    if (a === b) return;
     const pa = stations[a].pos;
     const pb = stations[b].pos;
     const cost = (i: number, j: number): number => {
@@ -279,7 +279,7 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
     };
     const found = route(pa, pb);
     // (a place among peaks no line can reach has none)
-    if (!found && inp.stationGradeDeg !== undefined) continue;
+    if (!found && inp.stationGradeDeg !== undefined) return;
     const routed = found ?? inp.smooth([pa, pb]);
     const ground = (p: V2): string | null => {
       if (p.x < 0 || p.z < 0 || p.x > inp.width || p.z > inp.depth) return 'map edge';
@@ -301,7 +301,14 @@ export function generateRails(inp: RailGenInput): RailGenOutput {
     const own = roadRiverCrossings([pts], inp.rivers ?? []);
     crossings.push(...own);
     markCrossings(zone, baseCost, own, nx, nz);
-  }
+  };
+  for (const [ka, kb] of pairs) lay(ka, kb);
+  // Among peaks the towns a capital would have been joined to may lie behind a ridge: then the nearest one a line does reach.
+  if (inp.stationGradeDeg !== undefined) inp.capitals.forEach((c, i) => {
+    const served = (): boolean => rails.some((l) => stations[l.a].placeIdx === -1 - i || stations[l.b].placeIdx === -1 - i);
+    const others = inp.towns.map((t, k) => ({ k, kind: t.kind, d: dist(c, t) })).filter((t) => t.kind !== 'village' && t.d < inp.cityLinkMaxM).sort((x, y) => x.d - y.d || x.k - y.k);
+    for (const t of others) if (!served()) lay(-1 - i, t.k);
+  });
   // (a station whose lines all found no way goes with them)
   const used = stations.map((_, k) => inp.stationGradeDeg === undefined || rails.some((l) => l.a === k || l.b === k));
   if (used.every(Boolean)) return { rails, stations };

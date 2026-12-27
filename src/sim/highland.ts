@@ -27,8 +27,8 @@ export const HIGHLAND = {
   edgeM: 150,
   /** Capitals keep open ground round them (m). */
   capitalM: 560,
-  /** The summit in the middle: its foot (radius), the ring of valleys round it, its height over the valleys, and the level place on top (m). */
-  peak: { footM: 520, ringM: 610, highM: 245, topM: 98 },
+  /** The summit in the middle: its foot (radius), the ring of valleys round it, its height over the valleys, the level place on top, and how far off the rivers keep (m). */
+  peak: { footM: 520, ringM: 610, highM: 245, topM: 98, riverM: 640 },
   /** The road up: times round the mountain, where it starts (radius), its bed and the slope beside it (half widths, m). */
   climb: { turns: 1.35, fromM: 505, bedM: 12, sideM: 38 },
   /** No river is wider here (m). */
@@ -171,6 +171,19 @@ export function highland(o: { readonly width: number; readonly depth: number; re
     lift[j * nx + i] = (coarse[k] + coarse[k + a] + coarse[k + b] + coarse[k + a + b]) / 4;
   }
 
+  // (the saddle itself: the most level place about there, for the ground was warped)
+  const flat = (p: V2): V2 => {
+    let best = p;
+    let bs = Infinity;
+    for (let j = Math.round((p.z - 64) / step); j <= (p.z + 64) / step; j++) for (let i = Math.round((p.x - 64) / step); i <= (p.x + 64) / step; i++) {
+      if (i < 1 || j < 1 || i > cx - 2 || j > cz - 2) continue;
+      const k = j * cx + i;
+      const s = Math.hypot(coarse[k + 1] - coarse[k - 1], coarse[k + cx] - coarse[k - cx]);
+      if (s < bs) { bs = s; best = { x: i * step, z: j * step }; }
+    }
+    return best;
+  };
+
   // --- the tops between the valleys, for their names ---
   const tops: V2[] = [];
   const high: { p: V2; h: number }[] = [];
@@ -225,5 +238,5 @@ export function highland(o: { readonly width: number; readonly depth: number; re
       }
     }
   };
-  return { lift, summit, climb, passes, tops, shape };
+  return { lift, summit, climb, passes: passes.map(flat), tops, shape };
 }

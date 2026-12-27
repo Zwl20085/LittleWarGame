@@ -420,7 +420,7 @@ export function generateMap(opt: GenOptions): MapDef {
     const path = gridPath(rnx, rnz, RC, (i, j) => {
       const x = i * RC;
       const z = j * RC;
-      if (nearCapital({ x, z }, CAPITAL_GROUND.riverM)) return Infinity;
+      if (nearCapital({ x, z }, CAPITAL_GROUND.riverM) || (peaks && dist({ x, z }, peaks.summit) < HIGHLAND.peak.riverM)) return Infinity;
       // (straight out to sea, never along the shore: water beside the sea leaves a strip no one can live on)
       const shore = coast.at(x, z);
       const coastal = RIVER.shoreCost * clamp((RIVER.shoreKeepM - shore) / RIVER.shoreKeepM, 0, 1);
@@ -706,12 +706,11 @@ export function generateMap(opt: GenOptions): MapDef {
     if (path) roads.push(simplify(path, 10));
   }
 
-  // The road up the summit starts from the nearest road in the valleys.
-  if (peaks) {
-    const foot = peaks.climb[0];
+  // Among peaks: a place no way led to has one over the shoulder of its hill, and the road up the summit starts from the nearest road in the valleys.
+  if (peaks) for (const foot of [...towns.filter((c) => !roads.some((l) => l.some((q) => dist(q, c) < c.r))), peaks.climb[0]]) {
     const on = roads.flat().reduce((a, b) => (dist(b, foot) < dist(a, foot) ? b : a));
-    const path = gridPath(dnx, dnz, RD, (i, j) => (slopeAt(i * RD, j * RD) > 26 ? 40 : 1) + (nearWater({ x: i * RD, z: j * RD }) < 8 ? 30 : 0), on, foot);
-    if (path) roads.push([on, ...simplify(path, 10).slice(1, -1), foot]);
+    const path = gridPath(dnx, dnz, RD, (i, j) => (offWonder({ x: i * RD, z: j * RD }) < 16 ? Infinity : slopeAt(i * RD, j * RD) > 22 ? 8 + slopeAt(i * RD, j * RD) : 1) + (nearWater({ x: i * RD, z: j * RD }) < 8 ? 30 : 0), on, foot);
+    if (path) roads.push([on, ...simplify(path, 10).slice(1, -1), { x: foot.x, z: foot.z }]);
   }
 
   // 6.0 no dry land cut off by water: with rivers 45-140 m wide a strip between a river and the map edge (or between
@@ -935,7 +934,7 @@ export function generateMap(opt: GenOptions): MapDef {
     for (const ps of r.passes) features.push({ kind: 'pass', name: names.pass(), pos: ps, radius: 60 });
   }
   for (const p of peaks?.tops ?? []) features.push({ kind: 'mountain', name: names.mountain(), pos: p, radius: 180 });
-  for (const p of peaks?.passes ?? []) features.push({ kind: 'pass', name: names.pass(), pos: p, radius: 60 });
+  for (const p of peaks?.passes ?? []) if (slopeAt(p.x, p.z) < 22) features.push({ kind: 'pass', name: names.pass(), pos: p, radius: 60 });
   for (const h of hills) if (h.h > 30 && !features.some((f) => f.kind === 'hill' && dist(f.pos, h) < 200)) features.push({ kind: 'hill', name: names.hill(), pos: { x: h.x, z: h.z }, radius: h.r });
   for (const t of towns) features.push({ kind: t.kind === 'village' ? 'town' : t.kind === 'town' ? 'town' : 'city', name: t.name, pos: { x: t.x, z: t.z }, radius: t.r });
 

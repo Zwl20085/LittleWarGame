@@ -8,7 +8,7 @@ import { freeM } from './purse';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
 import { DEG, angleDiff, clamp, dist, headingTo, turnToward, type V2 } from './vec';
-import { clearanceM } from './wonder';
+import { besideWonder, clearanceM, flownRound, roundWonder } from './wonder';
 import type { World } from './world';
 
 /**
@@ -166,19 +166,26 @@ function fly(world: World, p: Plane): void {
     to = { x: p.aim.x + Math.cos(a) * AIR.orbitM, z: p.aim.z + Math.sin(a) * AIR.orbitM };
   }
   if (p.state === 'home') to = base;
+  const wonder = world.terrain.def.features?.find((f) => f.kind === 'wonder');
+  if (wonder && flownRound(wonder)) to = roundWonder(wonder, p, to);
   p.heading = turnToward(p.heading, headingTo(p, to), r.turnDegps * DEG * world.dt);
   p.x = clamp(p.x + Math.cos(p.heading) * r.speed * world.dt, 2, world.terrain.width - 2);
   p.z = clamp(p.z + Math.sin(p.heading) * r.speed * world.dt, 2, world.terrain.depth - 2);
+  if (wonder && flownRound(wonder)) Object.assign(p, besideWonder(wonder, p));
   // It climbs from the field and comes down to it; over the land it keeps its height above the ground.
   const near = clamp(dist(p, base) / 260, 0.04, 1);
   // A slope or a wonder ahead can rise faster than it climbs: it begins in time to pass over.
-  const wonder = world.terrain.def.features?.find((f) => f.kind === 'wonder');
   const rise = CLIMB_MPS / r.speed;
   const ground = (d: number): number => world.terrain.heightAt(clamp(p.x + Math.cos(p.heading) * d, 0, world.terrain.width), clamp(p.z + Math.sin(p.heading) * d, 0, world.terrain.depth));
   let want = ground(0) + r.altM * near;
-  if (p.state !== 'home' || near === 1) for (let d = AHEAD_M; d <= AHEAD_M * 14; d += AHEAD_M) want = Math.max(want, ground(d) + r.altM * 0.5 - d * rise);
-  if (wonder) want = Math.max(want, world.terrain.heightAt(wonder.pos.x, wonder.pos.z) + clearanceM(wonder, p.x, p.z, rise));
+  const reach = p.state === 'home' ? dist(p, base) : Infinity;
+  // (home from high ground it sinks in time to be down at its field)
+  if (p.state === 'home') want = Math.min(want, world.terrain.heightAt(base.x, base.z) + r.altM * 0.04 + reach * rise * 0.8);
+  for (let d = AHEAD_M; d <= Math.min(reach, AHEAD_M * 14); d += AHEAD_M) want = Math.max(want, ground(d) + r.altM * 0.5 - d * rise);
+  if (wonder && !flownRound(wonder)) want = Math.max(want, world.terrain.heightAt(wonder.pos.x, wonder.pos.z) + clearanceM(wonder, p.x, p.z, rise));
   p.y += clamp(want - p.y, -CLIMB_MPS * world.dt, CLIMB_MPS * world.dt);
+  // (never into the hillside, however steep)
+  p.y = Math.max(p.y, ground(0) + r.altM * near * 0.25);
   if (p.state === 'home' && dist(p, base) <= (r.speed / (r.turnDegps * DEG)) * 0.6) land(world, p, base);
 }
 

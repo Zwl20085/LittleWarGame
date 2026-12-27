@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import { HIGHLAND, highland } from '../src/sim/highland';
 import { generateMap } from '../src/sim/mapgen';
+import { segDist } from '../src/sim/roadnet';
+import { airTick, sendPlane, type Plane } from '../src/sim/air';
 import { createMatch } from '../src/sim/sim';
 import { dist } from '../src/sim/vec';
 import { OBELISK } from '../src/sim/wonder';
@@ -49,7 +51,44 @@ describe.each(MAPS)('mountain map $seed/$factions', ({ seed, factions }) => {
   it('has a road to the summit with a place to hold at its end', () => {
     const at = world.objectives.filter((o) => dist(o.pos, wonder[0].pos) < HIGHLAND.peak.topM + 20);
     expect(at.length).toBe(1);
-    expect(world.map.roads.some((r) => dist(r[r.length - 1], at[0].pos) < 40)).toBe(true);
+    const climb = world.map.roads.find((r) => dist(r[r.length - 1], at[0].pos) < 40)!;
+    // No river has cut it: it goes up all the way, as steeply as a lorry can drive.
+    for (let i = 1; i < climb.length; i++) {
+      const [a, b] = [climb[i - 1], climb[i]];
+      const d = dist(a, b);
+      if (d > 4) expect(Math.abs(t.heightAt(b.x, b.z) - t.heightAt(a.x, a.z)) / d).toBeLessThan(0.45);
+    }
+  });
+
+  it('has a road to every place and a railway to every capital', () => {
+    const roads = world.map.roads;
+    for (const c of world.map.towns) expect(roads.some((l) => l.slice(1).some((q, i) => segDist(c, l[i], q) < c.r)), `${c.kind} ${c.x}, ${c.z}`).toBe(true);
+    world.map.cities.forEach((_, i) => expect(world.map.stations!.some((s) => s.placeIdx === -1 - i)).toBe(true));
+  });
+
+  it('is flown over, but not through', () => {
+    const base = world.cityOf(0).exit;
+    const f = wonder[0].pos;
+    for (const kind of ['recon', 'attack'] as const) for (const aim of [{ x: f.x, z: f.z + 84 }, { x: 2 * f.x - base.x, z: 2 * f.z - base.z }]) {
+      const p: Plane = { id: 1, owner: 0, kind, state: 'ready', x: base.x, z: base.z, y: t.heightAt(base.x, base.z), px: 0, py: 0, pz: 0, heading: 0, hp: 99, left: 0, paid: true, aim: null, targetId: null, bombs: 0, ordered: true };
+      world.planes.splice(0, world.planes.length, p);
+      sendPlane(p, aim, null, true);
+      let was = { x: p.x, z: p.z, y: p.y };
+      let nearest = Infinity;
+      for (let i = 0; i < 20 * 400; i++) {
+        airTick(world);
+        if (p.state === 'refit') break;
+        expect(dist(p, was)).toBeLessThan(6);
+        expect(p.y).toBeGreaterThan(t.heightAt(p.x, p.z));
+        nearest = Math.min(nearest, dist(p, f));
+        was = { x: p.x, z: p.z, y: p.y };
+      }
+      expect(p.state).toBe('refit');
+      expect(nearest).toBeGreaterThan(OBELISK.footM * Math.SQRT2);
+      expect(nearest).toBeLessThan(400);
+      expect(was.y - t.heightAt(base.x, base.z)).toBeLessThan(40);
+    }
+    world.planes.length = 0;
   });
 
   it('lays its railways round the mountains', () => {
