@@ -271,7 +271,7 @@ toward it and unescorted tanks are wary.
 
 ---
 
-**As built (`rocketTeam.ts`, table `ROCKET`, switches `ROCKET_AB`; `tests/rounds60`).**
+**As built (`rocketTeam.ts`, table `ROCKET`; `tests/rounds60`).**
 - Lab `rocket-medium-side`: 52 % destroyed, 85 % at 20 % strength or less; heavy tank front 0 %, rear 54 %. `tri-rifle-at-v-medium`
   went from +0.44 to +0.28 to +0.07 (24 seeds); the AT gun's loss of penetration over range is unchanged.
 - Fetching: a depot within 560 m in a straight line; the squad may be its front's, a reserve's, or a sector's that keeps at least
@@ -279,8 +279,8 @@ toward it and unescorted tanks are wary.
 - A focus order on a plated target brings a squad with a loaded launcher to 0.9 x 80 m, not to rifle range.
 - The enemy counts a launcher once he has seen the squad (`armourFacing.launcherSeen`); he does not know its rockets or the hold.
 - The rocket leaves a smoke trail (`fxRouter.TRAIL_ROCKET`, the shell trails' ribbon pool). `ARMOUR_FACING_AB.waitSide` is on.
-- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; `assets-src/units/add_launcher.py`
-  adds it to the shipped soldier without a new bake). A squad down to two men no longer shows it.
+- The third man of a carrier squad has the launcher in his hands (kit bit 512, `kits.LAUNCHER_MAN`; the soldier's own build,
+  `assets-src/units/soldier_body.py`). A squad down to two men no longer shows it.
 - Not built: its own sound recipe (it uses the mortar tube's), dealing carriers to sectors by threat.
 
 ## 4. Truck-towed anti-tank gun
@@ -595,7 +595,7 @@ section 6.3).
   asserts that the rows equal `supply_demand x ammoCost`, so the table cannot drift.
 - A mission asks for `rounds x guns x price`. Preparation and rolling open only when every gun's load covers its rounds
   plus a reserve of 3, and the battery's supply trace is not cut. A prepared attack asks the battery's supply mission
-  (`<front>g`, `SUPPLY_AB.batteries` [moving]) to fill the guns first.
+  (`<front>g`, `supplyMission.ts` [moving]) to fill the guns first.
 - Ceiling: `FIRE.spPerMin` = 16 for the group (six guns in steady fire: 6 x 6.7 x .4). When supply binds
   (`supplyBudget`), only `player` and `defensive` missions open.
 - The rows are for shells of existing guns only; `rocketSalvo` stays for stage F.
@@ -712,13 +712,13 @@ the remembered place. Direct fire, planners and strength estimates keep using `k
 open mode is a different, much larger step and is not part of stage E.
 
 **This weakens guns in open mode, which is the owner's default.** It is what makes observers, heights and forward posts
-matter. It is owner question 6, and it has its own switch `OBSERVE_AB.guns`.
+matter. It is owner question 6.
 
-**As built: stricter than the table (the owner's answer to question 6, 2026-12-24: only fire at what is seen).** `OBSERVE_AB.guns` is on.
+**As built: stricter than the table (the owner's answer to question 6, 2026-12-24: only fire at what is seen).**
 A gun fires by itself only at an enemy that somebody of its side sees now (`observation.shellable`, one look into `world.visibleTo`, the
 fog-of-war set: units, and the watch of held settlements and the capital), in every information mode. `combat.canEngage` asks when it
 picks the target and before every round, so the gun stops when sight is lost; a round in the air flies on. The HQ's missions,
-counter-battery and preparation included, need somebody to see the place at every round (`eyesNeeded`). The player's barrage goes by the
+counter-battery and preparation included, need somebody to see the place at every round. The player's barrage goes by the
 map with its wider scatter, and the panel says so. "Remembered" is for planning only: the variant that
 fired from memory is removed. The sight memory itself lasts `enemy_memory_seconds` (15 s) for every unit.
 

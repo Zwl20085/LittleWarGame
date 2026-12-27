@@ -374,7 +374,7 @@ export function thinkGroupFires(world: World, f: Faction): void {
     if (FIRE_AB.defensive) planDefence(world, f, b, sup, mine);
     if (FIRE_AB.preparation && !binds) planPreparation(world, f, b, sup, mine);
   }
-  if (FIRE_AB.counterBattery && !binds) planCounterBattery(world, f, b);
+  if (!binds) planCounterBattery(world, f, b);
 }
 
 /**

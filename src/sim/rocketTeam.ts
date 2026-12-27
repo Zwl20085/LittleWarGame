@@ -6,7 +6,7 @@ import { canEngage, fireDirect, muzzleHeight } from './combat';
 import { threatsOf } from './defenceTable';
 import { aliveMembers } from './formulas';
 import { holdsForFriend } from './lineOfFire';
-import { rocketReady, ROUNDS, ROUNDS_AB, roundsMax, spendRound } from './rounds';
+import { rocketReady, ROUNDS, roundsMax, spendRound } from './rounds';
 import { drawRadius, inContact, nearestStock } from './settlements';
 import { housedIn } from './shelter';
 import { hostileMask } from './spatial';
@@ -59,9 +59,6 @@ export const ROCKET = {
   threatM: 600,
 } as const;
 
-/** Switches (launchers as a whole: ROUNDS_AB.rockets): `ambush` holding fire while hidden; `stay` the ladder rung; `fetch` going back for rockets; `works` firing at pillboxes. */
-export const ROCKET_AB = { ambush: true, stay: true, fetch: true, works: true };
-
 const launcherOf = (world: World): WeaponDef | undefined => world.data.weapons.get('rocket_launcher');
 const rifleSquad = (u: Unit): boolean => !u.fixed && ROCKET.types.includes(u.def.id);
 
@@ -75,7 +72,6 @@ export function launcherSecond(world: World): void {
   let s = issues.get(world);
   if (!s) issues.set(world, (s = { carriers: [], squads: [], quota: [] }));
   for (let f = 0; f < world.factions.length; f++) s.carriers[f] = s.squads[f] = s.quota[f] = 0;
-  if (!ROUNDS_AB.on || !ROUNDS_AB.rockets) return;
   for (const u of world.aliveUnits) {
     if (u.hp <= 0 || !rifleSquad(u)) continue;
     s.squads[u.owner]++;
@@ -153,7 +149,6 @@ export function rocketTarget(world: World, u: Unit): Unit | null {
 
 /** A manned pillbox or bunker near, and no tank known about. */
 function workTarget(world: World, u: Unit, w: WeaponDef): Unit | null {
-  if (!ROCKET_AB.works) return null;
   let best: Unit | null = null;
   let bd: number = ROCKET.workM;
   for (const t of world.spatial.queryOwners(u.pos.x, u.pos.z, ROCKET.workTankM, hostileMask(world, u.owner), SC)) {
@@ -202,7 +197,7 @@ export const hidden = (world: World, u: Unit): boolean =>
   world.terrain.groundAt(u.pos.x, u.pos.z) === Ground.Forest || housedIn(world, u) >= 0 || trenchProtection(u) !== null || garrisonCover(u) !== null;
 
 /** Can the squad deal with a tank `d` m away (it stays, squadLadder rung `tank`)? */
-export const facesTank = (u: Unit, d: number): boolean => ROCKET_AB.stay && rocketReady(u) && d <= ROCKET.stayM;
+export const facesTank = (u: Unit, d: number): boolean => rocketReady(u) && d <= ROCKET.stayM;
 
 /** Lying in ambush for `tank`: hidden, not shot at, no good shot yet, and not for longer than ambushMaxS. */
 export function inAmbush(world: World, u: Unit, tank: Unit, underFire: boolean): boolean {
@@ -211,7 +206,7 @@ export function inAmbush(world: World, u: Unit, tank: Unit, underFire: boolean):
     m.waitId = tank.id;
     m.waitSince = world.time;
   }
-  const lies = ROCKET_AB.ambush && !underFire && !u.moving && world.time - m.waitSince < ROCKET.ambushMaxS && hidden(world, u);
+  const lies = !underFire && !u.moving && world.time - m.waitSince < ROCKET.ambushMaxS && hidden(world, u);
   if (lies) m.lyingAt = world.time;
   return lies;
 }
@@ -242,7 +237,7 @@ function othersAway(world: World, u: Unit): boolean {
  * nobody needs: out of contact, no confirmed threat about, a depot near, few others away.
  */
 export function fetchRockets(world: World, u: Unit, moveTo: (w: World, u: Unit, d: V2) => void, stop: (u: Unit) => void): boolean {
-  if (!u.launcher || !ROCKET_AB.fetch || roundsMax(u, 'rockets') === 0) return false;
+  if (!u.launcher || roundsMax(u, 'rockets') === 0) return false;
   const trip = trips.get(u);
   const going = trip !== undefined && trip.until > world.time;
   if (going ? u.rockets >= roundsMax(u, 'rockets') : u.rockets > 0) {

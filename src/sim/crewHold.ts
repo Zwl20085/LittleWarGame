@@ -35,7 +35,7 @@ import type { World } from './world';
  *          so on twice a second; the places chosen by supportPosts.atPost were never reached.
  *   open   an anti-tank gun waits for a flank (tacticsThreat.atHoldsFire) only hidden and not shot at: it was shot to pieces
  *          at 150-180 m with its sights on the tank.
- *   home   the home guard takes no gun that has an enemy within homeNearM (homeguard.guardPool): a crew pushes it by hand at walking pace.
+ *   home   the home guard takes no gun that has an enemy within homeNearM: a crew pushes it by hand at walking pace.
  */
 export const CREW_HOLD = {
   

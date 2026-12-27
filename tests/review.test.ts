@@ -1,3 +1,5 @@
+import { dutyOf } from '../src/sim/engineerDuty';
+import { sendEngineers } from '../src/sim/engineerJobs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadGameData } from '../src/data';
@@ -40,14 +42,6 @@ function roadSite(w: World, f: number): [V2, V2] {
   throw new Error('no road site');
 }
 
-/** Advance the clock by whole seconds, running the once-a-second transport pass. */
-function seconds(w: World, n: number): void {
-  for (let s = 0; s < n; s++) {
-    w.tick += w.tickHz;
-    transportSecond(w);
-  }
-}
-
 describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
   let match: Match;
   beforeAll(() => {
@@ -66,28 +60,26 @@ describe('review HIGH 1 / MED 7: engineer transport jobs', () => {
     const res = startRoadJob(w, 2, a, b);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    transportSecond(w);
+    sendEngineers(w);
     expect(res.job.worker).toBe(-1);
     const spare = w.spawnUnit(2, 'engineer', { x: a.x + 5, z: a.z });
-    expect(freeHand(w, spare)).toBe(true);
-    transportSecond(w);
+    expect(freeHand(spare)).toBe(true);
+    sendEngineers(w);
     expect(res.job.worker).toBe(spare.id);
-    expect(freeHand(w, spare)).toBe(false);
+    expect(freeHand(spare)).toBe(false);
     dropJob(builder);
     builder.manual = HOLD;
   });
 
-  it('a worker on a manual order for > 60 s is released and the job reassigned', () => {
+  it('a worker the player orders elsewhere is released and the job given to another', () => {
     const w = match.world;
     const job = w.transport!.jobs.find((j) => j.owner === 2) as TransportJob;
     const first = w.units.get(job.worker)!;
     const other = w.spawnUnit(2, 'engineer', jobFront(job));
     first.manual = HOLD;
-    seconds(w, 30);
-    expect(job.worker).toBe(first.id);
-    seconds(w, 35);
+    sendEngineers(w);
     expect(job.worker).toBe(other.id);
-    expect(w.log.some((e) => e.key === 'log.transportWorkerLost')).toBe(true);
+    expect(dutyOf(first)).toBeNull();
   });
 
   it('a job dropped stale before any work is refunded and logged', () => {

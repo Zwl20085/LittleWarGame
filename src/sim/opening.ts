@@ -53,21 +53,14 @@ export const OPENING = {
   roadClearM: 35,
 } as const;
 
-/**
- * Mortars and howitzers of rules economy.initial_units in the starting army. Off = the 5.1 roster, no guns: the lab
- * (fires-hq-opening-guns) had 63 % of the kills by artillery and 88 % more kills a minute than before the 6.0 artillery round.
- */
-export const OPENING_GUNS_AB = { on: false };
-const BATTERY = ['mortar', 'howitzer'] as const;
 
-type Role = 'line' | 'support' | 'battery' | 'armour' | 'truck' | 'command';
+type Role = 'line' | 'support' | 'armour' | 'truck' | 'command';
 
 function roleOf(u: Unit): Role {
   const k = formationKindOf(u);
   if (k === 'truck') return 'truck';
   if (u.def.id === 'commander') return 'command';
   if (k === 'tank') return 'armour';
-  if ((BATTERY as readonly string[]).includes(u.def.id)) return 'battery';
   if (k === 'gun' || u.def.id === 'engineer') return 'support';
   return 'line';
 }
@@ -188,7 +181,7 @@ function reachesExit(c: Ctx, nav: NavGrid, p: V2): boolean {
 /**
  * The starting roster of faction f (rules economy.initial_units), spawned in the pre-5.1 order and with
  * the pre-5.1 front indices: ceil(infantry / vanguard points) squads per vanguard point (front k), recon
- * trucks and guns (OPENING_GUNS_AB) round the fronts (k % 3), engineers (at least one when the rules ask for any) with the
+ * and trucks round the fronts (k % 3), engineers (at least one when the rules ask for any) with the
  * central front. All stand at a staging point by the exit until deployOpening.
  */
 export function spawnStartingUnits(world: World, f: Faction): void {
@@ -205,7 +198,6 @@ export function spawnStartingUnits(world: World, f: Faction): void {
   city.vanguard.forEach((_, k) => spawn('infantry', Math.ceil((init.infantry ?? 3) / nv), () => k));
   spawn('recon', init.recon ?? 1, (k) => k % 3);
   spawn('supply_truck', init.supply_truck ?? 1, (k) => k % 3);
-  if (OPENING_GUNS_AB.on) for (const id of BATTERY) spawn(id, Math.round(init[id] ?? 0), (k) => k % 3);
   const vk = Math.floor((nv - 1) / 2);
   spawn('engineer', (init.engineer ?? 0) > 0 ? Math.max(1, Math.round(init.engineer)) : 0, () => vk);
 }
@@ -244,7 +236,6 @@ function deployFaction(world: World, f: Faction): void {
   });
   fields.forEach((fd, k) => {
     placeBlock(c, fd, onWay('support', k).filter((u) => !engineers.includes(u)), -OPENING.forwardBias);
-    placeBlock(c, fd, [...onWay('battery', k)], -OPENING.forwardBias); // its own block: wider intervals, behind the support
     placeBlock(c, { ...fd, centre: fd.road }, [...onWay('armour', k)], 0);
   });
   fields.forEach((fd, k) => {

@@ -13,9 +13,11 @@
 | 一种间接火力怎么打（散布、弹道、离自己人多远），谁算炮 | `indirectTable.ts` | |
 | 火箭炮连站哪、打哪里、要几个连 | `groups/salvoPlan.ts` | |
 | 双方全军谁强 | `armyWorth.ts` `armies`、`armyRatio`；几方合起来看：`worthBy`（含对未见敌军的估计） | |
-| 首都有没有危险、敌人来没来 | 战力计划的警报 `forcePlanInput.ts` → `command.homeThreat` | B1 |
-| 首都被围（不出兵、召回袭扰队） | `production.ts` `capitalBesieged` → `Faction.besieged` | B1 |
-| 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | B5 |
+| 首都怎么样了 | 全在 `capitalState.ts`，别处只读三个结果。**有威胁**（敌人会先到）：`command.homeThreat.alert`，由兵力计划写；**被围**（强敌在城下，不出兵、召回袭扰队）：`Faction.besieged`；**被切断**（出路全断，库存补充 ×0.4、自身产出 ×0.65）：`Faction.cutOff` | |
+| 敌军大约多久到首都（首都卡片在有威胁时附带显示） | `capitalState.ts` `homeArrival` | |
+| 几个单位才算一股 | `commandTable.ts` `BODY_UNITS` | |
+| 这一方是不是大势已去（国防圈不再补人） | `capitalDefence.ts` `ringSupported` | |
+| 这里补给通不通 | `supplyField.ts` `linkedAt`；一个单位断没断：`supplyState.ts` `isCutOff` | |
 | 海路通不通（港口被封锁没有） | `naval/seaLink.ts` `seaLink`；补给网只经 `supplyField.buildField` 读它 | |
 | 舰队造什么、每艘船做什么 | `naval/fleetPlan.ts` | |
 | 口袋封没封住 | `groups/pocketClosed.ts` | |
@@ -46,7 +48,7 @@
 | 钱 `Faction.p`、`m` | `economy.ts`；拨进和退出专项基金：`purse.ts` 的规则 | |
 | 重弹药：生产、存量、装弹（`Place.heavy`、`Faction.heavyOrders`） | `heavyAmmo.ts` | |
 | 火箭炮的打算（`Faction.salvo`） | `groups/salvoPlan.ts` | |
-| 哪个工兵修哪处工事 | `groups/groupWorks.ts` `dealEngineers` | B7 |
+| 哪个工兵在做什么（`dutyOf`） | 只有一本账：`engineerDuty.ts`。修工事由 `groups/groupWorks.ts` `dealEngineers` 派；修桥、浮桥、破障、炸桥、修路各自只报“要几个人、在哪”，由 `dealErrands` 按这个先后统一派 | |
 | 船的任务和航行（`Unit.ship`） | `naval/navalExec.ts` `setTask`；玩家的命令经 `commands/navy.ts` | |
 | 海上补给航线 `Navy.lanes` | `naval/seaSupply.ts` `planLanes` | |
 | 房屋的损伤和倒塌（占格、墙边、寻路） | `shelter.ts` `hitBuilding` → `buildings.ts` `razeBuilding` | |

@@ -1,5 +1,5 @@
 import { goalLost } from '../behaviorUtil';
-import { repairDuty } from '../bridgeRepair';
+import { onErrand } from '../engineerDuty';
 import { engineerDuty } from '../engineerJobs';
 import { bayWorkSeconds, digMoraleMul, digSlotReachM } from '../fieldworks';
 import { SECTORS } from '../sectorTable';
@@ -7,7 +7,6 @@ import { housedIn, occupyHouse } from '../shelter';
 import { teamOffsets } from '../squadFrontage';
 import { atDoor, claimBuilding, enemyNear, jobStep } from '../structures';
 import { beginTeamBays, ownBay } from '../teamBays';
-import { transportDuty } from '../transportjobs';
 import { nearestTrenchSlot, trenchProtection } from '../trenchSlots';
 import type { Fort, Unit } from '../types';
 import { workMul } from '../upgradestats';
@@ -40,8 +39,8 @@ const step = (u: Unit, p: V2): V2 | null => (u.dest && !u.moving && dist(u.dest,
 const engineer: Proposer = {
   by: 'work.engineer', kind: 'work', live: true,
   propose: ({ world, u }) => {
-    if (u.def.id !== 'engineer') return null;
-    const a = asked(u, () => transportDuty(world, u) || repairDuty(world, u) || engineerDuty(world, u));
+    if (!onErrand(u)) return null;
+    const a = asked(u, () => engineerDuty(world, u));
     return a && { to: a.to, status: a.status, worth: 3, endsOn: ['broken'] };
   },
 };

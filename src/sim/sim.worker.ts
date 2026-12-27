@@ -68,6 +68,18 @@ function tell(err: unknown): void {
   post({ t: 'error', message: what, at: match?.world.time ?? 0 });
 }
 
+/** `run` steps `m`; a tick that throws is told and left behind (the same tick is not run a second time). */
+function guarded(m: Match, run: () => void): void {
+  const at = m.world.tick;
+  try {
+    run();
+  } catch (err: unknown) {
+    tell(err);
+    m.world.deferred.length = 0;
+    if (m.world.tick === at) m.world.tick++;
+  }
+}
+
 /** The staff has not answered for this long (ms): its thread is given up (staff.deskThere). */
 const STAFF_PATIENCE_MS = 15000;
 
@@ -119,16 +131,7 @@ async function handle(msg: ToWorker): Promise<void> {
       await through(m.world, () => {
         for (; n < msg.ticks && !m.world.result && (n === 0 || performance.now() - t0 < budgetMs); n++) {
           if (commandWait(m.world)) return false;
-          const at = m.world.tick;
-          try {
-            bus.flush(m);
-            step(m);
-          } catch (err: unknown) {
-            tell(err);
-            // (the same tick is not run a second time)
-            m.world.deferred.length = 0;
-            if (m.world.tick === at) m.world.tick++;
-          }
+          guarded(m, () => { bus.flush(m); step(m); });
         }
         return true;
       });
@@ -146,7 +149,7 @@ async function handle(msg: ToWorker): Promise<void> {
       let n = 0;
       await through(w, () => {
         const left = msg.budgetMs - (performance.now() - t0);
-        n += runToTick(m, bus, target, left);
+        guarded(m, () => { n += runToTick(m, bus, target, left); });
         return w.tick >= target || !!w.result || performance.now() - t0 >= msg.budgetMs;
       });
       send(n, true);
@@ -160,5 +163,6 @@ self.onmessage = (e: MessageEvent<ToWorker>): void => {
     tell(err);
     // (whoever asked for ticks is answered all the same, or he waits for ever)
     if (e.data.t === 'advance') post({ t: 'snap', ran: e.data.ticks, req: e.data.ticks });
+    else if (e.data.t === 'ff' || e.data.t === 'ffTo') post({ t: 'snap', ran: 0, req: 0, ff: true });
   });
 };

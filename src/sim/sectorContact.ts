@@ -4,7 +4,6 @@ import { SECTORS } from './sectorTable';
 import type { Sector } from './sectors';
 import { knownFoes } from './knownFoes';
 import { strengthAt, unitValue } from './strength';
-import { bayPoints, trenchPieces } from './trenchSlots';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -34,22 +33,6 @@ export const shifted = (s: Sector, p: V2, m: number = s.shiftM): V2 => ({ x: p.x
 export function restand(s: Sector): void {
   s.stand = s.pts.map((p) => shifted(s, p));
   s.standMid = shifted(s, s.mid);
-}
-
-/** Own finished trench bays within 40 m of the sector's middle moved to `m`. */
-export function baysAt(world: World, owner: number, s: Sector, m: number): number {
-  const c = shifted(s, s.mid, m);
-  const r = s.lengthM / 2 + 20;
-  let n = 0;
-  for (const w of trenchPieces(world)) {
-    if (w.owner !== owner || w.progress < 1 || Math.abs(w.pos.x - c.x) > r || Math.abs(w.pos.z - c.z) > r) continue;
-    for (const q of bayPoints(w)) {
-      const dx = q.x - c.x;
-      const dz = q.z - c.z;
-      if (Math.abs(dx * Math.cos(s.facing) + dz * Math.sin(s.facing)) <= 40 && Math.hypot(dx, dz) <= r) n++;
-    }
-  }
-  return n;
 }
 
 const tmp: Unit[] = [];

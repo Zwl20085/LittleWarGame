@@ -5,7 +5,7 @@ import { isCombatant } from './formulas';
 import type { Faction, Unit } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
-import { infilOn, infilRules, INFILTRATION_AB, updateZoc, type ZocContact } from './zoc';
+import { infilOn, infilRules, updateZoc, type ZocContact } from './zoc';
 
 /**
  * 3.0 rear reports (docs/V30_SPEC.md §11): what a faction knows of enemies that got through or around its line.
@@ -60,9 +60,9 @@ const CONTACTS: ZocContact[] = [];
 /** Every 0.5 s right after the visibility pass (sim.ts): zone of control and contacts; rear reports every 1 s. */
 export function updateInfiltration(world: World): void {
   if (!infilOn(world)) return;
-  if (INFILTRATION_AB.zoc) updateZoc(world, CONTACTS);
+  updateZoc(world, CONTACTS);
   // (contacts are the unit's own; the reports are answered by groups: groups/rearAnswer.ts)
-  if (INFILTRATION_AB.rear && world.tick % world.tickHz === 0) reportInfiltrators(world);
+  if (world.tick % world.tickHz === 0) reportInfiltrators(world);
 }
 
 // ---------------------------------------------------------------- rear reports

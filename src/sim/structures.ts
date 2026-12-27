@@ -1,5 +1,5 @@
 import { worksNear } from './worksNear';
-import { endWorks, holdWorks, onWorksRelease } from './worksHold';
+import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import type { BuiltInKind, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { COMBAT } from './config';
 import { addSuppression, applyDamage } from './damage';
@@ -457,22 +457,17 @@ function completeStructure(world: World, fort: Fort): void {
  * Who works on which site: a work (fort). A job belongs to the ground, not to the
  * order its engineer's group has at the moment, and it has no clock: it ends when the work is done or gone, when the enemy
  * is too near (`jobStep`), when its ground is given up or the engineer breaks (groups/groupWorks.ts), or when somebody else takes
- * the engineer: a crossing, a breach, the player.
+ * the engineer: a crossing, a breach, the player. It is a line in the one book (engineerDuty.ts).
  */
-const jobs = new WeakMap<Unit, number>();
-
 export function assignJob(u: Unit, site: { readonly id: number }): void {
-  jobs.set(u, site.id);
-  holdWorks(u, 'works', Infinity); // (one owner per unit: worksHold.ts)
+  setDuty(u, 'works', site.id);
 }
-onWorksRelease((u: Unit) => { jobs.delete(u); });
 
 /** The site a unit works on, or null. */
-export const jobOf = (u: Unit): number | null => jobs.get(u) ?? null;
+export const jobOf = (u: Unit): number | null => { const d = dutyOf(u); return d?.kind === 'works' ? d.target : null; };
 
 export function dropJob(u: Unit): void {
-  jobs.delete(u);
-  endWorks(u, 'works');
+  clearDuty(u, 'works');
 }
 
 interface Claim { readonly fortId: number; readonly until: number }

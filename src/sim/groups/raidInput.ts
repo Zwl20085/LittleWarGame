@@ -39,7 +39,7 @@ import { isTank } from './unitContext';
  *                 A raid is over when a truck was hit on the road and no other is in sight, when the target is gone, or when the group breaks
  *                 it off (the executor: losses, no headway, outweighed; here: his known men have closed the way or stand there too strong).
  *                 WORN OR DRY (men, rounds, fuel) it goes home, past his known men, refits, and goes out again. No interval, no share.
- *                 RECALLED BY ONE THING: the capital is besieged (Faction.besieged).
+ *                 RECALLED BY ONE THING: the capital is besieged (Faction.besieged, capitalState.ts).
  *   AN ESCORT     a road of ours where a truck was hit, or a noted report of enemies behind our line lies on a truck's way: a
  *                 `block` area across that road, by at most `share` of the groups. It ends by an event, in every case by one: every raider seen there is
  *                 dead, seen elsewhere, or not where he was when he would be seen there (knownFoes.wouldSee); a truck has gone through unhurt; the

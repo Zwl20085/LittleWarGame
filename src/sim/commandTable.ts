@@ -18,7 +18,10 @@ export const NECK = {
   minWidthM: 240,
 } as const;
 
-/** Defence of the capital (homeguard.ts; the works read its distances). */
+/** Fewer known enemy units than this are scouts, not a body: no alarm, no attack to meet, no arrival. */
+export const BODY_UNITS = 4;
+
+/** Defence of the capital (the works read its distances). */
 export const HOME = {
   /** Round 7: also hopeless when the main attacker's whole known army is ≥ this × ours (its storm front alone may be smaller than our home army). */
   hopelessArmyRatio: 2,

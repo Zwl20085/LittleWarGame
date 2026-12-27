@@ -31,7 +31,7 @@ beforeEach(() => {
   w.tick += Math.ceil((TRAFFIC.contestedLatchS + 30) * w.tickHz);
 });
 afterEach(() => { w.factions[F].groups = undefined; });
-afterEach(() => Object.assign(SUPPLY_PLAN_AB, { needCap: true, clearCrossing: true, rearPark: true, roadFile: true }));
+afterEach(() => Object.assign(SUPPLY_PLAN_AB, { needCap: true }));
 
 /** Along the deck's axis toward the far bank (the front's), from the deck's middle. */
 const far = (a: number, l = 0): V2 => {

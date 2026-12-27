@@ -13,9 +13,6 @@ import type { Unit } from './types';
  */
 export const SMALL_ARMS_AB = { on: true };
 
-/** Target choice of infantry weapons: rather the squad in the open than the one behind cover; honest over-kill ledger. */
-export const SOFT_TARGET_AB = { on: true };
-
 export const INFANTRY_FIRE = {
   /** Damage multiplier on foot troops in the open, by weapon (not listed: 1). */
   open: { rifle: 1.9, recon_rifle: 1.9, engineer_rifle: 1.9, mg: 1.5 } as Record<string, number>,
@@ -56,6 +53,6 @@ export function footTargetMul(weaponId: string, t: Unit, cover: CoverLevel, tren
 
 /** Score taken off target `t` for infantry weapon `weaponId` because it is behind cover (tacticsTarget.targetBias). */
 export function coveredPenalty(weaponId: string, t: Unit): number {
-  if (!SOFT_TARGET_AB.on || t.def.kind === 'vehicle' || INFANTRY_FIRE.open[weaponId] === undefined) return 0;
+  if (t.def.kind === 'vehicle' || INFANTRY_FIRE.open[weaponId] === undefined) return 0;
   return t.fortId !== null || t.worksFacing !== null || trenchProtection(t) !== null ? INFANTRY_FIRE.coveredPenalty : 0;
 }

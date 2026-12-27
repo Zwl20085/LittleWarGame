@@ -274,8 +274,8 @@ export interface LogisticsRules {
    * logistics flow per second — a drained front town no longer soaks up the whole flow. Absent = no limit.
    */
   readonly place_fill_burst?: number;
-  /** 5.1 tempo: an encircled capital refills at `share` only (src/sim/capitalCutOff.ts). Absent = off. */
-  readonly capital_cut_off?: { readonly on?: boolean; readonly share?: number; readonly radius_m?: number };
+  /** 5.1 tempo: an encircled capital refills at `share` only, and puts out `income_share` of its own P and M (src/sim/capitalCutOff.ts). Absent = off. */
+  readonly capital_cut_off?: { readonly on?: boolean; readonly share?: number; readonly income_share?: number; readonly radius_m?: number };
   /** 2.2 wave 2: the steward asks for logistics while the stocks are below this share of their caps (absent = 2.1 demand rule). */
   readonly steward_stock_target?: number;
   /**
@@ -435,13 +435,11 @@ export interface Rules {
     readonly tempo_damage_multiplier?: number;
     readonly production_unit_weights: Record<string, number>;
     readonly production_unit_caps: Record<string, number>;
-    readonly sector_reinforcement_shares: number[];
     readonly match_seconds_limit: number;
   };
   readonly simulation: {
     readonly tick_hz: number;
     readonly gravity_mps2: number;
-    readonly speeds: number[];
   };
   readonly economy: {
     readonly starting_p: number;
@@ -500,7 +498,7 @@ export interface Rules {
     readonly command_empty_decay_progress_seconds_per_second: number;
     readonly eligible_capture_hp_ratio: number;
     readonly eliminated_evacuation_seconds: number;
-    /** A superior enemy (outer radius) with a combat unit within this distance of the capital stops its roll-outs (production.capitalBesieged). */
+    /** A superior enemy (outer radius) with a combat unit within this distance of the capital stops its roll-outs (capitalState.ts). */
     readonly siege_blocks_production_radius_m?: number;
     /** 5.1 endgame: a hostile army worth ≥ outer_value (P + M, hp-weighted) and more than the defenders within outer_radius_m also blocks them (0 / absent = off). */
     readonly siege_blocks_production_outer_radius_m?: number;

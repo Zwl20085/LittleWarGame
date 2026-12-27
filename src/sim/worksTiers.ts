@@ -221,11 +221,11 @@ function startNext(world: World, f: Faction): boolean {
   // One dug-in AT position on the capital's approach (the AT guns of the home guard man it).
   {
     const ht0 = f.command.homeThreat;
-    const b0 = ht0.active ? ht0.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
+    const b0 = ht0.alert ? ht0.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
     if (tryEmplacement(world, f, { x: hq.x + Math.cos(b0) * (homeTrenchM(world, f.id) - 14), z: hq.z + Math.sin(b0) * (homeTrenchM(world, f.id) - 14) }, b0)) return true;
   }
   const ht = f.command.homeThreat;
-  const bearing = ht.active ? ht.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
+  const bearing = ht.alert ? ht.bearing : Math.atan2(world.cityOf(f.id).exit.z - hq.z, world.cityOf(f.id).exit.x - hq.x);
   const r = homeTrenchM(world, f.id) + TIERS.capitalMinesPadM;
   if (tryMines(world, f, { x: hq.x + Math.cos(bearing) * r, z: hq.z + Math.sin(bearing) * r }, bearing)) return true;
   for (const w of zoned) if (tryUpgrade(world, f, w)) return true;

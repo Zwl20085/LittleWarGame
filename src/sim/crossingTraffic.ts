@@ -87,9 +87,9 @@ export const dispatchCap = (): number => TRAFFIC.passCap + Math.floor(TRAFFIC.di
 
 /**
  * A/B switches (scripts and tests). `on` off = 5.2 (no truck is held or kept back); `dispatch` off = trucks are held at
- * crossings but dispatched as before; `combatFirst` / `contested` off = passes by cap and flow only.
+ * crossings but dispatched as before.
  */
-export const TRAFFIC_AB = { on: true, dispatch: true, combatFirst: true, contested: true };
+export const TRAFFIC_AB = { on: true, dispatch: true };
 
 interface Gate {
   readonly owner: number;
@@ -247,12 +247,9 @@ const friendMask = (world: World, owner: number): number => ((1 << world.faction
 function look(world: World, g: Gate, b: Deck): void {
   if (world.tick - g.lookTick < TRAFFIC.lookTicks && world.tick >= g.lookTick) return;
   g.lookTick = world.tick;
-  if (TRAFFIC_AB.contested) {
-    const foe = world.spatial.findOwner(b.x, b.z, b.length / 2 + TRAFFIC.contestedM, hostileMask(world, g.owner), (o) => o.hp > 0 && o.primary !== null && world.knows(g.owner, o));
-    if (foe !== null) g.contestedUntil = world.time + TRAFFIC.contestedLatchS;
-  }
+  const foe = world.spatial.findOwner(b.x, b.z, b.length / 2 + TRAFFIC.contestedM, hostileMask(world, g.owner), (o) => o.hp > 0 && o.primary !== null && world.knows(g.owner, o));
+  if (foe !== null) g.contestedUntil = world.time + TRAFFIC.contestedLatchS;
   g.combat = 0;
-  if (!TRAFFIC_AB.combatFirst) return;
   const r = b.length / 2 + TRAFFIC.combatClearM;
   for (const o of world.spatial.queryOwners(b.x, b.z, r, friendMask(world, g.owner), scratch)) {
     if (o.hp <= 0 || o.fixed || o.rail || isTruck(o) || world.isHostile(g.owner, o.owner) || dist(o.pos, b) > r) continue;
@@ -264,7 +261,7 @@ function look(world: World, g: Gate, b: Deck): void {
 }
 
 /** Is the crossing contested for its owner now? */
-const contested = (world: World, g: Gate): boolean => TRAFFIC_AB.contested && world.time < g.contestedUntil;
+const contested = (world: World, g: Gate): boolean => world.time < g.contestedUntil;
 
 /** May a pass be issued to `u` now? The truck rules here, then the one arbiter's door (crossingArbiter.truckClear). */
 function free(world: World, g: Gate, u: Unit): boolean {

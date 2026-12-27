@@ -18,10 +18,10 @@ export { DECK_LANE };
  *   on the axis for vehicles and on the unit's foot lane (COLUMN.footLaneM, the side of its march file).
  * - Goal: a destination over the river is moved onto the deck.
  * - Step: over the river neither a move nor a separation push takes a unit farther from the axis than its limit; along
- *   the river it does not cut across a strip of open water inside a walkable cell (switch `dry`).
+ *   the river it does not cut across a strip of open water inside a walkable cell.
  *   The banks are left alone: a limit there held squads whose way turns along the bank and drew them back on the deck.
  */
-export const DECK_LANE_AB = { on: true, dry: true, exitSide: true };
+export const DECK_LANE_AB = { on: true };
 
 /**
  * 6.0 stage E (the arbiter round): a foot unit whose route turns off to one side straight after the deck takes the
@@ -38,7 +38,7 @@ export const DECK_EXIT = {
 /** The lane side (+1 / -1 across the axis) a foot unit takes over deck `b` on route `pts` crossing it as `c`; `fileSide`: the side of its march file. */
 function footLaneSide(b: Bridge, pts: readonly V2[], c: { readonly to: number; readonly dir: number }, e: number, fileSide: number): number {
   const byFile = fileSide * c.dir;
-  if (!DECK_LANE_AB.exitSide || c.to >= pts.length) return byFile;
+  if (c.to >= pts.length) return byFile;
   const t = pts[c.to];
   const off = acrossOf(b, t.x, t.z);
   const beyond = Math.max(0, alongOf(b, t.x, t.z) * c.dir - e);
@@ -82,7 +82,7 @@ export function deckDest(world: World, u: Unit, dest: V2): V2 {
   const b = beyond(world, u, dest);
   if (b) return toward(world, u, dest, b.deck, b.by) ?? dest;
   const t = world.terrain;
-  if (!DECK_LANE_AB.dry || t.groundAt(dest.x, dest.z) !== Ground.Water) return dest;
+  if (t.groundAt(dest.x, dest.z) !== Ground.Water) return dest;
   const cell = world.navFor(u).cell;
   const q = { x: cellCentre(dest.x, cell), z: cellCentre(dest.z, cell) };
   return t.groundAt(q.x, q.z) !== Ground.Water && standable(world, u, q) ? q : dest;
@@ -96,7 +96,7 @@ export function deckDest(world: World, u: Unit, dest: V2): V2 {
 export function keepFooting(world: World, u: Unit, x0: number, z0: number): void {
   if (!DECK_LANE_AB.on) return;
   const b = beyond(world, u, u.pos);
-  const q = b ? toward(world, u, u.pos, b.deck, clamp(b.by, -DECK_LANE.pushM, DECK_LANE.pushM)) : DECK_LANE_AB.dry ? alongWater(world, u, x0, z0) : null;
+  const q = b ? toward(world, u, u.pos, b.deck, clamp(b.by, -DECK_LANE.pushM, DECK_LANE.pushM)) : alongWater(world, u, x0, z0);
   if (!q) return;
   u.pos.x = q.x;
   u.pos.z = q.z;

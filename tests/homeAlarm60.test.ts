@@ -101,7 +101,7 @@ describe('a force that can be at the capital before help', () => {
     const one = put(1, { x: hq.x, z: hq.z - 300 }, 1);
     at(one, Math.PI / 2);
     think();
-    expect([home(), f.command.homeThreat.alert, f.command.homeThreat.active]).toEqual([1, false, false]);
+    expect([home(), f.command.homeThreat.alert]).toEqual([1, false]);
     at(one, -Math.PI / 2);
     one[0].pos.z = hq.z - 330;
     think();

@@ -33,7 +33,7 @@ import { PROTECT_AB } from './squadTable';
 import { chargeMul, closeDefence } from './closeAssault';
 import { rocketFire } from './rocketTeam';
 import { noteMissionShot } from './fireMission';
-import { OBSERVE_AB, shellable } from './observation';
+import { shellable } from './observation';
 import { beltShellBonus } from './beltWorks';
 import { blastAtSea, shipInRange } from './naval/navalFire';
 import { hullDist } from './naval/ships';
@@ -65,7 +65,7 @@ export type FireBlock = 'RANGE' | 'MIN_RANGE' | 'NO_LOS' | 'NOT_SET' | 'MOVING' 
 export function canEngage(world: World, u: Unit, w: WeaponDef, t: Unit): FireBlock | null {
   if (u.routing) return 'ROUTING';
   if (u.passOf === t.owner || t.passOf === u.owner) return 'NO_DAMAGE'; // (safe conduct after a pact, pacts.ts)
-  if (isIndirect(w) && OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
+  if (isIndirect(w) ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) return 'UNKNOWN';
   const d = dist(u.pos, t.pos);
   const range = w.range;
   if (range <= 0) return 'NO_DAMAGE';
@@ -175,7 +175,7 @@ export function selectTarget(world: World, u: Unit, objective: V2 | null, anyWin
       const block = canEngage(world, u, w, t);
       if (block !== null && block !== 'NOT_SET' && block !== 'MOVING') continue;
     } else {
-      if (OBSERVE_AB.guns ? !shellable(world, u.owner, t) : !world.knows(u.owner, t) && !recentlySeen(world, u.owner, t.id)) continue;
+      if (!shellable(world, u.owner, t)) continue;
       const cluster = clusterBonus(world, t);
       const housed = housedIn(world, t) >= 0;
       // 2.2 wave 2: a shell must be worth it — supply is short, so guns hold fire on a lone squad
