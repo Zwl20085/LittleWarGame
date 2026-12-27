@@ -368,8 +368,8 @@ npm run lab -- fires-hq-full --record --show range,cover
 | `--norecord` | quickwar without the recorder |
 | `--sides 2` | 2, 3 or 4 sides; one side less saves more time than fewer units |
 
-When at least half of the cores would stand idle (one war alone), the staff of each war gets a thread of its own, as in the game: the war is the
-same, about 1.5 times as fast. Not under `--profile`.
+When at least half of the cores would stand idle (one war alone, two on four cores), the staff of each war gets a thread of its own, as in the game: the war is the
+same, about 1.3 times as fast. Not under `--profile`.
 
 Files: `report.html` (one file, Chinese, light and dark; choose variant and side at the top; it opens with a list of what stands out:
 classes far from the median, guns that do not fire with an enemy in range, late first kills, sides that stand still;

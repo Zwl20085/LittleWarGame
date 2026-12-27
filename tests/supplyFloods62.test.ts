@@ -47,7 +47,10 @@ describe('supply field passes over the whole map', () => {
     deny[0] = 0;
     const g = { nx, nz, cell: 32, truck, road, truckOpen } as unknown as StaticGrid;
     const penalty = Float32Array.from({ length: n }, () => (r() < 0.3 ? 4 : 1));
-    for (const pen of [null, penalty]) {
+    const shipped = SUPPLY_NET.offRoadCost;
+    // (the last: a lab that makes the open country cheaper than the road)
+    for (const [pen, off] of [[null, shipped], [penalty, shipped], [null, 0.5]] as const) {
+      SUPPLY_NET.offRoadCost = off;
       const cost = new Float32Array(n).fill(Infinity);
       cost[0] = 0;
       for (let changed = true; changed;) {
@@ -61,6 +64,7 @@ describe('supply field passes over the whole map', () => {
         });
       }
       const got = truckFlood(g, deny, [0], null, pen).cost;
+      SUPPLY_NET.offRoadCost = shipped;
       expect(cost.filter((c) => c < Infinity).length).toBeGreaterThan(40);
       for (let k = 0; k < n; k++) { if (cost[k] === Infinity) expect(got[k]).toBe(Infinity); else expect(got[k]).toBeCloseTo(cost[k], 1); }
     }

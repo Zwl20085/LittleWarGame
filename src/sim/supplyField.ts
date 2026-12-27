@@ -395,6 +395,8 @@ export function truckFlood(g: StaticGrid, deny: Uint8Array | null, sources: read
   const open8 = g.truckOpen;
   const diag = cell * Math.SQRT2;
   const { offRoadCost, fireCost } = SUPPLY_NET;
+  // (a metre never costs less than this; under 1 only when a lab sets the costs so)
+  const least = Math.min(1, offRoadCost) * Math.min(1, fireCost);
   while (heap.n > 0) {
     const k = heap.pop();
     const c = heap.top;
@@ -404,9 +406,9 @@ export function truckFlood(g: StaticGrid, deny: Uint8Array | null, sources: read
     for (let dir = 0; dir < 8; dir++) {
       if (!((open >> dir) & 1)) continue;
       const q = k + DJ[dir] * nx + DI[dir];
-      // (no way in is shorter than the step itself: a cell already reached for less is not looked at any further)
+      // (no way in is cheaper than the least a step can cost: a cell already reached for less is not looked at any further)
       const len = dir < 4 ? cell : diag;
-      if (!penalty && c + len >= cost[q]) continue;
+      if (!penalty && c + len * least >= cost[q]) continue;
       if (!truck[q] || (closed && closed[q])) continue;
       const dq = deny ? deny[q] : 0;
       if (dq === 2) continue;
