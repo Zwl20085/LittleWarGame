@@ -39,7 +39,7 @@ const SOLDIER_KEYS: ReadonlySet<string> = new Set<SoldierKey>(['soldier', 'soldi
 
 /**
  * Geometry by key: soldier | soldierKneel | soldierRecon | soldierMG | soldierOfficer |
- * soldierEngineer | hull:<tank> | turret:<tank> | truck | troopTruck | gun:<id> | bunker | staff.
+ * soldierEngineer | hull:<tank> | turret:<tank> | truck | troopTruck | missileTruck | gun:<id> | bunker | staff.
  */
 export function unitGeometry(key: string): THREE.BufferGeometry {
   let g = cache.get(key);
@@ -109,6 +109,8 @@ function buildSpec(unitType: string, fixed: boolean): ModelSpec {
     }
     case 'supply_truck':
       return { ...base, body: 'truck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: TRUCK_FOOT, tilt: true };
+    case 'missile_launcher':
+      return { ...base, body: 'missileTruck', turret: null, scale: VEHICLE_SCALE, vehicle: true, wreck: true, top: 9, foot: [4.2, 1.1], tilt: true };
     case 'commander':
       // Staff group drawn as one turret-space part so it faces where the commander looks; no crew
       // slots (the four figures are in the geometry); it falls as a squad when killed.

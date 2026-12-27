@@ -111,7 +111,7 @@ export class InputController {
     this.ctx.mode = { kind: 'normal' };
     if (!p) return;
     if (m.kind === 'air') {
-      this.ctx.issue(m.plane === 'recon' ? { type: 'flyRecon', at: p } : { type: 'flyStrike', at: p });
+      this.ctx.issue(m.plane === 'recon' ? { type: 'flyRecon', at: p } : m.plane === 'bomber' ? { type: 'flyRaid', at: p } : { type: 'flyStrike', at: p });
       this.ctx.renderer.orderMarker(p, m.plane === 'recon' ? '#7fb0d8' : '#e08050');
       return;
     }

@@ -1,5 +1,5 @@
 import { trySpend } from './economy';
-import { isSalvo } from './indirectTable';
+import { armOf, isSalvo, type SalvoArm } from './indirectTable';
 import { freeM } from './purse';
 import { drawRadius, inContact, placeById, placeContested, placeOwner, placeUsable } from './settlements';
 import { supplyBinds } from './supplyBudget';
@@ -14,21 +14,24 @@ import type { World } from './world';
  * cities, not drawn from the common stock. THE ONLY WRITER of `Place.heavy` and `Faction.heavyOrders`. A kind is one row here;
  * who comes to be loaded (a launcher, an aircraft, a ship) takes it with `takeHeavy`.
  */
-export type HeavyKind = 'salvo';
+export type HeavyKind = SalvoArm;
 export interface HeavyRow {
-  /** One load: supply out of the stock of the place that makes it, M, and the time (s). One at a time at a place. */
+  /** One load: supply out of the stock of the place that makes it, M, and the time (s). One at a time of a kind at a place. */
   readonly sp: number;
   readonly m: number;
   readonly makeS: number;
+  /** Loading one launcher takes this long (s). */
+  readonly loadS: number;
   /** Loads a place can hold. */
   readonly cap: Readonly<Partial<Record<Place['kind'], number>>>;
 }
 export const HEAVY: Readonly<Record<HeavyKind, HeavyRow>> = {
-  /** One launcher, twelve rockets. */
-  salvo: { sp: 12, m: 60, makeS: 20, cap: { capital: 12, city: 9 } },
+  /** One launcher, thirty-six rockets. */
+  salvo: { sp: 12, m: 80, makeS: 15, loadS: 12, cap: { capital: 12, city: 9 } },
+  /** One missile. */
+  missile: { sp: 40, m: 300, makeS: 90, loadS: 30, cap: { capital: 2, city: 1 } },
 };
-/** Loading one launcher takes this long (s). */
-export const LOAD_S = 20;
+export const HEAVY_KINDS = Object.keys(HEAVY) as readonly HeavyKind[];
 
 export interface HeavyOrder { readonly kind: HeavyKind; readonly placeId: string; remaining: number }
 
@@ -62,7 +65,7 @@ export function heavyTotal(world: World, f: Faction, k: HeavyKind): number {
  * Once a second, after the stocks (sim.economySecond): the loads being made, the next one, and who stands where they lie is loaded.
  * `want`: how many loads are to lie where, the most urgent place first (groups/salvoPlan.salvoLoads).
  */
-export interface HeavyWant { readonly at: Place; readonly n: number }
+export interface HeavyWant { readonly kind: HeavyKind; readonly at: Place; readonly n: number }
 export function heavySecond(world: World, want: (world: World, f: Faction) => readonly HeavyWant[]): void {
   for (const f of world.factions) {
     if (!f.alive) continue;
@@ -72,18 +75,20 @@ export function heavySecond(world: World, want: (world: World, f: Faction) => re
       for (const o of orders) {
         const p = placeById(world, o.placeId);
         if (!p || placeOwner(world, p) !== f.id) continue; // (taken with the town, as its stock)
-        if (!placeContested(world, p)) o.remaining -= 1;
+        // (paid for as it is made: a missile costs more than a side at war ever has over at one time)
+        const m = HEAVY[o.kind].m / HEAVY[o.kind].makeS;
+        if (!placeContested(world, p) && freeM(f) >= m && trySpend(f, 0, m).ok) o.remaining -= 1;
         if (o.remaining > 0) left.push(o);
         else p.heavy = { ...p.heavy, [o.kind]: Math.min(HEAVY[o.kind].cap[p.kind] ?? 0, heavyAt(p, o.kind) + 1) };
       }
       f.heavyOrders = left;
     }
-    const row = HEAVY.salvo;
-    for (const { at: p, n } of want(world, f)) {
-      if (heavyDue(f, p, 'salvo') + 1e-6 >= n || heavyAt(p, 'salvo') + 1 > (row.cap[p.kind] ?? 0)) continue;
-      if ((f.heavyOrders ?? []).some((o) => o.placeId === p.id) || supplyBinds(f) || p.stock < row.sp || freeM(f) < row.m || !trySpend(f, 0, row.m).ok) continue;
+    for (const { kind, at: p, n } of want(world, f)) {
+      const row = HEAVY[kind];
+      if (heavyDue(f, p, kind) + 1e-6 >= n || heavyAt(p, kind) + 1 > (row.cap[p.kind] ?? 0)) continue;
+      if ((f.heavyOrders ?? []).some((o) => o.placeId === p.id && o.kind === kind) || supplyBinds(f) || p.stock < row.sp || freeM(f) < row.m / row.makeS) continue;
       p.stock -= row.sp;
-      f.heavyOrders = [...(f.heavyOrders ?? []), { kind: 'salvo', placeId: p.id, remaining: row.makeS }];
+      f.heavyOrders = [...(f.heavyOrders ?? []), { kind, placeId: p.id, remaining: row.makeS }];
     }
   }
   loadSecond(world);
@@ -96,10 +101,11 @@ function loadSecond(world: World): void {
     const owner = placeOwner(world, p);
     if (owner < 0) continue;
     const r = drawRadius(world, p);
-    if (heavyAt(p, 'salvo') <= 0 || placeContested(world, p)) continue;
+    if (!HEAVY_KINDS.some((k) => heavyAt(p, k) > 0) || placeContested(world, p)) continue;
     for (const u of world.spatial.query(p.pos.x, p.pos.z, r, SC)) {
       if (!isSalvo(u) || u.hp <= 0 || u.owner !== owner || u.moving || u.ammo >= 1 || u.fireOrder || inContact(world, u) || dist(u.pos, p.pos) > r) continue;
-      u.ammo += takeHeavy(p, 'salvo', Math.min(1 / LOAD_S, 1 - u.ammo));
+      const k = armOf(u);
+      u.ammo += takeHeavy(p, k, Math.min(1 / HEAVY[k].loadS, 1 - u.ammo));
       if (u.ammo > 1 - 1e-6) u.ammo = 1;
     }
   }

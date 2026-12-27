@@ -319,6 +319,8 @@ export interface Faction {
   air: import('./air').AirOrders;
   /** It has seen an enemy aircraft (6.1): from then on its army has anti-aircraft guns. */
   airMet?: boolean;
+  /** Set aside for the next aircraft or refit (airPlan.ts); `want`: there is one to pay for. */
+  airFund: { p: number; m: number; want: boolean };
   readonly color: string;
   readonly roman: string;
   readonly isPlayer: boolean;
@@ -349,6 +351,8 @@ export interface Faction {
   raidGroups?: number;
   /** 6.1: the rocket batteries the player wants (groups/salvoPlan.ts); absent: the commander decides. */
   salvoGroups?: number;
+  /** 6.4: the same for the missile trucks. */
+  missileGroups?: number;
   /** 6.1: what the rocket batteries are doing and the player's salvos (groups/salvoPlan.ts), and the loads being made (heavyAmmo.ts). Plain data. */
   salvo?: import('./groups/salvoPlan').SalvoBoard;
   heavyOrders?: import('./heavyAmmo').HeavyOrder[];

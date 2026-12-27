@@ -24,7 +24,7 @@ import { strengthAt, unitValue } from '../strength';
 import type { Faction, Objective, Unit } from '../types';
 import { dist, type V2 } from '../vec';
 import type { World } from '../world';
-import { groupsOf, GROUPS, slotOf } from './battleGroups';
+import { groupsOf, GROUPS, isBattery, slotOf } from './battleGroups';
 import type { Area, BattleGroup, Level } from './contracts';
 import { firingGround, gunsWay, preparationOf } from './groupFires';
 import { GROUP_EXEC, inArea, worldView } from './groupExec';
@@ -458,7 +458,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
   // sends nobody after less). A body known to be coming is the alarm's (`home`, `homeComing`), not counted here again. A
   // group whose own ground takes the post in mans it already (groupExec `posts`): nothing is asked then.
   const post = world.hqPos(f.id);
-  const manned = groups.some((g) => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && g.kind !== 'salvo' && g.task && g.state !== 'spent' && g.state !== 'cut' && m.given[g.id] !== 'hold:-1'
+  const manned = groups.some((g) => g.kind !== 'guard' && g.kind !== 'raiders' && g.kind !== 'artillery' && !isBattery(g) && g.task && g.state !== 'spent' && g.state !== 'cut' && m.given[g.id] !== 'hold:-1'
     && (g.task.kind === 'hold' || g.task.kind === 'screen' || g.task.kind === 'block') && inArea(post, g.task.area) && inArea(g.centre, g.task.area));
   const postFloor = manned ? 0 : world.data.rules.infiltration.report_min_value;
   if (home > 0 || homeComing || postFloor > 0 || sectors.length === 0) stretches.push({ id: -1, area: { a: { ...world.hqPos(f.id) }, b: { ...world.hqPos(f.id) }, depthM: FORCE_IN.homeDepthM }, facing: 0, floor: postFloor, hold: Math.max(home, postFloor), enemy: home, threat: (home > 0 ? 3 : homeComing ? 1 : 0) as Level, attacked: home > 0, threatened: home <= 0 && homeComing });
@@ -853,7 +853,7 @@ export function forceInput(world: World, f: Faction, m: PlanMemory = (f.forcePla
     };
     return { stretch: Number(k), pos, stand: on.v, comes, front, way };
   });
-  const cutG = groups.find((g) => g.state === 'cut' && g.kind !== 'raiders' && g.kind !== 'salvo' && !g.task?.byPlayer);
+  const cutG = groups.find((g) => g.state === 'cut' && g.kind !== 'raiders' && !isBattery(g) && !g.task?.byPlayer);
   const relief: PlanInput['relief'] = cutG ? { pos: { ...cutG.centre }, enemy: strengthAt(world, f.id, cutG.centre, 400), of: cutG.id } : null;
   m.out = { homeAlert: alert, homeEnemy: alert ? siege.reduce((n, r) => n + r.worth, 0) : 0, homeFrom: alert ? homeBearing(hqAt, siege) : null };
   const rangeOf = (g: BattleGroup): number => Math.max(0, ...g.members.map((id) => world.units.get(id)?.primary?.range ?? 0));

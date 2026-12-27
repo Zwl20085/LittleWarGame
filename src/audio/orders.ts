@@ -7,7 +7,7 @@ const RADIO_EVERY_S = 2.5;
 
 /** Orders given on the map: they have no button that clicks. */
 const FIELD_ORDERS: ReadonlySet<Command['type']> = new Set<Command['type']>([
-  'unitOrder', 'focus', 'groupTask', 'drawAttackArrow', 'drawDefenceLine', 'orderBarrage', 'flyStrike', 'flyRecon',
+  'unitOrder', 'focus', 'groupTask', 'drawAttackArrow', 'drawDefenceLine', 'orderBarrage', 'flyStrike', 'flyRaid', 'flyRecon',
   'buildRoad', 'extendRail', 'buildPontoon', 'prepareDemolition', 'blowBridge', 'layMines',
 ]);
 

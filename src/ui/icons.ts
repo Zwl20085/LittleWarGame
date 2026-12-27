@@ -24,6 +24,8 @@ const NATO: Record<string, string> = {
   howitzer: '<circle cx="18" cy="12" r="4" class="f"/>',
   // Rocket artillery: the gun's dot under two chevrons.
   salvo_launcher: '<circle cx="18" cy="18" r="3" class="f"/><path d="M11 12L18 6L25 12M11 8L18 2L25 8"/>',
+  // Ballistic missile: a missile standing on its truck.
+  missile_launcher: '<path d="M4 19H32"/><path d="M15 19V8L18 2L21 8V19Z" class="f"/><path d="M15 14L11 18M21 14L25 18"/>',
   supply_truck: '<path d="M3 12H33"/><circle cx="11" cy="18" r="2.5"/><circle cx="25" cy="18" r="2.5"/>',
   // Front commander: headquarters pennant on its staff.
   commander: '<path d="M11 20V4"/><path d="M11 4.5H27L23 8.5L27 12.5H11Z" class="f"/><path d="M7 20H15"/>',
@@ -63,6 +65,9 @@ const SIL: Record<string, string> = {
     + '<g class="w"><circle cx="10" cy="19" r="2.4"/><circle cx="18" cy="19" r="2.4"/><circle cx="26" cy="19" r="2.4"/><circle cx="34" cy="19" r="2.4"/><circle cx="42" cy="19" r="2.4"/><circle cx="50" cy="19" r="2.4"/></g>',
   salvo_launcher:
     '<path d="M18 17L46 3l2.4 4.6L20.4 21.6z"/><path d="M20 15.6l28-14M21.6 18.6l28-14" class="cut"/><path d="M14 17h16v4H14z"/><path d="M15 20L4 25l.8 1.2L18 21z"/><circle cx="22" cy="21.5" r="4"/>',
+  missile_launcher:
+    '<path d="M10 18h38v4H10z"/><path d="M42 9h8l5 6v7H42z"/><path d="M44 10h5l3 4h-8z" class="cut"/><path d="M10 17L12 4l3-4 3 4 2 13z"/>'
+    + '<g class="w"><circle cx="16" cy="23" r="3"/><circle cx="26" cy="23" r="3"/><circle cx="48" cy="23" r="3"/></g>',
   howitzer:
     '<path d="M20 18l30-14 1 2.2-30 14z"/><path d="M14 14h18v6H14z"/><path d="M16 18L4 25l1 1.4L18 20z"/><path d="M24 18l12 7-1 1.4-12-7z"/><circle cx="20" cy="21" r="4.5"/>',
   supply_truck:
