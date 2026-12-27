@@ -90,7 +90,9 @@ const retire: Proposer = {
     const going = c.act?.p.by === 'survive.retire';
     // (its group is going back: its own area behind is where it goes, hurt or not, and there the group finds it)
     if (c.task?.purpose === 'withdraw') return null;
-    if (u.fixed || c.housed || (going ? mended(world, u) : !needsRetreat(world, u))) return null;
+    const sent = c.act?.sentBack === true;
+    if (sent && mended(world, u)) c.act!.sentBack = false;
+    if (u.fixed || c.housed || (going || sent ? mended(world, u) : !needsRetreat(world, u))) return null;
     const hq = world.hqPos(u.owner);
     // (on its way it goes on; arrived, or mending, it stays while the place is safe)
     const to = going ? c.act!.p.to : undefined;

@@ -4,7 +4,7 @@ import { loadGameData } from '../src/data';
 import { DOCTRINE_IDS } from '../src/sim/doctrines';
 import { investAppetite } from '../src/sim/econai';
 import { directivePrefer } from '../src/sim/groups/directiveInput';
-import { NEUTRAL, planStyle, thinkDirective } from '../src/sim/groups/doctrineInput';
+import { NEUTRAL, planStyle, thinkDirective as think } from '../src/sim/groups/doctrineInput';
 import type { OpOption } from '../src/sim/groups/forcePlan';
 import { forceInput } from '../src/sim/groups/forcePlanInput';
 import { SIEGE_RING, siegeRing } from '../src/sim/groups/siegeRing';
@@ -16,14 +16,16 @@ import { createMatch } from '../src/sim/sim';
 import type { DoctrineId, Faction } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
+import { lookAround } from './fixtures/known';
 
 /** 6.0: the HQ's own directive and the four doctrines as inputs of the force plan (groups/doctrineInput.ts), the ring of a siege (groups/siegeRing.ts). */
 const data = loadGameData();
-const make = (): World => {
-  const w = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 21, difficulty: 'normal', playerSlot: 0, spectate: false }).world;
+const make = (factions = 2): World => {
+  const w = createMatch(data, { mapId: 'generated', factions, infoMode: 'open', seed: 21, difficulty: 'normal', playerSlot: 0, spectate: false }).world;
   w.spatial.rebuild(w.aliveUnits);
   return w;
 };
+const thinkDirective = (w: World, f: Faction): void => { lookAround(w, f); think(w, f); };
 const own = (f: Faction): { doctrine: DoctrineId } => f as { doctrine: DoctrineId };
 const at = (w: World, s: number): void => { w.tick = Math.round(s * w.tickHz); };
 const army = (w: World, owner: number, n: number, p: V2 = w.hqPos(owner)): void => { for (let i = 0; i < n; i++) w.spawnUnit(owner, 'medium_tank', { x: p.x + (i % 6) * 8, z: p.z + Math.floor(i / 6) * 8 }); w.spatial.rebuild(w.aliveUnits); };
@@ -54,7 +56,7 @@ describe('the doctrine in the plan', () => {
 
 describe('the stance of the HQ\'s doctrine', () => {
   it('clearly outmatched it defends: the plan begins nothing and nothing is invested', () => {
-    const w = make();
+    const w = make(3); // (of two sides the weaker one contracts: warFocus.duelTrailer)
     const f = w.factions[1];
     own(f).doctrine = 'blitz';
     at(w, 300);

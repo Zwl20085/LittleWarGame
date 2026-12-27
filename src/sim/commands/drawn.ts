@@ -1,3 +1,4 @@
+import { groundSeenBy } from '../frontline';
 import { allyGround } from '../pactGround';
 import { cancelArrow6, cancelLine6, manLine6, nameEngineers6, openArrow6, relevel6 } from '../groups/playerOrders';
 import { ENGINEER_JOBS } from '../engineerTable';
@@ -24,7 +25,7 @@ export function applyDrawn(match: Match, f: Faction, c: DrawnCommand): CommandOu
       if (c.unitIds !== undefined && !validUnitIds(c.unitIds)) return fail('BAD_VALUE');
       // (6.0 battle groups: the line's holding goes to the infantry groups near it, named engineers are recorded on it for
       // the groups' works: groups/playerOrders.ts; none of the old marks of a unit is written)
-      const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, ownerAt: (p) => match.front.ownerAt(p) });
+      const r = openDefenceLine(w, f, { points: c.points, template: c.template, flip: c.flip, manual: true, ownerAt: (p) => groundSeenBy(match, f.id).ownerAt(p) });
       if (r.ok) { if (c.unitIds?.length) nameEngineers6(w, f, r.line.id, c.unitIds); manLine6(w, f, r.line); }
       return r.ok ? OK : fail(r.reason);
     }

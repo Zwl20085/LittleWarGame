@@ -1,5 +1,6 @@
 import { leading } from './groups/directiveName';
 import { FORCE } from './groups/forcePlan';
+import { armies } from './armyWorth';
 import type { Faction } from './types';
 import type { World } from './world';
 
@@ -57,8 +58,10 @@ export function soleEnemy(world: World, f: Faction): Faction | null {
 export function duelTrailer(world: World, f: Faction): boolean {
   if (!FOCUS_AB.duelHome) return false;
   const e = soleEnemy(world, f);
-  // (clearly weaker is the plan's own measure, over the whole of both sides: he can carry
+  // (clearly weaker is the plan's own measure, over the whole of both armies as we know or guess them: he can carry
   // a main effort against everything we have. It is over when he no longer could begin one.)
-  return !!e && e.popPresent >= Math.max(1, f.popPresent) * (leading(f).kind === 'contract' && !f.directive.manual ? FORCE.minRatio : FORCE.ratio);
+  if (!e) return false;
+  const a = armies(world, f);
+  return (a.theirs.get(e.id) ?? 0) >= Math.max(1, a.mine) * (leading(f).kind === 'contract' && !f.directive.manual ? FORCE.minRatio : FORCE.ratio);
 }
 

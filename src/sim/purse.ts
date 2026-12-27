@@ -1,3 +1,4 @@
+import type { Rules } from '../data/types';
 import type { Faction } from './types';
 import { supplySpendPerMin } from './supplyBudget';
 import { SUPPLY_ECON } from './supplyTable';
@@ -34,4 +35,13 @@ export function setAside(world: World, f: Faction, who: Saver, share = 0): { p: 
   if (who === 'research') return { p: left.p * r, m: left.m * r };
   const waits = f.upgrades.want && !f.upgrades.research ? 1 - r : 1;
   return { p: left.p * waits * share, m: left.m * waits * share };
+}
+
+/** Money that was set aside goes back to the stock, as much as the stock has room for. Returns what is left over: it stays set aside (over the cap it would be lost). */
+export function backToStock(f: Faction, p: number, m: number, rules: Rules): { p: number; m: number } {
+  const dp = Math.min(p, Math.max(0, rules.economy.cap_p - f.p));
+  const dm = Math.min(m, Math.max(0, rules.economy.cap_m - f.m));
+  f.p += dp;
+  f.m += dm;
+  return { p: p - dp, m: m - dm };
 }

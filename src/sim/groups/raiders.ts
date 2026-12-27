@@ -4,7 +4,7 @@ import type { World } from '../world';
 import { coreFull, GROUPS, groupsOf, regroup } from './battleGroups';
 import type { BattleGroup, GroupTask } from './contracts';
 import { FORCE } from './forcePlan';
-import { canRaid, RAID } from './raidInput';
+import { canRaid, fittest, RAID } from './raidInput';
 
 /**
  * 6.0 THE RAIDING GROUPS (docs/ARCHITECTURE_6.md 6.12): every side that can afford it keeps a group of light tanks whose only duty is to
@@ -70,7 +70,7 @@ export function manRaiders(world: World, f: Faction): void {
   const r = rs.find((g) => !away(g) && g.members.length < coreFull('raiders'));
   if (!r && (rs.length >= want || !hasLine(world, f))) return;
   const fast = groupsOf(world, f.id).filter((g) => g.kind === 'armour');
-  const lights = (g: BattleGroup): Unit[] => men(g).filter((u) => GROUPS.raiderTypes.includes(u.def.id));
+  const lights = (g: BattleGroup): Unit[] => fittest(men(g));
   // (the commander's own: the group there is a raid for, and which the plan has over when it is not the first)
   const more = !r && f.raidGroups === undefined;
   const from = fast.filter((g) => (!more || g.id === m?.more) && !g.task?.byPlayer && g.state !== 'engaged' && g.state !== 'cut' && !busy(g, more && rs.length > 0)

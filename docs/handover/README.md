@@ -8,11 +8,8 @@
 
 ## 1. 先读什么
 
-1. `docs/README.md`：哪份文档说了算。
-2. `docs/ARCHITECTURE_6.md`：指挥结构（第 3 节目标结构，3.2b 战役目标，6.12 袭扰，第 7 节以后要审视的系统）。
-3. `docs/V6_DESIGN.md`：6.0–6.2 范围、阶段 A–I、所有者的决定（第 8 节），第 10 节结盟，第 11 节视觉轮，第 12 节四环首都。
-4. `docs/BALANCE_SPEC.md` 11.4：弹药与补给线（最后调数值时做）。
-5. 本目录：`design/`（四环首都；战役目标与钳形的设计和实测；3 倍速可行性）、`review-scenes/`（审查用的小场景）、`tools/`（给用户电脑跑的任务包、短局检查）、`pictures/`（四环首都截图）。
+规则看根目录的 [CLAUDE.md](../../CLAUDE.md)，然后直接看工作包。设计文档按需查，索引在 `docs/README.md`。
+本目录另有：`design/`（四环首都；战役目标与钳形；3 倍速可行性）、`review-scenes/`、`tools/`、`pictures/`。
 
 ## 2. 代码地图：指挥链
 
@@ -30,40 +27,16 @@ groupProduction.ts / production.ts        按战斗群的需要生产（唯一�
 pact*.ts                                  三、四方对战的结盟
 ```
 
-## 3. 所有者定下的规矩（都有效）
+## 3. 规矩与检查
 
-**做法**
-- 先装上、跑起来、修 bug，再往前走。细节、数值和性能留到最后**一起**调，因为后面还有海战、火箭、空军等系统会影响平衡。
-- 有了新结构就大刀阔斧替换，旧的删掉，不留两套。
-- 不唯象地修：先找原因。指挥结构里不用计时器、任期、滞回，只用事件和事实（结盟除外）。
-- 常做兼容性审查，发布前再做一次。运行中也要检查旧文件有没有互相矛盾。
-- 往正确的方向做，不必机械照搬指令；能自己定的自己定，需要所有者拍板的才问。
-- 不必执着战争多久分出胜负，判断结构是否健康（有没有卡死、来回横跳）。
-- 实验室只用短局；长局在发布前跑，或交给所有者的电脑。
+见 [CLAUDE.md](../../CLAUDE.md)。这里只补充两点：
 
-**玩法**
-- 只打看得见的（开放和迷雾都一样）。
-- 默认全自动；玩家随时可以接管，且不丢任何命令。
-- 没有时限胜利规则。最高速度 3 倍（1×/2×/3×）。
-- 中档画质要有很好的体验，不轻易降到低档。所有内容原创。
-- 炮兵伤害占比不再作为中途的门槛，留到平衡轮。
-- 弱势方可以结盟对付强势方，变化频率严格限制。
-- 每方有袭扰队，数量由指挥官按战局定（上限 12），玩家可手动定；**只有首都被围才召回**。
-- 包围 = 围住 1–2 个战斗群或一个城镇并歼灭，从缺口继续打；不搞大圈，不要复杂。
-- 首都四层环，外环外随机放城镇，建筑增加，环间稀疏建筑兼作外围防御。
+- 指挥改动的相关测试：`forcePlan60 forcePlanInput60 groupExec60 planExec60 layers60 campaign* command6* effort* pincer60 raidInput60 enteredGround60`；地图改动：`capitalRoads60 mapPlaces60 railRoadBridges countryside structures`。挑改到的那几个跑。
+- 改了进攻何时开始、何时结束的规则时，跑短局看有没有连发（`docs/LABS.md` 的 Battle pack 一节：`--pack short` 加 `check.mjs`；`tools/burst/` 的脚本写死了旧容器路径，不要直接用）：同一方 60 秒内开始的进攻不超过 5 次，同一次进攻不重复超过 3 次。
 
-**所有者的电脑可以帮忙跑长任务**：Windows，Node 24，8 核 16 线程，64 GB。给他一个 zip，里面必须有**双击就能运行的 `run.bat`**，结果是一个 `.json.gz` 发回来。他电脑上还开着别的程序，时间数字只看大差别。做法见 `tools/pack/`。
+**所有者的电脑可以帮忙跑长任务**：Windows，Node 24，8 核 16 线程，64 GB。给他一个 zip，里面有双击就能运行的 `run.bat`，结果是一个 `.json.gz` 发回来。时间数字只看大差别。做法见 `docs/LABS.md` 的 Battle pack 一节。
 
-**沟通**：所有者用中文，回答要短、直白，先说结果；数字给对比；没验证的要说明。
-
-## 4. 提交前的检查
-
-- `npx tsc --noEmit -p .` 和 `npx tsc --noEmit -p scripts/lab/tsconfig.json`。
-- 相关测试（指挥改动：`forcePlan60 forcePlanInput60 groupExec60 planExec60 layers60 campaign* command6* effort* pincer60 raidInput60 enteredGround60`；地图改动：`capitalRoads60 mapPlaces60 railRoadBridges countryside structures`；加 `determinism`）。
-- 指挥改动另跑三局短局的“连发”检查：同一方 60 秒内开始的进攻不超过 5 次，同一次进攻不重复超过 3 次（`tools/burst/`；脚本里的路径是旧容器的，要改）。
-- 全套测试、`npm run release:check`、`scripts/soak.ts` 只在发布前跑。不为变绿而放松或跳过测试。
-
-## 5. 工具
+## 4. 工具
 
 | 位置 | 用途 |
 |---|---|

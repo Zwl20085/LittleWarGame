@@ -1,5 +1,5 @@
 import { profileOf, type DoctrineProfile } from './doctrines';
-import { isCombatant } from './formulas';
+import { armies, type Armies } from './armyWorth';
 import type { DirectiveKind, Faction } from './types';
 import { dist, type V2 } from './vec';
 import type { World } from './world';
@@ -68,21 +68,6 @@ export function doctrinePhase(f: Faction): { phase: State['phase']; target: numb
   return { phase: s.phase, target: s.target, axis: s.axis };
 }
 
-export interface Armies { mine: number; theirs: Map<number, number>; top: number }
-
-/** Our army value and every hostile faction's known army value (combat units, P + M). */
-export function armies(world: World, f: Faction): Armies {
-  let mine = 0;
-  const theirs = new Map<number, number>();
-  for (const u of world.aliveUnits) {
-    if (u.hp <= 0 || u.fixed || !isCombatant(u.def)) continue;
-    const v = u.def.costP + u.def.costM;
-    if (u.owner === f.id) mine += v;
-    else if (world.isHostile(f.id, u.owner) && world.knows(f.id, u)) theirs.set(u.owner, (theirs.get(u.owner) ?? 0) + v);
-  }
-  return { mine, theirs, top: Math.max(0, ...theirs.values()) };
-}
-
 export interface DoctrineChoice { readonly kind: DirectiveKind; readonly axis: V2 | null }
 
 /** The doctrine's directive this think, or null (no doctrine: the 2.2 choice). */
@@ -117,7 +102,6 @@ export function doctrineChoice(world: World, f: Faction, p: DoctrineProfile, cur
     st.axis = launch.axis;
     st.startEnemy = launch.enemy;
     st.idleSince = -1;
-    world.note(f.id, o.mode === 'battle' ? 'log.doctrineBattle' : 'log.doctrineOffensive', launch.target >= 0 ? { city: launch.target } : {}, 'info');
     return { kind: 'offensive', axis: launch.axis };
   }
   return { kind: o.between, axis: null };
@@ -134,7 +118,6 @@ function continueOffensive(world: World, f: Faction, p: DoctrineProfile, st: Sta
   st.phase = 'idle';
   st.restUntil = world.time + (dead || won ? Math.min(o.cooldown_s, 60) : o.cooldown_s);
   st.idleSince = world.time;
-  world.note(f.id, 'log.doctrineRearm', {}, 'info');
   return null;
 }
 
@@ -170,12 +153,13 @@ function brokenTarget(world: World, f: Faction, a: Armies): { target: number; ax
   return a.mine >= theirs * DOCTRINE_AI.finishRatio ? { target: fin, axis: world.hqPos(fin), enemy: theirs } : null;
 }
 
-/** Known hostile combat value within r of p. */
+/** Known hostile value within r of p: each where he was last known, as the plan reckons (knownFoes.ts). */
 function enemyAt(world: World, f: Faction, p: V2, r: number): number {
+  const known = f.command.defence?.known ?? {};
   let v = 0;
-  for (const u of world.spatial.query(p.x, p.z, r)) {
-    if (u.hp <= 0 || u.fixed || !world.isHostile(f.id, u.owner) || !world.knows(f.id, u) || !isCombatant(u.def)) continue;
-    v += (u.def.costP + u.def.costM) * (u.hp / u.def.maxHp);
+  for (const id in known) {
+    const u = dist(known[id], p) <= r ? world.unitAlive(Number(id)) : undefined;
+    if (u && !u.fixed && world.isHostile(f.id, u.owner)) v += known[id].v;
   }
   return v;
 }

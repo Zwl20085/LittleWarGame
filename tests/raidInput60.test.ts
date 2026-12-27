@@ -10,8 +10,10 @@ import { forcePlanOf } from '../src/sim/groups/forcePlanInput';
 import { thinkForce } from './helpers/command';
 import { FORCE, newPlanMemory, type Stretch } from '../src/sim/groups/forcePlan';
 import { targetArmy } from '../src/sim/groups/groupProduction';
-import { canRaid, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
+import { canRaid, fittest, RAID, escortLooks, newRaidMemory, raidersDo, raidInput, raidUnfinished, stepRaids, type Raid, type RaidOrder } from '../src/sim/groups/raidInput';
 import { manRaiders, raidersOf } from '../src/sim/groups/raiders';
+import { armies } from '../src/sim/armyWorth';
+import { createDefenceBoard } from '../src/sim/defenceTable';
 import { FOCUS, duelTrailer } from '../src/sim/warFocus';
 import { initTransport } from '../src/sim/rail';
 import { step, type Match } from '../src/sim/sim';
@@ -612,6 +614,9 @@ describe('the raiders', () => {
       const [g] = more(1);
       const hurt = (share: number): boolean => { for (const id of g.members) { const u = world.unitAlive(id)!; u.hp = u.def.maxHp * share; } return canRaid(world, g); };
       expect([hurt(1), hurt(0.75), hurt(0.5)]).toEqual([true, true, false]);
+      hurt(0.1);
+      const [whole] = body(0, 'light_tank', { x: 1500, z: 700 }, 1);
+      expect(fittest([...g.members, whole.id].map((id) => world.unitAlive(id)!))[0]).toBe(whole);
     });
 
     it('the player sets a number, or hands it back; the recall is the same for all', () => {
@@ -937,15 +942,23 @@ describe('escorts', () => {
 describe('the weaker side of a duel', () => {
   it('is the one a third of the strength, no longer when the odds are better; the stronger side never', () => {
     const [a, b] = world.factions;
-    a.popPresent = 100;
-    b.popPresent = 190;
+    // (worth by what is known, armyWorth.ts)
+    body(0, 'infantry', { x: 1900, z: 60 }, 10);
+    body(1, 'infantry', { x: 2900, z: 60 }, 10);
+    const known = (of: typeof a, by: typeof a, times: number): void => {
+      const u = world.unitsOf(of.id).find((x) => x.primary && !x.fixed)!;
+      by.command.defence = { ...createDefenceBoard(), known: { [u.id]: { ...u.pos, vx: 0, vz: 0, flees: false, v: mine(by) * times } } };
+    };
+    const mine = (f: typeof a): number => armies(world, f).mine;
+    known(b, a, 1.9);
+    known(a, b, 1 / 1.9);
     expect([duelTrailer(world, a), duelTrailer(world, b)]).toEqual([false, false]);
-    b.popPresent = 200;
+    known(b, a, 2);
     expect([duelTrailer(world, a), duelTrailer(world, b)]).toEqual([true, false]);
     a.directive = { ...a.directive, kind: 'contract', manual: false };
-    b.popPresent = 165;
+    known(b, a, 1.65);
     expect(duelTrailer(world, a)).toBe(true);
-    b.popPresent = 155;
+    known(b, a, 1.55);
     expect(duelTrailer(world, a)).toBe(false);
   });
 
