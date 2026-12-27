@@ -16,18 +16,20 @@ import type { World } from './world';
  *   capital: on a small map a wider one lies beyond the front, and the front line itself was read as an encirclement; or
  * - every settlement in the encirclement band (commandTable.ts: ENCIRCLE.minFromCapitalM..reachM) is held
  *   by a hostile faction;
- * and its refill (logistics share and depot buildings) is multiplied by `share`. It ends with an event, not when the
+ * and its refill (logistics share and depot buildings) is multiplied by `share`, its own output of P and M by `income_share`. It ends with an event, not when the
  * measure changes: a way out is open AND somebody of the side stands on it (an enemy who shifts by a few metres lifts nothing).
  */
 export interface CutOffRules {
   readonly on: boolean;
   /** Share of the normal refill a cut-off capital still gets. */
   readonly share: number;
+  /** Share of its own output (P and M of the capital itself, not of the towns) it still has. */
+  readonly income_share: number;
   /** Ring round the capital on which its road / rail exits are tested (m). */
   readonly radius_m: number;
 }
 
-const DEFAULTS: CutOffRules = { on: false, share: 0.4, radius_m: 600 };
+const DEFAULTS: CutOffRules = { on: false, share: 0.4, income_share: 1, radius_m: 600 };
 /** Sample step along the exit ring (m): finer than a road band (16 m), so no road is stepped over. */
 const RING_STEP_M = 4;
 /** The ring's share of the way to the nearest hostile capital, at most. */
@@ -117,26 +119,15 @@ export function capitalCutOff(world: World, f: number, connected: (f: number, p:
   return bandTaken(world, f, cap);
 }
 
-const cutState = new WeakMap<World, Set<number>>();
-
 /**
- * Refill multiplier for faction `f`'s capital this second (1 when the rule is off or the capital is
- * connected); notes the owner when its capital becomes cut off or is reconnected.
+ * The same with its memory (capitalState.capitalSecond asks once a second): one that `was` cut off is so until a way out is open
+ * AND somebody of the side stands on it. Always false with the rule off.
  */
-export function capitalRefillShare(world: World, f: number, connected: (f: number, p: V2) => boolean): number {
+export function cutOffNow(world: World, f: number, was: boolean, connected: (f: number, p: V2) => boolean): boolean {
   const rules = cutOffRules(world);
-  if (!rules.on) return 1;
-  const set = cutState.get(world) ?? cutState.set(world, new Set()).get(world)!;
-  let cut = capitalCutOff(world, f, connected, rules);
-  if (!cut && set.has(f)) {
-    const exits = waysOut(world, f, rules);
-    cut = exits.length > 0 && !exits.some((p) => connected(f, p) && world.spatial.findOwner(p.x, p.z, ON_EXIT_M, 1 << f, (u) => u.hp > 0 && !u.routing) !== null);
-  }
-  if (cut !== set.has(f)) {
-    if (cut) set.add(f);
-    else set.delete(f);
-    if (cut) world.note(f, 'log.capitalCutOff', { pct: Math.round(rules.share * 100) }, 'alert');
-    else world.note(f, 'log.capitalReconnected', {}, 'info');
-  }
-  return cut ? rules.share : 1;
+  if (!rules.on) return false;
+  if (capitalCutOff(world, f, connected, rules)) return true;
+  if (!was) return false;
+  const exits = waysOut(world, f, rules);
+  return exits.length > 0 && !exits.some((p) => connected(f, p) && world.spatial.findOwner(p.x, p.z, ON_EXIT_M, 1 << f, (u) => u.hp > 0 && !u.routing) !== null);
 }

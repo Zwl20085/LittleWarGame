@@ -45,26 +45,11 @@ export const ARTY_AIM = {
    * howitzers killed in the mid-war lab stood alone. 1: off.
    */
   soloInterval: 4,
-  /**
-   * 6.0 a gun with a target sets up where it stands instead of walking on to its height post (tacticsCrew.walkToHeight,
-   * toLocalHeight) when that is farther than walkM; and it moves on after `salvos` rounds from one place. A mortar crew
-   * walks at 1 m/s: on hilly ground it spent 55 % of the time with an enemy in range on its way to a height, target
-   * chosen, and a hop of up to 80 m after every 27 s of fire took longer than the fire. Howitzers: as before.
-   */
-  stay: { mortar: { walkM: 15, salvos: 16 }, howitzer: { walkM: Infinity, salvos: 6 } } as Readonly<Record<string, { readonly walkM: number; readonly salvos: number }>>,
+  /** A gun moves on after so many rounds from one place. */
+  placeSalvos: 6,
   /** Flight time used while choosing (s): mortar and howitzer shells take 8-14 s. */
   flightS: 10,
 } as const;
-
-/**
- * A/B switches (scripts and tests): `route` leads along the route, `pick` prefers standing targets. 6.0: `mass` lays
- * the guns on the middle of the enemies round the target (massAim); `stay` = ARTY_AIM.stay: off, crew behaviour that the battle
- * groups take over (docs/ARCHITECTURE_6.md); measured in BALANCE_SPEC 8.2.
- */
-export const ARTY_AIM_AB = { route: true, pick: true, mass: true, stay: false };
-
-/** ARTY_AIM.stay for this gun (the howitzer's row, as every gun before 6.0, with the switch off). */
-export const gunStay = (u: Unit): { readonly walkM: number; readonly salvos: number } => (ARTY_AIM_AB.stay && ARTY_AIM.stay[u.def.id]) || ARTY_AIM.stay.howitzer;
 
 /** Where `t` is after `way` m along its route from here (its end when that comes first). */
 export function alongRoute(t: Unit, way: number): V2 {
@@ -88,9 +73,9 @@ function routeLeft(t: Unit, cap: number): number {
   return Math.min(d, cap);
 }
 
-/** Aim point `lead` m ahead of the moving target `t`: along its route, or straight on along its heading (switch off, no route). */
+/** Aim point `lead` m ahead of the moving target `t`: along its route, or straight on along its heading (no route). */
 export function aimAhead(t: Unit, lead: number): V2 {
-  if (ARTY_AIM_AB.route && t.pathIdx < t.path.length) return alongRoute(t, lead);
+  if (t.pathIdx < t.path.length) return alongRoute(t, lead);
   return { x: t.pos.x + Math.cos(t.heading) * lead, z: t.pos.z + Math.sin(t.heading) * lead };
 }
 
@@ -98,7 +83,7 @@ const SC_MASS: Unit[] = [];
 
 /** 6.0: aim point on the middle of the standing enemies the burst can reach round the standing target `t` (`owner`: the gun's side). */
 export function massAim(world: World, owner: number, t: Unit, blastM: number): V2 {
-  if (!ARTY_AIM_AB.mass || t.moving) return t.pos;
+  if (t.moving) return t.pos;
   const r = blastM * ARTY_AIM.massR;
   let x = 0;
   let z = 0;
@@ -125,7 +110,7 @@ export const crewBlastMul = (u: Unit): number => (u.def.kind === 'crew' && !u.fi
 
 /** Score of `t` as an indirect-fire target for how predictable it is (combat.selectTarget). 0 at movement scale 1. */
 export function standScore(world: World, t: Unit): number {
-  if (!ARTY_AIM_AB.pick || moveScale(world) === 1) return 0;
+  if (moveScale(world) === 1) return 0;
   if (!t.moving) return ARTY_AIM.standBonus;
   const way = t.speedNow * ARTY_AIM.flightS;
   const left = routeLeft(t, way);

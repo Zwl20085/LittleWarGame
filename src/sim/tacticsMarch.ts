@@ -1,7 +1,6 @@
 import { contactDistance } from './frontai';
 import { MARCH } from './formationTable';
 import { setMovePosture, type MovePosture } from './march';
-import { TACTICS_AB } from './tacticsTable';
 import type { World } from './world';
 import type { Sense } from './tacticsSense';
 import type { Unit } from './types';
@@ -27,7 +26,6 @@ export function applyPosture(u: Unit, sn: Sense): void {
  * faction's enemy-distance grid puts enemy ground beyond MOVEMENT's contact radius; otherwise automatic.
  */
 export function marchIfSafe(world: World, u: Unit): void {
-  if (!TACTICS_AB.on) return;
   const safe = !!world.frontInfo[u.owner] && contactDistance(world, u.owner, u.pos) > MARCH.contactRadiusM;
   const p: MovePosture | undefined = safe ? 'march' : undefined;
   if (u.movePosture !== p) setMovePosture(u, p);

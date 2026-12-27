@@ -44,7 +44,6 @@ export const HUNT = {
   /** Another place than one that gave no shot is at least this far from it (m). */
   apartM: 8,
 } as const;
-export const HUNT_AB = { on: true };
 
 const SC: Unit[] = [];
 /** Town, wood, or a street between the houses (map ground: road). */
@@ -72,7 +71,7 @@ function escorted(world: World, u: Unit, t: Unit): boolean {
 
 /** Is `u` one of the squads that go after `tank` (a tank whose gun reaches it: Sense.tank)? */
 export function hunts(world: World, u: Unit, tank: Unit | null): tank is Unit {
-  if (!HUNT_AB.on || !tank || !able(u) || !armoured(tank) || escorted(world, u, tank)) return false;
+  if (!tank || !able(u) || !armoured(tank) || escorted(world, u, tank)) return false;
   const d = dist(u.pos, tank.pos);
   const h = hunting.get(u);
   const most = h?.id === tank.id && h.at ? HUNT.keepSquads : HUNT.squads;

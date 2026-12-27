@@ -2,7 +2,7 @@ import type { CapitalDefenceRules } from '../data/types';
 import { perimeterBearings } from './capitalTown';
 import { askLabour } from './fortplans';
 import { bindOccupant, enemyNear, placeStructure, STRUCT } from './structures';
-import type { Faction, Fort, Unit } from './types';
+import type { Faction, Fort } from './types';
 import { type V2 } from './vec';
 import type { World } from './world';
 import { capitalVisionRadius } from './visionSettlements';
@@ -172,16 +172,4 @@ export const perimeterSitesWaiting = (world: World, f: Faction): number => (peri
  */
 export function observationRadius(world: World): number {
   return world.config.infoMode === 'fog' ? capitalVisionRadius(world) : 0;
-}
-
-const SC: Unit[] = [];
-
-/** sim.updateVisibility: the capital of `f` sees every hostile within the ring. */
-export function observeCapital(world: World, f: number, vis: Set<number>): void {
-  const R = observationRadius(world);
-  if (R <= 0) return;
-  const hq = world.hqPos(f);
-  for (const t of world.spatial.query(hq.x, hq.z, R, SC)) {
-    if (t.hp > 0 && world.isHostile(f, t.owner)) vis.add(t.id);
-  }
 }

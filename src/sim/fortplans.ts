@@ -5,8 +5,7 @@ import { HOME } from './commandTable';
 import { labourBuild, enemyNear, isStructure, startStructure, structureSiteOk, STRUCT, type StructureKind } from './structures';
 import { ringedCity } from './capitalTown';
 import { Ground } from './terrain';
-import { onTransportJob } from './transportjobs';
-import { onRepairDuty } from './bridgeRepair';
+import { onErrand } from './engineerDuty';
 import { planEngineerWorks } from './engineerJobs';
 import { startLine, WORKS } from './works';
 import type { Faction, Fort, Unit } from './types';
@@ -31,8 +30,8 @@ import { drawnSitesWaiting, planDrawnLines } from './drawnLines';
  *    and a bunker behind the centre, facing away from the capital — built whatever the front's
  *    current order (user: 筑垒地域是永备工事). A cancelled zone stops (escrow released, standing
  *    works kept). Builders: the zone's front's engineers first, then any free engineer in range.
- *  - Pressed towns (homeguard.fortifyPlace): a pillbox behind the approach trench when M allows.
- * Runs once per HQ think (5 s) from homeguard.fortifyHome; builders are assigned here (engineers;
+ *  - Pressed towns: a pillbox behind the approach trench when M allows.
+ * Runs once per HQ think (5 s) from groups/groupWorks.thinkGroupWorks; builders are assigned here (engineers;
  * riflemen help with trenches only) and do the work in behavior.thinkUnit → structures.structureDuty.
  */
 export const PLANS = {
@@ -125,7 +124,7 @@ function zonePlansOf(f: Faction): Map<number, Plan> {
 }
 
 /**
- * Per-HQ-think entry point (homeguard.fortifyHome). 5.1: labour detachments first (rear sites
+ * Per-HQ-think entry point (groups/groupWorks.thinkGroupWorks). 5.1: labour detachments first (rear sites
  * they build get no engineers), then the planners in engineer priority order: the fronts' zones,
  * obstacles and upgrades, the capital, perimeter repairs.
  */
@@ -240,7 +239,7 @@ function requestEngineers(world: World, f: Faction): void {
   for (const u of world.unitsOf(f.id)) {
     if (u.hp <= 0 || u.def.id !== 'engineer') continue;
     all++;
-    if (freeHand(world, u)) free++;
+    if (freeHand(u)) free++;
   }
   const n = Math.min(want - free, Math.max(2, Math.round(PLANS.maxEngineersAll * k)) - all);
   if (n <= 0) return;
@@ -271,7 +270,7 @@ function planCapitalLine(world: World, f: Faction): void {
 function layoutCapital(world: World, f: Faction): Plan {
   const hq = world.hqPos(f.id);
   const ht = f.command.homeThreat;
-  const toward = ht.active ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
+  const toward = ht.alert ? ht.bearing : headingTo(hq, world.cityOf(f.id).exit);
   const want = world.data.rules.command.capital_line_works;
   const nT = Math.max(0, Math.round(want.trench ?? 0));
   const nP = Math.max(0, Math.round(want.pillbox ?? 0));
@@ -445,7 +444,7 @@ function bayItems(world: World, a: V2, b: V2, facing: number, comm = false): Pla
 }
 
 
-// ---------------------------------------------------------------- pressed towns (homeguard.fortifyPlace)
+// ---------------------------------------------------------------- pressed towns
 
 // ---------------------------------------------------------------- shared
 
@@ -586,12 +585,11 @@ export function askLabour(world: World, sites: readonly Fort[]): void {
 
 /**
  * Not on another errand: alive, not manual / routing, not bridging, not in a
- * building, not on an engineer transport job (review HIGH 1: one owner per engineer — a transport
- * worker belongs to transportjobs until released; transportjobs in turn skips engineers with a job here).
+ * building, not on an errand (engineerDuty.ts).
  */
-export function freeHand(world: World, u: Unit): boolean {
+export function freeHand(u: Unit): boolean {
   if (u.hp <= 0 || u.fixed || u.manual || u.routing || u.fortId !== null || u.mounted) return false;
   if (u.behavior !== 'advance' && u.behavior !== 'rally') return false;
-  return !(u.def.id === 'engineer' && (onTransportJob(world, u) || onRepairDuty(world, u)));
+  return !(u.def.id === 'engineer' && onErrand(u));
 }
 

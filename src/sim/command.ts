@@ -1,4 +1,4 @@
-import { createHomeThreat, type HomeThreat } from './homeguard';
+import { createHomeThreat, type HomeThreat } from './capitalState';
 import type { SectorBoard } from './sectors';
 import type { DefenceBoard } from './defenceTable';
 import type { FireBoard } from './fireTable';
@@ -8,7 +8,7 @@ import { createTaskBoard, type TaskBoard } from './tasks';
 export interface HighCommand {
   /** Command priority (orderPriority.ts): levels the player set on engineer jobs (key `job:<kind>:<id>`: a pontoon, a demolition, a repair, works). */
   levels?: Record<string, import('./orderPriority').Level>;
-  /** The threat to the capital (homeguard.ts). */
+  /** The threat to the capital (capitalState.ts). */
   homeThreat: HomeThreat;
   /** The player's arrows (tasks.ts). */
   tasks: TaskBoard;

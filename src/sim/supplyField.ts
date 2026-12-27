@@ -4,7 +4,6 @@ import { weaponOf } from './structures';
 import { isCombatant, isSupplyTruck } from './formulas';
 import { SECTORS } from './sectorTable';
 import { fedBySea } from './naval/seaLink';
-import { placeMap } from './sectorLine';
 import { SUPPLY_AB, SUPPLY_NET } from './supplyTable';
 import { Ground } from './terrain';
 import type { Unit } from './types';
@@ -1039,10 +1038,4 @@ export function pocketOf(world: World, u: Unit): Pocket | null {
 export function enemyPocketsOf(world: World, f: number, enemy: number): readonly Pocket[] {
   const fd = enemyField(world, f, enemy);
   return fd ? fd.pockets.filter((p) => p.units.length >= SUPPLY_NET.pocketMinUnits) : [];
-}
-
-/** Is `k` own holdings of `f` (sectorLine.placeMap: nearer a place of its own than any other side's)? */
-export function ownHoldings(world: World, f: number, p: V2): boolean {
-  const m = placeMap(world);
-  return m.owner[Math.min(m.nz - 1, Math.max(0, Math.floor(p.z / m.cell))) * m.nx + Math.min(m.nx - 1, Math.max(0, Math.floor(p.x / m.cell)))] === f;
 }

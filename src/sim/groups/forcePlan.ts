@@ -1,3 +1,4 @@
+import { BODY_UNITS } from '../commandTable';
 import { strikeBy, type Entered, type EnteredSight, type Miss } from './enteredGround';
 import { holdersOf } from './raceInput';
 import { answerRaces } from './stretchRace';
@@ -106,8 +107,6 @@ export const FORCE = {
   reserveM: 250,
   /** Who stands within this of its post is there (m). */
   reservePostM: 300,
-  /** So many known units are a body, not scouts (the same as FORCE_IN.homeBodyUnits). */
-  raceUnits: 4,
   /** What a smaller blow is worth in metres of way, the whole of the price it takes away (OpOption.forward). */
   postM: 500,
   /** A holding attack goes this far before its stretch (m). */
@@ -248,7 +247,8 @@ export interface PlanMemory {
   goal?: CampaignGoal;
   goalN?: number;
   goalLog?: { at: number; n: number; enemy: number; kind: string; id: number; what: string }[];
-  out?: { aggression: number; homeAlert: boolean; homeEnemy: number };
+  /** The threat to the capital: is there one, what is it worth, from where (rad). */
+  out?: { homeAlert: boolean; homeEnemy: number; homeFrom: number | null };
   /** The attack that was in the plan when the guns were dealt out last (gunsDeal.ts). */
   dealtFor?: string;
   /** Battery -> the attack it was called to (gunsDeal.ts). */
@@ -1311,7 +1311,7 @@ export function planForce(inp: PlanInput, m: PlanMemory): ForcePlan {
     post: now0 && line0.some((x) => servesAt(x, now0)) ? now0 : null,
     onWay: !!now0 && fit.some((g) => g.state !== 'cut' && m.posts?.[g.id] && dist(m.posts[g.id], now0) <= FORCE.sameAreaM && dist(g.centre, now0) > FORCE.reservePostM),
     sent: m.sent ?? {},
-    units: FORCE.raceUnits,
+    units: BODY_UNITS,
     most: outMost + slack,
   });
   m.sent = answer.sent;

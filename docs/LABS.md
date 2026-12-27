@@ -44,7 +44,7 @@ every folder there as a family). Add the folder to `scripts/lab/tsconfig.json` t
 ```
 npm run lab -- supply                        # all supply scenarios (about 1 minute)
 npm run lab -- bt-g3 --n 1                   # one scenario, one run
-npm run lab -- arbiter --ab ARBITER_AB=off   # the same seeds with and without a switch
+npm run lab -- arbiter --ab ARBITER_AB.oneLane=off   # the same seeds with and without a switch
 npm run lab:sweep -- SUPPLY_PLAN.reserveLoads --values 1,2,4,8 --n 1 sustained
 npm run lab:list -- movement supply
 ```
@@ -56,13 +56,13 @@ truck accounted for, nobody lost where there is no enemy), not opinions about ba
 
 Files `scenarios/grenades.json`, `scenarios/rockets.json`; code `src/sim/rounds.ts`, `closeAssault.ts`, `rocketTeam.ts`. Side keys:
 `launchers` (rifle squads with a launcher; -1: one in three), `nades` (grenades at the start; -1: full), `suppressed` (0-100 at the start).
-Switches: `ROUNDS_AB` (`on`, `grenades`, `rockets`, `closeDefence`), `ROCKET_AB` (`ambush`, `stay`, `fetch`, `works`). The open-field `infantry`
+Switches: `ROUNDS_AB` (`grenades`, `closeDefence`). The open-field `infantry`
 scenarios hardly ever reach grenade range (switching grenades off changes nothing there), so the two `nade-*` scenarios start 45 m apart.
 
 ```
 npm run lab -- nade-trench --n 48 --ab ROUNDS_AB.grenades=off
 npm run lab -- nade-defence --n 48 --ab ROUNDS_AB.closeDefence=off
-npm run lab -- rockets --ab ROUNDS_AB.rockets=off
+npm run lab -- rockets
 ```
 
 ### Family "movement"
@@ -83,18 +83,16 @@ beside a tank in the next lane is near by design), `last in s` per row of the qu
 
 ```
 npm run lab -- movement                          # all 15 scenarios, about 35 s
-npm run lab -- arbiter --ab ARBITER_AB=off       # the five arbiter scenarios with and without the door
+npm run lab -- arbiter                           # the five arbiter scenarios
 npm run lab -- arbiter --ab ARBITER_AB.farBlock=on   # the far-mouth rule (ships off)
-npm run lab -- movement --ab LANE_KEEP_AB=off    # the deck spacing fix of column.ts
 ```
 
 Towed guns (6.0 stage E step 2, `src/sim/tow.ts`; `scripts/lab/scenarios/movement/tow.json`): `tow-move` (six anti-tank
 guns, 1,200 m of road: 87 s limbered, 431 s with `--ab TOW_AB=off`, by hand), `tow-howitzers` (98 s against 371 s).
 
-Switches: `ARBITER_AB` (`on`, `storm`, `priority`, `farBlock`, `oneLane`, `party`, `legLanes`, `reweigh`),
-`LANE_KEEP_AB.on` (column.ts), `DECK_LANE_AB.exitSide` (deckLane.ts), `STORM_GATE_AB.on`.
+Switches: `ARBITER_AB` (`farBlock`, `oneLane`), `STORM_GATE_AB.on`.
 
-Measured (4 runs, mean; "off" = `ARBITER_AB=off`, the state before stage E):
+Measured (4 runs, mean; "off" = the state before stage E, no longer in the code):
 
 | scenario | all in s, as shipped / off | max queue | waited s | stopped on deck s | closest, one class m, shipped / off | what it shows |
 |---|---|---|---|---|---|---|
@@ -172,15 +170,13 @@ at the end), `ratioHalf1` / `ratioHalf2` (delivered / used in each half). New sc
 "two-bridges"` + `bridge2Z`, `blowAtS` (the main road's bridge is blown), fronts `party`, `advanceM`,
 `advanceFromS`, `advanceSpeed` (an arm that moves; its battle groups carry an attack task), enemy `atS`, `lineM`,
 `ringM`, `gapDeg`, `closeAtS`. Scenarios (`scenarios/supply/network.json`): `supply-cut-road`, `supply-pocket`,
-`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.dumps`,
-`.consumption`, `.handover`, `.interdiction`, `.field`, `.inSupply` (`.byMission` and `.network` were deleted with
-the code they chose); tables `SUPPLY_NET`,
+`supply-arm-advance`, `supply-arm-culminates`, `supply-detour`. Switches: `SUPPLY_AB.handover`, `.interdiction`, `.field`; tables `SUPPLY_NET`,
 `SUPPLY_FEED`, `SUPPLY_PLAN`. `LAB_SUPPLY_DEBUG=<file>` appends one line per mission and the trucks' states
 every 60 s. Steps 3 to 5 add: columns `ammoP10/50/90` (ammunition of the live front units at the end),
 `prisoners`, `haltedS` / `haltedAtS` / `givenUpAtS` / `advancedM` (a party blocked by supply; the lab plays the
 operation's reaction: it stops advancing); "used up" now also counts what the weapons fired; scenarios
-`supply-in-contact` (a real enemy 100 m in front) and `supply-pocket-breaks`; switches `SUPPLY_AB.states`,
-`.surrender`, `.culmination`, `.retreat`, `.carriers`, `.leadDump`, `.economy`; tables `SUPPLY_STATE`,
+`supply-in-contact` (a real enemy 100 m in front) and `supply-pocket-breaks`; switches `SUPPLY_AB.surrender`,
+`.culmination`, `.retreat`, `.carriers`, `.economy`; tables `SUPPLY_STATE`,
 `SUPPLY_ECON`. The whole family (15 scenarios, 2 runs) takes about 95 s; if it grows past 120 s run it as
 `npm run lab -- network` (the stage D scenarios; a group is a scenario file) and `npm run lab -- supply-bridge-300 supply-contested-bridge supply-open-300 supply-two-fronts supply-long-3km supply-sustained-near supply-sustained-1km supply-sustained-mixed`, or with `--n 1`.
 The lab's enemy is the sim's own: a line or ring put by a scenario shoots at trucks and shifts.
@@ -209,8 +205,8 @@ The review round (2026-12-24). `supply-guns-in-contact` is now 8 sim minutes wit
 a run; the reason: a battery's ammunition only settles after the opening, and the first version's fight was over
 after two minutes, so its "lowest" was the opening and nothing else): 44 enemy squads arrive every minute, front
 keys `mortarBackM` / `howitzerBackM` put the batteries where crews site them, columns "guns lowest at s | last 120 s
-guns / MG %" (`gunsMinAtS`, `gunsLate`, `mgLate`). Switches `SUPPLY_AB.batteries` (mortars and howitzers of a front
-are a mission of their own) and `.byBurn` (hand-over rate by the weapon's use); table keys `SUPPLY_FEED.burnMul`,
+guns / MG %" (`gunsMinAtS`, `gunsLate`, `mgLate`). Mortars and howitzers of a front
+are a mission of their own. Switch `SUPPLY_AB.byBurn` (hand-over rate by the weapon's use); table keys `SUPPLY_FEED.burnMul`,
 `.batteryStandoffM`, `.batteryMinUnits`. Sweep: `npm run lab:sweep SUPPLY_FEED.burnMul --values 1,1.3,2 --n 2
 supply-guns-in-contact`. Command: scenario key `startStock` (0..1: every own stock starts at that share of its cap,
 so that the supply spend measured is use and not filling); `economy-supply` is 150 s with `startStock` 1 and

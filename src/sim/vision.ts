@@ -62,12 +62,6 @@ export function heightMulFor(h: VisionHeightRules, adv: number): number {
   return 1;
 }
 
-/** Vision multiplier an ordinary observer standing at (x,z) gets from the ground. */
-export function heightVisionMul(world: World, x: number, z: number, lookM?: number): number {
-  const h = visionRules(world.data.rules).height;
-  return heightMulFor(h, advantage(world, h, x, z, lookM ?? h.default_look_m));
-}
-
 /** Optics factor for advantage `adv` from the graded curve (0 below its first point or below min_advantage_m). */
 export function opticsFactor(v: VisionRules, adv: number): number {
   const c = v.artillery.optics_curve;

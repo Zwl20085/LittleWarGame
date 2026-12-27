@@ -355,13 +355,6 @@ const isThrough = (task: GroupTask): boolean => (task.kind === 'attack' || task.
 const basesFirst = (task: GroupTask): boolean => EXEC_RULES.baseFirst && EXEC_RULES.baseStands && task.kind === 'attack' && isThrough(task);
 /** One lane of an assault through: the interval at which its kind does not hinder its neighbour (formationTable). */
 const laneM = (k: Kind): number => (k === 'tank' ? FORMATION.tank.lateralM : FORMATION.infantry.lateralM);
-/** How wide a group attacks (m): the lanes it fills, two squads deep. Follows from the force, not from the stretch. */
-export function frontageOf(members: readonly Member[]): number {
-  const squads = members.filter((m) => kindOf(m) === 'squad').length;
-  const tanks = members.filter((m) => kindOf(m) === 'tank').length;
-  return Math.max(Math.ceil(squads / 2) * laneM('squad'), squads > 0 ? 0 : tanks * laneM('tank'), laneM('squad'));
-}
-
 /**
  * Seats for the members, in the order they stand along the task's stretch (id breaks ties): the deal for a task.
  * hold / garrison: a line of squads (one per lineSeatM), the rest in depth, one local reserve; block: no depth;

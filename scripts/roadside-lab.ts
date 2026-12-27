@@ -2,7 +2,7 @@
  * 2.2 shelter lab (V22_SPEC §12): controlled barrages on a squad caught in the open near a
  * roadside building, with and without the "take cover in a building" behaviour.
  *
- *   npx tsx scripts/roadside-lab.ts [seed=7] [trials=16]          (SHELTER=0 → behaviour off)
+ *   npx tsx scripts/roadside-lab.ts [seed=7] [trials=16]
  *
  * Per trial: an infantry squad stands on open ground 40 m from a roadside building; every 10 s a
  * shell (howitzer / mortar alternately, unspotted dispersion at ≈450 / 250 m) is aimed at its current
@@ -14,12 +14,11 @@ import { buildGameData } from '../src/data/loader';
 import { createMatch, step } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import { isRoadside } from '../src/sim/roadside';
-import { housedIn, SHELTER_AB } from '../src/sim/shelter';
+import { housedIn } from '../src/sim/shelter';
 import { resolveBlast } from '../src/sim/damage';
 import { Rng } from '../src/sim/rng';
 import type { V2 } from '../src/sim/vec';
 
-if (process.env.SHELTER === '0') SHELTER_AB.enabled = false;
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
 const seed = Number(process.argv[2] ?? 7);
 const trials = Number(process.argv[3] ?? 16);
@@ -76,4 +75,4 @@ for (const [k, p] of sites.entries()) {
   if (tookCover) covered++;
   w.units.delete(u.id);
 }
-console.log(`seed ${seed} shelter ${SHELTER_AB.enabled ? 'on' : 'off'} | trials ${sites.length} | squads that took cover ${covered} | HP lost ${Math.round(lost)} (${(lost / Math.max(1, sites.length)).toFixed(0)} per squad of ${data.units.get('infantry')!.maxHp}) | squads killed ${killed} | dmg/shell in the open ${(perShell.open.dmg / Math.max(1, perShell.open.n)).toFixed(0)} (${perShell.open.n}), inside a building ${(perShell.wall.dmg / Math.max(1, perShell.wall.n)).toFixed(0)} (${perShell.wall.n})`);
+console.log(`seed ${seed} | trials ${sites.length} | squads that took cover ${covered} | HP lost ${Math.round(lost)} (${(lost / Math.max(1, sites.length)).toFixed(0)} per squad of ${data.units.get('infantry')!.maxHp}) | squads killed ${killed} | dmg/shell in the open ${(perShell.open.dmg / Math.max(1, perShell.open.n)).toFixed(0)} (${perShell.open.n}), inside a building ${(perShell.wall.dmg / Math.max(1, perShell.wall.n)).toFixed(0)} (${perShell.wall.n})`);

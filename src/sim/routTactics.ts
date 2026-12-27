@@ -23,18 +23,16 @@ import type { World } from './world';
  * It does NOT stay in the trench or pit it broke in: a squad left lying there rallied on the spot and the place was
  * held again (infantry-v-fortified: 8 of 48 taken with it, 25 without).
  * It is still broken all the way: no shot fired, no order taken. It is out of the fight and has lost its ground: it
- * holds, denies and stops nothing (`yields`), rests for long if it was driven off a place it held (`ground`), and lays
+ * holds, denies and stops nothing, rests for long if it was driven off a place it held, and lays
  * down its arms before steady enemy foot that gets to it
  * (`captorOf`, squadMorale.caughtBroken), as it does in a sealed pocket (supplyState.ts).
- * The few men left of a broken squad run each for himself: a burst meets a third of a squad, not a squad (`scatter`: damage.ts).
+ * The few men left of a broken squad run each for himself: a burst meets a third of a squad, not a squad (damage.ts).
  */
-export const ROUT_AB = { on: true, hide: true, away: true, scatter: true, pursuit: true,
-  /** It holds and denies nothing: no enemy to whom it is near counts it (tacticsSense.sense, frontline). */
-  yields: true,
+export const ROUT_AB = {
+  on: true,
   /** Caught by steady enemy foot it lays down its arms (squadMorale.caughtBroken); off: it is cut down. */
   surrender: true,
-  /** Broken out of a place it held, it has lost that ground: it rests much longer than one that broke going forward. */
-  ground: true };
+};
 
 export const ROUT = {
   /** Counts as shot at this long after a hit; with enemy foot within closeM it does not look for a hiding place. */
@@ -156,23 +154,23 @@ export function runAway(world: World, u: Unit, hq: V2): void {
   const shelled = burstsNear(world, u.pos, ROUT.shellM, ROUT.shellS, BURST) > 0;
   if (m.to && world.time < m.until && dist(m.to, u.pos) > 4) return moveTo(world, u, m.to);
   m.to = null;
-  if (ROUT_AB.hide && !chased && !shelled && m.hides < ROUT.hides) m.to = hidingPlace(world, u, threat, eyes, m.held && m.hides === 0 ? ROUT.offGroundM : ROUT.nearM);
+  if (!chased && !shelled && m.hides < ROUT.hides) m.to = hidingPlace(world, u, threat, eyes, m.held && m.hides === 0 ? ROUT.offGroundM : ROUT.nearM);
   if (m.to) {
     m.hides++;
     claimSpot(world, u, m.to);
-  } else if (ROUT_AB.away) m.to = placeFor(world, u, boundBack(u, threat, routPoint(world, u, hq), ROUT.awayM), 40);
+  } else m.to = placeFor(world, u, boundBack(u, threat, routPoint(world, u, hq), ROUT.awayM), 40);
   m.until = world.time + 8;
   moveTo(world, u, m.to ?? routPoint(world, u, hq));
 }
 
 /** Share of a hit's harm a broken squad takes (damage.ts: bursts of shells and of small arms). */
-export const scatterMul = (u: Unit): number => (ROUT_AB.on && ROUT_AB.scatter && u.routing && u.def.kind === 'infantry' ? Math.max(ROUT.scatterMin, u.hp / u.def.maxHp) : 1);
+export const scatterMul = (u: Unit): number => (ROUT_AB.on && u.routing && u.def.kind === 'infantry' ? Math.max(ROUT.scatterMin, u.hp / u.def.maxHp) : 1);
 
 /** Time a rallied foot squad regroups before it fights again (tacticsFallback.regroup). */
-export const restS = (u: Unit): number => (ROUT_AB.on && ROUT_AB.ground && u.def.kind === 'infantry' && memos.get(u)?.held ? ROUT.lostGroundS : 0);
+export const restS = (u: Unit): number => (ROUT_AB.on && u.def.kind === 'infantry' && memos.get(u)?.held ? ROUT.lostGroundS : 0);
 
 /** Is `u` a broken foot unit that holds and denies nothing? */
-export const yields = (u: Unit): boolean => ROUT_AB.on && ROUT_AB.yields && u.routing && u.def.kind !== 'vehicle';
+export const yields = (u: Unit): boolean => ROUT_AB.on && u.routing && u.def.kind !== 'vehicle';
 
 /** The steady enemy foot unit a broken squad surrenders to; null: none is near enough, it runs. */
 export function captorOf(world: World, u: Unit): Unit | null {
@@ -189,6 +187,6 @@ export function captorOf(world: World, u: Unit): Unit | null {
   return best;
 }
 
-export const letsRunOn = (): boolean => ROUT_AB.on && ROUT_AB.pursuit;
+export const letsRunOn = (): boolean => ROUT_AB.on;
 /** Is `t` a broken squad that is let go once it is out of reach (fireGroups.ts)? */
 export const letsRun = (t: Unit): boolean => letsRunOn() && t.routing && t.def.kind !== 'vehicle';

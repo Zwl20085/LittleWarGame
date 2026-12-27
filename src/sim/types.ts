@@ -339,8 +339,10 @@ export interface Faction {
   autoResearch: boolean;
   /** 3.0.1: the engineers lay road links / repair rail on their own for the player too (transportjobs.thinkTransport). */
   autoEngineering: boolean;
-  /** Nothing rolls out of the capital: a superior enemy in the town or around it (production.capitalBesieged, once a second). */
+  /** Nothing rolls out of the capital: a superior enemy in the town or around it (capitalState.capitalSecond, once a second). */
   besieged?: boolean;
+  /** No way out of the capital is open (capitalState.capitalSecond, once a second). */
+  cutOff?: boolean;
   /** 3.0.1: the HQ commands the player's side while no manual directive is in force (directive.autoCommandActive). */
   autoCommand: boolean;
   /** 6.0: the raiding groups the player wants (raiders.ts); absent: the commander decides. */

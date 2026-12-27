@@ -1,6 +1,6 @@
 import type { BeltRules, DefensiveStructureDef, WeaponDef } from '../data/types';
 import { beltFire, beltRules, beltSupplied, isBuiltIn, levelOf, levelRule, type Connected } from './beltTable';
-import { nadesLeft, ROUNDS_AB, spendRound } from './rounds';
+import { nadesLeft, spendRound } from './rounds';
 import { hostileMask } from './spatial';
 import { ASSAULT } from './squadTable';
 import { bindOccupant, damageStructure, enemyNear, leaveStructure, refreshGarrison, structureDef, type StructureKind } from './structures';
@@ -123,7 +123,6 @@ function defended(world: World, work: Fort, r: number): boolean {
 /** Stage E: a squad at a work uses a grenade every ASSAULT.workS (rounds.ts); one without any does workBare of the damage. */
 const workThrowAt = new WeakMap<Unit, number>();
 function workGrenades(world: World, u: Unit): number {
-  if (!ROUNDS_AB.on) return 1;
   if (world.time < (workThrowAt.get(u) ?? -1e9)) return 1;
   if (nadesLeft(u) <= 0 || !spendRound(u, 'grenades')) return ASSAULT.workBare;
   workThrowAt.set(u, world.time + ASSAULT.workS - 0.01);

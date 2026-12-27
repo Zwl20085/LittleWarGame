@@ -72,11 +72,6 @@ export function musterRules(world: World): MusterRules | null {
   return m && m.all_from_capital ? m : null;
 }
 
-/** Units mustering now (probes, tests). */
-export function musteringCount(world: World): number {
-  return registry(world).size;
-}
-
 /** A unit's muster state (probes, tests): arrived at its slot, or null when it is not mustering. */
 export function musterArrived(world: World, u: Unit): boolean | null {
   return registry(world).get(u.id)?.arrived ?? null;

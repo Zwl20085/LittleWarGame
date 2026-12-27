@@ -15,11 +15,9 @@ import { Ground, type Terrain } from '../src/sim/terrain';
 import { buildingsNear } from '../src/sim/buildings';
 import { dist } from '../src/sim/vec';
 import { ROADSIDE_AB } from '../src/sim/roadside';
-import { SHELTER_AB } from '../src/sim/shelter';
 
-// A/B: ROADSIDE=0 → no roadside buildings; SHELTER=0 → shelled squads do not seek buildings.
+// A/B: ROADSIDE=0 → no roadside buildings.
 if (process.env.ROADSIDE === '0') ROADSIDE_AB.enabled = false;
-if (process.env.SHELTER === '0') SHELTER_AB.enabled = false;
 
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
 const minutes = Number(process.argv[2] ?? 30);

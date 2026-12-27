@@ -1,5 +1,5 @@
 import { waitsForSide } from '../armourFacing';
-import { gunStay } from '../artilleryAim';
+import { ARTY_AIM } from '../artilleryAim';
 import { wayPoint } from '../assaultWay';
 import { roundCasemate } from '../beltTactics';
 import { workFrom } from '../combat';
@@ -128,7 +128,7 @@ const scoot: Proposer = {
   by: 'fight.scoot', kind: 'fight',
   propose: (c) => {
     const { u } = c;
-    if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < gunStay(u).salvos || proposeGun(c.world, u)) return null;
+    if (!isGun(u) || u.setup !== 'set' || !c.inside || c.passing || u.salvos < ARTY_AIM.placeSalvos || proposeGun(c.world, u)) return null;
     u.salvos = 0;
     const p = choosePlace(c, u.pos);
     return p && { to: p, status: 'status.relocating', worth: 5, endsOn: ['arrived', 'blocked', 'taskChanged', 'broken'], targetId: null };

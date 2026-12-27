@@ -193,4 +193,3 @@ export const isMotorized = (u: Unit): boolean => u.def.id === 'motor_inf' || (u.
 
 /** Stat read through the layer (equivalent to `u.def[stat]`, which already holds the variant). */
 export type UnitStat = 'speed' | 'maxHp' | 'armorFront' | 'armorSide' | 'armorRear';
-export const statOf = (u: Unit, stat: UnitStat): number => u.def[stat];

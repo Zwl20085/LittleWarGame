@@ -5,7 +5,8 @@ import { loadGameData } from '../src/data';
 import { registerOf, thinkGroups } from '../src/sim/groups/battleGroups';
 import { thinkCommanders } from '../src/sim/groups/groupCommanders';
 import type { CommandFail } from '../src/sim/commands';
-import { ARRIVAL, homeArrival } from '../src/sim/homeguard';
+import { ARRIVAL, homeArrival } from '../src/sim/capitalState';
+import { BODY_UNITS } from '../src/sim/commandTable';
 import type { Match } from '../src/sim/sim';
 import type { Faction, FortKind } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -35,12 +36,12 @@ describe('an enemy army on its way to the capital', () => {
     march(6, 1060);
     const a = come()!;
     expect(a.units).toBe(6);
-    const s = ((1000 - ARRIVAL.townM) * ARRIVAL.detour) / 1.5;
+    const s = ((1000 - w.data.rules.victory.siege_blocks_production_radius_m!) * ARRIVAL.detour) / 1.5;
     expect(a.etaS).toBeGreaterThan(s * 0.97);
     expect(a.etaS).toBeLessThan(s * 1.03);
   });
   it('says nothing of scouts, of an army going elsewhere or standing, or of one far off', () => {
-    march(ARRIVAL.body - 1, 1060);
+    march(BODY_UNITS - 1, 1060);
     expect(come()).toBeNull();
     march(6, 1200, 0);
     expect(come()).toBeNull();

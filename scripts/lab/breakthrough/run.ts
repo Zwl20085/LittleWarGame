@@ -336,7 +336,7 @@ export function runDrill(sc: Scenario, data: GameData, seed: number): BtResult {
   const w = m.world;
   const c = g.c;
   const focus0 = { ...FOCUS_AB };
-  FOCUS_AB.duelLeader = false; FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
+  FOCUS_AB.duelHome = false; // a war in its middle, not the end-game duel
   EXEC_RULES.playerPresses = false; // (hand tasks are the player's only so that the plan leaves them: the drill measures the rule)
   const count0 = { ...SECTOR_COUNT };
   const { atk, def, trenches } = place(g, sc);

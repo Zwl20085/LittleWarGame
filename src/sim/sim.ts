@@ -6,7 +6,6 @@ import { homeGrowM, startPlacesM } from './capitalSize';
 import { tallyDead, tallySecond } from './armyWorth';
 import { initPacts, pactSecond } from './pacts';
 import { COMMAND_TICKS, commandPart, commandWait, lookCommand, orderCommand } from './groups/command6';
-import { setOwnClock } from './worksHold';
 import { supplyBudgetSecond } from './supplyBudget';
 import { bridgeSecond } from './bridgeRepair';
 import { engineerSecond } from './engineerJobs';
@@ -34,6 +33,7 @@ import { econIncome, econSecond } from './econ';
 import { fundSecond } from './econai';
 import { minefieldSecond } from './minefields';
 import { beltSecond } from './beltWorks';
+import { capitalOutput, capitalSecond } from './capitalState';
 import { capitalDefenceSecond, initCapitalDefence } from './capitalDefence';
 import { deployOpening, spawnStartingUnits } from './opening';
 import { syncTrenchNav } from './navWorks';
@@ -266,6 +266,7 @@ export function updateVisibility(world: World): void {
 function economySecond(match: Match): void {
   const world = match.world;
   const rules = world.data.rules;
+  capitalSecond(world, (fi, p) => inSupply(match, fi, p));
   for (const f of world.factions) {
     if (!f.alive) continue;
     const terr = rules.territory;
@@ -287,12 +288,7 @@ function economySecond(match: Match): void {
       p *= splitMul(f.alloc[0], def[0]);
       m *= splitMul(f.alloc[1], def[1]);
       bonus = { p, m };
-      cityShare = terr.capital_income_share;
-      // Late-war encirclement starvation: after 15 min, a pocketed capital holding zero towns/cities
-      // outside its perimeter suffers reduced base capital output (0.65×) so sieges can conclude.
-      if (world.time >= 900 && !world.objectives.some((o) => o.owner === f.id && !o.contested && (o.kind === 'town' || o.kind === 'city'))) {
-        cityShare *= 0.65;
-      }
+      cityShare = terr.capital_income_share * capitalOutput(world, f); // (cut off: a part of it)
     }
     // 2.2 economic buildings (econ.ts) add to the territory output.
     const econ = econIncome(world, f.id, (fi, p) => inSupply(match, fi, p));
@@ -363,12 +359,12 @@ function economySecond(match: Match): void {
  * A settlement pays, a stock takes intake, a belt is supplied only when it is connected. Stage D (docs/SUPPLY_DESIGN.md 5.2):
  * connected = the supply trace reaches it: a way from the capital over ground the enemy is not known to deny
  * (supplyField.linkedAt). The capital's cut-off ring (capitalCutOff.ts) asks the same question of its exits, so an
- * encircled capital is a case of the trace. With `SUPPLY_AB.inSupply` off: the 5.x test of the one cell of the
+ * encircled capital is a case of the trace. With `SUPPLY_AB.field` off: the 5.x test of the one cell of the
  * ground-control field.
  */
 function inSupply(match: Match, f: number, p: { x: number; z: number }): boolean {
   if (dist(p, match.world.hqPos(f)) <= match.world.data.rules.supply.city_local_radius_m + homeGrowM(match.world, f)) return true;
-  if (SUPPLY_AB.field && SUPPLY_AB.inSupply) return linkedAt(match.world, f, p);
+  if (SUPPLY_AB.field) return linkedAt(match.world, f, p);
   return match.front.ownerAt(p) === f;
 }
 
@@ -430,7 +426,6 @@ export function openMatch(match: Match): void {
 export function step(match: Match): void {
   const world = match.world;
   if (world.result) return;
-  setOwnClock(world.time); // (unitIntent's works clock: one writer per step, so no path of the step reads a stale one)
   const hz = world.tickHz;
   const units = world.aliveUnits;
   world.spatial.rebuild(units);
@@ -537,5 +532,4 @@ export function step(match: Match): void {
   }
   checkElimination(match);
   world.tick++;
-  setOwnClock(world.time); // (commands applied between two steps — a player's order — read the time of the step to come)
 }

@@ -1,4 +1,3 @@
-import { unitValue } from './strength';
 import { supplyDefers, supplyReserveM, supplySpendPerMin } from './supplyBudget';
 import type { UnitDef } from '../data/types';
 import { economyRates, refund, splitMul, trySpend } from './economy';
@@ -8,10 +7,9 @@ import type { World } from './world';
 import { dist, headingTo, type V2 } from './vec';
 import { spreadPoint } from './formation';
 import { recordBuilt } from './stats';
-import { hostileMask } from './spatial';
 import { gateRollOut, musterRules, registerMuster } from './muster';
 import { isSupplyTruck } from './formulas';
-import { isArmedThreat, isThreat } from './threat';
+import { isThreat } from './threat';
 import { setAside } from './purse';
 import { fillRounds } from './rounds';
 import { PRODUCTION6, standing, surplus, targetArmy, trucksNeeded, weightMul } from './groups/groupProduction';
@@ -467,41 +465,6 @@ export function spareP(world: World, f: Faction): number {
   return p - need.p * Math.min(1, m / Math.max(1, need.m));
 }
 
-/** A unit that counts in a siege, on either side: living, armed, able to move, not routed; no truck. */
-const fights = (u: Unit): boolean => u.hp > 0 && u.primary !== null && !isSupplyTruck(u.def) && !u.fixed && !u.routing;
-
-/** What the fighting units of the sides in `mask` within r of p that `counts` takes are worth (P + M, by their hit points). */
-function fightingValue(world: World, p: V2, r: number, mask: number, counts: (u: Unit) => boolean = () => true): number {
-  let sum = 0;
-  for (const u of world.spatial.queryOwners(p.x, p.z, r, mask)) if (fights(u) && counts(u)) sum += unitValue(u);
-  return sum;
-}
-
-/**
- * IS THE CAPITAL BESIEGED? Then nothing rolls out of it: a capital that cannot be refilled can be taken. Once a second.
- * A siege is a SUPERIORITY: hostile fighting units within `siege_blocks_production_outer_radius_m` worth more than the side's own
- * (and its allies') there, and either in the town already (one within `siege_blocks_production_radius_m`) or an army, worth
- * `siege_blocks_production_outer_value`. A squad that has slipped in among the defenders stops nothing: that is when the side
- * wants its finished units most, and they come out of the gates he does not stand at. An enemy in sight is no siege either: on a
- * small map the front itself runs within that radius of both capitals.
- * Level forces do not switch it to and fro: once on, it ends only when the enemy is worth less than
- * `siege_blocks_production_outer_ends_ratio` of the defenders (or of that least value). Roll-outs add to the defenders,
- * so they can only keep a siege from beginning; while it lasts, relief has to come from outside or the enemy has to lose.
- */
-function capitalBesieged(world: World, f: Faction): boolean {
-  const v = world.data.rules.victory;
-  const inner = v.siege_blocks_production_radius_m ?? 0;
-  if (inner <= 0) return false;
-  const hq = world.hqPos(f.id);
-  const foes = hostileMask(world, f.id);
-  const armed = (u: Unit): boolean => isArmedThreat(world, f.id, u);
-  const r = Math.max(inner, v.siege_blocks_production_outer_radius_m ?? 0);
-  const k = f.besieged ? v.siege_blocks_production_outer_ends_ratio ?? 1 : 1;
-  const enemy = fightingValue(world, hq, r, foes, armed);
-  if (enemy <= 0 || enemy <= fightingValue(world, hq, r, ~foes) * k) return false;
-  return enemy >= (v.siege_blocks_production_outer_value ?? 0) * k || world.spatial.findOwner(hq.x, hq.z, inner, foes, armed) !== null;
-}
-
 /**
  * Advance orders. A completed unit rolls out at its place (5.0), or, under the 5.1 muster rule
  * (muster.ts), at a capital gate whatever place built it; it waits while its roll-out is blocked.
@@ -513,9 +476,6 @@ export function advanceProduction(world: World, f: Faction, seconds: number): vo
   const queued: number[] = [];
   const gates = muster ? gatesAsked(f, muster.gate_interval_s) : 0;
   const done: ProductionOrder[] = [];
-  const besieged = capitalBesieged(world, f);
-  if (besieged && !f.besieged) world.note(f.id, 'log.capitalBesieged', {}, 'warn');
-  f.besieged = besieged;
   for (let i = 0; i < f.orders.length; i++) {
     const o = f.orders[i];
     // 2.2: a lost place drops its queue (refunded at the cancel ratio); a contested one pauses,

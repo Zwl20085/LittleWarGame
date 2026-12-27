@@ -118,13 +118,8 @@ const otherGroupOpen = (c: ColumnCtx, u: Unit, o: Unit): boolean => FRONT_COLUMN
 /** True while `o` is walking a route (moving, or held up for a moment: still part of the column). */
 export const onRoute = (o: Unit): boolean => o.path.length > 0 && o.pathIdx < o.path.length;
 
-/**
- * 5.1 movement-speed scale: a follower may walk only so far on a stale answer. Four ticks were 0.6 m at scale 1; at
- * 3 they are 1.7 m, past the stop distance (squads 5.5 m apart on a deck, tests/bridgeLanes51). Off = every
- * COLUMN.checkTicks at any scale.
- */
-export const COLUMN_TICKS_AB = { scaled: true };
-const checkEvery = (world: World): number => (COLUMN_TICKS_AB.scaled ? Math.max(1, Math.round(COLUMN.checkTicks / moveScale(world))) : COLUMN.checkTicks);
+/** A follower may walk only so far on a stale answer: at movement scale 3 four ticks are 1.7 m, past the stop distance (tests/bridgeLanes51). */
+const checkEvery = (world: World): number => Math.max(1, Math.round(COLUMN.checkTicks / moveScale(world)));
 
 /**
  * 5.1 column following: speed share (0…1) of a moving unit behind a friendly unit that is ahead of it
@@ -174,23 +169,6 @@ export function columnMul(world: World, u: Unit): number {
   if (mul > 0 && mouthStop(world, u, bridgesNear(world, u.pos.x, u.pos.z))) mul = 0;
   u.columnMul = mul;
   return mul;
-}
-
-/** Read-only (labs, probes): the unit that holds `u` hardest in column right now, or null (same rules as columnMul, no cache write). */
-export function columnLeader(world: World, u: Unit): Unit | null {
-  const ctx = contextOf(world, u);
-  const near = world.spatial.queryOwners(u.pos.x, u.pos.z, MAX_COLUMN_GAP * COLUMN.fullShare, 1 << u.owner, []);
-  let mul = 1;
-  let lead: Unit | null = null;
-  for (const o of near) {
-    if (o.id === u.id || o.hp <= 0 || o.owner !== u.owner || o.fixed || columnVeh(o) !== ctx.veh || !onRoute(o) || o.fireHalt || otherGroupOpen(ctx, u, o)) continue;
-    if (!o.moving && world.time - o.movedAt > COLUMN.leaderStaleS) continue;
-    const m = pairMul(u, ctx, o);
-    if (m >= mul || (u.id < o.id && pairMul(o, contextOf(world, o), u) < 1)) continue;
-    mul = m;
-    lead = o;
-  }
-  return lead;
 }
 
 /**
@@ -260,8 +238,8 @@ function contextOf(world: World, u: Unit): ColumnCtx {
     fullShare: crossing > 0 ? 1 : COLUMN.fullShare,
     laneShare: crossing === 2 ? COLUMN.crossingLaneShare : COLUMN.laneShare,
     lanes: footLanes,
-    approach: footLanes && crossing === 1 && LANE_KEEP_AB.on,
-    onDeck: footLanes && crossing === 2 && LANE_KEEP_AB.on,
+    approach: footLanes && crossing === 1,
+    onDeck: footLanes && crossing === 2,
     mergeOff: !veh && crossing === 0,
     open: !veh && crossing === 0,
     fx: Math.cos(u.heading),
@@ -270,12 +248,6 @@ function contextOf(world: World, u: Unit): ColumnCtx {
 }
 
 const TAN_CONE = Math.tan(COLUMN.coneRad);
-
-/**
- * 6.0 stage E (the arbiter round), A/B: off = the lanes of 5.1 on a long deck (the one ahead in the lane is followed only
- * while it heads the same way within COLUMN.headingRad; the files on the approach stagger 6 m along as on the deck).
- */
-export const LANE_KEEP_AB = { on: true };
 
 /** `u` lies ahead of `o` along o's heading (o's own column test could hold o behind u). */
 const seesAhead = (o: Unit, u: Unit): boolean => (u.pos.x - o.pos.x) * Math.cos(o.heading) + (u.pos.z - o.pos.z) * Math.sin(o.heading) > 0;

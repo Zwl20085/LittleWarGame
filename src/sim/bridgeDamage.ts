@@ -1,5 +1,5 @@
 import { onBridgeDestroyed, setWreck, syncCuts } from './bridgeCut';
-import { DEMOLITION, ENGINEER_AB } from './engineerTable';
+import { DEMOLITION } from './engineerTable';
 import { BRIDGE_DAMAGE, BRIDGE_STATE, isDown, ledger, setDamage } from './bridgeLedger';
 import type { BridgeSite } from './bridgeSites';
 import type { V2 } from './vec';
@@ -152,7 +152,7 @@ export function loadBridges(world: World, save: unknown): void {
     setDamage(l, i, d[i]);
     if (isDown(l.state[i])) {
       l.destroyedAt[i] = world.time;
-      setWreck(l, i, ENGINEER_AB.wreck ? DEMOLITION.wreckSeconds : 0);
+      setWreck(l, i, DEMOLITION.wreckSeconds);
     }
   }
   l.version++;

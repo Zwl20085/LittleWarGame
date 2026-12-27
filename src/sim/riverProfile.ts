@@ -1,6 +1,5 @@
 import type { MapDef, RiverDef, RiverStretch } from './mapdef';
 import type { Rng } from './rng';
-import { Ground, type Terrain } from './terrain';
 import type { V2 } from './vec';
 
 /**
@@ -247,20 +246,6 @@ export function riverAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 0): RiverAt |
     best = { ...h, river: ri, width, cls: fordableAtS(river, h.s) ? 'ford' : 'deep', inChannel: edge <= 0 };
   });
   return best;
-}
-
-/**
- * What the water under `p` is for movement, from the ground grid (O(1); what the nav grids read): 'ford' = shallow,
- * foot troops wade it; 'deep' = impassable water; null = not water (dry ground, or a bridge / pontoon deck).
- */
-export function riverClassAt(terrain: Terrain, p: V2): RiverClass | null {
-  const g = terrain.groundAt(p.x, p.z);
-  return g === Ground.Ford ? 'ford' : g === Ground.Water ? 'deep' : null;
-}
-
-/** Channel width of the river at `p` (m), or 0 when `p` is farther than `maxM` from every bank. */
-export function riverWidthAt(def: Pick<MapDef, 'rivers'>, p: V2, maxM = 30): number {
-  return riverAt(def, p, maxM)?.width ?? 0;
 }
 
 export interface FordStretch {

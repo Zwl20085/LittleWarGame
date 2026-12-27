@@ -9,7 +9,6 @@ import type { Building } from './terrain';
 import { threatCentre } from './terrainai';
 import { noteBurst } from './tacticsFire';
 import { claimSpot, spotTaken } from './tacticsCover';
-import { TACTICS_AB } from './tacticsTable';
 import type { Unit, V3 } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
@@ -58,9 +57,6 @@ export const SHELTER = {
   /** Indirect fire target score penalty for squads inside intact buildings (prefer exposed targets). */
   artyInsidePenalty: 0.35,
 } as const;
-
-/** A/B switch for headless comparisons (scripts only). */
-export const SHELTER_AB = { enabled: true };
 
 /** Squads that take cover (guns and their crews stay with the gun). */
 const SHELTERS = new Set(['infantry', 'recon', 'mg', 'engineer', 'motor_inf', 'commander']);
@@ -143,7 +139,7 @@ export function noteShellBurst(world: World, at: V2): void {
  * order, when a building with room lies within maxM; keeps the mark of a squad already sheltering alive.
  */
 export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: Circle | null = null): boolean {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
+  if (!SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
   const st = state(world);
   const m = st.marks.get(u.id);
   if (m && m.k >= 0 && counts(world, u.id, m)) {
@@ -164,7 +160,7 @@ export function markShot(world: World, u: Unit, from: V2, maxM: number, keepIn: 
  * `ok` allows, and stands at the windows toward `facing`. Where to; null: no such house. Call it until the squad is in.
  */
 export function occupyHouse(world: World, u: Unit, facing: number, maxM: number, ok: (p: V2) => boolean): V2 | null {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed) return null;
+  if (!SHELTERS.has(u.def.id) || u.mounted || u.fixed) return null;
   const st = state(world);
   const m = st.marks.get(u.id);
   if (m && m.k >= 0 && m.spot && m.held && !isCollapsed(world, m.k) && ok(m.spot)) {
@@ -328,7 +324,7 @@ export function shelterSpot(world: World, u: Unit, from: V2, keepIn: Circle | nu
       if (d > SHELTER.searchR && !t.wallFree(u.pos, c.p)) continue;
       if (!openAround(world, u, b, c.p)) continue;
       // 5.1 (TACTICS): not at a wall spot a friend stands at or chose (cover gap; half on town ground).
-      if (TACTICS_AB.on && spotTaken(world, u, c.p)) continue;
+      if (spotTaken(world, u, c.p)) continue;
       if (!ok && !hasRoom(world, st, k, u.id)) break;
       ok = true;
       bd = d;
@@ -372,7 +368,7 @@ function attacks(u: Unit): boolean {
  * shelled, already protected, or has no building with room nearby (5.2: inside `keepIn`, a capture circle).
  */
 export function takeShelter(world: World, u: Unit, keepIn: Circle | null = null): boolean {
-  if (!SHELTER_AB.enabled || !SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
+  if (!SHELTERS.has(u.def.id) || u.mounted || u.fixed || u.manual) return false;
   const st = states.get(world);
   const m = st?.marks.get(u.id);
   if (!st || !m) return false;

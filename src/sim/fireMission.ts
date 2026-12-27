@@ -7,7 +7,7 @@ import { DISPERSION, TERRAIN_COMBAT } from './config';
 import { countFire, createFireBoard, aimPoints, FIRE, FIRE_AB, FIRE_COUNT, FIRE_LAB, missionLive, type Battery, type FireBoard, type FireFail, type FireKind, type FireMission, type FireOrder, type FireShape } from './fireTable';
 import { stepFixes } from './fireCounter';
 import { enemyDistance } from './frontai';
-import { eyesNeeded, knowledgeOf } from './observation';
+import { knowledgeOf } from './observation';
 import { hostileMask } from './spatial';
 import { traceGrade } from './supplyField';
 import { SUPPLY_ECON } from './supplyTable';
@@ -168,7 +168,7 @@ export function openMission(world: World, f: Faction, spec: MissionSpec): { ok: 
   if (!guns.some((u) => shellsOf(u) > 0)) return no('NO_AMMO');
   const seen = placeSeen(world, f.id, c);
   const near = guns.reduce((d, u) => Math.min(d, dist(u.pos, c)), Infinity);
-  if (!player && !seen && eyesNeeded()) return no('UNSEEN');
+  if (!player && !seen) return no('UNSEEN');
   let shape = spec.shape;
   if (!spec.spots) {
     const clear = clearOfOwn(world, f.id, shape, safeM(placeSigma(Math.min(near, guns[0].primary!.range), seen, false, 0)));
@@ -291,7 +291,7 @@ function orderFor(world: World, f: Faction, m: FireMission, u: Unit, i: number, 
     if (d > w.range || d < w.minRange || (m.kind !== 'player' && bridgeOnOwnRoute(world, f, p))) continue;
     if (m.kind === 'defensive' && worthNear(world, f.id, p, FIRE.pointM) < FIRE.pointWorth) continue;
     const seen = seenAt(p);
-    if (!seen && m.kind !== 'player' && eyesNeeded()) continue; // (nobody sees it now: no round)
+    if (!seen && m.kind !== 'player') continue; // (nobody sees it now: no round)
     const high = seen && placeHigh(world, f.id, p);
     const sigma = placeSigma(d, seen, seen && spotted, m.kind === 'rolling' ? 0 : shots.n) * (high ? TERRAIN_COMBAT.highObserverSigmaMul : 1);
     if (friendWithin(world, f.id, p, safeM(sigma)) || !hasIndirectSolution(world, u, w, p)) continue;
@@ -367,7 +367,7 @@ function stepMissions(world: World, f: Faction, b: FireBoard): void {
     });
     if (safe || any) m.unsafeSince = 0;
     else if (m.unsafeSince === 0) m.unsafeSince = now;
-    else if (now - m.unsafeSince >= FIRE.liftS) endMission(world, m, m.fired > 0 ? 'done' : 'cancelled', m.kind !== 'player' && eyesNeeded() && !pts.some(seenAt) ? 'UNSEEN' : 'TOO_CLOSE');
+    else if (now - m.unsafeSince >= FIRE.liftS) endMission(world, m, m.fired > 0 ? 'done' : 'cancelled', m.kind !== 'player' && !pts.some(seenAt) ? 'UNSEEN' : 'TOO_CLOSE');
   }
   for (const t of b.batteries) {
     const m = missionOf(b, t.mission);
@@ -411,7 +411,7 @@ export function noteMissionShot(world: World, u: Unit): void {
 /** Shapes of hostile missions that beat the ground of `subject` now (supplyField.buildField: dear to his trucks, not shut). */
 export function beatenGround(world: World, subject: number): { p: V2; r: number }[] {
   const out: { p: V2; r: number }[] = [];
-  if (!FIRE_AB.on || !FIRE_AB.beaten) return out;
+  if (!FIRE_AB.on) return out;
   for (const f of world.factions) {
     if (!f.alive || !f.command.fire || !world.isHostile(subject, f.id)) continue;
     for (const m of f.command.fire.missions) if (m.fired > 0 && world.time - m.lastShotAt < FIRE.beatenS) for (const p of pointsOf(m)) out.push({ p, r: FIRE.aimStepM });

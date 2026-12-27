@@ -18,7 +18,7 @@ import type { World } from './world';
  */
 
 /** Lab switch (A/B): zone of control, pickets, rear screen and hunts on / off (rules `infiltration.enabled` is the default). */
-export const INFILTRATION_AB = { on: true, zoc: true, rear: true, };
+export const INFILTRATION_AB = { on: true };
 
 export const infilRules = (world: World): InfiltrationRules => world.data.rules.infiltration;
 export const infilOn = (world: World): boolean => INFILTRATION_AB.on && infilRules(world).enabled;

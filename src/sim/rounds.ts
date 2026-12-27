@@ -27,10 +27,9 @@ export const ROUNDS = {
 } as const;
 
 /**
- * Switches (lab: `--ab ROUNDS_AB.grenades=off`): `on` off: the 5.2 rules (13 m throws paid from the magazine, no counters, no rockets);
- * `grenades` off: squads have none (what are they worth?); `rockets` off: no launcher fires; `closeDefence`: defenders throw too.
+ * Switches (lab: `--ab ROUNDS_AB.grenades=off`): `grenades` off: squads have none (what are they worth?); `closeDefence`: defenders throw too.
  */
-export const ROUNDS_AB = { on: true, grenades: true, rockets: true, closeDefence: true };
+export const ROUNDS_AB = { grenades: true, closeDefence: true };
 
 export type RoundKind = 'grenades' | 'rockets';
 /** truck: a supply truck or a forward dump; town: an own town, city or capital stock (its muster field too). */
@@ -40,7 +39,7 @@ const have = (u: Unit, kind: RoundKind): number => (kind === 'grenades' ? u.nade
 
 /** Most rounds of `kind` that `u` can carry (0: it does not carry them). */
 export function roundsMax(u: Unit, kind: RoundKind): number {
-  if (u.fixed || !ROUNDS_AB.on || !ROUNDS_AB[kind] || (kind === 'rockets' && !u.launcher)) return 0;
+  if (u.fixed || (kind === 'grenades' && !ROUNDS_AB.grenades) || (kind === 'rockets' && !u.launcher)) return 0;
   return ROUNDS[kind].max[u.def.id] ?? 0;
 }
 
@@ -51,10 +50,10 @@ export const roundsNeed = (u: Unit, source: RoundSource, kind: RoundKind): numbe
 /** Does `source` have anything to give `u` beside ammunition? */
 export const wantsRounds = (u: Unit, source: RoundSource): boolean => roundsNeed(u, source, 'grenades') > 0 || roundsNeed(u, source, 'rockets') > 0;
 
-export const nadesLeft = (u: Unit): number => (ROUNDS_AB.on && ROUNDS_AB.grenades ? u.nades : 0);
+export const nadesLeft = (u: Unit): number => (ROUNDS_AB.grenades ? u.nades : 0);
 
 /** A squad whose launcher can fire: a round left, not told to hold it (the player's toggle). */
-export const rocketReady = (u: Unit): boolean => u.launcher && u.rockets > 0 && !u.holdRockets && ROUNDS_AB.on && ROUNDS_AB.rockets;
+export const rocketReady = (u: Unit): boolean => u.launcher && u.rockets > 0 && !u.holdRockets;
 
 /** One round used; false: none left. */
 export function spendRound(u: Unit, kind: RoundKind): boolean {

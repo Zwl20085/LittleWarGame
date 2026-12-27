@@ -3,9 +3,6 @@
  * small-unit reaction in tactics*.ts, in one table. Distances in metres, times in seconds.
  * See .probe/5.1/tactics/ASSESSMENT.md for what each rule replaces.
  */
-/** A/B switch for headless comparisons (scripts and tests only): false = the pre-5.1 behaviour. */
-export const TACTICS_AB = { on: true };
-
 export const TACTICS = {
   // ---- contact sensing (tacticsSense.ts) ----
   /** Known enemies within this radius are considered (heavy tank gun 250 m + margin). */

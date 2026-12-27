@@ -1,9 +1,3 @@
-/**
- * Combat coefficients from BALANCE_SPEC.md that are not yet in docs/data/rules.json.
- * Versioned here so systems never scatter magic numbers. Keep in sync with the spec.
- */
-export const COMBAT_CONFIG_VERSION = 'combat-0.1';
-
 export const COMBAT = {
   rangeFalloff: 0.5, // rangeMul = clamp(1 - 0.5*(d/max)^2, .5, 1)
   shooterMovingMul: 0.75,
@@ -91,10 +85,7 @@ export const FRONTLINE = {
 } as const;
 
 export const AI = {
-  frontThinkSeconds: 2,
   cityThinkSeconds: 20,
-  rallyMinInfantry: 2,
-  rallyMaxWait: 20,
 } as const;
 
 /**

@@ -1,3 +1,4 @@
+import { sendEngineers } from '../src/sim/engineerJobs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
 import type { TransportRules } from '../src/data/types';
@@ -8,7 +9,7 @@ import { CommandBus, type CommandOutcome, type Command } from '../src/sim/comman
 import { createMatch, type Match } from '../src/sim/sim';
 import { Ground } from '../src/sim/terrain';
 import { groundMul, moveClassOf, transportRules } from '../src/sim/transport';
-import { completeJob, needRoadLinks, roadSegmentOk, startRailRepair, startRoadJob, thinkTransport, transportSecond } from '../src/sim/transportjobs';
+import { completeJob, needRoadLinks, roadSegmentOk, startRailRepair, startRoadJob, thinkTransport } from '../src/sim/transportjobs';
 import type { Unit } from '../src/sim/types';
 import { dist, type V2 } from '../src/sim/vec';
 import type { World } from '../src/sim/world';
@@ -178,9 +179,9 @@ describe('3.0 transport: railways and engineer jobs', () => {
     const job = startRoadJob(w, 0, a!, b!);
     expect(job.ok).toBe(true);
     if (!job.ok) return;
-    // An engineer is assigned by the once-a-second transport pass.
+    // An engineer is assigned once a second.
     w.spawnUnit(0, 'engineer', a!);
-    transportSecond(w);
+    sendEngineers(w);
     expect(job.job.worker).toBeGreaterThan(0);
     completeJob(w, job.job);
     expect(w.terrain.groundAt(mid.x, mid.z)).toBe(Ground.Road);
