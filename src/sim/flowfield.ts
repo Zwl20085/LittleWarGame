@@ -99,6 +99,8 @@ const CHUNK_MASK = CHUNK - 1;
 /** Chunk table entry of an untouched chunk. */
 const NO_CHUNK = 0xffff;
 const EMPTY = new Int32Array(0);
+/** End of a bucket's chain. */
+const NO_ENTRY = -1;
 
 /**
  * Supplies dense working buffers (nav.ts FieldPool): `heat(f)` must call `f.warm(buffer)`, cooling
@@ -118,8 +120,16 @@ export class FlowField {
   /** Every bucket below this distance has been fully processed (those cells are final). */
   private frontier = 0;
   private pending = 1;
-  /** Bucket ring of Dial's algorithm; slots are created on first use. */
-  private buckets: (number[] | undefined)[] | null;
+  /**
+   * Bucket ring of Dial's algorithm: per slot the entry pushed last (NO_ENTRY: empty), per entry its cell and the one pushed before it.
+   * Plain integers in two growing arrays: an array per bucket made half a megabyte of garbage per field, and its holes threw the
+   * search out of its optimised form. Taken off, an entry goes to the free list. Null once everything is reached.
+   */
+  private heads: Int32Array | null;
+  private entries: Int32Array = EMPTY;
+  /** First free entry (chained like a bucket), and how many entries were ever used. */
+  private free = NO_ENTRY;
+  private high = 0;
 
   /**
    * Starts hot. `dense` (length n) and `chunkOf` are recycled buffers of other fields (optional);
@@ -133,8 +143,28 @@ export class FlowField {
     this.dense = opts.dense && opts.dense.length === n ? opts.dense : new Int32Array(n);
     this.dense.fill(FIELD_INF);
     this.dense[goal] = 0;
-    this.buckets = new Array<number[] | undefined>(edges.ring);
-    this.buckets[0] = [goal];
+    this.heads = new Int32Array(edges.ring).fill(NO_ENTRY);
+    this.push(goal, 0);
+  }
+
+  /** Put cell `c` at distance `v` into its bucket. */
+  private push(c: number, v: number): void {
+    const slot = v % this.heads!.length;
+    let e = this.free;
+    if (e !== NO_ENTRY) this.free = this.entries[2 * e + 1];
+    else {
+      e = this.high++;
+      if (2 * e >= this.entries.length) this.grow();
+    }
+    this.entries[2 * e] = c;
+    this.entries[2 * e + 1] = this.heads![slot];
+    this.heads![slot] = e;
+  }
+
+  private grow(): Int32Array {
+    const more = new Int32Array(Math.max(512, this.entries.length * 2));
+    more.set(this.entries);
+    return (this.entries = more);
   }
 
   private readonly host: FieldHost | null;
@@ -191,13 +221,14 @@ export class FlowField {
     }
     const dist = this.dense!;
     const n = this.n;
-    const B = this.edges.ring;
-    const buckets = new Array<number[] | undefined>(B);
+    this.heads = new Int32Array(this.edges.ring).fill(NO_ENTRY);
+    this.free = NO_ENTRY;
+    this.high = 0;
     let pending = 0;
     if (d0 <= 0) {
       dist.fill(FIELD_INF);
       dist[this.goal] = 0;
-      buckets[0] = [this.goal];
+      this.push(this.goal, 0);
       pending = 1;
     } else {
       // Forget the cells at or beyond d0, then give each forgotten cell the best distance its kept
@@ -220,10 +251,7 @@ export class FlowField {
       const OFF = this.edges.off;
       const push = (c: number, v: number): void => {
         dist[c] = v;
-        const slot = v % B;
-        const q = buckets[slot];
-        if (q === undefined) buckets[slot] = [c];
-        else q.push(c);
+        this.push(c, v);
         pending++;
       };
       if (kept < reset) {
@@ -254,9 +282,17 @@ export class FlowField {
         }
       }
     }
-    this.buckets = pending > 0 ? buckets : null;
+    if (pending === 0) this.drop();
     this.pending = pending;
     this.frontier = pending > 0 ? Math.max(0, d0) : FIELD_INF;
+  }
+
+  /** Everything is reached: the buckets are not needed any more. */
+  private drop(): void {
+    this.heads = null;
+    this.entries = EMPTY;
+    this.free = NO_ENTRY;
+    this.high = 0;
   }
 
   /** Bytes held by this field's typed arrays. */
@@ -359,41 +395,59 @@ export class FlowField {
       else this.warm(new Int32Array(this.n));
     }
     const dist = this.dense!;
-    const buckets = this.buckets!;
-    const B = buckets.length;
+    const heads = this.heads!;
+    const B = heads.length;
     const W = this.edges.w;
     const OFF = this.edges.off;
+    let entries = this.entries;
+    let free = this.free;
     let d = this.frontier;
+    let at = d % B;
     let pending = this.pending;
     let popped = 0;
     while (pending > 0 && d <= dist[k] && popped < maxPops) {
-      const bucket = buckets[d % B];
-      while (bucket !== undefined && bucket.length > 0) {
-        const cur = bucket.pop()!;
+      // (no edge is as long as the ring and none is 0: nothing is pushed into the bucket being emptied)
+      let e = heads[at];
+      heads[at] = NO_ENTRY;
+      while (e !== NO_ENTRY) {
+        const cur = entries[2 * e];
+        const next = entries[2 * e + 1];
+        entries[2 * e + 1] = free;
+        free = e;
+        e = next;
         pending--;
         if (dist[cur] !== d) continue;
         popped++;
         const base = cur * 8;
-        for (let e = 0; e < 8; e++) {
-          const wt = W[base + e];
+        for (let i = 0; i < 8; i++) {
+          const wt = W[base + i];
           if (wt === 0) continue;
-          const nb = cur + OFF[e];
+          const nb = cur + OFF[i];
           const nd = d + wt;
           if (nd < dist[nb]) {
             dist[nb] = nd;
-            const slot = nd % B;
-            const q = buckets[slot];
-            if (q === undefined) buckets[slot] = [nb];
-            else q.push(nb);
+            let slot = at + wt;
+            if (slot >= B) slot -= B;
+            let n = free;
+            if (n !== NO_ENTRY) free = entries[2 * n + 1];
+            else {
+              n = this.high++;
+              if (2 * n >= entries.length) entries = this.grow();
+            }
+            entries[2 * n] = nb;
+            entries[2 * n + 1] = heads[slot];
+            heads[slot] = n;
             pending++;
           }
         }
       }
       d++;
+      if (++at === B) at = 0;
     }
+    this.free = free;
     this.frontier = pending === 0 ? FIELD_INF : d;
     this.pending = pending;
-    if (pending === 0) this.buckets = null;
+    if (pending === 0) this.drop();
     return popped;
   }
 }

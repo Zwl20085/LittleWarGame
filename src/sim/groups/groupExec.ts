@@ -268,7 +268,20 @@ function offStretch(p: V2, a: Area): number {
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.a.x) * vx + (p.z - a.a.z) * vz) / l2)) : 0;
   return Math.hypot(p.x - (a.a.x + vx * t), p.z - (a.a.z + vz * t));
 }
-export const inArea = (p: V2, a: Area): boolean => offStretch(p, a) <= a.depthM;
+/** `offStretch(p, a) <= a.depthM`, the most asked question of the executor: squares settle it, and only at the very edge the exact distance does. */
+export function inArea(p: V2, a: Area): boolean {
+  const vx = a.b.x - a.a.x;
+  const vz = a.b.z - a.a.z;
+  const l2 = vx * vx + vz * vz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.a.x) * vx + (p.z - a.a.z) * vz) / l2)) : 0;
+  const dx = p.x - (a.a.x + vx * t);
+  const dz = p.z - (a.a.z + vz * t);
+  const d2 = dx * dx + dz * dz;
+  const r2 = a.depthM * a.depthM;
+  if (a.depthM > 0 && d2 < r2 * (1 - 1e-9)) return true;
+  if (d2 > r2 * (1 + 1e-9)) return false;
+  return offStretch(p, a) <= a.depthM;
+}
 
 /** The stretch of an area as a line across `facing`: a place becomes a line of its own width. */
 function stretchOf(area: Area, facing: number): { a: V2; b: V2 } {
