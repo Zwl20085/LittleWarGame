@@ -1,5 +1,5 @@
 // The same war in both cores, compared after every tick: core/run.sh checkwar [seconds] [factions] [seed] [medium|large] [open|fog] [side: ts, rs or both]
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { buildGameData } from '../src/data/loader';
 import { createMatch, step } from '../src/sim/sim';
 import type { World } from '../src/sim/world';
@@ -8,6 +8,9 @@ import { Core, differ } from './core';
 const [secs = '60', factions = '2', seed = '7', mapSize = 'medium', infoMode = 'open', side = 'both'] = process.argv.slice(2);
 const data = buildGameData(readFileSync('docs/data/units.csv', 'utf8'), readFileSync('docs/data/weapons.csv', 'utf8'), readFileSync('docs/data/rules.json', 'utf8'));
 const config = { mapId: 'generated', mapSize, factions: Number(factions), infoMode, seed: Number(seed), difficulty: 'normal', playerSlot: 0, spectate: true };
+
+// (`WRITE=file`: what `examples/native.rs war file ticks` starts from)
+if (process.env.WRITE) { writeFileSync(process.env.WRITE, `${Core.text(data)}\n${Core.text(config)}`); process.exit(0); }
 
 const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
 function digest(w: World): number {

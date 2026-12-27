@@ -14,6 +14,27 @@ fn main() {
         println!("{} bytes", lw_sim::map_json());
         }
     }
+    if a.get(1).map_or(false, |x| x == "war") {
+        let t = std::fs::read_to_string(&a[2]).unwrap();
+        let (d, c) = t.split_once('\n').unwrap();
+        let give = |s: &str| {
+            let p = lw_sim::alloc(s.len());
+            unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), p, s.len()) };
+            p
+        };
+        let t = std::time::Instant::now();
+        lw_sim::create(give(d), d.len(), give(c), c.len());
+        println!("made in {:?}", t.elapsed());
+        let n: usize = a[3].parse().unwrap();
+        let mut t = std::time::Instant::now();
+        for i in 1..=n {
+            lw_sim::step();
+            if i % 1200 == 0 {
+                println!("{} s: {:.2} ms/tick, digest {}", i / 20, t.elapsed().as_secs_f64() * 1000.0 / 1200.0, lw_sim::digest());
+                t = std::time::Instant::now();
+            }
+        }
+    }
     #[cfg(feature = "count")]
     #[allow(static_mut_refs)]
     unsafe {
