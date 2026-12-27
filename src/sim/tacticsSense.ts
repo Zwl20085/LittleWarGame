@@ -1,3 +1,5 @@
+import { fullValue, isSupplyTruck } from './formulas';
+import { unitValue } from './strength';
 import { ARMOUR_FACING_AB, arcHit } from './armourFacing';
 import { contactDistance } from './frontai';
 import { yields } from './routTactics';
@@ -6,7 +8,6 @@ import { TACTICS } from './tacticsTable';
 import type { Unit } from './types';
 import { angleDiff, DEG, dist, headingTo, type V2 } from './vec';
 import type { World } from './world';
-import { isSupplyTruck } from './formulas';
 
 /**
  * 5.1 contact sensing for one unit think: what a trained soldier knows about the fight around
@@ -21,7 +22,7 @@ export interface Sense {
   contact: boolean;
   /** A known enemy without a weapon (a supply truck) in my own range: nobody halts for it or is in contact by it, but it is shot at. */
   quarry: boolean;
-  /** Value-weighted centre of the known armed enemies in range of the sense (valid when `enemyValue > 0`). */
+  /** Value-weighted centre of the known armed enemies in range of the sense (valid when there is a `nearest`). */
   readonly threat: { x: number; z: number };
   enemyValue: number;
   /** Nearest known armed enemy and its distance. */
@@ -81,14 +82,17 @@ export function sense(world: World, u: Unit): Sense {
   const myRange = u.primary?.range ?? 0;
   let sx = 0;
   let sz = 0;
+  let all = 0;
   for (const e of world.spatial.queryOwners(u.pos.x, u.pos.z, TACTICS.senseR, hostileMask(world, u.owner), SC)) {
     if (e.hp <= 0 || !e.primary || e.ridingTankId != null || e.rail?.stage === 'aboard' || !world.knows(u.owner, e) || yields(e)) continue; // (6.0: a broken squad stops nobody, routTactics.ts)
     const d = dist(u.pos, e.pos);
     if (d > TACTICS.senseR) continue;
-    const v = e.def.costP + e.def.costM;
+    // (where the danger is: whoever is armed, at his full price; how strong it is: as he stands)
+    const v = fullValue(e.def);
+    all += v;
     sx += e.pos.x * v;
     sz += e.pos.z * v;
-    S.enemyValue += v;
+    S.enemyValue += unitValue(e);
     if (d < S.nearestD) {
       S.nearestD = d;
       S.nearest = e;
@@ -100,9 +104,9 @@ export function sense(world: World, u: Unit): Sense {
       S.tank = e;
     }
   }
-  if (S.enemyValue > 0) {
-    S.threat.x = sx / S.enemyValue;
-    S.threat.z = sz / S.enemyValue;
+  if (all > 0) {
+    S.threat.x = sx / all;
+    S.threat.z = sz / all;
   }
   return S;
 }

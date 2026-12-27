@@ -1,3 +1,4 @@
+import { fullValue, isCommander } from '../formulas';
 import type { KnownFoe } from '../knownFoes';
 import type { Unit } from '../types';
 import type { V2 } from '../vec';
@@ -16,8 +17,8 @@ export interface RaceLook {
   readonly given: Readonly<Record<number, string>>;
   readonly worth: (g: BattleGroup) => number;
   readonly arrive: (g: BattleGroup, to: V2) => number;
-  /** Seconds until somebody who goes on so is within `wide` of that stretch; null: never. */
-  readonly meets: (p: V2, heading: number, i: number, wide: number, mps: number) => number | null;
+  /** Seconds until somebody who goes on so (the cosine and sine of his heading; `off`: m to that stretch now) is within `wide` of that stretch; null: never. */
+  readonly meets: (p: V2, cos: number, sin: number, i: number, off: number, wide: number, mps: number) => number | null;
   /** m from a place to that stretch. */
   readonly off: (p: V2, i: number) => number;
   readonly pace: (u: Unit) => number;
@@ -65,9 +66,9 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
   const now: RaceSight[][] = x.ids.map(() => []);
   const paceBy = new Map<Unit['def'], number>(); // (one reckoning per unit type)
   for (const u of world.units.values()) {
-    if (u.hp <= 0 || u.primary === null || !world.isHostile(side, u.owner) || kindOf(u) === 'artillery' || u.fixed) continue;
+    if (u.hp <= 0 || u.primary === null || isCommander(u.def) || !world.isHostile(side, u.owner) || kindOf(u) === 'artillery' || u.fixed) continue; // (a commander is no fighting strength: strength.unitValue)
     const before = at.get(ran.get(u.id) ?? NaN);
-    const worth = u.def.costP + u.def.costM;
+    const worth = fullValue(u.def);
     const wide = u.primary.range;
     let mps = paceBy.get(u.def);
     if (mps === undefined) paceBy.set(u.def, mps = x.pace(u));
@@ -76,7 +77,9 @@ export function stretchRaces(world: World, side: number, was: Readonly<Record<nu
     const later = (p: V2, i: number): number => (Math.max(0, x.off(p, i) - wide) * x.wayShare) / v;
     if (world.knows(side, u)) {
       const pos = { x: u.pos.x, z: u.pos.z };
-      const to = runsFor(x.ids.map((_, i) => (x.off(pos, i) <= wide ? 0 : u.moving ? x.meets(pos, u.heading, i, wide, v) : null)));
+      const cos = u.moving ? Math.cos(u.heading) : 0;
+      const sin = u.moving ? Math.sin(u.heading) : 0;
+      const to = runsFor(x.ids.map((_, i) => { const off = x.off(pos, i); return off <= wide ? 0 : u.moving ? x.meets(pos, cos, sin, i, off, wide, v) : null; }));
       if (to) now[to.at].push({ id: u.id, pos, t: to.t, worth });
       else if (before !== undefined && !u.moving) now[before].push({ id: u.id, pos, t: later(pos, before), worth });
       // (else: seen to go elsewhere, or standing far off: no runner)

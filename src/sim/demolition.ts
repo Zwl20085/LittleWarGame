@@ -7,7 +7,7 @@ import { bridgesBlockMovement, isDown, ledger } from './bridgeLedger';
 import { onRepairDuty } from './bridgeRepair';
 import type { BridgeSite } from './bridgeSites';
 import { polyDist } from './drawnOrders';
-import { distToRoute, feedRoute, SUPPLY_LINES } from './supplyLines';
+import { feedWay, SUPPLY_LINES, wayPasses } from './supplyLines';
 import { trySpend } from './economy';
 import { clearDuty, dutyOf, setDuty } from './engineerDuty';
 import { DEMOLITION, ENGINEER_AB } from './engineerTable';
@@ -368,6 +368,12 @@ export const SUPPLY_ROUTE = {
  * standing crossing (bridge, ford, pontoon) is within `altRouteM`?
  */
 export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V2, far: V2): boolean {
+  // (another crossing near by first: it settles the matter for most bridges, and costs next to nothing to ask)
+  for (const c of crossings(world)) {
+    if (c.kind === 'pass') continue;
+    const d = dist(c.pos, s);
+    if (d > 8 && d <= SUPPLY_ROUTE.altRouteM) return false;
+  }
   let used = false;
   for (const u of world.unitsOf(f.id)) {
     if (isSupplyTruck(u.def) && u.hp > 0 && u.dest && u.path.length > u.pathIdx && routeUsesSpan(u, s)) { used = true; break; }
@@ -378,7 +384,7 @@ export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V
     const roads = world.map.roads.length > 0;
     const beyond = (p: V2): boolean => dist(p, s) <= SUPPLY_ROUTE.farHoldM && dist(p, far) < dist(p, near);
     // (a place no road route reaches is judged by where it lies, as on a map without roads)
-    const fedOver = (p: V2): boolean => { const r = feedRoute(world, f.id, p); return r.ok ? distToRoute(r, s) <= s.length / 2 + SUPPLY_LINES.onRouteM : beyond(p); };
+    const fedOver = (p: V2): boolean => { const way = feedWay(world, f.id, p); return way ? wayPasses(way, s, s.length / 2 + SUPPLY_LINES.onRouteM) : beyond(p); };
     for (const o of world.objectives) {
       if (o.owner !== f.id) continue;
       if (roads ? fedOver(o.pos) : beyond(o.pos)) { used = true; break; }
@@ -387,13 +393,7 @@ export function onlySupplyRoute(world: World, f: Faction, s: BridgeSite, near: V
       if (t.state !== 'done' && t.state !== 'failed' && fedOver(t.axis[t.axis.length - 1])) { used = true; break; }
     }
   }
-  if (!used) return false;
-  for (const c of crossings(world)) {
-    if (c.kind === 'pass') continue;
-    const d = dist(c.pos, s);
-    if (d > 8 && d <= SUPPLY_ROUTE.altRouteM) return false;
-  }
-  return true;
+  return used;
 }
 
 export type DemolitionVerdict = 'none' | 'prepare' | 'blow' | 'relax';

@@ -146,7 +146,7 @@ export function runAway(world: World, u: Unit, hq: V2): void {
   const m = memoOf(world, u);
   const sn = sense(world, u);
   const shotAt = underFire(world, u) || world.time - Math.max(u.lastDamagedAt, u.lastSuppressedAt) < ROUT.quietS;
-  if (!shotAt || sn.enemyValue <= 0) return moveTo(world, u, routPoint(world, u, hq));
+  if (!shotAt || sn.nearest === null) return moveTo(world, u, routPoint(world, u, hq));
   // Whenever it is not running (a stop, the end of a run, waiting for its way) it is flat on the ground (tacticsHooks.grounded).
   u.groundUntil = world.time + TACTICS.groundHoldS;
   const threat = { x: sn.threat.x, z: sn.threat.z };

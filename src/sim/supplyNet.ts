@@ -36,7 +36,7 @@ export interface NetRoute {
 
 const NO_NET_ROUTE: NetRoute = { ok: false, cells: [], path: [], lengthM: 0, costM: Infinity, fireM: 0, source: null };
 
-interface Extra { capital?: TruckFlood; map?: TruckFlood; alts: Map<number, NetRoute[]>; closed: Map<number, TruckFlood>; trucks?: TruckFlood }
+interface Extra { capital?: TruckFlood; /** Capital routes read off that flood, by the point asked for. */ routes?: Map<number, Map<number, NetRoute>>; map?: TruckFlood; alts: Map<number, NetRoute[]>; closed: Map<number, TruckFlood>; trucks?: TruckFlood }
 const extras = new WeakMap<object, Extra>();
 const extraOf = (key: object): Extra => {
   let e = extras.get(key);
@@ -121,7 +121,14 @@ function readRoute(g: StaticGrid, fl: TruckFlood, end: number, to: V2, sources: 
 export function capitalRoute(world: World, subject: number, fd: SupplyField | null, p: V2): NetRoute {
   const g = fd ? fd.grid : staticGrid(world);
   const fl = capitalFlood(world, subject, fd);
-  return readRoute(g, fl, endCell(g, fl, p), p, null, world.hqPos(subject));
+  if (!fd) return readRoute(g, fl, endCell(g, fl, p), p, null, world.hqPos(subject));
+  // (kept as long as the field: every bridge, every threat and every raid asks for the same places)
+  const byX = (extraOf(fd).routes ??= new Map<number, Map<number, NetRoute>>());
+  let byZ = byX.get(p.x);
+  if (!byZ) byX.set(p.x, (byZ = new Map()));
+  let r = byZ.get(p.z);
+  if (!r) byZ.set(p.z, (r = readRoute(g, fl, endCell(g, fl, p), p, null, world.hqPos(subject))));
+  return r;
 }
 
 /** The route the trucks take to `p`: from the nearest stocked source of the field. */

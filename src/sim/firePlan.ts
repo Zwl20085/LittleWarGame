@@ -1,3 +1,4 @@
+import { isArtillery } from './indirectTable';
 import { countFire, FIRE, FIRE_COUNT, missionLive, type FireBoard, type FireMission } from './fireTable';
 import { aimAhead, steadyWorth } from './artilleryAim';
 import { fixHalfM } from './fireCounter';
@@ -87,7 +88,7 @@ export function prepSpots(world: World, f: Faction, b: Pick<FireBoard, 'batterie
 function seenGuns(world: World, f: Faction, p: V2): V2 | null {
   let best: Unit | null = null;
   for (const u of world.spatial.queryOwners(p.x, p.z, FIRE.counter.mergeM, hostileMask(world, f.id), SC_AIM)) {
-    if (u.hp <= 0 || (u.def.id !== 'howitzer' && u.def.id !== 'mortar') || !shellable(world, f.id, u)) continue;
+    if (u.hp <= 0 || !isArtillery(u) || !shellable(world, f.id, u)) continue;
     if (!best || dist(u.pos, p) < dist(best.pos, p) || (dist(u.pos, p) === dist(best.pos, p) && u.id < best.id)) best = u;
   }
   return best && { ...best.pos };

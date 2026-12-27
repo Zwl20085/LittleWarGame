@@ -47,7 +47,9 @@ function footLaneSide(b: Bridge, pts: readonly V2[], c: { readonly to: number; r
 
 /** Metres (signed) `p` is beyond the unit's limit on the deck it is over, and that deck; null when it is within it or on land. */
 function beyond(world: World, u: Unit, p: V2): { readonly deck: Bridge; readonly by: number } | null {
-  const deck = bridgesNear(world, p.x, p.z).find((b) => overRiver(b, p.x, p.z));
+  const near = bridgesNear(world, p.x, p.z);
+  if (near.length === 0) return null;
+  const deck = near.find((b) => overRiver(b, p.x, p.z));
   if (!deck) return null;
   const across = acrossOf(deck, p.x, p.z);
   const lim = deckLimit(deck, u);

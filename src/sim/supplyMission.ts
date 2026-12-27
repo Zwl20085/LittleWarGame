@@ -1,3 +1,4 @@
+import { isTube } from './indirectTable';
 import { homeGrowM } from './capitalSize';
 import { groupOf, groupsOf } from './groups/battleGroups';
 import type { BattleGroup } from './groups/contracts';
@@ -27,7 +28,7 @@ import { isSupplyTruck } from './formulas';
 /** body: groups that stand; party: groups on their way forward; battery: an artillery group. */
 export type MissionKind = 'body' | 'party' | 'battery';
 /** A gun of a battery: its own consumer class (SUPPLY_AB.batteries). */
-export const isBatteryGun = (u: Unit): boolean => u.def.id === 'mortar' || u.def.id === 'howitzer';
+export const isBatteryGun = (u: Unit): boolean => isTube(u.def);
 /** The mission's trucks unload a dump at its point (a party's, a battery's). */
 export const laysDump = (m: { readonly kind: MissionKind }): boolean => SUPPLY_AB.dumps && (m.kind === 'party' || m.kind === 'battery');
 

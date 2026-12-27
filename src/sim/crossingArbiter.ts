@@ -687,6 +687,9 @@ function dropHold(world: World, u: Unit, h: Hold): void {
   if (d) bankOf(d, h.side).queue.delete(u.id);
 }
 
+/** Has `arbiterTick` anything to do for `u` in this step: it is held, or its turn to ask has come. */
+export const arbiterAsks = (world: World, u: Unit): boolean => (world.tick + u.id) % ARBITER.checkTicks === 0 || holds.has(u);
+
 /**
  * Every movement step of `u` (movement.ts, before the route is walked): THE question "may this unit go onto this deck
  * now". A unit held asks its bank to release whoever is first; a unit on a route over a deck asks within reach of it and

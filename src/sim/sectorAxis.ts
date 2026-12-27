@@ -1,7 +1,7 @@
 import { deckShare } from './crossingTable';
 import { countSector } from './sectorTable';
 import { unitValue } from './strength';
-import { capacityOf, feedRoute } from './supplyLines';
+import { capacityOf, feedWay } from './supplyLines';
 import { boldnessOf } from './hqOps';
 import { firstCrossing, type Crossing } from './terrainai';
 import { fordStretchAt, RIVER, wadesFords } from './riverProfile';
@@ -160,7 +160,7 @@ export function routeContract(world: World, tail: V2, head: V2, force: readonly 
 }
 
 /** Is there a road that feeds `tail` from the capital (a map without roads: yes)? */
-const fed = (world: World, f: Faction, tail: V2): boolean => world.map.roads.length === 0 || feedRoute(world, f.id, tail).ok;
+const fed = (world: World, f: Faction, tail: V2): boolean => world.map.roads.length === 0 || feedWay(world, f.id, tail) !== null;
 
 // ---------------------------------------------------------------- the pincer
 
