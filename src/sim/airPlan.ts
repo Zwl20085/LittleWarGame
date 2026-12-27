@@ -27,14 +27,15 @@ import type { World } from './world';
 export function thinkAir(world: World, f: Faction): void {
   const say = f.air;
   payFor(world, f);
-  // (his place is for one of them, the first)
-  const his = say.recon ? planesOf(world, f.id, 'recon')[0] : null;
+  // (his place is for one of them: whichever is ready while none is there)
+  let his = say.recon && !planesOf(world, f.id, 'recon').some((p) => p.ordered && (p.state === 'out' || p.state === 'over')) ? say.recon : null;
   const pack: Plane[] = [];
   for (const p of planesOf(world, f.id)) {
     if (p.state !== 'ready' || p.kind === 'bomber') continue;
     if (p.kind === 'recon') {
-      const at = p === his ? say.recon : say.auto ? hiddenPlace(world, f) : null;
-      if (at) sendPlane(p, at, null, p === his);
+      const at = his ?? (say.auto ? hiddenPlace(world, f) : null);
+      if (at) sendPlane(p, at, null, his !== null);
+      his = null;
     } else if (say.strike) {
       sendPlane(p, say.strike, null, true);
       f.air.strike = null;
@@ -150,7 +151,8 @@ function payFor(world: World, f: Faction): void {
   if (fund.want) {
     const a = setAside(world, f, 'air');
     const p = Math.min(a.p, freeP(f), Math.max(0, need.p - fund.p));
-    const m = Math.min(a.m, freeM(f), Math.max(0, need.m - fund.m));
+    // (what lies in the stock beyond what the army needs at hand is not waited for)
+    const m = Math.min(Math.max(a.m, freeM(f) - AIR.plan.stockM), freeM(f), Math.max(0, need.m - fund.m));
     f.p -= p; f.m -= m;
     fund.p += p; fund.m += m;
   }

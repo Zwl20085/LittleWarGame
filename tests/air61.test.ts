@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadGameData } from '../src/data';
-import { airSecond, airTick, airfield, inTheAir, observePlanes, planesOf, sendPlane, type Plane } from '../src/sim/air';
+import { airSecond, airTick, airfield, inTheAir, observePlanes, planeFor, planesOf, raidsShown, sendRaid, sendPlane, type Plane } from '../src/sim/air';
 import { hiddenPlace, raidTarget, strikeTarget } from '../src/sim/airPlan';
 import { AIR } from '../src/sim/airTable';
 import { targetArmy } from '../src/sim/groups/groupProduction';
@@ -274,6 +274,51 @@ describe('6.1 aircraft', () => {
     expect(w.log.some((l) => l.key === 'log.raidInbound' && l.faction === 1)).toBe(true);
     // off the towns no bomb falls
     expect(fell.every((b) => stops.some((s) => dist(s, b) < 260))).toBe(true);
+  }, 60_000);
+
+  it('his place for the recon aircraft is for whichever is ready; the second relieves the first', () => {
+    const x = fresh();
+    const w = x.world;
+    cmd(x, { type: 'setAutoAir', on: false });
+    w.tick = (AIR.rows.recon.unlockS + 1) * w.tickHz;
+    cmd(x, { type: 'buyPlane', kind: 'recon' });
+    cmd(x, { type: 'buyPlane', kind: 'recon' });
+    const [a, b] = planesOf(w, 0, 'recon');
+    expect(b).toBeTruthy();
+    a.left = 1e6;
+    b.state = 'ready';
+    expect(cmd(x, { type: 'flyRecon', at: field }).ok).toBe(true);
+    airSecond(w);
+    expect([a.state, b.state, b.ordered]).toEqual(['refit', 'out', true]);
+    a.state = 'ready';
+    airSecond(w);
+    expect(a.state).toBe('ready'); // (one is there)
+    b.state = 'home';
+    airSecond(w);
+    expect(a.state).toBe('out');
+  });
+
+  it('a raid under way passes over a town that is ours by now, and the enemy is shown only his own towns of it', () => {
+    const x = fresh();
+    const w = x.world;
+    w.tick = (AIR.rows.bomber.unlockS + 1) * w.tickHz;
+    for (const p of w.places) if (p.objIdx >= 0) w.objectives[p.objIdx].owner = 1;
+    cmd(x, { type: 'buyPlane', kind: 'bomber' });
+    const ps = planesOf(w, 0, 'bomber');
+    fly(x, AIR.rows.bomber.refitS + 2, () => ps.every((p) => p.state === 'ready'));
+    const stops = raidTarget(w, w.factions[0], ps.length)!;
+    expect(cmd(x, { type: 'flyRaid', at: { ...w.cityOf(0).exit } })).toMatchObject({ ok: false, reason: 'TOO_CLOSE' });
+    sendRaid(w, ps, stops, true);
+    const first = w.places.find((p) => dist(p.pos, stops[0]) < 5)!;
+    w.objectives[first.objIdx].owner = 0;
+    const seen = planeFor(w, 1, ps[0]).raid!.stops;
+    expect(seen.length).toBe(stops.length - 1);
+    expect(raidsShown(w, 1)[0]?.stops.length ?? 0).toBe(stops.length - 1);
+    expect(raidsShown(w, 0)[0].stops.length).toBe(stops.length);
+    const fell: V2[] = [];
+    fly(x, 200, () => { for (const b of w.bombs) if (!fell.includes(b)) fell.push(b); return ps.every((p) => p.state === 'refit'); });
+    expect(fell.length).toBeGreaterThan(20);
+    expect(fell.every((b) => dist(b, stops[0]) > 130)).toBe(true);
   }, 60_000);
 
   it('a gun on the ground fires at one aircraft of a formation at a time', () => {

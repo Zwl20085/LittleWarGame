@@ -6,6 +6,7 @@ import {
   createPacts, endReason, enter, enterBlock, groupKey, leave, leaveBlock, mayAsk, proposals, reasonFor, refuse, sidesOut, toWar,
   type DiplomacyRules, type EndReason, type PactState, type Proposal, type Worths,
 } from './pactRules';
+import { cancelSalvo } from './groups/salvoPlan';
 import { allyGround, groundOf } from './pactGround';
 import type { Match } from './sim';
 import { worthBy } from './armyWorth';
@@ -86,6 +87,11 @@ function layDown(w: World, members: readonly number[]): void {
     for (const x of [...(f.command.fire?.missions ?? [])]) {
       if (missionLive(x) && allyGround(w, m, { x: (x.shape.a.x + x.shape.b.x) / 2, z: (x.shape.a.z + x.shape.b.z) / 2 })) cancelMission(w, f, x.id);
     }
+    for (const x of [...(f.salvo?.asks ?? [])]) if (allyGround(w, m, x.at)) cancelSalvo(f, x.id);
+    if (f.air.strike && allyGround(w, m, f.air.strike)) f.air.strike = null;
+    if (f.air.raid && allyGround(w, m, f.air.raid)) f.air.raid = null;
+    // (an attacker on its way there turns back; the bombers pass over his towns: air.overTowns)
+    for (const p of w.planes) if (p.owner === m && p.kind === 'attack' && p.state === 'out' && p.aim && allyGround(w, m, p.aim)) p.state = 'home';
     for (const t of [...f.command.tasks.list]) if (allyGround(w, m, t.axis[t.axis.length - 1])) cancelArrow6(w, f, t.id);
     // (his units are no longer enemies: neither seen nor remembered as such)
     for (const id of [...w.visibleTo[m]]) { const u = w.units.get(id); if (u && ally(m, u.owner)) w.visibleTo[m].delete(id); }

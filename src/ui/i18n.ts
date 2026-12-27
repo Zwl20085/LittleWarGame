@@ -86,7 +86,7 @@ const zh: Dict = {
   'zone.title': '筑垒地域', 'zone.mapLabel': '筑垒地域 #{n}', 'zone.unheld': '无战斗群驻守', 'zone.works': '{n}/{of}', 'zone.building': '+{n}在建',
   'zone.worksTip': '工事：已建成 / 计划（堑壕、炮楼、堡垒），+在建', 'zone.cancel': '取消', 'zone.cancelTip': '停止该筑垒地域施工（已建成的工事保留）',
   // statuses
-  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.routing': '溃退中', 'status.retreat': '撤退中',
+  'status.noArc': '无可行弹道', 'status.unreachable': '目标无法到达', 'status.waitCrossing': '等待过桥', 'status.hitching': '挂车中', 'status.towed': '牵引行进', 'status.unhitching': '卸车中', 'status.stowing': '放倒导弹', 'status.driving': '行驶', 'status.halting': '停车准备', 'status.routing': '溃退中', 'status.retreat': '撤退中',
   'status.recovering': '休整补员', 'status.withdraw': '撤收', 'status.suppressed': '被压制，伏低', 'status.takingCover': '遭炮击，进屋隐蔽',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': '接敌，进入隐蔽', 'status.engagingFromCover': '依托掩体射击', 'status.bounding': '交替跃进', 'status.dispersing': '疏散出弹着区', 'status.displacing': '遭炮击，转移阵地', 'status.tankAlert': '敌坦克，隐蔽待机', 'status.holdFire': '隐蔽待射', 'status.huntsTank': '出击打坦克', 'status.standoff': '停车远射', 'status.awaitInfantry': '等待步兵掩护', 'status.fallingBackBound': '逐段后撤', 'status.regrouping': '溃退后收拢',
@@ -244,7 +244,7 @@ const en: Dict = {
   // fortified zones, binding orders
   'zone.title': 'Fortified zones', 'zone.mapLabel': 'Fortified zone #{n}', 'zone.unheld': 'unheld', 'zone.works': '{n}/{of}', 'zone.building': '+{n} bldg',
   'zone.worksTip': 'Works finished / planned (trenches, pillboxes, bunkers), + under construction', 'zone.cancel': 'Cancel', 'zone.cancelTip': 'Stop work on this fortified zone (finished works remain)',
-  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
+  'status.noArc': 'No firing solution', 'status.unreachable': 'Destination unreachable', 'status.waitCrossing': 'Waiting to cross', 'status.hitching': 'Hitching up', 'status.towed': 'Under tow', 'status.unhitching': 'Unhitching', 'status.stowing': 'Stowing the missile', 'status.driving': 'Driving', 'status.halting': 'Halting to set up', 'status.routing': 'Routing', 'status.retreat': 'Retreating',
   'status.recovering': 'Refitting', 'status.withdraw': 'Withdrawing', 'status.suppressed': 'Suppressed — going to ground', 'status.takingCover': 'Shelled — taking cover in a building',
   // 5.1 unit tactics (tactics*.ts)
   'status.toCover': 'In contact — moving to cover', 'status.engagingFromCover': 'Firing from cover', 'status.bounding': 'Bounding cover to cover', 'status.dispersing': 'Dispersing out of the shelling', 'status.displacing': 'Shelled — displacing', 'status.tankAlert': 'Enemy tank — waiting in cover', 'status.holdFire': 'Holding fire, concealed', 'status.huntsTank': 'Going after a tank', 'status.standoff': 'Halted, firing at range', 'status.awaitInfantry': 'Waiting for infantry support', 'status.fallingBackBound': 'Falling back by bounds', 'status.regrouping': 'Regrouping after a rout',

@@ -47,9 +47,9 @@ export const AIR = {
   /**
    * A RAID: the bombers fly in formation along up to `legs` towns of his that lie on one way, and lay bombs over each. They go together, at least `least` of them.
    * runM: the stretch over a town on which the bombs fall; perTown: of one aircraft. sideM, backM: the places in the formation. nextM: no farther to the next
-   * town, turning by no more than turnRad. strayM: off its line by more it keeps its bombs; scatterM: how far a bomb falls from where it is due.
+   * town, turning by no more than turnRad. strayM: off its line by more it keeps its bombs; scatterM: how far a bomb falls from where it is due; ownM: no raid so near our own airfield.
    */
-  raid: { legs: 3, least: 3, runM: 230, perTown: 5, sideM: 34, backM: 30, nextM: 1100, turnRad: 1.15, strayM: 70, scatterM: 11, ringM: 135, townM: 130, townWorth: 220, mainMul: 2, paysMul: 1.5 },
+  raid: { legs: 3, least: 3, runM: 230, perTown: 5, sideM: 34, backM: 30, nextM: 1100, turnRad: 1.15, strayM: 70, scatterM: 11, ringM: 135, townM: 130, townWorth: 220, ownM: 350, mainMul: 2, paysMul: 1.5 },
   /** Nobody of ours or of an ally nearer than this to the aim when the bombs are let go. */
   safeM: 78,
   /** Its guns, on the way in: from `fromM` before the aim it rakes the ground ahead of it, `everyTicks`; a burst harms enemies on the ground round its point, and pins them. */
@@ -65,6 +65,8 @@ export const AIR = {
   heardM: 420,
   /** The staff's choices (airPlan.ts). */
   plan: {
+    /** Munitions left in the stock before the staff pays for aircraft out of it at once. */
+    stockM: 600,
     /** The attackers go in so many together at least, if it has as many, at targets no farther apart than this (m). */
     packN: 2,
     packM: 140,
@@ -73,7 +75,7 @@ export const AIR = {
     hiddenMin: 260,
     /** Known guns that can reach the place count its worth so many times. */
     gunsMul: 2,
-    gunReachM: 560,
+    gunReachM: 840,
     /** Strike: the worth within the bombs' reach must beat the price of the sortie so many times; what a bomb takes of it, about. */
     paysMul: 1.2,
     /** Looked at closely: the units in so many cells of this size, those with the most in them. */

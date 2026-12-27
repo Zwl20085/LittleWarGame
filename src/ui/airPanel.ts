@@ -1,4 +1,4 @@
-import { inTheAir, mostPlanes, planesOf, wingOf, type Plane, type PlaneState } from '../sim/air';
+import { inTheAir, mostPlanes, planesOf, raidsShown, wingOf, type Plane, type PlaneState } from '../sim/air';
 import { AIR, PLANE_KINDS, type PlaneKind } from '../sim/airTable';
 import type { Faction } from '../sim/types';
 import type { World } from '../sim/world';
@@ -68,23 +68,23 @@ function more(w: World, f: Faction, ctx: GameContext, kind: PlaneKind): HTMLElem
   }, '+');
 }
 
-/** The aircraft on the small map: a little cross that points where it flies. */
-export function drawPlanes(g: CanvasRenderingContext2D, w: World, k: number): void {
+/** The aircraft on the small map: a little cross that points where it flies. `side`: whose map it is (null: the spectator's). */
+export function drawPlanes(g: CanvasRenderingContext2D, w: World, k: number, side: number | null): void {
+  // the way a raid still has to go (an enemy's: to the towns of ours)
+  for (const { p, stops } of raidsShown(w, side)) {
+    g.beginPath();
+    g.moveTo(p.x * k, p.z * k);
+    for (const s of stops) g.lineTo(s.x * k, s.z * k);
+    g.strokeStyle = w.factions[p.owner].color;
+    g.setLineDash([4, 3]);
+    g.lineWidth = 1.2;
+    g.stroke();
+    g.setLineDash([]);
+  }
   for (const p of w.planes) {
     if (!inTheAir(p)) continue;
-    // the way a raid still has to go
-    if (p.raid?.first && p.state === 'out') {
-      g.beginPath();
-      g.moveTo(p.x * k, p.z * k);
-      for (const s of p.raid.stops.slice(p.raid.leg)) g.lineTo(s.x * k, s.z * k);
-      g.strokeStyle = w.factions[p.owner].color;
-      g.setLineDash([4, 3]);
-      g.lineWidth = 1.2;
-      g.stroke();
-      g.setLineDash([]);
-    }
-    // what a recon aircraft of ours sees (whose they are: the snapshot shows no other's plane where it is not known)
-    if (p.kind === 'recon') {
+    // what a recon aircraft of ours sees
+    if (p.kind === 'recon' && (side === null || p.owner === side)) {
       g.beginPath();
       g.arc(p.x * k, p.z * k, AIR.sightM * k, 0, Math.PI * 2);
       g.strokeStyle = w.factions[p.owner].color;

@@ -1,8 +1,10 @@
 import { AIR } from '../airTable';
-import { buyPlane, planesOf, sendPlane } from '../air';
+import { airfield, buyPlane, planesOf, sendPlane } from '../air';
 import type { Command, CommandOutcome } from '../commands';
 import type { Match } from '../sim';
+import { allyGround } from '../pactGround';
 import type { Faction } from '../types';
+import { dist } from '../vec';
 import { OK, fail } from './shared';
 
 type C<T extends Command['type']> = Extract<Command, { type: T }>;
@@ -27,15 +29,21 @@ export function applyAir(match: Match, f: Faction, c: C<'setAutoAir' | 'buyPlane
   if (!c.at || !Number.isFinite(c.at.x) || !Number.isFinite(c.at.z) || !w.terrain.inBounds(c.at.x, c.at.z)) return fail('OUT_OF_BOUNDS');
   const at = { x: c.at.x, z: c.at.z };
   if (c.type === 'flyRecon') {
-    const p = planesOf(w, f.id, 'recon')[0];
-    if (!p) return fail('NO_PLANE');
+    const all = planesOf(w, f.id, 'recon');
+    if (!all.length) return fail('NO_PLANE');
+    // (the one that is at his place, or any in the air; else the next that is ready goes: airPlan.thinkAir)
+    const up = all.filter((x) => x.state === 'out' || x.state === 'over');
+    const p = up.find((x) => x.ordered) ?? up[0];
     // (it stays his place: every flight goes there until he hands it back)
     f.air = { ...f.air, recon: at };
-    if (p.state === 'out' || p.state === 'over') { p.aim = at; p.state = 'out'; p.ordered = true; }
+    if (p) { p.aim = at; p.state = 'out'; p.ordered = true; }
     return OK;
   }
+  if (allyGround(w, f.id, at)) return fail('ALLY');
   if (c.type === 'flyRaid') {
-    if (!planesOf(w, f.id, 'bomber').length) return fail('NO_PLANE');
+    const all = planesOf(w, f.id, 'bomber');
+    if (!all.length) return fail('NO_PLANE');
+    if (dist(airfield(w, all[0]), at) < AIR.raid.ownM) return fail('TOO_CLOSE');
     f.air = { ...f.air, raid: at }; // (they go together, as soon as they are ready: airPlan.raid)
     return OK;
   }

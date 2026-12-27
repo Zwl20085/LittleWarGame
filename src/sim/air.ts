@@ -4,6 +4,7 @@ import { addSuppression, applyDamage, resolveBlast } from './damage';
 import { trySpend } from './economy';
 import { bombAtSea, ownHullNear, seaAaOver, seenHull, shipsUnder } from './naval/airSea';
 import { spares } from './pactRules';
+import { allyGround } from './pactGround';
 import { placeOwner } from './settlements';
 import { Ground } from './terrain';
 import type { Faction, Unit } from './types';
@@ -31,7 +32,7 @@ export interface Bomb { readonly owner: number; readonly x: number; readonly z: 
 export interface BombRun { falling: number; killed: number }
 
 /** The way of a raid, the same for all of it: the towns, and the heading over each. `leg`: the next one; `let`: of the bombs for it so many are gone; `side`, `back`: its own place in the formation (m). */
-export interface Raid { readonly stops: readonly V2[]; readonly heads: readonly number[]; leg: number; let: number; readonly side: number; readonly back: number; readonly first: boolean }
+export interface Raid { readonly stops: readonly V2[]; readonly heads: readonly number[]; leg: number; let: number; readonly side: number; readonly back: number }
 
 export interface Plane {
   readonly id: number;
@@ -136,7 +137,7 @@ export function sendRaid(world: World, ps: readonly Plane[], stops: readonly V2[
     const side = row * (i % 2 ? 1 : -1) * AIR.raid.sideM;
     const back = row * AIR.raid.backM;
     sendPlane(p, stops[0], null, ordered);
-    p.raid = { stops, heads, leg: 0, let: 0, side, back, first: i === 0 };
+    p.raid = { stops, heads, leg: 0, let: 0, side, back };
     p.heading = heads[0];
     p.x = p.px = clamp(base.x - Math.cos(heads[0]) * back - Math.sin(heads[0]) * side, 2, world.terrain.width - 2);
     p.z = p.pz = clamp(base.z - Math.sin(heads[0]) * back + Math.cos(heads[0]) * side, 2, world.terrain.depth - 2);
@@ -144,7 +145,7 @@ export function sendRaid(world: World, ps: readonly Plane[], stops: readonly V2[
   world.note(ps[0].owner, 'log.raidAway', { n: ps.length, x: Math.round(stops[0].x), z: Math.round(stops[0].z) }, 'info');
   for (const e of world.factions) {
     if (!e.alive || !world.isHostile(ps[0].owner, e.id)) continue;
-    const his = stops.find((s) => world.places.some((x) => dist(x.pos, s) < 5 && placeOwner(world, x) === e.id) || world.unitsOf(e.id).some((u) => u.hp > 0 && dist(u.pos, s) <= AIR.raid.townM));
+    const his = stops.find((s) => ownTown(world, e.id, s));
     if (his) world.note(e.id, 'log.raidInbound', { n: ps.length, x: Math.round(his.x), z: Math.round(his.z) }, 'warn');
   }
 }
@@ -315,9 +316,35 @@ function attack(world: World, p: Plane): V2 {
   return aim;
 }
 
+/** A town that is ours by now, an ally's or one the pact lets be: no bomb falls there. */
+const letBe = (world: World, f: number, s: V2): boolean => {
+  const o = world.places.find((x) => dist(x.pos, s) <= AIR.raid.ringM && placeOwner(world, x) >= 0);
+  const by = o ? placeOwner(world, o) : -1;
+  return (by >= 0 && (!world.isHostile(f, by) || spares(world, f, by))) || allyGround(world, f, s);
+};
+
+/**
+ * The raids in the air that side `f` (null: the spectator) is shown, one entry for all aircraft of a raid: the foremost one left and the towns it is still to bomb.
+ * Of an enemy's only the towns that are the side's own: those it has been warned of.
+ */
+export function raidsShown(world: World, f: number | null): { p: Plane; stops: V2[] }[] {
+  const out: { p: Plane; stops: V2[] }[] = [];
+  for (const p of world.planes) {
+    if (!p.raid || p.state !== 'out' || out.some((x) => x.p.owner === p.owner)) continue;
+    const stops = p.raid.stops.slice(p.raid.leg).filter((s) => f === null || p.owner === f || ownTown(world, f, s));
+    if (stops.length > 0) out.push({ p, stops });
+  }
+  return out;
+}
+const ownTown = (world: World, f: number, s: V2): boolean => world.places.some((x) => dist(x.pos, s) < 5 && placeOwner(world, x) === f) || world.unitsOf(f).some((u) => u.hp > 0 && dist(u.pos, s) <= AIR.raid.townM);
+/** The same for the snapshot of side `f`: an enemy's aircraft without the towns that do not concern it. */
+export const planeFor = (world: World, f: number, p: Plane): Plane => (!p.raid || p.owner === f ? p : { ...p, raid: { ...p.raid, stops: p.raid.stops.slice(p.raid.leg).filter((s) => ownTown(world, f, s)), heads: [], leg: 0 } });
+
 /** A bomber on its raid: returns the point it flies to; over each town it lets its bombs go one after the other. Where ours are, none falls. */
 function overTowns(world: World, p: Plane, r: Raid): V2 {
   const R = AIR.raid;
+  while (r.leg < r.stops.length && letBe(world, p.owner, r.stops[r.leg])) { r.leg++; r.let = 0; }
+  if (r.leg >= r.stops.length) { p.state = 'home'; return { x: p.x, z: p.z }; }
   const s = r.stops[r.leg];
   const h = r.heads[r.leg];
   const [c, q] = [Math.cos(h), Math.sin(h)];

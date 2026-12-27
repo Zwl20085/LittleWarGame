@@ -111,10 +111,10 @@ export class WirePanel {
     if (last === this.lastLog) return;
     const from = this.lastLog ? w.log.lastIndexOf(this.lastLog) + 1 : 0;
     this.lastLog = last;
-    const mine = w.log.slice(from).filter((l) => w.tick - l.tick < FEED.logS * w.tickHz && (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === this.ctx.playerId)).slice(-FEED.mostLog);
-    for (const l of mine) {
+    const news = w.log.slice(from).filter((l) => w.tick - l.tick < FEED.logS * w.tickHz && (this.ctx.spectator ? l.severity !== 'info' || l.key === 'log.pointTaken' : l.faction === this.ctx.playerId));
+    if (from > 0) for (const l of news) if (ALARM.has(l.key)) this.ctx.toast(t(l.key, localizeParams(w, l.params)), 'alert');
+    for (const l of news.slice(-FEED.mostLog)) {
       const text = t(l.key, localizeParams(w, l.params));
-      if (from > 0 && ALARM.has(l.key)) this.ctx.toast(text, 'alert');
       const same = this.lines.find((x) => x.log === text && !x.out);
       if (same) {
         same.count++;

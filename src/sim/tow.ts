@@ -63,8 +63,9 @@ export const TOW = {
 /** `door`: no hitching or unhitching while held at a crossing or let through and not over yet (off: as before the 6.0 review). */
 export const TOW_AB = { on: true, door: true };
 
-/** Status keys of a towed gun (src/ui/i18n.ts). */
+/** Status keys of a towed gun, and of one that drives itself (src/ui/i18n.ts). */
 export const TOW_STATUS = { hitching: 'status.hitching', towed: 'status.towed', unhitching: 'status.unhitching' } as const;
+const OWN_STATUS = { hitching: 'status.stowing', towed: 'status.driving', unhitching: 'status.halting' } as const;
 
 /** The goal a gun is being pushed to by hand after its truck stopped short of it (it does not limber again for that goal). */
 const pushedTo = new WeakMap<Unit, V2>();
@@ -127,8 +128,9 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   const row = rowOf(u);
   if (!row) return false;
   // What the unit's card reads (set every step: the think's own status is older than this state).
-  if (world.time < u.mountUntil) u.status = u.mounted ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
-  else if (u.mounted) u.status = TOW_STATUS.towed;
+  const says = row.selfMoved ? OWN_STATUS : TOW_STATUS;
+  if (world.time < u.mountUntil) u.status = u.mounted ? says.hitching : says.unhitching;
+  else if (u.mounted) u.status = says.towed;
   if (world.time < u.mountUntil) return true;
   if ((world.tick + u.id) % TOW.lookTicks !== 0 && !(u.mounted && world.time - u.lastDamagedAt < 1)) return false;
   if (!TOW_AB.door) atDoor = false;
@@ -163,7 +165,7 @@ export function towStep(world: World, u: Unit, wantsMove: boolean, atDoor = fals
   if (want === u.mounted) return false;
   u.mounted = want;
   u.mountUntil = world.time + row.hitchS;
-  u.status = want ? TOW_STATUS.hitching : TOW_STATUS.unhitching;
+  u.status = want ? says.hitching : says.unhitching;
   if (u.dest && u.path.length > 0) {
     u.path = [];
     u.pathIdx = 0;

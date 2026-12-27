@@ -5,6 +5,8 @@ import { buildingsNear, isCollapsed } from '../src/sim/buildings';
 import { thinkGroups } from '../src/sim/groups/battleGroups';
 import { ARMS, beforeMain, orderSalvo, salvosBuilt, salvosOf, thinkSalvo } from '../src/sim/groups/salvoPlan';
 import { HEAVY, heavyAt, heavySecond } from '../src/sim/heavyAmmo';
+import { fireAtPlace, hasIndirectSolution } from '../src/sim/combat';
+import { underMissile } from '../src/sim/missileNote';
 import { createMatch, step, type Match } from '../src/sim/sim';
 import type { Faction, Place, Unit } from '../src/sim/types';
 import type { World } from '../src/sim/world';
@@ -46,13 +48,33 @@ describe('the missile', () => {
     settle();
     thinkSalvo(world, me);
     expect(u.fireOrder).toBeTruthy();
+    expect(told(0)).toEqual([]); // (nothing is told before it has gone up)
+    for (let i = 0; i < 10 * world.tickHz && world.projectiles.length === 0; i++) step(match);
+    expect(world.projectiles.length).toBe(1);
     expect(told(0)).toContain('log.missileAway');
     expect(told(1)).toContain('log.missileInbound');
+    expect([underMissile(world, 1, { x: 2500, z: 1500 }), underMissile(world, 1, { x: 2000, z: 700 })]).toEqual([true, false]);
     const hp0 = foes.reduce((n, f) => n + f.hp, 0);
     for (const f of foes) f.manual = { type: 'hold', pos: { ...f.pos } };
     for (let i = 0; i < 60 * world.tickHz; i++) step(match);
     expect(u.ammo).toBeLessThan(0.1);
     expect(foes.reduce((n, f) => n + Math.max(0, f.hp), 0)).toBeLessThan(hp0 * 0.3);
+  });
+  it('what is said to have a way out goes up, in the streets of a town too', () => {
+    match = createMatch(data, { mapId: 'generated', factions: 2, infoMode: 'open', seed: 5, difficulty: 'normal', playerSlot: 0, armyScale: 1 });
+    world = match.world;
+    let n = 0;
+    for (const p of world.places.filter((x) => x.kind === 'city' || x.kind === 'capital')) for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const q = world.nav(true, 20, true).nearestPassable({ x: p.pos.x + Math.cos(a) * (20 + k * 3), z: p.pos.z + Math.sin(a) * (20 + k * 3) }, 40);
+      const at = { x: world.terrain.width / 2 + Math.sin(k) * 200, z: world.terrain.depth / 2 + Math.cos(k) * 200 };
+      const d = q ? Math.hypot(at.x - q.x, at.z - q.z) : 0;
+      if (!q || d < 750 || d > 2500) continue;
+      const u = truck(q.x, q.z);
+      u.heading = u.turret = Math.atan2(at.z - q.z, at.x - q.x);
+      if (hasIndirectSolution(world, u, u.primary!, at)) { n++; expect(fireAtPlace(world, u, u.primary!, at, 0), `${p.id} ${k}`).toBe(true); }
+    }
+    expect(n).toBeGreaterThan(20);
   });
   it('is not spent on a squad, and never with ours near', () => {
     const u = truck();

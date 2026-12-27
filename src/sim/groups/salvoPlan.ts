@@ -9,7 +9,7 @@ import { armOf, indirectRow, isSalvo, type SalvoArm } from '../indirectTable';
 import { shellable } from '../observation';
 import { freeM } from '../purse';
 import { spares } from '../pactRules';
-import { drawRadius, placeById, placeContested, placeOwner } from '../settlements';
+import { drawRadius, placeById, placeContested } from '../settlements';
 import { unitValue } from '../strength';
 import { TOW } from '../tow';
 import type { Faction, Place, Unit } from '../types';
@@ -356,21 +356,8 @@ function fire(world: World, arm: SalvoArm, b: SalvoBoard, g: BattleGroup | null,
   us.forEach((u, i) => { u.fireOrder = { missionId: -1, at: { ...p }, sigma: placeSigma(dist(u.pos, p), seen || !byPlayer, false, 0, ARMS[arm].weapon), notBefore: world.time + i * SALVO.apartS, burst: spread }; });
   b.shots.push({ arm, at: { ...p }, t: world.time, group: g?.id ?? -1, spread, n: us.length, byPlayer });
   if (!b.shots.some((s) => s.group === (g?.id ?? -1) && s.t < world.time && world.time - s.t < ARMS[arm].againS)) b.fired[arm]++; // (launchers ordered one by one: one salvo)
-  if (arm === 'missile') tellLaunch(world, owner, p);
   const t = g ? b.by[g.id] : undefined;
   if (t) { t.out = false; t.bad = []; t.depot = undefined; } // (to be loaded again, whatever is left)
-}
-
-/** A missile is seen going up from everywhere: every enemy is told, and those it will fall on are told so. */
-const WARN_M = 170;
-function tellLaunch(world: World, owner: number, p: V2): void {
-  const at = { x: Math.round(p.x), z: Math.round(p.z) };
-  world.note(owner, 'log.missileAway', at, 'info');
-  for (const e of world.factions) {
-    if (!e.alive || !world.isHostile(owner, e.id)) continue;
-    const his = world.unitsOf(e.id).some((u) => u.hp > 0 && dist(u.pos, p) <= WARN_M) || world.places.some((x) => dist(x.pos, p) <= WARN_M && placeOwner(world, x) === e.id);
-    world.note(e.id, his ? 'log.missileInbound' : 'log.missileSeen', his ? at : {}, his ? 'warn' : 'info');
-  }
 }
 
 const GOING: ReadonlySet<GroupTask['kind']> = new Set(['attack', 'exploit', 'breakout', 'take']);

@@ -49,7 +49,8 @@ import { structureKind } from './structureKinds';
 import { PlaneView } from './planes';
 import { GroundRings, type GroundRing } from './groundRings';
 import { isMissile, missileFall, MissileView } from './missiles';
-import { inTheAir } from '../sim/air';
+import { inTheAir, raidsShown } from '../sim/air';
+import { underMissile } from '../sim/missileNote';
 import { AIR } from '../sim/airTable';
 import { RailField } from './railField';
 import { buildCityMarkers } from './cityMarkers';
@@ -836,14 +837,15 @@ export class GameRenderer {
     for (const p of w.projectiles) {
       if (!isMissile(p) || p.done) continue;
       missileFall(p, (x, z) => w.terrain.heightAt(x, z), this.fall);
+      // (whose it is, and who is under it: the others only saw it go up)
+      if (!this.spectator && p.owner !== this.playerId && !underMissile(w, this.playerId, this.fall)) continue;
       const r = p.blastRadius;
       const beat = 0.55 + 0.35 * Math.sin(performance.now() / 160);
       out.push({ x: this.fall.x, z: this.fall.z, r, width: width * 1.6, color: RED, alpha: beat });
       out.push({ x: this.fall.x, z: this.fall.z, r: Math.max(2, r * Math.min(1, this.fall.s / 30)), width, color: RED, alpha: 0.8 });
     }
+    for (const { stops } of raidsShown(w, this.spectator ? null : this.playerId)) for (const s of stops) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
     for (const p of w.planes) {
-      // (a raid: the towns it is still to bomb)
-      if (p.raid?.first && p.state === 'out') for (const s of p.raid.stops.slice(p.raid.leg)) out.push({ x: s.x, z: s.z, r: AIR.raid.ringM, width: width * 1.4, color: RED, alpha: 0.4 + 0.25 * Math.sin(performance.now() / 260) });
       if (p.kind !== 'recon' || !inTheAir(p) || (!this.spectator && p.owner !== this.playerId)) continue;
       out.push({ x: p.x, z: p.z, r: AIR.sightM, width, color: this.ringColor.set(w.factions[p.owner].color).clone(), alpha: 0.4 });
     }
