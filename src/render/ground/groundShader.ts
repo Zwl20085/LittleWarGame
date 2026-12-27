@@ -345,7 +345,7 @@ gRough = mix(uLayerRough[i1], uLayerRough[i2], kB);
  * by their relief instead of along the 4 m vertex grid. So a mountain side reads as rock from the
  * usual height, where the photo detail has faded. Each size fades out before it aliases.
  * Roads, tracks, thrown soil and stream beds stay as painted. In winter (`snow`) the same rock lies under
- * the snow: skipped where that covers it whole, its tilt softened by it.
+ * the snow: skipped where that covers it whole (groundSnowShader softens its tilt with the rest).
  * groundColor.ts leaves this out (nothing that asks it stands on cliffs).
  */
 const crags = (snow: boolean): string => /* glsl */ `
@@ -376,7 +376,7 @@ if (vGB.x > 0.02 && cragK > 0.01${snow ? ' && sAmt < 0.985' : ''}) {
   // Turf keeps the hollows and gentler ground; thin and dry where the rock is near.
   vec3 turf = mix(vec3(0.17, 0.225, 0.08), vec3(0.27, 0.27, 0.12), broad);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(mix(diffuseColor.rgb, turf * lumA, smoothstep(0.02, 0.2, vGB.x)), stone * lumA, bare), cragK);
-  gGrad += tilt * (mix(0.35, 1.0, bare) * cragK${snow ? ' * (1.0 - 0.8 * sAmt)' : ''});
+  gGrad += tilt * (mix(0.35, 1.0, bare) * cragK);
 }
 `;
 

@@ -517,7 +517,7 @@ export function straightApproach(routed: V2[], ctx: ApproachCtx): V2[] {
     if (!pieces.has(key)) pieces.set(key, ctx.route(a, b));
     return pieces.get(key)!;
   };
-  // (Squeezed between a town and the map border no chord lies clear of both, and the line bent 35 deg on its deck: seed 5, four capitals, large. The
+  // (The places named here lie on the maps before 6.1's mountains; the squeeze itself does not depend on them. Squeezed between a town and the map border no chord lies clear of both, and the line bent 35 deg on its deck: seed 5, four capitals, large. The
   // router goes through a town there, at a cost, so where no line is straight without it the chord may too, if the line is straight then. Last, the crossings may move farther:
   // where a river runs 150 m from the map border, no chord nearer by left the line room to turn, and it bent 36 deg on its deck.)
   const old = measure(routed, ctx);
